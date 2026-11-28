@@ -5,12 +5,15 @@ import { packPageData } from "@/dashboard/packMarket";
 import { costNote, costWords, packsHref, type DeptPage, type AgentPage } from "@/core/pack-market-rules";
 import type { Conn, Row } from "@/core/pack-card-rules";
 import { atLeast } from "@/core/roles";
-import { installDeptPack } from "@/dashboard/packActions";
+import { installDeptPack, removeUploadedPack } from "@/dashboard/packActions";
 import { AddPackButton, PackIcon } from "@/dashboard/components/packMarket";
+import { OwnPackTools } from "@/dashboard/components/packFiles";
 
 // A pack's page (docs/packs.md, packs slice 4; approved mockup screens 2 and 3): everything it adds before it's added.
 // A department pack's page is its confirm step: Add installs it (owner only) and lands on the new department. An agent
-// pack's page lists the open seats it fits; Fill opens that seat's sheet with the pack picked.
+// pack's page lists the open seats it fits; Fill opens that seat's sheet with the pack picked. One of the business's own
+// packs (packs slice 6) adds a warning and every instruction in full, labelled as the author's words, with Download and
+// Remove (the owner) beside it.
 const fillHref = (deptId: string, seatId: string, pack: string) => `/dept/${encodeURIComponent(deptId)}?tab=agents&fill=${encodeURIComponent(seatId)}&pack=${encodeURIComponent(pack)}`;
 
 const Conns = ({ conns }: { conns: Conn[] }) => conns.length ? <>
@@ -25,12 +28,26 @@ const Rows = ({ rows }: { rows: Row[] }) => <>{rows.map((r) => (
 const Hero = ({ p }: { p: DeptPage | AgentPage }) => (
   <div className="pm-hero"><PackIcon letter={p.letter} hue={p.hue} big /><div>
     <h1 className="h1">{p.name}</h1><p>{p.about}</p>
-    <div className="pk-meta"><span className="pk-tag">{p.kind === "department" ? "Department pack" : "Agent pack"}</span><span className="pk-tag">Built in</span><span className="pk-tag">Version {p.version}</span><span className="pk-tag">by {p.author}</span></div>
+    <div className="pk-meta"><span className="pk-tag">{p.kind === "department" ? "Department pack" : "Agent pack"}</span>{p.own ? <span className="pk-tag warn">{p.own.tag}</span> : <span className="pk-tag">Built in</span>}<span className="pk-tag">Version {p.version}</span><span className="pk-tag">by {p.author}</span></div>
   </div></div>
 );
-const Source = ({ p }: { p: DeptPage | AgentPage }) => (
+const Source = ({ p, owner }: { p: DeptPage | AgentPage; owner: boolean }) => p.own ? (
+  <div className="card pm-side">
+    <div className="pm-kv"><span>{p.own.tag.startsWith("Exported") ? "Exported" : "Uploaded"}</span><span>{p.own.added}</span><span>License</span><span>{p.license}</span><span>File</span><span>{p.own.size}</span></div>
+    <OwnPackTools id={p.id} file={p.own.file} body={p.own.body} owner={owner} remove={removeUploadedPack} />
+  </div>
+) : (
   <div className="card pm-side"><div className="pm-kv"><span>Source</span><span>Built into OPERATOR, checked on every release</span><span>License</span><span>{p.license}</span></div></div>
 );
+/** Every instruction in an own pack, in full: the author's words, never run until the owner adds it and puts it on duty. */
+const Told = ({ p }: { p: DeptPage | AgentPage }) => p.own ? <>
+  <div className="pk-box warn"><b>Nobody reviewed this pack.</b> Read what each agent is told below before you add it. Whatever it says, every email is still an approval card, and nothing runs until you put it on duty.</div>
+  <span className="pk-h6">What each agent is told, in full</span>
+  {p.own.told.map((t) => <div key={t.who} className="pf-told">
+    <div className="pf-dir"><span className="lab">Written by the pack’s author</span><b>{t.who} · each run</b><p>{t.job}</p>{t.good && <small>Good result: {t.good}</small>}</div>
+    {t.playbook.length > 0 && <div className="pf-dir"><span className="lab">Written by the pack’s author</span><b>{t.who.split(",")[0]} · playbook ({t.playbook.length} step{t.playbook.length === 1 ? "" : "s"})</b><p>{t.playbook.map((x, i) => `${i + 1}. ${x}`).join(" ")}</p></div>}
+  </div>)}
+</> : null;
 
 export default async function PackPage({ params }: { params: Promise<{ id: string }> }) {
   const [{ id }, me] = await Promise.all([params, requireSession()]);
@@ -43,6 +60,7 @@ export default async function PackPage({ params }: { params: Promise<{ id: strin
       <div className="pm-dt">
         <div className="pm-main">
           <Hero p={p} />
+          <Told p={p} />
           {p.kind === "department" ? <>
             <span className="pk-h6">Agents</span>
             <div className="pk-list">
@@ -81,7 +99,7 @@ export default async function PackPage({ params }: { params: Promise<{ id: strin
               {p.fits.length > 0 && <span className="pm-note">{owner ? "Fill opens the seat’s sheet with this pack picked, where you choose what it can do." : "Only the owner can fill a seat from a pack."}</span>}
             </>}
           </div>
-          <Source p={p} />
+          <Source p={p} owner={owner} />
         </div>
       </div>
     </div>

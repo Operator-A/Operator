@@ -14,19 +14,26 @@ export interface MarketCard {
   /** Lower-case words search matches: name, about, roles, seats. */
   words: string;
   cost: PackCost;
+  version: number;
+  /** Where it's from: "Built in", or one of this business's own ("Uploaded by you"). */
+  from: string;
+  /** One of this business's own packs (packs slice 6), for the From filter. */
+  mine: boolean;
 }
-export interface MarketFilter { q: string; kind: "all" | PackKind; tile: string | null }
+export type PackFrom = "all" | "builtin" | "yours";
+export interface MarketFilter { q: string; kind: "all" | PackKind; tile: string | null; from: PackFrom }
 
 /** The cards a search and filters leave, in the same order. */
 export function matchCards(cards: readonly MarketCard[], f: MarketFilter): MarketCard[] {
   const q = f.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return cards.filter((c) => (f.kind === "all" || c.kind === f.kind) && (!f.tile || c.tiles.includes(f.tile)) && q.every((w) => c.words.includes(w)));
+  return cards.filter((c) => (f.kind === "all" || c.kind === f.kind) && (f.from === "all" || c.mine === (f.from === "yours")) && (!f.tile || c.tiles.includes(f.tile)) && q.every((w) => c.words.includes(w)));
 }
 /** "Nothing matches" in words: what was searched, among which packs. */
 export function noMatchWords(f: MarketFilter, tileName: string | null): string {
   const q = f.q.trim().slice(0, 60);
-  if (!q && f.kind === "all" && !tileName) return "No pack matches.";
-  const among = f.kind === "department" ? "department packs" : f.kind === "agent" ? "agent packs" : "packs";
+  if (!q && f.kind === "all" && f.from === "all" && !tileName) return "No pack matches.";
+  const kind = f.kind === "department" ? "department packs" : f.kind === "agent" ? "agent packs" : "packs";
+  const among = f.from === "yours" ? `your ${kind}` : f.from === "builtin" ? `built-in ${kind}` : kind;
   return `No pack matches${q ? ` “${q}”` : ""} among ${among}${tileName ? ` that work with ${tileName}` : ""}.`;
 }
 /** "About $1.30 a month", or "About $0.40 a run" when nothing in it is scheduled. */
@@ -36,5 +43,7 @@ export function costWords(c: PackCost): string {
 }
 /** Where a pack's page lives. */
 export const packHref = (id: string) => `/packs/${encodeURIComponent(id)}`;
+/** The tag on one of this business's own packs: who put it here, and how. */
+export const mineTag = (source: "upload" | "export", byMe: boolean) => `${source === "export" ? "Exported" : "Uploaded"}${byMe ? " by you" : ""}`;
 /** The Packs page, maybe filtered to one kind. */
 export const packsHref = (kind?: PackKind) => (kind ? `/packs?kind=${kind}` : "/packs");

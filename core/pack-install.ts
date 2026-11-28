@@ -8,7 +8,7 @@ import { loadCrew } from "@/agents/registry";
 import { loadFlow, saveFlowVersion, type Flow } from "@/core/flow";
 import { loadOrg, setHolder } from "@/core/org";
 import { liveRows, livePlan, seatFlow, seatPlan, setupSteps, startWords, type LiveOrg, type SetupStep } from "@/core/pack-install-rules";
-import { packById } from "@/core/packs";
+import { findPack } from "@/core/org-packs";
 import type { InstallRows } from "@/core/install-rules";
 import { readSpec, saveSpecVersion } from "@/core/agent-spec";
 import { packUpdate, readTag, type LiveAgent, type PackUpdate } from "@/core/pack-update-rules";
@@ -57,11 +57,11 @@ async function rollBack(depts: string[], agents: string[]) {
 }
 
 /**
- * A built-in department pack into this business, beside what's there. Returns the new department's id and name.
+ * A department pack (built in, or one of this business's own) into this business, beside what's there. Returns the new department's id and name.
  * The caller has checked the member is the owner.
  */
 export async function installDepartmentPack(packId: string, by: string): Promise<{ deptId: string; name: string }> {
-  const pack = packById(packId, "department");
+  const pack = await findPack(packId, "department");
   if (!pack) throw new Error(`There's no department pack ${packId}.`);
   const live = await liveOrg();
   const plan = livePlan(pack, live.org);
@@ -78,12 +78,12 @@ export async function installDepartmentPack(packId: string, by: string): Promise
 }
 
 /**
- * A built-in agent pack into an open seat: the agent off duty, its playbook proposed, the actions the owner turned
+ * An agent pack (built in, or one of this business's own) into an open seat: the agent off duty, its playbook proposed, the actions the owner turned
  * on (only ones the pack suggests), and its schedule as a chain that starts off. Returns the agent's id and name.
  * The caller has checked the member is the owner.
  */
 export async function installAgentPack(packId: string, seatId: string, grants: readonly string[], name: string | undefined, by: string): Promise<{ agentId: string; name: string }> {
-  const pack = packById(packId, "agent");
+  const pack = await findPack(packId, "agent");
   if (!pack) throw new Error(`There's no agent pack ${packId}.`);
   const live = await liveOrg();
   const seat = live.chart.seats.find((s) => s.id === seatId);
@@ -143,7 +143,7 @@ export async function packOffer(deptId: string): Promise<PackUpdate | null> {
   const d = await db().from("departments").select("overview, pack").eq("id", deptId).maybeSingle();
   if (d.error || !d.data) return null;
   const tag = readTag(d.data.pack);
-  const pack = tag ? packById(tag.id, "department") : null;
+  const pack = tag ? await findPack(tag.id, "department") : null;
   if (!tag || !pack || !(pack.version > tag.version)) return null;
   const [live, edit] = await Promise.all([
     liveFromPack(deptId, pack),
@@ -190,7 +190,7 @@ async function liveFromPack(deptId: string, pack: DepartmentPack): Promise<LiveA
 export async function packResetLayout(deptId: string): Promise<{ name: string; version: number; layout: Layout } | null> {
   const d = await db().from("departments").select("pack").eq("id", deptId).maybeSingle();
   const tag = d.error || !d.data ? null : readTag(d.data.pack);
-  const pack = tag ? packById(tag.id, "department") : null;
+  const pack = tag ? await findPack(tag.id, "department") : null;
   if (!tag || !pack || !pack.departments[0]?.overview) return null;
   const ids = new Map<string, string>();
   for (const live of await liveFromPack(deptId, pack)) {

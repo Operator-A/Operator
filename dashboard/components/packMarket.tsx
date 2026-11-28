@@ -8,6 +8,7 @@ import { useMemo, useState, useTransition } from "react";
 import { costWords, matchCards, noMatchWords, packHref, type MarketCard, type MarketFilter } from "@/core/pack-market-view";
 
 const KINDS: { id: MarketFilter["kind"]; label: string }[] = [{ id: "all", label: "All" }, { id: "department", label: "Departments" }, { id: "agent", label: "Agents" }];
+const FROM: { id: Exclude<MarketFilter["from"], "all">; label: string }[] = [{ id: "builtin", label: "Built in" }, { id: "yours", label: "Yours" }];
 
 export const PackIcon = ({ letter, hue, big }: { letter: string; hue: string; big?: boolean }) => (
   <span className={`pk-ci${big ? " pm-big" : ""}`} style={{ background: `color-mix(in srgb, ${hue} 32%, var(--card))` }}>{letter}</span>
@@ -25,6 +26,8 @@ export function PackMarket({ cards, chips, start, averyHref }: { cards: MarketCa
         <div className="pm-seg" role="group" aria-label="Kind">
           {KINDS.map((k) => <button key={k.id} type="button" aria-pressed={f.kind === k.id} onClick={() => setF({ ...f, kind: k.id })}>{k.label}</button>)}
         </div>
+        <span className="pm-flab">From</span>
+        {FROM.map((x) => <button key={x.id} type="button" className="pm-chip" aria-pressed={f.from === x.id} onClick={() => setF({ ...f, from: f.from === x.id ? "all" : x.id })}>{x.label}</button>)}
         {chips.length > 0 && <span className="pm-flab">Works with</span>}
         {chips.map((c) => (
           <button key={c.id} type="button" className="pm-chip" aria-pressed={f.tile === c.id} onClick={() => setF({ ...f, tile: f.tile === c.id ? null : c.id })} title={c.connected ? "Connected" : "Not connected"}>
@@ -36,7 +39,7 @@ export function PackMarket({ cards, chips, start, averyHref }: { cards: MarketCa
         <div className="pm-grid">
           {shown.map((c) => (
             <Link key={c.id} href={packHref(c.id)} className="pm-card">
-              <div className="pm-top"><PackIcon letter={c.letter} hue={c.hue} /><div><b>{c.name}</b><span className="pm-kind">{c.kind === "department" ? "Department" : "Agent"} pack · Built in</span></div></div>
+              <div className="pm-top"><PackIcon letter={c.letter} hue={c.hue} /><div><b>{c.name}</b><span className="pm-kind">{c.kind === "department" ? "Department" : "Agent"} pack · {c.from} · v{c.version}</span></div></div>
               <p>{c.about}</p>
               <div className="pk-meta">{c.tags.map((t) => <span key={t.text} className={`pk-tag${t.tone ? ` ${t.tone}` : ""}`}>{t.text}</span>)}</div>
               <div className="pm-foot"><span>{costWords(c.cost)}{c.cost.byHand ? "" : " on duty"}</span><span className="dp-btn">Open</span></div>
@@ -48,7 +51,7 @@ export function PackMarket({ cards, chips, start, averyHref }: { cards: MarketCa
           <b>{noMatchWords(f, tileName)}</b>
           <span>Try All, or have Avery design one with you.</span>
           <span className="pm-row">
-            <button type="button" className="dp-btn" onClick={() => setF({ q: "", kind: "all", tile: null })}>Clear filters</button>
+            <button type="button" className="dp-btn" onClick={() => setF({ q: "", kind: "all", tile: null, from: "all" })}>Clear filters</button>
             <Link href={averyHref} className="dp-btn dark">Design one with Avery</Link>
           </span>
         </div>

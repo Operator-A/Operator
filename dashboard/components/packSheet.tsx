@@ -13,7 +13,7 @@ import { packsHref } from "@/core/pack-market-view";
 type Result = { ok: boolean; text: string; href?: string };
 const X = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>;
 
-function useSheet(closeHref: string) {
+export function useSheet(closeHref: string) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -30,7 +30,7 @@ function useSheet(closeHref: string) {
 const Tags = ({ tags }: { tags: Tag[] }) => <div className="pk-meta">{tags.map((t) => <span key={t.text} className={`pk-tag${t.tone ? ` ${t.tone}` : ""}`}>{t.text}</span>)}</div>;
 const Ci = ({ letter, hue }: { letter: string; hue: string }) => <span className="pk-ci" style={{ background: `color-mix(in srgb, ${hue} 35%, var(--card))` }}>{letter}</span>;
 
-function Shell({ open, close, title, sub, children, foot }: { open: boolean; close: () => void; title: string; sub: string; children: React.ReactNode; foot: React.ReactNode }) {
+export function Shell({ open, close, title, sub, children, foot }: { open: boolean; close: () => void; title: string; sub: string; children: React.ReactNode; foot: React.ReactNode }) {
   return (
     <>
       <div className={`ag-bg${open ? " open" : ""}`} onClick={close} />
