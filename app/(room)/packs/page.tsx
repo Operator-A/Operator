@@ -3,19 +3,29 @@ import { marketData } from "@/dashboard/packMarket";
 import { readFilter } from "@/core/pack-market-rules";
 import { averyDeptHref } from "@/dashboard/company-rules";
 import { PackMarket } from "@/dashboard/components/packMarket";
+import { UploadSheet } from "@/dashboard/components/packFiles";
+import { uploadPack } from "@/dashboard/packActions";
+import { atLeast } from "@/core/roles";
+import Link from "next/link";
 
 // Packs (docs/packs.md, packs slice 4; approved mockup screen 1): every pack this business can add, searchable and
-// filtered by kind and by the tools it reads. Each card opens the pack's page. One read round.
-export default async function Packs({ searchParams }: { searchParams: Promise<{ kind?: string; tool?: string; q?: string }> }) {
-  const [sp, , data] = await Promise.all([searchParams, requireSession(), marketData()]);
+// filtered by kind and by the tools it reads. Each card opens the pack's page. One read round. The owner uploads a
+// pack file here (packs slice 6): ?upload opens the sheet, so back closes it.
+export default async function Packs({ searchParams }: { searchParams: Promise<{ kind?: string; tool?: string; q?: string; from?: string; upload?: string }> }) {
+  const [sp, me, data] = await Promise.all([searchParams, requireSession(), marketData()]);
+  const owner = atLeast(me.role, "owner");
   return (
     <div className="dp pm">
-      <div className="pm-h">
-        <span className="pm-crumb">Company › Packs</span>
-        <h1 className="h1">Packs</h1>
-        <span className="muted">Departments and agents you can add. Everything starts off.</span>
+      <div className="pm-h pf-h">
+        <div className="pf-ht">
+          <span className="pm-crumb">Company › Packs</span>
+          <h1 className="h1">Packs</h1>
+          <span className="muted">Departments and agents you can add. Everything starts off.</span>
+        </div>
+        {owner && <Link href="/packs?upload=1" scroll={false} className="dp-btn">⤒ Upload a pack</Link>}
       </div>
       <PackMarket cards={data.cards} chips={data.chips} start={readFilter(sp, data.chips.map((c) => c.id))} averyHref={averyDeptHref()} />
+      {owner && sp.upload != null && <UploadSheet closeHref="/packs" upload={uploadPack} />}
     </div>
   );
 }

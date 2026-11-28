@@ -34,6 +34,8 @@ const AUDITED = [
   "proposeDepartment", "discardDepartmentDraft",
   // packs installed into a running business: a department, or an agent into an open seat with the actions turned on
   "installDeptPack", "installSeatPack", "savePackDrafts", "saveLayout",
+  // a business's own packs (packs slice 6): an upload or export kept, and one removed
+  "uploadPack", "removeUploadedPack", "exportPack",
   // OPERATOR's own MCP server: an app (Claude) connected or disconnected
   "allowApp", "disconnectApp",
   // agents that run in Claude: the routine a linked agent fires, and moving it into OPERATOR
