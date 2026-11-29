@@ -295,5 +295,31 @@ an export can always be uploaded again. **Download .json** gives the file; **Sav
 (the next version, when the business already has a pack with that id).
 
 Only the owner uploads, removes or exports, and each is in the audit log (`upload_pack`, `remove_pack`,
-`export_pack`). `check:pack-upload` holds all of it. Sharing a pack with everyone on OPERATOR (a pull request to the
-community packs repo) comes with the community catalog (slice 7).
+`export_pack`). `check:pack-upload` holds all of it. The export sheet also asks for the author name the file shows
+(it starts as "An OPERATOR user", never the business).
+
+## Community packs
+
+Packs people share with everyone on OPERATOR (slice 7, decided 2026-11-29) live as JSON files in the public repo
+[Operator-A/packs](https://github.com/Operator-A/packs), each listed in its `index.json` with its version and the
+sha256 of its file. One gets in only by a pull request whose **pack-check** runs this repo's own checks on it
+(`npm run packs:community -- <checkout>`, which is `checkPack`, the same checks as an upload) and that a maintainer
+merges after reading every instruction. Only the owner of the repo merges for now. After a merge, the repo's index
+workflow stamps the file's hash, merge day and pull request into `index.json`.
+
+OPERATOR reads the catalog (`core/pack-catalog.ts`) from one address, `PACK_CATALOG_URL` or by default the repo's main
+branch as raw files: https only, GET only, no redirects, a size cap on every file, at most once an hour per server and
+a few minutes after a failure. The index never chooses an address: a file is always `packs/<id>.json`. Every pack is
+checked again (`core/pack-catalog-rules.ts`) and offered only when its file matches its hash; one that fails is left
+out. A self-hosted OPERATOR can point `PACK_CATALOG_URL` at its own copy, or set it empty to turn the catalog off.
+
+Community packs show on the Packs page tagged **Community**, with a **Community** choice in the From filter, and on a
+seat's Fill sheet. A built-in pack, or one the business uploaded or exported, always wins over a community pack with
+its id. A community pack's page shows every instruction in full, where it came from (merged when, by which pull
+request) and a link to its file on GitHub. Add and Fill are the same owner-only installs, everything off. Adding one
+keeps a copy in the business's packs (`org_packs`, source `community`), so the department keeps its newer-version
+offers and Reset even if the pack later leaves the repo; taking a newer version refreshes the copy. When the catalog
+can't be read, the Packs page says so in one line and shows the rest.
+
+The Export sheet's ready screen says how to share a pack: download it, upload it to `packs/` on GitHub and open a pull
+request. OPERATOR never signs in to GitHub or writes there. `check:pack-catalog` holds all of it.

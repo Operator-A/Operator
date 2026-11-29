@@ -8,7 +8,7 @@ import { loadCrew } from "@/agents/registry";
 import { loadFlow, saveFlowVersion, type Flow } from "@/core/flow";
 import { loadOrg, setHolder } from "@/core/org";
 import { liveRows, livePlan, seatFlow, seatPlan, setupSteps, startWords, type LiveOrg, type SetupStep } from "@/core/pack-install-rules";
-import { findPack } from "@/core/org-packs";
+import { findPack, keepCommunityCopy } from "@/core/org-packs";
 import type { InstallRows } from "@/core/install-rules";
 import { readSpec, saveSpecVersion } from "@/core/agent-spec";
 import { packUpdate, readTag, type LiveAgent, type PackUpdate } from "@/core/pack-update-rules";
@@ -74,6 +74,7 @@ export async function installDepartmentPack(packId: string, by: string): Promise
     await rollBack(depts, agents);
     throw new Error(`The ${pack.name} pack wasn’t installed, and nothing it added was kept: ${e instanceof Error ? e.message : String(e)}`);
   }
+  await keepCommunityCopy(pack, by).catch(() => undefined);
   return { deptId: depts[0], name: Object.values(plan.names)[0] };
 }
 
@@ -102,6 +103,7 @@ export async function installAgentPack(packId: string, seatId: string, grants: r
     await rollBack([], [plan.agentId]);
     throw new Error(`The ${pack.name} pack wasn’t installed, and nothing it added was kept: ${e instanceof Error ? e.message : String(e)}`);
   }
+  await keepCommunityCopy(pack, by).catch(() => undefined);
   return { agentId: plan.agentId, name: String(plan.agent.name) };
 }
 
@@ -206,7 +208,7 @@ export async function packResetLayout(deptId: string): Promise<{ name: string; v
  * change), and the Overview layout. The department and its agents then say they came from the new version. The
  * caller has checked the member is the owner.
  */
-export async function savePackUpdate(deptId: string): Promise<{ drafts: number; to: number; name: string }> {
+export async function savePackUpdate(deptId: string, by: string): Promise<{ drafts: number; to: number; name: string }> {
   const u = await packOffer(deptId);
   if (!u) throw new Error("There’s no newer version of this department’s pack.");
   const d = await db().from("departments").select("pack").eq("id", deptId).maybeSingle();
@@ -216,5 +218,7 @@ export async function savePackUpdate(deptId: string): Promise<{ drafts: number; 
   const up = await db().from("departments").update(u.overview ? { overview: u.overview, pack: tag } : { pack: tag }).eq("id", deptId);
   if (up.error) throw new Error(up.error.message);
   if (u.drafts.length) await db().from("agents").update({ pack: tag }).in("id", u.drafts.map((x) => x.agentId)).then(() => undefined, () => undefined);
+  const now = await findPack(id, "department");
+  if (now) await keepCommunityCopy(now, by).catch(() => undefined);
   return { drafts: u.drafts.length, to: u.to, name: u.name };
 }

@@ -23,7 +23,7 @@ export function readTarget(raw: string, deptId: string): ExportTarget | null {
 }
 
 /** The export sheet's first screen: the draft's name and line, each word found with its places, and what's left out. */
-export interface ExportStart { title: string; name: string; about: string; words: { word: string; places: string }[]; left: string[]; kept: string }
+export interface ExportStart { title: string; name: string; about: string; author: string; words: { word: string; places: string }[]; left: string[]; kept: string }
 
 async function agentRows(ids: string[]): Promise<LiveAgentRow[]> {
   if (!ids.length) return [];
@@ -54,7 +54,7 @@ async function wordsHere(): Promise<string[]> {
 }
 
 /** The draft for a target, and the words that name this business. Null when the department or agent isn't there. */
-export async function exportDraftFor(t: ExportTarget, head?: { name: string; about: string }): Promise<{ draft: ExportDraft; words: string[]; title: string } | null> {
+export async function exportDraftFor(t: ExportTarget, head?: { name: string; about: string; author?: string }): Promise<{ draft: ExportDraft; words: string[]; title: string } | null> {
   const [org, crew, words] = await Promise.all([loadOrg(), loadCrew(), wordsHere()]);
   if (!org) return null;
   const chains = ((await loadFlow(crew).catch(() => null))?.flow.chains ?? []) as Chain[];
@@ -72,14 +72,14 @@ export async function exportDraftFor(t: ExportTarget, head?: { name: string; abo
       seats: seats.map((x) => ({ id: x.id, parentId: x.parentId, title: x.title, sub: x.sub, holder: x.holder, agentId: x.agentId, sort: x.sort })),
       agents, chains,
       goals: ((goals.data ?? []) as { title: string; measure: string | null; target: number | null }[]).map((g) => ({ title: String(g.title), measure: g.measure ?? null, target: g.target == null ? null : Number(g.target) })),
-    }, { name: head?.name ?? dept.name, about: head?.about ?? `${dept.name}, exported from OPERATOR.`, appVersion: OPERATOR_VERSION });
+    }, { name: head?.name ?? dept.name, about: head?.about ?? `${dept.name}, exported from OPERATOR.`, author: head?.author, appVersion: OPERATOR_VERSION });
     return { draft, words: [...words, ...linkWords(draft.pack)], title: `Export ${dept.name} as a pack` };
   }
   const seat = org.seats.find((x) => x.holder === "agent" && x.agentId === t.agent);
   const [agent] = await agentRows([t.agent]);
   if (!agent) return null;
   const draft = agentDraft({ agent, seat: { title: seat?.title ?? agent.role, sub: seat?.sub ?? "" }, chains },
-    { name: head?.name ?? agent.role, about: head?.about ?? `${agent.role}, exported from OPERATOR.`, appVersion: OPERATOR_VERSION });
+    { name: head?.name ?? agent.role, about: head?.about ?? `${agent.role}, exported from OPERATOR.`, author: head?.author, appVersion: OPERATOR_VERSION });
   return { draft, words: [...words, ...linkWords(draft.pack)], title: `Export ${agent.name} as a pack` };
 }
 
@@ -88,7 +88,7 @@ export async function exportStart(t: ExportTarget): Promise<ExportStart | null> 
   const r = await exportDraftFor(t);
   if (!r) return null;
   return {
-    title: r.title, name: r.draft.pack.name, about: r.draft.pack.about,
+    title: r.title, name: r.draft.pack.name, about: r.draft.pack.about, author: r.draft.pack.author,
     words: findWords(r.draft.pack, r.words, r.draft.names).map((f) => ({ word: f.word, places: placesWords(f.places) })),
     left: r.draft.left, kept: r.draft.kept,
   };

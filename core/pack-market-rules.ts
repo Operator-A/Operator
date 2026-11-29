@@ -16,10 +16,13 @@ import { usd } from "@/core/cost-rules";
 import { mineTag, type MarketCard, type MarketFilter, type PackCost } from "@/core/pack-market-view";
 import { fileName, fileSize, toldIn, type Told } from "@/core/pack-upload-rules";
 import type { Pack } from "@/core/pack-rules";
+import { catalogFileHref, mergedWords } from "@/core/pack-catalog-rules";
 export { costWords, matchCards, mineTag, noMatchWords, packHref, packsHref, type MarketCard, type MarketFilter, type PackCost, type PackKind } from "@/core/pack-market-view";
 
 /** One of this business's own packs (packs slice 6): who put it here, how and when. */
 export interface Mine { source: "upload" | "export"; byMe: boolean; by: string; at: string }
+/** Where a community pack came from (packs slice 7): its merge, or the copy this business kept. */
+export interface Comm { merged: string | null; pr: number | null; kept: boolean }
 
 /** The parts of an agent the estimate reads. */
 export interface CostAgent { model: string; effort?: string; tools: readonly string[]; maxSteps?: number; maxCostUsd?: number }
@@ -69,10 +72,11 @@ export function costNote(c: PackCost, who: string): string {
 const words = (...xs: (string | null | undefined)[]) => lc(xs.filter(Boolean).join(" "));
 
 /** The Packs page's cards: department packs (but the setup-only one), then agent packs. */
-export function marketCards(o: { depts: readonly DepartmentPack[]; agents: readonly AgentPack[]; connected: ReadonlySet<ToolTileId>; have: readonly string[]; seats: readonly { holder: string; title: string; sub: string; departmentId: string | null }[]; cost: CostOf; mine?: ReadonlyMap<string, Mine> }): MarketCard[] {
+export function marketCards(o: { depts: readonly DepartmentPack[]; agents: readonly AgentPack[]; connected: ReadonlySet<ToolTileId>; have: readonly string[]; seats: readonly { holder: string; title: string; sub: string; departmentId: string | null }[]; cost: CostOf; mine?: ReadonlyMap<string, Mine>; community?: ReadonlySet<string> }): MarketCard[] {
   const own = (id: string) => o.mine?.get(id);
-  const from = (id: string) => { const m = own(id); return m ? { from: mineTag(m.source, m.byMe), mine: true } : { from: "Built in", mine: false }; };
-  const mineTags = (id: string) => { const m = own(id); return m ? [{ text: mineTag(m.source, m.byMe), tone: "warn" as const }] : []; };
+  const comm = (id: string) => !own(id) && !!o.community?.has(id);
+  const from = (id: string) => { const m = own(id); return m ? { from: mineTag(m.source, m.byMe), mine: true, community: false } : comm(id) ? { from: "Community", mine: false, community: true } : { from: "Built in", mine: false, community: false }; };
+  const mineTags = (id: string) => { const m = own(id); return m ? [{ text: mineTag(m.source, m.byMe), tone: "warn" as const }] : comm(id) ? [{ text: "Community", tone: "acc" as const }] : []; };
   const open = o.seats.filter((x) => x.holder === "open" && x.departmentId != null);
   const dept = o.depts.map((p): MarketCard => {
     const c = deptCard(p, o.connected, o.have);
@@ -121,6 +125,12 @@ export function layoutCells(raw: unknown): { name: string; span: 1 | 2 | 3; big:
 export interface PageAgent { name: string; role: string; sub: string }
 /** An own pack's page extras: the warning, every instruction in full, and its file for Download. */
 export interface OwnPage { tag: string; added: string; size: string; file: string; told: Told[]; body: string }
+/** A community pack's page extras: where it came from, its file on GitHub, and every instruction in full. */
+export interface CommPage { merged: string | null; href: string; told: Told[]; kept: boolean }
+/** The page extras for a community pack; null for any other. */
+export function commPage(p: Pack, c: Comm | undefined): CommPage | null {
+  return c ? { merged: mergedWords(c), href: catalogFileHref(p.id), told: toldIn(p), kept: c.kept } : null;
+}
 /** The page extras for one of this business's own packs; null for a built-in one. */
 export function ownPage(p: Pack, m: Mine | undefined): OwnPage | null {
   if (!m) return null;
@@ -128,7 +138,7 @@ export function ownPage(p: Pack, m: Mine | undefined): OwnPage | null {
   return { tag: mineTag(m.source, m.byMe), added: `${day} by ${m.byMe ? "you" : m.by}`, size: fileSize(p), file: fileName(p), told: toldIn(p), body: JSON.stringify(p, null, 2) };
 }
 export interface DeptPage {
-  kind: "department"; own: OwnPage | null; id: string; name: string; about: string; letter: string; hue: string; version: number; author: string; license: string;
+  kind: "department"; own: OwnPage | null; comm: CommPage | null; id: string; name: string; about: string; letter: string; hue: string; version: number; author: string; license: string;
   agents: PageAgent[]; seats: Row[]; chains: Row[]; goals: Row[]; conns: Conn[]; cells: ReturnType<typeof layoutCells>;
   cost: PackCost; costWho: string;
   /** "You have Store analytics. Adding it again makes Store analytics 2." */
@@ -137,7 +147,7 @@ export interface DeptPage {
   cant: string | null;
 }
 export interface AgentPage {
-  kind: "agent"; own: OwnPage | null; id: string; name: string; about: string; letter: string; hue: string; version: number; author: string; license: string;
+  kind: "agent"; own: OwnPage | null; comm: CommPage | null; id: string; name: string; about: string; letter: string; hue: string; version: number; author: string; license: string;
   agent: PageAgent; suggests: string[]; conns: Conn[]; cost: PackCost;
   fits: { seatId: string; title: string; dept: string; deptId: string; head: string | null }[];
   cant: string | null;
@@ -146,7 +156,7 @@ export interface AgentPage {
 const readTools = (tools: readonly string[]) => tools.filter((t) => TOOLS[t]?.kind !== "action");
 
 /** A department pack's page. `org` is what's in this business, for the second-install check. */
-export function deptPage(p: DepartmentPack, o: { connected: ReadonlySet<ToolTileId>; have: readonly string[]; org: LiveOrg | null; cost: CostOf; mine?: Mine }): DeptPage {
+export function deptPage(p: DepartmentPack, o: { connected: ReadonlySet<ToolTileId>; have: readonly string[]; org: LiveOrg | null; cost: CostOf; mine?: Mine; comm?: Comm }): DeptPage {
   const c = deptCard(p, o.connected, o.have);
   const crew = mergePacks([p]);
   let cant: string | null = c.problems.length ? `This pack can’t be added: ${c.problems.join("; ")}.` : null;
@@ -162,7 +172,7 @@ export function deptPage(p: DepartmentPack, o: { connected: ReadonlySet<ToolTile
     }
   }
   return {
-    kind: "department", own: ownPage(p, o.mine), id: p.id, name: p.name, about: p.about, letter: c.letter, hue: c.hue, version: p.version, author: p.author, license: p.license,
+    kind: "department", own: ownPage(p, o.mine), comm: commPage(p, o.comm), id: p.id, name: p.name, about: p.about, letter: c.letter, hue: c.hue, version: p.version, author: p.author, license: p.license,
     agents: crew.agents.map((a) => {
       const sp = specOf(crew.specs, a.id), tools = sp.tools ?? [];
       const acts = tools.filter((t) => TOOLS[t]?.kind === "action");
@@ -178,11 +188,11 @@ export function deptPage(p: DepartmentPack, o: { connected: ReadonlySet<ToolTile
 }
 
 /** An agent pack's page: the open seats in this business it fits. */
-export function agentPage(p: AgentPack, o: { connected: ReadonlySet<ToolTileId>; seats: readonly { id: string; holder: string; title: string; sub: string; departmentId: string | null }[]; deptName: (id: string) => string; head: (seatId: string) => string | null; cost: CostOf; mine?: Mine }): AgentPage {
+export function agentPage(p: AgentPack, o: { connected: ReadonlySet<ToolTileId>; seats: readonly { id: string; holder: string; title: string; sub: string; departmentId: string | null }[]; deptName: (id: string) => string; head: (seatId: string) => string | null; cost: CostOf; mine?: Mine; comm?: Comm }): AgentPage {
   const c = agentCard(p, o.connected);
   const sp = (p.spec ?? {}) as ReturnType<typeof specOf>, tools = sp.tools ?? [];
   return {
-    kind: "agent", own: ownPage(p, o.mine), id: p.id, name: p.name, about: p.about, letter: c.letter, hue: c.hue, version: p.version, author: p.author, license: p.license,
+    kind: "agent", own: ownPage(p, o.mine), comm: commPage(p, o.comm), id: p.id, name: p.name, about: p.about, letter: c.letter, hue: c.hue, version: p.version, author: p.author, license: p.license,
     agent: { name: p.agent.name, role: p.agent.role, sub: `${modelLabel(sp.model ?? p.agent.model)}${sp.effort ? `, ${sp.effort} effort` : ""} · at most $${p.agent.daily_budget_usd.toFixed(2)} a day · reads ${s(readTools(tools).length, "tool")} · ${c.starts ? `${c.starts}, starts off` : "runs by hand"}` },
     suggests: c.suggests.map((x) => x.label), conns: c.conns, cost: agentCost(p, o.cost),
     fits: o.seats.filter((x) => x.holder === "open" && x.departmentId != null && seatFits(p, x)).map((x) => ({ seatId: x.id, title: x.title, dept: o.deptName(x.departmentId!), deptId: x.departmentId!, head: o.head(x.id) })),
@@ -193,7 +203,7 @@ export function agentPage(p: AgentPack, o: { connected: ReadonlySet<ToolTileId>;
 /** The Works with filter and kind from the address. */
 export function readFilter(sp: { kind?: string; tool?: string; q?: string; from?: string }, tiles: readonly string[]): MarketFilter {
   return {
-    from: sp.from === "builtin" || sp.from === "yours" ? sp.from : "all",
+    from: sp.from === "builtin" || sp.from === "community" || sp.from === "yours" ? sp.from : "all",
     q: typeof sp.q === "string" ? sp.q.slice(0, 80) : "",
     kind: sp.kind === "department" || sp.kind === "agent" ? sp.kind : "all",
     tile: typeof sp.tool === "string" && tiles.includes(sp.tool) ? sp.tool : null,

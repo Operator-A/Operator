@@ -55,8 +55,7 @@ import { saveLayout } from "@/dashboard/packActions";
 import { packResetLayout } from "@/core/pack-install";
 import { widgetNeeds, type Layout } from "@/core/widget-rules";
 import { AGENT_PACKS, PACKS } from "@/core/packs";
-import { orgPacks } from "@/core/org-packs";
-import type { AgentPack } from "@/core/pack-rules";
+import { agentPacksHere } from "@/dashboard/packMarket";
 
 // Try it on the Chains tab dry-runs up to eight agents in a row.
 export const maxDuration = 300;
@@ -327,8 +326,8 @@ async function Agents({ id, name, roster, counts, tz, orgOn, owner }: P) {
   const ids = deptAgentIds(chart, id).filter((a) => roster.byId[a]);
   const head = headOf(chart, id);
   const open = head ? [head, ...below(chart, head.id)].filter((x) => x.holder === "open") : [];
-  // the agent packs a seat can be filled from: built in, and this business's own (packs slice 6)
-  const agentPacks = owner && open.length ? [...(await orgPacks()).map((o) => o.pack).filter((p): p is AgentPack => p.kind === "agent"), ...AGENT_PACKS] : AGENT_PACKS;
+  // the agent packs a seat can be filled from: built in, this business's own (packs slice 6) and the community's (slice 7)
+  const agentPacks = owner && open.length ? await agentPacksHere() : AGENT_PACKS;
   const headName = (head?.agentId && roster.byId[head.agentId]?.name) || "the head";
   const controls = controlsOn();
   return (

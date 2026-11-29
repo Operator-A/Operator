@@ -5,7 +5,7 @@
 // (dashboard/packActions.ts); this side only holds what the owner typed and hands back the file.
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { packHref } from "@/core/pack-market-view";
+import { CATALOG_REPO, packHref } from "@/core/pack-market-view";
 import { Shell, useSheet } from "./packSheet";
 
 type Check = { ok: true; id: string; name: string; holds: string[]; text: string } | { ok: false; problems: string[]; text: string };
@@ -105,15 +105,19 @@ export function OwnPackTools({ id, file, body, owner, remove }: { id: string; fi
   );
 }
 
-/** Export as a pack: the name and line, a replacement for each word that names the business, then the file. */
+/**
+ * Export as a pack: the name, line and author, a replacement for each word that names the business, then the file,
+ * with how to share it with everyone on OPERATOR (packs slice 7): a pull request the owner opens on the community repo.
+ */
 export function ExportSheet({ closeHref, start: s0, act }: {
   closeHref: string;
-  start: { title: string; name: string; about: string; words: { word: string; places: string }[]; left: string[]; kept: string };
-  act: (head: { name: string; about: string }, replace: Record<string, string>, save: boolean) => Promise<Exported>;
+  start: { title: string; name: string; about: string; author: string; words: { word: string; places: string }[]; left: string[]; kept: string };
+  act: (head: { name: string; about: string; author: string }, replace: Record<string, string>, save: boolean) => Promise<Exported>;
 }) {
   const { open, close } = useSheet(closeHref);
   const [name, setName] = useState(s0.name);
   const [about, setAbout] = useState(s0.about);
+  const [author, setAuthor] = useState(s0.author);
   const [rep, setRep] = useState<Record<string, string>>({});
   const [done, setDone] = useState<Extract<Exported, { ok: true }> | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
@@ -121,7 +125,7 @@ export function ExportSheet({ closeHref, start: s0, act }: {
   const [busy, start] = useTransition();
   const missing = s0.words.filter((w) => !(rep[w.word] ?? "").trim()).length;
   const run = (save: boolean) => start(async () => {
-    const r = await act({ name, about }, rep, save).catch((e: unknown) => ({ ok: false as const, problems: [e instanceof Error ? e.message : "Something went wrong."], text: "" }));
+    const r = await act({ name, about, author }, rep, save).catch((e: unknown) => ({ ok: false as const, problems: [e instanceof Error ? e.message : "Something went wrong."], text: "" }));
     if (r.ok) { setDone(r); setProblems([]); if (save) setSaved(r.text); } else { setProblems(r.problems); if (save) setSaved(null); }
   });
   const left = <>
@@ -137,12 +141,19 @@ export function ExportSheet({ closeHref, start: s0, act }: {
       {saved && <span className="dp-note note" role="status">{saved}</span>}
       <button type="button" className="dp-btn" disabled={busy} onClick={() => { setDone(null); setSaved(null); }}>Back</button>
       <button type="button" className="dp-btn" disabled={busy || !!saved} onClick={() => run(true)}>{saved ? "Saved" : busy ? "Saving…" : "Save to your packs"}</button>
+      <a href={CATALOG_REPO} target="_blank" rel="noopener noreferrer" className="dp-btn">Open the packs repo ↗</a>
       <button type="button" className="dp-btn dark" onClick={() => download(done.name, done.file)}>Download .json</button>
     </>}>
       <Lines good lines={["No words that name your business or people", "Passes the same checks as a built-in pack", `${done.name}, ${done.size}, version ${done.version}`]} />
       {problems.length > 0 && <Lines lines={problems} />}
+      <span className="pk-h6">Share it with everyone on OPERATOR</span>
+      <div className="pf-steps">
+        <div><b className="n">1</b><span><b>Download .json</b> below.</span></div>
+        <div><b className="n">2</b><span>On GitHub, open <b>Operator-A/packs</b> and choose <b>Add file → Upload files</b>. Put it in <b>packs/</b> and start a pull request.</span></div>
+        <div><b className="n">3</b><span>Its checks run the same code as this sheet. A maintainer reads every instruction, then merges it or says what to change.</span></div>
+      </div>
+      <div className="pk-box">Once it’s merged it shows under Community for every business on OPERATOR, with {author.trim() && author.trim() !== "An OPERATOR user" ? `“${author.trim()}”` : "“An OPERATOR user”"} as the author. Nothing from your business goes with it beyond what’s in the file.</div>
       {left}
-      <div className="pk-box">To share it with everyone on OPERATOR, open a pull request to the community packs repo. That comes with the community catalog.</div>
     </Shell>
   );
 
@@ -154,6 +165,7 @@ export function ExportSheet({ closeHref, start: s0, act }: {
     </>}>
       <div className="fld"><label htmlFor="pf-name">Pack name</label><input type="text" id="pf-name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></div>
       <div className="fld"><label htmlFor="pf-about">What it does</label><textarea id="pf-about" rows={3} value={about} maxLength={200} onChange={(e) => setAbout(e.target.value)} /></div>
+      <div className="fld"><label htmlFor="pf-author">Author, shown with the pack</label><input type="text" id="pf-author" value={author} maxLength={60} onChange={(e) => setAuthor(e.target.value)} /></div>
       {s0.words.length > 0 && <>
         <span className="pk-h6">Words that name your business or people</span>
         <div className="pk-box warn">These are in your agents’ instructions. Pick what each becomes in the file. Your agents keep their own words.</div>

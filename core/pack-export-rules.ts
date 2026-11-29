@@ -29,7 +29,7 @@ export interface LiveDeptExport {
 /** One agent and its seat as they are now, for an agent pack. */
 export interface LiveAgentExport { agent: LiveAgentRow; seat: { title: string; sub: string }; chains: Chain[] }
 
-export interface ExportHead { name: string; about: string; appVersion: string }
+export interface ExportHead { name: string; about: string; appVersion: string; author?: string }
 /** A pack worked out from what's live, before any words are replaced, and what was left out of it. */
 export interface ExportDraft { pack: Pack; left: string[]; kept: string; names: Record<string, string> }
 
@@ -37,7 +37,8 @@ const s = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const granted = (t: string) => TOOLS[t]?.kind === "action" && TOOLS[t]?.agents === "granted";
 /** Tools that need a business's own pages or agents, which a pack never names. */
 const ORG_TOOLS = new Set(["notion_read_page", "report_notion_page", "agent_output"]);
-const AUTHOR = "An OPERATOR user";
+/** Who a file says wrote it, unless the owner names someone on export (packs slice 7): never the business. */
+export const AUTHOR = "An OPERATOR user";
 const LICENSE = "AGPL-3.0-only";
 const and = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
@@ -109,7 +110,7 @@ export function deptDraft(live: LiveDeptExport, head: ExportHead): ExportDraft {
   const goals = live.goals.filter((g) => (g.measure === null || !!measureOf(g.measure)) && g.title.trim().length >= 3 && g.title.length <= 120)
     .map((g) => ({ department: deptId, title: g.title, measure: g.measure, target: g.target != null && g.target > 0 ? g.target : null }));
   const pack: DepartmentPack = {
-    id: "my-pack", kind: "department", version: 1, name: head.name, about: head.about, author: AUTHOR, license: LICENSE, needs_operator: head.appVersion,
+    id: "my-pack", kind: "department", version: 1, name: head.name, about: head.about, author: head.author?.trim() || AUTHOR, license: LICENSE, needs_operator: head.appVersion,
     departments: [{ id: deptId, name: live.dept.name, sort: 1, lead_checks_drafts: live.dept.leadChecksDrafts, ...(overview?.length ? { overview } : {}) }],
     agents: agents.map((a) => ({ id: ph.get(a.id)!, name: a.name, role: a.role, model: readSpec(a.spec, a.id).spec.model, icon: a.icon, hue: a.hue, daily_budget_usd: a.daily_budget_usd, manual_only: a.manual_only })),
     specs: Object.fromEntries(cleaned.map(({ a, c }) => [ph.get(a.id)!, c.spec])),
@@ -142,7 +143,7 @@ export function agentDraft(live: LiveAgentExport, head: ExportHead): ExportDraft
   const starts = solo && solo.start.type === "schedule" ? { days: String(solo.start.days), time: solo.start.time } : null;
   const suggests = c.actions.slice(0, MAX_HIRE_CAN);
   const pack: AgentPack = {
-    id: "my-pack", kind: "agent", version: 1, name: head.name, about: head.about, author: AUTHOR, license: LICENSE, needs_operator: head.appVersion,
+    id: "my-pack", kind: "agent", version: 1, name: head.name, about: head.about, author: head.author?.trim() || AUTHOR, license: LICENSE, needs_operator: head.appVersion,
     seat: { title: live.seat.title, sub: live.seat.sub, matches: matchWords(live.seat.title) },
     agent: { name: a.name, role: a.role, model: c.spec.model, icon: a.icon, hue: a.hue, daily_budget_usd: a.daily_budget_usd },
     spec: { ...c.spec, tools: c.spec.tools.filter((t) => TOOLS[t]?.kind !== "action") }, playbook: c.playbook.filter((x) => TOOLS[x.tool]?.kind !== "action"), starts, suggests,
