@@ -10,7 +10,8 @@ import Link from "next/link";
 
 // Packs (docs/packs.md, packs slice 4; approved mockup screen 1): every pack this business can add, searchable and
 // filtered by kind and by the tools it reads. Each card opens the pack's page. One read round. The owner uploads a
-// pack file here (packs slice 6): ?upload opens the sheet, so back closes it.
+// pack file here (packs slice 6): ?upload opens the sheet, so back closes it. Community packs (packs slice 7) sit with
+// the rest; when the catalog can't be read, one line says so and the others still show.
 export default async function Packs({ searchParams }: { searchParams: Promise<{ kind?: string; tool?: string; q?: string; from?: string; upload?: string }> }) {
   const [sp, me, data] = await Promise.all([searchParams, requireSession(), marketData()]);
   const owner = atLeast(me.role, "owner");
@@ -24,7 +25,7 @@ export default async function Packs({ searchParams }: { searchParams: Promise<{ 
         </div>
         {owner && <Link href="/packs?upload=1" scroll={false} className="dp-btn">⤒ Upload a pack</Link>}
       </div>
-      <PackMarket cards={data.cards} chips={data.chips} start={readFilter(sp, data.chips.map((c) => c.id))} averyHref={averyDeptHref()} />
+      <PackMarket cards={data.cards} chips={data.chips} start={readFilter(sp, data.chips.map((c) => c.id))} averyHref={averyDeptHref()} down={data.catalog === "down"} />
       {owner && sp.upload != null && <UploadSheet closeHref="/packs" upload={uploadPack} />}
     </div>
   );

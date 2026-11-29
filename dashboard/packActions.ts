@@ -58,7 +58,7 @@ export async function savePackDrafts(deptId: string): Promise<ActionResult> {
   const id = String(deptId ?? "");
   if (!/^[a-z][a-z0-9_]{1,39}$/.test(id)) return { ok: false, text: "Unknown department." };
   try {
-    const r = await savePackUpdate(id);
+    const r = await savePackUpdate(id, me.email);
     await audit(me, "update_pack", id, { to: r.to, drafts: r.drafts });
     revalidatePath("/", "layout");
     return { ok: true, text: r.drafts ? `Saved ${r.drafts} draft${r.drafts === 1 ? "" : "s"} from version ${r.to}. Each needs a clean try and your Go live.` : `${r.name} is on version ${r.to}.` };
@@ -134,16 +134,18 @@ export type ExportResult = { ok: true; file: string; name: string; size: string;
  * With `save`, the file is also kept in this business's packs. The owner only, since a pack holds every instruction its
  * agents are given. Nothing in the department or its agents changes.
  */
-export async function exportPack(deptId: string, target: string, head: { name: string; about: string }, replace: Record<string, string>, save: boolean): Promise<ExportResult> {
+export async function exportPack(deptId: string, target: string, head: { name: string; about: string; author?: string }, replace: Record<string, string>, save: boolean): Promise<ExportResult> {
   const { me, no } = await asRole("owner"); if (no) return { ok: false, problems: [no.text], text: no.text };
   const dept = String(deptId ?? "");
   const t = /^[a-z][a-z0-9_]{1,39}$/.test(dept) ? readTarget(String(target ?? ""), dept) : null;
   if (!t) return { ok: false, problems: ["Unknown department or agent."], text: "Unknown department or agent." };
   const name = String(head?.name ?? "").replace(/\s+/g, " ").trim().slice(0, 60), about = String(head?.about ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
   if (!name || !about) return { ok: false, problems: ["Give the pack a name and say what it does."], text: "Not ready." };
+  // the name the owner chose to show with the file; blank keeps "An OPERATOR user"
+  const author = String(head?.author ?? "").replace(/\s+/g, " ").trim().slice(0, 60) || undefined;
   const rep = Object.fromEntries(Object.entries(replace && typeof replace === "object" ? replace : {}).slice(0, 40).map(([k, v]) => [String(k).slice(0, 80), String(v ?? "").slice(0, 80)]));
   try {
-    const [r, ctx] = await Promise.all([exportDraftFor(t, { name, about }), exportContext()]);
+    const [r, ctx] = await Promise.all([exportDraftFor(t, { name, about, author }), exportContext()]);
     if (!r) return { ok: false, problems: ["That department or agent isn’t there any more."], text: "Not ready." };
     const done = finishExport(r.draft, { words: r.words, replace: rep, ...ctx });
     if ("problems" in done) return { ok: false, problems: done.problems, text: "Not ready." };

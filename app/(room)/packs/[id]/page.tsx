@@ -13,7 +13,8 @@ import { OwnPackTools } from "@/dashboard/components/packFiles";
 // A department pack's page is its confirm step: Add installs it (owner only) and lands on the new department. An agent
 // pack's page lists the open seats it fits; Fill opens that seat's sheet with the pack picked. One of the business's own
 // packs (packs slice 6) adds a warning and every instruction in full, labelled as the author's words, with Download and
-// Remove (the owner) beside it.
+// Remove (the owner) beside it. A community pack (packs slice 7) shows every instruction the same way, says it was
+// reviewed and checked again here, and links to its file on GitHub.
 const fillHref = (deptId: string, seatId: string, pack: string) => `/dept/${encodeURIComponent(deptId)}?tab=agents&fill=${encodeURIComponent(seatId)}&pack=${encodeURIComponent(pack)}`;
 
 const Conns = ({ conns }: { conns: Conn[] }) => conns.length ? <>
@@ -28,7 +29,7 @@ const Rows = ({ rows }: { rows: Row[] }) => <>{rows.map((r) => (
 const Hero = ({ p }: { p: DeptPage | AgentPage }) => (
   <div className="pm-hero"><PackIcon letter={p.letter} hue={p.hue} big /><div>
     <h1 className="h1">{p.name}</h1><p>{p.about}</p>
-    <div className="pk-meta"><span className="pk-tag">{p.kind === "department" ? "Department pack" : "Agent pack"}</span>{p.own ? <span className="pk-tag warn">{p.own.tag}</span> : <span className="pk-tag">Built in</span>}<span className="pk-tag">Version {p.version}</span><span className="pk-tag">by {p.author}</span></div>
+    <div className="pk-meta"><span className="pk-tag">{p.kind === "department" ? "Department pack" : "Agent pack"}</span>{p.own ? <span className="pk-tag warn">{p.own.tag}</span> : p.comm ? <span className="pk-tag acc">Community</span> : <span className="pk-tag">Built in</span>}<span className="pk-tag">Version {p.version}</span><span className="pk-tag">by {p.author}</span></div>
   </div></div>
 );
 const Source = ({ p, owner }: { p: DeptPage | AgentPage; owner: boolean }) => p.own ? (
@@ -36,18 +37,27 @@ const Source = ({ p, owner }: { p: DeptPage | AgentPage; owner: boolean }) => p.
     <div className="pm-kv"><span>{p.own.tag.startsWith("Exported") ? "Exported" : "Uploaded"}</span><span>{p.own.added}</span><span>License</span><span>{p.license}</span><span>File</span><span>{p.own.size}</span></div>
     <OwnPackTools id={p.id} file={p.own.file} body={p.own.body} owner={owner} remove={removeUploadedPack} />
   </div>
+) : p.comm ? (
+  <div className="card pm-side">
+    <div className="pm-kv"><span>Source</span><span>Community packs</span>{p.comm.merged && <><span>Merged</span><span>{p.comm.merged}</span></>}{p.comm.kept && <><span>Copy</span><span>Kept in your packs</span></>}<span>License</span><span>{p.license}</span></div>
+    <a href={p.comm.href} target="_blank" rel="noopener noreferrer" className="dp-btn">View it on GitHub ↗</a>
+  </div>
 ) : (
   <div className="card pm-side"><div className="pm-kv"><span>Source</span><span>Built into OPERATOR, checked on every release</span><span>License</span><span>{p.license}</span></div></div>
 );
-/** Every instruction in an own pack, in full: the author's words, never run until the owner adds it and puts it on duty. */
-const Told = ({ p }: { p: DeptPage | AgentPage }) => p.own ? <>
-  <div className="pk-box warn"><b>Nobody reviewed this pack.</b> Read what each agent is told below before you add it. Whatever it says, every email is still an approval card, and nothing runs until you put it on duty.</div>
-  <span className="pk-h6">What each agent is told, in full</span>
-  {p.own.told.map((t) => <div key={t.who} className="pf-told">
+/**
+ * Every instruction in an own or community pack, in full: the author's words, never run until the owner adds it and
+ * puts it on duty. An own pack nobody reviewed says so; a community pack says it was reviewed and checked again here.
+ */
+const Told = ({ p }: { p: DeptPage | AgentPage }) => { const told = p.own?.told ?? p.comm?.told; return told ? <>
+  {p.own ? <div className="pk-box warn"><b>Nobody reviewed this pack.</b> Read what each agent is told below before you add it. Whatever it says, every email is still an approval card, and nothing runs until you put it on duty.</div>
+    : <div className="pk-box">Shared by its author in the community packs repo, reviewed and merged by OPERATOR’s maintainers, and checked again here. Its instructions are the author’s words, so they’re shown in full below.</div>}
+  <span className="pk-h6">{p.kind === "agent" ? "What the agent is told, in full" : "What each agent is told, in full"}</span>
+  {told.map((t) => <div key={t.who} className="pf-told">
     <div className="pf-dir"><span className="lab">Written by the pack’s author</span><b>{t.who} · each run</b><p>{t.job}</p>{t.good && <small>Good result: {t.good}</small>}</div>
     {t.playbook.length > 0 && <div className="pf-dir"><span className="lab">Written by the pack’s author</span><b>{t.who.split(",")[0]} · playbook ({t.playbook.length} step{t.playbook.length === 1 ? "" : "s"})</b><p>{t.playbook.map((x, i) => `${i + 1}. ${x}`).join(" ")}</p></div>}
   </div>)}
-</> : null;
+</> : null; };
 
 export default async function PackPage({ params }: { params: Promise<{ id: string }> }) {
   const [{ id }, me] = await Promise.all([params, requireSession()]);

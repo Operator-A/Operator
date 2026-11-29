@@ -8,14 +8,14 @@ import { useMemo, useState, useTransition } from "react";
 import { costWords, matchCards, noMatchWords, packHref, type MarketCard, type MarketFilter } from "@/core/pack-market-view";
 
 const KINDS: { id: MarketFilter["kind"]; label: string }[] = [{ id: "all", label: "All" }, { id: "department", label: "Departments" }, { id: "agent", label: "Agents" }];
-const FROM: { id: Exclude<MarketFilter["from"], "all">; label: string }[] = [{ id: "builtin", label: "Built in" }, { id: "yours", label: "Yours" }];
+const FROM: { id: Exclude<MarketFilter["from"], "all">; label: string }[] = [{ id: "builtin", label: "Built in" }, { id: "community", label: "Community" }, { id: "yours", label: "Yours" }];
 
 export const PackIcon = ({ letter, hue, big }: { letter: string; hue: string; big?: boolean }) => (
   <span className={`pk-ci${big ? " pm-big" : ""}`} style={{ background: `color-mix(in srgb, ${hue} 32%, var(--card))` }}>{letter}</span>
 );
 
 /** Search, the kind and Works with filters, and the cards they leave. */
-export function PackMarket({ cards, chips, start, averyHref }: { cards: MarketCard[]; chips: { id: string; name: string; connected: boolean }[]; start: MarketFilter; averyHref: string }) {
+export function PackMarket({ cards, chips, start, averyHref, down }: { cards: MarketCard[]; chips: { id: string; name: string; connected: boolean }[]; start: MarketFilter; averyHref: string; down?: boolean }) {
   const [f, setF] = useState<MarketFilter>(start);
   const shown = useMemo(() => matchCards(cards, f), [cards, f]);
   const tileName = chips.find((c) => c.id === f.tile)?.name ?? null;
@@ -35,6 +35,7 @@ export function PackMarket({ cards, chips, start, averyHref }: { cards: MarketCa
           </button>
         ))}
       </div>
+      {down && <div className="pk-box" role="status">Community packs couldn’t be read from GitHub just now, so only built-in packs and yours show. They’re tried again in a few minutes.</div>}
       {shown.length > 0 ? (
         <div className="pm-grid">
           {shown.map((c) => (

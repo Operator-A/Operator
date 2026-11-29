@@ -160,7 +160,7 @@ ok(/catch \(e\) \{[\s\S]{0,200}await rollBack\(\[\], \[plan\.agentId\]\)/.test(i
 ok(/saveFlowVersion\(/.test(inst) && !/active: true/.test(inst), "chains go in as a new flow version, never by switching one on");
 ok(!/enabled: true|on: true|status: "approved"/.test(inst + read("core/pack-install-rules.ts")), "nothing is switched on or approved");
 ok(/findPack\(packId, "department"\)/.test(inst) && /findPack\(packId, "agent"\)/.test(inst), "packs install by id: built in, or one of the business's own, checked again on read (packs slice 6)");
-ok(/return packById\(id, kind\) \?\? \(await orgPackById\(id, kind\)\)/.test(read("core/org-packs.ts")), "a built-in pack always wins over an own pack with its id");
+ok(/const built = packById\(id, kind\);\s*if \(built\) return built;\s*const own = await orgPackById\(id, kind\);\s*if \(own && own\.source !== "community"\) return own\.pack;/.test(read("core/org-packs.ts")), "a built-in pack always wins, then an own pack with its id, then the community's (packs slice 7)");
 const acts = read("dashboard/packActions.ts");
 for (const f of ["installDeptPack", "installSeatPack"]) {
   ok(new RegExp(`export async function ${f}[\\s\\S]{0,200}await asRole\\("owner"\\)`).test(acts), `${f}: the owner only`);

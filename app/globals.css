@@ -689,6 +689,10 @@ a.co-row:hover { text-decoration: none; background: var(--soft); }
 .pf-lines { display: grid; gap: 6px; }
 .pf-lines div { display: flex; gap: 8px; font-size: 12.5px; color: var(--red-ink); line-height: 1.45; overflow-wrap: anywhere; }
 .pf-lines.good div { color: var(--mint-ink); }
+/* packs slice 7: how to share an exported pack with everyone on OPERATOR */
+.pf-steps { display: grid; gap: 10px; }
+.pf-steps div { display: grid; grid-template-columns: 24px 1fr; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--ink2); }
+.pf-steps b.n { width: 22px; height: 22px; border-radius: 99px; background: var(--acc-soft); color: var(--acc); display: grid; place-items: center; font-size: 12px; }
 .pf-lines i { font-style: normal; font-weight: 700; flex: none; }
 .pf-told { display: grid; gap: 12px; }
 .pf-dir { border: 1px solid var(--bd); border-radius: 16px; padding: 12px 14px; display: grid; gap: 6px; background: var(--card); min-width: 0; }
