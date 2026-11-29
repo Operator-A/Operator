@@ -66,6 +66,12 @@ ok(agentIdFor("A".repeat(80), new Set()).length <= 40, "ids stay short");
 {
   // a name taken in another case, or an id taken by a different department, both move both
   eq(livePlan(store, { ...empty, deptNames: ["STORE ANALYTICS"] }).depts.store_analytics, "store_analytics_2", "names compare without case");
+  // a one-department pack's chain with no owner is that department's, so it's on the department's Chains tab
+  const wk = livePlan(store, { ...empty, deptNames: ["Store analytics"], deptIds: ["store_analytics"] });
+  eq((wk.crew.flow.chains[0] as { owner?: unknown }).owner, { dept: "store_analytics_2" }, "an ownerless chain goes to the new department");
+  const fin = livePlan(packById("finance", "department")!, empty).crew.flow.chains as { key: string; owner?: unknown }[];
+  eq(fin.find((c) => c.key === "solo-bookkeeper")?.owner, undefined, "a one-agent solo chain stays the agent's");
+  eq(fin.find((c) => c.key === "morning")?.owner, { dept: "finance" }, "the rest are the department's");
   eq(livePlan(store, { ...empty, deptIds: ["store_analytics"] }).names.store_analytics, "Store analytics 2", "an id clash numbers the name too");
 }
 // the chart's limits
