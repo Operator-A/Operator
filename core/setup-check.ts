@@ -171,13 +171,6 @@ export async function returnSkipped(nowMs: number): Promise<string[]> {
   return filed;
 }
 
-/** A line for Avery's next setup reply: what the finished checks found, counted in code. Null with none. */
-export async function checkNote(): Promise<string | null> {
-  const done = ((await setupChecks()) ?? []).filter((c) => c.status === "done");
-  if (!done.length) return null;
-  return `Setup checks so far (the founder sees each on its tool's card): ${done.map((c) => `${CHECKS[c.tile].name}: ${countLine(c.findings)}`).join("; ")}. Mention it briefly once if it fits; don't repeat the findings.`;
-}
-
 // ---------- Fix it for me (card 282) ----------
 
 /** Each agent's live tools, from its active saved version. */

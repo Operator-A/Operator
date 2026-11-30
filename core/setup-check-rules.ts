@@ -49,8 +49,6 @@ export const SETUP_CHECK_EFFORT = "medium" as const;
 export const SETUP_CHECK_LIMITS = { maxSteps: 16, maxCostUsd: 0.3 };
 /** Web search and web fetch, each, limited to the tool's help domains. */
 export const HELP_USES = 5;
-/** In free setup, the first this many tools get a check on their own; later ones get a button. */
-export const SETUP_CHECKS_FREE = 3;
 /** A check still "running" after this long died with its request: shown as failed, and may run again. */
 export const RUNNING_STALE_MS = 10 * 60_000;
 
@@ -288,8 +286,6 @@ export function countLine(fs: readonly Finding[]): string {
   return parts.length ? parts.join(" · ") : "Nothing to fix";
 }
 
-/** Whether a check may start on its own in setup: only the first SETUP_CHECKS_FREE tools checked. */
-export const autoInSetup = (checkedSoFar: number) => checkedSoFar < SETUP_CHECKS_FREE;
 
 /** A row still "running" past RUNNING_STALE_MS died with its request. */
 export const isStale = (status: string, updatedAt: string, now = Date.now()) => status === "running" && now - Date.parse(updatedAt) > RUNNING_STALE_MS;

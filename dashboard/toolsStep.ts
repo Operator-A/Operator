@@ -9,7 +9,7 @@ import { mercuryOrgName } from "@/integrations/mercury";
 import { ga4PropertyList } from "@/integrations/ga4";
 import { settings } from "@/core/settings";
 import type { IntegrationId } from "./crew";
-import { TOOL_TILES, neededBy, permissionsOf, waitingOn, type TemplateTools, type ToolTile, type ToolTileId } from "@/core/tools-step-rules";
+import { TOOL_TILES, neededBy, permissionsOf, type TemplateTools, type ToolTile, type ToolTileId } from "@/core/tools-step-rules";
 
 export interface TileView {
   tile: ToolTile;
@@ -69,17 +69,6 @@ export async function toolsStep(picked: readonly string[], health: Record<Integr
     return { ...base, state: "connected", who };
   }));
   return { tiles, shopify: { store: s.shopifyDomain ?? "", clientId: s.shopifyClientId ?? "", oneClick: shopifyAppShown() }, connected: new Set(tiles.filter((t) => t.state === "connected").map((t) => t.tile.id)) };
-}
-
-/** On step 3: the tools each department still waits on, by template id. */
-/** The tiles a bespoke department (card 193) still waits on, by name. */
-export const waitingForTools = (t: TemplateTools, connected: ReadonlySet<ToolTileId>): string[] => waitingOn(t, needsOf, connected).map((id) => TOOL_TILES.find((x) => x.id === id)!.name);
-
-export function waitingByTemplate(connected: ReadonlySet<ToolTileId>): Record<string, string[]> {
-  return Object.fromEntries(DEPT_PACKS.map((t) => {
-    const tt = toolsOfTemplate(t.id)!;
-    return [t.id, waitingOn(tt, needsOf, connected).map((id) => TOOL_TILES.find((x) => x.id === id)!.name)];
-  }));
 }
 
 /** The tiles connected now, without the who and the property list (the Company page's first job, card 154). */
