@@ -2,8 +2,8 @@
 
 Task-first onboarding (decided 2026-11-30) asks a new founder what chores to hand off, from a short list, rather than
 an open interview. Each task is one plain line, what comes back, the department it lands in and the built-in agent
-pack that does it. This page covers the list itself (slice 1). Installing a task (slice 2), the new `/start` (slice 3),
-days of stock left (slice 4) and adding a task later (slice 5) are built on it.
+pack that does it. This page covers the list (slice 1) and installing a task (slice 2). The new `/start` (slice 3),
+days of stock left (slice 4) and adding a task later (slice 5) are built on them.
 
 ## Where it lives
 
@@ -12,7 +12,8 @@ days of stock left (slice 4) and adding a task later (slice 5) are built on it.
   `taskTiles` says which connections a task reads, `fixedAgents` and `ready` help both.
 - `core/tasks.ts`: the only file that reads `tasks/`. It refuses a catalog with any problem when the app loads, and
   exports `TASKS`, `DEPT_SHELLS`, `taskById`, `readyTasks` and `shellByKey`.
-- `scripts/check-tasks.ts`: `npm run check:tasks`.
+- `core/task-install-rules.ts`: `taskPlan`, where a picked task's agent goes (below).
+- `scripts/check-tasks.ts` and `scripts/check-task-install.ts`: `npm run check:tasks`, `npm run check:task-install`.
 
 ## A department shell
 
@@ -56,6 +57,23 @@ Three actions are open only to named agent ids in the gateway: receipts, categor
 Gmail drafts to leads (`wholesale_hunter`) and Klaviyo campaign drafts (`campaign_writer`). Their built-in agent packs
 name the id as `agent.id`, `agentPackProblems` checks it against the gateway, and the pack installs under that id, once
 per business. An uploaded or community pack can't name one. The list refuses two tasks whose packs install the same id.
+
+## Installing a task
+
+`pickTask` (`dashboard/packActions.ts`, the owner only, audited as `install_task`) calls `installTask`
+(`core/pack-install.ts`), which follows the plan `taskPlan` works out (`core/task-install-rules.ts`):
+
+1. **The department.** If the business has a department with the shell's key or name, the task uses it. If not, a new
+   one is made from the shell, with an open head seat: the department only, never a department pack's crew.
+2. **The seat.** An open seat in that department whose title or line fits the pack (`seatFits`) is filled; a head
+   seat never is (a head is offered once a department has two agents). Otherwise a new seat goes under the head,
+   titled from the pack's seat, its line what comes back.
+3. **The agent.** It goes in as any agent pack does (`seatPlan`): off duty, its playbook proposed, its schedule a
+   chain that starts off, no action granted. A pack with a fixed agent id installs under that id.
+
+It's all or nothing: a failed write takes back the agent's rows, then the seats and department it made. It's
+refused, with a reason, for a task coming soon, a task whose pack this business already has an agent from
+(`agents.pack`), a fixed id that's taken, or a chart with no room (`MAX_DEPARTMENTS`, `MAX_SEATS`).
 
 ## Coming soon
 

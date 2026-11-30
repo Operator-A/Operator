@@ -12,7 +12,11 @@ import { findPack, keepCommunityCopy } from "@/core/org-packs";
 import type { InstallRows } from "@/core/install-rules";
 import { readSpec, saveSpecVersion } from "@/core/agent-spec";
 import { packUpdate, readTag, type LiveAgent, type PackUpdate } from "@/core/pack-update-rules";
-import type { DepartmentPack } from "@/core/pack-rules";
+import type { AgentPack, DepartmentPack } from "@/core/pack-rules";
+import { randomUUID } from "node:crypto";
+import { AGENT_PACKS } from "@/core/packs";
+import { DEPT_SHELLS, taskById } from "@/core/tasks";
+import { taskPlan } from "@/core/task-install-rules";
 import type { Layout } from "@/core/widget-rules";
 import { packLayoutHere } from "@/core/layout-edit-rules";
 
@@ -89,22 +93,61 @@ export async function installAgentPack(packId: string, seatId: string, grants: r
   const live = await liveOrg();
   const seat = live.chart.seats.find((s) => s.id === seatId);
   if (!seat || seat.departmentId == null) throw new Error("That seat isn’t on the chart any more.");
+  return fillSeat(pack, seat, live, grants, name, by, async () => undefined);
+}
+
+/**
+ * The agent into the seat, the playbook and schedule with it; on a failed write, `undo` takes back what the caller
+ * made first (a task's department and seats), after the agent's own rows.
+ */
+async function fillSeat(pack: AgentPack, seat: { id: string; holder: string; title: string; sub: string }, live: Awaited<ReturnType<typeof liveOrg>>, grants: readonly string[], name: string | undefined, by: string, undo: () => Promise<void>): Promise<{ agentId: string; name: string }> {
   const plan = seatPlan(pack, seat, new Set(live.org.agentIds), grants, name);
   const sched = seatFlow(live.flow, plan.agentId, String(plan.agent.name), plan.starts);
-  if (sched && "refuse" in sched) throw new Error(sched.refuse);
+  if (sched && "refuse" in sched) { await undo(); throw new Error(sched.refuse); }
   try {
     await insert("agents", [plan.agent]);
     await insert("agent_defs", [plan.def]);
     if (plan.playbook) await insert("agent_playbooks", [plan.playbook]);
-    await setHolder(seatId, "agent", plan.agentId);
+    await setHolder(seat.id, "agent", plan.agentId);
     if (sched) await saveFlowVersion(sched.flow, `${plan.agent.name}: from the ${pack.id} pack`, by, live.flowVersion);
   } catch (e) {
     await db().from("seats").update({ holder: "open", agent_id: null }).eq("agent_id", plan.agentId).then(() => undefined, () => undefined);
     await rollBack([], [plan.agentId]);
+    await undo();
     throw new Error(`The ${pack.name} pack wasn’t installed, and nothing it added was kept: ${e instanceof Error ? e.message : String(e)}`);
   }
   await keepCommunityCopy(pack, by).catch(() => undefined);
   return { agentId: plan.agentId, name: String(plan.agent.name) };
+}
+
+/**
+ * A task from the task list (docs/tasks.md, task-first onboarding slice 2): its department if the business doesn't
+ * have it (the department and an open head seat only), a seat for the task, then its one agent, off duty with its
+ * playbook proposed, no action granted, its schedule as a chain that starts off. All or nothing. The caller has
+ * checked the member is the owner.
+ */
+export async function installTask(taskId: string, by: string): Promise<{ agentId: string; name: string; deptId: string; deptName: string; newDept: boolean }> {
+  const task = taskById(taskId);
+  if (!task) throw new Error("There’s no such task.");
+  const [live, tags] = await Promise.all([liveOrg(), db().from("agents").select("pack")]);
+  // before the agents.pack migration there are no tags: a task picked twice is then refused only by its fixed id
+  const packsHere = new Set((tags.error ? [] : tags.data ?? []).map((r) => readTag((r as { pack?: unknown }).pack)?.id).filter((x): x is string => !!x));
+  const plan = taskPlan(task, DEPT_SHELLS, AGENT_PACKS, live.chart, new Set(live.org.agentIds), packsHere, randomUUID);
+  const seatIds = plan.newSeats.map((s) => s.id);
+  const undo = async () => {
+    // the task's seat before the head it sits under
+    for (const id of [...seatIds].reverse()) await db().from("seats").delete().eq("id", id).then(() => undefined, () => undefined);
+    if (plan.newDept) await db().from("departments").delete().eq("id", plan.newDept.id).then(() => undefined, () => undefined);
+  };
+  try {
+    if (plan.newDept) await insert("departments", [plan.newDept]);
+    for (const s of plan.newSeats) await insert("seats", [s]);
+  } catch (e) {
+    await undo();
+    throw new Error(`“${task.title}” wasn’t set up, and nothing was kept: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const r = await fillSeat(plan.pack, plan.seat, live, [], undefined, by, undo);
+  return { ...r, deptId: plan.deptId, deptName: plan.deptName, newDept: !!plan.newDept };
 }
 
 /**

@@ -152,6 +152,15 @@ eq(setupSteps({ playbooksWaiting: ["A", "B", "C"], offDuty: ["A", "B"], chainsOf
 ], "lists read as words");
 
 // ---- the server: reads first, writes in order, takes back what it wrote, owner only, audited
+// ---- a built-in agent pack with a fixed-agent action installs under the id the gateway allows, once (task-first onboarding)
+{
+  const books = packById("bookkeeper", "agent")!;
+  const open = { holder: "open", title: "Bookkeeping", sub: "" };
+  eq(seatPlan(books, open, new Set(), [], "Pat").agentId, "bookkeeper", "the fixed id, whatever the name");
+  ok(seatPlan(books, open, new Set(), []).spec.tools.includes("mercury_propose_annotation"), "so its spec keeps the action");
+  assert.throws(() => seatPlan(books, open, new Set(["bookkeeper"]), []), /already has an agent with the id bookkeeper/); n++;
+  eq(AGENT_PACKS.filter((p) => p.agent.id).map((p) => [p.id, p.agent.id]), [["bookkeeper", "bookkeeper"], ["campaign-writer", "campaign_writer"], ["lead-finder", "wholesale_hunter"]], "the packs that name one");
+}
 const inst = read("core/pack-install.ts");
 ok(/import "server-only"/.test(inst), "the installer runs on the server only");
 ok(/livePlan\(pack, live\.org\)[\s\S]*liveRows\(/.test(inst), "it plans from what's in the business");
