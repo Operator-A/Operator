@@ -13,6 +13,8 @@ import { REFUND_CREATE, REFUND_OF, SHOPIFY_REFUND_TOOL, cents, dollars, planRefu
 import { NO_FIELDS_KEY } from "@/core/shopify-rules";
 import type { CopyProduct, ShipOrder } from "@/core/shopify-actions";
 import { shopifyMutate, shopifyQuery, whoIs } from "./shopify-api";
+// Sign in with Shopify (one-click Shopify connect, slice 1): the app's token requests, reached only by integrations/mcp.ts
+export { appRefresh, appTradeCode } from "./shopify-api";
 
 const READS = MCP_SERVERS.shopify.readTools as readonly string[];
 const WRITES = (MCP_SERVERS.shopify.writeTools as readonly { tool: string }[]).map((w) => w.tool);
@@ -49,7 +51,8 @@ const addScope = (need: string) => `the Shopify app doesn't have ${need} yet. Ad
 
 /** Before a key is kept: its shape, which shop it opens, and that it carries no write scope beyond the profile's. */
 export async function checkShopifyKey(key: string): Promise<{ name: string; workspace: string }> {
-  if (!shopifyKeyKind(key)) throw new Error("not an Admin API access token or a client secret");
+  const kind = shopifyKeyKind(key);
+  if (!kind || kind === "app") throw new Error("not an Admin API access token or a client secret");
   const w = await whoIs(key);
   const bad = scopesBeyond(w.scopes, SHOPIFY_WRITE_SCOPES);
   if (bad.length) throw new Error(`this app can do more than OPERATOR asks for (${bad.slice(0, 6).join(", ")}). Untick those scopes: keep the read scopes plus ${SHOPIFY_WRITE_SCOPES.join(" and ")}`);
@@ -57,6 +60,22 @@ export async function checkShopifyKey(key: string): Promise<{ name: string; work
   if (shop && w.domain !== shop) throw new Error(`it opens ${w.domain}, not ${shop}`);
   const writes = SHOPIFY_WRITE_SCOPES.filter((s) => w.scopes.includes(s));
   return { name: w.name, workspace: `${w.domain}, ${w.scopes.length - writes.length} read scopes${writes.length ? `, ${writes.join(" and ")}` : ", no store actions yet"}` };
+}
+
+/**
+ * An app sign-in, right after Shopify granted it: which shop it opens (it must be the one Shopify named),
+ * its name, and the scopes held to the profile again from Shopify's own list. The store on Settings, when
+ * set, must be the same store.
+ */
+export async function checkShopifyApp(key: string, shop: string): Promise<{ name: string; scopes: string[] }> {
+  if (shopifyKeyKind(key) !== "app") throw new Error("not an app sign-in");
+  const w = await whoIs(key);
+  if (w.domain !== shop) throw new Error(`it opens ${w.domain}, not ${shop}`);
+  const bad = scopesBeyond(w.scopes, SHOPIFY_WRITE_SCOPES);
+  if (bad.length) throw new Error(`Shopify granted more than OPERATOR asks for (${bad.slice(0, 6).join(", ")})`);
+  const saved = (await settings()).shopifyDomain;
+  if (saved && saved !== shop) throw new Error(`OPERATOR is set to ${saved}, not ${shop}. Change the store on Settings > Where things go first, or install from ${saved}`);
+  return { name: w.name, scopes: w.scopes };
 }
 
 type TagsOf = { node: { id: string; name?: string; tags: string[]; numberOfOrders?: string | number } | null };

@@ -58,9 +58,11 @@ export function assertReadOnly(doc: string): void {
  */
 export const scopesBeyond = (handles: readonly string[], allowed: readonly string[]) => handles.filter((h) => !/^(unauthenticated_)?read_[a-z_]+$/.test(h) && !allowed.includes(h));
 
-/** The pasted key: the app's Admin API access token, or the client secret of a Dev Dashboard app (its client id is on Settings). */
-export function shopifyKeyKind(key: string): "token" | "secret" | null {
+/** The pasted key: the app's Admin API access token, or the client secret of a Dev Dashboard app (its client id is on Settings); or an app sign-in's key for one call. */
+export function shopifyKeyKind(key: string): "token" | "secret" | "app" | null {
   if (/^shpat_[A-Za-z0-9]{20,100}$/.test(key)) return "token";
+  // an app sign-in (core/shopify-oauth-rules.ts appKey): made by integrations/mcp.ts for one call, never pasted
+  if (/^app:[a-z0-9][a-z0-9-]{0,60}\.myshopify\.com:[A-Za-z0-9_-]{16,300}$/.test(key)) return "app";
   if (/^(shpss_)?[A-Za-z0-9_-]{24,100}$/.test(key)) return "secret";
   return null;
 }
