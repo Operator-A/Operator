@@ -261,12 +261,12 @@ ok(/async function listPacks/.test(mcp) && !/installDepartmentPack|installAgentP
   // search and filters
   const all = { q: "", kind: "all" as const, tile: null, from: "all" as const };
   eq(matchCards(cards, all).length, cards.length, "no filter keeps every card");
-  eq(matchCards(cards, { ...all, kind: "agent" }).map((c) => c.id), ["conversion-analyst"], "the kind filter");
-  eq(matchCards(cards, { ...all, q: "Bookkeeper" }).map((c) => c.id), ["finance"], "search matches roles");
-  eq(matchCards(cards, { ...all, q: "campaign WRITER" }).map((c) => c.id), ["email-marketing"], "search ignores case and needs every word");
+  eq(matchCards(cards, { ...all, kind: "agent" }).map((c) => c.id), AGENT_PACKS.map((p) => p.id), "the kind filter");
+  eq(matchCards(cards, { ...all, q: "Bookkeeper" }).map((c) => c.id), ["finance", "bookkeeper"], "search matches roles");
+  eq(matchCards(cards, { ...all, q: "campaign WRITER" }).map((c) => c.id), ["email-marketing", "campaign-writer"], "search ignores case and needs every word");
   ok(matchCards(cards, { ...all, tile: "shopify" as ToolTileId }).every((c) => c.tiles.includes("shopify" as ToolTileId)), "Works with keeps packs that read that connection");
-  eq(matchCards(cards, { q: "bookkeeping", kind: "agent", tile: null, from: "all" }), [], "nothing matches");
-  eq(noMatchWords({ q: "bookkeeping", kind: "agent", tile: null, from: "all" }, "Mercury"), "No pack matches “bookkeeping” among agent packs that work with Mercury.", "the empty state names what was searched");
+  eq(matchCards(cards, { q: "payroll", kind: "agent", tile: null, from: "all" }), [], "nothing matches");
+  eq(noMatchWords({ q: "payroll", kind: "agent", tile: null, from: "all" }, "Mercury"), "No pack matches “payroll” among agent packs that work with Mercury.", "the empty state names what was searched");
   eq(noMatchWords(all, null), "No pack matches.", "and reads plainly with nothing searched");
   const chips = tileChips(cards, TOOL_TILES, shopify);
   ok(chips.length > 0 && chips[0].connected, "Works with chips list connected connections first");

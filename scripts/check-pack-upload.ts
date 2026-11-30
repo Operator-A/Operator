@@ -32,7 +32,11 @@ const analyst = PACKS.find((p) => p.kind === "agent") as AgentPack;
 const mine = <P extends DepartmentPack | AgentPack>(p: P, id = "my-copy"): P => ({ ...clone(p), id });
 
 // ---- every built-in pack would pass as an upload under another id: the same checks, no false link hits
-for (const p of PACKS.filter((x) => x.id !== SETUP_TEMPLATE)) eq(problemsOf(mine(p, `x-${p.id}`.slice(0, 31))), [], `${p.id} passes the upload checks`);
+for (const p of PACKS.filter((x) => x.id !== SETUP_TEMPLATE)) {
+  const fixed = p.kind === "agent" && p.agent.id !== undefined;
+  // a built-in agent pack that installs under a fixed gateway id (task list, docs/tasks.md) can't be uploaded: only a built-in pack names one
+  eq(problemsOf(mine(p, `x-${p.id}`.slice(0, 31))), fixed ? ["Only a built-in pack names a fixed agent id. Take out the agent’s id"] : [], `${p.id} passes the upload checks`);
+}
 ok(problemsOf(mine(packById(SETUP_TEMPLATE, "department")!)).some((p) => /exactly one department/.test(p)), "the setup-only pack, with no department, isn't one an upload can be");
 
 // ---- what an upload says it holds

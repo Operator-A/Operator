@@ -1,0 +1,91 @@
+// The task catalog (core/task-rules.ts, core/tasks.ts, tasks/catalog.json, docs/tasks.md): task-first onboarding
+// slice 1. Every task names a built-in agent pack and a department shell (or is coming soon), the tools it needs come
+// from the pack's spec, a pack with a fixed-agent action names an id the gateway allows, nothing grants an action,
+// the words are generic, and only core/tasks.ts reads tasks/. Pure: no database, no network.
+// A pack with a fixed-agent action names that id itself (agent.id, built-in packs only) and installs under it.
+// Run: npm run check:tasks
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { catalogProblems, fixedAgents, ready, taskTiles, BACK_MAX, TITLE_MAX, type Task, type TaskCatalog } from "../core/task-rules";
+import type { AgentPack } from "../core/pack-rules";
+import { agentPackProblems } from "../core/install-rules";
+import { checkPack } from "../core/pack-upload-rules";
+import { seatPlan } from "../core/pack-install-rules";
+import { TOOLS } from "../core/tools/catalog";
+import { brandWords } from "./lib/brand.mjs";
+
+const catalog = JSON.parse(readFileSync("tasks/catalog.json", "utf8")) as TaskCatalog;
+const packs = readdirSync("packs").map((f) => JSON.parse(readFileSync(join("packs", f), "utf8"))).filter((p): p is AgentPack => p.kind === "agent");
+const byId = (id: string) => packs.find((p) => p.id === id)!;
+
+// ---- the catalog as shipped
+assert.deepEqual(catalogProblems(catalog, packs), [], "tasks/catalog.json is clean");
+assert.ok(catalog.tasks.filter(ready).length >= 10, "about a dozen tasks can be picked");
+assert.deepEqual(catalog.departments.map((d) => d.key), ["orders_stock", "store", "marketing", "money", "growth"], "the list's groups, in order");
+for (const t of catalog.tasks) {
+  assert.ok(t.title.length <= TITLE_MAX && t.back.length <= BACK_MAX, `${t.id}: short words`);
+  if (!t.pack) continue;
+  const p = byId(t.pack);
+  // a task never grants anything: the pack's suggested actions stay toggles that start off, and its spec holds no granted action
+  for (const tool of (p.spec as { tools: string[] }).tools) assert.notEqual((TOOLS as Record<string, { agents?: unknown }>)[tool]?.agents, "granted", `${t.id}: ${tool} would be granted by a task`);
+}
+const shopifyOnly = catalog.tasks.filter((t) => { const x = taskTiles(t, packs); return ready(t) && x.needed.length > 0 && x.needed.every((n) => n === "shopify"); }).map((t) => t.id);
+assert.deepEqual(shopifyOnly, ["orders-recap", "refund-requests", "product-copy", "discount-codes", "business-leads"], "what runs first with only Shopify connected (the lead finder reads Shopify first; Gmail only for its drafts)");
+assert.deepEqual(taskTiles(catalog.tasks.find((t) => t.id === "repeat-buyers")!, packs).needed, ["shopify", "klaviyo"], "a task's needs come from its pack's playbook");
+assert.deepEqual(taskTiles(catalog.tasks.find((t) => t.id === "sell-out-warning")!, packs), { needed: [], optional: [] }, "a task coming soon reads nothing");
+assert.ok(!ready(catalog.tasks.find((t) => t.id === "sell-out-warning")!), "the sell-out warning is coming soon until days of stock left lands (slice 4)");
+
+// fixed agent ids are the ones the gateway names
+assert.deepEqual(fixedAgents(byId("bookkeeper")), [["bookkeeper", "cfo"]]);
+assert.deepEqual(fixedAgents(byId("orders-clerk")), [], "a read-only pack needs no fixed id");
+const ids = Object.fromEntries(catalog.tasks.flatMap((t) => { const id = t.pack ? byId(t.pack).agent.id : undefined; return id ? [[t.id, id]] : []; }));
+assert.deepEqual(ids, { "email-campaign": "campaign_writer", "bank-transactions": "bookkeeper", "business-leads": "wholesale_hunter" }, "the fixed id is on the pack, not the task");
+for (const p of packs) if (fixedAgents(p).length) assert.ok(p.agent.id && fixedAgents(p).every((x) => x.includes(p.agent.id!)), `${p.id}: names the id the gateway allows`);
+// the pack's id is checked against the gateway: an agent pack with a fixed-agent action and no id, or the wrong one, is refused
+const books = byId("bookkeeper");
+assert.match(agentPackProblems({ ...books, agent: { ...books.agent, id: undefined } }).join(), /the gateway lets only bookkeeper and cfo/);
+assert.match(agentPackProblems({ ...books, agent: { ...books.agent, id: "b_quinn" } }).join(), /the gateway lets only bookkeeper and cfo/);
+assert.match(agentPackProblems({ ...books, agent: { ...books.agent, id: "Bad Id" } }).join(), /lowercase letters, digits and underscores/);
+assert.deepEqual(agentPackProblems(books), []);
+// only a built-in pack names a fixed id: an upload (or a community entry) with one is refused
+assert.match(JSON.stringify(checkPack({ ...books, id: "my-books" }, "9.9.9", [])), /Only a built-in pack names a fixed agent id/);
+assert.ok("pack" in checkPack({ ...byId("orders-clerk"), id: "my-orders" }, "9.9.9", []), "an upload without an id is fine");
+// it installs under that id, once per business
+assert.equal(seatPlan(books, { holder: "open", title: "Bookkeeping", sub: "" }, new Set(), []).agentId, "bookkeeper");
+assert.equal(seatPlan(books, { holder: "open", title: "Bookkeeping", sub: "" }, new Set(), [], "Pat").agentId, "bookkeeper", "a new name keeps the fixed id");
+assert.throws(() => seatPlan(books, { holder: "open", title: "Bookkeeping", sub: "" }, new Set(["bookkeeper"]), []), /already has an agent with the id bookkeeper/);
+assert.equal(seatPlan(byId("orders-clerk"), { holder: "open", title: "Orders", sub: "" }, new Set(), []).agentId.length > 0, true);
+
+// ---- refusals
+const base: Task = { id: "orders-recap", title: "Morning orders recap", back: "What sold", dept: "orders_stock", pack: "orders-clerk" };
+const one = (tasks: Task[], departments = catalog.departments) => catalogProblems({ departments, tasks }, packs);
+const shell = [{ key: "orders_stock", name: "Orders and stock", about: "What sold" }];
+assert.deepEqual(one([base], shell), []);
+assert.match(one([base, base], shell).join(), /listed twice/);
+assert.match(one([{ ...base, title: "x".repeat(TITLE_MAX + 1) }], shell).join(), /title of at most/);
+assert.match(one([{ ...base, back: "x".repeat(BACK_MAX + 1) }], shell).join(), /at most 120/);
+assert.match(one([{ ...base, dept: "nowhere" }], shell).join(), /no department nowhere/);
+assert.match(one([{ ...base, pack: "no-such-pack" }], shell).join(), /no built-in agent pack/);
+assert.match(one([{ ...base, pack: "finance" }], shell).join(), /no built-in agent pack/, "a department pack's id isn't an agent pack");
+assert.match(catalogProblems({ departments: shell, tasks: [{ ...base, id: "books", pack: "bookkeeper" }] }, packs.map((p) => (p.id === "bookkeeper" ? { ...p, agent: { ...p.agent, id: undefined } } : p))).join(), /doesn't name one it allows/, "a fixed-agent pack without its id");
+assert.match(one([{ ...base, hint: "made_up" as never }], shell).join(), /isn't a hint/);
+assert.match(one([{ ...base, dept: null }], shell).join(), /needs a department/);
+assert.match(one([{ ...base, pack: null, hint: "to_ship" }], shell).join(), /coming soon has no hint/);
+assert.match(one([{ ...base, dept: null, pack: null }], shell).join(), /no task lands in it/);
+assert.match(one([base], [...shell, { key: "Bad Key", name: "x", about: "y" }]).join(), /lowercase letters and underscores/);
+assert.match(one([base, { ...base, id: "b", title: "B", pack: "bookkeeper" }, { ...base, id: "c", title: "C", pack: "bookkeeper" }], shell).join(), /same agent id bookkeeper/, "two tasks can't install one fixed id twice");
+
+// ---- generic words, and one reader
+const text = readFileSync("tasks/catalog.json", "utf8");
+for (const re of brandWords()) assert.doesNotMatch(text, re, "the catalog names a business");
+assert.doesNotMatch(text, /\b(coffee|roast\w*|green lots?)\b/i, "the catalog is generic");
+assert.deepEqual(readdirSync("tasks"), ["catalog.json"], "tasks/ holds the catalog only");
+const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx|mjs)$/.test(n) ? [p] : []; });
+for (const f of ["core", "agents", "dashboard", "app", "integrations", "ee", "scripts"].flatMap((d) => { try { return walk(d); } catch { return []; } })) {
+  if (f === "core/tasks.ts" || f === "scripts/check-tasks.ts") continue;
+  assert.doesNotMatch(readFileSync(f, "utf8"), /from "(@\/|(\.\.\/)+)tasks\//, `${f} reads tasks/: only core/tasks.ts does`);
+}
+assert.match(readFileSync("core/tasks.ts", "utf8"), /catalogProblems\(CATALOG, AGENT_PACKS\)/, "the app refuses a bad catalog when it loads");
+
+console.log("check:tasks ok");

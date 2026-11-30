@@ -44,6 +44,7 @@
     "check:image": "npx --yes tsx --conditions=react-server scripts/check-image.ts",
     "check:runview": "npx --yes tsx scripts/check-runview.ts",
     "check:mcp-chains": "npx --yes tsx scripts/check-mcp-chains.ts",
+    "check:tasks": "npx --yes tsx --conditions=react-server scripts/check-tasks.ts",
     "check:packs": "npx --yes tsx --conditions=react-server scripts/check-packs.ts",
     "check:widgets": "npx --yes tsx --conditions=react-server scripts/check-widgets.ts",
     "check:pack-install": "npx --yes tsx --conditions=react-server scripts/check-pack-install.ts",
