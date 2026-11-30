@@ -32,6 +32,12 @@ export const env = {
   // Shopify Admin API version for our own Shopify server. Each business's store, client id and key
   // are its own (Settings and Connections).
   shopifyApiVersion: v("SHOPIFY_API_VERSION") || "2026-07",
+  // OPERATOR's own Shopify app (one-click Shopify connect, slice 1): the client id and secret sign a store in on
+  // Shopify's own permission page and check Shopify's signatures. Each store's tokens live in the token vault;
+  // these stay here only. SHOPIFY_APP_PUBLIC=1 shows Connect with Shopify to everyone, once Shopify approves the app.
+  shopifyAppClientId: v("SHOPIFY_APP_CLIENT_ID"),
+  shopifyAppSecret: v("SHOPIFY_APP_SECRET"),
+  shopifyAppPublic: v("SHOPIFY_APP_PUBLIC") === "1",
 
   // The Build Board database. A yes on a new-tool proposal adds a card in Up next. Blank = no card.
   notionBuildBoardDb: v("NOTION_BUILD_BOARD_DB_ID"),

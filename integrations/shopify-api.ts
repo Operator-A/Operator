@@ -9,27 +9,31 @@ import { env } from "@/core/env";
 import { settings } from "@/core/settings";
 import { WHO, assertReadOnly, shopifyKeyKind } from "@/core/shopify-queries";
 import { assertFixedMutation } from "@/core/shopify-actions";
+import { appTokensOf, parseAppKey, validShop, type AppTokens } from "@/core/shopify-oauth-rules";
 
 const TIMEOUT_MS = 25_000;
 // the store and the app's client id are the business's own (Settings), not the app's
-const domain = async () => {
+const savedDomain = async () => {
   const d = (await settings()).shopifyDomain ?? "";
   if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(d)) throw new Error("set the Shopify store (its .myshopify.com address) on Settings > Where things go");
   return d;
 };
+// an app sign-in names its store (checked when it was granted); a pasted key uses the store on Settings
+const domain = async (key: string) => parseAppKey(key)?.shop ?? savedDomain();
 
 // a client secret is traded for a short-lived token (client credentials grant), kept per instance by the secret's hash
 const cache = new Map<string, { token: string; exp: number }>();
 async function tokenFor(key: string, fresh = false): Promise<string> {
   const kind = shopifyKeyKind(key);
   if (kind === "token") return key;
+  if (kind === "app") return parseAppKey(key)!.token;
   if (kind !== "secret") throw new Error("Shopify key isn't an Admin API access token or a client secret");
   const clientId = (await settings()).shopifyClientId;
   if (!clientId) throw new Error("set the Shopify app's client id on Settings > Where things go to use a client secret");
   const h = createHash("sha256").update(key).digest("base64url");
   const c = cache.get(h);
   if (!fresh && c && c.exp > Date.now() + 60_000) return c.token;
-  const res = await fetch(`https://${await domain()}/admin/oauth/access_token`, {
+  const res = await fetch(`https://${await savedDomain()}/admin/oauth/access_token`, {
     method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "client_credentials", client_id: clientId, client_secret: key }),
@@ -41,8 +45,8 @@ async function tokenFor(key: string, fresh = false): Promise<string> {
   return j.access_token;
 }
 
-async function post<T>(token: string, query: string, variables: Record<string, unknown>): Promise<T> {
-  const res = await fetch(`https://${await domain()}/admin/api/${env.shopifyApiVersion}/graphql.json`, {
+async function post<T>(shop: string, token: string, query: string, variables: Record<string, unknown>): Promise<T> {
+  const res = await fetch(`https://${shop}/admin/api/${env.shopifyApiVersion}/graphql.json`, {
     method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: { "Content-Type": "application/json", Accept: "application/json", "X-Shopify-Access-Token": token },
     body: JSON.stringify({ query, variables }),
@@ -59,21 +63,22 @@ async function post<T>(token: string, query: string, variables: Record<string, u
 /** Runs one read query with the pasted key. A token issued earlier is renewed once if Shopify refuses it. */
 export async function shopifyQuery<T>(key: string, doc: string, variables: Record<string, unknown>): Promise<T> {
   assertReadOnly(doc);
-  return withRenewal(key, (token) => post<T>(token, doc, variables));
+  return withRenewal(key, (shop, token) => post<T>(shop, token, doc, variables));
 }
 
 /** Runs one of the fixed store actions (core/shopify-actions.ts) with the pasted key. Nothing else can change the store. */
 export async function shopifyMutate<T>(key: string, doc: string, variables: Record<string, unknown>): Promise<T> {
   assertFixedMutation(doc);
-  return withRenewal(key, (token) => post<T>(token, doc, variables));
+  return withRenewal(key, (shop, token) => post<T>(shop, token, doc, variables));
 }
 
-async function withRenewal<T>(key: string, run: (token: string) => Promise<T>): Promise<T> {
+async function withRenewal<T>(key: string, run: (shop: string, token: string) => Promise<T>): Promise<T> {
+  const shop = await domain(key);
   try {
-    return await run(await tokenFor(key));
+    return await run(shop, await tokenFor(key));
   } catch (e) {
     if (shopifyKeyKind(key) !== "secret" || !/^Shopify 401\b|access denied/i.test(e instanceof Error ? e.message : "")) throw e;
-    return run(await tokenFor(key, true));
+    return run(shop, await tokenFor(key, true));
   }
 }
 
@@ -81,4 +86,35 @@ async function withRenewal<T>(key: string, run: (token: string) => Promise<T>): 
 export async function whoIs(key: string): Promise<{ name: string; domain: string; scopes: string[] }> {
   const r = await shopifyQuery<{ shop: { name: string; myshopifyDomain: string }; currentAppInstallation: { accessScopes: { handle: string }[] } }>(key, WHO, {});
   return { name: r.shop.name, domain: r.shop.myshopifyDomain, scopes: r.currentAppInstallation.accessScopes.map((s) => s.handle) };
+}
+
+// ---- Sign in with Shopify (one-click Shopify connect, slice 1): OPERATOR's own app's token requests.
+// The app's client id and secret come from Vercel (env), never the vault or a cookie; the store was checked
+// (core/shopify-oauth-rules.ts validShop) before anything is sent; nothing here follows a redirect.
+
+async function appTokenRequest(shop: string, form: Record<string, string>): Promise<{ status: number; tokens: AppTokens | null }> {
+  if (!env.shopifyAppClientId || !env.shopifyAppSecret) throw new Error("set SHOPIFY_APP_CLIENT_ID and SHOPIFY_APP_SECRET in Vercel (OPERATOR's Shopify app) first");
+  if (!validShop(shop)) throw new Error("not a .myshopify.com store");
+  const res = await fetch(`https://${shop}/admin/oauth/access_token`, {
+    method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS),
+    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+    body: new URLSearchParams({ client_id: env.shopifyAppClientId, client_secret: env.shopifyAppSecret, ...form }),
+  });
+  const j = res.ok ? await res.json().catch(() => null) : null;
+  return { status: res.status, tokens: j ? appTokensOf(j, Date.now()) : null };
+}
+
+/** Trades the code from Shopify's permission page for an expiring offline token pair. */
+export async function appTradeCode(shop: string, code: string): Promise<AppTokens> {
+  if (!/^[A-Za-z0-9_-]{8,200}$/.test(code)) throw new Error("Shopify's code isn't one");
+  const r = await appTokenRequest(shop, { code, expiring: "1" });
+  if (!r.tokens) throw new Error(`Shopify didn't hand over an expiring token (${r.status})`);
+  return r.tokens;
+}
+
+/** A new token pair for an old one. Shopify 401 means the refresh token is dead: the owner signs in again. */
+export async function appRefresh(shop: string, refreshToken: string, scopesBefore: readonly string[]): Promise<AppTokens> {
+  const r = await appTokenRequest(shop, { grant_type: "refresh_token", refresh_token: refreshToken });
+  if (!r.tokens) throw new Error(`Shopify ${r.status === 400 || r.status === 401 ? 401 : r.status}: the sign-in couldn't be renewed`);
+  return r.tokens.scopes.length ? r.tokens : { ...r.tokens, scopes: [...scopesBefore] };
 }
