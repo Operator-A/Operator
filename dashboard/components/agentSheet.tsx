@@ -62,7 +62,7 @@ const UP_LINE: Record<Exclude<UpTo["state"], "before">, (me: string, reader: str
   reader_manual: (_me, r) => `${r} has no schedule, so it reads this only when you press Run now.`,
 };
 
-export function AgentSheet({ d, closeHref, tz, now, controls, act, edit = false, fill = null }: { d: SheetData; closeHref: string; tz: string; now: number; controls: boolean; act: SheetActions; edit?: boolean; fill?: { time: string; days: number[] } | null }) {
+export function AgentSheet({ d, closeHref, tz, now, controls, act, edit = false, fill = null, exportHref = null }: { d: SheetData; closeHref: string; tz: string; now: number; controls: boolean; act: SheetActions; edit?: boolean; fill?: { time: string; days: number[] } | null; exportHref?: string | null }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<"runs" | "edit">(edit ? "edit" : "runs");
@@ -439,6 +439,9 @@ export function AgentSheet({ d, closeHref, tz, now, controls, act, edit = false,
                 )}
                 <span className="dp-note">Only where it sits changes. Its old seat closes if nothing sits under it. Owner only.</span></div>
             )}
+            {/* an agent pack file from this agent (packs slice 6): the owner, since it holds every instruction it's given */}
+            {exportHref && <div className="fld"><span className="lbl">Share</span>
+              <div className="row2"><Link href={exportHref} scroll={false} className="dp-btn">Export as a pack</Link><span className="dp-note">A file with its instructions, nothing that names your business. It doesn’t change.</span></div></div>}
             {d.spec && f.where === "operator" && (
               <details className="ag-more">
                 <summary>More detail</summary>

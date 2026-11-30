@@ -159,7 +159,8 @@ ok(/catch \(e\) \{\s*await rollBack\(depts, agents\)/.test(inst), "a failed depa
 ok(/catch \(e\) \{[\s\S]{0,200}await rollBack\(\[\], \[plan\.agentId\]\)/.test(inst), "a failed agent install too, and opens the seat");
 ok(/saveFlowVersion\(/.test(inst) && !/active: true/.test(inst), "chains go in as a new flow version, never by switching one on");
 ok(!/enabled: true|on: true|status: "approved"/.test(inst + read("core/pack-install-rules.ts")), "nothing is switched on or approved");
-ok(/packById\(packId, "department"\)/.test(inst) && /packById\(packId, "agent"\)/.test(inst), "only built-in packs install, by id");
+ok(/findPack\(packId, "department"\)/.test(inst) && /findPack\(packId, "agent"\)/.test(inst), "packs install by id: built in, or one of the business's own, checked again on read (packs slice 6)");
+ok(/const built = packById\(id, kind\);\s*if \(built\) return built;\s*const own = await orgPackById\(id, kind\);\s*if \(own && own\.source !== "community"\) return own\.pack;/.test(read("core/org-packs.ts")), "a built-in pack always wins, then an own pack with its id, then the community's (packs slice 7)");
 const acts = read("dashboard/packActions.ts");
 for (const f of ["installDeptPack", "installSeatPack"]) {
   ok(new RegExp(`export async function ${f}[\\s\\S]{0,200}await asRole\\("owner"\\)`).test(acts), `${f}: the owner only`);
@@ -194,7 +195,7 @@ const company = read("app/(room)/page.tsx"), deptPage = read("app/(room)/dept/[i
 ok(/sp\.add === "dept"/.test(company) && /<AddDeptSheetFor /.test(company), "the Company page opens the Add a department sheet");
 ok(sheet.indexOf("Design one with Avery") < sheet.indexOf(">Start from a pack<"), "Avery stays the first choice");
 ok(/DEPT_PACKS\.filter\(\(p\) => p\.id !== SETUP_TEMPLATE\)/.test(read("dashboard/components/packSheetFor.tsx")), "the Chief of Staff setup installs isn't offered");
-ok(/owner && AGENT_PACKS\.some\(\(p\) => seatFits\(p, x\)\)/.test(deptPage), "Fill from a pack shows only to the owner, on a seat a pack fits");
+ok(/owner && agentPacks\.some\(\(p\) => seatFits\(p, x\)\)/.test(deptPage), "Fill from a pack shows only to the owner, on a seat a pack fits (built in or its own)");
 ok(/fromPack && <Suspense fallback=\{null\}><PackBanner /.test(deptPage), "a department from a pack streams in its banner");
 ok(/Can do \(all start off\)/.test(sheet) && /useState<string\[\]>\(\[\]\)/.test(sheet), "suggested actions start off");
 ok(!/router\.refresh/.test(sheet), "no refresh after an install");
@@ -258,19 +259,19 @@ ok(/async function listPacks/.test(mcp) && !/installDepartmentPack|installAgentP
   eq(costWords(ca), "About $0.40 a month", "an agent pack on its suggested Mondays schedule");
   eq(costWords({ month: 0, perRun: 0.25, atMost: 0, byHand: true, unknown: false }), "About $0.25 a run", "nothing scheduled reads as a run");
   // search and filters
-  const all = { q: "", kind: "all" as const, tile: null };
+  const all = { q: "", kind: "all" as const, tile: null, from: "all" as const };
   eq(matchCards(cards, all).length, cards.length, "no filter keeps every card");
   eq(matchCards(cards, { ...all, kind: "agent" }).map((c) => c.id), ["conversion-analyst"], "the kind filter");
   eq(matchCards(cards, { ...all, q: "Bookkeeper" }).map((c) => c.id), ["finance"], "search matches roles");
   eq(matchCards(cards, { ...all, q: "campaign WRITER" }).map((c) => c.id), ["email-marketing"], "search ignores case and needs every word");
   ok(matchCards(cards, { ...all, tile: "shopify" as ToolTileId }).every((c) => c.tiles.includes("shopify" as ToolTileId)), "Works with keeps packs that read that connection");
-  eq(matchCards(cards, { q: "bookkeeping", kind: "agent", tile: null }), [], "nothing matches");
-  eq(noMatchWords({ q: "bookkeeping", kind: "agent", tile: null }, "Mercury"), "No pack matches “bookkeeping” among agent packs that work with Mercury.", "the empty state names what was searched");
+  eq(matchCards(cards, { q: "bookkeeping", kind: "agent", tile: null, from: "all" }), [], "nothing matches");
+  eq(noMatchWords({ q: "bookkeeping", kind: "agent", tile: null, from: "all" }, "Mercury"), "No pack matches “bookkeeping” among agent packs that work with Mercury.", "the empty state names what was searched");
   eq(noMatchWords(all, null), "No pack matches.", "and reads plainly with nothing searched");
   const chips = tileChips(cards, TOOL_TILES, shopify);
   ok(chips.length > 0 && chips[0].connected, "Works with chips list connected connections first");
   ok(chips.every((c) => cards.some((x) => x.tiles.includes(c.id))), "and only connections a listed pack reads");
-  eq(readFilter({ kind: "agent", tool: "nope", q: "x".repeat(200) }, ["shopify"]), { q: "x".repeat(80), kind: "agent", tile: null }, "the address is read with limits; an unknown tool is dropped");
+  eq(readFilter({ kind: "agent", tool: "nope", q: "x".repeat(200) }, ["shopify"]), { from: "all", q: "x".repeat(80), kind: "agent", tile: null }, "the address is read with limits; an unknown tool is dropped");
   eq(readFilter({ kind: "bad" }, []).kind, "all", "an unknown kind reads as all");
   // a department pack's page
   const page = deptPackPage(store, { connected: shopify, have: [], org: empty, cost });

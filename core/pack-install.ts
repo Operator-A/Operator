@@ -8,7 +8,7 @@ import { loadCrew } from "@/agents/registry";
 import { loadFlow, saveFlowVersion, type Flow } from "@/core/flow";
 import { loadOrg, setHolder } from "@/core/org";
 import { liveRows, livePlan, seatFlow, seatPlan, setupSteps, startWords, type LiveOrg, type SetupStep } from "@/core/pack-install-rules";
-import { packById } from "@/core/packs";
+import { findPack, keepCommunityCopy } from "@/core/org-packs";
 import type { InstallRows } from "@/core/install-rules";
 import { readSpec, saveSpecVersion } from "@/core/agent-spec";
 import { packUpdate, readTag, type LiveAgent, type PackUpdate } from "@/core/pack-update-rules";
@@ -57,11 +57,11 @@ async function rollBack(depts: string[], agents: string[]) {
 }
 
 /**
- * A built-in department pack into this business, beside what's there. Returns the new department's id and name.
+ * A department pack (built in, or one of this business's own) into this business, beside what's there. Returns the new department's id and name.
  * The caller has checked the member is the owner.
  */
 export async function installDepartmentPack(packId: string, by: string): Promise<{ deptId: string; name: string }> {
-  const pack = packById(packId, "department");
+  const pack = await findPack(packId, "department");
   if (!pack) throw new Error(`There's no department pack ${packId}.`);
   const live = await liveOrg();
   const plan = livePlan(pack, live.org);
@@ -74,16 +74,17 @@ export async function installDepartmentPack(packId: string, by: string): Promise
     await rollBack(depts, agents);
     throw new Error(`The ${pack.name} pack wasn’t installed, and nothing it added was kept: ${e instanceof Error ? e.message : String(e)}`);
   }
+  await keepCommunityCopy(pack, by).catch(() => undefined);
   return { deptId: depts[0], name: Object.values(plan.names)[0] };
 }
 
 /**
- * A built-in agent pack into an open seat: the agent off duty, its playbook proposed, the actions the owner turned
+ * An agent pack (built in, or one of this business's own) into an open seat: the agent off duty, its playbook proposed, the actions the owner turned
  * on (only ones the pack suggests), and its schedule as a chain that starts off. Returns the agent's id and name.
  * The caller has checked the member is the owner.
  */
 export async function installAgentPack(packId: string, seatId: string, grants: readonly string[], name: string | undefined, by: string): Promise<{ agentId: string; name: string }> {
-  const pack = packById(packId, "agent");
+  const pack = await findPack(packId, "agent");
   if (!pack) throw new Error(`There's no agent pack ${packId}.`);
   const live = await liveOrg();
   const seat = live.chart.seats.find((s) => s.id === seatId);
@@ -102,6 +103,7 @@ export async function installAgentPack(packId: string, seatId: string, grants: r
     await rollBack([], [plan.agentId]);
     throw new Error(`The ${pack.name} pack wasn’t installed, and nothing it added was kept: ${e instanceof Error ? e.message : String(e)}`);
   }
+  await keepCommunityCopy(pack, by).catch(() => undefined);
   return { agentId: plan.agentId, name: String(plan.agent.name) };
 }
 
@@ -143,7 +145,7 @@ export async function packOffer(deptId: string): Promise<PackUpdate | null> {
   const d = await db().from("departments").select("overview, pack").eq("id", deptId).maybeSingle();
   if (d.error || !d.data) return null;
   const tag = readTag(d.data.pack);
-  const pack = tag ? packById(tag.id, "department") : null;
+  const pack = tag ? await findPack(tag.id, "department") : null;
   if (!tag || !pack || !(pack.version > tag.version)) return null;
   const [live, edit] = await Promise.all([
     liveFromPack(deptId, pack),
@@ -190,7 +192,7 @@ async function liveFromPack(deptId: string, pack: DepartmentPack): Promise<LiveA
 export async function packResetLayout(deptId: string): Promise<{ name: string; version: number; layout: Layout } | null> {
   const d = await db().from("departments").select("pack").eq("id", deptId).maybeSingle();
   const tag = d.error || !d.data ? null : readTag(d.data.pack);
-  const pack = tag ? packById(tag.id, "department") : null;
+  const pack = tag ? await findPack(tag.id, "department") : null;
   if (!tag || !pack || !pack.departments[0]?.overview) return null;
   const ids = new Map<string, string>();
   for (const live of await liveFromPack(deptId, pack)) {
@@ -206,7 +208,7 @@ export async function packResetLayout(deptId: string): Promise<{ name: string; v
  * change), and the Overview layout. The department and its agents then say they came from the new version. The
  * caller has checked the member is the owner.
  */
-export async function savePackUpdate(deptId: string): Promise<{ drafts: number; to: number; name: string }> {
+export async function savePackUpdate(deptId: string, by: string): Promise<{ drafts: number; to: number; name: string }> {
   const u = await packOffer(deptId);
   if (!u) throw new Error("There’s no newer version of this department’s pack.");
   const d = await db().from("departments").select("pack").eq("id", deptId).maybeSingle();
@@ -216,5 +218,7 @@ export async function savePackUpdate(deptId: string): Promise<{ drafts: number; 
   const up = await db().from("departments").update(u.overview ? { overview: u.overview, pack: tag } : { pack: tag }).eq("id", deptId);
   if (up.error) throw new Error(up.error.message);
   if (u.drafts.length) await db().from("agents").update({ pack: tag }).in("id", u.drafts.map((x) => x.agentId)).then(() => undefined, () => undefined);
+  const now = await findPack(id, "department");
+  if (now) await keepCommunityCopy(now, by).catch(() => undefined);
   return { drafts: u.drafts.length, to: u.to, name: u.name };
 }

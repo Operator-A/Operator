@@ -40,6 +40,7 @@ import { AgentSheetFor } from "@/dashboard/components/agentSheetFor";
 import { SheetSkel, SkelPane } from "@/dashboard/components/skeletons";
 import { readFill } from "@/dashboard/handoff-rules";
 import { DeptSettingsFor } from "@/dashboard/components/deptSettingsFor";
+import { ExportSheetFor } from "@/dashboard/components/exportSheetFor";
 import { PackBanner } from "@/dashboard/components/packBanner";
 import { seatFits } from "@/core/pack-install-rules";
 import { FillSeatSheetFor } from "@/dashboard/components/packSheetFor";
@@ -54,6 +55,7 @@ import { saveLayout } from "@/dashboard/packActions";
 import { packResetLayout } from "@/core/pack-install";
 import { widgetNeeds, type Layout } from "@/core/widget-rules";
 import { AGENT_PACKS, PACKS } from "@/core/packs";
+import { agentPacksHere } from "@/dashboard/packMarket";
 
 // Try it on the Chains tab dry-runs up to eight agents in a row.
 export const maxDuration = 300;
@@ -73,7 +75,7 @@ const s = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : 
 const ASK = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>;
 const PLUS = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
 
-export default async function DeptPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; agent?: string; say?: string; ask?: string; edit?: string; settings?: string; at?: string; days?: string; chain?: string; new?: string; report?: string; installed?: string; fill?: string; pack?: string; layout?: string }> }) {
+export default async function DeptPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; agent?: string; say?: string; ask?: string; edit?: string; settings?: string; at?: string; days?: string; chain?: string; new?: string; report?: string; installed?: string; fill?: string; pack?: string; layout?: string; export?: string }> }) {
   // the pieces this page shows, in one round (card 304): the crew and its runs, what waits on you, the time zone, the org switch
   const [{ id }, sp, roster, counts, tz, org, me] = await Promise.all([params, searchParams, getRoster(), getCounts(), getTz(), getOrgSwitch(), requireSession()]);
   const chart = roster.chart;
@@ -124,7 +126,8 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
         </AskSheet>
       )}
       {typeof sp.fill === "string" && !sp.agent && me.role === "owner" && <Suspense key={sp.fill} fallback={<SheetSkel />}><FillSeatSheetFor chart={chart} seatId={sp.fill} head={parentName(chart, sp.fill, roster.byId)} closeHref={tabHref(id, tab)} pack={typeof sp.pack === "string" ? sp.pack.slice(0, 40) : undefined} /></Suspense>}
-      {sp.settings != null && !sp.agent && <DeptSettingsFor chart={chart} id={id} closeHref={tabHref(id, tab)} names={Object.fromEntries(Object.values(roster.byId).map((a) => [a.id, a.name]))} />}
+      {sp.settings != null && !sp.agent && <DeptSettingsFor chart={chart} id={id} closeHref={tabHref(id, tab)} names={Object.fromEntries(Object.values(roster.byId).map((a) => [a.id, a.name]))} exportHref={me.role === "owner" ? `${tabHref(id, tab)}${tab === "overview" ? "?" : "&"}export=dept` : null} />}
+      {typeof sp.export === "string" && sp.settings == null && !sp.agent && me.role === "owner" && <Suspense key={sp.export} fallback={<SheetSkel />}><ExportSheetFor deptId={id} target={sp.export.slice(0, 80)} closeHref={tabHref(id, tab)} /></Suspense>}
       {sp.agent && <Suspense key={sp.agent} fallback={<SheetSkel />}><AgentSheetFor id={sp.agent} closeHref={tabHref(id, tab)} tz={tz} now={roster.now} edit={sp.edit != null} fill={readFill(sp.at, sp.days)} dept={id} openHref={madeAgentHref(id)} /></Suspense>}
     </div>
   );
@@ -318,11 +321,13 @@ async function Chat({ id, name, title, roster, tz, say }: P) {
 }
 
 /** Who works here, as rows: state, the model it runs on, its last run and result, what needs you, its next run, Run now. */
-function Agents({ id, name, roster, counts, tz, orgOn, owner }: P) {
+async function Agents({ id, name, roster, counts, tz, orgOn, owner }: P) {
   const chart = roster.chart!;
   const ids = deptAgentIds(chart, id).filter((a) => roster.byId[a]);
   const head = headOf(chart, id);
   const open = head ? [head, ...below(chart, head.id)].filter((x) => x.holder === "open") : [];
+  // the agent packs a seat can be filled from: built in, this business's own (packs slice 6) and the community's (slice 7)
+  const agentPacks = owner && open.length ? await agentPacksHere() : AGENT_PACKS;
   const headName = (head?.agentId && roster.byId[head.agentId]?.name) || "the head";
   const controls = controlsOn();
   return (
@@ -356,7 +361,7 @@ function Agents({ id, name, roster, counts, tz, orgOn, owner }: P) {
         {open.map((x) => (
           <div key={x.id} className="pk-open"><span className="t"><b>{x.title} is open.</b>{x.sub ? ` ${x.sub}` : ""}</span>
             <Link href={hireHref(id, x)} className="dp-btn">Ask {headName} to hire</Link>
-            {owner && AGENT_PACKS.some((p) => seatFits(p, x)) && <Link href={fillHref(id, x.id)} scroll={false} className="dp-btn dark">Fill from a pack</Link>}</div>
+            {owner && agentPacks.some((p) => seatFits(p, x)) && <Link href={fillHref(id, x.id)} scroll={false} className="dp-btn dark">Fill from a pack</Link>}</div>
         ))}
         {!ids.length && !open.length && <span className="dp-note">No agents in {name} yet. Ask {headName} in the chat to hire one{owner ? ", or press New agent to build one yourself" : ""}.</span>}
       </div>

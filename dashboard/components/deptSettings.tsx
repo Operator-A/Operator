@@ -4,6 +4,7 @@
 // department editor held: name, monthly AI budget, emails a day, the head checking drafts first, the rules every
 // agent in it follows, and Remove. It is in the address (?settings=1), so back closes it. Every change goes
 // through the same owner-only server actions, with their checks: raising a limit asks to confirm first.
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { deptViewHref } from "@/dashboard/company-rules";
 import { useEffect, useState, useTransition } from "react";
@@ -21,6 +22,8 @@ export interface DeptSettingsData {
   removable: boolean; agents: string[];
   /** A newer version of the pack it came from (packs slice 3b), with what it would change, worked out in code. */
   offer?: { to: number; name: string; lines: { mark: "+" | "~" | "="; text: string }[]; warns: string[]; drafts: number } | null;
+  /** Export as a pack (packs slice 6): where its sheet opens, for the owner. */
+  exportHref?: string | null;
 }
 export interface DeptSettingsActions {
   rename: (name: string) => Promise<Result>;
@@ -140,6 +143,9 @@ export function DeptSettings({ d, closeHref, act }: { d: DeptSettingsData; close
             <textarea aria-label="New rule" rows={2} maxLength={280} value={rule} onChange={(e) => setRule(e.target.value)} placeholder="A new rule, like: Never promise a payment date." style={{ minHeight: 64 }} />
             <button type="button" className="dp-chip addtrig" style={{ alignSelf: "flex-start" }} disabled={busy || !rule.trim()} onClick={() => go(() => act.addRule(rule), () => setRule(""))}>+ Add rule</button>
             <span className="dp-note">Loaded from each agent’s next run. A rule adds a do or don’t; it never raises a cap or gives access. You can also ask {d.head ?? "the head"} in the chat to add one.</span></div>
+          {d.exportHref && <div className="fld"><span className="lbl">Share</span>
+            <Link href={d.exportHref} scroll={false} className="dp-btn" style={{ alignSelf: "flex-start" }}>Export as a pack</Link>
+            <span className="dp-note">A file with its agents, seats, chains and Overview, and nothing that names your business. {d.name} doesn’t change.</span></div>}
           <div className="fld"><span className="lbl">Remove</span>
             {sure && d.removable
               ? <div className="dp-btns"><button type="button" className="dp-btn ds-danger-btn" disabled={busy} onClick={() => go(act.remove, () => router.push(deptViewHref("cards")))}>Remove {d.name} for good</button><button type="button" className="dp-btn" disabled={busy} onClick={() => setSure(false)}>Keep it</button></div>

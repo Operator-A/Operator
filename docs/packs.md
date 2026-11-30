@@ -241,3 +241,85 @@ costs anything while it's off. People who aren't the owner can browse but see no
 
 The Add a department sheet keeps its quick list and links to the page (**See every pack**); the Fill sheet links to the
 agent packs. `list_packs` links open a pack's page.
+
+## Uploading and exporting packs
+
+Decided 2026-11-28 (packs slice 6, approved mockup). A business can keep packs of its own beside the built-in ones:
+files someone gave the owner, and departments or agents the owner exported. They are kept for that business only, in
+`org_packs` (`supabase/migrations/20270116090000_org_packs.sql`, one row per pack id, `org_rows` policy), read and
+written only through `core/org-packs.ts`. No other business sees them.
+
+**Upload.** The owner's **Upload a pack** on the Packs page opens a sheet (`?upload`): choose a `.json` file or paste
+one, at most 200 KB. It's checked as it comes in by the same code as the built-in packs (`packProblems`,
+`crewProblems` or `agentPackProblems`, so `readSpec` and `layoutProblems` too), plus what only an upload needs
+(`core/pack-upload-rules.ts`):
+
+- no links or web addresses in any text;
+- a department pack holds exactly one department;
+- no id a built-in pack uses, so a built-in pack can't be shadowed;
+- a tool this OPERATOR doesn't have is refused and may need a newer OPERATOR.
+
+A refused file isn't saved and every reason is listed. **Save to your packs** only keeps the file; nothing is added
+to the business. The same id at a higher version replaces the saved one (departments added from the older one are
+then offered the newer version, as in slice 3b); the same or a lower version, or another kind, is refused. Each saved
+pack is checked again on every read, so one a newer check refuses is left out rather than offered.
+
+**On the Packs page** own packs come first, tagged **Uploaded by you** (or **Exported by you**), and a **From** filter
+picks Built in or Yours. Everyone in the business can browse them. An own pack's page warns that nobody reviewed it and
+shows **what each agent is told, in full**: its job each run, what a good result is, and its playbook, labelled as the
+pack author's words. **Add** and **Fill** are the same owner-only installs as built-in packs (`findPack` reads a
+built-in pack first, then the business's own), so everything starts off and a pack never grants an action. The side
+card has **Download** and, for the owner, **Remove from your packs**, which removes the file only: departments and
+agents already added from it stay.
+
+**Export.** **Export as a pack** is in a department's settings (a department pack) and on an agent's sheet (an agent
+pack), for the owner only, since a pack holds every instruction its agents are given. The sheet (`?export=dept` or
+`?export=agent:<id>` on the department's page) works the file out in code from what's live
+(`core/pack-export-rules.ts`, read by `dashboard/packExport.ts`) and leaves out everything that belongs to the business
+alone:
+
+- Notion pages, the report page and reads from other agents (and the tools that need them);
+- custom server tools;
+- granted actions: an agent pack lists them as suggestions, which start off wherever it's added; a department pack
+  drops them, and the owner gives them again on each agent's Can do toggles;
+- chains that start from another chain, an event or an approval, or run a step from outside the department;
+- seats the owner holds become open seats; agent and seat ids become names local to the file (an agent whose action
+  the gateway gives by id keeps that id).
+
+It looks for words that name the business or its people: the business's name, the owner's name, the website, and
+the names and domains in members' email addresses (not public mail domains or inboxes like info@), plus any link.
+Each one found is listed with the places it's in, and the owner picks what it becomes in the file; **Export** waits
+until each has a replacement, and a replacement can't name the business either. The agents keep their own words:
+nothing in the department or its agents changes. The file is then checked by the same code an upload goes through, so
+an export can always be uploaded again. **Download .json** gives the file; **Save to your packs** keeps a copy here
+(the next version, when the business already has a pack with that id).
+
+Only the owner uploads, removes or exports, and each is in the audit log (`upload_pack`, `remove_pack`,
+`export_pack`). `check:pack-upload` holds all of it. The export sheet also asks for the author name the file shows
+(it starts as "An OPERATOR user", never the business).
+
+## Community packs
+
+Packs people share with everyone on OPERATOR (slice 7, decided 2026-11-29) live as JSON files in the public repo
+[Operator-A/packs](https://github.com/Operator-A/packs), each listed in its `index.json` with its version and the
+sha256 of its file. One gets in only by a pull request whose **pack-check** runs this repo's own checks on it
+(`npm run packs:community -- <checkout>`, which is `checkPack`, the same checks as an upload) and that a maintainer
+merges after reading every instruction. Only the owner of the repo merges for now. After a merge, the repo's index
+workflow stamps the file's hash, merge day and pull request into `index.json`.
+
+OPERATOR reads the catalog (`core/pack-catalog.ts`) from one address, `PACK_CATALOG_URL` or by default the repo's main
+branch as raw files: https only, GET only, no redirects, a size cap on every file, at most once an hour per server and
+a few minutes after a failure. The index never chooses an address: a file is always `packs/<id>.json`. Every pack is
+checked again (`core/pack-catalog-rules.ts`) and offered only when its file matches its hash; one that fails is left
+out. A self-hosted OPERATOR can point `PACK_CATALOG_URL` at its own copy, or set it empty to turn the catalog off.
+
+Community packs show on the Packs page tagged **Community**, with a **Community** choice in the From filter, and on a
+seat's Fill sheet. A built-in pack, or one the business uploaded or exported, always wins over a community pack with
+its id. A community pack's page shows every instruction in full, where it came from (merged when, by which pull
+request) and a link to its file on GitHub. Add and Fill are the same owner-only installs, everything off. Adding one
+keeps a copy in the business's packs (`org_packs`, source `community`), so the department keeps its newer-version
+offers and Reset even if the pack later leaves the repo; taking a newer version refreshes the copy. When the catalog
+can't be read, the Packs page says so in one line and shows the rest.
+
+The Export sheet's ready screen says how to share a pack: download it, upload it to `packs/` on GitHub and open a pull
+request. OPERATOR never signs in to GitHub or writes there. `check:pack-catalog` holds all of it.

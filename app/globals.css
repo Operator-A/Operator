@@ -636,7 +636,9 @@ a.co-row:hover { text-decoration: none; background: var(--soft); }
 .pk-box.warn { background: var(--yel-soft); color: var(--yel-ink); }
 .pk-box b { color: inherit; }
 /* Packs page and a pack's page (packs slice 4, approved mockup) */
-.pm { gap: 14px; }
+.pm { gap: 14px; overflow-y: auto; scrollbar-width: thin; }
+/* on a phone the menu and bell float over the top: start below them, with room on both sides (decided 2026-11-28) */
+@media (max-width: 760px) { .dp.pm { gap: 14px; padding: calc(env(safe-area-inset-top, 0px) + 68px) 16px calc(24px + env(safe-area-inset-bottom, 0px)); } }
 .pm-h { display: flex; flex-direction: column; gap: 4px; }
 .pm-h .muted { font-size: 13.5px; }
 .pm-crumb { font-size: 12px; color: var(--mut); }
@@ -678,6 +680,36 @@ a.co-row:hover { text-decoration: none; background: var(--soft); }
 .pm-mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 12px; }
 .pm-mini div { background: var(--soft); border-radius: 8px; min-height: 30px; font-size: 10.5px; color: var(--ink2); display: grid; place-items: center; text-align: center; padding: 4px; line-height: 1.2; }
 .pm-mini .s2 { grid-column: span 2; } .pm-mini .s3 { grid-column: span 3; } .pm-mini .tall { min-height: 54px; }
+/* a business's own packs (packs slice 6, approved mockup) */
+.pf-h { flex-direction: row; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.pf-ht { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 200px; }
+.pf-drop { border: 1.5px dashed var(--bd); border-radius: 18px; padding: 18px; display: grid; gap: 8px; justify-items: center; text-align: center; font-size: 13px; color: var(--ink2); }
+.pf-drop b { color: var(--ink); overflow-wrap: anywhere; }
+.pf-code { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; line-height: 1.5; min-height: 110px; resize: vertical; color: var(--ink); background: var(--soft); border: 1px solid var(--bd); border-radius: 14px; padding: 10px 12px; }
+.pf-lines { display: grid; gap: 6px; }
+.pf-lines div { display: flex; gap: 8px; font-size: 12.5px; color: var(--red-ink); line-height: 1.45; overflow-wrap: anywhere; }
+.pf-lines.good div { color: var(--mint-ink); }
+/* packs slice 7: how to share an exported pack with everyone on OPERATOR */
+.pf-steps { display: grid; gap: 10px; }
+.pf-steps div { display: grid; grid-template-columns: 24px 1fr; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--ink2); }
+.pf-steps b.n { width: 22px; height: 22px; border-radius: 99px; background: var(--acc-soft); color: var(--acc); display: grid; place-items: center; font-size: 12px; }
+.pf-lines i { font-style: normal; font-weight: 700; flex: none; }
+.pf-told { display: grid; gap: 12px; }
+.pf-dir { border: 1px solid var(--bd); border-radius: 16px; padding: 12px 14px; display: grid; gap: 6px; background: var(--card); min-width: 0; }
+.pf-dir .lab { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--yel-ink); }
+.pf-dir b { font-size: 13.5px; }
+.pf-dir p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pf-dir small { font-size: 11.5px; color: var(--mut); }
+.pf-rep { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; font-size: 12.5px; }
+.pf-rep .w { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; background: var(--red-soft); color: var(--red-ink); border-radius: 8px; padding: 6px 8px; overflow-wrap: anywhere; }
+.pf-rep .arr { color: var(--mut); }
+.pf-rep input { min-width: 0; height: 36px; padding: 6px 10px !important; }
+.pf-rep small { grid-column: 1 / -1; margin-top: -4px; color: var(--mut); font-size: 11.5px; }
+.pf-strip { display: grid; gap: 6px; }
+.pf-strip div { display: flex; gap: 8px; font-size: 12.5px; color: var(--ink2); line-height: 1.45; }
+.pf-strip i { font-style: normal; font-weight: 700; color: var(--mut); flex: none; width: 10px; }
+.pf-tools { justify-content: flex-start; }
+.dp-btn.pf-red { color: var(--red-ink); }
 .pk-all { font-weight: 700; color: var(--acc-ink); }
 .pk-banner { background: var(--mint-soft); border: 1px solid color-mix(in srgb, var(--mint-ink) 25%, transparent); border-radius: 20px; padding: 14px 16px; display: grid; gap: 10px; }
 .pk-banner > b { font-size: 14.5px; }

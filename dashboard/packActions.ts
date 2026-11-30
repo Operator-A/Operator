@@ -14,6 +14,12 @@ import { db } from "@/core/db";
 import { loadOrg } from "@/core/org";
 import { toSave } from "@/core/layout-edit-rules";
 import { MAX_WIDGETS, type Widget } from "@/core/widget-rules";
+import { checkPack, fileName, fileSize, parsePackText } from "@/core/pack-upload-rules";
+import { finishExport } from "@/core/pack-export-rules";
+import { exportContext, exportDraftFor, readTarget } from "./packExport";
+import { removeOrgPack, saveOrgPack } from "@/core/org-packs";
+import { PACKS } from "@/core/packs";
+import { OPERATOR_VERSION } from "@/core/version";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail = (e: unknown): ActionResult => ({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -52,7 +58,7 @@ export async function savePackDrafts(deptId: string): Promise<ActionResult> {
   const id = String(deptId ?? "");
   if (!/^[a-z][a-z0-9_]{1,39}$/.test(id)) return { ok: false, text: "Unknown department." };
   try {
-    const r = await savePackUpdate(id);
+    const r = await savePackUpdate(id, me.email);
     await audit(me, "update_pack", id, { to: r.to, drafts: r.drafts });
     revalidatePath("/", "layout");
     return { ok: true, text: r.drafts ? `Saved ${r.drafts} draft${r.drafts === 1 ? "" : "s"} from version ${r.to}. Each needs a clean try and your Go live.` : `${r.name} is on version ${r.to}.` };
@@ -82,4 +88,71 @@ export async function saveLayout(deptId: string, items: Widget[] | null): Promis
     revalidatePath(`/dept/${id}`);
     return { ok: true, text: layout ? "Layout saved." : "Back to the usual Overview." };
   } catch (e) { return fail(e); }
+}
+
+/** What checking an uploaded pack found: what it holds, or every reason it's refused. */
+export type UploadCheck = { ok: true; id: string; name: string; holds: string[]; text: string } | { ok: false; problems: string[]; text: string };
+
+/**
+ * An uploaded pack file (packs slice 6): checked by the same code as the built-in packs, and with `save`, kept in this
+ * business's packs. The owner only. Saving adds nothing to the business: it's added from its page, like any pack.
+ */
+export async function uploadPack(text: string, save: boolean): Promise<UploadCheck> {
+  const { me, no } = await asRole("owner"); if (no) return { ok: false, problems: [no.text], text: no.text };
+  const parsed = parsePackText(String(text ?? ""));
+  if ("problem" in parsed) return { ok: false, problems: [parsed.problem], text: parsed.problem };
+  const c = checkPack(parsed.raw, OPERATOR_VERSION, PACKS.map((p) => p.id));
+  if ("problems" in c) return { ok: false, problems: c.problems, text: "Not saved." };
+  if (!save) return { ok: true, id: c.pack.id, name: c.pack.name, holds: c.holds, text: "Checked." };
+  try {
+    const r = await saveOrgPack(parsed.raw, me.email, "upload");
+    await audit(me, "upload_pack", r.pack.id, { kind: r.pack.kind, version: r.pack.version, replaced: r.replaced });
+    revalidatePath("/packs", "layout");
+    return { ok: true, id: r.pack.id, name: r.pack.name, holds: c.holds, text: `${r.pack.name} is in your packs${r.replaced ? `, replacing the older version` : ""}. Nothing is added to your business until you add it.` };
+  } catch (e) { const m = e instanceof Error ? e.message : String(e); return { ok: false, problems: [m], text: m }; }
+}
+
+/** Takes an uploaded or exported pack out of this business's packs. Departments and agents added from it stay. */
+export async function removeUploadedPack(packId: string): Promise<ActionResult & { href?: string }> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  const id = String(packId ?? "");
+  if (!PACK_ID.test(id)) return { ok: false, text: "Unknown pack." };
+  try {
+    if (!(await removeOrgPack(id))) return { ok: false, text: "That pack isn’t in your packs." };
+    await audit(me, "remove_pack", id);
+    revalidatePath("/packs", "layout");
+    return { ok: true, text: "Removed from your packs. Anything you added from it stays.", href: "/packs" };
+  } catch (e) { return fail(e); }
+}
+
+/** An export's result: the file and what it passed, or every reason it isn't ready. */
+export type ExportResult = { ok: true; file: string; name: string; size: string; version: number; id: string; text: string } | { ok: false; problems: string[]; text: string };
+
+/**
+ * A department ("dept") or one of its agents ("agent:<id>") as a pack file (packs slice 6): worked out in code from
+ * what's live, each word that names the business replaced by what the owner picked, and checked like an upload.
+ * With `save`, the file is also kept in this business's packs. The owner only, since a pack holds every instruction its
+ * agents are given. Nothing in the department or its agents changes.
+ */
+export async function exportPack(deptId: string, target: string, head: { name: string; about: string; author?: string }, replace: Record<string, string>, save: boolean): Promise<ExportResult> {
+  const { me, no } = await asRole("owner"); if (no) return { ok: false, problems: [no.text], text: no.text };
+  const dept = String(deptId ?? "");
+  const t = /^[a-z][a-z0-9_]{1,39}$/.test(dept) ? readTarget(String(target ?? ""), dept) : null;
+  if (!t) return { ok: false, problems: ["Unknown department or agent."], text: "Unknown department or agent." };
+  const name = String(head?.name ?? "").replace(/\s+/g, " ").trim().slice(0, 60), about = String(head?.about ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+  if (!name || !about) return { ok: false, problems: ["Give the pack a name and say what it does."], text: "Not ready." };
+  // the name the owner chose to show with the file; blank keeps "An OPERATOR user"
+  const author = String(head?.author ?? "").replace(/\s+/g, " ").trim().slice(0, 60) || undefined;
+  const rep = Object.fromEntries(Object.entries(replace && typeof replace === "object" ? replace : {}).slice(0, 40).map(([k, v]) => [String(k).slice(0, 80), String(v ?? "").slice(0, 80)]));
+  try {
+    const [r, ctx] = await Promise.all([exportDraftFor(t, { name, about, author }), exportContext()]);
+    if (!r) return { ok: false, problems: ["That department or agent isn’t there any more."], text: "Not ready." };
+    const done = finishExport(r.draft, { words: r.words, replace: rep, ...ctx });
+    if ("problems" in done) return { ok: false, problems: done.problems, text: "Not ready." };
+    const p = done.pack;
+    if (save) await saveOrgPack(p, me.email, "export");
+    await audit(me, "export_pack", p.id, { from: "dept" in t ? `dept:${t.dept}` : `agent:${t.agent}`, kind: p.kind, version: p.version, saved: save, words: Object.keys(rep).length });
+    if (save) revalidatePath("/packs", "layout");
+    return { ok: true, file: JSON.stringify(p, null, 2), name: fileName(p), size: fileSize(p), version: p.version, id: p.id, text: save ? `${p.name} is in your packs.` : "Ready." };
+  } catch (e) { const m = e instanceof Error ? e.message : String(e); return { ok: false, problems: [m], text: m }; }
 }

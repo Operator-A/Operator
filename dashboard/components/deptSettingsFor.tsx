@@ -8,7 +8,7 @@ import { DeptSettings } from "./deptSettings";
 import { packOffer } from "@/core/pack-install";
 import { savePackDrafts } from "@/dashboard/packActions";
 
-export async function DeptSettingsFor({ chart, id, closeHref, names }: { chart: Org; id: string; closeHref: string; names: Record<string, string> }) {
+export async function DeptSettingsFor({ chart, id, closeHref, names, exportHref = null }: { chart: Org; id: string; closeHref: string; names: Record<string, string>; exportHref?: string | null }) {
   const dept = chart.departments.find((d) => d.id === id);
   if (!dept) return null;
   const [x, offer] = await Promise.all([deptExtras(chart), packOffer(id).catch(() => null)]);
@@ -22,6 +22,7 @@ export async function DeptSettingsFor({ chart, id, closeHref, names }: { chart: 
       emails: dept.maxEmailsPerDay, companyEmails: x.companyEmails, leadChecks: dept.leadChecksDrafts, reviewHours: LEAD_REVIEW_HOURS,
       rules: x.rules.filter((r) => r.departmentId === id).map((r) => ({ id: r.id, text: r.text })),
       removable: seats.every((s) => s.holder === "open"), agents,
+      exportHref,
       offer: offer && { to: offer.to, name: offer.name, lines: offer.lines, warns: offer.warns, drafts: offer.drafts.length },
     }} act={{
       rename: orgRenameDepartment.bind(null, id), budget: orgSetDeptBudget.bind(null, id), emails: orgSetDeptEmails.bind(null, id),
