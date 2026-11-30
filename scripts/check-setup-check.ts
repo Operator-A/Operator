@@ -5,11 +5,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  CHECKS, CHECK_TILES, HELP_USES, MAX_FINDINGS, MAX_STEPS, RUNNING_STALE_MS, SALES_GAP_KEYS, SETUP_CHECKS_FREE, SETUP_CHECK_LIMITS, SETUP_CHECK_MODEL, STEP_MAX, TITLE_MAX,
+  CHECKS, CHECK_TILES, HELP_USES, MAX_FINDINGS, MAX_STEPS, RUNNING_STALE_MS, SALES_GAP_KEYS, SETUP_CHECK_LIMITS, SETUP_CHECK_MODEL, STEP_MAX, TITLE_MAX,
   FIXES, FIX_LIMITS, MAX_FIX_CARDS, QBO_SETUP_KEYS, SHOPIFY_SETUP_KEYS, THIN_DESCRIPTION, CHECK_OF_MCP, fixAgents, fixDirective, readFixRun, shopifySetupNumbers,
   MAX_HOWTOS, readHowTo, snapshotGaps,
   KLAVIYO_SETUP_KEYS, MAX_RETURNS_A_ROUND, RECHECK_DAYS, checkHref, dueReturns, klaviyoSetupNumbers, recheckFrom,
-  autoInSetup, checkDirective, checkHelpUrl, countLine, hasCheck, helpDomains, isStale, keepFindings, readFinding, readFindings, salesGap, wasFetched, type Finding,
+  checkDirective, checkHelpUrl, countLine, hasCheck, helpDomains, isStale, keepFindings, readFinding, readFindings, salesGap, wasFetched, type Finding,
 } from "../core/setup-check-rules";
 import { GA4_SETUP_KEYS } from "../core/ga4-rules";
 import { TOOLS } from "../core/tools/catalog";
@@ -97,8 +97,7 @@ assert.equal(salesGap(100, 0), null, "no store sales, nothing to compare");
 assert.equal(salesGap(Number.NaN, 100), null);
 assert.equal(salesGap(-5, 100)?.analytics_share_pct, 0);
 
-// ---- running, free setup
-assert.ok(autoInSetup(0) && autoInSetup(SETUP_CHECKS_FREE - 1) && !autoInSetup(SETUP_CHECKS_FREE));
+// ---- running
 const t0 = Date.parse("2026-11-22T12:00:00Z");
 assert.ok(isStale("running", "2026-11-22T12:00:00Z", t0 + RUNNING_STALE_MS + 1));
 assert.ok(!isStale("running", "2026-11-22T12:00:00Z", t0 + 1000) && !isStale("done", "2026-11-22T12:00:00Z", t0 + RUNNING_STALE_MS * 9));
@@ -124,7 +123,6 @@ assert.match(run, /kind: "report", group: "agents", trusted: true, needs: \[\], 
 assert.doesNotMatch(run, /callWriteTool|\bpropose\(/, "a check never writes to the tool itself; a fix only runs an agent, whose cards go to the gateway");
 const acts = read("dashboard/setupCheckActions.ts");
 assert.match(acts, /export async function startSetupCheck[\s\S]*?asRole\("owner"\)[\s\S]*?controlsOn\(\)[\s\S]*?connected\.has\(tile\)[\s\S]*?claimCheck[\s\S]*?after\(\(\) => withOrg\(org,/, "owner, controls, connected, one at a time, then in the background as the org");
-assert.match(read("app/start/page.tsx"), /auto=\{autoInSetup\(checks\.length\)\}/);
 assert.match(read("app/(room)/connections/page.tsx"), /<SetupCheckCard tile=\{v\.check\.tile\}/);
 assert.match(read("app/(room)/page.tsx"), /<SkippedFindingsCard /);
 
@@ -310,7 +308,7 @@ assert.equal(proposalTitle({ kind: "setup_finding", tile: "klaviyo", index: 0, t
 const props = read("core/proposals.ts");
 assert.match(props.slice(props.indexOf('p.kind === "setup_finding") {'), props.indexOf('p.kind === "new_tool") {')), /setFindingState\(now\.tile, p\.index, "open"\)/);
 const sc = read("core/setup-check.ts");
-const ret = sc.slice(sc.indexOf("export async function returnSkipped"), sc.indexOf("/** A line for Avery"));
+const ret = sc.slice(sc.indexOf("export async function returnSkipped"), sc.indexOf("\n}\n", sc.indexOf("export async function returnSkipped")));
 assert.doesNotMatch(ret, /runExplore|withRun|callWriteTool/, "no model runs and nothing in the tool changes");
 assert.ok(ret.indexOf("returned_at:") < ret.indexOf("fileSetupFinding("), "marked returned before the proposal is filed: never twice");
 assert.match(read("app/api/dispatch/route.ts"), /on \? await returnSkipped\(now\)/, "only while the org is on");

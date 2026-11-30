@@ -17,7 +17,7 @@ import { monthWords, usd, type Billing } from "@/core/cost-rules";
 import { peopleOf, type DeptDraft } from "@/core/department-rules";
 import type { ProposalPlan } from "@/core/proposal-rules";
 import { agentNames } from "@/core/org";
-import { inSetup } from "@/core/setup";
+import { settingUp } from "@/core/setup";
 import { firstJobView } from "@/dashboard/firstJob";
 import { FirstJobCard } from "@/dashboard/components/firstJob";
 import { followUpsView, skippedFindings } from "@/dashboard/followUps";
@@ -90,7 +90,7 @@ const ASK = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="
 
 export default async function Company({ searchParams }: { searchParams: Promise<{ tab?: string; say?: string; ask?: string; agent?: string; edit?: string; view?: string; at?: string; days?: string; report?: string; add?: string }> }) {
   const jar = await cookies(); // per request only, so nothing here is read at build time (no database)
-  const [f, setup, me, sp, biz] = await Promise.all([getFloor(), inSetup(), requireSession(), searchParams, loadBusiness().catch(() => UNKNOWN_BUSINESS)]);
+  const [f, setup, me, sp, biz] = await Promise.all([getFloor(), settingUp(), requireSession(), searchParams, loadBusiness().catch(() => UNKNOWN_BUSINESS)]);
   // a new business starts with setup (card 151, docs/setup.md), not an empty Company page
   if (setup) redirect("/start");
   const tab = companyTab(sp.tab);

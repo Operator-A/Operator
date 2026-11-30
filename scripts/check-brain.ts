@@ -252,13 +252,12 @@ assert.equal(similarNote({ counts: [], playbook: [] }), null, "nothing came back
 const many = { counts: Array.from({ length: 5 }, (_, i) => ({ statement: `Count ${i}.`, cohort: "all", pattern: `dept:x${i}`, orgs: 9, hits: 6 })), playbook: [{ title: "Lesson", lesson: "Body", for: "every business" }] };
 assert.equal(similarNote(many), "Businesses like yours: Count 0. Count 1. Count 2.", `at most ${NOTE_LINES} lines`);
 assert.equal(similarNote({ counts: [], playbook: [{ title: "Connect the bank first", lesson: "x", for: "every business" }] }), "Businesses like yours: OPERATOR's playbook: Connect the bank first.");
-// the tools: offered only on the cloud edition, a topic is the only input, and the note is code's
+// the tool: offered only on the cloud edition, a topic is the only input, and the note is code's
 {
   const t = readFileSync("core/brain-tools.ts", "utf8");
-  assert.match(t, /if \(edition\(\) !== "cloud"\) return null;[\s\S]*if \(edition\(\) !== "cloud"\) return null;/, "both tools are cloud only");
+  assert.match(t, /export function similarTool[\s\S]{0,200}if \(edition\(\) !== "cloud"\) return null;/, "Businesses like yours is cloud only");
   assert.match(t, /params: \[\{\s*name: "topic", type: "enum", options: \[\.\.\.BRAIN_TOPICS\]/, "the only input is a topic from the list");
-  assert.match(t, /if \(s\.kind\) return `kept the kind already picked/, "the owner's pick wins");
-  for (const f of ["core/setup.ts", "core/avery-chat.ts"]) {
+  for (const f of ["core/avery-chat.ts"]) {
     const src = readFileSync(f, "utf8");
     assert.match(src, /similarTool\(heldSimilar\)/, `${f} offers Businesses like yours`);
     assert.match(src, /similarNote\(heldSimilar\.got\.at\(-1\) \?\? null\)/, `${f}: the note is code's`);
@@ -317,28 +316,6 @@ assert.equal(similarNote({ counts: [], playbook: [{ title: "Connect the bank fir
   const gw = readFileSync("core/gateway/index.ts", "utf8");
   assert.equal((gw.match(/await recordCampaign\(a\.id, (CAMPAIGN_DRAFT|MAILCHIMP_DRAFT), out\.campaignId/g) ?? []).length, 2, "both campaign drafts are recorded on apply");
   assert.match(readFileSync("dashboard/components/approvalBits.tsx", "utf8"), /i\.brain_note && /); // the card both approvals views draw
-}
-
-// ---- 6. the company reveal: one "why" line per department, a kit's own count first, each line once
-{
-  assert.equal(B.patternToolName("tool:list:klaviyo"), "Klaviyo");
-  assert.equal(B.patternToolName("tool:list:acme"), null);
-  assert.equal(B.patternToolName("dept:finance"), null);
-  const c = (pattern: string, statement: string) => ({ statement, cohort: "kind:online_store", pattern, orgs: 20, hits: 12 });
-  const counts = [c("tool:list:klaviyo", "K."), c("dept:finance", "F."), c("tool:store:shopify", "S."), c("dept:email_marketing", "E.")];
-  const why = B.whyFor([
-    { id: "finance", words: ["Mercury transactions"] },
-    { id: "email_marketing", words: ["Klaviyo lists"] },
-    { id: "store_care", words: ["Shopify orders", "Klaviyo campaign results"] },
-    { id: "wholesale", words: ["Klaviyo lists"] },
-    { id: "ops", words: ["Shopifyish things"] },
-  ], counts);
-  assert.deepEqual(why, { finance: "F.", email_marketing: "E.", store_care: "K." }, "a kit's own count first, then a tool by its whole name, each line once");
-  assert.deepEqual(B.whyFor([], counts), {});
-  const tools = readFileSync("core/brain-tools.ts", "utf8");
-  assert.match(tools, /export async function revealWhy[\s\S]*if \(edition\(\) !== "cloud" \|\| !depts\.length\) return \{\};/, "the reveal line is cloud only");
-  assert.match(readFileSync("app/start/page.tsx", "utf8"), /revealWhy\(chart\.depts\)\.catch\(\(\) => \(\{\}\)\)/, "the page never fails on it");
-  assert.match(readFileSync("dashboard/components/setup.tsx", "utf8"), /\{why\[d\.id\] && /);
 }
 
 sql().then(() => console.log("check:brain ok"), (e) => { console.error(e); process.exit(1); });

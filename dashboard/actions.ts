@@ -46,7 +46,7 @@ import { NOTHING_READ } from "./hire-rules";
 import { activePlaybook, approvePlaybook, holdAfterRejection, listPlaybooks, pendingPlaybook } from "@/core/playbook";
 import { startTry as startTryRun, tryOnce, tryTarget } from "@/core/agent-try";
 import { getFloor, getRoster, asRole } from "./data";
-import { currentPick, needsOf } from "./firstJob";
+import { currentRows, needsOf } from "./firstJob";
 import { markFirstJob, setupState } from "@/core/setup";
 import { SETUP_AGENT } from "@/core/setup-rules";
 import { firstJobChains, readFirstJobTap, runnableSteps } from "@/core/first-job-rules";
@@ -92,7 +92,7 @@ export async function realRun(agentId: string): Promise<ActionResult> {
 }
 
 /** Starts a real run in the background (Run now, and the first job's tap). The caller checked the role and Controls. */
-async function startRun(agentId: string, name: string): Promise<ActionResult> {
+async function startRun(agentId: string, name: string, trigger: "manual" | "setup" = "manual"): Promise<ActionResult> {
   // one at a time: a row still "running" inside the 6 minute window means a run is going
   const { data: going } = await db().from("agent_runs").select("id").eq("agent_id", agentId).eq("status", "running").gte("started_at", new Date(Date.now() - 6 * 6e4).toISOString()).limit(1);
   if (going?.length) return { ok: false, text: `${name} is already working. Wait for that run to finish.` };
@@ -101,7 +101,7 @@ async function startRun(agentId: string, name: string): Promise<ActionResult> {
   const started = new Promise<null>((resolve) => { markStarted = () => resolve(null); });
   // the run outlives this request, so it carries the org itself rather than reading the cookie later
   const org = await orgId();
-  const run = withOrg(org, () => withRun(agentId, "manual", (runId, memory) => jobOf(agentId)({ runId, memory }), { onStart: markStarted }))
+  const run = withOrg(org, () => withRun(agentId, trigger, (runId, memory) => jobOf(agentId)({ runId, memory }), { onStart: markStarted }))
     .then((res) => ({ res }), (err: unknown) => { console.error(`[control-room] ${agentId} run failed`, err); return { err }; });
   after(run);
   const first = await Promise.race([started, run]);
@@ -231,43 +231,40 @@ export async function followAgent(agentId: string, afterId: string, passAlong: b
 // Turning off always works, since it only stops things.
 
 /**
- * The first job (card 154, docs/setup.md): one tap approves the picked agent's first playbook and
- * Avery's, puts those two on duty, turns on only their chains and the org switch (every other agent stays
- * off duty with its playbook waiting), and starts the first run now. The pick is checked in code again.
+ * The first run (docs/setup.md, task-first onboarding slice 3): the founder's tap on one of their picks approves its
+ * first playbook and Avery's, puts both on duty, turns on their chains and the org, and runs it now. The run's
+ * trigger is "setup", so the free setup allowance pays for it (core/runs.ts lets it through only for this agent).
  */
 export async function startFirstJob(agentId: string): Promise<ActionResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
-  if (!controlsOn()) return { ok: false, text: `${CONTROLS_OFF} The first job puts an agent on duty.` };
+  if (!controlsOn()) return { ok: false, text: `${CONTROLS_OFF} The first run puts an agent on duty.` };
   try {
     const f = await getFloor();
-    const [st, pick] = await Promise.all([setupState(), currentPick(f)]);
-    const tap = readFirstJobTap(agentId, st, pick.job);
+    const [st, cur] = await Promise.all([setupState(), currentRows(f)]);
+    const tap = readFirstJobTap(agentId, st, cur.rows);
     if ("problem" in tap) return { ok: false, text: tap.problem };
     const who = f.byId[tap.agentId];
     if (!who) return { ok: false, text: "Unknown agent." };
-    // card 194: a designed department's agent has no playbook yet, so it stays off duty and makes one try
-    // that drafts its routine; only Avery goes on duty with it (card 188: never without an approved playbook)
-    const isTry = pick.job!.kind === "try";
-    const ids = [...(isTry ? [] : [tap.agentId]), ...(f.agents[SETUP_AGENT] ? [SETUP_AGENT] : [])];
+    // card 188: never on duty without an approved playbook; Avery wakes with it for her morning summary
+    const ids = [tap.agentId, ...(f.agents[SETUP_AGENT] ? [SETUP_AGENT] : [])];
     const block = await planBlock({ kind: "agent_on", agentIds: ids }); if (block) return { ok: false, text: block };
-    // each first playbook, as the founder, with only the steps that can run now (card 189): the card
-    // showed them, and a step whose tool isn't connected would fail the run and put the agent on hold
+    // each first playbook, as the founder, with only the steps that can run now (card 189)
     for (const id of ids) {
       const p = pendingPlaybook(await listPlaybooks(id));
-      const keep = p ? runnableSteps(p.steps.map((s) => s.tool), needsOf, pick.connected) : [];
+      const keep = p ? runnableSteps(p.steps.map((s) => s.tool), needsOf, cur.connected) : [];
       if (p && keep.length) await withActor(me.email, () => approvePlaybook(id, p.id, keep));
     }
-    const { error } = ids.length ? await db().from("agents").update({ enabled: true }).in("id", ids) : { error: null };
+    const { error } = await db().from("agents").update({ enabled: true }).in("id", ids);
     if (error) return fail(error.message);
     // only these two wake: their chains come on, every other agent's stay off
     const flow = await loadFlow(f.palette);
     const turned = firstJobChains(flow.flow.chains, ids);
-    if (turned.on.length) await saveFlowVersion({ chains: turned.chains }, `First job: ${turned.on.join(", ")} on`, me.email, flow.version);
+    if (turned.on.length) await saveFlowVersion({ chains: turned.chains }, `First run: ${turned.on.join(", ")} on`, me.email, flow.version);
     const plan = firstJobPlan(f, ids, turned.chains);
     await setOrg(true, me.email);
-    await markFirstJob(tap.agentId, isTry ? "try" : "playbook");
-    await audit(me, "start_first_job", tap.agentId, { onDuty: ids, kind: isTry ? "try" : "playbook" });
-    const run = isTry ? await startTry(tap.agentId, who.name) : await startRun(tap.agentId, who.name);
+    await markFirstJob(tap.agentId);
+    await audit(me, "start_first_job", tap.agentId, { onDuty: ids });
+    const run = await startRun(tap.agentId, who.name, "setup");
     revalidatePath("/", "layout");
     const avery = plan.wake.find((w) => w.id === SETUP_AGENT);
     return { ...run, text: `${run.text}${avery?.firstRun ? ` Avery’s first summary comes at ${when(avery.firstRun, f.tz)} ${zoneLabel(f.tz, avery.firstRun)}.` : ""}` };
