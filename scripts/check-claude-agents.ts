@@ -259,6 +259,13 @@ assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)[\s\S]*resume
   assert.match(sc, /\.on !== "claude"/, "only agents that run in Claude (runner agents stay read-only)");
   assert.match(sc, /checkCodeWork\(repo, maxOpen, await githubTurnedOn\(\)\)/, "only a repo turned on for GitHub");
   assert.match(sc, /await audit\(me, "set_code_work"/);
+  // the sheet: only for agents that run in Claude, changed only by approvers
+  const sheet = read("dashboard/components/agentSheet.tsx");
+  assert.match(sheet, /\{d\.claude && f\.where === "claude" && \([\s\S]{0,3000}<CodeWork agentId=\{d\.id\} code=\{d\.claude\.code\} canEdit=\{!!act\.code && controls\}/, "Code work sits in the runs-in-Claude part of the sheet");
+  assert.match(read("dashboard/components/agentSheetFor.tsx"), /code: atLeast\(me\.role, "approver"\) \? setCodeWork\.bind\(null, id\) : null/, "only approvers get the control");
+  const cw = read("dashboard/components/codeWork.tsx");
+  assert.match(cw, /real lock is branch protection/, "the sheet says GitHub is the lock");
+  assert.doesNotMatch(cw, /router\.refresh/);
   const mig = read("supabase/migrations/20270118090000_agent_code_work.sql");
   assert.match(mig, /check \(max_open_prs between 1 and 3\)/, "the database holds the limit too");
   assert.match(mig, /max_open_prs smallint not null default 1/);
