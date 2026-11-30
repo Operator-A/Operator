@@ -73,7 +73,8 @@ import { shift, weekNumbers, weekOverWeek, type DayRow } from "@/core/weekly-num
 import { deliverBrief } from "@/core/brief";
 import { openCounts } from "@/core/brief/rules";
 import { openOrders, recentOrders } from "@/integrations/shopify/orders";
-import { stockLevels } from "@/integrations/shopify/stock";
+import { stockLevels, variantStock } from "@/integrations/shopify/stock";
+import { LOW_DAYS, STOCK_WINDOW_DAYS, daysOfStock, lowDays, soldByVariant } from "@/core/stock-rules";
 import { productCopy } from "@/integrations/shopify/copy";
 import { ordersToShip } from "@/integrations/shopify/ship";
 import { discountCodes } from "@/integrations/shopify/discounts";
@@ -432,6 +433,20 @@ const TOOLS_LIST: ToolDef[] = [
       // a part Google wouldn't give us is null and listed in unread, never a zero
       const numbers = Object.fromEntries(Object.entries(all).filter((e): e is [string, number] => e[1] != null));
       return { data: r, numbers };
+    },
+  },
+  {
+    id: "calc_days_of_stock", label: "Days of stock left", detail: `Items that run out soon at the rate they sold over the last ${STOCK_WINDOW_DAYS} days (Shopify, cancelled orders left out): stock now, units sold, units a day and whole days left, lowest first, worked out in code. Items that didn't sell aren't listed. Worked out, not saved`,
+    kind: "calculate", group: "calculate", trusted: true, needs: SHOPIFY, costUsd: 0,
+    params: [{ name: "low", type: "int", min: LOW_DAYS.min, max: LOW_DAYS.max, default: LOW_DAYS.start, description: "List items with fewer days of stock left than this." }],
+    run: async (p) => {
+      const low = lowDays(p.low);
+      const [stock, orders] = await Promise.all([variantStock(), ordersBetween(await orgDate(STOCK_WINDOW_DAYS), await orgDate(0))]);
+      const sold = soldByVariant(orders.flatMap((o) => o.lineItems.nodes.map((l) => ({ variant: l.variant?.id ?? null, quantity: l.quantity }))));
+      const r = daysOfStock(stock, sold, { low });
+      const numbers = { items_counted: r.counted, items_selling: r.selling, running_low: r.rows.length, out_of_stock: r.rows.filter((x) => x.days_left === 0).length };
+      const note = !stock.length ? "No tracked items in active products, so there is nothing to count." : !r.rows.length ? `Nothing runs out within ${low} days at the last ${STOCK_WINDOW_DAYS} days' rate.` : null;
+      return { data: { low_days: low, window_days: STOCK_WINDOW_DAYS, rows: r.rows, note }, numbers };
     },
   },
   {

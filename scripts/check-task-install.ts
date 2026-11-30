@@ -71,7 +71,7 @@ const withMoney: Org = {
 }
 
 // ---- refusals
-throws(() => plan("sell-out-warning"), /coming soon/, "a task coming soon");
+eq(plan("sell-out-warning").pack.id, "stock-watcher", "the sell-out warning is live and installs its pack (slice 4)");
 throws(() => plan("customer-emails"), /coming soon/, "a task with no department yet");
 throws(() => plan("orders-recap", blank, none, new Set(["orders-clerk"])), /already have Orders clerk/, "a task picked twice");
 {

@@ -8,7 +8,7 @@
   ],
   "tasks": [
     { "id": "orders-recap", "title": "Morning orders recap", "back": "What sold yesterday and what is waiting to ship, every morning", "dept": "orders_stock", "pack": "orders-clerk", "hint": "to_ship" },
-    { "id": "sell-out-warning", "title": "Warn me before something sells out", "back": "Items with less than two weeks of stock left, each Monday", "dept": "orders_stock", "pack": null },
+    { "id": "sell-out-warning", "title": "Warn me before something sells out", "back": "Items with less than two weeks of stock left, each Monday", "dept": "orders_stock", "pack": "stock-watcher" },
     { "id": "refund-requests", "title": "Handle refund requests", "back": "A refund drafted for each order you tag, for you to approve", "dept": "orders_stock", "pack": "returns-desk" },
     { "id": "product-copy", "title": "Refresh product descriptions", "back": "New descriptions and search text, one approval card per product", "dept": "store", "pack": "copywriter" },
     { "id": "traffic-check", "title": "Weekly traffic and checkout check", "back": "Where visitors drop off before buying", "dept": "store", "pack": "conversion-analyst" },

@@ -177,6 +177,21 @@ const STOCK_LEVELS = gql`
   }
 `;
 
+// Each item's stock across every location, for days of stock left (docs/stock.md): product and variant name, SKU,
+// Shopify's own available count and whether it's tracked. 100 a page. No customer data.
+const VARIANT_STOCK = gql`
+  query AgentVariantStock($after: String) {
+    productVariants(first: 100, after: $after) {
+      nodes {
+        id title sku inventoryQuantity
+        inventoryItem { tracked }
+        product { title status }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+`;
+
 // Active products with their copy, for copy changes: title, type, vendor, tags, the description (plain
 // text and HTML, so a change can tell whether it moved), SEO text and the fact fields chosen on Settings.
 // 25 a page. No customer data.
@@ -318,6 +333,17 @@ export const CORE_SHOPIFY: readonly ShopifyQuery[] = [
     description: "Stock of tracked items by location, 50 items a page, with their Shopify ids: product and variant, SKU, available and on hand. No customer data.",
     inputSchema: { type: "object", properties: { after } },
     doc: STOCK_LEVELS,
+    variables: (a) => {
+      const cur = afterArg(a);
+      if (cur === undefined) return { problem: "after must be a cursor from the last page" };
+      return { variables: { after: cur } };
+    },
+  },
+  {
+    tool: "shopify_variant_stock",
+    description: "Every item's stock across all locations, 100 a page: product and variant name, SKU, Shopify's available count and whether it's tracked. No customer data.",
+    inputSchema: { type: "object", properties: { after } },
+    doc: VARIANT_STOCK,
     variables: (a) => {
       const cur = afterArg(a);
       if (cur === undefined) return { problem: "after must be a cursor from the last page" };
