@@ -6,7 +6,7 @@
 // suggests.
 import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
-import { installAgentPack, installDepartmentPack, savePackUpdate } from "@/core/pack-install";
+import { installAgentPack, installDepartmentPack, installTask, savePackUpdate } from "@/core/pack-install";
 import { PACK_ID } from "@/core/pack-rules";
 import type { ActionResult } from "./actions";
 import { asRole } from "./data";
@@ -49,6 +49,22 @@ export async function installSeatPack(packId: string, seatId: string, grants: st
     await audit(me, "install_pack", id, { seat: seatId, agent: r.agentId, grants: asked });
     revalidatePath("/", "layout");
     return { ok: true, text: `${r.name} sits there now, off duty. Approve its playbook, try it once, then put it on duty.`, agentId: r.agentId };
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * A task from the task list (docs/tasks.md): its department if missing, a seat for it, and its one agent, off duty
+ * with nothing granted. The new start page (task-first onboarding slice 3) calls it for each task picked.
+ */
+export async function pickTask(taskId: string): Promise<ActionResult & { agentId?: string; deptId?: string }> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  const id = String(taskId ?? "");
+  if (!/^[a-z][a-z0-9-]{1,40}$/.test(id)) return { ok: false, text: "Unknown task." };
+  try {
+    const r = await installTask(id, me.email);
+    await audit(me, "install_task", id, { agent: r.agentId, department: r.deptId, new_department: r.newDept });
+    revalidatePath("/", "layout");
+    return { ok: true, text: `${r.name} is in ${r.deptName}, off duty. Approve its playbook, try it once, then put it on duty.`, agentId: r.agentId, deptId: r.deptId };
   } catch (e) { return fail(e); }
 }
 
