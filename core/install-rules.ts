@@ -97,12 +97,16 @@ export function crewProblems(crew: Crew): string[] {
  * any problem. Like a department pack, it picks only from code and never grants an action: actions it could
  * use go in `suggests`, shown as Can do toggles that start off.
  */
+const FIXED_ID = /^[a-z][a-z0-9_]{1,40}$/;
+
 export function agentPackProblems(p: AgentPack): string[] {
   const out: string[] = [];
   const a = p.agent;
   if (a.role.length > 60 || (a.icon !== null && !ICON.test(a.icon)) || (a.hue !== null && !HUE.test(a.hue))) out.push("agent: role, icon or colour isn't allowed");
   if (!(a.daily_budget_usd > 0 && a.daily_budget_usd <= BUDGET_CEILING)) out.push(`agent: daily budget must be over $0 and at most $${BUDGET_CEILING}`);
-  const { spec, problems } = readSpec(p.spec, "pack");
+  // a fixed-agent action (core/gateway) is open only to the id the pack names; any other pack is checked as "pack"
+  if (a.id !== undefined && !(typeof a.id === "string" && FIXED_ID.test(a.id))) out.push("agent: its id must be lowercase letters, digits and underscores");
+  const { spec, problems } = readSpec(p.spec, typeof a.id === "string" ? a.id : "pack");
   for (const x of problems) out.push(`spec: ${x}`);
   if (spec.model !== a.model) out.push("spec: its model isn't the agent's");
   for (const t of spec.tools) if (granted(t)) out.push(`spec: ${TOOLS[t].label} is given only by an approver; list it in suggests`);

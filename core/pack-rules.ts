@@ -58,7 +58,11 @@ export interface AgentPack extends PackHead {
   kind: "agent";
   /** The seat it fills: its title and line on the org chart, and words that match an open seat's title. */
   seat: { title: string; sub: string; matches: string[] };
-  agent: { name: string; role: string; model: string; icon: string | null; hue: string | null; daily_budget_usd: number };
+  agent: {
+    name: string; role: string; model: string; icon: string | null; hue: string | null; daily_budget_usd: number;
+    /** Built-in packs only: the agent id the gateway names for a fixed-agent action in its spec (bookkeeper, campaign writer, lead finder). */
+    id?: string;
+  };
   /** Its spec (core/agent-spec.ts AgentSpec), installed as version 1. */
   spec: unknown;
   /** Its playbook steps, installed as a proposed version 1. */

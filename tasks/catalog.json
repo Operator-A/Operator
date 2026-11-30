@@ -1,0 +1,27 @@
+{
+  "departments": [
+    { "key": "orders_stock", "name": "Orders and stock", "about": "What sold, what ships, what runs out" },
+    { "key": "store", "name": "Store", "about": "Your product pages and checkout" },
+    { "key": "marketing", "name": "Marketing", "about": "Emails, ads and discounts" },
+    { "key": "money", "name": "Money", "about": "Books and cash" },
+    { "key": "growth", "name": "Growth", "about": "New business customers and partners" }
+  ],
+  "tasks": [
+    { "id": "orders-recap", "title": "Morning orders recap", "back": "What sold yesterday and what is waiting to ship, every morning", "dept": "orders_stock", "pack": "orders-clerk", "hint": "to_ship" },
+    { "id": "sell-out-warning", "title": "Warn me before something sells out", "back": "Items with less than two weeks of stock left, each Monday", "dept": "orders_stock", "pack": null },
+    { "id": "refund-requests", "title": "Handle refund requests", "back": "A refund drafted for each order you tag, for you to approve", "dept": "orders_stock", "pack": "returns-desk" },
+    { "id": "product-copy", "title": "Refresh product descriptions", "back": "New descriptions and search text, one approval card per product", "dept": "store", "pack": "copywriter" },
+    { "id": "traffic-check", "title": "Weekly traffic and checkout check", "back": "Where visitors drop off before buying", "dept": "store", "pack": "conversion-analyst" },
+    { "id": "repeat-buyers", "title": "Thank your repeat buyers", "back": "Tags customers who came back and drafts a thank-you campaign", "dept": "marketing", "pack": "repeat-buyer-lead", "hint": "repeat_share" },
+    { "id": "email-campaign", "title": "Draft next week's email campaign", "back": "A ready-to-send draft in your email tool", "dept": "marketing", "pack": "campaign-writer" },
+    { "id": "wasteful-ads", "title": "Flag ads that waste money", "back": "A pause drafted for any ad over your cost target", "dept": "marketing", "pack": "ad-watcher" },
+    { "id": "discount-codes", "title": "Keep an eye on discount codes", "back": "Codes that are overused or about to expire", "dept": "marketing", "pack": "discount-watcher" },
+    { "id": "bank-transactions", "title": "Sort bank transactions", "back": "Each transaction categorized and its receipt attached", "dept": "money", "pack": "bookkeeper" },
+    { "id": "cash-runway", "title": "Weekly cash and runway check", "back": "Cash, money in and out, and months of runway", "dept": "money", "pack": "cash-watcher" },
+    { "id": "business-leads", "title": "Find business customers", "back": "Shops that fit, with a first email drafted in Gmail", "dept": "growth", "pack": "lead-finder" },
+    { "id": "customer-emails", "title": "Answer customer emails", "back": "", "dept": null, "pack": null },
+    { "id": "social-posts", "title": "Social posts", "back": "", "dept": null, "pack": null },
+    { "id": "abandoned-carts", "title": "Abandoned cart follow-up", "back": "", "dept": null, "pack": null },
+    { "id": "profit-per-order", "title": "Profit per order", "back": "", "dept": null, "pack": null }
+  ]
+}

@@ -32,8 +32,10 @@ the same lists department templates had, and a department may lay out its Overvi
 **Agent packs** hold one agent for one seat: `seat` (title, line and words that match an open seat's title),
 `agent` (name, role, model, icon, colour, daily budget), `spec`, `playbook`, `starts` (null for by hand, or
 days and a 24 hour time) and `suggests` (at most 4 actions an approver may give it, shown as Can do toggles
-that start off). `agentPackProblems` checks the contents. The built-in one is `conversion-analyst.json`, for the
-store analytics department's Site and conversion seat.
+that start off). `agentPackProblems` checks the contents. A built-in agent pack whose spec has an action the
+gateway gives to one fixed agent id (Bookkeeper, Campaign writer, Lead finder) names that id as `agent.id` and installs
+under it, once per business; an uploaded or community pack can't name one. The built-in agent packs are listed under
+The starting set; each is a task on the task list (`docs/tasks.md`).
 
 What every pack is held to, whichever kind:
 
@@ -53,6 +55,26 @@ What every pack is held to, whichever kind:
 | `prospecting.json` | Prospecting | Head of prospecting, Lead finder (by hand) | | Accounts won |
 | `email-marketing.json` | Email marketing | Head of email marketing (Klaviyo reads), Campaign writer (by hand), open seats | | Email list size |
 | `store-analytics.json` | Store analytics | Head of store analytics, an open Site and conversion seat | Week in numbers, Mondays | Revenue this month |
+
+The built-in agent packs, one agent each, are what the task list (`docs/tasks.md`) installs:
+
+| File | Agent | Reads | Starts |
+| --- | --- | --- | --- |
+| `orders-clerk.json` | Orders clerk | Shopify: yesterday's numbers, orders to ship | Daily 07:00 |
+| `returns-desk.json` | Returns desk | Shopify: recent orders and refunds | Weekdays 10:00 |
+| `copywriter.json` | Copywriter | Shopify: product copy and facts; suggests new product text | Mondays 09:30 |
+| `conversion-analyst.json` | Site and conversion | Google Analytics, Shopify | Mondays 08:00 |
+| `repeat-buyer-lead.json` | Repeat buyers | Shopify; Klaviyo or Mailchimp | Mondays 09:00 |
+| `campaign-writer.json` | Campaign writer (`campaign_writer`) | Klaviyo, Product facts | By hand |
+| `ad-watcher.json` | Ad watcher | Meta Ads | Daily 09:00 |
+| `discount-watcher.json` | Discount watcher | Shopify discounts | Mondays 08:15 |
+| `bookkeeper.json` | Bookkeeper (`bookkeeper`) | Mercury | Weekdays 06:30 |
+| `cash-watcher.json` | Cash watcher | Mercury: burn and runway, worked out in code | Mondays 07:30 |
+| `lead-finder.json` | Lead finder (`wholesale_hunter`) | Shopify, the leads list; Gmail drafts | By hand |
+
+`ad-watcher`, `discount-watcher`, `repeat-buyer-lead` and `returns-desk` started as community packs and are built in
+now, so setup never waits on the community catalog (which skips an entry with a built-in id). `bookkeeper`,
+`campaign-writer` and `lead-finder` are the department packs' agents of the same name, on their own.
 
 These are the first-version departments in the product definition (card 159): finance, prospecting,
 email marketing and store analytics, for any store.

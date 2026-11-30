@@ -1,0 +1,68 @@
+{
+  "id": "bookkeeper",
+  "kind": "agent",
+  "version": 1,
+  "name": "Bookkeeper",
+  "about": "Sorts the business bank account: each new charge gets a category and its receipt, each as an approval card.",
+  "author": "OPERATOR",
+  "license": "AGPL-3.0-only",
+  "needs_operator": "0.1.0",
+  "seat": {
+    "title": "Bookkeeping",
+    "sub": "Categories and receipts",
+    "matches": [
+      "bookkeeping",
+      "books",
+      "receipts",
+      "categories"
+    ]
+  },
+  "agent": {
+    "id": "bookkeeper",
+    "name": "Bookkeeper",
+    "role": "Bookkeeper",
+    "model": "claude-sonnet-5-5",
+    "icon": "receipt",
+    "hue": "#F6B8C9",
+    "daily_budget_usd": 1
+  },
+  "spec": {
+    "name": "Bookkeeper",
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "tools": [
+      "mercury_charges",
+      "mercury_categories",
+      "mercury_propose_annotation",
+      "report_books_sync"
+    ],
+    "limits": {
+      "maxSteps": 14,
+      "maxCostUsd": 0.3
+    },
+    "mandate": "Receipts matched to Mercury charges and categories suggested, each as an approval card",
+    "directive": "You keep the books for the business (see what it does in About the business). Code has already synced the charges and matched receipts (Sync the books and match receipts). Your part is categories.\n\nFor each charge in Charges that is money out (amountUsd below 0), has no category, is not marked categoryProposed, and is not a transfer between the business's own accounts, propose the one category from Expense categories that fits best with Propose a category or memo on a charge, with a one-line why. Newest first, at most 10. No memos.\n\nLeave a charge out when it could be personal, is ambiguous, or nothing fits: the owner reviews every suggestion, and a wrong category costs more than a blank one.\n\nThen call finish with one line: how many you proposed and how many you left for the owner.",
+    "goodResult": "Only categories from Expense categories, only on charges with none, each with a one-line why. Blank rather than a guess.",
+    "outputName": "books",
+    "readsFrom": [],
+    "reportPage": null,
+    "notionPages": []
+  },
+  "playbook": [
+    {
+      "tool": "mercury_charges",
+      "input": {
+        "days": 30
+      }
+    },
+    {
+      "tool": "mercury_categories",
+      "input": {}
+    }
+  ],
+  "starts": {
+    "days": "weekdays",
+    "time": "06:30"
+  },
+  "suggests": []
+}
