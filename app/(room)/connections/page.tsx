@@ -12,7 +12,11 @@ import { metaTargets } from "@/core/meta-targets";
 import { RESULT_KINDS, RESULT_LABEL } from "@/core/meta-rules";
 import { claudeRemoveKey, claudeSaveKey, claudeSetVia, hookRemove, hookSaveSecret, modelRemoveKey, modelSaveKey } from "@/dashboard/connectionActions";
 import { SOURCES, hookPath } from "@/core/event-rules";
-import { gatewayCredits, hookStates } from "@/integrations/mcp";
+import { gatewayCredits, hookStates, shopifyAppShown } from "@/integrations/mcp";
+import { settings } from "@/core/settings";
+import { ShopifyConnectForm } from "@/dashboard/components/ShopifyConnect";
+import { setupShopifyConnect } from "@/dashboard/setupActions";
+import type { ShopifyFormView } from "@/dashboard/toolsStep";
 import { imageSpendNow } from "@/core/image-step";
 import { IMAGE_MODELS, imageModel } from "@/core/image-rules";
 import { MODEL_LIST } from "@/integrations/models";
@@ -46,10 +50,10 @@ import { atLeast, type Role } from "@/core/roles";
 export const maxDuration = 300;
 
 /** An MCP connection's state for its panel: signed in or not, and Klaviyo's lists to pick the counted one from. */
-interface McpView { status: McpStatus | null; lists: { id: string; name: string }[] | null; listsProblem: string | null; properties?: { id: string; name: string; account: string }[] | null; targets?: Record<string, number | null> | null; log: McpLogRow[]; vault: VaultState | null; org?: string | null; orgProblem?: string | null; check?: { tile: CheckTile; initial: SetupCheck | null; owner: boolean; approver: boolean } | null; github?: GitHubView | null }
+interface McpView { status: McpStatus | null; lists: { id: string; name: string }[] | null; listsProblem: string | null; properties?: { id: string; name: string; account: string }[] | null; targets?: Record<string, number | null> | null; log: McpLogRow[]; vault: VaultState | null; org?: string | null; orgProblem?: string | null; check?: { tile: CheckTile; initial: SetupCheck | null; owner: boolean; approver: boolean } | null; github?: GitHubView | null; shopify?: ShopifyFormView | null }
 
 
-const KEY_HINT: Partial<Record<McpId, string>> = { shopify: "shpat_…", mercury_files: "secret-token:mercury_…", klaviyo_drafts: "pk_…", stripe: "rk_live_…", stripe_drafts: "rk_live_…" };
+const KEY_HINT: Partial<Record<McpId, string>> = { mercury_files: "secret-token:mercury_…", klaviyo_drafts: "pk_…", stripe: "rk_live_…", stripe_drafts: "rk_live_…" };
 
 function McpPanel({ c: base, id, v, tz }: { c: Connection; id: McpId; v: McpView; tz: string }) {
   const s = v.status;
@@ -90,7 +94,9 @@ function McpPanel({ c: base, id, v, tz }: { c: Connection; id: McpId; v: McpView
           {s.paused
             ? <span className="soft-box" style={{ fontSize: 12.5, lineHeight: 1.45 }}>Paused: {s.lastError ?? "the sign-in stopped working"}. Agents can’t reach {c.name} until you {oauth ? "sign in again" : "paste a new key"}.</span>
             : <span style={{ fontSize: 13 }}>{oauth ? "Signed in" : "Key locked in the vault"}{s.connectedAt ? ` ${when(s.connectedAt, tz)}` : ""}.{s.lastError ? ` Last problem: ${s.lastError}` : ""}</span>}
-          {!oauth && <KeyForm label={`New ${c.name} key`} save={mcpSaveKey.bind(null, id)} placeholder={KEY_HINT[id]} replace />}
+          {!oauth && (v.shopify
+            ? <ShopifyConnectForm store={v.shopify.store} clientId={v.shopify.clientId} save={setupShopifyConnect} replace />
+            : <KeyForm label={`New ${c.name} key`} save={mcpSaveKey.bind(null, id)} placeholder={KEY_HINT[id]} replace />)}
           <span className="row wrap" style={{ gap: 8 }}>
             {oauth && <a className="btn outline sm" href={`/connections/${id}/connect`}>Sign in again</a>}
             <ActionButton className="btn outline sm" action={mcpDisconnect.bind(null, id)} confirm={{ title: `Disconnect ${c.name}?`, body: meta ? `It is forgotten here. Meta has no way to cancel one sign-in without the other, so to remove OPERATOR from Facebook entirely open Facebook Settings, Business integrations.` : square ? `Square is asked to cancel the sign-in, and it is forgotten here. Square cancels every sign-in this business gave OPERATOR, so nothing of it stays.` : google ? `Google is asked to cancel the sign-in, and it is forgotten here. Google may cancel the business’s other Google sign-ins too (they use the same app); if one shows Paused, tap Sign in again there.` : oauth ? `${c.name} is asked to cancel the sign-in, and it is forgotten here. Agents that read it get an error until you connect again.` : `The key is forgotten here. Agents and reports that use ${c.name} get an error until you paste a key again.`, confirmLabel: "Disconnect", kind: "danger" }}>Disconnect</ActionButton>
@@ -159,7 +165,9 @@ function McpPanel({ c: base, id, v, tz }: { c: Connection; id: McpId; v: McpView
         </span>
       ) : (
         <span style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <KeyForm label={`${c.name} key`} save={mcpSaveKey.bind(null, id)} placeholder={KEY_HINT[id]} />
+          {v.shopify
+            ? <ShopifyConnectForm store={v.shopify.store} clientId={v.shopify.clientId} oneClick={v.shopify.oneClick} save={setupShopifyConnect} />
+            : <KeyForm label={`${c.name} key`} save={mcpSaveKey.bind(null, id)} placeholder={KEY_HINT[id]} />}
           <span className="muted" style={{ fontSize: 12 }}>{srv.signInHint} {c.name} is asked whose key it is before it is kept.</span>
         </span>
       )}
@@ -257,15 +265,16 @@ async function mcpViewOf(id: NonNullable<Connection["mcp"]>, role: Role): Promis
   const tile = CHECK_OF_MCP[id] ?? null;
   const checks = !!tile && live && (id !== "ga4" || !!status?.settings.propertyId);
   // what this kind of connection adds, all at once (card 302)
-  const [lists, org, properties, initial, github] = await Promise.all([
+  const [lists, org, properties, initial, github, own] = await Promise.all([
     live && id === "klaviyo" ? klaviyoLists().then((v) => ({ v, p: null }), (e) => ({ v: null, p: problem(e) })) : { v: null, p: null },
     live && id === "mercury" ? mercuryOrgName().then((v) => ({ v, p: null }), (e) => ({ v: null, p: problem(e) })) : { v: null, p: null },
     live && id === "ga4" ? ga4PropertyList().then((v) => ({ v, p: null }), (e) => ({ v: null, p: problem(e) })) : { v: null, p: null },
     checks ? setupCheck(tile!).catch(() => null) : null,
     status?.connected && id === "github" ? githubView().catch(() => null) : null,
+    id === "shopify" ? settings() : null,
   ]);
   const check = checks ? { tile: tile!, initial, owner: atLeast(role, "owner"), approver: atLeast(role, "approver") } : null;
-  return { status, lists: lists.v, listsProblem: lists.p ?? properties.p, properties: properties.v, log, vault, org: org.v, orgProblem: org.p, check, github };
+  return { status, lists: lists.v, listsProblem: lists.p ?? properties.p, properties: properties.v, log, vault, org: org.v, orgProblem: org.p, check, github, shopify: own ? { store: own.shopifyDomain ?? "", clientId: own.shopifyClientId ?? "", oneClick: shopifyAppShown() } : null };
 }
 
 export default async function Connections({ searchParams }: { searchParams: Promise<{ c?: string; s?: string; known?: string; problem?: string; connected?: string; claude?: string; credits?: string; credits_problem?: string }> }) {

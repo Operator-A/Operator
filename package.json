@@ -91,6 +91,7 @@
     "check:quickbooks": "npx --yes tsx --conditions=react-server scripts/check-quickbooks.ts",
     "check:square": "npx --yes tsx --conditions=react-server scripts/check-square.ts",
     "check:shopify-oauth": "npx --yes tsx scripts/check-shopify-oauth.ts",
+    "check:shopify-connect": "npx --yes tsx scripts/check-shopify-connect.ts",
     "check:github": "npx --yes tsx --conditions=react-server scripts/check-github.ts",
     "check:ee": "npx --yes tsx ee/check.ts",
     "check:all": "node scripts/check-all.mjs",

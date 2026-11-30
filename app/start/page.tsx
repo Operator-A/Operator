@@ -7,28 +7,29 @@ import { loadBusiness } from "@/core/business";
 import { UNKNOWN_BUSINESS, initials } from "@/core/business-rules";
 import { FACTS_MISSING, inSetup, listFacts, setupState } from "@/core/setup";
 import { SETUP_AGENT, STAGES, STAGE_WORDS, nextStage, prevStage, shownStage, stageProgress, wrapScreen, type Stage } from "@/core/setup-rules";
-import { AutoSnapshot, SetupChat, Coverage, FactsPanel, StageNav, StoreForm, UnlistedTool, CompanyChart } from "@/dashboard/components/setup";
+import { AutoSnapshot, SetupChat, Coverage, FactsPanel, StageNav, UnlistedTool, CompanyChart } from "@/dashboard/components/setup";
 import { hasSnapshot, snapshotPrefix } from "@/core/snapshot-rules";
 import { setupChecks, type SetupCheck } from "@/core/setup-check";
 import { autoInSetup, hasCheck } from "@/core/setup-check-rules";
 import { SetupCheckCard } from "@/dashboard/components/setupCheck";
 import type { Fact } from "@/core/setup-rules";
 import { SignOutButton } from "@/dashboard/components/signOut";
-import { toolsStep, type TileView } from "@/dashboard/toolsStep";
+import { toolsStep, type ShopifyFormView, type TileView } from "@/dashboard/toolsStep";
+import { ShopifyConnectForm } from "@/dashboard/components/ShopifyConnect";
 import { cardCategory, categoryOfTile, categoryState, isCategory, partsShown, planKinds, planNotes, type CategoryPlan, type CategoryState, type ToolCategory } from "@/core/tools-step-rules";
-import { KeyForm, ActionButton, LiveRefresher } from "@/dashboard/components/client";
+import { ActionButton, LiveRefresher } from "@/dashboard/components/client";
 import { FirstJobCard } from "@/dashboard/components/firstJob";
 import { firstJobView, jobFloor } from "@/dashboard/firstJob";
 import { firstSentence } from "@/dashboard/desk";
 import { companyChart, designTools } from "@/dashboard/company";
 import { initialPick } from "@/core/company-rules";
-import { ga4PickProperty, mcpSaveKey } from "@/dashboard/connectionActions";
+import { ga4PickProperty } from "@/dashboard/connectionActions";
 import { claudeState } from "@/dashboard/claude";
 import { claudeReady, inUse, pickedChoice } from "@/core/claude-choice-rules";
 import { extensions } from "@/core/extensions";
 import { revealWhy } from "@/core/brain-tools";
 import { ClaudeChoice } from "@/dashboard/components/claudeChoice";
-import { sendSetup, setupTimeZone, setupGo, setupAddFact, setupAnswerTool, setupConfirmFact, setupEditFact, setupInstall, setupRemoveFact, setupShopifyStore, setupOtherTool, setupPlanClear, setupSkipTool, setupSnapshot, setupStartEmpty, setupToCompany } from "@/dashboard/setupActions";
+import { sendSetup, setupTimeZone, setupGo, setupAddFact, setupAnswerTool, setupConfirmFact, setupEditFact, setupInstall, setupRemoveFact, setupShopifyConnect, setupOtherTool, setupPlanClear, setupSkipTool, setupSnapshot, setupStartEmpty, setupToCompany } from "@/dashboard/setupActions";
 import { controlsOn } from "@/dashboard/session";
 import { billing } from "@/dashboard/cost";
 import { settings } from "@/core/settings";
@@ -66,7 +67,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
     return { view, job, screen: wrapScreen({ firstJob: state.firstJob, needCredits, jobReady: !!job }) };
   };
   const blocked = controlsOn() ? null : "Avery can’t answer here yet: real runs are switched off for this OPERATOR. Whoever runs it turns them on.";
-  const { tiles, shopifyDomain, connected } = await toolsStep(state.leaning.map((l) => l.id), health, state.designs.filter((d) => !d.kit).map(designTools));
+  const { tiles, shopify, connected } = await toolsStep(state.leaning.map((l) => l.id), health, state.designs.filter((d) => !d.kit).map(designTools));
   const open = tiles.find((t) => t.tile.id === sp.c) ?? null;
   const chart = companyChart(state.leaning, state.designs, connected, bill, planNotes(state.plans), planKinds(state.plans));
   const note = sp.problem ? { ok: false, text: sp.problem.slice(0, 300) } : sp.connected && open ? { ok: true, text: `${open.tile.name} is connected.` } : null;
@@ -84,7 +85,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
   const nextLabel = stage === "business" ? (talked ? "Show me my company" : "Skip to my company") : "Next: your first job";
   const card = cat && (
     <ToolCard key={`${cat.id}-${open?.tile.id ?? ""}`} c={cat} state={categoryState(cat, connected, state.skipped, state.plans)} plan={state.plans[cat.id] ?? null}
-      tiles={tiles} open={open && cat.tiles.includes(open.tile.id) ? open : null} owner={owner} shopifyDomain={shopifyDomain} tapped={!!tapped} note={note} facts={facts ?? []} checks={checks} />
+      tiles={tiles} open={open && cat.tiles.includes(open.tile.id) ? open : null} owner={owner} shopify={shopify} tapped={!!tapped} note={note} facts={facts ?? []} checks={checks} />
   );
 
   return (
@@ -234,7 +235,7 @@ function YourTools({ parts, tiles, asking }: { parts: { c: ToolCategory; state: 
  * A part's card in the chat (card 195), drawn from code's list: the common tools, Something else,
  * None yet and Skip. A tool with a tile opens its connect steps here; any other is saved as the answer.
  */
-function ToolCard({ c, state, plan, tiles, open, owner, shopifyDomain, tapped, note, facts, checks }: { c: ToolCategory; state: CategoryState; plan: CategoryPlan | null; tiles: TileView[]; open: TileView | null; owner: boolean; shopifyDomain: string; tapped: boolean; note: { ok: boolean; text: string } | null; facts: Fact[]; checks: SetupCheck[] | null }) {
+function ToolCard({ c, state, plan, tiles, open, owner, shopify, tapped, note, facts, checks }: { c: ToolCategory; state: CategoryState; plan: CategoryPlan | null; tiles: TileView[]; open: TileView | null; owner: boolean; shopify: ShopifyFormView; tapped: boolean; note: { ok: boolean; text: string } | null; facts: Fact[]; checks: SetupCheck[] | null }) {
   const on = state === "connected" ? tiles.find((t) => c.tiles.includes(t.tile.id) && t.state === "connected") ?? null : null;
   // card 195 slice B: the numbers code read from it, saved as facts that start "From <tool>: "
   const prefix = on ? snapshotPrefix(on.tile.name) : null;
@@ -272,7 +273,7 @@ function ToolCard({ c, state, plan, tiles, open, owner, shopifyDomain, tapped, n
         </>
       ) : open ? (
         <>
-          <ToolPanel t={open} owner={owner} shopifyDomain={shopifyDomain} />
+          <ToolPanel t={open} owner={owner} shopify={shopify} />
           <div><Link className="btn outline sm" href={`/start?q=${c.id}`} scroll={false}>Back</Link></div>
         </>
       ) : answer && tapped ? (
@@ -313,7 +314,7 @@ function ToolCard({ c, state, plan, tiles, open, owner, shopifyDomain, tapped, n
   );
 }
 
-function ToolPanel({ t, owner, shopifyDomain }: { t: TileView; owner: boolean; shopifyDomain: string }) {
+function ToolPanel({ t, owner, shopify }: { t: TileView; owner: boolean; shopify: ShopifyFormView }) {
   const { tile } = t;
   if (t.state === "coming") {
     return <div className="card stack" style={{ gap: 8, background: "var(--soft)" }}><b style={{ fontSize: 15 }}>{tile.name}</b><span className="sub">Coming soon. Skip it for now; it shows up here when it’s ready.</span></div>;
@@ -341,7 +342,7 @@ function ToolPanel({ t, owner, shopifyDomain }: { t: TileView; owner: boolean; s
       {t.state === "paused" && <span className="soft-box" style={{ fontSize: 13 }}>Paused: {t.problem ?? "the sign-in stopped working"}. Follow the steps again to reconnect.</span>}
       {t.state !== "connected" && (
         <ol className="stack" style={{ margin: 0, paddingLeft: 20, gap: 6, fontSize: 14, lineHeight: 1.5 }}>
-          {tile.steps.map((s, i) => <li key={i}>{s}</li>)}
+          {tile.steps.map((s, i) => <li key={i}>{s.split("**").map((p, j) => (j % 2 ? <b key={j}>{p}</b> : p))}</li>)}
         </ol>
       )}
       {t.permissions.length > 0 && (
@@ -360,10 +361,7 @@ function ToolPanel({ t, owner, shopifyDomain }: { t: TileView; owner: boolean; s
         </div>
       )}
       {t.state !== "connected" && (owner ? (token ? (
-        <div className="stack" style={{ gap: 8 }}>
-          <StoreForm initial={shopifyDomain} save={setupShopifyStore} />
-          {shopifyDomain ? <KeyForm label="Shopify key" save={mcpSaveKey.bind(null, "shopify")} placeholder="shpat_…" /> : <span className="sub">Save the store’s address first; the key is checked against it.</span>}
-        </div>
+        <ShopifyConnectForm store={shopify.store} clientId={shopify.clientId} oneClick={shopify.oneClick} save={setupShopifyConnect} />
       ) : (
         <div><a className="btn dark sm" href={`/connections/${tile.mcp}/connect?from=start`}>Connect {tile.name}</a></div>
       )) : <span className="sub">An owner of this business connects tools.</span>)}

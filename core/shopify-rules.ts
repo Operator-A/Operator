@@ -67,6 +67,24 @@ export function shopifyKeyKind(key: string): "token" | "secret" | "app" | null {
   return null;
 }
 
+/**
+ * The Connect Shopify form (slice A, docs/shopify-connect.md): the store, a Dev Dashboard app's client id and its
+ * secret, pasted together. A legacy app's shpat_ token still works on its own (no client id needed). What to
+ * save, or why it is refused; nothing is saved until Shopify says which store the key opens.
+ */
+export function shopifyConnectInput(store: unknown, clientId: unknown, secret: unknown): { shop: string; clientId: string | null; key: string } | { problem: string } {
+  const shop = String(store ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  if (!/^[a-z0-9][a-z0-9-]{0,60}\.myshopify\.com$/.test(shop)) return { problem: "Use the store’s .myshopify.com address, like your-store.myshopify.com." };
+  const key = String(secret ?? "").trim();
+  const id = String(clientId ?? "").trim();
+  const kind = key.length <= 300 ? shopifyKeyKind(key) : null;
+  if (kind === "token") return { shop, clientId: null, key };
+  if (kind !== "secret") return { problem: "Paste the app’s Secret from its Settings in the Dev Dashboard (or a shpat_ token from an older app)." };
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(id)) return { problem: "Paste the app’s Client ID too. It’s next to the Secret in the app’s Settings." };
+  if (id === key) return { problem: "The Client ID and the Secret are two different values. Copy each one from the app’s Settings." };
+  return { shop, clientId: id, key };
+}
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const CURSOR = /^[A-Za-z0-9+/=_-]{1,500}$/;
 /** A YYYY-MM-DD input, or null. */

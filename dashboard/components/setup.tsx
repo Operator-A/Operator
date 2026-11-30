@@ -230,20 +230,6 @@ export function FactsPanel({ facts, add, edit, confirm, remove }: {
   );
 }
 
-/** Step 2, Shopify (card 152): the store's .myshopify.com address, saved before the key. */
-export function StoreForm({ initial, save }: { initial: string; save: (domain: string) => Promise<ActionResult> }) {
-  const [v, setV] = useState(initial);
-  const [t, setT] = useState<ActionResult | null>(null);
-  const [busy, start] = useTransition();
-  return (
-    <form className="row wrap" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); start(async () => { const r = await save(v); setT(r); }); }}>
-      <input id="shopify-store" className="input" style={{ flex: "1 1 220px", minWidth: 0 }} maxLength={120} value={v} onChange={(e) => setV(e.target.value)} placeholder="your-store.myshopify.com" aria-label="Your store’s .myshopify.com address" />
-      <button className="btn dark sm" disabled={busy || !v.trim()}>Save</button>
-      <Toast t={t} onDone={() => setT(null)} />
-    </form>
-  );
-}
-
 /** Step 2: "Something else?" Code says where it goes; the answer stays on the page with a link, or the page moves on when the part now starts from an export. */
 export function UnlistedTool({ ask }: { ask: (name: string) => Promise<ActionResult & { href?: string; follow?: boolean }> }) {
   const router = useRouter();
