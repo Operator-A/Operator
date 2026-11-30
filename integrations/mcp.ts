@@ -27,7 +27,8 @@ import { afterFire, readRoutine, routineVaultId } from "@/core/routine-rules";
 import { postFire } from "./claude-routine";
 import { looksLikeNotionKey } from "@/core/notion-blocks";
 import { checkNotionKey, notionServer } from "./notion-server";
-import { checkShopifyKey, shopifyServer } from "./shopify-server";
+import { appRefresh, appTradeCode, checkShopifyApp, checkShopifyKey, shopifyServer } from "./shopify-server";
+import { APP_READ_SCOPES, appKey, appNeedsRefresh, authorizeUrl as shopifyAuthorizeUrl, checkShopifySigned, grantProblem, validShop, type AppTokens } from "@/core/shopify-oauth-rules";
 import { checkMercuryFilesKey, mercuryFilesServer } from "./mercury-files-server";
 import { checkKlaviyoDraftsKey, klaviyoDraftsServer } from "./klaviyo-drafts-server";
 import { looksLikeKlaviyoKey } from "@/core/klaviyo-draft-rules";
@@ -170,6 +171,8 @@ const usesKey = (p: Prof) => p.kind === "token" || (p.kind === "custom" && p.cus
 interface Secret { clientId: string; clientSecret: string | null; tokenEndpoint: string; revocationEndpoint?: string | null; tokens: Tokens }
 /** A key pasted on Connections, for a server we run ourselves. */
 interface KeySecret { key: string }
+/** Sign in with Shopify (one-click Shopify connect, slice 1): one store's expiring tokens from OPERATOR's own app. */
+interface ShopifyAppSecret { app: { shop: string; tokens: AppTokens } }
 /** GitHub: only the App's installs the person who signed in could reach (id, account). No token: each call mints one. */
 interface GitHubSecret { installations: Installation[] }
 export interface McpStatus { connected: boolean; paused: boolean; connectedAt: string | null; lastError: string | null; settings: Record<string, string>; toolsCheckedAt: string | null; toolsSeen: string[] }
@@ -223,7 +226,7 @@ export async function saveMcpSetting(id: McpId, name: string, value: string | nu
   if (error) throw new Error(error.message);
 }
 
-async function store(id: string, s: Secret | KeySecret | GitHubSecret) {
+async function store(id: string, s: Secret | KeySecret | GitHubSecret | ShopifyAppSecret) {
   const now = new Date().toISOString();
   const { error } = await db().from("mcp_connections").upsert({ id, secret: await sealSecret(s), connected_at: now, last_error: null, paused_at: null, updated_at: now }, { onConflict: "id" });
   if (error) throw new Error(missing(error.message) ? MCP_MISSING : error.message);
@@ -308,7 +311,12 @@ async function disconnectProf(p: Prof): Promise<{ revoked: boolean; note: string
   let revoked = false, note: string | null = null;
   if (usesKey(p)) {
     // a pasted key can't be cancelled through the API; it stops working when it is rotated at the service
-    if (r?.secret) {
+    const app = id === "shopify" && r?.secret ? await readSecret<KeySecret | ShopifyAppSecret>(id, r).catch(() => null) : null;
+    if (app && "app" in app) {
+      // the tokens are forgotten here; the install itself is removed in Shopify admin
+      note = `OPERATOR no longer keeps a sign-in for ${app.app.shop}. To remove the OPERATOR app from the store too, open Shopify admin, Settings, Apps, and uninstall OPERATOR.`;
+      await logEvent(id, "revoke_failed", note);
+    } else if (r?.secret) {
       note = `${p.name} keys can't be cancelled from here. To make this one stop working too, rotate it (or uninstall the app) in ${p.name}'s settings.`;
       await logEvent(id, "revoke_failed", note);
     }
@@ -898,7 +906,8 @@ async function callRemote(id: McpId, tool: string, args: Record<string, unknown>
 type Handler = (raw: unknown) => Promise<unknown>;
 const LOCAL: Partial<Record<McpId, { server: (key: string) => Handler; looksRight: (key: string) => boolean; who: (key: string) => Promise<{ name: string; workspace: string }> }>> = {
   notion: { server: notionServer, looksRight: looksLikeNotionKey, who: checkNotionKey },
-  shopify: { server: shopifyServer, looksRight: (k) => !!shopifyKeyKind(k), who: checkShopifyKey },
+  // an app sign-in's key ("app:…") is made here for one call (shopifyKeyFor), never pasted
+  shopify: { server: shopifyServer, looksRight: (k) => { const kind = shopifyKeyKind(k); return kind === "token" || kind === "secret"; }, who: checkShopifyKey },
   mercury_files: { server: mercuryFilesServer, looksRight: looksLikeMercuryToken, who: checkMercuryFilesKey },
   klaviyo_drafts: { server: klaviyoDraftsServer, looksRight: looksLikeKlaviyoKey, who: checkKlaviyoDraftsKey },
   mailchimp: { server: (k) => mailchimpServer("mailchimp", k), looksRight: looksLikeMailchimpKey, who: checkMailchimpKey },
@@ -938,6 +947,88 @@ export async function saveMcpKey(id: McpId, pasted: string): Promise<{ name: str
   return who;
 }
 
+// ---- Sign in with Shopify (one-click Shopify connect, slice 1, docs/shopify-connect.md): OPERATOR's own
+// Shopify app. The app's secret stays in Vercel; each store's expiring tokens are sealed in the vault under
+// the "shopify" connection, in place of a pasted key. Our Shopify server gets a key made for one call.
+
+/** What the browser keeps (sealed, short-lived) between leaving for Shopify's permission page and coming back. No token. */
+interface ShopifyPending { kind: "shopify_app"; state: string; shop: string; redirectUri: string; at: number }
+export const SHOPIFY_PENDING_COOKIE = "cr_shopify_pending";
+
+/** Whether OPERATOR's Shopify app is set up here, and whether everyone sees its Connect button yet. */
+export const shopifyAppReady = () => !!env.shopifyAppClientId && !!env.shopifyAppSecret;
+export const shopifyAppShown = () => shopifyAppReady() && env.shopifyAppPublic;
+
+/** A request Shopify signed (the install link opens our app URL with it): the store it names, or why not. */
+export function shopifySignedShop(q: URLSearchParams): { shop: string } | { problem: string } {
+  if (!env.shopifyAppSecret) return { problem: "OPERATOR's Shopify app isn't set up here (SHOPIFY_APP_SECRET)" };
+  return checkShopifySigned(q, env.shopifyAppSecret, Math.floor(Date.now() / 1000));
+}
+
+/** Where to send the owner: Shopify's permission page for one store, asking for the read scopes only. */
+export function startShopifyApp(shop: string, redirectUri: string): { url: string; pending: string } {
+  if (!shopifyAppReady()) throw new Error("set SHOPIFY_APP_CLIENT_ID and SHOPIFY_APP_SECRET in Vercel (OPERATOR's Shopify app) first");
+  if (!keys().current) throw new Error(VAULT_MISSING);
+  if (!validShop(shop)) throw new Error("that isn't a .myshopify.com store");
+  const state = b64url(randomBytes(18));
+  const url = shopifyAuthorizeUrl(shop, { clientId: env.shopifyAppClientId!, scopes: APP_READ_SCOPES, redirectUri, state });
+  return { url, pending: seal({ kind: "shopify_app", state, shop, redirectUri, at: Date.now() } satisfies ShopifyPending) };
+}
+
+/**
+ * Back from Shopify's permission page: Shopify's signature, our state and the store all checked, the code
+ * traded for an expiring token pair, the grant held to the profile, then kept in the vault. A grant that
+ * fails a check is not kept.
+ */
+export async function finishShopifyApp(sealedPending: string | undefined, q: URLSearchParams): Promise<{ shop: string; name: string }> {
+  const p = sealedPending ? open<ShopifyPending>(sealedPending) : null;
+  if (!p || p.kind !== "shopify_app" || Date.now() - p.at > PENDING_MINUTES * 60_000) throw new Error("the sign-in took too long or was started elsewhere. Start again from Connections.");
+  const signed = shopifySignedShop(q);
+  if ("problem" in signed) throw new Error(signed.problem);
+  if (signed.shop !== p.shop || q.get("state") !== p.state) throw new Error("the sign-in didn't match the one started here. Start again from Connections.");
+  const code = q.get("code") ?? "";
+  const tokens = await appTradeCode(p.shop, code);
+  const secrets = [code, tokens.accessToken, tokens.refreshToken, env.shopifyAppSecret];
+  const problem = grantProblem(tokens.scopes, APP_READ_SCOPES);
+  let who: { name: string; scopes: string[] } | null = null, why = problem;
+  if (!why) { try { who = await checkShopifyApp(appKey(p.shop, tokens.accessToken), p.shop); } catch (e) { why = scrubSecrets(e instanceof Error ? e.message : String(e), secrets); } }
+  if (why || !who) {
+    await logEvent("shopify", "refused", why ?? "Shopify didn't say which store this is", secrets);
+    throw new Error(`${why ?? "Shopify didn't say which store this is"}, so it wasn't kept. Start again from Connections.`);
+  }
+  await store("shopify", { app: { shop: p.shop, tokens: { ...tokens, scopes: who.scopes } } });
+  await db().from("mcp_connections").update({ settings: { via: "app", shop: p.shop, store: who.name } }).eq("id", "shopify");
+  await logEvent("shopify", "connected", `as ${who.name} (${p.shop}) with OPERATOR's Shopify app`, secrets);
+  return { shop: p.shop, name: who.name };
+}
+
+// one refresh at a time per store on this instance; a refresh rotates both tokens
+const shopifyRefreshing = new Map<string, Promise<AppTokens>>();
+
+/** The key our Shopify server gets for one call, refreshing the access token first when its hour is nearly up. */
+async function shopifyKeyFor(s: ShopifyAppSecret): Promise<string> {
+  const { shop, tokens } = s.app;
+  if (!appNeedsRefresh(tokens, Date.now())) return appKey(shop, tokens.accessToken);
+  const lock = `${await orgId()}:${shop}`;
+  let pending = shopifyRefreshing.get(lock);
+  if (!pending) {
+    pending = (async () => {
+      try {
+        const next = await appRefresh(shop, tokens.refreshToken, tokens.scopes);
+        await store("shopify", { app: { shop, tokens: next } });
+        await logEvent("shopify", "refreshed", undefined, [tokens.refreshToken, next.accessToken, next.refreshToken]);
+        return next;
+      } catch (e) {
+        const msg = scrubSecrets(e instanceof Error ? e.message : String(e), [tokens.accessToken, tokens.refreshToken, env.shopifyAppSecret]);
+        if (/^Shopify 401\b/.test(msg)) { await pause("shopify", "Shopify refused to renew the sign-in (401)", "refused", [tokens.refreshToken]); throw new Error("Shopify refused to renew the sign-in. Sign in with Shopify again on Connections."); }
+        throw new Error(msg);
+      } finally { shopifyRefreshing.delete(lock); }
+    })();
+    shopifyRefreshing.set(lock, pending);
+  }
+  return appKey(shop, (await pending).accessToken);
+}
+
 let localSeq = 0;
 
 /**
@@ -955,7 +1046,9 @@ async function localCall(id: McpId, tool: string, args: Record<string, unknown>,
   if (write ? !mayWrite(id, tool) : !mayCall(id, tool) && !mayReport(id, tool)) throw new Error(`${tool} isn't on the list of ${name} tools code may call.`);
   const r = await row(id);
   if (r?.paused_at) throw new Error(`${name} is paused: ${r.last_error ?? "its key stopped working"}. Paste a new key on Connections.`);
-  const s = r ? await readSecret<KeySecret>(id, r) : null;
+  const opened = r ? await readSecret<KeySecret | ShopifyAppSecret>(id, r) : null;
+  // a Shopify app sign-in: a fresh access token for this one call, refreshed and kept rotated here
+  const s: KeySecret | null = opened && "app" in opened && id === "shopify" ? { key: await shopifyKeyFor(opened) } : opened && "key" in opened ? opened : null;
   if (!s?.key) throw new Error(r?.secret ? `${name}'s key can't be unlocked with MCP_SECRET_KEY or MCP_SECRET_KEY_OLD. Paste it again on Connections.` : `${name} isn't connected. Paste its key on Connections.`);
   const n = ++localSeq;
   const request = JSON.stringify({ jsonrpc: "2.0", id: n, method: "tools/call", params: { name: tool, arguments: args } });

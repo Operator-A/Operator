@@ -1,0 +1,57 @@
+# Shopify connect
+
+How a business connects its Shopify store to OPERATOR. Spec: "OPERATOR: One-click Shopify connection spec"
+(Build Board card 190). Whatever the way in, the store fills the one `shopify` connection, our own Shopify
+server (`integrations/shopify-server.ts`) runs its fixed queries and mutations, and the Shopify profile in
+`core/mcp-rules.ts` stays the limit: read scopes plus only the write scopes it names.
+
+## Ways in
+
+| Way | Who | What is kept in the vault |
+| --- | --- | --- |
+| Pasted Admin API token (`shpat_…`) | stores with a legacy custom app | the token |
+| Dev Dashboard app's client secret (client id on Settings) | a store's own Dev Dashboard app | the secret; a token is traded per instance (client credentials) |
+| Sign in with Shopify (OPERATOR's own app) | any store, once Shopify approves the app | the store's expiring access and refresh tokens |
+
+## Sign in with Shopify (slice 1)
+
+OPERATOR's own Shopify app, distributed publicly, runs outside Shopify admin and uses Shopify's authorization
+code grant with expiring offline tokens (required for public apps since April 1, 2026).
+
+1. `/shopify/install` is the app's App URL. Shopify's install link opens it with `shop`, `timestamp` and `hmac`
+   (HMAC-SHA256 of the sorted query, keyed with `SHOPIFY_APP_SECRET`). Opened from OPERATOR with no signature,
+   it uses the store saved on Settings. Signed-out visitors sign in first and come back; only an owner goes on.
+2. The owner is sent to `https://{shop}/admin/oauth/authorize` asking for `APP_READ_SCOPES`
+   (`core/shopify-oauth-rules.ts`) only. A random state and the store ride in a sealed cookie
+   (`cr_shopify_pending`, 10 minutes, path `/shopify`) that holds no token or secret.
+3. `/shopify/callback` checks Shopify's signature, the state and that the store is the one started. The code is
+   traded with `expiring=1` (`integrations/shopify-api.ts` `appTradeCode`, no redirects). The grant is held to the
+   profile (`grantProblem`), then read back from Shopify (`checkShopifyApp`: the store must be the one named and
+   the one on Settings when set; no write scope beyond the profile). Anything that fails is not kept.
+4. The tokens are sealed in the vault under `shopify` as `{ app: { shop, tokens } }`. The store is saved on
+   Settings when none was.
+
+On each call `integrations/mcp.ts` makes a one-call key (`app:<shop>:<access token>`) for our Shopify server,
+refreshing first when the access token has under a minute left. A refresh rotates both tokens and is stored at
+once; one refresh runs at a time per store on an instance. A refused refresh (401) pauses the connection until
+the owner signs in again. An app key can't be pasted.
+
+Disconnect forgets the tokens; the owner uninstalls the app from Shopify admin (Settings, Apps) to remove it there.
+
+The Connect with Shopify button stays hidden until `SHOPIFY_APP_PUBLIC=1`, set once Shopify approves the app.
+Until then only development stores can install it, by opening the install link or `/shopify/install`.
+
+### Settings in Vercel
+
+`SHOPIFY_APP_CLIENT_ID`, `SHOPIFY_APP_SECRET` (the app's client id and secret, Dev Dashboard), `SHOPIFY_APP_PUBLIC`.
+In the app's version: App URL `https://<domain>/shopify/install`, redirect URL `https://<domain>/shopify/callback`.
+
+### Not yet
+
+- Slice 2: app webhooks (`app/uninstalled`, the three compliance topics) and a daily refresh for stores that
+  haven't been used, so a refresh token never reaches its 90 days.
+- Slice 3: write scopes asked for on Shopify's screen when an approver turns on a store action.
+- Slice 4: installs that start on Shopify from someone not signed in, and a small page inside Shopify admin.
+  Waits on Shopify's answer about listing the app free while billing stays outside Shopify (App Store requirement 1.2).
+
+Tested by `npm run check:shopify-oauth`.

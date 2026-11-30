@@ -66,8 +66,9 @@ shipping and refund confirmations.
   one fixed query per tool (`core/shopify-rules.ts`). Writes are one fixed mutation per write tool
   (`core/shopify-actions.ts`), each a gateway action type that starts at Draft, called only by
   `core/gateway` through `callWriteTool`; `scripts/validate-graphql.mjs` fails on any mutation outside
-  that file and `check:mcp` on one not named on the Shopify profile. The key may carry read scopes and
-  only the write scopes the profile names; any other write scope is refused. A store action is granted
+  that file and `check:mcp` on one not named on the Shopify profile. The key, or a sign-in through OPERATOR's
+  own Shopify app (`docs/shopify-connect.md`), may carry read scopes and only the write scopes the profile names;
+  any other write scope is refused. A store action is granted
   to an agent only by an approver: on the Can do toggles of the agent sheet, on a hire card, or by the owner's Go live of a
   draft that lists it (one Claude drafted included), never by a proposal. No agent deletes a
   product, customer or order, cancels an order, or moves money from Shopify (gift cards, prices) until
@@ -159,7 +160,7 @@ shipping and refund confirmations.
   Only `integrations/mcp.ts` and `core/gateway` import the vault (lint enforces it). Settings in
   Vercel hold only the app's own infrastructure (Supabase, Claude, Resend for emails to the owner, Stripe
   for the hosted edition's own billing, which no agent calls, the vault key, the app's Google, Intuit and Square OAuth clients, its
-  Meta app and its GitHub App) and non-secret ids. Ask for the profile's scopes only, and refuse a sign-in or key
+  Meta app, its GitHub App and its Shopify app) and non-secret ids. Ask for the profile's scopes only, and refuse a sign-in or key
   that carries more (Google scopes, Shopify write scopes, Square scopes). Where a service offers nothing narrower
 (Mailchimp keys reach the whole account; Intuit's one accounting scope reads and writes everything; Square's `INVOICES_WRITE` also publishes and cancels invoices, which our server never sends; Shopify's `write_products` also covers prices and deletes, which our
   server never sends; Meta grants permissions to a person, so one Meta Ads sign-in can
