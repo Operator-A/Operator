@@ -10,9 +10,10 @@ import "server-only";
 import { createSign } from "node:crypto";
 import { MCP_PROTOCOL } from "@/core/mcp-rules";
 import {
-  GITHUB_API, GITHUB_API_VERSION, GITHUB_TOOLS, MAX_PRS, READ_PERMISSIONS, TOKEN_REUSE_MS, appClaims, checkGitHubArgs, checksOf, installationFor, permissionProblem, prOk, prTotals,
+  GITHUB_API, GITHUB_API_VERSION, GITHUB_TOOLS, MAX_PATHS, MAX_PRS, READ_PERMISSIONS, TOKEN_REUSE_MS, appClaims, checkGitHubArgs, checksOf, installationFor, permissionProblem, prOk, prTotals,
   readInstallations, readIssues, readPaths, readPr, readRepoList, tokenRequestBody, type ChecksState, type Installation, type PrRow,
 } from "@/core/github-rules";
+import type { OpenPr } from "@/core/code-work-rules";
 
 const TIMEOUT_MS = 20_000;
 const UA = "OPERATOR-app";
@@ -136,6 +137,25 @@ export async function githubRepoLines(app: GitHubApp, installations: readonly In
       return { repo, branch: null, openPrs: null, checks: null, problem: (e instanceof Error ? e.message : String(e)).slice(0, 200) };
     }
   }));
+}
+
+/**
+ * For a fire of an agent that works in one repo (code work, engineering isolation slice 2): the repo's default
+ * branch, every open pull request's branch (to 100), and the files of the first MAX_PRS. GET only.
+ */
+export async function githubOpenWork(app: GitHubApp, installations: readonly Installation[], repos: readonly string[], repo: string): Promise<{ base: string; open: OpenPr[]; truncated: boolean }> {
+  const { token } = await tokens(app, installations, repos)(repo);
+  const [info, pulls] = await Promise.all([
+    gh(token, repoPath(repo)).then((r) => must(r, `read ${repo}`) as { default_branch?: unknown }),
+    gh(token, `${repoPath(repo)}/pulls?state=open&per_page=100`).then((r) => must(r, `list pull requests on ${repo}`)),
+  ]);
+  const list = (Array.isArray(pulls) ? pulls : []) as { number?: unknown; head?: { ref?: unknown } }[];
+  const open = await Promise.all(list.filter((p) => prOk(p.number)).map(async (p, i) => ({
+    pr: p.number as number,
+    branch: String(p.head?.ref ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 120),
+    paths: i < MAX_PRS ? readPaths(must(await gh(token, `${repoPath(repo)}/pulls/${p.number}/files?per_page=${MAX_PATHS}`), `list files of ${p.number}`)) : [],
+  })));
+  return { base: String(info?.default_branch ?? "main").slice(0, 100), open, truncated: open.length > MAX_PRS };
 }
 
 /** A JSON-RPC handler for one call: the four read tools, over the picked repos only, with tokens minted for this call. */

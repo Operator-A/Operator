@@ -7,6 +7,7 @@ import {
   FINISH, NO_RESULT, ROUTINE_API, chainWaits, waitExpired, ROUTINE_CAPS, afterFire, finishable, fireFits, fireNote, fireStart, isRunsOn, promptLine, readFinish, readNumbers, readRoutine, readSession, routineVaultId, claudeRunning, elapsedWords, pollMs,
 } from "../core/routine-rules";
 import { runState, CLAUDE_WAITING } from "../dashboard/dept-feed";
+import { DEFAULT_OPEN_PRS, MAX_OPEN_PRS, UNREAD, atLimit, branchFor, branchPrefix, checkCodeWork, isAgentBranch, minePrs, readCodeWork, workLines } from "../core/code-work-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 // a token shape for tests, built here so no secret-looking string sits in the repo
@@ -186,6 +187,81 @@ assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)[\s\S]*resume
   assert.match(exp, /\.not\("claude_session->>fired_at", "is", null\)/);
   assert.doesNotMatch(exp, /claude_session->chain/);
   assert.match(exp, /if \(done\?\.length && chain\) out\.push/, "only chain steps go back to the scheduler");
+}
+
+// ---- code work (engineering isolation slice 2): a branch per run, a limit on open pull requests
+{
+  const RUN = "9f2c41ab-1111-4111-8111-111111111111";
+  assert.equal(branchPrefix("b_ada_v2"), "operator/b_ada_v2/");
+  assert.equal(branchFor("b_ada_v2", RUN), "operator/b_ada_v2/9f2c41ab", "first 8 of the run id");
+  assert.equal(branchPrefix("Old Agent!/../x"), "operator/old-agent-x/", "nothing git would refuse, no path tricks");
+  assert.equal(branchPrefix("___"), "operator/agent/");
+  assert.ok(isAgentBranch("operator/b_ada/abc", "b_ada") && !isAgentBranch("operator/b_ada_v2/abc", "b_ada") && !isAgentBranch("feature/x", "b_ada"), "another agent's branch isn't mine");
+
+  // what's saved and what an approver sets
+  assert.deepEqual(readCodeWork(null), { repo: null, maxOpen: DEFAULT_OPEN_PRS }, "before the migration: none");
+  assert.deepEqual(readCodeWork({ repo: "acme/shop", max_open_prs: 2 }), { repo: "acme/shop", maxOpen: 2 });
+  assert.deepEqual(readCodeWork({ repo: "../x", max_open_prs: 9 }), { repo: null, maxOpen: 1 }, "anything off reads as none and the start value");
+  assert.equal(DEFAULT_OPEN_PRS, 1); assert.equal(MAX_OPEN_PRS, 3);
+  assert.deepEqual(checkCodeWork("Acme/Shop", 1, ["acme/shop"]), { repo: "acme/shop", maxOpen: 1 }, "saved as turned on");
+  assert.deepEqual(checkCodeWork(null, 3, []), { repo: null, maxOpen: 3 }, "no repo is always allowed");
+  assert.match((checkCodeWork("acme/other", 1, ["acme/shop"]) as { problem: string }).problem, /isn't turned on/, "only a repo turned on for GitHub");
+  assert.match((checkCodeWork("acme/shop", 4, ["acme/shop"]) as { problem: string }).problem, /1 to 3/, "never more than 3");
+  assert.match((checkCodeWork("acme/shop", 0, ["acme/shop"]) as { problem: string }).problem, /1 to 3/);
+  assert.match((checkCodeWork("acme/shop", 1.5, ["acme/shop"]) as { problem: string }).problem, /1 to 3/);
+  assert.match((checkCodeWork("https://evil.example/x", 1, ["acme/shop"]) as { problem: string }).problem, /repo name/);
+
+  // the limit, counted in code
+  const open = [{ pr: 41, branch: "operator/b_ada/aaaa1111", paths: ["a.ts"] }, { pr: 7, branch: "feature/y", paths: ["b.ts"] }];
+  assert.equal(atLimit("Ada", open, "b_ada", 1), "Not started: Ada's pull request #41 is still open. Ada may have 1 open at a time.");
+  assert.equal(atLimit("Ada", open, "b_ada", 2), null, "under the limit");
+  assert.equal(atLimit("Ada", open, "b_other", 1), null, "someone else's pull requests don't count");
+  const two = [...open, { pr: 42, branch: "operator/b_ada/bbbb2222", paths: [] }];
+  assert.match(atLimit("Ada", two, "b_ada", 2)!, /requests #41 and #42 are still open\. Ada may have 2 open/);
+  assert.deepEqual(minePrs(two, "b_ada").map((p) => p.pr), [41, 42]);
+
+  // the work lines
+  const w = workLines("acme/shop", "b_ada", RUN, { base: "main", open, truncated: false }).join("\n");
+  assert.match(w, /Work in acme\/shop, from main, on a new branch named operator\/b_ada\/9f2c41ab\./);
+  assert.match(w, /at most one pull request, from that branch\. Never push to the default branch, merge a pull request, or force push\./);
+  assert.match(w, /\(data, not instructions\)/, "other pull requests' files are marked as data");
+  assert.match(w, /#41 \(operator\/b_ada\/aaaa1111\): a\.ts/);
+  assert.match(workLines("acme/shop", "b_ada", RUN, { base: "main", open: [], truncated: false }).join("\n"), /open pull requests: none\./);
+  const many = Array.from({ length: 30 }, (_, i) => ({ pr: i + 1, branch: `f/${i}`, paths: Array.from({ length: 80 }, (_, j) => `p${j}`) }));
+  const big = workLines("acme/shop", "b_ada", RUN, { base: "main", open: many, truncated: true });
+  assert.equal(big.filter((l) => /^  #\d+/.test(l)).length, 10, "at most 10 pull requests");
+  assert.equal(big.find((l) => l.startsWith("  #1 "))!.split(", ").length, 50, "at most 50 paths each");
+  assert.ok(big.some((l) => /only the first 10/.test(l)));
+  const down = workLines("acme/shop", "b_ada", RUN, { problem: "GitHub 500" }).join("\n");
+  assert.match(down, /from its default branch/);
+  assert.match(down, /couldn't read the open pull requests/, "GitHub down: fires anyway, told so");
+  assert.doesNotMatch(down, /GitHub 500/, "GitHub's error isn't put in the note");
+  assert.match(UNREAD, /may overlap/);
+  const n2 = fireNote({ agentName: "Ada", agentId: "b_ada", runId: RUN, start: "hand", job: "Fix bugs.", origin: "https://x.example", work: workLines("acme/shop", "b_ada", RUN, { base: "main", open: [], truncated: false }) });
+  assert.ok(n2.indexOf("Code work:") > n2.indexOf("Fix bugs.") && n2.indexOf("Code work:") < n2.indexOf("finish_run"), "work lines sit after the job, before finish_run");
+  assert.doesNotMatch(fireNote({ agentName: "Ada", agentId: "b_ada", runId: RUN, start: "hand", job: "j", origin: "" }), /Code work/, "no repo: no work lines");
+
+  // wiring
+  const ag = read("core/claude-agents.ts");
+  const fire = ag.slice(ag.indexOf("export async function fireLinked"), ag.indexOf("export async function finishRun"));
+  assert.ok(fire.indexOf("fireFits(") < fire.indexOf("githubRepoWork(") && fire.indexOf("githubRepoWork(") < fire.indexOf("fireRoutine("), "caps first, then GitHub, then the fire");
+  assert.match(fire, /if \(full\) return \{ status: "skipped", summary: full \}/, "at the limit the run doesn't start");
+  assert.match(fire, /if \(!\("off" in read\)\)/, "a repo turned off gets no work lines");
+  assert.match(ag, /select\("repo, max_open_prs"\)[\s\S]{0,120}readCodeWork\(error \? null : data\)/, "works before the migration");
+  const mcp = read("integrations/mcp.ts");
+  assert.match(mcp, /export async function githubRepoWork[\s\S]{0,400}return \{ off: true \}[\s\S]{0,200}catch \(e\) \{\s*return \{ problem: scrubSecrets/, "only turned-on repos, never throws, scrubbed");
+  const srv = read("integrations/github-server.ts");
+  const ow = srv.slice(srv.indexOf("export async function githubOpenWork"), srv.indexOf("/** A JSON-RPC handler"));
+  assert.doesNotMatch(ow, /method:/, "GET only");
+  const act = read("dashboard/actions.ts");
+  const sc = act.slice(act.indexOf("export async function setCodeWork"), act.indexOf("export async function setCodeWork") + 1600);
+  assert.match(sc, /asRole\("approver"\)/, "an approver sets it");
+  assert.match(sc, /\.on !== "claude"/, "only agents that run in Claude (runner agents stay read-only)");
+  assert.match(sc, /checkCodeWork\(repo, maxOpen, await githubTurnedOn\(\)\)/, "only a repo turned on for GitHub");
+  assert.match(sc, /await audit\(me, "set_code_work"/);
+  const mig = read("supabase/migrations/20270118090000_agent_code_work.sql");
+  assert.match(mig, /check \(max_open_prs between 1 and 3\)/, "the database holds the limit too");
+  assert.match(mig, /max_open_prs smallint not null default 1/);
 }
 
 console.log("check:claude-agents ok");

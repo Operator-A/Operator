@@ -49,7 +49,8 @@ import { QBO_BASE, QBO_SANDBOX_BASE, realmOk } from "@/core/quickbooks-rules";
 import { squareServer, squareWho } from "./square-server";
 import { SQUARE_HOST, SQUARE_SANDBOX_HOST, squareAuth, squareAuthorizeUrl, squareExpiresIn, squareScopeProblem } from "@/core/square-rules";
 import { looksLikeStripeKey } from "@/core/stripe-rules";
-import { githubInstallations, githubReachableRepos, githubRepoLines, githubRevokeUserToken, githubServer, type GitHubApp } from "./github-server";
+import { githubInstallations, githubOpenWork, githubReachableRepos, githubRepoLines, githubRevokeUserToken, githubServer, type GitHubApp } from "./github-server";
+import type { RepoWork } from "@/core/code-work-rules";
 import { GITHUB_AUTH, NO_INSTALL, installUrl, slugOk, readRepos, toggleRepo, writeRepos, type Installation } from "@/core/github-rules";
 import {
   CUSTOM_ID, MAX_CUSTOM_SERVERS, acceptTools, cantTurnOn, customArgs, customReply, checkAddress, checkCustomTools, checkLabel, checkLine, checkPins, checkScopes, checkServerName, customCheckNote, isCustomId, isPublicIp, looksLikeKey, readToolList,
@@ -1017,6 +1018,26 @@ export async function githubView(): Promise<GitHubView> {
     return { accounts, reachable, reading, problem: null };
   } catch (e) {
     return { accounts, reachable: [], reading: repos.map((repo) => ({ repo, branch: null, openPrs: null, checks: null, problem: null })), problem: scrubSecrets(e instanceof Error ? e.message : String(e)).slice(0, 200) };
+  }
+}
+
+/** The repos turned on for GitHub on Connections (no vault opened). Empty when GitHub isn't connected. */
+export async function githubTurnedOn(): Promise<string[]> {
+  const r = await row("github");
+  return r?.secret ? readRepos(r.settings?.repos) : [];
+}
+
+/**
+ * Before a fire of an agent with code work: its repo's default branch and open pull requests, or why GitHub
+ * can't be read (the run fires anyway), or off when the repo isn't turned on any more. Never throws.
+ */
+export async function githubRepoWork(repo: string): Promise<RepoWork> {
+  try {
+    const { installations, repos } = await githubState();
+    if (!repos.some((r) => r.toLowerCase() === repo.toLowerCase())) return { off: true };
+    return await githubOpenWork(githubApp(), installations, repos, repo);
+  } catch (e) {
+    return { problem: scrubSecrets(e instanceof Error ? e.message : String(e)).slice(0, 200) };
   }
 }
 
