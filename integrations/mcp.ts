@@ -551,11 +551,9 @@ export async function finishConnect(id: string, sealedPending: string | undefine
     let found: Awaited<ReturnType<typeof githubInstallations>>;
     try { found = await githubInstallations(tokens.accessToken); } catch (e) { found = { problem: scrubSecrets(e instanceof Error ? e.message : String(e), secrets) }; }
     await githubRevokeUserToken(p.clientId, secret ?? "", tokens.accessToken).catch(() => false);
-    // not installed yet: on to GitHub's install page; the App's Setup URL brings the owner back to Connect
-    if ("problem" in found && found.problem === NO_INSTALL && slugOk(env.githubAppSlug)) {
-      await logEvent(id, "refused", `${NO_INSTALL}: sent to GitHub to install it`, secrets);
-      return { next: installUrl(env.githubAppSlug) };
-    }
+    // not installed yet: on to GitHub's install page; the App's Setup URL brings the owner back to Connect.
+    // Nothing is logged: it is a step of connecting, not a refusal, and nothing is paused
+    if ("problem" in found && found.problem === NO_INSTALL && slugOk(env.githubAppSlug)) return { next: installUrl(env.githubAppSlug) };
     if ("problem" in found) {
       await logEvent(id, "refused", found.problem, secrets);
       throw new Error(`${found.problem}. Tap Connect again.`);

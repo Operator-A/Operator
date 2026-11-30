@@ -248,6 +248,7 @@ const call = async (srv: (raw: unknown) => Promise<unknown>, name: string, args:
   assert.doesNotMatch(server, /\/merge|\/comments|\/reviews|\/labels|\/git\/refs|\/contents\/|"PUT"|"PATCH"/, "no merge, comment, review, label, ref or file write");
   assert.match(src("integrations/mcp.ts"), /if \(isGitHubApp\(id\)\) return callGitHubTool\(tool, args\);/);
   assert.match(src("integrations/mcp.ts"), /githubRevokeUserToken\(/, "the person's token is cancelled after Connect");
+  assert.match(src("integrations/mcp.ts"), /found\.problem === NO_INSTALL && slugOk\(env\.githubAppSlug\)\) return \{ next: installUrl/, "no install yet: straight to GitHub's install page, logged as nothing (not a refusal or a pause)");
   assert.doesNotMatch(src("integrations/mcp.ts").match(/interface GitHubSecret \{[^}]*\}/)![0], /token/i, "the vault keeps only the installs, no token");
   assert.match(src("dashboard/connectionActions.ts"), /export async function githubSetRepo[\s\S]{0,120}asRole\("owner"\)/, "only an owner turns a repo on or off");
   assert.match(src("eslint.config.mjs"), /GHSRV/);
