@@ -2,8 +2,8 @@
 
 Task-first onboarding (decided 2026-11-30) asks a new founder what chores to hand off, from a short list, rather than
 an open interview. Each task is one plain line, what comes back, the department it lands in and the built-in agent
-pack that does it. This page covers the list (slice 1) and installing a task (slice 2). The new `/start` (slice 3),
-days of stock left (slice 4) and adding a task later (slice 5) are built on them.
+pack that does it. This page covers the list (slice 1) and installing a task (slice 2). The new `/start` (slice 3, `docs/setup.md`)
+is built on them; days of stock left (slice 4) and adding a task later (slice 5) come next.
 
 ## Where it lives
 

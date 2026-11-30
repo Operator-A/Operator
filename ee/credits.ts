@@ -41,8 +41,8 @@ export async function creditRows(limit = 8): Promise<{ kind: "pack" | "run"; amo
  */
 export async function setupFree(except?: string): Promise<number> {
   // imported here: core/setup reaches the runner, which reaches the Claude client and these slots
-  const { inSetup } = await import("@/core/setup");
-  if (!(await inSetup())) return 0;
+  const { setupFreeOpen } = await import("@/core/setup");
+  if (!(await setupFreeOpen())) return 0;
   let q = db().from("agent_runs").select("cost_usd").eq("trigger", "setup").limit(10_000);
   if (except) q = q.neq("id", except);
   const { data, error } = await q;

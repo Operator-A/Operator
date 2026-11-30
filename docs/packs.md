@@ -90,8 +90,8 @@ email marketing and store analytics, for any store.
   from Email lists, never typed by the model. An approver sees the exact list, subject, preview text and
   body on an approval card; approving makes a draft in Klaviyo, and the owner sends it from there.
 - **Prospecting.** No one trade's words in core (`check:business` fails on them); tool ids like
-  `wholesale_leads_recent` and the `wholesale_won` measure key stay, because stored setups and goals name them. First-run setup (`docs/setup.md`) offers them on
-step 3 as the company Avery proposes from her interview (card 153): the departments she leans toward are on the chart, the rest under Also available.
+  `wholesale_leads_recent` and the `wholesale_won` measure key stay, because stored setups and goals name them. First-run setup (`docs/setup.md`) no longer
+installs whole department packs: each picked task installs its one agent pack (`docs/tasks.md`).
 
 ## The Overview
 
