@@ -3,10 +3,13 @@
 // (core/start-rules.ts), plus what this business already has: a task whose pack an agent here came from, or whose fixed
 // agent id is taken, shows that agent instead of Add. Pure and free of server imports, so the client list can use it.
 import type { TaskGroup, TaskRow } from "@/core/crew-rules";
+import type { MarkData } from "@/core/connection-marks";
 
 /** What a row offers: Add (it installs through installTask), the agent already here, or Ask for it (coming soon). */
 export type ShelfState = { kind: "add" } | { kind: "have"; agentId: string; name: string; href?: string } | { kind: "soon" };
-export type ShelfRow = TaskRow & { state: ShelfState; words: string };
+/** A connection a task's first run reads (its pack's playbook), with its mark (connection icons) and whether it's connected. */
+export interface ShelfTool { name: string; mark: MarkData | null; connected: boolean }
+export type ShelfRow = TaskRow & { state: ShelfState; words: string; tools: ShelfTool[] };
 export interface ShelfGroup { key: string; name: string; about: string; rows: ShelfRow[] }
 export interface Shelf { groups: ShelfGroup[]; soon: { id: string; title: string }[] }
 
@@ -28,7 +31,7 @@ export function taskShelf(list: { groups: readonly TaskGroup[]; soon: readonly {
     return a ? { kind: "have", agentId: a.id, name: a.name } : { kind: "add" };
   };
   return {
-    groups: list.groups.map((g) => ({ key: g.key, name: g.name, about: g.about, rows: g.rows.map((r) => ({ ...r, hint: null, pre: false, state: stateOf(r), words: `${r.title} ${r.back} ${g.name}`.toLowerCase() })) })),
+    groups: list.groups.map((g) => ({ key: g.key, name: g.name, about: g.about, rows: g.rows.map((r) => ({ ...r, hint: null, pre: false, state: stateOf(r), tools: [], words: `${r.title} ${r.back} ${g.name}`.toLowerCase() })) })),
     soon: [...list.soon],
   };
 }
@@ -50,6 +53,11 @@ export function shelfChip(r: ShelfRow): { text: string; tone: "ok" | "warn" | "a
   if (r.state.kind === "have") return { text: "Added", tone: "acc" };
   return r.needs.length ? { text: `Needs ${r.needs.join(" and ")}`, tone: "warn" } : { text: "Works now", tone: "ok" };
 }
+
+/** The shelf with each task's connections and their marks (toolsOf: a task id to what its first run reads). */
+export const withTools = (s: Shelf, toolsOf: (taskId: string) => ShelfTool[]): Shelf => ({
+  ...s, groups: s.groups.map((g) => ({ ...g, rows: g.rows.map((r) => ({ ...r, tools: r.soon ? [] : toolsOf(r.id) })) })),
+});
 
 /** The shelf with each added task's agent linked (hrefOf: where its sheet opens). */
 export const linkShelf = (s: Shelf, hrefOf: (agentId: string) => string): Shelf => ({

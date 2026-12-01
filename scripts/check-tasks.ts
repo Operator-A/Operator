@@ -15,7 +15,8 @@ import { seatPlan } from "../core/pack-install-rules";
 import { TOOLS } from "../core/tools/catalog";
 import { brandWords } from "./lib/brand.mjs";
 import { taskList } from "../core/start-rules";
-import { linkShelf, matchShelf, shelfChip, taskShelf, type TaskPack } from "../core/add-task-rules";
+import { linkShelf, matchShelf, shelfChip, taskShelf, withTools, type TaskPack } from "../core/add-task-rules";
+import { markOfServer } from "../core/connection-marks";
 import { readFilter } from "../core/pack-market-rules";
 import type { ToolTileId } from "../core/tools-step-rules";
 
@@ -115,6 +116,15 @@ assert.match(readFileSync("core/tasks.ts", "utf8"), /catalogProblems\(CATALOG, A
   const linked = linkShelf(here, (id) => `/x?agent=${id}`);
   assert.equal((rowOf(linked, "orders-recap").state as { href?: string }).href, "/x?agent=a_1", "an added task links to its agent");
   assert.equal(rowOf(linked, "product-copy").state.kind, "add");
+  // each card's connections carry their marks (connection icons); a task coming soon reads nothing
+  const shopify = markOfServer("shopify");
+  assert.ok(shopify && shopify.kind === "glyph", "Shopify has a mark");
+  const tooled = withTools(empty, (id) => (id === "orders-recap" ? [{ name: "Shopify", mark: shopify, connected: true }] : []));
+  assert.deepEqual(rowOf(tooled, "orders-recap").tools, [{ name: "Shopify", mark: shopify, connected: true }]);
+  assert.ok(empty.groups.flatMap((g) => g.rows).every((r) => r.tools.length === 0), "no tools until withTools");
+  const shelfData = readFileSync("dashboard/taskShelf.ts", "utf8");
+  assert.match(shelfData, /taskTiles\(t, AGENT_PACKS\)\.needed\.map\(\(tile\) => \(\{ name: TILE_BY_ID\[tile\]\.name, mark: TILE_BY_ID\[tile\]\.mcp \? markOfServer/, "marks come from the profiles, by each needed tile's server");
+  assert.match(readFileSync("dashboard/components/taskShelf.tsx", "utf8"), /<Mark m=\{t\.mark\} size="s" \/>/, "drawn small inside the Uses row and the Needs chip");
   // search: every word in the title, line or department
   assert.deepEqual(matchShelf(empty, "").groups.length, empty.groups.length);
   assert.deepEqual(matchShelf(empty, "SELLS out").groups.flatMap((g) => g.rows.map((r) => r.id)), ["sell-out-warning"]);

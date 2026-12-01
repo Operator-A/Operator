@@ -89,7 +89,7 @@ Decided 2026-11-30 (slice 5). After setup, the owner adds chores from the same l
   page's **Add a task** (on the Overview and the Departments tab) opens it, and so does the first-run card when the
   founder has no pick to run.
 - **The list** (`taskShelf`, `core/add-task-rules.ts`; read by `dashboard/taskShelf.ts` in the page's one round): the
-  same departments, rows and order as Pick your tasks (`taskList`), with no pre-checks. Each card says **Works now**,
+  same departments, rows and order as Pick your tasks (`taskList`), with no pre-checks. Each card has a Uses row with each connection's mark (`docs/connection-marks.md`) and says **Works now**,
   **Needs** a tool (it can still be added; it waits until that's connected), **Added** or **Coming soon**. A task is
   added when an agent here came from its pack (`agents.pack`) or holds the fixed id its pack installs under, the two
   cases `installTask` refuses; its card opens that agent. Search matches the title, the line and the department.

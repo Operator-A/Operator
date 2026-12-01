@@ -1,11 +1,13 @@
 "use client";
 // The Packs page's Tasks filter (docs/tasks.md, task-first onboarding slice 5): the same task list as Pick your tasks on
 // /start, a card per task in its department. Add installs it (pickTask, the owner only) and opens the new agent's
-// sheet; a task already here links to its agent; Ask for it puts a task coming soon on the build list (askTask).
+// sheet; a task already here links to its agent; Ask for it puts a task coming soon on the build list (askTask). Each
+// card's Uses row and Needs chip show each connection's mark (connection icons, dashboard/components/mark.tsx).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { shelfChip, type Shelf, type ShelfRow } from "@/core/add-task-rules";
+import { Mark } from "./mark";
 
 type Act = (id: string) => Promise<{ ok: boolean; text: string; href?: string }>;
 
@@ -22,7 +24,10 @@ function Row({ r, owner, pick, ask }: { r: ShelfRow; owner: boolean; pick: Act; 
     <div className="pm-card pm-task">
       <b>{r.title}</b>
       <p>{r.back}</p>
-      <div className="pk-meta"><span className={`pk-tag${chip.tone ? ` ${chip.tone}` : ""}`}>{chip.text}</span></div>
+      {r.tools.length > 0 && (
+        <div className="pm-uses"><span>Uses</span>{r.tools.map((t) => <span key={t.name} className={`pm-use${t.connected ? "" : " off"}`}>{t.mark && <Mark m={t.mark} size="s" />}{t.name}</span>)}</div>
+      )}
+      <div className="pk-meta"><span className={`pk-tag${chip.tone ? ` ${chip.tone}` : ""}`}>{r.state.kind === "add" && r.needs.length > 0 && r.tools.filter((t) => !t.connected).map((t) => t.mark && <Mark key={t.name} m={t.mark} size="s" />)}{chip.text}</span></div>
       <div className="pm-foot">
         <span role="status">{msg ?? (r.state.kind === "have" ? `${r.state.name} does this` : r.state.kind === "add" && r.needs.length ? "It waits until you connect it" : "")}</span>
         {r.state.kind === "have" ? (r.state.href ? <Link href={r.state.href} className="dp-btn">Open</Link> : null)

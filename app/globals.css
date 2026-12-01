@@ -672,6 +672,11 @@ a.co-row:hover { text-decoration: none; background: var(--soft); }
 .pm-tg-h b { font-size: 14px; }
 .pm-tg-h span { font-size: 12.5px; color: var(--mut); }
 .pm-task b { font-size: 14.5px; }
+.pm-uses { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12px; color: var(--ink2); }
+.pm-uses > span:first-child { color: var(--mut); font-weight: 600; }
+.pm-use { display: inline-flex; align-items: center; gap: 5px; }
+.pm-use.off { color: var(--mut); }
+.pm-task .pk-tag { display: inline-flex; align-items: center; gap: 4px; }
 .pm-task .pm-foot span[role="status"] { min-width: 0; }
 .pm-later { display: grid; gap: 8px; }
 .pm-later b { font-size: 13px; color: var(--mut); }
