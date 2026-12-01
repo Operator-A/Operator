@@ -298,6 +298,12 @@ assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)[\s\S]*resume
   assert.ok(ft.indexOf("githubPrHead(") < ft.indexOf("finishRun(f.runId"), "the pull request is checked before anything is saved");
   assert.match(ft, /if \(why\) return no\(why\)/, "a pull request from another branch refuses the call");
   assert.match(ft, /"problem" in head\) prNote = /, "GitHub down: saved without it, told so");
+  const page = read("app/(room)/runs/[id]/page.tsx");
+  assert.match(page, /readRunPr\(run\.claude_pr\)/, "the run page reads the saved pull request safely");
+  const rp = read("dashboard/components/runPr.tsx");
+  assert.match(rp, /<Suspense fallback=/, "GitHub's state is read behind a skeleton");
+  assert.match(rp, /href=\{prUrl\(pr\)\}/, "the link is built from checked parts");
+  assert.match(read("dashboard/data.ts"), /claude_pr:claude_session->pr"/);
   const srv = read("integrations/github-server.ts");
   assert.doesNotMatch(srv.slice(srv.indexOf("export async function githubPull"), srv.indexOf("/** A JSON-RPC handler")), /method:/, "GET only");
 }

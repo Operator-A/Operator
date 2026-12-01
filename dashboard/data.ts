@@ -95,6 +95,8 @@ export interface Run {
   claude_fired_at?: string | null;
   claude_finished_at?: string | null;
   claude_url?: string | null;
+  /** The pull request the session named at finish_run, checked against the run's branch (engineering isolation slice 3). Read with readRunPr. */
+  claude_pr?: unknown;
 }
 export interface RunMemory {
   budget: number; tokens: number; dropped: number; over_budget: boolean;
@@ -166,7 +168,7 @@ export interface Floor extends Roster, Counts {
 }
 
 // a run in Claude: only the session's start, end and link (not its result or chain), so lists stay small
-export const RUN_COLS = "id, agent_id, trigger, started_at, ended_at, status, tokens_in, tokens_out, cost_usd, summary, error, memory_json, claude_fired_at:claude_session->>fired_at, claude_finished_at:claude_session->>finished_at, claude_url:claude_session->>url";
+export const RUN_COLS = "id, agent_id, trigger, started_at, ended_at, status, tokens_in, tokens_out, cost_usd, summary, error, memory_json, claude_fired_at:claude_session->>fired_at, claude_finished_at:claude_session->>finished_at, claude_url:claude_session->>url, claude_pr:claude_session->pr";
 /** The org chart, read once per request however many pieces ask for it (the roster, approvals, goals; click-speed slice 3). */
 export const orgChartOnce = cache(() => loadOrg());
 
