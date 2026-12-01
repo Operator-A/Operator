@@ -80,6 +80,7 @@ export function workLines(repo: string, agentId: string, runId: string, read: Re
     "Code work:",
     `- Work in ${repo}, from ${base ?? "its default branch"}, on a new branch named ${branchFor(agentId, runId)}.`,
     "- Open at most one pull request, from that branch. Never push to the default branch, merge a pull request, or force push.",
+    "- When you open the pull request, pass its number to finish_run as pr.",
   ];
   if ("base" in read) {
     const prs = read.open.slice(0, MAX_PRS).filter((p) => p.paths.length);
@@ -94,3 +95,37 @@ export function workLines(repo: string, agentId: string, runId: string, read: Re
   }
   return lines;
 }
+
+// ---- the run's pull request (engineering isolation slice 3): finish_run takes a pr, checked with GitHub
+
+/** finish_run's pr: a pull request number, or none. */
+export function readPrArg(raw: unknown): { pr: number | null } | { problem: string } {
+  if (raw === undefined || raw === null || raw === "") return { pr: null };
+  const n = typeof raw === "number" ? raw : /^\s*#?\d{1,9}\s*$/.test(String(raw)) ? Number(String(raw).replace(/[#\s]/g, "")) : NaN;
+  if (!Number.isSafeInteger(n) || n < 1 || n >= 1e9) return { problem: "pr is a pull request number, like 41." };
+  return { pr: n };
+}
+
+/** A pull request as GitHub gave it. Branch and title are untrusted. */
+export interface PrHead { branch: string; title: string; state: "open" | "merged" | "closed" }
+
+/** What goes on the run: the repo, the number and the title, cut short. */
+export interface RunPr { repo: string; number: number; title: string }
+
+/** Why a run's pull request is refused: it must come from this run's own branch in the agent's repo. Null when it does. */
+export function prProblem(agentRepo: string | null, agentId: string, runId: string, n: number, head: PrHead): string | null {
+  if (!agentRepo) return "This agent has no repo in OPERATOR, so it can't name a pull request. Call finish_run again without pr.";
+  const want = branchFor(agentId, runId);
+  if (head.branch !== want) return `Pull request #${n} is from ${head.branch.slice(0, 120) || "another branch"}, not this run's branch ${want}. Call finish_run again without pr, or with the pull request from ${want}.`;
+  return null;
+}
+
+/** The pull request saved on a run, read back safely (anything off is none). */
+export function readRunPr(raw: unknown): RunPr | null {
+  const p = (raw ?? null) as { repo?: unknown; number?: unknown; title?: unknown } | null;
+  if (!p || !repoOk(p.repo) || !Number.isSafeInteger(p.number) || (p.number as number) < 1) return null;
+  return { repo: p.repo, number: p.number as number, title: String(p.title ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").slice(0, 160) };
+}
+
+/** A pull request's page on GitHub, built from checked parts only. */
+export const prUrl = (p: RunPr) => `https://github.com/${p.repo.split("/").map(encodeURIComponent).join("/")}/pull/${p.number}`;

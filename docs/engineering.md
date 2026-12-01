@@ -8,7 +8,7 @@ three slices:
 2. **A branch per run and one open pull request per agent** (built, below): an agent's repo and `max_open_prs`
    (default 1, at most 3), a work line in the fire's note naming the branch `operator/<agent id>/<first 8 of
    the run id>`, and a skipped fire when the agent is at its limit.
-3. **The run knows its pull request** (to build): `finish_run` takes a `pr`, refused unless it comes from the
+3. **The run knows its pull request** (built, below): `finish_run` takes a `pr`, refused unless it comes from the
    run's own branch, and the run page shows it.
 
 OPERATOR never pushes, opens or merges anything in GitHub. Agents that run in Claude push and open pull
@@ -115,3 +115,17 @@ These lines are instructions to the session. The lock is branch protection on th
 6. Click **Create** at the bottom.
 
 Tests: `npm run check:claude-agents` (the code work rules and wiring).
+
+## Slice 3: the run knows its pull request
+
+- The fire note's code work lines ask the session to pass its pull request's number to `finish_run` as `pr`.
+- `finish_run` (`core/operator-mcp.ts`) reads `pr` (`readPrArg`), then, before saving anything, reads that pull
+  request from the agent's repo (`githubPrHead` in `integrations/mcp.ts`, `githubPull` in
+  `integrations/github-server.ts`, GET only). `prProblem` (`core/code-work-rules.ts`) refuses it unless its branch is
+  exactly this run's branch, `operator/<agent id>/<first 8 of the run id>`, and the agent has a repo; the whole call is
+  refused and the session can call again without it. If GitHub can't be read, the result is saved without the pull
+  request and the session is told why.
+- A saved pull request (repo, number, title, cut) sits on the run's `claude_session.pr`. The run page shows it with a link
+  to GitHub and its state (open, merged or closed) read live behind a skeleton.
+
+Tests: `npm run check:claude-agents`.
