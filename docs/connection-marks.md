@@ -1,8 +1,9 @@
 # Connection marks
 
 Each connection's product mark sits next to its name wherever the app names it (connection icons epic, decided
-2026-12-01). Slice 1 covers Connections and Find a tool. Slices 2 and 3 cover agent sheets, approvals and chains,
-then Start, packs and follow-ups.
+2026-12-01). Slice 1 covers Connections and Find a tool. Slice 2 covers the agent sheet (Reads, Can do, Saves its
+result to, Runs on, Code work), the New agent sheet, approval cards and the chain start. Slice 3 covers Start, packs
+and follow-ups.
 
 ## Where a mark comes from
 
@@ -25,6 +26,16 @@ The glyphs are Simple Icons paths (CC0), bundled inline. No image is loaded from
 and xAI aren't in Simple Icons, so they show a first-letter mark until their press-kit SVGs are added. Black marks
 (Notion, GitHub, Square and the like) follow the text colour, so they turn light in dark mode. Mailchimp keeps its own
 yellow tile.
+
+## Client components
+
+A client component never imports `core/connection-marks.ts`, because it pulls in the profiles. The server picks only
+the marks a sheet shows (`dashboard/marks.ts`) and sends them as plain data: by connection id for tools, `maker:<id>`
+for the Runs on picker, and `event:<type>` or `approval:<action type>` for a chain's start. Server components, such as
+approval cards, call the lookups directly.
+
+Overview's Needs you rows show no mark. Each row there counts drafts or names a failed run, so none is about one
+connection.
 
 ## Sizes
 

@@ -9,6 +9,7 @@ import type { NewSheetData } from "@/dashboard/agentSheet";
 import { NEW_LIMITS } from "@/dashboard/new-agent-rules";
 import type { RunsOnChoice } from "@/dashboard/runs-on-rules";
 import { RoutineFields, RunsOnPicker } from "./runsOn";
+import { ChipMark, Mark } from "./mark";
 
 type Result = { ok: boolean; text: string; agentId?: string };
 
@@ -115,7 +116,7 @@ export function NewAgentSheet({ d, closeHref, openHref, controls, create }: {
             <span className="dp-note">In your own words. The agent works from this.</span></div>
 
           <div className="fld"><span className="lbl" id="na-ro-l">Runs on</span>
-            <RunsOnPicker labelId="na-ro-l" models={d.models} disabled={busy} value={choice}
+            <RunsOnPicker labelId="na-ro-l" models={d.models} marks={d.marks} disabled={busy} value={choice}
               onChange={(v) => set(v.on === "claude" ? { model: ROUTINE } : { model: v.model })} />
             <span className="dp-note">Models run in OPERATOR, with its reads, approval cards and caps. A Claude routine runs in your Claude account.</span></div>
 
@@ -128,7 +129,7 @@ export function NewAgentSheet({ d, closeHref, openHref, controls, create }: {
           {!routine && (
             <div className="fld"><span className="lbl">Reads</span>
               <div className="dp-chipset">
-                {d.reads.map((r) => <button key={r.id} type="button" className="dp-chip ag-pick" aria-pressed={f.tools.includes(r.id)} onClick={() => toggleTool(r.id)}>{r.label}</button>)}
+                {d.reads.map((r) => <button key={r.id} type="button" className="dp-chip ag-pick" aria-pressed={f.tools.includes(r.id)} onClick={() => toggleTool(r.id)}><ChipMark m={r.conn ? d.marks[r.conn] : undefined} />{r.label}</button>)}
                 {!d.reads.length && <span className="dp-note">Nothing connected to read yet. Connect a tool on Connections first.</span>}
               </div>
               <span className="dp-note">Only tools you have connected. Tap to add or take away.</span></div>
@@ -172,7 +173,7 @@ export function NewAgentSheet({ d, closeHref, openHref, controls, create }: {
                     const on = g.items.filter((c) => f.tools.includes(c.id)).length;
                     return (
                       <div key={g.conn} className={`ag-tool${g.items.length > 3 ? " wide" : ""}`}>
-                        <div className="ag-tool-h"><span className="logo" aria-hidden="true">{g.name.slice(0, 1)}</span><div><b>{g.name}</b><small>Connected</small></div><span className="cnt">{on} of {g.items.length} on</span></div>
+                        <div className="ag-tool-h">{d.marks[g.conn] && <Mark m={d.marks[g.conn]} size="m" />}<div><b>{g.name}</b><small>Connected</small></div><span className="cnt">{on} of {g.items.length} on</span></div>
                         <div className="ag-acts">
                           {g.items.map((c) => <button key={c.id} type="button" className="ag-act" aria-pressed={f.tools.includes(c.id)} disabled={!c.ready} title={c.why} onClick={() => toggleTool(c.id)}><i /><span>{c.label}</span></button>)}
                         </div>

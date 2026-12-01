@@ -148,3 +148,8 @@ export function chainHref(c: Chain, deptOf: Readonly<Record<string, string | nul
 export function newChainHref(agent: string, dept: string | null): string {
   return dept ? `/dept/${encodeURIComponent(dept)}?tab=chains&new=${encodeURIComponent(agent)}` : `/settings/schedule?new=${encodeURIComponent(agent)}#chains`;
 }
+
+/** Which mark a chain's start shows (connection icons slice 2): a live event's or an approval's, else none (a schedule, Run, another chain). */
+export function startKey(s: Start): string {
+  return s.type === "event" ? `event:${s.event}` : s.type === "approval" ? `approval:${s.tool}` : "";
+}

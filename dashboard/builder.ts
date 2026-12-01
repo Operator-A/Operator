@@ -19,13 +19,16 @@ import { activePlaybook, listPlaybooks, pendingPlaybook, playbookHold, savedCall
 import { NOTHING_READ } from "@/dashboard/hire-rules";
 import { CONNECTIONS, connOf, isSetUp, type ConnId, type CustomConnId } from "@/dashboard/connections";
 import { customMenu } from "@/core/tools/custom";
+import { markOfCustom, type MarkData } from "@/core/connection-marks";
 import { CUSTOM_WARNING } from "@/core/custom-mcp-rules";
 import { health } from "@/dashboard/data";
 import type { IntegrationId } from "@/dashboard/crew";
 
 export interface BuildTool { id: string; label: string; detail: string; kind: string; group: string; conn: ConnId | CustomConnId; trusted: boolean; connected: boolean; needs: string[]; grantable: boolean; agents: string[] | "granted" | null; seat: "team" | "company" | "head" | null }
 /** A connection as the flow shows it: plain data, set up or not (no values of keys). */
-export interface FlowConn { id: ConnId | CustomConnId; name: string; sub: string; icon: string; builtIn: boolean; about: string; setUp: boolean; custom?: boolean }
+export interface FlowConn { id: ConnId | CustomConnId; name: string; sub: string; icon: string; builtIn: boolean; about: string; setUp: boolean; custom?: boolean;
+  /** A server the owner added: its mark, worked out from its name and address (core/connection-marks.ts), never fetched. */
+  mark?: MarkData }
 /** Servers the owner added and their turned-on tools, as the builder offers them (docs/custom-servers.md, slice 2). */
 export interface CustomMenu { tools: BuildTool[]; conns: FlowConn[] }
 /** A model as the builder offers it: `ready` when it can run now (Claude always; another provider once its key is saved). */
@@ -66,7 +69,7 @@ export async function customMenuFor(): Promise<CustomMenu> {
   const servers = await customMenu().catch(() => []);
   return {
     conns: servers.map(({ server: c, setUp, why }): FlowConn => ({
-      id: c.id as CustomConnId, name: c.name, sub: why ?? "A server you added", icon: "plug", builtIn: false, custom: true, setUp,
+      id: c.id as CustomConnId, name: c.name, sub: why ?? "A server you added", icon: "plug", builtIn: false, custom: true, setUp, mark: markOfCustom(c.name, c.url),
       about: `${new URL(c.url).host}. ${CUSTOM_WARNING} Only the tools you turned on on Connections show here, and they only read.`,
     })),
     tools: servers.flatMap(({ server: c, setUp, tools }) => tools.map((t): BuildTool => ({
