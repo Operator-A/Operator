@@ -13,7 +13,7 @@ import {
   GITHUB_API, GITHUB_API_VERSION, GITHUB_TOOLS, MAX_PATHS, MAX_PRS, READ_PERMISSIONS, TOKEN_REUSE_MS, appClaims, checkGitHubArgs, checksOf, installationFor, permissionProblem, prOk, prTotals,
   readInstallations, readIssues, readPaths, readPr, readRepoList, tokenRequestBody, type ChecksState, type Installation, type PrRow,
 } from "@/core/github-rules";
-import type { OpenPr } from "@/core/code-work-rules";
+import type { OpenPr, PrHead } from "@/core/code-work-rules";
 
 const TIMEOUT_MS = 20_000;
 const UA = "OPERATOR-app";
@@ -156,6 +156,15 @@ export async function githubOpenWork(app: GitHubApp, installations: readonly Ins
     paths: i < MAX_PRS ? readPaths(must(await gh(token, `${repoPath(repo)}/pulls/${p.number}/files?per_page=${MAX_PATHS}`), `list files of ${p.number}`)) : [],
   })));
   return { base: String(info?.default_branch ?? "main").slice(0, 100), open, truncated: open.length > MAX_PRS };
+}
+
+/** One pull request's branch, title and state (finish_run's pr, and the run page). GET only. */
+export async function githubPull(app: GitHubApp, installations: readonly Installation[], repos: readonly string[], repo: string, n: number): Promise<PrHead> {
+  if (!prOk(n)) throw new Error("GitHub 422: not a pull request number");
+  const { token } = await tokens(app, installations, repos)(repo);
+  const p = must(await gh(token, `${repoPath(repo)}/pulls/${n}`), `read pull request ${n}`) as { head?: { ref?: unknown }; title?: unknown; state?: unknown; merged_at?: unknown };
+  const clean = (v: unknown, max: number) => String(v ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, max);
+  return { branch: clean(p?.head?.ref, 120), title: clean(p?.title, 160), state: p?.merged_at ? "merged" : p?.state === "open" ? "open" : "closed" };
 }
 
 /** A JSON-RPC handler for one call: the four read tools, over the picked repos only, with tokens minted for this call. */

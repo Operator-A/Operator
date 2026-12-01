@@ -21,10 +21,11 @@ import { controlsOn } from "@/core/controls";
 import { startTry, tryTarget } from "@/core/agent-try";
 import { TOOLS } from "@/core/tools/catalog";
 import { MODEL_LIST } from "@/integrations/models";
-import { mcpStatuses, modelKeysReady } from "@/integrations/mcp";
+import { githubPrHead, mcpStatuses, modelKeysReady } from "@/integrations/mcp";
 import { NEED_TILE, TILE_BY_ID } from "@/core/tools-step-rules";
 import { fileProposal, listProposals } from "@/core/proposals";
-import { finishRun, markLinked } from "@/core/claude-agents";
+import { codeWorkOf, finishRun, markLinked, runAgentId } from "@/core/claude-agents";
+import { prProblem, type RunPr } from "@/core/code-work-rules";
 import { resumeChain } from "@/core/chain";
 import { promptLine, readFinish } from "@/core/routine-rules";
 import { loadCrew } from "@/agents/registry";
@@ -719,12 +720,27 @@ async function tryAgent(caller: Caller, origin: string, args: Args): Promise<Too
 async function finishRunTool(caller: Caller, origin: string, args: Args): Promise<ToolAnswer> {
   const f = readFinish(args);
   if ("problem" in f) return no(f.problem);
-  const got = await finishRun(f.runId, f.status, f.result, f.numbers);
+  // the run's pull request (engineering isolation slice 3): only one from this run's own branch in the agent's repo
+  let pr: RunPr | null = null;
+  let prNote: string | null = null;
+  if (f.pr) {
+    const agentId = await runAgentId(f.runId);
+    if (!agentId) return no("There is no run with that id in this business.");
+    const code = await codeWorkOf(agentId);
+    const head = code.repo ? await githubPrHead(code.repo, f.pr) : null;
+    if (head && "problem" in head) prNote = `The result is saved, but pull request #${f.pr} isn't: OPERATOR couldn't check it with GitHub just now.`;
+    else {
+      const why = prProblem(code.repo, agentId, f.runId, f.pr, head ?? { branch: "", title: "", state: "closed" });
+      if (why) return no(why);
+      pr = { repo: code.repo!, number: f.pr, title: head!.title };
+    }
+  }
+  const got = await finishRun(f.runId, f.status, f.result, f.numbers, pr);
   if ("problem" in got) return no(got.problem);
-  await audit(caller.member, "finish_run", f.runId, { agent: got.agentId, status: f.status, numbers: Object.keys(f.numbers).length, via: caller.client });
+  await audit(caller.member, "finish_run", f.runId, { agent: got.agentId, status: f.status, numbers: Object.keys(f.numbers).length, ...(pr ? { pr: pr.number } : {}), via: caller.client });
   // a chain step in Claude (card 405): the chain goes on now, with this result handed to the next step
   if (got.chain) await resumeChain(origin, got.chain, f.runId, f.status).catch((e) => console.error("[finish_run] chain", e instanceof Error ? e.message : e));
-  return { text: answerText({ run: f.runId, status: f.status, ...(Object.keys(f.numbers).length ? { numbers_saved: f.numbers } : {}), note: "Saved on the run in OPERATOR. Anything outward still goes through propose." }, `${origin}/runs/${f.runId}`) };
+  return { text: answerText({ run: f.runId, status: f.status, ...(Object.keys(f.numbers).length ? { numbers_saved: f.numbers } : {}), ...(pr ? { pull_request_saved: pr.number } : {}), note: prNote ?? "Saved on the run in OPERATOR. Anything outward still goes through propose." }, `${origin}/runs/${f.runId}`) };
 }
 
 /** Runs a tool for a caller, inside their org, after checking their role again. */

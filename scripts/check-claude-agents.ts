@@ -7,7 +7,7 @@ import {
   FINISH, NO_RESULT, ROUTINE_API, chainWaits, waitExpired, ROUTINE_CAPS, afterFire, finishable, fireFits, fireNote, fireStart, isRunsOn, promptLine, readFinish, readNumbers, readRoutine, readSession, routineVaultId, claudeRunning, elapsedWords, pollMs,
 } from "../core/routine-rules";
 import { runState, CLAUDE_WAITING } from "../dashboard/dept-feed";
-import { DEFAULT_OPEN_PRS, MAX_OPEN_PRS, UNREAD, atLimit, branchFor, branchPrefix, checkCodeWork, isAgentBranch, minePrs, readCodeWork, workLines } from "../core/code-work-rules";
+import { DEFAULT_OPEN_PRS, MAX_OPEN_PRS, UNREAD, atLimit, prProblem, prUrl, readPrArg, readRunPr, branchFor, branchPrefix, checkCodeWork, isAgentBranch, minePrs, readCodeWork, workLines } from "../core/code-work-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 // a token shape for tests, built here so no secret-looking string sits in the repo
@@ -81,7 +81,7 @@ assert.match(promptLine("Drew"), /propose/);
 
 // ---- finish_run
 const RUN = "0e1a7c4e-0002-4000-8000-000000000002";
-assert.deepEqual(readFinish({ run: RUN, status: "ok", result: " Filed 3 invoices. " }), { runId: RUN, status: "ok", result: "Filed 3 invoices.", numbers: {} });
+assert.deepEqual(readFinish({ run: RUN, status: "ok", result: " Filed 3 invoices. " }), { runId: RUN, status: "ok", result: "Filed 3 invoices.", numbers: {}, pr: null });
 // overview slice 4: the session may give up to 12 named numbers, read in code, never more and never twice
 assert.deepEqual(readNumbers("orders: 12; Cash USD: $8,420\nrefund-rate = 2.5%"), { numbers: { orders: 12, cash_usd: 8420, refund_rate: 2.5 } });
 assert.deepEqual(readNumbers(" "), { numbers: {} });
@@ -269,6 +269,43 @@ assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)[\s\S]*resume
   const mig = read("supabase/migrations/20270118090000_agent_code_work.sql");
   assert.match(mig, /check \(max_open_prs between 1 and 3\)/, "the database holds the limit too");
   assert.match(mig, /max_open_prs smallint not null default 1/);
+}
+
+// ---- the run's pull request (engineering isolation slice 3)
+{
+  const RUN = "9f2c41ab-1111-4111-8111-111111111111";
+  assert.deepEqual(readPrArg(undefined), { pr: null });
+  assert.deepEqual(readPrArg(41), { pr: 41 });
+  assert.deepEqual(readPrArg("#41"), { pr: 41 });
+  assert.match((readPrArg(0) as { problem: string }).problem, /pull request number/);
+  assert.match((readPrArg("41; drop") as { problem: string }).problem, /pull request number/);
+  assert.match((readPrArg(1.5) as { problem: string }).problem, /pull request number/);
+  assert.equal((readFinish({ run: RUN, status: "ok", result: "r", pr: 7 }) as { pr: number }).pr, 7, "finish_run reads pr");
+  assert.ok("problem" in readFinish({ run: RUN, status: "ok", result: "r", pr: "x" }), "a bad pr refuses the call");
+  const head = (branch: string) => ({ branch, title: "t", state: "open" as const });
+  assert.equal(prProblem("acme/shop", "b_lee", RUN, 41, head("operator/b_lee/9f2c41ab")), null, "this run's branch is saved");
+  assert.match(prProblem("acme/shop", "b_lee", RUN, 7, head("feature/x"))!, /#7 is from feature\/x, not this run's branch operator\/b_lee\/9f2c41ab/);
+  assert.match(prProblem("acme/shop", "b_lee", RUN, 7, head("operator/b_lee/aaaaaaaa"))!, /not this run's branch/, "another run of the same agent is refused");
+  assert.match(prProblem(null, "b_lee", RUN, 7, head("operator/b_lee/9f2c41ab"))!, /no repo/);
+  assert.deepEqual(readRunPr({ repo: "acme/shop", number: 41, title: "Fix\nthing" }), { repo: "acme/shop", number: 41, title: "Fix thing" });
+  assert.equal(readRunPr({ repo: "../x", number: 41 }), null);
+  assert.equal(readRunPr(null), null);
+  assert.equal(prUrl({ repo: "acme/shop", number: 41, title: "" }), "https://github.com/acme/shop/pull/41");
+  assert.match(workLines("acme/shop", "b_lee", RUN, { base: "main", open: [], truncated: false }).join("\n"), /pass its number to finish_run as pr/);
+  // wiring: checked with GitHub before saving; GitHub down saves the result without it
+  const om = read("core/operator-mcp.ts");
+  const ft = om.slice(om.indexOf("async function finishRunTool"), om.indexOf("/** Runs a tool for a caller"));
+  assert.ok(ft.indexOf("githubPrHead(") < ft.indexOf("finishRun(f.runId"), "the pull request is checked before anything is saved");
+  assert.match(ft, /if \(why\) return no\(why\)/, "a pull request from another branch refuses the call");
+  assert.match(ft, /"problem" in head\) prNote = /, "GitHub down: saved without it, told so");
+  const page = read("app/(room)/runs/[id]/page.tsx");
+  assert.match(page, /readRunPr\(run\.claude_pr\)/, "the run page reads the saved pull request safely");
+  const rp = read("dashboard/components/runPr.tsx");
+  assert.match(rp, /<Suspense fallback=/, "GitHub's state is read behind a skeleton");
+  assert.match(rp, /href=\{prUrl\(pr\)\}/, "the link is built from checked parts");
+  assert.match(read("dashboard/data.ts"), /claude_pr:claude_session->pr"/);
+  const srv = read("integrations/github-server.ts");
+  assert.doesNotMatch(srv.slice(srv.indexOf("export async function githubPull"), srv.indexOf("/** A JSON-RPC handler")), /method:/, "GET only");
 }
 
 console.log("check:claude-agents ok");

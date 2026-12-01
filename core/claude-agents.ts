@@ -8,7 +8,7 @@ import { db } from "@/core/db";
 import { env } from "@/core/env";
 import { loadSpec } from "@/core/agent-spec";
 import { fireRoutine, githubRepoWork, removeRoutine } from "@/integrations/mcp";
-import { atLimit, readCodeWork, UNREAD, workLines } from "@/core/code-work-rules";
+import { atLimit, readCodeWork, UNREAD, workLines, type RunPr } from "@/core/code-work-rules";
 import { fireFits, fireNote, fireStart, finishable, FINISH, NO_RESULT, ROUTINE_CAPS, type RunsOn } from "@/core/routine-rules";
 import { readChainPayload, type ChainCtx } from "@/core/job-rules";
 import type { RunResult } from "@/core/runs";
@@ -18,6 +18,8 @@ export interface ClaudeSession {
   id: string; url: string; fired_at: string; finished_at?: string | null; result?: string | null; status?: "ok" | "failed" | null;
   /** The chain step this run is (card 405): the chain waits for the session's result, then goes on from here. */
   chain?: ChainCtx | null;
+  /** The pull request the session opened (engineering isolation slice 3), checked against the run's branch at finish_run. */
+  pr?: RunPr | null;
 }
 
 /** Where an agent runs. An agent row before the migration runs in OPERATOR. */
@@ -96,7 +98,7 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
  * Takes a Claude session's result onto its run (finish_run). Only a run of a linked agent that started a
  * session, once, within FINISH.withinHours. The result is the session's words: data, labelled as such.
  */
-export async function finishRun(runId: string, status: "ok" | "failed", result: string, numbers: Record<string, number> = {}): Promise<{ agentId: string; chain: ChainCtx | null } | { problem: string }> {
+export async function finishRun(runId: string, status: "ok" | "failed", result: string, numbers: Record<string, number> = {}, pr: RunPr | null = null): Promise<{ agentId: string; chain: ChainCtx | null } | { problem: string }> {
   const { data, error } = await db().from("agent_runs").select("id, agent_id, claude_session, metrics").eq("id", runId).maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return { problem: "There is no run with that id in this business." };
@@ -106,7 +108,7 @@ export async function finishRun(runId: string, status: "ok" | "failed", result: 
   const why = finishable(s);
   if (why) return { problem: why };
   const at = new Date().toISOString();
-  const next: ClaudeSession = { ...s!, finished_at: at, result, status };
+  const next: ClaudeSession = { ...s!, finished_at: at, result, status, ...(pr ? { pr } : {}) };
   const { data: done, error: e2 } = await db().from("agent_runs").update({
     claude_session: next, status, summary: `[Claude, written by the session] ${result}`, ...(status === "failed" ? { error: result.slice(0, 500) } : {}),
     ...(metrics ? { metrics } : {}),
@@ -137,6 +139,12 @@ export async function expireWaits(now = Date.now(), limit = 20): Promise<{ runId
     if (done?.length && chain) out.push({ runId: r.id as string, chain });
   }
   return out;
+}
+
+/** The agent a run belongs to, or null (finish_run reads it to check a pull request before saving). */
+export async function runAgentId(runId: string): Promise<string | null> {
+  const { data } = await db().from("agent_runs").select("agent_id").eq("id", runId).maybeSingle();
+  return (data?.agent_id as string | undefined) ?? null;
 }
 
 /** Whether this run is a chain step in Claude still waiting on its session (the chain goes on from finish_run). */

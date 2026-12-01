@@ -50,8 +50,8 @@ import { QBO_BASE, QBO_SANDBOX_BASE, realmOk } from "@/core/quickbooks-rules";
 import { squareServer, squareWho } from "./square-server";
 import { SQUARE_HOST, SQUARE_SANDBOX_HOST, squareAuth, squareAuthorizeUrl, squareExpiresIn, squareScopeProblem } from "@/core/square-rules";
 import { looksLikeStripeKey } from "@/core/stripe-rules";
-import { githubInstallations, githubOpenWork, githubReachableRepos, githubRepoLines, githubRevokeUserToken, githubServer, type GitHubApp } from "./github-server";
-import type { RepoWork } from "@/core/code-work-rules";
+import { githubInstallations, githubOpenWork, githubPull, githubReachableRepos, githubRepoLines, githubRevokeUserToken, githubServer, type GitHubApp } from "./github-server";
+import type { PrHead, RepoWork } from "@/core/code-work-rules";
 import { GITHUB_AUTH, NO_INSTALL, installUrl, slugOk, readRepos, toggleRepo, writeRepos, type Installation } from "@/core/github-rules";
 import {
   CUSTOM_ID, MAX_CUSTOM_SERVERS, acceptTools, cantTurnOn, customArgs, customReply, checkAddress, checkCustomTools, checkLabel, checkLine, checkPins, checkScopes, checkServerName, customCheckNote, isCustomId, isPublicIp, looksLikeKey, readToolList,
@@ -1129,6 +1129,17 @@ export async function githubRepoWork(repo: string): Promise<RepoWork> {
     const { installations, repos } = await githubState();
     if (!repos.some((r) => r.toLowerCase() === repo.toLowerCase())) return { off: true };
     return await githubOpenWork(githubApp(), installations, repos, repo);
+  } catch (e) {
+    return { problem: scrubSecrets(e instanceof Error ? e.message : String(e)).slice(0, 200) };
+  }
+}
+
+/** One pull request in a repo turned on for GitHub (finish_run's pr, the run page), or why it can't be read. Never throws. */
+export async function githubPrHead(repo: string, n: number): Promise<PrHead | { problem: string }> {
+  try {
+    const { installations, repos } = await githubState();
+    if (!repos.some((r) => r.toLowerCase() === repo.toLowerCase())) return { problem: `${repo} isn't turned on for GitHub on Connections.` };
+    return await githubPull(githubApp(), installations, repos, repo, n);
   } catch (e) {
     return { problem: scrubSecrets(e instanceof Error ? e.message : String(e)).slice(0, 200) };
   }
