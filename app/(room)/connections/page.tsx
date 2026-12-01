@@ -29,6 +29,7 @@ import { installUrl, slugOk } from "@/core/github-rules";
 import { AddServerCard, CustomDetail, CustomTiles, SignInLog } from "@/dashboard/components/CustomServers";
 import { ConnIcon, GitHubDetail, VaultNote, Who } from "@/dashboard/components/connectionParts";
 import { Mark } from "@/dashboard/components/mark";
+import { TILE_BY_ID } from "@/core/tools-step-rules";
 import { markOfMaker, markOfServer } from "@/core/connection-marks";
 import { serverOfToolId } from "@/core/custom-mcp-rules";
 import { knownServer } from "@/core/connector-rules";
@@ -138,7 +139,7 @@ function McpPanel({ c: base, id, v, tz }: { c: Connection; id: McpId; v: McpView
             </div>
           )}
           {/* card 281/282: is this tool set up well for the business */}
-          {v.check && <SetupCheckCard tile={v.check.tile} name={CHECKS[v.check.tile].name} initial={v.check.initial} owner={v.check.owner} approver={v.check.approver} auto={false} />}
+          {v.check && <SetupCheckCard tile={v.check.tile} name={CHECKS[v.check.tile].name} mark={TILE_BY_ID[v.check.tile]?.mcp ? markOfServer(TILE_BY_ID[v.check.tile].mcp!) : null} initial={v.check.initial} owner={v.check.owner} approver={v.check.approver} auto={false} />}
           {id === "klaviyo" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span style={{ fontSize: 15, fontWeight: 700 }}>The email list a goal counts</span><span className="muted" style={{ fontSize: 12.5 }}>Email list size counts the profiles on this list.</span></span>
