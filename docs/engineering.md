@@ -5,7 +5,7 @@ three slices:
 
 1. **GitHub reads** (this page, built): a read-only GitHub connector on OPERATOR's GitHub App, with a repo
    picker on Connections and four read tools.
-2. **A branch per run and one open pull request per agent** (to build): an agent's repo and `max_open_prs`
+2. **A branch per run and one open pull request per agent** (built, below): an agent's repo and `max_open_prs`
    (default 1, at most 3), a work line in the fire's note naming the branch `operator/<agent id>/<first 8 of
    the run id>`, and a skipped fire when the agent is at its limit.
 3. **The run knows its pull request** (to build): `finish_run` takes a `pr`, refused unless it comes from the
@@ -80,3 +80,38 @@ its GitHub reads on its sheet.
    `GITHUB_APP_PRIVATE_KEY` (the .pem file's whole text), then redeploy.
 
 Tests: `npm run check:github`.
+
+## Slice 2: a branch per run, a limit on open pull requests
+
+Only for agents that run in Claude; agents that run in OPERATOR stay read-only on GitHub (decided 2026-11-28).
+
+- **Code work on the agent sheet.** An approver picks the repo the agent works in, from the repos turned on
+  for GitHub on Connections, and how many pull requests it may have open at once (1, 2 or 3; start 1). Saved
+  in `agents.repo` and `agents.max_open_prs` by `setCodeWork` (`dashboard/actions.ts`, audited
+  `set_code_work`). The rules are in `core/code-work-rules.ts`; the database holds the 1 to 3 limit too
+  (`supabase/migrations/20270118090000_agent_code_work.sql`).
+- **Before each fire** (`fireLinked` in `core/claude-agents.ts`), after the routine caps, code reads the repo's
+  default branch and open pull requests (`githubRepoWork` in `integrations/mcp.ts`, `githubOpenWork` in
+  `integrations/github-server.ts`, GET only). Pull requests whose branch starts with
+  `operator/<agent id>/` are the agent's own. At its limit the run doesn't start, and its row says which:
+  "Not started: <name>'s pull request #41 is still open."
+- **The fire note** gets code work lines (`workLines`): the repo, the base branch, the run's own branch
+  `operator/<agent id>/<first 8 of the run id>`, at most one pull request from it, never push to the default
+  branch, merge or force push, and the files already changed in open pull requests (at most 10 pull requests,
+  50 paths each), marked as data.
+- **GitHub can't be read:** the run fires anyway (decided 2026-11-28), told it doesn't know which files other
+  runs are changing; its row says "Couldn't read open pull requests from GitHub, so the run was told it may
+  overlap." GitHub's error isn't put in the note.
+- **Repo turned off on Connections:** runs get no work lines until it's back on or another repo is picked.
+- Until the migration is applied, no agent has a repo and fires go on as before.
+
+These lines are instructions to the session. The lock is branch protection on the default branch in GitHub:
+
+1. Open the repo on github.com, then **Settings** (top bar), then **Branches** (left, under Code and automation).
+2. Next to **Branch protection rules**, click **Add classic branch protection rule**.
+3. In **Branch name pattern**, type the default branch's name (usually `main`).
+4. Tick **Require a pull request before merging**, and under it **Require approvals** (1).
+5. Leave **Allow force pushes** and **Allow deletions** unticked.
+6. Click **Create** at the bottom.
+
+Tests: `npm run check:claude-agents` (the code work rules and wiring).

@@ -8,6 +8,8 @@ import type { KnownServer } from "@/core/connector-rules";
 import { customAdd, customCheck, customKey, customNumber, customPause, customRemove, customScopes, customToolOff, customToolOn } from "@/dashboard/connectionActions";
 import { when } from "@/dashboard/format";
 import { Icon } from "./Icon";
+import { Mark } from "./mark";
+import { markOfCustom } from "@/core/connection-marks";
 import { ActionButton, KeyForm } from "./client";
 import { AddServerForm, GoalNumberForm, ScopesAndConnect, ToolOnForm } from "./customClient";
 
@@ -53,7 +55,7 @@ export function CustomTiles({ servers, statuses, sel }: { servers: CustomServer[
         return (
           <Link key={c.id} href={sel === c.id ? "/connections" : `/connections?s=${c.id}`} scroll={false} className="card" style={{ gap: 10, padding: 16, textDecoration: "none", color: "var(--ink)", outline: sel === c.id ? "2px solid var(--ink)" : undefined }}>
             <span className="row" style={{ gap: 10 }}>
-              <span style={{ width: 38, height: 38, borderRadius: 12, background: "var(--soft)", display: "grid", placeItems: "center", flex: "none" }}><Icon name="plug" size={17} /></span>
+              <Mark m={markOfCustom(c.name, c.url)} size="l" />
               <span style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}><span style={{ fontSize: 15, fontWeight: 600 }}>{c.name}</span><span className="muted" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{host(c.url)}</span></span>
             </span>
             <span className="row" style={{ justifyContent: "space-between", gap: 8 }}><Pill s={stateOf(statuses[c.id] ?? null)} /><span className="muted" style={{ fontSize: 12 }}>{on ? `${on} tool${on === 1 ? "" : "s"} on` : "No tools on"}</span></span>
@@ -78,7 +80,7 @@ export function AddServerCard({ controls, known }: { controls: boolean; known?: 
   return (
     <div className="card" style={{ gap: 14 }}>
       <span className="row" style={{ gap: 12 }}>
-        <span style={{ width: 42, height: 42, borderRadius: 13, background: "var(--soft)", display: "grid", placeItems: "center", flex: "none" }}><Icon name="plug" /></span>
+        {known?.url ? <Mark m={markOfCustom(known.name, known.url)} size="l" /> : <span style={{ width: 42, height: 42, borderRadius: 13, background: "var(--soft)", display: "grid", placeItems: "center", flex: "none" }}><Icon name="plug" /></span>}
         <span style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}><span style={{ fontSize: 19, fontWeight: 700 }}>Add a server by URL</span><span className="muted" style={{ fontSize: 12.5 }}>Any MCP server, for a tool the list above doesn’t have</span></span>
       </span>
       <span className="ink2" style={{ fontSize: 13.5, lineHeight: 1.55 }}>
@@ -144,7 +146,7 @@ export function CustomDetail({ c, status, log, controls, note, usedBy, tz }: { t
   return (
     <div className="card" style={{ gap: 16 }}>
       <span className="row" style={{ gap: 12 }}>
-        <span style={{ width: 42, height: 42, borderRadius: 13, background: "var(--soft)", display: "grid", placeItems: "center", flex: "none" }}><Icon name="plug" /></span>
+        <Mark m={markOfCustom(c.name, c.url)} size="l" />
         <span style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}><span style={{ fontSize: 19, fontWeight: 700 }}>{c.name}</span><span className="muted" style={{ fontSize: 12.5, wordBreak: "break-all" }}>{c.url}</span></span>
         <Pill s={st} />
       </span>

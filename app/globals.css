@@ -2006,3 +2006,47 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
   .ag.le-sheet { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 88vh; border-radius: 26px 26px 0 0; transform: none; }
   .le-cat { grid-template-columns: 1fr; }
 }
+
+/* Code work on the agent sheet (engineering isolation slice 2) */
+.ag .cw { border: 1px solid var(--bd); background: var(--card); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.ag .cw .fld { gap: 6px; }
+.ag .cw-sub { font-size: 12.5px; font-weight: 700; color: var(--ink2); }
+.ag .cw-seg { display: inline-grid; grid-template-columns: repeat(3, 44px); gap: 4px; padding: 4px; border-radius: 12px; background: var(--soft); align-self: flex-start; }
+.ag .cw-seg button { border: 0; background: none; height: 30px; border-radius: 9px; font: inherit; font-weight: 700; font-size: 13px; color: var(--mut); cursor: pointer; }
+.ag .cw-seg button.on { background: var(--gdark); color: var(--on-gdark); }
+.ag .cw-seg button:disabled { cursor: default; }
+.ag .cw-lock { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: 12px; background: var(--yel-soft); color: var(--yel-ink); font-size: 12.5px; line-height: 1.45; }
+.ag .cw-lock svg { flex: none; margin-top: 1px; }
+.ag .cw-how { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: inherit; text-decoration: underline; cursor: pointer; }
+.ag .cw-link { color: var(--report); font-weight: 600; }
+.ag .cw-steps { margin: 0; padding: 10px 12px 10px 30px; border-radius: 12px; background: var(--soft); font-size: 12.5px; line-height: 1.55; color: var(--ink2); animation: dpPop .3s both; }
+.ag .cw-tell { border-top: 1px solid var(--bd); padding-top: 10px; }
+.ag .cw-tell summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--report); }
+.ag .cw-tell ul { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--ink2); line-height: 1.55; }
+
+/* Connection marks (connection icons epic, dashboard/components/mark.tsx), to the approved mockup: the product's own
+   glyph on a soft tile (l 40 px, m 28 px) or bare inside chips (s 14 px). Black marks follow the text colour. */
+.cmk { position: relative; display: inline-grid; place-items: center; flex: none; vertical-align: middle; box-sizing: border-box; color: var(--ink); }
+.cmk svg { display: block; fill: currentColor; }
+.cmk.l, .cmk.m { background: var(--card); border: 1px solid var(--bd); box-shadow: 0 1px 2px rgba(17, 17, 26, .05); }
+.cmk.l { width: 40px; height: 40px; border-radius: 12px; }
+.cmk.l svg { width: 22px; height: 22px; }
+.cmk.m { width: 28px; height: 28px; border-radius: 9px; }
+.cmk.m svg { width: 15px; height: 15px; }
+.cmk.s { width: 14px; height: 14px; }
+.cmk.s svg { width: 14px; height: 14px; }
+.cmk.own.l, .cmk.own.m { background: var(--mk-bg); border-color: transparent; }
+.cmk.own svg { fill: var(--mk-fg); }
+.cmk.lt b { font-weight: 800; line-height: 1; }
+.cmk.lt.l b { font-size: 18px; }
+.cmk.lt.m b { font-size: 13px; }
+.cmk.lt.s { border-radius: 4px; background: var(--soft); }
+.cmk.lt.s b { font-size: 9px; }
+.cmk.hue { background: hsl(var(--h) 75% 94%); color: hsl(var(--h) 55% 34%); border-color: transparent; }
+.cmk .cmk-plug { position: absolute; right: -4px; bottom: -4px; width: 46%; height: 46%; min-width: 12px; min-height: 12px; border-radius: 99px; display: grid; place-items: center; background: var(--ink); color: var(--card); box-shadow: 0 0 0 2px var(--card); }
+.cmk.l .cmk-plug svg, .cmk.m .cmk-plug svg { width: 70%; height: 70%; fill: none; } /* beats .cmk.l svg sizes */
+:root[data-theme="dark"] .cmk.l, :root[data-theme="dark"] .cmk.m { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .12); box-shadow: none; }
+:root[data-theme="dark"] .cmk.own.l, :root[data-theme="dark"] .cmk.own.m { background: var(--mk-bg); border-color: transparent; }
+:root[data-theme="dark"] .cmk.own.s svg { fill: var(--mk-bg); }
+:root[data-theme="dark"] .cmk.hue { background: hsl(var(--h) 32% 22%); color: hsl(var(--h) 70% 78%); }
+@media (max-width: 640px) { .cmk.l { width: 32px; height: 32px; border-radius: 10px; } .cmk.l svg { width: 18px; height: 18px; } .cmk.lt.l b { font-size: 15px; } }

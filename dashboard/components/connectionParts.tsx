@@ -3,7 +3,8 @@
 // readable. Server components: their buttons are the shared client ActionButton.
 import Link from "next/link";
 import type { CrewFloor } from "@/dashboard/data";
-import { usersOf, type Connection } from "@/dashboard/connections";
+import { connMark, usersOf, type Connection } from "@/dashboard/connections";
+import { Mark } from "@/dashboard/components/mark";
 import { Icon } from "@/dashboard/components/Icon";
 import { Avatar } from "@/dashboard/components/ui";
 import { ActionButton } from "@/dashboard/components/client";
@@ -13,6 +14,13 @@ import { MCP_SERVERS } from "@/core/mcp-rules";
 import { MAX_REPOS } from "@/core/github-rules";
 import { MCP_MISSING, VAULT_MISSING, type GitHubView, type McpLogRow, type McpStatus, type VaultState } from "@/integrations/mcp";
 import { when } from "@/dashboard/format";
+
+/** A connection's icon on Connections: its product mark (40 px tile), or the line-icon tile for one with no product. */
+export function ConnIcon({ c }: { c: Connection }) {
+  const m = connMark(c);
+  if (m) return <Mark m={m} size="l" />;
+  return <span style={{ width: 40, height: 40, borderRadius: 12, background: "var(--soft)", display: "grid", placeItems: "center", flex: "none" }}><Icon name={c.icon ?? "plug"} size={18} /></span>;
+}
 
 /** What GitHub's detail reads: the connection's status, the vault, its log, and GitHub's own answer. */
 export interface GitHubDetailView { status: McpStatus | null; vault: VaultState | null; log: McpLogRow[]; github?: GitHubView | null }
@@ -68,7 +76,7 @@ export function GitHubDetail({ c, f, v, note, change }: { c: Connection; f: Crew
   return (
     <div className="card gh-card" style={{ gap: 18, padding: 28 }}>
       <span className="row" style={{ gap: 12 }}>
-        <span style={{ width: 44, height: 44, borderRadius: 12, background: "var(--soft)", display: "grid", placeItems: "center", flex: "none" }}><Icon name={c.icon} size={22} /></span>
+        <ConnIcon c={c} />
         <span style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}><span style={{ fontSize: 19, fontWeight: 700 }}>{c.name}</span><span className="muted" style={{ fontSize: 12.5 }}>Pull requests, checks and issues, read only</span></span>
         <span className="pill sm" style={{ background: pill.bg, color: pill.ink }}><span className="dot" style={{ width: 6, height: 6, background: pill.dot }} />{pill.t}</span>
       </span>

@@ -39,6 +39,7 @@
     "check:claude-agents": "npx --yes tsx scripts/check-claude-agents.ts",
     "check:runs-on": "npx --yes tsx --conditions=react-server scripts/check-runs-on.ts",
     "check:chains": "npx --yes tsx scripts/check-chains.ts",
+    "check:marks": "npx --yes tsx --conditions=react-server scripts/check-marks.ts",
     "check:ask": "npx --yes tsx --conditions=react-server scripts/check-ask.ts",
     "check:ok": "npx --yes tsx scripts/check-ok.ts",
     "check:image": "npx --yes tsx --conditions=react-server scripts/check-image.ts",

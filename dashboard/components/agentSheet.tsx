@@ -14,6 +14,7 @@ import type { HeadState, UpTo } from "@/dashboard/handoff-rules";
 import { t12 } from "@/dashboard/format";
 import { switchKind, switchWords, type RunsOnChoice } from "@/dashboard/runs-on-rules";
 import { RoutineFields, RunsOnPicker } from "./runsOn";
+import { CodeWork } from "./codeWork";
 
 type Result = { ok: boolean; text: string };
 export interface SheetActions {
@@ -31,6 +32,8 @@ export interface SheetActions {
   /** An agent that runs in Claude (live events slice 2): its routine. */
   routineSave: (routine: string, token: string) => Promise<Result>;
   routineRemove: () => Promise<Result>;
+  /** Code work (engineering isolation slice 2): its repo and open pull request limit. Null when the member isn't an approver. */
+  code: ((repo: string | null, maxOpen: number) => Promise<Result>) | null;
   /** Runs on (card 405): moves it to a Claude routine or into OPERATOR, owner only, checked on the server. */
   runsOn: (choice: RunsOnChoice, confirmed: boolean) => Promise<Result>;
   /** Card 385: moves it to another department (or an open seat in its own), owner only, checked on the server. */
@@ -272,6 +275,7 @@ export function AgentSheet({ d, closeHref, tz, now, controls, act, edit = false,
                     <button type="button" className="dp-btn dark" disabled={busy || !rt.routine.trim() || !rt.token.trim()} onClick={() => go(async () => { const r = await act.routineSave(rt.routine, rt.token); if (r.ok) setRt({ routine: "", token: "" }); return r; })}>{d.claude.routine.connected ? "Replace" : "Save"}</button>
                     {d.claude.routine.connected && <button type="button" className="dp-btn" disabled={busy} onClick={() => go(act.routineRemove)}>Forget key</button>}
                   </div></div>
+                <CodeWork agentId={d.id} code={d.claude.code} canEdit={!!act.code && controls} disabled={busy} save={(repo, n) => act.code && go(() => act.code!(repo, n))} />
               </>
             )}
             {d.spec && d.draft && !d.claude && f.where === "operator" && (

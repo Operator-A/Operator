@@ -32,7 +32,8 @@ import { chainInFlow } from "@/core/chain-save";
 import { dropChainDraft, getChainDraft } from "@/core/chain-drafts";
 import { draftStale } from "@/core/chain-draft-rules";
 import { imageMaxUsd, imageModel, SIZE_LABEL } from "@/core/image-rules";
-import { modelKeysReady, removeRoutine, routineState, saveRoutine } from "@/integrations/mcp";
+import { githubTurnedOn, modelKeysReady, removeRoutine, routineState, saveRoutine } from "@/integrations/mcp";
+import { checkCodeWork } from "@/core/code-work-rules";
 import { markLinked, moveIntoOperator as moveAgentIntoOperator, runsOn } from "@/core/claude-agents";
 import { readRunsOn, switchConfirm, switchKind } from "./runs-on-rules";
 import { TOOLS as CATALOG } from "@/core/tools/catalog";
@@ -956,6 +957,27 @@ export async function routineRemove(agentId: string): Promise<ActionResult> {
   await audit(me, "routine_remove", agentId);
   revalidatePath("/", "layout");
   return { ok: true, text: `${who.name}'s routine token is forgotten and ${who.name} is off duty. To revoke it at Claude too, delete the token on the routine at claude.ai.` };
+}
+
+/**
+ * Code work (engineering isolation slice 2): the repo an agent that runs in Claude works in, from the repos turned on
+ * for GitHub, and how many pull requests it may have open at once (1 to MAX_OPEN_PRS). Approvers may: it only narrows
+ * what each run is told. Branch protection in GitHub is the real lock.
+ */
+export async function setCodeWork(agentId: string, repo: string | null, maxOpen: number): Promise<ActionResult> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  const who = await crewAgent(agentId);
+  if (!who) return { ok: false, text: "Unknown agent." };
+  try {
+    if ((await runsOn(agentId)).on !== "claude") return { ok: false, text: `${who.name} runs in OPERATOR, where agents only read GitHub.` };
+    const c = checkCodeWork(repo, maxOpen, await githubTurnedOn());
+    if ("problem" in c) return { ok: false, text: c.problem };
+    const { error } = await db().from("agents").update({ repo: c.repo, max_open_prs: c.maxOpen }).eq("id", agentId);
+    if (error) throw new Error(/column .*(repo|max_open_prs)/i.test(error.message) ? "Code work isn't set up yet: apply supabase/migrations/20270118090000_agent_code_work.sql." : error.message);
+    await audit(me, "set_code_work", agentId, { repo: c.repo, max_open_prs: c.maxOpen });
+    revalidatePath("/", "layout");
+    return { ok: true, text: c.repo ? `Saved. Each run of ${who.name} works on its own branch in ${c.repo}, with at most ${c.maxOpen} open at a time.` : `Saved. ${who.name}'s runs aren't given a repo.` };
+  } catch (e) { return fail(e); }
 }
 
 /**
