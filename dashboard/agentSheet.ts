@@ -16,7 +16,8 @@ import { BUDGET_CEILING, RUN_LIMITS, specLooser, versionStarts, type AgentSpec }
 import { readStored, startsWords } from "@/core/draft-starts-rules";
 import { codeWorkOf, runsOn } from "@/core/claude-agents";
 import { chainHref, newChainHref } from "@/dashboard/chain-rules";
-import { githubTurnedOn, routineState, type RoutineState } from "@/integrations/mcp";
+import { githubTurnedOn, routineState, shopifyAppGrant, type RoutineState } from "@/integrations/mcp";
+import { allowHref, missingWrites } from "@/core/shopify-oauth-rules";
 import { CONNECTIONS } from "@/dashboard/connections";
 import { connMarks, makerMarks, type Marks } from "@/dashboard/marks";
 import { agentHref } from "@/dashboard/dept-rules";
@@ -84,11 +85,11 @@ export async function agentSheet(id: string): Promise<SheetData | null> {
   if (!a) return null;
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
   const month = new Date(Date.now() - 30 * 864e5).toISOString();
-  const [b, custom, keys, runs, spend, proposed, where] = await Promise.all([
+  const [b, custom, keys, runs, spend, proposed, where, shopify] = await Promise.all([
     getBuilder(id), customMenuFor(), builderModelKeys(), deptRuns([id], roster.byId, since, 20),
     db().from("agent_runs").select("cost_usd").eq("agent_id", id).gte("started_at", month),
     db().from("agent_memory").select("id, text").eq("agent_id", id).eq("state", "proposed").order("created_at", { ascending: false }).limit(20),
-    runsOn(id),
+    runsOn(id), shopifyAppGrant().catch(() => null),
   ]);
   const claude = where.on === "claude"
     ? await Promise.all([
@@ -115,7 +116,12 @@ export async function agentSheet(id: string): Promise<SheetData | null> {
     .map((t) => ({ id: t.id, label: t.label, on: has.has(t.id), ready: t.connected, why: t.connected ? undefined : "Not connected", conn: String(t.conn) }));
   // can do: the actions an approver may grant here (code names the agents of every other action)
   const can = tools.filter((t) => t.kind === "action" && (t.agents === "granted" || has.has(t.id)))
-    .map((t) => ({ id: t.id, label: TOOLS[t.id]?.label ?? t.label, on: has.has(t.id), ready: t.connected && t.agents === "granted", why: !t.connected ? "Not connected" : t.agents !== "granted" ? "Set in code" : undefined, conn: String(t.conn) }));
+    .map((t) => {
+      // a store connected through OPERATOR's Shopify app grants write scopes one action at a time (slice 3)
+      const lacks = shopify && t.connected && !has.has(t.id) ? missingWrites(t.id, shopify.writes) : [];
+      if (lacks.length) return { id: t.id, label: TOOLS[t.id]?.label ?? t.label, on: false, ready: false, why: "Allow it in Shopify first", conn: String(t.conn), allow: allowHref(t.id, agentHref(roster.chart, id, true)) };
+      return { id: t.id, label: TOOLS[t.id]?.label ?? t.label, on: has.has(t.id), ready: t.connected && t.agents === "granted", why: !t.connected ? "Not connected" : t.agents !== "granted" ? "Set in code" : undefined, conn: String(t.conn) };
+    });
   const connName = (c: string) => CONNECTIONS.find((x) => x.id === c)?.name ?? custom.conns.find((x) => x.id === c)?.name ?? c;
   const reports = tools.filter((t) => t.kind === "report" && t.grantable && (t.connected || has.has(t.id)))
     .map((t) => ({ id: t.id, label: t.label, on: has.has(t.id), ready: t.connected, why: t.connected ? undefined : "Not connected", conn: String(t.conn) }));
@@ -178,14 +184,16 @@ export interface NewSheetData {
 
 /** Null when the department named isn't on the chart. */
 export async function newAgentSheet(deptId: string | null): Promise<NewSheetData | null> {
-  const [roster, custom, keys] = await Promise.all([getRoster(), customMenuFor(), builderModelKeys()]);
+  const [roster, custom, keys, shopify] = await Promise.all([getRoster(), customMenuFor(), builderModelKeys(), shopifyAppGrant().catch(() => null)]);
   const chart = roster.chart;
   if (deptId && !chart?.departments.some((x) => x.id === deptId)) return null;
   const menu = builderMenu(roster.crew, undefined, custom, keys);
   const connName = (c: string) => CONNECTIONS.find((x) => x.id === c)?.name ?? custom.conns.find((x) => x.id === c)?.name ?? c;
   // an agent that doesn't exist yet may be given only actions open to any agent an approver grants
   const can = menu.tools.filter((t) => t.kind === "action" && t.agents === "granted")
-    .map((t) => ({ id: t.id, label: TOOLS[t.id]?.label ?? t.label, on: false, ready: t.connected, why: t.connected ? undefined : "Not connected", conn: String(t.conn) }));
+    .map((t) => shopify && t.connected && missingWrites(t.id, shopify.writes).length
+      ? { id: t.id, label: TOOLS[t.id]?.label ?? t.label, on: false, ready: false, why: "Allow it in Shopify first", conn: String(t.conn), allow: allowHref(t.id, "/connections?c=shopify") }
+      : { id: t.id, label: TOOLS[t.id]?.label ?? t.label, on: false, ready: t.connected, why: t.connected ? undefined : "Not connected", conn: String(t.conn) });
   const headName = (id: string) => { const h = chart ? headOf(chart, id) : null; return h?.holder === "agent" && h.agentId ? roster.byId[h.agentId]?.name ?? null : h?.holder === "owner" ? "You" : null; };
   return {
     deptId,

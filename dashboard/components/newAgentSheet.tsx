@@ -175,7 +175,9 @@ export function NewAgentSheet({ d, closeHref, openHref, controls, create }: {
                       <div key={g.conn} className={`ag-tool${g.items.length > 3 ? " wide" : ""}`}>
                         <div className="ag-tool-h">{d.marks[g.conn] && <Mark m={d.marks[g.conn]} size="m" />}<div><b>{g.name}</b><small>Connected</small></div><span className="cnt">{on} of {g.items.length} on</span></div>
                         <div className="ag-acts">
-                          {g.items.map((c) => <button key={c.id} type="button" className="ag-act" aria-pressed={f.tools.includes(c.id)} disabled={!c.ready} title={c.why} onClick={() => toggleTool(c.id)}><i /><span>{c.label}</span></button>)}
+                          {g.items.map((c) => c.allow
+                            ? <a key={c.id} className="ag-act allow" href={c.allow} title="Opens Shopify to allow it. Save other changes first."><i /><span>{c.label}<small>Allow it in Shopify first</small></span></a>
+                            : <button key={c.id} type="button" className="ag-act" aria-pressed={f.tools.includes(c.id)} disabled={!c.ready} title={c.why} onClick={() => toggleTool(c.id)}><i /><span>{c.label}</span></button>)}
                         </div>
                       </div>
                     );

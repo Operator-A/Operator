@@ -485,6 +485,8 @@ h1, h2, h3, p { margin: 0; }
 .ag-act[aria-pressed="true"] i { background: var(--mint); }
 .ag-act[aria-pressed="true"] i::after { transform: translateX(12px); }
 .ag-act small { display: block; font-size: 11.5px; color: var(--mut); font-weight: 500; }
+a.ag-act, a.dp-tog { text-decoration: none; }
+.ag-act.allow small { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .ag-later { border: 1.5px dashed var(--bd); border-radius: 16px; }
 .ag-later-h { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 11px 12px; font: inherit; font-size: 13px; font-weight: 700; color: var(--ink2); cursor: pointer; text-align: left; }
 .ag-later-h span { margin-left: auto; font-size: 16px; color: var(--mut); }

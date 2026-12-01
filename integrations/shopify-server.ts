@@ -46,8 +46,11 @@ const WRITE_ABOUT: Record<string, { description: string; inputSchema: unknown }>
   },
 };
 
-// where a business adds a write scope: a new version of its app (Dev Dashboard) or the legacy custom app's Configuration
-const addScope = (need: string) => `the Shopify app doesn't have ${need} yet. Add ${need} to the app's scopes (Dev Dashboard: your app, Versions, Create version, Scopes, Release; then approve it for your store), and try again`;
+// where a business adds a write scope: Shopify's permission page from the action's switch for a store connected through
+// OPERATOR's app (slice 3), else a new version of its own app (Dev Dashboard) or the legacy custom app's Configuration
+const addScope = (key: string, need: string) => shopifyKeyKind(key) === "app"
+  ? `Shopify hasn't allowed ${need} for OPERATOR yet. On the agent's sheet, tap the action's switch under Can do to allow it in Shopify, and try again`
+  : `the Shopify app doesn't have ${need} yet. Add ${need} to the app's scopes (Dev Dashboard: your app, Versions, Create version, Scopes, Release; then approve it for your store), and try again`;
 
 /** Before a key is kept: its shape, which shop it opens, and that it carries no write scope beyond the profile's. */
 export async function checkShopifyKey(key: string): Promise<{ name: string; workspace: string }> {
@@ -94,7 +97,7 @@ async function addTags(key: string, raw: unknown): Promise<Record<string, unknow
   if (no) throw new Error(no);
   const need = scopeFor(target);
   const { scopes } = await whoIs(key);
-  if (!scopes.includes(need)) throw new Error(addScope(need));
+  if (!scopes.includes(need)) throw new Error(addScope(key, need));
   const live = (await shopifyQuery<TagsOf>(key, TAGS_OF, { id: target.gid })).node;
   if (!live || live.id !== target.gid) throw new Error(`Shopify doesn't have this ${target.kind.toLowerCase()} any more`);
   const plan = planTags(a.tags as string[], live.tags ?? []);
@@ -123,7 +126,7 @@ async function setStock(key: string, raw: unknown): Promise<Record<string, unkno
   if (no) throw new Error(no);
   const from = a.from as number, available = a.available as number;
   const { scopes } = await whoIs(key);
-  if (!scopes.includes("write_inventory")) throw new Error(addScope("write_inventory"));
+  if (!scopes.includes("write_inventory")) throw new Error(addScope(key, "write_inventory"));
   const item = (await shopifyQuery<StockOf>(key, STOCK_OF, { item: target.item, location: target.location })).inventoryItem;
   if (!item || item.id !== target.item) throw new Error("Shopify doesn't have this item any more");
   if (!item.tracked) throw new Error("Shopify doesn't track stock for this item");
@@ -160,7 +163,7 @@ async function setCopy(key: string, raw: unknown): Promise<Record<string, unknow
   const no = refuseCopy(args);
   if (no) throw new Error(no);
   const { scopes } = await whoIs(key);
-  if (!scopes.includes("write_products")) throw new Error(addScope("write_products"));
+  if (!scopes.includes("write_products")) throw new Error(addScope(key, "write_products"));
   const fields = (await settings()).productFields;
   const live = (await shopifyQuery<{ product: CopyProduct | null }>(key, COPY_OF, { id: target, keys: fields.length ? [...fields] : [NO_FIELDS_KEY] })).product;
   const label = live?.title ?? "product";
@@ -198,7 +201,7 @@ async function markShipped(key: string, raw: unknown): Promise<Record<string, un
   const no = refuseShip(args);
   if (no) throw new Error(no);
   const { scopes } = await whoIs(key);
-  if (!scopes.includes(SHIP_SCOPE)) throw new Error(addScope(SHIP_SCOPE));
+  if (!scopes.includes(SHIP_SCOPE)) throw new Error(addScope(key, SHIP_SCOPE));
   const live = (await shopifyQuery<{ order: ShipOrder | null }>(key, SHIP_OF, { id: target.gid })).order;
   const label = live ? `order ${live.name}` : "order";
   const plan = planShip(args.fulfillment_orders as string[], live && live.id === target.gid ? live : null);
@@ -225,7 +228,7 @@ async function createDiscount(key: string, raw: unknown): Promise<Record<string,
   if (no) throw new Error(no);
   const d = args as unknown as DiscountArgs;
   const { scopes } = await whoIs(key);
-  if (!scopes.includes(DISCOUNT_SCOPE)) throw new Error(addScope(DISCOUNT_SCOPE));
+  if (!scopes.includes(DISCOUNT_SCOPE)) throw new Error(addScope(key, DISCOUNT_SCOPE));
   const live = await shopifyQuery<{ codeDiscountNodeByCode: { id: string } | null; codeDiscountNodes: { nodes: DiscountNode[] } }>(key, DISCOUNT_OF, { code });
   const plan = planDiscount({ taken: !!live.codeDiscountNodeByCode, agentLive: agentLiveCount(live.codeDiscountNodes.nodes) });
   if ("refuse" in plan) return { refused: plan.refuse, label: code };
@@ -254,7 +257,7 @@ async function refundOrder(key: string, raw: unknown): Promise<Record<string, un
   if (!Number.isInteger(a.max_cents) || (a.max_cents as number) < 1) throw new Error("max_cents must be what the caps allow, in cents");
   const r = args as unknown as RefundArgs;
   const { scopes } = await whoIs(key);
-  if (!scopes.includes("write_orders")) throw new Error(addScope("write_orders"));
+  if (!scopes.includes("write_orders")) throw new Error(addScope(key, "write_orders"));
   const asked = r.whole ? null : r.lines.map((l) => ({ lineItemId: l.line, quantity: l.qty, restockType: "NO_RESTOCK" }));
   const live = (await shopifyQuery<{ order: RefundOrder | null }>(key, REFUND_OF, { id: target.gid, lines: asked, full: r.whole })).order;
   const label = live ? `order ${live.name}` : "order";

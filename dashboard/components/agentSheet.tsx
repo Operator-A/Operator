@@ -401,7 +401,10 @@ export function AgentSheet({ d, closeHref, tz, now, controls, act, edit = false,
                           <div key={g.conn} className={`ag-tool${g.items.length > 3 ? " wide" : ""}`}>
                             <div className="ag-tool-h">{d.marks[g.conn] && <Mark m={d.marks[g.conn]} size="m" />}<div><b>{g.name}</b><small className={g.connected ? "" : "off"}>{g.connected ? "Connected" : "Not connected"}</small></div><span className="cnt">{on} of {g.items.length} on</span></div>
                             <div className="ag-acts">
-                              {g.items.map((c) => <button key={c.id} type="button" className="ag-act" aria-pressed={f.tools.includes(c.id)} disabled={!c.ready && !f.tools.includes(c.id)} title={c.why} onClick={() => toggleTool(c.id)}><i /><span>{c.label}{c.why && c.why !== "Not connected" && <small>{c.why}</small>}</span></button>)}
+                              {g.items.map((c) => c.allow
+                                // a store action Shopify hasn't allowed yet (Shopify connect slice 3): the toggle opens Shopify's page for it
+                                ? <a key={c.id} className="ag-act allow" href={c.allow} title="Opens Shopify to allow it. Save other changes first."><i /><span>{c.label}<small>Allow it in Shopify, then turn it on</small></span></a>
+                                : <button key={c.id} type="button" className="ag-act" aria-pressed={f.tools.includes(c.id)} disabled={!c.ready && !f.tools.includes(c.id)} title={c.why} onClick={() => toggleTool(c.id)}><i /><span>{c.label}{c.why && c.why !== "Not connected" && <small>{c.why}</small>}</span></button>)}
                             </div>
                           </div>
                         );

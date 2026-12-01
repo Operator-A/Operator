@@ -28,7 +28,7 @@ import { postFire } from "./claude-routine";
 import { looksLikeNotionKey } from "@/core/notion-blocks";
 import { checkNotionKey, notionServer } from "./notion-server";
 import { appRefresh, appTradeCode, checkShopifyApp, checkShopifyKey, shopifyServer } from "./shopify-server";
-import { APP_READ_SCOPES, appKey, appNeedsRefresh, dormantRefreshDue, authorizeUrl as shopifyAuthorizeUrl, checkShopifySigned, grantProblem, validShop, type AppTokens } from "@/core/shopify-oauth-rules";
+import { APP_READ_SCOPES, appKey, appNeedsRefresh, dormantRefreshDue, grantedWrites, missingWrites, safeBack, scopeGapWords, scopeGaps, scopesToAsk, authorizeUrl as shopifyAuthorizeUrl, checkShopifySigned, grantProblem, validShop, type AppTokens } from "@/core/shopify-oauth-rules";
 import { webhookHmacOk } from "@/core/shopify-webhook-rules";
 import { checkMercuryFilesKey, mercuryFilesServer } from "./mercury-files-server";
 import { checkKlaviyoDraftsKey, klaviyoDraftsServer } from "./klaviyo-drafts-server";
@@ -954,7 +954,7 @@ export async function saveMcpKey(id: McpId, pasted: string): Promise<{ name: str
 // the "shopify" connection, in place of a pasted key. Our Shopify server gets a key made for one call.
 
 /** What the browser keeps (sealed, short-lived) between leaving for Shopify's permission page and coming back. No token. */
-interface ShopifyPending { kind: "shopify_app"; state: string; shop: string; redirectUri: string; at: number }
+interface ShopifyPending { kind: "shopify_app"; state: string; shop: string; redirectUri: string; at: number; scopes?: string[]; back?: string | null }
 export const SHOPIFY_PENDING_COOKIE = "cr_shopify_pending";
 
 /** Whether OPERATOR's Shopify app is set up here, and whether everyone sees its Connect button yet. */
@@ -967,14 +967,43 @@ export function shopifySignedShop(q: URLSearchParams): { shop: string } | { prob
   return checkShopifySigned(q, env.shopifyAppSecret, Math.floor(Date.now() / 1000));
 }
 
-/** Where to send the owner: Shopify's permission page for one store, asking for the read scopes only. */
-export function startShopifyApp(shop: string, redirectUri: string): { url: string; pending: string } {
+/**
+ * Where to send the owner: Shopify's permission page for one store, asking for the read scopes only, or (slice 3)
+ * the scopes `scopesToAsk` worked out for one store action, coming `back` to that page in OPERATOR afterwards.
+ */
+export function startShopifyApp(shop: string, redirectUri: string, o: { scopes?: readonly string[]; back?: string | null } = {}): { url: string; pending: string } {
   if (!shopifyAppReady()) throw new Error("set SHOPIFY_APP_CLIENT_ID and SHOPIFY_APP_SECRET in Vercel (OPERATOR's Shopify app) first");
   if (!keys().current) throw new Error(VAULT_MISSING);
   if (!validShop(shop)) throw new Error("that isn't a .myshopify.com store");
+  const scopes = [...(o.scopes ?? APP_READ_SCOPES)];
   const state = b64url(randomBytes(18));
-  const url = shopifyAuthorizeUrl(shop, { clientId: env.shopifyAppClientId!, scopes: APP_READ_SCOPES, redirectUri, state });
-  return { url, pending: seal({ kind: "shopify_app", state, shop, redirectUri, at: Date.now() } satisfies ShopifyPending) };
+  const url = shopifyAuthorizeUrl(shop, { clientId: env.shopifyAppClientId!, scopes, redirectUri, state });
+  return { url, pending: seal({ kind: "shopify_app", state, shop, redirectUri, at: Date.now(), scopes, back: safeBack(o.back) } satisfies ShopifyPending) };
+}
+
+/** The store connected through OPERATOR's app and the profile's write scopes Shopify granted it; null for a pasted key, a paused or no connection. */
+export async function shopifyAppGrant(): Promise<{ shop: string; writes: string[] } | null> {
+  const r = await row("shopify");
+  const st = (r?.settings ?? {}) as { via?: unknown; shop?: unknown; writes?: unknown };
+  if (!r?.secret || r.paused_at || st.via !== "app" || !validShop(st.shop)) return null;
+  return { shop: st.shop, writes: typeof st.writes === "string" ? grantedWrites(st.writes.split(",")) : [] };
+}
+
+/**
+ * Slice 3: why a change that turns on store actions is refused, while the store connected through the app hasn't
+ * granted their write scopes; null when nothing is held back (or the store isn't connected through the app).
+ */
+export async function shopifyScopeProblem(before: readonly string[], next: readonly string[], label: (tool: string) => string): Promise<string | null> {
+  return scopeGapWords(scopeGaps(before, next, (await shopifyAppGrant())?.writes ?? null), label);
+}
+
+/** Slice 3: Shopify's permission page for the write scopes one store action needs, on the store connected through the app. */
+export async function startShopifyScopes(tool: string, redirectUri: string, back: string | null): Promise<{ url: string; pending: string } | { granted: true }> {
+  const g = await shopifyAppGrant();
+  if (!g) throw new Error("Shopify isn't connected through OPERATOR's Shopify app here. Connect it on Connections first");
+  const scopes = scopesToAsk(g.writes, tool);
+  if (!missingWrites(tool, g.writes).length) return { granted: true };
+  return startShopifyApp(g.shop, redirectUri, { scopes, back });
 }
 
 /**
@@ -982,7 +1011,7 @@ export function startShopifyApp(shop: string, redirectUri: string): { url: strin
  * traded for an expiring token pair, the grant held to the profile, then kept in the vault. A grant that
  * fails a check is not kept.
  */
-export async function finishShopifyApp(sealedPending: string | undefined, q: URLSearchParams): Promise<{ shop: string; name: string }> {
+export async function finishShopifyApp(sealedPending: string | undefined, q: URLSearchParams): Promise<{ shop: string; name: string; back: string | null }> {
   const p = sealedPending ? open<ShopifyPending>(sealedPending) : null;
   if (!p || p.kind !== "shopify_app" || Date.now() - p.at > PENDING_MINUTES * 60_000) throw new Error("the sign-in took too long or was started elsewhere. Start again from Connections.");
   const signed = shopifySignedShop(q);
@@ -991,7 +1020,7 @@ export async function finishShopifyApp(sealedPending: string | undefined, q: URL
   const code = q.get("code") ?? "";
   const tokens = await appTradeCode(p.shop, code);
   const secrets = [code, tokens.accessToken, tokens.refreshToken, env.shopifyAppSecret];
-  const problem = grantProblem(tokens.scopes, APP_READ_SCOPES);
+  const problem = grantProblem(tokens.scopes, p.scopes ?? APP_READ_SCOPES);
   let who: { name: string; scopes: string[] } | null = null, why = problem;
   if (!why) { try { who = await checkShopifyApp(appKey(p.shop, tokens.accessToken), p.shop); } catch (e) { why = scrubSecrets(e instanceof Error ? e.message : String(e), secrets); } }
   if (why || !who) {
@@ -999,9 +1028,11 @@ export async function finishShopifyApp(sealedPending: string | undefined, q: URL
     throw new Error(`${why ?? "Shopify didn't say which store this is"}, so it wasn't kept. Start again from Connections.`);
   }
   await store("shopify", { app: { shop: p.shop, tokens: { ...tokens, scopes: who.scopes } } });
-  await db().from("mcp_connections").update({ settings: { via: "app", shop: p.shop, store: who.name } }).eq("id", "shopify");
-  await logEvent("shopify", "connected", `as ${who.name} (${p.shop}) with OPERATOR's Shopify app`, secrets);
-  return { shop: p.shop, name: who.name };
+  // the granted write scopes ride on the row (not secret), so a sheet can tell which store actions Shopify allows
+  const writes = grantedWrites(who.scopes);
+  await db().from("mcp_connections").update({ settings: { via: "app", shop: p.shop, store: who.name, writes: writes.join(",") } }).eq("id", "shopify");
+  await logEvent("shopify", "connected", `as ${who.name} (${p.shop}) with OPERATOR's Shopify app${writes.length ? `, allowed ${writes.join(", ")}` : ""}`, secrets);
+  return { shop: p.shop, name: who.name, back: safeBack(p.back) };
 }
 
 // one refresh at a time per store on this instance; a refresh rotates both tokens

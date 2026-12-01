@@ -86,7 +86,9 @@ export function HireCard({ c, dept, head, headTitle, controls, acts, trying, onT
             <dd>
               <div className="dp-chipset">
                 {!c.can.length ? <span className="dp-note">Nothing. It only reports.</span>
-                  : stage === "proposed" ? c.can.map((x) => (
+                  : stage === "proposed" ? c.can.map((x) => x.allow ? (
+                    <a key={x.id} className="dp-tog allow" href={x.allow} title="Opens Shopify to allow it, then come back and turn it on"><i />{x.label} · Allow it in Shopify</a>
+                  ) : (
                     <button key={x.id} type="button" className="dp-tog" aria-pressed={grants.includes(x.id)} disabled={busy || !x.ready} title={x.why} onClick={() => flip(x.id)}><i />{x.label}{x.why ? ` · ${x.why}` : ""}</button>
                   )) : c.can.map((x) => <span key={x.id} className="dp-chip can">{x.label}</span>)}
               </div>

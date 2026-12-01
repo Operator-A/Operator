@@ -105,7 +105,9 @@ export function readFill(at: unknown, days: unknown): { time: string; days: numb
 
 // ---- Can do, by tool
 
-export interface CanChoice { id: string; label: string; on: boolean; ready: boolean; why?: string; conn: string }
+export interface CanChoice { id: string; label: string; on: boolean; ready: boolean; why?: string; conn: string;
+  /** A store action Shopify hasn't allowed yet (one-click Shopify connect, slice 3): OPERATOR's link to Shopify's page for it. */
+  allow?: string }
 export interface CanGroup { conn: string; name: string; connected: boolean; items: CanChoice[] }
 
 /**
