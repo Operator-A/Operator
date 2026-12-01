@@ -244,7 +244,8 @@ Decided 2026-11-28 (packs slice 4, approved mockup). **Packs** has its own menu 
 pack this business can add (the Chief of Staff setup pack only goes in at first-run setup, so it isn't listed), with
 search and two filters: the kind (departments or agents) and **Works with**, the connections a pack reads, connected
 ones first with a green dot. Search and filters run in the browser on the cards the server worked out, in one read
-round (`core/pack-market-rules.ts`, `dashboard/packMarket.ts`).
+round (`core/pack-market-rules.ts`, `dashboard/packMarket.ts`). A third kind, **Tasks** (task-first onboarding slice 5,
+`docs/tasks.md`), shows the task list instead of the cards.
 
 Each card opens the pack's page at `/packs/<id>`:
 

@@ -33,7 +33,7 @@ const AUDITED = [
   // a new department: the owner files it from Avery's draft, or throws the draft away
   "proposeDepartment", "discardDepartmentDraft",
   // packs installed into a running business: a department, or an agent into an open seat with the actions turned on
-  "installDeptPack", "installSeatPack", "pickTask", "savePackDrafts", "saveLayout",
+  "installDeptPack", "installSeatPack", "pickTask", "askTask", "savePackDrafts", "saveLayout",
   // a business's own packs (packs slice 6): an upload or export kept, and one removed
   "uploadPack", "removeUploadedPack", "exportPack",
   // OPERATOR's own MCP server: an app (Claude) connected or disconnected

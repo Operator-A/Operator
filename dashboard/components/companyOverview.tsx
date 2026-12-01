@@ -21,7 +21,7 @@ export interface CompanyOverviewData {
   depts: CoDept[];
 }
 
-export function CompanyOverview({ d, write, before, goalTile }: { d: CompanyOverviewData; write: React.ReactNode; before?: React.ReactNode; goalTile: React.ReactNode }) {
+export function CompanyOverview({ d, write, before, after, goalTile }: { d: CompanyOverviewData; write: React.ReactNode; before?: React.ReactNode; after?: React.ReactNode; goalTile: React.ReactNode }) {
   const top = Math.max(1, ...d.stack.map((x) => x.parts.reduce((t, n) => t + n, 0)));
   const h = (n: number) => (n > 0 ? `${Math.max(4, Math.round((n / top) * 100))}%` : "0px");
   return (
@@ -95,6 +95,7 @@ export function CompanyOverview({ d, write, before, goalTile }: { d: CompanyOver
             ))}
           </section>
         )}
+        {after}
       </div>
     </div>
   );

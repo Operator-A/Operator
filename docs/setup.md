@@ -96,6 +96,7 @@ Claude, what's free and what needs credits. **Go to your Company page** calls `s
 If Claude isn't ready (no key and not OPERATOR's Claude), First run shows the Claude choice instead of Run it now.
 If Controls are off, it says so in app words. **Skip this and go to your Company page** leaves without a run; the
 Company page's first-run card (`FirstJobCard`) offers the same rows until one has run, then shows the run for a day.
+With no pick to run, the card offers the task list instead (slice 5, `docs/tasks.md`).
 
 ### Free during setup
 

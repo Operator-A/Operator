@@ -1,6 +1,6 @@
 // The Company page's first-run card (docs/setup.md, task-first onboarding slice 3): for a founder who left First run before
-// running one, then the run while it goes and its result for a day. Server-drawn; each button is a client
-// ActionButton bound to startFirstJob. Every line comes from code: the rows, the steps, the cost.
+// running one, then the run while it goes and its result for a day. With no pick to run, it offers the task list
+// (slice 5). Server-drawn; each button is a client ActionButton bound to startFirstJob. Every line comes from code: the rows, the steps, the cost.
 import Link from "next/link";
 import { ActionButton } from "./client";
 import { startFirstJob } from "@/dashboard/actions";
@@ -11,6 +11,7 @@ import { firstSentence } from "@/dashboard/desk";
 import { companyHref } from "@/dashboard/company-rules";
 import { TILE_BY_ID } from "@/core/tools-step-rules";
 import type { FirstJobView, FirstRunView } from "@/dashboard/firstJob";
+import { packsHref } from "@/core/pack-market-view";
 
 const waitWords = (r: FirstRunView) => `waits on ${r.waitsOn.map((t) => TILE_BY_ID[t].name).join(" and ")}`;
 
@@ -32,6 +33,16 @@ function Others({ rows }: { rows: FirstRunView[] }) {
 }
 
 export function FirstJobCard({ v, owner, look = "card" }: { v: FirstJobView; owner: boolean; look?: string }) {
+  if (v.phase === "offer" && !v.rows.length) {
+    // no pick to run (task-first onboarding slice 5): the card offers the task list instead
+    return (
+      <section className={look} style={{ gap: 12 }} aria-labelledby="first-h">
+        <h2 id="first-h" className="card-t">Pick a task</h2>
+        <span className="sub">You haven’t picked a chore for an agent yet. Pick one from the task list. It becomes an agent in its department, ready for its first run once you approve its playbook.</span>
+        <div className="row wrap" style={{ gap: 10 }}><Link href={packsHref("task")} className="btn dark sm">See the task list</Link></div>
+      </section>
+    );
+  }
   if (v.phase === "offer") {
     const ready = v.rows.filter((r) => r.ready);
     return (

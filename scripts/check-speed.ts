@@ -22,6 +22,7 @@ const READ_ONLY = new Set([
   "dashboard/setupCheckActions.ts:startSetupCheck", "dashboard/setupCheckActions.ts:setupCheckState", "dashboard/setupCheckActions.ts:fixFinding",
   // a task coming soon, asked for in setup: a line on the build list, nothing on screen changes but the button's note
   "dashboard/setupActions.ts:setupAskTask",
+  "dashboard/packActions.ts:askTask",
 ]);
 
 /** Exported server actions in one "use server" file that neither refresh nor redirect. */

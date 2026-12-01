@@ -665,6 +665,18 @@ a.co-row:hover { text-decoration: none; background: var(--soft); }
 .pm-foot .dp-btn { height: 30px; }
 .pm-empty { border: 1.5px dashed var(--bd); border-radius: 20px; padding: 22px; text-align: center; font-size: 13px; color: var(--ink2); display: grid; gap: 10px; justify-items: center; }
 .pm-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.pm-tasks { display: grid; gap: 18px; }
+.pm-tasks-lede { font-size: 13px; }
+.pm-tg { display: grid; gap: 10px; }
+.pm-tg-h { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.pm-tg-h b { font-size: 14px; }
+.pm-tg-h span { font-size: 12.5px; color: var(--mut); }
+.pm-task b { font-size: 14.5px; }
+.pm-task .pm-foot span[role="status"] { min-width: 0; }
+.pm-later { display: grid; gap: 8px; }
+.pm-later b { font-size: 13px; color: var(--mut); }
+.pm-later .pm-row { justify-content: flex-start; }
+.pm-later .pm-chip { white-space: normal; height: auto; min-height: 30px; text-align: left; }
 .pm-dt { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; align-items: start; }
 @media (max-width: 860px) { .pm-dt { grid-template-columns: 1fr; } }
 .pm-main, .pm-aside { display: grid; gap: 12px; min-width: 0; }
