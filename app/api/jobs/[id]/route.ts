@@ -6,6 +6,8 @@ import { writeCompanyReport, writeReports } from "@/core/reports";
 import { saveGoalReadings } from "@/core/goal-readings";
 import { readReadingPayload } from "@/core/goal-reading-rules";
 import { claimJob, finishJob, type Job } from "@/core/jobs";
+import { readPrivacyPayload } from "@/core/shopify-webhook-rules";
+import { runPrivacy } from "@/core/shopify-privacy";
 import { cronAuthorized } from "@/core/runs";
 import { withOrg } from "@/core/tenancy";
 import { traced } from "@/core/trace";
@@ -51,6 +53,13 @@ async function doJob(origin: string, job: Job): Promise<void> {
       // today's reading of every active goal (overview slice 4): measured in code, one row per goal
       if (!readReadingPayload(job.payload)) return await finishJob(job.id, { failed: true, outcome: "Bad goal reading payload." });
       const res = await saveGoalReadings();
+      return await finishJob(job.id, { failed: !res.ok, outcome: res.text });
+    }
+    if (job.kind === "shopify_privacy") {
+      // one of Shopify's privacy requests for a store of this business (one-click Shopify connect slice 2): ids only
+      const p = readPrivacyPayload(job.payload);
+      if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad Shopify privacy payload." });
+      const res = await runPrivacy(p);
       return await finishJob(job.id, { failed: !res.ok, outcome: res.text });
     }
     if (job.kind !== "chain_step") return await finishJob(job.id, { failed: true, outcome: `Unknown kind ${job.kind}.` });

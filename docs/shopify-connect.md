@@ -59,14 +59,35 @@ Until then only development stores can install it, by opening the install link o
 ### Settings in Vercel
 
 `SHOPIFY_APP_CLIENT_ID`, `SHOPIFY_APP_SECRET` (the app's client id and secret, Dev Dashboard), `SHOPIFY_APP_PUBLIC`.
-In the app's version: App URL `https://<domain>/shopify/install`, redirect URL `https://<domain>/shopify/callback`.
+In the app's version: App URL `https://<domain>/shopify/install`, redirect URL `https://<domain>/shopify/callback`,
+webhooks (`app/uninstalled`) and the compliance webhooks at `https://<domain>/api/shopify/webhooks`.
+
+## App webhooks and privacy (slice 2)
+
+One address for every store, `/api/shopify/webhooks`, set on the app's version (webhooks and the compliance URL).
+Shopify signs the raw body with `SHOPIFY_APP_SECRET` (HMAC-SHA256, base64, `X-Shopify-Hmac-Sha256`); a bad signature
+is a 401 and nothing is read or kept. `core/shopify-webhook-rules.ts` reads only the store and Shopify's numeric ids,
+never an email, phone or address. `org_for_shop(shop)` (a database function, service role only, `docs/tenancy.md`)
+returns the one business with that store connected through the app, or nothing; a store no business has is a 200
+that does nothing.
+
+- `app/uninstalled`: the tokens are forgotten and the connection pauses ("uninstalled from <store>"). The row keeps
+  the store's name so the later `shop/redact` still finds the business.
+- `customers/data_request`: a job counts the business's records that mention the customer or their orders (cards,
+  store actions, run summaries, steps, outputs, Shopify live events) and emails the counts to the owner
+  (`integrations/email.ts`). It fails, and shows on the job, if there is no owner email.
+- `customers/redact`: a job replaces those ids (as gid or bare number, whole numbers only) with `[redacted]` in the
+  same tables, only in that business (`shopify_redact()`; JSON is rewritten value by value so it stays JSON).
+- `shop/redact` (two days after an uninstall): a job deletes the connection row, the business's Shopify live events and
+  the store and client id on Settings. Run logs stay; they hold ids only, and `customers/redact` scrubs a customer's.
+
+The scheduler also renews a dormant store's refresh token (`refreshDormantShopify`): under 30 days left, or 60 days
+since the last refresh when Shopify didn't say how long it lasts.
 
 ### Not yet
 
-- Slice 2: app webhooks (`app/uninstalled`, the three compliance topics) and a daily refresh for stores that
-  haven't been used, so a refresh token never reaches its 90 days.
 - Slice 3: write scopes asked for on Shopify's screen when an approver turns on a store action.
 - Slice 4: installs that start on Shopify from someone not signed in, and a small page inside Shopify admin.
   Waits on Shopify's answer about listing the app free while billing stays outside Shopify (App Store requirement 1.2).
 
-Tested by `npm run check:shopify-oauth` and `npm run check:shopify-connect`.
+Tested by `npm run check:shopify-oauth`, `npm run check:shopify-connect` and `npm run check:shopify-webhooks`.

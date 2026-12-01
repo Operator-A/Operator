@@ -237,6 +237,12 @@ request that runs it as the job's org. One scheduler serves every org.
   chains whose time came (`chain_fires`, unchanged), marks failed the jobs claimed more than 6
   minutes ago that never finished (not retried: a run may have half happened), and kicks the jobs
   that are due (a waiting step whose time came, or one whose kick was lost).
+- **Shopify app webhooks** (one-click Shopify connect slice 2, `docs/shopify-connect.md`): the one other lookup
+  across orgs. `/api/shopify/webhooks` gets one address for every store, so after Shopify's signature checks out it
+  asks `org_for_shop(shop)` (`orgForShop` in `core/db.ts`, service role only) which business has that store connected
+  through OPERATOR's Shopify app. It returns only an org id, and only when exactly one business does; the work then
+  runs as that org through `withOrg`. A privacy job redacts through `shopify_redact()`, always with the org the job
+  runs as (`orgId()`), and touches only that org's rows.
 - **Unchanged**: the Run button and Try still run inline; chains still never turn an agent on; the
   agent route now refuses `trigger=chain`, so steps run only as jobs.
 - **`npm run check:jobs`** checks the payload rules (only a chain's own fields survive), the dedupe
