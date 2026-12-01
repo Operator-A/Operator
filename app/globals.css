@@ -1994,3 +1994,20 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
   .ag.le-sheet { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 88vh; border-radius: 26px 26px 0 0; transform: none; }
   .le-cat { grid-template-columns: 1fr; }
 }
+
+/* Code work on the agent sheet (engineering isolation slice 2) */
+.ag .cw { border: 1px solid var(--bd); background: var(--card); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.ag .cw .fld { gap: 6px; }
+.ag .cw-sub { font-size: 12.5px; font-weight: 700; color: var(--ink2); }
+.ag .cw-seg { display: inline-grid; grid-template-columns: repeat(3, 44px); gap: 4px; padding: 4px; border-radius: 12px; background: var(--soft); align-self: flex-start; }
+.ag .cw-seg button { border: 0; background: none; height: 30px; border-radius: 9px; font: inherit; font-weight: 700; font-size: 13px; color: var(--mut); cursor: pointer; }
+.ag .cw-seg button.on { background: var(--gdark); color: var(--on-gdark); }
+.ag .cw-seg button:disabled { cursor: default; }
+.ag .cw-lock { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: 12px; background: var(--yel-soft); color: var(--yel-ink); font-size: 12.5px; line-height: 1.45; }
+.ag .cw-lock svg { flex: none; margin-top: 1px; }
+.ag .cw-how { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: inherit; text-decoration: underline; cursor: pointer; }
+.ag .cw-link { color: var(--report); font-weight: 600; }
+.ag .cw-steps { margin: 0; padding: 10px 12px 10px 30px; border-radius: 12px; background: var(--soft); font-size: 12.5px; line-height: 1.55; color: var(--ink2); animation: dpPop .3s both; }
+.ag .cw-tell { border-top: 1px solid var(--bd); padding-top: 10px; }
+.ag .cw-tell summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--report); }
+.ag .cw-tell ul { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--ink2); line-height: 1.55; }

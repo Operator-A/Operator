@@ -14,9 +14,9 @@ import { when } from "@/dashboard/format";
 import { nextRuns, schedWords } from "@/dashboard/schedule";
 import { BUDGET_CEILING, RUN_LIMITS, specLooser, versionStarts, type AgentSpec } from "@/core/agent-spec";
 import { readStored, startsWords } from "@/core/draft-starts-rules";
-import { runsOn } from "@/core/claude-agents";
+import { codeWorkOf, runsOn } from "@/core/claude-agents";
 import { chainHref, newChainHref } from "@/dashboard/chain-rules";
-import { routineState, type RoutineState } from "@/integrations/mcp";
+import { githubTurnedOn, routineState, type RoutineState } from "@/integrations/mcp";
 import { CONNECTIONS } from "@/dashboard/connections";
 import { agentHref } from "@/dashboard/dept-rules";
 import { canGroups, chainsOf, fillQuery, headRows, upTo, type CanChoice, type CanGroup, type HandChain, type HeadRow, type UpTo } from "@/dashboard/handoff-rules";
@@ -64,10 +64,13 @@ export interface SheetData {
   reports: SheetChoice[];
   limits: { maxSteps: { min: number; max: number }; maxCostUsd: { min: number; max: number } };
   /** An agent that runs in Claude (docs/live-events.md, slice 2): its routine (the sheet draws the line to paste from its name). */
-  claude: { routine: RoutineState } | null;
+  claude: { routine: RoutineState; code: CodeWorkView } | null;
 }
 
 const READ_KINDS = new Set(["read", "calculate"]);
+
+/** Code work (engineering isolation slice 2): the agent's repo and limit, and the repos turned on for GitHub to pick from. */
+export interface CodeWorkView { repo: string | null; maxOpen: number; repos: string[] }
 
 export async function agentSheet(id: string): Promise<SheetData | null> {
   if (!/^[a-z0-9_]{1,60}$/.test(id)) return null;
@@ -83,7 +86,10 @@ export async function agentSheet(id: string): Promise<SheetData | null> {
     runsOn(id),
   ]);
   const claude = where.on === "claude"
-    ? { routine: await routineState(id).catch(() => ({ connected: false, routine: null, paused: "Can’t be read right now.", connectedAt: null })) }
+    ? await Promise.all([
+      routineState(id).catch(() => ({ connected: false, routine: null, paused: "Can’t be read right now.", connectedAt: null })),
+      codeWorkOf(id), githubTurnedOn().catch(() => [] as string[]),
+    ]).then(([routine, code, repos]) => ({ routine, code: { ...code, repos } }))
     : null;
   const menu = builderMenu(roster.crew, undefined, custom, keys);
   const working = b?.draft ?? b?.active ?? null;

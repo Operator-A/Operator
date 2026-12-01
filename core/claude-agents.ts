@@ -7,7 +7,8 @@ import "server-only";
 import { db } from "@/core/db";
 import { env } from "@/core/env";
 import { loadSpec } from "@/core/agent-spec";
-import { fireRoutine, removeRoutine } from "@/integrations/mcp";
+import { fireRoutine, githubRepoWork, removeRoutine } from "@/integrations/mcp";
+import { atLimit, readCodeWork, UNREAD, workLines } from "@/core/code-work-rules";
 import { fireFits, fireNote, fireStart, finishable, FINISH, NO_RESULT, ROUTINE_CAPS, type RunsOn } from "@/core/routine-rules";
 import { readChainPayload, type ChainCtx } from "@/core/job-rules";
 import type { RunResult } from "@/core/runs";
@@ -24,6 +25,12 @@ export async function runsOn(agentId: string): Promise<{ on: RunsOn }> {
   const { data, error } = await db().from("agents").select("runs_on").eq("id", agentId).maybeSingle();
   if (error || !data) return { on: "operator" };
   return { on: data.runs_on === "claude" ? "claude" : "operator" };
+}
+
+/** An agent's code work (engineering isolation slice 2): its repo and open pull request limit. None before the migration. */
+export async function codeWorkOf(agentId: string): Promise<ReturnType<typeof readCodeWork>> {
+  const { data, error } = await db().from("agents").select("repo, max_open_prs").eq("id", agentId).maybeSingle();
+  return readCodeWork(error ? null : data);
 }
 
 /** Fires in the last hour, for this agent and for the whole business. */
@@ -48,13 +55,27 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
   if (!runId) return { status: "skipped", summary: "A linked agent runs only as a logged run." };
   const n = await firesLastHour(agentId);
   if (!fireFits(n.agent, n.org)) return { status: "skipped", summary: `Not fired: OPERATOR fires Claude routines at most ${ROUTINE_CAPS.perAgentHour} times an hour per agent and ${ROUTINE_CAPS.perOrgHour} per business.` };
-  const [{ data: run }, spec, { data: agent }] = await Promise.all([
+  const [{ data: run }, spec, { data: agent }, code] = await Promise.all([
     db().from("agent_runs").select("trigger").eq("id", runId).maybeSingle(),
     loadSpec(agentId),
     db().from("agents").select("name").eq("id", agentId).maybeSingle(),
+    codeWorkOf(agentId),
   ]);
+  const agentName = (agent?.name as string | undefined) ?? spec?.spec.name ?? agentId;
+  // code work: the agent's open pull requests are counted first; at its limit the run doesn't start. If GitHub
+  // can't be read the run fires anyway, told so (decided 2026-11-28); a repo turned off gets no work lines.
+  let work: string[] | null = null;
+  let unread = false;
+  if (code.repo) {
+    const read = await githubRepoWork(code.repo);
+    if ("base" in read) {
+      const full = atLimit(agentName, read.open, agentId, code.maxOpen);
+      if (full) return { status: "skipped", summary: full };
+    }
+    if (!("off" in read)) { work = workLines(code.repo, agentId, runId, read); unread = "problem" in read; }
+  }
   const text = fireNote({
-    agentName: (agent?.name as string | undefined) ?? spec?.spec.name ?? agentId, agentId, runId,
+    agentName, agentId, runId, work,
     start: fireStart(String(run?.trigger ?? "cron"), handoff?.kind),
     job: spec?.spec.directive || spec?.spec.mandate || "Do the job you were set up for.",
     handoff: handoff ? { from: handoff.from, summary: handoff.summary, metrics: handoff.metrics } : null,
@@ -68,7 +89,7 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
   const session: ClaudeSession = { id: got.session.id, url: got.session.url, fired_at: new Date().toISOString(), finished_at: null, result: null, status: null, ...(chain ? { chain } : {}) };
   const { error } = await db().from("agent_runs").update({ claude_session: session }).eq("id", runId);
   if (error) console.error("[claude-agents] session", error.message);
-  return { status: "ok", summary: `[Claude] Started in Claude: ${got.session.url}. Its result shows here when the session calls finish_run.${chain ? " The chain goes on once it does." : ""}` };
+  return { status: "ok", summary: `[Claude] Started in Claude: ${got.session.url}. Its result shows here when the session calls finish_run.${chain ? " The chain goes on once it does." : ""}${unread ? ` ${UNREAD}` : ""}` };
 }
 
 /**

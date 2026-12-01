@@ -106,7 +106,10 @@ shipping and refund confirmations.
   asks only for the routine's trigger id and key and grants it nothing; the routine's connectors are set in Claude
   and OPERATOR doesn't list them. What the session does with them is outside
   OPERATOR's gateway, and the agent's sheet says so; the session is asked to send anything outward through
-  `propose`.
+  `propose`. An approver may give such an agent one repo turned on for GitHub (`docs/engineering.md`): each run is
+  told its own branch (`operator/<agent id>/<run>`), at most one pull request and never to push to the default branch,
+  merge or force push; at its open pull request limit (`max_open_prs`, start 1, at most 3) a run doesn't start.
+  OPERATOR itself pushes, opens and merges nothing; branch protection in GitHub is the lock.
 - Every integration is an MCP server with a profile. A built-in server's profile is in
   `core/mcp-rules.ts`: its sign-in kind, the exact scopes asked for, its read tools, report tools
   and write tools, each named in code; a tool it adds later does nothing until a pull request names
