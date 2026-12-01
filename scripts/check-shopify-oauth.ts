@@ -1,12 +1,15 @@
 // Sign in with Shopify (one-click Shopify connect, slice 1, docs/shopify-connect.md): `npm run check:shopify-oauth`.
 // No network, no database: the pure rules (Shopify's signature, the store, the permission page, the token
 // replies, the grant held to the Shopify profile, the one-call key) plus static checks on the wiring.
+// Slice 3: the write scopes each store action needs, what the permission page asks for, the change held back until
+// Shopify allows it, the way back into OPERATOR only, and every place an action is turned on checking it.
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   APP_READ_SCOPES, INSTALL_MAX_AGE_S, appKey, appNeedsRefresh, appTokensOf, authorizeUrl, checkShopifySigned, grantProblem, hmacOk, parseAppKey,
   refreshDueSoon, signedMessage, validShop,
+  TOOL_SCOPES, allowHref, grantedWrites, missingWrites, safeBack, scopeGapWords, scopeGaps, scopesToAsk,
 } from "../core/shopify-oauth-rules";
 import { shopifyKeyKind } from "../core/shopify-rules";
 import { SHOPIFY_WRITE_SCOPES } from "../core/shopify-actions";
@@ -95,7 +98,6 @@ assert.match(grantProblem(["read_orders"], APP_READ_SCOPES) ?? "", /didn't grant
 const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 const mcp = read("integrations/mcp.ts");
 assert.match(mcp, /shopify: \{ server: shopifyServer, looksRight: \(k\) => \{ const kind = shopifyKeyKind\(k\); return kind === "token" \|\| kind === "secret"; \}/, "an app key can't be pasted");
-assert.match(mcp, /grantProblem\(tokens\.scopes, APP_READ_SCOPES\)/, "the grant is checked before it is kept");
 assert.match(mcp, /checkShopifyApp\(appKey\(p\.shop, tokens\.accessToken\), p\.shop\)/, "the store and scopes are read back from Shopify before it is kept");
 assert.match(mcp, /signed\.shop !== p\.shop \|\| q\.get\("state"\) !== p\.state/, "state and store match the sign-in started here");
 assert.ok(!/shopifyAppSecret[^\n]*seal\(/.test(mcp) && !/kind: "shopify_app"[^\n]*(accessToken|refreshToken|shopifyAppSecret)/.test(mcp), "the pending cookie holds no token or secret");
@@ -113,5 +115,66 @@ assert.match(install, /shopifySignedShop\(q\)/, "a request naming a store must b
 assert.match(callback, /finishShopifyApp\(/);
 const env = read("core/env.ts");
 assert.match(env, /shopifyAppPublic: v\("SHOPIFY_APP_PUBLIC"\) === "1"/, "the button stays hidden until the app is approved");
+
+// ---- slice 3: write scopes when an action is turned on
+// every store action an approver may grant has its scopes, all inside the profile, and nothing else is listed
+const catalogSrc = read("core/tools/catalog.ts"), actionsSrc = read("core/shopify-actions.ts");
+const grantNames = [...catalogSrc.matchAll(/id: (SHOPIFY_[A-Z]+_GRANT), label/g)].map((m) => m[1]);
+assert.equal(grantNames.length, 6, "the catalog's six Shopify actions an approver grants");
+const storeActions = grantNames.map((n) => new RegExp(`export const ${n} = "([a-z_]+)"`).exec(actionsSrc)![1]).sort();
+assert.deepEqual(Object.keys(TOOL_SCOPES).sort(), storeActions, "TOOL_SCOPES names exactly the Shopify actions an approver grants");
+for (const [tool, need] of Object.entries(TOOL_SCOPES)) {
+  assert.ok(need.length > 0, tool);
+  for (const s of need) assert.ok((SHOPIFY_WRITE_SCOPES as readonly string[]).includes(s), `${tool}: ${s} is a profile write scope`);
+}
+assert.deepEqual(grantedWrites(["read_orders", "write_orders", "write_themes", "write_discounts"]), ["write_orders", "write_discounts"], "only the profile's writes count");
+assert.deepEqual(missingWrites("shopify_tag", ["write_orders"]), ["write_customers"], "tags need both an order's and a customer's scope");
+assert.deepEqual(missingWrites("shopify_tag", ["write_orders", "write_customers"]), []);
+assert.deepEqual(missingWrites("shopify_refund", []), ["write_orders"]);
+assert.deepEqual(missingWrites("shopify_open_orders", []), [], "a read needs no write scope");
+// the permission page: the reads, what was granted (nothing taken back) and the action's, never beyond the profile
+for (const tool of Object.keys(TOOL_SCOPES)) for (const had of [[], ["write_orders"], [...SHOPIFY_WRITE_SCOPES]]) {
+  const ask = scopesToAsk([...had, "write_themes"], tool);
+  for (const r of APP_READ_SCOPES) assert.ok(ask.includes(r), `${tool}: asks ${r}`);
+  for (const h of had) assert.ok(ask.includes(h), `${tool}: keeps ${h}`);
+  for (const n of TOOL_SCOPES[tool]) assert.ok(ask.includes(n), `${tool}: asks ${n}`);
+  assert.equal(new Set(ask).size, ask.length, "no scope twice");
+  assert.equal(grantProblem(ask, ask), null, `${tool}: what is asked is always inside the profile`);
+  assert.ok(!ask.includes("write_themes"), "a scope outside the profile is never asked for");
+}
+assert.throws(() => scopesToAsk([], "shopify_open_orders"), /isn't a store action/);
+assert.throws(() => scopesToAsk([], "mercury_attach"), /isn't a store action/);
+// Shopify must grant what the action asked for, or nothing is kept
+assert.match(grantProblem([...APP_READ_SCOPES, "write_orders"], scopesToAsk([], "shopify_tag")) ?? "", /didn't grant write_customers/);
+// the change held back: only actions newly turned on, only for a store connected through the app
+assert.deepEqual(scopeGaps([], ["shopify_tag", "shopify_open_orders"], ["write_orders"]), [{ tool: "shopify_tag", scopes: ["write_customers"] }]);
+assert.deepEqual(scopeGaps(["shopify_tag"], ["shopify_tag"], []), [], "an action already on isn't held back by an unrelated save");
+assert.deepEqual(scopeGaps([], ["shopify_tag", "shopify_stock"], null), [], "a pasted key's scopes are checked on each call instead");
+assert.deepEqual(scopeGaps([], ["shopify_stock"], ["write_inventory"]), []);
+assert.equal(scopeGapWords([], (t) => t), null);
+assert.match(scopeGapWords([{ tool: "shopify_stock", scopes: ["write_inventory"] }], () => "Set a stock count") ?? "", /^Set a stock count needs Shopify to allow write_inventory first\. Tap its switch/);
+// the way back: a path in OPERATOR only
+for (const ok of ["/dept/ops?tab=agents&agent=morgan&edit=1", "/connections?c=shopify", "/"]) assert.equal(safeBack(ok), ok, ok);
+for (const bad of ["https://evil.com", "//evil.com", "/\\evil.com", "javascript:alert(1)", "dept/x", "/a b", "/x\nSet-Cookie:", 3, null, `/${"a".repeat(400)}`]) assert.equal(safeBack(bad), null, String(bad));
+assert.equal(allowHref("shopify_tag", "//evil.com"), "/shopify/install?tool=shopify_tag&back=%2F");
+assert.equal(allowHref("shopify_tag", "/dept/ops?tab=agents&agent=a"), "/shopify/install?tool=shopify_tag&back=%2Fdept%2Fops%3Ftab%3Dagents%26agent%3Da");
+
+// ---- slice 3 wiring
+assert.match(install, /startShopifyScopes\(tool, redirectUri, backPath\)/, "a store action's page goes through startShopifyScopes");
+assert.match(install, /const backPath = tool \? safeBack\(q\.get\("back"\)\) : null/, "the way back is checked before it is used");
+assert.match(callback, /if \(done\.back\) back = new URL\(done\.back, req\.url\)/);
+assert.match(mcp, /back: safeBack\(o\.back\)/, "the sealed cookie carries a checked path");
+assert.match(mcp, /return \{ shop: p\.shop, name: who\.name, back: safeBack\(p\.back\) \}/, "and it is checked again on the way back");
+assert.match(mcp, /grantProblem\(tokens\.scopes, p\.scopes \?\? APP_READ_SCOPES\)/, "Shopify must grant what was asked, read scopes by default");
+assert.match(mcp, /writes: writes\.join\(","\)/, "the granted writes ride on the connection row");
+assert.match(mcp, /if \(!r\?\.secret \|\| r\.paused_at \|\| st\.via !== "app"/, "only a live app sign-in counts as granting anything");
+const actions = read("dashboard/actions.ts"), proposalActions = read("dashboard/proposalActions.ts");
+assert.match(actions, /export async function saveSpec[\s\S]*?shopifyScopeProblem\(base\?\.spec\.tools \?\? \[\], got\.spec\.tools, toolLabel\)[\s\S]*?saveSpecVersion\(/, "a draft that turns on a store action Shopify hasn't allowed isn't saved");
+assert.match(actions, /export async function goLive[\s\S]*?shopifyScopeProblem\(now\?\.spec\.tools \?\? \[\], target\.spec\.tools, toolLabel\)[\s\S]*?activateSpecVersion\(/, "nor put live");
+assert.match(actions, /export async function createAgentByHand[\s\S]*?shopifyScopeProblem\(\[\], f\.tools, toolLabel\)[\s\S]*?createBuiltAgent\(/, "nor given to a new agent");
+assert.match(proposalActions, /export async function hireInChat[\s\S]*?shopifyScopeProblem\(\[\], asked,[\s\S]*?acceptProposal\(/, "nor to a hire");
+for (const f of ["dashboard/agentSheet.ts", "dashboard/hireCards.ts"]) assert.match(read(f), /missingWrites\(/, `${f}: shows which actions Shopify hasn't allowed`);
+const server = read("integrations/shopify-server.ts");
+assert.match(server, /shopifyKeyKind\(key\) === "app"\n  \? `Shopify hasn't allowed \$\{need\} for OPERATOR yet/, "an app-connected store is told to allow it from the switch, not the Dev Dashboard");
 
 console.log("check:shopify-oauth ok");

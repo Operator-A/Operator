@@ -8,7 +8,10 @@
 // doesn't name is refused (scopesBeyond), the same rule a pasted key is held to.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { scopesBeyond } from "@/core/shopify-rules";
-import { SHOPIFY_WRITE_SCOPES } from "@/core/shopify-actions";
+import {
+  DISCOUNT_SCOPE, SHIP_SCOPE, SHOPIFY_COPY_GRANT, SHOPIFY_DISCOUNT_GRANT, SHOPIFY_REFUND_GRANT, SHOPIFY_SHIP_GRANT, SHOPIFY_STOCK_GRANT,
+  SHOPIFY_TAGS_GRANT, SHOPIFY_WRITE_SCOPES,
+} from "@/core/shopify-actions";
 
 /** What the install asks for: the reads OPERATOR's fixed Shopify queries need, nothing that changes the store. */
 export const APP_READ_SCOPES = [
@@ -106,4 +109,59 @@ export const appKey = (shop: string, accessToken: string) => `app:${shop}:${acce
 export function parseAppKey(key: string): { shop: string; token: string } | null {
   const m = /^app:([a-z0-9][a-z0-9-]{0,60}\.myshopify\.com):([A-Za-z0-9_-]{16,300})$/.exec(key);
   return m ? { shop: m[1], token: m[2] } : null;
+}
+
+// ---- Write scopes when an action is turned on (slice 3, docs/shopify-connect.md). The install asks for reads only;
+// the first time an action that needs a write scope is turned on for a store connected through the app, the owner
+// goes back through Shopify's permission page for that scope. Shopify's page is the confirm; the action still has to
+// be turned on by an approver's tap afterwards, and stays off until Shopify has granted the scope.
+
+/** The write scopes each store action an approver grants (its id on the agent sheet) needs, all from the profile. Tags need both: an order's or a customer's. */
+export const TOOL_SCOPES: Readonly<Record<string, readonly (typeof SHOPIFY_WRITE_SCOPES)[number][]>> = {
+  [SHOPIFY_TAGS_GRANT]: ["write_orders", "write_customers"],
+  [SHOPIFY_STOCK_GRANT]: ["write_inventory"],
+  [SHOPIFY_COPY_GRANT]: ["write_products"],
+  [SHOPIFY_SHIP_GRANT]: [SHIP_SCOPE],
+  [SHOPIFY_DISCOUNT_GRANT]: [DISCOUNT_SCOPE],
+  [SHOPIFY_REFUND_GRANT]: ["write_orders"],
+};
+
+/** The profile's write scopes in a grant (anything else was refused when it was kept). */
+export const grantedWrites = (scopes: readonly string[]): string[] => SHOPIFY_WRITE_SCOPES.filter((s) => scopes.includes(s));
+
+/** What a store connected through the app still lacks for this action; empty when it has it all or isn't a store action. */
+export const missingWrites = (tool: string, writes: readonly string[]): string[] => (TOOL_SCOPES[tool] ?? []).filter((s) => !writes.includes(s));
+
+/**
+ * What the permission page asks for when an action needs more: the reads, the writes the store already granted (so
+ * nothing is taken back) and the action's. Always inside the profile; throws for anything that isn't a store action.
+ */
+export function scopesToAsk(writes: readonly string[], tool: string): string[] {
+  const need = TOOL_SCOPES[tool];
+  if (!need) throw new Error("that isn't a store action");
+  return [...new Set([...APP_READ_SCOPES, ...grantedWrites(writes), ...need])];
+}
+
+/**
+ * The store actions a change turns on that Shopify hasn't granted yet: tools in `next` and not in `before`, each with the
+ * scopes it lacks. `writes` is null when the store isn't connected through the app (a pasted key's scopes are its app's
+ * own, checked on each call), and then nothing is held back here.
+ */
+export function scopeGaps(before: readonly string[], next: readonly string[], writes: readonly string[] | null): { tool: string; scopes: string[] }[] {
+  if (!writes) return [];
+  const had = new Set(before);
+  return next.filter((t) => !had.has(t)).map((tool) => ({ tool, scopes: missingWrites(tool, writes) })).filter((g) => g.scopes.length > 0);
+}
+
+/** Where the owner goes back to after Shopify's page: a path in OPERATOR only, never another site. */
+export const safeBack = (p: unknown): string | null => typeof p === "string" && /^\/(?![/\\])[A-Za-z0-9/_\-?=&%.]{0,300}$/.test(p) ? p : null;
+
+/** OPERATOR's own link that sends the owner to Shopify's page for one action's scopes, then back. */
+export const allowHref = (tool: string, back: string) => `/shopify/install?tool=${encodeURIComponent(tool)}&back=${encodeURIComponent(safeBack(back) ?? "/")}`;
+
+/** Why a change is refused while Shopify hasn't allowed its store actions; null when nothing is held back. */
+export function scopeGapWords(gaps: readonly { tool: string; scopes: readonly string[] }[], label: (tool: string) => string): string | null {
+  if (!gaps.length) return null;
+  const scopes = [...new Set(gaps.flatMap((g) => g.scopes))];
+  return `${gaps.map((g) => label(g.tool)).join(", ")} ${gaps.length === 1 ? "needs" : "need"} Shopify to allow ${scopes.join(", ")} first. Tap ${gaps.length === 1 ? "its switch" : "each switch"} to open Shopify, then turn ${gaps.length === 1 ? "it" : "them"} on`;
 }

@@ -7,7 +7,9 @@
 import { dayRuns, dayWords, type Days } from "@/core/flow-rules";
 import { usd, type MonthCost } from "@/core/cost-rules";
 
-export interface HireChoice { id: string; label: string; ready: boolean; why?: string }
+export interface HireChoice { id: string; label: string; ready: boolean; why?: string;
+  /** A store action Shopify hasn't allowed yet (one-click Shopify connect, slice 3): OPERATOR's link to Shopify's page for it. */
+  allow?: string }
 export type HireStage =
   /** a hire waiting for the owner's yes */
   | "proposed"

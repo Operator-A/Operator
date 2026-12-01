@@ -13,7 +13,8 @@ import { builderMenu, builderModelKeys, customMenuFor, lastTry } from "@/dashboa
 import type { Roster } from "@/dashboard/data";
 import { deptAgentIds, sheetHref } from "@/dashboard/dept-rules";
 import { hireCostLine, hireRuns, hireStage, hireWhenWords, linkedCostLine, LINKED_READS, linkedStep, newAgent, type HireCardView, type HireChoice, type LinkedCard } from "@/dashboard/hire-rules";
-import { routineState } from "@/integrations/mcp";
+import { routineState, shopifyAppGrant } from "@/integrations/mcp";
+import { allowHref, missingWrites } from "@/core/shopify-oauth-rules";
 import { schedWords } from "@/dashboard/schedule";
 
 const label = (id: string) => TOOLS[id]?.label ?? id;
@@ -37,13 +38,13 @@ export async function deptHires(deptId: string, roster: Roster): Promise<{ cards
   const dept = chart.departments.find((d) => d.id === deptId);
   if (!dept) return { cards: [], fresh: new Set() };
   const seated = deptAgentIds(chart, deptId).filter((a) => roster.byId[a] && !roster.agents[a]?.enabled);
-  const [props, defs, books, where, custom, keys, bill] = await Promise.all([
+  const [props, defs, books, where, custom, keys, bill, shopify] = await Promise.all([
     db().from("proposals").select("id, from_agent, payload, created_at, source").eq("state", "pending").eq("kind", "hire").eq("department_id", deptId).order("created_at").limit(10),
     seated.length ? db().from("agent_defs").select("agent_id, version, spec, created_by, created_at").eq("active", true).in("agent_id", seated) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     seated.length ? db().from("agent_playbooks").select("agent_id").eq("status", "approved").in("agent_id", seated) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     // agents that run in Claude (live events slice 2): no try here, their routine instead
     seated.length ? db().from("agents").select("id, runs_on").in("id", seated) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
-    customMenuFor(), builderModelKeys(), billing(),
+    customMenuFor(), builderModelKeys(), billing(), shopifyAppGrant().catch(() => null),
   ]);
   const menu = builderMenu(roster.crew, undefined, custom, keys);
   const tool = new Map(menu.tools.map((t) => [t.id, t]));
@@ -52,6 +53,8 @@ export async function deptHires(deptId: string, roster: Roster): Promise<{ cards
   const headName = headSeat?.holder === "agent" && headSeat.agentId ? roster.byId[headSeat.agentId]?.name ?? headSeat.title : headSeat?.holder === "owner" ? "You" : null;
   const choice = (id: string): HireChoice => {
     const t = tool.get(id);
+    // a store connected through OPERATOR's Shopify app grants write scopes one action at a time (Shopify connect slice 3)
+    if (t?.connected && shopify && missingWrites(id, shopify.writes).length) return { id, label: label(id), ready: false, why: "Allow it in Shopify first", allow: allowHref(id, `/dept/${encodeURIComponent(deptId)}`) };
     return { id, label: label(id), ready: !!t?.connected, why: t?.connected ? undefined : "Not connected" };
   };
 

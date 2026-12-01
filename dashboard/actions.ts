@@ -32,7 +32,7 @@ import { chainInFlow } from "@/core/chain-save";
 import { dropChainDraft, getChainDraft } from "@/core/chain-drafts";
 import { draftStale } from "@/core/chain-draft-rules";
 import { imageMaxUsd, imageModel, SIZE_LABEL } from "@/core/image-rules";
-import { githubTurnedOn, modelKeysReady, removeRoutine, routineState, saveRoutine } from "@/integrations/mcp";
+import { githubTurnedOn, modelKeysReady, removeRoutine, routineState, saveRoutine, shopifyScopeProblem } from "@/integrations/mcp";
 import { checkCodeWork } from "@/core/code-work-rules";
 import { markLinked, moveIntoOperator as moveAgentIntoOperator, runsOn } from "@/core/claude-agents";
 import { readRunsOn, switchConfirm, switchKind } from "./runs-on-rules";
@@ -721,6 +721,9 @@ async function modelGone(spec: AgentSpec): Promise<string[]> {
   return modelReady(spec.model, keys) ? [] : [`${modelDef(spec.model)?.label ?? spec.model} needs its provider’s key on Connections > Other models`];
 }
 
+/** An action's name for the owner. */
+const toolLabel = (id: string) => CATALOG[id]?.label ?? id;
+
 /** A draft from the builder, checked against code and, for tools from servers you added, against what is turned on. Problems refuse it; nothing is clamped. */
 async function checkedDraft(draft: unknown, agentId: string): Promise<{ spec: AgentSpec } | { error: string }> {
   const { spec, problems } = readSpec(draft, agentId);
@@ -739,6 +742,9 @@ export async function saveSpec(agentId: string, draft: unknown, note: string): P
     const versions = await listSpecVersions(agentId);
     const base = draftOf(versions) ?? versions.find((v) => v.active);
     if (base && JSON.stringify(base.spec) === JSON.stringify(got.spec)) return { ok: false, text: `Nothing changed from v${base.version}.` };
+    // a store action turned on that Shopify hasn't allowed yet (Shopify connect slice 3)
+    const gap = await shopifyScopeProblem(base?.spec.tools ?? [], got.spec.tools, toolLabel);
+    if (gap) return { ok: false, text: `Not saved. ${gap}.` };
     const v = await saveSpecVersion(agentId, got.spec, why, me.email);
     revalidatePath("/", "layout");
     await audit(me, "save_spec", agentId, { version: v });
@@ -848,6 +854,8 @@ export async function goLive(agentId: string, version: number, keep: number[] | 
       const names = Object.fromEntries(Object.values(roster.byId).map((a) => [a.id, a.name]));
       plan = { flow: r.flow, changed: JSON.stringify(r.flow) !== JSON.stringify(fl.flow), manual: r.manual, was: fl.version, lines: startsWords(starts, names) };
     }
+    const gap = target.active ? null : await shopifyScopeProblem(now?.spec.tools ?? [], target.spec.tools, toolLabel);
+    if (gap) return { ok: false, text: `Go live is locked: ${gap}.` };
     const looser = target.active ? [] : specLooser(now?.spec ?? null, target.spec);
     const asks = [...looser, ...(plan?.lines ?? [])];
     if (asks.length && !confirmed) return { ok: false, text: `Confirm first: ${asks.join("; ")}.` };
@@ -1027,6 +1035,8 @@ export async function createAgentByHand(raw: unknown, tryIt = false): Promise<Ac
   const f = read.form;
   const closed = closedActions(f.tools, (id) => (CATALOG[id]?.kind === "action" ? (CATALOG[id].agents === "granted" ? "granted" : CATALOG[id].agents ?? null) : undefined));
   if (closed.length) return { ok: false, text: `Not created. ${closed.map((id) => CATALOG[id]?.label ?? id).join(", ")} can’t be given to a new agent here.` };
+  const gap = await shopifyScopeProblem([], f.tools, toolLabel).catch((e) => `Shopify can’t be read right now (${e instanceof Error ? e.message : String(e)})`);
+  if (gap) return { ok: false, text: `Not created. ${gap}.` };
   const linked = f.runsOn.on === "claude";
   if (tryIt && linked) return { ok: false, text: "An agent that runs in Claude tries once after its routine is connected. Press Create." };
   if (tryIt && !controlsOn()) return { ok: false, text: `${CONTROLS_OFF} A try makes real model calls. Press Create instead.` };

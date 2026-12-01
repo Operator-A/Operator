@@ -84,10 +84,31 @@ that does nothing.
 The scheduler also renews a dormant store's refresh token (`refreshDormantShopify`): under 30 days left, or 60 days
 since the last refresh when Shopify didn't say how long it lasts.
 
-### Not yet
+## Write scopes when an action is turned on (slice 3)
 
-- Slice 3: write scopes asked for on Shopify's screen when an approver turns on a store action.
+The install asks for read scopes only. Each store action an approver grants needs its own write scopes
+(`TOOL_SCOPES` in `core/shopify-oauth-rules.ts`: tags need `write_orders` and `write_customers`, stock
+`write_inventory`, product copy `write_products`, shipping `write_merchant_managed_fulfillment_orders`, discounts
+`write_discounts`, refunds `write_orders`), all from the Shopify profile. The write scopes Shopify granted ride on the
+connection row (`settings.writes`, not secret), read by `shopifyAppGrant()` in `integrations/mcp.ts`.
+
+- On the agent sheet's Can do, the New agent sheet and a hire card, a store action Shopify hasn't allowed yet shows
+  "Allow it in Shopify" instead of a switch. It links to `/shopify/install?tool=<action>&back=<page>`.
+- That route (owners only) sends the owner to Shopify's permission page for the store connected through the app,
+  asking for the reads, the writes already granted (so nothing is taken back) and the action's (`scopesToAsk`). It
+  never asks beyond the profile. Shopify's page is the confirm.
+- `/shopify/callback` checks Shopify granted everything it asked for (`grantProblem`), keeps the new tokens and the
+  granted writes, and goes back to that page (`safeBack`: a path in OPERATOR only). The action is still off: the
+  owner turns it on with its switch, as before.
+- Saving a draft, Go live, creating an agent by hand and hiring from a card each refuse a store action newly turned on
+  that Shopify hasn't allowed (`shopifyScopeProblem`). An action already on isn't held back by an unrelated save.
+- A store connected with a pasted key keeps its own app's scopes, checked on each call; when one is missing the
+  action's error says where to add it (Dev Dashboard). For a store connected through the app the error says to allow
+  it from the action's switch.
+
+## Not yet
+
 - Slice 4: installs that start on Shopify from someone not signed in, and a small page inside Shopify admin.
   Waits on Shopify's answer about listing the app free while billing stays outside Shopify (App Store requirement 1.2).
 
-Tested by `npm run check:shopify-oauth`, `npm run check:shopify-connect` and `npm run check:shopify-webhooks`.
+Tested by `npm run check:shopify-oauth` (slices 1 and 3), `npm run check:shopify-connect` and `npm run check:shopify-webhooks`.

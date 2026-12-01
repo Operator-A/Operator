@@ -8,6 +8,8 @@ import { withActor } from "@/core/actor";
 import { acceptProposal, declineProposal, getProposal, type Proposal } from "@/core/proposals";
 import { setAgentTime, setBuiltBudget, type ActionResult } from "./actions";
 import { asRole } from "./data";
+import { TOOLS } from "@/core/tools/catalog";
+import { shopifyScopeProblem } from "@/integrations/mcp";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail = (e: unknown): ActionResult => ({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -76,6 +78,9 @@ export async function hireInChat(id: string, grants: string[]): Promise<ActionRe
   const p = pr.payload;
   const asked = (Array.isArray(grants) ? grants : []).map(String).filter((g) => (p.can ?? []).includes(g));
   try {
+    // a store action Shopify hasn't allowed yet (Shopify connect slice 3)
+    const gap = await shopifyScopeProblem([], asked, (t) => TOOLS[t]?.label ?? t);
+    if (gap) return { ok: false, text: `Not hired yet. ${gap}.` };
     const r = await acceptProposal(id, { grants: asked });
     await audit(me, "accept_proposal", id, { via: "dept_chat", grants: asked });
     let when = "";
