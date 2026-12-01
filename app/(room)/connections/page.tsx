@@ -27,7 +27,9 @@ import { MCP_SERVERS, type McpId } from "@/core/mcp-rules";
 import { MCP_MISSING, getCustomServer, githubView, listCustomServers, mcpLog, mcpStatus, vaultState, type GitHubView, type McpLogRow, type McpStatus, type VaultState } from "@/integrations/mcp";
 import { installUrl, slugOk } from "@/core/github-rules";
 import { AddServerCard, CustomDetail, CustomTiles, SignInLog } from "@/dashboard/components/CustomServers";
-import { GitHubDetail, VaultNote, Who } from "@/dashboard/components/connectionParts";
+import { ConnIcon, GitHubDetail, VaultNote, Who } from "@/dashboard/components/connectionParts";
+import { Mark } from "@/dashboard/components/mark";
+import { markOfMaker, markOfServer } from "@/core/connection-marks";
 import { serverOfToolId } from "@/core/custom-mcp-rules";
 import { knownServer } from "@/core/connector-rules";
 import { controlsOn } from "@/dashboard/session";
@@ -183,7 +185,7 @@ function Tile({ c, f, on }: { c: Connection; f: CrewFloor; on: boolean }) {
   return (
     <Link href={on ? "/connections" : `/connections?c=${c.id}`} scroll={false} className="card" style={{ gap: 10, padding: 16, textDecoration: "none", color: "var(--ink)", outline: on ? "2px solid var(--ink)" : undefined }}>
       <span className="row" style={{ gap: 10 }}>
-        <span style={{ width: 38, height: 38, borderRadius: 12, background: "var(--soft)", display: "grid", placeItems: "center", flex: "none" }}><Icon name={c.icon} size={17} /></span>
+        <ConnIcon c={c} />
         <span style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}><span style={{ fontSize: 15, fontWeight: 600 }}>{c.name}</span><span className="muted" style={{ fontSize: 12 }}>{c.sub}</span></span>
       </span>
       <span className="row" style={{ justifyContent: "space-between", gap: 8 }}><Status c={c} f={f} /><span className="muted" style={{ fontSize: 12 }}>{users ? `${users} agent${users === 1 ? "" : "s"}` : "Not used"}</span></span>
@@ -225,7 +227,7 @@ function Detail({ c, f, mcp, more, note, line }: { c: Connection; f: CrewFloor; 
   return (
     <div className="card" style={{ gap: 18 }}>
       <span className="row" style={{ gap: 12 }}>
-        <span style={{ width: 42, height: 42, borderRadius: 13, background: "var(--soft)", display: "grid", placeItems: "center", flex: "none" }}><Icon name={c.icon} /></span>
+        <ConnIcon c={c} />
         <span style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}><span style={{ fontSize: 19, fontWeight: 700 }}>{c.name}</span><span className="muted" style={{ fontSize: 12.5 }}>{c.sub}</span></span>
         <Status c={c} f={f} />
       </span>
@@ -234,7 +236,7 @@ function Detail({ c, f, mcp, more, note, line }: { c: Connection; f: CrewFloor; 
       {c.mcp && mcp && <McpPanel c={c} id={c.mcp} v={mcp} tz={f.tz} />}
       {more.map((m) => (
         <div key={m.id} style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 6, borderTop: "1px solid var(--bd)" }}>
-          <span style={{ fontSize: 15, fontWeight: 700 }}>{MCP_SERVERS[m.id].name}</span>
+          <span className="row" style={{ gap: 10 }}><Mark m={markOfServer(m.id)!} size="m" /><span style={{ fontSize: 15, fontWeight: 700 }}>{MCP_SERVERS[m.id].name}</span></span>
           <McpPanel c={c} id={m.id} v={m.v} tz={f.tz} />
         </div>
       ))}
@@ -361,7 +363,7 @@ async function ClaudeCard({ owner, query }: { owner: boolean; query: Readonly<Re
   return (
     <div className="card" id="claude" style={{ gap: state.gateway ? 12 : 10 }}>
       <span className="row" style={{ gap: 8, justifyContent: "space-between" }}>
-        <span className="row" style={{ gap: 8, fontSize: 15, fontWeight: 600 }}><Icon name="cpu" size={15} />Claude</span>
+        <span className="row" style={{ gap: 10, fontSize: 15, fontWeight: 600 }}><Mark m={markOfMaker("claude")!} size="m" />Claude</span>
         <span className="pill sm" style={{ background: ok ? "var(--mint-soft)" : "var(--red-soft)", color: ok ? "var(--mint-ink)" : "var(--red-ink)" }}>{pill}</span>
       </span>
       {state.gateway ? <>
@@ -430,7 +432,7 @@ async function GatewayCard({ owner }: { owner: boolean }) {
   return (
     <div className="card" id="gateway" style={{ gap: 12 }}>
       <span className="row" style={{ gap: 8, justifyContent: "space-between" }}>
-        <span className="row" style={{ gap: 8, fontSize: 15, fontWeight: 600 }}><Icon name="cpu" size={15} />AI Gateway</span>
+        <span className="row" style={{ gap: 10, fontSize: 15, fontWeight: 600 }}><Mark m={markOfMaker("gateway")!} size="m" />AI Gateway</span>
         <span className="pill sm" style={{ background: paused ? "var(--yel-soft)" : on ? "var(--mint-soft)" : "var(--soft)", color: paused ? "var(--yel-ink)" : on ? "var(--mint-ink)" : "var(--ink2)" }}>{paused ? "Paused" : on ? "Connected" : "No key"}</span>
       </span>
       <span className="ink2" style={{ fontSize: 12.5, lineHeight: 1.5 }}>
@@ -488,7 +490,7 @@ async function ModelKeysCard({ owner }: { owner: boolean }) {
         return (
           <div key={p.id} style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 8, borderTop: "1px solid var(--bd)" }}>
             <span className="row" style={{ gap: 8, justifyContent: "space-between" }}>
-              <span style={{ fontSize: 14, fontWeight: 600 }}>{p.name}</span>
+              <span className="row" style={{ gap: 10, fontSize: 14, fontWeight: 600 }}>{markOfMaker(p.id) && <Mark m={markOfMaker(p.id)!} size="m" />}{p.name}</span>
               <span className="pill sm" style={{ background: paused ? "var(--yel-soft)" : on ? "var(--mint-soft)" : "var(--soft)", color: paused ? "var(--yel-ink)" : on ? "var(--mint-ink)" : "var(--ink2)" }}>{paused ? "Paused" : on ? "Key saved" : "No key"}</span>
             </span>
             {paused && st?.lastError && <span className="ink2" style={{ fontSize: 12.5 }}>{st.lastError}</span>}
@@ -521,7 +523,7 @@ async function LiveEventsCard({ owner }: { owner: boolean }) {
         return (
           <div key={s.id} style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 8, borderTop: "1px solid var(--bd)" }}>
             <span className="row" style={{ gap: 8, justifyContent: "space-between" }}>
-              <span style={{ fontSize: 14, fontWeight: 600 }}>{s.name}</span>
+              <span className="row" style={{ gap: 10, fontSize: 14, fontWeight: 600 }}>{markOfServer(s.id) && <Mark m={markOfServer(s.id)!} size="m" />}{s.name}</span>
               <span className="pill sm" style={{ background: on ? "var(--mint-soft)" : "var(--soft)", color: on ? "var(--mint-ink)" : "var(--ink2)" }}>{on ? "Listening" : "Off"}</span>
             </span>
             {addr && <span style={{ fontSize: 12.5 }}>Hook address: <code style={{ wordBreak: "break-all" }}>{addr}</code></span>}
