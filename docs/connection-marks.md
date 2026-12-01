@@ -34,6 +34,12 @@ the marks a sheet shows (`dashboard/marks.ts`) and sends them as plain data: by 
 for the Runs on picker, and `event:<type>` or `approval:<action type>` for a chain's start. Server components, such as
 approval cards, call the lookups directly.
 
+Start, packs and follow-ups name tools by their tile (`core/tools-step-rules.ts`). `tileMarks` picks marks by tile id
+and `tileMarksByName` by tile name, for the Start page's Connect Shopify button, task Needs chips and first-run Connect
+pills, and for the Packs page's chips and each card's Uses row. A pack's own page carries each tool's mark on its row
+(`core/pack-card-rules.ts`). Server components such as follow-ups and the first job use `TileMark`. A goal's measure names
+the server its number is read from (`MeasureDef.source`), so the goal tile and page show that mark beside the source line.
+
 Overview's Needs you rows show no mark. Each row there counts drafts or names a failed run, so none is about one
 connection.
 
@@ -49,4 +55,4 @@ plain `MarkData`.
 The name always sits next to the mark, so the mark is hidden from screen readers.
 
 `npm run check:marks` checks that every server, tool, action type, event source, known server and model maker has a
-mark. It also checks that the paths are plain path data and that the files fetch nothing.
+mark, that every tool tile and goal measure finds one, and that Start, packs, follow-ups and goals draw them. It also checks that the paths are plain path data and that the files fetch nothing.

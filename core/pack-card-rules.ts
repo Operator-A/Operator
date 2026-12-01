@@ -1,6 +1,7 @@
 // What the Add a department sheet and the Fill from a pack sheet show (packs slice 3, to the approved mockup): each
 // pack's card, what it adds and the connections it reads, checked against this business's. Worked out from the pack
 // file in code, never by a model. Pure: no database, no network, so `npm run check:pack-install` can test it.
+import { markOfServer, type MarkData } from "@/core/connection-marks";
 import type { AgentPack, DepartmentPack } from "@/core/pack-rules";
 import { crewProblems, agentPackProblems } from "@/core/install-rules";
 import { mergePacks } from "@/core/pack-rules";
@@ -14,7 +15,9 @@ import { startWords } from "@/core/pack-install-rules";
 export interface Tag { text: string; tone: "" | "ok" | "warn" | "acc" }
 /** A line of what a pack adds: "**Iris**, Head of store analytics", "**Week in numbers** chain". */
 export interface Row { title: string; rest: string; sub: string; off?: string }
-export interface Conn { tile: ToolTileId; name: string; gives: string; connected: boolean; needed: boolean; sub: string }
+export interface Conn { tile: ToolTileId; name: string; gives: string; connected: boolean; needed: boolean; sub: string;
+  /** The tool's mark (connection icons slice 3), from the server it stands for; null for a tool not built yet. */
+  mark: MarkData | null }
 export interface DeptCard {
   id: string; name: string; about: string; letter: string; hue: string; tags: Tag[];
   /** Screen 2: the pack's own line, what it adds and the connections it reads. */
@@ -40,7 +43,7 @@ function conns(tools: readonly string[], playbookTools: readonly string[], conne
   const needed = new Set(tilesOf(playbookTools).map((t) => t.id));
   return tilesOf(tools).map((t) => {
     const on = connected.has(t.id), need = needed.has(t.id);
-    return { tile: t.id, name: t.name, gives: t.gives.toLowerCase(), connected: on, needed: need, sub: on ? "Connected" : need ? `Not connected. ${who} can’t run without it.` : `Not connected. ${who} works without it and says so in the report.` };
+    return { tile: t.id, name: t.name, gives: t.gives.toLowerCase(), connected: on, needed: need, mark: t.mcp ? markOfServer(t.mcp) : null, sub: on ? "Connected" : need ? `Not connected. ${who} can’t run without it.` : `Not connected. ${who} works without it and says so in the report.` };
   });
 }
 const connTags = (cs: Conn[], missing: "not connected" | "needed"): Tag[] =>

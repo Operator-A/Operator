@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { tileMarks, tileMarksByName } from "@/dashboard/marks";
 import { getHealth, getRunNumbers, requireSession } from "@/dashboard/data";
 import { atLeast } from "@/core/roles";
 import { loadBusiness } from "@/core/business";
@@ -45,7 +46,7 @@ const connectHref = (r: FirstRunView): string | null => {
   if (!t?.mcp) return null;
   return t.id === "shopify" ? "/connections?c=shopify" : `/connections/${t.mcp}/connect?from=start`;
 };
-const runRow = (r: FirstRunView): RunRow => ({ agentId: r.agentId, name: r.name, title: r.title, dept: r.dept, back: r.back, ready: r.ready, needs: r.waitsOn.map((t) => TILE_BY_ID[t].name).join(" and ") || null, connectHref: connectHref(r), steps: r.stepWords, perRun: r.perRun });
+const runRow = (r: FirstRunView): RunRow => ({ agentId: r.agentId, name: r.name, title: r.title, dept: r.dept, back: r.back, ready: r.ready, needs: r.waitsOn.map((t) => TILE_BY_ID[t].name).join(" and ") || null, connectHref: connectHref(r), steps: r.stepWords, perRun: r.perRun, mark: r.waitsOn[0] ? tileMarks([r.waitsOn[0]])[r.waitsOn[0]] ?? null : null });
 
 export default async function Setup({ searchParams }: { searchParams: Promise<{ claude?: string }> }) {
   const sp = await searchParams;
@@ -83,7 +84,7 @@ async function Welcome({ owner, name, health }: { owner: boolean; name: string; 
   const shop = tiles.find((t) => t.tile.id === "shopify")!;
   const on = connected.has("shopify");
   return (
-    <WelcomeForm name={name} site={site} connected={on} owner={owner} save={setupWelcome}
+    <WelcomeForm name={name} site={site} connected={on} owner={owner} save={setupWelcome} shopMark={tileMarks(["shopify"]).shopify ?? null}
       shopify={<WelcomeShopify t={shop} shopify={shopify} />}
       snapshot={on && owner ? <AutoSnapshot take={setupSnapshot.bind(null, "shopify")} name="Shopify" /> : null} />
   );
@@ -94,7 +95,7 @@ async function Tasks({ owner, health, state }: { owner: boolean; health: Awaited
   const { groups, soon } = taskList(TASKS, DEPT_SHELLS, AGENT_PACKS, connected, connected.has("shopify") ? state.store : null);
   // picks installed on an earlier tap stay checked; otherwise the store's numbers pick
   const initial = state.picked.length ? state.picked.map((p) => p.task) : prechecked(groups);
-  return <TaskPicker groups={groups} soon={soon} initial={initial} store={connected.has("shopify") && !!state.store} owner={owner} pick={setupPickTasks} ask={setupAskTask} back={setupGo.bind(null, "welcome")} />;
+  return <TaskPicker groups={groups} soon={soon} initial={initial} store={connected.has("shopify") && !!state.store} owner={owner} marks={tileMarksByName(["Shopify", ...groups.flatMap((g) => g.rows.flatMap((r) => r.needs))])} pick={setupPickTasks} ask={setupAskTask} back={setupGo.bind(null, "welcome")} />;
 }
 
 async function FirstRun({ owner, health, query }: { owner: boolean; health: Awaited<ReturnType<typeof getHealth>>; query: { claude?: string } }) {

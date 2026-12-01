@@ -2,6 +2,8 @@
 // The Packs page and a pack's page (packs slice 4), to the approved mockup. Search and filters run in the browser on
 // the cards the server already worked out (core/pack-market-rules.ts), so a keystroke never waits on a request. Adding
 // a department pack is the same owner-only server action as the Add a department sheet (dashboard/packActions.ts).
+import type { Marks } from "@/dashboard/marks";
+import { Mark } from "./mark";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
@@ -19,7 +21,9 @@ export const PackIcon = ({ letter, hue, big }: { letter: string; hue: string; bi
 );
 
 /** Search, the kind and Works with filters, and the cards they leave; Tasks shows the task list (task-first onboarding slice 5). */
-export function PackMarket({ cards, chips, start, averyHref, down, tasks }: { cards: MarketCard[]; chips: { id: string; name: string; connected: boolean }[]; start: MarketFilter; averyHref: string; down?: boolean; tasks: { shelf: Shelf; owner: boolean; pick: Act; ask: Act } }) {
+export function PackMarket({ cards, chips, start, averyHref, down, tasks, marks = {} }: { cards: MarketCard[]; chips: { id: string; name: string; connected: boolean }[]; start: MarketFilter; averyHref: string; down?: boolean;
+  /** Each tool tile's mark by tile id, from the server (connection icons slice 3). */
+  marks?: Marks; tasks: { shelf: Shelf; owner: boolean; pick: Act; ask: Act } }) {
   const [f, setF] = useState<MarketFilter>(start);
   const shown = useMemo(() => matchCards(cards, f), [cards, f]);
   const shelf = useMemo(() => (f.kind === "task" ? matchShelf(tasks.shelf, f.q) : null), [tasks.shelf, f]);
@@ -37,7 +41,7 @@ export function PackMarket({ cards, chips, start, averyHref, down, tasks }: { ca
         {chips.length > 0 && <span className="pm-flab">Works with</span>}
         {chips.map((c) => (
           <button key={c.id} type="button" className="pm-chip" aria-pressed={f.tile === c.id} onClick={() => setF({ ...f, tile: f.tile === c.id ? null : c.id })} title={c.connected ? "Connected" : "Not connected"}>
-            <span className={`pk-dot ${c.connected ? "ok" : "warn"}`} />{c.name}
+            <span className={`pk-dot ${c.connected ? "ok" : "warn"}`} />{marks[c.id] && <Mark m={marks[c.id]} size="s" />}{c.name}
           </button>
         ))}
         </>}
@@ -53,6 +57,7 @@ export function PackMarket({ cards, chips, start, averyHref, down, tasks }: { ca
               <div className="pm-top"><PackIcon letter={c.letter} hue={c.hue} /><div><b>{c.name}</b><span className="pm-kind">{c.kind === "department" ? "Department" : "Agent"} pack · {c.from} · v{c.version}</span></div></div>
               <p>{c.about}</p>
               <div className="pk-meta">{c.tags.map((t) => <span key={t.text} className={`pk-tag${t.tone ? ` ${t.tone}` : ""}`}>{t.text}</span>)}</div>
+              {c.tiles.some((t) => marks[t]) && <div className="pm-uses"><span>Uses</span>{c.tiles.filter((t) => marks[t]).map((t) => <span key={t} className="pm-use" title={chips.find((x) => x.id === t)?.name}><Mark m={marks[t]} size="s" /></span>)}</div>}
               <div className="pm-foot"><span>{costWords(c.cost)}{c.cost.byHand ? "" : " on duty"}</span><span className="dp-btn">Open</span></div>
             </Link>
           ))}

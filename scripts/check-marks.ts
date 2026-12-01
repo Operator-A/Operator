@@ -1,4 +1,4 @@
-// Connection marks (connection icons epic, slices 1 and 2): `npm run check:marks`. Pure: every place that names a connection can
+// Connection marks (connection icons epic, slices 1 to 3): `npm run check:marks`. Pure: every place that names a connection can
 // find its mark from the profiles (built-in servers, tools' needs, write tools' action types, live event sources, known
 // custom-server addresses, model makers), the marks are plain bundled paths (nothing fetched, nothing a server sent), and
 // a custom server gets a known mark only when its address matches a known one. No database, no network.
@@ -14,6 +14,8 @@ import { startKey } from "../dashboard/chain-rules";
 import { TOOL_LIST } from "../core/tools/catalog";
 import { TOOLS as GATEWAY_TOOLS } from "../core/gateway/policy";
 import { CONNECTIONS, connMark } from "../dashboard/connections";
+import { TOOL_TILES } from "../core/tools-step-rules";
+import { MEASURES } from "../core/goal-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const keys = new Set<string>(MARK_KEYS);
@@ -124,5 +126,35 @@ import("../dashboard/marks").then(({ connMarks, makerMarks, markOfConn, startMar
   for (const f of ["dashboard/components/chains.tsx", "dashboard/components/codeWork.tsx", "dashboard/components/runsOn.tsx"]) {
     assert.doesNotMatch(read(f).replace(/import type[^\n]*\n/g, ""), /connection-marks"/, `${f}: client code takes marks as data`);
   }
-  console.log("check:marks ok");
+
+  // ---- slice 3: Start, packs, follow-ups and goals
+  return import("../dashboard/marks").then(({ tileMarks, tileMarksByName }) => {
+    const tm = tileMarks(), tn = tileMarksByName();
+    for (const t of TOOL_TILES) {
+      if (!t.mcp) continue;
+      assert.equal(tm[t.id]?.name, markOfServer(t.mcp)?.name, `tool tile ${t.id} has its server's mark`);
+      assert.equal(tn[t.name]?.name, markOfServer(t.mcp)?.name, `tool tile ${t.name} has a mark by name`);
+    }
+    assert.deepEqual(Object.keys(tileMarks(["shopify", "shopify", "nope"])), ["shopify"], "only the tiles asked for, once each");
+    assert.ok(!("icon" in TOOL_TILES[0]), "the unused tile glyph is gone");
+    for (const m of MEASURES) if (m.source) assert.ok(markOfServer(m.source), `goal measure ${m.key} names a server with a mark`);
+    assert.equal(MEASURES.find((m) => m.key === "revenue_month")?.source, "shopify");
+
+    const setup = read("dashboard/components/setup.tsx");
+    assert.doesNotMatch(setup.replace(/import type[^\n]*\n/g, ""), /connection-marks"/, "setup.tsx takes marks as data");
+    assert.match(setup, /shopMark/, "Connect Shopify shows Shopify's mark");
+    assert.doesNotMatch(setup, /M6 7h12l-1 13H7L6 7z/, "the shopping bag glyph is gone");
+    assert.match(setup, /NeedsWords/, "task Needs chips show marks");
+    assert.match(read("app/start/page.tsx"), /tileMarksByName\(/, "Start passes marks by tool name");
+    assert.match(read("dashboard/components/firstJob.tsx"), /<TileMark /, "first-run Connect buttons show the tool's mark");
+    assert.match(read("dashboard/components/followUps.tsx"), /<TileMark /, "follow-ups show the tool's mark");
+    assert.match(read("dashboard/components/packMarket.tsx"), /pm-uses/, "pack cards show a Uses row");
+    assert.doesNotMatch(read("dashboard/components/packMarket.tsx").replace(/import type[^\n]*\n/g, ""), /connection-marks"/, "packMarket takes marks as data");
+    assert.match(read("core/pack-card-rules.ts"), /mark: t\.mcp \? markOfServer\(t\.mcp\) : null/, "a pack's tools carry their marks");
+    for (const f of ["dashboard/components/packSheet.tsx", "app/(room)/packs/[id]/page.tsx"]) assert.match(read(f), /<Mark m=\{c\.mark\}/, `${f}: pack tools show their marks`);
+    for (const f of ["dashboard/components/goalTiles.tsx", "app/(room)/goals/[id]/page.tsx"]) assert.match(read(f), /<Mark m=\{[gv]\.source\}/, `${f}: a goal shows where its number comes from`);
+    assert.match(read("dashboard/components/setupCheck.tsx"), /<Mark m=\{mark\}/, "the setup check card shows its tool's mark");
+    assert.doesNotMatch(read("dashboard/components/setupCheck.tsx").replace(/import type[^\n]*\n/g, ""), /connection-marks"/, "setupCheck takes its mark as data");
+    console.log("check:marks ok");
+  });
 });

@@ -1,6 +1,7 @@
 // The Company page's first-run card (docs/setup.md, task-first onboarding slice 3): for a founder who left First run before
 // running one, then the run while it goes and its result for a day. With no pick to run, it offers the task list
 // (slice 5). Server-drawn; each button is a client ActionButton bound to startFirstJob. Every line comes from code: the rows, the steps, the cost.
+import { TileMark } from "./tileMark";
 import Link from "next/link";
 import { ActionButton } from "./client";
 import { startFirstJob } from "@/dashboard/actions";
@@ -57,7 +58,7 @@ export function FirstJobCard({ v, owner, look = "card" }: { v: FirstJobView; own
               <span className="ink2" style={{ fontSize: 13 }}>{r.dept} · {r.ready ? `${r.stepWords.join(", ")}${r.perRun ? ` · about ${r.perRun} a run` : ""}` : waitWords(r)}</span>
             </span>
             {r.ready ? (owner && <ActionButton className="btn dark sm" action={startFirstJob.bind(null, r.agentId)} busyLabel="Starting…">Run it now</ActionButton>)
-              : <Link href="/connections" className="btn outline sm">Connect {TILE_BY_ID[r.waitsOn[0]].name}</Link>}
+              : <Link href="/connections" className="btn outline sm" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><TileMark id={r.waitsOn[0]} />Connect {TILE_BY_ID[r.waitsOn[0]].name}</Link>}
           </div>
         ))}
         {!owner && <span className="sub">An owner of this business starts the first run.</span>}
