@@ -1,4 +1,5 @@
 import { requireSession } from "@/dashboard/data";
+import { tileMarks } from "@/dashboard/marks";
 import { marketData } from "@/dashboard/packMarket";
 import { readFilter } from "@/core/pack-market-rules";
 import { averyDeptHref } from "@/dashboard/company-rules";
@@ -27,7 +28,7 @@ export default async function Packs({ searchParams }: { searchParams: Promise<{ 
         </div>
         {owner && <Link href="/packs?upload=1" scroll={false} className="dp-btn">⤒ Upload a pack</Link>}
       </div>
-      <PackMarket cards={data.cards} chips={data.chips} start={readFilter(sp, data.chips.map((c) => c.id))} averyHref={averyDeptHref()} down={data.catalog === "down"} tasks={{ shelf, owner, pick: pickTask, ask: askTask }} />
+      <PackMarket cards={data.cards} chips={data.chips} marks={tileMarks([...data.chips.map((c) => c.id), ...data.cards.flatMap((c) => c.tiles)])} start={readFilter(sp, data.chips.map((c) => c.id))} averyHref={averyDeptHref()} down={data.catalog === "down"} tasks={{ shelf, owner, pick: pickTask, ask: askTask }} />
       {owner && sp.upload != null && <UploadSheet closeHref="/packs" upload={uploadPack} />}
     </div>
   );

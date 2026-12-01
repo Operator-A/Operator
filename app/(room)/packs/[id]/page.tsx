@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Mark } from "@/dashboard/components/mark";
 import { notFound } from "next/navigation";
 import { requireSession } from "@/dashboard/data";
 import { packPageData } from "@/dashboard/packMarket";
@@ -20,7 +21,7 @@ const fillHref = (deptId: string, seatId: string, pack: string) => `/dept/${enco
 const Conns = ({ conns }: { conns: Conn[] }) => conns.length ? <>
   <span className="pk-h6">Connections it reads</span>
   <div className="pk-list">{conns.map((c) => (
-    <div key={c.tile} className="pk-li"><span className={`pk-dot ${c.connected ? "ok" : "warn"}`} /><span className="t"><b>{c.name}</b>, for {c.gives}<small>{c.sub}</small></span>{!c.connected && <Link href="/connections" className="dp-btn">Connect</Link>}</div>
+    <div key={c.tile} className="pk-li">{c.mark ? <Mark m={c.mark} size="m" /> : <span className={`pk-dot ${c.connected ? "ok" : "warn"}`} />}<span className="t"><b>{c.name}</b>, for {c.gives}<small>{c.sub}</small></span>{!c.connected && <Link href="/connections" className="dp-btn">Connect</Link>}</div>
   ))}</div>
 </> : null;
 const Rows = ({ rows }: { rows: Row[] }) => <>{rows.map((r) => (

@@ -2056,3 +2056,12 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 :root[data-theme="dark"] .cmk.own.s svg { fill: var(--mk-bg); }
 :root[data-theme="dark"] .cmk.hue { background: hsl(var(--h) 32% 22%); color: hsl(var(--h) 70% 78%); }
 @media (max-width: 640px) { .cmk.l { width: 32px; height: 32px; border-radius: 10px; } .cmk.l svg { width: 18px; height: 18px; } .cmk.lt.l b { font-size: 15px; } }
+/* a goal's source mark sits before "Measured in code" (connection icons slice 3) */
+.src-mk { margin-right: 6px; vertical-align: -2px; }
+/* on a dark button a mark sits on a small white tile, so a green glyph never lands on black (connection icons slice 3) */
+.btn-mk { width: 22px; height: 22px; border-radius: 7px; background: #FFFFFF; display: inline-grid; place-items: center; flex: none; margin-right: 8px; vertical-align: middle; }
+.need-mk { display: inline-flex; align-items: center; gap: 4px; }
+.ob-pill, .ob-chip { display: inline-flex; align-items: center; gap: 6px; }
+.ob-chip .need-mk + .need-mk, .ob-chip-m .need-mk + .need-mk { margin-left: 0; }
+.btn-mk.sm { width: 18px; height: 18px; border-radius: 6px; margin-right: 6px; }
+.btn-mk:empty { display: none; }

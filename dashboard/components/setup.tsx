@@ -3,6 +3,8 @@
 // (Welcome, Pick your tasks, First run): the Welcome form, the task picker with Your crew so far, and First run's
 // pick. Picking runs in the browser; each button calls one server action, which revalidates /start (never a
 // second render from the browser, docs/speed.md).
+import type { MarkData } from "@/core/connection-marks";
+import { Mark } from "./mark";
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { ActionResult } from "@/dashboard/actions";
 import { agentsWord, crewSummary, deptsWord, type TaskGroup } from "@/core/crew-rules";
@@ -16,8 +18,10 @@ const Check = ({ size = 14, color = "#fff", w = 3 }: { size?: number; color?: st
  * Welcome: the business name and website, then Connect Shopify (its steps open in the card) or Skip for now. Both
  * ways save the two fields and go on; once Shopify is connected the button says so.
  */
-export function WelcomeForm({ name, site, connected, shopify, snapshot, owner, save }: {
+export function WelcomeForm({ name, site, connected, shopify, snapshot, owner, save, shopMark = null }: {
   name: string; site: string; connected: boolean; shopify: React.ReactNode; snapshot: React.ReactNode; owner: boolean;
+  /** Shopify's mark, from the server (connection icons slice 3). */
+  shopMark?: MarkData | null;
   save: (name: string, site: string, tz: string) => Promise<ActionResult>;
 }) {
   const [n, setN] = useState(name), [w, setW] = useState(site);
@@ -45,7 +49,7 @@ export function WelcomeForm({ name, site, connected, shopify, snapshot, owner, s
       </div>
       {connected ? (
         <div className="stack" style={{ gap: 10 }}>
-          <span className="ob-ok"><Check color="currentColor" w={2.4} />Shopify connected.</span>
+          <span className="ob-ok">{shopMark ? <Mark m={shopMark} size="s" /> : <Check color="currentColor" w={2.4} />}Shopify connected.</span>
           {snapshot}
         </div>
       ) : open ? <div className="ob-connect">{shopify}</div> : null}
@@ -56,7 +60,7 @@ export function WelcomeForm({ name, site, connected, shopify, snapshot, owner, s
           ) : (
             <>
               <button type="button" className="ob-btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z" /><path d="M9 7a3 3 0 0 1 6 0" /></svg>Connect Shopify
+                {shopMark && <span className="btn-mk"><Mark m={shopMark} size="s" /></span>}Connect Shopify
               </button>
               <button type="button" className="ob-link" disabled={busy} onClick={go}>{busy ? "Saving…" : "Skip for now"}</button>
             </>
@@ -70,8 +74,15 @@ export function WelcomeForm({ name, site, connected, shopify, snapshot, owner, s
 }
 
 /** Pick your tasks: the list by department, Coming soon, and Your crew so far beside it (a bar at the bottom on a phone). */
-export function TaskPicker({ groups, soon, initial, store, owner, pick, ask, back }: {
+/** "Needs Shopify and Gmail", each tool with its mark (connection icons slice 3). */
+function NeedsWords({ needs, marks }: { needs: readonly string[]; marks: Readonly<Record<string, MarkData>> }) {
+  return <>Needs {needs.map((n, i) => <span key={n} className="need-mk">{i > 0 && " and "}{marks[n] && <Mark m={marks[n]} size="s" />}{n}</span>)}</>;
+}
+
+export function TaskPicker({ groups, soon, initial, store, owner, pick, ask, back, marks = {} }: {
   groups: TaskGroup[]; soon: { id: string; title: string }[]; initial: string[]; store: boolean; owner: boolean;
+  /** Each tool's mark by its name, from the server. */
+  marks?: Readonly<Record<string, MarkData>>;
   pick: (ids: string[]) => Promise<ActionResult>; ask: (id: string) => Promise<ActionResult>; back: () => Promise<ActionResult>;
 }) {
   const [on, setOn] = useState<string[]>(initial);
@@ -88,7 +99,7 @@ export function TaskPicker({ groups, soon, initial, store, owner, pick, ask, bac
         <div className="stack" style={{ gap: 8 }}>
           <h1 className="ob-h2">Which of these do you do now?</h1>
           <p className="ob-sub">Pick as many as you like. Each one becomes an agent in its department. You can add more any time.</p>
-          {store && <span className="ob-ok"><Check color="currentColor" w={2.4} />Shopify connected. We picked the ones your store&apos;s numbers point to.</span>}
+          {store && <span className="ob-ok">{marks.Shopify ? <Mark m={marks.Shopify} size="s" /> : <Check color="currentColor" w={2.4} />}Shopify connected. We picked the ones your store&apos;s numbers point to.</span>}
         </div>
         {groups.map((g) => (
           <div key={g.key} className="ob-dept">
@@ -98,9 +109,9 @@ export function TaskPicker({ groups, soon, initial, store, owner, pick, ask, bac
               return (
                 <button key={r.id} type="button" className={`ob-row${sel ? " on" : ""}`} aria-pressed={sel} disabled={r.soon || !owner} onClick={() => toggle(r.id)}>
                   <span className="ob-box">{sel && <Check />}</span>
-                  <span className="ob-row-t"><span>{r.title}</span><span>{r.back}</span>{r.hint && <span className="ob-hint-m">{r.hint}</span>}{r.needs.length > 0 && <span className="ob-chip-m">Needs {r.needs.join(" and ")}</span>}{r.soon && <span className="ob-chip-m" style={{ color: "#5F5F6B" }}>Coming soon</span>}</span>
+                  <span className="ob-row-t"><span>{r.title}</span><span>{r.back}</span>{r.hint && <span className="ob-hint-m">{r.hint}</span>}{r.needs.length > 0 && <span className="ob-chip-m"><NeedsWords needs={r.needs} marks={marks} /></span>}{r.soon && <span className="ob-chip-m" style={{ color: "#5F5F6B" }}>Coming soon</span>}</span>
                   {r.hint && <span className="ob-hint">{r.hint}</span>}
-                  <span className={`ob-chip${r.soon ? " soon" : r.needs.length ? " need" : ""}`}>{r.soon ? "Coming soon" : r.needs.length ? `Needs ${r.needs.join(" and ")}` : "Works now"}</span>
+                  <span className={`ob-chip${r.soon ? " soon" : r.needs.length ? " need" : ""}`}>{r.soon ? "Coming soon" : r.needs.length ? <NeedsWords needs={r.needs} marks={marks} /> : "Works now"}</span>
                 </button>
               );
             })}
@@ -133,7 +144,7 @@ export function TaskPicker({ groups, soon, initial, store, owner, pick, ask, bac
   );
 }
 
-export interface RunRow { agentId: string; name: string; title: string; dept: string; back: string; ready: boolean; needs: string | null; connectHref: string | null; steps: string[]; perRun: string | null }
+export interface RunRow { agentId: string; name: string; title: string; dept: string; back: string; ready: boolean; needs: string | null; connectHref: string | null; steps: string[]; perRun: string | null ; /** The first tool it waits on: its mark on the Connect button. */ mark?: MarkData | null }
 
 /** First run, before it runs: the picks with a radio for each that can run, and the picked one's steps beside them. */
 export function FirstRunPicker({ rows, initial, owner, blocked, run }: {
@@ -176,7 +187,7 @@ export function RunRows({ rows, sel, pick }: { rows: RunRow[]; sel: string | nul
         <button type="button" className="ob-radio" aria-pressed={sel === r.agentId} aria-label={`Run ${r.name} first`} disabled={!pick} onClick={() => pick?.(r.agentId)}><i /></button>
       ) : <span aria-hidden className="ob-radio dash" />}
       <span className="ob-row-t"><span>{r.name} <span className="ob-dim">· {r.title}</span></span><span>{r.dept} · {r.back}</span></span>
-      {!r.ready && r.connectHref && <a className="ob-pill" href={r.connectHref}>Connect {r.needs}</a>}
+      {!r.ready && r.connectHref && <a className="ob-pill" href={r.connectHref}>{r.mark && <Mark m={r.mark} size="s" />}Connect {r.needs}</a>}
     </div>
   ));
 }

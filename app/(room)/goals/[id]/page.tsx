@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Mark } from "@/dashboard/components/mark";
 import { orgTz } from "@/core/tz";
 import { localDate } from "@/core/time";
 import { notFound } from "next/navigation";
@@ -68,7 +69,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
           <span className="sub">Set by you {day(g.created_at)} · owned by {v.owner}{g.due_on ? ` · due ${day(g.due_on)}` : ""}{g.state === "done" ? " · marked done" : ""}</span>
         </div>
         <h1 className="h1">{v.title}</h1>
-        <span className="ink2" style={{ fontSize: 14, lineHeight: 1.5 }}>{v.measure ? (v.needs ? `${v.measure}: code can’t count it until ${v.needs} exists.` : `Measured in code: ${v.how}`) : "No measure picked yet."}</span>
+        <span className="ink2" style={{ fontSize: 14, lineHeight: 1.5 }}>{v.source && <Mark m={v.source} size="s" className="src-mk" />}{v.measure ? (v.needs ? `${v.measure}: code can’t count it until ${v.needs} exists.` : `Measured in code: ${v.how}`) : "No measure picked yet."}</span>
       </div>
 
       <div className="card" style={{ gap: 12 }}>

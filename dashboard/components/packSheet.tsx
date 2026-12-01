@@ -4,6 +4,7 @@
 // on an open seat (agent packs that fit it, their suggested actions as Can do toggles that start off). Both are in the
 // address (?add=dept, ?fill=<seat>), so back closes them. What each card says is worked out on the server
 // (core/pack-card-rules.ts); the install is one owner-only server action (dashboard/packActions.ts).
+import { Mark } from "./mark";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
@@ -69,7 +70,7 @@ export function AddDeptSheet({ packs, averyHref, closeHref, install }: { packs: 
       {p.conns.length > 0 && <>
         <span className="pk-h6">Connections it reads</span>
         <div className="pk-list">{p.conns.map((c) => (
-          <div key={c.tile} className="pk-li"><span className={`pk-dot ${c.connected ? "ok" : "warn"}`} /><span className="t"><b>{c.name}</b>, for {c.gives}<small>{c.sub}</small></span>{!c.connected && <Link href="/connections" className="dp-btn">Connect</Link>}</div>
+          <div key={c.tile} className="pk-li">{c.mark ? <Mark m={c.mark} size="m" /> : <span className={`pk-dot ${c.connected ? "ok" : "warn"}`} />}<span className="t"><b>{c.name}</b>, for {c.gives}<small>{c.sub}</small></span>{!c.connected && <Link href="/connections" className="dp-btn">Connect</Link>}</div>
         ))}</div>
       </>}
       <div className="pk-box"><b>Everything starts off.</b> {p.offNote}</div>

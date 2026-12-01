@@ -3,6 +3,7 @@
 // (a built-in connection or a server the owner added) or by "maker:<id>" for the Runs on picker.
 import { markOfAction, markOfMaker, markOfServer, type MarkData } from "@/core/connection-marks";
 import { EVENTS } from "@/core/event-rules";
+import { TOOL_TILES } from "@/core/tools-step-rules";
 import { CONNECTIONS, connMark } from "@/dashboard/connections";
 import { MAKERS } from "@/dashboard/runs-on-rules";
 
@@ -34,5 +35,29 @@ export function startMarks(approvalTools: readonly string[]): Record<string, Mar
   const out: Record<string, MarkData> = {};
   for (const e of EVENTS) { const m = markOfServer(e.source); if (m) out[`event:${e.type}`] = m; }
   for (const t of approvalTools) { const m = markOfAction(t); if (m) out[`approval:${t}`] = m; }
+  return out;
+}
+
+/** Each tool tile's mark (core/tools-step-rules.ts), by tile id, for the setup and Packs pages (connection icons slice 3). */
+export function tileMarks(ids?: Iterable<string>): Record<string, MarkData> {
+  const want = ids ? new Set(ids) : null;
+  const out: Record<string, MarkData> = {};
+  for (const t of TOOL_TILES) {
+    if (want && !want.has(t.id)) continue;
+    const m = t.mcp ? markOfServer(t.mcp) : null;
+    if (m) out[t.id] = m;
+  }
+  return out;
+}
+
+/** The same, by the tile's name: what a task's Needs chip and a waiting run say ("Needs Shopify and Gmail"). */
+export function tileMarksByName(names?: Iterable<string>): Record<string, MarkData> {
+  const want = names ? new Set(names) : null;
+  const out: Record<string, MarkData> = {};
+  for (const t of TOOL_TILES) {
+    if (want && !want.has(t.name)) continue;
+    const m = t.mcp ? markOfServer(t.mcp) : null;
+    if (m) out[t.name] = m;
+  }
   return out;
 }

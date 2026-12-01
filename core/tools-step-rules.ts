@@ -13,7 +13,6 @@ export interface ToolTile {
   name: string;
   /** What agents get from it, in a few words. */
   gives: string;
-  icon: string;
   /** The sign-in or key on Connections it stands for. Null for a tool that isn't built yet. */
   mcp: McpId | null;
   /** Click-by-click, in the order the founder does them. */
@@ -24,7 +23,7 @@ export interface ToolTile {
 
 export const TOOL_TILES: readonly ToolTile[] = [
   {
-    id: "shopify", name: "Shopify", gives: "Orders, products and stock", icon: "shopping-bag", mcp: "shopify",
+    id: "shopify", name: "Shopify", gives: "Orders, products and stock", mcp: "shopify",
     steps: [
       "Type your store’s address below (it ends in .myshopify.com; Shopify shows it under Settings > Domains) and tap Save.",
       "In Shopify admin, open Settings > Apps and sales channels > Develop apps. If Shopify asks, tap Allow custom app development.",
@@ -35,7 +34,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     ],
   },
   {
-    id: "mercury", name: "Mercury", gives: "Bank balances and charges", icon: "landmark", mcp: "mercury",
+    id: "mercury", name: "Mercury", gives: "Bank balances and charges", mcp: "mercury",
     steps: [
       "Tap Connect Mercury below. Mercury’s own sign-in page opens.",
       "Sign in as an admin of the business’s Mercury account.",
@@ -44,7 +43,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     ],
   },
   {
-    id: "klaviyo", name: "Klaviyo", gives: "Email lists, campaigns and flows", icon: "send", mcp: "klaviyo",
+    id: "klaviyo", name: "Klaviyo", gives: "Email lists, campaigns and flows", mcp: "klaviyo",
     steps: [
       "Tap Connect Klaviyo below. Klaviyo’s own sign-in page opens.",
       "Sign in as an Owner, Admin or Manager of the account.",
@@ -52,7 +51,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     ],
   },
   {
-    id: "gmail", name: "Gmail", gives: "Receipts from your inbox", icon: "mail", mcp: "gmail_read",
+    id: "gmail", name: "Gmail", gives: "Receipts from your inbox", mcp: "gmail_read",
     steps: [
       "Tap Connect Gmail below. Google’s own sign-in page opens.",
       "Pick the business mailbox your receipts come to.",
@@ -61,7 +60,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     also: { mcp: "gmail", label: "Gmail drafts", why: "Prospecting puts each email you approve in Drafts with a second sign-in that can only make drafts. Only the gateway uses it, and you send every email from Gmail." },
   },
   {
-    id: "analytics", name: "Google Analytics", gives: "Visits, pages and conversions", icon: "chart-line", mcp: "ga4",
+    id: "analytics", name: "Google Analytics", gives: "Visits, pages and conversions", mcp: "ga4",
     steps: [
       "Tap Connect Google Analytics below. Google’s own sign-in page opens.",
       "Pick a Google account that can see the business’s Analytics (any role, even Viewer, is enough).",
@@ -70,7 +69,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     ],
   },
   {
-    id: "meta", name: "Meta Ads", gives: "Spend and cost per result for each ad", icon: "chart-line", mcp: "meta",
+    id: "meta", name: "Meta Ads", gives: "Spend and cost per result for each ad", mcp: "meta",
     steps: [
       "Tap Connect Meta Ads below. Facebook’s own sign-in page opens.",
       "Sign in with a Facebook account that can see the business’s ad account in Ads Manager.",
@@ -80,7 +79,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     also: { mcp: "meta_pauses", label: "Meta Ads pauses", why: "An agent you give pauses to can pause a running ad whose cost per result is over the target you set, after you approve, with a second sign-in that only the gateway uses. It can’t change a budget or start anything." },
   },
   {
-    id: "hubspot", name: "HubSpot", gives: "Deals by stage and who went quiet", icon: "users", mcp: "hubspot",
+    id: "hubspot", name: "HubSpot", gives: "Deals by stage and who went quiet", mcp: "hubspot",
     steps: [
       "In HubSpot, open Development > Keys > Service keys and tap Create service key. You need to be a super admin.",
       "Name it OPERATOR agents and tap Add new scope.",
@@ -90,7 +89,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     also: { mcp: "hubspot_deals", label: "HubSpot deal moves", why: "An agent you give deal moves to can move a deal to another stage and log why, after you approve, with a second key that can change deals and that only the gateway uses. It never emails anyone." },
   },
   {
-    id: "woo", name: "WooCommerce", gives: "Orders, best sellers and stock", icon: "shopping-bag", mcp: "woo",
+    id: "woo", name: "WooCommerce", gives: "Orders, best sellers and stock", mcp: "woo",
     steps: [
       "In WordPress, open WooCommerce > Settings > Advanced > REST API and tap Add key.",
       "Name it OPERATOR agents, pick your own user, and set Permissions to Read.",
@@ -100,7 +99,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     also: { mcp: "woo_notes", label: "WooCommerce order notes", why: "An agent you give order notes to can add a private note you approved to an order, with a second Read/Write key only the gateway uses. Customers never see these notes." },
   },
   {
-    id: "mailchimp", name: "Mailchimp", gives: "Audiences and campaign results", icon: "send", mcp: "mailchimp",
+    id: "mailchimp", name: "Mailchimp", gives: "Audiences and campaign results", mcp: "mailchimp",
     steps: [
       "In Mailchimp, tap your profile picture, then Profile.",
       "Open Extras, then API keys, and tap Create A Key.",
@@ -110,7 +109,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     also: { mcp: "mailchimp_drafts", label: "Mailchimp campaign drafts", why: "An agent you give campaign drafts to can put a campaign you approved in Mailchimp as a draft, with a second key only the gateway uses. You send every campaign from Mailchimp." },
   },
   {
-    id: "calendar", name: "Google Calendar", gives: "Your week and free time", icon: "calendar", mcp: "calendar",
+    id: "calendar", name: "Google Calendar", gives: "Your week and free time", mcp: "calendar",
     steps: [
       "Tap Connect Google Calendar below. Google’s own sign-in page opens.",
       "Pick the Google account whose calendar the business runs on.",
@@ -119,7 +118,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     also: { mcp: "calendar_holds", label: "Calendar holds", why: "An agent you give holds to can block time for you, as a private event with no guests. Only the gateway uses this second sign-in, after you approve, and it never invites or emails anyone." },
   },
   {
-    id: "stripe", name: "Stripe", gives: "Payments, subscriptions and open invoices", icon: "credit-card", mcp: "stripe",
+    id: "stripe", name: "Stripe", gives: "Payments, subscriptions and open invoices", mcp: "stripe",
     steps: [
       "In Stripe, open Developers > API keys (on the Stripe dashboard, bottom left).",
       "Tap Create restricted key. If Stripe asks how you’ll use it, pick the option for your own integration.",
@@ -130,7 +129,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     also: { mcp: "stripe_drafts", label: "Stripe invoice drafts", why: "To draft invoices you approve, paste a second restricted key that can write invoices and nothing else. Only the gateway uses it, and you finalize and send each invoice from Stripe." },
   },
   {
-    id: "quickbooks", name: "QuickBooks Online", gives: "Profit and loss, bills, what customers owe, and expenses to categorize", icon: "book-open", mcp: "quickbooks",
+    id: "quickbooks", name: "QuickBooks Online", gives: "Profit and loss, bills, what customers owe, and expenses to categorize", mcp: "quickbooks",
     steps: [
       "Tap Connect QuickBooks below. Intuit’s own sign-in page opens.",
       "Sign in as an admin of the business’s QuickBooks company.",
@@ -139,7 +138,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     ],
   },
   {
-    id: "square", name: "Square", gives: "Sales, appointments, unpaid invoices, and invoice drafts", icon: "store", mcp: "square",
+    id: "square", name: "Square", gives: "Sales, appointments, unpaid invoices, and invoice drafts", mcp: "square",
     steps: [
       "Tap Connect Square below. Square’s own sign-in page opens.",
       "Sign in as the owner of the business’s Square account.",
@@ -148,7 +147,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     ],
   },
   {
-    id: "github", name: "GitHub", gives: "Open pull requests, issues and checks, read only", icon: "git-branch", mcp: "github",
+    id: "github", name: "GitHub", gives: "Open pull requests, issues and checks, read only", mcp: "github",
     steps: [
       "Tap Connect GitHub below. GitHub’s own sign-in page opens.",
       "Sign in with a GitHub account that owns the business’s repos, and tap Authorize.",
