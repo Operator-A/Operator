@@ -14,6 +14,7 @@ import type { HeadState, UpTo } from "@/dashboard/handoff-rules";
 import { t12 } from "@/dashboard/format";
 import { switchKind, switchWords, type RunsOnChoice } from "@/dashboard/runs-on-rules";
 import { RoutineFields, RunsOnPicker } from "./runsOn";
+import { ChipMark, Mark } from "./mark";
 import { CodeWork } from "./codeWork";
 
 type Result = { ok: boolean; text: string };
@@ -243,7 +244,7 @@ export function AgentSheet({ d, closeHref, tz, now, controls, act, edit = false,
                     : <><textarea id="ag-job" maxLength={4000} value={f.job} onChange={(e) => set({ job: e.target.value })} />
                       <span className="dp-note">In your words. The agent follows this on every run.</span></>}</div>
                 <div className="fld"><span className="lbl" id="ag-ro-l">Runs on</span>
-                  <RunsOnPicker labelId="ag-ro-l" models={d.models} disabled={busy} value={choice}
+                  <RunsOnPicker labelId="ag-ro-l" models={d.models} marks={d.marks} disabled={busy} value={choice}
                     onChange={(v) => set(v.on === "claude" ? { where: "claude" } : { where: "operator", model: v.model })} />
                   <span className="dp-note">Models run in OPERATOR, with its reads, approval cards and caps. A Claude routine runs in your Claude account.</span></div>
               </div>
@@ -275,7 +276,7 @@ export function AgentSheet({ d, closeHref, tz, now, controls, act, edit = false,
                     <button type="button" className="dp-btn dark" disabled={busy || !rt.routine.trim() || !rt.token.trim()} onClick={() => go(async () => { const r = await act.routineSave(rt.routine, rt.token); if (r.ok) setRt({ routine: "", token: "" }); return r; })}>{d.claude.routine.connected ? "Replace" : "Save"}</button>
                     {d.claude.routine.connected && <button type="button" className="dp-btn" disabled={busy} onClick={() => go(act.routineRemove)}>Forget key</button>}
                   </div></div>
-                <CodeWork agentId={d.id} code={d.claude.code} canEdit={!!act.code && controls} disabled={busy} save={(repo, n) => act.code && go(() => act.code!(repo, n))} />
+                <CodeWork agentId={d.id} code={d.claude.code} canEdit={!!act.code && controls} disabled={busy} save={(repo, n) => act.code && go(() => act.code!(repo, n))} mark={d.marks.github} />
               </>
             )}
             {d.spec && d.draft && !d.claude && f.where === "operator" && (
@@ -382,7 +383,7 @@ export function AgentSheet({ d, closeHref, tz, now, controls, act, edit = false,
               <>
                 <div className="fld"><span className="lbl">Reads</span>
                   <div className="dp-chipset">
-                    {reads.map((r) => <span key={r.id} className="dp-chip">{r.label}</span>)}
+                    {reads.map((r) => <span key={r.id} className="dp-chip"><ChipMark m={r.conn ? d.marks[r.conn] : undefined} />{r.label}</span>)}
                     <button type="button" className="dp-chip addtrig" aria-expanded={addReads} onClick={() => setAddReads((x) => !x)}>{addReads ? "Done" : "+ Add"}</button>
                   </div>
                   {addReads && (
@@ -398,7 +399,7 @@ export function AgentSheet({ d, closeHref, tz, now, controls, act, edit = false,
                         const on = g.items.filter((c) => f.tools.includes(c.id)).length;
                         return (
                           <div key={g.conn} className={`ag-tool${g.items.length > 3 ? " wide" : ""}`}>
-                            <div className="ag-tool-h"><span className="logo" aria-hidden="true">{g.name.slice(0, 1)}</span><div><b>{g.name}</b><small className={g.connected ? "" : "off"}>{g.connected ? "Connected" : "Not connected"}</small></div><span className="cnt">{on} of {g.items.length} on</span></div>
+                            <div className="ag-tool-h">{d.marks[g.conn] && <Mark m={d.marks[g.conn]} size="m" />}<div><b>{g.name}</b><small className={g.connected ? "" : "off"}>{g.connected ? "Connected" : "Not connected"}</small></div><span className="cnt">{on} of {g.items.length} on</span></div>
                             <div className="ag-acts">
                               {g.items.map((c) => <button key={c.id} type="button" className="ag-act" aria-pressed={f.tools.includes(c.id)} disabled={!c.ready && !f.tools.includes(c.id)} title={c.why} onClick={() => toggleTool(c.id)}><i /><span>{c.label}{c.why && c.why !== "Not connected" && <small>{c.why}</small>}</span></button>)}
                             </div>
@@ -481,7 +482,7 @@ export function AgentSheet({ d, closeHref, tz, now, controls, act, edit = false,
                     )}</div>
                   <div className="fld"><span className="lbl">Saves its result to</span>
                     <div className="dp-chipset">
-                      {d.reports.filter((r) => f.tools.includes(r.id)).map((r) => <span key={r.id} className="dp-chip">{r.id === "report_notion_page" && f.reportPage ? `${f.reportPage.label} (Notion)` : r.label}</span>)}
+                      {d.reports.filter((r) => f.tools.includes(r.id)).map((r) => <span key={r.id} className="dp-chip"><ChipMark m={r.conn ? d.marks[r.conn] : undefined} />{r.id === "report_notion_page" && f.reportPage ? `${f.reportPage.label} (Notion)` : r.label}</span>)}
                       {!d.reports.some((r) => f.tools.includes(r.id)) && <span className="dp-note">Only its run history.</span>}
                       {d.reports.length > 0 && <button type="button" className="dp-chip addtrig" aria-expanded={addReport} onClick={() => setAddReport((x) => !x)}>{addReport ? "Done" : "Change"}</button>}
                     </div>

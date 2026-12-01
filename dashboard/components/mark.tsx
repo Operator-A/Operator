@@ -31,3 +31,8 @@ export function Mark({ m, size = "m", className }: { m: MarkData; size?: MarkSiz
 export function MarkOr({ m, size = "m", fallback }: { m: MarkData | null; size?: MarkSize; fallback: React.ReactNode }) {
   return m ? <Mark m={m} size={size} /> : <>{fallback}</>;
 }
+
+/** A small mark at the front of a chip, or nothing when the thing has no product. */
+export function ChipMark({ m }: { m: MarkData | null | undefined }) {
+  return m ? <Mark m={m} size="s" className="chip-mk" /> : null;
+}

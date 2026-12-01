@@ -10,6 +10,8 @@ import { m2, md, when } from "@/dashboard/format";
 import { ActionButton } from "@/dashboard/components/client";
 import { RejectButton } from "@/dashboard/components/react";
 import { Avatar } from "@/dashboard/components/ui";
+import { Mark } from "@/dashboard/components/mark";
+import { markOfAction } from "@/core/connection-marks";
 import { CALENDAR_HOLD, CAMPAIGN_DRAFT, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, DRAFT_EMAIL, INVOICE_DRAFT, QBO_CATEGORIZE, SQUARE_INVOICE, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS } from "@/core/gateway";
 
 export const ACTION_LOOK: Record<string, [string, string]> = {
@@ -133,6 +135,10 @@ function Tags({ i }: { i: ApprovalItem }) {
 }
 
 export const KIND_LABEL: Record<string, string> = { [DRAFT_EMAIL]: "Gmail draft", [CAMPAIGN_DRAFT]: "Klaviyo campaign draft", [CALENDAR_HOLD]: "Calendar hold", [SHOPIFY_TAGS]: "Shopify tags", [SHOPIFY_STOCK]: "Shopify stock", [SHOPIFY_COPY]: "Shopify product copy", [SHOPIFY_SHIP]: "Shopify shipped", [SHOPIFY_DISCOUNT]: "Shopify discount code", [SHOPIFY_REFUND]: "Shopify refund", [INVOICE_DRAFT]: "Stripe invoice draft", [SQUARE_INVOICE]: "Square invoice draft", [MAILCHIMP_DRAFT]: "Mailchimp campaign draft", [WOO_NOTE]: "WooCommerce order note", [HUBSPOT_MOVE]: "HubSpot deal move", [META_PAUSE]: "Meta ad pause", [QBO_CATEGORIZE]: "QuickBooks category" };
+
+/** Where an approved card lands, by its action type's server (connection icons slice 2): its mark, small, before the kind. */
+const KindMark = ({ tool }: { tool: string }) => { const m = markOfAction(tool); return m ? <Mark m={m} size="s" /> : null; };
+const KindPill = ({ tool }: { tool: string }) => <span className="kind"><KindMark tool={tool} />{KIND_LABEL[tool] ?? "Mercury change"}</span>;
 
 /** A Shopify stock change: the item at its location, the count before and after, and Shopify's reason. */
 function Stock({ i }: { i: ApprovalItem }) {
@@ -283,7 +289,7 @@ export function ApprovalCard({ i, view, byId, tz, rules, look = "page", chatHref
   );
   if (look === "tab") return (
     <div className="dp-ap" data-dim-card>
-      <div className="dp-ap-h"><b>{name}</b>{a?.role ? `${a.role} · ` : ""}{when(i.created_at, tz)}<span className="kind">{KIND_LABEL[i.tool] ?? "Mercury change"}</span></div>
+      <div className="dp-ap-h"><b>{name}</b>{a?.role ? `${a.role} · ` : ""}{when(i.created_at, tz)}<KindPill tool={i.tool} /></div>
       <h4>{i.title}</h4>
       <div className="dp-draft"><Change i={i} /></div>
       {buttons}
@@ -294,7 +300,7 @@ export function ApprovalCard({ i, view, byId, tz, rules, look = "page", chatHref
   return (
     <div className="card" data-dim-card style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 22, padding: 22 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="row wrap">{a && <Avatar a={a} size={32} />}<span style={{ fontSize: 13.5, fontWeight: 600, flex: 1 }}>{name} · {KIND_LABEL[i.tool] ?? "Mercury change"}</span>{view && <DeptTag i={i} view={view} />}<span className="muted" style={{ fontSize: 12 }}>{when(i.created_at, tz)}</span></div>
+        <div className="row wrap">{a && <Avatar a={a} size={32} />}<span style={{ fontSize: 13.5, fontWeight: 600, flex: 1, display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>{name} ·<KindMark tool={i.tool} />{KIND_LABEL[i.tool] ?? "Mercury change"}</span>{view && <DeptTag i={i} view={view} />}<span className="muted" style={{ fontSize: 12 }}>{when(i.created_at, tz)}</span></div>
         <span style={{ fontSize: 17, fontWeight: 600 }}>{i.title}</span>
         {i.reasoning && <span style={{ fontSize: 13, lineHeight: 1.5 }} className="ink2">{i.reasoning}</span>}
         {view && <LeadBits i={i} view={view} tz={tz} />}

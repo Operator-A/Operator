@@ -123,7 +123,9 @@ export function serverOfAction(actionType: string): McpId | null {
   for (const [id, s] of Object.entries(MCP_SERVERS) as [McpId, (typeof MCP_SERVERS)[McpId]][]) {
     if ((s.writeTools as readonly { actionType: string }[]).some((w) => w.actionType === actionType)) return id;
   }
-  return null;
+  // a gateway key named "<server>.<what>" whose profile names it differently (the Mercury annotate card)
+  const head = actionType.split(".")[0];
+  return actionType.includes(".") && isMcpId(head) ? head : null;
 }
 export const markOfAction = (actionType: string): MarkData | null => { const s = serverOfAction(actionType); return s ? markOf(SERVER_MARK[s]) : null; };
 

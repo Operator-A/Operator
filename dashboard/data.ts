@@ -44,6 +44,7 @@ import { MODEL_LIST } from "@/integrations/models";
 import { SESSION_COOKIE, controlsOn, sessionOf } from "./session";
 import { memberById } from "@/core/members";
 import { atLeast, refusal, type Member, type Role } from "@/core/roles";
+import { startMarks } from "@/dashboard/marks";
 
 /** A signed-in member: who they are and the org this session is in. */
 export type SessionMember = Member & { orgId: string };
@@ -632,6 +633,7 @@ export async function getChains(r: Roster, tz: string, versions = false): Promis
   const base = {
     palette, deptOf, depts: (chart?.departments ?? []).map((d) => ({ id: d.id, name: d.name })), models, imageModels, payers: payers(chart),
     approvalTools: APPROVAL_TOOLS.map((t) => ({ id: t, label: APPROVAL_LABELS[t] ?? t })),
+    startMarks: startMarks(APPROVAL_TOOLS),
     controls: controlsOn(), maxSteps: MAX_STEPS, maxChains: MAX_CHAINS, now: r.now, tz,
   };
   const empty = { version: 0, flow: { chains: [] }, problems: [], versions: [], next: {}, drafts: [] };

@@ -1,4 +1,4 @@
-// Connection marks (connection icons epic, slice 1): `npm run check:marks`. Pure: every place that names a connection can
+// Connection marks (connection icons epic, slices 1 and 2): `npm run check:marks`. Pure: every place that names a connection can
 // find its mark from the profiles (built-in servers, tools' needs, write tools' action types, live event sources, known
 // custom-server addresses, model makers), the marks are plain bundled paths (nothing fetched, nothing a server sent), and
 // a custom server gets a known mark only when its address matches a known one. No database, no network.
@@ -7,9 +7,12 @@ import { readFileSync } from "node:fs";
 import { KNOWN_MARK, MAKER_MARK, MARK_KEYS, SERVER_MARK, hueOf, letterOf, markOf, markOfAction, markOfCustom, markOfMaker, markOfNeeds, markOfServer, serverOfAction } from "../core/connection-marks";
 import { MCP_SERVERS, type McpId } from "../core/mcp-rules";
 import { KNOWN_SERVERS } from "../core/connector-rules";
-import { SOURCES } from "../core/event-rules";
+import { EVENTS, SOURCES } from "../core/event-rules";
 import { MODEL_PROVIDERS } from "../core/model-key-rules";
+import { MAKERS } from "../dashboard/runs-on-rules";
+import { startKey } from "../dashboard/chain-rules";
 import { TOOL_LIST } from "../core/tools/catalog";
+import { TOOLS as GATEWAY_TOOLS } from "../core/gateway/policy";
 import { CONNECTIONS, connMark } from "../dashboard/connections";
 
 const read = (p: string) => readFileSync(p, "utf8");
@@ -45,6 +48,10 @@ for (const [id, s] of Object.entries(MCP_SERVERS)) {
   }
 }
 assert.equal(serverOfAction("not_an_action"), null);
+assert.equal(serverOfAction("nope.thing"), null);
+// every approval card's gateway action type (core/gateway TOOLS) shows a mark in its kind pill
+for (const t of Object.keys(GATEWAY_TOOLS)) assert.ok(markOfAction(t), `approval card ${t} has a mark`);
+assert.equal(markOfAction("mercury.annotate_transaction")?.name, "Mercury");
 
 // ---- live event sources, known servers, model makers
 for (const s of SOURCES) assert.ok(markOfServer(s.id), `event source ${s.id} has a mark`);
@@ -87,4 +94,35 @@ const named = markOfCustom("PostHog", "https://evil.example.com/mcp");
 assert.equal(named.kind, "letter", "a name alone never earns a known mark");
 assert.equal(markOfCustom("x", "not a url").kind, "letter");
 
-console.log("check:marks ok");
+// ---- slice 2: the sheets, approval cards and chains get their marks from the server as plain data
+import("../dashboard/marks").then(({ connMarks, makerMarks, markOfConn, startMarks }) => {
+  for (const m of MAKERS) assert.ok(makerMarks()[`maker:${m.id}`], `Runs on picker: ${m.name} has a mark`);
+  assert.ok(makerMarks()["maker:claude"], "A Claude routine has Claude's mark");
+  assert.equal(markOfConn("shopify")?.name, "Shopify");
+  assert.equal(markOfConn("email"), null, "Email to you keeps its line icon");
+  const own = markOfCustom("Inventory Planner", "https://mcp.example.com/mcp");
+  assert.equal(markOfConn("custom:abc", [{ id: "custom:abc", mark: own }]), own, "a server you added shows the mark worked out on its menu row");
+  assert.deepEqual(Object.keys(connMarks(["shopify", "email", "shopify"])), ["shopify"], "only connections with a product, once each");
+  const sm = startMarks(Object.keys(GATEWAY_TOOLS));
+  for (const e of EVENTS) assert.ok(sm[`event:${e.type}`], `chain start ${e.type} has a mark`);
+  for (const t of Object.keys(GATEWAY_TOOLS)) assert.ok(sm[`approval:${t}`], `chain start on approving ${t} has a mark`);
+  assert.equal(startKey({ type: "event", event: "shopify.order_created" } as never), "event:shopify.order_created");
+  assert.equal(startKey({ type: "button" } as never), "", "a Run button start keeps its line icon");
+
+  // wiring, read from source
+  const sheet = read("dashboard/components/agentSheet.tsx"), fresh = read("dashboard/components/newAgentSheet.tsx");
+  for (const [f, src] of [["agentSheet", sheet], ["newAgentSheet", fresh]] as const) {
+    assert.match(src, /marks=\{d\.marks\}/, `${f}: the Runs on picker gets the marks`);
+    assert.match(src, /d\.marks\[g\.conn\]/, `${f}: each Can do tool card shows its mark`);
+    assert.doesNotMatch(src, /className="logo"/, `${f}: the letter square is gone`);
+    assert.doesNotMatch(src, /connection-marks"/, `${f}: a client sheet doesn't import the marks table`);
+  }
+  assert.doesNotMatch(read("dashboard/runs-on-rules.ts"), /mark:/, "the picker's text glyphs are gone");
+  assert.doesNotMatch(read("dashboard/components/runsOn.tsx"), /✦/, "no text glyph for the Claude routine");
+  assert.match(read("dashboard/components/approvalBits.tsx"), /markOfAction\(tool\)/, "approval cards show where they land");
+  assert.match(read("dashboard/components/chains.tsx"), /d\.startMarks\[startKey/, "chains show a live event's or approval's mark at the start");
+  for (const f of ["dashboard/components/chains.tsx", "dashboard/components/codeWork.tsx", "dashboard/components/runsOn.tsx"]) {
+    assert.doesNotMatch(read(f).replace(/import type[^\n]*\n/g, ""), /connection-marks"/, `${f}: client code takes marks as data`);
+  }
+  console.log("check:marks ok");
+});

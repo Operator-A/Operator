@@ -3,6 +3,8 @@
 // Claude: the repo it works in, from the repos turned on for GitHub, and how many pull requests it may have open
 // at once. Approvers change it (setCodeWork checks again); everyone else sees it as text. These are instructions
 // to the session: branch protection in GitHub is the real lock, and the sheet says so.
+import type { MarkData } from "@/core/connection-marks";
+import { Mark } from "./mark";
 import Link from "next/link";
 import { useEffect, useOptimistic, useRef, useState } from "react";
 import type { CodeWorkView } from "@/dashboard/agentSheet";
@@ -12,7 +14,9 @@ const BRANCH = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" strok
 const LOCK = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>;
 const COUNTS = Array.from({ length: MAX_OPEN_PRS }, (_, i) => i + 1);
 
-export function CodeWork({ agentId, code, canEdit, disabled, save }: {
+export function CodeWork({ agentId, code, canEdit, disabled, save, mark = null }: {
+  /** GitHub's mark, from the server (connection icons slice 2). */
+  mark?: MarkData | null;
   agentId: string; code: CodeWorkView; canEdit: boolean; disabled: boolean;
   /** Saves through the sheet's busy state and toast. */
   save: (repo: string | null, maxOpen: number) => void;
@@ -29,7 +33,7 @@ export function CodeWork({ agentId, code, canEdit, disabled, save }: {
   return (
     <div className="fld"><span className="lbl">Code work</span>
       <div className="cw">
-        <div className="trow-h"><span className="ic">{BRANCH}</span>Works in a repo</div>
+        <div className="trow-h">{mark ? <Mark m={mark} size="m" /> : <span className="ic">{BRANCH}</span>}Works in a repo on GitHub</div>
         <div className="fld"><span className="cw-sub">Repo</span>
           {canEdit
             ? <select value={shown.repo ?? ""} disabled={disabled || (!code.repos.length && !shown.repo)} onChange={(e) => set(e.target.value || null, shown.maxOpen)}>

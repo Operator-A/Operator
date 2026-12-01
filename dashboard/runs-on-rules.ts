@@ -16,12 +16,12 @@ export type RunsOnChoice = { on: "operator"; model: string } | { on: "claude" };
 
 /** The model makers the picker groups by, in its order, from a model's provider id (integrations/models.ts). */
 export const MAKERS = [
-  { id: "anthropic", name: "Claude", mark: "C" },
-  { id: "openai", name: "OpenAI", mark: "O" },
-  { id: "google", name: "Gemini", mark: "G" },
-  { id: "xai", name: "Grok", mark: "X" },
+  { id: "anthropic", name: "Claude" },
+  { id: "openai", name: "OpenAI" },
+  { id: "google", name: "Gemini" },
+  { id: "xai", name: "Grok" },
   // other makers' models through the AI Gateway key (conductor ticket 1b)
-  { id: "gateway", name: "Other makers (AI Gateway)", mark: "V" },
+  { id: "gateway", name: "Other makers (AI Gateway)" },
 ] as const;
 export type MakerId = (typeof MAKERS)[number]["id"];
 export const makerOf = (provider: string) => MAKERS.find((m) => m.id === provider) ?? null;
