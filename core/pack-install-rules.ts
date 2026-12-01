@@ -86,7 +86,11 @@ export function livePlan(pack: DepartmentPack, org: LiveOrg): LivePlan {
     flow: {
       chains: base.flow.chains.map((raw) => {
         const c = raw as { key: string; steps: unknown[]; owner?: Record<string, string> };
-        const owner = c.owner && "dept" in c.owner ? { dept: dm(c.owner.dept) } : c.owner && "agent" in c.owner ? { agent: agents[c.owner.agent] ?? c.owner.agent } : c.owner;
+        // a chain with no owner in a one-department pack belongs to that department, so it's on the department's
+        // Chains tab where its setup step points, not filed as a company chain (a one-agent solo- chain stays the agent's)
+        const solo = c.key.startsWith("solo-") && c.steps.length === 1;
+        const own = c.owner ?? (!solo && base.departments.length === 1 ? { dept: base.departments[0].id } : undefined);
+        const owner = own && "dept" in own ? { dept: dm(own.dept) } : own && "agent" in own ? { agent: agents[own.agent] ?? own.agent } : own;
         return { ...c, key: chains[c.key], steps: c.steps.map((s) => remapAgent(s, am)), on: false, ...(owner ? { owner } : {}) };
       }),
     },
