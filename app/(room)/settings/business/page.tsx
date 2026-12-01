@@ -14,7 +14,7 @@ import { UNKNOWN_BUSINESS } from "@/core/business-rules";
 export default async function Business() {
   const [me, members, biz, own, ownNumbers] = await Promise.all([requireSession(), listMembers().catch(() => null), loadBusiness().catch(() => UNKNOWN_BUSINESS), settings().catch(() => NO_SETTINGS), ownMeasureDefs().catch(() => [])]);
   const owner = me.role === "owner";
-  const where = { ownerEmail: own.ownerEmail ?? "", siteUrl: own.siteUrl ?? "", shopifyDomain: own.shopifyDomain ?? "", shopifyClientId: own.shopifyClientId ?? "", mercuryAccountIds: own.mercuryAccountIds.join(", "), notionBriefParent: own.notionBriefParent ?? "", notionBriefsDb: own.notionBriefsDb ?? "", notionLeadsParent: own.notionLeadsParent ?? "", notionBooksParent: own.notionBooksParent ?? "" };
+  const where = { ownerEmail: own.ownerEmail ?? "", siteUrl: own.siteUrl ?? "", shopifyDomain: own.shopifyDomain ?? "", mercuryAccountIds: own.mercuryAccountIds.join(", "), notionBriefParent: own.notionBriefParent ?? "", notionBriefsDb: own.notionBriefsDb ?? "", notionLeadsParent: own.notionLeadsParent ?? "", notionBooksParent: own.notionBooksParent ?? "" };
   return (
     <>
       <SectionHead title="Business" sub="What your agents know about the business, and where their work goes." />

@@ -25,12 +25,10 @@ export const TOOL_TILES: readonly ToolTile[] = [
   {
     id: "shopify", name: "Shopify", gives: "Orders, products and stock", mcp: "shopify",
     steps: [
-      "Type your store’s address below (it ends in .myshopify.com; Shopify shows it under Settings > Domains) and tap Save.",
-      "In Shopify admin, open Settings > Apps and sales channels > Develop apps. If Shopify asks, tap Allow custom app development.",
-      "Tap Create an app, name it Agents (read), and tap Create app.",
-      "Tap Configure Admin API scopes. Tick only read_orders, read_products and read_inventory, then tap Save.",
-      "Open API credentials and tap Install app, then Install.",
-      "Under Admin API access token, tap Reveal token once, copy it (it starts with shpat_) and paste it below.",
+      "Type your store’s address below (it ends in .myshopify.com; Shopify shows it under Settings > Domains).",
+      "In Shopify admin, open **Settings > Apps > Develop apps** and tap **Build apps in Dev Dashboard**. Tap **Create app** and name it OPERATOR.",
+      "In the new version, tick **read_orders**, **read_products** and **read_inventory**, tap **Release**, then **Install** it on your store.",
+      "Open the app’s **Settings**, copy the **Client ID** and **Secret**, and paste both below.",
     ],
   },
   {

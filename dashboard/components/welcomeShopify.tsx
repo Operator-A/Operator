@@ -1,18 +1,16 @@
 // Connect Shopify on Welcome (docs/setup.md, task-first onboarding slice 3): the steps from the Shopify tile, what
-// the key may carry, the store's address and then its key. Its own file so the Dev Dashboard form (ShopifyConnect.tsx) can replace
-// these steps without touching the rest of /start. Server-drawn; the two forms are client parts.
-import type { TileView } from "@/dashboard/toolsStep";
-import { mcpSaveKey } from "@/dashboard/connectionActions";
-import { setupShopifyStore } from "@/dashboard/setupActions";
-import { KeyForm } from "./client";
-import { StoreForm } from "./setup";
+// the key may carry, and the Dev Dashboard form (ShopifyConnect.tsx, one-click connect slice A): store, Client ID and
+// Secret together. Server-drawn; the form is a client part.
+import type { ShopifyFormView, TileView } from "@/dashboard/toolsStep";
+import { setupShopifyConnect } from "@/dashboard/setupActions";
+import { ShopifyConnectForm } from "./ShopifyConnect";
 
-export function WelcomeShopify({ t, domain }: { t: TileView; domain: string }) {
+export function WelcomeShopify({ t, shopify }: { t: TileView; shopify: ShopifyFormView }) {
   return (
     <div className="stack" style={{ gap: 12 }} aria-label="Connect Shopify, step by step">
       {t.state === "paused" && <span className="soft-box" style={{ fontSize: 13 }}>Paused: {t.problem ?? "the key stopped working"}. Follow the steps again to reconnect.</span>}
       <ol className="stack" style={{ margin: 0, paddingLeft: 20, gap: 6, fontSize: 14, lineHeight: 1.5 }}>
-        {t.tile.steps.map((s, i) => <li key={i}>{s}</li>)}
+        {t.tile.steps.map((s, i) => <li key={i}>{s.split("**").map((p, j) => (j % 2 ? <b key={j}>{p}</b> : p))}</li>)}
       </ol>
       {t.permissions.length > 0 && (
         <div className="stack" style={{ gap: 4 }}>
@@ -22,8 +20,7 @@ export function WelcomeShopify({ t, domain }: { t: TileView; domain: string }) {
           </ul>
         </div>
       )}
-      <StoreForm initial={domain} save={setupShopifyStore} />
-      {domain ? <KeyForm label="Shopify key" save={mcpSaveKey.bind(null, "shopify")} placeholder="shpat_…" /> : <span className="sub">Save the store’s address first; the key is checked against it.</span>}
+      <ShopifyConnectForm store={shopify.store} clientId={shopify.clientId} oneClick={shopify.oneClick} save={setupShopifyConnect} />
     </div>
   );
 }

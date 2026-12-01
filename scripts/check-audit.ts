@@ -23,7 +23,7 @@ const AUDITED = [
   // the business's own words, which every agent is told
   "saveBusinessProfile", "saveWhereThingsGo", "saveProductFacts", "saveDailyNumbers", "saveTimeZone",
   // first-run setup: the business name and website, installing the picked tasks, a task asked for, the store snapshot
-  "setupWelcome", "setupPickTasks", "setupAskTask", "setupShopifyStore", "setupSnapshot",
+  "setupWelcome", "setupPickTasks", "setupAskTask", "setupShopifyConnect", "setupSnapshot",
   // the setup check (card 281): a model run, and the founder skipping or reopening a finding
   "startSetupCheck", "skipFinding", "reopenFinding", "fixFinding",
   // the org chart: budgets, email caps, who holds a seat, drafts routing
