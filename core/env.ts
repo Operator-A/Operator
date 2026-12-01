@@ -32,6 +32,12 @@ export const env = {
   // Shopify Admin API version for our own Shopify server. Each business's store, client id and key
   // are its own (Settings and Connections).
   shopifyApiVersion: v("SHOPIFY_API_VERSION") || "2026-07",
+  // OPERATOR's own Shopify app (one-click Shopify connect, slice 1): the client id and secret sign a store in on
+  // Shopify's own permission page and check Shopify's signatures. Each store's tokens live in the token vault;
+  // these stay here only. SHOPIFY_APP_PUBLIC=1 shows Connect with Shopify to everyone, once Shopify approves the app.
+  shopifyAppClientId: v("SHOPIFY_APP_CLIENT_ID"),
+  shopifyAppSecret: v("SHOPIFY_APP_SECRET"),
+  shopifyAppPublic: v("SHOPIFY_APP_PUBLIC") === "1",
 
   // The Build Board database. A yes on a new-tool proposal adds a card in Up next. Blank = no card.
   notionBuildBoardDb: v("NOTION_BUILD_BOARD_DB_ID"),
@@ -54,6 +60,15 @@ export const env = {
   squareClientId: v("SQUARE_CLIENT_ID"),
   squareClientSecret: v("SQUARE_CLIENT_SECRET"),
   squareSandbox: v("SQUARE_SANDBOX") === "1",
+  // OPERATOR's own GitHub App (engineering isolation slice 1, docs/engineering.md), read only: pull requests,
+  // checks, issues and metadata. The client id and secret sign a person in once at Connect, to list the
+  // App's installations they can reach; the App id and private key mint one-hour read tokens per call.
+  // The installs themselves live in the token vault; these stay here only.
+  githubAppId: v("GITHUB_APP_ID"),
+  githubAppSlug: v("GITHUB_APP_SLUG"),
+  githubAppClientId: v("GITHUB_APP_CLIENT_ID"),
+  githubAppClientSecret: v("GITHUB_APP_CLIENT_SECRET"),
+  githubAppPrivateKey: v("GITHUB_APP_PRIVATE_KEY"),
   // OPERATOR's own Meta app (Facebook Login), for the two Meta Ads sign-ins made with Connect on
   // Connections (card 255). The sign-ins live in the token vault; the secret stays here only.
   metaAppId: v("META_APP_ID"),

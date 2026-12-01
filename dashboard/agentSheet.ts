@@ -14,14 +14,17 @@ import { when } from "@/dashboard/format";
 import { nextRuns, schedWords } from "@/dashboard/schedule";
 import { BUDGET_CEILING, RUN_LIMITS, specLooser, versionStarts, type AgentSpec } from "@/core/agent-spec";
 import { readStored, startsWords } from "@/core/draft-starts-rules";
-import { runsOn } from "@/core/claude-agents";
+import { codeWorkOf, runsOn } from "@/core/claude-agents";
 import { chainHref, newChainHref } from "@/dashboard/chain-rules";
-import { routineState, type RoutineState } from "@/integrations/mcp";
+import { githubTurnedOn, routineState, type RoutineState } from "@/integrations/mcp";
 import { CONNECTIONS } from "@/dashboard/connections";
+import { connMarks, makerMarks, type Marks } from "@/dashboard/marks";
 import { agentHref } from "@/dashboard/dept-rules";
 import { canGroups, chainsOf, fillQuery, headRows, upTo, type CanChoice, type CanGroup, type HandChain, type HeadRow, type UpTo } from "@/dashboard/handoff-rules";
 
-export interface SheetChoice { id: string; label: string; on: boolean; ready: boolean; why?: string }
+export interface SheetChoice { id: string; label: string; on: boolean; ready: boolean; why?: string;
+  /** The connection it belongs to, for its mark (connection icons slice 2). */
+  conn?: string }
 /** A model on the Runs on picker (card 405): a SheetChoice with its maker. */
 export interface SheetModel extends SheetChoice { provider: string }
 export interface SheetData {
@@ -64,10 +67,15 @@ export interface SheetData {
   reports: SheetChoice[];
   limits: { maxSteps: { min: number; max: number }; maxCostUsd: { min: number; max: number } };
   /** An agent that runs in Claude (docs/live-events.md, slice 2): its routine (the sheet draws the line to paste from its name). */
-  claude: { routine: RoutineState } | null;
+  claude: { routine: RoutineState; code: CodeWorkView } | null;
+  /** Marks for the tools and makers it shows, keyed by connection id or "maker:<id>" (connection icons slice 2). */
+  marks: Marks;
 }
 
 const READ_KINDS = new Set(["read", "calculate"]);
+
+/** Code work (engineering isolation slice 2): the agent's repo and limit, and the repos turned on for GitHub to pick from. */
+export interface CodeWorkView { repo: string | null; maxOpen: number; repos: string[] }
 
 export async function agentSheet(id: string): Promise<SheetData | null> {
   if (!/^[a-z0-9_]{1,60}$/.test(id)) return null;
@@ -83,7 +91,10 @@ export async function agentSheet(id: string): Promise<SheetData | null> {
     runsOn(id),
   ]);
   const claude = where.on === "claude"
-    ? { routine: await routineState(id).catch(() => ({ connected: false, routine: null, paused: "Can’t be read right now.", connectedAt: null })) }
+    ? await Promise.all([
+      routineState(id).catch(() => ({ connected: false, routine: null, paused: "Can’t be read right now.", connectedAt: null })),
+      codeWorkOf(id), githubTurnedOn().catch(() => [] as string[]),
+    ]).then(([routine, code, repos]) => ({ routine, code: { ...code, repos } }))
     : null;
   const menu = builderMenu(roster.crew, undefined, custom, keys);
   const working = b?.draft ?? b?.active ?? null;
@@ -101,11 +112,13 @@ export async function agentSheet(id: string): Promise<SheetData | null> {
   const next = nextRuns(s, roster.now, 1, tz)[0];
   const tools = menu.tools;
   const reads = tools.filter((t) => READ_KINDS.has(t.kind) && (t.connected || has.has(t.id)))
-    .map((t) => ({ id: t.id, label: t.label, on: has.has(t.id), ready: t.connected, why: t.connected ? undefined : "Not connected" }));
+    .map((t) => ({ id: t.id, label: t.label, on: has.has(t.id), ready: t.connected, why: t.connected ? undefined : "Not connected", conn: String(t.conn) }));
   // can do: the actions an approver may grant here (code names the agents of every other action)
   const can = tools.filter((t) => t.kind === "action" && (t.agents === "granted" || has.has(t.id)))
     .map((t) => ({ id: t.id, label: TOOLS[t.id]?.label ?? t.label, on: has.has(t.id), ready: t.connected && t.agents === "granted", why: !t.connected ? "Not connected" : t.agents !== "granted" ? "Set in code" : undefined, conn: String(t.conn) }));
   const connName = (c: string) => CONNECTIONS.find((x) => x.id === c)?.name ?? custom.conns.find((x) => x.id === c)?.name ?? c;
+  const reports = tools.filter((t) => t.kind === "report" && t.grantable && (t.connected || has.has(t.id)))
+    .map((t) => ({ id: t.id, label: t.label, on: has.has(t.id), ready: t.connected, why: t.connected ? undefined : "Not connected", conn: String(t.conn) }));
   // hand-offs: names and schedules of the live crew, from the chains read with the roster
   const names = Object.fromEntries(roster.crew.map((x) => [x.id, x.name]));
   const schedules = Object.fromEntries(roster.crew.map((x) => [x.id, x.schedule ?? { kind: "manual" as const }]));
@@ -141,10 +154,10 @@ export async function agentSheet(id: string): Promise<SheetData | null> {
     lessons: (proposed.data ?? []).map((r) => ({ id: r.id as string, text: String(r.text) })),
     versions: (b?.versions ?? []).slice(0, 8).map((v) => ({ version: v.version, note: v.note ?? "", when: when(v.createdAt, tz), active: v.active })),
     others: (b?.others ?? []).filter((o) => o.id !== id).map((o) => ({ id: o.id, name: o.name, outputName: o.outputName })),
-    reports: tools.filter((t) => t.kind === "report" && t.grantable && (t.connected || has.has(t.id)))
-      .map((t) => ({ id: t.id, label: t.label, on: has.has(t.id), ready: t.connected, why: t.connected ? undefined : "Not connected" })),
+    reports,
     limits: { maxSteps: { min: RUN_LIMITS.maxSteps.min, max: RUN_LIMITS.maxSteps.max }, maxCostUsd: { min: RUN_LIMITS.maxCostUsd.min, max: RUN_LIMITS.maxCostUsd.max } },
     claude,
+    marks: { ...connMarks([...[...reads, ...can, ...reports].map((t) => t.conn), ...(claude ? ["github"] : [])], custom.conns), ...makerMarks() },
   };
 }
 
@@ -159,6 +172,8 @@ export interface NewSheetData {
   /** Every department and its places; empty with no chart. */
   places: { id: string; name: string; head: string | null; spots: PlaceSpot[] }[];
   budget: number; ceiling: number;
+  /** Marks for the tools and makers it shows (connection icons slice 2). */
+  marks: Marks;
 }
 
 /** Null when the department named isn't on the chart. */
@@ -176,10 +191,11 @@ export async function newAgentSheet(deptId: string | null): Promise<NewSheetData
     deptId,
     models: menu.models.map((m) => ({ id: m.id, label: m.label, provider: m.provider, on: false, ready: m.ready, why: m.ready ? undefined : `Add a ${m.providerName} key on Connections` })),
     reads: menu.tools.filter((t) => READ_KINDS.has(t.kind) && t.connected && t.grantable && !t.seat && !TOOLS[t.id]?.codeOnly && t.id !== "agent_output" && t.id !== "notion_read_page")
-      .map((t) => ({ id: t.id, label: t.label, on: false, ready: true })),
+      .map((t) => ({ id: t.id, label: t.label, on: false, ready: true, conn: String(t.conn) })),
     canBy: canGroups(can, connName),
     follow: roster.crew.map((x) => ({ id: x.id, name: x.name, when: x.schedule && x.schedule.kind !== "manual" && x.schedule.time ? schedWords(x.schedule) : null })),
     places: chart ? chart.departments.map((x) => ({ id: x.id, name: x.name, head: headName(x.id), spots: placeSpots(chart, x.id) })) : [],
     budget: 1, ceiling: BUDGET_CEILING,
+    marks: { ...connMarks([...menu.tools.filter((t) => READ_KINDS.has(t.kind)).map((t) => String(t.conn)), ...can.map((c) => c.conn)], custom.conns), ...makerMarks() },
   };
 }

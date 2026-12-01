@@ -33,14 +33,16 @@ export interface MeasureDef {
   needs?: string;
   /** Which department it usually belongs to, to sort the picker. */
   hint: string;
+  /** The built-in server it reads, for its mark on the goal (connection icons slice 3); none for the leads list or a server you added. */
+  source?: string;
 }
 
 const CORE_MEASURES: readonly MeasureDef[] = [
   { key: "wholesale_won", label: "Accounts won", how: "leads at stage Won in the leads list.", unit: "count", shape: "total", noun: "won", available: true, hint: "sales" },
-  { key: "revenue_month", label: "Revenue this month", how: "every order this month in Shopify (all channels, cancelled orders left out), added up.", unit: "usd", shape: "month", available: true, hint: "finance" },
-  { key: "orders_month", label: "Orders this month", how: "orders this month in Shopify (all channels, cancelled orders left out).", unit: "count", shape: "month", noun: "orders", available: true, hint: "sales" },
-  { key: "runway_months", label: "Months of runway", how: "cash in Mercury divided by the net burn per 30 days over the last 90 days.", unit: "months", shape: "floor", available: true, hint: "finance" },
-  { key: "email_list_size", label: "Email list size", how: "profiles on the email list picked on Connections › Klaviyo, as Klaviyo counts them.", unit: "count", shape: "total", noun: "subscribers", available: true, hint: "marketing" },
+  { key: "revenue_month", label: "Revenue this month", how: "every order this month in Shopify (all channels, cancelled orders left out), added up.", unit: "usd", shape: "month", available: true, hint: "finance", source: "shopify" },
+  { key: "orders_month", label: "Orders this month", how: "orders this month in Shopify (all channels, cancelled orders left out).", unit: "count", shape: "month", noun: "orders", available: true, hint: "sales", source: "shopify" },
+  { key: "runway_months", label: "Months of runway", how: "cash in Mercury divided by the net burn per 30 days over the last 90 days.", unit: "months", shape: "floor", available: true, hint: "finance", source: "mercury" },
+  { key: "email_list_size", label: "Email list size", how: "profiles on the email list picked on Connections › Klaviyo, as Klaviyo counts them.", unit: "count", shape: "total", noun: "subscribers", available: true, hint: "marketing", source: "klaviyo" },
 ];
 /** Core's measures, then each pack's. A pack never replaces a core measure. */
 export const MEASURES: readonly MeasureDef[] = CORE_MEASURES;

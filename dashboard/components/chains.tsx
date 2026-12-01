@@ -10,7 +10,9 @@ import { useMemo, useState, useTransition } from "react";
 import type { ActionResult, ChainPreviewStep } from "@/dashboard/actions";
 import { ASK, DAYS, OK, flowProblems, isDays, runsPerMonth, type Chain, type Days, type Flow, type Op, type Owner, type Start, type Step, type When } from "@/core/flow-rules";
 import { EVENTS, EVENT_BY_TYPE, type EventStart, type EventType } from "@/core/event-rules";
-import { afterChoices, askModel, boardGroups, placeOf, linkWords, moveStep, newAsk, newChain, newImage, okFits, roomFor, startWords, withStep, withoutStep } from "@/dashboard/chain-rules";
+import type { Marks } from "@/dashboard/marks";
+import { ChipMark, Mark } from "./mark";
+import { afterChoices, askModel, boardGroups, placeOf, linkWords, moveStep, newAsk, newChain, newImage, okFits, roomFor, startKey, startWords, withStep, withoutStep } from "@/dashboard/chain-rules";
 import { IMAGE, IMAGE_KEEP_DAYS, IMAGE_QUALITIES, IMAGE_SIZES, SIZE_LABEL, imageMaxUsd, type ImageQuality, type ImageSize, type Img } from "@/core/image-rules";
 import { payerOf, type Payers } from "@/core/ask-rules";
 import { Modal, Toast, type Confirm } from "./client";
@@ -48,6 +50,8 @@ export interface ChainsData {
   /** Make an image steps (chains slice 4). */
   imageModels: ChainImageModel[];
   approvalTools: { id: string; label: string }[];
+  /** Marks for starts that are a connection (connection icons slice 2): "event:<type>" and "approval:<action type>". */
+  startMarks: Marks;
   controls: boolean; maxSteps: number; maxChains: number; now: number; tz: string; problem?: string;
 }
 /** A chain drafted from Claude (card 435), waiting for the owner: what it changes, and whether the chain moved since. */
@@ -165,6 +169,7 @@ export function ChainsBoard({ d, scope, place, pick, startWith, newAgentHref, ac
     title: `Delete ${saved.name}?`, body: "It stops running. Settings > Schedule keeps every version, so you can bring it back.", confirmLabel: "Delete chain", kind: "danger",
     go: () => run(() => actions.remove(saved.key), (r) => { if (r.ok) choose(shown.find((c) => c.key !== saved.key) ?? null); }),
   });
+  const startMark = draft ? d.startMarks[startKey(draft.start)] ?? null : null;
   const tryIt = () => draft && start(async () => {
     try { const r = await actions.preview(draft); setPreview({ key: draft.key, text: r.text, steps: r.steps ?? [] }); if (!r.ok) setToast(r); }
     catch (e) { setToast({ ok: false, text: e instanceof Error ? e.message : "Try failed." }); }
@@ -237,7 +242,7 @@ export function ChainsBoard({ d, scope, place, pick, startWith, newAgentHref, ac
             {g.chains.map((c) => (
               <button key={c.key} type="button" className="ch-ci" aria-pressed={draft?.key === c.key} onClick={() => choose(c)}>
                 <b>{c.name}{!c.on && <span className="ch-offtag">Off</span>}</b>
-                <small>{startWords(c.start, { chain: chainName, tool })} · {c.steps.length} step{c.steps.length === 1 ? "" : "s"}</small>
+                <small className="ch-ci-st"><ChipMark m={d.startMarks[startKey(c.start)]} />{startWords(c.start, { chain: chainName, tool })} · {c.steps.length} step{c.steps.length === 1 ? "" : "s"}</small>
                 <span className="ch-minis" aria-hidden="true">{c.steps.map((s, i) => (s.ask ? <i key={i} className="k-model">AI</i> : s.image ? <i key={i} className="k-image">▣</i> : s.ok ? <i key={i} className="k-ok">✓</i> : <i key={i} className={byId[s.agent!]?.claude ? "k-claude" : undefined} style={byId[s.agent!]?.claude ? undefined : { background: byId[s.agent!]?.hue }}>{byId[s.agent!]?.claude ? "✦" : name(s.agent!).slice(0, 1)}</i>))}</span>
               </button>
             ))}
@@ -284,7 +289,7 @@ export function ChainsBoard({ d, scope, place, pick, startWith, newAgentHref, ac
 
           <div className="ch-lane">
             <div className="ch-st start">
-              <span className="ch-ico k-start" aria-hidden="true">⏱</span>
+              {startMark ? <Mark m={startMark} size="m" className="ch-mk" /> : <span className="ch-ico k-start" aria-hidden="true">⏱</span>}
               <b>{startWords(draft.start, { chain: chainName, tool })}</b>
               <button type="button" className="ch-badge b-free ch-chg" aria-expanded={editStart} onClick={() => setEditStart((x) => !x)}>Change start</button>
               <span className="ch-what">

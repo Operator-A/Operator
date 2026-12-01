@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TileMark } from "./tileMark";
 import type { FollowUp } from "@/core/tools-step-rules";
 import { setupPlanClear } from "@/dashboard/setupActions";
 import { ActionButton } from "./client";
@@ -22,7 +23,7 @@ export function FollowUpsCard({ items, owner }: { items: FollowUp[]; owner: bool
       {items.map((it) => (
         <div key={it.cat} className="stack rule" style={{ gap: 8, paddingTop: 12 }}>
           <span className="row wrap" style={{ gap: 8, justifyContent: "space-between" }}>
-            <b style={{ fontSize: 15 }}>{it.kind === "guide" ? `${it.area}: set up ${it.starter.name}` : `${it.area}: upload an export of ${it.tool}`}</b>
+            <b style={{ fontSize: 15, display: "inline-flex", alignItems: "center", gap: 10 }}>{it.kind === "guide" && <TileMark id={it.starter.tile} size="m" />}{it.kind === "guide" ? `${it.area}: set up ${it.starter.name}` : `${it.area}: upload an export of ${it.tool}`}</b>
             <span className="pill sm" style={{ background: "var(--soft)", color: "var(--ink2)" }}>{it.kind === "guide" ? "About 10 minutes" : "A CSV file"}</span>
           </span>
           {it.kind === "guide" ? (
@@ -38,7 +39,7 @@ export function FollowUpsCard({ items, owner }: { items: FollowUp[]; owner: bool
           {owner ? (
             <div className="row wrap" style={{ gap: 8 }}>
               {it.kind === "guide"
-                ? <Link className="btn dark sm" href={`/connections?c=${it.starter.tile}`}>Connect {it.starter.name}</Link>
+                ? <Link className="btn dark sm" href={`/connections?c=${it.starter.tile}`}><span className="btn-mk sm"><TileMark id={it.starter.tile} /></span>Connect {it.starter.name}</Link>
                 : <Link className="btn dark sm" href="/connections/find#exports">Upload the export</Link>}
               <ActionButton className="btn outline sm" action={setupPlanClear.bind(null, it.cat)}>Not now</ActionButton>
             </div>
@@ -64,7 +65,7 @@ export function SkippedFindingsCard({ items, approver }: { items: SkippedFinding
       {items.map((it) => (
         <details key={`${it.tile}-${it.index}`} className="stack rule" style={{ gap: 8, paddingTop: 12 }}>
           <summary className="row wrap" style={{ gap: 8, cursor: "pointer" }}>
-            <span className="pill sm" style={{ background: "var(--soft)", color: "var(--ink2)" }}>{it.name} · {SEVERITY_WORDS[it.finding.severity]}</span>
+            <span className="pill sm" style={{ background: "var(--soft)", color: "var(--ink2)", display: "inline-flex", alignItems: "center", gap: 5 }}><TileMark id={it.tile} />{it.name} · {SEVERITY_WORDS[it.finding.severity]}</span>
             <b style={{ fontSize: 14.5 }}>{it.finding.title}</b>
           </summary>
           <span className="sub" style={{ fontSize: 13.5 }}>{it.finding.why}</span>

@@ -44,6 +44,7 @@ import { MODEL_LIST } from "@/integrations/models";
 import { SESSION_COOKIE, controlsOn, sessionOf } from "./session";
 import { memberById } from "@/core/members";
 import { atLeast, refusal, type Member, type Role } from "@/core/roles";
+import { startMarks } from "@/dashboard/marks";
 
 /** A signed-in member: who they are and the org this session is in. */
 export type SessionMember = Member & { orgId: string };
@@ -95,6 +96,8 @@ export interface Run {
   claude_fired_at?: string | null;
   claude_finished_at?: string | null;
   claude_url?: string | null;
+  /** The pull request the session named at finish_run, checked against the run's branch (engineering isolation slice 3). Read with readRunPr. */
+  claude_pr?: unknown;
 }
 export interface RunMemory {
   budget: number; tokens: number; dropped: number; over_budget: boolean;
@@ -166,7 +169,7 @@ export interface Floor extends Roster, Counts {
 }
 
 // a run in Claude: only the session's start, end and link (not its result or chain), so lists stay small
-export const RUN_COLS = "id, agent_id, trigger, started_at, ended_at, status, tokens_in, tokens_out, cost_usd, summary, error, memory_json, claude_fired_at:claude_session->>fired_at, claude_finished_at:claude_session->>finished_at, claude_url:claude_session->>url";
+export const RUN_COLS = "id, agent_id, trigger, started_at, ended_at, status, tokens_in, tokens_out, cost_usd, summary, error, memory_json, claude_fired_at:claude_session->>fired_at, claude_finished_at:claude_session->>finished_at, claude_url:claude_session->>url, claude_pr:claude_session->pr";
 /** The org chart, read once per request however many pieces ask for it (the roster, approvals, goals; click-speed slice 3). */
 export const orgChartOnce = cache(() => loadOrg());
 
@@ -196,7 +199,7 @@ export function health(): Record<IntegrationId, boolean> {
     gmail_read: false,
     // web search runs through Claude (own key or hosted): getFloor sets it with claude
     web: false,
-    // planned for the Conversion Optimizer; nothing uses it yet
+    // the OPERATOR app installed with Connect on Connections, and a repo turned on: getFloor reads mcp_connections
     github: false,
     // signed in on Connections, not a setting: getFloor reads mcp_connections
     klaviyo: false,
@@ -248,7 +251,7 @@ export const getHealth = cache(async (): Promise<Record<IntegrationId, boolean>>
   // credits (cloud edition), the same order runs use (integrations/anthropic.ts, card 162)
   h.claude = h.web = claudeReady(await claudeState({ status: mcp[CLAUDE_KEY_ID] ?? null, gateway: mcp[PROVIDER_BY_ID.gateway.vaultId] ?? null }));
   // every server in the registry: set up when signed in and not paused (Notion also needs its parent page, Mercury its accounts)
-  const extra: Partial<Record<string, boolean>> = { shopify: !!s.shopifyDomain, notion: !!s.notionBriefParent, mercury: s.mercuryAccountIds.length > 0, ga4: !!mcp.ga4?.settings.propertyId };
+  const extra: Partial<Record<string, boolean>> = { shopify: !!s.shopifyDomain, notion: !!s.notionBriefParent, mercury: s.mercuryAccountIds.length > 0, ga4: !!mcp.ga4?.settings.propertyId, github: !!mcp.github?.settings.repos };
   for (const id of MCP_IDS) { const st = mcp[id]; if (st?.connected && !st.paused && extra[id] !== false) h[id] = true; }
   return h;
 });
@@ -632,6 +635,7 @@ export async function getChains(r: Roster, tz: string, versions = false): Promis
   const base = {
     palette, deptOf, depts: (chart?.departments ?? []).map((d) => ({ id: d.id, name: d.name })), models, imageModels, payers: payers(chart),
     approvalTools: APPROVAL_TOOLS.map((t) => ({ id: t, label: APPROVAL_LABELS[t] ?? t })),
+    startMarks: startMarks(APPROVAL_TOOLS),
     controls: controlsOn(), maxSteps: MAX_STEPS, maxChains: MAX_CHAINS, now: r.now, tz,
   };
   const empty = { version: 0, flow: { chains: [] }, problems: [], versions: [], next: {}, drafts: [] };

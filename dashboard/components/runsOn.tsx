@@ -7,19 +7,21 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { makerOf, modelGroups, type PickModel, type RunsOnChoice } from "@/dashboard/runs-on-rules";
 import { promptLine } from "@/core/routine-rules";
+import type { Marks } from "@/dashboard/marks";
+import { Mark } from "./mark";
 
-const ROUTINE_MARK = "✦";
-
-/** What the closed picker shows for a choice: the mark, the name and where it runs. */
+/** What the closed picker shows for a choice: whose mark (a key into the sheet's marks), the name and where it runs. */
 export function runsOnLabel(v: RunsOnChoice, models: readonly PickModel[]): { mark: string; name: string; where: string } {
-  if (v.on === "claude") return { mark: ROUTINE_MARK, name: "A Claude routine", where: "In your Claude account" };
+  if (v.on === "claude") return { mark: "maker:claude", name: "A Claude routine", where: "In your Claude account" };
   const m = models.find((x) => x.id === v.model);
   const mk = makerOf(m?.provider ?? "");
-  return { mark: mk?.mark ?? "?", name: m?.label ?? v.model, where: `In OPERATOR${mk ? ` · ${mk.name}` : ""}` };
+  return { mark: `maker:${mk?.id ?? ""}`, name: m?.label ?? v.model, where: `In OPERATOR${mk ? ` · ${mk.name}` : ""}` };
 }
 
-export function RunsOnPicker({ value, onChange, models, disabled = false, labelId }: {
+export function RunsOnPicker({ value, onChange, models, marks = {}, disabled = false, labelId }: {
   value: RunsOnChoice; onChange: (v: RunsOnChoice) => void; models: readonly PickModel[]; disabled?: boolean;
+  /** Each maker's mark, from the server (dashboard/marks.ts makerMarks). */
+  marks?: Marks;
   /** The id of the field's label, for screen readers. */
   labelId?: string;
 }) {
@@ -53,7 +55,7 @@ export function RunsOnPicker({ value, onChange, models, disabled = false, labelI
   return (
     <div className="ro" ref={box}>
       <button type="button" id={btnId} className="ro-btn" aria-haspopup="listbox" aria-expanded={open} aria-labelledby={labelId ? `${labelId} ${btnId}` : undefined} disabled={disabled} onClick={() => setOpen((x) => !x)}>
-        <span className="ro-mk" aria-hidden="true">{l.mark}</span>
+        {marks[l.mark] ? <Mark m={marks[l.mark]} size="m" /> : <span className="ro-mk" aria-hidden="true" />}
         <span className="ro-t"><b>{l.name}</b><small>{l.where}</small></span>
         <span className="ro-car" aria-hidden="true">▾</span>
       </button>
@@ -61,7 +63,7 @@ export function RunsOnPicker({ value, onChange, models, disabled = false, labelI
         <div className="ro-list" role="listbox" aria-labelledby={btnId} onKeyDown={arrows}>
           {groups.map((g) => (
             <div key={g.maker.id} role="group" aria-label={g.maker.name}>
-              <div className="ro-grp">{g.maker.name}{g.noKey && <Link href="/connections">Add a key on Connections</Link>}</div>
+              <div className="ro-grp">{marks[`maker:${g.maker.id}`] && <Mark m={marks[`maker:${g.maker.id}`]} size="s" />}{g.maker.name}{g.noKey && <Link href="/connections">Add a key on Connections</Link>}</div>
               {g.models.map((m) => {
                 const on = value.on === "operator" && value.model === m.id;
                 return (
@@ -74,9 +76,9 @@ export function RunsOnPicker({ value, onChange, models, disabled = false, labelI
           ))}
           <div className="ro-sep" />
           <div role="group" aria-label="In your Claude account">
-            <div className="ro-grp">In your Claude account</div>
+            <div className="ro-grp">{marks["maker:claude"] && <Mark m={marks["maker:claude"]} size="s" />}In your Claude account</div>
             <button type="button" role="option" className="ro-opt" aria-selected={value.on === "claude"} onClick={() => pick({ on: "claude" })}>
-              {ROUTINE_MARK} A Claude routine<small>Your connectors, your account</small>
+              A Claude routine<small>Your connectors, your account</small>
             </button>
           </div>
         </div>

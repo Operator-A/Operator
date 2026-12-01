@@ -22,6 +22,8 @@ connector requests, 4 (later, own yes) custom write tools at Draft forever.
 
 Connections has a **Your servers** row under the built-in ones, with an **Add a server by URL** tile.
 
+Each server shows a mark with a plug badge: a known service's mark only when its address is on a `KNOWN_SERVERS` host, otherwise the first letter of the owner's name for it. Nothing is fetched from the server for it (`markOfCustom`, docs/connection-marks.md).
+
 | Step | What happens | Where |
 |---|---|---|
 | Add | Name, address, and how it signs in (its own page, or a key). The owner confirms the warning before anything is saved. Needs Controls on. At most 10 servers. | `AddServerForm`, `customAdd`, `addCustomServer` |

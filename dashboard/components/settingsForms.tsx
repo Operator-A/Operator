@@ -125,11 +125,10 @@ export function TimeZoneForm({ initial, canEdit, save }: { initial: string; canE
   );
 }
 
-type WhereKey = "ownerEmail" | "siteUrl" | "shopifyDomain" | "shopifyClientId" | "mercuryAccountIds" | "notionBriefParent" | "notionBriefsDb" | "notionLeadsParent" | "notionBooksParent";
+type WhereKey = "ownerEmail" | "siteUrl" | "shopifyDomain" | "mercuryAccountIds" | "notionBriefParent" | "notionBriefsDb" | "notionLeadsParent" | "notionBooksParent";
 const WHERE_FIELDS: { k: WhereKey; label: string; hint: string }[] = [
   { k: "siteUrl", label: "Website", hint: "https://example.com, named in outreach drafts" },
   { k: "shopifyDomain", label: "Shopify store", hint: "your-store.myshopify.com" },
-  { k: "shopifyClientId", label: "Shopify app client id", hint: "only for a Dev Dashboard app's client secret" },
   { k: "mercuryAccountIds", label: "Mercury accounts that count as cash", hint: "all, or account ids separated by commas" },
   { k: "notionBriefParent", label: "Notion page for briefs and reports", hint: "a Notion link or page id" },
   { k: "notionBriefsDb", label: "Notion briefs database", hint: "optional: one row per morning brief" },

@@ -3,13 +3,13 @@ import "server-only";
 // departments need it. The rules are in core/tools-step-rules.ts; this reads the business's state.
 import { DEPT_PACKS } from "@/core/packs";
 import { TOOLS } from "@/core/tools/catalog";
-import { mcpStatuses, type McpStatus } from "@/integrations/mcp";
+import { mcpStatuses, shopifyAppShown, type McpStatus } from "@/integrations/mcp";
 import { orgId } from "@/core/tenancy";
 import { mercuryOrgName } from "@/integrations/mercury";
 import { ga4PropertyList } from "@/integrations/ga4";
 import { settings } from "@/core/settings";
 import type { IntegrationId } from "./crew";
-import { TOOL_TILES, neededBy, permissionsOf, waitingOn, type TemplateTools, type ToolTile, type ToolTileId } from "@/core/tools-step-rules";
+import { TOOL_TILES, neededBy, permissionsOf, type TemplateTools, type ToolTile, type ToolTileId } from "@/core/tools-step-rules";
 
 export interface TileView {
   tile: ToolTile;
@@ -48,7 +48,10 @@ async function mercuryName(): Promise<string | null> {
   return name;
 }
 
-export async function toolsStep(picked: readonly string[], health: Record<IntegrationId, boolean>, extra: readonly TemplateTools[] = []): Promise<{ tiles: TileView[]; shopifyDomain: string; connected: Set<ToolTileId> }> {
+/** What the Connect Shopify form starts with: the saved store and client id, and whether the one-click button shows yet. */
+export interface ShopifyFormView { store: string; clientId: string; oneClick: boolean }
+
+export async function toolsStep(picked: readonly string[], health: Record<IntegrationId, boolean>, extra: readonly TemplateTools[] = []): Promise<{ tiles: TileView[]; shopify: ShopifyFormView; connected: Set<ToolTileId> }> {
   // the kits Avery sketched, and her bespoke departments' tools (card 193), ask for the same tiles
   const chosen = [...picked.map(toolsOfTemplate).filter((t): t is TemplateTools => !!t), ...extra];
   const need = neededBy(chosen, needsOf);
@@ -65,18 +68,7 @@ export async function toolsStep(picked: readonly string[], health: Record<Integr
     const who = tile.id === "mercury" ? await mercuryName() : tile.id === "gmail" ? st?.settings.mailbox ?? null : tile.id === "shopify" ? s.shopifyDomain : tile.id === "analytics" ? st?.settings.propertyName ?? null : null;
     return { ...base, state: "connected", who };
   }));
-  return { tiles, shopifyDomain: s.shopifyDomain ?? "", connected: new Set(tiles.filter((t) => t.state === "connected").map((t) => t.tile.id)) };
-}
-
-/** On step 3: the tools each department still waits on, by template id. */
-/** The tiles a bespoke department (card 193) still waits on, by name. */
-export const waitingForTools = (t: TemplateTools, connected: ReadonlySet<ToolTileId>): string[] => waitingOn(t, needsOf, connected).map((id) => TOOL_TILES.find((x) => x.id === id)!.name);
-
-export function waitingByTemplate(connected: ReadonlySet<ToolTileId>): Record<string, string[]> {
-  return Object.fromEntries(DEPT_PACKS.map((t) => {
-    const tt = toolsOfTemplate(t.id)!;
-    return [t.id, waitingOn(tt, needsOf, connected).map((id) => TOOL_TILES.find((x) => x.id === id)!.name)];
-  }));
+  return { tiles, shopify: { store: s.shopifyDomain ?? "", clientId: s.shopifyClientId ?? "", oneClick: shopifyAppShown() }, connected: new Set(tiles.filter((t) => t.state === "connected").map((t) => t.tile.id)) };
 }
 
 /** The tiles connected now, without the who and the property list (the Company page's first job, card 154). */

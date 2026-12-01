@@ -15,7 +15,7 @@ import { lookup } from "node:dns/promises";
 import { db } from "@/core/db";
 import { env } from "@/core/env";
 import {
-  GOOGLE_AUTH, META_AUTH, INTUIT_AUTH, isMeta, isAppSignIn, MCP_IDS, MCP_PROTOCOL, MCP_SERVERS, TOOL_CHECK_HOURS, isMcpId, authorizeUrl, grantedScopes, scopeProblem, usesConnect, checkTools, checkedTools, isHosted, mayWrite, listedTools, toolCheckNote, type ListedTool, discoveryUrls, mayCall, mayReport, needsRefresh, parseRpc, pickScopes, readAuthServer, readTokens, resourceOf, scrubSecrets, toolPayload,
+  GOOGLE_AUTH, META_AUTH, INTUIT_AUTH, isMeta, isAppSignIn, isGitHubApp, MCP_IDS, MCP_PROTOCOL, MCP_SERVERS, TOOL_CHECK_HOURS, isMcpId, authorizeUrl, grantedScopes, scopeProblem, usesConnect, checkTools, checkedTools, isHosted, mayWrite, listedTools, toolCheckNote, type ListedTool, discoveryUrls, mayCall, mayReport, needsRefresh, parseRpc, pickScopes, readAuthServer, readTokens, resourceOf, scrubSecrets, toolPayload,
   type AuthServer, type McpEvent, type McpId, type Tokens, statusMap, type StatusRow,
 } from "@/core/mcp-rules";
 import { MIN_SECRET_CHARS, envWrapper, isBound, keyIdOf, newDataKey, open as openWith, seal as sealWith, vaultKey, type KeyWrapper, type VaultKey } from "@/core/vault";
@@ -27,7 +27,9 @@ import { afterFire, readRoutine, routineVaultId } from "@/core/routine-rules";
 import { postFire } from "./claude-routine";
 import { looksLikeNotionKey } from "@/core/notion-blocks";
 import { checkNotionKey, notionServer } from "./notion-server";
-import { checkShopifyKey, shopifyServer } from "./shopify-server";
+import { appRefresh, appTradeCode, checkShopifyApp, checkShopifyKey, shopifyServer } from "./shopify-server";
+import { APP_READ_SCOPES, appKey, appNeedsRefresh, dormantRefreshDue, authorizeUrl as shopifyAuthorizeUrl, checkShopifySigned, grantProblem, validShop, type AppTokens } from "@/core/shopify-oauth-rules";
+import { webhookHmacOk } from "@/core/shopify-webhook-rules";
 import { checkMercuryFilesKey, mercuryFilesServer } from "./mercury-files-server";
 import { checkKlaviyoDraftsKey, klaviyoDraftsServer } from "./klaviyo-drafts-server";
 import { looksLikeKlaviyoKey } from "@/core/klaviyo-draft-rules";
@@ -49,6 +51,9 @@ import { QBO_BASE, QBO_SANDBOX_BASE, realmOk } from "@/core/quickbooks-rules";
 import { squareServer, squareWho } from "./square-server";
 import { SQUARE_HOST, SQUARE_SANDBOX_HOST, squareAuth, squareAuthorizeUrl, squareExpiresIn, squareScopeProblem } from "@/core/square-rules";
 import { looksLikeStripeKey } from "@/core/stripe-rules";
+import { githubInstallations, githubOpenWork, githubPull, githubReachableRepos, githubRepoLines, githubRevokeUserToken, githubServer, type GitHubApp } from "./github-server";
+import type { PrHead, RepoWork } from "@/core/code-work-rules";
+import { GITHUB_AUTH, NO_INSTALL, installUrl, slugOk, readRepos, toggleRepo, writeRepos, type Installation } from "@/core/github-rules";
 import {
   CUSTOM_ID, MAX_CUSTOM_SERVERS, acceptTools, cantTurnOn, customArgs, customReply, checkAddress, checkCustomTools, checkLabel, checkLine, checkPins, checkScopes, checkServerName, customCheckNote, isCustomId, isPublicIp, looksLikeKey, readToolList,
   type CustomAuth, type CustomServer, type CustomTool, type ToolOn,
@@ -155,7 +160,7 @@ async function openSecret<T>(sealed: string): Promise<T | null> {
 
 // ---- Who a connection is for: a built-in server's profile in code, or a custom server's row.
 
-interface Prof { id: string; name: string; url: string; kind: "oauth" | "google" | "meta" | "intuit" | "square" | "token" | "custom"; customAuth?: CustomAuth; scopes: readonly string[] }
+interface Prof { id: string; name: string; url: string; kind: "oauth" | "google" | "meta" | "intuit" | "square" | "github" | "token" | "custom"; customAuth?: CustomAuth; scopes: readonly string[] }
 const builtIn = (id: McpId): Prof => ({ id, name: MCP_SERVERS[id].name, url: MCP_SERVERS[id].url, kind: MCP_SERVERS[id].auth, scopes: MCP_SERVERS[id].scopes });
 const customProf = (c: CustomServer): Prof => ({ id: c.id, name: c.name, url: c.url, kind: "custom", customAuth: c.auth, scopes: c.scopes });
 /** Signed in on the server's own page with dynamic client registration: hosted servers and custom ones that use it. */
@@ -168,6 +173,10 @@ const usesKey = (p: Prof) => p.kind === "token" || (p.kind === "custom" && p.cus
 interface Secret { clientId: string; clientSecret: string | null; tokenEndpoint: string; revocationEndpoint?: string | null; tokens: Tokens }
 /** A key pasted on Connections, for a server we run ourselves. */
 interface KeySecret { key: string }
+/** Sign in with Shopify (one-click Shopify connect, slice 1): one store's expiring tokens from OPERATOR's own app. */
+interface ShopifyAppSecret { app: { shop: string; tokens: AppTokens } }
+/** GitHub: only the App's installs the person who signed in could reach (id, account). No token: each call mints one. */
+interface GitHubSecret { installations: Installation[] }
 export interface McpStatus { connected: boolean; paused: boolean; connectedAt: string | null; lastError: string | null; settings: Record<string, string>; toolsCheckedAt: string | null; toolsSeen: string[] }
 export interface McpLogRow { event: McpEvent; detail: string | null; at: string }
 export const MCP_MISSING = "The MCP tables aren't set up yet: apply the mcp_connections, mcp_vault and mcp_tool_check migrations in supabase/migrations.";
@@ -219,7 +228,7 @@ export async function saveMcpSetting(id: McpId, name: string, value: string | nu
   if (error) throw new Error(error.message);
 }
 
-async function store(id: string, s: Secret | KeySecret) {
+async function store(id: string, s: Secret | KeySecret | GitHubSecret | ShopifyAppSecret) {
   const now = new Date().toISOString();
   const { error } = await db().from("mcp_connections").upsert({ id, secret: await sealSecret(s), connected_at: now, last_error: null, paused_at: null, updated_at: now }, { onConflict: "id" });
   if (error) throw new Error(missing(error.message) ? MCP_MISSING : error.message);
@@ -304,8 +313,24 @@ async function disconnectProf(p: Prof): Promise<{ revoked: boolean; note: string
   let revoked = false, note: string | null = null;
   if (usesKey(p)) {
     // a pasted key can't be cancelled through the API; it stops working when it is rotated at the service
-    if (r?.secret) {
+    const app = id === "shopify" && r?.secret ? await readSecret<KeySecret | ShopifyAppSecret>(id, r).catch(() => null) : null;
+    if (app && "app" in app) {
+      // the tokens are forgotten here; the install itself is removed in Shopify admin
+      note = `OPERATOR no longer keeps a sign-in for ${app.app.shop}. To remove the OPERATOR app from the store too, open Shopify admin, Settings, Apps, and uninstall OPERATOR.`;
+      await logEvent(id, "revoke_failed", note);
+    } else if (r?.secret) {
       note = `${p.name} keys can't be cancelled from here. To make this one stop working too, rotate it (or uninstall the app) in ${p.name}'s settings.`;
+      await logEvent(id, "revoke_failed", note);
+    }
+    const { error } = await db().from("mcp_connections").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    await logEvent(id, "disconnected");
+    return { revoked, note };
+  }
+  if (p.kind === "github") {
+    // nothing to cancel: no person's token was kept, and installation tokens run out within the hour
+    if (r?.secret) {
+      note = "OPERATOR keeps no GitHub sign-in, so nothing is left here. To remove the OPERATOR app from GitHub too, uninstall it in GitHub: Settings, Applications (or your organization's Settings, GitHub Apps).";
       await logEvent(id, "revoke_failed", note);
     }
     const { error } = await db().from("mcp_connections").delete().eq("id", id);
@@ -454,6 +479,14 @@ export async function startConnect(id: string, redirectUri: string): Promise<{ u
     const p: Pending = { id, state, verifier, clientId: env.squareClientId, clientSecret: null, tokenEndpoint: a.token_endpoint, revocationEndpoint: a.revocation_endpoint, redirectUri, at: Date.now() };
     return { url, pending: seal(p) };
   }
+  if (prof.kind === "github") {
+    // OPERATOR's GitHub App: its secret stays in Vercel. The sign-in only lists the installs this person can reach.
+    githubApp();
+    if (!env.githubAppClientId || !env.githubAppClientSecret) throw new Error("set GITHUB_APP_CLIENT_ID and GITHUB_APP_CLIENT_SECRET in Vercel (OPERATOR's GitHub App) first");
+    const url = authorizeUrl(GITHUB_AUTH, { clientId: env.githubAppClientId, redirectUri, challenge, state });
+    const p: Pending = { id, state, verifier, clientId: env.githubAppClientId, clientSecret: null, tokenEndpoint: GITHUB_AUTH.token_endpoint, revocationEndpoint: null, redirectUri, at: Date.now() };
+    return { url, pending: seal(p) };
+  }
   const custom = prof.kind === "custom";
   const a = await discover(prof.url, custom);
   // a custom server: only the scopes the owner ticked, or none at all; never the server's whole list
@@ -472,7 +505,7 @@ export async function startConnect(id: string, redirectUri: string): Promise<{ u
 }
 
 /** The client secret for a token request: Google's, Meta's and Intuit's live only in Vercel (GMAIL_CLIENT_SECRET, META_APP_SECRET, QUICKBOOKS_CLIENT_SECRET). */
-const clientSecretOf = (p: Prof, stored: string | null) => (p.kind === "google" ? env.gmailClientSecret ?? null : p.kind === "meta" ? env.metaAppSecret ?? null : p.kind === "intuit" ? env.quickbooksClientSecret ?? null : p.kind === "square" ? env.squareClientSecret ?? null : stored);
+const clientSecretOf = (p: Prof, stored: string | null) => (p.kind === "google" ? env.gmailClientSecret ?? null : p.kind === "meta" ? env.metaAppSecret ?? null : p.kind === "intuit" ? env.quickbooksClientSecret ?? null : p.kind === "square" ? env.squareClientSecret ?? null : p.kind === "github" ? env.githubAppClientSecret ?? null : stored);
 /** RFC 8707 resource: servers that sign in on their own page only (Google doesn't take it). The token is for that address alone. */
 const resourceFor = (p: Prof): Record<string, string> => (signsInOwnPage(p) ? { resource: resourceOf(p.url) } : {});
 
@@ -509,7 +542,7 @@ const tokensOf = (p: Prof, j: unknown, now: number, keepRefresh: string | null =
 };
 
 /** Back from the sign-in page: checks the state, trades the code for a token and keeps it. */
-export async function finishConnect(id: string, sealedPending: string | undefined, q: { code?: string | null; state?: string | null; error?: string | null; realmId?: string | null }) {
+export async function finishConnect(id: string, sealedPending: string | undefined, q: { code?: string | null; state?: string | null; error?: string | null; realmId?: string | null }): Promise<{ next?: string } | void> {
   if (q.error) throw new Error(`the sign-in was not finished (${q.error.slice(0, 80)})`);
   const p = sealedPending ? open<Pending>(sealedPending) : null;
   if (!p || p.id !== id || Date.now() - p.at > PENDING_MINUTES * 60_000) throw new Error("the sign-in took too long or was started elsewhere. Tap Connect again.");
@@ -521,6 +554,29 @@ export async function finishConnect(id: string, sealedPending: string | undefine
   const r = await tokenRequest(p.tokenEndpoint, p.clientId, secret, { grant_type: "authorization_code", code: q.code, redirect_uri: p.redirectUri, ...(sq ? {} : { code_verifier: p.verifier }), ...resourceFor(prof) }, sq);
   const tokens = r.ok ? tokensOf(prof, r.json, Date.now()) : null;
   if (!tokens) throw new Error(`the server didn't hand over a token (${r.status}): ${scrubSecrets(r.text, [q.code, secret, p.verifier]).slice(0, 160)}`);
+  if (prof.kind === "github") {
+    // the person's token lists the App's installs they can reach (each held to read only), then is cancelled
+    // at GitHub either way: only the installs are kept, so an install id is never taken from a URL
+    const secrets = [tokens.accessToken, tokens.refreshToken, secret];
+    let found: Awaited<ReturnType<typeof githubInstallations>>;
+    try { found = await githubInstallations(tokens.accessToken); } catch (e) { found = { problem: scrubSecrets(e instanceof Error ? e.message : String(e), secrets) }; }
+    await githubRevokeUserToken(p.clientId, secret ?? "", tokens.accessToken).catch(() => false);
+    // not installed yet: on to GitHub's install page; the App's Setup URL brings the owner back to Connect.
+    // Nothing is logged: it is a step of connecting, not a refusal, and nothing is paused
+    if ("problem" in found && found.problem === NO_INSTALL && slugOk(env.githubAppSlug)) return { next: installUrl(env.githubAppSlug) };
+    if ("problem" in found) {
+      await logEvent(id, "refused", found.problem, secrets);
+      throw new Error(`${found.problem}. Tap Connect again.`);
+    }
+    // repos already turned on stay on while their account is still installed
+    const before = await row(id).catch(() => null);
+    const accounts = found.installations.map((i) => i.account);
+    const kept = readRepos(before?.settings?.repos).filter((r) => accounts.some((a) => a.toLowerCase() === r.split("/")[0].toLowerCase()));
+    await store(id, { installations: found.installations } satisfies GitHubSecret);
+    await db().from("mcp_connections").update({ settings: { accounts: accounts.join(", "), ...(kept.length ? { repos: writeRepos(kept) } : {}) } }).eq("id", id);
+    await logEvent(id, "connected", `installed on ${accounts.join(", ")}`, secrets);
+    return;
+  }
   if (prof.kind === "google") {
     // exactly the profile's scope, or the sign-in is cancelled at Google and not kept
     const secrets = [tokens.accessToken, tokens.refreshToken, secret];
@@ -741,6 +797,7 @@ const stale = (at: string | null) => !at || Date.now() - Date.parse(at) > TOOL_C
 export async function callMcpTool(id: McpId, tool: string, args: Record<string, unknown>): Promise<unknown> {
   if (!mayCall(id, tool)) throw new Error(`${tool} isn't on the list of ${MCP_SERVERS[id].name} tools code may call.`);
   return traced("tool_call", { "operator.server": id, "operator.tool": tool, "operator.tool_kind": "read" }, () => {
+    if (isGitHubApp(id)) return callGitHubTool(tool, args);
     if (isAppSignIn(id)) return callOwnSignInTool(id, tool, args, false);
     if (!isHosted(id)) return callLocalTool(id, tool, args);
     return callRemote(id, tool, args);
@@ -851,7 +908,8 @@ async function callRemote(id: McpId, tool: string, args: Record<string, unknown>
 type Handler = (raw: unknown) => Promise<unknown>;
 const LOCAL: Partial<Record<McpId, { server: (key: string) => Handler; looksRight: (key: string) => boolean; who: (key: string) => Promise<{ name: string; workspace: string }> }>> = {
   notion: { server: notionServer, looksRight: looksLikeNotionKey, who: checkNotionKey },
-  shopify: { server: shopifyServer, looksRight: (k) => !!shopifyKeyKind(k), who: checkShopifyKey },
+  // an app sign-in's key ("app:…") is made here for one call (shopifyKeyFor), never pasted
+  shopify: { server: shopifyServer, looksRight: (k) => { const kind = shopifyKeyKind(k); return kind === "token" || kind === "secret"; }, who: checkShopifyKey },
   mercury_files: { server: mercuryFilesServer, looksRight: looksLikeMercuryToken, who: checkMercuryFilesKey },
   klaviyo_drafts: { server: klaviyoDraftsServer, looksRight: looksLikeKlaviyoKey, who: checkKlaviyoDraftsKey },
   mailchimp: { server: (k) => mailchimpServer("mailchimp", k), looksRight: looksLikeMailchimpKey, who: checkMailchimpKey },
@@ -891,6 +949,136 @@ export async function saveMcpKey(id: McpId, pasted: string): Promise<{ name: str
   return who;
 }
 
+// ---- Sign in with Shopify (one-click Shopify connect, slice 1, docs/shopify-connect.md): OPERATOR's own
+// Shopify app. The app's secret stays in Vercel; each store's expiring tokens are sealed in the vault under
+// the "shopify" connection, in place of a pasted key. Our Shopify server gets a key made for one call.
+
+/** What the browser keeps (sealed, short-lived) between leaving for Shopify's permission page and coming back. No token. */
+interface ShopifyPending { kind: "shopify_app"; state: string; shop: string; redirectUri: string; at: number }
+export const SHOPIFY_PENDING_COOKIE = "cr_shopify_pending";
+
+/** Whether OPERATOR's Shopify app is set up here, and whether everyone sees its Connect button yet. */
+export const shopifyAppReady = () => !!env.shopifyAppClientId && !!env.shopifyAppSecret;
+export const shopifyAppShown = () => shopifyAppReady() && env.shopifyAppPublic;
+
+/** A request Shopify signed (the install link opens our app URL with it): the store it names, or why not. */
+export function shopifySignedShop(q: URLSearchParams): { shop: string } | { problem: string } {
+  if (!env.shopifyAppSecret) return { problem: "OPERATOR's Shopify app isn't set up here (SHOPIFY_APP_SECRET)" };
+  return checkShopifySigned(q, env.shopifyAppSecret, Math.floor(Date.now() / 1000));
+}
+
+/** Where to send the owner: Shopify's permission page for one store, asking for the read scopes only. */
+export function startShopifyApp(shop: string, redirectUri: string): { url: string; pending: string } {
+  if (!shopifyAppReady()) throw new Error("set SHOPIFY_APP_CLIENT_ID and SHOPIFY_APP_SECRET in Vercel (OPERATOR's Shopify app) first");
+  if (!keys().current) throw new Error(VAULT_MISSING);
+  if (!validShop(shop)) throw new Error("that isn't a .myshopify.com store");
+  const state = b64url(randomBytes(18));
+  const url = shopifyAuthorizeUrl(shop, { clientId: env.shopifyAppClientId!, scopes: APP_READ_SCOPES, redirectUri, state });
+  return { url, pending: seal({ kind: "shopify_app", state, shop, redirectUri, at: Date.now() } satisfies ShopifyPending) };
+}
+
+/**
+ * Back from Shopify's permission page: Shopify's signature, our state and the store all checked, the code
+ * traded for an expiring token pair, the grant held to the profile, then kept in the vault. A grant that
+ * fails a check is not kept.
+ */
+export async function finishShopifyApp(sealedPending: string | undefined, q: URLSearchParams): Promise<{ shop: string; name: string }> {
+  const p = sealedPending ? open<ShopifyPending>(sealedPending) : null;
+  if (!p || p.kind !== "shopify_app" || Date.now() - p.at > PENDING_MINUTES * 60_000) throw new Error("the sign-in took too long or was started elsewhere. Start again from Connections.");
+  const signed = shopifySignedShop(q);
+  if ("problem" in signed) throw new Error(signed.problem);
+  if (signed.shop !== p.shop || q.get("state") !== p.state) throw new Error("the sign-in didn't match the one started here. Start again from Connections.");
+  const code = q.get("code") ?? "";
+  const tokens = await appTradeCode(p.shop, code);
+  const secrets = [code, tokens.accessToken, tokens.refreshToken, env.shopifyAppSecret];
+  const problem = grantProblem(tokens.scopes, APP_READ_SCOPES);
+  let who: { name: string; scopes: string[] } | null = null, why = problem;
+  if (!why) { try { who = await checkShopifyApp(appKey(p.shop, tokens.accessToken), p.shop); } catch (e) { why = scrubSecrets(e instanceof Error ? e.message : String(e), secrets); } }
+  if (why || !who) {
+    await logEvent("shopify", "refused", why ?? "Shopify didn't say which store this is", secrets);
+    throw new Error(`${why ?? "Shopify didn't say which store this is"}, so it wasn't kept. Start again from Connections.`);
+  }
+  await store("shopify", { app: { shop: p.shop, tokens: { ...tokens, scopes: who.scopes } } });
+  await db().from("mcp_connections").update({ settings: { via: "app", shop: p.shop, store: who.name } }).eq("id", "shopify");
+  await logEvent("shopify", "connected", `as ${who.name} (${p.shop}) with OPERATOR's Shopify app`, secrets);
+  return { shop: p.shop, name: who.name };
+}
+
+// one refresh at a time per store on this instance; a refresh rotates both tokens
+const shopifyRefreshing = new Map<string, Promise<AppTokens>>();
+
+/** The key our Shopify server gets for one call, refreshing the access token first when its hour is nearly up. */
+async function shopifyKeyFor(s: ShopifyAppSecret, force = false): Promise<string> {
+  const { shop, tokens } = s.app;
+  if (!force && !appNeedsRefresh(tokens, Date.now())) return appKey(shop, tokens.accessToken);
+  const lock = `${await orgId()}:${shop}`;
+  let pending = shopifyRefreshing.get(lock);
+  if (!pending) {
+    pending = (async () => {
+      try {
+        const next = await appRefresh(shop, tokens.refreshToken, tokens.scopes);
+        await store("shopify", { app: { shop, tokens: next } });
+        await logEvent("shopify", "refreshed", undefined, [tokens.refreshToken, next.accessToken, next.refreshToken]);
+        return next;
+      } catch (e) {
+        const msg = scrubSecrets(e instanceof Error ? e.message : String(e), [tokens.accessToken, tokens.refreshToken, env.shopifyAppSecret]);
+        if (/^Shopify 401\b/.test(msg)) { await pause("shopify", "Shopify refused to renew the sign-in (401)", "refused", [tokens.refreshToken]); throw new Error("Shopify refused to renew the sign-in. Sign in with Shopify again on Connections."); }
+        throw new Error(msg);
+      } finally { shopifyRefreshing.delete(lock); }
+    })();
+    shopifyRefreshing.set(lock, pending);
+  }
+  return appKey(shop, (await pending).accessToken);
+}
+
+// ---- The app's webhooks (slice 2, docs/shopify-connect.md): one address for every store, /api/shopify/webhooks.
+
+/** Whether Shopify signed this webhook body with OPERATOR's Shopify app secret (from Vercel). */
+export const shopifyWebhookSigned = (body: string, hmac: string | null) => webhookHmacOk(body, hmac, env.shopifyAppSecret);
+
+/** The app's sign-in for one store in the current business, when it is an app sign-in for that store. */
+async function shopifyAppRow(shop: string) {
+  const r = await row("shopify");
+  return r && r.settings?.via === "app" && r.settings?.shop === shop ? r : null;
+}
+
+/**
+ * The store uninstalled OPERATOR's app: its tokens are forgotten and the connection pauses until the owner connects
+ * again. The store's name stays on the row, so Shopify's shop/redact two days later still finds the business.
+ */
+export async function shopifyAppUninstalled(shop: string): Promise<boolean> {
+  if (!(await shopifyAppRow(shop))) return false;
+  const now = new Date().toISOString();
+  const why = `OPERATOR's Shopify app was uninstalled from ${shop}. Connect Shopify again to use it.`;
+  const { error } = await db().from("mcp_connections").update({ secret: null, paused_at: now, last_error: why, updated_at: now }).eq("id", "shopify");
+  if (error) throw new Error(error.message);
+  await logEvent("shopify", "disconnected", `uninstalled in Shopify (${shop})`);
+  return true;
+}
+
+/** Shopify's shop/redact for a store that uninstalled: the connection row itself is deleted. Settings and events are the job's. */
+export async function shopifyAppForget(shop: string): Promise<boolean> {
+  if (!(await shopifyAppRow(shop))) return false;
+  const { error } = await db().from("mcp_connections").delete().eq("id", "shopify");
+  if (error) throw new Error(error.message);
+  await logEvent("shopify", "disconnected", `Shopify asked OPERATOR to erase ${shop}'s data`);
+  return true;
+}
+
+/**
+ * The daily refresh for a store nobody has used (slice 2): its refresh token lasts 90 days and only a refresh
+ * renews it, so one with under 30 days left is refreshed here. Returns what happened, for the scheduler's log.
+ */
+export async function refreshDormantShopify(now = Date.now()): Promise<"refreshed" | "not due" | "none"> {
+  if (!shopifyAppReady()) return "none";
+  const r = await row("shopify");
+  if (!r?.secret || r.paused_at || r.settings?.via !== "app") return "none";
+  const s = await readSecret<KeySecret | ShopifyAppSecret>("shopify", r);
+  if (!s || !("app" in s) || !dormantRefreshDue(s.app.tokens, now)) return "not due";
+  await shopifyKeyFor(s, true);
+  return "refreshed";
+}
+
 let localSeq = 0;
 
 /**
@@ -908,7 +1096,9 @@ async function localCall(id: McpId, tool: string, args: Record<string, unknown>,
   if (write ? !mayWrite(id, tool) : !mayCall(id, tool) && !mayReport(id, tool)) throw new Error(`${tool} isn't on the list of ${name} tools code may call.`);
   const r = await row(id);
   if (r?.paused_at) throw new Error(`${name} is paused: ${r.last_error ?? "its key stopped working"}. Paste a new key on Connections.`);
-  const s = r ? await readSecret<KeySecret>(id, r) : null;
+  const opened = r ? await readSecret<KeySecret | ShopifyAppSecret>(id, r) : null;
+  // a Shopify app sign-in: a fresh access token for this one call, refreshed and kept rotated here
+  const s: KeySecret | null = opened && "app" in opened && id === "shopify" ? { key: await shopifyKeyFor(opened) } : opened && "key" in opened ? opened : null;
   if (!s?.key) throw new Error(r?.secret ? `${name}'s key can't be unlocked with MCP_SECRET_KEY or MCP_SECRET_KEY_OLD. Paste it again on Connections.` : `${name} isn't connected. Paste its key on Connections.`);
   const n = ++localSeq;
   const request = JSON.stringify({ jsonrpc: "2.0", id: n, method: "tools/call", params: { name: tool, arguments: args } });
@@ -922,6 +1112,96 @@ async function localCall(id: McpId, tool: string, args: Record<string, unknown>,
     throw new Error(`${name} ${tool}: ${msg}`);
   }
   return out.data;
+}
+
+// ---- GitHub (engineering isolation slice 1, docs/engineering.md): our own read-only server on the
+// business's install of OPERATOR's GitHub App. The vault keeps only the installs; each call mints a token.
+
+/** OPERATOR's GitHub App from Vercel, or why it isn't set up. */
+function githubApp(): GitHubApp {
+  if (!env.githubAppId || !env.githubAppPrivateKey) throw new Error("set GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY in Vercel (OPERATOR's GitHub App) first");
+  return { id: env.githubAppId, key: env.githubAppPrivateKey };
+}
+
+/** GitHub's installs and the picked repos, opened, or why GitHub can't be read now. */
+async function githubState(o: { evenIfPaused?: boolean } = {}): Promise<{ installations: Installation[]; repos: string[]; settings: Record<string, string> }> {
+  const r = await row("github");
+  if (r?.paused_at && !o.evenIfPaused) throw new Error(`GitHub is paused: ${r.last_error ?? "the app stopped answering"}. Tap Connect again on Connections.`);
+  const s = r ? await readSecret<GitHubSecret>("github", r) : null;
+  if (!s?.installations?.length) throw new Error(r?.secret ? "GitHub's install can't be unlocked with MCP_SECRET_KEY or MCP_SECRET_KEY_OLD. Tap Connect again on Connections." : "GitHub isn't connected. Tap Connect on Connections.");
+  return { installations: s.installations, repos: readRepos(r?.settings?.repos), settings: r?.settings ?? {} };
+}
+
+/** One tools/call to our GitHub server, over the picked repos only. An install GitHub no longer takes pauses GitHub. */
+async function callGitHubTool(tool: string, args: Record<string, unknown>): Promise<unknown> {
+  const { installations, repos } = await githubState();
+  const n = ++localSeq;
+  const request = JSON.stringify({ jsonrpc: "2.0", id: n, method: "tools/call", params: { name: tool, arguments: args } });
+  const body = JSON.stringify(await githubServer(githubApp(), installations, repos)(JSON.parse(request)));
+  const rep = parseRpc("application/json", body, n);
+  const out = "error" in rep ? { error: rep.error } : toolPayload(rep.result);
+  if ("error" in out) {
+    const msg = scrubSecrets(out.error);
+    if (/^GitHub (401|refused)\b/.test(msg)) { await pause("github", msg.replace(/^GitHub (401|refused):?\s*/, "").slice(0, 200) || "GitHub refused the app", "refused", []); throw new Error(`GitHub: ${msg}. Tap Connect again on Connections.`); }
+    throw new Error(`GitHub ${tool}: ${msg}`);
+  }
+  return out.data;
+}
+
+export interface GitHubView { accounts: string[]; reachable: { name: string; defaultBranch: string }[]; reading: Awaited<ReturnType<typeof githubRepoLines>>; problem: string | null }
+
+/** For Connections: the repos the installs can see and, for each one turned on, its branch, open pull requests and checks. */
+export async function githubView(): Promise<GitHubView> {
+  const { installations, repos } = await githubState({ evenIfPaused: true });
+  const accounts = installations.map((i) => i.account);
+  try {
+    const app = githubApp();
+    const [reachable, reading] = await Promise.all([githubReachableRepos(app, installations), githubRepoLines(app, installations, repos)]);
+    return { accounts, reachable, reading, problem: null };
+  } catch (e) {
+    return { accounts, reachable: [], reading: repos.map((repo) => ({ repo, branch: null, openPrs: null, checks: null, problem: null })), problem: scrubSecrets(e instanceof Error ? e.message : String(e)).slice(0, 200) };
+  }
+}
+
+/** The repos turned on for GitHub on Connections (no vault opened). Empty when GitHub isn't connected. */
+export async function githubTurnedOn(): Promise<string[]> {
+  const r = await row("github");
+  return r?.secret ? readRepos(r.settings?.repos) : [];
+}
+
+/**
+ * Before a fire of an agent with code work: its repo's default branch and open pull requests, or why GitHub
+ * can't be read (the run fires anyway), or off when the repo isn't turned on any more. Never throws.
+ */
+export async function githubRepoWork(repo: string): Promise<RepoWork> {
+  try {
+    const { installations, repos } = await githubState();
+    if (!repos.some((r) => r.toLowerCase() === repo.toLowerCase())) return { off: true };
+    return await githubOpenWork(githubApp(), installations, repos, repo);
+  } catch (e) {
+    return { problem: scrubSecrets(e instanceof Error ? e.message : String(e)).slice(0, 200) };
+  }
+}
+
+/** One pull request in a repo turned on for GitHub (finish_run's pr, the run page), or why it can't be read. Never throws. */
+export async function githubPrHead(repo: string, n: number): Promise<PrHead | { problem: string }> {
+  try {
+    const { installations, repos } = await githubState();
+    if (!repos.some((r) => r.toLowerCase() === repo.toLowerCase())) return { problem: `${repo} isn't turned on for GitHub on Connections.` };
+    return await githubPull(githubApp(), installations, repos, repo, n);
+  } catch (e) {
+    return { problem: scrubSecrets(e instanceof Error ? e.message : String(e)).slice(0, 200) };
+  }
+}
+
+/** Turns one repo on or off for agents. Only a repo the installs can see right now can be turned on. */
+export async function setGitHubRepo(repo: string, on: boolean): Promise<void> {
+  const { installations, settings } = await githubState({ evenIfPaused: true });
+  const reachable = on ? (await githubReachableRepos(githubApp(), installations)).map((r) => r.name) : [];
+  const t = toggleRepo(settings.repos, repo, on, reachable);
+  if ("problem" in t) throw new Error(t.problem);
+  await saveMcpSetting("github", "repos", t.repos || null);
+  await logEvent("github", on ? "tool_on" : "tool_off", `${on ? "reading" : "stopped reading"} ${repo}`);
 }
 
 // ---- Custom servers (docs/custom-servers.md, slice 1): added by the owner by address. Their

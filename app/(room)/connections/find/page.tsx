@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { getCrewFloor } from "@/dashboard/data";
-import { CONNECTIONS, isSetUp, toolsOf } from "@/dashboard/connections";
+import { CONNECTIONS, connMark, isSetUp, toolsOf } from "@/dashboard/connections";
+import { KNOWN_MARK, markOf, markOfCustom } from "@/core/connection-marks";
+import { Mark, MarkOr } from "@/dashboard/components/mark";
 import { listCustomServers, mcpStatus } from "@/integrations/mcp";
 import { KNOWN_SERVERS, knownByAddress, knownServer, serviceKey } from "@/core/connector-rules";
 import { EXPORTS_MISSING, listExports } from "@/core/exports";
@@ -67,7 +69,7 @@ export default async function FindATool({ searchParams }: { searchParams: Promis
           const reads = toolsOf(c.id).read;
           return (
             <Link key={c.id} href={`/connections?c=${c.id}`} className="row rule" style={{ gap: 12, padding: "8px 0", textDecoration: "none", color: "inherit", alignItems: "flex-start" }}>
-              <Icon name={c.icon} size={16} style={{ marginTop: 2, flex: "none" }} />
+              <MarkOr m={connMark(c)} size="m" fallback={<Icon name={c.icon ?? "plug"} size={16} style={{ marginTop: 2, flex: "none" }} />} />
               <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
                 <b style={{ fontSize: 14, fontWeight: 600 }}>{c.name}</b>
                 <span className="ink2" style={{ fontSize: 12.5, lineHeight: 1.45 }}>{reads.length ? `Reads: ${reads.map((t) => t.label).join(", ")}` : c.sub}</span>
@@ -77,7 +79,7 @@ export default async function FindATool({ searchParams }: { searchParams: Promis
         })}
         {myServers.filter((s) => s.live && s.on).map(({ c, on }) => (
           <Link key={c.id} href={`/connections?s=${c.id}`} className="row rule" style={{ gap: 12, padding: "8px 0", textDecoration: "none", color: "inherit", alignItems: "flex-start" }}>
-            <Icon name="plug" size={16} style={{ marginTop: 2, flex: "none" }} />
+            <Mark m={markOfCustom(c.name, c.url)} size="m" />
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
               <b style={{ fontSize: 14, fontWeight: 600 }}>{c.name}</b>
               <span className="ink2" style={{ fontSize: 12.5 }}>Your server · {on} tool{on === 1 ? "" : "s"} turned on</span>
@@ -94,7 +96,7 @@ export default async function FindATool({ searchParams }: { searchParams: Promis
         {known.map((k) => (
           <div key={k.key} className="row wrap rule" style={{ gap: 10, padding: "8px 0", alignItems: "center" }}>
             <span style={{ flex: "1 1 220px", minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-              <span className="row" style={{ gap: 8 }}><b style={{ fontSize: 14, fontWeight: 600 }}>{k.name}</b><span className="pill sm" style={pill("var(--soft)", "var(--ink2)")}>Not vetted</span></span>
+              <span className="row" style={{ gap: 8 }}><Mark m={markOf(KNOWN_MARK[k.key])} size="s" /><b style={{ fontSize: 14, fontWeight: 600 }}>{k.name}</b><span className="pill sm" style={pill("var(--soft)", "var(--ink2)")}>Not vetted</span></span>
               <span className="ink2" style={{ fontSize: 12.5, lineHeight: 1.45 }}>{k.reads}</span>
             </span>
             {k.docs && <a href={k.docs} target="_blank" rel="noreferrer" className="btn outline sm">Docs</a>}

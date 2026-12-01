@@ -6,13 +6,17 @@ import { getCrewFloor, requireSession, type CrewFloor } from "@/dashboard/data";
 import { BEHIND_THE_SCENES, CONNECTIONS, CONN_BY_ID, isSetUp, toolsOf, usersOf, type ConnId, type Connection } from "@/dashboard/connections";
 import type { ToolDef } from "@/core/tools/types";
 import { Icon } from "@/dashboard/components/Icon";
-import { Avatar, LockList } from "@/dashboard/components/ui";
+import { LockList } from "@/dashboard/components/ui";
 import { ActionButton, ChoiceSwitch, KeyForm, TargetForm } from "@/dashboard/components/client";
 import { metaTargets } from "@/core/meta-targets";
 import { RESULT_KINDS, RESULT_LABEL } from "@/core/meta-rules";
 import { claudeRemoveKey, claudeSaveKey, claudeSetVia, hookRemove, hookSaveSecret, modelRemoveKey, modelSaveKey } from "@/dashboard/connectionActions";
 import { SOURCES, hookPath } from "@/core/event-rules";
-import { gatewayCredits, hookStates } from "@/integrations/mcp";
+import { gatewayCredits, hookStates, shopifyAppShown } from "@/integrations/mcp";
+import { settings } from "@/core/settings";
+import { ShopifyConnectForm } from "@/dashboard/components/ShopifyConnect";
+import { setupShopifyConnect } from "@/dashboard/setupActions";
+import type { ShopifyFormView } from "@/dashboard/toolsStep";
 import { imageSpendNow } from "@/core/image-step";
 import { IMAGE_MODELS, imageModel } from "@/core/image-rules";
 import { MODEL_LIST } from "@/integrations/models";
@@ -24,14 +28,19 @@ import { claudeState } from "@/dashboard/claude";
 import { claudeReady, inUse, pickedChoice } from "@/core/claude-choice-rules";
 import { ClaudeChoice } from "@/dashboard/components/claudeChoice";
 import { MCP_SERVERS, type McpId } from "@/core/mcp-rules";
-import { MCP_MISSING, VAULT_MISSING, getCustomServer, listCustomServers, mcpLog, mcpStatus, vaultState, type McpLogRow, type McpStatus, type VaultState } from "@/integrations/mcp";
+import { MCP_MISSING, getCustomServer, githubView, listCustomServers, mcpLog, mcpStatus, vaultState, type GitHubView, type McpLogRow, type McpStatus, type VaultState } from "@/integrations/mcp";
+import { installUrl, slugOk } from "@/core/github-rules";
 import { AddServerCard, CustomDetail, CustomTiles, SignInLog } from "@/dashboard/components/CustomServers";
+import { ConnIcon, GitHubDetail, VaultNote, Who } from "@/dashboard/components/connectionParts";
+import { Mark } from "@/dashboard/components/mark";
+import { TILE_BY_ID } from "@/core/tools-step-rules";
+import { markOfMaker, markOfServer } from "@/core/connection-marks";
 import { serverOfToolId } from "@/core/custom-mcp-rules";
 import { knownServer } from "@/core/connector-rules";
 import { controlsOn } from "@/dashboard/session";
 import { klaviyoLists } from "@/integrations/klaviyo";
 import { mercuryOrgName } from "@/integrations/mercury";
-import { ga4PickProperty, klaviyoPickList, metaSetTarget, mcpDisconnect, mcpSaveKey, vaultReseal } from "@/dashboard/connectionActions";
+import { ga4PickProperty, klaviyoPickList, metaSetTarget, mcpDisconnect, mcpSaveKey } from "@/dashboard/connectionActions";
 import { ga4PropertyList } from "@/integrations/ga4";
 import { when } from "@/dashboard/format";
 import { emailState } from "@/integrations/email";
@@ -44,26 +53,10 @@ import { atLeast, type Role } from "@/core/roles";
 export const maxDuration = 300;
 
 /** An MCP connection's state for its panel: signed in or not, and Klaviyo's lists to pick the counted one from. */
-interface McpView { status: McpStatus | null; lists: { id: string; name: string }[] | null; listsProblem: string | null; properties?: { id: string; name: string; account: string }[] | null; targets?: Record<string, number | null> | null; log: McpLogRow[]; vault: VaultState | null; org?: string | null; orgProblem?: string | null; check?: { tile: CheckTile; initial: SetupCheck | null; owner: boolean; approver: boolean } | null }
+interface McpView { status: McpStatus | null; lists: { id: string; name: string }[] | null; listsProblem: string | null; properties?: { id: string; name: string; account: string }[] | null; targets?: Record<string, number | null> | null; log: McpLogRow[]; vault: VaultState | null; org?: string | null; orgProblem?: string | null; check?: { tile: CheckTile; initial: SetupCheck | null; owner: boolean; approver: boolean } | null; github?: GitHubView | null; shopify?: ShopifyFormView | null }
 
 
-/** The vault's state: is MCP_SECRET_KEY set, and is every sign-in locked with it. */
-function VaultNote({ v }: { v: VaultState | null }) {
-  if (!v) return null;
-  if (!v.keySet) return <span className="soft-box" style={{ fontSize: 12.5, lineHeight: 1.45 }}>{v.tooShort ? `MCP_SECRET_KEY is too short. ${VAULT_MISSING}` : VAULT_MISSING}</span>;
-  if (!v.onOtherKey.length && !v.unreadable.length) return null;
-  return (
-    <span className="soft-box row wrap" style={{ fontSize: 12.5, lineHeight: 1.45, gap: 8 }}>
-      <span style={{ flex: 1, minWidth: 200 }}>
-        {v.onOtherKey.length ? `${v.onOtherKey.length} sign-in${v.onOtherKey.length === 1 ? " is" : "s are"} still locked with an older key. ` : ""}
-        {v.unreadable.length ? `${v.unreadable.join(", ")} can’t be unlocked with either key: sign in again.` : ""}
-      </span>
-      {v.onOtherKey.length > 0 && <ActionButton className="btn outline sm" action={vaultReseal}>Re-lock now</ActionButton>}
-    </span>
-  );
-}
-
-const KEY_HINT: Partial<Record<McpId, string>> = { shopify: "shpat_…", mercury_files: "secret-token:mercury_…", klaviyo_drafts: "pk_…", stripe: "rk_live_…", stripe_drafts: "rk_live_…" };
+const KEY_HINT: Partial<Record<McpId, string>> = { mercury_files: "secret-token:mercury_…", klaviyo_drafts: "pk_…", stripe: "rk_live_…", stripe_drafts: "rk_live_…" };
 
 function McpPanel({ c: base, id, v, tz }: { c: Connection; id: McpId; v: McpView; tz: string }) {
   const s = v.status;
@@ -104,7 +97,9 @@ function McpPanel({ c: base, id, v, tz }: { c: Connection; id: McpId; v: McpView
           {s.paused
             ? <span className="soft-box" style={{ fontSize: 12.5, lineHeight: 1.45 }}>Paused: {s.lastError ?? "the sign-in stopped working"}. Agents can’t reach {c.name} until you {oauth ? "sign in again" : "paste a new key"}.</span>
             : <span style={{ fontSize: 13 }}>{oauth ? "Signed in" : "Key locked in the vault"}{s.connectedAt ? ` ${when(s.connectedAt, tz)}` : ""}.{s.lastError ? ` Last problem: ${s.lastError}` : ""}</span>}
-          {!oauth && <KeyForm label={`New ${c.name} key`} save={mcpSaveKey.bind(null, id)} placeholder={KEY_HINT[id]} replace />}
+          {!oauth && (v.shopify
+            ? <ShopifyConnectForm store={v.shopify.store} clientId={v.shopify.clientId} save={setupShopifyConnect} replace />
+            : <KeyForm label={`New ${c.name} key`} save={mcpSaveKey.bind(null, id)} placeholder={KEY_HINT[id]} replace />)}
           <span className="row wrap" style={{ gap: 8 }}>
             {oauth && <a className="btn outline sm" href={`/connections/${id}/connect`}>Sign in again</a>}
             <ActionButton className="btn outline sm" action={mcpDisconnect.bind(null, id)} confirm={{ title: `Disconnect ${c.name}?`, body: meta ? `It is forgotten here. Meta has no way to cancel one sign-in without the other, so to remove OPERATOR from Facebook entirely open Facebook Settings, Business integrations.` : square ? `Square is asked to cancel the sign-in, and it is forgotten here. Square cancels every sign-in this business gave OPERATOR, so nothing of it stays.` : google ? `Google is asked to cancel the sign-in, and it is forgotten here. Google may cancel the business’s other Google sign-ins too (they use the same app); if one shows Paused, tap Sign in again there.` : oauth ? `${c.name} is asked to cancel the sign-in, and it is forgotten here. Agents that read it get an error until you connect again.` : `The key is forgotten here. Agents and reports that use ${c.name} get an error until you paste a key again.`, confirmLabel: "Disconnect", kind: "danger" }}>Disconnect</ActionButton>
@@ -150,7 +145,7 @@ function McpPanel({ c: base, id, v, tz }: { c: Connection; id: McpId; v: McpView
             </div>
           )}
           {/* card 281/282: is this tool set up well for the business */}
-          {v.check && <SetupCheckCard tile={v.check.tile} name={CHECKS[v.check.tile].name} initial={v.check.initial} owner={v.check.owner} approver={v.check.approver} auto={false} />}
+          {v.check && <SetupCheckCard tile={v.check.tile} name={CHECKS[v.check.tile].name} mark={TILE_BY_ID[v.check.tile]?.mcp ? markOfServer(TILE_BY_ID[v.check.tile].mcp!) : null} initial={v.check.initial} owner={v.check.owner} approver={v.check.approver} auto={false} />}
           {id === "klaviyo" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span style={{ fontSize: 15, fontWeight: 700 }}>The email list a goal counts</span><span className="muted" style={{ fontSize: 12.5 }}>Email list size counts the profiles on this list.</span></span>
@@ -173,7 +168,9 @@ function McpPanel({ c: base, id, v, tz }: { c: Connection; id: McpId; v: McpView
         </span>
       ) : (
         <span style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <KeyForm label={`${c.name} key`} save={mcpSaveKey.bind(null, id)} placeholder={KEY_HINT[id]} />
+          {v.shopify
+            ? <ShopifyConnectForm store={v.shopify.store} clientId={v.shopify.clientId} oneClick={v.shopify.oneClick} save={setupShopifyConnect} />
+            : <KeyForm label={`${c.name} key`} save={mcpSaveKey.bind(null, id)} placeholder={KEY_HINT[id]} />}
           <span className="muted" style={{ fontSize: 12 }}>{srv.signInHint} {c.name} is asked whose key it is before it is kept.</span>
         </span>
       )}
@@ -184,17 +181,6 @@ function McpPanel({ c: base, id, v, tz }: { c: Connection; id: McpId; v: McpView
 
 // One page for every integration: is it set up, what can an agent read, do and hand you there,
 // and which agents have each of those in their saved setup. Shown here, granted in the builder.
-
-function Who({ id, f }: { id: string; f: CrewFloor }) {
-  const a = f.byId[id];
-  const name = a?.name ?? id;
-  return (
-    <Link href={`/agents/${id}`} className="row" title={name} style={{ gap: 6, fontSize: 12, fontWeight: 600, color: "var(--ink)", textDecoration: "none", padding: "3px 10px 3px 3px", borderRadius: 999, background: "var(--soft)" }}>
-      {a ? <Avatar a={a} size={22} /> : <span className="av" style={{ width: 22, height: 22, fontSize: 11 }}>{name.slice(0, 1)}</span>}
-      {name}
-    </Link>
-  );
-}
 
 function Status({ c, f }: { c: Connection; f: CrewFloor }) {
   if (c.builtIn && !c.checks.length) return <span className="pill sm" style={{ background: "var(--soft)", color: "var(--ink2)" }}>Built in</span>;
@@ -208,7 +194,7 @@ function Tile({ c, f, on }: { c: Connection; f: CrewFloor; on: boolean }) {
   return (
     <Link href={on ? "/connections" : `/connections?c=${c.id}`} scroll={false} className="card" style={{ gap: 10, padding: 16, textDecoration: "none", color: "var(--ink)", outline: on ? "2px solid var(--ink)" : undefined }}>
       <span className="row" style={{ gap: 10 }}>
-        <span style={{ width: 38, height: 38, borderRadius: 12, background: "var(--soft)", display: "grid", placeItems: "center", flex: "none" }}><Icon name={c.icon} size={17} /></span>
+        <ConnIcon c={c} />
         <span style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}><span style={{ fontSize: 15, fontWeight: 600 }}>{c.name}</span><span className="muted" style={{ fontSize: 12 }}>{c.sub}</span></span>
       </span>
       <span className="row" style={{ justifyContent: "space-between", gap: 8 }}><Status c={c} f={f} /><span className="muted" style={{ fontSize: 12 }}>{users ? `${users} agent${users === 1 ? "" : "s"}` : "Not used"}</span></span>
@@ -237,6 +223,7 @@ function ToolRow({ t, f, locked }: { t: ToolDef; f: CrewFloor; locked?: boolean 
 }
 
 function Detail({ c, f, mcp, more, note, line }: { c: Connection; f: CrewFloor; mcp: McpView | null; more: { id: McpId; v: McpView }[]; note: { ok: boolean; text: string } | null; line?: { ok: boolean; text: string } | null }) {
+  if (c.id === "github" && mcp) return <GitHubDetail c={c} f={f} v={mcp} note={note} change={slugOk(env.githubAppSlug) ? installUrl(env.githubAppSlug) : null} />;
   const t = toolsOf(c.id);
   const missing = c.checks.filter((k) => !f.health[k.key]);
   const section = (title: string, sub: string, list: ToolDef[], empty: string, locked?: boolean) => (
@@ -249,7 +236,7 @@ function Detail({ c, f, mcp, more, note, line }: { c: Connection; f: CrewFloor; 
   return (
     <div className="card" style={{ gap: 18 }}>
       <span className="row" style={{ gap: 12 }}>
-        <span style={{ width: 42, height: 42, borderRadius: 13, background: "var(--soft)", display: "grid", placeItems: "center", flex: "none" }}><Icon name={c.icon} /></span>
+        <ConnIcon c={c} />
         <span style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}><span style={{ fontSize: 19, fontWeight: 700 }}>{c.name}</span><span className="muted" style={{ fontSize: 12.5 }}>{c.sub}</span></span>
         <Status c={c} f={f} />
       </span>
@@ -258,7 +245,7 @@ function Detail({ c, f, mcp, more, note, line }: { c: Connection; f: CrewFloor; 
       {c.mcp && mcp && <McpPanel c={c} id={c.mcp} v={mcp} tz={f.tz} />}
       {more.map((m) => (
         <div key={m.id} style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 6, borderTop: "1px solid var(--bd)" }}>
-          <span style={{ fontSize: 15, fontWeight: 700 }}>{MCP_SERVERS[m.id].name}</span>
+          <span className="row" style={{ gap: 10 }}><Mark m={markOfServer(m.id)!} size="m" /><span style={{ fontSize: 15, fontWeight: 700 }}>{MCP_SERVERS[m.id].name}</span></span>
           <McpPanel c={c} id={m.id} v={m.v} tz={f.tz} />
         </div>
       ))}
@@ -281,14 +268,16 @@ async function mcpViewOf(id: NonNullable<Connection["mcp"]>, role: Role): Promis
   const tile = CHECK_OF_MCP[id] ?? null;
   const checks = !!tile && live && (id !== "ga4" || !!status?.settings.propertyId);
   // what this kind of connection adds, all at once (card 302)
-  const [lists, org, properties, initial] = await Promise.all([
+  const [lists, org, properties, initial, github, own] = await Promise.all([
     live && id === "klaviyo" ? klaviyoLists().then((v) => ({ v, p: null }), (e) => ({ v: null, p: problem(e) })) : { v: null, p: null },
     live && id === "mercury" ? mercuryOrgName().then((v) => ({ v, p: null }), (e) => ({ v: null, p: problem(e) })) : { v: null, p: null },
     live && id === "ga4" ? ga4PropertyList().then((v) => ({ v, p: null }), (e) => ({ v: null, p: problem(e) })) : { v: null, p: null },
     checks ? setupCheck(tile!).catch(() => null) : null,
+    status?.connected && id === "github" ? githubView().catch(() => null) : null,
+    id === "shopify" ? settings() : null,
   ]);
   const check = checks ? { tile: tile!, initial, owner: atLeast(role, "owner"), approver: atLeast(role, "approver") } : null;
-  return { status, lists: lists.v, listsProblem: lists.p ?? properties.p, properties: properties.v, log, vault, org: org.v, orgProblem: org.p, check };
+  return { status, lists: lists.v, listsProblem: lists.p ?? properties.p, properties: properties.v, log, vault, org: org.v, orgProblem: org.p, check, github, shopify: own ? { store: own.shopifyDomain ?? "", clientId: own.shopifyClientId ?? "", oneClick: shopifyAppShown() } : null };
 }
 
 export default async function Connections({ searchParams }: { searchParams: Promise<{ c?: string; s?: string; known?: string; problem?: string; connected?: string; claude?: string; credits?: string; credits_problem?: string }> }) {
@@ -384,7 +373,7 @@ async function ClaudeCard({ owner, query }: { owner: boolean; query: Readonly<Re
   return (
     <div className="card" id="claude" style={{ gap: state.gateway ? 12 : 10 }}>
       <span className="row" style={{ gap: 8, justifyContent: "space-between" }}>
-        <span className="row" style={{ gap: 8, fontSize: 15, fontWeight: 600 }}><Icon name="cpu" size={15} />Claude</span>
+        <span className="row" style={{ gap: 10, fontSize: 15, fontWeight: 600 }}><Mark m={markOfMaker("claude")!} size="m" />Claude</span>
         <span className="pill sm" style={{ background: ok ? "var(--mint-soft)" : "var(--red-soft)", color: ok ? "var(--mint-ink)" : "var(--red-ink)" }}>{pill}</span>
       </span>
       {state.gateway ? <>
@@ -453,7 +442,7 @@ async function GatewayCard({ owner }: { owner: boolean }) {
   return (
     <div className="card" id="gateway" style={{ gap: 12 }}>
       <span className="row" style={{ gap: 8, justifyContent: "space-between" }}>
-        <span className="row" style={{ gap: 8, fontSize: 15, fontWeight: 600 }}><Icon name="cpu" size={15} />AI Gateway</span>
+        <span className="row" style={{ gap: 10, fontSize: 15, fontWeight: 600 }}><Mark m={markOfMaker("gateway")!} size="m" />AI Gateway</span>
         <span className="pill sm" style={{ background: paused ? "var(--yel-soft)" : on ? "var(--mint-soft)" : "var(--soft)", color: paused ? "var(--yel-ink)" : on ? "var(--mint-ink)" : "var(--ink2)" }}>{paused ? "Paused" : on ? "Connected" : "No key"}</span>
       </span>
       <span className="ink2" style={{ fontSize: 12.5, lineHeight: 1.5 }}>
@@ -511,7 +500,7 @@ async function ModelKeysCard({ owner }: { owner: boolean }) {
         return (
           <div key={p.id} style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 8, borderTop: "1px solid var(--bd)" }}>
             <span className="row" style={{ gap: 8, justifyContent: "space-between" }}>
-              <span style={{ fontSize: 14, fontWeight: 600 }}>{p.name}</span>
+              <span className="row" style={{ gap: 10, fontSize: 14, fontWeight: 600 }}>{markOfMaker(p.id) && <Mark m={markOfMaker(p.id)!} size="m" />}{p.name}</span>
               <span className="pill sm" style={{ background: paused ? "var(--yel-soft)" : on ? "var(--mint-soft)" : "var(--soft)", color: paused ? "var(--yel-ink)" : on ? "var(--mint-ink)" : "var(--ink2)" }}>{paused ? "Paused" : on ? "Key saved" : "No key"}</span>
             </span>
             {paused && st?.lastError && <span className="ink2" style={{ fontSize: 12.5 }}>{st.lastError}</span>}
@@ -544,7 +533,7 @@ async function LiveEventsCard({ owner }: { owner: boolean }) {
         return (
           <div key={s.id} style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 8, borderTop: "1px solid var(--bd)" }}>
             <span className="row" style={{ gap: 8, justifyContent: "space-between" }}>
-              <span style={{ fontSize: 14, fontWeight: 600 }}>{s.name}</span>
+              <span className="row" style={{ gap: 10, fontSize: 14, fontWeight: 600 }}>{markOfServer(s.id) && <Mark m={markOfServer(s.id)!} size="m" />}{s.name}</span>
               <span className="pill sm" style={{ background: on ? "var(--mint-soft)" : "var(--soft)", color: on ? "var(--mint-ink)" : "var(--ink2)" }}>{on ? "Listening" : "Off"}</span>
             </span>
             {addr && <span style={{ fontSize: 12.5 }}>Hook address: <code style={{ wordBreak: "break-all" }}>{addr}</code></span>}

@@ -60,12 +60,15 @@ function summary(p: Pack): string[] {
  * Everything wrong with an uploaded pack, or the pack and what it holds. `builtIn` is the built-in packs' ids. The
  * same checks run again on every read of a saved pack (core/org-packs.ts), so a check added later covers old uploads.
  */
+const isFixed = (p: AgentPack) => p.agent && typeof p.agent === "object" && "id" in p.agent;
+
 export function checkPack(raw: unknown, appVersion: string, builtIn: readonly string[]): { pack: Pack; holds: string[] } | { problems: string[] } {
   const shape = packProblems(raw, appVersion);
   if (shape.length) return { problems: shape };
   const p = raw as Pack;
   const out: string[] = [];
   if (builtIn.includes(p.id)) out.push(`Its id “${p.id}” is a built-in pack’s. Give yours another id`);
+  if (p.kind === "agent" && isFixed(p as AgentPack)) out.push("Only a built-in pack names a fixed agent id. Take out the agent’s id");
   if (p.kind === "department") {
     if (p.departments.length !== 1) out.push("A department pack holds exactly one department");
     else out.push(...crewProblems(mergePacks([p as DepartmentPack])).map(friendly));

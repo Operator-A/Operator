@@ -1,6 +1,7 @@
 // Goal tiles as in the approved mockup (docs/department-pages.md): each goal's number, measured in code, with
 // its head's latest line. A department's Goals tab and the Company page's Goals tab (slice 8) draw the same
 // tiles; tapping one opens that department's chat with a change to the goal typed in.
+import { Mark } from "./mark";
 import Link from "next/link";
 import { goalHref } from "@/dashboard/dept-rules";
 import { goalNumber } from "@/dashboard/dept-feed";
@@ -18,7 +19,7 @@ export function GoalTiles({ deptId, goals, word, dept }: { deptId: string; goals
             <div className="num">{n.big}{n.small && <> <small>{n.small}</small></>}</div>
             {g.pct != null && <div className="dp-bar" role="img" aria-label={`${Math.round(g.pct)}% of the target`}><i style={{ width: `${Math.max(2, g.pct)}%` }} /></div>}
             {word && <div className="by"><b>{word.who}:</b> {word.text}</div>}
-            <span className="src">{g.how ? `Measured in code: ${g.how}` : g.measure ? `Measured in code from ${g.measure}.` : "No measure yet: tracked in words."}</span>
+            <span className="src">{g.source && <Mark m={g.source} size="s" className="src-mk" />}{g.how ? `Measured in code: ${g.how}` : g.measure ? `Measured in code from ${g.measure}.` : "No measure yet: tracked in words."}</span>
           </Link>
         );
       })}

@@ -13,6 +13,8 @@ import { ReactBar } from "@/dashboard/components/react";
 import { dur, m4, num, utcStr, when } from "@/dashboard/format";
 import { inClaude, runLook } from "@/dashboard/status";
 import { ClaudeLive } from "@/dashboard/components/claudeLive";
+import { RunPullRequest } from "@/dashboard/components/runPr";
+import { readRunPr } from "@/core/code-work-rules";
 import { DryRun, MarkSeen } from "@/dashboard/components/client";
 import { Icon } from "@/dashboard/components/Icon";
 import { AgentMap } from "@/dashboard/components/AgentMap";
@@ -40,6 +42,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
     run.trigger === "chain" ? getRunImage(run.id) : null,
     getRunNumbers(run.id).catch(() => []),
   ]);
+  const runPr = readRunPr(run.claude_pr);
   const fromSession = run.summary?.startsWith("[Claude, written by the session]") ?? false;
   const leads = items ? items.length : null;
   const map = mf && mapOf({ agentId: a.id, spec: mf.spec, menu: builderMenu(f.crew, f.health, custom), schedule: null, chain: null, usedBy: mf.usedBy, run: mapRunOf(run, steps, f.tz) });
@@ -147,6 +150,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
           {live && run.claude_fired_at
             ? <ClaudeLive runId={run.id} firedAt={run.claude_fired_at} url={run.claude_url ?? null} />
             : <span style={{ fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }}><Summary text={run.summary ?? (run.status === "running" ? "Working now…" : "No summary.")} /></span>}
+          {runPr && <RunPullRequest pr={runPr} agentId={a.id} runId={run.id} />}
           {/* eslint-disable-next-line @next/next/no-img-element -- a short signed link to a private picture, not a static asset */}
           {picture && <a href={picture} target="_blank" rel="noreferrer"><img src={picture} alt="The picture this step made" style={{ width: "100%", maxWidth: 520, borderRadius: 14, border: "1px solid var(--bd)" }} /></a>}
           {run.error && <div style={{ padding: "12px 14px", borderRadius: 14, background: "var(--red-soft)", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12.5, color: "var(--red-ink)", overflowWrap: "anywhere" }}>{run.error}</div>}

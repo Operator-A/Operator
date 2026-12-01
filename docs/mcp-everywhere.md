@@ -206,7 +206,7 @@ store, so Shopify runs on our own server in the app, like Notion and Gmail:
   named query, and `scripts/validate-graphql.mjs` still checks every document against Shopify's
   schema. Order reads carry no customer names, emails or addresses.
 - **`integrations/shopify-server.ts`** serves `shopify_green_lots`, `shopify_stock_coffees`,
-  `shopify_shop_settings`, `shopify_recent_orders`, `shopify_stock_levels`, `shopify_product_copy`, `shopify_board_orders` and
+  `shopify_shop_settings`, `shopify_recent_orders`, `shopify_stock_levels`, `shopify_variant_stock`, `shopify_product_copy`, `shopify_board_orders` and
   `shopify_orders_between`. **`integrations/shopify-api.ts`** is the only file that posts to
   Shopify (`check:mcp` checks that). Lint and `check:mcp` make sure only the server imports it, and
   only `integrations/mcp.ts` imports the server. The facades in `integrations/shopify/*` call
@@ -684,3 +684,10 @@ a profile. Our own server runs in the app, signed in on Square's own page.
 **Connecting a business:** in the Control Room, open **Connections > Square**, tap **Connect**, sign in
 to Square as the business's owner and tap **Allow**. Back on Connections, check that the business name
 shown is right.
+
+## GitHub on our own server (engineering isolation slice 1)
+
+Read only, on the business's install of OPERATOR's GitHub App: Connect lists the installs the person can reach
+(each held to read only) and cancels the person's token; each call mints a one-hour token narrowed to read and to
+the repos the owner turned on, and GitHub's list of what it may do is checked. No write tool, no gateway action
+type. Details, and how to make the App for a self-hosted OPERATOR, in `docs/engineering.md`.

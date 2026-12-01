@@ -140,10 +140,13 @@ export function seatPlan(pack: AgentPack, seat: { holder: string; title: string;
   if (seat.holder !== "open") throw new Error("That seat isn't open any more.");
   const ok = [...new Set(grants)].filter((g) => pack.suggests.includes(g) && TOOLS[g]?.kind === "action" && TOOLS[g]?.agents === "granted");
   const clean = name.trim().slice(0, 40) || pack.agent.name;
-  const base = readSpec(pack.spec, "pack").spec;
-  const { spec, problems: sp } = readSpec({ ...base, name: clean, tools: [...base.tools, ...ok] });
+  // a pack whose spec has a fixed-agent action installs under the one id the gateway allows it, once per business
+  const fixed = pack.agent.id;
+  if (fixed && takenAgents.has(fixed)) throw new Error(`This business already has an agent with the id ${fixed}, and the gateway gives its actions to that id only.`);
+  const agentId = fixed ?? agentIdFor(clean, takenAgents);
+  const base = readSpec(pack.spec, fixed ?? "pack").spec;
+  const { spec, problems: sp } = readSpec({ ...base, name: clean, tools: [...base.tools, ...ok] }, agentId);
   if (sp.length) throw new Error(`This pack can't be installed: ${sp.join("; ")}`);
-  const agentId = agentIdFor(clean, takenAgents);
   const a = pack.agent;
   return {
     agentId, spec, grants: ok, starts: pack.starts,

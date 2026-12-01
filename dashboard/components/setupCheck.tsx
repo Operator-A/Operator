@@ -5,6 +5,8 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { SetupCheck } from "@/core/setup-check";
 import Link from "next/link";
+import { Mark } from "./mark";
+import type { MarkData } from "@/core/connection-marks";
 import { FIXES, SETUP_CHECK_LIMITS, SEVERITY_WORDS, countLine, type Finding, type Severity } from "@/core/setup-check-rules";
 import { fixFinding, reopenFinding, setupCheckState, skipFinding, startSetupCheck } from "@/dashboard/setupCheckActions";
 import { usd } from "@/core/cost-rules";
@@ -66,7 +68,7 @@ function FindingRow({ f, i, tile, canEdit, owner, onChange }: { f: Finding; i: n
  * One tool's check. `auto` starts it once on its own (the first few tools in free setup); otherwise the
  * owner taps Check my setup. Polls while the row says running.
  */
-export function SetupCheckCard({ tile, name, initial, owner, approver, auto }: { tile: string; name: string; initial: SetupCheck | null; owner: boolean; approver: boolean; auto: boolean }) {
+export function SetupCheckCard({ tile, name, mark, initial, owner, approver, auto }: { tile: string; name: string; mark?: MarkData | null; initial: SetupCheck | null; owner: boolean; approver: boolean; auto: boolean }) {
   const [c, setC] = useState<SetupCheck | null>(initial);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, start] = useTransition();
@@ -90,7 +92,7 @@ export function SetupCheckCard({ tile, name, initial, owner, approver, auto }: {
   return (
     <div className="stack rule" style={{ gap: 10, paddingTop: 12 }} aria-live="polite">
       <span className="row wrap" style={{ gap: 8, justifyContent: "space-between", alignItems: "baseline" }}>
-        <b style={{ fontSize: 14.5 }}>Is {name} set up well for you?</b>
+        <b style={{ fontSize: 14.5, display: "inline-flex", alignItems: "center", gap: 6 }}>{mark && <Mark m={mark} size="s" />}Is {name} set up well for you?</b>
         {c?.status === "done" && <span className="ink2" style={{ fontSize: 12.5 }}>{countLine(c.findings)}</span>}
       </span>
       {busy || c?.status === "running" ? (

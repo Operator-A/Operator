@@ -10,8 +10,20 @@ import prospecting from "@/packs/prospecting.json";
 import emailMarketing from "@/packs/email-marketing.json";
 import storeAnalytics from "@/packs/store-analytics.json";
 import conversionAnalyst from "@/packs/conversion-analyst.json";
+import ordersClerk from "@/packs/orders-clerk.json";
+import copywriter from "@/packs/copywriter.json";
+import cashWatcher from "@/packs/cash-watcher.json";
+import bookkeeper from "@/packs/bookkeeper.json";
+import campaignWriter from "@/packs/campaign-writer.json";
+import leadFinder from "@/packs/lead-finder.json";
+import adWatcher from "@/packs/ad-watcher.json";
+import discountWatcher from "@/packs/discount-watcher.json";
+import repeatBuyerLead from "@/packs/repeat-buyer-lead.json";
+import returnsDesk from "@/packs/returns-desk.json";
+import stockWatcher from "@/packs/stock-watcher.json";
 
-const FILES: unknown[] = [finance, chiefOfStaff, prospecting, emailMarketing, storeAnalytics, conversionAnalyst];
+const FILES: unknown[] = [finance, chiefOfStaff, prospecting, emailMarketing, storeAnalytics, conversionAnalyst,
+  ordersClerk, copywriter, cashWatcher, bookkeeper, campaignWriter, leadFinder, adWatcher, discountWatcher, repeatBuyerLead, returnsDesk, stockWatcher];
 
 for (const f of FILES) {
   const p = packProblems(f, OPERATOR_VERSION);

@@ -205,7 +205,7 @@ export function readFilter(sp: { kind?: string; tool?: string; q?: string; from?
   return {
     from: sp.from === "builtin" || sp.from === "community" || sp.from === "yours" ? sp.from : "all",
     q: typeof sp.q === "string" ? sp.q.slice(0, 80) : "",
-    kind: sp.kind === "department" || sp.kind === "agent" ? sp.kind : "all",
+    kind: sp.kind === "department" || sp.kind === "agent" || sp.kind === "task" ? sp.kind : "all",
     tile: typeof sp.tool === "string" && tiles.includes(sp.tool) ? sp.tool : null,
   };
 }

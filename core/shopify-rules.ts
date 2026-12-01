@@ -58,11 +58,31 @@ export function assertReadOnly(doc: string): void {
  */
 export const scopesBeyond = (handles: readonly string[], allowed: readonly string[]) => handles.filter((h) => !/^(unauthenticated_)?read_[a-z_]+$/.test(h) && !allowed.includes(h));
 
-/** The pasted key: the app's Admin API access token, or the client secret of a Dev Dashboard app (its client id is on Settings). */
-export function shopifyKeyKind(key: string): "token" | "secret" | null {
+/** The pasted key: the app's Admin API access token, or the client secret of a Dev Dashboard app (its client id is on Settings); or an app sign-in's key for one call. */
+export function shopifyKeyKind(key: string): "token" | "secret" | "app" | null {
   if (/^shpat_[A-Za-z0-9]{20,100}$/.test(key)) return "token";
+  // an app sign-in (core/shopify-oauth-rules.ts appKey): made by integrations/mcp.ts for one call, never pasted
+  if (/^app:[a-z0-9][a-z0-9-]{0,60}\.myshopify\.com:[A-Za-z0-9_-]{16,300}$/.test(key)) return "app";
   if (/^(shpss_)?[A-Za-z0-9_-]{24,100}$/.test(key)) return "secret";
   return null;
+}
+
+/**
+ * The Connect Shopify form (slice A, docs/shopify-connect.md): the store, a Dev Dashboard app's client id and its
+ * secret, pasted together. A legacy app's shpat_ token still works on its own (no client id needed). What to
+ * save, or why it is refused; nothing is saved until Shopify says which store the key opens.
+ */
+export function shopifyConnectInput(store: unknown, clientId: unknown, secret: unknown): { shop: string; clientId: string | null; key: string } | { problem: string } {
+  const shop = String(store ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  if (!/^[a-z0-9][a-z0-9-]{0,60}\.myshopify\.com$/.test(shop)) return { problem: "Use the store’s .myshopify.com address, like your-store.myshopify.com." };
+  const key = String(secret ?? "").trim();
+  const id = String(clientId ?? "").trim();
+  const kind = key.length <= 300 ? shopifyKeyKind(key) : null;
+  if (kind === "token") return { shop, clientId: null, key };
+  if (kind !== "secret") return { problem: "Paste the app’s Secret from its Settings in the Dev Dashboard (or a shpat_ token from an older app)." };
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(id)) return { problem: "Paste the app’s Client ID too. It’s next to the Secret in the app’s Settings." };
+  if (id === key) return { problem: "The Client ID and the Secret are two different values. Copy each one from the app’s Settings." };
+  return { shop, clientId: id, key };
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -169,6 +189,21 @@ const STOCK_LEVELS = gql`
         id tracked sku
         variant { title product { title status } }
         inventoryLevels(first: 10) { nodes { location { id name } quantities(names: ["available", "on_hand"]) { name quantity } } }
+      }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+`;
+
+// Each item's stock across every location, for days of stock left (docs/stock.md): product and variant name, SKU,
+// Shopify's own available count and whether it's tracked. 100 a page. No customer data.
+const VARIANT_STOCK = gql`
+  query AgentVariantStock($after: String) {
+    productVariants(first: 100, after: $after) {
+      nodes {
+        id title sku inventoryQuantity
+        inventoryItem { tracked }
+        product { title status }
       }
       pageInfo { hasNextPage endCursor }
     }
@@ -316,6 +351,17 @@ export const CORE_SHOPIFY: readonly ShopifyQuery[] = [
     description: "Stock of tracked items by location, 50 items a page, with their Shopify ids: product and variant, SKU, available and on hand. No customer data.",
     inputSchema: { type: "object", properties: { after } },
     doc: STOCK_LEVELS,
+    variables: (a) => {
+      const cur = afterArg(a);
+      if (cur === undefined) return { problem: "after must be a cursor from the last page" };
+      return { variables: { after: cur } };
+    },
+  },
+  {
+    tool: "shopify_variant_stock",
+    description: "Every item's stock across all locations, 100 a page: product and variant name, SKU, Shopify's available count and whether it's tracked. No customer data.",
+    inputSchema: { type: "object", properties: { after } },
+    doc: VARIANT_STOCK,
     variables: (a) => {
       const cur = afterArg(a);
       if (cur === undefined) return { problem: "after must be a cursor from the last page" };

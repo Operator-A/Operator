@@ -66,8 +66,9 @@ shipping and refund confirmations.
   one fixed query per tool (`core/shopify-rules.ts`). Writes are one fixed mutation per write tool
   (`core/shopify-actions.ts`), each a gateway action type that starts at Draft, called only by
   `core/gateway` through `callWriteTool`; `scripts/validate-graphql.mjs` fails on any mutation outside
-  that file and `check:mcp` on one not named on the Shopify profile. The key may carry read scopes and
-  only the write scopes the profile names; any other write scope is refused. A store action is granted
+  that file and `check:mcp` on one not named on the Shopify profile. The key, or a sign-in through OPERATOR's
+  own Shopify app (`docs/shopify-connect.md`), may carry read scopes and only the write scopes the profile names;
+  any other write scope is refused. A store action is granted
   to an agent only by an approver: on the Can do toggles of the agent sheet, on a hire card, or by the owner's Go live of a
   draft that lists it (one Claude drafted included), never by a proposal. No agent deletes a
   product, customer or order, cancels an order, or moves money from Shopify (gift cards, prices) until
@@ -105,7 +106,10 @@ shipping and refund confirmations.
   asks only for the routine's trigger id and key and grants it nothing; the routine's connectors are set in Claude
   and OPERATOR doesn't list them. What the session does with them is outside
   OPERATOR's gateway, and the agent's sheet says so; the session is asked to send anything outward through
-  `propose`.
+  `propose`. An approver may give such an agent one repo turned on for GitHub (`docs/engineering.md`): each run is
+  told its own branch (`operator/<agent id>/<run>`), at most one pull request and never to push to the default branch,
+  merge or force push; at its open pull request limit (`max_open_prs`, start 1, at most 3) a run doesn't start.
+  OPERATOR itself pushes, opens and merges nothing; branch protection in GitHub is the lock.
 - Every integration is an MCP server with a profile. A built-in server's profile is in
   `core/mcp-rules.ts`: its sign-in kind, the exact scopes asked for, its read tools, report tools
   and write tools, each named in code; a tool it adds later does nothing until a pull request names
@@ -126,7 +130,9 @@ shipping and refund confirmations.
   drafts-only invoice key, Mailchimp reads and campaign drafts, WooCommerce reads and private order notes,
   HubSpot deal reads and deal moves, Meta Ads reads and ad pauses, QuickBooks Online with one fixed request per
   read tool and one write that only moves an expense out of Uncategorized Expense, Square with fixed requests per
-  read tool and one write that only makes a draft invoice).
+  read tool and one write that only makes a draft invoice, GitHub read only on the business's install of OPERATOR's
+  GitHub App, each call minting a token narrowed to read and to the repos the owner turned on, keeping no person's
+  token; `docs/engineering.md`).
   Each of our own servers is the only file that calls its service's API, and only
   `integrations/mcp.ts` reaches it (lint and `check:mcp` enforce both).
 - One tool path: agents read only through `callMcpTool` (read tools), or a turned-on custom tool
@@ -142,7 +148,8 @@ shipping and refund confirmations.
   business through `withOrg` and reads the member and their role again. Tools that change anything only
   make drafts or proposals through the builder's and proposals' own code (an agent made there starts off
   duty with no actions), except `finish_run`, which only saves a Claude session's result onto the run of an
-  agent that runs in Claude that started it, once, labelled as the session's words. `draft_chain` only keeps a draft
+  agent that runs in Claude that started it, once, labelled as the session's words, with the pull request it names only when
+  GitHub shows it comes from that run's own branch. `draft_chain` only keeps a draft
   of a new or changed chain (a new one off, a changed one on or off as saved), which changes nothing until the owner
   uses it through the Chains tab's own save and its confirm. `update_agent` may also put actions the gateway allows that agent, and
   when it starts (a schedule, by hand, a live event, after another agent), into a draft version. They change nothing
@@ -156,8 +163,8 @@ shipping and refund confirmations.
   wrapped by `MCP_SECRET_KEY` (never derived from another secret), connected on Connections.
   Only `integrations/mcp.ts` and `core/gateway` import the vault (lint enforces it). Settings in
   Vercel hold only the app's own infrastructure (Supabase, Claude, Resend for emails to the owner, Stripe
-  for the hosted edition's own billing, which no agent calls, the vault key, the app's Google, Intuit and Square OAuth clients and its
-  Meta app) and non-secret ids. Ask for the profile's scopes only, and refuse a sign-in or key
+  for the hosted edition's own billing, which no agent calls, the vault key, the app's Google, Intuit and Square OAuth clients, its
+  Meta app, its GitHub App and its Shopify app) and non-secret ids. Ask for the profile's scopes only, and refuse a sign-in or key
   that carries more (Google scopes, Shopify write scopes, Square scopes). Where a service offers nothing narrower
 (Mailchimp keys reach the whole account; Intuit's one accounting scope reads and writes everything; Square's `INVOICES_WRITE` also publishes and cancels invoices, which our server never sends; Shopify's `write_products` also covers prices and deletes, which our
   server never sends; Meta grants permissions to a person, so one Meta Ads sign-in can
@@ -174,7 +181,9 @@ shipping and refund confirmations.
   tables are read with a token for the current org, so the database refuses other orgs' rows. People sign in as themselves and every server
   action checks the member's role first with `asRole` (`check:roles` enforces it). Work that runs on
   its own is a job (`core/jobs.ts`), run by a worker (`/api/jobs`) as the job's org; only the
-  scheduler reads across orgs, and only their ids (`allOrgIds`). The one exception is the shared brain
+  scheduler reads across orgs, and only their ids (`allOrgIds`); OPERATOR's Shopify app webhooks look a store's
+  business up through one database function that returns only an org id (`org_for_shop`, `docs/shopify-connect.md`).
+  The one other exception is the shared brain
   (`ee/brain.ts`, cloud edition): it reads counts across businesses through one database function
   (`brain_patterns`) that returns a total only when at least 5 businesses that allow it share a pattern,
   never a row, name, text, address or amount from any one business. Nothing a business wrote, and nothing
@@ -184,3 +193,13 @@ shipping and refund confirmations.
 
 `npm run check` (typecheck, lint, GraphQL validation; run `npm run schemas` once first)
 and `npm run build` before every push.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

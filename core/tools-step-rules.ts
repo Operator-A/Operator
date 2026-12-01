@@ -2,18 +2,17 @@
 // `npm run check:tools-step` can test it. Which tools a department needs is worked out from its
 // template's tools and each tool's `needs`, never typed by hand. Connecting itself is unchanged: the
 // same Connect pages and key forms as Connections, the same profiles (core/mcp-rules.ts).
-import { checkServiceName, knownServer } from "@/core/connector-rules";
+import { checkServiceName } from "@/core/connector-rules";
 import { MCP_SERVERS, type McpId } from "@/core/mcp-rules";
 import type { FactTopic } from "@/core/setup-rules";
 
-export type ToolTileId = "shopify" | "mercury" | "klaviyo" | "gmail" | "analytics" | "calendar" | "stripe" | "mailchimp" | "woo" | "hubspot" | "meta" | "quickbooks" | "square";
+export type ToolTileId = "shopify" | "mercury" | "klaviyo" | "gmail" | "analytics" | "calendar" | "stripe" | "mailchimp" | "woo" | "hubspot" | "meta" | "quickbooks" | "square" | "github";
 
 export interface ToolTile {
   id: ToolTileId;
   name: string;
   /** What agents get from it, in a few words. */
   gives: string;
-  icon: string;
   /** The sign-in or key on Connections it stands for. Null for a tool that isn't built yet. */
   mcp: McpId | null;
   /** Click-by-click, in the order the founder does them. */
@@ -24,18 +23,16 @@ export interface ToolTile {
 
 export const TOOL_TILES: readonly ToolTile[] = [
   {
-    id: "shopify", name: "Shopify", gives: "Orders, products and stock", icon: "shopping-bag", mcp: "shopify",
+    id: "shopify", name: "Shopify", gives: "Orders, products and stock", mcp: "shopify",
     steps: [
-      "Type your store’s address below (it ends in .myshopify.com; Shopify shows it under Settings > Domains) and tap Save.",
-      "In Shopify admin, open Settings > Apps and sales channels > Develop apps. If Shopify asks, tap Allow custom app development.",
-      "Tap Create an app, name it Agents (read), and tap Create app.",
-      "Tap Configure Admin API scopes. Tick only read_orders, read_products and read_inventory, then tap Save.",
-      "Open API credentials and tap Install app, then Install.",
-      "Under Admin API access token, tap Reveal token once, copy it (it starts with shpat_) and paste it below.",
+      "Type your store’s address below (it ends in .myshopify.com; Shopify shows it under Settings > Domains).",
+      "In Shopify admin, open **Settings > Apps > Develop apps** and tap **Build apps in Dev Dashboard**. Tap **Create app** and name it OPERATOR.",
+      "In the new version, tick **read_orders**, **read_products** and **read_inventory**, tap **Release**, then **Install** it on your store.",
+      "Open the app’s **Settings**, copy the **Client ID** and **Secret**, and paste both below.",
     ],
   },
   {
-    id: "mercury", name: "Mercury", gives: "Bank balances and charges", icon: "landmark", mcp: "mercury",
+    id: "mercury", name: "Mercury", gives: "Bank balances and charges", mcp: "mercury",
     steps: [
       "Tap Connect Mercury below. Mercury’s own sign-in page opens.",
       "Sign in as an admin of the business’s Mercury account.",
@@ -44,7 +41,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     ],
   },
   {
-    id: "klaviyo", name: "Klaviyo", gives: "Email lists, campaigns and flows", icon: "send", mcp: "klaviyo",
+    id: "klaviyo", name: "Klaviyo", gives: "Email lists, campaigns and flows", mcp: "klaviyo",
     steps: [
       "Tap Connect Klaviyo below. Klaviyo’s own sign-in page opens.",
       "Sign in as an Owner, Admin or Manager of the account.",
@@ -52,7 +49,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     ],
   },
   {
-    id: "gmail", name: "Gmail", gives: "Receipts from your inbox", icon: "mail", mcp: "gmail_read",
+    id: "gmail", name: "Gmail", gives: "Receipts from your inbox", mcp: "gmail_read",
     steps: [
       "Tap Connect Gmail below. Google’s own sign-in page opens.",
       "Pick the business mailbox your receipts come to.",
@@ -61,7 +58,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     also: { mcp: "gmail", label: "Gmail drafts", why: "Prospecting puts each email you approve in Drafts with a second sign-in that can only make drafts. Only the gateway uses it, and you send every email from Gmail." },
   },
   {
-    id: "analytics", name: "Google Analytics", gives: "Visits, pages and conversions", icon: "chart-line", mcp: "ga4",
+    id: "analytics", name: "Google Analytics", gives: "Visits, pages and conversions", mcp: "ga4",
     steps: [
       "Tap Connect Google Analytics below. Google’s own sign-in page opens.",
       "Pick a Google account that can see the business’s Analytics (any role, even Viewer, is enough).",
@@ -70,7 +67,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     ],
   },
   {
-    id: "meta", name: "Meta Ads", gives: "Spend and cost per result for each ad", icon: "chart-line", mcp: "meta",
+    id: "meta", name: "Meta Ads", gives: "Spend and cost per result for each ad", mcp: "meta",
     steps: [
       "Tap Connect Meta Ads below. Facebook’s own sign-in page opens.",
       "Sign in with a Facebook account that can see the business’s ad account in Ads Manager.",
@@ -80,7 +77,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     also: { mcp: "meta_pauses", label: "Meta Ads pauses", why: "An agent you give pauses to can pause a running ad whose cost per result is over the target you set, after you approve, with a second sign-in that only the gateway uses. It can’t change a budget or start anything." },
   },
   {
-    id: "hubspot", name: "HubSpot", gives: "Deals by stage and who went quiet", icon: "users", mcp: "hubspot",
+    id: "hubspot", name: "HubSpot", gives: "Deals by stage and who went quiet", mcp: "hubspot",
     steps: [
       "In HubSpot, open Development > Keys > Service keys and tap Create service key. You need to be a super admin.",
       "Name it OPERATOR agents and tap Add new scope.",
@@ -90,7 +87,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     also: { mcp: "hubspot_deals", label: "HubSpot deal moves", why: "An agent you give deal moves to can move a deal to another stage and log why, after you approve, with a second key that can change deals and that only the gateway uses. It never emails anyone." },
   },
   {
-    id: "woo", name: "WooCommerce", gives: "Orders, best sellers and stock", icon: "shopping-bag", mcp: "woo",
+    id: "woo", name: "WooCommerce", gives: "Orders, best sellers and stock", mcp: "woo",
     steps: [
       "In WordPress, open WooCommerce > Settings > Advanced > REST API and tap Add key.",
       "Name it OPERATOR agents, pick your own user, and set Permissions to Read.",
@@ -100,7 +97,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     also: { mcp: "woo_notes", label: "WooCommerce order notes", why: "An agent you give order notes to can add a private note you approved to an order, with a second Read/Write key only the gateway uses. Customers never see these notes." },
   },
   {
-    id: "mailchimp", name: "Mailchimp", gives: "Audiences and campaign results", icon: "send", mcp: "mailchimp",
+    id: "mailchimp", name: "Mailchimp", gives: "Audiences and campaign results", mcp: "mailchimp",
     steps: [
       "In Mailchimp, tap your profile picture, then Profile.",
       "Open Extras, then API keys, and tap Create A Key.",
@@ -110,7 +107,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     also: { mcp: "mailchimp_drafts", label: "Mailchimp campaign drafts", why: "An agent you give campaign drafts to can put a campaign you approved in Mailchimp as a draft, with a second key only the gateway uses. You send every campaign from Mailchimp." },
   },
   {
-    id: "calendar", name: "Google Calendar", gives: "Your week and free time", icon: "calendar", mcp: "calendar",
+    id: "calendar", name: "Google Calendar", gives: "Your week and free time", mcp: "calendar",
     steps: [
       "Tap Connect Google Calendar below. Google’s own sign-in page opens.",
       "Pick the Google account whose calendar the business runs on.",
@@ -119,7 +116,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     also: { mcp: "calendar_holds", label: "Calendar holds", why: "An agent you give holds to can block time for you, as a private event with no guests. Only the gateway uses this second sign-in, after you approve, and it never invites or emails anyone." },
   },
   {
-    id: "stripe", name: "Stripe", gives: "Payments, subscriptions and open invoices", icon: "credit-card", mcp: "stripe",
+    id: "stripe", name: "Stripe", gives: "Payments, subscriptions and open invoices", mcp: "stripe",
     steps: [
       "In Stripe, open Developers > API keys (on the Stripe dashboard, bottom left).",
       "Tap Create restricted key. If Stripe asks how you’ll use it, pick the option for your own integration.",
@@ -130,7 +127,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     also: { mcp: "stripe_drafts", label: "Stripe invoice drafts", why: "To draft invoices you approve, paste a second restricted key that can write invoices and nothing else. Only the gateway uses it, and you finalize and send each invoice from Stripe." },
   },
   {
-    id: "quickbooks", name: "QuickBooks Online", gives: "Profit and loss, bills, what customers owe, and expenses to categorize", icon: "book-open", mcp: "quickbooks",
+    id: "quickbooks", name: "QuickBooks Online", gives: "Profit and loss, bills, what customers owe, and expenses to categorize", mcp: "quickbooks",
     steps: [
       "Tap Connect QuickBooks below. Intuit’s own sign-in page opens.",
       "Sign in as an admin of the business’s QuickBooks company.",
@@ -139,12 +136,21 @@ export const TOOL_TILES: readonly ToolTile[] = [
     ],
   },
   {
-    id: "square", name: "Square", gives: "Sales, appointments, unpaid invoices, and invoice drafts", icon: "store", mcp: "square",
+    id: "square", name: "Square", gives: "Sales, appointments, unpaid invoices, and invoice drafts", mcp: "square",
     steps: [
       "Tap Connect Square below. Square’s own sign-in page opens.",
       "Sign in as the owner of the business’s Square account.",
       "Square lists what OPERATOR asks for. Tap Allow.",
       "Back here, check that the business name shown is yours.",
+    ],
+  },
+  {
+    id: "github", name: "GitHub", gives: "Open pull requests, issues and checks, read only", mcp: "github",
+    steps: [
+      "Tap Connect GitHub below. GitHub’s own sign-in page opens.",
+      "Sign in with a GitHub account that owns the business’s repos, and tap Authorize.",
+      "If GitHub asks where to install the OPERATOR app, pick that account, choose Only select repositories, pick the repos agents should read, and tap Install.",
+      "Then open Connections, tap GitHub, and turn on each repo agents may read.",
     ],
   },
 ];
@@ -153,6 +159,10 @@ export const TILE_BY_ID = Object.fromEntries(TOOL_TILES.map((t) => [t.id, t])) a
 
 /** What each permission a tile asks for is for, in plain words. Every scope of every tile's profile is here (check:tools-step). */
 export const SCOPE_WORDS: Record<string, string> = {
+  "pull requests: read": "see open pull requests and the files they change",
+  "checks: read": "see whether checks pass",
+  "issues: read": "see open issues",
+  "metadata: read": "see the names of the repos you picked",
   "accounts:read": "see which Klaviyo account this is",
   "lists:read": "see your lists and how many people are on each",
   "metrics:read": "read opens, clicks and other counts",
@@ -202,7 +212,7 @@ export function permissionsOf(tile: ToolTile): { scope: string; words: string }[
 
 /** A tool's `needs` setting that means a tile must be connected. */
 export const NEED_TILE: Record<string, ToolTileId> = {
-  SHOPIFY_CONNECTED: "shopify", MERCURY_CONNECTED: "mercury", KLAVIYO_CONNECTED: "klaviyo", GMAIL_CONNECTED: "gmail", ANALYTICS_CONNECTED: "analytics", CALENDAR_CONNECTED: "calendar", CALENDAR_HOLDS_CONNECTED: "calendar", MAILCHIMP_CONNECTED: "mailchimp", MAILCHIMP_DRAFTS_CONNECTED: "mailchimp", WOO_CONNECTED: "woo", WOO_NOTES_CONNECTED: "woo", HUBSPOT_CONNECTED: "hubspot", HUBSPOT_DEALS_CONNECTED: "hubspot", META_CONNECTED: "meta", META_PAUSES_CONNECTED: "meta", STRIPE_CONNECTED: "stripe", QUICKBOOKS_CONNECTED: "quickbooks", SQUARE_CONNECTED: "square",
+  SHOPIFY_CONNECTED: "shopify", MERCURY_CONNECTED: "mercury", KLAVIYO_CONNECTED: "klaviyo", GMAIL_CONNECTED: "gmail", ANALYTICS_CONNECTED: "analytics", CALENDAR_CONNECTED: "calendar", CALENDAR_HOLDS_CONNECTED: "calendar", MAILCHIMP_CONNECTED: "mailchimp", MAILCHIMP_DRAFTS_CONNECTED: "mailchimp", WOO_CONNECTED: "woo", WOO_NOTES_CONNECTED: "woo", HUBSPOT_CONNECTED: "hubspot", HUBSPOT_DEALS_CONNECTED: "hubspot", META_CONNECTED: "meta", META_PAUSES_CONNECTED: "meta", STRIPE_CONNECTED: "stripe", QUICKBOOKS_CONNECTED: "quickbooks", SQUARE_CONNECTED: "square", GITHUB_CONNECTED: "github",
 };
 
 /** A template's tools, from every agent's spec in it. */
@@ -220,10 +230,6 @@ export function neededBy(picked: readonly TemplateTools[], needsOf: (toolId: str
   for (const t of picked) for (const id of tilesFor(t, needsOf)) (out[id] ??= []).push(t.name);
   return out;
 }
-
-/** The tiles a template still waits on: needed and not connected. */
-export const waitingOn = (t: TemplateTools, needsOf: (toolId: string) => readonly string[], connected: ReadonlySet<ToolTileId>) =>
-  tilesFor(t, needsOf).filter((id) => !connected.has(id));
 
 /**
  * The parts of a business a tool runs (card 195, docs/setup.md). Avery asks about one inside her
@@ -302,19 +308,12 @@ export const TOOL_CATEGORIES: readonly ToolCategory[] = [
     tools: [{ name: "Square Appointments" }, { name: "Calendly" }, { name: "Acuity" }] }),
   part({ id: "shipping", covers: "shipping labels and tracking", area: "Shipping", core: false, topic: "other", learns: "what shipped, what’s late and what it cost", question: "How do you ship?", value: "Late and lost packages get flagged before the customer asks.", ready: "Your shipments are in reach.",
     tools: [{ name: "ShipStation" }, { name: "Shippo" }, { name: "Pirate Ship" }] }),
-  part({ id: "team", covers: "where the team chats and tracks work", area: "Team and work", core: false, topic: "other", learns: "who’s doing what", question: "Where does your team keep its work?", value: "Your crew posts its updates where your team already looks.", ready: "Your team’s tools are in reach.",
-    tools: [{ name: "Slack" }, { name: "Notion" }, { name: "Asana" }] }),
+  part({ id: "team", covers: "where the team chats, tracks work and keeps its code", area: "Team and work", core: false, topic: "other", learns: "who’s doing what", question: "Where does your team keep its work?", value: "Your crew posts its updates where your team already looks.", ready: "Your team’s tools are in reach.",
+    tools: [{ name: "GitHub", tile: "github" }, { name: "Slack" }, { name: "Notion" }, { name: "Asana" }] }),
 ];
-/** A part as Avery reads it: its id, then what it covers (card 206). */
+/** A part as the shared brain's tool reads it: its id, then what it covers (card 206). */
 export const partWords = (c: Pick<ToolCategory, "id" | "covers">): string => `${c.id} (${c.covers})`;
-/** The listed tool a founder picked on a part's card, by its exact name. Only names from the list. */
-export const listedTool = (cat: CategoryId, name: unknown): ListedTool | null => TOOL_CATEGORIES.find((c) => c.id === cat)?.tools.find((t) => t.name === name) ?? null;
-/** The fact a founder's answer on a card saves: the part, then the tool or "none yet". Code writes it, never a model. */
-export const answerFact = (c: Pick<ToolCategory, "area">, tool: string | null): string => `${c.area}: ${tool ?? "none yet"}`;
 export const isCategory = (c: unknown): c is CategoryId => typeof c === "string" && (CATEGORY_IDS as readonly string[]).includes(c);
-export const categoryOfTile = (tile: unknown): CategoryId | null => TOOL_CATEGORIES.find((c) => (c.tiles as readonly unknown[]).includes(tile))?.id ?? null;
-/** The tile a sign-in belongs to: its own, or its second one (Gmail drafts). */
-export const tileOfMcp = (mcp: string): ToolTileId | null => TOOL_TILES.find((t) => t.mcp === mcp || t.also?.mcp === mcp)?.id ?? null;
 
 /** The categories the founder skipped, as stored: only real ones, each once. */
 export function readSkipped(raw: unknown): CategoryId[] {
@@ -340,50 +339,12 @@ export function readPlans(raw: unknown): Plans {
     if (p.kind === "export" && typeof p.tool === "string") { const n = checkServiceName(p.tool); if (!("problem" in n)) out[c.id] = { kind: "export", tool: n.name }; }
     // a listed tool that doesn't connect, or one the founder typed (card 196); never a tool that connects here
     if (p.kind === "uses" && typeof p.tool === "string") {
-      const t = listedTool(c.id, p.tool);
+      const t = c.tools.find((x) => x.name === p.tool);
       if (t) { if (!t.tile) out[c.id] = { kind: "uses", tool: t.name }; }
       else { const n = checkServiceName(p.tool); if (!("problem" in n)) out[c.id] = { kind: "uses", tool: n.name }; }
     }
     if (p.kind === "none") out[c.id] = { kind: "none" };
   }
-  return out;
-}
-
-export type CategoryState = "connected" | CategoryPlan["kind"] | "skipped" | "open";
-/** A connected tool wins, then what the founder planned for the part, then a skip. */
-export function categoryState(c: ToolCategory, connected: ReadonlySet<ToolTileId>, skipped: readonly CategoryId[], plans: Plans = {}): CategoryState {
-  return c.tiles.some((t) => connected.has(t)) ? "connected" : plans[c.id]?.kind ?? (skipped.includes(c.id) ? "skipped" : "open");
-}
-
-/** Every part with a state, for the Your tools panel and Avery's directive: core parts, and any other once asked or answered. */
-export function partsShown(connected: ReadonlySet<ToolTileId>, skipped: readonly CategoryId[], plans: Plans, asked: readonly CategoryId[]): { c: ToolCategory; state: CategoryState }[] {
-  return TOOL_CATEGORIES.map((c) => ({ c, state: categoryState(c, connected, skipped, plans) }))
-    .filter(({ c, state }) => c.core || state !== "open" || asked.includes(c.id));
-}
-
-/** The card on screen in the chat: the part the founder tapped, else the one Avery asked about while it is still open. */
-export function cardCategory(tapped: unknown, asking: CategoryId | null, connected: ReadonlySet<ToolTileId>, skipped: readonly CategoryId[], plans: Plans): ToolCategory | null {
-  if (isCategory(tapped)) return TOOL_CATEGORIES.find((c) => c.id === tapped)!;
-  const c = asking ? TOOL_CATEGORIES.find((x) => x.id === asking) : null;
-  return c && categoryState(c, connected, skipped, plans) === "open" ? c : null;
-}
-
-/** What a department waiting on a tool is told on Your company, by tool name: the plan for the tool's part. */
-export function planNotes(plans: Plans): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const c of TOOL_CATEGORIES) {
-    const p = plans[c.id];
-    if (!p || p.kind === "none") continue;
-    for (const id of c.tiles) out[TILE_BY_ID[id].name] = p.kind === "guide" ? `Avery sets up ${c.starter?.name ?? TILE_BY_ID[id].name} with you after setup, then it starts working.` : `Starts from an export of ${p.tool} until it has a connection.`;
-  }
-  return out;
-}
-
-/** Which planned kind each waiting tool has, by tool name, for the reveal's status (card 184). */
-export function planKinds(plans: Plans): Record<string, "guide" | "export"> {
-  const out: Record<string, "guide" | "export"> = {};
-  // a tool the business uses that we don't connect (picked or typed, card 196) means the part's work starts from an export
-  for (const c of TOOL_CATEGORIES) { const p = plans[c.id]; if (p && p.kind !== "none") for (const id of c.tiles) out[TILE_BY_ID[id].name] = p.kind === "guide" ? "guide" : "export"; }
   return out;
 }
 
@@ -407,32 +368,9 @@ export function followUps(plans: Plans, connected: ReadonlySet<ToolTileId>, expo
 
 /**
  * Where Connect sends the founder back to. Only "start" is a place; anything else is Connections, so it
- * can't become an open redirect. From setup it comes back to the question the tool answers.
+ * can't become an open redirect. From setup (First run's Connect buttons) it comes back to /start.
  */
 export const BACK_COOKIE = "op_conn_back";
 export function backTarget(from: string | null | undefined, id: string): string {
-  if (from !== "start") return `/connections?c=${encodeURIComponent(id)}`;
-  const tile = tileOfMcp(id);
-  return tile ? `/start?c=${tile}` : "/start";
-}
-
-/**
- * A tool the founder uses that isn't a tile: a built-in opens that tile (or Connections), a server on
- * the known list goes to Add a server with its address filled in, anything else is a connection request.
- */
-export type Unlisted =
-  | { kind: "tile"; id: ToolTileId; name: string }
-  | { kind: "builtIn"; name: string; href: string }
-  | { kind: "known"; name: string; href: string }
-  | { kind: "ask"; name: string };
-
-export function routeUnlisted(raw: string): Unlisted | { problem: string } {
-  const n = checkServiceName(raw);
-  if ("problem" in n) return n;
-  const k = knownServer(n.name);
-  const tile = TOOL_TILES.find((t) => t.id === n.key || t.name.toLowerCase() === n.name.toLowerCase() || (k?.builtIn && t.id === k.builtIn));
-  if (tile && tile.mcp) return { kind: "tile", id: tile.id, name: tile.name };
-  if (k?.builtIn) return { kind: "builtIn", name: k.name, href: `/connections?c=${k.builtIn}` };
-  if (k?.url) return { kind: "known", name: k.name, href: `/connections?s=new&known=${encodeURIComponent(k.key)}` };
-  return { kind: "ask", name: n.name };
+  return from === "start" ? "/start" : `/connections?c=${encodeURIComponent(id)}`;
 }

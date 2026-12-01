@@ -6,7 +6,7 @@
 // suggests.
 import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
-import { installAgentPack, installDepartmentPack, savePackUpdate } from "@/core/pack-install";
+import { installAgentPack, installDepartmentPack, installTask, savePackUpdate } from "@/core/pack-install";
 import { PACK_ID } from "@/core/pack-rules";
 import type { ActionResult } from "./actions";
 import { asRole } from "./data";
@@ -20,6 +20,9 @@ import { exportContext, exportDraftFor, readTarget } from "./packExport";
 import { removeOrgPack, saveOrgPack } from "@/core/org-packs";
 import { PACKS } from "@/core/packs";
 import { OPERATOR_VERSION } from "@/core/version";
+import { askFor } from "@/core/connector-requests";
+import { taskById } from "@/core/tasks";
+import { sheetHref } from "./dept-rules";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail = (e: unknown): ActionResult => ({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -49,6 +52,35 @@ export async function installSeatPack(packId: string, seatId: string, grants: st
     await audit(me, "install_pack", id, { seat: seatId, agent: r.agentId, grants: asked });
     revalidatePath("/", "layout");
     return { ok: true, text: `${r.name} sits there now, off duty. Approve its playbook, try it once, then put it on duty.`, agentId: r.agentId };
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * A task from the task list (docs/tasks.md): its department if missing, a seat for it, and its one agent, off duty
+ * with nothing granted. Add on the Packs page's Tasks filter (task-first onboarding slice 5); `href` opens the new agent's
+ * sheet, where its playbook waits.
+ */
+export async function pickTask(taskId: string): Promise<ActionResult & { agentId?: string; deptId?: string; href?: string }> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  const id = String(taskId ?? "");
+  if (!/^[a-z][a-z0-9-]{1,40}$/.test(id)) return { ok: false, text: "Unknown task." };
+  try {
+    const r = await installTask(id, me.email);
+    await audit(me, "install_task", id, { agent: r.agentId, department: r.deptId, new_department: r.newDept });
+    revalidatePath("/", "layout");
+    return { ok: true, text: `${r.name} is in ${r.deptName}, off duty. Approve its playbook, try it once, then put it on duty.`, agentId: r.agentId, deptId: r.deptId, href: sheetHref(r.deptId, "agents", r.agentId) };
+  } catch (e) { return fail(e); }
+}
+
+/** Ask for it on a task coming soon (task-first onboarding slice 5): it goes on the build list, as on /start. */
+export async function askTask(taskId: string): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  const t = taskById(String(taskId ?? ""));
+  if (!t || t.pack) return { ok: false, text: "That isn’t a task coming soon." };
+  try {
+    await askFor({ name: t.title, what: "A task asked for on the Packs page", by: me.email });
+    await audit(me, "ask_task", t.id);
+    return { ok: true, text: `Noted. “${t.title}” is on our build list.` };
   } catch (e) { return fail(e); }
 }
 

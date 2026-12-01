@@ -38,7 +38,7 @@ keeps any one business from being picked out. Slice 3 is the first to send total
 
 `buildSnapshot` (`core/brain-rules.ts`, pure) turns the business's own rows into one snapshot:
 
-- `kind`: the owner's pick on Settings > Shared brain (slice 4: Avery sets it in the interview, from the same list).
+- `kind`: the owner's pick on Settings > Shared brain.
 - `revenue_band`: the sum of the last 30 days of `kpi_snapshots.revenue`, as a band; `unknown` with no daily numbers.
 - `age_band`: days since the org was made: 0 to 30, 30 to 60, 60 to 90, 90+.
 - `tools`: `part:tool` for each sign-in connected on Connections and each listed tool the founder said they use in setup (a setup plan of kind `uses`). Names come only from the parts' lists in `core/tools-step-rules.ts`.
@@ -172,7 +172,7 @@ business only and audited; only the admin business's owners see the card.
 
 ## Slice 4: Businesses like yours (card 233)
 
-Avery uses the shared brain in the setup interview and in chat, on the cloud edition only.
+Avery uses the shared brain in chat, on the cloud edition only (setup used it until task-first onboarding).
 
 ### What it does
 
@@ -190,17 +190,10 @@ Avery uses the shared brain in the setup interview and in chat, on the cloud edi
 - **The founder sees what she leaned on**: code adds a note under her reply, "Businesses like yours: …",
   with at most three of the lines she was given (`similarNote`). The tool hands the counts' numbers as
   numbers, so she quotes them exactly.
-- **Kind of business in the interview** (`set_business_kind`, setup only): Avery picks one from
-  `BUSINESS_KINDS`; code saves it after a run that finishes, only when the owner hasn't picked one on
-  Settings > Shared brain, and says so in a note.
-- **Open edition**: the slot answers null, so neither tool is offered.
+- **Open edition**: the slot answers null, so the tool is not offered.
 
-The "why" line under each department on the company reveal (cloud edition, `revealWhy` in
-`core/brain-tools.ts`, pure rules `whyFor` in `core/brain-rules.ts`): the page asks the slot once with topic
-`starting` and `many`, so up to `REVEAL_COUNTS` counts come back, and code picks one line per department. A
-starting kit's department takes its own count (`dept:<id>`); any department, including one Avery designed,
-can take a count for a tool whose whole name is in its tool labels or the tools it waits on. Each line is
-shown once, under the floor nothing shows, and a failure never stops the page.
+Setup used it too until task-first onboarding (decided 2026-11-30) replaced the interview and the company reveal:
+the kind of business is now only the owner's pick on Settings > Shared brain.
 
 ### Tests
 

@@ -20,6 +20,9 @@ const READ_ONLY = new Set([
   "dashboard/connectionActions.ts:customScopes", "dashboard/authActions.ts:signIn",
   // the setup check card (card 281) keeps its own state: starting answers at once and the card polls the row
   "dashboard/setupCheckActions.ts:startSetupCheck", "dashboard/setupCheckActions.ts:setupCheckState", "dashboard/setupCheckActions.ts:fixFinding",
+  // a task coming soon, asked for in setup: a line on the build list, nothing on screen changes but the button's note
+  "dashboard/setupActions.ts:setupAskTask",
+  "dashboard/packActions.ts:askTask",
 ]);
 
 /** Exported server actions in one "use server" file that neither refresh nor redirect. */

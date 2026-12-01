@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { packsHref } from "@/core/pack-market-view";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense, cache } from "react";
@@ -17,7 +18,7 @@ import { monthWords, usd, type Billing } from "@/core/cost-rules";
 import { peopleOf, type DeptDraft } from "@/core/department-rules";
 import type { ProposalPlan } from "@/core/proposal-rules";
 import { agentNames } from "@/core/org";
-import { inSetup } from "@/core/setup";
+import { settingUp } from "@/core/setup";
 import { firstJobView } from "@/dashboard/firstJob";
 import { FirstJobCard } from "@/dashboard/components/firstJob";
 import { followUpsView, skippedFindings } from "@/dashboard/followUps";
@@ -66,6 +67,7 @@ import { COMPANY_SCOPE, todayIn, type Line } from "@/core/report-rules";
 // opens in a sheet from the header's Ask button. Every count and number on it comes from code.
 
 const GEAR = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></svg>;
+const ADD_TASK = packsHref("task");
 const PLUS = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
 const s = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -90,7 +92,7 @@ const ASK = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="
 
 export default async function Company({ searchParams }: { searchParams: Promise<{ tab?: string; say?: string; ask?: string; agent?: string; edit?: string; view?: string; at?: string; days?: string; report?: string; add?: string }> }) {
   const jar = await cookies(); // per request only, so nothing here is read at build time (no database)
-  const [f, setup, me, sp, biz] = await Promise.all([getFloor(), inSetup(), requireSession(), searchParams, loadBusiness().catch(() => UNKNOWN_BUSINESS)]);
+  const [f, setup, me, sp, biz] = await Promise.all([getFloor(), settingUp(), requireSession(), searchParams, loadBusiness().catch(() => UNKNOWN_BUSINESS)]);
   // a new business starts with setup (card 151, docs/setup.md), not an empty Company page
   if (setup) redirect("/start");
   const tab = companyTab(sp.tab);
@@ -293,7 +295,8 @@ async function OverviewPane({ f, chiefId, spend, owner, approver, week, bizName 
       {skipped.length > 0 && <SkippedFindingsCard items={skipped} approver={approver} />}
     </>
   ) : null;
-  return <CompanyOverview d={d} write={write} before={before} goalTile={goalTile} />;
+  const addTask = <Link href={ADD_TASK} className="dp-newline">{PLUS}<span><b>Add a task.</b> Pick another chore from the task list for an agent to take on.</span></Link>;
+  return <CompanyOverview d={d} write={write} before={before} after={addTask} goalTile={goalTile} />;
 }
 
 /** Each goal measured once per request, shared by the Goals tile and the department cards. */
@@ -367,6 +370,7 @@ async function Departments({ f, spend, dview, owner }: P) {
         })}
       </div>
       <Unplaced f={f} />
+      <Link href={ADD_TASK} className="dp-newline">{PLUS}<span><b>Add a task.</b> Pick a chore from the task list. It becomes an agent in its department, off duty until you approve its playbook.</span></Link>
       <Link href={addDeptHref()} scroll={false} className="dp-newline">{PLUS}<span><b>Add a department.</b> Start from a pack, or Avery interviews you in the chat (what to track, goals, which tools), then proposes a head, agents and a monthly cost for your OK.</span></Link>
       {owner && <Link href={newAgentCompanyHref()} scroll={false} className="dp-newline">{PLUS}<span><b>New agent.</b> Build one yourself on a blank agent sheet: its job, what it runs on, reads, when it runs and where it sits. It starts off duty.</span></Link>}
     </div>

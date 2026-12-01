@@ -17,13 +17,13 @@ const AUDITED = [
   // the builder and the flow
   "saveSpec", "goBack", "setBuiltBudget", "goLive", "saveChain", "deleteChain", "discardChainDraft", "rollBackFlow",
   // Connections
-  "mcpDisconnect", "mcpSaveKey", "claudeSaveKey", "claudeRemoveKey", "claudeSetVia", "modelSaveKey", "modelRemoveKey", "hookSaveSecret", "hookRemove", "vaultReseal", "klaviyoPickList", "ga4PickProperty", "metaSetTarget", "customAdd", "customScopes", "customKey", "customToolOn", "customToolOff", "customNumber", "customPause", "customRemove",
+  "mcpDisconnect", "mcpSaveKey", "claudeSaveKey", "claudeRemoveKey", "claudeSetVia", "modelSaveKey", "modelRemoveKey", "hookSaveSecret", "hookRemove", "vaultReseal", "klaviyoPickList", "ga4PickProperty", "githubSetRepo", "setCodeWork", "metaSetTarget", "customAdd", "customScopes", "customKey", "customToolOn", "customToolOff", "customNumber", "customPause", "customRemove",
   // people and roles
   "peopleAdd", "peopleSetRole", "peopleRemove",
   // the business's own words, which every agent is told
   "saveBusinessProfile", "saveWhereThingsGo", "saveProductFacts", "saveDailyNumbers", "saveTimeZone",
-  // first-run setup: facts every agent is told, and installing departments
-  "setupAddFact", "setupEditFact", "setupConfirmFact", "setupRemoveFact", "setupInstall", "setupStartEmpty", "setupShopifyStore", "setupTimeZone", "setupAnswerTool", "setupSnapshot",
+  // first-run setup: the business name and website, installing the picked tasks, a task asked for, the store snapshot
+  "setupWelcome", "setupPickTasks", "setupAskTask", "setupShopifyConnect", "setupSnapshot",
   // the setup check (card 281): a model run, and the founder skipping or reopening a finding
   "startSetupCheck", "skipFinding", "reopenFinding", "fixFinding",
   // the org chart: budgets, email caps, who holds a seat, drafts routing
@@ -33,7 +33,7 @@ const AUDITED = [
   // a new department: the owner files it from Avery's draft, or throws the draft away
   "proposeDepartment", "discardDepartmentDraft",
   // packs installed into a running business: a department, or an agent into an open seat with the actions turned on
-  "installDeptPack", "installSeatPack", "savePackDrafts", "saveLayout",
+  "installDeptPack", "installSeatPack", "pickTask", "askTask", "savePackDrafts", "saveLayout",
   // a business's own packs (packs slice 6): an upload or export kept, and one removed
   "uploadPack", "removeUploadedPack", "exportPack",
   // OPERATOR's own MCP server: an app (Claude) connected or disconnected
@@ -47,9 +47,8 @@ const NOT_AUDITED: Record<string, string> = {
   dryRun: "reads only, no model, nothing logged",
   setupCheckState: "reads the check's row while the card polls; changes nothing",
   setupGo: "which step of setup is on screen; changes nothing else",
-  setupSkipTool: "which setup question is left for later; connects nothing",
   setupPlanClear: "takes back a setup part's plan; connects nothing",
-  setupToCompany: "leaves the setup wrap-up for the Company page; changes nothing else",
+  setupToCompany: "leaves First run for the Company page; changes nothing else",
   previewChain: "dry runs only",
   applyWaiting: "applies approvals already audited",
   react: "feedback on a run, kept as a reaction",
@@ -71,8 +70,6 @@ const NOT_AUDITED: Record<string, string> = {
   planJobDone: "a to-do ticked",
   sendToAvery: "a chat message, kept in the chat",
   sendToHead: "a chat message to a department head, kept in the department chat",
-  sendSetup: "a setup message, kept in the chat; withRun logs the run",
-  setupOtherTool: "a request for a connector and a note of the tool the business uses, no access",
 };
 
 const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/goalActions.ts", "dashboard/proposalActions.ts", "dashboard/chatActions.ts", "dashboard/peopleActions.ts", "dashboard/setupActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/packActions.ts"];
