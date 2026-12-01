@@ -7,6 +7,7 @@
 // the facts handed to it (untrusted), and how to post the result back (finish_run on OPERATOR's own MCP
 // server). It never picks a recipient, URL, product or category. What the Claude session does with its
 // own connectors is outside OPERATOR's gateway; the agent sheet says so.
+import { readPrArg } from "@/core/code-work-rules";
 
 /** Where agents run. */
 export const RUNS_ON = ["operator", "claude"] as const;
@@ -173,6 +174,7 @@ const START_WORDS: Record<FireStart, string> = {
   approval: "an approval decided in OPERATOR",
 };
 
+
 export interface FireNote {
   agentName: string;
   agentId: string;
@@ -222,7 +224,7 @@ export function promptLine(agentName: string): string {
 }
 
 /** finish_run's input, checked: the run id, how it went and the result, cut to FINISH.maxResult. */
-export function readFinish(args: Record<string, unknown>): { runId: string; status: "ok" | "failed"; result: string; numbers: Record<string, number> } | { problem: string } {
+export function readFinish(args: Record<string, unknown>): { runId: string; status: "ok" | "failed"; result: string; numbers: Record<string, number>; pr: number | null } | { problem: string } {
   const runId = typeof args.run === "string" ? args.run.trim() : "";
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(runId)) return { problem: "That isn’t a run id: use the one in OPERATOR’s note." };
   const status = args.status === "failed" ? "failed" : args.status === "ok" ? "ok" : null;
@@ -231,7 +233,9 @@ export function readFinish(args: Record<string, unknown>): { runId: string; stat
   if (!result) return { problem: "Say what happened in result." };
   const n = readNumbers(args.numbers);
   if ("problem" in n) return n;
-  return { runId, status, result: cut(result, FINISH.maxResult), numbers: n.numbers };
+  const p = readPrArg(args.pr);
+  if ("problem" in p) return p;
+  return { runId, status, result: cut(result, FINISH.maxResult), numbers: n.numbers, pr: p.pr };
 }
 
 /** Whether a run can still take a result: a linked agent's fire that started a session, not finished, within FINISH.withinHours. */
