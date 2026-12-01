@@ -207,11 +207,11 @@ export async function saveTimeZone(tz: string): Promise<ActionResult> {
 }
 
 /** Where things go (Settings): the owner email, website, Shopify store, Mercury accounts and Notion pages of this business. */
-const WHERE_KEYS = ["ownerEmail", "siteUrl", "shopifyDomain", "shopifyClientId", "mercuryAccountIds", "notionBriefParent", "notionBriefsDb", "notionLeadsParent", "notionBooksParent"] as const;
+const WHERE_KEYS = ["ownerEmail", "siteUrl", "shopifyDomain", "mercuryAccountIds", "notionBriefParent", "notionBriefsDb", "notionLeadsParent", "notionBooksParent"] as const;
 const PRODUCT_KEYS = ["productCollections", "productFields", "offerTerms"] as const;
 const COST_KEYS = ["costSource", "costNumber"] as const;
 
-export async function saveWhereThingsGo(f: Omit<SettingsEdit, "productCollections" | "productFields" | "offerTerms" | "costSource" | "costNumber" | "timeZone">): Promise<ActionResult> {
+export async function saveWhereThingsGo(f: Pick<SettingsEdit, (typeof WHERE_KEYS)[number]>): Promise<ActionResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
   try {
     const r = await saveSettingsFields(f, WHERE_KEYS, () => 300);

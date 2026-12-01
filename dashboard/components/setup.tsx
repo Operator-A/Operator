@@ -193,16 +193,3 @@ export function AutoSnapshot({ take, name }: { take: () => Promise<ActionResult>
   return <span className="sub">{r.text}</span>;
 }
 
-/** Shopify's store address, saved before its key (dashboard/components/welcomeShopify.tsx). */
-export function StoreForm({ initial, save }: { initial: string; save: (domain: string) => Promise<ActionResult> }) {
-  const [v, setV] = useState(initial);
-  const [t, setT] = useState<ActionResult | null>(null);
-  const [busy, start] = useTransition();
-  return (
-    <form className="row wrap" style={{ gap: 8 }} onSubmit={(e) => { e.preventDefault(); start(async () => { const r = await save(v); setT(r); }); }}>
-      <input id="shopify-store" className="input" style={{ flex: "1 1 220px", minWidth: 0 }} maxLength={120} value={v} onChange={(e) => setV(e.target.value)} placeholder="your-store.myshopify.com" aria-label="Your store’s .myshopify.com address" />
-      <button className="btn dark sm" disabled={busy || !v.trim()}>Save</button>
-      <Toast t={t} onDone={() => setT(null)} />
-    </form>
-  );
-}

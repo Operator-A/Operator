@@ -12,6 +12,8 @@ import { saveSettingsFields, settings } from "@/core/settings";
 import { validTz } from "@/core/time";
 import { askFor } from "@/core/connector-requests";
 import { isCategory } from "@/core/tools-step-rules";
+import { shopifyConnectInput } from "@/core/shopify-rules";
+import { saveMcpKey } from "@/integrations/mcp";
 import { hasSnapshot } from "@/core/snapshot-rules";
 import { asRole, getHealth } from "./data";
 import { connectedTiles } from "./toolsStep";
@@ -53,16 +55,30 @@ export async function setupWelcome(name: string, site: string, tz: string): Prom
   } catch (e) { return fail(e); }
 }
 
-/** Welcome's Connect Shopify: the store's .myshopify.com address, before its key. */
-export async function setupShopifyStore(domain: string): Promise<ActionResult> {
+/**
+ * Connect Shopify (slice A, docs/shopify-connect.md), on Welcome and on Connections: the store, a Dev Dashboard
+ * app's client id and secret together (or a legacy shpat_ token). The store and client id are saved first
+ * because the secret is traded for a token at that store with that id; if Shopify refuses the key, or it opens
+ * another store or carries a write scope the profile doesn't name, both go back to what they were and nothing
+ * is kept.
+ */
+export async function setupShopifyConnect(store: string, clientId: string, secret: string): Promise<ActionResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
-  const d = String(domain ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
-  if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(d)) return { ok: false, text: "Use the store’s .myshopify.com address, like your-store.myshopify.com." };
+  const input = shopifyConnectInput(store, clientId, secret);
+  if ("problem" in input) return { ok: false, text: input.problem };
   try {
-    const r = await saveSettingsFields({ shopifyDomain: d }, ["shopifyDomain"], () => 120);
+    const before = await settings();
+    const fields = { shopifyDomain: input.shop, shopifyClientId: input.clientId ?? before.shopifyClientId ?? "" };
+    const r = await saveSettingsFields(fields, ["shopifyDomain", "shopifyClientId"], () => 120);
     if ("problem" in r) return { ok: false, text: r.problem };
-    await audit(me, "save_settings", null, { shopify: d });
-    return done("Saved. Now paste the read-only key.");
+    let who: { name: string; workspace: string };
+    try { who = await saveMcpKey("shopify", input.key); } catch (e) {
+      await saveSettingsFields({ shopifyDomain: before.shopifyDomain ?? "", shopifyClientId: before.shopifyClientId ?? "" }, ["shopifyDomain", "shopifyClientId"], () => 120);
+      return fail(e);
+    }
+    await audit(me, "save_key", "shopify", { shopify: input.shop, via: input.clientId ? "dev_dashboard" : "token" });
+    revalidatePath("/", "layout");
+    return { ok: true, text: `Connected as “${who.name}” (${who.workspace}).` };
   } catch (e) { return fail(e); }
 }
 

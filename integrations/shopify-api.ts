@@ -29,7 +29,7 @@ async function tokenFor(key: string, fresh = false): Promise<string> {
   if (kind === "app") return parseAppKey(key)!.token;
   if (kind !== "secret") throw new Error("Shopify key isn't an Admin API access token or a client secret");
   const clientId = (await settings()).shopifyClientId;
-  if (!clientId) throw new Error("set the Shopify app's client id on Settings > Where things go to use a client secret");
+  if (!clientId) throw new Error("paste the app's Client ID with its Secret on Connections > Shopify");
   const h = createHash("sha256").update(key).digest("base64url");
   const c = cache.get(h);
   if (!fresh && c && c.exp > Date.now() + 60_000) return c.token;

@@ -206,7 +206,7 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
   assert.match(page, /if \(!setting && !state\.wrapUp\) redirect\("\/"\)/, "/start keeps the founder through First run");
   assert.match(page, /jobFloor\(health\)\.then\(firstJobView\)/, "First run reads a small floor, not getFloor");
   assert.match(page, /action=\{setupToCompany\}/, "Go to your Company page ends First run");
-  for (const fn of ["setupGo", "setupWelcome", "setupShopifyStore", "setupSnapshot", "setupPickTasks", "setupAskTask"]) {
+  for (const fn of ["setupGo", "setupWelcome", "setupShopifyConnect", "setupSnapshot", "setupPickTasks", "setupAskTask"]) {
     assert.match(acts, new RegExp(`export async function ${fn}\\([^)]*\\)[^\\n]*\\{\\n  const \\{[^}]*\\} = await asRole\\("owner"\\)`), `${fn} is the owner's, checked first`);
   }
   assert.match(acts, /export async function setupGo[\s\S]{0,300}stage === "first"/, "First run is never a step to jump to");

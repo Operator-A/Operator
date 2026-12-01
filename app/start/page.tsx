@@ -79,12 +79,12 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
 }
 
 async function Welcome({ owner, name, health }: { owner: boolean; name: string; health: Awaited<ReturnType<typeof getHealth>> }) {
-  const [{ tiles, shopifyDomain, connected }, site] = await Promise.all([toolsStep([], health), welcomeSite()]);
+  const [{ tiles, shopify, connected }, site] = await Promise.all([toolsStep([], health), welcomeSite()]);
   const shop = tiles.find((t) => t.tile.id === "shopify")!;
   const on = connected.has("shopify");
   return (
     <WelcomeForm name={name} site={site} connected={on} owner={owner} save={setupWelcome}
-      shopify={<WelcomeShopify t={shop} domain={shopifyDomain} />}
+      shopify={<WelcomeShopify t={shop} shopify={shopify} />}
       snapshot={on && owner ? <AutoSnapshot take={setupSnapshot.bind(null, "shopify")} name="Shopify" /> : null} />
   );
 }

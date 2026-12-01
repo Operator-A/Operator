@@ -10,8 +10,23 @@ server (`integrations/shopify-server.ts`) runs its fixed queries and mutations, 
 | Way | Who | What is kept in the vault |
 | --- | --- | --- |
 | Pasted Admin API token (`shpat_…`) | stores with a legacy custom app | the token |
-| Dev Dashboard app's client secret (client id on Settings) | a store's own Dev Dashboard app | the secret; a token is traded per instance (client credentials) |
+| Dev Dashboard app's client id and secret (slice A) | a store's own Dev Dashboard app | the secret (the client id and store go on Settings); a token is traded per instance (client credentials) |
 | Sign in with Shopify (OPERATOR's own app) | any store, once Shopify approves the app | the store's expiring access and refresh tokens |
+
+## Paste a Dev Dashboard app's keys (slice A)
+
+The fallback while OPERATOR's own app waits on Shopify. One form (`dashboard/components/ShopifyConnect.tsx`), on
+setup's tools step and on Connections > Shopify: the store's address, the app's Client ID and its Secret, and
+Connect. Four steps (`core/tools-step-rules.ts`): make an app in the Dev Dashboard from Shopify admin
+(Settings > Apps > Develop apps > Build apps in Dev Dashboard), tick the read scopes, release and install it, then
+copy the Client ID and Secret from the app's Settings.
+
+`setupShopifyConnect` (`dashboard/setupActions.ts`, owners only) reads the form with `shopifyConnectInput`
+(`core/shopify-rules.ts`), saves the store and client id on Settings, then the usual key check
+(`checkShopifyKey`: a token is traded at that store, the shop it opens must be that store, no write scope beyond
+the profile). If Shopify refuses, the store and client id go back to what they were and nothing is kept. An older
+app's `shpat_` token in the Secret box works on its own, with no client id. The client id is no longer a field on
+Settings > Where things go. The form also shows the Connect with Shopify button once `SHOPIFY_APP_PUBLIC=1`.
 
 ## Sign in with Shopify (slice 1)
 
@@ -54,4 +69,4 @@ In the app's version: App URL `https://<domain>/shopify/install`, redirect URL `
 - Slice 4: installs that start on Shopify from someone not signed in, and a small page inside Shopify admin.
   Waits on Shopify's answer about listing the app free while billing stays outside Shopify (App Store requirement 1.2).
 
-Tested by `npm run check:shopify-oauth`.
+Tested by `npm run check:shopify-oauth` and `npm run check:shopify-connect`.
