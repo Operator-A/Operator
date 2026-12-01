@@ -28,7 +28,8 @@ import { postFire } from "./claude-routine";
 import { looksLikeNotionKey } from "@/core/notion-blocks";
 import { checkNotionKey, notionServer } from "./notion-server";
 import { appRefresh, appTradeCode, checkShopifyApp, checkShopifyKey, shopifyServer } from "./shopify-server";
-import { APP_READ_SCOPES, appKey, appNeedsRefresh, authorizeUrl as shopifyAuthorizeUrl, checkShopifySigned, grantProblem, validShop, type AppTokens } from "@/core/shopify-oauth-rules";
+import { APP_READ_SCOPES, appKey, appNeedsRefresh, dormantRefreshDue, authorizeUrl as shopifyAuthorizeUrl, checkShopifySigned, grantProblem, validShop, type AppTokens } from "@/core/shopify-oauth-rules";
+import { webhookHmacOk } from "@/core/shopify-webhook-rules";
 import { checkMercuryFilesKey, mercuryFilesServer } from "./mercury-files-server";
 import { checkKlaviyoDraftsKey, klaviyoDraftsServer } from "./klaviyo-drafts-server";
 import { looksLikeKlaviyoKey } from "@/core/klaviyo-draft-rules";
@@ -1007,9 +1008,9 @@ export async function finishShopifyApp(sealedPending: string | undefined, q: URL
 const shopifyRefreshing = new Map<string, Promise<AppTokens>>();
 
 /** The key our Shopify server gets for one call, refreshing the access token first when its hour is nearly up. */
-async function shopifyKeyFor(s: ShopifyAppSecret): Promise<string> {
+async function shopifyKeyFor(s: ShopifyAppSecret, force = false): Promise<string> {
   const { shop, tokens } = s.app;
-  if (!appNeedsRefresh(tokens, Date.now())) return appKey(shop, tokens.accessToken);
+  if (!force && !appNeedsRefresh(tokens, Date.now())) return appKey(shop, tokens.accessToken);
   const lock = `${await orgId()}:${shop}`;
   let pending = shopifyRefreshing.get(lock);
   if (!pending) {
@@ -1028,6 +1029,54 @@ async function shopifyKeyFor(s: ShopifyAppSecret): Promise<string> {
     shopifyRefreshing.set(lock, pending);
   }
   return appKey(shop, (await pending).accessToken);
+}
+
+// ---- The app's webhooks (slice 2, docs/shopify-connect.md): one address for every store, /api/shopify/webhooks.
+
+/** Whether Shopify signed this webhook body with OPERATOR's Shopify app secret (from Vercel). */
+export const shopifyWebhookSigned = (body: string, hmac: string | null) => webhookHmacOk(body, hmac, env.shopifyAppSecret);
+
+/** The app's sign-in for one store in the current business, when it is an app sign-in for that store. */
+async function shopifyAppRow(shop: string) {
+  const r = await row("shopify");
+  return r && r.settings?.via === "app" && r.settings?.shop === shop ? r : null;
+}
+
+/**
+ * The store uninstalled OPERATOR's app: its tokens are forgotten and the connection pauses until the owner connects
+ * again. The store's name stays on the row, so Shopify's shop/redact two days later still finds the business.
+ */
+export async function shopifyAppUninstalled(shop: string): Promise<boolean> {
+  if (!(await shopifyAppRow(shop))) return false;
+  const now = new Date().toISOString();
+  const why = `OPERATOR's Shopify app was uninstalled from ${shop}. Connect Shopify again to use it.`;
+  const { error } = await db().from("mcp_connections").update({ secret: null, paused_at: now, last_error: why, updated_at: now }).eq("id", "shopify");
+  if (error) throw new Error(error.message);
+  await logEvent("shopify", "disconnected", `uninstalled in Shopify (${shop})`);
+  return true;
+}
+
+/** Shopify's shop/redact for a store that uninstalled: the connection row itself is deleted. Settings and events are the job's. */
+export async function shopifyAppForget(shop: string): Promise<boolean> {
+  if (!(await shopifyAppRow(shop))) return false;
+  const { error } = await db().from("mcp_connections").delete().eq("id", "shopify");
+  if (error) throw new Error(error.message);
+  await logEvent("shopify", "disconnected", `Shopify asked OPERATOR to erase ${shop}'s data`);
+  return true;
+}
+
+/**
+ * The daily refresh for a store nobody has used (slice 2): its refresh token lasts 90 days and only a refresh
+ * renews it, so one with under 30 days left is refreshed here. Returns what happened, for the scheduler's log.
+ */
+export async function refreshDormantShopify(now = Date.now()): Promise<"refreshed" | "not due" | "none"> {
+  if (!shopifyAppReady()) return "none";
+  const r = await row("shopify");
+  if (!r?.secret || r.paused_at || r.settings?.via !== "app") return "none";
+  const s = await readSecret<KeySecret | ShopifyAppSecret>("shopify", r);
+  if (!s || !("app" in s) || !dormantRefreshDue(s.app.tokens, now)) return "not due";
+  await shopifyKeyFor(s, true);
+  return "refreshed";
 }
 
 let localSeq = 0;

@@ -81,6 +81,12 @@ export const appNeedsRefresh = (t: AppTokens, now: number) => t.expiresAt - now 
 export const refreshDueSoon = (t: AppTokens, now: number, days = 30) => t.refreshExpiresAt != null && t.refreshExpiresAt - now < days * 86_400_000;
 
 /**
+ * The daily refresh's rule for a store nobody used: under 30 days left on the refresh token, or, when Shopify didn't
+ * say how long it lasts, 60 days since the last refresh (an access token expires an hour after it, so its expiry dates it).
+ */
+export const dormantRefreshDue = (t: AppTokens, now: number) => t.refreshExpiresAt != null ? refreshDueSoon(t, now) : now - t.expiresAt > 60 * 86_400_000;
+
+/**
  * What Shopify granted, held to the profile: every read asked for must be there (a write_x covers its
  * read_x), and no write scope beyond the profile's. Null when it is fine.
  */

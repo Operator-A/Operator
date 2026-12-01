@@ -9,7 +9,7 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { env } from "@/core/env";
 import { REFRESH_MS, orgToken, parseSigningKey, type SigningKey } from "@/core/org-token";
-import { scopeClient } from "@/core/tenancy";
+import { orgId, scopeClient } from "@/core/tenancy";
 import { overFloor, type PatternRow } from "@/core/brain-floor";
 import "@/core/request-org";
 
@@ -94,6 +94,32 @@ export async function brainPatterns(): Promise<PatternRow[]> {
   const { data, error } = await client.rpc("brain_patterns");
   if (error) throw new Error(error.message);
   return overFloor(((data ?? []) as PatternRow[]).map((r) => ({ ...r, orgs: Number(r.orgs), hits: Number(r.hits), num: r.num === null ? null : Number(r.num), den: r.den === null ? null : Number(r.den) })));
+}
+
+/**
+ * Which business a store's Shopify app webhook belongs to (one-click Shopify connect slice 2, docs/shopify-connect.md):
+ * org_for_shop() returns only an org id, and only when exactly one business has that store connected through
+ * OPERATOR's Shopify app. Like allOrgIds, it reads no row. Only /api/shopify/webhooks calls it (check:shopify-webhooks).
+ */
+export async function orgForShop(shop: string): Promise<string | null> {
+  if (!env.supabaseUrl || !env.supabaseServiceKey) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set");
+  client ??= createClient(env.supabaseUrl, env.supabaseServiceKey, { auth: { persistSession: false } });
+  const { data, error } = await client.rpc("org_for_shop", { p_shop: shop });
+  if (error) throw new Error(error.message);
+  return typeof data === "string" && /^[0-9a-f-]{36}$/.test(data) ? data : null;
+}
+
+/**
+ * Shopify's privacy requests (slice 2): the current business's records that mention a customer or their orders,
+ * counted per table, and with `apply` those ids replaced by "[redacted]". Always the org the job runs as, never one
+ * a caller names; shopify_redact() touches only that org's rows. Only core/shopify-privacy.ts calls it.
+ */
+export async function shopifyRedact(ids: readonly string[], apply: boolean): Promise<{ tbl: string; n: number }[]> {
+  if (!env.supabaseUrl || !env.supabaseServiceKey) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set");
+  client ??= createClient(env.supabaseUrl, env.supabaseServiceKey, { auth: { persistSession: false } });
+  const { data, error } = await client.rpc("shopify_redact", { p_org: await orgId(), p_ids: [...ids], p_apply: apply });
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as { tbl: string; n: number | string }[]).map((r) => ({ tbl: String(r.tbl), n: Number(r.n) }));
 }
 
 /**
