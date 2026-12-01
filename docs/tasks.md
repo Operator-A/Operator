@@ -2,9 +2,9 @@
 
 Task-first onboarding (decided 2026-11-30) asks a new founder what chores to hand off, from a short list, rather than
 an open interview. Each task is one plain line, what comes back, the department it lands in and the built-in agent
-pack that does it. This page covers the list (slice 1) and installing a task (slice 2). The new `/start` (slice 3, `docs/setup.md`)
-is built on them, and the sell-out warning runs on days of stock left (slice 4, `docs/stock.md`); adding a task later (slice 5)
-comes next.
+pack that does it. This page covers the list (slice 1), installing a task (slice 2) and adding one later (slice 5). The new
+`/start` (slice 3, `docs/setup.md`) is built on them, and the sell-out warning runs on days of stock left (slice 4,
+`docs/stock.md`).
 
 ## Where it lives
 
@@ -81,7 +81,24 @@ refused, with a reason, for a task coming soon, a task whose pack this business 
 A task with `pack: null` shows as coming soon and can't be picked. Answering customer emails, social posts, abandoned
 cart follow-up and profit per order have no department yet: no action type can do them today.
 
-## Adding a task
+## Adding a task later
+
+Decided 2026-11-30 (slice 5). After setup, the owner adds chores from the same list:
+
+- **Where.** **Tasks** is a filter on the Packs page (`/packs?kind=task`), beside Departments and Agents. The Company
+  page's **Add a task** (on the Overview and the Departments tab) opens it, and so does the first-run card when the
+  founder has no pick to run.
+- **The list** (`taskShelf`, `core/add-task-rules.ts`; read by `dashboard/taskShelf.ts` in the page's one round): the
+  same departments, rows and order as Pick your tasks (`taskList`), with no pre-checks. Each card has a Uses row with each connection's mark (`docs/connection-marks.md`) and says **Works now**,
+  **Needs** a tool (it can still be added; it waits until that's connected), **Added** or **Coming soon**. A task is
+  added when an agent here came from its pack (`agents.pack`) or holds the fixed id its pack installs under, the two
+  cases `installTask` refuses; its card opens that agent. Search matches the title, the line and the department.
+- **Add** (`pickTask`, the owner only, audited as `install_task`) installs it through `installTask` and opens the new
+  agent's sheet in its department, where its playbook waits for approval.
+- **Ask for it** on a task coming soon (`askTask`, the owner only, audited as `ask_task`) puts it on the build list
+  through `askFor`, as on `/start`.
+
+## Adding a task to the list
 
 1. If no built-in agent pack does it, add one (`docs/packs.md`, Adding a pack).
 2. Add the task to `tasks/catalog.json` under its department, or add a shell.

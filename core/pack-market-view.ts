@@ -24,7 +24,8 @@ export interface MarketCard {
 }
 export type PackFrom = "all" | "builtin" | "community" | "yours";
 const fromOf = (c: MarketCard): Exclude<PackFrom, "all"> => (c.mine ? "yours" : c.community ? "community" : "builtin");
-export interface MarketFilter { q: string; kind: "all" | PackKind; tile: string | null; from: PackFrom }
+/** `kind: "task"` shows the task list instead of the cards (task-first onboarding slice 5). */
+export interface MarketFilter { q: string; kind: "all" | PackKind | "task"; tile: string | null; from: PackFrom }
 
 /** The cards a search and filters leave, in the same order. */
 export function matchCards(cards: readonly MarketCard[], f: MarketFilter): MarketCard[] {
@@ -51,4 +52,4 @@ export const packHref = (id: string) => `/packs/${encodeURIComponent(id)}`;
 /** The tag on one of this business's own packs: who put it here, and how. */
 export const mineTag = (source: "upload" | "export", byMe: boolean) => `${source === "export" ? "Exported" : "Uploaded"}${byMe ? " by you" : ""}`;
 /** The Packs page, maybe filtered to one kind. */
-export const packsHref = (kind?: PackKind) => (kind ? `/packs?kind=${kind}` : "/packs");
+export const packsHref = (kind?: PackKind | "task") => (kind ? `/packs?kind=${kind}` : "/packs");

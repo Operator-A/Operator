@@ -14,6 +14,11 @@ import { checkPack } from "../core/pack-upload-rules";
 import { seatPlan } from "../core/pack-install-rules";
 import { TOOLS } from "../core/tools/catalog";
 import { brandWords } from "./lib/brand.mjs";
+import { taskList } from "../core/start-rules";
+import { linkShelf, matchShelf, shelfChip, taskShelf, withTools, type TaskPack } from "../core/add-task-rules";
+import { markOfServer } from "../core/connection-marks";
+import { readFilter } from "../core/pack-market-rules";
+import type { ToolTileId } from "../core/tools-step-rules";
 
 const catalog = JSON.parse(readFileSync("tasks/catalog.json", "utf8")) as TaskCatalog;
 const packs = readdirSync("packs").map((f) => JSON.parse(readFileSync(join("packs", f), "utf8"))).filter((p): p is AgentPack => p.kind === "agent");
@@ -88,5 +93,67 @@ for (const f of ["core", "agents", "dashboard", "app", "integrations", "ee", "sc
   assert.doesNotMatch(readFileSync(f, "utf8"), /from "(@\/|(\.\.\/)+)tasks\//, `${f} reads tasks/: only core/tasks.ts does`);
 }
 assert.match(readFileSync("core/tasks.ts", "utf8"), /catalogProblems\(CATALOG, AGENT_PACKS\)/, "the app refuses a bad catalog when it loads");
+
+// ---- add a task later (slice 5): the Packs page's Tasks filter, where the Company page's Add a task lands
+{
+  const list = taskList(catalog.tasks, catalog.departments, packs, new Set<ToolTileId>(["shopify"]), null);
+  const taskPacks: TaskPack[] = catalog.tasks.flatMap((t) => (t.pack ? [{ task: t.id, pack: t.pack, fixedId: byId(t.pack).agent.id ?? null }] : []));
+  const rowOf = (sh: ReturnType<typeof taskShelf>, id: string) => sh.groups.flatMap((g) => g.rows).find((r) => r.id === id)!;
+  const empty = taskShelf(list, taskPacks, []);
+  assert.deepEqual(empty.groups.map((g) => g.rows.map((r) => r.id)), list.groups.map((g) => g.rows.map((r) => r.id)), "the same list and order as Pick your tasks");
+  assert.deepEqual(empty.soon, list.soon, "and the same Coming soon");
+  assert.ok(empty.groups.flatMap((g) => g.rows).every((r) => r.state.kind === (r.soon ? "soon" : "add")), "nothing here yet: every live task can be added");
+  assert.ok(empty.groups.flatMap((g) => g.rows).every((r) => !r.pre && r.hint === null), "no pre-checks: nothing is picked for the owner");
+  const here = taskShelf(list, taskPacks, [{ id: "a_1", name: "Otto", pack: "orders-clerk" }, { id: "bookkeeper", name: "Bea", pack: null }, { id: "a_2", name: "Ghost", pack: "no-such-pack" }]);
+  assert.deepEqual(rowOf(here, "orders-recap").state, { kind: "have", agentId: "a_1", name: "Otto" }, "an agent from its pack: added");
+  assert.deepEqual(rowOf(here, "bank-transactions").state, { kind: "have", agentId: "bookkeeper", name: "Bea" }, "its fixed id taken (installTask would refuse): added");
+  assert.equal(rowOf(here, "product-copy").state.kind, "add");
+  assert.deepEqual(shelfChip(rowOf(here, "orders-recap")), { text: "Added", tone: "acc" });
+  assert.deepEqual(shelfChip(rowOf(here, "product-copy")), { text: "Works now", tone: "ok" });
+  assert.deepEqual(shelfChip(rowOf(here, "repeat-buyers")), { text: "Needs Klaviyo", tone: "warn" }, "a task that needs a tool can still be added; it waits");
+  const soonRow = empty.groups.flatMap((g) => g.rows).find((r) => r.soon);
+  if (soonRow) assert.deepEqual(shelfChip(soonRow), { text: "Coming soon", tone: null });
+  const linked = linkShelf(here, (id) => `/x?agent=${id}`);
+  assert.equal((rowOf(linked, "orders-recap").state as { href?: string }).href, "/x?agent=a_1", "an added task links to its agent");
+  assert.equal(rowOf(linked, "product-copy").state.kind, "add");
+  // each card's connections carry their marks (connection icons); a task coming soon reads nothing
+  const shopify = markOfServer("shopify");
+  assert.ok(shopify && shopify.kind === "glyph", "Shopify has a mark");
+  const tooled = withTools(empty, (id) => (id === "orders-recap" ? [{ name: "Shopify", mark: shopify, connected: true }] : []));
+  assert.deepEqual(rowOf(tooled, "orders-recap").tools, [{ name: "Shopify", mark: shopify, connected: true }]);
+  assert.ok(empty.groups.flatMap((g) => g.rows).every((r) => r.tools.length === 0), "no tools until withTools");
+  const shelfData = readFileSync("dashboard/taskShelf.ts", "utf8");
+  assert.match(shelfData, /taskTiles\(t, AGENT_PACKS\)\.needed\.map\(\(tile\) => \(\{ name: TILE_BY_ID\[tile\]\.name, mark: TILE_BY_ID\[tile\]\.mcp \? markOfServer/, "marks come from the profiles, by each needed tile's server");
+  assert.match(readFileSync("dashboard/components/taskShelf.tsx", "utf8"), /<Mark m=\{t\.mark\} size="s" \/>/, "drawn small inside the Uses row and the Needs chip");
+  // search: every word in the title, line or department
+  assert.deepEqual(matchShelf(empty, "").groups.length, empty.groups.length);
+  assert.deepEqual(matchShelf(empty, "SELLS out").groups.flatMap((g) => g.rows.map((r) => r.id)), ["sell-out-warning"]);
+  assert.ok(matchShelf(empty, "marketing").groups.every((g) => g.name === "Marketing"), "a department's name finds its tasks");
+  assert.deepEqual(matchShelf(empty, "zzz nothing"), { groups: [], soon: [] });
+  assert.deepEqual(matchShelf(empty, "social").soon.map((t) => t.id), ["social-posts"]);
+  // ?kind=task opens the Packs page on it
+  assert.equal(readFilter({ kind: "task" }, []).kind, "task");
+  assert.equal(readFilter({ kind: "nope" }, []).kind, "all");
+}
+{
+  const acts = readFileSync("dashboard/packActions.ts", "utf8");
+  const fnOf = (name: string) => acts.slice(acts.indexOf(`export async function ${name}`), acts.indexOf("\n}\n", acts.indexOf(`export async function ${name}`)));
+  assert.match(fnOf("pickTask"), /^export async function pickTask[^\n]*\n  const \{ me, no \} = await asRole\("owner"\)/, "Add: the owner's, checked first");
+  assert.match(fnOf("pickTask"), /installTask\(id, me\.email\)[\s\S]*audit\(me, "install_task"/, "through installTask, audited");
+  assert.match(fnOf("pickTask"), /href: sheetHref\(r\.deptId, "agents", r\.agentId\)/, "then the new agent's sheet");
+  assert.match(fnOf("askTask"), /^export async function askTask[^\n]*\n  const \{ me, no \} = await asRole\("owner"\)/, "Ask for it: the owner's, checked first");
+  assert.match(fnOf("askTask"), /if \(!t \|\| t\.pack\)/, "only a task coming soon can be asked for");
+  assert.match(fnOf("askTask"), /askFor\(\{[\s\S]*audit\(me, "ask_task"/, "on the build list, audited");
+  const page = readFileSync("app/(room)/packs/page.tsx", "utf8");
+  assert.match(page, /shelfData\(\)/, "the Packs page reads the task list in its one round");
+  assert.match(page, /tasks=\{\{ shelf, owner, pick: pickTask, ask: askTask \}\}/);
+  assert.match(readFileSync("dashboard/components/packMarket.tsx", "utf8"), /\{ id: "task", label: "Tasks" \}/, "a Tasks filter");
+  const shelfUi = readFileSync("dashboard/components/taskShelf.tsx", "utf8");
+  assert.doesNotMatch(shelfUi, /router\.refresh/, "no refresh after an action (check:speed)");
+  const company = readFileSync("app/(room)/page.tsx", "utf8");
+  assert.match(company, /const ADD_TASK = packsHref\("task"\)/);
+  assert.equal(company.match(/<Link href=\{ADD_TASK\}/g)?.length, 2, "Add a task on the Overview and the Departments tab");
+  assert.match(readFileSync("dashboard/components/firstJob.tsx", "utf8"), /v\.phase === "offer" && !v\.rows\.length[\s\S]*packsHref\("task"\)/, "the first-run card with no pick offers the task list");
+}
 
 console.log("check:tasks ok");
