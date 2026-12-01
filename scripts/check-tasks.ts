@@ -31,10 +31,11 @@ for (const t of catalog.tasks) {
   for (const tool of (p.spec as { tools: string[] }).tools) assert.notEqual((TOOLS as Record<string, { agents?: unknown }>)[tool]?.agents, "granted", `${t.id}: ${tool} would be granted by a task`);
 }
 const shopifyOnly = catalog.tasks.filter((t) => { const x = taskTiles(t, packs); return ready(t) && x.needed.length > 0 && x.needed.every((n) => n === "shopify"); }).map((t) => t.id);
-assert.deepEqual(shopifyOnly, ["orders-recap", "refund-requests", "product-copy", "discount-codes", "business-leads"], "what runs first with only Shopify connected (the lead finder reads Shopify first; Gmail only for its drafts)");
+assert.deepEqual(shopifyOnly, ["orders-recap", "sell-out-warning", "refund-requests", "product-copy", "discount-codes", "business-leads"], "what runs first with only Shopify connected (the lead finder reads Shopify first; Gmail only for its drafts)");
 assert.deepEqual(taskTiles(catalog.tasks.find((t) => t.id === "repeat-buyers")!, packs).needed, ["shopify", "klaviyo"], "a task's needs come from its pack's playbook");
-assert.deepEqual(taskTiles(catalog.tasks.find((t) => t.id === "sell-out-warning")!, packs), { needed: [], optional: [] }, "a task coming soon reads nothing");
-assert.ok(!ready(catalog.tasks.find((t) => t.id === "sell-out-warning")!), "the sell-out warning is coming soon until days of stock left lands (slice 4)");
+assert.deepEqual(taskTiles(catalog.tasks.find((t) => t.id === "social-posts")!, packs), { needed: [], optional: [] }, "a task coming soon reads nothing");
+assert.ok(ready(catalog.tasks.find((t) => t.id === "sell-out-warning")!), "the sell-out warning is live: days of stock left (slice 4)");
+assert.deepEqual(byId("stock-watcher").playbook, [{ tool: "calc_days_of_stock", input: {} }], "it reads days of stock left, worked out in code");
 
 // fixed agent ids are the ones the gateway names
 assert.deepEqual(fixedAgents(byId("bookkeeper")), [["bookkeeper", "cfo"]]);

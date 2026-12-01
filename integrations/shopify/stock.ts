@@ -35,3 +35,22 @@ export async function stockLevels(max = 200): Promise<StockRow[]> {
   } while (after && out.length < max && ++pages < 10);
   return out.slice(0, max);
 }
+
+// ---------- each item's stock across locations (days of stock left, docs/stock.md) ----------
+type Variant = { id: string; title: string; sku: string | null; inventoryQuantity: number | null; inventoryItem: { tracked: boolean } | null; product: { title: string; status: string } | null };
+
+/** Tracked items of active products, Shopify's available count summed over locations, up to `max` items. */
+export async function variantStock(max = 1000): Promise<{ id: string; name: string; sku: string | null; available: number }[]> {
+  const out: { id: string; name: string; sku: string | null; available: number }[] = [];
+  let after: string | null = null, pages = 0;
+  do {
+    type R = { productVariants: { nodes: Variant[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } };
+    const r = (await callMcpTool("shopify", "shopify_variant_stock", { after })) as R;
+    for (const v of r.productVariants.nodes) {
+      if (!v.inventoryItem?.tracked || v.product?.status !== "ACTIVE" || typeof v.inventoryQuantity !== "number") continue;
+      out.push({ id: v.id, name: variantName(v), sku: v.sku, available: v.inventoryQuantity });
+    }
+    after = r.productVariants.pageInfo.hasNextPage ? r.productVariants.pageInfo.endCursor : null;
+  } while (after && out.length < max && ++pages < 10);
+  return out.slice(0, max);
+}

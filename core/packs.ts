@@ -20,9 +20,10 @@ import adWatcher from "@/packs/ad-watcher.json";
 import discountWatcher from "@/packs/discount-watcher.json";
 import repeatBuyerLead from "@/packs/repeat-buyer-lead.json";
 import returnsDesk from "@/packs/returns-desk.json";
+import stockWatcher from "@/packs/stock-watcher.json";
 
 const FILES: unknown[] = [finance, chiefOfStaff, prospecting, emailMarketing, storeAnalytics, conversionAnalyst,
-  ordersClerk, copywriter, cashWatcher, bookkeeper, campaignWriter, leadFinder, adWatcher, discountWatcher, repeatBuyerLead, returnsDesk];
+  ordersClerk, copywriter, cashWatcher, bookkeeper, campaignWriter, leadFinder, adWatcher, discountWatcher, repeatBuyerLead, returnsDesk, stockWatcher];
 
 for (const f of FILES) {
   const p = packProblems(f, OPERATOR_VERSION);

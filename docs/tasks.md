@@ -3,7 +3,8 @@
 Task-first onboarding (decided 2026-11-30) asks a new founder what chores to hand off, from a short list, rather than
 an open interview. Each task is one plain line, what comes back, the department it lands in and the built-in agent
 pack that does it. This page covers the list (slice 1) and installing a task (slice 2). The new `/start` (slice 3, `docs/setup.md`)
-is built on them; days of stock left (slice 4) and adding a task later (slice 5) come next.
+is built on them, and the sell-out warning runs on days of stock left (slice 4, `docs/stock.md`); adding a task later (slice 5)
+comes next.
 
 ## Where it lives
 
@@ -48,7 +49,7 @@ The connections a task needs are worked out from its pack, never typed into the 
 - **needed**: the connections its pack's playbook steps use, so its first run can't go without them;
 - **optional**: the rest of its tools' connections.
 
-With only Shopify connected, five tasks can run: the orders recap, refund requests, product copy, discount codes and
+With only Shopify connected, six tasks can run: the orders recap, the sell-out warning, refund requests, product copy, discount codes and
 business customers (the lead finder reads Shopify first; Gmail only for its drafts). A task coming soon reads nothing.
 
 ## Fixed agent ids
@@ -77,9 +78,8 @@ refused, with a reason, for a task coming soon, a task whose pack this business 
 
 ## Coming soon
 
-A task with `pack: null` shows as coming soon and can't be picked. The sell-out warning keeps its department and waits
-for days of stock left (slice 4). Answering customer emails, social posts, abandoned cart follow-up and profit per
-order have no department yet: no action type can do them today.
+A task with `pack: null` shows as coming soon and can't be picked. Answering customer emails, social posts, abandoned
+cart follow-up and profit per order have no department yet: no action type can do them today.
 
 ## Adding a task
 
