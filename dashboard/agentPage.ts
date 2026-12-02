@@ -74,6 +74,11 @@ export interface AgentPageData {
   claude: { routine: RoutineState; code: CodeWorkView } | null;
   /** Marks for the tools and makers it shows, keyed by connection id or "maker:<id>" (connection icons slice 2). */
   marks: Marks;
+  /**
+   * A playbook waiting for an approver (a pack's agent, or one whose updates are on hold): its steps in words, for the
+   * banner at the top. Null when none waits, or for an agent that runs in Claude (it has no playbook).
+   */
+  playbook: { id: number; version: number; steps: string[]; first: boolean } | null;
   /** Its drafts waiting on an approver, newest first, for Its work (each links to Review). */
   waiting: { id: string; title: string; runId: string | null; tool: string }[];
   /** The four numbers under its name, worked out in code. */
@@ -191,6 +196,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     limits: { maxSteps: { min: RUN_LIMITS.maxSteps.min, max: RUN_LIMITS.maxSteps.max }, maxCostUsd: { min: RUN_LIMITS.maxCostUsd.min, max: RUN_LIMITS.maxCostUsd.max } },
     claude,
     marks: { ...connMarks([...[...reads, ...can, ...reports].map((t) => t.conn), ...(claude ? ["github"] : [])], custom.conns), ...makerMarks() },
+    playbook: !claude && b?.playbooks?.pending ? { id: b.playbooks.pending.id, version: b.playbooks.pending.version, steps: b.playbooks.pending.steps, first: !b.playbooks.active } : null,
     waiting: ((pending.data ?? []) as unknown as { id: string; title: string; agent_actions: { tool: string; run_id: string | null } | null }[])
       .map((r) => ({ id: r.id, title: String(r.title ?? ""), runId: r.agent_actions?.run_id ?? null, tool: r.agent_actions?.tool ?? "" })),
     week: weekCounts((spend.data ?? []).map((r) => ({ at: String(r.started_at), trigger: String(r.trigger) })), (made.data ?? []).map((r) => ({ at: String(r.created_at) })), roster.now),

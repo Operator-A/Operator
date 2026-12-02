@@ -13,7 +13,7 @@ import { notionId } from "@/core/settings-rules";
 import type { HeadState, UpTo } from "@/dashboard/handoff-rules";
 import { t12 } from "@/dashboard/format";
 import { switchKind, switchWords, type RunsOnChoice } from "@/dashboard/runs-on-rules";
-import { TRUST_WORDS, draftWords, howSummary, tiles, versionLine, type AgentPart } from "@/dashboard/agent-page-rules";
+import { TRUST_WORDS, draftWords, howSummary, playbookWords, tiles, versionLine, type AgentPart } from "@/dashboard/agent-page-rules";
 import { RoutineFields, RunsOnPicker } from "./runsOn";
 import { ChipMark, Mark } from "./mark";
 import { CodeWork } from "./codeWork";
@@ -42,6 +42,8 @@ export interface AgentActions {
   place: (deptId: string, seatId: string | null) => Promise<Result>;
   /** "After another agent finishes" (card 400): run after that agent in its scheduled chain. */
   follow: (afterId: string, passAlong: boolean, confirmed: boolean) => Promise<Result>;
+  /** Approves the playbook that waits, keeping the ticked steps (by index). Null when the member isn't an approver. */
+  playbook: ((id: number, keep: number[]) => Promise<Result>) | null;
 }
 
 const DAY_KEYS = [1, 2, 3, 4, 5, 6, 0];
@@ -121,7 +123,9 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   });
   const [f, setF] = useState(() => init(true));
   const [drawn, setDrawn] = useState(d);
-  if (drawn !== d) { setDrawn(d); setF(init()); setConfirm(null); }
+  // the steps of a waiting playbook the approver unticked (by index), so they are left out when it is approved
+  const [drop, setDrop] = useState<number[]>([]);
+  if (drawn !== d) { setDrawn(d); setF(init()); setConfirm(null); setDrop([]); }
   const [addPage, setAddPage] = useState<"read" | "report" | null>(null);
   const [link, setLink] = useState(""), [linkLabel, setLinkLabel] = useState("");
   const [rt, setRt] = useState({ routine: "", token: "" });
@@ -239,7 +243,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   const canOn = d.can.filter((c) => d.spec?.tools.includes(c.id));
   const savesOn = d.reports.filter((r) => d.spec?.tools.includes(r.id));
   const whenWords = d.manual ? "Only when you press Run now" : d.schedule;
-  const t4 = tiles({ waiting: d.waiting.length, next: d.next, manual: d.manual, week: d.week, spent: d.spentToday, budget: d.budget });
+  const t4 = tiles({ waiting: d.waiting.length, playbook: !!d.playbook, next: d.next, manual: d.manual, week: d.week, spent: d.spentToday, budget: d.budget });
   const draftOpen = !!d.spec && d.draft && !d.claude;
   const latest = d.runs[0] ?? null, rest = d.runs.slice(1, 8);
   const draftsOf = (r: FeedRun) => d.waiting.filter((w) => w.runId === r.id);
@@ -287,6 +291,29 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
           <button type="button" className="solid" disabled={busy || !controls || !d.tried?.clean} onClick={goLiveNow}>Go live</button>
           {seeChanges && <ul className="apg-golive">{d.atGoLive.map((l) => <li key={l}>{l}</li>)}</ul>}
         </div>
+      )}
+
+      {d.playbook && (
+        <section className="apg-draft apg-pb" id="playbook" aria-label={`${d.name}’s playbook`}>
+          <span className="w">{playbookWords({ name: d.name, steps: d.playbook.steps.length, first: d.playbook.first, enabled: st })}</span>
+          <ol className="apg-pb-steps">
+            {d.playbook.steps.map((x, i) => (
+              <li key={i}>
+                <label>
+                  <input type="checkbox" checked={!drop.includes(i)} disabled={busy || !act.playbook}
+                    onChange={(e) => setDrop((xs) => (e.target.checked ? xs.filter((n) => n !== i) : [...xs, i]))} />
+                  <span>{x}</span>
+                </label>
+              </li>
+            ))}
+          </ol>
+          <span className="apg-pb-foot">
+            <span className="n">{act.playbook ? (drop.length ? `Leaves out ${drop.length} step${drop.length === 1 ? "" : "s"}. ` : "Untick a step to leave it out. ") : "An approver or owner approves it. "}Later updates apply on their own.</span>
+            {act.playbook && <button type="button" className="solid" disabled={busy || !controls || drop.length >= d.playbook.steps.length}
+              onClick={() => { const pb = d.playbook!, keep = pb.steps.map((_, i) => i).filter((i) => !drop.includes(i)); go(() => act.playbook!(pb.id, keep), "playbook"); }}>
+              {busy && doing === "playbook" ? "Approving…" : "Approve playbook"}</button>}
+          </span>
+        </section>
       )}
 
       <section className="apg-hero" aria-label={d.name}>

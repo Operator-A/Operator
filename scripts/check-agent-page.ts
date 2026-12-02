@@ -5,7 +5,7 @@
 // Run: npm run check:agent-page
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { AGENT_PARTS, MADE_AGENT_HREF, TRUST_WORDS, agentHref, draftWords, howSummary, readPart, spentToday, tiles, versionLine, weekCounts } from "../dashboard/agent-page-rules";
+import { AGENT_PARTS, MADE_AGENT_HREF, TRUST_WORDS, agentHref, draftWords, howSummary, playbookWords, readPart, spentToday, tiles, versionLine, weekCounts } from "../dashboard/agent-page-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 
@@ -53,6 +53,16 @@ assert.equal(quiet[1].value, "When you ask", "a manual agent has no next run");
 assert.equal(tiles({ waiting: 0, next: null, manual: false, week: { runs: 0, drafts: 0 }, spent: 0, budget: 1 })[1].value, "None planned");
 assert.equal(quiet[2].value, "1 run");
 assert.equal(quiet[3].small, "of $0.50");
+// a playbook waiting for approval (a pack's agent): the yellow tile names it and jumps to it, drafts or not
+const pb = tiles({ waiting: 0, playbook: true, next: null, manual: true, week: { runs: 0, drafts: 0 }, spent: 0, budget: 1 })[0];
+assert.ok(pb.value === "Its playbook" && pb.warn && pb.href === "#playbook" && !pb.small);
+assert.equal(tiles({ waiting: 2, playbook: true, next: null, manual: true, week: { runs: 0, drafts: 0 }, spent: 0, budget: 1 })[0].small, "and 2 drafts");
+
+// ---- a playbook waiting for approval
+assert.equal(playbookWords({ name: "Rhea", steps: 3, first: true, enabled: false }),
+  "Rhea’s first playbook waits for your approval. Each run follows these 3 steps, then Rhea works from what they found. Once it’s approved, press Run now to try Rhea once, then put it on duty.");
+assert.equal(playbookWords({ name: "Theo", steps: 1, first: false, enabled: true }),
+  "A new playbook for Theo waits for your approval. Each run follows this step, then Theo works from what they found.");
 
 // ---- words
 assert.deepEqual(TRUST_WORDS, { draft: "Asks every time", act_undo: "Acts, with undo", act: "Acts on its own" });
