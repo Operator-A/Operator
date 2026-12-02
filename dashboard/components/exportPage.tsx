@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { CATALOG_REPO } from "@/core/pack-market-view";
 import type { PackPreview } from "@/core/pack-export-rules";
-import { Lines, download } from "./packFiles";
+import { Lines, PackHolds, download } from "./packFiles";
 
 type Exported = { ok: true; file: string; name: string; size: string; version: number; id: string; text: string } | { ok: false; problems: string[]; text: string };
 export interface ExportStartView { title: string; name: string; about: string; author: string; words: { word: string; places: string }[]; left: string[]; kept: string; preview: PackPreview }
@@ -101,16 +101,7 @@ export function ExportPage({ start: s0, act, crumbs }: {
         <aside className="dsp-sec xpg-prev" aria-labelledby="xpg-p">
           <h2 id="xpg-p">What the file holds</h2>
           <div className="xpg-body">
-            <div className="xpg-blk"><span className="pk-h6">{p.kind === "agent" ? "The seat it fills" : "Seats"}</span>
-              <ul className="xpg-seats">{p.seats.map((x, i) => <li key={i} style={{ marginLeft: Math.min(x.depth, 4) * 16 }}><b>{x.title}</b><span>{x.who}</span></li>)}</ul></div>
-            <div className="xpg-blk"><span className="pk-h6">{p.agents.length === 1 ? "Agent" : `${p.agents.length} agents`}, with their instructions</span>
-              {p.agents.length ? <ul className="xpg-list">{p.agents.map((a, i) => <li key={i}><b>{a.name}</b> · {a.role}</li>)}</ul> : <span className="xpg-none">None: every seat is open.</span>}</div>
-            {p.kind === "agent"
-              ? <div className="xpg-blk"><span className="pk-h6">When it runs</span><ul className="xpg-list">{p.chains.map((c) => <li key={c}>{c}</li>)}</ul></div>
-              : <div className="xpg-blk"><span className="pk-h6">Chains, installed off</span>{p.chains.length ? <ul className="xpg-list">{p.chains.map((c, i) => <li key={i}>{c}</li>)}</ul> : <span className="xpg-none">None.</span>}</div>}
-            {p.suggests.length > 0 && <div className="xpg-blk"><span className="pk-h6">Offered as Can do, off until an approver turns it on</span><ul className="xpg-list">{p.suggests.map((c) => <li key={c}>{c}</li>)}</ul></div>}
-            {p.goals.length > 0 && <div className="xpg-blk"><span className="pk-h6">Goals</span><ul className="xpg-list">{p.goals.map((g, i) => <li key={i}>{g}</li>)}</ul></div>}
-            {p.overview && <div className="xpg-blk"><span className="pk-h6">Overview</span><span className="xpg-none">Its Overview layout.</span></div>}
+            <PackHolds p={p} />
             <div className="xpg-blk"><span className="pk-h6">Left out of the file</span>
               <div className="pf-strip">
                 {s0.left.map((l) => <div key={l}><i aria-hidden="true">{/become/.test(l) ? "~" : "–"}</i><span>{l}</span></div>)}

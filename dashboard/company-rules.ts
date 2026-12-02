@@ -33,8 +33,8 @@ export const SCHEDULE_HREF = "/settings/schedule";
 export const ADD_DEPT_SAY = "Add a department for ";
 /** Avery's department interview: her Ask page with the words typed in. */
 export const averyDeptHref = () => companyAskHref("overview", ADD_DEPT_SAY);
-/** Add a department (packs slice 3): a sheet on the Company page, Avery first, then department packs. */
-export const addDeptHref = () => "/?add=dept";
+/** Add a department: the Packs page showing departments, the chief of staff first ("Pages instead of drawers" slice 5). */
+export const addDeptHref = () => "/packs?kind=department";
 
 /** The Company page's colour (the departments take theirs from DEPT_HUES). */
 export const COMPANY_HUE = "#F2C46B";
