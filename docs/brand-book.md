@@ -3,9 +3,10 @@
 Spec: "OPERATOR: Brand book spec" in Claude Docs, https://claude.ai/artifact/1jVbjkiCjSuUT1ttLYzfHS.
 Mockup: https://claude.ai/artifact/JEQW5WyyfHBB84G798jJY5. Build cards: "Brand book" on the Notion Build Board.
 
-A founder builds a brand book section by section, and every agent writes with it. Slice 1 (this file so far)
-is the store, the brand card in every run, the `brand_book` read tool and `get_brand` on OPERATOR's MCP. The
-Brand tab (slice 2), the interview page (slice 3) and the Brand pack (slice 4) come next.
+A founder builds a brand book section by section, and every agent writes with it. Slice 1 is the store, the
+brand card in every run, the `brand_book` read tool and `get_brand` on OPERATOR's MCP. Slice 2 is the Brand tab,
+the section pages with the Edit form and Copy a prompt, and `draft_brand`. The interview page (slice 3) and the
+Brand pack (slice 4) come next.
 
 ## Sections
 
@@ -37,6 +38,22 @@ A section opens for the interview once every section it builds on is kept (`open
 - Fields are checked against the section's shape and caps when saved and again when read; a row that no
   longer fits is skipped, not shown.
 
+## Pages (slice 2)
+
+- **Company > Brand** (`/?tab=brand`, `dashboard/components/brandBook.tsx`): "N of 6 sections kept", a bar (kept
+  and drafts), one button to the next step (`nextUp`: a waiting draft first, else the first open section), and
+  the six sections as cards, 3 by 2 (2 columns on a tablet, 1 on a phone). Each card has its state (`brandCards`:
+  Kept, Draft, Not started, Locked with what it waits on), a preview of what's kept and one button.
+- **A section** (`/brand/<id>`, `app/(room)/brand/[section]/page.tsx`): what's kept, laid out by the section's
+  shape; a waiting draft with Keep this version and Discard (owner only) and Edit first; What every agent reads
+  (`cardLinesFor`, the same lines the card uses); the questions, each with Copy a prompt (`copyPrompt`: an
+  interview-me prompt for the member's own AI, carrying the kept sections it builds on, never a draft); and
+  Versions, with what changed against the version before (`changedFields`).
+- **Edit** (`/brand/<id>?edit=1`, approvers): a form laid out from the shape (`BrandForm`); saving makes a draft
+  through `saveBrandForm` (`dashboard/brandActions.ts`), checked again against the shape. `keepBrand` and
+  `discardBrand` are owner only. Every button checks the role with `asRole` first and revalidates; none refreshes.
+- Until the interview page (slice 3), Start on a new card opens the Edit form.
+
 ## Storage (migration `20270120090000_brand_sections.sql`)
 
 `brand_sections`: one row per version of a section. `section`, `version` (unique per section), `state` (`draft`,
@@ -54,7 +71,9 @@ Before the migration is applied, everything reads as nothing kept and runs carry
 2. **`brand_book`**, a read tool (`core/tools/catalog.ts`) taking one `section` from the fixed list: a kept
    section in full, labelled as data. No agent has it until an owner turns it on for that agent.
 3. **`get_brand`** on OPERATOR's MCP (`core/operator-mcp.ts`), for a member's Claude and agents that run in
-   Claude: every kept section in full, plus any waiting draft marked as not kept.
+   Claude: every kept section in full, plus any waiting draft marked as not kept, and each section's fields
+   (`shapeFor`). **`draft_brand`** (owners, slice 2) saves one section as a draft (source `mcp`) through `saveDraft`,
+   checked against the shape; it never keeps or discards.
 4. A routine fire note (`core/routine-rules.ts fireNote`) adds one line (`FIRE_LINE`) when anything is kept,
    saying to read the book with `get_brand`.
 

@@ -60,6 +60,9 @@ import { recentFailures, reportView } from "@/dashboard/overview-rules";
 import { snapshotsSince } from "@/dashboard/overview";
 import { latestDayReports, latestReports } from "@/core/reports";
 import { COMPANY_SCOPE, todayIn, type Line } from "@/core/report-rules";
+import { loadBrandRows } from "@/core/brand";
+import { draftsOf, keptOf, keptRowsOf } from "@/core/brand-rules";
+import { BrandPane } from "@/dashboard/components/brandBook";
 
 // The Company page (docs/department-pages.md, slice 8): home, in place of the Desk and the floating Avery
 // panel. The same shape as a department's page: a short header, glass tabs (Overview, the default, built to the
@@ -175,7 +178,14 @@ async function Pane({ tab, ...p }: P & { tab: CompanyTab }) {
   if (tab === "departments") return <Departments {...p} />;
   if (tab === "goals") return <Goals {...p} />;
   if (tab === "approvals") return <Approvals {...p} />;
+  if (tab === "brand") return <Brand {...p} />;
   return <OverviewPane {...p} />;
+}
+
+/** Company > Brand (brand book slice 2): one read of the book's live rows. */
+async function Brand({ f }: P) {
+  const rows = await loadBrandRows();
+  return <BrandPane kept={keptOf(rows)} drafts={draftsOf(rows)} keptRows={keptRowsOf(rows)} tz={f.tz} />;
 }
 
 /** Avery's chat in the Ask sheet: the conversation and her runs (the morning summary among them). */

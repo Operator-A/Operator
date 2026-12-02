@@ -8,10 +8,10 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { IntentLink } from "./intentLink";
 
 /** Every tab that has an icon: a department's five and Company's four (Chat stays until Company's Overview, slice 3). */
-export type TabIcon = "overview" | "chat" | "agents" | "goals" | "chains" | "approvals" | "departments";
+export type TabIcon = "overview" | "chat" | "agents" | "goals" | "chains" | "approvals" | "departments" | "brand";
 export interface TabLink { key: string; label: string; href: string; icon: TabIcon; count?: number; red?: boolean }
 
-// Lucide's outlines (chart-column, message-circle, users, target, workflow, circle-check, layout-grid), drawn inline
+// Lucide's outlines (chart-column, message-circle, users, target, workflow, circle-check, layout-grid, book), drawn inline
 const ICON_PATHS: Record<TabIcon, React.ReactNode> = {
   overview: <><path d="M3 3v16a2 2 0 0 0 2 2h16" /><path d="M18 17V9" /><path d="M13 17V5" /><path d="M8 17v-3" /></>,
   chat: <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />,
@@ -19,6 +19,7 @@ const ICON_PATHS: Record<TabIcon, React.ReactNode> = {
   goals: <><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></>,
   chains: <><rect x="3" y="3" width="8" height="8" rx="2" /><path d="M7 11v4a2 2 0 0 0 2 2h4" /><rect x="13" y="13" width="8" height="8" rx="2" /></>,
   approvals: <><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></>,
+  brand: <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />,
   departments: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
 };
 const TabSvg = ({ icon }: { icon: TabIcon }) => (
