@@ -13,6 +13,7 @@ import {
   CARD_MAX, FACTS_LINE, FIRE_LINE, SECTIONS, SECTION_IDS, brandCard, brandCards, brandEditHref, brandHref, cardLinesFor, changedFields, checkSection, copyPrompt,
   draftsOf, keptOf, keptRowsOf, nextUp, nextVersion, opensFor, preview, sectionText, shapeFor, waitsOn,
   type BrandRow, type SectionId,
+  WORDS_CUT, wordsOf,
 } from "../core/brand-rules";
 import { fireNote } from "../core/routine-rules";
 import {
@@ -277,6 +278,31 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   const page = read("app/(room)/brand/interview/[section]/page.tsx");
   assert.match(page, /if \(!s\.interview\) redirect\(brandEditHref\(id\)\)/, "How you look stays a form");
   assert.doesNotMatch(read("dashboard/components/brandInterview.tsx"), /router\.refresh/, "no refresh after a message");
+}
+
+{
+  // slice 4: brand_draft, an agent's report tool that only stages a draft
+  const cat = read("core/tools/catalog.ts");
+  const tool = cat.slice(cat.indexOf('id: "brand_draft"'), cat.indexOf('id: "export_rows"'));
+  assert.ok(tool.length > 100, "brand_draft is in the catalog");
+  assert.match(tool, /kind: "report"/, "brand_draft is a report tool, saved only after a run that finishes");
+  assert.match(tool, /trusted: false/);
+  assert.match(tool, /if \(held\.length\) return \{ problem: "one brand book draft per run" \}/, "one draft per run");
+  assert.match(tool, /readDraft\(id, input\.fields\)/, "checked against the section's shape when collected");
+  assert.match(tool, /readDraft\(id, r\.fields\)/, "and again before it is saved");
+  assert.match(tool, /saveDraft\(id, ok\.fields, "agent",/, "it saves a draft from an agent");
+  assert.doesNotMatch(tool, /keepDraft|discardDraft|state: "kept"/, "an agent never keeps or discards");
+  assert.match(cat, /ctx\.granted\?\.includes\("brand_draft"\) \? \{ keys: shapeFor\(id\)/, "brand_book shows the keys only to an agent that may draft");
+  assert.match(read("app/(room)/brand/[section]/page.tsx"), /draft\.source === "agent"[\s\S]{0,200}\/runs\/\$\{draft\.run_id\}/, "an agent's draft names the agent and links its run");
+  // decided_drafts: only the words written for customers reach a voice review
+  const w = wordsOf({ to: "Shop <a@b.co>", list: "VIPs", subject: "New  in", body: "x".repeat(900), amount: 40, copy: [{ field: "Description", before: "old", after: "new words" }] });
+  assert.deepEqual(Object.keys(w).sort(), ["body", "description", "subject"], "no recipient, list or amount");
+  assert.equal(w.subject, "New in"); assert.equal(w.body.length, WORDS_CUT); assert.equal(w.description, "new words");
+  assert.deepEqual(wordsOf(null), {});
+  const dd = cat.slice(cat.indexOf('id: "decided_drafts"'), cat.indexOf('id: "export_rows"'));
+  assert.match(dd, /kind: "read"/); assert.match(dd, /trusted: false/, "agent-written words are untrusted");
+  assert.match(dd, /words: wordsOf\(r\.preview\)/, "only the words");
+  assert.doesNotMatch(dd, /title|target/, "never a card title or target, which can name a person or record");
 }
 
 console.log("check:brand ok");

@@ -15,8 +15,9 @@ import "server-only";
 //   a tool returned in the same run, or short text with no links). No tool takes a URL, an
 //   address or a recipient from the model.
 import { db } from "@/core/db";
-import { FACTS_LINE, SECTION_IDS, isSectionId, sectionOf, sectionText } from "@/core/brand-rules";
-import { loadKept } from "@/core/brand";
+import { FACTS_LINE, SECTION_IDS, isSectionId, sectionOf, sectionText, shapeFor, REVIEW_DAYS, REVIEW_MAX, wordsOf, type SectionId } from "@/core/brand-rules";
+import { readDraft } from "@/core/brand-interview-rules";
+import { loadKept, saveDraft } from "@/core/brand";
 
 import {
   agentNames, agentsIn, companyBlock, deptSpent, headBlock, draftCode, headOf, latestOutputs, leadCheck, liveAgentIds, loadOrg, monthSpendByAgent, runStats, seatOf, seatPath, teamBlock, teamOf,
@@ -307,13 +308,67 @@ const TOOLS_LIST: ToolDef[] = [
     id: "brand_book", label: "Brand book", detail: "One section of the brand book the owner kept, in full: why the business exists, who it serves (every customer profile), its story line, how it sounds, what it talks about, or how it looks. For voice and audience only, never a source of facts about products",
     kind: "read", group: "supabase", trusted: false, needs: SUPABASE, costUsd: 0,
     params: [{ name: "section", type: "enum", options: SECTION_IDS, description: "why, who, story, voice, topics or look." }],
-    run: async ({ section }): Promise<ToolResult> => {
+    run: async ({ section }, ctx): Promise<ToolResult> => {
       const id = isSectionId(section) ? section : "who";
       const kept = await loadKept();
       const fields = kept[id];
       const kept_sections = SECTION_IDS.filter((s) => kept[s]);
-      if (!fields) return { data: { section: sectionOf(id).title, kept: false, note: `${sectionOf(id).title} isn't kept yet. Kept: ${kept_sections.map((s) => sectionOf(s).title).join(", ") || "nothing yet"}.` }, numbers: { kept_sections: kept_sections.length } };
-      return { data: { section: sectionOf(id).title, kept: true, text: sectionText(id, fields), about: FACTS_LINE }, numbers: { kept_sections: kept_sections.length } };
+      // an agent that may stage a draft (brand_draft) also gets the section's keys and the kept fields as JSON
+      const drafts = ctx.granted?.includes("brand_draft") ? { keys: shapeFor(id), ...(fields ? { kept_json: fields } : {}) } : {};
+      if (!fields) return { data: { section: sectionOf(id).title, kept: false, note: `${sectionOf(id).title} isn't kept yet. Kept: ${kept_sections.map((s) => sectionOf(s).title).join(", ") || "nothing yet"}.`, ...drafts }, numbers: { kept_sections: kept_sections.length } };
+      return { data: { section: sectionOf(id).title, kept: true, text: sectionText(id, fields), about: FACTS_LINE, ...drafts }, numbers: { kept_sections: kept_sections.length } };
+    },
+  },
+  {
+    // the Brand book (docs/brand-book.md, slice 4): an agent stages a new version of one section as a draft. Off
+    // until an owner gives it to an agent on the Can do toggles. Checked against the section's shape, saved by code
+    // only after a run that finishes, and it changes nothing until the owner keeps it on the section page.
+    id: "brand_draft", label: "Draft a brand book section", detail: "Saves a new version of one brand book section as a draft for the owner to keep or discard, with every field (the kept version's fields you leave as they are plus your changes). Saved after a run that finishes; it changes nothing agents read until the owner keeps it. One section per run",
+    kind: "report", group: "agents", trusted: false, needs: SUPABASE, costUsd: 0,
+    params: [
+      { name: "section", type: "enum", options: SECTION_IDS, description: "why, who, story, voice, topics or look." },
+      { name: "fields", type: "text", maxLength: 12000, description: "The whole section as JSON, with the keys brand_book shows for it (start from its kept_json). Use the owner's own words where you can; never product facts." },
+    ],
+    collect: (input, held) => {
+      if (held.length) return { problem: "one brand book draft per run" };
+      const id = String(input.section);
+      if (!isSectionId(id)) return { problem: "section must be why, who, story, voice, topics or look" };
+      const ok = readDraft(id, input.fields);
+      return "problem" in ok ? ok : { row: { section: id, fields: JSON.stringify(ok.fields) } };
+    },
+    deliver: async (o, ctx) => {
+      const r = o.rows[0];
+      if (!r || !isSectionId(String(r.section))) return "no brand book draft";
+      const id = String(r.section) as SectionId;
+      const ok = readDraft(id, r.fields);
+      if ("problem" in ok) return `Brand book not drafted: ${ok.problem}.`;
+      // a draft only: keeping is the owner's, on the section page
+      const got = await saveDraft(id, ok.fields, "agent", o.agentName || ctx.agentId, ctx.runId ?? null);
+      if ("problem" in got) return `Brand book not drafted: ${got.problem}`;
+      return `Saved ${sectionOf(id).title} as draft version ${got.version}; it waits for the owner's Keep.`;
+    },
+  },
+  {
+    // the Brand book (docs/brand-book.md, slice 4): what agents wrote for customers that an approver decided lately,
+    // for a voice review against the kept book. Only the words (wordsOf), never a recipient, list, record or amount.
+    id: "decided_drafts", label: "Decided drafts", detail: "Words agents wrote for customers that an approver decided in the last days (email and campaign drafts, product copy): who wrote each, approved or rejected with the reason, and the words only. At most 20, newest first, with counts worked out in code. Written by agents, so untrusted",
+    kind: "read", group: "supabase", trusted: false, needs: SUPABASE, costUsd: 0,
+    params: [daysParam(REVIEW_DAYS.start, REVIEW_DAYS.max, "How many days back.")],
+    run: async ({ days }): Promise<ToolResult> => {
+      const since = new Date(Date.now() - Math.min(REVIEW_DAYS.max, Math.max(1, Number(days) || REVIEW_DAYS.start)) * 864e5).toISOString();
+      const { data, error } = await db().from("approvals").select("agent_id, preview, status, reject_reason, decided_at, agent_actions(tool)")
+        .in("status", ["approved", "rejected"]).gte("decided_at", since).order("decided_at", { ascending: false }).limit(200);
+      if (error) throw new Error(error.message);
+      const WORD_TOOLS: readonly string[] = [DRAFT_EMAIL, CAMPAIGN_DRAFT, MAILCHIMP_DRAFT, SHOPIFY_COPY];
+      const KIND: Record<string, string> = { [DRAFT_EMAIL]: "email to a lead", [CAMPAIGN_DRAFT]: "Klaviyo campaign", [MAILCHIMP_DRAFT]: "Mailchimp campaign", [SHOPIFY_COPY]: "product copy" };
+      const rows = (data ?? []).map((r) => ({ ...r, tool: ((Array.isArray(r.agent_actions) ? r.agent_actions[0] : r.agent_actions) as { tool?: string } | null)?.tool ?? "" }))
+        .filter((r) => WORD_TOOLS.includes(r.tool));
+      const shown = rows.slice(0, REVIEW_MAX);
+      const names = await agentNames([...new Set(shown.map((r) => String(r.agent_id)))]);
+      return {
+        data: { drafts: shown.map((r) => ({ from: names[String(r.agent_id)] ?? "an agent", kind: KIND[r.tool], decided: String(r.decided_at).slice(0, 10), status: r.status, ...(r.status === "rejected" && r.reject_reason ? { reason: String(r.reject_reason).slice(0, 200) } : {}), words: wordsOf(r.preview) })), ...(rows.length > shown.length ? { note: `${rows.length - shown.length} older ones not shown.` } : {}) },
+        numbers: { drafts_decided: rows.length, drafts_approved: rows.filter((r) => r.status === "approved").length, drafts_rejected: rows.filter((r) => r.status === "rejected").length },
+      };
     },
   },
   {

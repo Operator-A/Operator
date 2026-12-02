@@ -319,7 +319,7 @@ export function sectionText(id: SectionId, fields: Fields): string {
 /** One row as the store keeps it (the columns code reads). */
 export interface BrandRow {
   id: string; section: string; version: number; state: string; fields: unknown;
-  source: string; made_by: string | null; kept_at: string | null; created_at: string;
+  source: string; made_by: string | null; run_id?: string | null; kept_at: string | null; created_at: string;
 }
 
 /** The newest kept fields per section, from kept rows (a replaced or discarded row never counts). */
@@ -457,4 +457,25 @@ export function shapeFor(id: SectionId): Record<string, string> {
     }
   };
   return Object.fromEntries(sectionOf(id).fields.map((f) => [f.key, word(f)]));
+}
+
+/** At most this many decided drafts reach a voice review, each text cut to WORDS_CUT. */
+export const REVIEW_MAX = 20;
+export const WORDS_CUT = 600;
+export const REVIEW_DAYS = { start: 7, max: 14 } as const;
+
+/**
+ * The words of a decided draft for a voice review (slice 4, `decided_drafts`): only the text written for customers
+ * (subject, preview text, body, product copy after the change), never a recipient, list, record or amount.
+ */
+export function wordsOf(preview: unknown): Record<string, string> {
+  const p = preview && typeof preview === "object" ? (preview as Record<string, unknown>) : {};
+  const cut = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, WORDS_CUT);
+  const out: Record<string, string> = {};
+  for (const k of ["subject", "preview_text", "body"] as const) if (typeof p[k] === "string" && p[k]) out[k] = cut(p[k]);
+  if (Array.isArray(p.copy)) for (const c of p.copy) {
+    const r = c && typeof c === "object" ? (c as Record<string, unknown>) : {};
+    if (typeof r.field === "string" && typeof r.after === "string") out[r.field.toLowerCase().slice(0, 40)] = cut(r.after);
+  }
+  return out;
 }
