@@ -36,7 +36,7 @@ import { ApprovalCard, ChainOkCard, Tag } from "@/dashboard/components/approvalB
 import { DraftCard } from "@/dashboard/components/department";
 import { currentDraftView } from "@/dashboard/department";
 import { asksOpen, deptAgentIds, deptHue, headAgentId, needsByDept, tabHref, askHref } from "@/dashboard/dept-rules";
-import { COMPANY_HUE, COMPANY_TABS, COMPANY_TAB_LABEL, SCHEDULE_HREF, addDeptHref, averyDeptHref, companyAskHref, companyHref, companyReportHref, madeAgentCompanyHref, newAgentCompanyHref, companyTab, deptView, deptViewHref, goalsWord, type CompanyTab, type DeptView } from "@/dashboard/company-rules";
+import { COMPANY_HUE, COMPANY_TABS, COMPANY_TAB_LABEL, SCHEDULE_HREF, addDeptHref, averyDeptHref, companyAskHref, companyHref, companyReportHref, newAgentCompanyHref, companyTab, deptView, deptViewHref, goalsWord, type CompanyTab, type DeptView } from "@/dashboard/company-rules";
 import { OrgChartPane } from "@/dashboard/components/orgChartPane";
 import { IntentLink } from "@/dashboard/components/intentLink";
 import { controlsOn } from "@/dashboard/session";
@@ -46,9 +46,10 @@ import { acceptPromotion, applyWaiting, approveAll, cancelAction, declinePromoti
 import { trustView, type TrustView } from "@/dashboard/trust";
 import { writeBlocker } from "@/core/gateway";
 import { KIND_WORDS } from "@/core/proposal-rules";
-import { AgentSheetFor } from "@/dashboard/components/agentSheetFor";
+import { NewAgentSheetFor } from "@/dashboard/components/newAgentSheetFor";
 import { readFill } from "@/dashboard/handoff-rules";
-import { agentHref } from "@/dashboard/dept-rules";
+import { agentHref } from "@/dashboard/agent-page-rules";
+import { NEW_AGENT } from "@/dashboard/new-agent-rules";
 import { seatOf, type Org } from "@/core/org-rules";
 import { stateLook, stateOf } from "@/dashboard/status";
 import { md, when } from "@/dashboard/format";
@@ -96,6 +97,8 @@ const ASK = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="
 export default async function Company({ searchParams }: { searchParams: Promise<{ tab?: string; say?: string; ask?: string; agent?: string; edit?: string; view?: string; at?: string; days?: string; report?: string; add?: string }> }) {
   const jar = await cookies(); // per request only, so nothing here is read at build time (no database)
   const [f, setup, me, sp, biz] = await Promise.all([getFloor(), settingUp(), requireSession(), searchParams, loadBusiness().catch(() => UNKNOWN_BUSINESS)]);
+  // an agent has its own page now ("Pages instead of drawers" slice 1): an old ?agent= link goes there
+  if (typeof sp.agent === "string" && sp.agent !== NEW_AGENT && /^[a-z0-9_]{1,60}$/.test(sp.agent)) redirect(agentHref(sp.agent, null, readFill(sp.at, sp.days)));
   // a new business starts with setup (card 151, docs/setup.md), not an empty Company page
   if (setup) redirect("/start");
   const tab = companyTab(sp.tab);
@@ -161,8 +164,8 @@ export default async function Company({ searchParams }: { searchParams: Promise<
       )}
       {/* Add a department: Avery first, then department packs (packs slice 3) */}
       {addOpen && <Suspense fallback={<SheetSkel />}><AddDeptSheetFor chart={org} owner={atLeast(me.role, "owner")} averyHref={averyDeptHref()} closeHref={companyHref(tab)} /></Suspense>}
-      {/* the chief of staff and any agent in no department open their sheet here (slice 9, in place of Everyone) */}
-      {typeof sp.agent === "string" && <Suspense key={sp.agent} fallback={<SheetSkel />}><AgentSheetFor id={sp.agent} closeHref={companyHref(tab)} tz={f.tz} now={f.now} edit={sp.edit != null} fill={readFill(sp.at, sp.days)} openHref={madeAgentCompanyHref()} /></Suspense>}
+      {/* a new agent in no department: the blank sheet until the New agent page (slice 2) */}
+      {sp.agent === NEW_AGENT && <Suspense fallback={<SheetSkel />}><NewAgentSheetFor closeHref={companyHref(tab)} /></Suspense>}
     </div>
   );
 }
@@ -403,7 +406,7 @@ function Unplaced({ f }: { f: Floor }) {
         return (
           <div key={aid} className="dp-agent">
             <span className={`dp-dot ${dot}`} title={stateLook(st, f.org.on).label} />
-            <Link href={agentHref(org, aid)} scroll={false} className="dp-hit" aria-label={`Open ${a.name}`} /><div className="dp-nm"><b>{a.name}</b><span>{a.role}</span></div>
+            <Link href={agentHref(aid)} className="dp-hit" aria-label={`Open ${a.name}`} /><div className="dp-nm"><b>{a.name}</b><span>{a.role}</span></div>
             <div className="dp-last"><small>{last ? when(last.started_at, f.tz) : "Never run"}</small>{last ? firstSentence(last.summary ?? (last.status === "failed" ? last.error ?? "The run failed." : "Working now."), 200) : a.job}</div>
           </div>
         );

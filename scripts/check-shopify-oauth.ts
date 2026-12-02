@@ -173,7 +173,7 @@ assert.match(actions, /export async function saveSpec[\s\S]*?shopifyScopeProblem
 assert.match(actions, /export async function goLive[\s\S]*?shopifyScopeProblem\(now\?\.spec\.tools \?\? \[\], target\.spec\.tools, toolLabel\)[\s\S]*?activateSpecVersion\(/, "nor put live");
 assert.match(actions, /export async function createAgentByHand[\s\S]*?shopifyScopeProblem\(\[\], f\.tools, toolLabel\)[\s\S]*?createBuiltAgent\(/, "nor given to a new agent");
 assert.match(proposalActions, /export async function hireInChat[\s\S]*?shopifyScopeProblem\(\[\], asked,[\s\S]*?acceptProposal\(/, "nor to a hire");
-for (const f of ["dashboard/agentSheet.ts", "dashboard/hireCards.ts"]) assert.match(read(f), /missingWrites\(/, `${f}: shows which actions Shopify hasn't allowed`);
+for (const f of ["dashboard/agentPage.ts", "dashboard/hireCards.ts"]) assert.match(read(f), /missingWrites\(/, `${f}: shows which actions Shopify hasn't allowed`);
 const server = read("integrations/shopify-server.ts");
 assert.match(server, /shopifyKeyKind\(key\) === "app"\n  \? `Shopify hasn't allowed \$\{need\} for OPERATOR yet/, "an app-connected store is told to allow it from the switch, not the Dev Dashboard");
 

@@ -11,8 +11,8 @@ import { markOfServer } from "@/core/connection-marks";
 import { taskList } from "@/core/start-rules";
 import { readTag } from "@/core/pack-update-rules";
 import { linkShelf, taskShelf, withTools, type AgentHere, type Shelf, type ShelfTool } from "@/core/add-task-rules";
-import { agentHref } from "./dept-rules";
-import { getHealth, getRoster } from "./data";
+import { agentHref } from "./agent-page-rules";
+import { getHealth } from "./data";
 import { connectedTiles } from "./toolsStep";
 
 const PACKS = TASKS.flatMap((t) => {
@@ -21,7 +21,7 @@ const PACKS = TASKS.flatMap((t) => {
 });
 
 export async function shelfData(): Promise<Shelf> {
-  const [connected, roster, a] = await Promise.all([getHealth().then(connectedTiles), getRoster(), db().from("agents").select("id, name, pack")]);
+  const [connected, a] = await Promise.all([getHealth().then(connectedTiles), db().from("agents").select("id, name, pack")]);
   // before the agents.pack migration there's no pack column: then only a fixed id marks a task as added
   const rows = a.error ? await db().from("agents").select("id, name") : a;
   if (rows.error) throw new Error(`Agents: ${rows.error.message}`);
@@ -32,5 +32,5 @@ export async function shelfData(): Promise<Shelf> {
     return t ? taskTiles(t, AGENT_PACKS).needed.map((tile) => ({ name: TILE_BY_ID[tile].name, mark: TILE_BY_ID[tile].mcp ? markOfServer(TILE_BY_ID[tile].mcp!) : null, connected: connected.has(tile) })) : [];
   };
   const shelf = taskShelf(taskList(TASKS, DEPT_SHELLS, AGENT_PACKS, connected, null), PACKS, agents);
-  return linkShelf(withTools(shelf, toolsOf), (id) => agentHref(roster.chart, id));
+  return linkShelf(withTools(shelf, toolsOf), (id) => agentHref(id));
 }

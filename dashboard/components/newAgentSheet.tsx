@@ -5,7 +5,7 @@
 // agent's own sheet. It is in the address (?agent=new), so back closes it.
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import type { NewSheetData } from "@/dashboard/agentSheet";
+import type { NewSheetData } from "@/dashboard/agentPage";
 import { NEW_LIMITS } from "@/dashboard/new-agent-rules";
 import type { RunsOnChoice } from "@/dashboard/runs-on-rules";
 import { RoutineFields, RunsOnPicker } from "./runsOn";

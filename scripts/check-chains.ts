@@ -124,9 +124,9 @@ const dept = read("app/(room)/dept/[id]/page.tsx");
 assert.match(dept, /tab === "chains"\) return <Chains/);
 assert.match(dept, /<ChainsBoard d=\{d\} scope=\{\{ dept: id \}\}/);
 assert.match(read("dashboard/dept-rules.ts"), /\["overview", "agents", "goals", "chains", "approvals"\]/);
-const sheet = read("dashboard/components/agentSheet.tsx");
-assert.match(sheet, /href=\{d\.newChain\}>\+ New chain starting with \{d\.name\}/, "the agent sheet starts a new chain with this agent");
-assert.match(sheet, /href=\{c\.href\}>Open</, "each chain on the sheet opens where it lives");
+const sheet = read("dashboard/components/agentPage.tsx");
+assert.match(sheet, /href=\{d\.newChain\}>\+ New chain starting with \{d\.name\}/, "the agent page starts a new chain with this agent");
+assert.match(sheet, /href=\{c\.href\}>Open</, "each chain on the agent page opens where it lives");
 assert.doesNotMatch(read("package.json"), /@xyflow/, "the canvas library went with the canvas");
 
 console.log("check:chains ok");
