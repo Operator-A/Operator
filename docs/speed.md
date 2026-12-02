@@ -102,11 +102,10 @@ sheets with no loading frame. Slices: 1 the live poll, 2 saves that answer fast,
 13. **Something shows at every click** (checked, slice 4). The loading frame only showed when the first page under
     the Control Room changed, so moving from one department, run, goal, proposal or Settings section to another
     showed nothing until the server finished. Each of those now has its own `loading.tsx` (the same frame). A
-    department's pane streams in behind `<Suspense>` keyed by tab, so a tab click draws the header and tabs first;
-    the new-agent sheet slides in as a skeleton (`SheetSkel`) while its data loads, on the department and Company
-    pages. A sheet closes and its page loads at the same moment instead of 320 ms later. An agent's own page
+    department's pane streams in behind `<Suspense>` keyed by tab, so a tab click draws the header and tabs first.
+    A sheet closes and its page loads at the same moment instead of 320 ms later. An agent's own page
     (`/agents/<id>`, pages instead of drawers slice 1) has its own frame (`AgentSkel`) and reads what it shows in one
-    parallel round. The `IntentLink` just clicked shows a small pulsing dot
+    parallel round; so does the New agent page (`/agents/new`, slice 2). The `IntentLink` just clicked shows a small pulsing dot
     until its page arrives (`useLinkStatus`).
 
 14. **Fewer, shorter cold starts and less to download** (checked, slice 5). Control Room pages had two time limits

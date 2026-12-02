@@ -28,8 +28,6 @@ export const hireHref = (deptId: string, seat?: { title: string; sub?: string | 
   `/dept/${deptId}?say=${encodeURIComponent(seat ? `Hire an agent for the ${seat.title} seat${seat.sub ? `: ${seat.sub}` : ""}.` : "I want to hire an agent to ")}`;
 /** A tab with the department's settings open over it (slice 7): in the address, so back closes it. */
 export const settingsHref = (deptId: string, t: DeptTab) => withParam(deptId, t, "settings=1");
-/** New agent (card 420): the blank sheet on a department's Agents tab (its own page in "Pages instead of drawers" slice 2). An agent's own address is agentHref in agent-page-rules.ts. */
-export const newAgentHref = (deptId: string) => withParam(deptId, "agents", "agent=new");
 
 /**
  * The red count on each department: approvals waiting on the owner, by the department stamped on

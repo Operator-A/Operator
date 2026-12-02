@@ -6,7 +6,7 @@ import { deptHires } from "@/dashboard/hireCards";
 import { deptChanges } from "@/dashboard/changeCards";
 import { getApprovals, getChainOks, getChains, getCounts, getOrgSwitch, getRoster, getTz, requireSession, rulesFor, type ApprovalItem, type ApprovalsView } from "@/dashboard/data";
 import { ChainsBoard } from "@/dashboard/components/chains";
-import { DEPT_TABS, TAB_LABEL, askHref, asksOpen, deptAgentIds, deptHue, deptTab, goalHref, headAgentId, hireHref, needsByDept, newAgentHref, settingsHref, tabHref, type DeptTab } from "@/dashboard/dept-rules";
+import { DEPT_TABS, TAB_LABEL, askHref, asksOpen, deptAgentIds, deptHue, deptTab, goalHref, headAgentId, hireHref, needsByDept, settingsHref, tabHref, type DeptTab } from "@/dashboard/dept-rules";
 import { Suspense, cache } from "react";
 import { AskSheet } from "@/dashboard/components/askSheet";
 import { GoalChart, GoalTile, Overview, type OverviewData } from "@/dashboard/components/overview";
@@ -36,8 +36,7 @@ import { MODEL_LIST } from "@/integrations/models";
 import { ActionButton } from "@/dashboard/components/client";
 import { ApprovalCard, ChainOkCard } from "@/dashboard/components/approvalBits";
 import { okChainHref } from "@/core/chain-ok-rules";
-import { NewAgentSheetFor } from "@/dashboard/components/newAgentSheetFor";
-import { agentHref } from "@/dashboard/agent-page-rules";
+import { agentHref, newAgentHref } from "@/dashboard/agent-page-rules";
 import { SheetSkel, SkelPane } from "@/dashboard/components/skeletons";
 import { readFill } from "@/dashboard/handoff-rules";
 import { NEW_AGENT } from "@/dashboard/new-agent-rules";
@@ -82,6 +81,8 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
   const [{ id }, sp, roster, counts, tz, org, me] = await Promise.all([params, searchParams, getRoster(), getCounts(), getTz(), getOrgSwitch(), requireSession()]);
   // an agent has its own page now ("Pages instead of drawers" slice 1): an old ?agent= link goes there
   if (typeof sp.agent === "string" && sp.agent !== NEW_AGENT && /^[a-z0-9_]{1,60}$/.test(sp.agent)) redirect(agentHref(sp.agent, null, readFill(sp.at, sp.days)));
+  // and so has New agent (slice 2)
+  if (sp.agent === NEW_AGENT) redirect(newAgentHref(id));
   const chart = roster.chart;
   if (!chart) return <div className="card"><span className="sub">{NO_ORG}</span></div>;
   const index = chart.departments.findIndex((d) => d.id === id);
@@ -132,7 +133,6 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
       {typeof sp.fill === "string" && !sp.agent && me.role === "owner" && <Suspense key={sp.fill} fallback={<SheetSkel />}><FillSeatSheetFor chart={chart} seatId={sp.fill} head={parentName(chart, sp.fill, roster.byId)} closeHref={tabHref(id, tab)} pack={typeof sp.pack === "string" ? sp.pack.slice(0, 40) : undefined} /></Suspense>}
       {sp.settings != null && !sp.agent && <DeptSettingsFor chart={chart} id={id} closeHref={tabHref(id, tab)} names={Object.fromEntries(Object.values(roster.byId).map((a) => [a.id, a.name]))} exportHref={me.role === "owner" ? `${tabHref(id, tab)}${tab === "overview" ? "?" : "&"}export=dept` : null} />}
       {typeof sp.export === "string" && sp.settings == null && !sp.agent && me.role === "owner" && <Suspense key={sp.export} fallback={<SheetSkel />}><ExportSheetFor deptId={id} target={sp.export.slice(0, 80)} closeHref={tabHref(id, tab)} /></Suspense>}
-      {sp.agent === NEW_AGENT && <Suspense fallback={<SheetSkel />}><NewAgentSheetFor closeHref={tabHref(id, tab)} dept={id} /></Suspense>}
     </div>
   );
 }
@@ -337,7 +337,7 @@ async function Agents({ id, name, roster, counts, tz, orgOn, owner }: P) {
   return (
     <div className="dp-scroll">
       <div className="dp-panel">
-        <div className="dp-panel-h"><h3>{name} agents</h3><span className="sp" /><span className="dp-note">Tap an agent to open its page.</span>{owner && <Link href={newAgentHref(id)} scroll={false} className="dp-btn dark sm">+ New agent</Link>}</div>
+        <div className="dp-panel-h"><h3>{name} agents</h3><span className="sp" /><span className="dp-note">Tap an agent to open its page.</span>{owner && <Link href={newAgentHref(id)} className="dp-btn dark sm">+ New agent</Link>}</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {ids.map((aid) => {
             const a = roster.byId[aid];

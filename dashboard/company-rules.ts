@@ -19,8 +19,6 @@ export const companyAskHref = (t: CompanyTab = "overview", say?: string) => {
 /** The company report's period in the address: today (the page itself) or the last 7 days. */
 export const companyReportHref = (week: boolean) => (week ? "/?report=week" : "/");
 /** History and trust levels, folded at the foot of Company > Approvals (slice 10). */
-/** New agent (card 420) from Company > Departments, and where the new agent's sheet then opens ("{id}" for its id). */
-export const newAgentCompanyHref = () => `${companyHref("departments")}&agent=new`;
 export const approvalsHistoryHref = () => `${companyHref("approvals")}#history`;
 
 /** Company > Departments shows cards (the default) or the living org chart, and the chart's editor (slice 11). */
