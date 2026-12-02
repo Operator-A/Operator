@@ -2357,7 +2357,19 @@ details > summary.bb-h3 { cursor: pointer; }
   .bb-kv { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .bb-kv dd { margin-bottom: 8px; }
   .bbp-title h1 { font-size: 24px; }
+  /* a section page on a phone: the title takes the full width, the buttons sit under it in one row, panels go edge to edge */
+  .bbp-head { flex-direction: column; align-items: stretch; gap: 12px; }
+  .bbp-btns { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 2px; }
+  .bbp-btns::-webkit-scrollbar { display: none; }
+  .bbp-btns .bb-btn { flex: none; }
+  .bbp-body { gap: 12px; }
+  .bb-panel { padding: 16px; border-radius: 18px; }
+  .bb-draft .bb-panel { padding: 0; border: 0; background: none; border-radius: 0; }
+  .bb-draft .bb-prof { padding: 14px; }
+  .bb-prof { padding: 16px; border-radius: 18px; }
+  .bb-top { flex-wrap: wrap; row-gap: 4px; }
 }
+@media (max-width: 760px) { .dp.bbp { gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 68px) 16px calc(24px + env(safe-area-inset-bottom, 0px)); } }
 /* ---- Brand book interview (docs/brand-book.md, slice 3): its own page, to the approved mockup */
 .bbi { --bbi-in: #E9ECFF; --bbi-in-bd: #D9DEFF; --bbi-in-ink: #3F4BC4; gap: 0; display: flex; flex-direction: column; min-height: calc(100dvh - 140px); border-radius: 24px; background: var(--canvas); border: 1px solid var(--bd); overflow: hidden; padding: 0; }
 :root[data-theme="dark"] .bbi { --bbi-in: #1E2240; --bbi-in-bd: #2A3060; --bbi-in-ink: #A9B2FF; }
