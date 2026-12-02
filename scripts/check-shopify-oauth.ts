@@ -3,13 +3,15 @@
 // replies, the grant held to the Shopify profile, the one-call key) plus static checks on the wiring.
 // Slice 3: the write scopes each store action needs, what the permission page asks for, the change held back until
 // Shopify allows it, the way back into OPERATOR only, and every place an action is turned on checking it.
+// Slice 4: the claim page's states, the page inside Shopify admin (escaped, framed only by that store's admin, no
+// numbers), no token kept for an install with nobody signed in, and /shopify/ open to the signed-out.
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   APP_READ_SCOPES, INSTALL_MAX_AGE_S, appKey, appNeedsRefresh, appTokensOf, authorizeUrl, checkShopifySigned, grantProblem, hmacOk, parseAppKey,
   refreshDueSoon, signedMessage, validShop,
-  TOOL_SCOPES, allowHref, grantedWrites, missingWrites, safeBack, scopeGapWords, scopeGaps, scopesToAsk,
+  TOOL_SCOPES, allowHref, CLAIM_MINUTES, claimView, embeddedFrameAncestors, embeddedHtml, grantedWrites, missingWrites, safeBack, scopeGapWords, scopeGaps, scopesToAsk,
 } from "../core/shopify-oauth-rules";
 import { shopifyKeyKind } from "../core/shopify-rules";
 import { SHOPIFY_WRITE_SCOPES } from "../core/shopify-actions";
@@ -176,5 +178,48 @@ assert.match(proposalActions, /export async function hireInChat[\s\S]*?shopifySc
 for (const f of ["dashboard/agentPage.ts", "dashboard/hireCards.ts"]) assert.match(read(f), /missingWrites\(/, `${f}: shows which actions Shopify hasn't allowed`);
 const server = read("integrations/shopify-server.ts");
 assert.match(server, /shopifyKeyKind\(key\) === "app"\n  \? `Shopify hasn't allowed \$\{need\} for OPERATOR yet/, "an app-connected store is told to allow it from the switch, not the Dev Dashboard");
+
+// ---- slice 4: installs that start on Shopify
+assert.equal(CLAIM_MINUTES, 30);
+assert.deepEqual(claimView(null, null), { kind: "expired" });
+assert.deepEqual(claimView("evil.com", null), { kind: "expired" }, "a claim names a .myshopify.com store or nothing");
+assert.deepEqual(claimView("harbor.myshopify.com", null), { kind: "signin", shop: "harbor.myshopify.com" });
+assert.deepEqual(claimView("harbor.myshopify.com", { role: "approver", business: "B", store: null }), { kind: "not_owner", shop: "harbor.myshopify.com", business: "B" }, "only an owner connects");
+assert.deepEqual(claimView("harbor.myshopify.com", { role: "owner", business: "B", store: null }), { kind: "connect", shop: "harbor.myshopify.com", business: "B", replaces: null });
+assert.deepEqual(claimView("harbor.myshopify.com", { role: "owner", business: "B", store: "harbor.myshopify.com" }), { kind: "connect", shop: "harbor.myshopify.com", business: "B", replaces: null });
+assert.equal((claimView("harbor.myshopify.com", { role: "owner", business: "B", store: "other.myshopify.com" }) as { replaces: string | null }).replaces, "other.myshopify.com", "another store on the business is named, not replaced");
+assert.equal(embeddedFrameAncestors("harbor.myshopify.com"), "frame-ancestors https://harbor.myshopify.com https://admin.shopify.com");
+assert.throws(() => embeddedFrameAncestors("evil.com"));
+const page = embeddedHtml({ shop: "harbor.myshopify.com", clientId: "abc123", business: `<script>alert("x")</script> & Co`, openUrl: "https://example.test/" });
+assert.ok(!page.includes("<script>alert"), "the business's name is escaped");
+assert.match(page, /&lt;script&gt;alert\(&quot;x&quot;\)&lt;\/script&gt; &amp; Co/);
+assert.match(page, /<meta name="shopify-api-key" content="abc123">/);
+assert.match(page, /<script src="https:\/\/cdn\.shopify\.com\/shopifycloud\/app-bridge\.js"><\/script>/, "App Bridge from Shopify's CDN");
+assert.match(page, /Connected/);
+assert.match(page, /target="_blank" rel="noopener"/, "OPERATOR opens in its own tab");
+const notYet = embeddedHtml({ shop: "harbor.myshopify.com", clientId: "abc123", business: null, openUrl: "https://example.test/shopify/install?shop=harbor.myshopify.com" });
+assert.match(notYet, /Not connected/);
+assert.match(notYet, /Open OPERATOR to finish/);
+assert.match(notYet, /href="https:\/\/example\.test\/shopify\/install\?shop=harbor\.myshopify\.com"/);
+for (const p of [page, notYet]) assert.ok(!/\$\d|\d+\s+(cards?|orders?|of \d)|revenue|min ago/i.test(p), "no numbers or business data inside Shopify (decided 2026-12-01)");
+assert.throws(() => embeddedHtml({ shop: "evil.com", clientId: "x", business: null, openUrl: "/" }));
+
+// ---- slice 4 wiring
+assert.match(install, /if \(q\.get\("embedded"\) === "1" && q\.has\("hmac"\) && !tool\) return embedded\(req, q\)/, "the page inside Shopify admin answers only a signed request");
+assert.match(install, /const signed = shopifySignedShop\(q\);\n  if \("problem" in signed\) return new NextResponse\("Open OPERATOR from Shopify admin, Apps\.", \{ status: 401/);
+assert.match(install, /"content-security-policy": embeddedFrameAncestors\(shop\)/, "framed only by that store's admin");
+assert.match(install, /startShopifyApp\(shop, redirectUri, \{ claim: true \}\)/, "with nobody signed in, OAuth still runs first");
+assert.match(callback, /if \(shopifyPendingIsClaim\(pending\)\) return claim\(req, pending\)/);
+assert.match(mcp, /export function finishShopifyClaim[\s\S]*?shopifySignedShop\(q\)[\s\S]*?q\.get\("state"\) !== p\.state[\s\S]*?return \{ shop: p\.shop, claim: seal\(/, "a claim is checked like a sign-in");
+const claimFn = mcp.slice(mcp.indexOf("export function finishShopifyClaim"), mcp.indexOf("export function readShopifyClaim"));
+assert.ok(!/appTradeCode|store\(|tokens/.test(claimFn), "a claim trades no code and keeps no token");
+assert.match(mcp, /if \(p\.claim\) throw new Error/, "a claim's state can't finish a sign-in that keeps tokens");
+const proxy = read("proxy.ts");
+assert.match(proxy, /auth\/\|shopify\/\|/, "/shopify/ is open to the signed-out; each route checks for itself");
+const claimPage = read("app/shopify/claim/page.tsx"), claimActions = read("app/shopify/claim/actions.ts");
+assert.match(claimPage, /readShopifyClaim\(jar\.get\(SHOPIFY_CLAIM_COOKIE\)\?\.value\)/);
+assert.match(claimPage, /\/shopify\/install\?shop=\$\{encodeURIComponent\(v\.shop\)\}/, "Connect goes back through Shopify as the owner");
+assert.ok(!/membershipsOf/.test(claimPage + claimActions), "the claim page reads no other business: the sign-in's own picker chooses");
+assert.match(claimActions, /await asRole\("viewer"\)/);
 
 console.log("check:shopify-oauth ok");

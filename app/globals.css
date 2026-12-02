@@ -2072,6 +2072,23 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .rp-t { font-size: 13.5px; color: var(--ink2); overflow-wrap: anywhere; }
 .rp-n { font-size: 12px; color: var(--mut); }
 
+/* After installing on Shopify (one-click Shopify connect slice 4, mockup "Shopify install from Shopify") */
+.claim { min-height: 100vh; box-sizing: border-box; background: var(--pg); display: flex; align-items: center; justify-content: center; padding: 40px 16px; color: var(--ink); }
+.claim-card { width: 460px; max-width: 100%; box-sizing: border-box; background: var(--card); border: 1px solid var(--bd); border-radius: 24px; padding: 36px; display: flex; flex-direction: column; gap: 20px; }
+.claim-card h1 { margin: 0; font-size: 26px; line-height: 1.15; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.claim-head { display: flex; flex-direction: column; gap: 8px; }
+.claim-lede { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink2); }
+.claim-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--mut); }
+.claim-problem { margin: 0; font-size: 13px; color: var(--red-ink); }
+.claim-btns { display: flex; flex-direction: column; gap: 10px; }
+.claim-btns form { display: flex; flex-direction: column; }
+.claim-btn { display: flex; align-items: center; justify-content: center; min-height: 48px; border: 0; border-radius: 14px; background: var(--ink); color: var(--card); font: inherit; font-weight: 600; font-size: 15px; text-decoration: none; cursor: pointer; }
+.claim-btn.soft { background: var(--soft); color: var(--ink); }
+.claim-marks { display: flex; align-items: center; gap: 12px; color: var(--mut); }
+.claim-o { width: 44px; height: 44px; border-radius: 12px; background: var(--ink); color: var(--card); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px; }
+.claim-store { width: 44px; height: 44px; border-radius: 12px; background: var(--mint-soft); color: var(--mint-ink); display: flex; align-items: center; justify-content: center; }
+@media (max-width: 520px) { .claim-card { padding: 24px; } .claim-card h1 { font-size: 22px; } }
+
 /* An agent's own page (docs/department-pages.md, "Pages instead of drawers" slice 1), ported from the approved
    mockup: a hero with its job and four numbers, its work on the left and how it works on the right, each part with
    a Change that opens in place, and a draft banner at the top. Everything is apg-. */

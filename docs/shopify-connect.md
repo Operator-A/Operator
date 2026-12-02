@@ -106,9 +106,33 @@ connection row (`settings.writes`, not secret), read by `shopifyAppGrant()` in `
   action's error says where to add it (Dev Dashboard). For a store connected through the app the error says to allow
   it from the action's switch.
 
+## Installs that start on Shopify (slice 4)
+
+Shopify's install opens the App URL, `/shopify/install`, often before anyone is signed in to OPERATOR. `/shopify/` is open
+in `proxy.ts`; each route checks Shopify's signature, the sign-in and the role itself.
+
+- **Nobody signed in:** OAuth still runs first (Shopify's rule), asking for read scopes. The callback checks Shopify's
+  signature, our state and the store, but trades no code: no token exists outside a business. It keeps only a claim, the
+  store's name sealed in `cr_shopify_claim` (path `/shopify`, `CLAIM_MINUTES` = 30), and opens `/shopify/claim`.
+- **`/shopify/claim`** (`claimView` in `core/shopify-oauth-rules.ts`): signed out, Sign in (and Make my account where the
+  cloud edition has sign-up), coming back here. Signed in as an owner: Connect goes to `/shopify/install?shop=…` as that
+  owner, Shopify skips its screen for an app already allowed, and the store connects to the business they're signed in to
+  (the usual callback, which also clears the claim). A business that already has another store is told to disconnect it
+  first. "Use another business" signs out and back in, so the sign-in's own picker (`/auth/pick`) chooses: the claim page
+  reads no other business. Not an owner: told to ask the owner.
+- **Inside Shopify admin** (`embedded=1`, signed): a small page (`embeddedHtml`), framed only by that store's admin
+  (`frame-ancestors https://<store> https://admin.shopify.com`), with App Bridge from Shopify's CDN. It says whether the
+  store is connected and to which business by name (`org_for_shop`, then that business's name as that business), and opens
+  OPERATOR in its own tab: the Control Room when connected, else `/shopify/install?shop=…` to finish. No numbers or other
+  business data (decided 2026-12-01). No OPERATOR cookie is read there.
+- Signed in already, the App URL with `shop` (or Shopify's signature) starts the usual sign-in for that store; the
+  callback still refuses a store that isn't the one on Settings when one is saved.
+
+In the app's version: set the app as embedded, App URL `https://<domain>/shopify/install`.
+
 ## Not yet
 
-- Slice 4: installs that start on Shopify from someone not signed in, and a small page inside Shopify admin.
-  Waits on Shopify's answer about listing the app free while billing stays outside Shopify (App Store requirement 1.2).
+- Listing the app on the Shopify App Store waits on Shopify's answer about listing it free while billing stays
+  outside Shopify (App Store requirement 1.2).
 
-Tested by `npm run check:shopify-oauth` (slices 1 and 3), `npm run check:shopify-connect` and `npm run check:shopify-webhooks`.
+Tested by `npm run check:shopify-oauth` (slices 1, 3 and 4), `npm run check:shopify-connect` and `npm run check:shopify-webhooks`.

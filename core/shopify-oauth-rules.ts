@@ -165,3 +165,87 @@ export function scopeGapWords(gaps: readonly { tool: string; scopes: readonly st
   const scopes = [...new Set(gaps.flatMap((g) => g.scopes))];
   return `${gaps.map((g) => label(g.tool)).join(", ")} ${gaps.length === 1 ? "needs" : "need"} Shopify to allow ${scopes.join(", ")} first. Tap ${gaps.length === 1 ? "its switch" : "each switch"} to open Shopify, then turn ${gaps.length === 1 ? "it" : "them"} on`;
 }
+
+// ---- Installs that start on Shopify (slice 4, docs/shopify-connect.md). Shopify's install opens our App URL first,
+// often before anyone is signed in to OPERATOR. OAuth runs first (Shopify's rule); with nobody signed in, the callback
+// keeps no token, only the store's name in a sealed cookie (a claim) for CLAIM_MINUTES. Once an owner is signed in, the
+// claim page sends them through Shopify again, which skips its screen for an app already allowed, and the store is
+// connected to the business they are signed in to. Opened inside Shopify admin, the App URL shows a small page.
+
+/** How long a claim waits for its owner to sign in (a sign-in link by email can take a few minutes). */
+export const CLAIM_MINUTES = 30;
+
+/** What the claim page shows: nothing to claim, sign in first, an owner who can connect it, or someone who can't. */
+export type ClaimView =
+  | { kind: "expired" }
+  | { kind: "signin"; shop: string }
+  | { kind: "connect"; shop: string; business: string; replaces: string | null }
+  | { kind: "not_owner"; shop: string; business: string };
+
+export function claimView(shop: string | null, me: { role: string; business: string; store: string | null } | null): ClaimView {
+  if (!shop || !validShop(shop)) return { kind: "expired" };
+  if (!me) return { kind: "signin", shop };
+  if (me.role !== "owner") return { kind: "not_owner", shop, business: me.business };
+  return { kind: "connect", shop, business: me.business, replaces: me.store && me.store !== shop ? me.store : null };
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+/** Who may frame the page inside Shopify admin: that store's admin and Shopify's unified admin, nothing else. */
+export const embeddedFrameAncestors = (shop: string) => {
+  if (!validShop(shop)) throw new Error("not a .myshopify.com store");
+  return `frame-ancestors https://${shop} https://admin.shopify.com`;
+};
+
+/**
+ * The page inside Shopify admin: whether this store is connected, to which business by name, and a button that opens
+ * OPERATOR in its own tab. No numbers or other business data (decided 2026-12-01). Every value is escaped.
+ */
+export function embeddedHtml(o: { shop: string; clientId: string; business: string | null; openUrl: string }): string {
+  if (!validShop(o.shop)) throw new Error("not a .myshopify.com store");
+  const on = !!o.business;
+  const pill = on
+    ? `<span class="pill on"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>Connected</span>`
+    : `<span class="pill">Not connected</span>`;
+  const ext = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg>`;
+  const body = on
+    ? `<h2>This store is connected to ${esc(o.business!)}</h2>
+<p>Your agents read orders, products and stock. Anything that changes the store waits for your OK on an approval card in OPERATOR.</p>
+<div class="row"><a class="btn" href="${esc(o.openUrl)}" target="_blank" rel="noopener">Open OPERATOR ${ext}</a></div>`
+    : `<h2>Finish connecting this store</h2>
+<p>OPERATOR is installed, but no business has this store yet. Open OPERATOR, sign in or make your account, and pick the business it belongs to.</p>
+<ol><li>Open OPERATOR (a new tab).</li><li>Sign in, or make your account.</li><li>Pick the business. Shopify won’t ask again.</li></ol>
+<div class="row"><a class="btn" href="${esc(o.openUrl)}" target="_blank" rel="noopener">Open OPERATOR to finish ${ext}</a></div>`;
+  const foot = on
+    ? "OPERATOR opens in its own tab. To disconnect, uninstall OPERATOR from Settings, Apps; your business keeps its runs and cards."
+    : "OPERATOR is free to install. Agents start with read access, and each store action asks Shopify the first time you turn it on.";
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OPERATOR</title>
+<meta name="shopify-api-key" content="${esc(o.clientId)}">
+<script src="https://cdn.shopify.com/shopifycloud/app-bridge.js"></script>
+<style>
+:root{color-scheme:light}
+body{margin:0;background:#F2F2F4;color:#111114;font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{padding:32px 40px;display:flex;flex-direction:column;gap:20px;max-width:800px}
+header{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;border-radius:11px;background:#111114;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+h1{margin:0;font-size:24px;letter-spacing:-.01em}
+.pill{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#4A4A52;background:#E4E4E8;padding:6px 12px;border-radius:99px}
+.pill.on{color:#2C8259;background:#E3F5EC}
+.card{background:#fff;border:1px solid #EEEEF0;border-radius:20px;padding:28px;display:flex;flex-direction:column;gap:16px;max-width:720px}
+h2{margin:0;font-size:20px}
+p{margin:0;color:#4A4A52}
+ol{margin:0;padding-left:20px;font-size:14px;line-height:1.7;color:#4A4A52}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:12px;background:#111114;color:#fff;font-weight:600;font-size:14px;text-decoration:none}
+.btn:hover{background:#2B2B30}
+.foot{font-size:13px;color:#6B6B74;max-width:720px}
+@media (max-width:600px){main{padding:20px 16px}}
+</style></head>
+<body><main>
+<header><div class="logo" aria-hidden="true">O</div><h1>OPERATOR</h1>${pill}</header>
+<section class="card">${body}</section>
+<p class="foot">${foot}</p>
+</main></body></html>`;
+}
