@@ -243,6 +243,8 @@ request that runs it as the job's org. One scheduler serves every org.
   through OPERATOR's Shopify app. It returns only an org id, and only when exactly one business does; the work then
   runs as that org through `withOrg`. A privacy job redacts through `shopify_redact()`, always with the org the job
   runs as (`orgId()`), and touches only that org's rows.
+  Slice 4: the app's page inside Shopify admin (`/shopify/install` with `embedded=1`) asks the same function, also only
+  after Shopify's signature, and shows only whether the store is connected and that business's name, read as that org.
 - **Unchanged**: the Run button and Try still run inline; chains still never turn an agent on; the
   agent route now refuses `trigger=chain`, so steps run only as jobs.
 - **`npm run check:jobs`** checks the payload rules (only a chain's own fields survive), the dedupe

@@ -28,7 +28,7 @@ import { postFire } from "./claude-routine";
 import { looksLikeNotionKey } from "@/core/notion-blocks";
 import { checkNotionKey, notionServer } from "./notion-server";
 import { appRefresh, appTradeCode, checkShopifyApp, checkShopifyKey, shopifyServer } from "./shopify-server";
-import { APP_READ_SCOPES, appKey, appNeedsRefresh, dormantRefreshDue, grantedWrites, missingWrites, safeBack, scopeGapWords, scopeGaps, scopesToAsk, authorizeUrl as shopifyAuthorizeUrl, checkShopifySigned, grantProblem, validShop, type AppTokens } from "@/core/shopify-oauth-rules";
+import { APP_READ_SCOPES, appKey, appNeedsRefresh, dormantRefreshDue, CLAIM_MINUTES, grantedWrites, missingWrites, safeBack, scopeGapWords, scopeGaps, scopesToAsk, authorizeUrl as shopifyAuthorizeUrl, checkShopifySigned, grantProblem, validShop, type AppTokens } from "@/core/shopify-oauth-rules";
 import { webhookHmacOk } from "@/core/shopify-webhook-rules";
 import { checkMercuryFilesKey, mercuryFilesServer } from "./mercury-files-server";
 import { checkKlaviyoDraftsKey, klaviyoDraftsServer } from "./klaviyo-drafts-server";
@@ -954,7 +954,10 @@ export async function saveMcpKey(id: McpId, pasted: string): Promise<{ name: str
 // the "shopify" connection, in place of a pasted key. Our Shopify server gets a key made for one call.
 
 /** What the browser keeps (sealed, short-lived) between leaving for Shopify's permission page and coming back. No token. */
-interface ShopifyPending { kind: "shopify_app"; state: string; shop: string; redirectUri: string; at: number; scopes?: string[]; back?: string | null }
+interface ShopifyPending { kind: "shopify_app"; state: string; shop: string; redirectUri: string; at: number; scopes?: string[]; back?: string | null; claim?: boolean }
+/** Slice 4: a store installed from Shopify while nobody was signed in. Only its name; no token is kept until an owner connects it. */
+interface ShopifyClaim { kind: "shopify_claim"; shop: string; at: number }
+export const SHOPIFY_CLAIM_COOKIE = "cr_shopify_claim";
 export const SHOPIFY_PENDING_COOKIE = "cr_shopify_pending";
 
 /** Whether OPERATOR's Shopify app is set up here, and whether everyone sees its Connect button yet. */
@@ -971,14 +974,14 @@ export function shopifySignedShop(q: URLSearchParams): { shop: string } | { prob
  * Where to send the owner: Shopify's permission page for one store, asking for the read scopes only, or (slice 3)
  * the scopes `scopesToAsk` worked out for one store action, coming `back` to that page in OPERATOR afterwards.
  */
-export function startShopifyApp(shop: string, redirectUri: string, o: { scopes?: readonly string[]; back?: string | null } = {}): { url: string; pending: string } {
+export function startShopifyApp(shop: string, redirectUri: string, o: { scopes?: readonly string[]; back?: string | null; claim?: boolean } = {}): { url: string; pending: string } {
   if (!shopifyAppReady()) throw new Error("set SHOPIFY_APP_CLIENT_ID and SHOPIFY_APP_SECRET in Vercel (OPERATOR's Shopify app) first");
   if (!keys().current) throw new Error(VAULT_MISSING);
   if (!validShop(shop)) throw new Error("that isn't a .myshopify.com store");
   const scopes = [...(o.scopes ?? APP_READ_SCOPES)];
   const state = b64url(randomBytes(18));
   const url = shopifyAuthorizeUrl(shop, { clientId: env.shopifyAppClientId!, scopes, redirectUri, state });
-  return { url, pending: seal({ kind: "shopify_app", state, shop, redirectUri, at: Date.now(), scopes, back: safeBack(o.back) } satisfies ShopifyPending) };
+  return { url, pending: seal({ kind: "shopify_app", state, shop, redirectUri, at: Date.now(), scopes, back: safeBack(o.back), ...(o.claim ? { claim: true, scopes: [...APP_READ_SCOPES] } : {}) } satisfies ShopifyPending) };
 }
 
 /** The store connected through OPERATOR's app and the profile's write scopes Shopify granted it; null for a pasted key, a paused or no connection. */
@@ -1014,6 +1017,7 @@ export async function startShopifyScopes(tool: string, redirectUri: string, back
 export async function finishShopifyApp(sealedPending: string | undefined, q: URLSearchParams): Promise<{ shop: string; name: string; back: string | null }> {
   const p = sealedPending ? open<ShopifyPending>(sealedPending) : null;
   if (!p || p.kind !== "shopify_app" || Date.now() - p.at > PENDING_MINUTES * 60_000) throw new Error("the sign-in took too long or was started elsewhere. Start again from Connections.");
+  if (p.claim) throw new Error("this sign-in was started before anyone was signed in. Open OPERATOR from Shopify admin, Apps, to finish.");
   const signed = shopifySignedShop(q);
   if ("problem" in signed) throw new Error(signed.problem);
   if (signed.shop !== p.shop || q.get("state") !== p.state) throw new Error("the sign-in didn't match the one started here. Start again from Connections.");
@@ -1036,6 +1040,31 @@ export async function finishShopifyApp(sealedPending: string | undefined, q: URL
 }
 
 // one refresh at a time per store on this instance; a refresh rotates both tokens
+/** Whether a callback finishes a claim (an install started on Shopify with nobody signed in): read before choosing the path. */
+export const shopifyPendingIsClaim = (sealedPending: string | undefined) => !!(sealedPending && open<ShopifyPending>(sealedPending)?.claim);
+
+/**
+ * Slice 4: back from Shopify for an install with nobody signed in. Shopify's signature, our state and the store are
+ * checked; the code is NOT traded, so no token exists outside a business. Returns the sealed claim for the cookie.
+ */
+export function finishShopifyClaim(sealedPending: string | undefined, q: URLSearchParams): { shop: string; claim: string } {
+  const p = sealedPending ? open<ShopifyPending>(sealedPending) : null;
+  if (!p || p.kind !== "shopify_app" || !p.claim || Date.now() - p.at > PENDING_MINUTES * 60_000) throw new Error("the install took too long or was started elsewhere. Open OPERATOR from Shopify admin, Apps.");
+  const signed = shopifySignedShop(q);
+  if ("problem" in signed) throw new Error(signed.problem);
+  if (signed.shop !== p.shop || q.get("state") !== p.state) throw new Error("the install didn't match the one started here. Open OPERATOR from Shopify admin, Apps.");
+  return { shop: p.shop, claim: seal({ kind: "shopify_claim", shop: p.shop, at: Date.now() } satisfies ShopifyClaim) };
+}
+
+/** The store a claim cookie names, while it is fresh; null otherwise. */
+export function readShopifyClaim(sealed: string | undefined): string | null {
+  const c = sealed ? open<ShopifyClaim>(sealed) : null;
+  return c && c.kind === "shopify_claim" && validShop(c.shop) && Date.now() - c.at <= CLAIM_MINUTES * 60_000 ? c.shop : null;
+}
+
+/** The app's client id, for the page inside Shopify admin (App Bridge reads it; not a secret). */
+export const shopifyAppClientId = () => env.shopifyAppClientId ?? "";
+
 const shopifyRefreshing = new Map<string, Promise<AppTokens>>();
 
 /** The key our Shopify server gets for one call, refreshing the access token first when its hour is nearly up. */
