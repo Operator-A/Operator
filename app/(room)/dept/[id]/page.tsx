@@ -5,6 +5,7 @@ import { getApprovals, getChainOks, getChains, getCounts, getOrgSwitch, getRoste
 import { ChainsBoard } from "@/dashboard/components/chains";
 import { DEPT_TABS, TAB_LABEL, askHref, asksOpen, deptAgentIds, exportHref, deptHue, deptTab, goalHref, headAgentId, hireHref, needsByDept, settingsHref, tabHref, type DeptTab } from "@/dashboard/dept-rules";
 import { oldExport } from "@/dashboard/dept-settings-rules";
+import { fillSeatHref, readSeat } from "@/core/pack-market-view";
 import { Suspense, cache } from "react";
 import { GoalChart, GoalTile, Overview, type OverviewData } from "@/dashboard/components/overview";
 import { readingsFor } from "@/core/goal-readings";
@@ -30,13 +31,11 @@ import { ActionButton } from "@/dashboard/components/client";
 import { ApprovalCard, ChainOkCard } from "@/dashboard/components/approvalBits";
 import { okChainHref } from "@/core/chain-ok-rules";
 import { agentHref, newAgentHref } from "@/dashboard/agent-page-rules";
-import { SheetSkel, SkelPane } from "@/dashboard/components/skeletons";
+import { SkelPane } from "@/dashboard/components/skeletons";
 import { readFill } from "@/dashboard/handoff-rules";
 import { NEW_AGENT } from "@/dashboard/new-agent-rules";
 import { PackBanner } from "@/dashboard/components/packBanner";
 import { seatFits } from "@/core/pack-install-rules";
-import { FillSeatSheetFor } from "@/dashboard/components/packSheetFor";
-import { seatParentName } from "@/core/org-rules";
 import { GoalTiles } from "@/dashboard/components/goalTiles";
 import { approvalsHistoryHref } from "@/dashboard/company-rules";
 import { WidgetGrid } from "@/dashboard/components/widgetGrid";
@@ -60,9 +59,6 @@ const GEAR = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke=
 // Ask button (overview slice 1). Every count and number on it is worked out in code.
 
 const NO_ORG = "The org chart tables aren’t up to date: apply the org chart migrations.";
-/** Fill an open seat from a pack (packs slice 3): the Agents tab with the sheet open, so back closes it. */
-const fillHref = (deptId: string, seatId: string) => `${tabHref(deptId, "agents")}&fill=${encodeURIComponent(seatId)}`;
-const parentName = (chart: NonNullable<Roster["chart"]>, seatId: string, byId: Roster["byId"]) => seatParentName(chart, seatId, (a) => byId[a]?.name);
 const s = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const ASK = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /></svg>;
 const PLUS = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
@@ -80,6 +76,9 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
   if (sp.settings != null) redirect(settingsHref(id, deptTab(sp.tab)));
   const exp = oldExport(sp.export);
   if (exp) redirect(exportHref(id, exp.agent));
+  // and so has Fill from a pack, on the Packs pages (slice 5)
+  const fillSeat = readSeat(sp.fill);
+  if (fillSeat) redirect(fillSeatHref(fillSeat, typeof sp.pack === "string" && /^[a-z0-9-]{1,40}$/.test(sp.pack) ? sp.pack : null));
   const chart = roster.chart;
   if (!chart) return <div className="card"><span className="sub">{NO_ORG}</span></div>;
   const index = chart.departments.findIndex((d) => d.id === id);
@@ -122,7 +121,6 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
         </div>
       </div>
       <Link href={askHref(id, tab)} className="dp-askfab" aria-label={head ? `Ask ${head.name}` : `Ask about ${dept.name}`}>{ASK}</Link>
-      {typeof sp.fill === "string" && !sp.agent && me.role === "owner" && <Suspense key={sp.fill} fallback={<SheetSkel />}><FillSeatSheetFor chart={chart} seatId={sp.fill} head={parentName(chart, sp.fill, roster.byId)} closeHref={tabHref(id, tab)} pack={typeof sp.pack === "string" ? sp.pack.slice(0, 40) : undefined} /></Suspense>}
     </div>
   );
 }
@@ -329,7 +327,7 @@ async function Agents({ id, name, roster, counts, tz, orgOn, owner }: P) {
         {open.map((x) => (
           <div key={x.id} className="pk-open"><span className="t"><b>{x.title} is open.</b>{x.sub ? ` ${x.sub}` : ""}</span>
             <Link href={hireHref(id, x)} className="dp-btn">Ask {headName} to hire</Link>
-            {owner && agentPacks.some((p) => seatFits(p, x)) && <Link href={fillHref(id, x.id)} scroll={false} className="dp-btn dark">Fill from a pack</Link>}</div>
+            {owner && agentPacks.some((p) => seatFits(p, x)) && <Link href={fillSeatHref(x.id)} className="dp-btn dark">Fill from a pack</Link>}</div>
         ))}
         {!ids.length && !open.length && <span className="dp-note">No agents in {name} yet. Ask {headName} in the chat to hire one{owner ? ", or press New agent to build one yourself" : ""}.</span>}
       </div>

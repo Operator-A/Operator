@@ -83,7 +83,7 @@ export function marketCards(o: { depts: readonly DepartmentPack[]; agents: reado
     return {
       id: p.id, kind: "department", name: p.name, about: p.about, letter: c.letter, hue: c.hue, tags: [...mineTags(p.id), ...c.tags.filter((t) => !/ · v\d+$/.test(t.text))],
       tiles: c.conns.map((x) => x.tile), cost: deptCost(p, o.cost), version: p.version, ...from(p.id),
-      words: words(p.name, p.about, ...p.agents.map((a) => `${a.name} ${a.role}`), ...p.seats.map((x) => x.title)),
+      words: words(p.name, p.about, ...p.agents.map((a) => `${a.name} ${a.role}`), ...p.seats.map((x) => x.title)), can: [],
     };
   });
   const agent = o.agents.map((p): MarketCard => {
@@ -93,7 +93,7 @@ export function marketCards(o: { depts: readonly DepartmentPack[]; agents: reado
       id: p.id, kind: "agent", name: p.name, about: p.about, letter: c.letter, hue: c.hue,
       tags: [...mineTags(p.id), { text: fits ? `Fits ${s(fits, "open seat")}` : "No open seat fits yet", tone: "" }, ...c.tags.slice(1).filter((t) => !/ · v\d+$/.test(t.text))],
       tiles: c.conns.map((x) => x.tile), version: p.version, ...from(p.id),
-      cost: agentCost(p, o.cost), words: words(p.name, p.about, p.agent.name, p.agent.role, p.seat?.title),
+      cost: agentCost(p, o.cost), words: words(p.name, p.about, p.agent.name, p.agent.role, p.seat?.title), can: c.suggests.map((x) => x.label),
     };
   });
   return [...dept, ...agent];
@@ -148,7 +148,7 @@ export interface DeptPage {
 }
 export interface AgentPage {
   kind: "agent"; own: OwnPage | null; comm: CommPage | null; id: string; name: string; about: string; letter: string; hue: string; version: number; author: string; license: string;
-  agent: PageAgent; suggests: string[]; conns: Conn[]; cost: PackCost;
+  agent: PageAgent; suggests: { id: string; label: string }[]; conns: Conn[]; cost: PackCost;
   fits: { seatId: string; title: string; dept: string; deptId: string; head: string | null }[];
   cant: string | null;
 }
@@ -194,7 +194,7 @@ export function agentPage(p: AgentPack, o: { connected: ReadonlySet<ToolTileId>;
   return {
     kind: "agent", own: ownPage(p, o.mine), comm: commPage(p, o.comm), id: p.id, name: p.name, about: p.about, letter: c.letter, hue: c.hue, version: p.version, author: p.author, license: p.license,
     agent: { name: p.agent.name, role: p.agent.role, sub: `${modelLabel(sp.model ?? p.agent.model)}${sp.effort ? `, ${sp.effort} effort` : ""} · at most $${p.agent.daily_budget_usd.toFixed(2)} a day · reads ${s(readTools(tools).length, "tool")} · ${c.starts ? `${c.starts}, starts off` : "runs by hand"}` },
-    suggests: c.suggests.map((x) => x.label), conns: c.conns, cost: agentCost(p, o.cost),
+    suggests: c.suggests, conns: c.conns, cost: agentCost(p, o.cost),
     fits: o.seats.filter((x) => x.holder === "open" && x.departmentId != null && seatFits(p, x)).map((x) => ({ seatId: x.id, title: x.title, dept: o.deptName(x.departmentId!), deptId: x.departmentId!, head: o.head(x.id) })),
     cant: c.problems.length ? `This pack can’t be added: ${c.problems.join("; ")}.` : null,
   };
@@ -205,7 +205,7 @@ export function readFilter(sp: { kind?: string; tool?: string; q?: string; from?
   return {
     from: sp.from === "builtin" || sp.from === "community" || sp.from === "yours" ? sp.from : "all",
     q: typeof sp.q === "string" ? sp.q.slice(0, 80) : "",
-    kind: sp.kind === "department" || sp.kind === "agent" || sp.kind === "task" ? sp.kind : "all",
+    kind: sp.kind === "department" || sp.kind === "dept" ? "department" : sp.kind === "agent" || sp.kind === "task" ? sp.kind : "all",
     tile: typeof sp.tool === "string" && tiles.includes(sp.tool) ? sp.tool : null,
   };
 }

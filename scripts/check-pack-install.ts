@@ -205,15 +205,16 @@ ok(/table === "agents" && \/pack\//.test(inst), "before that migration, installs
   eq(a.starts, "Mondays at 8:00 AM", "and when it would run");
 }
 
-// ---- the screens: Add a department opens the sheet, Avery first; open seats offer Fill from a pack to the owner
-const company = read("app/(room)/page.tsx"), deptPage = read("app/(room)/dept/[id]/page.tsx"), sheet = read("dashboard/components/packSheet.tsx");
-ok(/sp\.add === "dept"/.test(company) && /<AddDeptSheetFor /.test(company), "the Company page opens the Add a department sheet");
-ok(sheet.indexOf("Design one with Avery") < sheet.indexOf(">Start from a pack<"), "Avery stays the first choice");
-ok(/DEPT_PACKS\.filter\(\(p\) => p\.id !== SETUP_TEMPLATE\)/.test(read("dashboard/components/packSheetFor.tsx")), "the Chief of Staff setup installs isn't offered");
-ok(/owner && agentPacks\.some\(\(p\) => seatFits\(p, x\)\)/.test(deptPage), "Fill from a pack shows only to the owner, on a seat a pack fits (built in or its own)");
+// ---- the screens ("Pages instead of drawers" slice 5): Add a department is the Packs page, the chief of staff first;
+// open seats offer Fill from a pack to the owner, on the Packs page and the pack's page
+const company = read("app/(room)/page.tsx"), deptPage = read("app/(room)/dept/[id]/page.tsx"), market = read("dashboard/components/packMarket.tsx");
+ok(/if \(sp\.add === "dept"\) redirect\(addDeptHref\(\)\)/.test(company), "an old Add a department link opens the Packs page");
+ok(market.indexOf("Design one with your chief of staff</b>") < market.indexOf("{shown.map("), "the chief of staff stays the first choice");
+ok(/const LISTED = DEPT_PACKS\.filter\(\(p\) => p\.id !== SETUP_TEMPLATE\)/.test(read("dashboard/packMarket.ts")), "the Chief of Staff setup installs isn't offered");
+ok(/owner && agentPacks\.some\(\(p\) => seatFits\(p, x\)\)/.test(deptPage) && /fillSeatHref\(x\.id\)/.test(deptPage), "Fill from a pack shows only to the owner, on a seat a pack fits (built in or its own)");
 ok(/fromPack && <Suspense fallback=\{null\}><PackBanner /.test(deptPage), "a department from a pack streams in its banner");
-ok(/Can do \(all start off\)/.test(sheet) && /useState<string\[\]>\(\[\]\)/.test(sheet), "suggested actions start off");
-ok(!/router\.refresh/.test(sheet), "no refresh after an install");
+ok(/Can do \(all start off\)/.test(market) && /useState<string\[\]>\(\[\]\)/.test(market), "suggested actions start off");
+ok(!/router\.refresh/.test(market), "no refresh after an install");
 
 // ---- a newer version: what changed in code, drafts beside what runs, the business's own bits kept
 eq(readTag("store-analytics@2"), { id: "store-analytics", version: 2 }, "a pack tag reads back");
@@ -314,7 +315,7 @@ ok(/async function listPacks/.test(mcp) && !/installDepartmentPack|installAgentP
   ok(/href: "\/packs"/.test(layout), "Packs is in the menu");
   const page = read("app/(room)/packs/[id]/page.tsx");
   ok(/installDeptPack/.test(page) && /atLeast\(me\.role, "owner"\)/.test(page), "a pack's page adds through the owner-only action, and shows Add to the owner only");
-  ok(/packsHref\(\)/.test(read("dashboard/components/packSheet.tsx")), "the Add a department sheet links to every pack");
+  ok(/addDeptHref\(\)/.test(read("app/(room)/layout.tsx")), "the menu's Add a department opens the Packs page");
   ok(!/add=dept&pack/.test(read("core/operator-mcp.ts")) && /packHref\(p\.id\)/.test(read("core/operator-mcp.ts")), "list_packs links open a pack's page");
   ok(!/sp\.pack/.test(read("app/(room)/page.tsx")), "the sheet's old deep link is gone");
 }

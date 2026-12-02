@@ -177,10 +177,11 @@ chain version says which packs it came from (`created_by` `pack:<ids>`).
 Decided 2026-11-28 (packs slice 3, approved mockup). Only the owner installs, and everything a pack adds starts
 switched off, as at setup.
 
-- **A department pack.** The sidebar's and Company page's Add a department opens a sheet (`/?add=dept`): Avery's
-  interview first, then each built-in department pack but the Chief of Staff, its card saying what it adds and which
+- **A department pack.** The sidebar's and Company page's Add a department opens the Packs page on Departments
+  (`/packs?kind=department`; a sheet until "Pages instead of drawers" slice 5, docs/department-pages.md): the chief of
+  staff's interview first, then each department pack but the Chief of Staff setup, its card saying what it adds and which
   connections it reads, checked against the business's (`core/pack-card-rules.ts`). A connection the pack's
-  first playbook steps need is "not connected" when missing, any other is "optional". Next shows what it adds; Add
+  first playbook steps need is "not connected" when missing, any other is "optional". Its page shows what it adds; Add
   installs it (`dashboard/packActions.ts` `installDeptPack`, `core/pack-install.ts` `installDepartmentPack`).
 - **New ids.** A pack's ids are names inside the file (`core/pack-install-rules.ts` `livePlan`). A department whose
   id or name is taken gets the same number on both ("store_analytics_2", "Store analytics 2"), so installing a pack
@@ -197,8 +198,9 @@ switched off, as at setup.
   playbook, try each agent and put it on duty, turn on each chain, each a link to the screen that does it. It is
   worked out from the rows on every visit (`packSetup`), never stored, and goes away once all are done.
 - **An agent pack.** On a department's Agents tab, an open seat whose title or line holds one of an agent pack's
-  `seat.matches` words shows Fill from a pack to the owner (`?fill=<seat>`). The sheet lists the packs that fit; the
-  pack's `suggests` are Can do toggles that start off. Add puts the agent in that seat off duty with its spec as
+  `seat.matches` words shows Fill from a pack to the owner (`/packs?kind=agent&seat=<seat>`, `fillSeatHref`). The Packs
+  page lists only the packs that fit, each saying what it reads and can ask to do; the pack's page with `?seat=` is the
+  confirm, where the pack's `suggests` are Can do toggles that start off. Add puts the agent in that seat off duty with its spec as
   version 1 and its playbook proposed, with only the actions the owner turned on and the pack suggests
   (`seatPlan`, as a hire card does), and its `starts` as its own chain, off (`seatFlow`).
 
@@ -251,19 +253,18 @@ Each card opens the pack's page at `/packs/<id>`:
 
 - A department pack's page shows its agents (model, daily budget, how many tools they read, that they ask for no
   actions), open seats, its Overview layout drawn small, chains (which start off), goals, the connections it reads and
-  a monthly estimate. It is the confirm step: the owner's **Add** is the same action as the Add a department sheet
-  (`installDeptPack`) and lands on the new department with its setup banner. A department the business already has
+  a monthly estimate. It is the confirm step: the owner's **Add** (`installDeptPack`) and lands on the new department with its setup banner. A department the business already has
   says what a second one would be called; one whose second copy the gateway refuses (Finance, Prospecting: actions
   named by agent id) says why and has no Add button.
 - An agent pack's page shows the agent, the actions it can ask for (all start off), its connections, the estimate and
-  the open seats it fits. **Fill** opens that seat's Fill sheet with the pack picked (`&pack=<id>`).
+  the open seats it fits. **Fill** opens the same page with that seat (`?seat=<seat>`): the Can do toggles, all off,
+  and Add, which puts the agent in the seat and opens its page.
 
 The monthly estimate is the hire card's (`dashboard/cost.ts`): each agent's model, effort, tools and limits, at the
 runs a month its pack's scheduled chains give it (an agent pack's suggested schedule), with no real runs yet. Nothing
 costs anything while it's off. People who aren't the owner can browse but see no Add or Fill.
 
-The Add a department sheet keeps its quick list and links to the page (**See every pack**); the Fill sheet links to the
-agent packs. `list_packs` links open a pack's page.
+`list_packs` links open a pack's page, and its seat links open that page with the seat.
 
 ## Uploading and exporting packs
 
@@ -272,8 +273,9 @@ files someone gave the owner, and departments or agents the owner exported. They
 `org_packs` (`supabase/migrations/20270116090000_org_packs.sql`, one row per pack id, `org_rows` policy), read and
 written only through `core/org-packs.ts`. No other business sees them.
 
-**Upload.** The owner's **Upload a pack** on the Packs page opens a sheet (`?upload`): choose a `.json` file or paste
-one, at most 200 KB. It's checked as it comes in by the same code as the built-in packs (`packProblems`,
+**Upload.** The last tile of the owner's Packs grid is **Add from a file** (a sheet at `?upload` until "Pages instead
+of drawers" slice 5): drop or choose a `.json` file, or paste one, at most 200 KB. A preview across the grid shows
+what it adds (`packPreview`, as on the Export page) before anything is kept. It's checked as it comes in by the same code as the built-in packs (`packProblems`,
 `crewProblems` or `agentPackProblems`, so `readSpec` and `layoutProblems` too), plus what only an upload needs
 (`core/pack-upload-rules.ts`):
 

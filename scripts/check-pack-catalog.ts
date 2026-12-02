@@ -156,7 +156,7 @@ eq(catalogFileHref("review-replies"), "https://github.com/Operator-A/packs/blob/
   eq((inst.match(/await keepCommunityCopy\(/g) ?? []).length, 3, "adding a department, filling a seat, or taking a newer version keeps a copy");
   ok(/source in \('upload', 'export', 'community'\)/.test(read("supabase/migrations/20270117090000_org_packs_community.sql")), "org_packs keeps community copies");
   const mk = read("dashboard/packMarket.ts");
-  ok(/export async function agentPacksHere/.test(mk) && /agentPacksHere\(\)/.test(read("dashboard/components/packSheetFor.tsx")) && /agentPacksHere\(\)/.test(read("app/(room)/dept/[id]/page.tsx")), "a seat can be filled from a community agent pack");
+  ok(/export async function agentPacksHere/.test(mk) && /\.\.\.commP\.filter\(isAgent\)\]\.filter\(\(p\) => seatFits\(p, open\)\)/.test(mk) && /agentPacksHere\(\)/.test(read("app/(room)/dept/[id]/page.tsx")), "a seat can be filled from a community agent pack");
   const pg = read("app/(room)/packs/page.tsx") + read("dashboard/components/packMarket.tsx");
   ok(/down=\{data\.catalog === "down"\}/.test(pg) && /couldn’t be read from GitHub just now/.test(pg), "an unreachable catalog is one line; the rest still shows");
   const sheet = read("dashboard/components/exportPage.tsx");

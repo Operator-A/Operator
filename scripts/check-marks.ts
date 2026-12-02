@@ -151,7 +151,7 @@ import("../dashboard/marks").then(({ connMarks, makerMarks, markOfConn, startMar
     assert.match(read("dashboard/components/packMarket.tsx"), /pm-uses/, "pack cards show a Uses row");
     assert.doesNotMatch(read("dashboard/components/packMarket.tsx").replace(/import type[^\n]*\n/g, ""), /connection-marks"/, "packMarket takes marks as data");
     assert.match(read("core/pack-card-rules.ts"), /mark: t\.mcp \? markOfServer\(t\.mcp\) : null/, "a pack's tools carry their marks");
-    for (const f of ["dashboard/components/packSheet.tsx", "app/(room)/packs/[id]/page.tsx"]) assert.match(read(f), /<Mark m=\{c\.mark\}/, `${f}: pack tools show their marks`);
+    for (const f of ["app/(room)/packs/[id]/page.tsx"]) assert.match(read(f), /<Mark m=\{c\.mark\}/, `${f}: pack tools show their marks`);
     for (const f of ["dashboard/components/goalTiles.tsx", "app/(room)/goals/[id]/page.tsx"]) assert.match(read(f), /<Mark m=\{[gv]\.source\}/, `${f}: a goal shows where its number comes from`);
     assert.match(read("dashboard/components/setupCheck.tsx"), /<Mark m=\{mark\}/, "the setup check card shows its tool's mark");
     assert.doesNotMatch(read("dashboard/components/setupCheck.tsx").replace(/import type[^\n]*\n/g, ""), /connection-marks"/, "setupCheck takes its mark as data");

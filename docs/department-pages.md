@@ -593,3 +593,33 @@ Tests: `npm run check:dept-settings` (addresses, sentences, the Export preview, 
 owner only, rows that save on their own, old links redirect, the sheets gone), `npm run check:dept`, `npm run
 check:pack-upload` and `npm run check:pack-catalog` (moved to the pages), `npm run check:no-drawers` (one drawer fewer)
 and `npm run check:speed` (loading frames).
+
+### Slice 5: Add a department, Fill a seat and Add from a file on the Packs pages
+
+- **Addresses.** Add a department is `/packs?kind=department` (`addDeptHref`; `?kind=dept` reads the same), from the
+  menu and the Company page. Fill from a pack on an open seat is `/packs?kind=agent&seat=<seat>`, and a pack's page
+  with that seat is `/packs/<id>?seat=<seat>` (`fillSeatHref`, `readSeat` in `core/pack-market-view.ts`). Old
+  `/?add=dept`, `/dept/<id>?fill=<seat>[&pack=]` and `/packs?upload` links redirect.
+- **The Packs page, built for a page** as in the mockup: the title follows the kind showing (Packs, Add a department,
+  Add an agent, Add a task, `packsHead`), with the kind tabs beside it; search and the From and Works with filters
+  below. Cards show the tools a pack reads, its name, what it does and its tags. Departments starts with the chief of
+  staff's dark card, Design one with your chief of staff, which opens their Ask page with the words typed in.
+- **Fill a seat.** With `?seat=` (the owner's, an open seat in a department) a strip names the seat, its department
+  and who it reports to, with Cancel back to the Agents tab, and only the agent packs that fit it show (worked out
+  with the cards in `marketData`, one round), each saying what it can ask to do. A card opens the pack's page with the
+  seat, whose side is the confirm: the Can do toggles, all off, and Add (`installSeatPack`), which opens the new
+  agent's page.
+- **Add from a file** is the grid's last tile, for the owner. Dropping or choosing a file, or pasting one, checks it
+  on the server (`uploadPack` without save) and opens a preview across the grid: the checked lines and what it adds
+  (`PackHolds`, the Export page's preview), with Save to your packs, which keeps it and opens its page, where Add is.
+  Nothing is added to the business from the tile.
+- **Same actions as before.** `installDeptPack`, `installSeatPack` and `uploadPack`, each owner only, checked first.
+- **Deletes.** `dashboard/components/packSheet.tsx` (AddDeptSheet, FillSeatSheet, Shell, useSheet),
+  `packSheetFor.tsx`, the `UploadSheet` in `packFiles.tsx`, `SheetSkel` (nothing used it any more), the `?add`, `?fill`
+  and `?upload` sheets, the Upload a pack button, and the `.ag.pk`, `.pk-choice`, `.pk-all`, `.pm-seg`, `.pm-top`,
+  `.pf-drop` and `.pf-h` CSS.
+
+Tests: `npm run check:packs-add` (addresses, titles, what an agent card can ask to do, old links redirect, the grid's
+order, the file preview before anything is kept, filling only a seat the pack fits, toggles that start off, the
+sheets gone), `npm run check:pack-install`, `npm run check:pack-upload`, `npm run check:pack-catalog`, `npm run
+check:marks` and `npm run check:dept` (moved to the pages), and `npm run check:no-drawers` (one drawer left).

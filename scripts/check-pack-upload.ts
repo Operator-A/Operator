@@ -240,7 +240,7 @@ function liveFinance(): LiveDeptExport {
   ok(/"org_packs"/.test(read("core/tenancy.ts")), "and is a tenant table");
   const page = read("app/(room)/packs/[id]/page.tsx");
   ok(/Nobody reviewed this pack/.test(page) && /What each agent is told, in full/.test(page) && /Written by the pack’s author/.test(page), "an own pack's page warns and shows every instruction as the author's words");
-  ok(/owner && sp\.upload != null && <UploadSheet/.test(read("app/(room)/packs/page.tsx")), "only the owner gets the upload sheet");
+  ok(/const file = owner && !seat;/.test(read("dashboard/components/packMarket.tsx")) && /owner=\{owner\} upload=\{uploadPack\}/.test(read("app/(room)/packs/page.tsx")), "only the owner gets Add from a file");
   ok(/if \(me\.role !== "owner"\) redirect\(/.test(read("app/(room)/dept/[id]/export/page.tsx")), "only the owner gets the Export page");
   ok(!/router\.refresh\(\)/.test(read("dashboard/components/packFiles.tsx") + read("dashboard/components/exportPage.tsx")), "no router.refresh");
   ok(DEPT_PACKS.length > 0, "built-in packs are still there");
