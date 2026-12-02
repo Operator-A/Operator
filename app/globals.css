@@ -2584,3 +2584,68 @@ details > summary.bb-h3 { cursor: pointer; }
   .xpg-cols { grid-template-columns: minmax(0, 1fr); }
   .xpg-prev { position: static; }
 }
+
+/* Shopify Billing screens (one-click Shopify connect slice 5b, docs/shopify-connect.md), ported from the approved mockup:
+   the onboarding look (.wg: lavender, peach and mint light behind frosted glass, black pill buttons), light only like setup.
+   .sb-page is a whole page (make your account, the approve step); .sb-section is Settings > Billing for a Shopify-billed business. */
+.sb-page, .sb-section { --ink: #14141A; --ink2: #4A4A55; --mut: #5F5F6B; color-scheme: light; color: var(--ink); position: relative; }
+.sb-page { min-height: 100vh; box-sizing: border-box; background: #F4F4F8; overflow: clip; display: flex; align-items: center; justify-content: center; padding: 40px 16px; }
+.sb-section { display: flex; flex-direction: column; gap: 18px; isolation: isolate; overflow-x: clip; }
+.sb-light { position: absolute; border-radius: 999px; filter: blur(90px); pointer-events: none; z-index: -1; }
+.sb-page .sb-light { z-index: 0; }
+.sb-light.b0 { width: 520px; height: 520px; background: #AEB8FF; opacity: .55; top: -120px; left: -80px; }
+.sb-light.b1 { width: 460px; height: 460px; background: #FFC9B8; opacity: .55; bottom: -140px; right: -60px; }
+.sb-light.b2 { width: 380px; height: 380px; background: #BFEFDD; opacity: .4; top: 40%; left: 55%; }
+.sb-section .sb-light.b0 { width: 420px; height: 420px; top: -140px; left: -120px; }
+.sb-section .sb-light.b1 { width: 380px; height: 380px; bottom: -160px; right: -120px; }
+.sb-section .sb-light.b2 { width: 300px; height: 300px; }
+.sb-card { position: relative; box-sizing: border-box; background: rgba(255, 255, 255, .68); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, .95); box-shadow: 0 10px 40px rgba(20, 20, 26, .06); border-radius: 22px; padding: 24px 26px; display: flex; flex-direction: column; gap: 12px; }
+.sb-card.warn { border-color: rgba(242, 107, 78, .35); } .sb-card.bad { border-color: rgba(196, 38, 43, .3); } .sb-card.dim { opacity: .6; }
+.sb-page .sb-card { width: 460px; max-width: 100%; border-radius: 24px; padding: 32px 36px; gap: 16px; }
+.sb-card h1 { margin: 0; font-size: 24px; line-height: 1.15; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.sb-card h2 { margin: 0; font-size: 17px; letter-spacing: -0.01em; }
+.sb-head { display: flex; flex-direction: column; gap: 6px; }
+.sb-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.sb-lede { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink2); }
+.sb-note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--mut); }
+.sb-note a, .sb-later { color: var(--ink); }
+.sb-later { align-self: center; font-size: 13.5px; color: var(--ink2); background: none; border: 0; padding: 0; font: inherit; text-decoration: underline; cursor: pointer; }
+.sb-problem { margin: 0; font-size: 13px; color: #B4232A; }
+.sb-ok { margin: 0; font-size: 13px; color: #1F7A54; }
+.sb-marks { display: flex; align-items: center; gap: 12px; color: var(--mut); }
+.sb-o { width: 40px; height: 40px; border-radius: 12px; background: #14141A; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 17px; }
+.sb-store { width: 40px; height: 40px; border-radius: 12px; background: rgba(47, 158, 110, .12); color: #1F7A54; display: flex; align-items: center; justify-content: center; }
+.sb-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink2); }
+.sb-field input { height: 44px; border: 1px solid rgba(20, 20, 26, .09); border-radius: 999px; padding: 0 18px; background: rgba(255, 255, 255, .85); font: inherit; font-size: 15px; color: var(--ink); min-width: 0; }
+.sb-form { display: flex; flex-direction: column; gap: 16px; }
+.sb-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: 0; border-radius: 999px; padding: 0 20px; font: inherit; font-weight: 600; font-size: 14px;
+  background: #14141A; color: #fff; cursor: pointer; text-decoration: none; }
+.sb-btn:hover { color: #fff; text-decoration: none; } .sb-btn:disabled { opacity: .45; cursor: default; }
+.sb-page .sb-btn { min-height: 48px; font-size: 15px; width: 100%; }
+.sb-btn2 { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: 1px solid rgba(20, 20, 26, .15); border-radius: 999px; padding: 0 18px;
+  font: inherit; font-weight: 600; font-size: 14px; background: #fff; color: var(--ink); cursor: pointer; text-decoration: none; }
+.sb-btn2:hover { color: var(--ink); text-decoration: none; }
+.sb-btns { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.sb-btns form { display: contents; }
+.sb-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 3px 10px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.sb-chip.mint { background: rgba(47, 158, 110, .12); color: #1F7A54; } .sb-chip.amber { background: rgba(242, 107, 78, .12); color: #8A4B12; }
+.sb-chip.red { background: rgba(196, 38, 43, .1); color: #B4232A; } .sb-chip.gray { background: rgba(20, 20, 26, .06); color: var(--mut); }
+.sb-rows { display: flex; flex-direction: column; }
+.sb-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid rgba(20, 20, 26, .07); font-size: 14px; }
+.sb-row:first-child { border-top: 0; }
+.sb-row > span:first-child { color: var(--ink2); }
+.sb-row > span:last-child { font-weight: 500; text-align: right; display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.sb-row .bag { color: #1F7A54; flex: none; }
+.sb-box { background: rgba(255, 255, 255, .6); border: 1px solid rgba(20, 20, 26, .07); border-radius: 16px; padding: 4px 16px; }
+.sb-ledger { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; font-size: 13px; border-top: 1px solid rgba(20, 20, 26, .07); }
+.sb-ledger span:first-child span { color: var(--mut); }
+@media (max-width: 640px) {
+  .sb-card { padding: 20px 18px; }
+  .sb-page .sb-card { padding: 28px 22px; }
+  .sb-row { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .sb-row > span:last-child { text-align: left; }
+  .sb-packs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sb-packs .sb-btn2 { padding: 0; width: 100%; }
+  .sb-section .sb-btns > a.sb-btn2 { width: 100%; }
+}

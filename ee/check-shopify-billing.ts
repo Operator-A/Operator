@@ -2,7 +2,9 @@
 // OPERATOR's own Shopify Billing (one-click Shopify connect slice 5a, docs/shopify-connect.md): the plan as Shopify's
 // line items, trial days left, the seat charge and its cap, Shopify's status as ours, credit packs from one-time
 // purchases, when the billing job is due, and static checks that the billing path is pinned (one file of documents,
-// one caller) and that a Stripe-billed business is never moved to Shopify.
+// one caller) and that a Stripe-billed business is never moved to Shopify. Slice 5b: the no-code sign-up from a Shopify
+// claim (only with a claim, one business per store, made billed through Shopify), which Billing card each business sees,
+// the approve step after connecting, and the return from Shopify's page.
 // Run: npm run check:shopify-billing. No network, no database. In ee/, since it tests the paid layer (check:open-core).
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -16,7 +18,8 @@ import { PLAN } from "./plan-rules";
 import {
   SEAT_CAP_USD, billedBy, billingDue, confirmationOk, endsPlan, ourShopifyStatus, packFromPurchase, packVars, pickSubscription,
   readBillingJob, rowFromShopify, seatChargeUsd, seatKey, seatWords, subTrialEnd, subscribeVars, trialDaysLeft, usageLineId, userErrorWords,
-  type ShopifySubscription,
+  CLAIM_NOTE, adminBillingUrl, cardState, checkShopifySignup, claimCodeKey, nameFromShop, needsApproval, packsOpen, peopleWords,
+  type CardRow, type ShopifySubscription,
 } from "./shopify-billing-rules";
 
 const DAY = 86_400_000;
@@ -195,7 +198,7 @@ assert.match(fn, /scrubSecrets\(/, "errors carry no token");
 assert.ok(JOB_KINDS.includes("shopify_billing"));
 assert.ok((SLOTS as readonly string[]).includes("shopifyBilling"));
 assert.match(read("core/extensions/none.ts"), /shopifyBilling: null/, "the open edition bills nobody");
-assert.match(read("ee/index.ts"), /shopifyBilling: shopifyBillingSlot/);
+assert.match(read("ee/index.ts"), /shopifyBilling: \{ \.\.\.shopifyBillingSlot, Signup: ShopifySignupPage, Approve: ShopifyApprovePage \}/);
 const route = read("app/api/shopify/webhooks/route.ts");
 assert.ok(route.indexOf("shopifyWebhookSigned(raw") < route.indexOf("shopifyBillingEvent(w)") && route.indexOf("withOrg(org") < route.indexOf("shopifyBillingEvent(w)"), "billing webhooks run after the signature, as the store's business");
 assert.match(read("app/api/jobs/[id]/route.ts"), /job\.kind === "shopify_billing"[\s\S]*shopifyBillingJob\(job\.payload\)/);
@@ -205,8 +208,14 @@ assert.match(ee, /if \(!readBillingJob\(payload\)\)/, "the job reads its payload
 assert.match(ee, /endsPlan\(e\.status\) && r\.status !== "canceled"/, "a signed status alone only ends this business's own plan");
 assert.match(ee, /e\.id === r\.shopify_subscription_id/);
 assert.ok(!/upsert|insert\(\{ org_id/.test(ee.replace(/ee_credit_ledger"\)\.insert/, "")), "the Shopify path never makes a billing row: only sign-up does");
-// a Stripe-billed business is never moved to Shopify: nothing on any path writes billed_by "shopify" yet (slice 5b sets it once, at sign-up from a claim)
-assert.deepEqual(users(/billed_by:\s*"shopify"/), [], "no code moves a business to Shopify billing");
+// a Stripe-billed business is never moved to Shopify: billed_by "shopify" is written only once, when a claim makes a new business
+assert.deepEqual(users(/billed_by:\s*"shopify"/), ["ee/signup.ts"], "only sign-up from a Shopify claim bills through Shopify");
+{
+  const su = read("ee/signup.ts");
+  const fn = su.slice(su.indexOf("export async function signUpShopifyBusiness"));
+  assert.ok(fn.includes('billed_by: "shopify"') && fn.indexOf("newOrg(") < fn.indexOf('billed_by: "shopify"'), "set on the new business's first row, never on an existing one");
+  assert.ok(!su.slice(0, su.indexOf("export async function signUpShopifyBusiness")).includes('billed_by'), "the code sign-up stays on Stripe");
+}
 const stripe = read("ee/billing.ts");
 assert.match(stripe, /if \(shopifyHolds\(r\)\) throw/, "Stripe Checkout refuses a business that pays through Shopify");
 assert.match(stripe, /if \(shopifyHolds\(prev\)\) return/, "Stripe's webhook never writes over a Shopify-billed business");
@@ -219,5 +228,99 @@ assert.match(mig, /'shopify_privacy', 'shopify_billing'/);
 assert.ok(!/drop (table|column)|delete from|truncate/i.test(mig), "additive: nothing dropped or deleted");
 assert.match(read("CLAUDE.md"), /hosted edition's own Shopify Billing/, "the hard rules name OPERATOR's own Shopify Billing");
 assert.match(read("docs/shopify-connect.md"), /Shopify Billing/);
+
+// ---- slice 5b: sign-up from a Shopify claim, with no code
+assert.deepEqual(checkShopifySignup({ business: "  Harbor   Candles ", ownerName: "Sam", email: "Sam@Example.com " }), { ok: { business: "Harbor Candles", ownerName: "Sam", email: "sam@example.com" } });
+assert.ok("problem" in checkShopifySignup({ business: "", ownerName: "Sam", email: "sam@example.com" }));
+assert.ok("problem" in checkShopifySignup({ business: "B", ownerName: "", email: "sam@example.com" }));
+assert.ok("problem" in checkShopifySignup({ business: "B", ownerName: "Sam", email: "not an email" }));
+assert.ok("problem" in checkShopifySignup({ business: "x".repeat(121), ownerName: "Sam", email: "sam@example.com" }));
+assert.ok(!("code" in (checkShopifySignup({ business: "B", ownerName: "S", email: "s@e.co", code: "AAAA" }) as { ok: object }).ok), "no code field at all");
+assert.equal(claimCodeKey("Harbor-Candles.myshopify.com"), "shopify:harbor-candles.myshopify.com", "one key per store, whatever its case");
+assert.equal(nameFromShop(SHOP), "Harbor Candles");
+assert.equal(nameFromShop("a1--b.myshopify.com"), "A1 B");
+{
+  const su = read("ee/signup.ts");
+  const fn = su.slice(su.indexOf("export async function signUpShopifyBusiness"));
+  assert.match(fn, /if \(!validShop\(f\.shop\)\) throw/, "only a store's name");
+  assert.ok(fn.indexOf("codeHash(claimCodeKey(f.shop))") < fn.indexOf("newOrg("), "the store's one-time code is used before the business is made");
+  assert.match(fn, /already has an OPERATOR business/, "a second business from the same store is refused (code_hash is unique)");
+  assert.match(fn, /note: CLAIM_NOTE/);
+  assert.equal(CLAIM_NOTE.length <= 120, true);
+  const act = read("ee/signup-actions.ts");
+  const a = act.slice(act.indexOf("export async function signUpFromShopify"));
+  assert.ok(a.indexOf("readShopifyClaim(") < a.indexOf("signUpShopifyBusiness("), "the claim is read first; no claim, no business");
+  assert.match(a, /if \(!shop\) redirect\("\/shopify\/claim"\)/);
+  assert.ok(!/form\.get\("shop"\)/.test(a) && /signUpShopifyBusiness\(\{ \.\.\.ok, shop: shop! \}\)/.test(a), "the store comes from the sealed claim, never from the form");
+  assert.match(a, /link\.set\("next", "\/shopify\/claim"\)/, "the sign-in link comes back to the claim, which connects the store");
+  const page = read("app/shopify/signup/page.tsx");
+  assert.match(page, /readShopifyClaim\(jar\.get\(SHOPIFY_CLAIM_COOKIE\)/);
+  assert.match(page, /if \(!shop && !query\.sent\) redirect\("\/shopify\/claim"\)/, "no claim, no form");
+  assert.match(page, /if \(!Signup \|\| !extensions\.SignupPage\) notFound\(\)/, "the open edition has no sign-up");
+  assert.match(read("app/shopify/claim/page.tsx"), /href="\/shopify\/signup"/, "the claim page's Make my account needs no code");
+  // the code sign-up still needs its code
+  assert.match(read("ee/signup-rules.ts"), /if \(!code\) return \{ problem/);
+}
+
+// ---- slice 5b: which Billing card a business sees
+{
+  const base: CardRow = { billed_by: "shopify", status: "trialing", trial_ends_at: new Date(NOW + 5 * DAY).toISOString(), past_due_since: null, current_period_end: null, shopify_subscription_id: null };
+  assert.equal(cardState(null), null);
+  assert.equal(cardState({ ...base, billed_by: "stripe" }), null, "Stripe-billed: Stripe's card, unchanged");
+  assert.equal(cardState({ ...base, billed_by: undefined }), null, "before the migration: Stripe's card");
+  assert.equal(cardState({ ...base, status: "comped" }), null, "comped stays comped");
+  assert.equal(cardState(base), "pending", "made, nothing started in Shopify");
+  assert.equal(cardState({ ...base, shopify_subscription_id: SUB }), "pending", "started but not approved: no period yet");
+  assert.equal(cardState({ ...base, shopify_subscription_id: SUB, current_period_end: base.trial_ends_at }), "trial", "approved inside the trial");
+  assert.equal(cardState({ ...base, status: "active", shopify_subscription_id: SUB, current_period_end: base.trial_ends_at }), "active");
+  assert.equal(cardState({ ...base, status: "past_due", shopify_subscription_id: SUB }), "frozen");
+  assert.equal(cardState({ ...base, status: "canceled", shopify_subscription_id: SUB }), "canceled");
+  assert.equal(needsApproval(base), true);
+  assert.equal(needsApproval({ ...base, status: "canceled" }), true, "after a reinstall the plan is approved again");
+  assert.equal(needsApproval({ ...base, shopify_subscription_id: SUB, current_period_end: base.trial_ends_at }), false);
+  assert.equal(needsApproval({ ...base, billed_by: "stripe" }), false, "a Stripe-billed business never goes to the approve step");
+  assert.equal(packsOpen(base), false, "no packs before approval");
+  assert.equal(packsOpen({ ...base, status: "canceled" }), false);
+  assert.equal(packsOpen({ ...base, status: "active", shopify_subscription_id: SUB, current_period_end: base.trial_ends_at }), true);
+  // an approved plan always records a period, even if Shopify's is missing, so it reads as approved
+  const approved = rowFromShopify({ id: SUB, status: "ACTIVE", trialDays: 14, createdAt: new Date(NOW - DAY).toISOString(), currentPeriodEnd: null }, { status: "trialing", past_due_since: null, trial_ends_at: null }, { now: NOW, testOk: false });
+  assert.ok(!("skip" in approved) && approved.current_period_end, "approved: a period");
+  assert.equal(cardState({ ...base, ...(approved as object) }), "trial");
+}
+assert.equal(peopleWords(1), `1: $${PLAN.baseUsd} a month with you`);
+assert.equal(peopleWords(3), "3: $20 with you, plus 2 × $5 = $30 a month", "the mockup's numbers");
+assert.equal(peopleWords(80), `80: $20 with you, plus 79 × $5 = $${20 + SEAT_CAP_USD} a month`, "the cap holds in the words too");
+assert.equal(adminBillingUrl(SHOP), "https://admin.shopify.com/store/harbor-candles/settings/billing/subscriptions");
+assert.equal(adminBillingUrl("evil.com"), null);
+assert.equal(adminBillingUrl(null), null);
+
+// ---- slice 5b: wiring
+{
+  const card = read("ee/billing-card.tsx");
+  assert.ok(card.indexOf("if (shopify) return <ShopifyBillingSection") > 0 && card.indexOf("if (shopify) return") < card.indexOf("manageBilling : addCard") , "a Shopify-billed business never sees Stripe's buttons");
+  const acts = read("ee/billing-actions.ts");
+  for (const fn of ["approveShopifyPlan", "buyCredits", "addCard", "manageBilling"]) {
+    const body = acts.slice(acts.indexOf(`export async function ${fn}`));
+    assert.match(body.slice(0, body.indexOf("\n}")), /asRole\("owner"\)/, `${fn} is the owner's`);
+    assert.ok(body.indexOf('asRole("owner")') < Math.max(body.indexOf("startShopifySubscription("), body.indexOf("buyShopifyPack("), body.indexOf("Url(")), `${fn} checks the role first`);
+  }
+  const ee = read("ee/shopify-billing.ts");
+  assert.match(ee, /returnUrl: `\$\{base\}\/shopify\/billed` \}\)\);/, "a pack comes back to the read-once route");
+  assert.match(ee, /returnUrl: `\$\{base\}\/shopify\/billed` \}\);/, "the plan comes back to the read-once route");
+  assert.match(ee, /needsApproval\(await row\(\)\) \? "\/shopify\/approve" : null/);
+  assert.match(ee, /!packsOpen\(r\)\) throw/, "packs only on an approved plan");
+  const billed = read("app/shopify/billed/route.ts");
+  assert.ok(billed.indexOf("memberFromCookie(") < billed.indexOf("withOrg(me.orgId"), "the return runs as the signed-in member's business");
+  assert.ok(!/searchParams/.test(billed), "nothing in Shopify's return address is read");
+  const cb = read("app/shopify/callback/route.ts");
+  assert.match(cb, /const next = done\.back \? null : await afterShopifyConnect\(\)/, "after connecting: the approve step when the plan waits");
+  assert.match(read("app/shopify/approve/page.tsx"), /await requireSession\(\)/);
+  const screens = read("ee/shopify-billing-screens.tsx");
+  assert.ok(!/router\.refresh/.test(screens));
+  assert.match(screens, /action=\{approveShopifyPlan\}/);
+  assert.match(screens, /action=\{signUpFromShopify\}/);
+  assert.ok(!/name="code"/.test(screens), "no sign-up code on the Shopify form");
+  assert.match(read("core/extensions/none.ts"), /shopifyBilling: null/, "the open edition: no pages, no approve step");
+}
 
 console.log("check:shopify-billing ok");

@@ -79,3 +79,13 @@ export async function billingDue(now: number): Promise<string | null> {
 export async function shopifyBillingJob(payload: unknown): Promise<{ ok: boolean; text: string }> {
   return extensions.shopifyBilling ? extensions.shopifyBilling.job(payload) : { ok: true, text: "No billing in this edition." };
 }
+
+/** Slice 5b: where an owner goes right after connecting a store (the approve step for a business billed through Shopify), or null. Never throws. */
+export async function afterShopifyConnect(): Promise<string | null> {
+  try { return extensions.shopifyBilling ? await extensions.shopifyBilling.afterConnect() : null; } catch { return null; }
+}
+
+/** Slice 5b: back from Shopify's approval page, as the member's business. The open edition bills nobody, so it goes to Settings. */
+export async function shopifyBillingReturned(): Promise<string> {
+  return extensions.shopifyBilling ? extensions.shopifyBilling.returned() : "/settings";
+}

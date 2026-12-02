@@ -20,7 +20,7 @@ import { shopifyBilling } from "@/integrations/mcp";
 import { isPack } from "./credit-rules";
 import type { SubStatus } from "./plan-rules";
 import {
-  billedBy, billingDue, confirmationOk, endsPlan, packFromPurchase, packVars, pickSubscription, readBillingJob, rowFromShopify,
+  billedBy, billingDue, cardState, confirmationOk, needsApproval, packsOpen, endsPlan, packFromPurchase, packVars, pickSubscription, readBillingJob, rowFromShopify,
   seatChargeUsd, seatKey, seatWords, subscribeVars, trialDaysLeft, usageLineId, userErrorWords, type BillingRead,
 } from "./shopify-billing-rules";
 
@@ -61,7 +61,7 @@ export async function startShopifySubscription(base: string): Promise<string> {
   const live = pickSubscription(read.subs, r.shopify_subscription_id);
   if (live && (live.status === "ACTIVE" || live.status === "FROZEN")) throw new Error("This business’s plan is already running in Shopify.");
   const now = Date.now();
-  const vars = subscribeVars({ trialDays: r.status === "trialing" ? trialDaysLeft(r.trial_ends_at, now) : 0, test: read.devStore, returnUrl: `${base}/settings/billing?billing=shopify` });
+  const vars = subscribeVars({ trialDays: r.status === "trialing" ? trialDaysLeft(r.trial_ends_at, now) : 0, test: read.devStore, returnUrl: `${base}/shopify/billed` });
   const { shop, data } = await shopifyBilling<{ appSubscriptionCreate: Created & { appSubscription?: { id: string } | null } }>("subscribe", vars);
   const out = data.appSubscriptionCreate;
   const refused = userErrorWords(out.userErrors);
@@ -73,12 +73,12 @@ export async function startShopifySubscription(base: string): Promise<string> {
 }
 
 /** Buys one credit pack as a Shopify one-time charge and returns Shopify's approval page. Credited when the webhook or a read sees it paid. */
-export async function buyShopifyPack(pack: unknown, base: string, back = "/settings/billing"): Promise<string> {
+export async function buyShopifyPack(pack: unknown, base: string): Promise<string> {
   if (!isPack(pack)) throw new Error("Pick one of the credit packs.");
   const r = await row();
-  if (!shopifyBilled(r) || !r.shopify_since) throw new Error("Credits are bought through Shopify once the plan is started there.");
+  if (!shopifyBilled(r) || !packsOpen(r)) throw new Error("Credits are bought through Shopify once the plan is approved there.");
   const read = await readInstall();
-  const { shop, data } = await shopifyBilling<{ appPurchaseOneTimeCreate: Created }>("pack", packVars(Number(pack) as never, { test: read.devStore, returnUrl: `${base}${back.startsWith("/") && !back.startsWith("//") ? back : "/settings/billing"}` }));
+  const { shop, data } = await shopifyBilling<{ appPurchaseOneTimeCreate: Created }>("pack", packVars(Number(pack) as never, { test: read.devStore, returnUrl: `${base}/shopify/billed` }));
   const out = data.appPurchaseOneTimeCreate;
   const refused = userErrorWords(out.userErrors);
   if (refused) throw new Error(`Shopify refused the purchase: ${refused}`);
@@ -177,5 +177,29 @@ async function job(payload: unknown): Promise<{ ok: boolean; text: string }> {
   return { ok: true, text: `${synced}; ${charge > 0 ? `charged $${charge} for ${n - 1} more ${n - 1 === 1 ? "person" : "people"}` : "no one after the owner, nothing to charge"}` };
 }
 
-/** The shopifyBilling slot (core/extension-types.ts). */
-export const shopifyBillingSlot = { event, due, job };
+/** Slice 5b: what Settings > Billing and the approve step show for the current business, or null when it isn't billed through Shopify. */
+export async function shopifyCard(now = Date.now()): Promise<{ row: Row; state: NonNullable<ReturnType<typeof cardState>>; now: number } | null> {
+  const r = await row();
+  const state = cardState(r);
+  return r && state ? { row: r, state, now } : null;
+}
+
+/** Whether the current business is billed through Shopify (and not comped): Stripe's buttons step aside for it. */
+export const billedThroughShopify = async () => shopifyBilled(await row());
+
+/** Right after an owner connects a store: the approve step while the plan isn't approved in Shopify. */
+async function afterConnect(): Promise<string | null> {
+  return needsApproval(await row()) ? "/shopify/approve" : null;
+}
+
+/** Back from Shopify's approval page: read the install once, then Settings > Billing says what happened. */
+async function returned(): Promise<string> {
+  const r = await row();
+  if (!shopifyBilled(r)) return "/settings/billing";
+  await syncShopifyBilling();
+  const after = await row();
+  return needsApproval(after) ? "/settings/billing?billing=shopify_waiting" : "/settings/billing?billing=shopify";
+}
+
+/** The shopifyBilling slot (core/extension-types.ts), less its two pages, which ee/index.ts adds from ee/shopify-billing-screens.tsx. */
+export const shopifyBillingSlot = { event, due, job, afterConnect, returned };

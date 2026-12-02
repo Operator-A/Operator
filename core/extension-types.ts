@@ -97,6 +97,17 @@ export interface Extensions {
     due(now: number): Promise<string | null>;
     /** The shopify_billing job, as its business: reads the install back from Shopify and adds the month's seat charge. */
     job(payload: unknown): Promise<{ ok: boolean; text: string }>;
+    /**
+     * Slice 5b: right after an owner connects a store, as their business: where to send them next (the approve step, for a
+     * business billed through Shopify whose plan isn't approved there yet), or null for the usual page.
+     */
+    afterConnect(): Promise<string | null>;
+    /** Slice 5b: back from Shopify's approval page, as the signed-in member's business: reads the install back once and says where to go. */
+    returned(): Promise<string>;
+    /** Slice 5b: /shopify/signup, making an account from a fresh Shopify claim with no sign-up code (decided 2026-12-02). */
+    Signup: ComponentType<{ shop: string; query: Readonly<Record<string, string | undefined>> }>;
+    /** Slice 5b: /shopify/approve, the one step left after the store connects: start the plan in Shopify. */
+    Approve: ComponentType<{ query: Readonly<Record<string, string | undefined>> }>;
   } | null;
 }
 

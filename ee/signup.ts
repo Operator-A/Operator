@@ -11,6 +11,8 @@ import { saveSettings } from "@/core/settings";
 import { NO_SETTINGS } from "@/core/settings-rules";
 import { CODE_DAYS, codeHash, newCode, slugFor, type SignupForm } from "./signup-rules";
 import { PLAN } from "./plan-rules";
+import { CLAIM_NOTE, claimCodeKey, type ShopifySignupForm } from "./shopify-billing-rules";
+import { validShop } from "@/core/shopify-oauth-rules";
 
 /** Runs `fn` as the admin business; refused when sign-up is closed. */
 function asAdmin<T>(fn: () => Promise<T>): Promise<T> {
@@ -63,6 +65,34 @@ export async function signUpBusiness(f: SignupForm): Promise<{ orgId: string }> 
   await withOrg(orgId, async () => {
     await saveSettings({ ...NO_SETTINGS, ownerEmail: f.email });
     const { error } = await db().from("ee_subscriptions").insert({ status: "trialing", trial_ends_at: new Date(Date.now() + PLAN.trialDays * 86_400_000).toISOString(), seats: 1 });
+    if (error) throw new Error(`The business was made, but its trial wasn’t started: ${error.message}`);
+  });
+  await asAdmin(async () => db().from("ee_signup_codes").update({ used_org_id: orgId }).eq("id", claimed.id));
+  return { orgId };
+}
+
+/**
+ * Slice 5b (decided 2026-12-02): makes a business from a fresh Shopify claim, with no sign-up code. The claim (sealed by
+ * our own callback after Shopify's signature) is the check, and it counts as a one-time code for its store: the admin
+ * business keeps a used code row under the store's hash, so one store makes at most one business. The business is billed
+ * through Shopify from the start (ee/shopify-billing.ts), with the same 14-day trial; its owner signs in with the usual link.
+ */
+export async function signUpShopifyBusiness(f: ShopifySignupForm & { shop: string }): Promise<{ orgId: string }> {
+  if (!validShop(f.shop)) throw new Error("That isn’t a Shopify store.");
+  const now = new Date().toISOString();
+  const claimed = await asAdmin(async () => {
+    const { data, error } = await db().from("ee_signup_codes").insert({ code_hash: codeHash(claimCodeKey(f.shop)), note: CLAIM_NOTE, created_by: f.email, expires_at: now, used_at: now }).select("id");
+    if (error) {
+      if (/duplicate|unique/i.test(error.message)) throw new Error(`${f.shop} already has an OPERATOR business. Sign in to it instead.`);
+      throw new Error(error.message);
+    }
+    return (data ?? [])[0] as { id: string };
+  });
+  const { orgId } = await newOrg({ slug: slugFor(f.business), name: f.business, ownerEmail: f.email });
+  await updateOrgRow(orgId, { name: f.business, about: null, owner_name: f.ownerName });
+  await withOrg(orgId, async () => {
+    await saveSettings({ ...NO_SETTINGS, ownerEmail: f.email });
+    const { error } = await db().from("ee_subscriptions").insert({ status: "trialing", trial_ends_at: new Date(Date.now() + PLAN.trialDays * 86_400_000).toISOString(), seats: 1, billed_by: "shopify" });
     if (error) throw new Error(`The business was made, but its trial wasn’t started: ${error.message}`);
   });
   await asAdmin(async () => db().from("ee_signup_codes").update({ used_org_id: orgId }).eq("id", claimed.id));
