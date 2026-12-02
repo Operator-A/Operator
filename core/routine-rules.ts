@@ -8,6 +8,7 @@
 // server). It never picks a recipient, URL, product or category. What the Claude session does with its
 // own connectors is outside OPERATOR's gateway; the agent sheet says so.
 import { readPrArg } from "@/core/code-work-rules";
+import { FIRE_LINE } from "@/core/brand-rules";
 
 /** Where agents run. */
 export const RUNS_ON = ["operator", "claude"] as const;
@@ -188,6 +189,8 @@ export interface FireNote {
   origin: string;
   /** Code work lines (core/code-work-rules.ts workLines), when the agent has a repo. */
   work?: string[] | null;
+  /** Whether the business has kept any brand book section (docs/brand-book.md): adds one line saying how to read it. */
+  brand?: boolean;
 }
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
@@ -209,6 +212,7 @@ export function fireNote(n: FireNote): string {
   }
   // code work (engineering isolation slice 2): written in core/code-work-rules.ts workLines
   if (n.work?.length) lines.push(...n.work);
+  if (n.brand) lines.push("", FIRE_LINE);
   lines.push(
     "",
     "When you are done, call finish_run on the OPERATOR connector with this run id, ok or failed, and a short result. Call it even when the job failed: until you do, the run shows as running in OPERATOR.",
