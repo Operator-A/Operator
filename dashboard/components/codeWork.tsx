@@ -7,7 +7,7 @@ import type { MarkData } from "@/core/connection-marks";
 import { Mark } from "./mark";
 import Link from "next/link";
 import { useEffect, useOptimistic, useRef, useState } from "react";
-import type { CodeWorkView } from "@/dashboard/agentSheet";
+import type { CodeWorkView } from "@/dashboard/agentPage";
 import { MAX_OPEN_PRS, branchPrefix } from "@/core/code-work-rules";
 
 const BRANCH = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5" /><circle cx="6" cy="18" r="2.5" /><circle cx="18" cy="8" r="2.5" /><path d="M6 8.5v7M18 10.5c0 4-6 3-11 5.5" /></svg>;

@@ -36,7 +36,7 @@ export default async function FindATool({ searchParams }: { searchParams: Promis
   const exportKeys = new Set((exports ?? []).filter((e) => e.state === "active").map((e) => e.service_key));
   const forWhat = proposal?.payload.kind === "new_tool" ? proposal.payload.what : null;
   const agent = sp.agent && f.agents[sp.agent] ? f.agents[sp.agent] : null;
-  const toolsStep = agent ? `/agents/${agent.id}?edit=1` : null;
+  const toolsStep = agent ? `/agents/${agent.id}?change=can` : null;
 
   const builtIns = CONNECTIONS.filter((c) => !c.builtIn);
   const ready = builtIns.filter((c) => isSetUp(c, f.health));

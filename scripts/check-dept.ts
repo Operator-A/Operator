@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
 import { COMPANY_TABS, companyTab, companyHref, companyAskHref, addDeptHref, averyDeptHref, approvalsHistoryHref, ADD_DEPT_SAY, goalsWord, deptView, deptViewHref, SCHEDULE_HREF } from "../dashboard/company-rules";
 import { readFileSync } from "node:fs";
-import { DEPT_TABS, agentHref, askHref, asksOpen, goalHref, hireHref, settingsHref, deptAgentIds, deptTab, headAgentId, needsByDept, sheetHref, tabHref } from "../dashboard/dept-rules";
+import { DEPT_TABS, askHref, asksOpen, goalHref, hireHref, settingsHref, deptAgentIds, deptTab, headAgentId, needsByDept, tabHref } from "../dashboard/dept-rules";
+import { agentHref } from "../dashboard/agent-page-rules";
 import { dayRuns, daySet, daysOf, dayWords, isDays, onDay, withAgentTime } from "../core/flow-rules";
 import { deptReach, headDirective } from "../core/head-chat-rules";
 import { resolveRuleWho, deptNamed } from "../core/chat-rules";
@@ -151,11 +152,7 @@ assert.ok(/if \(opts\.runId\) \{/.test(read("core/runner.ts")), "every logged ru
 assert.ok(/refresh-ok/.test(chat) && !/\bapprove\b(?! ?card)/i.test(chat.replace(/\/\/.*$/gm, "")) && !/approve\(/.test(chat), "the chat draws approval cards from the server and never approves itself");
 
 // the agent sheet (slice 4): in the address, old links open it, any set of days, and the same checks as before
-assert.equal(sheetHref("finance", "agents", "quinn"), "/dept/finance?tab=agents&agent=quinn");
-assert.equal(sheetHref("finance", "overview", "quinn"), "/dept/finance?agent=quinn");
-assert.equal(agentHref(org, "quinn"), "/dept/finance?tab=agents&agent=quinn", "an old agent link opens its sheet in its department");
-assert.equal(agentHref(org, "avery"), "/?tab=departments&agent=avery", "an agent in no department opens on Company > Departments");
-assert.equal(agentHref(null, "quinn"), "/?tab=departments&agent=quinn");
+assert.equal(agentHref("quinn"), "/agents/quinn", "an agent opens on its own page, wherever it sits (pages instead of drawers slice 1)");
 assert.equal(daysOf([0, 1, 2, 3, 4, 5, 6]), "daily");
 assert.equal(daysOf([5, 1, 2, 3, 4]), "weekdays");
 assert.equal(daysOf([1]), "mondays");
@@ -174,14 +171,13 @@ const again = "flow" in one ? withAgentTime(one.flow, "quinn", "Quinn", { days: 
 assert.ok("flow" in again && again.flow.chains.length === 1, "moving it changes that chain, never adds one");
 assert.ok("refuse" in withAgentTime({ chains: [] }, "quinn", "Quinn", { days: "on:9" as never, time: "07:00" }));
 
-const sheet = read("dashboard/components/agentSheet.tsx"), sheetFor = read("dashboard/components/agentSheetFor.tsx"), actionsSrc = read("dashboard/actions.ts");
-assert.ok(/saveSpec\.bind\(null, id\)/.test(sheetFor) && /goLive\.bind\(null, id\)/.test(sheetFor) && /setAgentTime\.bind\(null, id\)/.test(sheetFor) && /setEnabled\.bind\(null, id\)/.test(sheetFor), "the sheet uses the same actions the old pages did");
-assert.ok(!/activateSpecVersion|agent_defs|db\(\)/.test(sheet + sheetFor), "the sheet never writes a version or the database itself");
+const sheet = read("dashboard/components/agentPage.tsx"), sheetFor = read("app/(room)/agents/[id]/page.tsx"), actionsSrc = read("dashboard/actions.ts");
+assert.ok(/saveSpec\.bind\(null, id\)/.test(sheetFor) && /goLive\.bind\(null, id\)/.test(sheetFor) && /setAgentTime\.bind\(null, id\)/.test(sheetFor) && /setEnabled\.bind\(null, id\)/.test(sheetFor), "the agent page uses the same actions the sheet did");
+assert.ok(!/activateSpecVersion|agent_defs|db\(\)/.test(sheet + sheetFor), "the agent page never writes a version or the database itself");
 assert.ok(/export async function saveSpec[\s\S]*?asRole\("owner"\)[\s\S]*?saveSpecVersion/.test(actionsSrc), "a changed job, model, reads or can do (grants) saves a draft, and only the owner can");
 assert.ok(/export async function goLive[\s\S]*?lastTry[\s\S]*?if \(!t\.clean\)/.test(actionsSrc), "a draft goes live only after a clean try");
-assert.ok(/disabled=\{busy \|\| !controls \|\| !d\.tried\?\.clean\}/.test(sheet), "Go live stays locked in the sheet until the try is clean");
-for (const f of ["app/(room)/agents/[id]/page.tsx"]) assert.ok(/redirect\(agentHref\(chart, id, sp\.edit != null\)\)/.test(read(f)), `${f} opens the sheet, on Edit when asked`);
-assert.ok(/<AgentSheetFor id=\{sp\.agent\}/.test(page) && /<AgentSheetFor id=\{sp\.agent\}/.test(company), "the department page and the Company page open the sheet");
+assert.ok(/disabled=\{busy \|\| !controls \|\| !d\.tried\?\.clean\}/.test(sheet), "Go live stays locked on the page until the try is clean");
+for (const p of [page, company]) assert.ok(/redirect\(agentHref\(sp\.agent, null, readFill\(sp\.at, sp\.days\)\)\)/.test(p), "an old ?agent= link on a department or Company goes to the agent's page");
 
 // hiring in the chat (slice 5): the head suggests, code counts, only the owner's taps grant, a new agent starts off duty
 const tools = toolInfoOf({
@@ -271,7 +267,7 @@ assert.equal(savedVersionOf("Draft v4 changes Quinn's job."), 4); assert.equal(s
 assert.ok(keepDecided("Approved: Quinn runs daily at 06:00.") && !keepDecided("Replaced by a newer draft of the same change."), "a replaced card leaves the chat");
 assert.equal(goalHref("finance"), `/dept/finance?say=${encodeURIComponent("Set a goal: ")}`);
 assert.equal(goalHref("finance", "Runway"), `/dept/finance?say=${encodeURIComponent("Change the goal “Runway”: ")}`);
-assert.equal(agentHref(org, "quinn", true), `${sheetHref("finance", "agents", "quinn")}&edit=1`);
+assert.equal(agentHref("quinn", "when", { time: "07:45", days: [1, 2, 3, 4, 5] }), "/agents/quinn?change=when&at=07:45&days=12345");
 
 assert.ok(/export async function changeInChat[\s\S]*?asRole\("owner"\)[\s\S]*?acceptProposal\(id\)[\s\S]*?applyChange\(/.test(pActs), "Approve is the owner's tap and goes through the proposal's own path");
 assert.ok(/kind === "goal"( \|\| got\.plan\.kind === "move_agent")? \? await waitingChange\(/.test(proposalsSrc) && /async function waitingChange\(/.test(proposalsSrc) && /Replaced by a newer draft of the same/.test(proposalsSrc), "filing the same change again replaces the waiting card");
@@ -280,10 +276,10 @@ assert.ok(/saveSpecVersion\(/.test(proposalsSrc) && !/activateSpecVersion/.test(
 assert.ok(/plan\.kind === "change_agent"\) \{[\s\S]{0,200}?!live\.has\(id\)\) return \{ problem[\s\S]{0,120}?id === seat\?\.agentId/.test(proposalsSrc), "a change only reaches an agent in the head's department");
 assert.ok(!/db\(\)|agent_defs|activateSpecVersion/.test(read("dashboard/components/changeCard.tsx")), "the change card never writes the database itself");
 for (const f of ["dashboard/components/Flow.tsx", "dashboard/flowSteps.ts", "dashboard/components/GoalForm.tsx", "app/(room)/goals/new/page.tsx"]) assert.ok(!existsSync(f), `${f} went with slice 6`);
-const appFiles = ["app/(room)/dept/[id]/page.tsx", "app/(room)/page.tsx", "app/(room)/goals/[id]/page.tsx", "app/(room)/proposals/[id]/page.tsx", "app/(room)/connections/find/page.tsx", "dashboard/agentMap.ts", "dashboard/needs.ts", "core/proposals.ts", "dashboard/components/agentSheet.tsx"];
+const appFiles = ["app/(room)/dept/[id]/page.tsx", "app/(room)/page.tsx", "app/(room)/goals/[id]/page.tsx", "app/(room)/proposals/[id]/page.tsx", "app/(room)/connections/find/page.tsx", "dashboard/agentMap.ts", "dashboard/needs.ts", "core/proposals.ts", "dashboard/components/agentPage.tsx"];
 for (const f of appFiles) assert.ok(!/\/build\/\$\{|\/build\/[a-z]|goals\/new/.test(read(f)), `${f} has no link to the old step editor or goal form`);
-const sheetSrc = read("dashboard/components/agentSheet.tsx");
-assert.ok(/More detail/.test(sheetSrc) && /goodResult/.test(sheetSrc) && /maxCostUsd/.test(sheetSrc) && /notionPages/.test(sheetSrc) && /readsFrom/.test(sheetSrc) && /reportPage/.test(sheetSrc), "the sheet's More detail holds good result, limits, pages, other agents' results and where it saves");
+const sheetSrc = read("dashboard/components/agentPage.tsx");
+assert.ok(/goodResult/.test(sheetSrc) && /maxCostUsd/.test(sheetSrc) && /notionPages/.test(sheetSrc) && /readsFrom/.test(sheetSrc) && /reportPage/.test(sheetSrc), "the agent page holds good result, limits, pages, other agents' results and where it saves");
 assert.ok(/ask at most two short questions/.test(headDirective({ name: "Morgan", title: "CFO", dept: "Finance", business: "Shop", agents: [] })), "the head asks at most two questions before it files a hire");
 
 // slice 7: a department's settings on its own page, through the same owner-only actions Crew's editor used
@@ -348,9 +344,9 @@ assert.ok(!/step 1/.test(crew) && !/step 1/.test(chartSrc), "no pointer to the b
 assert.ok(/asRole\("owner"\)/.test(orgActs.slice(orgActs.indexOf("export async function orgPlaceAgent"))), "adding to a department is the owner's");
 // card 385: moving a placed agent from its sheet, and the empty old seat closing on every move
 {
-  const sheet = read("dashboard/components/agentSheet.tsx"), sheetFor = read("dashboard/components/agentSheetFor.tsx"), sheetData = read("dashboard/agentSheet.ts"), orgSrc = read("core/org.ts");
+  const sheet = read("dashboard/components/agentPage.tsx"), sheetFor = read("app/(room)/agents/[id]/page.tsx"), sheetData = read("dashboard/agentPage.ts"), orgSrc = read("core/org.ts");
   assert.ok(/place: orgPlaceAgent\.bind\(null, id\)/.test(sheetFor), "the sheet's Move goes through orgPlaceAgent (owner only, audited)");
-  assert.ok(/<span className="lbl">Department<\/span>/.test(sheet) && /act\.place\(/.test(sheet), "the sheet has a Department line with Move");
+  assert.ok(/<Part [^>]*k="where"/.test(sheet) && /act\.place\(/.test(sheet), "the agent page has Where it sits with Move");
   assert.ok(/placeSpots\(chart, x\.id\)\.filter\(\(p\) => x\.id !== dept\?\.id \|\| p\.seatId\)/.test(sheetData), "in its own department only open seats are offered");
   assert.ok(/seat\.departmentId == null/.test(sheetData.slice(sheetData.indexOf("places:"))), "no Move for the company seat's agent");
   const pa = orgSrc.slice(orgSrc.indexOf("export async function placeAgent"));

@@ -2,8 +2,9 @@
 // actions a new agent may be given, and what Create says back. No database, no network. Run: npm run check:new-agent
 import assert from "node:assert/strict";
 import { NEW_AGENT, closedActions, createdWords, jobLine, newSpecDraft, readNewAgent, type NewAgentForm } from "../dashboard/new-agent-rules";
-import { madeAgentHref, newAgentHref } from "../dashboard/dept-rules";
-import { madeAgentCompanyHref, newAgentCompanyHref } from "../dashboard/company-rules";
+import { newAgentHref } from "../dashboard/dept-rules";
+import { newAgentCompanyHref } from "../dashboard/company-rules";
+import { MADE_AGENT_HREF } from "../dashboard/agent-page-rules";
 
 const CEIL = 5;
 const base = {
@@ -90,8 +91,7 @@ assert.match(createdWords("Rae", null, [], "Rae is on a first try."), /off duty,
 // ---- where the blank sheet opens, and where the new agent's sheet opens after
 assert.equal(NEW_AGENT, "new");
 assert.equal(newAgentHref("service"), "/dept/service?tab=agents&agent=new");
-assert.equal(madeAgentHref("service").replace("{id}", "b_rae"), "/dept/service?tab=agents&agent=b_rae");
 assert.equal(newAgentCompanyHref(), "/?tab=departments&agent=new");
-assert.equal(madeAgentCompanyHref().replace("{id}", "b_rae"), "/?tab=departments&agent=b_rae");
+assert.equal(MADE_AGENT_HREF.replace("{id}", "b_rae"), "/agents/b_rae", "a new agent opens on its own page (pages instead of drawers slice 1)");
 
 console.log("check:new-agent ok");

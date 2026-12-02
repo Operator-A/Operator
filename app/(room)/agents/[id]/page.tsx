@@ -1,14 +1,40 @@
-import { notFound, redirect } from "next/navigation";
-import { orgChartOnce } from "@/dashboard/data";
-import { agentHref } from "@/dashboard/dept-rules";
+import { notFound } from "next/navigation";
+import { discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
+import { agentPage } from "@/dashboard/agentPage";
+import { getTz, requireSession } from "@/dashboard/data";
+import { orgPlaceAgent } from "@/dashboard/orgActions";
+import { controlsOn } from "@/dashboard/session";
+import { atLeast } from "@/core/roles";
+import { deptHue, tabHref } from "@/dashboard/dept-rules";
+import { companyHref } from "@/dashboard/company-rules";
+import { readFill } from "@/dashboard/handoff-rules";
+import { readPart } from "@/dashboard/agent-page-rules";
+import { firstSentence } from "@/dashboard/desk";
+import { AgentPage } from "@/dashboard/components/agentPage";
 
-// An agent's lasting address (docs/department-pages.md, slices 4 and 13). Its own page went in slice 4; the link
-// opens the agent's sheet on its department's Agents tab, or on Company › Departments when it sits in none, worked
-// out when it is opened so it follows the agent when it moves. ?edit opens its Edit tab (slice 6). Approval
-// results, lessons and the agent map link here, so it stays when the other old pages went (slice 13).
-export default async function AgentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string }> }) {
-  // only the org chart (click-speed slice 4): the hop reads two small tables, not the whole roster and its runs
-  const [{ id }, sp, chart] = await Promise.all([params, searchParams, orgChartOnce().catch(() => null)]);
+// An agent's own page (docs/department-pages.md, "Pages instead of drawers" slice 1): its lasting address, wherever
+// it sits, in place of the sheet that opened over a department or Company. It reads the agent in one round and binds
+// the same server actions the sheet used, so every check stays where it was. ?change=<part> opens one part of How it
+// works in place; ?at=&days= (a head's "Give it a time") opens When it runs with that schedule filled in. Old ?edit
+// links still land here.
+export default async function Agent({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ change?: string; at?: string; days?: string }> }) {
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!/^[a-z0-9_]{1,60}$/.test(id)) notFound();
-  redirect(agentHref(chart, id, sp.edit != null));
+  const [d, me, tz] = await Promise.all([agentPage(id), requireSession(), getTz()]);
+  if (!d) notFound();
+  // where it sits: its department and that department's Agents tab, else Company's Departments
+  const home = d.deptId && d.deptName ? { label: d.deptName, href: tabHref(d.deptId, "overview") } : { label: "Company", href: companyHref("departments") };
+  const agents = d.deptId ? { label: "Agents", href: tabHref(d.deptId, "agents") } : null;
+  // Export as a pack (packs slice 6): the owner, from an agent in a department
+  const exportHref = me.role === "owner" && d.deptId && d.spec ? `/dept/${encodeURIComponent(d.deptId)}?export=${encodeURIComponent(`agent:${id}`)}` : null;
+  return (
+    <AgentPage key={id} d={d} tz={tz} now={d.now} controls={controlsOn()} part={readPart(sp.change)} fill={readFill(sp.at, sp.days)} exportHref={exportHref}
+      crumbs={agents ? [home, agents] : [home]} back={agents ?? home} reviewHref={d.deptId ? tabHref(d.deptId, "approvals") : companyHref("approvals")}
+      jobLine={firstSentence(d.spec?.directive ?? "", 220)} hue={d.deptIndex != null && d.deptIndex >= 0 ? deptHue(d.deptIndex) : "var(--acc)"}
+      act={{
+        duty: setEnabled.bind(null, id), run: realRun.bind(null, id), time: setAgentTime.bind(null, id), budget: setBuiltBudget.bind(null, id),
+        save: saveSpec.bind(null, id), tryIt: tryBuilt.bind(null, id), goLive: goLive.bind(null, id), forget: forgetMemoryLine, keep: keepLessonLine, discard: discardLessonLine, goBack: goBack.bind(null, id),
+        routineSave: routineSave.bind(null, id), routineRemove: routineRemove.bind(null, id), code: atLeast(me.role, "approver") ? setCodeWork.bind(null, id) : null, runsOn: setRunsOn.bind(null, id), place: orgPlaceAgent.bind(null, id), follow: followAgent.bind(null, id),
+      }} />
+  );
 }

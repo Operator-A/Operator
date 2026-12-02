@@ -101,7 +101,9 @@
     "check:all": "node scripts/check-all.mjs",
     "check:activity": "npx --yes tsx scripts/check-activity.ts",
     "org:new": "npx --yes tsx --conditions=react-server --env-file=.env.local scripts/new-org.ts",
-    "check": "npm run typecheck && npm run lint && npm run validate:graphql"
+    "check": "npm run typecheck && npm run lint && npm run validate:graphql",
+    "check:agent-page": "npx --yes tsx --conditions=react-server scripts/check-agent-page.ts",
+    "check:no-drawers": "npx --yes tsx --conditions=react-server scripts/check-no-drawers.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",

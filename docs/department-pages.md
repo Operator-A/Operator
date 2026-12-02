@@ -147,6 +147,9 @@ feed's order; the live route, the runner and the one approval path).
 
 ## Slice 4: the agent sheet
 
+_Replaced by the agent's own page in "Pages instead of drawers" slice 1 (below). Kept here as the record of what
+the sheet did; every function it had moved to the page._
+
 - **One sheet for one agent.** Tapping an agent on a department's Agents tab or on Everyone opens its sheet
   (a drawer on the right on a computer, a bottom sheet on a phone). The sheet is in the address
   (`/dept/[id]?tab=agents&agent=…`, or `/?tab=departments&agent=…` for an agent with no department, slice 9), so Back and a
@@ -448,3 +451,48 @@ Tests: `npm run check:tabs` (source; then Chromium at 320 to 430px, light and da
 every label whole, counts inside their tab, the ink one row tall and on the open tab, the page starting below
 the bar; words only on a wide screen). Measured with Plus Jakarta Sans loaded, "Approvals" needs 53 of its
 56px at 320px wide, the narrowest phone.
+
+## Pages instead of drawers (decided 2026-12-02)
+
+Content drawers and sheets become pages, each built from the ground up for a page rather than a drawer's content moved
+onto one. The phone's left menu and small yes/no dialogs (Reject, Not now, confirms) stay. Six slices; `npm run
+check:no-drawers` lists the drawers still to go, fails on one not on the list, and is emptied by slice 6, which deletes
+the `.ag` drawer CSS.
+
+### Slice 1: an agent's own page
+
+- **Address.** `/agents/<id>` is the agent's page wherever it sits (`agentHref` in `dashboard/agent-page-rules.ts`).
+  `?change=<part>` opens one part of How it works in place; `?at=&days=` (a head's "Give it a time") opens When it
+  runs with that schedule filled in, nothing saved until Save. Old `?agent=<id>` links on a department or Company,
+  and old `?edit=1` links, land on it (the department and Company pages redirect; keep for 30 days). A new agent opens
+  on its page once made. `?agent=new` still opens the blank sheet until slice 2.
+- **Layout** (to the approved mockup). A breadcrumb (its department, then Agents), then a hero: initials in its
+  department's colour, name, role and who it reports to, its job in one sentence, the duty switch (flips at once),
+  Run now and More (Move, Export as a pack for the owner, Earlier versions, Activity). Four numbers worked out in code:
+  drafts waiting on you, next run, this week (drafts made, else runs), spent today against its daily budget in the
+  business's time zone. Below, two columns: **Its work** (the latest run with its result and its waiting drafts as
+  cards that link to Review, then a timeline of earlier runs, each with How it thought) and **How it works**, one
+  card of parts written as sentences: A good result (the job, a good result and run limits), When it runs (schedule,
+  after another agent, chains, what reaches it, where its report goes), Reads (tools, Notion pages, other agents'
+  results), Can do with your OK (each action's trust level: Asks every time until promoted), Saves its result to,
+  Runs on (model or Claude routine, the switch's keeps and stops, routine key, code work, daily budget), What it has
+  learned (lessons to Keep or Discard, what it remembers) and Where it sits (Move). Each part has its own Change that
+  opens in place, one at a time. Under the card, the live version and since when, with Versions (Go back). A draft
+  version shows as a dark banner at the top with See changes, Try it and Go live.
+- **Phone.** A floating header with back to its department, the department's name and More; the hero with two of
+  the four numbers; Its work; How it works folded into one row (when it runs, how many reads and actions) that opens
+  the parts; Run now pinned at the bottom.
+- **Same checks as the sheet.** The page binds the same server actions (`saveSpec`, `tryBuilt`, `goLive`,
+  `setAgentTime`, `setBuiltBudget`, `setEnabled`, `setRunsOn`, `routineSave`, `setCodeWork` for approvers,
+  `orgPlaceAgent`, `followAgent`, lessons and memory). A new job, good result, limits, reads, can do, where it saves
+  or model saves a draft version ("Changed on the agent page") that runs only after a clean try and Go live; a
+  schedule, budget, follow or move saves at once, and a change the server asks to confirm stops for a second tap.
+  `agentPage` in `dashboard/agentPage.ts` reads everything in one round, with the drafts waiting on this agent and its
+  trust levels (`trust_levels`, a missing row is Draft).
+- **Deletes.** `dashboard/components/agentSheet.tsx`, `agentSheetFor.tsx`, the `?agent=` sheet on the department and
+  Company pages, `sheetHref`, `madeAgentHref`, `madeAgentCompanyHref` and the old `agentHref(org, id, edit)`.
+
+Tests: `npm run check:agent-page` (the address and parts, spent today across midnight in the business's time zone,
+this week's counts, the four numbers and words, the page binds the sheet's actions, approver-only code work,
+owner-only export, Go live locked until a clean try, one read round, old links redirect, the drawer files gone) and
+`npm run check:no-drawers`.

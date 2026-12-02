@@ -203,7 +203,7 @@ const approves = [...ab.matchAll(/<ActionButton\b[^>]*action=\{approve\.bind/g)]
 if (!approves.length || approves.some((a) => !/\bdim\b/.test(a))) problems.push("dashboard/components/approvalBits.tsx: every Approve button should fade its card at once (ActionButton dim) (rule 11).");
 if ((ab.match(/data-dim-card/g) ?? []).length < 3) problems.push("dashboard/components/approvalBits.tsx: each approval card look should carry data-dim-card so Approve and Reject can fade it (rule 11).");
 if (!/dimCard\(btn\.current\)/.test(read("dashboard/components/react.tsx"))) problems.push("dashboard/components/react.tsx: Reject should fade its card at once (dimCard) (rule 11).");
-if (!/useOptimistic\(d\.enabled\)/.test(read("dashboard/components/agentSheet.tsx"))) problems.push("dashboard/components/agentSheet.tsx: the duty switch should flip at once (useOptimistic) (rule 11).");
+if (!/useOptimistic\(d\.enabled\)/.test(read("dashboard/components/agentPage.tsx"))) problems.push("dashboard/components/agentPage.tsx: the duty switch should flip at once (useOptimistic) (rule 11).");
 if (/busy && !confirm/.test(read("dashboard/components/client.tsx"))) problems.push("dashboard/components/client.tsx: ActionButton should say it is working after a confirm too (rule 11).");
 if (!/onStart: markStarted/.test(read("dashboard/actions.ts"))) problems.push("dashboard/actions.ts: Run now should answer once the run is logged (withRun onStart) (rule 11).");
 
@@ -218,15 +218,19 @@ if (!/select\(ROSTER_RUN_COLS\)/.test(dataSrc) || /ROSTER_RUN_COLS = "[^"]*memor
 if (/\bloadOrg\(\)\.catch/.test(dataSrc)) problems.push("dashboard/data.ts: read the org chart with orgChartOnce(), once per request (rule 12).");
 
 // 13. Something shows at every click (slice 4 of the click-speed fix). The loading frame also sits under a department,
-//     a run, a goal, a proposal and Settings, so moving between two of the same kind shows it at once; a department's
-//     pane and an agent's sheet stream in behind <Suspense> (the sheet slides in as a skeleton); a sheet closes and its
-//     page loads at the same moment, not 320 ms later; an agent's address reads only the org chart before it redirects;
+//     a run, a goal, a proposal, an agent and Settings, so moving between two of the same kind shows it at once; a
+//     department's pane and the new-agent sheet stream in behind <Suspense> (the sheet slides in as a skeleton); a sheet
+//     closes and its page loads at the same moment, not 320 ms later; an agent's page reads in one round (agentPage);
 //     the IntentLink just clicked pulses until its page shows (useLinkStatus).
-for (const d of ["dept/[id]", "runs/[id]", "goals/[id]", "proposals/[id]", "settings"]) if (!existsSync(`app/(room)/${d}/loading.tsx`)) problems.push(`app/(room)/${d}/loading.tsx is missing: moving between these pages would show nothing until the server answers (rule 13).`);
+for (const d of ["dept/[id]", "runs/[id]", "goals/[id]", "proposals/[id]", "agents/[id]", "settings"]) if (!existsSync(`app/(room)/${d}/loading.tsx`)) problems.push(`app/(room)/${d}/loading.tsx is missing: moving between these pages would show nothing until the server answers (rule 13).`);
 const dept = read("app/(room)/dept/[id]/page.tsx");
-if (!SUSPENDED("<Pane\\b").test(dept) || !SUSPENDED("<AgentSheetFor\\b").test(dept) || !SUSPENDED("<AgentSheetFor\\b").test(home)) problems.push("a department's pane and an agent's sheet (dept and Company pages) should stream in behind <Suspense> (rule 13).");
-for (const f of ["agentSheet", "askSheet", "deptSettings", "newAgentSheet"].map((n) => `dashboard/components/${n}.tsx`)) if (/setTimeout\(\(\) => router\.push/.test(read(f))) problems.push(`${f}: closing waits before loading the page under it; push at once (rule 13).`);
-if (/\bgetRoster\(/.test(read("app/(room)/agents/[id]/page.tsx"))) problems.push("app/(room)/agents/[id]/page.tsx: the hop to an agent's sheet should read only the org chart (orgChartOnce), not the roster (rule 13).");
+if (!SUSPENDED("<Pane\\b").test(dept) || !SUSPENDED("<NewAgentSheetFor\\b").test(dept) || !SUSPENDED("<NewAgentSheetFor\\b").test(home)) problems.push("a department's pane and the new-agent sheet (dept and Company pages) should stream in behind <Suspense> (rule 13).");
+for (const f of ["askSheet", "deptSettings", "newAgentSheet"].map((n) => `dashboard/components/${n}.tsx`)) if (/setTimeout\(\(\) => router\.push/.test(read(f))) problems.push(`${f}: closing waits before loading the page under it; push at once (rule 13).`);
+{
+  const ap = read("app/(room)/agents/[id]/page.tsx");
+  if (!/await Promise\.all\(\[agentPage\(id\), requireSession\(\), getTz\(\)\]\)/.test(ap)) problems.push("app/(room)/agents/[id]/page.tsx: an agent's page should read what it shows in one parallel round (rule 13).");
+  if (/router\.refresh\(/.test(read("dashboard/components/agentPage.tsx"))) problems.push("dashboard/components/agentPage.tsx: its actions revalidate; no router.refresh() (rule 13).");
+}
 // A department's loading frame is the page's own frame (.dp), so phones keep the floating header while the next one loads.
 if (!/DeptSkel/.test(read("app/(room)/dept/[id]/loading.tsx")) || !/DeptSkel/.test(read("app/(room)/loading.tsx"))) problems.push("app/(room)/dept/[id]/loading.tsx and the Company frame in app/(room)/loading.tsx should use DeptSkel, so phones keep the department header while loading (rule 13).");
 if (!/useLinkStatus\(\)/.test(read("dashboard/components/intentLink.tsx"))) problems.push("dashboard/components/intentLink.tsx: the link just clicked should show it is loading (useLinkStatus) (rule 13).");

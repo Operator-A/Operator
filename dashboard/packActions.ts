@@ -22,7 +22,7 @@ import { PACKS } from "@/core/packs";
 import { OPERATOR_VERSION } from "@/core/version";
 import { askFor } from "@/core/connector-requests";
 import { taskById } from "@/core/tasks";
-import { sheetHref } from "./dept-rules";
+import { agentHref } from "./agent-page-rules";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail = (e: unknown): ActionResult => ({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -68,7 +68,7 @@ export async function pickTask(taskId: string): Promise<ActionResult & { agentId
     const r = await installTask(id, me.email);
     await audit(me, "install_task", id, { agent: r.agentId, department: r.deptId, new_department: r.newDept });
     revalidatePath("/", "layout");
-    return { ok: true, text: `${r.name} is in ${r.deptName}, off duty. Approve its playbook, try it once, then put it on duty.`, agentId: r.agentId, deptId: r.deptId, href: sheetHref(r.deptId, "agents", r.agentId) };
+    return { ok: true, text: `${r.name} is in ${r.deptName}, off duty. Approve its playbook, try it once, then put it on duty.`, agentId: r.agentId, deptId: r.deptId, href: agentHref(r.agentId) };
   } catch (e) { return fail(e); }
 }
 

@@ -327,7 +327,7 @@ export async function acceptProposal(id: string, opts: { grants?: readonly strin
       if (problems.length) throw new Error(`Not saved: ${problems.join("; ")}.`);
       const v = await saveSpecVersion(p.agentId!, spec, `Adds ${t.label}, proposed${pr.from_agent ? ` by ${pr.from_agent}` : ""}`, "proposal");
       await close(id, "accepted", `Draft v${v} adds ${t.label}. It runs only after Try it and Go live.`, p.agentId!);
-      return { text: `Saved as draft v${v} with ${t.label}. Try it, then Go live; what runs today hasn’t changed.`, href: `/agents/${p.agentId}?edit=1` };
+      return { text: `Saved as draft v${v} with ${t.label}. Try it, then Go live; what runs today hasn’t changed.`, href: `/agents/${p.agentId}` };
     }
     if (p.kind === "change_agent") {
       // slice 6: the version part here, checked like any save; the schedule and budget are set by the action

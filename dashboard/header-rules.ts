@@ -2,7 +2,8 @@
 // bell's drop-down of what needs you, and your initial's menu. Which runs are live, where each opens,
 // and what the bell lists. Pure: no database, no network, so `npm run check:header` can test it.
 import { seatOf, type Org } from "@/core/org-rules";
-import { agentHref, deptHue, tabHref } from "./dept-rules";
+import { deptHue, tabHref } from "./dept-rules";
+import { agentHref } from "./agent-page-rules";
 
 /** What the pill says: "2 working" while runs are live, "All quiet" otherwise. */
 export const workingWord = (n: number) => (n > 0 ? `${n} working` : "All quiet");
@@ -30,7 +31,7 @@ export function liveRows(runs: readonly LiveRunIn[], byId: Record<string, { name
       return {
         id: r.id, name: a.name, role: a.role, dept: dept?.name ?? null, hue: dept ? deptHue(i) : null,
         mins: Math.max(0, Math.floor((now - Date.parse(r.started_at)) / 6e4)),
-        href: dept ? tabHref(dept.id, "overview") : agentHref(org, r.agent_id),
+        href: dept ? tabHref(dept.id, "overview") : agentHref(r.agent_id),
       };
     });
 }

@@ -4,14 +4,15 @@ import "server-only";
 // visit (core/pack-install.ts packSetup), never stored, so it goes away once every step is done.
 import Link from "next/link";
 import { packSetup } from "@/core/pack-install";
-import { sheetHref, tabHref } from "@/dashboard/dept-rules";
+import { tabHref } from "@/dashboard/dept-rules";
+import { agentHref } from "@/dashboard/agent-page-rules";
 
 export async function PackBanner({ deptId, name, installed, names }: { deptId: string; name: string; installed: boolean; names: Record<string, string> }) {
   const s = await packSetup(deptId).catch(() => null);
   if (!s?.steps.length) return null;
   const link = (key: string) =>
-    key === "playbook" && s.waiting ? <Link href={sheetHref(deptId, "overview", s.waiting)} scroll={false} className="dp-btn dark">Review</Link>
-      : key === "duty" && s.off ? <Link href={sheetHref(deptId, "overview", s.off)} scroll={false} className="dp-btn">Open {names[s.off] ?? "the agent"}</Link>
+    key === "playbook" && s.waiting ? <Link href={agentHref(s.waiting)} className="dp-btn dark">Review</Link>
+      : key === "duty" && s.off ? <Link href={agentHref(s.off)} className="dp-btn">Open {names[s.off] ?? "the agent"}</Link>
         : key === "chain" ? <Link href={tabHref(deptId, "chains")} className="dp-btn">Chains</Link> : null;
   return (
     <div className="pk-banner" role="status">
