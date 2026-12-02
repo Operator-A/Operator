@@ -9,6 +9,7 @@ import { env } from "@/core/env";
 import { settings } from "@/core/settings";
 import { WHO, assertReadOnly, shopifyKeyKind } from "@/core/shopify-queries";
 import { assertFixedMutation } from "@/core/shopify-actions";
+import { assertBillingDoc } from "@/core/shopify-billing";
 import { appTokensOf, parseAppKey, validShop, type AppTokens } from "@/core/shopify-oauth-rules";
 
 const TIMEOUT_MS = 25_000;
@@ -70,6 +71,17 @@ export async function shopifyQuery<T>(key: string, doc: string, variables: Recor
 export async function shopifyMutate<T>(key: string, doc: string, variables: Record<string, unknown>): Promise<T> {
   assertFixedMutation(doc);
   return withRenewal(key, (shop, token) => post<T>(shop, token, doc, variables));
+}
+
+/**
+ * OPERATOR's own billing (slice 5a, core/shopify-billing.ts): one of its four fixed documents, only with an app sign-in
+ * (the charge is on OPERATOR's app, so a pasted key of the business's own app never reaches it). Never an agent action.
+ */
+export async function shopifyBillingCall<T>(key: string, doc: string, variables: Record<string, unknown>): Promise<T> {
+  assertBillingDoc(doc);
+  const app = parseAppKey(key);
+  if (!app) throw new Error("OPERATOR's billing runs only on a store connected through OPERATOR's Shopify app");
+  return post<T>(app.shop, app.token, doc, variables);
 }
 
 async function withRenewal<T>(key: string, run: (shop: string, token: string) => Promise<T>): Promise<T> {

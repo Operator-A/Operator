@@ -61,12 +61,15 @@ shipping and refund confirmations.
   category and memo, by CFO and Bookkeeper. Each kind of write has its own sign-in, used only
   by the gateway through `callWriteTool`: category and memo on the `mercury_write` sign-in
   (Mercury's MCP, scope `transactions:update` only), receipt files on the `mercury_files` key
-  (our own server, attach only).
+  (our own server, attach only). Paying OPERATOR itself is not an agent action: the hosted edition's own billing
+  (Stripe, and the hosted edition's own Shopify Billing charges for a business made from a Shopify install,
+  `core/shopify-billing.ts` called only by `ee/shopify-billing.ts`) is reached by no agent, gateway action or MCP tool.
 - Shopify reads and writes go through our own MCP server (`integrations/shopify-server.ts`). Reads are
   one fixed query per tool (`core/shopify-rules.ts`). Writes are one fixed mutation per write tool
   (`core/shopify-actions.ts`), each a gateway action type that starts at Draft, called only by
   `core/gateway` through `callWriteTool`; `scripts/validate-graphql.mjs` fails on any mutation outside
-  that file and `check:mcp` on one not named on the Shopify profile. The key, or a sign-in through OPERATOR's
+  that file and `check:mcp` on one not named on the Shopify profile, except OPERATOR's own three billing mutations in
+  `core/shopify-billing.ts` (the hosted edition's own Shopify Billing, which no agent calls; `check:shopify-billing`). The key, or a sign-in through OPERATOR's
   own Shopify app (`docs/shopify-connect.md`), may carry read scopes and only the write scopes the profile names;
   any other write scope is refused. A store action is granted
   to an agent only by an approver: on the Can do toggles of the agent sheet, on a hire card, or by the owner's Go live of a
@@ -189,7 +192,7 @@ shipping and refund confirmations.
   its own is a job (`core/jobs.ts`), run by a worker (`/api/jobs`) as the job's org; only the
   scheduler reads across orgs, and only their ids (`allOrgIds`); OPERATOR's Shopify app webhooks and its page inside
   Shopify admin, each after Shopify's signature, look a store's
-  business up through one database function that returns only an org id (`org_for_shop`, `docs/shopify-connect.md`).
+  business up (billing webhooks included) through one database function that returns only an org id (`org_for_shop`, `docs/shopify-connect.md`).
   The one other exception is the shared brain
   (`ee/brain.ts`, cloud edition): it reads counts across businesses through one database function
   (`brain_patterns`) that returns a total only when at least 5 businesses that allow it share a pattern,

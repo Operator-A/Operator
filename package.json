@@ -96,6 +96,7 @@
     "check:shopify-oauth": "npx --yes tsx scripts/check-shopify-oauth.ts",
     "check:shopify-connect": "npx --yes tsx scripts/check-shopify-connect.ts",
     "check:shopify-webhooks": "npx --yes tsx scripts/check-shopify-webhooks.ts",
+    "check:shopify-billing": "npx --yes tsx ee/check-shopify-billing.ts",
     "check:github": "npx --yes tsx --conditions=react-server scripts/check-github.ts",
     "check:ee": "npx --yes tsx ee/check.ts",
     "check:all": "node scripts/check-all.mjs",

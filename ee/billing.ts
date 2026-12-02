@@ -13,20 +13,25 @@ import { stripe, stripePrice, stripeReady, webhookSecret } from "./stripe";
 import { isCustomerId, isOrgId, isSubscriptionId, rowFromSubscription, trialEndFor, validSignature, type StripeSubscription } from "./stripe-rules";
 import type { SubStatus } from "./plan-rules";
 import { recordCredit } from "./credits";
+import { billedBy } from "./shopify-billing-rules";
 
-interface Row { status: SubStatus; trial_ends_at: string | null; past_due_since: string | null; stripe_customer_id: string | null; stripe_subscription_id: string | null; seats: number }
+interface Row { status: SubStatus; trial_ends_at: string | null; past_due_since: string | null; stripe_customer_id: string | null; stripe_subscription_id: string | null; seats: number; billed_by?: string }
+// "*": billed_by (Shopify Billing, slice 5a) is missing until its migration is applied, and then reads as Stripe
 async function row(): Promise<Row | null> {
-  const { data, error } = await db().from("ee_subscriptions").select("status, trial_ends_at, past_due_since, stripe_customer_id, stripe_subscription_id, seats").maybeSingle();
+  const { data, error } = await db().from("ee_subscriptions").select("*").maybeSingle();
   if (error) throw new Error(error.message);
   return data as Row | null;
 }
 const people = async () => Math.max(1, (await listMembers()).length);
+/** A business billed through Shopify (ee/shopify-billing.ts) never pays through Stripe, until its Shopify plan is canceled (after an uninstall, decided 2026-12-02). */
+export const shopifyHolds = (r: Pick<Row, "status" | "billed_by"> | null) => billedBy(r?.billed_by) === "shopify" && r?.status !== "canceled";
 
 /** A Stripe Checkout page for the current business; the rest of our own trial carries over. */
 export async function checkoutUrl(base: string): Promise<string> {
   const org = await orgId();
   const r = await row();
   if (r?.status === "comped") throw new Error("This business is comped: there’s nothing to pay.");
+  if (shopifyHolds(r)) throw new Error("This business pays through Shopify: manage the plan in Shopify admin.");
   if (r?.stripe_subscription_id && r.status !== "canceled") throw new Error("This business already has a card on file: use Manage billing.");
   const trialEnd = r?.status === "trialing" ? trialEndFor(r.trial_ends_at, Date.now()) : undefined;
   const s = await stripe<{ url?: string }>("POST", "/v1/checkout/sessions", {
@@ -79,10 +84,12 @@ async function record(s: StripeSubscription, orgFromSession?: string): Promise<s
     if (!exists) return "unknown org";
     const prev = await row();
     if (prev?.status === "comped") return "a comped business is never billed";
+    if (shopifyHolds(prev)) return "this business pays through Shopify";
     if (prev?.stripe_customer_id && prev.stripe_customer_id !== s.customer) return "a different customer already pays for this org";
     const next = rowFromSubscription(s, prev, new Date().toISOString());
     if (!next) return "nothing to record";
-    const { error } = await db().from("ee_subscriptions").upsert({ ...next, updated_at: new Date().toISOString() }, { onConflict: "org_id" });
+    // a business that left Shopify Billing (its plan there canceled) moves to Stripe here, once it adds a card
+    const { error } = await db().from("ee_subscriptions").upsert({ ...next, ...(billedBy(prev?.billed_by) === "shopify" ? { billed_by: "stripe" } : {}), updated_at: new Date().toISOString() }, { onConflict: "org_id" });
     if (error) throw new Error(error.message);
     if (next.status === "past_due" && prev?.status !== "past_due") await tellOwner("OPERATOR: a payment didn’t go through", "Stripe couldn’t charge the card for this business’s OPERATOR plan. It will try again; update the card on Settings > Billing within 7 days, or runs pause until you do. Nothing is deleted.");
     if (next.status === "canceled" && prev?.status !== "canceled") await tellOwner("OPERATOR: the plan was canceled", "This business’s OPERATOR plan was canceled, so runs are paused. Nothing is deleted: add a card on Settings > Billing to pick up where you left off.");

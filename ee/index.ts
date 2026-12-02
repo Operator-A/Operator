@@ -9,6 +9,7 @@ import { chargeRun, pooledKey } from "./credits";
 import { HostedClaude } from "./hosted-claude";
 import { similarBusinesses, syncBrain } from "./brain";
 import { setupHowTos } from "./playbook";
+import { shopifyBillingSlot } from "./shopify-billing";
 
 const cloud: Extensions = {
   edition: "cloud",
@@ -23,6 +24,7 @@ const cloud: Extensions = {
   afterSchedule: syncBrain,
   similarBusinesses,
   setupHowTos,
+  shopifyBilling: shopifyBillingSlot,
 };
 
 export default cloud;

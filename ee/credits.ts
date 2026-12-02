@@ -12,6 +12,7 @@ import type { Billing } from "@/core/cost-rules";
 import { stripe } from "./stripe";
 import { currentPlan } from "./plan";
 import { planBlockFor } from "./plan-rules";
+import { billedBy } from "./shopify-billing-rules";
 import { balanceOf, creditFromSession, isPack, packLineItem, packReturn, mayUsePooledKey, runCharge, setupFreeLeft, setupRunCharge, type PaidSession } from "./credit-rules";
 
 export const LEDGER_MISSING = "The credits migration (20261224090000_ee_credit_ledger.sql) isn’t applied yet.";
@@ -75,6 +76,9 @@ export async function chargeRun(run: { runId: string; costUsd: number; billing: 
 export async function creditCheckoutUrl(pack: unknown, base: string, back?: unknown): Promise<string> {
   if (!isPack(pack)) throw new Error("Pick one of the credit packs.");
   if (!creditsReady()) throw new Error("Credits aren’t set up on this deployment yet.");
+  // a business billed through Shopify buys its packs there (ee/shopify-billing.ts buyShopifyPack)
+  const { data: sub } = await db().from("ee_subscriptions").select("*").maybeSingle();
+  if (billedBy(sub?.billed_by) === "shopify" && sub?.status !== "canceled") throw new Error("This business pays through Shopify: buy credits there.");
   const org = await orgId();
   const ret = packReturn(back);
   const s = await stripe<{ url?: string }>("POST", "/v1/checkout/sessions", {

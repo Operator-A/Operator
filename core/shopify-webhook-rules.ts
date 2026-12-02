@@ -6,8 +6,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { validShop } from "@/core/shopify-oauth-rules";
 
-/** The topics the app subscribes to: the uninstall, and Shopify's three privacy requests. Any other is a 200 that does nothing. */
-export const WEBHOOK_TOPICS = ["app/uninstalled", "customers/data_request", "customers/redact", "shop/redact"] as const;
+/**
+ * The topics the app subscribes to: the uninstall, Shopify's three privacy requests, and (slice 5a) the two about
+ * OPERATOR's own Shopify Billing, which go to the paid layer. Any other is a 200 that does nothing.
+ */
+export const BILLING_TOPICS = ["app_subscriptions/update", "app_purchases_one_time/update"] as const;
+export const WEBHOOK_TOPICS = ["app/uninstalled", "customers/data_request", "customers/redact", "shop/redact", ...BILLING_TOPICS] as const;
 export type WebhookTopic = (typeof WEBHOOK_TOPICS)[number];
 export const isWebhookTopic = (t: unknown): t is WebhookTopic => typeof t === "string" && (WEBHOOK_TOPICS as readonly string[]).includes(t);
 
@@ -34,8 +38,27 @@ export type Privacy =
   | { topic: "customers/redact"; shop: string; customer: string; orders: string[] }
   | { topic: "shop/redact"; shop: string };
 
-/** A signed webhook, read: the uninstall, a privacy request, or null (a topic or body we don't act on). */
-export function readWebhook(topic: unknown, shopHeader: unknown, body: unknown): { topic: "app/uninstalled"; shop: string } | Privacy | null {
+export const SUBSCRIPTION_STATUSES = ["ACCEPTED", "ACTIVE", "CANCELLED", "DECLINED", "EXPIRED", "FROZEN", "PENDING"] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+export const PURCHASE_STATUSES = ["ACCEPTED", "ACTIVE", "DECLINED", "EXPIRED", "PENDING"] as const;
+export type PurchaseStatus = (typeof PURCHASE_STATUSES)[number];
+const SUB_GID = /^gid:\/\/shopify\/AppSubscription\/[1-9][0-9]{0,19}$/;
+const PURCHASE_GID = /^gid:\/\/shopify\/AppPurchaseOneTime\/[1-9][0-9]{0,19}$/;
+export const isSubscriptionGid = (v: unknown): v is string => typeof v === "string" && SUB_GID.test(v);
+export const isPurchaseGid = (v: unknown): v is string => typeof v === "string" && PURCHASE_GID.test(v);
+const oneOf = <T extends string>(list: readonly T[], v: unknown): T | null => (typeof v === "string" && (list as readonly string[]).includes(v) ? (v as T) : null);
+
+/**
+ * A billing webhook (slice 5a): which subscription or purchase changed, and the status Shopify signed. The paid layer
+ * reads the install back from Shopify before it writes anything; the signed status alone may only end a plan.
+ */
+export type BillingEvent =
+  | { topic: "app_subscriptions/update"; shop: string; id: string; status: SubscriptionStatus | null }
+  | { topic: "app_purchases_one_time/update"; shop: string; id: string; status: PurchaseStatus | null };
+export const isBillingEvent = (w: { topic: string }): w is BillingEvent => (BILLING_TOPICS as readonly string[]).includes(w.topic);
+
+/** A signed webhook, read: the uninstall, a privacy request, a billing change, or null (a topic or body we don't act on). */
+export function readWebhook(topic: unknown, shopHeader: unknown, body: unknown): { topic: "app/uninstalled"; shop: string } | Privacy | BillingEvent | null {
   if (!isWebhookTopic(topic)) return null;
   const o = (body && typeof body === "object" && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
   // the header names the store Shopify sent it for; a body that names another one is refused
@@ -43,6 +66,14 @@ export function readWebhook(topic: unknown, shopHeader: unknown, body: unknown):
   if (!validShop(shop)) return null;
   if (o.shop_domain !== undefined && o.shop_domain !== shop) return null;
   if (topic === "app/uninstalled" || topic === "shop/redact") return { topic, shop };
+  if (topic === "app_subscriptions/update") {
+    const a = (o.app_subscription && typeof o.app_subscription === "object" ? o.app_subscription : {}) as Record<string, unknown>;
+    return isSubscriptionGid(a.admin_graphql_api_id) ? { topic, shop, id: a.admin_graphql_api_id, status: oneOf(SUBSCRIPTION_STATUSES, a.status) } : null;
+  }
+  if (topic === "app_purchases_one_time/update") {
+    const a = (o.app_purchase_one_time && typeof o.app_purchase_one_time === "object" ? o.app_purchase_one_time : {}) as Record<string, unknown>;
+    return isPurchaseGid(a.admin_graphql_api_id) ? { topic, shop, id: a.admin_graphql_api_id, status: oneOf(PURCHASE_STATUSES, a.status) } : null;
+  }
   const c = (o.customer && typeof o.customer === "object" ? o.customer : {}) as Record<string, unknown>;
   const customer = shopifyId(c.id);
   if (!customer) return null;
@@ -60,7 +91,7 @@ export function readPrivacyPayload(p: unknown): Privacy | null {
     customer: { id: o.customer }, orders_to_redact: Array.isArray(o.orders) ? o.orders : [],
     ...(o.request ? { data_request: { id: o.request } } : {}),
   });
-  return r && r.topic !== "app/uninstalled" ? r : null;
+  return r && r.topic !== "app/uninstalled" && !isBillingEvent(r) ? r : null;
 }
 
 /** One job per webhook delivery: Shopify retries a delivery with the same id, and the second does nothing. */
