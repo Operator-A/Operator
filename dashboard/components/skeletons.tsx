@@ -92,3 +92,15 @@ export function AskSkel() {
     </div>
   );
 }
+
+/** A department's settings or Export page while it reads ("Pages instead of drawers" slice 4): title, then sections. */
+export function SettingsSkel() {
+  return (
+    <div className="apg dsp dp-tok" role="status" aria-live="polite" aria-label="Loading">
+      <span className="skel skel-line" style={{ width: 140 }} />
+      <div className="skel skel-title" style={{ width: 240 }} />
+      <div className="dsp-grid"><div className="dsp-nav">{[0, 1, 2, 3, 4].map((i) => <span key={i} className="skel skel-line" style={{ width: 110 }} />)}</div>
+        <div className="dsp-secs">{[0, 1, 2].map((i) => <div key={i} className="skel skel-card" style={{ height: 120 }} />)}</div></div>
+    </div>
+  );
+}

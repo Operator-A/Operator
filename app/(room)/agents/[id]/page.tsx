@@ -5,7 +5,7 @@ import { getTz, requireSession } from "@/dashboard/data";
 import { orgPlaceAgent } from "@/dashboard/orgActions";
 import { controlsOn } from "@/dashboard/session";
 import { atLeast } from "@/core/roles";
-import { deptHue, tabHref } from "@/dashboard/dept-rules";
+import { deptHue, exportHref as exportPageHref, tabHref } from "@/dashboard/dept-rules";
 import { companyHref } from "@/dashboard/company-rules";
 import { readFill } from "@/dashboard/handoff-rules";
 import { readPart } from "@/dashboard/agent-page-rules";
@@ -25,8 +25,8 @@ export default async function Agent({ params, searchParams }: { params: Promise<
   // where it sits: its department and that department's Agents tab, else Company's Departments
   const home = d.deptId && d.deptName ? { label: d.deptName, href: tabHref(d.deptId, "overview") } : { label: "Company", href: companyHref("departments") };
   const agents = d.deptId ? { label: "Agents", href: tabHref(d.deptId, "agents") } : null;
-  // Export as a pack (packs slice 6): the owner, from an agent in a department
-  const exportHref = me.role === "owner" && d.deptId && d.spec ? `/dept/${encodeURIComponent(d.deptId)}?export=${encodeURIComponent(`agent:${id}`)}` : null;
+  // Export as a pack on its own page (pages instead of drawers slice 4): the owner, from an agent in a department
+  const exportHref = me.role === "owner" && d.deptId && d.spec ? exportPageHref(d.deptId, id) : null;
   return (
     <AgentPage key={id} d={d} tz={tz} now={d.now} controls={controlsOn()} part={readPart(sp.change)} fill={readFill(sp.at, sp.days)} exportHref={exportHref}
       crumbs={agents ? [home, agents] : [home]} back={agents ?? home} reviewHref={d.deptId ? tabHref(d.deptId, "approvals") : companyHref("approvals")}

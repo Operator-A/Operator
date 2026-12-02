@@ -205,7 +205,7 @@ switched off, as at setup.
 ### A newer version, and Claude
 
 Decided 2026-11-28 (packs slice 3b, mockup screen 5). When the pack on file is newer than the version a department
-came from, its settings sheet offers it with what changed, worked out in code (`core/pack-update-rules.ts`
+came from, its settings page offers it with what changed, worked out in code (`core/pack-update-rules.ts`
 `packUpdate`). Each agent is matched to the pack's agent by its first spec's name. Save as drafts (owner only,
 `savePackDrafts`) saves each changed spec as a draft version: Try it and Go live as for any change, and a spec the
 owner edited is never replaced, only joined by the draft. What belongs to the business stays: the agent's name,
@@ -296,8 +296,8 @@ card has **Download** and, for the owner, **Remove from your packs**, which remo
 agents already added from it stay.
 
 **Export.** **Export as a pack** is in a department's settings (a department pack) and on an agent's sheet (an agent
-pack), for the owner only, since a pack holds every instruction its agents are given. The sheet (`?export=dept` or
-`?export=agent:<id>` on the department's page) works the file out in code from what's live
+pack), for the owner only, since a pack holds every instruction its agents are given. The Export page (`/dept/<id>/export`, or
+`/dept/<id>/export?agent=<id>` from an agent's page; a page since pages instead of drawers slice 4) works the file out in code from what's live
 (`core/pack-export-rules.ts`, read by `dashboard/packExport.ts`) and leaves out everything that belongs to the business
 alone:
 
@@ -318,7 +318,7 @@ an export can always be uploaded again. **Download .json** gives the file; **Sav
 (the next version, when the business already has a pack with that id).
 
 Only the owner uploads, removes or exports, and each is in the audit log (`upload_pack`, `remove_pack`,
-`export_pack`). `check:pack-upload` holds all of it. The export sheet also asks for the author name the file shows
+`export_pack`). `check:pack-upload` holds all of it. The Export page also asks for the author name the file shows
 (it starts as "An OPERATOR user", never the business).
 
 ## Community packs
@@ -344,5 +344,5 @@ keeps a copy in the business's packs (`org_packs`, source `community`), so the d
 offers and Reset even if the pack later leaves the repo; taking a newer version refreshes the copy. When the catalog
 can't be read, the Packs page says so in one line and shows the rest.
 
-The Export sheet's ready screen says how to share a pack: download it, upload it to `packs/` on GitHub and open a pull
+The Export page's ready screen says how to share a pack: download it, upload it to `packs/` on GitHub and open a pull
 request. OPERATOR never signs in to GitHub or writes there. `check:pack-catalog` holds all of it.

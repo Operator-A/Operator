@@ -222,10 +222,9 @@ if (/\bloadOrg\(\)\.catch/.test(dataSrc)) problems.push("dashboard/data.ts: read
 //     department's pane and the new-agent sheet stream in behind <Suspense> (the sheet slides in as a skeleton); a sheet
 //     closes and its page loads at the same moment, not 320 ms later; an agent's page reads in one round (agentPage);
 //     the IntentLink just clicked pulses until its page shows (useLinkStatus).
-for (const d of ["dept/[id]", "runs/[id]", "goals/[id]", "proposals/[id]", "agents/[id]", "agents/new", "dept/[id]/ask", "ask", "settings"]) if (!existsSync(`app/(room)/${d}/loading.tsx`)) problems.push(`app/(room)/${d}/loading.tsx is missing: moving between these pages would show nothing until the server answers (rule 13).`);
+for (const d of ["dept/[id]", "runs/[id]", "goals/[id]", "proposals/[id]", "agents/[id]", "agents/new", "dept/[id]/ask", "ask", "dept/[id]/settings", "dept/[id]/export", "settings"]) if (!existsSync(`app/(room)/${d}/loading.tsx`)) problems.push(`app/(room)/${d}/loading.tsx is missing: moving between these pages would show nothing until the server answers (rule 13).`);
 const dept = read("app/(room)/dept/[id]/page.tsx");
 if (!SUSPENDED("<Pane\\b").test(dept)) problems.push("a department's pane should stream in behind <Suspense> (rule 13).");
-for (const f of ["deptSettings"].map((n) => `dashboard/components/${n}.tsx`)) if (/setTimeout\(\(\) => router\.push/.test(read(f))) problems.push(`${f}: closing waits before loading the page under it; push at once (rule 13).`);
 {
   const ap = read("app/(room)/agents/[id]/page.tsx");
   if (!/await Promise\.all\(\[agentPage\(id\), requireSession\(\), getTz\(\)\]\)/.test(ap)) problems.push("app/(room)/agents/[id]/page.tsx: an agent's page should read what it shows in one parallel round (rule 13).");

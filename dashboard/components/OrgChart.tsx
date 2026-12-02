@@ -11,6 +11,7 @@ import type { DeptView, OrgView, SeatView } from "../org";
 import { Toast } from "./client";
 import { Icon } from "./Icon";
 import { DeptLimits, Face } from "./orgBits";
+import { settingsHref } from "../dept-rules";
 
 type Act<T extends unknown[]> = (...a: T) => Promise<ActionResult>;
 export interface OrgActions {
@@ -59,7 +60,7 @@ export function OrgChart({ v, actions, notInDept }: { v: OrgView; actions: OrgAc
             <div className="org-dept-h">
               <span className="org-dept-n">{d.name}</span>
               <span className="muted" style={{ fontSize: 12 }}>{deptCounts(d)}</span>
-              <Link href={`/dept/${d.id}?settings=1`} className="btn ghost xs" style={{ marginLeft: "auto" }}>Settings</Link>
+              <Link href={settingsHref(d.id)} className="btn ghost xs" style={{ marginLeft: "auto" }}>Settings</Link>
             </div>
             <DeptLimits d={d} />
             {d.rules.length > 0 && (

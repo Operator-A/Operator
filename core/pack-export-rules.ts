@@ -15,7 +15,7 @@ import { PACK_ID, type AgentPack, type DepartmentPack, type Pack } from "@/core/
 import { LINKS, checkPack, textsIn } from "@/core/pack-upload-rules";
 import { TOOLS } from "@/core/tools/catalog";
 import { readLayout } from "@/core/widget-rules";
-import type { Chain } from "@/core/flow-rules";
+import { dayWords, isDays, type Chain } from "@/core/flow-rules";
 
 /** One live agent, as an export reads it. */
 export interface LiveAgentRow { id: string; name: string; role: string; model: string; icon: string | null; hue: string | null; daily_budget_usd: number; manual_only: boolean; spec: unknown; playbook: { tool: string; input: Record<string, unknown> }[] }
@@ -284,4 +284,46 @@ export function finishExport(d: ExportDraft, o: { words: readonly string[]; repl
   const pack = localIds({ ...replaced, id, version: had ? had.version + 1 : 1 } as Pack);
   const c = checkPack(pack, o.appVersion, o.builtIn);
   return "problems" in c ? { problems: c.problems } : { pack: c.pack };
+}
+
+/** What the Export page shows the file will hold ("Pages instead of drawers" slice 4), read from the draft in code. */
+export interface PackPreview {
+  kind: "department" | "agent";
+  /** The org chart, top down: each seat's title, who holds it in the file, and how deep it sits. */
+  seats: { title: string; who: string; depth: number }[];
+  agents: { name: string; role: string }[];
+  /** Chains by name, each installed off; for an agent pack, when it runs. */
+  chains: string[];
+  goals: string[];
+  overview: boolean;
+  /** An agent pack's actions, offered as Can do toggles that start off. */
+  suggests: string[];
+}
+
+export function packPreview(p: Pack): PackPreview {
+  if (p.kind === "agent") {
+    const when = p.starts && isDays(p.starts.days) ? `Runs ${dayWords(p.starts.days)} at ${p.starts.time}, once you turn it on` : "Runs when you press Run now";
+    return {
+      kind: "agent", seats: [{ title: p.seat.title, who: p.agent.name, depth: 0 }], agents: [{ name: p.agent.name, role: p.agent.role }],
+      chains: [when], goals: [], overview: false, suggests: p.suggests.map((t) => TOOLS[t]?.label ?? t),
+    };
+  }
+  const name = new Map(p.agents.map((a) => [a.id, a.name]));
+  const kids = (parent: string | null) => p.seats.filter((x) => x.parent === parent).sort((a, b) => a.sort - b.sort);
+  const seats: PackPreview["seats"] = [];
+  const walk = (parent: string | null, depth: number) => {
+    for (const x of kids(parent)) {
+      if (seats.length > 60) return;
+      seats.push({ title: x.title, who: x.holder === "agent" && x.agent ? name.get(x.agent) ?? "An agent" : "Open", depth });
+      walk(x.key, depth + 1);
+    }
+  };
+  walk(null, 0);
+  // a seat whose parent isn't in the file still shows, at the top
+  for (const x of p.seats) if (x.parent && !p.seats.some((y) => y.key === x.parent) && seats.length <= 60) seats.push({ title: x.title, who: x.holder === "agent" && x.agent ? name.get(x.agent) ?? "An agent" : "Open", depth: 0 });
+  const chains = (p.chains as { name?: unknown }[]).map((c) => (typeof c?.name === "string" ? c.name : "A chain"));
+  return {
+    kind: "department", seats, agents: p.agents.map((a) => ({ name: a.name, role: a.role })), chains,
+    goals: p.goals.map((g) => g.title), overview: p.departments.some((d) => d.overview != null), suggests: [],
+  };
 }

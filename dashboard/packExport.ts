@@ -11,7 +11,7 @@ import { listMembers } from "@/core/members";
 import { orgPacks } from "@/core/org-packs";
 import { PACKS } from "@/core/packs";
 import { OPERATOR_VERSION } from "@/core/version";
-import { agentDraft, brandWords, deptDraft, findWords, linkWords, placesWords, type ExportDraft, type LiveAgentRow } from "@/core/pack-export-rules";
+import { agentDraft, brandWords, deptDraft, findWords, linkWords, packPreview, placesWords, type ExportDraft, type LiveAgentRow, type PackPreview } from "@/core/pack-export-rules";
 import type { Chain } from "@/core/flow-rules";
 
 /** What to export: a department ("dept:<id>") or one agent ("agent:<id>"). */
@@ -22,8 +22,8 @@ export function readTarget(raw: string, deptId: string): ExportTarget | null {
   return null;
 }
 
-/** The export sheet's first screen: the draft's name and line, each word found with its places, and what's left out. */
-export interface ExportStart { title: string; name: string; about: string; author: string; words: { word: string; places: string }[]; left: string[]; kept: string }
+/** The Export page's first screen: the draft's name and line, each word found with its places, what the file holds and what's left out. */
+export interface ExportStart { title: string; name: string; about: string; author: string; words: { word: string; places: string }[]; left: string[]; kept: string; preview: PackPreview }
 
 async function agentRows(ids: string[]): Promise<LiveAgentRow[]> {
   if (!ids.length) return [];
@@ -83,14 +83,14 @@ export async function exportDraftFor(t: ExportTarget, head?: { name: string; abo
   return { draft, words: [...words, ...linkWords(draft.pack)], title: `Export ${agent.name} as a pack` };
 }
 
-/** The sheet's first screen for a target. */
+/** The Export page's first screen for a target. */
 export async function exportStart(t: ExportTarget): Promise<ExportStart | null> {
   const r = await exportDraftFor(t);
   if (!r) return null;
   return {
     title: r.title, name: r.draft.pack.name, about: r.draft.pack.about, author: r.draft.pack.author,
     words: findWords(r.draft.pack, r.words, r.draft.names).map((f) => ({ word: f.word, places: placesWords(f.places) })),
-    left: r.draft.left, kept: r.draft.kept,
+    left: r.draft.left, kept: r.draft.kept, preview: packPreview(r.draft.pack),
   };
 }
 

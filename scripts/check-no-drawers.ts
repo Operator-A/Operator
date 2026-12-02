@@ -9,7 +9,6 @@ import { join } from "node:path";
 
 /** Drawers still to become pages, each with the slice that replaces it. */
 const STILL: Record<string, string> = {
-  "dashboard/components/deptSettings.tsx": "slice 4: the department settings page",
   "dashboard/components/packSheet.tsx": "slice 5: folded into Packs",
   "dashboard/components/layoutEditor.tsx": "slice 6: the Overview editor in place",
   "dashboard/components/skeletons.tsx": "slice 6: SheetSkel goes with the last drawer",
@@ -27,6 +26,8 @@ for (const f of files) {
   assert.ok(!/\bAgentSheetFor\b|<AgentSheet\b/.test(src), `${f}: an agent opens on its page (/agents/<id>), not in a sheet`);
   // slice 2: a new agent is made on its own page (/agents/new)
   assert.ok(!/\bNewAgentSheet(For)?\b/.test(src), `${f}: New agent is a page (/agents/new), not a sheet`);
+  // slice 4: a department's settings and Export are pages (/dept/<id>/settings, /dept/<id>/export)
+  assert.ok(!/\b(DeptSettingsFor|ExportSheetFor|ExportSheet)\b|<DeptSettings\b/.test(src), `${f}: settings and Export are pages, not sheets`);
 }
 
 console.log(`check:no-drawers ok (${drawers.length} drawers left to turn into pages)`);
