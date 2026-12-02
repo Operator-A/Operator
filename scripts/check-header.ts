@@ -40,9 +40,9 @@ assert.equal(rows[1].href, "/dept/finance", "a run in a department opens that de
 assert.equal(rows[1].dept, "Finance");
 assert.ok(rows[1].hue, "it carries its department's colour");
 assert.equal(rows[1].mins, 2);
-assert.equal(rows[0].href, "/?tab=departments&agent=avery", "an agent in no department opens its sheet on Company > Departments");
+assert.equal(rows[0].href, "/agents/avery", "an agent in no department opens its own page");
 assert.equal(rows[0].dept, null);
-assert.deepEqual(liveRows([{ id: "x", agent_id: "morgan", status: "running", started_at: ago(1) }], byId, null, now)[0].href, "/?tab=departments&agent=morgan", "no chart: the sheet on Company");
+assert.deepEqual(liveRows([{ id: "x", agent_id: "morgan", status: "running", started_at: ago(1) }], byId, null, now)[0].href, "/agents/morgan", "no chart: its own page");
 
 const need = (title: string, interrupt: string | null, from = "approval") => ({ title, sub: "", href: `/${title}`, interrupt, source: { from } });
 const bell = bellRows([need("later", null, "job"), need("connect", null, "connection"), need("hire", "new_agent", "proposal"), need("first", "first_time")]);

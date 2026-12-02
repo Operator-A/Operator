@@ -140,7 +140,7 @@ assert.match(readFileSync("core/tasks.ts", "utf8"), /catalogProblems\(CATALOG, A
   const fnOf = (name: string) => acts.slice(acts.indexOf(`export async function ${name}`), acts.indexOf("\n}\n", acts.indexOf(`export async function ${name}`)));
   assert.match(fnOf("pickTask"), /^export async function pickTask[^\n]*\n  const \{ me, no \} = await asRole\("owner"\)/, "Add: the owner's, checked first");
   assert.match(fnOf("pickTask"), /installTask\(id, me\.email\)[\s\S]*audit\(me, "install_task"/, "through installTask, audited");
-  assert.match(fnOf("pickTask"), /href: sheetHref\(r\.deptId, "agents", r\.agentId\)/, "then the new agent's sheet");
+  assert.match(fnOf("pickTask"), /href: agentHref\(r\.agentId\)/, "then the new agent's page");
   assert.match(fnOf("askTask"), /^export async function askTask[^\n]*\n  const \{ me, no \} = await asRole\("owner"\)/, "Ask for it: the owner's, checked first");
   assert.match(fnOf("askTask"), /if \(!t \|\| t\.pack\)/, "only a task coming soon can be asked for");
   assert.match(fnOf("askTask"), /askFor\(\{[\s\S]*audit\(me, "ask_task"/, "on the build list, audited");

@@ -1,0 +1,32 @@
+// Checks the move from drawers to pages (docs/department-pages.md, "Pages instead of drawers"): a content drawer is a
+// component that draws the glass panel over a page (.ag with its .ag-bg backdrop). Each slice turns some into pages and
+// takes them off the list below; a drawer not on the list fails, so none comes back and no new one is added. Slice 6
+// empties the list and deletes the drawer CSS. The phone's left menu and small yes/no dialogs are not drawers.
+// Run: npm run check:no-drawers
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+/** Drawers still to become pages, each with the slice that replaces it. */
+const STILL: Record<string, string> = {
+  "dashboard/components/newAgentSheet.tsx": "slice 2: the New agent page",
+  "dashboard/components/askSheet.tsx": "slice 3: the Ask page",
+  "dashboard/components/deptSettings.tsx": "slice 4: the department settings page",
+  "dashboard/components/packSheet.tsx": "slice 5: folded into Packs",
+  "dashboard/components/layoutEditor.tsx": "slice 6: the Overview editor in place",
+  "dashboard/components/skeletons.tsx": "slice 6: SheetSkel goes with the last drawer",
+};
+
+const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? (n === "node_modules" ? [] : walk(p)) : [p]; });
+const files = [...walk("dashboard"), ...walk("app")].filter((f) => f.endsWith(".tsx"));
+const drawers = files.filter((f) => /["`]ag-bg\b/.test(readFileSync(f, "utf8")));
+for (const f of drawers) assert.ok(f in STILL, `${f} draws a drawer over a page. Build it as a page instead (docs/department-pages.md).`);
+for (const f of Object.keys(STILL)) assert.ok(drawers.includes(f), `${f} no longer draws a drawer: take it off the list in scripts/check-no-drawers.ts`);
+
+// slice 1: an agent opens on its own page, never in a sheet over another one
+for (const f of files) {
+  const src = readFileSync(f, "utf8");
+  assert.ok(!/\bAgentSheetFor\b|<AgentSheet\b/.test(src), `${f}: an agent opens on its page (/agents/<id>), not in a sheet`);
+}
+
+console.log(`check:no-drawers ok (${drawers.length} drawers left to turn into pages)`);

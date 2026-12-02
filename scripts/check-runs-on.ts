@@ -65,8 +65,8 @@ assert.match(body, /readRunsOn\(raw, models, current\)/, "the choice is checked 
 assert.match(body, /update\(\{ enabled: false \}\)/, "switching sides takes it off duty");
 assert.match(body, /switchConfirm\(kind, who\.name\)[\s\S]*!confirmed/, "a switch asks once");
 assert.doesNotMatch(actions, /export async function moveIntoOperator/, "the Runs on picker replaces Move into OPERATOR");
-const sheet = read("dashboard/components/agentSheet.tsx");
-assert.match(sheet, /<RunsOnPicker /, "the Edit tab uses the picker");
+const sheet = read("dashboard/components/agentPage.tsx");
+assert.match(sheet, /<RunsOnPicker /, "the agent page's Runs on uses the picker");
 assert.doesNotMatch(sheet, /id="ag-model"/, "the old model dropdown is gone");
 assert.doesNotMatch(sheet, /Move into OPERATOR/, "the old button is gone");
 const ro = read("dashboard/components/runsOn.tsx");
@@ -75,7 +75,7 @@ assert.doesNotMatch(ro, /router\.refresh\(/);
 assert.match(ro, /export function RoutineFields/);
 assert.match(ro, /Routine trigger id/);
 assert.match(ro, /type="password"/, "the key field hides what's typed");
-for (const f of ["dashboard/components/runsOn.tsx", "dashboard/components/agentSheet.tsx", "dashboard/components/newAgentSheet.tsx"]) {
+for (const f of ["dashboard/components/runsOn.tsx", "dashboard/components/agentPage.tsx", "dashboard/components/newAgentSheet.tsx"]) {
   assert.doesNotMatch(read(f), /Uses in Claude|claudeTools|ClaudeToolsField/, `${f} asks for no connector labels`);
   assert.doesNotMatch(read(f), /up to 3 agents/, `${f} says a chain holds 8`);
 }

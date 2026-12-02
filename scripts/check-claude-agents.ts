@@ -172,7 +172,7 @@ assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)[\s\S]*resume
   assert.match(read("app/(room)/runs/[id]/page.tsx"), /<ClaudeLive runId=\{run\.id\}/);
   assert.match(read("app/(room)/runs/[id]/page.tsx"), /const look = runLook\(run, f\.now\)/);
   assert.match(read("app/(room)/activity/page.tsx"), /look = runLook\(r, roster\.now\)/);
-  assert.match(read("dashboard/components/agentSheet.tsx"), /runState\(r\.status, r\.inClaude\)/);
+  assert.match(read("dashboard/components/agentPage.tsx"), /runState\(r\.status, r\.inClaude\)/);
   const live = read("dashboard/components/claudeLive.tsx");
   assert.match(live, /fetch\(`\/runs\/\$\{runId\}\/claude`/);
   assert.match(live, /router\.refresh\(\); return; \} \/\/ refresh-ok: /, "one reload when the result is in, said why");
@@ -259,10 +259,10 @@ assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)[\s\S]*resume
   assert.match(sc, /\.on !== "claude"/, "only agents that run in Claude (runner agents stay read-only)");
   assert.match(sc, /checkCodeWork\(repo, maxOpen, await githubTurnedOn\(\)\)/, "only a repo turned on for GitHub");
   assert.match(sc, /await audit\(me, "set_code_work"/);
-  // the sheet: only for agents that run in Claude, changed only by approvers
-  const sheet = read("dashboard/components/agentSheet.tsx");
-  assert.match(sheet, /\{d\.claude && f\.where === "claude" && \([\s\S]{0,3000}<CodeWork agentId=\{d\.id\} code=\{d\.claude\.code\} canEdit=\{!!act\.code && controls\}/, "Code work sits in the runs-in-Claude part of the sheet");
-  assert.match(read("dashboard/components/agentSheetFor.tsx"), /code: atLeast\(me\.role, "approver"\) \? setCodeWork\.bind\(null, id\) : null/, "only approvers get the control");
+  // the agent page: only for agents that run in Claude, changed only by approvers
+  const sheet = read("dashboard/components/agentPage.tsx");
+  assert.match(sheet, /\{d\.claude && f\.where === "claude" && \([\s\S]{0,3000}<CodeWork agentId=\{d\.id\} code=\{d\.claude\.code\} canEdit=\{!!act\.code && controls\}/, "Code work sits in the runs-in-Claude part of the agent page");
+  assert.match(read("app/(room)/agents/[id]/page.tsx"), /code: atLeast\(me\.role, "approver"\) \? setCodeWork\.bind\(null, id\) : null/, "only approvers get the control");
   const cw = read("dashboard/components/codeWork.tsx");
   assert.match(cw, /real lock is branch protection/, "the sheet says GitHub is the lock");
   assert.doesNotMatch(cw, /router\.refresh/);

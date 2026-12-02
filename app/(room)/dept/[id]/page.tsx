@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { deleteChain, discardChainDraft, goLive, previewChain, realRun, runChainNow, saveChain, setEnabled, tryBuilt, writeReportNow } from "@/dashboard/actions";
 import { changeInChat, hireInChat, proposalDecline } from "@/dashboard/proposalActions";
 import { deptHires } from "@/dashboard/hireCards";
 import { deptChanges } from "@/dashboard/changeCards";
 import { getApprovals, getChainOks, getChains, getCounts, getOrgSwitch, getRoster, getTz, requireSession, rulesFor, type ApprovalItem, type ApprovalsView } from "@/dashboard/data";
 import { ChainsBoard } from "@/dashboard/components/chains";
-import { DEPT_TABS, TAB_LABEL, askHref, asksOpen, deptAgentIds, deptHue, deptTab, goalHref, headAgentId, hireHref, madeAgentHref, needsByDept, newAgentHref, settingsHref, sheetHref, tabHref, type DeptTab } from "@/dashboard/dept-rules";
+import { DEPT_TABS, TAB_LABEL, askHref, asksOpen, deptAgentIds, deptHue, deptTab, goalHref, headAgentId, hireHref, needsByDept, newAgentHref, settingsHref, tabHref, type DeptTab } from "@/dashboard/dept-rules";
 import { Suspense, cache } from "react";
 import { AskSheet } from "@/dashboard/components/askSheet";
 import { GoalChart, GoalTile, Overview, type OverviewData } from "@/dashboard/components/overview";
@@ -36,9 +36,11 @@ import { MODEL_LIST } from "@/integrations/models";
 import { ActionButton } from "@/dashboard/components/client";
 import { ApprovalCard, ChainOkCard } from "@/dashboard/components/approvalBits";
 import { okChainHref } from "@/core/chain-ok-rules";
-import { AgentSheetFor } from "@/dashboard/components/agentSheetFor";
+import { NewAgentSheetFor } from "@/dashboard/components/newAgentSheetFor";
+import { agentHref } from "@/dashboard/agent-page-rules";
 import { SheetSkel, SkelPane } from "@/dashboard/components/skeletons";
 import { readFill } from "@/dashboard/handoff-rules";
+import { NEW_AGENT } from "@/dashboard/new-agent-rules";
 import { DeptSettingsFor } from "@/dashboard/components/deptSettingsFor";
 import { ExportSheetFor } from "@/dashboard/components/exportSheetFor";
 import { PackBanner } from "@/dashboard/components/packBanner";
@@ -78,6 +80,8 @@ const PLUS = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke=
 export default async function DeptPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; agent?: string; say?: string; ask?: string; edit?: string; settings?: string; at?: string; days?: string; chain?: string; new?: string; report?: string; installed?: string; fill?: string; pack?: string; layout?: string; export?: string }> }) {
   // the pieces this page shows, in one round (card 304): the crew and its runs, what waits on you, the time zone, the org switch
   const [{ id }, sp, roster, counts, tz, org, me] = await Promise.all([params, searchParams, getRoster(), getCounts(), getTz(), getOrgSwitch(), requireSession()]);
+  // an agent has its own page now ("Pages instead of drawers" slice 1): an old ?agent= link goes there
+  if (typeof sp.agent === "string" && sp.agent !== NEW_AGENT && /^[a-z0-9_]{1,60}$/.test(sp.agent)) redirect(agentHref(sp.agent, null, readFill(sp.at, sp.days)));
   const chart = roster.chart;
   if (!chart) return <div className="card"><span className="sub">{NO_ORG}</span></div>;
   const index = chart.departments.findIndex((d) => d.id === id);
@@ -128,7 +132,7 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
       {typeof sp.fill === "string" && !sp.agent && me.role === "owner" && <Suspense key={sp.fill} fallback={<SheetSkel />}><FillSeatSheetFor chart={chart} seatId={sp.fill} head={parentName(chart, sp.fill, roster.byId)} closeHref={tabHref(id, tab)} pack={typeof sp.pack === "string" ? sp.pack.slice(0, 40) : undefined} /></Suspense>}
       {sp.settings != null && !sp.agent && <DeptSettingsFor chart={chart} id={id} closeHref={tabHref(id, tab)} names={Object.fromEntries(Object.values(roster.byId).map((a) => [a.id, a.name]))} exportHref={me.role === "owner" ? `${tabHref(id, tab)}${tab === "overview" ? "?" : "&"}export=dept` : null} />}
       {typeof sp.export === "string" && sp.settings == null && !sp.agent && me.role === "owner" && <Suspense key={sp.export} fallback={<SheetSkel />}><ExportSheetFor deptId={id} target={sp.export.slice(0, 80)} closeHref={tabHref(id, tab)} /></Suspense>}
-      {sp.agent && <Suspense key={sp.agent} fallback={<SheetSkel />}><AgentSheetFor id={sp.agent} closeHref={tabHref(id, tab)} tz={tz} now={roster.now} edit={sp.edit != null} fill={readFill(sp.at, sp.days)} dept={id} openHref={madeAgentHref(id)} /></Suspense>}
+      {sp.agent === NEW_AGENT && <Suspense fallback={<SheetSkel />}><NewAgentSheetFor closeHref={tabHref(id, tab)} dept={id} /></Suspense>}
     </div>
   );
 }
@@ -208,7 +212,7 @@ async function OverviewPane({ id, name, roster, tz, spend = {}, waiting = 0, own
         next: next ? `Next: ${when(next, tz)}` : schedWords(a.schedule) === "Manual only" ? "By hand" : schedWords(a.schedule),
         last: last ? firstSentence(last.summary ?? (last.status === "failed" ? last.error ?? "The run failed." : "Working now."), 160) : a.job,
         state: !last ? "Never run" : last.status === "running" ? "Running now" : `${last.status === "failed" ? "Failed" : "Finished"} ${when(last.started_at, tz)}`,
-        bad: last?.status === "failed", href: sheetHref(id, "overview", aid),
+        bad: last?.status === "failed", href: agentHref(aid),
       };
     }),
     agentsHref: tabHref(id, "agents"),
@@ -333,7 +337,7 @@ async function Agents({ id, name, roster, counts, tz, orgOn, owner }: P) {
   return (
     <div className="dp-scroll">
       <div className="dp-panel">
-        <div className="dp-panel-h"><h3>{name} agents</h3><span className="sp" /><span className="dp-note">Tap an agent to see its runs or edit it.</span>{owner && <Link href={newAgentHref(id)} scroll={false} className="dp-btn dark sm">+ New agent</Link>}</div>
+        <div className="dp-panel-h"><h3>{name} agents</h3><span className="sp" /><span className="dp-note">Tap an agent to open its page.</span>{owner && <Link href={newAgentHref(id)} scroll={false} className="dp-btn dark sm">+ New agent</Link>}</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {ids.map((aid) => {
             const a = roster.byId[aid];
@@ -346,7 +350,7 @@ async function Agents({ id, name, roster, counts, tz, orgOn, owner }: P) {
             return (
               <div key={aid} className="dp-agent">
                 <span className={`dp-dot ${dot}`} title={stateLook(st, orgOn).label} />
-                <Link href={sheetHref(id, "agents", aid)} scroll={false} className="dp-hit" aria-label={`Open ${a.name}`} /><div className="dp-nm"><b>{a.name}</b><span>{a.role}{head?.agentId === aid ? ` · head of ${name}` : ""}</span>{model && <><br /><span className="dp-where">Runs on {model}</span></>}</div>
+                <Link href={agentHref(aid)} className="dp-hit" aria-label={`Open ${a.name}`} /><div className="dp-nm"><b>{a.name}</b><span>{a.role}{head?.agentId === aid ? ` · head of ${name}` : ""}</span>{model && <><br /><span className="dp-where">Runs on {model}</span></>}</div>
                 <div className="dp-last"><small>{last ? when(last.started_at, tz) : "Never run"}</small>{last ? firstSentence(last.summary ?? (last.status === "failed" ? last.error ?? "The run failed." : "Working now."), 200) : a.job}</div>
                 <div className="dp-act">
                   {need > 0 && <Link href={tabHref(id, "approvals")} className="dp-need">{need} need{need === 1 ? "s" : ""} you</Link>}

@@ -1,7 +1,8 @@
 import "server-only";
-// One agent's sheet (docs/department-pages.md, slice 4): what the Runs and Edit tabs show, read in one round.
-// Runs come from the same reader as the department chat (checklists from run_steps). Edit shows the version
-// being worked on (a draft, else the live one), what code offers it, and its latest try.
+// One agent's page (docs/department-pages.md, "Pages instead of drawers" slice 1): its work and how it works, read
+// in one round. Runs come from the same reader as the department chat (checklists from run_steps). How it works shows
+// the version being worked on (a draft, else the live one), what code offers it, and its latest try. The blank
+// new-agent sheet's data is here too until the New agent page (slice 2) replaces it.
 import { db } from "@/core/db";
 import { daySet } from "@/core/flow-rules";
 import { headOf, placeSpots, reportsTo, seatOf, type PlaceSpot } from "@/core/org";
@@ -20,15 +21,17 @@ import { githubTurnedOn, routineState, shopifyAppGrant, type RoutineState } from
 import { allowHref, missingWrites } from "@/core/shopify-oauth-rules";
 import { CONNECTIONS } from "@/dashboard/connections";
 import { connMarks, makerMarks, type Marks } from "@/dashboard/marks";
-import { agentHref } from "@/dashboard/dept-rules";
-import { canGroups, chainsOf, fillQuery, headRows, upTo, type CanChoice, type CanGroup, type HandChain, type HeadRow, type UpTo } from "@/dashboard/handoff-rules";
+import { agentHref, spentToday, weekCounts } from "@/dashboard/agent-page-rules";
+import { TOOLS as ACTIONS } from "@/core/gateway/policy";
+import { isLevel, type Level } from "@/core/trust-rules";
+import { canGroups, chainsOf, headRows, upTo, type CanChoice, type CanGroup, type HandChain, type HeadRow, type UpTo } from "@/dashboard/handoff-rules";
 
 export interface SheetChoice { id: string; label: string; on: boolean; ready: boolean; why?: string;
   /** The connection it belongs to, for its mark (connection icons slice 2). */
   conn?: string }
 /** A model on the Runs on picker (card 405): a SheetChoice with its maker. */
 export interface SheetModel extends SheetChoice { provider: string }
-export interface SheetData {
+export interface AgentPageData {
   id: string; name: string; role: string; deptId: string | null; deptName: string | null;
   enabled: boolean; next: string | null; model: string | null;
   runs: FeedRun[];
@@ -71,25 +74,49 @@ export interface SheetData {
   claude: { routine: RoutineState; code: CodeWorkView } | null;
   /** Marks for the tools and makers it shows, keyed by connection id or "maker:<id>" (connection icons slice 2). */
   marks: Marks;
+  /** Its drafts waiting on an approver, newest first, for Its work (each links to Review). */
+  waiting: { id: string; title: string; runId: string | null; tool: string }[];
+  /** The four numbers under its name, worked out in code. */
+  week: { runs: number; drafts: number }; spentToday: number;
+  /** When it runs, in words ("Weekdays 8:00 AM", "Manual only"). */
+  schedule: string;
+  /** Its department's place in the menu, for its colour; null in none. */
+  deptIndex: number | null;
+  /** When the live version went live. */
+  liveSince: string | null;
+  /** Each Can do action's trust level now (an approval card every time until promoted). */
+  trust: Record<string, Level>;
+  /** When the page was read, for Today and Yesterday on its runs. */
+  now: number;
 }
 
 const READ_KINDS = new Set(["read", "calculate"]);
+/** A Can do tool's trust level: its gateway action type (the one it grants, or of the same name) and that type's row. */
+function levelOf(canId: string, rows: readonly { tool: string; level: string }[]): Level {
+  const type = Object.entries(ACTIONS).find(([k, d]) => (d as { grant?: string }).grant === canId || k === canId)?.[0];
+  const lv = type ? rows.find((r) => r.tool === type)?.level : undefined;
+  return isLevel(lv) ? lv : "draft";
+}
 
 /** Code work (engineering isolation slice 2): the agent's repo and limit, and the repos turned on for GitHub to pick from. */
 export interface CodeWorkView { repo: string | null; maxOpen: number; repos: string[] }
 
-export async function agentSheet(id: string): Promise<SheetData | null> {
+export async function agentPage(id: string): Promise<AgentPageData | null> {
   if (!/^[a-z0-9_]{1,60}$/.test(id)) return null;
   const [roster, tz] = await Promise.all([getRoster(), getTz()]);
   const a = roster.byId[id];
   if (!a) return null;
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
   const month = new Date(Date.now() - 30 * 864e5).toISOString();
-  const [b, custom, keys, runs, spend, proposed, where, shopify] = await Promise.all([
+  const week = new Date(Date.now() - 7 * 864e5).toISOString();
+  const [b, custom, keys, runs, spend, proposed, where, shopify, pending, made, levels] = await Promise.all([
     getBuilder(id), customMenuFor(), builderModelKeys(), deptRuns([id], roster.byId, since, 20),
-    db().from("agent_runs").select("cost_usd").eq("agent_id", id).gte("started_at", month),
+    db().from("agent_runs").select("cost_usd, started_at, trigger").eq("agent_id", id).gte("started_at", month),
     db().from("agent_memory").select("id, text").eq("agent_id", id).eq("state", "proposed").order("created_at", { ascending: false }).limit(20),
     runsOn(id), shopifyAppGrant().catch(() => null),
+    db().from("approvals").select("id, title, created_at, agent_actions(tool, run_id)").eq("agent_id", id).eq("status", "pending").order("created_at", { ascending: false }).limit(20),
+    db().from("approvals").select("created_at").eq("agent_id", id).gte("created_at", week).limit(500),
+    db().from("trust_levels").select("tool, level").eq("agent_id", id),
   ]);
   const claude = where.on === "claude"
     ? await Promise.all([
@@ -119,7 +146,7 @@ export async function agentSheet(id: string): Promise<SheetData | null> {
     .map((t) => {
       // a store connected through OPERATOR's Shopify app grants write scopes one action at a time (slice 3)
       const lacks = shopify && t.connected && !has.has(t.id) ? missingWrites(t.id, shopify.writes) : [];
-      if (lacks.length) return { id: t.id, label: TOOLS[t.id]?.label ?? t.label, on: false, ready: false, why: "Allow it in Shopify first", conn: String(t.conn), allow: allowHref(t.id, agentHref(roster.chart, id, true)) };
+      if (lacks.length) return { id: t.id, label: TOOLS[t.id]?.label ?? t.label, on: false, ready: false, why: "Allow it in Shopify first", conn: String(t.conn), allow: allowHref(t.id, agentHref(id, "can")) };
       return { id: t.id, label: TOOLS[t.id]?.label ?? t.label, on: has.has(t.id), ready: t.connected && t.agents === "granted", why: !t.connected ? "Not connected" : t.agents !== "granted" ? "Set in code" : undefined, conn: String(t.conn) };
     });
   const connName = (c: string) => CONNECTIONS.find((x) => x.id === c)?.name ?? custom.conns.find((x) => x.id === c)?.name ?? c;
@@ -129,7 +156,7 @@ export async function agentSheet(id: string): Promise<SheetData | null> {
   const names = Object.fromEntries(roster.crew.map((x) => [x.id, x.name]));
   const schedules = Object.fromEntries(roster.crew.map((x) => [x.id, x.schedule ?? { kind: "manual" as const }]));
   const mine = s ?? { kind: "manual" as const };
-  const heads = chart && has.has("department_reports") ? headRows(chart, mine, schedules, names).map((h) => ({ ...h, href: h.head ? `${agentHref(chart, h.head.id, true)}${h.fill ? fillQuery(h.fill) : ""}` : null })) : null;
+  const heads = chart && has.has("department_reports") ? headRows(chart, mine, schedules, names).map((h) => ({ ...h, href: h.head ? agentHref(h.head.id, "when", h.fill ?? null) : null })) : null;
   const up = chart ? upTo(chart, id, mine, schedules, names, (x) => (roster.grants[x] ?? []).includes("department_reports")) : null;
   const spent30 = (spend.data ?? []).reduce((n, r) => n + Number(r.cost_usd ?? 0), 0);
   const drafted = b?.draft ? readStored(await versionStarts(id, b.draft.version).catch(() => null)) : null;
@@ -164,6 +191,15 @@ export async function agentSheet(id: string): Promise<SheetData | null> {
     limits: { maxSteps: { min: RUN_LIMITS.maxSteps.min, max: RUN_LIMITS.maxSteps.max }, maxCostUsd: { min: RUN_LIMITS.maxCostUsd.min, max: RUN_LIMITS.maxCostUsd.max } },
     claude,
     marks: { ...connMarks([...[...reads, ...can, ...reports].map((t) => t.conn), ...(claude ? ["github"] : [])], custom.conns), ...makerMarks() },
+    waiting: ((pending.data ?? []) as unknown as { id: string; title: string; agent_actions: { tool: string; run_id: string | null } | null }[])
+      .map((r) => ({ id: r.id, title: String(r.title ?? ""), runId: r.agent_actions?.run_id ?? null, tool: r.agent_actions?.tool ?? "" })),
+    week: weekCounts((spend.data ?? []).map((r) => ({ at: String(r.started_at), trigger: String(r.trigger) })), (made.data ?? []).map((r) => ({ at: String(r.created_at) })), roster.now),
+    spentToday: spentToday((spend.data ?? []).map((r) => ({ at: String(r.started_at), costUsd: Number(r.cost_usd ?? 0) })), tz, roster.now),
+    schedule: schedWords(s ?? undefined),
+    deptIndex: dept && chart ? chart.departments.findIndex((x) => x.id === dept.id) : null,
+    liveSince: (() => { const v = b?.versions.find((x) => x.active); return v ? when(v.createdAt, tz) : null; })(),
+    now: roster.now,
+    trust: Object.fromEntries(can.filter((c) => has.has(c.id)).map((c) => [c.id, levelOf(c.id, (levels.data ?? []) as { tool: string; level: string }[])])),
   };
 }
 
