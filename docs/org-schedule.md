@@ -57,7 +57,7 @@ and per-agent control over when each agent runs and what that costs.
    `npm run check:org-switch`.
 2. **The org's day and the cost table (built, PR after #62).** The Schedule tab opens on a timeline of every agent's
    runs by department (Avery's brief marked), a cost table with Scheduled / By hand per agent and
-   the monthly total, and a panel per agent for days and time. Edits are flow edits through
+   the monthly total, and a panel per agent for days and time (it opens under the agent's row since "Pages instead of drawers" slice 6). Edits are flow edits through
    `saveCrewFlow`'s rules (a one-step chain `solo-<agent>`, or the step in its chain). The canvas
    moves behind "Edit chains". The profile's two switches become a line linking here (deleted).
 3. **Mondays, phone and cleanup (built, PR after #63).** A Mondays start in `core/flow-rules.ts`

@@ -1,11 +1,12 @@
 "use client";
 // Company > Departments > Edit seats (was Crew > Edit chart) (docs/org-chart.md, docs/crew-canvas.md): the structured chart for changing things.
 // You on top, the company seat, then each department with its head and the seats under it. Every
-// seat is a button: rename it, add seats under it, pick who sits there or remove it. A department's
+// seat is a button that opens its editor in its own place on the chart ("Pages instead of drawers" slice 6): rename
+// it, add seats under it, pick who sits there or remove it. A department's
 // name, budget, email cap, rules and lead checks are its settings on its own page (department pages slice 7).
 // The server checks every change. Looking at the crew is the canvas's job (components/OrgCanvas.tsx).
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import type { ActionResult } from "../actions";
 import type { DeptView, OrgView, SeatView } from "../org";
 import { Toast } from "./client";
@@ -35,6 +36,15 @@ export function OrgChart({ v, actions, notInDept }: { v: OrgView; actions: OrgAc
     setToast(r); if (r.ok) after?.(r);
   });
   const pick = (seat: SeatView, head = false, company = false) => setOpen({ kind: "seat", seat, head, company });
+  const close = () => setOpen(null);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(null); };
+    addEventListener("keydown", esc);
+    return () => removeEventListener("keydown", esc);
+  }, [open]);
+  // the open seat's editor, drawn where its card was
+  const editor = (s: SeatView) => (open?.seat.id === s.id ? <SeatEditor key={s.id} o={open} v={v} busy={busy} run={run} actions={actions} close={close} /> : null);
 
   return (
     <div className="org">
@@ -50,7 +60,7 @@ export function OrgChart({ v, actions, notInDept }: { v: OrgView; actions: OrgAc
       <div className="org-top">
         <div className="org-seat you"><span className="av" style={{ width: 32, height: 32, background: "var(--ink)", color: "var(--ws)", fontSize: 13, fontWeight: 700 }}>Z</span><span className="org-who"><b>You</b><span>Owner · every approval is yours</span></span></div>
         <span className="org-stem" aria-hidden="true" />
-        {v.company ? <SeatCard s={v.company} onPick={() => pick(v.company!, false, true)} wide /> : <span className="muted" style={{ fontSize: 13 }}>No company seat yet.</span>}
+        {v.company ? editor(v.company) ?? <SeatCard s={v.company} onPick={() => pick(v.company!, false, true)} wide /> : <span className="muted" style={{ fontSize: 13 }}>No company seat yet.</span>}
         {v.departments.length > 0 && <span className="org-stem" aria-hidden="true" />}
       </div>
 
@@ -69,7 +79,7 @@ export function OrgChart({ v, actions, notInDept }: { v: OrgView; actions: OrgAc
                 <ul>{d.rules.map((r) => <li key={r.id}>{r.text}</li>)}</ul>
               </details>
             )}
-            <Tree s={d.head} onPick={pick} head cols={wideDept(d)} />
+            <Tree s={d.head} onPick={pick} head cols={wideDept(d)} editor={editor} />
           </section>
         ))}
         <section className="card dashed org-dept" aria-label="Add a department">
@@ -84,7 +94,6 @@ export function OrgChart({ v, actions, notInDept }: { v: OrgView; actions: OrgAc
 
       {notInDept}
 
-      {open?.kind === "seat" && <SeatEditor o={open} v={v} busy={busy} run={run} actions={actions} close={() => setOpen(null)} />}
       <Toast t={toast} onDone={() => setToast(null)} />
     </div>
   );
@@ -93,11 +102,11 @@ export function OrgChart({ v, actions, notInDept }: { v: OrgView; actions: OrgAc
 /** A department with leads that have their own teams spreads its leads side by side, like a printed chart. */
 const wideDept = (d: DeptView) => d.head.kids.length >= 3 && d.head.kids.some((k) => k.kids.length > 0);
 
-function Tree({ s, onPick, head, cols }: { s: SeatView; onPick: (s: SeatView, head?: boolean) => void; head?: boolean; cols?: boolean }) {
+function Tree({ s, onPick, head, cols, editor }: { s: SeatView; onPick: (s: SeatView, head?: boolean) => void; head?: boolean; cols?: boolean; editor: (s: SeatView) => React.ReactNode }) {
   return (
     <div className="org-node">
-      <SeatCard s={s} onPick={() => onPick(s, head)} head={head} />
-      {s.kids.length > 0 && <div className={`org-kids${cols ? " cols" : ""}`}>{s.kids.map((k) => <Tree key={k.id} s={k} onPick={onPick} />)}</div>}
+      {editor(s) ?? <SeatCard s={s} onPick={() => onPick(s, head)} head={head} />}
+      {s.kids.length > 0 && <div className={`org-kids${cols ? " cols" : ""}`}>{s.kids.map((k) => <Tree key={k.id} s={k} onPick={onPick} editor={editor} />)}</div>}
     </div>
   );
 }
@@ -122,20 +131,6 @@ function SeatCard({ s, onPick, head, wide }: { s: SeatView; onPick: () => void; 
 
 type Runner = (f: () => Promise<ActionResult>, after?: (r: ActionResult) => void) => void;
 
-function Sheet({ title, close, children }: { title: string; close: () => void; children: React.ReactNode }) {
-  return (
-    <div className="modal-bg" onClick={close}>
-      <div className="modal org-sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <div className="row" style={{ gap: 8 }}>
-          <h3 style={{ fontSize: 20, fontWeight: 600, letterSpacing: "-.02em", flex: 1 }}>{title}</h3>
-          <button type="button" className="btn ghost sm" onClick={close} aria-label="Close"><Icon name="x" size={16} /></button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
 function SeatEditor({ o, v, busy, run, actions, close }: { o: Extract<Open, { kind: "seat" }>; v: OrgView; busy: boolean; run: Runner; actions: OrgActions; close: () => void }) {
   const s = o.seat;
   const [title, setTitle] = useState(s.title), [sub, setSub] = useState(s.sub);
@@ -143,7 +138,8 @@ function SeatEditor({ o, v, busy, run, actions, close }: { o: Extract<Open, { ki
   const [kt, setKt] = useState(""), [ks, setKs] = useState("");
   const canRemove = !o.head && !o.company && s.holder === "open" && !s.kids.length;
   return (
-    <Sheet title={s.title} close={close}>
+    <section className="org-edit" aria-label={`Edit seat ${s.title}`}>
+      <div className="org-edit-h"><b>{s.title}</b>{o.head && <span className="tag">HEAD</span>}<button type="button" className="btn ghost xs" onClick={close}>Done</button></div>
       <div className="bf-stack" style={{ gap: 14 }}>
         <div className="org-form">
           <label className="bf-field"><span className="bf-k">Seat name</span><input className="input" value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></label>
@@ -173,7 +169,7 @@ function SeatEditor({ o, v, busy, run, actions, close }: { o: Extract<Open, { ki
         {canRemove && <button type="button" className="btn ghost sm" style={{ alignSelf: "flex-start", color: "var(--red-ink)" }} disabled={busy} onClick={() => run(() => actions.removeSeat(s.id), close)}><Icon name="trash-2" size={14} />Remove this seat</button>}
         {!canRemove && !o.company && <span className="sub">{o.head ? "A department keeps its head seat; remove the department instead." : s.kids.length ? "Remove the seats under it first to remove this one." : "Open the seat first to remove it."}</span>}
       </div>
-    </Sheet>
+    </section>
   );
 }
 

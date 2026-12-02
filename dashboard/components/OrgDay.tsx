@@ -1,12 +1,12 @@
 "use client";
 // Crew > Schedule, slice 2 (docs/org-schedule.md): the org's day (every agent's run on one timeline,
 // by department), the cost table (cost a run and a month, Scheduled or By hand, the total) and one
-// agent's schedule (days, time, on duty). Numbers come from dashboard/orgDay.ts, worked out in code
+// agent's schedule (days, time, on duty), which opens under its row on the day ("Pages instead of drawers" slice 6). Numbers come from dashboard/orgDay.ts, worked out in code
 // on the server; this only shows them and sends the owner's choices to the server actions, which check
 // everything again.
 import { dow, hm, md } from "@/dashboard/format";
 import { zoneLabel } from "@/core/time";
-import { useState, useTransition } from "react";
+import { Fragment, useEffect, useState, useTransition } from "react";
 import type { ActionResult } from "@/dashboard/actions";
 import { dayRuns, dayWords, DAYS, type AgentTime, type Days } from "@/core/flow-rules";
 import type { DayRow, OrgDay as Day } from "@/dashboard/orgDay";
@@ -32,6 +32,14 @@ export function OrgDay({ day, controls, orgOn, setTime, setOn }: { day: Day; con
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [confirm, setConfirm] = useState<{ c: Confirm; go: () => Promise<ActionResult> } | null>(null);
   const [edit, setEdit] = useState<DayRow | null>(null);
+  // the schedule opens under the agent's row on the day, wherever it was tapped; bring it into view
+  useEffect(() => {
+    if (!edit) return;
+    document.getElementById(`od-edit-${edit.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setEdit(null); };
+    addEventListener("keydown", esc);
+    return () => removeEventListener("keydown", esc);
+  }, [edit]);
 
   const run = (go: () => Promise<ActionResult>) => start(async () => {
     let res: ActionResult;
@@ -48,6 +56,17 @@ export function OrgDay({ day, controls, orgOn, setTime, setOn }: { day: Day; con
   const hours = Array.from({ length: to - from + 1 }, (_, i) => from + i);
   const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
   const anchor = day.rows.filter((r) => r.reportsToYou && r.at != null).sort((a, b) => a.at! - b.at!)[0];
+
+  const editor = edit && <Editor key={edit.id} tz={day.tz} r={edit} controls={controls} orgOn={orgOn} busy={busy} onClose={() => setEdit(null)}
+        onSave={(t, needsConfirm) => {
+          if (!needsConfirm) return run(() => setTime(edit.id, t, false));
+          setConfirm({
+            c: { title: `Let ${edit.name} run ${dayWords(t.days)} at ${t12(t.time)}?`, body: `${edit.name} runs on this schedule while the org is on and ${edit.name} is on duty, inside its daily budget.`, lines: [{ k: "A run", v: perRunWords(edit.perRun) }, { k: "A month", v: edit.perRun == null ? "Unknown until it has run" : money(edit.perRun * dayRuns(t.days)) }], confirmLabel: "Save schedule" },
+            go: () => setTime(edit.id, t, true),
+          });
+        }}
+        onHand={() => toHand(edit)}
+        onDuty={(on) => run(() => setOn(edit.id, on))} />;
 
   return (
     <>
@@ -72,7 +91,8 @@ export function OrgDay({ day, controls, orgOn, setTime, setOn }: { day: Day; con
               <div key={g.name} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 <span className="sub" style={{ fontWeight: 700, textTransform: "uppercase", letterSpacing: ".06em", paddingTop: 4 }}>{g.name}</span>
                 {g.rows.map((r) => (
-                  <div key={r.id} id={`agent-${r.id}`} className="od-row">
+                  <Fragment key={r.id}>
+                  <div id={`agent-${r.id}`} className="od-row">
                     <button type="button" onClick={() => setEdit(r)} className="row" style={{ gap: 10, border: 0, background: "transparent", padding: 0, textAlign: "left", cursor: "pointer", minWidth: 0 }}>
                       <Av r={r} />
                       <span style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
@@ -92,6 +112,8 @@ export function OrgDay({ day, controls, orgOn, setTime, setOn }: { day: Day; con
                       </div>
                     )}
                   </div>
+                  {edit?.id === r.id && editor}
+                  </Fragment>
                 ))}
               </div>
             ))}
@@ -146,16 +168,6 @@ export function OrgDay({ day, controls, orgOn, setTime, setOn }: { day: Day; con
         </div>
       </section>
 
-      {edit && <Editor tz={day.tz} r={edit} controls={controls} orgOn={orgOn} busy={busy} onClose={() => setEdit(null)}
-        onSave={(t, needsConfirm) => {
-          if (!needsConfirm) return run(() => setTime(edit.id, t, false));
-          setConfirm({
-            c: { title: `Let ${edit.name} run ${dayWords(t.days)} at ${t12(t.time)}?`, body: `${edit.name} runs on this schedule while the org is on and ${edit.name} is on duty, inside its daily budget.`, lines: [{ k: "A run", v: perRunWords(edit.perRun) }, { k: "A month", v: edit.perRun == null ? "Unknown until it has run" : money(edit.perRun * dayRuns(t.days)) }], confirmLabel: "Save schedule" },
-            go: () => setTime(edit.id, t, true),
-          });
-        }}
-        onHand={() => toHand(edit)}
-        onDuty={(on) => run(() => setOn(edit.id, on))} />}
       {confirm && <Modal c={confirm.c} busy={busy} onCancel={() => setConfirm(null)} onGo={() => run(confirm.go)} />}
       <Toast t={toast} onDone={() => setToast(null)} />
     </>
@@ -173,8 +185,7 @@ function Editor({ r, tz, controls, orgOn, busy, onClose, onSave, onHand, onDuty 
   // moving or adding a schedule needs Controls (the server checks again); by hand never does
   const blocked = changed && !controls;
   return (
-    <div className="modal-bg" onClick={busy ? undefined : onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={`${r.name}'s schedule`} onClick={(e) => e.stopPropagation()} style={{ gap: 16 }}>
+      <section id={`od-edit-${r.id}`} className="od-edit" aria-label={`${r.name}'s schedule`}>
         <div className="row" style={{ gap: 12 }}>
           <Av r={r} size={44} />
           <div style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1, minWidth: 0 }}>
@@ -225,7 +236,6 @@ function Editor({ r, tz, controls, orgOn, busy, onClose, onSave, onHand, onDuty 
             <button type="button" className="btn dark" disabled={busy || !changed || blocked} onClick={() => onSave({ days, time }, true)}>{busy ? "Working…" : "Save schedule"}</button>
           </div>
         </div>
-      </div>
-    </div>
+      </section>
   );
 }

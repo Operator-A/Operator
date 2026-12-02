@@ -1,12 +1,13 @@
 "use client";
-// Editing a department's Overview (packs slice 5), to the approved mockup. Each widget is a block: move it earlier or
-// later, pick a third, two thirds or the full row (hidden on a phone, where every widget is full width), open its
-// settings, or remove it. Blocks flow into rows of three columns in order, so nothing leaves a gap. Nothing changes
+// Editing a department's Overview (packs slice 5; "Pages instead of drawers" slice 6), to the approved mockups. Each
+// widget is a block: move it earlier or later, pick a third, two thirds or the full row (hidden on a phone, where
+// every widget is full width), open its settings in its own place on the grid, or remove it. Add a widget opens the
+// catalog across the grid's last row, and Reset asks in the bar. Blocks flow into rows of three columns in order, so nothing leaves a gap. Nothing changes
 // for anyone until Save, which the server checks like a pack's layout (dashboard/packActions.ts saveLayout). Rules
 // in core/layout-edit-rules.ts.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useState, useTransition } from "react";
 import { DEFAULT_LAYOUT, SETTINGS, add, blockWords, catalog, flatten, fresh, hasSettings, keyWords, move, remove, replace, resize } from "@/core/layout-edit-rules";
 import { MAX_WIDGETS, SERIES_LABEL, SNAPSHOT_MEASURES, WIDGET_LABEL, monthTile, runMetric, seriesBars, spanOf, type MetricUnit, type SeriesField, type SnapRow, type Widget, type WidgetKind } from "@/core/widget-rules";
 import { MeasureTileView, RunMetricView, SeriesChartView } from "@/dashboard/components/widgetViews";
@@ -56,16 +57,31 @@ export function LayoutEditor({ deptId, start, agents, snaps, today, reset, backH
     else { edit(add(items, x)); setSheet(null); }
   };
   const done = (x: Widget, i: number | null) => { edit(i == null ? add(items, x) : replace(items, i, x)); setSheet(null); };
-  const selected = sheet?.kind === "set" ? sheet.i : null;
 
+  const setting = sheet?.kind === "set" ? sheet : null;
+  const settings = setting && <Settings key={setting.i ?? "new"} start={setting.x} agents={agents} snaps={snaps} today={today} agentsHref={agentsHref} cancel={() => setSheet(null)} done={(x) => done(x, setting.i)} />;
   return (
     <>
+      <div className="le-bar">
+        {sheet?.kind === "reset" ? <>
+          <span className="t" role="status"><b>{reset.title}</b> {reset.body}</span>
+          <button type="button" className="dp-btn sm" onClick={() => setSheet(null)}>Keep editing</button>
+          <button type="button" className="dp-btn sm dark" onClick={doReset}>Reset</button>
+        </> : <>
+          <span className="t" role="status">{msg ?? <><b>Editing the Overview.</b> Changes show only when you save.</>}</span>
+          <button type="button" className="dp-btn sm" onClick={() => setSheet({ kind: "reset" })}>{reset.label}</button>
+          <Link href={backHref} scroll={false} className="dp-btn sm">Cancel</Link>
+          <button type="button" className="dp-btn sm dark" disabled={busy} onClick={onSave}>{busy ? "Saving…" : "Save layout"}</button>
+        </>}
+      </div>
       <div className="ov-gridwrap"><div className="ov-grid le-grid">
         {items.map((x, i) => {
+          // a widget's settings open in its own place on the grid ("Pages instead of drawers" slice 6)
+          if (setting?.i === i) return <Fragment key={i}>{settings}</Fragment>;
           const { name, sub } = blockWords(x, names);
           const n = spanOf(x);
           return (
-            <div key={i} className={`ov-cell ov-s${n} le-b${selected === i ? " sel" : ""}`}>
+            <div key={i} className={`ov-cell ov-s${n} le-b`}>
               <div><b>{name}</b><div className="le-d">{sub}</div></div>
               <div className={`le-pv${TALL.has(x.w) ? " tall" : ""}`} aria-hidden="true" />
               <div className="le-ctl">
@@ -80,39 +96,19 @@ export function LayoutEditor({ deptId, start, agents, snaps, today, reset, backH
             </div>
           );
         })}
-        <button type="button" className="ov-cell ov-s3 le-add" disabled={items.length >= MAX_WIDGETS} onClick={() => setSheet({ kind: "add" })}>
-          {items.length >= MAX_WIDGETS ? `A page holds ${MAX_WIDGETS} widgets at most` : "+ Add a widget"}
-        </button>
+        {setting && setting.i == null && settings}
+        {sheet?.kind === "add" ? (
+          <section className="ov-cell ov-s3 le-addp" aria-label="Add a widget">
+            <div className="le-addh"><b>Add a widget</b><span>Each one shows numbers OPERATOR already saved.</span><button type="button" className="dp-btn sm" onClick={() => setSheet(null)}>Close</button></div>
+            <Catalog items={items} pick={pick} />
+          </section>
+        ) : !(setting && setting.i == null) && (
+          <button type="button" className="ov-cell ov-s3 le-add" disabled={items.length >= MAX_WIDGETS} onClick={() => setSheet({ kind: "add" })}>
+            {items.length >= MAX_WIDGETS ? `A page holds ${MAX_WIDGETS} widgets at most` : "+ Add a widget"}
+          </button>
+        )}
       </div></div>
-      <div className="le-bar">
-        <span className="t" role="status">{msg ?? <><b>Editing the Overview.</b> Changes show only when you save.</>}</span>
-        <button type="button" className="dp-btn sm" onClick={() => setSheet({ kind: "reset" })}>{reset.label}</button>
-        <Link href={backHref} scroll={false} className="dp-btn sm">Cancel</Link>
-        <button type="button" className="dp-btn sm dark" disabled={busy} onClick={onSave}>{busy ? "Saving…" : "Save layout"}</button>
-      </div>
-      {sheet && <div className="ag-bg open" onClick={() => setSheet(null)} />}
-      {sheet?.kind === "add" && (
-        <SheetBox title="Add a widget" sub="From core’s catalog. Each one shows numbers OPERATOR already saved." foot={<button type="button" className="dp-btn sm" onClick={() => setSheet(null)}>Close</button>}>
-          <Catalog items={items} pick={pick} />
-        </SheetBox>
-      )}
-      {sheet?.kind === "set" && <Settings key={sheet.i ?? "new"} start={sheet.x} agents={agents} snaps={snaps} today={today} agentsHref={agentsHref} cancel={() => setSheet(null)} done={(x) => done(x, sheet.i)} />}
-      {sheet?.kind === "reset" && (
-        <SheetBox short title={reset.title} sub={reset.sub} foot={<><button type="button" className="dp-btn sm" onClick={() => setSheet(null)}>Keep editing</button><button type="button" className="dp-btn sm dark" onClick={doReset}>Reset</button></>}>
-          <p className="le-p">{reset.body}</p>
-        </SheetBox>
-      )}
     </>
-  );
-}
-
-function SheetBox({ title, sub, foot, short, children }: { title: string; sub: string; foot: React.ReactNode; short?: boolean; children: React.ReactNode }) {
-  return (
-    <aside className={`ag open le-sheet${short ? " short" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
-      <div className="le-sh"><b>{title}</b><span>{sub}</span></div>
-      <div className="le-sb">{children}</div>
-      <div className="le-sf">{foot}</div>
-    </aside>
   );
 }
 
@@ -146,8 +142,14 @@ function Settings({ start, agents, snaps, today, agentsHref, cancel, done }: { s
   const set = (p: Partial<Widget>) => setX({ ...x, ...p });
   const agent = agents.find((a) => a.id === x.agent) ?? null;
   const ok = x.w !== "run_metric" || (!!agent && !!x.key);
+  const n = spanOf(x);
   return (
-    <SheetBox title={WIDGET_LABEL[x.w]} sub={SUB[x.w] ?? ""} foot={<><button type="button" className="dp-btn sm" onClick={cancel}>Cancel</button><button type="button" className="dp-btn sm dark" disabled={!ok} onClick={() => done(x)}>Done</button></>}>
+    <article className={`ov-cell ov-s${n} le-set`} aria-label={`${WIDGET_LABEL[x.w]} settings`}>
+      <div className="le-seth"><b>{WIDGET_LABEL[x.w]}</b><span className="le-pill">Settings</span></div>
+      {SUB[x.w] && <div className="le-d">{SUB[x.w]}</div>}
+      <span className="le-wd le-wfull" role="radiogroup" aria-label="Width">
+        {WIDTHS.map((w) => <button key={w.n} type="button" role="radio" aria-checked={n === w.n} onClick={() => set({ span: w.n })}>{w.label}</button>)}
+      </span>
       {x.w === "measure_tile" && (
         <>
           <div className="le-fld"><label htmlFor="le-m">What it shows</label>
@@ -199,6 +201,7 @@ function Settings({ start, agents, snaps, today, agentsHref, cancel, done }: { s
           <div className="le-warn">An agent number lists only this department’s agents, and only numbers that agent’s last runs saved. A number it stops saving shows that it has none.</div>
         </>
       )}
-    </SheetBox>
+      <div className="le-setf"><button type="button" className="dp-btn sm" onClick={cancel}>Cancel</button><button type="button" className="dp-btn sm dark" disabled={!ok} onClick={() => done(x)}>Done</button></div>
+    </article>
   );
 }

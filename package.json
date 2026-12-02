@@ -107,7 +107,8 @@
     "check:ask-page": "npx --yes tsx --conditions=react-server scripts/check-ask-page.ts",
     "check:dept-settings": "npx --yes tsx --conditions=react-server scripts/check-dept-settings.ts",
     "check:packs-add": "npx --yes tsx --conditions=react-server scripts/check-packs-add.ts",
-    "check:no-drawers": "npx --yes tsx --conditions=react-server scripts/check-no-drawers.ts"
+    "check:no-drawers": "npx --yes tsx --conditions=react-server scripts/check-no-drawers.ts",
+    "check:editors-in-place": "npx --yes tsx scripts/check-editors-in-place.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",

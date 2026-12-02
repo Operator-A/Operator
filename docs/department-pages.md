@@ -623,3 +623,26 @@ Tests: `npm run check:packs-add` (addresses, titles, what an agent card can ask 
 order, the file preview before anything is kept, filling only a seat the pack fits, toggles that start off, the
 sheets gone), `npm run check:pack-install`, `npm run check:pack-upload`, `npm run check:pack-catalog`, `npm run
 check:marks` and `npm run check:dept` (moved to the pages), and `npm run check:no-drawers` (one drawer left).
+
+### Slice 6: the last editors open in place, and the drawer CSS is gone
+
+- **Overview editor.** Edit layout keeps the page as it is and adds the editor's bar above the grid (sticky while
+  scrolling: what changed, Reset, Cancel, Save layout). A widget's settings open inside that widget's own place in
+  the grid, as a card with a dark border and a Settings tag: its width as a choice (one, two or three columns), its
+  own fields, then Cancel and Done. A new widget's settings open at the end of the grid. Add a widget opens the
+  catalog as a full-width section in the grid with Close. Reset asks in the bar itself (Keep editing or Reset), so
+  nothing covers the page. Escape puts away what is open.
+- **Org chart (Edit seats).** Clicking a seat draws its editor where its card was: rename it, who sits there, add a
+  seat under it, remove it. Done or Escape puts the card back. A department's name, limits and rules stay its
+  settings page (slice 4).
+- **Day schedule.** An agent's days and time open under its row on the timeline, scrolled into view; Done or Escape
+  closes it. The small yes/no confirms (a schedule that starts costing, By hand only) stay dialogs.
+- **Same actions as before.** `saveLayout`, the seat actions and the schedule's flow edits are unchanged.
+- **Deletes.** `SheetBox` and the selected-widget outline in `layoutEditor.tsx`, the chart's `Sheet`, the schedule
+  editor's modal frame, and the drawer CSS: `.ag`, `.ag-bg` and every class only a drawer used (`.ag-h`, `.ag-body`,
+  `.ag-foot`, `.ag-seg`, `.ag-two` and the rest), `.ag.le-sheet`, `.le-sh`, `.le-sb`, `.le-sf`, `.org-sheet`. The
+  agent page's rules now name only `.apg`.
+
+Tests: `npm run check:editors-in-place` (each editor drawn in its own place, Escape closes, the confirm stays a small
+dialog, no dialog or drawer of their own, the deleted CSS) and `npm run check:no-drawers` (the list is empty: any
+drawer, `.ag` panel or `.ag-bg` backdrop fails).
