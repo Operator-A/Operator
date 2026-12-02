@@ -452,6 +452,24 @@ every label whole, counts inside their tab, the ink one row tall and on the open
 the bar; words only on a wide screen). Measured with Plus Jakarta Sans loaded, "Approvals" needs 53 of its
 56px at 320px wide, the narrowest phone.
 
+## Slice 15: the ink stays on the open tab (decided 2026-12-02)
+
+On wide screens the dark ink behind the open tab was sometimes too wide (touching the next tab) or shifted onto
+the next tab, most often next to a tab with a count. It was measured once, when a tab opened or the window
+resized, so any width change after that left it stale: the page font arriving after the fallback font had been
+measured, a count appearing, growing or going away, the bar being laid out again. Plumbing only: no new screen,
+so no mockup; the bar looks as approved.
+
+- **`followInk`** (`dashboard/components/tabInk.ts`) places the ink and then watches the bar and every tab with a
+  `ResizeObserver` (at most one placement a frame), places it again once `document.fonts` is ready, and still
+  follows the window. `DeptTabs` calls it for the open tab, so the department pages and Company both get it.
+- Phone layout unchanged.
+
+Tests: `npm run check:tabs` now also runs the real `followInk` in Chromium on a wide screen, each tab open on the
+department and Company bars: at first, after the font changes, after a count grows, after a count appears on an
+earlier tab and after one goes away, the ink sits on the open tab within half a pixel. With the old place-once
+code the font step fails (ink 1.9px too wide) and the count step fails (34px off).
+
 ## Pages instead of drawers (decided 2026-12-02)
 
 Content drawers and sheets become pages, each built from the ground up for a page rather than a drawer's content moved
