@@ -5,7 +5,7 @@
 import { daysOf, type Days } from "@/core/flow-rules";
 import { readRoutine } from "@/core/routine-rules";
 
-/** The address value that opens the blank sheet (?agent=new). Agent ids never take it: they start with a letter and "b_" or a known id. */
+/** The New agent page's address (/agents/new) and old ?agent=new links that land on it. Agent ids never take it: they start with a letter and "b_" or a known id. */
 export const NEW_AGENT = "new";
 
 /** Where the new agent runs: on a model in OPERATOR, or as one of the owner's Claude routines (its trigger id and key, or left to connect later). */

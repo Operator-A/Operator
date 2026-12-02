@@ -418,7 +418,7 @@ sheet's Edit tab has a Department line with Move for an agent already placed. De
 
 The owner can build an agent by hand, outside the chat. **+ New agent** sits on each department's Agents tab (the
 department is preset) and under the department cards on Company > Departments (any department, or none). It opens
-the agent sheet blank (`?agent=new`, `dashboard/components/newAgentSheet.tsx`): name and role in the header, then
+the New agent page (`/agents/new`, `dashboard/components/newAgentPage.tsx`, since pages instead of drawers slice 2): name and role in the hero, then
 Job, Runs on (models by maker, or a Claude routine), Reads (connected tools), When it runs (a schedule, after another
 agent finishes with its summary passed along, or only when asked), Can do by tool (all off; only actions open to any
 agent an approver grants), Department and seat, daily budget, and what a good result looks like.
@@ -429,7 +429,7 @@ is created off duty as v1 (`createBuiltAgent`). Then, each through the code its 
 in Claude (`markLinked`), seated (`placeAgent`), given its budget (`setBuiltBudget`) and its start (`setAgentTime` or
 `followAgent`). Anything that doesn't take is said in the reply; nothing is half-hidden. **Create and try once** also
 starts one try in the background (Controls on; not for a Claude routine, which tries after its routine is connected).
-The sheet then opens as the new agent's own sheet. Nothing here puts an agent on duty. No database change.
+The address then becomes the new agent's own page. Nothing here puts an agent on duty. No database change.
 
 ## Slice 14: phone tabs on one line
 
@@ -465,7 +465,7 @@ the `.ag` drawer CSS.
   `?change=<part>` opens one part of How it works in place; `?at=&days=` (a head's "Give it a time") opens When it
   runs with that schedule filled in, nothing saved until Save. Old `?agent=<id>` links on a department or Company,
   and old `?edit=1` links, land on it (the department and Company pages redirect; keep for 30 days). A new agent opens
-  on its page once made. `?agent=new` still opens the blank sheet until slice 2.
+  on its page once made. `?agent=new` opened the blank sheet until slice 2.
 - **Layout** (to the approved mockup). A breadcrumb (its department, then Agents), then a hero: initials in its
   department's colour, name, role and who it reports to, its job in one sentence, the duty switch (flips at once),
   Run now and More (Move, Export as a pack for the owner, Earlier versions, Activity). Four numbers worked out in code:
@@ -496,3 +496,25 @@ Tests: `npm run check:agent-page` (the address and parts, spent today across mid
 this week's counts, the four numbers and words, the page binds the sheet's actions, approver-only code work,
 owner-only export, Go live locked until a clean try, one read round, old links redirect, the drawer files gone) and
 `npm run check:no-drawers`.
+
+### Slice 2: the New agent page
+
+- **Address.** `/agents/new` (`newAgentHref` in `dashboard/agent-page-rules.ts`); a department's + New agent and the
+  Chains tab's "New agent" add `?dept=<id>`, which presets the department. Company > Departments links it with none.
+  Old `?agent=new` links on a department or Company redirect to it. Owner only (anyone else lands on the Agents tab
+  or Company), like `createAgentByHand`.
+- **Built on the agent page's shape**, not the sheet moved onto a page. The hero takes the name, role and job typed
+  where an agent's page shows them, with "Lands off duty" where the duty switch would be and a line of what is
+  picked so far (runs on, when, where). Below, two columns: **What it does** (Runs on with the routine's id and key
+  for a Claude routine, Reads, Can do with your OK by tool, A good result) and **When and where** (When it runs,
+  Where it sits, Daily AI budget). Every part is open at once because nothing is set yet. A glass bar pinned at the
+  bottom says what is still missing and holds Cancel, Create and Create and try once.
+- **Same checks as before.** Create calls `createAgentByHand` with the same form; once made, the address becomes the
+  agent's own page (`router.replace`, no refresh). `newAgentPage` in `dashboard/agentPage.ts` reads what it may be
+  given in one round.
+- **Deletes.** `dashboard/components/newAgentSheet.tsx`, `newAgentSheetFor.tsx`, the `?agent=new` sheet on the
+  department and Company pages, and `newAgentHref`/`newAgentCompanyHref` in the department and Company rules.
+
+Tests: `npm run check:agent-page` (the New agent page is the owner's, uses the one action, reads the department as an
+id, has a loading frame, opens the agent's page after, old links redirect, the sheet files gone), `npm run
+check:new-agent` (its address) and `npm run check:no-drawers` (one drawer fewer).

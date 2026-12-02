@@ -9,7 +9,6 @@ import { join } from "node:path";
 
 /** Drawers still to become pages, each with the slice that replaces it. */
 const STILL: Record<string, string> = {
-  "dashboard/components/newAgentSheet.tsx": "slice 2: the New agent page",
   "dashboard/components/askSheet.tsx": "slice 3: the Ask page",
   "dashboard/components/deptSettings.tsx": "slice 4: the department settings page",
   "dashboard/components/packSheet.tsx": "slice 5: folded into Packs",
@@ -27,6 +26,8 @@ for (const f of Object.keys(STILL)) assert.ok(drawers.includes(f), `${f} no long
 for (const f of files) {
   const src = readFileSync(f, "utf8");
   assert.ok(!/\bAgentSheetFor\b|<AgentSheet\b/.test(src), `${f}: an agent opens on its page (/agents/<id>), not in a sheet`);
+  // slice 2: a new agent is made on its own page (/agents/new)
+  assert.ok(!/\bNewAgentSheet(For)?\b/.test(src), `${f}: New agent is a page (/agents/new), not a sheet`);
 }
 
 console.log(`check:no-drawers ok (${drawers.length} drawers left to turn into pages)`);

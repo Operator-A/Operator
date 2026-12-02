@@ -203,7 +203,7 @@ export function ChainsBoard({ d, scope, place, pick, startWith, newAgentHref, ac
         ))}
         {!mine.length && <span className="ch-note" style={{ padding: "4px 9px" }}>Every agent is already in this chain.</span>}
         {newAgentHref && (
-          <Link href={newAgentHref} scroll={false} className="ch-po" role="menuitem">
+          <Link href={newAgentHref} className="ch-po" role="menuitem">
             <span className="ch-ico k-agent" aria-hidden="true">+</span>
             <b>A new agent for this step</b><small>Opens the New agent sheet. Save this chain first, then add it here.</small>
           </Link>

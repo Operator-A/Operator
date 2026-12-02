@@ -203,8 +203,8 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
   };
 }
 
-/** The blank sheet (card 420): what a new agent may be given, read the same way as an agent's Edit tab. */
-export interface NewSheetData {
+/** The New agent page (card 420, pages instead of drawers slice 2): what a new agent may be given, read the same way as an agent's page. */
+export interface NewAgentData {
   /** The department the button was pressed in, preset on the form; null on Company. */
   deptId: string | null;
   models: (SheetChoice & { provider: string })[];
@@ -219,7 +219,7 @@ export interface NewSheetData {
 }
 
 /** Null when the department named isn't on the chart. */
-export async function newAgentSheet(deptId: string | null): Promise<NewSheetData | null> {
+export async function newAgentPage(deptId: string | null): Promise<NewAgentData | null> {
   const [roster, custom, keys, shopify] = await Promise.all([getRoster(), customMenuFor(), builderModelKeys(), shopifyAppGrant().catch(() => null)]);
   const chart = roster.chart;
   if (deptId && !chart?.departments.some((x) => x.id === deptId)) return null;

@@ -75,10 +75,10 @@ assert.doesNotMatch(ro, /router\.refresh\(/);
 assert.match(ro, /export function RoutineFields/);
 assert.match(ro, /Routine trigger id/);
 assert.match(ro, /type="password"/, "the key field hides what's typed");
-for (const f of ["dashboard/components/runsOn.tsx", "dashboard/components/agentPage.tsx", "dashboard/components/newAgentSheet.tsx"]) {
+for (const f of ["dashboard/components/runsOn.tsx", "dashboard/components/agentPage.tsx", "dashboard/components/newAgentPage.tsx"]) {
   assert.doesNotMatch(read(f), /Uses in Claude|claudeTools|ClaudeToolsField/, `${f} asks for no connector labels`);
   assert.doesNotMatch(read(f), /up to 3 agents/, `${f} says a chain holds 8`);
 }
-assert.match(read("dashboard/components/newAgentSheet.tsx"), /<RoutineFields /, "the new agent sheet takes the routine's id and key");
+assert.match(read("dashboard/components/newAgentPage.tsx"), /<RoutineFields /, "the New agent page takes the routine's id and key");
 
 console.log("check:runs-on ok");

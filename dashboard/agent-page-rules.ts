@@ -22,6 +22,11 @@ export function agentHref(agentId: string, part: AgentPart | null = null, fill: 
 /** Where a new agent's page opens once it is made ("{id}" for its id), from a department or Company. */
 export const MADE_AGENT_HREF = "/agents/{id}";
 
+/** The New agent page (slice 2): a department's + New agent presets that department; Company's presets none. */
+export const newAgentHref = (deptId: string | null = null): string => (deptId ? `/agents/new?dept=${encodeURIComponent(deptId)}` : "/agents/new");
+/** The department named in the New agent page's address, or null for none (or one that isn't an id). */
+export const readDept = (raw: unknown): string | null => { const v = String(raw ?? ""); return /^[a-z0-9_]{1,60}$/.test(v) ? v : null; };
+
 const ymd = (ms: number, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
 
 /** What its runs cost today, in the business's time zone, rounded to the cent. */

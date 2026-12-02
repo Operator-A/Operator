@@ -1,10 +1,8 @@
-// Checks New agent (card 420): the blank sheet's form as the server reads it, the v1 spec it becomes, which
+// Checks New agent (card 420, its own page since pages instead of drawers slice 2): the form as the server reads it, the v1 spec it becomes, which
 // actions a new agent may be given, and what Create says back. No database, no network. Run: npm run check:new-agent
 import assert from "node:assert/strict";
 import { NEW_AGENT, closedActions, createdWords, jobLine, newSpecDraft, readNewAgent, type NewAgentForm } from "../dashboard/new-agent-rules";
-import { newAgentHref } from "../dashboard/dept-rules";
-import { newAgentCompanyHref } from "../dashboard/company-rules";
-import { MADE_AGENT_HREF } from "../dashboard/agent-page-rules";
+import { MADE_AGENT_HREF, newAgentHref, readDept } from "../dashboard/agent-page-rules";
 
 const CEIL = 5;
 const base = {
@@ -88,10 +86,13 @@ assert.equal(createdWords("Rae", "in a new Parts buyer seat in Service", [], nul
 assert.equal(createdWords("Rae", null, ["Its schedule wasn’t set: Real runs are off."], null), "Rae is created, off duty, as v1. Its schedule wasn’t set: Real runs are off. Try it once, then put it on duty.");
 assert.match(createdWords("Rae", null, [], "Rae is on a first try."), /off duty, as v1\. Rae is on a first try\.$/);
 
-// ---- where the blank sheet opens, and where the new agent's sheet opens after
+// ---- where the New agent page is, and where the new agent's page opens after
 assert.equal(NEW_AGENT, "new");
-assert.equal(newAgentHref("service"), "/dept/service?tab=agents&agent=new");
-assert.equal(newAgentCompanyHref(), "/?tab=departments&agent=new");
+assert.equal(newAgentHref("service"), "/agents/new?dept=service", "a department's + New agent presets it");
+assert.equal(newAgentHref(), "/agents/new", "Company's presets no department");
+assert.equal(readDept("service"), "service");
+assert.equal(readDept(undefined), null);
+assert.equal(readDept("../x"), null, "only a department id reads as one");
 assert.equal(MADE_AGENT_HREF.replace("{id}", "b_rae"), "/agents/b_rae", "a new agent opens on its own page (pages instead of drawers slice 1)");
 
 console.log("check:new-agent ok");

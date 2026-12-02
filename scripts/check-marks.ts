@@ -112,8 +112,8 @@ import("../dashboard/marks").then(({ connMarks, makerMarks, markOfConn, startMar
   assert.equal(startKey({ type: "button" } as never), "", "a Run button start keeps its line icon");
 
   // wiring, read from source
-  const sheet = read("dashboard/components/agentPage.tsx"), fresh = read("dashboard/components/newAgentSheet.tsx");
-  for (const [f, src] of [["agentPage", sheet], ["newAgentSheet", fresh]] as const) {
+  const sheet = read("dashboard/components/agentPage.tsx"), fresh = read("dashboard/components/newAgentPage.tsx");
+  for (const [f, src] of [["agentPage", sheet], ["newAgentPage", fresh]] as const) {
     assert.match(src, /marks=\{d\.marks\}/, `${f}: the Runs on picker gets the marks`);
     assert.match(src, /d\.marks\[g\.conn\]/, `${f}: each Can do tool card shows its mark`);
     assert.doesNotMatch(src, /className="logo"/, `${f}: the letter square is gone`);

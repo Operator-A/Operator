@@ -1,4 +1,4 @@
-// Checks an agent's own page (docs/department-pages.md, "Pages instead of drawers" slice 1): its address and which part
+// Checks an agent's own page and the New agent page (docs/department-pages.md, "Pages instead of drawers" slices 1 and 2): its address and which part
 // of How it works opens, the four numbers under its name (worked out in code, in the business's time zone), the words it
 // shows, and that the page is wired as the sheet was: the same server actions with their checks, Go live locked until
 // a clean try, one read round, and old ?agent= links landing on it. No database, no network.
@@ -89,6 +89,24 @@ for (const f of ["app/(room)/dept/[id]/page.tsx", "app/(room)/page.tsx"]) {
   assert.ok(!/\bAgentSheetFor\b/.test(src), `${f}: no agent sheet over the page`);
 }
 for (const f of ["dashboard/components/agentSheet.tsx", "dashboard/components/agentSheetFor.tsx", "dashboard/agentSheet.ts"]) assert.ok(!existsSync(f), `${f} went with slice 1`);
+
+// ---- slice 2: New agent is a page too, built on the agent page's shape
+const np = read("app/(room)/agents/new/page.tsx"), nui = read("dashboard/components/newAgentPage.tsx");
+assert.match(np, /me\.role !== "owner"\) redirect\(/, "New agent is the owner's, like the action it calls");
+assert.match(np, /create=\{createAgentByHand\}/, "Create goes through the one server action, which checks it all again");
+assert.match(np, /readDept\(sp\.dept\)/, "the department comes from the address, read as an id");
+assert.ok(existsSync("app/(room)/agents/new/loading.tsx"), "the New agent page has its own loading frame");
+assert.match(nui, /className="apg apn dp-tok"/, "built on the agent page's frame, not a drawer");
+assert.match(nui, /router\.replace\(agentHref\(r\.agentId\)\)/, "once made, the address becomes the agent's own page");
+assert.ok(!/ag-bg|router\.refresh\(|db\(\)/.test(nui), "no drawer, no refresh after the action, no database from the page");
+assert.match(nui, /disabled=\{!c\.ready\}/, "an action that isn't ready can't be turned on");
+for (const f of ["app/(room)/dept/[id]/page.tsx", "app/(room)/page.tsx"]) {
+  const src = read(f);
+  assert.match(src, /if \(sp\.agent === NEW_AGENT\) redirect\(newAgentHref\((id)?\)\)/, `${f}: an old ?agent=new link goes to the New agent page`);
+  assert.ok(!/NewAgentSheet/.test(src), `${f}: no new-agent sheet over the page`);
+}
+for (const f of ["dashboard/components/newAgentSheet.tsx", "dashboard/components/newAgentSheetFor.tsx"]) assert.ok(!existsSync(f), `${f} went with slice 2`);
+for (const f of ["dashboard/dept-rules.ts", "dashboard/company-rules.ts"]) assert.ok(!/agent=new/.test(read(f)), `${f}: the blank sheet's links are gone`);
 for (const f of ["dashboard/dept-rules.ts", "dashboard/company-rules.ts"]) assert.ok(!/export (const|function) (sheetHref|agentHref|madeAgentHref|madeAgentCompanyHref)\b/.test(read(f)), `${f}: the sheet's links are gone`);
 for (const f of ["dashboard/needs.ts", "core/setup-check.ts", "core/proposals.ts", "app/(room)/connections/find/page.tsx"]) assert.ok(!/\?edit=1/.test(read(f)), `${f}: links name a part of the page, not the sheet's Edit tab`);
 

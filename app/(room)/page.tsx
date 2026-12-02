@@ -36,7 +36,7 @@ import { ApprovalCard, ChainOkCard, Tag } from "@/dashboard/components/approvalB
 import { DraftCard } from "@/dashboard/components/department";
 import { currentDraftView } from "@/dashboard/department";
 import { asksOpen, deptAgentIds, deptHue, headAgentId, needsByDept, tabHref, askHref } from "@/dashboard/dept-rules";
-import { COMPANY_HUE, COMPANY_TABS, COMPANY_TAB_LABEL, SCHEDULE_HREF, addDeptHref, averyDeptHref, companyAskHref, companyHref, companyReportHref, newAgentCompanyHref, companyTab, deptView, deptViewHref, goalsWord, type CompanyTab, type DeptView } from "@/dashboard/company-rules";
+import { COMPANY_HUE, COMPANY_TABS, COMPANY_TAB_LABEL, SCHEDULE_HREF, addDeptHref, averyDeptHref, companyAskHref, companyHref, companyReportHref, companyTab, deptView, deptViewHref, goalsWord, type CompanyTab, type DeptView } from "@/dashboard/company-rules";
 import { OrgChartPane } from "@/dashboard/components/orgChartPane";
 import { IntentLink } from "@/dashboard/components/intentLink";
 import { controlsOn } from "@/dashboard/session";
@@ -46,9 +46,8 @@ import { acceptPromotion, applyWaiting, approveAll, cancelAction, declinePromoti
 import { trustView, type TrustView } from "@/dashboard/trust";
 import { writeBlocker } from "@/core/gateway";
 import { KIND_WORDS } from "@/core/proposal-rules";
-import { NewAgentSheetFor } from "@/dashboard/components/newAgentSheetFor";
 import { readFill } from "@/dashboard/handoff-rules";
-import { agentHref } from "@/dashboard/agent-page-rules";
+import { agentHref, newAgentHref } from "@/dashboard/agent-page-rules";
 import { NEW_AGENT } from "@/dashboard/new-agent-rules";
 import { seatOf, type Org } from "@/core/org-rules";
 import { stateLook, stateOf } from "@/dashboard/status";
@@ -99,6 +98,8 @@ export default async function Company({ searchParams }: { searchParams: Promise<
   const [f, setup, me, sp, biz] = await Promise.all([getFloor(), settingUp(), requireSession(), searchParams, loadBusiness().catch(() => UNKNOWN_BUSINESS)]);
   // an agent has its own page now ("Pages instead of drawers" slice 1): an old ?agent= link goes there
   if (typeof sp.agent === "string" && sp.agent !== NEW_AGENT && /^[a-z0-9_]{1,60}$/.test(sp.agent)) redirect(agentHref(sp.agent, null, readFill(sp.at, sp.days)));
+  // and so has New agent (slice 2)
+  if (sp.agent === NEW_AGENT) redirect(newAgentHref());
   // a new business starts with setup (card 151, docs/setup.md), not an empty Company page
   if (setup) redirect("/start");
   const tab = companyTab(sp.tab);
@@ -165,7 +166,6 @@ export default async function Company({ searchParams }: { searchParams: Promise<
       {/* Add a department: Avery first, then department packs (packs slice 3) */}
       {addOpen && <Suspense fallback={<SheetSkel />}><AddDeptSheetFor chart={org} owner={atLeast(me.role, "owner")} averyHref={averyDeptHref()} closeHref={companyHref(tab)} /></Suspense>}
       {/* a new agent in no department: the blank sheet until the New agent page (slice 2) */}
-      {sp.agent === NEW_AGENT && <Suspense fallback={<SheetSkel />}><NewAgentSheetFor closeHref={companyHref(tab)} /></Suspense>}
     </div>
   );
 }
@@ -385,7 +385,7 @@ async function Departments({ f, spend, dview, owner }: P) {
       <Unplaced f={f} />
       <Link href={ADD_TASK} className="dp-newline">{PLUS}<span><b>Add a task.</b> Pick a chore from the task list. It becomes an agent in its department, off duty until you approve its playbook.</span></Link>
       <Link href={addDeptHref()} scroll={false} className="dp-newline">{PLUS}<span><b>Add a department.</b> Start from a pack, or Avery interviews you in the chat (what to track, goals, which tools), then proposes a head, agents and a monthly cost for your OK.</span></Link>
-      {owner && <Link href={newAgentCompanyHref()} scroll={false} className="dp-newline">{PLUS}<span><b>New agent.</b> Build one yourself on a blank agent sheet: its job, what it runs on, reads, when it runs and where it sits. It starts off duty.</span></Link>}
+      {owner && <Link href={newAgentHref()} className="dp-newline">{PLUS}<span><b>New agent.</b> Build one yourself on a blank agent page: its job, what it runs on, reads, when it runs and where it sits. It starts off duty.</span></Link>}
     </div>
   );
 }
