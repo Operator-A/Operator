@@ -205,7 +205,7 @@ export interface RunStats { runs: number; ok: number; failed: number; skipped: n
 export async function runStats(agentIds: string[], since: string): Promise<Record<string, RunStats>> {
   const out: Record<string, RunStats> = Object.fromEntries(agentIds.map((id) => [id, { runs: 0, ok: 0, failed: 0, skipped: 0, costUsd: 0, lastError: null }]));
   if (!agentIds.length) return out;
-  const { data, error } = await db().from("agent_runs").select("agent_id, status, cost_usd, error, started_at").in("agent_id", agentIds).gte("started_at", since).not("trigger", "in", "(preview,chat)").order("started_at").limit(2000);
+  const { data, error } = await db().from("agent_runs").select("agent_id, status, cost_usd, error, started_at").in("agent_id", agentIds).gte("started_at", since).not("trigger", "in", "(preview,chat,interview)").order("started_at").limit(2000);
   if (error) throw new Error(error.message);
   const cents: Record<string, number> = {};
   for (const r of data ?? []) {

@@ -1,12 +1,21 @@
 "use server";
 // The Brand book's buttons (docs/brand-book.md, slice 2). Each checks the member's role first: any approver may
 // save a draft from the Edit form; only an owner keeps or discards one. A draft changes nothing agents read;
-// keeping it does, from the next run (core/brand.ts keepDraft clears the cached card).
+// keeping it does, from the next run (core/brand.ts keepDraft clears the cached card). Slice 3 adds the interview:
+// any approver can be interviewed (each message a run of the company seat agent) and pick a story line; only an
+// owner's pick also keeps it.
 import { revalidatePath } from "next/cache";
 import { asRole } from "./data";
 import { audit } from "@/core/audit";
 import { discardDraft, keepDraft, saveDraft } from "@/core/brand";
 import { brandHref, isSectionId, sectionOf } from "@/core/brand-rules";
+import { cleanMessage } from "@/core/chat-rules";
+import { controlsOn } from "@/core/controls";
+import { withActor } from "@/core/actor";
+import { interviewTurn, type InterviewAnswer } from "@/core/brand-interview";
+import { brandInterviewHref, cleanPaste, withLine } from "@/core/brand-interview-rules";
+import { db } from "@/core/db";
+import { atLeast } from "@/core/roles";
 
 type Result = { ok: boolean; text: string; href?: string };
 
@@ -46,4 +55,46 @@ export async function discardBrand(id: string, section: string): Promise<Result>
   await audit(me, "brand_discard", isSectionId(section) ? section : "brand", { id });
   refresh(isSectionId(section) ? section : "why");
   return { ok: true, text: "Draft discarded." };
+}
+
+/** One message, or a pasted document, on a section's interview page (slice 3). A real model call, so it needs DASHBOARD_CONTROLS. */
+export async function sendInterview(section: string, raw: string, kind: "say" | "paste" = "say"): Promise<InterviewAnswer> {
+  const none = (reply: string): InterviewAnswer => ({ ok: false, reply, notes: [], runId: null, draftId: null, step: null, kept: false });
+  const { me, no } = await asRole("approver");
+  if (no) return none(no.text);
+  if (!isSectionId(section)) return none("That isn't a brand book section.");
+  if (!controlsOn()) return none("Real runs are switched off on this OPERATOR, so the interview can't answer: each message is a real model call. Whoever runs it can turn them on.");
+  const m = kind === "paste" ? cleanPaste(raw) : cleanMessage(raw);
+  if ("problem" in m) return none(m.problem);
+  try {
+    const a = await withActor(me.email, () => interviewTurn(section, { role: "owner", kind: kind === "paste" ? "paste" : "say", text: m.text }, me.email));
+    if (a.draftId) await audit(me, "brand_draft", section, { via: "interview", run: a.runId });
+    revalidatePath(brandInterviewHref(section));
+    if (a.draftId) refresh(section);
+    return a;
+  } catch (e) { return none(`Something went wrong: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`); }
+}
+
+/**
+ * The story line the person picked on the interview's draft card (slice 3): one of the drafted lines or their own.
+ * It saves a new draft with that line; an owner's pick also keeps it. Code never picks.
+ */
+export async function pickStoryLine(draftId: string, line: string): Promise<Result> {
+  const { me, no } = await asRole("approver");
+  if (no) return no;
+  const { data: row } = await db().from("brand_sections").select("id, section, state, fields").eq("id", String(draftId ?? "").slice(0, 40)).maybeSingle();
+  if (!row || row.section !== "story" || row.state !== "draft") return { ok: false, text: "That draft isn't waiting any more." };
+  const picked = withLine(row.fields as Record<string, unknown>, String(line ?? "").slice(0, 200));
+  if ("problem" in picked) return { ok: false, text: picked.problem };
+  const got = await saveDraft("story", picked.fields, "edit", me.email);
+  if ("problem" in got) return { ok: false, text: got.problem };
+  await audit(me, "brand_draft", "story", { version: got.version, via: "line_pick" });
+  const owner = atLeast(me.role, "owner");
+  if (owner) {
+    const kept = await keepDraft(got.id, me.email);
+    if ("problem" in kept) { refresh("story"); return { ok: false, text: kept.problem }; }
+    await audit(me, "brand_keep", "story", { version: kept.version });
+  }
+  refresh("story"); revalidatePath(brandInterviewHref("story"));
+  return { ok: true, text: owner ? `Kept. Every agent reads your line, "${picked.fields.line}", from its next run.` : `Saved your pick as a draft. An owner keeps it.` };
 }

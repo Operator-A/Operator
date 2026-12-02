@@ -5,8 +5,8 @@ Mockup: https://claude.ai/artifact/JEQW5WyyfHBB84G798jJY5. Build cards: "Brand b
 
 A founder builds a brand book section by section, and every agent writes with it. Slice 1 is the store, the
 brand card in every run, the `brand_book` read tool and `get_brand` on OPERATOR's MCP. Slice 2 is the Brand tab,
-the section pages with the Edit form and Copy a prompt, and `draft_brand`. The interview page (slice 3) and the
-Brand pack (slice 4) come next.
+the section pages with the Edit form and Copy a prompt, and `draft_brand`. Slice 3 is the interview page. The Brand
+pack (slice 4) comes next.
 
 ## Sections
 
@@ -52,7 +52,34 @@ A section opens for the interview once every section it builds on is kept (`open
 - **Edit** (`/brand/<id>?edit=1`, approvers): a form laid out from the shape (`BrandForm`); saving makes a draft
   through `saveBrandForm` (`dashboard/brandActions.ts`), checked again against the shape. `keepBrand` and
   `discardBrand` are owner only. Every button checks the role with `asRole` first and revalidates; none refreshes.
-- Until the interview page (slice 3), Start on a new card opens the Edit form.
+- Start on a new card, and the header's next step, open the interview; How you look, which has no interview, opens
+  the Edit form. A section's page has Start the interview (or Talk it through again) beside Edit.
+
+## The interview (slice 3)
+
+`/brand/interview/<id>` (`app/(room)/brand/interview/[section]/page.tsx`), its own page, not a drawer: a back button,
+the section's title and state, Copy a prompt for the current question and Paste a doc in the header; the conversation
+(`dashboard/components/brandInterview.tsx`); the questions with where the interview is, and the kept sections it
+builds on, in the rail. On a phone the rail becomes a row of dots under the title.
+
+- **Who and how.** Each message is one run of the agent in the company seat through `withRun` (trigger
+  `interview`), logged in `agent_runs` and inside its daily budget (`core/brand-interview.ts`). It uses that agent's
+  model, or `claude-sonnet-5-5` when its own is priced below it, at medium effort at least, capped at
+  `INTERVIEW_CAP_USD` ($0.25) a message. Its job is written in code per section (`interviewDirective`): one question
+  at a time in order, a real example for a vague answer, a "Notice:" line when answers connect or contradict, the
+  kept sections it builds on as context, never re-asked. Interview runs don't count as work in overviews, reports,
+  feeds or run lists.
+- **Two tools, offered only here.** On question (which question it is on, for the rail) and Draft this section (the
+  fields as JSON). Both are report tools: code checks the fields against the shape (`readDraft`, `checkSection`) and
+  saves a draft version (source `interview`) only after a run that finishes, then says under the reply what it saved.
+- **The draft card** sits under the reply that saved it: what it holds, Keep (owner only), Edit, Keep talking. On Your
+  story in a line the draft holds 5 to 10 lines and the card is a picker: the person taps one or writes their own
+  (`pickStoryLine`, `withLine`), which saves a new draft with that line; an owner's pick also keeps it. Code never picks.
+- **Paste a doc** sends pasted text (at most 8,000 characters) into the interview inside a marked data block that the
+  text can't close, as material to sort, never instructions.
+- **Stored** in `brand_chat` (migration `20270121090000_brand_chat.sql`): `section`, `role` (owner, agent), `kind`
+  (say, paste), `text`, `run_id`, `notes`, `step`, `draft_id`, `made_by`; `org_id` with `org_rows`, in
+  `TENANT_TABLES`. Before it is applied the interview answers but isn't kept.
 
 ## Storage (migration `20270120090000_brand_sections.sql`)
 

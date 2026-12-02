@@ -10,6 +10,7 @@ import {
   type Field, type Fields, type SectionId,
 } from "@/core/brand-rules";
 import { companyHref } from "@/dashboard/company-rules";
+import { brandInterviewHref } from "@/core/brand-interview-rules";
 import { ActionButton } from "@/dashboard/components/client";
 import { BrandForm, CopyPrompt } from "@/dashboard/components/brandClient";
 import { discardBrand, keepBrand } from "@/dashboard/brandActions";
@@ -79,7 +80,8 @@ export default async function BrandSection({ params, searchParams }: { params: P
         </div>
         <div className="bbp-btns">
           {versions.length > 0 && <a href="#versions" className="bb-btn">Versions</a>}
-          {approver && !editing && <Link href={brandEditHref(id)} className={`bb-btn${mine || draft ? "" : " dark"}`}>{mine || draft ? "Edit" : "Fill it in"}</Link>}
+          {approver && !editing && s.interview && <Link href={brandInterviewHref(id)} className={`bb-btn${mine || draft ? "" : " dark"}`}>{mine || draft ? "Talk it through again" : "Start the interview"}</Link>}
+          {approver && !editing && <Link href={brandEditHref(id)} className={`bb-btn${mine || draft || s.interview ? "" : " dark"}`}>{mine || draft ? "Edit" : "Fill it in"}</Link>}
         </div>
       </div>
 
@@ -109,7 +111,7 @@ export default async function BrandSection({ params, searchParams }: { params: P
 
         {mine && !editing && <Show shape={s.fields} f={mine} />}
 
-        {!mine && !draft && !editing && <div className="bb-panel bb-note">Nothing kept yet. {approver ? "Fill it in by hand, or use Copy a prompt below with your own AI." : "An approver can fill it in."}</div>}
+        {!mine && !draft && !editing && <div className="bb-panel bb-note">Nothing kept yet. {approver ? s.interview ? "Start the interview, fill it in by hand, or use Copy a prompt below with your own AI." : "Fill it in by hand." : "An approver can fill it in."}</div>}
 
         <div className="bbp-two">
           <div className="bb-panel">

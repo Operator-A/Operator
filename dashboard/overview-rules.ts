@@ -13,7 +13,7 @@ export interface OvChainOk { chain_id: string; step: number; status: string }
 
 const DAY = 864e5;
 /** Runs that are not work an agent did on its own: chat replies, tries, approved writes, report writing (slice 2). */
-export const NOT_WORK = new Set(["chat", "preview", "approval", "report"]);
+export const NOT_WORK = new Set(["chat", "interview", "preview", "approval", "report"]);
 export const isWork = (r: Pick<OvRun, "trigger" | "status">) => !NOT_WORK.has(r.trigger) && r.status !== "skipped";
 
 /** The calendar day of an instant in a time zone, as YYYY-MM-DD. */

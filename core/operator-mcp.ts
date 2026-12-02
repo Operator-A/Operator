@@ -252,7 +252,7 @@ async function listAgents(origin: string, args: Record<string, string | number>)
   const [names, stats, spend, defs, last] = await Promise.all([
     agentNames(ids), runStats(ids, since), monthSpendByAgent(ids).catch(() => ({} as Record<string, number>)),
     db().from("agent_defs").select("agent_id, version, active, spec").order("version", { ascending: false }).limit(2000),
-    db().from("agent_runs").select("agent_id, started_at, status").not("trigger", "in", "(preview,chat)").order("started_at", { ascending: false }).limit(500),
+    db().from("agent_runs").select("agent_id, started_at, status").not("trigger", "in", "(preview,chat,interview)").order("started_at", { ascending: false }).limit(500),
   ]);
   const want = typeof args.department === "string" ? args.department.toLowerCase() : null;
   const lastRun: Record<string, { at: string; status: string }> = {};
@@ -317,7 +317,7 @@ async function listRuns(origin: string, args: Record<string, string | number>): 
     if ("problem" in f) return { text: f.problem, isError: true };
     agentId = f.row.id;
   }
-  let q = db().from("agent_runs").select("id, agent_id, trigger, started_at, ended_at, status, cost_usd, summary, error").not("trigger", "in", "(preview,chat)").order("started_at", { ascending: false }).limit(Number(args.limit ?? 10));
+  let q = db().from("agent_runs").select("id, agent_id, trigger, started_at, ended_at, status, cost_usd, summary, error").not("trigger", "in", "(preview,chat,interview)").order("started_at", { ascending: false }).limit(Number(args.limit ?? 10));
   if (agentId) q = q.eq("agent_id", agentId);
   const { data, error } = await q;
   if (error) throw new Error(error.message);

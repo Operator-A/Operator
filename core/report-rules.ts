@@ -32,7 +32,7 @@ export interface Cite { id: string; agent: string; at: string; failed: boolean }
 export interface Line { section: "happened" | "look"; text: string; runs: Cite[] }
 
 /** Runs a report covers: an agent's own work, not chat replies, tries, gateway applies, report writing or skips. */
-const NOT_REPORTED = new Set(["chat", "preview", "approval", REPORT_TRIGGER]);
+const NOT_REPORTED = new Set(["chat", "interview", "preview", "approval", REPORT_TRIGGER]);
 export const reported = (r: Pick<RepRun, "trigger" | "status">) => !NOT_REPORTED.has(r.trigger) && (r.status === "ok" || r.status === "failed");
 
 /** The window of a report written on `day` (the org's calendar date): the day itself, or the 7 days ending on it. */
