@@ -3,7 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { deleteChain, discardChainDraft, previewChain, realRun, runChainNow, saveChain, writeReportNow } from "@/dashboard/actions";
 import { getApprovals, getChainOks, getChains, getCounts, getOrgSwitch, getRoster, getTz, requireSession, rulesFor, type ApprovalItem, type ApprovalsView } from "@/dashboard/data";
 import { ChainsBoard } from "@/dashboard/components/chains";
-import { DEPT_TABS, TAB_LABEL, askHref, asksOpen, deptAgentIds, deptHue, deptTab, goalHref, headAgentId, hireHref, needsByDept, settingsHref, tabHref, type DeptTab } from "@/dashboard/dept-rules";
+import { DEPT_TABS, TAB_LABEL, askHref, asksOpen, deptAgentIds, exportHref, deptHue, deptTab, goalHref, headAgentId, hireHref, needsByDept, settingsHref, tabHref, type DeptTab } from "@/dashboard/dept-rules";
+import { oldExport } from "@/dashboard/dept-settings-rules";
 import { Suspense, cache } from "react";
 import { GoalChart, GoalTile, Overview, type OverviewData } from "@/dashboard/components/overview";
 import { readingsFor } from "@/core/goal-readings";
@@ -32,8 +33,6 @@ import { agentHref, newAgentHref } from "@/dashboard/agent-page-rules";
 import { SheetSkel, SkelPane } from "@/dashboard/components/skeletons";
 import { readFill } from "@/dashboard/handoff-rules";
 import { NEW_AGENT } from "@/dashboard/new-agent-rules";
-import { DeptSettingsFor } from "@/dashboard/components/deptSettingsFor";
-import { ExportSheetFor } from "@/dashboard/components/exportSheetFor";
 import { PackBanner } from "@/dashboard/components/packBanner";
 import { seatFits } from "@/core/pack-install-rules";
 import { FillSeatSheetFor } from "@/dashboard/components/packSheetFor";
@@ -77,6 +76,10 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
   if (sp.agent === NEW_AGENT) redirect(newAgentHref(id));
   // and so has the head's chat (slice 3)
   if (asksOpen(sp)) redirect(askHref(id, deptTab(sp.tab), typeof sp.say === "string" ? sp.say.slice(0, 300) : null));
+  // and so have its settings and Export (slice 4)
+  if (sp.settings != null) redirect(settingsHref(id, deptTab(sp.tab)));
+  const exp = oldExport(sp.export);
+  if (exp) redirect(exportHref(id, exp.agent));
   const chart = roster.chart;
   if (!chart) return <div className="card"><span className="sub">{NO_ORG}</span></div>;
   const index = chart.departments.findIndex((d) => d.id === id);
@@ -97,7 +100,7 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
 
   return (
     <div className="dp" style={{ "--hue": deptHue(index) } as React.CSSProperties}>
-      <Link href={settingsHref(id, tab)} scroll={false} className="dp-ttl" aria-label={`${dept.name} settings`}><b>{dept.name}</b><span className={waiting ? "warn" : undefined}>{head ? `${head.name}, ${title}` : led}{waiting ? ` · ${needs}` : ""}</span></Link>
+      <Link href={settingsHref(id, tab)} className="dp-ttl" aria-label={`${dept.name} settings`}><b>{dept.name}</b><span className={waiting ? "warn" : undefined}>{head ? `${head.name}, ${title}` : led}{waiting ? ` · ${needs}` : ""}</span></Link>
       <div className="dp-head">
         <div className="dp-icon"><i /></div>
         <div><h1>{dept.name}</h1><div className="dp-led">{led} · {s(ids.length, "agent")}{look.pack && <span className="dp-from"> · From the {pack?.name ?? look.pack.id} pack, version {look.pack.version}</span>}</div></div>
@@ -105,7 +108,7 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
           <span className="dp-pill">AI spend {usd(spent)}{dept.monthlyBudgetUsd != null ? ` of ${usd(dept.monthlyBudgetUsd)}` : ""} this month</span>
           {waiting > 0 && <Link href={tabHref(id, "approvals")} className="dp-pill warn">{needs}</Link>}
           <Link href={askHref(id, tab)} className="dp-ask">{ASK}{head ? `Ask ${head.name}` : "Ask"}</Link>
-          <Link href={settingsHref(id, tab)} scroll={false} className="dp-gear" aria-label={`${dept.name} settings`} title="Department settings">{GEAR}</Link>
+          <Link href={settingsHref(id, tab)} className="dp-gear" aria-label={`${dept.name} settings`} title="Department settings">{GEAR}</Link>
         </div>
       </div>
       <div className="dp-stage">
@@ -120,8 +123,6 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
       </div>
       <Link href={askHref(id, tab)} className="dp-askfab" aria-label={head ? `Ask ${head.name}` : `Ask about ${dept.name}`}>{ASK}</Link>
       {typeof sp.fill === "string" && !sp.agent && me.role === "owner" && <Suspense key={sp.fill} fallback={<SheetSkel />}><FillSeatSheetFor chart={chart} seatId={sp.fill} head={parentName(chart, sp.fill, roster.byId)} closeHref={tabHref(id, tab)} pack={typeof sp.pack === "string" ? sp.pack.slice(0, 40) : undefined} /></Suspense>}
-      {sp.settings != null && !sp.agent && <DeptSettingsFor chart={chart} id={id} closeHref={tabHref(id, tab)} names={Object.fromEntries(Object.values(roster.byId).map((a) => [a.id, a.name]))} exportHref={me.role === "owner" ? `${tabHref(id, tab)}${tab === "overview" ? "?" : "&"}export=dept` : null} />}
-      {typeof sp.export === "string" && sp.settings == null && !sp.agent && me.role === "owner" && <Suspense key={sp.export} fallback={<SheetSkel />}><ExportSheetFor deptId={id} target={sp.export.slice(0, 80)} closeHref={tabHref(id, tab)} /></Suspense>}
     </div>
   );
 }

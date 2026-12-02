@@ -276,7 +276,7 @@ the deleted files and links are gone, the sheet's More detail fields), `npm run 
 ## Slice 7: department settings on its page
 
 - **Where.** A gear at the right of the department header opens its settings, a sheet like the agent sheet
-  (`?settings=1`, `settingsHref`, so back closes it). On a phone the title pill opens it. Settings on Crew's Edit
+  (now its own page, `/dept/<id>/settings`; see "Pages instead of drawers" slice 4). On a phone the title pill opens it. Settings on Crew's Edit
   chart opens the same page.
 - **What.** The department's name, its monthly AI budget (with this month's spend and a bar), emails a day
   (never over the company cap; blank uses it), the head checking drafts first (`LEAD_REVIEW_HOURS`), the rules
@@ -564,3 +564,32 @@ Tests: `npm run check:ask-page` (addresses, typed words, the panel's latest runs
 words, both pages wired with their loading frames, old links redirect, the sheet gone), `npm run check:dept` and
 `npm run check:overview` (links and the chat moved), `npm run check:no-drawers` (one drawer fewer) and `npm run
 check:speed` (loading frames).
+
+### Slice 4: the settings and Export pages
+
+- **Addresses.** `/dept/<id>/settings` (`settingsHref` in `dashboard/dept-rules.ts`, `?from=<tab>` for Back), opened by
+  the gear, the title pill on a phone and Settings on the org chart; `/dept/<id>/export` for the department and
+  `/dept/<id>/export?agent=<id>` from an agent's More menu (`exportHref`). Old `?settings` and `?export=` links on a
+  department redirect.
+- **Settings, built for a page** as in the mockup: a section list on the left (General, Limits, Drafts, Rules, Share
+  or remove), sticky and marking the section on screen; on a phone it is a row of chips. Each setting is a row with a
+  sentence on what it does and what it does now (`budgetLine`, `emailsLine`, `removeLine` in
+  `dashboard/dept-settings-rules.ts`, worked out in code in the business's time zone), and each saves on its own with
+  a Saved tick: a text box on leaving it or Enter, the Drafts switch on tap, rules one at a time. There is no single
+  Save. Raising a limit asks to confirm in its row. A newer version of the pack the department came from shows above
+  the sections. Anyone who isn't the owner sees the settings without controls.
+- **Export, built for a page**: the choices on the left (name, what it does, author, what each word that names the
+  business becomes), and on the right what the file holds (`packPreview` in `core/pack-export-rules.ts`: the seats top
+  down with who holds each, the agents, the chains installed off or when an agent runs, goals, the Overview) and what
+  it leaves out. Owner only: anyone else is sent back. Once checked, the left side becomes the ready screen with
+  Download, Save to your packs and how to share it.
+- **Same actions as before.** The settings rows call the same owner-only `org*` actions with their checks;
+  Export calls `exportPack`. Each page has a loading frame (`SettingsSkel`).
+- **Deletes.** `dashboard/components/deptSettings.tsx`, `deptSettingsFor.tsx`, `exportSheetFor.tsx`, the
+  `ExportSheet` in `packFiles.tsx`, the `?settings` and `?export` sheets on the department page, and the `.ds-h` and
+  `.ds-danger` CSS.
+
+Tests: `npm run check:dept-settings` (addresses, sentences, the Export preview, both pages wired with loading frames,
+owner only, rows that save on their own, old links redirect, the sheets gone), `npm run check:dept`, `npm run
+check:pack-upload` and `npm run check:pack-catalog` (moved to the pages), `npm run check:no-drawers` (one drawer fewer)
+and `npm run check:speed` (loading frames).

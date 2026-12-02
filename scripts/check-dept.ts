@@ -282,21 +282,21 @@ const sheetSrc = read("dashboard/components/agentPage.tsx");
 assert.ok(/goodResult/.test(sheetSrc) && /maxCostUsd/.test(sheetSrc) && /notionPages/.test(sheetSrc) && /readsFrom/.test(sheetSrc) && /reportPage/.test(sheetSrc), "the agent page holds good result, limits, pages, other agents' results and where it saves");
 assert.ok(/ask at most two short questions/.test(headDirective({ name: "Morgan", title: "CFO", dept: "Finance", business: "Shop", agents: [] })), "the head asks at most two questions before it files a hire");
 
-// slice 7: a department's settings on its own page, through the same owner-only actions Crew's editor used
-assert.equal(settingsHref("finance", "overview"), "/dept/finance?settings=1");
-assert.equal(settingsHref("finance", "goals"), "/dept/finance?tab=goals&settings=1");
-const dsFor = read("dashboard/components/deptSettingsFor.tsx"), ds = read("dashboard/components/deptSettings.tsx"), orgActs = read("dashboard/orgActions.ts");
+// slice 7, a page since pages instead of drawers slice 4: a department's settings, through the same owner-only actions Crew's editor used
+assert.equal(settingsHref("finance"), "/dept/finance/settings");
+assert.equal(settingsHref("finance", "goals"), "/dept/finance/settings?from=goals");
+const dsPage = read("app/(room)/dept/[id]/settings/page.tsx"), ds = read("dashboard/components/deptSettingsPage.tsx"), orgActs = read("dashboard/orgActions.ts");
 for (const a of ["orgRenameDepartment", "orgSetDeptBudget", "orgSetDeptEmails", "orgSetLeadChecks", "orgAddDeptRule", "orgForgetDeptRule", "orgRemoveDepartment"]) {
-  assert.ok(dsFor.includes(a), `the settings sheet uses ${a}`);
+  assert.ok(dsPage.includes(a), `the settings page uses ${a}`);
   assert.ok(new RegExp(`export async function ${a}\\([^)]*\\)[^{]*\\{\\s*const \\{ (me, )?no \\} = await asRole\\("owner"\\)`).test(orgActs), `${a} is the owner's only`);
 }
 assert.ok(/export async function orgSetDeptBudget[\s\S]*?if \(ch\.looser && !confirmed\) return \{ ok: false, text: `Confirm first/.test(orgActs), "a raised budget asks to confirm on the server");
 assert.ok(/deptEmailChange\(d\.maxEmailsPerDay, next, company\)/.test(orgActs), "emails stay under the company cap, checked on the server");
-assert.ok(/asksConfirm\(r\)\) \{ setConfirm\(r\.text\)/.test(ds) && /Confirm and save/.test(ds), "the sheet stops for that confirm and saves again only on a second tap");
-assert.ok(!/db\(\)|agent_memory|departments/.test(ds.replace(/^\s*(\/\/|\*).*$/gm, "")), "the sheet never writes the database itself");
-assert.ok(/<DeptSettingsFor chart=\{chart\} id=\{id\}/.test(page) && /className="dp-gear"/.test(page), "the gear on the header opens the settings");
+assert.ok(/asksConfirm\(r\) && \(row === "budget" \|\| row === "emails"\)\) \{ setConfirm\(/.test(ds) && /saveNum\(row, true\)/.test(ds), "the page stops for that confirm in the row and saves again only on a second tap");
+assert.ok(!/db\(\)|agent_memory|departments/.test(ds.replace(/^\s*(\/\/|\*).*$/gm, "")), "the page never writes the database itself");
+assert.ok(/<Link href=\{settingsHref\(id, tab\)\} className="dp-gear"/.test(page), "the gear on the header opens the settings page");
 const chartSrc = read("dashboard/components/OrgChart.tsx");
-assert.ok(!/DeptEditor|LimitForm|setBudget|setLeadChecks|addRule/.test(chartSrc) && /\/dept\/\$\{d\.id\}\?settings=1/.test(chartSrc), "Crew's department editor is gone; its Settings opens the department's page");
+assert.ok(!/DeptEditor|LimitForm|setBudget|setLeadChecks|addRule/.test(chartSrc) && /settingsHref\(d\.id\)/.test(chartSrc), "Crew's department editor is gone; its Settings opens the department's settings page");
 assert.ok(!/orgEditDeptRule/.test(orgActs), "the rule editor went with it");
 
 // slice 8: Avery's Company page, home in place of the Desk and the floating Avery panel

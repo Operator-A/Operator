@@ -14,8 +14,6 @@ export const TAB_LABEL: Record<DeptTab, string> = { overview: "Overview", agents
 export const deptTab = (raw: unknown): DeptTab => (DEPT_TABS as readonly string[]).includes(String(raw)) ? (raw as DeptTab) : "overview";
 /** The tab's address: Overview is the page itself. */
 export const tabHref = (deptId: string, t: DeptTab) => (t === "overview" ? `/dept/${deptId}` : `/dept/${deptId}?tab=${t}`);
-/** The tab's address with one more setting on it. */
-const withParam = (deptId: string, t: DeptTab, kv: string) => `${tabHref(deptId, t)}${t === "overview" ? "?" : "&"}${kv}`;
 /**
  * The head's chat: the department's Ask page ("Pages instead of drawers" slice 3). `t` is the tab Back returns to;
  * `say` is typed into the box.
@@ -31,8 +29,10 @@ export const goalHref = (deptId: string, goal?: string | null) => askHref(deptId
 /** The department's chat (its Ask page) with a hire typed in, ready to send: where every "hire an agent" link goes (slice 5). */
 export const hireHref = (deptId: string, seat?: { title: string; sub?: string | null } | null) =>
   askHref(deptId, "overview", seat ? `Hire an agent for the ${seat.title} seat${seat.sub ? `: ${seat.sub}` : ""}.` : "I want to hire an agent to ");
-/** A tab with the department's settings open over it (slice 7): in the address, so back closes it. */
-export const settingsHref = (deptId: string, t: DeptTab) => withParam(deptId, t, "settings=1");
+/** The department's settings page ("Pages instead of drawers" slice 4); `t` is the tab Back returns to. */
+export const settingsHref = (deptId: string, t: DeptTab = "overview") => `/dept/${encodeURIComponent(deptId)}/settings${t === "overview" ? "" : `?from=${t}`}`;
+/** Export as a pack, on its own page (slice 4): the department, or one agent in it (Back then goes to the agent). */
+export const exportHref = (deptId: string, agentId?: string | null) => `/dept/${encodeURIComponent(deptId)}/export${agentId ? `?agent=${encodeURIComponent(agentId)}` : ""}`;
 
 /**
  * The red count on each department: approvals waiting on the owner, by the department stamped on

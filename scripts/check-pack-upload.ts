@@ -241,8 +241,8 @@ function liveFinance(): LiveDeptExport {
   const page = read("app/(room)/packs/[id]/page.tsx");
   ok(/Nobody reviewed this pack/.test(page) && /What each agent is told, in full/.test(page) && /Written by the pack’s author/.test(page), "an own pack's page warns and shows every instruction as the author's words");
   ok(/owner && sp\.upload != null && <UploadSheet/.test(read("app/(room)/packs/page.tsx")), "only the owner gets the upload sheet");
-  ok(/me\.role === "owner" && <Suspense key=\{sp\.export\}/.test(read("app/(room)/dept/[id]/page.tsx")), "only the owner gets the export sheet");
-  ok(!/router\.refresh\(\)/.test(read("dashboard/components/packFiles.tsx")), "no router.refresh");
+  ok(/if \(me\.role !== "owner"\) redirect\(/.test(read("app/(room)/dept/[id]/export/page.tsx")), "only the owner gets the Export page");
+  ok(!/router\.refresh\(\)/.test(read("dashboard/components/packFiles.tsx") + read("dashboard/components/exportPage.tsx")), "no router.refresh");
   ok(DEPT_PACKS.length > 0, "built-in packs are still there");
 }
 
