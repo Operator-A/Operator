@@ -93,6 +93,7 @@ carries `WWW-Authenticate` with the resource metadata address, so Claude can sig
 | `list_packs` (packs slice 3b) | The built-in department and agent packs: what each adds, the connections it reads and whether they're connected, whether the business has that department; links open the pack's page in OPERATOR (packs slice 4), where only the owner's tap installs | `/packs/<id>`, `/dept/<id>?tab=agents&fill=<seat>&pack=<id>` |
 | `get_chain_run` (card 435) | One chain run as the run view: each step's name, where it ran, how it went, cost, what it said and passed on, the total and how it ended | `/runs/<id>` |
 | `get_report` (overview slice 3) | The newest written report of the company (the short version, action items) or one department (what happened, worth a look), today's or the last 7 days', each line with the runs it came from | `/`, `/dept/<id>`, `/runs/<id>` |
+| `get_brand` (brand book slice 1, docs/brand-book.md) | The brand book: each section the owner kept, in full, any waiting draft marked as not kept, and each section's fields for `draft_brand`; one section or all | `/` |
 
 Every answer goes through `scrubSecrets` plus a list of key shapes, is cut at 24,000 characters, and
 says that run summaries were written by agents.
@@ -133,6 +134,7 @@ writes through the code the Control Room already uses, so nothing new can go liv
 |---|---|---|---|
 | `create_agent` | `createBuiltAgent` | A new agent, v1, **off duty**, $1 a day, no schedule, no actions. Optionally in an open seat (`setHolder`). | `/agents/<id>` |
 | `update_agent` | `saveSpecVersion` | A **draft version**. What runs today doesn't change until a person tries it and goes live. | `/agents/<id>` |
+| `draft_brand` (brand book slice 2) | `saveDraft` (`checkSection`: the section's shape and caps, links refused) | A **draft version** of the section, source `mcp`, on its page in OPERATOR. Agents don't read it until the owner keeps it; the owner may discard it. | `/brand/<section>` |
 | `draft_chain` (card 435) | `chainInFlow` (the Chains tab's Save checks), then `saveChainDraft` | A **chain draft** under Drafts from Claude on the Chains tab. A new chain is drafted off; a changed one keeps on or off as saved. Nothing changes until the owner uses it through the tab's own Save and its confirm, or discards it. One per chain (a newer one replaces it), at most 10 waiting, deleted after 14 days. | `/settings/schedule?chain=<key>#chains` |
 | `propose` | `fileProposal` (source `claude`) | A **proposal** on Proposals, decided by a person. Same checks as a head's proposal: no actions. | `/proposals/<id>` |
 

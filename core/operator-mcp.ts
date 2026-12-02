@@ -38,6 +38,8 @@ import { chainRunView, modelLabel } from "@/core/chain-view";
 import { STATE_LOOK } from "@/core/run-view-rules";
 import { orgTz } from "@/core/tz";
 import { latestReports } from "@/core/reports";
+import { loadBook, saveDraft } from "@/core/brand";
+import { FACTS_LINE, SECTION_IDS, brandHref, isSectionId, sectionOf, sectionText, shapeFor } from "@/core/brand-rules";
 import { COMPANY_SCOPE } from "@/core/report-rules";
 import { flowWithStarts, readStarts, readStored, startsToday, startsWords } from "@/core/draft-starts-rules";
 import { DEPT_PACKS, AGENT_PACKS } from "@/core/packs";
@@ -664,6 +666,40 @@ async function getReport(origin: string, args: Args): Promise<ToolAnswer> {
   return { text: answerText(body, link) };
 }
 
+/** get_brand (brand book slice 1): kept sections in full, plus waiting drafts marked as not kept. */
+async function getBrand(origin: string, args: Args): Promise<ToolAnswer> {
+  const one = isSectionId(args.section) ? args.section : null;
+  const { kept, drafts } = await loadBook();
+  const ids = one ? [one] : SECTION_IDS;
+  const sections = ids.map((id) => {
+    const s = sectionOf(id), d = drafts[id];
+    return {
+      section: id, title: s.title, kept: kept[id] ? sectionText(id, kept[id]!) : null, fields: shapeFor(id),
+      ...(d ? { waiting_draft: { version: d.version, from: d.source, text: sectionText(id, d.fields as Record<string, unknown>), note: "Not kept: agents don't read it until the owner keeps it in OPERATOR." } } : {}),
+    };
+  });
+  const keptCount = SECTION_IDS.filter((id) => kept[id]).length;
+  return { text: answerText({
+    kept_sections: keptCount, of: SECTION_IDS.length, sections, about: FACTS_LINE,
+    ...(keptCount ? {} : { note: "Nothing is kept yet. The owner builds the brand book in OPERATOR." }),
+  }, `${origin}/`) };
+}
+
+/** draft_brand (brand book slice 2): one section saved as a draft; only the owner's Keep in OPERATOR makes it count. */
+async function draftBrand(caller: Caller, origin: string, args: Args): Promise<ToolAnswer> {
+  if (!isSectionId(args.section)) return no("Not drafted: pick one of why, who, story, voice, topics or look.");
+  const id = args.section;
+  let raw: unknown;
+  try { raw = JSON.parse(String(args.fields ?? "").slice(0, 12_000)); } catch { return no("Not drafted: fields must be JSON, like {\"belief\": \"...\"}."); }
+  const got = await saveDraft(id, raw, "mcp", byOf(caller));
+  if ("problem" in got) return no(`Not drafted: ${got.problem}`);
+  await audit(caller.member, "brand_draft", id, { version: got.version, via: caller.client });
+  return { text: answerText({
+    section: id, title: sectionOf(id).title, draft_version: got.version,
+    note: `Drafted. Agents don't read it until the owner keeps it on the ${sectionOf(id).title} page in OPERATOR, or discards it.`,
+  }, `${origin}${brandHref(id)}`) };
+}
+
 async function draftChain(caller: Caller, origin: string, args: Args): Promise<ToolAnswer> {
   const [crew, org] = await Promise.all([loadCrew(), loadOrg()]);
   const flow = (await loadFlow(crew)).flow;
@@ -759,11 +795,13 @@ export function runTool(caller: Caller, origin: string, tool: OpTool, args: Reco
       case "update_agent": return updateAgent(caller, origin, args);
       case "propose": return propose(caller, origin, args);
       case "draft_chain": return draftChain(caller, origin, args);
+      case "draft_brand": return draftBrand(caller, origin, args);
       case "get_run": return getRun(origin, args);
       case "list_chains": return listChains(origin, args);
       case "list_packs": return listPacks(origin);
       case "get_chain_run": return getChainRun(origin, args);
       case "get_report": return getReport(origin, args);
+      case "get_brand": return getBrand(origin, args);
       case "try_agent": return tryAgent(caller, origin, args);
       case "finish_run": return finishRunTool(caller, origin, args);
       default: return Promise.resolve({ text: `${tool.name} isn't built yet.`, isError: true });

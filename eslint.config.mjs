@@ -72,9 +72,9 @@ const MCPW = { name: "@/integrations/mcp", importNames: ["callWriteTool"], messa
 // Custom-server tools (docs/custom-servers.md, slice 2): only the tool list for a run calls one.
 const MCPC_MSG = "Only core/tools/custom.ts calls a custom server's tool: as a read tool granted for a run, or for a goal number.";
 const MCPC = { name: "@/integrations/mcp", importNames: ["callCustomTool", "callCustomToolData"], message: MCPC_MSG };
-const MEMORY_MSG = "Memory is notes, never authority: the gateway and integrations must not read it.";
+const MEMORY_MSG = "Memory and the brand book are notes, never authority: the gateway and integrations must not read them.";
 const MEMORY_RULE = { name: "@/core/memory", message: MEMORY_MSG };
-const MEMORY_PATTERN = { group: ["**/core/memory", "../memory", "./memory"], message: MEMORY_MSG };
+const MEMORY_PATTERN = { group: ["**/core/memory", "../memory", "./memory", "**/core/brand", "**/core/brand-rules", "../brand", "../brand-rules", "./brand", "./brand-rules"], message: MEMORY_MSG };
 const SPEC_MSG = "An agent spec is choices, never authority: the gateway and integrations must not read it.";
 const SPEC_RULES = [{ name: "@/core/agent-spec", message: SPEC_MSG }, { name: "@/core/runner", message: SPEC_MSG }, { name: "@/core/playbook", message: SPEC_MSG }, { name: "@/core/built", message: SPEC_MSG }];
 const SPEC_PATTERN = { group: ["**/core/agent-spec", "**/core/runner", "**/core/playbook", "**/core/built", "../agent-spec", "../runner", "../playbook", "../built"], message: SPEC_MSG };
