@@ -2311,7 +2311,9 @@ a.bb-card:hover { text-decoration: none; box-shadow: 0 14px 30px -22px rgba(46, 
 .bb-btn.sm { height: 32px; padding: 0 12px; font-size: 12.5px; }
 .bb-btn:disabled { opacity: .5; pointer-events: none; }
 /* a section's page */
-.bbp { display: flex; flex-direction: column; gap: 14px; padding: 8px 4px 32px; max-width: 1180px; }
+.bbp { display: flex; flex-direction: column; gap: 14px; padding: 8px 4px 32px; max-width: 1180px; overflow-y: auto; scrollbar-width: thin; }
+/* the page scrolls as one: .main clips a .dp page to the window, so nothing inside may shrink to fit */
+.bbp > * { flex: none; }
 .bbp-crumb a { font-size: 13px; font-weight: 700; color: var(--ink2); display: inline-flex; align-items: center; gap: 6px; }
 .bbp-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .bbp-hl { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
