@@ -15,6 +15,8 @@ import "server-only";
 //   a tool returned in the same run, or short text with no links). No tool takes a URL, an
 //   address or a recipient from the model.
 import { db } from "@/core/db";
+import { FACTS_LINE, SECTION_IDS, isSectionId, sectionOf, sectionText } from "@/core/brand-rules";
+import { loadKept } from "@/core/brand";
 
 import {
   agentNames, agentsIn, companyBlock, deptSpent, headBlock, draftCode, headOf, latestOutputs, leadCheck, liveAgentIds, loadOrg, monthSpendByAgent, runStats, seatOf, seatPath, teamBlock, teamOf,
@@ -297,6 +299,21 @@ const TOOLS_LIST: ToolDef[] = [
       const numbers: Record<string, number> = { snapshots: data?.length ?? 0 };
       if (latest) { numbers.latest_revenue_usd = Number(latest.revenue); numbers.latest_orders = Number(latest.orders); }
       return { data: data ?? [], numbers };
+    },
+  },
+  {
+    // the Brand book (docs/brand-book.md, slice 1): one kept section in full. Off until an owner gives it to an
+    // agent on the Can do toggles; every run already has the short brand card. Drafts never come back here.
+    id: "brand_book", label: "Brand book", detail: "One section of the brand book the owner kept, in full: why the business exists, who it serves (every customer profile), its story line, how it sounds, what it talks about, or how it looks. For voice and audience only, never a source of facts about products",
+    kind: "read", group: "supabase", trusted: false, needs: SUPABASE, costUsd: 0,
+    params: [{ name: "section", type: "enum", options: SECTION_IDS, description: "why, who, story, voice, topics or look." }],
+    run: async ({ section }): Promise<ToolResult> => {
+      const id = isSectionId(section) ? section : "who";
+      const kept = await loadKept();
+      const fields = kept[id];
+      const kept_sections = SECTION_IDS.filter((s) => kept[s]);
+      if (!fields) return { data: { section: sectionOf(id).title, kept: false, note: `${sectionOf(id).title} isn't kept yet. Kept: ${kept_sections.map((s) => sectionOf(s).title).join(", ") || "nothing yet"}.` }, numbers: { kept_sections: kept_sections.length } };
+      return { data: { section: sectionOf(id).title, kept: true, text: sectionText(id, fields), about: FACTS_LINE }, numbers: { kept_sections: kept_sections.length } };
     },
   },
   {

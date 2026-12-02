@@ -9,6 +9,7 @@ import { env } from "@/core/env";
 import { loadSpec } from "@/core/agent-spec";
 import { fireRoutine, githubRepoWork, removeRoutine } from "@/integrations/mcp";
 import { atLimit, readCodeWork, UNREAD, workLines, type RunPr } from "@/core/code-work-rules";
+import { loadBrandCard } from "@/core/brand";
 import { fireFits, fireNote, fireStart, finishable, FINISH, NO_RESULT, ROUTINE_CAPS, type RunsOn } from "@/core/routine-rules";
 import { readChainPayload, type ChainCtx } from "@/core/job-rules";
 import type { RunResult } from "@/core/runs";
@@ -57,11 +58,12 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
   if (!runId) return { status: "skipped", summary: "A linked agent runs only as a logged run." };
   const n = await firesLastHour(agentId);
   if (!fireFits(n.agent, n.org)) return { status: "skipped", summary: `Not fired: OPERATOR fires Claude routines at most ${ROUTINE_CAPS.perAgentHour} times an hour per agent and ${ROUTINE_CAPS.perOrgHour} per business.` };
-  const [{ data: run }, spec, { data: agent }, code] = await Promise.all([
+  const [{ data: run }, spec, { data: agent }, code, brand] = await Promise.all([
     db().from("agent_runs").select("trigger").eq("id", runId).maybeSingle(),
     loadSpec(agentId),
     db().from("agents").select("name").eq("id", agentId).maybeSingle(),
     codeWorkOf(agentId),
+    loadBrandCard().catch(() => ""),
   ]);
   const agentName = (agent?.name as string | undefined) ?? spec?.spec.name ?? agentId;
   // code work: the agent's open pull requests are counted first; at its limit the run doesn't start. If GitHub
@@ -77,7 +79,7 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
     if (!("off" in read)) { work = workLines(code.repo, agentId, runId, read); unread = "problem" in read; }
   }
   const text = fireNote({
-    agentName, agentId, runId, work,
+    agentName, agentId, runId, work, brand: !!brand,
     start: fireStart(String(run?.trigger ?? "cron"), handoff?.kind),
     job: spec?.spec.directive || spec?.spec.mandate || "Do the job you were set up for.",
     handoff: handoff ? { from: handoff.from, summary: handoff.summary, metrics: handoff.metrics } : null,

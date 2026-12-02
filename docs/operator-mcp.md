@@ -93,6 +93,7 @@ carries `WWW-Authenticate` with the resource metadata address, so Claude can sig
 | `list_packs` (packs slice 3b) | The built-in department and agent packs: what each adds, the connections it reads and whether they're connected, whether the business has that department; links open the pack's page in OPERATOR (packs slice 4), where only the owner's tap installs | `/packs/<id>`, `/dept/<id>?tab=agents&fill=<seat>&pack=<id>` |
 | `get_chain_run` (card 435) | One chain run as the run view: each step's name, where it ran, how it went, cost, what it said and passed on, the total and how it ended | `/runs/<id>` |
 | `get_report` (overview slice 3) | The newest written report of the company (the short version, action items) or one department (what happened, worth a look), today's or the last 7 days', each line with the runs it came from | `/`, `/dept/<id>`, `/runs/<id>` |
+| `get_brand` (brand book slice 1, docs/brand-book.md) | The brand book: each section the owner kept, in full, and any waiting draft marked as not kept; one section or all | `/` |
 
 Every answer goes through `scrubSecrets` plus a list of key shapes, is cut at 24,000 characters, and
 says that run summaries were written by agents.

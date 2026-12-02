@@ -171,6 +171,9 @@ shipping and refund confirmations.
   manage ads once pauses are connected), our own server is the limit and Connections says so. No token in a prompt, log, error or the
   browser (`scrubSecrets`); requests carrying a token or code never follow redirects. A refused or
   expired sign-in pauses until the owner signs in again. See `docs/mcp-everywhere.md`.
+- Brand book (`docs/brand-book.md`): only kept sections reach agents (the brand card in every run, the
+  `brand_book` tool, `get_brand`); every draft waits for the owner's Keep. It guides voice and audience and is
+  never a source of product facts (the card says so); the gateway and integrations never read it (lint).
 - Every run goes through `withRun` so it is logged in `agent_runs` and respects
   `agents.enabled` and `agents.daily_budget_usd`.
 - Tenancy: every table has `org_id` (an org is a business; none is special, and work that names no business is refused). Every query
