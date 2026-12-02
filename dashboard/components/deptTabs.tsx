@@ -1,11 +1,12 @@
 "use client";
 // A department page's tabs (docs/department-pages.md), as in the approved mockup: glass, floating over the
-// content, with a dark ink that slides to the open tab. The tab is in the address, so each one is a link.
+// content, with a dark ink that slides to the open tab and follows its size (tabInk.ts). The tab is in the address, so each one is a link.
 // On a phone each tab is an icon over a small label, all on one line (approved mockup, option C, 2026-11-25):
 // the icons are drawn here and hidden on wide screens, where the tabs keep their words.
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
 import { IntentLink } from "./intentLink";
+import { followInk } from "./tabInk";
 
 /** Every tab that has an icon: a department's five and Company's four (Chat stays until Company's Overview, slice 3). */
 export type TabIcon = "overview" | "chat" | "agents" | "goals" | "chains" | "approvals" | "departments" | "brand";
@@ -35,18 +36,14 @@ export function DeptTabs({ tabs, open, label }: { tabs: TabLink[]; open: string;
   const ink = useRef<HTMLSpanElement>(null);
   const [ready, setReady] = useState(false);
 
+  // the tabs themselves, so a tab added or taken away is watched too
+  const keys = tabs.map((t) => t.key).join(" ");
   useLayoutEffect(() => {
-    const place = () => {
-      const el = bar.current?.querySelector<HTMLAnchorElement>(`a[data-tab="${on}"]`);
-      if (!el || !ink.current) return;
-      ink.current.style.width = `${el.offsetWidth}px`;
-      ink.current.style.transform = `translateX(${el.offsetLeft}px)`;
-    };
-    place();
+    if (!bar.current || !ink.current) return;
+    const stop = followInk(bar.current, ink.current, on);
     const f = requestAnimationFrame(() => setReady(true));
-    window.addEventListener("resize", place);
-    return () => { cancelAnimationFrame(f); window.removeEventListener("resize", place); };
-  }, [on]);
+    return () => { cancelAnimationFrame(f); stop(); };
+  }, [on, keys]);
 
   return (
     <nav className="dp-tabs" ref={bar} aria-label={label} style={{ "--n": tabs.length } as React.CSSProperties}>

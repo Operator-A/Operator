@@ -10,9 +10,14 @@
 //    light and dark, with each tab open in turn: one row, every label whole, the counts inside the bar, the ink
 //    one row tall, and the panes starting below the bar. Then a wide screen: words only, no icons.
 //    Skipped, and said so, where Playwright isn't installed.
+// 3. The ink follows the open tab (slice 15): it was placed once, so a font arriving late or a count changing
+//    left it too wide or shifted onto the next tab. The real followInk (tabInk.ts) runs on a wide screen with
+//    each tab open, then the font changes, a count grows, a count appears on an earlier tab and one goes away:
+//    after each, the ink sits exactly on the open tab.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { followInk } from "../dashboard/components/tabInk";
 
 const css = readFileSync("app/globals.css", "utf8");
 const tabs = readFileSync("dashboard/components/deptTabs.tsx", "utf8");
@@ -29,6 +34,12 @@ assert.ok(!/grid-template-columns: \.8fr 1fr \.95fr 1\.3fr/.test(css) && !/\.dp\
 assert.match(css, /\.dp-scroll \{ padding: var\(--below-tabs\)/, "the panes start below the bar by reading its height");
 assert.match(css, /\.dp-log \{ padding: calc\(var\(--below-tabs\)/, "the chat starts below the bar by reading its height");
 assert.ok(!/\+ 11[24]px\)/.test(css), "no pane keeps its own guess of where the bar ends");
+assert.match(tabs, /followInk\(bar\.current, ink\.current, on\)/, "the tabs place their ink with followInk");
+assert.ok(!/offsetLeft|addEventListener\("resize"/.test(tabs), "the tabs keep no placement of their own that could go stale");
+const inkSrc = readFileSync("dashboard/components/tabInk.ts", "utf8");
+assert.match(inkSrc, /new ResizeObserver/, "the ink watches sizes, not only the window");
+assert.match(inkSrc, /querySelectorAll\("a\[data-tab\]"\)\.forEach\(\(a\) => watch\.observe\(a\)\)/, "every tab is watched, so an earlier tab growing moves the ink too");
+assert.match(inkSrc, /fonts\?\.ready/, "the ink is placed again once the fonts are in");
 
 // just what we use, so the typecheck doesn't need Playwright installed
 type Page = { setContent(html: string): Promise<void>; evaluate(js: string): Promise<unknown>; close(): Promise<void> };
@@ -85,6 +96,34 @@ async function measure() {
             await tab.close();
           }
         }
+      }
+    }
+    // the ink follows the open tab when widths change after it was placed
+    for (const [name, list] of [["department", DEPT], ["Company", CO]] as const) {
+      for (const t of list) {
+        const p = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+        // (tsx names inner functions with __name, so the page gets a stand-in)
+        // start without counts on the tabs before the open one, so one can appear later, and in a wide font
+        await p.setContent(page(list.map((x, i) => (i < list.indexOf(t) ? { ...x, c: undefined } : x)), t.k, "light")
+          .replace(/<script>[\s\S]*<\/script>/, `<style id="wide">.dp-tabs a{font-family:"Courier New",monospace}</style>
+          <script>var __name=(f)=>f;window.stop=(${followInk.toString()})(document.querySelector('.dp-tabs'),document.querySelector('.dp-ink'),${JSON.stringify(t.k)})</script>`));
+        const frames = `new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 30))))`;
+        const sits = `(() => { const a = document.querySelector('.dp-tabs a.on').getBoundingClientRect(), i = document.querySelector('.dp-ink').getBoundingClientRect();
+          return { dl: +(i.left - a.left).toFixed(2), dw: +(i.width - a.width).toFixed(2) }; })()`;
+        const steps: [string, string][] = [
+          ["at first", ""],
+          ["after the font changes", `document.getElementById('wide').remove()`],
+          ["after a count grows", `(document.querySelector('.dp-tabs a.on .c') ?? document.querySelector('.dp-tabs .c'))?.replaceChildren('1,234')`],
+          ["after a count appears on an earlier tab", `document.querySelector('.dp-tabs a')?.insertAdjacentHTML('beforeend', '<span class="c">27</span>')`],
+          ["after a count goes away", `document.querySelectorAll('.dp-tabs .c').forEach((c, i) => { if (i === 0) c.remove(); })`],
+        ];
+        for (const [when, js] of steps) {
+          if (js) await p.evaluate(js);
+          await p.evaluate(frames);
+          const d = await p.evaluate(sits) as { dl: number; dw: number };
+          assert.ok(Math.abs(d.dl) < 0.5 && Math.abs(d.dw) < 0.5, `${name} tabs, ${t.l} open, ${when}: the ink sits on the open tab (off by ${d.dl}px, ${d.dw}px wider)`);
+        }
+        await p.close();
       }
     }
     // wide screens keep the words: no icons
