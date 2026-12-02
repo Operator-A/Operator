@@ -10,7 +10,7 @@ export interface CheckLine { label: string; state: CheckState }
 export type RunStatus = "running" | "ok" | "failed" | "skipped";
 
 /** Runs that post into a department's chat: not the chat replies themselves, tries (except a new agent's first, slice 5), or approved changes being written. */
-export const FEED_SKIPS = ["chat", "preview", "approval"] as const;
+export const FEED_SKIPS = ["chat", "interview", "preview", "approval"] as const;
 export const inFeed = (trigger: string) => !(FEED_SKIPS as readonly string[]).includes(trigger);
 
 /**

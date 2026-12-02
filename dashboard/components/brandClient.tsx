@@ -8,13 +8,13 @@ import type { Field, Fields } from "@/core/brand-rules";
 import { saveBrandForm } from "@/dashboard/brandActions";
 
 /** Puts a prompt on the clipboard (a click is needed for that), and says so. */
-export function CopyPrompt({ text }: { text: string }) {
+export function CopyPrompt({ text, label = "Copy a prompt", cls = "bb-btn sm" }: { text: string; label?: string; cls?: string }) {
   const [done, setDone] = useState<"" | "ok" | "no">("");
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); setDone("ok"); } catch { setDone("no"); }
     setTimeout(() => setDone(""), 2500);
   };
-  return <button type="button" className="bb-btn sm" onClick={copy}>{done === "ok" ? "Copied" : done === "no" ? "Couldn't copy" : "Copy a prompt"}</button>;
+  return <button type="button" className={cls} onClick={copy}>{done === "ok" ? "Copied" : done === "no" ? "Couldn't copy" : label}</button>;
 }
 
 type Val = string | string[] | Fields[] | undefined;

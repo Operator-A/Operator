@@ -96,7 +96,7 @@ export function crewNowTool(org: Org, deptId?: string): ToolDef {
       const [names, agents, runs, plans, props] = await Promise.all([
         agentNames(ids),
         db().from("agents").select("id, enabled").in("id", ids),
-        db().from("agent_runs").select("agent_id, status, started_at, summary, error").in("agent_id", ids).not("trigger", "in", "(preview,chat)").order("started_at", { ascending: false }).limit(300),
+        db().from("agent_runs").select("agent_id, status, started_at, summary, error").in("agent_id", ids).not("trigger", "in", "(preview,chat,interview)").order("started_at", { ascending: false }).limit(300),
         db().from("plans").select("department_id, summary, items, review").eq("week_of", weekOf((await orgDate(0)))),
         db().from("proposals").select("title, kind, from_agent, created_at").eq("state", "pending").order("created_at").limit(30),
       ]);

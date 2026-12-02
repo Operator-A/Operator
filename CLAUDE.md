@@ -173,7 +173,8 @@ shipping and refund confirmations.
   browser (`scrubSecrets`); requests carrying a token or code never follow redirects. A refused or
   expired sign-in pauses until the owner signs in again. See `docs/mcp-everywhere.md`.
 - Brand book (`docs/brand-book.md`): only kept sections reach agents (the brand card in every run, the
-  `brand_book` tool, `get_brand`); every draft waits for the owner's Keep. It guides voice and audience and is
+  `brand_book` tool, `get_brand`); every draft waits for the owner's Keep. Its interview is runs of the company seat
+  agent through `withRun`, at most $0.25 a message, whose only tools save a draft. It guides voice and audience and is
   never a source of product facts (the card says so); the gateway and integrations never read it (lint).
 - Every run goes through `withRun` so it is logged in `agent_runs` and respects
   `agents.enabled` and `agents.daily_budget_usd`.
