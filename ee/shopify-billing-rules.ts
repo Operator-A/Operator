@@ -117,7 +117,8 @@ export function rowFromShopify(s: ShopifySubscription, prev: { status: SubStatus
     status,
     trial_ends_at: trialEnd ?? prev?.trial_ends_at ?? null,
     past_due_since: status === "past_due" ? (prev?.status === "past_due" && prev.past_due_since ? prev.past_due_since : nowIso) : null,
-    current_period_end: end,
+    // an approved plan always has a period (slice 5b tells "approved" from this): Shopify's, or the trial's end while it runs
+    current_period_end: end ?? trialEnd ?? nowIso,
     shopify_subscription_id: s.id,
   };
 }
@@ -182,4 +183,66 @@ export function readBillingJob(p: unknown): { why: "read" | "seats" } | null {
   if (!p || typeof p !== "object" || Array.isArray(p)) return null;
   const why = (p as Record<string, unknown>).why;
   return why === "read" || why === "seats" ? { why } : null;
+}
+
+// ---- Slice 5b: the account made from a Shopify claim, and what Settings > Billing shows ----
+
+/** A Shopify claim counts as a one-time sign-up code for its store: one business per store, kept as a hash in the admin business's codes. */
+export const claimCodeKey = (shop: string) => `shopify:${shop.toLowerCase()}`;
+export const CLAIM_NOTE = "Made from a Shopify install";
+
+export interface ShopifySignupForm { business: string; ownerName: string; email: string }
+
+/** The no-code form (only while a claim is fresh, checked by the caller): the fields or what to fix. */
+export function checkShopifySignup(f: Record<string, unknown>): { ok: ShopifySignupForm } | { problem: string } {
+  const business = String(f.business ?? "").trim().replace(/\s+/g, " ");
+  const ownerName = String(f.ownerName ?? "").trim().replace(/\s+/g, " ");
+  const email = String(f.email ?? "").trim().toLowerCase();
+  if (!business || business.length > 120) return { problem: "Enter the business’s name (up to 120 characters)." };
+  if (!ownerName || ownerName.length > 80) return { problem: "Enter your name (up to 80 characters)." };
+  if (!/^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[a-z]{2,}$/i.test(email) || email.length > 200) return { problem: "Enter your email address." };
+  return { ok: { business, ownerName, email } };
+}
+
+/** A store's name as a business name to start the form with: "harbor-candles.myshopify.com" is "Harbor Candles". */
+export function nameFromShop(shop: string): string {
+  const base = shop.toLowerCase().replace(/\.myshopify\.com$/, "").replace(/[^a-z0-9]+/g, " ").trim();
+  return base.split(" ").filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ").slice(0, 120);
+}
+
+export interface CardRow {
+  billed_by?: unknown; status: SubStatus; trial_ends_at: string | null; past_due_since: string | null; current_period_end: string | null;
+  shopify_subscription_id?: string | null; shopify_since?: string | null;
+}
+export type CardState = "pending" | "trial" | "active" | "frozen" | "canceled";
+
+/**
+ * Which Billing card a business billed through Shopify sees. "pending": the trial runs but the plan isn't approved in
+ * Shopify yet (no period recorded); after the trial, runs pause until it is. null: not billed through Shopify, or comped.
+ */
+export function cardState(r: CardRow | null): CardState | null {
+  if (!r || billedBy(r.billed_by) !== "shopify" || r.status === "comped") return null;
+  if (r.status === "canceled") return "canceled";
+  if (r.status === "past_due") return "frozen";
+  if (r.status === "active") return "active";
+  return r.shopify_subscription_id && r.current_period_end ? "trial" : "pending";
+}
+
+/** Whether the owner still has to approve the plan in Shopify: no plan approved, or the last one canceled (after a reinstall). */
+export const needsApproval = (r: CardRow | null) => { const c = cardState(r); return c === "pending" || c === "canceled"; };
+
+/** Credit packs are bought through Shopify only on a plan that's approved and running there. */
+export const packsOpen = (r: CardRow | null) => { const c = cardState(r); return c === "trial" || c === "active" || c === "frozen"; };
+
+/** What the month costs, in words: "3: $20 with you, plus 2 × $5 = $30 a month". */
+export function peopleWords(people: number): string {
+  const n = Math.max(1, Math.floor(Number.isFinite(people) ? people : 1)), extra = n - 1;
+  const seats = Math.min(SEAT_CAP_USD, PLAN.seatUsd * extra);
+  return extra === 0 ? `1: $${PLAN.baseUsd} a month with you` : `${n}: $${PLAN.baseUsd} with you, plus ${extra} × $${PLAN.seatUsd} = $${PLAN.baseUsd + seats} a month`;
+}
+
+/** Shopify admin's page for the app's charges on a store, or null for a name that isn't a store. */
+export function adminBillingUrl(shop: string | null | undefined): string | null {
+  if (!shop || !validShop(shop)) return null;
+  return `https://admin.shopify.com/store/${shop.replace(/\.myshopify\.com$/, "")}/settings/billing/subscriptions`;
 }

@@ -3,6 +3,7 @@
 // Signed in as an owner: Connect sends them through Shopify once more (Shopify skips its screen for an app already
 // allowed) and the store connects to the business they are signed in to. A person in several businesses picks one
 // when they sign in (/auth/pick); "Use another business" signs out and back in to pick again.
+// Slice 5b: Make my account opens /shopify/signup, which needs no sign-up code while the claim is fresh.
 import { cookies } from "next/headers";
 import { SESSION_COOKIE } from "@/dashboard/session";
 import { memberFromCookie } from "@/dashboard/data";
@@ -28,6 +29,8 @@ export default async function ShopifyClaim({ searchParams }: { searchParams: Pro
   }) : null;
   const v = claimView(shop, here);
   const problem = sp.problem ? String(sp.problem).slice(0, 200) : null;
+  // slice 5b: the hosted edition makes the account from the claim, with no sign-up code
+  const signup = !!(extensions.SignupPage && extensions.shopifyBilling);
   return (
     <main className="claim">
       <section className="claim-card">
@@ -46,8 +49,8 @@ export default async function ShopifyClaim({ searchParams }: { searchParams: Pro
               <p className="claim-lede">Sign in, or make your account, and we’ll connect the store to your business. Agents start with read access only.</p>
             </div>
             <div className="claim-btns">
-              {extensions.SignupPage && <a className="claim-btn" href={`/signup?next=${NEXT}`}>Make my account</a>}
-              <a className={extensions.SignupPage ? "claim-btn soft" : "claim-btn"} href={`/login?next=${NEXT}`}>{extensions.SignupPage ? "I have an account, sign in" : "Sign in"}</a>
+              {signup && <a className="claim-btn" href="/shopify/signup">Make my account</a>}
+              <a className={signup ? "claim-btn soft" : "claim-btn"} href={`/login?next=${NEXT}`}>{signup ? "I have an account, sign in" : "Sign in"}</a>
             </div>
             <p className="claim-note">Nothing from your store is kept until you pick a business. This link works for {CLAIM_MINUTES} minutes; after that, open OPERATOR from Shopify admin, Apps.</p>
           </>

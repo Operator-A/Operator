@@ -71,8 +71,9 @@ const run = async () => {
 
   // every server action checks a role; sign-in is the only exception
   const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/goalActions.ts", "dashboard/proposalActions.ts", "dashboard/chatActions.ts", "dashboard/peopleActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/packActions.ts", "dashboard/brandActions.ts", ...["ee/billing-actions.ts", "ee/signup-actions.ts", "ee/brain-actions.ts", "ee/playbook-actions.ts"].filter((f) => existsSync(f))];
-  // sign-up comes before there is a member, like signing in: the sign-up code is its check
-  const NO_MEMBER_YET: Record<string, string> = { "ee/signup-actions.ts": "signUp" };
+  // sign-up comes before there is a member, like signing in: the sign-up code is its check, or (Shopify connect slice 5b)
+  // the Shopify claim our own callback sealed after Shopify's signature, read first from its cookie
+  const NO_MEMBER_YET: Record<string, readonly string[]> = { "ee/signup-actions.ts": ["signUp", "signUpFromShopify"] };
   // connecting an app to yourself, or disconnecting your own: any member (docs/operator-mcp.md); the
   // MCP server then offers each tool by role, and revokeApp lets only an owner end someone else's
   const ANY_MEMBER: Record<string, readonly string[]> = { "dashboard/mcpActions.ts": ["allowApp", "disconnectApp"] };
@@ -80,7 +81,10 @@ const run = async () => {
   for (const f of files) {
     const src = readFileSync(f, "utf8");
     for (const m of src.matchAll(/export async function (\w+)\([^\n]*\{\n([^\n]*\n){0,3}/g)) {
-      if (NO_MEMBER_YET[f] === m[1]) continue;
+      if (NO_MEMBER_YET[f]?.includes(m[1])) {
+        if (m[1] === "signUpFromShopify") assert.match(m[0], /readShopifyClaim\(/, `${f}: ${m[1]} reads the claim first`);
+        continue;
+      }
       n++;
       if (ANY_MEMBER[f]?.includes(m[1])) { assert.match(m[0], /await asRole\("viewer"\)/, `${f}: ${m[1]} checks the member`); continue; }
       assert.match(m[0], /await asRole\("(approver|owner)"\)|await asRole\(\w+ \? "(approver|owner)" : "(approver|owner)"\)/, `${f}: ${m[1]} checks a role`);

@@ -165,9 +165,32 @@ Shopify one-time charges. This is OPERATOR's own billing, never an agent action.
 In the app's version: add the webhooks `app_subscriptions/update` and `app_purchases_one_time/update` at
 `https://<domain>/api/shopify/webhooks`. Migration `20270122090000_ee_shopify_billing.sql`.
 
+## Sign-up from Shopify and the Billing screens (slice 5b, cloud edition)
+
+Ported from the approved mockup in the onboarding look (`.sb-` in `app/globals.css`).
+
+- **Make my account** on `/shopify/claim` opens `/shopify/signup` (under `/shopify`, where the claim cookie is sent). While
+  the claim is fresh it asks for no sign-up code: the business's name (started from the store's), your name and email.
+  The store comes only from the sealed claim, never from the form. The claim counts as a one-time code for its store: the
+  admin business keeps a used code row under the store's hash (note "Made from a Shopify install"), so one store makes at
+  most one business. The business starts with `billed_by = 'shopify'` and the usual 14-day trial, every agent off duty
+  (`signUpShopifyBusiness` in `ee/signup.ts`). The sign-in link comes back to the claim page, where Connect finishes as in
+  slice 4.
+- **The approve step** (`/shopify/approve`): right after an owner connects a store, a business billed through Shopify
+  whose plan isn't approved there (or was canceled, after a reinstall) goes here instead of Connections. Approve in Shopify
+  (owner only) opens Shopify's own page; "Do this later" goes on to the Company page. The trial runs without approval;
+  if it ends unapproved, runs pause until the plan is approved.
+- **Back from Shopify** (`/shopify/billed`, for the plan and for credit packs): reads the install once as the signed-in
+  member's business and goes to Settings > Billing. Nothing in Shopify's return address is read.
+- **Settings > Billing** for a business billed through Shopify shows its own card instead of Stripe's
+  (`ShopifyBillingSection`, `cardState` in `ee/shopify-billing-rules.ts`): not approved yet (approve button), free trial,
+  active, paused by Shopify (the store's Shopify bill is unpaid; 7-day grace), or canceled (Add a card through Stripe, or
+  reinstall). Manage in Shopify admin opens the store's app charges. Credit packs ($10, $25, $50) are Shopify one-time
+  charges, open once the plan is approved; the same Buy buttons elsewhere go to Shopify for such a business. A plan
+  counts as approved once a period is recorded from Shopify.
+
 ## Not yet
 
-- Slice 5b: sign-up from a Shopify claim without a code (made with `billed_by = 'shopify'`) and the Billing screens.
 - Slice 5c: the whole path on a development store with test charges, then the App Store listing.
 
-Tested by `npm run check:shopify-oauth` (slices 1, 3 and 4), `npm run check:shopify-connect`, `npm run check:shopify-webhooks` and `npm run check:shopify-billing` (slice 5a).
+Tested by `npm run check:shopify-oauth` (slices 1, 3 and 4), `npm run check:shopify-connect`, `npm run check:shopify-webhooks` and `npm run check:shopify-billing` (slices 5a and 5b).

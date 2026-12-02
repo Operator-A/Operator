@@ -1,6 +1,7 @@
 // Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
 // Settings > Billing (the settingsSections slot): where the business stands, what it pays, and for the
-// owner the buttons to Stripe's own pages (Checkout to add a card, the portal to change or cancel).
+// owner the buttons to Stripe's own pages (Checkout to add a card, the portal to change or cancel). A business billed
+// through Shopify (slice 5b) sees ShopifyBillingSection (ee/shopify-billing-screens.tsx) instead.
 import { orgTz } from "@/core/tz";
 import "server-only";
 import { listMembers } from "@/core/members";
@@ -16,16 +17,21 @@ import { billingNow } from "@/integrations/anthropic";
 import { createSignupCode, revokeSignupCode } from "./signup-actions";
 import { listCodes } from "./signup";
 import { adminOrgId } from "./admin";
+import { shopifyCard } from "./shopify-billing";
+import { ShopifyBillingSection } from "./shopify-billing-screens";
 
 export async function BillingCard({ query }: { query: Readonly<Record<string, string | undefined>> }) {
-  const [me, plan, sub, people, billing, credits] = await Promise.all([
+  const [me, plan, sub, people, billing, credits, shopify] = await Promise.all([
     requireSession(),
     currentPlan().then((p) => ({ p, problem: null as string | null }), (e: unknown) => ({ p: null, problem: e instanceof Error ? e.message : String(e) })),
     subscription().catch(() => null),
     listMembers().then((m) => Math.max(1, m.length), () => 1),
     billingNow().catch(() => "own_key" as const),
     Promise.all([creditBalance(), creditRows()]).then(([balance, rows]) => ({ balance, rows, problem: null as string | null }), (e: unknown) => ({ balance: 0, rows: [], problem: e instanceof Error ? e.message : String(e) })),
+    shopifyCard().catch(() => null),
   ]);
+  // slice 5b: a business made from a Shopify install sees its Shopify card instead of Stripe's (decided 2026-12-02)
+  if (shopify) return <ShopifyBillingSection state={shopify.state} row={shopify.row} now={shopify.now} people={people} owner={me.role === "owner"} query={query} credits={{ ...credits, billing }} />;
   const billed = plan.p && plan.p.kind !== "comped";
   // the admin business makes the sign-up codes (sign-up is invite-only, ee/admin.ts)
   const codes = me.orgId === adminOrgId() && me.role === "owner" ? await listCodes().then((rows) => ({ rows, problem: null as string | null }), (e: unknown) => ({ rows: [], problem: e instanceof Error ? e.message : String(e) })) : null;
