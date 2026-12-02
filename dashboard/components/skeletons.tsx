@@ -80,3 +80,15 @@ export function AgentSkel() {
     </div>
   );
 }
+
+/** An Ask page while it loads ("Pages instead of drawers" slice 3): the chat room and the panel beside it. */
+export function AskSkel() {
+  return (
+    <div className="dp askp" role="status" aria-live="polite" aria-label="Loading">
+      <div className="askp-grid">
+        <div className="skel" style={{ borderRadius: 26, minHeight: 320 }} />
+        <div className="askp-sees"><div className="skel skel-title" /><div className="skel skel-card" /><div className="skel skel-card" /></div>
+      </div>
+    </div>
+  );
+}

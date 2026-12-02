@@ -16,16 +16,21 @@ export const deptTab = (raw: unknown): DeptTab => (DEPT_TABS as readonly string[
 export const tabHref = (deptId: string, t: DeptTab) => (t === "overview" ? `/dept/${deptId}` : `/dept/${deptId}?tab=${t}`);
 /** The tab's address with one more setting on it. */
 const withParam = (deptId: string, t: DeptTab, kv: string) => `${tabHref(deptId, t)}${t === "overview" ? "?" : "&"}${kv}`;
-/** The head's chat in the Ask sheet over a tab (overview slice 1): in the address, so back closes it. */
-export const askHref = (deptId: string, t: DeptTab = "overview") => withParam(deptId, t, "ask=1");
-/** Whether the address opens the Ask sheet: ?ask, or words to type in (?say=…). */
+/**
+ * The head's chat: the department's Ask page ("Pages instead of drawers" slice 3). `t` is the tab Back returns to;
+ * `say` is typed into the box.
+ */
+export const askHref = (deptId: string, t: DeptTab = "overview", say?: string | null) => {
+  const q = [t === "overview" ? null : `from=${t}`, say ? `say=${encodeURIComponent(say)}` : null].filter(Boolean);
+  return `/dept/${encodeURIComponent(deptId)}/ask${q.length ? `?${q.join("&")}` : ""}`;
+};
+/** Whether an old address opened the Ask sheet (?ask, or words to type in, ?say=…); it now goes to the Ask page. */
 export const asksOpen = (sp: { ask?: unknown; say?: unknown }) => sp.ask != null || (typeof sp.say === "string" && sp.say.length > 0);
-/** The department's chat (in the Ask sheet) with a goal ask typed in (slice 6): "Set a goal: ", or a change to the goal named. */
-export const goalHref = (deptId: string, goal?: string | null) =>
-  `/dept/${encodeURIComponent(deptId)}?say=${encodeURIComponent(goal ? `Change the goal “${goal}”: ` : "Set a goal: ")}`;
-/** The department's chat (in the Ask sheet) with a hire typed in, ready to send: where every "hire an agent" link goes (slice 5). */
+/** The department's chat (its Ask page) with a goal ask typed in (slice 6): "Set a goal: ", or a change to the goal named. */
+export const goalHref = (deptId: string, goal?: string | null) => askHref(deptId, "overview", goal ? `Change the goal “${goal}”: ` : "Set a goal: ");
+/** The department's chat (its Ask page) with a hire typed in, ready to send: where every "hire an agent" link goes (slice 5). */
 export const hireHref = (deptId: string, seat?: { title: string; sub?: string | null } | null) =>
-  `/dept/${deptId}?say=${encodeURIComponent(seat ? `Hire an agent for the ${seat.title} seat${seat.sub ? `: ${seat.sub}` : ""}.` : "I want to hire an agent to ")}`;
+  askHref(deptId, "overview", seat ? `Hire an agent for the ${seat.title} seat${seat.sub ? `: ${seat.sub}` : ""}.` : "I want to hire an agent to ");
 /** A tab with the department's settings open over it (slice 7): in the address, so back closes it. */
 export const settingsHref = (deptId: string, t: DeptTab) => withParam(deptId, t, "settings=1");
 

@@ -1,14 +1,10 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { deleteChain, discardChainDraft, goLive, previewChain, realRun, runChainNow, saveChain, setEnabled, tryBuilt, writeReportNow } from "@/dashboard/actions";
-import { changeInChat, hireInChat, proposalDecline } from "@/dashboard/proposalActions";
-import { deptHires } from "@/dashboard/hireCards";
-import { deptChanges } from "@/dashboard/changeCards";
+import { deleteChain, discardChainDraft, previewChain, realRun, runChainNow, saveChain, writeReportNow } from "@/dashboard/actions";
 import { getApprovals, getChainOks, getChains, getCounts, getOrgSwitch, getRoster, getTz, requireSession, rulesFor, type ApprovalItem, type ApprovalsView } from "@/dashboard/data";
 import { ChainsBoard } from "@/dashboard/components/chains";
 import { DEPT_TABS, TAB_LABEL, askHref, asksOpen, deptAgentIds, deptHue, deptTab, goalHref, headAgentId, hireHref, needsByDept, settingsHref, tabHref, type DeptTab } from "@/dashboard/dept-rules";
 import { Suspense, cache } from "react";
-import { AskSheet } from "@/dashboard/components/askSheet";
 import { GoalChart, GoalTile, Overview, type OverviewData } from "@/dashboard/components/overview";
 import { readingsFor } from "@/core/goal-readings";
 import { goalLine } from "@/core/goal-reading-rules";
@@ -18,10 +14,6 @@ import { latestReports } from "@/core/reports";
 import { todayIn } from "@/core/report-rules";
 import { md } from "@/dashboard/format";
 import { trustView } from "@/dashboard/trust";
-import { deptRuns } from "@/dashboard/deptFeed";
-import { HEAD_CHAT_MISSING, headHistory } from "@/core/head-chat";
-import { sendToHead } from "@/dashboard/chatActions";
-import { HeadChat } from "@/dashboard/components/headChat";
 import { DeptTabs } from "@/dashboard/components/deptTabs";
 import { goalsByDept, type GoalView } from "@/dashboard/goals";
 import { GOALS_MISSING } from "@/core/goals";
@@ -83,6 +75,8 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
   if (typeof sp.agent === "string" && sp.agent !== NEW_AGENT && /^[a-z0-9_]{1,60}$/.test(sp.agent)) redirect(agentHref(sp.agent, null, readFill(sp.at, sp.days)));
   // and so has New agent (slice 2)
   if (sp.agent === NEW_AGENT) redirect(newAgentHref(id));
+  // and so has the head's chat (slice 3)
+  if (asksOpen(sp)) redirect(askHref(id, deptTab(sp.tab), typeof sp.say === "string" ? sp.say.slice(0, 300) : null));
   const chart = roster.chart;
   if (!chart) return <div className="card"><span className="sub">{NO_ORG}</span></div>;
   const index = chart.departments.findIndex((d) => d.id === id);
@@ -110,7 +104,7 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
         <div className="dp-stat">
           <span className="dp-pill">AI spend {usd(spent)}{dept.monthlyBudgetUsd != null ? ` of ${usd(dept.monthlyBudgetUsd)}` : ""} this month</span>
           {waiting > 0 && <Link href={tabHref(id, "approvals")} className="dp-pill warn">{needs}</Link>}
-          <Link href={askHref(id, tab)} scroll={false} className="dp-ask">{ASK}{head ? `Ask ${head.name}` : "Ask"}</Link>
+          <Link href={askHref(id, tab)} className="dp-ask">{ASK}{head ? `Ask ${head.name}` : "Ask"}</Link>
           <Link href={settingsHref(id, tab)} scroll={false} className="dp-gear" aria-label={`${dept.name} settings`} title="Department settings">{GEAR}</Link>
         </div>
       </div>
@@ -124,12 +118,7 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
           <Suspense key={tab} fallback={<SkelPane />}><Pane tab={tab} id={id} name={dept.name} title={title} roster={roster} counts={counts} tz={tz} orgOn={org.on} owner={me.role === "owner"} goals={goals} layout={look.layout} spend={spend} waiting={waiting} chain={typeof sp.chain === "string" ? sp.chain.slice(0, 40) : undefined} startWith={typeof sp.new === "string" ? sp.new.slice(0, 80) : undefined} week={sp.report === "week"} fromPack={!!look.pack} installed={sp.installed != null} canEdit={me.role !== "viewer"} editing={tab === "overview" && sp.layout === "edit" && me.role !== "viewer"} me={me.email} /></Suspense>
         </div>
       </div>
-      <Link href={askHref(id, tab)} scroll={false} className="dp-askfab" aria-label={head ? `Ask ${head.name}` : `Ask about ${dept.name}`}>{ASK}</Link>
-      {asksOpen(sp) && !sp.agent && sp.settings == null && (
-        <AskSheet title={head ? `Ask ${head.name}` : `${dept.name} chat`} sub={head ? `${title} of ${dept.name}` : led} closeHref={tabHref(id, tab)}>
-          <Chat id={id} name={dept.name} title={title} roster={roster} counts={counts} tz={tz} orgOn={org.on} say={typeof sp.say === "string" ? sp.say.slice(0, 300) : ""} />
-        </AskSheet>
-      )}
+      <Link href={askHref(id, tab)} className="dp-askfab" aria-label={head ? `Ask ${head.name}` : `Ask about ${dept.name}`}>{ASK}</Link>
       {typeof sp.fill === "string" && !sp.agent && me.role === "owner" && <Suspense key={sp.fill} fallback={<SheetSkel />}><FillSeatSheetFor chart={chart} seatId={sp.fill} head={parentName(chart, sp.fill, roster.byId)} closeHref={tabHref(id, tab)} pack={typeof sp.pack === "string" ? sp.pack.slice(0, 40) : undefined} /></Suspense>}
       {sp.settings != null && !sp.agent && <DeptSettingsFor chart={chart} id={id} closeHref={tabHref(id, tab)} names={Object.fromEntries(Object.values(roster.byId).map((a) => [a.id, a.name]))} exportHref={me.role === "owner" ? `${tabHref(id, tab)}${tab === "overview" ? "?" : "&"}export=dept` : null} />}
       {typeof sp.export === "string" && sp.settings == null && !sp.agent && me.role === "owner" && <Suspense key={sp.export} fallback={<SheetSkel />}><ExportSheetFor deptId={id} target={sp.export.slice(0, 80)} closeHref={tabHref(id, tab)} /></Suspense>}
@@ -298,32 +287,6 @@ async function GoalChartOf({ id, chart, tz, now }: { id: string; chart: NonNulla
 }
 
 /** The chat: the conversation with the head and every run of the department, with its drafts as approval cards. */
-async function Chat({ id, name, title, roster, tz, say }: P) {
-  const chart = roster.chart!;
-  const headId = headAgentId(chart, id), head = headId ? roster.byId[headId] : null;
-  const ids = deptAgentIds(chart, id).filter((a) => roster.byId[a]);
-  const [hires, changes] = await Promise.all([
-    deptHires(id, roster).catch(() => ({ cards: [], fresh: new Set<string>() })),
-    deptChanges(id, roster).catch(() => ({ cards: [], trying: new Set<string>() })),
-  ]);
-  // tries post in the chat for a new agent's card and for a draft a change card saved
-  const posts = new Set([...hires.fresh, ...changes.trying]);
-  const [history, runs, view] = await Promise.all([head ? headHistory(id, 40).catch(() => null) : Promise.resolve([]), deptRuns(ids, roster.byId, undefined, 25, posts), getApprovals().catch(() => null)]);
-  const open = new Set(runs.flatMap((r) => r.drafts));
-  const items = view ? [...view.pending, ...view.withLead].filter((i) => open.has(i.id)) : [];
-  const rules = await rulesFor(items);
-  const cards = Object.fromEntries(items.map((i) => [i.id, <ApprovalCard key={i.id} i={i} view={view} byId={roster.byId} tz={tz} rules={rules} look="chat" />]));
-  const talk = (history ?? []).map((r) => ({ id: r.id, role: r.role, text: r.text, notes: r.notes, runId: r.run_id, at: r.created_at }));
-  const seat = headOf(chart, id);
-  return (
-    <HeadChat deptId={id} dept={name} head={head?.name ?? null} title={title} tz={tz} talk={talk} runs={runs} cards={cards} send={sendToHead.bind(null, id)}
-      missing={head ? (history ? null : HEAD_CHAT_MISSING) : seat?.holder === "owner" ? `You lead ${name}, so there’s no head agent to talk to here. Ask Avery about this department instead.` : `${name} has no head yet. Fill its head seat on the Agents tab to talk to one.`}
-      starters={[`How is ${name} doing?`, "What needs me here?", "Who is behind?"]}
-      hires={hires.cards} hireActs={{ hire: hireInChat, tryIt: tryBuilt, goLive, duty: setEnabled }}
-      changes={changes.cards} changeActs={{ approve: changeInChat, decline: proposalDecline, goLive }} controls={controlsOn()} say={say} />
-  );
-}
-
 /** Who works here, as rows: state, the model it runs on, its last run and result, what needs you, its next run, Run now. */
 async function Agents({ id, name, roster, counts, tz, orgOn, owner }: P) {
   const chart = roster.chart!;

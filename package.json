@@ -103,6 +103,7 @@
     "org:new": "npx --yes tsx --conditions=react-server --env-file=.env.local scripts/new-org.ts",
     "check": "npm run typecheck && npm run lint && npm run validate:graphql",
     "check:agent-page": "npx --yes tsx --conditions=react-server scripts/check-agent-page.ts",
+    "check:ask-page": "npx --yes tsx --conditions=react-server scripts/check-ask-page.ts",
     "check:no-drawers": "npx --yes tsx --conditions=react-server scripts/check-no-drawers.ts"
   },
   "dependencies": {

@@ -9,7 +9,6 @@ import { join } from "node:path";
 
 /** Drawers still to become pages, each with the slice that replaces it. */
 const STILL: Record<string, string> = {
-  "dashboard/components/askSheet.tsx": "slice 3: the Ask page",
   "dashboard/components/deptSettings.tsx": "slice 4: the department settings page",
   "dashboard/components/packSheet.tsx": "slice 5: folded into Packs",
   "dashboard/components/layoutEditor.tsx": "slice 6: the Overview editor in place",

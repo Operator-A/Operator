@@ -35,7 +35,7 @@ export async function sendToHead(deptId: string, raw: string): Promise<ChatAnswe
   const id = String(deptId ?? "").slice(0, 60);
   try {
     const a = await withActor(me.email, () => talkToHead(id, m.text));
-    revalidatePath(`/dept/${id}`);
+    revalidatePath(`/dept/${id}`, "layout");
     return a;
   } catch (e) { return none(`Something went wrong: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`); }
 }

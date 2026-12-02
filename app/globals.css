@@ -1915,14 +1915,10 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
   .co-ov-need .dp-btn { order: 4; height: 44px; flex: 1; justify-content: center; }
   .co-ov-dcard { padding: 16px; }
 }
-/* the Ask button in the header, and the chat in its sheet */
+/* the Ask button in the header (it opens the Ask page) */
 .dp-ask { height: 30px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--bd); background: var(--card); color: var(--ink); font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .dp-ask:hover { text-decoration: none; border-color: var(--mut2); }
 .dp-askfab { display: none; }
-.ag.ask { width: min(620px, calc(100vw - 24px)); }
-.ask-body { flex: 1; min-height: 0; display: flex; padding: 0 10px 10px; }
-.ask-body .dp-room { border-radius: 20px; }
-.ask-body .dp-log { padding: 14px clamp(12px, 2vw, 20px) 10px; }
 @media (max-width: 900px) { .ov-top { grid-template-columns: 1fr; } }
 @media (max-width: 760px) {
   .ov { gap: 12px; }
@@ -1944,9 +1940,6 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
     background: var(--gdark); color: var(--on-gdark); box-shadow: 0 12px 28px -10px rgba(20,20,40,.55); }
   .dp-askfab svg { width: 20px; height: 20px; }
   .dp-scroll { padding-bottom: 84px; }
-  .ask-body { padding: 0; }
-  .ask-body .dp-room { border-radius: 0; }
-  .ask-body .dp-log { padding: 10px 10px 6px; }
 }
 /* a run whose Claude session is still going (2026-11-27) */
 .claude-live { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--acc-soft); border: 1px solid color-mix(in srgb, var(--acc) 30%, transparent); }
@@ -2459,4 +2452,53 @@ details > summary.bb-h3 { cursor: pointer; }
   .bbi .bub { max-width: 84%; font-size: 13.5px; }
   .bbi-compose { padding: 8px 10px 14px; }
   .bbi-main > .bb-note { margin: 12px 12px 0; }
+}
+
+/* An Ask page (pages instead of drawers slice 3): the chat room fills the page, its name over the top of the room,
+   and "What <name> can see" beside it; on a phone the two are tabs under a floating header */
+.askp-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; }
+.askp-chat { position: relative; min-height: 0; display: flex; flex-direction: column; }
+.askp-h { position: absolute; z-index: 3; top: 0; left: 0; right: 0; padding: 14px 16px; pointer-events: none; }
+.askp-h > * { pointer-events: auto; }
+.askp-id { display: flex; align-items: center; gap: 10px; }
+.askp-back { width: 36px; height: 36px; border-radius: 99px; flex: none; background: var(--glass); border: 1px solid var(--glass-bd); display: grid; place-items: center; color: var(--ink); }
+.askp-av { width: 34px; height: 34px; border-radius: 12px; flex: none; background: color-mix(in srgb, var(--hue) 22%, var(--card)); display: grid; place-items: center; font-weight: 800; font-size: 12px; }
+.askp-nm { display: flex; flex-direction: column; min-width: 0; }
+.askp-nm h1 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
+.askp-nm .w { font-size: 12.5px; color: var(--ink2); }
+.askp-nm .p, .askp-tabs { display: none; }
+.askp .dp-log { padding-top: 72px; }
+.askp-sees { min-height: 0; overflow-y: auto; background: var(--card); border: 1px solid var(--bd); border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.askp-sees h2 { margin: 0; font-size: 15px; letter-spacing: -.01em; }
+.askp-blk { display: flex; flex-direction: column; gap: 8px; }
+.askp-blk .lbl { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
+.askp-goal { display: flex; flex-direction: column; gap: 6px; }
+.askp-goal b { font-size: 13.5px; }
+.askp-goal .bar { height: 8px; border-radius: 99px; background: var(--soft); overflow: hidden; }
+.askp-goal .bar i { display: block; height: 100%; background: var(--hue); }
+.askp-goal span, .askp-none { font-size: 12.5px; color: var(--mut); }
+.askp-run { text-decoration: none; color: inherit; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--soft); }
+.askp-run:hover { text-decoration: none; }
+.askp-run b { font-size: 13px; }
+.askp-run span { font-size: 12.5px; color: var(--ink2); }
+.askp-wait { font-size: 13px; font-weight: 700; }
+.askp-foot { margin-top: auto; font-size: 12px; color: var(--mut); line-height: 1.5; }
+@media (max-width: 760px) {
+  .askp { --below-tabs: calc(var(--tabs-top) + 104px); }
+  .askp-grid { display: block; height: 100%; }
+  .askp-chat { height: 100%; }
+  .askp-h { position: fixed; top: var(--tabs-top); left: 10px; right: 10px; padding: 6px; border-radius: 20px; display: flex; flex-direction: column; gap: 8px; background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid var(--glass-bd); box-shadow: var(--gsh); }
+  .askp-back { width: 38px; height: 38px; background: var(--card); border-color: var(--bd); }
+  .askp-av { width: 32px; height: 32px; border-radius: 11px; font-size: 11px; }
+  .askp-nm h1 { font-size: 15px; }
+  .askp-nm .w { display: none; }
+  .askp-nm .p { display: block; font-size: 11.5px; color: var(--mut); }
+  .askp-tabs { display: flex; gap: 4px; background: var(--soft); border-radius: 12px; padding: 3px; }
+  .askp-tabs button { flex: 1; border: 0; background: none; padding: 7px 0; border-radius: 9px; font: inherit; font-weight: 700; font-size: 13px; color: var(--mut); cursor: pointer; }
+  .askp-tabs button[aria-selected="true"] { background: var(--gdark); color: var(--on-gdark); }
+  .askp .dp-log { padding-top: calc(var(--below-tabs) + 2px); }
+  .askp-sees { display: none; }
+  .askp-sees h2 { display: none; }
+  .askp.v-sees .dp-room { display: none; }
+  .askp.v-sees .askp-sees { display: flex; position: fixed; top: var(--below-tabs); left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
 }
