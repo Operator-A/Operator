@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
+import { approvePlaybookNow, discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
 import { agentPage } from "@/dashboard/agentPage";
 import { getTz, requireSession } from "@/dashboard/data";
 import { orgPlaceAgent } from "@/dashboard/orgActions";
@@ -35,6 +35,7 @@ export default async function Agent({ params, searchParams }: { params: Promise<
         duty: setEnabled.bind(null, id), run: realRun.bind(null, id), time: setAgentTime.bind(null, id), budget: setBuiltBudget.bind(null, id),
         save: saveSpec.bind(null, id), tryIt: tryBuilt.bind(null, id), goLive: goLive.bind(null, id), forget: forgetMemoryLine, keep: keepLessonLine, discard: discardLessonLine, goBack: goBack.bind(null, id),
         routineSave: routineSave.bind(null, id), routineRemove: routineRemove.bind(null, id), code: atLeast(me.role, "approver") ? setCodeWork.bind(null, id) : null, runsOn: setRunsOn.bind(null, id), place: orgPlaceAgent.bind(null, id), follow: followAgent.bind(null, id),
+        playbook: atLeast(me.role, "approver") ? approvePlaybookNow.bind(null, id) : null,
       }} />
   );
 }

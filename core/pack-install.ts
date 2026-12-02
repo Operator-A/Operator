@@ -152,11 +152,12 @@ export async function installTask(taskId: string, by: string): Promise<{ agentId
 
 /**
  * What's left to turn on a department that came from a pack, worked out from its rows each time, never stored, with
- * the first agent each step is about (for its link). No steps once every playbook is approved, every agent is on duty
+ * the first agent each step is about (for its link; Review opens that agent's page, where its playbook waits at the
+ * top, and the next agent's once it is approved). No steps once every playbook is approved, every agent is on duty
  * and every chain is on.
  */
-export async function packSetup(deptId: string): Promise<{ steps: SetupStep[]; waiting: string | null; off: string | null }> {
-  const none = { steps: [], waiting: null, off: null };
+export async function packSetup(deptId: string): Promise<{ steps: SetupStep[]; waiting: string | null; waitingCount: number; off: string | null }> {
+  const none = { steps: [], waiting: null, waitingCount: 0, off: null };
   const o = await loadOrg();
   const ids = (o?.seats ?? []).filter((s) => s.departmentId === deptId && s.agentId).map((s) => s.agentId!);
   if (!ids.length) return none;
@@ -179,7 +180,7 @@ export async function packSetup(deptId: string): Promise<{ steps: SetupStep[]; w
       offDuty: off.map((id) => name.get(id) ?? id),
       chainsOff: chainsOff.map((c) => (c.start.type === "schedule" ? `${c.name} (${startWords(c.start)})` : c.name)),
     }),
-    waiting: waiting[0] ?? null, off: off[0] ?? null,
+    waiting: waiting[0] ?? null, waitingCount: waiting.length, off: off[0] ?? null,
   };
 }
 

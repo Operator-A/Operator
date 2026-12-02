@@ -11,7 +11,7 @@ export async function PackBanner({ deptId, name, installed, names }: { deptId: s
   const s = await packSetup(deptId).catch(() => null);
   if (!s?.steps.length) return null;
   const link = (key: string) =>
-    key === "playbook" && s.waiting ? <Link href={agentHref(s.waiting)} className="dp-btn dark">Review</Link>
+    key === "playbook" && s.waiting ? <Link href={`${agentHref(s.waiting)}#playbook`} className="dp-btn dark">{s.waitingCount > 1 ? `Review ${names[s.waiting] ?? "the first"}’s` : "Review"}</Link>
       : key === "duty" && s.off ? <Link href={agentHref(s.off)} className="dp-btn">Open {names[s.off] ?? "the agent"}</Link>
         : key === "chain" ? <Link href={tabHref(deptId, "chains")} className="dp-btn">Chains</Link> : null;
   return (

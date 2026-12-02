@@ -884,6 +884,26 @@ export async function goLive(agentId: string, version: number, keep: number[] | 
 }
 
 
+/**
+ * An approver approves the playbook that waits for them (a pack's agent's first one, or one held after a rejection),
+ * keeping the steps they left ticked. It runs nothing and puts no one on duty: that stays the owner's tap.
+ */
+export async function approvePlaybookNow(agentId: string, id: number, keep: number[]): Promise<ActionResult> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  if (!controlsOn()) return { ok: false, text: `${CONTROLS_OFF} Approving a playbook changes what runs.` };
+  if (!Number.isInteger(id) || !Array.isArray(keep)) return { ok: false, text: "Unknown playbook." };
+  const who = await crewAgent(agentId);
+  if (!who) return { ok: false, text: "Unknown agent." };
+  try {
+    const v = await withActor(me.email, () => approvePlaybook(agentId, id, keep.map(Number).filter(Number.isInteger)));
+    revalidatePath("/", "layout");
+    await audit(me, "approve_playbook", agentId, { version: v, kept: keep.length });
+    const on = (await db().from("agents").select("enabled").eq("id", agentId).maybeSingle()).data?.enabled;
+    return { ok: true, text: on ? `${who.name}’s playbook v${v} is approved. Its next run follows it.` : `${who.name}’s playbook is approved. Press Run now to try ${who.name} once, then put it on duty.` };
+  } catch (e) { return fail(e); }
+}
+
+
 // ---- Trust levels (card 7, docs/trust.md)
 
 const TRUST_KEY = /^[a-z0-9_]{1,60}$/;

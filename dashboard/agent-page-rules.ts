@@ -47,9 +47,13 @@ export interface Tile { key: "waiting" | "next" | "week" | "spent"; label: strin
 const s = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 /** The four numbers under its name: what waits on you, its next run, this week, and today's spend against its budget. */
-export function tiles(x: { waiting: number; next: string | null; manual: boolean; week: { runs: number; drafts: number }; spent: number; budget: number }): Tile[] {
+export function tiles(x: { waiting: number; playbook?: boolean; next: string | null; manual: boolean; week: { runs: number; drafts: number }; spent: number; budget: number }): Tile[] {
+  // a playbook waiting for its first approval comes first: nothing runs on its own until it is approved
+  const wait: Tile = x.playbook
+    ? { key: "waiting", label: "Waiting on you", value: "Its playbook", small: x.waiting ? `and ${s(x.waiting, "draft")}` : undefined, warn: true, href: "#playbook" }
+    : x.waiting ? { key: "waiting", label: "Waiting on you", value: s(x.waiting, "draft"), warn: true, href: "#waiting" } : { key: "waiting", label: "Waiting on you", value: "Nothing" };
   return [
-    x.waiting ? { key: "waiting", label: "Waiting on you", value: s(x.waiting, "draft"), warn: true, href: "#waiting" } : { key: "waiting", label: "Waiting on you", value: "Nothing" },
+    wait,
     { key: "next", label: "Next run", value: x.next ?? (x.manual ? "When you ask" : "None planned") },
     { key: "week", label: "This week", value: x.week.drafts ? `${s(x.week.drafts, "draft")} made` : s(x.week.runs, "run") },
     { key: "spent", label: "Spent today", value: `$${x.spent.toFixed(2)}`, small: `of $${x.budget % 1 ? x.budget.toFixed(2) : x.budget.toFixed(0)}` },
@@ -72,4 +76,12 @@ export function draftWords(x: { name: string; version: number; live: number | nu
 /** The footer under How it works: the live version and since when. */
 export function versionLine(live: number | null, liveSince: string | null): string {
   return live == null ? "No live version yet" : `Version ${live}${liveSince ? `, live since ${liveSince}` : ""}`;
+}
+
+/** The words above a playbook that waits for its approval: what approving does, and what comes after. */
+export function playbookWords(x: { name: string; steps: number; first: boolean; enabled: boolean }): string {
+  const lead = x.first ? `${x.name}’s first playbook waits for your approval.` : `A new playbook for ${x.name} waits for your approval.`;
+  const what = `Each run follows ${x.steps === 1 ? "this step" : `these ${x.steps} steps`}, then ${x.name} works from what they found.`;
+  const after = x.enabled ? "" : ` Once it’s approved, press Run now to try ${x.name} once, then put it on duty.`;
+  return `${lead} ${what}${after}`;
 }

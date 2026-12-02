@@ -496,7 +496,10 @@ the `.ag` drawer CSS.
   Runs on (model or Claude routine, the switch's keeps and stops, routine key, code work, daily budget), What it has
   learned (lessons to Keep or Discard, what it remembers) and Where it sits (Move). Each part has its own Change that
   opens in place, one at a time. Under the card, the live version and since when, with Versions (Go back). A draft
-  version shows as a dark banner at the top with See changes, Try it and Go live.
+  version shows as a dark banner at the top with See changes, Try it and Go live. A playbook waiting for an approver
+  (a pack's agent's first one, or one held after a rejection) shows the same way, with its steps to tick and
+  **Approve playbook** (`approvePlaybookNow`, approvers; it runs nothing and puts no one on duty); Waiting on you then
+  says "Its playbook" and jumps to it. A pack's setup banner's Review opens the first agent whose playbook waits.
 - **Phone.** A floating header with back to its department, the department's name and More; the hero with two of
   the four numbers; Its work; How it works folded into one row (when it runs, how many reads and actions) that opens
   the parts; Run now pinned at the bottom.
