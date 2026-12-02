@@ -27,7 +27,8 @@ import { afterFire, readRoutine, routineVaultId } from "@/core/routine-rules";
 import { postFire } from "./claude-routine";
 import { looksLikeNotionKey } from "@/core/notion-blocks";
 import { checkNotionKey, notionServer } from "./notion-server";
-import { appRefresh, appTradeCode, checkShopifyApp, checkShopifyKey, shopifyServer } from "./shopify-server";
+import { appRefresh, appTradeCode, checkShopifyApp, checkShopifyKey, shopifyBillingRequest, shopifyServer } from "./shopify-server";
+import type { BillingOp } from "@/core/shopify-billing";
 import { APP_READ_SCOPES, appKey, appNeedsRefresh, dormantRefreshDue, CLAIM_MINUTES, grantedWrites, missingWrites, safeBack, scopeGapWords, scopeGaps, scopesToAsk, authorizeUrl as shopifyAuthorizeUrl, checkShopifySigned, grantProblem, validShop, type AppTokens } from "@/core/shopify-oauth-rules";
 import { webhookHmacOk } from "@/core/shopify-webhook-rules";
 import { checkMercuryFilesKey, mercuryFilesServer } from "./mercury-files-server";
@@ -1137,6 +1138,28 @@ export async function refreshDormantShopify(now = Date.now()): Promise<"refreshe
   if (!s || !("app" in s) || !dormantRefreshDue(s.app.tokens, now)) return "not due";
   await shopifyKeyFor(s, true);
   return "refreshed";
+}
+
+/**
+ * OPERATOR's own Shopify Billing (one-click Shopify connect slice 5a, core/shopify-billing.ts): one fixed billing document
+ * on the current business's store, with a fresh access token from its app sign-in. Only ee/shopify-billing.ts calls it
+ * (check:shopify-billing); it is the hosted edition charging for its own plan, never an agent action, and no agent,
+ * gateway or MCP tool reaches it. Returns the store it ran on with Shopify's reply. A refused token pauses the sign-in.
+ */
+export async function shopifyBilling<T>(op: BillingOp, variables: Record<string, unknown>): Promise<{ shop: string; data: T }> {
+  if (!shopifyAppReady()) throw new Error("OPERATOR's Shopify app isn't set up on this deployment.");
+  const r = await row("shopify");
+  if (!r?.secret || r.paused_at || r.settings?.via !== "app") throw new Error("This business's store isn't connected through OPERATOR's Shopify app.");
+  const s = await readSecret<KeySecret | ShopifyAppSecret>("shopify", r);
+  if (!s || !("app" in s)) throw new Error("The Shopify sign-in can't be unlocked. Sign in with Shopify again on Connections.");
+  const key = await shopifyKeyFor(s);
+  try {
+    return { shop: s.app.shop, data: await shopifyBillingRequest<T>(key, op, variables) };
+  } catch (e) {
+    const msg = scrubSecrets(e instanceof Error ? e.message : String(e), [key, s.app.tokens.accessToken, s.app.tokens.refreshToken]);
+    if (/^Shopify 401\b/.test(msg)) { await pause("shopify", "Shopify refused the sign-in (401)", "refused", [key]); throw new Error("Shopify refused the sign-in. Sign in with Shopify again on Connections."); }
+    throw new Error(`Shopify billing: ${msg}`);
+  }
 }
 
 let localSeq = 0;

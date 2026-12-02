@@ -3,7 +3,8 @@ import { orgForShop } from "@/core/db";
 import { enqueue, kick } from "@/core/jobs";
 import { withOrg } from "@/core/tenancy";
 import { MAX_BODY } from "@/core/event-rules";
-import { privacyDedupe, readWebhook } from "@/core/shopify-webhook-rules";
+import { isBillingEvent, privacyDedupe, readWebhook } from "@/core/shopify-webhook-rules";
+import { shopifyBillingEvent } from "@/core/extensions";
 import { shopifyAppUninstalled, shopifyWebhookSigned } from "@/integrations/mcp";
 
 export const maxDuration = 30;
@@ -14,6 +15,8 @@ export const maxDuration = 30;
 // names a store; org_for_shop() says which business has it connected through the app (an org id only), and the work
 // runs as that business through withOrg. A store no business has, or a topic we don't act on, is a 200 that does
 // nothing. app/uninstalled pauses the connection at once; the three privacy requests become jobs (core/shopify-privacy.ts).
+// The two billing topics (slice 5a) go to the paid layer's Shopify Billing as that business, which reads the install
+// back from Shopify before it writes anything; the open edition bills nobody.
 export async function POST(req: Request) {
   const length = Number(req.headers.get("content-length") ?? 0);
   if (length > MAX_BODY) return NextResponse.json({ error: "Too large" }, { status: 413 });
@@ -34,6 +37,7 @@ export async function POST(req: Request) {
   return withOrg(org, async () => {
     try {
       if (w.topic === "app/uninstalled") return NextResponse.json({ received: true, paused: await shopifyAppUninstalled(w.shop) });
+      if (isBillingEvent(w)) return NextResponse.json({ received: true, billing: await shopifyBillingEvent(w) });
       const id = await enqueue("shopify_privacy", { ...w }, privacyDedupe(webhookId, w));
       if (id) await kick(origin, id);
       return NextResponse.json({ received: true, queued: !!id });

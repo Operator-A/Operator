@@ -245,6 +245,9 @@ request that runs it as the job's org. One scheduler serves every org.
   runs as (`orgId()`), and touches only that org's rows.
   Slice 4: the app's page inside Shopify admin (`/shopify/install` with `embedded=1`) asks the same function, also only
   after Shopify's signature, and shows only whether the store is connected and that business's name, read as that org.
+  Slice 5a: the two billing webhooks come to the same route and the same lookup; the cloud edition's Shopify Billing
+  then runs as that org and writes only its own `ee_subscriptions` row and ledger. Its `shopify_billing` job is queued
+  by the scheduler as each org and run as the job's org.
 - **Unchanged**: the Run button and Try still run inline; chains still never turn an agent on; the
   agent route now refuses `trigger=chain`, so steps run only as jobs.
 - **`npm run check:jobs`** checks the payload rules (only a chain's own fields survive), the dedupe

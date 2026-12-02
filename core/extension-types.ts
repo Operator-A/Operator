@@ -4,6 +4,7 @@ import type { ComponentType } from "react";
 import type { Billing } from "@/core/cost-rules";
 import type { Similar, SimilarAsk } from "@/core/brain-rules";
 import type { CheckTile, SetupHowTo } from "@/core/setup-check-rules";
+import type { BillingEvent } from "@/core/shopify-webhook-rules";
 
 /** What a plan check is asked about. Each is checked as the current org, after the role check. */
 export type PlanAsk =
@@ -85,7 +86,19 @@ export interface Extensions {
    * Empty in the open edition.
    */
   setupHowTos(tile: CheckTile): Promise<SetupHowTo[]>;
+  /**
+   * OPERATOR's own Shopify Billing (one-click Shopify connect slice 5a, docs/shopify-connect.md) for a business made from
+   * a Shopify install: the hosted edition charging for its own plan, never an agent action. null: no billing (the open edition).
+   */
+  shopifyBilling: {
+    /** A signed billing webhook, as the store's business (found by org_for_shop). Throws to have Shopify send it again. */
+    event(e: BillingEvent): Promise<string>;
+    /** Once per scheduler round, as each business: queues the billing job when a read or the month's seat charge is due. Says what it did, or null. */
+    due(now: number): Promise<string | null>;
+    /** The shopify_billing job, as its business: reads the install back from Shopify and adds the month's seat charge. */
+    job(payload: unknown): Promise<{ ok: boolean; text: string }>;
+  } | null;
 }
 
 /** Every slot, so check:open-core can make sure each edition fills each one. */
-export const SLOTS = ["edition", "planBlock", "settingsSections", "HostedClaude", "SignupPage", "api", "afterMembersChange", "pooledKey", "afterRun", "afterSchedule", "similarBusinesses", "setupHowTos"] as const satisfies readonly (keyof Extensions)[];
+export const SLOTS = ["edition", "planBlock", "settingsSections", "HostedClaude", "SignupPage", "api", "afterMembersChange", "pooledKey", "afterRun", "afterSchedule", "similarBusinesses", "setupHowTos", "shopifyBilling"] as const satisfies readonly (keyof Extensions)[];

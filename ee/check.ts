@@ -204,7 +204,7 @@ assert.match(creditWords({ billing: "own_key", balance: 3 }), /your own Claude k
 {
   const credits = readFileSync("ee/credits.ts", "utf8");
   assert.doesNotMatch(credits, /core\/vault|core\/gateway|callWriteTool|callMcpTool|\.delete\(|\.update\(|\.upsert\(/, "credits only add ledger rows: no vault, gateway, tool, change or delete");
-  assert.deepEqual([...credits.matchAll(/db\(\)\.from\("(\w+)"\)/g)].map((m) => m[1]).filter((t, i, a) => a.indexOf(t) === i).sort(), ["agent_runs", "ee_credit_ledger", "orgs"], "credits read only their ledger, whether the org exists, and setup runs' cost (free setup, card 162)");
+  assert.deepEqual([...credits.matchAll(/db\(\)\.from\("(\w+)"\)/g)].map((m) => m[1]).filter((t, i, a) => a.indexOf(t) === i).sort(), ["agent_runs", "ee_credit_ledger", "ee_subscriptions", "orgs"], "credits read only their ledger, whether the org exists, setup runs' cost (free setup, card 162) and who bills the business (Shopify Billing, slice 5a)");
   assert.match(credits, /process\.env\.OPERATOR_CLAUDE_KEY/, "the hosted key is one setting");
   assert.deepEqual(readdirSync("ee").filter((f) => f !== "check.ts" && /\.tsx?$/.test(f) && /OPERATOR_CLAUDE_KEY/.test(readFileSync(`ee/${f}`, "utf8"))), ["credits.ts"], "only ee/credits.ts reads the hosted key");
   assert.ok(credits.indexOf("if (run.billing !== \"credits\") return;") < credits.indexOf(".insert({ kind: \"run\""), "only a credit run is charged");

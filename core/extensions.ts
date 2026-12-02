@@ -7,6 +7,7 @@ import type { Extensions, PlanAsk, ReturnPlace } from "@/core/extension-types";
 import type { Similar, SimilarAsk } from "@/core/brain-rules";
 import type { Billing } from "@/core/cost-rules";
 import { readHowTo, type CheckTile, type SetupHowTo } from "@/core/setup-check-rules";
+import type { BillingEvent } from "@/core/shopify-webhook-rules";
 
 export type { PlanAsk, ReturnPlace };
 export const extensions: Extensions = ext;
@@ -58,4 +59,23 @@ export async function setupHowTos(tile: CheckTile): Promise<SetupHowTo[]> {
     const got = await extensions.setupHowTos(tile);
     return got.flatMap((h) => { const r = readHowTo(h); return "howTo" in r && r.howTo.tile === tile ? [r.howTo] : []; });
   } catch { return []; }
+}
+
+/**
+ * A signed Shopify billing webhook (slice 5a), as the store's business. The open edition bills nobody, so it says so.
+ * A failure throws, so the route answers 500 and Shopify sends the webhook again.
+ */
+export async function shopifyBillingEvent(e: BillingEvent): Promise<string> {
+  return extensions.shopifyBilling ? extensions.shopifyBilling.event(e) : "no billing in this edition";
+}
+
+/** Once per scheduler round, as each business: the hosted edition queues its Shopify Billing job when due. Never throws. */
+export async function billingDue(now: number): Promise<string | null> {
+  try { return extensions.shopifyBilling ? await extensions.shopifyBilling.due(now) : null; }
+  catch (e) { return `failed: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`; }
+}
+
+/** The shopify_billing job, as its business. */
+export async function shopifyBillingJob(payload: unknown): Promise<{ ok: boolean; text: string }> {
+  return extensions.shopifyBilling ? extensions.shopifyBilling.job(payload) : { ok: true, text: "No billing in this edition." };
 }

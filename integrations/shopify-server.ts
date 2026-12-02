@@ -12,7 +12,8 @@ import { SHOPIFY_QUERIES, shopifyKeyKind, shopifyVariables, scopesBeyond } from 
 import { REFUND_CREATE, REFUND_OF, SHOPIFY_REFUND_TOOL, cents, dollars, planRefund, refuseRefund, type RefundArgs, type RefundOrder, DISCOUNT_CREATE, DISCOUNT_OF, DISCOUNT_SCOPE, SHOPIFY_DISCOUNT_TOOL, agentLiveCount, discountTarget, planDiscount, refuseDiscount, refuseDiscountDates, type DiscountArgs, type DiscountNode, COPY_OF, COPY_SET, SHIP_CREATE, SHIP_OF, SHIP_SCOPE, SHOPIFY_COPY_TOOL, SHOPIFY_SHIP_TOOL, SHOPIFY_STOCK_TOOL, SHOPIFY_TAGS_TOOL, SHOPIFY_WRITE_SCOPES, STOCK_OF, STOCK_SET, TAGS_ADD, TAGS_OF, copyHtml, copyPrint, copyText, factsOf, planCopy, planShip, planStock, planTags, printOf, productTarget, refuseCopy, refuseCopyFacts, refuseShip, refuseStock, refuseTags, scopeFor, shopifyTarget, stockKeyOk, stockTarget } from "@/core/shopify-actions";
 import { NO_FIELDS_KEY } from "@/core/shopify-rules";
 import type { CopyProduct, ShipOrder } from "@/core/shopify-actions";
-import { shopifyMutate, shopifyQuery, whoIs } from "./shopify-api";
+import { shopifyBillingCall, shopifyMutate, shopifyQuery, whoIs } from "./shopify-api";
+import { BILLING_DOCS, isBillingOp, type BillingOp } from "@/core/shopify-billing";
 // Sign in with Shopify (one-click Shopify connect, slice 1): the app's token requests, reached only by integrations/mcp.ts
 export { appRefresh, appTradeCode } from "./shopify-api";
 
@@ -79,6 +80,15 @@ export async function checkShopifyApp(key: string, shop: string): Promise<{ name
   const saved = (await settings()).shopifyDomain;
   if (saved && saved !== shop) throw new Error(`OPERATOR is set to ${saved}, not ${shop}. Change the store on Settings > Where things go first, or install from ${saved}`);
   return { name: w.name, scopes: w.scopes };
+}
+
+/**
+ * OPERATOR's own Shopify Billing (slice 5a): one fixed billing document by name, with the app key integrations/mcp.ts
+ * opened for this call. Not a tool: no agent or MCP client can name it, and only ee/shopify-billing.ts reaches it.
+ */
+export async function shopifyBillingRequest<T>(key: string, op: BillingOp, variables: Record<string, unknown>): Promise<T> {
+  if (!isBillingOp(op)) throw new Error("not one of OPERATOR's billing requests");
+  return shopifyBillingCall<T>(key, BILLING_DOCS[op], variables);
 }
 
 type TagsOf = { node: { id: string; name?: string; tags: string[]; numberOfOrders?: string | number } | null };

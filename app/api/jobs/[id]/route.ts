@@ -8,6 +8,7 @@ import { readReadingPayload } from "@/core/goal-reading-rules";
 import { claimJob, finishJob, type Job } from "@/core/jobs";
 import { readPrivacyPayload } from "@/core/shopify-webhook-rules";
 import { runPrivacy } from "@/core/shopify-privacy";
+import { shopifyBillingJob } from "@/core/extensions";
 import { cronAuthorized } from "@/core/runs";
 import { withOrg } from "@/core/tenancy";
 import { traced } from "@/core/trace";
@@ -60,6 +61,11 @@ async function doJob(origin: string, job: Job): Promise<void> {
       const p = readPrivacyPayload(job.payload);
       if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad Shopify privacy payload." });
       const res = await runPrivacy(p);
+      return await finishJob(job.id, { failed: !res.ok, outcome: res.text });
+    }
+    if (job.kind === "shopify_billing") {
+      // the hosted edition's own Shopify Billing (Shopify connect slice 5a): the install read back, and the month's seat charge
+      const res = await shopifyBillingJob(job.payload);
       return await finishJob(job.id, { failed: !res.ok, outcome: res.text });
     }
     if (job.kind !== "chain_step") return await finishJob(job.id, { failed: true, outcome: `Unknown kind ${job.kind}.` });

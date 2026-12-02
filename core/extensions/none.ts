@@ -20,6 +20,8 @@ const none: Extensions = {
   similarBusinesses: async () => null,
   // no playbook: the setup check looks every step up on the tool's help site
   setupHowTos: async () => [],
+  // no billing: a self-hosted OPERATOR charges nobody, through Shopify or otherwise
+  shopifyBilling: null,
 };
 
 export default none;
