@@ -15,7 +15,7 @@ import { loadOrg } from "@/core/org";
 import { toSave } from "@/core/layout-edit-rules";
 import { MAX_WIDGETS, type Widget } from "@/core/widget-rules";
 import { checkPack, fileName, fileSize, parsePackText } from "@/core/pack-upload-rules";
-import { finishExport } from "@/core/pack-export-rules";
+import { finishExport, packPreview, type PackPreview } from "@/core/pack-export-rules";
 import { exportContext, exportDraftFor, readTarget } from "./packExport";
 import { removeOrgPack, saveOrgPack } from "@/core/org-packs";
 import { PACKS } from "@/core/packs";
@@ -123,7 +123,7 @@ export async function saveLayout(deptId: string, items: Widget[] | null): Promis
 }
 
 /** What checking an uploaded pack found: what it holds, or every reason it's refused. */
-export type UploadCheck = { ok: true; id: string; name: string; holds: string[]; text: string } | { ok: false; problems: string[]; text: string };
+export type UploadCheck = { ok: true; id: string; name: string; holds: string[]; preview: PackPreview; text: string } | { ok: false; problems: string[]; text: string };
 
 /**
  * An uploaded pack file (packs slice 6): checked by the same code as the built-in packs, and with `save`, kept in this
@@ -135,12 +135,13 @@ export async function uploadPack(text: string, save: boolean): Promise<UploadChe
   if ("problem" in parsed) return { ok: false, problems: [parsed.problem], text: parsed.problem };
   const c = checkPack(parsed.raw, OPERATOR_VERSION, PACKS.map((p) => p.id));
   if ("problems" in c) return { ok: false, problems: c.problems, text: "Not saved." };
-  if (!save) return { ok: true, id: c.pack.id, name: c.pack.name, holds: c.holds, text: "Checked." };
+  // what it adds, read the same way as the Export page's preview ("Pages instead of drawers" slice 5)
+  if (!save) return { ok: true, id: c.pack.id, name: c.pack.name, holds: c.holds, preview: packPreview(c.pack), text: "Checked." };
   try {
     const r = await saveOrgPack(parsed.raw, me.email, "upload");
     await audit(me, "upload_pack", r.pack.id, { kind: r.pack.kind, version: r.pack.version, replaced: r.replaced });
     revalidatePath("/packs", "layout");
-    return { ok: true, id: r.pack.id, name: r.pack.name, holds: c.holds, text: `${r.pack.name} is in your packs${r.replaced ? `, replacing the older version` : ""}. Nothing is added to your business until you add it.` };
+    return { ok: true, id: r.pack.id, name: r.pack.name, holds: c.holds, preview: packPreview(r.pack), text: `${r.pack.name} is in your packs${r.replaced ? `, replacing the older version` : ""}. Nothing is added to your business until you add it.` };
   } catch (e) { const m = e instanceof Error ? e.message : String(e); return { ok: false, problems: [m], text: m }; }
 }
 

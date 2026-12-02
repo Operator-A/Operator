@@ -21,6 +21,8 @@ export interface MarketCard {
   mine: boolean;
   /** A community pack (packs slice 7), for the From filter. */
   community: boolean;
+  /** What an agent pack can ask to do, by name (all start off); empty for a department pack ("Pages instead of drawers" slice 5). */
+  can: string[];
 }
 export type PackFrom = "all" | "builtin" | "community" | "yours";
 const fromOf = (c: MarketCard): Exclude<PackFrom, "all"> => (c.mine ? "yours" : c.community ? "community" : "builtin");
@@ -53,3 +55,21 @@ export const packHref = (id: string) => `/packs/${encodeURIComponent(id)}`;
 export const mineTag = (source: "upload" | "export", byMe: boolean) => `${source === "export" ? "Exported" : "Uploaded"}${byMe ? " by you" : ""}`;
 /** The Packs page, maybe filtered to one kind. */
 export const packsHref = (kind?: PackKind | "task") => (kind ? `/packs?kind=${kind}` : "/packs");
+
+// "Pages instead of drawers" slice 5 (docs/department-pages.md): Add a department, Fill a seat and Upload live on the
+// Packs page and a pack's page instead of sheets.
+
+/** A seat id from the address (?seat=), or null. Seats are uuids. */
+export const readSeat = (raw: unknown): string | null => (typeof raw === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw) ? raw.toLowerCase() : null);
+/** Fill an open seat: the agent packs that fit it, or with a pack, that pack's page with the seat's confirm. */
+export const fillSeatHref = (seatId: string, pack?: string | null) => (pack ? `${packHref(pack)}?seat=${encodeURIComponent(seatId)}` : `/packs?kind=agent&seat=${encodeURIComponent(seatId)}`);
+/** The seat being filled, as the Packs page and a pack's page name it. */
+export interface FillingSeat { id: string; title: string; dept: string; deptId: string; head: string | null }
+/** The Packs page's title and the line under it, for the kind showing (or the seat being filled). */
+export function packsHead(kind: MarketFilter["kind"], seat?: string | null): { title: string; sub: string } {
+  if (seat) return { title: `Fill ${seat}`, sub: "Agent packs that fit this seat. Whatever you pick joins off duty." };
+  if (kind === "department") return { title: "Add a department", sub: "Start from a pack, or have your chief of staff design one around your business." };
+  if (kind === "agent") return { title: "Add an agent", sub: "An agent pack fills an open seat in a department. It joins off duty." };
+  if (kind === "task") return { title: "Add a task", sub: "Pick a job to take off your plate. Everything starts off." };
+  return { title: "Packs", sub: "Tasks, departments and agents you can add. Everything starts off." };
+}

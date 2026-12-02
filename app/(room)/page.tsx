@@ -32,11 +32,11 @@ import { ApprovalCard, ChainOkCard, Tag } from "@/dashboard/components/approvalB
 import { DraftCard } from "@/dashboard/components/department";
 import { currentDraftView } from "@/dashboard/department";
 import { asksOpen, deptAgentIds, deptHue, headAgentId, needsByDept, tabHref, askHref } from "@/dashboard/dept-rules";
-import { COMPANY_HUE, COMPANY_TABS, COMPANY_TAB_LABEL, SCHEDULE_HREF, addDeptHref, averyDeptHref, companyAskHref, companyHref, companyReportHref, companyTab, deptView, deptViewHref, goalsWord, type CompanyTab, type DeptView } from "@/dashboard/company-rules";
+import { COMPANY_HUE, COMPANY_TABS, COMPANY_TAB_LABEL, SCHEDULE_HREF, addDeptHref, companyAskHref, companyHref, companyReportHref, companyTab, deptView, deptViewHref, goalsWord, type CompanyTab, type DeptView } from "@/dashboard/company-rules";
 import { OrgChartPane } from "@/dashboard/components/orgChartPane";
 import { IntentLink } from "@/dashboard/components/intentLink";
 import { controlsOn } from "@/dashboard/session";
-import { SheetSkel, SkelLine } from "@/dashboard/components/skeletons";
+import { SkelLine } from "@/dashboard/components/skeletons";
 import { ActionButton } from "@/dashboard/components/client";
 import { acceptPromotion, applyWaiting, approveAll, cancelAction, declinePromotion, retryAction, trustToDraft, writeCompanyReportNow } from "@/dashboard/actions";
 import { trustView, type TrustView } from "@/dashboard/trust";
@@ -48,7 +48,6 @@ import { NEW_AGENT } from "@/dashboard/new-agent-rules";
 import { seatOf, type Org } from "@/core/org-rules";
 import { stateLook, stateOf } from "@/dashboard/status";
 import { md, when } from "@/dashboard/format";
-import { AddDeptSheetFor } from "@/dashboard/components/packSheetFor";
 import { CompanyOverview, type CoNeed, type CoTile, type CompanyOverviewData } from "@/dashboard/components/companyOverview";
 import { STACK_HUES, companyTiles, deptRuns7, deptStack, goalsTile, headline, lastDays, revenueDays, usd0 } from "@/dashboard/company-overview-rules";
 import { recentFailures, reportView } from "@/dashboard/overview-rules";
@@ -97,6 +96,8 @@ export default async function Company({ searchParams }: { searchParams: Promise<
   if (sp.agent === NEW_AGENT) redirect(newAgentHref());
   // and so has the chief of staff's chat (slice 3)
   if (asksOpen(sp)) redirect(companyAskHref(companyTab(sp.tab), typeof sp.say === "string" ? sp.say.slice(0, 300) : undefined));
+  // and so has Add a department, on the Packs page (slice 5)
+  if (sp.add === "dept") redirect(addDeptHref());
   // a new business starts with setup (card 151, docs/setup.md), not an empty Company page
   if (setup) redirect("/start");
   const tab = companyTab(sp.tab);
@@ -124,7 +125,6 @@ export default async function Company({ searchParams }: { searchParams: Promise<
   const needsWord = `${waiting} need${waiting === 1 ? "s" : ""} you`;
   const depts = org?.departments.length ?? 0;
   const onDuty = f.crew.filter((a) => f.agents[a.id]?.enabled).length;
-  const addOpen = sp.add === "dept" && !sp.agent;
 
   return (
     <div className="dp co" style={{ "--hue": COMPANY_HUE } as React.CSSProperties}>
@@ -153,8 +153,6 @@ export default async function Company({ searchParams }: { searchParams: Promise<
         </div>
       </div>
       <Link href={companyAskHref(tab)} className="dp-askfab" aria-label={`Ask ${chief}`}>{ASK}</Link>
-      {/* Add a department: Avery first, then department packs (packs slice 3) */}
-      {addOpen && <Suspense fallback={<SheetSkel />}><AddDeptSheetFor chart={org} owner={atLeast(me.role, "owner")} averyHref={averyDeptHref()} closeHref={companyHref(tab)} /></Suspense>}
     </div>
   );
 }
@@ -361,7 +359,7 @@ async function Departments({ f, spend, dview, owner }: P) {
       </div>
       <Unplaced f={f} />
       <Link href={ADD_TASK} className="dp-newline">{PLUS}<span><b>Add a task.</b> Pick a chore from the task list. It becomes an agent in its department, off duty until you approve its playbook.</span></Link>
-      <Link href={addDeptHref()} scroll={false} className="dp-newline">{PLUS}<span><b>Add a department.</b> Start from a pack, or Avery interviews you in the chat (what to track, goals, which tools), then proposes a head, agents and a monthly cost for your OK.</span></Link>
+      <Link href={addDeptHref()} className="dp-newline">{PLUS}<span><b>Add a department.</b> Start from a pack, or Avery interviews you in the chat (what to track, goals, which tools), then proposes a head, agents and a monthly cost for your OK.</span></Link>
       {owner && <Link href={newAgentHref()} className="dp-newline">{PLUS}<span><b>New agent.</b> Build one yourself on a blank agent page: its job, what it runs on, reads, when it runs and where it sits. It starts off duty.</span></Link>}
     </div>
   );

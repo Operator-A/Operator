@@ -9,9 +9,7 @@ import { join } from "node:path";
 
 /** Drawers still to become pages, each with the slice that replaces it. */
 const STILL: Record<string, string> = {
-  "dashboard/components/packSheet.tsx": "slice 5: folded into Packs",
   "dashboard/components/layoutEditor.tsx": "slice 6: the Overview editor in place",
-  "dashboard/components/skeletons.tsx": "slice 6: SheetSkel goes with the last drawer",
 };
 
 const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? (n === "node_modules" ? [] : walk(p)) : [p]; });
@@ -28,6 +26,8 @@ for (const f of files) {
   assert.ok(!/\bNewAgentSheet(For)?\b/.test(src), `${f}: New agent is a page (/agents/new), not a sheet`);
   // slice 4: a department's settings and Export are pages (/dept/<id>/settings, /dept/<id>/export)
   assert.ok(!/\b(DeptSettingsFor|ExportSheetFor|ExportSheet)\b|<DeptSettings\b/.test(src), `${f}: settings and Export are pages, not sheets`);
+  // slice 5: Add a department, Fill a seat and Upload are the Packs pages (/packs?kind=department, ?seat=, the file tile)
+  assert.ok(!/\b(AddDeptSheet(For)?|FillSeatSheet(For)?|UploadSheet|SheetSkel|useSheet)\b/.test(src), `${f}: adding a pack happens on the Packs pages, not in a sheet`);
 }
 
 console.log(`check:no-drawers ok (${drawers.length} drawers left to turn into pages)`);

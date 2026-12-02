@@ -15,6 +15,8 @@ import { agentPage, deptPage, marketCards, tileChips, type CostOf, type MarketCa
 import { TOOL_TILES } from "@/core/tools-step-rules";
 import { liveOrgNow } from "@/core/pack-install";
 import { seatParentName } from "@/core/org-rules";
+import { seatFits } from "@/core/pack-install-rules";
+import type { FillingSeat } from "@/core/pack-market-view";
 import { getHealth, getRoster, requireSession } from "./data";
 import { connectedTiles } from "./toolsStep";
 import { billing, monthCostOf } from "./cost";
@@ -54,8 +56,12 @@ export async function agentPacksHere(): Promise<AgentPack[]> {
   return [...h.own.map((o) => o.pack).filter(isAgent), ...AGENT_PACKS, ...h.comm.map((c) => c.pack).filter(isAgent)];
 }
 
-/** The Packs page: every card, the Works with chips, and whether the community catalog could be read. */
-export async function marketData(): Promise<{ cards: MarketCard[]; chips: ReturnType<typeof tileChips>; catalog: CatalogState }> {
+/**
+ * The Packs page: every card, the Works with chips, and whether the community catalog could be read. With `seatId`
+ * ("Pages instead of drawers" slice 5), also the open seat being filled and the agent packs that fit it, from the same
+ * round; a seat that isn't open, or isn't in a department, is null.
+ */
+export async function marketData(seatId: string | null = null): Promise<{ cards: MarketCard[]; chips: ReturnType<typeof tileChips>; catalog: CatalogState; seat: FillingSeat | null; fits: string[] }> {
   const [b, h] = await Promise.all([base(), packsHere()]);
   const isDept = (p: Pack): p is DepartmentPack => p.kind === "department", isAgent = (p: Pack): p is AgentPack => p.kind === "agent";
   const ownP = h.own.map((o) => o.pack), commP = h.comm.map((c) => c.pack);
@@ -65,7 +71,14 @@ export async function marketData(): Promise<{ cards: MarketCard[]; chips: Return
     depts: [...ownP.filter(isDept), ...LISTED, ...commP.filter(isDept)], agents: [...ownP.filter(isAgent), ...AGENT_PACKS, ...commP.filter(isAgent)],
     connected: b.connected, have: (b.chart?.departments ?? []).map((d) => d.name), seats: b.chart?.seats ?? [], cost: b.cost, mine, community: new Set(commP.map((p) => p.id)),
   });
-  return { cards, chips: tileChips(cards, TOOL_TILES, b.connected), catalog: h.state };
+  const chart = b.chart;
+  const open = seatId && chart ? chart.seats.find((x) => x.id === seatId && x.holder === "open" && x.departmentId != null) : undefined;
+  const seat: FillingSeat | null = open && chart ? {
+    id: open.id, title: open.title, deptId: open.departmentId!, dept: chart.departments.find((d) => d.id === open.departmentId)?.name ?? open.departmentId!,
+    head: seatParentName(chart, open.id, (a) => b.byId[a]?.name),
+  } : null;
+  const fits = open ? [...ownP.filter(isAgent), ...AGENT_PACKS, ...commP.filter(isAgent)].filter((p) => seatFits(p, open)).map((p) => p.id) : [];
+  return { cards, chips: tileChips(cards, TOOL_TILES, b.connected), catalog: h.state, seat, fits };
 }
 
 /** A pack's page, or null when there's no such pack (the setup-only pack has none). */

@@ -25,23 +25,6 @@ export function SkelPane() {
   );
 }
 
-/** An agent's sheet while its data loads (click-speed slice 4): the sheet slides in at once, its parts fill in after. */
-export function SheetSkel() {
-  return (
-    <>
-      <div className="ag-bg open" />
-      <aside className="ag open" aria-label="Loading" role="status">
-        <div className="stack" style={{ gap: 14, padding: 20 }}>
-          <div className="skel skel-title" />
-          <div className="skel skel-line" style={{ width: "55%" }} />
-          <div className="skel skel-card tall" />
-          <div className="skel skel-card" />
-        </div>
-      </aside>
-    </>
-  );
-}
-
 /** A department or the Company page while it loads: the same frame as the page (`.dp`), so phones show the floating
  *  header (menu, title pill, bell) and the glass tab bar at once instead of the plain top bar, and desktops show the
  *  header row and tab bar in place. Only the words are placeholders. */

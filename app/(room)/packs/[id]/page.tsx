@@ -4,19 +4,20 @@ import { notFound } from "next/navigation";
 import { requireSession } from "@/dashboard/data";
 import { packPageData } from "@/dashboard/packMarket";
 import { costNote, costWords, packsHref, type DeptPage, type AgentPage } from "@/core/pack-market-rules";
+import { fillSeatHref, readSeat } from "@/core/pack-market-view";
 import type { Conn, Row } from "@/core/pack-card-rules";
 import { atLeast } from "@/core/roles";
-import { installDeptPack, removeUploadedPack } from "@/dashboard/packActions";
-import { AddPackButton, PackIcon } from "@/dashboard/components/packMarket";
+import { installDeptPack, installSeatPack, removeUploadedPack } from "@/dashboard/packActions";
+import { AddPackButton, FillSeat, PackIcon } from "@/dashboard/components/packMarket";
 import { OwnPackTools } from "@/dashboard/components/packFiles";
 
 // A pack's page (docs/packs.md, packs slice 4; approved mockup screens 2 and 3): everything it adds before it's added.
 // A department pack's page is its confirm step: Add installs it (owner only) and lands on the new department. An agent
-// pack's page lists the open seats it fits; Fill opens that seat's sheet with the pack picked. One of the business's own
+// pack's page lists the open seats it fits; with ?seat=<seat> ("Pages instead of drawers" slice 5) its side is that
+// seat's confirm: what it can ask to do as toggles that start off, then Add (owner only). One of the business's own
 // packs (packs slice 6) adds a warning and every instruction in full, labelled as the author's words, with Download and
 // Remove (the owner) beside it. A community pack (packs slice 7) shows every instruction the same way, says it was
 // reviewed and checked again here, and links to its file on GitHub.
-const fillHref = (deptId: string, seatId: string, pack: string) => `/dept/${encodeURIComponent(deptId)}?tab=agents&fill=${encodeURIComponent(seatId)}&pack=${encodeURIComponent(pack)}`;
 
 const Conns = ({ conns }: { conns: Conn[] }) => conns.length ? <>
   <span className="pk-h6">Connections it reads</span>
@@ -60,14 +61,17 @@ const Told = ({ p }: { p: DeptPage | AgentPage }) => { const told = p.own?.told 
   </div>)}
 </> : null; };
 
-export default async function PackPage({ params }: { params: Promise<{ id: string }> }) {
-  const [{ id }, me] = await Promise.all([params, requireSession()]);
+export default async function PackPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ seat?: string }> }) {
+  const [{ id }, sp, me] = await Promise.all([params, searchParams, requireSession()]);
   const p = await packPageData(String(id).slice(0, 40));
   if (!p) notFound();
   const owner = atLeast(me.role, "owner");
+  // the open seat being filled: only one this pack fits, and only for the owner
+  const seatId = readSeat(sp.seat);
+  const fill = owner && p.kind === "agent" && !p.cant ? p.fits.find((x) => x.seatId === seatId) ?? null : null;
   return (
     <div className="dp pm">
-      <span className="pm-crumb"><Link href="/">Company</Link> › <Link href={packsHref()}>Packs</Link> › {p.name}</span>
+      <span className="pm-crumb"><Link href="/">Company</Link> › <Link href={packsHref()}>Packs</Link> › {fill ? <><Link href={fillSeatHref(fill.seatId)}>Fill {fill.title}</Link> › </> : null}{p.name}</span>
       <div className="pm-dt">
         <div className="pm-main">
           <Hero p={p} />
@@ -87,7 +91,7 @@ export default async function PackPage({ params }: { params: Promise<{ id: strin
             <span className="pk-h6">The agent</span>
             <div className="pk-list"><div className="pk-li"><span className="t"><b>{p.agent.name}</b>, {p.agent.role}<small>{p.agent.sub}</small></span><span className="pk-off">Off duty</span></div></div>
             {p.suggests.length > 0 && <><span className="pk-h6">Can ask for (all start off)</span><div className="pk-list">{p.suggests.map((x) => (
-              <div key={x} className="pk-li"><span className="t"><b>{x}</b><small>You turn it on when you add it, or later on its sheet. Each one is a draft for your OK.</small></span></div>
+              <div key={x.id} className="pk-li"><span className="t"><b>{x.label}</b><small>You turn it on when you add it, or later on its page. Each one is a draft for your OK.</small></span></div>
             ))}</div></>}
             <Conns conns={p.conns} />
           </>}
@@ -102,12 +106,13 @@ export default async function PackPage({ params }: { params: Promise<{ id: strin
               {p.have && <div className="pk-box">{p.have}</div>}
               {owner ? <AddPackButton id={p.id} name={p.name} install={installDeptPack} /> : <span className="pm-note">Only the owner can add a pack.</span>}
             </>}
-            {p.kind === "agent" && !p.cant && <>
+            {fill && p.kind === "agent" && <FillSeat key={fill.seatId} pack={{ id: p.id, name: p.name, can: p.suggests }} seat={{ id: fill.seatId, title: fill.title, dept: fill.dept, deptId: fill.deptId, head: fill.head }} install={installSeatPack} />}
+            {p.kind === "agent" && !p.cant && !fill && <>
               <span className="pk-h6">Open seats it fits</span>
               {p.fits.length ? <div className="pk-list">{p.fits.map((x) => (
-                <div key={x.seatId} className="pk-li"><span className="t"><b>{x.title}</b><small>{x.dept}{x.head ? `, under ${x.head}` : ""}</small></span>{owner && <Link href={fillHref(x.deptId, x.seatId, p.id)} scroll={false} className="dp-btn dark">Fill</Link>}</div>
+                <div key={x.seatId} className="pk-li"><span className="t"><b>{x.title}</b><small>{x.dept}{x.head ? `, under ${x.head}` : ""}</small></span>{owner && <Link href={fillSeatHref(x.seatId, p.id)} className="dp-btn dark">Fill</Link>}</div>
               ))}</div> : <span className="pm-note">No open seat fits yet. Add a seat to a department, or ask a head to hire.</span>}
-              {p.fits.length > 0 && <span className="pm-note">{owner ? "Fill opens the seat’s sheet with this pack picked, where you choose what it can do." : "Only the owner can fill a seat from a pack."}</span>}
+              {p.fits.length > 0 && <span className="pm-note">{owner ? "Fill asks what it can do, then adds it to that seat, off duty." : "Only the owner can fill a seat from a pack."}</span>}
             </>}
           </div>
           <Source p={p} owner={owner} />
