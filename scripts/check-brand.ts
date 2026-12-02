@@ -1,11 +1,14 @@
 // The Brand book (docs/brand-book.md, slice 1): shapes and caps refuse bad drafts, drafts never reach the
 // card, the card stays under its cap, opens with the facts line and is empty with nothing kept, sections open
 // in order, and the wiring is as the docs say (tenant table, runner, brand_book tool, get_brand, fire note, lint).
+// Slice 2: the Brand tab's cards and states, what changed between versions, Copy a prompt uses kept sections
+// only, the buttons check roles (any approver drafts, only an owner keeps or discards), draft_brand only drafts.
 // Pure: no database, no network. Run: npm run check:brand
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  CARD_MAX, FACTS_LINE, FIRE_LINE, SECTIONS, SECTION_IDS, brandCard, checkSection, draftsOf, keptOf, nextVersion, opensFor, sectionText, waitsOn,
+  CARD_MAX, FACTS_LINE, FIRE_LINE, SECTIONS, SECTION_IDS, brandCard, brandCards, brandEditHref, brandHref, cardLinesFor, changedFields, checkSection, copyPrompt,
+  draftsOf, keptOf, keptRowsOf, nextUp, nextVersion, opensFor, preview, sectionText, shapeFor, waitsOn,
   type BrandRow, type SectionId,
 } from "../core/brand-rules";
 import { fireNote } from "../core/routine-rules";
@@ -156,5 +159,47 @@ assert.match(read("core/claude-agents.ts"), /brand: !!brand/, "fires say when a 
 const lint = read("eslint.config.mjs");
 assert.match(lint, /"\*\*\/core\/brand", "\*\*\/core\/brand-rules"/, "the gateway and integrations can't import the brand book");
 assert.match(read("docs/brand-book.md"), /brand card/);
+
+// ---- slice 2: the Brand tab
+{
+  const whyFields = (checkSection("why", why) as { fields: Record<string, unknown> }).fields;
+  const none = brandCards({}, {});
+  assert.deepEqual(none.map((c) => c.state), ["new", "locked", "locked", "locked", "locked", "new"], "with nothing kept only Why and Look are open");
+  assert.equal(nextUp(none)!.id, "why", "the header points at the first open section");
+  const withDraft = brandCards({ why: whyFields }, { who: { version: 1, created_at: "2026-12-01T00:00:00Z" } });
+  assert.equal(withDraft.find((c) => c.id === "why")!.state, "kept");
+  assert.equal(withDraft.find((c) => c.id === "who")!.state, "draft");
+  assert.equal(nextUp(withDraft)!.id, "who", "a waiting draft comes first");
+  assert.ok(withDraft.find((c) => c.id === "story")!.waits.length > 0, "a locked card says what it waits on");
+  assert.equal(brandHref("voice"), "/brand/voice");
+  assert.equal(brandEditHref("voice"), "/brand/voice?edit=1");
+  assert.ok(preview("why", whyFields).length > 0 && preview("why", undefined) === "", "a preview only for a kept section");
+  assert.deepEqual(changedFields("why", null, whyFields).length > 0, true, "a first version changes every filled field");
+  assert.deepEqual(changedFields("why", whyFields, whyFields), [], "the same fields change nothing");
+  assert.ok(cardLinesFor("why", whyFields).join("\n").length > 0 && brandCard({ why: whyFields }).includes(cardLinesFor("why", whyFields)[0]), "What every agent reads matches the card");
+  // Copy a prompt carries kept sections only, never a draft
+  const p = copyPrompt("who", 0, { why: whyFields }, "Example Co");
+  assert.match(p, /We do X for Y/, "the kept section it builds on is in the prompt");
+  assert.doesNotMatch(copyPrompt("who", 0, {}, "Example Co"), /We do X for Y/, "nothing kept, nothing carried");
+  const rows: BrandRow[] = [
+    { id: "a", section: "why", version: 1, state: "kept", fields: whyFields, source: "edit", made_by: "x", kept_at: "2026-12-01T00:00:00Z", created_at: "2026-12-01T00:00:00Z" },
+  ];
+  assert.equal(keptRowsOf(rows).why!.id, "a");
+  for (const id of SECTION_IDS) assert.ok(Object.keys(shapeFor(id)).length === SECTIONS.find((s) => s.id === id)!.fields.length, `${id}'s shape is described for draft_brand`);
+}
+{
+  const actions = read("dashboard/brandActions.ts");
+  assert.match(actions, /saveBrandForm[\s\S]{0,200}asRole\("approver"\)/, "any approver saves a draft");
+  assert.match(actions, /keepBrand[\s\S]{0,200}asRole\("owner"\)/, "only an owner keeps");
+  assert.match(actions, /discardBrand[\s\S]{0,200}asRole\("owner"\)/, "only an owner discards");
+  assert.match(actions, /saveDraft\(section, raw, "edit"/, "the form saves a draft, never a kept version");
+  assert.doesNotMatch(read("dashboard/components/brandClient.tsx"), /router\.refresh/, "no refresh after an action");
+  assert.match(read("dashboard/company-rules.ts"), /"brand"/, "the Company page has a Brand tab");
+  assert.match(read("app/(room)/brand/[section]/page.tsx"), /disabled=\{!owner\}/, "Keep and Discard are an owner's");
+  assert.match(mcpRules, /name: "draft_brand", title: "Draft a brand book section", kind: "draft", min: "owner"/);
+  assert.match(mcp, /saveDraft\(id, raw, "mcp", byOf\(caller\)\)/, "draft_brand saves a draft only");
+  const fn = mcp.slice(mcp.indexOf("async function draftBrand"), mcp.indexOf("async function draftChain"));
+  assert.doesNotMatch(fn, /keepDraft|discardDraft/, "draft_brand never keeps or discards");
+}
 
 console.log("check:brand ok");

@@ -90,3 +90,10 @@ export async function discardDraft(id: string): Promise<{ ok: true } | { problem
   const { error } = await db().from("brand_sections").update({ state: "discarded" }).eq("id", id).eq("state", "draft");
   return error ? { problem: error.message } : { ok: true };
 }
+
+/** Every version of one section, newest first, for the Versions list. */
+export async function loadSectionRows(section: SectionId): Promise<BrandRow[]> {
+  const { data, error } = await db().from("brand_sections").select(COLS).eq("section", section).order("version", { ascending: false }).limit(50);
+  if (error) return [];
+  return (data ?? []) as BrandRow[];
+}

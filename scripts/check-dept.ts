@@ -305,7 +305,7 @@ assert.ok(!/orgEditDeptRule/.test(orgActs), "the rule editor went with it");
 
 // slice 8: Avery's Company page, home in place of the Desk and the floating Avery panel
 {
-  assert.deepEqual([...COMPANY_TABS], ["overview", "departments", "goals", "approvals"], "the same four tabs as a department, Departments in place of Agents; Overview first (overview slice 3)");
+  assert.deepEqual([...COMPANY_TABS], ["overview", "departments", "goals", "approvals", "brand"], "the same four tabs as a department, Departments in place of Agents; Overview first (overview slice 3); then Brand (brand book slice 2)");
   assert.equal(companyTab("nope"), "overview"); assert.equal(companyTab("chat"), "overview", "an old link to the chat tab opens the Overview"); assert.equal(companyTab("goals"), "goals");
   assert.equal(companyHref("overview"), "/"); assert.equal(companyHref("approvals"), "/?tab=approvals");
   assert.equal(companyAskHref(), "/?ask=1"); assert.equal(companyAskHref("goals"), "/?tab=goals&ask=1", "Ask opens over the tab that is open");

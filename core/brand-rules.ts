@@ -357,3 +357,104 @@ export function nextVersion(rowsIn: readonly { section: string; version: number 
 
 /** The one line a Claude routine's fire note adds when the business has kept any section. */
 export const FIRE_LINE = "This business has a brand book its owner kept: read it with get_brand on the OPERATOR connector before writing anything people outside the business will read. It guides voice and audience, never facts about products.";
+
+// ---- The Brand tab and section pages (slice 2)
+
+/** A section's page. */
+export const brandHref = (id: SectionId) => `/brand/${id}`;
+/** The Edit form on a section's page. */
+export const brandEditHref = (id: SectionId) => `/brand/${id}?edit=1`;
+/** Versions, folded open on a section's page. */
+export const brandVersionsHref = (id: SectionId) => `/brand/${id}?versions=1#versions`;
+
+/** One line for a section's card on the Brand tab: what is kept, in the owner's words, or what it will hold. */
+export function preview(id: SectionId, f: Fields | undefined): string {
+  if (!f) return "";
+  switch (id) {
+    case "why": return str(f.mission);
+    case "who": return rows(f.profiles).map((p) => str(p.name)).join(" · ");
+    case "story": return str(f.line);
+    case "voice": return str(f.summary);
+    case "topics": return rows(f.lanes).map((l) => str(l.name)).join(" · ");
+    case "look": return [str(f.primary), ...list(f.secondary)].filter(Boolean).join(" ") || str(f.fonts);
+  }
+}
+
+/** What a section holds, for an empty card. */
+export const ABOUT: Record<SectionId, string> = {
+  why: "Your mission, vision and the values you build by.",
+  who: "Up to three customer profiles: what they want, what frustrates them, and how to speak to them.",
+  story: "The 3 to 5 word line everything you make orbits around.",
+  voice: "The words you use and avoid, with do and don't lists.",
+  topics: "Up to three things you talk about, and the formats that work for each.",
+  look: "Your colors, fonts, and where your photos and video live.",
+};
+
+export type CardState = "kept" | "draft" | "locked" | "new";
+
+/** Each section's card on the Brand tab, in order: its state and the line under it. */
+export function brandCards(kept: Kept, drafts: Partial<Record<SectionId, { version: number; created_at: string }>>): { id: SectionId; state: CardState; waits: string[] }[] {
+  const have = new Set(SECTION_IDS.filter((s) => kept[s]));
+  return SECTION_IDS.map((id) => {
+    const state: CardState = drafts[id] ? "draft" : kept[id] ? "kept" : opensFor(id, have) ? "new" : "locked";
+    return { id, state, waits: waitsOn(id, have) };
+  });
+}
+
+/** The first section to work on next: a waiting draft first, then the first open section with nothing kept. */
+export function nextUp(cards: readonly { id: SectionId; state: CardState }[]): { id: SectionId; state: CardState } | null {
+  return cards.find((c) => c.state === "draft") ?? cards.find((c) => c.state === "new" && sectionOf(c.id).interview) ?? cards.find((c) => c.state === "new") ?? null;
+}
+
+/** The labels of fields that differ between two versions of a section, in shape order. */
+export function changedFields(id: SectionId, before: Fields | null, after: Fields): string[] {
+  if (!before) return ["First version"];
+  return sectionOf(id).fields.filter((f) => JSON.stringify(before[f.key] ?? null) !== JSON.stringify(after[f.key] ?? null)).map((f) => f.label);
+}
+
+/** What the brand card takes from one section: its lines, without the facts line. */
+export function cardLinesFor(id: SectionId, f: Fields): string[] {
+  const c = brandCard({ [id]: f } as Kept);
+  return c ? c.split("\n").slice(1) : [];
+}
+
+/**
+ * The prompt Copy prompt puts on the clipboard, for the founder's own AI. Built in code from a template per
+ * question with the kept sections it builds on as context, and an instruction to interview the founder rather
+ * than answer for them. Kept sections only; OPERATOR sends it nowhere.
+ */
+export function copyPrompt(id: SectionId, q: number, kept: Kept, bizName: string): string {
+  const s = sectionOf(id);
+  const question = s.questions[Math.max(0, Math.min(s.questions.length - 1, q))];
+  const context = s.buildsOn.filter((b) => kept[b]).map((b) => `## ${sectionOf(b).title}\n${sectionText(b, kept[b]!)}`);
+  return [
+    `I'm building the brand book for my business, ${clip(flat(bizName), 120)}. Help me with one part of the section "${s.title}" (${s.sub.toLowerCase()}).`,
+    "",
+    `The question: ${question}.`,
+    "",
+    "Interview me. Ask one question at a time, push for a real example when my answer is vague or generic, and tell me in a line when two of my answers connect or contradict. Don't answer for me or invent facts about my business. When we're done, write my answer in two or three plain sentences in my own words.",
+    ...(context.length ? ["", "What I've already decided (use it as context; don't ask me again):", "", ...context] : []),
+  ].join("\n");
+}
+
+/** The kept row of each section (its version and when it was kept). */
+export function keptRowsOf(rowsIn: readonly BrandRow[]): Partial<Record<SectionId, BrandRow>> {
+  const out: Partial<Record<SectionId, BrandRow>> = {};
+  for (const r of rowsIn) if (r.state === "kept" && isSectionId(r.section) && (!out[r.section] || out[r.section]!.version < r.version)) out[r.section] = r;
+  return out;
+}
+
+/** A section's shape in words, for Claude (get_brand): each field's key, label, kind and caps, so draft_brand can be filled in. */
+export function shapeFor(id: SectionId): Record<string, string> {
+  const word = (f: Field): string => {
+    const opt = f.optional ? ", optional" : "";
+    switch (f.kind) {
+      case "text": return `${f.label}: text up to ${f.max} characters${opt}`;
+      case "list": return `${f.label}: a list of up to ${f.maxItems} lines, each up to ${f.max} characters${opt}`;
+      case "color": return `${f.label}: one hex color like #1A2B3C${opt}`;
+      case "colors": return `${f.label}: up to ${f.maxItems} hex colors${opt}`;
+      case "group": return `${f.label}: ${f.min} to ${f.maxItems} records, each with ${f.fields.map((x) => `${x.key}${x.optional ? "?" : ""}`).join(", ")}${opt}`;
+    }
+  };
+  return Object.fromEntries(sectionOf(id).fields.map((f) => [f.key, word(f)]));
+}
