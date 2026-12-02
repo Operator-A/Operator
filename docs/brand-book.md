@@ -5,8 +5,8 @@ Mockup: https://claude.ai/artifact/JEQW5WyyfHBB84G798jJY5. Build cards: "Brand b
 
 A founder builds a brand book section by section, and every agent writes with it. Slice 1 is the store, the
 brand card in every run, the `brand_book` read tool and `get_brand` on OPERATOR's MCP. Slice 2 is the Brand tab,
-the section pages with the Edit form and Copy a prompt, and `draft_brand`. Slice 3 is the interview page. The Brand
-pack (slice 4) comes next.
+the section pages with the Edit form and Copy a prompt, and `draft_brand`. Slice 3 is the interview page. Slice 4 is
+the `brand_draft` report tool, the `decided_drafts` read tool and the Brand pack in the community packs repo.
 
 ## Sections
 
@@ -80,6 +80,26 @@ builds on, in the rail. On a phone the rail becomes a row of dots under the titl
 - **Stored** in `brand_chat` (migration `20270121090000_brand_chat.sql`): `section`, `role` (owner, agent), `kind`
   (say, paste), `text`, `run_id`, `notes`, `step`, `draft_id`, `made_by`; `org_id` with `org_rows`, in
   `TENANT_TABLES`. Before it is applied the interview answers but isn't kept.
+
+## Agents that draft (slice 4)
+
+- **`brand_draft`**, a report tool (`core/tools/catalog.ts`): an agent stages a new version of one section, the
+  whole section as JSON. No agent has it until an owner turns it on for that agent on the Can do toggles. Checked
+  against the section's shape (`readDraft`) when the agent hands it over and again before it is saved; saved by code
+  (`saveDraft`, source `agent`, `made_by` the agent's name, `run_id` its run) only after a run that finishes; one
+  section per run. It never keeps or discards: the draft waits on the section page, which names the agent and links
+  the run, for the owner's Keep.
+- An agent that has `brand_draft` also gets, from `brand_book`, the section's keys (`shapeFor`) and the kept fields
+  as JSON to start from.
+- **`decided_drafts`**, a read tool for voice reviews: the words agents wrote for customers (email to a lead,
+  Klaviyo and Mailchimp campaign drafts, product copy) that an approver approved or rejected in the last 7 days (at
+  most 14), newest 20, with who wrote each and a rejection's reason. Only the words (`wordsOf`: subject, preview text,
+  body, the copy after the change), never a recipient, list, record, card title or amount; counts worked out in code;
+  untrusted.
+- **The Brand pack** (`brand` in the community packs repo, Operator-A/packs): a Brand department with a Head of brand
+  (a weekly look at last week's approved drafts against the kept book; proposes standing orders and flags drift) and a
+  Brand strategist (reads campaign and content results with the book; stages section drafts with `brand_draft`).
+  Both arrive off duty with no actions, like every pack.
 
 ## Storage (migration `20270120090000_brand_sections.sql`)
 

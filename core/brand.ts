@@ -10,7 +10,7 @@ import {
   type BrandRow, type BrandSource, type Fields, type Kept, type SectionId,
 } from "@/core/brand-rules";
 
-const COLS = "id, section, version, state, fields, source, made_by, kept_at, created_at";
+const COLS = "id, section, version, state, fields, source, made_by, run_id, kept_at, created_at";
 
 /** Every live row (drafts and kept), oldest first. Empty when the table isn't there yet. */
 export async function loadBrandRows(): Promise<BrandRow[]> {

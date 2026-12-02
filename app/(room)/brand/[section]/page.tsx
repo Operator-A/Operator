@@ -105,7 +105,7 @@ export default async function BrandSection({ params, searchParams }: { params: P
               <ActionButton className="bb-btn" action={discardBrand.bind(null, draft.id, id)} disabled={!owner}>Discard</ActionButton>
               <Link href={brandEditHref(id)} className="bb-btn">Edit first</Link>
             </div>
-            <span className="bb-meta">{draft.source === "edit" ? "Written by a person." : "Written by a model."} Agents don&apos;t see it until {owner ? "you keep it" : "an owner keeps it"}.</span>
+            <span className="bb-meta">{draft.source === "edit" ? "Written by a person." : draft.source === "agent" ? <>Written by {draft.made_by ?? "an agent"}{draft.run_id && <> in <Link href={`/runs/${draft.run_id}`}>this run</Link></>}.</> : "Written by a model."} Agents don&apos;t see it until {owner ? "you keep it" : "an owner keeps it"}.</span>
           </div>
         )}
 
