@@ -26,10 +26,6 @@ import { FollowUpsCard, SkippedFindingsCard } from "@/dashboard/components/follo
 import { atLeast } from "@/core/roles";
 import { loadBusiness } from "@/core/business";
 import { UNKNOWN_BUSINESS } from "@/core/business-rules";
-import { CHAT_MISSING, chatHistory } from "@/core/avery-chat";
-import { sendToAvery } from "@/dashboard/chatActions";
-import { deptRuns } from "@/dashboard/deptFeed";
-import { HeadChat } from "@/dashboard/components/headChat";
 import { DeptTabs } from "@/dashboard/components/deptTabs";
 import { GoalTiles } from "@/dashboard/components/goalTiles";
 import { ApprovalCard, ChainOkCard, Tag } from "@/dashboard/components/approvalBits";
@@ -52,7 +48,6 @@ import { NEW_AGENT } from "@/dashboard/new-agent-rules";
 import { seatOf, type Org } from "@/core/org-rules";
 import { stateLook, stateOf } from "@/dashboard/status";
 import { md, when } from "@/dashboard/format";
-import { AskSheet } from "@/dashboard/components/askSheet";
 import { AddDeptSheetFor } from "@/dashboard/components/packSheetFor";
 import { CompanyOverview, type CoNeed, type CoTile, type CompanyOverviewData } from "@/dashboard/components/companyOverview";
 import { STACK_HUES, companyTiles, deptRuns7, deptStack, goalsTile, headline, lastDays, revenueDays, usd0 } from "@/dashboard/company-overview-rules";
@@ -100,6 +95,8 @@ export default async function Company({ searchParams }: { searchParams: Promise<
   if (typeof sp.agent === "string" && sp.agent !== NEW_AGENT && /^[a-z0-9_]{1,60}$/.test(sp.agent)) redirect(agentHref(sp.agent, null, readFill(sp.at, sp.days)));
   // and so has New agent (slice 2)
   if (sp.agent === NEW_AGENT) redirect(newAgentHref());
+  // and so has the chief of staff's chat (slice 3)
+  if (asksOpen(sp)) redirect(companyAskHref(companyTab(sp.tab), typeof sp.say === "string" ? sp.say.slice(0, 300) : undefined));
   // a new business starts with setup (card 151, docs/setup.md), not an empty Company page
   if (setup) redirect("/start");
   const tab = companyTab(sp.tab);
@@ -127,8 +124,7 @@ export default async function Company({ searchParams }: { searchParams: Promise<
   const needsWord = `${waiting} need${waiting === 1 ? "s" : ""} you`;
   const depts = org?.departments.length ?? 0;
   const onDuty = f.crew.filter((a) => f.agents[a.id]?.enabled).length;
-  const askOpen = asksOpen(sp) && !sp.agent;
-  const addOpen = sp.add === "dept" && !askOpen && !sp.agent;
+  const addOpen = sp.add === "dept" && !sp.agent;
 
   return (
     <div className="dp co" style={{ "--hue": COMPANY_HUE } as React.CSSProperties}>
@@ -142,7 +138,7 @@ export default async function Company({ searchParams }: { searchParams: Promise<
           <span className="dp-pill">AI spend {usd(spent)}{budget != null ? ` of ${usd(budget)}` : ""}</span>
           {/* while the org is off nothing starts on its own: turning it on stays one tap from home (slice 11) */}
           {!f.org.on && <Link href={SCHEDULE_HREF} className="dp-pill co-org" title="Opens Settings › Schedule">Org is off · Turn on</Link>}
-          <Link href={companyAskHref(tab)} scroll={false} className="dp-ask">{ASK}Ask {chief}</Link>
+          <Link href={companyAskHref(tab)} className="dp-ask">{ASK}Ask {chief}</Link>
           <Link href="/settings" className="dp-gear" aria-label="Company settings" title="Opens Settings">{GEAR}</Link>
         </div>
       </div>
@@ -156,16 +152,9 @@ export default async function Company({ searchParams }: { searchParams: Promise<
           <Suspense key={paneKey} fallback={<PaneSkel />}><Pane tab={tab} dview={dview} f={f} chiefId={chiefId} chief={chief} spend={spend} owner={atLeast(me.role, "owner")} approver={atLeast(me.role, "approver")} open={open} view={view} pending={pending} week={week} bizName={biz.name} /></Suspense>
         </div>
       </div>
-      <Link href={companyAskHref(tab)} scroll={false} className="dp-askfab" aria-label={`Ask ${chief}`}>{ASK}</Link>
-      {/* Avery's chat, in a sheet over the tab (overview slice 3; it was the page's first tab) */}
-      {askOpen && (
-        <AskSheet title={`Ask ${chief}`} sub="Chief of staff, about the whole company" closeHref={companyHref(tab)}>
-          <Chat f={f} chiefId={chiefId} chief={chief} say={typeof sp.say === "string" ? sp.say.slice(0, 300) : ""} />
-        </AskSheet>
-      )}
+      <Link href={companyAskHref(tab)} className="dp-askfab" aria-label={`Ask ${chief}`}>{ASK}</Link>
       {/* Add a department: Avery first, then department packs (packs slice 3) */}
       {addOpen && <Suspense fallback={<SheetSkel />}><AddDeptSheetFor chart={org} owner={atLeast(me.role, "owner")} averyHref={averyDeptHref()} closeHref={companyHref(tab)} /></Suspense>}
-      {/* a new agent in no department: the blank sheet until the New agent page (slice 2) */}
     </div>
   );
 }
@@ -189,18 +178,6 @@ async function Pane({ tab, ...p }: P & { tab: CompanyTab }) {
 async function Brand({ f }: P) {
   const rows = await loadBrandRows();
   return <BrandPane kept={keptOf(rows)} drafts={draftsOf(rows)} keptRows={keptRowsOf(rows)} tz={f.tz} />;
-}
-
-/** Avery's chat in the Ask sheet: the conversation and her runs (the morning summary among them). */
-async function Chat({ f, chiefId, chief, say }: { f: Floor; chiefId: string | null; chief: string; say: string }) {
-  const [history, runs] = await Promise.all([chatHistory(40).catch(() => null), chiefId ? deptRuns([chiefId], f.byId, undefined, 15) : Promise.resolve([])]);
-  const talk = (history ?? []).map((h) => ({ id: h.id, role: h.role === "owner" ? "owner" as const : "head" as const, text: h.text, notes: h.notes, runId: h.run_id, at: h.created_at }));
-  return (
-    <HeadChat deptId="company" dept="the company" head={chief} title="Chief of staff" tz={f.tz} talk={talk} runs={runs} cards={{}} send={sendToAvery} live={null}
-      missing={history ? null : CHAT_MISSING} controls={controlsOn()} say={say}
-      starters={["What needs me today?", "How are the goals?", "Add a department"]}
-      empty={`Ask ${chief} about the whole company: how the goals stand, what needs you, or to add a department. A question about one department is best asked to its head, on its page.`} />
-  );
 }
 
 const NEED_CLS: Record<Interrupt, CoNeed["cls"]> = { money: "red", first_time: "yel", new_agent: "acc", goal: "mint" };

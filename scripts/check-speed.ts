@@ -162,12 +162,12 @@ if (!/<Pane tab=\{tab\} dview=\{dview\}/.test(home) || !/dview !== "cards"\) ret
 
 // 9. Each page reads only what it shows (card 304): the floor is pieces (the crew and its runs, what waits on the owner,
 //    which tools are set up, the time zone, the org switch), each read once per request. Only the pages that show all of
-//    it (the frame, the Company page, an agent, a run's replay, Settings > Schedule) and the first-job action ask for the whole floor; the rest
+//    it (the frame, the Company page and its Ask page, whose Waiting on you is the bell's count, an agent, a run's replay, Settings > Schedule) and the first-job action ask for the whole floor; the rest
 //    name their pieces (getRoster, getCrewFloor, getTz, ...).
 assert.ok(floorIsPieces(`export const getFloor = cache(async (): Promise<Floor> => {\n  const [a, b, c, d, e] = await Promise.all([getRoster(), getCounts(), getHealth(), getTz(), getOrgSwitch()]);\n  return x;\n});`));
 assert.ok(!floorIsPieces(`export const getFloor = cache(async (): Promise<Floor> => {\n  const [a, b] = await Promise.all([getRoster(), db().from("x").select("y")]);\n  return x;\n});`));
 if (!floorIsPieces(dataSrc)) problems.push("dashboard/data.ts: getFloor should be its pieces (getRoster, getCounts, getHealth, getTz, getOrgSwitch) in one round, reading nothing itself (card 304).");
-const WHOLE_FLOOR = new Set(["app/(room)/layout.tsx", "app/(room)/page.tsx", "app/(room)/agents/[id]/page.tsx", "app/(room)/runs/[id]/page.tsx", "app/(room)/settings/schedule/page.tsx", "dashboard/actions.ts", "dashboard/data.ts"].map((x) => join(...x.split("/"))));
+const WHOLE_FLOOR = new Set(["app/(room)/layout.tsx", "app/(room)/page.tsx", "app/(room)/ask/page.tsx", "app/(room)/agents/[id]/page.tsx", "app/(room)/runs/[id]/page.tsx", "app/(room)/settings/schedule/page.tsx", "dashboard/actions.ts", "dashboard/data.ts"].map((x) => join(...x.split("/"))));
 for (const f of ["app", "dashboard"].filter(existsSync).flatMap(walk).filter((x) => /\.tsx?$/.test(x) && !WHOLE_FLOOR.has(x))) {
   if (/\bgetFloor\(\)/.test(readFileSync(f, "utf8"))) problems.push(`${f}: reads the whole floor; ask for only the pieces this page shows (getRoster, getCrewFloor, getTz, getCounts, getHealth, getOrgSwitch; card 304).`);
 }
@@ -222,10 +222,10 @@ if (/\bloadOrg\(\)\.catch/.test(dataSrc)) problems.push("dashboard/data.ts: read
 //     department's pane and the new-agent sheet stream in behind <Suspense> (the sheet slides in as a skeleton); a sheet
 //     closes and its page loads at the same moment, not 320 ms later; an agent's page reads in one round (agentPage);
 //     the IntentLink just clicked pulses until its page shows (useLinkStatus).
-for (const d of ["dept/[id]", "runs/[id]", "goals/[id]", "proposals/[id]", "agents/[id]", "agents/new", "settings"]) if (!existsSync(`app/(room)/${d}/loading.tsx`)) problems.push(`app/(room)/${d}/loading.tsx is missing: moving between these pages would show nothing until the server answers (rule 13).`);
+for (const d of ["dept/[id]", "runs/[id]", "goals/[id]", "proposals/[id]", "agents/[id]", "agents/new", "dept/[id]/ask", "ask", "settings"]) if (!existsSync(`app/(room)/${d}/loading.tsx`)) problems.push(`app/(room)/${d}/loading.tsx is missing: moving between these pages would show nothing until the server answers (rule 13).`);
 const dept = read("app/(room)/dept/[id]/page.tsx");
 if (!SUSPENDED("<Pane\\b").test(dept)) problems.push("a department's pane should stream in behind <Suspense> (rule 13).");
-for (const f of ["askSheet", "deptSettings"].map((n) => `dashboard/components/${n}.tsx`)) if (/setTimeout\(\(\) => router\.push/.test(read(f))) problems.push(`${f}: closing waits before loading the page under it; push at once (rule 13).`);
+for (const f of ["deptSettings"].map((n) => `dashboard/components/${n}.tsx`)) if (/setTimeout\(\(\) => router\.push/.test(read(f))) problems.push(`${f}: closing waits before loading the page under it; push at once (rule 13).`);
 {
   const ap = read("app/(room)/agents/[id]/page.tsx");
   if (!/await Promise\.all\(\[agentPage\(id\), requireSession\(\), getTz\(\)\]\)/.test(ap)) problems.push("app/(room)/agents/[id]/page.tsx: an agent's page should read what it shows in one parallel round (rule 13).");

@@ -77,7 +77,7 @@ for (const [name, src] of [["page", page], ["overview", ov], ["loader", srv]] as
 }
 assert.ok(!/Date\.now\(\)/.test(ov), "the Overview draws with the roster's time, not its own clock");
 assert.ok(/tab === "overview"\) return <OverviewPane/.test(page), "Overview is a tab of the page");
-assert.ok(/<AskSheet[\s\S]*?<Chat /.test(page), "the head's chat opens in the Ask sheet");
+assert.ok(/<DeptChat /.test(readFileSync("app/(room)/dept/[id]/ask/page.tsx", "utf8")) && !/<HeadChat /.test(page), "the head's chat is its own Ask page (pages instead of drawers slice 3)");
 assert.ok(!/className=\{`dp\$\{tab === "chat"/.test(page), "the page has no chat mode any more");
 assert.ok(/from\("approvals"\)\.select\("status, created_at"\)\.eq\("department_id", deptId\)/.test(srv), "drafts are this department's cards only");
 assert.ok(/import \{ db \} from "@\/core\/db"/.test(srv), "every read goes through db(), so it is this org's");

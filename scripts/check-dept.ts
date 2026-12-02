@@ -43,10 +43,10 @@ assert.equal(deptTab("chat"), "overview");
 assert.equal(deptTab("<script>"), "overview");
 assert.equal(tabHref("finance", "overview"), "/dept/finance");
 // the chat in the Ask sheet: in the address over any tab, and words to type in open it too
-assert.equal(askHref("finance"), "/dept/finance?ask=1");
-assert.equal(askHref("finance", "approvals"), "/dept/finance?tab=approvals&ask=1");
+assert.equal(askHref("finance"), "/dept/finance/ask", "the head's chat is its own page (pages instead of drawers slice 3)");
+assert.equal(askHref("finance", "approvals"), "/dept/finance/ask?from=approvals", "Back returns to the tab it came from");
 assert.ok(asksOpen({ ask: "1" }) && asksOpen({ say: "Set a goal: " }) && !asksOpen({}) && !asksOpen({ say: "" }));
-assert.ok(asksOpen(new URL(`http://x${goalHref("finance")}`).searchParams.get("say") ? { say: "x" } : {}), "a set-a-goal link opens the chat");
+assert.ok(new URL(`http://x${goalHref("finance")}`).searchParams.get("say"), "a set-a-goal link opens the chat with words typed in");
 assert.equal(tabHref("finance", "goals"), "/dept/finance?tab=goals");
 
 // who works here: the head first, then down the chart in seat order; open and owner seats hold no agent
@@ -141,11 +141,11 @@ assert.ok(/withRun\(headId, "chat"/.test(headChat), "every message to a head is 
 assert.ok(/crewNowTool\(org, deptId\)/.test(headChat) && /fileProposalTool\(reach, deptId\)/.test(headChat), "the head sees and files for its own department only");
 assert.ok(!/callWriteTool|core\/gateway/.test(headChat), "the head's chat never reaches the gateway");
 assert.ok(/export async function sendToHead[\s\S]*?asRole\("approver"\)[\s\S]*?controlsOn\(\)[\s\S]*?cleanMessage/.test(actions), "sendToHead checks the role, real runs and the message");
-assert.ok(/<HeadChat /.test(page) && /send=\{sendToHead\.bind\(null, id\)\}/.test(page), "the Chat tab talks through sendToHead");
+assert.ok(/<HeadChat /.test(read("dashboard/components/askChats.tsx")) && /send=\{sendToHead\.bind\(null, id\)\}/.test(read("dashboard/components/askChats.tsx")), "the head's Ask page talks through sendToHead");
 assert.ok(/"dept_chat"/.test(read("core/tenancy.ts")), "dept_chat is a tenant table");
 
 const live = read("app/(room)/dept/[id]/live/route.ts"), feedSrv = read("dashboard/deptFeed.ts"), chat = read("dashboard/components/headChat.tsx");
-assert.ok(/look="chat"/.test(page) && /look="tab"/.test(page), "drafts in the chat and on the Approvals tab are the same ApprovalCard");
+assert.ok(/look="chat"/.test(read("dashboard/components/askChats.tsx")) && /look="tab"/.test(page), "drafts in the chat and on the Approvals tab are the same ApprovalCard");
 assert.ok(/memberFromCookie/.test(live) && /getRoster/.test(live), "the live route checks who is signed in and that the department exists");
 assert.ok(/run_steps/.test(feedSrv) && /checklist\(/.test(feedSrv) && !/output|reply|messages/.test(feedSrv.match(/from\("run_steps"\)\.select\("([^"]+)"/)?.[1] ?? "x"), "the checklist reads only which tool ran and whether it worked");
 assert.ok(/if \(opts\.runId\) \{/.test(read("core/runner.ts")), "every logged run saves its steps as they happen, so a run you start shows live");
@@ -223,7 +223,7 @@ assert.deepEqual(linkedStep({ connected: true, paused: "Token refused." }), { st
 assert.deepEqual(linkedStep({ connected: true, paused: null }), { step: "ready", paused: null });
 assert.ok(!/\$\d/.test(linkedCostLine().big + linkedCostLine().small), "the card of an agent that runs in Claude shows no price a run");
 assert.deepEqual([...LINKED_READS], ["Its routine’s connectors, set in Claude"], "a card names no connectors for a routine");
-assert.equal(hireHref("finance", { title: "Collections", sub: "late invoices" }), `/dept/finance?say=${encodeURIComponent("Hire an agent for the Collections seat: late invoices.")}`);
+assert.equal(hireHref("finance", { title: "Collections", sub: "late invoices" }), `/dept/finance/ask?say=${encodeURIComponent("Hire an agent for the Collections seat: late invoices.")}`);
 
 const proposalsSrc = read("core/proposals.ts"), pActs = read("dashboard/proposalActions.ts"), hireCard = read("dashboard/components/hireCard.tsx");
 assert.ok(/createBuiltAgent\(d\.spec/.test(proposalsSrc) && /enabled: false/.test(read("core/agent-spec.ts")), "a hire is created off duty");
@@ -265,8 +265,8 @@ assert.equal(st({ draftVersion: 5 }), "done", "a newer draft from elsewhere ends
 assert.equal(st({ spec: false }), "done"); assert.equal(st({ state: "declined" }), "done");
 assert.equal(savedVersionOf("Draft v4 changes Quinn's job."), 4); assert.equal(savedVersionOf("Approved."), null); assert.equal(savedVersionOf(null), null);
 assert.ok(keepDecided("Approved: Quinn runs daily at 06:00.") && !keepDecided("Replaced by a newer draft of the same change."), "a replaced card leaves the chat");
-assert.equal(goalHref("finance"), `/dept/finance?say=${encodeURIComponent("Set a goal: ")}`);
-assert.equal(goalHref("finance", "Runway"), `/dept/finance?say=${encodeURIComponent("Change the goal “Runway”: ")}`);
+assert.equal(goalHref("finance"), `/dept/finance/ask?say=${encodeURIComponent("Set a goal: ")}`);
+assert.equal(goalHref("finance", "Runway"), `/dept/finance/ask?say=${encodeURIComponent("Change the goal “Runway”: ")}`);
 assert.equal(agentHref("quinn", "when", { time: "07:45", days: [1, 2, 3, 4, 5] }), "/agents/quinn?change=when&at=07:45&days=12345");
 
 assert.ok(/export async function changeInChat[\s\S]*?asRole\("owner"\)[\s\S]*?acceptProposal\(id\)[\s\S]*?applyChange\(/.test(pActs), "Approve is the owner's tap and goes through the proposal's own path");
@@ -304,16 +304,17 @@ assert.ok(!/orgEditDeptRule/.test(orgActs), "the rule editor went with it");
   assert.deepEqual([...COMPANY_TABS], ["overview", "departments", "goals", "approvals", "brand"], "the same four tabs as a department, Departments in place of Agents; Overview first (overview slice 3); then Brand (brand book slice 2)");
   assert.equal(companyTab("nope"), "overview"); assert.equal(companyTab("chat"), "overview", "an old link to the chat tab opens the Overview"); assert.equal(companyTab("goals"), "goals");
   assert.equal(companyHref("overview"), "/"); assert.equal(companyHref("approvals"), "/?tab=approvals");
-  assert.equal(companyAskHref(), "/?ask=1"); assert.equal(companyAskHref("goals"), "/?tab=goals&ask=1", "Ask opens over the tab that is open");
+  assert.equal(companyAskHref(), "/ask"); assert.equal(companyAskHref("goals"), "/ask?from=goals", "Ask is its own page; Back returns to the tab that was open (pages instead of drawers slice 3)");
   assert.equal(addDeptHref(), "/?add=dept", "Add a department opens its sheet: Avery first, then packs (packs slice 3)");
-  assert.equal(averyDeptHref(), `/?say=${encodeURIComponent(ADD_DEPT_SAY)}`, "and Avery's choice opens her chat with the words typed in");
+  assert.equal(averyDeptHref(), `/ask?say=${encodeURIComponent(ADD_DEPT_SAY)}`, "and Avery's choice opens her chat with the words typed in");
   assert.equal(goalsWord([]), "No goals yet."); assert.equal(goalsWord(["on_track", "behind", "reached"]), "2 of 3 goals on track."); assert.equal(goalsWord(["behind"]), "1 goal, behind or not measured yet.");
   const home = read("app/(room)/page.tsx"), frame = read("app/(room)/layout.tsx");
-  assert.ok(/<HeadChat [\s\S]*?send=\{sendToAvery\}/.test(home) && /chatHistory\(/.test(home), "the Company chat is Avery's chat: the same table and the same server action");
-  assert.ok(/\{askOpen && \(\s*<AskSheet [\s\S]*?<Chat /.test(home) && !/pinned=/.test(home), "her chat opens in the Ask sheet, with nothing pinned in it (overview slice 3)");
+  const chats = read("dashboard/components/askChats.tsx");
+  assert.ok(/<HeadChat [\s\S]*?send=\{sendToAvery\}/.test(chats) && /chatHistory\(/.test(chats), "the Company chat is Avery's chat: the same table and the same server action");
+  assert.ok(/<CompanyChat /.test(read("app/(room)/ask/page.tsx")) && !/pinned=/.test(chats), "her chat is the Ask page, with nothing pinned in it (pages instead of drawers slice 3)");
   assert.ok(!/className=\{`dp co\$\{/.test(home) && !/\.dp\.chat /.test(read("app/globals.css")), "the page has no chat mode any more");
-  assert.ok(/<Link href=\{companyAskHref\("overview", say\)\}/.test(read("dashboard/components/askAvery.tsx")), "a card's Ask Avery opens her sheet with the words typed in");
-  assert.ok(/deptRuns\(\[chiefId\]/.test(home), "Avery's runs post in her chat");
+  assert.ok(/<Link href=\{companyAskHref\("overview", say\)\}/.test(read("dashboard/components/askAvery.tsx")), "a card's Ask Avery opens her Ask page with the words typed in");
+  assert.ok(/deptRuns\(\[chiefId\]/.test(chats), "Avery's runs post in her chat");
   assert.ok(/const waiting = interruptCount\(open\);/.test(home) && /const waiting = interruptCount\(open\);/.test(frame), "the Company page counts the same four as the menu and the bell");
   assert.ok(/<ApprovalCard /.test(home) && !/approve\.bind/.test(home), "the Approvals tab draws the same card, so approving is one path");
   assert.ok(/<GoalTiles /.test(home) && /<GoalTiles /.test(page), "the Company and department Goals tabs draw the same tiles");

@@ -105,7 +105,7 @@ sheets with no loading frame. Slices: 1 the live poll, 2 saves that answer fast,
     department's pane streams in behind `<Suspense>` keyed by tab, so a tab click draws the header and tabs first.
     A sheet closes and its page loads at the same moment instead of 320 ms later. An agent's own page
     (`/agents/<id>`, pages instead of drawers slice 1) has its own frame (`AgentSkel`) and reads what it shows in one
-    parallel round; so does the New agent page (`/agents/new`, slice 2). The `IntentLink` just clicked shows a small pulsing dot
+    parallel round; so does the New agent page (`/agents/new`, slice 2). The Ask pages (`/dept/<id>/ask`, `/ask`, slice 3) draw their frame (`AskSkel`) at once and stream the chat room and goals in behind `<Suspense>`. The `IntentLink` just clicked shows a small pulsing dot
     until its page arrives (`useLinkStatus`).
 
 14. **Fewer, shorter cold starts and less to download** (checked, slice 5). Control Room pages had two time limits

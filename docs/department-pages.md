@@ -518,3 +518,28 @@ owner-only export, Go live locked until a clean try, one read round, old links r
 Tests: `npm run check:agent-page` (the New agent page is the owner's, uses the one action, reads the department as an
 id, has a loading frame, opens the agent's page after, old links redirect, the sheet files gone), `npm run
 check:new-agent` (its address) and `npm run check:no-drawers` (one drawer fewer).
+
+### Slice 3: the Ask pages
+
+- **Addresses.** `/dept/<id>/ask` for a department's head (`askHref` in `dashboard/dept-rules.ts`) and `/ask` for the
+  chief of staff (`companyAskHref` in `dashboard/company-rules.ts`). `?from=<tab>` says which tab the back arrow returns
+  to, and `?say=` types words into the box (cut to 300 characters, `readSay` in `dashboard/ask-page-rules.ts`); the
+  owner reads them and sends. Set a goal, Change the goal, a hire request and every Ask button link here. Old `?ask=`
+  and `?say=` links on a department or Company redirect to its Ask page.
+- **Built for a page**, as in the mockup: the chat room fills the page, with the head's name, initials and title over
+  its top, and beside it a panel, **What <name> can see**: the goal (a department's first two, or on Company the first of
+  each department's, at most three, streaming in behind a skeleton), each agent's latest result (each head's on
+  Company; `latestByAgent`, worked out in code, skipping chat, try, interview and approval runs), and how many cards
+  wait on you in Approvals. Its foot says the head looks these up each time it is asked and each answer is one run.
+  On a phone the header is pinned under the app's top bar and the two are tabs: Chat and What <name> sees.
+- **Same room and actions as before.** The chat body is the department's chat room (`HeadChat`), moved with its reads
+  into `dashboard/components/askChats.tsx` (`DeptChat`, `CompanyChat`): `sendToHead`, `sendToAvery`, hire and change
+  cards, drafts as approval cards. A send revalidates the department's layout, so the Ask page under it refreshes in
+  the same trip. Each page has a loading frame (`AskSkel`).
+- **Deletes.** `dashboard/components/askSheet.tsx`, the Ask sheet on the department and Company pages with the chat
+  reads they made, and its `.ag.ask` and `.ask-body` CSS.
+
+Tests: `npm run check:ask-page` (addresses, typed words, the panel's latest runs in the business's time zone, waiting
+words, both pages wired with their loading frames, old links redirect, the sheet gone), `npm run check:dept` and
+`npm run check:overview` (links and the chat moved), `npm run check:no-drawers` (one drawer fewer) and `npm run
+check:speed` (loading frames).

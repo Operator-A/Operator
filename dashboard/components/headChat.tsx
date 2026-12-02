@@ -1,8 +1,8 @@
 "use client";
 // A department's chat (docs/department-pages.md, slices 2 and 3), as in the approved mockup: a glass room
 // with the conversation with the head and every run of the department's agents. The Company page (slice 8)
-// uses the same room for Avery's chat, with Avery's runs; both open in the page's Ask sheet. A run shows its checklist
-// (built in code from its logged steps), its result and its drafts as approval cards; while it is going the
+// uses the same room for Avery's chat, with Avery's runs; each fills an Ask page (pages instead of drawers slice 3).
+// A run shows its checklist (built in code from its logged steps), its result and its drafts as approval cards; while it is going the
 // chat polls the department's runs (app/(room)/dept/[id]/live) so its steps appear as they happen. Each
 // message to the head is one logged run of the head (dashboard/chatActions.ts sendToHead).
 import Link from "next/link";

@@ -11,10 +11,10 @@ export const COMPANY_TAB_LABEL: Record<CompanyTab, string> = { overview: "Overvi
 export const companyTab = (raw: unknown): CompanyTab => (COMPANY_TABS as readonly string[]).includes(String(raw)) ? (raw as CompanyTab) : "overview";
 /** The tab's address: Overview is the page itself. */
 export const companyHref = (t: CompanyTab) => (t === "overview" ? "/" : `/?tab=${t}`);
-/** Ask Avery: her chat in a sheet over the tab that is open (?ask=1), or with words typed in (?say=…), so Back closes it. */
+/** Ask the chief of staff: the Ask page ("Pages instead of drawers" slice 3). `t` is the tab Back returns to; `say` is typed in. */
 export const companyAskHref = (t: CompanyTab = "overview", say?: string) => {
-  const base = companyHref(t);
-  return `${base}${base.includes("?") ? "&" : "?"}${say ? `say=${encodeURIComponent(say)}` : "ask=1"}`;
+  const q = [t === "overview" ? null : `from=${t}`, say ? `say=${encodeURIComponent(say)}` : null].filter(Boolean);
+  return `/ask${q.length ? `?${q.join("&")}` : ""}`;
 };
 /** The company report's period in the address: today (the page itself) or the last 7 days. */
 export const companyReportHref = (week: boolean) => (week ? "/?report=week" : "/");
@@ -31,7 +31,7 @@ export const SCHEDULE_HREF = "/settings/schedule";
 
 /** What "Add a department" types into Avery's chat: her department interview starts from it. */
 export const ADD_DEPT_SAY = "Add a department for ";
-/** Avery's department interview: her chat in its sheet on the Company page with the words typed in. */
+/** Avery's department interview: her Ask page with the words typed in. */
 export const averyDeptHref = () => companyAskHref("overview", ADD_DEPT_SAY);
 /** Add a department (packs slice 3): a sheet on the Company page, Avery first, then department packs. */
 export const addDeptHref = () => "/?add=dept";
