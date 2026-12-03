@@ -2,6 +2,7 @@ import "server-only";
 // Run plumbing shared by every agent: the run log, the enabled flag, the daily budget and
 // department budget checks, and the cron bearer check.
 import { readSetupState, setupRunBlock } from "@/core/setup-rules";
+import { INTERVIEW_TRIGGER } from "@/core/brand-interview-rules";
 import { traced } from "@/core/trace";
 import { db } from "@/core/db";
 import { agentSpend } from "@/core/usage";
@@ -44,6 +45,9 @@ export interface RunChain { chainId: string; key: string; step: number; parent?:
  * month's budget, or the business's plan, core/extensions.ts), or null. A Preview (Setup tab) writes and sends nothing, so it may run while
  * the agent is off duty; it still needs budget. A setup run (docs/setup.md) is only the store snapshot under the
  * Chief of Staff before the business has departments, or the first run of the agent the founder picked (setupRunBlock).
+ * A brand interview message (trigger "interview", only ever the company seat agent, core/brand-interview.ts) may run
+ * while that agent is off duty, like a Preview: a new business's chief of staff starts off duty (brand book onboarding
+ * slice 1, decided 2026-12-03). It still needs budget and stays under the interview's own cap.
  */
 async function blockedReason(agentId: string, trigger: string, billing: Billing) {
   const { data: agent } = await db().from("agents").select("enabled, daily_budget_usd").eq("id", agentId).single();
@@ -53,7 +57,7 @@ async function blockedReason(agentId: string, trigger: string, billing: Billing)
     if (depts.error || row.error) return `Couldn’t check setup: ${(depts.error ?? row.error)!.message.slice(0, 100)}`;
     const why = setupRunBlock({ agentId, enabled: !!agent.enabled, departments: depts.count ?? 0, state: readSetupState((row.data as { value_json?: unknown } | null)?.value_json) });
     if (why) return why;
-  } else if (!agent.enabled && trigger !== "preview") return "Agent is disabled.";
+  } else if (!agent.enabled && trigger !== "preview" && trigger !== INTERVIEW_TRIGGER) return "Agent is disabled.";
   const since = new Date(); since.setUTCHours(0, 0, 0, 0);
   const spent = await agentSpend(agentId, since.toISOString());
   if (spent >= Number(agent.daily_budget_usd)) return `Daily budget of $${agent.daily_budget_usd} reached ($${spent.toFixed(2)} spent).`;

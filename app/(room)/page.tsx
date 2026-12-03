@@ -57,6 +57,8 @@ import { COMPANY_SCOPE, todayIn, type Line } from "@/core/report-rules";
 import { loadBrandRows } from "@/core/brand";
 import { draftsOf, keptOf, keptRowsOf } from "@/core/brand-rules";
 import { BrandPane } from "@/dashboard/components/brandBook";
+import { BrandDueCard } from "@/dashboard/components/brandDue";
+import { brandDue } from "@/core/brand-onboarding-rules";
 
 // The Company page (docs/department-pages.md, slice 8): home, in place of the Desk and the floating Avery
 // panel. The same shape as a department's page: a short header, glass tabs (Overview, the default, built to the
@@ -192,12 +194,13 @@ async function OverviewPane({ f, chiefId, spend, owner, approver, week, bizName 
   const deptIds = org?.departments.map((d) => d.id) ?? [];
   const from = lastDays(now, tz, 62)[0];
   const heads = org ? org.departments.map((d) => headAgentId(org, d.id)).filter((x): x is string => !!x) : [];
-  const [draft, first, finish, skipped, props, bill, reports, snaps, dayReports, outs] = await Promise.all([
+  const [draft, first, finish, skipped, props, bill, reports, snaps, dayReports, outs, brandRows] = await Promise.all([
     currentDraftView().catch(() => null), firstJobView(f).catch(() => null), followUpsView(f).catch(() => []), skippedFindings().catch(() => []),
     listProposals(["pending"], 12).catch(() => null), billing(),
     latestReports(COMPANY_SCOPE).catch(() => ({ day: null, week: null })), snapshotsSince(from).catch(() => null),
     latestDayReports(deptIds).catch(() => ({} as Record<string, { day: string; lines: Line[] }>)),
     latestOutputs(heads).catch(() => ({} as Awaited<ReturnType<typeof latestOutputs>>)),
+    loadBrandRows().catch(() => null),
   ]);
   const names = await agentNames([...new Set((props ?? []).map((p) => p.from_agent).filter((x): x is string => !!x))]).catch(() => ({} as Record<string, string>));
   const deptName = (id: string | null | undefined) => (id ? org?.departments.find((d) => d.id === id)?.name : null) ?? "Company";
@@ -275,8 +278,11 @@ async function OverviewPane({ f, chiefId, spend, owner, approver, week, bizName 
       };
     }),
   };
-  const before = (draft || first || finish.length > 0 || skipped.length > 0) ? (
+  // the brand book card stays until its five interview sections are kept (brand book onboarding slice 1); a failed read shows none
+  const due = brandRows ? brandDue(keptOf(brandRows), draftsOf(brandRows)) : null;
+  const before = (due || draft || first || finish.length > 0 || skipped.length > 0) ? (
     <>
+      {due && <BrandDueCard d={due} />}
       {draft && <DraftCard v={draft} owner={owner} />}
       {first && <FirstJobCard v={first} owner={owner} />}
       {finish.length > 0 && <FollowUpsCard items={finish} owner={owner} />}

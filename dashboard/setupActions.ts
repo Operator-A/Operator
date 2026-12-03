@@ -15,6 +15,9 @@ import { isCategory } from "@/core/tools-step-rules";
 import { shopifyConnectInput } from "@/core/shopify-rules";
 import { saveMcpKey } from "@/integrations/mcp";
 import { hasSnapshot } from "@/core/snapshot-rules";
+import { loadBook } from "@/core/brand";
+import { brandCards, brandHref, nextUp } from "@/core/brand-rules";
+import { isBrandWay, startFor } from "@/core/brand-onboarding-rules";
 import { asRole, getHealth } from "./data";
 import { connectedTiles } from "./toolsStep";
 import type { ActionResult } from "./actions";
@@ -26,7 +29,7 @@ const NOT_IN_SETUP = "Setup is finished for this business.";
 /** A move between steps: Skip for now on Welcome, Back on Pick your tasks. Only a step on the list, never First run (picks install it). */
 export async function setupGo(stage: string): Promise<ActionResult> {
   const { no } = await asRole("owner"); if (no) return no;
-  if (!isStage(stage) || stage === "first") return { ok: false, text: "Unknown step." };
+  if (!isStage(stage) || stage === "first" || stage === "brand") return { ok: false, text: "Unknown step." };
   try {
     if (!(await inSetup())) return { ok: false, text: NOT_IN_SETUP };
     await setStage(stage);
@@ -137,6 +140,35 @@ export async function setupPlanClear(cat: string): Promise<ActionResult> {
 }
 
 /** Go to your Company page: ends First run. Changes nothing else. */
+/**
+ * First run's Next: your brand book (brand book onboarding slice 1, decided 2026-12-03): setup's last step, while the
+ * picks are installed and /start still shows First run.
+ */
+export async function setupToBrand(): Promise<ActionResult> {
+  const { no } = await asRole("approver"); if (no) return no;
+  try {
+    if (!(await setupState()).wrapUp) return { ok: false, text: NOT_IN_SETUP };
+    await setStage("brand");
+    return done("");
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * The brand book step's Start: setup ends (as Go to your Company page does) and the founder lands on the next
+ * section, in the interview (here) or on its page with the prompt to copy (own). Back on First run with nothing
+ * left to do, it goes to Company > Brand.
+ */
+export async function setupBrandStart(way: string): Promise<ActionResult & { href?: string }> {
+  const { no } = await asRole("approver"); if (no) return no;
+  if (!isBrandWay(way)) return { ok: false, text: "Pick how you'd like to build it." };
+  try {
+    const [book] = await Promise.all([loadBook(), endWrapUp()]);
+    const next = nextUp(brandCards(book.kept, book.drafts));
+    revalidatePath("/", "layout");
+    return { ok: true, href: next ? (next.state === "draft" ? brandHref(next.id) : startFor(next.id, way)) : "/?tab=brand", text: "" };
+  } catch (e) { return fail(e); }
+}
+
 export async function setupToCompany(): Promise<ActionResult & { href?: string }> {
   const { no } = await asRole("approver"); if (no) return no;
   try {

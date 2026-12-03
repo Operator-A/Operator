@@ -172,7 +172,7 @@ export function FirstRunPicker({ rows, initial, owner, blocked, run }: {
             {owner && !blocked && <button type="button" className="ob-btn wide" disabled={busy} onClick={() => start(async () => { const r = await run(s.agentId); if (!r.ok) setT(r); })}>{busy ? "Starting…" : "Run it now"}</button>}
             {!owner && <span className="sub">An owner of this business starts the first run.</span>}
           </div>
-        ) : <span className="ob-sub" style={{ fontSize: 14 }}>None of your picks can run yet: each waits on a tool. Connect one beside it, or go to your Company page and start one later.</span>}
+        ) : null}
       </aside>
       <Toast t={t} onDone={() => setT(null)} />
     </div>
