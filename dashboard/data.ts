@@ -46,8 +46,8 @@ import { memberById } from "@/core/members";
 import { atLeast, refusal, type Member, type Role } from "@/core/roles";
 import { startMarks } from "@/dashboard/marks";
 
-/** A signed-in member: who they are and the org this session is in. */
-export type SessionMember = Member & { orgId: string };
+/** A signed-in member: who they are, the org this session is in, and the auth user their sign-in is tied to. */
+export type SessionMember = Member & { orgId: string; userId: string | null };
 
 /**
  * The member a session cookie names, read again from the database inside the org the cookie names;
@@ -57,7 +57,7 @@ export async function memberFromCookie(token: string | undefined): Promise<Sessi
   const s = sessionOf(token);
   if (!s) return null;
   const m = await withOrg(s.orgId, () => memberById(s.memberId));
-  return m ? { id: m.id, email: m.email, role: m.role, orgId: s.orgId } : null;
+  return m ? { id: m.id, email: m.email, role: m.role, orgId: s.orgId, userId: m.user_id } : null;
 }
 
 /** The signed-in member (any role), once per request; anyone else goes to sign-in. */

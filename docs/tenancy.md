@@ -377,9 +377,21 @@ Google: turn it on with that client's id and secret. In Authentication > URL Con
 `https://<your Control Room>/auth/google/callback` to Redirect URLs. Keep "Allow new users to sign up"
 off: invited members' auth users are made by the app.
 
-### Not in this slice
+### Switching inside the Control Room (business switcher slice 1)
 
-A switcher between orgs inside the Control Room (sign out and in again for now).
+On a wide screen the business name at the top left opens the **business menu**; on a phone the current business sits
+at the top of the menu drawer and opens the same list. It lists every business the signed-in person can open, by name,
+the current one checked, and `/auth/pick` shows the same rows (`dashboard/components/businessMenu.tsx`).
+
+- **Who can be switched to** (`core/business-switch-rules.ts`, pure): memberships of the signed-in member's own address
+  (`membershipsOf`, still the one read across orgs: ids, roles and names) that are tied to the same auth user, or to
+  nobody yet (added after the person signed in). One tied to another auth user is never listed or opened. A session not
+  tied to an auth user lists only its own business.
+- **Switching** (`switchBusiness`, `dashboard/businessActions.ts`): reads the member first (`asRole`), finds the chosen
+  membership among the switchable ones, reads it again inside its org, ties it to the auth user as a sign-in does
+  (`recordSignIn`), then issues `op_session` for it and redirects to `/` (a business still setting up goes on to
+  `/start`). Anything else leaves the session as it was. No `router.refresh()`.
+- The layout reads the list once with the frame (`myBusinesses`, in the layout's one `Promise.all`).
 
 ## Slice 8.1b: each org's own settings
 

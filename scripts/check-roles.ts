@@ -70,13 +70,14 @@ const run = async () => {
   assert.ok(!/^"use server"/.test(readFileSync("dashboard/signin.ts", "utf8")) && readFileSync("dashboard/signin.ts", "utf8").startsWith('import "server-only";'));
 
   // every server action checks a role; sign-in is the only exception
-  const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/goalActions.ts", "dashboard/proposalActions.ts", "dashboard/chatActions.ts", "dashboard/peopleActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/packActions.ts", "dashboard/brandActions.ts", ...["ee/billing-actions.ts", "ee/signup-actions.ts", "ee/brain-actions.ts", "ee/playbook-actions.ts"].filter((f) => existsSync(f))];
+  const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/goalActions.ts", "dashboard/proposalActions.ts", "dashboard/chatActions.ts", "dashboard/peopleActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/packActions.ts", "dashboard/brandActions.ts", "dashboard/businessActions.ts", ...["ee/billing-actions.ts", "ee/signup-actions.ts", "ee/brain-actions.ts", "ee/playbook-actions.ts"].filter((f) => existsSync(f))];
   // sign-up comes before there is a member, like signing in: the sign-up code is its check, or (Shopify connect slice 5b)
   // the Shopify claim our own callback sealed after Shopify's signature, read first from its cookie
   const NO_MEMBER_YET: Record<string, readonly string[]> = { "ee/signup-actions.ts": ["signUp", "signUpFromShopify"] };
   // connecting an app to yourself, or disconnecting your own: any member (docs/operator-mcp.md); the
   // MCP server then offers each tool by role, and revokeApp lets only an owner end someone else's
-  const ANY_MEMBER: Record<string, readonly string[]> = { "dashboard/mcpActions.ts": ["allowApp", "disconnectApp"] };
+  // switching to another of your own businesses: any member (business switcher slice 1, docs/tenancy.md)
+  const ANY_MEMBER: Record<string, readonly string[]> = { "dashboard/mcpActions.ts": ["allowApp", "disconnectApp"], "dashboard/businessActions.ts": ["switchBusiness"] };
   let n = 0;
   for (const f of files) {
     const src = readFileSync(f, "utf8");
