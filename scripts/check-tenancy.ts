@@ -6,6 +6,7 @@ import { REFRESH_MS, TOKEN_MS, orgToken, parseSigningKey } from "../core/org-tok
 import { join } from "node:path";
 import { hasHistory } from "./lib/schema";
 import { TEST_ORG } from "./lib/test-org";
+import { businessRows, switchable } from "../core/business-switch-rules";
 import { NO_ORG, ORGS_TABLE, TENANT_TABLES, conflictColumns, orgId, scopeClient, setRequestOrg, stampRows, updateValues, withOrg } from "../core/tenancy";
 
 const OTHER = "0e1a7c4e-0002-4000-8000-000000000002";
@@ -227,6 +228,41 @@ if (hasHistory) {
     const from = created.get(t) ?? "";
     if (from < POLICIES) assert.ok(policySql.includes(`'${t}'`), `${POLICIES} adds org_rows to ${t}`);
     else assert.match(readFileSync(join(dir, from), "utf8"), new RegExp(`create policy \\w+ on ${t}\\b[\\s\\S]*org_id = \\(select public\\.jwt_org_id\\(\\)\\)`), `${from}: ${t} needs a policy holding it to jwt_org_id()`);
+  }
+}
+
+// business switcher slice 1 (docs/tenancy.md): which memberships a signed-in person may switch to
+{
+  const U = "user-1";
+  const me = { memberId: "m-here", orgId: ME, userId: U };
+  const all = [
+    { memberId: "m-here", orgId: ME, orgName: "Beta", role: "owner", userId: U },
+    { memberId: "m-mine", orgId: OTHER, orgName: "alpha", role: "viewer", userId: U },
+    { memberId: "m-new", orgId: "org-3", orgName: "Gamma", role: "approver", userId: null },
+    { memberId: "m-theirs", orgId: "org-4", orgName: "Delta", role: "owner", userId: "user-2" },
+  ];
+  assert.deepEqual(switchable(me, all).map((m) => m.memberId), ["m-here", "m-mine", "m-new"], "own tie or no tie yet; never another auth user's");
+  assert.deepEqual(switchable({ ...me, userId: null }, all).map((m) => m.memberId), ["m-here"], "a session with no auth user lists only its own business");
+  const rows = businessRows(switchable(me, all), ME);
+  assert.deepEqual(rows.map((r) => r.name), ["alpha", "Beta", "Gamma"], "by name, case ignored");
+  assert.deepEqual(rows.filter((r) => r.current).map((r) => r.memberId), ["m-here"], "only the current business is checked");
+  assert.equal(rows[0].initials, "AL");
+  assert.equal(businessRows([{ ...all[0], orgName: "" }], null)[0].name, "Your business");
+
+  // the switch action reads the member first, opens only a switchable membership, ties it like a sign-in, then reissues the cookie
+  const act = readFileSync("dashboard/businessActions.ts", "utf8");
+  assert.ok(act.startsWith('"use server";'));
+  const body = act.slice(act.indexOf("export async function switchBusiness"));
+  const at = (s: string) => { const i = body.indexOf(s); assert.ok(i > 0, `switchBusiness: ${s}`); return i; };
+  assert.ok(at('await asRole("viewer")') < at("switchable(") && at("switchable(") < at("recordSignIn(") && at("recordSignIn(") < at("newSessionToken(target.memberId, target.orgId)"), "switchBusiness: role, then switchable, then tie, then cookie");
+  assert.ok(at("withOrg(target.orgId") < at("recordSignIn("), "the target member is read again inside its own org");
+  assert.ok(at("row.email === me.email") > 0, "the membership must still have the signed-in address");
+  assert.ok(!/router\.refresh/.test(act), "no refresh after a switch");
+  // membershipsOf stays the only read across orgs, used only by sign-in and the switcher
+  const users = ["dashboard/signin.ts", "dashboard/businessActions.ts", "core/db.ts"];
+  for (const dir of ["app", "dashboard", "core", "ee", "integrations"]) {
+    const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : /\.tsx?$/.test(e.name) ? [join(d, e.name)] : []));
+    for (const f of walk(dir)) if (readFileSync(f, "utf8").includes("membershipsOf(")) assert.ok(users.includes(f), `${f} reads memberships across businesses`);
   }
 }
 

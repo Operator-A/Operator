@@ -8,6 +8,8 @@ import { membershipsOf, type Membership } from "@/core/db";
 import { memberById, memberToSignIn, recordSignIn } from "@/core/members";
 import { loadBusiness } from "@/core/business";
 import { HOME_ORG_ID, withOrg } from "@/core/tenancy";
+import { businessRows, switchable, type BusinessRow } from "@/core/business-switch-rules";
+import type { SessionMember } from "./data";
 import { PICK_COOKIE, SESSION_COOKIE, newPickToken, newSessionToken, pickChoices, pickCookieOptions, sessionCookieOptions, type Session } from "@/core/session";
 
 /**
@@ -44,14 +46,27 @@ export async function finishSignIn(email: string, userId: string, next: string):
 }
 
 /** The businesses a pending pick lists, with their names, for /auth/pick. */
-export async function pickList(): Promise<{ memberId: string; orgName: string; role: string }[]> {
+export async function pickList(): Promise<BusinessRow[]> {
   const choices = pickChoices((await cookies()).get(PICK_COOKIE)?.value);
   if (!choices.length) return [];
-  const out: { memberId: string; orgName: string; role: string }[] = [];
+  const out: { memberId: string; orgId: string; orgName: string; role: string; userId: string | null }[] = [];
   for (const c of choices) {
     const b = await withOrg(c.orgId, async () => ({ biz: await loadBusiness(), m: await memberById(c.memberId) }));
-    if (b.m) out.push({ memberId: c.memberId, orgName: b.biz.name || "Your business", role: b.m.role });
+    if (b.m) out.push({ memberId: c.memberId, orgId: c.orgId, orgName: b.biz.name || "Your business", role: b.m.role, userId: b.m.user_id });
   }
-  return out;
+  return businessRows(out, null);
+}
+
+/**
+ * The businesses the signed-in member can switch to from the business menu (business switcher slice 1): the
+ * memberships of their own address that are tied to their auth user or to nobody yet, the current one marked.
+ * Read with membershipsOf, the one read across businesses (ids, roles and names only). If it fails, the menu
+ * still shows the current business.
+ */
+export async function myBusinesses(me: SessionMember, currentName: string): Promise<BusinessRow[]> {
+  const self = { memberId: me.id, orgId: me.orgId, orgName: currentName, role: me.role, userId: me.userId };
+  const all = await membershipsOf(me.email).catch(() => [self]);
+  const list = switchable({ userId: me.userId, orgId: me.orgId, memberId: me.id }, all.some((m) => m.memberId === me.id) ? all : [self, ...all]);
+  return businessRows(list.map((m) => (m.memberId === me.id ? { ...m, orgName: currentName || m.orgName } : m)), me.orgId);
 }
 

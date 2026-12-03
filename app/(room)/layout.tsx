@@ -8,6 +8,9 @@ import { isLive } from "@/dashboard/status";
 import { HeaderPop, LiveRefresher, MenuButton, MenuRoot, SideLink, SideMenu, ThemeToggle, type RecentRun } from "@/dashboard/components/client";
 import { Icon } from "@/dashboard/components/Icon";
 import { SignOutButton } from "@/dashboard/components/signOut";
+import { BusinessFace, BusinessRows, DrawerBusinesses } from "@/dashboard/components/businessMenu";
+import { switchBusiness } from "@/dashboard/businessActions";
+import { myBusinesses } from "@/dashboard/signin";
 import { headOf } from "@/core/org";
 import { deptHue, headAgentId, needsByDept } from "@/dashboard/dept-rules";
 import { SideDept } from "@/dashboard/components/deptTabs";
@@ -27,7 +30,9 @@ export const maxDuration = 300;
 
 export default async function RoomLayout({ children }: { children: React.ReactNode }) {
   // one round for everything the frame shows (card 202, docs/speed.md); a bad session still redirects before anything is drawn
-  const [floor, jar, biz, me, broken] = await Promise.all([getFloor(), cookies(), loadBusiness().catch(() => UNKNOWN_BUSINESS), requireSession(), alertCount().catch(() => 0)]);
+  const [floor, jar, biz, me, broken, mine] = await Promise.all([getFloor(), cookies(), loadBusiness().catch(() => UNKNOWN_BUSINESS), requireSession(), alertCount().catch(() => 0), requireSession().then((m) => myBusinesses(m, ""))]);
+  // the business menu (business switcher slice 1): every business this sign-in can open, the current one checked
+  const bizRows = mine.map((b) => (b.current ? { ...b, name: biz.name, initials: initials(biz.name) } : b));
   const org = floor.chart; // read once with the floor (card 302)
   const theme = jar.get("cr_theme")?.value === "dark" ? "dark" : "light";
   const open = needs(floor, floor.now, parseSeen(jar.get(SEEN_COOKIE)?.value));
@@ -72,7 +77,14 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
         <header className="topbar">
           {/* phones: the menu button at the left opens the sidebar below as a drawer from the left */}
           <MenuButton alert={!!waiting} />
-          <Link href="/" className="brand">
+          {/* wide screens: the business name opens the business menu; phones keep it as a link home and switch from the drawer */}
+          <div className="wide-only">
+            <HeaderPop label="Switch business" className="brand biz-btn" panelClass="biz" trigger={<BusinessFace name={biz.name} initials={initials(biz.name)} />}>
+              <h5>Your businesses</h5>
+              <BusinessRows rows={bizRows} action={switchBusiness} />
+            </HeaderPop>
+          </div>
+          <Link href="/" className="brand phone-only">
             <span className="brand-mark">{initials(biz.name)}</span>
             <span style={{ display: "flex", flexDirection: "column", lineHeight: 1.2 }}><span style={{ fontWeight: 700, fontSize: 17, letterSpacing: "-.02em" }}>{biz.name}</span><span style={{ fontSize: 12 }} className="muted">Mission control</span></span>
           </Link>
@@ -106,6 +118,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
           <SideMenu>
             {/* the top places and departments scroll inside the panel when they don't fit; Settings stays pinned */}
             <div className="side-scroll">
+              <DrawerBusinesses rows={bizRows} action={switchBusiness} name={biz.name} initials={initials(biz.name)} />
               <div className="side-group">
                 {nav.map((it) => <SideLink key={it.label} {...it} />)}
               </div>

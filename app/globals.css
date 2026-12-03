@@ -72,6 +72,26 @@ h1, h2, h3, p { margin: 0; }
 .hp-who { display: flex; flex-direction: column; gap: 1px; padding: 6px 10px 10px; border-bottom: 1px solid var(--bd); margin-bottom: 4px; font-size: 12.5px; color: var(--mut); min-width: 0; }
 .hp-who b { color: var(--ink); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hp-theme { padding: 4px 6px 6px; }
+/* the business menu (business switcher slice 1, the approved mockup): the business name at the top left opens every business this sign-in belongs to */
+.biz-btn { width: 252px; border: 0; margin-left: -4px; padding: 4px 8px 4px 4px; border-radius: 16px; background: transparent; font: inherit; text-align: left; cursor: pointer; color: var(--ink); }
+.biz-btn:hover, .biz-btn[aria-expanded="true"] { background: var(--soft); }
+.biz-btn > svg { flex: none; color: var(--ink2); }
+.biz-name { display: flex; flex-direction: column; line-height: 1.2; flex: 1; min-width: 0; }
+.biz-name b { font-weight: 700; font-size: 17px; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.biz-name span { font-size: 12px; }
+.hp-pop.biz { left: -2px; right: auto; width: 316px; padding: 10px; border-radius: 20px; transform-origin: top left; }
+.hp-pop.biz h5 { margin: 6px 10px 6px; font-size: 11px; letter-spacing: .06em; }
+.biz-f { width: 100%; }
+.biz-row { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 50px; border: 0; background: transparent; padding: 9px 10px; border-radius: 14px; font: inherit; text-align: left; cursor: pointer; color: var(--ink); }
+.biz-row:hover, .biz-row.on { background: var(--soft); }
+.biz-row:disabled { cursor: default; color: var(--ink); }
+.biz-row > svg { flex: none; }
+.biz-mark { width: 32px; height: 32px; border-radius: 10px; background: var(--track); color: var(--ink); display: grid; place-items: center; font-weight: 700; font-size: 12px; flex: none; }
+.biz-row.on .biz-mark { background: var(--ink); color: var(--ws); }
+.biz-t { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.25; }
+.biz-t b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.biz-t span { font-size: 12px; color: var(--ink2); }
+.biz-row[aria-busy="true"] { opacity: .6; cursor: progress; }
 @media (prefers-reduced-motion: reduce) { .hp-pulse, .hp-pop { animation: none; } }
 .round { width: 44px; height: 44px; border-radius: 999px; border: 0; background: var(--soft); color: var(--ink); display: grid; place-items: center; cursor: pointer; }
 .body { display: flex; flex: 1; gap: 8px; padding: 0 20px 20px; min-width: 0; }
@@ -776,6 +796,14 @@ a.co-row:hover { text-decoration: none; background: var(--soft); }
   .hp-pop { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 62px); left: 10px; right: 10px; width: auto; max-width: none; }
   .menu-btn { display: grid; }
   .phone-only { display: flex; }
+  /* the drawer's business list (business switcher slice 1): the current business, tap to see the others */
+  .side-biz.phone-only { display: block; padding-bottom: 6px; border-bottom: 1px solid var(--bd); }
+  .side-biz summary { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 16px; background: var(--soft); cursor: pointer; list-style: none; }
+  .side-biz summary::-webkit-details-marker { display: none; }
+  .side-biz summary .biz-t b { font-weight: 700; font-size: 15.5px; }
+  .side-biz summary > svg { flex: none; color: var(--ink2); }
+  .side-biz-list { display: flex; flex-direction: column; gap: 2px; padding-top: 6px; }
+  .side-biz-list .biz-row { min-height: 48px; padding: 6px 10px; }
 
 
   .body { flex-direction: column; padding: 0; gap: 0; }

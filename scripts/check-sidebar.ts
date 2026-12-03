@@ -34,7 +34,7 @@ assert.ok(!side.slice(0, phoneFoot).includes("<SignOutButton"), "on wide screens
 assert.ok(!/MobileMenu|sheet-group/.test(layout) && !/export function MobileMenu/.test(client), "the old floating phone menu is gone");
 assert.ok(!/^\.sheet(-bg|-group)? /m.test(css), "its styles are gone too");
 const top = layout.slice(layout.indexOf('<header className="topbar">'), layout.indexOf("</header>"));
-assert.ok(top.indexOf("<MenuButton") > 0 && top.indexOf("<MenuButton") < top.indexOf('className="brand"'), "the menu button sits at the left of the top bar, before the brand");
+assert.ok(top.indexOf("<MenuButton") > 0 && top.indexOf("<MenuButton") < top.indexOf('className="brand'), "the menu button sits at the left of the top bar, before the brand");
 assert.equal((layout.match(/<SideMenu>/g) ?? []).length, 1, "one sidebar for every width");
 assert.ok(layout.indexOf("<MenuRoot>") < layout.indexOf("<header") && layout.indexOf("</MenuRoot>") > layout.indexOf("</SideMenu>"), "the button and the sidebar share one open state");
 const between = side.slice(side.indexOf("{moreList}"), pinned);
