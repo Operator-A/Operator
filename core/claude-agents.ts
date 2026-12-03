@@ -81,7 +81,8 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
   const text = fireNote({
     agentName, agentId, runId, work, brand: !!brand,
     start: fireStart(String(run?.trigger ?? "cron"), handoff?.kind),
-    job: spec?.spec.directive || spec?.spec.mandate || "Do the job you were set up for.",
+    // never the summary: it is only shown to people, and goes live without a try (agent page summary slice 1)
+    job: spec?.spec.directive || "Do the job you were set up for.",
     handoff: handoff ? { from: handoff.from, summary: handoff.summary, metrics: handoff.metrics } : null,
     origin,
   });

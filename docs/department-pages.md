@@ -485,10 +485,19 @@ the `.ag` drawer CSS.
   and old `?edit=1` links, land on it (the department and Company pages redirect; keep for 30 days). A new agent opens
   on its page once made. `?agent=new` opened the blank sheet until slice 2.
 - **Layout** (to the approved mockup). A breadcrumb (its department, then Agents), then a hero: initials in its
-  department's colour, name, role and who it reports to, its job in one sentence, the duty switch (flips at once),
-  Run now and More (Move, Export as a pack for the owner, Earlier versions, Activity). Four numbers worked out in code:
-  drafts waiting on you, next run, this week (drafts made, else runs), spent today against its daily budget in the
-  business's time zone. Below, two columns: **Its work** (the latest run with its result and its waiting drafts as
+  department's colour, name, role and who it reports to, its one-line summary, the duty switch (flips at once),
+  Run now and More (Move, Export as a pack for the owner, Earlier versions, Activity). Under the summary, **at a
+  glance** (agent page summary slice 1, decided 2026-12-03): How often (its schedule as a sentence and the next run's
+  date, after another agent in a chain, or only when you press Run now), Reads (one chip per connection with its mark:
+  a lone tool by its name, several as "Mercury · 3") and Can do (each granted action and how they go out, from the
+  trust levels; none is "Nothing outside OPERATOR"); for an agent that runs in Claude, its routine's connectors (set
+  in Claude, not listed) and proposals or pull requests. `glance()` in `dashboard/agent-page-rules.ts` works them out
+  from its schedule, tools and trust levels only, never typed or written by a model. The summary is `spec.mandate`;
+  with none, the owner sees "Say what it does in one line". It is changed at the top of A good result (or Its job for
+  an agent in Claude) through `saveSummary`, owner only: it is never sent to the model, so the summary alone goes live
+  at once as a new version (refused if anything else would loosen), and an open draft is saved again on top with it.
+  Three numbers worked out in code: drafts waiting on you, this week (drafts made, else runs), spent today against
+  its daily budget in the business's time zone. Below, two columns: **Its work** (the latest run with its result and its waiting drafts as
   cards that link to Review, then a timeline of earlier runs, each with How it thought) and **How it works**, one
   card of parts written as sentences: A good result (the job, a good result and run limits), When it runs (schedule,
   after another agent, chains, what reaches it, where its report goes), Reads (tools, Notion pages, other agents'
@@ -500,8 +509,8 @@ the `.ag` drawer CSS.
   (a pack's agent's first one, or one held after a rejection) shows the same way, with its steps to tick and
   **Approve playbook** (`approvePlaybookNow`, approvers; it runs nothing and puts no one on duty); Waiting on you then
   says "Its playbook" and jumps to it. A pack's setup banner's Review opens the first agent whose playbook waits.
-- **Phone.** A floating header with back to its department, the department's name and More; the hero with two of
-  the four numbers; Its work; How it works folded into one row (when it runs, how many reads and actions) that opens
+- **Phone.** A floating header with back to its department, the department's name and More; the hero with the
+  at-a-glance facts stacked and two of the numbers; Its work; How it works folded into one row (when it runs, how many reads and actions) that opens
   the parts; Run now pinned at the bottom.
 - **Same checks as the sheet.** The page binds the same server actions (`saveSpec`, `tryBuilt`, `goLive`,
   `setAgentTime`, `setBuiltBudget`, `setEnabled`, `setRunsOn`, `routineSave`, `setCodeWork` for approvers,
@@ -514,7 +523,7 @@ the `.ag` drawer CSS.
   Company pages, `sheetHref`, `madeAgentHref`, `madeAgentCompanyHref` and the old `agentHref(org, id, edit)`.
 
 Tests: `npm run check:agent-page` (the address and parts, spent today across midnight in the business's time zone,
-this week's counts, the four numbers and words, the page binds the sheet's actions, approver-only code work,
+this week's counts, the numbers and words, the at-a-glance facts and the summary save, the page binds the sheet's actions, approver-only code work,
 owner-only export, Go live locked until a clean try, one read round, old links redirect, the drawer files gone) and
 `npm run check:no-drawers`.
 

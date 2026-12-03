@@ -21,7 +21,7 @@ import { githubTurnedOn, routineState, shopifyAppGrant, type RoutineState } from
 import { allowHref, missingWrites } from "@/core/shopify-oauth-rules";
 import { CONNECTIONS } from "@/dashboard/connections";
 import { connMarks, makerMarks, type Marks } from "@/dashboard/marks";
-import { agentHref, spentToday, weekCounts } from "@/dashboard/agent-page-rules";
+import { agentHref, glance, spentToday, weekCounts, type Glance } from "@/dashboard/agent-page-rules";
 import { TOOLS as ACTIONS } from "@/core/gateway/policy";
 import { isLevel, type Level } from "@/core/trust-rules";
 import { canGroups, chainsOf, headRows, upTo, type CanChoice, type CanGroup, type HandChain, type HeadRow, type UpTo } from "@/dashboard/handoff-rules";
@@ -93,6 +93,8 @@ export interface AgentPageData {
   trust: Record<string, Level>;
   /** When the page was read, for Today and Yesterday on its runs. */
   now: number;
+  /** How often it runs, what it reads and what it can do, at the top of the page (agent page summary slice 1). */
+  glance: Glance;
 }
 
 const READ_KINDS = new Set(["read", "calculate"]);
@@ -169,6 +171,14 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     ...specLooser(b.active?.spec ?? null, b.draft.spec).map((l) => l.replace(/^./, (m) => m.toUpperCase())),
     ...(drafted ? startsWords(drafted, Object.fromEntries(Object.values(roster.byId).map((x) => [x.id, x.name]))) : []),
   ] : [];
+  const trust = Object.fromEntries(can.filter((c) => has.has(c.id)).map((c) => [c.id, levelOf(c.id, (levels.data ?? []) as { tool: string; level: string }[])]));
+  const chains = chainsOf(id, roster.chains, names, (c) => chainHref(c, deptOf));
+  const manual = !s || s.kind === "manual" || !s.time;
+  const liveSpec = b?.active?.spec ?? spec;
+  const liveHas = new Set(liveSpec?.tools ?? []);
+  // how it starts besides its own time: the agent before it in a chain that is on (never a model step), else a chain it opens
+  const after = chains.filter((c) => c.on).map((c) => { const i = c.nodes.findIndex((n) => n.me); return c.nodes.slice(0, Math.max(0, i)).reverse().find((n) => n.id)?.name ?? null; }).find(Boolean) ?? null;
+  const startsOf = roster.chains.find((c) => c.on && c.steps[0]?.agent === id && c.start.type !== "schedule") ?? null;
   return {
     id, name: a.name, role: a.role, deptId: dept?.id ?? null, deptName: dept?.name ?? null,
     enabled: b?.enabled ?? !!roster.agents[id]?.enabled, next: next ? when(next, tz) : null,
@@ -177,9 +187,9 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     spec, version: working?.version ?? 0, draft: !!b?.draft, live: b?.active?.version ?? null,
     tried: b?.tried ? { clean: b.tried.clean, why: b.tried.why, at: b.tried.at, runId: b.tried.runId } : null,
     atGoLive,
-    days: s && s.kind !== "manual" ? daySet(s.kind) : [1, 2, 3, 4, 5], time: s && s.kind !== "manual" && s.time ? s.time : "09:00", manual: !s || s.kind === "manual" || !s.time,
+    days: s && s.kind !== "manual" ? daySet(s.kind) : [1, 2, 3, 4, 5], time: s && s.kind !== "manual" && s.time ? s.time : "09:00", manual,
     reads, can, canBy: canGroups(can, connName),
-    chains: chainsOf(id, roster.chains, names, (c) => chainHref(c, deptOf)), newChain: newChainHref(id, dept?.id ?? null), heads, upTo: up,
+    chains, newChain: newChainHref(id, dept?.id ?? null), heads, upTo: up,
     follow: roster.crew.filter((x) => x.id !== id).map((x) => ({ id: x.id, name: x.name, when: x.schedule && x.schedule.kind !== "manual" && x.schedule.time ? schedWords(x.schedule) : null })),
     models: menu.models.map((m) => ({ id: m.id, label: m.label, provider: m.provider, on: m.id === spec?.model, ready: m.ready, why: m.ready ? undefined : `Add a ${m.providerName} key on Connections` })),
     budget: b?.budget ?? 0, ceiling: BUDGET_CEILING, monthAtPace: Math.round(spent30 * 100) / 100,
@@ -205,7 +215,19 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     deptIndex: dept && chart ? chart.departments.findIndex((x) => x.id === dept.id) : null,
     liveSince: (() => { const v = b?.versions.find((x) => x.active); return v ? when(v.createdAt, tz) : null; })(),
     now: roster.now,
-    trust: Object.fromEntries(can.filter((c) => has.has(c.id)).map((c) => [c.id, levelOf(c.id, (levels.data ?? []) as { tool: string; level: string }[])])),
+    trust,
+    glance: glance({
+      manual, days: s && s.kind !== "manual" ? daySet(s.kind) : [], time: s && s.kind !== "manual" && s.time ? s.time : "09:00",
+      next: next ? when(next, tz) : null, after, starts: startsOf ? { kind: startsOf.start.type as "button" | "event" | "approval" | "after", chain: startsOf.name } : null,
+      // what it reaches now: the live version's tools, not an open draft's (that shows in the draft banner)
+      // the page and agent pickers' own tools aren't named again beside the pages and agents they open
+      reads: tools.filter((t) => READ_KINDS.has(t.kind) && liveHas.has(t.id) && !(t.id === "notion_read_page" && liveSpec?.notionPages.length) && !(t.id === "agent_output" && liveSpec?.readsFrom.length)).map((t) => ({ label: t.label, conn: String(t.conn), connName: connName(String(t.conn)) })),
+      notionPages: (liveSpec?.notionPages ?? []).map((p) => p.label), readsFrom: (liveSpec?.readsFrom ?? []).map((r) => r.label),
+      can: tools.filter((t) => t.kind === "action" && liveHas.has(t.id)).map((t) => ({ label: TOOLS[t.id]?.label ?? t.label, conn: String(t.conn), level: levelOf(t.id, (levels.data ?? []) as { tool: string; level: string }[]) })),
+      saves: tools.filter((t) => t.kind === "report" && liveHas.has(t.id)).map((t) => (t.id === "report_notion_page" && liveSpec?.reportPage ? `${liveSpec.reportPage.label} (Notion)` : t.label)),
+      // a repo no longer turned on for GitHub gets no work, so it isn't claimed
+      claude: claude ? { repo: claude.code.repo && claude.code.repos.some((r) => r.toLowerCase() === claude.code.repo!.toLowerCase()) ? claude.code.repo : null, maxOpen: claude.code.maxOpen } : null,
+    }),
   };
 }
 

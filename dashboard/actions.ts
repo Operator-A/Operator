@@ -39,6 +39,7 @@ import { readRunsOn, switchConfirm, switchKind } from "./runs-on-rules";
 import { TOOLS as CATALOG } from "@/core/tools/catalog";
 import { loadOrg as loadOrgChart, placeAgent, seatTitleFor } from "@/core/org";
 import { closedActions, createdWords, jobLine, newSpecDraft, readNewAgent } from "./new-agent-rules";
+import { readSummary, sameButSummary } from "./agent-page-rules";
 import { customMenu } from "@/core/tools/custom";
 import { writeCompanyReport, writeReports } from "@/core/reports";
 import { isCustomToolId } from "@/core/custom-mcp-rules";
@@ -749,6 +750,45 @@ export async function saveSpec(agentId: string, draft: unknown, note: string): P
     revalidatePath("/", "layout");
     await audit(me, "save_spec", agentId, { version: v });
     return { ok: true, text: `Saved as draft v${v}. Try it, then go live; what runs today hasn’t changed.` };
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * Its one-line summary (agent page summary slice 1). It is only shown to people, never sent to the model, so changing
+ * it alone goes live at once: a new version that is the live one with the new line, made active. This holds with
+ * Controls off too: nothing it may do or spend changes. An open draft keeps its changes and its author: it is saved
+ * again on top with the same line, so it stays the draft (and needs its try again). A version with problems, or a
+ * live version that changed while this ran, is refused.
+ */
+export async function saveSummary(agentId: string, raw: string): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  const text = readSummary(raw);
+  if (!text) return { ok: false, text: "Write what it does in one line first." };
+  try {
+    await builtAgent(agentId);
+    const versions = await listSpecVersions(agentId);
+    const live = versions.find((v) => v.active) ?? null;
+    const draft = draftOf(versions);
+    const liveNeeds = !!live && live.spec.mandate !== text, draftNeeds = !!draft && draft.spec.mandate !== text;
+    if (!liveNeeds && !draftNeeds) return { ok: false, text: "Nothing changed." };
+    if ([live, draft].some((v) => v && v.problems.length)) return { ok: false, text: "Not saved: this agent’s version asks for something code no longer offers. Change it in How it works first." };
+    let liveV: number | null = null, draftV: number | null = null;
+    if (live && liveNeeds) {
+      const next = { ...live.spec, mandate: text };
+      if (!sameButSummary(live.spec, next)) return { ok: false, text: "Not saved: only the summary may change here." };
+      // the live version must still be the one read above (a Go live or Go back in another tab wins)
+      const still = (await loadSpec(agentId))?.version;
+      if (still !== live.version) return { ok: false, text: "Its live version just changed. Reload the page and try again." };
+      liveV = await saveSpecVersion(agentId, next, "Summary changed on the agent page", me.email);
+      await activateSpecVersion(agentId, liveV);
+    }
+    if (draft && (draftNeeds || liveV != null)) {
+      const starts = await versionStarts(agentId, draft.version).catch(() => null);
+      draftV = await saveSpecVersion(agentId, { ...draft.spec, mandate: text }, draft.note ?? "Summary changed on the agent page", draft.createdBy || me.email, (starts as object | null) ?? null);
+    }
+    revalidatePath("/", "layout");
+    await audit(me, "save_summary", agentId, { live: liveV, draft: draftV });
+    return { ok: true, text: draftV != null ? "Summary saved. The open draft has it too; try it again before Go live." : "Summary saved." };
   } catch (e) { return fail(e); }
 }
 

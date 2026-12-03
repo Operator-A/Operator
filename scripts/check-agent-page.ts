@@ -5,7 +5,7 @@
 // Run: npm run check:agent-page
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { AGENT_PARTS, MADE_AGENT_HREF, TRUST_WORDS, agentHref, draftWords, howSummary, playbookWords, readPart, spentToday, tiles, versionLine, weekCounts } from "../dashboard/agent-page-rules";
+import { AGENT_PARTS, MADE_AGENT_HREF, MAX_SUMMARY, TRUST_WORDS, agentHref, cadenceWords, draftWords, glance, howSummary, playbookWords, readPart, readSummary, sameButSummary, spentToday, tiles, versionLine, weekCounts, type GlanceInput } from "../dashboard/agent-page-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 
@@ -40,23 +40,72 @@ const wk = weekCounts([
 ], [{ at: "2026-12-01T14:05:00Z" }, { at: "2026-11-01T14:05:00Z" }], now);
 assert.deepEqual(wk, { runs: 2, drafts: 1 });
 
-// ---- the four numbers
-const t = tiles({ waiting: 2, next: "Tomorrow 8:00 AM", manual: false, week: { runs: 5, drafts: 7 }, spent: 0.21, budget: 1 });
-assert.deepEqual(t.map((x) => x.key), ["waiting", "next", "week", "spent"]);
-assert.deepEqual(t.map((x) => x.value), ["2 drafts", "Tomorrow 8:00 AM", "7 drafts made", "$0.21"]);
+// ---- the numbers under its name (its next run moved into How often, agent page summary slice 1)
+const t = tiles({ waiting: 2, week: { runs: 5, drafts: 7 }, spent: 0.21, budget: 1 });
+assert.deepEqual(t.map((x) => x.key), ["waiting", "week", "spent"]);
+assert.deepEqual(t.map((x) => x.value), ["2 drafts", "7 drafts made", "$0.21"]);
 assert.ok(t[0].warn && t[0].href === "#waiting", "drafts waiting is the yellow tile and jumps to them");
-assert.equal(t[3].small, "of $1");
-assert.equal(tiles({ waiting: 1, next: null, manual: false, week: { runs: 1, drafts: 0 }, spent: 0, budget: 0.5 })[0].value, "1 draft");
-const quiet = tiles({ waiting: 0, next: null, manual: true, week: { runs: 1, drafts: 0 }, spent: 0, budget: 0.5 });
+assert.equal(t[2].small, "of $1");
+assert.equal(tiles({ waiting: 1, week: { runs: 1, drafts: 0 }, spent: 0, budget: 0.5 })[0].value, "1 draft");
+const quiet = tiles({ waiting: 0, week: { runs: 1, drafts: 0 }, spent: 0, budget: 0.5 });
 assert.equal(quiet[0].value, "Nothing"); assert.ok(!quiet[0].warn && !quiet[0].href);
-assert.equal(quiet[1].value, "When you ask", "a manual agent has no next run");
-assert.equal(tiles({ waiting: 0, next: null, manual: false, week: { runs: 0, drafts: 0 }, spent: 0, budget: 1 })[1].value, "None planned");
-assert.equal(quiet[2].value, "1 run");
-assert.equal(quiet[3].small, "of $0.50");
+assert.equal(quiet[1].value, "1 run");
+assert.equal(quiet[2].small, "of $0.50");
 // a playbook waiting for approval (a pack's agent): the yellow tile names it and jumps to it, drafts or not
-const pb = tiles({ waiting: 0, playbook: true, next: null, manual: true, week: { runs: 0, drafts: 0 }, spent: 0, budget: 1 })[0];
+const pb = tiles({ waiting: 0, playbook: true, week: { runs: 0, drafts: 0 }, spent: 0, budget: 1 })[0];
 assert.ok(pb.value === "Its playbook" && pb.warn && pb.href === "#playbook" && !pb.small);
-assert.equal(tiles({ waiting: 2, playbook: true, next: null, manual: true, week: { runs: 0, drafts: 0 }, spent: 0, budget: 1 })[0].small, "and 2 drafts");
+assert.equal(tiles({ waiting: 2, playbook: true, week: { runs: 0, drafts: 0 }, spent: 0, budget: 1 })[0].small, "and 2 drafts");
+
+// ---- at a glance (agent page summary slice 1): how often, reads, can do, all from code
+assert.equal(cadenceWords([1], "07:45"), "Every Monday at 7:45 AM");
+assert.equal(cadenceWords([1, 2, 3, 4, 5], "08:00"), "Every weekday at 8:00 AM");
+assert.equal(cadenceWords([0, 1, 2, 3, 4, 5, 6], "00:15"), "Every day at 12:15 AM");
+assert.equal(cadenceWords([0, 6], "12:30"), "Every weekend day at 12:30 PM");
+assert.equal(cadenceWords([0, 1, 4], "18:00"), "Monday, Thursday and Sunday at 6:00 PM", "the week reads from Monday");
+const base: GlanceInput = { manual: false, days: [1], time: "07:45", next: "Dec 7, 7:45 AM", after: null, starts: null, reads: [], notionPages: [], readsFrom: [], can: [], saves: [], claude: null };
+const g1 = glance({ ...base,
+  reads: [
+    { label: "Cash balance", conn: "mercury", connName: "Mercury" }, { label: "Charges", conn: "mercury", connName: "Mercury" },
+    { label: "Goal progress", conn: "control_room", connName: "Control Room" }, { label: "Categories", conn: "mercury", connName: "Mercury" },
+    { label: "Burn rate and runway", conn: "math", connName: "Math done in code" },
+  ] });
+assert.deepEqual(g1.often, { value: "Every Monday at 7:45 AM", sub: "Also when you press Run now. Next: Dec 7." });
+assert.deepEqual(g1.reads.chips, [{ mark: "mercury", label: "Mercury · 3" }, { mark: "control_room", label: "Goal progress" }, { mark: "math", label: "Burn rate and runway" }], "one chip a connection, a lone tool by its own name");
+assert.equal(g1.reads.sub, "Mercury: cash balance, charges and categories.");
+assert.deepEqual(g1.can, { value: "Nothing outside OPERATOR", sub: "It only reports back to you here." });
+assert.equal(glance({ ...base, saves: ["Weekly notes (Notion)"] }).can.sub, "It saves its result to Weekly notes (Notion).");
+assert.deepEqual(glance({ ...base, reads: [] }).reads, { value: "Nothing yet", sub: "It works only from its job." });
+assert.deepEqual(glance({ ...base, notionPages: ["Roadmap", "Notes"] }).reads.chips, [{ mark: "notion", label: "Notion · 2" }]);
+assert.deepEqual(glance({ ...base, readsFrom: ["Harper: brief"] }).reads.chips, [{ mark: "agents", label: "Harper: brief" }]);
+const many = glance({ ...base, reads: ["A", "B", "C", "D", "E", "F"].map((l) => ({ label: l, conn: "shopify", connName: "Shopify" })) });
+assert.equal(many.reads.sub, "Shopify: a, b, c, d and 2 more.");
+// how often: no schedule, a chain, no next run
+assert.deepEqual(glance({ ...base, manual: true }).often, { value: "Only when you press Run now", sub: "It has no schedule." });
+assert.deepEqual(glance({ ...base, manual: true, after: "Harper" }).often, { value: "After Harper finishes", sub: "In a chain. Also when you press Run now." });
+assert.equal(glance({ ...base, next: null }).often.sub, "Also when you press Run now.");
+assert.deepEqual(glance({ ...base, manual: true, starts: { kind: "event", chain: "New order" } }).often, { value: "When a live event arrives", sub: "It starts the New order chain. Also when you press Run now." }, "a chain it opens on a live event is not 'no schedule'");
+assert.equal(glance({ ...base, manual: true, after: "Harper", starts: { kind: "button", chain: "X" } }).often.value, "After Harper finishes", "the agent before it wins");
+assert.equal(cadenceWords([], "09:00"), "No days picked");
+assert.equal(glance({ ...base, notionPages: ["Sales Pipeline", "Roadmap"] }).reads.sub, "Notion: Sales Pipeline and Roadmap.", "a page keeps its capitals");
+// can do: each action with its mark; how they go out, from the trust levels
+const can1 = glance({ ...base, can: [{ label: "Gmail draft", conn: "gmail", level: "draft" }, { label: "Order tags", conn: "shopify", level: "draft" }] }).can;
+assert.deepEqual(can1.chips, [{ mark: "gmail", label: "Gmail draft" }, { mark: "shopify", label: "Order tags" }]);
+assert.equal(can1.sub, "Asks you every time, on an approval card.");
+assert.equal(glance({ ...base, can: [{ label: "Order tags", conn: "shopify", level: "act_undo" }, { label: "Gmail draft", conn: "gmail", level: "draft" }] }).can.sub, "1 of 2 go ahead without asking first; the rest ask you every time.");
+assert.equal(glance({ ...base, can: [{ label: "Order tags", conn: "shopify", level: "act" }] }).can.sub, "Goes ahead without asking first: it earned your trust.");
+// an agent that runs in Claude: OPERATOR doesn't list the routine's connectors, and says so
+const cl = glance({ ...base, reads: [{ label: "Charges", conn: "mercury", connName: "Mercury" }], claude: { repo: null, maxOpen: 1 } });
+assert.deepEqual(cl.reads, { chips: [{ mark: "maker:claude", label: "Its Claude routine’s connectors" }], sub: "Set in Claude. OPERATOR doesn’t list them." });
+assert.deepEqual(cl.can, { value: "Proposals for you to approve", sub: "Anything outward goes through an approval card." });
+assert.equal(glance({ ...base, claude: { repo: "acme/site", maxOpen: 2 } }).can.value, "Opens up to 2 pull requests in acme/site");
+
+// ---- its one-line summary: one line, tidy, at most 200 characters
+assert.equal(MAX_SUMMARY, 200);
+assert.equal(readSummary("  Finds   cuts\nweekly. "), "Finds cuts weekly.");
+assert.equal(readSummary("x".repeat(300)).length, 200);
+assert.equal(readSummary(undefined), "");
+assert.ok(sameButSummary({ directive: "a", mandate: "x", tools: ["t"] }, { directive: "a", mandate: "y", tools: ["t"] }));
+assert.ok(!sameButSummary({ directive: "a", mandate: "x" }, { directive: "b", mandate: "x" }), "anything but the summary changing is refused");
 
 // ---- a playbook waiting for approval
 assert.equal(playbookWords({ name: "Rhea", steps: 3, first: true, enabled: false }),
@@ -91,6 +140,23 @@ assert.match(ui, /function Part\(/, "each part of How it works is one component 
 assert.match(loader, /select\("tool, level"\)\.eq\("agent_id", id\)/, "trust levels are read for this agent only");
 assert.match(loader, /return isLevel\(lv\) \? lv : "draft"/, "an action with no trust row asks every time");
 assert.match(loader, /\.eq\("status", "pending"\)/, "only drafts still waiting show as needing you");
+
+// ---- agent page summary slice 1: the summary is its own line, and the facts come from code
+assert.match(page, /summary: me\.role === "owner" \? saveSummary\.bind\(null, id\) : null/, "only the owner changes the summary, like every other save here");
+assert.ok(!/firstSentence|jobLine/.test(page + ui), "the line under its name is its summary, never a sentence cut from the job");
+assert.match(ui, /d\.spec\?\.mandate/, "the hero shows the stored summary");
+assert.match(ui, /d\.glance\.often[\s\S]*d\.glance\.reads[\s\S]*d\.glance\.can/, "How often, Reads and Can do, in that order");
+assert.match(loader, /glance: glance\(\{/, "the facts are worked out on the server from what the page already read");
+const acts = read("dashboard/actions.ts"), sum = acts.slice(acts.indexOf("export async function saveSummary"), acts.indexOf("/** Goes back to an earlier version"));
+assert.match(sum, /^export async function saveSummary\(agentId: string, raw: string\): Promise<ActionResult> \{\n  const \{ me, no \} = await asRole\("owner"\); if \(no\) return no;/, "the role is checked first");
+assert.match(sum, /if \(!sameButSummary\(live\.spec, next\)\) return/, "a summary save that changes anything else is refused before it goes live");
+assert.match(sum, /v\.problems\.length\)\) return/, "a version with problems is refused, as Go live and Go back do");
+assert.match(sum, /if \(still !== live\.version\) return/, "a Go live in another tab between the read and the save wins");
+assert.match(sum, /draft\.createdBy \|\| me\.email/, "the draft keeps its author");
+assert.ok(!/mandate/.test(read("core/claude-agents.ts")), "the summary never becomes a Claude routine's job");
+assert.match(loader, /liveSpec = b\?\.active\?\.spec/, "the glance shows what runs now, not an open draft");
+assert.match(sum, /\{ \.\.\.live\.spec, mandate: text \}/, "only the summary changes on the live version");
+assert.match(sum, /\{ \.\.\.draft\.spec, mandate: text \}/, "an open draft keeps its changes and stays the draft");
 
 // ---- old links land on it, and the drawer is gone
 for (const f of ["app/(room)/dept/[id]/page.tsx", "app/(room)/page.tsx"]) {

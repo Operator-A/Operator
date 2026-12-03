@@ -2047,7 +2047,19 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .apg-menu { position: absolute; right: 0; top: 46px; z-index: 30; min-width: 230px; padding: 6px; border-radius: 14px; background: var(--card); border: 1px solid var(--bd); box-shadow: var(--gsh); display: flex; flex-direction: column; gap: 2px; animation: dpPop .25s both; }
 .apg-menu a, .apg-menu button { display: block; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 10px; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; text-decoration: none; }
 .apg-menu a:hover, .apg-menu button:hover { background: var(--soft); }
-.apg-tiles { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+/* at a glance (agent page summary slice 1): how often, reads, can do */
+.apg-nosum { color: var(--mut) !important; }
+.apg-nosum .lnk { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--acc-ink); cursor: pointer; }
+.apg-glance { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--bd); border-radius: 18px; background: color-mix(in srgb, var(--card) 75%, transparent); }
+.apg-fact { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.apg-fact + .apg-fact { border-left: 1px solid var(--bd); }
+.apg-fact .t { font-size: 12px; font-weight: 700; color: var(--mut); display: flex; align-items: center; gap: 6px; }
+.apg-fact b { font-size: 16px; letter-spacing: -.01em; }
+.apg-fact .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.apg-fact .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: var(--soft); font-size: 13px; font-weight: 600; min-width: 0; }
+.apg-fact .chip:has(.chip-mk) { padding-left: 4px; }
+.apg-fact .s { font-size: 13px; color: var(--mut); line-height: 1.4; }
+.apg-tiles { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .apg-tile { background: var(--soft); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; min-width: 0; }
 a.apg-tile:hover { text-decoration: none; }
 .apg-tile span { font-size: 12px; font-weight: 700; color: var(--mut); }
@@ -2174,7 +2186,14 @@ a.apg-tile:hover { text-decoration: none; }
   .apg-tile { border-radius: 14px; padding: 10px 12px; }
   .apg-tile span { font-size: 11.5px; }
   .apg-tile b { font-size: 18px; }
-  .apg-tile.k-week, .apg-tile.k-spent { display: none; }
+  .apg-tile.k-spent { display: none; }
+  .apg-glance { grid-template-columns: minmax(0, 1fr); border-radius: 16px; }
+  .apg-fact { display: grid; grid-template-columns: 66px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; padding: 11px 12px; }
+  .apg-fact + .apg-fact { border-left: 0; border-top: 1px solid var(--bd); }
+  .apg-fact .t { grid-row: 1 / span 3; align-self: start; padding-top: 2px; }
+  .apg-fact .t svg { display: none; }
+  .apg-fact b { font-size: 14px; }
+  .apg-fact > :not(.t) { grid-column: 2; }
   .apg-tile b { white-space: normal; line-height: 1.2; }
   .apg-run1-h > span { display: none; }
   .apg-line-i:nth-child(n+2) { display: none; }
