@@ -11,14 +11,15 @@ import { interviewHistory, INTERVIEW_MISSING } from "@/core/brand-interview";
 import { setupState } from "@/core/setup";
 import { claudeState } from "@/dashboard/claude";
 import { claudeReady } from "@/core/claude-choice-rules";
-import { brandCards, brandEditHref, brandHref, cardLinesFor, checkSection, draftsOf, isSectionId, keptOf, sectionOf, type SectionId } from "@/core/brand-rules";
+import { brandCards, brandEditHref, cardLinesFor, checkSection, draftsOf, isSectionId, keptOf, sectionOf, sectionPrompt, type SectionId } from "@/core/brand-rules";
 import { INTERVIEW_CAP_USD, railOf, stepOf } from "@/core/brand-interview-rules";
-import { brandWalkHref, minutesFor, walkNext, walkSteps } from "@/core/brand-onboarding-rules";
+import { brandWalkHref, minutesFor, walkNext, walkSteps, type BrandWay } from "@/core/brand-onboarding-rules";
 import { companyHref } from "@/dashboard/company-rules";
 import { setupToCompany } from "@/dashboard/setupActions";
 import { ActionButton } from "@/dashboard/components/client";
 import { BrandInterview, type DraftCard, type Line } from "@/dashboard/components/brandInterview";
-import { WalkKeep } from "@/dashboard/components/brandWalk";
+import { OwnPaste, WalkKeep } from "@/dashboard/components/brandWalk";
+import { CopyPrompt } from "@/dashboard/components/brandClient";
 
 // The walk on OPERATOR (brand book onboarding slice 2, decided 2026-12-03), ported from the approved mockup's "Do it
 // here: the walk": the sections as a stepper, this section's interview in the middle, its questions and the waiting
@@ -27,8 +28,9 @@ import { WalkKeep } from "@/dashboard/components/brandWalk";
 
 const CHECK = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>;
 
-export default async function BrandWalkPage({ params }: { params: Promise<{ section: string }> }) {
-  const { section } = await params;
+export default async function BrandWalkPage({ params, searchParams }: { params: Promise<{ section: string }>; searchParams: Promise<{ way?: string }> }) {
+  const [{ section }, sp] = await Promise.all([params, searchParams]);
+  const way: BrandWay = sp.way === "own" ? "own" : "here";
   if (!isSectionId(section)) notFound();
   const id: SectionId = section;
   const s = sectionOf(id);
@@ -43,7 +45,7 @@ export default async function BrandWalkPage({ params }: { params: Promise<{ sect
   const cards = brandCards(kept, drafts);
   const steps = walkSteps(cards, id);
   const nextId = walkNext(kept, drafts, id);
-  const next = nextId ? { href: brandWalkHref(nextId), title: sectionOf(nextId).title } : null;
+  const next = nextId ? { href: brandWalkHref(nextId, way), title: sectionOf(nextId).title } : null;
   const owner = atLeast(me.role, "owner"), approver = atLeast(me.role, "approver");
   const inSetup = setup.wrapUp;
   const byId = new Map(versions.map((v) => [v.id, v]));
@@ -60,45 +62,65 @@ export default async function BrandWalkPage({ params }: { params: Promise<{ sect
   const rail = railOf(id, step);
   const av = name.slice(0, 2).toUpperCase();
   const later = companyHref("brand");
+  const prompt = sectionPrompt(id, kept, biz.name);
   const finish = inSetup && approver && !next ? setupToCompany : undefined;
   const pct = Math.round((steps.filter((x) => x.state === "kept").length / steps.length) * 100);
   return (
     <div className="dp bw">
       <div className="bw-top">
         <span className="bw-where">{inSetup ? "Brand book · 4 of 4" : `Brand book · ${biz.name}`}</span>
-        <Link href={brandHref(id)} className="bw-a">Use your own AI instead</Link>
+        <Link href={brandWalkHref(id, way === "own" ? "here" : "own")} className="bw-a">{way === "own" ? "Do it here instead" : "Use your own AI instead"}</Link>
         {inSetup && approver ? <ActionButton className="bw-a mute" action={setupToCompany} follow>Finish later</ActionButton> : <Link href={later} className="bw-a mute">Finish later</Link>}
       </div>
       <div className="bw-line" aria-hidden="true"><i style={{ width: `${Math.max(pct, 4)}%` }} /></div>
       <nav className="bw-steps" aria-label="Brand book sections">
         {steps.map((x) => x.state === "now"
           ? <span key={x.id} className="bw-step now" aria-current="step">{x.n} {x.title}</span>
-          : <Link key={x.id} href={sectionOf(x.id).interview ? brandWalkHref(x.id) : brandEditHref(x.id)} className={`bw-step ${x.state}`}>{x.state === "kept" && CHECK}{x.n} {x.title}{x.state === "draft" ? " · draft" : ""}</Link>)}
+          : <Link key={x.id} href={sectionOf(x.id).interview ? brandWalkHref(x.id, way) : brandEditHref(x.id)} className={`bw-step ${x.state}`}>{x.state === "kept" && CHECK}{x.n} {x.title}{x.state === "draft" ? " · draft" : ""}</Link>)}
       </nav>
-      <div className="bw-body">
-        <section className="bw-main">
-          <div className="bw-h"><h1>{s.title}</h1><span>Question {Math.min(Math.max(step, 1), s.questions.length)} of {s.questions.length} · about {minutesFor(id)} minutes</span></div>
-          {history == null && <div className="bb-panel bb-note">{INTERVIEW_MISSING}</div>}
-          {!agentId && <div className="bb-panel bb-note">Nobody holds the company seat, so there&apos;s no one to interview you. Put an agent in it on Company › Departments, or fill this section in by hand with <Link href={brandEditHref(id)}>Edit</Link>.</div>}
-          {claude && !claudeReady(claude) && <div className="bb-panel bb-note">Your agents need Claude to think with before {name} can interview you. Choose how on <Link href="/connections#claude">Connections › Claude</Link>, then come back.</div>}
-          <div className="bbi bw-chat"><BrandInterview section={id} lines={lines} av={av} agentName={name} first={s.questions[0]} owner={owner} editHref={brandEditHref(id)} canTalk={approver && !!agentId} next={next ?? { href: later, title: "", finish }} /></div>
-        </section>
-        <aside className="bw-rail" aria-label="About this section">
-          <div className="bw-panel">
-            <span className="bw-lab">The questions</span>
-            <ol className="bw-qs">{rail.map((q, i) => <li key={i} className={q.state}>{q.q}</li>)}</ol>
-          </div>
-          <div className="bw-panel solid">
-            <span className="bw-lab">{waiting ? "The draft is ready" : "When the draft is ready"}</span>
-            {waiting
-              ? <ul className="bbi-lines">{waiting.lines.map((x, i) => <li key={i}>{x}</li>)}</ul>
-              : <p className="bw-p">{name} drafts the section here. You read it, then <b>Keep and continue</b>{next ? ` to ${next.title}` : ""}, or Edit first, or keep talking.</p>}
-            <WalkKeep draftId={waiting && waiting.state === "draft" && id !== "story" ? waiting.id : null} owner={owner} next={next?.href ?? later} editHref={brandEditHref(id)} finish={finish} />
-            {id === "story" && waiting && <span className="bw-p">Pick your line on the card in the conversation.</span>}
-          </div>
-          <p className="bw-note">{inSetup ? "Free during setup. " : ""}Each message is a short run of {name}, at most ${INTERVIEW_CAP_USD.toFixed(2)}. Only what you keep reaches your agents.</p>
-        </aside>
-      </div>
+      {way === "own" ? (
+        <div className="bw-body">
+          <section className="bw-main">
+            <div className="bw-h"><h1>{s.title}</h1><span>{s.questions.length} questions · about {minutesFor(id)} minutes with your AI</span></div>
+            <div className="bw-n"><i className="on">1</i>Copy this prompt into ChatGPT, Claude or any chat</div>
+            <div className="bw-prompt">
+              <pre>{prompt}</pre>
+              <CopyPrompt cls="bw-copy" label="Copy the whole prompt" text={prompt} />
+            </div>
+            <p className="bw-note">Later sections carry the parts you&apos;ve already kept, so your AI doesn&apos;t ask again. Is your Claude connected to OPERATOR? It can save the draft itself (draft_brand), and it shows up here.</p>
+          </section>
+          <aside className="bw-rail own" aria-label="Bring the answer back">
+            <div className="bw-n"><i>2</i>Answer its questions there</div>
+            <div className="bw-n"><i>3</i>Paste its last reply here</div>
+            <OwnPaste section={id} title={s.title} owner={owner} approver={approver} waiting={waiting && waiting.state === "draft" ? { id: waiting.id, lines: waiting.lines } : null} next={next?.href ?? later} editHref={brandEditHref(id)} finish={finish} />
+          </aside>
+        </div>
+      ) : (
+        <div className="bw-body">
+          <section className="bw-main">
+            <div className="bw-h"><h1>{s.title}</h1><span>Question {Math.min(Math.max(step, 1), s.questions.length)} of {s.questions.length} · about {minutesFor(id)} minutes</span></div>
+            {history == null && <div className="bb-panel bb-note">{INTERVIEW_MISSING}</div>}
+            {!agentId && <div className="bb-panel bb-note">Nobody holds the company seat, so there&apos;s no one to interview you. Put an agent in it on Company › Departments, or fill this section in by hand with <Link href={brandEditHref(id)}>Edit</Link>.</div>}
+            {claude && !claudeReady(claude) && <div className="bb-panel bb-note">Your agents need Claude to think with before {name} can interview you. Choose how on <Link href="/connections#claude">Connections › Claude</Link>, then come back.</div>}
+            <div className="bbi bw-chat"><BrandInterview section={id} lines={lines} av={av} agentName={name} first={s.questions[0]} owner={owner} editHref={brandEditHref(id)} canTalk={approver && !!agentId} next={next ?? { href: later, title: "", finish }} /></div>
+          </section>
+          <aside className="bw-rail" aria-label="About this section">
+            <div className="bw-panel">
+              <span className="bw-lab">The questions</span>
+              <ol className="bw-qs">{rail.map((q, i) => <li key={i} className={q.state}>{q.q}</li>)}</ol>
+            </div>
+            <div className="bw-panel solid">
+              <span className="bw-lab">{waiting ? "The draft is ready" : "When the draft is ready"}</span>
+              {waiting
+                ? <ul className="bbi-lines">{waiting.lines.map((x, i) => <li key={i}>{x}</li>)}</ul>
+                : <p className="bw-p">{name} drafts the section here. You read it, then <b>Keep and continue</b>{next ? ` to ${next.title}` : ""}, or Edit first, or keep talking.</p>}
+              <WalkKeep draftId={waiting && waiting.state === "draft" && id !== "story" ? waiting.id : null} owner={owner} next={next?.href ?? later} editHref={brandEditHref(id)} finish={finish} />
+              {id === "story" && waiting && <span className="bw-p">Pick your line on the card in the conversation.</span>}
+            </div>
+            <p className="bw-note">{inSetup ? "Free during setup. " : ""}Each message is a short run of {name}, at most ${INTERVIEW_CAP_USD.toFixed(2)}. Only what you keep reaches your agents.</p>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

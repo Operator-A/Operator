@@ -219,7 +219,7 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
     assert.match(acts, new RegExp(`export async function ${fn}\\([^)]*\\)[^\\n]*\\{\\n  const \\{[^}]*\\} = await asRole\\("approver"\\)`), `${fn} checks the role first`);
   }
   assert.match(acts, /export async function setupToBrand[\s\S]{0,300}\.wrapUp\) return[\s\S]{0,80}setStage\("brand"\)/, "Brand book only after the picks are installed");
-  assert.match(acts, /export async function setupBrandStart[\s\S]{0,400}isBrandWay\(way\)[\s\S]{0,200}way === "own" \? endWrapUp\(\)/, "Start checks the way; own AI ends setup, the walk keeps it open");
+  assert.match(acts, /export async function setupBrandStart[\s\S]{0,400}isBrandWay\(way\)[\s\S]{0,200}walkNext\(/, "Start checks the way, then opens the walk (setup stays open until Finish later or the last keep)");
   for (const fn of ["setupGo", "setupWelcome", "setupShopifyConnect", "setupSnapshot", "setupPickTasks", "setupAskTask"]) {
     assert.match(acts, new RegExp(`export async function ${fn}\\([^)]*\\)[^\\n]*\\{\\n  const \\{[^}]*\\} = await asRole\\("owner"\\)`), `${fn} is the owner's, checked first`);
   }

@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  CARD_MAX, FACTS_LINE, FIRE_LINE, SECTIONS, SECTION_IDS, brandCard, brandCards, brandEditHref, brandHref, cardLinesFor, changedFields, checkSection, copyPrompt,
+  CARD_MAX, FACTS_LINE, FIRE_LINE, SECTIONS, SECTION_IDS, brandCard, brandCards, brandEditHref, brandHref, cardLinesFor, changedFields, checkSection, pasteTemplate, sectionPrompt,
   draftsOf, keptOf, keptRowsOf, nextUp, nextVersion, opensFor, preview, sectionText, shapeFor, waitsOn,
   type BrandRow, type SectionId,
   WORDS_CUT, wordsOf,
@@ -21,7 +21,7 @@ import {
 import { fireNote } from "../core/routine-rules";
 import {
   FLOOR_OUT_PER_TOKEN, INTERVIEW_CAP_USD, INTERVIEW_FLOOR_MODEL, cleanPaste, interviewDirective, interviewEffort, interviewModel, interviewPrompt,
-  railOf, readDraft, readStep, splitNotice, stepOf, storyChoices, withLine,
+  MAX_REPLY, railOf, readDraft, readPasted, readStep, splitNotice, stepOf, storyChoices, withLine,
 } from "../core/brand-interview-rules";
 
 import { BRAND_WAYS, TALK_SECTIONS, bookMinutes, brandDue, brandWalkHref, dueLine, isBrandWay, minutesFor, startFor, talkRange, walkNext, walkSteps } from "../core/brand-onboarding-rules";
@@ -190,10 +190,10 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   assert.deepEqual(changedFields("why", null, whyFields).length > 0, true, "a first version changes every filled field");
   assert.deepEqual(changedFields("why", whyFields, whyFields), [], "the same fields change nothing");
   assert.ok(cardLinesFor("why", whyFields).join("\n").length > 0 && brandCard({ why: whyFields }).includes(cardLinesFor("why", whyFields)[0]), "What every agent reads matches the card");
-  // Copy a prompt carries kept sections only, never a draft
-  const p = copyPrompt("who", 0, { why: whyFields }, "Example Co");
+  // the whole-section prompt (onboarding slice 3) carries kept sections only, never a draft
+  const p = sectionPrompt("who", { why: whyFields }, "Example Co");
   assert.match(p, /We do X for Y/, "the kept section it builds on is in the prompt");
-  assert.doesNotMatch(copyPrompt("who", 0, {}, "Example Co"), /We do X for Y/, "nothing kept, nothing carried");
+  assert.doesNotMatch(sectionPrompt("who", {}, "Example Co"), /We do X for Y/, "nothing kept, nothing carried");
   const rows: BrandRow[] = [
     { id: "a", section: "why", version: 1, state: "kept", fields: whyFields, source: "edit", made_by: "x", kept_at: "2026-12-01T00:00:00Z", created_at: "2026-12-01T00:00:00Z" },
   ];
@@ -322,7 +322,7 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   assert.deepEqual([...BRAND_WAYS], ["here", "own"]);
   assert.ok(isBrandWay("own") && !isBrandWay("chat") && !isBrandWay(undefined));
   assert.equal(startFor("why", "here"), "/brand/walk/why", "Do it here opens the walk");
-  assert.equal(startFor("why", "own"), "/brand/why", "own AI opens the section page with its prompt");
+  assert.equal(startFor("why", "own"), "/brand/walk/why?way=own", "own AI opens the walk with the whole prompt");
   assert.equal(startFor("look", "here"), brandEditHref("look"), "How you look is a form either way");
 
   const now = "2026-12-03T10:00:00Z";
@@ -356,6 +356,59 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   assert.doesNotMatch(step, /router\.refresh/, "no second render (docs/speed.md)");
 }
 
+// --- Use your own AI (brand book onboarding slice 3): the whole-section prompt and the paste reader ---
+{
+  const why2 = { mission: "We do X for Y so they can Z.", vision: "A world where Z is easy.", values: ["Simple wins: plain words."] };
+  for (const s of SECTIONS.filter((x) => x.interview)) {
+    const pr = sectionPrompt(s.id, {}, "Example Co");
+    s.questions.forEach((q, i) => assert.ok(pr.includes(`${i + 1}. ${q}`), `${s.id}: question ${i + 1} is in the prompt, in order`));
+    assert.match(pr, /Example Co/, "names the business");
+    assert.match(pr, /Ask one question at a time/, "says how to interview");
+    assert.match(pr, /real example/, "pushes for real examples");
+    assert.ok(pr.includes("```json\n" + pasteTemplate(s.id) + "\n```"), `${s.id}: ends with its block`);
+    const tpl = JSON.parse(pasteTemplate(s.id)) as Record<string, unknown>;
+    assert.equal(tpl.section, s.id);
+    for (const f of s.fields) assert.ok(f.key in tpl, `${s.id}: the block names ${f.key}`);
+  }
+  assert.match(sectionPrompt("story", {}, "X"), /offer 5 to 10 short lines/, "the story prompt asks for lines to pick from");
+  assert.doesNotMatch(sectionPrompt("why", {}, "X"), /What I've already decided/, "Why you exist builds on nothing");
+  // the reader takes only the last JSON block, fenced or bare
+  const fenced = `Here's your section.\n\nMission: ...\n\n\`\`\`json\n${JSON.stringify({ section: "why", ...why2 })}\n\`\`\``;
+  const r1 = readPasted("why", fenced);
+  assert.ok("fields" in r1 && r1.fields.mission === why2.mission, "a fenced block at the end");
+  const r2 = readPasted("why", `Done! ${JSON.stringify(why2)}`);
+  assert.ok("fields" in r2, "a bare block without a fence or section field");
+  const two = `\`\`\`json\n${JSON.stringify({ ...why2, mission: "first" })}\n\`\`\`\nchanged it:\n\`\`\`json\n${JSON.stringify({ ...why2, mission: "second" })}\n\`\`\``;
+  const r3 = readPasted("why", two);
+  assert.ok("fields" in r3 && r3.fields.mission === "second", "the last block wins");
+  // refusals
+  assert.match(JSON.stringify(readPasted("why", "")), /Paste your AI's last reply/);
+  assert.match(JSON.stringify(readPasted("why", "no block here at all")), /no block to read/);
+  assert.match(JSON.stringify(readPasted("why", "```json\n{ mission: oops }\n```")), /isn't valid JSON/);
+  assert.match(JSON.stringify(readPasted("why", JSON.stringify({ section: "who", ...why2 }))), /another section/, "one section at a time");
+  assert.match(JSON.stringify(readPasted("why", JSON.stringify({ ...why2, mission: "See https://example.com" }))), /links/i, "links refused");
+  assert.match(JSON.stringify(readPasted("why", JSON.stringify({ ...why2, mission: "m".repeat(301) }))), /at most 300/, "over a cap");
+  assert.match(JSON.stringify(readPasted("why", JSON.stringify({ vision: "v", values: ["a"] }))), /Mission is missing/, "wrong shape");
+  assert.match(JSON.stringify(readPasted("why", "x".repeat(MAX_REPLY + 1))), /too long/);
+  assert.match(JSON.stringify(readPasted("story", JSON.stringify({ line: "Small gifts, on time", why: "fits" }))), /5 to 10 lines/, "the story needs lines to pick from");
+  assert.match(JSON.stringify(readPasted("why", '```json\n["a"]\n```')), /one section's fields|no block/, "an array isn't a section");
+
+  // the wiring: own AI starts in the walk; the paste is an approver's draft, never a keep; the prompt replaces Copy a prompt
+  assert.equal(startFor("who", "own"), "/brand/walk/who?way=own", "own AI opens the walk with the prompt");
+  assert.equal(brandWalkHref("who", "own"), "/brand/walk/who?way=own");
+  const acts = read("dashboard/brandActions.ts");
+  assert.match(acts, /export async function pasteBrand[\s\S]{0,400}asRole\("approver"\)[\s\S]{0,300}readPasted\(section, raw\)[\s\S]{0,200}saveDraft\(/, "an approver's paste is read in code, then saved as a draft");
+  assert.doesNotMatch(acts.slice(acts.indexOf("export async function pasteBrand"), acts.indexOf("/** Keeps a draft")), /keepDraft|interviewTurn|withRun/, "a paste never keeps a draft or calls a model");
+  const walk = read("app/(room)/brand/walk/[section]/page.tsx");
+  assert.match(walk, /<pre>\{prompt\}<\/pre>/, "the whole prompt is shown in full");
+  assert.match(walk, /const prompt = sectionPrompt\(id, kept, biz\.name\)/, "built from kept sections");
+  assert.match(walk, /<OwnPaste /);
+  for (const f of ["app/(room)/brand/[section]/page.tsx", "app/(room)/brand/interview/[section]/page.tsx"]) {
+    assert.doesNotMatch(read(f), /copyPrompt/, `${f}: per-question prompts are gone`);
+    assert.match(read(f), /sectionPrompt\(id, kept, biz\.name\)/, `${f}: copies the whole-section prompt`);
+  }
+}
+
 // --- the walk on OPERATOR (brand book onboarding slice 2) ---
 {
   const now = "2026-12-03T10:00:00Z";
@@ -383,8 +436,8 @@ assert.match(read("docs/brand-book.md"), /brand card/);
 
   // the wiring: setup's Start keeps setup open for the walk (free) and ends it for own AI; Keep and continue moves on
   const acts = read("dashboard/setupActions.ts");
-  assert.match(acts, /way === "own" \? endWrapUp\(\) : Promise\.resolve\(\)/, "only own AI ends setup at Start");
-  assert.match(acts, /way === "here" \? walkNext\(book\.kept, book\.drafts, null\)/, "Do it here opens the walk at the first open section");
+  assert.doesNotMatch(acts.slice(acts.indexOf("export async function setupBrandStart"), acts.indexOf("export async function setupToCompany")), /endWrapUp/, "Start keeps setup open, either way");
+  assert.match(acts, /brandWalkHref\(next, way\)/, "Start opens the walk at the first open section, for its way");
   const walk = read("app/(room)/brand/walk/[section]/page.tsx");
   assert.match(walk, /const \[me, biz, org, rows, versions, history, setup, claude\] = await Promise\.all\(/, "the walk reads in one round");
   assert.match(walk, /walkNext\(kept, drafts, id\)/, "Keep and continue goes to the next open section");

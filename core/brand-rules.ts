@@ -418,22 +418,53 @@ export function cardLinesFor(id: SectionId, f: Fields): string[] {
   return c ? c.split("\n").slice(1) : [];
 }
 
+/** One field of a section as it should come back from the founder's own AI, for the JSON block in sectionPrompt. */
+function templateOf(f: Field): unknown {
+  const opt = f.optional ? ", optional" : "";
+  switch (f.kind) {
+    case "text": return `text, up to ${f.max} characters${opt}`;
+    case "list": return [`${f.min ?? 1} to ${f.maxItems} lines, each up to ${f.max} characters${opt}`];
+    case "color": return `one hex color like #1A2B3C${opt}`;
+    case "colors": return [`up to ${f.maxItems} hex colors like #1A2B3C${opt}`];
+    case "group": return [{ ...Object.fromEntries(f.fields.map((x) => [x.key, templateOf(x)])), _: `${f.min} to ${f.maxItems} of these${opt}` }];
+  }
+}
+
+/** The JSON block the founder's own AI ends with: the section's id and every field of its shape, with its caps in words. */
+export function pasteTemplate(id: SectionId): string {
+  return JSON.stringify({ section: id, ...Object.fromEntries(sectionOf(id).fields.map((f) => [f.key, templateOf(f)])) }, null, 2);
+}
+
 /**
- * The prompt Copy prompt puts on the clipboard, for the founder's own AI. Built in code from a template per
- * question with the kept sections it builds on as context, and an instruction to interview the founder rather
- * than answer for them. Kept sections only; OPERATOR sends it nowhere.
+ * The whole-section prompt for the founder's own AI (brand book onboarding slice 3, decided 2026-12-03): the business,
+ * the section's questions in order, how to interview (one at a time, a real example when vague), the kept sections it
+ * builds on as context, and to end with the section as a JSON block in its shape, which the walk's paste box reads.
+ * Built in code from the section and kept text only; never a draft.
  */
-export function copyPrompt(id: SectionId, q: number, kept: Kept, bizName: string): string {
+export function sectionPrompt(id: SectionId, kept: Kept, bizName: string): string {
   const s = sectionOf(id);
-  const question = s.questions[Math.max(0, Math.min(s.questions.length - 1, q))];
   const context = s.buildsOn.filter((b) => kept[b]).map((b) => `## ${sectionOf(b).title}\n${sectionText(b, kept[b]!)}`);
   return [
-    `I'm building the brand book for my business, ${clip(flat(bizName), 120)}. Help me with one part of the section "${s.title}" (${s.sub.toLowerCase()}).`,
+    `I'm building the brand book for my business, ${clip(flat(bizName), 120)}. Interview me for one section: "${s.title}" (${s.sub.toLowerCase()}).`,
     "",
-    `The question: ${question}.`,
+    "Cover these questions, in this order:",
+    ...s.questions.map((q, i) => `${i + 1}. ${q}`),
     "",
-    "Interview me. Ask one question at a time, push for a real example when my answer is vague or generic, and tell me in a line when two of my answers connect or contradict. Don't answer for me or invent facts about my business. When we're done, write my answer in two or three plain sentences in my own words.",
+    "How to interview me:",
+    "- Ask one question at a time, in order. Skip one I've already answered.",
+    "- When my answer is vague or generic, ask for a real example (the last customer, the last thing I wrote, a moment it happened) before moving on.",
+    "- When two of my answers connect or contradict, say so in one line.",
+    "- Don't answer for me, and don't invent facts about my business, products or customers.",
+    "- Short plain sentences. No flattery.",
+    ...(id === "story" ? ["- At the end, offer 5 to 10 short lines (3 to 5 words each) and let me pick one as the line; the rest go in options."] : []),
     ...(context.length ? ["", "What I've already decided (use it as context; don't ask me again):", "", ...context] : []),
+    "",
+    "When we're done, write the section in my own words, then end your reply with this block exactly, filled in, so I can paste it back into OPERATOR:",
+    "",
+    "```json",
+    pasteTemplate(id),
+    "```",
+    "No links in any field. Leave out an optional field you have nothing for.",
   ].join("\n");
 }
 

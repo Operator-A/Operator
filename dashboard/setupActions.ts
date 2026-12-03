@@ -16,7 +16,6 @@ import { shopifyConnectInput } from "@/core/shopify-rules";
 import { saveMcpKey } from "@/integrations/mcp";
 import { hasSnapshot } from "@/core/snapshot-rules";
 import { loadBook } from "@/core/brand";
-import { brandCards, brandHref, nextUp } from "@/core/brand-rules";
 import { brandWalkHref, isBrandWay, walkNext } from "@/core/brand-onboarding-rules";
 import { companyHref } from "@/dashboard/company-rules";
 import { asRole, getHealth } from "./data";
@@ -155,21 +154,17 @@ export async function setupToBrand(): Promise<ActionResult> {
 }
 
 /**
- * The brand book step's Start (brand book onboarding slices 1 and 2). Do it here opens the walk at the next open
- * section and keeps setup open, so the interview stays free until Finish later or the walk's end. Use your own AI ends
- * setup (as Go to your Company page does) and opens the section's page with its prompt. With nothing left to do, it
- * goes to Company > Brand.
+ * The brand book step's Start (brand book onboarding slices 1 to 3): opens the walk at the next open section, with the
+ * interview (here) or the whole prompt to copy (own), and keeps setup open, so the interview stays free until Finish
+ * later or the walk's last keep. With nothing left to do, it goes to Company > Brand.
  */
 export async function setupBrandStart(way: string): Promise<ActionResult & { href?: string }> {
   const { no } = await asRole("approver"); if (no) return no;
   if (!isBrandWay(way)) return { ok: false, text: "Pick how you'd like to build it." };
   try {
-    const [book] = await Promise.all([loadBook(), way === "own" ? endWrapUp() : Promise.resolve()]);
-    const cards = brandCards(book.kept, book.drafts);
-    const next = way === "here" ? walkNext(book.kept, book.drafts, null) : nextUp(cards)?.id ?? null;
-    revalidatePath("/", "layout");
-    const href = !next ? companyHref("brand") : way === "here" ? brandWalkHref(next) : brandHref(next);
-    return { ok: true, href, text: "" };
+    const book = await loadBook();
+    const next = walkNext(book.kept, book.drafts, null);
+    return { ok: true, href: next ? brandWalkHref(next, way) : companyHref("brand"), text: "" };
   } catch (e) { return fail(e); }
 }
 

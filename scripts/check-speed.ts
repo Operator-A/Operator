@@ -22,6 +22,8 @@ const READ_ONLY = new Set([
   "dashboard/setupCheckActions.ts:startSetupCheck", "dashboard/setupCheckActions.ts:setupCheckState", "dashboard/setupCheckActions.ts:fixFinding",
   // a task coming soon, asked for in setup: a line on the build list, nothing on screen changes but the button's note
   "dashboard/setupActions.ts:setupAskTask",
+  // the brand book step's Start (brand book onboarding slice 3): reads the book and returns where the walk opens; setup stays open, nothing changes
+  "dashboard/setupActions.ts:setupBrandStart",
   "dashboard/packActions.ts:askTask",
 ]);
 
