@@ -5,7 +5,7 @@
 // Run: npm run check:agent-page
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { AGENT_PARTS, MADE_AGENT_HREF, MAX_SUMMARY, TRUST_WORDS, agentHref, cadenceWords, draftWords, glance, howSummary, playbookWords, readPart, readSummary, spentToday, tiles, versionLine, weekCounts, type GlanceInput } from "../dashboard/agent-page-rules";
+import { AGENT_PARTS, MADE_AGENT_HREF, MAX_SUMMARY, TRUST_WORDS, agentHref, cadenceWords, draftWords, glance, howSummary, playbookWords, readPart, readSummary, sameButSummary, spentToday, tiles, versionLine, weekCounts, type GlanceInput } from "../dashboard/agent-page-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 
@@ -62,7 +62,7 @@ assert.equal(cadenceWords([1, 2, 3, 4, 5], "08:00"), "Every weekday at 8:00 AM")
 assert.equal(cadenceWords([0, 1, 2, 3, 4, 5, 6], "00:15"), "Every day at 12:15 AM");
 assert.equal(cadenceWords([0, 6], "12:30"), "Every weekend day at 12:30 PM");
 assert.equal(cadenceWords([0, 1, 4], "18:00"), "Monday, Thursday and Sunday at 6:00 PM", "the week reads from Monday");
-const base: GlanceInput = { manual: false, days: [1], time: "07:45", next: "Dec 7, 7:45 AM", after: null, reads: [], notionPages: [], readsFrom: [], can: [], saves: [], claude: null };
+const base: GlanceInput = { manual: false, days: [1], time: "07:45", next: "Dec 7, 7:45 AM", after: null, starts: null, reads: [], notionPages: [], readsFrom: [], can: [], saves: [], claude: null };
 const g1 = glance({ ...base,
   reads: [
     { label: "Cash balance", conn: "mercury", connName: "Mercury" }, { label: "Charges", conn: "mercury", connName: "Mercury" },
@@ -83,6 +83,10 @@ assert.equal(many.reads.sub, "Shopify: a, b, c, d and 2 more.");
 assert.deepEqual(glance({ ...base, manual: true }).often, { value: "Only when you press Run now", sub: "It has no schedule." });
 assert.deepEqual(glance({ ...base, manual: true, after: "Harper" }).often, { value: "After Harper finishes", sub: "In a chain. Also when you press Run now." });
 assert.equal(glance({ ...base, next: null }).often.sub, "Also when you press Run now.");
+assert.deepEqual(glance({ ...base, manual: true, starts: { kind: "event", chain: "New order" } }).often, { value: "When a live event arrives", sub: "It starts the New order chain. Also when you press Run now." }, "a chain it opens on a live event is not 'no schedule'");
+assert.equal(glance({ ...base, manual: true, after: "Harper", starts: { kind: "button", chain: "X" } }).often.value, "After Harper finishes", "the agent before it wins");
+assert.equal(cadenceWords([], "09:00"), "No days picked");
+assert.equal(glance({ ...base, notionPages: ["Sales Pipeline", "Roadmap"] }).reads.sub, "Notion: Sales Pipeline and Roadmap.", "a page keeps its capitals");
 // can do: each action with its mark; how they go out, from the trust levels
 const can1 = glance({ ...base, can: [{ label: "Gmail draft", conn: "gmail", level: "draft" }, { label: "Order tags", conn: "shopify", level: "draft" }] }).can;
 assert.deepEqual(can1.chips, [{ mark: "gmail", label: "Gmail draft" }, { mark: "shopify", label: "Order tags" }]);
@@ -100,6 +104,8 @@ assert.equal(MAX_SUMMARY, 200);
 assert.equal(readSummary("  Finds   cuts\nweekly. "), "Finds cuts weekly.");
 assert.equal(readSummary("x".repeat(300)).length, 200);
 assert.equal(readSummary(undefined), "");
+assert.ok(sameButSummary({ directive: "a", mandate: "x", tools: ["t"] }, { directive: "a", mandate: "y", tools: ["t"] }));
+assert.ok(!sameButSummary({ directive: "a", mandate: "x" }, { directive: "b", mandate: "x" }), "anything but the summary changing is refused");
 
 // ---- a playbook waiting for approval
 assert.equal(playbookWords({ name: "Rhea", steps: 3, first: true, enabled: false }),
@@ -143,7 +149,12 @@ assert.match(ui, /d\.glance\.often[\s\S]*d\.glance\.reads[\s\S]*d\.glance\.can/,
 assert.match(loader, /glance: glance\(\{/, "the facts are worked out on the server from what the page already read");
 const acts = read("dashboard/actions.ts"), sum = acts.slice(acts.indexOf("export async function saveSummary"), acts.indexOf("/** Goes back to an earlier version"));
 assert.match(sum, /^export async function saveSummary\(agentId: string, raw: string\): Promise<ActionResult> \{\n  const \{ me, no \} = await asRole\("owner"\); if \(no\) return no;/, "the role is checked first");
-assert.match(sum, /specLooser\(live\.spec, next\)\.length\) return/, "a summary save that would loosen anything is refused before it goes live");
+assert.match(sum, /if \(!sameButSummary\(live\.spec, next\)\) return/, "a summary save that changes anything else is refused before it goes live");
+assert.match(sum, /v\.problems\.length\)\) return/, "a version with problems is refused, as Go live and Go back do");
+assert.match(sum, /if \(still !== live\.version\) return/, "a Go live in another tab between the read and the save wins");
+assert.match(sum, /draft\.createdBy \|\| me\.email/, "the draft keeps its author");
+assert.ok(!/mandate/.test(read("core/claude-agents.ts")), "the summary never becomes a Claude routine's job");
+assert.match(loader, /liveSpec = b\?\.active\?\.spec/, "the glance shows what runs now, not an open draft");
 assert.match(sum, /\{ \.\.\.live\.spec, mandate: text \}/, "only the summary changes on the live version");
 assert.match(sum, /\{ \.\.\.draft\.spec, mandate: text \}/, "an open draft keeps its changes and stays the draft");
 

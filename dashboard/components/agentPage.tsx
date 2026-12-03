@@ -189,7 +189,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
     });
   }
   // the summary alone goes live at once (it is never sent to the model); with the job's words it rides on their draft
-  const sumChanged = readSummary(f.sum) !== (d.spec?.mandate ?? "");
+  const sumChanged = !!act.summary && readSummary(f.sum) !== readSummary(d.spec?.mandate);
   const saveSum = () => { if (act.summary) go(() => act.summary!(f.sum).then((r) => { if (r.ok) setOpen(null); return r; }), "summary"); };
   const jobPatch = () => ({
     directive: f.job.trim(), goodResult: f.good.trim(),

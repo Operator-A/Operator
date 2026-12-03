@@ -79,6 +79,7 @@ const t12w = (hhmm: string) => {
 export function cadenceWords(days: readonly number[], time: string): string {
   const set = [...new Set(days)].filter((d) => d >= 0 && d <= 6).sort((a, b) => a - b);
   const at = t12w(time);
+  if (!set.length) return "No days picked";
   if (set.length === 7) return `Every day at ${at}`;
   if (set.length === 5 && [1, 2, 3, 4, 5].every((d) => set.includes(d))) return `Every weekday at ${at}`;
   if (set.length === 2 && set[0] === 0 && set[1] === 6) return `Every weekend day at ${at}`;
@@ -86,6 +87,8 @@ export function cadenceWords(days: readonly number[], time: string): string {
   // the week read from Monday, so Sunday comes last
   return `${andList([...set.filter((d) => d > 0), ...set.filter((d) => d === 0)].map((d) => DAY[d]))} at ${at}`;
 }
+
+const START_WORDS = { button: "When you run its chain", event: "When a live event arrives", approval: "When an approval card is answered", after: "When another chain finishes" } as const;
 
 /** The date part of a "Dec 7, 7:45 AM" next run (the time is already in How often). */
 const dateOf = (next: string) => { const i = next.lastIndexOf(", "); return i > 0 ? next.slice(0, i) : next; };
@@ -95,8 +98,10 @@ export interface GlanceInput {
   manual: boolean; days: readonly number[]; time: string;
   /** Its next scheduled run in words ("Dec 7, 7:45 AM"), or null. */
   next: string | null;
-  /** The agent it runs after in a chain, when it has no time of its own. */
+  /** The agent it runs after in a chain that is on, when it has no time of its own. */
   after: string | null;
+  /** The first step of a chain that is on and starts some other way than a time: how, and the chain's name. */
+  starts: { kind: "button" | "event" | "approval" | "after"; chain: string } | null;
   /** Its turned-on reads, in the order How it works lists them, each with its connection and that connection's name. */
   reads: readonly { label: string; conn: string; connName: string }[];
   notionPages: readonly string[];
@@ -115,6 +120,7 @@ export function glance(x: GlanceInput): Glance {
   const often: GlanceFact = !x.manual
     ? { value: cadenceWords(x.days, x.time), sub: `Also when you press Run now.${x.next ? ` Next: ${dateOf(x.next)}.` : ""}` }
     : x.after ? { value: `After ${x.after} finishes`, sub: "In a chain. Also when you press Run now." }
+    : x.starts ? { value: START_WORDS[x.starts.kind], sub: `It starts the ${x.starts.chain} chain. Also when you press Run now.` }
     : { value: "Only when you press Run now", sub: "It has no schedule." };
 
   if (x.claude) {
@@ -129,20 +135,20 @@ export function glance(x: GlanceInput): Glance {
   }
 
   // reads, one chip per connection: a single tool by its own name, several as "Mercury · 3"
-  const groups: { conn: string; name: string; labels: string[] }[] = [];
-  const add = (conn: string, name: string, label: string) => {
+  // a tool's own label reads in lower case in the line under; a page's or an agent's name keeps its capitals
+  const groups: { conn: string; name: string; items: { chip: string; word: string }[] }[] = [];
+  const add = (conn: string, name: string, chip: string, word: string) => {
     const g = groups.find((y) => y.conn === conn);
-    if (g) g.labels.push(label); else groups.push({ conn, name, labels: [label] });
+    if (g) g.items.push({ chip, word }); else groups.push({ conn, name, items: [{ chip, word }] });
   };
-  for (const r of x.reads) add(r.conn, r.connName, r.label);
-  for (const p of x.notionPages) add("notion", "Notion", `Notion · ${p}`);
-  for (const a of x.readsFrom) add("agents", "Other agents", a);
-  const chips = groups.map((g) => ({ mark: g.conn, label: g.labels.length > 1 ? `${g.name} · ${g.labels.length}` : g.labels[0] }));
-  const big = groups.find((g) => g.labels.length > 1);
-  const shown = big ? big.labels.slice(0, 4).map((l, i) => (i ? lower(l.replace(/^Notion · /, "")) : l.replace(/^Notion · /, ""))) : [];
-  const more = big && big.labels.length > 4 ? [`${big.labels.length - 4} more`] : [];
+  for (const r of x.reads) add(r.conn, r.connName, r.label, lower(r.label));
+  for (const p of x.notionPages) add("notion", "Notion", `Notion · ${p}`, p);
+  for (const a of x.readsFrom) add("agents", "Other agents", a, a);
+  const chips = groups.map((g) => ({ mark: g.conn, label: g.items.length > 1 ? `${g.name} · ${g.items.length}` : g.items[0].chip }));
+  const big = groups.find((g) => g.items.length > 1);
+  const words = big ? [...big.items.slice(0, 4).map((i) => i.word), ...(big.items.length > 4 ? [`${big.items.length - 4} more`] : [])] : [];
   const reads: GlanceFact = chips.length
-    ? { chips, sub: big ? `${big.name}: ${lower(andList([...shown, ...more]))}.` : "Each is a read; it changes nothing there." }
+    ? { chips, sub: big ? `${big.name}: ${andList(words)}.` : "Each is a read; it changes nothing there." }
     : { value: "Nothing yet", sub: "It works only from its job." };
 
   const acting = x.can.filter((c) => c.level !== "draft").length;
@@ -186,3 +192,5 @@ export function playbookWords(x: { name: string; steps: number; first: boolean; 
 /** Its one-line summary as saved: one line, spaces tidied, at most 200 characters (the spec's own limit). */
 export const MAX_SUMMARY = 200;
 export const readSummary = (raw: unknown): string => String(raw ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_SUMMARY);
+/** Two versions that differ only in their summary: what the summary save may make live without a try. */
+export const sameButSummary = (a: object, b: object): boolean => JSON.stringify({ ...a, mandate: "" }) === JSON.stringify({ ...b, mandate: "" });

@@ -174,6 +174,11 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
   const trust = Object.fromEntries(can.filter((c) => has.has(c.id)).map((c) => [c.id, levelOf(c.id, (levels.data ?? []) as { tool: string; level: string }[])]));
   const chains = chainsOf(id, roster.chains, names, (c) => chainHref(c, deptOf));
   const manual = !s || s.kind === "manual" || !s.time;
+  const liveSpec = b?.active?.spec ?? spec;
+  const liveHas = new Set(liveSpec?.tools ?? []);
+  // how it starts besides its own time: the agent before it in a chain that is on (never a model step), else a chain it opens
+  const after = chains.filter((c) => c.on).map((c) => { const i = c.nodes.findIndex((n) => n.me); return c.nodes.slice(0, Math.max(0, i)).reverse().find((n) => n.id)?.name ?? null; }).find(Boolean) ?? null;
+  const startsOf = roster.chains.find((c) => c.on && c.steps[0]?.agent === id && c.start.type !== "schedule") ?? null;
   return {
     id, name: a.name, role: a.role, deptId: dept?.id ?? null, deptName: dept?.name ?? null,
     enabled: b?.enabled ?? !!roster.agents[id]?.enabled, next: next ? when(next, tz) : null,
@@ -213,12 +218,15 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     trust,
     glance: glance({
       manual, days: s && s.kind !== "manual" ? daySet(s.kind) : [], time: s && s.kind !== "manual" && s.time ? s.time : "09:00",
-      next: next ? when(next, tz) : null, after: chains.find((c) => c.prev)?.prev?.name ?? null,
-      reads: reads.filter((r) => r.on).map((r) => ({ label: r.label, conn: r.conn, connName: connName(r.conn) })),
-      notionPages: (spec?.notionPages ?? []).map((p) => p.label), readsFrom: (spec?.readsFrom ?? []).map((r) => r.label),
-      can: can.filter((c) => c.on).map((c) => ({ label: c.label, conn: c.conn, level: trust[c.id] ?? "draft" })),
-      saves: reports.filter((r) => r.on).map((r) => (r.id === "report_notion_page" && spec?.reportPage ? `${spec.reportPage.label} (Notion)` : r.label)),
-      claude: claude ? { repo: claude.code.repo, maxOpen: claude.code.maxOpen } : null,
+      next: next ? when(next, tz) : null, after, starts: startsOf ? { kind: startsOf.start.type as "button" | "event" | "approval" | "after", chain: startsOf.name } : null,
+      // what it reaches now: the live version's tools, not an open draft's (that shows in the draft banner)
+      // the page and agent pickers' own tools aren't named again beside the pages and agents they open
+      reads: tools.filter((t) => READ_KINDS.has(t.kind) && liveHas.has(t.id) && !(t.id === "notion_read_page" && liveSpec?.notionPages.length) && !(t.id === "agent_output" && liveSpec?.readsFrom.length)).map((t) => ({ label: t.label, conn: String(t.conn), connName: connName(String(t.conn)) })),
+      notionPages: (liveSpec?.notionPages ?? []).map((p) => p.label), readsFrom: (liveSpec?.readsFrom ?? []).map((r) => r.label),
+      can: tools.filter((t) => t.kind === "action" && liveHas.has(t.id)).map((t) => ({ label: TOOLS[t.id]?.label ?? t.label, conn: String(t.conn), level: levelOf(t.id, (levels.data ?? []) as { tool: string; level: string }[]) })),
+      saves: tools.filter((t) => t.kind === "report" && liveHas.has(t.id)).map((t) => (t.id === "report_notion_page" && liveSpec?.reportPage ? `${liveSpec.reportPage.label} (Notion)` : t.label)),
+      // a repo no longer turned on for GitHub gets no work, so it isn't claimed
+      claude: claude ? { repo: claude.code.repo && claude.code.repos.some((r) => r.toLowerCase() === claude.code.repo!.toLowerCase()) ? claude.code.repo : null, maxOpen: claude.code.maxOpen } : null,
     }),
   };
 }
