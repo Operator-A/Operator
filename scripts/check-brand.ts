@@ -24,7 +24,7 @@ import {
   railOf, readDraft, readStep, splitNotice, stepOf, storyChoices, withLine,
 } from "../core/brand-interview-rules";
 
-import { BRAND_WAYS, TALK_SECTIONS, bookMinutes, brandDue, dueLine, isBrandWay, minutesFor, startFor, talkRange } from "../core/brand-onboarding-rules";
+import { BRAND_WAYS, TALK_SECTIONS, bookMinutes, brandDue, brandWalkHref, dueLine, isBrandWay, minutesFor, startFor, talkRange, walkNext, walkSteps } from "../core/brand-onboarding-rules";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
@@ -321,7 +321,7 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   assert.equal(r.n, 5); assert.ok(r.min <= r.max && r.min >= 3);
   assert.deepEqual([...BRAND_WAYS], ["here", "own"]);
   assert.ok(isBrandWay("own") && !isBrandWay("chat") && !isBrandWay(undefined));
-  assert.equal(startFor("why", "here"), "/brand/interview/why", "Do it here opens the interview");
+  assert.equal(startFor("why", "here"), "/brand/walk/why", "Do it here opens the walk");
   assert.equal(startFor("why", "own"), "/brand/why", "own AI opens the section page with its prompt");
   assert.equal(startFor("look", "here"), brandEditHref("look"), "How you look is a form either way");
 
@@ -330,13 +330,13 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   assert.equal(brandDue(kept5, {}), null, "five kept: no card, How you look or not");
   const none = brandDue({}, {})!;
   assert.deepEqual({ kept: none.kept, of: none.of, drafts: none.drafts }, { kept: 0, of: 5, drafts: 0 });
-  assert.equal(none.next?.id, "why"); assert.equal(none.next?.href, "/brand/interview/why");
+  assert.equal(none.next?.id, "why"); assert.equal(none.next?.href, "/brand/walk/why", "Continue reopens the walk");
   assert.match(dueLine(none), /^0 of 5 sections kept\. .*next is Why you exist, about \d+ minutes\.$/);
   const two = brandDue({ why: { x: 1 }, who: { x: 1 } } as Parameters<typeof brandDue>[0], {})!;
   assert.equal(two.kept, 2); assert.equal(two.next?.id, "story", "the next open section");
   const waiting = brandDue({ why: { x: 1 } } as Parameters<typeof brandDue>[0], { who: { version: 1, created_at: now } })!;
   assert.equal(waiting.drafts, 1); assert.equal(waiting.next?.state, "draft", "a waiting draft comes first");
-  assert.equal(waiting.next?.href, "/brand/who", "and opens its page to keep it");
+  assert.equal(waiting.next?.href, "/brand/walk/who", "and opens it in the walk, where Keep and continue keeps it");
   assert.match(dueLine(waiting), /A draft of Who you serve is waiting for you to keep it\./);
   const lookOnly = brandDue({ look: { x: 1 } } as Parameters<typeof brandDue>[0], {})!;
   assert.equal(lookOnly.kept, 0, "How you look doesn't count toward the five");
@@ -351,8 +351,54 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   assert.match(runs, /!agent\.enabled && trigger !== "preview" && trigger !== INTERVIEW_TRIGGER\) return "Agent is disabled\."/, "an interview message runs while the company seat is off duty");
   assert.match(runs, /if \(spent >= Number\(agent\.daily_budget_usd\)\)/, "and still needs budget");
   const step = read("dashboard/components/brandStep.tsx");
-  assert.match(step, /INTERVIEW_CAP_USD\.toFixed\(2\)/, "the cap shown comes from code");
+  assert.match(step, /Free during setup/, "Do it here is free while setup is open (slice 2)");
+  assert.match(step, /disabled=\{busy \|\| \(way === "here" && !!claude\)\}/, "with no Claude yet, Do it here waits on the Claude choice");
   assert.doesNotMatch(step, /router\.refresh/, "no second render (docs/speed.md)");
+}
+
+// --- the walk on OPERATOR (brand book onboarding slice 2) ---
+{
+  const now = "2026-12-03T10:00:00Z";
+  type K = Parameters<typeof brandCards>[0];
+  const cards = (kept: K, drafts: Parameters<typeof brandCards>[1] = {}) => brandCards(kept, drafts);
+  assert.equal(brandWalkHref("who"), "/brand/walk/who");
+  const wn = (kept: K, from: Parameters<typeof walkNext>[2], drafts: Parameters<typeof brandCards>[1] = {}) => walkNext(kept, drafts, from);
+  assert.equal(wn({}, null), "why", "the walk starts at Why you exist");
+  assert.equal(wn({}, "why"), "who", "keeping a section opens the one that builds on it, and the walk goes there");
+  assert.equal(wn({ why: { x: 1 } } as K, "who"), "story", "Who you serve's keep opens Your story in a line");
+  assert.equal(wn({ why: { x: 1 }, who: { x: 1 } } as K, "story"), "voice");
+  // kept sections are skipped; a gap (Your story in a line never kept) wraps back after the last open one
+  assert.equal(wn({ why: { x: 1 }, who: { x: 1 }, story: { x: 1 } } as K, "why"), "voice", "kept sections skipped");
+  assert.equal(wn({ why: { x: 1 }, who: { x: 1 }, voice: { x: 1 } } as K, "voice"), "story", "What you talk about stays locked, so it wraps to the first open section before it");
+  // a waiting draft counts as open; the section shown never comes next
+  assert.equal(wn({ why: { x: 1 } } as K, "topics", { who: { version: 1, created_at: now } }), "who", "a waiting draft is next");
+  const four = Object.fromEntries(TALK_SECTIONS.filter((x) => x !== "topics").map((x) => [x, { x: 1 }])) as K;
+  assert.equal(wn(four, "topics"), null, "the last open talk: nothing next, so its keep ends the walk");
+  assert.equal(wn(Object.fromEntries(TALK_SECTIONS.map((x) => [x, { x: 1 }])) as K, null), null, "all five kept");
+  // locked sections are never offered
+  assert.equal(wn({}, "who"), "why", "from a locked section, the open one comes first");
+  const steps = walkSteps(cards({ why: { x: 1 } } as K, { who: { version: 1, created_at: now } }), "story");
+  assert.equal(steps.length, 6, "the stepper shows every section");
+  assert.deepEqual(steps.slice(0, 3).map((x) => x.state), ["kept", "draft", "now"]);
+
+  // the wiring: setup's Start keeps setup open for the walk (free) and ends it for own AI; Keep and continue moves on
+  const acts = read("dashboard/setupActions.ts");
+  assert.match(acts, /way === "own" \? endWrapUp\(\) : Promise\.resolve\(\)/, "only own AI ends setup at Start");
+  assert.match(acts, /way === "here" \? walkNext\(book\.kept, book\.drafts, null\)/, "Do it here opens the walk at the first open section");
+  const walk = read("app/(room)/brand/walk/[section]/page.tsx");
+  assert.match(walk, /const \[me, biz, org, rows, versions, history, setup, claude\] = await Promise\.all\(/, "the walk reads in one round");
+  assert.match(walk, /walkNext\(kept, drafts, id\)/, "Keep and continue goes to the next open section");
+  assert.match(walk, /inSetup && approver && !next \? setupToCompany : undefined/, "the walk's last keep in setup ends setup");
+  assert.match(walk, /<WalkKeep /, "the rail's Keep and continue");
+  assert.match(walk, /setupToCompany\} follow>Finish later/, "Finish later in setup ends setup");
+  const keep = read("dashboard/components/brandWalk.tsx");
+  assert.match(keep, /await keepBrand\(draftId\)/, "the keep goes through keepBrand (owner only, checked on the server)");
+  for (const f of ["dashboard/components/brandWalk.tsx", "dashboard/components/brandInterview.tsx", "app/(room)/brand/walk/[section]/page.tsx"]) assert.doesNotMatch(read(f), /router\.refresh/, `${f}: no second render`);
+  assert.match(read("dashboard/components/brandInterview.tsx"), /next \? "Keep and continue" : "Keep"/, "the interview card says Keep and continue inside the walk");
+  assert.match(read("dashboard/components/brandBook.tsx"), /sectionOf\(id\)\.interview \? brandWalkHref\(id\)/, "Company > Brand's next step opens the walk");
+  assert.match(read("dashboard/brandActions.ts"), /revalidatePath\(`\/brand\/walk\/\$\{section\}`\)/, "keeps and interview messages refresh the walk");
+  const start = read("app/start/page.tsx");
+  assert.match(start, /!claudeReady\(claude\) \? <ClaudeChoice [^>]*back="start"/);
 }
 
 console.log("check:brand ok");

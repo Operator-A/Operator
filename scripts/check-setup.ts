@@ -214,12 +214,12 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
   assert.match(page, /if \(!rows\.some\(\(r\) => r\.ready\)\) return <WaitingRun/, "with nothing ready, First run says each waits on a tool and moves on (no dead end)");
   assert.doesNotMatch(page, /Go to your Company page/, "First run no longer ends setup before the brand book");
   assert.match(page, /stage === "brand" && <Brand /, "the brand book is setup's last step");
-  assert.match(page, /start=\{setupBrandStart\} skip=\{setupToCompany\}/, "Start and Skip both end setup");
+  assert.match(page, /start=\{setupBrandStart\} skip=\{setupToCompany\}/, "Start and Skip");
   for (const fn of ["setupToBrand", "setupBrandStart", "setupToCompany"]) {
     assert.match(acts, new RegExp(`export async function ${fn}\\([^)]*\\)[^\\n]*\\{\\n  const \\{[^}]*\\} = await asRole\\("approver"\\)`), `${fn} checks the role first`);
   }
   assert.match(acts, /export async function setupToBrand[\s\S]{0,300}\.wrapUp\) return[\s\S]{0,80}setStage\("brand"\)/, "Brand book only after the picks are installed");
-  assert.match(acts, /export async function setupBrandStart[\s\S]{0,400}isBrandWay\(way\)[\s\S]{0,200}endWrapUp\(\)/, "Start checks the way, then ends setup");
+  assert.match(acts, /export async function setupBrandStart[\s\S]{0,400}isBrandWay\(way\)[\s\S]{0,200}way === "own" \? endWrapUp\(\)/, "Start checks the way; own AI ends setup, the walk keeps it open");
   for (const fn of ["setupGo", "setupWelcome", "setupShopifyConnect", "setupSnapshot", "setupPickTasks", "setupAskTask"]) {
     assert.match(acts, new RegExp(`export async function ${fn}\\([^)]*\\)[^\\n]*\\{\\n  const \\{[^}]*\\} = await asRole\\("owner"\\)`), `${fn} is the owner's, checked first`);
   }

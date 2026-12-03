@@ -19,6 +19,15 @@ five, a waiting draft first, else the next section and its minutes, and Continue
 message may run while the company seat agent is off duty (a new business's chief of staff starts off duty); it still
 needs that agent's budget and stays under the interview cap (`core/runs.ts`).
 
+**The walk (onboarding slice 2).** Do it here opens `/brand/walk/<section>` (`/brand/walk` opens the next open one):
+the sections as a stepper, the section's interview in the middle, its questions and the waiting draft in the rail. Each
+section ends with **Keep and continue** (the rail, or the interview's draft card): an owner's keep (`keepBrand`) moves
+on to the next open section (`walkNext`: later in the book first, then before it; kept and locked sections skipped).
+Setup's Start keeps setup open for the walk, so its messages are free while setup is open; **Finish later**, or the
+keep of the last open section, ends setup. With no Claude yet, setup's Do it here shows the Claude choice first. The
+Company page card and Company › Brand's next step open the walk too. Use your own AI still opens the section page
+until slice 3.
+
 ## Sections
 
 Six sections, in order, defined in `core/brand-rules.ts` (`SECTIONS`): the questions each covers and the fixed

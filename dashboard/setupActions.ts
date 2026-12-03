@@ -17,7 +17,8 @@ import { saveMcpKey } from "@/integrations/mcp";
 import { hasSnapshot } from "@/core/snapshot-rules";
 import { loadBook } from "@/core/brand";
 import { brandCards, brandHref, nextUp } from "@/core/brand-rules";
-import { isBrandWay, startFor } from "@/core/brand-onboarding-rules";
+import { brandWalkHref, isBrandWay, walkNext } from "@/core/brand-onboarding-rules";
+import { companyHref } from "@/dashboard/company-rules";
 import { asRole, getHealth } from "./data";
 import { connectedTiles } from "./toolsStep";
 import type { ActionResult } from "./actions";
@@ -154,18 +155,21 @@ export async function setupToBrand(): Promise<ActionResult> {
 }
 
 /**
- * The brand book step's Start: setup ends (as Go to your Company page does) and the founder lands on the next
- * section, in the interview (here) or on its page with the prompt to copy (own). Back on First run with nothing
- * left to do, it goes to Company > Brand.
+ * The brand book step's Start (brand book onboarding slices 1 and 2). Do it here opens the walk at the next open
+ * section and keeps setup open, so the interview stays free until Finish later or the walk's end. Use your own AI ends
+ * setup (as Go to your Company page does) and opens the section's page with its prompt. With nothing left to do, it
+ * goes to Company > Brand.
  */
 export async function setupBrandStart(way: string): Promise<ActionResult & { href?: string }> {
   const { no } = await asRole("approver"); if (no) return no;
   if (!isBrandWay(way)) return { ok: false, text: "Pick how you'd like to build it." };
   try {
-    const [book] = await Promise.all([loadBook(), endWrapUp()]);
-    const next = nextUp(brandCards(book.kept, book.drafts));
+    const [book] = await Promise.all([loadBook(), way === "own" ? endWrapUp() : Promise.resolve()]);
+    const cards = brandCards(book.kept, book.drafts);
+    const next = way === "here" ? walkNext(book.kept, book.drafts, null) : nextUp(cards)?.id ?? null;
     revalidatePath("/", "layout");
-    return { ok: true, href: next ? (next.state === "draft" ? brandHref(next.id) : startFor(next.id, way)) : "/?tab=brand", text: "" };
+    const href = !next ? companyHref("brand") : way === "here" ? brandWalkHref(next) : brandHref(next);
+    return { ok: true, href, text: "" };
   } catch (e) { return fail(e); }
 }
 

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ABOUT, SECTIONS, brandCards, brandEditHref, brandHref, nextUp, preview, sectionOf, type CardState, type Kept, type SectionId } from "@/core/brand-rules";
 import type { BrandRow } from "@/core/brand-rules";
-import { brandInterviewHref } from "@/core/brand-interview-rules";
+import { brandWalkHref } from "@/core/brand-onboarding-rules";
 
 // Company > Brand (docs/brand-book.md, slice 2), to the approved mockup's Brand tab: a progress header, then the six
 // sections as cards in a 3 by 2 grid (one column on a phone), each with its state, a preview of what's kept, and one
@@ -12,7 +12,8 @@ const CHIP: Record<CardState, { cls: string; word: string }> = {
 };
 
 /** Where Start goes: the interview (slice 3), or the form for How you look. */
-const startHref = (id: SectionId) => (sectionOf(id).interview ? brandInterviewHref(id) : brandEditHref(id));
+// an interview section starts in the walk (brand book onboarding slice 2), which moves on to the next section after Keep
+const startHref = (id: SectionId) => (sectionOf(id).interview ? brandWalkHref(id) : brandEditHref(id));
 
 const day = (iso: string | null | undefined, tz: string) => (iso ? new Date(iso).toLocaleDateString("en-US", { timeZone: tz, month: "short", day: "numeric" }) : "");
 
