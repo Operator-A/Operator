@@ -28,8 +28,8 @@ import { startFirstJob } from "@/dashboard/actions";
 import { setupAskTask, setupBrandStart, setupGo, setupPickTasks, setupSnapshot, setupToBrand, setupToCompany, setupWelcome } from "@/dashboard/setupActions";
 import { BrandStep } from "@/dashboard/components/brandStep";
 import { loadBook } from "@/core/brand";
-import { brandCards, nextUp, sectionOf } from "@/core/brand-rules";
-import { bookMinutes, talkRange } from "@/core/brand-onboarding-rules";
+import { brandCards, sectionOf } from "@/core/brand-rules";
+import { bookMinutes, talkRange, walkNext } from "@/core/brand-onboarding-rules";
 import { agentNames, loadOrg } from "@/core/org";
 import { companySeat } from "@/core/org-rules";
 import { agentsWord } from "@/core/crew-rules";
@@ -83,7 +83,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
         {stage === "welcome" && <Welcome owner={owner} name={biz.name === UNKNOWN_BUSINESS.name ? "" : biz.name} health={health} />}
         {stage === "tasks" && <Tasks owner={owner} health={health} state={state} />}
         {stage === "first" && <FirstRun owner={owner} health={health} query={sp} />}
-        {stage === "brand" && <Brand owner={owner} name={name} />}
+        {stage === "brand" && <Brand owner={owner} name={name} query={sp} />}
       </main>
     </div>
   );
@@ -186,10 +186,12 @@ function WaitingRun({ rows, owner }: { rows: RunRow[]; owner: boolean }) {
 }
 
 /** Brand book, setup's last step: one read of the book (to start where it left off) and the company seat's name. */
-async function Brand({ owner, name }: { owner: boolean; name: string }) {
-  const [book, org] = await Promise.all([loadBook(), loadOrg().catch(() => null)]);
+async function Brand({ owner, name, query }: { owner: boolean; name: string; query: { claude?: string } }) {
+  const [book, org, claude] = await Promise.all([loadBook(), loadOrg().catch(() => null), claudeState()]);
   const seat = org ? companySeat(org) : null;
   const seatName = seat?.holder === "agent" && seat.agentId ? (await agentNames([seat.agentId]).catch(() => ({} as Record<string, string>)))[seat.agentId] ?? null : null;
-  const next = nextUp(brandCards(book.kept, book.drafts));
-  return <BrandStep name={name} seat={seatName} minutes={bookMinutes()} talks={talkRange()} firstTitle={next && next.state !== "draft" ? sectionOf(next.id).title : null} owner={owner} start={setupBrandStart} skip={setupToCompany} />;
+  const next = walkNext(book.kept, book.drafts, null);
+  // the interview thinks with Claude (slice 2): until the business has a working key or OPERATOR's Claude, Do it here waits on that choice
+  const choice = !claudeReady(claude) ? <ClaudeChoice state={claude} picked={pickedChoice(claude, query.claude)} owner={owner} back="start" query={query} /> : null;
+  return <BrandStep name={name} seat={seatName} minutes={bookMinutes()} talks={talkRange()} firstTitle={next ? sectionOf(next).title : null} owner={owner} claude={choice} start={setupBrandStart} skip={setupToCompany} />;
 }

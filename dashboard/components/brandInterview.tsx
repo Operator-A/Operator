@@ -5,6 +5,7 @@
 // revalidated by the action, never refreshed.
 import Link from "next/link";
 import { useOptimistic, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { sendInterview, pickStoryLine, keepBrand } from "@/dashboard/brandActions";
 import { splitNotice, storyChoices } from "@/core/brand-interview-rules";
 
@@ -25,7 +26,7 @@ function Bubble({ l, av }: { l: Line; av: string }) {
   );
 }
 
-function Card({ d, av, who, owner, section, editHref, onTalk }: { d: DraftCard; av: string; who: string; owner: boolean; section: string; editHref: string; onTalk: () => void }) {
+function Card({ d, av, who, owner, section, editHref, onTalk, next }: { d: DraftCard; av: string; who: string; owner: boolean; section: string; editHref: string; onTalk: () => void; next?: Next }) {
   const story = section === "story";
   const choices = story ? storyChoices(d.fields) : [];
   const [pick, setPick] = useState(choices[0] ?? "");
@@ -33,7 +34,17 @@ function Card({ d, av, who, owner, section, editHref, onTalk }: { d: DraftCard; 
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, start] = useTransition();
   const waiting = d.state === "draft";
-  const act = (fn: () => Promise<{ ok: boolean; text: string }>) => start(async () => setMsg(await fn()));
+  const router = useRouter();
+  // in the walk (slice 2) an owner's keep moves on to the next section; elsewhere it stays and says so
+  const act = (fn: () => Promise<{ ok: boolean; text: string }>, keeps: boolean) => start(async () => {
+    const r = await fn();
+    if (r.ok && keeps && next) {
+      // the walk's last section in setup also ends setup (Finish later does the same)
+      const href = next.finish ? (await next.finish()).href ?? next.href : next.href;
+      if (href.startsWith("/") && !href.startsWith("//")) { router.push(href); return; }
+    }
+    setMsg(r);
+  });
   return (
     <div className="who"><span className="av">{av}</span>
       <div className="bbi-card">
@@ -47,8 +58,8 @@ function Card({ d, av, who, owner, section, editHref, onTalk }: { d: DraftCard; 
         {waiting && (
           <div className="bbp-btns">
             {story
-              ? <button type="button" className="bb-btn dark" disabled={busy || !(own ?? pick).trim()} onClick={() => act(() => pickStoryLine(d.id, own ?? pick))}>{busy ? "Saving…" : owner ? "Keep this line" : "Save my pick"}</button>
-              : <button type="button" className="bb-btn dark" disabled={busy || !owner} title={owner ? undefined : "Only an owner can keep a draft"} onClick={() => act(() => keepBrand(d.id))}>{busy ? "Keeping…" : "Keep"}</button>}
+              ? <button type="button" className="bb-btn dark" disabled={busy || !(own ?? pick).trim()} onClick={() => act(() => pickStoryLine(d.id, own ?? pick), owner)}>{busy ? "Saving…" : owner ? (next ? "Keep and continue" : "Keep this line") : "Save my pick"}</button>
+              : <button type="button" className="bb-btn dark" disabled={busy || !owner} title={owner ? undefined : "Only an owner can keep a draft"} onClick={() => act(() => keepBrand(d.id), true)}>{busy ? "Keeping…" : next ? "Keep and continue" : "Keep"}</button>}
             {!story && <Link href={editHref} className="bb-btn">Edit</Link>}
             <button type="button" className="bb-btn" onClick={onTalk}>Keep talking</button>
             {story && own == null && <button type="button" className="bb-btn ghost" onClick={() => setOwn("")}>Write my own</button>}
@@ -60,7 +71,10 @@ function Card({ d, av, who, owner, section, editHref, onTalk }: { d: DraftCard; 
   );
 }
 
-export function BrandInterview({ section, lines, av, agentName, first, owner, editHref, canTalk }: { section: string; lines: Line[]; av: string; agentName: string; first: string; owner: boolean; editHref: string; canTalk: boolean }) {
+/** Where Keep and continue goes in the walk (slice 2): the next open section, or the Company page's Brand tab. */
+export interface Next { href: string; title: string; finish?: () => Promise<{ ok: boolean; href?: string }> }
+
+export function BrandInterview({ section, lines, av, agentName, first, owner, editHref, canTalk, next }: { section: string; lines: Line[]; av: string; agentName: string; first: string; owner: boolean; editHref: string; canTalk: boolean; next?: Next }) {
   const [shown, add] = useOptimistic(lines, (cur, l: Line) => [...cur, l]);
   const [text, setText] = useState("");
   const [paste, setPaste] = useState(false);
@@ -87,7 +101,7 @@ export function BrandInterview({ section, lines, av, agentName, first, owner, ed
         {shown.map((l) => (
           <div key={l.id} className="bbi-turn">
             <Bubble l={l} av={av} />
-            {l.draft && <Card d={l.draft} av={av} who={agentName} owner={owner} section={section} editHref={editHref} onTalk={() => input.current?.focus()} />}
+            {l.draft && <Card d={l.draft} av={av} who={agentName} owner={owner} section={section} editHref={editHref} onTalk={() => input.current?.focus()} next={next} />}
           </div>
         ))}
         {busy && <div className="who"><span className="av">{av}</span><div className="bub bbi-typing" aria-label={`${agentName} is writing`}><i /><i /><i /></div></div>}

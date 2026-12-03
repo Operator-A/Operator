@@ -1,19 +1,21 @@
 "use client";
 // Setup's Brand book step (docs/setup.md, brand book onboarding slice 1, decided 2026-12-03), ported from the approved
 // mockup's "Brand book: intro and pick how": why it matters and how long it takes (worked out in code), two ways to
-// build it, Start and Skip for now. The pick stays in the browser; Start and Skip each call one server action that
-// ends setup and returns where to go (never a second render from the browser, docs/speed.md).
-import { useState, useTransition } from "react";
+// build it, Start and Skip for now. Do it here is free while setup is open and, with no Claude yet, waits on the Claude
+// choice (slice 2). The pick stays in the browser; Start and Skip each call one server action that returns where to go
+// (never a second render from the browser, docs/speed.md).
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { ActionResult } from "@/dashboard/actions";
 import type { BrandWay } from "@/core/brand-onboarding-rules";
-import { INTERVIEW_CAP_USD } from "@/core/brand-interview-rules";
 import { Toast } from "./client";
 
 type Go = ActionResult & { href?: string };
 
-export function BrandStep({ name, seat, minutes, talks, firstTitle, owner, start, skip }: {
+export function BrandStep({ name, seat, minutes, talks, firstTitle, owner, claude, start, skip }: {
   name: string; seat: string | null; minutes: number; talks: { n: number; min: number; max: number }; firstTitle: string | null; owner: boolean;
+  /** The Claude choice (slice 2), when the business has no Claude yet: Do it here waits on it. */
+  claude: ReactNode;
   start: (way: BrandWay) => Promise<Go>; skip: () => Promise<Go>;
 }) {
   const [way, setWay] = useState<BrandWay>("here");
@@ -40,7 +42,7 @@ export function BrandStep({ name, seat, minutes, talks, firstTitle, owner, start
       </div>
       <div className="bs-ways">
         <button type="button" className={`bs-way${way === "here" ? " on" : ""}`} aria-pressed={way === "here"} onClick={() => setWay("here")} disabled={busy}>
-          <span className="bs-way-h"><b>Do it here</b><span className="ob-chip">At most ${INTERVIEW_CAP_USD.toFixed(2)} a message</span></span>
+          <span className="bs-way-h"><b>Do it here</b><span className="ob-chip">Free during setup</span></span>
           <span className="bs-way-p">{seat ?? "Your chief of staff"} interviews you on OPERATOR, one question at a time, asks for a real example when an answer is vague, and drafts each section for you to keep.</span>
         </button>
         <button type="button" className={`bs-way${way === "own" ? " on" : ""}`} aria-pressed={way === "own"} onClick={() => setWay("own")} disabled={busy}>
@@ -48,9 +50,10 @@ export function BrandStep({ name, seat, minutes, talks, firstTitle, owner, start
           <span className="bs-way-p">For each section you copy a prompt into your AI. It interviews you, then you bring its answer back here to keep.</span>
         </button>
       </div>
+      {way === "here" && claude && <div className="bs-claude"><b>First, how your agents think.</b> {seat ?? "Your chief of staff"} needs Claude to interview you.{claude}</div>}
       <div className="bs-go">
         {owner
-          ? <button type="button" className="ob-btn wide" disabled={busy} onClick={() => go(() => start(way))}>{busy ? "Opening…" : firstTitle ? `Start with ${firstTitle}` : "Open your brand book"}</button>
+          ? <button type="button" className="ob-btn wide" disabled={busy || (way === "here" && !!claude)} onClick={() => go(() => start(way))}>{busy ? "Opening…" : firstTitle ? `Start with ${firstTitle}` : "Open your brand book"}</button>
           : <span className="ob-sub">An owner of this business keeps each section. You can still start it from Company › Brand.</span>}
         <button type="button" className="ob-link" disabled={busy} onClick={() => go(skip)}>Skip for now. It waits on your Company page.</button>
       </div>

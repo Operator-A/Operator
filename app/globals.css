@@ -1463,6 +1463,52 @@ a.goal-add:hover { text-decoration: none; color: var(--ink); }
 .bd-go { display: grid; place-items: center; height: 44px; padding: 0 22px; border-radius: 999px; background: var(--ink); color: var(--pg, #fff); font-weight: 600; font-size: 14px; text-decoration: none; white-space: nowrap; }
 .bd-go:hover { text-decoration: none; color: var(--pg, #fff); opacity: .9; }
 @media (max-width: 720px) { .bd-due { flex-wrap: wrap; gap: 14px; padding: 16px; } .bd-go { width: 100%; } }
+/* Brand book walk (brand book onboarding slice 2), ported from the approved mockup's "Do it here: the walk" */
+.bs-claude { width: 860px; max-width: 100%; display: flex; flex-direction: column; gap: 10px; font-size: 14px; color: #4A4A55; }
+.bs-claude b { color: #14141A; }
+.bw { gap: 0; min-width: 0; max-width: 100%; }
+.bw-top { display: flex; align-items: center; justify-content: flex-end; gap: 14px; flex-wrap: wrap; font-size: 13px; font-weight: 600; color: var(--ink2); padding-bottom: 14px; }
+.bw-where { margin-right: auto; }
+.bw-a { font-weight: 600; font-size: 13px; color: #3B4BD8; background: none; border: 0; padding: 0; font-family: inherit; cursor: pointer; }
+.bw-a.mute { color: var(--ink2); }
+.bw-line { height: 2px; background: rgba(20, 20, 26, .07); border-radius: 99px; }
+.bw-line i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #7C8CF8, #F26B4E); }
+.bw-steps { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 18px; }
+.bw-step { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; border-radius: 999px; padding: 8px 14px; background: var(--glass, rgba(255, 255, 255, .7)); color: var(--mut); white-space: nowrap; }
+.bw-step:hover { text-decoration: none; color: var(--ink); }
+.bw-step.kept { background: #E3F5EC; color: #1F7A54; }
+.bw-step.draft { color: var(--ink); }
+.bw-step.locked { opacity: .55; }
+.bw-step.now { background: #14141A; color: #fff; }
+.bw-body { flex: 1; min-height: 0; display: flex; gap: 24px; padding-top: 18px; }
+.bw-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.bw-h { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.bw-h h1 { margin: 0; font-size: 26px; letter-spacing: -.02em; }
+.bw-h span { font-size: 13.5px; color: var(--mut); }
+.bbi.bw-chat { flex: 1; min-height: 360px; background: transparent; border: 0; border-radius: 0; overflow: visible; }
+.bw-rail { width: 380px; flex: none; display: flex; flex-direction: column; gap: 14px; }
+.bw-panel { background: var(--glass, rgba(255, 255, 255, .8)); border: 1px solid var(--glass-bd, rgba(255, 255, 255, .95)); border-radius: 24px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 20px 60px rgba(20, 20, 40, .06); }
+.bw-panel.solid { background: var(--card, #fff); border-color: var(--bd, rgba(20, 20, 26, .08)); box-shadow: none; }
+.bw-lab { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
+.bw-qs { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.75; color: var(--mut); }
+.bw-qs .done { color: #1F7A54; }
+.bw-qs .now { color: var(--ink); font-weight: 600; }
+.bw-p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--ink2); }
+.bw-p b { font-weight: 600; color: var(--ink); }
+.bw-btns { display: flex; gap: 8px; }
+.bw-keep { flex: 1; height: 40px; border-radius: 999px; border: 0; background: rgba(20, 20, 26, .08); color: var(--mut); font-family: inherit; font-size: 13.5px; font-weight: 600; }
+.bw-keep.on { background: #14141A; color: #fff; cursor: pointer; }
+.bw-edit { display: grid; place-items: center; height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(20, 20, 26, .12); color: var(--mut); font-size: 13.5px; font-weight: 600; }
+.bw-edit.on { color: var(--ink); }
+.bw-edit:hover { text-decoration: none; }
+.bw-note { margin: 0; font-size: 12.5px; color: var(--mut); line-height: 1.5; }
+@media (max-width: 900px) {
+  .bw-body { flex-direction: column; }
+  .bw-rail { width: 100%; }
+  .bw-steps { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+  .bw-step { flex: none; }
+}
+
 /* Loading frame (card 201, app/(room)/loading.tsx): soft blocks in the main column while the next page renders. */
 .skel-page { display: flex; flex-direction: column; gap: 16px; animation: skelIn .2s ease-out .08s both; }
 .skel { background: var(--soft); border-radius: 14px; animation: skelPulse 1.4s ease-in-out infinite; }

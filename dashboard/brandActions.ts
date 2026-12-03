@@ -19,7 +19,7 @@ import { atLeast } from "@/core/roles";
 
 type Result = { ok: boolean; text: string; href?: string };
 
-const refresh = (section: string) => { revalidatePath("/"); revalidatePath(`/brand/${section}`); };
+const refresh = (section: string) => { revalidatePath("/"); revalidatePath(`/brand/${section}`); revalidatePath(`/brand/walk/${section}`); };
 
 /** Saves the Edit form as a draft version of a section. The fields come as JSON and are checked against the section's shape. */
 export async function saveBrandForm(section: string, json: string): Promise<Result> {
@@ -69,7 +69,7 @@ export async function sendInterview(section: string, raw: string, kind: "say" | 
   try {
     const a = await withActor(me.email, () => interviewTurn(section, { role: "owner", kind: kind === "paste" ? "paste" : "say", text: m.text }, me.email));
     if (a.draftId) await audit(me, "brand_draft", section, { via: "interview", run: a.runId });
-    revalidatePath(brandInterviewHref(section));
+    revalidatePath(brandInterviewHref(section)); revalidatePath(`/brand/walk/${section}`);
     if (a.draftId) refresh(section);
     return a;
   } catch (e) { return none(`Something went wrong: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`); }
