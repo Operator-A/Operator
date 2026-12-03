@@ -393,6 +393,25 @@ the current one checked, and `/auth/pick` shows the same rows (`dashboard/compon
   `/start`). Anything else leaves the session as it was. No `router.refresh()`.
 - The layout reads the list once with the frame (`myBusinesses`, in the layout's one `Promise.all`).
 
+### Making a new business under your sign-in (business switcher slice 2)
+
+An owner (of the business they're in) sees **New business** at the end of the business menu. `/new-business` asks for a
+name (`core/new-business-rules.ts`: trimmed, 1 to 120 characters) and, on the hosted edition, says what it costs. Create
+(`createBusiness`, `dashboard/businessActions.ts`):
+
+1. `asRole("owner")`, the name, then the limit: at most `NEW_BUSINESS_LIMITS.perPersonPerMonth` (start 3) businesses made
+   this way by one address in any 30 days, counted from that address's own memberships (`membershipsOf` returns who
+   added each row and when; the owner row of a business made here has `added_by = 'new-business'`).
+2. `newOrg`, as for a sign-up code or `npm run org:new`: the signer is the only owner, every agent off duty, every action
+   type at Draft, the org switch off, no packs, nothing copied from the current business (each business connects its own
+   accounts and Claude key in its own vault).
+3. As the new business: its owner email setting (the signer), then the edition's `afterNewBusiness()` slot: the hosted
+   edition starts its own 14-day trial (`startTrial`, the same helper the sign-up code and the Shopify claim use); the
+   open edition does nothing.
+4. The owner row is tied to the signer's auth user, the session switches to it, and the app opens `/start`.
+
+`/signup` sends someone already signed in to `/new-business` (no sign-up code needed from inside the app).
+
 ## Slice 8.1b: each org's own settings
 
 Some settings were one value in Vercel for the whole app, though they belong to a business: where

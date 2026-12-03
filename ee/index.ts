@@ -5,6 +5,7 @@ import { planBlock } from "./plan";
 import { settingsSections } from "./settings-sections";
 import { stripeWebhook, syncSeats } from "./billing";
 import { SignupPage } from "./signup-page";
+import { NEW_BUSINESS_PLAN, startTrial } from "./signup";
 import { chargeRun, pooledKey } from "./credits";
 import { HostedClaude } from "./hosted-claude";
 import { similarBusinesses, syncBrain } from "./brain";
@@ -18,6 +19,8 @@ const cloud: Extensions = {
   settingsSections,
   HostedClaude,
   SignupPage,
+  newBusinessPlan: NEW_BUSINESS_PLAN,
+  afterNewBusiness: () => startTrial(),
   api: { stripe: stripeWebhook },
   afterMembersChange: syncSeats,
   pooledKey,

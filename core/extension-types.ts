@@ -55,6 +55,16 @@ export interface Extensions {
    * signature), since /api is outside the sign-in guard. Empty: every /api/ee route is not found.
    */
   api: Readonly<Record<string, (req: Request) => Promise<Response>>>;
+  /**
+   * Business switcher slice 2: one line on /new-business saying what a new business costs, or null when there is no plan
+   * (the open edition).
+   */
+  newBusinessPlan: string | null;
+  /**
+   * Told once, as the new business, right after a signed-in owner makes a business in the app (business switcher slice 2):
+   * the hosted edition starts its own 14-day trial. Billing only; never an agent, gateway action or MCP tool.
+   */
+  afterNewBusiness(): Promise<void>;
   /** Told after People changes (someone added or removed), as the current org. Never stops the change. */
   afterMembersChange(): Promise<void>;
   /**
@@ -112,4 +122,4 @@ export interface Extensions {
 }
 
 /** Every slot, so check:open-core can make sure each edition fills each one. */
-export const SLOTS = ["edition", "planBlock", "settingsSections", "HostedClaude", "SignupPage", "api", "afterMembersChange", "pooledKey", "afterRun", "afterSchedule", "similarBusinesses", "setupHowTos", "shopifyBilling"] as const satisfies readonly (keyof Extensions)[];
+export const SLOTS = ["edition", "planBlock", "settingsSections", "HostedClaude", "SignupPage", "newBusinessPlan", "afterNewBusiness", "api", "afterMembersChange", "pooledKey", "afterRun", "afterSchedule", "similarBusinesses", "setupHowTos", "shopifyBilling"] as const satisfies readonly (keyof Extensions)[];

@@ -21,6 +21,7 @@
     "check:goal-readings": "npx --yes tsx scripts/check-goal-readings.ts",
     "check:handoff": "npx --yes tsx scripts/check-handoff.ts",
     "check:new-agent": "npx --yes tsx scripts/check-new-agent.ts",
+    "check:new-business": "npx --yes tsx scripts/check-new-business.ts",
     "check:header": "npx --yes tsx scripts/check-header.ts",
     "check:roster": "npx --yes tsx scripts/check-roster.ts",
     "check:reactions": "npx --yes tsx scripts/check-reactions.ts",

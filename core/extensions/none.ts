@@ -10,6 +10,9 @@ const none: Extensions = {
   // no hosted Claude: setup and Connections offer only the business's own key
   HostedClaude: null,
   SignupPage: null,
+  // a business made in the app has no plan to start: a self-hosted OPERATOR charges nobody
+  newBusinessPlan: null,
+  afterNewBusiness: async () => undefined,
   api: {},
   afterMembersChange: async () => undefined,
   // the open edition has no key of its own: every business uses its own Claude key

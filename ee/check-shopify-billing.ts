@@ -209,12 +209,16 @@ assert.match(ee, /endsPlan\(e\.status\) && r\.status !== "canceled"/, "a signed 
 assert.match(ee, /e\.id === r\.shopify_subscription_id/);
 assert.ok(!/upsert|insert\(\{ org_id/.test(ee.replace(/ee_credit_ledger"\)\.insert/, "")), "the Shopify path never makes a billing row: only sign-up does");
 // a Stripe-billed business is never moved to Shopify: billed_by "shopify" is written only once, when a claim makes a new business
-assert.deepEqual(users(/billed_by:\s*"shopify"/), ["ee/signup.ts"], "only sign-up from a Shopify claim bills through Shopify");
+assert.deepEqual(users(/startTrial\("shopify"\)/), ["ee/signup.ts"], "only sign-up from a Shopify claim bills through Shopify");
+assert.deepEqual(users(/billed_by:\s*"shopify"/), [], "billed_by is never written as \"shopify\" outright, only through startTrial(\"shopify\") (business switcher slice 2)");
 {
   const su = read("ee/signup.ts");
   const fn = su.slice(su.indexOf("export async function signUpShopifyBusiness"));
-  assert.ok(fn.includes('billed_by: "shopify"') && fn.indexOf("newOrg(") < fn.indexOf('billed_by: "shopify"'), "set on the new business's first row, never on an existing one");
-  assert.ok(!su.slice(0, su.indexOf("export async function signUpShopifyBusiness")).includes('billed_by'), "the code sign-up stays on Stripe");
+  assert.ok(fn.includes('startTrial("shopify")') && fn.indexOf("newOrg(") < fn.indexOf('startTrial("shopify")'), "set on the new business's first row, never on an existing one");
+  const trial = su.slice(su.indexOf("export async function startTrial"), su.indexOf("/** Runs `fn` as the admin business"));
+  assert.match(trial, /\.\.\.\(billedBy \? \{ billed_by: billedBy \} : \{\}\)/, "billed_by is set only when asked");
+  const codeFn = su.slice(su.indexOf("export async function signUpBusiness"), su.indexOf("export async function signUpShopifyBusiness"));
+  assert.ok(codeFn.includes("startTrial()") && !codeFn.includes("billed_by") && !codeFn.includes('startTrial("shopify")'), "the code sign-up stays on Stripe");
 }
 const stripe = read("ee/billing.ts");
 assert.match(stripe, /if \(shopifyHolds\(r\)\) throw/, "Stripe Checkout refuses a business that pays through Shopify");

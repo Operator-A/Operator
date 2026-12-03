@@ -17,6 +17,8 @@ each slot has a do-nothing default in core:
 | `settingsSections` | extra sections of Settings (Billing, Shared brain), each at `/settings/<slug>` (docs/settings.md) | none |
 | `SignupPage` | the page at `/signup` | none, so `/signup` is not found |
 | `api` | POST `/api/ee/<name>` (`app/api/ee/[name]/route.ts`), such as Stripe's webhook; each route checks its own caller | none, so every name is not found |
+| `newBusinessPlan` | the line on `/new-business` about what a new business costs (business switcher slice 2) | none |
+| `afterNewBusiness()` | right after an owner makes a business in the app, as the new business: the hosted edition starts its 14-day trial | nothing |
 | `afterMembersChange()` | after someone is added to or removed from People | nothing |
 | `HostedClaude` | setup step 1 and Connections > Claude, when the founder picks OPERATOR's Claude (card 162): balance, price, Buy buttons | none, so only the own-key option is offered |
 | `pooledKey()` | by `integrations/anthropic.ts`, only when the business has no Claude key of its own | none, so the run is refused |

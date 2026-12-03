@@ -14,6 +14,19 @@ import { PLAN } from "./plan-rules";
 import { CLAIM_NOTE, claimCodeKey, type ShopifySignupForm } from "./shopify-billing-rules";
 import { validShop } from "@/core/shopify-oauth-rules";
 
+/** What a business made in the app costs (business switcher slice 2): its own plan, said from PLAN. */
+export const NEW_BUSINESS_PLAN = `Its own plan. ${PLAN.trialDays} days free, then $${PLAN.baseUsd} a month (plus $${PLAN.seatUsd} for each other person), billed on its own Settings › Billing.`;
+
+/**
+ * The current business's 14-day trial: one plan row, one seat. Every way a business is made starts here, as that
+ * business: a sign-up code, a Shopify claim (billed through Shopify), and New business in the app.
+ */
+export async function startTrial(billedBy?: "shopify"): Promise<void> {
+  const row = { status: "trialing", trial_ends_at: new Date(Date.now() + PLAN.trialDays * 86_400_000).toISOString(), seats: 1, ...(billedBy ? { billed_by: billedBy } : {}) };
+  const { error } = await db().from("ee_subscriptions").insert(row);
+  if (error) throw new Error(`The business was made, but its trial wasn’t started: ${error.message}`);
+}
+
 /** Runs `fn` as the admin business; refused when sign-up is closed. */
 function asAdmin<T>(fn: () => Promise<T>): Promise<T> {
   const admin = adminOrgId();
@@ -64,8 +77,7 @@ export async function signUpBusiness(f: SignupForm): Promise<{ orgId: string }> 
   await updateOrgRow(orgId, { name: f.business, about: null, owner_name: f.ownerName });
   await withOrg(orgId, async () => {
     await saveSettings({ ...NO_SETTINGS, ownerEmail: f.email });
-    const { error } = await db().from("ee_subscriptions").insert({ status: "trialing", trial_ends_at: new Date(Date.now() + PLAN.trialDays * 86_400_000).toISOString(), seats: 1 });
-    if (error) throw new Error(`The business was made, but its trial wasn’t started: ${error.message}`);
+    await startTrial();
   });
   await asAdmin(async () => db().from("ee_signup_codes").update({ used_org_id: orgId }).eq("id", claimed.id));
   return { orgId };
@@ -92,8 +104,7 @@ export async function signUpShopifyBusiness(f: ShopifySignupForm & { shop: strin
   await updateOrgRow(orgId, { name: f.business, about: null, owner_name: f.ownerName });
   await withOrg(orgId, async () => {
     await saveSettings({ ...NO_SETTINGS, ownerEmail: f.email });
-    const { error } = await db().from("ee_subscriptions").insert({ status: "trialing", trial_ends_at: new Date(Date.now() + PLAN.trialDays * 86_400_000).toISOString(), seats: 1, billed_by: "shopify" });
-    if (error) throw new Error(`The business was made, but its trial wasn’t started: ${error.message}`);
+    await startTrial("shopify");
   });
   await asAdmin(async () => db().from("ee_signup_codes").update({ used_org_id: orgId }).eq("id", claimed.id));
   return { orgId };
