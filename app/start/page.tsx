@@ -25,11 +25,19 @@ import { claudeReady, inUse, pickedChoice } from "@/core/claude-choice-rules";
 import { extensions } from "@/core/extensions";
 import { controlsOn } from "@/dashboard/session";
 import { startFirstJob } from "@/dashboard/actions";
-import { setupAskTask, setupGo, setupPickTasks, setupSnapshot, setupToCompany, setupWelcome } from "@/dashboard/setupActions";
+import { setupAskTask, setupBrandStart, setupGo, setupPickTasks, setupSnapshot, setupToBrand, setupToCompany, setupWelcome } from "@/dashboard/setupActions";
+import { BrandStep } from "@/dashboard/components/brandStep";
+import { loadBook } from "@/core/brand";
+import { brandCards, nextUp, sectionOf } from "@/core/brand-rules";
+import { bookMinutes, talkRange } from "@/core/brand-onboarding-rules";
+import { agentNames, loadOrg } from "@/core/org";
+import { companySeat } from "@/core/org-rules";
+import { agentsWord } from "@/core/crew-rules";
 
 // First-run setup (docs/setup.md, task-first onboarding slice 3, decided 2026-11-30): a new business lands here
 // instead of the Company page. Welcome (name, website, Connect Shopify or Skip for now), Pick your tasks (each pick becomes
-// an agent in its department), then First run (the founder picks one; it runs now, free during setup), then the Company page.
+// an agent in its department), then First run (the founder picks one; it runs now, free during setup), then Brand book
+// (brand book onboarding slice 1, decided 2026-12-03: why and how long, here or with their own AI, or Skip), then the Company page.
 // Ported from the approved mockup; one step on screen at a time, the step kept in the setup row.
 export const maxDuration = 300;
 
@@ -38,6 +46,7 @@ const LIGHT: Record<Stage, [string, string, string]> = {
   welcome: ["translate(0,0)", "translate(0,0)", "translate(0,0)"],
   tasks: ["translate(40vw,14vh) scale(1.2)", "translate(-36vw,-18vh) scale(1.15)", "translate(-20vw,-16vh) scale(1.25)"],
   first: ["translate(30vw,28vh)", "translate(-26vw,-30vh)", "translate(-6vw,-4vh) scale(1.2)"],
+  brand: ["translate(46vw,-6vh) scale(1.1)", "translate(-40vw,-10vh)", "translate(-30vw,-34vh) scale(.9)"],
 };
 
 /** A waiting row's Connect button: Shopify's key goes in on Connections, every other tool signs in and comes back here. */
@@ -74,6 +83,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
         {stage === "welcome" && <Welcome owner={owner} name={biz.name === UNKNOWN_BUSINESS.name ? "" : biz.name} health={health} />}
         {stage === "tasks" && <Tasks owner={owner} health={health} state={state} />}
         {stage === "first" && <FirstRun owner={owner} health={health} query={sp} />}
+        {stage === "brand" && <Brand owner={owner} name={name} />}
       </main>
     </div>
   );
@@ -100,18 +110,20 @@ async function Tasks({ owner, health, state }: { owner: boolean; health: Awaited
 
 async function FirstRun({ owner, health, query }: { owner: boolean; health: Awaited<ReturnType<typeof getHealth>>; query: { claude?: string } }) {
   const [view, claude] = await Promise.all([jobFloor(health).then(firstJobView).catch(() => null), claudeState()]);
-  const desk = <ActionButton className="ob-btn wide" action={setupToCompany} follow>Go to your Company page</ActionButton>;
+  const desk = <ActionButton className="ob-btn wide" action={setupToBrand}>Next: your brand book</ActionButton>;
   if (!view) return <section className="wg-glass ob-welcome wg-enter"><h1 className="ob-h2">Your agents are set up.</h1>{desk}</section>;
 
   if (view.phase === "offer") {
     const rows = view.rows.map(runRow);
+    // nothing can run without a tool (brand book onboarding slice 1): say so, and move on to the brand book, which needs none
+    if (!rows.some((r) => r.ready)) return <WaitingRun rows={rows} owner={owner} />;
     // agents think with Claude: until the business has a working key or OPERATOR's Claude, the run waits on that choice
     const blocked = !controlsOn() ? <span className="ob-needs">Real runs are switched off for this OPERATOR. Whoever runs it turns them on.</span>
       : !claudeReady(claude) ? <ClaudeChoice state={claude} picked={pickedChoice(claude, query.claude)} owner={owner} back="start" query={query} /> : null;
     return (
       <>
         <FirstRunPicker rows={rows} initial={firstReady(view.rows)} owner={owner} blocked={blocked} run={startFirstJob} />
-        <div className="ob-later"><ActionButton className="ob-link" action={setupToCompany} follow>Skip this and go to your Company page</ActionButton></div>
+        <div className="ob-later"><ActionButton className="ob-link" action={setupToBrand}>Skip this and go on to your brand book</ActionButton></div>
       </>
     );
   }
@@ -151,4 +163,33 @@ async function FirstRun({ owner, health, query }: { owner: boolean; health: Awai
       </aside>
     </div>
   );
+}
+
+/** First run when every pick waits on a tool (brand book onboarding slice 1): the picks with Connect, and Next: your brand book. */
+function WaitingRun({ rows, owner }: { rows: RunRow[]; owner: boolean }) {
+  return (
+    <div className="ob-tasks">
+      <section className="ob-list" style={{ gap: 14 }}>
+        <h1 className="ob-h2">Your {agentsWord(rows.length)} {rows.length === 1 ? "is" : "are"} set up. {rows.length === 1 ? "It waits on a tool." : "Each one waits on a tool."}</h1>
+        <p className="ob-sub">{rows.length === 1 ? "It starts" : "They start"} the moment {rows.length === 1 ? "its" : "their"} tool is connected, now or any time from Connections. Nothing is lost by moving on.</p>
+        <RunRows rows={rows} sel={null} />
+      </section>
+      <aside className="wg-glass ob-run" aria-label="Next">
+        <div className="wg-eyebrow">Next</div>
+        <div className="ob-run-t">Your brand book needs no tool, and every agent uses it.</div>
+        <p className="ob-sum">Tell your agents who you are, who you serve and how you sound, so their first drafts sound like you.</p>
+        {owner ? <ActionButton className="ob-btn wide" action={setupToBrand}>Next: your brand book</ActionButton> : <span className="sub">An owner of this business finishes setup.</span>}
+        <div className="ob-later"><ActionButton className="ob-link" action={setupToCompany} follow>Skip setup and go to your Company page</ActionButton></div>
+      </aside>
+    </div>
+  );
+}
+
+/** Brand book, setup's last step: one read of the book (to start where it left off) and the company seat's name. */
+async function Brand({ owner, name }: { owner: boolean; name: string }) {
+  const [book, org] = await Promise.all([loadBook(), loadOrg().catch(() => null)]);
+  const seat = org ? companySeat(org) : null;
+  const seatName = seat?.holder === "agent" && seat.agentId ? (await agentNames([seat.agentId]).catch(() => ({} as Record<string, string>)))[seat.agentId] ?? null : null;
+  const next = nextUp(brandCards(book.kept, book.drafts));
+  return <BrandStep name={name} seat={seatName} minutes={bookMinutes()} talks={talkRange()} firstTitle={next && next.state !== "draft" ? sectionOf(next.id).title : null} owner={owner} start={setupBrandStart} skip={setupToCompany} />;
 }

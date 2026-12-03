@@ -49,6 +49,8 @@ const NOT_AUDITED: Record<string, string> = {
   setupGo: "which step of setup is on screen; changes nothing else",
   setupPlanClear: "takes back a setup part's plan; connects nothing",
   setupToCompany: "leaves First run for the Company page; changes nothing else",
+  setupToBrand: "moves setup from First run to its Brand book step; changes nothing else",
+  setupBrandStart: "ends setup and opens the next brand book section; changes nothing else",
   previewChain: "dry runs only",
   applyWaiting: "applies approvals already audited",
   react: "feedback on a run, kept as a reaction",

@@ -8,6 +8,17 @@ brand card in every run, the `brand_book` read tool and `get_brand` on OPERATOR'
 the section pages with the Edit form and Copy a prompt, and `draft_brand`. Slice 3 is the interview page. Slice 4 is
 the `brand_draft` report tool, the `decided_drafts` read tool and the Brand pack in the community packs repo.
 
+## In setup (onboarding slice 1)
+
+Setup's last step is the brand book (docs/setup.md, step 4, decided 2026-12-03): why it matters, about how long
+(`bookMinutes`, a minute a question rounded to 5; `talkRange` for each talk), **Do it here** or **Use your own AI**,
+and **Skip for now**. Start opens the next section for that way (`startFor`: the interview page, or the section page
+with its prompt to copy; How you look is a form either way). The Company page's Overview shows **Finish your brand
+book** (`brandDue`, `dashboard/components/brandDue.tsx`) while fewer than the five interview sections are kept: kept of
+five, a waiting draft first, else the next section and its minutes, and Continue. It can't be dismissed. An interview
+message may run while the company seat agent is off duty (a new business's chief of staff starts off duty); it still
+needs that agent's budget and stays under the interview cap (`core/runs.ts`).
+
 ## Sections
 
 Six sections, in order, defined in `core/brand-rules.ts` (`SECTIONS`): the questions each covers and the fixed

@@ -9,27 +9,36 @@ is done. One step is on screen at a time:
 2. **Pick your tasks.** The task list (`docs/tasks.md`) grouped by department, with the store's numbers beside the
    tasks they point to, a Coming soon row and **Your crew so far**. **Set up N agents** installs each pick.
 3. **First run.** The founder picks one agent that can run with what's connected. It approves its playbook, goes on
-   duty and runs now, free during setup. Then **Go to your Company page**.
+   duty and runs now, free during setup. Then **Next: your brand book**. When every pick waits on a tool (nothing
+   connected), First run says so, lists each with its Connect button, and **Next: your brand book** is the main button
+   (brand book onboarding slice 1, decided 2026-12-03: setup used to dead-end here).
+4. **Brand book.** Why it matters (every agent reads it before it writes) and how long it takes, worked out in code
+   from the sections' questions (`core/brand-onboarding-rules.ts`). The founder picks **Do it here** (the interview on
+   OPERATOR) or **Use your own AI** (each section's page, with its prompt to copy), then Start, which ends setup and
+   opens the next section (`setupBrandStart`); or **Skip for now**, which ends setup and goes to the Company page.
+   Either way the Company page's Overview shows **Finish your brand book** until the five interview sections are kept
+   (`brandDue`; How you look stays optional). It can't be dismissed. See docs/brand-book.md.
 
 ## The steps
 
-The step is `stage` in the `setup` row of `policies` (`STAGES` in `core/setup-rules.ts`: welcome, tasks, first).
+The step is `stage` in the `setup` row of `policies` (`STAGES` in `core/setup-rules.ts`: welcome, tasks, first, brand).
 `readStage` opens on Welcome when the stored one is missing or not on the list, so a business saved mid-interview
 (the old `business` and `company` steps) starts again on Welcome. `shownStage` shows First run only once the picks are
-installed (`wrapUp`), and never before. Back calls `setupGo` (the owner; First run is never a step to jump to). The page
+installed (`wrapUp`), and never before; Brand book once First run's Next set the step to `brand` (`setupToBrand`,
+approvers, only while `wrapUp`). Back calls `setupGo` (the owner; First run and Brand book are never steps to jump to). The page
 shows the saved step, so a refresh, a tool's sign-in or Stripe Checkout comes back to the same place: their return
 address is plain `/start`.
 
 The look follows the approved mockup: white glass over soft light that drifts as the steps change (`.wg` and `.ob-*`
 in `app/globals.css`), always light whatever the Control Room's theme, a step list and progress line at the top (on a
-phone, an "N of 3" pill), and a sticky bar on a phone. Reduced motion turns the movement off.
+phone, an "N of 4" pill), and a sticky bar on a phone. Reduced motion turns the movement off.
 
 ## Who goes to setup
 
 `needsSetup` says yes only for a business that has not finished setup, has no departments and no agents but the Chief
 of Staff. A business with a crew, or an agent the owner built, never goes. `settingUp()` also keeps a business on
 `/start` when it picked tasks but setup isn't done, so a pick refused part way through can be tried again. `/start`
-stays open while `wrapUp` is true (First run), then sends the founder to the Company page.
+stays open while `wrapUp` is true (First run and Brand book), then sends the founder to the Company page.
 
 ## Welcome
 

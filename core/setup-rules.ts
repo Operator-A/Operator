@@ -63,16 +63,19 @@ export function cleanSite(raw: unknown): string | null | { problem: string } {
 // ---- The steps
 
 /** One step on screen at a time, in this order; the step is kept in the setup row, so a refresh or a sign-in's way back lands on it. */
-export const STAGES = ["welcome", "tasks", "first"] as const;
+export const STAGES = ["welcome", "tasks", "first", "brand"] as const;
 export type Stage = (typeof STAGES)[number];
-export const STAGE_WORDS: Record<Stage, string> = { welcome: "Welcome", tasks: "Pick your tasks", first: "First run" };
+export const STAGE_WORDS: Record<Stage, string> = { welcome: "Welcome", tasks: "Pick your tasks", first: "First run", brand: "Brand book" };
 export const isStage = (s: unknown): s is Stage => typeof s === "string" && (STAGES as readonly string[]).includes(s);
 /** The stored step, or Welcome when it is missing or from the old interview (business, company): a business mid-setup starts again on Welcome. */
 export const readStage = (raw: unknown): Stage => (isStage(raw) ? raw : "welcome");
-/** How far along the progress line is, in percent (the mockup's 12, 50 and 88). */
-export const stageProgress = (s: Stage): number => ({ welcome: 12, tasks: 50, first: 88 })[s];
-/** The step /start shows: First run once the picks are installed (wrapUp); before that, never First run. */
-export const shownStage = (s: Pick<SetupState, "stage" | "wrapUp">): Stage => (s.wrapUp ? "first" : s.stage === "first" ? "tasks" : s.stage);
+/** How far along the progress line is, in percent (the brand book onboarding mockup's 12, 38, 62 and 90). */
+export const stageProgress = (s: Stage): number => ({ welcome: 12, tasks: 38, first: 62, brand: 90 })[s];
+/**
+ * The step /start shows. Once the picks are installed (wrapUp): First run, then Brand book when the founder moved on
+ * (brand book onboarding slice 1, decided 2026-12-03). Before that, never First run or Brand book.
+ */
+export const shownStage = (s: Pick<SetupState, "stage" | "wrapUp">): Stage => (s.wrapUp ? (s.stage === "brand" ? "brand" : "first") : s.stage === "first" || s.stage === "brand" ? "tasks" : s.stage);
 
 /** The store's numbers from the Shopify snapshot, counted in code: the hints beside tasks and what pre-checks them. */
 export interface StoreNumbers { orders: number; toShip: number | null; repeatPct: number }

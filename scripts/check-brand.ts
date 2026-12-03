@@ -6,6 +6,9 @@
 // Slice 3: the interview runs on the company seat agent through withRun with a model floor and a $0.25 cap; its
 // two tools are offered only there; Draft this section is checked and saved only after a finished run; pasted docs
 // go in as data; the story line is the person's pick; brand_chat is a tenant table.
+// Onboarding slice 1: setup's Brand book step (times worked out from the questions, where Start goes for each way),
+// the Company page's "Finish your brand book" card (until the five interview sections are kept), and an interview
+// message may run while the company seat agent is off duty.
 // Pure: no database, no network. Run: npm run check:brand
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -20,6 +23,8 @@ import {
   FLOOR_OUT_PER_TOKEN, INTERVIEW_CAP_USD, INTERVIEW_FLOOR_MODEL, cleanPaste, interviewDirective, interviewEffort, interviewModel, interviewPrompt,
   railOf, readDraft, readStep, splitNotice, stepOf, storyChoices, withLine,
 } from "../core/brand-interview-rules";
+
+import { BRAND_WAYS, TALK_SECTIONS, bookMinutes, brandDue, dueLine, isBrandWay, minutesFor, startFor, talkRange } from "../core/brand-onboarding-rules";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
@@ -303,6 +308,51 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   assert.match(dd, /kind: "read"/); assert.match(dd, /trusted: false/, "agent-written words are untrusted");
   assert.match(dd, /words: wordsOf\(r\.preview\)/, "only the words");
   assert.doesNotMatch(dd, /title|target/, "never a card title or target, which can name a person or record");
+}
+
+// ---- onboarding slice 1: the brand book in setup and the Company page card
+{
+  assert.deepEqual([...TALK_SECTIONS], ["why", "who", "story", "voice", "topics"], "complete = the five interview sections; How you look stays optional");
+  for (const id of TALK_SECTIONS) assert.equal(minutesFor(id), Math.max(3, SECTIONS.find((s) => s.id === id)!.questions.length), "a minute a question");
+  assert.equal(bookMinutes() % 5, 0, "the whole book rounds to 5 minutes");
+  const total = TALK_SECTIONS.reduce((t, id) => t + minutesFor(id), 0);
+  assert.ok(Math.abs(bookMinutes() - total) <= 2.5, "and stays close to the sum");
+  const r = talkRange();
+  assert.equal(r.n, 5); assert.ok(r.min <= r.max && r.min >= 3);
+  assert.deepEqual([...BRAND_WAYS], ["here", "own"]);
+  assert.ok(isBrandWay("own") && !isBrandWay("chat") && !isBrandWay(undefined));
+  assert.equal(startFor("why", "here"), "/brand/interview/why", "Do it here opens the interview");
+  assert.equal(startFor("why", "own"), "/brand/why", "own AI opens the section page with its prompt");
+  assert.equal(startFor("look", "here"), brandEditHref("look"), "How you look is a form either way");
+
+  const now = "2026-12-03T10:00:00Z";
+  const kept5 = Object.fromEntries(TALK_SECTIONS.map((id) => [id, { x: 1 }])) as Parameters<typeof brandDue>[0];
+  assert.equal(brandDue(kept5, {}), null, "five kept: no card, How you look or not");
+  const none = brandDue({}, {})!;
+  assert.deepEqual({ kept: none.kept, of: none.of, drafts: none.drafts }, { kept: 0, of: 5, drafts: 0 });
+  assert.equal(none.next?.id, "why"); assert.equal(none.next?.href, "/brand/interview/why");
+  assert.match(dueLine(none), /^0 of 5 sections kept\. .*next is Why you exist, about \d+ minutes\.$/);
+  const two = brandDue({ why: { x: 1 }, who: { x: 1 } } as Parameters<typeof brandDue>[0], {})!;
+  assert.equal(two.kept, 2); assert.equal(two.next?.id, "story", "the next open section");
+  const waiting = brandDue({ why: { x: 1 } } as Parameters<typeof brandDue>[0], { who: { version: 1, created_at: now } })!;
+  assert.equal(waiting.drafts, 1); assert.equal(waiting.next?.state, "draft", "a waiting draft comes first");
+  assert.equal(waiting.next?.href, "/brand/who", "and opens its page to keep it");
+  assert.match(dueLine(waiting), /A draft of Who you serve is waiting for you to keep it\./);
+  const lookOnly = brandDue({ look: { x: 1 } } as Parameters<typeof brandDue>[0], {})!;
+  assert.equal(lookOnly.kept, 0, "How you look doesn't count toward the five");
+
+  // the wiring: the card on the Company page's Overview, the step in setup, the interview while off duty
+  const room = read("app/(room)/page.tsx");
+  assert.match(room, /loadBrandRows\(\)\.catch\(\(\) => null\),\n  \]\);/, "the Overview reads the book in its one round");
+  assert.match(room, /brandDue\(keptOf\(brandRows\), draftsOf\(brandRows\)\)/);
+  assert.match(room, /\{due && <BrandDueCard d=\{due\} \/>\}/, "the card sits first in the Overview's setup cards");
+  assert.doesNotMatch(read("dashboard/components/brandDue.tsx"), /onClick|<button/, "it can't be dismissed");
+  const runs = read("core/runs.ts");
+  assert.match(runs, /!agent\.enabled && trigger !== "preview" && trigger !== INTERVIEW_TRIGGER\) return "Agent is disabled\."/, "an interview message runs while the company seat is off duty");
+  assert.match(runs, /if \(spent >= Number\(agent\.daily_budget_usd\)\)/, "and still needs budget");
+  const step = read("dashboard/components/brandStep.tsx");
+  assert.match(step, /INTERVIEW_CAP_USD\.toFixed\(2\)/, "the cap shown comes from code");
+  assert.doesNotMatch(step, /router\.refresh/, "no second render (docs/speed.md)");
 }
 
 console.log("check:brand ok");
