@@ -39,6 +39,7 @@ import { readRunsOn, switchConfirm, switchKind } from "./runs-on-rules";
 import { TOOLS as CATALOG } from "@/core/tools/catalog";
 import { loadOrg as loadOrgChart, placeAgent, seatTitleFor } from "@/core/org";
 import { closedActions, createdWords, jobLine, newSpecDraft, readNewAgent } from "./new-agent-rules";
+import { readSummary } from "./agent-page-rules";
 import { customMenu } from "@/core/tools/custom";
 import { writeCompanyReport, writeReports } from "@/core/reports";
 import { isCustomToolId } from "@/core/custom-mcp-rules";
@@ -749,6 +750,38 @@ export async function saveSpec(agentId: string, draft: unknown, note: string): P
     revalidatePath("/", "layout");
     await audit(me, "save_spec", agentId, { version: v });
     return { ok: true, text: `Saved as draft v${v}. Try it, then go live; what runs today hasn’t changed.` };
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * Its one-line summary (agent page summary slice 1). It is only shown to people, never sent to the model, so changing
+ * it alone goes live at once: a new version that is the live one with the new line, made active. An open draft keeps
+ * its changes: it is saved again on top with the same line, so it stays the draft (and needs its try again).
+ */
+export async function saveSummary(agentId: string, raw: string): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  const text = readSummary(raw);
+  if (!text) return { ok: false, text: "Write what it does in one line first." };
+  try {
+    await builtAgent(agentId);
+    const versions = await listSpecVersions(agentId);
+    const live = versions.find((v) => v.active) ?? null;
+    const draft = draftOf(versions);
+    if ((draft ?? live)?.spec.mandate === text) return { ok: false, text: "Nothing changed." };
+    if (live) {
+      const next = { ...live.spec, mandate: text };
+      // the same version but for its words: nothing it may do or spend changes
+      if (specLooser(live.spec, next).length) return { ok: false, text: "Not saved: only the summary may change here." };
+      const v = await saveSpecVersion(agentId, next, "Summary changed on the agent page", me.email);
+      await activateSpecVersion(agentId, v);
+    }
+    if (draft) {
+      const starts = await versionStarts(agentId, draft.version).catch(() => null);
+      await saveSpecVersion(agentId, { ...draft.spec, mandate: text }, draft.note ?? "Summary changed on the agent page", me.email, (starts as object | null) ?? null);
+    }
+    revalidatePath("/", "layout");
+    await audit(me, "save_summary", agentId, {});
+    return { ok: true, text: draft ? "Summary saved. The open draft has it too; try it again before Go live." : "Summary saved." };
   } catch (e) { return fail(e); }
 }
 

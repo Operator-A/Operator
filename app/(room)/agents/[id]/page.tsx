@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { approvePlaybookNow, discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
+import { approvePlaybookNow, saveSummary, discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
 import { agentPage } from "@/dashboard/agentPage";
 import { getTz, requireSession } from "@/dashboard/data";
 import { orgPlaceAgent } from "@/dashboard/orgActions";
@@ -9,7 +9,6 @@ import { deptHue, exportHref as exportPageHref, tabHref } from "@/dashboard/dept
 import { companyHref } from "@/dashboard/company-rules";
 import { readFill } from "@/dashboard/handoff-rules";
 import { readPart } from "@/dashboard/agent-page-rules";
-import { firstSentence } from "@/dashboard/desk";
 import { AgentPage } from "@/dashboard/components/agentPage";
 
 // An agent's own page (docs/department-pages.md, "Pages instead of drawers" slice 1): its lasting address, wherever
@@ -30,12 +29,13 @@ export default async function Agent({ params, searchParams }: { params: Promise<
   return (
     <AgentPage key={id} d={d} tz={tz} now={d.now} controls={controlsOn()} part={readPart(sp.change)} fill={readFill(sp.at, sp.days)} exportHref={exportHref}
       crumbs={agents ? [home, agents] : [home]} back={agents ?? home} reviewHref={d.deptId ? tabHref(d.deptId, "approvals") : companyHref("approvals")}
-      jobLine={firstSentence(d.spec?.directive ?? "", 220)} hue={d.deptIndex != null && d.deptIndex >= 0 ? deptHue(d.deptIndex) : "var(--acc)"}
+      hue={d.deptIndex != null && d.deptIndex >= 0 ? deptHue(d.deptIndex) : "var(--acc)"}
       act={{
         duty: setEnabled.bind(null, id), run: realRun.bind(null, id), time: setAgentTime.bind(null, id), budget: setBuiltBudget.bind(null, id),
         save: saveSpec.bind(null, id), tryIt: tryBuilt.bind(null, id), goLive: goLive.bind(null, id), forget: forgetMemoryLine, keep: keepLessonLine, discard: discardLessonLine, goBack: goBack.bind(null, id),
         routineSave: routineSave.bind(null, id), routineRemove: routineRemove.bind(null, id), code: atLeast(me.role, "approver") ? setCodeWork.bind(null, id) : null, runsOn: setRunsOn.bind(null, id), place: orgPlaceAgent.bind(null, id), follow: followAgent.bind(null, id),
         playbook: atLeast(me.role, "approver") ? approvePlaybookNow.bind(null, id) : null,
+        summary: me.role === "owner" ? saveSummary.bind(null, id) : null,
       }} />
   );
 }

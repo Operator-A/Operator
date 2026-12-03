@@ -13,7 +13,7 @@ import { notionId } from "@/core/settings-rules";
 import type { HeadState, UpTo } from "@/dashboard/handoff-rules";
 import { t12 } from "@/dashboard/format";
 import { switchKind, switchWords, type RunsOnChoice } from "@/dashboard/runs-on-rules";
-import { TRUST_WORDS, draftWords, howSummary, playbookWords, tiles, versionLine, type AgentPart } from "@/dashboard/agent-page-rules";
+import { MAX_SUMMARY, TRUST_WORDS, draftWords, howSummary, playbookWords, readSummary, tiles, versionLine, type AgentPart, type GlanceFact } from "@/dashboard/agent-page-rules";
 import { RoutineFields, RunsOnPicker } from "./runsOn";
 import { ChipMark, Mark } from "./mark";
 import { CodeWork } from "./codeWork";
@@ -44,6 +44,8 @@ export interface AgentActions {
   follow: (afterId: string, passAlong: boolean, confirmed: boolean) => Promise<Result>;
   /** Approves the playbook that waits, keeping the ticked steps (by index). Null when the member isn't an approver. */
   playbook: ((id: number, keep: number[]) => Promise<Result>) | null;
+  /** Its one-line summary (agent page summary slice 1): goes live at once, owner only. Null for anyone else. */
+  summary: ((text: string) => Promise<Result>) | null;
 }
 
 const DAY_KEYS = [1, 2, 3, 4, 5, 6, 0];
@@ -75,11 +77,11 @@ const PART_TITLE: Record<AgentPart, string> = {
 };
 
 /** A part of How it works: its title and Change, then its summary, or its editor when it is the open one. */
-function Part({ k, open, onChange, summary, editor, canChange = true }: { k: AgentPart; open: AgentPart | null; onChange: (p: AgentPart) => void; summary: React.ReactNode; editor?: React.ReactNode; canChange?: boolean }) {
+function Part({ k, open, onChange, summary, editor, canChange = true, title }: { k: AgentPart; open: AgentPart | null; onChange: (p: AgentPart) => void; summary: React.ReactNode; editor?: React.ReactNode; canChange?: boolean; title?: string }) {
   const on = open === k && !!editor;
   return (
     <div className={`apg-part${on ? " on" : ""}`} id={`part-${k}`}>
-      <div className="apg-part-h"><b>{PART_TITLE[k]}</b>
+      <div className="apg-part-h"><b>{title ?? PART_TITLE[k]}</b>
         {canChange && editor && !on && <button type="button" className="apg-chg" onClick={() => onChange(k)}>Change</button>}
       </div>
       {on ? editor : summary}
@@ -89,7 +91,23 @@ function Part({ k, open, onChange, summary, editor, canChange = true }: { k: Age
 
 export interface Crumb { label: string; href: string }
 
-export function AgentPage({ d, tz, now, controls, act, part = null, fill = null, exportHref = null, crumbs, back, reviewHref, jobLine, hue }: {
+const CLOCK = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
+const EYE = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>;
+const CHECK = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>;
+
+/** One fact at the top (agent page summary slice 1): its title, its words or chips with their marks, and a line under. */
+function Fact({ icon, title, f, marks }: { icon: React.ReactNode; title: string; f: GlanceFact; marks: AgentPageData["marks"] }) {
+  return (
+    <div className="apg-fact">
+      <span className="t">{icon}{title}</span>
+      {f.value && <b>{f.value}</b>}
+      {f.chips && f.chips.length > 0 && <span className="chips">{f.chips.map((c) => <span key={`${c.mark}:${c.label}`} className="chip"><ChipMark m={c.mark ? marks[c.mark] : undefined} />{c.label}</span>)}</span>}
+      <span className="s">{f.sub}</span>
+    </div>
+  );
+}
+
+export function AgentPage({ d, tz, now, controls, act, part = null, fill = null, exportHref = null, crumbs, back, reviewHref, hue }: {
   d: AgentPageData; tz: string; now: number; controls: boolean; act: AgentActions;
   /** The part opened from the address (?change=). */
   part?: AgentPart | null;
@@ -100,8 +118,6 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   crumbs: Crumb[]; back: Crumb;
   /** Approvals, where a waiting draft is reviewed. */
   reviewHref: string;
-  /** Its job in one sentence, under its name. */
-  jobLine: string;
   hue: string;
 }) {
   const [busy, start] = useTransition();
@@ -115,7 +131,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   const [openRun, setOpenRun] = useState<string | null>(null);
   // the form for the open part, from what the server drew; a fresh draw (after a save) starts it over
   const init = (withFill = false) => ({
-    job: d.spec?.directive ?? "", model: d.spec?.model ?? "", tools: [...(d.spec?.tools ?? [])],
+    job: d.spec?.directive ?? "", sum: d.spec?.mandate ?? "", model: d.spec?.model ?? "", tools: [...(d.spec?.tools ?? [])],
     where: (d.claude ? "claude" : "operator") as "claude" | "operator",
     days: withFill && fill ? fill.days : d.days, time: withFill && fill ? fill.time : d.time, manual: withFill && fill ? false : d.manual, budget: d.budget.toFixed(2),
     good: d.spec?.goodResult ?? "", cap: (d.spec?.limits.maxCostUsd ?? 0).toFixed(2), steps: String(d.spec?.limits.maxSteps ?? 0),
@@ -172,10 +188,23 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
       } catch (e) { fail(e); }
     });
   }
-  const saveJob = () => saveSpec({
+  // the summary alone goes live at once (it is never sent to the model); with the job's words it rides on their draft
+  const sumChanged = readSummary(f.sum) !== (d.spec?.mandate ?? "");
+  const saveSum = () => { if (act.summary) go(() => act.summary!(f.sum).then((r) => { if (r.ok) setOpen(null); return r; }), "summary"); };
+  const jobPatch = () => ({
     directive: f.job.trim(), goodResult: f.good.trim(),
     limits: { maxCostUsd: Number.isFinite(capN) ? capN : d.spec!.limits.maxCostUsd, maxSteps: Number.isFinite(stepsN) ? Math.round(stepsN) : d.spec!.limits.maxSteps },
   });
+  const jobWordsChanged = () => {
+    if (!d.spec) return false;
+    const p = jobPatch();
+    return p.directive !== d.spec.directive || p.goodResult !== d.spec.goodResult || p.limits.maxCostUsd !== d.spec.limits.maxCostUsd || p.limits.maxSteps !== d.spec.limits.maxSteps;
+  };
+  const saveJob = () => {
+    if (!d.spec) return;
+    if (!jobWordsChanged() && sumChanged) { saveSum(); return; }
+    saveSpec(sumChanged && act.summary ? { ...jobPatch(), mandate: readSummary(f.sum) } : jobPatch());
+  };
   function saveWhen(confirmed: boolean) {
     if (!f.manual && !dayChoice) { setToast("Pick at least one day."); return; }
     start(async () => {
@@ -243,7 +272,8 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   const canOn = d.can.filter((c) => d.spec?.tools.includes(c.id));
   const savesOn = d.reports.filter((r) => d.spec?.tools.includes(r.id));
   const whenWords = d.manual ? "Only when you press Run now" : d.schedule;
-  const t4 = tiles({ waiting: d.waiting.length, playbook: !!d.playbook, next: d.next, manual: d.manual, week: d.week, spent: d.spentToday, budget: d.budget });
+  const t4 = tiles({ waiting: d.waiting.length, playbook: !!d.playbook, week: d.week, spent: d.spentToday, budget: d.budget });
+  const summary = d.spec?.mandate?.trim() ?? "";
   const draftOpen = !!d.spec && d.draft && !d.claude;
   const latest = d.runs[0] ?? null, rest = d.runs.slice(1, 8);
   const draftsOf = (r: FeedRun) => d.waiting.filter((w) => w.runId === r.id);
@@ -322,13 +352,18 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
           <div className="apg-av">{initialsOf(d.name)}</div>
           <div className="apg-nm">
             <div className="apg-nm1"><h1>{d.name}</h1><span>{d.role}{d.boss ? ` · reports to ${d.boss}` : ""}</span></div>
-            {jobLine && <p>{jobLine}</p>}
+            {summary ? <p>{summary}</p> : act.summary && d.spec && <p className="apg-nosum">No summary yet. <button type="button" className="lnk" onClick={() => change("job")}>Say what it does in one line</button></p>}
           </div>
           <div className="apg-acts">
             <button type="button" className="apg-duty" aria-pressed={st} aria-label={st ? "On duty" : "Off duty"} disabled={busy} onClick={duty}><i><b /></i><span>{st ? "On duty" : "Off duty"}</span></button>
             <button type="button" className="apg-run" disabled={busy || !controls} title={controls ? undefined : "Real runs are off on this OPERATOR"} onClick={runNow}>{runWord}</button>
             {more}
           </div>
+        </div>
+        <div className="apg-glance" aria-label={`${d.name} at a glance`}>
+          <Fact icon={CLOCK} title="How often" f={d.glance.often} marks={d.marks} />
+          <Fact icon={EYE} title="Reads" f={d.glance.reads} marks={d.marks} />
+          <Fact icon={CHECK} title="Can do" f={d.glance.can} marks={d.marks} />
         </div>
         <div className="apg-tiles">
           {t4.map((t) => {
@@ -388,16 +423,25 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
               {!d.spec && <div className="apg-part"><span className="dp-note">{d.name} has no saved version to change.</span></div>}
 
               {d.spec && (d.claude ? (
-                <div className="apg-part" id="part-job">
-                  <div className="apg-part-h"><b>Its job</b></div>
+                <Part open={open} onChange={change} k="job" title="Its job" canChange={!!act.summary} summary={<>
                   <span className="apg-txt pre">{d.spec.directive || "No job saved."}</span>
                   <span className="dp-note">Sent with every run. Change it in the routine’s prompt on claude.ai.</span>
-                </div>
+                </>} editor={act.summary ? <div className="apg-ed">
+                  <label htmlFor="apg-sum">What it does, in one line</label>
+                  <input id="apg-sum" maxLength={MAX_SUMMARY} value={f.sum} onChange={(e) => set({ sum: e.target.value })} />
+                  <span className="dp-note">Shown under its name on its page. Up to {MAX_SUMMARY} characters, {readSummary(f.sum).length} used.</span>
+                  {foot(saveSum, "Save", !sumChanged, "Its job stays in the routine’s prompt on claude.ai.")}
+                </div> : undefined} />
               ) : (
                 <Part open={open} onChange={change} k="job" summary={<>
                   <span className="apg-txt">{d.spec.goodResult || "Not written yet. Say what a good result looks like, and it checks its work against it."}</span>
                   <span className="dp-note">Each run stops at ${d.spec.limits.maxCostUsd.toFixed(2)} or {d.spec.limits.maxSteps} steps.</span>
                 </>} editor={<div className="apg-ed">
+                  {act.summary && <>
+                    <label htmlFor="apg-sum">What it does, in one line</label>
+                    <input id="apg-sum" maxLength={MAX_SUMMARY} value={f.sum} onChange={(e) => set({ sum: e.target.value })} />
+                    <span className="dp-note">Shown under its name on its page. Up to {MAX_SUMMARY} characters, {readSummary(f.sum).length} used.</span>
+                  </>}
                   <label htmlFor="apg-job">The job</label>
                   <textarea id="apg-job" maxLength={4000} value={f.job} onChange={(e) => set({ job: e.target.value })} />
                   <span className="dp-note">In your words. It follows this on every run.</span>
@@ -406,7 +450,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
                   <span className="lbl">Each run stops at</span>
                   <div className="row2"><span>$</span><input type="number" aria-label="Cost cap a run, in dollars" min={d.limits.maxCostUsd.min} max={d.limits.maxCostUsd.max} step={0.05} value={f.cap} onChange={(e) => set({ cap: e.target.value })} style={{ width: 96 }} />
                     <span className="dp-note">or</span><input type="number" aria-label="Step limit a run" min={d.limits.maxSteps.min} max={d.limits.maxSteps.max} step={1} value={f.steps} onChange={(e) => set({ steps: e.target.value })} style={{ width: 80 }} /><span className="dp-note">steps</span></div>
-                  {foot(saveJob, "Save as a draft", false, "Saves a draft version. It runs after one clean try and your Go live.")}
+                  {foot(saveJob, jobWordsChanged() || !sumChanged ? "Save as a draft" : "Save", false, "A change to the job saves a draft version: it runs after one clean try and your Go live. The summary alone saves straight away.")}
                 </div>} />
               ))}
 
