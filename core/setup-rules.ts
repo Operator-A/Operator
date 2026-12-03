@@ -86,7 +86,7 @@ export function readStore(raw: unknown): StoreNumbers | null {
 
 /** A picked task and the agent it installed. */
 export interface Picked { task: string; agent: string }
-const AGENT_ID = /^[a-z][a-z0-9_]{1,40}$/;
+const AGENT_ID = /^[a-z][a-z0-9_]{1,59}$/;
 const TASK_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
 export function readPicked(raw: unknown): Picked[] {
   if (!Array.isArray(raw)) return [];

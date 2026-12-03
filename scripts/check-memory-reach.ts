@@ -1,6 +1,7 @@
 // Memory follows the org chart (card 157): `npm run check:memory-reach`. Pure: no database.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { agentIdFor } from "../core/pack-install-rules";
 import { memoryReach, ownFilter, sharedIds, sharedLabel, type Reach } from "../core/memory-rules";
 import { memoryBlock, type MemoryRow, type SharedLine } from "../core/memory";
 import type { Department, Org, Seat } from "../core/org-rules";
@@ -67,6 +68,15 @@ assert.equal(ownFilter("quinn", "finance"), "agent_id.eq.quinn,grp.eq.crew,depar
 assert.equal(ownFilter("avery", null), "agent_id.eq.avery,grp.eq.crew");
 assert.equal(ownFilter("quinn", "finance),agent_id.neq.x"), "agent_id.eq.quinn,grp.eq.crew", "a bad department id is left out");
 assert.throws(() => ownFilter("quinn,grp.eq.working", null), /Unknown agent/);
+// ids with digits, as packs and the builder make them (a second "Discount watcher" is b_discount_watcher_2), load their memory
+assert.equal(ownFilter("b_discount_watcher_2", null), "agent_id.eq.b_discount_watcher_2,grp.eq.crew");
+assert.equal(ownFilter(`b_${"x".repeat(38)}_99`, null), `agent_id.eq.b_${"x".repeat(38)}_99,grp.eq.crew`, "the longest made id passes");
+assert.throws(() => ownFilter("b_discount.watcher", null), /Unknown agent/);
+for (const name of ["Discount watcher", "Ad watcher 2", "A very long agent name that runs past forty letters"]) {
+  const taken = new Set([agentIdFor(name, new Set())]);
+  for (const id of [...taken, agentIdFor(name, taken)]) assert.doesNotThrow(() => ownFilter(id, null), `a made id loads its memory: ${id}`);
+}
+assert.deepEqual(sharedIds({ level: "narrow", deptId: "x", shared: [{ agentId: "b_ad_watcher_2", why: "your_department", deptId: "x" }] }), ["b_ad_watcher_2"]);
 assert.deepEqual(sharedIds({ level: "head", deptId: "x", shared: [{ agentId: "a", why: "your_team", deptId: "x" }, { agentId: "a", why: "leadership", deptId: "y" }, { agentId: "Bad,id", why: "your_team", deptId: "x" }] }), ["a"]);
 assert.equal(sharedLabel({ agentId: "rico", why: "leadership", deptId: "sales" }, "Rico", "Sales"), "Rico, a department head (Sales)");
 assert.equal(sharedLabel({ agentId: "morgan", why: "your_head", deptId: "finance" }, "Morgan"), "Morgan, your head");

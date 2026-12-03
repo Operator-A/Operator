@@ -44,7 +44,7 @@ export const SNAPSHOT_MEASURES: Readonly<Record<string, "revenue" | "orders">> =
 
 export const MAX_ROWS = 12;
 export const MAX_WIDGETS = 24;
-const AGENT_ID = /^[a-z][a-z0-9_]{1,39}$/;
+const AGENT_ID = /^[a-z][a-z0-9_]{1,59}$/;
 const METRIC_KEY = /^[a-z][a-z0-9_]{0,63}$/;
 
 export interface Widget {

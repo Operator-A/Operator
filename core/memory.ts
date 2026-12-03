@@ -8,7 +8,7 @@ import "server-only";
 import { actor } from "@/core/actor";
 import { db } from "@/core/db";
 import { agentNames, liveAgentIds, loadOrg } from "@/core/org";
-import { memoryReach, ownFilter, sharedIds, sharedLabel, type Reach } from "@/core/memory-rules";
+import { AGENT, memoryReach, ownFilter, sharedIds, sharedLabel, type Reach } from "@/core/memory-rules";
 import { notionPageId, notionPageText } from "@/integrations/notion";
 import { OUTSIDE_POINTER } from "@/core/pointer";
 
@@ -99,7 +99,7 @@ export interface MemoryLoad {
 
 /** Agent ids go into PostgREST filters, so only plain ids are accepted. */
 function safeId(agentId: string) {
-  if (!/^[a-z_]{1,40}$/.test(agentId)) throw new Error("Unknown agent.");
+  if (!AGENT.test(agentId)) throw new Error("Unknown agent.");
 }
 
 /** Where an agent sits and whose memory that lets it read, from the chart as it is now. Off the chart (or no chart tables): nothing shared. */
