@@ -65,7 +65,7 @@ export async function installPacks(ids: readonly string[]): Promise<{ counts: Re
  * A new org with its first owner, empty or from picked department packs. Run by whoever runs the app
  * (npm run org:new).
  */
-export async function newOrg(p: { slug: string; name: string; ownerEmail: string; packs?: readonly string[] }): Promise<{ orgId: string; counts: Record<string, number> }> {
+export async function newOrg(p: { slug: string; name: string; ownerEmail: string; packs?: readonly string[]; addedBy?: string }): Promise<{ orgId: string; counts: Record<string, number> }> {
   const slug = p.slug.trim().toLowerCase(), name = p.name.trim(), email = normalEmail(p.ownerEmail);
   if (!SLUG.test(slug)) throw new Error("The slug is 2 to 41 lowercase letters, digits or dashes.");
   if (!name || name.length > 120) throw new Error("The name is 1 to 120 characters.");
@@ -73,7 +73,7 @@ export async function newOrg(p: { slug: string; name: string; ownerEmail: string
   if (p.packs?.length) pickPacks(p.packs);
   const orgId = await createOrgRow(slug, name);
   return withOrg(orgId, async () => {
-    const m = await db().from("members").insert({ email, role: "owner", added_by: "org:new" });
+    const m = await db().from("members").insert({ email, role: "owner", added_by: p.addedBy ?? "org:new" });
     if (m.error) throw new Error(`The org ${slug} was made but its owner wasn't added: ${m.error.message}`);
     const counts = p.packs?.length ? (await installPacks(p.packs)).counts : {};
     return { orgId, counts };

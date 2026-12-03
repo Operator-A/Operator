@@ -8,7 +8,7 @@ import { isLive } from "@/dashboard/status";
 import { HeaderPop, LiveRefresher, MenuButton, MenuRoot, SideLink, SideMenu, ThemeToggle, type RecentRun } from "@/dashboard/components/client";
 import { Icon } from "@/dashboard/components/Icon";
 import { SignOutButton } from "@/dashboard/components/signOut";
-import { BusinessFace, BusinessRows, DrawerBusinesses } from "@/dashboard/components/businessMenu";
+import { BusinessFace, BusinessRows, DrawerBusinesses, NewBusinessRow } from "@/dashboard/components/businessMenu";
 import { switchBusiness } from "@/dashboard/businessActions";
 import { myBusinesses } from "@/dashboard/signin";
 import { headOf } from "@/core/org";
@@ -17,7 +17,7 @@ import { SideDept } from "@/dashboard/components/deptTabs";
 import { addDeptHref } from "@/dashboard/company-rules";
 import { loadBusiness } from "@/core/business";
 import { UNKNOWN_BUSINESS, initials } from "@/core/business-rules";
-import { ROLE_LABELS } from "@/core/roles";
+import { ROLE_LABELS, atLeast } from "@/core/roles";
 import { bellRows, liveRows, minsWord, workingWord } from "@/dashboard/header-rules";
 import { companyHref } from "@/dashboard/company-rules";
 import { ACTIVITY_HREF } from "@/dashboard/activity-rules";
@@ -33,6 +33,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
   const [floor, jar, biz, me, broken, mine] = await Promise.all([getFloor(), cookies(), loadBusiness().catch(() => UNKNOWN_BUSINESS), requireSession(), alertCount().catch(() => 0), requireSession().then((m) => myBusinesses(m, ""))]);
   // the business menu (business switcher slice 1): every business this sign-in can open, the current one checked
   const bizRows = mine.map((b) => (b.current ? { ...b, name: biz.name, initials: initials(biz.name) } : b));
+  const canAddBiz = atLeast(me.role, "owner");
   const org = floor.chart; // read once with the floor (card 302)
   const theme = jar.get("cr_theme")?.value === "dark" ? "dark" : "light";
   const open = needs(floor, floor.now, parseSeen(jar.get(SEEN_COOKIE)?.value));
@@ -82,6 +83,8 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
             <HeaderPop label="Switch business" className="brand biz-btn" panelClass="biz" trigger={<BusinessFace name={biz.name} initials={initials(biz.name)} />}>
               <h5>Your businesses</h5>
               <BusinessRows rows={bizRows} action={switchBusiness} />
+              {/* business switcher slice 2: owners can make another business under their sign-in */}
+              {canAddBiz && <><div className="biz-sep" /><NewBusinessRow /></>}
             </HeaderPop>
           </div>
           <Link href="/" className="brand phone-only">
@@ -118,7 +121,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
           <SideMenu>
             {/* the top places and departments scroll inside the panel when they don't fit; Settings stays pinned */}
             <div className="side-scroll">
-              <DrawerBusinesses rows={bizRows} action={switchBusiness} name={biz.name} initials={initials(biz.name)} />
+              <DrawerBusinesses rows={bizRows} action={switchBusiness} name={biz.name} initials={initials(biz.name)} canAdd={canAddBiz} />
               <div className="side-group">
                 {nav.map((it) => <SideLink key={it.label} {...it} />)}
               </div>

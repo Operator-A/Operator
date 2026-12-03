@@ -2,6 +2,7 @@
 // your sign-in belongs to, the current one checked. On a wide screen it drops down from the business name at the top
 // left; on a phone it sits at the top of the menu drawer. /auth/pick shows the same rows after a sign-in.
 // Each row is a form, so it works before any script loads; picking one posts to the action given.
+import Link from "next/link";
 import type { BusinessRow } from "@/core/business-switch-rules";
 import { ROLE_LABELS, type Role } from "@/core/roles";
 import { Icon } from "./Icon";
@@ -28,6 +29,15 @@ export function BusinessRows({ rows, action, extra }: { rows: readonly BusinessR
   );
 }
 
+/** New business (business switcher slice 2): the menu's last row, for owners only. */
+export function NewBusinessRow() {
+  return (
+    <Link href="/new-business" className="biz-row biz-new" role="menuitem">
+      <span className="biz-mark"><Icon name="plus" size={16} /></span>New business
+    </Link>
+  );
+}
+
 /** The trigger's face on a wide screen: the business's mark, its name, "Mission control" and the up-down chevron. */
 export function BusinessFace({ name, initials }: { name: string; initials: string }) {
   return (
@@ -40,16 +50,16 @@ export function BusinessFace({ name, initials }: { name: string; initials: strin
 }
 
 /** Phones: the current business at the top of the drawer; tapping it opens the others. No script needed. */
-export function DrawerBusinesses({ rows, action, name, initials }: { rows: readonly BusinessRow[]; action: (form: FormData) => Promise<void>; name: string; initials: string }) {
+export function DrawerBusinesses({ rows, action, name, initials, canAdd }: { rows: readonly BusinessRow[]; action: (form: FormData) => Promise<void>; name: string; initials: string; canAdd: boolean }) {
   const others = rows.filter((b) => !b.current);
   return (
     <details className="side-biz phone-only">
       <summary>
         <span className="brand-mark">{initials}</span>
-        <span className="biz-t"><b>{name}</b><span>{others.length ? "Switch business" : "Your business"}</span></span>
+        <span className="biz-t"><b>{name}</b><span>{others.length || canAdd ? "Switch business" : "Your business"}</span></span>
         <Icon name="chevrons-up-down" size={16} />
       </summary>
-      {others.length > 0 && <div className="side-biz-list"><BusinessRows rows={others} action={action} /></div>}
+      {(others.length > 0 || canAdd) && <div className="side-biz-list"><BusinessRows rows={others} action={action} />{canAdd && <NewBusinessRow />}</div>}
     </details>
   );
 }

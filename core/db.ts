@@ -146,24 +146,25 @@ export async function updateOrgRow(orgId: string, fields: { name: string; about:
   if (error) throw new Error(/about|owner_name/.test(error.message) ? "The org profile migration (20261210090000_org_profile.sql) isn’t applied yet." : error.message);
 }
 
-export interface Membership { memberId: string; orgId: string; orgName: string; role: string; userId: string | null }
+export interface Membership { memberId: string; orgId: string; orgName: string; role: string; userId: string | null; addedBy: string | null; createdAt: string | null }
 
 /**
  * Every membership an email address has, across orgs, for sign-in only (docs/tenancy.md, slice
  * 8.1): which businesses a verified address may open. On the service role, since sign-in comes
- * before any org is chosen. Returns ids, the role and the org's name, never the org's data.
+ * before any org is chosen. Returns ids, the role and the org's name, never the org's data; and, of the address's own
+ * membership rows, who added them and when (business switcher slice 2 counts the businesses an address made).
  */
 export async function membershipsOf(email: string): Promise<Membership[]> {
   if (!env.supabaseUrl || !env.supabaseServiceKey) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set");
   client ??= createClient(env.supabaseUrl, env.supabaseServiceKey, { auth: { persistSession: false } });
-  const { data, error } = await client.from("members").select("id, org_id, role, user_id").eq("email", email);
+  const { data, error } = await client.from("members").select("id, org_id, role, user_id, added_by, created_at").eq("email", email);
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as { id: string; org_id: string; role: string; user_id: string | null }[];
+  const rows = (data ?? []) as { id: string; org_id: string; role: string; user_id: string | null; added_by: string | null; created_at: string | null }[];
   if (!rows.length) return [];
   const orgs = await client.from("orgs").select("id, name").in("id", [...new Set(rows.map((r) => r.org_id))]);
   if (orgs.error) throw new Error(orgs.error.message);
   const names = new Map(((orgs.data ?? []) as { id: string; name: string | null }[]).map((o) => [o.id, o.name ?? ""]));
-  return rows.map((r) => ({ memberId: r.id, orgId: r.org_id, orgName: names.get(r.org_id) || "Your business", role: r.role, userId: r.user_id }));
+  return rows.map((r) => ({ memberId: r.id, orgId: r.org_id, orgName: names.get(r.org_id) || "Your business", role: r.role, userId: r.user_id, addedBy: r.added_by, createdAt: r.created_at }));
 }
 
 /**

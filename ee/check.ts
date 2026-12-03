@@ -135,6 +135,13 @@ assert.match(readFileSync("ee/billing-actions.ts", "utf8"), /^"use server";/);
   assert.match(signup, /\.update\(\{ used_at: now \}\)\.eq\("code_hash", codeHash\(f\.code\)\)\.is\("used_at", null\)\.gt\("expires_at", now\)/, "a code is used once, only while it's open, before anything is made");
   assert.ok(signup.indexOf("if (!claimed)") < signup.indexOf("await newOrg("), "no business without a used code");
   assert.match(signup, /status: "trialing", trial_ends_at: new Date\(Date\.now\(\) \+ PLAN\.trialDays/, "a new business starts on the trial");
+  // business switcher slice 2: one trial helper for every way a business is made, the code sign-up included
+  const codeFn = signup.slice(signup.indexOf("export async function signUpBusiness"), signup.indexOf("export async function signUpShopifyBusiness"));
+  assert.ok(codeFn.indexOf("await newOrg(") < codeFn.indexOf("await startTrial();"), "a code sign-up starts the trial on the new business");
+  const cloud = readFileSync("ee/index.ts", "utf8");
+  assert.match(cloud, /afterNewBusiness: \(\) => startTrial\(\)/, "a business made in the app starts its own trial, billed like any other (decided 2026-12-03)");
+  assert.match(cloud, /newBusinessPlan: NEW_BUSINESS_PLAN/);
+  assert.ok(!/comped/.test(signup), "a new business never copies a comped plan");
   assert.doesNotMatch(signup, /\.delete\(|core\/vault|core\/gateway/, "codes are ended, never deleted");
   const actions = readFileSync("ee/signup-actions.ts", "utf8");
   assert.ok(actions.indexOf("checkSignup(") < actions.indexOf("signUpBusiness(ok)"), "the form is checked first");

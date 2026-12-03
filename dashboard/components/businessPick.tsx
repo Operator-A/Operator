@@ -11,3 +11,9 @@ export function BusinessPick({ current, children }: { current: boolean; children
     </button>
   );
 }
+
+/** New business's Create button (business switcher slice 2): says it's working at once, and can't be pressed twice. */
+export function CreateBusinessButton() {
+  const { pending } = useFormStatus();
+  return <button type="submit" className="nb-create" disabled={pending} aria-busy={pending}>{pending ? "Creating…" : "Create business"}</button>;
+}

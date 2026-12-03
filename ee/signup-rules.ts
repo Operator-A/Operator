@@ -21,11 +21,8 @@ export function normalCode(typed: unknown): string | null {
 
 export const codeHash = (normal: string) => createHash("sha256").update(`operator-signup:${normal}`).digest("hex");
 
-/** A slug for a new business from its name, with a random tail so two businesses never clash. */
-export function slugFor(name: string, tail: string = randomBytes(3).toString("hex")): string {
-  const base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30).replace(/-+$/, "");
-  return `${base.length >= 2 ? base : "business"}-${tail}`;
-}
+/** Every way a business is made names its slug the same way (core/new-business-rules.ts). */
+export { slugFor } from "@/core/new-business-rules";
 
 export interface SignupForm { code: string; business: string; ownerName: string; email: string }
 
