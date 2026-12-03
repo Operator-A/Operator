@@ -71,7 +71,8 @@ export function memoryReach(o: Org | null, agentId: string, live: ReadonlySet<st
 }
 
 const SLUG = /^[a-z][a-z0-9_]{1,39}$/;
-const AGENT = /^[a-z_]{1,40}$/;
+/** An agent id as every agent is made (core/agent-spec.ts AGENT_ID): pack and builder ids carry digits ("b_ad_watcher_2"). Safe in a PostgREST filter. */
+export const AGENT = /^[a-z0-9_]{1,60}$/;
 
 /**
  * The PostgREST filter for the lines an agent loads as its own: its own lines, the owner's rules for
