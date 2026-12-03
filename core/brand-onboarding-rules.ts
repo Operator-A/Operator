@@ -26,12 +26,12 @@ export const isBrandWay = (w: unknown): w is BrandWay => typeof w === "string" &
 
 /** The walk on OPERATOR (slice 2): one talk section at a time, in order, each ending with Keep and continue. */
 export const BRAND_WALK = "/brand/walk";
-export const brandWalkHref = (id: SectionId) => `${BRAND_WALK}/${id}`;
+export const brandWalkHref = (id: SectionId, way: BrandWay = "here") => `${BRAND_WALK}/${id}${way === "own" ? "?way=own" : ""}`;
 
-/** Where a section starts for a way: the walk, or the section page with its prompt to copy. How you look is a form either way. */
+/** Where a section starts for a way: the walk, with the interview (here) or the whole prompt to copy (own). How you look is a form either way. */
 export function startFor(id: SectionId, way: BrandWay): string {
   if (!sectionOf(id).interview) return brandEditHref(id);
-  return way === "here" ? brandWalkHref(id) : brandHref(id);
+  return brandWalkHref(id, way);
 }
 
 type WalkCard = { id: SectionId; state: CardState };

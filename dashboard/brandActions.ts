@@ -8,12 +8,12 @@ import { revalidatePath } from "next/cache";
 import { asRole } from "./data";
 import { audit } from "@/core/audit";
 import { discardDraft, keepDraft, saveDraft } from "@/core/brand";
-import { brandHref, isSectionId, sectionOf } from "@/core/brand-rules";
+import { brandHref, cardLinesFor, isSectionId, sectionOf } from "@/core/brand-rules";
 import { cleanMessage } from "@/core/chat-rules";
 import { controlsOn } from "@/core/controls";
 import { withActor } from "@/core/actor";
 import { interviewTurn, type InterviewAnswer } from "@/core/brand-interview";
-import { brandInterviewHref, cleanPaste, withLine } from "@/core/brand-interview-rules";
+import { brandInterviewHref, cleanPaste, readPasted, withLine } from "@/core/brand-interview-rules";
 import { db } from "@/core/db";
 import { atLeast } from "@/core/roles";
 
@@ -33,6 +33,24 @@ export async function saveBrandForm(section: string, json: string): Promise<Resu
   await audit(me, "brand_draft", section, { version: got.version, via: "edit" });
   refresh(section);
   return { ok: true, text: `Saved as a draft of ${sectionOf(section).title}. Keep it to use it.`, href: brandHref(section) };
+}
+
+/**
+ * The walk's paste box (brand book onboarding slice 3): the reply from the founder's own AI. Code reads only its last
+ * JSON block (readPasted: this section, its shape and caps, no links) and saves it as a draft, which changes nothing
+ * until an owner keeps it. Any approver may paste; no model is called.
+ */
+export async function pasteBrand(section: string, raw: string): Promise<Result & { id?: string; lines?: string[] }> {
+  const { me, no } = await asRole("approver");
+  if (no) return no;
+  if (!isSectionId(section)) return { ok: false, text: "That isn't a brand book section." };
+  const read = readPasted(section, raw);
+  if ("problem" in read) return { ok: false, text: read.problem };
+  const got = await saveDraft(section, read.fields, "edit", me.email);
+  if ("problem" in got) return { ok: false, text: got.problem };
+  await audit(me, "brand_draft", section, { version: got.version, via: "own_ai" });
+  refresh(section);
+  return { ok: true, text: `Read it. This is a draft of ${sectionOf(section).title}: nothing counts until ${atLeast(me.role, "owner") ? "you keep it" : "an owner keeps it"}.`, id: got.id, lines: cardLinesFor(section, read.fields) };
 }
 
 /** Keeps a draft: agents read it from their next run. Owner only. */

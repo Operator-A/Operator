@@ -5,7 +5,7 @@ Mockup: https://claude.ai/artifact/JEQW5WyyfHBB84G798jJY5. Build cards: "Brand b
 
 A founder builds a brand book section by section, and every agent writes with it. Slice 1 is the store, the
 brand card in every run, the `brand_book` read tool and `get_brand` on OPERATOR's MCP. Slice 2 is the Brand tab,
-the section pages with the Edit form and Copy a prompt, and `draft_brand`. Slice 3 is the interview page. Slice 4 is
+the section pages with the Edit form and the prompt for your own AI, and `draft_brand`. Slice 3 is the interview page. Slice 4 is
 the `brand_draft` report tool, the `decided_drafts` read tool and the Brand pack in the community packs repo.
 
 ## In setup (onboarding slice 1)
@@ -25,8 +25,17 @@ section ends with **Keep and continue** (the rail, or the interview's draft card
 on to the next open section (`walkNext`: later in the book first, then before it; kept and locked sections skipped).
 Setup's Start keeps setup open for the walk, so its messages are free while setup is open; **Finish later**, or the
 keep of the last open section, ends setup. With no Claude yet, setup's Do it here shows the Claude choice first. The
-Company page card and Company › Brand's next step open the walk too. Use your own AI still opens the section page
-until slice 3.
+Company page card and Company › Brand's next step open the walk too.
+
+**Use your own AI (onboarding slice 3).** The walk with `?way=own`: the whole-section prompt (`sectionPrompt`) shown in
+full with Copy the whole prompt: the business, the section's questions in order, how to interview (one at a time, a
+real example when an answer is vague, no invented facts), the kept sections it builds on, and to end with the section
+as a JSON block in its shape (`pasteTemplate`). The founder pastes their AI's last reply; `pasteBrand` (any approver)
+reads only its last JSON block (`readPasted`: a fenced block, else the last balanced object; this section only, its
+shape and caps, no links, at most `MAX_REPLY` characters), saves it as a draft and shows it with Keep and continue. No
+model is called; the pasted text is data and reaches agents only after the owner keeps it. A member's Claude connected
+to OPERATOR can save the draft itself (`draft_brand`) and it shows up in the walk. Setup's Start keeps setup open for
+either way.
 
 ## Sections
 
@@ -66,19 +75,20 @@ A section opens for the interview once every section it builds on is kept (`open
   Kept, Draft, Not started, Locked with what it waits on), a preview of what's kept and one button.
 - **A section** (`/brand/<id>`, `app/(room)/brand/[section]/page.tsx`): what's kept, laid out by the section's
   shape; a waiting draft with Keep this version and Discard (owner only) and Edit first; What every agent reads
-  (`cardLinesFor`, the same lines the card uses); the questions, each with Copy a prompt (`copyPrompt`: an
-  interview-me prompt for the member's own AI, carrying the kept sections it builds on, never a draft); and
+  (`cardLinesFor`, the same lines the card uses); the questions, with Copy the whole prompt (`sectionPrompt`, onboarding
+  slice 3: one interview-me prompt for the whole section, for the member's own AI, carrying the kept sections it builds
+  on, never a draft) and Paste its answer, which opens the walk's paste box; and
   Versions, with what changed against the version before (`changedFields`).
 - **Edit** (`/brand/<id>?edit=1`, approvers): a form laid out from the shape (`BrandForm`); saving makes a draft
   through `saveBrandForm` (`dashboard/brandActions.ts`), checked again against the shape. `keepBrand` and
   `discardBrand` are owner only. Every button checks the role with `asRole` first and revalidates; none refreshes.
-- Start on a new card, and the header's next step, open the interview; How you look, which has no interview, opens
+- Start on a new card, and the header's next step, open the walk (onboarding slice 2); How you look, which has no interview, opens
   the Edit form. A section's page has Start the interview (or Talk it through again) beside Edit.
 
 ## The interview (slice 3)
 
 `/brand/interview/<id>` (`app/(room)/brand/interview/[section]/page.tsx`), its own page, not a drawer: a back button,
-the section's title and state, Copy a prompt for the current question and Paste a doc in the header; the conversation
+the section's title and state, Copy the whole prompt for your own AI and Paste a doc in the header; the conversation
 (`dashboard/components/brandInterview.tsx`); the questions with where the interview is, and the kept sections it
 builds on, in the rail. On a phone the rail becomes a row of dots under the title.
 

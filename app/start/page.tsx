@@ -28,7 +28,7 @@ import { startFirstJob } from "@/dashboard/actions";
 import { setupAskTask, setupBrandStart, setupGo, setupPickTasks, setupSnapshot, setupToBrand, setupToCompany, setupWelcome } from "@/dashboard/setupActions";
 import { BrandStep } from "@/dashboard/components/brandStep";
 import { loadBook } from "@/core/brand";
-import { brandCards, sectionOf } from "@/core/brand-rules";
+import { sectionOf } from "@/core/brand-rules";
 import { bookMinutes, talkRange, walkNext } from "@/core/brand-onboarding-rules";
 import { agentNames, loadOrg } from "@/core/org";
 import { companySeat } from "@/core/org-rules";

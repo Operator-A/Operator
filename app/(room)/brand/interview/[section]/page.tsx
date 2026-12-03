@@ -8,7 +8,7 @@ import { loadOrg, agentNames } from "@/core/org";
 import { companySeat } from "@/core/org-rules";
 import { loadBrandRows, loadSectionRows } from "@/core/brand";
 import { interviewHistory, INTERVIEW_MISSING } from "@/core/brand-interview";
-import { SECTIONS, brandEditHref, brandHref, cardLinesFor, checkSection, copyPrompt, draftsOf, isSectionId, keptOf, sectionOf, type SectionId } from "@/core/brand-rules";
+import { SECTIONS, brandEditHref, brandHref, cardLinesFor, checkSection, sectionPrompt, draftsOf, isSectionId, keptOf, sectionOf, type SectionId } from "@/core/brand-rules";
 import { railOf, stepOf } from "@/core/brand-interview-rules";
 import { companyHref } from "@/dashboard/company-rules";
 import { CopyPrompt } from "@/dashboard/components/brandClient";
@@ -59,7 +59,7 @@ export default async function BrandInterviewPage({ params }: { params: Promise<{
         </div>
         {draft ? <span className="bb-chip draft">Draft</span> : kept[id] ? <span className="bb-chip kept">Kept</span> : null}
         <div className="bbi-hb">
-          <CopyPrompt cls="bb-btn" label="Copy a prompt for your own AI" text={copyPrompt(id, Math.max(step - 1, 0), kept, biz.name)} />
+          <CopyPrompt cls="bb-btn" label="Copy the whole prompt for your own AI" text={sectionPrompt(id, kept, biz.name)} />
           {approver && <PasteDocButton />}
         </div>
       </div>

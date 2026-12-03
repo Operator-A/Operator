@@ -6,11 +6,12 @@ import { loadBusiness } from "@/core/business";
 import { UNKNOWN_BUSINESS } from "@/core/business-rules";
 import { loadBrandRows, loadSectionRows } from "@/core/brand";
 import {
-  SECTIONS, brandEditHref, brandHref, cardLinesFor, changedFields, checkSection, copyPrompt, draftsOf, isSectionId, keptOf, keptRowsOf, opensFor, sectionOf, waitsOn,
+  SECTIONS, brandEditHref, brandHref, cardLinesFor, changedFields, checkSection, sectionPrompt, draftsOf, isSectionId, keptOf, keptRowsOf, opensFor, sectionOf, waitsOn,
   type Field, type Fields, type SectionId,
 } from "@/core/brand-rules";
 import { companyHref } from "@/dashboard/company-rules";
 import { brandInterviewHref } from "@/core/brand-interview-rules";
+import { brandWalkHref } from "@/core/brand-onboarding-rules";
 import { ActionButton } from "@/dashboard/components/client";
 import { BrandForm, CopyPrompt } from "@/dashboard/components/brandClient";
 import { discardBrand, keepBrand } from "@/dashboard/brandActions";
@@ -111,7 +112,7 @@ export default async function BrandSection({ params, searchParams }: { params: P
 
         {mine && !editing && <Show shape={s.fields} f={mine} />}
 
-        {!mine && !draft && !editing && <div className="bb-panel bb-note">Nothing kept yet. {approver ? s.interview ? "Start the interview, fill it in by hand, or use Copy a prompt below with your own AI." : "Fill it in by hand." : "An approver can fill it in."}</div>}
+        {!mine && !draft && !editing && <div className="bb-panel bb-note">Nothing kept yet. {approver ? s.interview ? "Start the interview, fill it in by hand, or copy the whole prompt below into your own AI." : "Fill it in by hand." : "An approver can fill it in."}</div>}
 
         <div className="bbp-two">
           <div className="bb-panel">
@@ -121,8 +122,11 @@ export default async function BrandSection({ params, searchParams }: { params: P
           </div>
           <div className="bb-panel">
             <b className="bb-h3">Questions</b>
-            <p className="bb-sub">Work through them with your own AI: each button copies a prompt with your kept sections filled in.</p>
-            <ol className="bb-qs">{s.questions.map((q, i) => <li key={i}><span>{q}</span><CopyPrompt text={copyPrompt(id, i, kept, biz.name)} /></li>)}</ol>
+            <ol className="bb-qs">{s.questions.map((q, i) => <li key={i}><span>{q}</span></li>)}</ol>
+            {s.interview && <>
+              <p className="bb-sub">Work through them with your own AI: one prompt covers the whole section, with your kept sections filled in, and ends with a block you paste back.</p>
+              <div className="bbp-btns"><CopyPrompt label="Copy the whole prompt" text={sectionPrompt(id, kept, biz.name)} />{approver && <Link href={brandWalkHref(id, "own")} className="bb-btn sm">Paste its answer</Link>}</div>
+            </>}
           </div>
         </div>
 

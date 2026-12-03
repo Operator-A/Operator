@@ -15,9 +15,9 @@ is done. One step is on screen at a time:
 4. **Brand book.** Why it matters (every agent reads it before it writes) and how long it takes, worked out in code
    from the sections' questions (`core/brand-onboarding-rules.ts`). The founder picks **Do it here** (the interview on
    OPERATOR, free while setup is open, after the Claude choice when the business has no Claude yet) or **Use your own
-   AI** (each section's page, with its prompt to copy), then Start (`setupBrandStart`). Do it here opens the walk
-   (`/brand/walk`) and keeps setup open until **Finish later** or the last section's Keep and continue; own AI ends setup
-   and opens the section's page. **Skip for now** ends setup and goes to the Company page.
+   AI** (the whole-section prompt to copy, and a box to paste the answer back), then Start (`setupBrandStart`), which
+   opens the walk (`/brand/walk`) for that way and keeps setup open until **Finish later** or the last section's Keep
+   and continue. **Skip for now** ends setup and goes to the Company page.
    Either way the Company page's Overview shows **Finish your brand book** until the five interview sections are kept
    (`brandDue`; How you look stays optional). It can't be dismissed. See docs/brand-book.md.
 

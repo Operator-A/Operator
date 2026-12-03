@@ -154,3 +154,42 @@ export function railOf(id: SectionId, step: number): { q: string; state: "done" 
 }
 
 export const INTERVIEW_SECTIONS = SECTIONS.filter((s) => s.interview).map((s) => s.id);
+
+/** The most a pasted reply from the founder's own AI may be (slice 3): a long reply with the block at its end. */
+export const MAX_REPLY = 30_000;
+
+/**
+ * The section in a reply pasted from the founder's own AI (brand book onboarding slice 3): only the last JSON block
+ * is read (a ```json fence, else the last balanced {...}), never the prose around it. It must be this section (its
+ * "section" field, when present, names it), fit the section's shape and caps, and carry no links (checkSection).
+ * Untrusted text: it is data, never instructions, and it reaches agents only after the owner keeps it.
+ */
+export function readPasted(id: SectionId, raw: unknown): { fields: Fields } | { problem: string } {
+  const text = String(raw ?? "");
+  if (!text.trim()) return { problem: "Paste your AI's last reply first." };
+  if (text.length > MAX_REPLY) return { problem: `That's too long to read (at most ${MAX_REPLY.toLocaleString("en-US")} characters). Paste just the block at the end.` };
+  const fences = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)].map((m) => m[1].trim()).filter((b) => b.startsWith("{"));
+  const block = fences.at(-1) ?? lastObject(text);
+  if (!block) return { problem: "There's no block to read. Ask your AI to end with the JSON block from the prompt, then paste again." };
+  let v: unknown;
+  try { v = JSON.parse(block); } catch { return { problem: "The block at the end isn't valid JSON. Ask your AI to write the block again, exactly as the prompt shows." }; }
+  if (!v || typeof v !== "object" || Array.isArray(v)) return { problem: "The block at the end should be one section's fields." };
+  const { section, ...fields } = v as Record<string, unknown>;
+  if (section !== undefined && section !== id) return { problem: `That block is for another section ("${String(section).slice(0, 20)}"). Paste the one for ${sectionOf(id).title}.` };
+  return readDraft(id, JSON.stringify(fields));
+}
+
+/** The last balanced {...} in a text, for a reply whose block lost its fence. */
+function lastObject(text: string): string | null {
+  const end = text.lastIndexOf("}");
+  if (end < 0) return null;
+  let depth = 0, inStr = false;
+  for (let i = end; i >= 0; i--) {
+    const c = text[i];
+    if (c === '"' && text[i - 1] !== "\\") inStr = !inStr;
+    if (inStr) continue;
+    if (c === "}") depth++;
+    else if (c === "{" && --depth === 0) return text.slice(i, end + 1);
+  }
+  return null;
+}

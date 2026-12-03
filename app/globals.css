@@ -1501,10 +1501,21 @@ a.goal-add:hover { text-decoration: none; color: var(--ink); }
 .bw-edit { display: grid; place-items: center; height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(20, 20, 26, .12); color: var(--mut); font-size: 13.5px; font-weight: 600; }
 .bw-edit.on { color: var(--ink); }
 .bw-edit:hover { text-decoration: none; }
+.bw-rail.own { width: 440px; }
+.bw-n { display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 600; }
+.bw-n i { width: 24px; height: 24px; border-radius: 99px; background: rgba(20, 20, 26, .1); color: var(--ink); display: grid; place-items: center; font-size: 12px; font-style: normal; flex: none; }
+.bw-n i.on { background: #14141A; color: #fff; }
+.bw-prompt { position: relative; background: var(--card, #fff); border: 1px solid rgba(20, 20, 26, .1); border-radius: 18px; overflow: hidden; }
+.bw-prompt pre { margin: 0; padding: 16px 18px; height: 420px; overflow: auto; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.bw-copy { position: absolute; top: 12px; right: 12px; height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: #14141A; color: #fff; font-family: inherit; font-weight: 600; font-size: 13px; cursor: pointer; }
+.bw-paste { height: 120px; resize: none; border-radius: 18px; border: 1px solid rgba(20, 20, 26, .12); background: var(--card, #fff); color: var(--ink); padding: 14px 16px; font-family: inherit; font-size: 13.5px; }
+.bw-read { height: 44px; border-radius: 999px; border: 1px solid rgba(20, 20, 26, .15); background: var(--card, #fff); color: var(--ink); font-family: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
+.bw-read:disabled { opacity: .55; cursor: default; }
 .bw-note { margin: 0; font-size: 12.5px; color: var(--mut); line-height: 1.5; }
 @media (max-width: 900px) {
   .bw-body { flex-direction: column; }
-  .bw-rail { width: 100%; }
+  .bw-rail, .bw-rail.own { width: 100%; }
+  .bw-prompt pre { height: 340px; padding-top: 56px; }
   .bw-steps { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
   .bw-step { flex: none; }
 }
