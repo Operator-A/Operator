@@ -38,7 +38,7 @@ import { markLinked, moveIntoOperator as moveAgentIntoOperator, runsOn } from "@
 import { readRunsOn, switchConfirm, switchKind } from "./runs-on-rules";
 import { TOOLS as CATALOG } from "@/core/tools/catalog";
 import { loadOrg as loadOrgChart, placeAgent, seatTitleFor } from "@/core/org";
-import { closedActions, createdWords, jobLine, newSpecDraft, readNewAgent } from "./new-agent-rules";
+import { closedActions, createdWords, newSpecDraft, readNewAgent } from "./new-agent-rules";
 import { readSummary, sameButSummary } from "./agent-page-rules";
 import { customMenu } from "@/core/tools/custom";
 import { writeCompanyReport, writeReports } from "@/core/reports";
@@ -1126,7 +1126,7 @@ export async function createAgentByHand(raw: unknown, tryIt = false): Promise<Ac
     let where: string | null = null;
     if (f.place) {
       try {
-        const r = await withActor(me.email, () => placeAgent(id, f.place!.deptId, { seatId: f.place!.seatId, title: seatTitleFor({ name: f.name, role: f.role }), sub: jobLine(f.job).slice(0, 120) }));
+        const r = await withActor(me.email, () => placeAgent(id, f.place!.deptId, { seatId: f.place!.seatId, title: seatTitleFor({ name: f.name, role: f.role }), sub: f.summary.slice(0, 120) }));
         where = `in ${r.words}`;
       } catch (e) { miss("Its seat", e); }
     }

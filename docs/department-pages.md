@@ -418,7 +418,8 @@ sheet's Edit tab has a Department line with Move for an agent already placed. De
 
 The owner can build an agent by hand, outside the chat. **+ New agent** sits on each department's Agents tab (the
 department is preset) and under the department cards on Company > Departments (any department, or none). It opens
-the New agent page (`/agents/new`, `dashboard/components/newAgentPage.tsx`, since pages instead of drawers slice 2): name and role in the hero, then
+the New agent page (`/agents/new`, `dashboard/components/newAgentPage.tsx`, since pages instead of drawers slice 2): name, role and what it does in one line (required, up to 200
+characters; it becomes `spec.mandate`, the summary under its name, since agent page summary slice 2) in the hero, then
 Job, Runs on (models by maker, or a Claude routine), Reads (connected tools), When it runs (a schedule, after another
 agent finishes with its summary passed along, or only when asked), Can do by tool (all off; only actions open to any
 agent an approver grants), Department and seat, daily budget, and what a good result looks like.

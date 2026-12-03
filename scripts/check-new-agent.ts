@@ -1,12 +1,13 @@
 // Checks New agent (card 420, its own page since pages instead of drawers slice 2): the form as the server reads it, the v1 spec it becomes, which
 // actions a new agent may be given, and what Create says back. No database, no network. Run: npm run check:new-agent
 import assert from "node:assert/strict";
-import { NEW_AGENT, closedActions, createdWords, jobLine, newSpecDraft, readNewAgent, type NewAgentForm } from "../dashboard/new-agent-rules";
+import { readFileSync } from "node:fs";
+import { NEW_AGENT, closedActions, createdWords, newSpecDraft, readNewAgent, type NewAgentForm } from "../dashboard/new-agent-rules";
 import { MADE_AGENT_HREF, newAgentHref, readDept } from "../dashboard/agent-page-rules";
 
 const CEIL = 5;
 const base = {
-  name: "  Tune-up Reminder ", role: "Service follow-up", job: "Find customers due a tune-up. Draft a reminder for each.", good: "",
+  name: "  Tune-up Reminder ", role: "Service follow-up", summary: "  Finds customers due a\n tune-up and drafts a reminder for each. ", job: "Find customers due a tune-up. Draft a reminder for each.", good: "",
   runsOn: { on: "operator", model: "claude-haiku-5-5" }, tools: ["shop_customers", "gmail_draft", "shop_customers"],
   start: { kind: "manual" }, place: { deptId: "service", seatId: null }, budget: "1.5",
 };
@@ -25,6 +26,8 @@ assert.deepEqual(f.start, { kind: "manual" });
 bad({ ...base, name: " " }, /name/);
 bad({ ...base, name: "new" }, /another name/);
 bad({ ...base, job: "" }, /job/);
+bad({ ...base, summary: "  " }, /one line/);
+bad({ ...base, summary: undefined }, /one line/);
 bad({ ...base, runsOn: {} }, /runs on/);
 bad({ ...base, runsOn: { on: "operator", model: "" } }, /runs on/);
 bad({ ...base, tools: [] }, /reads/);
@@ -61,12 +64,13 @@ bad({ ...base, tools: [], runsOn: { on: "claude", routine: { routine: RT, token:
 bad({ ...base, tools: [], runsOn: { on: "claude", routine: { routine: "", token: KEY } } }, /trig_/);
 bad({ ...base, tools: [], runsOn: { on: "claude", routine: { routine: "trig_../x", token: KEY } } }, /trig_/);
 
-// ---- the v1 spec: the builder's shape, its job as the directive, a short job line, the role as its output's name
-assert.equal(jobLine("Find customers due a tune-up. Draft a reminder for each."), "Find customers due a tune-up.");
-assert.equal(jobLine("x".repeat(300)).length, 200);
+// ---- the v1 spec: the builder's shape, its job as the directive, its summary as the mandate, the role as its output's name
+// its summary is its own line, typed by the owner (agent page summary slice 2), never cut from the job
+assert.equal(f.summary, "Finds customers due a tune-up and drafts a reminder for each.", "spaces folded, trimmed");
+assert.equal(ok({ ...base, summary: "x".repeat(300) }).summary.length, 200);
 const spec = newSpecDraft(f, "claude-haiku-5-5", { maxSteps: 12, maxCostUsd: 0.5 });
 assert.equal(spec.directive, f.job);
-assert.equal(spec.mandate, "Find customers due a tune-up.");
+assert.equal(spec.mandate, f.summary);
 assert.equal(spec.model, "claude-haiku-5-5");
 assert.equal(spec.outputName, "Service follow-up");
 assert.deepEqual(spec.tools, ["shop_customers", "gmail_draft"]);
@@ -94,5 +98,13 @@ assert.equal(readDept("service"), "service");
 assert.equal(readDept(undefined), null);
 assert.equal(readDept("../x"), null, "only a department id reads as one");
 assert.equal(MADE_AGENT_HREF.replace("{id}", "b_rae"), "/agents/b_rae", "a new agent opens on its own page (pages instead of drawers slice 1)");
+
+// ---- wiring: the page asks for the summary, nothing cuts a line from the job any more
+const src = (p: string) => readFileSync(p, "utf8");
+const pageSrc = src("dashboard/components/newAgentPage.tsx"), rulesSrc = src("dashboard/new-agent-rules.ts"), actSrc = src("dashboard/actions.ts");
+assert.match(pageSrc, /summary: f\.summary/, "Create sends the one-line summary");
+assert.match(pageSrc, /aria-label="What it does, in one line"/);
+assert.ok(!/jobLine/.test(rulesSrc + actSrc + pageSrc), "jobLine is gone: no line is cut from the job");
+assert.match(actSrc, /sub: f\.summary\.slice\(0, 120\)/, "the new seat's line is the summary");
 
 console.log("check:new-agent ok");
