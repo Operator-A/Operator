@@ -43,7 +43,7 @@ export function NewAgentPage({ d, controls, create, crumbs, back, hue }: {
   const firstDept = d.deptId ?? NONE;
   const spotFor = (dept: string) => { const s = d.places.find((p) => p.id === dept)?.spots[0]; return s ? s.seatId ?? NEW_SEAT : ""; };
   const [f, setF] = useState({
-    name: "", role: "", job: "", good: "", model: firstModel, routineId: "", routineKey: "",
+    name: "", role: "", summary: "", job: "", good: "", model: firstModel, routineId: "", routineKey: "",
     tools: [] as string[], when: "manual" as "manual" | "schedule" | "after",
     days: [1, 2, 3, 4, 5], time: "09:00", after: d.follow.find((o) => o.when)?.id ?? "", pass: true,
     dept: firstDept, spot: spotFor(firstDept), budget: d.budget.toFixed(2),
@@ -58,7 +58,7 @@ export function NewAgentPage({ d, controls, create, crumbs, back, hue }: {
   const place = d.places.find((p) => p.id === f.dept);
   const spots = place?.spots ?? [];
   const prev = d.follow.find((o) => o.id === f.after);
-  const missing = !f.name.trim() ? "Give it a name and a job to create it." : !f.job.trim() ? "Give it a job to create it."
+  const missing = !f.name.trim() ? "Give it a name, a one-line summary and a job to create it." : !f.summary.trim() ? "Say what it does in one line to create it." : !f.job.trim() ? "Give it a job to create it."
     : routine ? (!f.routineId.trim() !== !f.routineKey.trim() ? "Paste both the routine trigger id and its key, or neither for now." : null)
     : !f.tools.some((t) => d.reads.some((r) => r.id === t)) ? "Pick at least one thing it reads." : null;
   const blocked = busy || !!missing || (f.dept !== NONE && !f.spot);
@@ -69,7 +69,7 @@ export function NewAgentPage({ d, controls, create, crumbs, back, hue }: {
     start(async () => {
       try {
         const r = await create({
-          name: f.name, role: f.role, job: f.job, good: f.good,
+          name: f.name, role: f.role, summary: f.summary, job: f.job, good: f.good,
           runsOn: routine ? { on: "claude", ...(f.routineId.trim() ? { routine: { routine: f.routineId, token: f.routineKey } } : {}) } : { on: "operator", model: f.model },
           tools: routine ? [] : f.tools,
           start: f.when === "schedule" ? { kind: "schedule", days: f.days, time: f.time } : f.when === "after" ? { kind: "after", agentId: f.after, passAlong: f.pass } : { kind: "manual" },
@@ -103,7 +103,8 @@ export function NewAgentPage({ d, controls, create, crumbs, back, hue }: {
               <input className="apn-name" aria-label="Name" placeholder="Name it" maxLength={NEW_LIMITS.name} value={f.name} onChange={(e) => set({ name: e.target.value })} autoFocus />
               <input className="apn-role" aria-label="Role" placeholder="What’s its role?" maxLength={NEW_LIMITS.role} value={f.role} onChange={(e) => set({ role: e.target.value })} />
             </div>
-            <textarea className="apn-job" aria-label="Job" maxLength={NEW_LIMITS.job} placeholder="What should it do, in your words? It works from this on every run." value={f.job} onChange={(e) => set({ job: e.target.value })} />
+            <input className="apn-line" aria-label="What it does, in one line" placeholder="What it does, in one line. Shown under its name." maxLength={NEW_LIMITS.summary} value={f.summary} onChange={(e) => set({ summary: e.target.value })} />
+            <textarea className="apn-job" aria-label="Job" maxLength={NEW_LIMITS.job} placeholder="Its job, in your words. It works from this on every run." value={f.job} onChange={(e) => set({ job: e.target.value })} />
           </div>
           <div className="apg-acts"><span className="apn-pill">Lands off duty</span></div>
         </div>

@@ -4,6 +4,7 @@
 // action is open to) and creates the agent off duty as v1. Nothing here can put an agent on duty.
 import { daysOf, type Days } from "@/core/flow-rules";
 import { readRoutine } from "@/core/routine-rules";
+import { MAX_SUMMARY, readSummary } from "./agent-page-rules";
 
 /** The New agent page's address (/agents/new) and old ?agent=new links that land on it. Agent ids never take it: they start with a letter and "b_" or a known id. */
 export const NEW_AGENT = "new";
@@ -16,7 +17,10 @@ export type NewStart = { kind: "manual" } | { kind: "schedule"; days: Days; time
 export type NewPlace = { deptId: string; seatId: string | null } | null;
 
 export interface NewAgentForm {
-  name: string; role: string; job: string; good: string;
+  name: string; role: string;
+  /** What it does, in one line: shown under its name on its page, its department and the org chart (spec.mandate). Never sent to a model. */
+  summary: string;
+  job: string; good: string;
   runsOn: NewRunsOn;
   /** Read and action tool ids picked on the sheet; empty for a Claude routine. */
   tools: string[];
@@ -25,7 +29,7 @@ export interface NewAgentForm {
   budget: number;
 }
 
-export const NEW_LIMITS = { name: 80, role: 60, job: 4000, good: 1000, tools: 40 } as const;
+export const NEW_LIMITS = { name: 80, role: 60, summary: MAX_SUMMARY, job: 4000, good: 1000, tools: 40 } as const;
 const TIME = /^([01]\d|2[0-3]):(00|15|30|45)$/;
 const ID = /^[a-z0-9_]{1,60}$/;
 const SLUG = /^[a-z][a-z0-9_]{1,39}$/;
@@ -41,6 +45,8 @@ export function readNewAgent(raw: unknown, ceiling: number): { form: NewAgentFor
   const name = text(r.name, NEW_LIMITS.name), role = text(r.role, NEW_LIMITS.role), job = text(r.job, NEW_LIMITS.job), good = text(r.good, NEW_LIMITS.good);
   if (!name) return { problem: "Give it a name." };
   if (name.toLowerCase() === NEW_AGENT) return { problem: "Pick another name." };
+  const summary = readSummary(r.summary);
+  if (!summary) return { problem: "Say what it does in one line." };
   if (!job) return { problem: "Say what its job is, in your words." };
 
   const ro = (r.runsOn && typeof r.runsOn === "object" ? r.runsOn : {}) as Record<string, unknown>;
@@ -87,13 +93,7 @@ export function readNewAgent(raw: unknown, ceiling: number): { form: NewAgentFor
   const budget = Number(r.budget);
   if (!Number.isFinite(budget) || budget < 0 || budget > ceiling) return { problem: `Pick a daily budget from $0 to $${ceiling}.` };
 
-  return { form: { name, role, job, good, runsOn, tools: runsOn.on === "claude" ? [] : tools, start, place, budget: Math.round(budget * 100) / 100 } };
-}
-
-/** The short job line the roster shows: the job's first sentence, at most 200 characters. */
-export function jobLine(job: string): string {
-  const first = job.split(/(?<=[.!?])\s|\n/)[0]?.trim() ?? "";
-  return (first || job).slice(0, 200);
+  return { form: { name, role, summary, job, good, runsOn, tools: runsOn.on === "claude" ? [] : tools, start, place, budget: Math.round(budget * 100) / 100 } };
 }
 
 /**
@@ -102,7 +102,7 @@ export function jobLine(job: string): string {
  */
 export function newSpecDraft(f: NewAgentForm, fallbackModel: string, limits: { maxSteps: number; maxCostUsd: number }) {
   return {
-    name: f.name, mandate: jobLine(f.job), directive: f.job, goodResult: f.good,
+    name: f.name, mandate: f.summary, directive: f.job, goodResult: f.good,
     model: f.runsOn.on === "operator" ? f.runsOn.model : fallbackModel, effort: "low",
     tools: f.tools, notionPages: [], limits, outputName: (f.role || "result").slice(0, 60), readsFrom: [], reportPage: null,
   };
