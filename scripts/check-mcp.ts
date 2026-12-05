@@ -832,6 +832,38 @@ assert.equal((mesrv.match(/\{ status: "PAUSED" \}/g) ?? []).length, 1, "one writ
 assert.equal((mesrv.match(/fb\(token, [^)]*, \{/g) ?? []).length, 1, "only one request carries a body");
 assert.match(mesrv, /redirect: "error"/);
 assert.match(mesrv, /overTarget\(spend, results, a\.target\)/, "the server checks the ad is still over target right before the pause");
+// the owner's picked ad accounts (decided 2026-12-05): kept on the read sign-in, ruling both sign-ins
+{
+  const seen = [{ id: "act_1" }, { id: "act_2" }, { id: "act_3" }];
+  assert.deepEqual(Me.readPicked("act_1, act_2,act_1,123,act_x,"), ["act_1", "act_2"], "act_ ids only, each once");
+  assert.deepEqual(Me.readPicked(undefined), []); assert.deepEqual(Me.readPicked(42), []);
+  assert.equal(Me.readPicked(Array.from({ length: 80 }, (_, i) => `act_${i + 1}`).join(",")).length, Me.MAX_PICKED);
+  assert.equal(Me.writePicked(["act_2", "act_2", "bad", "act_1"]), "act_2,act_1");
+  assert.deepEqual(Me.pickedOnly([{ id: "act_1", n: 1 }, { id: "act_2", n: 2 }], ["act_2"]), [{ id: "act_2", n: 2 }]);
+  assert.deepEqual(Me.pickedOnly(seen, []), [], "nothing picked serves nothing");
+  assert.deepEqual(Me.picksAfterSignIn(undefined, [{ id: "act_9" }]), ["act_9"], "one account is turned on by itself");
+  assert.deepEqual(Me.picksAfterSignIn(undefined, seen), [], "with more, none until the owner picks");
+  assert.deepEqual(Me.picksAfterSignIn("act_2,act_7", seen), ["act_2"], "signing in again keeps picks the sign-in still sees");
+  assert.deepEqual(Me.picksAfterSignIn("act_7", [{ id: "act_9" }]), ["act_9"]);
+  assert.deepEqual(Me.togglePicked("act_1", "act_2", true, seen), { picked: ["act_1", "act_2"] });
+  assert.deepEqual(Me.togglePicked("act_1,act_2", "act_1", false, seen), { picked: ["act_2"] });
+  assert.deepEqual(Me.togglePicked("act_1,act_8", "act_2", true, seen), { picked: ["act_1", "act_2"] }, "a pick the sign-in no longer sees drops out");
+  assert.deepEqual(Me.togglePicked("act_1", "act_1", true, seen), { picked: ["act_1"] });
+  assert.match((Me.togglePicked("", "act_8", true, seen) as { problem: string }).problem, /can see/, "only a visible account can be turned on");
+  assert.ok("problem" in Me.togglePicked("", "123", true, seen));
+  assert.equal(Me.pauseAccountProblem("2", ["act_2"]), null);
+  assert.match(Me.pauseAccountProblem("3", ["act_2"]) ?? "", /hasn't turned on/, "a pause outside the picked accounts is refused");
+  assert.match(Me.pauseAccountProblem(undefined, ["act_2"]) ?? "", /didn't say/);
+  // the server: every tool needs a pick, lists are filtered, results and pauses refuse other accounts
+  assert.match(mesrv, /export function metaServer\(profile: McpId, token: string, picked: readonly string\[\]\)/);
+  assert.match(mesrv, /if \(!picked\.length\) return toolError\(id, NO_PICK\)/, "nothing picked refuses every tool");
+  assert.match(mesrv, /pickedOnly\(await metaAccountsSeen\(token\), picked\)/, "reads see only picked accounts");
+  assert.ok(mesrv.indexOf("pauseAccountProblem(ad.account_id, picked)") > 0 && mesrv.indexOf("pauseAccountProblem(ad.account_id, picked)") < mesrv.indexOf('{ status: "PAUSED" }'), "the ad's own account is checked before the pause");
+  assert.ok(!/metaAccountsSeen/.test(readFileSync("core/tools/catalog.ts", "utf8")), "the unfiltered list is never an agent tool");
+  const mcpSrc = readFileSync("integrations/mcp.ts", "utf8");
+  assert.match(mcpSrc, /isMeta\(id\) \? \{ \.\.\.\(row\.settings \?\? \{\}\), \[PICKED_SETTING\]: \(await metaPicked\(id, row\)\)/, "both sign-ins get the read sign-in's picks");
+  assert.match(readFileSync("dashboard/connectionActions.ts", "utf8"), /export async function metaSetAccount[\s\S]{0,120}asRole\("owner"\)/, "only an owner turns an ad account on or off");
+}
 // every Gmail tool input is checked before it reaches a URL or a draft
 assert.deepEqual(checkGmailArgs("gmail_search", { q: "$12.50 after:2026/11/01" }), { tool: "gmail_search", q: "$12.50 after:2026/11/01", max: 3 });
 assert.deepEqual(checkGmailArgs("gmail_message", { id: "18c2a9f0e1b2c3d4" }), { tool: "gmail_message", id: "18c2a9f0e1b2c3d4", maxChars: 6000 });

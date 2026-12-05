@@ -73,7 +73,7 @@ export const CONNECTIONS: Connection[] = [
     id: "meta", name: "Meta Ads", sub: "Spend and cost per result per ad, pauses", builtIn: false, mcp: "meta", mcpMore: ["meta_pauses"],
     about: "Our own Meta Ads server, run in the app over Meta’s Marketing API. Meta’s hosted Ads MCP server asks to manage ads on every sign-in, so it isn’t used. Two sign-ins with OPERATOR’s Meta app: one that reads (ad accounts, and each ad’s spend, results and cost per result, worked out in code, never audiences or people), and one only the gateway uses, after you approve, to pause a running ad that is over the cost target you set below. Meta grants permissions to a person rather than to one sign-in, so once both are connected the reading sign-in could manage ads too: our server is the limit, and only reads with it. There is no code to change a budget or bid, or to start, resume, edit or delete anything.",
     checks: [
-      { key: "meta", label: "Ads (read)", setup: "Tap Connect under Meta Ads and sign in with a Facebook account that can see the business’s ad account. Needs META_APP_ID and META_APP_SECRET in Vercel.", tools: ["meta_ad_accounts", "meta_ad_results"] },
+      { key: "meta", label: "Ads (read)", setup: "Tap Connect under Meta Ads and sign in with Facebook, then turn on the business’s ad accounts below. Agents use only those. Needs META_APP_ID and META_APP_SECRET in Vercel.", tools: ["meta_ad_accounts", "meta_ad_results"] },
       { key: "meta_pauses", label: "Ad pauses", tools: ["meta_pause_ad"], setup: "Tap Connect under Meta Ads pauses with the same Facebook account, then set a cost target below. With no target, nothing is paused." },
     ],
   },

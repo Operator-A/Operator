@@ -7,6 +7,7 @@ import { mcpStatuses, shopifyAppShown, type McpStatus } from "@/integrations/mcp
 import { orgId } from "@/core/tenancy";
 import { mercuryOrgName } from "@/integrations/mercury";
 import { ga4PropertyList } from "@/integrations/ga4";
+import { PICKED_SETTING, readPicked } from "@/core/meta-rules";
 import { settings } from "@/core/settings";
 import type { IntegrationId } from "./crew";
 import { TOOL_TILES, neededBy, permissionsOf, type TemplateTools, type ToolTile, type ToolTileId } from "@/core/tools-step-rules";
@@ -65,11 +66,14 @@ export async function toolsStep(picked: readonly string[], health: Record<Integr
     if (tile.id === "analytics" && st?.connected && !st.settings.propertyId) return { ...base, state: "not", pick: await ga4PropertyList().catch(() => []) };
     const on = !!st?.connected && health[tile.mcp as IntegrationId] !== false;
     if (!on) return { ...base, state: "not" };
-    const who = tile.id === "mercury" ? await mercuryName() : tile.id === "gmail" ? st?.settings.mailbox ?? null : tile.id === "shopify" ? s.shopifyDomain : tile.id === "analytics" ? st?.settings.propertyName ?? null : null;
+    const who = tile.id === "mercury" ? await mercuryName() : tile.id === "gmail" ? st?.settings.mailbox ?? null : tile.id === "shopify" ? s.shopifyDomain : tile.id === "analytics" ? st?.settings.propertyName ?? null : tile.id === "meta" ? metaWho(st?.settings) : null;
     return { ...base, state: "connected", who };
   }));
   return { tiles, shopify: { store: s.shopifyDomain ?? "", clientId: s.shopifyClientId ?? "", oneClick: shopifyAppShown() }, connected: new Set(tiles.filter((t) => t.state === "connected").map((t) => t.tile.id)) };
 }
+
+/** Meta Ads at setup: how many ad accounts are turned on, or where to turn them on (decided 2026-12-05). */
+const metaWho = (settings: Record<string, string> | undefined) => { const n = readPicked(settings?.[PICKED_SETTING]).length; return n ? `${n} ad account${n === 1 ? "" : "s"} turned on` : "Turn on ad accounts under Connections, Meta Ads"; };
 
 /** The tiles connected now, without the who and the property list (the Company page's first job, card 154). */
 export async function connectedTiles(health: Record<IntegrationId, boolean>): Promise<Set<ToolTileId>> {

@@ -303,3 +303,47 @@ export function setupTotals(accounts: readonly MetaSetupAccount[]): { totals: Pa
   else unread.push("active_adsets", "adsets_learning", "adsets_learning_limited");
   return { totals, unread };
 }
+
+/**
+ * The ad accounts the owner turned on for agents (decided 2026-12-05). A Meta sign-in reaches every ad
+ * account its person can see, and Meta's sign-in can't narrow that for OPERATOR's app, so the owner picks
+ * on Connections. The list is kept on the read sign-in's row as `adAccounts` (comma-separated ids) and
+ * rules both sign-ins: our server serves, reads and pauses only in these.
+ */
+export const PICKED_SETTING = "adAccounts";
+export const MAX_PICKED = 50;
+export const NO_PICK = "No Meta ad account is turned on yet. The owner turns them on under Connections, Meta Ads.";
+/** The picked ids as kept: act_ ids only, each once, at most MAX_PICKED. */
+export function readPicked(raw: unknown): string[] {
+  const out: string[] = [];
+  for (const s of String(typeof raw === "string" ? raw : "").split(",")) {
+    const id = s.trim();
+    if (accountIdOk(id) && !out.includes(id)) out.push(id);
+    if (out.length >= MAX_PICKED) break;
+  }
+  return out;
+}
+export const writePicked = (ids: readonly string[]): string => readPicked(ids.join(",")).join(",");
+/** Only the accounts the owner turned on, in Meta's order. */
+export const pickedOnly = <T extends { id: string }>(accounts: readonly T[], picked: readonly string[]): T[] => accounts.filter((a) => picked.includes(a.id));
+/** What is kept after a sign-in: earlier picks the sign-in still sees, else its one account when it sees exactly one. */
+export function picksAfterSignIn(before: unknown, seen: readonly { id: string }[]): string[] {
+  const kept = readPicked(before).filter((id) => seen.some((a) => a.id === id));
+  return kept.length ? kept : seen.length === 1 ? [seen[0].id] : [];
+}
+/** One switch: turns `id` on or off. Only an account the sign-in sees now can be turned on; ones it no longer sees drop out. */
+export function togglePicked(current: unknown, id: string, on: boolean, seen: readonly { id: string }[]): { picked: string[] } | { problem: string } {
+  if (!accountIdOk(id)) return { problem: "That isn't an ad account id." };
+  const visible = readPicked(current).filter((x) => seen.some((a) => a.id === x));
+  if (!on) return { picked: visible.filter((x) => x !== id) };
+  if (!seen.some((a) => a.id === id)) return { problem: "That ad account isn't one this Meta sign-in can see." };
+  if (visible.includes(id)) return { picked: visible };
+  if (visible.length >= MAX_PICKED) return { problem: `At most ${MAX_PICKED} ad accounts can be turned on.` };
+  return { picked: [...visible, id] };
+}
+/** Before a pause: the ad's own account (Meta's account_id, digits) must be one the owner turned on. */
+export function pauseAccountProblem(accountId: unknown, picked: readonly string[]): string | null {
+  const id = `act_${String(accountId ?? "")}`;
+  if (!accountIdOk(id)) return "Meta didn't say which ad account the ad is in, so it wasn't paused.";
+  return picked.includes(id) ? null : "That ad is in an ad account the owner hasn't turned on, so it wasn't paused.";
+}

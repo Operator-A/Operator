@@ -244,6 +244,33 @@ export function ChoiceSwitch({ label, value, options, act, disabled }: {
   );
 }
 
+/**
+ * One on/off switch saved the moment it is tapped (Connections > Meta Ads, ad accounts): shows the tap at once
+ * and goes back if the action refuses it.
+ */
+export function OnOffSwitch({ label, value, act, disabled }: { label: string; value: boolean; act: (on: boolean) => Promise<ActionResult>; disabled?: boolean }) {
+  const [on, setOn] = useState(value);
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const [busy, start] = useTransition();
+  const flip = () => {
+    if (busy || disabled) return;
+    const next = !on;
+    setOn(next);
+    start(async () => {
+      let res: ActionResult;
+      try { res = await act(next); } catch (e) { res = { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; }
+      if (!res.ok) setOn(!next);
+      setToast(res);
+    });
+  };
+  return (
+    <>
+      <button type="button" role="switch" aria-checked={on} aria-label={label} className={`switch${on ? " on" : ""}`} style={on ? { background: "var(--mint-ink)" } : undefined} disabled={disabled} onClick={flip}><span /></button>
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </>
+  );
+}
+
 /** Dry run: free, reads real data, writes nothing. Shows the result in place. */
 export function DryRun({ action, compact }: { action: Act; compact?: boolean }) {
   const [res, setRes] = useState<(ActionResult & { at: string }) | null>(null);
