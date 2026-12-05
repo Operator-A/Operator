@@ -7,9 +7,9 @@ import { BEHIND_THE_SCENES, CONNECTIONS, CONN_BY_ID, isSetUp, toolsOf, usersOf, 
 import type { ToolDef } from "@/core/tools/types";
 import { Icon } from "@/dashboard/components/Icon";
 import { LockList } from "@/dashboard/components/ui";
-import { ActionButton, ChoiceSwitch, KeyForm, TargetForm } from "@/dashboard/components/client";
+import { ActionButton, ChoiceSwitch, KeyForm, OnOffSwitch, TargetForm } from "@/dashboard/components/client";
 import { metaTargets } from "@/core/meta-targets";
-import { RESULT_KINDS, RESULT_LABEL } from "@/core/meta-rules";
+import { RESULT_KINDS, RESULT_LABEL, type AccountRow } from "@/core/meta-rules";
 import { claudeRemoveKey, claudeSaveKey, claudeSetVia, hookRemove, hookSaveSecret, modelRemoveKey, modelSaveKey } from "@/dashboard/connectionActions";
 import { SOURCES, hookPath } from "@/core/event-rules";
 import { gatewayCredits, hookStates, shopifyAppShown } from "@/integrations/mcp";
@@ -28,7 +28,7 @@ import { claudeState } from "@/dashboard/claude";
 import { claudeReady, inUse, pickedChoice } from "@/core/claude-choice-rules";
 import { ClaudeChoice } from "@/dashboard/components/claudeChoice";
 import { MCP_SERVERS, type McpId } from "@/core/mcp-rules";
-import { MCP_MISSING, getCustomServer, githubView, listCustomServers, mcpLog, mcpStatus, vaultState, type GitHubView, type McpLogRow, type McpStatus, type VaultState } from "@/integrations/mcp";
+import { MCP_MISSING, getCustomServer, githubView, listCustomServers, mcpLog, metaAccountChoices, mcpStatus, vaultState, type GitHubView, type McpLogRow, type McpStatus, type VaultState } from "@/integrations/mcp";
 import { installUrl, slugOk } from "@/core/github-rules";
 import { AddServerCard, CustomDetail, CustomTiles, SignInLog } from "@/dashboard/components/CustomServers";
 import { ConnIcon, GitHubDetail, VaultNote, Who } from "@/dashboard/components/connectionParts";
@@ -40,7 +40,7 @@ import { knownServer } from "@/core/connector-rules";
 import { controlsOn } from "@/dashboard/session";
 import { klaviyoLists } from "@/integrations/klaviyo";
 import { mercuryOrgName } from "@/integrations/mercury";
-import { ga4PickProperty, klaviyoPickList, metaSetTarget, mcpDisconnect, mcpSaveKey } from "@/dashboard/connectionActions";
+import { ga4PickProperty, klaviyoPickList, metaSetAccount, metaSetTarget, mcpDisconnect, mcpSaveKey } from "@/dashboard/connectionActions";
 import { ga4PropertyList } from "@/integrations/ga4";
 import { when } from "@/dashboard/format";
 import { emailState } from "@/integrations/email";
@@ -53,7 +53,7 @@ import { atLeast, type Role } from "@/core/roles";
 export const maxDuration = 300;
 
 /** An MCP connection's state for its panel: signed in or not, and Klaviyo's lists to pick the counted one from. */
-interface McpView { status: McpStatus | null; lists: { id: string; name: string }[] | null; listsProblem: string | null; properties?: { id: string; name: string; account: string }[] | null; targets?: Record<string, number | null> | null; log: McpLogRow[]; vault: VaultState | null; org?: string | null; orgProblem?: string | null; check?: { tile: CheckTile; initial: SetupCheck | null; owner: boolean; approver: boolean } | null; github?: GitHubView | null; shopify?: ShopifyFormView | null }
+interface McpView { status: McpStatus | null; lists: { id: string; name: string }[] | null; listsProblem: string | null; properties?: { id: string; name: string; account: string }[] | null; targets?: Record<string, number | null> | null; ads?: { accounts: AccountRow[]; picked: string[] } | null; log: McpLogRow[]; vault: VaultState | null; org?: string | null; orgProblem?: string | null; check?: { tile: CheckTile; initial: SetupCheck | null; owner: boolean; approver: boolean } | null; github?: GitHubView | null; shopify?: ShopifyFormView | null }
 
 
 const KEY_HINT: Partial<Record<McpId, string>> = { mercury_files: "secret-token:mercury_…", klaviyo_drafts: "pk_…", stripe: "rk_live_…", stripe_drafts: "rk_live_…" };
@@ -124,9 +124,24 @@ function McpPanel({ c: base, id, v, tz }: { c: Connection; id: McpId; v: McpView
               {v.org ? <>Signed in to <b>{v.org}</b>. If that isn’t the business’s Mercury org, tap Disconnect, then Connect again and pick the business on Mercury’s page.</> : `Couldn’t read which organization this is${v.orgProblem ? `: ${v.orgProblem}` : ""}.`}
             </span>
           )}
+          {id === "meta" && !s.paused && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span style={{ fontSize: 15, fontWeight: 700 }}>Ad accounts agents may use</span><span className="muted" style={{ fontSize: 12.5 }}>These are the accounts your Facebook sign-in can see. Agents read, check and pause ads only in the ones turned on, for both sign-ins. Others stay out of reach.</span></span>
+              {v.listsProblem && <span className="soft-box" style={{ fontSize: 12.5 }}>Couldn’t read the ad accounts: {v.listsProblem}</span>}
+              {v.ads && !v.ads.accounts.some((a) => v.ads!.picked.includes(a.id)) && <span style={{ fontSize: 12.5, lineHeight: 1.45, padding: "10px 12px", borderRadius: 12, background: "var(--yel-soft)", color: "var(--yel-ink)" }}>Pick the ad accounts agents may use. Until you do, agents can’t read any.</span>}
+              {(v.ads?.accounts ?? []).map((a) => (
+                <span key={a.id} className="row" style={{ gap: 12, padding: "10px 12px", borderRadius: 12, background: "var(--soft)" }}>
+                  <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}><span style={{ fontSize: 13.5, fontWeight: 600 }}>{a.name || a.id}</span><span className="muted" style={{ fontSize: 12 }}>{a.id} · {a.currency} · spent {a.spent_all_time.toLocaleString("en-US")} all time</span></span>
+                  {!a.active && <span className="pill sm" style={{ background: "var(--track)", color: "var(--ink2)" }}>Not active</span>}
+                  <OnOffSwitch label={`${a.name || a.id}: agents may use it`} value={v.ads!.picked.includes(a.id)} act={metaSetAccount.bind(null, a.id)} />
+                </span>
+              ))}
+              {v.ads && v.ads.accounts.length > 0 && <span className="muted" style={{ fontSize: 12 }}>{v.ads.accounts.filter((a) => v.ads!.picked.includes(a.id)).length} of {v.ads.accounts.length} turned on. Saved as you switch.</span>}
+            </div>
+          )}
           {id === "meta_pauses" && (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span style={{ fontSize: 15, fontWeight: 700 }}>Your cost targets</span><span className="muted" style={{ fontSize: 12.5 }}>In the ad account’s currency. An agent may propose pausing a running ad only when its cost per result is over your target, or it spent more than the target with no result. Leave one blank and nothing is paused on it.</span></span>
+              <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span style={{ fontSize: 15, fontWeight: 700 }}>Your cost targets</span><span className="muted" style={{ fontSize: 12.5 }}>Pauses only ads in the accounts turned on under Ads (read). In the ad account’s currency. An agent may propose pausing a running ad only when its cost per result is over your target, or it spent more than the target with no result. Leave one blank and nothing is paused on it.</span></span>
               {RESULT_KINDS.map((k) => <TargetForm key={k} label={`Cost per ${RESULT_LABEL[k]}`} current={v.targets?.[k] ?? null} save={metaSetTarget.bind(null, k)} />)}
             </div>
           )}
@@ -268,16 +283,17 @@ async function mcpViewOf(id: NonNullable<Connection["mcp"]>, role: Role): Promis
   const tile = CHECK_OF_MCP[id] ?? null;
   const checks = !!tile && live && (id !== "ga4" || !!status?.settings.propertyId);
   // what this kind of connection adds, all at once (card 302)
-  const [lists, org, properties, initial, github, own] = await Promise.all([
+  const [lists, org, properties, initial, github, own, ads] = await Promise.all([
     live && id === "klaviyo" ? klaviyoLists().then((v) => ({ v, p: null }), (e) => ({ v: null, p: problem(e) })) : { v: null, p: null },
     live && id === "mercury" ? mercuryOrgName().then((v) => ({ v, p: null }), (e) => ({ v: null, p: problem(e) })) : { v: null, p: null },
     live && id === "ga4" ? ga4PropertyList().then((v) => ({ v, p: null }), (e) => ({ v: null, p: problem(e) })) : { v: null, p: null },
     checks ? setupCheck(tile!).catch(() => null) : null,
     status?.connected && id === "github" ? githubView().catch(() => null) : null,
     id === "shopify" ? settings() : null,
+    live && id === "meta" ? metaAccountChoices().then((v) => ({ v, p: null }), (e) => ({ v: null, p: problem(e) })) : { v: null, p: null },
   ]);
   const check = checks ? { tile: tile!, initial, owner: atLeast(role, "owner"), approver: atLeast(role, "approver") } : null;
-  return { status, lists: lists.v, listsProblem: lists.p ?? properties.p, properties: properties.v, log, vault, org: org.v, orgProblem: org.p, check, github, shopify: own ? { store: own.shopifyDomain ?? "", clientId: own.shopifyClientId ?? "", oneClick: shopifyAppShown() } : null };
+  return { status, lists: lists.v, listsProblem: lists.p ?? properties.p ?? ads.p, properties: properties.v, ads: ads.v, log, vault, org: org.v, orgProblem: org.p, check, github, shopify: own ? { store: own.shopifyDomain ?? "", clientId: own.shopifyClientId ?? "", oneClick: shopifyAppShown() } : null };
 }
 
 export default async function Connections({ searchParams }: { searchParams: Promise<{ c?: string; s?: string; known?: string; problem?: string; connected?: string; claude?: string; credits?: string; credits_problem?: string }> }) {

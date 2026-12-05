@@ -42,7 +42,8 @@ import { calendarServer, calendarWho } from "./calendar-server";
 import { checkMailchimpKey, mailchimpServer } from "./mailchimp-server";
 import { checkWooKey, wooServer } from "./woo-server";
 import { checkHubSpotKey, hubspotServer } from "./hubspot-server";
-import { checkMetaSignIn, metaServer } from "./meta-server";
+import { checkMetaSignIn, metaAccountsSeen, metaServer } from "./meta-server";
+import { PICKED_SETTING, readPicked, togglePicked, writePicked, type AccountRow } from "@/core/meta-rules";
 import { looksLikeHubSpotKey } from "@/core/hubspot-rules";
 import { looksLikeWooKey } from "@/core/woo-rules";
 import { looksLikeMailchimpKey } from "@/core/mailchimp-rules";
@@ -641,7 +642,8 @@ export async function finishConnect(id: string, sealedPending: string | undefine
     const secrets = [tokens.accessToken, lt?.accessToken, secret];
     if (!lt) { await logEvent(id, "refused", `Meta didn't hand over a long sign-in (${long.status})`, secrets); throw new Error(`Meta didn't hand over a long sign-in (${long.status}). Tap Connect again.`); }
     let who: OwnWho;
-    try { who = await metaWho(id as McpId, lt.accessToken); } catch (e) { who = { problem: scrubSecrets(e instanceof Error ? e.message : String(e), secrets) }; }
+    const before = id === "meta" ? (await row(id).catch(() => null))?.settings?.[PICKED_SETTING] : undefined;
+    try { who = await metaWho(id as McpId, lt.accessToken, before); } catch (e) { who = { problem: scrubSecrets(e instanceof Error ? e.message : String(e), secrets) }; }
     if ("problem" in who) {
       // not kept. Nothing is cancelled at Meta: a cancel takes the whole app from this person, other sign-in included
       await logEvent(id, "refused", who.problem, secrets);
@@ -826,10 +828,16 @@ const calendarSignIn = async (token: string): Promise<OwnWho> => {
   return c.calendar ? { label: `as ${c.calendar}`, settings: { calendar: c.calendar, ...(c.timeZone ? { timeZone: c.timeZone } : {}) } } : { problem: "Google Calendar didn't say whose calendar this is" };
 };
 /** Whose Meta sign-in this is: Meta's list of what it granted must fit the profile, and it must see an ad account. */
-const metaWho = async (id: McpId, token: string): Promise<OwnWho> => {
-  const c = await checkMetaSignIn(id, token);
-  return { label: `${c.name}, ${c.workspace}`, settings: {} };
+const metaWho = async (id: McpId, token: string, before?: unknown): Promise<OwnWho> => {
+  const c = await checkMetaSignIn(id, token, before);
+  // the read sign-in keeps the owner's picks it still sees (or its one account); both sign-ins serve only those
+  return { label: `${c.name}, ${c.workspace}${id === "meta" ? `, ${c.picked.length} turned on` : ""}`, settings: id === "meta" && c.picked.length ? { [PICKED_SETTING]: writePicked(c.picked) } : {} };
 };
+/** The ad accounts the owner turned on, kept on the read sign-in's row: one list for both Meta sign-ins. */
+async function metaPicked(id: McpId, own: Row): Promise<string[]> {
+  const r = id === "meta" ? own : await row("meta").catch(() => null);
+  return r?.secret ? readPicked(r.settings?.[PICKED_SETTING]) : [];
+}
 const qboBase = () => (env.quickbooksSandbox ? QBO_SANDBOX_BASE : QBO_BASE);
 /**
  * Our own servers signed in on the service's own page: Gmail (slice 6), Google Analytics (card 152b), Google Calendar (card 251),
@@ -851,8 +859,8 @@ const OWN_SIGN_IN: Partial<Record<McpId, { server: (profile: McpId, token: strin
   },
   calendar: { server: (p, t) => calendarServer(p, t), who: calendarSignIn },
   calendar_holds: { server: (p, t) => calendarServer(p, t), who: calendarSignIn },
-  meta: { server: (p, t) => metaServer(p, t), who: (t) => metaWho("meta", t) },
-  meta_pauses: { server: (p, t) => metaServer(p, t), who: (t) => metaWho("meta_pauses", t) },
+  meta: { server: (p, t, s) => metaServer(p, t, readPicked(s[PICKED_SETTING])), who: (t) => metaWho("meta", t) },
+  meta_pauses: { server: (p, t, s) => metaServer(p, t, readPicked(s[PICKED_SETTING])), who: (t) => metaWho("meta_pauses", t) },
   quickbooks: {
     server: (_p, t, s, write) => quickbooksServer({ base: qboBase(), realm: s.realmId ?? null, token: t, write }),
     // the company comes back on the redirect; its name is read with the new token, so a realm the token can't reach isn't kept
@@ -882,7 +890,9 @@ async function callOwnSignInTool(id: McpId, tool: string, args: Record<string, u
   const request = JSON.stringify({ jsonrpc: "2.0", id: n, method: "tools/call", params: { name: tool, arguments: args } });
   const g = OWN_SIGN_IN[id];
   if (!g) throw new Error(`${name} has no server here.`);
-  const body = JSON.stringify(await g.server(id, token, row.settings ?? {}, write)(JSON.parse(request)));
+  // Meta: both sign-ins get the read sign-in's picked ad accounts
+  const settings = isMeta(id) ? { ...(row.settings ?? {}), [PICKED_SETTING]: (await metaPicked(id, row)).join(",") } : row.settings ?? {};
+  const body = JSON.stringify(await g.server(id, token, settings, write)(JSON.parse(request)));
   const rep = parseRpc("application/json", body, n);
   const out = "error" in rep ? { error: rep.error } : toolPayload(rep.result);
   if ("error" in out) {
@@ -1285,6 +1295,25 @@ export async function setGitHubRepo(repo: string, on: boolean): Promise<void> {
   if ("problem" in t) throw new Error(t.problem);
   await saveMcpSetting("github", "repos", t.repos || null);
   await logEvent("github", on ? "tool_on" : "tool_off", `${on ? "reading" : "stopped reading"} ${repo}`);
+}
+
+/** Every ad account the Meta read sign-in sees, with which ones the owner turned on: for the picker on Connections only. */
+export async function metaAccountChoices(): Promise<{ accounts: AccountRow[]; picked: string[] }> {
+  const { token, secrets, row: r } = await accessToken(builtIn("meta"));
+  try {
+    return { accounts: await metaAccountsSeen(token), picked: readPicked(r.settings?.[PICKED_SETTING]) };
+  } catch (e) { throw new Error(scrubSecrets(e instanceof Error ? e.message : String(e), secrets)); }
+}
+
+/** Turns one ad account on or off for agents (decided 2026-12-05). Only an account the read sign-in sees right now can be turned on. */
+export async function setMetaAccount(account: string, on: boolean): Promise<{ name: string; picked: number }> {
+  const { accounts, picked } = await metaAccountChoices();
+  const t = togglePicked(picked.join(","), account, on, accounts);
+  if ("problem" in t) throw new Error(t.problem);
+  await saveMcpSetting("meta", PICKED_SETTING, t.picked.length ? writePicked(t.picked) : null);
+  const name = accounts.find((a) => a.id === account)?.name || account;
+  await logEvent("meta", on ? "tool_on" : "tool_off", `${on ? "turned on" : "turned off"} ad account ${account}`);
+  return { name, picked: t.picked.length };
 }
 
 // ---- Custom servers (docs/custom-servers.md, slice 1): added by the owner by address. Their

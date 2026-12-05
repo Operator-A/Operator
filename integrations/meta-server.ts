@@ -6,12 +6,14 @@ import "server-only";
 // "meta_pauses", ads_management): pause one active ad that is over its target right now. The setup check's
 // read (meta_setup, card 283) GETs pixels, their last 7 days of events and the ad sets' learning stage. There is no
 // budget, bid, create, resume or delete call, and none may be added (check:mcp fails on one).
+// Both sign-ins serve only the ad accounts the owner turned on (`picked`, decided 2026-12-05): lists are
+// filtered, results refuse any other account, and a pause reads the ad's own account first.
 import { MCP_PROTOCOL, checkedTools, type McpId } from "@/core/mcp-rules";
-import { ACCOUNT_FIELDS, INSIGHT_FIELDS, MAX_PAGES, META_API, PAUSE_TOOL, PRESET, SETUP_ACCOUNTS, STATS_DAYS, checkMetaArgs, checkPauseArgs, costPer, overTarget, permissionProblem, pixelIdOk, readAccounts, readAdsets, readResults, readSetupPixels, resultsOf, setupPaths, setupTotals, type AccountRow, type MetaSetupAccount } from "@/core/meta-rules";
+import { ACCOUNT_FIELDS, INSIGHT_FIELDS, MAX_PAGES, META_API, PAUSE_TOOL, PRESET, SETUP_ACCOUNTS, STATS_DAYS, NO_PICK, checkMetaArgs, checkPauseArgs, costPer, overTarget, pauseAccountProblem, permissionProblem, pickedOnly, picksAfterSignIn, pixelIdOk, readAccounts, readAdsets, readResults, readSetupPixels, resultsOf, setupPaths, setupTotals, type AccountRow, type MetaSetupAccount } from "@/core/meta-rules";
 
 const TIMEOUT_MS = 25_000;
 const DESCRIPTIONS: Record<string, string> = {
-  meta_ad_accounts: "The ad accounts this sign-in sees, with currency and whether each is active.",
+  meta_ad_accounts: "The ad accounts the owner turned on for agents, with currency and whether each is active.",
   meta_ad_results: "Spend and results per ad over a period, with cost per result worked out in code. Each ad carries an id for a pause. No audiences or people.",
   meta_setup: "How the active ad accounts are set up: pixels with when each last fired, events received over the last 7 days by name (all, and server-sent), and active ad sets in learning, all counted in code. Read only.",
   [PAUSE_TOOL]: "Pauses one active ad whose cost per result is over the target right now. Gateway only, after an approval.",
@@ -70,20 +72,26 @@ async function metaSetup(token: string, accounts: readonly AccountRow[]) {
   return { accounts: out, ...setupTotals(out) };
 }
 
-/** Before a sign-in is kept: Meta's own list of what it granted must match the profile exactly. */
-export async function checkMetaSignIn(profile: McpId, token: string): Promise<{ name: string; workspace: string }> {
+/** Every ad account a sign-in sees, unfiltered: for the owner's picker on Connections only, never an agent's tool. */
+export async function metaAccountsSeen(token: string): Promise<AccountRow[]> {
+  return readAccounts((await pages(token, `/me/adaccounts?fields=${ACCOUNT_FIELDS.join(",")}&limit=50`, "list ad accounts")).rows);
+}
+
+/** Before a sign-in is kept: Meta's own list of what it granted must match the profile exactly. The read sign-in keeps earlier picks it still sees, or its one account. */
+export async function checkMetaSignIn(profile: McpId, token: string, before?: unknown): Promise<{ name: string; workspace: string; picked: string[] }> {
   if (profile !== "meta" && profile !== "meta_pauses") throw new Error("not a Meta Ads sign-in");
   const problem = permissionProblem(profile, must(await fb(token, "/me/permissions"), "read permissions"));
   if (problem) throw new Error(problem);
   const me = (await fb(token, "/me?fields=name").catch(() => null))?.json as { name?: unknown } | null;
-  const accounts = readAccounts((await pages(token, `/me/adaccounts?fields=${ACCOUNT_FIELDS.join(",")}&limit=50`, "list ad accounts")).rows);
+  const accounts = await metaAccountsSeen(token);
   if (!accounts.length) throw new Error("this sign-in can't see any ad account");
   const who = typeof me?.name === "string" ? me.name.slice(0, 80) : "Meta";
-  return { name: `${who}, ${accounts.length} ad account${accounts.length === 1 ? "" : "s"}`, workspace: profile === "meta" ? "read only" : "pauses only" };
+  const picked = profile === "meta" ? picksAfterSignIn(before, accounts) : [];
+  return { name: `${who}, ${accounts.length} ad account${accounts.length === 1 ? "" : "s"}`, workspace: profile === "meta" ? "read only" : "pauses only", picked };
 }
 
-/** A JSON-RPC handler for one call, serving only `profile`'s tools, with the token the vault opened. */
-export function metaServer(profile: McpId, token: string) {
+/** A JSON-RPC handler for one call, serving only `profile`'s tools, with the token the vault opened, in the owner's picked ad accounts only. */
+export function metaServer(profile: McpId, token: string, picked: readonly string[]) {
   const offered = checkedTools(profile).filter((t) => t in DESCRIPTIONS);
   const reply = (id: unknown, result: unknown) => ({ jsonrpc: "2.0", id, result });
   const toolError = (id: unknown, text: string) => reply(id, { isError: true, content: [{ type: "text", text }] });
@@ -101,12 +109,15 @@ export function metaServer(profile: McpId, token: string) {
         if (!offered.includes(name)) return toolError(id, `${name || "That"} isn't a tool this sign-in serves.`);
         try {
           let result: unknown;
+          if (!picked.length) return toolError(id, NO_PICK);
           if (name === PAUSE_TOOL) {
             const a = checkPauseArgs(req.params?.arguments);
             if ("problem" in a) return toolError(id, `Input refused: ${a.problem}`);
             // the ad and its numbers as Meta reports them now, on this sign-in, right before the write
-            const ad = must(await fb(token, `/${a.adId}?fields=id,name,effective_status`), "read ad") as { id?: unknown; name?: unknown; effective_status?: unknown };
+            const ad = must(await fb(token, `/${a.adId}?fields=id,name,effective_status,account_id`), "read ad") as { id?: unknown; name?: unknown; effective_status?: unknown; account_id?: unknown };
             if (String(ad?.id) !== a.adId) throw new Error("Meta 404: that ad isn't there any more");
+            const outside = pauseAccountProblem(ad.account_id, picked);
+            if (outside) throw new Error(outside);
             if (ad.effective_status !== "ACTIVE") throw new Error(`The ad isn't running (it is ${String(ad.effective_status ?? "unknown").toLowerCase()}), so there is nothing to pause.`);
             const ins = must(await fb(token, `/${a.adId}/insights?date_preset=${PRESET[a.period]}&fields=spend,actions`), "read the ad's results") as { data?: { spend?: unknown; actions?: unknown }[] };
             const row = ins.data?.[0] ?? {};
@@ -119,7 +130,8 @@ export function metaServer(profile: McpId, token: string) {
           } else {
             const a = checkMetaArgs(name, req.params?.arguments);
             if ("problem" in a) return toolError(id, `Input refused: ${a.problem}`);
-            const accounts = readAccounts((await pages(token, `/me/adaccounts?fields=${ACCOUNT_FIELDS.join(",")}&limit=50`, "list ad accounts")).rows);
+            const accounts = pickedOnly(await metaAccountsSeen(token), picked);
+            if (!accounts.length) throw new Error("None of the ad accounts the owner turned on is one this sign-in still sees. The owner checks them under Connections, Meta Ads.");
             if (a.tool === "meta_ad_accounts") {
               result = { accounts };
             } else if (a.tool === "meta_setup") {
@@ -127,7 +139,7 @@ export function metaServer(profile: McpId, token: string) {
             } else {
               // only an account this sign-in lists, so an id from anywhere else reads nothing
               const acct = accounts.find((x) => x.id === a.account);
-              if (!acct) throw new Error("That ad account isn't one this sign-in sees.");
+              if (!acct) throw new Error("That ad account isn't one the owner turned on for agents.");
               const ads = await pages(token, `/${a.account}/ads?fields=id,effective_status&limit=200`, "list ads");
               const statuses = new Map<string, string>();
               for (const x of ads.rows as { id?: unknown; effective_status?: unknown }[]) if (typeof x?.id === "string") statuses.set(x.id, String(x.effective_status ?? "UNKNOWN"));

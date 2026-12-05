@@ -613,7 +613,7 @@ const TOOLS_LIST: ToolDef[] = [
     run: async () => { const r = await githubChecks(); return { data: r, numbers: r.totals }; },
   },
   {
-    id: "meta_ad_accounts", label: "Meta ad accounts", detail: "The Meta ad accounts the business’s sign-in sees: id (act_…), name, currency, whether it is active, and all-time spend. Use an id with Meta Ads results. Names were typed by people, so they are untrusted",
+    id: "meta_ad_accounts", label: "Meta ad accounts", detail: "The Meta ad accounts the owner turned on for agents (Connections, Meta Ads): id (act_…), name, currency, whether it is active, and all-time spend. Use an id with Meta Ads results. Names were typed by people, so they are untrusted",
     kind: "read", group: "meta", params: [], trusted: false, needs: META, costUsd: 0,
     run: async () => { const r = await metaAdAccounts(); return { data: r, numbers: { accounts: r.accounts.length, active: r.accounts.filter((a) => a.active).length } }; },
   },

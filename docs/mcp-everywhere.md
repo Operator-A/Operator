@@ -418,6 +418,16 @@ OPERATOR's own Meta app (Facebook Login, `META_APP_ID` and `META_APP_SECRET` in 
   result and totals are worked out in code; no results means no cost per result, never a guess.
   Insights are asked for by fixed fields with no audience, targeting or creative. An account must be
   one the sign-in lists.
+- **The ad accounts agents may use** (decided 2026-12-05): a sign-in reaches every ad account its person
+  can see, across business portfolios, and Meta's sign-in can't narrow that for OPERATOR's app (its Facebook
+  Login for Business configurations use user tokens; asset picking needs a system-user token on an app in a
+  business portfolio). So the owner turns accounts on under Connections > Meta Ads (`metaSetAccount`, owner
+  only, audited). The ids are kept on the read sign-in's row as `adAccounts` (`readPicked`, at most 50) and
+  `integrations/mcp.ts` hands them to the server for both sign-ins. The server serves nothing until one is
+  on (`NO_PICK`), lists and the setup check see only picked accounts, results refuse any other, and a pause
+  reads the ad's own `account_id` first (`pauseAccountProblem`). A sign-in that sees exactly one account turns
+  it on by itself; signing in again keeps earlier picks the sign-in still sees. The unfiltered list
+  (`metaAccountChoices`) feeds only the owner's switches, never an agent tool.
 - **The owner's cost targets** (`TARGET_KEYS`, policies rows, set on Connections > Meta Ads pauses): a
   cost per purchase, per lead and per link click, in the account's currency. Agents never set them.
   `meta_ad_results` marks each ad over or under the target; with no target, nothing is paused on that

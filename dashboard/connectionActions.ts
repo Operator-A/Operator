@@ -6,7 +6,7 @@ import { audit } from "@/core/audit";
 import { planBlock } from "@/core/extensions";
 import { revalidatePath } from "next/cache";
 import { isMcpId } from "@/core/mcp-rules";
-import { addCustomServer, checkCustomServer, disconnectMcp, removeClaudeKey, saveClaudeKey, removeModelKey, saveModelKey, saveHookSecret, removeHookSecret, pauseCustom, removeCustomServer, resealAll, saveCustomKey, setCustomNumber, saveCustomScopes, saveMcpKey, saveMcpSetting, setCustomTool, setGitHubRepo } from "@/integrations/mcp";
+import { addCustomServer, checkCustomServer, disconnectMcp, removeClaudeKey, saveClaudeKey, removeModelKey, saveModelKey, saveHookSecret, removeHookSecret, pauseCustom, removeCustomServer, resealAll, saveCustomKey, setCustomNumber, saveCustomScopes, saveMcpKey, saveMcpSetting, setCustomTool, setGitHubRepo, setMetaAccount } from "@/integrations/mcp";
 import { repoOk } from "@/core/github-rules";
 import { isCustomId } from "@/core/custom-mcp-rules";
 import { PROVIDER_BY_ID, isClaudeVia, isModelProvider } from "@/core/model-key-rules";
@@ -20,7 +20,7 @@ import { controlsOn } from "./session";
 import { klaviyoLists } from "@/integrations/klaviyo";
 import { ga4PropertyList } from "@/integrations/ga4";
 import { db } from "@/core/db";
-import { RESULT_KINDS, RESULT_LABEL, TARGET_KEYS, targetProblem, type MetaResult } from "@/core/meta-rules";
+import { RESULT_KINDS, RESULT_LABEL, TARGET_KEYS, accountIdOk, targetProblem, type MetaResult } from "@/core/meta-rules";
 import type { ActionResult } from "./actions";
 import { asRole } from "./data";
 
@@ -161,6 +161,20 @@ export async function ga4PickProperty(propertyId: string): Promise<ActionResult>
     await audit(me, "pick_ga4_property", p.id);
     revalidatePath("/start");
     return done(`Analytics now reports on “${p.name}”.`);
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * Turns one Meta ad account on or off for agents (decided 2026-12-05). Only an account the Meta Ads read
+ * sign-in sees right now can be turned on; both sign-ins then read and pause only in the ones turned on.
+ */
+export async function metaSetAccount(account: string, on: boolean): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (!accountIdOk(account)) return { ok: false, text: "That isn’t an ad account id." };
+  try {
+    const r = await setMetaAccount(account, on === true);
+    await audit(me, on ? "meta_account_on" : "meta_account_off", account);
+    return done(on ? `Agents can now use “${r.name}”.` : r.picked ? `Agents no longer use “${r.name}”.` : `Agents no longer use “${r.name}”. No ad account is on, so agents can’t read Meta Ads.`);
   } catch (e) { return fail(e); }
 }
 
