@@ -1,6 +1,6 @@
-// Pieces of the Connections page (app/(room)/connections/page.tsx): an agent chip, the vault note, and
-// GitHub's detail (engineering isolation slice 1, to the approved mockup), kept here so the page stays
-// readable. Server components: their buttons are the shared client ActionButton.
+// Pieces of the Connections pages (app/(room)/connections): a connection's icon, an agent chip, the vault note,
+// and GitHub's sign-in (engineering isolation slice 1; on GitHub's Sign-ins tab since connections at a glance
+// slice 1, which shows its header and tools on the page itself). Server components: their buttons are the shared client ActionButton.
 import Link from "next/link";
 import type { CrewFloor } from "@/dashboard/data";
 import { connMark, usersOf, type Connection } from "@/dashboard/connections";
@@ -53,6 +53,8 @@ export function Who({ id, f }: { id: string; f: CrewFloor }) {
   );
 }
 
+/** A route handler that sends the owner to GitHub, so a plain link (not a prefetched page link). */
+const GITHUB_CONNECT = "/connections/github/connect";
 const GITHUB_PROTECT = "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule";
 const CHECKS_WORD = { passing: "checks passing", failing: "checks failing", pending: "checks running", none: "no checks" } as const;
 
@@ -63,34 +65,24 @@ const CHECKS_WORD = { passing: "checks passing", failing: "checks failing", pend
 export function GitHubDetail({ c, f, v, note, change }: { c: Connection; f: CrewFloor; v: GitHubDetailView; note: { ok: boolean; text: string } | null; change: string | null }) {
   const s = v.status;
   const srv = MCP_SERVERS.github;
-  const live = !!s?.connected && !s.paused;
   const g = v.github ?? null;
   const reading = g?.reading ?? [];
   const on = new Set(reading.map((r) => r.repo.toLowerCase()));
   const offered = (g?.reachable ?? []).filter((r) => !on.has(r.name.toLowerCase()));
   const full = reading.length >= MAX_REPOS;
   const users = usersOf(c.id, f.grants);
-  const pill = live ? { t: "Connected", bg: "var(--mint-soft)", ink: "var(--mint-ink)", dot: "var(--mint)" } : s?.paused ? { t: "Paused", bg: "var(--soft)", ink: "var(--ink2)", dot: "var(--mut)" } : { t: "Not set up", bg: "var(--soft)", ink: "var(--ink2)", dot: "var(--mut)" };
-  const code = (t: string) => <code key={t} className="gh-code">{t}</code>;
   const row = { display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 14, background: "var(--soft)", flexWrap: "wrap" } as const;
   return (
     <div className="card gh-card" style={{ gap: 18, padding: 28 }}>
-      <span className="row" style={{ gap: 12 }}>
-        <ConnIcon c={c} />
-        <span style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}><span style={{ fontSize: 19, fontWeight: 700 }}>{c.name}</span><span className="muted" style={{ fontSize: 12.5 }}>Pull requests, checks and issues, read only</span></span>
-        <span className="pill sm" style={{ background: pill.bg, color: pill.ink }}><span className="dot" style={{ width: 6, height: 6, background: pill.dot }} />{pill.t}</span>
-      </span>
-      <span className="ink2" style={{ fontSize: 13.5, lineHeight: 1.55 }}>{c.about}</span>
       {note && <span className="soft-box" style={{ fontSize: 12.5, lineHeight: 1.45, background: note.ok ? "var(--mint-soft)" : "var(--red-soft)", color: note.ok ? "var(--mint-ink)" : "var(--red-ink)" }}>{note.text}</span>}
       {!s && <span className="soft-box" style={{ fontSize: 12.5, lineHeight: 1.45 }}>{MCP_MISSING}</span>}
       <VaultNote v={v.vault} />
-      <span className="ink2" style={{ fontSize: 12.5, lineHeight: 1.5 }}>Our own server, run in the app. Agents may read with: {srv.readTools.flatMap((t, i) => (i ? [" ", code(t)] : [code(t)]))}; nothing here can change GitHub. The OPERATOR app asks GitHub only for read access to pull requests, checks, issues and metadata, and a sign-in that carries more is refused.</span>
       {s?.connected ? (
         <>
           {s.paused && <span className="soft-box" style={{ fontSize: 12.5, lineHeight: 1.45 }}>Paused: {s.lastError ?? "GitHub stopped taking the app"}. Agents can’t read GitHub until you tap Connect again.</span>}
           <span className="row wrap" style={{ gap: 8 }}>
             <span className="muted" style={{ fontSize: 12.5, flex: 1, minWidth: 200 }}>Installed on <b style={{ color: "var(--ink)", fontWeight: 600 }}>{g?.accounts.join(", ") || s.settings.accounts || "GitHub"}</b>{s.connectedAt ? ` · connected ${when(s.connectedAt, f.tz)}` : ""}</span>
-            {s.paused && <a className="btn dark sm" href="/connections/github/connect">Connect again</a>}
+            {s.paused && <a className="btn dark sm" href={GITHUB_CONNECT}>Connect again</a>}
             {change && <a className="btn outline sm" href={change} target="_blank" rel="noreferrer">Change repos on GitHub</a>}
             <ActionButton className="btn outline sm" action={mcpDisconnect.bind(null, "github")} confirm={{ title: "Disconnect GitHub?", body: "The OPERATOR app’s install is forgotten here and agents can’t read GitHub until you connect again. OPERATOR keeps no GitHub sign-in, so to remove the app from GitHub too, uninstall it in GitHub’s settings.", confirmLabel: "Disconnect", kind: "danger" }}>Disconnect</ActionButton>
           </span>
@@ -131,7 +123,7 @@ export function GitHubDetail({ c, f, v, note, change }: { c: Connection; f: Crew
         </>
       ) : s ? (
         <span className="row wrap" style={{ gap: 10, alignItems: "center" }}>
-          <a className="btn dark sm" href="/connections/github/connect">Connect GitHub</a>
+          <a className="btn dark sm" href={GITHUB_CONNECT}>Connect GitHub</a>
           <span className="muted" style={{ fontSize: 12, flex: 1, minWidth: 240 }}>{srv.signInHint}</span>
         </span>
       ) : null}

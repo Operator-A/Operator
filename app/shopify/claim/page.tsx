@@ -15,6 +15,9 @@ import { SHOPIFY_CLAIM_COOKIE, readShopifyClaim } from "@/integrations/mcp";
 import { CLAIM_MINUTES, claimView } from "@/core/shopify-oauth-rules";
 import { claimWithAnotherBusiness } from "./actions";
 
+/** Shopify's sign-ins on its connection page (connections at a glance slice 1); a full page load out of this screen. */
+const SHOPIFY_SIGN_INS = "/connections/shopify?tab=signins";
+
 export const metadata = { title: "Connect your store · OPERATOR" };
 
 const NEXT = encodeURIComponent("/shopify/claim");
@@ -66,7 +69,7 @@ export default async function ShopifyClaim({ searchParams }: { searchParams: Pro
             </div>
             <div className="claim-btns">
               {v.replaces
-                ? <a className="claim-btn" href="/connections?c=shopify">Open Connections</a>
+                ? <a className="claim-btn" href={SHOPIFY_SIGN_INS}>Open Connections</a>
                 : <a className="claim-btn" href={`/shopify/install?shop=${encodeURIComponent(v.shop)}`}>Connect to {v.business}</a>}
               <form action={claimWithAnotherBusiness}><button type="submit" className="claim-btn soft">Use another business</button></form>
             </div>

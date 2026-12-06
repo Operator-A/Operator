@@ -159,7 +159,10 @@ assert.ok(!SUSPENDED("<Pane\\b").test(`<section><Pane tab={tab} />`));
 const home = read("app/(room)/page.tsx");
 if (!SUSPENDED("<Pane\\b").test(home) || !SUSPENDED("<GoalsTileOf\\b").test(home) || /export default async function Company[\s\S]*?await goalsByDept\([\s\S]*?\n\}\n/.test(home.split("\ntype P = ")[0])) problems.push("app/(room)/page.tsx: the Company page's tabs and its Goals tile (goal numbers read from the tools) should stream in behind <Suspense> (Pane, GoalsTileOf), not hold up the title and tabs (card 303).");
 const conn = read("app/(room)/connections/page.tsx");
-if (!SUSPENDED("<SelDetail\\b").test(conn) || !SUSPENDED("<ClaudeCard\\b").test(conn)) problems.push("app/(room)/connections/page.tsx: a connection's detail (SelDetail) and ClaudeCard call services; each should sit in <Suspense> (card 303).");
+if (!SUSPENDED("<ClaudeCard\\b").test(conn)) problems.push("app/(room)/connections/page.tsx: ClaudeCard calls services; it should sit in <Suspense> (card 303).");
+// a connection's own page (connections at a glance slice 1): its sign-ins call their services, so they stream in behind a skeleton
+const connOne = read("app/(room)/connections/[id]/page.tsx");
+if (!SUSPENDED("<SignIns\\b").test(connOne) || !existsSync("app/(room)/connections/[id]/loading.tsx")) problems.push("app/(room)/connections/[id]/page.tsx: a connection's sign-ins call services; they should sit in <Suspense>, and the page needs a loading frame.");
 if (!/<Pane tab=\{tab\} dview=\{dview\}/.test(home) || !/dview !== "cards"\) return [\s\S]{0,120}<OrgChartPane\b/.test(home)) problems.push("app/(room)/page.tsx: the org chart (goal numbers from the tools) should stream in inside the suspended Pane under the title and views (card 303).");
 
 // 9. Each page reads only what it shows (card 304): the floor is pieces (the crew and its runs, what waits on the owner,

@@ -1,7 +1,7 @@
 // Things on the floor that want the owner, worked out from real runs and settings. Card 158: each
 // item says where it comes from, and interruptKind (dashboard/needs-rules.ts) alone decides whether it
 // is one of the four that reach Needs you; the rest wait for the chief of staff's summary.
-import { CONNECTIONS, usersOfCheck } from "./connections";
+import { CONNECTIONS, connHref, usersOfCheck } from "./connections";
 import type { Floor } from "./data";
 import type { Seen } from "./seen";
 import { stateOf } from "./status";
@@ -94,7 +94,7 @@ export function needs(f: Floor, now = Date.now(), seen: Seen = {}): Need[] {
         pri: c.id === "gmail" || c.id === "email" ? "Low" : "Medium",
         title: `Connect ${what}`,
         sub: `${names.join(" and ")} ${names.length > 1 ? "need" : "needs"} it. ${k.setup}`,
-        href: `/connections?c=${c.id}`,
+        href: connHref(c.id),
         agentId: users[0],
         source: { from: "connection" },
       });

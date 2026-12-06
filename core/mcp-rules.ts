@@ -100,7 +100,7 @@ export const MCP_SERVERS = {
     readTools: [],
     reportTools: [],
     scopes: ["transactions:update", "offline_access"],
-    writeTools: [{ tool: "updateTransaction", actionType: "mercury_annotate" }],
+    writeTools: [{ tool: "updateTransaction", actionType: "mercury.annotate_transaction" }],
     signInHint: "Sign in to the business’s Mercury org again. This sign-in asks only to change a charge’s category and memo, and only the gateway uses it, after you approve.",
   },
   mercury_files: {
@@ -114,7 +114,7 @@ export const MCP_SERVERS = {
     readTools: [],
     reportTools: [],
     scopes: ["a Mercury Custom token with transaction write scope, used only to attach a file to a charge"],
-    writeTools: [{ tool: "mercury_attach_receipt", actionType: "mercury_annotate" }],
+    writeTools: [{ tool: "mercury_attach_receipt", actionType: "mercury.annotate_transaction" }],
     signInHint: "Paste the Custom token you made for receipts (secret-token:mercury_…). Only the gateway uses it, after you approve.",
   },
   klaviyo_drafts: {

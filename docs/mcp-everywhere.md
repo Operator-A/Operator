@@ -60,7 +60,7 @@ Migration: `supabase/migrations/20261126090000_mcp_vault.sql` (`mcp_connections.
 Each server's profile in `core/mcp-rules.ts` (`MCP_SERVERS`) holds its address, the scopes to ask
 for, its read tools, its write tools with the gateway action type each becomes (none yet), and
 who should sign in. Only a pull request changes a profile; a business only connects its account.
-The Connections page and the floor's health read every server from this registry.
+The Connections pages and the floor’s health read every server from this registry; each connection’s page lists every tool its profiles name, in plain words (`core/connection-tools-rules.ts`, docs/connections.md).
 
 The tool check: when the owner signs in, the server's `tools/list` is fingerprinted (each read tool's
 input schema, key order ignored) and saved in `mcp_connections.tools_seen`. Before a call, at most
