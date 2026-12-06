@@ -9,7 +9,9 @@ import { actionOpenTo } from "@/core/tools/types";
 import { effectiveLevel } from "@/core/trust-rules";
 import { listTrust } from "@/core/trust";
 import { MCP_SERVERS, type McpId } from "@/core/mcp-rules";
-import { mcpStatus, type McpStatus } from "@/integrations/mcp";
+import { hostedExtras, mcpStatus, type HostedExtras, type McpStatus } from "@/integrations/mcp";
+import { hostedDefs } from "@/core/tools/custom";
+import { hostedToolId, isExtraServer, isHostedToolId, offList, type OffTool } from "@/core/hosted-tool-rules";
 import { namesLine, serverRows, signInsOf, summarize, type Summary, type ToolRowData, levelUse, type Use } from "@/core/connection-tools-rules";
 import { connOf, isSetUp, type Connection } from "./connections";
 import type { CrewFloor } from "./data";
@@ -29,6 +31,8 @@ export interface RowView extends ToolRowData {
   settable: boolean;
   /** Agents without it that code lets hold it: the row's "Give it to" list. */
   addable: { id: string; name: string }[];
+  /** One of a hosted server's own tools the owner turned on (slice 4b): the row offers Turn off. */
+  extra: boolean;
 }
 export interface GroupView { key: "write" | "report" | "read"; title: string; sub: string; chip: string | null; rows: RowView[] }
 export interface GlanceTile { kicker: string; big: string; small: string; tone: "ask" | "allow" | "plain" }
@@ -41,8 +45,10 @@ export interface ConnPage {
   attention: boolean;
   glance: GlanceTile[];
   groups: GroupView[];
-  /** Hosted servers (their own sign-in page): how many tools code calls on them. */
-  hosted: { name: string; named: number; checkedAt: string | null }[];
+  /** Hosted servers (their own sign-in page): how many tools code calls on them, and how many the server has. */
+  hosted: { name: string; named: number; listed: number; checkedAt: string | null }[];
+  /** A hosted server's other tools, Off until the owner turns a read-only one on (slice 4b). */
+  off: { server: McpId; name: string; tools: OffTool[]; connected: boolean }[];
 }
 
 const CATALOG = new Map(TOOL_LIST.map((t) => [t.id, t]));
@@ -65,8 +71,13 @@ function catalogRows(c: Connection): ToolRowData[] {
  * The row the owner picked a level on, read again on the server from code (never from the browser): its kind and
  * the catalog tools behind it. Null when the connection has no such tool.
  */
-export function rowDefs(c: Connection, server: string | null, tool: string): { kind: ToolRowData["kind"]; label: string; defs: ToolDef[] } | null {
+export function rowDefs(c: Connection, server: string | null, tool: string, extras?: HostedExtras | null): { kind: ToolRowData["kind"]; label: string; defs: ToolDef[] } | null {
   const signIns = signInsOf(c);
+  // a hosted server's extra tool the owner turned on: built from the saved row, read only (slice 4b)
+  if (server && extras && isExtraServer(server) && (signIns as string[]).includes(server)) {
+    const d = hostedDefs(server, extras).find((x) => x.id === hostedToolId(server, tool));
+    if (d) return { kind: "read", label: d.label, defs: [d] };
+  }
   const raw = signIns.length ? serverRows(signIns, TOOL_LIST) : catalogRows(c);
   const r = raw.find((x) => (x.server ?? null) === server && x.tool === tool);
   if (!r) return null;
@@ -76,19 +87,31 @@ export function rowDefs(c: Connection, server: string | null, tool: string): { k
 /** `floor` is the crew floor's promise, so the floor, the trust levels and the statuses read in one round. */
 export async function connPage(c: Connection, floor: Promise<CrewFloor>): Promise<ConnPage> {
   const signIns = signInsOf(c);
-  const [f, trust, statuses] = await Promise.all([
+  const [f, trust, statuses, extraList] = await Promise.all([
     floor,
     listTrust(),
     Promise.all(signIns.map(async (id) => [id, await mcpStatus(id).catch(() => null)] as const)),
+    Promise.all(signIns.filter(isExtraServer).map(async (id) => [id, await hostedExtras(id).catch(() => null)] as const)),
   ]);
   const status = new Map<McpId, McpStatus | null>(statuses);
+  const extras = new Map<McpId, HostedExtras | null>(extraList);
+  // the extra tools the owner turned on are read rows like any other, given through their own built tool
+  const extraDefs = new Map<string, ToolDef>();
+  for (const [id, x] of extras) if (x) for (const d of hostedDefs(id, x)) extraDefs.set(d.id, d);
+  const defOf = (id: string) => CATALOG.get(id) ?? extraDefs.get(id);
   const level = new Map(trust.map((r) => [`${r.agent_id}:${r.tool}`, r.level]));
   const agents = Object.keys(f.grants);
   const nameOf = (id: string) => f.byId[id]?.name ?? id;
-  const raw = signIns.length ? serverRows(signIns, TOOL_LIST) : catalogRows(c);
+  const raw: ToolRowData[] = [
+    ...(signIns.length ? serverRows(signIns, TOOL_LIST) : catalogRows(c)),
+    ...[...extras].flatMap(([id, x]) => (x ? Object.keys(x.on).flatMap((name): ToolRowData[] => {
+      const d = extraDefs.get(hostedToolId(id, name) ?? "");
+      return d ? [{ server: id, tool: name, kind: "read", label: d.label, line: x.on[name].line, by: [d.id] }] : [];
+    }) : [])),
+  ];
 
   const rows: RowView[] = raw.map((r) => {
-    const defs = r.by.map((id) => CATALOG.get(id)).filter((t): t is ToolDef => !!t);
+    const defs = r.by.map(defOf).filter((t): t is ToolDef => !!t);
     const uses: AgentUse[] = [];
     for (const a of agents) {
       const has = defs.filter((t) => f.grants[a].includes(t.id));
@@ -112,6 +135,7 @@ export async function connPage(c: Connection, floor: Promise<CrewFloor>): Promis
       untrusted: defs.some((t) => !t.trusted),
       settable: cands.length > 0,
       addable,
+      extra: r.by.some(isHostedToolId),
     };
   });
 
@@ -128,6 +152,8 @@ export async function connPage(c: Connection, floor: Promise<CrewFloor>): Promis
   const who = (kind: RowView["kind"]) => [...new Set(rows.filter((r) => r.kind === kind).flatMap((r) => r.uses.map((u) => u.name)))];
   const writes = rows.filter((r) => r.kind === "write"), reads = rows.filter((r) => r.kind === "read"), reports = rows.filter((r) => r.kind === "report");
   const asks = writes.some((r) => r.uses.some((u) => u.use === "ask"));
+  const off = [...extras].flatMap(([id, x]) => (x && x.listed.length ? [{ server: id, name: MCP_SERVERS[id].name, tools: offList(id, x.listed, x.on), connected: !!status.get(id)?.connected }] : []));
+  const offCount = off.reduce((n, o) => n + o.tools.length, 0);
   const glance: GlanceTile[] = [
     writes.length
       ? { kicker: "Write tools", big: `${writes.length}, ${asks || !who("write").length ? "need your approval" : "allowed"}`, small: who("write").length ? `${namesLine(who("write"))} can ask.` : "No agent has one yet.", tone: "ask" }
@@ -135,7 +161,9 @@ export async function connPage(c: Connection, floor: Promise<CrewFloor>): Promis
         ? { kicker: "Reports", big: `${reports.length} after a run`, small: who("report").length ? `For ${namesLine(who("report"))}.` : "No agent hands you one yet.", tone: "ask" }
         : { kicker: "Write tools", big: "None", small: `Nothing here can change ${c.name}.`, tone: "plain" },
     { kicker: "Read-only tools", big: who("read").length ? `${reads.length}, allowed for ${namesLine(who("read"), 1)}` : `${reads.length}, no agent yet`, small: reads.slice(0, 3).map((r) => r.label).join(", ") || "None", tone: "allow" },
-    { kicker: "Always on", big: c.floor.title, small: c.floor.line, tone: "plain" },
+    offCount
+      ? { kicker: "Off", big: `${offCount} of ${namesLine(off.map((o) => o.name))}’s tools`, small: `Named on its server, not given to any agent. You may turn on ones that only read.`, tone: "plain" }
+      : { kicker: "Always on", big: c.floor.title, small: c.floor.line, tone: "plain" },
   ];
 
   const sts = signIns.map((id) => status.get(id) ?? null);
@@ -143,6 +171,9 @@ export async function connPage(c: Connection, floor: Promise<CrewFloor>): Promis
   const setUp = isSetUp(c, f.health);
   const account = sts.map(accountOf).find(Boolean) ?? null;
   const pill = paused ? { word: "Paused", tone: "paused" as const } : setUp ? { word: c.builtIn ? "Built in" : account ? `Set up · ${account}` : "Set up", tone: "ok" as const } : { word: "Not set up", tone: "off" as const };
-  const hosted = signIns.filter((id) => MCP_SERVERS[id].auth === "oauth").map((id) => ({ name: MCP_SERVERS[id].name, named: MCP_SERVERS[id].readTools.length + MCP_SERVERS[id].writeTools.length, checkedAt: status.get(id)?.toolsCheckedAt ?? null }));
-  return { c, setUp, pill, attention: paused || (setUp && sts.some((s) => s && !s.connected)), glance, groups, hosted };
+  const hosted = signIns.filter((id) => MCP_SERVERS[id].auth === "oauth").map((id) => {
+    const x = extras.get(id);
+    return { name: MCP_SERVERS[id].name, named: MCP_SERVERS[id].readTools.length + MCP_SERVERS[id].writeTools.length + (x ? Object.keys(x.on).length : 0), listed: x?.listed.length ?? 0, checkedAt: status.get(id)?.toolsCheckedAt ?? null };
+  });
+  return { c, setUp, pill, attention: paused || (setUp && sts.some((s) => s && !s.connected)), glance, groups, hosted, off };
 }

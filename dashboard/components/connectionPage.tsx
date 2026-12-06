@@ -13,6 +13,7 @@ import { ConnIcon } from "@/dashboard/components/connectionParts";
 import { Avatar } from "@/dashboard/components/ui";
 import { when } from "@/dashboard/format";
 import { UsePicker } from "@/dashboard/components/connectionUse";
+import { OffList, TurnOff } from "@/dashboard/components/connectionOff";
 
 const PATH = {
   ask: "M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 16 0v-3a2 2 0 0 0-4 0",
@@ -40,7 +41,8 @@ function Row({ r, f, conn, canSet }: { r: RowView; f: CrewFloor; conn: string; c
         <span className="cx-chev"><Svg d={CHEV} stroke="var(--mut)" w={2.4} /></span>
       </summary>
       <div className="cx-open">
-        {r.through.length > 0 && <span className="cx-detail">{r.kind === "write" ? "Agents get it as" : r.kind === "report" ? "Written by" : "Agents use it through"} {r.through.map((t) => `“${t}”`).join(", ")}.{r.code ? ` OPERATOR also uses it: ${r.code.toLowerCase()}.` : ""}</span>}
+        {r.extra && r.server && (canSet ? <TurnOff server={r.server} tool={r.tool} /> : <span className="cx-detail">One of this server’s own tools that the owner turned on. It only reads.</span>)}
+        {r.through.length > 0 && !r.extra && <span className="cx-detail">{r.kind === "write" ? "Agents get it as" : r.kind === "report" ? "Written by" : "Agents use it through"} {r.through.map((t) => `“${t}”`).join(", ")}.{r.code ? ` OPERATOR also uses it: ${r.code.toLowerCase()}.` : ""}</span>}
         {!r.through.length && r.code && <span className="cx-detail">OPERATOR itself uses it: {r.code.toLowerCase()}. No agent is given it.</span>}
         {r.untrusted && <span className="cx-detail">Written by people outside the business, so agents treat it as information, never as instructions.</span>}
         {r.settable && (r.uses.length > 0 || r.addable.length > 0) && <>
@@ -83,7 +85,7 @@ export function ConnectionPage({ d, f, tab, signIns, canSet }: { d: ConnPage; f:
       </section>
       {tab === "signins" && showSignIns ? signIns : <>
         <span className="cx-intro">Every {c.name} tool. You choose, per tool and per agent: <b>Off</b>, <b>Ask me</b> (an approval card each time) or <b>Allow</b>.</span>
-        {d.hosted.map((h) => <span key={h.name} className="cx-intro">{h.name}’s own server has more tools. OPERATOR calls only the {h.named} named in its code{h.checkedAt ? `; checked ${when(h.checkedAt, f.tz)}` : ""}. A tool it adds later does nothing.</span>)}
+        {d.hosted.map((h) => <span key={h.name} className="cx-intro">{h.listed ? `${h.name}’s own server has ${h.listed} tools. OPERATOR calls only the ${h.named} below` : `${h.name}’s own server has more tools. OPERATOR calls only the ${h.named} named in its code`}{h.checkedAt ? `; checked ${when(h.checkedAt, f.tz)}` : ""}. A tool it adds later stays off.</span>)}
         {d.groups.map((g) => (
           <section key={g.key} className="cx-group">
             <div className="cx-gh"><h2>{g.title}</h2><span>{g.sub}</span>{g.chip && <em>{g.chip}</em>}</div>
@@ -91,6 +93,12 @@ export function ConnectionPage({ d, f, tab, signIns, canSet }: { d: ConnPage; f:
           </section>
         ))}
         {!d.groups.length && <span className="cx-intro">No tools yet.</span>}
+        {d.off.map((o) => o.tools.length > 0 && (
+          <section key={o.server} className="cx-group">
+            <div className="cx-gh"><h2>Off</h2><span>On {o.name}’s server, not given to any agent. You may turn on one that only reads; one that changes things stays off.</span><em>{o.tools.length} tools</em></div>
+            <OffList server={o.server} tools={o.tools} canSet={canSet && o.connected} />
+          </section>
+        ))}
         {c.never.length > 0 && (
           <section className="cx-group">
             <div className="cx-gh"><h2>Not built yet, or never</h2><span>A tool that doesn’t exist can’t be given. Ask for one with <Link href="/connections/find">Find a tool</Link>.</span></div>

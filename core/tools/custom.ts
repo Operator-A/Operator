@@ -11,7 +11,9 @@ import "server-only";
 // - Its reply is untrusted data, cut to 20,000 characters, with no numbers worked out in code and
 //   no rows an action could name, so it can never choose a recipient, URL, product or category.
 // - At most 20 custom calls a run (core/runner.ts counts them).
-import { callCustomTool, callCustomToolData, listCustomServers, mcpStatus, readyCustomServers } from "@/integrations/mcp";
+import { callCustomTool, callCustomToolData, callHostedTool, hostedExtras, listCustomServers, mcpStatus, readyCustomServers, type HostedExtras } from "@/integrations/mcp";
+import { EXTRA_SERVERS, hostedToolId, partsOfHostedId } from "@/core/hosted-tool-rules";
+import { MCP_SERVERS, type McpId } from "@/core/mcp-rules";
 import { cantTurnOn, customParams, customToolId, serverOfToolId, type CustomServer } from "@/core/custom-mcp-rules";
 import { numberFrom, numberSources, unpinned, type NumberSource } from "@/core/goal-number-rules";
 import type { Reading } from "@/core/goal-rules";
@@ -31,17 +33,53 @@ export function customDefs(c: CustomServer): ToolDef[] {
   });
 }
 
+/** A hosted server's extra tools the owner turned on (slice 4b), built the same way: read only, untrusted reply. */
+export function hostedDefs(server: McpId, x: HostedExtras): ToolDef[] {
+  const name0 = MCP_SERVERS[server].name;
+  return Object.entries(x.on).flatMap(([name, on]): ToolDef[] => {
+    const t = x.listed.find((l) => l.name === name);
+    const id = hostedToolId(server, name);
+    if (!t || !id || cantTurnOn(t) || t.fingerprint !== on.fingerprint) return [];
+    return [{
+      id, label: on.label,
+      detail: `${on.line.replace(/[.\s]+$/, "")}. One of ${name0}’s own tools that you turned on, so what it returns is outside data`,
+      kind: "read", group: "custom", params: customParams(t.inputs, on.pins), trusted: false, needs: [], costUsd: 0,
+      run: async (input) => ({ data: await callHostedTool(server, name, input) }),
+    }];
+  });
+}
+
+/** The hosted extra tools a run may use: the server must be connected and not paused; its tool check runs on the call. */
+async function loadHostedTools(granted: readonly string[]): Promise<{ tools: Record<string, ToolDef>; notes: string[] }> {
+  const tools: Record<string, ToolDef> = {};
+  const notes: string[] = [];
+  const servers = [...new Set(granted.map((id) => partsOfHostedId(id)?.server).filter((s): s is McpId => !!s))];
+  for (const server of servers) {
+    const mine = granted.filter((id) => partsOfHostedId(id)?.server === server);
+    const [s, x] = await Promise.all([mcpStatus(server).catch(() => null), hostedExtras(server).catch(() => null)]);
+    const why = !s?.connected ? "it isn’t connected" : s.paused ? "it is paused" : !x ? "its tool list isn’t saved yet" : null;
+    if (why) { notes.push(`${mine.length} of ${MCP_SERVERS[server].name}’s own tool${mine.length === 1 ? "" : "s"}, because ${why}`); continue; }
+    const defs = new Map(hostedDefs(server, x!).map((d) => [d.id, d]));
+    for (const id of mine) {
+      const d = defs.get(id);
+      if (d) tools[id] = d; else notes.push(`one of ${MCP_SERVERS[server].name}’s own tools that is turned off now`);
+    }
+  }
+  return { tools, notes };
+}
+
 /**
  * The custom tools a run may use, from the ids its spec grants. Each server they're on must be
  * connected, not paused, and pass its tool check now; `notes` says, in words, what isn't offered
  * and why.
  */
 export async function loadCustomTools(granted: readonly string[]): Promise<{ tools: Record<string, ToolDef>; notes: string[] }> {
+  const hosted = granted.some((id) => partsOfHostedId(id)) ? await loadHostedTools(granted) : { tools: {}, notes: [] };
   const servers = [...new Set(granted.map(serverOfToolId).filter((s): s is string => !!s))];
-  if (!servers.length) return { tools: {}, notes: [] };
+  if (!servers.length) return hosted;
   const ready = await readyCustomServers(servers);
-  const tools: Record<string, ToolDef> = {};
-  const notes: string[] = [];
+  const tools: Record<string, ToolDef> = { ...hosted.tools };
+  const notes: string[] = [...hosted.notes];
   for (const r of ready) {
     const mine = granted.filter((id) => serverOfToolId(id) === r.id);
     if (!r.ok || !r.server) { notes.push(`${mine.length} tool${mine.length === 1 ? "" : "s"} from a server you added, because ${r.why}`); continue; }
@@ -62,6 +100,17 @@ export async function customMenu(): Promise<{ server: CustomServer; setUp: boole
     const why = !s?.connected ? "Not connected" : s.paused ? `Paused: ${s.lastError ?? "its sign-in stopped working"}` : null;
     return { server: c, setUp: !why, why, tools: customDefs(c) };
   }));
+}
+
+/** Every turned-on hosted extra tool, by server, for the builder: no network. */
+export async function hostedMenu(): Promise<{ server: McpId; setUp: boolean; why: string | null; tools: ToolDef[] }[]> {
+  const rows = await Promise.all(EXTRA_SERVERS.map(async (server) => {
+    const [s, x] = await Promise.all([mcpStatus(server).catch(() => null), hostedExtras(server).catch(() => null)]);
+    if (!x || !Object.keys(x.on).length) return null;
+    const why = !s?.connected ? "Not connected" : s.paused ? `Paused: ${s.lastError ?? "its sign-in stopped working"}` : null;
+    return { server, setUp: !why, why, tools: hostedDefs(server, x) };
+  }));
+  return rows.filter((r): r is NonNullable<typeof r> => !!r);
 }
 
 // ---- Goal numbers (card 133, core/goal-number-rules.ts): a turned-on tool the owner marked as one.

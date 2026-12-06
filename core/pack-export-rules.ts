@@ -7,7 +7,7 @@
 // result is checked by the same code an upload goes through (checkPack), so an export can always be uploaded again.
 // No database, so `npm run check:pack-upload` can test it.
 import { readSpec } from "@/core/agent-spec";
-import { isCustomToolId } from "@/core/custom-mcp-rules";
+import { isAddedToolId } from "@/core/hosted-tool-rules";
 import { measureOf } from "@/core/goal-rules";
 import { MAX_HIRE_CAN } from "@/core/proposal-rules";
 import { agentIdFor } from "@/core/pack-install-rules";
@@ -54,10 +54,10 @@ export function packIdFor(name: string, taken: ReadonlySet<string>): string {
 /** An agent's spec made fit for a file: only tools from code, nothing that names this business's pages or agents. */
 function cleanSpec(a: LiveAgentRow, keepId: string) {
   const { spec } = readSpec(a.spec, a.id);
-  const custom = spec.tools.filter(isCustomToolId);
+  const custom = spec.tools.filter(isAddedToolId);
   const actions = spec.tools.filter(granted);
   // an action the gateway gives only to named agents stays only when the agent keeps that id
-  const tools = spec.tools.filter((t) => !isCustomToolId(t) && !granted(t) && !ORG_TOOLS.has(t) && TOOLS[t]);
+  const tools = spec.tools.filter((t) => !isAddedToolId(t) && !granted(t) && !ORG_TOOLS.has(t) && TOOLS[t]);
   const orgBits = spec.notionPages.length > 0 || !!spec.reportPage || spec.readsFrom.length > 0;
   return {
     spec: { ...spec, tools, notionPages: [], reportPage: null, readsFrom: [] },

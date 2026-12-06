@@ -6,7 +6,8 @@ import { audit } from "@/core/audit";
 import { planBlock } from "@/core/extensions";
 import { revalidatePath } from "next/cache";
 import { isMcpId } from "@/core/mcp-rules";
-import { addCustomServer, checkCustomServer, disconnectMcp, removeClaudeKey, saveClaudeKey, removeModelKey, saveModelKey, saveHookSecret, removeHookSecret, pauseCustom, removeCustomServer, resealAll, saveCustomKey, setCustomNumber, saveCustomScopes, saveMcpKey, saveMcpSetting, setCustomTool, setGitHubRepo, setMetaAccount } from "@/integrations/mcp";
+import { isExtraServer } from "@/core/hosted-tool-rules";
+import { addCustomServer, checkCustomServer, disconnectMcp, removeClaudeKey, saveClaudeKey, removeModelKey, saveModelKey, saveHookSecret, removeHookSecret, pauseCustom, removeCustomServer, resealAll, saveCustomKey, setCustomNumber, saveCustomScopes, saveMcpKey, saveMcpSetting, setCustomTool, setHostedTool, setGitHubRepo, setMetaAccount } from "@/integrations/mcp";
 import { repoOk } from "@/core/github-rules";
 import { isCustomId } from "@/core/custom-mcp-rules";
 import { PROVIDER_BY_ID, isClaudeVia, isModelProvider } from "@/core/model-key-rules";
@@ -280,6 +281,23 @@ export async function customToolOn(id: string, tool: string, label: string, line
   if (!isCustomId(id)) return unknown;
   if (typeof tool !== "string" || tool.length > 120 || !pins || typeof pins !== "object") return { ok: false, text: "That isn’t a tool." };
   try { await setCustomTool(id, tool, { label: String(label ?? ""), line: String(line ?? ""), pins }); await audit(me, "custom_tool_on", id, { tool }); return done("On. No agent can use it yet: giving custom tools to agents comes in the next update."); } catch (e) { return fail(e); }
+}
+
+/**
+ * Turns one of a hosted server's other tools on or off (connections at a glance slice 4b, decided 2026-12-05). Owner
+ * only; turning one on needs Controls on, and only a tool the server says only reads, with plain inputs, on a read
+ * sign-in. It gives the tool to no agent: that is a separate pick on the row. Off is always allowed.
+ */
+export async function hostedToolUse(server: string, tool: string, on: boolean): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (on && !controlsOn()) return CONTROLS_OFF;
+  if (typeof server !== "string" || !isExtraServer(server)) return unknown;
+  if (typeof tool !== "string" || tool.length > 120) return { ok: false, text: "That isn’t a tool." };
+  try {
+    const label = await setHostedTool(server, tool, !!on);
+    await audit(me, on ? "hosted_tool_on" : "hosted_tool_off", server, { tool });
+    return done(on ? `${label} is on. It only reads. Give it to an agent on its row under Read-only tools.` : `${label} is off. Agents that had it can’t use it now.`);
+  } catch (e) { return fail(e); }
 }
 
 /** Uses a turned-on tool as a goal number, or stops (`f` null). Owner, Controls on to set one; stopping is always allowed. */

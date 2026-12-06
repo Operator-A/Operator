@@ -7,7 +7,8 @@ import type { ModelProvider } from "@/core/model-key-rules";
 import { db } from "@/core/db";
 import { modelDef } from "@/integrations/models";
 import { TOOLS } from "@/core/tools/catalog";
-import { MAX_CUSTOM_GRANTS, isCustomToolId } from "@/core/custom-mcp-rules";
+import { MAX_CUSTOM_GRANTS } from "@/core/custom-mcp-rules";
+import { isAddedToolId } from "@/core/hosted-tool-rules";
 import { actionOpenTo, actionWho } from "@/core/tools/types";
 
 export const EFFORTS = ["low", "medium", "high"] as const;
@@ -77,11 +78,11 @@ export function readSpec(raw: unknown, agentId?: string): { spec: AgentSpec; pro
   const effort = (EFFORTS as readonly string[]).includes(r.effort as string) ? (r.effort as Effort) : "low";
   const tools: string[] = [];
   for (const id of Array.isArray(r.tools) ? r.tools : []) {
-    // a turned-on tool on a server the owner added: always a read tool. Whether it is still on, and
-    // its server connected and unchanged, is checked right before every run (core/tools/custom.ts).
-    if (typeof id === "string" && isCustomToolId(id)) {
+    // a turned-on tool on a server the owner added, or an extra one on a hosted server: always a read tool.
+    // Whether it is still on, and its server connected and unchanged, is checked right before every run (core/tools/custom.ts).
+    if (typeof id === "string" && isAddedToolId(id)) {
       if (tools.includes(id)) continue;
-      if (tools.filter(isCustomToolId).length >= MAX_CUSTOM_GRANTS) { problems.push(`at most ${MAX_CUSTOM_GRANTS} tools from servers you added`); continue; }
+      if (tools.filter(isAddedToolId).length >= MAX_CUSTOM_GRANTS) { problems.push(`at most ${MAX_CUSTOM_GRANTS} tools from servers you added`); continue; }
       tools.push(id);
       continue;
     }
@@ -157,7 +158,7 @@ export async function listSpecVersions(agentId: string): Promise<(SpecVersion & 
 export function specLooser(now: AgentSpec | null, next: AgentSpec): string[] {
   if (!now) return [];
   const out: string[] = [];
-  const added = next.tools.filter((id) => isCustomToolId(id) && !now.tools.includes(id)).length;
+  const added = next.tools.filter((id) => isAddedToolId(id) && !now.tools.includes(id)).length;
   if (added) out.push(`adds ${added === 1 ? "a tool" : `${added} tools`} from a server you added`);
   for (const id of next.tools) {
     const t = TOOLS[id];

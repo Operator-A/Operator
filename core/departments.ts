@@ -4,7 +4,7 @@ import "server-only";
 // that creates it through the app's own paths. The checks are in core/department-rules.ts.
 import { db } from "@/core/db";
 import { TOOLS } from "@/core/tools/catalog";
-import { isCustomToolId } from "@/core/custom-mcp-rules";
+import { isAddedToolId } from "@/core/hosted-tool-rules";
 import { MEASURES } from "@/core/goal-rules";
 import { ownMeasureDefs, createGoal } from "@/core/goals";
 import { addDepartment, headOf, loadOrg, addSeat, setHolder, editSeat, type Org } from "@/core/org";
@@ -46,7 +46,7 @@ export async function draftCtx(org?: Org | null): Promise<DraftCtx> {
   const [o, own, agents] = await Promise.all([org ?? loadOrg(), ownMeasureDefs().catch(() => []), db().from("agents").select("name")]);
   return {
     tools: Object.fromEntries(Object.values(TOOLS).map((t) => [t.id, { kind: t.kind, label: t.label }])),
-    isCustom: isCustomToolId,
+    isCustom: isAddedToolId,
     measures: Object.fromEntries([...MEASURES, ...own].filter((m) => m.available).map((m) => [m.key, { label: m.label }])),
     departments: (o?.departments ?? []).map((d) => d.name),
     agentNames: (agents.data ?? []).map((a) => String(a.name)),

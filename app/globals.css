@@ -2959,3 +2959,21 @@ details > summary.bb-h3 { cursor: pointer; }
   .cx-never { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .cx-chev svg { transition: none; } }
+/* A hosted server's other tools, Off (connections at a glance slice 4b), to the mockup's Mercury board */
+.cx-offrow { padding: 11px 18px; display: grid; grid-template-columns: 240px minmax(0, 1fr) 110px 150px; align-items: center; gap: 14px; color: var(--mut); }
+.cx-offrow + .cx-offrow { border-top: 1px solid var(--bd); }
+.cx-offrow .cx-name b { font-size: 14.5px; color: var(--ink2); }
+.cx-offrow .cx-state { border: 0; padding: 0; }
+.cx-offact { justify-self: end; font-size: 13px; }
+.cx-offact button { font: inherit; font-size: 13px; font-weight: 700; color: var(--acc-ink); background: transparent; border: 1px solid var(--bd); border-radius: 10px; padding: 6px 12px; cursor: pointer; }
+.cx-offact button:disabled { opacity: .5; cursor: default; }
+.cx-offnote { margin: 0; padding: 10px 18px; border-top: 1px solid var(--bd); font-size: 13px; }
+.cx-offnote.ok { color: var(--mint-ink); } .cx-offnote.no { color: var(--acc-ink); }
+.cx-more { width: 100%; border: 0; border-top: 1px solid var(--bd); background: transparent; font: inherit; font-size: 13.5px; font-weight: 700; color: var(--acc-ink); padding: 12px; cursor: pointer; }
+.cx-link { font: inherit; font-weight: 700; color: var(--acc-ink); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+@media (max-width: 760px) {
+  .cx-offrow { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px 14px; }
+  .cx-offrow .cx-name, .cx-offrow .cx-line, .cx-offrow .cx-state { grid-column: 1; }
+  .cx-offrow .cx-line { font-size: 12.5px; } .cx-offrow .cx-state { font-size: 12px; }
+  .cx-offact { grid-column: 2; grid-row: 1 / span 3; }
+}

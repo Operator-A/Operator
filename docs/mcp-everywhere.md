@@ -112,6 +112,10 @@ tool" (Mercury's MCP docs). So the agents' sign-in (`MCP_SERVERS.mercury`) asks 
 `mayCall` names only five read tools: `getAccounts`, `listTransactions`, `listCategories`,
 `getTransactionById` and `getOrganization`.
 
+Since connections at a glance slice 4b (decided 2026-12-05), the owner may also turn on one of the server's other
+tools that it marks read-only (`callHostedTool`, called only by `core/tools/custom.ts`; see `docs/connections.md`).
+The sign-in's scopes stay `read` and `offline_access`, so even a tool marked wrongly can't write.
+
 - `integrations/mercury.ts` keeps its exports (`mercuryCash`, `mercuryTransactions`,
   `mercuryCategories`, `mercuryTransaction`) and calls the server through `callMcpTool`. The tool
   check, pausing, refresh and the vault all work as they do for Klaviyo. `hasMercury()` is async

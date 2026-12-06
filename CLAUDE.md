@@ -126,7 +126,11 @@ only customer emails any action causes are Shopify's own shipping and refund con
 - Every integration is an MCP server with a profile. A built-in server's profile is in
   `core/mcp-rules.ts`: its sign-in kind, the exact scopes asked for, its read tools, report tools
   and write tools, each named in code; a tool it adds later does nothing until a pull request names
-  it, and a business connects its own account but never edits that profile. A business may also add
+  it, and a business connects its own account but never edits that profile. The one exception (decided 2026-12-05,
+  `core/hosted-tool-rules.ts`): on a hosted read sign-in with no write tools (Mercury's, Klaviyo's), the Tools tab lists
+  every tool the server has, and the owner may turn on one the server marks read-only, with plain inputs, and give it
+  to agents like a custom server's tool (untrusted reply, call limits, owner only); the tool check turns off one that
+  changed, and a write sign-in's other tools are never turned on. A business may also add
   a custom server by its address (`docs/custom-servers.md`): its profile is a row the owner edits
   (tools turned on, labels, pinned inputs), held to the limits in `core/custom-mcp-rules.ts`. On a
   custom server a tool does nothing until the owner turns it on; only tools the server marks

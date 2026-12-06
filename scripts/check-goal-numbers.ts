@@ -70,7 +70,7 @@ assert.deepEqual(acceptTools(server.toolsOn, [{ ...tool(), fingerprint: "fp2" }]
 // ---- wiring: only core/tools/custom.ts calls the tool, through the same tool check as a run
 const custom = readFileSync("core/tools/custom.ts", "utf8");
 assert.match(custom, /export async function readOwnNumber[\s\S]*readyCustomServers\(\[s\.serverId\]\)[\s\S]*callCustomToolData\(r\.server\.id, s\.tool, \{\}\)/);
-assert.match(readFileSync("eslint.config.mjs", "utf8"), /importNames: \["callCustomTool", "callCustomToolData"\]/);
+assert.match(readFileSync("eslint.config.mjs", "utf8"), /importNames: \["callCustomTool", "callCustomToolData"[,\]]/);
 assert.match(readFileSync("dashboard/connectionActions.ts", "utf8"), /export async function customNumber\([^\n]*\n\s+const \{ me, no \} = await asRole\("owner"\)/);
 
 // ---- "Show in the morning brief" (card 133.5)

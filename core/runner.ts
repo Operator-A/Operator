@@ -39,7 +39,8 @@ import { callTool, hostFor } from "@/core/tools/call";
 import { actionOpenTo, checkInput, inputSchema, paramsOf, type Pick, type PickRef, type Staged, type ToolCtx, type ToolDef } from "@/core/tools/types";
 import { MAX_ROWS } from "@/core/tools/limits";
 import { loadCustomTools } from "@/core/tools/custom";
-import { MAX_CUSTOM_CALLS, isCustomToolId } from "@/core/custom-mcp-rules";
+import { MAX_CUSTOM_CALLS } from "@/core/custom-mcp-rules";
+import { isAddedToolId } from "@/core/hosted-tool-rules";
 import { propose, type Proposal } from "@/core/gateway";
 import type { AgentSpec } from "@/core/agent-spec";
 
@@ -216,7 +217,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   const llm = opts.client ?? modelClient(spec.model);
   const ctx: ToolCtx = { agentId: opts.agentId, notionPages: spec.notionPages, outputSources: spec.readsFrom, reportPage: spec.reportPage, runId: opts.runId ?? null, granted: spec.tools };
   // tools from servers the owner added, built for this run after each server's tool check passes
-  const customIds = spec.tools.filter(isCustomToolId);
+  const customIds = spec.tools.filter(isAddedToolId);
   const custom = customIds.length ? await (opts.customTools ?? loadCustomTools)(customIds) : { tools: {}, notes: [] };
   const hasCustom = Object.keys(custom.tools).length > 0;
   const [biz, brand] = await Promise.all([
