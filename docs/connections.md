@@ -1,0 +1,40 @@
+# Connections at a glance
+
+Decided 2026-12-05: each connection shows what it can do, and who may do it, at a glance, the way Claude's connector
+screen does. No walls of text.
+
+## Slice 1: a page per connection, every tool listed (built)
+
+- **Grid** (`app/(room)/connections/page.tsx`): a tile opens the connection's own page. Old `?c=<connection or sign-in>`
+  links redirect there (to Sign-ins when they name a sign-in or carry a note). Custom servers still open beside the
+  grid (`?s=`) until slice 3.
+- **Page** (`app/(room)/connections/[id]/page.tsx`, `dashboard/components/connectionPage.tsx`): header with the
+  connection's one line (`Connection.does`) and status, a glance strip (write tools, read-only tools, the limit that
+  always holds: `Connection.floor`), and two tabs.
+  - **Tools**: every tool its sign-ins' profiles name (`core/mcp-rules.ts`), write tools first, then reports code
+    writes, then read-only tools. Each row: plain name, the server's own tool name, one line, its state and who has
+    it. A row opens (a plain `<details>`) to the agent tools it is given through and each agent's use. Then "Not built
+    yet, or never" (`Connection.never`). A connection with no sign-in lists its catalog tools.
+  - **Sign-ins** (`?tab=signins`, `dashboard/components/connectionSignIns.tsx`): Connect, keys, Disconnect, and what
+    each kind adds (account, Klaviyo list, Analytics property, Meta ad accounts and cost targets, setup check, log),
+    without the old prose. Streams in behind a skeleton.
+- **Text and ties** (`core/connection-tools-rules.ts`, pure): `SERVER_TOOL_TEXT` gives every profile tool a label, a
+  line of at most 70 characters, and `by`, the catalog tools that call it, or `code` when only OPERATOR calls it (a
+  picker, a check). A write tool's agent tool comes from its gateway action type (a catalog tool's `becomes`).
+- **States** (read only in slice 1): a read tool is Allow for the agents whose saved setup has a tool in `by`; a write
+  tool shows each agent's level as the gateway runs it today (Draft is Ask me, Act with undo is Allow with undo, Act is
+  Allow; a type never promoted always asks); a report is After a run; OPERATOR's own tools say OPERATOR only.
+- **Hosted servers** (Klaviyo, Mercury): the page says how many tools code calls on them; the rest of the server's
+  tools are listed in slice 4.
+
+Nothing on these pages grants anything: an agent gets a tool on its own page, and the gateway decides how an action runs.
+
+Tests: `npm run check:conn-glance` (every profile tool has text and ties, every write resolves to an action, every
+agent tool on a sign-in shows somewhere, row states, links, and the old pane and prose gone).
+
+## Next slices
+
+2. The owner sets each tool per agent: Off / Ask me / Allow (`tool_permissions`), with the safety floor in code.
+3. Sign-ins tab to the design, asking for a new scope when a tool needs it; GitHub and custom servers on the same page.
+4. Gmail send behind the floor; a hosted server's extra read tools listed and turned on by the owner.
+5. The grid with ability chips.

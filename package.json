@@ -41,6 +41,7 @@
     "check:runs-on": "npx --yes tsx --conditions=react-server scripts/check-runs-on.ts",
     "check:chains": "npx --yes tsx scripts/check-chains.ts",
     "check:marks": "npx --yes tsx --conditions=react-server scripts/check-marks.ts",
+    "check:conn-glance": "npx --yes tsx --conditions=react-server scripts/check-conn-glance.ts",
     "check:ask": "npx --yes tsx --conditions=react-server scripts/check-ask.ts",
     "check:ok": "npx --yes tsx scripts/check-ok.ts",
     "check:image": "npx --yes tsx --conditions=react-server scripts/check-image.ts",

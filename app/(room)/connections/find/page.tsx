@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getCrewFloor } from "@/dashboard/data";
-import { CONNECTIONS, connMark, isSetUp, toolsOf } from "@/dashboard/connections";
+import { CONNECTIONS, connHref, connMark, isSetUp, toolsOf } from "@/dashboard/connections";
 import { KNOWN_MARK, markOf, markOfCustom } from "@/core/connection-marks";
 import { Mark, MarkOr } from "@/dashboard/components/mark";
 import { listCustomServers, mcpStatus } from "@/integrations/mcp";
@@ -68,7 +68,7 @@ export default async function FindATool({ searchParams }: { searchParams: Promis
         {ready.map((c) => {
           const reads = toolsOf(c.id).read;
           return (
-            <Link key={c.id} href={`/connections?c=${c.id}`} className="row rule" style={{ gap: 12, padding: "8px 0", textDecoration: "none", color: "inherit", alignItems: "flex-start" }}>
+            <Link key={c.id} href={connHref(c.id)} className="row rule" style={{ gap: 12, padding: "8px 0", textDecoration: "none", color: "inherit", alignItems: "flex-start" }}>
               <MarkOr m={connMark(c)} size="m" fallback={<Icon name={c.icon ?? "plug"} size={16} style={{ marginTop: 2, flex: "none" }} />} />
               <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
                 <b style={{ fontSize: 14, fontWeight: 600 }}>{c.name}</b>
@@ -86,7 +86,7 @@ export default async function FindATool({ searchParams }: { searchParams: Promis
             </span>
           </Link>
         ))}
-        {notReady.length > 0 && <span className="muted" style={{ fontSize: 12.5 }}>Built in but not set up: {notReady.map((c, i) => <span key={c.id}>{i ? ", " : ""}<Link href={`/connections?c=${c.id}`}>{c.name}</Link></span>)}.</span>}
+        {notReady.length > 0 && <span className="muted" style={{ fontSize: 12.5 }}>Built in but not set up: {notReady.map((c, i) => <span key={c.id}>{i ? ", " : ""}<Link href={connHref(c.id)}>{c.name}</Link></span>)}.</span>}
         <span className="sub">{toolsStep ? <>Give one to {agent!.name} under Reads in <Link href={toolsStep}>its sheet</Link>.</> : "Give one to an agent under Reads in its sheet."}</span>
       </div>
 

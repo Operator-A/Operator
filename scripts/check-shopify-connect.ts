@@ -56,7 +56,7 @@ assert.match(form, /type="password"/, "the secret is a password field");
 assert.match(form, /href="\/shopify\/install"/, "the one-click button goes to the app install");
 assert.match(form, /oneClick && !replace/, "the one-click button shows only when asked for");
 assert.ok(!/router\.refresh\(\)/.test(form), "no refresh after the action");
-const start = read("dashboard/components/welcomeShopify.tsx"), conns = read("app/(room)/connections/page.tsx");
+const start = read("dashboard/components/welcomeShopify.tsx"), conns = read("dashboard/components/connectionSignIns.tsx");
 assert.match(start, /<ShopifyConnectForm [^>]*save=\{setupShopifyConnect\}/, "Welcome uses the form");
 assert.match(conns, /<ShopifyConnectForm [^>]*save=\{setupShopifyConnect\}/, "Connections uses the form");
 assert.match(read("dashboard/toolsStep.ts"), /oneClick: shopifyAppShown\(\)/, "the one-click button follows SHOPIFY_APP_PUBLIC");

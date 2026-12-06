@@ -93,7 +93,7 @@ export function builderMenu(crew: readonly { id: string; name: string }[] = [], 
     limits: RUN_LIMITS,
     budgetCeiling: BUDGET_CEILING,
     safety: SAFETY,
-    conns: [...CONNECTIONS.map((c): FlowConn => ({ id: c.id, name: c.name, sub: c.sub, icon: c.icon ?? "plug", builtIn: c.builtIn, about: c.about, setUp: isSetUp(c, h) })), ...custom.conns],
+    conns: [...CONNECTIONS.map((c): FlowConn => ({ id: c.id, name: c.name, sub: c.sub, icon: c.icon ?? "plug", builtIn: c.builtIn, about: c.does, setUp: isSetUp(c, h) })), ...custom.conns],
   };
 }
 export type BuilderMenu = ReturnType<typeof builderMenu>;
