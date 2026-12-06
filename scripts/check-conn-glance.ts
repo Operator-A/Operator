@@ -66,14 +66,14 @@ assert.ok(by("shopify", "shopify_orders_between").includes("calc_days_of_stock")
 assert.ok(by("ga4", "ga4_overview").includes("weekly_numbers"));
 assert.ok(by("notion", "notion_create_page").includes("report_notion_page"));
 assert.ok(SERVER_TOOL_TEXT.ga4.ga4_properties.code, "the property list is OPERATOR's own (the picker)");
-assert.deepEqual(serverRows(["gmail"], TOOL_LIST).map((r) => r.by), [["gmail_draft_lead"]]);
+assert.deepEqual(serverRows(["gmail"], TOOL_LIST).map((r) => r.by), [["gmail_draft_lead"], ["gmail_send_lead"]], "Gmail drafts and sends: one agent tool each");
 assert.deepEqual(serverRows(["mercury_write"], TOOL_LIST)[0].by, ["mercury_propose_annotation"]);
 
 // ---- rows come write first, then reports, then reads
 const order = serverRows(["notion"], TOOL_LIST).map((r) => r.kind);
 assert.deepEqual(order, [...order].sort((a, b) => ["write", "report", "read"].indexOf(a) - ["write", "report", "read"].indexOf(b)));
 const gmail = serverRows(signInsOf({ mcp: "gmail_read", mcpMore: ["gmail"] }), TOOL_LIST);
-assert.deepEqual(gmail.map((r) => r.tool), ["gmail_create_draft", "gmail_search", "gmail_message", "gmail_attachment"]);
+assert.deepEqual(gmail.map((r) => r.tool), ["gmail_create_draft", "gmail_send", "gmail_search", "gmail_message", "gmail_attachment"]);
 
 // ---- the state on a row
 assert.deepEqual(summarize([]), { word: "Off for everyone", tone: "off" });

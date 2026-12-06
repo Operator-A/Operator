@@ -34,7 +34,7 @@ import { callMcpTool } from "@/integrations/mcp";
 import { mercuryCash, mercuryCategories, mercuryTransactions } from "@/integrations/mercury";
 import { divider, h2, h3, li, notionConnected, notionPage, notionPageText, p as para, quote } from "@/integrations/notion";
 import { emailOwner } from "@/integrations/email";
-import { ANNOTATE, CALENDAR_HOLD, CAMPAIGN_DRAFT, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, DRAFT_EMAIL, INVOICE_DRAFT, QBO_CATEGORIZE, DRAFT_LIMITS, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, TOOLS as GATEWAY_TOOLS, refuseProposal } from "@/core/gateway/policy";
+import { ANNOTATE, CALENDAR_HOLD, CAMPAIGN_DRAFT, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, DRAFT_EMAIL, SEND_EMAIL, INVOICE_DRAFT, QBO_CATEGORIZE, DRAFT_LIMITS, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, TOOLS as GATEWAY_TOOLS, refuseProposal } from "@/core/gateway/policy";
 import { REFUND_LIMITS, SHOPIFY_REFUND_GRANT, dollars, DISCOUNT_LIMITS, SHOPIFY_DISCOUNT_GRANT, addDays, normCode, refuseDiscountDates, CARRIER_NAMES, COPY_LIMITS, SHOPIFY_COPY_GRANT, SHOPIFY_SHIP_GRANT, normTracking, SHOPIFY_STOCK_GRANT, SHOPIFY_TAGS_GRANT, STOCK_LIMITS, STOCK_REASONS, TAG_LIMITS, copyText, productTarget, refuseCopyFacts, stockTarget, stockTargetOf, tagList } from "@/core/shopify-actions";
 import { calendarFree, calendarWeek } from "@/integrations/calendar";
 import { mailchimpAudiences, mailchimpCampaigns, mailchimpSetup } from "@/integrations/mailchimp";
@@ -1166,6 +1166,24 @@ const TOOLS_LIST: ToolDef[] = [
       const refused = refuseProposal(ctx.agentId, DRAFT_EMAIL, lead.id, args);
       if (refused) return { problem: refused };
       return { gatewayTool: DRAFT_EMAIL, target: lead.id, args, actionType: "email_draft", title: lead.label, preview: { to: lead.label, subject: args.subject, body: args.body, why: input.why } };
+    },
+  },
+  {
+    id: "gmail_send_lead", label: "Send an email to a lead", detail: "Stages a plain-text email to a lead on the leads list. On Ask me the owner approves it first; on Allow it goes after the undo window. It is sent from the business's Gmail to the address on the leads list, never one you name. Code adds a stop line, and nothing goes to someone who replied stop or past today's email cap",
+    kind: "action", becomes: SEND_EMAIL, group: "gmail", trusted: true, needs: GMAIL, costUsd: 0,
+    agents: GATEWAY_TOOLS[SEND_EMAIL].agents,
+    params: [
+      { name: "lead", type: "pick", kind: "lead", description: "The lead, from a Leads list result." },
+      { name: "subject", type: "text", maxLength: DRAFT_LIMITS.subject, description: "The subject." },
+      { name: "body", type: "text", maxLength: DRAFT_LIMITS.body, multiline: true, description: "The email from the owner, plain and short. No links; code adds the stop line." },
+      { name: "why", type: "text", maxLength: 300, description: "One line for the owner on why, shown on the approval card." },
+    ],
+    stage: (input, ctx) => {
+      const lead = input.lead as Pick;
+      const args = { subject: String(input.subject), body: String(input.body) };
+      const refused = refuseProposal(ctx.agentId, SEND_EMAIL, lead.id, args, 200, ctx.granted ?? null);
+      if (refused) return { problem: refused };
+      return { gatewayTool: SEND_EMAIL, target: lead.id, args, actionType: "email_send", title: lead.label, preview: { to: lead.label, subject: args.subject, body: args.body, why: input.why } };
     },
   },
   {

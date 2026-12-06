@@ -474,13 +474,17 @@ assert.deepEqual([...MCP_SERVERS.gmail.scopes], [COMPOSE], "the drafts sign-in i
 assert.deepEqual(MCP_SERVERS.gmail_read.writeTools, [], "the read sign-in has no write tools");
 assert.deepEqual(MCP_SERVERS.gmail.readTools, [], "the drafts sign-in reads nothing");
 assert.deepEqual(checkedTools("gmail_read"), ["gmail_search", "gmail_message", "gmail_attachment"], "what our server serves to the read sign-in");
-assert.deepEqual(checkedTools("gmail"), ["gmail_create_draft"], "what our server serves to the drafts sign-in");
+assert.deepEqual(checkedTools("gmail"), ["gmail_create_draft", "gmail_send"], "what our server serves to the drafts and sends sign-in");
 assert.ok(mayWrite("gmail", "gmail_create_draft") && !mayCall("gmail", "gmail_create_draft") && !mayWrite("gmail_read", "gmail_create_draft"));
-for (const srv of Object.values(MCP_SERVERS) as McpServer[]) for (const t of [...srv.readTools, ...srv.writeTools.map((w) => w.tool)]) assert.ok(!/send|trash|delete|modify|label|forward|reply/i.test(t), `no ${t}`);
+assert.ok(mayWrite("gmail", "gmail_send") && !mayCall("gmail", "gmail_send") && !mayWrite("gmail_read", "gmail_send"), "only the gateway sends, on the drafts and sends sign-in");
+// the one send tool (decided 2026-12-05) is Gmail's, a gateway write on the compose sign-in; nothing else sends, trashes or deletes
+for (const srv of Object.values(MCP_SERVERS) as McpServer[]) for (const t of [...srv.readTools, ...srv.writeTools.map((w) => w.tool)]) assert.ok((srv.id === "gmail" && t === "gmail_send") || !/send|trash|delete|modify|label|forward|reply/i.test(t), `no ${t}`);
 for (const srv of Object.values(MCP_SERVERS) as McpServer[]) for (const sc of srv.scopes) assert.ok(!/mail\.google\.com|gmail\.send|gmail\.modify|gmail\.insert|gmail\.labels|gmail\.settings/.test(sc), `${srv.id} never asks for ${sc}`);
-// Gmail's API: only our server calls it, and it has no send, trash, delete, modify or label call
+// Gmail's API: only our server calls it, one send call, and no trash, delete, modify or label call
 const gapi = readFileSync("integrations/gmail-api.ts", "utf8");
-assert.ok(!/\/send|\/trash|\/modify|\/labels|\/batchDelete|\/batchModify|"DELETE"|"PUT"|"PATCH"|\/import|\/insert/.test(gapi), "gmail-api.ts only searches, reads and drafts");
+assert.ok(!/\/trash|\/modify|\/labels|\/batchDelete|\/batchModify|"DELETE"|"PUT"|"PATCH"|\/import|\/insert|\/drafts\/send/.test(gapi), "gmail-api.ts only searches, reads, drafts and sends");
+assert.equal((gapi.match(/"\/[a-z/]*send/g) ?? []).length, 1, "one send call: messages/send");
+assert.ok(/"POST", "\/messages\/send", \{ raw: draftRaw\(to, subject, body\) \}/.test(gapi), "a send is one plain email to one checked address");
 // Google sign-in: fixed addresses, our own client, no RFC 8707 resource, the scope granted is checked both ways
 const gurl = new URL(authorizeUrl(GOOGLE_AUTH, { clientId: "cid", redirectUri: "https://x.example/connections/gmail/callback", challenge: "ch", state: "st", scope: COMPOSE, extra: { access_type: "offline", prompt: "consent" } }));
 assert.equal(gurl.origin + gurl.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
@@ -876,7 +880,10 @@ for (const [tool, args, why] of [
   ["gmail_create_draft", { to: "Sam <a@b.co>", subject: "Hi", body: "x" }, /one plain/],
   ["gmail_create_draft", { to: "a@b.co\r\nBcc: c@d.co", subject: "Hi", body: "x" }, /one plain/],
   ["gmail_create_draft", { to: "a@b.co", subject: " ", body: "x" }, /subject/],
-  ["gmail_send", { to: "a@b.co" }, /isn't a Gmail tool/],
+  ["gmail_send", { to: "a@b.co" }, /subject/],
+  ["gmail_send", { to: "a@b.co, c@d.co", subject: "Hi", body: "x" }, /one plain/],
+  ["gmail_send", { to: "a@b.co\r\nBcc: c@d.co", subject: "Hi", body: "x" }, /one plain/],
+  ["gmail_forward", { to: "a@b.co" }, /isn't a Gmail tool/],
 ] as const) { const r = checkGmailArgs(tool, args); assert.ok("problem" in r && why.test(r.problem), `${tool} ${JSON.stringify(args)}`); }
 const dr = checkGmailArgs("gmail_create_draft", { to: " lead@cafe.com ", subject: "Hello\r\nBcc: x@y.z", body: "Hi there" });
 assert.ok(!("problem" in dr) && dr.tool === "gmail_create_draft" && dr.to === "lead@cafe.com" && !/[\r\n]/.test(dr.subject), "a subject can't add a header");

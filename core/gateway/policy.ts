@@ -24,6 +24,15 @@ export const ANNOTATE = "mercury.annotate_transaction";
  */
 export const DRAFT_EMAIL = "gmail.create_draft";
 /**
+ * The same email to a lead, sent from the business's Gmail (connections at a glance slice 4, decided
+ * 2026-12-05: the owner may let an agent send email). The recipient is never in the proposal: the
+ * gateway reads it from the lead's row right before it sends. The email floor holds at every level:
+ * never to a suppressed address or one that replied stop (checked in Gmail right before the send),
+ * within the daily caps (checkEmail), and code adds a stop line under every email. A first email to
+ * someone starts at Ask me and OPERATOR never suggests Allow for it; only the owner may set it.
+ */
+export const SEND_EMAIL = "gmail.send";
+/**
  * A draft email campaign in the business's Klaviyo, to one of its own lists (card 159b). The owner
  * sends it from Klaviyo: nothing in the app can send or schedule a campaign. The list is the target,
  * picked from the business's Klaviyo lists by code and checked again right before the write.
@@ -106,6 +115,14 @@ export const TOOLS = {
     tier: "Draft" as Tier,
     fields: ["subject", "body"],
     // first contact with a person who has never heard from the business: never suggested; only the owner sets Allow (CLAUDE.md)
+    suggestsAllow: false,
+  },
+  [SEND_EMAIL]: {
+    agents: "granted",
+    grant: "gmail_send_lead",
+    tier: "Draft" as Tier,
+    fields: ["subject", "body"],
+    // sends to a person: never suggested; only the owner sets Allow (CLAUDE.md)
     suggestsAllow: false,
   },
   [CAMPAIGN_DRAFT]: {
@@ -276,7 +293,7 @@ export const DRAFT_LIMITS = { subject: 150, body: 1500 };
 /** Why a Gmail draft's text is refused: one-line subject, plain body, no links, no control characters. */
 export function refuseDraft(args: Record<string, unknown>): string | null {
   const extra = Object.keys(args).filter((k) => !(TOOLS[DRAFT_EMAIL].fields as readonly string[]).includes(k));
-  if (extra.length) return `Fields not on the allow-list: ${extra.join(", ")}. A draft holds only a subject and a body; the recipient comes from the leads list.`;
+  if (extra.length) return `Fields not on the allow-list: ${extra.join(", ")}. An email holds only a subject and a body; the recipient comes from the leads list.`;
   const { subject, body } = args as Partial<DraftArgs>;
   if (typeof subject !== "string" || !subject.trim()) return "The draft needs a subject.";
   if (subject.length > DRAFT_LIMITS.subject) return `The subject is longer than ${DRAFT_LIMITS.subject} characters.`;
@@ -309,7 +326,7 @@ export function refuseProposal(agentId: string, tool: string, target: string, ar
   if (!def) return `Unknown write tool "${tool}".`;
   const who = refuseAgent(def, tool, agentId, grants);
   if (who) return who;
-  if (tool === DRAFT_EMAIL) return UUID.test(target) ? refuseDraft(args) : "The target is not a lead on the leads list.";
+  if (tool === DRAFT_EMAIL || tool === SEND_EMAIL) return UUID.test(target) ? refuseDraft(args) : "The target is not a lead on the leads list.";
   if (tool === CAMPAIGN_DRAFT) return listIdOk(target) ? refuseCampaign(args) : "The target is not a Klaviyo list id.";
   if (tool === MAILCHIMP_DRAFT) return audienceIdOk(target) ? refuseMailchimpCampaign(args) : "The target is not a Mailchimp audience id.";
   if (tool === WOO_NOTE) return orderIdOk(target) ? refuseNote(args) : "The target is not a WooCommerce order id.";

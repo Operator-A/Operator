@@ -1,8 +1,9 @@
 import "server-only";
 // Gmail's REST API for our own Gmail MCP server (docs/mcp-everywhere.md, slice 6). Every function
 // takes an access token as an argument: integrations/mcp.ts opens the sign-in from the token vault
-// and renews it for each call. There is no send, trash, delete or label call here, and none may be
-// added. Only integrations/gmail-server.ts imports this (lint enforces it).
+// and renews it for each call. One send call (messages/send, a plain email the gateway already checked,
+// decided 2026-12-05); no trash, delete, modify or label call, and none may be added. Only
+// integrations/gmail-server.ts imports this (lint enforces it).
 import { draftRaw, fromB64url, readMail, type Mail } from "@/core/gmail-rules";
 
 const API = "https://gmail.googleapis.com/gmail/v1/users/me";
@@ -42,4 +43,10 @@ export async function attachment(token: string, messageId: string, attachmentId:
 export async function createDraft(token: string, to: string, subject: string, body: string): Promise<{ draftId: string }> {
   const j = await gmail<{ id: string }>(token, "POST", "/drafts", { message: { raw: draftRaw(to, subject, body) } });
   return { draftId: j.id };
+}
+
+/** One plain-text email, sent. Only the gateway reaches this, on the "Gmail drafts and sends" sign-in. Returns its message id. */
+export async function sendMail(token: string, to: string, subject: string, body: string): Promise<{ messageId: string }> {
+  const j = await gmail<{ id: string }>(token, "POST", "/messages/send", { raw: draftRaw(to, subject, body) });
+  return { messageId: j.id };
 }

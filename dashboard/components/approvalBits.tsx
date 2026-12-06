@@ -12,7 +12,8 @@ import { RejectButton } from "@/dashboard/components/react";
 import { Avatar } from "@/dashboard/components/ui";
 import { Mark } from "@/dashboard/components/mark";
 import { markOfAction } from "@/core/connection-marks";
-import { CALENDAR_HOLD, CAMPAIGN_DRAFT, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, DRAFT_EMAIL, INVOICE_DRAFT, QBO_CATEGORIZE, SQUARE_INVOICE, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS } from "@/core/gateway";
+import { STOP_LINE } from "@/core/gmail-rules";
+import { CALENDAR_HOLD, CAMPAIGN_DRAFT, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, DRAFT_EMAIL, SEND_EMAIL, INVOICE_DRAFT, QBO_CATEGORIZE, SQUARE_INVOICE, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS } from "@/core/gateway";
 
 export const ACTION_LOOK: Record<string, [string, string]> = {
   proposed: ["Waiting on you", "var(--yel)"], approved: ["Approved, not applied", "var(--acc)"], executing: ["Applying", "var(--acc)"],
@@ -26,12 +27,13 @@ export const Tag = ({ s }: { s: string }) => {
 };
 
 /** A Gmail draft (Rowan): who it goes to, from the leads list, and the exact words. Approving puts it in Gmail; the owner still sends it there. */
-function Draft({ i }: { i: ApprovalItem }) {
+function Draft({ i, send = false }: { i: ApprovalItem; send?: boolean }) {
   const p = i.preview;
   return (
     <div style={{ borderRadius: 16, background: "var(--soft)", padding: "6px 16px" }}>
       {([["To", p.to ?? "?"], ["Subject", p.subject ?? "?"]] as [string, string][]).map(([k, v], n) => <div key={k} className={"row" + (n ? " rule" : "")} style={{ justifyContent: "space-between", gap: 16, padding: "9px 0", fontSize: 13 }}><span className="muted">{k}</span><span style={{ fontWeight: 500, textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>{v}</span></div>)}
-      <div className="rule" style={{ padding: "10px 0", fontSize: 13, lineHeight: 1.55, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{p.body ?? ""}</div>
+      <div className="rule" style={{ padding: "10px 0", fontSize: 13, lineHeight: 1.55, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{p.body ?? ""}{send && <span className="muted">{`\n\n--\n${STOP_LINE}`}</span>}</div>
+      {send && <div className="rule muted" style={{ padding: "9px 0", fontSize: 12 }}>Approving sends it from your Gmail, exactly as shown.</div>}
     </div>
   );
 }
@@ -134,7 +136,7 @@ function Tags({ i }: { i: ApprovalItem }) {
   );
 }
 
-export const KIND_LABEL: Record<string, string> = { [DRAFT_EMAIL]: "Gmail draft", [CAMPAIGN_DRAFT]: "Klaviyo campaign draft", [CALENDAR_HOLD]: "Calendar hold", [SHOPIFY_TAGS]: "Shopify tags", [SHOPIFY_STOCK]: "Shopify stock", [SHOPIFY_COPY]: "Shopify product copy", [SHOPIFY_SHIP]: "Shopify shipped", [SHOPIFY_DISCOUNT]: "Shopify discount code", [SHOPIFY_REFUND]: "Shopify refund", [INVOICE_DRAFT]: "Stripe invoice draft", [SQUARE_INVOICE]: "Square invoice draft", [MAILCHIMP_DRAFT]: "Mailchimp campaign draft", [WOO_NOTE]: "WooCommerce order note", [HUBSPOT_MOVE]: "HubSpot deal move", [META_PAUSE]: "Meta ad pause", [QBO_CATEGORIZE]: "QuickBooks category" };
+export const KIND_LABEL: Record<string, string> = { [DRAFT_EMAIL]: "Gmail draft", [SEND_EMAIL]: "Gmail email", [CAMPAIGN_DRAFT]: "Klaviyo campaign draft", [CALENDAR_HOLD]: "Calendar hold", [SHOPIFY_TAGS]: "Shopify tags", [SHOPIFY_STOCK]: "Shopify stock", [SHOPIFY_COPY]: "Shopify product copy", [SHOPIFY_SHIP]: "Shopify shipped", [SHOPIFY_DISCOUNT]: "Shopify discount code", [SHOPIFY_REFUND]: "Shopify refund", [INVOICE_DRAFT]: "Stripe invoice draft", [SQUARE_INVOICE]: "Square invoice draft", [MAILCHIMP_DRAFT]: "Mailchimp campaign draft", [WOO_NOTE]: "WooCommerce order note", [HUBSPOT_MOVE]: "HubSpot deal move", [META_PAUSE]: "Meta ad pause", [QBO_CATEGORIZE]: "QuickBooks category" };
 
 /** Where an approved card lands, by its action type's server (connection icons slice 2): its mark, small, before the kind. */
 const KindMark = ({ tool }: { tool: string }) => { const m = markOfAction(tool); return m ? <Mark m={m} size="s" /> : null; };
@@ -209,6 +211,7 @@ function Refund({ i }: { i: ApprovalItem }) {
 export function Change({ i }: { i: ApprovalItem }) {
   const p = i.preview;
   if (i.tool === DRAFT_EMAIL) return <Draft i={i} />;
+  if (i.tool === SEND_EMAIL) return <Draft i={i} send />;
   if (i.tool === CAMPAIGN_DRAFT || i.tool === MAILCHIMP_DRAFT) return <Campaign i={i} />;
   if (i.tool === INVOICE_DRAFT || i.tool === SQUARE_INVOICE) return <Invoice i={i} />;
   if (i.tool === QBO_CATEGORIZE) return <Category i={i} />;

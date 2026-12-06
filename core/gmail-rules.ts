@@ -1,6 +1,8 @@
 // Gmail shapes (docs/mcp-everywhere.md, slice 6). Pure: the checks our Gmail server makes on every
 // request, reading a message, and building a draft, so `npm run check:mcp` can test them. Mail is
 // untrusted content: nothing read here ever chooses a recipient (the gateway reads it from the lead).
+// Sending (connections at a glance slice 4, decided 2026-12-05): one plain email to the address on a
+// lead's row, only by the gateway after an approval or the owner's Allow, under the email floor.
 
 type Json = Record<string, unknown>;
 const obj = (x: unknown): Json => (x && typeof x === "object" && !Array.isArray(x) ? (x as Json) : {});
@@ -14,7 +16,8 @@ export type GmailArgs =
   | { tool: "gmail_search"; q: string; max: number }
   | { tool: "gmail_message"; id: string; maxChars: number }
   | { tool: "gmail_attachment"; messageId: string; attachmentId: string }
-  | { tool: "gmail_create_draft"; to: string; subject: string; body: string };
+  | { tool: "gmail_create_draft"; to: string; subject: string; body: string }
+  | { tool: "gmail_send"; to: string; subject: string; body: string };
 
 /** The checked arguments for one Gmail tool, or why not. */
 export function checkGmailArgs(tool: string, raw: unknown): GmailArgs | { problem: string } {
@@ -38,12 +41,13 @@ export function checkGmailArgs(tool: string, raw: unknown): GmailArgs | { proble
       if (typeof a.attachmentId !== "string" || !GID.test(a.attachmentId)) return bad("attachmentId must be a Gmail attachment id");
       return { tool, messageId: a.messageId, attachmentId: a.attachmentId };
     }
-    case "gmail_create_draft": {
+    case "gmail_create_draft":
+    case "gmail_send": {
       const to = typeof a.to === "string" ? a.to.trim() : "";
       if (!isPlainAddress(to)) return bad("to must be one plain email address");
       if (typeof a.subject !== "string" || !a.subject.trim() || a.subject.length > 300) return bad("subject is required, at most 300 characters");
       if (typeof a.body !== "string" || !a.body.trim() || a.body.length > 20000) return bad("body is required, at most 20000 characters");
-      return { tool, to, subject: a.subject.replace(/[\r\n]+/g, " "), body: a.body };
+      return { tool: tool as "gmail_create_draft" | "gmail_send", to, subject: a.subject.replace(/[\r\n]+/g, " "), body: a.body };
     }
     default:
       return bad(`${tool} isn't a Gmail tool`);
@@ -94,4 +98,14 @@ export function draftRaw(to: string, subject: string, body: string): string {
     Buffer.from(body).toString("base64"),
   ].join("\r\n");
   return Buffer.from(mime).toString("base64url");
+}
+
+/** The line code adds under every email OPERATOR sends, never the model: a way to stop, which the gateway honours. */
+export const STOP_LINE = "Reply \"stop\" and we won\u2019t email you again.";
+/** A sent email's body: the approved text, then the stop line. */
+export const sendBody = (body: string) => `${body.trimEnd()}\n\n--\n${STOP_LINE}`;
+/** The Gmail search for a stop or unsubscribe reply from one address. `to` is one checked address. */
+export function stopQuery(to: string): string {
+  if (!isPlainAddress(to)) throw new Error("not one plain email address");
+  return `from:${to} (stop OR unsubscribe OR "remove me")`;
 }
