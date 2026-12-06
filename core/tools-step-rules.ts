@@ -164,7 +164,7 @@ export const TILE_BY_ID = Object.fromEntries(TOOL_TILES.map((t) => [t.id, t])) a
  */
 export function setupConnectHref(tile: ToolTile, pick = false): string | null {
   if (!tile.mcp || tile.id === "shopify") return null;
-  if (pick || MCP_SERVERS[tile.mcp].auth === "token") return `/connections?c=${tile.mcp}`;
+  if (pick || MCP_SERVERS[tile.mcp].auth === "token") return `/connections?c=${tile.mcp}&from=start`;
   return `/connections/${tile.mcp}/connect?from=start`;
 }
 

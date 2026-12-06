@@ -54,14 +54,15 @@ export async function setupFreeOpen(): Promise<boolean> {
 }
 
 /** The step of setup the founder is on. Only a step on the list is kept. */
-export async function setStage(stage: Stage): Promise<void> {
+export async function setStage(stage: Stage, from?: SetupState): Promise<void> {
   if (!isStage(stage)) throw new Error("Unknown step.");
-  await saveSetupState({ ...(await setupState()), stage });
+  await saveSetupState({ ...(from ?? (await setupState())), stage });
 }
 
-/** The tools ticked on Your tools, kept so a sign-in's way back (and the task list later) still knows them. */
-export async function saveUses(ids: readonly string[]): Promise<void> {
-  await saveSetupState({ ...(await setupState()), uses: readUses(ids) });
+/** The tools ticked on Your tools, kept so a sign-in's way back (and the task list later) still knows them; with a step, both in one write. */
+export async function saveUses(ids: readonly string[], stage?: Stage): Promise<void> {
+  const was = await setupState();
+  await saveSetupState({ ...was, uses: readUses(ids), ...(stage ? { stage } : {}) });
 }
 
 /**

@@ -40,10 +40,11 @@ export function ToolsForm({ name, site, tools, uses, owner, shopify, snapshot, s
   keep: (uses: string[]) => Promise<ActionResult>;
 }) {
   const [n, setN] = useState(name), [w, setW] = useState(site);
-  const [on, setOn] = useState<string[]>(() => tools.filter((t) => t.state === "connected" || uses.includes(t.id)).map((t) => t.id));
+  const [on, setOn] = useState<string[]>(() => tools.filter((t) => t.state === "connected" || t.state === "paused" || uses.includes(t.id)).map((t) => t.id));
   const [shop, setShop] = useState(false);
   const [t, setT] = useState<ActionResult | null>(null);
   const [busy, start] = useTransition();
+  const [going, setGoing] = useState<string | null>(null);
   const connected = tools.filter((x) => x.state === "connected").length;
   const toggle = (id: string) => setOn((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));
   const go = () => start(async () => {
@@ -54,9 +55,10 @@ export function ToolsForm({ name, site, tools, uses, owner, shopify, snapshot, s
   const connect = (x: ToolRow) => {
     if (!x.href) { setShop((o) => !o); return; }
     const href = x.href;
+    setGoing(x.id);
     start(async () => {
       const r = await keep(on);
-      if (!r.ok) { setT(r); return; }
+      if (!r.ok) { setGoing(null); setT(r); return; }
       window.location.assign(href);
     });
   };
@@ -82,13 +84,13 @@ export function ToolsForm({ name, site, tools, uses, owner, shopify, snapshot, s
                 <span className="ob-tl-words"><b>{x.name}</b><span>{isOn && x.who ? x.who : x.gives}</span></span>
               </button>
               {isOn ? <span className="ob-tl-ok">Connected</span>
-                : ticked && owner ? <button type="button" className="ob-tl-go" disabled={busy} aria-expanded={x.href ? undefined : shop} onClick={() => connect(x)}>{verb(x)}</button>
+                : ticked && owner ? <button type="button" className="ob-tl-go" disabled={busy} aria-expanded={x.href ? undefined : shop} onClick={() => connect(x)}>{going === x.id ? "Opening…" : verb(x)}</button>
                 : null}
             </div>
           );
         })}
       </div>
-      {shop && on.includes("shopify") && <div className="ob-connect ob-tl-shop">{shopify}</div>}
+      {shop && on.includes("shopify") && !tools.some((x) => x.id === "shopify" && x.state === "connected") && <div className="ob-connect ob-tl-shop">{shopify}</div>}
       {snapshot}
       <Link className="ob-link ob-tl-ask" href="/connections">Use something that isn&apos;t here? Ask for it on Connections</Link>
       {owner ? (

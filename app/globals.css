@@ -1352,7 +1352,6 @@ a.goal-add:hover { text-decoration: none; color: var(--ink); }
 .ob-fields { display: flex; gap: 12px; }
 .ob-fields label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
 .ob-in { height: 44px; border: 1px solid rgba(20, 20, 26, .09); border-radius: 999px; padding: 0 18px; font-size: 15px; background: rgba(255, 255, 255, .85); color: #14141A; font-family: inherit; font-weight: 400; min-width: 0; }
-.ob-go { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .ob-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 48px; padding: 0 24px; border-radius: 999px; border: 0; background: #14141A; color: #fff; font-family: inherit; font-weight: 600; font-size: 15px; cursor: pointer; text-decoration: none; }
 .ob-btn:hover { text-decoration: none; color: #fff; } .ob-btn:disabled { opacity: .45; cursor: default; }
 .ob-btn.wide { display: flex; width: 100%; }

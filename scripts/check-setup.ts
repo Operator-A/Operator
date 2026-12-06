@@ -58,10 +58,12 @@ assert.deepEqual([...STAGES], ["tools", "brand", "tasks", "first"], "the tools f
 assert.deepEqual(STAGES.map((s) => STAGE_WORDS[s]), ["Your tools", "Brand book", "Pick your tasks", "First run"]);
 assert.deepEqual(STAGES.map(stageProgress), [12, 38, 62, 90]);
 assert.equal(stageOf("brand"), "2 of 4", "the walk's top line in setup");
+assert.equal(stageOf("tools"), "1 of 4"); assert.equal(stageOf("first"), "4 of 4");
 for (const old of ["welcome", "business", "company", undefined, null, "", 2, { stage: "tasks" }]) assert.equal(readStage(old), "tools", `an old or unknown step (${String(old)}) opens on Your tools`);
 // the tools ticked: known tiles only, each once, in tile order
 assert.deepEqual(readUses(["klaviyo", "shopify", "shopify", "nope", 3, null]), ["shopify", "klaviyo"]);
 assert.deepEqual(readUses("shopify"), []); assert.deepEqual(readUses(undefined), []);
+assert.deepEqual(readUses({ 0: "shopify" }), []); assert.deepEqual(readUses([]), []); assert.deepEqual(readUses(["nope", "x"]), []);
 assert.deepEqual(readSetupState({ uses: ["meta", "x"] }).uses, ["meta"]);
 assert.deepEqual(NO_SETUP.uses, []);
 // where a tile's Connect goes from setup: a sign-in comes back to /start, a key is pasted on Connections, Shopify's form is here
@@ -69,18 +71,22 @@ assert.equal(setupConnectHref(TILE_BY_ID.shopify), null, "Shopify's key form is 
 assert.equal(setupConnectHref(TILE_BY_ID.klaviyo), "/connections/klaviyo/connect?from=start");
 assert.equal(setupConnectHref(TILE_BY_ID.mercury), "/connections/mercury/connect?from=start");
 assert.equal(setupConnectHref(TILE_BY_ID.analytics), "/connections/ga4/connect?from=start");
-assert.equal(setupConnectHref(TILE_BY_ID.analytics, true), "/connections?c=ga4", "a property to pick is picked on Connections");
-for (const id of ["stripe", "mailchimp", "hubspot", "woo"] as const) assert.equal(setupConnectHref(TILE_BY_ID[id]), `/connections?c=${TILE_BY_ID[id].mcp}`, `${id}'s key is pasted on Connections`);
+assert.equal(setupConnectHref(TILE_BY_ID.analytics, true), "/connections?c=ga4&from=start", "a property to pick is picked on Connections");
+for (const id of ["stripe", "mailchimp", "hubspot", "woo"] as const) assert.equal(setupConnectHref(TILE_BY_ID[id]), `/connections?c=${TILE_BY_ID[id].mcp}&from=start`, `${id}'s key is pasted on Connections`);
 for (const t of TOOL_TILES) { const h = setupConnectHref(t); assert.ok(h === null || /^\/connections[/?]/.test(h), `${t.id}: Connect stays inside OPERATOR`); }
 // the walk counts as setup only while setup's Brand book step is open
 assert.equal(brandStepOpen({ done: false, stage: "brand" }), true);
 assert.equal(brandStepOpen({ done: false, stage: "tasks" }), false);
+assert.equal(brandStepOpen({ done: false, stage: "tools" }), false, "Finish later never moves a founder on Your tools");
 assert.equal(brandStepOpen({ done: true, stage: "brand" }), false, "after setup the walk is just the walk");
 assert.equal(readStage("tasks"), "tasks");
 assert.equal(shownStage({ stage: "tasks", wrapUp: true }), "first", "once the picks are installed, First run");
 assert.equal(shownStage({ stage: "first", wrapUp: false }), "tasks", "never First run before the picks are installed");
 assert.equal(shownStage({ stage: "tasks", wrapUp: false }), "tasks");
-assert.equal(shownStage({ stage: "brand", wrapUp: true }), "first", "a business that was on the old last step finishes on First run");
+assert.equal(shownStage({ stage: "tools", wrapUp: true }), "first");
+// the old flow's Brand book came after First run: a business saved there is past First run, so /start lets it go
+assert.equal(readSetupState({ done: true, offer: true, wrapUp: true, stage: "brand" }).wrapUp, false, "the old last step reads as finished");
+assert.equal(readSetupState({ done: true, offer: true, wrapUp: true, stage: "first" }).wrapUp, true, "First run still holds");
 assert.equal(shownStage({ stage: "tools", wrapUp: false }), "tools");
 assert.equal(shownStage({ stage: "first", wrapUp: true }), "first");
 assert.equal(shownStage({ stage: "brand", wrapUp: false }), "brand", "the Brand book comes before the picks (decided 2026-12-06)");
@@ -232,7 +238,22 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
   assert.match(page, /action=\{setupToCompany\} follow>Go to your Company page/, "First run ends on the Company page");
   assert.match(page, /if \(!rows\.some\(\(r\) => r\.ready\)\) return <WaitingRun/, "with nothing ready, First run says each waits on a tool and moves on (no dead end)");
   assert.doesNotMatch(page, /setupToBrand|Next: your brand book/, "the brand book is no longer after First run");
-  assert.ok(page.indexOf('stage === "tools" && <Tools ') < page.indexOf('stage === "brand" && <Brand ') && page.indexOf('stage === "brand" && <Brand ') < page.indexOf('stage === "tasks" && <Tasks '), "Your tools, then Brand book, then Pick your tasks");
+  {
+    const at = ['stage === "tools" && <Tools ', 'stage === "brand" && <Brand ', 'stage === "tasks" && <Tasks '].map((x) => page.indexOf(x));
+    assert.ok(at.every((i) => i >= 0) && at[0] < at[1] && at[1] < at[2], "Your tools, then Brand book, then Pick your tasks");
+  }
+  {
+    const form = read("dashboard/components/setup.tsx");
+    assert.match(form, /await keep\(on\);[\s\S]{0,120}window\.location\.assign\(href\)/, "the ticks are saved before a Connect leaves /start");
+    assert.match(form, /t\.state === "connected" \|\| t\.state === "paused" \|\| uses\.includes\(t\.id\)/, "connected and paused tools start ticked, so Reconnect shows");
+    assert.match(form, /disabled=\{!owner \|\| isOn \|\| busy\}/, "a connected tool can't be unticked");
+    assert.match(form, /!tools\.some\(\(x\) => x\.id === "shopify" && x\.state === "connected"\)/, "Shopify's key form closes once it connects");
+    assert.match(read("app/(room)/connections/page.tsx"), /if \(sp\.from === "start"\) q\.set\("from", "start"\)/, "the way back to setup survives the old-link redirect");
+    assert.match(read("dashboard/components/connectionPage.tsx"), /fromSetup \? <Link href="\/start"/, "a connection opened from setup leads back to it (a fixed path)");
+    assert.match(page, /uses=\{state\.uses\}/, "the saved ticks reach Your tools");
+    const css = read("app/globals.css");
+    for (const gone of [".ob-three", ".ob-foot", ".ob-main.welcome", ".ob-go {"]) assert.ok(!css.includes(gone), `${gone} went with Welcome`);
+  }
   assert.match(page, /start=\{setupBrandStart\} skip=\{setupBrandDone\}/, "Start, and Skip on to Pick your tasks");
   assert.match(page, /back=\{setupGo\.bind\(null, "brand"\)\}/, "Pick your tasks' Back goes to the Brand book");
   assert.match(page, /save=\{setupTools\} keep=\{setupUses\}/, "Your tools saves through its actions");
@@ -240,10 +261,13 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
   for (const fn of ["setupBrandStart", "setupBrandDone", "setupToCompany"]) {
     assert.match(acts, new RegExp(`export async function ${fn}\\([^)]*\\)[^\\n]*\\{\\n  const \\{[^}]*\\} = await asRole\\("approver"\\)`), `${fn} checks the role first`);
   }
-  assert.match(acts, /export async function setupBrandDone[\s\S]{0,400}brandStepOpen\(st\)[\s\S]{0,200}setStage\("tasks"\)/, "the brand book done for now goes on to Pick your tasks, only from setup's Brand book step");
+  assert.match(acts, /export async function setupBrandDone[\s\S]{0,500}if \(!brandStepOpen\(st\) \|\| !atLeast\(me\.role, "owner"\) \|\| !\(await inSetup\(\)\)\) return away;[\s\S]{0,80}setStage\("tasks", st\)/, "the brand book done for now goes on to Pick your tasks: only the owner, only from setup's Brand book step, only in setup");
+  assert.match(acts, /const away = \{ ok: true, href: st\.done \? companyHref\("brand"\) : "\/start", text: "" \}/, "elsewhere it only sends the founder on");
+  assert.match(acts, /if \(next\) return \{ ok: true, href: brandWalkHref\(next, way\), text: "" \};\s*return await setupBrandDone\(\);/, "with the book done, Start goes straight on");
   assert.doesNotMatch(acts.slice(acts.indexOf("export async function setupBrandDone"), acts.indexOf("export async function setupToCompany")), /endWrapUp|finishSetup/, "it never ends setup");
-  assert.match(acts, /export async function setupTools[\s\S]{0,1200}saveUses\(ticked\)[\s\S]{0,400}ensureAvery\(\)[\s\S]{0,80}setStage\("brand"\)/, "Your tools saves the ticks, seats the interviewer, then the Brand book");
-  assert.match(acts, /export async function setupGo[\s\S]{0,500}if \(stage === "brand"\) await ensureAvery\(\)/, "Back to the Brand book seats the interviewer too");
+  assert.match(acts, /export async function setupTools[\s\S]{0,1000}ensureAvery\(\)[\s\S]{0,600}await saveUses\(ticked, "brand"\);/, "Your tools seats the interviewer, then saves the ticks and the Brand book step in one write");
+  assert.match(acts, /export async function setupGo[\s\S]{0,500}if \(stage === "brand"\) \{[\s\S]{0,200}stage !== "tasks"\) return[\s\S]{0,100}await ensureAvery\(\)/, "Back to the Brand book only from Pick your tasks, and it seats the interviewer too");
+  assert.match(acts, /export async function setupUses[\s\S]{0,300}stage !== "tools"\) return/, "ticks change only on Your tools");
   assert.match(acts, /export async function setupBrandStart[\s\S]{0,400}isBrandWay\(way\)[\s\S]{0,200}walkNext\(/, "Start checks the way, then opens the walk (setup stays open until Finish later or the last keep)");
   for (const fn of ["setupGo", "setupTools", "setupUses", "setupShopifyConnect", "setupSnapshot", "setupPickTasks", "setupAskTask"]) {
     assert.match(acts, new RegExp(`export async function ${fn}\\([^)]*\\)[^\\n]*\\{\\n  const \\{[^}]*\\} = await asRole\\("owner"\\)`), `${fn} is the owner's, checked first`);

@@ -129,7 +129,9 @@ export function readSetupState(raw: unknown): SetupState {
   const fj = (r.firstJob && typeof r.firstJob === "object" ? r.firstJob : {}) as { agentId?: unknown; at?: unknown };
   const firstJob = typeof fj.agentId === "string" && AGENT_ID.test(fj.agentId) && typeof fj.at === "string" && !Number.isNaN(Date.parse(fj.at)) ? { agentId: fj.agentId, at: fj.at } : null;
   const done = r.done === true, offer = r.offer === true;
-  return { done, stage: readStage(r.stage), skipped: readSkipped(r.skipped), plans: readPlans(r.plans), picked: readPicked(r.picked), store: readStore(r.store), uses: readUses(r.uses), offer, firstJob, wrapUp: r.wrapUp === true && done && offer };
+  return { done, stage: readStage(r.stage), skipped: readSkipped(r.skipped), plans: readPlans(r.plans), picked: readPicked(r.picked), store: readStore(r.store), uses: readUses(r.uses), offer, firstJob,
+    // the old flow's Brand book step came after First run (stage "brand" with wrapUp): that business is past First run
+    wrapUp: r.wrapUp === true && done && offer && r.stage !== "brand" };
 }
 
 /**

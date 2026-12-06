@@ -65,14 +65,14 @@ export default async function BrandWalkPage({ params, searchParams }: { params: 
   const av = name.slice(0, 2).toUpperCase();
   const later = companyHref("brand");
   const prompt = sectionPrompt(id, kept, biz.name);
-  const finish = inSetup && approver && !next ? setupBrandDone : undefined;
+  const finish = inSetup && owner && !next ? setupBrandDone : undefined;
   const pct = Math.round((steps.filter((x) => x.state === "kept").length / steps.length) * 100);
   return (
     <div className="dp bw">
       <div className="bw-top">
         <span className="bw-where">{inSetup ? `Brand book · ${stageOf("brand")}` : `Brand book · ${biz.name}`}</span>
         <Link href={brandWalkHref(id, way === "own" ? "here" : "own")} className="bw-a">{way === "own" ? "Do it here instead" : "Use your own AI instead"}</Link>
-        {inSetup && approver ? <ActionButton className="bw-a mute" action={setupBrandDone} follow>Finish later</ActionButton> : <Link href={later} className="bw-a mute">Finish later</Link>}
+        {inSetup && owner ? <ActionButton className="bw-a mute" action={setupBrandDone} follow>Finish later</ActionButton> : <Link href={later} className="bw-a mute">Finish later</Link>}
       </div>
       <div className="bw-line" aria-hidden="true"><i style={{ width: `${Math.max(pct, 4)}%` }} /></div>
       <nav className="bw-steps" aria-label="Brand book sections">

@@ -18,6 +18,7 @@ import { hasSnapshot } from "@/core/snapshot-rules";
 import { loadBook } from "@/core/brand";
 import { brandWalkHref, isBrandWay, walkNext } from "@/core/brand-onboarding-rules";
 import { companyHref } from "@/dashboard/company-rules";
+import { atLeast } from "@/core/roles";
 import { asRole, getHealth } from "./data";
 import { connectedTiles } from "./toolsStep";
 import type { ActionResult } from "./actions";
@@ -35,7 +36,11 @@ export async function setupGo(stage: string): Promise<ActionResult> {
   if (!isStage(stage) || stage === "first") return { ok: false, text: "Unknown step." };
   try {
     if (!(await inSetup())) return { ok: false, text: NOT_IN_SETUP };
-    if (stage === "brand") await ensureAvery();
+    if (stage === "brand") {
+      // Back from Pick your tasks only: Your tools' Next names the business first
+      if ((await setupState()).stage !== "tasks") return { ok: false, text: "Finish Your tools first." };
+      await ensureAvery();
+    }
     await setStage(stage);
     return done("");
   } catch (e) { return fail(e); }
@@ -54,14 +59,13 @@ export async function setupTools(name: string, site: string, tz: string, uses: s
   if (w && typeof w === "object") return { ok: false, text: w.problem };
   try {
     if (!(await inSetup())) return { ok: false, text: NOT_IN_SETUP };
-    await saveNameSite(n, w);
     const ticked = readUses(uses);
-    await saveUses(ticked);
     const zone = validTz(String(tz ?? ""));
-    if (zone && !(await settings()).timeZone) await saveSettingsFields({ timeZone: zone }, ["timeZone"], () => 64);
+    const [, cur] = await Promise.all([saveNameSite(n, w), zone ? settings() : null, ensureAvery()]);
+    if (zone && !cur?.timeZone) await saveSettingsFields({ timeZone: zone }, ["timeZone"], () => 64);
     await audit(me, "setup_tools", null, { site: !!w, uses: ticked.join(","), time_zone: zone ?? null });
-    await ensureAvery();
-    await setStage("brand");
+    // the ticks and the step in one write, last, so the Brand book opens with Avery in the seat
+    await saveUses(ticked, "brand");
     return done("");
   } catch (e) { return fail(e); }
 }
@@ -70,8 +74,8 @@ export async function setupTools(name: string, site: string, tz: string, uses: s
 export async function setupUses(uses: string[]): Promise<ActionResult> {
   const { no } = await asRole("owner"); if (no) return no;
   try {
-    if (!(await inSetup())) return { ok: false, text: NOT_IN_SETUP };
-    await saveUses(readUses(uses));
+    if (!(await inSetup()) || (await setupState()).stage !== "tools") return { ok: false, text: NOT_IN_SETUP };
+    await saveUses(uses);
     return { ok: true, text: "" };
   } catch (e) { return fail(e); }
 }
@@ -178,18 +182,19 @@ export async function setupBrandStart(way: string): Promise<ActionResult & { hre
  * keep while setup's Brand book step is open. Setup goes on to Pick your tasks; outside that step it changes nothing.
  */
 export async function setupBrandDone(): Promise<ActionResult & { href?: string }> {
-  const { no } = await asRole("approver"); if (no) return no;
+  const { me, no } = await asRole("approver"); if (no) return no;
   try {
     const st = await setupState();
-    if (!brandStepOpen(st)) return { ok: true, href: st.done ? companyHref("brand") : "/start", text: "" };
-    await setStage("tasks");
+    const away = { ok: true, href: st.done ? companyHref("brand") : "/start", text: "" };
+    // only the owner moves setup on, and only while the business is still in setup
+    if (!brandStepOpen(st) || !atLeast(me.role, "owner") || !(await inSetup())) return away;
+    await setStage("tasks", st);
     revalidatePath("/start");
     return { ok: true, href: "/start", text: "" };
   } catch (e) { return fail(e); }
 }
 
 /** Go to your Company page: ends First run. Changes nothing else. */
-
 export async function setupToCompany(): Promise<ActionResult & { href?: string }> {
   const { no } = await asRole("approver"); if (no) return no;
   try {

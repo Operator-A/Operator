@@ -24,7 +24,7 @@ const READ_ONLY = new Set([
   "dashboard/setupActions.ts:setupAskTask",
   // the tools ticked in setup, kept right before a Connect leaves /start for a sign-in: the page is left, nothing to redraw
   "dashboard/setupActions.ts:setupUses",
-  // the brand book step's Start (brand book onboarding slice 3): reads the book and returns where the walk opens; setup stays open, nothing changes
+  // the brand book step's Start: reads the book and returns where the walk opens; with the book done it hands on to setupBrandDone, which revalidates
   "dashboard/setupActions.ts:setupBrandStart",
   "dashboard/packActions.ts:askTask",
 ]);

@@ -440,7 +440,7 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   assert.match(walk, /const \[me, biz, org, rows, versions, history, setup, claude\] = await Promise\.all\(/, "the walk reads in one round");
   assert.match(walk, /walkNext\(kept, drafts, id\)/, "Keep and continue goes to the next open section");
   assert.match(walk, /const inSetup = brandStepOpen\(setup\)/, "the walk is in setup while setup's Brand book step is open");
-  assert.match(walk, /inSetup && approver && !next \? setupBrandDone : undefined/, "the walk's last keep in setup goes on to Pick your tasks");
+  assert.match(walk, /inSetup && owner && !next \? setupBrandDone : undefined/, "the walk's last keep in setup goes on to Pick your tasks (the owner moves setup on)");
   assert.match(walk, /<WalkKeep /, "the rail's Keep and continue");
   assert.match(walk, /setupBrandDone\} follow>Finish later/, "Finish later in setup goes on to Pick your tasks");
   const keep = read("dashboard/components/brandWalk.tsx");
