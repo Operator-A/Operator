@@ -52,6 +52,8 @@ const NOT_AUDITED: Record<string, string> = {
   setupBrandStart: "opens the next brand book section; changes nothing else",
   setupBrandDone: "moves setup from its Brand book step to Pick your tasks; changes nothing else",
   setupUses: "the tools ticked in setup, kept before a sign-in; connects nothing",
+  setupAiDone: "moves setup from Your AI to the Brand book; connecting happens on OPERATOR's own sign-in page, audited there",
+  myAppStatus: "reads whether the member's own app is connected; changes nothing",
   previewChain: "dry runs only",
   applyWaiting: "applies approvals already audited",
   react: "feedback on a run, kept as a reaction",

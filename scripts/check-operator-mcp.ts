@@ -9,6 +9,7 @@ import {
   resourceMetadata, toolsFor, tokenParts, TOOL_BY_NAME, MAX_DRAFT_TOOLS, MAX_DRAFT_ACTIONS, MOVE_PROMPT, draftActions, CONSENT_OWNER_LINES, draftTools, staleRead, toolList, type RpcRequest,
 } from "../core/operator-mcp-rules";
 import { TENANT_TABLES } from "../core/tenancy";
+import { aiBrandPrompt } from "../core/brand-onboarding-rules";
 import { eventKey, flowWithStarts, readDays, readStarts, readStored, startsOnItsOwn, startsToday, startsWords, type DraftStarts } from "../core/draft-starts-rules";
 import { flowProblems, soloKey, type Flow } from "../core/flow-rules";
 
@@ -385,6 +386,21 @@ const run = async () => {
   assert.match(read("app/oauth/authorize/page.tsx"), /requireSession\(\)/, "the consent page needs a signed-in member");
   assert.match(read("dashboard/mcpActions.ts"), /const r = readAuthorize\(q, clientSecret\(\), await selfOrigin\(\)\);/, "Allow checks the request again");
   assert.match(read("CLAUDE.md"), /OPERATOR's own MCP server/, "the hard rules name the server");
+
+  // ---- the brand book in the member's own AI (tools-first onboarding slice 2): one prompt that names only get_brand to read
+  // and draft_brand to save, so pasting it can't make the AI change anything else; each draft waits for the owner's Keep
+  {
+    const p = aiBrandPrompt("Acme Candles");
+    const named = OP_TOOLS.map((t) => t.name).filter((n) => new RegExp(`\\b${n}\\b`).test(p));
+    assert.deepEqual(named.sort(), ["draft_brand", "get_brand"], "the prompt names get_brand and draft_brand, no other tool");
+    assert.equal(TOOL_BY_NAME.draft_brand.kind, "draft", "draft_brand only drafts");
+    assert.match(p, /Acme Candles/); assert.match(aiBrandPrompt(""), /my business/);
+    assert.match(p, /Never write facts about products, origins or certifications/, "voice and audience only");
+    assert.match(p, /I keep each draft myself in OPERATOR/);
+    // ChatGPT's registration (DCR, public client with PKCE, its stable redirect) is accepted as it is
+    const gpt = readRegistration({ client_name: "ChatGPT", redirect_uris: ["https://chatgpt.com/connector_platform_oauth_redirect"], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] });
+    assert.ok("client" in gpt && gpt.client.name === "ChatGPT", "ChatGPT can register");
+  }
 
   console.log(`check:operator-mcp ok (${READS.length} read tools, ${DRAFTS.length} draft tools, ${TRIES.length} try tool)`);
 };

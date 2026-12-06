@@ -1,5 +1,5 @@
 // First-run setup (docs/setup.md, task-first onboarding slice 3, decided 2026-11-30; tools-first onboarding slice 1,
-// decided 2026-12-06): Your tools, Brand book, Pick your tasks, First run, then the Company page. Checks the setup row, the task list, the free first run and the wiring.
+// decided 2026-12-06; slice 2 Your AI): Your tools, Your AI, Brand book, Pick your tasks, First run, then the Company page. Checks the setup row, the task list, the free first run and the wiring.
 // Pure: reads files, no database. Run: npm run check:setup
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -8,6 +8,7 @@ import {
   cleanFact, cleanName, cleanSite, factsLine, freeSetupOpen, needsSetup, readPicked, readSetupState, readStage, readStore,
   brandStepOpen, readUses, setupRunBlock, shownStage, stageOf, stageProgress,
 } from "../core/setup-rules";
+import { AI_APPS, aiNote, aiSteps, aiWho } from "../core/ai-connect-rules";
 import { agentsWord, crewSummary, deptsWord, hintWords, prechecked, readPicks, taskList } from "../core/start-rules";
 import { storeNumbers } from "../core/snapshot-rules";
 import { businessLines } from "../core/business-rules";
@@ -54,11 +55,30 @@ assert.equal(cleanSite("http://shop.acme.co.uk/pages/about?ref=x#top"), "shop.ac
 for (const bad of ["not a site", "javascript:alert(1)", "acme", "https://", "a b.com", "x".repeat(201) + ".com", "acme.com/<script>"]) assert.ok(problem(cleanSite(bad)), `refused: ${bad.slice(0, 30)}`);
 
 // ---- the steps: one on screen at a time, kept in the setup row
-assert.deepEqual([...STAGES], ["tools", "brand", "tasks", "first"], "the tools first, then the brand book, then tasks (decided 2026-12-06)");
-assert.deepEqual(STAGES.map((s) => STAGE_WORDS[s]), ["Your tools", "Brand book", "Pick your tasks", "First run"]);
-assert.deepEqual(STAGES.map(stageProgress), [12, 38, 62, 90]);
-assert.equal(stageOf("brand"), "2 of 4", "the walk's top line in setup");
-assert.equal(stageOf("tools"), "1 of 4"); assert.equal(stageOf("first"), "4 of 4");
+assert.deepEqual([...STAGES], ["tools", "ai", "brand", "tasks", "first"], "the tools first, then your AI, then the brand book, then tasks (decided 2026-12-06)");
+assert.deepEqual(STAGES.map((s) => STAGE_WORDS[s]), ["Your tools", "Your AI", "Brand book", "Pick your tasks", "First run"]);
+assert.deepEqual(STAGES.map(stageProgress), [10, 30, 50, 70, 90]);
+assert.equal(stageOf("brand"), "3 of 5", "the walk's top line in setup");
+assert.equal(stageOf("tools"), "1 of 5"); assert.equal(stageOf("first"), "5 of 5");
+assert.equal(readStage("ai"), "ai"); assert.equal(shownStage({ stage: "ai", wrapUp: false }), "ai");
+assert.equal(brandStepOpen({ done: false, stage: "ai" }), false, "Finish later never moves a founder on Your AI");
+
+// ---- Your AI (tools-first onboarding slice 2): click by click for each app, naming the business
+assert.deepEqual([...AI_APPS], ["claude", "chatgpt"]);
+for (const app of AI_APPS) {
+  const st = aiSteps(app, "Acme Candles");
+  assert.equal(st.length, 4, `${app}: four steps`);
+  assert.match(st.at(-1)!, /names Acme Candles and tap Allow/, `${app}: check the sign-in names the business, then Allow`);
+  assert.ok(st.some((x) => /paste the address below/.test(x)), `${app}: paste the address`);
+  assert.match(aiSteps(app, "  ").at(-1)!, /names your business/, `${app}: a business with no name yet`);
+}
+assert.match(aiSteps("claude", "x")[0], /Settings, then Connectors, and tap Add custom connector/);
+assert.match(aiSteps("chatgpt", "x")[0], /Plugins, tap the plus button, then Add custom MCP server/);
+assert.equal(aiNote("claude"), null);
+assert.match(aiNote("chatgpt")!, /Business, Enterprise or Edu/, "ChatGPT's plan limit is said up front");
+assert.equal(aiWho("Claude"), "Claude"); assert.equal(aiWho("claude.ai"), "Claude"); assert.equal(aiWho("ChatGPT"), "ChatGPT"); assert.equal(aiWho("OpenAI connector"), "ChatGPT");
+assert.equal(aiWho("Cursor"), "Your AI", "another app is named plainly, never by its own words"); assert.equal(aiWho(null), null); assert.equal(aiWho(""), null);
+assert.doesNotMatch(read("core/ai-connect-rules.ts"), /^import /m, "the rules stay pure: no imports");
 for (const old of ["welcome", "business", "company", undefined, null, "", 2, { stage: "tasks" }]) assert.equal(readStage(old), "tools", `an old or unknown step (${String(old)}) opens on Your tools`);
 // the tools ticked: known tiles only, each once, in tile order
 assert.deepEqual(readUses(["klaviyo", "shopify", "shopify", "nope", 3, null]), ["shopify", "klaviyo"]);
@@ -239,8 +259,28 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
   assert.match(page, /if \(!rows\.some\(\(r\) => r\.ready\)\) return <WaitingRun/, "with nothing ready, First run says each waits on a tool and moves on (no dead end)");
   assert.doesNotMatch(page, /setupToBrand|Next: your brand book/, "the brand book is no longer after First run");
   {
-    const at = ['stage === "tools" && <Tools ', 'stage === "brand" && <Brand ', 'stage === "tasks" && <Tasks '].map((x) => page.indexOf(x));
-    assert.ok(at.every((i) => i >= 0) && at[0] < at[1] && at[1] < at[2], "Your tools, then Brand book, then Pick your tasks");
+    const at = ['stage === "tools" && <Tools ', 'stage === "ai" && <Ai ', 'stage === "brand" && <Brand ', 'stage === "tasks" && <Tasks '].map((x) => page.indexOf(x));
+    assert.ok(at.every((i) => i >= 0) && at.every((i, k) => k === 0 || at[k - 1] < i), "Your tools, then Your AI, then Brand book, then Pick your tasks");
+    // Your AI: the steps, the member's own connection, a read-only status poll, and one action on to the Brand book
+    assert.match(page, /<AiStep address=\{view\.address\} apps=\{view\.apps\} business=\{name\} who=\{aiWho\(app\)\} poll=\{myAppStatus\} next=\{setupAiDone\} owner=\{owner\} \/>/);
+    const ai = read("dashboard/components/aiConnect.tsx");
+    assert.match(ai, /if \(!poll \|\| who\) return;/, "the status stops asking once connected (and on Settings, never asks)");
+    assert.match(ai, /document\.visibilityState !== "visible"\) return;/, "and doesn't ask from a hidden tab");
+    assert.match(ai, /if \(Date\.now\(\) > until \|\| document\.visibilityState !== "visible"\) return;/, "and rests after a while, and in a hidden tab");
+    assert.match(ai, /const back = \(\) => \{ if \(document\.visibilityState === "visible"\) \{ until = Date\.now\(\) \+ POLL_FOR_MS; void ask\(\); \} \};/, "coming back from the AI app asks at once");
+    assert.match(ai, /return \(\) => \{ window\.clearInterval\(id\); document\.removeEventListener\("visibilitychange", back\); \};/, "and stops when the step goes");
+    assert.match(ai, /const POLL_MS = 4000, POLL_FOR_MS = 20 \* 60e3;/, "every 4 seconds, for 20 minutes at a time (docs/setup.md)");
+    assert.match(ai, /onClick=\{go\}>\{busy \? "Saving…" : "Next: your brand book"\}<\/button>[\s\S]{0,120}onClick=\{go\}>Skip for now/, "Next and Skip both go on through setupAiDone");
+    assert.match(read("app/(room)/settings/apps/page.tsx"), /const \[tz, me, biz, apps, ai\] = await Promise\.all\(\[/, "Connected apps reads in one round");
+    assert.doesNotMatch(ai, /router\.refresh|useRouter/, "no page refresh: only the status line changes (docs/speed.md)");
+    const mcpActs = read("dashboard/mcpActions.ts");
+    assert.match(mcpActs, /export async function myAppStatus\(\)[^\n]*\{\n  const \{ me, no \} = await asRole\("viewer"\)[\s\S]{0,160}aiWho\(await myApp\(me\)\)/, "the status reads only the member's own connection, by app");
+    assert.match(read("core/operator-mcp.ts"), /export async function myApp[\s\S]{0,200}\.eq\("member_id", me\.id\)\.is\("revoked_at", null\)\.not\("access_hash", "is", null\)/, "a live grant of this member only");
+    // Settings > Connected apps shows the same steps (the one-line Claude guide is gone)
+    const apps = read("app/(room)/settings/apps/page.tsx");
+    assert.match(apps, /<AiConnect address=\{ai\.address\} apps=\{ai\.apps\}/);
+    assert.doesNotMatch(apps, /To connect Claude: in Claude/, "the old one-line guide went");
+    assert.match(read("dashboard/aiConnect.ts"), /address: `\$\{origin\}\$\{MCP_PATH\}`/, "the address is this OPERATOR's own MCP server");
   }
   {
     const form = read("dashboard/components/setup.tsx");
@@ -254,7 +294,15 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
     const css = read("app/globals.css");
     for (const gone of [".ob-three", ".ob-foot", ".ob-main.welcome", ".ob-go {"]) assert.ok(!css.includes(gone), `${gone} went with Welcome`);
   }
-  assert.match(page, /start=\{setupBrandStart\} skip=\{setupBrandDone\}/, "Start, and Skip on to Pick your tasks");
+  assert.match(page, /start=\{setupBrandStart\} skip=\{setupBrandDone\}\s*ai=\{owner \? aiWho\(app\) : null\} prompt=\{aiBrandPrompt\(name\)\}/, "Start, Skip on to Pick your tasks, and the member's own AI with its one prompt");
+  {
+    const bs = read("dashboard/components/brandStep.tsx");
+    assert.match(bs, /useState<BrandWay \| "ai">\(ai \? "ai" : "here"\)/, "with their AI connected, In Claude is picked first");
+    assert.match(bs, /\{ai \? \([\s\S]{0,200}<b>In \{ai\}<\/b>[\s\S]{0,800}\) : \([\s\S]{0,200}<b>Use your own AI<\/b>/, "In Claude replaces copy and paste for a connected member");
+    assert.match(bs, /navigator\.clipboard\.writeText\(prompt\)/, "the prompt is copied in the browser; nothing is sent");
+    assert.match(bs, /if \(!navigator\.clipboard\) \{ setShown\(true\); setCopied\(true\); return; \}/, "where the browser can't copy, the prompt is shown to select");
+    assert.match(bs, /\{!owner \? <span[\s\S]{0,200}: way === "ai" \? \(copied\s*\? <button[^>]*onClick=\{\(\) => go\(skip\)\}>\{busy \? "Saving…" : "Next: pick your tasks"\}/, "after the copy, Next goes on to Pick your tasks; a non-owner gets no Copy");
+  }
   assert.match(page, /back=\{setupGo\.bind\(null, "brand"\)\}/, "Pick your tasks' Back goes to the Brand book");
   assert.match(page, /save=\{setupTools\} keep=\{setupUses\}/, "Your tools saves through its actions");
   assert.match(page, /href: setupConnectHref\(t\.tile, !!t\.pick\)/, "each tile's Connect from the rule");
@@ -265,11 +313,13 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
   assert.match(acts, /const away = \{ ok: true, href: st\.done \? companyHref\("brand"\) : "\/start", text: "" \}/, "elsewhere it only sends the founder on");
   assert.match(acts, /if \(next\) return \{ ok: true, href: brandWalkHref\(next, way\), text: "" \};\s*return await setupBrandDone\(\);/, "with the book done, Start goes straight on");
   assert.doesNotMatch(acts.slice(acts.indexOf("export async function setupBrandDone"), acts.indexOf("export async function setupToCompany")), /endWrapUp|finishSetup/, "it never ends setup");
-  assert.match(acts, /export async function setupTools[\s\S]{0,1000}ensureAvery\(\)[\s\S]{0,600}await saveUses\(ticked, "brand"\);/, "Your tools seats the interviewer, then saves the ticks and the Brand book step in one write");
+  assert.match(acts, /export async function setupTools[\s\S]{0,1000}ensureAvery\(\)[\s\S]{0,600}await saveUses\(ticked, "ai"\);/, "Your tools seats the interviewer, then saves the ticks and the Your AI step in one write");
+  assert.match(acts, /export async function setupAiDone[\s\S]{0,300}if \(st\.stage !== "ai"\) return[\s\S]{0,100}ensureAvery\(\);\s*await setStage\("brand", st\);/, "Your AI goes on to the Brand book, only from Your AI, with the interviewer seated");
+  assert.doesNotMatch(acts.slice(acts.indexOf("export async function setupAiDone"), acts.indexOf("export async function setupUses")), /mcp_grants|revokeApp|startGrant/, "Your AI's Next changes no connection");
   assert.match(acts, /export async function setupGo[\s\S]{0,500}if \(stage === "brand"\) \{[\s\S]{0,200}stage !== "tasks"\) return[\s\S]{0,100}await ensureAvery\(\)/, "Back to the Brand book only from Pick your tasks, and it seats the interviewer too");
   assert.match(acts, /export async function setupUses[\s\S]{0,300}stage !== "tools"\) return/, "ticks change only on Your tools");
   assert.match(acts, /export async function setupBrandStart[\s\S]{0,400}isBrandWay\(way\)[\s\S]{0,200}walkNext\(/, "Start checks the way, then opens the walk (setup stays open until Finish later or the last keep)");
-  for (const fn of ["setupGo", "setupTools", "setupUses", "setupShopifyConnect", "setupSnapshot", "setupPickTasks", "setupAskTask"]) {
+  for (const fn of ["setupGo", "setupTools", "setupAiDone", "setupUses", "setupShopifyConnect", "setupSnapshot", "setupPickTasks", "setupAskTask"]) {
     assert.match(acts, new RegExp(`export async function ${fn}\\([^)]*\\)[^\\n]*\\{\\n  const \\{[^}]*\\} = await asRole\\("owner"\\)`), `${fn} is the owner's, checked first`);
   }
   assert.match(acts, /export async function setupGo[\s\S]{0,400}\|\| stage === "first"\)/, "First run is never a step to jump to");

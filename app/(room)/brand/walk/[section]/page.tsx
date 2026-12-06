@@ -16,6 +16,7 @@ import { INTERVIEW_CAP_USD, railOf, stepOf } from "@/core/brand-interview-rules"
 import { brandWalkHref, minutesFor, walkNext, walkSteps, type BrandWay } from "@/core/brand-onboarding-rules";
 import { companyHref } from "@/dashboard/company-rules";
 import { setupBrandDone } from "@/dashboard/setupActions";
+import { myApp } from "@/core/operator-mcp";
 import { brandStepOpen, stageOf } from "@/core/setup-rules";
 import { ActionButton } from "@/dashboard/components/client";
 import { BrandInterview, type DraftCard, type Line } from "@/dashboard/components/brandInterview";
@@ -36,8 +37,9 @@ export default async function BrandWalkPage({ params, searchParams }: { params: 
   const id: SectionId = section;
   const s = sectionOf(id);
   if (!s.interview) redirect(brandEditHref(id));
-  const [me, biz, org, rows, versions, history, setup, claude] = await Promise.all([
+  const [me, biz, org, rows, versions, history, setup, claude, app] = await Promise.all([
     requireSession(), loadBusiness().catch(() => UNKNOWN_BUSINESS), loadOrg().catch(() => null), loadBrandRows(), loadSectionRows(id), interviewHistory(id), setupState(), claudeState().catch(() => null),
+    requireSession().then(myApp).catch(() => null),
   ]);
   const seat = org ? companySeat(org) : null;
   const agentId = seat?.holder === "agent" ? seat.agentId : null;
@@ -71,7 +73,9 @@ export default async function BrandWalkPage({ params, searchParams }: { params: 
     <div className="dp bw">
       <div className="bw-top">
         <span className="bw-where">{inSetup ? `Brand book · ${stageOf("brand")}` : `Brand book · ${biz.name}`}</span>
-        <Link href={brandWalkHref(id, way === "own" ? "here" : "own")} className="bw-a">{way === "own" ? "Do it here instead" : "Use your own AI instead"}</Link>
+        {/* with their AI connected to OPERATOR, an owner's AI saves drafts itself (draft_brand is the owner's) (tools-first onboarding slice 2): no copy and paste */}
+        {way === "own" ? <Link href={brandWalkHref(id, "here")} className="bw-a">Do it here instead</Link>
+          : !(owner && app) ? <Link href={brandWalkHref(id, "own")} className="bw-a">Use your own AI instead</Link> : null}
         {inSetup && owner ? <ActionButton className="bw-a mute" action={setupBrandDone} follow>Finish later</ActionButton> : <Link href={later} className="bw-a mute">Finish later</Link>}
       </div>
       <div className="bw-line" aria-hidden="true"><i style={{ width: `${Math.max(pct, 4)}%` }} /></div>

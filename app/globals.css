@@ -3050,3 +3050,38 @@ details > summary.bb-h3 { cursor: pointer; }
   .cg-head { flex-wrap: wrap; align-items: flex-start; }
   .cg-tile { border-radius: 18px; padding: 14px; }
 }
+/* Your AI (tools-first onboarding slice 2, docs/setup.md), ported from the approved mockup's "Your AI"; also on Settings > Connected apps. */
+.ob-main.ai { align-items: center; justify-content: flex-start; padding-top: 40px; }
+.ai-step { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.ai-cx { display: flex; gap: 20px; width: 1000px; max-width: 100%; align-items: stretch; }
+.ai-cx.solo { width: 100%; }
+.ai-how { flex: 1.35; min-width: 0; background: var(--card); border-radius: 24px; padding: 22px; display: flex; flex-direction: column; gap: 16px; border: 1px solid var(--bd); }
+.ai-cx.solo .ai-how { padding: 0; background: none; border: 0; border-radius: 0; }
+.ai-tabs { display: flex; gap: 6px; background: var(--soft, rgba(20, 20, 26, .05)); border-radius: 999px; padding: 4px; align-self: flex-start; }
+.ai-tabs button { font: inherit; font-size: 14px; font-weight: 600; border: 0; border-radius: 999px; padding: 8px 18px; cursor: pointer; background: transparent; color: var(--ink2); }
+.ai-tabs button.on { background: var(--ink); color: var(--ws, #fff); }
+.ai-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.ai-steps li { display: flex; gap: 12px; font-size: 14px; line-height: 1.45; color: var(--ink); }
+.ai-steps li > span:first-child { flex: none; width: 24px; height: 24px; border-radius: 99px; background: var(--ink); color: var(--ws, #fff); display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.ai-note { font-size: 12.5px; color: #8A4B12; background: #FFF1E3; border-radius: 12px; padding: 8px 12px; align-self: flex-start; }
+.ai-addr { display: flex; gap: 8px; align-items: center; }
+.ai-addr code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; background: var(--soft, #F4F4F8); border-radius: 12px; padding: 11px 14px; color: var(--ink); user-select: all; }
+.ai-addr button { font: inherit; font-size: 13px; font-weight: 600; height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--bd); background: var(--ws, #fff); color: var(--ink); cursor: pointer; }
+.ai-side { flex: 1; min-width: 0; background: var(--card); border-radius: 24px; padding: 22px; display: flex; flex-direction: column; gap: 14px; border: 1px solid var(--bd); }
+.ai-st { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--ink2); }
+.ai-ok, .ai-wait { align-self: flex-start; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; border-radius: 999px; padding: 7px 14px; }
+.ai-ok { color: #1F7A54; background: #E3F5EC; }
+.ai-wait { color: var(--ink2); background: var(--soft, rgba(20, 20, 26, .06)); }
+.ai-wait i { width: 8px; height: 8px; border-radius: 99px; background: #F2A33A; }
+.ai-can { border-top: 1px solid var(--bd); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; color: var(--ink); }
+.ai-can b { font-size: 13px; } .ai-can span + b { margin-top: 4px; }
+@media (max-width: 720px) {
+  .ob-main.ai { padding: 6px 16px 24px; align-items: stretch; }
+  .ai-step { align-items: stretch; gap: 14px; }
+  .ai-cx { flex-direction: column; gap: 12px; }
+  .ai-how, .ai-side { padding: 16px; border-radius: 20px; }
+  .ai-cx.solo .ai-how { padding: 0; }
+  .ai-step .bs-go { width: 100%; margin-top: auto; }
+}
+.bs-copied { text-align: center; }
+.bs-prompt { width: 100%; margin: 0; white-space: pre-wrap; user-select: all; font-size: 12.5px; line-height: 1.5; background: var(--soft, #F4F4F8); border-radius: 12px; padding: 12px 14px; color: var(--ink); }

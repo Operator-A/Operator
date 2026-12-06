@@ -18,6 +18,23 @@ export const BRAND_WAYS = ["here", "own"] as const;
 export type BrandWay = (typeof BRAND_WAYS)[number];
 export const isBrandWay = (w: unknown): w is BrandWay => typeof w === "string" && (BRAND_WAYS as readonly string[]).includes(w);
 
+/**
+ * The book in the founder's own AI once it is connected to OPERATOR (tools-first onboarding slice 2, decided 2026-12-06):
+ * one short prompt, pasted once. The AI reads the book with get_brand and saves each section with draft_brand; nothing
+ * else. Each draft waits for the owner's Keep in OPERATOR, so the prompt can't make anything reach an agent.
+ */
+export function aiBrandPrompt(business: string): string {
+  const biz = business.trim() || "my business";
+  return [
+    `Help me fill in the brand book for ${biz} in OPERATOR.`,
+    "First call get_brand to see each section, its fields, and what is already kept.",
+    "Then interview me one section at a time, in the order get_brand lists them, starting with the first one not kept yet. Ask one question at a time, and ask for a real example when my answer is vague.",
+    "When a section feels right, show it to me, then save it with draft_brand. Use only get_brand and draft_brand.",
+    "Never write facts about products, origins or certifications: the brand book is for voice and audience only.",
+    "I keep each draft myself in OPERATOR.",
+  ].join("\n");
+}
+
 /** The walk on OPERATOR (slice 2): one talk section at a time, in order, each ending with Keep and continue. */
 export const BRAND_WALK = "/brand/walk";
 export const brandWalkHref = (id: SectionId, way: BrandWay = "here") => `${BRAND_WALK}/${id}${way === "own" ? "?way=own" : ""}`;

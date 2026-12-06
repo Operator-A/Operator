@@ -77,7 +77,7 @@ const run = async () => {
   // connecting an app to yourself, or disconnecting your own: any member (docs/operator-mcp.md); the
   // MCP server then offers each tool by role, and revokeApp lets only an owner end someone else's
   // switching to another of your own businesses: any member (business switcher slice 1, docs/tenancy.md)
-  const ANY_MEMBER: Record<string, readonly string[]> = { "dashboard/mcpActions.ts": ["allowApp", "disconnectApp"], "dashboard/businessActions.ts": ["switchBusiness"] };
+  const ANY_MEMBER: Record<string, readonly string[]> = { "dashboard/mcpActions.ts": ["allowApp", "disconnectApp", "myAppStatus"], "dashboard/businessActions.ts": ["switchBusiness"] };
   let n = 0;
   for (const f of files) {
     const src = readFileSync(f, "utf8");
