@@ -1,12 +1,12 @@
-// First-run setup (docs/setup.md, task-first onboarding slice 3, decided 2026-11-30): Welcome, Pick your tasks,
-// First run, Brand book (brand book onboarding slice 1, decided 2026-12-03), then the Company page. Checks the setup row, the task list, the free first run and the wiring.
+// First-run setup (docs/setup.md, task-first onboarding slice 3, decided 2026-11-30; tools-first onboarding slice 1,
+// decided 2026-12-06): Your tools, Brand book, Pick your tasks, First run, then the Company page. Checks the setup row, the task list, the free first run and the wiring.
 // Pure: reads files, no database. Run: npm run check:setup
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import {
   FACT_TOPICS, FIRST_RUN_FREE_MS, NAME_MAX, NO_SETUP, SETUP_AGENT, SETUP_HANDOFF, SETUP_TEMPLATE, STAGES, STAGE_WORDS,
   cleanFact, cleanName, cleanSite, factsLine, freeSetupOpen, needsSetup, readPicked, readSetupState, readStage, readStore,
-  setupRunBlock, shownStage, stageProgress,
+  brandStepOpen, readUses, setupRunBlock, shownStage, stageOf, stageProgress,
 } from "../core/setup-rules";
 import { agentsWord, crewSummary, deptsWord, hintWords, prechecked, readPicks, taskList } from "../core/start-rules";
 import { storeNumbers } from "../core/snapshot-rules";
@@ -18,7 +18,7 @@ import { DEPT_SHELLS, TASKS } from "../core/tasks";
 import { OPERATOR_VERSION } from "../core/version";
 import { modelDef } from "../integrations/models";
 import { CACHE_READ, CACHE_WRITE, costUsd } from "../integrations/anthropic";
-import type { ToolTileId } from "../core/tools-step-rules";
+import { TILE_BY_ID, TOOL_TILES, setupConnectHref, type ToolTileId } from "../core/tools-step-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 const tpl = (id: string) => JSON.parse(read(`packs/${id}.json`)) as DepartmentPack;
@@ -43,7 +43,7 @@ assert.doesNotMatch(businessLines({ name: "Acme", about: null, ownerName: null }
   assert.deepEqual(topics, [...FACT_TOPICS], "business_facts.topic allows exactly FACT_TOPICS");
 }
 
-// ---- Welcome: a name and, if given, a website (kept as words, never fetched)
+// ---- Your tools: a name and, if given, a website (kept as words, never fetched)
 assert.equal(cleanName("  Acme\n Candles "), "Acme Candles");
 assert.match(problem(cleanName("   "))!, /name/);
 assert.match(problem(cleanName("x".repeat(NAME_MAX + 1)))!, /at most 80/);
@@ -54,23 +54,43 @@ assert.equal(cleanSite("http://shop.acme.co.uk/pages/about?ref=x#top"), "shop.ac
 for (const bad of ["not a site", "javascript:alert(1)", "acme", "https://", "a b.com", "x".repeat(201) + ".com", "acme.com/<script>"]) assert.ok(problem(cleanSite(bad)), `refused: ${bad.slice(0, 30)}`);
 
 // ---- the steps: one on screen at a time, kept in the setup row
-assert.deepEqual([...STAGES], ["welcome", "tasks", "first", "brand"]);
-assert.deepEqual(STAGES.map((s) => STAGE_WORDS[s]), ["Welcome", "Pick your tasks", "First run", "Brand book"]);
-assert.deepEqual(STAGES.map(stageProgress), [12, 38, 62, 90], "the brand book onboarding mockup's progress line");
-for (const old of ["business", "company", "tools", undefined, null, "", 2, { stage: "tasks" }]) assert.equal(readStage(old), "welcome", `an old or unknown step (${String(old)}) opens on Welcome`);
+assert.deepEqual([...STAGES], ["tools", "brand", "tasks", "first"], "the tools first, then the brand book, then tasks (decided 2026-12-06)");
+assert.deepEqual(STAGES.map((s) => STAGE_WORDS[s]), ["Your tools", "Brand book", "Pick your tasks", "First run"]);
+assert.deepEqual(STAGES.map(stageProgress), [12, 38, 62, 90]);
+assert.equal(stageOf("brand"), "2 of 4", "the walk's top line in setup");
+for (const old of ["welcome", "business", "company", undefined, null, "", 2, { stage: "tasks" }]) assert.equal(readStage(old), "tools", `an old or unknown step (${String(old)}) opens on Your tools`);
+// the tools ticked: known tiles only, each once, in tile order
+assert.deepEqual(readUses(["klaviyo", "shopify", "shopify", "nope", 3, null]), ["shopify", "klaviyo"]);
+assert.deepEqual(readUses("shopify"), []); assert.deepEqual(readUses(undefined), []);
+assert.deepEqual(readSetupState({ uses: ["meta", "x"] }).uses, ["meta"]);
+assert.deepEqual(NO_SETUP.uses, []);
+// where a tile's Connect goes from setup: a sign-in comes back to /start, a key is pasted on Connections, Shopify's form is here
+assert.equal(setupConnectHref(TILE_BY_ID.shopify), null, "Shopify's key form is drawn on /start");
+assert.equal(setupConnectHref(TILE_BY_ID.klaviyo), "/connections/klaviyo/connect?from=start");
+assert.equal(setupConnectHref(TILE_BY_ID.mercury), "/connections/mercury/connect?from=start");
+assert.equal(setupConnectHref(TILE_BY_ID.analytics), "/connections/ga4/connect?from=start");
+assert.equal(setupConnectHref(TILE_BY_ID.analytics, true), "/connections?c=ga4", "a property to pick is picked on Connections");
+for (const id of ["stripe", "mailchimp", "hubspot", "woo"] as const) assert.equal(setupConnectHref(TILE_BY_ID[id]), `/connections?c=${TILE_BY_ID[id].mcp}`, `${id}'s key is pasted on Connections`);
+for (const t of TOOL_TILES) { const h = setupConnectHref(t); assert.ok(h === null || /^\/connections[/?]/.test(h), `${t.id}: Connect stays inside OPERATOR`); }
+// the walk counts as setup only while setup's Brand book step is open
+assert.equal(brandStepOpen({ done: false, stage: "brand" }), true);
+assert.equal(brandStepOpen({ done: false, stage: "tasks" }), false);
+assert.equal(brandStepOpen({ done: true, stage: "brand" }), false, "after setup the walk is just the walk");
 assert.equal(readStage("tasks"), "tasks");
-assert.equal(shownStage({ stage: "welcome", wrapUp: true }), "first", "once the picks are installed, First run");
+assert.equal(shownStage({ stage: "tasks", wrapUp: true }), "first", "once the picks are installed, First run");
 assert.equal(shownStage({ stage: "first", wrapUp: false }), "tasks", "never First run before the picks are installed");
 assert.equal(shownStage({ stage: "tasks", wrapUp: false }), "tasks");
-assert.equal(shownStage({ stage: "brand", wrapUp: true }), "brand", "Next: your brand book moves on from First run");
+assert.equal(shownStage({ stage: "brand", wrapUp: true }), "first", "a business that was on the old last step finishes on First run");
+assert.equal(shownStage({ stage: "tools", wrapUp: false }), "tools");
 assert.equal(shownStage({ stage: "first", wrapUp: true }), "first");
-assert.equal(shownStage({ stage: "brand", wrapUp: false }), "tasks", "never Brand book before the picks are installed");
+assert.equal(shownStage({ stage: "brand", wrapUp: false }), "brand", "the Brand book comes before the picks (decided 2026-12-06)");
 assert.equal(readStage("brand"), "brand");
 
 // ---- the setup row reads back checked
 assert.deepEqual(readSetupState(null), NO_SETUP);
 assert.deepEqual(readSetupState("junk"), NO_SETUP);
-assert.equal(readSetupState({ stage: "company" }).stage, "welcome", "a business mid-interview starts again on Welcome");
+assert.equal(readSetupState({ stage: "company" }).stage, "tools", "a business mid-interview starts again on Your tools");
+assert.equal(readSetupState({ stage: "welcome" }).stage, "tools", "a business on the old Welcome opens on Your tools");
 assert.equal(readSetupState({ done: true, offer: true, wrapUp: true }).wrapUp, true);
 assert.equal(readSetupState({ done: false, offer: true, wrapUp: true }).wrapUp, false, "only after the picks are installed");
 assert.equal(readSetupState({ done: true, offer: false, wrapUp: true }).wrapUp, false, "only when a first run was offered");
@@ -209,21 +229,26 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
   assert.match(setup, /export async function settingUp[\s\S]{0,300}picked\.length > 0/);
   assert.match(page, /if \(!setting && !state\.wrapUp\) redirect\("\/"\)/, "/start keeps the founder through First run");
   assert.match(page, /jobFloor\(health\)\.then\(firstJobView\)/, "First run reads a small floor, not getFloor");
-  assert.match(page, /action=\{setupToCompany\}/, "Skip setup still ends it");
-  assert.match(page, /action=\{setupToBrand\}>Next: your brand book/, "First run moves on to the brand book");
+  assert.match(page, /action=\{setupToCompany\} follow>Go to your Company page/, "First run ends on the Company page");
   assert.match(page, /if \(!rows\.some\(\(r\) => r\.ready\)\) return <WaitingRun/, "with nothing ready, First run says each waits on a tool and moves on (no dead end)");
-  assert.doesNotMatch(page, /Go to your Company page/, "First run no longer ends setup before the brand book");
-  assert.match(page, /stage === "brand" && <Brand /, "the brand book is setup's last step");
-  assert.match(page, /start=\{setupBrandStart\} skip=\{setupToCompany\}/, "Start and Skip");
-  for (const fn of ["setupToBrand", "setupBrandStart", "setupToCompany"]) {
+  assert.doesNotMatch(page, /setupToBrand|Next: your brand book/, "the brand book is no longer after First run");
+  assert.ok(page.indexOf('stage === "tools" && <Tools ') < page.indexOf('stage === "brand" && <Brand ') && page.indexOf('stage === "brand" && <Brand ') < page.indexOf('stage === "tasks" && <Tasks '), "Your tools, then Brand book, then Pick your tasks");
+  assert.match(page, /start=\{setupBrandStart\} skip=\{setupBrandDone\}/, "Start, and Skip on to Pick your tasks");
+  assert.match(page, /back=\{setupGo\.bind\(null, "brand"\)\}/, "Pick your tasks' Back goes to the Brand book");
+  assert.match(page, /save=\{setupTools\} keep=\{setupUses\}/, "Your tools saves through its actions");
+  assert.match(page, /href: setupConnectHref\(t\.tile, !!t\.pick\)/, "each tile's Connect from the rule");
+  for (const fn of ["setupBrandStart", "setupBrandDone", "setupToCompany"]) {
     assert.match(acts, new RegExp(`export async function ${fn}\\([^)]*\\)[^\\n]*\\{\\n  const \\{[^}]*\\} = await asRole\\("approver"\\)`), `${fn} checks the role first`);
   }
-  assert.match(acts, /export async function setupToBrand[\s\S]{0,300}\.wrapUp\) return[\s\S]{0,80}setStage\("brand"\)/, "Brand book only after the picks are installed");
+  assert.match(acts, /export async function setupBrandDone[\s\S]{0,400}brandStepOpen\(st\)[\s\S]{0,200}setStage\("tasks"\)/, "the brand book done for now goes on to Pick your tasks, only from setup's Brand book step");
+  assert.doesNotMatch(acts.slice(acts.indexOf("export async function setupBrandDone"), acts.indexOf("export async function setupToCompany")), /endWrapUp|finishSetup/, "it never ends setup");
+  assert.match(acts, /export async function setupTools[\s\S]{0,1200}saveUses\(ticked\)[\s\S]{0,400}ensureAvery\(\)[\s\S]{0,80}setStage\("brand"\)/, "Your tools saves the ticks, seats the interviewer, then the Brand book");
+  assert.match(acts, /export async function setupGo[\s\S]{0,500}if \(stage === "brand"\) await ensureAvery\(\)/, "Back to the Brand book seats the interviewer too");
   assert.match(acts, /export async function setupBrandStart[\s\S]{0,400}isBrandWay\(way\)[\s\S]{0,200}walkNext\(/, "Start checks the way, then opens the walk (setup stays open until Finish later or the last keep)");
-  for (const fn of ["setupGo", "setupWelcome", "setupShopifyConnect", "setupSnapshot", "setupPickTasks", "setupAskTask"]) {
+  for (const fn of ["setupGo", "setupTools", "setupUses", "setupShopifyConnect", "setupSnapshot", "setupPickTasks", "setupAskTask"]) {
     assert.match(acts, new RegExp(`export async function ${fn}\\([^)]*\\)[^\\n]*\\{\\n  const \\{[^}]*\\} = await asRole\\("owner"\\)`), `${fn} is the owner's, checked first`);
   }
-  assert.match(acts, /export async function setupGo[\s\S]{0,300}stage === "first" \|\| stage === "brand"/, "First run and Brand book are never steps to jump to");
+  assert.match(acts, /export async function setupGo[\s\S]{0,400}\|\| stage === "first"\)/, "First run is never a step to jump to");
   assert.match(acts, /export async function setupPickTasks[\s\S]*?readPicks\(ids, taskList\([\s\S]*?pickTasks\(pick\.ids, me\.email\)/, "Set up N agents installs exactly the checked picks");
   assert.match(acts, /export async function setupAskTask[\s\S]*?if \(!t \|\| t\.pack\)/, "only a task coming soon can be asked for");
   assert.match(setup, /export async function pickTasks[\s\S]*?installTask\([\s\S]*?finishSetup\(true\)/, "each pick through installTask, then First run");
@@ -235,6 +260,7 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
   assert.doesNotMatch((ui + page).replace(/^\s*\/\/.*$/gm, ""), /router\.refresh\(\)/, "no refresh after actions");
   assert.doesNotMatch(page + ui + acts, /DASHBOARD_CONTROLS/, "no setting names in what a founder reads in setup");
   for (const gone of ["core/design-rules.ts", "dashboard/components/idea.tsx", "dashboard/setup.ts"]) assert.ok(!existsSync(gone), `${gone} is gone`);
+  assert.doesNotMatch(page + ui + acts, /WelcomeForm|setupWelcome|setupToBrand/, "Welcome and the brand book after First run are gone (decided 2026-12-06)");
   assert.doesNotMatch(setup + acts + page + ui, /SETUP_MODEL|setupDirective|startCompany|design_department|CompanyChart|Meet your company/, "the interview and the company reveal are gone");
   assert.equal(read("core/tools-step-rules.ts").includes('"/start#'), false, "a sign-in comes back to /start, which opens on the saved step");
 }

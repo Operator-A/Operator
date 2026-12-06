@@ -157,6 +157,17 @@ export const TOOL_TILES: readonly ToolTile[] = [
 
 export const TILE_BY_ID = Object.fromEntries(TOOL_TILES.map((t) => [t.id, t])) as Record<ToolTileId, ToolTile>;
 
+/**
+ * Where a tile's Connect goes from setup (decided 2026-12-06): a sign-in that comes back to /start; a key pasted on
+ * Connections (no sign-in to come back from); Shopify's key form, which /start draws itself (null). `pick`: Google
+ * Analytics is signed in but has no property yet, which is picked on Connections.
+ */
+export function setupConnectHref(tile: ToolTile, pick = false): string | null {
+  if (!tile.mcp || tile.id === "shopify") return null;
+  if (pick || MCP_SERVERS[tile.mcp].auth === "token") return `/connections?c=${tile.mcp}`;
+  return `/connections/${tile.mcp}/connect?from=start`;
+}
+
 /** What each permission a tile asks for is for, in plain words. Every scope of every tile's profile is here (check:tools-step). */
 export const SCOPE_WORDS: Record<string, string> = {
   "pull requests: read": "see open pull requests and the files they change",

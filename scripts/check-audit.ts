@@ -23,7 +23,7 @@ const AUDITED = [
   // the business's own words, which every agent is told
   "saveBusinessProfile", "saveWhereThingsGo", "saveProductFacts", "saveDailyNumbers", "saveTimeZone",
   // first-run setup: the business name and website, installing the picked tasks, a task asked for, the store snapshot
-  "setupWelcome", "setupPickTasks", "setupAskTask", "setupShopifyConnect", "setupSnapshot",
+  "setupTools", "setupPickTasks", "setupAskTask", "setupShopifyConnect", "setupSnapshot",
   // the setup check (card 281): a model run, and the founder skipping or reopening a finding
   "startSetupCheck", "skipFinding", "reopenFinding", "fixFinding",
   // the org chart: budgets, email caps, who holds a seat, drafts routing
@@ -49,8 +49,9 @@ const NOT_AUDITED: Record<string, string> = {
   setupGo: "which step of setup is on screen; changes nothing else",
   setupPlanClear: "takes back a setup part's plan; connects nothing",
   setupToCompany: "leaves First run for the Company page; changes nothing else",
-  setupToBrand: "moves setup from First run to its Brand book step; changes nothing else",
-  setupBrandStart: "ends setup and opens the next brand book section; changes nothing else",
+  setupBrandStart: "opens the next brand book section; changes nothing else",
+  setupBrandDone: "moves setup from its Brand book step to Pick your tasks; changes nothing else",
+  setupUses: "the tools ticked in setup, kept before a sign-in; connects nothing",
   previewChain: "dry runs only",
   applyWaiting: "applies approvals already audited",
   react: "feedback on a run, kept as a reaction",

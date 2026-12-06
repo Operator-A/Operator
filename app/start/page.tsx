@@ -10,9 +10,9 @@ import { prechecked, taskList } from "@/core/start-rules";
 import { firstReady, tookWords } from "@/core/first-job-rules";
 import { AGENT_PACKS } from "@/core/packs";
 import { DEPT_SHELLS, TASKS } from "@/core/tasks";
-import { TILE_BY_ID } from "@/core/tools-step-rules";
+import { TILE_BY_ID, setupConnectHref } from "@/core/tools-step-rules";
 import { usd } from "@/core/cost-rules";
-import { AutoSnapshot, FirstRunPicker, RunRows, TaskPicker, WelcomeForm, type RunRow } from "@/dashboard/components/setup";
+import { AutoSnapshot, FirstRunPicker, RunRows, TaskPicker, ToolsForm, type RunRow, type ToolRow } from "@/dashboard/components/setup";
 import { WelcomeShopify } from "@/dashboard/components/welcomeShopify";
 import { SignOutButton } from "@/dashboard/components/signOut";
 import { ActionButton, LiveRefresher } from "@/dashboard/components/client";
@@ -25,35 +25,35 @@ import { claudeReady, inUse, pickedChoice } from "@/core/claude-choice-rules";
 import { extensions } from "@/core/extensions";
 import { controlsOn } from "@/dashboard/session";
 import { startFirstJob } from "@/dashboard/actions";
-import { setupAskTask, setupBrandStart, setupGo, setupPickTasks, setupSnapshot, setupToBrand, setupToCompany, setupWelcome } from "@/dashboard/setupActions";
+import { setupAskTask, setupBrandDone, setupBrandStart, setupGo, setupPickTasks, setupSnapshot, setupToCompany, setupTools, setupUses } from "@/dashboard/setupActions";
 import { BrandStep } from "@/dashboard/components/brandStep";
 import { loadBook } from "@/core/brand";
 import { sectionOf } from "@/core/brand-rules";
-import { bookMinutes, talkRange, walkNext } from "@/core/brand-onboarding-rules";
+import { bookMinutes, walkNext } from "@/core/brand-onboarding-rules";
 import { agentNames, loadOrg } from "@/core/org";
 import { companySeat } from "@/core/org-rules";
 import { agentsWord } from "@/core/crew-rules";
 
-// First-run setup (docs/setup.md, task-first onboarding slice 3, decided 2026-11-30): a new business lands here
-// instead of the Company page. Welcome (name, website, Connect Shopify or Skip for now), Pick your tasks (each pick becomes
-// an agent in its department), then First run (the founder picks one; it runs now, free during setup), then Brand book
-// (brand book onboarding slice 1, decided 2026-12-03: why and how long, here or with their own AI, or Skip), then the Company page.
-// Ported from the approved mockup; one step on screen at a time, the step kept in the setup row.
+// First-run setup (docs/setup.md, task-first onboarding decided 2026-11-30, reordered around the founder's tools decided
+// 2026-12-06): a new business lands here instead of the Company page. Your tools (name, website, every tool to tick and
+// connect), Brand book (why first, then here or with their own AI, or Skip), Pick your tasks (each pick becomes an agent
+// in its department), then First run (the founder picks one; it runs now, free during setup), then the Company page.
+// Ported from the approved mockups; one step on screen at a time, the step kept in the setup row.
 export const maxDuration = 300;
 
 // where the soft light sits behind each step, so it drifts as the founder moves on
 const LIGHT: Record<Stage, [string, string, string]> = {
-  welcome: ["translate(0,0)", "translate(0,0)", "translate(0,0)"],
+  tools: ["translate(0,0)", "translate(0,0)", "translate(0,0)"],
+  brand: ["translate(46vw,-6vh) scale(1.1)", "translate(-40vw,-10vh)", "translate(-30vw,-34vh) scale(.9)"],
   tasks: ["translate(40vw,14vh) scale(1.2)", "translate(-36vw,-18vh) scale(1.15)", "translate(-20vw,-16vh) scale(1.25)"],
   first: ["translate(30vw,28vh)", "translate(-26vw,-30vh)", "translate(-6vw,-4vh) scale(1.2)"],
-  brand: ["translate(46vw,-6vh) scale(1.1)", "translate(-40vw,-10vh)", "translate(-30vw,-34vh) scale(.9)"],
 };
 
-/** A waiting row's Connect button: Shopify's key goes in on Connections, every other tool signs in and comes back here. */
+/** A waiting row's Connect button: Shopify's and the other keys go in on Connections, every sign-in comes back here. */
 const connectHref = (r: FirstRunView): string | null => {
   const t = r.waitsOn[0] ? TILE_BY_ID[r.waitsOn[0]] : null;
   if (!t?.mcp) return null;
-  return t.id === "shopify" ? "/connections?c=shopify" : `/connections/${t.mcp}/connect?from=start`;
+  return t.id === "shopify" ? "/connections?c=shopify" : setupConnectHref(t);
 };
 const runRow = (r: FirstRunView): RunRow => ({ agentId: r.agentId, name: r.name, title: r.title, dept: r.dept, back: r.back, ready: r.ready, needs: r.waitsOn.map((t) => TILE_BY_ID[t].name).join(" and ") || null, connectHref: connectHref(r), steps: r.stepWords, perRun: r.perRun, mark: r.waitsOn[0] ? tileMarks([r.waitsOn[0]])[r.waitsOn[0]] ?? null : null });
 
@@ -80,23 +80,29 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
       </header>
       <div aria-hidden className="wg-line"><i style={{ width: `${stageProgress(stage)}%` }} /></div>
       <main className={`wg-main ob-main ${stage}`}>
-        {stage === "welcome" && <Welcome owner={owner} name={biz.name === UNKNOWN_BUSINESS.name ? "" : biz.name} health={health} />}
+        {stage === "tools" && <Tools owner={owner} name={biz.name === UNKNOWN_BUSINESS.name ? "" : biz.name} health={health} uses={state.uses} />}
+        {stage === "brand" && <Brand owner={owner} name={name} query={sp} />}
         {stage === "tasks" && <Tasks owner={owner} health={health} state={state} />}
         {stage === "first" && <FirstRun owner={owner} health={health} query={sp} />}
-        {stage === "brand" && <Brand owner={owner} name={name} query={sp} />}
       </main>
     </div>
   );
 }
 
-async function Welcome({ owner, name, health }: { owner: boolean; name: string; health: Awaited<ReturnType<typeof getHealth>> }) {
+/** Your tools: every tile that is built, its state and where its Connect goes; Shopify's key form; the snapshot once it's in. */
+async function Tools({ owner, name, health, uses }: { owner: boolean; name: string; health: Awaited<ReturnType<typeof getHealth>>; uses: string[] }) {
   const [{ tiles, shopify, connected }, site] = await Promise.all([toolsStep([], health), welcomeSite()]);
+  const marks = tileMarks();
+  const rows: ToolRow[] = tiles.filter((t) => t.state !== "coming").map((t) => ({
+    id: t.tile.id, name: t.tile.name, gives: t.tile.gives, mark: marks[t.tile.id] ?? null, who: t.who,
+    state: t.pick ? "pick" : t.state === "connected" ? "connected" : t.state === "paused" ? "paused" : "not",
+    href: setupConnectHref(t.tile, !!t.pick),
+  }));
   const shop = tiles.find((t) => t.tile.id === "shopify")!;
-  const on = connected.has("shopify");
   return (
-    <WelcomeForm name={name} site={site} connected={on} owner={owner} save={setupWelcome} shopMark={tileMarks(["shopify"]).shopify ?? null}
+    <ToolsForm name={name} site={site} tools={rows} uses={uses} owner={owner} save={setupTools} keep={setupUses}
       shopify={<WelcomeShopify t={shop} shopify={shopify} />}
-      snapshot={on && owner ? <AutoSnapshot take={setupSnapshot.bind(null, "shopify")} name="Shopify" /> : null} />
+      snapshot={connected.has("shopify") && owner ? <AutoSnapshot take={setupSnapshot.bind(null, "shopify")} name="Shopify" /> : null} />
   );
 }
 
@@ -105,17 +111,17 @@ async function Tasks({ owner, health, state }: { owner: boolean; health: Awaited
   const { groups, soon } = taskList(TASKS, DEPT_SHELLS, AGENT_PACKS, connected, connected.has("shopify") ? state.store : null);
   // picks installed on an earlier tap stay checked; otherwise the store's numbers pick
   const initial = state.picked.length ? state.picked.map((p) => p.task) : prechecked(groups);
-  return <TaskPicker groups={groups} soon={soon} initial={initial} store={connected.has("shopify") && !!state.store} owner={owner} marks={tileMarksByName(["Shopify", ...groups.flatMap((g) => g.rows.flatMap((r) => r.needs))])} pick={setupPickTasks} ask={setupAskTask} back={setupGo.bind(null, "welcome")} />;
+  return <TaskPicker groups={groups} soon={soon} initial={initial} store={connected.has("shopify") && !!state.store} owner={owner} marks={tileMarksByName(["Shopify", ...groups.flatMap((g) => g.rows.flatMap((r) => r.needs))])} pick={setupPickTasks} ask={setupAskTask} back={setupGo.bind(null, "brand")} />;
 }
 
 async function FirstRun({ owner, health, query }: { owner: boolean; health: Awaited<ReturnType<typeof getHealth>>; query: { claude?: string } }) {
   const [view, claude] = await Promise.all([jobFloor(health).then(firstJobView).catch(() => null), claudeState()]);
-  const desk = <ActionButton className="ob-btn wide" action={setupToBrand}>Next: your brand book</ActionButton>;
+  const desk = <ActionButton className="ob-btn wide" action={setupToCompany} follow>Go to your Company page</ActionButton>;
   if (!view) return <section className="wg-glass ob-welcome wg-enter"><h1 className="ob-h2">Your agents are set up.</h1>{desk}</section>;
 
   if (view.phase === "offer") {
     const rows = view.rows.map(runRow);
-    // nothing can run without a tool (brand book onboarding slice 1): say so, and move on to the brand book, which needs none
+    // nothing can run without a tool (brand book onboarding slice 1): say so, with each pick's Connect, and move on
     if (!rows.some((r) => r.ready)) return <WaitingRun rows={rows} owner={owner} />;
     // agents think with Claude: until the business has a working key or OPERATOR's Claude, the run waits on that choice
     const blocked = !controlsOn() ? <span className="ob-needs">Real runs are switched off for this OPERATOR. Whoever runs it turns them on.</span>
@@ -123,7 +129,7 @@ async function FirstRun({ owner, health, query }: { owner: boolean; health: Awai
     return (
       <>
         <FirstRunPicker rows={rows} initial={firstReady(view.rows)} owner={owner} blocked={blocked} run={startFirstJob} />
-        <div className="ob-later"><ActionButton className="ob-link" action={setupToBrand}>Skip this and go on to your brand book</ActionButton></div>
+        <div className="ob-later"><ActionButton className="ob-link" action={setupToCompany} follow>Skip this and go to your Company page</ActionButton></div>
       </>
     );
   }
@@ -165,7 +171,7 @@ async function FirstRun({ owner, health, query }: { owner: boolean; health: Awai
   );
 }
 
-/** First run when every pick waits on a tool (brand book onboarding slice 1): the picks with Connect, and Next: your brand book. */
+/** First run when every pick waits on a tool (brand book onboarding slice 1): the picks with Connect, then the Company page. */
 function WaitingRun({ rows, owner }: { rows: RunRow[]; owner: boolean }) {
   return (
     <div className="ob-tasks">
@@ -176,16 +182,15 @@ function WaitingRun({ rows, owner }: { rows: RunRow[]; owner: boolean }) {
       </section>
       <aside className="wg-glass ob-run" aria-label="Next">
         <div className="wg-eyebrow">Next</div>
-        <div className="ob-run-t">Your brand book needs no tool, and every agent uses it.</div>
-        <p className="ob-sum">Tell your agents who you are, who you serve and how you sound, so their first drafts sound like you.</p>
-        {owner ? <ActionButton className="ob-btn wide" action={setupToBrand}>Next: your brand book</ActionButton> : <span className="sub">An owner of this business finishes setup.</span>}
-        <div className="ob-later"><ActionButton className="ob-link" action={setupToCompany} follow>Skip setup and go to your Company page</ActionButton></div>
+        <div className="ob-run-t">Your Company page shows each agent and what it waits on.</div>
+        <p className="ob-sum">Approvals, runs and your brand book live there too.</p>
+        {owner ? <ActionButton className="ob-btn wide" action={setupToCompany} follow>Go to your Company page</ActionButton> : <span className="sub">An owner of this business finishes setup.</span>}
       </aside>
     </div>
   );
 }
 
-/** Brand book, setup's last step: one read of the book (to start where it left off) and the company seat's name. */
+/** Brand book, setup's second step: one read of the book (to start where it left off) and the company seat's name. */
 async function Brand({ owner, name, query }: { owner: boolean; name: string; query: { claude?: string } }) {
   const [book, org, claude] = await Promise.all([loadBook(), loadOrg().catch(() => null), claudeState()]);
   const seat = org ? companySeat(org) : null;
@@ -193,5 +198,5 @@ async function Brand({ owner, name, query }: { owner: boolean; name: string; que
   const next = walkNext(book.kept, book.drafts, null);
   // the interview thinks with Claude (slice 2): until the business has a working key or OPERATOR's Claude, Do it here waits on that choice
   const choice = !claudeReady(claude) ? <ClaudeChoice state={claude} picked={pickedChoice(claude, query.claude)} owner={owner} back="start" query={query} /> : null;
-  return <BrandStep name={name} seat={seatName} minutes={bookMinutes()} talks={talkRange()} firstTitle={next ? sectionOf(next).title : null} owner={owner} claude={choice} start={setupBrandStart} skip={setupToCompany} />;
+  return <BrandStep name={name} seat={seatName} minutes={bookMinutes()} firstTitle={next ? sectionOf(next).title : null} owner={owner} claude={choice} start={setupBrandStart} skip={setupBrandDone} />;
 }

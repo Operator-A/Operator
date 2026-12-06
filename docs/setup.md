@@ -1,37 +1,39 @@
 # First-run setup
 
 What a new business sees before it has a crew. Task-first onboarding (decided 2026-11-30, slice 3) replaced the
-interview with the Chief of Staff: a founder picks the chores to hand off from a short list, each pick becomes one
-agent in its department, and one of them runs right away. The Company page sends a business to `/start` until setup
-is done. One step is on screen at a time:
+interview with the Chief of Staff; tools-first onboarding (decided 2026-12-06, slice 1) put the tools a founder already
+uses and the brand book before the task list, so both can build on them. The Company page sends a business to `/start`
+until setup is done. One step is on screen at a time:
 
-1. **Welcome.** The business's name and website, then **Connect Shopify** or **Skip for now**.
-2. **Pick your tasks.** The task list (`docs/tasks.md`) grouped by department, with the store's numbers beside the
-   tasks they point to, a Coming soon row and **Your crew so far**. **Set up N agents** installs each pick.
-3. **First run.** The founder picks one agent that can run with what's connected. It approves its playbook, goes on
-   duty and runs now, free during setup. Then **Next: your brand book**. When every pick waits on a tool (nothing
-   connected), First run says so, lists each with its Connect button, and **Next: your brand book** is the main button
-   (brand book onboarding slice 1, decided 2026-12-03: setup used to dead-end here).
-4. **Brand book.** Why it matters (every agent reads it before it writes) and how long it takes, worked out in code
-   from the sections' questions (`core/brand-onboarding-rules.ts`). The founder picks **Do it here** (the interview on
+1. **Your tools.** "Which of these do you use?" The business's name and website, then every tool that is built
+   (`TOOL_TILES`), each with its mark. The founder ticks the ones they use; a ticked tool shows its Connect. Next (or
+   **I'll connect my tools later**) saves and goes on.
+2. **Brand book.** Why first: the brand book gives OPERATOR a real understanding of the business and every agent more
+   context, so do it before picking tasks. About how long it takes, worked out in code from the sections' questions
+   (`core/brand-onboarding-rules.ts`), and what it covers. The founder picks **Do it here** (the interview on
    OPERATOR, free while setup is open, after the Claude choice when the business has no Claude yet) or **Use your own
    AI** (the whole-section prompt to copy, and a box to paste the answer back), then Start (`setupBrandStart`), which
-   opens the walk (`/brand/walk`) for that way and keeps setup open until **Finish later** or the last section's Keep
-   and continue. **Skip for now** ends setup and goes to the Company page.
+   opens the walk (`/brand/walk`) for that way. **Skip for now**, the walk's **Finish later** and the last section's
+   Keep and continue all call `setupBrandDone`, which goes on to Pick your tasks.
    Either way the Company page's Overview shows **Finish your brand book** until the five interview sections are kept
    (`brandDue`; How you look stays optional). It can't be dismissed. See docs/brand-book.md.
+3. **Pick your tasks.** The task list (`docs/tasks.md`) grouped by department, with the store's numbers beside the
+   tasks they point to, a Coming soon row and **Your crew so far**. **Set up N agents** installs each pick.
+4. **First run.** The founder picks one agent that can run with what's connected. It approves its playbook, goes on
+   duty and runs now, free during setup. Then **Go to your Company page**. When every pick waits on a tool, First run
+   says so, lists each with its Connect button, and **Go to your Company page** is the main button.
 
 ## The steps
 
-The step is `stage` in the `setup` row of `policies` (`STAGES` in `core/setup-rules.ts`: welcome, tasks, first, brand).
-`readStage` opens on Welcome when the stored one is missing or not on the list, so a business saved mid-interview
-(the old `business` and `company` steps) starts again on Welcome. `shownStage` shows First run only once the picks are
-installed (`wrapUp`), and never before; Brand book once First run's Next set the step to `brand` (`setupToBrand`,
-approvers, only while `wrapUp`). Back calls `setupGo` (the owner; First run and Brand book are never steps to jump to). The page
-shows the saved step, so a refresh, a tool's sign-in or Stripe Checkout comes back to the same place: their return
-address is plain `/start`.
+The step is `stage` in the `setup` row of `policies` (`STAGES` in `core/setup-rules.ts`: tools, brand, tasks, first).
+`readStage` opens on Your tools when the stored one is missing or not on the list, so a business saved on the old
+Welcome or mid-interview (the old `business` and `company` steps) starts again on Your tools. `shownStage` shows First
+run only once the picks are installed (`wrapUp`), and never before. Back calls `setupGo` (the owner; First run is never
+a step to jump to; going to Brand book installs the Chief of Staff first, `ensureAvery`, so someone holds the company
+seat to interview the founder). The page shows the saved step, so a refresh, a tool's sign-in or Stripe Checkout comes
+back to the same place: their return address is plain `/start`.
 
-The look follows the approved mockup: white glass over soft light that drifts as the steps change (`.wg` and `.ob-*`
+The look follows the approved mockups: white glass over soft light that drifts as the steps change (`.wg` and `.ob-*`
 in `app/globals.css`), always light whatever the Control Room's theme, a step list and progress line at the top (on a
 phone, an "N of 4" pill), and a sticky bar on a phone. Reduced motion turns the movement off.
 
@@ -40,18 +42,28 @@ phone, an "N of 4" pill), and a sticky bar on a phone. Reduced motion turns the 
 `needsSetup` says yes only for a business that has not finished setup, has no departments and no agents but the Chief
 of Staff. A business with a crew, or an agent the owner built, never goes. `settingUp()` also keeps a business on
 `/start` when it picked tasks but setup isn't done, so a pick refused part way through can be tried again. `/start`
-stays open while `wrapUp` is true (First run and Brand book), then sends the founder to the Company page.
+stays open while `wrapUp` is true (First run), then sends the founder to the Company page.
 
-## Welcome
+## Your tools
 
-`setupWelcome` (owner, audited as `setup_welcome`): the name (`cleanName`, one line, at most 80 characters) is saved
-as the business's name; the website (`cleanSite`, optional, a bare host and path) is kept as one fact starting
-"Website: ", replaced when it changes. It is never fetched. The browser's time zone is saved when the business has
-none (an owner changes it on Settings).
+`setupTools` (owner, audited as `setup_tools`): the name (`cleanName`, one line, at most 80 characters) is saved as the
+business's name; the website (`cleanSite`, optional, a bare host and path) is kept as one fact starting "Website: ",
+replaced when it changes. It is never fetched. The ticked tools are kept in the setup row (`uses`, `readUses`: known
+tiles only, in tile order). The browser's time zone is saved when the business has none (an owner changes it on
+Settings). Then the Chief of Staff goes in (`ensureAvery`) and the step moves to Brand book.
 
-**Connect Shopify** opens the Shopify panel in place (`WelcomeShopify`): the steps, what each permission is for, and
-the store's address and key. Once connected, the snapshot runs once (`AutoSnapshot` calls `setupSnapshot`) and the
-button reads **Pick your tasks**. **Skip for now** goes on with nothing connected.
+A connected tool is always ticked and shows **Connected** (and who, when code can tell). A ticked one that isn't shows
+its Connect (`setupConnectHref` in `core/tools-step-rules.ts`):
+
+- **Shopify** opens its panel under the grid (`WelcomeShopify`): the steps, what each permission is for, and the
+  store's address and key. Once connected, the snapshot runs once (`AutoSnapshot` calls `setupSnapshot`).
+- **A sign-in** (OAuth, Google, Meta, Intuit, Square, GitHub) goes to `/connections/<id>/connect?from=start` and comes
+  back to `/start`. Before leaving, `setupUses` saves the ticks, so they are still there on the way back.
+- **A key** (Stripe, Mailchimp, HubSpot, WooCommerce) and Google Analytics' property pick go to that connection on
+  Connections, where the key form is.
+
+A paused tool shows **Reconnect**. "Use something that isn't here?" goes to Connections, where a connection can be
+asked for.
 
 ### The snapshot
 
@@ -127,10 +139,13 @@ from Shopify data (`docs/product-facts.md`).
 - `core/setup-rules.ts`, `core/start-rules.ts` (pure, `npm run check:setup`)
 - `core/first-job-rules.ts` (pure, `npm run check:first-job`), `dashboard/firstJob.ts`, `startFirstJob` in
   `dashboard/actions.ts`, `dashboard/components/firstJob.tsx` (the Company page's card)
-- `core/setup.ts` (state, Welcome, picks, the snapshot), `dashboard/setupActions.ts` (each checks the role first)
+- `core/setup.ts` (state, Your tools, picks, the snapshot), `dashboard/setupActions.ts` (each checks the role first)
 - `core/snapshot-rules.ts`, `core/tools-step-rules.ts` (pure, `npm run check:tools-step`), `dashboard/toolsStep.ts`
-- `app/start/page.tsx`, `dashboard/components/setup.tsx` (Welcome, the picker, First run),
+- `app/start/page.tsx`, `dashboard/components/setup.tsx` (Your tools, the picker, First run), `dashboard/components/brandStep.tsx`,
   `dashboard/components/welcomeShopify.tsx`
+
+**What tools-first onboarding replaced (2026-12-06).** Welcome and its Shopify-only Connect, the brand book as the last
+step after First run (`setupToBrand`), and First run's "your brand book needs no tool" panel.
 
 **What it replaced (slice 3).** The interview with the Chief of Staff on a thinking model and its facts panel, tools
 asked inside the interview, Avery designing departments (`core/design-rules.ts`), the company reveal and its chart,
@@ -146,7 +161,7 @@ every screen and reply says so in app words. The env var's name stays in docs, c
 ## The business's own time zone (card 187)
 
 Each business keeps a time zone (`timeZone` in its business settings, an IANA name checked by `validTz` in
-`core/time.ts`). Welcome saves the browser's zone while none is set; an owner changes it any time on Settings. A
+`core/time.ts`). Your tools saves the browser's zone while none is set; an owner changes it any time on Settings. A
 business that never set one uses `DEFAULT_TZ` (Central). `orgTz()` in `core/tz.ts` reads it for the current business.
 It decides every time on screen, chain start times, today's email cap and this month's spend, calendar days for
 goals, plans and the books, and the date an agent is told. Daily agent budgets (`withRun`) still reset at midnight

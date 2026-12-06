@@ -13,12 +13,6 @@ export const minutesFor = (id: SectionId): number => Math.max(3, sectionOf(id).q
 /** About how long the whole book takes, rounded to 5 minutes. */
 export const bookMinutes = (): number => Math.round(TALK_SECTIONS.reduce((t, id) => t + minutesFor(id), 0) / 5) * 5;
 
-/** The shortest and longest talk, for "5 short talks, 4 to 9 minutes each". */
-export function talkRange(): { n: number; min: number; max: number } {
-  const ms = TALK_SECTIONS.map(minutesFor);
-  return { n: TALK_SECTIONS.length, min: Math.min(...ms), max: Math.max(...ms) };
-}
-
 /** The two ways to build the book in setup: the interview on OPERATOR, or the founder's own AI with a copied prompt. */
 export const BRAND_WAYS = ["here", "own"] as const;
 export type BrandWay = (typeof BRAND_WAYS)[number];

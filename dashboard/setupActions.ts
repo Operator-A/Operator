@@ -2,8 +2,8 @@
 // First-run setup actions (docs/setup.md, task-first onboarding slice 3). Each checks the login and role again.
 // None makes a model call; the first run itself starts with startFirstJob (dashboard/actions.ts).
 import { revalidatePath } from "next/cache";
-import { endWrapUp, inSetup, pickTasks, settingUp, planCategory, saveWelcome, setStage, setupState, takeSnapshot } from "@/core/setup";
-import { cleanName, cleanSite, isStage } from "@/core/setup-rules";
+import { endWrapUp, ensureAvery, inSetup, pickTasks, settingUp, planCategory, saveNameSite, saveUses, setStage, setupState, takeSnapshot } from "@/core/setup";
+import { brandStepOpen, cleanName, cleanSite, isStage, readUses } from "@/core/setup-rules";
 import { readPicks, taskList } from "@/core/start-rules";
 import { AGENT_PACKS } from "@/core/packs";
 import { DEPT_SHELLS, TASKS, taskById } from "@/core/tasks";
@@ -26,22 +26,27 @@ const fail = (e: unknown): ActionResult => ({ ok: false, text: e instanceof Erro
 const done = (text: string): ActionResult => { revalidatePath("/start"); return { ok: true, text }; };
 const NOT_IN_SETUP = "Setup is finished for this business.";
 
-/** A move between steps: Skip for now on Welcome, Back on Pick your tasks. Only a step on the list, never First run (picks install it). */
+/**
+ * A move between steps: Back on Brand book and on Pick your tasks. Only a step on the list, never First run (picks
+ * install it). The Brand book needs the company seat to interview the founder, so Avery goes in first.
+ */
 export async function setupGo(stage: string): Promise<ActionResult> {
   const { no } = await asRole("owner"); if (no) return no;
-  if (!isStage(stage) || stage === "first" || stage === "brand") return { ok: false, text: "Unknown step." };
+  if (!isStage(stage) || stage === "first") return { ok: false, text: "Unknown step." };
   try {
     if (!(await inSetup())) return { ok: false, text: NOT_IN_SETUP };
+    if (stage === "brand") await ensureAvery();
     await setStage(stage);
     return done("");
   } catch (e) { return fail(e); }
 }
 
 /**
- * Welcome: the business name and website (no model call, never fetched), and the browser's time zone while the
- * business has none. Then Pick your tasks.
+ * Your tools' Next (decided 2026-12-06): the business name and website (no model call, never fetched), the tools
+ * ticked, and the browser's time zone while the business has none. Then the Brand book, with Avery in the company
+ * seat to interview the founder.
  */
-export async function setupWelcome(name: string, site: string, tz: string): Promise<ActionResult> {
+export async function setupTools(name: string, site: string, tz: string, uses: string[]): Promise<ActionResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
   const n = cleanName(name);
   if (typeof n === "object") return { ok: false, text: n.problem };
@@ -49,17 +54,30 @@ export async function setupWelcome(name: string, site: string, tz: string): Prom
   if (w && typeof w === "object") return { ok: false, text: w.problem };
   try {
     if (!(await inSetup())) return { ok: false, text: NOT_IN_SETUP };
-    await saveWelcome(n, w);
+    await saveNameSite(n, w);
+    const ticked = readUses(uses);
+    await saveUses(ticked);
     const zone = validTz(String(tz ?? ""));
     if (zone && !(await settings()).timeZone) await saveSettingsFields({ timeZone: zone }, ["timeZone"], () => 64);
-    await audit(me, "setup_welcome", null, { site: !!w, time_zone: zone ?? null });
-    await setStage("tasks");
+    await audit(me, "setup_tools", null, { site: !!w, uses: ticked.join(","), time_zone: zone ?? null });
+    await ensureAvery();
+    await setStage("brand");
     return done("");
   } catch (e) { return fail(e); }
 }
 
+/** The tools ticked on Your tools, saved before a Connect leaves /start for a sign-in, so the ticks are there when it comes back. */
+export async function setupUses(uses: string[]): Promise<ActionResult> {
+  const { no } = await asRole("owner"); if (no) return no;
+  try {
+    if (!(await inSetup())) return { ok: false, text: NOT_IN_SETUP };
+    await saveUses(readUses(uses));
+    return { ok: true, text: "" };
+  } catch (e) { return fail(e); }
+}
+
 /**
- * Connect Shopify (slice A, docs/shopify-connect.md), on Welcome and on Connections: the store, a Dev Dashboard
+ * Connect Shopify (slice A, docs/shopify-connect.md), on Your tools and on Connections: the store, a Dev Dashboard
  * app's client id and secret together (or a legacy shpat_ token). The store and client id are saved first
  * because the secret is traded for a token at that store with that id; if Shopify refuses the key, or it opens
  * another store or carries a write scope the profile doesn't name, both go back to what they were and nothing
@@ -85,7 +103,7 @@ export async function setupShopifyConnect(store: string, clientId: string, secre
   } catch (e) { return fail(e); }
 }
 
-/** Once Shopify is connected on Welcome, code reads its counts (no model call): facts for agents and the hints on the list. */
+/** Once Shopify is connected on Your tools, code reads its counts (no model call): facts for agents and the hints on the list. */
 export async function setupSnapshot(tile: string): Promise<ActionResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
   if (!hasSnapshot(tile)) return { ok: false, text: "That tool has no snapshot." };
@@ -139,24 +157,10 @@ export async function setupPlanClear(cat: string): Promise<ActionResult> {
   } catch (e) { return fail(e); }
 }
 
-/** Go to your Company page: ends First run. Changes nothing else. */
-/**
- * First run's Next: your brand book (brand book onboarding slice 1, decided 2026-12-03): setup's last step, while the
- * picks are installed and /start still shows First run.
- */
-export async function setupToBrand(): Promise<ActionResult> {
-  const { no } = await asRole("approver"); if (no) return no;
-  try {
-    if (!(await setupState()).wrapUp) return { ok: false, text: NOT_IN_SETUP };
-    await setStage("brand");
-    return done("");
-  } catch (e) { return fail(e); }
-}
-
 /**
  * The brand book step's Start (brand book onboarding slices 1 to 3): opens the walk at the next open section, with the
- * interview (here) or the whole prompt to copy (own), and keeps setup open, so the interview stays free until Finish
- * later or the walk's last keep. With nothing left to do, it goes to Company > Brand.
+ * interview (here) or the whole prompt to copy (own). Setup stays open, so the interview stays free; Finish later or
+ * the walk's last keep goes on to Pick your tasks. With nothing left to do, it goes straight there.
  */
 export async function setupBrandStart(way: string): Promise<ActionResult & { href?: string }> {
   const { no } = await asRole("approver"); if (no) return no;
@@ -164,9 +168,27 @@ export async function setupBrandStart(way: string): Promise<ActionResult & { hre
   try {
     const book = await loadBook();
     const next = walkNext(book.kept, book.drafts, null);
-    return { ok: true, href: next ? brandWalkHref(next, way) : companyHref("brand"), text: "" };
+    if (next) return { ok: true, href: brandWalkHref(next, way), text: "" };
+    return await setupBrandDone();
   } catch (e) { return fail(e); }
 }
+
+/**
+ * The brand book is done for now (decided 2026-12-06): Skip for now on the step, and the walk's Finish later and last
+ * keep while setup's Brand book step is open. Setup goes on to Pick your tasks; outside that step it changes nothing.
+ */
+export async function setupBrandDone(): Promise<ActionResult & { href?: string }> {
+  const { no } = await asRole("approver"); if (no) return no;
+  try {
+    const st = await setupState();
+    if (!brandStepOpen(st)) return { ok: true, href: st.done ? companyHref("brand") : "/start", text: "" };
+    await setStage("tasks");
+    revalidatePath("/start");
+    return { ok: true, href: "/start", text: "" };
+  } catch (e) { return fail(e); }
+}
+
+/** Go to your Company page: ends First run. Changes nothing else. */
 
 export async function setupToCompany(): Promise<ActionResult & { href?: string }> {
   const { no } = await asRole("approver"); if (no) return no;

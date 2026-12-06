@@ -1,7 +1,8 @@
 import "server-only";
-// First-run setup (docs/setup.md, task-first onboarding decided 2026-11-30): Welcome, Pick your tasks, First run.
-// The step, the picks and the store's counts live in the setup row of policies. Welcome saves the business name
-// and website (no model call); connecting Shopify takes a snapshot, counted in code. Pick your tasks installs each
+// First-run setup (docs/setup.md, task-first onboarding decided 2026-11-30, reordered 2026-12-06): Your tools, Brand
+// book, Pick your tasks, First run. The step, the ticked tools, the picks and the store's counts live in the setup row
+// of policies. Your tools saves the business name and website (no model call) and the tools ticked; connecting
+// Shopify takes a snapshot, counted in code. Pick your tasks installs each
 // pick through installTask (core/pack-install.ts): its department if missing, a seat, then its one agent, off duty
 // with no action granted. Nothing here sends, pays or posts; the first run itself starts in dashboard/actions.ts.
 import { db } from "@/core/db";
@@ -14,7 +15,7 @@ import { SNAPSHOT_DAYS, bankFacts, capSnapshot, emailFacts, siteFacts, snapshotP
 import { keepChat } from "@/core/avery-chat";
 import {
   MAX_FACTS, NO_SETUP, SETUP_AGENT, SETUP_HANDOFF, SETUP_TEMPLATE, SITE_PREFIX,
-  cleanFact, freeSetupOpen, isStage, needsSetup, readPicked, readSetupState,
+  cleanFact, freeSetupOpen, isStage, needsSetup, readPicked, readSetupState, readUses,
   type Picked, type SetupState, type Stage, type StoreNumbers,
 } from "@/core/setup-rules";
 
@@ -45,7 +46,7 @@ export async function settingUp(): Promise<boolean> {
   return (!s.done && s.picked.length > 0) || inSetup();
 }
 
-/** Whether runs still count as setup for the free allowance (ee/credits.ts): Welcome and Pick your tasks, and First run. */
+/** Whether runs still count as setup for the free allowance (ee/credits.ts): every step before the picks install, and First run. */
 export async function setupFreeOpen(): Promise<boolean> {
   const s = await setupState();
   if (!s.done) return inSetup();
@@ -58,11 +59,16 @@ export async function setStage(stage: Stage): Promise<void> {
   await saveSetupState({ ...(await setupState()), stage });
 }
 
+/** The tools ticked on Your tools, kept so a sign-in's way back (and the task list later) still knows them. */
+export async function saveUses(ids: readonly string[]): Promise<void> {
+  await saveSetupState({ ...(await setupState()), uses: readUses(ids) });
+}
+
 /**
- * Welcome: the business name goes on the org (Settings can change it), the website is kept as one fact agents read,
- * replacing the last one. Never fetched. Then Pick your tasks.
+ * Your tools: the business name goes on the org (Settings can change it), the website is kept as one fact agents read,
+ * replacing the last one. Never fetched. Then the Brand book.
  */
-export async function saveWelcome(name: string, site: string | null): Promise<void> {
+export async function saveNameSite(name: string, site: string | null): Promise<void> {
   const b = await loadBusiness();
   await saveBusiness({ name, about: b.about ?? "", ownerName: b.ownerName ?? "" });
   const old = await db().from("business_facts").select("id, text").eq("source", "owner");
@@ -75,7 +81,7 @@ export async function saveWelcome(name: string, site: string | null): Promise<vo
   await forgetBusiness();
 }
 
-/** The website Welcome saved, for its field, or "" when none. */
+/** The website Your tools saved, for its field, or "" when none. */
 export async function welcomeSite(): Promise<string> {
   const { data, error } = await db().from("business_facts").select("text").eq("source", "owner").like("text", `${SITE_PREFIX}%`).limit(1);
   return error ? "" : String(data?.[0]?.text ?? "").slice(SITE_PREFIX.length);
