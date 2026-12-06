@@ -1,7 +1,7 @@
 "use client";
-// Setup's Brand book step (docs/setup.md, brand book onboarding slice 1, decided 2026-12-03), ported from the approved
-// mockup's "Brand book: intro and pick how": why it matters and how long it takes (worked out in code), two ways to
-// build it, Start and Skip for now. Do it here is free while setup is open and, with no Claude yet, waits on the Claude
+// Setup's Brand book step (docs/setup.md, brand book onboarding slice 1, decided 2026-12-03; moved before Pick your tasks
+// with its why first, decided 2026-12-06), ported from the approved mockup's "Brand book: why, then how": why it matters
+// and how long it takes (worked out in code), what it covers, two ways to build it, Start and Skip for now (on to tasks). Do it here is free while setup is open and, with no Claude yet, waits on the Claude
 // choice (slice 2). The pick stays in the browser; Start and Skip each call one server action that returns where to go
 // (never a second render from the browser, docs/speed.md).
 import { useState, useTransition, type ReactNode } from "react";
@@ -12,8 +12,8 @@ import { Toast } from "./client";
 
 type Go = ActionResult & { href?: string };
 
-export function BrandStep({ name, seat, minutes, talks, firstTitle, owner, claude, start, skip }: {
-  name: string; seat: string | null; minutes: number; talks: { n: number; min: number; max: number }; firstTitle: string | null; owner: boolean;
+export function BrandStep({ name, seat, minutes, firstTitle, owner, claude, start, skip }: {
+  name: string; seat: string | null; minutes: number; firstTitle: string | null; owner: boolean;
   /** The Claude choice (slice 2), when the business has no Claude yet: Do it here waits on it. */
   claude: ReactNode;
   start: (way: BrandWay) => Promise<Go>; skip: () => Promise<Go>;
@@ -31,14 +31,14 @@ export function BrandStep({ name, seat, minutes, talks, firstTitle, owner, claud
   return (
     <section className="bs wg-enter">
       <div className="bs-head">
-        <div className="wg-eyebrow">Last step · about {minutes} minutes</div>
-        <h1 className="ob-h1">Now tell your agents who {name} is.</h1>
-        <p className="ob-lede">Your brand book is what every agent reads before it writes anything: why you exist, who you serve, your story in a line, how you sound and what you talk about. With it, a product description or an email draft sounds like you and speaks to your customers. Without it, agents guess.</p>
+        <div className="wg-eyebrow">Brand book · about {minutes} minutes</div>
+        <h1 className="ob-h1">Help OPERATOR understand {name}.</h1>
+        <p className="ob-lede">Your brand book gives OPERATOR a real understanding of your business, and gives every agent more context before it writes. Do it before you pick tasks, so your agents’ very first drafts sound like you.</p>
       </div>
-      <div className="bs-facts">
-        <span>{talks.n} short talks, {talks.min} to {talks.max} minutes each</span>
-        <span>Plus a minute for colors and fonts</span>
-        <span>Stop after any one: what you keep is saved</span>
+      <div className="bs-covers">
+        <div><b>Who you are</b><span>Why you exist and your story in a line</span></div>
+        <div><b>Who you serve</b><span>The customers you write for</span></div>
+        <div><b>How you sound</b><span>Your voice and what you talk about</span></div>
       </div>
       <div className="bs-ways">
         <button type="button" className={`bs-way${way === "here" ? " on" : ""}`} aria-pressed={way === "here"} onClick={() => setWay("here")} disabled={busy}>
@@ -55,7 +55,7 @@ export function BrandStep({ name, seat, minutes, talks, firstTitle, owner, claud
         {owner
           ? <button type="button" className="ob-btn wide" disabled={busy || (way === "here" && !!claude)} onClick={() => go(() => start(way))}>{busy ? "Opening…" : firstTitle ? `Start with ${firstTitle}` : "Open your brand book"}</button>
           : <span className="ob-sub">An owner of this business keeps each section. You can still start it from Company › Brand.</span>}
-        <button type="button" className="ob-link" disabled={busy} onClick={() => go(skip)}>Skip for now. It waits on your Company page.</button>
+        <button type="button" className="ob-link" disabled={busy} onClick={() => go(skip)}>Skip for now and pick your tasks</button>
       </div>
       <Toast t={t} onDone={() => setT(null)} />
     </section>

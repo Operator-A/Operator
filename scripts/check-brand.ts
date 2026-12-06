@@ -24,7 +24,7 @@ import {
   MAX_REPLY, railOf, readDraft, readPasted, readStep, splitNotice, stepOf, storyChoices, withLine,
 } from "../core/brand-interview-rules";
 
-import { BRAND_WAYS, TALK_SECTIONS, bookMinutes, brandDue, brandWalkHref, dueLine, isBrandWay, minutesFor, startFor, talkRange, walkNext, walkSteps } from "../core/brand-onboarding-rules";
+import { BRAND_WAYS, TALK_SECTIONS, bookMinutes, brandDue, brandWalkHref, dueLine, isBrandWay, minutesFor, startFor, walkNext, walkSteps } from "../core/brand-onboarding-rules";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
@@ -317,8 +317,6 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   assert.equal(bookMinutes() % 5, 0, "the whole book rounds to 5 minutes");
   const total = TALK_SECTIONS.reduce((t, id) => t + minutesFor(id), 0);
   assert.ok(Math.abs(bookMinutes() - total) <= 2.5, "and stays close to the sum");
-  const r = talkRange();
-  assert.equal(r.n, 5); assert.ok(r.min <= r.max && r.min >= 3);
   assert.deepEqual([...BRAND_WAYS], ["here", "own"]);
   assert.ok(isBrandWay("own") && !isBrandWay("chat") && !isBrandWay(undefined));
   assert.equal(startFor("why", "here"), "/brand/walk/why", "Do it here opens the walk");
@@ -436,14 +434,15 @@ assert.match(read("docs/brand-book.md"), /brand card/);
 
   // the wiring: setup's Start keeps setup open for the walk (free) and ends it for own AI; Keep and continue moves on
   const acts = read("dashboard/setupActions.ts");
-  assert.doesNotMatch(acts.slice(acts.indexOf("export async function setupBrandStart"), acts.indexOf("export async function setupToCompany")), /endWrapUp/, "Start keeps setup open, either way");
+  assert.doesNotMatch(acts.slice(acts.indexOf("export async function setupBrandStart"), acts.indexOf("export async function setupToCompany")), /endWrapUp/, "Start, Skip and Finish later keep setup open (on to Pick your tasks)");
   assert.match(acts, /brandWalkHref\(next, way\)/, "Start opens the walk at the first open section, for its way");
   const walk = read("app/(room)/brand/walk/[section]/page.tsx");
   assert.match(walk, /const \[me, biz, org, rows, versions, history, setup, claude\] = await Promise\.all\(/, "the walk reads in one round");
   assert.match(walk, /walkNext\(kept, drafts, id\)/, "Keep and continue goes to the next open section");
-  assert.match(walk, /inSetup && approver && !next \? setupToCompany : undefined/, "the walk's last keep in setup ends setup");
+  assert.match(walk, /const inSetup = brandStepOpen\(setup\)/, "the walk is in setup while setup's Brand book step is open");
+  assert.match(walk, /inSetup && owner && !next \? setupBrandDone : undefined/, "the walk's last keep in setup goes on to Pick your tasks (the owner moves setup on)");
   assert.match(walk, /<WalkKeep /, "the rail's Keep and continue");
-  assert.match(walk, /setupToCompany\} follow>Finish later/, "Finish later in setup ends setup");
+  assert.match(walk, /setupBrandDone\} follow>Finish later/, "Finish later in setup goes on to Pick your tasks");
   const keep = read("dashboard/components/brandWalk.tsx");
   assert.match(keep, /await keepBrand\(draftId\)/, "the keep goes through keepBrand (owner only, checked on the server)");
   for (const f of ["dashboard/components/brandWalk.tsx", "dashboard/components/brandInterview.tsx", "app/(room)/brand/walk/[section]/page.tsx"]) assert.doesNotMatch(read(f), /router\.refresh/, `${f}: no second render`);

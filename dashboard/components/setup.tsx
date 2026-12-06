@@ -1,9 +1,10 @@
 "use client";
 // First-run setup's client parts (docs/setup.md, task-first onboarding slice 3), ported from the approved mockup
-// (Welcome, Pick your tasks, First run): the Welcome form, the task picker with Your crew so far, and First run's
+// (Your tools, Pick your tasks, First run): the tools to tick and connect, the task picker with Your crew so far, and First run's
 // pick. Picking runs in the browser; each button calls one server action, which revalidates /start (never a
 // second render from the browser, docs/speed.md).
 import type { MarkData } from "@/core/connection-marks";
+import Link from "next/link";
 import { Mark } from "./mark";
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { ActionResult } from "@/dashboard/actions";
@@ -14,60 +15,90 @@ const Check = ({ size = 14, color = "#fff", w = 3 }: { size?: number; color?: st
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={w} aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
 );
 
+/** One tool on Your tools, as the server worked it out: its mark, whether it's connected, and where its Connect goes. */
+export interface ToolRow {
+  id: string; name: string; gives: string; mark: MarkData | null;
+  /** pick: Google Analytics signed in but no property picked yet. */
+  state: "connected" | "paused" | "pick" | "not";
+  who: string | null;
+  /** Where Connect goes: a sign-in that comes back to /start, or the key form on Connections. Null for Shopify's panel here. */
+  href: string | null;
+}
+
 /**
- * Welcome: the business name and website, then Connect Shopify (its steps open in the card) or Skip for now. Both
- * ways save the two fields and go on; once Shopify is connected the button says so.
+ * Your tools (decided 2026-12-06), ported from the approved mockup: the business name and website, then every tool to
+ * tick, each ticked one with its Connect. Shopify's key form opens under the grid; every other Connect saves the ticks
+ * first, then goes to its sign-in, which comes back here. Next and I'll connect later both save and go on.
  */
-export function WelcomeForm({ name, site, connected, shopify, snapshot, owner, save, shopMark = null }: {
-  name: string; site: string; connected: boolean; shopify: React.ReactNode; snapshot: React.ReactNode; owner: boolean;
-  /** Shopify's mark, from the server (connection icons slice 3). */
-  shopMark?: MarkData | null;
-  save: (name: string, site: string, tz: string) => Promise<ActionResult>;
+export function ToolsForm({ name, site, tools, uses, owner, shopify, snapshot, save, keep }: {
+  name: string; site: string; tools: ToolRow[]; uses: string[]; owner: boolean;
+  /** Shopify's steps and key form, drawn by the server. */
+  shopify: React.ReactNode;
+  /** The snapshot once Shopify is connected. */
+  snapshot: React.ReactNode;
+  save: (name: string, site: string, tz: string, uses: string[]) => Promise<ActionResult>;
+  keep: (uses: string[]) => Promise<ActionResult>;
 }) {
   const [n, setN] = useState(name), [w, setW] = useState(site);
-  const [open, setOpen] = useState(false);
+  const [on, setOn] = useState<string[]>(() => tools.filter((t) => t.state === "connected" || t.state === "paused" || uses.includes(t.id)).map((t) => t.id));
+  const [shop, setShop] = useState(false);
   const [t, setT] = useState<ActionResult | null>(null);
   const [busy, start] = useTransition();
+  const [going, setGoing] = useState<string | null>(null);
+  const connected = tools.filter((x) => x.state === "connected").length;
+  const toggle = (id: string) => setOn((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));
   const go = () => start(async () => {
     const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ""; } })();
-    const r = await save(n, w, tz);
+    const r = await save(n, w, tz, on);
     if (!r.ok) setT(r); else window.scrollTo({ top: 0 });
   });
+  const connect = (x: ToolRow) => {
+    if (!x.href) { setShop((o) => !o); return; }
+    const href = x.href;
+    setGoing(x.id);
+    start(async () => {
+      const r = await keep(on);
+      if (!r.ok) { setGoing(null); setT(r); return; }
+      window.location.assign(href);
+    });
+  };
+  const verb = (x: ToolRow) => (x.state === "paused" ? `Reconnect ${x.name}` : x.state === "pick" ? "Pick a property" : `Connect ${x.name}`);
   return (
-    <section className="wg-glass ob-welcome wg-enter" aria-labelledby="welcome-h">
-      <div className="wg-eyebrow">Welcome</div>
-      <h1 id="welcome-h" className="ob-h1">Hand your store&apos;s chores to agents.</h1>
-      <p className="ob-lede">Pick the jobs you do every week. Each one becomes an agent that does it for you, and nothing goes out to a customer until you approve it.</p>
-      <div className="ob-three">
-        <div><b>1. Pick chores</b><span>From a list of common store jobs</span></div>
-        <div><b>2. See one run</b><span>On your real store, in minutes</span></div>
-        <div><b>3. You approve</b><span>Every refund, email and change</span></div>
+    <section className="ob-tl wg-enter" aria-labelledby="tools-h">
+      <div className="ob-tl-head">
+        <h1 id="tools-h" className="ob-h2">Which of these do you use?</h1>
+        <p className="ob-sub">Tick the tools you already run your business on and connect them. Your agents read them, and your task list is built from them.</p>
       </div>
-      <div className="ob-fields">
-        <label>Business name<input className="ob-in" value={n} maxLength={80} onChange={(e) => setN(e.target.value)} autoComplete="organization" /></label>
-        <label>Website<input className="ob-in" value={w} maxLength={200} onChange={(e) => setW(e.target.value)} placeholder="your-store.com" inputMode="url" autoComplete="url" /></label>
+      <div className="ob-fields ob-tl-fields">
+        <label>Business name<input className="ob-in" value={n} maxLength={80} onChange={(e) => setN(e.target.value)} autoComplete="organization" disabled={!owner} /></label>
+        <label>Website (optional)<input className="ob-in" value={w} maxLength={200} onChange={(e) => setW(e.target.value)} placeholder="your-store.com" inputMode="url" autoComplete="url" disabled={!owner} /></label>
       </div>
-      {connected ? (
-        <div className="stack" style={{ gap: 10 }}>
-          <span className="ob-ok">{shopMark ? <Mark m={shopMark} size="s" /> : <Check color="currentColor" w={2.4} />}Shopify connected.</span>
-          {snapshot}
-        </div>
-      ) : open ? <div className="ob-connect">{shopify}</div> : null}
-      {owner ? (
-        <div className="ob-go">
-          {connected ? (
-            <button type="button" className="ob-btn" disabled={busy} onClick={go}>{busy ? "Saving…" : "Pick your tasks"}</button>
-          ) : (
-            <>
-              <button type="button" className="ob-btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-                {shopMark && <span className="btn-mk"><Mark m={shopMark} size="s" /></span>}Connect Shopify
+      <div className="ob-tl-grid">
+        {tools.map((x) => {
+          const ticked = on.includes(x.id), isOn = x.state === "connected";
+          return (
+            <div key={x.id} className={`ob-tl-tile${ticked ? " on" : ""}`}>
+              <button type="button" className="ob-tl-pick" aria-pressed={ticked} disabled={!owner || isOn || busy} onClick={() => toggle(x.id)}>
+                <span className="ob-tl-box" aria-hidden="true">{ticked && <Check size={12} />}</span>
+                {x.mark ? <Mark m={x.mark} size="m" /> : <span className="ob-tl-ini" aria-hidden="true">{x.name.slice(0, 1)}</span>}
+                <span className="ob-tl-words"><b>{x.name}</b><span>{isOn && x.who ? x.who : x.gives}</span></span>
               </button>
-              <button type="button" className="ob-link" disabled={busy} onClick={go}>{busy ? "Saving…" : "Skip for now"}</button>
-            </>
-          )}
+              {isOn ? <span className="ob-tl-ok">Connected</span>
+                : ticked && owner ? <button type="button" className="ob-tl-go" disabled={busy} aria-expanded={x.href ? undefined : shop} onClick={() => connect(x)}>{going === x.id ? "Opening…" : verb(x)}</button>
+                : null}
+            </div>
+          );
+        })}
+      </div>
+      {shop && on.includes("shopify") && !tools.some((x) => x.id === "shopify" && x.state === "connected") && <div className="ob-connect ob-tl-shop">{shopify}</div>}
+      {snapshot}
+      <Link className="ob-link ob-tl-ask" href="/connections">Use something that isn&apos;t here? Ask for it on Connections</Link>
+      {owner ? (
+        <div className="ob-tl-go-row">
+          <button type="button" className="ob-btn wide" disabled={busy} onClick={go}>{busy ? "Saving…" : connected ? `Next: your brand book (${connected} connected)` : "Next: your brand book"}</button>
+          <button type="button" className="ob-link" disabled={busy} onClick={go}>I&apos;ll connect my tools later</button>
         </div>
       ) : <span className="sub">An owner of this business sets it up.</span>}
-      <p className="ob-foot">Reads orders, products and stock. Changes only what you approve, one card at a time.</p>
       <Toast t={t} onDone={() => setT(null)} />
     </section>
   );

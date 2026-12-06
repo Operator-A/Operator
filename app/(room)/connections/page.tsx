@@ -25,7 +25,7 @@ function connTile(c: Connection, f: CrewFloor): TileView {
   return { href: connHref(c.id), name: c.name, sub: c.sub, icon: <ConnIcon c={c} />, on, state: on ? (c.builtIn ? "Built in" : "Set up") : "Not set up", reads: ch.reads, asks: ch.asks, hands: ch.hands, users: ch.users };
 }
 
-export default async function Connections({ searchParams }: { searchParams: Promise<{ c?: string; s?: string; known?: string; problem?: string; connected?: string; claude?: string; credits?: string; credits_problem?: string }> }) {
+export default async function Connections({ searchParams }: { searchParams: Promise<{ c?: string; from?: string; s?: string; known?: string; problem?: string; connected?: string; claude?: string; credits?: string; credits_problem?: string }> }) {
   const sp = await searchParams;
   // an old link to a connection (?c=<connection or sign-in>) lands on its own page, keeping the note it carried
   const old = sp.c ? connOfId(sp.c) : null;
@@ -34,6 +34,7 @@ export default async function Connections({ searchParams }: { searchParams: Prom
     if (old.signIn || sp.problem || sp.connected) q.set("tab", "signins");
     if (sp.problem) q.set("problem", sp.problem.slice(0, 300));
     if (sp.connected) q.set("connected", sp.connected.slice(0, 20));
+    if (sp.from === "start") q.set("from", "start");
     redirect(`${connHref(old.id)}${q.size ? `?${q}` : ""}`);
   }
   // old links to a server you added (?s=<id>), the add form (?s=new) and the Claude card (?claude=, ?credits=)

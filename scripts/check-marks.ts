@@ -142,7 +142,8 @@ import("../dashboard/marks").then(({ connMarks, makerMarks, markOfConn, startMar
 
     const setup = read("dashboard/components/setup.tsx");
     assert.doesNotMatch(setup.replace(/import type[^\n]*\n/g, ""), /connection-marks"/, "setup.tsx takes marks as data");
-    assert.match(setup, /shopMark/, "Connect Shopify shows Shopify's mark");
+    assert.match(setup, /x\.mark \? <Mark m=\{x\.mark\}/, "each tool on Your tools shows its mark");
+    assert.match(read("app/start/page.tsx"), /mark: marks\[t\.tile\.id\] \?\? null/, "Your tools gets each tile's mark from the server");
     assert.doesNotMatch(setup, /M6 7h12l-1 13H7L6 7z/, "the shopping bag glyph is gone");
     assert.match(setup, /NeedsWords/, "task Needs chips show marks");
     assert.match(read("app/start/page.tsx"), /tileMarksByName\(/, "Start passes marks by tool name");

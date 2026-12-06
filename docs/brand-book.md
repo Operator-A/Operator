@@ -10,9 +10,10 @@ the `brand_draft` report tool, the `decided_drafts` read tool and the Brand pack
 
 ## In setup (onboarding slice 1)
 
-Setup's last step is the brand book (docs/setup.md, step 4, decided 2026-12-03): why it matters, about how long
-(`bookMinutes`, a minute a question rounded to 5; `talkRange` for each talk), **Do it here** or **Use your own AI**,
-and **Skip for now**. Start opens the next section for that way (`startFor`: the interview page, or the section page
+Setup's second step is the brand book (docs/setup.md, step 2; added 2026-12-03, moved before Pick your tasks
+2026-12-06): why it matters first (OPERATOR understands the business and every agent gets more context), about how
+long (`bookMinutes`, a minute a question rounded to 5), what it covers, **Do it here** or **Use your own AI**, and
+**Skip for now**, which goes on to Pick your tasks. Start opens the next section for that way (`startFor`: the interview page, or the section page
 with its prompt to copy; How you look is a form either way). The Company page's Overview shows **Finish your brand
 book** (`brandDue`, `dashboard/components/brandDue.tsx`) while fewer than the five interview sections are kept: kept of
 five, a waiting draft first, else the next section and its minutes, and Continue. It can't be dismissed. An interview

@@ -1,4 +1,4 @@
-// Connect Shopify on Welcome (docs/setup.md, task-first onboarding slice 3): the steps from the Shopify tile, what
+// Connect Shopify on Your tools (docs/setup.md, task-first onboarding slice 3; its tile's panel since 2026-12-06): the steps, what
 // the key may carry, and the Dev Dashboard form (ShopifyConnect.tsx, one-click connect slice A): store, Client ID and
 // Secret together. Server-drawn; the form is a client part.
 import type { ShopifyFormView, TileView } from "@/dashboard/toolsStep";

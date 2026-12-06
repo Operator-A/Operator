@@ -15,7 +15,8 @@ import { brandCards, brandEditHref, cardLinesFor, checkSection, draftsOf, isSect
 import { INTERVIEW_CAP_USD, railOf, stepOf } from "@/core/brand-interview-rules";
 import { brandWalkHref, minutesFor, walkNext, walkSteps, type BrandWay } from "@/core/brand-onboarding-rules";
 import { companyHref } from "@/dashboard/company-rules";
-import { setupToCompany } from "@/dashboard/setupActions";
+import { setupBrandDone } from "@/dashboard/setupActions";
+import { brandStepOpen, stageOf } from "@/core/setup-rules";
 import { ActionButton } from "@/dashboard/components/client";
 import { BrandInterview, type DraftCard, type Line } from "@/dashboard/components/brandInterview";
 import { OwnPaste, WalkKeep } from "@/dashboard/components/brandWalk";
@@ -47,7 +48,8 @@ export default async function BrandWalkPage({ params, searchParams }: { params: 
   const nextId = walkNext(kept, drafts, id);
   const next = nextId ? { href: brandWalkHref(nextId, way), title: sectionOf(nextId).title } : null;
   const owner = atLeast(me.role, "owner"), approver = atLeast(me.role, "approver");
-  const inSetup = setup.wrapUp;
+  // setup's Brand book step (decided 2026-12-06): Finish later and the last keep go on to Pick your tasks
+  const inSetup = brandStepOpen(setup);
   const byId = new Map(versions.map((v) => [v.id, v]));
   const card = (draftId: string | null): DraftCard | null => {
     const v = draftId ? byId.get(draftId) : null;
@@ -63,14 +65,14 @@ export default async function BrandWalkPage({ params, searchParams }: { params: 
   const av = name.slice(0, 2).toUpperCase();
   const later = companyHref("brand");
   const prompt = sectionPrompt(id, kept, biz.name);
-  const finish = inSetup && approver && !next ? setupToCompany : undefined;
+  const finish = inSetup && owner && !next ? setupBrandDone : undefined;
   const pct = Math.round((steps.filter((x) => x.state === "kept").length / steps.length) * 100);
   return (
     <div className="dp bw">
       <div className="bw-top">
-        <span className="bw-where">{inSetup ? "Brand book · 4 of 4" : `Brand book · ${biz.name}`}</span>
+        <span className="bw-where">{inSetup ? `Brand book · ${stageOf("brand")}` : `Brand book · ${biz.name}`}</span>
         <Link href={brandWalkHref(id, way === "own" ? "here" : "own")} className="bw-a">{way === "own" ? "Do it here instead" : "Use your own AI instead"}</Link>
-        {inSetup && approver ? <ActionButton className="bw-a mute" action={setupToCompany} follow>Finish later</ActionButton> : <Link href={later} className="bw-a mute">Finish later</Link>}
+        {inSetup && owner ? <ActionButton className="bw-a mute" action={setupBrandDone} follow>Finish later</ActionButton> : <Link href={later} className="bw-a mute">Finish later</Link>}
       </div>
       <div className="bw-line" aria-hidden="true"><i style={{ width: `${Math.max(pct, 4)}%` }} /></div>
       <nav className="bw-steps" aria-label="Brand book sections">

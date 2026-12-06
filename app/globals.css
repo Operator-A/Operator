@@ -1338,30 +1338,25 @@ a.goal-add:hover { text-decoration: none; color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .wg-enter, .wg-pop, .wg-dots i { animation: none; } .wg-blob, .wg-line i { transition: none; } }
 
 /* Task-first setup (task-first onboarding slice 3, docs/setup.md), ported from the approved mockup:
-   Welcome, Pick your tasks and First run. */
+   Your tools, Pick your tasks and First run. */
 .ob-brand { display: flex; align-items: center; gap: 10px; min-width: 0; font-weight: 700; font-size: 16px; }
 .ob-mark { width: 28px; height: 28px; flex: none; border-radius: 8px; background: #14141A; color: #fff; display: grid; place-items: center; font-size: 13px; }
 .ob-of { display: none; }
 .ob-main.tasks, .ob-main.first { justify-content: flex-start; padding-top: 28px; }
-.ob-main.welcome { align-items: center; }
+.ob-main.tools { align-items: center; justify-content: flex-start; padding-top: 30px; }
 .ob-welcome { width: 640px; max-width: 100%; border-radius: 28px; padding: 40px; display: flex; flex-direction: column; gap: 22px; }
 .ob-h1 { margin: 0; font-size: 42px; line-height: 1.08; letter-spacing: -.03em; font-weight: 700; }
 .ob-h2 { margin: 0; font-size: 34px; line-height: 1.1; letter-spacing: -.03em; font-weight: 700; }
 .ob-lede { margin: 0; font-size: 16px; line-height: 1.55; color: #4A4A55; }
 .ob-sub { margin: 0; font-size: 15px; color: #4A4A55; }
-.ob-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.ob-three > div { background: rgba(255, 255, 255, .85); border: 1px solid rgba(20, 20, 26, .09); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 4px; }
-.ob-three b { font-size: 14px; } .ob-three span { font-size: 13px; color: #5F5F6B; line-height: 1.4; }
 .ob-fields { display: flex; gap: 12px; }
 .ob-fields label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
 .ob-in { height: 44px; border: 1px solid rgba(20, 20, 26, .09); border-radius: 999px; padding: 0 18px; font-size: 15px; background: rgba(255, 255, 255, .85); color: #14141A; font-family: inherit; font-weight: 400; min-width: 0; }
-.ob-go { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .ob-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 48px; padding: 0 24px; border-radius: 999px; border: 0; background: #14141A; color: #fff; font-family: inherit; font-weight: 600; font-size: 15px; cursor: pointer; text-decoration: none; }
 .ob-btn:hover { text-decoration: none; color: #fff; } .ob-btn:disabled { opacity: .45; cursor: default; }
 .ob-btn.wide { display: flex; width: 100%; }
 .ob-link { background: none; border: 0; padding: 0; font-family: inherit; font-size: 14px; color: #5F5F6B; text-decoration: underline; cursor: pointer; text-align: center; }
 .ob-link:disabled { cursor: default; opacity: .6; }
-.ob-foot { margin: 0; font-size: 12.5px; color: #5F5F6B; }
 .ob-ok { display: inline-flex; align-self: flex-start; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #1F7A54; background: rgba(47, 158, 110, .12); border-radius: 999px; padding: 6px 12px; }
 .ob-connect { background: rgba(255, 255, 255, .85); border: 1px solid rgba(20, 20, 26, .09); border-radius: 18px; padding: 16px; }
 .ob-tasks { display: flex; gap: 24px; align-items: flex-start; width: 100%; }
@@ -1415,9 +1410,9 @@ a.goal-add:hover { text-decoration: none; color: var(--ink); }
   .wg-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ob-of { display: flex; align-items: center; gap: 6px; flex: none; font-size: 12px; font-weight: 600; background: rgba(255, 255, 255, .8); border-radius: 999px; padding: 5px 10px; }
   .ob-of i { width: 7px; height: 7px; border-radius: 99px; background: #F26B4E; }
-  .ob-main.tasks, .ob-main.first, .ob-main.welcome { padding: 4px 16px 24px; }
+  .ob-main.tasks, .ob-main.first, .ob-main.tools { padding: 4px 16px 24px; }
   .ob-welcome { padding: 24px; gap: 18px; } .ob-h1 { font-size: 30px; } .ob-h2 { font-size: 26px; line-height: 1.12; }
-  .ob-three { grid-template-columns: minmax(0, 1fr); } .ob-fields { flex-direction: column; }
+  .ob-fields { flex-direction: column; }
   .ob-list { gap: 12px; } .ob-sub { font-size: 14px; }
   .ob-ok { border-radius: 14px; padding: 8px 12px; font-size: 12.5px; }
   .ob-dept { border-radius: 20px; padding: 12px; } .ob-dept-h span { display: none; } .ob-dept-h b { font-size: 14px; }
@@ -1431,14 +1426,48 @@ a.goal-add:hover { text-decoration: none; color: var(--ink); }
   .ob-bar > div { font-size: 12.5px; color: #4A4A55; text-align: center; } .ob-bar .ob-btn { height: 50px; }
   .ob-run { padding: 18px; } .ob-stats { gap: 8px; } .ob-stats > div { padding: 10px; } .ob-stats b { font-size: 20px; } .ob-stats span { font-size: 11.5px; }
 }
+/* Setup's Your tools step (tools-first onboarding slice 1, decided 2026-12-06, docs/setup.md), ported from the approved mockup. */
+.ob-tl { width: 980px; max-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+.ob-tl-head { text-align: center; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.ob-tl-head .ob-h2 { font-size: 36px; line-height: 1.1; }
+.ob-tl-fields { width: 100%; }
+.ob-tl-fields .ob-in { border-radius: 12px; height: 40px; padding: 0 12px; }
+.ob-tl-grid { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.ob-tl-tile { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 18px; min-height: 70px; background: rgba(255, 255, 255, .6); border: 1.5px solid rgba(20, 20, 26, .08); transition: background .2s, border-color .2s; }
+.ob-tl-tile.on { background: #fff; border-color: #14141A; }
+.ob-tl-pick { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ob-tl-pick:disabled { cursor: default; }
+.ob-tl-pick:focus-visible { outline: 2px solid #3B4BD8; outline-offset: 4px; border-radius: 8px; }
+.ob-tl-box { width: 20px; height: 20px; flex: none; box-sizing: border-box; border-radius: 6px; display: grid; place-items: center; border: 1.5px solid rgba(20, 20, 26, .25); }
+.ob-tl-tile.on .ob-tl-box { background: #14141A; border: 0; }
+.ob-tl-ini { width: 28px; height: 28px; flex: none; border-radius: 8px; background: #14141A; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.ob-tl-words { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ob-tl-words b { font-size: 14px; } .ob-tl-words span { font-size: 11.5px; color: #5F5F6B; overflow-wrap: anywhere; }
+.ob-tl-ok { align-self: flex-start; font-size: 11.5px; font-weight: 600; color: #1F7A54; background: #E3F5EC; border-radius: 999px; padding: 3px 9px; }
+.ob-tl-go { align-self: flex-start; flex: none; white-space: nowrap; font-family: inherit; font-size: 12px; font-weight: 600; color: #fff; background: #14141A; border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+.ob-tl-go:disabled { opacity: .5; cursor: default; }
+.ob-tl-shop { width: 100%; }
+.ob-tl-ask { font-size: 13px; font-weight: 600; color: #4A4A55; text-decoration: none; }
+.ob-tl-go-row { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 360px; max-width: 100%; }
+@media (max-width: 960px) { .ob-tl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) {
+  .ob-main.tools { align-items: stretch; }
+  .ob-tl { align-items: stretch; gap: 12px; } .ob-tl-head { text-align: left; align-items: flex-start; } .ob-tl-head .ob-h2 { font-size: 26px; line-height: 1.12; }
+  .ob-tl-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .ob-tl-tile { flex-direction: row; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 16px; min-height: 0; }
+  .ob-tl-ask { text-align: center; }
+  .ob-tl-go-row { position: sticky; bottom: 0; width: auto; margin: 0 -16px -24px; padding: 12px 16px 22px; background: linear-gradient(180deg, rgba(244, 244, 248, 0), #F4F4F8 30%); z-index: 5; }
+  .ob-tl-go-row .ob-btn { height: 50px; }
+}
 /* Setup's Brand book step (brand book onboarding slice 1, docs/setup.md), ported from the approved mockup. */
 .ob-main.brand { align-items: center; justify-content: flex-start; padding-top: 40px; }
 .bs { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 26px; }
 .bs-head { max-width: 760px; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .bs-head .ob-h1 { font-size: 38px; line-height: 1.1; }
-.bs-facts { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; font-size: 13px; color: #4A4A55; }
-.bs-facts span { background: rgba(255, 255, 255, .75); border-radius: 999px; padding: 7px 12px; }
-.bs-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; width: 860px; max-width: 100%; }
+.bs-covers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: 900px; max-width: 100%; }
+.bs-covers > div { background: rgba(255, 255, 255, .75); border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.bs-covers b { font-size: 14px; } .bs-covers span { font-size: 13px; color: #4A4A55; }
+.bs-ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; width: 900px; max-width: 100%; }
 .bs-way { text-align: left; font-family: inherit; color: #14141A; cursor: pointer; display: flex; flex-direction: column; gap: 10px; padding: 22px; border-radius: 24px; background: rgba(255, 255, 255, .6); border: 2px solid rgba(20, 20, 26, .08); transition: background .2s, border-color .2s, box-shadow .2s; }
 .bs-way.on { background: #fff; border-color: #14141A; box-shadow: 0 20px 60px rgba(20, 20, 40, .10); }
 .bs-way:disabled { cursor: default; }
@@ -1448,7 +1477,7 @@ a.goal-add:hover { text-decoration: none; color: var(--ink); }
 @media (max-width: 720px) {
   .ob-main.brand { padding: 6px 16px 24px; align-items: stretch; }
   .bs { align-items: stretch; gap: 12px; } .bs-head { text-align: left; align-items: flex-start; } .bs-head .ob-h1 { font-size: 26px; line-height: 1.12; }
-  .bs-facts { justify-content: flex-start; font-size: 12.5px; }
+  .bs-covers { grid-template-columns: minmax(0, 1fr); gap: 8px; } .bs-covers > div { padding: 10px 14px; border-radius: 16px; }
   .bs-ways { grid-template-columns: minmax(0, 1fr); gap: 12px; } .bs-way { padding: 16px; border-radius: 20px; gap: 6px; } .bs-way-h b { font-size: 16px; } .bs-way-p { font-size: 13px; }
   .bs-go { width: 100%; margin-top: auto; } .bs-go .ob-btn { height: 50px; }
 }

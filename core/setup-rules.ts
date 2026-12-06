@@ -1,8 +1,8 @@
-// First-run setup (docs/setup.md, task-first onboarding decided 2026-11-30): Welcome, Pick your tasks, First run,
-// then the Company page. The step, the picks and the store's numbers live in the setup row of policies. Pure, so
+// First-run setup (docs/setup.md, task-first onboarding decided 2026-11-30, reordered around the tools a founder uses
+// decided 2026-12-06): Your tools, Brand book, Pick your tasks, First run, then the Company page. The step, the picks and the store's numbers live in the setup row of policies. Pure, so
 // check:setup can test it.
 
-import { readPlans, readSkipped, type CategoryId, type Plans } from "@/core/tools-step-rules";
+import { TOOL_TILES, readPlans, readSkipped, type CategoryId, type Plans, type ToolTileId } from "@/core/tools-step-rules";
 
 /** What a business fact is about: the snapshot's facts and the founder's website (core/business.ts reads them). */
 export const FACT_TOPICS = ["business", "sells", "customers", "channels", "goals", "hand_off", "other"] as const;
@@ -36,13 +36,13 @@ export function factsLine(facts: readonly Pick<Fact, "topic" | "text" | "state">
   return `What the business has told us (background, never a claim about a product): ${parts.join(". ")}.`;
 }
 
-// ---- Welcome
+// ---- Your tools: the name and website at the top
 
 export const NAME_MAX = 80;
 /** The website fact starts with this, so a new address replaces the old one. */
 export const SITE_PREFIX = "Website: ";
 
-/** The business name from Welcome: one line, at most NAME_MAX characters. */
+/** The business name from Your tools: one line, at most NAME_MAX characters. */
 export function cleanName(raw: unknown): string | { problem: string } {
   const t = String(raw ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
   if (!t) return { problem: "Give your business a name." };
@@ -50,7 +50,7 @@ export function cleanName(raw: unknown): string | { problem: string } {
   return t;
 }
 
-/** The website from Welcome as a bare host and path (no scheme, no query), or null when left blank. Never fetched. */
+/** The website from Your tools as a bare host and path (no scheme, no query), or null when left blank. Never fetched. */
 export function cleanSite(raw: unknown): string | null | { problem: string } {
   const t = String(raw ?? "").trim();
   if (!t) return null;
@@ -62,20 +62,31 @@ export function cleanSite(raw: unknown): string | null | { problem: string } {
 
 // ---- The steps
 
-/** One step on screen at a time, in this order; the step is kept in the setup row, so a refresh or a sign-in's way back lands on it. */
-export const STAGES = ["welcome", "tasks", "first", "brand"] as const;
-export type Stage = (typeof STAGES)[number];
-export const STAGE_WORDS: Record<Stage, string> = { welcome: "Welcome", tasks: "Pick your tasks", first: "First run", brand: "Brand book" };
-export const isStage = (s: unknown): s is Stage => typeof s === "string" && (STAGES as readonly string[]).includes(s);
-/** The stored step, or Welcome when it is missing or from the old interview (business, company): a business mid-setup starts again on Welcome. */
-export const readStage = (raw: unknown): Stage => (isStage(raw) ? raw : "welcome");
-/** How far along the progress line is, in percent (the brand book onboarding mockup's 12, 38, 62 and 90). */
-export const stageProgress = (s: Stage): number => ({ welcome: 12, tasks: 38, first: 62, brand: 90 })[s];
 /**
- * The step /start shows. Once the picks are installed (wrapUp): First run, then Brand book when the founder moved on
- * (brand book onboarding slice 1, decided 2026-12-03). Before that, never First run or Brand book.
+ * One step on screen at a time, in this order (decided 2026-12-06: the tools first, so the brand book and the task list
+ * can build on them); the step is kept in the setup row, so a refresh or a sign-in's way back lands on it.
  */
-export const shownStage = (s: Pick<SetupState, "stage" | "wrapUp">): Stage => (s.wrapUp ? (s.stage === "brand" ? "brand" : "first") : s.stage === "first" || s.stage === "brand" ? "tasks" : s.stage);
+export const STAGES = ["tools", "brand", "tasks", "first"] as const;
+export type Stage = (typeof STAGES)[number];
+export const STAGE_WORDS: Record<Stage, string> = { tools: "Your tools", brand: "Brand book", tasks: "Pick your tasks", first: "First run" };
+export const isStage = (s: unknown): s is Stage => typeof s === "string" && (STAGES as readonly string[]).includes(s);
+/** The stored step, or Your tools when it is missing, the old Welcome, or from the old interview (business, company). */
+export const readStage = (raw: unknown): Stage => (isStage(raw) ? raw : "tools");
+/** How far along the progress line is, in percent. */
+export const stageProgress = (s: Stage): number => ({ tools: 12, brand: 38, tasks: 62, first: 90 })[s];
+/** "2 of 4": where a step sits, for the brand book walk's top line while setup is open. */
+export const stageOf = (s: Stage): string => `${STAGES.indexOf(s) + 1} of ${STAGES.length}`;
+/** The step /start shows: First run once the picks are installed (wrapUp), and never before. */
+export const shownStage = (s: Pick<SetupState, "stage" | "wrapUp">): Stage => (s.wrapUp ? "first" : s.stage === "first" ? "tasks" : s.stage);
+/** Setup's Brand book step is open: the walk's Finish later and last keep go on to Pick your tasks. */
+export const brandStepOpen = (s: Pick<SetupState, "done" | "stage">): boolean => !s.done && s.stage === "brand";
+
+/** The tools the founder ticked on Your tools, known tiles only, each once, in tile order. */
+export function readUses(raw: unknown): ToolTileId[] {
+  if (!Array.isArray(raw)) return [];
+  const want = new Set(raw.map((x) => String(x ?? "")));
+  return TOOL_TILES.map((t) => t.id).filter((id) => want.has(id));
+}
 
 /** The store's numbers from the Shopify snapshot, counted in code: the hints beside tasks and what pre-checks them. */
 export interface StoreNumbers { orders: number; toShip: number | null; repeatPct: number }
@@ -104,21 +115,23 @@ export function readPicked(raw: unknown): Picked[] {
 /**
  * The setup row in policies (key "setup"). `picked`: the tasks installed and their agents. `offer`: setup installed
  * agents, so the Company page offers a first run; `firstJob`: which agent ran first and when. `wrapUp`: the picks are installed
- * and /start still shows First run until Go to your Company page. `skipped` and `plans`: tools left for later, which the Company page's
+ * and /start still shows First run until Go to your Company page. `uses`: the tools ticked on Your tools. `skipped` and `plans`: tools left for later, which the Company page's
  * follow-ups read.
  */
 export interface SetupState {
-  done: boolean; stage: Stage; skipped: CategoryId[]; plans: Plans; picked: Picked[]; store: StoreNumbers | null;
+  done: boolean; stage: Stage; skipped: CategoryId[]; plans: Plans; picked: Picked[]; store: StoreNumbers | null; uses: ToolTileId[];
   offer: boolean; firstJob: { agentId: string; at: string } | null; wrapUp: boolean;
 }
-export const NO_SETUP: SetupState = { done: false, stage: "welcome", skipped: [], plans: {}, picked: [], store: null, offer: false, firstJob: null, wrapUp: false };
+export const NO_SETUP: SetupState = { done: false, stage: "tools", skipped: [], plans: {}, picked: [], store: null, uses: [], offer: false, firstJob: null, wrapUp: false };
 
 export function readSetupState(raw: unknown): SetupState {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const fj = (r.firstJob && typeof r.firstJob === "object" ? r.firstJob : {}) as { agentId?: unknown; at?: unknown };
   const firstJob = typeof fj.agentId === "string" && AGENT_ID.test(fj.agentId) && typeof fj.at === "string" && !Number.isNaN(Date.parse(fj.at)) ? { agentId: fj.agentId, at: fj.at } : null;
   const done = r.done === true, offer = r.offer === true;
-  return { done, stage: readStage(r.stage), skipped: readSkipped(r.skipped), plans: readPlans(r.plans), picked: readPicked(r.picked), store: readStore(r.store), offer, firstJob, wrapUp: r.wrapUp === true && done && offer };
+  return { done, stage: readStage(r.stage), skipped: readSkipped(r.skipped), plans: readPlans(r.plans), picked: readPicked(r.picked), store: readStore(r.store), uses: readUses(r.uses), offer, firstJob,
+    // the old flow's Brand book step came after First run (stage "brand" with wrapUp): that business is past First run
+    wrapUp: r.wrapUp === true && done && offer && r.stage !== "brand" };
 }
 
 /**
