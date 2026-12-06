@@ -58,7 +58,7 @@ export const CONNECTIONS: Connection[] = [
     id: "gmail", name: "Gmail", sub: "Receipts in, drafts out", builtIn: false, mcp: "gmail_read", mcpMore: ["gmail"],
     does: "Finds receipts in your mailbox, and puts lead emails in your Drafts for you to send.",
     never: ["Send an email", "Delete or archive mail", "Change Gmail settings"],
-    floor: { title: "You send every email", line: "First emails to new people always wait for you." },
+    floor: { title: "You send every email", line: "Drafts only. Unsubscribes end all messages, in code." },
     checks: [
       { key: "gmail_read", label: "Receipts (read only)", setup: "Tap Connect under Gmail (read only) and sign in to the business’s mailbox. Needs GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET in Vercel.", tools: ["report_books_sync"] },
       { key: "gmail", label: "Drafts", tools: ["gmail_draft_lead"], setup: "Tap Connect under Gmail drafts and sign in to the same mailbox." },

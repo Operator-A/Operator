@@ -27,7 +27,11 @@ screen does. No walls of text.
 - **Hosted servers** (Klaviyo, Mercury): the page says how many tools code calls on them; the rest of the server's
   tools are listed in slice 4.
 
-Nothing on these pages grants anything: an agent gets a tool on its own page, and the gateway decides how an action runs.
+The owner sets what each agent may do with each tool on an open row (slice 2, decided 2026-12-05): Off, Ask me (an
+approval card every time) or Allow (after the undo window), per agent, and "Give it to" adds another agent that code
+lets hold it. Read-only tools are Off or Allow; reports are given on the agent page. It is the same setting as the
+agent page's Can do (`setRowUse`, `setAgentToolUse`, owner only, logged on Audit). The gateway's floor holds at every
+level. See `docs/trust.md`.
 
 Tests: `npm run check:conn-glance` (every profile tool has text and ties, every write resolves to an action, every
 agent tool on a sign-in shows somewhere, row states, links, and the old pane and prose gone).

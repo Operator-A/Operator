@@ -54,10 +54,10 @@ export const TIERS: Record<Tier, string> = {
 };
 
 export const HARD_RULES = [
-  "Never sends, buys or posts without the approval its trust level needs. Every new action starts as an approval card.",
-  "Earns trust per action: 28 of the last 30 approved unedited, then you confirm the promotion. One bad call drops it back.",
+  "Does only what you set per tool: Off, Ask me (an approval card) or Allow. Every new action starts at Ask me.",
+  "After 28 of the last 30 approved unedited, OPERATOR may suggest Allow; only you switch it. A cap breach puts it back to Ask me.",
   "Spends only within caps ($500 a purchase, $1,500 a month) and only to vendors you added. No card actions.",
-  "First email to a new person always waits for you. Unsubscribes end all messages.",
+  "First emails to new people ask you unless you set them to Allow. Unsubscribes end all messages.",
   "Writes to Mercury only through the gateway: receipt, category and memo on an existing charge, after you approve.",
   "Never writes to Shopify.",
   "Never deletes products, customers, orders or Klaviyo profiles.",

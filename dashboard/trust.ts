@@ -1,5 +1,5 @@
 import "server-only";
-// Trust levels on the Approvals page (card 7, docs/trust.md): open promotion cards, actions waiting in
+// Levels on the Approvals page (docs/trust.md): open suggestion cards, actions waiting in
 // their undo window, and where each agent's kind of action stands. Every number comes from code
 // (core/trust.ts, core/trust-rules.ts).
 import { db } from "@/core/db";
@@ -72,7 +72,7 @@ export async function trustView(only?: readonly string[]): Promise<TrustView> {
     const r = s.row;
     lines.push({ agentId: s.agentId, tool: s.tool, name: names[s.agentId] ?? s.agentId, what: WHAT[s.tool] ?? s.tool, level: s.level, levelWords: LEVEL_WORDS[s.level], words: standingWords(s.level, s.standing), reason: r?.reason ?? null, changedAt: r?.changed_at ?? null, clean: s.standing.kind === "offer" || s.standing.kind === "progress" ? s.standing.clean : 0 });
   }
-  const offers = rows.filter((r) => (!only || only.includes(r.agent_id)) && r.offer_level && (TOOLS as Record<string, { promotable: boolean }>)[r.tool]?.promotable).map((r) => {
+  const offers = rows.filter((r) => (!only || only.includes(r.agent_id)) && r.offer_level && (TOOLS as Record<string, { suggestsAllow: boolean }>)[r.tool]?.suggestsAllow).map((r) => {
     const line = lines.find((l) => l.agentId === r.agent_id && l.tool === r.tool);
     const clean = line?.clean ?? 0;
     return { agentId: r.agent_id, tool: r.tool, text: offerWords({ agent: names[r.agent_id] ?? r.agent_id, what: WHAT[r.tool] ?? r.tool, clean, to: r.offer_level as Level, undoMinutes }) };

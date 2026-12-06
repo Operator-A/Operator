@@ -92,7 +92,7 @@ const can1 = glance({ ...base, can: [{ label: "Gmail draft", conn: "gmail", leve
 assert.deepEqual(can1.chips, [{ mark: "gmail", label: "Gmail draft" }, { mark: "shopify", label: "Order tags" }]);
 assert.equal(can1.sub, "Asks you every time, on an approval card.");
 assert.equal(glance({ ...base, can: [{ label: "Order tags", conn: "shopify", level: "act_undo" }, { label: "Gmail draft", conn: "gmail", level: "draft" }] }).can.sub, "1 of 2 go ahead without asking first; the rest ask you every time.");
-assert.equal(glance({ ...base, can: [{ label: "Order tags", conn: "shopify", level: "act" }] }).can.sub, "Goes ahead without asking first: it earned your trust.");
+assert.equal(glance({ ...base, can: [{ label: "Order tags", conn: "shopify", level: "act" }] }).can.sub, "Goes ahead without asking first: you set it to Allow.");
 // an agent that runs in Claude: OPERATOR doesn't list the routine's connectors, and says so
 const cl = glance({ ...base, reads: [{ label: "Charges", conn: "mercury", connName: "Mercury" }], claude: { repo: null, maxOpen: 1 } });
 assert.deepEqual(cl.reads, { chips: [{ mark: "maker:claude", label: "Its Claude routine’s connectors" }], sub: "Set in Claude. OPERATOR doesn’t list them." });
@@ -114,7 +114,7 @@ assert.equal(playbookWords({ name: "Theo", steps: 1, first: false, enabled: true
   "A new playbook for Theo waits for your approval. Each run follows this step, then Theo works from what they found.");
 
 // ---- words
-assert.deepEqual(TRUST_WORDS, { draft: "Asks every time", act_undo: "Acts, with undo", act: "Acts on its own" });
+assert.deepEqual(TRUST_WORDS, { draft: "Ask me", act_undo: "Allow, with undo", act: "Allow" });
 assert.equal(howSummary({ when: "Weekdays 8:00 AM", reads: 2, can: 2 }), "Weekdays 8:00 AM · reads 2 · can do 2");
 assert.equal(draftWords({ name: "Harper", version: 7, live: 6 }), "Draft version 7 isn’t live yet. Harper keeps running version 6 until you go live.");
 assert.equal(draftWords({ name: "Harper", version: 1, live: null }), "Draft version 1 isn’t live yet. Harper has no live version yet.");

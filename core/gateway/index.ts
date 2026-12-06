@@ -21,7 +21,7 @@ import { QBO_CATEGORIZE_TOOL, UNCATEGORIZED, type CategorizeArgs } from "@/core/
 import { SQUARE_DRAFT_TOOL, splitTarget } from "@/core/square-rules";
 import { cents, dollars, refuseRefund, refuseRefundMonth, type RefundArgs, discountTarget, refuseDiscount, refuseDiscountDates, type DiscountArgs, productTarget, refuseCopy, refuseShip, refuseStock, refuseTags, SHIP_REPEAT_DAYS, shopifyTarget, stockTarget } from "@/core/shopify-actions";
 import { afterDecision, demote, levelOf, refreshOffer } from "@/core/trust";
-import { executeAfter, isRejectKind, type RejectKind } from "@/core/trust-rules";
+import { executeAfter, isRejectKind, runLevel, type RejectKind } from "@/core/trust-rules";
 import { refuseHold } from "@/core/calendar-rules";
 import { audienceIdOk, refuseMailchimpCampaign } from "@/core/mailchimp-rules";
 import { orderIdOk, refuseNote } from "@/core/woo-rules";
@@ -70,9 +70,11 @@ export async function propose(p: Proposal): Promise<{ status: "queued" | "schedu
   const { data: action, error } = await db().from("agent_actions").insert({ ...base, status: "proposed" }).select("id").single();
   if (error?.code === "23505") return { status: "duplicate" };
   if (error || !action) throw new Error(`Gateway: could not record the action: ${error?.message}`);
-  const level = await levelOf(p.agentId, p.tool);
-  if (level !== "draft") {
+  const set = await levelOf(p.agentId, p.tool);
+  if (set !== "draft") {
     const undo = (await loadCaps()).undo_window_minutes.value;
+    // Allow with a 0-minute undo window runs on the next round, like Act (core/trust-rules.ts runLevel)
+    const level = runLevel(set, undo);
     const now = Date.now();
     const patch = level === "act_undo"
       ? { status: "scheduled", level, execute_after: executeAfter(now, undo) }
@@ -274,8 +276,8 @@ export async function expireStale() {
 
 /**
  * Records an approver's decision on a pending approval. Approving does not write anything by itself.
- * A rejection says why (core/trust-rules.ts REJECT_KINDS): "wrong" or "against the rules" drops that
- * agent's tool back to Draft; any other decision may open a promotion card (core/trust.ts).
+ * A rejection says why (core/trust-rules.ts REJECT_KINDS): "wrong" or "against the rules" holds back
+ * OPERATOR's suggestion to Allow; it never moves the level, which is the owner's (core/trust.ts).
  */
 export async function decide(approvalId: string, decision: "approve" | "reject", by: string, reason?: string, kind?: RejectKind | null): Promise<string | null> {
   return (await decideWithTrust(approvalId, decision, by, reason, kind))?.actionId ?? null;
@@ -314,9 +316,9 @@ export async function cancelScheduled(actionId: string, kind: RejectKind, by: st
 
 /**
  * The scheduler's round (app/api/dispatch), as one org: actions whose undo window has passed become
- * approved, then everything a trust level approved (Act with undo, Act) is applied with the same fresh
+ * approved, then everything the owner set to Allow (Act with undo, Act) is applied with the same fresh
  * checks as an approver's tap, inside withRun (so only while its agent is on duty). Afterwards each
- * agent's tool may earn its next promotion card.
+ * agent's tool may earn OPERATOR's suggestion card.
  */
 export async function applyTrusted(now = new Date()): Promise<{ released: number; applied: string | null }> {
   const iso = now.toISOString();
@@ -1296,7 +1298,7 @@ export async function paidVendorIds(): Promise<Set<string>> {
 
 /**
  * A cap was breached (a payment or email refused by checkPurchase or checkEmail). CLAUDE.md:
- * a cap breach drops that action type back to Draft (core/trust.ts demote), and the refusal shows in
+ * a cap breach pauses that agent's tool back to Ask me (core/trust.ts demote), and the refusal shows in
  * the gateway log.
  */
 export async function onBreach(b: { agentId: string; tool: string; target: string; reason: string; runId?: string | null }) {

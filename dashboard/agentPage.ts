@@ -89,7 +89,7 @@ export interface AgentPageData {
   deptIndex: number | null;
   /** When the live version went live. */
   liveSince: string | null;
-  /** Each Can do action's trust level now (an approval card every time until promoted). */
+  /** Each Can do action's level now, as the owner set it (Draft is Ask me). */
   trust: Record<string, Level>;
   /** When the page was read, for Today and Yesterday on its runs. */
   now: number;
@@ -98,9 +98,9 @@ export interface AgentPageData {
 }
 
 const READ_KINDS = new Set(["read", "calculate"]);
-/** A Can do tool's trust level: its gateway action type (the one it grants, or of the same name) and that type's row. */
+/** A Can do tool's level: its gateway action type (what it becomes, the one it grants, or of the same name) and that type's row. */
 function levelOf(canId: string, rows: readonly { tool: string; level: string }[]): Level {
-  const type = Object.entries(ACTIONS).find(([k, d]) => (d as { grant?: string }).grant === canId || k === canId)?.[0];
+  const type = TOOLS[canId]?.becomes ?? Object.entries(ACTIONS).find(([k, d]) => (d as { grant?: string }).grant === canId || k === canId)?.[0];
   const lv = type ? rows.find((r) => r.tool === type)?.level : undefined;
   return isLevel(lv) ? lv : "draft";
 }

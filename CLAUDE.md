@@ -14,7 +14,7 @@ They hold for every business on OPERATOR. "The owner" is the business's owner; "
 the owner gave the approver role (`core/roles.ts`). A cap's start value is where every
 org begins and the most it can be set to (`CAPS` in `core/gateway/policy.ts`).
 
-The tool gateway (`core/gateway`) has seventeen action types so far, all starting at Draft: receipt, category
+The tool gateway (`core/gateway`) has seventeen action types so far, each starting at Ask me (Draft) for an agent it is given to: receipt, category
 and memo on an existing Mercury transaction (Bookkeeper and CFO), a Gmail draft to a lead
 on the leads list (the prospecting lead finder; the owner sends it from Gmail), a draft email campaign
 to one of the business's own Klaviyo lists (the Campaign writer; the owner sends it from Klaviyo), a draft
@@ -22,14 +22,14 @@ campaign to one of the business's own Mailchimp audiences (any agent an approver
 sends it from Mailchimp), a
 private hold with no guests on the business's Google Calendar (any agent an approver gives it to; it emails
 no one), tags added to a Shopify order or customer (any agent an approver grants it to), a stock count
-set on one Shopify item at one location (any agent an approver grants it to; Draft only), an order the
-business ships itself marked shipped in Shopify with a carrier and tracking number (any agent an approver
-grants it to; Draft only, never promoted; Shopify emails the customer its own shipping confirmation), one percent-off
+set on one Shopify item at one location (any agent it is given to; OPERATOR never suggests Allow), an order the
+business ships itself marked shipped in Shopify with a carrier and tracking number (any agent it is
+given to; OPERATOR never suggests Allow; Shopify emails the customer its own shipping confirmation), one percent-off
 discount code on every product, once per customer, inside caps in code the owner may lower (at most 20% off, 100 uses
-and 30 days; at most 5 agent-made codes live; any agent an approver grants it to; Draft only, never promoted), a refund of one
+and 30 days; at most 5 agent-made codes live; any agent it is given to; OPERATOR never suggests Allow), a refund of one
 recent Shopify order (the whole order or some items) to its original payment, the amount worked out by Shopify,
-at most $100 per refund and $500 a month in code the owner may lower (any agent an approver grants it to; Draft
-only, never promoted; Shopify emails the customer its own refund confirmation), a new
+at most $100 per refund and $500 a month in code the owner may lower (any agent it is given to; OPERATOR
+never suggests Allow; Shopify emails the customer its own refund confirmation), a new
 description or SEO text on one Shopify product (any agent an approver grants it to), a draft
 invoice to one of the business's existing Stripe customers (any agent an approver gives it to; the owner
 finalizes and sends it from Stripe), a private note on an order in the business's WooCommerce store (any
@@ -46,16 +46,19 @@ a capped Shopify refund to the original payment; the only customer emails any ac
 shipping and refund confirmations.
 
 
-- Sending, buying and posting are allowed only as gateway action types, and every new
-  action type starts at Draft: an approval card in the Control Room that an approver taps. An
-  action type moves up (Draft, then Act with an undo window, then Act) only after 28 of
-  its last 30 approvals went through unedited and the owner confirms the promotion card. A
-  "wrong" rejection, complaint, unsubscribe spike, cap breach or breaker trip drops it
-  back to Draft. No code path may send, pay or post outside the gateway.
+- Sending, buying and posting are allowed only as gateway action types. The owner decides what each
+  agent may do with each tool (decided 2026-12-05, `docs/trust.md`): Off (not held), Ask me (Draft: an
+  approval card an approver taps) or Allow (Act with an undo window, `undo_window_minutes`, start 10, may be
+  0), per agent and per tool, on a connection's Tools tab or the agent page, owner only, logged on Audit;
+  anything that lets an agent do more needs real runs on and a confirm. A newly given write tool starts at
+  Ask me. OPERATOR never moves a level up by itself: after 28 of its last 30 approvals went through unedited
+  it may suggest Allow, and only the owner's tap switches it. A cap breach or breaker trip pauses it back to
+  Ask me. Every refusal, cap and fresh check below (the safety floor) holds at every level. No code path may
+  send, pay or post outside the gateway.
 - Money: a refund to a customer's original payment is only the Shopify refund action type, inside its own
   caps (`max_refund_usd`, `max_monthly_refunds_usd`). Any other money moves only within `policies.max_purchase_usd` (start $500) and
   `policies.max_monthly_spend_usd` (start $1,500), only to payees in `vendors` (the owner adds
-  rows; a new payee is always Draft and never promoted), as Mercury send-money requests.
+  rows; a payment to a new payee always waits for an approver, whatever the level), as Mercury send-money requests.
   No card actions, no transfers to personal accounts, no void or delete of a transaction,
   bill, invoice or account. Writes to existing transactions are limited to attachment,
   category and memo, by CFO and Bookkeeper. Each kind of write has its own sign-in, used only
@@ -72,18 +75,19 @@ shipping and refund confirmations.
   `core/shopify-billing.ts` (the hosted edition's own Shopify Billing, which no agent calls; `check:shopify-billing`). The key, or a sign-in through OPERATOR's
   own Shopify app (`docs/shopify-connect.md`), may carry read scopes and only the write scopes the profile names;
   any other write scope is refused. A store action is granted
-  to an agent only by an approver: on the Can do toggles of the agent sheet, on a hire card, or by the owner's Go live of a
-  draft that lists it (one Claude drafted included), never by a proposal. No agent deletes a
+  to an agent only by a person: the owner on a connection's Tools tab or the agent page's Can do, an approver on a hire card,
+  or the owner's Go live of a draft that lists it (one Claude drafted included), never by a proposal. No agent deletes a
   product, customer or order, cancels an order, or moves money from Shopify (gift cards, prices) until
   that action type has its own cap in code; refunds have theirs (`REFUND_LIMITS`).
-- Email: first contact with a person who has never heard from the business is always Draft
-  and never promoted. Follow-ups and replies on an existing thread can be promoted. Daily
+- Email: first contact with a person who has never heard from the business starts at Ask me and
+  OPERATOR never suggests Allow for it; only the owner may set it. Follow-ups and replies on an existing
+  thread may be suggested. Whatever the level, the floor holds: daily
   cap `policies.max_emails_per_day` (start 20); an unsubscribe or "stop" reply ends all
   messages to that person, in code. Emails to the owner (brief, alerts) are reports, not
   gateway actions: they go only through `integrations/email.ts`, which has no recipient
   argument and sends to the business's owner email (Settings, always one of its owners' sign-in
   addresses).
-- Posts: publishing is Draft until promoted, the approval shows the exact caption and
+- Posts: publishing is Ask me until the owner sets Allow, the approval shows the exact caption and
   media, and no agent edits or deletes a published post. No agent signs or accepts terms.
 - No deletes of products, customers, orders or Klaviyo profiles.
 - External messages only claim facts about lots, origins or certifications that come

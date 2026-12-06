@@ -1,21 +1,47 @@
-# Trust levels (card 7)
+# What agents may do: Off, Ask me, Allow
 
-Trust is earned per agent and per kind of action (a gateway write tool), never for an agent as a whole.
+Decided 2026-12-05: the owner, not OPERATOR, decides what each agent may do with each tool. On a connection's Tools
+tab (`/connections/<id>`, `dashboard/components/connectionUse.tsx`) and on the agent page's Can do, the owner picks,
+per agent and per tool:
 
-| Level | What happens |
-| --- | --- |
-| Draft | An approval card. Nothing goes out until an approver taps Approve. Every action type starts here. |
-| Act with undo | The action waits `undo_window_minutes` (Settings, start 30), shown on Approvals under "Going out on earned trust". An approver can cancel it. After the window the scheduler (`/api/dispatch`, every 15 minutes) approves and applies it. |
-| Act | The scheduler applies it on its next round, logged in the gateway log. |
+| Pick | What happens | Stored as |
+| --- | --- | --- |
+| Off | The agent doesn't hold the tool: its live version leaves out the catalog tools behind it. | not in `spec.tools` |
+| Ask me | An approval card every time. Nothing goes out until an approver taps Approve. A newly given write tool starts here. | `trust_levels.level = draft` (or no row) |
+| Allow | The action waits `undo_window_minutes` (Settings › Limits, start 10, can be 0), shown on Approvals under "Going out on Allow", where anyone who approves can cancel it. Then the scheduler (`/api/dispatch`, every 15 minutes) applies it. With a 0-minute window it applies on the next round. | `level = act_undo` (an older `act` row also reads as Allow, with no window) |
 
-Every level goes through the same gateway: the allow-list, caps and refusals run when the action is proposed, and the live re-checks run again right before the write, inside `withRun` (so only while the agent is on duty) and only with `DASHBOARD_CONTROLS=on`.
+Read-only tools are Off or Allow. Reports are given on the agent page (Saves its result to).
 
-**Promotion.** Counted in code (`core/trust-rules.ts`) from the record since the level last changed: at Draft, decided approvals (approved unedited is clean; edited or rejected is not; expired and sent back don't count); at Act with undo, scheduled actions (applied is clean, cancelled is not). With at least 30 decided, 28 of the last 30 clean and no "wrong" or "against the rules" among them, a promotion card appears on Approvals. Only the owner's tap on it moves the level up one (`acceptOffer`, which checks the record again). "Not yet" offers it again after 10 more decisions.
+**Who changes it.** Only owners (`setRowUse`, `setAgentToolUse` in `dashboard/actions.ts`, `asRole("owner")`), logged on
+Audit as `set_tool_use`. The pick changes the live version at once (no draft or try: it changes what the agent may use,
+not what it is told), and an open draft gets the same change. A pick that lets an agent do more (gives it an action, or
+moves a write tool to Allow) needs `DASHBOARD_CONTROLS=on` and a confirm; Off and Ask me never do. The plan is worked out
+in code (`core/tool-use-rules.ts` `planUse`, `npm run check:tool-use`). A write tool that code lets only some agents
+hold (`agents` on its catalog entry) can't be given to another. A store action still needs Shopify's scope first.
 
-**Never promoted.** A tool with `promotable: false` in `core/gateway/policy.ts` (a first email to a lead) runs at Draft whatever the table says. A payment to a new payee will be the same when payments exist.
+**The safety floor holds at every level.** Every pick goes through the same gateway: the allow-list, caps and refusals
+run when the action is proposed, and the live re-checks run again right before the write, inside `withRun` (so only
+while the agent is on duty) and only with `DASHBOARD_CONTROLS=on`. Money stays inside its caps and vendors; emails stay
+inside the daily cap and never reach someone who unsubscribed; untrusted text never picks a recipient, URL, product or
+category; numbers are computed in code.
 
-**Back to Draft, at once.** A rejection marked "It got this wrong" or "Against the rules", a scheduled action cancelled as wrong, a cap breach (`onBreach`), or an approver's "Back to Draft" on Approvals. Anything still in its undo window for that agent and tool is cancelled. Future complaint, unsubscribe and breaker signals call `demote()` in `core/trust.ts`.
+**OPERATOR's suggestion.** Counted in code (`core/trust-rules.ts`) from the record since the level last changed: at Ask
+me, decided approvals (approved unedited is clean; edited or rejected is not; expired and sent back don't count); at
+Allow with undo, scheduled actions (applied is clean, cancelled is not). With at least 30 decided, 28 of the last 30
+clean and no "wrong" or "against the rules" among them, a "Switch to Allow?" card appears on Approvals. Only the
+owner's tap moves the level (`acceptOffer`, which checks the record again). "Not yet" suggests it again after 10 more
+decisions. For kinds marked `suggestsAllow: false` in `core/gateway/policy.ts` (first emails to leads, stock counts,
+shipping, discount codes, refunds) OPERATOR never suggests Allow; the owner may still set it.
 
-**Data.** `trust_levels` (migration `20261225090000_trust_levels.sql`): one row per agent and tool that has ever moved, with the open promotion card. No row means Draft. `agent_actions` gains `scheduled` and `cancelled`, `execute_after`, `level` and `cancel_kind`; `approvals` gains `reject_kind`.
+**Back to Ask me, at once.** A cap breach (`onBreach`) or a breaker, the owner's Off or Ask me, or anyone who approves
+pressing "Back to Ask me" on Approvals (a safety stop). Anything still in its undo window for that agent and tool is
+cancelled. A rejection marked "It got this wrong" or "Against the rules" no longer moves the level (decided
+2026-12-05); it holds back the suggestion.
 
-**Not built yet.** Editing an approval before approving it (until then every approval counts as unedited), and an Undo button for an action already applied.
+**Data.** `trust_levels` (migration `20261225090000_trust_levels.sql`): one row per agent and write tool that has ever
+moved, with the open suggestion card. No row means Ask me. Holding the tool is the agent's live version
+(`agent_defs.spec.tools`). `agent_actions` has `scheduled` and `cancelled`, `execute_after`, `level` and `cancel_kind`;
+`approvals` has `reject_kind`. No new table: the spec's `tool_permissions` table was folded into these two.
+
+**Not built yet.** A per-tool undo window (one window for the business today), editing an approval before approving it
+(until then every approval counts as unedited), and an Undo button for an action already applied.
