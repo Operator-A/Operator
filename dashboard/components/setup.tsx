@@ -111,6 +111,8 @@ export function ToolsForm({ name, site, tools, uses, owner, shopify, snapshot, s
  * tool", folded unless nothing is suggested, each with a Connect chip (tools ticked on Your tools first). A More task
  * can still be picked: its agent waits for the tool. Coming soon to ask for, and Your crew so far beside it.
  */
+const PICKS_KEY = "operator-setup-picks";
+
 export function TaskPicker({ suggested, more, soon, groups, initial, owner, pick, ask, back, tools, connect, marks = {} }: {
   suggested: PickRow[]; more: MoreRow[]; soon: { id: string; title: string }[];
   /** The whole list, for Your crew so far. */
@@ -125,6 +127,19 @@ export function TaskPicker({ suggested, more, soon, groups, initial, owner, pick
 }) {
   const [on, setOn] = useState<string[]>(initial);
   const [open, setOpen] = useState(!suggested.length || more.some((r) => initial.includes(r.id)));
+  // a Connect leaves /start: the ticks wait in this tab and come back with the founder (only ids on the list)
+  useEffect(() => {
+    const raw = sessionStorage.getItem(PICKS_KEY);
+    if (!raw) return;
+    sessionStorage.removeItem(PICKS_KEY);
+    try {
+      const known = new Set(groups.flatMap((g) => g.rows.filter((r) => !r.soon).map((r) => r.id)));
+      const ids = (JSON.parse(raw) as unknown[]).map(String).filter((id) => known.has(id));
+      // after this render, not inside it (the page drew the server's picks first)
+      if (ids.length) void Promise.resolve().then(() => { setOn(ids); if (more.some((r) => ids.includes(r.id))) setOpen(true); });
+    } catch { /* a bad value is dropped */ }
+  }, [groups, more]);
+  const keepPicks = () => { try { sessionStorage.setItem(PICKS_KEY, JSON.stringify(on)); } catch { /* private mode: the ticks start again */ } };
   const [t, setT] = useState<ActionResult | null>(null);
   const [busy, start] = useTransition();
   const crew = crewSummary(on, groups);
@@ -171,7 +186,8 @@ export function TaskPicker({ suggested, more, soon, groups, initial, owner, pick
                     <div key={r.id} className={`ob-pk dim${sel ? " on" : ""}`}>
                       <button type="button" className="ob-pk-tick" aria-pressed={sel} aria-label={`Pick ${r.title}`} disabled={!owner} onClick={() => toggle(r.id)}>{box(sel)}</button>
                       <span className="ob-pk-t"><b>{r.title}</b><span>{moreWhy(r)}</span></span>
-                      {owner && href && <a className="ob-pk-go" href={href}>{marks[tool] && <span className="btn-mk sm"><Mark m={marks[tool]} size="s" /></span>}Connect {tool}</a>}
+                      {r.hint && <span className="ob-pk-hint">{r.hint}</span>}
+                      {owner && href && <a className="ob-pk-go" href={href} onClick={keepPicks}>{marks[tool] && <span className="btn-mk sm"><Mark m={marks[tool]} size="s" /></span>}Connect {tool}</a>}
                     </div>
                   );
                 })}

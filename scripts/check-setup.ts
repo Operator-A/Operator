@@ -177,13 +177,19 @@ const store = { orders: 10, toShip: 3, repeatPct: 40 };
   assert.equal(lists.suggested.length + lists.more.length, rows.filter((r) => !r.soon).length, "every live task shows once");
   assert.deepEqual(lists.more.map((r) => tiles.indexOf(r.tool as ToolTileId)), [...lists.more.map((r) => tiles.indexOf(r.tool as ToolTileId))].sort((x, y) => x - y), "with nothing ticked, in tile order");
   const meta = lists.more.find((r) => r.missing.includes("meta"));
-  if (meta) {
+  assert.ok(meta, "the catalog has a task that needs Meta Ads (the ticked-first test below needs one)");
+  {
     const ticked = pickLists(groups, ["meta"], tiles);
     assert.equal(ticked.more[0].tool, "meta", "a tool ticked on Your tools comes first");
     assert.equal(moreWhy(ticked.more[0]), `Needs ${ticked.more[0].needs.join(" and ")}, which you ticked`);
     assert.ok(ticked.more.filter((r) => r.tool !== "meta").every((r) => !r.ticked));
   }
   assert.equal(moreWhy({ needs: ["Mercury"], ticked: false }), "Needs Mercury");
+  // a task that needs two missing tools leads with the one the founder ticked
+  const two = pickLists(taskList(TASKS, DEPT_SHELLS, AGENT_PACKS, none, null).groups, ["analytics"], tiles).more.find((r) => r.missing.length > 1 && r.missing.includes("analytics"));
+  assert.ok(two, "the catalog has a task needing two tools, one of them Google Analytics");
+  assert.equal(two.tool, "analytics"); assert.equal(two.ticked, true);
+  assert.equal(moreWhy(two), `Needs ${two.needs.join(" and ")}, which you ticked`);
   const bare = pickLists(noStore.groups, [], tiles);
   assert.ok(bare.suggested.every((r) => !r.uses.length), "nothing connected: only tasks needing no tool are suggested");
   assert.ok(bare.more.length > 0, "and the rest wait under More tasks, each with a Connect");
@@ -334,6 +340,9 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
     const form = read("dashboard/components/setup.tsx");
     assert.match(form, /useState\(!suggested\.length \|\| more\.some\(\(r\) => initial\.includes\(r\.id\)\)\)/, "More tasks is folded, unless nothing is suggested or a pick is in it");
     assert.match(form, /className="ob-pk-tick" aria-pressed=\{sel\}/, "a More task can still be picked (its agent waits for the tool)");
+    assert.match(form, /\{r\.hint && <span className="ob-pk-hint">\{r\.hint\}<\/span>\}\s*\{owner && href/, "a More task still shows the store's number");
+    assert.match(form, /href=\{href\} onClick=\{keepPicks\}/, "the ticks are kept in the tab before a Connect leaves /start");
+    assert.match(form, /filter\(\(id\) => known\.has\(id\)\)/, "and only ids on the list come back");
   }
   assert.match(page, /save=\{setupTools\} keep=\{setupUses\}/, "Your tools saves through its actions");
   assert.match(page, /href: setupConnectHref\(t\.tile, !!t\.pick\)/, "each tile's Connect from the rule");

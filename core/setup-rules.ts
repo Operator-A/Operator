@@ -88,7 +88,7 @@ export function readUses(raw: unknown): ToolTileId[] {
   return TOOL_TILES.map((t) => t.id).filter((id) => want.has(id));
 }
 
-/** The store's numbers from the Shopify snapshot, counted in code: the hints beside tasks and what pre-checks them. */
+/** The store's numbers from the Shopify snapshot, counted in code: the hints beside tasks (they no longer pre-check, decided 2026-12-06). */
 export interface StoreNumbers { orders: number; toShip: number | null; repeatPct: number }
 const count = (n: unknown): number | null => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.round(n) : null);
 export function readStore(raw: unknown): StoreNumbers | null {
