@@ -21,8 +21,8 @@ until setup is done. One step is on screen at a time:
    Keep and continue all call `setupBrandDone`, which goes on to Pick your tasks.
    Either way the Company page's Overview shows **Finish your brand book** until the five interview sections are kept
    (`brandDue`; How you look stays optional). It can't be dismissed. See docs/brand-book.md.
-4. **Pick your tasks.** The task list (`docs/tasks.md`) grouped by department, with the store's numbers beside the
-   tasks they point to, a Coming soon row and **Your crew so far**. **Set up N agents** installs each pick.
+4. **Pick your tasks.** The tasks that use the founder's connected tools, pre-checked, then the rest folded under More
+   tasks with a Connect chip each (`docs/tasks.md`), a Coming soon row and **Your crew so far**. **Set up N agents** installs each pick.
 5. **First run.** The founder picks one agent that can run with what's connected. It approves its playbook, goes on
    duty and runs now, free during setup. Then **Go to your Company page**. When every pick waits on a tool, First run
    says so, lists each with its Connect button, and **Go to your Company page** is the main button.
@@ -103,12 +103,17 @@ back into view.
 
 ## Pick your tasks
 
-`taskList` (`core/start-rules.ts`, pure) draws the list from the catalog, the connected tools and the store's numbers:
+`taskList` (`core/start-rules.ts`, pure) works out every task from the catalog, the connected tools and the store's
+numbers, and `pickLists` lays it out (tools-first onboarding slice 3, decided 2026-12-06):
 
-- **By department**, in catalog order. Inside each: tasks that work with what's connected, then tasks that need a
-  tool ("Needs Klaviyo"), then coming soon.
+- **Suggested for your tools**: every live task whose tools are all connected, with the connected tools' marks. A task
+  is **pre-checked** when it uses at least one tool and every tool it needs is connected. A task that needs no outside
+  tool is suggested but not pre-checked. With nothing connected, nothing is pre-checked.
+- **More tasks that need another tool**: the rest, by the first tool each still needs (tools ticked on Your tools first,
+  "Needs Meta Ads, which you ticked"), then in tile order. Folded unless nothing is suggested. Each has a Connect chip
+  that comes back to /start, and can still be picked: its agent waits for the tool.
 - **Hints** (`hintWords`) are counts only: "3 orders waiting to ship", "40% of orders are repeat". Zero or unknown
-  shows nothing. A task is **pre-checked** exactly when its hint shows; with no snapshot, none is.
+  shows nothing. Hints no longer pre-check anything.
 - **Coming soon**: a task with no pack can't be picked. Tapping one (`setupAskTask`, audited as `ask_task`) puts it
   on the build list; nothing is installed.
 - **Your crew so far** (`crewSummary`): how many agents in how many departments, each pick, and which tools the next

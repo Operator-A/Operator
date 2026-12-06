@@ -2,7 +2,17 @@
 // server imports, so the picker (a client component) can use it; core/start-rules.ts builds the list it reads.
 
 /** One row of the list. `needs`: the tools its first run can't go without that aren't connected, by name. */
-export interface TaskRow { id: string; title: string; back: string; soon: boolean; needs: string[]; hint: string | null; pre: boolean }
+export interface TaskRow {
+  id: string; title: string; back: string; soon: boolean;
+  /** The tools it needs that aren't connected, by name, and by tile id (tools-first onboarding slice 3). */
+  needs: string[]; missing: string[];
+  /** Every tool it needs, by name: "Shopify + Klaviyo" on the row. */
+  uses: string[];
+  hint: string | null; pre: boolean;
+}
+/** Why a task under More tasks waits, in words (tools-first onboarding slice 3). */
+export const moreWhy = (r: { needs: readonly string[]; ticked: boolean }): string => `Needs ${r.needs.join(" and ")}${r.ticked ? ", which you ticked" : ""}`;
+
 export interface TaskGroup { key: string; name: string; about: string; rows: TaskRow[] }
 
 /** Your crew so far: how many agents in how many departments, and the line about tools the next step connects. */

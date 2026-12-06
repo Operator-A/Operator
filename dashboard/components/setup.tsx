@@ -8,7 +8,8 @@ import Link from "next/link";
 import { Mark } from "./mark";
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { ActionResult } from "@/dashboard/actions";
-import { agentsWord, crewSummary, deptsWord, type TaskGroup } from "@/core/crew-rules";
+import { agentsWord, crewSummary, deptsWord, moreWhy, type TaskGroup } from "@/core/crew-rules";
+import type { MoreRow, PickRow } from "@/core/start-rules";
 import { Toast } from "./client";
 
 const Check = ({ size = 14, color = "#fff", w = 3 }: { size?: number; color?: string; w?: number }) => (
@@ -104,50 +105,96 @@ export function ToolsForm({ name, site, tools, uses, owner, shopify, snapshot, s
   );
 }
 
-/** Pick your tasks: the list by department, Coming soon, and Your crew so far beside it (a bar at the bottom on a phone). */
-/** "Needs Shopify and Gmail", each tool with its mark (connection icons slice 3). */
-function NeedsWords({ needs, marks }: { needs: readonly string[]; marks: Readonly<Record<string, MarkData>> }) {
-  return <>Needs {needs.map((n, i) => <span key={n} className="need-mk">{i > 0 && " and "}{marks[n] && <Mark m={marks[n]} size="s" />}{n}</span>)}</>;
-}
+/**
+ * Pick your tasks (tools-first onboarding slice 3, decided 2026-12-06), ported from the approved mockup: "Suggested for
+ * your tools" (every tool connected; those using a connected tool pre-checked), then "More tasks that need another
+ * tool", folded unless nothing is suggested, each with a Connect chip (tools ticked on Your tools first). A More task
+ * can still be picked: its agent waits for the tool. Coming soon to ask for, and Your crew so far beside it.
+ */
+const PICKS_KEY = "operator-setup-picks";
 
-export function TaskPicker({ groups, soon, initial, store, owner, pick, ask, back, marks = {} }: {
-  groups: TaskGroup[]; soon: { id: string; title: string }[]; initial: string[]; store: boolean; owner: boolean;
+export function TaskPicker({ suggested, more, soon, groups, initial, owner, pick, ask, back, tools, connect, marks = {} }: {
+  suggested: PickRow[]; more: MoreRow[]; soon: { id: string; title: string }[];
+  /** The whole list, for Your crew so far. */
+  groups: TaskGroup[]; initial: string[]; owner: boolean;
   /** Each tool's mark by its name, from the server. */
   marks?: Readonly<Record<string, MarkData>>;
+  /** The tools connected now, by name (their marks beside "Suggested for your tools"). */
+  tools: string[];
+  /** Where each tool's Connect goes, by tile id, from the server. */
+  connect: Readonly<Record<string, string>>;
   pick: (ids: string[]) => Promise<ActionResult>; ask: (id: string) => Promise<ActionResult>; back: () => Promise<ActionResult>;
 }) {
   const [on, setOn] = useState<string[]>(initial);
+  const [open, setOpen] = useState(!suggested.length || more.some((r) => initial.includes(r.id)));
+  // a Connect leaves /start: the ticks wait in this tab and come back with the founder (only ids on the list)
+  useEffect(() => {
+    const raw = sessionStorage.getItem(PICKS_KEY);
+    if (!raw) return;
+    sessionStorage.removeItem(PICKS_KEY);
+    try {
+      const known = new Set(groups.flatMap((g) => g.rows.filter((r) => !r.soon).map((r) => r.id)));
+      const ids = (JSON.parse(raw) as unknown[]).map(String).filter((id) => known.has(id));
+      // after this render, not inside it (the page drew the server's picks first)
+      if (ids.length) void Promise.resolve().then(() => { setOn(ids); if (more.some((r) => ids.includes(r.id))) setOpen(true); });
+    } catch { /* a bad value is dropped */ }
+  }, [groups, more]);
+  const keepPicks = () => { try { sessionStorage.setItem(PICKS_KEY, JSON.stringify(on)); } catch { /* private mode: the ticks start again */ } };
   const [t, setT] = useState<ActionResult | null>(null);
   const [busy, start] = useTransition();
   const crew = crewSummary(on, groups);
   const toggle = (id: string) => setOn((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));
   const run = (f: () => Promise<ActionResult>) => start(async () => { const r = await f(); if (!r.ok || r.text) setT(r); if (r.ok) window.scrollTo({ top: 0 }); });
   const setUp = () => run(() => pick(on));
-  const label = busy ? "Setting up…" : `Set up ${agentsWord(crew.agents)}`;
+  const label = busy ? "Setting up…" : crew.agents ? `Set up ${agentsWord(crew.agents)}` : "Pick at least one";
+  const box = (sel: boolean) => <span className="ob-box">{sel && <Check />}</span>;
   return (
     <div className="ob-tasks">
       <section className="ob-list">
-        <div className="stack" style={{ gap: 8 }}>
-          <h1 className="ob-h2">Which of these do you do now?</h1>
-          <p className="ob-sub">Pick as many as you like. Each one becomes an agent in its department. You can add more any time.</p>
-          {store && <span className="ob-ok">{marks.Shopify ? <Mark m={marks.Shopify} size="s" /> : <Check color="currentColor" w={2.4} />}Shopify connected. We picked the ones your store&apos;s numbers point to.</span>}
+        <div className="stack" style={{ gap: 6 }}>
+          <h1 className="ob-h2">Pick the jobs to hand off.</h1>
+          <p className="ob-sub">{tools.length ? "These work with the tools you connected. Each pick becomes an agent." : "Nothing is connected yet, so most tasks wait on a tool. Connect one below, or pick now and connect later."}</p>
         </div>
-        {groups.map((g) => (
-          <div key={g.key} className="ob-dept">
-            <div className="ob-dept-h"><b>{g.name}</b><span>{g.about}</span></div>
-            {g.rows.map((r) => {
-              const sel = on.includes(r.id);
-              return (
-                <button key={r.id} type="button" className={`ob-row${sel ? " on" : ""}`} aria-pressed={sel} disabled={r.soon || !owner} onClick={() => toggle(r.id)}>
-                  <span className="ob-box">{sel && <Check />}</span>
-                  <span className="ob-row-t"><span>{r.title}</span><span>{r.back}</span>{r.hint && <span className="ob-hint-m">{r.hint}</span>}{r.needs.length > 0 && <span className="ob-chip-m"><NeedsWords needs={r.needs} marks={marks} /></span>}{r.soon && <span className="ob-chip-m" style={{ color: "#5F5F6B" }}>Coming soon</span>}</span>
-                  {r.hint && <span className="ob-hint">{r.hint}</span>}
-                  <span className={`ob-chip${r.soon ? " soon" : r.needs.length ? " need" : ""}`}>{r.soon ? "Coming soon" : r.needs.length ? <NeedsWords needs={r.needs} marks={marks} /> : "Works now"}</span>
-                </button>
-              );
-            })}
-          </div>
-        ))}
+        {suggested.length > 0 && (
+          <>
+            <div className="ob-pk-h">Suggested for your tools{tools.length > 0 && <span className="ob-pk-mk">{tools.map((n) => marks[n] ? <Mark key={n} m={marks[n]} size="s" /> : null)}</span>}</div>
+            <div className="ob-pk-rows">
+              {suggested.map((r) => {
+                const sel = on.includes(r.id);
+                return (
+                  <button key={r.id} type="button" className={`ob-pk${sel ? " on" : ""}`} aria-pressed={sel} disabled={!owner} onClick={() => toggle(r.id)}>
+                    {box(sel)}
+                    <span className="ob-pk-t"><b>{r.title}</b><span>{r.back}</span></span>
+                    {r.hint && <span className="ob-pk-hint">{r.hint}</span>}
+                    <span className="ob-pk-uses">{r.uses.length ? r.uses.join(" + ") : "No tool needed"}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+        {more.length > 0 && (
+          <>
+            <button type="button" className="ob-pk-more" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+              More tasks that need another tool<span>{open ? "Hide" : `${more.length} more`}</span>
+            </button>
+            {open && (
+              <div className="ob-pk-rows">
+                {more.map((r) => {
+                  const sel = on.includes(r.id), href = connect[r.tool], tool = r.needs[r.missing.indexOf(r.tool)] ?? r.needs[0];
+                  return (
+                    <div key={r.id} className={`ob-pk dim${sel ? " on" : ""}`}>
+                      <button type="button" className="ob-pk-tick" aria-pressed={sel} aria-label={`Pick ${r.title}`} disabled={!owner} onClick={() => toggle(r.id)}>{box(sel)}</button>
+                      <span className="ob-pk-t"><b>{r.title}</b><span>{moreWhy(r)}</span></span>
+                      {r.hint && <span className="ob-pk-hint">{r.hint}</span>}
+                      {owner && href && <a className="ob-pk-go" href={href} onClick={keepPicks}>{marks[tool] && <span className="btn-mk sm"><Mark m={marks[tool]} size="s" /></span>}Connect {tool}</a>}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
         {soon.length > 0 && (
           <div className="ob-soon">
             <b>Coming soon</b>
@@ -162,7 +209,7 @@ export function TaskPicker({ groups, soon, initial, store, owner, pick, ask, bac
         <div className="ob-sub" style={{ fontSize: 13 }}>{deptsWord(crew.depts)}</div>
         {crew.rows.map((p) => <div key={p.title} className="ob-crew-row"><span>{p.title}</span><span>{p.dept}</span></div>)}
         {crew.needsLine && <div className="ob-needs">{crew.needsLine}</div>}
-        <div className="ob-cost">Each agent costs only when it runs, and none runs until you start it. You start one on the next step, free during setup.</div>
+        <div className="ob-cost">Each agent reads your brand book as you keep it. Only the one you run first goes on duty; the rest wait on your Company page. Each costs only when it runs.</div>
         <button type="button" className="ob-btn wide" disabled={busy || !crew.agents || !owner} onClick={setUp}>{label}</button>
         <button type="button" className="ob-link" disabled={busy} onClick={() => run(back)}>Back</button>
       </aside>

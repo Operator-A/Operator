@@ -1357,24 +1357,17 @@ a.goal-add:hover { text-decoration: none; color: var(--ink); }
 .ob-btn.wide { display: flex; width: 100%; }
 .ob-link { background: none; border: 0; padding: 0; font-family: inherit; font-size: 14px; color: #5F5F6B; text-decoration: underline; cursor: pointer; text-align: center; }
 .ob-link:disabled { cursor: default; opacity: .6; }
-.ob-ok { display: inline-flex; align-self: flex-start; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #1F7A54; background: rgba(47, 158, 110, .12); border-radius: 999px; padding: 6px 12px; }
 .ob-connect { background: rgba(255, 255, 255, .85); border: 1px solid rgba(20, 20, 26, .09); border-radius: 18px; padding: 16px; }
 .ob-tasks { display: flex; gap: 24px; align-items: flex-start; width: 100%; }
 .ob-list { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
-.ob-dept { background: rgba(255, 255, 255, .7); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); border: 1px solid rgba(255, 255, 255, .95); border-radius: 22px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
-.ob-dept-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; } .ob-dept-h b { font-size: 15px; } .ob-dept-h span { font-size: 12.5px; color: #5F5F6B; }
-.ob-row, .ob-runrow { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border-radius: 16px; font-family: inherit; text-align: left; color: #14141A; border: 1px solid rgba(20, 20, 26, .07); background: rgba(255, 255, 255, .55); }
-.ob-row { cursor: pointer; } .ob-row:disabled { cursor: default; } .ob-row:disabled:not(.on) .ob-row-t > span:first-child { color: #5F5F6B; }
-.ob-row.on, .ob-runrow.on { border-color: rgba(20, 20, 26, .22); background: #fff; }
+.ob-runrow { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border-radius: 16px; font-family: inherit; text-align: left; color: #14141A; border: 1px solid rgba(20, 20, 26, .07); background: rgba(255, 255, 255, .55); }
+.ob-runrow.on { border-color: rgba(20, 20, 26, .22); background: #fff; }
 .ob-box { width: 22px; height: 22px; flex: none; border-radius: 7px; display: grid; place-items: center; background: #fff; border: 1.5px solid rgba(20, 20, 26, .25); }
-.ob-row.on .ob-box { background: #14141A; border-color: #14141A; }
 .ob-row-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; }
 .ob-row-t > span:first-child { font-size: 14.5px; font-weight: 600; color: #14141A; } .ob-row-t > span:nth-child(2) { font-size: 13px; color: #5F5F6B; }
 .ob-dim { font-weight: 500; color: #5F5F6B; }
-.ob-hint { font-size: 12px; font-weight: 600; color: #3B4BD8; background: rgba(124, 140, 248, .14); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
 .ob-chip { font-size: 12px; font-weight: 600; color: #1F7A54; background: rgba(47, 158, 110, .12); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
-.ob-chip.need { color: #8A4B12; background: rgba(242, 107, 78, .12); } .ob-chip.soon { color: #5F5F6B; background: rgba(20, 20, 26, .06); }
-.ob-hint-m, .ob-chip-m { display: none; }
+.ob-chip.soon { color: #5F5F6B; background: rgba(20, 20, 26, .06); }
 .ob-soon { border: 1.5px dashed rgba(20, 20, 26, .15); border-radius: 22px; padding: 14px 18px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ob-soon b { font-size: 14px; } .ob-soon span { font-size: 13px; color: #5F5F6B; }
 .ob-soon button { font-family: inherit; font-size: 13px; color: #14141A; border: 1px solid rgba(20, 20, 26, .12); background: #fff; border-radius: 999px; padding: 6px 12px; cursor: pointer; }
@@ -1414,13 +1407,7 @@ a.goal-add:hover { text-decoration: none; color: var(--ink); }
   .ob-welcome { padding: 24px; gap: 18px; } .ob-h1 { font-size: 30px; } .ob-h2 { font-size: 26px; line-height: 1.12; }
   .ob-fields { flex-direction: column; }
   .ob-list { gap: 12px; } .ob-sub { font-size: 14px; }
-  .ob-ok { border-radius: 14px; padding: 8px 12px; font-size: 12.5px; }
-  .ob-dept { border-radius: 20px; padding: 12px; } .ob-dept-h span { display: none; } .ob-dept-h b { font-size: 14px; }
-  .ob-row { align-items: flex-start; gap: 12px; padding: 10px; border-radius: 14px; }
   .ob-row-t { gap: 3px; } .ob-row-t > span:first-child { font-size: 14px; } .ob-row-t > span:nth-child(2) { font-size: 12.5px; }
-  .ob-row > .ob-hint, .ob-row > .ob-chip { display: none; }
-  .ob-hint-m { display: block; font-size: 11.5px; font-weight: 600; color: #3B4BD8; }
-  .ob-chip-m { display: block; font-size: 11.5px; font-weight: 600; color: #8A4B12; }
   .ob-crew { display: none; }
   .ob-bar { display: flex; flex-direction: column; gap: 6px; position: sticky; bottom: 0; align-self: stretch; margin: 0 -16px -24px; padding: 12px 16px 22px; background: linear-gradient(180deg, rgba(244, 244, 248, 0), #F4F4F8 30%); z-index: 5; }
   .ob-bar > div { font-size: 12.5px; color: #4A4A55; text-align: center; } .ob-bar .ob-btn { height: 50px; }
@@ -2135,9 +2122,7 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .src-mk { margin-right: 6px; vertical-align: -2px; }
 /* on a dark button a mark sits on a small white tile, so a green glyph never lands on black (connection icons slice 3) */
 .btn-mk { width: 22px; height: 22px; border-radius: 7px; background: #FFFFFF; display: inline-grid; place-items: center; flex: none; margin-right: 8px; vertical-align: middle; }
-.need-mk { display: inline-flex; align-items: center; gap: 4px; }
 .ob-pill, .ob-chip { display: inline-flex; align-items: center; gap: 6px; }
-.ob-chip .need-mk + .need-mk, .ob-chip-m .need-mk + .need-mk { margin-left: 0; }
 .btn-mk.sm { width: 18px; height: 18px; border-radius: 6px; margin-right: 6px; }
 .btn-mk:empty { display: none; }
 
@@ -3085,3 +3070,29 @@ details > summary.bb-h3 { cursor: pointer; }
 }
 .bs-copied { text-align: center; }
 .bs-prompt { width: 100%; margin: 0; white-space: pre-wrap; user-select: all; font-size: 12.5px; line-height: 1.5; background: var(--soft, #F4F4F8); border-radius: 12px; padding: 12px 14px; color: var(--ink); }
+/* Pick your tasks from your tools (tools-first onboarding slice 3, docs/setup.md), ported from the approved mockup. */
+.ob-pk-h { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #5F5F6B; }
+.ob-pk-mk { display: inline-flex; gap: 4px; }
+.ob-pk-rows { display: flex; flex-direction: column; gap: 6px; }
+.ob-pk { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; padding: 11px 16px; border-radius: 16px; font-family: inherit; text-align: left; color: #14141A; background: rgba(255, 255, 255, .6); border: 1.5px solid rgba(20, 20, 26, .08); cursor: pointer; }
+.ob-pk:disabled { cursor: default; }
+.ob-pk.on { background: #fff; border-color: #14141A; }
+.ob-pk.on .ob-box { background: #14141A; border-color: #14141A; }
+.ob-pk.dim { cursor: default; background: rgba(255, 255, 255, .5); border-color: transparent; padding: 10px 16px; }
+.ob-pk.dim.on { background: #fff; border-color: #14141A; }
+.ob-pk-tick { all: unset; cursor: pointer; display: grid; } .ob-pk-tick:disabled { cursor: default; }
+.ob-pk-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ob-pk-t b { font-size: 14.5px; } .ob-pk-t span { font-size: 12.5px; color: #5F5F6B; }
+.ob-pk.dim:not(.on) .ob-pk-t b { color: #4A4A55; font-size: 14px; }
+.ob-pk-hint { font-size: 12px; font-weight: 600; color: #3B4BD8; background: #EBEEFF; border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+.ob-pk-uses { font-size: 11.5px; color: #5F5F6B; white-space: nowrap; }
+.ob-pk-more { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 16px; background: rgba(255, 255, 255, .55); border: 1px dashed rgba(20, 20, 26, .18); font-size: 14px; font-weight: 600; }
+.ob-pk-more span { font-size: 13px; color: #5F5F6B; }
+.ob-pk-go { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #fff; background: #14141A; border-radius: 999px; padding: 6px 12px; text-decoration: none; white-space: nowrap; }
+.ob-pk-go:hover { color: #fff; text-decoration: none; opacity: .9; }
+@media (max-width: 720px) {
+  .ob-pk { align-items: flex-start; padding: 10px 12px; gap: 10px; flex-wrap: wrap; }
+  .ob-pk-t { flex-basis: calc(100% - 40px); }
+  .ob-pk-hint, .ob-pk-uses { margin-left: 32px; } .ob-pk-hint + .ob-pk-uses { margin-left: 0; align-self: center; }
+  .ob-pk-go { margin-left: 32px; }
+}
