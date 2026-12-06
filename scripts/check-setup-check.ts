@@ -123,7 +123,7 @@ assert.match(run, /kind: "report", group: "agents", trusted: true, needs: \[\], 
 assert.doesNotMatch(run, /callWriteTool|\bpropose\(/, "a check never writes to the tool itself; a fix only runs an agent, whose cards go to the gateway");
 const acts = read("dashboard/setupCheckActions.ts");
 assert.match(acts, /export async function startSetupCheck[\s\S]*?asRole\("owner"\)[\s\S]*?controlsOn\(\)[\s\S]*?connected\.has\(tile\)[\s\S]*?claimCheck[\s\S]*?after\(\(\) => withOrg\(org,/, "owner, controls, connected, one at a time, then in the background as the org");
-assert.match(read("dashboard/components/connectionSignIns.tsx"), /<SetupCheckCard tile=\{v\.check\.tile\}/, "a connection's Sign-ins tab shows its setup check");
+assert.match(read("dashboard/components/connectionSignIns.tsx"), /<SetupCheckCard tile=\{checkView\.tile\}/, "a connection's Sign-ins tab shows its setup check");
 assert.match(read("app/(room)/page.tsx"), /<SkippedFindingsCard /);
 
 // ---- the table: one row per business and tool, tenant scoped

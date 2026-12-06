@@ -239,3 +239,42 @@ export const signInsOf = (c: { mcp?: McpId; mcpMore?: readonly McpId[] }): McpId
 /** The tab a connection page shows. */
 export type ConnTab = "tools" | "signins";
 export const tabOf = (v: string | undefined): ConnTab => (v === "signins" ? "signins" : "tools");
+
+// ---- The Sign-ins tab (connections at a glance slice 3, to the approved mockup's Gmail Sign-ins board)
+
+/** The most a sign-in's job and its scope words may be: one line each on the row. */
+export const JOB_MAX = 90;
+export const SCOPE_WORDS_MAX = 60;
+
+/** The scope chips on a sign-in's row: the scope names asked for, short. A pasted key has none (its words say what it reaches). */
+export function scopeChips(srv: { auth: string; scopes: readonly string[] }): string[] {
+  if (srv.auth === "token") return [];
+  const short = srv.scopes.filter((s) => s !== "offline_access").map((s) => s.replace(/^https:\/\/www\.googleapis\.com\/auth\//, ""));
+  return short.length > 3 ? [...short.slice(0, 2), `+${short.length - 2} more`] : short;
+}
+
+/** Whether a sign-in reads or changes: a write or report tool makes it a changing one (the hand), else the eye. */
+export const signInKind = (srv: { writeTools: readonly unknown[]; reportTools: readonly unknown[] }): "write" | "read" => (srv.writeTools.length || srv.reportTools.length ? "write" : "read");
+
+export type SignInState = "missing" | "new" | "on" | "paused";
+export const SIGN_IN_WORD: Record<SignInState, string> = { missing: "Not set up", new: "Not connected", on: "Working", paused: "Paused" };
+export const signInState = (s: { connected: boolean; paused: boolean } | null): SignInState => (!s ? "missing" : !s.connected ? "new" : s.paused ? "paused" : "on");
+
+/**
+ * How the connection is limited, in at most four short lines worked out from its profiles: whose server it is,
+ * the vault, and where the service offers nothing narrower (CLAUDE.md: "Connections says so").
+ */
+export function limitLines(conn: string, servers: readonly { name: string; auth: string; readTools: readonly string[]; writeTools: readonly unknown[]; limitNote?: string }[]): string[] {
+  const out: string[] = [];
+  if (servers.some((s) => s.auth !== "oauth")) out.push(`OPERATOR’s own ${conn} server, run in the app. It is the only code that talks to ${conn}.`);
+  for (const s of servers.filter((x) => x.auth === "oauth")) out.push(`${s.name}’s own server. OPERATOR calls only the ${s.readTools.length + s.writeTools.length} tools named in its code; if one changes, it pauses.`);
+  if (servers.length) out.push("Sign-ins are locked in this business’s vault and never shown, logged or given to the AI.");
+  for (const n of [...new Set(servers.map((s) => s.limitNote).filter((x): x is string => !!x))]) out.push(n);
+  return out.slice(0, 4);
+}
+
+/** Every sign-in's log as one history, newest first, each line naming its sign-in when there are several. */
+export function mergedLog<E extends { at: string }>(logs: readonly { name: string; log: readonly E[] }[]): (E & { who: string | null })[] {
+  const many = logs.filter((l) => l.log.length).length > 1;
+  return logs.flatMap((l) => l.log.map((e) => ({ ...e, who: many ? l.name : null }))).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+}

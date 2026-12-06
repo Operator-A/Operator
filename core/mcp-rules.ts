@@ -56,12 +56,20 @@ export interface McpServer {
   writeTools: readonly { tool: string; actionType: string }[];
   /** Who should sign in, shown next to Connect. */
   signInHint: string;
+  /** The sign-in's one job, in a line (connections at a glance slice 3, at most 90 characters). */
+  job: string;
+  /** What its scopes reach, in plain words (at most 60 characters). */
+  scopeWords: string;
+  /** Where the service offers nothing narrower: what the sign-in could do and how our server limits it (CLAUDE.md). */
+  limitNote?: string;
 }
 
 export const MCP_SERVERS = {
   klaviyo: {
     id: "klaviyo",
     name: "Klaviyo",
+    job: "Agents read lists, campaign and flow results with it.",
+    scopeWords: "read lists, metrics, campaigns and flows",
     auth: "oauth",
     // read-only=true turns off every tool that can change the account; no profile reviews or other
     // user-written content (Klaviyo's MCP docs, 2026).
@@ -77,6 +85,8 @@ export const MCP_SERVERS = {
   mercury: {
     id: "mercury",
     name: "Mercury",
+    job: "Agents read accounts and transactions with it. It can’t move money.",
+    scopeWords: "read only",
     // Mercury's hosted server (OAuth, dynamic client registration). Each write tool needs its own
     // scope, so this sign-in asks for `read` only: its token can't use a write tool even if code tried
     // (Mercury's MCP docs, 2026). Writes get a second, gateway-only sign-in in slice 5b.
@@ -91,6 +101,8 @@ export const MCP_SERVERS = {
   mercury_write: {
     id: "mercury_write",
     name: "Mercury writes",
+    job: "Only the approval card uses it, to set a charge’s category and memo.",
+    scopeWords: "change category and memo, nothing else",
     // A second sign-in to the same server, held only by the gateway (slice 5b). It asks for
     // transactions:update alone: a charge's category and memo, after an approver approves. No payment,
     // transfer, receipt, budget or reimbursement scope, so its token can't use those tools.
@@ -106,6 +118,8 @@ export const MCP_SERVERS = {
   mercury_files: {
     id: "mercury_files",
     name: "Mercury receipt files",
+    job: "Only the approval card uses it, to attach a receipt to a charge.",
+    scopeWords: "attach a file to a charge",
     // Our own small server (integrations/mercury-files-server.ts) for the one write Mercury's MCP
     // can't do: attach a file to the charge an approver approved. Its key is a Mercury Custom token with
     // transaction write scope, pasted on Connections into the vault; only the gateway uses it.
@@ -120,6 +134,8 @@ export const MCP_SERVERS = {
   klaviyo_drafts: {
     id: "klaviyo_drafts",
     name: "Klaviyo campaign drafts",
+    job: "Only the approval card uses it, to make a draft campaign you send.",
+    scopeWords: "draft campaigns; it never sends",
     // Our own small server (integrations/klaviyo-drafts-server.ts, card 159b): Klaviyo's hosted server
     // stays read-only for agents. Its key is a Klaviyo private key with campaigns:write, templates:write
     // and lists:read (refused when it can also read profiles, flows or metrics), pasted on Connections
@@ -136,6 +152,8 @@ export const MCP_SERVERS = {
   notion: {
     id: "notion",
     name: "Notion",
+    job: "Agents read shared pages, and code writes reports there after a run.",
+    scopeWords: "only pages shared with it",
     // Our own server over Notion's REST API with the agents' internal integration key. Notion's hosted
     // MCP server signs in as a person and reaches their whole workspace with write tools on; this
     // key reaches only the pages shared with the integration (slice 4, the owner's choice 2026-11-16).
@@ -150,6 +168,9 @@ export const MCP_SERVERS = {
   shopify: {
     id: "shopify",
     name: "Shopify",
+    job: "Agents read the store with it; approved changes go through it too.",
+    scopeWords: "reads, plus the write scopes you gave",
+    limitNote: "Shopify’s write_products also covers prices and deletes. OPERATOR’s server never sends either.",
     // Our own server (integrations/shopify-server.ts) over the Admin GraphQL API with the business's own
     // custom app. Shopify's own MCP servers are for storefronts and app building, not an Admin view of
     // one store (slice 7). Each read tool runs one fixed query (core/shopify-rules.ts) and can't change
@@ -167,6 +188,8 @@ export const MCP_SERVERS = {
   gmail_read: {
     id: "gmail_read",
     name: "Gmail (read only)",
+    job: "Receipt matching reads mail with it. It can’t change anything in Gmail.",
+    scopeWords: "read mail, nothing else",
     // Our own server (integrations/gmail-server.ts) over Gmail's API. Google's Gmail MCP server is a
     // preview program with no self-registration and no attachment download, which Quinn needs for
     // receipt files (slice 6). This sign-in is granted gmail.readonly alone: it can search and read,
@@ -182,6 +205,8 @@ export const MCP_SERVERS = {
   gmail: {
     id: "gmail",
     name: "Gmail drafts",
+    job: "Only the approval card uses it, after you tap Approve. It makes drafts.",
+    scopeWords: "drafts; OPERATOR has no send code",
     // A second Google sign-in, held only by the gateway: gmail.compose, used for one tool, a plain
     // draft to the address on a lead's row after an approver approves. There is no send tool on our server,
     // so a draft is only ever sent by the owner from Gmail.
@@ -196,6 +221,8 @@ export const MCP_SERVERS = {
   ga4: {
     id: "ga4",
     name: "Google Analytics",
+    job: "Agents read one Analytics property with it.",
+    scopeWords: "read only",
     // Our own server (integrations/ga4-server.ts) over Google Analytics' Data and Admin APIs (card 152b).
     // Google's own Analytics MCP server runs on a person's machine with their own credentials, so it
     // can't be a business's connection. This sign-in is granted analytics.readonly alone: Google refuses
@@ -211,6 +238,9 @@ export const MCP_SERVERS = {
   mailchimp: {
     id: "mailchimp",
     name: "Mailchimp",
+    job: "Agents read audience counts and campaign reports with it.",
+    scopeWords: "whole account; OPERATOR only reads",
+    limitNote: "Mailchimp keys reach the whole account. OPERATOR’s server only reads.",
     // Our own server (integrations/mailchimp-server.ts) over Mailchimp's Marketing API (card 252).
     // Mailchimp's hosted MCP server isn't documented for other apps, and Mailchimp has no narrower key:
     // every key reaches the whole account. So our server is the limit: these three reads, asking
@@ -226,6 +256,9 @@ export const MCP_SERVERS = {
   mailchimp_drafts: {
     id: "mailchimp_drafts",
     name: "Mailchimp campaign drafts",
+    job: "Only the approval card uses it, to make a draft campaign you send.",
+    scopeWords: "draft campaigns; it never sends",
+    limitNote: "Mailchimp keys reach the whole account. OPERATOR’s server only makes drafts.",
     // A second key, held only by the gateway: one tool, a draft campaign to one of the business's own
     // audiences after an approver approves. Our server has no send, schedule or delete code, so the
     // owner sends every campaign from Mailchimp.
@@ -240,6 +273,8 @@ export const MCP_SERVERS = {
   woo: {
     id: "woo",
     name: "WooCommerce",
+    job: "Agents read orders and products with it.",
+    scopeWords: "Read key; a Read/Write key is refused",
     // Our own server (integrations/woo-server.ts) over the store's REST API (card 254). WooCommerce's MCP
     // adapter is a per-store plugin in preview with no read-only mode. This key is a WooCommerce Read
     // key (a Read/Write key is refused when pasted); the server asks the store for no customer name,
@@ -255,6 +290,8 @@ export const MCP_SERVERS = {
   woo_notes: {
     id: "woo_notes",
     name: "WooCommerce order notes",
+    job: "Only the approval card uses it, to add a private order note.",
+    scopeWords: "private order notes only",
     // A second key, held only by the gateway: a Read/Write key (a Read key is refused), used for one tool,
     // a private note on an order after an approver approves. Our server has no other write.
     auth: "token",
@@ -268,6 +305,8 @@ export const MCP_SERVERS = {
   hubspot: {
     id: "hubspot",
     name: "HubSpot",
+    job: "Agents read deals, contacts and companies with it.",
+    scopeWords: "read deals, contacts and companies",
     // Our own server (integrations/hubspot-server.ts) over HubSpot's CRM API (card 253). HubSpot's hosted
     // MCP server takes its scopes from its own tool list, writes included. This is a service key with
     // read scopes only (a key that can change deals is refused when pasted); the server asks HubSpot for
@@ -283,6 +322,8 @@ export const MCP_SERVERS = {
   hubspot_deals: {
     id: "hubspot_deals",
     name: "HubSpot deal moves",
+    job: "Only the approval card uses it, to move a deal and note why.",
+    scopeWords: "read and move deals",
     // A second service key, held only by the gateway: deal read and write (a key that can't change deals
     // is refused), used for one tool, moving a deal to another stage of its own pipeline with a note,
     // after an approver approves. Our server has no other write.
@@ -297,6 +338,8 @@ export const MCP_SERVERS = {
   stripe: {
     id: "stripe",
     name: "Stripe",
+    job: "Agents read balance, subscriptions, invoices and customers with it.",
+    scopeWords: "read only; a key that can change things is refused",
     // Our own server (integrations/stripe-server.ts, card 240). Stripe's hosted MCP server has only
     // generic tools (any GET, any write, refunds included) and no read-only switch, so it can't be held
     // to named tools. A restricted key with Read on five lists, refused when it can change anything.
@@ -312,6 +355,8 @@ export const MCP_SERVERS = {
   stripe_drafts: {
     id: "stripe_drafts",
     name: "Stripe invoice drafts",
+    job: "Only the approval card uses it, to make a draft invoice you send.",
+    scopeWords: "draft invoices; you finalize them",
     // A second restricted key, held only by the gateway (card 240): Write on Invoices and Invoice
     // items, Read on Customers, None on everything else (refunds, charges, payouts and customers
     // writes are refused when it is pasted). One tool: a draft invoice with auto_advance off. The
@@ -327,6 +372,9 @@ export const MCP_SERVERS = {
   quickbooks: {
     id: "quickbooks",
     name: "QuickBooks Online",
+    job: "Agents read the books; approved category moves go through it.",
+    scopeWords: "the one accounting scope Intuit offers",
+    limitNote: "Intuit’s one scope reads and writes everything. OPERATOR’s server only reads and moves an expense out of Uncategorized.",
     // Our own server (integrations/quickbooks-server.ts, card 241). Intuit's QuickBooks MCP server runs
     // on a person's machine and can create, change and delete almost anything. Intuit has one accounting
     // scope and it can read and write, so the limits are in code: each read tool runs one fixed request
@@ -343,6 +391,9 @@ export const MCP_SERVERS = {
   square: {
     id: "square",
     name: "Square",
+    job: "Agents read sales and customers; approved draft invoices go through it.",
+    scopeWords: "reads, plus draft invoices",
+    limitNote: "Square’s invoice scope also publishes and cancels. OPERATOR’s server never sends either.",
     // Our own server (integrations/square-server.ts, card 242). Square's hosted MCP server reaches
     // everything Square's APIs offer and lets only allow-listed apps sign in. One sign-in, held to these
     // scopes exactly (checked with Square right after Connect): each read tool runs fixed requests
@@ -361,6 +412,8 @@ export const MCP_SERVERS = {
   calendar: {
     id: "calendar",
     name: "Google Calendar",
+    job: "Agents read events with it.",
+    scopeWords: "read events only",
     // Our own server (integrations/calendar-server.ts) over Google Calendar's API (card 251). Google's
     // Calendar MCP server is a gated Developer Preview. This sign-in is granted calendar.events.readonly
     // alone: it reads the primary calendar's events, and the server asks Google for no attendee email,
@@ -376,6 +429,8 @@ export const MCP_SERVERS = {
   calendar_holds: {
     id: "calendar_holds",
     name: "Calendar holds",
+    job: "Only the approval card uses it, to add a private hold with no guests.",
+    scopeWords: "events; it emails no one",
     // A second Google sign-in, held only by the gateway: calendar.events, used for one tool, a private
     // hold with no guests on the primary calendar after an approver approves, made with
     // sendUpdates=none so it emails no one. Our server has no update, move or delete code.
@@ -390,6 +445,8 @@ export const MCP_SERVERS = {
   meta: {
     id: "meta",
     name: "Meta Ads",
+    job: "Agents read ad results with it, in the ad accounts you turn on.",
+    scopeWords: "read ads only",
     // Our own server (integrations/meta-server.ts) over the Marketing API (card 255). Meta's hosted Ads
     // MCP server asks for ads_management on every sign-in. This sign-in asks for ads_read alone: ad
     // accounts, and spend and results per ad, with cost per result worked out in code
@@ -406,6 +463,9 @@ export const MCP_SERVERS = {
   meta_pauses: {
     id: "meta_pauses",
     name: "Meta Ads pauses",
+    job: "Only the approval card uses it, to pause an ad over your target.",
+    scopeWords: "manage ads; OPERATOR only pauses",
+    limitNote: "Meta grants permissions to a person, so this sign-in could manage ads. OPERATOR’s server only pauses one ad over your target.",
     // A second sign-in, held only by the gateway: ads_management, used for one tool, pausing one active
     // ad that is over its cost target right now, after an approver approves. Our server has no budget,
     // bid, create, resume or delete code: budget changes wait for a cap the owner sets.
@@ -420,6 +480,8 @@ export const MCP_SERVERS = {
   github: {
     id: "github",
     name: "GitHub",
+    job: "Agents read the repos you turn on. OPERATOR keeps no one’s token.",
+    scopeWords: "read only, repos you pick",
     // Our own server (integrations/github-server.ts, engineering isolation slice 1). GitHub's hosted MCP
     // server signs in as a person with everything that person can do. This runs on the business's install
     // of OPERATOR's GitHub App, set to read only: each call mints a one-hour token narrowed to these
