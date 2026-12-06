@@ -11,7 +11,7 @@ profile. Writes go through the gateway and start at Draft. Tenancy is a separate
 Servers a business adds itself, by address, are in `docs/custom-servers.md`.
 
 Slices: 1 runner speaks only MCP, 2 credential vault, 3 profiles and connection registry,
-4 Notion, 5 Mercury, 6 Gmail (reads and drafts; send stays off), 7 Shopify on our own server,
+4 Notion, 5 Mercury, 6 Gmail (reads and drafts; send added 2026-12-05 behind the email floor), 7 Shopify on our own server,
 8 cleanup.
 
 ## Slice 1: the runner speaks only MCP
@@ -158,21 +158,23 @@ preview program, your own OAuth client marked for AI agents, and has no self-reg
 can't hand over an attachment's bytes, and Quinn reads receipt PDFs. So Gmail runs on our own server
 in the app, like Notion:
 
-- **`integrations/gmail-server.ts`** speaks MCP's JSON-RPC and serves four tools: `gmail_search`,
-  `gmail_message`, `gmail_attachment` and `gmail_create_draft`. It serves only the tools of the
-  profile it is opened for (`checkedTools`), so the read sign-in can never reach the draft tool.
-  There is no send tool, and none may be added. Every input is checked again (`checkGmailArgs` in
+- **`integrations/gmail-server.ts`** speaks MCP's JSON-RPC and serves five tools: `gmail_search`,
+  `gmail_message`, `gmail_attachment`, `gmail_create_draft` and `gmail_send` (decided 2026-12-05). It serves
+  only the tools of the profile it is opened for (`checkedTools`), so the read sign-in can never reach the
+  draft or send tool. No other send, forward or reply tool may be added. Every input is checked again (`checkGmailArgs` in
   `core/gmail-rules.ts`): message ids before they go into a URL, one plain recipient address with
   no display name, and a subject that can't add a header.
-- **`integrations/gmail-api.ts`** is Gmail's REST API: search, read, attachment, create draft. No
-  send, trash, modify or label call (`check:mcp` checks the file). Only the Gmail server imports it,
+- **`integrations/gmail-api.ts`** is Gmail's REST API: search, read, attachment, create draft, and one
+  send (`messages/send`, one plain email to one checked address). No trash, modify or label call (`check:mcp` checks the file). Only the Gmail server imports it,
   and only `integrations/mcp.ts` imports the server (lint and `check:mcp` enforce both).
 - **Two Google sign-ins**, each a profile in `core/mcp-rules.ts` with `auth: "google"`:
   - `gmail_read` ("Gmail (read only)"): `gmail.readonly` alone. Quinn's receipt search
     (`integrations/gmail-read.ts`, through `callMcpTool`).
-  - `gmail` ("Gmail drafts"): `gmail.compose` alone, one write tool, `gmail_create_draft`. Only the
-    gateway uses it (`callWriteTool`), after an approver approves a draft; the address always comes from
-    the lead's row. The owner sends every email from Gmail.
+  - `gmail` ("Gmail drafts and sends"): `gmail.compose` alone (Google grants drafts and sending together),
+    two write tools, `gmail_create_draft` and `gmail_send`. Only the gateway uses it (`callWriteTool`), after
+    an approval or the owner's Allow; the address always comes from the lead's row. A send is checked right
+    before it goes: the lead and suppressions, a stop reply searched on the read sign-in (no read sign-in, no
+    send), and the daily caps; code adds a stop line (`sendBody`). `npm run check:gmail-send`.
 - **Signing in:** Connect sends the owner to Google's own page with the business's OAuth client
   (`GMAIL_CLIENT_ID`), PKCE, `access_type=offline` and `prompt=consent`. Google's addresses are fixed
   in code (`GOOGLE_AUTH`); there is no discovery or registration. The client secret stays in Vercel

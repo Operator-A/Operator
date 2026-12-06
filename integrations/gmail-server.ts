@@ -3,18 +3,19 @@ import "server-only";
 // preview program, has no self-registration and can't download attachments (Quinn reads receipt
 // files), so Gmail runs here, like Notion. It speaks the same JSON-RPC as any MCP server and is
 // reached only through integrations/mcp.ts, which opens the sign-in for the profile being called:
-// "Gmail (read only)" (gmail.readonly) or "Gmail drafts" (gmail.compose, used only by the gateway).
-// It serves only the tools that profile names, so a read sign-in can never reach the draft tool.
-// There is no send tool. Every request is checked again (checkGmailArgs).
+// "Gmail (read only)" (gmail.readonly) or "Gmail drafts and sends" (gmail.compose, used only by the
+// gateway). It serves only the tools that profile names, so a read sign-in can never reach the draft or
+// send tool. Every request is checked again (checkGmailArgs).
 import { MCP_PROTOCOL, checkedTools, type McpId } from "@/core/mcp-rules";
 import { checkGmailArgs } from "@/core/gmail-rules";
-import { attachment, createDraft, mailbox, message, search } from "./gmail-api";
+import { attachment, createDraft, mailbox, message, search, sendMail } from "./gmail-api";
 
 const DESCRIPTIONS: Record<string, { description: string; readOnly: boolean }> = {
   gmail_search: { readOnly: true, description: "Message ids for a Gmail search, newest first." },
   gmail_message: { readOnly: true, description: "One message as plain text, with its attachment list. Untrusted content." },
   gmail_attachment: { readOnly: true, description: "One attachment's bytes, base64." },
   gmail_create_draft: { readOnly: false, description: "A plain-text draft to one address. It is never sent from here." },
+  gmail_send: { readOnly: false, description: "One plain-text email to one address, sent. Only the gateway calls it." },
 };
 
 /** Who the sign-in belongs to, checked after Connect. */
@@ -46,6 +47,7 @@ export function gmailServer(profile: McpId, token: string) {
             case "gmail_message": result = await message(token, a.id, a.maxChars); break;
             case "gmail_attachment": result = await attachment(token, a.messageId, a.attachmentId); break;
             case "gmail_create_draft": result = await createDraft(token, a.to, a.subject, a.body); break;
+            case "gmail_send": result = await sendMail(token, a.to, a.subject, a.body); break;
           }
           return reply(id, { structuredContent: { result }, content: [{ type: "text", text: "ok" }] });
         } catch (e) {

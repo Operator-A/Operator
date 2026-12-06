@@ -204,19 +204,21 @@ export const MCP_SERVERS = {
   },
   gmail: {
     id: "gmail",
-    name: "Gmail drafts",
-    job: "Only the approval card uses it, after you tap Approve. It makes drafts.",
-    scopeWords: "drafts; OPERATOR has no send code",
-    // A second Google sign-in, held only by the gateway: gmail.compose, used for one tool, a plain
-    // draft to the address on a lead's row after an approver approves. There is no send tool on our server,
-    // so a draft is only ever sent by the owner from Gmail.
+    name: "Gmail drafts and sends",
+    job: "Only the gateway uses it: a draft or an email you said yes to, or set to Allow.",
+    scopeWords: "drafts and sends; never reads, labels or deletes",
+    // A second Google sign-in, held only by the gateway: gmail.compose, which Google grants for drafts
+    // and sending together. Two tools, each only after an approval or the owner's Allow: a plain draft
+    // to the address on a lead's row, and (decided 2026-12-05) the same email sent, under the email
+    // floor (suppressions, a stop reply, daily caps, a stop line code adds). It can't read mail.
     auth: "google",
     url: "https://gmail.googleapis.com/gmail/v1",
     readTools: [],
     reportTools: [],
     scopes: ["https://www.googleapis.com/auth/gmail.compose"],
-    writeTools: [{ tool: "gmail_create_draft", actionType: "gmail.create_draft" }],
-    signInHint: "Sign in as the same business mailbox. Only the gateway uses this sign-in, to put an email you approved in Drafts; you send it from Gmail.",
+    writeTools: [{ tool: "gmail_create_draft", actionType: "gmail.create_draft" }, { tool: "gmail_send", actionType: "gmail.send" }],
+    signInHint: "Sign in as the same business mailbox. Only the gateway uses this sign-in, to put an email you approved in Drafts or send one you said yes to.",
+    limitNote: "Google’s gmail.compose covers drafts and sending; OPERATOR sends only to a lead’s own address, under your email caps.",
   },
   ga4: {
     id: "ga4",

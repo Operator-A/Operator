@@ -45,6 +45,6 @@ scope words, chips, states, limit lines and merged history).
 
 ## Next slices
 
-4. Gmail send behind the floor, asking for the new scope when the owner picks it; a hosted server's extra read tools
-   listed and turned on by the owner.
+4. Gmail send behind the email floor (4a, `check:gmail-send`; gmail.compose already covers sending, so no new
+   scope is asked for); then a hosted server's extra read tools listed and turned on by the owner (4b).
 5. The grid with ability chips; custom servers on the same connection page.

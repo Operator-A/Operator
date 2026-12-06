@@ -89,6 +89,7 @@ export const SERVER_TOOL_TEXT: Record<McpId, Texts> = {
   },
   gmail: {
     gmail_create_draft: { label: "Create a draft", line: "Puts an email in your Drafts folder" },
+    gmail_send: { label: "Send an email", line: "Sends one email to a lead, with a stop line code adds" },
   },
   ga4: {
     ga4_properties: { label: "List properties", line: "The Analytics properties you can pick from", code: "The property picker" },

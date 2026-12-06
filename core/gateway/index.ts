@@ -14,6 +14,10 @@ import { startOf } from "@/core/time";
 import { orgTz } from "@/core/tz";
 import { recordCampaign } from "@/core/campaign-results";
 import { hasGmail } from "@/integrations/gmail";
+import { GmailReader, hasGmailRead } from "@/integrations/gmail-read";
+import { sendBody, stopQuery } from "@/core/gmail-rules";
+import { deptEmailCap, deptOf, agentsIn } from "@/core/org-rules";
+import { loadOrg } from "@/core/org";
 import { klaviyoLists } from "@/integrations/klaviyo";
 import type { CampaignArgs } from "@/core/klaviyo-draft-rules";
 import { invoiceCents, type InvoiceArgs } from "@/core/stripe-rules";
@@ -28,9 +32,9 @@ import { orderIdOk, refuseNote } from "@/core/woo-rules";
 import { dealIdOk, refuseMove } from "@/core/hubspot-rules";
 import { adIdOk, refusePause, RESULT_LABEL, type MetaResult } from "@/core/meta-rules";
 import { metaTargets } from "@/core/meta-targets";
-import { ANNOTATE, CALENDAR_HOLD, CAMPAIGN_DRAFT, CAP_KEYS, DRAFT_EMAIL, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, INVOICE_DRAFT, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, QBO_CATEGORIZE, SQUARE_INVOICE, TOOLS, refuseAgent, refuseCampaignTo, type ActionDef, MAX_RECEIPT_BYTES, RECEIPT_TYPES, effectiveCap, planIsEmpty, planWrite, receiptPathOk, refuseDraftTo, refuseProposal, type AnnotateArgs, type CapKey, type DraftArgs, type ToolName } from "./policy";
+import { ANNOTATE, CALENDAR_HOLD, CAMPAIGN_DRAFT, CAP_KEYS, DRAFT_EMAIL, SEND_EMAIL, checkEmail, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, INVOICE_DRAFT, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, QBO_CATEGORIZE, SQUARE_INVOICE, TOOLS, refuseAgent, refuseCampaignTo, type ActionDef, MAX_RECEIPT_BYTES, RECEIPT_TYPES, effectiveCap, planIsEmpty, planWrite, receiptPathOk, refuseDraftTo, refuseProposal, type AnnotateArgs, type CapKey, type DraftArgs, type ToolName } from "./policy";
 
-export { ANNOTATE, CALENDAR_HOLD, CAMPAIGN_DRAFT, DRAFT_EMAIL, INVOICE_DRAFT, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, QBO_CATEGORIZE, SQUARE_INVOICE } from "./policy";
+export { ANNOTATE, CALENDAR_HOLD, CAMPAIGN_DRAFT, DRAFT_EMAIL, SEND_EMAIL, INVOICE_DRAFT, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, QBO_CATEGORIZE, SQUARE_INVOICE } from "./policy";
 
 export interface Proposal {
   agentId: string;
@@ -61,7 +65,7 @@ async function numPolicy(key: string, d: number) {
 export async function propose(p: Proposal): Promise<{ status: "queued" | "scheduled" | "refused" | "duplicate"; reason?: string; actionId?: string }> {
   const memoMax = await numPolicy("mercury_memo_max_chars", 200);
   const grants = isGranted(p.tool) ? await grantsOf(p.agentId) : null;
-  const refused = refuseProposal(p.agentId, p.tool, p.target, p.args as Record<string, unknown>, memoMax, grants) ?? (p.tool === DRAFT_EMAIL ? await refuseLead(p.target) : p.tool === CAMPAIGN_DRAFT ? await refuseList(p.target) : null);
+  const refused = refuseProposal(p.agentId, p.tool, p.target, p.args as Record<string, unknown>, memoMax, grants) ?? (p.tool === DRAFT_EMAIL || p.tool === SEND_EMAIL ? await refuseLead(p.target) : p.tool === CAMPAIGN_DRAFT ? await refuseList(p.target) : null);
   const base = { agent_id: p.agentId, run_id: p.runId ?? null, tool: p.tool, action_type: p.actionType, target: p.target, args_json: p.args };
   if (refused) {
     await db().from("agent_actions").insert({ ...base, status: "refused", reason: refused });
@@ -447,7 +451,7 @@ export async function applyApproved(ids?: string[]) {
   await db().from("agent_actions").update({ status: "failed", reason: "Interrupted while applying. Retry checks again first." })
     .eq("status", "executing").lt("claimed_at", new Date(Date.now() - 10 * 6e4).toISOString());
   await refuseUngranted(ids);
-  const done = (await Promise.all([applyMercury(ids), applyDrafts(ids), applyCampaigns(ids), applyHolds(ids), applyShopifyTags(ids), applyShopifyStock(ids), applyShopifyCopy(ids), applyShopifyShip(ids), applyShopifyDiscounts(ids), applyShopifyRefunds(ids), applyInvoices(ids), applyMailchimp(ids), applyWooNotes(ids), applyHubSpotMoves(ids), applyMetaPauses(ids), applyCategorize(ids), applySquareInvoices(ids)])).filter((r): r is { ok: boolean; text: string } => !!r);
+  const done = (await Promise.all([applyMercury(ids), applyDrafts(ids), applySends(ids), applyCampaigns(ids), applyHolds(ids), applyShopifyTags(ids), applyShopifyStock(ids), applyShopifyCopy(ids), applyShopifyShip(ids), applyShopifyDiscounts(ids), applyShopifyRefunds(ids), applyInvoices(ids), applyMailchimp(ids), applyWooNotes(ids), applyHubSpotMoves(ids), applyMetaPauses(ids), applyCategorize(ids), applySquareInvoices(ids)])).filter((r): r is { ok: boolean; text: string } => !!r);
   if (!done.length) return { ok: true, text: "Nothing approved is waiting." };
   return { ok: done.every((r) => r.ok), text: done.map((r) => r.text).join(" ") };
 }
@@ -505,6 +509,86 @@ async function applyDraft(a: ActionRow, runId: string) {
     const draftId = await createDraft(to, args.subject, args.body);
     await done({ status: "applied", result_json: { gmail_draft_id: draftId, to }, diff_json: { before: { stage: lead!.stage }, after: { stage: lead!.stage === "new" ? "drafted" : lead!.stage } } });
     await db().from("wholesale_leads").update({ gmail_draft_id: draftId, draft_subject: args.subject, draft_body: args.body, ...(lead!.stage === "new" ? { stage: "drafted" } : {}) }).eq("id", lead!.id);
+    return "applied" as const;
+  } catch (e) {
+    await done({ status: "failed", reason: e instanceof Error ? e.message.slice(0, 300) : String(e) });
+    return "failed" as const;
+  }
+}
+
+// ---- Gmail sends (connections at a glance slice 4): the recipient from the leads list, the email floor fresh before each one
+
+/** The caps an email is checked against right now: the company's, and the sending agent's department's. */
+async function emailFloor(agentId: string) {
+  const [caps, sentToday, org] = await Promise.all([loadCaps(), emailsSentToday(), loadOrg().catch(() => null)]);
+  const max = caps.max_emails_per_day.value;
+  const d = org ? deptOf(org, agentId) : null;
+  let dept: { name: string; sentToday: number; maxPerDay: number } | null = null;
+  if (d && org) {
+    const ids = agentsIn(org, d.id);
+    const { count } = ids.length ? await db().from("agent_actions").select("id", { count: "exact", head: true }).eq("tool", EMAIL_TOOL).in("status", ["applied", "executing"]).in("agent_id", ids).gte("executed_at", startOf("day", await orgTz())) : { count: 0 };
+    dept = { name: d.name, sentToday: count ?? 0, maxPerDay: deptEmailCap(d, max) };
+  }
+  // a send being made has no executed_at yet, so only finished sends count
+  return { max, sentToday, dept };
+}
+
+/** Whether this address replied stop or unsubscribe, read in Gmail; a stop found is saved as a suppression. */
+async function repliedStop(to: string): Promise<boolean> {
+  const ids = await (await GmailReader.open()).search(stopQuery(to), 1);
+  if (!ids.length) return false;
+  await db().from("email_suppressions").upsert({ email: to.toLowerCase(), reason: "Replied stop or unsubscribe in Gmail", source: "stop reply" });
+  return true;
+}
+
+/** Approved Gmail sends: sent from the business's Gmail, to the address on the lead's row, at most max_gmail_drafts_per_run per agent. */
+async function applySends(ids?: string[]) {
+  const rows = await approvedOf(SEND_EMAIL, ids);
+  if (!rows.length) return null;
+  if (!(await hasGmail())) return { ok: true, text: "Approved, not sent yet: the Gmail drafts and sends sign-in isn't connected (Connections, Gmail)." };
+  if (!(await hasGmailRead())) return { ok: true, text: "Approved, not sent yet: Gmail (read only) isn't connected, so a stop reply can't be checked first (Connections, Gmail)." };
+  const cap = await numPolicy("max_gmail_drafts_per_run", 10);
+  const byAgent = new Map<string, ActionRow[]>();
+  for (const r of rows) byAgent.set(r.agent_id, [...(byAgent.get(r.agent_id) ?? []), r]);
+  const texts: string[] = [];
+  let ok = true;
+  for (const [agentId, list] of byAgent) {
+    const res = await withRun(agentId, "approval", async (runId) => {
+      const n = { applied: 0, refused: 0, failed: 0 };
+      for (const a of list.slice(0, cap)) { const r = await applySend(a, runId); if (r !== "skipped") n[r]++; }
+      const left = Math.max(0, list.length - cap);
+      return { status: "ok", summary: `Gateway sent ${n.applied} approved email${n.applied === 1 ? "" : "s"} from Gmail${n.refused ? `, refused ${n.refused} on a fresh check` : ""}${n.failed ? `, ${n.failed} failed` : ""}${left ? `, ${left} left for the next apply (cap ${cap})` : ""}.` };
+    });
+    if (res.status === "skipped") ok = false;
+    texts.push(res.status === "skipped" ? `${agentId}: not sent (${res.summary}) Approved emails are kept.` : res.summary);
+  }
+  return { ok, text: texts.join(" ") };
+}
+
+async function applySend(a: ActionRow, runId: string) {
+  const { data: claimed } = await db().from("agent_actions").update({ status: "executing", exec_run_id: runId, claimed_at: new Date().toISOString() }).eq("id", a.id).eq("status", "approved").select("id").maybeSingle();
+  if (!claimed) return "skipped" as const;
+  const done = (patch: Record<string, unknown>) => db().from("agent_actions").update({ executed_at: new Date().toISOString(), ...patch }).eq("id", a.id);
+  try {
+    const args = a.args_json as unknown as DraftArgs;
+    // the allow-list, the lead and the floor again, right before the send (refuseUngranted already re-read the grant)
+    const refused = refuseProposal(a.agent_id, SEND_EMAIL, a.target, args as unknown as Record<string, unknown>, 200, await grantsOf(a.agent_id));
+    const { lead, suppressed } = await leadAndSuppressed(a.target);
+    const no = refused ?? refuseDraftTo(lead, suppressed);
+    if (no) { await done({ status: "refused", reason: no }); return "refused" as const; }
+    const to = lead!.email!.trim().toLowerCase();
+    if (await repliedStop(to)) { await done({ status: "refused", reason: `${to} replied stop: no agent will email them again.` }); return "refused" as const; }
+    const f = await emailFloor(a.agent_id);
+    const floor = checkEmail({ to, suppressed, sentToday: f.sentToday, maxPerDay: f.max, dept: f.dept });
+    if (!floor.ok) {
+      await done({ status: "refused", reason: floor.reason });
+      await onBreach({ agentId: a.agent_id, tool: SEND_EMAIL, target: a.target, reason: floor.reason, runId });
+      return "refused" as const;
+    }
+    const out = (await callWriteTool("gmail", "gmail_send", { to, subject: args.subject, body: sendBody(args.body) })) as { messageId?: unknown };
+    if (typeof out?.messageId !== "string" || !out.messageId) throw new Error("Gmail didn't return a message id");
+    await done({ status: "applied", result_json: { gmail_message_id: out.messageId, to }, diff_json: { before: { stage: lead!.stage }, after: { stage: lead!.stage === "new" || lead!.stage === "drafted" ? "contacted" : lead!.stage } } });
+    await db().from("wholesale_leads").update({ draft_subject: args.subject, draft_body: args.body, ...(lead!.stage === "new" || lead!.stage === "drafted" ? { stage: "contacted" } : {}) }).eq("id", lead!.id);
     return "applied" as const;
   } catch (e) {
     await done({ status: "failed", reason: e instanceof Error ? e.message.slice(0, 300) : String(e) });
@@ -1255,9 +1339,9 @@ async function applyMercury(ids?: string[]) {
 
 // ---- Caps: what checkPurchase and checkEmail need (policy.ts), loaded here.
 
-/** Names the payment and email action types will have. Neither is in TOOLS yet, so nothing can propose one. */
+/** The payment action type's name (not in TOOLS yet, so nothing can propose one) and the email one (Gmail send). */
 export const PAY_TOOL = "mercury.send_money";
-export const EMAIL_TOOL = "email.send";
+export const EMAIL_TOOL = SEND_EMAIL;
 
 /** Every cap as code enforces it (the policy row held inside the code limit), plus the raw row. */
 export async function loadCaps(): Promise<Record<CapKey, { value: number; raw: unknown }>> {

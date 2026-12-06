@@ -22,7 +22,8 @@ hold (`agents` on its catalog entry) can't be given to another. A store action s
 **The safety floor holds at every level.** Every pick goes through the same gateway: the allow-list, caps and refusals
 run when the action is proposed, and the live re-checks run again right before the write, inside `withRun` (so only
 while the agent is on duty) and only with `DASHBOARD_CONTROLS=on`. Money stays inside its caps and vendors; emails stay
-inside the daily cap and never reach someone who unsubscribed; untrusted text never picks a recipient, URL, product or
+inside the daily cap and never reach someone who unsubscribed or replied stop (Gmail send checks Gmail for a stop
+reply right before each email, and code adds a stop line under it); untrusted text never picks a recipient, URL, product or
 category; numbers are computed in code.
 
 **OPERATOR's suggestion.** Counted in code (`core/trust-rules.ts`) from the record since the level last changed: at Ask

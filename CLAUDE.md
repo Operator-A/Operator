@@ -14,9 +14,11 @@ They hold for every business on OPERATOR. "The owner" is the business's owner; "
 the owner gave the approver role (`core/roles.ts`). A cap's start value is where every
 org begins and the most it can be set to (`CAPS` in `core/gateway/policy.ts`).
 
-The tool gateway (`core/gateway`) has seventeen action types so far, each starting at Ask me (Draft) for an agent it is given to: receipt, category
+The tool gateway (`core/gateway`) has eighteen action types so far, each starting at Ask me (Draft) for an agent it is given to: receipt, category
 and memo on an existing Mercury transaction (Bookkeeper and CFO), a Gmail draft to a lead
-on the leads list (the prospecting lead finder; the owner sends it from Gmail), a draft email campaign
+on the leads list (the prospecting lead finder; the owner sends it from Gmail), the same plain email to a lead
+sent from the business's Gmail (any agent the owner gives it to; OPERATOR never suggests Allow; the email floor
+holds), a draft email campaign
 to one of the business's own Klaviyo lists (the Campaign writer; the owner sends it from Klaviyo), a draft
 campaign to one of the business's own Mailchimp audiences (any agent an approver gives it to; the owner
 sends it from Mailchimp), a
@@ -40,10 +42,10 @@ it to; no budget is changed and nothing is started), moving one QuickBooks expen
 Uncategorized Expense into one of the business's own expense accounts (any agent an approver gives it to; never
 an amount, and nothing is created or deleted), and a draft invoice to one of the business's existing Square
 customers at one of its active locations (any agent an approver gives it to; the owner publishes and sends it
-from Square). No
-action type sends a message a model wrote, pays or publishes a post, and the only money any action moves is
-a capped Shopify refund to the original payment; the only customer emails any action causes are Shopify's own
-shipping and refund confirmations.
+from Square). The
+only action type that sends a message a model wrote is Gmail send, to the address on a lead's row; none pays or
+publishes a post, and the only money any action moves is a capped Shopify refund to the original payment; the
+only customer emails any action causes are Shopify's own shipping and refund confirmations.
 
 
 - Sending, buying and posting are allowed only as gateway action types. The owner decides what each
@@ -82,8 +84,12 @@ shipping and refund confirmations.
 - Email: first contact with a person who has never heard from the business starts at Ask me and
   OPERATOR never suggests Allow for it; only the owner may set it. Follow-ups and replies on an existing
   thread may be suggested. Whatever the level, the floor holds: daily
-  cap `policies.max_emails_per_day` (start 20); an unsubscribe or "stop" reply ends all
-  messages to that person, in code. Emails to the owner (brief, alerts) are reports, not
+  cap `policies.max_emails_per_day` (start 20, and a department's own cap); an unsubscribe or "stop" reply
+  ends all messages to that person, in code. A sent email (Gmail send, `core/gateway` `applySend`) goes only
+  to the address on the lead's row, never one in the proposal; right before each send the gateway reads the
+  lead and suppressions again, searches Gmail for a stop reply from that address (saved as a suppression; no
+  read sign-in, no send) and checks the caps (a breach pauses it back to Ask me); code adds a stop line under
+  every email, and the body holds no links. Emails to the owner (brief, alerts) are reports, not
   gateway actions: they go only through `integrations/email.ts`, which has no recipient
   argument and sends to the business's owner email (Settings, always one of its owners' sign-in
   addresses).
@@ -132,7 +138,7 @@ shipping and refund confirmations.
   and are never promoted. A custom tool's reply is untrusted data and never chooses a recipient,
   URL, product or category. Hosted servers (Klaviyo, Mercury) are used where they fit;
   where one reaches more than the profile needs or doesn't fit, we run our own in the app
-  (Notion, Gmail with no send tool, Google Analytics read only, Google Calendar with one private hold tool, Shopify with one fixed query or mutation per tool,
+  (Notion, Gmail with one send tool the gateway alone calls, Google Analytics read only, Google Calendar with one private hold tool, Shopify with one fixed query or mutation per tool,
   Mercury receipt files, Klaviyo campaign drafts, Stripe with one fixed request per read tool and a
   drafts-only invoice key, Mailchimp reads and campaign drafts, WooCommerce reads and private order notes,
   HubSpot deal reads and deal moves, Meta Ads reads and ad pauses, QuickBooks Online with one fixed request per
