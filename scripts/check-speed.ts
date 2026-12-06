@@ -159,7 +159,9 @@ assert.ok(!SUSPENDED("<Pane\\b").test(`<section><Pane tab={tab} />`));
 const home = read("app/(room)/page.tsx");
 if (!SUSPENDED("<Pane\\b").test(home) || !SUSPENDED("<GoalsTileOf\\b").test(home) || /export default async function Company[\s\S]*?await goalsByDept\([\s\S]*?\n\}\n/.test(home.split("\ntype P = ")[0])) problems.push("app/(room)/page.tsx: the Company page's tabs and its Goals tile (goal numbers read from the tools) should stream in behind <Suspense> (Pane, GoalsTileOf), not hold up the title and tabs (card 303).");
 const conn = read("app/(room)/connections/page.tsx");
-if (!SUSPENDED("<ClaudeCard\\b").test(conn)) problems.push("app/(room)/connections/page.tsx: ClaudeCard calls services; it should sit in <Suspense> (card 303).");
+// the AI models row reads its services (connections at a glance slice 5), and so does each AI page's card
+const aiPage = read("app/(room)/connections/ai/[kind]/page.tsx");
+if (!/<Suspense fallback=\{[\s\S]{0,600}\}>\s*<AiRow \/>/.test(conn) || !SUSPENDED("<AiCard\\b").test(aiPage) || !existsSync("app/(room)/connections/ai/[kind]/loading.tsx")) problems.push("app/(room)/connections: the AI models row and each AI page's card call services; they should sit in <Suspense>, and the AI page needs a loading frame (card 303).");
 // a connection's own page (connections at a glance slice 1): its sign-ins call their services, so they stream in behind a skeleton
 const connOne = read("app/(room)/connections/[id]/page.tsx");
 if (!SUSPENDED("<SignIns\\b").test(connOne) || !existsSync("app/(room)/connections/[id]/loading.tsx")) problems.push("app/(room)/connections/[id]/page.tsx: a connection's sign-ins call services; they should sit in <Suspense>, and the page needs a loading frame.");

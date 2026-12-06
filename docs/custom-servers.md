@@ -103,7 +103,7 @@ words into the ask), by **Find a tool** from an agent's sheet
    and your servers that are connected with tools turned on. You still grant in the agent sheet.
 2. **Add a server by its address.** A short list of servers we know of (`KNOWN_SERVERS` in
    `core/connector-rules.ts`), each marked **Not vetted**. **Add** opens Connections with the name
-   and address filled in (`/connections?s=new&known=<key>`); the address is looked up in that list
+   and address filled in (`/connections/add?known=<key>`); the address is looked up in that list
    in code, never taken from the link, an agent or a page. The warning and every check still run.
 3. **Ask for a built-in connector.** Service name and what agents should read, your words only
    (no links). One request per service (`connector_requests`, names compared as lowercase letters

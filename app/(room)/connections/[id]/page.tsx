@@ -8,6 +8,11 @@ import { ConnectionPage } from "@/dashboard/components/connectionPage";
 import { SignIns } from "@/dashboard/components/connectionSignIns";
 import { SkelPane } from "@/dashboard/components/skeletons";
 import { atLeast } from "@/core/roles";
+import { isCustomId, serverOfToolId } from "@/core/custom-mcp-rules";
+import { getCustomServer, mcpLog, mcpStatus } from "@/integrations/mcp";
+import { CustomDetail } from "@/dashboard/components/CustomServers";
+import { controlsOn } from "@/dashboard/session";
+import Link from "next/link";
 
 // a setup check (card 281) runs on the Sign-ins tab after its button answers, inside this request's time
 export const maxDuration = 300;
@@ -18,6 +23,7 @@ export const maxDuration = 300;
 // in behind a skeleton (docs/speed.md). Connect and its callback live under the sign-in's own id beside this page.
 export default async function Connection({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; problem?: string; connected?: string }> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
+  if (isCustomId(id)) return <CustomPage id={id} sp={sp} />;
   if (!isConnId(id)) notFound();
   const c = CONN_BY_ID[id];
   const floor = getCrewFloor();
@@ -27,5 +33,23 @@ export default async function Connection({ params, searchParams }: { params: Pro
   return (
     <ConnectionPage d={d} f={f} tab={tab} canSet={atLeast(me.role, "owner")}
       signIns={<Suspense fallback={<SkelPane />}><SignIns c={c} f={f} role={me.role} note={note} /></Suspense>} />
+  );
+}
+
+/**
+ * A server the owner added (connections at a glance slice 5): the same page frame as a built-in connection, in place
+ * of the pane beside the grid. Its own controls (connect, tools on, labels, pins) are as they were.
+ */
+async function CustomPage({ id, sp }: { id: string; sp: { problem?: string; connected?: string } }) {
+  const [f, c] = await Promise.all([getCrewFloor(), getCustomServer(id).catch(() => null)]);
+  if (!c) notFound();
+  const [status, log] = await Promise.all([mcpStatus(c.id), mcpLog(c.id, 10)]);
+  const note = sp.problem ? { ok: false, text: sp.problem.slice(0, 300) } : sp.connected ? { ok: true, text: "Connected. Its tools are listed below, all off." } : null;
+  const usedBy = Object.keys(f.grants).filter((a) => f.grants[a].some((t) => serverOfToolId(t) === c.id)).map((a) => f.agents[a]?.name ?? a);
+  return (
+    <div className="cx">
+      <Link href="/connections" className="cx-back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>Connections</Link>
+      <CustomDetail tz={f.tz} c={c} status={status} log={log} controls={controlsOn()} note={note} usedBy={usedBy} />
+    </div>
   );
 }

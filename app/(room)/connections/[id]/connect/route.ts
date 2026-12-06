@@ -14,7 +14,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const { id } = await params;
   // from first-run setup (?from=start, card 152) the founder comes back to setup; nothing else is a place
   const fromStart = req.nextUrl.searchParams.get("from") === "start" && !isCustomId(id);
-  const back = new URL(fromStart ? backTarget("start", id) : `/connections?${isCustomId(id) ? "s" : "c"}=${encodeURIComponent(id)}`, req.url);
+  const back = new URL(fromStart ? backTarget("start", id) : isCustomId(id) ? `/connections/${id}` : `/connections?c=${encodeURIComponent(id)}`, req.url);
   const me = await memberFromCookie(req.cookies.get(SESSION_COOKIE)?.value);
   if (!me) return NextResponse.redirect(new URL("/login", req.url));
   if (!isMcpId(id) && !isCustomId(id)) return NextResponse.redirect(new URL("/connections", req.url));

@@ -14,6 +14,7 @@ sections".)
 | `/settings/business` | Business | The business, Where things go, What agents may say about your products, Daily numbers |
 | `/settings/people` | People | everyone who can sign in and their role |
 | `/settings/limits` | Limits | money and email caps, vendors, addresses that get no email |
+| `/settings/system` | System | the agents’ database and the token vault, read only (moved from Connections, decided 2026-12-05) |
 | `/settings/billing` | Billing (cloud edition) | plan, Claude credits, sign-up codes (admin business) |
 | `/settings/brain` | Shared brain (cloud edition) | sharing the business's counts; Playbook (admin business owners) |
 | `/settings/audit` | Audit log | who did what, the latest 25, "Show more" for 100 |

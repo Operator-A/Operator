@@ -26,7 +26,7 @@ export function AddServerForm({ add, warning, controls, start: init }: { add: (n
       let r: ActionResult & { id?: string };
       try { r = await add(name, url, auth); } catch (e) { r = { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; }
       setToast(r);
-      if (r.ok && r.id) router.push(`/connections?s=${r.id}`);
+      if (r.ok && r.id) router.push(`/connections/${r.id}`);
     });
   };
   return (

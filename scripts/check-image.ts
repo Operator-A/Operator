@@ -127,8 +127,8 @@ assert.deepEqual(withStep(chain([{ agent: "sloane" }]), 1, { ...img }).steps[1],
   assert.match(stepSrc, /\.\.\.\(takesQuality\(m\) \? \{ quality: i\.quality \} : \{\}\)/, "a quality is sent only to a model that takes one");
   assert.match(stepSrc, /const kind = imageKind\(pic\.bytes\);\n\s+if \(!kind\) return/, "bytes that aren't a picture are never kept");
   assert.match(stepSrc, /contentType: kind\.type/);
-  assert.match(read("app/(room)/connections/page.tsx"), /<GatewayCard owner=\{me\.role === "owner"\} \/>/, "the gateway has its own card on Connections");
-  assert.match(read("app/(room)/connections/page.tsx"), /MODEL_PROVIDERS\.filter\(\(p\) => !p\.ownCard\)/, "and isn't listed again under Other models");
+  assert.match(read("app/(room)/connections/ai/[kind]/page.tsx"), /<GatewayCard owner=\{owner\} \/>/, "the gateway has its own page under Connections › AI models");
+  assert.match(read("dashboard/components/aiCards.tsx"), /MODEL_PROVIDERS\.filter\(\(p\) => !p\.ownCard\)/, "and isn't listed again under Other models");
   assert.match(read("dashboard/components/chains.tsx"), /<ImagePicker models=\{d\.imageModels\}/, "the step picks its model on the picker");
 
   await assert.rejects(imageClient("xai", { key: async () => "k", pause: async () => undefined, fetch: (async () => { throw new Error("no call"); }) as unknown as typeof fetch }).make({ model: "x", prompt: "x", size: img.size, quality: "low" }), /doesn’t make pictures on xAI/);

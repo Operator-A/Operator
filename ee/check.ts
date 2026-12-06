@@ -252,12 +252,12 @@ assert.ok(!mayUsePooledKey({ balance: 0, planBlocked: false, keySet: true, setup
 
 // where Stripe comes back to after a pack (card 162): a fixed list, never an address from the form
 assert.deepEqual(packReturn("start"), { place: "start", success: "/start?claude=hosted&credits=added", cancel: "/start?claude=hosted" });
-assert.equal(packReturn("connections").success, "/connections?credits=added#claude");
+assert.equal(packReturn("connections").success, "/connections/ai/claude?credits=added");
 assert.equal(packReturn("settings").success, "/settings/billing?credits=added");
 for (const bad of [null, undefined, "", "https://evil.example", "//evil.example", "/start", "START", ["start"]]) assert.equal(packReturn(bad).place, "settings", `${String(bad)} comes back to Settings`);
 for (const p of ["start", "connections", "settings"] as const) {
   const r = packReturn(p);
-  for (const u of [r.success, r.cancel, packProblem(p, "x")]) assert.match(u, /^\/(start|connections|settings\/billing)([?#]|$)/, "a path on this app, never another host");
+  for (const u of [r.success, r.cancel, packProblem(p, "x")]) assert.match(u, /^\/(start|connections\/ai\/claude|settings\/billing)([?#]|$)/, "a path on this app, never another host");
 }
 assert.equal(packProblem("start", "a&b#c"), "/start?claude=hosted&credits_problem=a%26b%23c", "the problem is encoded");
 assert.ok(packProblem("connections", "x".repeat(500)).length < 260, "the problem is cut");

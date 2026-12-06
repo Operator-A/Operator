@@ -54,7 +54,7 @@ first, each page reads only what it shows).
 7. **Slow parts stream in** (checked). Anything that calls the business's tools waits on another service, so it
    sits in a `<Suspense>` with a small skeleton (dashboard/components/skeletons.tsx) while the rest of the page
    draws. That covers goal numbers (core/measures.ts) on the Desk and the Crew chart, a connection's detail on
-   Connections (lists, account name, properties, setup check) and the Claude card. The Desk starts its goal reads
+   Connections (lists, account name, properties, setup check) and the AI models row and each AI page's card. The Desk starts its goal reads
    without awaiting them: `DeskLine` and `DeskGoals` both wait on the same promise. In a test app on Next 16.3.6
    with a 1.2 s slow part, the title showed after 0.86 s instead of 1.88 s.
 

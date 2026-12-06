@@ -52,8 +52,23 @@ Tests: `npm run check:conn-glance` (every profile tool has text and ties, every 
 agent tool on a sign-in shows somewhere, row states, links, the old pane and prose gone, and every sign-in's job,
 scope words, chips, states, limit lines and merged history).
 
-## Next slices
+## The grid (slice 5)
 
-4. Done: Gmail send behind the email floor (4a, `check:gmail-send`); a hosted server's extra read tools listed and
-   turned on by the owner (4b, `check:hosted-tools`).
-5. The grid with ability chips; custom servers on the same connection page.
+`app/(room)/connections/page.tsx`, to the mockup's grid board (`dashboard/components/connGrid.tsx`):
+
+- A legend (Reads, Asks you first, Never), then a tile per connection: mark, one line, a status dot, chips counted
+  by `tileChips` (`dashboard/connections.ts`) from the same rows as its Tools tab (reads, asks first, hands you),
+  and the agents that hold any of its tools.
+- **Built in** and **Your servers** use the same tiles. A server you added opens `/connections/<c_id>` (the same page
+  frame, its own controls), and the add form is `/connections/add` (`?known=<key>` from Find a tool).
+- **AI models**: Claude, AI Gateway, Other models and Live events are small tiles (`dashboard/ai-kinds.ts`); each opens
+  `/connections/ai/<kind>`, with the card that sat under the grid (`dashboard/components/aiCards.tsx`). The row's states
+  read services, so it streams in behind plain tiles.
+- The rules in code are one dark line that opens the list. Supabase and the token vault moved to Settings › System.
+- Old links still land: `?c=` on a connection's page, `?s=<id>` and `?s=new` on a server's page and the add form,
+  `?claude=` and `?credits=` on the Claude page.
+
+Tests: `check:conn-glance` (chips match the Tools tab rows, the removed cards and pane are gone, old links redirect,
+the pages exist, System holds the database and vault), `check:speed`, `check:settings-sections`.
+
+All five slices are built.

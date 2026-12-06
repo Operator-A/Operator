@@ -12,6 +12,7 @@ export const CORE_SECTIONS: readonly SectionLink[] = [
   { slug: "people", label: "People", hint: "Who signs in, and their role" },
   { slug: "apps", label: "Connected apps", hint: "Claude and other apps that read OPERATOR" },
   { slug: "limits", label: "Limits", hint: "Caps, vendors, no-email list" },
+  { slug: "system", label: "System", hint: "Database and token vault" },
 ];
 
 /** Always last in the menu, after any sections the paid layer adds. */
