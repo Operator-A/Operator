@@ -5,9 +5,9 @@
 // database, no network.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { MCP_SERVERS, type McpId } from "../core/mcp-rules";
+import { MCP_SERVERS, type McpId, type McpServer } from "../core/mcp-rules";
 import { TOOL_LIST } from "../core/tools/catalog";
-import { LINE_MAX, SERVER_TOOL_TEXT, namesLine, serverRows, signInsOf, summarize, tabOf, levelUse } from "../core/connection-tools-rules";
+import { JOB_MAX, LINE_MAX, SCOPE_WORDS_MAX, SERVER_TOOL_TEXT, limitLines, mergedLog, namesLine, scopeChips, serverRows, signInKind, signInState, signInsOf, summarize, tabOf, levelUse } from "../core/connection-tools-rules";
 import { CONNECTIONS, connHref, connOfId, isConnId } from "../dashboard/connections";
 
 const read = (p: string) => readFileSync(p, "utf8");
@@ -129,5 +129,44 @@ const signIns = read("dashboard/components/connectionSignIns.tsx");
 for (const prose of ["Agents may read with:", "Code may call only these", "Our own server, run in the app."]) assert.ok(!signIns.includes(prose), `sign-ins drop the prose "${prose}"`);
 assert.ok(!read("dashboard/components/connectionParts.tsx").includes("c.about"), "GitHub's sign-in drops the about prose");
 assert.ok(!read("dashboard/connections.ts").includes("ABILITY_WORD"), "the unused ability words are gone");
+
+// ---- the Sign-ins tab (slice 3): each sign-in shows its job and scopes at a glance
+for (const [id, srv] of Object.entries(MCP_SERVERS) as [string, McpServer][]) {
+  assert.ok(srv.job && srv.job.length <= JOB_MAX, `${id}: a job of at most ${JOB_MAX} characters (${srv.job?.length})`);
+  assert.ok(srv.scopeWords && srv.scopeWords.length <= SCOPE_WORDS_MAX, `${id}: scope words of at most ${SCOPE_WORDS_MAX} characters (${srv.scopeWords?.length})`);
+  assert.ok(!/\.$/.test(srv.scopeWords), `${id}: scope words are a phrase, not a sentence`);
+  if (srv.limitNote) assert.ok(srv.limitNote.length <= 140, `${id}: a limit note fits one short line`);
+}
+assert.deepEqual(scopeChips({ auth: "token", scopes: ["read_orders"] }), [], "a pasted key shows no chips");
+assert.deepEqual(scopeChips({ auth: "google", scopes: ["https://www.googleapis.com/auth/gmail.readonly"] }), ["gmail.readonly"]);
+assert.deepEqual(scopeChips({ auth: "oauth", scopes: ["a", "offline_access", "b", "c", "d"] }), ["a", "b", "+2 more"], "at most three chips, offline_access left out");
+assert.equal(signInKind({ writeTools: [], reportTools: [] }), "read");
+assert.equal(signInKind({ writeTools: [{}], reportTools: [] }), "write");
+assert.equal(signInKind({ writeTools: [], reportTools: [{}] }), "write", "a report tool writes too");
+assert.equal(signInState(null), "missing");
+assert.equal(signInState({ connected: false, paused: false }), "new");
+assert.equal(signInState({ connected: true, paused: true }), "paused");
+assert.equal(signInState({ connected: true, paused: false }), "on");
+{
+  const own = { name: "Gmail", auth: "google", readTools: ["a"], writeTools: [] };
+  const hosted = { name: "Mercury", auth: "oauth", readTools: ["a", "b"], writeTools: [{}] };
+  const l = limitLines("Gmail", [own]);
+  assert.ok(l[0].includes("own Gmail server") && l.some((x) => x.includes("vault")), "our own server and the vault");
+  assert.ok(limitLines("Mercury", [hosted]).some((x) => x.includes("3 tools named in its code")), "a hosted server names how many tools OPERATOR calls");
+  assert.deepEqual(limitLines("X", []), [], "no sign-ins, no limit lines");
+  assert.ok(limitLines("S", [{ ...own, limitNote: "n1" }, { ...hosted, limitNote: "n2" }, { ...own, limitNote: "n1" }]).length <= 4, "at most four lines, notes once each");
+  for (const c of CONNECTIONS) assert.ok(limitLines(c.name, signInsOf(c).map((m) => MCP_SERVERS[m])).length <= 4);
+}
+{
+  const one = mergedLog([{ name: "A", log: [{ at: "2026-01-02" }, { at: "2026-01-01" }] }, { name: "B", log: [] }]);
+  assert.equal(one[0].who, null, "one sign-in's history names no one");
+  const both = mergedLog([{ name: "A", log: [{ at: "2026-01-01" }] }, { name: "B", log: [{ at: "2026-01-03" }] }]);
+  assert.deepEqual(both.map((e) => e.who), ["B", "A"], "several sign-ins: newest first, each line named");
+}
+const parts = read("dashboard/components/connectionParts.tsx");
+for (const gone of ["function GitHubDetail", "function VaultNote"]) assert.ok(!parts.includes(gone) && !signIns.includes(gone), `${gone} is gone`);
+assert.ok(/scopeChips\(/.test(signIns) && /limitLines\(/.test(signIns) && /mergedLog\(/.test(signIns), "the tab uses the sign-in rules");
+assert.ok(/<details className="si-more"/.test(signIns), "replace key and disconnect sit behind the row's menu");
+assert.ok(!/router\.refresh\(/.test(signIns), "no router.refresh after an action");
 
 console.log("check:conn-glance ok");

@@ -15,9 +15,15 @@ screen does. No walls of text.
     writes, then read-only tools. Each row: plain name, the server's own tool name, one line, its state and who has
     it. A row opens (a plain `<details>`) to the agent tools it is given through and each agent's use. Then "Not built
     yet, or never" (`Connection.never`). A connection with no sign-in lists its catalog tools.
-  - **Sign-ins** (`?tab=signins`, `dashboard/components/connectionSignIns.tsx`): Connect, keys, Disconnect, and what
-    each kind adds (account, Klaviyo list, Analytics property, Meta ad accounts and cost targets, setup check, log),
-    without the old prose. Streams in behind a skeleton.
+  - **Sign-ins** (`?tab=signins`, `dashboard/components/connectionSignIns.tsx`, slice 3): one row per sign-in with
+    an eye (reads) or a hand (changes), its name, its job (`McpServer.job`, at most 90 characters), the scope names it
+    asks for as chips (`scopeChips`) and what they reach in words (`scopeWords`, at most 60), its status word, and one
+    button (Connect or Sign in again). Replace key and Disconnect sit behind the row's `···` menu; "Reaches <account>"
+    shows which account it reached. Then Settings (Meta ad accounts and cost targets, Analytics property, Klaviyo list,
+    GitHub repos, setup check), "How it's limited" (at most four lines from `limitLines`: whose server, the vault, and
+    any `limitNote` where a service offers nothing narrower), and one folded History of every sign-in (`mergedLog`).
+    One banner when the vault key is missing or sign-ins are locked with an older one. GitHub uses the same rows.
+    Streams in behind a skeleton.
 - **Text and ties** (`core/connection-tools-rules.ts`, pure): `SERVER_TOOL_TEXT` gives every profile tool a label, a
   line of at most 70 characters, and `by`, the catalog tools that call it, or `code` when only OPERATOR calls it (a
   picker, a check). A write tool's agent tool comes from its gateway action type (a catalog tool's `becomes`).
@@ -34,11 +40,11 @@ agent page's Can do (`setRowUse`, `setAgentToolUse`, owner only, logged on Audit
 level. See `docs/trust.md`.
 
 Tests: `npm run check:conn-glance` (every profile tool has text and ties, every write resolves to an action, every
-agent tool on a sign-in shows somewhere, row states, links, and the old pane and prose gone).
+agent tool on a sign-in shows somewhere, row states, links, the old pane and prose gone, and every sign-in's job,
+scope words, chips, states, limit lines and merged history).
 
 ## Next slices
 
-2. The owner sets each tool per agent: Off / Ask me / Allow (`tool_permissions`), with the safety floor in code.
-3. Sign-ins tab to the design, asking for a new scope when a tool needs it; GitHub and custom servers on the same page.
-4. Gmail send behind the floor; a hosted server's extra read tools listed and turned on by the owner.
-5. The grid with ability chips.
+4. Gmail send behind the floor, asking for the new scope when the owner picks it; a hosted server's extra read tools
+   listed and turned on by the owner.
+5. The grid with ability chips; custom servers on the same connection page.
