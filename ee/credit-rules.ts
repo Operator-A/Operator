@@ -111,7 +111,7 @@ export function creditWords(o: { billing: Billing; balance: number }): string {
 export function packReturn(raw: unknown): { place: ReturnPlace; success: string; cancel: string } {
   const place: ReturnPlace = (RETURN_PLACES as readonly unknown[]).includes(raw) ? (raw as ReturnPlace) : "settings";
   if (place === "start") return { place, success: "/start?claude=hosted&credits=added", cancel: "/start?claude=hosted" };
-  if (place === "connections") return { place, success: "/connections?credits=added#claude", cancel: "/connections#claude" };
+  if (place === "connections") return { place, success: "/connections/ai/claude?credits=added", cancel: "/connections/ai/claude" };
   return { place, success: "/settings/billing?credits=added", cancel: "/settings/billing" };
 }
 
@@ -119,6 +119,6 @@ export function packReturn(raw: unknown): { place: ReturnPlace; success: string;
 export function packProblem(place: ReturnPlace, problem: string): string {
   const q = `credits_problem=${encodeURIComponent(problem.slice(0, 200))}`;
   if (place === "start") return `/start?claude=hosted&${q}`;
-  if (place === "connections") return `/connections?${q}#claude`;
+  if (place === "connections") return `/connections/ai/claude?${q}`;
   return `/settings/billing?billing_problem=${encodeURIComponent(problem.slice(0, 200))}`;
 }

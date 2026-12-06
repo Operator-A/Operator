@@ -46,32 +46,6 @@ const PILL: Record<State, { text: string; bg: string; fg: string }> = {
 };
 const Pill = ({ s }: { s: State }) => <span className="pill sm" style={{ background: PILL[s].bg, color: PILL[s].fg }}>{PILL[s].text}</span>;
 
-/** The tiles under "Your servers", plus the one that opens the add form. */
-export function CustomTiles({ servers, statuses, sel }: { servers: CustomServer[]; statuses: Record<string, McpStatus | null>; sel: string | null }) {
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 12 }}>
-      {servers.map((c) => {
-        const on = Object.keys(c.toolsOn).length;
-        return (
-          <Link key={c.id} href={sel === c.id ? "/connections" : `/connections?s=${c.id}`} scroll={false} className="card" style={{ gap: 10, padding: 16, textDecoration: "none", color: "var(--ink)", outline: sel === c.id ? "2px solid var(--ink)" : undefined }}>
-            <span className="row" style={{ gap: 10 }}>
-              <Mark m={markOfCustom(c.name, c.url)} size="l" />
-              <span style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}><span style={{ fontSize: 15, fontWeight: 600 }}>{c.name}</span><span className="muted" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{host(c.url)}</span></span>
-            </span>
-            <span className="row" style={{ justifyContent: "space-between", gap: 8 }}><Pill s={stateOf(statuses[c.id] ?? null)} /><span className="muted" style={{ fontSize: 12 }}>{on ? `${on} tool${on === 1 ? "" : "s"} on` : "No tools on"}</span></span>
-          </Link>
-        );
-      })}
-      <Link href={sel === "new" ? "/connections" : "/connections?s=new"} scroll={false} className="card" style={{ gap: 10, padding: 16, textDecoration: "none", color: "var(--ink)", border: "1px dashed var(--mut2)", outline: sel === "new" ? "2px solid var(--ink)" : undefined }}>
-        <span className="row" style={{ gap: 10 }}>
-          <span style={{ width: 38, height: 38, borderRadius: 12, background: "var(--soft)", display: "grid", placeItems: "center", flex: "none" }}><Icon name="plus" size={17} /></span>
-          <span style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}><span style={{ fontSize: 15, fontWeight: 600 }}>Add a server by URL</span><span className="muted" style={{ fontSize: 12 }}>For a tool not listed here</span></span>
-        </span>
-      </Link>
-    </div>
-  );
-}
-
 const Warning = () => <span className="soft-box" style={{ fontSize: 12.5, lineHeight: 1.5, background: "var(--yel-soft)", color: "var(--yel-ink)" }}>{CUSTOM_WARNING}</span>;
 
 /** The add form, with what a custom server can and can't do. */

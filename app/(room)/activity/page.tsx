@@ -106,7 +106,7 @@ export default async function Activity({ searchParams }: { searchParams: Promise
 
       <details className="card act-events" id="live-events">
         <summary>Live events · {events.length}</summary>
-        {events.length === 0 ? <span className="sub">No events yet. Set a service up under <Link href="/connections#live-events">Connections &gt; Live events</Link>, then start a chain on it in Settings &gt; Schedule.</span>
+        {events.length === 0 ? <span className="sub">No events yet. Set a service up under <Link href="/connections/ai/events">Connections &gt; Live events</Link>, then start a chain on it in Settings &gt; Schedule.</span>
           : events.map((e) => (
             <div key={e.id} className="act-ev">
               <b>{clock(e.at, tz)}</b>

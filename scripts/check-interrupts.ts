@@ -94,7 +94,7 @@ assert.doesNotMatch(readFileSync("dashboard/needs.ts", "utf8"), /Mercury change|
   assert.match(readFileSync("dashboard/header-rules.ts", "utf8"), /source\.from !== "connection"/, "the bell's list leaves out tools not connected yet");
   assert.doesNotMatch(layout, /to fix/, "the sidebar never calls an unconnected tool something to fix");
   assert.match(conn, /usersOf\(c\.id, grants\)\.length > 0\)\.length;\s*return n \? `\$\{n\} to connect`/, "it counts only tools an agent uses, as to connect");
-  assert.doesNotMatch(/function Status[\s\S]*?\n\}/.exec(page)?.[0] ?? "", /--red/, "Not set up is grey on Connections, not red");
+  assert.doesNotMatch(readFileSync("dashboard/components/connGrid.tsx", "utf8") + page, /--red/, "Not set up is grey on Connections, not red");
 }
 
 console.log("check:interrupts ok");

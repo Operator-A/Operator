@@ -18,7 +18,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!atLeast(me.role, "owner")) return NextResponse.redirect(new URL("/connections", req.url));
   if (!isMcpId(id) && !isCustomId(id)) return NextResponse.redirect(new URL("/connections", req.url));
   const fromStart = req.cookies.get(BACK_COOKIE)?.value === "start" && !isCustomId(id);
-  const back = new URL(fromStart ? backTarget("start", id) : `/connections?${isCustomId(id) ? "s" : "c"}=${encodeURIComponent(id)}`, req.url);
+  const back = new URL(fromStart ? backTarget("start", id) : isCustomId(id) ? `/connections/${id}` : `/connections?c=${encodeURIComponent(id)}`, req.url);
   if (fromStart) back.searchParams.set("c", id);
   const q = req.nextUrl.searchParams;
   try {

@@ -78,7 +78,7 @@ export default async function FindATool({ searchParams }: { searchParams: Promis
           );
         })}
         {myServers.filter((s) => s.live && s.on).map(({ c, on }) => (
-          <Link key={c.id} href={`/connections?s=${c.id}`} className="row rule" style={{ gap: 12, padding: "8px 0", textDecoration: "none", color: "inherit", alignItems: "flex-start" }}>
+          <Link key={c.id} href={`/connections/${c.id}`} className="row rule" style={{ gap: 12, padding: "8px 0", textDecoration: "none", color: "inherit", alignItems: "flex-start" }}>
             <Mark m={markOfCustom(c.name, c.url)} size="m" />
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
               <b style={{ fontSize: 14, fontWeight: 600 }}>{c.name}</b>
@@ -101,10 +101,10 @@ export default async function FindATool({ searchParams }: { searchParams: Promis
             </span>
             {k.docs && <a href={k.docs} target="_blank" rel="noreferrer" className="btn outline sm">Docs</a>}
             {added.has(k.key) ? <span className="pill sm" style={pill("var(--mint-soft)", "var(--mint-ink)")}>Added</span>
-              : <Link href={`/connections?s=new&known=${k.key}`} className="btn dark sm">Add</Link>}
+              : <Link href={`/connections/add?known=${k.key}`} className="btn dark sm">Add</Link>}
           </div>
         ))}
-        <span className="sub">Using something else? Look in its docs for “MCP server”, then <Link href="/connections?s=new">add it by its address</Link>.</span>
+        <span className="sub">Using something else? Look in its docs for “MCP server”, then <Link href="/connections/add">add it by its address</Link>.</span>
       </div>
 
       <span className="card-t">3 · Ask for a built-in connector</span>

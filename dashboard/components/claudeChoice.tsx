@@ -10,7 +10,7 @@ import { claudeSaveKey } from "@/dashboard/connectionActions";
 
 const PAGE: Record<Exclude<ReturnPlace, "settings">, { path: string; hash: string }> = {
   start: { path: "/start", hash: "" },
-  connections: { path: "/connections", hash: "#claude" },
+  connections: { path: "/connections/ai/claude", hash: "" },
 };
 
 export function ClaudeChoice({ state, picked, owner, back, query }: {

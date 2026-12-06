@@ -9,6 +9,7 @@ import type { ToolDef, ToolGroup } from "@/core/tools/types";
 import type { IntegrationId } from "./crew";
 import type { McpId } from "@/core/mcp-rules";
 import { markOfServer, type MarkData } from "@/core/connection-marks";
+import { serverRows, signInsOf } from "@/core/connection-tools-rules";
 
 export type ConnId = "shopify" | "mercury" | "gmail" | "notion" | "klaviyo" | "analytics" | "calendar" | "mailchimp" | "woo" | "hubspot" | "meta" | "email" | "web" | "agents" | "control_room" | "math" | "stripe" | "quickbooks" | "square" | "github";
 /** A server the owner added by its address (docs/custom-servers.md): its id is the connection's. */
@@ -287,3 +288,18 @@ export function usersOfCheck(c: Connection, k: Check, grants: Grants): string[] 
 
 /** A connection's product mark (connection icons epic): from its server, so every built-in server has one; null for the rest. */
 export const connMark = (c: Connection): MarkData | null => (c.mcp ? markOfServer(c.mcp) : null);
+
+/**
+ * A grid tile's chips (connections at a glance slice 5, decided 2026-12-05): how many tools it has that read, that
+ * ask first (write tools, each an approval card unless the owner set Allow) and that hand you a report, counted from
+ * the same rows as its Tools tab, and the agents that hold any of them.
+ */
+export function tileChips(c: Connection, grants: Grants): { reads: number; asks: number; hands: number; users: string[] } {
+  const signIns = signInsOf(c);
+  const rows = signIns.length
+    ? serverRows(signIns, TOOL_LIST).map((r) => ({ kind: r.kind, by: r.by }))
+    : TOOL_LIST.filter((t) => connOf(t) === c.id && t.kind !== "action").map((t) => ({ kind: t.kind === "report" ? "report" : "read", by: [t.id] }));
+  const held = new Set(rows.flatMap((r) => r.by));
+  const users = [...new Set([...usersOf(c.id, grants), ...Object.keys(grants).filter((a) => grants[a].some((t) => held.has(t)))])];
+  return { reads: rows.filter((r) => r.kind === "read").length, asks: rows.filter((r) => r.kind === "write").length, hands: rows.filter((r) => r.kind === "report").length, users };
+}

@@ -8,7 +8,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { MCP_SERVERS, type McpId, type McpServer } from "../core/mcp-rules";
 import { TOOL_LIST } from "../core/tools/catalog";
 import { JOB_MAX, LINE_MAX, SCOPE_WORDS_MAX, SERVER_TOOL_TEXT, limitLines, mergedLog, namesLine, scopeChips, serverRows, signInKind, signInState, signInsOf, summarize, tabOf, levelUse } from "../core/connection-tools-rules";
-import { CONNECTIONS, connHref, connOfId, isConnId } from "../dashboard/connections";
+import { CONNECTIONS, connHref, connOfId, isConnId, tileChips } from "../dashboard/connections";
+import { AI_KINDS, aiHref, isAiKind } from "../dashboard/ai-kinds";
+import { CORE_SECTIONS } from "../dashboard/settings-sections";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const ids = Object.keys(MCP_SERVERS) as McpId[];
@@ -168,5 +170,33 @@ for (const gone of ["function GitHubDetail", "function VaultNote"]) assert.ok(!p
 assert.ok(/scopeChips\(/.test(signIns) && /limitLines\(/.test(signIns) && /mergedLog\(/.test(signIns), "the tab uses the sign-in rules");
 assert.ok(/<details className="si-more"/.test(signIns), "replace key and disconnect sit behind the row's menu");
 assert.ok(!/router\.refresh\(/.test(signIns), "no router.refresh after an action");
+
+// ---- the grid (slice 5): each tile's chips are its Tools tab's rows, counted
+for (const c of CONNECTIONS) {
+  const ch = tileChips(c, {});
+  const ins = signInsOf(c);
+  if (ins.length) {
+    const rows = serverRows(ins, TOOL_LIST);
+    assert.equal(ch.asks, rows.filter((r) => r.kind === "write").length, `${c.id}: asks first = its write tools`);
+    assert.equal(ch.reads, rows.filter((r) => r.kind === "read").length, `${c.id}: reads = its read-only tools`);
+    assert.equal(ch.hands, rows.filter((r) => r.kind === "report").length, `${c.id}: hands you = its reports`);
+  }
+  assert.deepEqual(ch.users, [], `${c.id}: no grants, no users`);
+}
+const gmailConn = CONNECTIONS.find((c) => c.id === "gmail")!;
+const anyGmailTool = serverRows(signInsOf(gmailConn), TOOL_LIST).flatMap((r) => r.by)[0];
+assert.ok(anyGmailTool && tileChips(gmailConn, { a1: [anyGmailTool] }).users.includes("a1"), "an agent holding any tool on a connection's sign-ins counts as using it");
+assert.ok(tileChips(gmailConn, {}).asks >= 2, "Gmail asks first for a draft and a send");
+for (const a of AI_KINDS) { assert.ok(isAiKind(a.kind)); assert.equal(aiHref(a.kind), `/connections/ai/${a.kind}`); assert.ok(a.line.length <= 110, `${a.kind}: one short line`); }
+assert.ok(!isAiKind("shopify") && !CONNECTIONS.some((c) => (c.id as string) === "ai" || (c.id as string) === "add"), "ai and add don't clash with a connection id");
+for (const gone of ["GatewayCard", "ClaudeCard", "ModelKeysCard", "LiveEventsCard", "BEHIND_THE_SCENES", "CustomDetail", "AddServerCard", "conn-detail", "Behind the scenes"]) assert.ok(!grid.includes(gone), `grid page no longer has ${gone}`);
+assert.ok(/tileChips\(c, f\.grants\)/.test(grid) && /<Legend \/>/.test(grid), "tiles show chips from the rules, under the legend");
+assert.ok(/<details className="cg-rules">/.test(grid) && /HARD_RULES\.length/.test(grid), "the rules in code are one line that opens the list");
+assert.ok(/redirect\(`\/connections\/add/.test(grid) && /redirect\(`\/connections\/\$\{sp\.s\}/.test(grid) && /redirect\(`\$\{aiHref\("claude"\)\}/.test(grid), "old ?s= and ?claude= links land on their pages");
+assert.ok(!read("dashboard/components/CustomServers.tsx").includes("export function CustomTiles"), "the old server tiles are gone");
+assert.ok(/isCustomId\(id\)\) return <CustomPage/.test(page), "a server you added opens the shared page frame");
+assert.ok(existsSync("app/(room)/connections/add/page.tsx") && existsSync("app/(room)/connections/ai/[kind]/page.tsx"), "the add form and AI models have pages");
+assert.ok(CORE_SECTIONS.some((s) => s.slug === "system") && /BEHIND_THE_SCENES/.test(read("app/(room)/settings/system/page.tsx")), "behind the scenes moved to Settings › System");
+for (const f of ["ee/credit-rules.ts", "dashboard/components/claudeChoice.tsx", "app/(room)/activity/page.tsx", "app/(room)/brand/walk/[section]/page.tsx", "app/(room)/connections/find/page.tsx", "dashboard/components/customClient.tsx"]) assert.ok(!/connections#|connections\?s=/.test(read(f)), `${f}: no link to the old cards or pane`);
 
 console.log("check:conn-glance ok");

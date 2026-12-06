@@ -101,7 +101,7 @@ export default async function BrandWalkPage({ params, searchParams }: { params: 
             <div className="bw-h"><h1>{s.title}</h1><span>Question {Math.min(Math.max(step, 1), s.questions.length)} of {s.questions.length} · about {minutesFor(id)} minutes</span></div>
             {history == null && <div className="bb-panel bb-note">{INTERVIEW_MISSING}</div>}
             {!agentId && <div className="bb-panel bb-note">Nobody holds the company seat, so there&apos;s no one to interview you. Put an agent in it on Company › Departments, or fill this section in by hand with <Link href={brandEditHref(id)}>Edit</Link>.</div>}
-            {claude && !claudeReady(claude) && <div className="bb-panel bb-note">Your agents need Claude to think with before {name} can interview you. Choose how on <Link href="/connections#claude">Connections › Claude</Link>, then come back.</div>}
+            {claude && !claudeReady(claude) && <div className="bb-panel bb-note">Your agents need Claude to think with before {name} can interview you. Choose how on <Link href="/connections/ai/claude">Connections › Claude</Link>, then come back.</div>}
             <div className="bbi bw-chat"><BrandInterview section={id} lines={lines} av={av} agentName={name} first={s.questions[0]} owner={owner} editHref={brandEditHref(id)} canTalk={approver && !!agentId} next={next ?? { href: later, title: "", finish }} /></div>
           </section>
           <aside className="bw-rail" aria-label="About this section">
