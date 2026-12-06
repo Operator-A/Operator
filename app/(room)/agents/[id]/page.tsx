@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { approvePlaybookNow, saveSummary, discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
+import { approvePlaybookNow, saveSummary, setAgentToolUse, discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
 import { agentPage } from "@/dashboard/agentPage";
 import { getTz, requireSession } from "@/dashboard/data";
 import { orgPlaceAgent } from "@/dashboard/orgActions";
@@ -36,6 +36,7 @@ export default async function Agent({ params, searchParams }: { params: Promise<
         routineSave: routineSave.bind(null, id), routineRemove: routineRemove.bind(null, id), code: atLeast(me.role, "approver") ? setCodeWork.bind(null, id) : null, runsOn: setRunsOn.bind(null, id), place: orgPlaceAgent.bind(null, id), follow: followAgent.bind(null, id),
         playbook: atLeast(me.role, "approver") ? approvePlaybookNow.bind(null, id) : null,
         summary: me.role === "owner" ? saveSummary.bind(null, id) : null,
+        use: me.role === "owner" ? setAgentToolUse.bind(null, id) : null,
       }} />
   );
 }

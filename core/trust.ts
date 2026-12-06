@@ -1,11 +1,11 @@
 import "server-only";
-// Trust levels (card 7, docs/trust.md): reading and changing the level each agent has earned for each
-// write tool, through db() (scoped to the org). The rules are in core/trust-rules.ts. Only the gateway
-// and the Control Room's server actions call this. A level goes up only through acceptOffer, which only
-// an owner's tap on a promotion card calls; it goes down through demote.
+// Levels (docs/trust.md): reading and changing each agent's level for each write tool, through db() (scoped to
+// the org). The rules are in core/trust-rules.ts. Only the gateway and the Control Room's server actions call
+// this. The owner sets a level (setLevel, from an owner-only action, decided 2026-12-05) or accepts OPERATOR's
+// suggestion (acceptOffer); a cap breach or breaker, or anyone's "Back to Ask me", lowers it through demote.
 import { db } from "@/core/db";
 import { TOOLS, type ToolName } from "@/core/gateway/policy";
-import { demotes, effectiveLevel, isLevel, isRejectKind, standing, type Level, type Outcome, type RejectKind, type Standing } from "@/core/trust-rules";
+import { effectiveLevel, isLevel, isRejectKind, standing, type Level, type Outcome, type RejectKind, type Standing } from "@/core/trust-rules";
 
 export interface TrustRow {
   agent_id: string; tool: string; level: Level; changed_at: string; changed_by: string; reason: string | null;
@@ -14,7 +14,7 @@ export interface TrustRow {
 const COLS = "agent_id, tool, level, changed_at, changed_by, reason, offer_level, offer_at, declined_at";
 export const TRUST_MISSING = "The trust levels table isn’t in Supabase yet: apply the migration 20261225090000_trust_levels.sql.";
 const missing = (m: string) => (/trust_levels|reject_kind|execute_after|cancel_kind|schema cache/.test(m) ? TRUST_MISSING : m);
-const promotable = (tool: string) => !!(TOOLS as Record<string, { promotable: boolean }>)[tool]?.promotable;
+const suggests = (tool: string) => !!(TOOLS as Record<string, { suggestsAllow: boolean }>)[tool]?.suggestsAllow;
 
 /** Every stored level. Empty before the migration, so every action stays at Draft. */
 export async function listTrust(): Promise<TrustRow[]> {
@@ -29,9 +29,9 @@ async function rowOf(agentId: string, tool: string): Promise<TrustRow | null> {
   return (data as TrustRow | null) ?? null;
 }
 
-/** The level an action of this agent and tool runs at now: Draft without a row, and always Draft for a tool never promoted. */
+/** The level an action of this agent and tool runs at now: what the owner set, Draft (Ask me) without a row. */
 export async function levelOf(agentId: string, tool: ToolName): Promise<Level> {
-  return effectiveLevel((await rowOf(agentId, tool))?.level, promotable(tool));
+  return effectiveLevel((await rowOf(agentId, tool))?.level);
 }
 
 interface Dated extends Outcome { at: string }
@@ -61,10 +61,10 @@ async function outcomes(agentId: string, tool: string, level: Level, since: stri
 /** Where this agent's tool stands on the way up, worked out in code from its record. */
 export async function standingOf(agentId: string, tool: string, row?: TrustRow | null): Promise<{ level: Level; standing: Standing; row: TrustRow | null }> {
   const r = row === undefined ? await rowOf(agentId, tool) : row;
-  const level = effectiveLevel(r?.level, promotable(tool));
+  const level = effectiveLevel(r?.level);
   const list = await outcomes(agentId, tool, level, r?.changed_at ?? null);
   const sinceDecline = r?.declined_at ? list.filter((o) => o.at > r.declined_at!).length : null;
-  return { level, row: r, standing: standing({ level, promotable: promotable(tool), outcomes: list, sinceDecline }) };
+  return { level, row: r, standing: standing({ level, suggests: suggests(tool), outcomes: list, sinceDecline }) };
 }
 
 /**
@@ -75,7 +75,7 @@ export async function standingOf(agentId: string, tool: string, row?: TrustRow |
  */
 export async function standingsOf(pairs: { agentId: string; tool: string }[], rows: TrustRow[]): Promise<{ agentId: string; tool: string; level: Level; standing: Standing; row: TrustRow | null; error?: string }[]> {
   const rowFor = (a: string, t: string) => rows.find((r) => r.agent_id === a && r.tool === t) ?? null;
-  const items = pairs.map((p) => { const row = rowFor(p.agentId, p.tool); return { ...p, row, level: effectiveLevel(row?.level, promotable(p.tool)) }; });
+  const items = pairs.map((p) => { const row = rowFor(p.agentId, p.tool); return { ...p, row, level: effectiveLevel(row?.level) }; });
   type Decided = { action_id: string; status: string; reject_kind: string | null; decided_at: string; agent_actions: { tool: string } | { tool: string }[] | null };
   const draftAgents = [...new Set(items.filter((i) => i.level === "draft").map((i) => i.agentId))];
   const byAgent = new Map<string, Decided[] | Error>(await Promise.all(draftAgents.map(async (a) => {
@@ -98,9 +98,9 @@ export async function standingsOf(pairs: { agentId: string; tool: string }[], ro
           .map((d) => ({ clean: d.status === "approved", kind: d.status === "rejected" ? (isRejectKind(d.reject_kind) ? d.reject_kind : "other") : null, at: d.decided_at }));
       } else list = await outcomes(i.agentId, i.tool, i.level, i.row?.changed_at ?? null);
       const sinceDecline = i.row?.declined_at ? list.filter((o) => o.at > i.row!.declined_at!).length : null;
-      return { agentId: i.agentId, tool: i.tool, level: i.level, row: i.row, standing: standing({ level: i.level, promotable: promotable(i.tool), outcomes: list, sinceDecline }) };
+      return { agentId: i.agentId, tool: i.tool, level: i.level, row: i.row, standing: standing({ level: i.level, suggests: suggests(i.tool), outcomes: list, sinceDecline }) };
     } catch (e) {
-      return { agentId: i.agentId, tool: i.tool, level: i.level, row: i.row, standing: standing({ level: i.level, promotable: promotable(i.tool), outcomes: [], sinceDecline: null }), error: e instanceof Error ? e.message : String(e) };
+      return { agentId: i.agentId, tool: i.tool, level: i.level, row: i.row, standing: standing({ level: i.level, suggests: suggests(i.tool), outcomes: [], sinceDecline: null }), error: e instanceof Error ? e.message : String(e) };
     }
   }));
 }
@@ -117,7 +117,7 @@ export async function refreshOffer(agentId: string, tool: string): Promise<boole
 
 /** Open promotion cards. */
 export async function openOffers(): Promise<TrustRow[]> {
-  return (await listTrust()).filter((r) => r.offer_level && promotable(r.tool));
+  return (await listTrust()).filter((r) => r.offer_level && suggests(r.tool));
 }
 
 /**
@@ -138,15 +138,29 @@ export async function acceptOffer(agentId: string, tool: string, by: string): Pr
   return s.to;
 }
 
-/** "Not yet": the card closes, and is offered again after TRUST.cooldown more decisions. */
+/** "Not yet": the card closes, and is suggested again after TRUST.cooldown more decisions. */
 export async function declineOffer(agentId: string, tool: string): Promise<void> {
   const { error } = await db().from("trust_levels").update({ offer_level: null, offer_at: null, declined_at: new Date().toISOString() }).eq("agent_id", agentId).eq("tool", tool);
   if (error) throw new Error(missing(error.message));
 }
 
 /**
- * Back to Draft, at once: a wrong or policy rejection or cancel, a cap breach, a breaker, or the owner's
- * own tap. Any open promotion card closes, and whatever was still waiting in the undo window for this
+ * The owner's pick (decided 2026-12-05): Ask me (draft) or Allow (act_undo; an older act stays). Only an owner-only
+ * server action calls it, after the tool is granted. Lowering to Ask me goes through demote, so whatever waits in
+ * its undo window is cancelled. Returns whether the level moved.
+ */
+export async function setLevel(agentId: string, tool: ToolName, level: Level, by: string): Promise<boolean> {
+  if (level === "draft") return demote(agentId, tool, `Set to Ask me by ${by}.`, by);
+  const row = await rowOf(agentId, tool);
+  if (row?.level === level) return false;
+  const now = new Date().toISOString();
+  const { error } = await db().from("trust_levels").upsert({ agent_id: agentId, tool, level, changed_at: now, changed_by: by.slice(0, 120), reason: `Set to Allow by ${by}.`.slice(0, 300), offer_level: null, offer_at: null, declined_at: row?.declined_at ?? null }, { onConflict: "org_id,agent_id,tool" });
+  if (error) throw new Error(missing(error.message));
+  return true;
+}
+
+/**
+ * Back to Ask me (Draft), at once: a cap breach, a breaker, the owner's pick or anyone's "Back to Ask me". Any open promotion card closes, and whatever was still waiting in the undo window for this
  * agent and tool is cancelled, so nothing goes out at the old level; the agent proposes it again.
  */
 export async function demote(agentId: string, tool: string, why: string, by = "system"): Promise<boolean> {
@@ -163,11 +177,14 @@ export async function demote(agentId: string, tool: string, why: string, by = "s
   return row.level !== "draft";
 }
 
-/** After an approval decision or a cancel: a wrong or policy one drops the type back to Draft, any other may open a card. Never throws. */
+/**
+ * After an approval decision or a cancel: it may open a suggestion card. It never moves the level (decided
+ * 2026-12-05: the owner does); a wrong or policy one only holds the suggestion back. Never throws.
+ */
 export async function afterDecision(agentId: string, tool: string, kind: RejectKind | null, by: string): Promise<string> {
+  void kind; void by;
   try {
-    if (demotes(kind)) return (await demote(agentId, tool, `Marked “${kind === "wrong" ? "it got this wrong" : "against the rules"}” by ${by}.`, by)) ? " Back to Draft: every one waits for you again." : "";
-    return (await refreshOffer(agentId, tool)) ? " It has earned a promotion: see Approvals." : "";
+    return (await refreshOffer(agentId, tool)) ? " OPERATOR suggests Allow for it: see Approvals." : "";
   } catch { return ""; }
 }
 

@@ -28,13 +28,14 @@ t("bad address refused",!checkEmail({ to: "nope", suppressed: sup, sentToday: 0,
 t("effective holds ceiling", effectiveCap("max_purchase_usd", 9999) === 500);
 t("effective missing -> start", effectiveCap("max_emails_per_day", null) === 20);
 t("effective string", effectiveCap("max_monthly_spend_usd", "1000") === 1000);
-t("undo below floor held", effectiveCap("undo_window_minutes", 5) === 30);
+t("undo may be 0 (decided 2026-12-05)", effectiveCap("undo_window_minutes", 0) === 0 && effectiveCap("undo_window_minutes", 5) === 5);
 t("lower purchase ok, not looser", (() => { const c = capChange("max_purchase_usd", 500, 300); return "looser" in c && !c.looser; })());
 t("raise within ceiling looser", (() => { const c = capChange("max_purchase_usd", 300, 400); return "looser" in c && c.looser; })());
 t("raise past ceiling refused", "refuse" in capChange("max_purchase_usd", 500, 501));
 t("emails fraction refused", "refuse" in capChange("max_emails_per_day", 20, 10.5));
 t("cents fraction refused", "refuse" in capChange("max_purchase_usd", 500, 100.555));
-t("undo shorter than floor refused", "refuse" in capChange("undo_window_minutes", 30, 20));
+t("undo below 0 refused", "refuse" in capChange("undo_window_minutes", 10, -1));
+t("undo down to 0 is looser", (() => { const c = capChange("undo_window_minutes", 10, 0); return "looser" in c && c.looser; })());
 t("undo longer ok, not looser", (() => { const c = capChange("undo_window_minutes", 30, 60); return "looser" in c && !c.looser; })());
 t("undo back shorter looser", (() => { const c = capChange("undo_window_minutes", 60, 30); return "looser" in c && c.looser; })());
 t("unknown key refused", "refuse" in capChange("max_gift_card_usd", 0, 5));
@@ -48,7 +49,7 @@ t("draft refused with a recipient field", refuseProposal("wholesale_hunter", DRA
 t("draft refused with a link", refuseProposal("wholesale_hunter", DRAFT_EMAIL, lead, { ...draft, body: "see https://evil.example" }) !== null);
 t("draft refused on a non-lead target", refuseProposal("wholesale_hunter", DRAFT_EMAIL, "ana@fleet.coffee", draft) !== null);
 t("draft refused with a two-line subject", refuseProposal("wholesale_hunter", DRAFT_EMAIL, lead, { ...draft, subject: "a\nb" }) !== null);
-t("first emails never promoted", TOOLS[DRAFT_EMAIL].tier === "Draft" && TOOLS[DRAFT_EMAIL].promotable === false);
+t("first emails never suggested for Allow", TOOLS[DRAFT_EMAIL].tier === "Draft" && TOOLS[DRAFT_EMAIL].suggestsAllow === false);
 // Klaviyo campaign drafts (card 159b): only the Campaign writer, a Klaviyo list id, subject, preview and body only, no links or tags
 const camp = { subject: "New this week", preview: "Two picks for the weekend", body: "Hi,\n\nTwo things are back in stock.\n\nSam" };
 t("campaign ok for the Campaign writer", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", camp) === null);
@@ -64,7 +65,7 @@ t("campaign starts at Draft", TOOLS[CAMPAIGN_DRAFT].tier === "Draft");
 // Shopify tags (docs/shopify-actions.md)
 const ord = "gid://shopify/Order/5551234", tagsOk = { tags: ["VIP", "wholesale-2026"] };
 const sh = (args: Record<string, unknown>, target = ord) => refuseProposal("b_ops_2", SHOPIFY_TAGS, target, args, 200, ["shopify_recent_orders", "shopify_tag"]);
-t("tags start at Draft and may earn trust", TOOLS[SHOPIFY_TAGS].tier === "Draft" && TOOLS[SHOPIFY_TAGS].promotable);
+t("tags start at Draft and may be suggested for Allow", TOOLS[SHOPIFY_TAGS].tier === "Draft" && TOOLS[SHOPIFY_TAGS].suggestsAllow);
 t("tags refused for an agent that wasn't granted them", refuseProposal("b_ops_2", SHOPIFY_TAGS, ord, tagsOk, 200, ["shopify_recent_orders"]) !== null);
 t("tags refused when the spec can't be read", refuseProposal("b_ops_2", SHOPIFY_TAGS, ord, tagsOk) !== null);
 t("tags are a granted action, named by the builder's tool", TOOLS[SHOPIFY_TAGS].agents === "granted" && TOOLS[SHOPIFY_TAGS].grant === "shopify_tag");
@@ -82,7 +83,7 @@ t("tags refused with an extra field", sh({ ...tagsOk, remove: ["old"] }) !== nul
 // Shopify stock (docs/shopify-actions.md, slice 2)
 const inv = "gid://shopify/InventoryItem/77@gid://shopify/Location/5", stockOk = { from: 12, available: 40, reason: "received" };
 const st = (args: Record<string, unknown>, target = inv) => refuseProposal("b_ops_2", SHOPIFY_STOCK, target, args, 200, ["shopify_stock_levels", "shopify_stock"]);
-t("stock starts at Draft and is never promoted", TOOLS[SHOPIFY_STOCK].tier === "Draft" && !TOOLS[SHOPIFY_STOCK].promotable);
+t("stock starts at Draft and is never suggested for Allow", TOOLS[SHOPIFY_STOCK].tier === "Draft" && !TOOLS[SHOPIFY_STOCK].suggestsAllow);
 t("stock is a granted action, named by the builder's tool", TOOLS[SHOPIFY_STOCK].agents === "granted" && TOOLS[SHOPIFY_STOCK].grant === "shopify_stock");
 t("stock refused for an agent that wasn't granted it", refuseProposal("b_ops_2", SHOPIFY_STOCK, inv, stockOk, 200, ["shopify_stock_levels", "shopify_tag"]) !== null);
 t("stock ok", st(stockOk) === null);
@@ -101,7 +102,7 @@ t("stock refused on an order", st(stockOk, "gid://shopify/Order/1") !== null);
 // Shopify discount codes (docs/shopify-actions.md, slice 4)
 const discOk = { title: "Win-back, November", percent: 15, uses: 50, starts: "2026-12-01", ends: "2026-12-15" };
 const dc = (args: Record<string, unknown>, target = "code:COMEBACK15") => refuseProposal("b_mkt_2", SHOPIFY_DISCOUNT, target, args, 200, ["shopify_discount_codes", "shopify_discount"]);
-t("discount is Draft only and never promoted", TOOLS[SHOPIFY_DISCOUNT].tier === "Draft" && !TOOLS[SHOPIFY_DISCOUNT].promotable);
+t("discount is never suggested for Allow", TOOLS[SHOPIFY_DISCOUNT].tier === "Draft" && !TOOLS[SHOPIFY_DISCOUNT].suggestsAllow);
 t("discount is a granted action, named by the builder's tool", TOOLS[SHOPIFY_DISCOUNT].agents === "granted" && TOOLS[SHOPIFY_DISCOUNT].grant === "shopify_discount");
 t("discount refused for an agent that wasn't granted it", refuseProposal("b_mkt_2", SHOPIFY_DISCOUNT, "code:COMEBACK15", discOk, 200, ["shopify_discount_codes"]) !== null);
 t("discount caps are 20%, 100 uses, 30 days (decided 2026-11-22)", DISCOUNT_LIMITS.percent === 20 && DISCOUNT_LIMITS.uses === 100 && DISCOUNT_LIMITS.days === 30 && DISCOUNT_LIMITS.live === 5);
@@ -133,7 +134,7 @@ t("discount caps can only go lower on Settings", "refuse" in capChange("max_disc
 // Shopify refunds (docs/shopify-actions.md, slice 6)
 const rfOk = { whole: false, lines: [{ line: "gid://shopify/LineItem/11", qty: 1 }], amount: "18.40", refunded_before: "0.00" };
 const rfd = (args: Record<string, unknown>, target = "gid://shopify/Order/9") => refuseProposal("b_ops_1", SHOPIFY_REFUND, target, args, 200, ["shopify_orders_to_refund", "shopify_refund"]);
-t("refund is Draft only and never promoted", TOOLS[SHOPIFY_REFUND].tier === "Draft" && !TOOLS[SHOPIFY_REFUND].promotable);
+t("refund is never suggested for Allow", TOOLS[SHOPIFY_REFUND].tier === "Draft" && !TOOLS[SHOPIFY_REFUND].suggestsAllow);
 t("refund is a granted action, named by the builder's tool", TOOLS[SHOPIFY_REFUND].agents === "granted" && TOOLS[SHOPIFY_REFUND].grant === "shopify_refund");
 t("refund refused for an agent that wasn't granted it", refuseProposal("b_ops_1", SHOPIFY_REFUND, "gid://shopify/Order/9", rfOk, 200, ["shopify_orders_to_refund"]) !== null);
 t("refund ok", rfd(rfOk) === null);
@@ -148,7 +149,7 @@ t("refund caps can only go lower on Settings", "refuse" in capChange("max_refund
 // Shopify mark shipped (docs/shopify-actions.md, slice 5)
 const ordr = "gid://shopify/Order/7", shipOk = { fulfillment_orders: ["gid://shopify/FulfillmentOrder/1"], carrier: "UPS", tracking: "1Z999AA10123456784" };
 const shp = (args: Record<string, unknown>, target = ordr) => refuseProposal("b_ops_1", SHOPIFY_SHIP, target, args, 200, ["shopify_orders_to_ship", "shopify_ship"]);
-t("ship is Draft only and never promoted", TOOLS[SHOPIFY_SHIP].tier === "Draft" && !TOOLS[SHOPIFY_SHIP].promotable);
+t("ship is never suggested for Allow", TOOLS[SHOPIFY_SHIP].tier === "Draft" && !TOOLS[SHOPIFY_SHIP].suggestsAllow);
 t("ship is a granted action, named by the builder's tool", TOOLS[SHOPIFY_SHIP].agents === "granted" && TOOLS[SHOPIFY_SHIP].grant === "shopify_ship");
 t("ship refused for an agent that wasn't granted it", refuseProposal("b_ops_1", SHOPIFY_SHIP, ordr, shipOk, 200, ["shopify_orders_to_ship"]) !== null);
 t("ship ok", shp(shipOk) === null);
@@ -170,7 +171,7 @@ t("ship refused on a product", shp(shipOk, "gid://shopify/Product/7") !== null);
 // Shopify product copy (docs/shopify-actions.md, slice 3)
 const prod = "gid://shopify/Product/42", copyOk = { before: "0a1b2c3d", description: "A smooth everyday blend.\n\n- Easy to brew\n- Great with milk" };
 const pc = (args: Record<string, unknown>, target = prod) => refuseProposal("b_mkt_2", SHOPIFY_COPY, target, args, 200, ["shopify_product_copy", "shopify_copy"]);
-t("copy starts at Draft and may earn trust", TOOLS[SHOPIFY_COPY].tier === "Draft" && TOOLS[SHOPIFY_COPY].promotable);
+t("copy starts at Draft and may be suggested for Allow", TOOLS[SHOPIFY_COPY].tier === "Draft" && TOOLS[SHOPIFY_COPY].suggestsAllow);
 t("copy is a granted action, named by the builder's tool", TOOLS[SHOPIFY_COPY].agents === "granted" && TOOLS[SHOPIFY_COPY].grant === "shopify_copy");
 t("copy refused for an agent that wasn't granted it", refuseProposal("b_mkt_2", SHOPIFY_COPY, prod, copyOk, 200, ["shopify_product_copy"]) !== null);
 t("copy ok", pc(copyOk) === null);
@@ -210,7 +211,7 @@ t("lead without address refused", refuseDraftTo({ email: null, stage: "new" }, n
 t("suppressed lead refused", refuseDraftTo({ email: "ana@fleet.coffee", stage: "new" }, new Set(["ana@fleet.coffee"])) !== null);
 t("lost lead refused", refuseDraftTo({ email: "ana@fleet.coffee", stage: "lost" }, new Set()) !== null);
 // granted actions (card 250): any agent whose active spec holds the action's tool, refused otherwise
-const granted: ActionDef = { agents: "granted", grant: "calendar_hold", tier: "Draft", fields: ["title"], promotable: true };
+const granted: ActionDef = { agents: "granted", grant: "calendar_hold", tier: "Draft", fields: ["title"], suggestsAllow: true };
 t("granted: agent holding the tool may propose", refuseAgent(granted, "calendar.hold", "b_sales_3", ["calendar_events", "calendar_hold"]) === null);
 t("granted: agent without the tool refused", refuseAgent(granted, "calendar.hold", "b_sales_3", ["calendar_events"]) !== null);
 t("granted: unreadable spec refused", refuseAgent(granted, "calendar.hold", "b_sales_3", null) !== null);
@@ -225,7 +226,7 @@ t("every granted action names its tool", Object.values(TOOLS as Record<string, A
 const nowMs = Date.parse("2026-11-24T14:52:00Z");
 const hold = { title: "Write the newsletter", start: "2026-11-24T11:00:00-06:00", end: "2026-11-24T12:00:00-06:00" };
 const holdAt = `${hold.start}/${hold.end}`;
-t("hold: granted, Draft, promotable, given as calendar_hold", TOOLS[CALENDAR_HOLD].agents === "granted" && TOOLS[CALENDAR_HOLD].grant === "calendar_hold" && TOOLS[CALENDAR_HOLD].tier === "Draft" && TOOLS[CALENDAR_HOLD].promotable);
+t("hold: granted, Draft, suggested, given as calendar_hold", TOOLS[CALENDAR_HOLD].agents === "granted" && TOOLS[CALENDAR_HOLD].grant === "calendar_hold" && TOOLS[CALENDAR_HOLD].tier === "Draft" && TOOLS[CALENDAR_HOLD].suggestsAllow);
 t("hold: ok for an agent given it", refuseProposal("b_ops_1", CALENDAR_HOLD, holdAt, hold, 200, ["calendar_free_time", "calendar_hold"], nowMs) === null);
 t("hold: refused for an agent not given it", refuseProposal("b_ops_1", CALENDAR_HOLD, holdAt, hold, 200, ["calendar_free_time"], nowMs) !== null);
 t("hold: refused when the spec can't be read", refuseProposal("bookkeeper", CALENDAR_HOLD, holdAt, hold, 200, null, nowMs) !== null);
@@ -234,14 +235,14 @@ t("hold: refused with a guest", refuseProposal("b_ops_1", CALENDAR_HOLD, holdAt,
 t("hold: refused in the past", refuseProposal("b_ops_1", CALENDAR_HOLD, holdAt, hold, 200, ["calendar_hold"], Date.parse("2026-11-24T18:00:00Z")) !== null);
 
 // Mailchimp drafts (card 252): granted, to one of the business's audiences
-t("mailchimp: granted, Draft, promotable", TOOLS[MAILCHIMP_DRAFT].agents === "granted" && TOOLS[MAILCHIMP_DRAFT].grant === "mailchimp_campaign_draft" && TOOLS[MAILCHIMP_DRAFT].tier === "Draft");
+t("mailchimp: granted, Draft, suggested", TOOLS[MAILCHIMP_DRAFT].agents === "granted" && TOOLS[MAILCHIMP_DRAFT].grant === "mailchimp_campaign_draft" && TOOLS[MAILCHIMP_DRAFT].tier === "Draft");
 t("mailchimp: ok for an agent given it", refuseProposal("b_mkt_1", MAILCHIMP_DRAFT, "a1b2c3d4e5", camp, 200, ["mailchimp_campaign_draft"]) === null);
 t("mailchimp: refused for an agent not given it", refuseProposal("campaign_writer", MAILCHIMP_DRAFT, "a1b2c3d4e5", camp, 200, []) !== null);
 t("mailchimp: refused on a non-audience target", refuseProposal("b_mkt_1", MAILCHIMP_DRAFT, "../lists", camp, 200, ["mailchimp_campaign_draft"]) !== null);
 t("mailchimp: refused with a merge tag", refuseProposal("b_mkt_1", MAILCHIMP_DRAFT, "a1b2c3d4e5", { ...camp, body: "Hi *|FNAME|*" }, 200, ["mailchimp_campaign_draft"]) !== null);
 
 // WooCommerce order notes (card 254): granted, one private note on one order
-t("woo: granted, Draft, promotable", TOOLS[WOO_NOTE].agents === "granted" && TOOLS[WOO_NOTE].grant === "woo_order_note" && TOOLS[WOO_NOTE].tier === "Draft" && TOOLS[WOO_NOTE].promotable);
+t("woo: granted, Draft, suggested", TOOLS[WOO_NOTE].agents === "granted" && TOOLS[WOO_NOTE].grant === "woo_order_note" && TOOLS[WOO_NOTE].tier === "Draft" && TOOLS[WOO_NOTE].suggestsAllow);
 t("woo: ok for an agent given it", refuseProposal("b_ops_1", WOO_NOTE, "1234", { note: "Ship Monday" }, 200, ["woo_order_note"]) === null);
 t("woo: refused for an agent not given it", refuseProposal("b_ops_1", WOO_NOTE, "1234", { note: "Ship Monday" }, 200, ["woo_orders"]) !== null);
 t("woo: refused on a non-order target", refuseProposal("b_ops_1", WOO_NOTE, "1234/refunds", { note: "x" }, 200, ["woo_order_note"]) !== null);
@@ -250,7 +251,7 @@ t("woo: refused with a link", refuseProposal("b_ops_1", WOO_NOTE, "1234", { note
 
 // HubSpot deal moves (card 253): granted, a stage id and a note on one deal
 const mv = { stage: "contractsent", note: "Signed the quote on the call." };
-t("hubspot: granted, Draft, promotable", TOOLS[HUBSPOT_MOVE].agents === "granted" && TOOLS[HUBSPOT_MOVE].grant === "hubspot_move_deal" && TOOLS[HUBSPOT_MOVE].tier === "Draft" && TOOLS[HUBSPOT_MOVE].promotable);
+t("hubspot: granted, Draft, suggested", TOOLS[HUBSPOT_MOVE].agents === "granted" && TOOLS[HUBSPOT_MOVE].grant === "hubspot_move_deal" && TOOLS[HUBSPOT_MOVE].tier === "Draft" && TOOLS[HUBSPOT_MOVE].suggestsAllow);
 t("hubspot: ok for an agent given it", refuseProposal("b_sales_1", HUBSPOT_MOVE, "11", mv, 200, ["hubspot_move_deal"]) === null);
 t("hubspot: refused for an agent not given it", refuseProposal("b_sales_1", HUBSPOT_MOVE, "11", mv, 200, ["hubspot_deals"]) !== null);
 t("hubspot: refused on a non-deal target", refuseProposal("b_sales_1", HUBSPOT_MOVE, "11/notes", mv, 200, ["hubspot_move_deal"]) !== null);
@@ -259,7 +260,7 @@ t("hubspot: refused without a note", refuseProposal("b_sales_1", HUBSPOT_MOVE, "
 
 // Meta ad pauses (card 255): granted, a result, a period and why, on one ad; the target is the owner's
 const pz = { result: "purchase", period: "last_7_days", why: "Cost per purchase is twice your target." };
-t("meta: granted, Draft, promotable", TOOLS[META_PAUSE].agents === "granted" && TOOLS[META_PAUSE].grant === "meta_pause_ad" && TOOLS[META_PAUSE].tier === "Draft" && TOOLS[META_PAUSE].promotable);
+t("meta: granted, Draft, suggested", TOOLS[META_PAUSE].agents === "granted" && TOOLS[META_PAUSE].grant === "meta_pause_ad" && TOOLS[META_PAUSE].tier === "Draft" && TOOLS[META_PAUSE].suggestsAllow);
 t("meta: ok for an agent given it", refuseProposal("b_mkt_1", META_PAUSE, "120210000000001", pz, 200, ["meta_pause_ad"]) === null);
 t("meta: refused for an agent not given it", refuseProposal("b_mkt_1", META_PAUSE, "120210000000001", pz, 200, ["meta_ad_results"]) !== null);
 t("meta: refused on a non-ad target", refuseProposal("b_mkt_1", META_PAUSE, "act_1", pz, 200, ["meta_pause_ad"]) !== null);

@@ -147,7 +147,7 @@ function Stock({ i }: { i: ApprovalItem }) {
   return (
     <div style={{ borderRadius: 16, background: "var(--soft)", padding: "6px 16px" }}>
       {([["Item", p.record ?? "?"], ["Available", p.from != null && p.available != null ? `${p.from} → ${p.available}${ch}` : "?"], ["Reason", (p.reason ?? "?").replace(/_/g, " ")]] as [string, string][]).map(([k, v], n) => <div key={k} className={"row" + (n ? " rule" : "")} style={{ justifyContent: "space-between", gap: 16, padding: "9px 0", fontSize: 13 }}><span className="muted">{k}</span><span style={{ fontWeight: 500, textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>{v}</span></div>)}
-      <div className="rule muted" style={{ padding: "9px 0", fontSize: 12 }}>Refused if the count in Shopify isn’t {p.from ?? "the count above"} when you approve. Stock changes always wait for you.</div>
+      <div className="rule muted" style={{ padding: "9px 0", fontSize: 12 }}>Refused if the count in Shopify isn’t {p.from ?? "the count above"} when you approve. OPERATOR never suggests Allow for stock changes.</div>
     </div>
   );
 }

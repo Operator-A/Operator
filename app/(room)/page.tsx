@@ -449,11 +449,11 @@ async function Approvals({ f, view, pending }: P) {
       {blocker && all.length > 0 && <div className="dp-panel co-blocked"><span className="dp-note">Approving records your decision. Nothing is written yet: {blocker}. Approved items stay approved and go out once that’s fixed.</span></div>}
       {trust.offers.map((o) => (
         <div key={`${o.agentId}:${o.tool}`} className="dp-panel co-offer">
-          <div className="dp-panel-h"><h3>Earned trust</h3><span className="sp" /><span className="dp-note">Asked only after 28 of the last 30 went through unedited</span></div>
+          <div className="dp-panel-h"><h3>OPERATOR suggests Allow</h3><span className="sp" /><span className="dp-note">Asked only after 28 of the last 30 went through unedited</span></div>
           <span className="co-offer-t">{o.text}</span>
-          <span className="dp-note">Caps, refusals and fresh checks still apply to every one. A “wrong” later drops it straight back to Draft.</span>
+          <span className="dp-note">Caps, refusals and fresh checks still apply to every one. You can switch it back to Ask me any time on Connections.</span>
           <div className="dp-btns">
-            <ActionButton className="dp-btn go" action={acceptPromotion.bind(null, o.agentId, o.tool)}>Yes, promote</ActionButton>
+            <ActionButton className="dp-btn go" action={acceptPromotion.bind(null, o.agentId, o.tool)}>Yes, switch to Allow</ActionButton>
             <ActionButton className="dp-btn" action={declinePromotion.bind(null, o.agentId, o.tool)}>Not yet</ActionButton>
           </div>
         </div>
@@ -490,12 +490,12 @@ async function Approvals({ f, view, pending }: P) {
       )}
       {trust.scheduled.length > 0 && (
         <div className="dp-panel">
-          <div className="dp-panel-h"><h3>Going out on earned trust</h3><span className="sp" /><span className="dp-note">Each goes by itself when its {trust.undoMinutes}-minute undo window ends (checked every 15 minutes). Cancel writes nothing.</span></div>
+          <div className="dp-panel-h"><h3>Going out on Allow</h3><span className="sp" /><span className="dp-note">Each goes by itself when its {trust.undoMinutes}-minute undo window ends (checked every 15 minutes). Cancel writes nothing.</span></div>
           <div className="co-rows">
             {trust.scheduled.map((a) => (
               <div key={a.id} className="co-row"><span>{a.name} · {a.what}: {a.label}</span><small>after {when(a.executeAfter, f.tz)}</small>
                 <ActionButton className="dp-btn sm" action={cancelAction.bind(null, a.id, "not_now")}>Cancel</ActionButton>
-                <ActionButton className="dp-btn sm" action={cancelAction.bind(null, a.id, "wrong")} title="Cancels it and drops this kind back to Draft">Cancel, it’s wrong</ActionButton>
+                <ActionButton className="dp-btn sm" action={cancelAction.bind(null, a.id, "wrong")} title="Cancels it. Nothing is written.">Cancel, it’s wrong</ActionButton>
               </div>
             ))}
           </div>
@@ -518,7 +518,7 @@ async function Approvals({ f, view, pending }: P) {
       )}
       <div className="dp-panel" id="history">
         <details className="co-hist">
-          <summary>History and trust levels</summary>
+          <summary>History and levels</summary>
           <h5>Trust levels</h5>
           <span className="dp-note">Earned per agent and kind of action: 28 of the last 30 approved unedited, then you confirm.</span>
           {trust.problem && <span className="dp-note">{trust.problem}</span>}
@@ -526,7 +526,7 @@ async function Approvals({ f, view, pending }: P) {
             {!trust.lines.length && <span className="dp-note">No kinds of action yet.</span>}
             {trust.lines.map((l) => (
               <div key={`${l.agentId}:${l.tool}`} className="co-row"><span><b>{l.name} · {l.what}</b> <small>· {l.levelWords}</small><br /><small>{l.words}{l.reason && l.level === "draft" && l.changedAt ? ` Last change: ${l.reason}` : ""}</small></span>
-                {l.level !== "draft" && <ActionButton className="dp-btn sm" action={trustToDraft.bind(null, l.agentId, l.tool)}>Back to Draft</ActionButton>}
+                {l.level !== "draft" && <ActionButton className="dp-btn sm" action={trustToDraft.bind(null, l.agentId, l.tool)}>Back to Ask me</ActionButton>}
               </div>
             ))}
           </div>

@@ -20,7 +20,7 @@ type Item = Omit<Need, "interrupt" | "n"> & { n?: number };
 const APPROVALS = companyHref("approvals");
 const s = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const APPROVAL_SUB: Record<Interrupt, string> = {
-  first_time: "Kinds of action your agents haven’t earned trust for yet. Nothing goes out until you approve.",
+  first_time: "Kinds of action you set to Ask me. Nothing goes out until you approve.",
   money: "Each one spends money, inside your caps. Nothing is paid until you approve.",
   new_agent: "", goal: "",
 };

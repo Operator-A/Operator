@@ -1,11 +1,11 @@
 import "server-only";
-// One connection's page (docs/connections.md, connections at a glance slice 1, decided 2026-12-05): every tool its
-// sign-ins reach, which agents have each and how, and the glance strip above them. Read in one parallel round
-// (docs/speed.md): the crew floor, the stored trust levels and each sign-in's status. Nothing is granted here;
-// an agent gets a tool on its own page, and the gateway still decides how an action runs.
+// One connection's page (docs/connections.md, connections at a glance, decided 2026-12-05): every tool its sign-ins
+// reach, which agents have each and how, and the glance strip above them. Read in one parallel round (docs/speed.md):
+// the crew floor, the stored levels and each sign-in's status. From slice 2 the owner sets each agent's Off / Ask me
+// / Allow on a row (dashboard/actions.ts setRowUse); the gateway's floor holds at every level.
 import { TOOL_LIST } from "@/core/tools/catalog";
 import type { ToolDef } from "@/core/tools/types";
-import { TOOLS as ACTIONS } from "@/core/gateway/policy";
+import { actionOpenTo } from "@/core/tools/types";
 import { effectiveLevel } from "@/core/trust-rules";
 import { listTrust } from "@/core/trust";
 import { MCP_SERVERS, type McpId } from "@/core/mcp-rules";
@@ -25,8 +25,10 @@ export interface RowView extends ToolRowData {
   only: string[] | null;
   /** Text from outside the business: information, never instructions. */
   untrusted: boolean;
-  /** An action that always waits for your tap today. */
-  alwaysAsks: boolean;
+  /** The owner may pick a level on this row: a write or read tool that agents get through a catalog tool. */
+  settable: boolean;
+  /** Agents without it that code lets hold it: the row's "Give it to" list. */
+  addable: { id: string; name: string }[];
 }
 export interface GroupView { key: "write" | "report" | "read"; title: string; sub: string; chip: string | null; rows: RowView[] }
 export interface GlanceTile { kicker: string; big: string; small: string; tone: "ask" | "allow" | "plain" }
@@ -59,6 +61,18 @@ function catalogRows(c: Connection): ToolRowData[] {
   return list.map((t) => ({ server: null, tool: t.id, kind: kind(t), label: t.label, line: firstSentence(t.detail), by: [t.id] }));
 }
 
+/**
+ * The row the owner picked a level on, read again on the server from code (never from the browser): its kind and
+ * the catalog tools behind it. Null when the connection has no such tool.
+ */
+export function rowDefs(c: Connection, server: string | null, tool: string): { kind: ToolRowData["kind"]; label: string; defs: ToolDef[] } | null {
+  const signIns = signInsOf(c);
+  const raw = signIns.length ? serverRows(signIns, TOOL_LIST) : catalogRows(c);
+  const r = raw.find((x) => (x.server ?? null) === server && x.tool === tool);
+  if (!r) return null;
+  return { kind: r.kind, label: r.label, defs: r.by.map((id) => CATALOG.get(id)).filter((t): t is ToolDef => !!t) };
+}
+
 /** `floor` is the crew floor's promise, so the floor, the trust levels and the statuses read in one round. */
 export async function connPage(c: Connection, floor: Promise<CrewFloor>): Promise<ConnPage> {
   const signIns = signInsOf(c);
@@ -80,13 +94,15 @@ export async function connPage(c: Connection, floor: Promise<CrewFloor>): Promis
       const has = defs.filter((t) => f.grants[a].includes(t.id));
       if (!has.length) continue;
       if (r.kind !== "write") { uses.push({ id: a, name: nameOf(a), use: "allow" }); continue; }
-      // a write runs at the level the gateway gives this agent's action today (core/trust-rules.ts)
+      // a write runs at the level the owner set for this agent's action (core/trust-rules.ts)
       const action = has[0].becomes!;
-      const promotable = !!(ACTIONS as Record<string, { promotable: boolean }>)[action]?.promotable;
-      uses.push({ id: a, name: nameOf(a), use: levelUse(effectiveLevel(level.get(`${a}:${action}`), promotable)) });
+      uses.push({ id: a, name: nameOf(a), use: levelUse(effectiveLevel(level.get(`${a}:${action}`))) });
     }
     const restricted = defs.flatMap((t) => (Array.isArray(t.agents) && t.agents.length ? t.agents : []));
-    const action = r.kind === "write" ? defs[0]?.becomes : undefined;
+    // what an agent gets the row through: an action for a write, a read or calculation for a read (core/tool-use-rules.ts)
+    const cands = defs.filter((t) => (r.kind === "write" ? t.kind === "action" && !!t.becomes : r.kind === "read" && (t.kind === "read" || t.kind === "calculate")));
+    const holders = new Set(uses.map((u) => u.id));
+    const addable = cands.length ? agents.filter((a) => !holders.has(a) && cands.some((t) => t.kind !== "action" || actionOpenTo(t, a))).map((a) => ({ id: a, name: nameOf(a) })) : [];
     return {
       ...r, uses,
       // "for some" only when the agents that have it differ; who has it is shown beside
@@ -94,7 +110,8 @@ export async function connPage(c: Connection, floor: Promise<CrewFloor>): Promis
       through: defs.map((t) => t.label),
       only: restricted.length ? [...new Set(restricted)].map(nameOf) : null,
       untrusted: defs.some((t) => !t.trusted),
-      alwaysAsks: !!action && !(ACTIONS as Record<string, { promotable: boolean }>)[action]?.promotable,
+      settable: cands.length > 0,
+      addable,
     };
   });
 

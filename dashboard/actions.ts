@@ -14,9 +14,12 @@ import { withRun } from "@/core/runs";
 import { discardLesson, editMemory, forgetMemory, keepLesson } from "@/core/memory";
 import { saveReaction } from "@/core/reactions";
 import { applyApproved, cancelScheduled, decide, decideWithTrust, loadCaps, retry } from "@/core/gateway";
-import { acceptOffer, declineOffer, demote } from "@/core/trust";
-import { LEVEL_WORDS, isRejectKind } from "@/core/trust-rules";
-import { TOOLS as WRITE_TOOLS } from "@/core/gateway/policy";
+import { acceptOffer, declineOffer, demote, levelOf, setLevel } from "@/core/trust";
+import { LEVEL_WORDS, USE_WORDS, isOwnerUse, isRejectKind, type OwnerUse } from "@/core/trust-rules";
+import { planUse } from "@/core/tool-use-rules";
+import { rowDefs } from "./connection-page";
+import { CONN_BY_ID, isConnId } from "./connections";
+import { TOOLS as WRITE_TOOLS, type ToolName } from "@/core/gateway/policy";
 import { CAPS, capChange, fmtCap, type CapKey } from "@/core/gateway/policy";
 import { env } from "@/core/env";
 import { approvalDecided, continueChain, startStep } from "@/core/chain";
@@ -37,7 +40,7 @@ import { checkCodeWork } from "@/core/code-work-rules";
 import { markLinked, moveIntoOperator as moveAgentIntoOperator, runsOn } from "@/core/claude-agents";
 import { readRunsOn, switchConfirm, switchKind } from "./runs-on-rules";
 import { TOOLS as CATALOG } from "@/core/tools/catalog";
-import { loadOrg as loadOrgChart, placeAgent, seatTitleFor } from "@/core/org";
+import { agentNames, loadOrg as loadOrgChart, placeAgent, seatTitleFor } from "@/core/org";
 import { closedActions, createdWords, newSpecDraft, readNewAgent } from "./new-agent-rules";
 import { readSummary, sameButSummary } from "./agent-page-rules";
 import { customMenu } from "@/core/tools/custom";
@@ -957,7 +960,7 @@ export async function acceptPromotion(agentId: string, tool: string): Promise<Ac
     const to = await acceptOffer(agentId, tool, me.email);
     revalidatePath("/", "layout");
     await audit(me, "accept_promotion", `${agentId}:${tool}`, { to });
-    return { ok: true, text: `Promoted to ${LEVEL_WORDS[to]}. Back to Draft any time from Approvals.` };
+    return { ok: true, text: `Switched to ${LEVEL_WORDS[to]}. Back to Ask me any time on Connections or Approvals.` };
   } catch (e) { revalidatePath("/", "layout"); return fail(e); }
 }
 
@@ -973,19 +976,88 @@ export async function declinePromotion(agentId: string, tool: string): Promise<A
   } catch (e) { return fail(e); }
 }
 
-/** Back to Draft by hand: every one waits for an approval again, and anything in its undo window is cancelled. */
+/** Back to Ask me by hand: every one waits for an approval again, and anything in its undo window is cancelled. A safety stop anyone who approves may pull. */
 export async function trustToDraft(agentId: string, tool: string): Promise<ActionResult> {
   const { me, no } = await asRole("approver"); if (no) return no;
   if (!TRUST_KEY.test(agentId) || !toolOk(tool)) return { ok: false, text: "Unknown action type." };
   try {
-    const moved = await demote(agentId, tool, `Put back to Draft by ${me.email}.`, me.email);
+    const moved = await demote(agentId, tool, `Put back to Ask me by ${me.email}.`, me.email);
     revalidatePath("/", "layout");
     await audit(me, "trust_to_draft", `${agentId}:${tool}`);
-    return { ok: true, text: moved ? "Back to Draft: every one waits for your approval again." : "It was already at Draft." };
+    return { ok: true, text: moved ? "Back to Ask me: every one waits for your approval again." : "It was already at Ask me." };
   } catch (e) { return fail(e); }
 }
 
-/** Cancels an action in its undo window. "Wrong" or "against the rules" drops its type back to Draft. */
+// ---- What each agent may do with each tool (connections at a glance slice 2, decided 2026-12-05, docs/trust.md)
+
+/**
+ * The owner's pick for one agent and one tool row: Off, Ask me or Allow. It changes the live version at once (no
+ * draft or try: nothing here changes what the agent is told to do, only what it may use), on top of which an open
+ * draft gets the same change. Anything that lets the agent do more needs real runs on and a confirm; Off and Ask me
+ * never do. Owner only, logged on Audit. The safety floor holds at every level, in the gateway.
+ */
+async function applyUse(me: { email: string }, agentId: string, row: { kind: "write" | "read" | "report"; label: string; defs: { id: string; label: string; kind: string; becomes?: string; agents?: readonly string[] | "granted" }[] }, use: OwnerUse, confirmed: boolean): Promise<ActionResult & { log?: Record<string, unknown> }> {
+  const live = await builtAgent(agentId);
+  if (!live) return { ok: false, text: "This agent has no live version yet. Go live with one first." };
+  const versions = await listSpecVersions(agentId);
+  const draft = draftOf(versions);
+  if (versions.find((v) => v.active)?.problems.length) return { ok: false, text: "Not saved: this agent’s version asks for something code no longer offers. Change it on the agent page first." };
+  const action = row.kind === "write" ? (row.defs.find((d) => d.kind === "action" && d.becomes)?.becomes ?? null) : null;
+  if (action && !Object.prototype.hasOwnProperty.call(WRITE_TOOLS, action)) return { ok: false, text: "The gateway doesn’t know this write tool." };
+  const level = action ? await levelOf(agentId, action as ToolName) : null;
+  const plan = planUse({ kind: row.kind, defs: row.defs, agentId, tools: live.spec.tools, level, use });
+  if ("problem" in plan) return { ok: false, text: plan.problem };
+  if (plan.looser.length && !controlsOn()) return { ok: false, text: CONTROLS_OFF };
+  if (plan.looser.length && !confirmed) return { ok: false, text: `Confirm first: this ${plan.looser.join(" and ")}.` };
+  let liveV: number | null = null, draftV: number | null = null;
+  if (plan.added.length || plan.removed.length) {
+    const got = await checkedDraft({ ...live.spec, tools: plan.tools }, agentId);
+    if ("error" in got) return { ok: false, text: `Not saved. ${got.error}` };
+    const gap = await shopifyScopeProblem(live.spec.tools, got.spec.tools, toolLabel);
+    if (gap) return { ok: false, text: `Not saved. ${gap}.` };
+    // the live version must still be the one read above (a Go live in another tab wins)
+    if ((await loadSpec(agentId))?.version !== live.version) return { ok: false, text: "Its live version just changed. Reload the page and try again." };
+    liveV = await saveSpecVersion(agentId, got.spec, `${row.label}: ${USE_WORDS[use]}, set on Connections`, me.email);
+    await activateSpecVersion(agentId, liveV);
+    if (draft) {
+      const tools = [...draft.spec.tools.filter((t) => !plan.removed.includes(t)), ...plan.added.filter((t) => !draft.spec.tools.includes(t))];
+      const starts = await versionStarts(agentId, draft.version).catch(() => null);
+      draftV = await saveSpecVersion(agentId, { ...draft.spec, tools }, draft.note ?? "Tools set on Connections", draft.createdBy || me.email, (starts as object | null) ?? null);
+    }
+  }
+  if (plan.level) await setLevel(agentId, plan.level.action as ToolName, plan.level.to, me.email);
+  revalidatePath("/", "layout");
+  const log = { tool: row.defs.map((d) => d.id), use, live: liveV, draft: draftV, level: plan.level?.to ?? null };
+  const who = (await agentNames([agentId]))[agentId] ?? agentId;
+  return { ok: true, text: `${row.label} is ${USE_WORDS[use]} for ${who}.${draftV != null ? " The open draft has it too." : ""}`, log };
+}
+
+/** On a connection's Tools tab: the row is read again from code by its connection, sign-in and tool name. */
+export async function setRowUse(connId: string, server: string | null, tool: string, agentId: string, use: string, confirmed: boolean): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (typeof connId !== "string" || !isConnId(connId) || typeof tool !== "string" || !isOwnerUse(use) || (server !== null && typeof server !== "string")) return { ok: false, text: "Unknown tool." };
+  try {
+    const row = rowDefs(CONN_BY_ID[connId], server, tool);
+    if (!row) return { ok: false, text: "Unknown tool." };
+    const { log, ...r } = await applyUse(me, agentId, row, use, !!confirmed);
+    if (log) await audit(me, "set_tool_use", agentId, log);
+    return r;
+  } catch (e) { return fail(e); }
+}
+
+/** On the agent page's Can do: one action by its catalog id. */
+export async function setAgentToolUse(agentId: string, catalogId: string, use: string, confirmed: boolean): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  const t = typeof catalogId === "string" && Object.prototype.hasOwnProperty.call(CATALOG, catalogId) ? CATALOG[catalogId] : null;
+  if (!t || t.kind !== "action" || !isOwnerUse(use)) return { ok: false, text: "Unknown tool." };
+  try {
+    const { log, ...r } = await applyUse(me, agentId, { kind: "write", label: t.label, defs: [t] }, use, !!confirmed);
+    if (log) await audit(me, "set_tool_use", agentId, log);
+    return r;
+  } catch (e) { return fail(e); }
+}
+
+/** Cancels an action in its undo window. "Wrong" or "against the rules" holds back OPERATOR's suggestion; the level stays the owner's. */
 export async function cancelAction(actionId: string, kind: string): Promise<ActionResult> {
   const { me, no } = await asRole("approver"); if (no) return no;
   if (!UUID.test(actionId) || !isRejectKind(kind)) return { ok: false, text: "Unknown action." };

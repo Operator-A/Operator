@@ -46,6 +46,8 @@ export interface AgentActions {
   playbook: ((id: number, keep: number[]) => Promise<Result>) | null;
   /** Its one-line summary (agent page summary slice 1): goes live at once, owner only. Null for anyone else. */
   summary: ((text: string) => Promise<Result>) | null;
+  /** Off / Ask me / Allow for one action (connections at a glance slice 2): live at once, owner only. Null for anyone else. */
+  use: ((catalogId: string, use: "off" | "ask" | "allow", confirmed: boolean) => Promise<Result>) | null;
 }
 
 const DAY_KEYS = [1, 2, 3, 4, 5, 6, 0];
@@ -72,7 +74,7 @@ const UP_LINE: Record<Exclude<UpTo["state"], "before">, (me: string, reader: str
   reader_manual: (_me, r) => `${r} has no schedule, so it reads this only when you press Run now.`,
 };
 const PART_TITLE: Record<AgentPart, string> = {
-  job: "A good result", when: "When it runs", reads: "Reads", can: "Can do, with your OK", saves: "Saves its result to",
+  job: "A good result", when: "When it runs", reads: "Reads", can: "Can do", saves: "Saves its result to",
   runs: "Runs on", learned: "What it has learned", where: "Where it sits",
 };
 
@@ -176,6 +178,21 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   const switching = kind === "to_claude" || kind === "to_operator";
   const sw = switchWords(kind, d.name, d.models.find((m) => m.id === f.model)?.label);
   const toggleTool = (id: string) => set({ tools: f.tools.includes(id) ? f.tools.filter((t) => t !== id) : [...f.tools, id] });
+  // Can do (connections at a glance slice 2): each action's Off / Ask me / Allow is the live setting, the same one as on
+  // a connection's Tools tab; a pick that lets it do more asks for a confirm first, as the server says
+  const [useAsk, setUseAsk] = useState<{ id: string; use: "off" | "ask" | "allow"; label: string; text: string } | null>(null);
+  const pickOfTool = (id: string): "off" | "ask" | "allow" => (!d.spec?.tools.includes(id) ? "off" : (d.trust[id] ?? "draft") === "draft" ? "ask" : "allow");
+  const pickUse = (id: string, label: string, use: "off" | "ask" | "allow", confirmed = false) => {
+    if (!act.use) return;
+    setDoing("use");
+    start(async () => {
+      try {
+        const r = await act.use!(id, use, confirmed);
+        if (asksConfirm(r)) { setUseAsk({ id, use, label, text: r.text.replace(/^Confirm first: this /, "") }); return; }
+        setUseAsk(null); say(r);
+      } catch (e) { fail(e); }
+    });
+  };
 
   /** Saves the open part's words as a new draft version, through the same action the sheet used. */
   function saveSpec(patch: Record<string, unknown>) {
@@ -590,10 +607,19 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
                           <div key={g.conn} className={`ag-tool${g.items.length > 3 ? " wide" : ""}`}>
                             <div className="ag-tool-h">{d.marks[g.conn] && <Mark m={d.marks[g.conn]} size="m" />}<div><b>{g.name}</b><small className={g.connected ? "" : "off"}>{g.connected ? "Connected" : "Not connected"}</small></div><span className="cnt">{on} of {g.items.length} on</span></div>
                             <div className="ag-acts">
-                              {g.items.map((c) => c.allow
-                                // a store action Shopify hasn't allowed yet (Shopify connect slice 3): the toggle opens Shopify's page for it
-                                ? <a key={c.id} className="ag-act allow" href={c.allow} title="Opens Shopify to allow it. Save other changes first."><i /><span>{c.label}<small>Allow it in Shopify, then turn it on</small></span></a>
-                                : <button key={c.id} type="button" className="ag-act" aria-pressed={f.tools.includes(c.id)} disabled={!c.ready && !f.tools.includes(c.id)} title={c.why} onClick={() => toggleTool(c.id)}><i /><span>{c.label}{c.why && c.why !== "Not connected" && <small>{c.why}</small>}</span></button>)}
+                              {g.items.map((c) => {
+                                const cur = pickOfTool(c.id);
+                                // a store action Shopify hasn't allowed yet (Shopify connect slice 3): it opens Shopify's page for it
+                                if (c.allow && cur === "off") return <a key={c.id} className="ag-act allow" href={c.allow} title="Opens Shopify to allow it."><i /><span>{c.label}<small>Allow it in Shopify, then pick Ask me or Allow</small></span></a>;
+                                return (
+                                  <div key={c.id} className="ag-act use">
+                                    <span>{c.label}{c.why && c.why !== "Not connected" && <small>{c.why}</small>}</span>
+                                    <span role="group" aria-label={c.label} className="cx-seg">
+                                      {(["off", "ask", "allow"] as const).map((o) => <button key={o} type="button" aria-pressed={cur === o} disabled={busy || !act.use || (o !== "off" && cur === "off" && !c.ready)} title={!act.use ? "Only the owner sets this." : undefined} onClick={() => cur !== o && pickUse(c.id, c.label, o)}>{o === "off" ? "Off" : o === "ask" ? "Ask me" : "Allow"}</button>)}
+                                    </span>
+                                  </div>
+                                );
+                              })}
                             </div>
                           </div>
                         );
@@ -608,7 +634,14 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
                       ))}
                     </div>
                   )}
-                  {foot(() => saveSpec({ tools: f.tools }), "Save as a draft", false, "Each is an approval card you tap. Only an approver can give or take one away, checked again on the server.")}
+                  {useAsk && (
+                    <div className="cx-confirm" role="alert">
+                      <span>This {useAsk.text}</span>
+                      <button type="button" className="cx-btn dark" disabled={busy} onClick={() => pickUse(useAsk.id, useAsk.label, useAsk.use, true)}>Yes, {useAsk.use === "allow" ? "Allow" : "Ask me"}</button>
+                      <button type="button" className="cx-btn" disabled={busy} onClick={() => setUseAsk(null)}>Cancel</button>
+                    </div>
+                  )}
+                  <div className="apg-foot"><span className="dp-note">{act.use ? "Each pick is live at once, the same setting as on Connections. Ask me is an approval card every time; Allow goes out after the undo window. The limits in code hold either way." : "Only the owner sets these."}</span><button type="button" className="dp-btn" onClick={() => change(null)}>Done</button></div>
                 </div> : undefined} />
               )}
 

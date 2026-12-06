@@ -156,15 +156,15 @@ export function glance(x: GlanceInput): Glance {
     ? {
       chips: x.can.map((c) => ({ mark: c.conn, label: c.label })),
       sub: acting === 0 ? "Asks you every time, on an approval card."
-        : acting === x.can.length ? "Goes ahead without asking first: it earned your trust."
+        : acting === x.can.length ? "Goes ahead without asking first: you set it to Allow."
         : `${acting} of ${x.can.length} go ahead without asking first; the rest ask you every time.`,
     }
     : { value: "Nothing outside OPERATOR", sub: x.saves.length ? `It saves its result to ${andList(x.saves)}.` : "It only reports back to you here." };
   return { often, reads, can };
 }
 
-/** How a granted action goes out now: its trust level in words (an approval card every time until it is promoted). */
-export const TRUST_WORDS: Record<Level, string> = { draft: "Asks every time", act_undo: "Acts, with undo", act: "Acts on its own" };
+/** How a granted action goes out now, in the owner's words: Ask me, or Allow (with the undo window). */
+export const TRUST_WORDS: Record<Level, string> = { draft: "Ask me", act_undo: "Allow, with undo", act: "Allow" };
 
 /** The phone's "How it works" line: when it runs, then how many reads and actions it has. */
 export function howSummary(x: { when: string; reads: number; can: number }): string {

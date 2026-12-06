@@ -20,7 +20,7 @@ export const ANNOTATE = "mercury.annotate_transaction";
 /**
  * A plain-text draft in the business's Gmail, to a lead on the leads list (slice 7). The owner still sends
  * it himself from Gmail. The recipient is never in the proposal: the gateway reads it from the
- * lead's row when it makes the draft. A first email to someone is always Draft and never promoted.
+ * lead's row when it makes the draft. A first email to someone starts at Ask me and OPERATOR never suggests Allow for it; the owner may set it.
  */
 export const DRAFT_EMAIL = "gmail.create_draft";
 /**
@@ -90,94 +90,94 @@ export const META_PAUSE = "meta.pause_ad";
  * the grant when the action is proposed and again right before it is applied.
  */
 export type ActionAgents = readonly string[] | "granted";
-export interface ActionDef { agents: ActionAgents; grant?: string; tier: Tier; fields: readonly string[]; promotable: boolean }
+export interface ActionDef { agents: ActionAgents; grant?: string; tier: Tier; fields: readonly string[]; suggestsAllow: boolean }
 
 /** Every write tool the gateway knows. A tool not listed here is refused. */
 export const TOOLS = {
   [ANNOTATE]: {
     agents: ["bookkeeper", "cfo"],
-    // starts at Draft; may earn Act with undo, then Act (core/trust-rules.ts, card 7)
+    // starts at Ask me; the owner sets Allow (core/trust-rules.ts)
     tier: "Draft" as Tier,
     fields: ["attach", "receipt_path", "category_id", "category", "note"],
-    promotable: true,
+    suggestsAllow: true,
   },
   [DRAFT_EMAIL]: {
     agents: ["wholesale_hunter"],
     tier: "Draft" as Tier,
     fields: ["subject", "body"],
-    // first contact with a person who has never heard from the business: Draft for good (CLAUDE.md)
-    promotable: false,
+    // first contact with a person who has never heard from the business: never suggested; only the owner sets Allow (CLAUDE.md)
+    suggestsAllow: false,
   },
   [CAMPAIGN_DRAFT]: {
     agents: ["campaign_writer"],
     tier: "Draft" as Tier,
     fields: CAMPAIGN_FIELDS,
-    // a draft to people who signed up to the list, never sent by the app: it may earn trust (28 of 30 unedited)
-    promotable: true,
+    // a draft to people who signed up to the list, never sent by the app: OPERATOR suggests Allow after 28 of 30 unedited
+    suggestsAllow: true,
   },
   [MAILCHIMP_DRAFT]: {
     agents: "granted",
     grant: "mailchimp_campaign_draft",
     tier: "Draft" as Tier,
     fields: CAMPAIGN_FIELDS,
-    // a draft to people who signed up to the audience, never sent by the app: it may earn trust (28 of 30 unedited)
-    promotable: true,
+    // a draft to people who signed up to the audience, never sent by the app: OPERATOR suggests Allow after 28 of 30 unedited
+    suggestsAllow: true,
   },
   [WOO_NOTE]: {
     agents: "granted",
     grant: "woo_order_note",
     tier: "Draft" as Tier,
     fields: NOTE_FIELDS,
-    // a note only the store's staff see: it may earn trust (28 of 30 unedited)
-    promotable: true,
+    // a note only the store's staff see: OPERATOR suggests Allow after 28 of 30 unedited
+    suggestsAllow: true,
   },
   [HUBSPOT_MOVE]: {
     agents: "granted",
     grant: "hubspot_move_deal",
     tier: "Draft" as Tier,
     fields: MOVE_FIELDS,
-    // a stage change and a note inside the business's own CRM, emailing no one: it may earn trust (28 of 30 unedited)
-    promotable: true,
+    // a stage change and a note inside the business's own CRM, emailing no one: OPERATOR suggests Allow after 28 of 30 unedited
+    suggestsAllow: true,
   },
   [META_PAUSE]: {
     agents: "granted",
     grant: "meta_pause_ad",
     tier: "Draft" as Tier,
     fields: PAUSE_FIELDS,
-    // pausing stops spend on an ad over the owner's own target and starts nothing: it may earn trust (28 of 30 unedited)
-    promotable: true,
+    // pausing stops spend on an ad over the owner's own target and starts nothing: OPERATOR suggests Allow after 28 of 30 unedited
+    suggestsAllow: true,
   },
   [INVOICE_DRAFT]: {
     agents: "granted",
     grant: "stripe_invoice_draft",
     tier: "Draft" as Tier,
     fields: INVOICE_FIELDS,
-    // a draft the owner finalizes in Stripe, to an existing customer: it may earn trust (28 of 30 unedited)
-    promotable: true,
+    // a draft the owner finalizes in Stripe, to an existing customer: OPERATOR suggests Allow after 28 of 30 unedited
+    suggestsAllow: true,
   },
   [SQUARE_INVOICE]: {
     agents: "granted",
     grant: SQUARE_INVOICE_GRANT,
     tier: "Draft" as Tier,
     fields: SQUARE_INVOICE_FIELDS,
-    // a draft the owner publishes in Square, to an existing customer: it may earn trust (28 of 30 unedited)
-    promotable: true,
+    // a draft the owner publishes in Square, to an existing customer: OPERATOR suggests Allow after 28 of 30 unedited
+    suggestsAllow: true,
   },
   [QBO_CATEGORIZE]: {
     agents: "granted",
     grant: "quickbooks_categorize_expense",
     tier: "Draft" as Tier,
     fields: CATEGORIZE_FIELDS,
-    // a category on the business's own books, put back by moving it again: it may earn trust (28 of 30 unedited)
-    promotable: true,
+    // a category on the business's own books, put back by moving it again: OPERATOR suggests Allow after 28 of 30 unedited
+    suggestsAllow: true,
   },
   [CALENDAR_HOLD]: {
     agents: "granted",
     grant: "calendar_hold",
     tier: "Draft" as Tier,
     fields: HOLD_FIELDS,
-    // blocks the owner's own time and contacts no one: it may earn trust (28 of 30 unedited)
-    promotable: true,
+    // blocks the owner's own time and contacts no one: OPERATOR suggests Allow after 28 of 30 unedited
+    suggestsAllow: true,
   },
   [SHOPIFY_TAGS]: {
     // any agent an approver grants "Tag an order or customer" on the Tools step; never a proposal
@@ -185,8 +185,8 @@ export const TOOLS = {
     grant: SHOPIFY_TAGS_GRANT,
     tier: "Draft" as Tier,
     fields: ["tags"],
-    // a label on the business's own records, fully undoable: it may earn trust (28 of 30 unedited)
-    promotable: true,
+    // a label on the business's own records, fully undoable: OPERATOR suggests Allow after 28 of 30 unedited
+    suggestsAllow: true,
   },
   [SHOPIFY_STOCK]: {
     // any agent an approver grants "Set stock at a location" on the Tools step; never a proposal
@@ -195,8 +195,8 @@ export const TOOLS = {
     tier: "Draft" as Tier,
     fields: ["from", "available", "reason"],
     // the new count comes from the agent (a count sheet, an email), and numbers come from code, not a
-    // model: Draft for good, never promoted (decided 2026-11-21)
-    promotable: false,
+    // model: never suggested; only the owner sets Allow (decided 2026-11-21, 2026-12-05)
+    suggestsAllow: false,
   },
   [SHOPIFY_COPY]: {
     // any agent an approver grants "Rewrite product copy" on the Tools step; never a proposal
@@ -204,9 +204,9 @@ export const TOOLS = {
     grant: SHOPIFY_COPY_GRANT,
     tier: "Draft" as Tier,
     fields: ["before", "description", "seo_title", "seo_description"],
-    // public text on the business's own store, like a post: it may earn trust (28 of 30 unedited); every
+    // public text on the business's own store, like a post: OPERATOR suggests Allow after 28 of 30 unedited; every
     // number and claim word is checked against the product's Shopify data on every write (decided 2026-11-22)
-    promotable: true,
+    suggestsAllow: true,
   },
   [SHOPIFY_SHIP]: {
     // any agent an approver grants "Mark an order shipped" on the Tools step; never a proposal
@@ -215,24 +215,24 @@ export const TOOLS = {
     tier: "Draft" as Tier,
     fields: ["fulfillment_orders", "carrier", "tracking"],
     // the tracking number comes from the agent reading an email or a label, and Shopify emails it to the
-    // customer: Draft for good until numbers come from a connected shipping tool in code (decided 2026-11-22)
-    promotable: false,
+    // customer: never suggested; only the owner sets Allow (decided 2026-11-22, 2026-12-05)
+    suggestsAllow: false,
   },  [SHOPIFY_DISCOUNT]: {
     // any agent an approver grants "Create a discount code" on the Tools step; never a proposal
     agents: "granted",
     grant: SHOPIFY_DISCOUNT_GRANT,
     tier: "Draft" as Tier,
     fields: ["title", "percent", "uses", "starts", "ends"],
-    // money off every order that uses it: an approval card for good, inside the caps (decided 2026-11-22)
-    promotable: false,
+    // money off every order that uses it: never suggested; only the owner sets Allow, and the caps hold at every level (decided 2026-11-22, 2026-12-05)
+    suggestsAllow: false,
   },  [SHOPIFY_REFUND]: {
     // any agent an approver grants "Refund an order" on the Tools step; never a proposal
     agents: "granted",
     grant: SHOPIFY_REFUND_GRANT,
     tier: "Draft" as Tier,
     fields: ["whole", "lines", "amount", "refunded_before"],
-    // money back to a customer, with no undo: an approval card for good, inside the caps (decided 2026-11-22)
-    promotable: false,
+    // money back to a customer, with no undo: never suggested; only the owner sets Allow, and the caps hold at every level (decided 2026-11-22, 2026-12-05)
+    suggestsAllow: false,
   },
 
 
@@ -411,7 +411,7 @@ export const CAPS: Record<CapKey, CapDef> = {
   max_purchase_usd: { label: "Per purchase", start: 500, looser: "up", limit: 500, safest: 0, unit: "usd", about: "The most any one payment may be. Payments go only to vendors you added." },
   max_monthly_spend_usd: { label: "Per calendar month", start: 1500, looser: "up", limit: 1500, safest: 0, unit: "usd", about: "All agents together, Chicago calendar month, counted from applied payments." },
   max_emails_per_day: { label: "Emails per day", start: 20, looser: "up", limit: 20, safest: 0, unit: "count", about: "Outbound emails from all agents together, Chicago day. Briefs and alerts to you don’t count." },
-  undo_window_minutes: { label: "Undo window", start: 30, looser: "down", limit: 30, safest: 240, unit: "minutes", about: "How long you can undo an action at the middle trust level before it goes out." },
+  undo_window_minutes: { label: "Undo window", start: 10, looser: "down", limit: 0, safest: 240, unit: "minutes", about: "How long you can undo an action set to Allow before it goes out. 0 means it goes out on the next round." },
   max_discount_percent: { label: "Discount code: percent off", start: DISCOUNT_LIMITS.percent, looser: "up", limit: DISCOUNT_LIMITS.percent, safest: 0, unit: "count", about: "The most off any discount code an agent makes. Every code covers all products, once per customer." },
   max_discount_uses: { label: "Discount code: uses", start: DISCOUNT_LIMITS.uses, looser: "up", limit: DISCOUNT_LIMITS.uses, safest: 0, unit: "count", about: "The most times one agent-made code can be used. Every code has a use limit." },
   max_discount_days: { label: "Discount code: days", start: DISCOUNT_LIMITS.days, looser: "up", limit: DISCOUNT_LIMITS.days, safest: 0, unit: "count", about: "The longest an agent-made code can run, start to end. Every code has an end date." },
@@ -451,7 +451,7 @@ export interface Vendor { id: string; name: string; mercury_recipient_id: string
 /**
  * Whether a payment may be proposed. Refuses when the payee isn't in vendors, the amount is
  * over the per-purchase cap, or this month plus the amount is over the monthly cap. A first
- * payment to a vendor is flagged so it always waits for the owner (never promoted). Amounts are cents
+ * payment to a vendor is flagged so it always waits for the owner, whatever the level. Amounts are cents
  * in code; the payee comes from vendors, never from a web page, an email or model text.
  * A refusal is a cap breach: the caller passes it to onBreach (core/gateway/index.ts).
  */
