@@ -145,7 +145,8 @@ import("../dashboard/marks").then(({ connMarks, makerMarks, markOfConn, startMar
     assert.match(setup, /x\.mark \? <Mark m=\{x\.mark\}/, "each tool on Your tools shows its mark");
     assert.match(read("app/start/page.tsx"), /mark: marks\[t\.tile\.id\] \?\? null/, "Your tools gets each tile's mark from the server");
     assert.doesNotMatch(setup, /M6 7h12l-1 13H7L6 7z/, "the shopping bag glyph is gone");
-    assert.match(setup, /NeedsWords/, "task Needs chips show marks");
+    assert.match(setup, /<span className="btn-mk sm"><Mark m=\{marks\[tool\]\} size="s" \/><\/span>\}Connect \{tool\}/, "each More task's Connect shows its tool's mark");
+    assert.match(setup, /tools\.map\(\(n\) => marks\[n\] \? <Mark key=\{n\} m=\{marks\[n\]\}/, "the connected tools' marks beside Suggested for your tools");
     assert.match(read("app/start/page.tsx"), /tileMarksByName\(/, "Start passes marks by tool name");
     assert.match(read("dashboard/components/firstJob.tsx"), /<TileMark /, "first-run Connect buttons show the tool's mark");
     assert.match(read("dashboard/components/followUps.tsx"), /<TileMark /, "follow-ups show the tool's mark");

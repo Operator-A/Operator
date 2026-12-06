@@ -9,7 +9,7 @@ import {
   brandStepOpen, readUses, setupRunBlock, shownStage, stageOf, stageProgress,
 } from "../core/setup-rules";
 import { AI_APPS, aiNote, aiSteps, aiWho } from "../core/ai-connect-rules";
-import { agentsWord, crewSummary, deptsWord, hintWords, prechecked, readPicks, taskList } from "../core/start-rules";
+import { agentsWord, crewSummary, deptsWord, hintWords, moreWhy, pickLists, prechecked, readPicks, taskList } from "../core/start-rules";
 import { storeNumbers } from "../core/snapshot-rules";
 import { businessLines } from "../core/business-rules";
 import { installRows, ontoSetup } from "../core/install-rules";
@@ -155,14 +155,38 @@ const store = { orders: 10, toShip: 3, repeatPct: 40 };
   for (const r of rows) {
     assert.ok(!r.needs.includes("Shopify"), `${r.id}: Shopify is connected, so it's never named as needed`);
     if (r.soon) assert.deepEqual([r.needs, r.hint, r.pre], [[], null, false], `${r.id}: coming soon needs nothing, hints nothing`);
-    assert.equal(r.pre, !!r.hint, `${r.id}: pre-checked exactly when its hint shows`);
+    // suggested from the tools connected (decided 2026-12-06): pre-checked when it uses a tool and every tool it needs is in
+    assert.equal(r.pre, !r.soon && r.uses.length > 0 && !r.missing.length, `${r.id}: pre-checked exactly when its tools are all connected`);
+    assert.deepEqual(r.needs, r.missing.map((id) => TILE_BY_ID[id as ToolTileId].name), `${r.id}: needs names the missing tiles`);
+    assert.ok(r.missing.every((id) => !shop.has(id as ToolTileId)), `${r.id}: a connected tool is never missing`);
   }
+  assert.ok(rows.some((r) => r.pre && r.uses.join() === "Shopify"), "Shopify connected: its tasks are pre-checked");
+  assert.ok(rows.filter((r) => !r.soon && !r.uses.length).every((r) => !r.pre), "a task that needs no outside tool is suggested but never pre-checked");
   const hinted = rows.filter((r) => r.hint);
   assert.ok(hinted.length >= 2, "the store's numbers point to tasks");
-  assert.deepEqual(prechecked(groups), hinted.map((r) => r.id));
+  assert.deepEqual(prechecked(groups), rows.filter((r) => r.pre).map((r) => r.id));
   for (const r of hinted) assert.match(r.hint!, /^(3 orders waiting to ship|40% of orders are repeat)$/, "hints are counts only, never a name from the store");
   const noStore = taskList(TASKS, DEPT_SHELLS, AGENT_PACKS, none, null);
-  assert.deepEqual(prechecked(noStore.groups), [], "no snapshot (Skip for now): nothing pre-checked");
+  assert.deepEqual(prechecked(noStore.groups), [], "nothing connected: nothing pre-checked");
+
+  // Suggested for your tools, and More tasks by the tool they need, ticked tools first
+  const tiles = TOOL_TILES.map((t) => t.id);
+  const lists = pickLists(groups, [], tiles);
+  assert.ok(lists.suggested.every((r) => !r.soon && !r.missing.length), "suggested: every tool connected");
+  assert.ok(lists.more.every((r) => !r.soon && r.missing.length && r.missing.includes(r.tool)), "more: needs a tool, and names one it needs");
+  assert.equal(lists.suggested.length + lists.more.length, rows.filter((r) => !r.soon).length, "every live task shows once");
+  assert.deepEqual(lists.more.map((r) => tiles.indexOf(r.tool as ToolTileId)), [...lists.more.map((r) => tiles.indexOf(r.tool as ToolTileId))].sort((x, y) => x - y), "with nothing ticked, in tile order");
+  const meta = lists.more.find((r) => r.missing.includes("meta"));
+  if (meta) {
+    const ticked = pickLists(groups, ["meta"], tiles);
+    assert.equal(ticked.more[0].tool, "meta", "a tool ticked on Your tools comes first");
+    assert.equal(moreWhy(ticked.more[0]), `Needs ${ticked.more[0].needs.join(" and ")}, which you ticked`);
+    assert.ok(ticked.more.filter((r) => r.tool !== "meta").every((r) => !r.ticked));
+  }
+  assert.equal(moreWhy({ needs: ["Mercury"], ticked: false }), "Needs Mercury");
+  const bare = pickLists(noStore.groups, [], tiles);
+  assert.ok(bare.suggested.every((r) => !r.uses.length), "nothing connected: only tasks needing no tool are suggested");
+  assert.ok(bare.more.length > 0, "and the rest wait under More tasks, each with a Connect");
   assert.ok(noStore.groups.flatMap((g) => g.rows).some((r) => r.needs.includes("Shopify")), "without Shopify, the tasks that read it say so");
 }
 assert.equal(hintWords("to_ship", { orders: 4, toShip: 1, repeatPct: 0 }), "1 order waiting to ship");
@@ -304,6 +328,13 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
     assert.match(bs, /\{!owner \? <span[\s\S]{0,200}: way === "ai" \? \(copied\s*\? <button[^>]*onClick=\{\(\) => go\(skip\)\}>\{busy \? "Saving…" : "Next: pick your tasks"\}/, "after the copy, Next goes on to Pick your tasks; a non-owner gets no Copy");
   }
   assert.match(page, /back=\{setupGo\.bind\(null, "brand"\)\}/, "Pick your tasks' Back goes to the Brand book");
+  assert.match(page, /pickLists\(groups, state\.uses, TOOL_TILES\.map\(\(t\) => t\.id\)\)/, "More tasks puts the tools ticked on Your tools first");
+  assert.match(page, /id === "shopify" \? "\/connections\?c=shopify&from=start" : setupConnectHref\(/, "each More task's Connect comes back to setup");
+  {
+    const form = read("dashboard/components/setup.tsx");
+    assert.match(form, /useState\(!suggested\.length \|\| more\.some\(\(r\) => initial\.includes\(r\.id\)\)\)/, "More tasks is folded, unless nothing is suggested or a pick is in it");
+    assert.match(form, /className="ob-pk-tick" aria-pressed=\{sel\}/, "a More task can still be picked (its agent waits for the tool)");
+  }
   assert.match(page, /save=\{setupTools\} keep=\{setupUses\}/, "Your tools saves through its actions");
   assert.match(page, /href: setupConnectHref\(t\.tile, !!t\.pick\)/, "each tile's Connect from the rule");
   for (const fn of ["setupBrandStart", "setupBrandDone", "setupToCompany"]) {

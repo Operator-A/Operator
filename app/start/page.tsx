@@ -6,11 +6,11 @@ import { loadBusiness } from "@/core/business";
 import { UNKNOWN_BUSINESS } from "@/core/business-rules";
 import { settingUp, setupState, welcomeSite } from "@/core/setup";
 import { STAGES, STAGE_WORDS, shownStage, stageProgress, type Stage } from "@/core/setup-rules";
-import { prechecked, taskList } from "@/core/start-rules";
+import { pickLists, prechecked, taskList } from "@/core/start-rules";
 import { firstReady, tookWords } from "@/core/first-job-rules";
 import { AGENT_PACKS } from "@/core/packs";
 import { DEPT_SHELLS, TASKS } from "@/core/tasks";
-import { TILE_BY_ID, setupConnectHref } from "@/core/tools-step-rules";
+import { TILE_BY_ID, TOOL_TILES, setupConnectHref, type ToolTileId } from "@/core/tools-step-rules";
 import { usd } from "@/core/cost-rules";
 import { AutoSnapshot, FirstRunPicker, RunRows, TaskPicker, ToolsForm, type RunRow, type ToolRow } from "@/dashboard/components/setup";
 import { WelcomeShopify } from "@/dashboard/components/welcomeShopify";
@@ -114,12 +114,21 @@ async function Tools({ owner, name, health, uses }: { owner: boolean; name: stri
   );
 }
 
+/**
+ * Pick your tasks: suggested from the tools connected, the rest under More tasks by the tool they need (ticked first),
+ * each tool's Connect worked out here (decided 2026-12-06).
+ */
 async function Tasks({ owner, health, state }: { owner: boolean; health: Awaited<ReturnType<typeof getHealth>>; state: Awaited<ReturnType<typeof setupState>> }) {
   const connected = await connectedTiles(health);
-  const { groups, soon } = taskList(TASKS, DEPT_SHELLS, AGENT_PACKS, connected, connected.has("shopify") ? state.store : null);
-  // picks installed on an earlier tap stay checked; otherwise the store's numbers pick
+  const { groups, soon: askable } = taskList(TASKS, DEPT_SHELLS, AGENT_PACKS, connected, connected.has("shopify") ? state.store : null);
+  const { suggested, more } = pickLists(groups, state.uses, TOOL_TILES.map((t) => t.id));
+  // coming soon tasks, in a department or not, go on the row to ask for
+  const soon = [...groups.flatMap((g) => g.rows.filter((r) => r.soon).map((r) => ({ id: r.id, title: r.title }))), ...askable];
+  // picks installed on an earlier tap stay checked; otherwise every suggestion that uses a connected tool
   const initial = state.picked.length ? state.picked.map((p) => p.task) : prechecked(groups);
-  return <TaskPicker groups={groups} soon={soon} initial={initial} store={connected.has("shopify") && !!state.store} owner={owner} marks={tileMarksByName(["Shopify", ...groups.flatMap((g) => g.rows.flatMap((r) => r.needs))])} pick={setupPickTasks} ask={setupAskTask} back={setupGo.bind(null, "brand")} />;
+  const tools = TOOL_TILES.filter((t) => connected.has(t.id)).map((t) => t.name);
+  const connect = Object.fromEntries([...new Set(more.map((r) => r.tool))].map((id) => [id, id === "shopify" ? "/connections?c=shopify&from=start" : setupConnectHref(TILE_BY_ID[id as ToolTileId]) ?? "/connections"]));
+  return <TaskPicker suggested={suggested} more={more} soon={soon} groups={groups} initial={initial} owner={owner} tools={tools} connect={connect} marks={tileMarksByName([...tools, ...more.flatMap((r) => r.needs)])} pick={setupPickTasks} ask={setupAskTask} back={setupGo.bind(null, "brand")} />;
 }
 
 async function FirstRun({ owner, health, query }: { owner: boolean; health: Awaited<ReturnType<typeof getHealth>>; query: { claude?: string } }) {

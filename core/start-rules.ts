@@ -8,7 +8,7 @@ import type { StoreNumbers } from "@/core/setup-rules";
 import type { TaskGroup, TaskRow } from "@/core/crew-rules";
 
 export type { TaskGroup, TaskRow } from "@/core/crew-rules";
-export { agentsWord, crewSummary, deptsWord } from "@/core/crew-rules";
+export { agentsWord, crewSummary, deptsWord, moreWhy } from "@/core/crew-rules";
 
 
 /** The snapshot number a task points to, in words, or null when it is zero or unknown. */
@@ -18,26 +18,45 @@ export function hintWords(hint: TaskHint | undefined, store: StoreNumbers | null
   return store.orders > 0 && store.repeatPct > 0 ? `${store.repeatPct}% of orders are repeat` : null;
 }
 
-/** The names of the tiles a task needs that aren't connected, in tile order. */
-export function needsNow(t: Task, packs: readonly AgentPack[], connected: ReadonlySet<ToolTileId>): string[] {
-  return taskTiles(t, packs).needed.filter((id) => !connected.has(id)).map((id) => TILE_BY_ID[id].name);
-}
 
 /**
  * The list, by department in catalog order. Inside a department: tasks that work with what's connected first,
- * then those that need a tool, then coming soon, each in catalog order. A task is pre-checked when the store's
- * numbers point to it (its hint shows); with no snapshot, none is.
+ * then those that need a tool, then coming soon, each in catalog order. A task is pre-checked when it uses the tools
+ * the founder connected and every tool it needs is connected (decided 2026-12-06: suggested from their tools); a task
+ * that needs no outside tool is suggested but not pre-checked. The store's numbers show as hints only.
  */
 export function taskList(tasks: readonly Task[], shells: readonly DeptShell[], packs: readonly AgentPack[], connected: ReadonlySet<ToolTileId>, store: StoreNumbers | null): { groups: TaskGroup[]; soon: { id: string; title: string }[] } {
   const rank = (r: TaskRow) => (r.soon ? 2 : r.needs.length ? 1 : 0);
   const groups = shells.map((s) => {
     const rows = tasks.filter((t) => t.dept === s.key).map((t): TaskRow => {
       const soon = !t.pack, hint = soon ? null : hintWords(t.hint, store);
-      return { id: t.id, title: t.title, back: t.back, soon, needs: soon ? [] : needsNow(t, packs, connected), hint, pre: !!hint };
+      const needed = soon ? [] : taskTiles(t, packs).needed, missing = needed.filter((id) => !connected.has(id));
+      return { id: t.id, title: t.title, back: t.back, soon, needs: missing.map((id) => TILE_BY_ID[id].name), missing, uses: needed.map((id) => TILE_BY_ID[id].name), hint, pre: !soon && needed.length > 0 && !missing.length };
     });
     return { key: s.key, name: s.name, about: s.about, rows: rows.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i).map((x) => x.r) };
   }).filter((g) => g.rows.length);
   return { groups, soon: tasks.filter((t) => !t.dept).map((t) => ({ id: t.id, title: t.title })) };
+}
+
+/** A row on Pick your tasks with its department's name. */
+export type PickRow = TaskRow & { dept: string };
+/** A task that needs a tool not connected yet: the first such tool, and whether the founder ticked it on Your tools. */
+export type MoreRow = PickRow & { tool: string; ticked: boolean };
+
+/**
+ * Pick your tasks (tools-first onboarding slice 3): "Suggested for your tools" is every live task whose tools are all
+ * connected, in list order; "More tasks" is the rest of the live tasks, by the first tool each still needs: tools the
+ * founder ticked on Your tools first, then in tile order. Coming soon tasks are neither (they go on the ask row).
+ */
+export function pickLists(groups: readonly TaskGroup[], ticked: readonly string[], tileOrder: readonly string[]): { suggested: PickRow[]; more: MoreRow[] } {
+  const live = groups.flatMap((g) => g.rows.filter((r) => !r.soon).map((r) => ({ ...r, dept: g.name })));
+  const more = live.filter((r) => r.missing.length).map((r, i) => {
+    const tool = r.missing.find((id) => ticked.includes(id)) ?? r.missing[0];
+    return { row: { ...r, tool, ticked: ticked.includes(tool) }, i };
+  });
+  const at = (id: string) => { const k = tileOrder.indexOf(id); return k < 0 ? tileOrder.length : k; };
+  more.sort((a, b) => Number(b.row.ticked) - Number(a.row.ticked) || at(a.row.tool) - at(b.row.tool) || a.i - b.i);
+  return { suggested: live.filter((r) => !r.missing.length), more: more.map((x) => x.row) };
 }
 
 /** The ids pre-checked when the list opens, in list order. */
