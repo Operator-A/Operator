@@ -63,18 +63,18 @@ export function cleanSite(raw: unknown): string | null | { problem: string } {
 // ---- The steps
 
 /**
- * One step on screen at a time, in this order (decided 2026-12-06: the tools first, so the brand book and the task list
- * can build on them); the step is kept in the setup row, so a refresh or a sign-in's way back lands on it.
+ * One step on screen at a time, in this order (decided 2026-12-06: the tools first, then the founder's own AI connected to
+ * OPERATOR, so the brand book and the task list can build on them); the step is kept in the setup row, so a refresh or a sign-in's way back lands on it.
  */
-export const STAGES = ["tools", "brand", "tasks", "first"] as const;
+export const STAGES = ["tools", "ai", "brand", "tasks", "first"] as const;
 export type Stage = (typeof STAGES)[number];
-export const STAGE_WORDS: Record<Stage, string> = { tools: "Your tools", brand: "Brand book", tasks: "Pick your tasks", first: "First run" };
+export const STAGE_WORDS: Record<Stage, string> = { tools: "Your tools", ai: "Your AI", brand: "Brand book", tasks: "Pick your tasks", first: "First run" };
 export const isStage = (s: unknown): s is Stage => typeof s === "string" && (STAGES as readonly string[]).includes(s);
 /** The stored step, or Your tools when it is missing, the old Welcome, or from the old interview (business, company). */
 export const readStage = (raw: unknown): Stage => (isStage(raw) ? raw : "tools");
 /** How far along the progress line is, in percent. */
-export const stageProgress = (s: Stage): number => ({ tools: 12, brand: 38, tasks: 62, first: 90 })[s];
-/** "2 of 4": where a step sits, for the brand book walk's top line while setup is open. */
+export const stageProgress = (s: Stage): number => ({ tools: 10, ai: 30, brand: 50, tasks: 70, first: 90 })[s];
+/** "3 of 5": where a step sits, for the brand book walk's top line while setup is open. */
 export const stageOf = (s: Stage): string => `${STAGES.indexOf(s) + 1} of ${STAGES.length}`;
 /** The step /start shows: First run once the picks are installed (wrapUp), and never before. */
 export const shownStage = (s: Pick<SetupState, "stage" | "wrapUp">): Stage => (s.wrapUp ? "first" : s.stage === "first" ? "tasks" : s.stage);

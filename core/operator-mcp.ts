@@ -184,6 +184,13 @@ export async function listApps(me: { id: string; role: Role }): Promise<AppLine[
   return (data ?? []).map((r) => ({ id: r.id, client: r.client_name, memberId: r.member_id, email: email[r.member_id] ?? "a former member", connectedAt: r.created_at, lastUsedAt: r.last_used_at }));
 }
 
+/** This member's newest live connection's app name, or null: the Your AI step's Connected line (decided 2026-12-06). */
+export async function myApp(me: { id: string }): Promise<string | null> {
+  const { data, error } = await db().from("mcp_grants").select("client_name").eq("member_id", me.id).is("revoked_at", null).not("access_hash", "is", null).order("created_at", { ascending: false }).limit(1);
+  if (error) return null;
+  return (data?.[0]?.client_name as string | undefined) ?? null;
+}
+
 /** Disconnect: ends a connection at once. A member ends their own; an owner ends anyone's. */
 export async function revokeApp(me: { id: string; role: Role }, id: string): Promise<string> {
   const g = await grantById(id);

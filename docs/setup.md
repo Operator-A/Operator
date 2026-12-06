@@ -25,17 +25,17 @@ until setup is done. One step is on screen at a time:
 
 ## The steps
 
-The step is `stage` in the `setup` row of `policies` (`STAGES` in `core/setup-rules.ts`: tools, brand, tasks, first).
+The step is `stage` in the `setup` row of `policies` (`STAGES` in `core/setup-rules.ts`: tools, ai, brand, tasks, first).
 `readStage` opens on Your tools when the stored one is missing or not on the list, so a business saved on the old
 Welcome or mid-interview (the old `business` and `company` steps) starts again on Your tools. `shownStage` shows First
 run only once the picks are installed (`wrapUp`), and never before. Back calls `setupGo` (the owner; First run is never
-a step to jump to; going to Brand book installs the Chief of Staff first, `ensureAvery`, so someone holds the company
-seat to interview the founder). The page shows the saved step, so a refresh, a tool's sign-in or Stripe Checkout comes
+a step to jump to; Your tools' Next, Your AI's Next and Back to the Brand book install the Chief of Staff first,
+`ensureAvery`, so someone holds the company seat to interview the founder). The page shows the saved step, so a refresh, a tool's sign-in or Stripe Checkout comes
 back to the same place: their return address is plain `/start`.
 
 The look follows the approved mockups: white glass over soft light that drifts as the steps change (`.wg` and `.ob-*`
 in `app/globals.css`), always light whatever the Control Room's theme, a step list and progress line at the top (on a
-phone, an "N of 4" pill), and a sticky bar on a phone. Reduced motion turns the movement off.
+phone, an "N of 5" pill), and a sticky bar on a phone. Reduced motion turns the movement off.
 
 ## Who goes to setup
 
@@ -77,6 +77,22 @@ call. For Shopify it keeps two things:
 
 No text from the store (a product or customer name) goes into either. `core/snapshot-rules.ts` also has snapshot
 facts for Mercury, Klaviyo and Google Analytics.
+
+## Your AI
+
+Setup's second step (tools-first onboarding slice 2, decided 2026-12-06): the founder adds OPERATOR's own MCP server
+(`docs/operator-mcp.md`) to Claude or ChatGPT, so their AI can fill in the brand book with them and draft agents and
+chains. Two tabs, each four steps naming the business (`aiSteps` in `core/ai-connect-rules.ts`), the address with
+Copy (`dashboard/aiConnect.ts`, from `MCP_PATH`), and a status that turns to Connected by itself: `AiConnect` asks
+`myAppStatus` (read only, the member's own live grant, `myApp`) every 4 seconds while the tab is visible, for at most
+20 minutes, and stops once one is there. No page refresh. ChatGPT's tab says it needs Business, Enterprise or Edu on
+the web (Pro only reads). Next and Skip both call `setupAiDone` (owner, only from this step) on to the Brand book;
+connecting itself happens on OPERATOR's sign-in page and changes nothing here. Settings > Connected apps shows the same
+steps without the status.
+
+With their AI connected, the Brand book step's second way is "In Claude" (or ChatGPT): one prompt
+(`aiBrandPrompt`) copied in the browser, which names only `get_brand` and `draft_brand`; each section it saves waits
+on Company > Brand for the owner's Keep. The walk then stops offering copy and paste ("Use your own AI instead").
 
 ## Pick your tasks
 

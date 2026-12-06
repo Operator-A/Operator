@@ -48,8 +48,8 @@ export async function setupGo(stage: string): Promise<ActionResult> {
 
 /**
  * Your tools' Next (decided 2026-12-06): the business name and website (no model call, never fetched), the tools
- * ticked, and the browser's time zone while the business has none. Then the Brand book, with Avery in the company
- * seat to interview the founder.
+ * ticked, and the browser's time zone while the business has none. Avery goes in the company seat (the Brand book
+ * interviews the founder through it), then Your AI.
  */
 export async function setupTools(name: string, site: string, tz: string, uses: string[]): Promise<ActionResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
@@ -64,8 +64,24 @@ export async function setupTools(name: string, site: string, tz: string, uses: s
     const [, cur] = await Promise.all([saveNameSite(n, w), zone ? settings() : null, ensureAvery()]);
     if (zone && !cur?.timeZone) await saveSettingsFields({ timeZone: zone }, ["timeZone"], () => 64);
     await audit(me, "setup_tools", null, { site: !!w, uses: ticked.join(","), time_zone: zone ?? null });
-    // the ticks and the step in one write, last, so the Brand book opens with Avery in the seat
-    await saveUses(ticked, "brand");
+    // the ticks and the step in one write, last, so Avery is in the seat before the Brand book
+    await saveUses(ticked, "ai");
+    return done("");
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * Your AI's Next and Skip (tools-first onboarding slice 2): on to the Brand book. Connecting happens in the member's own
+ * AI and OPERATOR's sign-in page, so nothing here changes a connection.
+ */
+export async function setupAiDone(): Promise<ActionResult> {
+  const { no } = await asRole("owner"); if (no) return no;
+  try {
+    if (!(await inSetup())) return { ok: false, text: NOT_IN_SETUP };
+    const st = await setupState();
+    if (st.stage !== "ai") return { ok: false, text: "That step is already done." };
+    await ensureAvery();
+    await setStage("brand", st);
     return done("");
   } catch (e) { return fail(e); }
 }

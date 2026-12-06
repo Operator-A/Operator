@@ -7,7 +7,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
 import { originOf, readAuthorize, withQuery } from "@/core/operator-mcp-rules";
-import { clientSecret, revokeApp, startGrant } from "@/core/operator-mcp";
+import { clientSecret, myApp, revokeApp, startGrant } from "@/core/operator-mcp";
+import { aiWho } from "@/core/ai-connect-rules";
 import type { ActionResult } from "./actions";
 import { asRole } from "./data";
 
@@ -36,4 +37,13 @@ export async function disconnectApp(id: string): Promise<ActionResult> {
     revalidatePath("/settings", "layout");
     return { ok: true, text: `${name} is disconnected. It can't reach OPERATOR until someone connects it again.` };
   } catch (e) { return { ok: false, text: e instanceof Error ? e.message : String(e) }; }
+}
+
+/**
+ * Whether the signed-in member has connected an app yet (tools-first onboarding slice 2): read only, polled by the
+ * Your AI step while it waits for the sign-in, so it turns to Connected by itself. Only the member's own, by name.
+ */
+export async function myAppStatus(): Promise<ActionResult & { who: string | null }> {
+  const { me, no } = await asRole("viewer"); if (no) return { ...no, who: null };
+  try { return { ok: true, text: "", who: aiWho(await myApp(me)) }; } catch { return { ok: true, text: "", who: null }; }
 }

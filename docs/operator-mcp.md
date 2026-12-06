@@ -35,8 +35,11 @@ the place people decide.
 
 ### How a person connects
 
-1. Settings > Connected apps shows the address: `https://<this OPERATOR>/api/mcp`.
-2. In Claude: Settings, Connectors, Add custom connector, paste the address.
+1. Setup's Your AI step and Settings > Connected apps show the address, `https://<this OPERATOR>/api/mcp`, with
+   click-by-click steps for Claude and ChatGPT (`core/ai-connect-rules.ts`, decided 2026-12-06).
+2. In Claude: Settings, Connectors, Add custom connector, paste the address. In ChatGPT (Business, Enterprise or Edu,
+   on the web): Plugins, plus, Add custom MCP server, paste the address, OAuth. Both register through
+   `/api/oauth/register` as public clients with PKCE.
 3. Claude finds the sign-in (below), registers itself, and opens `/oauth/authorize`. Signed out, the
    proxy sends the person to sign in first and back after.
 4. The consent page names the app, the business, the person and their role, lists what the app can
