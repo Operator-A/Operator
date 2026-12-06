@@ -15,7 +15,7 @@ import { lookup } from "node:dns/promises";
 import { db } from "@/core/db";
 import { env } from "@/core/env";
 import {
-  GOOGLE_AUTH, META_AUTH, INTUIT_AUTH, isMeta, isAppSignIn, isGitHubApp, MCP_IDS, MCP_PROTOCOL, MCP_SERVERS, TOOL_CHECK_HOURS, isMcpId, authorizeUrl, grantedScopes, scopeProblem, usesConnect, checkTools, checkedTools, isHosted, mayWrite, listedTools, toolCheckNote, type ListedTool, discoveryUrls, mayCall, mayReport, needsRefresh, parseRpc, pickScopes, readAuthServer, readTokens, resourceOf, scrubSecrets, toolPayload,
+  GOOGLE_AUTH, META_AUTH, INTUIT_AUTH, isMeta, isAppSignIn, isGitHubApp, MCP_IDS, MCP_PROTOCOL, MCP_SERVERS, TOOL_CHECK_HOURS, isMcpId, authorizeUrl, grantedScopes, scopeProblem, usesConnect, checkTools, checkedTools, isHosted, mayWrite, listedTools, toolCheckNote, discoveryUrls, mayCall, mayReport, needsRefresh, parseRpc, pickScopes, readAuthServer, readTokens, resourceOf, scrubSecrets, toolPayload,
   type AuthServer, type McpEvent, type McpId, type Tokens, statusMap, type StatusRow,
 } from "@/core/mcp-rules";
 import { MIN_SECRET_CHARS, envWrapper, isBound, keyIdOf, newDataKey, open as openWith, seal as sealWith, vaultKey, type KeyWrapper, type VaultKey } from "@/core/vault";
@@ -60,6 +60,7 @@ import {
   CUSTOM_ID, MAX_CUSTOM_SERVERS, acceptTools, cantTurnOn, customArgs, customReply, checkAddress, checkCustomTools, checkLabel, checkLine, checkPins, checkScopes, checkServerName, customCheckNote, isCustomId, isPublicIp, looksLikeKey, readToolList,
   type CustomAuth, type CustomServer, type CustomTool, type ToolOn,
 } from "@/core/custom-mcp-rules";
+import { cantTurnOnHosted, isExtraServer, keepListed, keepOn, turnOn } from "@/core/hosted-tool-rules";
 import { checkGoalNumber, unpinned } from "@/core/goal-number-rules";
 
 const TIMEOUT_MS = 25_000;
@@ -745,18 +746,6 @@ async function withSession<T>(p: Prof, work: (call: Call, row: Row) => Promise<T
   }
 }
 
-async function listAll(call: Call): Promise<ListedTool[]> {
-  const all: ListedTool[] = [];
-  let cursor: string | null = null;
-  for (let i = 0; i < 10; i++) {
-    const page = listedTools(await call("tools/list", cursor ? { cursor } : {}));
-    all.push(...page.tools);
-    cursor = page.next;
-    if (!cursor) break;
-  }
-  return all;
-}
-
 /** Every tool a server lists, as it sent them (names, descriptions, inputs, annotations), at most 10 pages. */
 async function listRaw(call: Call): Promise<unknown[]> {
   const all: unknown[] = [];
@@ -777,7 +766,8 @@ async function listRaw(call: Call): Promise<unknown[]> {
  */
 async function toolCheck(id: McpId, accept: boolean): Promise<void> {
   await withSession(builtIn(id), async (call, r) => {
-    const c = checkTools(checkedTools(id), await listAll(call), accept ? null : r.tools_seen);
+    const raw = await listRaw(call);
+    const c = checkTools(checkedTools(id), listedTools({ tools: raw }).tools, accept ? null : r.tools_seen);
     const note = toolCheckNote(c);
     const now = new Date().toISOString();
     if (note) {
@@ -788,7 +778,73 @@ async function toolCheck(id: McpId, accept: boolean): Promise<void> {
     const { error } = await db().from("mcp_connections").update({ tools_seen: c.seen, tools_checked_at: now, updated_at: now }).eq("id", id);
     if (error) throw new Error(missing(error.message) ? MCP_MISSING : error.message);
     if (accept || !r.tools_checked_at) await logEvent(id, "tools_checked", `${Object.keys(c.seen).length} tools as expected`);
+    if (isExtraServer(id)) await keepServerList(id, keepListed(raw));
   });
+}
+
+// ---- A hosted server's other tools (connections at a glance slice 4b): listed at each tool check, the owner turns
+// a read-only one on. Best effort before the migration: no columns, nothing listed, nothing on.
+
+/** Saves the server's whole list and turns off any turned-on tool that is gone, changed or no longer only reads. */
+async function keepServerList(id: McpId, listed: CustomTool[]) {
+  const { data, error } = await db().from("mcp_connections").select("tools_on").eq("id", id).maybeSingle();
+  if (error) return; // before the migration
+  const kept = keepOn(((data as { tools_on?: Record<string, ToolOn> } | null)?.tools_on) ?? {}, listed);
+  await db().from("mcp_connections").update({ tools_listed: listed, tools_on: kept.on }).eq("id", id);
+  if (kept.turnedOff.length) await logEvent(id, "tool_off", `${kept.turnedOff.join(", ")}: the server changed ${kept.turnedOff.length === 1 ? "it" : "them"}`);
+}
+
+export interface HostedExtras { listed: CustomTool[]; on: Record<string, ToolOn> }
+
+/** What a hosted server listed at its last check, and the extra tools turned on. Null before the migration or for another server. */
+export async function hostedExtras(id: McpId): Promise<HostedExtras | null> {
+  if (!isExtraServer(id)) return null;
+  const { data, error } = await db().from("mcp_connections").select("tools_listed, tools_on").eq("id", id).maybeSingle();
+  if (error) return null;
+  const d = data as { tools_listed?: CustomTool[] | null; tools_on?: Record<string, ToolOn> | null } | null;
+  return { listed: Array.isArray(d?.tools_listed) ? d!.tools_listed! : [], on: d?.tools_on ?? {} };
+}
+
+/** Turns one extra tool on (as the server lists it now) or off. The owner's action checks the member first. */
+export async function setHostedTool(id: McpId, name: string, on: boolean): Promise<string> {
+  const x = await hostedExtras(id);
+  if (!x) throw new Error(MCP_MISSING);
+  const r = await row(id);
+  if (!r?.secret) throw new Error(`${MCP_SERVERS[id].name} isn’t connected.`);
+  const next = { ...x.on };
+  if (on) {
+    const t = x.listed.find((l) => l.name === name);
+    const no = cantTurnOnHosted(id, t);
+    if (no) throw new Error(no);
+    next[name] = turnOn(t!);
+  } else delete next[name];
+  const { error } = await db().from("mcp_connections").update({ tools_on: next, updated_at: new Date().toISOString() }).eq("id", id);
+  if (error) throw new Error(missing(error.message) ? MCP_MISSING : error.message);
+  await logEvent(id, on ? "tool_on" : "tool_off", name);
+  return on ? next[name].label : x.on[name]?.label ?? name;
+}
+
+/**
+ * Calls a turned-on extra tool on a hosted server, for an agent. Only core/tools/custom.ts calls it (lint). The tool
+ * check runs first when due; the tool must still be on, unchanged and read-only; the inputs are checked like a custom
+ * tool's, and the reply comes back as untrusted text.
+ */
+export async function callHostedTool(id: McpId, tool: string, checked: Record<string, string | number>): Promise<string> {
+  if (!isExtraServer(id)) throw new Error("That server can’t have extra tools.");
+  const r = await row(id);
+  if (!r?.secret || r.paused_at) throw new Error(`${MCP_SERVERS[id].name} isn’t connected or is paused.`);
+  if (stale(r.tools_checked_at)) await toolCheck(id, false);
+  const x = await hostedExtras(id);
+  const on = x?.on[tool], t = x?.listed.find((l) => l.name === tool);
+  if (!on || !t) throw new Error(`${tool} isn’t turned on for ${MCP_SERVERS[id].name}.`);
+  if (cantTurnOn(t) || t.fingerprint !== on.fingerprint) throw new Error(`${MCP_SERVERS[id].name} changed ${tool}, so it was turned off.`);
+  const a = customArgs(t.inputs, on.pins, checked);
+  if ("problem" in a) throw new Error(`Input refused: ${a.problem}`);
+  return traced("tool_call", { "operator.server": id, "operator.tool": tool, "operator.tool_kind": "hosted_extra" }, () => withSession(builtIn(id), async (call) => {
+    const out = toolPayload(await call("tools/call", { name: tool, arguments: a.args }));
+    if ("error" in out) throw new Error(`${MCP_SERVERS[id].name} ${tool}: ${out.error.slice(0, 200)}`);
+    return customReply(out.data);
+  }));
 }
 
 const stale = (at: string | null) => !at || Date.now() - Date.parse(at) > TOOL_CHECK_HOURS * 3_600_000;

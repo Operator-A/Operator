@@ -18,6 +18,9 @@ analytics will be PostHog; one business per deployment, tenancy is its own epic.
 Slices: 1 add a server by URL on Connections, 2 grant custom read tools to agents, 3 Find a tool and
 connector requests, 4 (later, own yes) custom write tools at Draft forever.
 
+A hosted server's own extra tools (Mercury's, Klaviyo's) follow the same limits: read-only, plain inputs, owner
+turns each on, untrusted reply, a changed tool turns off. See `docs/connections.md`, Hosted servers.
+
 ## Slice 1: add a server by URL on Connections
 
 Connections has a **Your servers** row under the built-in ones, with an **Add a server by URL** tile.

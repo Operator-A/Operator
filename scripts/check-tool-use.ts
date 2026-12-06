@@ -83,7 +83,7 @@ assert.match(use, /planUse\(/, "the server works out the change in code");
 assert.match(use, /checkedDraft\(/, "the new tools are checked against code");
 assert.match(use, /shopifyScopeProblem\(/, "a store action needs Shopify's scope first");
 assert.match(use, /loadSpec\(agentId\)\)\?\.version !== live\.version/, "a Go live in another tab wins");
-assert.match(use, /rowDefs\(CONN_BY_ID\[connId\], server, tool\)/, "the row is read again from code, never from the browser");
+assert.match(use, /rowDefs\(CONN_BY_ID\[connId\], server, tool(, extras)?\)/, "the row is read again from code, never from the browser");
 assert.ok(use.indexOf("saveSpecVersion(") < use.indexOf("setLevel("), "the tool is held before its level moves");
 // the safety floor runs before the level, so Allow never skips a refusal or a cap (CLAUDE.md)
 const gw = src("core/gateway/index.ts");

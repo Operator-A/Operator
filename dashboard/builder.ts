@@ -18,7 +18,7 @@ import { when } from "@/dashboard/format";
 import { activePlaybook, listPlaybooks, pendingPlaybook, playbookHold, savedCalls, stepLabel } from "@/core/playbook";
 import { NOTHING_READ } from "@/dashboard/hire-rules";
 import { CONNECTIONS, connOf, isSetUp, type ConnId, type CustomConnId } from "@/dashboard/connections";
-import { customMenu } from "@/core/tools/custom";
+import { customMenu, hostedMenu } from "@/core/tools/custom";
 import { markOfCustom, type MarkData } from "@/core/connection-marks";
 import { CUSTOM_WARNING } from "@/core/custom-mcp-rules";
 import { health } from "@/dashboard/data";
@@ -66,7 +66,12 @@ export async function listBuilt(): Promise<BuiltRow[] | null> {
  * network: whether a server is ready is its row's state; the tool check runs before every run.
  */
 export async function customMenuFor(): Promise<CustomMenu> {
-  const servers = await customMenu().catch(() => []);
+  const [servers, hosted] = await Promise.all([customMenu().catch(() => []), hostedMenu().catch(() => [])]);
+  // A hosted server's extra tools the owner turned on sit under that server's own connection (slice 4b).
+  const extras = hosted.flatMap(({ server, setUp, tools }) => {
+    const conn = CONNECTIONS.find((c) => c.mcp === server)?.id;
+    return conn ? tools.map((t): BuildTool => ({ id: t.id, label: t.label, detail: t.detail, kind: "read", group: "custom", conn, trusted: false, needs: [], connected: setUp, grantable: true, agents: null, seat: null })) : [];
+  });
   return {
     conns: servers.map(({ server: c, setUp, why }): FlowConn => ({
       id: c.id as CustomConnId, name: c.name, sub: why ?? "A server you added", icon: "plug", builtIn: false, custom: true, setUp, mark: markOfCustom(c.name, c.url),
@@ -74,7 +79,7 @@ export async function customMenuFor(): Promise<CustomMenu> {
     })),
     tools: servers.flatMap(({ server: c, setUp, tools }) => tools.map((t): BuildTool => ({
       id: t.id, label: t.label, detail: t.detail, kind: "read", group: "custom", conn: c.id as CustomConnId, trusted: false, needs: [], connected: setUp, grantable: true, agents: null, seat: null,
-    }))),
+    }))).concat(extras),
   };
 }
 

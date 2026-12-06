@@ -30,8 +30,17 @@ screen does. No walls of text.
 - **States** (read only in slice 1): a read tool is Allow for the agents whose saved setup has a tool in `by`; a write
   tool shows each agent's level as the gateway runs it today (Draft is Ask me, Act with undo is Allow with undo, Act is
   Allow; a type never promoted always asks); a report is After a run; OPERATOR's own tools say OPERATOR only.
-- **Hosted servers** (Klaviyo, Mercury): the page says how many tools code calls on them; the rest of the server's
-  tools are listed in slice 4.
+- **Hosted servers** (Klaviyo, Mercury; slice 4b, decided 2026-12-05, `core/hosted-tool-rules.ts`): the tool check
+  (`toolCheck`, on every sign-in and at most every 6 hours) saves the server's whole list (`mcp_connections.tools_listed`).
+  The Tools tab lists every tool the profile doesn't name under **Off**, five shown and "Show all N", read-only ones
+  first. The owner may **Turn on** one the server marks read-only, with plain inputs (`hostedToolUse`, owner only,
+  Controls on, Audit `hosted_tool_on`); it is saved in `tools_on` with the fingerprint it was turned on with and shows
+  under Read-only tools, where it is given to agents like any read tool (Off / Allow per agent). An agent gets it as
+  `h_<server>__<tool>` (`core/tools/custom.ts` `hostedDefs`), in the runner's custom group: call limits, inputs checked
+  in code, the reply untrusted text. The tool check turns off one that is gone, changed or no longer read-only, and
+  logs it; `callHostedTool` checks again right before each call. Only read sign-ins with no write tools qualify: a
+  write sign-in's (Mercury's `transactions:update` one) other tools are never offered. Until the migration
+  `20270123090000_hosted_tools.sql` is applied, the page shows the old one-line note and nothing can be turned on.
 
 The owner sets what each agent may do with each tool on an open row (slice 2, decided 2026-12-05): Off, Ask me (an
 approval card every time) or Allow (after the undo window), per agent, and "Give it to" adds another agent that code
@@ -45,6 +54,6 @@ scope words, chips, states, limit lines and merged history).
 
 ## Next slices
 
-4. Gmail send behind the email floor (4a, `check:gmail-send`; gmail.compose already covers sending, so no new
-   scope is asked for); then a hosted server's extra read tools listed and turned on by the owner (4b).
+4. Done: Gmail send behind the email floor (4a, `check:gmail-send`); a hosted server's extra read tools listed and
+   turned on by the owner (4b, `check:hosted-tools`).
 5. The grid with ability chips; custom servers on the same connection page.

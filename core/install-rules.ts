@@ -5,7 +5,7 @@
 import { layoutProblems } from "@/core/widget-rules";
 import { randomUUID } from "node:crypto";
 import { BUDGET_CEILING, readSpec, type AgentSpec } from "@/core/agent-spec";
-import { isCustomToolId } from "@/core/custom-mcp-rules";
+import { isAddedToolId } from "@/core/hosted-tool-rules";
 import { isDays, readFlow, type Flow } from "@/core/flow-rules";
 import { measureOf } from "@/core/goal-rules";
 import { MAX_HIRE_CAN } from "@/core/proposal-rules";
@@ -24,7 +24,7 @@ function orgIdProblems(spec: AgentSpec, who: string, crewIds: ReadonlySet<string
   const out: string[] = [];
   if (spec.notionPages.length || spec.reportPage) out.push(`${who}: a pack names no Notion pages; the owner picks them after install`);
   for (const r of spec.readsFrom) if (!crewIds.has(r.agentId)) out.push(`${who}: reads ${r.agentId}, which isn't in the pack`);
-  for (const t of spec.tools) if (isCustomToolId(t)) out.push(`${who}: ${t} is one business's custom tool`);
+  for (const t of spec.tools) if (isAddedToolId(t)) out.push(`${who}: ${t} is one business's own turned-on tool`);
   return out;
 }
 

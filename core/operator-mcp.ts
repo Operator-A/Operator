@@ -15,7 +15,7 @@ import { memberById } from "@/core/members";
 import { atLeast, type Role } from "@/core/roles";
 import { agentNames, headOf, loadOrg, monthSpendByAgent, runStats, seatOf, setHolder, type Org } from "@/core/org";
 import { NO_MODEL_KEYS, createBuiltAgent, draftOf, listSpecVersions, versionStarts, modelReady, readSpec, saveSpecVersion, specLooser, specModelOk, type AgentSpec } from "@/core/agent-spec";
-import { isCustomToolId } from "@/core/custom-mcp-rules";
+import { isAddedToolId } from "@/core/hosted-tool-rules";
 import { audit } from "@/core/audit";
 import { controlsOn } from "@/core/controls";
 import { startTry, tryTarget } from "@/core/agent-try";
@@ -403,7 +403,7 @@ async function listBrains(): Promise<ToolAnswer> {
 type Args = Record<string, string | number>;
 const no = (text: string): ToolAnswer => ({ text, isError: true });
 /** A tool's kind as Claude may pick it: "custom" for a server the owner added, undefined when it isn't on the list. */
-const kindOf = (id: string) => (isCustomToolId(id) ? "custom" : TOOLS[id] && !TOOLS[id].codeOnly && !TOOLS[id].server ? TOOLS[id].kind : undefined);
+const kindOf = (id: string) => (isAddedToolId(id) ? "custom" : TOOLS[id] && !TOOLS[id].codeOnly && !TOOLS[id].server ? TOOLS[id].kind : undefined);
 /** Who saved a version: the member, through the app they connected. */
 const byOf = (c: Caller) => `${c.member.email} (via ${c.client})`.slice(0, 200);
 

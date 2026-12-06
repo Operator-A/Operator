@@ -35,7 +35,7 @@ import { chainInFlow } from "@/core/chain-save";
 import { dropChainDraft, getChainDraft } from "@/core/chain-drafts";
 import { draftStale } from "@/core/chain-draft-rules";
 import { imageMaxUsd, imageModel, SIZE_LABEL } from "@/core/image-rules";
-import { githubTurnedOn, modelKeysReady, removeRoutine, routineState, saveRoutine, shopifyScopeProblem } from "@/integrations/mcp";
+import { githubTurnedOn, hostedExtras, modelKeysReady, removeRoutine, routineState, saveRoutine, shopifyScopeProblem } from "@/integrations/mcp";
 import { checkCodeWork } from "@/core/code-work-rules";
 import { markLinked, moveIntoOperator as moveAgentIntoOperator, runsOn } from "@/core/claude-agents";
 import { readRunsOn, switchConfirm, switchKind } from "./runs-on-rules";
@@ -43,9 +43,9 @@ import { TOOLS as CATALOG } from "@/core/tools/catalog";
 import { agentNames, loadOrg as loadOrgChart, placeAgent, seatTitleFor } from "@/core/org";
 import { closedActions, createdWords, newSpecDraft, readNewAgent } from "./new-agent-rules";
 import { readSummary, sameButSummary } from "./agent-page-rules";
-import { customMenu } from "@/core/tools/custom";
+import { customMenu, hostedMenu } from "@/core/tools/custom";
+import { isAddedToolId, isExtraServer } from "@/core/hosted-tool-rules";
 import { writeCompanyReport, writeReports } from "@/core/reports";
-import { isCustomToolId } from "@/core/custom-mcp-rules";
 import { lastTry } from "./builder";
 import { NOTHING_READ } from "./hire-rules";
 import { activePlaybook, approvePlaybook, holdAfterRejection, listPlaybooks, pendingPlaybook } from "@/core/playbook";
@@ -712,9 +712,9 @@ async function builtAgent(agentId: string) {
 
 /** Tools from servers the owner added that aren't turned on now (or whose server is gone). */
 async function customGone(spec: AgentSpec): Promise<string[]> {
-  const ids = spec.tools.filter(isCustomToolId);
+  const ids = spec.tools.filter(isAddedToolId);
   if (!ids.length) return [];
-  const on = new Set((await customMenu()).flatMap((s) => s.tools.map((t) => t.id)));
+  const on = new Set([...(await customMenu()), ...(await hostedMenu())].flatMap((s) => s.tools.map((t) => t.id)));
   return ids.filter((id) => !on.has(id)).map(() => "a tool from a server you added is no longer turned on (Connections)");
 }
 
@@ -1037,7 +1037,8 @@ export async function setRowUse(connId: string, server: string | null, tool: str
   const { me, no } = await asRole("owner"); if (no) return no;
   if (typeof connId !== "string" || !isConnId(connId) || typeof tool !== "string" || !isOwnerUse(use) || (server !== null && typeof server !== "string")) return { ok: false, text: "Unknown tool." };
   try {
-    const row = rowDefs(CONN_BY_ID[connId], server, tool);
+    const extras = server && isExtraServer(server) ? await hostedExtras(server) : null;
+    const row = rowDefs(CONN_BY_ID[connId], server, tool, extras);
     if (!row) return { ok: false, text: "Unknown tool." };
     const { log, ...r } = await applyUse(me, agentId, row, use, !!confirmed);
     if (log) await audit(me, "set_tool_use", agentId, log);
