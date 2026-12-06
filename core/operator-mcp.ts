@@ -186,7 +186,7 @@ export async function listApps(me: { id: string; role: Role }): Promise<AppLine[
 
 /** This member's newest live connection's app name, or null: the Your AI step's Connected line (decided 2026-12-06). */
 export async function myApp(me: { id: string }): Promise<string | null> {
-  const { data, error } = await db().from("mcp_grants").select("client_name").eq("member_id", me.id).is("revoked_at", null).not("access_hash", "is", null).order("created_at", { ascending: false }).limit(1);
+  const { data, error } = await db().from("mcp_grants").select("client_name").eq("member_id", me.id).is("revoked_at", null).not("access_hash", "is", null).gt("refresh_expires_at", iso(Date.now())).order("created_at", { ascending: false }).limit(1);
   if (error) return null;
   return (data?.[0]?.client_name as string | undefined) ?? null;
 }

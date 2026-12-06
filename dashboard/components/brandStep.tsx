@@ -24,7 +24,12 @@ export function BrandStep({ name, seat, minutes, firstTitle, owner, claude, star
   const [way, setWay] = useState<BrandWay | "ai">(ai ? "ai" : "here");
   const [copied, setCopied] = useState(false);
   const [t, setT] = useState<ActionResult | null>(null);
-  const copy = () => navigator.clipboard?.writeText(prompt).then(() => setCopied(true)).catch(() => setT({ ok: false, text: "Your browser didn’t allow copying. Try again." }));
+  const [shown, setShown] = useState(false);
+  // where the browser can't copy, the prompt is shown to select by hand, and Next opens the same way
+  const copy = () => {
+    if (!navigator.clipboard) { setShown(true); setCopied(true); return; }
+    navigator.clipboard.writeText(prompt).then(() => setCopied(true)).catch(() => { setShown(true); setCopied(true); });
+  };
   const [busy, run] = useTransition();
   const router = useRouter();
   const go = (act: () => Promise<Go>) => run(async () => {
@@ -64,7 +69,8 @@ export function BrandStep({ name, seat, minutes, firstTitle, owner, claude, star
       </div>
       {way === "here" && claude && <div className="bs-claude"><b>First, how your agents think.</b> {seat ?? "Your chief of staff"} needs Claude to interview you.{claude}</div>}
       <div className="bs-go">
-        {way === "ai" && copied && <span className="ob-sub bs-copied">Copied. Paste it into a new chat in {ai}. Each section it saves waits on Company › Brand for you to keep.</span>}
+        {way === "ai" && shown && <pre className="bs-prompt">{prompt}</pre>}
+        {way === "ai" && copied && <span className="ob-sub bs-copied">{shown ? "Copy this" : "Copied. Paste it"} into a new chat in {ai}. Each section it saves waits on Company › Brand for you to keep.</span>}
         {!owner ? <span className="ob-sub">An owner of this business keeps each section. You can still start it from Company › Brand.</span>
           : way === "ai" ? (copied
             ? <button type="button" className="ob-btn wide" disabled={busy} onClick={() => go(skip)}>{busy ? "Saving…" : "Next: pick your tasks"}</button>

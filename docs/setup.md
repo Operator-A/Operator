@@ -2,24 +2,28 @@
 
 What a new business sees before it has a crew. Task-first onboarding (decided 2026-11-30, slice 3) replaced the
 interview with the Chief of Staff; tools-first onboarding (decided 2026-12-06, slice 1) put the tools a founder already
-uses and the brand book before the task list, so both can build on them. The Company page sends a business to `/start`
+uses and the brand book before the task list, so both can build on them, and (slice 2) the founder's own AI connected
+to OPERATOR in between. The Company page sends a business to `/start`
 until setup is done. One step is on screen at a time:
 
 1. **Your tools.** "Which of these do you use?" The business's name and website, then every tool that is built
    (`TOOL_TILES`), each with its mark. The founder ticks the ones they use; a ticked tool shows its Connect. Next (or
    **I'll connect my tools later**) saves and goes on.
-2. **Brand book.** Why first: the brand book gives OPERATOR a real understanding of the business and every agent more
+2. **Your AI.** OPERATOR's MCP server added to Claude or ChatGPT, click by click, with a status that turns to Connected
+   by itself (see Your AI below). Next or **Skip for now** goes on.
+3. **Brand book.** Why first: the brand book gives OPERATOR a real understanding of the business and every agent more
    context, so do it before picking tasks. About how long it takes, worked out in code from the sections' questions
    (`core/brand-onboarding-rules.ts`), and what it covers. The founder picks **Do it here** (the interview on
-   OPERATOR, free while setup is open, after the Claude choice when the business has no Claude yet) or **Use your own
+   OPERATOR, free while setup is open, after the Claude choice when the business has no Claude yet) or, for an owner
+   whose AI is connected, **In Claude** (one prompt; their AI saves each section as a draft), otherwise **Use your own
    AI** (the whole-section prompt to copy, and a box to paste the answer back), then Start (`setupBrandStart`), which
    opens the walk (`/brand/walk`) for that way. **Skip for now**, the walk's **Finish later** and the last section's
    Keep and continue all call `setupBrandDone`, which goes on to Pick your tasks.
    Either way the Company page's Overview shows **Finish your brand book** until the five interview sections are kept
    (`brandDue`; How you look stays optional). It can't be dismissed. See docs/brand-book.md.
-3. **Pick your tasks.** The task list (`docs/tasks.md`) grouped by department, with the store's numbers beside the
+4. **Pick your tasks.** The task list (`docs/tasks.md`) grouped by department, with the store's numbers beside the
    tasks they point to, a Coming soon row and **Your crew so far**. **Set up N agents** installs each pick.
-4. **First run.** The founder picks one agent that can run with what's connected. It approves its playbook, goes on
+5. **First run.** The founder picks one agent that can run with what's connected. It approves its playbook, goes on
    duty and runs now, free during setup. Then **Go to your Company page**. When every pick waits on a tool, First run
    says so, lists each with its Connect button, and **Go to your Company page** is the main button.
 
@@ -92,7 +96,10 @@ steps without the status.
 
 With their AI connected, the Brand book step's second way is "In Claude" (or ChatGPT): one prompt
 (`aiBrandPrompt`) copied in the browser, which names only `get_brand` and `draft_brand`; each section it saves waits
-on Company > Brand for the owner's Keep. The walk then stops offering copy and paste ("Use your own AI instead").
+on Company > Brand for the owner's Keep. The walk then stops offering an owner copy and paste ("Use your own AI
+instead"); approvers keep it, since `draft_brand` is the owner's. A section's own page still offers its prompt to copy.
+Where the browser can't copy, the prompt is shown to select by hand. The status also asks at once when the tab comes
+back into view.
 
 ## Pick your tasks
 

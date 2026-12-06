@@ -41,7 +41,8 @@ import { agentsWord } from "@/core/crew-rules";
 
 // First-run setup (docs/setup.md, task-first onboarding decided 2026-11-30, reordered around the founder's tools decided
 // 2026-12-06): a new business lands here instead of the Company page. Your tools (name, website, every tool to tick and
-// connect), Your AI (OPERATOR's MCP server in Claude or ChatGPT), Brand book (why first, then here or with their own AI, or Skip), Pick your tasks (each pick becomes an agent
+// connect), Your AI (OPERATOR's MCP server in Claude or ChatGPT), Brand book (why first, then here, in their connected AI or
+// with a copied prompt, or Skip), Pick your tasks (each pick becomes an agent
 // in its department), then First run (the founder picks one; it runs now, free during setup), then the Company page.
 // Ported from the approved mockups; one step on screen at a time, the step kept in the setup row.
 export const maxDuration = 300;
@@ -212,5 +213,5 @@ async function Brand({ owner, name, query, me }: { owner: boolean; name: string;
   // the interview thinks with Claude (slice 2): until the business has a working key or OPERATOR's Claude, Do it here waits on that choice
   const choice = !claudeReady(claude) ? <ClaudeChoice state={claude} picked={pickedChoice(claude, query.claude)} owner={owner} back="start" query={query} /> : null;
   return <BrandStep name={name} seat={seatName} minutes={bookMinutes()} firstTitle={next ? sectionOf(next).title : null} owner={owner} claude={choice} start={setupBrandStart} skip={setupBrandDone}
-    ai={aiWho(app)} prompt={aiBrandPrompt(name)} />;
+    ai={owner ? aiWho(app) : null} prompt={aiBrandPrompt(name)} />;
 }

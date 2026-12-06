@@ -77,8 +77,8 @@ assert.match(aiSteps("chatgpt", "x")[0], /Plugins, tap the plus button, then Add
 assert.equal(aiNote("claude"), null);
 assert.match(aiNote("chatgpt")!, /Business, Enterprise or Edu/, "ChatGPT's plan limit is said up front");
 assert.equal(aiWho("Claude"), "Claude"); assert.equal(aiWho("claude.ai"), "Claude"); assert.equal(aiWho("ChatGPT"), "ChatGPT"); assert.equal(aiWho("OpenAI connector"), "ChatGPT");
-assert.equal(aiWho("Cursor"), "your AI", "another app is named plainly, never by its own words"); assert.equal(aiWho(null), null); assert.equal(aiWho(""), null);
-assert.doesNotMatch(read("core/ai-connect-rules.ts"), /^import /m, "the rules have no imports, so the step's client code can read them");
+assert.equal(aiWho("Cursor"), "Your AI", "another app is named plainly, never by its own words"); assert.equal(aiWho(null), null); assert.equal(aiWho(""), null);
+assert.doesNotMatch(read("core/ai-connect-rules.ts"), /^import /m, "the rules stay pure: no imports");
 for (const old of ["welcome", "business", "company", undefined, null, "", 2, { stage: "tasks" }]) assert.equal(readStage(old), "tools", `an old or unknown step (${String(old)}) opens on Your tools`);
 // the tools ticked: known tiles only, each once, in tile order
 assert.deepEqual(readUses(["klaviyo", "shopify", "shopify", "nope", 3, null]), ["shopify", "klaviyo"]);
@@ -266,8 +266,12 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
     const ai = read("dashboard/components/aiConnect.tsx");
     assert.match(ai, /if \(!poll \|\| who\) return;/, "the status stops asking once connected (and on Settings, never asks)");
     assert.match(ai, /document\.visibilityState !== "visible"\) return;/, "and doesn't ask from a hidden tab");
-    assert.match(ai, /if \(Date\.now\(\) > until\) \{ window\.clearInterval\(id\); return; \}/, "and gives up after a while");
-    assert.match(ai, /return \(\) => window\.clearInterval\(id\);/, "and stops when the step goes");
+    assert.match(ai, /if \(Date\.now\(\) > until \|\| document\.visibilityState !== "visible"\) return;/, "and rests after a while, and in a hidden tab");
+    assert.match(ai, /const back = \(\) => \{ if \(document\.visibilityState === "visible"\) \{ until = Date\.now\(\) \+ POLL_FOR_MS; void ask\(\); \} \};/, "coming back from the AI app asks at once");
+    assert.match(ai, /return \(\) => \{ window\.clearInterval\(id\); document\.removeEventListener\("visibilitychange", back\); \};/, "and stops when the step goes");
+    assert.match(ai, /const POLL_MS = 4000, POLL_FOR_MS = 20 \* 60e3;/, "every 4 seconds, for 20 minutes at a time (docs/setup.md)");
+    assert.match(ai, /onClick=\{go\}>\{busy \? "Saving…" : "Next: your brand book"\}<\/button>[\s\S]{0,120}onClick=\{go\}>Skip for now/, "Next and Skip both go on through setupAiDone");
+    assert.match(read("app/(room)/settings/apps/page.tsx"), /const \[tz, me, biz, apps, ai\] = await Promise\.all\(\[/, "Connected apps reads in one round");
     assert.doesNotMatch(ai, /router\.refresh|useRouter/, "no page refresh: only the status line changes (docs/speed.md)");
     const mcpActs = read("dashboard/mcpActions.ts");
     assert.match(mcpActs, /export async function myAppStatus\(\)[^\n]*\{\n  const \{ me, no \} = await asRole\("viewer"\)[\s\S]{0,160}aiWho\(await myApp\(me\)\)/, "the status reads only the member's own connection, by app");
@@ -290,12 +294,14 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
     const css = read("app/globals.css");
     for (const gone of [".ob-three", ".ob-foot", ".ob-main.welcome", ".ob-go {"]) assert.ok(!css.includes(gone), `${gone} went with Welcome`);
   }
-  assert.match(page, /start=\{setupBrandStart\} skip=\{setupBrandDone\}\s*ai=\{aiWho\(app\)\} prompt=\{aiBrandPrompt\(name\)\}/, "Start, Skip on to Pick your tasks, and the member's own AI with its one prompt");
+  assert.match(page, /start=\{setupBrandStart\} skip=\{setupBrandDone\}\s*ai=\{owner \? aiWho\(app\) : null\} prompt=\{aiBrandPrompt\(name\)\}/, "Start, Skip on to Pick your tasks, and the member's own AI with its one prompt");
   {
     const bs = read("dashboard/components/brandStep.tsx");
     assert.match(bs, /useState<BrandWay \| "ai">\(ai \? "ai" : "here"\)/, "with their AI connected, In Claude is picked first");
     assert.match(bs, /\{ai \? \([\s\S]{0,200}<b>In \{ai\}<\/b>[\s\S]{0,800}\) : \([\s\S]{0,200}<b>Use your own AI<\/b>/, "In Claude replaces copy and paste for a connected member");
-    assert.match(bs, /navigator\.clipboard\?\.writeText\(prompt\)/, "the prompt is copied in the browser; nothing is sent");
+    assert.match(bs, /navigator\.clipboard\.writeText\(prompt\)/, "the prompt is copied in the browser; nothing is sent");
+    assert.match(bs, /if \(!navigator\.clipboard\) \{ setShown\(true\); setCopied\(true\); return; \}/, "where the browser can't copy, the prompt is shown to select");
+    assert.match(bs, /\{!owner \? <span[\s\S]{0,200}: way === "ai" \? \(copied\s*\? <button[^>]*onClick=\{\(\) => go\(skip\)\}>\{busy \? "Saving…" : "Next: pick your tasks"\}/, "after the copy, Next goes on to Pick your tasks; a non-owner gets no Copy");
   }
   assert.match(page, /back=\{setupGo\.bind\(null, "brand"\)\}/, "Pick your tasks' Back goes to the Brand book");
   assert.match(page, /save=\{setupTools\} keep=\{setupUses\}/, "Your tools saves through its actions");

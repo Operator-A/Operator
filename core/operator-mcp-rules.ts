@@ -447,7 +447,7 @@ export const redirectAllowed = (c: Client, raw: unknown) => { const u = redirect
 export interface AuthorizeAsk { client: Client; clientId: string; redirectUri: string; state: string | null; challenge: string }
 export function readAuthorize(q: Record<string, string | undefined>, secret: string, origin: string): { ask: AuthorizeAsk } | { problem: string; redirect?: string } {
   const client = clientOf(q.client_id, secret);
-  if (!client) return { problem: "This app isn't registered with this OPERATOR. Add the connector again in Claude." };
+  if (!client) return { problem: "This app isn't registered with this OPERATOR. Add the connector again in your AI app." };
   if (!redirectAllowed(client, q.redirect_uri)) return { problem: "The address this app asked to return to isn't one it registered." };
   const redirectUri = redirectOk(q.redirect_uri)!;
   const state = q.state == null ? null : String(q.state).slice(0, 500);

@@ -439,7 +439,7 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   const walk = read("app/(room)/brand/walk/[section]/page.tsx");
   assert.match(walk, /const \[me, biz, org, rows, versions, history, setup, claude, app\] = await Promise\.all\(/, "the walk reads in one round");
   assert.match(walk, /requireSession\(\)\.then\(myApp\)/, "whether the member's AI is connected, in the same round");
-  assert.match(walk, /: !app \? <Link href=\{brandWalkHref\(id, "own"\)\}/, "with their AI connected, the copy-and-paste way is not offered (tools-first onboarding slice 2)");
+  assert.match(walk, /: !\(owner && app\) \? <Link href=\{brandWalkHref\(id, "own"\)\}/, "with their AI connected, the copy-and-paste way is not offered (tools-first onboarding slice 2)");
   assert.match(walk, /walkNext\(kept, drafts, id\)/, "Keep and continue goes to the next open section");
   assert.match(walk, /const inSetup = brandStepOpen\(setup\)/, "the walk is in setup while setup's Brand book step is open");
   assert.match(walk, /inSetup && owner && !next \? setupBrandDone : undefined/, "the walk's last keep in setup goes on to Pick your tasks (the owner moves setup on)");

@@ -11,8 +11,13 @@ import { disconnectApp } from "@/dashboard/mcpActions";
 import { MOVE_PROMPT } from "@/core/operator-mcp-rules";
 
 export default async function AppsPage() {
-  const [tz, me, biz] = await Promise.all([getTz(), requireSession(), loadBusiness().catch(() => null)]);
-  const [apps, ai] = await Promise.all([listApps(me).catch((e: unknown) => (e instanceof Error ? e.message : String(e))), aiConnectView(biz?.name ?? "")]);
+  // one round (docs/speed.md): the grants start as soon as the session is read, the steps as soon as the name is
+  const session = requireSession(), business = loadBusiness().catch(() => null);
+  const [tz, me, biz, apps, ai] = await Promise.all([
+    getTz(), session, business,
+    session.then((m) => listApps(m)).catch((e: unknown) => (e instanceof Error ? e.message : String(e))),
+    business.then((b) => aiConnectView(b?.name ?? "")),
+  ]);
   return (
     <>
       <SectionHead title="Connected apps" sub="Apps that reach OPERATOR for you, such as Claude. They see what you can see. An owner's app can also draft agents, try them and file proposals; going live, duty, actions and budgets stay here." />

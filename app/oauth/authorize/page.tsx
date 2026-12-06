@@ -1,11 +1,12 @@
-import { headers } from "next/headers";
 import { SignInCard } from "@/app/login/card";
 import { requireSession } from "@/dashboard/data";
 import { allowApp } from "@/dashboard/mcpActions";
 import { db } from "@/core/db";
-import { CONSENT_LINES, CONSENT_NEVER, CONSENT_OWNER_LINES, originOf, readAuthorize, withQuery } from "@/core/operator-mcp-rules";
+import { CONSENT_LINES, CONSENT_NEVER, CONSENT_OWNER_LINES, readAuthorize, withQuery } from "@/core/operator-mcp-rules";
 import { clientSecret } from "@/core/operator-mcp";
 import { ROLE_LABELS } from "@/core/roles";
+
+import { selfOrigin } from "@/dashboard/aiConnect";
 
 export const metadata = { title: "Connect an app · OPERATOR" };
 
@@ -14,8 +15,7 @@ export const metadata = { title: "Connect an app · OPERATOR" };
 // from an app that isn't registered, or that asks to return somewhere it didn't register, is shown as an
 // error and never sent anywhere.
 export default async function Authorize({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
-  const [sp, me, h] = await Promise.all([searchParams, requireSession(), headers()]);
-  const origin = originOf(`https://${h.get("host") ?? "localhost"}/`, h.get("x-forwarded-host"), h.get("x-forwarded-proto"));
+  const [sp, me, origin] = await Promise.all([searchParams, requireSession(), selfOrigin()]);
   const r = readAuthorize(sp, clientSecret(), origin);
   if ("problem" in r) {
     return (

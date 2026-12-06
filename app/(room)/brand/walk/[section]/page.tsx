@@ -73,9 +73,9 @@ export default async function BrandWalkPage({ params, searchParams }: { params: 
     <div className="dp bw">
       <div className="bw-top">
         <span className="bw-where">{inSetup ? `Brand book · ${stageOf("brand")}` : `Brand book · ${biz.name}`}</span>
-        {/* with their AI connected to OPERATOR, it saves drafts itself (tools-first onboarding slice 2): no copy and paste */}
+        {/* with their AI connected to OPERATOR, an owner's AI saves drafts itself (draft_brand is the owner's) (tools-first onboarding slice 2): no copy and paste */}
         {way === "own" ? <Link href={brandWalkHref(id, "here")} className="bw-a">Do it here instead</Link>
-          : !app ? <Link href={brandWalkHref(id, "own")} className="bw-a">Use your own AI instead</Link> : null}
+          : !(owner && app) ? <Link href={brandWalkHref(id, "own")} className="bw-a">Use your own AI instead</Link> : null}
         {inSetup && owner ? <ActionButton className="bw-a mute" action={setupBrandDone} follow>Finish later</ActionButton> : <Link href={later} className="bw-a mute">Finish later</Link>}
       </div>
       <div className="bw-line" aria-hidden="true"><i style={{ width: `${Math.max(pct, 4)}%` }} /></div>

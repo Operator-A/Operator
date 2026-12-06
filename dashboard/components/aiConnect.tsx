@@ -27,15 +27,19 @@ export function AiConnect({ address, apps, business, who: firstWho = null, poll 
   const a = apps.find((x) => x.id === app) ?? apps[0];
   useEffect(() => {
     if (!poll || who) return;
-    const until = Date.now() + POLL_FOR_MS;
+    let until = Date.now() + POLL_FOR_MS;
+    const ask = () => poll().then((r) => { if (r.ok && r.who) setWho(r.who); }).catch(() => {});
     const id = window.setInterval(() => {
-      if (Date.now() > until) { window.clearInterval(id); return; }
-      if (document.visibilityState !== "visible") return;
-      poll().then((r) => { if (r.ok && r.who) setWho(r.who); }).catch(() => {});
+      if (Date.now() > until || document.visibilityState !== "visible") return;
+      void ask();
     }, POLL_MS);
-    return () => window.clearInterval(id);
+    // back from Claude or ChatGPT after a while: ask at once, and keep asking for a while again
+    const back = () => { if (document.visibilityState === "visible") { until = Date.now() + POLL_FOR_MS; void ask(); } };
+    document.addEventListener("visibilitychange", back);
+    return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", back); };
   }, [poll, who]);
-  const copy = () => navigator.clipboard?.writeText(address).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000); }).catch(() => {});
+  // where the browser can't copy (an http address, say), the address stays on screen to select by hand
+  const copy = () => { if (!navigator.clipboard) return; navigator.clipboard.writeText(address).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2000); }).catch(() => {}); };
   return (
     <div className={`ai-cx${poll ? "" : " solo"}`}>
       <section className="ai-how">

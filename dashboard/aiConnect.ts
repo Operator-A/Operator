@@ -6,8 +6,13 @@ import { MCP_PATH, originOf } from "@/core/operator-mcp-rules";
 import { AI_APPS, AI_NAMES, aiNote, aiSteps } from "@/core/ai-connect-rules";
 import type { AiAppView } from "./components/aiConnect";
 
-export async function aiConnectView(business: string): Promise<{ address: string; apps: AiAppView[] }> {
+/** This deployment's own origin, as the sign-in, the consent page and the MCP address all work it out. */
+export async function selfOrigin(): Promise<string> {
   const h = await headers();
-  const origin = originOf(`https://${h.get("host") ?? "localhost"}/`, h.get("x-forwarded-host"), h.get("x-forwarded-proto"));
+  return originOf(`https://${h.get("host") ?? "localhost"}/`, h.get("x-forwarded-host"), h.get("x-forwarded-proto"));
+}
+
+export async function aiConnectView(business: string): Promise<{ address: string; apps: AiAppView[] }> {
+  const origin = await selfOrigin();
   return { address: `${origin}${MCP_PATH}`, apps: AI_APPS.map((id) => ({ id, name: AI_NAMES[id], steps: aiSteps(id, business), note: aiNote(id) })) };
 }

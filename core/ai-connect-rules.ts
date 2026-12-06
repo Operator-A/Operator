@@ -2,7 +2,7 @@
 // to Claude or ChatGPT, click by click, and which app a connection is. Shown on setup's Your AI step and on Settings >
 // Connected apps. Pure, so `npm run check:setup` tests it. Connecting changes nothing until the member taps Allow on
 // OPERATOR's own sign-in page (docs/operator-mcp.md); the address is not a secret.
-// No imports: the Your AI step's client component reads it too (the page works out the address from MCP_PATH).
+// No imports, so it stays pure (dashboard/aiConnect.ts works out the address from MCP_PATH).
 
 export const AI_APPS = ["claude", "chatgpt"] as const;
 export type AiApp = (typeof AI_APPS)[number];
@@ -35,5 +35,5 @@ export function aiWho(client: string | null | undefined): string | null {
   if (!client) return null;
   if (/chatgpt|openai/i.test(client)) return AI_NAMES.chatgpt;
   if (/claude|anthropic/i.test(client)) return AI_NAMES.claude;
-  return "your AI";
+  return "Your AI";
 }

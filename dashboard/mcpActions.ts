@@ -2,20 +2,16 @@
 // OPERATOR's own MCP server (docs/operator-mcp.md, slice 1): the consent page's Allow, and Disconnect on
 // Settings > Connected apps. Any member may connect Claude for themselves (a viewer reads only; the server
 // offers each tool by role, checked again on every call). Each action checks the member first.
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
-import { originOf, readAuthorize, withQuery } from "@/core/operator-mcp-rules";
+import { readAuthorize, withQuery } from "@/core/operator-mcp-rules";
+import { selfOrigin } from "./aiConnect";
 import { clientSecret, myApp, revokeApp, startGrant } from "@/core/operator-mcp";
 import { aiWho } from "@/core/ai-connect-rules";
 import type { ActionResult } from "./actions";
 import { asRole } from "./data";
 
-async function selfOrigin() {
-  const h = await headers();
-  return originOf(`https://${h.get("host") ?? "localhost"}/`, h.get("x-forwarded-host"), h.get("x-forwarded-proto"));
-}
 
 /** Allow on the consent page: checks the request again, makes the grant, and returns to the app with a code. */
 export async function allowApp(form: FormData): Promise<void> {
@@ -45,5 +41,5 @@ export async function disconnectApp(id: string): Promise<ActionResult> {
  */
 export async function myAppStatus(): Promise<ActionResult & { who: string | null }> {
   const { me, no } = await asRole("viewer"); if (no) return { ...no, who: null };
-  try { return { ok: true, text: "", who: aiWho(await myApp(me)) }; } catch { return { ok: true, text: "", who: null }; }
+  return { ok: true, text: "", who: aiWho(await myApp(me)) };
 }

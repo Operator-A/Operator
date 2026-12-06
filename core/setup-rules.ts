@@ -1,5 +1,5 @@
 // First-run setup (docs/setup.md, task-first onboarding decided 2026-11-30, reordered around the tools a founder uses
-// decided 2026-12-06): Your tools, Brand book, Pick your tasks, First run, then the Company page. The step, the picks and the store's numbers live in the setup row of policies. Pure, so
+// decided 2026-12-06): Your tools, Your AI, Brand book, Pick your tasks, First run, then the Company page. The step, the picks and the store's numbers live in the setup row of policies. Pure, so
 // check:setup can test it.
 
 import { TOOL_TILES, readPlans, readSkipped, type CategoryId, type Plans, type ToolTileId } from "@/core/tools-step-rules";
