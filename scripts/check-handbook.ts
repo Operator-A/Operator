@@ -748,3 +748,14 @@ console.log("check:handbook ok");
   // drafts never reach a run: the card reads kept rows only
   assert.match(store, /async function keptRows[\s\S]{0,400}\.eq\("state", "kept"\)/);
 }
+
+{
+  // phone (decided 2026-12-07): the top bar floats over the page on a phone, so every Handbook page and the
+  // interview pad their own top, and a section's buttons stay inside the screen
+  const css = read("app/globals.css");
+  const phone = css.slice(css.indexOf("/* Phone (decided 2026-12-07): every Handbook page"));
+  assert.ok(phone.length > 0 && phone.indexOf("@media (max-width: 760px)") < 400, "the Handbook phone block exists");
+  assert.match(phone, /\.dp\.hb, \.dp\.hbs, \.dp\.bw \{ padding-top: calc\(env\(safe-area-inset-top, 0px\) \+ 64px\)/, "Handbook pages start below the floating top bar");
+  assert.match(phone, /\.dp\.bbi:not\(\.bw-chat\) \{ padding-top: calc\(env\(safe-area-inset-top, 0px\) \+ 60px\)/, "the interview starts below it too");
+  assert.match(phone, /\.hbs \.hb-sh \.bbp-btns \{[^}]*margin: 0; padding: 0; overflow: visible;/, "a section's buttons don't bleed past the screen");
+}
