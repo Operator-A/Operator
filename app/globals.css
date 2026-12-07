@@ -3333,6 +3333,32 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
   .hbp-card { border-radius: 20px; padding: 16px; }
 }
 
+/* Phone (decided 2026-12-07): every Handbook page and the interview start below the floating top bar (the menu and
+   round buttons are fixed at the top on a phone), the way .dp.pm does, with 16px at the sides (the main frame has none there); a section's
+   buttons share the back button's row instead of running off the screen. */
+@media (max-width: 760px) {
+  .dp.hb, .dp.hbs, .dp.bw { padding-top: calc(env(safe-area-inset-top, 0px) + 64px); padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+  .dp.hb, .dp.hbs, .dp.bw { padding-left: 16px; padding-right: 16px; }
+  .dp.hbs, .dp.bw { gap: 14px; }
+  .bbi.bw-chat { min-height: 0; }
+  .bw-steps { margin: 0 -16px; padding: 14px 16px 0; max-width: none; scroll-padding: 0 16px; }
+  .hb-sh { gap: 10px; flex-wrap: nowrap; align-items: flex-start; }
+  .hbs .hb-sh { flex-wrap: wrap; }
+  .hb-sh .hb-hl h1, .hbs .bbp-title h1 { font-size: 24px; }
+  .hb-back { width: 40px; height: 40px; }
+  .hbs .hb-sh .bbp-btns { flex: 1 1 0; margin-left: 0; min-width: 0; flex-wrap: nowrap; margin: 0; padding: 0; overflow: visible; }
+  .hbs .hb-sh .bbp-btns .bb-btn { flex: 1 1 0; min-width: 0; justify-content: center; white-space: normal; text-align: center; height: auto; min-height: 40px; padding: 6px 12px; }
+  .hbs-doc { padding: 16px; border-radius: 20px; }
+  .hbs-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .hbs-banner .hbs-discard, .hbs-banner .hbs-keepv { flex: 1 1 0; }
+  .hb-st .hb-st-yes { flex: 1 1 100%; }
+  .dp.bbi:not(.bw-chat) { padding-top: calc(env(safe-area-inset-top, 0px) + 60px); min-height: 0; height: 100%; }
+  .bbi-head { flex-wrap: wrap; }
+  .bbi-ht { flex: 1 1 0; }
+  .bbi-hb { flex: 1 1 100%; margin-left: 0; }
+  .bbi-hb .bb-btn { flex: 1 1 0; justify-content: center; white-space: normal; text-align: center; height: auto; min-height: 36px; padding: 6px 12px; }
+}
+
 @media (max-width: 760px) {
   .hb { gap: 10px; padding: 4px 0 24px; }
   .hb-head { flex-direction: column; align-items: stretch; gap: 10px; }
