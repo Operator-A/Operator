@@ -120,7 +120,7 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
         }))} />
         <div className="dp-pane" key={tab}>
           {/* the tabs and header draw first; the pane streams in (click-speed slice 4) */}
-          <Suspense key={tab} fallback={<SkelPane />}><Pane tab={tab} id={id} name={dept.name} title={title} roster={roster} counts={counts} tz={tz} orgOn={org.on} owner={me.role === "owner"} goals={goals} layout={look.layout} spend={spend} waiting={waiting} chain={typeof sp.chain === "string" ? sp.chain.slice(0, 40) : undefined} startWith={typeof sp.new === "string" ? sp.new.slice(0, 80) : undefined} week={sp.report === "week"} fromPack={!!look.pack} installed={sp.installed != null} canEdit={me.role !== "viewer"} editing={tab === "overview" && sp.layout === "edit" && me.role !== "viewer"} me={me.email} /></Suspense>
+          <Suspense key={tab} fallback={<SkelPane />}><Pane tab={tab} id={id} name={dept.name} title={title} roster={roster} counts={counts} tz={tz} orgOn={org.on} owner={me.role === "owner"} goals={goals} layout={look.layout} waiting={waiting} chain={typeof sp.chain === "string" ? sp.chain.slice(0, 40) : undefined} startWith={typeof sp.new === "string" ? sp.new.slice(0, 80) : undefined} week={sp.report === "week"} fromPack={!!look.pack} installed={sp.installed != null} canEdit={me.role !== "viewer"} editing={tab === "overview" && sp.layout === "edit" && me.role !== "viewer"} me={me.email} /></Suspense>
         </div>
       </div>
       <Link href={askHref(id, tab)} className="dp-askfab" aria-label={head ? `Ask ${head.name}` : `Ask about ${dept.name}`}>{ASK}</Link>
@@ -130,7 +130,7 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
 
 type Roster = Awaited<ReturnType<typeof getRoster>>;
 type Counts = Awaited<ReturnType<typeof getCounts>>;
-type P = { id: string; name: string; title: string; roster: Roster; counts: Counts; tz: string; orgOn: boolean; owner?: boolean; goals?: Record<string, GoalView[]> | null; say?: string; chain?: string; startWith?: string; spend?: Record<string, number>; waiting?: number; week?: boolean; layout?: Layout | null; fromPack?: boolean; installed?: boolean; canEdit?: boolean; editing?: boolean; me?: string };
+type P = { id: string; name: string; title: string; roster: Roster; counts: Counts; tz: string; orgOn: boolean; owner?: boolean; goals?: Record<string, GoalView[]> | null; say?: string; chain?: string; startWith?: string; waiting?: number; week?: boolean; layout?: Layout | null; fromPack?: boolean; installed?: boolean; canEdit?: boolean; editing?: boolean; me?: string };
 
 async function Pane({ tab, ...p }: P & { tab: DeptTab }) {
   if (tab === "goals") return <Goals {...p} />;

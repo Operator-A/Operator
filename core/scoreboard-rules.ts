@@ -343,6 +343,8 @@ export interface ScoreRow {
 export interface BoardInput {
   id: string; name: string; role: string; hue: string; dept: string | null; onDuty: boolean; claude: boolean; budget: number; holdsWrites: boolean;
   picked: Score | null; runs: readonly RunRow[]; capped?: boolean;
+  /** Its number is a goal and the goals couldn't be read this time (never shown as a closed goal). */
+  goalUnread?: boolean;
   /** The goal its number names, if it names one (null when that goal is gone). */
   goal: { title: string; target: number | null; unit: Unit; paused: boolean } | null;
   readings: readonly { day: string; value: number; status: string }[];
@@ -363,6 +365,7 @@ export function boardRow(x: BoardInput): ScoreRow {
   };
   let n: NumberView | null = null;
   if (x.picked?.source === "run") n = runNumberView(x.picked, x.runs, x.tz, x.now);
+  else if (x.picked?.source === "goal" && x.goalUnread) n = { label: x.picked.label, value: null, light: null, word: "Its goal can’t be read right now", about: "Goal", change: null, points: [], targetY: null, from: "", source: "" };
   else if (x.picked?.source === "goal") n = goalNumberView(x.picked, x.goal, x.readings, x.tz, x.now);
   const cost = costView(x.runs, { budget: x.budget, claude: x.claude, tz: x.tz, now: x.now, capped: x.capped });
   const ap = approvalsView(x.decided, x.now, x.holdsWrites);
@@ -375,7 +378,8 @@ export function boardRow(x: BoardInput): ScoreRow {
     sub: n ? n.word : "Not picked yet",
     cost: cost.value,
     // "$0.08 a run" or "No runs yet" (the tile's budget part stays on the agent page); "12 runs this month" in Claude
-    costSub: cost.claude ? cost.sub : cost.sub.split(" · ")[0],
+    // past the read cap it says the cost is counted from its newest runs only
+    costSub: (cost.claude ? cost.sub : cost.sub.split(" · ")[0]) + (x.capped && !cost.claude ? " · newest runs only" : ""),
     appr: ap.total ? `${ap.asIs} of ${ap.total} as-is` : "No approvals",
     apprSub: ap.total ? ([ap.edited ? `${ap.edited} edited` : "", ap.turnedDown ? `${ap.turnedDown} turned down` : ""].filter(Boolean).join(", ") || "None edited") : x.holdsWrites ? "Nothing decided in 30 days" : "Reads only",
     res: res.value, resSub: res.sub,

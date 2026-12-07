@@ -122,7 +122,14 @@ export function layoutProblems(raw: unknown, agents?: readonly string[]): string
  */
 export function unalias(raw: unknown): unknown {
   if (!Array.isArray(raw)) return raw;
-  return raw.map((row) => (Array.isArray(row) ? row.map((x) => (isObj(x) && typeof x.w === "string" && ALIASES[x.w] ? { ...x, w: ALIASES[x.w], span: x.span ?? 1 } : x)) : row));
+  // an old name whose widget is already on the page is dropped, not doubled (and a row it emptied goes with it)
+  const has = new Set(raw.flatMap((row) => (Array.isArray(row) ? row : [])).filter(isObj).map((x) => x.w));
+  const old = (x: unknown): x is { w: string; span?: unknown } => isObj(x) && typeof x.w === "string" && !!ALIASES[x.w];
+  return raw.flatMap((row) => {
+    if (!Array.isArray(row)) return [row];
+    const kept = row.filter((x) => !(old(x) && has.has(ALIASES[x.w]))).map((x) => (old(x) ? { ...x, w: ALIASES[x.w], span: x.span ?? 1 } : x));
+    return row.length && !kept.length ? [] : [kept];
+  });
 }
 
 /** A saved layout, or null (the default Overview) when there's none or it doesn't pass its checks. */

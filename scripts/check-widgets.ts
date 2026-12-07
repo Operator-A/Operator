@@ -72,8 +72,15 @@ const old = [[{ w: "needs" }], [{ w: "runs_chart" }, { w: "drafts" }, { w: "spen
 assert.deepEqual(layoutProblems(old), [], "a saved layout naming spend still passes");
 assert.deepEqual(readLayout(old), [[{ w: "needs" }], [{ w: "runs_chart" }, { w: "drafts" }, { w: "scoreboard", span: 1 }]], "spend shows the scoreboard in its place, a third wide");
 assert.deepEqual(readLayout([[{ w: "spend", span: 2 }, { w: "drafts" }]]), [[{ w: "scoreboard", span: 2 }, { w: "drafts" }]], "a width it named stays");
-bad([[{ w: "spend" }, { w: "scoreboard" }]], /scoreboard shows once/);
+assert.deepEqual(readLayout([[{ w: "spend" }, { w: "scoreboard" }]]), [[{ w: "scoreboard" }]], "spend beside the scoreboard is dropped, not doubled");
 bad([[{ w: "spend", query: "x" }]], /scoreboard has no field query/);
+assert.deepEqual(readLayout([[{ w: "scoreboard" }], [{ w: "spend" }], [{ w: "drafts" }]]), [[{ w: "scoreboard" }], [{ w: "drafts" }]], "an old name whose widget is already there is dropped, with the row it emptied");
+assert.deepEqual(readLayout([[{ w: "runs_chart" }, { w: "spend" }], [{ w: "scoreboard" }]]), [[{ w: "runs_chart" }], [{ w: "scoreboard" }]]);
+assert.match(read("core/pack-update-rules.ts"), /same\(unalias\(nextLayout \?\? null\), unalias\(overview \?\? null\)\)/, "a pack update doesn't call spend to scoreboard a new layout");
+const swap = read("supabase/migrations/20270129090000_scoreboard_widget.sql");
+assert.match(swap, /update departments d/);
+assert.match(swap, /jsonb_build_object\('w', 'scoreboard', 'span', coalesce\(w\.value->'span', '1'::jsonb\)\)/, "saved layouts are rewritten in place, width kept, before the alias goes");
+assert.ok(!/drop |delete |alter /i.test(swap), "it only rewrites the layouts");
 assert.deepEqual(ALIASES, { spend: "scoreboard" });
 assert.ok(new Date().toISOString().slice(0, 10) <= SPEND_ALIAS_UNTIL, `the spend alias is past ${SPEND_ALIAS_UNTIL}: remove ALIASES.spend and this check (docs/scoreboard.md)`);
 assert.deepEqual([...widgetNeeds([[{ w: "scoreboard" }]])], [], "the scoreboard streams its own reads, so it adds none to the page's round");

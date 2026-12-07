@@ -263,7 +263,9 @@ if (/from "node:crypto"|from "crypto"/.test(read("core/mcp-rules.ts"))) problems
   const sb = read("dashboard/scoreboard.ts");
   if (!SUSPENDED("<CompanyScoreboard\\b").test(home)) problems.push("app/(room)/page.tsx: the Company Scoreboard should stream in behind <Suspense> (rule 15).");
   if (!SUSPENDED("<DeptScoreboard\\b").test(dept)) problems.push("app/(room)/dept/[id]/page.tsx: a department's Scoreboard should stream in behind <Suspense> (rule 15).");
-  if ((sb.match(/await /g) ?? []).length !== 2 || !/= await Promise\.all\(\[/.test(sb) || /\.map\(async|for \(const [^)]*\) \{[^}]*await /.test(sb)) problems.push("dashboard/scoreboard.ts: read every agent's rows in one Promise.all round, never a read per agent (rule 15).");
+  const rest = sb.replace(/async function runsOf[\s\S]*?\n\}\n/, "");
+  if (!/= await Promise\.all\(\[/.test(rest) || (rest.match(/\bawait\b/g) ?? []).length !== 2 || /\.map\(async|for \(const [^)]*\) \{[^}]*await /.test(rest)) problems.push("dashboard/scoreboard.ts: read every agent's rows in one Promise.all round, never a read per agent (rule 15).");
+  if (!/if \(\(data \?\? \[\]\)\.length < BOARD_PAGE\) return/.test(sb)) problems.push("dashboard/scoreboard.ts: read another page of runs only while a page comes back full (rule 15).");
   if (/scoreRows\(/.test(home.split("async function OverviewPane")[1]?.split("\nasync function ")[0] ?? "")) problems.push("app/(room)/page.tsx: the Overview's shell shouldn't await the Scoreboard's reads; read them inside its own streamed component (rule 15).");
 }
 

@@ -44,16 +44,19 @@ Tests: `npm run check:scoreboard` (rules, time zones, wiring) and `npm run check
   cell, as on a phone, each row is its own small card, by a container query).
 - The words are the agent page's own (`boardRow` reuses `runNumberView`, `goalNumberView`, `costView`,
   `approvalsView`, `resultsView`), so a row and the tiles never disagree.
-- **Fast**: `dashboard/scoreboard.ts` reads every listed agent's runs (32 days, at most 1,000 rows, said so when
-  past), numbers, decided approvals, ratings, applied actions and goals in one parallel round, one query per table,
-  never one per agent. The card streams behind `<Suspense>` with its own skeleton (`check:speed` rule 15), so the
+- **Fast**: `dashboard/scoreboard.ts` reads every listed agent's runs (32 days; a next page of 1,000 only while a page
+  comes back full, at most 5,000, and past that each row's cost says "newest runs only"), numbers, decided approvals,
+  ratings, applied actions and goals in one parallel round, one query per table, never one per agent. A read that
+  fails shows "can't be read right now", never zeros, and goals that can't be read never pass for a closed goal. The card streams behind `<Suspense>` with its own skeleton (`check:speed` rule 15), so the
   Overview's shell never waits on it.
 
 Removed: on Company's Overview, "Runs per day by department" and the department cards (the Departments tab and the
 sidebar list them), with `deptStack`, `deptRuns7`, `headline`, `STACK_HUES`, `latestDayReports` and their styles; on
 department pages, "AI spend by agent" (the `spend` widget, `SpendChart`, `spendRows`). A saved layout or pack that
-names `spend` shows the scoreboard in its place and width (`ALIASES` in `core/widget-rules.ts`) until 2027-01-07
-(`SPEND_ALIAS_UNTIL`); `check:widgets` fails after that day, as a reminder to remove the alias.
+names `spend` shows the scoreboard in its place and width (`ALIASES` in `core/widget-rules.ts`; beside a scoreboard
+it is dropped, not doubled) until 2027-01-07 (`SPEND_ALIAS_UNTIL`); `check:widgets` fails after that day, as a
+reminder to remove the alias. Migration `20270129090000_scoreboard_widget.sql` rewrites saved layouts in place
+(width kept) so nothing changes when the alias goes, and the community packs' files need the same swap before then.
 
 Tests: `check:scoreboard` (row words, order, a row per on-duty agent, wiring), `check:widgets` (the new kind and the
 `spend` alias), `check:speed` (rule 15).
