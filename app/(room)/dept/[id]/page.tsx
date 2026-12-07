@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { deleteChain, discardChainDraft, previewChain, realRun, runChainNow, saveChain, writeReportNow } from "@/dashboard/actions";
+import { deleteChain, discardChainDraft, previewChain, realRun, rehireAgent, runChainNow, saveChain, writeReportNow } from "@/dashboard/actions";
 import { getApprovals, getChainOks, getChains, getCounts, getOrgSwitch, getRoster, getTz, requireSession, rulesFor, type ApprovalItem, type ApprovalsView } from "@/dashboard/data";
 import { ChainsBoard } from "@/dashboard/components/chains";
 import { DEPT_TABS, TAB_LABEL, askHref, asksOpen, deptAgentIds, exportHref, deptHue, deptTab, goalHref, headAgentId, hireHref, needsByDept, settingsHref, tabHref, type DeptTab } from "@/dashboard/dept-rules";
@@ -38,6 +38,9 @@ import { PackBanner } from "@/dashboard/components/packBanner";
 import { seatFits } from "@/core/pack-install-rules";
 import { GoalTiles } from "@/dashboard/components/goalTiles";
 import { approvalsHistoryHref } from "@/dashboard/company-rules";
+import { RetiredList } from "@/dashboard/components/agentLife";
+import { retiredIn } from "@/core/lifecycle";
+import { retiredLine } from "@/core/lifecycle-rules";
 import { WidgetGrid } from "@/dashboard/components/widgetGrid";
 import { ScoreboardCard, ScoreboardSkel } from "@/dashboard/components/scoreboardCard";
 import { scoreRows } from "@/core/scoreboard";
@@ -302,7 +305,8 @@ async function Agents({ id, name, roster, counts, tz, orgOn, owner }: P) {
   const head = headOf(chart, id);
   const open = head ? [head, ...below(chart, head.id)].filter((x) => x.holder === "open") : [];
   // the agent packs a seat can be filled from: built in, this business's own (packs slice 6) and the community's (slice 7)
-  const agentPacks = owner && open.length ? await agentPacksHere() : AGENT_PACKS;
+  const [agentPacks, retired] = await Promise.all([owner && open.length ? agentPacksHere() : AGENT_PACKS, retiredIn(id).catch(() => [])]);
+  const day = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: tz });
   const headName = (head?.agentId && roster.byId[head.agentId]?.name) || "the head";
   const controls = controlsOn();
   return (
@@ -338,6 +342,8 @@ async function Agents({ id, name, roster, counts, tz, orgOn, owner }: P) {
             <Link href={hireHref(id, x)} className="dp-btn">Ask {headName} to hire</Link>
             {owner && agentPacks.some((p) => seatFits(p, x)) && <Link href={fillSeatHref(x.id)} className="dp-btn dark">Fill from a pack</Link>}</div>
         ))}
+        {/* retired agents (hire, train and retire slice 2): folded, nothing deleted, Rehire for the owner */}
+        <RetiredList rows={retired.map((r) => ({ id: r.id, name: r.name, line: retiredLine(day.format(new Date(r.at)), r.why) }))} rehire={owner ? rehireAgent : null} />
         {!ids.length && !open.length && <span className="dp-note">No agents in {name} yet. Ask {headName} in the chat to hire one{owner ? ", or press New agent to build one yourself" : ""}.</span>}
       </div>
     </div>

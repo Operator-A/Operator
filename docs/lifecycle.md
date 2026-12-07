@@ -1,7 +1,6 @@
 # Hire, train and retire
 
-Every agent has a stage the owner reads at a glance: **New hire**, **In training**, **On its own**, and (slice 2)
-**Retired**. Off duty stays what it was: a pause, not a stage. Decided 2026-12-07.
+Every agent has a stage the owner reads at a glance: **New hire**, **In training**, **On its own**, and **Retired**. Off duty stays what it was: a pause, not a stage. Decided 2026-12-07.
 
 Only the owner's tap moves an agent up a stage. OPERATOR only moves it down (a cap breach) or suggests. A stage never
 grants a tool or raises a level, and the safety floor (`docs/trust.md`) holds at every stage.
@@ -35,4 +34,29 @@ grants a tool or raises a level, and the safety floor (`docs/trust.md`) holds at
   (a plain progress meter, not a chart), the finished-training card, and the rating on the run being asked about.
   On a phone the strip folds away and the training card shows its count and a bar of five.
 
-Tests: `npm run check:lifecycle` (the streak, moves, the Allow lock, the migration, wiring), `check:tool-use`.
+## Slice 2: retire and rehire
+
+No migration: it uses slice 1's `stage`. Nothing is deleted, ever: retire is the end of the road in OPERATOR.
+
+- **Retire** (More menu, **Retire Ada…**; owner only, `retireAgent`). The confirm reads what changes when it opens
+  (`retirePreview`, `retireLines`) and lists it with real names: it goes off duty, its seat opens (and who it was under),
+  each chain that is on and has a step it runs turns off (the step is kept and the chain is off, so a chain never hands
+  bad input along), its drafts waiting on an approver are dropped, and every Allow goes back to Ask me. An optional
+  reason only the owner sees. On a phone the confirm is a sheet from the bottom.
+- **What happens** (`core/lifecycle.ts` `retireNow`): `enabled = false`, stage Retired (only from the stage it was read
+  in), `unseat`, a new flow version with those chains off (`chainsUsing`, `chainsOff`), pending approvals `expired` with
+  reason `retired` and their actions too, Allow dropped through the gateway's own `demote` (which cancels anything in an
+  undo window). It writes its own audit row, `retire_agent`, as the member, naming its department, seat and reason; the
+  Retired list reads that row.
+- **A head's retire proposal**, when the owner says yes, calls the same `retireNow` (`core/proposals.ts`); the old path
+  that only set `enabled = false` is gone.
+- **A retired agent** never runs: `withRun` refuses it for every trigger, Preview and interview included. It can't go on
+  duty (`setEnabled` says to rehire first), isn't offered for a chain step, a seat on the chart or After another agent,
+  and gets no hire card. Its page shows **Retired Dec 7** with Rehire, and its runs, versions, memory and scoreboard
+  history stay.
+- **Rehire** (owner only, `rehireAgent`, `rehire_agent`): from the department's Agents tab, a folded **Retired (n)** list
+  (`retiredIn`), or the agent's page. It comes back as a New hire, still off duty: try it, then Put on duty, which starts
+  its training again. Hire cards now follow the stage: a seated New hire with no approved playbook gets one.
+
+Tests: `npm run check:lifecycle` (the streak, moves, the Allow lock, the migration, retire and rehire rules, wiring),
+`check:tool-use`, `check:dept` (hire cards by stage), `check:audit`.

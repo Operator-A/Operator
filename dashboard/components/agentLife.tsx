@@ -2,8 +2,10 @@
 // Hire, train and retire slice 1 (docs/lifecycle.md), as in the approved mockup: the stage strip under the agent's name,
 // the training card with its five dots, the finished-training card, and Good / Not quite on a run in training. Every
 // count comes from code (core/lifecycle-rules.ts, worked out in dashboard/agentPage.ts); this file only draws it.
-import { useState } from "react";
-import { TRAINING_RUNS } from "@/core/lifecycle-rules";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { agentHref } from "@/dashboard/agent-page-rules";
+import { RETIRE_WHY_MAX, TRAINING_RUNS } from "@/core/lifecycle-rules";
 import type { LifeView } from "@/dashboard/agentPage";
 
 const TICK = <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>;
@@ -98,3 +100,83 @@ export function RateBox({ name, busy, rate }: { name: string; busy: boolean; rat
 
 /** A run's rating in its line: Good, Not quite, Failed or Draft turned down. */
 export const VERDICT_WORDS: Record<"good" | "not" | "failed" | "turned_down", string> = { good: "Good", not: "Not quite", failed: "Failed", turned_down: "Draft turned down" };
+
+// ---- Retire and rehire (slice 2), as in the approved mockup's Retire, PhoneRetire and Team boards.
+
+type Res = { ok: boolean; text: string };
+type Preview = Res & { lines?: { head: string; sub: string }[] };
+
+/**
+ * The Retire confirm: what happens, with real names read fresh when it opens (retirePreview), an optional reason only the
+ * owner sees, then Retire. A dialog in the middle on a wide screen, a sheet from the bottom on a phone (CSS only).
+ */
+export function RetireDialog({ name, preview, retire, onClose, onDone }: {
+  name: string; preview: () => Promise<Preview>; retire: (why: string) => Promise<Res>; onClose: () => void; onDone: (r: Res) => void;
+}) {
+  const [p, setP] = useState<Preview | null>(null);
+  const [why, setWhy] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { let live = true; preview().then((r) => { if (live) setP(r); }, (e) => { if (live) setP({ ok: false, text: e instanceof Error ? e.message : String(e) }); }); return () => { live = false; }; }, [preview]);
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !busy) onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [busy, onClose]);
+  const go = async () => {
+    setBusy(true); setErr(null);
+    try { const r = await retire(why); if (r.ok) onDone(r); else setErr(r.text); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); }
+    setBusy(false);
+  };
+  return (
+    <div className="lf-scrim" onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="lf-rt" className="lf-rt">
+        <span className="grab" aria-hidden="true" />
+        <h2 id="lf-rt">Retire {name}?</h2>
+        <span className="lede">{name} leaves the team. Nothing is deleted, and you can rehire it later from its department’s Agents tab.</span>
+        {!p ? <span className="dp-note">Reading what changes…</span> : !p.ok ? <span className="lf-err" role="alert">{p.text}</span> : (
+          <ul>{p.lines!.map((l) => <li key={l.head}><b>{l.head}</b><span>{l.sub}</span></li>)}</ul>
+        )}
+        <label htmlFor="lf-why">Why? (optional, only you see it)</label>
+        <input id="lf-why" value={why} maxLength={RETIRE_WHY_MAX} onChange={(e) => setWhy(e.target.value)} disabled={busy} />
+        {err && <span className="lf-err" role="alert">{err}</span>}
+        <span className="btns">
+          <button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button>
+          <button type="button" className="red" disabled={busy || !p?.ok} onClick={go}>{busy ? "Retiring…" : `Retire ${name}`}</button>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** On a retired agent's page: when it retired, that nothing was deleted, and Rehire for the owner. */
+export function RetiredBar({ name, since, busy, rehire }: { name: string; since: string; busy: boolean; rehire: (() => void) | null }) {
+  return (
+    <section className="lf-retired" aria-label={`${name} is retired`}>
+      <span className="w"><b>Retired {since}</b><span>Off the team: it never runs. Its runs, versions, memory and scoreboard history are kept.</span></span>
+      {rehire && <button type="button" className="ghost" disabled={busy} onClick={rehire}>{busy ? "Rehiring…" : "Rehire"}</button>}
+    </section>
+  );
+}
+
+/** The department Agents tab's folded Retired (n) list, with Rehire for the owner (back as a new hire, off duty). */
+export function RetiredList({ rows, rehire }: { rows: { id: string; name: string; line: string }[]; rehire: ((agentId: string) => Promise<Res>) | null }) {
+  const [open, setOpen] = useState(false);
+  const [back, setBack] = useState<Record<string, { ok: boolean; text: string }>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!rows.length) return null;
+  const re = async (id: string) => {
+    if (!rehire) return;
+    setBusy(id);
+    try { const r = await rehire(id); setBack((b) => ({ ...b, [id]: { ok: r.ok, text: r.ok ? "Back as a new hire, off duty. Try it, then put it on duty." : r.text } })); } catch (e) { setBack((b) => ({ ...b, [id]: { ok: false, text: e instanceof Error ? e.message : String(e) } })); }
+    setBusy(null);
+  };
+  return (
+    <div className="lf-ret">
+      <button type="button" className="tg" aria-expanded={open} onClick={() => setOpen(!open)}>Retired ({rows.length})<span className="s">Off the team. Nothing deleted.</span><span className="sp" /><span className="w">{open ? "Hide" : "Show"}</span></button>
+      {open && rows.map((r) => (
+        <span key={r.id} className="row">
+          <span className="av">{r.name.slice(0, 1).toUpperCase()}</span>
+          <span className="t"><Link href={agentHref(r.id)}><b>{r.name}</b></Link><span>{back[r.id]?.text ?? r.line}</span></span>
+          {rehire && <button type="button" className="ghost" disabled={busy !== null || !!back[r.id]?.ok} onClick={() => re(r.id)}>{busy === r.id ? "Rehiring…" : back[r.id]?.ok ? "Rehired" : "Rehire"}</button>}
+        </span>
+      ))}
+    </div>
+  );
+}

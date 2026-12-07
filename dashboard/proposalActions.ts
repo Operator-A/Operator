@@ -20,7 +20,8 @@ export async function proposalAccept(id: string): Promise<ActionResult & { href?
   if (!UUID.test(String(id))) return { ok: false, text: "Unknown proposal." };
   try {
     const pr = await getProposal(id);
-    const r = await acceptProposal(id);
+    // as the member: a retirement's own audit row names who said yes
+    const r = await withActor(me.email, () => acceptProposal(id));
     await audit(me, "accept_proposal", id);
     return { ...done(`${r.text}${pr ? await applyChange(pr) : ""}`), href: r.href ?? undefined };
   } catch (e) { return fail(e); }

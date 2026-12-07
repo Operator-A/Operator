@@ -105,6 +105,8 @@ export interface AgentPageData {
   glance: Glance;
   /** Its stage and training count (docs/lifecycle.md); null before the stage migration (no strip, nothing locked). */
   life: LifeView | null;
+  /** Retired (hire, train and retire slice 2): since when, in the business's time zone; null for any other stage. */
+  retired: { since: string } | null;
 }
 
 /** Hire, train and retire slice 1: what the stage strip, the training card and each run's rating show. */
@@ -190,6 +192,9 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     (spend.data ?? []).map((r) => ({ id: String(r.id), at: String(r.started_at), trigger: String(r.trigger), status: String(r.status) })),
     (reacted.data ?? []).filter((r) => !r.item_id), (decided.data ?? []).filter((r) => r.status === "rejected") as unknown as Parameters<typeof turnedDownOf>[0], tz,
   );
+  const retired = !stageRow.error && stageRow.data?.stage === "retired"
+    ? { since: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: tz }).format(new Date(String(stageRow.data.stage_at))) }
+    : null;
   const claude = where.on === "claude"
     ? await Promise.all([
       routineState(id).catch(() => ({ connected: false, routine: null, paused: "Can’t be read right now.", connectedAt: null })),
@@ -257,7 +262,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     days: s && s.kind !== "manual" ? daySet(s.kind) : [1, 2, 3, 4, 5], time: s && s.kind !== "manual" && s.time ? s.time : "09:00", manual,
     reads, can, canBy: canGroups(can, connName),
     chains, newChain: newChainHref(id, dept?.id ?? null), heads, upTo: up,
-    follow: roster.crew.filter((x) => x.id !== id).map((x) => ({ id: x.id, name: x.name, when: x.schedule && x.schedule.kind !== "manual" && x.schedule.time ? schedWords(x.schedule) : null })),
+    follow: roster.crew.filter((x) => x.id !== id && roster.agents[x.id]?.stage !== "retired").map((x) => ({ id: x.id, name: x.name, when: x.schedule && x.schedule.kind !== "manual" && x.schedule.time ? schedWords(x.schedule) : null })),
     models: menu.models.map((m) => ({ id: m.id, label: m.label, provider: m.provider, on: m.id === spec?.model, ready: m.ready, why: m.ready ? undefined : `Add a ${m.providerName} key on Connections` })),
     budget: b?.budget ?? 0, ceiling: BUDGET_CEILING, monthAtPace: Math.round(spent30 * 100) / 100,
     places: chart && !(seat && seat.departmentId == null)
@@ -296,6 +301,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     now: roster.now,
     trust,
     life,
+    retired,
     glance: glance({
       manual, days: s && s.kind !== "manual" ? daySet(s.kind) : [], time: s && s.kind !== "manual" && s.time ? s.time : "09:00",
       next: next ? when(next, tz) : null, after, starts: startsOf ? { kind: startsOf.start.type as "button" | "event" | "approval" | "after", chain: startsOf.name } : null,
@@ -358,7 +364,7 @@ export async function newAgentPage(deptId: string | null): Promise<NewAgentData 
     reads: menu.tools.filter((t) => READ_KINDS.has(t.kind) && t.connected && t.grantable && !t.seat && !TOOLS[t.id]?.codeOnly && t.id !== "agent_output" && t.id !== "notion_read_page")
       .map((t) => ({ id: t.id, label: t.label, on: false, ready: true, conn: String(t.conn) })),
     canBy: canGroups(can, connName),
-    follow: roster.crew.map((x) => ({ id: x.id, name: x.name, when: x.schedule && x.schedule.kind !== "manual" && x.schedule.time ? schedWords(x.schedule) : null })),
+    follow: roster.crew.filter((x) => roster.agents[x.id]?.stage !== "retired").map((x) => ({ id: x.id, name: x.name, when: x.schedule && x.schedule.kind !== "manual" && x.schedule.time ? schedWords(x.schedule) : null })),
     places: chart ? chart.departments.map((x) => ({ id: x.id, name: x.name, head: headName(x.id), spots: placeSpots(chart, x.id) })) : [],
     budget: 1, ceiling: BUDGET_CEILING,
     marks: { ...connMarks([...menu.tools.filter((t) => READ_KINDS.has(t.kind)).map((t) => String(t.conn)), ...can.map((c) => c.conn)], custom.conns), ...makerMarks() },

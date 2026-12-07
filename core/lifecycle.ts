@@ -5,7 +5,15 @@ import "server-only";
 // Before the migration every read here is null and every move is a no-op, so nothing breaks.
 import { db } from "@/core/db";
 import { demote } from "@/core/trust";
-import { breachStage, onDutyStage, readStage, streak, turnedDownOf, verdictsOf, type Stage, type Streak } from "@/core/lifecycle-rules";
+import { audit } from "@/core/audit";
+import { actor } from "@/core/actor";
+import { loadCrew } from "@/agents/registry";
+import { loadFlow, saveFlowVersion } from "@/core/flow";
+import { agentNames, loadOrg, reportsTo, seatOf, unseat } from "@/core/org";
+import {
+  breachStage, chainsOff, chainsUsing, onDutyStage, planMove, readStage, retiredRows, retireWhy, streak, turnedDownOf, verdictsOf,
+  type RetireFacts, type Stage, type Streak,
+} from "@/core/lifecycle-rules";
 
 /** The agent's stage and when it last moved, or null before the migration. */
 export async function stageOf(agentId: string): Promise<{ stage: Stage; at: string } | null> {
@@ -37,9 +45,97 @@ export async function startTraining(agentIds: readonly string[]): Promise<void> 
 export async function backToTraining(agentId: string, why: string, by = "system"): Promise<boolean> {
   const to = breachStage("own");
   if (!to || !(await moveStage(agentId, "own", to).catch(() => false))) return false;
-  const { data } = await db().from("trust_levels").select("tool").eq("agent_id", agentId).neq("level", "draft");
-  for (const r of data ?? []) await demote(agentId, String(r.tool), why.slice(0, 300), by).catch(() => false);
+  await dropAllows(agentId, why, by);
   return true;
+}
+
+/** Every write it has on Allow back to Ask me, through the gateway's own demote (which cancels what waits in an undo window). */
+async function dropAllows(agentId: string, why: string, by: string): Promise<number> {
+  const { data } = await db().from("trust_levels").select("tool").eq("agent_id", agentId).neq("level", "draft");
+  let n = 0;
+  for (const r of data ?? []) if (await demote(agentId, String(r.tool), why.slice(0, 300), by).catch(() => false)) n += 1;
+  return n;
+}
+
+// ---- Retire and rehire (slice 2). Owner only (dashboard/actions.ts retireAgent, rehireAgent), or a head's retire
+// proposal the owner said yes to (core/proposals.ts). Nothing is deleted.
+
+/** What retiring would do, read fresh for the confirm: its seat, the chains it turns off, its waiting drafts, its Allows. */
+export async function retireFacts(agentId: string): Promise<RetireFacts> {
+  const [names, org, flow, drafts, allows, row] = await Promise.all([
+    agentNames([agentId]),
+    loadOrg().catch(() => null),
+    loadCrew().then(loadFlow),
+    db().from("approvals").select("title").eq("agent_id", agentId).eq("status", "pending").order("created_at", { ascending: false }).limit(50),
+    db().from("trust_levels").select("tool", { count: "exact", head: true }).eq("agent_id", agentId).neq("level", "draft"),
+    db().from("agents").select("enabled").eq("id", agentId).maybeSingle(),
+  ]);
+  if (drafts.error) throw new Error(drafts.error.message);
+  const seat = org ? seatOf(org, agentId) : null;
+  const boss = org && seat ? reportsTo(org, seat) : null;
+  const bossName = boss ? (boss.holder === "agent" && boss.agentId ? (await agentNames([boss.agentId]))[boss.agentId] : boss.holder === "owner" ? "you" : boss.title) : null;
+  return {
+    name: names[agentId] ?? agentId,
+    seat: org && seat ? { title: seat.title, dept: org.departments.find((d) => d.id === seat.departmentId)?.name ?? "the company", boss: bossName } : null,
+    chains: chainsUsing(flow.flow.chains, agentId).map((c) => c.name),
+    drafts: (drafts.data ?? []).map((d) => String(d.title ?? "A draft").slice(0, 80)),
+    allow: allows.count ?? 0,
+    onDuty: !!row.data?.enabled,
+  };
+}
+
+/**
+ * Retires an agent: off duty, stage Retired, its seat opens, chains with a step it runs turn off, its drafts waiting on an
+ * approver expire (reason "retired"), every Allow goes back to Ask me. Writes its own audit row (the department's Retired
+ * list reads it), as the member doing it. Returns the words for the owner.
+ */
+export async function retireNow(agentId: string, whyIn: unknown, by = actor()): Promise<string> {
+  const [st, facts, org] = await Promise.all([stageOf(agentId), retireFacts(agentId), loadOrg().catch(() => null)]);
+  const plan = planMove("retire", st?.stage ?? null, 0, facts.name);
+  if ("problem" in plan) throw new Error(plan.problem);
+  const why = retireWhy(whyIn);
+  const seat = org ? seatOf(org, agentId) : null;
+  // off duty first: from here nothing starts a run of it
+  const off = await db().from("agents").update({ enabled: false }).eq("id", agentId);
+  if (off.error) throw new Error(off.error.message);
+  if (!(await moveStage(agentId, st!.stage, plan.to))) throw new Error(`${facts.name} changed just now. Open its page again.`);
+  await unseat(agentId);
+  const crew = await loadCrew();
+  const flow = await loadFlow(crew);
+  const using = chainsUsing(flow.flow.chains, agentId);
+  if (using.length) await saveFlowVersion({ chains: chainsOff(flow.flow.chains, using.map((c) => c.key)) }, `${facts.name} retired: ${using.map((c) => c.name).join(", ")} off`.slice(0, 300), by, flow.version);
+  const now = new Date().toISOString();
+  const gone = await db().from("approvals").update({ status: "expired", decided_at: now, reject_reason: "retired" }).eq("agent_id", agentId).eq("status", "pending").select("action_id");
+  const ids = (gone.data ?? []).map((a) => a.action_id as string).filter(Boolean);
+  if (ids.length) await db().from("agent_actions").update({ status: "expired", reason: "retired", decided_at: now }).in("id", ids).eq("status", "proposed");
+  const allow = await dropAllows(agentId, `${facts.name} was retired.`, by);
+  await audit({ email: by }, "retire_agent", agentId, {
+    dept: seat?.departmentId ?? null, seat: seat?.title ?? null, why: why || null, chains: using.map((c) => c.key), drafts: ids.length, allow,
+  });
+  const parts = [seat ? "its seat is open" : "", using.length ? `${using.length} chain${using.length === 1 ? "" : "s"} off` : "", ids.length ? `${ids.length} draft${ids.length === 1 ? "" : "s"} dropped` : ""].filter(Boolean);
+  return `${facts.name} is retired${parts.length ? `: ${parts.join(", ")}` : ""}. Nothing was deleted.`;
+}
+
+/** Rehire: back to New hire, still off duty, so it needs a try and Put on duty (which starts its training again). */
+export async function rehireNow(agentId: string): Promise<string> {
+  const [st, names] = await Promise.all([stageOf(agentId), agentNames([agentId])]);
+  const name = names[agentId] ?? agentId;
+  const plan = planMove("rehire", st?.stage ?? null, 0, name);
+  if ("problem" in plan) throw new Error(plan.problem);
+  if (!(await moveStage(agentId, "retired", plan.to))) throw new Error(`${name} changed just now. Open its page again.`);
+  return `${name} is back as a new hire, off duty. Try it, then put it on duty.`;
+}
+
+/** The department's retired agents, newest first: from the retire audit rows that name it, only agents still retired. */
+export async function retiredIn(deptId: string): Promise<{ id: string; name: string; at: string; why: string }[]> {
+  const { data, error } = await db().from("audit_log").select("at, target, detail").eq("action", "retire_agent").eq("detail->>dept", deptId).order("at", { ascending: false }).limit(100);
+  if (error || !data?.length) return [];
+  const ids = [...new Set(data.map((r) => String(r.target)))];
+  const { data: rows } = await db().from("agents").select("id, stage").in("id", ids);
+  const still = new Set((rows ?? []).filter((r) => r.stage === "retired").map((r) => r.id as string));
+  const list = retiredRows(data, still);
+  const names = await agentNames(list.map((r) => r.id));
+  return list.map((r) => ({ ...r, name: names[r.id] ?? r.id }));
 }
 
 /**

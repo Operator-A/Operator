@@ -6,6 +6,7 @@
 // down (a cap breach sends it back to training) or suggests. A stage never grants a tool or raises a level: while an
 // agent is a new hire or in training its writes stay at Ask me, and the safety floor holds at every stage.
 import { NOT_WORK } from "@/core/scoreboard-rules";
+import type { Chain } from "@/core/flow-rules";
 
 export type Stage = "new" | "training" | "own" | "retired";
 export const STAGES: readonly Stage[] = ["new", "training", "own", "retired"];
@@ -81,16 +82,76 @@ export function turnedDownOf(rows: readonly { agent_actions?: { run_id?: string 
 /** Training is done and the owner may let it run on its own. */
 export const finished = (s: Stage | null, good: number): boolean => s === "training" && good >= TRAINING_RUNS;
 
-export type LifeMove = "graduate" | "skip" | "back";
-/** Whether a move is allowed from this stage, or why not. Graduate needs a finished streak; skip and back don't. */
+export type LifeMove = "graduate" | "skip" | "back" | "retire" | "rehire";
+/**
+ * Whether a move is allowed from this stage, or why not. Graduate needs a finished streak; skip and back don't. Retire
+ * (slice 2, owner only) works from any stage but Retired; rehire only from Retired, back to New hire and still off duty.
+ */
 export function planMove(move: LifeMove, s: Stage | null, good: number, name: string): { to: Stage } | { problem: string } {
   if (s === null) return { problem: "Stages aren’t set up yet: apply supabase/migrations/20270130090000_agent_stage.sql." };
-  if (s === "retired") return { problem: `${name} is retired.` };
+  if (move === "rehire") return s === "retired" ? { to: "new" } : { problem: `${name} isn’t retired.` };
+  if (s === "retired") return { problem: `${name} is already retired.` };
+  if (move === "retire") return { to: "retired" };
   if (move === "back") return s === "own" ? { to: "training" } : { problem: s === "training" ? `${name} is already in training.` : `${name} hasn’t started training yet: put it on duty first.` };
   if (s === "own") return { problem: `${name} already runs on its own.` };
   if (s === "new") return { problem: `${name} is a new hire: put it on duty to start its training.` };
   if (move === "graduate" && good < TRAINING_RUNS) return { problem: `${name} has ${good} of ${TRAINING_RUNS} good runs in a row so far.` };
   return { to: "own" };
+}
+
+// ---- Retire and rehire (slice 2). Nothing is deleted: its runs, versions, memory and scoreboard history stay.
+
+/** The owner's optional reason, kept on the audit row; only they see it. */
+export const RETIRE_WHY_MAX = 200;
+export const retireWhy = (x: unknown): string => (typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, RETIRE_WHY_MAX) : "");
+
+/** The chains that are on and have a step this agent runs: retiring turns them off (decided 2026-12-07), never skips the step. */
+export const chainsUsing = (chains: readonly Chain[], agentId: string): Chain[] => chains.filter((c) => c.on && c.steps.some((s) => s.agent === agentId));
+/** The flow with those chains turned off; every other chain as it was. */
+export const chainsOff = (chains: readonly Chain[], keys: readonly string[]): Chain[] => chains.map((c) => (keys.includes(c.key) ? { ...c, on: false } : c));
+
+/** What retiring does, read fresh when the confirm opens: the confirm lists it with real names. */
+export interface RetireFacts {
+  name: string;
+  /** Its seat and who it reports to, or null when it sits in no seat. */
+  seat: { title: string; dept: string; boss: string | null } | null;
+  chains: string[];
+  /** What its drafts waiting on an approver are about (their card titles), newest first. */
+  drafts: string[];
+  /** How many of its writes are on Allow. */
+  allow: number;
+  onDuty: boolean;
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const listOf = (xs: readonly string[], max = 3) => (xs.length > max ? `${xs.slice(0, max).join(", ")} and ${xs.length - max} more` : xs.join(", "));
+
+/** The confirm's lines, in the mockup's order. A line with nothing to say is left out, except what goes and what stays. */
+export function retireLines(f: RetireFacts): { head: string; sub: string }[] {
+  const out: { head: string; sub: string }[] = [{ head: f.onDuty ? "Goes off duty" : "Stays off duty", sub: "No more runs, $0 from now on." }];
+  if (f.seat) out.push({ head: "Its seat opens", sub: `${f.seat.title}${f.seat.boss ? `, under ${f.seat.boss}` : ""} in ${f.seat.dept}.` });
+  if (f.chains.length) out.push({ head: `${plural(f.chains.length, "chain")} ${f.chains.length === 1 ? "turns" : "turn"} off`, sub: `${listOf(f.chains)}.` });
+  if (f.drafts.length) out.push({ head: `${plural(f.drafts.length, "draft")} ${f.drafts.length === 1 ? "is" : "are"} dropped`, sub: `${listOf(f.drafts)}.` });
+  if (f.allow) out.push({ head: "Allow goes back", sub: f.allow === 1 ? "Its one action on Allow returns to Ask me." : `Its ${f.allow} actions on Allow return to Ask me.` });
+  out.push({ head: "Kept", sub: "Its runs, versions, memory and scoreboard history." });
+  return out;
+}
+
+/** A retired agent's line in its department's Retired list: when, and the owner's reason if they gave one. */
+export const retiredLine = (date: string, why: string): string => `Retired ${date}${why ? ` · “${why}”` : ""}`;
+
+/** The newest retirement of each agent from audit rows (newest first), only for agents still retired. */
+export function retiredRows(rows: readonly { target?: unknown; at?: unknown; detail?: unknown }[], stillRetired: ReadonlySet<string>): { id: string; at: string; why: string }[] {
+  const seen = new Set<string>();
+  const out: { id: string; at: string; why: string }[] = [];
+  for (const r of rows) {
+    const id = typeof r.target === "string" ? r.target : "";
+    if (!id || seen.has(id) || !stillRetired.has(id)) continue;
+    seen.add(id);
+    const why = (r.detail as { why?: unknown } | null)?.why;
+    out.push({ id, at: String(r.at ?? ""), why: retireWhy(why) });
+  }
+  return out;
 }
 
 /** The line under each step of the stage strip. */

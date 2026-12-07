@@ -104,7 +104,7 @@ export interface RunMemory {
   groups: Record<string, { lines: number; tokens: number }>;
   pages?: { page_id: string; title: string; tokens: number; cut: boolean; problem: string | null }[];
 }
-export interface AgentRow { id: string; name: string; model: string; enabled: boolean; daily_budget_usd: number }
+export interface AgentRow { id: string; name: string; model: string; enabled: boolean; daily_budget_usd: number; /** Its stage (docs/lifecycle.md); null before the migration. */ stage?: string | null }
 
 /** The gateway tool behind an approval card, from its embedded action row. */
 const toolOfCard = (a: unknown): string => {
@@ -288,7 +288,9 @@ export const getRoster = cache(async (): Promise<Roster> => {
   const [, a, r, defs, flowRow, org] = await Promise.all([
     requireSession(),
     // in_org comes with the org switch migration, role, icon, hue, manual_only and created_at with the roster one; older shapes until then
-    db().from("agents").select("id, name, model, enabled, daily_budget_usd, role, icon, hue, manual_only, in_org, created_at")
+    // stage with hire, train and retire (slice 1's migration)
+    db().from("agents").select("id, name, model, enabled, daily_budget_usd, role, icon, hue, manual_only, in_org, created_at, stage")
+      .then((x) => (x.error ? db().from("agents").select("id, name, model, enabled, daily_budget_usd, role, icon, hue, manual_only, in_org, created_at") : x))
       .then((x) => (x.error ? db().from("agents").select("id, name, model, enabled, daily_budget_usd, role, icon, hue, manual_only, created_at") : x))
       .then((x) => (x.error ? db().from("agents").select("id, name, model, enabled, daily_budget_usd") : x)),
     db().from("agent_runs").select(ROSTER_RUN_COLS).gte("started_at", since).order("started_at", { ascending: false }).limit(1000),
@@ -298,7 +300,7 @@ export const getRoster = cache(async (): Promise<Roster> => {
   ]);
   if (a.error || r.error) return { ...empty, problem: `Supabase: ${(a.error ?? r.error)?.message}` };
   const rows = (a.data ?? []) as (AgentRow & RosterRow)[];
-  const agents = Object.fromEntries(rows.map((x) => [x.id, { id: x.id, name: x.name, model: x.model, enabled: x.enabled, daily_budget_usd: Number(x.daily_budget_usd) } as AgentRow]));
+  const agents = Object.fromEntries(rows.map((x) => [x.id, { id: x.id, name: x.name, model: x.model, enabled: x.enabled, daily_budget_usd: Number(x.daily_budget_usd), stage: x.stage ?? null } as AgentRow]));
   const all = (r.data ?? []).map(toRun);
   // a Preview is not a run of the agent: it stays out of the floor, the run log
   // and Replay, but its cost counts toward today's spend, the same as withRun's budget check
@@ -610,9 +612,11 @@ export async function getChains(r: Roster, tz: string, versions = false): Promis
   const chart = r.chart;
   const deptOf: Record<string, string | null> = Object.fromEntries(r.palette.ids.map((id) => [id, chart ? seatOf(chart, id)?.departmentId ?? null : null]));
   const where = new Map<string, string>();
+  const retired = new Set<string>();
   if (health().supabase) {
-    const { data } = await db().from("agents").select("id, runs_on");
-    for (const a of data ?? []) where.set(a.id as string, (a.runs_on as string | null) ?? "operator");
+    // stage comes with hire, train and retire (slice 1's migration); the older shape until then
+    const { data } = await db().from("agents").select("id, runs_on, stage").then((x) => (x.error ? db().from("agents").select("id, runs_on") : x));
+    for (const a of (data ?? []) as { id: string; runs_on: string | null; stage?: string | null }[]) { where.set(a.id, a.runs_on ?? "operator"); if (a.stage === "retired") retired.add(a.id); }
   }
   const palette: ChainAgent[] = r.palette.ids.map((id) => {
     const a = r.byId[id];
@@ -621,7 +625,7 @@ export async function getChains(r: Roster, tz: string, versions = false): Promis
       id, name: a?.name ?? id, role: a?.role ?? "", job: a?.job ?? "", hue: a?.hue ?? "#999",
       enabled: !!r.agents[id]?.enabled, buttonOnly: r.palette.manualOnly.has(id), dept: deptOf[id],
       claude: where.get(id) === "claude", model: MODEL_LIST.find((m) => m.id === model)?.label ?? model ?? null,
-      metrics: METRICS[id] ?? [], perRun: a?.perRun ?? null, estimated: a?.costBasis === "estimate",
+      metrics: METRICS[id] ?? [], perRun: a?.perRun ?? null, estimated: a?.costBasis === "estimate", retired: retired.has(id),
     };
   });
   // Ask a model steps (chains slice 2): the models and whether each can run here, and who pays for a chain's steps

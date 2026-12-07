@@ -15,8 +15,8 @@ import { discardLesson, editMemory, forgetMemory, keepLesson } from "@/core/memo
 import { saveReaction } from "@/core/reactions";
 import { applyApproved, cancelScheduled, decide, decideWithTrust, loadCaps, retry } from "@/core/gateway";
 import { acceptOffer, declineOffer, demote, levelOf, setLevel } from "@/core/trust";
-import { backToTraining, moveStage, stageOf, startTraining, trainingOf } from "@/core/lifecycle";
-import { planMove } from "@/core/lifecycle-rules";
+import { backToTraining, moveStage, rehireNow, retireFacts, retireNow, stageOf, startTraining, trainingOf } from "@/core/lifecycle";
+import { planMove, retireLines } from "@/core/lifecycle-rules";
 import { LEVEL_WORDS, USE_WORDS, isOwnerUse, isRejectKind, type OwnerUse } from "@/core/trust-rules";
 import { planUse } from "@/core/tool-use-rules";
 import { rowDefs } from "./connection-page";
@@ -155,6 +155,7 @@ export async function setEnabled(agentId: string, on: boolean): Promise<ActionRe
   const who = await crewAgent(agentId);
   if (!who) return { ok: false, text: "Unknown agent." };
   if (on && !controlsOn()) return { ok: false, text: CONTROLS_OFF };
+  if (on && (await stageOf(agentId))?.stage === "retired") return { ok: false, text: `${who.name} is retired. Rehire it first.` };
   if (on) {
     // only with an approved playbook (card 188): no path puts an agent on duty without one; an agent that
     // runs in Claude has no playbook, so it needs its routine connected instead (live events slice 2)
@@ -224,6 +225,48 @@ export async function sendBackToTraining(agentId: string): Promise<ActionResult>
     await audit(me, "send_back_to_training", agentId);
     revalidatePath("/", "layout");
     return { ok: true, text: `${who.name} is back in training. Every action asks you first, and each run asks for a rating.` };
+  } catch (e) { return fail(e); }
+}
+
+/** What retiring would do, read fresh when the owner opens the confirm (slice 2): the lines it lists, with real names. */
+export async function retirePreview(agentId: string): Promise<ActionResult & { lines?: { head: string; sub: string }[] }> {
+  const { no } = await asRole("owner"); if (no) return no;
+  const who = await crewAgent(agentId);
+  if (!who) return { ok: false, text: "Unknown agent." };
+  try {
+    const st = await stageOf(agentId);
+    const plan = planMove("retire", st?.stage ?? null, 0, who.name);
+    if ("problem" in plan) return { ok: false, text: plan.problem };
+    return { ok: true, text: `Retire ${who.name}?`, lines: retireLines(await retireFacts(agentId)) };
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * Retire (owner only, after the confirm): off duty, seat open, its chains off, its waiting drafts dropped, Allow back to
+ * Ask me; nothing deleted (core/lifecycle.ts retireNow, which writes the audit row the Retired list reads).
+ */
+export async function retireAgent(agentId: string, why: string, confirmed = false): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  const who = await crewAgent(agentId);
+  if (!who) return { ok: false, text: "Unknown agent." };
+  if (!confirmed) return { ok: false, text: `Confirm first: ${who.name} goes off duty, its seat opens, and the chains it runs in turn off.` };
+  try {
+    const text = await retireNow(agentId, why, me.email);
+    revalidatePath("/", "layout");
+    return { ok: true, text };
+  } catch (e) { return fail(e); }
+}
+
+/** Rehire (owner only): back to New hire and still off duty; a try and Put on duty start its training again. */
+export async function rehireAgent(agentId: string): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  const who = await crewAgent(agentId);
+  if (!who) return { ok: false, text: "Unknown agent." };
+  try {
+    const text = await rehireNow(agentId);
+    await audit(me, "rehire_agent", agentId);
+    revalidatePath("/", "layout");
+    return { ok: true, text };
   } catch (e) { return fail(e); }
 }
 

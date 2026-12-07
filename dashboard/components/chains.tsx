@@ -26,6 +26,8 @@ export interface ChainAgent {
   metrics: { key: string; label: string }[];
   /** Average cost of its last real runs; null before any. */
   perRun: number | null; estimated: boolean;
+  /** Retired (hire, train and retire slice 2): kept so a chain that named it still reads, never offered for a step. */
+  retired?: boolean;
 }
 /** A model an Ask a model step can pick (integrations/models.ts), and whether it can run here (its key is saved). */
 export interface ChainModel { id: string; label: string; ready: boolean; in: number; out: number }
@@ -107,7 +109,7 @@ export function ChainsBoard({ d, scope, place, pick, startWith, newAgentHref, ac
   const tool = (id: string) => d.approvalTools.find((t) => t.id === id)?.label ?? id;
 
   const fresh = (agent: string | undefined): Chain | null => {
-    const first = (agent && byId[agent]) ? agent : (d.palette.find((a) => !a.buttonOnly && (scope === "all" || a.dept === scope.dept)) ?? d.palette.find((a) => !a.buttonOnly))?.id;
+    const first = (agent && byId[agent]) ? agent : (d.palette.find((a) => !a.buttonOnly && !a.retired && (scope === "all" || a.dept === scope.dept)) ?? d.palette.find((a) => !a.buttonOnly && !a.retired))?.id;
     if (!first) return null;
     const owner: Owner | null = agent && byId[agent] ? { agent } : scope === "all" ? null : { dept: scope.dept };
     return newChain(d.flow, owner, first, agent && byId[agent] ? `${byId[agent].name}’s chain` : "New chain");
@@ -189,7 +191,7 @@ export function ChainsBoard({ d, scope, place, pick, startWith, newAgentHref, ac
 
   const picker = (k: number) => {
     if (!draft) return null;
-    const free = d.palette.filter((a) => !draft.steps.some((s) => s.agent === a.id) && (!a.buttonOnly || draft.start.type === "button"));
+    const free = d.palette.filter((a) => !a.retired && !draft.steps.some((s) => s.agent === a.id) && (!a.buttonOnly || draft.start.type === "button"));
     const mine = scope === "all" ? free : [...free.filter((a) => a.dept === scope.dept), ...free.filter((a) => a.dept !== scope.dept)];
     return (
       <div className="ch-pick" role="menu" aria-label="Add a step">
@@ -462,7 +464,7 @@ export function ChainsBoard({ d, scope, place, pick, startWith, newAgentHref, ac
                       <div className="ch-opts">
                         <label className="ch-row"><span>Agent</span>
                           <select value={st.agent} onChange={(e) => setStep(k, { ...st, agent: e.target.value, check: undefined } as Step)}>
-                            {d.palette.filter((p) => p.id === st.agent || !draft.steps.some((s) => s.agent === p.id)).map((p) => <option key={p.id} value={p.id}>{p.name}, {p.role}{p.enabled ? "" : " (off duty)"}{p.buttonOnly ? " · by hand only" : ""}</option>)}
+                            {d.palette.filter((p) => p.id === st.agent || (!p.retired && !draft.steps.some((s) => s.agent === p.id))).map((p) => <option key={p.id} value={p.id}>{p.name}, {p.role}{p.retired ? " (retired)" : p.enabled ? "" : " (off duty)"}{p.buttonOnly ? " · by hand only" : ""}</option>)}
                           </select>
                         </label>
                         {shared}

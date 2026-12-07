@@ -3488,6 +3488,40 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
 .lf-v.failed { color: var(--red-ink); }
 .lf-lock { font-size: 12.5px; color: var(--ink2); border-top: 1px solid var(--bd); padding-top: 10px; }
 .lf-lock .lnk { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--acc-ink); cursor: pointer; }
+/* Hire, train and retire slice 2: the Retire confirm (a dialog, a bottom sheet on a phone), a retired agent's bar, the Retired list */
+.lf-scrim { position: fixed; inset: 0; z-index: 80; background: rgba(17, 17, 20, .35); display: grid; place-items: center; padding: 16px; }
+.lf-rt { width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; box-sizing: border-box; background: var(--card); color: var(--ink); border-radius: 24px; padding: 22px 24px; box-shadow: 0 30px 80px rgba(17, 17, 26, .25); display: flex; flex-direction: column; gap: 14px; animation: dpPop .2s both; }
+.lf-rt .grab { display: none; }
+.lf-rt h2 { margin: 0; font-size: 20px; }
+.lf-rt .lede { font-size: 14px; color: var(--ink2); }
+.lf-rt ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.lf-rt li { display: flex; gap: 10px; font-size: 14px; }
+.lf-rt li b { flex: none; width: 150px; }
+.lf-rt li span { flex: 1; color: var(--ink2); min-width: 0; }
+.lf-rt label { font-size: 13px; font-weight: 700; }
+.lf-rt input { font: inherit; height: 42px; border-radius: 12px; border: 1px solid var(--bd); background: var(--card); color: var(--ink); padding: 0 12px; font-size: 14px; }
+.lf-rt .btns { display: flex; justify-content: flex-end; gap: 8px; }
+.lf-rt .ghost, .lf-rt .red, .lf-retired .ghost, .lf-ret .ghost { height: 40px; padding: 0 18px; border-radius: 999px; font: inherit; font-weight: 600; font-size: 13.5px; cursor: pointer; }
+.lf-rt .ghost, .lf-retired .ghost, .lf-ret .ghost { border: 1px solid var(--bd); background: var(--card); color: var(--ink); }
+.lf-rt .red { border: 0; background: var(--red-ink); color: #fff; font-weight: 700; }
+.lf-rt button:disabled, .lf-retired button:disabled, .lf-ret button:disabled { opacity: .5; cursor: default; }
+.lf-err { font-size: 13.5px; color: var(--red-ink); }
+.lf-retired { background: var(--card); border-radius: 22px; padding: 16px 18px; box-shadow: var(--sh); display: flex; align-items: center; gap: 16px; }
+.lf-retired .w { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lf-retired .w b { font-size: 15px; }
+.lf-retired .w span { font-size: 13.5px; color: var(--ink2); }
+.lf-ret { display: flex; flex-direction: column; margin-top: 4px; }
+.lf-ret .tg { font: inherit; display: flex; align-items: center; gap: 10px; text-align: left; border: 0; background: none; padding: 14px 6px 6px; border-top: 1px solid var(--bd); cursor: pointer; font-size: 14px; font-weight: 700; color: var(--ink2); min-height: 44px; }
+.lf-ret .tg .s { font-weight: 500; font-size: 12.5px; }
+.lf-ret .tg .sp { flex: 1; }
+.lf-ret .tg .w { font-size: 13px; }
+.lf-ret .row { display: flex; align-items: center; gap: 12px; padding: 10px 6px; }
+.lf-ret .av { flex: none; width: 32px; height: 32px; border-radius: 10px; background: var(--soft); color: var(--mut); display: grid; place-items: center; font-weight: 700; }
+.lf-ret .t { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.lf-ret .t a { color: var(--ink2); text-decoration: none; }
+.lf-ret .t b { font-size: 13.5px; }
+.lf-ret .t span { font-size: 12.5px; color: var(--mut); }
+.lf-ret .ghost { height: 36px; padding: 0 14px; font-size: 13px; }
 @media (max-width: 720px) {
   .lf-strip { display: none; }
   .lf-train { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; border-radius: 18px; }
@@ -3500,4 +3534,17 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
   .lf-three { grid-template-columns: 1fr; }
   .lf-rate .row > b { flex: 1 1 100%; }
   .lf-rate .solid, .lf-rate .ghost { flex: 1; height: 46px; }
+  .lf-scrim { place-items: end stretch; padding: 0; }
+  .lf-rt { width: 100%; max-height: 92dvh; border-radius: 26px 26px 0 0; padding: 20px 20px calc(28px + env(safe-area-inset-bottom)); gap: 12px; box-shadow: 0 -20px 60px rgba(17, 17, 26, .2); }
+  .lf-rt .grab { display: block; align-self: center; width: 40px; height: 5px; border-radius: 5px; background: var(--dots); }
+  .lf-rt .lede, .lf-rt li { font-size: 13.5px; }
+  .lf-rt li { display: block; }
+  .lf-rt li b { width: auto; }
+  .lf-rt li b::after { content: ". "; }
+  .lf-rt input { height: 46px; }
+  .lf-rt .btns { flex-direction: column-reverse; gap: 8px; }
+  .lf-rt .red { height: 48px; font-size: 15px; }
+  .lf-rt .ghost { height: 44px; font-size: 14px; }
+  .lf-retired { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; border-radius: 18px; }
+  .lf-retired .ghost { height: 44px; }
 }

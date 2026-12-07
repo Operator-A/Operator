@@ -3,13 +3,14 @@ import "server-only";
 // `propose` report tool); the owner decides each one. Nothing a proposal says happens until their tap, and
 // then only through the app's own paths: a hire is created off duty with no actions (like New
 // agent), a tool grant becomes a draft version that still needs Try it and Go live, a new tool opens
-// Find a tool (use a connection, add a server, or ask for a connector), a retirement takes an agent off duty and opens its seat. Every check runs again
+// Find a tool (use a connection, add a server, or ask for a connector), a retirement retires the agent like the owner's own tap (core/lifecycle.ts retireNow). Every check runs again
 // at the tap, against the chart and the tool list as they are then.
 import { orgDate } from "@/core/tz";
 import { db } from "@/core/db";
 import { createBuiltAgent, draftOf, listSpecVersions, readSpec, saveSpecVersion } from "@/core/agent-spec";
 import { teach } from "@/core/memory";
-import { addSeat, agentNames, below, headOf, liveAgentIds, loadOrg, placeAgent, placedWords, planPlacement, removeSeat, seatOf, seatTitleFor, setHolder, unseat, type Org, type Seat } from "@/core/org";
+import { retireNow } from "@/core/lifecycle";
+import { addSeat, agentNames, below, headOf, liveAgentIds, loadOrg, placeAgent, placedWords, planPlacement, removeSeat, seatOf, seatTitleFor, setHolder, type Org, type Seat } from "@/core/org";
 import { TOOLS } from "@/core/tools/catalog";
 import { createGoal, editGoal, getGoal, GOALS_MISSING, listGoals, ownMeasureDefs, setGoalState, type Goal } from "@/core/goals";
 import { MAX_GOALS_PER_DEPT, planGoal, type GoalInput } from "@/core/goal-rules";
@@ -398,11 +399,10 @@ export async function acceptProposal(id: string, opts: { grants?: readonly strin
     }
     // retire
     if (p.agentId) {
-      const { error } = await db().from("agents").update({ enabled: false }).eq("id", p.agentId);
-      if (error) throw new Error(error.message);
-      await unseat(p.agentId);
-      await close(id, "accepted", "Off duty, and its seat is open.", p.agentId);
-      return { text: "Off duty, and its seat is open. Its versions and runs stay.", href: `/agents/${p.agentId}` };
+      // the same retire as the owner's own tap (hire, train and retire slice 2): seat, chains, drafts and Allow included
+      const text = await retireNow(p.agentId, pr.from_agent ? "Its head proposed it" : "");
+      await close(id, "accepted", "Retired.", p.agentId);
+      return { text, href: `/agents/${p.agentId}` };
     }
     const s = org.seats.find((x) => x.id === p.seatId);
     if (!s) throw new Error("That seat isn't on the chart any more.");
@@ -476,7 +476,7 @@ export async function proposalChecks(pr: Proposal, org: Org): Promise<Check[]> {
       const s = seatOf(org, p.agentId);
       return [
         { ok: !!s && s.parentId != null, text: s ? `${p.agent} sits in ${s.title}` : `${p.agent} isn’t on the chart` },
-        { ok: true, text: "Off duty, not deleted: its versions and runs stay, and you can turn it back on" },
+        { ok: true, text: "Retired, not deleted: off duty, its seat opens, chains it runs turn off, its waiting drafts are dropped; you can rehire it" },
       ];
     }
     const s = org.seats.find((x) => x.id === p.seatId);

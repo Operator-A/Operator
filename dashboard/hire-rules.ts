@@ -98,8 +98,13 @@ export function hireStage(t: { clean: boolean; status: string } | null): HireSta
   return t.clean ? "clean" : "failed";
 }
 
-/** An agent that gets a card: seated in the department, off duty, never put on duty (no approved routine), with a saved version. */
-export const newAgent = (a: { enabled: boolean; approvedRoutine: boolean; hasSpec: boolean }): boolean => !a.enabled && !a.approvedRoutine && a.hasSpec;
+/**
+ * An agent that gets a card: seated in the department, a New hire (hire, train and retire slice 2: its stage, so a rehired
+ * agent gets one again and a retired one never does), no approved routine, with a saved version. Before the stage
+ * migration (stage null): off duty instead of New hire.
+ */
+export const newAgent = (a: { stage: string | null; enabled: boolean; approvedRoutine: boolean; hasSpec: boolean }): boolean =>
+  (a.stage === null ? !a.enabled : a.stage === "new" && !a.enabled) && !a.approvedRoutine && a.hasSpec;
 
 /** The grants a Hire tap may carry: only actions the hire suggested and code lets an approver give. */
 export const allowedGrants = (asked: readonly string[], suggested: readonly string[], granted: (id: string) => boolean): string[] =>

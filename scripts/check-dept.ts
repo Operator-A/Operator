@@ -213,7 +213,10 @@ assert.equal(hireStage({ clean: true, status: "ok" }), "clean"); assert.equal(hi
 assert.equal(hireStage({ clean: false, status: "ok" }), "failed");
 assert.ok(!/routine/i.test(NOTHING_READ) && !/routine/i.test(nothingReadNext("Ada")));
 assert.match(nothingReadNext("Ada"), /Try again/); assert.match(nothingReadNext("Ada"), /Change something/);
-assert.ok(newAgent({ enabled: false, approvedRoutine: false, hasSpec: true }) && !newAgent({ enabled: true, approvedRoutine: false, hasSpec: true }) && !newAgent({ enabled: false, approvedRoutine: true, hasSpec: true }), "a card stays only until the agent has been put on duty");
+assert.ok(newAgent({ stage: null, enabled: false, approvedRoutine: false, hasSpec: true }) && !newAgent({ stage: null, enabled: true, approvedRoutine: false, hasSpec: true }) && !newAgent({ stage: null, enabled: false, approvedRoutine: true, hasSpec: true }), "a card stays only until the agent has been put on duty");
+// hire, train and retire slice 2: a New hire gets a card (a rehired one again); in training, on its own or retired, never
+assert.ok(newAgent({ stage: "new", enabled: false, approvedRoutine: false, hasSpec: true }), "a new hire gets a card");
+for (const st of ["training", "own", "retired"]) assert.ok(!newAgent({ stage: st, enabled: false, approvedRoutine: false, hasSpec: true }), `no card for an agent ${st}`);
 assert.ok(tryInFeed("preview", "ivy", new Set(["ivy"])) && !tryInFeed("preview", "quinn", new Set(["ivy"])) && !inFeed("preview"), "only a new agent's first try posts in the chat");
 assert.equal(runTitle("preview"), "First try");
 // an agent that runs in Claude (decided 2026-11-24): no try and no cost a run on its card; connect the routine, then on duty

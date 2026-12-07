@@ -6,8 +6,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  TRAINING_RUNS, allowLocked, allowLockedWhy, breachStage, finished, onDutyStage, planMove, readStage, stepLines, streak, turnedDownOf, verdictsOf,
+  RETIRE_WHY_MAX, TRAINING_RUNS, allowLocked, allowLockedWhy, breachStage, chainsOff, chainsUsing, finished, onDutyStage, planMove, readStage, retiredLine,
+  retiredRows, retireLines, retireWhy, stepLines, streak, turnedDownOf, verdictsOf, type RetireFacts,
 } from "../core/lifecycle-rules";
+import type { Chain } from "../core/flow-rules";
 import { planUse } from "../core/tool-use-rules";
 
 const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -85,6 +87,47 @@ assert.deepEqual(planMove("back", "own", 0, "Sam"), { to: "training" });
 assert.ok("problem" in planMove("back", "training", 0, "Sam"));
 assert.match((planMove("graduate", null, 5, "Sam") as { problem: string }).problem, /20270130090000_agent_stage\.sql/);
 assert.ok("problem" in planMove("skip", "retired", 0, "Sam"));
+
+// slice 2: retire from any stage but Retired; rehire only from Retired, back to New hire (still off duty)
+for (const st of ["new", "training", "own"] as const) assert.deepEqual(planMove("retire", st, 0, "Ada"), { to: "retired" }, `retire from ${st}`);
+assert.match((planMove("retire", "retired", 0, "Ada") as { problem: string }).problem, /already retired/);
+assert.deepEqual(planMove("rehire", "retired", 0, "Ada"), { to: "new" });
+for (const st of ["new", "training", "own"] as const) assert.ok("problem" in planMove("rehire", st, 0, "Ada"), `no rehire from ${st}`);
+for (const m of ["graduate", "skip", "back"] as const) assert.ok("problem" in planMove(m, "retired", 5, "Ada"), `no ${m} while retired`);
+assert.ok("problem" in planMove("retire", null, 0, "Ada"), "nothing moves before the migration");
+
+// the reason: one line, at most RETIRE_WHY_MAX, only text
+assert.equal(retireWhy("  Wholesale  is on hold\n until spring. "), "Wholesale is on hold until spring.");
+assert.equal(retireWhy("x".repeat(500)).length, RETIRE_WHY_MAX);
+assert.equal(retireWhy(42), "");
+
+// chains it runs in turn off (decided 2026-12-07); chains already off, or without it, stay as they are
+const ch = (key: string, on: boolean, agents: string[]): Chain => ({ key, name: key, on, start: { type: "button" }, steps: agents.map((agent) => ({ agent })) });
+const flow = [ch("monday", true, ["ada", "rico"]), ch("off", false, ["ada"]), ch("other", true, ["rico"]), { ...ch("ask", true, []), steps: [{ ask: { model: "m", prompt: "p", maxUsd: 0.1 } }] } as Chain];
+assert.deepEqual(chainsUsing(flow, "ada").map((c) => c.key), ["monday"], "only chains that are on and have its step");
+const after = chainsOff(flow, ["monday"]);
+assert.deepEqual(after.map((c) => [c.key, c.on]), [["monday", false], ["off", false], ["other", true], ["ask", true]]);
+assert.equal(after[0].steps.length, 2, "the step is kept, not skipped: the chain is off instead");
+
+// the confirm's lines, in the mockup's order, with real names; empty parts left out
+const facts: RetireFacts = { name: "Ada", seat: { title: "Lead finder", dept: "Marketing", boss: "Rico" }, chains: ["Monday leads"], drafts: ["First note to a cafe", "First note to a market"], allow: 1, onDuty: true };
+assert.deepEqual(retireLines(facts).map((l) => l.head), ["Goes off duty", "Its seat opens", "1 chain turns off", "2 drafts are dropped", "Allow goes back", "Kept"]);
+assert.equal(retireLines(facts)[1].sub, "Lead finder, under Rico in Marketing.");
+assert.equal(retireLines(facts)[4].sub, "Its one action on Allow returns to Ask me.");
+const bare = retireLines({ ...facts, seat: null, chains: [], drafts: [], allow: 0, onDuty: false });
+assert.deepEqual(bare.map((l) => l.head), ["Stays off duty", "Kept"]);
+assert.match(retireLines({ ...facts, drafts: ["a", "b", "c", "d", "e"] })[3].sub, /a, b, c and 2 more/);
+
+// the Retired list: newest retirement per agent, only agents still retired, the reason cleaned
+const rows = [
+  { target: "hal", at: "2027-01-04T10:00:00Z", detail: { dept: "d", why: "Season is over" } },
+  { target: "rae", at: "2026-11-20T10:00:00Z", detail: { dept: "d", why: null } },
+  { target: "hal", at: "2026-10-01T10:00:00Z", detail: { dept: "d", why: "older" } },
+  { target: "back", at: "2026-10-01T10:00:00Z", detail: { dept: "d" } },
+];
+assert.deepEqual(retiredRows(rows, new Set(["hal", "rae"])), [{ id: "hal", at: "2027-01-04T10:00:00Z", why: "Season is over" }, { id: "rae", at: "2026-11-20T10:00:00Z", why: "" }], "a rehired agent drops off the list");
+assert.equal(retiredLine("Jan 4", "Season is over"), "Retired Jan 4 · “Season is over”");
+assert.equal(retiredLine("Nov 20", ""), "Retired Nov 20");
 assert.match(stepLines("training", 2, "Dec 3").training, /2 of 5/);
 assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
 
@@ -133,6 +176,39 @@ assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
   assert.match(page, /graduate: me\.role === "owner" \? graduateAgent/);
   assert.match(page, /skip: me\.role === "owner" \? skipTraining/);
   assert.match(page, /rate: atLeast\(me\.role, "approver"\) \? react/);
+  // slice 2: retire and rehire are the owner's; retire does everything it lists, through the gateway's own demote
+  assert.match(fn("retireAgent"), /asRole\("owner"\)/, "only the owner retires");
+  assert.match(fn("retireAgent"), /if \(!confirmed\)/, "retire asks for a confirm");
+  assert.match(fn("retirePreview"), /asRole\("owner"\)/);
+  assert.match(fn("rehireAgent"), /asRole\("owner"\)/, "only the owner rehires");
+  assert.match(fn("rehireAgent"), /audit\(me, "rehire_agent"/);
+  assert.match(fn("setEnabled"), /stage === "retired"\) return/, "a retired agent can't go on duty: rehire first");
+  const retire = life.slice(life.indexOf("export async function retireNow"), life.indexOf("export async function rehireNow"));
+  assert.match(retire, /update\(\{ enabled: false \}\)/, "off duty");
+  assert.match(retire, /moveStage\(agentId, st!\.stage, plan\.to\)/, "stage Retired, only from the stage it was read in");
+  assert.match(retire, /await unseat\(agentId\)/, "its seat opens");
+  assert.match(retire, /saveFlowVersion\(\{ chains: chainsOff\(/, "its chains turn off in a new flow version");
+  assert.match(retire, /status: "expired"[^)]*reject_reason: "retired"[\s\S]*\.eq\("status", "pending"\)/, "its waiting drafts expire as retired");
+  assert.match(retire, /dropAllows\(/, "Allow goes back to Ask me");
+  assert.match(retire, /audit\(\{ email: by \}, "retire_agent", agentId, \{\s*dept:/, "the audit row names its department for the Retired list");
+  assert.ok(!/\.delete\(/.test(life), "nothing is deleted");
+  assert.match(life, /async function dropAllows[\s\S]*demote\(/);
+  const rehire = life.slice(life.indexOf("export async function rehireNow"), life.indexOf("export async function retiredIn"));
+  assert.match(rehire, /moveStage\(agentId, "retired", plan\.to\)/, "rehire: back to New hire");
+  assert.ok(!/enabled: true/.test(rehire), "rehire leaves it off duty");
+  // a head's retire proposal goes through the same retire; the old off-duty-only branch is gone
+  const props = src("core/proposals.ts");
+  assert.match(props, /await retireNow\(p\.agentId/);
+  assert.ok(!/Off duty, not deleted/.test(props), "the old line is gone");
+  assert.match(src("dashboard/proposalActions.ts"), /withActor\(me\.email, \(\) => acceptProposal\(id\)\)/, "the retire row names who said yes");
+  // a retired agent never runs, not even a Preview; it is never offered for a chain step, a seat or After another agent
+  assert.match(src("core/runs.ts"), /if \(agent\.stage === "retired"\) return "Agent is retired\."/);
+  assert.match(src("dashboard/components/chains.tsx"), /const free = d\.palette\.filter\(\(a\) => !a\.retired/);
+  assert.match(src("dashboard/org.ts"), /f\.crew\.filter\(\(a\) => f\.agents\[a\.id\]\?\.stage !== "retired"\)/);
+  assert.match(src("dashboard/agentPage.ts"), /follow: roster\.crew\.filter\(\(x\) => x\.id !== id && roster\.agents\[x\.id\]\?\.stage !== "retired"\)/);
+  assert.match(page, /retire: me\.role === "owner" \? retireAgent/);
+  assert.match(page, /rehire: me\.role === "owner" \? rehireAgent/);
+  assert.match(src("app/(room)/dept/[id]/page.tsx"), /<RetiredList [\s\S]{0,300}?rehire=\{owner \? rehireAgent : null\}/, "the Retired list's Rehire is the owner's");
   const ui = src("dashboard/components/agentLife.tsx");
   assert.ok(!/router\.refresh\(\)/.test(ui + src("dashboard/components/agentPage.tsx")), "no router.refresh after actions");
 }

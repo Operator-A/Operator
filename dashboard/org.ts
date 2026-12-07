@@ -64,9 +64,9 @@ export interface OrgView {
 
 const OFF_LOOK: Look = { label: "Off duty", dot: "var(--mut)", bg: "var(--soft)", fg: "var(--ink2)" };
 
-/** Every agent the chart knows: each agent with a live version (dashboard/roster.ts). */
+/** Every agent the chart knows: each agent with a live version (dashboard/roster.ts), except retired ones (they hold no seat). */
 function agentsOf(f: Floor): SeatAgent[] {
-  return f.crew.map((a): SeatAgent => {
+  return f.crew.filter((a) => f.agents[a.id]?.stage !== "retired").map((a): SeatAgent => {
     const st = stateOf(a, f.agents[a.id], f.runs, f.spentToday[a.id] ?? 0);
     const last = f.runs.find((r) => r.agent_id === a.id && r.status !== "skipped");
     return { id: a.id, name: a.name, role: a.role, href: `/agents/${a.id}`, icon: a.icon, hue: a.hue ?? null, look: stateLook(st, f.org.on), last: last ? `Last ran ${when(last.started_at, f.tz)}` : "Never run",
