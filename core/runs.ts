@@ -47,11 +47,16 @@ export interface RunChain { chainId: string; key: string; step: number; parent?:
  * Chief of Staff before the business has departments, or the first run of the agent the founder picked (setupRunBlock).
  * A brand interview message (trigger "interview", only ever the company seat agent, core/brand-interview.ts) may run
  * while that agent is off duty, like a Preview: a new business's chief of staff starts off duty (brand book onboarding
- * slice 1, decided 2026-12-03). It still needs budget and stays under the interview's own cap.
+ * slice 1, decided 2026-12-03). It still needs budget and stays under the interview's own cap. A retired agent never
+ * runs (hire, train and retire slice 2).
  */
 async function blockedReason(agentId: string, trigger: string, billing: Billing) {
-  const { data: agent } = await db().from("agents").select("enabled, daily_budget_usd").eq("id", agentId).single();
+  // stage comes with hire, train and retire (slice 1's migration); the older shape until it is applied
+  const { data: agent } = await db().from("agents").select("enabled, daily_budget_usd, stage").eq("id", agentId).single()
+    .then((x) => (x.error ? db().from("agents").select("enabled, daily_budget_usd").eq("id", agentId).single() : x)) as { data: { enabled: boolean; daily_budget_usd: number; stage?: string | null } | null };
   if (!agent) return "Agent is not in the agents table.";
+  // a retired agent never runs, not even a Preview or an interview message (docs/lifecycle.md, slice 2); Rehire first
+  if (agent.stage === "retired") return "Agent is retired.";
   if (trigger === "setup") {
     const [depts, row] = await Promise.all([db().from("departments").select("id", { count: "exact", head: true }), db().from("policies").select("value_json").eq("key", "setup").maybeSingle()]);
     if (depts.error || row.error) return `Couldn’t check setup: ${(depts.error ?? row.error)!.message.slice(0, 100)}`;

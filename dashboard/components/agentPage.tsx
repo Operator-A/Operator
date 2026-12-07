@@ -5,7 +5,7 @@
 // change goes through the server actions the agent sheet used, with their checks: a new job, reads, can do, model
 // or where it saves its result makes a draft version, shown in the banner at the top until a clean try and Go live.
 import Link from "next/link";
-import { useEffect, useOptimistic, useState, useTransition } from "react";
+import { useCallback, useEffect, useOptimistic, useState, useTransition } from "react";
 import type { AgentPageData } from "@/dashboard/agentPage";
 import { clock, dayLabel, initialsOf, runFoot, runState, runTitle, type FeedRun } from "@/dashboard/dept-feed";
 import { daysOf, type AgentTime } from "@/core/flow-rules";
@@ -18,7 +18,7 @@ import { RoutineFields, RunsOnPicker } from "./runsOn";
 import { ChipMark, Mark } from "./mark";
 import { CodeWork } from "./codeWork";
 import { AgentScoreboard, ScoreTiles } from "./agentScoreboard";
-import { FinishedCard, RateBox, StageStrip, TrainingCard, VERDICT_WORDS } from "./agentLife";
+import { FinishedCard, RateBox, RetireDialog, RetiredBar, StageStrip, TrainingCard, VERDICT_WORDS } from "./agentLife";
 import { allowLocked } from "@/core/lifecycle-rules";
 import type { ScoreInput } from "@/core/scoreboard-rules";
 
@@ -61,6 +61,10 @@ export interface AgentActions {
   skip: ((confirmed: boolean) => Promise<Result>) | null;
   /** Send back to training: an approver may (it only restricts). Null for a viewer. */
   back: (() => Promise<Result>) | null;
+  /** Retire (slice 2): what it would do, then the retire itself after the confirm; and Rehire. Owner only, null for anyone else. */
+  retirePreview: (() => Promise<Result & { lines?: { head: string; sub: string }[] }>) | null;
+  retire: ((why: string, confirmed: boolean) => Promise<Result>) | null;
+  rehire: (() => Promise<Result>) | null;
 }
 
 const DAY_KEYS = [1, 2, 3, 4, 5, 6, 0];
@@ -317,6 +321,10 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   const rateRun = act.rate ? (runId: string) => (verdict: "good" | "not", text: string) => go(() => act.rate!(runId, null, verdict, text), "rate") : null;
   const skipNow = () => { if (!act.skip) return; go(async () => { const r = await act.skip!(false); if (asksConfirm(r) && window.confirm(r.text)) return act.skip!(true); return r; }, "skip"); };
   const verdictOf = (id: string) => d.life?.stage === "training" ? d.life.verdicts[id] ?? null : null;
+  // retire and rehire (slice 2): the confirm reads what changes when it opens
+  const [retiring, setRetiring] = useState(false);
+  const retirePreview = act.retirePreview;
+  const preview = useCallback(() => retirePreview ? retirePreview() : Promise.resolve({ ok: false, text: "Only an owner can retire an agent." }), [retirePreview]);
 
   const readsOn = d.reads.filter((r) => d.spec?.tools.includes(r.id));
   const canOn = d.can.filter((c) => d.spec?.tools.includes(c.id));
@@ -346,6 +354,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
         {d.versions.length > 1 && <button type="button" role="menuitem" onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; setVersions(true); setHow(true); }}>Earlier versions</button>}
         {d.life?.stage === "training" && act.skip && <button type="button" role="menuitem" onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; skipNow(); }}>Skip training</button>}
         {d.life?.stage === "own" && act.back && <button type="button" role="menuitem" onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; go(act.back!, "back"); }}>Send back to training</button>}
+        {!d.retired && act.retire && <button type="button" role="menuitem" onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; setRetiring(true); }}>Retire {d.name}…</button>}
         <Link role="menuitem" href="/activity">Every run, on Activity</Link>
       </div>
     </details>
@@ -406,7 +415,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
             {summary ? <p>{summary}</p> : act.summary && d.spec && <p className="apg-nosum">No summary yet. <button type="button" className="lnk" onClick={() => change("job")}>Say what it does in one line</button></p>}
           </div>
           <div className="apg-acts">
-            <button type="button" className="apg-duty" aria-pressed={st} aria-label={st ? "On duty" : "Off duty"} disabled={busy} onClick={duty}><i><b /></i><span>{st ? "On duty" : "Off duty"}</span></button>
+            <button type="button" className="apg-duty" aria-pressed={st} aria-label={st ? "On duty" : "Off duty"} disabled={busy || !!d.retired} title={d.retired ? "Retired: rehire it first" : undefined} onClick={duty}><i><b /></i><span>{st ? "On duty" : "Off duty"}</span></button>
             <button type="button" className="apg-run" disabled={busy || !controls} title={controls ? undefined : "Real runs are off on this OPERATOR"} onClick={runNow}>{runWord}</button>
             {more}
           </div>
@@ -418,6 +427,8 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
         </div>
       </section>
 
+      {d.retired && <RetiredBar name={d.name} since={d.retired.since} busy={busy && doing === "rehire"} rehire={act.rehire ? () => go(act.rehire!, "rehire") : null} />}
+      {retiring && act.retire && <RetireDialog name={d.name} preview={preview} retire={(why) => act.retire!(why, true)} onClose={() => setRetiring(false)} onDone={(r) => { setRetiring(false); say(r); }} />}
       {d.life && <StageStrip life={d.life} name={d.name} />}
       {d.life?.stage === "training" && (d.life.finished
         ? <FinishedCard name={d.name} owner={!!act.graduate} busy={busy && doing === "graduate"} onGo={() => act.graduate && go(act.graduate, "graduate")} />

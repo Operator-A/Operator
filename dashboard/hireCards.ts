@@ -22,14 +22,23 @@ const label = (id: string) => TOOLS[id]?.label ?? id;
 const readsOf = (tools: readonly string[]) => tools.filter((t) => TOOLS[t]?.kind === "read" || TOOLS[t]?.kind === "calculate").map(label);
 const costOf = (s: AgentSpec) => ({ model: s.model, effort: s.effort, tools: s.tools, maxSteps: s.limits.maxSteps, maxCostUsd: s.limits.maxCostUsd });
 
+/** Each agent's stage, or an empty map before the stage migration. */
+async function stagesOf(ids: string[]): Promise<Map<string, string | null>> {
+  const { data, error } = await db().from("agents").select("id, stage").in("id", ids);
+  return error ? new Map() : new Map((data ?? []).map((r) => [r.id as string, typeof r.stage === "string" ? r.stage : null]));
+}
+
 /** Agents seated in the department that were never put on duty: off duty, no approved routine. Their tries post in the chat. */
 export async function freshAgents(deptId: string, roster: Roster): Promise<Set<string>> {
   const seated = roster.chart ? deptAgentIds(roster.chart, deptId).filter((a) => roster.byId[a] && !roster.agents[a]?.enabled) : [];
   if (!seated.length) return new Set();
-  const { data, error } = await db().from("agent_playbooks").select("agent_id").eq("status", "approved").in("agent_id", seated);
+  const [{ data, error }, stages] = await Promise.all([
+    db().from("agent_playbooks").select("agent_id").eq("status", "approved").in("agent_id", seated),
+    stagesOf(seated),
+  ]);
   if (error) return new Set();
   const approved = new Set((data ?? []).map((b) => b.agent_id as string));
-  return new Set(seated.filter((a) => newAgent({ enabled: false, approvedRoutine: approved.has(a), hasSpec: true })));
+  return new Set(seated.filter((a) => newAgent({ stage: stages.get(a) ?? null, enabled: false, approvedRoutine: approved.has(a), hasSpec: true })));
 }
 
 /** The department's hire cards, oldest first, and the agents among them whose tries post in the chat. */
@@ -44,7 +53,7 @@ export async function deptHires(deptId: string, roster: Roster): Promise<{ cards
     seated.length ? db().from("agent_defs").select("agent_id, version, spec, created_by, created_at").eq("active", true).in("agent_id", seated) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     seated.length ? db().from("agent_playbooks").select("agent_id").eq("status", "approved").in("agent_id", seated) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     // agents that run in Claude (live events slice 2): no try here, their routine instead
-    seated.length ? db().from("agents").select("id, runs_on").in("id", seated) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
+    seated.length ? db().from("agents").select("id, runs_on, stage").in("id", seated).then((x) => (x.error ? db().from("agents").select("id, runs_on").in("id", seated) : x)) : Promise.resolve({ data: [] as Record<string, unknown>[] }),
     customMenuFor(), builderModelKeys(), billing(), shopifyAppGrant().catch(() => null),
   ]);
   const menu = builderMenu(roster.crew, undefined, custom, keys);
@@ -79,13 +88,14 @@ export async function deptHires(deptId: string, roster: Roster): Promise<{ cards
   const fresh = new Set<string>();
   const defRows = (defs.data ?? []) as { agent_id: string; version: number; spec: unknown; created_by: string | null; created_at: string }[];
   const inClaude = new Set(((where.data ?? []) as { id: string; runs_on?: string | null }[]).filter((a) => a.runs_on === "claude").map((a) => a.id));
+  const stageBy = new Map(((where.data ?? []) as { id: string; stage?: string | null }[]).map((a) => [a.id, typeof a.stage === "string" ? a.stage : null]));
   const [tries, routines] = await Promise.all([
     Promise.all(defRows.map((d) => (inClaude.has(d.agent_id) ? null : lastTry(d.agent_id, d.version).catch(() => null)))),
     Promise.all(defRows.map((d): Promise<LinkedCard | null> => (inClaude.has(d.agent_id) ? routineState(d.agent_id).then(linkedStep, () => linkedStep(null)).then((l) => ({ ...l, sheet: agentHref(d.agent_id) })) : Promise.resolve(null)))),
   ]);
   defRows.forEach((d, i) => {
     const a = roster.agents[d.agent_id];
-    if (!newAgent({ enabled: !!a?.enabled, approvedRoutine: approved.has(d.agent_id), hasSpec: true })) return;
+    if (!newAgent({ stage: stageBy.get(d.agent_id) ?? null, enabled: !!a?.enabled, approvedRoutine: approved.has(d.agent_id), hasSpec: true })) return;
     fresh.add(d.agent_id);
     const spec = readSpec(d.spec, d.agent_id).spec;
     const seat = seatOf(chart, d.agent_id);

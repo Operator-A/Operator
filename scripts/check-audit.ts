@@ -15,7 +15,7 @@ const AUDITED = [
   // caps, vendors, suppressions
   "setCap", "addVendor", "suppressEmail",
   // the builder and the flow
-  "saveSpec", "saveSummary", "setAgentNumber", "graduateAgent", "skipTraining", "sendBackToTraining", "setRowUse", "setAgentToolUse", "goBack", "setBuiltBudget", "goLive", "approvePlaybookNow", "saveChain", "deleteChain", "discardChainDraft", "rollBackFlow",
+  "saveSpec", "saveSummary", "setAgentNumber", "graduateAgent", "skipTraining", "sendBackToTraining", "rehireAgent", "setRowUse", "setAgentToolUse", "goBack", "setBuiltBudget", "goLive", "approvePlaybookNow", "saveChain", "deleteChain", "discardChainDraft", "rollBackFlow",
   // Connections
   "mcpDisconnect", "mcpSaveKey", "claudeSaveKey", "claudeRemoveKey", "claudeSetVia", "modelSaveKey", "modelRemoveKey", "hookSaveSecret", "hookRemove", "vaultReseal", "klaviyoPickList", "ga4PickProperty", "githubSetRepo", "setCodeWork", "metaSetTarget", "metaSetAccount", "customAdd", "customScopes", "customKey", "customToolOn", "customToolOff", "hostedToolUse", "customNumber", "customPause", "customRemove",
   // people and roles
@@ -57,6 +57,8 @@ const NOT_AUDITED: Record<string, string> = {
   previewChain: "dry runs only",
   applyWaiting: "applies approvals already audited",
   react: "feedback on a run, kept as a reaction",
+  retirePreview: "reads what retiring would do; changes nothing",
+  retireAgent: "core/lifecycle.ts retireNow writes its retire_agent row as the member (the Retired list reads it), for this tap and a retire proposal alike",
   editMemoryLine: "memory keeps its own timeline with the actor",
   forgetMemoryLine: "memory keeps its own timeline with the actor",
   keepLessonLine: "memory keeps its own timeline with the actor",

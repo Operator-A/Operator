@@ -17,6 +17,8 @@ import { liveKey, runOfPath, shouldRefresh } from "../dashboard/live-rules";
 // actions that change nothing the page shows: they answer with text only
 const READ_ONLY = new Set([
   "dashboard/actions.ts:dryRun", "dashboard/actions.ts:previewChain",
+  // what retiring would do, read for the confirm (hire, train and retire slice 2): changes nothing
+  "dashboard/actions.ts:retirePreview",
   "dashboard/connectionActions.ts:customScopes", "dashboard/authActions.ts:signIn",
   // the setup check card (card 281) keeps its own state: starting answers at once and the card polls the row
   "dashboard/setupCheckActions.ts:startSetupCheck", "dashboard/setupCheckActions.ts:setupCheckState", "dashboard/setupCheckActions.ts:fixFinding",
