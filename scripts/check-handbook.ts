@@ -745,6 +745,8 @@ console.log("check:handbook ok");
   assert.match(mig, /add column if not exists checked_at timestamptz/);
   assert.match(mig, /replace\(spec::text, '"brand_draft"', '"handbook_draft"'\)/);
   assert.match(read("core/agent-spec.ts"), /RENAMED_TOOLS[^\n]*= \{ brand_book: "handbook", brand_draft: "handbook_draft" \}/);
+  // a playbook approved before the renames names the old tool, and still runs (found 2026-12-07: two approved playbooks did)
+  assert.match(read("core/runner.ts"), /const tool = RENAMED_TOOLS\[ps\.tool\] \?\? ps\.tool;\n        const r = await runTool\(tool, ps\.input\);/, "a playbook step under an old name runs the renamed tool");
   // drafts never reach a run: the card reads kept rows only
   assert.match(store, /async function keptRows[\s\S]{0,400}\.eq\("state", "kept"\)/);
 }

@@ -44,7 +44,7 @@ Tests: `npm run check:scoreboard` (rules, time zones, wiring) and `npm run check
   cell, as on a phone, each row is its own small card, by a container query).
 - The words are the agent page's own (`boardRow` reuses `runNumberView`, `goalNumberView`, `costView`,
   `approvalsView`, `resultsView`), so a row and the tiles never disagree.
-- **Fast**: `dashboard/scoreboard.ts` reads every listed agent's runs (32 days; a next page of 1,000 only while a page
+- **Fast**: `core/scoreboard.ts` reads every listed agent's runs (32 days; a next page of 1,000 only while a page
   comes back full, at most 5,000, and past that each row's cost says "newest runs only"), numbers, decided approvals,
   ratings, applied actions and goals in one parallel round, one query per table, never one per agent. A read that
   fails shows "can't be read right now", never zeros, and goals that can't be read never pass for a closed goal. The card streams behind `<Suspense>` with its own skeleton (`check:speed` rule 15), so the
@@ -61,6 +61,29 @@ reminder to remove the alias. Migration `20270129090000_scoreboard_widget.sql` r
 Tests: `check:scoreboard` (row words, order, a row per on-duty agent, wiring), `check:widgets` (the new kind and the
 `spend` alias), `check:speed` (rule 15).
 
-## Next
+## Slice 3: numbers in packs, export, and OPERATOR's MCP
 
-- Slice 3: a pack's `number` field, export, and read-only `get_agent` / `list_agents` fields in OPERATOR's MCP.
+- **A pack's number.** An agent in a pack may carry `number`: `key` (a metric its runs write, never OPERATOR's own
+  bookkeeping keys), `label` (at most 40 characters, no links), `better` (`up` or `down`), and optional `unit`
+  (`count`, `usd`, `pct` or `rate`; from the key when left out) and `target` (in the units its runs write).
+  `packNumber` (`core/scoreboard-rules.ts`) checks it inside `crewProblems` and `agentPackProblems`, so built-in,
+  uploaded and community packs are held to it alike, and a bad one is refused with a plain reason. A goal is never in
+  a pack: goal ids belong to one business.
+- **Installing sets it.** Adding a pack (setup, a department into a running business, or an agent pack into an open
+  seat) writes the agent's `score` from its number; the owner's Add is the pick, and the owner can change it on the
+  agent's Scoreboard tab after. A pack without a number still installs and its agent says Not picked yet. Before the
+  scoreboard migration the install retries without `score`.
+- **Export writes it.** Export as a pack writes the agent's run number into the file (`toPackNumber`); a goal number,
+  or none, writes nothing.
+- **Every built-in pack has numbers** (one per agent, from what its own tools count, such as orders waiting to ship,
+  months of runway or new leads); the community packs get theirs in a pull request on Operator-A/packs.
+- **OPERATOR's MCP.** `list_agents` and `get_agent` return each agent's `scoreboard` line: its number with its light,
+  cost this month, approvals and results, the Scoreboard card's own rows and words (`core/scoreboard.ts`,
+  `scoreLine`), read in one round, scrubbed like every answer, and "can't be read right now" when it can't. No tool
+  can pick, set or change a number (the answer says so, `SCORE_NOTE`), and a number never changes what an agent may do.
+- A key ending in `_pct` is already a percent in OPERATOR (`open_rate_pct` is 43.48), so it reads as a plain number;
+  a share, repeat rate or margin is a fraction and reads as a percent (`unitOfKey`).
+
+Tests: `check:packs` (every built-in agent's number, install sets it, a bad one is refused, export writes a run number
+and never a goal's), `check:scoreboard` (`packNumber`, `toPackNumber`, `scoreLine`, `unitOfKey`),
+`check:operator-mcp` (the line is there, read only and scrubbed; no tool or input sets a number).

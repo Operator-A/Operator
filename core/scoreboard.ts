@@ -1,5 +1,5 @@
 import "server-only";
-// The Scoreboard card's rows (docs/scoreboard.md, slice 2): every listed agent's number, cost this month, approvals
+// The Scoreboard card's rows (docs/scoreboard.md, slice 2; moved to core in slice 3 so OPERATOR's MCP reads the same rows): every listed agent's number, cost this month, approvals
 // and results, read in one parallel round however many agents there are (never a read per agent), then worked out in
 // code by core/scoreboard-rules.ts with the same views as the agent page's tiles. The card streams in its own frame,
 // so the Overview's shell never waits on these reads.
@@ -9,7 +9,16 @@ import { readingsFor } from "@/core/goal-readings";
 import { measureOf } from "@/core/goal-rules";
 import { TOOLS } from "@/core/tools/catalog";
 import { boardRow, readScore, type RunRow, type ScoreRow } from "@/core/scoreboard-rules";
-import type { Roster } from "./data";
+
+/** What the rows need of the roster: the pages pass theirs (dashboard/data.ts), OPERATOR's MCP (list_agents, get_agent) builds one. */
+export interface BoardRoster {
+  /** When this request read the floor. */
+  now: number;
+  /** Tool ids in each agent's live version. */
+  grants: Record<string, string[]>;
+  byId: Record<string, { name: string; role: string; hue?: string | null }>;
+  agents: Record<string, { enabled: boolean; daily_budget_usd: number } | undefined>;
+}
 
 const DAY = 864e5;
 /** Rows the database serves a request. The card reads more pages only when a page comes back full. */
@@ -32,7 +41,7 @@ async function runsOf(list: readonly string[], from: string): Promise<{ rows: Ru
 }
 
 /** Rows for these agents, in the order given (core/scoreboard-rules.ts sorts them). `dept` names each one's department, or null. */
-export async function scoreRows(ids: readonly string[], roster: Roster, dept: (agentId: string) => string | null, tz: string): Promise<ScoreRow[]> {
+export async function scoreRows(ids: readonly string[], roster: BoardRoster, dept: (agentId: string) => string | null, tz: string): Promise<ScoreRow[]> {
   const list = ids.filter((id) => roster.byId[id]);
   if (!list.length) return [];
   const now = roster.now;

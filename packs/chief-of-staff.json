@@ -17,6 +17,7 @@
       "icon": "clipboard-list",
       "hue": "#F2884B",
       "daily_budget_usd": 3,
+      "number": {"key": "approvals_waiting", "label": "Approvals waiting", "better": "down"},
       "manual_only": false
     }
   ],

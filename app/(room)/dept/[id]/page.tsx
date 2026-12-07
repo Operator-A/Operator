@@ -40,7 +40,7 @@ import { GoalTiles } from "@/dashboard/components/goalTiles";
 import { approvalsHistoryHref } from "@/dashboard/company-rules";
 import { WidgetGrid } from "@/dashboard/components/widgetGrid";
 import { ScoreboardCard, ScoreboardSkel } from "@/dashboard/components/scoreboardCard";
-import { scoreRows } from "@/dashboard/scoreboard";
+import { scoreRows } from "@/core/scoreboard";
 import { sortRows } from "@/core/scoreboard-rules";
 import { deptLayout, lastLayoutSave, layoutEditData } from "@/dashboard/widgets";
 import { LayoutEditor, type ResetTo } from "@/dashboard/components/layoutEditor";

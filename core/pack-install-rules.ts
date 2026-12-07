@@ -4,7 +4,7 @@
 // department, agent, seat and chain gets an id that's free in this business, so installing the same pack twice
 // gives two separate departments. Everything starts switched off, as at first-run setup (core/install-rules.ts).
 import { readSpec, type AgentSpec } from "@/core/agent-spec";
-import { installRows, crewProblems, agentPackProblems, type InstallRows } from "@/core/install-rules";
+import { installRows, crewProblems, agentPackProblems, scoreOf, type InstallRows } from "@/core/install-rules";
 import { mergePacks, type AgentPack, type Crew, type DepartmentPack } from "@/core/pack-rules";
 import { MAX_DEPARTMENTS, MAX_SEATS } from "@/core/org-rules";
 import { TOOLS } from "@/core/tools/catalog";
@@ -150,7 +150,7 @@ export function seatPlan(pack: AgentPack, seat: { holder: string; title: string;
   const a = pack.agent;
   return {
     agentId, spec, grants: ok, starts: pack.starts,
-    agent: { id: agentId, name: clean, role: a.role, model: a.model, icon: a.icon, hue: a.hue, daily_budget_usd: a.daily_budget_usd, manual_only: pack.starts === null, enabled: false, in_org: true, pack: `${pack.id}@${pack.version}` },
+    agent: { id: agentId, name: clean, role: a.role, model: a.model, icon: a.icon, hue: a.hue, daily_budget_usd: a.daily_budget_usd, manual_only: pack.starts === null, enabled: false, in_org: true, pack: `${pack.id}@${pack.version}`, ...scoreOf(a.number) },
     def: { agent_id: agentId, version: 1, spec, note: `From the ${pack.id} pack`, created_by: `pack:${pack.id}`, active: true },
     playbook: pack.playbook.length ? { agent_id: agentId, version: 1, steps: pack.playbook, status: "proposed", changes: `From the ${pack.id} pack`, auto: false } : null,
   };

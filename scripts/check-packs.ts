@@ -7,6 +7,9 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { mergePacks, packProblems, versionAtLeast, PACK_MAX_BYTES, type AgentPack, type DepartmentPack, type Pack } from "../core/pack-rules";
 import { agentPackProblems, crewProblems, installRows } from "../core/install-rules";
+import { seatPlan } from "../core/pack-install-rules";
+import { agentDraft } from "../core/pack-export-rules";
+import { BOOKKEEPING, packNumber, readScore } from "../core/scoreboard-rules";
 import { TOOLS } from "../core/tools/catalog";
 import { OPERATOR_VERSION } from "../core/version";
 import { brandWords } from "./lib/brand.mjs";
@@ -134,5 +137,45 @@ badAgent((p) => { p.agent.daily_budget_usd = 0; }, /daily budget/);
 badAgent((p) => { (p.spec as { reportPage: unknown }).reportPage = { id: "0123456789abcdef0123456789abcdef", label: "Ours" }; }, /Notion pages/);
 badAgent((p) => { (p.spec as { readsFrom: unknown[] }).readsFrom = [{ agentId: "cfo", label: "CFO" }]; }, /isn't in the pack/);
 badAgent((p) => { p.seat.title = ""; }, /seat:/);
+
+// ---- an agent's number (scoreboard slice 3): checked like everything else, set on install, written on export
+// every built-in agent carries one its own tools write, and installs with it
+for (const t of all) for (const a of t.kind === "agent" ? [t.agent] : t.agents) {
+  const who = `${t.id}: ${"id" in a && a.id ? a.id : a.name}`;
+  const n = packNumber(a.number);
+  assert.deepEqual(n.problems, [], `${who}: its number holds its shape`);
+  assert.ok(n.score && n.score.source === "run" && !BOOKKEEPING.has(n.score.key), `${who} carries a number its runs count`);
+}
+for (const r of rows.agents) assert.ok(readScore(r.score)?.source === "run", `${String(r.id)}: installing sets its number`);
+assert.deepEqual(readScore(rows.agents.find((a) => a.id === "cfo")!.score), { source: "run", key: "runway_months", label: "Months of runway", unit: "rate", better: "up", target: null });
+// a pack without a number still installs, and its agent says Not picked yet (no score column written at all)
+const bare = structuredClone(by("finance"));
+for (const a of bare.agents) delete a.number;
+assert.deepEqual(crewProblems(mergePacks([bare])), []);
+assert.ok(installRows("finance", mergePacks([bare])).agents.every((a) => !("score" in a)), "no number, no score written");
+// a bad number is refused with a plain reason
+refused((t) => { t.agents[0].number = { key: "finished", label: "Done", better: "up" }; }, /agent cfo: number\.key finished is OPERATOR's own bookkeeping/);
+refused((t) => { t.agents[0].number = { key: "Runway Months", label: "Runway", better: "up" }; }, /number\.key must be a metric/);
+refused((t) => { t.agents[0].number = { key: "runway_months", label: "See https://x.example", better: "up" }; }, /number\.label must be a name of at most 40 characters/);
+refused((t) => { t.agents[0].number = { key: "runway_months", label: "Runway", better: "sideways" }; }, /number\.better must be up/);
+refused((t) => { t.agents[0].number = { key: "runway_months", label: "Runway", better: "up", unit: "lb" }; }, /number\.unit must be one of/);
+refused((t) => { t.agents[0].number = { key: "runway_months", label: "Runway", better: "up", target: "12" }; }, /number\.target must be a number/);
+refused((t) => { t.agents[0].number = { key: "runway_months", label: "Runway", better: "up", goalId: "x" }; }, /a field it doesn't know: goalId/);
+refused((t) => { t.agents[0].number = "runway_months"; }, /number must be an object/);
+assert.deepEqual(packNumber(undefined), { score: null, problems: [] });
+assert.deepEqual(packNumber({ key: "revenue_usd", label: "Revenue", better: "up", target: 500 }).score, { source: "run", key: "revenue_usd", label: "Revenue", unit: "usd", better: "up", target: 500 }, "the unit comes from the key when left out");
+badAgent((p) => { p.agent.number = { key: "tool_calls", label: "Calls", better: "down" }; }, /^.*number\.key tool_calls is OPERATOR's own bookkeeping/);
+// an agent pack's seat install sets its number; without one, none
+const withNumber = structuredClone(agentPack);
+withNumber.agent.number = { key: "no_seo_title", label: "Products with no search title", better: "down", target: 0 };
+const open = { holder: "open", title: "Search and SEO", sub: "" };
+assert.deepEqual(seatPlan(withNumber, open, new Set(), []).agent.score, { source: "run", key: "no_seo_title", label: "Products with no search title", unit: "count", better: "down", target: 0 });
+assert.ok(!("score" in seatPlan(agentPack, open, new Set(), []).agent), "an agent pack with no number installs without one");
+// export writes a run number into the pack; a goal number (its id is this business's alone) never
+const live = { id: "b_otto", name: "Otto", role: "Search and SEO", model: agentPack.agent.model, icon: null, hue: null, daily_budget_usd: 1, manual_only: false, spec: agentPack.spec, playbook: agentPack.playbook };
+const ex = (score: unknown) => (agentDraft({ agent: { ...live, score }, seat: { title: "Search and SEO", sub: "" }, chains: [] }, { name: "Search and SEO", about: "Search titles.", appVersion: OPERATOR_VERSION }).pack as AgentPack).agent.number;
+assert.deepEqual(ex({ source: "run", key: "no_seo_title", label: "No search title", unit: "count", better: "down", target: 3 }), { key: "no_seo_title", label: "No search title", unit: "count", better: "down", target: 3 });
+assert.equal(ex({ source: "goal", goalId: "6f9619ff-8b86-4011-b42d-00c04fc964ff", label: "Orders" }), undefined, "a goal number stays home");
+assert.equal(ex(null), undefined, "no number, none written");
 
 console.log(`check:packs ok (${all.length} packs, ${everything.agents.length} agents in the department packs)`);

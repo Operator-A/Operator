@@ -8,7 +8,7 @@
   "license": "AGPL-3.0-only",
   "needs_operator": "0.1.0",
   "seat": { "title": "Stock watch", "sub": "What sells out soon", "matches": ["stock", "inventory", "restock", "sell out"] },
-  "agent": { "name": "Stock watcher", "role": "Stock watch", "model": "claude-haiku-5-5", "icon": "bell", "hue": "#A8D5BA", "daily_budget_usd": 0.3 },
+  "agent": { "name": "Stock watcher", "role": "Stock watch", "model": "claude-haiku-5-5", "icon": "bell", "hue": "#A8D5BA", "daily_budget_usd": 0.3, "number": {"key": "running_low", "label": "Items running low", "better": "down", "target": 0} },
   "spec": {
     "name": "Stock watcher",
     "model": "claude-haiku-5-5",

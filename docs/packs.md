@@ -30,7 +30,7 @@ the same lists department templates had, and a department may lay out its Overvi
 (`core/install-rules.ts`) checks the contents.
 
 **Agent packs** hold one agent for one seat: `seat` (title, line and words that match an open seat's title),
-`agent` (name, role, model, icon, colour, daily budget), `spec`, `playbook`, `starts` (null for by hand, or
+`agent` (name, role, model, icon, colour, daily budget, and optionally its scoreboard `number`), `spec`, `playbook`, `starts` (null for by hand, or
 days and a 24 hour time) and `suggests` (at most 4 actions an approver may give it, shown as Can do toggles
 that start off). `agentPackProblems` checks the contents. A built-in agent pack whose spec has an action the
 gateway gives to one fixed agent id (Bookkeeper, Campaign writer, Lead finder) names that id as `agent.id` and installs
@@ -44,6 +44,8 @@ What every pack is held to, whichever kind:
 - no Notion pages, report page, custom server tool, or another agent's output from outside the pack: those are one
   business's own, picked after install;
 - a daily budget over $0 and at most `BUDGET_CEILING` ($50);
+- an agent's `number`, if any, is a metric its runs write with a short label and higher or lower is better
+  (`packNumber`, `docs/scoreboard.md` slice 3); installing sets it, export writes it, a goal is never one;
 - no business's name and no one trade's words (`check:packs` reuses `scripts/lib/brand.mjs`).
 
 ## The starting set

@@ -23,7 +23,8 @@
     "model": "claude-sonnet-5-5",
     "icon": "mail",
     "hue": "#E7A9D2",
-    "daily_budget_usd": 1
+    "daily_budget_usd": 1,
+    "number": {"key": "open_rate_pct", "label": "Campaign open rate (%)", "unit": "rate", "better": "up"}
   },
   "spec": {
     "name": "Campaign writer",

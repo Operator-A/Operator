@@ -23,10 +23,13 @@ import { packLayoutHere } from "@/core/layout-edit-rules";
 const ORDER: (keyof InstallRows)[] = ["departments", "agents", "agent_defs", "agent_playbooks", "seats", "goals"];
 /** Before the agents.pack migration (20270115090000_agent_pack.sql) agents have no pack column. */
 const noPack = (rows: Record<string, unknown>[]) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "pack")));
+/** Before the scoreboard migration (20270128090000_agent_score.sql) agents have no score column: they install without their number. */
+const noScore = (rows: Record<string, unknown>[]) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "score")));
 const noOverview = (rows: Record<string, unknown>[]) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "overview" && k !== "pack")));
 
 async function insert(table: keyof InstallRows, rows: Record<string, unknown>[]) {
   let { error } = await db().from(table).insert(rows);
+  if (error && table === "agents" && /score/.test(error.message)) ({ error } = await db().from(table).insert(rows = noScore(rows)));
   if (error && table === "agents" && /pack/.test(error.message)) ({ error } = await db().from(table).insert(noPack(rows)));
   if (error && table === "departments" && /overview|pack/.test(error.message)) ({ error } = await db().from(table).insert(noOverview(rows)));
   if (error) throw new Error(error.message);

@@ -23,7 +23,8 @@
     "model": "claude-sonnet-5-5",
     "icon": "pencil",
     "hue": "#F0B7A4",
-    "daily_budget_usd": 0.5
+    "daily_budget_usd": 0.5,
+    "number": {"key": "thin_descriptions", "label": "Products with thin copy", "better": "down", "target": 0}
   },
   "spec": {
     "name": "Copywriter",

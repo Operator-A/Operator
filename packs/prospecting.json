@@ -24,6 +24,7 @@
       "icon": "handshake",
       "hue": "#8FB8F2",
       "daily_budget_usd": 1,
+      "number": {"key": "leads_total", "label": "Leads in the pipeline", "better": "up"},
       "manual_only": true
     },
     {
@@ -34,6 +35,7 @@
       "icon": "compass",
       "hue": "#F5D35C",
       "daily_budget_usd": 3,
+      "number": {"key": "leads_new", "label": "New leads", "better": "up", "target": 5},
       "manual_only": true
     }
   ],

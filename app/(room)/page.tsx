@@ -51,7 +51,7 @@ import { md, when } from "@/dashboard/format";
 import { CompanyOverview, type CoNeed, type CoTile, type CompanyOverviewData } from "@/dashboard/components/companyOverview";
 import { companyTiles, goalsTile, lastDays, revenueDays, usd0 } from "@/dashboard/company-overview-rules";
 import { ScoreboardCard, ScoreboardSkel } from "@/dashboard/components/scoreboardCard";
-import { scoreRows } from "@/dashboard/scoreboard";
+import { scoreRows } from "@/core/scoreboard";
 import { companyRows } from "@/core/scoreboard-rules";
 import { recentFailures, reportView } from "@/dashboard/overview-rules";
 import { snapshotsSince } from "@/dashboard/overview";

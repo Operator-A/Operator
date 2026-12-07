@@ -38,6 +38,8 @@ import { chainRunView, modelLabel } from "@/core/chain-view";
 import { STATE_LOOK } from "@/core/run-view-rules";
 import { orgTz } from "@/core/tz";
 import { latestReports } from "@/core/reports";
+import { scoreRows, type BoardRoster } from "@/core/scoreboard";
+import { SCORE_NOTE, scoreLine, type ScoreLine } from "@/core/scoreboard-rules";
 import { loadBook, saveDraft } from "@/core/handbook";
 import { FACTS_LINE, HANDBOOK_HREF, SECTION_IDS, SECTION_WORDS, handbookHref, isSectionId, sectionOf, sectionText, shapeFor } from "@/core/handbook-rules";
 import { COMPANY_SCOPE } from "@/core/report-rules";
@@ -225,6 +227,28 @@ async function findAgent(ref: string): Promise<{ row: AgentRow; names: Record<st
   return { problem: `There is no agent called ${ref.slice(0, 60)}. list_agents names them all.` };
 }
 
+/**
+ * Each agent's scoreboard line (scoreboard slice 3), from the same rows and code as the Scoreboard card: one parallel
+ * round however many agents. Read only. Null when it can't be read, so a list never fails over it.
+ */
+async function scoreLines(rows: readonly AgentRow[], names: Record<string, string>, tools: Record<string, string[]>, org: Org | null): Promise<Record<string, ScoreLine> | null> {
+  if (!rows.length) return {};
+  try {
+    const [tz, look] = await Promise.all([orgTz(), db().from("agents").select("id, role, hue").in("id", rows.map((r) => r.id))]);
+    const extra = new Map((look.error ? [] : look.data ?? []).map((x) => [String(x.id), x as { role?: string | null; hue?: string | null }]));
+    const roster: BoardRoster = {
+      now: Date.now(), grants: tools,
+      byId: Object.fromEntries(rows.map((r) => [r.id, { name: names[r.id] ?? r.name, role: extra.get(r.id)?.role?.trim() || deptOf(org, r.id).seat || "", hue: extra.get(r.id)?.hue ?? null }])),
+      agents: Object.fromEntries(rows.map((r) => [r.id, { enabled: r.enabled, daily_budget_usd: Number(r.daily_budget_usd) }])),
+    };
+    const out = await scoreRows(rows.map((r) => r.id), roster, (id) => deptOf(org, id).department, tz);
+    return Object.fromEntries(out.map((x) => [x.id, scoreLine(x)]));
+  } catch {
+    return null;
+  }
+}
+const toolsOf = (spec: unknown): string[] => { const t = (spec as { tools?: unknown } | null)?.tools; return Array.isArray(t) ? t.filter((x): x is string => typeof x === "string") : []; };
+
 const deptOf = (org: Org | null, agentId: string) => {
   const s = org ? seatOf(org, agentId) : null;
   const d = s?.departmentId ? org!.departments.find((x) => x.id === s.departmentId) : null;
@@ -263,6 +287,9 @@ async function listAgents(origin: string, args: Record<string, string | number>)
     db().from("agent_runs").select("agent_id, started_at, status").not("trigger", "in", "(preview,chat,interview)").order("started_at", { ascending: false }).limit(500),
   ]);
   const want = typeof args.department === "string" ? args.department.toLowerCase() : null;
+  const liveTools: Record<string, string[]> = {};
+  for (const d of defs.data ?? []) if (d.active) liveTools[d.agent_id] = toolsOf(d.spec);
+  const lines = await scoreLines(rows, names, liveTools, org);
   const lastRun: Record<string, { at: string; status: string }> = {};
   for (const r of last.data ?? []) lastRun[r.agent_id] ??= { at: r.started_at, status: r.status };
   const body = rows.map((r) => {
@@ -281,10 +308,11 @@ async function listAgents(origin: string, args: Record<string, string | number>)
       last_30_days: s ? { runs: s.runs, ok: s.ok, failed: s.failed, cost_usd: s.costUsd } : null,
       spent_this_month_usd: money(spend[r.id] ?? 0),
       last_run: lastRun[r.id] ?? null,
+      scoreboard: lines ? lines[r.id] ?? null : "can't be read right now",
     };
   }).filter((a) => !want || a.department?.toLowerCase() === want || a.department_id === want);
   if (want && !body.length) return { text: `No agents in a department called ${String(args.department)}. get_company lists the departments.`, isError: true };
-  return { text: answerText({ agents: body }, `${origin}/crew`) };
+  return { text: answerText({ agents: body, note: SCORE_NOTE }, `${origin}/crew`) };
 }
 
 const specView = (v: { version: number; spec: import("@/core/agent-spec").AgentSpec; problems: string[]; createdAt: string; createdBy?: string; note: string | null }) => ({
@@ -304,16 +332,17 @@ async function getAgent(origin: string, args: Record<string, string | number>): 
   const [versions, org, crew] = await Promise.all([listSpecVersions(row.id), loadOrg().catch(() => null), loadCrew()]);
   const active = versions.find((v) => v.active) ?? null, draft = draftOf(versions);
   const where = deptOf(org, row.id);
-  const [flow, drafted] = await Promise.all([loadFlow(crew), draft ? versionStarts(row.id, draft.version) : null]);
+  const [flow, drafted, lines] = await Promise.all([loadFlow(crew), draft ? versionStarts(row.id, draft.version) : null, scoreLines([row], names, { [row.id]: active?.spec.tools ?? [] }, org)]);
   const pending = readStored(drafted);
   const body = {
     id: row.id, name: names[row.id] ?? row.name, on_duty: row.enabled, daily_budget_usd: Number(row.daily_budget_usd),
     runs_on: row.runs_on === "claude" ? "claude" : "operator",
     department: where.department, seat: where.seat,
+    scoreboard: lines ? lines[row.id] ?? null : "can't be read right now",
     starts_today: startsToday(flow.flow, row.id, crew.manualOnly.has(row.id), names),
     live: active ? specView(active) : null,
     draft: draft ? { ...specView(draft), ...(pending ? { at_go_live: startsWords(pending, names) } : {}) } : null,
-    note: "Going live, duty and budgets are changed in OPERATOR. Actions (tools of kind action) and when it starts (days and time, by_hand, start_on_event, run_after) change through update_agent, in a draft that applies at Go live. A later draft from Claude keeps them; one saved in OPERATOR doesn't. When you change this agent later, say which version you read.",
+    note: `Going live, duty and budgets are changed in OPERATOR. Actions (tools of kind action) and when it starts (days and time, by_hand, start_on_event, run_after) change through update_agent, in a draft that applies at Go live. A later draft from Claude keeps them; one saved in OPERATOR doesn't. When you change this agent later, say which version you read. ${SCORE_NOTE}`,
   };
   return { text: answerText(body, `${origin}/agents/${encodeURIComponent(row.id)}`) };
 }

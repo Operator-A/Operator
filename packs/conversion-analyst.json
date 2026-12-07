@@ -8,7 +8,7 @@
   "license": "AGPL-3.0-only",
   "needs_operator": "0.1.0",
   "seat": { "title": "Site and conversion", "sub": "Pages, checkout, what turns visits into orders", "matches": ["conversion", "site", "checkout", "pages"] },
-  "agent": { "name": "Conversion analyst", "role": "Site and conversion", "model": "claude-haiku-5-5", "icon": "chart-line", "hue": "#7FC8D8", "daily_budget_usd": 0.5 },
+  "agent": { "name": "Conversion analyst", "role": "Site and conversion", "model": "claude-haiku-5-5", "icon": "chart-line", "hue": "#7FC8D8", "daily_budget_usd": 0.5, "number": {"key": "key_events_per_100_sessions", "label": "Key events per 100 visits", "unit": "rate", "better": "up"} },
   "spec": {
     "name": "Conversion analyst",
     "model": "claude-haiku-5-5",

@@ -8,7 +8,7 @@
   "license": "AGPL-3.0-only",
   "needs_operator": "0.1.0",
   "seat": { "title": "Ad watch", "sub": "Live ads over the cost target", "matches": ["ad watch", "ads", "paid", "ad spend"] },
-  "agent": { "name": "Ad watcher", "role": "Ad watch", "model": "claude-haiku-5-5", "icon": "eye", "hue": "#F2B279", "daily_budget_usd": 0.3 },
+  "agent": { "name": "Ad watcher", "role": "Ad watch", "model": "claude-haiku-5-5", "icon": "eye", "hue": "#F2B279", "daily_budget_usd": 0.3, "number": {"key": "active_over_target", "label": "Ads over target", "better": "down", "target": 0} },
   "spec": {
     "name": "Ad watcher",
     "model": "claude-haiku-5-5",
