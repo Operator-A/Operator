@@ -75,6 +75,7 @@ export const SERVER_TOOL_TEXT: Record<McpId, Texts> = {
     shopify_discount_codes: { label: "Read discount codes", line: "Codes live now and how often used", by: ["shopify_discount_codes"] },
     shopify_orders_to_refund: { label: "Read refundable orders", line: "Recent orders and what can be refunded", by: ["shopify_orders_to_refund"] },
     shopify_product_facts: { label: "Read product facts", line: "Facts from your products, for claims", by: ["product_facts"] },
+    shopify_collections: { label: "List collections", line: "Collection names and counts, nothing else", code: "Shown in Handbook › Products and prices" },
     shopify_add_tags: { label: "Tag an order or customer", line: "Adds tags to one order or customer" },
     shopify_set_stock: { label: "Set a stock count", line: "Sets one item's count at one location" },
     shopify_update_copy: { label: "Rewrite product text", line: "New description or SEO text on one product" },

@@ -4,7 +4,7 @@ Spec: "OPERATOR: Handbook spec" in Claude Docs, https://claude.ai/artifact/9kh69
 Mockup: https://claude.ai/artifact/VGpcjmN7iiupUGkVVKLDh9. Build cards: "Handbook" on the Notion Build Board.
 
 The Handbook is what every agent reads about the business, and nothing in it counts until the owner keeps it. It
-has five chapters: **About us** (one section), **Products and prices** (read live from Shopify; slice 2), **Policies**
+has five chapters: **About us** (one section), **Products and prices** (read live from Shopify; slice 2, `docs/product-facts.md`), **Policies**
 (shipping, returns and refunds, discounts, selling to other businesses, customer care), **Voice** (the brand book's six sections, decided
 2026-12-07: Voice is the brand book's name inside the Handbook) and **Departments** (one page per department; slice 3).
 
@@ -93,11 +93,15 @@ builds on is kept (`opensFor`).
 
 - **Handbook** (`/handbook`, `app/(room)/handbook/page.tsx`, in the sidebar under Company): "N edits wait for you",
   the chapter cards (About us, Products and prices, Policies with one bar segment per section, Voice, Departments;
-  Products and Departments say "Coming next" and "Coming soon" until their slices), and Waiting for you: every waiting
+  Products and prices shows what is chosen and "Live from Shopify" once a collection is; Departments says "Coming
+  soon" until its slice), and Waiting for you: every waiting
   draft (`waitingRows`) with Look and Keep (owner only). On a phone the cards stack and the waiting button lists them.
 - **A chapter** (`/handbook/chapter/policies`, `/handbook/chapter/voice`, `dashboard/components/handbookChapter.tsx`):
   "N of M sections kept", a bar, one button to the next step (`nextUp`), and the chapter's sections as cards
   (`brandCards` with the chapter's ids). Voice is what Company > Brand was.
+- **Products and prices** (`/handbook/chapter/products`, `dashboard/components/handbookProducts.tsx`, slice 2): the
+  collections, product fields and offer terms agents may use (moved from Settings), and how an agent sees one product,
+  live from Shopify. No sections, no drafts, never in the card (`docs/product-facts.md`).
 - **A section** (`/handbook/<id>`, `app/(room)/handbook/[section]/page.tsx`): a back button and the title; on the left a
   waiting draft's banner (who wrote it, its run, Discard and Keep this version, owner only) over the section's fields
   (`fieldRows`: a changed field shows the kept text struck through and the new text marked); on the right What every

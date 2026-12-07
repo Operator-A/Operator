@@ -294,7 +294,7 @@ export function planCopy(before: string, live: string | null): { write: true } |
 export const mayUndoCopy = (set: string, live: string | null) => live === set;
 
 // The live copy of one product, with the data a new text may state facts from, read right before the
-// write. `keys` are the fact fields chosen on Settings. A read, so it may live here.
+// write. `keys` are the fact fields chosen in the Handbook (Products and prices). A read, so it may live here.
 export const COPY_OF = gql`
   query AgentCopyOf($id: ID!, $keys: [String!]!) {
     product(id: $id) {

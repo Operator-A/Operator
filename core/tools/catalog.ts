@@ -141,9 +141,9 @@ const TOOLS_LIST: ToolDef[] = [
 
   // ---- What agents may say about the products (docs/product-facts.md): the only facts about
   // products, lots, origins or certifications an outside message may claim. From Shopify and the
-  // owner's own offer terms on Settings; the model picks nothing, so nothing here takes a param.
+  // owner's own offer terms in the Handbook; the model picks nothing, so nothing here takes a param.
   {
-    id: "product_facts", label: "Product facts", detail: "What the business offers, from its own Shopify store and Settings: the active products in the collections chosen on Settings (name, description, type, tags, price range and only the product fields chosen there), plus the owner's offer terms. The only facts an outside message may claim about products",
+    id: "product_facts", label: "Product facts", detail: "What the business offers, from its own Shopify store and Handbook: the active products in the collections chosen in Handbook › Products and prices (name, description, type, tags, price range and only the product fields chosen there), plus the owner's offer terms. The only facts an outside message may claim about products",
     kind: "read", group: "shopify", params: [], trusted: true, needs: SHOPIFY, costUsd: 0,
     run: async () => {
       const s = await settings();
@@ -154,7 +154,7 @@ const TOOLS_LIST: ToolDef[] = [
       }
       const products = collections.reduce((n, c) => n + c.products.length, 0);
       return {
-        data: { site: s.siteUrl, offerTerms: s.offerTerms, collections, ...(s.productCollections.length ? {} : { note: "No collections are chosen on Settings, so there are no product facts to claim." }) },
+        data: { site: s.siteUrl, offerTerms: s.offerTerms, collections, ...(s.productCollections.length ? {} : { note: "No collections are chosen in Handbook › Products and prices, so there are no product facts to claim." }) },
         numbers: { collections: collections.length, products },
       };
     },

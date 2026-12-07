@@ -15,6 +15,7 @@
 // Pure: no database, no network. Run: npm run check:handbook
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { execSync } from "node:child_process";
 import {
   ABOUT, CARD_BUDGET, CHAPTERS, HANDBOOK_HREF, POLICY_IDS, VOICE_IDS, capsNote, chapterHref, chapterLink, chapterState, fieldRows, isVoiceId, sectionOf, sectionsIn, waitingRows,
   CARD_MAX, FACTS_LINE, FIRE_LINE, SECTIONS, SECTION_IDS, handbookCard, brandCards, handbookEditHref, handbookHref, cardLinesFor, changedFields, checkSection, pasteTemplate, sectionPrompt,
@@ -160,7 +161,13 @@ assert.match(FIRE_LINE, /get_handbook/);
 // ---- wiring
 const tenancy = read("core/tenancy.ts");
 assert.match(tenancy, /"handbook_sections"/, "handbook_sections is a tenant table");
-assert.doesNotMatch(tenancy, /"brand_sections"/, "the old name is gone from the tenant list (a view keeps old code working until slice 2)");
+assert.doesNotMatch(tenancy, /"brand_sections"/, "the old name is gone from the tenant list");
+// slice 2: no app code reads the old name (db() refuses it: it isn't a tenant table), and the view is dropped
+{
+  const hits = execSync("grep -rln 'brand_sections' core dashboard app integrations ee --include=*.ts --include=*.tsx || true", { encoding: "utf8" }).trim();
+  assert.equal(hits, "", `no app code reads brand_sections: ${hits}`);
+  assert.match(read("supabase/migrations/20270125090000_drop_brand_sections_view.sql"), /^drop view if exists brand_sections;/m);
+}
 const mig = read("supabase/migrations/20270120090000_brand_sections.sql");
 assert.match(mig, /org_id uuid not null references orgs\(id\)/);
 assert.match(mig, /enable row level security/);
@@ -529,7 +536,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.deepEqual(CHAPTERS.map((c) => c.id), ["about", "products", "policies", "voice", "departments"]);
   assert.deepEqual(CHAPTERS.find((c) => c.id === "voice")!.ids, [...VOICE_IDS]);
   assert.equal(chapterLink("about"), "/handbook/about"); assert.equal(chapterLink("policies"), "/handbook/chapter/policies");
-  assert.equal(chapterLink("voice"), chapterHref("voice")); assert.equal(chapterLink("products"), null); assert.equal(HANDBOOK_HREF, "/handbook");
+  assert.equal(chapterLink("voice"), chapterHref("voice")); assert.equal(chapterLink("products"), chapterHref("products")); assert.equal(chapterLink("departments"), null); assert.equal(HANDBOOK_HREF, "/handbook");
   const pol = CHAPTERS.find((c) => c.id === "policies")!;
   const st = chapterState(pol, { shipping: { x: 1 }, returns: { x: 1 }, care: { x: 1 } } as never, { discounts: { x: 1 } });
   assert.deepEqual({ kept: st.kept, of: st.of, drafts: st.drafts, word: st.chip.word }, { kept: 3, of: 5, drafts: 1, word: "1 draft" });
@@ -537,7 +544,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.equal(chapterState(CHAPTERS[0], { about: { x: 1 } } as never, {}).chip.word, "Kept");
   assert.equal(chapterState(CHAPTERS[0], {}, {}).chip.word, "Not started");
   assert.equal(chapterState(CHAPTERS.find((c) => c.id === "voice")!, Object.fromEntries(VOICE_IDS.map((x) => [x, { x: 1 }])) as never, {}).chip.word, "6 of 6 kept");
-  assert.equal(chapterState(CHAPTERS[1], {}, {}).chip.word, "Coming next");
+  assert.equal(chapterState(CHAPTERS[1], {}, {}).chip.word, "Not started"); assert.equal(chapterState(CHAPTERS[1], {}, {}, 1).chip.word, "Live from Shopify");
   const wr = waitingRows({
     returns: { id: "d1", section: "returns", version: 3, state: "draft", fields: {}, source: "agent", made_by: "Riley", kept_at: null, created_at: "2026-12-06T00:00:00Z" },
     about: { id: "d2", section: "about", version: 1, state: "draft", fields: {}, source: "mcp", made_by: "m", kept_at: null, created_at: "2026-12-05T00:00:00Z" },
@@ -558,7 +565,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   const sec = read("dashboard/components/handbookSection.tsx");
   assert.match(sec, /disabled=\{!owner\}/, "Keep and Discard are an owner's");
   assert.match(sec, /draft\.source === "agent"[\s\S]{0,300}\/runs\/\$\{draft\.run_id\}/, "an agent's draft names the agent and links its run");
-  assert.match(read("app/(room)/handbook/page.tsx"), /Promise\.all\(\[requireSession\(\), loadHandbookRows\(\)\]\)/, "the Handbook page reads in one round");
+  assert.match(read("app/(room)/handbook/page.tsx"), /Promise\.all\(\[requireSession\(\), loadHandbookRows\(\), settings\(\)/, "the Handbook page reads in one round");
   const hb = read("dashboard/components/handbookPage.tsx");
   assert.match(hb, /keepBrand\.bind\(null, w\.id\)[\s\S]{0,120}disabled=\{!owner\}/, "Keep on the waiting list is an owner's, checked again on the server");
   for (const f of ["app/(room)/handbook/loading.tsx", "app/(room)/handbook/chapter/[chapter]/loading.tsx", "app/(room)/handbook/[section]/loading.tsx"]) assert.ok(read(f).includes("SkelLine"), `${f}: a loading frame`);

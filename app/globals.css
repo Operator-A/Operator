@@ -3168,6 +3168,53 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
 .hbs-card.caps b, .hbs-card.caps p, .hbs-card.caps a { color: var(--yel-ink); }
 .hbs-ver { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--ink2); }
 @media (max-width: 1000px) { .hbs-main { grid-template-columns: minmax(0, 1fr); } }
+/* Handbook › Products and prices (handbook slice 2), to the mockup's "Products and prices" */
+.hb-chip.live, .hbp-live { color: var(--report); background: var(--report-soft); }
+.hbp-live { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; border-radius: 99px; padding: 6px 12px; margin-left: auto; }
+.hbp-live i { width: 8px; height: 8px; border-radius: 9px; background: var(--report); }
+.hbp .hb-sh .hb-hl { flex: 1; }
+.hbp-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.hbp-col-l, .hbp-col-r { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.hbp-card { background: var(--card); border-radius: 24px; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; }
+.hbp-card.glass { background: var(--glass-strong); }
+.hbp-card.why { background: var(--report-soft); gap: 8px; }
+.hbp-card.why b, .hbp-card.why p { color: var(--report); }
+:root:not([data-theme="dark"]) .hbp-card.why b, :root:not([data-theme="dark"]) .hbp-card.why p { color: #26318F; }
+.hbp-card.why p { margin: 0; font-size: 13.5px; line-height: 1.55; }
+.hbp-h { font-size: 15px; }
+.hbp-st { display: flex; justify-content: space-between; align-items: center; }
+.hbp-st b { font-size: 15px; }
+.hbp-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.hbp-col { font: inherit; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: 99px; border: 1.5px solid var(--bd); background: transparent; font-size: 13px; font-weight: 600; color: var(--ink2); cursor: pointer; }
+.hbp-col.on { background: var(--dark); border-color: var(--dark); color: #fff; }
+:root[data-theme="dark"] .hbp-col.on { color: var(--canvas); }
+.hbp-col.gone { text-decoration: line-through; opacity: .7; }
+.hbp-col:disabled { cursor: default; }
+.hbp-col.sk { width: 96px; background: var(--soft); border-color: transparent; }
+.hbp-field { display: flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px; border-radius: 10px; background: var(--canvas); font-size: 13px; font-weight: 600; }
+.hbp-x { font: inherit; border: 0; background: none; color: var(--mut); cursor: pointer; font-size: 15px; line-height: 1; padding: 0 0 0 4px; }
+.hbp-x:hover { color: var(--ink); }
+.hbp-link { font: inherit; border: 0; background: none; padding: 0 12px; height: 32px; font-size: 13px; font-weight: 600; color: var(--report); cursor: pointer; }
+.hbp-st .hbp-link { padding: 0; height: auto; }
+.hbp-add { display: flex; gap: 6px; align-items: center; }
+.hbp-add .input { width: 180px; height: 32px; }
+.hbp-terms { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--ink2); white-space: pre-line; overflow-wrap: anywhere; }
+.hbp-foot, .hbp-hint { font-size: 12.5px; color: var(--mut); }
+.hbp-empty { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.hbp-prod { background: var(--canvas); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 8px; font-size: 13.5px; }
+.hbp-prod > b { font-size: 15px; }
+.hbp-prod.none { color: var(--ink2); }
+.hbp-prod.sk { height: 150px; }
+.hbp-grid { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 6px 12px; color: var(--ink2); }
+.hbp-kv { display: contents; }
+.hbp-kv > span:last-child { color: var(--ink); overflow-wrap: anywhere; }
+@media (max-width: 1000px) { .hbp-main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .hbp .hbp-live { order: 2; margin-left: auto; padding: 5px 10px; font-size: 12px; }
+  .hbp .hb-sh .hb-hl { flex: 1 1 100%; }
+  .hbp-card { border-radius: 20px; padding: 16px; }
+}
+
 @media (max-width: 760px) {
   .hb { gap: 10px; padding: 4px 0 24px; }
   .hb-head { flex-direction: column; align-items: stretch; gap: 10px; }

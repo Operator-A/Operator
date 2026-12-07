@@ -654,28 +654,29 @@ export function wordsOf(preview: unknown): Record<string, string> {
 /** The Handbook page. */
 export const HANDBOOK_HREF = "/handbook";
 /** A chapter's page (Policies, Voice), which lists its sections. */
-export const chapterHref = (c: "policies" | "voice") => `/handbook/chapter/${c}`;
+export const chapterHref = (c: "products" | "policies" | "voice") => `/handbook/chapter/${c}`;
 
-/** The Handbook page's chapters, in the mockup's order. Products and Departments come in later slices. */
+/** The Handbook page's chapters, in the mockup's order. Departments comes in a later slice. Products is read live from Shopify: no sections, nothing to keep. */
 export const CHAPTERS: readonly { id: ChapterId; title: string; sub: string; ids: readonly SectionId[]; soon?: string }[] = [
   { id: "about", title: "About us", sub: "What you sell, where, and who works here.", ids: ["about"] },
-  { id: "products", title: "Products and prices", sub: "What agents may say about your products, read live from Shopify.", ids: [], soon: "Coming next" },
+  { id: "products", title: "Products and prices", sub: "What agents may say about your products, read live from Shopify.", ids: [] },
   { id: "policies", title: "Policies", sub: "Shipping, returns and refunds, discounts, selling to other businesses, customer care.", ids: POLICY_IDS },
   { id: "voice", title: "Voice", sub: "Your brand book lives here now: why, who, story, sound, topics, look.", ids: VOICE_IDS },
   { id: "departments", title: "Departments", sub: "How each team works, and the rules you gave it.", ids: [], soon: "Coming soon" },
 ];
 
-/** Where a chapter's card goes: About us straight to its one section, Policies and Voice to their chapter page. */
-export const chapterLink = (id: ChapterId): string | null => (id === "about" ? handbookHref("about") : id === "policies" || id === "voice" ? chapterHref(id) : null);
+/** Where a chapter's card goes: About us straight to its one section, Products, Policies and Voice to their chapter page. */
+export const chapterLink = (id: ChapterId): string | null => (id === "about" ? handbookHref("about") : id === "products" || id === "policies" || id === "voice" ? chapterHref(id) : null);
 
 export type ChapterState = { kept: number; of: number; drafts: number; chip: { cls: "kept" | "draft" | "wait" | "live"; word: string }; bar: CardState[] };
 
-/** How a chapter stands: kept and draft counts, its chip in words, and one bar segment per section. */
-export function chapterState(c: (typeof CHAPTERS)[number], kept: Kept, drafts: Partial<Record<SectionId, unknown>>): ChapterState {
+/** How a chapter stands: kept and draft counts, its chip in words, and one bar segment per section. Products has no sections: it is live once a collection is chosen. */
+export function chapterState(c: (typeof CHAPTERS)[number], kept: Kept, drafts: Partial<Record<SectionId, unknown>>, collections = 0): ChapterState {
   const of = c.ids.length;
   const k = c.ids.filter((id) => kept[id]).length, d = c.ids.filter((id) => drafts[id]).length;
   const bar: CardState[] = c.ids.map((id) => (drafts[id] ? "draft" : kept[id] ? "kept" : "new"));
   if (c.soon) return { kept: 0, of: 0, drafts: 0, chip: { cls: "wait", word: c.soon }, bar };
+  if (c.id === "products") return { kept: 0, of: 0, drafts: 0, chip: collections ? { cls: "live", word: "Live from Shopify" } : { cls: "wait", word: "Not started" }, bar };
   const chip = d ? { cls: "draft" as const, word: `${d} draft${d === 1 ? "" : "s"}` }
     : of === 1 ? (k ? { cls: "kept" as const, word: "Kept" } : { cls: "wait" as const, word: "Not started" })
     : k ? { cls: (k === of ? "kept" : "wait") as "kept" | "wait", word: `${k} of ${of} kept` } : { cls: "wait" as const, word: "Not started" };

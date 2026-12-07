@@ -88,7 +88,7 @@ handle can be sent.
 - **Facts only from Shopify** (`refuseCopyFacts`): every number in the new text, and every claim word in
   `CLAIM_WORDS` (certified, organic, fair trade, B Corp, kosher, halal, vegan, gluten-free, non-GMO, USDA,
   award-winning), must already be in the product's Shopify data: title, description, type, vendor, tags,
-  SEO text and the fact fields chosen on Settings › What agents may say about your products. Checked
+  SEO text and the fact fields chosen in Handbook › Products and prices. Checked
   when the card is staged (against the pick) and again on the server right before the write (against
   the live product). Origins and other plain-language claims are for the approver to check on the card.
 - **Scope**: `write_products`. Shopify has nothing narrower and it also covers prices and deleting
