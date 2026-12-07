@@ -15,6 +15,8 @@ import { discardLesson, editMemory, forgetMemory, keepLesson } from "@/core/memo
 import { saveReaction } from "@/core/reactions";
 import { applyApproved, cancelScheduled, decide, decideWithTrust, loadCaps, retry } from "@/core/gateway";
 import { acceptOffer, declineOffer, demote, levelOf, setLevel } from "@/core/trust";
+import { backToTraining, moveStage, stageOf, startTraining, trainingOf } from "@/core/lifecycle";
+import { planMove } from "@/core/lifecycle-rules";
 import { LEVEL_WORDS, USE_WORDS, isOwnerUse, isRejectKind, type OwnerUse } from "@/core/trust-rules";
 import { planUse } from "@/core/tool-use-rules";
 import { rowDefs } from "./connection-page";
@@ -163,10 +165,66 @@ export async function setEnabled(agentId: string, on: boolean): Promise<ActionRe
   }
   const { error } = await db().from("agents").update({ enabled: on }).eq("id", agentId);
   if (error) return fail(error.message);
+  // a new hire's training starts when it first goes on duty (docs/lifecycle.md)
+  if (on) await startTraining([agentId]);
   revalidatePath("/", "layout");
   const name = who.name;
   await audit(me, on ? "put_on_duty" : "take_off_duty", agentId);
   return { ok: true, text: on ? `${name} is back on the crew.` : `${name} is off duty. Every run is skipped at $0.` };
+}
+
+// ---- Hire, train and retire (docs/lifecycle.md, slice 1). Only the owner moves an agent up a stage; sending one back
+// to training only restricts it, so an approver may.
+
+/** "Let it run on its own": training is done (its count is read again here), and the owner says so. Nothing moves to Allow. */
+export async function graduateAgent(agentId: string): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  const who = await crewAgent(agentId);
+  if (!who) return { ok: false, text: "Unknown agent." };
+  try {
+    const st = await stageOf(agentId);
+    const good = st?.stage === "training" ? (await trainingOf(agentId, st.at)).good : 0;
+    const plan = planMove("graduate", st?.stage ?? null, good, who.name);
+    if ("problem" in plan) return { ok: false, text: plan.problem };
+    if (!(await moveStage(agentId, "training", plan.to))) return { ok: false, text: `${who.name}’s stage just changed. Reload the page.` };
+    await audit(me, "graduate_agent", agentId, { good });
+    revalidatePath("/", "layout");
+    return { ok: true, text: `${who.name} runs on its own now. Its actions still ask you until you pick Allow on Can do.` };
+  } catch (e) { return fail(e); }
+}
+
+/** "Skip training": the owner lets it run on its own without the five good runs, after a confirm. */
+export async function skipTraining(agentId: string, confirmed: boolean): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  const who = await crewAgent(agentId);
+  if (!who) return { ok: false, text: "Unknown agent." };
+  try {
+    const st = await stageOf(agentId);
+    const plan = planMove("skip", st?.stage ?? null, 0, who.name);
+    if ("problem" in plan) return { ok: false, text: plan.problem };
+    if (!confirmed) return { ok: false, text: `Confirm first: ${who.name} stops asking for a rating and Allow opens on Can do. Nothing moves to Allow by itself.` };
+    if (!(await moveStage(agentId, "training", plan.to))) return { ok: false, text: `${who.name}’s stage just changed. Reload the page.` };
+    await audit(me, "skip_training", agentId);
+    revalidatePath("/", "layout");
+    return { ok: true, text: `${who.name} runs on its own now, without finishing training.` };
+  } catch (e) { return fail(e); }
+}
+
+/** "Send back to training": every write it has on Allow goes back to Ask me, and its runs ask for a rating again. */
+export async function sendBackToTraining(agentId: string): Promise<ActionResult> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  const who = await crewAgent(agentId);
+  if (!who) return { ok: false, text: "Unknown agent." };
+  try {
+    const st = await stageOf(agentId);
+    const plan = planMove("back", st?.stage ?? null, 0, who.name);
+    if ("problem" in plan) return { ok: false, text: plan.problem };
+    // in training every action asks first: whatever was on Allow goes back to Ask me (and its undo window is cancelled)
+    if (!(await backToTraining(agentId, `Sent back to training by ${me.email}.`, me.email))) return { ok: false, text: `${who.name}’s stage just changed. Reload the page.` };
+    await audit(me, "send_back_to_training", agentId);
+    revalidatePath("/", "layout");
+    return { ok: true, text: `${who.name} is back in training. Every action asks you first, and each run asks for a rating.` };
+  } catch (e) { return fail(e); }
 }
 
 /**
@@ -264,6 +322,7 @@ export async function startFirstJob(agentId: string): Promise<ActionResult> {
     }
     const { error } = await db().from("agents").update({ enabled: true }).in("id", ids);
     if (error) return fail(error.message);
+    await startTraining(ids);
     // only these two wake: their chains come on, every other agent's stay off
     const flow = await loadFlow(f.palette);
     const turned = firstJobChains(flow.flow.chains, ids);
@@ -1041,8 +1100,8 @@ async function applyUse(me: { email: string }, agentId: string, row: { kind: "wr
   if (versions.find((v) => v.active)?.problems.length) return { ok: false, text: "Not saved: this agent’s version asks for something code no longer offers. Change it on the agent page first." };
   const action = row.kind === "write" ? (row.defs.find((d) => d.kind === "action" && d.becomes)?.becomes ?? null) : null;
   if (action && !Object.prototype.hasOwnProperty.call(WRITE_TOOLS, action)) return { ok: false, text: "The gateway doesn’t know this write tool." };
-  const level = action ? await levelOf(agentId, action as ToolName) : null;
-  const plan = planUse({ kind: row.kind, defs: row.defs, agentId, tools: live.spec.tools, level, use });
+  const [level, st, names] = await Promise.all([action ? levelOf(agentId, action as ToolName) : null, stageOf(agentId), agentNames([agentId])]);
+  const plan = planUse({ kind: row.kind, defs: row.defs, agentId, tools: live.spec.tools, level, use, stage: st?.stage ?? null, name: names[agentId] ?? agentId });
   if ("problem" in plan) return { ok: false, text: plan.problem };
   if (plan.looser.length && !controlsOn()) return { ok: false, text: CONTROLS_OFF };
   if (plan.looser.length && !confirmed) return { ok: false, text: `Confirm first: this ${plan.looser.join(" and ")}.` };

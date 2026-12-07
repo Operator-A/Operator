@@ -29,6 +29,7 @@ import { standingsOf, type TrustRow } from "@/core/trust";
 import { fmt, measureOf } from "@/core/goal-rules";
 import { TOOLS as ACTIONS } from "@/core/gateway/policy";
 import { isLevel, type Level } from "@/core/trust-rules";
+import { finished, readStage, stepLines, streak, turnedDownOf, verdictsOf, type Stage } from "@/core/lifecycle-rules";
 import { canGroups, chainsOf, headRows, upTo, type CanChoice, type CanGroup, type HandChain, type HeadRow, type UpTo } from "@/dashboard/handoff-rules";
 
 export interface SheetChoice { id: string; label: string; on: boolean; ready: boolean; why?: string;
@@ -102,6 +103,23 @@ export interface AgentPageData {
   now: number;
   /** How often it runs, what it reads and what it can do, at the top of the page (agent page summary slice 1). */
   glance: Glance;
+  /** Its stage and training count (docs/lifecycle.md); null before the stage migration (no strip, nothing locked). */
+  life: LifeView | null;
+}
+
+/** Hire, train and retire slice 1: what the stage strip, the training card and each run's rating show. */
+export interface LifeView {
+  stage: Stage;
+  /** When it last moved, as words ("Dec 3"). */
+  since: string;
+  good: number;
+  /** The run the page asks Good or Not quite about (training only), or null. */
+  ask: string | null;
+  /** How each run since training began counts, by run id. */
+  verdicts: Record<string, "good" | "not" | "failed" | "turned_down" | null>;
+  /** Training is done: the owner may let it run on its own. */
+  finished: boolean;
+  lines: { new: string; training: string; own: string };
 }
 
 const READ_KINDS = new Set(["read", "calculate"]);
@@ -144,18 +162,18 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     const types = [...new Set((bb?.active?.spec.tools ?? []).map(typeOf).filter((x): x is string => !!x))];
     return types.length ? standingsOf(types.map((tool) => ({ agentId: id, tool })), (lv.data ?? []) as TrustRow[]) : [];
   }).catch(() => []);
-  const [b, custom, keys, runs, spend, proposed, where, shopify, pending, decided, levels, scoreRow, reacted, applied, goalsRead, standings] = await Promise.all([
+  const [b, custom, keys, runs, spend, proposed, where, shopify, pending, decided, levels, scoreRow, reacted, applied, goalsRead, standings, stageRow] = await Promise.all([
     bP, customMenuFor(), builderModelKeys(), deptRuns([id], roster.byId, since, 20),
-    db().from("agent_runs").select("cost_usd, started_at, trigger, status, metrics").eq("agent_id", id).gte("started_at", month).order("started_at", { ascending: false }).limit(RUN_CAP),
+    db().from("agent_runs").select("id, cost_usd, started_at, trigger, status, metrics").eq("agent_id", id).gte("started_at", month).order("started_at", { ascending: false }).limit(RUN_CAP),
     db().from("agent_memory").select("id, text").eq("agent_id", id).eq("state", "proposed").order("created_at", { ascending: false }).limit(20),
     runsOn(id), shopifyAppGrant().catch(() => null),
     db().from("approvals").select("id, title, created_at, agent_actions(tool, run_id)", { count: "exact" }).eq("agent_id", id).eq("status", "pending").order("created_at", { ascending: false }).limit(20),
     // its drafts decided in the last 30 days, for Approvals
-    db().from("approvals").select("status, decided_at").eq("agent_id", id).in("status", ["approved", "edited", "rejected"]).gte("decided_at", new Date(Date.now() - 30 * 864e5).toISOString()).limit(1000),
+    db().from("approvals").select("status, decided_at, agent_actions(run_id)").eq("agent_id", id).in("status", ["approved", "edited", "rejected"]).gte("decided_at", new Date(Date.now() - 30 * 864e5).toISOString()).limit(1000),
     levelsP,
     // its number (null before the scoreboard migration: the page shows Not picked yet)
     db().from("agents").select("score").eq("id", id).maybeSingle(),
-    db().from("reactions").select("verdict, created_at").eq("agent_id", id).gte("created_at", month).limit(1000),
+    db().from("reactions").select("verdict, created_at, run_id, item_id").eq("agent_id", id).gte("created_at", month).limit(1000),
     db().from("agent_actions").select("tool, executed_at").eq("agent_id", id).eq("status", "applied").gte("executed_at", month).limit(2000),
     // its department's goals and their last 30 days of daily readings, for the number picker and a goal number
     // (active and paused: a paused goal that is its number still shows, as Paused; only active ones are offered)
@@ -164,7 +182,14 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
       return { goals: list, readings: await readingsFor(list.map((g) => g.id), new Date(Date.now() - 31 * 864e5).toISOString().slice(0, 10)) };
     }).catch(() => ({ goals: [], readings: {} })) : Promise.resolve({ goals: [], readings: {} }),
     standP,
+    // its stage (an error before the stage migration: no strip, nothing locked)
+    db().from("agents").select("stage, stage_at").eq("id", id).maybeSingle(),
   ]);
+  const life = lifeView(
+    stageRow.error ? null : readStage(stageRow.data?.stage), String(stageRow.data?.stage_at ?? ""),
+    (spend.data ?? []).map((r) => ({ id: String(r.id), at: String(r.started_at), trigger: String(r.trigger), status: String(r.status) })),
+    (reacted.data ?? []).filter((r) => !r.item_id), (decided.data ?? []).filter((r) => r.status === "rejected") as unknown as Parameters<typeof turnedDownOf>[0], tz,
+  );
   const claude = where.on === "claude"
     ? await Promise.all([
       routineState(id).catch(() => ({ connected: false, routine: null, paused: "Can’t be read right now.", connectedAt: null })),
@@ -270,6 +295,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     liveSince: (() => { const v = b?.versions.find((x) => x.active); return v ? when(v.createdAt, tz) : null; })(),
     now: roster.now,
     trust,
+    life,
     glance: glance({
       manual, days: s && s.kind !== "manual" ? daySet(s.kind) : [], time: s && s.kind !== "manual" && s.time ? s.time : "09:00",
       next: next ? when(next, tz) : null, after, starts: startsOf ? { kind: startsOf.start.type as "button" | "event" | "approval" | "after", chain: startsOf.name } : null,
@@ -282,6 +308,19 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
       // a repo no longer turned on for GitHub gets no work, so it isn't claimed
       claude: claude ? { repo: claude.code.repo && claude.code.repos.some((r) => r.toLowerCase() === claude.code.repo!.toLowerCase()) ? claude.code.repo : null, maxOpen: claude.code.maxOpen } : null,
     }),
+  };
+}
+
+/** Its stage and training count, worked out in code from rows the page already read (its runs of the last 32 days). */
+function lifeView(stage: Stage | null, at: string, runs: Parameters<typeof streak>[0], rated: Parameters<typeof verdictsOf>[0], down: Parameters<typeof turnedDownOf>[0], tz: string): LifeView | null {
+  if (!stage || stage === "retired") return null;
+  const since = at && !Number.isNaN(Date.parse(at)) ? at : new Date(0).toISOString();
+  const s = stage === "training" ? streak(runs, verdictsOf(rated), turnedDownOf(down), since) : { good: 0, ask: null, runs: [] };
+  const day = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: tz }).format(new Date(since));
+  return {
+    stage, since: day, good: s.good, ask: finished(stage, s.good) ? null : s.ask,
+    verdicts: Object.fromEntries(s.runs.map((r) => [r.id, r.verdict])),
+    finished: finished(stage, s.good), lines: stepLines(stage, s.good, day),
   };
 }
 

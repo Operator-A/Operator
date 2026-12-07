@@ -25,6 +25,7 @@ import { QBO_CATEGORIZE_TOOL, UNCATEGORIZED, type CategorizeArgs } from "@/core/
 import { SQUARE_DRAFT_TOOL, splitTarget } from "@/core/square-rules";
 import { cents, dollars, refuseRefund, refuseRefundMonth, type RefundArgs, discountTarget, refuseDiscount, refuseDiscountDates, type DiscountArgs, productTarget, refuseCopy, refuseShip, refuseStock, refuseTags, SHIP_REPEAT_DAYS, shopifyTarget, stockTarget } from "@/core/shopify-actions";
 import { afterDecision, demote, levelOf, refreshOffer } from "@/core/trust";
+import { backToTraining } from "@/core/lifecycle";
 import { executeAfter, isRejectKind, runLevel, type RejectKind } from "@/core/trust-rules";
 import { refuseHold } from "@/core/calendar-rules";
 import { audienceIdOk, refuseMailchimpCampaign } from "@/core/mailchimp-rules";
@@ -1383,11 +1384,12 @@ export async function paidVendorIds(): Promise<Set<string>> {
 /**
  * A cap was breached (a payment or email refused by checkPurchase or checkEmail). CLAUDE.md:
  * a cap breach pauses that agent's tool back to Ask me (core/trust.ts demote), and the refusal shows in
- * the gateway log.
+ * the gateway log. An agent that ran on its own goes back to training too (docs/lifecycle.md: down only).
  */
 export async function onBreach(b: { agentId: string; tool: string; target: string; reason: string; runId?: string | null }) {
   await db().from("agent_actions").insert({ agent_id: b.agentId, run_id: b.runId ?? null, tool: b.tool, action_type: "cap breach", target: b.target, args_json: {}, status: "refused", reason: b.reason });
   await demote(b.agentId, b.tool, `A cap was hit: ${b.reason}`.slice(0, 300)).catch(() => false);
+  await backToTraining(b.agentId, `Back to training: a cap was hit: ${b.reason}`).catch(() => false);
 }
 
 /** Approved Meta Ads pauses (card 255): one ad paused on the gateway's own sign-in, at most max_ad_pauses_per_run per agent. */

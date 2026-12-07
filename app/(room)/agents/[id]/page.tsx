@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { approvePlaybookNow, saveSummary, setAgentNumber, setAgentToolUse, discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
+import { graduateAgent, react, sendBackToTraining, skipTraining, approvePlaybookNow, saveSummary, setAgentNumber, setAgentToolUse, discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
 import { agentPage } from "@/dashboard/agentPage";
 import { getTz, requireSession } from "@/dashboard/data";
 import { orgPlaceAgent } from "@/dashboard/orgActions";
@@ -38,6 +38,10 @@ export default async function Agent({ params, searchParams }: { params: Promise<
         summary: me.role === "owner" ? saveSummary.bind(null, id) : null,
         use: me.role === "owner" ? setAgentToolUse.bind(null, id) : null,
         number: me.role === "owner" ? setAgentNumber.bind(null, id) : null,
+        rate: atLeast(me.role, "approver") ? react.bind(null, id) : null,
+        graduate: me.role === "owner" ? graduateAgent.bind(null, id) : null,
+        skip: me.role === "owner" ? skipTraining.bind(null, id) : null,
+        back: atLeast(me.role, "approver") ? sendBackToTraining.bind(null, id) : null,
       }} />
   );
 }

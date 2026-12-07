@@ -18,6 +18,8 @@ import { RoutineFields, RunsOnPicker } from "./runsOn";
 import { ChipMark, Mark } from "./mark";
 import { CodeWork } from "./codeWork";
 import { AgentScoreboard, ScoreTiles } from "./agentScoreboard";
+import { FinishedCard, RateBox, StageStrip, TrainingCard, VERDICT_WORDS } from "./agentLife";
+import { allowLocked } from "@/core/lifecycle-rules";
 import type { ScoreInput } from "@/core/scoreboard-rules";
 
 type Result = { ok: boolean; text: string };
@@ -52,6 +54,13 @@ export interface AgentActions {
   use: ((catalogId: string, use: "off" | "ask" | "allow", confirmed: boolean) => Promise<Result>) | null;
   /** Its number on the Scoreboard (scoreboard slice 1): owner only, checked on the server. Null for anyone else. */
   number: ((input: ScoreInput | null) => Promise<Result>) | null;
+  /** Good or Not quite on one of its runs (react, docs/lifecycle.md). Null when the member isn't an approver. */
+  rate: ((runId: string, itemId: null, verdict: string, text: string) => Promise<Result>) | null;
+  /** Let it run on its own, and Skip training: owner only. Null for anyone else. */
+  graduate: (() => Promise<Result>) | null;
+  skip: ((confirmed: boolean) => Promise<Result>) | null;
+  /** Send back to training: an approver may (it only restricts). Null for a viewer. */
+  back: (() => Promise<Result>) | null;
 }
 
 const DAY_KEYS = [1, 2, 3, 4, 5, 6, 0];
@@ -303,6 +312,11 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   const duty = () => { const to = !st; go(() => { setSt(to); return act.duty(to); }, "duty"); };
   const runNow = () => go(act.run, "run");
   const runWord = busy && doing === "run" ? "Starting…" : "Run now";
+  // hire, train and retire (docs/lifecycle.md): a rating, the owner's Let it run on its own and Skip training
+  const locked = allowLocked(d.life?.stage ?? null);
+  const rateRun = act.rate ? (runId: string) => (verdict: "good" | "not", text: string) => go(() => act.rate!(runId, null, verdict, text), "rate") : null;
+  const skipNow = () => { if (!act.skip) return; go(async () => { const r = await act.skip!(false); if (asksConfirm(r) && window.confirm(r.text)) return act.skip!(true); return r; }, "skip"); };
+  const verdictOf = (id: string) => d.life?.stage === "training" ? d.life.verdicts[id] ?? null : null;
 
   const readsOn = d.reads.filter((r) => d.spec?.tools.includes(r.id));
   const canOn = d.can.filter((c) => d.spec?.tools.includes(c.id));
@@ -330,6 +344,8 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
         {d.places && <button type="button" role="menuitem" onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; change("where"); }}>Move to another department</button>}
         {exportHref && <Link role="menuitem" href={exportHref}>Export as a pack</Link>}
         {d.versions.length > 1 && <button type="button" role="menuitem" onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; setVersions(true); setHow(true); }}>Earlier versions</button>}
+        {d.life?.stage === "training" && act.skip && <button type="button" role="menuitem" onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; skipNow(); }}>Skip training</button>}
+        {d.life?.stage === "own" && act.back && <button type="button" role="menuitem" onClick={(e) => { (e.currentTarget.closest("details") as HTMLDetailsElement).open = false; go(act.back!, "back"); }}>Send back to training</button>}
         <Link role="menuitem" href="/activity">Every run, on Activity</Link>
       </div>
     </details>
@@ -402,6 +418,11 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
         </div>
       </section>
 
+      {d.life && <StageStrip life={d.life} name={d.name} />}
+      {d.life?.stage === "training" && (d.life.finished
+        ? <FinishedCard name={d.name} owner={!!act.graduate} busy={busy && doing === "graduate"} onGo={() => act.graduate && go(act.graduate, "graduate")} />
+        : <TrainingCard life={d.life} name={d.name} />)}
+
       {waitLine && (
         <Link href={reviewHref} className="asb-wait"><b>{waitLine.lead}{waitLine.more && <span> · {waitLine.more}</span>}</b><span>Review</span></Link>
       )}
@@ -431,6 +452,8 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
                 <div className="apg-run1-h"><b>{dayLabel(latest.at, tz, now)} {clock(latest.at, tz)}</b><span>{runTitle(latest.trigger)} · {runFoot(latest.steps, latest.at, latest.endedAt, latest.costUsd)}{s.look !== "ok" ? ` · ${s.word}` : ""}</span>
                   {latest.session ? <a href={latest.session} target="_blank" rel="noopener noreferrer">Open in Claude</a> : <Link href={`/runs/${latest.id}`}>How it thought</Link>}</div>
                 {latest.result && <p className={s.look === "bad" ? "bad" : undefined}>{latest.result}</p>}
+                {d.life?.ask === latest.id && <RateBox name={d.name} busy={busy && doing === "rate"} rate={rateRun ? rateRun(latest.id) : null} />}
+                {d.life?.ask !== latest.id && verdictOf(latest.id) && <div className="lf-rate"><span className={`lf-v ${verdictOf(latest.id)}`}>{VERDICT_WORDS[verdictOf(latest.id)!]}</span></div>}
                 {latest.lines.length > 0 && (s.look === "live" || openRun === latest.id) && <ul className="dp-steps">{latest.lines.map((l, i) => <li key={i} className={l.state}><span className="ck" /><span>{l.label}</span></li>)}</ul>}
                 {latest.lines.length > 0 && s.look !== "live" && <button type="button" className="apg-steps" aria-expanded={openRun === latest.id} onClick={() => setOpenRun(openRun === latest.id ? null : latest.id)}>{openRun === latest.id ? "Hide its steps" : "Its steps"}</button>}
                 {mine.length > 0 && (
@@ -450,6 +473,8 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
                   <div key={r.id} id={`run-${r.id}`} className="apg-line-i">
                     <span className="m">{dayLabel(r.at, tz, now)} {clock(r.at, tz)}{r.trigger === "manual" ? " · Run by hand" : r.trigger === "event" ? " · Started by an event" : ""} · {mine.length ? `${mine.length} need${mine.length === 1 ? "s" : ""} you` : s.word}</span>
                     {r.result && <p className={s.look === "bad" ? "bad" : undefined}>{r.result}</p>}
+                    {d.life?.ask === r.id && <RateBox name={d.name} busy={busy && doing === "rate"} rate={rateRun ? rateRun(r.id) : null} />}
+                    {d.life?.ask !== r.id && verdictOf(r.id) && <span className={`lf-v ${verdictOf(r.id)}`}>{VERDICT_WORDS[verdictOf(r.id)!]}</span>}
                     <span className="lk">{mine.length > 0 && <Link href={reviewHref}>Review</Link>}{r.session ? <a href={r.session} target="_blank" rel="noopener noreferrer">Open in Claude</a> : <Link href={`/runs/${r.id}`}>How it thought</Link>}</span>
                   </div>
                 );
@@ -642,7 +667,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
                                   <div key={c.id} className="ag-act use">
                                     <span>{c.label}{c.why && c.why !== "Not connected" && <small>{c.why}</small>}</span>
                                     <span role="group" aria-label={c.label} className="cx-seg">
-                                      {(["off", "ask", "allow"] as const).map((o) => <button key={o} type="button" aria-pressed={cur === o} disabled={busy || !act.use || (o !== "off" && cur === "off" && !c.ready)} title={!act.use ? "Only the owner sets this." : undefined} onClick={() => cur !== o && pickUse(c.id, c.label, o)}>{o === "off" ? "Off" : o === "ask" ? "Ask me" : "Allow"}</button>)}
+                                      {(["off", "ask", "allow"] as const).map((o) => <button key={o} type="button" aria-pressed={cur === o} disabled={busy || !act.use || (o !== "off" && cur === "off" && !c.ready) || (o === "allow" && locked && cur !== "allow")} title={!act.use ? "Only the owner sets this." : o === "allow" && locked ? `Allow opens once ${d.name} finishes training.` : undefined} onClick={() => cur !== o && pickUse(c.id, c.label, o)}>{o === "off" ? "Off" : o === "ask" ? "Ask me" : "Allow"}</button>)}
                                     </span>
                                   </div>
                                 );
@@ -660,6 +685,9 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
                         <div key={g.conn} className="ag-lrow"><span><b>{g.name}</b> · {g.items.map((c) => c.label).join(", ")}</span><Link className="ag-lnk" href={`/connections?c=${encodeURIComponent(g.conn)}`}>Connect</Link></div>
                       ))}
                     </div>
+                  )}
+                  {locked && (
+                    <span className="lf-lock">{d.life?.stage === "new" ? `Allow opens once ${d.name} is on duty and finishes training.` : `Allow opens once ${d.name} finishes training.`}{d.life?.stage === "training" && act.skip && <> <button type="button" className="lnk" disabled={busy} onClick={skipNow}>Skip training</button></>}</span>
                   )}
                   {useAsk && (
                     <div className="cx-confirm" role="alert">

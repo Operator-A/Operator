@@ -4,6 +4,7 @@ import "server-only";
 // this. The owner sets a level (setLevel, from an owner-only action, decided 2026-12-05) or accepts OPERATOR's
 // suggestion (acceptOffer); a cap breach or breaker, or anyone's "Back to Ask me", lowers it through demote.
 import { db } from "@/core/db";
+import { allowLocked, allowLockedWhy, readStage } from "@/core/lifecycle-rules";
 import { TOOLS, type ToolName } from "@/core/gateway/policy";
 import { effectiveLevel, isLevel, isRejectKind, standing, type Level, type Outcome, type RejectKind, type Standing } from "@/core/trust-rules";
 
@@ -124,7 +125,16 @@ export async function openOffers(): Promise<TrustRow[]> {
  * The owner accepted a promotion card: the level moves up one, only if the record still earns exactly
  * that step (checked again here, in code). The count starts again from the new level.
  */
+/** Allow waits until an agent finishes training (docs/lifecycle.md); the owner's Skip training opens it. A backstop under planUse. */
+async function mayAllow(agentId: string): Promise<void> {
+  // read here, not through core/lifecycle.ts (which calls demote): before the migration the read fails and nothing is locked
+  const { data, error } = await db().from("agents").select("stage").eq("id", agentId).maybeSingle();
+  const st = error ? null : readStage(data?.stage);
+  if (allowLocked(st)) throw new Error(allowLockedWhy("This agent", st));
+}
+
 export async function acceptOffer(agentId: string, tool: string, by: string): Promise<Level> {
+  await mayAllow(agentId);
   const { level, standing: s, row } = await standingOf(agentId, tool);
   if (!row?.offer_level) throw new Error("That promotion isn’t open any more.");
   if (s.kind !== "offer" || s.to !== row.offer_level) {
@@ -151,6 +161,7 @@ export async function declineOffer(agentId: string, tool: string): Promise<void>
  */
 export async function setLevel(agentId: string, tool: ToolName, level: Level, by: string): Promise<boolean> {
   if (level === "draft") return demote(agentId, tool, `Set to Ask me by ${by}.`, by);
+  await mayAllow(agentId);
   const row = await rowOf(agentId, tool);
   if (row?.level === level) return false;
   const now = new Date().toISOString();

@@ -44,5 +44,9 @@ moved, with the open suggestion card. No row means Ask me. Holding the tool is t
 (`agent_defs.spec.tools`). `agent_actions` has `scheduled` and `cancelled`, `execute_after`, `level` and `cancel_kind`;
 `approvals` has `reject_kind`. No new table: the spec's `tool_permissions` table was folded into these two.
 
+**Stages** (`docs/lifecycle.md`, decided 2026-12-07): while an agent is a new hire or in training, Allow can't be
+picked for its writes (`planUse`, with `setLevel` and `acceptOffer` as backstops); the owner's Let it run on its own
+or Skip training opens it. A cap breach also sends an agent on its own back to training, with every Allow back to Ask me.
+
 **Not built yet.** A per-tool undo window (one window for the business today), editing an approval before approving it
 (until then every approval counts as unedited), and an Undo button for an action already applied.
