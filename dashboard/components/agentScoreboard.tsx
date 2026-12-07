@@ -2,7 +2,6 @@
 // The agent page's four tiles and its Scoreboard tab (docs/scoreboard.md, slice 1), as in the approved mockup: its
 // number with a 30-day line and a dashed target, then Cost, Approvals and Results. Every number comes worked out from
 // the server (core/scoreboard-rules.ts); this file only draws it and sends the owner's pick to setAgentNumber.
-import Link from "next/link";
 import { useState } from "react";
 import type { ScoreboardData } from "@/dashboard/agentPage";
 import { CHART, type Better, type Choice, type ScoreInput } from "@/core/scoreboard-rules";
@@ -46,11 +45,13 @@ function Picker({ s, name, pick, busy, onSave, wide }: { s: ScoreboardData; name
   const cur = s.picked;
   const curId = cur ? (cur.source === "run" ? `run:${cur.key}` : `goal:${cur.goalId}`) : s.choices[0]?.id ?? null;
   const [sel, setSel] = useState<string | null>(curId);
-  const [better, setBetter] = useState<Better>(cur?.source === "run" ? cur.better : "down");
+  // which way is better is asked, never guessed: Save waits until it is picked
+  const [better, setBetter] = useState<Better | null>(cur?.source === "run" ? cur.better : null);
   const [target, setTarget] = useState(cur?.source === "run" && cur.target != null ? String(cur.unit === "pct" ? Math.round(cur.target * 1000) / 10 : cur.target) : "");
   const c: Choice | undefined = s.choices.find((x) => x.id === sel);
   const save = () => {
     if (!c) return;
+    if (c.source === "run" && !better) return;
     pick(c.source === "goal" ? { source: "goal", goalId: c.goalId } : { source: "run", key: c.key, better, target });
   };
   return (
@@ -77,7 +78,7 @@ function Picker({ s, name, pick, busy, onSave, wide }: { s: ScoreboardData; name
             <input id="asb-target" inputMode="decimal" placeholder={c?.unit === "pct" ? "Like 40 (for 40%)" : "Like 0"} value={target} onChange={(e) => setTarget(e.target.value)} />
           </>
         )}
-        <button type="button" className="asb-save" disabled={busy || !c} onClick={save}>{busy ? "Saving…" : onSave}</button>
+        <button type="button" className="asb-save" disabled={busy || !c || (c.source === "run" && !better)} onClick={save}>{busy ? "Saving…" : onSave}</button>
         <span className="note">Counted in code on every run. Only you can change it, and it never changes what {name} may do.</span>
       </div>
     </div>
@@ -85,8 +86,8 @@ function Picker({ s, name, pick, busy, onSave, wide }: { s: ScoreboardData; name
 }
 
 /** The Scoreboard tab. */
-export function AgentScoreboard({ s, name, runsHref, act, busy, run }: {
-  s: ScoreboardData; name: string; runsHref: string;
+export function AgentScoreboard({ s, name, onSeeRuns, act, busy, run }: {
+  s: ScoreboardData; name: string; onSeeRuns: () => void;
   act: ((i: ScoreInput | null) => Promise<Result>) | null;
   busy: boolean; run: (fn: () => Promise<Result>) => void;
 }) {
@@ -95,7 +96,7 @@ export function AgentScoreboard({ s, name, runsHref, act, busy, run }: {
   const pick = (i: ScoreInput | null) => act && run(async () => { const r = await act(i); if (r.ok) setOpen(false); return r; });
   const line = n?.points.map((p) => `${p.x},${p.y}`).join(" ") ?? "";
   const last = n?.points.at(-1);
-  const stroke = n?.light === "red" ? "#E5484D" : n?.light === "amber" ? "#E0A800" : n?.light === "green" ? "#2C8259" : "#111114";
+  const dot = n?.light === "red" ? "var(--red)" : n?.light === "amber" ? "var(--yel)" : n?.light === "green" ? "var(--mint)" : "var(--ink)";
   const a = s.approvals;
 
   return (
@@ -110,10 +111,10 @@ export function AgentScoreboard({ s, name, runsHref, act, busy, run }: {
           {n.points.length > 1 ? (
             <>
               <svg role="img" aria-label={`${n.label}, last 30 days: ${n.value}${n.targetY != null ? ", with its target" : ""}`} width="100%" height={CHART.h} viewBox={`0 0 ${CHART.w} ${CHART.h}`} preserveAspectRatio="none" className="asb-chart">
-                {n.targetY != null && s.picked?.source === "run" && <rect x="0" y={s.picked.better === "down" ? 0 : n.targetY} width={CHART.w} height={s.picked.better === "down" ? n.targetY : CHART.h - n.targetY} fill="#FDE8E8" opacity=".45" />}
-                {n.targetY != null && <line x1="0" y1={n.targetY} x2={CHART.w} y2={n.targetY} stroke="#2C8259" strokeWidth="1.5" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />}
-                <polyline points={line} fill="none" stroke="#111114" strokeWidth="2.4" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-                {last && <circle cx={last.x} cy={last.y} r="5" fill={stroke} />}
+                {n.targetY != null && s.picked?.source === "run" && <rect x="0" y={s.picked.better === "down" ? 0 : n.targetY} width={CHART.w} height={s.picked.better === "down" ? n.targetY : CHART.h - n.targetY} style={{ fill: "var(--red-soft)" }} opacity=".45" />}
+                {n.targetY != null && <line x1="0" y1={n.targetY} x2={CHART.w} y2={n.targetY} style={{ stroke: "var(--mint-ink)" }} strokeWidth="1.5" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />}
+                <polyline points={line} fill="none" style={{ stroke: "var(--ink)" }} strokeWidth="2.4" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                {last && <circle cx={last.x} cy={last.y} r="5" style={{ fill: dot }} />}
               </svg>
               <span className="asb-axis"><span>{n.from}</span>{n.targetY != null && <span className="mid">Dashed line: target</span>}<span>Today</span></span>
             </>
@@ -162,7 +163,7 @@ export function AgentScoreboard({ s, name, runsHref, act, busy, run }: {
         <section id="asb-results" className="asb-card" aria-label="Results">
           <span className="asb-h"><b>Results</b><span>this month</span></span>
           {s.results.rows.map((r) => <span key={r.label} className="asb-row"><span>{r.label}</span><b>{r.value}</b></span>)}
-          <Link href={runsHref} className="asb-lnk">See its runs</Link>
+          <button type="button" className="asb-lnk" onClick={onSeeRuns}>See its runs</button>
         </section>
       </div>
     </div>

@@ -13,12 +13,12 @@ import { notionId } from "@/core/settings-rules";
 import type { HeadState, UpTo } from "@/dashboard/handoff-rules";
 import { t12 } from "@/dashboard/format";
 import { switchKind, switchWords, type RunsOnChoice } from "@/dashboard/runs-on-rules";
-import { MAX_SUMMARY, TRUST_WORDS, draftWords, howSummary, playbookWords, readSummary, versionLine, waitingWords, type AgentPart, type GlanceFact } from "@/dashboard/agent-page-rules";
+import { MAX_SUMMARY, TRUST_WORDS, draftWords, howSummary, playbookWords, readSummary, tabSearch, versionLine, waitingWords, type AgentPart, type AgentTab, type GlanceFact } from "@/dashboard/agent-page-rules";
 import { RoutineFields, RunsOnPicker } from "./runsOn";
 import { ChipMark, Mark } from "./mark";
 import { CodeWork } from "./codeWork";
 import { AgentScoreboard, ScoreTiles } from "./agentScoreboard";
-import type { AgentTab, ScoreInput } from "@/core/scoreboard-rules";
+import type { ScoreInput } from "@/core/scoreboard-rules";
 
 type Result = { ok: boolean; text: string };
 export interface AgentActions {
@@ -138,8 +138,16 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   const [seeChanges, setSeeChanges] = useState(false);
   const [openRun, setOpenRun] = useState<string | null>(null);
   const [tab, setTab] = useState<AgentTab>(fill || part ? "how" : tabIn);
-  // a tab is this page's own state: the address follows it without a trip to the server
-  const showTab = (t: AgentTab) => { setTab(t); window.history.replaceState(null, "", t === "score" ? "?tab=score" : window.location.pathname); };
+  // a soft navigation to this page with another ?tab= follows it
+  const [tabWas, setTabWas] = useState(tabIn);
+  if (tabWas !== tabIn) { setTabWas(tabIn); setTab(tabIn); }
+  // a tab is this page's own state: the address follows it without a trip to the server, keeping the rest of it
+  const showTab = (t: AgentTab) => {
+    setTab(t);
+    const l = window.location;
+    window.history.replaceState(window.history.state, "", `${l.pathname}${tabSearch(l.search, t)}${l.hash}`);
+  };
+  const openHow = (id: string) => { showTab("how"); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })); };
   const openScore = (id: string) => { showTab("score"); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })); };
   // the form for the open part, from what the server drew; a fresh draw (after a save) starts it over
   const init = (withFill = false) => ({
@@ -175,7 +183,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   const go = (fn: () => Promise<Result>, key?: string) => { setDoing(key ?? null); start(async () => { try { say(await fn()); } catch (e) { fail(e); } }); };
   /** Opens one part's Change in place (closing any other) with the form as the server drew it. */
   const change = (p: AgentPart | null) => {
-    if (p) setTab("how");
+    if (p) showTab("how");
     setOpen(p); setHow(true); setF(init()); setConfirm(null); setPick(false); setAddPage(null); setLater(false);
     setFol({ open: false, after: "", pass: true, confirm: null });
     if (p === "where") setMv(firstPlace());
@@ -300,7 +308,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   const canOn = d.can.filter((c) => d.spec?.tools.includes(c.id));
   const savesOn = d.reports.filter((r) => d.spec?.tools.includes(r.id));
   const whenWords = d.manual ? "Only when you press Run now" : d.schedule;
-  const waitLine = waitingWords(d.waiting.map((w) => w.title));
+  const waitLine = waitingWords(d.waitingCount, d.waiting[0]?.title ?? null);
   const summary = d.spec?.mandate?.trim() ?? "";
   const draftOpen = !!d.spec && d.draft && !d.claude;
   const latest = d.runs[0] ?? null, rest = d.runs.slice(1, 8);
@@ -407,7 +415,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
 
       {tab === "score" && (
         <div role="tabpanel" id="panel-score" aria-labelledby="tab-score">
-          <AgentScoreboard s={d.score} name={d.name} runsHref="/activity" act={act.number} busy={busy && doing === "number"} run={(fn) => go(fn, "number")} />
+          <AgentScoreboard s={d.score} name={d.name} onSeeRuns={() => openHow("apg-work-h")} act={act.number} busy={busy && doing === "number"} run={(fn) => go(fn, "number")} />
         </div>
       )}
 

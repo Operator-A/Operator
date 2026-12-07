@@ -63,6 +63,7 @@ export function planScore(i: ScoreInput, ctx: { keys: readonly { key: string; sa
   }
   if (i.source !== "run") return { error: "Pick a number." };
   const key = String(i.key ?? "");
+  if (!KEY.test(key)) return { error: "Pick a number its runs counted in the last 30 days." };
   if (BOOKKEEPING.has(key)) return { error: "That one is OPERATOR’s own bookkeeping. Pick a number its work counts." };
   const k = ctx.keys.find((x) => x.key === key);
   if (!k) return { error: "Pick a number its runs counted in the last 30 days." };
@@ -80,9 +81,22 @@ export function planScore(i: ScoreInput, ctx: { keys: readonly { key: string; sa
 }
 
 // ---- dates in the business's time zone
-const ymd = (ms: number, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
-const shortDay = (ms: number, tz: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(ms);
-const clockOf = (ms: number, tz: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(ms);
+// one formatter per kind and time zone: a page can format a thousand run times
+const FMT = new Map<string, Intl.DateTimeFormat>();
+const fmtOf = (kind: "ymd" | "day" | "clock", tz: string) => {
+  const k = `${kind}|${tz}`;
+  let f = FMT.get(k);
+  if (!f) {
+    f = kind === "ymd" ? new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" })
+      : kind === "day" ? new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" })
+      : new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" });
+    FMT.set(k, f);
+  }
+  return f;
+};
+const ymd = (ms: number, tz: string) => fmtOf("ymd", tz).format(ms);
+const shortDay = (ms: number, tz: string) => fmtOf("day", tz).format(ms);
+const clockOf = (ms: number, tz: string) => fmtOf("clock", tz).format(ms);
 /** "today", "yesterday" or "on Dec 3". */
 export function dayWord(ms: number, tz: string, now: number): string {
   const d = ymd(ms, tz);
@@ -92,26 +106,41 @@ export function dayWord(ms: number, tz: string, now: number): string {
 }
 /** The first day of this calendar month in the business's time zone, as YYYY-MM-01. */
 export const monthStart = (now: number, tz: string) => `${ymd(now, tz).slice(0, 7)}-01`;
-const inMonth = (at: string, now: number, tz: string) => ymd(Date.parse(at), tz) >= monthStart(now, tz) && Date.parse(at) <= now;
+const inMonth = (at: string, now: number, tz: string, start = monthStart(now, tz)) => { const t = Date.parse(at); return t <= now && ymd(t, tz) >= start; };
 
 export interface RunRow { at: string; trigger: string; status: string; costUsd: number; metrics: unknown }
+/** Runs that aren't its work: chats, tries, approval runs, handbook interview messages and setup runs. */
+export const NOT_WORK: ReadonlySet<string> = new Set(["chat", "preview", "approval", "interview", "setup"]);
+/** A finished run of its own work: what its number and Results count (a try's numbers never move its number). */
+export const workRun = (r: { trigger: string; status: string }) => !NOT_WORK.has(r.trigger) && r.status === "ok";
 const val = (m: unknown, key: string): number | null => { const v = isObj(m) ? m[key] : undefined; return typeof v === "number" && Number.isFinite(v) ? v : null; };
+
+/** Each number its work runs counted in the last 30 days and a value it took: what planScore may accept. */
+export function countedKeys(runs: readonly RunRow[], now: number): { key: string; sample: number }[] {
+  const from = now - 30 * 864e5, out = new Map<string, number>();
+  for (const r of runs) {
+    if (Date.parse(r.at) < from || !workRun(r) || !isObj(r.metrics)) continue;
+    for (const [k, v] of Object.entries(r.metrics)) if (KEY.test(k) && !BOOKKEEPING.has(k) && typeof v === "number" && Number.isFinite(v) && !out.has(k)) out.set(k, v);
+  }
+  return [...out].map(([key, sample]) => ({ key, sample }));
+}
 
 export interface Choice { id: string; source: "run" | "goal"; key?: string; goalId?: string; label: string; now: string; unit?: MetricUnit; sample?: number }
 /** What the owner can pick: each number its runs counted in the last 30 days (latest value), then its department's goals. */
-export function numberChoices(runs: readonly RunRow[], goals: readonly { id: string; title: string; latest: string | null }[], tz: string, now: number): Choice[] {
+export function numberChoices(runs: readonly RunRow[], goals: readonly { id: string; title: string; latest: string | null }[], tz: string, now: number, keep: string | null = null): Choice[] {
   const from = now - 30 * 864e5;
   const seen = new Map<string, { v: number; at: number }>();
   for (const r of runs) {
     const t = Date.parse(r.at);
-    if (t < from || !isObj(r.metrics)) continue;
+    if (t < from || !workRun(r) || !isObj(r.metrics)) continue;
     for (const [k, v] of Object.entries(r.metrics)) {
       if (BOOKKEEPING.has(k) || !KEY.test(k) || typeof v !== "number" || !Number.isFinite(v)) continue;
       const had = seen.get(k);
       if (!had || t > had.at) seen.set(k, { v, at: t });
     }
   }
-  const runChoices: Choice[] = [...seen.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(0, 12).map(([k, x]) => {
+  // most recently counted first; the current pick always stays on the list
+  const runChoices: Choice[] = [...seen.entries()].sort((a, b) => b[1].at - a[1].at || a[0].localeCompare(b[0])).filter(([k], i) => i < 12 || k === keep).map(([k, x]) => {
     const unit = unitOfKey(k, x.v);
     return { id: `run:${k}`, source: "run", key: k, label: keyLabel(k), now: `${metricWord(x.v, unit)} ${dayWord(x.at, tz, now)}`, unit, sample: x.v };
   });
@@ -122,8 +151,9 @@ export function numberChoices(runs: readonly RunRow[], goals: readonly { id: str
 export type Light = "green" | "amber" | "red";
 /** Green at or past the target, amber within 20% of it, red further off. Lower-is-better turns it around. */
 export function light(value: number, target: number, better: Better): Light {
-  if (better === "up") return value >= target ? "green" : value >= target * 0.8 ? "amber" : "red";
-  return value <= target ? "green" : value <= target * 1.2 ? "amber" : "red";
+  const band = Math.abs(target) * 0.2;
+  if (better === "up") return value >= target ? "green" : value >= target - band ? "amber" : "red";
+  return value <= target ? "green" : value <= target + band ? "amber" : "red";
 }
 /** A goal's light comes from its own status. */
 export function goalLight(status: string | null): Light | null {
@@ -173,13 +203,12 @@ function changeWords(now: number, then: number | null, unit: MetricUnit): { shor
 /** A number its runs count: the latest value, its light against the target, the change on a week ago and 30 days of it. */
 export function runNumberView(s: Extract<Score, { source: "run" }>, runs: readonly RunRow[], tz: string, now: number): NumberView {
   const from = now - 30 * 864e5;
-  const series = runs.map((r) => ({ t: Date.parse(r.at), v: val(r.metrics, s.key) })).filter((p): p is { t: number; v: number } => p.v != null && p.t >= from && p.t <= now).sort((a, b) => a.t - b.t);
+  const series = runs.filter(workRun).map((r) => ({ t: Date.parse(r.at), v: val(r.metrics, s.key) })).filter((p): p is { t: number; v: number } => p.v != null && p.t >= from && p.t <= now).sort((a, b) => a.t - b.t);
   const better = s.better === "up" ? "Higher is better" : "Lower is better";
   const base = { label: s.label, source: "Counted in code from what its runs read, on each run.", from: shortDay(from, tz) };
   if (!series.length) return { ...base, value: null, light: null, word: "Not counted in 30 days", about: [better, s.target != null ? targetWords(s.target, s.unit, s.better) : "no target"].join(" · "), change: null, points: [], targetY: null };
   const last = series[series.length - 1];
-  const weekAgo = [...series].reverse().find((p) => p.t <= now - 7 * 864e5)?.v ?? null;
-  const ch = changeWords(last.v, weekAgo, s.unit);
+  const ch = changeWords(last.v, weekAgoOf(series, last.t, now), s.unit);
   const lt = s.target != null ? light(last.v, s.target, s.better) : null;
   const word = lt && s.target != null ? `${LIGHT_WORDS[lt]} · ${targetWords(s.target, s.unit, s.better)}` : `${ch ? `${ch.short} · ` : ""}no target`;
   const about = [better, s.target != null ? targetWords(s.target, s.unit, s.better) : "no target", `last counted ${dayWord(last.t, tz, now)} ${clockOf(last.t, tz)}`].join(" · ");
@@ -187,7 +216,7 @@ export function runNumberView(s: Extract<Score, { source: "run" }>, runs: readon
 }
 
 /** One of its department's goals: its saved daily readings, with the light from the goal's own status. */
-export function goalNumberView(s: Extract<Score, { source: "goal" }>, goal: { title: string; target: number | null; unit: Unit } | null, readings: readonly { day: string; value: number; status: string }[], tz: string, now: number): NumberView {
+export function goalNumberView(s: Extract<Score, { source: "goal" }>, goal: { title: string; target: number | null; unit: Unit; paused?: boolean } | null, readings: readonly { day: string; value: number; status: string }[], tz: string, now: number): NumberView {
   const from = now - 30 * 864e5;
   const base = { label: s.label, source: "Your department goal, read in code once a day.", from: shortDay(from, tz) };
   if (!goal) return { ...base, value: null, light: null, word: "Its goal was closed. Pick another number.", about: "Goal", change: null, points: [], targetY: null };
@@ -195,11 +224,17 @@ export function goalNumberView(s: Extract<Score, { source: "goal" }>, goal: { ti
   const tgt = goal.target != null ? `target ${fmt(goal.target, goal.unit)}` : "no target";
   if (!series.length) return { ...base, value: null, light: null, word: `Not read yet · ${tgt}`, about: `Goal · ${tgt}`, change: null, points: [], targetY: null };
   const last = series[series.length - 1];
-  const lt = goalLight(last.status);
-  const st = STATUS_WORDS[last.status as GoalStatus] ?? null;
-  const weekAgo = [...series].reverse().find((p) => p.t <= now - 7 * 864e5)?.v ?? null;
+  const lt = goal.paused ? null : goalLight(last.status);
+  const st = goal.paused ? "Paused" : STATUS_WORDS[last.status as GoalStatus] ?? null;
+  const weekAgo = weekAgoOf(series, last.t, now);
   const ch = weekAgo == null ? null : weekAgo === last.v ? "Same as a week ago." : `${last.v > weekAgo ? "Up" : "Down"} from ${fmt(weekAgo, goal.unit)} a week ago.`;
   return { ...base, value: fmt(last.v, goal.unit), light: lt, word: [st, tgt].filter(Boolean).join(" · "), about: [`Goal`, tgt, `read ${dayWord(last.t, tz, now)}`].join(" · "), change: ch, ...chart(series, goal.target, now) };
+}
+
+/** The reading about a week ago (5 to 9 days back), when the latest is from this week; else null. */
+function weekAgoOf(series: readonly { t: number; v: number }[], lastT: number, now: number): number | null {
+  if (lastT < now - 7 * 864e5) return null;
+  return [...series].reverse().find((p) => p.t <= now - 5 * 864e5 && p.t >= now - 9 * 864e5)?.v ?? null;
 }
 
 // ---- cost
@@ -210,8 +245,9 @@ const usd = (n: number) => `$${(Math.round(n * 100) / 100).toFixed(2)}`;
 const budgetWord = (b: number) => `$${b % 1 ? b.toFixed(2) : b.toFixed(0)}`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 /** What its runs cost this calendar month: total, per run, against its daily budget, and one bar a day. */
-export function costView(runs: readonly RunRow[], x: { budget: number; claude: boolean; tz: string; now: number }): CostView {
-  const mine = runs.filter((r) => inMonth(r.at, x.now, x.tz));
+export function costView(runs: readonly RunRow[], x: { budget: number; claude: boolean; tz: string; now: number; capped?: boolean }): CostView {
+  const start = monthStart(x.now, x.tz);
+  const mine = runs.filter((r) => inMonth(r.at, x.now, x.tz, start));
   const n = mine.length;
   const day = Number(ymd(x.now, x.tz).slice(8));
   if (x.claude) return { value: "Claude plan", sub: `${plural(n, "run")} this month`, bars: [], whole: null, line: `${plural(n, "run")} this month. Its runs bill to your Claude plan, so OPERATOR shows no cost.`, claude: true };
@@ -228,7 +264,7 @@ export function costView(runs: readonly RunRow[], x: { budget: number; claude: b
     sub: [per ? `${per} a run` : "No runs yet", `budget ${budgetWord(x.budget)} a day`].join(" · "),
     bars: Array.from({ length: days }, (_, i) => (i < day ? (top ? Math.round((perDay[i] / top) * 100) : 0) : null)),
     whole: `of ${usd(x.budget * days)} if it spent its whole budget`,
-    line: [plural(n, "run"), ...(per ? [`${per} a run`] : []), ...(top ? [`priciest day ${usd(top / 100)}`] : [])].join(" · "),
+    line: [plural(n, "run"), ...(per ? [`${per} a run`] : []), ...(top ? [`priciest day ${usd(top / 100)}`] : [])].join(" · ") + (x.capped ? ". Counted from its newest runs only: it ran more than the page reads." : ""),
     claude: false,
   };
 }
@@ -257,17 +293,17 @@ export function trustLine(level: Level, s: Standing): string {
 
 // ---- results
 export interface ResultsView { value: string; sub: string; done: number; failed: number; rows: { label: string; value: string }[] }
-const HIDDEN = new Set(["chat", "preview", "approval"]);
 /** What it got done this month: runs finished and failed, actions applied, reports sent, and your ratings. */
 export function resultsView(x: { runs: readonly RunRow[]; applied: readonly { label: string; at: string }[]; ratings: readonly { verdict: string; at: string }[]; tz: string; now: number }): ResultsView {
-  const runs = x.runs.filter((r) => inMonth(r.at, x.now, x.tz) && !HIDDEN.has(r.trigger));
+  const start = monthStart(x.now, x.tz);
+  const runs = x.runs.filter((r) => inMonth(r.at, x.now, x.tz, start) && !NOT_WORK.has(r.trigger));
   const done = runs.filter((r) => r.status === "ok").length, failed = runs.filter((r) => r.status === "failed").length;
   const reports = runs.reduce((n, r) => n + (val(r.metrics, "reports_sent") ?? 0), 0);
   const byLabel = new Map<string, number>();
-  for (const a of x.applied) if (inMonth(a.at, x.now, x.tz)) byLabel.set(a.label, (byLabel.get(a.label) ?? 0) + 1);
+  for (const a of x.applied) if (inMonth(a.at, x.now, x.tz, start)) byLabel.set(a.label, (byLabel.get(a.label) ?? 0) + 1);
   const acted = [...byLabel.entries()].sort((a, b) => b[1] - a[1]);
   const actions = acted.reduce((n, [, c]) => n + c, 0);
-  const rated = x.ratings.filter((r) => inMonth(r.at, x.now, x.tz));
+  const rated = x.ratings.filter((r) => inMonth(r.at, x.now, x.tz, start));
   const good = rated.filter((r) => r.verdict === "good").length, not = rated.length - good;
   const lead = actions ? `${actions} done` : reports ? `${plural(reports, "report")} sent` : null;
   return {
@@ -283,7 +319,3 @@ export function resultsView(x: { runs: readonly RunRow[]; applied: readonly { la
     ],
   };
 }
-
-/** The agent page's tab named in the address (?tab=score), else How it works. */
-export type AgentTab = "how" | "score";
-export const readTab = (raw: unknown): AgentTab => (raw === "score" ? "score" : "how");

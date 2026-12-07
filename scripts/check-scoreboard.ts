@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  BOOKKEEPING, CHART, approvalsView, costView, dayWord, goalLight, goalNumberView, keyLabel, light, monthStart, numberChoices, planScore, readScore, readTab,
+  BOOKKEEPING, CHART, approvalsView, costView, dayWord, goalLight, goalNumberView, keyLabel, light, countedKeys, monthStart, numberChoices, planScore, readScore, workRun,
   resultsView, runNumberView, trustLine, unitOfKey, type RunRow,
 } from "../core/scoreboard-rules";
 
@@ -68,7 +68,7 @@ const runs = [
   run(day(40), { old_key: 1 }),
 ];
 const ch = numberChoices(runs, [{ id: gid, title: "Orders this month", latest: "212 so far" }], tz, now);
-assert.deepEqual(ch.map((c) => c.id), ["run:on_hold", "run:open_orders", `goal:${gid}`], "no bookkeeping, nothing older than 30 days");
+assert.deepEqual(ch.map((c) => c.id), ["run:open_orders", "run:on_hold", `goal:${gid}`], "no bookkeeping, nothing older than 30 days, most recently counted first");
 assert.equal(ch.find((c) => c.key === "open_orders")?.now, "9 today", "the latest value");
 assert.equal(ch.at(-1)?.label, "Goal: Orders this month");
 
@@ -149,22 +149,56 @@ assert.deepEqual(r.rows, [
 ]);
 assert.equal(resultsView({ runs: [run(day(0), { reports_sent: 3 })], applied: [], ratings: [], tz, now }).sub, "3 reports sent · 0 failed");
 
-// ---- the tab in the address
-assert.equal(readTab("score"), "score"); assert.equal(readTab(undefined), "how"); assert.equal(readTab("x"), "how");
+// ---- review fixes: tries, chats and interviews never move its number or count as its work
+const withTry = [...runs, run(day(0, 14), { open_orders: 0 }, { trigger: "preview" }), run(day(0, 14), { chat_key: 3 }, { trigger: "chat" }), run(day(0, 14), { bad_run: 1 }, { status: "failed" })];
+assert.equal(runNumberView({ source: "run", key: "open_orders", label: "Open", unit: "count", better: "down", target: 5 }, withTry, tz, now).value, "9", "a try's 0 doesn't become today's number");
+assert.ok(!numberChoices(withTry, [], tz, now).some((c) => ["chat_key", "bad_run"].includes(c.key ?? "")), "a chat's or a failed run's numbers aren't offered");
+assert.deepEqual(countedKeys(withTry, now).map((k) => k.key).sort(), ["on_hold", "open_orders"], "the server accepts the same keys the picker offers");
+assert.ok(!workRun({ trigger: "interview", status: "ok" }) && !workRun({ trigger: "setup", status: "ok" }) && workRun({ trigger: "manual", status: "ok" }));
+assert.equal(resultsView({ runs: [run(day(0), null, { trigger: "interview" }), run(day(0), null, { trigger: "setup" }), run(day(0), null)], applied: [], ratings: [], tz, now }).value, "1 run", "handbook interview messages aren't runs");
+assert.match((planScore({ source: "run", key: "Open-Orders", better: "up" }, { keys: [{ key: "Open-Orders", sample: 1 }], goals: [] }) as { error: string }).error, /30 days/, "a key the page can't read back is refused");
+// the current pick stays on the list even past the first 12
+const many = [run(day(1), Object.fromEntries([...Array(14)].map((_, i) => [`k${String(i).padStart(2, "0")}`, i])))];
+assert.ok(numberChoices(many, [], tz, now, "k13").some((c) => c.key === "k13"));
+assert.equal(numberChoices(many, [], tz, now).length, 12);
+// a week ago means 5 to 9 days back, and only when the latest is from this week
+const old = runNumberView({ source: "run", key: "x", label: "X", unit: "count", better: "up", target: null }, [run(day(25), { x: 2 }), run(day(10), { x: 3 })], tz, now);
+assert.equal(old.change, null, "no 'a week ago' from readings weeks old");
+assert.equal(old.word, "no target");
+// the 20% band on a negative target, and its edges
+assert.equal(light(-110, -100, "up"), "amber"); assert.equal(light(-130, -100, "up"), "red");
+assert.equal(light(32, 40, "up"), "amber"); assert.equal(light(6, 5, "down"), "amber"); assert.equal(light(7, 5, "down"), "red");
+// a paused goal still shows, without a light
+const pg = goalNumberView({ source: "goal", goalId: gid, label: "Orders" }, { title: "Orders", target: 300, unit: "count", paused: true }, [{ day: "2026-12-07", value: 212, status: "paused" }], tz, now);
+assert.ok(pg.value === "212" && pg.light === null && pg.word === "Paused · target 300");
+// a busier agent's cost says it is counted from its newest runs
+assert.match(costView(costRuns, { budget: 0.5, claude: false, tz, now, capped: true }).line, /newest runs only/);
+// the 1st of the month: one bar so far, nothing from last month
+const first = Date.parse("2026-12-01T15:00:00Z");
+const c1 = costView([run("2026-12-01T14:00:00Z", null, { costUsd: 0.2 }), run("2026-11-30T20:00:00Z", null, { costUsd: 5 })], { budget: 1, claude: false, tz, now: first });
+assert.ok(c1.value === "$0.20" && c1.bars[0] === 100 && c1.bars[1] === null);
+assert.equal((readScore({ source: "run", key: "open_orders", label: "A", target: "nope" }) as { target: unknown }).target, null, "a target that isn't a number reads as none");
 
 // ---- wiring
 const acts = read("dashboard/actions.ts"), fn = acts.slice(acts.indexOf("export async function setAgentNumber"));
 assert.match(fn, /^export async function setAgentNumber\(agentId: string, input: ScoreInput \| null\): Promise<ActionResult> \{\n  const \{ me, no \} = await asRole\("owner"\); if \(no\) return no;/, "only the owner picks its number, role checked first");
 assert.match(fn.slice(0, 2500), /planScore\(/, "the pick is checked in code on the server");
 assert.match(fn.slice(0, 2500), /audit\(me, "set_agent_number"/, "logged on Audit");
-assert.ok(!/gateway|trust_levels|agent_defs/.test(fn.slice(0, 2500)), "picking a number never changes what it may do");
+const fnBody = fn.slice(0, fn.indexOf("\n}\n"));
+assert.ok(!/gateway|trust_levels|agent_defs|setLevel|update\(\{(?! score \})/.test(fnBody), "picking a number writes only agents.score: never what it may do");
+assert.match(fnBody, /countedKeys\(rows/, "the server checks the pick against the same keys the picker offers");
 const page = read("app/(room)/agents/[id]/page.tsx"), ui = read("dashboard/components/agentPage.tsx"), loader = read("dashboard/agentPage.ts");
 assert.match(page, /number: me\.role === "owner" \? setAgentNumber\.bind\(null, id\) : null/, "the picker is the owner's");
 assert.match(page, /tab=\{readTab\(sp\.tab\)\}/, "?tab=score opens the Scoreboard");
 assert.match(loader, /score: scoreboard\(\{/, "worked out on the server from the one read round");
 assert.ok(!/spentToday|weekCounts|\btiles\(/.test(loader + ui + read("dashboard/agent-page-rules.ts")), "the old tiles went with slice 1");
-assert.ok(!/router\.refresh\(|db\(\)/.test(ui), "no refresh after the pick, no database from the page");
-assert.match(ui, /role="tablist"[\s\S]*How it works[\s\S]*Scoreboard/, "two tabs: How it works, then Scoreboard");
+const sbUi = read("dashboard/components/agentScoreboard.tsx");
+assert.ok(!/router\.refresh\(|db\(\)/.test(ui + sbUi), "no refresh after the pick, no database from the page");
+assert.match(ui, /role="tablist"[^\n]*\n\s*<button[^\n]*>How it works<\/button>\n\s*<button[^\n]*>Scoreboard<\/button>/, "two tabs: How it works, then Scoreboard");
+assert.match(read("app/globals.css"), /\.apg-cols\[hidden\] \{ display: none; \}/, "How it works really hides on the Scoreboard tab (its display rule beats the hidden attribute)");
+assert.match(sbUi, /useState<Better \| null>\(cur\?\.source === "run" \? cur\.better : null\)/, "which way is better is asked, never guessed");
+assert.match(loader, /standingsOf\(types\.map/, "the trust ladder line comes from core/trust.ts itself");
+assert.match(loader, /filter\(\(r\) => Date\.parse\(String\(r\.started_at\)\) >= from30\)/, "the budget's last 30 days stay 30 days");
 assert.match(read("supabase/migrations/20270128090000_agent_score.sql"), /add column if not exists score jsonb/);
 assert.ok(read("package.json").includes('"check:scoreboard"'));
 

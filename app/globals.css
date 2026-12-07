@@ -2296,7 +2296,9 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .asb-trust { border-top: 1px solid var(--bd); padding-top: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
 .asb-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; }
 .asb-row span { color: var(--ink2); }
-.asb-lnk { font-size: 12.5px; font-weight: 600; color: var(--acc-ink); }
+.asb-lnk { font: inherit; font-size: 12.5px; font-weight: 600; color: var(--acc-ink); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; text-decoration: underline; }
+/* the How it works panel hides on the Scoreboard tab: its own display rule would beat the hidden attribute */
+.apg-cols[hidden] { display: none; }
 .apg-cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
 .apg h2 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
 .apg-work, .apg-how { display: flex; flex-direction: column; gap: 12px; min-width: 0; }

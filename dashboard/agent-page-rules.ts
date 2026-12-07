@@ -6,6 +6,16 @@ import type { Level } from "@/core/trust-rules";
 /** The parts of "How it works", each with its own Change that opens in place. One is open at a time. */
 export const AGENT_PARTS = ["job", "when", "reads", "can", "saves", "runs", "learned", "where"] as const;
 export type AgentPart = (typeof AGENT_PARTS)[number];
+/** The agent page's tab named in the address (?tab=score, scoreboard slice 1), else How it works. */
+export type AgentTab = "how" | "score";
+export const readTab = (raw: unknown): AgentTab => (raw === "score" ? "score" : "how");
+/** The address for a tab, keeping any other query (a part to change, a filled-in schedule) and the hash. */
+export function tabSearch(search: string, tab: AgentTab): string {
+  const q = new URLSearchParams(search);
+  if (tab === "score") q.set("tab", "score"); else q.delete("tab");
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
 /** The part named in the address (?change=), or null for none open. */
 export const readPart = (raw: unknown): AgentPart | null => { const v = String(raw); return (AGENT_PARTS as readonly string[]).includes(v) ? (v as AgentPart) : null; };
 
@@ -33,10 +43,10 @@ const s = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
  * The dark line over its tiles when its drafts wait on an approver (scoreboard slice 1): how many, and the newest
  * one's title, cut short. Null when none waits. Its numbers moved to the four tiles (core/scoreboard-rules.ts).
  */
-export function waitingWords(titles: readonly string[]): { lead: string; more: string | null } | null {
-  if (!titles.length) return null;
-  const first = String(titles[0] ?? "").replace(/\s+/g, " ").trim();
-  return { lead: `${s(titles.length, "draft")} wait${titles.length === 1 ? "s" : ""} for you`, more: first ? (first.length > 60 ? `${first.slice(0, 59)}…` : first) : null };
+export function waitingWords(count: number, newest: string | null): { lead: string; more: string | null } | null {
+  if (!count) return null;
+  const first = String(newest ?? "").replace(/\s+/g, " ").trim();
+  return { lead: `${s(count, "draft")} wait${count === 1 ? "s" : ""} for you`, more: first ? (first.length > 60 ? `${first.slice(0, 59)}…` : first) : null };
 }
 
 // ---- At a glance (agent page summary slice 1): how often it runs, what it reads and what it can do, under its

@@ -8,9 +8,8 @@ import { atLeast } from "@/core/roles";
 import { deptHue, exportHref as exportPageHref, tabHref } from "@/dashboard/dept-rules";
 import { companyHref } from "@/dashboard/company-rules";
 import { readFill } from "@/dashboard/handoff-rules";
-import { readPart } from "@/dashboard/agent-page-rules";
+import { readPart, readTab } from "@/dashboard/agent-page-rules";
 import { AgentPage } from "@/dashboard/components/agentPage";
-import { readTab } from "@/core/scoreboard-rules";
 
 // An agent's own page (docs/department-pages.md, "Pages instead of drawers" slice 1): its lasting address, wherever
 // it sits, in place of the sheet that opened over a department or Company. It reads the agent in one round and binds

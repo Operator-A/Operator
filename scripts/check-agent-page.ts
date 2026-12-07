@@ -5,7 +5,7 @@
 // Run: npm run check:agent-page
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { AGENT_PARTS, MADE_AGENT_HREF, MAX_SUMMARY, TRUST_WORDS, agentHref, cadenceWords, draftWords, glance, howSummary, playbookWords, readPart, readSummary, sameButSummary, versionLine, waitingWords, type GlanceInput } from "../dashboard/agent-page-rules";
+import { AGENT_PARTS, MADE_AGENT_HREF, MAX_SUMMARY, TRUST_WORDS, agentHref, cadenceWords, draftWords, glance, howSummary, playbookWords, readPart, readSummary, sameButSummary, readTab, tabSearch, versionLine, waitingWords, type GlanceInput } from "../dashboard/agent-page-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 
@@ -21,10 +21,14 @@ assert.equal(readPart(undefined), null);
 assert.equal(readPart(["when"]), "when", "a repeated query reads as its one value");
 
 // ---- the line over its tiles when drafts wait (its numbers moved to the Scoreboard tiles, check:scoreboard)
-assert.equal(waitingWords([]), null, "nothing waiting, no line");
-assert.deepEqual(waitingWords(["Mark order 1042 shipped", "Mark order 1043 shipped"]), { lead: "2 drafts wait for you", more: "Mark order 1042 shipped" });
-assert.equal(waitingWords(["One"])?.lead, "1 draft waits for you");
-assert.equal(waitingWords(["x".repeat(80)])?.more?.length, 60, "a long title is cut short");
+assert.equal(waitingWords(0, null), null, "nothing waiting, no line");
+assert.deepEqual(waitingWords(2, "Mark order 1042 shipped"), { lead: "2 drafts wait for you", more: "Mark order 1042 shipped" });
+assert.equal(waitingWords(1, "One")?.lead, "1 draft waits for you");
+assert.equal(waitingWords(35, "x")?.lead, "35 drafts wait for you", "every waiting draft counts, not only the 20 listed");
+assert.equal(waitingWords(1, "x".repeat(80))?.more?.length, 60, "a long title is cut short");
+assert.equal(readTab("score"), "score"); assert.equal(readTab(undefined), "how"); assert.equal(readTab("x"), "how");
+assert.equal(tabSearch("?change=can", "score"), "?change=can&tab=score", "the tab keeps the rest of the address");
+assert.equal(tabSearch("?tab=score", "how"), "");
 
 // ---- at a glance (agent page summary slice 1): how often, reads, can do, all from code
 assert.equal(cadenceWords([1], "07:45"), "Every Monday at 7:45 AM");
@@ -107,7 +111,7 @@ assert.ok(!/db\(\)|agent_defs|activateSpecVersion|router\.refresh\(/.test(ui), "
 assert.match(ui, /"Changed on the agent page"/, "a change is saved as a version with a note saying where");
 assert.match(ui, /asksConfirm\(r\)\) \{ setConfirm\(r\.text\); return; \}/, "a schedule or runs-on change that asks to confirm stops for a second tap");
 assert.match(ui, /function Part\(/, "each part of How it works is one component outside the page, so typing keeps focus");
-assert.match(loader, /select\("tool, level, changed_at, declined_at"\)\.eq\("agent_id", id\)/, "trust levels are read for this agent only");
+assert.match(loader, /from\("trust_levels"\)\.select\("[^"]*"\)\.eq\("agent_id", id\)/, "trust levels are read for this agent only");
 assert.match(loader, /return isLevel\(lv\) \? lv : "draft"/, "an action with no trust row asks every time");
 assert.match(loader, /\.eq\("status", "pending"\)/, "only drafts still waiting show as needing you");
 

@@ -38,12 +38,12 @@ export async function saveGoalReadings(now = Date.now()): Promise<{ ok: boolean;
   return { ok: true, text: `Saved ${rows.length} goal reading${rows.length === 1 ? "" : "s"} for ${day}${missed ? `; ${missed} goal${missed === 1 ? "" : "s"} gave no number` : ""}.` };
 }
 
-/** The saved readings of these goals from `fromDay` on, oldest first, by goal. */
-export async function readingsFor(goalIds: readonly string[], fromDay: string): Promise<Record<string, { day: string; value: number }[]>> {
+/** The saved readings of these goals from `fromDay` on, oldest first, by goal, each with the goal's status that day. */
+export async function readingsFor(goalIds: readonly string[], fromDay: string): Promise<Record<string, { day: string; value: number; status: string }[]>> {
   if (!goalIds.length) return {};
-  const { data, error } = await db().from("goal_readings").select("goal_id, day, value").in("goal_id", [...goalIds]).gte("day", fromDay).order("day").limit(goalIds.length * 40);
+  const { data, error } = await db().from("goal_readings").select("goal_id, day, value, status").in("goal_id", [...goalIds]).gte("day", fromDay).order("day").limit(goalIds.length * 40);
   if (error) return {};
-  const out: Record<string, { day: string; value: number }[]> = {};
-  for (const r of data ?? []) (out[r.goal_id as string] ??= []).push({ day: String(r.day), value: Number(r.value) });
+  const out: Record<string, { day: string; value: number; status: string }[]> = {};
+  for (const r of data ?? []) (out[r.goal_id as string] ??= []).push({ day: String(r.day), value: Number(r.value), status: String(r.status) });
   return out;
 }
