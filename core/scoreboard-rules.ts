@@ -364,6 +364,26 @@ export function resultsView(x: { runs: readonly RunRow[]; applied: readonly { la
   };
 }
 
+/**
+ * A retire hint (hire, train and retire slice 3): its number was red at every reading of the last 30 days, with a reading
+ * at least 25 days old so a new number isn't judged early. A number with no target, or a paused goal, never is.
+ */
+export function numberRed30(picked: Score | null, runs: readonly RunRow[], goal: { target: number | null; paused?: boolean } | null, readings: readonly { day: string; status: string }[], now: number): boolean {
+  const from = now - 30 * 864e5, early = now - 25 * 864e5;
+  if (picked?.source === "run") {
+    const target = picked.target;
+    if (target == null) return false;
+    const pts = runs.filter(workRun).map((r) => ({ t: Date.parse(r.at), v: val(r.metrics, picked.key) })).filter((p): p is { t: number; v: number } => p.v != null && p.t >= from && p.t <= now);
+    return pts.some((p) => p.t <= early) && pts.every((p) => light(p.v, target, picked.better) === "red");
+  }
+  if (picked?.source === "goal") {
+    if (!goal || goal.paused || goal.target == null) return false;
+    const pts = readings.map((r) => ({ t: Date.parse(`${r.day}T12:00:00Z`), status: r.status })).filter((p) => p.t >= from && p.t <= now);
+    return pts.some((p) => p.t <= early) && pts.every((p) => goalLight(p.status) === "red");
+  }
+  return false;
+}
+
 // ---- the Scoreboard card (slice 2): a row per agent on the Company and department Overviews
 
 /** One agent as the Scoreboard card shows it: its number with its light, cost this month, approvals and results. */
@@ -384,6 +404,13 @@ export interface ScoreRow {
   cost: string; costSub: string;
   appr: string; apprSub: string;
   res: string; resSub: string;
+  /** Its stage as a chip (hire, train and retire slice 3), in place of the old Off duty chip; null before the migration. */
+  chip: { word: string; tone: "new" | "train" | "ready" | "own" } | null;
+  /** In training: the run waiting for a rating, and whether training is done. */
+  ask: { id: string; at: string } | null;
+  ready: boolean;
+  /** OPERATOR's retire suggestion, in words, or null (never while snoozed by Keep). */
+  hint: string | null;
 }
 
 export interface BoardInput {
@@ -398,6 +425,8 @@ export interface BoardInput {
   applied: readonly { label: string; at: string }[];
   ratings: readonly { verdict: string; at: string }[];
   tz: string; now: number;
+  /** Hire, train and retire slice 3, worked out in core/scoreboard.ts with core/lifecycle-rules.ts. */
+  life?: { chip: ScoreRow["chip"]; ask: ScoreRow["ask"]; ready: boolean; hint: string | null };
 }
 
 /** "Orders waiting to ship" after a value reads "orders waiting to ship"; "SEO pages" keeps its capitals. */
@@ -447,6 +476,7 @@ export function boardRow(x: BoardInput): ScoreRow {
     appr: ap.total ? `${ap.asIs} of ${ap.total} as-is` : "No approvals",
     apprSub: ap.total ? ([ap.edited ? `${ap.edited} edited` : "", ap.turnedDown ? `${ap.turnedDown} turned down` : ""].filter(Boolean).join(", ") || "None edited") : x.holdsWrites ? "Nothing decided in 30 days" : "Reads only",
     res: res.value, resSub: res.sub,
+    chip: x.life?.chip ?? null, ask: x.life?.ask ?? null, ready: x.life?.ready ?? false, hint: x.life?.hint ?? null,
   };
 }
 

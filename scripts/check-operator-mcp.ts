@@ -408,7 +408,7 @@ const run = async () => {
     const srv = read("core/operator-mcp.ts");
     const lines = srv.slice(srv.indexOf("async function scoreLines"), srv.indexOf("const deptOf ="));
     assert.match(lines, /scoreRows\(rows\.map\(\(r\) => r\.id\), roster/, "the line comes from the Scoreboard card's own rows and code");
-    assert.match(srv, /scoreLines\(rows\.filter\(\(r\) => inDept\(r\.id\)\), org\),\n  \]\);/, "list_agents reads lines in its one round, for only the agents it lists");
+    assert.match(srv, /scoreLines\(rows\.filter\(\(r\) => inDept\(r\.id\)\), org\),\n[\s\S]{0,200}?stagesFor\(rows\.filter\(\(r\) => inDept\(r\.id\)\)[^\n]*\n  \]\);/, "list_agents reads lines and stages in its one round, for only the agents it lists");
     // the rows' reader writes nothing and starts nothing
     const board = read("core/scoreboard.ts");
     for (const w of [".insert(", ".update(", ".upsert(", ".delete(", "enqueue", "withRun", "setEnabled", "callWriteTool"]) assert.ok(!board.includes(w), `core/scoreboard.ts never uses ${w}`);

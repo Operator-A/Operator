@@ -18,7 +18,7 @@ import { RoutineFields, RunsOnPicker } from "./runsOn";
 import { ChipMark, Mark } from "./mark";
 import { CodeWork } from "./codeWork";
 import { AgentScoreboard, ScoreTiles } from "./agentScoreboard";
-import { FinishedCard, RateBox, RetireDialog, RetiredBar, StageStrip, TrainingCard, VERDICT_WORDS } from "./agentLife";
+import { FinishedCard, RateBox, RetireDialog, RetireHint, RetiredBar, StageStrip, TrainingCard, VERDICT_WORDS } from "./agentLife";
 import { allowLocked } from "@/core/lifecycle-rules";
 import type { ScoreInput } from "@/core/scoreboard-rules";
 
@@ -65,6 +65,8 @@ export interface AgentActions {
   retirePreview: (() => Promise<Result & { lines?: { head: string; sub: string }[] }>) | null;
   retire: ((why: string, confirmed: boolean) => Promise<Result>) | null;
   rehire: (() => Promise<Result>) | null;
+  /** Keep (slice 3): snooze OPERATOR's retire suggestion for 30 days. Owner only. */
+  keepOn: (() => Promise<Result>) | null;
 }
 
 const DAY_KEYS = [1, 2, 3, 4, 5, 6, 0];
@@ -428,6 +430,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
       </section>
 
       {d.retired && <RetiredBar name={d.name} since={d.retired.since} busy={busy && doing === "rehire"} rehire={act.rehire ? () => go(act.rehire!, "rehire") : null} />}
+      {d.hint && !d.retired && <RetireHint name={d.name} hint={d.hint} busy={busy && doing === "keep"} keep={act.keepOn ? () => go(act.keepOn!, "keep") : null} retire={act.retire ? () => setRetiring(true) : null} />}
       {retiring && act.retire && <RetireDialog name={d.name} preview={preview} retire={(why) => act.retire!(why, true)} onClose={() => setRetiring(false)} onDone={(r) => { setRetiring(false); say(r); }} />}
       {d.life && <StageStrip life={d.life} name={d.name} />}
       {d.life?.stage === "training" && (d.life.finished

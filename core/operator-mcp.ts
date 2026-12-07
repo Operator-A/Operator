@@ -39,6 +39,8 @@ import { STATE_LOOK } from "@/core/run-view-rules";
 import { orgTz } from "@/core/tz";
 import { latestReports } from "@/core/reports";
 import { scoreRows, type BoardRoster } from "@/core/scoreboard";
+import { stagesFor } from "@/core/lifecycle";
+import { stageForClaude } from "@/core/lifecycle-rules";
 import { SCORE_NOTE, scoreLine, type ScoreLine } from "@/core/scoreboard-rules";
 import { loadBook, saveDraft } from "@/core/handbook";
 import { FACTS_LINE, HANDBOOK_HREF, SECTION_IDS, SECTION_WORDS, handbookHref, isSectionId, sectionOf, sectionText, shapeFor } from "@/core/handbook-rules";
@@ -286,13 +288,16 @@ async function listAgents(origin: string, args: Record<string, string | number>)
   const since = iso(Date.now() - 30 * 864e5);
   const want = typeof args.department === "string" ? args.department.toLowerCase() : null;
   const inDept = (id: string) => { const w = deptOf(org, id); return !want || w.department?.toLowerCase() === want || w.departmentId === want; };
-  const [names, stats, spend, defs, last, lines] = await Promise.all([
+  const [names, stats, spend, defs, last, lines, stages] = await Promise.all([
     agentNames(ids), runStats(ids, since), monthSpendByAgent(ids).catch(() => ({} as Record<string, number>)),
     db().from("agent_defs").select("agent_id, version, active, spec").order("version", { ascending: false }).limit(2000),
     db().from("agent_runs").select("agent_id, started_at, status").not("trigger", "in", "(preview,chat,interview)").order("started_at", { ascending: false }).limit(500),
     // the scoreboard line, for only the agents this answer lists (the run cap is theirs alone)
     scoreLines(rows.filter((r) => inDept(r.id)), org),
+    // each agent's stage and training count (hire, train and retire slice 3; read only)
+    stagesFor(rows.filter((r) => inDept(r.id)).map((r) => r.id)).catch(() => null),
   ]);
+  const showRetired = args.include_retired === "yes";
   const lastRun: Record<string, { at: string; status: string }> = {};
   for (const r of last.data ?? []) lastRun[r.agent_id] ??= { at: r.started_at, status: r.status };
   const body = rows.map((r) => {
@@ -305,7 +310,7 @@ async function listAgents(origin: string, args: Record<string, string | number>)
     return {
       id: r.id, name: names[r.id] ?? r.name, job: clip(spec.mandate, 200),
       department: where.department, department_id: where.departmentId, seat: where.seat, heads_department: where.isHead,
-      on_duty: r.enabled, model: r.model, daily_budget_usd: Number(r.daily_budget_usd),
+      on_duty: r.enabled, ...stageField(stages, r.id), model: r.model, daily_budget_usd: Number(r.daily_budget_usd),
       runs_on: r.runs_on === "claude" ? "claude" : "operator",
       live_version: act?.version ?? null, draft_waiting: !!top && !top.active && (!act || top.version > act.version) ? top.version : null,
       last_30_days: s ? { runs: s.runs, ok: s.ok, failed: s.failed, cost_usd: s.costUsd } : null,
@@ -313,10 +318,17 @@ async function listAgents(origin: string, args: Record<string, string | number>)
       last_run: lastRun[r.id] ?? null,
       scoreboard: lines ? lines[r.id] ?? null : "can't be read right now",
     };
-  }).filter((a) => inDept(a.id));
+  }).filter((a) => inDept(a.id) && (showRetired || stages?.[a.id]?.stage !== "retired"));
   if (want && !body.length) return { text: `No agents in a department called ${String(args.department)}. get_company lists the departments.`, isError: true };
   return { text: answerText({ agents: body, note: SCORE_NOTE }, `${origin}/crew`) };
 }
+
+/** An agent's stage for Claude (read only), or a plain note when the stages can't be read. */
+const stageField = (stages: Awaited<ReturnType<typeof stagesFor>>, id: string) => {
+  if (stages == null) return { stage: "can't be read right now" };
+  const v = stageForClaude(stages[id]?.stage ?? null, stages[id]?.good ?? null);
+  return v ? { stage: v.stage, ...(v.training ? { training: v.training } : {}) } : {};
+};
 
 const specView = (v: { version: number; spec: import("@/core/agent-spec").AgentSpec; problems: string[]; createdAt: string; createdBy?: string; note: string | null }) => ({
   version: v.version, saved_at: v.createdAt, saved_by: v.createdBy ?? null, note: v.note,
@@ -335,17 +347,17 @@ async function getAgent(origin: string, args: Record<string, string | number>): 
   const [versions, org, crew] = await Promise.all([listSpecVersions(row.id), loadOrg().catch(() => null), loadCrew()]);
   const active = versions.find((v) => v.active) ?? null, draft = draftOf(versions);
   const where = deptOf(org, row.id);
-  const [flow, drafted, lines] = await Promise.all([loadFlow(crew), draft ? versionStarts(row.id, draft.version) : null, scoreLines([row], org)]);
+  const [flow, drafted, lines, stages] = await Promise.all([loadFlow(crew), draft ? versionStarts(row.id, draft.version) : null, scoreLines([row], org), stagesFor([row.id]).catch(() => null)]);
   const pending = readStored(drafted);
   const body = {
-    id: row.id, name: names[row.id] ?? row.name, on_duty: row.enabled, daily_budget_usd: Number(row.daily_budget_usd),
+    id: row.id, name: names[row.id] ?? row.name, on_duty: row.enabled, ...stageField(stages, row.id), daily_budget_usd: Number(row.daily_budget_usd),
     runs_on: row.runs_on === "claude" ? "claude" : "operator",
     department: where.department, seat: where.seat,
     scoreboard: lines ? lines[row.id] ?? null : "can't be read right now",
     starts_today: startsToday(flow.flow, row.id, crew.manualOnly.has(row.id), names),
     live: active ? specView(active) : null,
     draft: draft ? { ...specView(draft), ...(pending ? { at_go_live: startsWords(pending, names) } : {}) } : null,
-    note: `Going live, duty and budgets are changed in OPERATOR. Actions (tools of kind action) and when it starts (days and time, by_hand, start_on_event, run_after) change through update_agent, in a draft that applies at Go live. A later draft from Claude keeps them; one saved in OPERATOR doesn't. When you change this agent later, say which version you read. ${SCORE_NOTE}`,
+    note: `Going live, duty, budgets and its stage (training, on its own, retired) are changed in OPERATOR. Actions (tools of kind action) and when it starts (days and time, by_hand, start_on_event, run_after) change through update_agent, in a draft that applies at Go live. A later draft from Claude keeps them; one saved in OPERATOR doesn't. When you change this agent later, say which version you read. ${SCORE_NOTE}`,
   };
   return { text: answerText(body, `${origin}/agents/${encodeURIComponent(row.id)}`) };
 }

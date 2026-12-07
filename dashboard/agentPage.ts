@@ -22,14 +22,14 @@ import { allowHref, missingWrites } from "@/core/shopify-oauth-rules";
 import { CONNECTIONS } from "@/dashboard/connections";
 import { connMarks, makerMarks, type Marks } from "@/dashboard/marks";
 import { agentHref, glance, type Glance } from "@/dashboard/agent-page-rules";
-import { approvalsView, costView, goalNumberView, numberChoices, readScore, resultsView, runNumberView, trustLine, type ApprovalsView, type Choice, type CostView, type NumberView, type ResultsView, type RunRow, type Score } from "@/core/scoreboard-rules";
+import { approvalsView, costView, goalNumberView, numberChoices, numberRed30, readScore, resultsView, runNumberView, trustLine, type ApprovalsView, type Choice, type CostView, type NumberView, type ResultsView, type RunRow, type Score } from "@/core/scoreboard-rules";
 import { listGoals } from "@/core/goals";
 import { readingsFor } from "@/core/goal-readings";
 import { standingsOf, type TrustRow } from "@/core/trust";
 import { fmt, measureOf } from "@/core/goal-rules";
 import { TOOLS as ACTIONS } from "@/core/gateway/policy";
 import { isLevel, type Level } from "@/core/trust-rules";
-import { finished, readStage, stepLines, streak, turnedDownOf, verdictsOf, type Stage } from "@/core/lifecycle-rules";
+import { finished, readStage, retireHint, stepLines, streak, turnedDownOf, verdictsOf, type Stage } from "@/core/lifecycle-rules";
 import { canGroups, chainsOf, headRows, upTo, type CanChoice, type CanGroup, type HandChain, type HeadRow, type UpTo } from "@/dashboard/handoff-rules";
 
 export interface SheetChoice { id: string; label: string; on: boolean; ready: boolean; why?: string;
@@ -107,6 +107,8 @@ export interface AgentPageData {
   life: LifeView | null;
   /** Retired (hire, train and retire slice 2): since when, in the business's time zone; null for any other stage. */
   retired: { since: string } | null;
+  /** OPERATOR's retire suggestion in words (slice 3), or null; it only suggests, and Keep snoozes it 30 days. */
+  hint: string | null;
 }
 
 /** Hire, train and retire slice 1: what the stage strip, the training card and each run's rating show. */
@@ -171,7 +173,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     runsOn(id), shopifyAppGrant().catch(() => null),
     db().from("approvals").select("id, title, created_at, agent_actions(tool, run_id)", { count: "exact" }).eq("agent_id", id).eq("status", "pending").order("created_at", { ascending: false }).limit(20),
     // its drafts decided in the last 30 days, for Approvals
-    db().from("approvals").select("status, decided_at, agent_actions(run_id)").eq("agent_id", id).in("status", ["approved", "edited", "rejected"]).gte("decided_at", new Date(Date.now() - 30 * 864e5).toISOString()).limit(1000),
+    db().from("approvals").select("status, decided_at, agent_actions(run_id)").eq("agent_id", id).in("status", ["approved", "edited", "rejected"]).gte("decided_at", new Date(Date.now() - 30 * 864e5).toISOString()).order("decided_at", { ascending: false }).limit(1000),
     levelsP,
     // its number (null before the scoreboard migration: the page shows Not picked yet)
     db().from("agents").select("score").eq("id", id).maybeSingle(),
@@ -185,13 +187,25 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     }).catch(() => ({ goals: [], readings: {} })) : Promise.resolve({ goals: [], readings: {} }),
     standP,
     // its stage (an error before the stage migration: no strip, nothing locked)
-    db().from("agents").select("stage, stage_at").eq("id", id).maybeSingle(),
+    // a Keep's snooze comes with hire, train and retire slice 3's migration
+    db().from("agents").select("stage, stage_at, retire_snooze_until, enabled").eq("id", id).maybeSingle()
+      .then((x) => (x.error ? db().from("agents").select("stage, stage_at, enabled").eq("id", id).maybeSingle() : x)) as unknown as Promise<{ error: unknown; data: { stage?: string; stage_at?: string; retire_snooze_until?: string | null; enabled?: boolean } | null }>,
   ]);
   const life = lifeView(
     stageRow.error ? null : readStage(stageRow.data?.stage), String(stageRow.data?.stage_at ?? ""),
     (spend.data ?? []).map((r) => ({ id: String(r.id), at: String(r.started_at), trigger: String(r.trigger), status: String(r.status) })),
     (reacted.data ?? []).filter((r) => !r.item_id), (decided.data ?? []).filter((r) => r.status === "rejected") as unknown as Parameters<typeof turnedDownOf>[0], tz,
   );
+  // OPERATOR's retire suggestion (slice 3), from rows already read: its runs, decided drafts and number
+  const pickedNow = scoreRow.error ? null : readScore(scoreRow.data?.score);
+  const pickedGoal = pickedNow?.source === "goal" ? goalsRead.goals.find((g) => g.id === pickedNow.goalId) ?? null : null;
+  const runRowsNow = (spend.data ?? []).map((r) => ({ at: String(r.started_at), trigger: String(r.trigger), status: String(r.status), costUsd: Number(r.cost_usd ?? 0), metrics: r.metrics }));
+  const hint = stageRow.error ? null : retireHint({
+    stage: readStage(stageRow.data?.stage), onDuty: !!stageRow.data?.enabled, stageAt: String(stageRow.data?.stage_at ?? ""),
+    snoozeUntil: stageRow.data?.retire_snooze_until ?? null, now: roster.now, runs: runRowsNow,
+    decided: (decided.data ?? []).map((d) => ({ status: String(d.status) })),
+    numberRed: numberRed30(pickedNow, runRowsNow, pickedGoal ? { target: pickedGoal.target, paused: pickedGoal.state === "paused" } : null, pickedGoal ? (goalsRead.readings as Record<string, { day: string; status: string }[]>)[pickedGoal.id] ?? [] : [], roster.now),
+  });
   const retired = !stageRow.error && stageRow.data?.stage === "retired"
     ? { since: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: tz }).format(new Date(String(stageRow.data.stage_at))) }
     : null;
@@ -302,6 +316,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     trust,
     life,
     retired,
+    hint,
     glance: glance({
       manual, days: s && s.kind !== "manual" ? daySet(s.kind) : [], time: s && s.kind !== "manual" && s.time ? s.time : "09:00",
       next: next ? when(next, tz) : null, after, starts: startsOf ? { kind: startsOf.start.type as "button" | "event" | "approval" | "after", chain: startsOf.name } : null,

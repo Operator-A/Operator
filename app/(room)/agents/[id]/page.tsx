@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { graduateAgent, react, rehireAgent, retireAgent, retirePreview, sendBackToTraining, skipTraining, approvePlaybookNow, saveSummary, setAgentNumber, setAgentToolUse, discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
+import { graduateAgent, keepAgent, react, rehireAgent, retireAgent, retirePreview, sendBackToTraining, skipTraining, approvePlaybookNow, saveSummary, setAgentNumber, setAgentToolUse, discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
 import { agentPage } from "@/dashboard/agentPage";
 import { getTz, requireSession } from "@/dashboard/data";
 import { orgPlaceAgent } from "@/dashboard/orgActions";
@@ -45,6 +45,7 @@ export default async function Agent({ params, searchParams }: { params: Promise<
         retirePreview: me.role === "owner" ? retirePreview.bind(null, id) : null,
         retire: me.role === "owner" ? retireAgent.bind(null, id) : null,
         rehire: me.role === "owner" ? rehireAgent.bind(null, id) : null,
+        keepOn: me.role === "owner" ? keepAgent.bind(null, id) : null,
       }} />
   );
 }

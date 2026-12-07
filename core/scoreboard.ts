@@ -8,7 +8,8 @@ import { listGoals } from "@/core/goals";
 import { readingsFor } from "@/core/goal-readings";
 import { measureOf } from "@/core/goal-rules";
 import { TOOLS } from "@/core/tools/catalog";
-import { boardRow, readScore, type RunRow, type ScoreRow } from "@/core/scoreboard-rules";
+import { boardRow, numberRed30, readScore, type RunRow, type ScoreRow } from "@/core/scoreboard-rules";
+import { finished, readStage, retireHint, stageChip, streak, turnedDownOf, verdictsOf } from "@/core/lifecycle-rules";
 
 /** What the rows need of the roster: the pages pass theirs (dashboard/data.ts), OPERATOR's MCP (list_agents, get_agent) builds one. */
 export interface BoardRoster {
@@ -26,12 +27,12 @@ export const BOARD_PAGE = 1000;
 /** Agent runs the card reads at most, over every agent (5 pages); past it, each row's cost says so. */
 export const BOARD_RUN_CAP = 5000;
 
-type RunRead = { agent_id: string; cost_usd: number | null; started_at: string; trigger: string; status: string; metrics: unknown };
+type RunRead = { id: string; agent_id: string; cost_usd: number | null; started_at: string; trigger: string; status: string; metrics: unknown };
 /** Every listed agent's runs since `from`, newest first: one query, and a next page only while a page comes back full. */
 async function runsOf(list: readonly string[], from: string): Promise<{ rows: RunRead[]; capped: boolean }> {
   const rows: RunRead[] = [];
   for (let page = 0; page * BOARD_PAGE < BOARD_RUN_CAP; page++) {
-    const { data, error } = await db().from("agent_runs").select("agent_id, cost_usd, started_at, trigger, status, metrics").in("agent_id", [...list]).gte("started_at", from)
+    const { data, error } = await db().from("agent_runs").select("id, agent_id, cost_usd, started_at, trigger, status, metrics").in("agent_id", [...list]).gte("started_at", from)
       .order("started_at", { ascending: false }).order("id", { ascending: false }).range(page * BOARD_PAGE, page * BOARD_PAGE + BOARD_PAGE - 1);
     if (error) throw new Error("runs can't be read");
     rows.push(...((data ?? []) as RunRead[]));
@@ -51,9 +52,13 @@ export async function scoreRows(ids: readonly string[], roster: BoardRoster, dep
   const [runs, agents, decided, reacted, applied, goals] = await Promise.all([
     runsOf(list, month),
     // each one's number (null before the scoreboard migration: the row says Not picked yet) and where it runs
-    db().from("agents").select("id, score, runs_on").in("id", list),
-    db().from("approvals").select("agent_id, status, decided_at").in("agent_id", list).in("status", ["approved", "edited", "rejected"]).gte("decided_at", thirty).order("decided_at", { ascending: false }).limit(BOARD_PAGE),
-    db().from("reactions").select("agent_id, verdict, created_at").in("agent_id", list).gte("created_at", month).order("created_at", { ascending: false }).limit(BOARD_PAGE),
+    // its stage, when it moved and a Keep's snooze come with hire, train and retire (slices 1 and 3); older shapes until then
+    db().from("agents").select("id, score, runs_on, stage, stage_at, retire_snooze_until").in("id", list)
+      .then((x) => (x.error ? db().from("agents").select("id, score, runs_on, stage, stage_at").in("id", list) : x))
+      .then((x) => (x.error ? db().from("agents").select("id, score, runs_on").in("id", list) : x)),
+    // a turned-down draft's run breaks a training streak (core/lifecycle-rules.ts)
+    db().from("approvals").select("agent_id, status, decided_at, agent_actions(run_id)").in("agent_id", list).in("status", ["approved", "edited", "rejected"]).gte("decided_at", thirty).order("decided_at", { ascending: false }).limit(BOARD_PAGE),
+    db().from("reactions").select("agent_id, run_id, item_id, verdict, created_at").in("agent_id", list).gte("created_at", month).order("created_at", { ascending: false }).limit(BOARD_PAGE),
     db().from("agent_actions").select("agent_id, tool, executed_at").in("agent_id", list).eq("status", "applied").gte("executed_at", month).order("executed_at", { ascending: false }).limit(BOARD_PAGE),
     // goals a number may name (active and paused), with their last 31 days of daily readings
     // (null when they can't be read: a goal number then says so, never that its goal was closed)
@@ -68,25 +73,43 @@ export async function scoreRows(ids: readonly string[], roster: BoardRoster, dep
     return out;
   };
   const runsBy = group(runs.rows), decidedBy = group(decided.data), reactedBy = group(reacted.data), appliedBy = group(applied.data);
-  const row = new Map((agents.error ? [] : agents.data ?? []).map((a) => [String(a.id), a]));
+  const row = new Map((agents.error ? [] : (agents.data ?? []) as { id: string; score: unknown; runs_on: string | null; stage?: string | null; stage_at?: string | null; retire_snooze_until?: string | null }[]).map((a) => [String(a.id), a]));
   return list.map((id) => {
     const a = roster.byId[id], r = row.get(id);
     const picked = r ? readScore(r.score) : null;
     const g = picked?.source === "goal" && goals ? goals.goals.find((x) => x.id === picked.goalId) ?? null : null;
     const tools = roster.grants[id] ?? [];
+    const runRows = (runsBy.get(id) ?? []).map((x): RunRow => ({ at: String(x.started_at), trigger: String(x.trigger), status: String(x.status), costUsd: Number(x.cost_usd ?? 0), metrics: x.metrics }));
+    const readings = g && goals ? goals.readings[g.id] ?? [] : [];
+    const decidedRows = decidedBy.get(id) ?? [];
+    // hire, train and retire slice 3: its stage chip, the run waiting for a rating, and OPERATOR's retire suggestion
+    const stage = readStage(r?.stage);
+    const since = r?.stage_at && Number.isFinite(Date.parse(r.stage_at)) ? r.stage_at : new Date(0).toISOString();
+    const st = stage === "training"
+      ? streak((runsBy.get(id) ?? []).map((x) => ({ id: String(x.id), at: String(x.started_at), trigger: String(x.trigger), status: String(x.status) })),
+        verdictsOf((reactedBy.get(id) ?? []).filter((x) => !x.item_id)), turnedDownOf(decidedRows.filter((x) => x.status === "rejected") as unknown as Parameters<typeof turnedDownOf>[0]), since)
+      : { good: 0, ask: null, runs: [] };
+    const done = finished(stage, st.good);
+    const askRun = !done && st.ask ? runsBy.get(id)?.find((x) => String(x.id) === st.ask) : undefined;
+    const hint = retireHint({
+      stage, onDuty: !!roster.agents[id]?.enabled, stageAt: since, snoozeUntil: r?.retire_snooze_until ?? null, now,
+      runs: runRows, decided: decidedRows.map((x) => ({ status: String(x.status) })),
+      numberRed: numberRed30(picked, runRows, g ? { target: g.target, paused: g.state === "paused" } : null, readings, now),
+    });
     return boardRow({
       id, name: a.name, role: a.role, hue: a.hue ?? "#C9C9D0", dept: dept(id),
       onDuty: !!roster.agents[id]?.enabled, claude: r?.runs_on === "claude",
       budget: Number(roster.agents[id]?.daily_budget_usd ?? 0),
       holdsWrites: tools.some((t) => TOOLS[t]?.kind === "action"),
       picked, capped, goalUnread: picked?.source === "goal" && goals == null,
-      runs: (runsBy.get(id) ?? []).map((x): RunRow => ({ at: String(x.started_at), trigger: String(x.trigger), status: String(x.status), costUsd: Number(x.cost_usd ?? 0), metrics: x.metrics })),
+      runs: runRows,
       goal: g ? { title: g.title, target: g.target, unit: measureOf(g.measure)?.unit ?? "count", paused: g.state === "paused" } : null,
-      readings: g && goals ? goals.readings[g.id] ?? [] : [],
-      decided: (decidedBy.get(id) ?? []).map((x) => ({ status: String(x.status), at: String(x.decided_at ?? "") })).filter((x) => x.at),
+      readings,
+      decided: decidedRows.map((x) => ({ status: String(x.status), at: String(x.decided_at ?? "") })).filter((x) => x.at),
       applied: (appliedBy.get(id) ?? []).filter((x) => x.executed_at).map((x) => ({ label: TOOLS[String(x.tool)]?.label ?? String(x.tool), at: String(x.executed_at) })),
       ratings: (reactedBy.get(id) ?? []).map((x) => ({ verdict: String(x.verdict), at: String(x.created_at) })),
       tz, now,
+      life: { chip: stageChip(stage, st.good), ask: askRun ? { id: String(askRun.id), at: String(askRun.started_at) } : null, ready: done, hint },
     });
   });
 }

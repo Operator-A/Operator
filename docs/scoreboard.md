@@ -39,7 +39,7 @@ Tests: `npm run check:scoreboard` (rules, time zones, wiring) and `npm run check
   number with its light and target, cost this month ("$0.08 a run", or "Claude plan"), approvals in the last 30 days
   ("14 of 15 as-is", "1 edited", or "Reads only"), and results this month. A row opens the agent's Scoreboard tab
   (`scoreHref`). Then the company report, the tiles and revenue per day.
-- **A department's Overview**: the same card for all of its own agents, off-duty ones last with an Off duty chip.
+- **A department's Overview**: the same card for all of its own agents, off-duty ones last, each with its stage chip (hire, train and retire slice 3, `docs/lifecycle.md`).
   A pack or the layout editor places it as the `scoreboard` widget (full width unless the layout says; on a third-width
   cell, as on a phone, each row is its own small card, by a container query).
 - The words are the agent page's own (`boardRow` reuses `runNumberView`, `goalNumberView`, `costView`,

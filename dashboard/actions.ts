@@ -16,7 +16,7 @@ import { saveReaction } from "@/core/reactions";
 import { applyApproved, cancelScheduled, decide, decideWithTrust, loadCaps, retry } from "@/core/gateway";
 import { acceptOffer, declineOffer, demote, levelOf, setLevel } from "@/core/trust";
 import { backToTraining, moveStage, rehireNow, retireFacts, retireNow, stageOf, startTraining, trainingOf } from "@/core/lifecycle";
-import { planMove, retireLines } from "@/core/lifecycle-rules";
+import { planMove, RETIRE_SNOOZE_DAYS, retireLines } from "@/core/lifecycle-rules";
 import { LEVEL_WORDS, USE_WORDS, isOwnerUse, isRejectKind, type OwnerUse } from "@/core/trust-rules";
 import { planUse } from "@/core/tool-use-rules";
 import { rowDefs } from "./connection-page";
@@ -255,6 +255,19 @@ export async function retireAgent(agentId: string, why: string, confirmed = fals
     revalidatePath("/", "layout");
     return { ok: true, text };
   } catch (e) { return fail(e); }
+}
+
+/** Keep (owner only, slice 3): snoozes OPERATOR's retire suggestion for this agent for 30 days. Changes nothing else. */
+export async function keepAgent(agentId: string): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  const who = await crewAgent(agentId);
+  if (!who) return { ok: false, text: "Unknown agent." };
+  const until = new Date(Date.now() + RETIRE_SNOOZE_DAYS * 864e5).toISOString();
+  const { error } = await db().from("agents").update({ retire_snooze_until: until }).eq("id", agentId);
+  if (error) return { ok: false, text: /retire_snooze_until/.test(error.message) ? "Keep isn’t set up yet: apply supabase/migrations/20270131090000_retire_snooze.sql." : error.message };
+  await audit(me, "keep_agent", agentId, { until });
+  revalidatePath("/", "layout");
+  return { ok: true, text: `Kept. OPERATOR won’t suggest retiring ${who.name} for ${RETIRE_SNOOZE_DAYS} days.` };
 }
 
 /** Rehire (owner only): back to New hire and still off duty; a try and Put on duty start its training again. */

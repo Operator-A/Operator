@@ -15,7 +15,7 @@ const AUDITED = [
   // caps, vendors, suppressions
   "setCap", "addVendor", "suppressEmail",
   // the builder and the flow
-  "saveSpec", "saveSummary", "setAgentNumber", "graduateAgent", "skipTraining", "sendBackToTraining", "rehireAgent", "setRowUse", "setAgentToolUse", "goBack", "setBuiltBudget", "goLive", "approvePlaybookNow", "saveChain", "deleteChain", "discardChainDraft", "rollBackFlow",
+  "saveSpec", "saveSummary", "setAgentNumber", "graduateAgent", "skipTraining", "sendBackToTraining", "rehireAgent", "keepAgent", "setRowUse", "setAgentToolUse", "goBack", "setBuiltBudget", "goLive", "approvePlaybookNow", "saveChain", "deleteChain", "discardChainDraft", "rollBackFlow",
   // Connections
   "mcpDisconnect", "mcpSaveKey", "claudeSaveKey", "claudeRemoveKey", "claudeSetVia", "modelSaveKey", "modelRemoveKey", "hookSaveSecret", "hookRemove", "vaultReseal", "klaviyoPickList", "ga4PickProperty", "githubSetRepo", "setCodeWork", "metaSetTarget", "metaSetAccount", "customAdd", "customScopes", "customKey", "customToolOn", "customToolOff", "hostedToolUse", "customNumber", "customPause", "customRemove",
   // people and roles

@@ -3,13 +3,13 @@
 // this calendar month in the business's time zone, approvals and results in code, the trust ladder's words, and that
 // the page is wired as the spec says: owner-only pick, one read round, the old tiles gone. No database, no network.
 // Slice 2: the Scoreboard card's rows on the Company and department Overviews (the same words as the tiles, behind
-// first, a row per agent on duty on Company, every agent with Off duty on a department), the `spend` widget gone, and the
+// first, a row per agent on duty on Company, every agent on a department, each with its stage chip since hire, train and retire slice 3), the `spend` widget gone, and the
 // card streamed with one read round for every agent.
 // Run: npm run check:scoreboard
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  BOOKKEEPING, approvalsView, costView, dayWord, goalLight, goalNumberView, keyLabel, light, countedKeys, monthStart, numberChoices, planScore, readScore, workRun,
+  BOOKKEEPING, numberRed30, approvalsView, costView, dayWord, goalLight, goalNumberView, keyLabel, light, countedKeys, monthStart, numberChoices, planScore, readScore, workRun,
   resultsView, runNumberView, trustLine, unitOfKey, type RunRow,
   boardCounts, boardRow, companyRows, lowerFirst, sortRows, type BoardInput, type ScoreRow,
   SCORE_NOTE, packNumber, scoreLine, toPackNumber,
@@ -283,7 +283,8 @@ assert.match(read("dashboard/agent-page-rules.ts"), /scoreHref = \(agentId: stri
 assert.ok(!/"use client"|useState|db\(\)/.test(card), "the card only draws, on the server");
 assert.match(home, /companyRows\(rows\)/, "Company: on-duty agents, behind first");
 assert.match(home, /f\.crew\.filter\(\(a\) => f\.agents\[a\.id\]\?\.enabled\)/);
-assert.match(deptPage, /<ScoreboardCard rows=\{sortRows\(rows\)\} offChip/, "a department: all of its agents, with Off duty");
+assert.match(deptPage, /<ScoreboardCard rows=\{sortRows\(rows\)\} empty=/, "a department: all of its agents, each with its stage chip (hire, train and retire slice 3)");
+assert.match(card, /r\.chip && <span className=\{`lf-chip \$\{r\.chip\.tone\}`\}>/, "the stage chip replaced the off-duty chip");
 const co2 = read("dashboard/components/companyOverview.tsx");
 assert.ok(co2.indexOf("co-ov-needs") < co2.indexOf("{board}") && co2.indexOf("{board}") < co2.indexOf("ov-top"), "the card sits right under What needs you, before the report");
 assert.ok(!/Runs per day by department|co-ov-depts|CoDept|CoStack/.test(co2 + home), "runs per day by department and the department cards are gone");
@@ -294,7 +295,7 @@ assert.ok(ov.indexOf("<Needs d={d} />") < ov.indexOf("{board}") && ov.indexOf("{
 
 // ---- slice 3: a pack's number, an export's number, and OPERATOR's MCP line
 {
-  const line = scoreLine({ id: "a", name: "Ada", initial: "A", hue: "#000", job: "Orders clerk", onDuty: true, claude: false, light: "red", value: "9", what: "orders waiting to ship", sub: "Behind · target 5 or fewer", cost: "$0.42", costSub: "$0.03 a run", appr: "4 of 5 as-is", apprSub: "1 edited", res: "12 runs", resSub: "All finished" });
+  const line = scoreLine({ id: "a", name: "Ada", initial: "A", hue: "#000", job: "Orders clerk", onDuty: true, claude: false, light: "red", value: "9", what: "orders waiting to ship", sub: "Behind · target 5 or fewer", cost: "$0.42", costSub: "$0.03 a run", appr: "4 of 5 as-is", apprSub: "1 edited", res: "12 runs", resSub: "All finished", chip: null, ask: null, ready: false, hint: null });
   assert.deepEqual(line, { number: "9 orders waiting to ship", light: "behind", how: "Behind · target 5 or fewer", counted_from: "its runs' tool results, counted in code", cost_this_month: "$0.42 ($0.03 a run)", approvals: "4 of 5 as-is (1 edited)", results: "12 runs (All finished)" });
   assert.equal(scoreLine({ ...({} as ScoreRow), value: null, what: "No number yet", light: null, sub: "Not picked yet", cost: "$0", costSub: "No runs yet", appr: "No approvals", apprSub: "Reads only", res: "0", resSub: "" }).number, "No number yet");
   assert.match(SCORE_NOTE, /Only a person picks or changes an agent's number/);
@@ -311,6 +312,26 @@ assert.ok(ov.indexOf("<Needs d={d} />") < ov.indexOf("{board}") && ov.indexOf("{
   const p = packNumber({ key: "open_rate_pct", label: "Open rate (%)", unit: "rate", better: "up", target: 30 });
   assert.deepEqual(readScore(p.score), p.score);
   assert.deepEqual(packNumber({ key: "to_ship", label: "x".repeat(41), better: "down" }).problems, ["number.label must be a name of at most 40 characters, with no links"]);
+}
+
+// ---- hire, train and retire slice 3: "its number has been red for 30 days", worked out in code
+{
+  const D = 864e5, now = Date.parse("2026-12-31T12:00:00Z");
+  const pick = { source: "run" as const, key: "to_ship", label: "Orders waiting", unit: "count" as const, better: "down" as const, target: 5 };
+  const r = (daysAgo: number, v: number, trigger = "schedule"): RunRow => ({ at: new Date(now - daysAgo * D).toISOString(), trigger, status: "ok", costUsd: 0, metrics: { to_ship: v } });
+  assert.ok(numberRed30(pick, [r(28, 9), r(10, 12), r(1, 20)], null, [], now), "red at every point for 30 days");
+  assert.ok(!numberRed30(pick, [r(28, 9), r(10, 5), r(1, 20)], null, [], now), "one green point breaks it");
+  assert.ok(!numberRed30(pick, [r(28, 9), r(10, 6), r(1, 20)], null, [], now), "an amber point breaks it");
+  assert.ok(!numberRed30(pick, [r(10, 9), r(1, 20)], null, [], now), "needs a point from about 30 days ago");
+  assert.ok(!numberRed30(pick, [r(28, 9, "preview"), r(10, 12), r(1, 20)], null, [], now), "previews aren't counted");
+  assert.ok(!numberRed30({ ...pick, target: null }, [r(28, 9), r(1, 20)], null, [], now), "no target, no light");
+  assert.ok(!numberRed30(null, [r(28, 9)], null, [], now), "no number picked");
+  const g = { source: "goal" as const, goalId: "g1", label: "Revenue" };
+  const day = (daysAgo: number) => new Date(now - daysAgo * D).toISOString().slice(0, 10);
+  assert.ok(numberRed30(g, [], { target: 100 }, [{ day: day(27), status: "missed" }, { day: day(2), status: "missed" }], now));
+  assert.ok(!numberRed30(g, [], { target: 100 }, [{ day: day(27), status: "missed" }, { day: day(2), status: "behind" }], now));
+  assert.ok(!numberRed30(g, [], { target: 100, paused: true }, [{ day: day(27), status: "missed" }], now), "a paused goal");
+  assert.ok(!numberRed30(g, [], null, [{ day: day(27), status: "missed" }], now));
 }
 
 console.log("check:scoreboard ok");
