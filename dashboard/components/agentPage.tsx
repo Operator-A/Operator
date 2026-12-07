@@ -1,7 +1,7 @@
 "use client";
 // An agent's own page (docs/department-pages.md, "Pages instead of drawers" slice 1), as in the approved mockup: a
-// hero with its job and four numbers, its work on the left (results first, drafts waiting on you inline) and how it
-// works on the right, written as sentences. Each part has its own Change that opens in place, one at a time. Every
+// hero with its job, then its four Scoreboard tiles and two tabs: How it works (its work on the left (results first, drafts waiting on you inline) and how it
+// works on the right, written as sentences) and Scoreboard (dashboard/components/agentScoreboard.tsx). Each part has its own Change that opens in place, one at a time. Every
 // change goes through the server actions the agent sheet used, with their checks: a new job, reads, can do, model
 // or where it saves its result makes a draft version, shown in the banner at the top until a clean try and Go live.
 import Link from "next/link";
@@ -13,10 +13,12 @@ import { notionId } from "@/core/settings-rules";
 import type { HeadState, UpTo } from "@/dashboard/handoff-rules";
 import { t12 } from "@/dashboard/format";
 import { switchKind, switchWords, type RunsOnChoice } from "@/dashboard/runs-on-rules";
-import { MAX_SUMMARY, TRUST_WORDS, draftWords, howSummary, playbookWords, readSummary, tiles, versionLine, type AgentPart, type GlanceFact } from "@/dashboard/agent-page-rules";
+import { MAX_SUMMARY, TRUST_WORDS, draftWords, howSummary, playbookWords, readSummary, tabSearch, versionLine, waitingWords, type AgentPart, type AgentTab, type GlanceFact } from "@/dashboard/agent-page-rules";
 import { RoutineFields, RunsOnPicker } from "./runsOn";
 import { ChipMark, Mark } from "./mark";
 import { CodeWork } from "./codeWork";
+import { AgentScoreboard, ScoreTiles } from "./agentScoreboard";
+import type { ScoreInput } from "@/core/scoreboard-rules";
 
 type Result = { ok: boolean; text: string };
 export interface AgentActions {
@@ -48,6 +50,8 @@ export interface AgentActions {
   summary: ((text: string) => Promise<Result>) | null;
   /** Off / Ask me / Allow for one action (connections at a glance slice 2): live at once, owner only. Null for anyone else. */
   use: ((catalogId: string, use: "off" | "ask" | "allow", confirmed: boolean) => Promise<Result>) | null;
+  /** Its number on the Scoreboard (scoreboard slice 1): owner only, checked on the server. Null for anyone else. */
+  number: ((input: ScoreInput | null) => Promise<Result>) | null;
 }
 
 const DAY_KEYS = [1, 2, 3, 4, 5, 6, 0];
@@ -109,12 +113,14 @@ function Fact({ icon, title, f, marks }: { icon: React.ReactNode; title: string;
   );
 }
 
-export function AgentPage({ d, tz, now, controls, act, part = null, fill = null, exportHref = null, crumbs, back, reviewHref, hue }: {
+export function AgentPage({ d, tz, now, controls, act, part = null, fill = null, tab: tabIn = "how", exportHref = null, crumbs, back, reviewHref, hue }: {
   d: AgentPageData; tz: string; now: number; controls: boolean; act: AgentActions;
   /** The part opened from the address (?change=). */
   part?: AgentPart | null;
   /** A head's "Give it a time" (card 400): When it runs opens with this schedule set; nothing saves until Save. */
   fill?: { time: string; days: number[] } | null;
+  /** The tab opened from the address (?tab=score); a part to change always opens How it works. */
+  tab?: AgentTab;
   exportHref?: string | null;
   /** Where it sits, above its name (its department, then Agents), and the phone's back button. */
   crumbs: Crumb[]; back: Crumb;
@@ -131,6 +137,18 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   const [versions, setVersions] = useState(false);
   const [seeChanges, setSeeChanges] = useState(false);
   const [openRun, setOpenRun] = useState<string | null>(null);
+  const [tab, setTab] = useState<AgentTab>(fill || part ? "how" : tabIn);
+  // a soft navigation to this page with another ?tab= follows it
+  const [tabWas, setTabWas] = useState(tabIn);
+  if (tabWas !== tabIn) { setTabWas(tabIn); setTab(tabIn); }
+  // a tab is this page's own state: the address follows it without a trip to the server, keeping the rest of it
+  const showTab = (t: AgentTab) => {
+    setTab(t);
+    const l = window.location;
+    window.history.replaceState(window.history.state, "", `${l.pathname}${tabSearch(l.search, t)}${l.hash}`);
+  };
+  const openHow = (id: string) => { showTab("how"); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })); };
+  const openScore = (id: string) => { showTab("score"); requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })); };
   // the form for the open part, from what the server drew; a fresh draw (after a save) starts it over
   const init = (withFill = false) => ({
     job: d.spec?.directive ?? "", sum: d.spec?.mandate ?? "", model: d.spec?.model ?? "", tools: [...(d.spec?.tools ?? [])],
@@ -165,6 +183,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   const go = (fn: () => Promise<Result>, key?: string) => { setDoing(key ?? null); start(async () => { try { say(await fn()); } catch (e) { fail(e); } }); };
   /** Opens one part's Change in place (closing any other) with the form as the server drew it. */
   const change = (p: AgentPart | null) => {
+    if (p) showTab("how");
     setOpen(p); setHow(true); setF(init()); setConfirm(null); setPick(false); setAddPage(null); setLater(false);
     setFol({ open: false, after: "", pass: true, confirm: null });
     if (p === "where") setMv(firstPlace());
@@ -289,12 +308,11 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   const canOn = d.can.filter((c) => d.spec?.tools.includes(c.id));
   const savesOn = d.reports.filter((r) => d.spec?.tools.includes(r.id));
   const whenWords = d.manual ? "Only when you press Run now" : d.schedule;
-  const t4 = tiles({ waiting: d.waiting.length, playbook: !!d.playbook, week: d.week, spent: d.spentToday, budget: d.budget });
+  const waitLine = waitingWords(d.waitingCount, d.waiting[0]?.title ?? null);
   const summary = d.spec?.mandate?.trim() ?? "";
   const draftOpen = !!d.spec && d.draft && !d.claude;
   const latest = d.runs[0] ?? null, rest = d.runs.slice(1, 8);
   const draftsOf = (r: FeedRun) => d.waiting.filter((w) => w.runId === r.id);
-  const firstWaiting = d.runs.find((r) => draftsOf(r).length)?.id ?? null;
 
   const foot = (save: () => void, label = "Save", disabled = false, note?: string) => (
     <div className="apg-foot">
@@ -382,17 +400,26 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
           <Fact icon={EYE} title="Reads" f={d.glance.reads} marks={d.marks} />
           <Fact icon={CHECK} title="Can do" f={d.glance.can} marks={d.marks} />
         </div>
-        <div className="apg-tiles">
-          {t4.map((t) => {
-            const body = <><span>{t.label}</span><b>{t.value}{t.small && <small> {t.small}</small>}</b></>;
-            return t.href && firstWaiting
-              ? <a key={t.key} href={`#run-${firstWaiting}`} className={`apg-tile${t.warn ? " warn" : ""} k-${t.key}`}>{body}</a>
-              : <div key={t.key} className={`apg-tile${t.warn ? " warn" : ""} k-${t.key}`}>{body}</div>;
-          })}
-        </div>
       </section>
 
-      <div className="apg-cols">
+      {waitLine && (
+        <Link href={reviewHref} className="asb-wait"><b>{waitLine.lead}{waitLine.more && <span> · {waitLine.more}</span>}</b><span>Review</span></Link>
+      )}
+
+      <ScoreTiles s={d.score} owner={!!act.number} onOpen={openScore} />
+
+      <div className="asb-tabs" role="tablist" aria-label={`${d.name}’s page`}>
+        <button type="button" role="tab" id="tab-how" aria-selected={tab === "how"} aria-controls="panel-how" onClick={() => showTab("how")}>How it works</button>
+        <button type="button" role="tab" id="tab-score" aria-selected={tab === "score"} aria-controls="panel-score" onClick={() => showTab("score")}>Scoreboard</button>
+      </div>
+
+      {tab === "score" && (
+        <div role="tabpanel" id="panel-score" aria-labelledby="tab-score">
+          <AgentScoreboard s={d.score} name={d.name} onSeeRuns={() => openHow("apg-work-h")} act={act.number} busy={busy && doing === "number"} run={(fn) => go(fn, "number")} />
+        </div>
+      )}
+
+      <div className="apg-cols" role="tabpanel" id="panel-how" aria-labelledby="tab-how" hidden={tab !== "how"}>
         <section className="apg-work" aria-labelledby="apg-work-h">
           <h2 id="apg-work-h">Its work</h2>
           {!latest && <div className="apg-run1"><p className="dp-note">No runs in the last 60 days. Press Run now, and what it did shows here.</p></div>}

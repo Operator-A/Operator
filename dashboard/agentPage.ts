@@ -21,7 +21,12 @@ import { githubTurnedOn, routineState, shopifyAppGrant, type RoutineState } from
 import { allowHref, missingWrites } from "@/core/shopify-oauth-rules";
 import { CONNECTIONS } from "@/dashboard/connections";
 import { connMarks, makerMarks, type Marks } from "@/dashboard/marks";
-import { agentHref, glance, spentToday, weekCounts, type Glance } from "@/dashboard/agent-page-rules";
+import { agentHref, glance, type Glance } from "@/dashboard/agent-page-rules";
+import { approvalsView, costView, goalNumberView, numberChoices, readScore, resultsView, runNumberView, trustLine, type ApprovalsView, type Choice, type CostView, type NumberView, type ResultsView, type RunRow, type Score } from "@/core/scoreboard-rules";
+import { listGoals } from "@/core/goals";
+import { readingsFor } from "@/core/goal-readings";
+import { standingsOf, type TrustRow } from "@/core/trust";
+import { fmt, measureOf } from "@/core/goal-rules";
 import { TOOLS as ACTIONS } from "@/core/gateway/policy";
 import { isLevel, type Level } from "@/core/trust-rules";
 import { canGroups, chainsOf, headRows, upTo, type CanChoice, type CanGroup, type HandChain, type HeadRow, type UpTo } from "@/dashboard/handoff-rules";
@@ -81,8 +86,10 @@ export interface AgentPageData {
   playbook: { id: number; version: number; steps: string[]; first: boolean } | null;
   /** Its drafts waiting on an approver, newest first, for Its work (each links to Review). */
   waiting: { id: string; title: string; runId: string | null; tool: string }[];
-  /** The four numbers under its name, worked out in code. */
-  week: { runs: number; drafts: number }; spentToday: number;
+  /** How many drafts wait, all of them (the list above is the newest 20). */
+  waitingCount: number;
+  /** Its Scoreboard (scoreboard slice 1): its number, cost, approvals and results, all worked out in code. */
+  score: ScoreboardData;
   /** When it runs, in words ("Weekdays 8:00 AM", "Manual only"). */
   schedule: string;
   /** Its department's place in the menu, for its colour; null in none. */
@@ -100,9 +107,22 @@ export interface AgentPageData {
 const READ_KINDS = new Set(["read", "calculate"]);
 /** A Can do tool's level: its gateway action type (what it becomes, the one it grants, or of the same name) and that type's row. */
 function levelOf(canId: string, rows: readonly { tool: string; level: string }[]): Level {
-  const type = TOOLS[canId]?.becomes ?? Object.entries(ACTIONS).find(([k, d]) => (d as { grant?: string }).grant === canId || k === canId)?.[0];
+  const type = typeOf(canId);
   const lv = type ? rows.find((r) => r.tool === type)?.level : undefined;
   return isLevel(lv) ? lv : "draft";
+}
+
+/** The four tiles and the Scoreboard tab. `number` is null until the owner picks one. */
+export interface ScoreboardData {
+  picked: Score | null; number: NumberView | null; choices: Choice[];
+  cost: CostView; approvals: ApprovalsView; results: ResultsView;
+  /** Each write it holds, with how it goes out now and where it stands on the trust ladder. */
+  trust: { label: string; level: Level; line: string }[];
+}
+
+/** A Can do tool's gateway action type: what it becomes, the one it grants, or of the same name. */
+function typeOf(canId: string): string | undefined {
+  return TOOLS[canId]?.becomes ?? Object.entries(ACTIONS).find(([k, d]) => (d as { grant?: string }).grant === canId || k === canId)?.[0];
 }
 
 /** Code work (engineering isolation slice 2): the agent's repo and limit, and the repos turned on for GitHub to pick from. */
@@ -114,16 +134,36 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
   const a = roster.byId[id];
   if (!a) return null;
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
-  const month = new Date(Date.now() - 30 * 864e5).toISOString();
-  const week = new Date(Date.now() - 7 * 864e5).toISOString();
-  const [b, custom, keys, runs, spend, proposed, where, shopify, pending, made, levels] = await Promise.all([
-    getBuilder(id), customMenuFor(), builderModelKeys(), deptRuns([id], roster.byId, since, 20),
-    db().from("agent_runs").select("cost_usd, started_at, trigger").eq("agent_id", id).gte("started_at", month),
+  // 32 days covers this calendar month and the last 30 days, which the Scoreboard counts
+  const month = new Date(Date.now() - 32 * 864e5).toISOString();
+  const deptAt = roster.chart ? seatOf(roster.chart, id)?.departmentId ?? null : null;
+  const bP = getBuilder(id);
+  const levelsP = db().from("trust_levels").select("agent_id, tool, level, changed_at, changed_by, reason, offer_level, offer_at, declined_at").eq("agent_id", id);
+  // where each write it holds stands on the trust ladder, read by core/trust.ts itself once its live tools are known
+  const standP = Promise.all([bP, levelsP]).then(([bb, lv]) => {
+    const types = [...new Set((bb?.active?.spec.tools ?? []).map(typeOf).filter((x): x is string => !!x))];
+    return types.length ? standingsOf(types.map((tool) => ({ agentId: id, tool })), (lv.data ?? []) as TrustRow[]) : [];
+  }).catch(() => []);
+  const [b, custom, keys, runs, spend, proposed, where, shopify, pending, decided, levels, scoreRow, reacted, applied, goalsRead, standings] = await Promise.all([
+    bP, customMenuFor(), builderModelKeys(), deptRuns([id], roster.byId, since, 20),
+    db().from("agent_runs").select("cost_usd, started_at, trigger, status, metrics").eq("agent_id", id).gte("started_at", month).order("started_at", { ascending: false }).limit(RUN_CAP),
     db().from("agent_memory").select("id, text").eq("agent_id", id).eq("state", "proposed").order("created_at", { ascending: false }).limit(20),
     runsOn(id), shopifyAppGrant().catch(() => null),
-    db().from("approvals").select("id, title, created_at, agent_actions(tool, run_id)").eq("agent_id", id).eq("status", "pending").order("created_at", { ascending: false }).limit(20),
-    db().from("approvals").select("created_at").eq("agent_id", id).gte("created_at", week).limit(500),
-    db().from("trust_levels").select("tool, level").eq("agent_id", id),
+    db().from("approvals").select("id, title, created_at, agent_actions(tool, run_id)", { count: "exact" }).eq("agent_id", id).eq("status", "pending").order("created_at", { ascending: false }).limit(20),
+    // its drafts decided in the last 30 days, for Approvals
+    db().from("approvals").select("status, decided_at").eq("agent_id", id).in("status", ["approved", "edited", "rejected"]).gte("decided_at", new Date(Date.now() - 30 * 864e5).toISOString()).limit(1000),
+    levelsP,
+    // its number (null before the scoreboard migration: the page shows Not picked yet)
+    db().from("agents").select("score").eq("id", id).maybeSingle(),
+    db().from("reactions").select("verdict, created_at").eq("agent_id", id).gte("created_at", month).limit(1000),
+    db().from("agent_actions").select("tool, executed_at").eq("agent_id", id).eq("status", "applied").gte("executed_at", month).limit(2000),
+    // its department's goals and their last 30 days of daily readings, for the number picker and a goal number
+    // (active and paused: a paused goal that is its number still shows, as Paused; only active ones are offered)
+    deptAt ? listGoals([deptAt]).then(async (gs) => {
+      const list = gs ?? [];
+      return { goals: list, readings: await readingsFor(list.map((g) => g.id), new Date(Date.now() - 31 * 864e5).toISOString().slice(0, 10)) };
+    }).catch(() => ({ goals: [], readings: {} })) : Promise.resolve({ goals: [], readings: {} }),
+    standP,
   ]);
   const claude = where.on === "claude"
     ? await Promise.all([
@@ -165,7 +205,9 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
   const mine = s ?? { kind: "manual" as const };
   const heads = chart && has.has("department_reports") ? headRows(chart, mine, schedules, names).map((h) => ({ ...h, href: h.head ? agentHref(h.head.id, "when", h.fill ?? null) : null })) : null;
   const up = chart ? upTo(chart, id, mine, schedules, names, (x) => (roster.grants[x] ?? []).includes("department_reports")) : null;
-  const spent30 = (spend.data ?? []).reduce((n, r) => n + Number(r.cost_usd ?? 0), 0);
+  // the budget part's "in the last 30 days": the read goes back 32 days for this calendar month
+  const from30 = roster.now - 30 * 864e5;
+  const spent30 = (spend.data ?? []).filter((r) => Date.parse(String(r.started_at)) >= from30).reduce((n, r) => n + Number(r.cost_usd ?? 0), 0);
   const drafted = b?.draft ? readStored(await versionStarts(id, b.draft.version).catch(() => null)) : null;
   const atGoLive = b?.draft ? [
     ...specLooser(b.active?.spec ?? null, b.draft.spec).map((l) => l.replace(/^./, (m) => m.toUpperCase())),
@@ -209,8 +251,20 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     playbook: !claude && b?.playbooks?.pending ? { id: b.playbooks.pending.id, version: b.playbooks.pending.version, steps: b.playbooks.pending.steps, first: !b.playbooks.active } : null,
     waiting: ((pending.data ?? []) as unknown as { id: string; title: string; agent_actions: { tool: string; run_id: string | null } | null }[])
       .map((r) => ({ id: r.id, title: String(r.title ?? ""), runId: r.agent_actions?.run_id ?? null, tool: r.agent_actions?.tool ?? "" })),
-    week: weekCounts((spend.data ?? []).map((r) => ({ at: String(r.started_at), trigger: String(r.trigger) })), (made.data ?? []).map((r) => ({ at: String(r.created_at) })), roster.now),
-    spentToday: spentToday((spend.data ?? []).map((r) => ({ at: String(r.started_at), costUsd: Number(r.cost_usd ?? 0) })), tz, roster.now),
+    waitingCount: pending.count ?? (pending.data ?? []).length,
+    score: scoreboard({
+      runs: (spend.data ?? []).map((r) => ({ at: String(r.started_at), trigger: String(r.trigger), status: String(r.status), costUsd: Number(r.cost_usd ?? 0), metrics: r.metrics })),
+      picked: scoreRow.error ? null : readScore(scoreRow.data?.score),
+      goals: goalsRead.goals, readings: goalsRead.readings,
+      decided: (decided.data ?? []).map((d) => ({ status: String(d.status), at: String(d.decided_at ?? "") })).filter((d) => d.at),
+      held: can.filter((c) => liveHas.has(c.id)).map((c) => ({ id: c.id, label: c.label })),
+      standings: standings as Standing[],
+      capped: (spend.data ?? []).length >= RUN_CAP,
+      reactions: (reacted.data ?? []).map((r) => ({ verdict: String(r.verdict), at: String(r.created_at) })),
+      applied: (applied.data ?? []).map((r) => ({ tool: String(r.tool), at: String(r.executed_at ?? "") })),
+      labelOf: (type) => { const c = can.find((x) => typeOf(x.id) === type); return c?.label ?? TOOLS[type]?.label ?? type; },
+      budget: b?.budget ?? 0, claude: !!claude, tz, now: roster.now,
+    }),
     schedule: schedWords(s ?? undefined),
     deptIndex: dept && chart ? chart.departments.findIndex((x) => x.id === dept.id) : null,
     liveSince: (() => { const v = b?.versions.find((x) => x.active); return v ? when(v.createdAt, tz) : null; })(),
@@ -269,5 +323,42 @@ export async function newAgentPage(deptId: string | null): Promise<NewAgentData 
     places: chart ? chart.departments.map((x) => ({ id: x.id, name: x.name, head: headName(x.id), spots: placeSpots(chart, x.id) })) : [],
     budget: 1, ceiling: BUDGET_CEILING,
     marks: { ...connMarks([...menu.tools.filter((t) => READ_KINDS.has(t.kind)).map((t) => String(t.conn)), ...can.map((c) => c.conn)], custom.conns), ...makerMarks() },
+  };
+}
+
+/** Agent runs the page reads at most (the database serves at most 1,000 rows a request); a busier agent's cost says so. */
+const RUN_CAP = 1000;
+type Standing = Awaited<ReturnType<typeof standingsOf>>[number];
+
+/** The Scoreboard, from rows the page already read in its one round. */
+function scoreboard(x: {
+  runs: RunRow[]; picked: Score | null; capped: boolean;
+  goals: { id: string; title: string; target: number | null; measure: string | null; state: string }[]; readings: Record<string, { day: string; value: number; status: string }[]>;
+  decided: { status: string; at: string }[]; held: { id: string; label: string }[]; standings: Standing[];
+  reactions: { verdict: string; at: string }[]; applied: { tool: string; at: string }[]; labelOf: (type: string) => string;
+  budget: number; claude: boolean; tz: string; now: number;
+}): ScoreboardData {
+  const unitOf = (g: { measure: string | null }) => measureOf(g.measure)?.unit ?? "count";
+  const latestOf = (g: { id: string; measure: string | null }) => { const r = x.readings[g.id]?.at(-1); return r ? `${fmt(r.value, unitOf(g))} so far` : null; };
+  let number: NumberView | null = null;
+  if (x.picked?.source === "run") number = runNumberView(x.picked, x.runs, x.tz, x.now);
+  else if (x.picked?.source === "goal") {
+    const pick = x.picked;
+    const g = x.goals.find((y) => y.id === pick.goalId) ?? null;
+    number = goalNumberView(pick, g ? { title: g.title, target: g.target, unit: unitOf(g), paused: g.state === "paused" } : null, x.readings[pick.goalId] ?? [], x.tz, x.now);
+  }
+  // each write it holds, as core/trust.ts stands it (the same record its Allow suggestion comes from)
+  const trust = x.held.flatMap((h) => {
+    const st = x.standings.find((s) => s.tool === typeOf(h.id));
+    return st ? [{ label: h.label, level: st.level, line: trustLine(st.level, st.standing) }] : [];
+  });
+  const keep = x.picked?.source === "run" ? x.picked.key : null;
+  return {
+    picked: x.picked, number,
+    choices: numberChoices(x.runs, x.goals.filter((g) => g.state === "active").map((g) => ({ id: g.id, title: g.title, latest: latestOf(g) })), x.tz, x.now, keep),
+    cost: costView(x.runs, { budget: x.budget, claude: x.claude, tz: x.tz, now: x.now, capped: x.capped }),
+    approvals: approvalsView(x.decided, x.now, x.held.length > 0),
+    results: resultsView({ runs: x.runs, applied: x.applied.filter((a) => a.at).map((a) => ({ label: x.labelOf(a.tool), at: a.at })), ratings: x.reactions, tz: x.tz, now: x.now }),
+    trust,
   };
 }

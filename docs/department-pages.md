@@ -508,10 +508,11 @@ the `.ag` drawer CSS.
   opens in place, one at a time. Under the card, the live version and since when, with Versions (Go back). A draft
   version shows as a dark banner at the top with See changes, Try it and Go live. A playbook waiting for an approver
   (a pack's agent's first one, or one held after a rejection) shows the same way, with its steps to tick and
-  **Approve playbook** (`approvePlaybookNow`, approvers; it runs nothing and puts no one on duty); Waiting on you then
-  says "Its playbook" and jumps to it. A pack's setup banner's Review opens the first agent whose playbook waits.
+  **Approve playbook** (`approvePlaybookNow`, approvers; it runs nothing and puts no one on duty).
+  Under the hero: a dark line when drafts wait (to Approvals), the four Scoreboard tiles, and the How it works /
+  Scoreboard tabs (`docs/scoreboard.md`). A pack's setup banner's Review opens the first agent whose playbook waits.
 - **Phone.** A floating header with back to its department, the department's name and More; the hero with the
-  at-a-glance facts stacked and two of the numbers; Its work; How it works folded into one row (when it runs, how many reads and actions) that opens
+  at-a-glance facts stacked; the four Scoreboard tiles two by two; Its work; How it works folded into one row (when it runs, how many reads and actions) that opens
   the parts; Run now pinned at the bottom.
 - **Same checks as the sheet.** The page binds the same server actions (`saveSpec`, `tryBuilt`, `goLive`,
   `setAgentTime`, `setBuiltBudget`, `setEnabled`, `setRunsOn`, `routineSave`, `setCodeWork` for approvers,

@@ -2219,14 +2219,86 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .apg-fact .chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 99px; background: var(--soft); font-size: 13px; font-weight: 600; min-width: 0; }
 .apg-fact .chip:has(.chip-mk) { padding-left: 4px; }
 .apg-fact .s { font-size: 13px; color: var(--mut); line-height: 1.4; }
-.apg-tiles { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.apg-tile { background: var(--soft); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; min-width: 0; }
-a.apg-tile:hover { text-decoration: none; }
-.apg-tile span { font-size: 12px; font-weight: 700; color: var(--mut); }
-.apg-tile b { font-size: 22px; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.apg-tile small { font-size: 13px; color: var(--mut); font-weight: 600; }
-.apg-tile.warn { background: var(--yel-soft); }
-.apg-tile.warn span { color: var(--yel-ink); }
+/* Scoreboard per agent (docs/scoreboard.md, slice 1): the waiting line, four tiles and two tabs under the hero, and
+   the Scoreboard tab, ported from the approved mockup. */
+.asb-wait { display: flex; align-items: center; gap: 12px; background: var(--gdark); color: var(--on-gdark); text-decoration: none; border-radius: 16px; padding: 12px 16px; }
+.asb-wait:hover { text-decoration: none; color: var(--on-gdark); }
+.asb-wait b { flex: 1; font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asb-wait b span { font-weight: 500; opacity: .75; }
+.asb-wait > span { font-size: 13px; font-weight: 600; }
+.asb-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.asb-tile { font: inherit; color: inherit; text-align: left; cursor: pointer; background: var(--card); border: 0; border-radius: 20px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 8px 24px rgba(17,17,26,.06); min-width: 0; }
+.asb-tile.pick { border: 2px solid var(--acc); padding: 12px 14px; box-shadow: none; }
+.asb-tile .t { font-size: 12.5px; color: var(--mut); }
+.asb-tile b { font-size: 22px; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.asb-tile b.m { font-size: 18px; }
+.asb-tile .v { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.asb-tile .u { font-size: 13px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.asb-tile .s { font-size: 12.5px; color: var(--ink2); }
+.asb-tile .s.r { color: var(--red-ink); font-weight: 600; }
+.asb-tile .s.a { color: var(--yel-ink); font-weight: 600; }
+.asb-tile .s.g { color: var(--mint-ink); font-weight: 600; }
+.asb-tile .s.acc { color: var(--acc-ink); font-weight: 600; }
+.asb-dot { width: 9px; height: 9px; border-radius: 9px; flex: none; }
+.asb-dot.r { background: var(--red); } .asb-dot.a { background: var(--yel); } .asb-dot.g { background: var(--mint); }
+.asb-tabs { display: flex; gap: 4px; background: color-mix(in srgb, var(--card) 60%, transparent); border-radius: 999px; padding: 4px; align-self: flex-start; box-shadow: 0 8px 24px rgba(17,17,26,.06); }
+.asb-tabs button { font: inherit; border: 0; background: none; cursor: pointer; padding: 8px 16px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: var(--ink2); }
+.asb-tabs button[aria-selected="true"] { background: var(--card); font-weight: 700; color: var(--ink); }
+.asb { display: flex; flex-direction: column; gap: 12px; }
+.asb-card { background: var(--card); border-radius: 22px; padding: 16px 18px; box-shadow: 0 8px 24px rgba(17,17,26,.06); display: flex; flex-direction: column; gap: 10px; min-width: 0; scroll-margin-top: 16px; }
+.asb-card .s { font-size: 12.5px; color: var(--ink2); }
+.asb-num-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.asb-num-h > span { display: flex; flex-direction: column; gap: 3px; }
+.asb-num-h b { font-size: 16px; }
+.asb-chg { font: inherit; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--bd); background: var(--card); color: var(--ink); font-weight: 600; font-size: 13px; cursor: pointer; flex: none; }
+.asb-chart { display: block; }
+.asb-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--mut); }
+.asb-quiet { margin: 0; font-size: 13px; color: var(--ink2); }
+.asb-empty { padding: 18px 20px; gap: 14px; }
+.asb-empty-h { display: flex; flex-direction: column; gap: 3px; }
+.asb-empty-h b { font-size: 17px; }
+.asb-empty-h .s { font-size: 13.5px; }
+.asb-pick { background: var(--soft); border-radius: 16px; padding: 14px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+.asb-pick.wide { background: none; padding: 0; grid-template-columns: 1.5fr 1fr; gap: 20px; }
+.asb-opts { display: flex; flex-direction: column; gap: 6px; }
+.asb-opts.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; }
+.asb-pick .h { font-size: 12.5px; font-weight: 700; color: var(--ink2); }
+.asb-opt { font: inherit; color: var(--ink); text-align: left; display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border-radius: 12px; cursor: pointer; font-size: 13.5px; background: var(--card); border: 1px solid var(--bd); }
+.asb-opt.on { border: 2px solid var(--ink); font-weight: 700; }
+.asb-opt .l { flex: 1; min-width: 0; }
+.asb-opt .n { color: var(--mut); font-size: 12.5px; font-weight: 500; }
+.asb-opts.grid .asb-opt { flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border-radius: 14px; }
+.asb-opts.grid .asb-opt b { font-size: 14px; }
+.asb-opts.grid .asb-opt span { font-size: 12.5px; color: var(--ink2); font-weight: 500; }
+.asb-side { display: flex; flex-direction: column; gap: 10px; }
+.asb-pick.wide .asb-side { background: var(--soft); border-radius: 16px; padding: 14px; }
+.asb-seg { display: flex; gap: 6px; }
+.asb-seg button { font: inherit; flex: 1; height: 40px; border-radius: 12px; cursor: pointer; font-weight: 600; font-size: 13.5px; background: var(--card); color: var(--ink); border: 1px solid var(--bd); }
+.asb-seg button.on { border: 2px solid var(--ink); font-weight: 700; }
+.asb-side input { font: inherit; height: 40px; border-radius: 12px; border: 1px solid var(--bd); padding: 0 12px; font-size: 14px; background: var(--card); color: var(--ink); }
+.asb-save { font: inherit; height: 44px; border-radius: 999px; border: 0; background: var(--gdark); color: var(--on-gdark); font-weight: 600; font-size: 14px; cursor: pointer; }
+.asb-save:disabled { opacity: .55; cursor: default; }
+.asb-side .note { font-size: 12px; color: var(--mut); }
+.asb-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.asb-h { display: flex; justify-content: space-between; align-items: baseline; }
+.asb-h b { font-size: 15px; }
+.asb-h span { font-size: 12.5px; color: var(--mut); }
+.asb-bars { display: flex; align-items: flex-end; gap: 3px; height: 64px; }
+.asb-bars i { flex: 1; border-radius: 3px; background: var(--acc); min-width: 2px; }
+.asb-bars i.z { background: var(--track); }
+.asb-bars i.f { background: none; }
+.asb-big { font-size: 13.5px; }
+.asb-big span { color: var(--ink2); }
+.asb-split { display: flex; height: 12px; border-radius: 9px; overflow: hidden; gap: 2px; }
+.asb-split i.g { background: var(--mint); } .asb-split i.a { background: var(--yel); } .asb-split i.r { background: var(--red); }
+.asb-keys { display: flex; gap: 12px; font-size: 12.5px; color: var(--ink2); flex-wrap: wrap; }
+.asb-keys b.g { color: var(--mint-ink); } .asb-keys b.a { color: var(--yel-ink); }
+.asb-trust { border-top: 1px solid var(--bd); padding-top: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.asb-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; }
+.asb-row span { color: var(--ink2); }
+.asb-lnk { font: inherit; font-size: 12.5px; font-weight: 600; color: var(--acc-ink); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; text-decoration: underline; }
+/* the How it works panel hides on the Scoreboard tab: its own display rule would beat the hidden attribute */
+.apg-cols[hidden] { display: none; }
 .apg-cols { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
 .apg h2 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
 .apg-work, .apg-how { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -2344,11 +2416,20 @@ a.apg-tile:hover { text-decoration: none; }
   .apg-duty span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .apg-duty i { width: 44px; }
   .apg-duty[aria-pressed="true"] i b { transform: translateX(16px); }
-  .apg-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .apg-tile { border-radius: 14px; padding: 10px 12px; }
-  .apg-tile span { font-size: 11.5px; }
-  .apg-tile b { font-size: 18px; }
-  .apg-tile.k-spent { display: none; }
+  .asb-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .asb-tile { border-radius: 16px; padding: 10px 12px; gap: 2px; box-shadow: none; }
+  .asb-tile.pick { padding: 8px 10px; }
+  .asb-tile .t, .asb-tile .s { font-size: 12px; }
+  .asb-tile b, .asb-tile b.m { font-size: 18px; }
+  .asb-tile .u { display: none; }
+  .asb-tabs { align-self: stretch; }
+  .asb-tabs button { flex: 1; padding: 8px 0; font-size: 13px; }
+  .asb-card { border-radius: 18px; padding: 14px; gap: 8px; box-shadow: none; }
+  .asb-chart { height: 110px; }
+  .asb-pick, .asb-pick.wide, .asb-three { grid-template-columns: minmax(0, 1fr); }
+  .asb-opts.grid { grid-template-columns: minmax(0, 1fr); }
+  .asb-chg { border: 0; padding: 0; height: 36px; color: var(--acc-ink); background: none; }
+  .asb-wait { padding: 12px 14px; }
   .apg-glance { grid-template-columns: minmax(0, 1fr); border-radius: 16px; }
   .apg-fact { display: grid; grid-template-columns: 66px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; padding: 11px 12px; }
   .apg-fact + .apg-fact { border-left: 0; border-top: 1px solid var(--bd); }
@@ -2356,7 +2437,7 @@ a.apg-tile:hover { text-decoration: none; }
   .apg-fact .t svg { display: none; }
   .apg-fact b { font-size: 14px; }
   .apg-fact > :not(.t) { grid-column: 2; }
-  .apg-tile b { white-space: normal; line-height: 1.2; }
+  .asb-tile b { white-space: normal; line-height: 1.2; }
   .apg-run1-h > span { display: none; }
   .apg-line-i:nth-child(n+2) { display: none; }
   .apg-cols { grid-template-columns: minmax(0, 1fr); gap: 12px; }

@@ -50,15 +50,15 @@ export function DeptSkel() {
   );
 }
 
-/** An agent's page while it loads ("Pages instead of drawers" slice 1): its hero, then its work and how it works. */
+/** An agent's page while it loads ("Pages instead of drawers" slice 1): its hero, its four Scoreboard tiles, then its work and how it works. */
 export function AgentSkel() {
   return (
     <div className="apg dp-tok apg-skel" role="status" aria-live="polite" aria-label="Loading">
       <span className="skel skel-line" style={{ width: 160 }} />
       <div className="apg-hero">
         <div className="apg-id"><div className="skel" style={{ width: 72, height: 72, borderRadius: 24 }} /><div className="apg-nm"><div className="skel skel-title" /><span className="skel skel-line" style={{ width: "70%" }} /></div></div>
-        <div className="apg-tiles">{[0, 1, 2, 3].map((i) => <div key={i} className="skel" style={{ height: 64, borderRadius: 16 }} />)}</div>
       </div>
+      <div className="asb-tiles">{[0, 1, 2, 3].map((i) => <div key={i} className="skel" style={{ height: 84, borderRadius: 20 }} />)}</div>
       <div className="apg-cols"><div className="skel skel-card tall" /><div className="skel skel-card tall" /></div>
     </div>
   );

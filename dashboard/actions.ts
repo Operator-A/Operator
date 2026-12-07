@@ -43,6 +43,9 @@ import { TOOLS as CATALOG } from "@/core/tools/catalog";
 import { agentNames, loadOrg as loadOrgChart, placeAgent, seatTitleFor } from "@/core/org";
 import { closedActions, createdWords, newSpecDraft, readNewAgent } from "./new-agent-rules";
 import { readSummary, sameButSummary } from "./agent-page-rules";
+import { countedKeys, planScore, type Score, type ScoreInput } from "@/core/scoreboard-rules";
+import { listGoals } from "@/core/goals";
+import { seatOf } from "@/core/org-rules";
 import { customMenu, hostedMenu } from "@/core/tools/custom";
 import { isAddedToolId, isExtraServer } from "@/core/hosted-tool-rules";
 import { writeCompanyReport, writeReports } from "@/core/reports";
@@ -792,6 +795,40 @@ export async function saveSummary(agentId: string, raw: string): Promise<ActionR
     revalidatePath("/", "layout");
     await audit(me, "save_summary", agentId, { live: liveV, draft: draftV });
     return { ok: true, text: draftV != null ? "Summary saved. The open draft has it too; try it again before Go live." : "Summary saved." };
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * Picks an agent's number for its Scoreboard (scoreboard slice 1), or clears it (null). Owner only. The pick is one of
+ * the numbers its runs counted in the last 30 days (never a bookkeeping key) or one of its own department's goals,
+ * checked in code (core/scoreboard-rules.ts). It is only what the page shows first: it never changes what it may do.
+ */
+export async function setAgentNumber(agentId: string, input: ScoreInput | null): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (!/^[a-z0-9_]{1,60}$/.test(agentId)) return { ok: false, text: "That agent isn’t here." };
+  if (input !== null && (typeof input !== "object" || Array.isArray(input))) return { ok: false, text: "Pick a number." };
+  try {
+    // the agent, its chart and its last 30 days of runs in one round; its department's goals only for a goal pick
+    const [{ data: agent, error: ae }, org, runs] = await Promise.all([
+      db().from("agents").select("id").eq("id", agentId).maybeSingle(),
+      input?.source === "goal" ? loadOrgChart() : Promise.resolve(null),
+      input?.source === "run" ? db().from("agent_runs").select("started_at, trigger, status, metrics").eq("agent_id", agentId).gte("started_at", new Date(Date.now() - 30 * 864e5).toISOString()).order("started_at", { ascending: false }).limit(1000) : Promise.resolve(null),
+    ]);
+    if (ae || !agent) return { ok: false, text: "That agent isn’t here." };
+    let score: Score | null = null;
+    if (input) {
+      const dept = org ? seatOf(org, agentId)?.departmentId ?? null : null;
+      const goals = dept ? (await listGoals([dept])) ?? [] : [];
+      const rows = (runs?.data ?? []).map((r) => ({ at: String(r.started_at), trigger: String(r.trigger), status: String(r.status), costUsd: 0, metrics: r.metrics }));
+      const plan = planScore(input, { keys: countedKeys(rows, Date.now()), goals: goals.filter((g) => g.state === "active").map((g) => ({ id: g.id, title: g.title })) });
+      if ("error" in plan) return { ok: false, text: plan.error };
+      score = plan.score;
+    }
+    const { error } = await db().from("agents").update({ score }).eq("id", agentId);
+    if (error) return { ok: false, text: /score/.test(error.message) ? "The Scoreboard isn’t in Supabase yet: apply the migration 20270128090000_agent_score.sql." : "Couldn’t save it. Try again." };
+    revalidatePath(`/agents/${agentId}`);
+    await audit(me, "set_agent_number", agentId, score ? { source: score.source, label: score.label } : { cleared: true });
+    return { ok: true, text: score ? `${score.label} is its number now.` : "Its number is cleared." };
   } catch (e) { return fail(e); }
 }
 

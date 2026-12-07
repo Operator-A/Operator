@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { approvePlaybookNow, saveSummary, setAgentToolUse, discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
+import { approvePlaybookNow, saveSummary, setAgentNumber, setAgentToolUse, discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
 import { agentPage } from "@/dashboard/agentPage";
 import { getTz, requireSession } from "@/dashboard/data";
 import { orgPlaceAgent } from "@/dashboard/orgActions";
@@ -8,15 +8,15 @@ import { atLeast } from "@/core/roles";
 import { deptHue, exportHref as exportPageHref, tabHref } from "@/dashboard/dept-rules";
 import { companyHref } from "@/dashboard/company-rules";
 import { readFill } from "@/dashboard/handoff-rules";
-import { readPart } from "@/dashboard/agent-page-rules";
+import { readPart, readTab } from "@/dashboard/agent-page-rules";
 import { AgentPage } from "@/dashboard/components/agentPage";
 
 // An agent's own page (docs/department-pages.md, "Pages instead of drawers" slice 1): its lasting address, wherever
 // it sits, in place of the sheet that opened over a department or Company. It reads the agent in one round and binds
 // the same server actions the sheet used, so every check stays where it was. ?change=<part> opens one part of How it
 // works in place; ?at=&days= (a head's "Give it a time") opens When it runs with that schedule filled in. Old ?edit
-// links still land here.
-export default async function Agent({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ change?: string; at?: string; days?: string }> }) {
+// links still land here. ?tab=score opens its Scoreboard (scoreboard slice 1).
+export default async function Agent({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ change?: string; at?: string; days?: string; tab?: string }> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!/^[a-z0-9_]{1,60}$/.test(id)) notFound();
   const [d, me, tz] = await Promise.all([agentPage(id), requireSession(), getTz()]);
@@ -27,7 +27,7 @@ export default async function Agent({ params, searchParams }: { params: Promise<
   // Export as a pack on its own page (pages instead of drawers slice 4): the owner, from an agent in a department
   const exportHref = me.role === "owner" && d.deptId && d.spec ? exportPageHref(d.deptId, id) : null;
   return (
-    <AgentPage key={id} d={d} tz={tz} now={d.now} controls={controlsOn()} part={readPart(sp.change)} fill={readFill(sp.at, sp.days)} exportHref={exportHref}
+    <AgentPage key={id} d={d} tz={tz} now={d.now} controls={controlsOn()} part={readPart(sp.change)} fill={readFill(sp.at, sp.days)} tab={readTab(sp.tab)} exportHref={exportHref}
       crumbs={agents ? [home, agents] : [home]} back={agents ?? home} reviewHref={d.deptId ? tabHref(d.deptId, "approvals") : companyHref("approvals")}
       hue={d.deptIndex != null && d.deptIndex >= 0 ? deptHue(d.deptIndex) : "var(--acc)"}
       act={{
@@ -37,6 +37,7 @@ export default async function Agent({ params, searchParams }: { params: Promise<
         playbook: atLeast(me.role, "approver") ? approvePlaybookNow.bind(null, id) : null,
         summary: me.role === "owner" ? saveSummary.bind(null, id) : null,
         use: me.role === "owner" ? setAgentToolUse.bind(null, id) : null,
+        number: me.role === "owner" ? setAgentNumber.bind(null, id) : null,
       }} />
   );
 }
