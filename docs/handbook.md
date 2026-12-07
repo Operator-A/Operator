@@ -14,6 +14,10 @@ the `brand_book` tool became `handbook`, `get_brand`/`draft_brand` became `get_h
 names answer until 2026-12-31, `OLD_BRAND_NAMES_UNTIL`), Company > Brand moved to the Handbook page, and `/brand/*`
 redirects to `/handbook/*` for 30 days (`next.config.ts`, until 2027-01-06).
 
+Handbook slice 4 (decided 2026-12-07) is proposed edits and Still true?: `brand_draft` became **`handbook_draft`**
+(any chapter but Products, and the agent's own department's page), the Today page shows "N handbook edits wait for
+you", and a kept section or department page the owner hasn't kept or confirmed in 90 days asks **Still true?**.
+
 Before that, as the brand book: slice 1 was the store, the brand card, the `brand_book` read tool and `get_brand`.
 Slice 2 was the Brand tab, the section pages with the Edit form and the prompt for your own AI, and `draft_brand`.
 Slice 3 is the interview page. Slice 4 is the `brand_draft` report tool, the `decided_drafts` read tool and the Brand
@@ -148,16 +152,21 @@ builds on, in the rail. On a phone the rail becomes a row of dots under the titl
   (say, paste), `text`, `run_id`, `notes`, `step`, `draft_id`, `made_by`; `org_id` with `org_rows`, in
   `TENANT_TABLES`. Before it is applied the interview answers but isn't kept.
 
-## Agents that draft (slice 4)
+## Agents that draft (brand book slice 4; handbook slice 4)
 
-- **`brand_draft`**, a report tool (`core/tools/catalog.ts`): an agent stages a new version of one section, the
-  whole section as JSON. No agent has it until an owner turns it on for that agent on the Can do toggles. Checked
-  against the section's shape (`readDraft`) when the agent hands it over and again before it is saved; saved by code
-  (`saveDraft`, source `agent`, `made_by` the agent's name, `run_id` its run) only after a run that finishes; one
-  section per run. It never keeps or discards: the draft waits on the section page, which names the agent and links
-  the run, for the owner's Keep.
-- An agent that has `brand_draft` also gets, from `brand_book`, the section's keys (`shapeFor`) and the kept fields
-  as JSON to start from.
+- **`handbook_draft`** (`brand_draft` until handbook slice 4), a report tool (`core/tools/catalog.ts`): an agent
+  stages a new version of one section, the whole section as JSON, or (`dept`) of how its own department works. Never
+  Products and prices (`DRAFT_IDS`). No agent has it until an owner turns it on for that agent on the Can do toggles.
+  Checked against the shape (`readDraft`, or `readDeptDraft` for a department page) when the agent hands it over and
+  again before it is saved; saved by code (`saveDraft` / `saveDeptDraft`, source `agent`, `made_by` the agent's name,
+  `run_id` its run) only after a run that finishes; one section per run. A department draft goes to the department the
+  agent is seated in, read from the chart (`seatOf`), never one the model names; an agent with no department seat
+  can't draft one. It never keeps, discards or confirms: the draft waits on the section or department page, which names
+  the agent and links the run, for the owner's Keep.
+- An agent that has `handbook_draft` also gets, from `handbook`, the section's keys (`shapeFor`) and the kept fields
+  as JSON to start from. `handbook` with `dept` returns only the agent's own department's page.
+- A spec or pack saved before a rename keeps the tool under its new id (`RENAMED_TOOLS` in `core/agent-spec.ts`;
+  migration `20270127090000_handbook_still_true.sql` renames it on saved agents).
 - **`decided_drafts`**, a read tool for voice reviews: the words agents wrote for customers (email to a lead,
   Klaviyo and Mailchimp campaign drafts, product copy) that an approver approved or rejected in the last 7 days (at
   most 14), newest 20, with who wrote each and a rejection's reason. Only the words (`wordsOf`: subject, preview text,
@@ -165,14 +174,29 @@ builds on, in the rail. On a phone the rail becomes a row of dots under the titl
   untrusted.
 - **The Brand pack** (`brand` in the community packs repo, Operator-A/packs): a Brand department with a Head of brand
   (a weekly look at last week's approved drafts against the kept book; proposes standing orders and flags drift) and a
-  Brand strategist (reads campaign and content results with the book; stages section drafts with `brand_draft`).
+  Brand strategist (reads campaign and content results with the book; stages section drafts with `handbook_draft`).
   Both arrive off duty with no actions, like every pack.
 
-## Storage (migrations `20270120090000_brand_sections.sql`, `20270124090000_handbook.sql`)
+## Still true? and Waiting for you (slice 4)
+
+- **Still true?** A kept section or department page asks once the later of its Keep (`kept_at`) and its last "Yes,
+  still true" (`checked_at`) is 90 days old (`STILL_TRUE_DAYS`, `staleDays`), worked out in code on each page read,
+  never by a model. How you look never asks (agents don't read it). The page shows an amber banner with **Edit** and
+  **Yes, still true** (owner only, `confirmStillTrue`, audited `handbook_still_true`), which only stamps `checked_at`
+  on the kept row (`confirmKept`): nothing agents read changes. For a day after, it says "Confirmed today. Next check in
+  90 days." A chapter card's chip says Still true? (a draft wins), and a department tile says "Still true? · N days".
+- **Waiting for you** on the Handbook page (`waitingList`): drafts to keep, general sections and department pages,
+  oldest first, then the Still true? rows, longest unlooked first; a section with a draft waiting doesn't also ask.
+- **Department drafts**: a department page's draft shows on its page with Keep this version and Discard (owner only,
+  the same `keepBrand` / `discardBrand`); keeping it is checked as a department page and scoped to its own department.
+- **Today**: the Company page's Needs you has one "N handbook edits wait for you" row (`handbookNeedLine`) linking to
+  Waiting for you.
+
+## Storage (migrations `20270120090000_brand_sections.sql`, `20270124090000_handbook.sql`, `20270126090000_handbook_departments.sql`, `20270127090000_handbook_still_true.sql`)
 
 `handbook_sections` (`brand_sections` until handbook slice 1): one row per version of a section. `section`, `version`
 (unique per section), `state` (`draft`, `kept`, `replaced`, `discarded`), `fields` (jsonb, checked in code), `source`
-(`interview`, `edit`, `mcp`, `agent`), `run_id`, `made_by`, `kept_by`, `kept_at`, and `department_id` (empty until
+(`interview`, `edit`, `mcp`, `agent`), `run_id`, `made_by`, `kept_by`, `kept_at`, `checked_at` (slice 4), and `department_id` (empty until
 department pages, slice 3). `org_id` with the `org_rows` policy; in `TENANT_TABLES`. The rename keeps rows, ids, the
 one-kept index and the policy; a `brand_sections` view (security invoker) keeps the app from before the slice working
 while it deploys, and slice 2 drops it. The migration also renames `brand_book` to `handbook` in saved agent specs

@@ -20,9 +20,9 @@ function useAct() {
 }
 
 /** How we work: four short fields shown as label and words; Edit turns them into a form. */
-export function HowWeWork({ fields, canEdit, save }: { fields: Record<string, string> | null; canEdit: boolean; save: (f: Record<string, string>) => Promise<ActionResult> }) {
+export function HowWeWork({ fields, canEdit, save, startEditing = false }: { fields: Record<string, string> | null; canEdit: boolean; save: (f: Record<string, string>) => Promise<ActionResult>; startEditing?: boolean }) {
   const empty = Object.fromEntries(DEPT_FIELDS.map((d) => [d.key, ""]));
-  const [editing, setEditing] = useState(false), [f, setF] = useState<Record<string, string>>({ ...empty, ...(fields ?? {}) });
+  const [editing, setEditing] = useState(startEditing), [f, setF] = useState<Record<string, string>>({ ...empty, ...(fields ?? {}) });
   const { busy, run, toast } = useAct();
   return (
     <>

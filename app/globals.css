@@ -3217,6 +3217,22 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
 .hb-dt:hover { text-decoration: none; border-color: var(--bd); }
 .hb-dt b { font-size: 14px; }
 .hb-dt span { font-size: 12.5px; color: var(--ink2); }
+/* Handbook slice 4: Still true?, department drafts, and the amber chip, to the approved mockup */
+.hb-chip.old { color: var(--yel-ink); background: var(--yel-soft); }
+.hb-dt span.old { color: var(--yel-ink); font-weight: 600; }
+.hb-dt span.hot { color: var(--red-ink); font-weight: 600; }
+.hb-st { display: flex; align-items: center; gap: 12px; background: #FFF6E5; border-radius: 16px; padding: 12px 14px; flex-wrap: wrap; }
+.hb-st-t { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 180px; color: #6B4700; }
+.hb-st-t b { font-size: 14px; }
+.hb-st-t span { font-size: 12.5px; }
+.hb-st-edit { font-size: 13.5px; font-weight: 600; color: #6B4700; }
+.hb-st-yes { font: inherit; height: 38px; padding: 0 18px; border-radius: 999px; border: 0; background: var(--dark); color: #fff; font-weight: 600; font-size: 13.5px; cursor: pointer; }
+.hb-st-yes:disabled { opacity: .5; cursor: default; }
+:root[data-theme="dark"] .hb-st { background: var(--yel-soft); }
+:root[data-theme="dark"] .hb-st-t, :root[data-theme="dark"] .hb-st-edit { color: var(--yel-ink); }
+.hb-fresh { background: var(--mint-soft); color: var(--mint-ink); border-radius: 16px; padding: 12px 14px; font-size: 14px; font-weight: 600; }
+.hbd-draft { display: flex; flex-direction: column; gap: 12px; background: var(--acc-soft); border-radius: 16px; padding: 14px; }
+.hbd-draft .hbs-banner { padding: 0; background: none; }
 .hbd-read { font-size: 13px; color: var(--mut); margin-left: auto; }
 .hbd-main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
 .hbd-doc { padding: 22px 24px; gap: 14px; }

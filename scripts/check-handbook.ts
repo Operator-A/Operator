@@ -183,7 +183,7 @@ assert.doesNotMatch(brandStore, /from "@\/integrations/, "the store calls no int
 const catalog = read("core/tools/catalog.ts");
 assert.match(catalog, /id: "handbook", label: "Handbook"[\s\S]{0,600}kind: "read", group: "supabase", trusted: false/, "the handbook tool is a read tool, its text marked as data");
 assert.doesNotMatch(catalog, /id: "brand_book"/, "brand_book is gone from the catalog");
-assert.match(catalog, /options: SECTION_IDS/, "the handbook tool takes one section from the fixed list");
+assert.match(catalog, /options: DRAFT_IDS/, "the handbook tool takes one section from the fixed list");
 const mcpRules = read("core/operator-mcp-rules.ts");
 assert.match(mcpRules, /name: "get_handbook", title: "Handbook", kind: "read", min: "viewer"/);
 assert.match(mcpRules, /name: "get_brand", title: "Handbook \(old name\)", kind: "read", min: "viewer"/, "the old name still answers");
@@ -311,18 +311,19 @@ assert.match(read("docs/handbook.md"), /handbook card/);
 }
 
 {
-  // slice 4: brand_draft, an agent's report tool that only stages a draft
+  // slice 4 (brand book; handbook slice 4 renamed it): handbook_draft, an agent's report tool that only stages a draft
   const cat = read("core/tools/catalog.ts");
-  const tool = cat.slice(cat.indexOf('id: "brand_draft"'), cat.indexOf('id: "export_rows"'));
-  assert.ok(tool.length > 100, "brand_draft is in the catalog");
-  assert.match(tool, /kind: "report"/, "brand_draft is a report tool, saved only after a run that finishes");
+  const tool = cat.slice(cat.indexOf('id: "handbook_draft"'), cat.indexOf('id: "decided_drafts"'));
+  assert.ok(tool.length > 100, "handbook_draft is in the catalog");
+  assert.doesNotMatch(cat, /id: "brand_draft"/, "brand_draft is gone from the catalog");
+  assert.match(tool, /kind: "report"/, "handbook_draft is a report tool, saved only after a run that finishes");
   assert.match(tool, /trusted: false/);
   assert.match(tool, /if \(held\.length\) return \{ problem: "one handbook draft per run" \}/, "one draft per run");
   assert.match(tool, /readDraft\(id, input\.fields\)/, "checked against the section's shape when collected");
   assert.match(tool, /readDraft\(id, r\.fields\)/, "and again before it is saved");
   assert.match(tool, /saveDraft\(id, ok\.fields, "agent",/, "it saves a draft from an agent");
-  assert.doesNotMatch(tool, /keepDraft|discardDraft|state: "kept"/, "an agent never keeps or discards");
-  assert.match(cat, /ctx\.granted\?\.includes\("brand_draft"\) \? \{ keys: shapeFor\(id\)/, "the handbook tool shows the keys only to an agent that may draft");
+  assert.doesNotMatch(tool, /keepDraft|discardDraft|confirmKept|state: "kept"/, "an agent never keeps, discards or confirms");
+  assert.match(cat, /const mayDraft = !!ctx\.granted\?\.includes\("handbook_draft"\)/, "the handbook tool shows the keys only to an agent that may draft");
   assert.match(read("dashboard/components/handbookSection.tsx"), /draft\.source === "agent"[\s\S]{0,200}\/runs\/\$\{draft\.run_id\}/, "an agent's draft names the agent and links its run");
   // decided_drafts: only the words written for customers reach a voice review
   const w = wordsOf({ to: "Shop <a@b.co>", list: "VIPs", subject: "New  in", body: "x".repeat(900), amount: 40, copy: [{ field: "Description", before: "old", after: "new words" }] });
@@ -369,7 +370,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
 
   // the wiring: the card on the Company page's Overview, the step in setup, the interview while off duty
   const room = read("app/(room)/page.tsx");
-  assert.match(room, /loadHandbookRows\(\)\.catch\(\(\) => null\),\n  \]\);/, "the Overview reads the book in its one round");
+  assert.match(room, /loadHandbookRows\(\)\.catch\(\(\) => null\), loadDeptDrafts\(\)[^\n]*\n  \]\);/, "the Overview reads the book in its one round");
   assert.match(room, /brandDue\(keptOf\(brandRows\), draftsOf\(brandRows\)\)/);
   assert.match(room, /\{due && <BrandDueCard d=\{due\} \/>\}/, "the card sits first in the Overview's setup cards");
   assert.doesNotMatch(read("dashboard/components/brandDue.tsx"), /onClick|<button/, "it can't be dismissed");
@@ -579,7 +580,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.match(hm, /create view brand_sections with \(security_invoker = true\)/, "the old name stays readable, held to each org by the table's policy");
   assert.match(hm, /replace\(spec::text, '"brand_book"', '"handbook"'\)/, "agents keep the tool under its new id");
   assert.doesNotMatch(hm, /drop table/i);
-  assert.match(read("core/agent-spec.ts"), /raw === "brand_book" \? "handbook" : raw/, "a spec saved before the rename keeps the tool");
+  assert.match(read("core/agent-spec.ts"), /const id: unknown = RENAMED_TOOLS\[raw as string\] \?\? raw;/, "a spec saved before the rename keeps the tool");
   assert.match(read("core/operator-mcp-rules.ts"), /OLD_BRAND_NAMES_UNTIL = "2026-12-31"/);
   assert.match(read("core/operator-mcp.ts"), /toISOString\(\)\.slice\(0, 10\) > OLD_BRAND_NAMES_UNTIL/, "after the day the old names say what they're called now");
   const cfg = read("next.config.ts");
@@ -637,8 +638,113 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.doesNotMatch(dsp, /addRule|forgetRule|dsp-rule/, "and no longer edits them itself");
   assert.match(read("dashboard/components/handbookDept.tsx"), /orgAddDeptRule\.bind\(null, id\)[\s\S]*forget=\{orgForgetDeptRule\}/, "rules are added and forgotten through the owner-only rule actions");
   const hbPage = read("app/(room)/handbook/page.tsx");
-  assert.match(hbPage, /Promise\.all\(\[requireSession\(\), loadHandbookRows\(\), settings\(\)[^\n]*loadOrg\(\)[^\n]*loadDeptPages\(\)[^\n]*departmentRuleCounts\(\)\]\)/, "the Handbook page still reads in one round");
-  assert.match(read("app/(room)/handbook/dept/[id]/page.tsx"), /Promise\.all\(\[requireSession\(\), loadOrg\(\), departmentRules\(\[dept\]\), loadDeptPages\(\)\]\)/, "a department page reads in one round, then names");
+  assert.match(hbPage, /Promise\.all\(\[requireSession\(\), loadHandbookRows\(\), settings\(\)[^\n]*loadOrg\(\)[^\n]*loadDeptPages\(\)[^\n]*departmentRuleCounts\(\)[^\n]*\]\)/, "the Handbook page still reads in one round");
+  assert.match(read("app/(room)/handbook/dept/[id]/page.tsx"), /Promise\.all\(\[requireSession\(\), loadOrg\(\), departmentRules\(\[dept\]\), loadDeptPages\(\), loadDeptDrafts\(\)[^\n]*handbookNow\(\)\]\)/, "a department page reads in one round, then names");
 }
 
 console.log("check:handbook ok");
+
+// ---- Slice 4: proposed edits (handbook_draft, department drafts) and Still true?
+{
+  const D = 864e5, now = Date.parse("2027-04-01T12:00:00Z");
+  const row = (o: Partial<H.BrandRow>): H.BrandRow => ({ id: "r", section: "about", version: 1, state: "kept", fields: {}, source: "edit", made_by: "o@x.co", kept_at: null, created_at: "2026-01-01T00:00:00Z", checked_at: null, ...o });
+  const ago = (days: number) => new Date(now - days * D).toISOString();
+  // Still true? is worked out in code from the row's dates: 90 days after the later of its Keep and its last confirm
+  assert.equal(H.STILL_TRUE_DAYS, 90);
+  assert.equal(H.staleDays(row({ kept_at: ago(89) }), now), null, "89 days: not yet");
+  assert.equal(H.staleDays(row({ kept_at: ago(90) }), now), 90, "90 days: asks");
+  assert.equal(H.staleDays(row({ kept_at: ago(104) }), now), 104);
+  assert.equal(H.staleDays(row({ kept_at: ago(200), checked_at: ago(10) }), now), null, "a confirm resets the clock");
+  assert.equal(H.staleDays(row({ kept_at: ago(10), checked_at: ago(200) }), now), null, "so does a later Keep");
+  assert.equal(H.staleDays(row({ kept_at: ago(120), checked_at: ago(95) }), now), 95, "the later date counts");
+  assert.equal(H.staleDays(row({ state: "draft", kept_at: ago(300) }), now), null, "a draft never asks");
+  assert.equal(H.staleDays(row({ state: "replaced", kept_at: ago(300) }), now), null);
+  assert.equal(H.staleDays(row({ kept_at: null, created_at: ago(91) }), now), 91, "a kept row with no Keep date falls back to when it was made");
+  assert.equal(H.staleDays(row({ kept_at: "not a date", created_at: "nope" }), now), null, "a row it can't date never asks");
+  assert.equal(H.confirmedLately(row({ checked_at: ago(0.5) }), now), true, "confirmed today");
+  assert.equal(H.confirmedLately(row({ checked_at: ago(1.5) }), now), false);
+  assert.equal(H.confirmedLately(row({ checked_at: null }), now), false);
+  assert.equal(H.confirmedLately(row({ checked_at: new Date(now + D).toISOString() }), now), false, "a date in the future isn't today");
+  assert.equal(H.stillTrueLine(104), "You haven’t looked at this in 104 days.");
+  assert.equal(H.CONFIRMED_LINE, "Confirmed today. Next check in 90 days.");
+  // which general sections ask: kept ones only, never How you look (agents don't read it), the newest kept version
+  const rows = [
+    row({ id: "a1", section: "about", version: 1, state: "replaced", kept_at: ago(300) }),
+    row({ id: "a2", section: "about", version: 2, kept_at: ago(100) }),
+    row({ id: "s1", section: "shipping", kept_at: ago(20) }),
+    row({ id: "l1", section: "look", kept_at: ago(400) }),
+    row({ id: "w1", section: "who", state: "draft", created_at: ago(400) }),
+  ];
+  assert.deepEqual(H.staleSections(rows, now), { about: { id: "a2", days: 100 } });
+  // chapter chips: a draft wins, then Still true?
+  const about = H.CHAPTERS.find((c) => c.id === "about")!;
+  assert.deepEqual(H.chapterState(about, { about: {} }, {}, 0, new Set(["about"])).chip, { cls: "old", word: "Still true?" });
+  assert.equal(H.chapterState(about, { about: {} }, { about: {} }, 0, new Set(["about"])).chip.cls, "draft");
+  assert.equal(H.chapterState(about, { about: {} }, {}, 0).chip.word, "Kept", "no stale set, no change from slice 1");
+  // department tiles, to the mockup
+  assert.equal(H.deptTileLine(true, 2, { draft: true }), "1 draft · 2 rules");
+  assert.equal(H.deptTileLine(true, 3, { staleDays: 104 }), "Still true? · 104 days");
+  assert.equal(H.deptTileLine(false, 1, { staleDays: 104 }), "Not written · 1 rule", "an unwritten page never asks");
+  assert.equal(H.deptTileLine(true, 0), "Kept · 0 rules");
+  // a department's waiting draft: the newest draft newer than its kept page
+  assert.equal(H.deptDraftOf([row({ section: "dept", version: 2 }), row({ id: "d1", section: "dept", version: 1, state: "draft" })]), null, "behind what's kept");
+  assert.equal(H.deptDraftOf([row({ section: "dept", version: 1 }), row({ id: "d2", section: "dept", version: 2, state: "draft" }), row({ id: "d3", section: "dept", version: 3, state: "draft" })])?.id, "d3");
+  // Waiting for you: drafts to keep (oldest first), then Still true? rows (longest unlooked first), to the mockup
+  const ret = row({ id: "rt", section: "returns", version: 2, state: "draft", source: "agent", made_by: "Riley", created_at: ago(3) });
+  const list = H.waitingList({ returns: ret }, [
+    { id: "orders", name: "Orders and stock", draft: row({ id: "od", section: "dept", state: "draft", source: "agent", made_by: "Sam", created_at: ago(5) }), stale: { id: "ok", days: 200 } },
+    { id: "mkt", name: "Marketing", draft: null, stale: { id: "mk", days: 104 } },
+  ], { about: { id: "a2", days: 100 }, returns: { id: "rk", days: 300 } });
+  assert.deepEqual(list.map((w) => [w.id, w.button]), [["od", "Keep"], ["rt", "Keep"], ["mk", "Yes, still true"], ["a2", "Yes, still true"]], "a section with a draft waiting doesn't also ask");
+  assert.equal(list[0].what, "Orders and stock: how we work"); assert.equal(list[0].who, "Drafted by Sam"); assert.equal(list[0].href, "/handbook/dept/orders");
+  assert.equal(list[2].what, "Marketing: still true?"); assert.equal(list[2].who, "Not looked at in 104 days");
+  assert.equal(H.whoDrafted({ source: "mcp", made_by: "x" }), "Drafted by Claude");
+  assert.equal(H.whoDrafted({ source: "edit", made_by: "x" }), "Written by a person");
+  assert.equal(H.handbookNeedLine(0), null); assert.equal(H.handbookNeedLine(1), "1 handbook edit waits for you."); assert.equal(H.handbookNeedLine(3), "3 handbook edits wait for you.");
+  // handbook_draft's sections: every general one and the agent's own department, never Products
+  assert.deepEqual([...H.DRAFT_IDS], [...H.SECTION_IDS, "dept"]);
+  assert.ok(!(H.DRAFT_IDS as readonly string[]).includes("products"), "Products and prices takes no drafts");
+  assert.ok(H.isDraftId("dept") && H.isDraftId("returns") && !H.isDraftId("products") && !H.isDraftId("orders"));
+  assert.deepEqual(Object.keys(H.shapeFor("dept")), ["purpose", "watch", "flow", "thumbs"]);
+  assert.ok("fields" in H.readDeptDraft(JSON.stringify({ purpose: "Ship every order on time." })));
+  assert.ok("problem" in H.readDeptDraft("not json"));
+  assert.ok("problem" in H.readDeptDraft(JSON.stringify({ purpose: "See https://x.co" })), "no links");
+  assert.ok("problem" in H.readDeptDraft(JSON.stringify({ purpose: "x".repeat(201) })), "caps hold");
+  // wiring: the department is the agent's own seat, never one the model names; nothing keeps, discards or confirms but the owner
+  const cat = read("core/tools/catalog.ts");
+  const tool = cat.slice(cat.indexOf('id: "handbook_draft"'), cat.indexOf('id: "decided_drafts"'));
+  assert.match(tool, /seatOf\(org, ctx\.agentId\)\?\.departmentId/, "a department draft goes to the agent's own seat");
+  assert.doesNotMatch(tool, /input\.department|r\.department/, "the model never names the department");
+  assert.match(tool, /readDeptDraft\(input\.fields\)[\s\S]*readDeptDraft\(r\.fields\)/, "a department draft is checked when collected and again before it is saved");
+  assert.match(tool, /saveDeptDraft\(d\.id, ok\.fields, by,/);
+  const hbTool = cat.slice(cat.indexOf('id: "handbook", label'), cat.indexOf('id: "handbook_draft"'));
+  assert.match(hbTool, /seatOf\(o, ctx\.agentId\)\?\.departmentId/, "the handbook tool reads only the agent's own department's page");
+  const store = read("core/handbook.ts");
+  assert.match(store, /export async function saveDeptDraft[\s\S]{0,900}state: "draft", fields: ok\.fields, source: "agent"/, "an agent's department draft is a draft");
+  assert.match(store, /export async function confirmKept[\s\S]{0,300}update\(\{ checked_at: new Date\(\)\.toISOString\(\) \}\)\.eq\("id", id\)\.eq\("state", "kept"\)/, "a confirm changes only the date, on the kept row");
+  assert.match(store, /const dept = r\.section === DEPT_SECTION \? r\.department_id : null;[\s\S]{0,700}checkDeptPage\(r\.fields\)/, "keeping a department draft is checked as a department page");
+  assert.match(store, /q\.eq\("section", DEPT_SECTION\)\.eq\("department_id", dept\)/, "and scoped to its own department");
+  assert.match(store, /checked_at/, "rows carry the confirm date");
+  const acts = read("dashboard/brandActions.ts");
+  assert.match(acts, /export async function confirmStillTrue[\s\S]{0,300}asRole\("owner"\)[\s\S]{0,300}audit\(me, "handbook_still_true"/, "Yes, still true is the owner's, audited");
+  assert.match(acts, /export async function keepBrand[\s\S]{0,200}asRole\("owner"\)/, "Keep stays the owner's");
+  // the pages: the banner is to the mockup, worked out from the rows on the server, with one read round
+  const st = read("dashboard/components/handbookStillTrue.tsx");
+  assert.match(st, /Still true\?/); assert.match(st, /Yes, still true/); assert.match(st, /confirmStillTrue\.bind\(null, rowId\)/);
+  assert.match(read("dashboard/components/handbookSection.tsx"), /<StillTrue rowId=\{keptRow\.id\} days=\{staleDays\(keptRow, now\)\}/);
+  assert.match(read("dashboard/components/handbookDept.tsx"), /<StillTrue rowId=\{keptRow\.id\} days=\{staleDays\(keptRow, now\)\}/);
+  assert.match(read("dashboard/components/handbookDept.tsx"), /keepBrand\.bind\(null, draft\.id\)/, "a department draft is kept with the same owner-only Keep");
+  assert.match(read("dashboard/components/handbookPage.tsx"), /waitingList\(drafts, depts, stale\)/);
+  const main = read("app/(room)/handbook/page.tsx");
+  assert.match(main, /await Promise\.all\(\[requireSession\(\), loadHandbookRows\(\)[^\n]*loadDeptDrafts\(\)[^\n]*handbookNow\(\)\]\)/, "the Handbook page reads in one round");
+  const today = read("app/(room)/page.tsx");
+  assert.match(today, /handbookNeedLine\(hbWaiting\.length\)/, "Today shows the handbook edits that wait");
+  assert.match(today, /loadHandbookRows\(\)\.catch\(\(\) => null\), loadDeptDrafts\(\)/, "in the Company page's one read round");
+  // the rename: agents and packs keep the tool under its new id
+  const mig = read("supabase/migrations/20270127090000_handbook_still_true.sql");
+  assert.match(mig, /add column if not exists checked_at timestamptz/);
+  assert.match(mig, /replace\(spec::text, '"brand_draft"', '"handbook_draft"'\)/);
+  assert.match(read("core/agent-spec.ts"), /RENAMED_TOOLS[^\n]*= \{ brand_book: "handbook", brand_draft: "handbook_draft" \}/);
+  // drafts never reach a run: the card reads kept rows only
+  assert.match(store, /async function keptRows[\s\S]{0,400}\.eq\("state", "kept"\)/);
+}

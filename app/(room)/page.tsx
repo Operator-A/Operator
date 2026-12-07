@@ -54,8 +54,8 @@ import { recentFailures, reportView } from "@/dashboard/overview-rules";
 import { snapshotsSince } from "@/dashboard/overview";
 import { latestDayReports, latestReports } from "@/core/reports";
 import { COMPANY_SCOPE, todayIn, type Line } from "@/core/report-rules";
-import { loadHandbookRows } from "@/core/handbook";
-import { HANDBOOK_HREF, draftsOf, keptOf } from "@/core/handbook-rules";
+import { loadDeptDrafts, loadHandbookRows } from "@/core/handbook";
+import { HANDBOOK_HREF, draftsOf, handbookNeedLine, keptOf, waitingRows } from "@/core/handbook-rules";
 import { BrandDueCard } from "@/dashboard/components/brandDue";
 import { brandDue } from "@/core/brand-onboarding-rules";
 
@@ -188,21 +188,25 @@ async function OverviewPane({ f, chiefId, spend, owner, approver, week, bizName 
   const deptIds = org?.departments.map((d) => d.id) ?? [];
   const from = lastDays(now, tz, 62)[0];
   const heads = org ? org.departments.map((d) => headAgentId(org, d.id)).filter((x): x is string => !!x) : [];
-  const [draft, first, finish, skipped, props, bill, reports, snaps, dayReports, outs, brandRows] = await Promise.all([
+  const [draft, first, finish, skipped, props, bill, reports, snaps, dayReports, outs, brandRows, deptDrafts] = await Promise.all([
     currentDraftView().catch(() => null), firstJobView(f).catch(() => null), followUpsView(f).catch(() => []), skippedFindings().catch(() => []),
     listProposals(["pending"], 12).catch(() => null), billing(),
     latestReports(COMPANY_SCOPE).catch(() => ({ day: null, week: null })), snapshotsSince(from).catch(() => null),
     latestDayReports(deptIds).catch(() => ({} as Record<string, { day: string; lines: Line[] }>)),
     latestOutputs(heads).catch(() => ({} as Awaited<ReturnType<typeof latestOutputs>>)),
-    loadHandbookRows().catch(() => null),
+    loadHandbookRows().catch(() => null), loadDeptDrafts().catch(() => ({} as Awaited<ReturnType<typeof loadDeptDrafts>>)),
   ]);
   const names = await agentNames([...new Set((props ?? []).map((p) => p.from_agent).filter((x): x is string => !!x))]).catch(() => ({} as Record<string, string>));
   const deptName = (id: string | null | undefined) => (id ? org?.departments.find((d) => d.id === id)?.name : null) ?? "Company";
   const agentDept = (aid: string) => (org ? deptOf(org, aid)?.id ?? null : null);
   const byDept = needsByDept(deptIds, f.approvalOwners.map((o) => o.dept));
 
+  // handbook slice 4: the handbook edits that wait for the owner's Keep (general sections and department pages), one row
+  const hbWaiting = [...(brandRows ? waitingRows(draftsOf(brandRows)).map((w) => w.what.split(":")[0]) : []), ...Object.keys(deptDrafts).map((id) => deptName(id))];
+  const hbLine = handbookNeedLine(hbWaiting.length);
   // what needs you, in every department: drafts waiting (a row per department), runs that stopped, new agents and goal changes
   const needRows: CoNeed[] = [
+    ...(hbLine ? [{ kind: "To keep", cls: "yel" as const, dept: "Handbook", title: hbLine, sub: `${hbWaiting.join(", ")}. Agents don’t read a draft until you keep it.`, href: `${HANDBOOK_HREF}#waiting`, btn: "Review" }] : []),
     ...org?.departments.filter((d) => (byDept.byDept[d.id] ?? 0) > 0).map((d) => {
       const n = byDept.byDept[d.id];
       return { kind: "To approve", cls: "yel" as const, dept: d.name, title: `${s(n, "draft")} waiting for your OK.`, sub: `Everything ${d.name}’s agents drafted, in one place.`, href: tabHref(d.id, "approvals"), btn: "Review" };

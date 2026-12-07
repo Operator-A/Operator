@@ -7,8 +7,8 @@
 import { revalidatePath } from "next/cache";
 import { asRole } from "./data";
 import { audit } from "@/core/audit";
-import { discardDraft, keepDraft, saveDraft } from "@/core/handbook";
-import { handbookHref, cardLinesFor, isSectionId, sectionOf } from "@/core/handbook-rules";
+import { confirmKept, discardDraft, keepDraft, saveDraft } from "@/core/handbook";
+import { CONFIRMED_LINE, DEPT_SECTION, handbookHref, cardLinesFor, isSectionId, sectionOf } from "@/core/handbook-rules";
 import { cleanMessage } from "@/core/chat-rules";
 import { controlsOn } from "@/core/controls";
 import { withActor } from "@/core/actor";
@@ -60,9 +60,24 @@ export async function keepBrand(id: string): Promise<Result> {
   if (no) return no;
   const got = await keepDraft(String(id ?? "").slice(0, 40), me.email);
   if ("problem" in got) return { ok: false, text: got.problem };
-  await audit(me, "brand_keep", got.section, { version: got.version });
+  await audit(me, "brand_keep", got.departmentId ? `dept:${got.departmentId}` : got.section, { version: got.version });
   refresh();
+  if (got.section === DEPT_SECTION) return { ok: true, text: "Kept. Agents in that department read it from their next run." };
   return { ok: true, text: `Kept. Every agent reads ${sectionOf(got.section).title} from its next run.` };
+}
+
+/**
+ * "Yes, still true" on a kept section or department page (handbook slice 4): only the date the owner last looked at it
+ * changes, so Still true? asks again in 90 days. Owner only, audited.
+ */
+export async function confirmStillTrue(id: string): Promise<Result> {
+  const { me, no } = await asRole("owner");
+  if (no) return no;
+  const got = await confirmKept(String(id ?? "").slice(0, 40));
+  if ("problem" in got) return { ok: false, text: got.problem };
+  await audit(me, "handbook_still_true", got.departmentId ? `dept:${got.departmentId}` : got.section, { id });
+  refresh();
+  return { ok: true, text: CONFIRMED_LINE };
 }
 
 /** Discards a waiting draft. Owner only. */

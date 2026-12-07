@@ -1,8 +1,9 @@
 import Link from "next/link";
 import {
   HANDBOOK_HREF, SECTION_IDS, capsNote, chapterHref, fieldRows, handbookEditHref, handbookHref, cardLinesFor, checkSection, sectionPrompt, draftsOf,
-  keptOf, keptRowsOf, opensFor, sectionOf, sectionsIn, waitsOn, type BrandRow, type Field, type Fields, type SectionId,
+  confirmedLately, keptOf, keptRowsOf, opensFor, sectionOf, sectionsIn, staleDays, waitsOn, type BrandRow, type Field, type Fields, type SectionId,
 } from "@/core/handbook-rules";
+import { StillTrue } from "@/dashboard/components/handbookStillTrue";
 import { brandInterviewHref } from "@/core/brand-interview-rules";
 import { WALK_IDS, brandWalkHref } from "@/core/brand-onboarding-rules";
 import { ActionButton } from "@/dashboard/components/client";
@@ -13,7 +14,7 @@ import { discardBrand, keepBrand } from "@/dashboard/brandActions";
 // mockup's "A section with an agent's draft": a back button, the title; on the left a waiting draft's banner with Keep
 // and Discard (owner only) over the section's fields, changed ones marked with the kept text struck through, or the Edit
 // form (?edit=1, which saves a draft); on the right what every agent reads, the caps note on a money policy, the
-// questions with Copy prompt, and the versions. One read round.
+// questions with Copy prompt, and the versions. One read round. Slice 4: Still true? on a kept section 90 days on.
 
 const SOURCE: Record<string, string> = { interview: "the interview", edit: "the Edit form", mcp: "Claude", agent: "an agent" };
 const isVoiceOrAbout = (id: SectionId) => WALK_IDS.includes(id);
@@ -53,8 +54,8 @@ const asText = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).map(String).
 /** The section's caps as the gateway holds them, for the caps note on a money policy (read by the page). */
 export type SectionCaps = Partial<Record<"max_refund_usd" | "max_monthly_refunds_usd" | "max_discount_percent" | "max_discount_uses" | "max_discount_days", { value: number }>>;
 
-export function HandbookSectionView({ id, rows, versions, caps, owner, approver, editing, tz, bizName }: {
-  id: SectionId; rows: BrandRow[]; versions: BrandRow[]; caps: SectionCaps | null; owner: boolean; approver: boolean; editing: boolean; tz: string; bizName: string;
+export function HandbookSectionView({ id, rows, versions, caps, owner, approver, editing, tz, bizName, now }: {
+  id: SectionId; rows: BrandRow[]; versions: BrandRow[]; caps: SectionCaps | null; owner: boolean; approver: boolean; editing: boolean; tz: string; bizName: string; now: number;
 }) {
   const s = sectionOf(id);
   const kept = keptOf(rows), draft = draftsOf(rows)[id], keptRow = keptRowsOf(rows)[id];
@@ -94,6 +95,8 @@ export function HandbookSectionView({ id, rows, versions, caps, owner, approver,
               <ActionButton className="hbs-keepv" action={keepBrand.bind(null, draft.id)} disabled={!owner} title={owner ? undefined : "Only an owner can keep a draft"}>Keep this version</ActionButton>
             </div>
           )}
+
+          {keptRow && !draft && !editing && id !== "look" && <StillTrue rowId={keptRow.id} days={staleDays(keptRow, now)} fresh={confirmedLately(keptRow, now)} owner={owner} editHref={handbookEditHref(id)} />}
 
           {!open && !mine && !draft && <div className="bb-note hbs-note">Best filled in after {waitsOn(id, have).join(" and ")}: each section builds on the ones before it. You can still fill it in by hand now.</div>}
 

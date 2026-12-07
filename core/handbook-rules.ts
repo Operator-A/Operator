@@ -447,6 +447,10 @@ export function sectionText(id: SectionId, fields: Fields): string {
 export interface BrandRow {
   id: string; section: string; version: number; state: string; fields: unknown;
   source: string; made_by: string | null; run_id?: string | null; kept_at: string | null; created_at: string;
+  /** When the owner last tapped "Yes, still true" (slice 4); null until then. */
+  checked_at?: string | null;
+  /** A department page's department (slice 3); null for the general chapters. */
+  department_id?: string | null;
 }
 
 /** The newest kept fields per section, from kept rows (a replaced or discarded row never counts). */
@@ -615,7 +619,7 @@ export function keptRowsOf(rowsIn: readonly BrandRow[]): Partial<Record<SectionI
 }
 
 /** A section's shape in words, for Claude (get_handbook): each field's key, label, kind and caps, so draft_handbook can be filled in. */
-export function shapeFor(id: SectionId): Record<string, string> {
+export function shapeFor(id: SectionId | typeof DEPT_SECTION): Record<string, string> {
   const word = (f: Field): string => {
     const opt = f.optional ? ", optional" : "";
     switch (f.kind) {
@@ -626,7 +630,7 @@ export function shapeFor(id: SectionId): Record<string, string> {
       case "group": return `${f.label}: ${f.min} to ${f.maxItems} records, each with ${f.fields.map((x) => `${x.key}${x.optional ? "?" : ""}`).join(", ")}${opt}`;
     }
   };
-  return Object.fromEntries(sectionOf(id).fields.map((f) => [f.key, word(f)]));
+  return Object.fromEntries((id === DEPT_SECTION ? DEPT_FIELDS : sectionOf(id).fields).map((f) => [f.key, word(f)]));
 }
 
 /** At most this many decided drafts reach a voice review, each text cut to WORDS_CUT. */
@@ -669,16 +673,18 @@ export const CHAPTERS: readonly { id: ChapterId; title: string; sub: string; ids
 /** Where a chapter's card goes: About us straight to its one section, Products, Policies and Voice to their chapter page. */
 export const chapterLink = (id: ChapterId): string | null => (id === "about" ? handbookHref("about") : id === "products" || id === "policies" || id === "voice" ? chapterHref(id) : null);
 
-export type ChapterState = { kept: number; of: number; drafts: number; chip: { cls: "kept" | "draft" | "wait" | "live"; word: string }; bar: CardState[] };
+export type ChapterState = { kept: number; of: number; drafts: number; chip: { cls: "kept" | "draft" | "wait" | "live" | "old"; word: string }; bar: CardState[] };
 
 /** How a chapter stands: kept and draft counts, its chip in words, and one bar segment per section. Products has no sections: it is live once a collection is chosen. */
-export function chapterState(c: (typeof CHAPTERS)[number], kept: Kept, drafts: Partial<Record<SectionId, unknown>>, collections = 0): ChapterState {
+export function chapterState(c: (typeof CHAPTERS)[number], kept: Kept, drafts: Partial<Record<SectionId, unknown>>, collections = 0, stale: ReadonlySet<string> = new Set()): ChapterState {
   const of = c.ids.length;
   const k = c.ids.filter((id) => kept[id]).length, d = c.ids.filter((id) => drafts[id]).length;
   const bar: CardState[] = c.ids.map((id) => (drafts[id] ? "draft" : kept[id] ? "kept" : "new"));
   if (c.soon) return { kept: 0, of: 0, drafts: 0, chip: { cls: "wait", word: c.soon }, bar };
   if (c.id === "products") return { kept: 0, of: 0, drafts: 0, chip: collections ? { cls: "live", word: "Live from Shopify" } : { cls: "wait", word: "Not started" }, bar };
+  const old = c.ids.some((id) => kept[id] && stale.has(id));
   const chip = d ? { cls: "draft" as const, word: `${d} draft${d === 1 ? "" : "s"}` }
+    : old ? { cls: "old" as const, word: "Still true?" }
     : of === 1 ? (k ? { cls: "kept" as const, word: "Kept" } : { cls: "wait" as const, word: "Not started" })
     : k ? { cls: (k === of ? "kept" : "wait") as "kept" | "wait", word: `${k} of ${of} kept` } : { cls: "wait" as const, word: "Not started" };
   return { kept: k, of, drafts: d, chip, bar };
@@ -778,9 +784,15 @@ export function deptLinesFor(seatDept: string | null | undefined, company: boole
   return p ? deptCardLines(p.name, p.fields) : [];
 }
 
-/** A department tile's line on the Handbook page: "Kept · 3 rules", "Not written · 1 rule". */
-export function deptTileLine(kept: boolean, rules: number): string {
-  return `${kept ? "Kept" : "Not written"} · ${rules} rule${rules === 1 ? "" : "s"}`;
+/**
+ * A department tile's line on the Handbook page: "Kept · 3 rules", "Not written · 1 rule", and from slice 4
+ * "1 draft · 2 rules" (red) or "Still true? · 104 days" (amber), to the mockup's tiles.
+ */
+export function deptTileLine(kept: boolean, rules: number, more: { draft?: boolean; staleDays?: number | null } = {}): string {
+  const r = `${rules} rule${rules === 1 ? "" : "s"}`;
+  if (more.draft) return `1 draft · ${r}`;
+  if (kept && more.staleDays != null) return `Still true? · ${more.staleDays} days`;
+  return `${kept ? "Kept" : "Not written"} · ${r}`;
 }
 
 /** "Read by Sloane (head) and 3 agents" / "Read by 2 agents" / "No agents here yet". */
@@ -788,4 +800,101 @@ export function readByLine(headName: string | null, others: number): string {
   const n = (k: number) => `${k} agent${k === 1 ? "" : "s"}`;
   if (headName) return others ? `Read by ${headName} (head) and ${n(others)}` : `Read by ${headName} (head)`;
   return others ? `Read by ${n(others)}` : "No agents here yet";
+}
+
+// ---- Proposed edits and Still true? (handbook slice 4). handbook_draft (an agent's report tool) stages a draft of any
+// chapter but Products, its own department's page included; a kept section the owner hasn't kept or confirmed in 90
+// days asks "Still true?", worked out here from the row's dates, never by a model.
+
+/** The sections handbook_draft (and the handbook tool) take: every general section, and "dept", the agent's own department's page. */
+export const DRAFT_IDS = [...SECTION_IDS, DEPT_SECTION] as const;
+export const DRAFT_WORDS = `${SECTION_WORDS.replace(/\.$/, "")}; or dept (how your own department works).`;
+export const isDraftId = (s: unknown): s is SectionId | typeof DEPT_SECTION => s === DEPT_SECTION || isSectionId(s);
+
+/** Days after the last Keep or "Yes, still true" before a kept section asks Still true?. */
+export const STILL_TRUE_DAYS = 90;
+const DAY_MS = 864e5;
+
+/** When the owner last looked at a kept row: the later of its Keep and its last "Yes, still true". */
+export function lookedAt(r: Pick<BrandRow, "kept_at" | "checked_at" | "created_at">): number {
+  const t = [r.kept_at, r.checked_at, r.kept_at ? null : r.created_at].map((x) => (x ? Date.parse(x) : NaN)).filter((n) => Number.isFinite(n));
+  return t.length ? Math.max(...t) : NaN;
+}
+
+/** Whole days since the owner last looked at a kept row, when that is STILL_TRUE_DAYS or more; null otherwise (a draft or a row it can't date, too). */
+export function staleDays(r: Pick<BrandRow, "state" | "kept_at" | "checked_at" | "created_at">, now: number): number | null {
+  if (r.state !== "kept") return null;
+  const at = lookedAt(r);
+  if (!Number.isFinite(at)) return null;
+  const days = Math.floor((now - at) / DAY_MS);
+  return days >= STILL_TRUE_DAYS ? days : null;
+}
+
+/** True for a day after the owner taps "Yes, still true", for the mockup's "Confirmed today" line. */
+export function confirmedLately(r: Pick<BrandRow, "checked_at">, now: number): boolean {
+  if (!r.checked_at) return false;
+  const at = Date.parse(r.checked_at);
+  return Number.isFinite(at) && now - at >= 0 && now - at < DAY_MS;
+}
+
+/** The Still true? banner's line. */
+export const stillTrueLine = (days: number) => `You haven’t looked at this in ${days} days.`;
+export const CONFIRMED_LINE = `Confirmed today. Next check in ${STILL_TRUE_DAYS} days.`;
+
+/** The general sections whose kept version asks Still true? now, with their days. */
+export function staleSections(rows: readonly BrandRow[], now: number): Partial<Record<SectionId, { id: string; days: number }>> {
+  const kept = keptRowsOf(rows);
+  const out: Partial<Record<SectionId, { id: string; days: number }>> = {};
+  for (const id of SECTION_IDS) {
+    const r = kept[id];
+    const d = r ? staleDays(r, now) : null;
+    if (r && d != null && id !== "look") out[id] = { id: r.id, days: d };
+  }
+  return out;
+}
+
+/** A department's newest waiting draft, newer than its kept page, from its rows. */
+export function deptDraftOf(rows: readonly BrandRow[]): BrandRow | null {
+  const keptV = rows.filter((r) => r.state === "kept").reduce((m, r) => Math.max(m, r.version), 0);
+  return rows.filter((r) => r.state === "draft" && r.version > keptV).sort((a, b) => b.version - a.version)[0] ?? null;
+}
+
+export type WaitingRow = { id: string; what: string; who: string; href: string; button: "Keep" | "Yes, still true"; at: string };
+
+/**
+ * Everything on the Handbook page's "Waiting for you", in the mockup's order: drafts to keep (general sections and
+ * department pages) oldest first, then kept sections that ask Still true?, longest unlooked first.
+ */
+export function waitingList(
+  drafts: Partial<Record<SectionId, BrandRow>>,
+  depts: readonly { id: string; name: string; draft: BrandRow | null; stale: { id: string; days: number } | null }[],
+  stale: Partial<Record<SectionId, { id: string; days: number }>>,
+): WaitingRow[] {
+  const keep = [
+    ...waitingRows(drafts).map((w) => ({ id: w.id, what: w.what, who: w.who, href: w.href, button: "Keep" as const, at: drafts[w.section]?.created_at ?? "" })),
+    ...depts.flatMap((d) => (d.draft ? [{ id: d.draft.id, what: `${flat(d.name)}: how we work`, who: whoDrafted(d.draft), href: deptHref(d.id), button: "Keep" as const, at: d.draft.created_at }] : [])),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+  const old = [
+    ...SECTION_IDS.flatMap((id) => (stale[id] && !drafts[id] ? [{ id: stale[id]!.id, what: `${sectionOf(id).title}: still true?`, who: `Not looked at in ${stale[id]!.days} days`, href: handbookHref(id), button: "Yes, still true" as const, at: "", days: stale[id]!.days }] : [])),
+    ...depts.flatMap((d) => (d.stale && !d.draft ? [{ id: d.stale.id, what: `${flat(d.name)}: still true?`, who: `Not looked at in ${d.stale.days} days`, href: deptHref(d.id), button: "Yes, still true" as const, at: "", days: d.stale.days }] : [])),
+  ].sort((a, b) => b.days - a.days).map((r) => ({ id: r.id, what: r.what, who: r.who, href: r.href, button: r.button, at: r.at }));
+  return [...keep, ...old];
+}
+
+/** Who made a draft, in words: "Drafted by Sam", "Written by a person", "Drafted by Claude". */
+export function whoDrafted(r: Pick<BrandRow, "source" | "made_by">): string {
+  const by: Record<string, string> = { interview: "the interview", mcp: "Claude" };
+  return r.source === "agent" ? `Drafted by ${r.made_by ?? "an agent"}` : r.source === "edit" ? "Written by a person" : `Drafted by ${by[r.source] ?? "OPERATOR"}`;
+}
+
+/** The Company page's line for handbook drafts that wait (Today), null when none do. */
+export function handbookNeedLine(n: number): string | null {
+  return n > 0 ? `${n} handbook edit${n === 1 ? "" : "s"} wait${n === 1 ? "s" : ""} for you.` : null;
+}
+
+/** handbook_draft's fields for a department page: JSON, checked as a department page (shape, caps, no links). */
+export function readDeptDraft(raw: unknown): { fields: Fields } | { problem: string } {
+  let v: unknown;
+  try { v = JSON.parse(String(raw ?? "")); } catch { return { problem: "the fields must be JSON" }; }
+  return checkDeptPage(v);
 }
