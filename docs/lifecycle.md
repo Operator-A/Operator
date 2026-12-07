@@ -60,3 +60,23 @@ No migration: it uses slice 1's `stage`. Nothing is deleted, ever: retire is the
 
 Tests: `npm run check:lifecycle` (the streak, moves, the Allow lock, the migration, retire and rehire rules, wiring),
 `check:tool-use`, `check:dept` (hire cards by stage), `check:audit`.
+
+## Slice 3: stage chips, What needs you, retire suggestions
+
+- **Stage chips** on every Scoreboard row (`stageChip`, Company and department Overviews): New hire, In training · 2 of 5
+  (· ready, decide once it finished), On its own. It replaced the department board's Off duty chip.
+- **What needs you** (`lifeNeeds`, `dashboard/components/teamNeeds.tsx`), above the Scoreboard from the same rows and the
+  same read round: an agent that finished training (Decide), runs to rate (newest 3, then "and N more"; Rate opens its
+  runs), then OPERATOR's retire suggestions (Look). Nothing shows when nothing needs you.
+- **Retire suggestions** (`retireHint`, worked out in code): for an agent on its own or in training, one of: no work run
+  in 30 days while on duty (and 30 days in its stage), its number red at every point for 30 days (`numberRed30`), or 6 of
+  its last 10 decided drafts turned down. The agent page shows **Retire Ada?** with **Keep** and **Retire…** (the same
+  confirm as slice 2). Keep (`keepAgent`, owner only, audited `keep_agent`) snoozes it 30 days in
+  `agents.retire_snooze_until` (migration `20270131090000_retire_snooze.sql`, additive; until it is applied Keep says
+  so and suggestions still show). OPERATOR never retires on its own: the hint is only words.
+- **Claude** (`list_agents`, `get_agent`; read only): each agent's stage and, in training, its count (`stagesFor`,
+  `stageForClaude`). `list_agents` leaves retired agents out unless `include_retired` is `yes`. No tool moves a stage.
+- **Packs** install as New hires (the column's default; an install never puts an agent on duty).
+
+Tests: `npm run check:lifecycle` (chips, hints and snooze, What needs you order, MCP wiring, Keep, the migration),
+`check:scoreboard` (`numberRed30`, the chip replaced Off duty), `check:operator-mcp`, `check:audit`.

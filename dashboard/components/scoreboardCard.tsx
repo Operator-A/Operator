@@ -2,7 +2,7 @@
 // with its number and light, cost this month, approvals and results, behind first. A row opens the agent's
 // Scoreboard tab. On a narrow column (a phone, or a third-width widget) each row becomes its own small card, as on
 // the phone board (a container query in globals.css). It only draws: every word and number arrives worked out in
-// core/scoreboard-rules.ts.
+// core/scoreboard-rules.ts. Each name carries its stage chip (hire, train and retire slice 3), which replaced the off-duty chip.
 import Link from "next/link";
 import { boardCounts, type Light, type ScoreRow } from "@/core/scoreboard-rules";
 import { scoreHref } from "@/dashboard/agent-page-rules";
@@ -10,7 +10,7 @@ import { scoreHref } from "@/dashboard/agent-page-rules";
 const TONE: Record<Light, string> = { red: "r", amber: "a", green: "g" };
 const tone = (l: Light | null) => (l ? TONE[l] : "n");
 
-export function ScoreboardCard({ rows, empty, offChip = false }: { rows: readonly ScoreRow[]; empty: string; offChip?: boolean }) {
+export function ScoreboardCard({ rows, empty }: { rows: readonly ScoreRow[]; empty: string }) {
   const c = boardCounts(rows);
   return (
     <section className="asb-board" aria-label="Scoreboard">
@@ -26,7 +26,7 @@ export function ScoreboardCard({ rows, empty, offChip = false }: { rows: readonl
               <Link key={r.id} href={scoreHref(r.id)} className="asb-r">
                 <span className="who">
                   <span className="av" style={{ "--h": r.hue } as React.CSSProperties}>{r.initial}</span>
-                  <span className="nj"><b>{r.name}{offChip && !r.onDuty && <span className="asb-off">Off duty</span>}</b><span>{r.job}</span></span>
+                  <span className="nj"><b>{r.name}{r.chip && <span className={`lf-chip ${r.chip.tone}`}>{r.chip.word}</span>}</b><span>{r.job}</span></span>
                   <i className={`asb-dot pd ${tone(r.light)}`} aria-hidden="true" />
                 </span>
                 <span className="nm">

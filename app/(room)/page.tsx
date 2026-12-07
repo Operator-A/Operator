@@ -51,6 +51,7 @@ import { md, when } from "@/dashboard/format";
 import { CompanyOverview, type CoNeed, type CoTile, type CompanyOverviewData } from "@/dashboard/components/companyOverview";
 import { companyTiles, goalsTile, lastDays, revenueDays, usd0 } from "@/dashboard/company-overview-rules";
 import { ScoreboardCard, ScoreboardSkel } from "@/dashboard/components/scoreboardCard";
+import { TeamNeeds } from "@/dashboard/components/teamNeeds";
 import { scoreRows } from "@/core/scoreboard";
 import { companyRows } from "@/core/scoreboard-rules";
 import { recentFailures, reportView } from "@/dashboard/overview-rules";
@@ -290,12 +291,13 @@ async function GoalsTileOf({ org }: { org: Org | null }) {
   );
 }
 
-/** The Company Scoreboard: a row per agent on duty, behind first (scoreboard slice 2; decided 2026-12-07). */
+/** The Company Scoreboard: a row per agent on duty, behind first (scoreboard slice 2; decided 2026-12-07), under the
+ *  team lines of What needs you from the same rows (hire, train and retire slice 3). */
 async function CompanyScoreboard({ f, agentDept }: { f: Floor; agentDept: (agentId: string) => string | null }) {
   const on = f.crew.filter((a) => f.agents[a.id]?.enabled).map((a) => a.id);
   const rows = await scoreRows(on, f, agentDept, f.tz).catch(() => null);
   if (rows == null) return <ScoreboardCard rows={[]} empty="The scoreboard can’t be read right now." />;
-  return <ScoreboardCard rows={companyRows(rows)} empty="No agents on duty yet. Put one on duty from its page and its number shows here." />;
+  return <><TeamNeeds rows={rows} tz={f.tz} /><ScoreboardCard rows={companyRows(rows)} empty="No agents on duty yet. Put one on duty from its page and its number shows here." /></>;
 }
 
 /** One card per department: its head, who is on duty, what needs you, its goals and spend, its head's latest line. */

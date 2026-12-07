@@ -85,8 +85,8 @@ carries `WWW-Authenticate` with the resource metadata address, so Claude can sig
 | Tool | What it returns | Link back |
 |---|---|---|
 | `get_company` | Departments, heads, seats and who holds each | `/crew` |
-| `list_agents` | Each agent's job, department, duty, model, live version, waiting draft, 30-day runs and cost, spend this month, last run, and its scoreboard line (read only) | `/crew` |
-| `get_agent` | One agent's live version and waiting draft in full, with version numbers, and its scoreboard line (read only) | `/agents/<id>` |
+| `list_agents` | Each agent's job, department, duty, model, live version, waiting draft, 30-day runs and cost, spend this month, last run, its stage and training count, and its scoreboard line (read only; retired agents only with `include_retired: yes`) | `/crew` |
+| `get_agent` | One agent's live version and waiting draft in full, with version numbers, its stage and training count, and its scoreboard line (read only) | `/agents/<id>` |
 | `list_runs` | Recent runs (not tries or chats), with cost, summary and link | `/runs/<id>` |
 | `list_waiting` | Pending approval cards and proposals, in words | `/?tab=approvals`, `/proposals/<id>` |
 | `list_tools` | Tools an agent can be given and whether each service is connected; actions apart, marked approver-only | `/connections` |

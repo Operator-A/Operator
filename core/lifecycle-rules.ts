@@ -5,7 +5,7 @@
 // agent up (Put on duty starts its training; Let it run on its own or Skip training ends it). OPERATOR only moves it
 // down (a cap breach sends it back to training) or suggests. A stage never grants a tool or raises a level: while an
 // agent is a new hire or in training its writes stay at Ask me, and the safety floor holds at every stage.
-import { NOT_WORK } from "@/core/scoreboard-rules";
+import { NOT_WORK, workRun } from "@/core/scoreboard-rules";
 import type { Chain } from "@/core/flow-rules";
 
 export type Stage = "new" | "training" | "own" | "retired";
@@ -161,4 +161,68 @@ export function stepLines(s: Stage, good: number, at: string): { new: string; tr
     training: s === "new" ? `${TRAINING_RUNS} good runs in a row` : s === "training" ? `${good} of ${TRAINING_RUNS} good runs in a row` : "Done",
     own: s === "own" ? `Since ${at}` : finished(s, good) ? "Ready when you are" : "You decide when",
   };
+}
+
+// ---- The team view and OPERATOR's suggestions (slice 3). OPERATOR only suggests: it never retires, moves or turns
+// anything off by itself, and every count here is worked out in code.
+
+/** A stage as a chip on Scoreboard rows: "In training · 3 of 5", ready when training is done. Null before the migration. */
+export function stageChip(s: Stage | null, good: number): { word: string; tone: "new" | "train" | "ready" | "own" } | null {
+  if (s === "training") return { word: `In training · ${Math.min(good, TRAINING_RUNS)} of ${TRAINING_RUNS}`, tone: finished(s, good) ? "ready" : "train" };
+  if (s === "new") return { word: "New hire", tone: "new" };
+  if (s === "own") return { word: "On its own", tone: "own" };
+  return null;
+}
+
+/** Keep on a retire suggestion snoozes it this long (decided 2026-12-07). */
+export const RETIRE_SNOOZE_DAYS = 30;
+const DAY = 864e5;
+
+export interface HintInput {
+  stage: Stage | null; onDuty: boolean; stageAt: string; snoozeUntil: string | null; now: number;
+  runs: readonly { at: string; trigger: string; status: string }[];
+  /** Its decided drafts, newest first: approved, edited or rejected. */
+  decided: readonly { status: string }[];
+  /** Its number was red at every reading for 30 days (core/scoreboard-rules.ts numberRed30). */
+  numberRed: boolean;
+}
+
+/**
+ * OPERATOR's retire suggestion, or null: no work run in 30 days while on duty; its number red every reading for 30 days;
+ * 6 or more of its last 10 drafts turned down. Only for an agent that works (in training or on its own), never in its
+ * first 30 days in that stage, never while Keep snoozes it. It only suggests; the owner decides.
+ */
+export function retireHint(x: HintInput): string | null {
+  if (x.stage !== "own" && x.stage !== "training") return null;
+  if (x.snoozeUntil && Date.parse(x.snoozeUntil) > x.now) return null;
+  const settled = Number.isFinite(Date.parse(x.stageAt)) && x.now - Date.parse(x.stageAt) >= 30 * DAY;
+  if (x.onDuty && settled && !x.runs.some((r) => workRun(r) && Date.parse(r.at) >= x.now - 30 * DAY)) return "No work in 30 days";
+  if (x.numberRed) return "Its number has been red for 30 days";
+  const last = x.decided.slice(0, 10);
+  const down = last.filter((d) => d.status === "rejected").length;
+  if (last.length === 10 && down >= 6) return `You turned down ${down} of its last 10 drafts`;
+  return null;
+}
+
+/** One line in What needs you about the team: a run to rate, training finished, or a retire suggestion. */
+export interface LifeNeed { kind: "rate" | "ready" | "retire"; agentId: string; tag: string; title: string; sub: string; act: string }
+export interface LifeRow { id: string; name: string; chip: { word: string } | null; ask: { id: string; at: string } | null; ready: boolean; hint: string | null }
+
+/**
+ * The team's lines, in the mockup's order: finished training, then runs to rate (newest 3, then "and N more"), then retire
+ * suggestions. `clock` turns a run's time into words ("7:02 AM").
+ */
+export function lifeNeeds(rows: readonly LifeRow[], clock: (at: string) => string, max = 3): { lines: LifeNeed[]; moreRate: number } {
+  const ready = rows.filter((r) => r.ready).map((r): LifeNeed => ({ kind: "ready", agentId: r.id, tag: "Ready", title: `${r.name} finished training`, sub: `${TRAINING_RUNS} good runs in a row`, act: "Decide" }));
+  const rate = rows.filter((r) => !r.ready && r.ask).sort((a, b) => b.ask!.at.localeCompare(a.ask!.at))
+    .map((r): LifeNeed => ({ kind: "rate", agentId: r.id, tag: "Training", title: `Rate ${r.name}’s run from ${clock(r.ask!.at)}`, sub: r.chip?.word.replace(/^In training · /, "") + " good", act: "Rate" }));
+  const retire = rows.filter((r) => r.hint).map((r): LifeNeed => ({ kind: "retire", agentId: r.id, tag: "Suggestion", title: `Retire ${r.name}? ${r.hint}`, sub: "OPERATOR never retires on its own", act: "Look" }));
+  return { lines: [...ready, ...rate.slice(0, max), ...retire], moreRate: Math.max(0, rate.length - max) };
+}
+
+/** How an agent's stage reads to Claude (OPERATOR's MCP, slice 3; read only): the stage, and its count while in training. */
+export function stageForClaude(s: Stage | null, good: number | null): { stage: string; training: string | null } | null {
+  if (!s) return null;
+  const word = { new: "new hire", training: "in training", own: "on its own", retired: "retired" }[s];
+  return { stage: word, training: s === "training" ? `${Math.min(good ?? 0, TRAINING_RUNS)} of ${TRAINING_RUNS} good runs in a row${(good ?? 0) >= TRAINING_RUNS ? ": finished, the owner decides" : ""}` : null };
 }

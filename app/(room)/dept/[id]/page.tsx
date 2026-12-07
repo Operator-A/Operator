@@ -43,6 +43,7 @@ import { retiredIn } from "@/core/lifecycle";
 import { retiredLine } from "@/core/lifecycle-rules";
 import { WidgetGrid } from "@/dashboard/components/widgetGrid";
 import { ScoreboardCard, ScoreboardSkel } from "@/dashboard/components/scoreboardCard";
+import { TeamNeeds } from "@/dashboard/components/teamNeeds";
 import { scoreRows } from "@/core/scoreboard";
 import { sortRows } from "@/core/scoreboard-rules";
 import { deptLayout, lastLayoutSave, layoutEditData } from "@/dashboard/widgets";
@@ -229,11 +230,12 @@ async function OverviewPane({ id, name, roster, tz, waiting = 0, owner, week: we
   return <Overview d={d} write={write} goal={goal} goalChart={goalChart} banner={banner} board={board} />;
 }
 
-/** A department's Scoreboard: all of its agents, off-duty ones last with an Off duty chip (decided 2026-12-07). */
+/** A department's Scoreboard: all of its agents, off-duty ones last, each with its stage chip, under the team lines of
+ *  What needs you (hire, train and retire slice 3; the chip replaced the off-duty chip). */
 async function DeptScoreboard({ ids, roster, tz, name }: { ids: string[]; roster: Roster; tz: string; name: string }) {
   const rows = await scoreRows(ids, roster, () => null, tz).catch(() => null);
   if (rows == null) return <ScoreboardCard rows={[]} empty="The scoreboard can’t be read right now." />;
-  return <ScoreboardCard rows={sortRows(rows)} offChip empty={`No agents in ${name} yet.`} />;
+  return <><TeamNeeds rows={rows} tz={tz} /><ScoreboardCard rows={sortRows(rows)} empty={`No agents in ${name} yet.`} /></>;
 }
 
 /** Edit layout above the Overview, for the owner and approvers (packs slice 5), with where the layout came from. */

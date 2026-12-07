@@ -156,3 +156,21 @@ export async function trainingOf(agentId: string, since: string): Promise<Streak
     since,
   );
 }
+
+/**
+ * Each agent's stage and, in training, its count (slice 3, for OPERATOR's MCP; read only). Null when the stage column
+ * can't be read (the migration isn't applied). One read for the stages, then one count per agent in training.
+ */
+export async function stagesFor(ids: readonly string[]): Promise<Record<string, { stage: Stage; good: number | null }> | null> {
+  if (!ids.length) return {};
+  const { data, error } = await db().from("agents").select("id, stage, stage_at").in("id", [...ids]);
+  if (error) return null;
+  const out: Record<string, { stage: Stage; good: number | null }> = {};
+  await Promise.all((data ?? []).map(async (r) => {
+    const stage = readStage(r.stage);
+    if (!stage) return;
+    const good = stage === "training" ? (await trainingOf(String(r.id), String(r.stage_at)).catch(() => null))?.good ?? null : null;
+    out[String(r.id)] = { stage, good };
+  }));
+  return out;
+}

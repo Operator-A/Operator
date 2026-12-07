@@ -145,6 +145,19 @@ export function RetireDialog({ name, preview, retire, onClose, onDone }: {
   );
 }
 
+/** OPERATOR's retire suggestion (slice 3), as on the Retire board: why, Keep (snoozes 30 days) and Retire… (opens the
+ *  confirm). Only the owner sees the buttons; OPERATOR never retires on its own. */
+export function RetireHint({ name, hint, busy, keep, retire }: { name: string; hint: string; busy: boolean; keep: (() => void) | null; retire: (() => void) | null }) {
+  return (
+    <section className="lf-hint" aria-label="OPERATOR suggests">
+      <span className="ic" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><circle cx="12" cy="12" r="9" /><path d="M12 7v6M12 16.5v.5" /></svg></span>
+      <span className="w"><b>Retire {name}?</b><span>{hint}. OPERATOR never retires on its own.</span></span>
+      {keep && <button type="button" className="ghost" disabled={busy} onClick={keep}>{busy ? "Keeping…" : "Keep"}</button>}
+      {retire && <button type="button" className="solid" disabled={busy} onClick={retire}>Retire…</button>}
+    </section>
+  );
+}
+
 /** On a retired agent's page: when it retired, that nothing was deleted, and Rehire for the owner. */
 export function RetiredBar({ name, since, busy, rehire }: { name: string; since: string; busy: boolean; rehire: (() => void) | null }) {
   return (
