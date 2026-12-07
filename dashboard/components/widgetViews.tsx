@@ -1,8 +1,9 @@
 // The new widgets of a department's widget grid (packs slice 2), as drawings only: a number tile, a daily chart and an
-// agent number, to the approved mockup. Every value arrives worked out (core/widget-rules.ts); the reads are in
+// agent number, to the approved mockup, the charts drawn with visx (charts.tsx). Every value arrives worked out (core/widget-rules.ts); the reads are in
 // dashboard/components/widgetGrid.tsx, so these can be drawn and measured without a database.
 import Link from "next/link";
 import type { MetricView, SeriesBar, TileView } from "@/core/widget-rules";
+import { ColumnChart, LineChart, spread } from "@/dashboard/components/charts";
 
 const md = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -28,9 +29,8 @@ export function SeriesChartView({ title, days, bars, saved, top, money }: { titl
       <figcaption><b>{title}</b><span>last {days} days, from saved daily numbers</span></figcaption>
       {saved ? (
         <>
-          <div className="ov-series" role="img" aria-label={`${title} for ${days} days: ${saved} days saved, highest ${word(top)}`}>
-            {bars.map((b) => <i key={b.day} className={b.value == null ? "none" : undefined} style={b.value == null ? undefined : { height: `${b.pct}%` }} title={`${md(b.day)}: ${b.value == null ? "not saved" : word(b.value)}`} />)}
-          </div>
+          <ColumnChart className="ov-series" height={130} padding={0.18} radius={3} label={`${title} for ${days} days: ${saved} days saved, highest ${word(top)}`}
+            cols={bars.map((b) => ({ key: b.day, tip: `${md(b.day)}: ${b.value == null ? "not saved" : word(b.value)}`, ...(b.value == null ? { kind: "gap" as const } : { segs: [{ value: b.value, cls: "ok" }] }) }))} />
           <div className="ov-axis"><span>{md(bars[0].day)}</span><span>{md(bars[Math.floor(bars.length / 2)].day)}</span><span>Today</span></div>
         </>
       ) : <p className="ov-empty">No daily numbers saved in the last {days} days. They’re saved each morning once a store is connected.</p>}
@@ -41,16 +41,14 @@ export function SeriesChartView({ title, days, bars, saved, top, money }: { titl
 /** A number an agent's tools returned on its runs: the newest, its change since the run before, and its line. */
 export function RunMetricView({ label, v, who, href }: { label: string; v: MetricView; who: string | null; href: string }) {
   const whose = `${who ?? "the agent"}’s`;
-  const last = v.points[v.points.length - 1];
+
   return (
     <div className="ov-card ov-tile">
       <span className="ov-tl">{label}</span>
       <b className={v.value == null ? "sm" : undefined}>{v.value ?? "No reading yet"}</b>
-      {last && (
-        <svg className="ov-spark" viewBox="0 0 300 46" preserveAspectRatio="none" role="img" aria-label={`${label} over ${whose} last ${v.runs} runs, now ${v.value}`}>
-          <polyline points={v.points.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-          <circle cx={last.x} cy={last.y} r="3.5" />
-        </svg>
+      {v.line.length > 1 && (
+        <LineChart className="ov-spark" w={300} h={46} stretch dotR={3.5} xDomain={[0, v.line.length - 1]} xRange={[8, 292]}
+          yDomain={spread(v.line)} yRange={[42, 6]} pts={v.line.map((y, i) => ({ x: i, y }))} label={`${label} over ${whose} last ${v.runs} runs, now ${v.value}`} />
       )}
       <span className="ov-ts">
         {v.value == null

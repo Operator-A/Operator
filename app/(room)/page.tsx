@@ -246,13 +246,12 @@ async function OverviewPane({ f, chiefId, owner, approver, week, bizName }: P) {
   const goalTile = <Suspense fallback={<div className="ov-card ov-tile"><span className="ov-tl">Goals</span><b className="sm">Measuring…</b><span className="ov-ts">Reading each goal’s number</span></div>}><GoalsTileOf org={org} /></Suspense>;
 
   const rev = revenueDays(snaps ?? [], now, tz, 30);
-  const top = Math.max(1, ...rev.map((r) => r.usd ?? 0));
   const dayWord = (k: string) => md(`${k}T12:00:00Z`, "UTC");
   const skippedDays = rev.filter((r) => r.usd == null).length;
 
   const d: CompanyOverviewData = {
     needs: needRows, report, tiles,
-    rev: rev.map((r) => ({ key: r.key, pct: r.usd == null ? null : (r.usd / top) * 100, tip: `${dayWord(r.key)}: ${r.usd == null ? "no reading saved" : usd0(r.usd)}` })),
+    rev: rev.map((r) => ({ key: r.key, usd: r.usd, tip: `${dayWord(r.key)}: ${r.usd == null ? "no reading saved" : usd0(r.usd)}` })),
     revLabels: [dayWord(rev[0].key), dayWord(rev[15].key), "Today"],
     revNote: snaps == null ? "The daily numbers can’t be read right now." : skippedDays > 0 && skippedDays < rev.length ? `Outlined bars are days with no saved reading (the daily numbers job skipped ${skippedDays} of ${rev.length} days).` : null,
     revEmpty: skippedDays === rev.length,

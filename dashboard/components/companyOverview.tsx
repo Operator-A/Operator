@@ -7,10 +7,11 @@
 import Link from "next/link";
 import type { OvReport } from "@/dashboard/overview-rules";
 import { Report } from "./overview";
+import { ColumnChart } from "@/dashboard/components/charts";
 
 export interface CoNeed { kind: string; cls: "yel" | "red" | "acc" | "mint"; dept: string; title: string; sub: string; href: string; btn: string }
 export interface CoTile { label: string; value: string; unit?: string; sub: string; empty?: boolean; href?: string }
-export interface CoRevBar { key: string; pct: number | null; tip: string }
+export interface CoRevBar { key: string; usd: number | null; tip: string }
 export interface CompanyOverviewData {
   needs: CoNeed[];
   report: OvReport;
@@ -55,13 +56,8 @@ export function CompanyOverview({ d, write, before, after, goalTile, board }: { 
             <figcaption><b>Revenue per day</b><span>last 30 days, from the daily numbers</span></figcaption>
             {d.revEmpty ? <p className="ov-empty">No daily numbers saved in the last 30 days. They come from the daily numbers job once a store is connected.</p> : (
               <>
-                <div className="co-rev" role="img" aria-label={`Revenue per day for 30 days${d.revNote ? "; some days have no reading" : ""}`}>
-                  {d.rev.map((b) => (
-                    <div key={b.key} className="co-revbar" title={b.tip}>
-                      {b.pct == null ? <i className="none" /> : <i style={{ height: b.pct > 0 ? `${Math.max(2, b.pct)}%` : "0px" }} />}
-                    </div>
-                  ))}
-                </div>
+                <ColumnChart className="co-rev" height={170} padding={0.18} radius={3} min={2} label={`Revenue per day for 30 days${d.revNote ? "; some days have no reading" : ""}`}
+                  cols={d.rev.map((b) => ({ key: b.key, tip: b.tip, ...(b.usd == null ? { kind: "gap" as const } : { segs: [{ value: b.usd, cls: "ok" }] }) }))} />
                 <div className="ov-axis"><span>{d.revLabels[0]}</span><span>{d.revLabels[1]}</span><span>{d.revLabels[2]}</span></div>
               </>
             )}

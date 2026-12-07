@@ -202,10 +202,10 @@ export function readingTile(readings: readonly { day: string; value: number }[],
   return { value: fmt(last.value, unit), change, changeWord: change == null ? null : pctWord(change), sub: `${change == null ? "No reading from a week before" : "on a week before"}${asOf}`, empty: false };
 }
 
-export interface SeriesBar { day: string; value: number | null; pct: number }
+export interface SeriesBar { day: string; value: number | null }
 /**
  * A daily chart: the last `days` days ending today, oldest first. A day with no saved row is null (drawn as a gap,
- * never as 0); each bar's height is its share of the tallest day, and a day with any value shows at least 4%.
+ * never as 0). The chart scales each day against the tallest (dashboard/components/charts.tsx).
  */
 export function seriesBars(snaps: readonly SnapRow[], field: SeriesField, days: number, today: string): { bars: SeriesBar[]; saved: number; top: number } {
   const by = new Map(snaps.map((s) => [s.date, s]));
@@ -213,29 +213,27 @@ export function seriesBars(snaps: readonly SnapRow[], field: SeriesField, days: 
   const vals = keys.map((day) => { const s = by.get(day); const v = s ? s[field] : null; return { day, value: v == null || !Number.isFinite(Number(v)) ? null : Number(v) }; });
   const top = Math.max(0, ...vals.map((v) => v.value ?? 0));
   return {
-    bars: vals.map((v) => ({ ...v, pct: v.value == null || v.value <= 0 || top <= 0 ? 0 : Math.max(4, Math.round((v.value / top) * 100)) })),
+    bars: vals,
     saved: vals.filter((v) => v.value != null).length, top,
   };
 }
 
-export interface MetricView { value: string | null; changeWord: string | null; up: boolean | null; points: { x: number; y: number }[]; runs: number }
+export interface MetricView { value: string | null; changeWord: string | null; up: boolean | null; line: number[]; runs: number }
 /**
  * An agent number: `key` from the metrics of the agent's newest runs (newest first, as read), the newest value, its
- * change since the run before, and a line over at most `n` runs scaled to a 300 by 46 box. Runs without the number
- * are skipped.
+ * change since the run before, and its values over at most `n` runs, oldest first, for the line (empty under two).
+ * Runs without the number are skipped.
  */
 export function runMetric(runs: readonly { metrics: unknown }[], key: string, unit: MetricUnit, n = 7): MetricView {
   const vals = runs.map((r) => (isObj(r.metrics) ? r.metrics[key] : undefined)).filter((v): v is number => typeof v === "number" && Number.isFinite(v)).slice(0, n).reverse();
-  if (!vals.length) return { value: null, changeWord: null, up: null, points: [], runs: 0 };
+  if (!vals.length) return { value: null, changeWord: null, up: null, line: [], runs: 0 };
   const last = vals[vals.length - 1], prev = vals.length > 1 ? vals[vals.length - 2] : null;
   let changeWord: string | null = null, up: boolean | null = null;
   if (prev != null && prev !== last) {
     up = last > prev;
     changeWord = unit === "pct" ? `${up ? "+" : "−"}${Math.abs(Math.round((last - prev) * 1000) / 10)} pts` : prev !== 0 ? pctWord((last - prev) / Math.abs(prev)) : null;
   } else if (prev != null) changeWord = "No change";
-  const lo = Math.min(...vals), hi = Math.max(...vals);
-  const points = vals.length < 2 ? [] : vals.map((v, i) => ({ x: Math.round(8 + (i * 284) / (vals.length - 1)), y: Math.round(hi === lo ? 23 : 42 - ((v - lo) / (hi - lo)) * 36) }));
-  return { value: metricWord(last, unit), changeWord, up, points, runs: vals.length };
+  return { value: metricWord(last, unit), changeWord, up, line: vals.length < 2 ? [] : vals, runs: vals.length };
 }
 
 /** A metric as the tile says it. */

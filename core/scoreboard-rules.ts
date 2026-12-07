@@ -218,20 +218,21 @@ export interface NumberView {
   about: string;
   /** "Up from 5 a week ago." */
   change: string | null;
-  /** The chart, in a 940 × 150 box: the line's points, the target line's y, and the first day. */
-  points: { x: number; y: number }[]; targetY: number | null; from: string;
+  /** The chart: its readings (time, value), the target, the range each axis spans, and the first day in words. visx scales them. */
+  line: { t: number; v: number }[]; target: number | null; xDomain: [number, number]; yDomain: [number, number]; from: string;
   /** Where it comes from, in words. */
   source: string;
 }
+/** The box the chart draws in: it stretches to the card's width. */
 export const CHART = { w: 940, h: 150 } as const;
+type ChartPart = Pick<NumberView, "line" | "target" | "xDomain" | "yDomain">;
+const NO_CHART: ChartPart = { line: [], target: null, xDomain: [0, 1], yDomain: [0, 1] };
 
-function chart(series: readonly { t: number; v: number }[], target: number | null, now: number, box = CHART) {
-  const from = now - 30 * 864e5;
+/** The last 30 days across; from 0 (or the lowest reading or target, if below) to a fifth above the highest, upward. */
+function chart(series: readonly { t: number; v: number }[], target: number | null, now: number): ChartPart {
   const hi = Math.max(...series.map((p) => p.v), target ?? 0, 0), lo = Math.min(...series.map((p) => p.v), target ?? 0, 0);
-  const span = hi - lo || 1, top = hi + span * 0.2;
-  const y = (v: number) => Math.round(box.h - ((v - lo) / (top - lo)) * box.h);
-  const x = (t: number) => Math.round(Math.max(0, Math.min(1, (t - from) / (now - from))) * box.w);
-  return { points: series.map((p) => ({ x: x(p.t), y: y(p.v) })), targetY: target == null ? null : y(target) };
+  const span = hi - lo || 1;
+  return { line: series.map((p) => ({ t: p.t, v: p.v })), target, xDomain: [now - 30 * 864e5, now], yDomain: [lo, hi + span * 0.2] };
 }
 
 const targetWords = (t: number, unit: MetricUnit, better: Better) => `target ${metricWord(t, unit)} ${better === "up" ? "or more" : "or fewer"}`;
@@ -249,7 +250,7 @@ export function runNumberView(s: Extract<Score, { source: "run" }>, runs: readon
   const series = runs.filter(workRun).map((r) => ({ t: Date.parse(r.at), v: val(r.metrics, s.key) })).filter((p): p is { t: number; v: number } => p.v != null && p.t >= from && p.t <= now).sort((a, b) => a.t - b.t);
   const better = s.better === "up" ? "Higher is better" : "Lower is better";
   const base = { label: s.label, source: "Counted in code from what its runs read, on each run.", from: shortDay(from, tz) };
-  if (!series.length) return { ...base, value: null, light: null, word: "Not counted in 30 days", about: [better, s.target != null ? targetWords(s.target, s.unit, s.better) : "no target"].join(" · "), change: null, points: [], targetY: null };
+  if (!series.length) return { ...base, value: null, light: null, word: "Not counted in 30 days", about: [better, s.target != null ? targetWords(s.target, s.unit, s.better) : "no target"].join(" · "), change: null, ...NO_CHART };
   const last = series[series.length - 1];
   const ch = changeWords(last.v, weekAgoOf(series, last.t, now), s.unit);
   const lt = s.target != null ? light(last.v, s.target, s.better) : null;
@@ -262,10 +263,10 @@ export function runNumberView(s: Extract<Score, { source: "run" }>, runs: readon
 export function goalNumberView(s: Extract<Score, { source: "goal" }>, goal: { title: string; target: number | null; unit: Unit; paused?: boolean } | null, readings: readonly { day: string; value: number; status: string }[], tz: string, now: number): NumberView {
   const from = now - 30 * 864e5;
   const base = { label: s.label, source: "Your department goal, read in code once a day.", from: shortDay(from, tz) };
-  if (!goal) return { ...base, value: null, light: null, word: "Its goal was closed. Pick another number.", about: "Goal", change: null, points: [], targetY: null };
+  if (!goal) return { ...base, value: null, light: null, word: "Its goal was closed. Pick another number.", about: "Goal", change: null, ...NO_CHART };
   const series = readings.map((r) => ({ t: Date.parse(`${r.day}T12:00:00Z`), v: r.value, status: r.status })).filter((p) => p.t >= from - 864e5).sort((a, b) => a.t - b.t);
   const tgt = goal.target != null ? `target ${fmt(goal.target, goal.unit)}` : "no target";
-  if (!series.length) return { ...base, value: null, light: null, word: `Not read yet · ${tgt}`, about: `Goal · ${tgt}`, change: null, points: [], targetY: null };
+  if (!series.length) return { ...base, value: null, light: null, word: `Not read yet · ${tgt}`, about: `Goal · ${tgt}`, change: null, ...NO_CHART };
   const last = series[series.length - 1];
   const lt = goal.paused ? null : goalLight(last.status);
   const st = goal.paused ? "Paused" : STATUS_WORDS[last.status as GoalStatus] ?? null;
@@ -282,7 +283,7 @@ function weekAgoOf(series: readonly { t: number; v: number }[], lastT: number, n
 
 // ---- cost
 export interface CostView { value: string; sub: string;
-  /** One bar a day for the whole month, as a share of the priciest day; null for days still to come. */
+  /** One bar a day for the whole month, in cents; null for days still to come. The chart scales them to the priciest day. */
   bars: (number | null)[]; whole: string | null; line: string; claude: boolean }
 const usd = (n: number) => `$${(Math.round(n * 100) / 100).toFixed(2)}`;
 const budgetWord = (b: number) => `$${b % 1 ? b.toFixed(2) : b.toFixed(0)}`;
@@ -305,7 +306,7 @@ export function costView(runs: readonly RunRow[], x: { budget: number; claude: b
   return {
     value: usd(total),
     sub: [per ? `${per} a run` : "No runs yet", `budget ${budgetWord(x.budget)} a day`].join(" · "),
-    bars: Array.from({ length: days }, (_, i) => (i < day ? (top ? Math.round((perDay[i] / top) * 100) : 0) : null)),
+    bars: Array.from({ length: days }, (_, i) => (i < day ? perDay[i] : null)),
     whole: `of ${usd(x.budget * days)} if it spent its whole budget`,
     line: [plural(n, "run"), ...(per ? [`${per} a run`] : []), ...(top ? [`priciest day ${usd(top / 100)}`] : [])].join(" · ") + (x.capped ? ". Counted from its newest runs only: it ran more than the page reads." : ""),
     claude: false,
@@ -428,7 +429,7 @@ export function boardRow(x: BoardInput): ScoreRow {
   };
   let n: NumberView | null = null;
   if (x.picked?.source === "run") n = runNumberView(x.picked, x.runs, x.tz, x.now);
-  else if (x.picked?.source === "goal" && x.goalUnread) n = { label: x.picked.label, value: null, light: null, word: "Its goal can’t be read right now", about: "Goal", change: null, points: [], targetY: null, from: "", source: "" };
+  else if (x.picked?.source === "goal" && x.goalUnread) n = { label: x.picked.label, value: null, light: null, word: "Its goal can’t be read right now", about: "Goal", change: null, ...NO_CHART, from: "", source: "" };
   else if (x.picked?.source === "goal") n = goalNumberView(x.picked, x.goal, x.readings, x.tz, x.now);
   const cost = costView(x.runs, { budget: x.budget, claude: x.claude, tz: x.tz, now: x.now, capped: x.capped });
   const ap = approvalsView(x.decided, x.now, x.holdsWrites);
