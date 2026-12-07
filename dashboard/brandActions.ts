@@ -1,5 +1,5 @@
 "use server";
-// The Brand book's buttons (docs/brand-book.md, slice 2). Each checks the member's role first: any approver may
+// The Handbook's buttons (docs/handbook.md; the brand book's until handbook slice 1). Each checks the member's role first: any approver may
 // save a draft from the Edit form; only an owner keeps or discards one. A draft changes nothing agents read;
 // keeping it does, from the next run (core/brand.ts keepDraft clears the cached card). Slice 3 adds the interview:
 // any approver can be interviewed (each message a run of the company seat agent) and pick a story line; only an
@@ -7,8 +7,8 @@
 import { revalidatePath } from "next/cache";
 import { asRole } from "./data";
 import { audit } from "@/core/audit";
-import { discardDraft, keepDraft, saveDraft } from "@/core/brand";
-import { brandHref, cardLinesFor, isSectionId, sectionOf } from "@/core/brand-rules";
+import { discardDraft, keepDraft, saveDraft } from "@/core/handbook";
+import { handbookHref, cardLinesFor, isSectionId, sectionOf } from "@/core/handbook-rules";
 import { cleanMessage } from "@/core/chat-rules";
 import { controlsOn } from "@/core/controls";
 import { withActor } from "@/core/actor";
@@ -19,20 +19,21 @@ import { atLeast } from "@/core/roles";
 
 type Result = { ok: boolean; text: string; href?: string };
 
-const refresh = (section: string) => { revalidatePath("/"); revalidatePath(`/brand/${section}`); revalidatePath(`/brand/walk/${section}`); };
+// every Handbook page (the page, chapters, sections, the walk) and the Company page, whose card counts kept sections
+const refresh = () => { revalidatePath("/"); revalidatePath("/handbook", "layout"); };
 
 /** Saves the Edit form as a draft version of a section. The fields come as JSON and are checked against the section's shape. */
 export async function saveBrandForm(section: string, json: string): Promise<Result> {
   const { me, no } = await asRole("approver");
   if (no) return no;
-  if (!isSectionId(section)) return { ok: false, text: "That isn't a brand book section." };
+  if (!isSectionId(section)) return { ok: false, text: "That isn't a handbook section." };
   let raw: unknown;
   try { raw = JSON.parse(String(json ?? "").slice(0, 60_000)); } catch { return { ok: false, text: "The form couldn't be read." }; }
   const got = await saveDraft(section, raw, "edit", me.email);
   if ("problem" in got) return { ok: false, text: got.problem };
   await audit(me, "brand_draft", section, { version: got.version, via: "edit" });
-  refresh(section);
-  return { ok: true, text: `Saved as a draft of ${sectionOf(section).title}. Keep it to use it.`, href: brandHref(section) };
+  refresh();
+  return { ok: true, text: `Saved as a draft of ${sectionOf(section).title}. Keep it to use it.`, href: handbookHref(section) };
 }
 
 /**
@@ -43,13 +44,13 @@ export async function saveBrandForm(section: string, json: string): Promise<Resu
 export async function pasteBrand(section: string, raw: string): Promise<Result & { id?: string; lines?: string[] }> {
   const { me, no } = await asRole("approver");
   if (no) return no;
-  if (!isSectionId(section)) return { ok: false, text: "That isn't a brand book section." };
+  if (!isSectionId(section)) return { ok: false, text: "That isn't a handbook section." };
   const read = readPasted(section, raw);
   if ("problem" in read) return { ok: false, text: read.problem };
   const got = await saveDraft(section, read.fields, "edit", me.email);
   if ("problem" in got) return { ok: false, text: got.problem };
   await audit(me, "brand_draft", section, { version: got.version, via: "own_ai" });
-  refresh(section);
+  refresh();
   return { ok: true, text: `Read it. This is a draft of ${sectionOf(section).title}: nothing counts until ${atLeast(me.role, "owner") ? "you keep it" : "an owner keeps it"}.`, id: got.id, lines: cardLinesFor(section, read.fields) };
 }
 
@@ -60,7 +61,7 @@ export async function keepBrand(id: string): Promise<Result> {
   const got = await keepDraft(String(id ?? "").slice(0, 40), me.email);
   if ("problem" in got) return { ok: false, text: got.problem };
   await audit(me, "brand_keep", got.section, { version: got.version });
-  refresh(got.section);
+  refresh();
   return { ok: true, text: `Kept. Every agent reads ${sectionOf(got.section).title} from its next run.` };
 }
 
@@ -71,7 +72,7 @@ export async function discardBrand(id: string, section: string): Promise<Result>
   const got = await discardDraft(String(id ?? "").slice(0, 40));
   if ("problem" in got) return { ok: false, text: got.problem };
   await audit(me, "brand_discard", isSectionId(section) ? section : "brand", { id });
-  refresh(isSectionId(section) ? section : "why");
+  refresh();
   return { ok: true, text: "Draft discarded." };
 }
 
@@ -80,15 +81,15 @@ export async function sendInterview(section: string, raw: string, kind: "say" | 
   const none = (reply: string): InterviewAnswer => ({ ok: false, reply, notes: [], runId: null, draftId: null, step: null, kept: false });
   const { me, no } = await asRole("approver");
   if (no) return none(no.text);
-  if (!isSectionId(section)) return none("That isn't a brand book section.");
+  if (!isSectionId(section)) return none("That isn't a handbook section.");
   if (!controlsOn()) return none("Real runs are switched off on this OPERATOR, so the interview can't answer: each message is a real model call. Whoever runs it can turn them on.");
   const m = kind === "paste" ? cleanPaste(raw) : cleanMessage(raw);
   if ("problem" in m) return none(m.problem);
   try {
     const a = await withActor(me.email, () => interviewTurn(section, { role: "owner", kind: kind === "paste" ? "paste" : "say", text: m.text }, me.email));
     if (a.draftId) await audit(me, "brand_draft", section, { via: "interview", run: a.runId });
-    revalidatePath(brandInterviewHref(section)); revalidatePath(`/brand/walk/${section}`);
-    if (a.draftId) refresh(section);
+    revalidatePath(brandInterviewHref(section)); revalidatePath(`/handbook/walk/${section}`);
+    if (a.draftId) refresh();
     return a;
   } catch (e) { return none(`Something went wrong: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`); }
 }
@@ -110,9 +111,9 @@ export async function pickStoryLine(draftId: string, line: string): Promise<Resu
   const owner = atLeast(me.role, "owner");
   if (owner) {
     const kept = await keepDraft(got.id, me.email);
-    if ("problem" in kept) { refresh("story"); return { ok: false, text: kept.problem }; }
+    if ("problem" in kept) { refresh(); return { ok: false, text: kept.problem }; }
     await audit(me, "brand_keep", "story", { version: kept.version });
   }
-  refresh("story"); revalidatePath(brandInterviewHref("story"));
+  refresh(); revalidatePath(brandInterviewHref("story"));
   return { ok: true, text: owner ? `Kept. Every agent reads your line, "${picked.fields.line}", from its next run.` : `Saved your pick as a draft. An owner keeps it.` };
 }

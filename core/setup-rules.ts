@@ -68,7 +68,7 @@ export function cleanSite(raw: unknown): string | null | { problem: string } {
  */
 export const STAGES = ["tools", "ai", "brand", "tasks", "first"] as const;
 export type Stage = (typeof STAGES)[number];
-export const STAGE_WORDS: Record<Stage, string> = { tools: "Your tools", ai: "Your AI", brand: "Brand book", tasks: "Pick your tasks", first: "First run" };
+export const STAGE_WORDS: Record<Stage, string> = { tools: "Your tools", ai: "Your AI", brand: "Your handbook", tasks: "Pick your tasks", first: "First run" };
 export const isStage = (s: unknown): s is Stage => typeof s === "string" && (STAGES as readonly string[]).includes(s);
 /** The stored step, or Your tools when it is missing, the old Welcome, or from the old interview (business, company). */
 export const readStage = (raw: unknown): Stage => (isStage(raw) ? raw : "tools");

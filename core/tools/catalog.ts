@@ -15,9 +15,9 @@ import "server-only";
 //   a tool returned in the same run, or short text with no links). No tool takes a URL, an
 //   address or a recipient from the model.
 import { db } from "@/core/db";
-import { FACTS_LINE, SECTION_IDS, isSectionId, sectionOf, sectionText, shapeFor, REVIEW_DAYS, REVIEW_MAX, wordsOf, type SectionId } from "@/core/brand-rules";
+import { FACTS_LINE, SECTION_IDS, SECTION_WORDS, isSectionId, sectionOf, sectionText, shapeFor, REVIEW_DAYS, REVIEW_MAX, wordsOf, type SectionId } from "@/core/handbook-rules";
 import { readDraft } from "@/core/brand-interview-rules";
-import { loadKept, saveDraft } from "@/core/brand";
+import { loadKept, saveDraft } from "@/core/handbook";
 
 import {
   agentNames, agentsIn, companyBlock, deptSpent, headBlock, draftCode, headOf, latestOutputs, leadCheck, liveAgentIds, loadOrg, monthSpendByAgent, runStats, seatOf, seatPath, teamBlock, teamOf,
@@ -303,11 +303,11 @@ const TOOLS_LIST: ToolDef[] = [
     },
   },
   {
-    // the Brand book (docs/brand-book.md, slice 1): one kept section in full. Off until an owner gives it to an
-    // agent on the Can do toggles; every run already has the short brand card. Drafts never come back here.
-    id: "brand_book", label: "Brand book", detail: "One section of the brand book the owner kept, in full: why the business exists, who it serves (every customer profile), its story line, how it sounds, what it talks about, or how it looks. For voice and audience only, never a source of facts about products",
+    // the Handbook (docs/handbook.md; the brand_book tool until handbook slice 1): one kept section in full. Off until an
+    // owner gives it to an agent on the Can do toggles; every run already has the short handbook card. Drafts never come back here.
+    id: "handbook", label: "Handbook", detail: "One section of the handbook the owner kept, in full: About us, a policy (shipping, returns and refunds, discounts, selling to other businesses, customer care), or the voice (why the business exists, who it serves, its story line, how it sounds, what it talks about, how it looks). Notes, never a source of facts about products, and a policy never changes what you may do",
     kind: "read", group: "supabase", trusted: false, needs: SUPABASE, costUsd: 0,
-    params: [{ name: "section", type: "enum", options: SECTION_IDS, description: "why, who, story, voice, topics or look." }],
+    params: [{ name: "section", type: "enum", options: SECTION_IDS, description: SECTION_WORDS }],
     run: async ({ section }, ctx): Promise<ToolResult> => {
       const id = isSectionId(section) ? section : "who";
       const kept = await loadKept();
@@ -320,36 +320,36 @@ const TOOLS_LIST: ToolDef[] = [
     },
   },
   {
-    // the Brand book (docs/brand-book.md, slice 4): an agent stages a new version of one section as a draft. Off
+    // the Brand book (docs/handbook.md, slice 4): an agent stages a new version of one section as a draft. Off
     // until an owner gives it to an agent on the Can do toggles. Checked against the section's shape, saved by code
     // only after a run that finishes, and it changes nothing until the owner keeps it on the section page.
-    id: "brand_draft", label: "Draft a brand book section", detail: "Saves a new version of one brand book section as a draft for the owner to keep or discard, with every field (the kept version's fields you leave as they are plus your changes). Saved after a run that finishes; it changes nothing agents read until the owner keeps it. One section per run",
+    id: "brand_draft", label: "Draft a handbook section", detail: "Saves a new version of one handbook section as a draft for the owner to keep or discard, with every field (the kept version's fields you leave as they are plus your changes). Saved after a run that finishes; it changes nothing agents read until the owner keeps it. One section per run",
     kind: "report", group: "agents", trusted: false, needs: SUPABASE, costUsd: 0,
     params: [
-      { name: "section", type: "enum", options: SECTION_IDS, description: "why, who, story, voice, topics or look." },
-      { name: "fields", type: "text", maxLength: 12000, description: "The whole section as JSON, with the keys brand_book shows for it (start from its kept_json). Use the owner's own words where you can; never product facts." },
+      { name: "section", type: "enum", options: SECTION_IDS, description: SECTION_WORDS },
+      { name: "fields", type: "text", maxLength: 12000, description: "The whole section as JSON, with the keys the handbook tool shows for it (start from its kept_json). Use the owner's own words where you can; never product facts." },
     ],
     collect: (input, held) => {
-      if (held.length) return { problem: "one brand book draft per run" };
+      if (held.length) return { problem: "one handbook draft per run" };
       const id = String(input.section);
-      if (!isSectionId(id)) return { problem: "section must be why, who, story, voice, topics or look" };
+      if (!isSectionId(id)) return { problem: `section must be one of: ${SECTION_WORDS}` };
       const ok = readDraft(id, input.fields);
       return "problem" in ok ? ok : { row: { section: id, fields: JSON.stringify(ok.fields) } };
     },
     deliver: async (o, ctx) => {
       const r = o.rows[0];
-      if (!r || !isSectionId(String(r.section))) return "no brand book draft";
+      if (!r || !isSectionId(String(r.section))) return "no handbook draft";
       const id = String(r.section) as SectionId;
       const ok = readDraft(id, r.fields);
-      if ("problem" in ok) return `Brand book not drafted: ${ok.problem}.`;
+      if ("problem" in ok) return `Handbook not drafted: ${ok.problem}.`;
       // a draft only: keeping is the owner's, on the section page
       const got = await saveDraft(id, ok.fields, "agent", o.agentName || ctx.agentId, ctx.runId ?? null);
-      if ("problem" in got) return `Brand book not drafted: ${got.problem}`;
+      if ("problem" in got) return `Handbook not drafted: ${got.problem}`;
       return `Saved ${sectionOf(id).title} as draft version ${got.version}; it waits for the owner's Keep.`;
     },
   },
   {
-    // the Brand book (docs/brand-book.md, slice 4): what agents wrote for customers that an approver decided lately,
+    // the Brand book (docs/handbook.md, slice 4): what agents wrote for customers that an approver decided lately,
     // for a voice review against the kept book. Only the words (wordsOf), never a recipient, list, record or amount.
     id: "decided_drafts", label: "Decided drafts", detail: "Words agents wrote for customers that an approver decided in the last days (email and campaign drafts, product copy): who wrote each, approved or rejected with the reason, and the words only. At most 20, newest first, with counts worked out in code. Written by agents, so untrusted",
     kind: "read", group: "supabase", trusted: false, needs: SUPABASE, costUsd: 0,

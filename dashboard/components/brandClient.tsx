@@ -1,10 +1,10 @@
 "use client";
-// The brand book's two client pieces (docs/brand-book.md, slice 2): Copy prompt, and the Edit form, laid out from
+// The brand book's two client pieces (docs/handbook.md, slice 2): Copy prompt, and the Edit form, laid out from
 // the section's shape in code. The form saves a draft through saveBrandForm, which checks every field again.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import type { Field, Fields } from "@/core/brand-rules";
+import type { Field, Fields } from "@/core/handbook-rules";
 import { saveBrandForm } from "@/dashboard/brandActions";
 
 /** Puts a prompt on the clipboard (a click is needed for that), and says so. */

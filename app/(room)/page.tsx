@@ -54,9 +54,8 @@ import { recentFailures, reportView } from "@/dashboard/overview-rules";
 import { snapshotsSince } from "@/dashboard/overview";
 import { latestDayReports, latestReports } from "@/core/reports";
 import { COMPANY_SCOPE, todayIn, type Line } from "@/core/report-rules";
-import { loadBrandRows } from "@/core/brand";
-import { draftsOf, keptOf, keptRowsOf } from "@/core/brand-rules";
-import { BrandPane } from "@/dashboard/components/brandBook";
+import { loadHandbookRows } from "@/core/handbook";
+import { HANDBOOK_HREF, draftsOf, keptOf } from "@/core/handbook-rules";
 import { BrandDueCard } from "@/dashboard/components/brandDue";
 import { brandDue } from "@/core/brand-onboarding-rules";
 
@@ -102,6 +101,8 @@ export default async function Company({ searchParams }: { searchParams: Promise<
   if (sp.add === "dept") redirect(addDeptHref());
   // a new business starts with setup (card 151, docs/setup.md), not an empty Company page
   if (setup) redirect("/start");
+  // Company > Brand moved to the Handbook page (handbook slice 1)
+  if (sp.tab === "brand") redirect(HANDBOOK_HREF);
   const tab = companyTab(sp.tab);
   const dview = deptView(sp.view);
   const week = sp.report === "week";
@@ -170,14 +171,7 @@ async function Pane({ tab, ...p }: P & { tab: CompanyTab }) {
   if (tab === "departments") return <Departments {...p} />;
   if (tab === "goals") return <Goals {...p} />;
   if (tab === "approvals") return <Approvals {...p} />;
-  if (tab === "brand") return <Brand {...p} />;
   return <OverviewPane {...p} />;
-}
-
-/** Company > Brand (brand book slice 2): one read of the book's live rows. */
-async function Brand({ f }: P) {
-  const rows = await loadBrandRows();
-  return <BrandPane kept={keptOf(rows)} drafts={draftsOf(rows)} keptRows={keptRowsOf(rows)} tz={f.tz} />;
 }
 
 const NEED_CLS: Record<Interrupt, CoNeed["cls"]> = { money: "red", first_time: "yel", new_agent: "acc", goal: "mint" };
@@ -200,7 +194,7 @@ async function OverviewPane({ f, chiefId, spend, owner, approver, week, bizName 
     latestReports(COMPANY_SCOPE).catch(() => ({ day: null, week: null })), snapshotsSince(from).catch(() => null),
     latestDayReports(deptIds).catch(() => ({} as Record<string, { day: string; lines: Line[] }>)),
     latestOutputs(heads).catch(() => ({} as Awaited<ReturnType<typeof latestOutputs>>)),
-    loadBrandRows().catch(() => null),
+    loadHandbookRows().catch(() => null),
   ]);
   const names = await agentNames([...new Set((props ?? []).map((p) => p.from_agent).filter((x): x is string => !!x))]).catch(() => ({} as Record<string, string>));
   const deptName = (id: string | null | undefined) => (id ? org?.departments.find((d) => d.id === id)?.name : null) ?? "Company";
@@ -278,7 +272,7 @@ async function OverviewPane({ f, chiefId, spend, owner, approver, week, bizName 
       };
     }),
   };
-  // the brand book card stays until its five interview sections are kept (brand book onboarding slice 1); a failed read shows none
+  // the handbook card stays until the walk's interview sections are kept (brand book onboarding slice 1, handbook slice 1); a failed read shows none
   const due = brandRows ? brandDue(keptOf(brandRows), draftsOf(brandRows)) : null;
   const before = (due || draft || first || finish.length > 0 || skipped.length > 0) ? (
     <>

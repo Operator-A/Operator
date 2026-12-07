@@ -11,16 +11,16 @@ until setup is done. One step is on screen at a time:
    **I'll connect my tools later**) saves and goes on.
 2. **Your AI.** OPERATOR's MCP server added to Claude or ChatGPT, click by click, with a status that turns to Connected
    by itself (see Your AI below). Next or **Skip for now** goes on.
-3. **Brand book.** Why first: the brand book gives OPERATOR a real understanding of the business and every agent more
+3. **Your handbook** (Brand book until handbook slice 1). Why first: the handbook gives OPERATOR a real understanding of the business and every agent more
    context, so do it before picking tasks. About how long it takes, worked out in code from the sections' questions
    (`core/brand-onboarding-rules.ts`), and what it covers. The founder picks **Do it here** (the interview on
    OPERATOR, free while setup is open, after the Claude choice when the business has no Claude yet) or, for an owner
    whose AI is connected, **In Claude** (one prompt; their AI saves each section as a draft), otherwise **Use your own
    AI** (the whole-section prompt to copy, and a box to paste the answer back), then Start (`setupBrandStart`), which
-   opens the walk (`/brand/walk`) for that way. **Skip for now**, the walk's **Finish later** and the last section's
+   opens the walk (`/handbook/walk`: About us first, then the Voice sections) for that way. **Skip for now**, the walk's **Finish later** and the last section's
    Keep and continue all call `setupBrandDone`, which goes on to Pick your tasks.
-   Either way the Company page's Overview shows **Finish your brand book** until the five interview sections are kept
-   (`brandDue`; How you look stays optional). It can't be dismissed. See docs/brand-book.md.
+   Either way the Company page's Overview shows **Finish your handbook** until About us and the five Voice interview sections are kept
+   (`brandDue`; How you look stays optional). It can't be dismissed. See docs/handbook.md.
 4. **Pick your tasks.** The tasks that use the founder's connected tools, pre-checked, then the rest folded under More
    tasks with a Connect chip each (`docs/tasks.md`), a Coming soon row and **Your crew so far**. **Set up N agents** installs each pick.
 5. **First run.** The founder picks one agent that can run with what's connected. It approves its playbook, goes on

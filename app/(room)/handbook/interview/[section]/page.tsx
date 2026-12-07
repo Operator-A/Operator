@@ -6,15 +6,14 @@ import { loadBusiness } from "@/core/business";
 import { UNKNOWN_BUSINESS } from "@/core/business-rules";
 import { loadOrg, agentNames } from "@/core/org";
 import { companySeat } from "@/core/org-rules";
-import { loadBrandRows, loadSectionRows } from "@/core/brand";
+import { loadHandbookRows, loadSectionRows } from "@/core/handbook";
 import { interviewHistory, INTERVIEW_MISSING } from "@/core/brand-interview";
-import { SECTIONS, brandEditHref, brandHref, cardLinesFor, checkSection, sectionPrompt, draftsOf, isSectionId, keptOf, sectionOf, type SectionId } from "@/core/brand-rules";
+import { HANDBOOK_HREF, chapterHref, sectionsIn, handbookEditHref, handbookHref, cardLinesFor, checkSection, sectionPrompt, draftsOf, isSectionId, keptOf, sectionOf, type SectionId } from "@/core/handbook-rules";
 import { railOf, stepOf } from "@/core/brand-interview-rules";
-import { companyHref } from "@/dashboard/company-rules";
 import { CopyPrompt } from "@/dashboard/components/brandClient";
 import { BrandInterview, PasteDocButton, type DraftCard, type Line } from "@/dashboard/components/brandInterview";
 
-// The brand interview (docs/brand-book.md, slice 3), to the approved mockup: its own page, not a drawer. A back
+// The brand interview (docs/handbook.md, slice 3), to the approved mockup: its own page, not a drawer. A back
 // button to the Brand book, the section's title and state, Copy a prompt and Paste a doc in the header; the
 // conversation in the middle with the draft card under the reply that saved one; the section's questions and the
 // kept sections it builds on in the rail. One read round.
@@ -26,9 +25,9 @@ export default async function BrandInterviewPage({ params }: { params: Promise<{
   if (!isSectionId(section)) notFound();
   const id: SectionId = section;
   const s = sectionOf(id);
-  if (!s.interview) redirect(brandEditHref(id));
+  if (!s.interview) redirect(handbookEditHref(id));
   const [me, biz, org, rows, versions, history] = await Promise.all([
-    requireSession(), loadBusiness().catch(() => UNKNOWN_BUSINESS), loadOrg().catch(() => null), loadBrandRows(), loadSectionRows(id), interviewHistory(id),
+    requireSession(), loadBusiness().catch(() => UNKNOWN_BUSINESS), loadOrg().catch(() => null), loadHandbookRows(), loadSectionRows(id), interviewHistory(id),
   ]);
   const seat = org ? companySeat(org) : null;
   const agentId = seat?.holder === "agent" ? seat.agentId : null;
@@ -51,9 +50,9 @@ export default async function BrandInterviewPage({ params }: { params: Promise<{
   return (
     <div className="dp bbi">
       <div className="bbi-head">
-        <Link href={companyHref("brand")} className="bb-btn bbi-back" aria-label="Back to Brand book">{BACK}</Link>
+        <Link href={s.chapter === "about" ? HANDBOOK_HREF : chapterHref(s.chapter)} className="bb-btn bbi-back" aria-label="Back">{BACK}</Link>
         <div className="bbi-ht">
-          <span className="bbi-crumb">Brand book · Section {s.n} of {SECTIONS.length}</span>
+          <span className="bbi-crumb">{s.chapter === "about" ? "Handbook" : `Voice · Section ${s.n} of ${sectionsIn(s.chapter).length}`}</span>
           <b>{s.title}</b>
           <span className="bbi-dots" aria-label={`Question ${Math.max(step, 1)} of ${s.questions.length}`}>{rail.map((q, i) => <i key={i} className={q.state} />)}<span>{Math.max(step, 1)} of {s.questions.length}</span></span>
         </div>
@@ -66,8 +65,8 @@ export default async function BrandInterviewPage({ params }: { params: Promise<{
       <div className="bbi-body">
         <div className="bbi-main">
           {history == null && <div className="bb-panel bb-note">{INTERVIEW_MISSING}</div>}
-          {!agentId && <div className="bb-panel bb-note">Nobody holds the company seat, so there&apos;s no one to interview you. Put an agent in it on Company › Departments, or fill this section in by hand with <Link href={brandEditHref(id)}>Edit</Link>.</div>}
-          <BrandInterview section={id} lines={lines} av={av} agentName={name} first={s.questions[0]} owner={owner} editHref={brandEditHref(id)} canTalk={approver && !!agentId} />
+          {!agentId && <div className="bb-panel bb-note">Nobody holds the company seat, so there&apos;s no one to interview you. Put an agent in it on Company › Departments, or fill this section in by hand with <Link href={handbookEditHref(id)}>Edit</Link>.</div>}
+          <BrandInterview section={id} lines={lines} av={av} agentName={name} first={s.questions[0]} owner={owner} editHref={handbookEditHref(id)} canTalk={approver && !!agentId} />
         </div>
         <aside className="bbi-rail" aria-label="About this section">
           <div className="bbi-rs">
@@ -78,7 +77,7 @@ export default async function BrandInterviewPage({ params }: { params: Promise<{
           {s.buildsOn.length > 0 && (
             <div className="bbi-rs">
               <span className="bb-lab">Builds on</span>
-              {s.buildsOn.map((b) => <Link key={b} href={brandHref(b)} className="bbi-bo"><span className={`bb-num ${kept[b] ? "k" : ""}`}>{sectionOf(b).n}</span>{sectionOf(b).title}{kept[b] ? "" : " (not kept yet)"}</Link>)}
+              {s.buildsOn.map((b) => <Link key={b} href={handbookHref(b)} className="bbi-bo"><span className={`bb-num ${kept[b] ? "k" : ""}`}>{sectionOf(b).n}</span>{sectionOf(b).title}{kept[b] ? "" : " (not kept yet)"}</Link>)}
             </div>
           )}
           <p className="bbi-about">{name} asks, notices, and drafts. You decide what gets kept. You can leave and come back; the conversation is saved.</p>

@@ -20,7 +20,7 @@ const ORG = "0e1a7c4e-0002-4000-8000-000000000002", GRANT = "0e1a7c4e-00aa-4000-
 
 const run = async () => {
   // ---- the tool list: reads for every member, draft writes for owners only
-  const READS = ["get_company", "list_agents", "get_agent", "list_runs", "list_waiting", "list_tools", "list_brains", "get_run", "list_chains", "list_packs", "get_chain_run", "get_brand", "get_report"], DRAFTS = ["create_agent", "update_agent", "draft_chain", "draft_brand", "propose"], FINISHES = ["finish_run"], TRIES = ["try_agent"];
+  const READS = ["get_company", "list_agents", "get_agent", "list_runs", "list_waiting", "list_tools", "list_brains", "get_run", "list_chains", "list_packs", "get_chain_run", "get_handbook", "get_brand", "get_report"], DRAFTS = ["create_agent", "update_agent", "draft_chain", "draft_handbook", "draft_brand", "propose"], FINISHES = ["finish_run"], TRIES = ["try_agent"];
   assert.deepEqual(OP_TOOLS.map((t) => t.name), [...READS, ...DRAFTS, ...FINISHES, ...TRIES]);
   // overview slice 3: the written reports, read only, for every member
   assert.ok(TOOL_BY_NAME.get_report.kind === "read" && TOOL_BY_NAME.get_report.min === "viewer");
@@ -387,13 +387,14 @@ const run = async () => {
   assert.match(read("dashboard/mcpActions.ts"), /const r = readAuthorize\(q, clientSecret\(\), await selfOrigin\(\)\);/, "Allow checks the request again");
   assert.match(read("CLAUDE.md"), /OPERATOR's own MCP server/, "the hard rules name the server");
 
-  // ---- the brand book in the member's own AI (tools-first onboarding slice 2): one prompt that names only get_brand to read
-  // and draft_brand to save, so pasting it can't make the AI change anything else; each draft waits for the owner's Keep
+  // ---- the handbook in the member's own AI (tools-first onboarding slice 2; renamed in handbook slice 1): one prompt that
+  // names only get_handbook to read and draft_handbook to save, so pasting it can't make the AI change anything else; each draft waits for the owner's Keep
   {
     const p = aiBrandPrompt("Acme Candles");
     const named = OP_TOOLS.map((t) => t.name).filter((n) => new RegExp(`\\b${n}\\b`).test(p));
-    assert.deepEqual(named.sort(), ["draft_brand", "get_brand"], "the prompt names get_brand and draft_brand, no other tool");
-    assert.equal(TOOL_BY_NAME.draft_brand.kind, "draft", "draft_brand only drafts");
+    assert.deepEqual(named.sort(), ["draft_handbook", "get_handbook"], "the prompt names get_handbook and draft_handbook, no other tool");
+    assert.equal(TOOL_BY_NAME.draft_handbook.kind, "draft", "draft_handbook only drafts");
+    assert.equal(TOOL_BY_NAME.draft_brand.kind, "draft", "and its old name, until 2026-12-31");
     assert.match(p, /Acme Candles/); assert.match(aiBrandPrompt(""), /my business/);
     assert.match(p, /Never write facts about products, origins or certifications/, "voice and audience only");
     assert.match(p, /I keep each draft myself in OPERATOR/);

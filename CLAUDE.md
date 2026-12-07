@@ -189,11 +189,12 @@ only customer emails any action causes are Shopify's own shipping and refund con
   manage ads once pauses are connected), our own server is the limit and Connections says so. No token in a prompt, log, error or the
   browser (`scrubSecrets`); requests carrying a token or code never follow redirects. A refused or
   expired sign-in pauses until the owner signs in again. See `docs/mcp-everywhere.md`.
-- Brand book (`docs/brand-book.md`): only kept sections reach agents (the brand card in every run, the
-  `brand_book` tool, `get_brand`); every draft waits for the owner's Keep. Its interview is runs of the company seat
-  agent through `withRun`, at most $0.25 a message, whose only tools save a draft; an agent an owner gives `brand_draft`
-  stages a draft and never keeps one. It guides voice and audience and is
-  never a source of product facts (the card says so); the gateway and integrations never read it (lint).
+- Handbook (`docs/handbook.md`; the brand book is its Voice chapter): only kept sections reach agents (the handbook card
+  in every run, the `handbook` tool, `get_handbook`); every draft waits for the owner's Keep. Its interview is runs of the
+  company seat agent through `withRun`, at most $0.25 a message, whose only tools save a draft; an agent an owner gives
+  `brand_draft` stages a draft and never keeps one. It guides voice, audience and how the business works, is never a
+  source of product facts (the card says so), and a policy in it never changes a cap or what an agent may do; the gateway
+  and integrations never read it (lint).
 - Every run goes through `withRun` so it is logged in `agent_runs` and respects
   `agents.enabled` and `agents.daily_budget_usd`.
 - Tenancy: every table has `org_id` (an org is a business; none is special, and work that names no business is refused). Every query

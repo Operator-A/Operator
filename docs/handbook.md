@@ -1,12 +1,23 @@
-# Brand book
+# Handbook
 
-Spec: "OPERATOR: Brand book spec" in Claude Docs, https://claude.ai/artifact/1jVbjkiCjSuUT1ttLYzfHS.
-Mockup: https://claude.ai/artifact/JEQW5WyyfHBB84G798jJY5. Build cards: "Brand book" on the Notion Build Board.
+Spec: "OPERATOR: Handbook spec" in Claude Docs, https://claude.ai/artifact/9kh69NzXLRZzxzP5HgRdZj.
+Mockup: https://claude.ai/artifact/VGpcjmN7iiupUGkVVKLDh9. Build cards: "Handbook" on the Notion Build Board.
 
-A founder builds a brand book section by section, and every agent writes with it. Slice 1 is the store, the
-brand card in every run, the `brand_book` read tool and `get_brand` on OPERATOR's MCP. Slice 2 is the Brand tab,
-the section pages with the Edit form and the prompt for your own AI, and `draft_brand`. Slice 3 is the interview page. Slice 4 is
-the `brand_draft` report tool, the `decided_drafts` read tool and the Brand pack in the community packs repo.
+The Handbook is what every agent reads about the business, and nothing in it counts until the owner keeps it. It
+has five chapters: **About us** (one section), **Products and prices** (read live from Shopify; slice 2), **Policies**
+(shipping, returns and refunds, discounts, selling to other businesses, customer care), **Voice** (the brand book's six sections, decided
+2026-12-07: Voice is the brand book's name inside the Handbook) and **Departments** (one page per department; slice 3).
+
+Handbook slice 1 (decided 2026-12-07) turned the brand book into the Handbook: the store table was renamed
+`handbook_sections`, About us and the five Policies sections joined it, the brand card became the **handbook card**,
+the `brand_book` tool became `handbook`, `get_brand`/`draft_brand` became `get_handbook`/`draft_handbook` (the old MCP
+names answer until 2026-12-31, `OLD_BRAND_NAMES_UNTIL`), Company > Brand moved to the Handbook page, and `/brand/*`
+redirects to `/handbook/*` for 30 days (`next.config.ts`, until 2027-01-06).
+
+Before that, as the brand book: slice 1 was the store, the brand card, the `brand_book` read tool and `get_brand`.
+Slice 2 was the Brand tab, the section pages with the Edit form and the prompt for your own AI, and `draft_brand`.
+Slice 3 is the interview page. Slice 4 is the `brand_draft` report tool, the `decided_drafts` read tool and the Brand
+pack in the community packs repo.
 
 ## In setup (onboarding slice 1)
 
@@ -40,51 +51,63 @@ either way.
 
 ## Sections
 
-Six sections, in order, defined in `core/brand-rules.ts` (`SECTIONS`): the questions each covers and the fixed
-shape of its fields, each with a cap. They are the same for every business; no business's answers are in code.
+Twelve sections in three chapters, defined in `core/handbook-rules.ts` (`SECTIONS`): the questions each covers and
+the fixed shape of its fields, each with a cap. They are the same for every business; no business's answers are in code.
 
-| # | Section | Builds on | Holds |
+| Chapter | Section | Builds on | Holds |
 |---|---|---|---|
-| 1 | Why you exist (`why`) | nothing | mission, vision, 1 to 5 values, a belief |
-| 2 | Who you serve (`who`) | 1 | 1 to 3 customer profiles: name, one line, wants, frustrations, tone, and optional stage, role, beliefs, words, where, story, message, proof, offer |
-| 3 | Your story in a line (`story`) | 1, 2 | the line (60 characters), why it fits, other options |
-| 4 | How you sound (`voice`) | 1, 2, 3 | summary, ingredients, do, don't, sample lines |
-| 5 | What you talk about (`topics`) | 2, 3, 4 | 1 to 3 lanes, formats, weekly mix, rules learned from results |
-| 6 | How you look (`look`) | nothing | hex colors, fonts, where assets live (a plain form, no interview) |
+| About us | About us (`about`) | nothing | what we sell, where we sell and ship, who works here, up to 6 good-to-know lines |
+| Voice 1 | Why you exist (`why`) | nothing | mission, vision, 1 to 5 values, a belief |
+| Voice 2 | Who you serve (`who`) | 1 | 1 to 3 customer profiles: name, one line, wants, frustrations, tone, and optional stage, role, beliefs, words, where, story, message, proof, offer |
+| Voice 3 | Your story in a line (`story`) | 1, 2 | the line (60 characters), why it fits, other options |
+| Voice 4 | How you sound (`voice`) | 1, 2, 3 | summary, ingredients, do, don't, sample lines |
+| Voice 5 | What you talk about (`topics`) | 2, 3, 4 | 1 to 3 lanes, formats, weekly mix, rules learned from results |
+| Voice 6 | How you look (`look`) | nothing | hex colors, fonts, where assets live (a plain form, no interview) |
+| Policies 1 | Shipping (`shipping`) | nothing | order to shipped, where we ship, cost, carriers, when a parcel is late |
+| Policies 2 | Returns and refunds (`returns`) | nothing | window, condition, damaged in transit, who pays shipping back, where the refund goes, what can't be returned |
+| Policies 3 | Discounts (`discounts`) | nothing | when we give one, the most we usually give, never discounted, how codes work |
+| Policies 4 | Selling to other businesses (`bulk`) | nothing | who we sell to, minimum order, pricing, payment terms, how to apply |
+| Policies 5 | Customer care (`care`) | nothing | reply within, hours, where customers reach us, when to bring the owner in, sign-off |
 
-A section opens for the interview once every section it builds on is kept (`opensFor`).
+About us and the five Voice talk sections have an interview; Policies and How you look are short forms. Every section
+except How you look has a prompt to copy into your own AI. A section opens for the interview once every section it
+builds on is kept (`opensFor`).
 
 ## Rules (enforced in code)
 
 - Only the owner's Keep counts. Every draft (interview, Edit form, Claude, an agent) is saved as a draft
   version and reaches no run. `keepDraft` makes a version count and marks the one it replaces `replaced`; a
   database index allows one kept version per section. Callers check the owner's role with `asRole` first.
-- Voice, never facts. The brand card opens with `FACTS_LINE`: the book guides how agents write and who for, and
-  is never a source of facts about products, origins or certifications (docs/product-facts.md).
-- Notes, never authority. The gateway, `policies`, caps, vendors and recipients never read the book; lint stops
-  `core/gateway` and `integrations/` from importing `core/brand.ts` or `core/brand-rules.ts`.
+- Notes, never facts. The handbook card opens with `FACTS_LINE`: the handbook guides how agents write, who for and how
+  the business works, and is never a source of facts about products, origins or certifications (docs/product-facts.md).
+- Notes, never authority. A policy never changes a cap or what an agent may do: the gateway, `policies`, caps, vendors
+  and recipients never read the handbook; lint stops `core/gateway` and `integrations/` from importing
+  `core/handbook.ts` or `core/handbook-rules.ts`. The Returns and Discounts pages say so beside the business's real caps
+  (`capsNote`, read from `loadCaps`).
 - No links. Any field holding a link is refused (`checkSection`), except How you look's assets line, which only
   the owner reads and which never goes into the card.
 - Fields are checked against the section's shape and caps when saved and again when read; a row that no
   longer fits is skipped, not shown.
 
-## Pages (slice 2)
+## Pages (handbook slice 1)
 
-- **Company > Brand** (`/?tab=brand`, `dashboard/components/brandBook.tsx`): "N of 6 sections kept", a bar (kept
-  and drafts), one button to the next step (`nextUp`: a waiting draft first, else the first open section), and
-  the six sections as cards, 3 by 2 (2 columns on a tablet, 1 on a phone). Each card has its state (`brandCards`:
-  Kept, Draft, Not started, Locked with what it waits on), a preview of what's kept and one button.
-- **A section** (`/brand/<id>`, `app/(room)/brand/[section]/page.tsx`): what's kept, laid out by the section's
-  shape; a waiting draft with Keep this version and Discard (owner only) and Edit first; What every agent reads
-  (`cardLinesFor`, the same lines the card uses); the questions, with Copy the whole prompt (`sectionPrompt`, onboarding
-  slice 3: one interview-me prompt for the whole section, for the member's own AI, carrying the kept sections it builds
-  on, never a draft) and Paste its answer, which opens the walk's paste box; and
-  Versions, with what changed against the version before (`changedFields`).
-- **Edit** (`/brand/<id>?edit=1`, approvers): a form laid out from the shape (`BrandForm`); saving makes a draft
+- **Handbook** (`/handbook`, `app/(room)/handbook/page.tsx`, in the sidebar under Company): "N edits wait for you",
+  the chapter cards (About us, Products and prices, Policies with one bar segment per section, Voice, Departments;
+  Products and Departments say "Coming next" and "Coming soon" until their slices), and Waiting for you: every waiting
+  draft (`waitingRows`) with Look and Keep (owner only). On a phone the cards stack and the waiting button lists them.
+- **A chapter** (`/handbook/chapter/policies`, `/handbook/chapter/voice`, `dashboard/components/handbookChapter.tsx`):
+  "N of M sections kept", a bar, one button to the next step (`nextUp`), and the chapter's sections as cards
+  (`brandCards` with the chapter's ids). Voice is what Company > Brand was.
+- **A section** (`/handbook/<id>`, `app/(room)/handbook/[section]/page.tsx`): a back button and the title; on the left a
+  waiting draft's banner (who wrote it, its run, Discard and Keep this version, owner only) over the section's fields
+  (`fieldRows`: a changed field shows the kept text struck through and the new text marked); on the right What every
+  agent reads (`cardLinesFor`), the caps note on Returns and Discounts, the questions with Copy a prompt for your own AI
+  (`sectionPrompt`), and Versions.
+- **Edit** (`/handbook/<id>?edit=1`, approvers): a form laid out from the shape (`BrandForm`); saving makes a draft
   through `saveBrandForm` (`dashboard/brandActions.ts`), checked again against the shape. `keepBrand` and
   `discardBrand` are owner only. Every button checks the role with `asRole` first and revalidates; none refreshes.
-- Start on a new card, and the header's next step, open the walk (onboarding slice 2); How you look, which has no interview, opens
-  the Edit form. A section's page has Start the interview (or Talk it through again) beside Edit.
+- The walk (`/handbook/walk/<id>`) covers About us first, then the Voice talk sections (`WALK_IDS`); the interview page
+  is `/handbook/interview/<id>`.
 
 ## The interview (slice 3)
 
@@ -132,27 +155,31 @@ builds on, in the rail. On a phone the rail becomes a row of dots under the titl
   Brand strategist (reads campaign and content results with the book; stages section drafts with `brand_draft`).
   Both arrive off duty with no actions, like every pack.
 
-## Storage (migration `20270120090000_brand_sections.sql`)
+## Storage (migrations `20270120090000_brand_sections.sql`, `20270124090000_handbook.sql`)
 
-`brand_sections`: one row per version of a section. `section`, `version` (unique per section), `state` (`draft`,
-`kept`, `replaced`, `discarded`), `fields` (jsonb, checked in code), `source` (`interview`, `edit`, `mcp`,
-`agent`), `run_id`, `made_by`, `kept_by`, `kept_at`. `org_id` with the `org_rows` policy; in `TENANT_TABLES`.
-Before the migration is applied, everything reads as nothing kept and runs carry no card.
+`handbook_sections` (`brand_sections` until handbook slice 1): one row per version of a section. `section`, `version`
+(unique per section), `state` (`draft`, `kept`, `replaced`, `discarded`), `fields` (jsonb, checked in code), `source`
+(`interview`, `edit`, `mcp`, `agent`), `run_id`, `made_by`, `kept_by`, `kept_at`, and `department_id` (empty until
+department pages, slice 3). `org_id` with the `org_rows` policy; in `TENANT_TABLES`. The rename keeps rows, ids, the
+one-kept index and the policy; a `brand_sections` view (security invoker) keeps the app from before the slice working
+while it deploys, and slice 2 drops it. The migration also renames `brand_book` to `handbook` in saved agent specs
+(`readSpec` reads the old id too). Before the migration is applied, everything reads as nothing kept and runs carry no card.
 
 ## How agents read it
 
-1. **The brand card**, in every run's system prompt right after About the business (`core/runner.ts`), for
-   every agent, chats included. Built in code from kept sections (`brandCard`): the story line, the mission,
-   each customer's name, line and tone, the voice with do and don't, the values, the lanes, most important
-   first. At most `CARD_MAX` (2,400) characters, its own budget apart from memory's. One indexed read of kept
-   rows, cached for a minute per business (`loadBrandCard`). No card when nothing is kept.
-2. **`brand_book`**, a read tool (`core/tools/catalog.ts`) taking one `section` from the fixed list: a kept
+1. **The handbook card**, in every run's system prompt right after About the business (`core/runner.ts`), for
+   every agent, chats included. Built in code from kept sections (`handbookCard`), each chapter inside its own share of
+   `CARD_MAX` (4,000 characters, `CARD_BUDGET`: About us 600, Policies 1,000, Voice 1,800; Departments gets 600 in slice
+   3; Products is never in the card), so a long voice can't push a policy out. Voice lines: the story line, the mission,
+   each customer's name, line and tone, the voice with do and don't, the values, the lanes. One indexed read of kept
+   rows, cached for a minute per business (`loadHandbookCard`). No card when nothing is kept.
+2. **`handbook`**, a read tool (`core/tools/catalog.ts`) taking one `section` from the fixed list: a kept
    section in full, labelled as data. No agent has it until an owner turns it on for that agent.
-3. **`get_brand`** on OPERATOR's MCP (`core/operator-mcp.ts`), for a member's Claude and agents that run in
+3. **`get_handbook`** on OPERATOR's MCP (`core/operator-mcp.ts`), for a member's Claude and agents that run in
    Claude: every kept section in full, plus any waiting draft marked as not kept, and each section's fields
-   (`shapeFor`). **`draft_brand`** (owners, slice 2) saves one section as a draft (source `mcp`) through `saveDraft`,
-   checked against the shape; it never keeps or discards.
+   (`shapeFor`). **`draft_handbook`** (owners) saves one section as a draft (source `mcp`) through `saveDraft`,
+   checked against the shape; it never keeps or discards. `get_brand` and `draft_brand` answer the same until 2026-12-31.
 4. A routine fire note (`core/routine-rules.ts fireNote`) adds one line (`FIRE_LINE`) when anything is kept,
-   saying to read the book with `get_brand`.
+   saying to read the handbook with `get_handbook`.
 
-Tested by `npm run check:brand`.
+Tested by `npm run check:handbook`.

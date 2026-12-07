@@ -3,9 +3,9 @@
 // `npm run check:dept` can test it.
 
 /** The Company page's tabs, the same shape as a department's. Overview comes first and opens by default (overview slice 3). */
-export const COMPANY_TABS = ["overview", "departments", "goals", "approvals", "brand"] as const;
+export const COMPANY_TABS = ["overview", "departments", "goals", "approvals"] as const;
 export type CompanyTab = (typeof COMPANY_TABS)[number];
-export const COMPANY_TAB_LABEL: Record<CompanyTab, string> = { overview: "Overview", departments: "Departments", goals: "Goals", approvals: "Approvals", brand: "Brand" };
+export const COMPANY_TAB_LABEL: Record<CompanyTab, string> = { overview: "Overview", departments: "Departments", goals: "Goals", approvals: "Approvals" };
 
 /** The tab in the address, or Overview. */
 export const companyTab = (raw: unknown): CompanyTab => (COMPANY_TABS as readonly string[]).includes(String(raw)) ? (raw as CompanyTab) : "overview";

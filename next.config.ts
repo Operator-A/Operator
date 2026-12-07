@@ -20,6 +20,14 @@ const nextConfig: NextConfig = {
   },
   // OPERATOR's own MCP server (docs/operator-mcp.md): where Claude finds the sign-in, at the addresses
   // RFC 9728 and RFC 8414 name, answered by plain route handlers.
+  // the brand book moved into the Handbook (handbook slice 1, decided 2026-12-07): old links keep working for 30 days
+  // (remove after 2027-01-06; check:handbook says when)
+  async redirects() {
+    return [
+      { source: "/brand", destination: "/handbook/chapter/voice", permanent: false },
+      { source: "/brand/:path*", destination: "/handbook/:path*", permanent: false },
+    ];
+  },
   async rewrites() {
     return [
       { source: "/.well-known/oauth-protected-resource", destination: "/api/oauth/meta/resource" },

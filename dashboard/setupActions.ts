@@ -1,6 +1,7 @@
 "use server";
 // First-run setup actions (docs/setup.md, task-first onboarding slice 3). Each checks the login and role again.
 // None makes a model call; the first run itself starts with startFirstJob (dashboard/actions.ts).
+import { HANDBOOK_HREF } from "@/core/handbook-rules";
 import { revalidatePath } from "next/cache";
 import { endWrapUp, ensureAvery, inSetup, pickTasks, settingUp, planCategory, saveNameSite, saveUses, setStage, setupState, takeSnapshot } from "@/core/setup";
 import { brandStepOpen, cleanName, cleanSite, isStage, readUses } from "@/core/setup-rules";
@@ -15,9 +16,8 @@ import { isCategory } from "@/core/tools-step-rules";
 import { shopifyConnectInput } from "@/core/shopify-rules";
 import { saveMcpKey } from "@/integrations/mcp";
 import { hasSnapshot } from "@/core/snapshot-rules";
-import { loadBook } from "@/core/brand";
+import { loadBook } from "@/core/handbook";
 import { brandWalkHref, isBrandWay, walkNext } from "@/core/brand-onboarding-rules";
-import { companyHref } from "@/dashboard/company-rules";
 import { atLeast } from "@/core/roles";
 import { asRole, getHealth } from "./data";
 import { connectedTiles } from "./toolsStep";
@@ -201,7 +201,7 @@ export async function setupBrandDone(): Promise<ActionResult & { href?: string }
   const { me, no } = await asRole("approver"); if (no) return no;
   try {
     const st = await setupState();
-    const away = { ok: true, href: st.done ? companyHref("brand") : "/start", text: "" };
+    const away = { ok: true, href: st.done ? HANDBOOK_HREF : "/start", text: "" };
     // only the owner moves setup on, and only while the business is still in setup
     if (!brandStepOpen(st) || !atLeast(me.role, "owner") || !(await inSetup())) return away;
     await setStage("tasks", st);
