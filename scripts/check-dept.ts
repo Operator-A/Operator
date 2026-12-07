@@ -286,8 +286,10 @@ assert.ok(/ask at most two short questions/.test(headDirective({ name: "Morgan",
 assert.equal(settingsHref("finance"), "/dept/finance/settings");
 assert.equal(settingsHref("finance", "goals"), "/dept/finance/settings?from=goals");
 const dsPage = read("app/(room)/dept/[id]/settings/page.tsx"), ds = read("dashboard/components/deptSettingsPage.tsx"), orgActs = read("dashboard/orgActions.ts");
+// department rules moved to the department's Handbook page (handbook slice 3): it uses the same owner-only rule actions
+const hbDept = read("dashboard/components/handbookDept.tsx");
 for (const a of ["orgRenameDepartment", "orgSetDeptBudget", "orgSetDeptEmails", "orgSetLeadChecks", "orgAddDeptRule", "orgForgetDeptRule", "orgRemoveDepartment"]) {
-  assert.ok(dsPage.includes(a), `the settings page uses ${a}`);
+  assert.ok((/DeptRule$/.test(a) ? hbDept : dsPage).includes(a), `${/DeptRule$/.test(a) ? "the department's Handbook page" : "the settings page"} uses ${a}`);
   assert.ok(new RegExp(`export async function ${a}\\([^)]*\\)[^{]*\\{\\s*const \\{ (me, )?no \\} = await asRole\\("owner"\\)`).test(orgActs), `${a} is the owner's only`);
 }
 assert.ok(/export async function orgSetDeptBudget[\s\S]*?if \(ch\.looser && !confirmed\) return \{ ok: false, text: `Confirm first/.test(orgActs), "a raised budget asks to confirm on the server");

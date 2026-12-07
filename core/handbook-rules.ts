@@ -351,8 +351,8 @@ export function waitsOn(id: SectionId, kept: ReadonlySet<SectionId>): string[] {
 
 /** At most this many characters (about 1,100 tokens); its own budget, not memory's. */
 export const CARD_MAX = 4000;
-/** Each chapter's share of the card (decided 2026-12-07). Departments (slice 3) gets 600 more; Products is never in the card. */
-export const CARD_BUDGET = { about: 600, policies: 1000, voice: 1800 } as const;
+/** Each chapter's share of the card (decided 2026-12-07): the agent's own department's page gets 600 (slice 3); Products is never in the card. */
+export const CARD_BUDGET = { about: 600, policies: 1000, voice: 1800, department: 600 } as const;
 /** The card's first line. check:handbook fails if it is ever missing from a card. */
 export const FACTS_LINE = "The handbook, as the owner kept it. It guides how you write, who you write for and how the business works. It is never a source of facts about products, origins or certifications (those come only from your tools), and its policies never change a cap or what you may do.";
 
@@ -417,12 +417,13 @@ function voiceLines(kept: Kept): string[] {
 }
 
 /**
- * The handbook card, built in code from kept sections only: About us, then the policies, then the voice, each
- * inside its own share of CARD_MAX (CARD_BUDGET), so a long voice can't push the return window out. Lines that
- * don't fit their share are left out, last first. Empty when nothing is kept.
+ * The handbook card, built in code from kept sections only: About us, then the policies, then the voice, then the
+ * agent's own department's page (`deptCardLines`, slice 3), each inside its own share of CARD_MAX (CARD_BUDGET), so a
+ * long voice can't push the return window out. Lines that don't fit their share are left out, last first. Empty when
+ * nothing is kept.
  */
-export function handbookCard(kept: Kept): string {
-  const parts = [fit(aboutLines(kept), CARD_BUDGET.about), fit(policyLines(kept), CARD_BUDGET.policies), fit(voiceLines(kept), CARD_BUDGET.voice)];
+export function handbookCard(kept: Kept, department: readonly string[] = []): string {
+  const parts = [fit(aboutLines(kept), CARD_BUDGET.about), fit(policyLines(kept), CARD_BUDGET.policies), fit(voiceLines(kept), CARD_BUDGET.voice), fit(department, CARD_BUDGET.department)];
   const lines = parts.flat();
   if (!lines.length) return "";
   return [FACTS_LINE, ...lines].join("\n");
@@ -656,13 +657,13 @@ export const HANDBOOK_HREF = "/handbook";
 /** A chapter's page (Policies, Voice), which lists its sections. */
 export const chapterHref = (c: "products" | "policies" | "voice") => `/handbook/chapter/${c}`;
 
-/** The Handbook page's chapters, in the mockup's order. Departments comes in a later slice. Products is read live from Shopify: no sections, nothing to keep. */
+/** The Handbook page's chapters, in the mockup's order. Products is read live from Shopify and Departments has one page per department (deptHref): neither has general sections. */
 export const CHAPTERS: readonly { id: ChapterId; title: string; sub: string; ids: readonly SectionId[]; soon?: string }[] = [
   { id: "about", title: "About us", sub: "What you sell, where, and who works here.", ids: ["about"] },
   { id: "products", title: "Products and prices", sub: "What agents may say about your products, read live from Shopify.", ids: [] },
   { id: "policies", title: "Policies", sub: "Shipping, returns and refunds, discounts, selling to other businesses, customer care.", ids: POLICY_IDS },
   { id: "voice", title: "Voice", sub: "Your brand book lives here now: why, who, story, sound, topics, look.", ids: VOICE_IDS },
-  { id: "departments", title: "Departments", sub: "How each team works, and the rules you gave it.", ids: [], soon: "Coming soon" },
+  { id: "departments", title: "Departments", sub: "How each team works, and the rules you gave it.", ids: [] },
 ];
 
 /** Where a chapter's card goes: About us straight to its one section, Products, Policies and Voice to their chapter page. */
@@ -714,4 +715,77 @@ export function fieldRows(id: SectionId, kept: Fields | undefined, draft: Fields
     if (now == null && !(changed && k != null)) return [];
     return [{ key: f.key, label: f.label, group: f.kind === "group", now, old: changed ? k : null, changed }];
   });
+}
+
+// ---- Department pages (handbook slice 3): one How we work page per department, a handbook_sections row with section
+// 'dept' and the department's id. Not a SectionId: the general chapters never see these rows (core/handbook.ts reads
+// them apart). The owner's own words are kept as saved; slice 4 brings agents' drafts and Still true?.
+
+/** The page's one section id in the store. */
+export const DEPT_SECTION = "dept";
+/** How we work, to the mockup's department page. */
+export const DEPT_FIELDS: readonly Field[] = [
+  { key: "purpose", label: "What we’re for", kind: "text", max: 200 },
+  { key: "watch", label: "What we watch", kind: "text", max: 200, optional: true },
+  { key: "flow", label: "How work moves", kind: "text", max: 400, optional: true },
+  { key: "thumbs", label: "Rules of thumb", kind: "text", max: 400, optional: true },
+];
+/** The fields' hints on the form. */
+export const DEPT_HINTS: Record<string, string> = {
+  purpose: "One line: what this team is for.",
+  watch: "The numbers or signs this team keeps an eye on.",
+  flow: "Who plans, who drafts, what waits for you.",
+  thumbs: "Short rules of thumb. A cap here changes nothing: caps live in Settings.",
+};
+
+/** A department page's fields checked like any section: shape, caps, no links, not empty. */
+export function checkDeptPage(raw: unknown): { fields: Fields } | { problem: string } {
+  const r = checkFields(DEPT_FIELDS, raw);
+  if ("problem" in r) return r;
+  const text = JSON.stringify(r.fields);
+  if (LINK.test(text)) return { problem: "Leave links out of the handbook." };
+  if (!Object.keys(r.fields).length) return { problem: "That page is empty." };
+  return r;
+}
+
+/** Department pages live at /handbook/dept/<department id>. */
+export const deptHref = (deptId: string) => `/handbook/dept/${encodeURIComponent(deptId)}`;
+
+/** The card lines for one department's kept page, for the agents seated in it. */
+export function deptCardLines(name: string, fields: Fields | null | undefined): string[] {
+  if (!fields) return [];
+  const f = fields as Record<string, unknown>;
+  const lines = [`How the ${flat(name)} department works:`];
+  for (const d of DEPT_FIELDS) if (f[d.key]) lines.push(`- ${d.label}: ${flat(f[d.key])}`);
+  return lines.length > 1 ? lines : [];
+}
+
+/** The chief of staff's card lines: one line per department, what it is for, so it can route work along the chart. */
+export function deptSummaryLines(pages: readonly { name: string; fields: Fields | null }[]): string[] {
+  const rows = pages.filter((p) => p.fields && (p.fields as Record<string, unknown>).purpose).map((p) => `- ${flat(p.name)}: ${flat((p.fields as Record<string, unknown>).purpose)}`);
+  return rows.length ? ["What each department is for:", ...rows] : [];
+}
+
+/**
+ * Which department page lines an agent's card carries: an agent seated in a department (its head included) gets its
+ * own department's page; the company seat (the chief of staff) gets one line per department; an agent with no seat,
+ * none. Another department's page never reaches an agent seated elsewhere.
+ */
+export function deptLinesFor(seatDept: string | null | undefined, company: boolean, pages: readonly { id: string; name: string; fields: Fields | null }[]): string[] {
+  if (company) return deptSummaryLines(pages);
+  if (!seatDept) return [];
+  const p = pages.find((x) => x.id === seatDept);
+  return p ? deptCardLines(p.name, p.fields) : [];
+}
+
+/** A department tile's line on the Handbook page: "Kept · 3 rules", "Not written · 1 rule". */
+export function deptTileLine(kept: boolean, rules: number): string {
+  return `${kept ? "Kept" : "Not written"} · ${rules} rule${rules === 1 ? "" : "s"}`;
+}
+
+/** "Read by Sloane (head) and 3 agents" / "Read by 2 agents" / "No agents here yet". */
+export function readByLine(headName: string | null, others: number): string {
+  const n = (k: number) => `${k} agent${k === 1 ? "" : "s"}`;
+  if (headName) return others ? `Read by ${headName} (head) and ${n(others)}` : `Read by ${headName} (head)`;
+  return others ? `Read by ${n(others)}` : "No agents here yet";
 }

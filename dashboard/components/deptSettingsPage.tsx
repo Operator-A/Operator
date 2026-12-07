@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { deptViewHref } from "@/dashboard/company-rules";
+import { deptHref } from "@/core/handbook-rules";
 import { SETTINGS_SECTIONS, budgetLine, budgetShare, emailsLine, removeLine } from "@/dashboard/dept-settings-rules";
 
 type Result = { ok: boolean; text: string };
@@ -31,13 +32,11 @@ export interface DeptSettingsActions {
   budget: (v: string, confirmed: boolean) => Promise<Result>;
   emails: (v: string, confirmed: boolean) => Promise<Result>;
   leadChecks: (on: boolean) => Promise<Result>;
-  addRule: (text: string) => Promise<Result>;
-  forgetRule: (ruleId: string) => Promise<Result>;
   remove: () => Promise<Result>;
   savePack: () => Promise<Result>;
 }
 type Crumb = { label: string; href: string };
-type Row = "name" | "budget" | "emails" | "lead" | "rule" | "remove" | "pack";
+type Row = "name" | "budget" | "emails" | "lead" | "remove" | "pack";
 
 const BACK = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>;
 const asksConfirm = (r: Result) => !r.ok && /^Confirm first/.test(r.text);
@@ -51,7 +50,6 @@ export function DeptSettingsPage({ d, act, owner, back }: { d: DeptSettingsData;
   const [drawn, setDrawn] = useState(d);
   // a fresh server draw after a save holds the saved values
   if (drawn !== d) { setDrawn(d); setF(init()); }
-  const [rule, setRule] = useState("");
   const [saved, setSaved] = useState<Row | null>(null);
   const [said, setSaid] = useState<{ row: Row; text: string; bad: boolean } | null>(null);
   const [confirm, setConfirm] = useState<{ row: "budget" | "emails"; text: string } | null>(null);
@@ -73,7 +71,7 @@ export function DeptSettingsPage({ d, act, owner, back }: { d: DeptSettingsData;
       if (asksConfirm(r) && (row === "budget" || row === "emails")) { setConfirm({ row, text: `Raise ${r.text.replace(/^Confirm first:?\s*/, "").replace(/\.$/, "")}?` }); setSaid(null); return; }
       setConfirm(null);
       if (!r.ok) { setSaid({ row, text: r.text, bad: true }); return; }
-      setSaid(row === "rule" || row === "pack" ? { row, text: r.text, bad: false } : null);
+      setSaid(row === "pack" ? { row, text: r.text, bad: false } : null);
       setSaved(row);
       setTimeout(() => setSaved((x) => (x === row ? null : x)), 2600);
       after?.();
@@ -156,18 +154,10 @@ export function DeptSettingsPage({ d, act, owner, back }: { d: DeptSettingsData;
 
           <section id="rules" aria-labelledby="dsp-r" className="dsp-sec">
             <h2 id="dsp-r">Rules every agent in {d.name} follows</h2>
-            <ul className="dsp-rules">
-              {d.rules.length === 0 && <li className="none">No rules yet. A rule adds a do or don’t to every agent here, from its next run.</li>}
-              {d.rules.map((r) => <li key={r.id}><span>{r.text}</span>{owner && <button type="button" disabled={busy} onClick={() => go("rule", () => act.forgetRule(r.id))} aria-label={`Remove the rule: ${r.text}`}>Remove</button>}</li>)}
-              {owner && (
-                <li className="add">
-                  <label htmlFor="dsp-rule" className="sr-only">New rule</label>
-                  <input id="dsp-rule" type="text" maxLength={280} placeholder="Add a rule, like: Never promise a payment date." value={rule} disabled={busy} onChange={(e) => setRule(e.target.value)} onKeyDown={enter(() => { if (rule.trim()) go("rule", () => act.addRule(rule), () => setRule("")); })} />
-                  <button type="button" className="dp-btn dark" disabled={busy || !rule.trim()} onClick={() => go("rule", () => act.addRule(rule), () => setRule(""))}>Add</button>
-                </li>
-              )}
-            </ul>
-            <p className="dsp-foot">A rule never raises a cap or gives access. You can also ask {d.head ?? "the head"} to add one.{note("rule")}</p>
+            <div className="dsp-row">
+              <div className="dsp-w"><b>{d.rules.length} rule{d.rules.length === 1 ? "" : "s"}</b><p>They live on {d.name}’s Handbook page now, beside how the team works.</p></div>
+              <div className="dsp-in end"><Link href={deptHref(d.id)} className="dp-btn">Open the Handbook page</Link></div>
+            </div>
           </section>
 
           <section id="share" aria-labelledby="dsp-s" className="dsp-sec">

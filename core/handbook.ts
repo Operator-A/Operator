@@ -1,21 +1,24 @@
 import "server-only";
 // The Handbook's store (docs/handbook.md; the brand book's store until handbook slice 1): handbook_sections, one row
-// per version of a section (About us, the Policies, the Voice sections).
+// per version of a section (About us, the Policies, the Voice sections), and one How we work page per department
+// (section 'dept' with a department_id, slice 3), read apart from the general chapters.
 // Pure rules are in core/handbook-rules.ts. Reads and writes go through db(), scoped to the current org.
 // A draft never reaches a run: only keepDraft (the owner's tap, checked with asRole by the caller) makes
 // a version count. Before the migration is applied every read here answers "nothing kept".
 import { db } from "@/core/db";
 import { orgId } from "@/core/tenancy";
 import {
-  handbookCard, checkSection, draftsOf, keptOf, nextVersion, sectionOf,
+  handbookCard, checkDeptPage, checkSection, deptLinesFor, draftsOf, keptOf, nextVersion, sectionOf, DEPT_SECTION,
   type BrandRow, type BrandSource, type Fields, type Kept, type SectionId,
 } from "@/core/handbook-rules";
+import { loadOrg } from "@/core/org";
+import { companySeat, seatOf } from "@/core/org-rules";
 
 const COLS = "id, section, version, state, fields, source, made_by, run_id, kept_at, created_at";
 
 /** Every live row (drafts and kept), oldest first. Empty when the table isn't there yet. */
 export async function loadHandbookRows(): Promise<BrandRow[]> {
-  const { data, error } = await db().from("handbook_sections").select(COLS).in("state", ["draft", "kept"]).order("created_at", { ascending: true }).limit(200);
+  const { data, error } = await db().from("handbook_sections").select(COLS).is("department_id", null).in("state", ["draft", "kept"]).order("created_at", { ascending: true }).limit(200);
   if (error) { if (!/handbook_sections/.test(error.message)) console.error("[handbook]", error.message); return []; }
   return (data ?? []) as BrandRow[];
 }
@@ -29,19 +32,59 @@ export async function loadBook(): Promise<{ kept: Kept; drafts: Partial<Record<S
   return { kept: keptOf(rows), drafts: draftsOf(rows) };
 }
 
-const cache = new Map<string, { card: string; at: number }>();
+type KeptRow = BrandRow & { department_id: string | null };
+const cache = new Map<string, { rows: KeptRow[]; at: number }>();
 const TTL_MS = 60_000;
 
-/** The brand card for this business's runs: one indexed read (kept rows only), built in code. "" with nothing kept. */
-export async function loadHandbookCard(): Promise<string> {
+/** Every kept row, general and department pages: one indexed read, cached for a minute per business. */
+async function keptRows(): Promise<KeptRow[]> {
   const org = await orgId();
   const hit = cache.get(org);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.card;
-  const { data, error } = await db().from("handbook_sections").select(COLS).eq("state", "kept").limit(50);
-  const card = error ? "" : handbookCard(keptOf((data ?? []) as BrandRow[]));
-  if (error && !/handbook_sections/.test(error.message)) console.error("[handbook] card", error.message);
-  cache.set(org, { card, at: Date.now() });
-  return card;
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.rows;
+  const { data, error } = await db().from("handbook_sections").select(`${COLS}, department_id`).eq("state", "kept").limit(80);
+  if (error && !/handbook_sections|department_id/.test(error.message)) console.error("[handbook] card", error.message);
+  const rows = error ? [] : (data ?? []) as KeptRow[];
+  cache.set(org, { rows, at: Date.now() });
+  return rows;
+}
+
+/**
+ * The handbook card for one agent's runs, built in code from kept rows: the general chapters, plus its own
+ * department's page (or, for the chief of staff, one line per department; deptLinesFor). "" with nothing kept.
+ */
+export async function loadHandbookCard(agentId?: string): Promise<string> {
+  const [rows, o] = await Promise.all([keptRows(), agentId ? loadOrg().catch(() => null) : Promise.resolve(null)]);
+  const general = keptOf(rows.filter((r) => r.department_id == null));
+  if (!agentId || !o) return handbookCard(general);
+  const seat = seatOf(o, agentId);
+  const company = !!seat && companySeat(o)?.id === seat.id;
+  const pages = o.departments.map((d) => ({ id: d.id, name: d.name, fields: (rows.find((r) => r.section === DEPT_SECTION && r.department_id === d.id)?.fields as Fields | undefined) ?? null }));
+  return handbookCard(general, deptLinesFor(seat?.departmentId ?? null, company, pages));
+}
+
+/** Every department's kept page (fields and when it was kept), by department id. */
+export async function loadDeptPages(): Promise<Record<string, { fields: Fields; version: number; keptAt: string | null }>> {
+  const rows = await keptRows();
+  return Object.fromEntries(rows.filter((r) => r.section === DEPT_SECTION && r.department_id).map((r) => [r.department_id as string, { fields: r.fields as Fields, version: r.version, keptAt: r.kept_at }]));
+}
+
+/**
+ * Saves a department's How we work page in the owner's own words: checked (shape, caps, no links), kept straight
+ * away as a new version, the old one marked replaced. The caller has checked the member is an owner (asRole).
+ */
+export async function saveDeptPage(deptId: string, raw: unknown, by: string): Promise<{ version: number } | { problem: string }> {
+  const ok = checkDeptPage(raw);
+  if ("problem" in ok) return ok;
+  const { data: had, error: e1 } = await db().from("handbook_sections").select("version").eq("section", DEPT_SECTION).eq("department_id", deptId);
+  if (e1) return { problem: "Department pages aren't set up yet (their migration hasn't been applied)." };
+  const version = Math.max(0, ...((had ?? []) as { version: number }[]).map((r) => r.version)) + 1;
+  const old = await db().from("handbook_sections").update({ state: "replaced" }).eq("section", DEPT_SECTION).eq("department_id", deptId).eq("state", "kept");
+  if (old.error) return { problem: `Not saved: ${old.error.message}` };
+  const now = new Date().toISOString();
+  const { error } = await db().from("handbook_sections").insert({ section: DEPT_SECTION, department_id: deptId, version, state: "kept", fields: ok.fields, source: "edit", made_by: by.slice(0, 320), kept_by: by.slice(0, 320), kept_at: now });
+  if (error) return { problem: `Not saved: ${error.message}` };
+  await forgetHandbook();
+  return { version };
 }
 
 /** Forget the cached card, after a section is kept. */

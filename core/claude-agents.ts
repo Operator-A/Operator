@@ -63,7 +63,7 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
     loadSpec(agentId),
     db().from("agents").select("name").eq("id", agentId).maybeSingle(),
     codeWorkOf(agentId),
-    loadHandbookCard().catch(() => ""),
+    loadHandbookCard(agentId).catch(() => ""),
   ]);
   const agentName = (agent?.name as string | undefined) ?? spec?.spec.name ?? agentId;
   // code work: the agent's open pull requests are counted first; at its limit the run doesn't start. If GitHub

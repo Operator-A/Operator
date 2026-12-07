@@ -5,7 +5,7 @@ import { monthName } from "@/dashboard/dept-settings-rules";
 import { DEPT_BUDGET_CEILING, LEAD_REVIEW_HOURS, deptSpent, headOf } from "@/core/org-rules";
 import { deptExtras } from "@/dashboard/org";
 import { packOffer } from "@/core/pack-install";
-import { orgAddDeptRule, orgForgetDeptRule, orgRemoveDepartment, orgRenameDepartment, orgSetDeptBudget, orgSetDeptEmails, orgSetLeadChecks } from "@/dashboard/orgActions";
+import { orgRemoveDepartment, orgRenameDepartment, orgSetDeptBudget, orgSetDeptEmails, orgSetLeadChecks } from "@/dashboard/orgActions";
 import { savePackDrafts } from "@/dashboard/packActions";
 import { DeptSettingsPage } from "@/dashboard/components/deptSettingsPage";
 
@@ -36,7 +36,7 @@ export default async function DeptSettings({ params, searchParams }: { params: P
         exportHref: owner ? exportHref(id) : null,
       }} act={{
         rename: orgRenameDepartment.bind(null, id), budget: orgSetDeptBudget.bind(null, id), emails: orgSetDeptEmails.bind(null, id),
-        leadChecks: orgSetLeadChecks.bind(null, id), addRule: orgAddDeptRule.bind(null, id), forgetRule: orgForgetDeptRule, remove: orgRemoveDepartment.bind(null, id), savePack: savePackDrafts.bind(null, id),
+        leadChecks: orgSetLeadChecks.bind(null, id), remove: orgRemoveDepartment.bind(null, id), savePack: savePackDrafts.bind(null, id),
       }} />
     </div>
   );

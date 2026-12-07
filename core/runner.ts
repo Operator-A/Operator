@@ -222,7 +222,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   const hasCustom = Object.keys(custom.tools).length > 0;
   const [biz, handbook] = await Promise.all([
     opts.business ?? loadBusiness().catch(() => UNKNOWN_BUSINESS),
-    opts.handbook ?? loadHandbookCard().catch(() => ""),
+    opts.handbook ?? loadHandbookCard(opts.agentId).catch(() => ""),
   ]);
   const cat: Readonly<Record<string, ToolDef>> = hasCustom ? { ...(opts.tools ?? TOOLS), ...custom.tools } : (opts.tools ?? TOOLS);
   // every read and calculate call goes through MCP (core/tools/mcp-host.ts)
