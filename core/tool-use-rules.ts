@@ -12,6 +12,7 @@
 // A write tool that code lets only some agents hold (`agents` on its catalog entry) can't be given to another.
 import { actionOpenTo, actionWho } from "@/core/tools/types";
 import { levelFor, type Level, type OwnerUse } from "@/core/trust-rules";
+import { allowLocked, allowLockedWhy, type Stage } from "@/core/lifecycle-rules";
 
 export interface UseDef { id: string; label: string; kind: string; becomes?: string; agents?: readonly string[] | "granted" }
 
@@ -32,7 +33,9 @@ const READS = new Set(["read", "calculate"]);
  * The change for one agent and one tool row. `kind` is the row's kind; `defs` the catalog tools behind it;
  * `tools` the agent's live tools; `level` its stored level for the row's action type (null for a read).
  */
-export function planUse(o: { kind: "write" | "read" | "report"; defs: readonly UseDef[]; agentId: string; tools: readonly string[]; level: Level | null; use: OwnerUse }): UsePlan | { problem: string } {
+export function planUse(o: { kind: "write" | "read" | "report"; defs: readonly UseDef[]; agentId: string; tools: readonly string[]; level: Level | null; use: OwnerUse;
+  /** Its stage (docs/lifecycle.md): a new hire or an agent in training can't have a write on Allow. Null before the migration. */
+  stage?: Stage | null; name?: string }): UsePlan | { problem: string } {
   if (o.kind === "report") return { problem: "Reports are given on the agent’s page, under Saves its result to." };
   const write = o.kind === "write";
   const cands = o.defs.filter((d) => (write ? d.kind === "action" && !!d.becomes : READS.has(d.kind)));
@@ -56,6 +59,7 @@ export function planUse(o: { kind: "write" | "read" | "report"; defs: readonly U
   let level: UsePlan["level"] = null;
   if (write) {
     const to = levelFor(o.use, held.length ? now : "draft");
+    if (to !== "draft" && allowLocked(o.stage ?? null)) return { problem: allowLockedWhy(o.name ?? "This agent", o.stage ?? null) };
     if (to !== now) level = { action: action!, to };
     if (to !== "draft" && (now === "draft" || !held.length)) looser.push(`lets “${cands[0].label}” go out without asking you first, after the undo window`);
   }

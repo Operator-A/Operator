@@ -1,0 +1,103 @@
+// Hire, train and retire (docs/lifecycle.md, slice 1): each agent's stage and its training count. Pure: no database,
+// no network, so `npm run check:lifecycle` tests it.
+//
+// New hire -> In training -> On its own (and Retired, slice 2). Decided 2026-12-07: only the owner's tap moves an
+// agent up (Put on duty starts its training; Let it run on its own or Skip training ends it). OPERATOR only moves it
+// down (a cap breach sends it back to training) or suggests. A stage never grants a tool or raises a level: while an
+// agent is a new hire or in training its writes stay at Ask me, and the safety floor holds at every stage.
+import { NOT_WORK } from "@/core/scoreboard-rules";
+
+export type Stage = "new" | "training" | "own" | "retired";
+export const STAGES: readonly Stage[] = ["new", "training", "own", "retired"];
+/** Good runs in a row that finish training. The same for every agent and business. */
+export const TRAINING_RUNS = 5;
+
+export const isStage = (x: unknown): x is Stage => typeof x === "string" && (STAGES as readonly string[]).includes(x);
+/** The stored stage, or null before the migration (the page then shows no stage and nothing is locked). */
+export const readStage = (x: unknown): Stage | null => (isStage(x) ? x : null);
+
+export const STAGE_WORDS: Record<Stage, string> = { new: "New hire", training: "In training", own: "On its own", retired: "Retired" };
+
+/** Putting an agent on duty starts a new hire's training; any other stage stays as it is. */
+export const onDutyStage = (s: Stage | null): Stage | null => (s === "new" ? "training" : s);
+/** A cap breach sends an agent that runs on its own back to training (down only, never up). */
+export const breachStage = (s: Stage | null): Stage | null => (s === "own" ? "training" : s);
+/** Whether a write may be set to Allow: not while it is a new hire or in training (Skip training opens it). */
+export const allowLocked = (s: Stage | null): boolean => s === "new" || s === "training";
+
+/** Why Allow can't be picked now, in plain words. */
+export const allowLockedWhy = (name: string, s: Stage | null): string => s === "new"
+  ? `${name} is a new hire: put it on duty and let it finish training before anything goes out on Allow.`
+  : `${name} is in training, so every action asks you first. Let it run on its own (or Skip training on its page) to open Allow.`;
+
+export interface TrainRun { id: string; at: string; trigger: string; status: string }
+export interface Streak {
+  /** Good runs in a row, newest first, at most TRAINING_RUNS. */
+  good: number;
+  /** The newest finished work run since training began that has no rating yet: the one the page asks about. */
+  ask: string | null;
+  /** Each work run since training began, newest first, with how it counts. */
+  runs: { id: string; at: string; verdict: "good" | "not" | "failed" | "turned_down" | null }[];
+}
+
+/**
+ * Good runs in a row since training began (`since`, the stage's stage_at), counted from the newest run back. A work run
+ * (not a chat, try, approval, interview or setup run) that failed, that the owner rated Not quite, or that had a draft
+ * turned down ends the streak. An unrated finished run neither counts nor breaks it; a skipped or running one is left
+ * out. Ratings are the owner's reactions on the run itself; drafts are its turned-down approvals.
+ */
+export function streak(runs: readonly TrainRun[], verdicts: Readonly<Record<string, string>>, turnedDown: ReadonlySet<string>, since: string): Streak {
+  const from = Date.parse(since);
+  const work = runs
+    .filter((r) => !NOT_WORK.has(r.trigger) && (r.status === "ok" || r.status === "failed") && !(Date.parse(r.at) < from))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  let good = 0, broken = false, ask: string | null = null;
+  const out: Streak["runs"] = [];
+  for (const r of work) {
+    const v = r.status === "failed" ? "failed" : turnedDown.has(r.id) ? "turned_down" : verdicts[r.id] === "good" ? "good" : verdicts[r.id] === "not" ? "not" : null;
+    out.push({ id: r.id, at: r.at, verdict: v });
+    if (v === null && r.status === "ok" && !ask) ask = r.id;
+    if (broken) continue;
+    if (v === "good") { good += 1; if (good >= TRAINING_RUNS) broken = true; }
+    else if (v !== null) broken = true;
+  }
+  return { good: Math.min(good, TRAINING_RUNS), ask, runs: out };
+}
+
+/** The owner's rating on each run (reactions on the run itself, not on one of its items), by run id. */
+export function verdictsOf(rows: readonly { run_id?: unknown; verdict?: unknown }[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const r of rows) if (typeof r.run_id === "string" && (r.verdict === "good" || r.verdict === "not")) out[r.run_id] = r.verdict;
+  return out;
+}
+
+/** The runs that had a draft turned down, from approvals joined to their actions. */
+export function turnedDownOf(rows: readonly { agent_actions?: { run_id?: string | null } | { run_id?: string | null }[] | null }[]): Set<string> {
+  const out = new Set<string>();
+  for (const r of rows) for (const a of [r.agent_actions ?? []].flat()) if (a && typeof a.run_id === "string") out.add(a.run_id);
+  return out;
+}
+
+/** Training is done and the owner may let it run on its own. */
+export const finished = (s: Stage | null, good: number): boolean => s === "training" && good >= TRAINING_RUNS;
+
+export type LifeMove = "graduate" | "skip" | "back";
+/** Whether a move is allowed from this stage, or why not. Graduate needs a finished streak; skip and back don't. */
+export function planMove(move: LifeMove, s: Stage | null, good: number, name: string): { to: Stage } | { problem: string } {
+  if (s === null) return { problem: "Stages aren’t set up yet: apply supabase/migrations/20270130090000_agent_stage.sql." };
+  if (s === "retired") return { problem: `${name} is retired.` };
+  if (move === "back") return s === "own" ? { to: "training" } : { problem: s === "training" ? `${name} is already in training.` : `${name} hasn’t started training yet: put it on duty first.` };
+  if (s === "own") return { problem: `${name} already runs on its own.` };
+  if (s === "new") return { problem: `${name} is a new hire: put it on duty to start its training.` };
+  if (move === "graduate" && good < TRAINING_RUNS) return { problem: `${name} has ${good} of ${TRAINING_RUNS} good runs in a row so far.` };
+  return { to: "own" };
+}
+
+/** The line under each step of the stage strip. */
+export function stepLines(s: Stage, good: number, at: string): { new: string; training: string; own: string } {
+  return {
+    new: s === "new" ? "Try it, then put it on duty" : "Put on duty",
+    training: s === "new" ? `${TRAINING_RUNS} good runs in a row` : s === "training" ? `${good} of ${TRAINING_RUNS} good runs in a row` : "Done",
+    own: s === "own" ? `Since ${at}` : finished(s, good) ? "Ready when you are" : "You decide when",
+  };
+}
