@@ -3209,6 +3209,46 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
 .hbp-kv { display: contents; }
 .hbp-kv > span:last-child { color: var(--ink); overflow-wrap: anywhere; }
 @media (max-width: 1000px) { .hbp-main { grid-template-columns: minmax(0, 1fr); } }
+/* Handbook › a department's page (handbook slice 3), to the mockup's department page; and the Departments card */
+.hb-depts { gap: 12px; }
+.hb-dsub { font-size: 12.5px; color: var(--mut); font-weight: 600; text-align: right; }
+.hb-dgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.hb-dt { color: inherit; background: var(--canvas); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; border: 1.5px solid transparent; }
+.hb-dt:hover { text-decoration: none; border-color: var(--bd); }
+.hb-dt b { font-size: 14px; }
+.hb-dt span { font-size: 12.5px; color: var(--ink2); }
+.hbd-read { font-size: 13px; color: var(--mut); margin-left: auto; }
+.hbd-main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
+.hbd-doc { padding: 22px 24px; gap: 14px; }
+.hbd-st { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.hbd-st b { font-size: 16px; }
+.hbd-rules .hbd-st b { font-size: 14px; }
+.hbd-st .hbp-link { padding: 0; height: auto; }
+.hbd-grid { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px 16px; font-size: 14px; line-height: 1.5; }
+.hbd-kv { display: contents; }
+.hbd-kv > span:first-child { font-size: 13px; font-weight: 600; color: var(--mut); }
+.hbd-kv > span:last-child { overflow-wrap: anywhere; }
+.hbd-none { margin: 0; font-size: 14px; line-height: 1.55; color: var(--ink2); }
+.hbd-form { display: flex; flex-direction: column; gap: 12px; }
+.hbd-fl { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--ink2); }
+.hbd-rules { gap: 10px; padding: 18px; border-radius: 22px; }
+.hbd-rule { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; line-height: 1.45; padding: 8px 0; border-top: 1px solid var(--bd); }
+.hbd-rule > span { flex: 1; overflow-wrap: anywhere; }
+.hbd-lab { font-size: 12.5px; font-weight: 600; color: var(--mut); padding-top: 4px; }
+.hbd-add { display: flex; gap: 8px; }
+.hbd-add .input { flex: 1; height: 40px; }
+.hbp .hbp-card.why p { font-size: 13px; }
+@media (max-width: 1000px) { .hbd-main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .hb-dgrid { grid-template-columns: minmax(0, 1fr); }
+  .hb-depts .hb-ct { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .hb-dsub { text-align: left; }
+  .hbd-read { order: 2; }
+  .hbd-grid { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .hbd-kv > span:last-child { margin-bottom: 10px; }
+  .hbd-doc { padding: 16px; }
+}
+
 @media (max-width: 760px) {
   .hbp .hbp-live { order: 2; margin-left: auto; padding: 5px 10px; font-size: 12px; }
   .hbp .hb-sh .hb-hl { flex: 1 1 100%; }

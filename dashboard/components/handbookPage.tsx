@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CHAPTERS, chapterLink, chapterState, preview, waitingRows, type BrandRow, type CardState, type Kept, type SectionId } from "@/core/handbook-rules";
+import { CHAPTERS, chapterLink, chapterState, deptHref, deptTileLine, preview, waitingRows, type BrandRow, type CardState, type Kept, type SectionId } from "@/core/handbook-rules";
 import { productsLine } from "@/core/product-facts-rules";
 import { ActionButton } from "@/dashboard/components/client";
 import { keepBrand } from "@/dashboard/brandActions";
@@ -10,7 +10,7 @@ import { keepBrand } from "@/dashboard/brandActions";
 
 const SEG: Record<CardState, string> = { kept: "k", draft: "d", new: "", locked: "" };
 
-export function HandbookView({ kept, drafts, owner, products }: { kept: Kept; drafts: Partial<Record<SectionId, BrandRow>>; owner: boolean; products: { productCollections: readonly string[]; productFields: readonly string[]; offerTerms: string | null } }) {
+export function HandbookView({ kept, drafts, owner, products, depts }: { kept: Kept; drafts: Partial<Record<SectionId, BrandRow>>; owner: boolean; depts: { id: string; name: string; kept: boolean; rules: number }[]; products: { productCollections: readonly string[]; productFields: readonly string[]; offerTerms: string | null } }) {
   const waiting = waitingRows(drafts);
   const n = waiting.length;
   return (
@@ -30,11 +30,18 @@ export function HandbookView({ kept, drafts, owner, products }: { kept: Kept; dr
 
       <div className="hb-grid">
         {CHAPTERS.map((c) => {
+          if (c.id === "departments") return (
+            <div key={c.id} className="hb-card wide hb-depts">
+              <span className="hb-ct"><b>{c.title}</b><span className="hb-dsub">{c.sub}</span></span>
+              {depts.length
+                ? <span className="hb-dgrid">{depts.map((d) => <Link key={d.id} href={deptHref(d.id)} className="hb-dt"><b>{d.name}</b><span>{deptTileLine(d.kept, d.rules)}</span></Link>)}</span>
+                : <span className="hb-cl">No departments yet. Add one on the org chart, and its page shows up here.</span>}
+            </div>
+          );
           const st = chapterState(c, kept, drafts, products.productCollections.length);
           const href = chapterLink(c.id);
           const line = c.id === "about" ? preview("about", kept.about) || c.sub : c.id === "voice" ? [kept.story?.line ? `“${String(kept.story.line)}”` : "", c.sub].filter(Boolean).join(" ") : c.id === "products" ? productsLine(products) : c.sub;
-          const foot = c.soon ? "One page per department"
-            : c.id === "products" ? "Read live from Shopify on every run"
+          const foot = c.id === "products" ? "Read live from Shopify on every run"
             : c.id === "about" ? (kept.about ? `${Object.keys(kept.about).length} of 4 fields` : "A short interview or form")
             : c.id === "voice" ? "Why, who, story, sound, topics, look" : null;
           const body = (
@@ -46,7 +53,7 @@ export function HandbookView({ kept, drafts, owner, products }: { kept: Kept; dr
                 : foot && <span className="hb-cf">{foot}</span>}
             </>
           );
-          const cls = `hb-card${c.id === "departments" ? " wide" : ""}${st.drafts ? " hot" : ""}${c.soon ? " soon" : ""}`;
+          const cls = `hb-card${st.drafts ? " hot" : ""}${c.soon ? " soon" : ""}`;
           return href ? <Link key={c.id} href={href} className={cls}>{body}</Link> : <div key={c.id} className={cls}>{body}</div>;
         })}
       </div>

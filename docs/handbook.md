@@ -93,8 +93,8 @@ builds on is kept (`opensFor`).
 
 - **Handbook** (`/handbook`, `app/(room)/handbook/page.tsx`, in the sidebar under Company): "N edits wait for you",
   the chapter cards (About us, Products and prices, Policies with one bar segment per section, Voice, Departments;
-  Products and prices shows what is chosen and "Live from Shopify" once a collection is; Departments says "Coming
-  soon" until its slice), and Waiting for you: every waiting
+  Products and prices shows what is chosen and "Live from Shopify" once a collection is; Departments shows a tile per
+  department, "Kept · 3 rules", each opening its page), and Waiting for you: every waiting
   draft (`waitingRows`) with Look and Keep (owner only). On a phone the cards stack and the waiting button lists them.
 - **A chapter** (`/handbook/chapter/policies`, `/handbook/chapter/voice`, `dashboard/components/handbookChapter.tsx`):
   "N of M sections kept", a bar, one button to the next step (`nextUp`), and the chapter's sections as cards
@@ -102,6 +102,15 @@ builds on is kept (`opensFor`).
 - **Products and prices** (`/handbook/chapter/products`, `dashboard/components/handbookProducts.tsx`, slice 2): the
   collections, product fields and offer terms agents may use (moved from Settings), and how an agent sees one product,
   live from Shopify. No sections, no drafts, never in the card (`docs/product-facts.md`).
+- **A department's page** (`/handbook/dept/<id>`, `dashboard/components/handbookDept.tsx`, slice 3): How we work
+  (What we're for, What we watch, How work moves, Rules of thumb; `DEPT_FIELDS`), saved in the owner's words and kept
+  as saved (`saveHowWeWork`, owner only, audited `handbook_dept_page`, checked by `checkDeptPage`: caps, no links), and
+  the rules this team follows (department rules in `agent_memory`, added and forgotten with `orgAddDeptRule` /
+  `orgForgetDeptRule`; department Settings now links here for rules). Stored as a `handbook_sections` row with section
+  `dept` and the department's id (migration `20270126090000_handbook_departments.sql`); the general chapters never read
+  those rows. Reach follows the chart (`deptLinesFor`): agents seated in the department, its head included, get its page
+  in their card (its own 600-character share); the chief of staff gets one line per department, what it is for; no
+  other agent sees it.
 - **A section** (`/handbook/<id>`, `app/(room)/handbook/[section]/page.tsx`): a back button and the title; on the left a
   waiting draft's banner (who wrote it, its run, Discard and Keep this version, owner only) over the section's fields
   (`fieldRows`: a changed field shows the kept text struck through and the new text marked); on the right What every

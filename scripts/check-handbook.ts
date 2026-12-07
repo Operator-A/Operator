@@ -16,6 +16,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
+import * as H from "../core/handbook-rules";
 import {
   ABOUT, CARD_BUDGET, CHAPTERS, HANDBOOK_HREF, POLICY_IDS, VOICE_IDS, capsNote, chapterHref, chapterLink, chapterState, fieldRows, isVoiceId, sectionOf, sectionsIn, waitingRows,
   CARD_MAX, FACTS_LINE, FIRE_LINE, SECTIONS, SECTION_IDS, handbookCard, brandCards, handbookEditHref, handbookHref, cardLinesFor, changedFields, checkSection, pasteTemplate, sectionPrompt,
@@ -174,7 +175,7 @@ assert.match(mig, /enable row level security/);
 assert.match(mig, /create policy org_rows on brand_sections/);
 assert.match(mig, /where state = 'kept'/, "one kept version per section");
 const runner = read("core/runner.ts");
-assert.match(runner, /loadHandbookCard\(\)\.catch\(\(\) => ""\)/, "a missing table or org never stops a run");
+assert.match(runner, /loadHandbookCard\(opts\.agentId\)\.catch\(\(\) => ""\)/, "a missing table or org never stops a run");
 assert.ok(runner.indexOf("businessLines(biz)") < runner.indexOf("...(handbook ?") && runner.indexOf("...(handbook ?") < runner.indexOf("Your job, from"), "the card sits right after About the business");
 const brandStore = read("core/handbook.ts");
 assert.match(brandStore, /\.eq\("state", "kept"\)/, "the card reads kept rows only");
@@ -506,7 +507,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
 
   // the card: About us, then Policies, then Voice, each held to its share, so a long voice can't push a policy out
   assert.equal(CARD_MAX, 4000);
-  assert.deepEqual(CARD_BUDGET, { about: 600, policies: 1000, voice: 1800 });
+  assert.deepEqual(CARD_BUDGET, { about: 600, policies: 1000, voice: 1800, department: 600 });
   const rk = (checkSection("returns", returns) as { fields: Record<string, unknown> }).fields;
   const ak = (checkSection("about", about) as { fields: Record<string, unknown> }).fields;
   const c1 = handbookCard({ about: ak, returns: rk });
@@ -588,6 +589,56 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.match(read("app/(room)/layout.tsx"), /href: "\/handbook", match: \["\/handbook", "\/handbook\/\*"\], icon: "book-open", label: "Handbook"/, "the Handbook is in the menu");
   assert.match(read("core/setup-rules.ts"), /brand: "Your handbook"/, "setup's step is Your handbook");
   for (const f of ["core/gateway/index.ts", "integrations/mcp.ts"]) assert.doesNotMatch(read(f), /core\/handbook/, `${f} never reads the handbook`);
+}
+
+// ---- Slice 3: department pages
+{
+  const ok = H.checkDeptPage({ purpose: "  Bring back past buyers. ", watch: "Repeat rate", extra: "dropped" });
+  assert.ok("fields" in ok && ok.fields.purpose === "Bring back past buyers." && !("extra" in ok.fields), "checked like a section: squeezed, unknown keys dropped");
+  assert.match((H.checkDeptPage({ watch: "x" }) as { problem: string }).problem, /missing/, "What we're for is required");
+  assert.match((H.checkDeptPage({ purpose: "x".repeat(201) }) as { problem: string }).problem, /at most 200/);
+  assert.match((H.checkDeptPage({ purpose: "See https://x.com" }) as { problem: string }).problem, /links/);
+  assert.match((H.checkDeptPage({ purpose: "Ok", flow: "www.example.com" }) as { problem: string }).problem, /links/);
+  assert.equal(H.deptHref("sales"), "/handbook/dept/sales");
+  assert.deepEqual(H.deptCardLines("Marketing", { purpose: "Bring buyers back.", thumbs: "One email a week." }), ["How the Marketing department works:", "- What we’re for: Bring buyers back.", "- Rules of thumb: One email a week."]);
+  assert.deepEqual(H.deptCardLines("X", null), []);
+  assert.deepEqual(H.deptLinesFor(null, false, [{ id: "a", name: "A", fields: { purpose: "p" } }]), [], "no seat, no lines");
+  // the card: the department's share is its own, so a long page can't push a policy out, and with none the card is as before
+  const keptAll = { shipping: { speed: "2 days" } } as never;
+  assert.equal(H.handbookCard(keptAll, []), H.handbookCard(keptAll));
+  const long = H.deptCardLines("Ops", { purpose: "p".repeat(200), watch: "w".repeat(200), flow: "f".repeat(400), thumbs: "t".repeat(400) });
+  const withDept = H.handbookCard(keptAll, long);
+  assert.ok(withDept.includes("2 days") && withDept.includes("How the Ops department works:"));
+  assert.ok(withDept.length - H.handbookCard(keptAll).length <= H.CARD_BUDGET.department + 10, "the department share stays inside its 600");
+  assert.equal(H.handbookCard({}, H.deptCardLines("Ops", { purpose: "x" })).startsWith(H.FACTS_LINE), true, "a department page alone still opens with the facts line");
+  assert.equal(H.readByLine("Sloane", 3), "Read by Sloane (head) and 3 agents");
+  assert.equal(H.readByLine(null, 1), "Read by 1 agent");
+  assert.equal(H.readByLine(null, 0), "No agents here yet");
+  assert.equal(H.deptTileLine(true, 3), "Kept · 3 rules");
+  assert.equal(H.deptTileLine(false, 1), "Not written · 1 rule");
+  assert.ok(!H.CHAPTERS.find((c) => c.id === "departments")!.soon, "Departments is live");
+
+  const m3 = read("supabase/migrations/20270126090000_handbook_departments.sql");
+  assert.match(m3, /alter column department_id type text/, "department ids are text, like departments.id");
+  assert.match(m3, /'care', 'dept'/, "'dept' is a section the store accepts");
+  assert.match(m3, /\(section = 'dept'\) = \(department_id is not null\)/, "a department row always names its department, and only it does");
+  assert.match(m3, /unique index handbook_sections_one_kept on handbook_sections \(org_id, section, coalesce\(department_id, ''\)\) where state = 'kept'/, "one kept page per department");
+  const store = read("core/handbook.ts");
+  assert.match(store, /loadHandbookRows[\s\S]{0,200}\.is\("department_id", null\)/, "the general chapters never read department rows");
+  assert.match(store, /export async function saveDeptPage[\s\S]*checkDeptPage\(raw\)[\s\S]*forgetHandbook\(\)/, "a page is checked, and the cached card dropped once saved");
+  assert.match(store, /deptLinesFor\(seat\?\.departmentId \?\? null, company, pages\)/, "the card picks lines by the agent's seat");
+  assert.match(read("core/runner.ts"), /loadHandbookCard\(opts\.agentId\)/, "each run's card is for its agent");
+  assert.match(read("core/claude-agents.ts"), /loadHandbookCard\(agentId\)/, "and each routine fire's");
+  const acts3 = read("dashboard/handbookDeptActions.ts");
+  assert.match(acts3, /export async function saveHowWeWork[\s\S]{0,120}asRole\("owner"\)[\s\S]*audit\(me, "handbook_dept_page"/, "How we work is the owner's, audited");
+  assert.doesNotMatch(read("dashboard/components/handbookDeptForms.tsx"), /router\.refresh\(\)\s*;|useRouter\(/);
+  const dsp = read("dashboard/components/deptSettingsPage.tsx");
+  assert.match(dsp, /href=\{deptHref\(d\.id\)\}/, "department Settings links to the Handbook page for rules");
+  assert.doesNotMatch(dsp, /addRule|forgetRule|dsp-rule/, "and no longer edits them itself");
+  assert.match(read("dashboard/components/handbookDept.tsx"), /orgAddDeptRule\.bind\(null, id\)[\s\S]*forget=\{orgForgetDeptRule\}/, "rules are added and forgotten through the owner-only rule actions");
+  const hbPage = read("app/(room)/handbook/page.tsx");
+  assert.match(hbPage, /Promise\.all\(\[requireSession\(\), loadHandbookRows\(\), settings\(\)[^\n]*loadOrg\(\)[^\n]*loadDeptPages\(\)[^\n]*departmentRuleCounts\(\)\]\)/, "the Handbook page still reads in one round");
+  assert.match(read("app/(room)/handbook/dept/[id]/page.tsx"), /Promise\.all\(\[requireSession\(\), loadOrg\(\), departmentRules\(\[dept\]\), loadDeptPages\(\)\]\)/, "a department page reads in one round, then names");
 }
 
 console.log("check:handbook ok");

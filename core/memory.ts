@@ -391,6 +391,15 @@ export async function departmentRules(deptIds: string[]): Promise<MemoryRow[]> {
   return error ? [] : (data ?? []) as MemoryRow[];
 }
 
+/** How many kept rules each department has, by department id (the Handbook page's department tiles). Empty when unread. */
+export async function departmentRuleCounts(): Promise<Record<string, number>> {
+  const { data, error } = await db().from("agent_memory").select("department_id").eq("grp", "department").eq("state", "kept").limit(1000);
+  if (error) return {};
+  const out: Record<string, number> = {};
+  for (const r of (data ?? []) as { department_id: string | null }[]) if (r.department_id) out[r.department_id] = (out[r.department_id] ?? 0) + 1;
+  return out;
+}
+
 export async function addDepartmentRule(deptId: string, raw: string, sourceTag?: string): Promise<string> {
   if (!/^[a-z][a-z0-9_]{1,39}$/.test(deptId)) throw new Error("Unknown department.");
   const text = raw.replace(/\s+/g, " ").trim();

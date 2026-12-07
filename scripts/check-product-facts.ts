@@ -104,7 +104,7 @@ assert.equal(chapterState(prod, {}, {}, 2).chip.cls, "live");
 const hbRules = readFileSync("core/handbook-rules.ts", "utf8");
 assert.ok(!/product-facts|product_facts|callMcpTool/.test(hbRules), "handbook rules never read product facts");
 assert.equal(handbookCard({}), "", "the card is built only from kept sections: nothing kept, no card");
-assert.match(hbRules, /export function handbookCard\(kept: Kept\): string/, "the card takes kept sections only, never settings or Shopify");
+assert.match(hbRules, /export function handbookCard\(kept: Kept, department: readonly string\[\] = \[\]\): string/, "the card takes kept sections only (and kept department page lines), never settings or Shopify");
 
 // the collections query: one fixed read, names and counts only
 const cq = CORE_SHOPIFY.find((x) => x.tool === "shopify_collections")!;

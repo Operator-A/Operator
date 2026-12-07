@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { agentIdFor } from "../core/pack-install-rules";
 import { memoryReach, ownFilter, sharedIds, sharedLabel, type Reach } from "../core/memory-rules";
 import { memoryBlock, type MemoryRow, type SharedLine } from "../core/memory";
-import type { Department, Org, Seat } from "../core/org-rules";
+import { companySeat, seatOf, type Department, type Org, type Seat } from "../core/org-rules";
+import { deptLinesFor } from "../core/handbook-rules";
 
 const dept = (id: string, name: string): Department => ({ id, name, sort: 0, monthlyBudgetUsd: null, maxEmailsPerDay: null, leadChecksDrafts: false });
 let n = 0;
@@ -98,5 +99,22 @@ assert.match(mem, /memoryReach\(o, agentId, live\)/);
 assert.match(mem, /other agents' working memory comes last and is the first thing left out/);
 assert.match(mem, /\.eq\("grp", "working"\)\.eq\("state", "kept"\)\.in\("agent_id", ids\)/, "only working memory is shared, never another agent's standing orders or notes");
 assert.doesNotMatch(readFileSync("dashboard/builder.ts", "utf8"), /grp\.eq\.crew\$\{/, "the builder uses ownFilter");
+
+// ---- Department pages (handbook slice 3) follow the same reach: an agent seated in a department (its head included)
+// reads its own department's page, the chief of staff reads one line per department, and another department's page
+// never reaches an agent seated elsewhere
+const pages = [
+  { id: "finance", name: "Finance", fields: { purpose: "Keep the books tidy.", thumbs: "FIN-SECRET" } },
+  { id: "sales", name: "Sales", fields: { purpose: "Find shops to sell to.", thumbs: "SALES-SECRET" } },
+  { id: "coffee", name: "Coffee", fields: null },
+];
+const linesOf = (a: string) => { const s2 = seatOf(org, a); return deptLinesFor(s2?.departmentId ?? null, !!s2 && companySeat(org)?.id === s2.id, pages).join("\n"); };
+for (const a of ["morgan", "quinn", "pat", "lee"]) { assert.match(linesOf(a), /FIN-SECRET/, `${a} reads Finance's page`); assert.doesNotMatch(linesOf(a), /SALES-SECRET|Find shops/, `${a} never reads Sales's page`); }
+for (const a of ["rico", "rowan"]) { assert.match(linesOf(a), /SALES-SECRET/); assert.doesNotMatch(linesOf(a), /FIN-SECRET|Keep the books/); }
+assert.equal(linesOf("blair"), "", "a department with no page gives its agents no lines");
+assert.equal(linesOf("kit"), "", "an agent off the chart reads no department page");
+const cosLines = linesOf("avery");
+assert.match(cosLines, /Finance: Keep the books tidy\.[\s\S]*Sales: Find shops to sell to\./, "the chief of staff reads what each department is for");
+assert.doesNotMatch(cosLines, /SECRET/, "but not their pages in full");
 
 console.log("check:memory-reach ok");
