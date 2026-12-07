@@ -183,7 +183,7 @@ for (const f of ["installDeptPack", "installSeatPack"]) {
 }
 ok(!/router\.refresh/.test(acts), "no refresh after the action");
 ok(/add column if not exists pack text/.test(read("supabase/migrations/20270115090000_agent_pack.sql")), "agents say which pack they came from");
-ok(/table === "agents" && \/pack\//.test(inst), "before that migration, installs leave it out");
+ok(/NEWER_AGENT_COLS = \["pack", "score"\]/.test(inst) && /error && table === "agents"/.test(inst), "before that migration, installs leave it out");
 
 // ---- the sheets say what a pack adds and reads, worked out in code from the pack and what's connected
 {

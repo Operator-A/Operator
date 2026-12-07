@@ -408,6 +408,10 @@ const run = async () => {
     const srv = read("core/operator-mcp.ts");
     const lines = srv.slice(srv.indexOf("async function scoreLines"), srv.indexOf("const deptOf ="));
     assert.match(lines, /scoreRows\(rows\.map\(\(r\) => r\.id\), roster/, "the line comes from the Scoreboard card's own rows and code");
+    assert.match(srv, /scoreLines\(rows\.filter\(\(r\) => inDept\(r\.id\)\), org\),\n  \]\);/, "list_agents reads lines in its one round, for only the agents it lists");
+    // the rows' reader writes nothing and starts nothing
+    const board = read("core/scoreboard.ts");
+    for (const w of [".insert(", ".update(", ".upsert(", ".delete(", "enqueue", "withRun", "setEnabled", "callWriteTool"]) assert.ok(!board.includes(w), `core/scoreboard.ts never uses ${w}`);
     assert.match(lines, /catch \{\n    return null;/, "a line that can't be read never fails the list");
     assert.doesNotMatch(lines, /\.(insert|update|upsert|delete)\(/, "reading the line writes nothing");
     const list = srv.slice(srv.indexOf("async function listAgents"), srv.indexOf("const specView"));
@@ -419,12 +423,14 @@ const run = async () => {
     assert.match(TOOL_BY_NAME.list_agents.description, /scoreboard line .*read only/);
     assert.match(TOOL_BY_NAME.get_agent.description, /scoreboard line \(read only\)/);
     // no tool writes agents.score, names a number in its inputs or sets one
-    assert.doesNotMatch(srv, /score:\s*[^,}]*\}?\s*\)?\s*\.(update|upsert|insert)|from\("agents"\)\.update\(\{[^}]*score/, "no MCP path writes a number");
+    // no MCP path writes a number: no write call here names score, and only the agent page's action and pack installs do
+    assert.doesNotMatch(srv, /\.(update|upsert|insert)\([^;]*\bscore\b/, "no MCP path writes a number");
+    for (const f of ["core/agent-spec.ts", "core/proposals.ts", "core/claude-agents.ts", "core/chain-drafts.ts"]) assert.doesNotMatch(read(f), /\.(update|upsert|insert)\([^;]*\bscore\b/, `${f} (called by MCP tools) writes no number`);
     for (const t of OP_TOOLS) {
       assert.doesNotMatch(t.name, /score|number|scoreboard/, `${t.name}: no tool is about setting a number`);
       const props = Object.keys((t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {});
       // (propose's target and finish_run's numbers are a proposal's and a run's own, never the agent's number)
-      assert.ok(!props.some((p) => /score/.test(p)), `${t.name}: no input picks or changes a number`);
+      assert.ok(!props.some((p) => /score|^number$|scoreboard/.test(p)), `${t.name}: no input picks or changes a number`);
     }
     const ans = answerText({ scoreboard: { number: "3 orders waiting", note: "key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789" } }, null);
     assert.doesNotMatch(ans, /sk-ant-api03-abcdefghij/, "the line goes out scrubbed like every answer");

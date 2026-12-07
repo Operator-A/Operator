@@ -55,10 +55,10 @@ export function packIdFor(name: string, taken: ReadonlySet<string>): string {
   return `pack-${Date.now().toString(36)}`.slice(0, 31);
 }
 
-/** An agent's spec made fit for a file: only tools from code, nothing that names this business's pages or agents. */
 /** The pack's `number` for an agent: only a run number (a goal's id belongs to this business alone). */
 const numberOf = (a: LiveAgentRow) => { const n = toPackNumber(a.score); return n ? { number: n } : {}; };
 
+/** An agent's spec made fit for a file: only tools from code, nothing that names this business's pages or agents. */
 function cleanSpec(a: LiveAgentRow, keepId: string) {
   const { spec } = readSpec(a.spec, a.id);
   const custom = spec.tools.filter(isAddedToolId);

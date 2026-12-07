@@ -60,6 +60,10 @@
     {
       "tool": "shopify_recent_orders",
       "input": {}
+    },
+    {
+      "tool": "weekly_numbers",
+      "input": {}
     }
   ],
   "starts": {

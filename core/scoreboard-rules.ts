@@ -21,7 +21,7 @@ export type Score =
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const tidy = (x: unknown) => String(x ?? "").replace(/\s+/g, " ").trim();
-const okLabel = (l: string) => !!l && l.length <= MAX_SCORE_LABEL && !/https?:|www\.|[<>]/i.test(l);
+const okLabel = (l: string) => !!l && l.length <= MAX_SCORE_LABEL && !/https?:|www\.|\/\/|\]\(|[<>]/i.test(l);
 
 /** A saved score as the page uses it, or null when there is none or it doesn't hold its shape. */
 export function readScore(raw: unknown): Score | null {
@@ -30,9 +30,11 @@ export function readScore(raw: unknown): Score | null {
   if (!okLabel(label)) return null;
   if (raw.source === "goal") return typeof raw.goalId === "string" && UUID.test(raw.goalId) ? { source: "goal", goalId: raw.goalId, label } : null;
   if (raw.source !== "run" || typeof raw.key !== "string" || !KEY.test(raw.key) || BOOKKEEPING.has(raw.key)) return null;
-  const unit = (METRIC_UNITS as readonly string[]).includes(String(raw.unit)) ? (raw.unit as MetricUnit) : "count";
+  let unit = (METRIC_UNITS as readonly string[]).includes(String(raw.unit)) ? (raw.unit as MetricUnit) : "count";
   const better: Better = raw.better === "up" ? "up" : "down";
-  const t = raw.target == null ? null : Number(raw.target);
+  let t = raw.target == null ? null : Number(raw.target);
+  // saved before slice 3 read _pct keys as shares: they are already percents, so read them as plain numbers
+  if (unit === "pct" && /(^|_)(pct|percent)$/.test(raw.key)) { unit = "rate"; if (t != null) t = t * 100; }
   return { source: "run", key: raw.key, label, unit, better, target: t != null && Number.isFinite(t) && Math.abs(t) <= MAX_TARGET ? t : null };
 }
 
@@ -61,8 +63,8 @@ export function packNumber(raw: unknown): { score: Score | null; problems: strin
   const t = raw.target == null ? null : raw.target;
   if (t != null && (typeof t !== "number" || !Number.isFinite(t) || Math.abs(t) > MAX_TARGET)) problems.push("number.target must be a number, or left out");
   if (problems.length) return { score: null, problems };
-  const unit = raw.unit != null ? (raw.unit as MetricUnit) : unitOfKey(key);
-  return { score: { source: "run", key, label, unit, better: raw.better as Better, target: t as number | null }, problems: [] };
+  // the score is built by the same reader the page uses, so what installs reads back as itself
+  return { score: readScore({ source: "run", key, label, unit: raw.unit ?? unitOfKey(key), better: raw.better, target: t }), problems: [] };
 }
 
 /** The number an export writes into a pack: a run number as saved; a goal number or none writes nothing. */
@@ -369,6 +371,8 @@ export interface ScoreRow {
   /** "Orders clerk · Orders and stock", or "· runs in Claude". */
   job: string;
   onDuty: boolean;
+  /** It runs in Claude: its number is what the session reported. */
+  claude: boolean;
   light: Light | null;
   /** "9", or null when it has no number yet or nothing was counted in 30 days. */
   value: string | null;
@@ -400,24 +404,26 @@ export const lowerFirst = (s: string) => (s.length > 1 && s[1] === s[1].toLowerC
 
 /** A Scoreboard row from rows already read, with the same views (and words) as the agent page's tiles. */
 /** One agent's scoreboard line as OPERATOR's MCP returns it (list_agents, get_agent; slice 3): the row's own words, read only. */
-export interface ScoreLine { number: string; light: "on track" | "close" | "behind" | null; how: string; cost_this_month: string; approvals: string; results: string }
+export interface ScoreLine { number: string; light: "on track" | "close" | "behind" | null; how: string; counted_from: string; cost_this_month: string; approvals: string; results: string }
 const LIGHT_MCP = { green: "on track", amber: "close", red: "behind" } as const;
 export function scoreLine(r: ScoreRow): ScoreLine {
   return {
     number: r.value != null ? `${r.value} ${r.what}` : r.what,
     light: r.light ? LIGHT_MCP[r.light] : null,
     how: r.sub,
+    // an agent that runs in Claude: its numbers are what its session reported with finish_run, not counted by OPERATOR
+    counted_from: r.claude ? "what its Claude session reported" : "its runs' tool results, counted in code",
     cost_this_month: `${r.cost} (${r.costSub})`,
     approvals: `${r.appr} (${r.apprSub})`,
     results: `${r.res} (${r.resSub})`,
   };
 }
 /** What list_agents and get_agent say beside the line: only a person picks the number, in OPERATOR. */
-export const SCORE_NOTE = "The scoreboard is worked out in code from saved runs. Only a person picks or changes an agent's number, on its page in OPERATOR; no tool can, and the number never changes what an agent may do.";
+export const SCORE_NOTE = "The scoreboard is worked out in code from saved runs (counted_from says where an agent's number came from). Only a person picks or changes an agent's number, on its page in OPERATOR; no tool can, and the number never changes what an agent may do.";
 
 export function boardRow(x: BoardInput): ScoreRow {
   const base = {
-    id: x.id, name: x.name, initial: (x.name.trim()[0] ?? "?").toUpperCase(), hue: x.hue, onDuty: x.onDuty,
+    id: x.id, name: x.name, initial: (x.name.trim()[0] ?? "?").toUpperCase(), hue: x.hue, onDuty: x.onDuty, claude: x.claude,
     job: [x.role, x.claude ? "runs in Claude" : x.dept].filter(Boolean).join(" · "),
   };
   let n: NumberView | null = null;

@@ -294,10 +294,16 @@ assert.ok(ov.indexOf("<Needs d={d} />") < ov.indexOf("{board}") && ov.indexOf("{
 
 // ---- slice 3: a pack's number, an export's number, and OPERATOR's MCP line
 {
-  const line = scoreLine({ id: "a", name: "Ada", initial: "A", hue: "#000", job: "Orders clerk", onDuty: true, light: "red", value: "9", what: "orders waiting to ship", sub: "Behind · target 5 or fewer", cost: "$0.42", costSub: "$0.03 a run", appr: "4 of 5 as-is", apprSub: "1 edited", res: "12 runs", resSub: "All finished" });
-  assert.deepEqual(line, { number: "9 orders waiting to ship", light: "behind", how: "Behind · target 5 or fewer", cost_this_month: "$0.42 ($0.03 a run)", approvals: "4 of 5 as-is (1 edited)", results: "12 runs (All finished)" });
+  const line = scoreLine({ id: "a", name: "Ada", initial: "A", hue: "#000", job: "Orders clerk", onDuty: true, claude: false, light: "red", value: "9", what: "orders waiting to ship", sub: "Behind · target 5 or fewer", cost: "$0.42", costSub: "$0.03 a run", appr: "4 of 5 as-is", apprSub: "1 edited", res: "12 runs", resSub: "All finished" });
+  assert.deepEqual(line, { number: "9 orders waiting to ship", light: "behind", how: "Behind · target 5 or fewer", counted_from: "its runs' tool results, counted in code", cost_this_month: "$0.42 ($0.03 a run)", approvals: "4 of 5 as-is (1 edited)", results: "12 runs (All finished)" });
   assert.equal(scoreLine({ ...({} as ScoreRow), value: null, what: "No number yet", light: null, sub: "Not picked yet", cost: "$0", costSub: "No runs yet", appr: "No approvals", apprSub: "Reads only", res: "0", resSub: "" }).number, "No number yet");
   assert.match(SCORE_NOTE, /Only a person picks or changes an agent's number/);
+  // an agent that runs in Claude: its number is the session's own report, and the line says so
+  assert.equal(scoreLine({ ...({} as ScoreRow), claude: true, value: "0", what: "orders waiting", light: "green" }).counted_from, "what its Claude session reported");
+  // saved under slice 1's old reading (a _pct key as a share): read back as the percent it is
+  assert.deepEqual(readScore({ source: "run", key: "open_rate_pct", label: "Open rate", unit: "pct", better: "up", target: 0.4 }), { source: "run", key: "open_rate_pct", label: "Open rate", unit: "rate", better: "up", target: 40 });
+  // labels hold no link of any kind
+  for (const bad of ["see //evil.example", "[Open](x)", "<b>x</b>", "www.x.example"]) assert.ok(packNumber({ key: "to_ship", label: bad, better: "down" }).problems.length, `refused: ${bad}`);
   assert.match(SCORE_NOTE, /never changes what an agent may do/);
   assert.equal(toPackNumber({ source: "run", key: "to_ship", label: "Orders waiting", unit: "count", better: "down", target: null })?.target, undefined, "no target, none written");
   assert.equal(toPackNumber({ source: "run", key: "finished", label: "Done", unit: "count", better: "up", target: null }), undefined, "a bookkeeping key never leaves");

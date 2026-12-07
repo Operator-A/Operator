@@ -58,6 +58,10 @@
     {
       "tool": "shopify_orders_to_ship",
       "input": {}
+    },
+    {
+      "tool": "shopify_open_orders",
+      "input": {}
     }
   ],
   "starts": {

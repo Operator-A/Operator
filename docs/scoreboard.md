@@ -64,7 +64,7 @@ Tests: `check:scoreboard` (row words, order, a row per on-duty agent, wiring), `
 ## Slice 3: numbers in packs, export, and OPERATOR's MCP
 
 - **A pack's number.** An agent in a pack may carry `number`: `key` (a metric its runs write, never OPERATOR's own
-  bookkeeping keys), `label` (at most 40 characters, no links), `better` (`up` or `down`), and optional `unit`
+  bookkeeping keys), `label` (at most 40 characters, no links of any kind), `better` (`up` or `down`), and optional `unit`
   (`count`, `usd`, `pct` or `rate`; from the key when left out) and `target` (in the units its runs write).
   `packNumber` (`core/scoreboard-rules.ts`) checks it inside `crewProblems` and `agentPackProblems`, so built-in,
   uploaded and community packs are held to it alike, and a bad one is refused with a plain reason. A goal is never in
@@ -75,14 +75,19 @@ Tests: `check:scoreboard` (row words, order, a row per on-duty agent, wiring), `
   scoreboard migration the install retries without `score`.
 - **Export writes it.** Export as a pack writes the agent's run number into the file (`toPackNumber`); a goal number,
   or none, writes nothing.
-- **Every built-in pack has numbers** (one per agent, from what its own tools count, such as orders waiting to ship,
-  months of runway or new leads); the community packs get theirs in a pull request on Operator-A/packs.
+- **The built-in packs have numbers** (one per agent, from what its own playbook's tools count, such as orders waiting
+  to ship, months of runway or new leads; the orders clerk and repeat-buyer lead got the playbook step that counts it).
+  The ad watcher has none: its playbook can't pick an ad account, so a number would never fill once it is approved.
+  The community packs get theirs in a pull request on Operator-A/packs.
 - **OPERATOR's MCP.** `list_agents` and `get_agent` return each agent's `scoreboard` line: its number with its light,
   cost this month, approvals and results, the Scoreboard card's own rows and words (`core/scoreboard.ts`,
-  `scoreLine`), read in one round, scrubbed like every answer, and "can't be read right now" when it can't. No tool
+  `scoreLine`), read in the same round as the rest of the answer and only for the agents it lists, scrubbed like every
+  answer, and "can't be read right now" when it can't. `counted_from` says where the number came from: its runs' tool
+  results counted in code, or, for an agent that runs in Claude, what its session reported. No tool
   can pick, set or change a number (the answer says so, `SCORE_NOTE`), and a number never changes what an agent may do.
 - A key ending in `_pct` is already a percent in OPERATOR (`open_rate_pct` is 43.48), so it reads as a plain number;
-  a share, repeat rate or margin is a fraction and reads as a percent (`unitOfKey`).
+  a share, repeat rate or margin is a fraction and reads as a percent (`unitOfKey`). A number saved before this under
+  the old reading is read back the new way (`readScore`).
 
 Tests: `check:packs` (every built-in agent's number, install sets it, a bad one is refused, export writes a run number
 and never a goal's), `check:scoreboard` (`packNumber`, `toPackNumber`, `scoreLine`, `unitOfKey`),
