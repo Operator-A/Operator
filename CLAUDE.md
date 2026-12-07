@@ -192,7 +192,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
 - Handbook (`docs/handbook.md`; the brand book is its Voice chapter): only kept sections reach agents (the handbook card
   in every run, the `handbook` tool, `get_handbook`); every draft waits for the owner's Keep. Its interview is runs of the
   company seat agent through `withRun`, at most $0.25 a message, whose only tools save a draft; an agent an owner gives
-  `brand_draft` stages a draft and never keeps one. It guides voice, audience and how the business works, is never a
+  `handbook_draft` stages a draft (never of Products, and a department page only for its own seat) and never keeps one. It guides voice, audience and how the business works, is never a
   source of product facts (the card says so), and a policy in it never changes a cap or what an agent may do; the gateway
   and integrations never read it (lint).
 - Every run goes through `withRun` so it is logged in `agent_runs` and respects

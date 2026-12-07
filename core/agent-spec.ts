@@ -61,6 +61,8 @@ export const modelReady = (id: string, keys: ModelKeys) => {
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const NOTION_ID = /^[0-9a-f]{32}$/;
 const AGENT_ID = /^[a-z0-9_]{1,60}$/;
+/** Tool ids renamed since a spec may have been saved, old to new. */
+export const RENAMED_TOOLS: Readonly<Record<string, string>> = { brand_book: "handbook", brand_draft: "handbook_draft" };
 
 /**
  * A stored or drafted spec, checked against what code offers. Anything it asks for that code
@@ -78,8 +80,9 @@ export function readSpec(raw: unknown, agentId?: string): { spec: AgentSpec; pro
   const effort = (EFFORTS as readonly string[]).includes(r.effort as string) ? (r.effort as Effort) : "low";
   const tools: string[] = [];
   for (const raw of Array.isArray(r.tools) ? r.tools : []) {
-    // handbook slice 1: the brand_book tool is now the handbook tool; a spec saved before the rename keeps it
-    const id: unknown = raw === "brand_book" ? "handbook" : raw;
+    // the handbook's renamed tools: brand_book is handbook (slice 1), brand_draft is handbook_draft (slice 4); a spec
+    // saved before a rename (or a pack written before it) keeps the tool under its new id
+    const id: unknown = RENAMED_TOOLS[raw as string] ?? raw;
     // a turned-on tool on a server the owner added, or an extra one on a hosted server: always a read tool.
     // Whether it is still on, and its server connected and unchanged, is checked right before every run (core/tools/custom.ts).
     if (typeof id === "string" && isAddedToolId(id)) {

@@ -89,7 +89,7 @@ assert.match(readFileSync("dashboard/orgActions.ts", "utf8"), /export async func
 assert.match(view, /<Suspense[\s\S]*<Collections[\s\S]*<Suspense[\s\S]*<Preview/, "the store is read behind Suspense, so the page shows at once");
 assert.match(view, /cache\(/, "one store read shared by the picker and the preview");
 assert.ok(!/router\.refresh\(\)\s*;|useRouter\(/.test(forms), "no router.refresh() after a save");
-assert.ok(!/saveDraft|keepBrand|handbook_sections|draft_handbook|brand_draft/.test(view + forms + readFileSync("core/product-facts.ts", "utf8")), "the chapter takes no drafts");
+assert.ok(!/saveDraft|keepBrand|handbook_sections|draft_handbook|brand_draft|handbook_draft/.test(view + forms + readFileSync("core/product-facts.ts", "utf8")), "the chapter takes no drafts");
 // nothing typed here is a product fact: the only inputs are a field's name and the offer terms
 assert.equal((forms.match(/<input /g) ?? []).length, 1, "one input: a field's namespace.key");
 assert.equal((forms.match(/<textarea /g) ?? []).length, 1, "one textarea: the offer terms");
