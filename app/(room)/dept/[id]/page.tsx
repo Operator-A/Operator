@@ -11,7 +11,7 @@ import { GoalChart, GoalTile, Overview, type OverviewData } from "@/dashboard/co
 import { readingsFor } from "@/core/goal-readings";
 import { goalLine } from "@/core/goal-reading-rules";
 import { chainRows, deptCards, deptChains, inClaude } from "@/dashboard/overview";
-import { dayKey, draftOutcomes, isWork, lastWeek, money, recentFailures, reportView, runsPerDay, spendRows } from "@/dashboard/overview-rules";
+import { dayKey, draftOutcomes, isWork, lastWeek, recentFailures, reportView, runsPerDay } from "@/dashboard/overview-rules";
 import { latestReports } from "@/core/reports";
 import { todayIn } from "@/core/report-rules";
 import { md } from "@/dashboard/format";
@@ -39,6 +39,9 @@ import { seatFits } from "@/core/pack-install-rules";
 import { GoalTiles } from "@/dashboard/components/goalTiles";
 import { approvalsHistoryHref } from "@/dashboard/company-rules";
 import { WidgetGrid } from "@/dashboard/components/widgetGrid";
+import { ScoreboardCard, ScoreboardSkel } from "@/dashboard/components/scoreboardCard";
+import { scoreRows } from "@/dashboard/scoreboard";
+import { sortRows } from "@/core/scoreboard-rules";
 import { deptLayout, lastLayoutSave, layoutEditData } from "@/dashboard/widgets";
 import { LayoutEditor, type ResetTo } from "@/dashboard/components/layoutEditor";
 import { DEFAULT_LAYOUT, flatten, layoutSource } from "@/core/layout-edit-rules";
@@ -137,8 +140,8 @@ async function Pane({ tab, ...p }: P & { tab: DeptTab }) {
   return <Agents {...p} />;
 }
 
-/** The Overview (overview slice 1): what needs you, tiles, charts, the agents and the chains, all counted in code. */
-async function OverviewPane({ id, name, roster, tz, spend = {}, waiting = 0, owner, week: weekView = false, layout = null, fromPack = false, installed = false, canEdit = false, editing = false, me = "" }: P) {
+/** The Overview (overview slice 1): what needs you, the Scoreboard, tiles, charts, the agents and the chains, all counted in code. */
+async function OverviewPane({ id, name, roster, tz, waiting = 0, owner, week: weekView = false, layout = null, fromPack = false, installed = false, canEdit = false, editing = false, me = "" }: P) {
   const chart = roster.chart!;
   const now = roster.now;
   if (editing) return <LayoutEditPane id={id} roster={roster} tz={tz} layout={layout} fromPack={fromPack} />;
@@ -162,7 +165,6 @@ async function OverviewPane({ id, name, roster, tz, spend = {}, waiting = 0, own
   const oldest = pendingCards[0]?.created_at;
   // the action type in this department nearest its next trust level, while it is still at Draft
   const near = (trust?.lines ?? []).filter((l) => mine.has(l.agentId) && l.level === "draft" && l.clean > 0).sort((a, b) => b.clean - a.clean)[0];
-  const sr = spendRows(ids, spend, claude);
   const reportHref = (w: boolean) => (w ? `${tabHref(id, "overview")}?report=week` : tabHref(id, "overview"));
   const report = reportView(weekView ? reports.week : reports.day, {
     week: weekView, name, today: todayIn(tz, now), tz,
@@ -187,8 +189,6 @@ async function OverviewPane({ id, name, roster, tz, spend = {}, waiting = 0, own
     barLabels: [dayWord(bars[0].key), dayWord(bars[Math.floor(bars.length / 2)].key), "Today"],
     drafts: draftOutcomes(cards, now),
     trust: near ? `${near.name}’s ${near.what}: ${near.words}` : null,
-    spend: sr.map((r) => ({ name: names[r.id] ?? r.id, label: r.claude ? "$0 · runs in Claude" : money(r.usd), pct: r.pct })),
-    spendNote: sr.some((r) => r.claude) ? "Agents that run in Claude use your Claude plan, so they show $0 here." : null,
     agents: ids.map((aid) => {
       const a = roster.byId[aid];
       const last = runs.find((r) => r.agent_id === aid && isWork(r));
@@ -220,8 +220,17 @@ async function OverviewPane({ id, name, roster, tz, spend = {}, waiting = 0, own
       {canEdit && (layout ? <Suspense fallback={<LayoutTop id={id} source="" />}><LayoutSource id={id} layout={layout} fromPack={fromPack} me={me} /></Suspense> : <LayoutTop id={id} source="The usual Overview" />)}
     </>
   );
-  if (layout) return <WidgetGrid layout={layout} d={d} write={write} goal={goal} goalChart={goalChart} banner={banner} ctx={{ today: todayIn(tz, now), names, agentsHref: tabHref(id, "agents") }} />;
-  return <Overview d={d} write={write} goal={goal} goalChart={goalChart} banner={banner} />;
+  // the Scoreboard (scoreboard slice 2): every agent here, on duty or not, its own reads streamed in their own frame
+  const board = <Suspense fallback={<ScoreboardSkel />}><DeptScoreboard ids={ids} roster={roster} tz={tz} name={name} /></Suspense>;
+  if (layout) return <WidgetGrid layout={layout} d={d} write={write} goal={goal} goalChart={goalChart} banner={banner} ctx={{ today: todayIn(tz, now), names, agentsHref: tabHref(id, "agents"), board }} />;
+  return <Overview d={d} write={write} goal={goal} goalChart={goalChart} banner={banner} board={board} />;
+}
+
+/** A department's Scoreboard: all of its agents, off-duty ones last with an Off duty chip (decided 2026-12-07). */
+async function DeptScoreboard({ ids, roster, tz, name }: { ids: string[]; roster: Roster; tz: string; name: string }) {
+  const rows = await scoreRows(ids, roster, () => null, tz).catch(() => null);
+  if (rows == null) return <ScoreboardCard rows={[]} empty="The scoreboard can’t be read right now." />;
+  return <ScoreboardCard rows={sortRows(rows)} offChip empty={`No agents in ${name} yet.`} />;
 }
 
 /** Edit layout above the Overview, for the owner and approvers (packs slice 5), with where the layout came from. */

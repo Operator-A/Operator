@@ -1,6 +1,6 @@
 // A department's Overview tab (overview slices 1 and 2), built to the approved canvas: what needs you, the written
-// report (each line with chips to the runs it came from), four tiles, runs per day, drafts this week, AI spend by
-// agent, the agents and the chains. It only draws: every number arrives worked out (dashboard/overview-rules.ts),
+// report (each line with chips to the runs it came from), the Scoreboard (scoreboard slice 2), four tiles, runs per
+// day, drafts this week, the agents and the chains. It only draws: every number arrives worked out (dashboard/overview-rules.ts),
 // and every report line arrives already checked against its runs (core/report-rules.ts).
 import Link from "next/link";
 import type { Drafts, OvLine, OvReport, StepState, WeekCounts } from "@/dashboard/overview-rules";
@@ -9,7 +9,6 @@ import type { GoalLine } from "@/core/goal-reading-rules";
 
 export interface OvNeed { kind: "approve" | "failed"; title: string; sub: string; href: string; btn: string }
 export interface OvBar { key: string; finished: number; failed: number; tip: string }
-export interface OvSpend { name: string; label: string; pct: number }
 export interface OvAgent { id: string; name: string; initial: string; hue: string; where: string; next: string; last: string; state: string; bad: boolean; href: string }
 export interface OvChain { key: string; name: string; on: boolean; steps: { name: string; state: StepState }[]; when: string | null; href: string }
 export interface OverviewData {
@@ -19,7 +18,6 @@ export interface OverviewData {
   week: WeekCounts; waiting: number; waitingSub: string; claudeCount: number;
   bars: OvBar[]; barLabels: [string, string, string];
   drafts: Drafts; trust: string | null;
-  spend: OvSpend[]; spendNote: string | null;
   agents: OvAgent[]; agentsHref: string;
   chains: OvChain[]; chainsHref: string;
 }
@@ -27,12 +25,15 @@ export interface OverviewData {
 const KIND: Record<OvNeed["kind"], { word: string; cls: string }> = { approve: { word: "To approve", cls: "yel" }, failed: { word: "Failed run", cls: "red" } };
 const s = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export function Overview({ d, goal, write, goalChart, banner }: { d: OverviewData; goal: React.ReactNode; write: React.ReactNode; goalChart?: React.ReactNode; banner?: React.ReactNode }) {
+export function Overview({ d, goal, write, goalChart, banner, board }: { d: OverviewData; goal: React.ReactNode; write: React.ReactNode; goalChart?: React.ReactNode; banner?: React.ReactNode; board: React.ReactNode }) {
   return (
     <div className="dp-scroll">
       {banner}
       <div className="ov">
         <Needs d={d} />
+
+        {/* the Scoreboard (scoreboard slice 2): every agent here, behind first, in place of AI spend by agent */}
+        {board}
 
         <div className="ov-top">
           <Report r={d.report} write={write} />
@@ -48,7 +49,6 @@ export function Overview({ d, goal, write, goalChart, banner }: { d: OverviewDat
         <div className="ov-charts">
           <RunsChart d={d} />
           <DraftsChart d={d} />
-          <SpendChart d={d} />
         </div>
 
         <div className="ov-mid">
@@ -127,22 +127,6 @@ export function DraftsChart({ d }: { d: OverviewData }) {
         </>
       ) : <p className="ov-empty">No drafts from {d.name} in the last 7 days.</p>}
       {d.trust && <div className="ov-note">{d.trust}</div>}
-    </figure>
-  );
-}
-
-export function SpendChart({ d }: { d: OverviewData }) {
-  return (
-    <figure className="ov-card ov-fig">
-      <figcaption><b>AI spend by agent</b><span>this month</span></figcaption>
-      {d.spend.map((a) => (
-        <div key={a.name} className="ov-spend">
-          <div><span>{a.name}</span><span>{a.label}</span></div>
-          <div className="ov-track"><i style={{ width: `${a.pct}%` }} /></div>
-        </div>
-      ))}
-      {!d.spend.length && <p className="ov-empty">No agents in {d.name} yet.</p>}
-      {d.spendNote && <div className="ov-foot">{d.spendNote}</div>}
     </figure>
   );
 }

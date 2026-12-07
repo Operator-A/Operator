@@ -49,11 +49,14 @@ import { seatOf, type Org } from "@/core/org-rules";
 import { stateLook, stateOf } from "@/dashboard/status";
 import { md, when } from "@/dashboard/format";
 import { CompanyOverview, type CoNeed, type CoTile, type CompanyOverviewData } from "@/dashboard/components/companyOverview";
-import { STACK_HUES, companyTiles, deptRuns7, deptStack, goalsTile, headline, lastDays, revenueDays, usd0 } from "@/dashboard/company-overview-rules";
+import { companyTiles, goalsTile, lastDays, revenueDays, usd0 } from "@/dashboard/company-overview-rules";
+import { ScoreboardCard, ScoreboardSkel } from "@/dashboard/components/scoreboardCard";
+import { scoreRows } from "@/dashboard/scoreboard";
+import { companyRows } from "@/core/scoreboard-rules";
 import { recentFailures, reportView } from "@/dashboard/overview-rules";
 import { snapshotsSince } from "@/dashboard/overview";
-import { latestDayReports, latestReports } from "@/core/reports";
-import { COMPANY_SCOPE, todayIn, type Line } from "@/core/report-rules";
+import { latestReports } from "@/core/reports";
+import { COMPANY_SCOPE, todayIn } from "@/core/report-rules";
 import { loadDeptDrafts, loadHandbookRows } from "@/core/handbook";
 import { HANDBOOK_HREF, draftsOf, handbookNeedLine, keptOf, waitingRows } from "@/core/handbook-rules";
 import { BrandDueCard } from "@/dashboard/components/brandDue";
@@ -178,22 +181,19 @@ const NEED_CLS: Record<Interrupt, CoNeed["cls"]> = { money: "red", first_time: "
 
 /**
  * The Overview (overview slice 3), to the canvas's Company artboard: setup's leftovers and the department being
- * drafted, what needs you in every department, the company report, four tiles, two charts and a card per department.
- * Every number is worked out in code (dashboard/company-overview-rules.ts).
+ * drafted, what needs you in every department, the Scoreboard (scoreboard slice 2), the company report, four tiles and
+ * revenue per day. Every number is worked out in code (dashboard/company-overview-rules.ts).
  */
-async function OverviewPane({ f, chiefId, spend, owner, approver, week, bizName }: P) {
+async function OverviewPane({ f, chiefId, owner, approver, week, bizName }: P) {
   const org = f.chart;
   const now = f.now, tz = f.tz;
   const today = todayIn(tz, now);
   const deptIds = org?.departments.map((d) => d.id) ?? [];
   const from = lastDays(now, tz, 62)[0];
-  const heads = org ? org.departments.map((d) => headAgentId(org, d.id)).filter((x): x is string => !!x) : [];
-  const [draft, first, finish, skipped, props, bill, reports, snaps, dayReports, outs, brandRows, deptDrafts] = await Promise.all([
+  const [draft, first, finish, skipped, props, bill, reports, snaps, brandRows, deptDrafts] = await Promise.all([
     currentDraftView().catch(() => null), firstJobView(f).catch(() => null), followUpsView(f).catch(() => []), skippedFindings().catch(() => []),
     listProposals(["pending"], 12).catch(() => null), billing(),
     latestReports(COMPANY_SCOPE).catch(() => ({ day: null, week: null })), snapshotsSince(from).catch(() => null),
-    latestDayReports(deptIds).catch(() => ({} as Record<string, { day: string; lines: Line[] }>)),
-    latestOutputs(heads).catch(() => ({} as Awaited<ReturnType<typeof latestOutputs>>)),
     loadHandbookRows().catch(() => null), loadDeptDrafts().catch(() => ({} as Awaited<ReturnType<typeof loadDeptDrafts>>)),
   ]);
   const names = await agentNames([...new Set((props ?? []).map((p) => p.from_agent).filter((x): x is string => !!x))]).catch(() => ({} as Record<string, string>));
@@ -249,9 +249,6 @@ async function OverviewPane({ f, chiefId, spend, owner, approver, week, bizName 
   const top = Math.max(1, ...rev.map((r) => r.usd ?? 0));
   const dayWord = (k: string) => md(`${k}T12:00:00Z`, "UTC");
   const skippedDays = rev.filter((r) => r.usd == null).length;
-  const stack = deptStack(f.runs, agentDept, deptIds, now, tz, 14);
-  const stackNames = (org?.departments ?? []).map((d, i) => ({ name: d.name, hue: STACK_HUES[i % STACK_HUES.length] }));
-  const runs7 = deptRuns7(f.runs, agentDept, now);
 
   const d: CompanyOverviewData = {
     needs: needRows, report, tiles,
@@ -259,22 +256,6 @@ async function OverviewPane({ f, chiefId, spend, owner, approver, week, bizName 
     revLabels: [dayWord(rev[0].key), dayWord(rev[15].key), "Today"],
     revNote: snaps == null ? "The daily numbers can’t be read right now." : skippedDays > 0 && skippedDays < rev.length ? `Outlined bars are days with no saved reading (the daily numbers job skipped ${skippedDays} of ${rev.length} days).` : null,
     revEmpty: skippedDays === rev.length,
-    stackNames, stackTotal: stack.reduce((t2, x) => t2 + x.total, 0),
-    stack: stack.map((x) => ({ key: x.key, parts: x.counts, tip: `${dayWord(x.key)}: ${stackNames.map((n, i) => `${n.name} ${x.counts[i]}`).join(", ") || "no runs"}` })),
-    stackLabels: [dayWord(stack[0].key), dayWord(stack[7].key), "Today"],
-    depts: (org?.departments ?? []).map((dep, i) => {
-      const headId = headAgentId(org!, dep.id), headSeat = headOf(org!, dep.id), head = headId ? f.byId[headId] : null;
-      const n = runs7[dep.id] ?? 0;
-      return {
-        id: dep.id, name: dep.name, hue: deptHue(i),
-        led: head ? head.name : headSeat?.holder === "owner" ? "You lead it" : "No head yet",
-        need: byDept.byDept[dep.id] ?? 0,
-        headline: headline(dayReports[dep.id] ?? null, today, headId && outs[headId] ? firstSentence(outs[headId].summary) : null),
-        runs: `${s(n, "run")}, last 7 days`, spend: `${usd(deptSpent(org!, dep.id, spend))} this month`,
-        goal: <Suspense fallback={<span>Measuring the goal…</span>}><DeptGoalOf org={org!} id={dep.id} /></Suspense>,
-        href: tabHref(dep.id, "overview"),
-      };
-    }),
   };
   // the handbook card stays until the walk's interview sections are kept (brand book onboarding slice 1, handbook slice 1); a failed read shows none
   const due = brandRows ? brandDue(keptOf(brandRows), draftsOf(brandRows)) : null;
@@ -288,7 +269,9 @@ async function OverviewPane({ f, chiefId, spend, owner, approver, week, bizName 
     </>
   ) : null;
   const addTask = <Link href={ADD_TASK} className="dp-newline">{PLUS}<span><b>Add a task.</b> Pick another chore from the task list for an agent to take on.</span></Link>;
-  return <CompanyOverview d={d} write={write} before={before} after={addTask} goalTile={goalTile} />;
+  // the Scoreboard (scoreboard slice 2): every agent on duty, its own reads streamed in their own frame
+  const board = <Suspense fallback={<ScoreboardSkel />}><CompanyScoreboard f={f} agentDept={(aid) => { const id = agentDept(aid); return id ? deptName(id) : null; }} /></Suspense>;
+  return <CompanyOverview d={d} write={write} before={before} after={addTask} goalTile={goalTile} board={board} />;
 }
 
 /** Each goal measured once per request, shared by the Goals tile and the department cards. */
@@ -308,11 +291,12 @@ async function GoalsTileOf({ org }: { org: Org | null }) {
   );
 }
 
-/** A department card's goal: its first goal and how it stands (streams in). */
-async function DeptGoalOf({ org, id }: { org: Org; id: string }) {
-  const goals = await goalsOnce(org);
-  const g = goals?.[id]?.[0];
-  return <span>{goals == null ? "Goals not measured" : g ? `${g.title}: ${g.statusLabel.toLowerCase()}` : "No goal yet"}</span>;
+/** The Company Scoreboard: a row per agent on duty, behind first (scoreboard slice 2; decided 2026-12-07). */
+async function CompanyScoreboard({ f, agentDept }: { f: Floor; agentDept: (agentId: string) => string | null }) {
+  const on = f.crew.filter((a) => f.agents[a.id]?.enabled).map((a) => a.id);
+  const rows = await scoreRows(on, f, agentDept, f.tz).catch(() => null);
+  if (rows == null) return <ScoreboardCard rows={[]} empty="The scoreboard can’t be read right now." />;
+  return <ScoreboardCard rows={companyRows(rows)} empty="No agents on duty yet. Put one on duty from its page and its number shows here." />;
 }
 
 /** One card per department: its head, who is on duty, what needs you, its goals and spend, its head's latest line. */

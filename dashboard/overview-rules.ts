@@ -85,18 +85,6 @@ export function draftOutcomes(cards: readonly OvCard[], now: number): Drafts {
   return d;
 }
 
-export interface SpendRow { id: string; usd: number; pct: number; claude: boolean }
-/**
- * What each agent cost this month, most first, with its bar as a share of the most. An agent that runs in
- * Claude runs on the owner's Claude plan, so it costs OPERATOR nothing and says so.
- */
-export function spendRows(ids: readonly string[], spend: Readonly<Record<string, number>>, claude: ReadonlySet<string>): SpendRow[] {
-  const rows = ids.map((id) => ({ id, usd: round2(Math.max(0, spend[id] ?? 0)), claude: claude.has(id) }));
-  const most = Math.max(0, ...rows.map((r) => r.usd));
-  return rows.map((r) => ({ ...r, pct: most > 0 ? Math.round((r.usd / most) * 100) : 0 }))
-    .sort((a, b) => b.usd - a.usd || Number(a.claude) - Number(b.claude));
-}
-
 /** Failed runs in the last `hours` hours, newest first, one per agent (the latest says it all). */
 export function recentFailures(runs: readonly OvRun[], now: number, hours = 72): OvRun[] {
   const since = now - hours * 36e5;

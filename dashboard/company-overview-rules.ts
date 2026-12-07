@@ -1,8 +1,8 @@
-// The Company Overview's numbers (overview slice 3): the four tiles, revenue per day, runs per day by department,
-// and each department card's line. Worked out here in code from rows already saved (kpi_snapshots, agent_runs,
+// The Company Overview's numbers (overview slice 3): the four tiles and revenue per day (runs per day by department
+// and the department cards gave way to the Scoreboard in scoreboard slice 2). Worked out here in code from rows already saved (kpi_snapshots, agent_runs,
 // goals, reports); no model writes a number on this page. Pure: no database, no network, so `npm run check:overview`
 // can test it.
-import { dayKey, isWork, type OvRun } from "./overview-rules";
+import { dayKey } from "./overview-rules";
 
 const DAY = 864e5;
 
@@ -81,47 +81,6 @@ export function goalsTile(goals: readonly { title: string; status: string }[]): 
   const sub = !goals.length ? "No goals yet" : behind.length ? `Behind: ${behind.slice(0, 3).join(", ")}${behind.length > 3 ? ` and ${behind.length - 3} more` : ""}`
     : unmeasured ? `${unmeasured} not measured yet` : "All on track";
   return { ok, total: goals.length, sub };
-}
-
-/** The chart colours for departments, in order (the canvas's; a sixth department and on reuse them). */
-export const STACK_HUES = ["#4F6BE8", "#E0752F", "#1F9E8A", "#B455C8", "#C9A227", "#D6404A"];
-
-export interface StackDay { key: string; counts: number[]; total: number }
-/** Finished and failed work runs per day for the last `days` days, split by department (order of `depts`). */
-export function deptStack(runs: readonly OvRun[], deptOfAgent: (agentId: string) => string | null, depts: readonly string[], now: number, tz: string, days = 14): StackDay[] {
-  const keys = lastDays(now, tz, days);
-  const at = new Map(depts.map((d, i) => [d, i]));
-  const rows = new Map(keys.map((k) => [k, { key: k, counts: depts.map(() => 0), total: 0 }]));
-  for (const r of runs) {
-    if (!isWork(r) || (r.status !== "ok" && r.status !== "failed")) continue;
-    const row = rows.get(dayKey(r.started_at, tz));
-    const d = deptOfAgent(r.agent_id);
-    const i = d == null ? undefined : at.get(d);
-    if (!row || i == null) continue;
-    row.counts[i]++; row.total++;
-  }
-  return keys.map((k) => rows.get(k)!);
-}
-
-/** Work runs in the last 7 days for each department (the department cards). */
-export function deptRuns7(runs: readonly OvRun[], deptOfAgent: (agentId: string) => string | null, now: number): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const r of runs) {
-    if (!isWork(r) || Date.parse(r.started_at) < now - 7 * DAY) continue;
-    const d = deptOfAgent(r.agent_id);
-    if (d) out[d] = (out[d] ?? 0) + 1;
-  }
-  return out;
-}
-
-/** A department card's headline: its latest day report's lines (worth a look first), else its head's latest result. */
-export function headline(report: { day: string; lines: readonly { section: string; text: string }[] } | null, today: string, fallback: string | null): string {
-  if (report && report.lines.length) {
-    const lines = [...report.lines].sort((a, b) => Number(b.section === "look") - Number(a.section === "look"));
-    const text = lines.slice(0, 2).map((l) => l.text.replace(/\.$/, "")).join("; ");
-    return `${report.day === today ? "" : "Last report: "}${text}.`;
-  }
-  return fallback ?? "No report yet.";
 }
 
 export { usd0 };

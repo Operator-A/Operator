@@ -113,7 +113,7 @@ export function widgetName(w: Widget): string {
   if (w.w === "run_metric") return w.label ?? WIDGET_LABEL.run_metric;
   return WIDGET_LABEL[w.w];
 }
-const BIG: ReadonlySet<string> = new Set(["report", "series_chart", "goal_chart", "runs_chart", "spend"]);
+const BIG: ReadonlySet<string> = new Set(["report", "series_chart", "goal_chart", "runs_chart", "scoreboard"]);
 /** The pack's Overview drawn small: rows of named cells with their spans, or null for the default page. */
 export function layoutCells(raw: unknown): { name: string; span: 1 | 2 | 3; big: boolean }[][] | null {
   const lay = readLayout(raw);

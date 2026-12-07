@@ -1831,8 +1831,8 @@ textarea.input { height: auto; min-height: 84px; padding: 12px 16px; border-radi
 
 /* A department's Overview tab (overview slice 1), to the approved canvas: what needs you, the report's place,
    tiles, three charts, the agents and the chains. Chart colours pass the palette check in light and dark. */
-.dp, .dp-tok { --ov-a: #4F6BE8; --ov-e: #8EA2F5; --ov-r: #E0752F; --ov-w: #C9C9D0; --ov-bad: #E5484D; --ov-spend: #E0752F; --ov-goal: #2C8259; }
-:root[data-theme="dark"] .dp, :root[data-theme="dark"] .dp-tok { --ov-a: #7088F0; --ov-e: #4B5DAE; --ov-r: #D9783A; --ov-w: #55555E; --ov-bad: #FF6B70; --ov-spend: #D9783A; --ov-goal: #7FD3A8; }
+.dp, .dp-tok { --ov-a: #4F6BE8; --ov-e: #8EA2F5; --ov-r: #E0752F; --ov-w: #C9C9D0; --ov-bad: #E5484D; --ov-goal: #2C8259; }
+:root[data-theme="dark"] .dp, :root[data-theme="dark"] .dp-tok { --ov-a: #7088F0; --ov-e: #4B5DAE; --ov-r: #D9783A; --ov-w: #55555E; --ov-bad: #FF6B70; --ov-goal: #7FD3A8; }
 .ov { display: flex; flex-direction: column; gap: 16px; }
 .ov-card { background: var(--card); border: 1px solid var(--bd); border-radius: 22px; }
 .ov-needs { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
@@ -1894,12 +1894,6 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .ov-keys b { margin-left: auto; color: var(--ink); }
 .ov-note { font-size: 12.5px; color: var(--ink2); line-height: 1.45; padding: 10px 12px; border-radius: 12px; background: var(--soft); }
 .ov-empty { margin: 0; font-size: 13px; color: var(--mut); }
-.ov-spend { display: flex; flex-direction: column; gap: 5px; }
-.ov-spend > div:first-child { display: flex; gap: 8px; font-size: 12.5px; }
-.ov-spend > div:first-child span:first-child { color: var(--ink); font-weight: 600; }
-.ov-spend > div:first-child span:last-child { margin-left: auto; color: var(--ink2); }
-.ov-track { height: 10px; border-radius: 99px; background: var(--track); overflow: hidden; }
-.ov-track i { display: block; height: 100%; border-radius: 99px; background: var(--ov-spend); }
 .ov-foot { margin-top: auto; font-size: 12px; color: var(--mut); line-height: 1.45; }
 .ov-agents, .ov-chains { padding: 18px 20px; display: flex; flex-direction: column; gap: 4px; }
 .ov-sec-h { padding-bottom: 8px; }
@@ -1965,31 +1959,17 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .ov-line.todo { padding-left: 22px; position: relative; }
 .ov-line.todo::before { content: ""; position: absolute; left: 0; top: 4px; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--mut2); box-sizing: border-box; }
 .co-unit { font-size: 15px; color: var(--mut); font-weight: 600; letter-spacing: 0; }
-.co-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.co-charts { grid-template-columns: minmax(0, 1fr); }
 .co-rev { height: 170px; display: flex; align-items: flex-end; gap: 3px; border-bottom: 1px solid var(--bd); }
 .co-revbar { flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 0; }
 .co-revbar:hover { opacity: .8; }
 .co-revbar i { display: block; width: 100%; background: var(--ov-a); border-radius: 3px 3px 0 0; }
 .co-revbar i.none { height: 12%; background: transparent; border: 1px dashed var(--mut2); box-sizing: border-box; }
-.co-legend { flex-wrap: wrap; }
-.co-stack i { border-radius: 0; }
-.co-stack i:first-child { border-radius: 4px 4px 0 0; }
-.co-ov-depts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.co-ov-dcard { padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; color: var(--ink); min-width: 0; }
-.co-ov-dcard:hover { text-decoration: none; border-color: var(--mut2); }
-.co-ov-dh { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.co-ov-dh i { width: 10px; height: 10px; border-radius: 99px; background: var(--hue); flex: none; }
-.co-ov-dh b { font-size: 15px; }
-.co-ov-dh span:not(.co-chip) { font-size: 12.5px; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.co-ov-dcard p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--ink); }
-.co-ov-dn { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink2); }
 .co-ov > .card { max-width: 720px; }
-@media (max-width: 900px) { .co-charts, .co-ov-depts { grid-template-columns: 1fr; } }
 @media (max-width: 760px) {
   .co-ov-need { flex-wrap: wrap; gap: 8px; }
   .co-ov-need .ov-need-t { flex-basis: 100%; order: 3; }
   .co-ov-need .dp-btn { order: 4; height: 44px; flex: 1; justify-content: center; }
-  .co-ov-dcard { padding: 16px; }
 }
 /* the Ask button in the header (it opens the Ask page) */
 .dp-ask { height: 30px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--bd); background: var(--card); color: var(--ink); font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -2241,6 +2221,7 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .asb-tile .s.acc { color: var(--acc-ink); font-weight: 600; }
 .asb-dot { width: 9px; height: 9px; border-radius: 9px; flex: none; }
 .asb-dot.r { background: var(--red); } .asb-dot.a { background: var(--yel); } .asb-dot.g { background: var(--mint); }
+.asb-dot.n { background: var(--card); box-shadow: 0 0 0 1.5px var(--mut) inset; }
 .asb-tabs { display: flex; gap: 4px; background: color-mix(in srgb, var(--card) 60%, transparent); border-radius: 999px; padding: 4px; align-self: flex-start; box-shadow: 0 8px 24px rgba(17,17,26,.06); }
 .asb-tabs button { font: inherit; border: 0; background: none; cursor: pointer; padding: 8px 16px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: var(--ink2); }
 .asb-tabs button[aria-selected="true"] { background: var(--card); font-weight: 700; color: var(--ink); }
@@ -3370,4 +3351,62 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
   .hb-sh .hb-hl { order: 3; flex-basis: 100%; }
   .hb-sh .bbp-btns { margin-left: auto; }
   .hb-sh .hb-hl h1, .hbs .bbp-title h1 { font-size: 24px; }
+}
+
+/* The Scoreboard card (scoreboard slice 2), to the approved mockup's Company and phone boards. The outer section is the
+   container, so a narrow column (a phone, or a third-width widget) draws each row as its own small card. */
+.asb-board { container: asb-board / inline-size; min-width: 0; }
+.asb-bd { background: var(--card); border-radius: 22px; padding: 16px 18px 8px; box-shadow: 0 8px 24px rgba(17,17,26,.06); display: flex; flex-direction: column; }
+.asb-bd-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 8px; }
+.asb-bd-h .t { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.asb-bd-h .t b { font-size: 16px; }
+.asb-bd-h .t span { font-size: 12.5px; color: var(--mut); }
+.asb-bd-h .k { display: flex; gap: 14px; font-size: 12.5px; color: var(--ink2); white-space: nowrap; }
+.asb-bd-h .k b.r { color: var(--red-ink); } .asb-bd-h .k b.a { color: var(--yel-ink); } .asb-bd-h .k b.g { color: var(--mint-ink); }
+.asb-bd-cols, .asb-r { display: grid; grid-template-columns: 2.1fr 2.6fr 1.1fr 1.3fr 1.6fr; gap: 12px; }
+.asb-bd-cols { font-size: 11.5px; font-weight: 700; color: var(--mut); text-transform: uppercase; letter-spacing: .05em; padding: 6px 10px; }
+.asb-r { align-items: center; padding: 10px; border-top: 1px solid var(--bd); text-decoration: none; color: inherit; border-radius: 12px; }
+.asb-r:hover { text-decoration: none; color: inherit; background: var(--soft); }
+.asb-r .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.asb-r .av { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; font-weight: 700; font-size: 13px; flex: none; background: color-mix(in srgb, var(--h, #C9C9D0) 30%, var(--card)); color: var(--ink); }
+.asb-r .nj { display: flex; flex-direction: column; min-width: 0; }
+.asb-r .nj b { font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.asb-r .nj > span { font-size: 12.5px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.asb-off { white-space: nowrap; flex: none; font-size: 11px; font-weight: 700; color: var(--ink2); background: var(--soft); border-radius: 99px; padding: 2px 8px; }
+.asb-r .pd { display: none; }
+.asb-r .nm { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.asb-r .nv { display: flex; flex-direction: column; min-width: 0; }
+.asb-r .nv .v { font-size: 14px; }
+.asb-r .nv .v span { color: var(--ink2); }
+.asb-r .s { font-size: 12.5px; color: var(--ink2); }
+.asb-r .s.r { color: var(--red-ink); font-weight: 600; } .asb-r .s.a { color: var(--yel-ink); font-weight: 600; } .asb-r .s.g { color: var(--mint-ink); font-weight: 600; }
+.asb-r .cs { display: contents; }
+.asb-r .c { display: flex; flex-direction: column; min-width: 0; }
+.asb-r .c b { font-size: 14px; }
+.asb-r .c span { font-size: 12.5px; color: var(--mut); }
+.asb-bd > .asb-quiet { padding: 6px 0 10px; }
+.asb-r.ld .av, .asb-r.ld .nj i { background: var(--soft); animation: skelPulse 1.4s ease-in-out infinite; }
+.asb-r.ld .nj i { display: block; height: 11px; width: 120px; border-radius: 6px; margin: 3px 0; }
+@container asb-board (max-width: 640px) {
+  .asb-bd { background: none; box-shadow: none; padding: 0; gap: 10px; }
+  .asb-bd-h { padding: 4px 4px 0; }
+  .asb-bd-h .t b { font-size: 15px; }
+  .asb-bd-h .t span { display: none; }
+  .asb-bd-h .k { display: block; font-size: 12px; }
+  .asb-bd-h .k > span + span::before { content: "\00a0·\00a0"; }
+  .asb-bd-cols { display: none; }
+  .asb-r { display: flex; flex-direction: column; align-items: stretch; gap: 8px; border-top: 0; background: var(--card); border-radius: 18px; padding: 12px 14px; box-shadow: 0 8px 24px rgba(17,17,26,.06); }
+  .asb-r:hover { background: var(--card); }
+  .asb-r .av { width: 30px; height: 30px; border-radius: 10px; font-size: 12px; }
+  .asb-r .nj { flex: 1; flex-direction: row; align-items: baseline; gap: 6px; }
+  .asb-r .nj > span { font-size: 12.5px; color: var(--ink2); }
+  .asb-r .pd { display: block; }
+  .asb-r .nm > .asb-dot { display: none; }
+  .asb-r .nv { display: block; font-size: 14px; }
+  .asb-r .nv .v b { font-size: 18px; }
+  .asb-r .s { font-size: 12px; }
+  .asb-r .cs { display: flex; gap: 12px; flex-wrap: wrap; }
+  .asb-r .c b { font-size: 12px; font-weight: 400; color: var(--ink2); }
+  .asb-r .c span { display: none; }
+  .asb-bd > .asb-quiet { background: var(--card); border-radius: 18px; padding: 12px 14px; }
 }

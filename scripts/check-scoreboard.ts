@@ -2,12 +2,16 @@
 // bookkeeping key, only numbers its runs counted or its own department's goals), the light against a target, the cost
 // this calendar month in the business's time zone, approvals and results in code, the trust ladder's words, and that
 // the page is wired as the spec says: owner-only pick, one read round, the old tiles gone. No database, no network.
+// Slice 2: the Scoreboard card's rows on the Company and department Overviews (the same words as the tiles, behind
+// first, a row per agent on duty on Company, every agent with Off duty on a department), the `spend` widget gone, and the
+// card streamed with one read round for every agent.
 // Run: npm run check:scoreboard
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   BOOKKEEPING, CHART, approvalsView, costView, dayWord, goalLight, goalNumberView, keyLabel, light, countedKeys, monthStart, numberChoices, planScore, readScore, workRun,
   resultsView, runNumberView, trustLine, unitOfKey, type RunRow,
+  boardCounts, boardRow, companyRows, lowerFirst, sortRows, type BoardInput, type ScoreRow,
 } from "../core/scoreboard-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
@@ -201,5 +205,77 @@ assert.match(loader, /standingsOf\(types\.map/, "the trust ladder line comes fro
 assert.match(loader, /filter\(\(r\) => Date\.parse\(String\(r\.started_at\)\) >= from30\)/, "the budget's last 30 days stay 30 days");
 assert.match(read("supabase/migrations/20270128090000_agent_score.sql"), /add column if not exists score jsonb/);
 assert.ok(read("package.json").includes('"check:scoreboard"'));
+
+// ---- slice 2: the Scoreboard card
+const base: BoardInput = {
+  id: "sam", name: "Sam", role: "Orders clerk", hue: "#E0752F", dept: "Orders and stock", onDuty: true, claude: false, budget: 1, holdsWrites: true,
+  picked: { source: "run", key: "open_orders", label: "Orders waiting to ship", unit: "count", better: "down", target: 5 },
+  runs: [run(day(0, 13), { open_orders: 9 }), run(day(1), { open_orders: 6 }, { costUsd: 0.1 }), run(day(2), null, { status: "failed", costUsd: 0.02 })],
+  goal: null, readings: [], decided: [{ status: "approved", at: day(1) }, { status: "approved", at: day(2) }, { status: "edited", at: day(3) }],
+  applied: [{ label: "Mark shipped", at: day(1) }], ratings: [], tz, now,
+};
+const sam = boardRow(base);
+assert.equal(sam.initial, "S");
+assert.equal(sam.job, "Orders clerk · Orders and stock");
+assert.equal(sam.light, "red");
+assert.equal(sam.value, "9");
+assert.equal(sam.what, "orders waiting to ship", "the label reads on after the value");
+assert.equal(sam.sub, runNumberView(base.picked as Extract<BoardInput["picked"], { source: "run" }>, base.runs, tz, now).word, "the same words as the agent page's tile");
+assert.equal(sam.cost, "$0.20");
+assert.equal(sam.costSub, "$0.07 a run", "per run, without the tile's budget part");
+assert.equal(sam.appr, "2 of 3 as-is");
+assert.equal(sam.apprSub, "1 edited");
+assert.equal(sam.res, "2 runs");
+assert.equal(sam.resSub, "1 done · 1 failed");
+const ivy = boardRow({ ...base, id: "ivy", name: "ivy", claude: true, holdsWrites: false, decided: [], applied: [] });
+assert.equal(ivy.initial, "I");
+assert.equal(ivy.job, "Orders clerk · runs in Claude");
+assert.equal(ivy.cost, "Claude plan");
+assert.equal(ivy.costSub, "3 runs this month");
+assert.deepEqual([ivy.appr, ivy.apprSub], ["No approvals", "Reads only"]);
+assert.equal(boardRow({ ...base, decided: [] }).apprSub, "Nothing decided in 30 days", "it holds writes but nothing was decided");
+assert.equal(boardRow({ ...base, decided: [{ status: "approved", at: day(1) }] }).apprSub, "None edited");
+assert.equal(boardRow({ ...base, decided: [{ status: "rejected", at: day(1) }, { status: "edited", at: day(2) }] }).apprSub, "1 edited, 1 turned down");
+assert.equal(boardRow({ ...base, runs: [] }).costSub, "No runs yet");
+const unpicked = boardRow({ ...base, picked: null });
+assert.deepEqual([unpicked.value, unpicked.what, unpicked.sub, unpicked.light], [null, "No number yet", "Not picked yet", null], "no number picked yet");
+const quiet = boardRow({ ...base, runs: [run(day(40), { open_orders: 3 })] });
+assert.equal(quiet.value, null, "nothing counted in 30 days shows no value");
+const noTarget = boardRow({ ...base, picked: { ...base.picked, target: null } as BoardInput["picked"] });
+assert.equal(noTarget.light, null);
+const goal = boardRow({ ...base, picked: { source: "goal", goalId: gid, label: "Months of runway" }, goal: { title: "Runway", target: 6, unit: "count", paused: false }, readings: [{ day: "2026-12-06", value: 7, status: "on_track" }] });
+assert.equal(goal.light, "green");
+assert.equal(boardRow({ ...base, picked: { source: "goal", goalId: gid, label: "Runway" }, goal: { title: "Runway", target: 6, unit: "count", paused: true }, readings: [{ day: "2026-12-06", value: 7, status: "behind" }] }).light, null, "a paused goal has no light");
+assert.equal(lowerFirst("Orders waiting"), "orders waiting");
+assert.equal(lowerFirst("SEO pages"), "SEO pages", "capitals that mean something stay");
+assert.equal(lowerFirst("A"), "A");
+
+// order: behind, close, no target, on track; a value before none; then by name; off duty last
+const row = (id: string, light: ScoreRow["light"], o: Partial<ScoreRow> = {}): ScoreRow => ({ ...sam, id, name: id, light, value: "1", ...o });
+const order = sortRows([row("g", "green"), row("n", null), row("a2", "amber"), row("r", "red"), row("a1", "amber"), row("x", null, { value: null }), row("off", "red", { onDuty: false })]).map((r) => r.id);
+assert.deepEqual(order, ["r", "a1", "a2", "n", "x", "g", "off"]);
+const co = companyRows([row("g", "green"), row("off", "red", { onDuty: false }), row("r", "red")]);
+assert.deepEqual(co.map((r) => r.id), ["r", "g"], "Company shows a row per agent on duty, and only those");
+assert.deepEqual(boardCounts([row("r", "red"), row("a", "amber"), row("g", "green"), row("g2", "green"), row("n", null)]), { behind: 1, close: 1, onTrack: 2 });
+assert.deepEqual(boardCounts([]), { behind: 0, close: 0, onTrack: 0 });
+
+// wiring: one round for every agent, streamed, rows open the Scoreboard tab, the old Overview parts gone
+const sbLoad = read("dashboard/scoreboard.ts"), card = read("dashboard/components/scoreboardCard.tsx"), home = read("app/(room)/page.tsx"), deptPage = read("app/(room)/dept/[id]/page.tsx");
+assert.match(sbLoad, /^import "server-only";/);
+assert.match(sbLoad, /from\("agent_runs"\)[^\n]*\.in\("agent_id", list\)[^\n]*\.limit\(BOARD_RUN_CAP\)/, "one runs query for every agent, capped and said so");
+assert.ok(!/callMcpTool|integrations\/|fetch\(/.test(sbLoad), "saved rows only");
+assert.match(card, /href=\{scoreHref\(r\.id\)\}/, "a row opens the agent's Scoreboard tab");
+assert.match(read("dashboard/agent-page-rules.ts"), /scoreHref = \(agentId: string\): string => `\/agents\/\$\{encodeURIComponent\(agentId\)\}\?tab=score`/);
+assert.ok(!/"use client"|useState|db\(\)/.test(card), "the card only draws, on the server");
+assert.match(home, /companyRows\(rows\)/, "Company: on-duty agents, behind first");
+assert.match(home, /f\.crew\.filter\(\(a\) => f\.agents\[a\.id\]\?\.enabled\)/);
+assert.match(deptPage, /<ScoreboardCard rows=\{sortRows\(rows\)\} offChip/, "a department: all of its agents, with Off duty");
+const co2 = read("dashboard/components/companyOverview.tsx");
+assert.ok(co2.indexOf("co-ov-needs") < co2.indexOf("{board}") && co2.indexOf("{board}") < co2.indexOf("ov-top"), "the card sits right under What needs you, before the report");
+assert.ok(!/Runs per day by department|co-ov-depts|CoDept|CoStack/.test(co2 + home), "runs per day by department and the department cards are gone");
+assert.ok(!/SpendChart|spendRows|OvSpend/.test(read("dashboard/components/overview.tsx") + deptPage + read("dashboard/components/widgetGrid.tsx") + read("dashboard/overview-rules.ts")), "AI spend by agent is gone");
+assert.ok(!/\.co-ov-dcard|\.co-stack|\.ov-spend|\.ov-track/.test(read("app/globals.css")), "its styles went with it");
+const ov = read("dashboard/components/overview.tsx");
+assert.ok(ov.indexOf("<Needs d={d} />") < ov.indexOf("{board}") && ov.indexOf("{board}") < ov.indexOf('className="ov-top"'), "the department card sits under What needs you too");
 
 console.log("check:scoreboard ok");

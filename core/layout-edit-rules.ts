@@ -8,9 +8,10 @@ import { METRIC_UNITS, SERIES_DAYS, SERIES_FIELDS, SERIES_LABEL, WIDGETS, WIDGET
 /** The usual Overview as widgets, so a department with no layout starts editing from what it sees, never from empty. */
 export const DEFAULT_LAYOUT: Layout = [
   [{ w: "needs", span: 3 }],
+  [{ w: "scoreboard", span: 3 }],
   [{ w: "report", span: 2 }, { w: "week_tile" }],
   [{ w: "waiting_tile" }, { w: "spend_tile" }, { w: "goal_tile" }],
-  [{ w: "runs_chart" }, { w: "drafts" }, { w: "spend" }],
+  [{ w: "runs_chart" }, { w: "drafts", span: 2 }],
   [{ w: "goal_chart" }, { w: "agents", span: 2 }],
   [{ w: "chains", span: 3 }],
 ];
@@ -21,7 +22,7 @@ export const MANY_KINDS: readonly WidgetKind[] = ["measure_tile", "series_chart"
 export const WIDGET_ABOUT: Record<WidgetKind, string> = {
   needs: "Drafts waiting and runs that stopped, here", report: "The department’s written report", week_tile: "Finished and failed runs",
   waiting_tile: "Cards and questions here", spend_tile: "Every run’s model cost", goal_tile: "The department’s first goal",
-  runs_chart: "Runs per day, last 14 days", drafts: "Approval cards, last 7 days", spend: "This month, by agent", goal_chart: "The goal’s saved daily readings",
+  runs_chart: "Runs per day, last 14 days", drafts: "Approval cards, last 7 days", scoreboard: "Each agent’s number, cost, approvals and results, behind first", goal_chart: "The goal’s saved daily readings",
   agents: "Latest result and next run", chains: "This department’s chains and their last run",
   measure_tile: "One number this month: revenue, orders, cash, email list size and other goal measures", series_chart: "Revenue, orders or cash per day, for 14, 30 or 90 days",
   run_metric: "A number one of this department’s agents works out each run, with its trend",
