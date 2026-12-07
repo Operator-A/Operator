@@ -11,7 +11,7 @@ import { burnRate } from "@/core/money";
 import { measureOf, type MeasureKey, type Reading } from "@/core/goal-rules";
 import { mcpStatus } from "@/integrations/mcp";
 import { klaviyoListSize } from "@/integrations/klaviyo";
-import { numberDefs, type NumberSource } from "@/core/goal-number-rules";
+import { isNumberKey, numberDefs, type NumberSource } from "@/core/goal-number-rules";
 import { ownNumberSources, readOwnNumber } from "@/core/tools/custom";
 
 /** The leads list by stage, in funnel order (wholesale_leads.stage). */
@@ -62,7 +62,7 @@ async function readOne(key: MeasureKey, today: string, shared: { month?: ReturnT
       return { reading: { value: (await klaviyoListSize(list)).profiles }, detail: null };
     }
     default:
-      return { reading: { error: "nothing counts this measure" }, detail: null };
+      return { reading: { error: isNumberKey(key) ? "that number isn’t in the tool’s reply any more (or the tool is off)" : "nothing counts this measure" }, detail: null };
   }
 }
 

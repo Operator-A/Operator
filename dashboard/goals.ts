@@ -6,6 +6,7 @@ import { agentNames, type Org } from "@/core/org";
 import { orgChartOnce } from "./data";
 import { measureOf, STATUS_WORDS, type GoalStatus, type MeasureDef } from "@/core/goal-rules";
 import { goalsNow, listGoals, ownMeasureDefs, ownerOf, type GoalNow } from "@/core/goals";
+import { keptDefs } from "@/core/goal-number-rules";
 import type { Detail } from "@/core/measures";
 
 export interface GoalView {
@@ -44,7 +45,8 @@ export async function goalsByDept(org: Org | null): Promise<Record<string, GoalV
   if (goals == null) return null;
   const [now, own] = await Promise.all([goalsNow(goals), ownP]);
   const out: Record<string, GoalView[]> = {};
-  for (const n of now) (out[n.goal.department_id] ??= []).push(goalView(n, org, names, own));
+  const defs = [...own, ...keptDefs(goals, own)];
+  for (const n of now) (out[n.goal.department_id] ??= []).push(goalView(n, org, names, defs));
   return out;
 }
 

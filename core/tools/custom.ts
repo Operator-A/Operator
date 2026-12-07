@@ -11,7 +11,7 @@ import "server-only";
 // - Its reply is untrusted data, cut to 20,000 characters, with no numbers worked out in code and
 //   no rows an action could name, so it can never choose a recipient, URL, product or category.
 // - At most 20 custom calls a run (core/runner.ts counts them).
-import { callCustomTool, callCustomToolData, callHostedTool, hostedExtras, listCustomServers, mcpStatus, readyCustomServers, type HostedExtras } from "@/integrations/mcp";
+import { callCustomTool, callCustomToolData, callHostedTool, hostedExtras, listCustomServers, mcpStatus, readyCustomServers, sampleCustomNumbers, type HostedExtras } from "@/integrations/mcp";
 import { EXTRA_SERVERS, hostedToolId, partsOfHostedId } from "@/core/hosted-tool-rules";
 import { MCP_SERVERS, type McpId } from "@/core/mcp-rules";
 import { cantTurnOn, customParams, customToolId, serverOfToolId, type CustomServer } from "@/core/custom-mcp-rules";
@@ -113,7 +113,22 @@ export async function hostedMenu(): Promise<{ server: McpId; setUp: boolean; why
   return rows.filter((r): r is NonNullable<typeof r> => !!r);
 }
 
-// ---- Goal numbers (card 133, core/goal-number-rules.ts): a turned-on tool the owner marked as one.
+// ---- Goal numbers (card 133, core/goal-number-rules.ts): every number code found in a turned-on tool's reply.
+
+/** How old the numbers found in a tool's reply may get before the daily goal reading finds them again. */
+export const SEEN_MAX_AGE_MS = 20 * 3600_000;
+
+/**
+ * Finds the numbers for goals again on each server whose turned-on tools haven't been called within SEEN_MAX_AGE_MS
+ * (the daily goal reading runs it, core/goal-readings.ts). A server that can't be reached keeps what it had.
+ */
+export async function refreshOwnNumbers(now = Date.now()): Promise<void> {
+  const servers = await listCustomServers();
+  await Promise.all(servers.filter((c) => Object.keys(c.toolsOn).some((t) => {
+    const at = c.seen?.[t]?.at;
+    return !at || now - Date.parse(at) > SEEN_MAX_AGE_MS;
+  })).map((c) => sampleCustomNumbers(c.id).catch(() => undefined)));
+}
 
 /** Every goal number on the business's servers. No network: the rows only. */
 export async function ownNumberSources(): Promise<NumberSource[]> {
@@ -129,8 +144,8 @@ export async function readOwnNumber(s: NumberSource): Promise<Reading> {
   const [r] = await readyCustomServers([s.serverId]);
   if (!r?.ok || !r.server) return { error: r?.why || "the server isn't ready" };
   const on = r.server.toolsOn[s.tool], t = r.server.tools.find((x) => x.name === s.tool);
-  if (!on?.number || !t) return { error: `${s.tool} isn't a goal number on ${r.server.name} any more` };
+  if (!on || !t) return { error: `${s.toolLabel} isn't turned on for ${r.server.name} any more` };
   if (cantTurnOn(t) || t.fingerprint !== on.fingerprint) return { error: `${r.server.name} changed ${s.tool}; accept the change on Connections` };
   if (unpinned(t, on).length) return { error: `${s.tool} needs ${unpinned(t, on).join(", ")} pinned` };
-  return numberFrom(await callCustomToolData(r.server.id, s.tool, {}), on.number.field);
+  return numberFrom(await callCustomToolData(r.server.id, s.tool, {}), s.number.field);
 }

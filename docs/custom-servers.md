@@ -137,27 +137,29 @@ Migration `20261201090000_connector_requests.sql` (table, RLS on with no policie
 5. When a built-in connector for it is merged, tap **A built-in connector is ready** on its request
    (or **Close** if you no longer need it).
 
-## Goal numbers: measure a goal with a number from your own tool (card 133)
+## Goal numbers: every number your own tools return can back a goal (card 133; goals from connector numbers slice 1)
 
-A turned-on tool can be marked **Use as a goal number** on its server's page. The number then shows
-in the goal picker under **From your own tools**, and a goal on it is read the same way every time.
+Code finds the numbers itself (decided 2026-12-07): nobody marks a field by hand. Each turned-on tool that code can call
+on its own (exactly as accepted, every required input pinned) is called with its pins only, no model, and every plain
+number in its reply is kept on the server's row. Each one is a measure in the goal picker.
 
 | Step | What happens | Where |
 |---|---|---|
-| Set up | The owner gives the field in the reply (up to three names joined by dots, like `numbers.lowest_days_of_cover`), a name, what it counts (a count, dollars, days or months) and the shape (a level to stay at or above, or a total to reach by a date). Owner only, Controls on. Every required input must be pinned first, because code calls the tool on its own. Stored on the tool's row (`tools_on.<tool>.number`); no new table. | `GoalNumberForm`, `customNumber`, `setCustomNumber`, `checkGoalNumber` |
-| Key | `n_` and 12 characters of a hash of the server, the tool and the field, so renaming the tool or the number keeps every goal on it. | `numberKey` |
-| Picker | Each number is a measure for this business only (`numberDefs`), passed to `measureOf`, `planGoal` and `progress` beside core's list. | `ownMeasures`, `ownMeasureDefs` (the goal form went in department pages slice 6: goals are set by asking the head) |
-| Reading | The server must be on Connections, connected, not paused and pass its tool check right then (the same check as before a run). The tool is called with its pins only, through `core/tools/custom.ts`, the only file that may call a custom tool. Code reads the field: only a plain finite number within ±1 billion counts. Anything else shows Couldn't read, with why. | `readOwnNumber`, `callCustomToolData`, `numberFrom` |
-| Changes | Any change to the tool pauses the server, so its goals show Couldn't read until the owner accepts the change; accepting keeps the goal number. Turning the tool off, or unpinning a needed input, ends it. | `acceptTools`, `setCustomTool` |
+| Finding | When a tool is turned on, when the owner taps **Refresh numbers** on the server's page, and once a day before the goal reading (when the last look is over 20 hours old). A reply with a `numbers` object gives what is under it; otherwise its top level. Objects up to three names deep, lists skipped, only plain finite numbers within ±1 billion, at most 12 per tool. Kept as `mcp_custom_servers.seen` (`{tool: {at, numbers: [{field, value}]}}`). A tool that fails keeps what was found before; turning a tool off drops its numbers. | `sampleCustomNumbers`, `findNumbers`, `refreshOwnNumbers`, `customNumbers` |
+| Name | Made in code from the field: `numbers.green_on_hand_lb` is "Green on hand (lb)"; `_usd` counts dollars, `days` and `months` by name, anything else a count. A found number starts as a level to stay at or above. A number marked by hand before keeps its name and shape (`tools_on.<tool>.number`, no longer set). | `labelOfField`, `unitOfField`, `numberSources` |
+| Key | `n_` and 12 characters of a hash of the server, the tool and the field, so renaming the tool keeps every goal on it, and a number marked by hand before keeps its key. | `numberKey` |
+| Picker | Each number is a measure for this business only (`numberDefs`, with its tool and server for grouping), passed to `measureOf`, `planGoal` and `progress` beside core's list. | `ownMeasures`, `ownMeasureDefs` |
+| Goal | A goal on one keeps what it needs about it (`goals.metric`: server, tool, field, name, unit, shape), so if the tool stops listing the number the goal still shows its name and Couldn't read, never No measure yet. | `metricOf`, `readMetric`, `keptDefs` |
+| Reading | The server must be on Connections, connected, not paused and pass its tool check right then (the same check as before a run). The tool is called with its pins only, through `core/tools/custom.ts`. Code reads the field: only a plain finite number within ±1 billion counts. Anything else shows Couldn't read, with why. | `readOwnNumber`, `callCustomToolData`, `numberFrom` |
+| Changes | Any change to the tool pauses the server, so its goals show Couldn't read until the owner accepts the change. | `acceptTools`, `setCustomTool` |
 
 A goal decides nothing an agent may do, so a number from an outside server can only move its goal's
 own line; it never chooses a recipient, URL, product or category. Tests: `npm run check:goal-numbers`.
-No migration.
+Migration `20270201090000_connector_numbers.sql` (additive): until it is applied, only numbers marked by hand before
+are listed and goals keep no metric.
 
-### Using a tool as a goal number (click by click)
+### Seeing a tool's numbers (click by click)
 
 1. In the Control Room, open **Connections** and tap your server under **Your servers**.
-2. Under **Tools**, find a tool that's **On**. If it has inputs marked "(needed)", tap **Edit** and pin them first.
-3. Tap **Use as a goal number**.
-4. Type the **Field in the reply** (the server's docs say which), a **Name on goals**, pick what **It counts** and what **A goal on it is**, and tap **Save**.
-5. Open **Crew**, tap **New goal**, and pick it under **From your own tools**.
+2. Under **Tools**, each tool that's **On** shows **For goals:** and its numbers with today's values.
+3. None yet? Tap **Refresh numbers** at the top of the server's card. A tool with an input marked "(needed)" must have it pinned first (tap **Edit**).

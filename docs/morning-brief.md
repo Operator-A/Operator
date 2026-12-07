@@ -21,9 +21,9 @@ yesterday's revenue. With no daily numbers yet: `Thu: <focus>`.
    - "Nothing is waiting on you." when the list is empty
 3. **Numbers.** Three figures from the daily numbers (`docs/daily-numbers.md`): revenue (against the
    average of the previous 7 days), orders (with average order), cash (against 7 days back). Repeat
-   rate, and margin when cost of goods is set, on one line under them. Then **your own numbers**:
-   each number from your own tools marked "Show in the morning brief" (Connections › Your servers ›
-   Use as a goal number), read in code that morning after the same tool check agents get.
+   rate, and margin when cost of goods is set, on one line under them. Numbers from your own
+   tools show through the goals on them, under Departments (the separate "Show in the morning brief" list went in
+   goals from connector numbers slice 1, decided 2026-12-07).
 4. **Watch.** Up to five items.
 5. **Departments.** One line per department on the org chart: each goal's status and code's count of
    its runs in the last 24 hours ("Finance: Runway above 12 months: 14.3 months, on track. 3 runs, all

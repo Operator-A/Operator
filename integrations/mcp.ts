@@ -61,7 +61,7 @@ import {
   type CustomAuth, type CustomServer, type CustomTool, type ToolOn,
 } from "@/core/custom-mcp-rules";
 import { cantTurnOnHosted, isExtraServer, keepListed, keepOn, turnOn } from "@/core/hosted-tool-rules";
-import { checkGoalNumber, unpinned } from "@/core/goal-number-rules";
+import { findNumbers, readSeen, unpinned, type SeenTool } from "@/core/goal-number-rules";
 
 const TIMEOUT_MS = 25_000;
 /** A custom server gets less time per call than a built-in one. */
@@ -1376,23 +1376,28 @@ export async function setMetaAccount(account: string, on: boolean): Promise<{ na
 // profile is a mcp_custom_servers row; their sign-in sits in mcp_connections under the same id,
 // sealed in the vault. Every tool starts off; the limits are in core/custom-mcp-rules.ts.
 
-type CustomRow = { id: string; name: string; url: string; auth: CustomAuth; scopes: string[] | null; scopes_offered: string[] | null; tools: CustomTool[] | null; tools_on: Record<string, ToolOn> | null };
+type CustomRow = { id: string; name: string; url: string; auth: CustomAuth; scopes: string[] | null; scopes_offered: string[] | null; tools: CustomTool[] | null; tools_on: Record<string, ToolOn> | null; seen?: unknown };
 export const CUSTOM_MISSING = "The custom servers table isn't set up yet: apply supabase/migrations/20261130090000_custom_mcp_servers.sql.";
 const CUSTOM_COLS = "id, name, url, auth, scopes, scopes_offered, tools, tools_on";
-const toCustom = (r: CustomRow): CustomServer => ({ id: r.id, name: r.name, url: r.url, auth: r.auth, scopes: r.scopes ?? [], scopesOffered: r.scopes_offered ?? [], tools: r.tools ?? [], toolsOn: r.tools_on ?? {} });
+// `seen` (goals from connector numbers slice 1, 20270201090000_connector_numbers.sql): read when the column is there
+const SEEN_COLS = `${CUSTOM_COLS}, seen`;
+const toCustom = (r: CustomRow): CustomServer => ({ id: r.id, name: r.name, url: r.url, auth: r.auth, scopes: r.scopes ?? [], scopesOffered: r.scopes_offered ?? [], tools: r.tools ?? [], toolsOn: r.tools_on ?? {}, seen: readSeen(r.seen) });
+const noSeen = (e: { message: string } | null) => !!e && /seen/.test(e.message);
 
 /** Every custom server, oldest first. Empty when the table is missing. */
 export async function listCustomServers(): Promise<CustomServer[]> {
-  const { data, error } = await db().from("mcp_custom_servers").select(CUSTOM_COLS).order("created_at");
+  const first = await db().from("mcp_custom_servers").select(SEEN_COLS).order("created_at");
+  const { data, error } = noSeen(first.error) ? await db().from("mcp_custom_servers").select(CUSTOM_COLS).order("created_at") : first;
   if (error) return [];
-  return (data as CustomRow[]).map(toCustom);
+  return (data as unknown as CustomRow[]).map(toCustom);
 }
 
 export async function getCustomServer(id: string): Promise<CustomServer | null> {
   if (!isCustomId(id)) return null;
-  const { data, error } = await db().from("mcp_custom_servers").select(CUSTOM_COLS).eq("id", id).maybeSingle();
+  const first = await db().from("mcp_custom_servers").select(SEEN_COLS).eq("id", id).maybeSingle();
+  const { data, error } = noSeen(first.error) ? await db().from("mcp_custom_servers").select(CUSTOM_COLS).eq("id", id).maybeSingle() : first;
   if (error) throw new Error(missing(error.message) ? CUSTOM_MISSING : error.message);
-  return data ? toCustom(data as CustomRow) : null;
+  return data ? toCustom(data as unknown as CustomRow) : null;
 }
 
 async function profOf(id: string): Promise<Prof> {
@@ -1527,6 +1532,7 @@ export async function setCustomTool(id: string, tool: string, on: { label: strin
     if (!next[tool]) return;
     delete next[tool];
     await updateCustom(id, { tools_on: next });
+    if (c.seen?.[tool]) { const seen = { ...c.seen }; delete seen[tool]; await updateCustom(id, { seen }).catch(() => undefined); }
     await logEvent(id, "tool_off", tool);
     return;
   }
@@ -1550,30 +1556,34 @@ export async function setCustomTool(id: string, tool: string, on: { label: strin
   if (number && !unpinned(t, next[tool]).length) next[tool].number = number;
   await updateCustom(id, { tools_on: next });
   await logEvent(id, "tool_on", `${tool}${was ? " (edited)" : ""} as “${l.label}”${Object.keys(pins.pins).length ? `, pinned ${Object.keys(pins.pins).join(", ")}` : ""}`);
+  // its numbers show for goals right away; a slow or failing reply only leaves them for the next refresh
+  await sampleCustomNumbers(id, [tool]).catch(() => undefined);
 }
 
 /**
- * Uses a turned-on tool as a goal number (core/goal-number-rules.ts), or stops (`n` null). Only
- * while it is on, with every required input pinned, so code can call it with no model.
+ * Finds the numbers for goals (goals from connector numbers slice 1): calls each turned-on tool that code can call on
+ * its own (exactly as accepted, every required input pinned) with its pins only, no model, and keeps every plain number
+ * in its reply on the server's row (`seen`). Only these tools, or all when `only` is left out. A tool that fails keeps
+ * what was found before. Returns how many numbers were found and which tools couldn't be read.
  */
-export async function setCustomNumber(id: string, tool: string, n: { field: unknown; label: unknown; unit: unknown; shape: unknown; brief?: unknown } | null): Promise<void> {
+export async function sampleCustomNumbers(id: string, only?: readonly string[]): Promise<{ numbers: number; failed: string[] }> {
   const c = await getCustomServer(id);
   if (!c) throw new Error("That server isn't on Connections any more.");
-  const on = c.toolsOn[tool], t = c.tools.find((x) => x.name === tool);
-  if (!on || !t) throw new Error("Turn the tool on first.");
-  const next = { ...c.toolsOn, [tool]: { ...on } };
-  if (!n) {
-    if (!on.number) return;
-    delete next[tool].number;
-    await updateCustom(id, { tools_on: next });
-    await logEvent(id, "tool_on", `${tool}: no longer a goal number`);
-    return;
+  const seen: Record<string, SeenTool> = {};
+  for (const [tool, prev] of Object.entries(c.seen ?? {})) if (c.toolsOn[tool]) seen[tool] = prev;
+  const failed: string[] = [];
+  const callable = Object.entries(c.toolsOn).filter(([tool, on]) => {
+    const t = c.tools.find((x) => x.name === tool);
+    return (!only || only.includes(tool)) && t && !cantTurnOn(t) && t.fingerprint === on.fingerprint && !unpinned(t, on).length;
+  });
+  await Promise.all(callable.map(async ([tool, on]) => {
+    try { seen[tool] = { at: new Date().toISOString(), numbers: findNumbers(await callCustomToolData(id, tool, {})) }; }
+    catch { failed.push(on.label); }
+  }));
+  try { await updateCustom(id, { seen }); } catch (e) {
+    throw new Error(/seen/.test(e instanceof Error ? e.message : "") ? "The numbers column isn’t in Supabase yet: apply supabase/migrations/20270201090000_connector_numbers.sql." : e instanceof Error ? e.message : String(e));
   }
-  const r = checkGoalNumber(n, t, on);
-  if ("problem" in r) throw new Error(r.problem);
-  next[tool].number = r.number;
-  await updateCustom(id, { tools_on: next });
-  await logEvent(id, "tool_on", `${tool}: goal number “${r.number.label}” from ${r.number.field}${r.number.brief ? ", shown in the morning brief" : ""}`);
+  return { numbers: Object.values(seen).reduce((s, t) => s + t.numbers.length, 0), failed };
 }
 
 // ---- Slice 2: agents call turned-on custom tools. Only core/tools/custom.ts calls these.

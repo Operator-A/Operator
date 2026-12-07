@@ -5,13 +5,14 @@ import Link from "next/link";
 import { CUSTOM_WARNING, cantTurnOn, type CustomServer, type CustomTool } from "@/core/custom-mcp-rules";
 import type { McpLogRow, McpStatus } from "@/integrations/mcp";
 import type { KnownServer } from "@/core/connector-rules";
-import { customAdd, customCheck, customKey, customNumber, customPause, customRemove, customScopes, customToolOff, customToolOn } from "@/dashboard/connectionActions";
+import { customAdd, customCheck, customKey, customNumbers, customPause, customRemove, customScopes, customToolOff, customToolOn } from "@/dashboard/connectionActions";
 import { when } from "@/dashboard/format";
 import { Icon } from "./Icon";
 import { Mark } from "./mark";
 import { markOfCustom } from "@/core/connection-marks";
 import { ActionButton, KeyForm } from "./client";
-import { AddServerForm, GoalNumberForm, ScopesAndConnect, ToolOnForm } from "./customClient";
+import { AddServerForm, ScopesAndConnect, ToolOnForm } from "./customClient";
+import { labelOfField, unitOfField } from "@/core/goal-number-rules";
 
 export const EVENT_LABEL: Record<McpLogRow["event"], string> = {
   connected: "Connected", refreshed: "Sign-in renewed", refresh_failed: "Renewal failed, paused", refused: "Server refused the sign-in, paused",
@@ -72,11 +73,18 @@ export function AddServerCard({ controls, known }: { controls: boolean; known?: 
   );
 }
 
+/** A number as a chip shows it: 9, $1,234, 18 days. */
+function numberWord(field: string, v: number): string {
+  const u = unitOfField(field), r = Math.round(v * 10) / 10;
+  return u === "usd" ? `$${Math.round(v).toLocaleString("en-US")}` : u === "count" ? r.toLocaleString("en-US") : `${r} ${u}`;
+}
+
 function ToolRow({ c, t, paused, controls }: { c: CustomServer; t: CustomTool; paused: boolean; controls: boolean }) {
   const on = c.toolsOn[t.name];
   const why = cantTurnOn(t);
   const changed = !!on && on.fingerprint !== t.fingerprint;
   const pins = on ? Object.entries(on.pins) : [];
+  const seen = c.seen?.[t.name];
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "12px 14px", borderRadius: 14, background: "var(--soft)", border: changed ? "1px solid var(--red)" : why ? "1px dashed var(--mut2)" : undefined }}>
       <span className="row wrap" style={{ gap: 8, alignItems: "flex-start" }}>
@@ -89,7 +97,12 @@ function ToolRow({ c, t, paused, controls }: { c: CustomServer; t: CustomTool; p
         <span className="pill sm" style={why ? { background: "var(--red-soft)", color: "var(--red-ink)" } : { background: "var(--card)", color: "var(--ink2)" }}>{why ? (t.readOnly ? "Odd inputs" : "Changes things") : "Reads"}</span>
       </span>
       {on && <span style={{ fontSize: 12.5, lineHeight: 1.5 }}>Agents read: “{on.line}”{pins.length ? ` Pinned: ${pins.map(([k, v]) => `${k} = ${String(v)}`).join(", ")}.` : ""}</span>}
-      {on?.number && <span style={{ fontSize: 12.5, lineHeight: 1.5 }}>Goal number: “{on.number.label}”, read from <code>{on.number.field}</code>.{on.number.brief ? " Shown in the morning brief." : ""}</span>}
+      {on && !!seen?.numbers.length && (
+        <span className="row wrap" style={{ gap: 6 }} aria-label="Numbers for goals">
+          <span className="muted" style={{ fontSize: 12 }}>For goals:</span>
+          {seen.numbers.map((n) => <span key={n.field} className="pill sm" title={n.field} style={{ background: "var(--card)", color: "var(--ink2)" }}>{on.number?.field === n.field ? on.number.label : labelOfField(n.field)} {numberWord(n.field, n.value)}</span>)}
+        </span>
+      )}
       {t.about && <span className="ink2" style={{ fontSize: 12.5, lineHeight: 1.5 }}><span className="muted">The server says: </span>{t.about}</span>}
       {t.inputs.length > 0 && <span className="muted" style={{ fontSize: 12 }}>Inputs: {t.inputs.map((i) => `${i.name}${i.required ? "" : "?"} (${i.kind === "other" ? "list or object" : i.kind})`).join(", ")}</span>}
       {why && <span className="muted" style={{ fontSize: 12 }}>{why}</span>}
@@ -99,8 +112,6 @@ function ToolRow({ c, t, paused, controls }: { c: CustomServer; t: CustomTool; p
             initial={{ label: on?.label ?? (t.title || t.name).slice(0, 60), line: on?.line ?? t.about.slice(0, 300), pins: Object.fromEntries(pins.map(([k, v]) => [k, String(v)])) }}
             save={customToolOn.bind(null, c.id, t.name)} />
           {on && <ActionButton className="btn ghost sm" action={customToolOff.bind(null, c.id, t.name)}>Turn off</ActionButton>}
-          {on && !changed && <GoalNumberForm tool={t.name} controls={controls} initial={on.number ? { ...on.number } : null}
-            save={customNumber.bind(null, c.id, t.name)} stop={customNumber.bind(null, c.id, t.name, null)} />}
         </span>
       )}
       {(why || paused) && on && <span className="row"><ActionButton className="btn ghost sm" action={customToolOff.bind(null, c.id, t.name)}>Turn off</ActionButton></span>}
@@ -149,6 +160,7 @@ export function CustomDetail({ c, status, log, controls, note, usedBy, tz }: { t
             {toolsPause && <ActionButton className="btn dark sm" disabled={!controls} action={customCheck.bind(null, c.id, true)} confirm={{ title: `Accept ${c.name}’s changed tools?`, body: "Only if the new descriptions and inputs look right to you. Agents read a tool’s description, so a change there can change what they do.", confirmLabel: "Accept", kind: "dark" }}>Accept the change</ActionButton>}
             {ownerPause && <ActionButton className="btn dark sm" disabled={!controls} action={customPause.bind(null, c.id, false)}>Run again</ActionButton>}
             {st === "on" && <ActionButton className="btn outline sm" action={customCheck.bind(null, c.id, false)}>Check tools now</ActionButton>}
+            {st === "on" && onCount > 0 && <ActionButton className="btn outline sm" action={customNumbers.bind(null, c.id)}>Refresh numbers</ActionButton>}
             {st === "on" && <ActionButton className="btn outline sm" action={customPause.bind(null, c.id, true)}>Pause for every agent</ActionButton>}
             {c.auth === "oauth" && !ownerPause && !toolsPause && <a className="btn outline sm" href={`/connections/${c.id}/connect`}>Sign in again</a>}
             <ActionButton className="btn ghost sm" action={customRemove.bind(null, c.id)} confirm={{ title: `Remove ${c.name}?`, body: `${c.auth === "oauth" ? `${c.name} is asked to cancel the sign-in, and it’s forgotten here.` : "The key is forgotten here; rotate it at the service to stop it working there too."} Its tools are turned off and the server is taken off Connections. The log stays.`, confirmLabel: "Remove", kind: "danger" }}>Remove server</ActionButton>

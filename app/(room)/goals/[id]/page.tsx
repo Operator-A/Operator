@@ -11,6 +11,7 @@ import { GOAL_LOOK } from "@/dashboard/components/goals";
 import { ActionButton } from "@/dashboard/components/client";
 import { Pill } from "@/dashboard/components/ui";
 import { getGoal, goalsNow, ownMeasureDefs, ownerOf } from "@/core/goals";
+import { keptDefs } from "@/core/goal-number-rules";
 import { agentNames, agentsIn, deptSpent, loadOrg, monthSpendByAgent } from "@/core/org";
 import { FUNNEL } from "@/core/measures";
 import { recentPlans, type Plan } from "@/core/plans";
@@ -55,7 +56,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
   const reviewed = plans?.find((p) => p.review) ?? null;
   const bySeat = pending ? proposalsBySeat(org, pending) : {};
   const headName = owner.agentId ? names[owner.agentId] ?? "The head" : null;
-  const v = goalView(now, org, names, own);
+  const v = goalView(now, org, names, [...own, ...keptDefs([g], own)]);
   const dept = org.departments.find((d) => d.id === g.department_id);
   const spent = deptSpent(org, g.department_id, spend);
   const d = v.detail;

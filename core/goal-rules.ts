@@ -35,6 +35,9 @@ export interface MeasureDef {
   hint: string;
   /** The built-in server it reads, for its mark on the goal (connection icons slice 3); none for the leads list or a server you added. */
   source?: string;
+  /** For a number from a server you added: the tool's label and the server's name, to group the picker. */
+  tool?: string;
+  server?: string;
 }
 
 const CORE_MEASURES: readonly MeasureDef[] = [
