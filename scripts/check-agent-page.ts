@@ -1,11 +1,11 @@
 // Checks an agent's own page and the New agent page (docs/department-pages.md, "Pages instead of drawers" slices 1 and 2): its address and which part
-// of How it works opens, the four numbers under its name (worked out in code, in the business's time zone), the words it
+// of How it works opens, the line when drafts wait, the words it
 // shows, and that the page is wired as the sheet was: the same server actions with their checks, Go live locked until
 // a clean try, one read round, and old ?agent= links landing on it. No database, no network.
 // Run: npm run check:agent-page
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { AGENT_PARTS, MADE_AGENT_HREF, MAX_SUMMARY, TRUST_WORDS, agentHref, cadenceWords, draftWords, glance, howSummary, playbookWords, readPart, readSummary, sameButSummary, spentToday, tiles, versionLine, weekCounts, type GlanceInput } from "../dashboard/agent-page-rules";
+import { AGENT_PARTS, MADE_AGENT_HREF, MAX_SUMMARY, TRUST_WORDS, agentHref, cadenceWords, draftWords, glance, howSummary, playbookWords, readPart, readSummary, sameButSummary, versionLine, waitingWords, type GlanceInput } from "../dashboard/agent-page-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 
@@ -20,41 +20,11 @@ assert.equal(readPart("drop table"), null);
 assert.equal(readPart(undefined), null);
 assert.equal(readPart(["when"]), "when", "a repeated query reads as its one value");
 
-// ---- spent today: the business's day, not the server's, to the cent
-const tz = "America/Chicago";
-const now = Date.parse("2026-12-02T15:00:00Z"); // 9 AM in Chicago
-const rows = [
-  { at: "2026-12-02T14:00:00Z", costUsd: 0.105 }, // today, 8 AM
-  { at: "2026-12-02T05:59:00Z", costUsd: 0.5 },   // 11:59 PM the day before in Chicago
-  { at: "2026-12-02T06:01:00Z", costUsd: 0.1 },   // 12:01 AM today in Chicago
-];
-assert.equal(spentToday(rows, tz, now), 0.21, "only runs on the business's today count, summed in cents");
-assert.equal(spentToday([], tz, now), 0);
-assert.equal(spentToday([{ at: "2026-12-02T14:00:00Z", costUsd: Number.NaN }], tz, now), 0, "a missing cost counts as nothing");
-
-// ---- this week: runs a person sees, and drafts it made, in the last 7 days
-const wk = weekCounts([
-  { at: "2026-12-01T14:00:00Z", trigger: "schedule" }, { at: "2026-11-30T14:00:00Z", trigger: "manual" },
-  { at: "2026-12-01T15:00:00Z", trigger: "chat" }, { at: "2026-12-01T15:00:00Z", trigger: "preview" }, { at: "2026-12-01T15:00:00Z", trigger: "approval" },
-  { at: "2026-11-20T14:00:00Z", trigger: "schedule" },
-], [{ at: "2026-12-01T14:05:00Z" }, { at: "2026-11-01T14:05:00Z" }], now);
-assert.deepEqual(wk, { runs: 2, drafts: 1 });
-
-// ---- the numbers under its name (its next run moved into How often, agent page summary slice 1)
-const t = tiles({ waiting: 2, week: { runs: 5, drafts: 7 }, spent: 0.21, budget: 1 });
-assert.deepEqual(t.map((x) => x.key), ["waiting", "week", "spent"]);
-assert.deepEqual(t.map((x) => x.value), ["2 drafts", "7 drafts made", "$0.21"]);
-assert.ok(t[0].warn && t[0].href === "#waiting", "drafts waiting is the yellow tile and jumps to them");
-assert.equal(t[2].small, "of $1");
-assert.equal(tiles({ waiting: 1, week: { runs: 1, drafts: 0 }, spent: 0, budget: 0.5 })[0].value, "1 draft");
-const quiet = tiles({ waiting: 0, week: { runs: 1, drafts: 0 }, spent: 0, budget: 0.5 });
-assert.equal(quiet[0].value, "Nothing"); assert.ok(!quiet[0].warn && !quiet[0].href);
-assert.equal(quiet[1].value, "1 run");
-assert.equal(quiet[2].small, "of $0.50");
-// a playbook waiting for approval (a pack's agent): the yellow tile names it and jumps to it, drafts or not
-const pb = tiles({ waiting: 0, playbook: true, week: { runs: 0, drafts: 0 }, spent: 0, budget: 1 })[0];
-assert.ok(pb.value === "Its playbook" && pb.warn && pb.href === "#playbook" && !pb.small);
-assert.equal(tiles({ waiting: 2, playbook: true, week: { runs: 0, drafts: 0 }, spent: 0, budget: 1 })[0].small, "and 2 drafts");
+// ---- the line over its tiles when drafts wait (its numbers moved to the Scoreboard tiles, check:scoreboard)
+assert.equal(waitingWords([]), null, "nothing waiting, no line");
+assert.deepEqual(waitingWords(["Mark order 1042 shipped", "Mark order 1043 shipped"]), { lead: "2 drafts wait for you", more: "Mark order 1042 shipped" });
+assert.equal(waitingWords(["One"])?.lead, "1 draft waits for you");
+assert.equal(waitingWords(["x".repeat(80)])?.more?.length, 60, "a long title is cut short");
 
 // ---- at a glance (agent page summary slice 1): how often, reads, can do, all from code
 assert.equal(cadenceWords([1], "07:45"), "Every Monday at 7:45 AM");
@@ -137,7 +107,7 @@ assert.ok(!/db\(\)|agent_defs|activateSpecVersion|router\.refresh\(/.test(ui), "
 assert.match(ui, /"Changed on the agent page"/, "a change is saved as a version with a note saying where");
 assert.match(ui, /asksConfirm\(r\)\) \{ setConfirm\(r\.text\); return; \}/, "a schedule or runs-on change that asks to confirm stops for a second tap");
 assert.match(ui, /function Part\(/, "each part of How it works is one component outside the page, so typing keeps focus");
-assert.match(loader, /select\("tool, level"\)\.eq\("agent_id", id\)/, "trust levels are read for this agent only");
+assert.match(loader, /select\("tool, level, changed_at, declined_at"\)\.eq\("agent_id", id\)/, "trust levels are read for this agent only");
 assert.match(loader, /return isLevel\(lv\) \? lv : "draft"/, "an action with no trust row asks every time");
 assert.match(loader, /\.eq\("status", "pending"\)/, "only drafts still waiting show as needing you");
 

@@ -1,5 +1,5 @@
 // An agent's own page (docs/department-pages.md, "Pages instead of drawers" slice 1): its address, which part of
-// "How it works" is open, the four numbers under its name, and the short words the page shows. Pure: no database,
+// "How it works" is open, the line when drafts wait, and the short words the page shows. Pure: no database,
 // no network, so `npm run check:agent-page` can test it. Every number here is worked out in code.
 import type { Level } from "@/core/trust-rules";
 
@@ -27,36 +27,16 @@ export const newAgentHref = (deptId: string | null = null): string => (deptId ? 
 /** The department named in the New agent page's address, or null for none (or one that isn't an id). */
 export const readDept = (raw: unknown): string | null => { const v = String(raw ?? ""); return /^[a-z0-9_]{1,60}$/.test(v) ? v : null; };
 
-const ymd = (ms: number, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
-
-/** What its runs cost today, in the business's time zone, rounded to the cent. */
-export function spentToday(rows: readonly { at: string; costUsd: number }[], tz: string, now: number): number {
-  const today = ymd(now, tz);
-  const cents = rows.filter((r) => ymd(Date.parse(r.at), tz) === today).reduce((n, r) => n + Math.round((Number(r.costUsd) || 0) * 100), 0);
-  return cents / 100;
-}
-
-/** Its runs and the drafts it made in the last 7 days (runs that a person can see: no chats, tries or approvals). */
-export function weekCounts(runs: readonly { at: string; trigger: string }[], drafts: readonly { at: string }[], now: number): { runs: number; drafts: number } {
-  const from = now - 7 * 864e5;
-  const inWeek = (at: string) => { const t = Date.parse(at); return t >= from && t <= now; };
-  return { runs: runs.filter((r) => inWeek(r.at) && !["chat", "preview", "approval"].includes(r.trigger)).length, drafts: drafts.filter((d) => inWeek(d.at)).length };
-}
-
-export interface Tile { key: "waiting" | "week" | "spent"; label: string; value: string; small?: string; warn?: boolean; href?: string }
 const s = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-/** The numbers under its name: what waits on you, this week, and today's spend against its budget (its next run is in How often). */
-export function tiles(x: { waiting: number; playbook?: boolean; week: { runs: number; drafts: number }; spent: number; budget: number }): Tile[] {
-  // a playbook waiting for its first approval comes first: nothing runs on its own until it is approved
-  const wait: Tile = x.playbook
-    ? { key: "waiting", label: "Waiting on you", value: "Its playbook", small: x.waiting ? `and ${s(x.waiting, "draft")}` : undefined, warn: true, href: "#playbook" }
-    : x.waiting ? { key: "waiting", label: "Waiting on you", value: s(x.waiting, "draft"), warn: true, href: "#waiting" } : { key: "waiting", label: "Waiting on you", value: "Nothing" };
-  return [
-    wait,
-    { key: "week", label: "This week", value: x.week.drafts ? `${s(x.week.drafts, "draft")} made` : s(x.week.runs, "run") },
-    { key: "spent", label: "Spent today", value: `$${x.spent.toFixed(2)}`, small: `of $${x.budget % 1 ? x.budget.toFixed(2) : x.budget.toFixed(0)}` },
-  ];
+/**
+ * The dark line over its tiles when its drafts wait on an approver (scoreboard slice 1): how many, and the newest
+ * one's title, cut short. Null when none waits. Its numbers moved to the four tiles (core/scoreboard-rules.ts).
+ */
+export function waitingWords(titles: readonly string[]): { lead: string; more: string | null } | null {
+  if (!titles.length) return null;
+  const first = String(titles[0] ?? "").replace(/\s+/g, " ").trim();
+  return { lead: `${s(titles.length, "draft")} wait${titles.length === 1 ? "s" : ""} for you`, more: first ? (first.length > 60 ? `${first.slice(0, 59)}…` : first) : null };
 }
 
 // ---- At a glance (agent page summary slice 1): how often it runs, what it reads and what it can do, under its
