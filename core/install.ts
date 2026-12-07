@@ -55,6 +55,11 @@ export async function installPacks(ids: readonly string[]): Promise<{ counts: Re
       const bare = rows[t].map((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== "overview" && k !== "pack")));
       ({ error } = await db().from(t).insert(bare));
     }
+    // before the scoreboard migration (20270128090000_agent_score.sql) agents have no score column: install without their numbers
+    if (error && t === "agents" && /score/.test(error.message)) {
+      const bare = rows[t].map((a) => Object.fromEntries(Object.entries(a).filter(([k]) => k !== "score")));
+      ({ error } = await db().from(t).insert(bare));
+    }
     if (error) throw new Error(`Installing stopped at ${t} (${error.message}). Done before it: ${Object.keys(counts).join(", ") || "nothing"}.`);
     counts[t] = rows[t].length;
   }

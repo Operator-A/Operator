@@ -24,6 +24,7 @@
       "icon": "megaphone",
       "hue": "#B9A3F0",
       "daily_budget_usd": 1,
+      "number": {"key": "latest_revenue_usd", "label": "Revenue, latest day", "unit": "usd", "better": "up"},
       "manual_only": true
     },
     {
@@ -34,6 +35,7 @@
       "icon": "mail",
       "hue": "#E7A9D2",
       "daily_budget_usd": 1,
+      "number": {"key": "open_rate_pct", "label": "Campaign open rate (%)", "unit": "rate", "better": "up"},
       "manual_only": true
     }
   ],

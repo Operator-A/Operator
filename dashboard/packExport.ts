@@ -28,7 +28,9 @@ export interface ExportStart { title: string; name: string; about: string; autho
 async function agentRows(ids: string[]): Promise<LiveAgentRow[]> {
   if (!ids.length) return [];
   const [a, d, p] = await Promise.all([
-    db().from("agents").select("id, name, role, model, icon, hue, daily_budget_usd, manual_only").in("id", ids),
+    // its number (agents.score) goes into the pack; before the scoreboard migration there is none to read
+    db().from("agents").select("id, name, role, model, icon, hue, daily_budget_usd, manual_only, score").in("id", ids)
+      .then((x) => (x.error && /score/.test(x.error.message) ? db().from("agents").select("id, name, role, model, icon, hue, daily_budget_usd, manual_only").in("id", ids) : x)),
     db().from("agent_defs").select("agent_id, spec").eq("active", true).in("agent_id", ids),
     db().from("agent_playbooks").select("agent_id, version, steps, status").in("agent_id", ids).order("version", { ascending: false }),
   ]);
@@ -41,7 +43,7 @@ async function agentRows(ids: string[]): Promise<LiveAgentRow[]> {
     const book = mine.find((b) => b.status === "approved") ?? mine[0];
     return {
       id: String(r.id), name: String(r.name), role: String(r.role ?? ""), model: String(r.model ?? ""), icon: (r.icon as string | null) ?? null, hue: (r.hue as string | null) ?? null,
-      daily_budget_usd: Number(r.daily_budget_usd), manual_only: !!r.manual_only, spec: spec.get(String(r.id)) ?? {},
+      daily_budget_usd: Number(r.daily_budget_usd), manual_only: !!r.manual_only, score: (r as { score?: unknown }).score ?? null, spec: spec.get(String(r.id)) ?? {},
       playbook: Array.isArray(book?.steps) ? (book!.steps as LiveAgentRow["playbook"]) : [],
     };
   });

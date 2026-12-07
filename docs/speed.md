@@ -119,5 +119,5 @@ sheets with no loading frame. Slices: 1 the live poll, 2 saves that answer fast,
     load (`ee/credits.ts`), which a running balance would replace.
 15. **The Scoreboard card streams** (checked, scoreboard slice 2). The Company and department Overviews draw the
     Scoreboard card (`CompanyScoreboard`, `DeptScoreboard`) behind `<Suspense>` with its own skeleton, and
-    `dashboard/scoreboard.ts` reads every agent's rows in one `Promise.all` round, one query per table, never a read
+    `core/scoreboard.ts` reads every agent's rows in one `Promise.all` round, one query per table, never a read
     per agent. The Overview's own round never awaits it.

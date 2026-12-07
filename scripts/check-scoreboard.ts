@@ -12,6 +12,7 @@ import {
   BOOKKEEPING, CHART, approvalsView, costView, dayWord, goalLight, goalNumberView, keyLabel, light, countedKeys, monthStart, numberChoices, planScore, readScore, workRun,
   resultsView, runNumberView, trustLine, unitOfKey, type RunRow,
   boardCounts, boardRow, companyRows, lowerFirst, sortRows, type BoardInput, type ScoreRow,
+  SCORE_NOTE, packNumber, scoreLine, toPackNumber,
 } from "../core/scoreboard-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
@@ -38,15 +39,20 @@ for (const k of ["finished", "tool_calls", "playbook", "fell_back", "actions_sta
 assert.equal(keyLabel("open_orders"), "Open orders");
 assert.equal(keyLabel("revenue_usd"), "Revenue");
 assert.equal(unitOfKey("revenue_usd"), "usd");
-assert.equal(unitOfKey("open_rate_pct"), "pct");
+// a _pct key is already a percent (43.48), so it reads as a plain number; a share or repeat rate is a fraction
+assert.equal(unitOfKey("open_rate_pct", 43.48), "rate");
+assert.equal(unitOfKey("analytics_share_pct", 81.5), "rate");
+assert.equal(unitOfKey("now_repeat_rate", 0.24), "pct");
+assert.equal(unitOfKey("repeat_share"), "pct");
+assert.equal(unitOfKey("margin", 0.41), "pct");
 assert.equal(unitOfKey("open_orders", 9), "count");
 assert.equal(unitOfKey("avg_score", 4.5), "rate");
 
 // ---- the owner's pick
-const ctx = { keys: [{ key: "open_orders", sample: 9 }, { key: "click_pct", sample: 0.4 }], goals: [{ id: gid, title: "Orders this month" }] };
+const ctx = { keys: [{ key: "open_orders", sample: 9 }, { key: "click_share", sample: 0.4 }], goals: [{ id: gid, title: "Orders this month" }] };
 assert.deepEqual(planScore({ source: "run", key: "open_orders", better: "down", target: "5" }, ctx),
   { score: { source: "run", key: "open_orders", label: "Open orders", unit: "count", better: "down", target: 5 } });
-assert.equal((planScore({ source: "run", key: "click_pct", better: "up", target: "40%" }, ctx) as { score: { target: number } }).score.target, 0.4, "a share is typed as a percent");
+assert.equal((planScore({ source: "run", key: "click_share", better: "up", target: "40%" }, ctx) as { score: { target: number } }).score.target, 0.4, "a share is typed as a percent");
 assert.equal((planScore({ source: "run", key: "open_orders", better: "up", target: "" }, ctx) as { score: { target: unknown } }).score.target, null, "the target is optional");
 assert.match((planScore({ source: "run", key: "finished", better: "up" }, ctx) as { error: string }).error, /bookkeeping/);
 assert.match((planScore({ source: "run", key: "other_key", better: "up" }, ctx) as { error: string }).error, /last 30 days/, "only a key its runs counted");
@@ -265,7 +271,7 @@ assert.deepEqual(boardCounts([row("r", "red"), row("a", "amber"), row("g", "gree
 assert.deepEqual(boardCounts([]), { behind: 0, close: 0, onTrack: 0 });
 
 // wiring: one round for every agent, streamed, rows open the Scoreboard tab, the old Overview parts gone
-const sbLoad = read("dashboard/scoreboard.ts"), card = read("dashboard/components/scoreboardCard.tsx"), home = read("app/(room)/page.tsx"), deptPage = read("app/(room)/dept/[id]/page.tsx");
+const sbLoad = read("core/scoreboard.ts"), card = read("dashboard/components/scoreboardCard.tsx"), home = read("app/(room)/page.tsx"), deptPage = read("app/(room)/dept/[id]/page.tsx");
 assert.match(sbLoad, /^import "server-only";/);
 assert.match(sbLoad, /from\("agent_runs"\)[^\n]*\.in\("agent_id", \[\.\.\.list\]\)/, "one runs query for every agent, never one per agent");
 assert.match(sbLoad, /return \{ rows, capped: true \}/, "past the cap, it says so");
@@ -285,5 +291,26 @@ assert.ok(!/SpendChart|spendRows|OvSpend/.test(read("dashboard/components/overvi
 assert.ok(!/\.co-ov-dcard|\.co-stack|\.ov-spend|\.ov-track/.test(read("app/globals.css")), "its styles went with it");
 const ov = read("dashboard/components/overview.tsx");
 assert.ok(ov.indexOf("<Needs d={d} />") < ov.indexOf("{board}") && ov.indexOf("{board}") < ov.indexOf('className="ov-top"'), "the department card sits under What needs you too");
+
+// ---- slice 3: a pack's number, an export's number, and OPERATOR's MCP line
+{
+  const line = scoreLine({ id: "a", name: "Ada", initial: "A", hue: "#000", job: "Orders clerk", onDuty: true, claude: false, light: "red", value: "9", what: "orders waiting to ship", sub: "Behind · target 5 or fewer", cost: "$0.42", costSub: "$0.03 a run", appr: "4 of 5 as-is", apprSub: "1 edited", res: "12 runs", resSub: "All finished" });
+  assert.deepEqual(line, { number: "9 orders waiting to ship", light: "behind", how: "Behind · target 5 or fewer", counted_from: "its runs' tool results, counted in code", cost_this_month: "$0.42 ($0.03 a run)", approvals: "4 of 5 as-is (1 edited)", results: "12 runs (All finished)" });
+  assert.equal(scoreLine({ ...({} as ScoreRow), value: null, what: "No number yet", light: null, sub: "Not picked yet", cost: "$0", costSub: "No runs yet", appr: "No approvals", apprSub: "Reads only", res: "0", resSub: "" }).number, "No number yet");
+  assert.match(SCORE_NOTE, /Only a person picks or changes an agent's number/);
+  // an agent that runs in Claude: its number is the session's own report, and the line says so
+  assert.equal(scoreLine({ ...({} as ScoreRow), claude: true, value: "0", what: "orders waiting", light: "green" }).counted_from, "what its Claude session reported");
+  // saved under slice 1's old reading (a _pct key as a share): read back as the percent it is
+  assert.deepEqual(readScore({ source: "run", key: "open_rate_pct", label: "Open rate", unit: "pct", better: "up", target: 0.4 }), { source: "run", key: "open_rate_pct", label: "Open rate", unit: "rate", better: "up", target: 40 });
+  // labels hold no link of any kind
+  for (const bad of ["see //evil.example", "[Open](x)", "<b>x</b>", "www.x.example"]) assert.ok(packNumber({ key: "to_ship", label: bad, better: "down" }).problems.length, `refused: ${bad}`);
+  assert.match(SCORE_NOTE, /never changes what an agent may do/);
+  assert.equal(toPackNumber({ source: "run", key: "to_ship", label: "Orders waiting", unit: "count", better: "down", target: null })?.target, undefined, "no target, none written");
+  assert.equal(toPackNumber({ source: "run", key: "finished", label: "Done", unit: "count", better: "up", target: null }), undefined, "a bookkeeping key never leaves");
+  // what a pack installs reads back as the same number the page shows
+  const p = packNumber({ key: "open_rate_pct", label: "Open rate (%)", unit: "rate", better: "up", target: 30 });
+  assert.deepEqual(readScore(p.score), p.score);
+  assert.deepEqual(packNumber({ key: "to_ship", label: "x".repeat(41), better: "down" }).problems, ["number.label must be a name of at most 40 characters, with no links"]);
+}
 
 console.log("check:scoreboard ok");

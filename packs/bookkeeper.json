@@ -24,7 +24,8 @@
     "model": "claude-sonnet-5-5",
     "icon": "receipt",
     "hue": "#F6B8C9",
-    "daily_budget_usd": 1
+    "daily_budget_usd": 1,
+    "number": {"key": "transactions", "label": "Charges checked", "better": "up"}
   },
   "spec": {
     "name": "Bookkeeper",

@@ -12,7 +12,8 @@ export interface Crew {
    * Overview. `pack` is the pack it came from ("store-analytics@1"), set by mergePacks, never by the file.
    */
   departments: { id: string; name: string; sort: number; lead_checks_drafts: boolean; overview?: unknown; pack?: string }[];
-  agents: { id: string; name: string; role: string; model: string; icon: string | null; hue: string | null; daily_budget_usd: number; manual_only: boolean }[];
+  /** `number` is the agent's scoreboard number (core/scoreboard-rules.ts PackNumber, scoreboard slice 3); none is fine. */
+  agents: { id: string; name: string; role: string; model: string; icon: string | null; hue: string | null; daily_budget_usd: number; manual_only: boolean; number?: unknown }[];
   /** Each agent's spec (core/agent-spec.ts AgentSpec), installed as version 1. */
   specs: Record<string, unknown>;
   /** Each agent's playbook steps, installed as a proposed version 1 for the owner to approve. */
@@ -62,6 +63,8 @@ export interface AgentPack extends PackHead {
     name: string; role: string; model: string; icon: string | null; hue: string | null; daily_budget_usd: number;
     /** Built-in packs only: the agent id the gateway names for a fixed-agent action in its spec (bookkeeper, campaign writer, lead finder). */
     id?: string;
+    /** Its scoreboard number (core/scoreboard-rules.ts PackNumber, scoreboard slice 3): installing sets it; none is fine. */
+    number?: unknown;
   };
   /** Its spec (core/agent-spec.ts AgentSpec), installed as version 1. */
   spec: unknown;

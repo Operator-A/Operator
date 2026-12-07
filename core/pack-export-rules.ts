@@ -15,10 +15,14 @@ import { PACK_ID, type AgentPack, type DepartmentPack, type Pack } from "@/core/
 import { LINKS, checkPack, textsIn } from "@/core/pack-upload-rules";
 import { TOOLS } from "@/core/tools/catalog";
 import { readLayout } from "@/core/widget-rules";
+import { toPackNumber } from "@/core/scoreboard-rules";
 import { dayWords, isDays, type Chain } from "@/core/flow-rules";
 
 /** One live agent, as an export reads it. */
-export interface LiveAgentRow { id: string; name: string; role: string; model: string; icon: string | null; hue: string | null; daily_budget_usd: number; manual_only: boolean; spec: unknown; playbook: { tool: string; input: Record<string, unknown> }[] }
+export interface LiveAgentRow { id: string; name: string; role: string; model: string; icon: string | null; hue: string | null; daily_budget_usd: number; manual_only: boolean;
+  /** Its saved scoreboard number (agents.score): a run number goes into the pack, a goal number never (scoreboard slice 3). */
+  score?: unknown;
+  spec: unknown; playbook: { tool: string; input: Record<string, unknown> }[] }
 /** One seat on the chart, as an export reads it. */
 export interface LiveSeatRow { id: string; parentId: string | null; title: string; sub: string; holder: string; agentId: string | null; sort: number }
 /** A department as it is now. */
@@ -50,6 +54,9 @@ export function packIdFor(name: string, taken: ReadonlySet<string>): string {
   for (let i = 2; i < 100; i++) if (!taken.has(`${id}-${i}`)) return `${id}-${i}`;
   return `pack-${Date.now().toString(36)}`.slice(0, 31);
 }
+
+/** The pack's `number` for an agent: only a run number (a goal's id belongs to this business alone). */
+const numberOf = (a: LiveAgentRow) => { const n = toPackNumber(a.score); return n ? { number: n } : {}; };
 
 /** An agent's spec made fit for a file: only tools from code, nothing that names this business's pages or agents. */
 function cleanSpec(a: LiveAgentRow, keepId: string) {
@@ -112,7 +119,7 @@ export function deptDraft(live: LiveDeptExport, head: ExportHead): ExportDraft {
   const pack: DepartmentPack = {
     id: "my-pack", kind: "department", version: 1, name: head.name, about: head.about, author: head.author?.trim() || AUTHOR, license: LICENSE, needs_operator: head.appVersion,
     departments: [{ id: deptId, name: live.dept.name, sort: 1, lead_checks_drafts: live.dept.leadChecksDrafts, ...(overview?.length ? { overview } : {}) }],
-    agents: agents.map((a) => ({ id: ph.get(a.id)!, name: a.name, role: a.role, model: readSpec(a.spec, a.id).spec.model, icon: a.icon, hue: a.hue, daily_budget_usd: a.daily_budget_usd, manual_only: a.manual_only })),
+    agents: agents.map((a) => ({ id: ph.get(a.id)!, name: a.name, role: a.role, model: readSpec(a.spec, a.id).spec.model, icon: a.icon, hue: a.hue, daily_budget_usd: a.daily_budget_usd, manual_only: a.manual_only, ...numberOf(a) })),
     specs: Object.fromEntries(cleaned.map(({ a, c }) => [ph.get(a.id)!, c.spec])),
     playbooks: Object.fromEntries(cleaned.filter(({ c }) => c.playbook.length).map(({ a, c }) => [ph.get(a.id)!, c.playbook])),
     seats, chains, goals,
@@ -145,7 +152,7 @@ export function agentDraft(live: LiveAgentExport, head: ExportHead): ExportDraft
   const pack: AgentPack = {
     id: "my-pack", kind: "agent", version: 1, name: head.name, about: head.about, author: head.author?.trim() || AUTHOR, license: LICENSE, needs_operator: head.appVersion,
     seat: { title: live.seat.title, sub: live.seat.sub, matches: matchWords(live.seat.title) },
-    agent: { name: a.name, role: a.role, model: c.spec.model, icon: a.icon, hue: a.hue, daily_budget_usd: a.daily_budget_usd },
+    agent: { name: a.name, role: a.role, model: c.spec.model, icon: a.icon, hue: a.hue, daily_budget_usd: a.daily_budget_usd, ...numberOf(a) },
     spec: { ...c.spec, tools: c.spec.tools.filter((t) => TOOLS[t]?.kind !== "action") }, playbook: c.playbook.filter((x) => TOOLS[x.tool]?.kind !== "action"), starts, suggests,
   };
   const named = c.spec.tools.filter((t) => TOOLS[t]?.kind === "action");

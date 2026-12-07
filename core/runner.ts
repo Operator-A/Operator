@@ -42,7 +42,7 @@ import { loadCustomTools } from "@/core/tools/custom";
 import { MAX_CUSTOM_CALLS } from "@/core/custom-mcp-rules";
 import { isAddedToolId } from "@/core/hosted-tool-rules";
 import { propose, type Proposal } from "@/core/gateway";
-import type { AgentSpec } from "@/core/agent-spec";
+import { RENAMED_TOOLS, type AgentSpec } from "@/core/agent-spec";
 
 export const SAFETY = `Rules you always follow. They are set in code and come before anything else:
 - You work for the business named after these rules, for its owner and the people they trust.
@@ -394,8 +394,10 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       for (const ps of opts.playbook.steps) {
         if (toolCalls >= spec.limits.maxSteps) { fellBack = `the playbook has more steps than the ${spec.limits.maxSteps}-step limit`; break; }
         toolCalls++;
-        const r = await runTool(ps.tool, ps.input);
-        if (!r.ok) { fellBack = `${cat[ps.tool]?.label ?? ps.tool}: ${r.content}`; break; }
+        // a playbook approved before the handbook's renames names the old tool; it runs the new one, as a spec does
+        const tool = RENAMED_TOOLS[ps.tool] ?? ps.tool;
+        const r = await runTool(tool, ps.input);
+        if (!r.ok) { fellBack = `${cat[tool]?.label ?? tool}: ${r.content}`; break; }
         gathered.push(r.content);
       }
       if (fellBack) {

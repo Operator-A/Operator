@@ -11,6 +11,7 @@ import { measureOf } from "@/core/goal-rules";
 import { MAX_HIRE_CAN } from "@/core/proposal-rules";
 import { TOOLS } from "@/core/tools/catalog";
 import type { AgentPack, Crew } from "@/core/pack-rules";
+import { packNumber } from "@/core/scoreboard-rules";
 
 const ID = /^[a-z0-9_]{1,60}$/;
 const ICON = /^[a-z0-9-]{1,40}$/, HUE = /^#[0-9A-Fa-f]{6}$/, TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -46,6 +47,7 @@ export function crewProblems(crew: Crew): string[] {
     if (!ID.test(a.id)) out.push(`agent ${a.id}: bad id`);
     if (a.role.length > 60 || (a.icon !== null && !ICON.test(a.icon)) || (a.hue !== null && !HUE.test(a.hue))) out.push(`agent ${a.id}: role, icon or colour isn't allowed`);
     if (!(a.daily_budget_usd > 0 && a.daily_budget_usd <= BUDGET_CEILING)) out.push(`agent ${a.id}: daily budget must be over $0 and at most $${BUDGET_CEILING}`);
+    for (const p of packNumber(a.number).problems) out.push(`agent ${a.id}: ${p}`);
     const { spec, problems } = readSpec(crew.specs[a.id], a.id);
     if (!crew.specs[a.id]) out.push(`agent ${a.id}: no spec`);
     for (const p of problems) out.push(`agent ${a.id}: ${p}`);
@@ -104,6 +106,7 @@ export function agentPackProblems(p: AgentPack): string[] {
   const a = p.agent;
   if (a.role.length > 60 || (a.icon !== null && !ICON.test(a.icon)) || (a.hue !== null && !HUE.test(a.hue))) out.push("agent: role, icon or colour isn't allowed");
   if (!(a.daily_budget_usd > 0 && a.daily_budget_usd <= BUDGET_CEILING)) out.push(`agent: daily budget must be over $0 and at most $${BUDGET_CEILING}`);
+  out.push(...packNumber(a.number).problems);
   // a fixed-agent action (core/gateway) is open only to the id the pack names; any other pack is checked as "pack"
   if (a.id !== undefined && !(typeof a.id === "string" && FIXED_ID.test(a.id))) out.push("agent: its id must be lowercase letters, digits and underscores");
   const { spec, problems } = readSpec(p.spec, typeof a.id === "string" ? a.id : "pack");
@@ -123,6 +126,10 @@ export function agentPackProblems(p: AgentPack): string[] {
   if (p.starts !== null && (!isDays(p.starts.days) || typeof p.starts.time !== "string" || !TIME.test(p.starts.time))) out.push("starts: days and a 24 hour time like 08:00");
   return out;
 }
+
+/** The agents row's score from a pack's number (scoreboard slice 3), only when the pack carries one, so a business
+ *  before the scoreboard migration still takes packs without one. Installing is the person's pick. */
+export const scoreOf = (n: unknown): { score?: unknown } => { const s = packNumber(n).score; return s ? { score: s } : {}; };
 
 export interface InstallRows {
   departments: Record<string, unknown>[];
@@ -152,7 +159,7 @@ export function installRows(from: string, crew: Crew, makeId: () => string = ran
   const flow = crew.flow as Flow;
   return {
     departments: crew.departments.map((d) => ({ id: d.id, name: d.name, sort: d.sort, lead_checks_drafts: d.lead_checks_drafts, overview: d.overview ?? null, pack: d.pack ?? null })),
-    agents: crew.agents.map((a) => ({ id: a.id, name: a.name, role: a.role, model: a.model, icon: a.icon, hue: a.hue, daily_budget_usd: a.daily_budget_usd, manual_only: a.manual_only, enabled: false, in_org: true })),
+    agents: crew.agents.map((a) => ({ id: a.id, name: a.name, role: a.role, model: a.model, icon: a.icon, hue: a.hue, daily_budget_usd: a.daily_budget_usd, manual_only: a.manual_only, enabled: false, in_org: true, ...scoreOf(a.number) })),
     agent_defs: crew.agents.map((a) => ({ agent_id: a.id, version: 1, spec: readSpec(crew.specs[a.id], a.id).spec, note: `From the ${from} pack`, created_by: by, active: true })),
     agent_playbooks: Object.entries(crew.playbooks).map(([agentId, steps]) => ({ agent_id: agentId, version: 1, steps, status: "proposed", changes: `From the ${from} pack`, auto: false })),
     seats,

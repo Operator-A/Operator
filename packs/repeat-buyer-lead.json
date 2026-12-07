@@ -23,7 +23,8 @@
     "model": "claude-sonnet-5-5",
     "icon": "repeat",
     "hue": "#B9A3F0",
-    "daily_budget_usd": 0.75
+    "daily_budget_usd": 0.75,
+    "number": {"key": "now_repeat_rate", "label": "Repeat rate this week", "unit": "pct", "better": "up"}
   },
   "spec": {
     "name": "Repeat buyer lead",
@@ -58,6 +59,10 @@
     },
     {
       "tool": "shopify_recent_orders",
+      "input": {}
+    },
+    {
+      "tool": "weekly_numbers",
       "input": {}
     }
   ],

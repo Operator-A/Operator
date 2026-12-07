@@ -21,7 +21,7 @@ export type Score =
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const tidy = (x: unknown) => String(x ?? "").replace(/\s+/g, " ").trim();
-const okLabel = (l: string) => !!l && l.length <= MAX_SCORE_LABEL && !/https?:|www\.|[<>]/i.test(l);
+const okLabel = (l: string) => !!l && l.length <= MAX_SCORE_LABEL && !/https?:|www\.|\/\/|\]\(|[<>]/i.test(l);
 
 /** A saved score as the page uses it, or null when there is none or it doesn't hold its shape. */
 export function readScore(raw: unknown): Score | null {
@@ -30,10 +30,48 @@ export function readScore(raw: unknown): Score | null {
   if (!okLabel(label)) return null;
   if (raw.source === "goal") return typeof raw.goalId === "string" && UUID.test(raw.goalId) ? { source: "goal", goalId: raw.goalId, label } : null;
   if (raw.source !== "run" || typeof raw.key !== "string" || !KEY.test(raw.key) || BOOKKEEPING.has(raw.key)) return null;
-  const unit = (METRIC_UNITS as readonly string[]).includes(String(raw.unit)) ? (raw.unit as MetricUnit) : "count";
+  let unit = (METRIC_UNITS as readonly string[]).includes(String(raw.unit)) ? (raw.unit as MetricUnit) : "count";
   const better: Better = raw.better === "up" ? "up" : "down";
-  const t = raw.target == null ? null : Number(raw.target);
+  let t = raw.target == null ? null : Number(raw.target);
+  // saved before slice 3 read _pct keys as shares: they are already percents, so read them as plain numbers
+  if (unit === "pct" && /(^|_)(pct|percent)$/.test(raw.key)) { unit = "rate"; if (t != null) t = t * 100; }
   return { source: "run", key: raw.key, label, unit, better, target: t != null && Number.isFinite(t) && Math.abs(t) <= MAX_TARGET ? t : null };
+}
+
+/** An agent's number as a pack carries it (slice 3): one its runs count. A goal is never in a pack: goal ids belong to one business. */
+export interface PackNumber { key: string; label: string; unit?: MetricUnit; better: Better; target?: number | null }
+const PACK_NUMBER_FIELDS: ReadonlySet<string> = new Set(["key", "label", "unit", "better", "target"]);
+
+/**
+ * A pack's `number` as the score installing it saves, or why it can't be one (plain words, for check:packs and the
+ * install sheet). None at all is fine: a pack without a number still installs, and the agent says Not picked yet.
+ * The target is in the units its runs write (a share as 0.4). Installing it is the person's pick; it changes nothing
+ * the agent may do.
+ */
+export function packNumber(raw: unknown): { score: Score | null; problems: string[] } {
+  if (raw == null) return { score: null, problems: [] };
+  if (!isObj(raw)) return { score: null, problems: ["number must be an object with key, label and better"] };
+  const problems: string[] = [];
+  for (const k of Object.keys(raw)) if (!PACK_NUMBER_FIELDS.has(k)) problems.push(`number has a field it doesn't know: ${k.slice(0, 40)}`);
+  const key = typeof raw.key === "string" ? raw.key : "";
+  if (!KEY.test(key)) problems.push("number.key must be a metric its runs write: lowercase letters, digits and _ (like orders_waiting)");
+  else if (BOOKKEEPING.has(key)) problems.push(`number.key ${key} is OPERATOR's own bookkeeping, not a number its work counts`);
+  const label = tidy(raw.label);
+  if (!okLabel(label)) problems.push(`number.label must be a name of at most ${MAX_SCORE_LABEL} characters, with no links`);
+  if (raw.unit != null && !(METRIC_UNITS as readonly string[]).includes(String(raw.unit))) problems.push(`number.unit must be one of ${METRIC_UNITS.join(", ")}`);
+  if (raw.better !== "up" && raw.better !== "down") problems.push("number.better must be up (higher is better) or down (lower is better)");
+  const t = raw.target == null ? null : raw.target;
+  if (t != null && (typeof t !== "number" || !Number.isFinite(t) || Math.abs(t) > MAX_TARGET)) problems.push("number.target must be a number, or left out");
+  if (problems.length) return { score: null, problems };
+  // the score is built by the same reader the page uses, so what installs reads back as itself
+  return { score: readScore({ source: "run", key, label, unit: raw.unit ?? unitOfKey(key), better: raw.better, target: t }), problems: [] };
+}
+
+/** The number an export writes into a pack: a run number as saved; a goal number or none writes nothing. */
+export function toPackNumber(raw: unknown): PackNumber | undefined {
+  const s = readScore(raw);
+  if (!s || s.source !== "run") return undefined;
+  return { key: s.key, label: s.label, unit: s.unit, better: s.better, ...(s.target != null ? { target: s.target } : {}) };
 }
 
 /** A metric key in words: "open_orders" → "Open orders". */
@@ -41,10 +79,15 @@ export const keyLabel = (key: string): string => {
   const w = key.replace(/_+/g, " ").trim().replace(/\b(usd|pct)\b/g, "").replace(/\s+/g, " ").trim();
   return (w.charAt(0).toUpperCase() + w.slice(1)).slice(0, MAX_SCORE_LABEL) || key.slice(0, MAX_SCORE_LABEL);
 };
-/** How a key's value reads, from its name and a value it took: money, a share, a count, or a plain rate. */
+/**
+ * How a key's value reads, from its name and a value it took: money, a share, a count, or a plain rate. A key ending
+ * in _pct is already a percent everywhere in OPERATOR (open_rate_pct is 43.48), so it reads as a plain number; a
+ * share, repeat rate or margin is a fraction (0.24) and reads as a percent.
+ */
 export function unitOfKey(key: string, sample: number | null = null): MetricUnit {
   if (/(^|_)(usd|revenue|spend|cost|sales|aov|price)(_|$)/.test(key)) return "usd";
-  if (/(^|_)(pct|share|percent)(_|$)/.test(key)) return "pct";
+  if (/(^|_)(pct|percent)$/.test(key)) return "rate";
+  if (/(^|_)(share|repeat_rate|margin)$/.test(key)) return "pct";
   return sample != null && !Number.isInteger(sample) ? "rate" : "count";
 }
 
@@ -75,7 +118,7 @@ export function planScore(i: ScoreInput, ctx: { keys: readonly { key: string; sa
   if (raw) {
     target = Number(raw);
     if (!Number.isFinite(target) || Math.abs(target) > MAX_TARGET) return { error: "The target is a number, like 5." };
-    if (unitOfKey(key, k.sample) === "pct") target = target / 100; // typed as 40 for 40%
+    if (unitOfKey(key, k.sample) === "pct") target = target / 100; // a share typed as 40 for 40%
   }
   return { score: { source: "run", key, label, unit: unitOfKey(key, k.sample), better: i.better, target } };
 }
@@ -328,6 +371,8 @@ export interface ScoreRow {
   /** "Orders clerk · Orders and stock", or "· runs in Claude". */
   job: string;
   onDuty: boolean;
+  /** It runs in Claude: its number is what the session reported. */
+  claude: boolean;
   light: Light | null;
   /** "9", or null when it has no number yet or nothing was counted in 30 days. */
   value: string | null;
@@ -358,9 +403,27 @@ export interface BoardInput {
 export const lowerFirst = (s: string) => (s.length > 1 && s[1] === s[1].toLowerCase() ? s[0].toLowerCase() + s.slice(1) : s);
 
 /** A Scoreboard row from rows already read, with the same views (and words) as the agent page's tiles. */
+/** One agent's scoreboard line as OPERATOR's MCP returns it (list_agents, get_agent; slice 3): the row's own words, read only. */
+export interface ScoreLine { number: string; light: "on track" | "close" | "behind" | null; how: string; counted_from: string; cost_this_month: string; approvals: string; results: string }
+const LIGHT_MCP = { green: "on track", amber: "close", red: "behind" } as const;
+export function scoreLine(r: ScoreRow): ScoreLine {
+  return {
+    number: r.value != null ? `${r.value} ${r.what}` : r.what,
+    light: r.light ? LIGHT_MCP[r.light] : null,
+    how: r.sub,
+    // an agent that runs in Claude: its numbers are what its session reported with finish_run, not counted by OPERATOR
+    counted_from: r.claude ? "what its Claude session reported" : "its runs' tool results, counted in code",
+    cost_this_month: `${r.cost} (${r.costSub})`,
+    approvals: `${r.appr} (${r.apprSub})`,
+    results: `${r.res} (${r.resSub})`,
+  };
+}
+/** What list_agents and get_agent say beside the line: only a person picks the number, in OPERATOR. */
+export const SCORE_NOTE = "The scoreboard is worked out in code from saved runs (counted_from says where an agent's number came from). Only a person picks or changes an agent's number, on its page in OPERATOR; no tool can, and the number never changes what an agent may do.";
+
 export function boardRow(x: BoardInput): ScoreRow {
   const base = {
-    id: x.id, name: x.name, initial: (x.name.trim()[0] ?? "?").toUpperCase(), hue: x.hue, onDuty: x.onDuty,
+    id: x.id, name: x.name, initial: (x.name.trim()[0] ?? "?").toUpperCase(), hue: x.hue, onDuty: x.onDuty, claude: x.claude,
     job: [x.role, x.claude ? "runs in Claude" : x.dept].filter(Boolean).join(" · "),
   };
   let n: NumberView | null = null;
