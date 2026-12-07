@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CHAPTERS, chapterLink, chapterState, preview, waitingRows, type BrandRow, type CardState, type Kept, type SectionId } from "@/core/handbook-rules";
+import { productsLine } from "@/core/product-facts-rules";
 import { ActionButton } from "@/dashboard/components/client";
 import { keepBrand } from "@/dashboard/brandActions";
 
@@ -9,7 +10,7 @@ import { keepBrand } from "@/dashboard/brandActions";
 
 const SEG: Record<CardState, string> = { kept: "k", draft: "d", new: "", locked: "" };
 
-export function HandbookView({ kept, drafts, owner }: { kept: Kept; drafts: Partial<Record<SectionId, BrandRow>>; owner: boolean }) {
+export function HandbookView({ kept, drafts, owner, products }: { kept: Kept; drafts: Partial<Record<SectionId, BrandRow>>; owner: boolean; products: { productCollections: readonly string[]; productFields: readonly string[]; offerTerms: string | null } }) {
   const waiting = waitingRows(drafts);
   const n = waiting.length;
   return (
@@ -29,10 +30,11 @@ export function HandbookView({ kept, drafts, owner }: { kept: Kept; drafts: Part
 
       <div className="hb-grid">
         {CHAPTERS.map((c) => {
-          const st = chapterState(c, kept, drafts);
+          const st = chapterState(c, kept, drafts, products.productCollections.length);
           const href = chapterLink(c.id);
-          const line = c.id === "about" ? preview("about", kept.about) || c.sub : c.id === "voice" ? [kept.story?.line ? `“${String(kept.story.line)}”` : "", c.sub].filter(Boolean).join(" ") : c.sub;
-          const foot = c.soon ? (c.id === "products" ? "Read live from Shopify, nothing to keep" : "One page per department")
+          const line = c.id === "about" ? preview("about", kept.about) || c.sub : c.id === "voice" ? [kept.story?.line ? `“${String(kept.story.line)}”` : "", c.sub].filter(Boolean).join(" ") : c.id === "products" ? productsLine(products) : c.sub;
+          const foot = c.soon ? "One page per department"
+            : c.id === "products" ? "Read live from Shopify on every run"
             : c.id === "about" ? (kept.about ? `${Object.keys(kept.about).length} of 4 fields` : "A short interview or form")
             : c.id === "voice" ? "Why, who, story, sound, topics, look" : null;
           const body = (

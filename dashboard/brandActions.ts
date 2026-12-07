@@ -101,7 +101,7 @@ export async function sendInterview(section: string, raw: string, kind: "say" | 
 export async function pickStoryLine(draftId: string, line: string): Promise<Result> {
   const { me, no } = await asRole("approver");
   if (no) return no;
-  const { data: row } = await db().from("brand_sections").select("id, section, state, fields").eq("id", String(draftId ?? "").slice(0, 40)).maybeSingle();
+  const { data: row } = await db().from("handbook_sections").select("id, section, state, fields").eq("id", String(draftId ?? "").slice(0, 40)).maybeSingle();
   if (!row || row.section !== "story" || row.state !== "draft") return { ok: false, text: "That draft isn't waiting any more." };
   const picked = withLine(row.fields as Record<string, unknown>, String(line ?? "").slice(0, 200));
   if ("problem" in picked) return { ok: false, text: picked.problem };

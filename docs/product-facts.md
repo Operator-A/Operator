@@ -7,7 +7,8 @@ core keeps it for every business on OPERATOR (card 132).
 
 ## Where the facts come from
 
-The owner chooses them on **Settings > What agents may say about your products**:
+The owner chooses them in **Handbook › Products and prices** (`/handbook/chapter/products`, handbook slice 2; it
+was a card on Settings > Business before):
 
 | Field | What it is | Limits (in code, `core/settings-rules.ts`) |
 | --- | --- | --- |
@@ -15,8 +16,30 @@ The owner chooses them on **Settings > What agents may say about your products**
 | Product fields | Metafields read with each product, written `namespace.key` (`custom.origin`) | At most 20; nothing else leaves Shopify |
 | Offer terms | The owner's own words: minimums, sizes, prices, terms, the page to send people to | 1,500 characters, plain text, every link `https://` |
 
-They are saved with the business's other settings (the `business_settings` row in `policies`).
-Saving this card keeps the "Where things go" card's fields, and the other way round (`editOf`).
+They are saved with the business's other settings (the `business_settings` row in `policies`) by
+`saveProductFacts` (owner only, audited `save_product_facts`). Saving keeps the other settings' fields (`editOf`).
+
+## The chapter
+
+To the approved Handbook mockup's "Products and prices" (`dashboard/components/handbookProducts.tsx`):
+
+- **Collections agents may talk about**: every collection in the store as a chip, read live by our Shopify server's
+  `shopify_collections` tool (handle, title and product count, nothing else). Tap to turn one on or off, at most 5
+  (`toggleCollection`). A chosen handle the store no longer has shows crossed out, to take off. With none chosen it
+  says agents can't say anything about the products yet.
+- **Product fields agents may use**: chips with the field's name in words (`fieldLabel`), × to take one off,
+  "+ Add a field" for a `namespace.key` (`addField`).
+- **Offer terms**: the owner's words with Edit.
+- **How an agent sees one product**: the first product agents can read, with its price and chosen fields, and how
+  many products are readable (each counted once, `previewOf`).
+- **Why you can't type facts here**: nobody writes a product fact in the Handbook.
+
+The page reads only settings; the store is read once (`core/product-facts.ts`, shared by React `cache`) behind
+Suspense, so the page shows at once. Each change saves at once; the server action revalidates the page.
+
+The chapter takes **no drafts** and is **never in the handbook card**: agents read products only through the
+`product_facts` tool, live from Shopify. The Handbook page's card shows what is chosen (`productsLine`) and turns
+"Live from Shopify" once a collection is chosen.
 
 ## The tool
 
@@ -47,5 +70,8 @@ product field. Migration `20261213090000_product_facts.sql` renamed the first su
 
 ## Tests
 
-`npm run check:product-facts`: settings parsing and limits, the Shopify query's checks, the
-shaping, the Settings card, and that no pack keeps an offer of its own.
+`npm run check:product-facts`: settings parsing and limits, the Shopify queries' checks (both read only; the
+collections list carries names and counts only), the shaping, the chapter's rules (picker limits, field names,
+preview counts, price words, the card line), that the Settings card is gone, that the chapter saves only through the
+owner-only action, reads the store behind Suspense and takes no drafts, that the handbook card holds no product facts,
+and that no pack keeps an offer of its own.

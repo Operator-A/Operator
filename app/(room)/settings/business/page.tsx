@@ -1,10 +1,11 @@
-// Settings > Business (docs/settings.md): what every agent is told, where things go, what agents may
-// say about the products, and where daily numbers come from. Owners edit; everyone else reads.
+// Settings > Business (docs/settings.md): what every agent is told, where things go, and where daily numbers come
+// from. Owners edit; everyone else reads. What agents may say about the products moved to Handbook › Products and
+// prices (handbook slice 2).
 import { requireSession } from "@/dashboard/data";
 import { listMembers } from "@/core/members";
-import { BusinessForm, DailyNumbersForm, ProductFactsForm, WhereForm } from "@/dashboard/components/settingsForms";
+import { BusinessForm, DailyNumbersForm, WhereForm } from "@/dashboard/components/settingsForms";
 import { SectionHead } from "@/dashboard/components/settingsHead";
-import { saveBusinessProfile, saveDailyNumbers, saveProductFacts, saveWhereThingsGo } from "@/dashboard/orgActions";
+import { saveBusinessProfile, saveDailyNumbers, saveWhereThingsGo } from "@/dashboard/orgActions";
 import { ownMeasureDefs } from "@/core/goals";
 import { settings } from "@/core/settings";
 import { NO_SETTINGS } from "@/core/settings-rules";
@@ -28,12 +29,6 @@ export default async function Business() {
         <span className="card-t">Where things go</span>
         <span className="sub">This business’s own addresses: where the brief and alerts are emailed, its website, its Shopify store and Mercury accounts, and the Notion pages reports go under. Sign-ins and keys stay on Connections.</span>
         <WhereForm initial={where} owners={(members ?? []).filter((m) => m.role === "owner").map((m) => m.email)} canEdit={owner} save={saveWhereThingsGo} />
-      </div>
-
-      <div className="card set-card pad" id="products">
-        <span className="card-t">What agents may say about your products</span>
-        <span className="sub">The only facts about your products an agent may put in an outside message, like a first email to a lead: the products in these Shopify collections, these product fields, and your offer terms. Nothing else is read from Shopify for it.</span>
-        <ProductFactsForm initial={{ productCollections: own.productCollections.join(", "), productFields: own.productFields.join(", "), offerTerms: own.offerTerms ?? "" }} canEdit={owner} save={saveProductFacts} />
       </div>
 
       <div className="card set-card pad" id="numbers">

@@ -16,9 +16,9 @@ type Json = Record<string, unknown>;
 export type ShopifyArgs = Json;
 /** Settings a query may use; they come from the business's settings, never a caller. */
 export type ShopifyCtx = {
-  /** The collections agents may read product facts from (Settings), by handle. */
+  /** The collections agents may read product facts from (Handbook › Products and prices; stored with the business settings), by handle. */
   productCollections: readonly string[];
-  /** The product fields (namespace.key) read with them (Settings). */
+  /** The product fields (namespace.key) read with them (Handbook › Products and prices). */
   productFields: readonly string[];
   /** The business's time zone (card 187): days in order queries start at its midnight. */
   timeZone: string;
@@ -165,6 +165,16 @@ const PRODUCT_FACTS = gql`
   }
 `;
 
+// The store's collections, for the Handbook's Products and prices picker (handbook slice 2): handle, title and how many
+// products each holds. Nothing about any product, customer or order.
+const COLLECTIONS = gql`
+  query AgentCollections {
+    collections(first: 100, sortKey: TITLE) {
+      nodes { handle title productsCount { count } }
+    }
+  }
+`;
+
 // The latest orders with their Shopify ids, for store actions: an agent names one by its pick code.
 // Order number, date, total, tags and status; the customer only by id, order count and tags. No names or addresses.
 const RECENT_ORDERS = gql`
@@ -211,7 +221,7 @@ const VARIANT_STOCK = gql`
 `;
 
 // Active products with their copy, for copy changes: title, type, vendor, tags, the description (plain
-// text and HTML, so a change can tell whether it moved), SEO text and the fact fields chosen on Settings.
+// text and HTML, so a change can tell whether it moved), SEO text and the fact fields chosen in the Handbook (Products and prices).
 // 25 a page. No customer data.
 const PRODUCT_COPY = gql`
   query AgentProductCopy($after: String, $keys: [String!]!) {
@@ -370,7 +380,7 @@ export const CORE_SHOPIFY: readonly ShopifyQuery[] = [
   },
   {
     tool: "shopify_product_copy",
-    description: "Active products, 25 a page, with their Shopify ids: title, type, vendor, tags, description and SEO text, and the product fields chosen on Settings. No customer data.",
+    description: "Active products, 25 a page, with their Shopify ids: title, type, vendor, tags, description and SEO text, and the product fields chosen in the Handbook. No customer data.",
     inputSchema: { type: "object", properties: { after } },
     doc: PRODUCT_COPY,
     variables: (a, ctx) => {
@@ -414,14 +424,21 @@ export const CORE_SHOPIFY: readonly ShopifyQuery[] = [
     },
   },
   {
+    tool: "shopify_collections",
+    description: "The store's collections, up to 100 by title: handle, title and product count. For the owner's Handbook picker; nothing about any product, customer or order.",
+    inputSchema: { type: "object", properties: {} },
+    doc: COLLECTIONS,
+    variables: () => ({ variables: {} }),
+  },
+  {
     tool: "shopify_product_facts",
-    description: "The active products in one collection the business chose on Settings, with only the product fields it chose. The collection must be one of those; nothing else is read.",
+    description: "The active products in one collection the business chose in its Handbook (Products and prices), with only the product fields it chose. The collection must be one of those; nothing else is read.",
     inputSchema: { type: "object", required: ["collection"], properties: { collection: { type: "string", maxLength: 100 } } },
     doc: PRODUCT_FACTS,
     variables: (a, ctx) => {
       const handle = typeof a.collection === "string" ? a.collection.trim().toLowerCase() : "";
-      if (!ctx.productCollections.length) return { problem: "no collections are chosen on Settings › What agents may say about your products" };
-      if (!ctx.productCollections.includes(handle)) return { problem: "collection must be one of the collections chosen on Settings" };
+      if (!ctx.productCollections.length) return { problem: "no collections are chosen in Handbook › Products and prices" };
+      if (!ctx.productCollections.includes(handle)) return { problem: "collection must be one of the collections chosen in Handbook › Products and prices" };
       return { variables: { handle, keys: ctx.productFields.length ? [...ctx.productFields] : [NO_FIELDS_KEY] } };
     },
   },
