@@ -27,7 +27,7 @@ import { traced as span } from "@/core/trace";
 import { db } from "@/core/db";
 import { loadBusiness } from "@/core/business";
 import { UNKNOWN_BUSINESS, businessLines, ownerWord, type Business } from "@/core/business-rules";
-import { loadBrandCard } from "@/core/brand";
+import { loadHandbookCard } from "@/core/handbook";
 import { localDate, dayTitle } from "@/core/time";
 import type { RunResult } from "@/core/runs";
 import { Anthropic, costUsd, isModel } from "@/integrations/anthropic";
@@ -204,8 +204,8 @@ export interface ExploreOpts {
   customTools?: (granted: readonly string[]) => Promise<{ tools: Record<string, ToolDef>; notes: string[] }>;
   /** Who the agent works for; read from the org's row when not given (tests pass one). */
   business?: Business;
-  /** The brand card (core/brand-rules.ts brandCard), built from kept sections; loaded when not given (tests pass one). */
-  brand?: string;
+  /** The handbook card (core/handbook-rules.ts handbookCard), built from kept sections; loaded when not given (tests pass one). */
+  handbook?: string;
   /** Tests only (scripts/check-runner.ts): a stand-in for the model client (integrations/llm.ts). */
   client?: ModelClient;
 }
@@ -220,9 +220,9 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   const customIds = spec.tools.filter(isAddedToolId);
   const custom = customIds.length ? await (opts.customTools ?? loadCustomTools)(customIds) : { tools: {}, notes: [] };
   const hasCustom = Object.keys(custom.tools).length > 0;
-  const [biz, brand] = await Promise.all([
+  const [biz, handbook] = await Promise.all([
     opts.business ?? loadBusiness().catch(() => UNKNOWN_BUSINESS),
-    opts.brand ?? loadBrandCard().catch(() => ""),
+    opts.handbook ?? loadHandbookCard().catch(() => ""),
   ]);
   const cat: Readonly<Record<string, ToolDef>> = hasCustom ? { ...(opts.tools ?? TOOLS), ...custom.tools } : (opts.tools ?? TOOLS);
   // every read and calculate call goes through MCP (core/tools/mcp-host.ts)
@@ -249,8 +249,8 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   const system = [
     { type: "text" as const, text: SAFETY },
     { type: "text" as const, text: businessLines(biz) },
-    // the brand card (docs/brand-book.md): kept sections only, never a source of product facts; none when nothing is kept
-    ...(brand ? [{ type: "text" as const, text: brand }] : []),
+    // the handbook card (docs/handbook.md): kept sections only, never a source of product facts or a cap; none when nothing is kept
+    ...(handbook ? [{ type: "text" as const, text: handbook }] : []),
     { type: "text" as const, text: `Your name: ${spec.name}.\n\nYour job, from ${ownerWord(biz)}:\n${spec.directive}${spec.goodResult ? `\n\nWhat a good result looks like:\n${spec.goodResult}` : ""}` },
     ...(opts.memoryBlock ? [{ type: "text" as const, text: opts.memoryBlock }] : []),
     ...(serverTools.length ? [{ type: "text" as const, text: WEB_RULES }] : []),

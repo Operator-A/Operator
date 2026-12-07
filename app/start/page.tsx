@@ -32,8 +32,8 @@ import { aiConnectView } from "@/dashboard/aiConnect";
 import { myAppStatus } from "@/dashboard/mcpActions";
 import { myApp } from "@/core/operator-mcp";
 import { aiWho } from "@/core/ai-connect-rules";
-import { loadBook } from "@/core/brand";
-import { sectionOf } from "@/core/brand-rules";
+import { loadBook } from "@/core/handbook";
+import { sectionOf } from "@/core/handbook-rules";
 import { aiBrandPrompt, bookMinutes, walkNext } from "@/core/brand-onboarding-rules";
 import { agentNames, loadOrg } from "@/core/org";
 import { companySeat } from "@/core/org-rules";
@@ -200,7 +200,7 @@ function WaitingRun({ rows, owner }: { rows: RunRow[]; owner: boolean }) {
       <aside className="wg-glass ob-run" aria-label="Next">
         <div className="wg-eyebrow">Next</div>
         <div className="ob-run-t">Your Company page shows each agent and what it waits on.</div>
-        <p className="ob-sum">Approvals, runs and your brand book live there too.</p>
+        <p className="ob-sum">Approvals and runs live there, and your handbook is in the menu.</p>
         {owner ? <ActionButton className="ob-btn wide" action={setupToCompany} follow>Go to your Company page</ActionButton> : <span className="sub">An owner of this business finishes setup.</span>}
       </aside>
     </div>

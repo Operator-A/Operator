@@ -1,5 +1,5 @@
 "use client";
-// The brand interview's conversation (docs/brand-book.md, slice 3), to the approved mockup: bubbles, the agent's
+// The brand interview's conversation (docs/handbook.md, slice 3), to the approved mockup: bubbles, the agent's
 // notice in its own bubble, the draft card under the reply that saved one (Keep, Edit, Keep talking; the story line
 // picker on Your story in a line), the composer, and Paste a doc. Each send is one sendInterview call; the page is
 // revalidated by the action, never refreshed.

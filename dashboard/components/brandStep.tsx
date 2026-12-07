@@ -41,13 +41,13 @@ export function BrandStep({ name, seat, minutes, firstTitle, owner, claude, star
   return (
     <section className="bs wg-enter">
       <div className="bs-head">
-        <div className="wg-eyebrow">Brand book · about {minutes} minutes</div>
+        <div className="wg-eyebrow">Your handbook · about {minutes} minutes</div>
         <h1 className="ob-h1">Help OPERATOR understand {name}.</h1>
-        <p className="ob-lede">Your brand book gives OPERATOR a real understanding of your business, and gives every agent more context before it writes. Do it before you pick tasks, so your agents’ very first drafts sound like you.</p>
+        <p className="ob-lede">Your handbook gives OPERATOR a real understanding of your business, and gives every agent more context before it writes. Do it before you pick tasks, so your agents’ very first drafts know what you sell and sound like you.</p>
       </div>
       <div className="bs-covers">
-        <div><b>Who you are</b><span>Why you exist and your story in a line</span></div>
-        <div><b>Who you serve</b><span>The customers you write for</span></div>
+        <div><b>About us</b><span>What you sell, where, and who works here</span></div>
+        <div><b>Who you are</b><span>Why you exist, who you serve, your story in a line</span></div>
         <div><b>How you sound</b><span>Your voice and what you talk about</span></div>
       </div>
       <div className="bs-ways">
@@ -70,12 +70,12 @@ export function BrandStep({ name, seat, minutes, firstTitle, owner, claude, star
       {way === "here" && claude && <div className="bs-claude"><b>First, how your agents think.</b> {seat ?? "Your chief of staff"} needs Claude to interview you.{claude}</div>}
       <div className="bs-go">
         {way === "ai" && shown && <pre className="bs-prompt">{prompt}</pre>}
-        {way === "ai" && copied && <span className="ob-sub bs-copied">{shown ? "Copy this" : "Copied. Paste it"} into a new chat in {ai}. Each section it saves waits on Company › Brand for you to keep.</span>}
-        {!owner ? <span className="ob-sub">An owner of this business keeps each section. You can still start it from Company › Brand.</span>
+        {way === "ai" && copied && <span className="ob-sub bs-copied">{shown ? "Copy this" : "Copied. Paste it"} into a new chat in {ai}. Each section it saves waits on the Handbook page for you to keep.</span>}
+        {!owner ? <span className="ob-sub">An owner of this business keeps each section. You can still start it from the Handbook page.</span>
           : way === "ai" ? (copied
             ? <button type="button" className="ob-btn wide" disabled={busy} onClick={() => go(skip)}>{busy ? "Saving…" : "Next: pick your tasks"}</button>
             : <button type="button" className="ob-btn wide" onClick={copy}>Copy the prompt for {ai}</button>)
-          : <button type="button" className="ob-btn wide" disabled={busy || (way === "here" && !!claude)} onClick={() => go(() => start(way))}>{busy ? "Opening…" : firstTitle ? `Start with ${firstTitle}` : "Open your brand book"}</button>}
+          : <button type="button" className="ob-btn wide" disabled={busy || (way === "here" && !!claude)} onClick={() => go(() => start(way))}>{busy ? "Opening…" : firstTitle ? `Start with ${firstTitle}` : "Open your handbook"}</button>}
         {!(way === "ai" && copied) && <button type="button" className="ob-link" disabled={busy} onClick={() => go(skip)}>Skip for now and pick your tasks</button>}
       </div>
       <Toast t={t} onDone={() => setT(null)} />

@@ -1,4 +1,4 @@
-// The Brand book (docs/brand-book.md, slice 1): shapes and caps refuse bad drafts, drafts never reach the
+// The Brand book (docs/handbook.md, slice 1): shapes and caps refuse bad drafts, drafts never reach the
 // card, the card stays under its cap, opens with the facts line and is empty with nothing kept, sections open
 // in order, and the wiring is as the docs say (tenant table, runner, brand_book tool, get_brand, fire note, lint).
 // Slice 2: the Brand tab's cards and states, what changed between versions, Copy a prompt uses kept sections
@@ -9,28 +9,39 @@
 // Onboarding slice 1: setup's Brand book step (times worked out from the questions, where Start goes for each way),
 // the Company page's "Finish your brand book" card (until the five interview sections are kept), and an interview
 // message may run while the company seat agent is off duty.
-// Pure: no database, no network. Run: npm run check:brand
+// Handbook slice 1 (docs/handbook.md, decided 2026-12-07): the brand book became the Handbook's Voice chapter; About us and
+// five Policies sections join it with fixed shapes; the handbook card holds each chapter to its share; the handbook tool,
+// get_handbook and draft_handbook replace the brand names (old MCP names answer until 2026-12-31); /brand redirects.
+// Pure: no database, no network. Run: npm run check:handbook
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  CARD_MAX, FACTS_LINE, FIRE_LINE, SECTIONS, SECTION_IDS, brandCard, brandCards, brandEditHref, brandHref, cardLinesFor, changedFields, checkSection, pasteTemplate, sectionPrompt,
+  ABOUT, CARD_BUDGET, CHAPTERS, HANDBOOK_HREF, POLICY_IDS, VOICE_IDS, capsNote, chapterHref, chapterLink, chapterState, fieldRows, isVoiceId, sectionOf, sectionsIn, waitingRows,
+  CARD_MAX, FACTS_LINE, FIRE_LINE, SECTIONS, SECTION_IDS, handbookCard, brandCards, handbookEditHref, handbookHref, cardLinesFor, changedFields, checkSection, pasteTemplate, sectionPrompt,
   draftsOf, keptOf, keptRowsOf, nextUp, nextVersion, opensFor, preview, sectionText, shapeFor, waitsOn,
   type BrandRow, type SectionId,
   WORDS_CUT, wordsOf,
-} from "../core/brand-rules";
+} from "../core/handbook-rules";
 import { fireNote } from "../core/routine-rules";
 import {
   FLOOR_OUT_PER_TOKEN, INTERVIEW_CAP_USD, INTERVIEW_FLOOR_MODEL, cleanPaste, interviewDirective, interviewEffort, interviewModel, interviewPrompt,
   MAX_REPLY, railOf, readDraft, readPasted, readStep, splitNotice, stepOf, storyChoices, withLine,
 } from "../core/brand-interview-rules";
 
-import { BRAND_WAYS, TALK_SECTIONS, bookMinutes, brandDue, brandWalkHref, dueLine, isBrandWay, minutesFor, startFor, walkNext, walkSteps } from "../core/brand-onboarding-rules";
+import { BRAND_WAYS, TALK_SECTIONS, WALK_IDS, bookMinutes, brandDue, brandWalkHref, dueLine, isBrandWay, minutesFor, startFor, walkNext, walkSteps } from "../core/brand-onboarding-rules";
 
+const ABOUT_HAS = (id: SectionId) => typeof ABOUT[id] === "string" && ABOUT[id].length > 0;
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
-// ---- the six sections, in StoryOS order, each with questions and a shape
+// ---- the sections: About us, the six Voice sections in StoryOS order, then five Policies; each with questions and a shape
 assert.deepEqual(SECTIONS.map((s) => s.id), [...SECTION_IDS]);
-assert.deepEqual(SECTIONS.map((s) => s.n), [1, 2, 3, 4, 5, 6]);
+assert.deepEqual([...SECTION_IDS], ["about", ...VOICE_IDS, ...POLICY_IDS]);
+assert.deepEqual([...VOICE_IDS], ["why", "who", "story", "voice", "topics", "look"], "the brand book's six sections are the Voice chapter");
+assert.deepEqual([...POLICY_IDS], ["shipping", "returns", "discounts", "bulk", "care"]);
+assert.deepEqual(sectionsIn("voice").map((s) => s.n), [1, 2, 3, 4, 5, 6], "numbered within their chapter");
+assert.deepEqual(sectionsIn("policies").map((s) => s.n), [1, 2, 3, 4, 5]);
+assert.deepEqual(sectionsIn("about").map((s) => s.id), ["about"]);
+for (const id of POLICY_IDS) assert.equal(sectionOf(id).interview, false, `${id} is a short form`);
 for (const s of SECTIONS) {
   assert.ok(s.questions.length >= 4, `${s.id} has its questions`);
   assert.ok(s.fields.length >= 1, `${s.id} has a shape`);
@@ -111,13 +122,13 @@ assert.equal(nextVersion(rows, "why"), 4);
 assert.equal(nextVersion(rows, "story"), 1);
 
 // ---- the brand card
-assert.equal(brandCard({}), "", "nothing kept: no card");
-assert.equal(brandCard(keptOf([row("who", 1, "draft", { profiles: [profile("Only a draft")] })])), "", "a draft never reaches the card");
+assert.equal(handbookCard({}), "", "nothing kept: no card");
+assert.equal(handbookCard(keptOf([row("who", 1, "draft", { profiles: [profile("Only a draft")] })])), "", "a draft never reaches the card");
 const full = {
   why: { ...why }, who: { profiles: [profile("The Weeknight Restorer"), profile("The Thoughtful Gifter")] },
   story: { line: "Make the evening yours", why: "w" }, voice, topics: { lanes: [{ name: "Behind the scenes", purpose: "p" }] },
 };
-const card = brandCard(full);
+const card = handbookCard(full);
 assert.ok(card.startsWith(FACTS_LINE), "the card opens with the facts line");
 assert.match(FACTS_LINE, /never a source of facts about products, origins or certifications/);
 for (const want of ["Story in a line: Make the evening yours", "Mission: We do X", "Customer: The Weeknight Restorer", "Customer: The Thoughtful Gifter", "Voice: Warm", "Do: Short lines", "Don't: Hype", "Values: Simple wins", "What we talk about: Behind the scenes"]) assert.ok(card.includes(want), `card has ${want}`);
@@ -131,7 +142,7 @@ const huge = {
   voice: { summary: big(400), ingredients: ["i"], do: Array(6).fill(big(200)), dont: Array(6).fill(big(200)) },
   topics: { lanes: Array(3).fill({ name: big(80), purpose: "p" }) },
 };
-const hugeCard = brandCard(huge);
+const hugeCard = handbookCard(huge);
 assert.ok(hugeCard.length <= CARD_MAX, `card under its cap (${hugeCard.length})`);
 assert.ok(hugeCard.startsWith(FACTS_LINE) && hugeCard.includes("Story in a line:") && hugeCard.includes("Mission:"));
 
@@ -142,36 +153,40 @@ assert.match(sectionText("why", why), /Values:\n {2}- Simple wins/);
 
 // ---- the routine fire note: one line when something is kept, none otherwise
 const base = { agentName: "Lee", agentId: "b_lee", runId: "11111111-1111-4111-8111-111111111111", start: "hand" as const, job: "Write things.", origin: "https://x.example" };
-assert.ok(fireNote({ ...base, brand: true }).includes(FIRE_LINE));
+assert.ok(fireNote({ ...base, handbook: true }).includes(FIRE_LINE));
 assert.ok(!fireNote(base).includes(FIRE_LINE));
-assert.match(FIRE_LINE, /get_brand/);
+assert.match(FIRE_LINE, /get_handbook/);
 
 // ---- wiring
 const tenancy = read("core/tenancy.ts");
-assert.match(tenancy, /"brand_sections"/, "brand_sections is a tenant table");
+assert.match(tenancy, /"handbook_sections"/, "handbook_sections is a tenant table");
+assert.doesNotMatch(tenancy, /"brand_sections"/, "the old name is gone from the tenant list (a view keeps old code working until slice 2)");
 const mig = read("supabase/migrations/20270120090000_brand_sections.sql");
 assert.match(mig, /org_id uuid not null references orgs\(id\)/);
 assert.match(mig, /enable row level security/);
 assert.match(mig, /create policy org_rows on brand_sections/);
 assert.match(mig, /where state = 'kept'/, "one kept version per section");
 const runner = read("core/runner.ts");
-assert.match(runner, /loadBrandCard\(\)\.catch\(\(\) => ""\)/, "a missing table or org never stops a run");
-assert.ok(runner.indexOf("businessLines(biz)") < runner.indexOf("...(brand ?") && runner.indexOf("...(brand ?") < runner.indexOf("Your job, from"), "the card sits right after About the business");
-const brandStore = read("core/brand.ts");
+assert.match(runner, /loadHandbookCard\(\)\.catch\(\(\) => ""\)/, "a missing table or org never stops a run");
+assert.ok(runner.indexOf("businessLines(biz)") < runner.indexOf("...(handbook ?") && runner.indexOf("...(handbook ?") < runner.indexOf("Your job, from"), "the card sits right after About the business");
+const brandStore = read("core/handbook.ts");
 assert.match(brandStore, /\.eq\("state", "kept"\)/, "the card reads kept rows only");
 assert.doesNotMatch(brandStore, /from "@\/integrations/, "the store calls no integration");
 const catalog = read("core/tools/catalog.ts");
-assert.match(catalog, /id: "brand_book", label: "Brand book"[\s\S]{0,400}kind: "read", group: "supabase", trusted: false/, "brand_book is a read tool, its text marked as data");
-assert.match(catalog, /options: SECTION_IDS/, "brand_book takes one section from the fixed list");
+assert.match(catalog, /id: "handbook", label: "Handbook"[\s\S]{0,600}kind: "read", group: "supabase", trusted: false/, "the handbook tool is a read tool, its text marked as data");
+assert.doesNotMatch(catalog, /id: "brand_book"/, "brand_book is gone from the catalog");
+assert.match(catalog, /options: SECTION_IDS/, "the handbook tool takes one section from the fixed list");
 const mcpRules = read("core/operator-mcp-rules.ts");
-assert.match(mcpRules, /name: "get_brand", title: "Brand book", kind: "read", min: "viewer"/);
+assert.match(mcpRules, /name: "get_handbook", title: "Handbook", kind: "read", min: "viewer"/);
+assert.match(mcpRules, /name: "get_brand", title: "Handbook \(old name\)", kind: "read", min: "viewer"/, "the old name still answers");
 const mcp = read("core/operator-mcp.ts");
-assert.match(mcp, /case "get_brand": return getBrand\(origin, args\);/);
-assert.match(mcp, /Not kept: agents don't read it until the owner keeps it/, "get_brand marks drafts as not kept");
-assert.match(read("core/claude-agents.ts"), /brand: !!brand/, "fires say when a brand book is kept");
+assert.match(mcp, /case "get_handbook": return getHandbook\(origin, args\);/);
+assert.match(mcp, /case "get_brand": if \(pastOldNames\(\)\) return [^\n]*; return getHandbook\(origin, args\);/, "get_brand answers like get_handbook until the cut-off");
+assert.match(mcp, /Not kept: agents don't read it until the owner keeps it/, "get_handbook marks drafts as not kept");
+assert.match(read("core/claude-agents.ts"), /handbook: !!handbook/, "fires say when a handbook is kept");
 const lint = read("eslint.config.mjs");
-assert.match(lint, /"\*\*\/core\/brand", "\*\*\/core\/brand-rules"/, "the gateway and integrations can't import the brand book");
-assert.match(read("docs/brand-book.md"), /brand card/);
+assert.match(lint, /"\*\*\/core\/handbook", "\*\*\/core\/handbook-rules"/, "the gateway and integrations can't import the handbook");
+assert.match(read("docs/handbook.md"), /handbook card/);
 
 // ---- slice 2: the Brand tab
 {
@@ -184,12 +199,12 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   assert.equal(withDraft.find((c) => c.id === "who")!.state, "draft");
   assert.equal(nextUp(withDraft)!.id, "who", "a waiting draft comes first");
   assert.ok(withDraft.find((c) => c.id === "story")!.waits.length > 0, "a locked card says what it waits on");
-  assert.equal(brandHref("voice"), "/brand/voice");
-  assert.equal(brandEditHref("voice"), "/brand/voice?edit=1");
+  assert.equal(handbookHref("voice"), "/handbook/voice");
+  assert.equal(handbookEditHref("voice"), "/handbook/voice?edit=1");
   assert.ok(preview("why", whyFields).length > 0 && preview("why", undefined) === "", "a preview only for a kept section");
   assert.deepEqual(changedFields("why", null, whyFields).length > 0, true, "a first version changes every filled field");
   assert.deepEqual(changedFields("why", whyFields, whyFields), [], "the same fields change nothing");
-  assert.ok(cardLinesFor("why", whyFields).join("\n").length > 0 && brandCard({ why: whyFields }).includes(cardLinesFor("why", whyFields)[0]), "What every agent reads matches the card");
+  assert.ok(cardLinesFor("why", whyFields).join("\n").length > 0 && handbookCard({ why: whyFields }).includes(cardLinesFor("why", whyFields)[0]), "What every agent reads matches the card");
   // the whole-section prompt (onboarding slice 3) carries kept sections only, never a draft
   const p = sectionPrompt("who", { why: whyFields }, "Example Co");
   assert.match(p, /We do X for Y/, "the kept section it builds on is in the prompt");
@@ -198,7 +213,7 @@ assert.match(read("docs/brand-book.md"), /brand card/);
     { id: "a", section: "why", version: 1, state: "kept", fields: whyFields, source: "edit", made_by: "x", kept_at: "2026-12-01T00:00:00Z", created_at: "2026-12-01T00:00:00Z" },
   ];
   assert.equal(keptRowsOf(rows).why!.id, "a");
-  for (const id of SECTION_IDS) assert.ok(Object.keys(shapeFor(id)).length === SECTIONS.find((s) => s.id === id)!.fields.length, `${id}'s shape is described for draft_brand`);
+  for (const id of SECTION_IDS) assert.ok(Object.keys(shapeFor(id)).length === SECTIONS.find((s) => s.id === id)!.fields.length, `${id}'s shape is described for draft_handbook`);
 }
 {
   const actions = read("dashboard/brandActions.ts");
@@ -207,12 +222,14 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   assert.match(actions, /discardBrand[\s\S]{0,200}asRole\("owner"\)/, "only an owner discards");
   assert.match(actions, /saveDraft\(section, raw, "edit"/, "the form saves a draft, never a kept version");
   assert.doesNotMatch(read("dashboard/components/brandClient.tsx"), /router\.refresh/, "no refresh after an action");
-  assert.match(read("dashboard/company-rules.ts"), /"brand"/, "the Company page has a Brand tab");
-  assert.match(read("app/(room)/brand/[section]/page.tsx"), /disabled=\{!owner\}/, "Keep and Discard are an owner's");
-  assert.match(mcpRules, /name: "draft_brand", title: "Draft a brand book section", kind: "draft", min: "owner"/);
-  assert.match(mcp, /saveDraft\(id, raw, "mcp", byOf\(caller\)\)/, "draft_brand saves a draft only");
-  const fn = mcp.slice(mcp.indexOf("async function draftBrand"), mcp.indexOf("async function draftChain"));
-  assert.doesNotMatch(fn, /keepDraft|discardDraft/, "draft_brand never keeps or discards");
+  assert.doesNotMatch(read("dashboard/company-rules.ts"), /"brand"/, "Company > Brand is gone: the Handbook page holds it");
+  assert.match(read("dashboard/components/handbookSection.tsx"), /disabled=\{!owner\}/, "Keep and Discard are an owner's");
+  assert.match(mcpRules, /name: "draft_handbook", title: "Draft a handbook section", kind: "draft", min: "owner"/);
+  assert.match(mcpRules, /name: "draft_brand", title: "Draft a handbook section \(old name\)", kind: "draft", min: "owner"/);
+  assert.match(mcp, /saveDraft\(id, raw, "mcp", byOf\(caller\)\)/, "draft_handbook saves a draft only");
+  const fn = mcp.slice(mcp.indexOf("async function draftHandbook"), mcp.indexOf("async function draftChain"));
+  assert.ok(fn.length > 100);
+  assert.doesNotMatch(fn, /keepDraft|discardDraft/, "draft_handbook never keeps or discards");
 }
 
 // ---- slice 3: the interview
@@ -280,8 +297,8 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   assert.match(tenancy, /"brand_chat"/, "brand_chat is a tenant table");
   assert.match(read("dashboard/overview-rules.ts"), /"interview"/, "interview runs aren't counted as work");
   assert.match(read("core/report-rules.ts"), /"interview"/, "interview runs aren't reported");
-  const page = read("app/(room)/brand/interview/[section]/page.tsx");
-  assert.match(page, /if \(!s\.interview\) redirect\(brandEditHref\(id\)\)/, "How you look stays a form");
+  const page = read("app/(room)/handbook/interview/[section]/page.tsx");
+  assert.match(page, /if \(!s\.interview\) redirect\(handbookEditHref\(id\)\)/, "How you look stays a form");
   assert.doesNotMatch(read("dashboard/components/brandInterview.tsx"), /router\.refresh/, "no refresh after a message");
 }
 
@@ -292,13 +309,13 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   assert.ok(tool.length > 100, "brand_draft is in the catalog");
   assert.match(tool, /kind: "report"/, "brand_draft is a report tool, saved only after a run that finishes");
   assert.match(tool, /trusted: false/);
-  assert.match(tool, /if \(held\.length\) return \{ problem: "one brand book draft per run" \}/, "one draft per run");
+  assert.match(tool, /if \(held\.length\) return \{ problem: "one handbook draft per run" \}/, "one draft per run");
   assert.match(tool, /readDraft\(id, input\.fields\)/, "checked against the section's shape when collected");
   assert.match(tool, /readDraft\(id, r\.fields\)/, "and again before it is saved");
   assert.match(tool, /saveDraft\(id, ok\.fields, "agent",/, "it saves a draft from an agent");
   assert.doesNotMatch(tool, /keepDraft|discardDraft|state: "kept"/, "an agent never keeps or discards");
-  assert.match(cat, /ctx\.granted\?\.includes\("brand_draft"\) \? \{ keys: shapeFor\(id\)/, "brand_book shows the keys only to an agent that may draft");
-  assert.match(read("app/(room)/brand/[section]/page.tsx"), /draft\.source === "agent"[\s\S]{0,200}\/runs\/\$\{draft\.run_id\}/, "an agent's draft names the agent and links its run");
+  assert.match(cat, /ctx\.granted\?\.includes\("brand_draft"\) \? \{ keys: shapeFor\(id\)/, "the handbook tool shows the keys only to an agent that may draft");
+  assert.match(read("dashboard/components/handbookSection.tsx"), /draft\.source === "agent"[\s\S]{0,200}\/runs\/\$\{draft\.run_id\}/, "an agent's draft names the agent and links its run");
   // decided_drafts: only the words written for customers reach a voice review
   const w = wordsOf({ to: "Shop <a@b.co>", list: "VIPs", subject: "New  in", body: "x".repeat(900), amount: 40, copy: [{ field: "Description", before: "old", after: "new words" }] });
   assert.deepEqual(Object.keys(w).sort(), ["body", "description", "subject"], "no recipient, list or amount");
@@ -312,36 +329,39 @@ assert.match(read("docs/brand-book.md"), /brand card/);
 
 // ---- onboarding slice 1: the brand book in setup and the Company page card
 {
-  assert.deepEqual([...TALK_SECTIONS], ["why", "who", "story", "voice", "topics"], "complete = the five interview sections; How you look stays optional");
+  assert.deepEqual([...WALK_IDS], ["about", ...VOICE_IDS], "the walk: About us first, then Voice (handbook slice 1)");
+  assert.deepEqual([...TALK_SECTIONS], ["about", "why", "who", "story", "voice", "topics"], "complete = About us and the five Voice interview sections; How you look stays optional; Policies are forms");
   for (const id of TALK_SECTIONS) assert.equal(minutesFor(id), Math.max(3, SECTIONS.find((s) => s.id === id)!.questions.length), "a minute a question");
   assert.equal(bookMinutes() % 5, 0, "the whole book rounds to 5 minutes");
   const total = TALK_SECTIONS.reduce((t, id) => t + minutesFor(id), 0);
   assert.ok(Math.abs(bookMinutes() - total) <= 2.5, "and stays close to the sum");
   assert.deepEqual([...BRAND_WAYS], ["here", "own"]);
   assert.ok(isBrandWay("own") && !isBrandWay("chat") && !isBrandWay(undefined));
-  assert.equal(startFor("why", "here"), "/brand/walk/why", "Do it here opens the walk");
-  assert.equal(startFor("why", "own"), "/brand/walk/why?way=own", "own AI opens the walk with the whole prompt");
-  assert.equal(startFor("look", "here"), brandEditHref("look"), "How you look is a form either way");
+  assert.equal(startFor("why", "here"), "/handbook/walk/why", "Do it here opens the walk");
+  assert.equal(startFor("returns", "here"), handbookEditHref("returns"), "a policy is a form either way");
+  assert.equal(startFor("why", "own"), "/handbook/walk/why?way=own", "own AI opens the walk with the whole prompt");
+  assert.equal(startFor("look", "here"), handbookEditHref("look"), "How you look is a form either way");
 
   const now = "2026-12-03T10:00:00Z";
   const kept5 = Object.fromEntries(TALK_SECTIONS.map((id) => [id, { x: 1 }])) as Parameters<typeof brandDue>[0];
-  assert.equal(brandDue(kept5, {}), null, "five kept: no card, How you look or not");
+  assert.equal(brandDue(kept5, {}), null, "all six kept: no card, How you look or not");
   const none = brandDue({}, {})!;
-  assert.deepEqual({ kept: none.kept, of: none.of, drafts: none.drafts }, { kept: 0, of: 5, drafts: 0 });
-  assert.equal(none.next?.id, "why"); assert.equal(none.next?.href, "/brand/walk/why", "Continue reopens the walk");
-  assert.match(dueLine(none), /^0 of 5 sections kept\. .*next is Why you exist, about \d+ minutes\.$/);
-  const two = brandDue({ why: { x: 1 }, who: { x: 1 } } as Parameters<typeof brandDue>[0], {})!;
-  assert.equal(two.kept, 2); assert.equal(two.next?.id, "story", "the next open section");
+  assert.deepEqual({ kept: none.kept, of: none.of, drafts: none.drafts }, { kept: 0, of: 6, drafts: 0 });
+  assert.equal(none.next?.id, "about"); assert.equal(none.next?.href, "/handbook/walk/about", "Continue reopens the walk at About us");
+  assert.match(dueLine(none), /^0 of 6 sections kept\. .*next is About us, about \d+ minutes\.$/);
+  const two = brandDue({ about: { x: 1 }, why: { x: 1 } } as Parameters<typeof brandDue>[0], {})!;
+  assert.equal(two.kept, 2); assert.equal(two.next?.id, "who", "the next open section");
   const waiting = brandDue({ why: { x: 1 } } as Parameters<typeof brandDue>[0], { who: { version: 1, created_at: now } })!;
   assert.equal(waiting.drafts, 1); assert.equal(waiting.next?.state, "draft", "a waiting draft comes first");
-  assert.equal(waiting.next?.href, "/brand/walk/who", "and opens it in the walk, where Keep and continue keeps it");
+  assert.equal(waiting.next?.href, "/handbook/walk/who", "and opens it in the walk, where Keep and continue keeps it");
   assert.match(dueLine(waiting), /A draft of Who you serve is waiting for you to keep it\./);
   const lookOnly = brandDue({ look: { x: 1 } } as Parameters<typeof brandDue>[0], {})!;
-  assert.equal(lookOnly.kept, 0, "How you look doesn't count toward the five");
+  assert.equal(lookOnly.kept, 0, "How you look doesn't count toward the six");
+  assert.equal(brandDue({ returns: { x: 1 } } as Parameters<typeof brandDue>[0], {})!.kept, 0, "nor does a policy");
 
   // the wiring: the card on the Company page's Overview, the step in setup, the interview while off duty
   const room = read("app/(room)/page.tsx");
-  assert.match(room, /loadBrandRows\(\)\.catch\(\(\) => null\),\n  \]\);/, "the Overview reads the book in its one round");
+  assert.match(room, /loadHandbookRows\(\)\.catch\(\(\) => null\),\n  \]\);/, "the Overview reads the book in its one round");
   assert.match(room, /brandDue\(keptOf\(brandRows\), draftsOf\(brandRows\)\)/);
   assert.match(room, /\{due && <BrandDueCard d=\{due\} \/>\}/, "the card sits first in the Overview's setup cards");
   assert.doesNotMatch(read("dashboard/components/brandDue.tsx"), /onClick|<button/, "it can't be dismissed");
@@ -392,18 +412,18 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   assert.match(JSON.stringify(readPasted("why", '```json\n["a"]\n```')), /one section's fields|no block/, "an array isn't a section");
 
   // the wiring: own AI starts in the walk; the paste is an approver's draft, never a keep; the prompt replaces Copy a prompt
-  assert.equal(startFor("who", "own"), "/brand/walk/who?way=own", "own AI opens the walk with the prompt");
-  assert.equal(brandWalkHref("who", "own"), "/brand/walk/who?way=own");
+  assert.equal(startFor("who", "own"), "/handbook/walk/who?way=own", "own AI opens the walk with the prompt");
+  assert.equal(brandWalkHref("who", "own"), "/handbook/walk/who?way=own");
   const acts = read("dashboard/brandActions.ts");
   assert.match(acts, /export async function pasteBrand[\s\S]{0,400}asRole\("approver"\)[\s\S]{0,300}readPasted\(section, raw\)[\s\S]{0,200}saveDraft\(/, "an approver's paste is read in code, then saved as a draft");
   assert.doesNotMatch(acts.slice(acts.indexOf("export async function pasteBrand"), acts.indexOf("/** Keeps a draft")), /keepDraft|interviewTurn|withRun/, "a paste never keeps a draft or calls a model");
-  const walk = read("app/(room)/brand/walk/[section]/page.tsx");
+  const walk = read("app/(room)/handbook/walk/[section]/page.tsx");
   assert.match(walk, /<pre>\{prompt\}<\/pre>/, "the whole prompt is shown in full");
   assert.match(walk, /const prompt = sectionPrompt\(id, kept, biz\.name\)/, "built from kept sections");
   assert.match(walk, /<OwnPaste /);
-  for (const f of ["app/(room)/brand/[section]/page.tsx", "app/(room)/brand/interview/[section]/page.tsx"]) {
+  for (const f of ["dashboard/components/handbookSection.tsx", "app/(room)/handbook/interview/[section]/page.tsx"]) {
     assert.doesNotMatch(read(f), /copyPrompt/, `${f}: per-question prompts are gone`);
-    assert.match(read(f), /sectionPrompt\(id, kept, biz\.name\)/, `${f}: copies the whole-section prompt`);
+    assert.match(read(f), /sectionPrompt\(id, kept, (biz\.name|bizName)\)/, `${f}: copies the whole-section prompt`);
   }
 }
 
@@ -411,32 +431,35 @@ assert.match(read("docs/brand-book.md"), /brand card/);
 {
   const now = "2026-12-03T10:00:00Z";
   type K = Parameters<typeof brandCards>[0];
-  const cards = (kept: K, drafts: Parameters<typeof brandCards>[1] = {}) => brandCards(kept, drafts);
-  assert.equal(brandWalkHref("who"), "/brand/walk/who");
+  const cards = (kept: K, drafts: Parameters<typeof brandCards>[1] = {}) => brandCards(kept, drafts, WALK_IDS);
+  assert.equal(brandWalkHref("who"), "/handbook/walk/who");
   const wn = (kept: K, from: Parameters<typeof walkNext>[2], drafts: Parameters<typeof brandCards>[1] = {}) => walkNext(kept, drafts, from);
-  assert.equal(wn({}, null), "why", "the walk starts at Why you exist");
-  assert.equal(wn({}, "why"), "who", "keeping a section opens the one that builds on it, and the walk goes there");
-  assert.equal(wn({ why: { x: 1 } } as K, "who"), "story", "Who you serve's keep opens Your story in a line");
-  assert.equal(wn({ why: { x: 1 }, who: { x: 1 } } as K, "story"), "voice");
+  assert.equal(wn({}, null), "about", "the walk starts at About us (handbook slice 1)");
+  const A = { about: { x: 1 } };
+  assert.equal(wn(A as K, null), "why", "then Why you exist");
+  assert.equal(wn(A as K, "why"), "who", "keeping a section opens the one that builds on it, and the walk goes there");
+  assert.equal(wn({ ...A, why: { x: 1 } } as K, "who"), "story", "Who you serve's keep opens Your story in a line");
+  assert.equal(wn({ ...A, why: { x: 1 }, who: { x: 1 } } as K, "story"), "voice");
   // kept sections are skipped; a gap (Your story in a line never kept) wraps back after the last open one
-  assert.equal(wn({ why: { x: 1 }, who: { x: 1 }, story: { x: 1 } } as K, "why"), "voice", "kept sections skipped");
-  assert.equal(wn({ why: { x: 1 }, who: { x: 1 }, voice: { x: 1 } } as K, "voice"), "story", "What you talk about stays locked, so it wraps to the first open section before it");
+  assert.equal(wn({ ...A, why: { x: 1 }, who: { x: 1 }, story: { x: 1 } } as K, "why"), "voice", "kept sections skipped");
+  assert.equal(wn({ ...A, why: { x: 1 }, who: { x: 1 }, voice: { x: 1 } } as K, "voice"), "story", "What you talk about stays locked, so it wraps to the first open section before it");
   // a waiting draft counts as open; the section shown never comes next
-  assert.equal(wn({ why: { x: 1 } } as K, "topics", { who: { version: 1, created_at: now } }), "who", "a waiting draft is next");
+  assert.equal(wn({ ...A, why: { x: 1 } } as K, "topics", { who: { version: 1, created_at: now } }), "who", "a waiting draft is next");
   const four = Object.fromEntries(TALK_SECTIONS.filter((x) => x !== "topics").map((x) => [x, { x: 1 }])) as K;
   assert.equal(wn(four, "topics"), null, "the last open talk: nothing next, so its keep ends the walk");
-  assert.equal(wn(Object.fromEntries(TALK_SECTIONS.map((x) => [x, { x: 1 }])) as K, null), null, "all five kept");
+  assert.equal(wn(Object.fromEntries(TALK_SECTIONS.map((x) => [x, { x: 1 }])) as K, null), null, "all six kept");
   // locked sections are never offered
-  assert.equal(wn({}, "who"), "why", "from a locked section, the open one comes first");
-  const steps = walkSteps(cards({ why: { x: 1 } } as K, { who: { version: 1, created_at: now } }), "story");
-  assert.equal(steps.length, 6, "the stepper shows every section");
-  assert.deepEqual(steps.slice(0, 3).map((x) => x.state), ["kept", "draft", "now"]);
+  assert.equal(wn(A as K, "who"), "why", "from a locked section, the open one comes first");
+  const steps = walkSteps(cards({ ...A, why: { x: 1 } } as K, { who: { version: 1, created_at: now } }), "story");
+  assert.equal(steps.length, 7, "the stepper shows every walk section: About us and the six Voice sections");
+  assert.deepEqual(steps.slice(0, 4).map((x) => x.state), ["kept", "kept", "draft", "now"]);
+  assert.deepEqual(steps.map((x) => x.n), [1, 2, 3, 4, 5, 6, 7], "numbered in walk order");
 
   // the wiring: setup's Start keeps setup open for the walk (free) and ends it for own AI; Keep and continue moves on
   const acts = read("dashboard/setupActions.ts");
   assert.doesNotMatch(acts.slice(acts.indexOf("export async function setupBrandStart"), acts.indexOf("export async function setupToCompany")), /endWrapUp/, "Start, Skip and Finish later keep setup open (on to Pick your tasks)");
   assert.match(acts, /brandWalkHref\(next, way\)/, "Start opens the walk at the first open section, for its way");
-  const walk = read("app/(room)/brand/walk/[section]/page.tsx");
+  const walk = read("app/(room)/handbook/walk/[section]/page.tsx");
   assert.match(walk, /const \[me, biz, org, rows, versions, history, setup, claude, app\] = await Promise\.all\(/, "the walk reads in one round");
   assert.match(walk, /requireSession\(\)\.then\(myApp\)/, "whether the member's AI is connected, in the same round");
   assert.match(walk, /: !\(owner && app\) \? <Link href=\{brandWalkHref\(id, "own"\)\}/, "with their AI connected, the copy-and-paste way is not offered (tools-first onboarding slice 2)");
@@ -447,12 +470,117 @@ assert.match(read("docs/brand-book.md"), /brand card/);
   assert.match(walk, /setupBrandDone\} follow>Finish later/, "Finish later in setup goes on to Pick your tasks");
   const keep = read("dashboard/components/brandWalk.tsx");
   assert.match(keep, /await keepBrand\(draftId\)/, "the keep goes through keepBrand (owner only, checked on the server)");
-  for (const f of ["dashboard/components/brandWalk.tsx", "dashboard/components/brandInterview.tsx", "app/(room)/brand/walk/[section]/page.tsx"]) assert.doesNotMatch(read(f), /router\.refresh/, `${f}: no second render`);
+  for (const f of ["dashboard/components/brandWalk.tsx", "dashboard/components/brandInterview.tsx", "app/(room)/handbook/walk/[section]/page.tsx"]) assert.doesNotMatch(read(f), /router\.refresh/, `${f}: no second render`);
   assert.match(read("dashboard/components/brandInterview.tsx"), /next \? "Keep and continue" : "Keep"/, "the interview card says Keep and continue inside the walk");
-  assert.match(read("dashboard/components/brandBook.tsx"), /sectionOf\(id\)\.interview \? brandWalkHref\(id\)/, "Company > Brand's next step opens the walk");
-  assert.match(read("dashboard/brandActions.ts"), /revalidatePath\(`\/brand\/walk\/\$\{section\}`\)/, "keeps and interview messages refresh the walk");
+  assert.match(read("dashboard/components/handbookChapter.tsx"), /sectionOf\(id\)\.interview \? brandWalkHref\(id\)/, "a chapter's next step opens the walk");
+  assert.match(read("dashboard/brandActions.ts"), /revalidatePath\("\/handbook", "layout"\)/, "keeps refresh every Handbook page");
+  assert.match(read("dashboard/brandActions.ts"), /revalidatePath\(`\/handbook\/walk\/\$\{section\}`\)/, "interview messages refresh the walk");
   const start = read("app/start/page.tsx");
   assert.match(start, /!claudeReady\(claude\) \? <ClaudeChoice [^>]*back="start"/);
 }
 
-console.log("check:brand ok");
+// ---- handbook slice 1: About us and the Policies, the chapter budgets in the card, the Handbook page, the renames
+{
+  // shapes: About us and each policy are checked like every section; links refused; caps hold
+  const about = { what: "Small-batch candles, sold online.", where: "Online, shipping across the US.", know: ["We ship in 2 days."] };
+  assert.ok("fields" in checkSection("about", about));
+  assert.match(JSON.stringify(checkSection("about", { where: "x" })), /What we sell is missing/);
+  assert.match(JSON.stringify(checkSection("about", { ...about, know: Array(7).fill("k") })), /at most 6/);
+  const returns = { window: "30 days from delivery", condition: "Unused and in the original box", damaged: "Send it back and we replace it", shipping: "The customer, unless it was our mistake", refund: "The original payment, once it arrives" };
+  assert.ok("fields" in checkSection("returns", returns));
+  assert.match(JSON.stringify(checkSection("returns", { ...returns, window: "w".repeat(121) })), /at most 120/);
+  assert.match(JSON.stringify(checkSection("returns", { ...returns, refund: "See https://example.com/returns" })), /links out of the handbook/);
+  assert.match(JSON.stringify(checkSection("returns", { condition: "c" })), /Return window is missing/);
+  for (const [id, f] of [["shipping", { speed: "2 days", where: "US" }], ["discounts", { when: "First order only" }], ["bulk", { who: "Shops" }], ["care", { reply: "1 business day" }]] as const) {
+    assert.ok("fields" in checkSection(id, f), `${id} takes its required fields`);
+    assert.ok("problem" in checkSection(id, {}), `${id} refuses an empty form`);
+  }
+  for (const id of SECTION_IDS) assert.ok(ABOUT_HAS(id) && preview(id, undefined) === "", `${id} has an empty-card line and no preview until kept`);
+
+  // the card: About us, then Policies, then Voice, each held to its share, so a long voice can't push a policy out
+  assert.equal(CARD_MAX, 4000);
+  assert.deepEqual(CARD_BUDGET, { about: 600, policies: 1000, voice: 1800 });
+  const rk = (checkSection("returns", returns) as { fields: Record<string, unknown> }).fields;
+  const ak = (checkSection("about", about) as { fields: Record<string, unknown> }).fields;
+  const c1 = handbookCard({ about: ak, returns: rk });
+  assert.ok(c1.startsWith(FACTS_LINE));
+  assert.match(FACTS_LINE, /never change a cap/, "the card says a policy never changes what an agent may do");
+  assert.match(c1, /What we sell: Small-batch candles/);
+  assert.match(c1, /Returns and refunds: Return window: 30 days from delivery\. Condition: Unused/);
+  assert.ok(c1.indexOf("What we sell") < c1.indexOf("Returns and refunds"), "About us comes first");
+  const W = (n: number) => "w".repeat(n);
+  const fat = {
+    about: { what: W(300), where: W(200), team: W(300), know: Array(6).fill(W(200)) },
+    shipping: { speed: W(160), where: W(200), cost: W(300), carriers: W(160), late: W(300) },
+    returns: { window: W(120), condition: W(200), damaged: W(300), shipping: W(200), refund: W(200), never: Array(6).fill(W(160)) },
+    discounts: { when: W(300), most: W(120), never: Array(6).fill(W(160)), codes: W(300) },
+    bulk: { who: W(300), minimum: W(160), pricing: W(300), terms: W(200), apply: W(300) },
+    care: { reply: W(120), hours: W(160), channels: W(200), escalate: Array(6).fill(W(200)), signoff: W(120) },
+    ...huge,
+  };
+  const fc = handbookCard(fat);
+  assert.ok(fc.length <= CARD_MAX, `a handbook at every cap fits the card (${fc.length})`);
+  assert.match(fc, /What we sell:/); assert.match(fc, /Shipping:/); assert.match(fc, /Story in a line:/);
+  const voiceOnly = handbookCard(huge), withPolicies = handbookCard({ ...huge, returns: rk });
+  assert.equal(withPolicies.split("\n").filter((l) => l.startsWith("Story in a line") || l.startsWith("Mission")).length, voiceOnly.split("\n").filter((l) => l.startsWith("Story in a line") || l.startsWith("Mission")).length, "policies take their own share, not the voice's");
+  assert.deepEqual(cardLinesFor("returns", rk).length, 1, "What every agent reads on a policy is its one line");
+
+  // the Handbook page: five chapters in the mockup's order; Products and Departments wait for their slices
+  assert.deepEqual(CHAPTERS.map((c) => c.id), ["about", "products", "policies", "voice", "departments"]);
+  assert.deepEqual(CHAPTERS.find((c) => c.id === "voice")!.ids, [...VOICE_IDS]);
+  assert.equal(chapterLink("about"), "/handbook/about"); assert.equal(chapterLink("policies"), "/handbook/chapter/policies");
+  assert.equal(chapterLink("voice"), chapterHref("voice")); assert.equal(chapterLink("products"), null); assert.equal(HANDBOOK_HREF, "/handbook");
+  const pol = CHAPTERS.find((c) => c.id === "policies")!;
+  const st = chapterState(pol, { shipping: { x: 1 }, returns: { x: 1 }, care: { x: 1 } } as never, { discounts: { x: 1 } });
+  assert.deepEqual({ kept: st.kept, of: st.of, drafts: st.drafts, word: st.chip.word }, { kept: 3, of: 5, drafts: 1, word: "1 draft" });
+  assert.deepEqual(st.bar, ["kept", "kept", "draft", "new", "kept"], "one bar segment per policy");
+  assert.equal(chapterState(CHAPTERS[0], { about: { x: 1 } } as never, {}).chip.word, "Kept");
+  assert.equal(chapterState(CHAPTERS[0], {}, {}).chip.word, "Not started");
+  assert.equal(chapterState(CHAPTERS.find((c) => c.id === "voice")!, Object.fromEntries(VOICE_IDS.map((x) => [x, { x: 1 }])) as never, {}).chip.word, "6 of 6 kept");
+  assert.equal(chapterState(CHAPTERS[1], {}, {}).chip.word, "Coming next");
+  const wr = waitingRows({
+    returns: { id: "d1", section: "returns", version: 3, state: "draft", fields: {}, source: "agent", made_by: "Riley", kept_at: null, created_at: "2026-12-06T00:00:00Z" },
+    about: { id: "d2", section: "about", version: 1, state: "draft", fields: {}, source: "mcp", made_by: "m", kept_at: null, created_at: "2026-12-05T00:00:00Z" },
+  });
+  assert.deepEqual(wr.map((r) => r.id), ["d2", "d1"], "oldest first");
+  assert.equal(wr[1].who, "Drafted by Riley"); assert.equal(wr[0].who, "Drafted by Claude"); assert.equal(wr[1].href, "/handbook/returns");
+  assert.ok(isVoiceId("why") && !isVoiceId("returns"));
+
+  // a section page: changed fields show the kept text struck through; the caps note uses the business's real caps
+  const fr = fieldRows("returns", rk, { ...rk, damaged: "A photo is enough." });
+  assert.deepEqual(fr.filter((r) => r.changed).map((r) => r.key), ["damaged"]);
+  assert.equal(fr.find((r) => r.key === "damaged")!.old, "Send it back and we replace it");
+  assert.deepEqual(fieldRows("returns", rk, null).filter((r) => r.changed), [], "nothing changed with no draft");
+  assert.match(capsNote("returns", { refund: 100, refundMonth: 500 })!, /at most \$100 a refund and \$500 a month/);
+  assert.match(capsNote("discounts", { discountPct: 20, discountUses: 100, discountDays: 30 })!, /20% off, 100 uses and 30 days/);
+  assert.equal(capsNote("shipping", {}), null);
+  assert.match(read("app/(room)/handbook/[section]/page.tsx"), /money \? loadCaps\(\)\.catch\(\(\) => null\)/, "the caps come from the gateway's own values, in the page's one round");
+  const sec = read("dashboard/components/handbookSection.tsx");
+  assert.match(sec, /disabled=\{!owner\}/, "Keep and Discard are an owner's");
+  assert.match(sec, /draft\.source === "agent"[\s\S]{0,300}\/runs\/\$\{draft\.run_id\}/, "an agent's draft names the agent and links its run");
+  assert.match(read("app/(room)/handbook/page.tsx"), /Promise\.all\(\[requireSession\(\), loadHandbookRows\(\)\]\)/, "the Handbook page reads in one round");
+  const hb = read("dashboard/components/handbookPage.tsx");
+  assert.match(hb, /keepBrand\.bind\(null, w\.id\)[\s\S]{0,120}disabled=\{!owner\}/, "Keep on the waiting list is an owner's, checked again on the server");
+  for (const f of ["app/(room)/handbook/loading.tsx", "app/(room)/handbook/chapter/[chapter]/loading.tsx", "app/(room)/handbook/[section]/loading.tsx"]) assert.ok(read(f).includes("SkelLine"), `${f}: a loading frame`);
+
+  // the renames: table, tool, MCP names (old ones answer until 2026-12-31), the brand tab and /brand links
+  const hm = read("supabase/migrations/20270124090000_handbook.sql");
+  assert.match(hm, /^alter table brand_sections rename to handbook_sections;/m);
+  assert.match(hm, /'about', 'why', 'who', 'story', 'voice', 'topics', 'look', 'shipping', 'returns', 'discounts', 'bulk', 'care'/);
+  assert.match(hm, /add column department_id uuid;/);
+  assert.match(hm, /create view brand_sections with \(security_invoker = true\)/, "the old name stays readable, held to each org by the table's policy");
+  assert.match(hm, /replace\(spec::text, '"brand_book"', '"handbook"'\)/, "agents keep the tool under its new id");
+  assert.doesNotMatch(hm, /drop table/i);
+  assert.match(read("core/agent-spec.ts"), /raw === "brand_book" \? "handbook" : raw/, "a spec saved before the rename keeps the tool");
+  assert.match(read("core/operator-mcp-rules.ts"), /OLD_BRAND_NAMES_UNTIL = "2026-12-31"/);
+  assert.match(read("core/operator-mcp.ts"), /toISOString\(\)\.slice\(0, 10\) > OLD_BRAND_NAMES_UNTIL/, "after the day the old names say what they're called now");
+  const cfg = read("next.config.ts");
+  assert.match(cfg, /source: "\/brand\/:path\*", destination: "\/handbook\/:path\*", permanent: false/, "old /brand links keep working");
+  if (new Date().toISOString().slice(0, 10) > "2027-01-06") assert.fail("the /brand redirects were for 30 days: remove them from next.config.ts (handbook slice 1)");
+  assert.match(read("app/(room)/page.tsx"), /if \(sp\.tab === "brand"\) redirect\(HANDBOOK_HREF\);/, "the old Company > Brand address opens the Handbook");
+  assert.match(read("app/(room)/layout.tsx"), /href: "\/handbook", match: \["\/handbook", "\/handbook\/\*"\], icon: "book-open", label: "Handbook"/, "the Handbook is in the menu");
+  assert.match(read("core/setup-rules.ts"), /brand: "Your handbook"/, "setup's step is Your handbook");
+  for (const f of ["core/gateway/index.ts", "integrations/mcp.ts"]) assert.doesNotMatch(read(f), /core\/handbook/, `${f} never reads the handbook`);
+}
+
+console.log("check:handbook ok");

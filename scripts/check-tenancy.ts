@@ -204,6 +204,7 @@ if (hasHistory) {
   assert.ok(files.includes(SLICE1), "tenancy migration present");
   const created = new Map<string, string>();
   const dropped = new Set<string>();
+  const renamedFrom = new Map<string, string>();
   for (const f of files) {
     const sql = readFileSync(join(dir, f), "utf8").replace(/--.*$/gm, "");
     for (const m of sql.matchAll(/create table (?:if not exists )?(?:public\.)?([a-z_]+)\s*\(([\s\S]*?)\n\);/gi)) {
@@ -212,6 +213,13 @@ if (hasHistory) {
       if (f > SLICE1) assert.match(m[2], /\borg_id\s+uuid\s+not null\b[^,]*references orgs/i, `${f}: table ${m[1]} needs org_id uuid not null references orgs`);
     }
     for (const m of sql.matchAll(/drop table (?:if exists )?(?:public\.)?([a-z_]+)/gi)) dropped.add(m[1]);
+    // a rename (handbook slice 1: brand_sections to handbook_sections) keeps the table, its rows and its policy under the new name
+    for (const m of sql.matchAll(/alter table (?:public\.)?([a-z_]+) rename to ([a-z_]+);/gi)) {
+      created.set(m[2], created.get(m[1]) ?? f);
+      renamedFrom.set(m[2], renamedFrom.get(m[1]) ?? m[1]);
+      dropped.add(m[1]);
+      dropped.delete(m[2]);
+    }
   }
   const live = [...created.keys()].filter((t) => !dropped.has(t) && t !== ORGS_TABLE).sort();
   assert.deepEqual(live, [...TENANT_TABLES].sort(), "TENANT_TABLES lists exactly the tables the migrations leave");
@@ -227,7 +235,7 @@ if (hasHistory) {
   for (const t of TENANT_TABLES) {
     const from = created.get(t) ?? "";
     if (from < POLICIES) assert.ok(policySql.includes(`'${t}'`), `${POLICIES} adds org_rows to ${t}`);
-    else assert.match(readFileSync(join(dir, from), "utf8"), new RegExp(`create policy \\w+ on ${t}\\b[\\s\\S]*org_id = \\(select public\\.jwt_org_id\\(\\)\\)`), `${from}: ${t} needs a policy holding it to jwt_org_id()`);
+    else assert.match(readFileSync(join(dir, from), "utf8"), new RegExp(`create policy \\w+ on ${renamedFrom.get(t) ?? t}\\b[\\s\\S]*org_id = \\(select public\\.jwt_org_id\\(\\)\\)`), `${from}: ${t} needs a policy holding it to jwt_org_id()`);
   }
 }
 

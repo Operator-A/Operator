@@ -56,7 +56,7 @@ for (const bad of ["not a site", "javascript:alert(1)", "acme", "https://", "a b
 
 // ---- the steps: one on screen at a time, kept in the setup row
 assert.deepEqual([...STAGES], ["tools", "ai", "brand", "tasks", "first"], "the tools first, then your AI, then the brand book, then tasks (decided 2026-12-06)");
-assert.deepEqual(STAGES.map((s) => STAGE_WORDS[s]), ["Your tools", "Your AI", "Brand book", "Pick your tasks", "First run"]);
+assert.deepEqual(STAGES.map((s) => STAGE_WORDS[s]), ["Your tools", "Your AI", "Your handbook", "Pick your tasks", "First run"], "the brand book step is Your handbook (handbook slice 1)");
 assert.deepEqual(STAGES.map(stageProgress), [10, 30, 50, 70, 90]);
 assert.equal(stageOf("brand"), "3 of 5", "the walk's top line in setup");
 assert.equal(stageOf("tools"), "1 of 5"); assert.equal(stageOf("first"), "5 of 5");
@@ -350,7 +350,7 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
     assert.match(acts, new RegExp(`export async function ${fn}\\([^)]*\\)[^\\n]*\\{\\n  const \\{[^}]*\\} = await asRole\\("approver"\\)`), `${fn} checks the role first`);
   }
   assert.match(acts, /export async function setupBrandDone[\s\S]{0,500}if \(!brandStepOpen\(st\) \|\| !atLeast\(me\.role, "owner"\) \|\| !\(await inSetup\(\)\)\) return away;[\s\S]{0,80}setStage\("tasks", st\)/, "the brand book done for now goes on to Pick your tasks: only the owner, only from setup's Brand book step, only in setup");
-  assert.match(acts, /const away = \{ ok: true, href: st\.done \? companyHref\("brand"\) : "\/start", text: "" \}/, "elsewhere it only sends the founder on");
+  assert.match(acts, /const away = \{ ok: true, href: st\.done \? HANDBOOK_HREF : "\/start", text: "" \}/, "elsewhere it only sends the founder on");
   assert.match(acts, /if \(next\) return \{ ok: true, href: brandWalkHref\(next, way\), text: "" \};\s*return await setupBrandDone\(\);/, "with the book done, Start goes straight on");
   assert.doesNotMatch(acts.slice(acts.indexOf("export async function setupBrandDone"), acts.indexOf("export async function setupToCompany")), /endWrapUp|finishSetup/, "it never ends setup");
   assert.match(acts, /export async function setupTools[\s\S]{0,1000}ensureAvery\(\)[\s\S]{0,600}await saveUses\(ticked, "ai"\);/, "Your tools seats the interviewer, then saves the ticks and the Your AI step in one write");

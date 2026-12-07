@@ -1,13 +1,21 @@
-// The Brand book (docs/brand-book.md, slice 1): the six sections, the questions each covers, the fixed
-// shape of each section's fields with their caps, what opens when, and the brand card every run reads.
-// Pure: no database, so `npm run check:brand` tests all of it. The questions and shapes are the same for
-// every business; no business's answers live in code.
+// The Handbook (docs/handbook.md; the brand book until handbook slice 1): its chapters, the sections in each, the
+// questions each covers, the fixed shape of each section's fields with their caps, what opens when, and the
+// handbook card every run reads. Pure: no database, so `npm run check:handbook` tests all of it. The questions and
+// shapes are the same for every business; no business's answers live in code.
 //
 // Only a kept section reaches an agent. A draft (from the interview, the form, Claude or an agent) is
-// saved as a draft version and changes nothing until the owner keeps it.
+// saved as a draft version and changes nothing until the owner keeps it. The handbook is notes, never authority:
+// a Policies section never changes a cap, and the gateway and integrations never read it (lint).
 
-export const SECTION_IDS = ["why", "who", "story", "voice", "topics", "look"] as const;
+/** The brand book's six sections, now the Voice chapter (decided 2026-12-07: Voice is the brand book's name inside the Handbook). */
+export const VOICE_IDS = ["why", "who", "story", "voice", "topics", "look"] as const;
+/** The Policies chapter: one fixed shape each. */
+export const POLICY_IDS = ["shipping", "returns", "discounts", "bulk", "care"] as const;
+/** Every section, in page order: About us, then Voice, then Policies (the walk follows this order). */
+export const SECTION_IDS = ["about", ...VOICE_IDS, ...POLICY_IDS] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
+/** The section ids in words, for a tool's input description. */
+export const SECTION_WORDS = "about; shipping, returns, discounts, bulk or care (policies); why, who, story, voice, topics or look (voice).";
 export const isSectionId = (s: unknown): s is SectionId => typeof s === "string" && (SECTION_IDS as readonly string[]).includes(s);
 
 export const STATES = ["draft", "kept", "replaced", "discarded"] as const;
@@ -23,8 +31,11 @@ export type Field =
   | { key: string; label: string; kind: "colors"; maxItems: number; optional?: boolean }
   | { key: string; label: string; kind: "group"; min: number; maxItems: number; fields: readonly Field[]; optional?: boolean };
 
+export type ChapterId = "about" | "products" | "policies" | "voice" | "departments";
+
 export interface Section {
   id: SectionId;
+  chapter: "about" | "voice" | "policies";
   n: number;
   title: string;
   sub: string;
@@ -69,7 +80,22 @@ const FORMAT: readonly Field[] = [
 
 export const SECTIONS: readonly Section[] = [
   {
-    id: "why", n: 1, title: "Why you exist", sub: "Mission, vision, values", buildsOn: [], interview: true,
+    id: "about", chapter: "about", n: 1, title: "About us", sub: "What you sell, where, and who works here", buildsOn: [], interview: true,
+    questions: [
+      "What you sell, in one sentence",
+      "Where you sell it, and where you ship",
+      "Who works here, and what each person looks after",
+      "Anything every agent should know before it starts",
+    ],
+    fields: [
+      { key: "what", label: "What we sell", kind: "text", max: 300 },
+      { key: "where", label: "Where we sell and ship", kind: "text", max: 200 },
+      { key: "team", label: "Who works here", kind: "text", max: 300, optional: true },
+      { key: "know", label: "Good to know", kind: "list", max: 200, maxItems: 6, optional: true },
+    ],
+  },
+  {
+    id: "why", chapter: "voice", n: 1, title: "Why you exist", sub: "Mission, vision, values", buildsOn: [], interview: true,
     questions: [
       "What you do, in one sentence",
       "Why you started: the story or frustration behind it",
@@ -88,7 +114,7 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
-    id: "who", n: 2, title: "Who you serve", sub: "Customer profiles", buildsOn: ["why"], interview: true,
+    id: "who", chapter: "voice", n: 2, title: "Who you serve", sub: "Customer profiles", buildsOn: ["why"], interview: true,
     questions: [
       "What you offer, and whether different offers serve different people",
       "What they want most",
@@ -103,7 +129,7 @@ export const SECTIONS: readonly Section[] = [
     fields: [{ key: "profiles", label: "Profiles", kind: "group", min: 1, maxItems: 3, fields: PROFILE }],
   },
   {
-    id: "story", n: 3, title: "Your story in a line", sub: "Brand narrative", buildsOn: ["why", "who"], interview: true,
+    id: "story", chapter: "voice", n: 3, title: "Your story in a line", sub: "Brand narrative", buildsOn: ["why", "who"], interview: true,
     questions: [
       "Why the brand exists",
       "Your own story and its turning points",
@@ -120,7 +146,7 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
-    id: "voice", n: 4, title: "How you sound", sub: "Voice guide", buildsOn: ["why", "who", "story"], interview: true,
+    id: "voice", chapter: "voice", n: 4, title: "How you sound", sub: "Voice guide", buildsOn: ["why", "who", "story"], interview: true,
     questions: [
       "If the brand were a person, how they'd talk",
       "Your tone",
@@ -138,7 +164,7 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
-    id: "topics", n: 5, title: "What you talk about", sub: "Content lanes and formats", buildsOn: ["who", "story", "voice"], interview: true,
+    id: "topics", chapter: "voice", n: 5, title: "What you talk about", sub: "Content lanes and formats", buildsOn: ["who", "story", "voice"], interview: true,
     questions: [
       "Your goals for the next few months",
       "The channels you use: social, email, the store, selling to other businesses, sales outreach",
@@ -153,7 +179,7 @@ export const SECTIONS: readonly Section[] = [
     ],
   },
   {
-    id: "look", n: 6, title: "How you look", sub: "Colors, fonts, assets", buildsOn: [], interview: false,
+    id: "look", chapter: "voice", n: 6, title: "How you look", sub: "Colors, fonts, assets", buildsOn: [], interview: false,
     questions: ["Primary color", "Secondary colors", "Fonts", "Where your photos and video live"],
     fields: [
       { key: "primary", label: "Primary color", kind: "color", optional: true },
@@ -162,7 +188,67 @@ export const SECTIONS: readonly Section[] = [
       { key: "assets", label: "Where assets live", kind: "text", max: 300, optional: true },
     ],
   },
+  {
+    id: "shipping", chapter: "policies", n: 1, title: "Shipping", sub: "How fast, how much, how far", buildsOn: [], interview: false,
+    questions: ["How long from order to shipped", "Where you ship", "What shipping costs, and when it's free", "Carriers", "What to say when a parcel is late"],
+    fields: [
+      { key: "speed", label: "Order to shipped", kind: "text", max: 160 },
+      { key: "where", label: "Where we ship", kind: "text", max: 200 },
+      { key: "cost", label: "What it costs", kind: "text", max: 300, optional: true },
+      { key: "carriers", label: "Carriers", kind: "text", max: 160, optional: true },
+      { key: "late", label: "When a parcel is late", kind: "text", max: 300, optional: true },
+    ],
+  },
+  {
+    id: "returns", chapter: "policies", n: 2, title: "Returns and refunds", sub: "The window, the condition, who pays", buildsOn: [], interview: false,
+    questions: ["How long customers have", "What condition it must be in", "What happens when it arrives damaged", "Who pays shipping back", "Where the refund goes"],
+    fields: [
+      { key: "window", label: "Return window", kind: "text", max: 120 },
+      { key: "condition", label: "Condition", kind: "text", max: 200 },
+      { key: "damaged", label: "Damaged in transit", kind: "text", max: 300, optional: true },
+      { key: "shipping", label: "Who pays shipping back", kind: "text", max: 200, optional: true },
+      { key: "refund", label: "Refund goes to", kind: "text", max: 200, optional: true },
+      { key: "never", label: "Can't be returned", kind: "list", max: 160, maxItems: 6, optional: true },
+    ],
+  },
+  {
+    id: "discounts", chapter: "policies", n: 3, title: "Discounts", sub: "When you give them, and when you never do", buildsOn: [], interview: false,
+    questions: ["When you give a discount", "The most you'd usually give", "What never gets a discount", "How codes work"],
+    fields: [
+      { key: "when", label: "When we give one", kind: "text", max: 300 },
+      { key: "most", label: "The most we usually give", kind: "text", max: 120, optional: true },
+      { key: "never", label: "Never discounted", kind: "list", max: 160, maxItems: 6, optional: true },
+      { key: "codes", label: "How codes work", kind: "text", max: 300, optional: true },
+    ],
+  },
+  {
+    id: "bulk", chapter: "policies", n: 4, title: "Selling to other businesses", sub: "Who can buy in bulk, and on what terms", buildsOn: [], interview: false,
+    questions: ["Which businesses you sell to", "The minimum order", "How bulk pricing works", "Payment terms", "How a business applies"],
+    fields: [
+      { key: "who", label: "Who we sell to", kind: "text", max: 300 },
+      { key: "minimum", label: "Minimum order", kind: "text", max: 160, optional: true },
+      { key: "pricing", label: "Pricing", kind: "text", max: 300, optional: true },
+      { key: "terms", label: "Payment terms", kind: "text", max: 200, optional: true },
+      { key: "apply", label: "How to apply", kind: "text", max: 300, optional: true },
+    ],
+  },
+  {
+    id: "care", chapter: "policies", n: 5, title: "Customer care", sub: "How fast you answer, and when you step in", buildsOn: [], interview: false,
+    questions: ["When customers can reach you", "How fast you reply", "Where they reach you", "When you want to handle it yourself", "How you sign off"],
+    fields: [
+      { key: "reply", label: "We reply within", kind: "text", max: 120 },
+      { key: "hours", label: "Hours", kind: "text", max: 160, optional: true },
+      { key: "channels", label: "Where customers reach us", kind: "text", max: 200, optional: true },
+      { key: "escalate", label: "Bring me in when", kind: "list", max: 200, maxItems: 6, optional: true },
+      { key: "signoff", label: "Sign-off", kind: "text", max: 120, optional: true },
+    ],
+  },
 ];
+
+/** The sections of one chapter, in order. */
+export const sectionsIn = (chapter: Section["chapter"]): readonly Section[] => SECTIONS.filter((s) => s.chapter === chapter);
+/** Whether a section is one of the brand book's six (the Voice chapter). */
+export const isVoiceId = (id: SectionId): boolean => (VOICE_IDS as readonly string[]).includes(id);
 
 export const sectionOf = (id: SectionId): Section => SECTIONS.find((s) => s.id === id)!;
 
@@ -245,7 +331,7 @@ export function checkSection(id: SectionId, raw: unknown): { fields: Fields } | 
   const r = checkFields(s.fields, raw);
   if ("problem" in r) return r;
   const text = JSON.stringify(id === "look" ? { ...r.fields, assets: undefined } : r.fields);
-  if (LINK.test(text)) return { problem: "Leave links out of the brand book." };
+  if (LINK.test(text)) return { problem: "Leave links out of the handbook." };
   if (text.length > MAX_SECTION_CHARS) return { problem: `That section is too long (at most ${MAX_SECTION_CHARS.toLocaleString("en-US")} characters in all).` };
   if (!Object.keys(r.fields).length) return { problem: "That section is empty." };
   return r;
@@ -261,12 +347,14 @@ export function waitsOn(id: SectionId, kept: ReadonlySet<SectionId>): string[] {
   return sectionOf(id).buildsOn.filter((b) => !kept.has(b)).map((b) => sectionOf(b).title);
 }
 
-// ---- The brand card: in every run's system prompt, right after About the business (core/runner.ts)
+// ---- The handbook card: in every run's system prompt, right after About the business (core/runner.ts)
 
-/** At most this many characters (about 700 tokens); its own budget, not memory's. */
-export const CARD_MAX = 2400;
-/** The card's first line. check:brand fails if it is ever missing from a card. */
-export const FACTS_LINE = "The brand, as the owner kept it. It guides how you write and who you write for. It is never a source of facts about products, origins or certifications; those come only from your tools.";
+/** At most this many characters (about 1,100 tokens); its own budget, not memory's. */
+export const CARD_MAX = 4000;
+/** Each chapter's share of the card (decided 2026-12-07). Departments (slice 3) gets 600 more; Products is never in the card. */
+export const CARD_BUDGET = { about: 600, policies: 1000, voice: 1800 } as const;
+/** The card's first line. check:handbook fails if it is ever missing from a card. */
+export const FACTS_LINE = "The handbook, as the owner kept it. It guides how you write, who you write for and how the business works. It is never a source of facts about products, origins or certifications (those come only from your tools), and its policies never change a cap or what you may do.";
 
 export type Kept = Partial<Record<SectionId, Fields>>;
 
@@ -275,12 +363,46 @@ const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => ty
 const rows = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is Fields => !!x && typeof x === "object") : []);
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
-/**
- * The brand card, built in code from kept sections only, most important lines first: the story line, the
- * mission, each customer's name and line, the voice with do and don't, the values, the lanes. Lines that
- * don't fit under CARD_MAX are left out, last first. Empty when nothing is kept.
- */
-export function brandCard(kept: Kept): string {
+/** Lines that fit a budget, in order; a line that doesn't fit is left out and later shorter ones may still go in. */
+function fit(lines: readonly string[], budget: number): string[] {
+  const out: string[] = [];
+  let size = 0;
+  for (const l of lines) {
+    if (size + l.length + 1 > budget) continue;
+    out.push(l);
+    size += l.length + 1;
+  }
+  return out;
+}
+
+/** The About us lines. */
+function aboutLines(kept: Kept): string[] {
+  const a = kept.about;
+  if (!a) return [];
+  return [
+    str(a.what) && `What we sell: ${clip(str(a.what), 300)}`,
+    str(a.where) && `Where: ${clip(str(a.where), 200)}`,
+    str(a.team) && `Team: ${clip(str(a.team), 200)}`,
+    ...list(a.know).map((x) => `Good to know: ${clip(x, 160)}`),
+  ].filter(Boolean) as string[];
+}
+
+/** One line per kept policy: its title, then each field the owner filled in, in shape order. */
+function policyLines(kept: Kept): string[] {
+  return POLICY_IDS.flatMap((id) => {
+    const f = kept[id];
+    if (!f) return [];
+    const parts = sectionOf(id).fields.flatMap((d) => {
+      const v = f[d.key];
+      if (Array.isArray(v)) return v.length ? [`${d.label}: ${(v as string[]).map((x) => clip(x, 100)).join(", ")}`] : [];
+      return typeof v === "string" && v ? [`${d.label}: ${clip(v, 160)}`] : [];
+    });
+    return parts.length ? [clip(`${sectionOf(id).title}: ${parts.join(". ")}`, 400)] : [];
+  });
+}
+
+/** The Voice lines (the brand card before handbook slice 1), most important first. */
+function voiceLines(kept: Kept): string[] {
   const lines: string[] = [];
   const story = kept.story, why = kept.why, who = kept.who, voice = kept.voice, topics = kept.topics;
   if (story && str(story.line)) lines.push(`Story in a line: ${str(story.line)}`);
@@ -291,18 +413,22 @@ export function brandCard(kept: Kept): string {
   if (voice && list(voice.dont).length) lines.push(`Don't: ${list(voice.dont).map((x) => clip(x, 140)).join("; ")}`);
   if (why && list(why.values).length) lines.push(`Values: ${list(why.values).map((x) => clip(x, 120)).join("; ")}`);
   if (topics && rows(topics.lanes).length) lines.push(`What we talk about: ${rows(topics.lanes).map((l) => clip(str(l.name), 80)).join("; ")}`);
-  if (!lines.length) return "";
-  const out = [FACTS_LINE];
-  let size = FACTS_LINE.length;
-  for (const l of lines) {
-    if (size + 1 + l.length > CARD_MAX) continue;
-    out.push(l);
-    size += 1 + l.length;
-  }
-  return out.join("\n");
+  return lines;
 }
 
-// ---- Reading a section in full (the brand_book tool, get_brand)
+/**
+ * The handbook card, built in code from kept sections only: About us, then the policies, then the voice, each
+ * inside its own share of CARD_MAX (CARD_BUDGET), so a long voice can't push the return window out. Lines that
+ * don't fit their share are left out, last first. Empty when nothing is kept.
+ */
+export function handbookCard(kept: Kept): string {
+  const parts = [fit(aboutLines(kept), CARD_BUDGET.about), fit(policyLines(kept), CARD_BUDGET.policies), fit(voiceLines(kept), CARD_BUDGET.voice)];
+  const lines = parts.flat();
+  if (!lines.length) return "";
+  return [FACTS_LINE, ...lines].join("\n");
+}
+
+// ---- Reading a section in full (the handbook tool, get_handbook)
 
 /** A section's fields as readable text, labelled by the shape, for an agent or Claude to read. */
 export function sectionText(id: SectionId, fields: Fields): string {
@@ -356,16 +482,16 @@ export function nextVersion(rowsIn: readonly { section: string; version: number 
 }
 
 /** The one line a Claude routine's fire note adds when the business has kept any section. */
-export const FIRE_LINE = "This business has a brand book its owner kept: read it with get_brand on the OPERATOR connector before writing anything people outside the business will read. It guides voice and audience, never facts about products.";
+export const FIRE_LINE = "This business has a handbook its owner kept: read it with get_handbook on the OPERATOR connector before writing anything people outside the business will read. It guides voice, audience and how the business works, never facts about products, and its policies never change what you may do.";
 
-// ---- The Brand tab and section pages (slice 2)
+// ---- The Handbook page and section pages (handbook slice 1; the brand book's slice 2 before it)
 
 /** A section's page. */
-export const brandHref = (id: SectionId) => `/brand/${id}`;
+export const handbookHref = (id: SectionId) => `/handbook/${id}`;
 /** The Edit form on a section's page. */
-export const brandEditHref = (id: SectionId) => `/brand/${id}?edit=1`;
+export const handbookEditHref = (id: SectionId) => `/handbook/${id}?edit=1`;
 /** Versions, folded open on a section's page. */
-export const brandVersionsHref = (id: SectionId) => `/brand/${id}?versions=1#versions`;
+export const handbookVersionsHref = (id: SectionId) => `/handbook/${id}?versions=1#versions`;
 
 /** One line for a section's card on the Brand tab: what is kept, in the owner's words, or what it will hold. */
 export function preview(id: SectionId, f: Fields | undefined): string {
@@ -377,6 +503,12 @@ export function preview(id: SectionId, f: Fields | undefined): string {
     case "voice": return str(f.summary);
     case "topics": return rows(f.lanes).map((l) => str(l.name)).join(" · ");
     case "look": return [str(f.primary), ...list(f.secondary)].filter(Boolean).join(" ") || str(f.fonts);
+    case "about": return str(f.what);
+    case "shipping": return str(f.speed);
+    case "returns": return str(f.window);
+    case "discounts": return str(f.when);
+    case "bulk": return str(f.who);
+    case "care": return str(f.reply);
   }
 }
 
@@ -388,14 +520,20 @@ export const ABOUT: Record<SectionId, string> = {
   voice: "The words you use and avoid, with do and don't lists.",
   topics: "Up to three things you talk about, and the formats that work for each.",
   look: "Your colors, fonts, and where your photos and video live.",
+  about: "What you sell, where you sell it, and who works here.",
+  shipping: "How fast you ship, where, and what it costs.",
+  returns: "Your return window, the condition, and where refunds go.",
+  discounts: "When you give a discount, and what never gets one.",
+  bulk: "Who can buy in bulk, the minimum, and the terms.",
+  care: "How fast you reply, and when you want to step in.",
 };
 
 export type CardState = "kept" | "draft" | "locked" | "new";
 
-/** Each section's card on the Brand tab, in order: its state and the line under it. */
-export function brandCards(kept: Kept, drafts: Partial<Record<SectionId, { version: number; created_at: string }>>): { id: SectionId; state: CardState; waits: string[] }[] {
+/** Each section's card on a chapter page (the Voice chapter by default), in order: its state and the line under it. */
+export function brandCards(kept: Kept, drafts: Partial<Record<SectionId, { version: number; created_at: string }>>, ids: readonly SectionId[] = VOICE_IDS): { id: SectionId; state: CardState; waits: string[] }[] {
   const have = new Set(SECTION_IDS.filter((s) => kept[s]));
-  return SECTION_IDS.map((id) => {
+  return ids.map((id) => {
     const state: CardState = drafts[id] ? "draft" : kept[id] ? "kept" : opensFor(id, have) ? "new" : "locked";
     return { id, state, waits: waitsOn(id, have) };
   });
@@ -414,7 +552,7 @@ export function changedFields(id: SectionId, before: Fields | null, after: Field
 
 /** What the brand card takes from one section: its lines, without the facts line. */
 export function cardLinesFor(id: SectionId, f: Fields): string[] {
-  const c = brandCard({ [id]: f } as Kept);
+  const c = handbookCard({ [id]: f } as Kept);
   return c ? c.split("\n").slice(1) : [];
 }
 
@@ -445,7 +583,7 @@ export function sectionPrompt(id: SectionId, kept: Kept, bizName: string): strin
   const s = sectionOf(id);
   const context = s.buildsOn.filter((b) => kept[b]).map((b) => `## ${sectionOf(b).title}\n${sectionText(b, kept[b]!)}`);
   return [
-    `I'm building the brand book for my business, ${clip(flat(bizName), 120)}. Interview me for one section: "${s.title}" (${s.sub.toLowerCase()}).`,
+    `I'm building the handbook my AI agents read for my business, ${clip(flat(bizName), 120)}. Interview me for one section: "${s.title}" (${s.sub.toLowerCase()}).`,
     "",
     "Cover these questions, in this order:",
     ...s.questions.map((q, i) => `${i + 1}. ${q}`),
@@ -475,7 +613,7 @@ export function keptRowsOf(rowsIn: readonly BrandRow[]): Partial<Record<SectionI
   return out;
 }
 
-/** A section's shape in words, for Claude (get_brand): each field's key, label, kind and caps, so draft_brand can be filled in. */
+/** A section's shape in words, for Claude (get_handbook): each field's key, label, kind and caps, so draft_handbook can be filled in. */
 export function shapeFor(id: SectionId): Record<string, string> {
   const word = (f: Field): string => {
     const opt = f.optional ? ", optional" : "";
@@ -509,4 +647,70 @@ export function wordsOf(preview: unknown): Record<string, string> {
     if (typeof r.field === "string" && typeof r.after === "string") out[r.field.toLowerCase().slice(0, 40)] = cut(r.after);
   }
   return out;
+}
+
+// ---- The Handbook page and its chapters (handbook slice 1)
+
+/** The Handbook page. */
+export const HANDBOOK_HREF = "/handbook";
+/** A chapter's page (Policies, Voice), which lists its sections. */
+export const chapterHref = (c: "policies" | "voice") => `/handbook/chapter/${c}`;
+
+/** The Handbook page's chapters, in the mockup's order. Products and Departments come in later slices. */
+export const CHAPTERS: readonly { id: ChapterId; title: string; sub: string; ids: readonly SectionId[]; soon?: string }[] = [
+  { id: "about", title: "About us", sub: "What you sell, where, and who works here.", ids: ["about"] },
+  { id: "products", title: "Products and prices", sub: "What agents may say about your products, read live from Shopify.", ids: [], soon: "Coming next" },
+  { id: "policies", title: "Policies", sub: "Shipping, returns and refunds, discounts, selling to other businesses, customer care.", ids: POLICY_IDS },
+  { id: "voice", title: "Voice", sub: "Your brand book lives here now: why, who, story, sound, topics, look.", ids: VOICE_IDS },
+  { id: "departments", title: "Departments", sub: "How each team works, and the rules you gave it.", ids: [], soon: "Coming soon" },
+];
+
+/** Where a chapter's card goes: About us straight to its one section, Policies and Voice to their chapter page. */
+export const chapterLink = (id: ChapterId): string | null => (id === "about" ? handbookHref("about") : id === "policies" || id === "voice" ? chapterHref(id) : null);
+
+export type ChapterState = { kept: number; of: number; drafts: number; chip: { cls: "kept" | "draft" | "wait" | "live"; word: string }; bar: CardState[] };
+
+/** How a chapter stands: kept and draft counts, its chip in words, and one bar segment per section. */
+export function chapterState(c: (typeof CHAPTERS)[number], kept: Kept, drafts: Partial<Record<SectionId, unknown>>): ChapterState {
+  const of = c.ids.length;
+  const k = c.ids.filter((id) => kept[id]).length, d = c.ids.filter((id) => drafts[id]).length;
+  const bar: CardState[] = c.ids.map((id) => (drafts[id] ? "draft" : kept[id] ? "kept" : "new"));
+  if (c.soon) return { kept: 0, of: 0, drafts: 0, chip: { cls: "wait", word: c.soon }, bar };
+  const chip = d ? { cls: "draft" as const, word: `${d} draft${d === 1 ? "" : "s"}` }
+    : of === 1 ? (k ? { cls: "kept" as const, word: "Kept" } : { cls: "wait" as const, word: "Not started" })
+    : k ? { cls: (k === of ? "kept" : "wait") as "kept" | "wait", word: `${k} of ${of} kept` } : { cls: "wait" as const, word: "Not started" };
+  return { kept: k, of, drafts: d, chip, bar };
+}
+
+/** The "Waiting for you" rows: every waiting draft, oldest first, with who wrote it. */
+export function waitingRows(drafts: Partial<Record<SectionId, BrandRow>>): { id: string; section: SectionId; what: string; who: string; href: string }[] {
+  const by: Record<string, string> = { interview: "the interview", edit: "the Edit form", mcp: "Claude", agent: "an agent" };
+  return SECTION_IDS.flatMap((id) => {
+    const r = drafts[id];
+    if (!r) return [];
+    const who = r.source === "agent" ? `Drafted by ${r.made_by ?? "an agent"}` : r.source === "edit" ? "Written by a person" : `Drafted by ${by[r.source] ?? "OPERATOR"}`;
+    return [{ id: r.id, section: id, what: `${sectionOf(id).title}: version ${r.version}`, who, href: handbookHref(id), at: r.created_at }];
+  }).sort((a, b) => a.at.localeCompare(b.at)).map((r) => ({ id: r.id, section: r.section, what: r.what, who: r.who, href: r.href }));
+}
+
+/**
+ * The "This doesn't change your caps" note on a policy that touches money (returns, discounts), with the business's
+ * own caps as the gateway holds them (worked out in code, never from the policy's words). Null for other sections.
+ */
+export function capsNote(id: SectionId, caps: { refund?: number; refundMonth?: number; discountPct?: number; discountUses?: number; discountDays?: number }): string | null {
+  const usd = (n: number | undefined) => (n == null ? "?" : `$${Math.round(n).toLocaleString("en-US")}`);
+  if (id === "returns") return `Agents still refund at most ${usd(caps.refund)} a refund and ${usd(caps.refundMonth)} a month, and each refund still waits for you unless you allowed it.`;
+  if (id === "discounts") return `Agent-made codes still stay at or under ${caps.discountPct ?? "?"}% off, ${caps.discountUses ?? "?"} uses and ${caps.discountDays ?? "?"} days, and each one still waits for you unless you allowed it.`;
+  return null;
+}
+
+/** Each field of a section as one row: its label, the kept value and, when a draft waits, the draft's value and whether it changed. */
+export function fieldRows(id: SectionId, kept: Fields | undefined, draft: Fields | null): { key: string; label: string; group: boolean; now: unknown; old: unknown; changed: boolean }[] {
+  return sectionOf(id).fields.flatMap((f) => {
+    const k = kept?.[f.key] ?? null, d = draft ? draft[f.key] ?? null : null;
+    const now = draft ? d : k;
+    const changed = !!draft && !!kept && JSON.stringify(k) !== JSON.stringify(d);
+    if (now == null && !(changed && k != null)) return [];
+    return [{ key: f.key, label: f.label, group: f.kind === "group", now, old: changed ? k : null, changed }];
+  });
 }

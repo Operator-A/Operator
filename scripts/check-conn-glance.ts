@@ -197,6 +197,6 @@ assert.ok(!read("dashboard/components/CustomServers.tsx").includes("export funct
 assert.ok(/isCustomId\(id\)\) return <CustomPage/.test(page), "a server you added opens the shared page frame");
 assert.ok(existsSync("app/(room)/connections/add/page.tsx") && existsSync("app/(room)/connections/ai/[kind]/page.tsx"), "the add form and AI models have pages");
 assert.ok(CORE_SECTIONS.some((s) => s.slug === "system") && /BEHIND_THE_SCENES/.test(read("app/(room)/settings/system/page.tsx")), "behind the scenes moved to Settings › System");
-for (const f of ["ee/credit-rules.ts", "dashboard/components/claudeChoice.tsx", "app/(room)/activity/page.tsx", "app/(room)/brand/walk/[section]/page.tsx", "app/(room)/connections/find/page.tsx", "dashboard/components/customClient.tsx"]) assert.ok(!/connections#|connections\?s=/.test(read(f)), `${f}: no link to the old cards or pane`);
+for (const f of ["ee/credit-rules.ts", "dashboard/components/claudeChoice.tsx", "app/(room)/activity/page.tsx", "app/(room)/handbook/walk/[section]/page.tsx", "app/(room)/connections/find/page.tsx", "dashboard/components/customClient.tsx"]) assert.ok(!/connections#|connections\?s=/.test(read(f)), `${f}: no link to the old cards or pane`);
 
 console.log("check:conn-glance ok");

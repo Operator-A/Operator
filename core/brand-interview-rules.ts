@@ -1,11 +1,11 @@
-// The brand interview (docs/brand-book.md, slice 3): the rules for the conversation on a section's interview
+// The brand interview (docs/handbook.md, slice 3): the rules for the conversation on a section's interview
 // page, pure so `npm run check:brand` tests them. The agent in the company seat interviews; this file says how
 // (its job for the section, the model floor and cost cap, the prompt with the conversation and any pasted doc as
 // data) and reads back what it saved (the question it is on, its notice, the story line choices).
 //
 // Nothing here saves anything. A draft from the interview is checked against the section's shape (checkSection)
 // and saved by code only after a run that finishes, and it counts only once the owner keeps it.
-import { SECTIONS, checkSection, sectionOf, sectionText, type Fields, type Kept, type SectionId } from "./brand-rules";
+import { SECTIONS, checkSection, sectionOf, sectionText, type Fields, type Kept, type SectionId } from "./handbook-rules";
 
 /** The most one interview message may cost (decided 2026-12-02), whatever the agent's own cap. */
 export const INTERVIEW_CAP_USD = 0.25;
@@ -20,7 +20,7 @@ export const INTERVIEW_TRIGGER = "interview";
 
 /** Sections that have an interview (How you look is a plain form). */
 export const interviewable = (id: SectionId): boolean => sectionOf(id).interview;
-export const brandInterviewHref = (id: SectionId) => `/brand/interview/${id}`;
+export const brandInterviewHref = (id: SectionId) => `/handbook/interview/${id}`;
 
 /**
  * The model an interview runs on: the company seat's own when it is at least the floor's class (by output price,

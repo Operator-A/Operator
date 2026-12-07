@@ -96,7 +96,7 @@ export function ToolsForm({ name, site, tools, uses, owner, shopify, snapshot, s
       <Link className="ob-link ob-tl-ask" href="/connections">Use something that isn&apos;t here? Ask for it on Connections</Link>
       {owner ? (
         <div className="ob-tl-go-row">
-          <button type="button" className="ob-btn wide" disabled={busy} onClick={go}>{busy ? "Saving…" : connected ? `Next: your brand book (${connected} connected)` : "Next: your brand book"}</button>
+          <button type="button" className="ob-btn wide" disabled={busy} onClick={go}>{busy ? "Saving…" : connected ? `Next: your handbook (${connected} connected)` : "Next: your handbook"}</button>
           <button type="button" className="ob-link" disabled={busy} onClick={go}>I&apos;ll connect my tools later</button>
         </div>
       ) : <span className="sub">An owner of this business sets it up.</span>}
@@ -209,7 +209,7 @@ export function TaskPicker({ suggested, more, soon, groups, initial, owner, pick
         <div className="ob-sub" style={{ fontSize: 13 }}>{deptsWord(crew.depts)}</div>
         {crew.rows.map((p) => <div key={p.title} className="ob-crew-row"><span>{p.title}</span><span>{p.dept}</span></div>)}
         {crew.needsLine && <div className="ob-needs">{crew.needsLine}</div>}
-        <div className="ob-cost">Each agent reads your brand book as you keep it. Only the one you run first goes on duty; the rest wait on your Company page. Each costs only when it runs.</div>
+        <div className="ob-cost">Each agent reads your handbook as you keep it. Only the one you run first goes on duty; the rest wait on your Company page. Each costs only when it runs.</div>
         <button type="button" className="ob-btn wide" disabled={busy || !crew.agents || !owner} onClick={setUp}>{label}</button>
         <button type="button" className="ob-link" disabled={busy} onClick={() => run(back)}>Back</button>
       </aside>

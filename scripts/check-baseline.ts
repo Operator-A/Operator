@@ -16,7 +16,10 @@ const sql = readFileSync(BASELINE, "utf8");
 // tables made by a migration after the starting two (card 151 on): held to the same rules below
 const later = laterMigrations();
 const laterMade = later.flatMap(({ file, sql: s }) => [...s.replace(/--.*$/gm, "").matchAll(/^create table ([a-z_]+) \(([\s\S]*?)\n\);/gm)].map((m) => ({ file, sql: s, name: m[1], body: m[2] })));
-const laterNames = new Set(laterMade.map((t) => t.name));
+// a later rename (handbook slice 1) keeps the table under its new name: both names count as made later
+const renames = later.flatMap(({ sql: s }) => [...s.matchAll(/^alter table ([a-z_]+) rename to ([a-z_]+);/gm)].map((m) => ({ from: m[1], to: m[2] })));
+const renamedAway = new Set(renames.map((r) => r.from));
+const laterNames = new Set([...laterMade.map((t) => t.name), ...renames.map((r) => r.to)]);
 // ee_* tables are the paid layer's: the baseline has core's, ee_tables.sql the ones from before card
 // 151, and a later migration the rest (card 128 slice 4's credit ledger), held to the same rules
 const eeOnly = TENANT_TABLES.filter((t) => isEeTable(t) && !laterNames.has(t));
@@ -66,8 +69,9 @@ assert.doesNotMatch(ee, /^\s*(insert|update|delete) /im, "ee_tables.sql holds no
 for (const re of brandWords()) assert.doesNotMatch(ee, re, "ee_tables.sql names no business");
 
 // later migrations: every table they make is a tenant table held to its org, and they never drop one
+for (const r of renames) assert.ok((TENANT_TABLES as readonly string[]).includes(r.to), `${r.to} (renamed from ${r.from}) must be in TENANT_TABLES`);
 for (const t of laterMade) {
-  assert.ok((TENANT_TABLES as readonly string[]).includes(t.name), `${t.file}: ${t.name} must be in TENANT_TABLES`);
+  assert.ok(renamedAway.has(t.name) || (TENANT_TABLES as readonly string[]).includes(t.name), `${t.file}: ${t.name} must be in TENANT_TABLES`);
   assert.match(t.body, /^\s+org_id uuid not null references orgs\(id\)/m, `${t.file}: ${t.name}.org_id uuid not null references orgs(id)`);
   assert.match(t.sql, new RegExp(`^alter table ${t.name} enable row level security;`, "m"), `${t.file}: ${t.name} row level security`);
   assert.match(t.sql, new RegExp(`^create policy org_rows on ${t.name} for all to authenticated using \\(org_id = \\(select public\\.jwt_org_id\\(\\)\\)\\)`, "m"), `${t.file}: ${t.name} the org_rows policy`);

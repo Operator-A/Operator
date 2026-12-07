@@ -10,10 +10,10 @@ export function BrandDueCard({ d }: { d: BrandDue }) {
     <section className="ov-card bd-due" aria-labelledby="bd-due-h">
       <div className="bd-ring" role="img" aria-label={`${d.kept} of ${d.of} sections kept`} style={{ background: `conic-gradient(#7C8CF8 0 ${pct}%, var(--soft) ${pct}% 100%)` }}><span>{d.kept}/{d.of}</span></div>
       <div className="bd-body">
-        <div className="bd-top"><span className="bd-tag">To finish</span><b id="bd-due-h">Finish your brand book</b></div>
+        <div className="bd-top"><span className="bd-tag">To finish</span><b id="bd-due-h">Finish your handbook</b></div>
         <span className="bd-line">{dueLine(d)}</span>
       </div>
-      <Link href={d.next?.href ?? "/?tab=brand"} className="bd-go">{d.next?.state === "draft" ? "Review the draft" : "Continue"}</Link>
+      <Link href={d.next?.href ?? "/handbook"} className="bd-go">{d.next?.state === "draft" ? "Review the draft" : "Continue"}</Link>
     </section>
   );
 }

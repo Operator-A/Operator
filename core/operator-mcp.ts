@@ -38,8 +38,8 @@ import { chainRunView, modelLabel } from "@/core/chain-view";
 import { STATE_LOOK } from "@/core/run-view-rules";
 import { orgTz } from "@/core/tz";
 import { latestReports } from "@/core/reports";
-import { loadBook, saveDraft } from "@/core/brand";
-import { FACTS_LINE, SECTION_IDS, brandHref, isSectionId, sectionOf, sectionText, shapeFor } from "@/core/brand-rules";
+import { loadBook, saveDraft } from "@/core/handbook";
+import { FACTS_LINE, HANDBOOK_HREF, SECTION_IDS, SECTION_WORDS, handbookHref, isSectionId, sectionOf, sectionText, shapeFor } from "@/core/handbook-rules";
 import { COMPANY_SCOPE } from "@/core/report-rules";
 import { flowWithStarts, readStarts, readStored, startsToday, startsWords } from "@/core/draft-starts-rules";
 import { DEPT_PACKS, AGENT_PACKS } from "@/core/packs";
@@ -49,7 +49,7 @@ import { agentCard, deptCard } from "@/core/pack-card-rules";
 import { packHref } from "@/core/pack-market-rules";
 import { fillSeatHref } from "@/core/pack-market-view";
 import { TOOL_TILES, type ToolTileId } from "@/core/tools-step-rules";
-import { LIMITS, answerText, draftActions, draftTools, hashesMatch, newToken, nextWindow, readAccess, refreshProblem, signAccess, staleRead, tokenParts, toolList, type OpTool, type ToolAnswer } from "@/core/operator-mcp-rules";
+import { LIMITS, OLD_BRAND_NAMES_UNTIL, answerText, draftActions, draftTools, hashesMatch, newToken, nextWindow, readAccess, refreshProblem, signAccess, staleRead, tokenParts, toolList, type OpTool, type ToolAnswer } from "@/core/operator-mcp-rules";
 
 // ---- Grants
 
@@ -674,8 +674,11 @@ async function getReport(origin: string, args: Args): Promise<ToolAnswer> {
   return { text: answerText(body, link) };
 }
 
-/** get_brand (brand book slice 1): kept sections in full, plus waiting drafts marked as not kept. */
-async function getBrand(origin: string, args: Args): Promise<ToolAnswer> {
+/** Whether the brand book's old tool names have stopped answering (after OLD_BRAND_NAMES_UNTIL, in UTC). */
+const pastOldNames = (now = new Date()) => now.toISOString().slice(0, 10) > OLD_BRAND_NAMES_UNTIL;
+
+/** get_handbook (get_brand until handbook slice 1): kept sections in full, plus waiting drafts marked as not kept. */
+async function getHandbook(origin: string, args: Args): Promise<ToolAnswer> {
   const one = isSectionId(args.section) ? args.section : null;
   const { kept, drafts } = await loadBook();
   const ids = one ? [one] : SECTION_IDS;
@@ -689,23 +692,23 @@ async function getBrand(origin: string, args: Args): Promise<ToolAnswer> {
   const keptCount = SECTION_IDS.filter((id) => kept[id]).length;
   return { text: answerText({
     kept_sections: keptCount, of: SECTION_IDS.length, sections, about: FACTS_LINE,
-    ...(keptCount ? {} : { note: "Nothing is kept yet. The owner builds the brand book in OPERATOR." }),
-  }, `${origin}/`) };
+    ...(keptCount ? {} : { note: "Nothing is kept yet. The owner builds the handbook in OPERATOR." }),
+  }, `${origin}${HANDBOOK_HREF}`) };
 }
 
-/** draft_brand (brand book slice 2): one section saved as a draft; only the owner's Keep in OPERATOR makes it count. */
-async function draftBrand(caller: Caller, origin: string, args: Args): Promise<ToolAnswer> {
-  if (!isSectionId(args.section)) return no("Not drafted: pick one of why, who, story, voice, topics or look.");
+/** draft_handbook (draft_brand until handbook slice 1): one section saved as a draft; only the owner's Keep in OPERATOR makes it count. */
+async function draftHandbook(caller: Caller, origin: string, args: Args): Promise<ToolAnswer> {
+  if (!isSectionId(args.section)) return no(`Not drafted: pick one of ${SECTION_WORDS}`);
   const id = args.section;
   let raw: unknown;
   try { raw = JSON.parse(String(args.fields ?? "").slice(0, 12_000)); } catch { return no("Not drafted: fields must be JSON, like {\"belief\": \"...\"}."); }
   const got = await saveDraft(id, raw, "mcp", byOf(caller));
   if ("problem" in got) return no(`Not drafted: ${got.problem}`);
-  await audit(caller.member, "brand_draft", id, { version: got.version, via: caller.client });
+  await audit(caller.member, "handbook_draft", id, { version: got.version, via: caller.client });
   return { text: answerText({
     section: id, title: sectionOf(id).title, draft_version: got.version,
     note: `Drafted. Agents don't read it until the owner keeps it on the ${sectionOf(id).title} page in OPERATOR, or discards it.`,
-  }, `${origin}${brandHref(id)}`) };
+  }, `${origin}${handbookHref(id)}`) };
 }
 
 async function draftChain(caller: Caller, origin: string, args: Args): Promise<ToolAnswer> {
@@ -803,13 +806,16 @@ export function runTool(caller: Caller, origin: string, tool: OpTool, args: Reco
       case "update_agent": return updateAgent(caller, origin, args);
       case "propose": return propose(caller, origin, args);
       case "draft_chain": return draftChain(caller, origin, args);
-      case "draft_brand": return draftBrand(caller, origin, args);
+      // the brand book's old names answer like the new ones until OLD_BRAND_NAMES_UNTIL (core/operator-mcp-rules.ts)
+      case "draft_brand": if (pastOldNames()) return Promise.resolve(no("draft_brand is now draft_handbook.")); return draftHandbook(caller, origin, args);
+      case "draft_handbook": return draftHandbook(caller, origin, args);
       case "get_run": return getRun(origin, args);
       case "list_chains": return listChains(origin, args);
       case "list_packs": return listPacks(origin);
       case "get_chain_run": return getChainRun(origin, args);
       case "get_report": return getReport(origin, args);
-      case "get_brand": return getBrand(origin, args);
+      case "get_brand": if (pastOldNames()) return Promise.resolve(no("get_brand is now get_handbook.")); return getHandbook(origin, args);
+      case "get_handbook": return getHandbook(origin, args);
       case "try_agent": return tryAgent(caller, origin, args);
       case "finish_run": return finishRunTool(caller, origin, args);
       default: return Promise.resolve({ text: `${tool.name} isn't built yet.`, isError: true });

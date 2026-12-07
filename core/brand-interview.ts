@@ -1,5 +1,5 @@
 import "server-only";
-// The brand interview (docs/brand-book.md, slice 3). A person on a section's interview page talks to the agent in
+// The brand interview (docs/handbook.md, slice 3). A person on a section's interview page talks to the agent in
 // the company seat; each message is one run of that agent through withRun (trigger "interview"), logged in
 // agent_runs and inside its daily budget. The run uses the shared runner with:
 //
@@ -26,8 +26,8 @@ import { TOOLS } from "@/core/tools/catalog";
 import type { ToolDef } from "@/core/tools/types";
 import { modelDef } from "@/integrations/models";
 import { MAX_REPLY, savedLines } from "@/core/chat-rules";
-import { loadKept, saveDraft } from "@/core/brand";
-import { sectionOf, type SectionId } from "@/core/brand-rules";
+import { loadKept, saveDraft } from "@/core/handbook";
+import { sectionOf, type SectionId } from "@/core/handbook-rules";
 import {
   INTERVIEW_CAP_USD, INTERVIEW_TRIGGER, interviewDirective, interviewEffort, interviewModel, interviewPrompt, readDraft, readStep,
   type InterviewLine,

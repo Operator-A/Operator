@@ -77,7 +77,9 @@ export function readSpec(raw: unknown, agentId?: string): { spec: AgentSpec; pro
   if (!specModelOk(model)) { problems.push(`${model || "no model"} is not a model on the list`); model = "claude-haiku-5-5"; }
   const effort = (EFFORTS as readonly string[]).includes(r.effort as string) ? (r.effort as Effort) : "low";
   const tools: string[] = [];
-  for (const id of Array.isArray(r.tools) ? r.tools : []) {
+  for (const raw of Array.isArray(r.tools) ? r.tools : []) {
+    // handbook slice 1: the brand_book tool is now the handbook tool; a spec saved before the rename keeps it
+    const id: unknown = raw === "brand_book" ? "handbook" : raw;
     // a turned-on tool on a server the owner added, or an extra one on a hosted server: always a read tool.
     // Whether it is still on, and its server connected and unchanged, is checked right before every run (core/tools/custom.ts).
     if (typeof id === "string" && isAddedToolId(id)) {
