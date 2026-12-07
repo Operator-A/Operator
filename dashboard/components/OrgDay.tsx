@@ -12,6 +12,7 @@ import { dayRuns, dayWords, DAYS, type AgentTime, type Days } from "@/core/flow-
 import type { DayRow, OrgDay as Day } from "@/dashboard/orgDay";
 import { Modal, Toast, type Confirm } from "./client";
 import { Icon } from "./Icon";
+import { SplitBar } from "@/dashboard/components/charts";
 
 type SetTime = (agentId: string, t: AgentTime | null, confirmed: boolean) => Promise<ActionResult>;
 type SetOn = (agentId: string, on: boolean) => Promise<ActionResult>;
@@ -136,9 +137,8 @@ export function OrgDay({ day, controls, orgOn, setTime, setOn }: { day: Day; con
           </div>
         </div>
         {day.totalMonth > 0 && (
-          <div role="img" aria-label="Share of the monthly cost by agent" style={{ display: "flex", height: 12, borderRadius: 999, overflow: "hidden", gap: 2, background: "var(--soft)" }}>
-            {day.rows.filter((r) => r.perMonth > 0).map((r) => <span key={r.id} title={`${r.name}: ${money(r.perMonth)}`} style={{ flex: `${r.perMonth} 1 0`, background: r.hue }} />)}
-          </div>
+          <SplitBar className="od-share" height={12} label="Share of the monthly cost by agent"
+            parts={day.rows.map((r) => ({ value: r.perMonth, fill: r.hue, tip: `${r.name}: ${money(r.perMonth)}` }))} />
         )}
         <div style={{ overflowX: "auto" }}>
           <div className="oc-wrap">

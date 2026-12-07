@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { Drafts, OvLine, OvReport, StepState, WeekCounts } from "@/dashboard/overview-rules";
 import { STEP_WORD, money } from "@/dashboard/overview-rules";
 import type { GoalLine } from "@/core/goal-reading-rules";
+import { ColumnChart, LineChart, SplitBar } from "@/dashboard/components/charts";
 
 export interface OvNeed { kind: "approve" | "failed"; title: string; sub: string; href: string; btn: string }
 export interface OvBar { key: string; finished: number; failed: number; tip: string }
@@ -86,20 +87,12 @@ export const WaitingTile = ({ d }: { d: OverviewData }) => <div className="ov-ca
 export const SpendTile = ({ d }: { d: OverviewData }) => <div className="ov-card ov-tile"><span className="ov-tl">AI spend, last 7 days</span><b>{money(d.week.costUsd)}</b><span className="ov-ts">{d.claudeCount ? `Agents in Claude use your Claude plan: $0` : "Every run’s model cost"}</span></div>;
 
 export function RunsChart({ d }: { d: OverviewData }) {
-  const top = Math.max(1, ...d.bars.map((b) => b.finished + b.failed));
-  const pct = (n: number) => (n > 0 ? `${Math.max(4, Math.round((n / top) * 100))}%` : "0px");
   return (
     <figure className="ov-card ov-fig">
       <figcaption><b>Runs per day</b><span>last 14 days</span></figcaption>
       <div className="ov-legend"><span><i className="ok" />Finished</span><span><i className="bad" />Failed</span></div>
-      <div className="ov-bars" role="img" aria-label={`Runs per day for 14 days: ${d.week.runs} in the last 7 days, ${d.week.failed} failed`}>
-        {d.bars.map((b) => (
-          <div key={b.key} className="ov-bar" title={b.tip}>
-            <i className="bad" style={{ height: pct(b.failed) }} />
-            <i className={`ok${b.failed ? " under" : ""}`} style={{ height: pct(b.finished) }} />
-          </div>
-        ))}
-      </div>
+      <ColumnChart className="ov-runs" height={150} padding={0.22} label={`Runs per day for 14 days: ${d.week.runs} in the last 7 days, ${d.week.failed} failed`}
+        cols={d.bars.map((b) => ({ key: b.key, tip: b.tip, segs: [{ value: b.finished, cls: "ok" }, { value: b.failed, cls: "bad" }] }))} />
       <div className="ov-axis"><span>{d.barLabels[0]}</span><span>{d.barLabels[1]}</span><span>{d.barLabels[2]}</span></div>
     </figure>
   );
@@ -112,12 +105,8 @@ export function DraftsChart({ d }: { d: OverviewData }) {
       <figcaption><b>Drafts, last 7 days</b><span>{s(dr.total, "approval card")}</span></figcaption>
       {dr.total > 0 ? (
         <>
-          <div className="ov-split" role="img" aria-label={`${dr.asWritten} approved as written, ${dr.edited} edited, ${dr.rejected} rejected, ${dr.waiting} waiting`}>
-            {dr.asWritten > 0 && <i className="a" style={{ flex: dr.asWritten }} />}
-            {dr.edited > 0 && <i className="e" style={{ flex: dr.edited }} />}
-            {dr.rejected > 0 && <i className="r" style={{ flex: dr.rejected }} />}
-            {dr.waiting > 0 && <i className="w" style={{ flex: dr.waiting }} />}
-          </div>
+          <SplitBar className="ov-split" height={28} label={`${dr.asWritten} approved as written, ${dr.edited} edited, ${dr.rejected} rejected, ${dr.waiting} waiting`}
+            parts={[{ value: dr.asWritten, cls: "a" }, { value: dr.edited, cls: "e" }, { value: dr.rejected, cls: "r" }, { value: dr.waiting, cls: "w" }]} />
           <div className="ov-keys">
             <span><i className="a" />Approved as written <b>{dr.asWritten}</b></span>
             <span><i className="e" />Edited, then approved <b>{dr.edited}</b></span>
@@ -184,7 +173,8 @@ export function GoalTile({ title, line, pct, href }: { title: string | null; lin
 
 /**
  * A goal over time (overview slice 4), to the canvas: one saved reading a day as a line, the target as a dashed level
- * line, today's point marked. The points arrive scaled in code (core/goal-reading-rules.ts goalLine).
+ * line, today's point marked. visx scales the readings (dashboard/components/charts.tsx); the values and their range
+ * come from core/goal-reading-rules.ts goalLine.
  */
 export function GoalChart({ title, href, line, fmt, targetWord, note }: { title: string; href: string; line: GoalLine; fmt: { day: string; value: string }[]; targetWord: string | null; note: string }) {
   const pts = line.points;
@@ -193,13 +183,9 @@ export function GoalChart({ title, href, line, fmt, targetWord, note }: { title:
     <figure className="ov-card ov-fig ov-goalfig">
       <figcaption><b>{title}</b><span>goal over time</span><Link href={href} className="ov-more">Goal</Link></figcaption>
       {pts.length >= 2 ? (
-        <svg viewBox="0 0 400 150" width="100%" height="150" role="img" aria-label={`${title}: ${fmt.map((f) => `${f.day} ${f.value}`).join(", ")}${targetWord ? `; ${targetWord}` : ""}`}>
-          {line.target && <line x1="0" y1={line.target.y} x2="400" y2={line.target.y} className="tgt" strokeWidth="1.5" strokeDasharray="5 5" />}
-          {line.target && targetWord && <text x="396" y={Math.max(11, line.target.y - 8)} textAnchor="end" fontSize="11" className="tgt-t">{targetWord}</text>}
-          <line x1="0" y1="140" x2="400" y2="140" className="base" />
-          <polyline points={pts.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" className="ln" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          {pts.map((p, i) => <circle key={p.day} cx={p.x} cy={p.y} r={p === last ? 5 : 2.5} className={p === last ? "now" : "pt"}><title>{`${fmt[i].day}: ${fmt[i].value}`}</title></circle>)}
-        </svg>
+        <LineChart w={400} h={150} xDomain={[0, Math.max(1, line.days - 1)]} yDomain={[line.min, line.max]} yRange={[134, 16]} baseY={140}
+          pts={pts.map((p, i) => ({ x: p.at, y: p.value, tip: `${fmt[i].day}: ${fmt[i].value}` }))} target={line.target} targetWord={targetWord} dots="all"
+          label={`${title}: ${fmt.map((f) => `${f.day} ${f.value}`).join(", ")}${targetWord ? `; ${targetWord}` : ""}`} />
       ) : (
         <div className="ov-goalwait"><span className="ov-kind acc">Needs data</span>{last && <b>{fmt[fmt.length - 1].value} <small>on {fmt[fmt.length - 1].day}</small></b>}</div>
       )}

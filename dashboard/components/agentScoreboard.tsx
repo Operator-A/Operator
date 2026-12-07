@@ -1,11 +1,12 @@
 "use client";
 // The agent page's four tiles and its Scoreboard tab (docs/scoreboard.md, slice 1), as in the approved mockup: its
-// number with a 30-day line and a dashed target, then Cost, Approvals and Results. Every number comes worked out from
+// number with a 30-day line and a dashed target, then Cost, Approvals and Results, the charts drawn with visx (charts.tsx). Every number comes worked out from
 // the server (core/scoreboard-rules.ts); this file only draws it and sends the owner's pick to setAgentNumber.
 import { useState } from "react";
 import type { ScoreboardData } from "@/dashboard/agentPage";
 import { CHART, type Better, type Choice, type ScoreInput } from "@/core/scoreboard-rules";
 import { TRUST_WORDS } from "@/dashboard/agent-page-rules";
+import { ColumnChart, LineChart, SplitBar } from "@/dashboard/components/charts";
 
 type Result = { ok: boolean; text: string };
 const LIGHT_CLASS = { green: "g", amber: "a", red: "r" } as const;
@@ -94,8 +95,6 @@ export function AgentScoreboard({ s, name, onSeeRuns, act, busy, run }: {
   const [open, setOpen] = useState(false);
   const n = s.number;
   const pick = (i: ScoreInput | null) => act && run(async () => { const r = await act(i); if (r.ok) setOpen(false); return r; });
-  const line = n?.points.map((p) => `${p.x},${p.y}`).join(" ") ?? "";
-  const last = n?.points.at(-1);
   const dot = n?.light === "red" ? "var(--red)" : n?.light === "amber" ? "var(--yel)" : n?.light === "green" ? "var(--mint)" : "var(--ink)";
   const a = s.approvals;
 
@@ -108,15 +107,12 @@ export function AgentScoreboard({ s, name, onSeeRuns, act, busy, run }: {
             {act && <button type="button" className="asb-chg" aria-expanded={open} onClick={() => setOpen((x) => !x)}>{open ? "Close" : "Change"}</button>}
           </div>
           {open && act && <Picker s={s} name={name} pick={pick} busy={busy} onSave="Save" wide={false} />}
-          {n.points.length > 1 ? (
+          {n.line.length > 1 ? (
             <>
-              <svg role="img" aria-label={`${n.label}, last 30 days: ${n.value}${n.targetY != null ? ", with its target" : ""}`} width="100%" height={CHART.h} viewBox={`0 0 ${CHART.w} ${CHART.h}`} preserveAspectRatio="none" className="asb-chart">
-                {n.targetY != null && s.picked?.source === "run" && <rect x="0" y={s.picked.better === "down" ? 0 : n.targetY} width={CHART.w} height={s.picked.better === "down" ? n.targetY : CHART.h - n.targetY} style={{ fill: "var(--red-soft)" }} opacity=".45" />}
-                {n.targetY != null && <line x1="0" y1={n.targetY} x2={CHART.w} y2={n.targetY} style={{ stroke: "var(--mint-ink)" }} strokeWidth="1.5" strokeDasharray="5 5" vectorEffect="non-scaling-stroke" />}
-                <polyline points={line} fill="none" style={{ stroke: "var(--ink)" }} strokeWidth="2.4" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-                {last && <circle cx={last.x} cy={last.y} r="5" style={{ fill: dot }} />}
-              </svg>
-              <span className="asb-axis"><span>{n.from}</span>{n.targetY != null && <span className="mid">Dashed line: target</span>}<span>Today</span></span>
+              <LineChart className="asb-chart" w={CHART.w} h={CHART.h} stretch strokeWidth={2.4} xDomain={n.xDomain} yDomain={n.yDomain}
+                pts={n.line.map((p) => ({ x: p.t, y: p.v }))} target={n.target} band={n.target != null && s.picked?.source === "run" ? (s.picked.better === "down" ? "above" : "below") : null}
+                style={{ "--dot": dot } as React.CSSProperties} label={`${n.label}, last 30 days: ${n.value}${n.target != null ? ", with its target" : ""}`} />
+              <span className="asb-axis"><span>{n.from}</span>{n.target != null && <span className="mid">Dashed line: target</span>}<span>Today</span></span>
             </>
           ) : <p className="asb-quiet">{n.value ? "One reading so far. The line draws once it has two." : "Nothing counted in the last 30 days."}</p>}
           <span className="s">{n.source}{n.change ? ` ${n.change}` : ""}</span>
@@ -138,9 +134,8 @@ export function AgentScoreboard({ s, name, onSeeRuns, act, busy, run }: {
             <p className="asb-quiet">{s.cost.line}</p>
           ) : (
             <>
-              <div className="asb-bars" role="img" aria-label={`Cost per day this month. ${s.cost.line}`}>
-                {s.cost.bars.map((h, i) => <i key={i} style={{ height: `${h == null ? 0 : Math.max(h, h ? 4 : 2)}%` }} className={h == null ? "f" : h ? undefined : "z"} />)}
-              </div>
+              <ColumnChart className="asb-bars" height={64} padding={0.2} radius={3} round="all" base={false} label={`Cost per day this month. ${s.cost.line}`}
+                cols={s.cost.bars.map((c, i) => ({ key: String(i + 1), ...(c == null ? { kind: "blank" as const } : c ? { segs: [{ value: c, cls: "ok" }] } : { kind: "track" as const }) }))} />
               <span className="asb-big"><b>{s.cost.value}</b> <span>{s.cost.whole}</span></span>
               <span className="s">{s.cost.line}</span>
             </>
@@ -150,9 +145,8 @@ export function AgentScoreboard({ s, name, onSeeRuns, act, busy, run }: {
           <span className="asb-h"><b>Approvals</b><span>last 30 days</span></span>
           {a.total ? (
             <>
-              <div className="asb-split" role="img" aria-label={`${a.asIs} as-is, ${a.edited} edited, ${a.turnedDown} turned down`}>
-                {a.asIs > 0 && <i className="g" style={{ flex: a.asIs }} />}{a.edited > 0 && <i className="a" style={{ flex: a.edited }} />}{a.turnedDown > 0 && <i className="r" style={{ flex: a.turnedDown }} />}
-              </div>
+              <SplitBar className="asb-split" height={12} label={`${a.asIs} as-is, ${a.edited} edited, ${a.turnedDown} turned down`}
+                parts={[{ value: a.asIs, cls: "g" }, { value: a.edited, cls: "a" }, { value: a.turnedDown, cls: "r" }]} />
               <span className="asb-keys"><span><b className="g">{a.asIs}</b> as-is</span><span><b className="a">{a.edited}</b> edited</span><span><b>{a.turnedDown}</b> turned down</span></span>
             </>
           ) : <p className="asb-quiet">{a.sub}.</p>}

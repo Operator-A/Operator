@@ -49,15 +49,14 @@ const line = goalLine([
 ], 40, today);
 assert.deepEqual(line.points.map((p) => p.day), ["2026-10-28", "2026-11-12", "2026-11-26"], "outside the 30 days is left out; one point a day");
 assert.equal(line.points[1].value, 22, "a day read twice keeps its later reading");
-assert.equal(line.points[0].x, 0, "29 days ago is the left edge");
-assert.equal(line.points[2].x, 400, "today is the right edge");
+assert.equal(line.points[0].at, 0, "29 days ago is the left edge");
+assert.equal(line.points[2].at, 29, "today is the right edge");
 assert.equal(line.min, 10); assert.equal(line.max, 40, "the scale takes in the target");
-assert.equal(line.target?.y, 16, "the target at the top");
-assert.equal(line.points[0].y, 134, "the lowest reading at the bottom");
+assert.equal(line.target, 40, "the target is kept as a value; the chart scales it");
 assert.equal(goalLine([], null, today).points.length, 0);
 assert.equal(goalLine([{ day: today, value: 5 }], null, today).target, null);
 const flat = goalLine([{ day: today, value: 5 }, { day: "2026-11-25", value: 5 }], null, today);
-assert.ok(flat.min < flat.max && flat.points[0].y === flat.points[1].y, "a flat line still draws");
+assert.ok(flat.min < flat.max && flat.points[0].value === flat.points[1].value, "a flat line still draws");
 
 // wiring
 assert.ok(JOB_KINDS.includes(READING_KIND), "the worker knows the job");

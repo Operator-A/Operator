@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  BOOKKEEPING, CHART, approvalsView, costView, dayWord, goalLight, goalNumberView, keyLabel, light, countedKeys, monthStart, numberChoices, planScore, readScore, workRun,
+  BOOKKEEPING, approvalsView, costView, dayWord, goalLight, goalNumberView, keyLabel, light, countedKeys, monthStart, numberChoices, planScore, readScore, workRun,
   resultsView, runNumberView, trustLine, unitOfKey, type RunRow,
   boardCounts, boardRow, companyRows, lowerFirst, sortRows, type BoardInput, type ScoreRow,
   SCORE_NOTE, packNumber, scoreLine, toPackNumber,
@@ -100,14 +100,14 @@ assert.equal(n.light, "red");
 assert.equal(n.word, "Behind · target 5 or fewer");
 assert.match(n.about, /^Lower is better · target 5 or fewer · last counted today /);
 assert.equal(n.change, "Up from 5 a week ago.");
-assert.equal(n.points.length, 4, "30 days of it");
-assert.ok(n.points.every((p) => p.x >= 0 && p.x <= CHART.w && p.y >= 0 && p.y <= CHART.h), "inside the chart");
-assert.ok(n.targetY != null && n.targetY > n.points.at(-1)!.y, "the target line sits under today's 9");
+assert.equal(n.line.length, 4, "30 days of it");
+assert.ok(n.line.every((p) => p.t >= n.xDomain[0] && p.t <= n.xDomain[1] && p.v >= n.yDomain[0] && p.v <= n.yDomain[1]), "inside the chart's range");
+assert.ok(n.target === 5 && n.yDomain[0] <= 5 && n.yDomain[1] > 9, "the range takes in the target and leaves room over today's 9");
 const noT = runNumberView({ source: "run", key: "open_orders", label: "Open", unit: "count", better: "down", target: null }, runs, tz, now);
 assert.equal(noT.light, null, "no target, no light");
 assert.equal(noT.word, "Up 4 since last week · no target");
 const none = runNumberView({ source: "run", key: "gone", label: "Gone", unit: "count", better: "up", target: 3 }, runs, tz, now);
-assert.ok(none.value === null && none.word === "Not counted in 30 days" && !none.points.length);
+assert.ok(none.value === null && none.word === "Not counted in 30 days" && !none.line.length);
 
 // ---- a goal number
 const gv = goalNumberView({ source: "goal", goalId: gid, label: "Orders" }, { title: "Orders this month", target: 300, unit: "count" },
@@ -126,7 +126,7 @@ assert.equal(c.value, "$0.26", "summed in cents, this month only");
 assert.equal(c.sub, "$0.09 a run · budget $0.50 a day");
 assert.equal(c.bars.length, 31, "one bar a day for the month");
 assert.equal(c.bars[7], null, "days still to come are empty");
-assert.equal(c.bars[6], 100, "the priciest day is the full bar");
+assert.equal(c.bars[6], 21, "each day in cents; the chart scales them to the priciest day");
 assert.equal(c.whole, "of $15.50 if it spent its whole budget", "31 days of December");
 assert.equal(c.line, "3 runs · $0.09 a run · priciest day $0.21");
 const cc = costView(costRuns, { budget: 0.5, claude: true, tz, now });
@@ -186,7 +186,7 @@ assert.match(costView(costRuns, { budget: 0.5, claude: false, tz, now, capped: t
 // the 1st of the month: one bar so far, nothing from last month
 const first = Date.parse("2026-12-01T15:00:00Z");
 const c1 = costView([run("2026-12-01T14:00:00Z", null, { costUsd: 0.2 }), run("2026-11-30T20:00:00Z", null, { costUsd: 5 })], { budget: 1, claude: false, tz, now: first });
-assert.ok(c1.value === "$0.20" && c1.bars[0] === 100 && c1.bars[1] === null);
+assert.ok(c1.value === "$0.20" && c1.bars[0] === 20 && c1.bars[1] === null);
 assert.equal((readScore({ source: "run", key: "open_orders", label: "A", target: "nope" }) as { target: unknown }).target, null, "a target that isn't a number reads as none");
 
 // ---- wiring

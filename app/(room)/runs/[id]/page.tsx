@@ -22,6 +22,7 @@ import { mapOf, mapRunOf } from "@/dashboard/agentMap";
 import { builderMenu, customMenuFor, mapFor, mapSteps } from "@/dashboard/builder";
 import { Avatar, Summary } from "@/dashboard/components/ui";
 import { RunView } from "@/dashboard/components/runView";
+import { SplitBar } from "@/dashboard/components/charts";
 
 export default async function Replay({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -130,7 +131,8 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
       {run.status !== "skipped" && model && (
         <div className="card" style={{ gap: 12 }}>
           <div className="card-h"><span className="card-t">Where the money went</span><span className="muted" style={{ fontSize: 12 }}>Computed in code</span><span style={{ fontSize: 15, fontWeight: 600 }}>{m4(run.cost_usd)}</span></div>
-          <div className="bar" style={{ height: 14, borderRadius: 999 }}>{money.filter((m) => m.amount > 0).map((m) => <span key={m.label} style={{ flex: m.amount, background: m.color }} />)}</div>
+          <SplitBar className="run-money" height={14} cut={4} label={`Where the money went: ${money.filter((m) => m.amount > 0).map((m) => `${m.label} ${m4(m.amount)}`).join(", ")}`}
+            parts={money.map((m) => ({ value: m.amount, fill: m.color, tip: `${m.label}: ${m4(m.amount)}` }))} />
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
             {money.map((m) => <div key={m.label} className="row" style={{ alignItems: "flex-start", gap: 8 }}><span className="dot" style={{ width: 8, height: 8, marginTop: 5, background: m.color }} /><div style={{ display: "flex", flexDirection: "column", gap: 1 }}><span style={{ fontSize: 12.5 }} className="ink2">{m.label}</span><span style={{ fontSize: 14, fontWeight: 600 }}>{m4(m.amount)}</span><span className="muted" style={{ fontSize: 11.5 }}>{m.sub}</span></div></div>)}
           </div>

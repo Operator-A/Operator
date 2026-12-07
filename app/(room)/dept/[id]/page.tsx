@@ -287,7 +287,7 @@ async function GoalChartOf({ id, chart, tz, now }: { id: string; chart: NonNulla
   const fmt = (v: number) => (Math.abs(v) >= 1000 ? Math.round(v).toLocaleString("en-US") : String(Math.round(v * 100) / 100));
   return (
     <GoalChart title={g.title} href={goalHref(id, g.id)} line={line} fmt={line.points.map((p) => ({ day: md(`${p.day}T12:00:00Z`, "UTC"), value: fmt(p.value) }))}
-      targetWord={line.target ? `Target ${fmt(line.target.value)}` : null}
+      targetWord={line.target != null ? `Target ${fmt(line.target)}` : null}
       note={line.points.length >= 2 ? `${line.points.length} readings in the last 30 days, one saved each morning and measured in code.${line.points.length < 30 ? " Days with no reading are skipped." : ""}`
         : line.points.length === 1 ? "One reading so far. The line draws from the second day, as one reading is saved each morning."
         : "No readings yet. One is saved each morning from now on, and the line draws from the second day."} />
