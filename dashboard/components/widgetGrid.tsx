@@ -4,7 +4,7 @@
 // their own frame with a skeleton, so a slow read never holds the rest. Every number is worked out in code
 // (core/widget-rules.ts).
 import { Suspense } from "react";
-import { Agents, Chains, DraftsChart, Needs, Report, RunsChart, SpendChart, SpendTile, WaitingTile, WeekTile, type OverviewData } from "@/dashboard/components/overview";
+import { Agents, Chains, DraftsChart, Needs, Report, RunsChart, SpendTile, WaitingTile, WeekTile, type OverviewData } from "@/dashboard/components/overview";
 import { SERIES_LABEL, SNAPSHOT_MEASURES, monthTile, readingTile, runMetric, seriesBars, spanOf, type Layout, type TileView, type Widget } from "@/core/widget-rules";
 import { MeasureTileView, RunMetricView, SeriesChartView, SkelChart, SkelTile } from "@/dashboard/components/widgetViews";
 import { measureOf } from "@/core/goal-rules";
@@ -15,7 +15,8 @@ const shift = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + 
 /** One read of the saved daily numbers covers every number tile and daily chart: 90 days, and last month's start. */
 const SNAP_DAYS = 92;
 
-export interface GridCtx { today: string; names: Record<string, string>; agentsHref: string }
+/** `board` is the department's Scoreboard card, already in its own streaming frame (scoreboard slice 2). */
+export interface GridCtx { today: string; names: Record<string, string>; agentsHref: string; board: React.ReactNode }
 
 export function WidgetGrid({ layout, d, write, goal, goalChart, ctx, banner }: { layout: Layout; d: OverviewData; write: React.ReactNode; goal: React.ReactNode; goalChart: React.ReactNode; ctx: GridCtx; banner?: React.ReactNode }) {
   return (
@@ -41,7 +42,7 @@ function widget(x: Widget, d: OverviewData, write: React.ReactNode, goal: React.
     case "goal_tile": return goal;
     case "runs_chart": return <RunsChart d={d} />;
     case "drafts": return <DraftsChart d={d} />;
-    case "spend": return <SpendChart d={d} />;
+    case "scoreboard": return ctx.board;
     case "goal_chart": return goalChart;
     case "agents": return <Agents d={d} />;
     case "chains": return d.chains.length ? <Chains d={d} /> : null;

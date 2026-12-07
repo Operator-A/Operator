@@ -1,7 +1,8 @@
 // The Company page's Overview tab (overview slice 3), built to the approved canvas's Company artboard: what needs you
 // across departments, the company report (written from the department reports, each line with a chip to the
-// department line's run, then action items), four tiles, revenue per day, runs per day by department, and a card
-// per department. It only draws: every number arrives worked out (dashboard/company-overview-rules.ts) and every
+// department line's run, then action items), the Scoreboard (scoreboard slice 2: a row per agent on duty, in place of
+// runs per day by department and the department cards, which the Departments tab and the sidebar already list), four
+// tiles and revenue per day. It only draws: every number arrives worked out (dashboard/company-overview-rules.ts) and every
 // report line arrives already checked against the department lines it cites (core/report-rules.ts).
 import Link from "next/link";
 import type { OvReport } from "@/dashboard/overview-rules";
@@ -10,20 +11,14 @@ import { Report } from "./overview";
 export interface CoNeed { kind: string; cls: "yel" | "red" | "acc" | "mint"; dept: string; title: string; sub: string; href: string; btn: string }
 export interface CoTile { label: string; value: string; unit?: string; sub: string; empty?: boolean; href?: string }
 export interface CoRevBar { key: string; pct: number | null; tip: string }
-export interface CoStack { key: string; parts: number[]; tip: string }
-export interface CoDept { id: string; name: string; hue: string; led: string; need: number; headline: string; runs: string; spend: string; goal: React.ReactNode; href: string }
 export interface CompanyOverviewData {
   needs: CoNeed[];
   report: OvReport;
   tiles: CoTile[];
   rev: CoRevBar[]; revLabels: [string, string, string]; revNote: string | null; revEmpty: boolean;
-  stackNames: { name: string; hue: string }[]; stack: CoStack[]; stackLabels: [string, string, string]; stackTotal: number;
-  depts: CoDept[];
 }
 
-export function CompanyOverview({ d, write, before, after, goalTile }: { d: CompanyOverviewData; write: React.ReactNode; before?: React.ReactNode; after?: React.ReactNode; goalTile: React.ReactNode }) {
-  const top = Math.max(1, ...d.stack.map((x) => x.parts.reduce((t, n) => t + n, 0)));
-  const h = (n: number) => (n > 0 ? `${Math.max(4, Math.round((n / top) * 100))}%` : "0px");
+export function CompanyOverview({ d, write, before, after, goalTile, board }: { d: CompanyOverviewData; write: React.ReactNode; before?: React.ReactNode; after?: React.ReactNode; goalTile: React.ReactNode; board: React.ReactNode }) {
   return (
     <div className="dp-scroll">
       <div className="ov co-ov">
@@ -40,6 +35,9 @@ export function CompanyOverview({ d, write, before, after, goalTile }: { d: Comp
             ))}
           </section>
         )}
+
+        {/* the Scoreboard (scoreboard slice 2): a row per agent on duty, behind first; it streams in its own frame */}
+        {board}
 
         <div className="ov-top">
           <Report r={d.report} write={write} />
@@ -70,31 +68,8 @@ export function CompanyOverview({ d, write, before, after, goalTile }: { d: Comp
             {d.revNote && <div className="ov-foot">{d.revNote}</div>}
           </figure>
 
-          <figure className="ov-card ov-fig">
-            <figcaption><b>Runs per day by department</b><span>last 14 days</span></figcaption>
-            <div className="ov-legend co-legend">{d.stackNames.map((x) => <span key={x.name}><i style={{ background: x.hue }} />{x.name}</span>)}</div>
-            <div className="ov-bars" role="img" aria-label={`Runs per day stacked by department for 14 days, ${d.stackTotal} in all`}>
-              {d.stack.map((x) => (
-                <div key={x.key} className="ov-bar co-stack" title={x.tip}>
-                  {[...x.parts.keys()].reverse().map((i) => x.parts[i] > 0 && <i key={i} style={{ height: h(x.parts[i]), background: d.stackNames[i].hue }} />)}
-                </div>
-              ))}
-            </div>
-            <div className="ov-axis"><span>{d.stackLabels[0]}</span><span>{d.stackLabels[1]}</span><span>{d.stackLabels[2]}</span></div>
-          </figure>
         </div>
 
-        {d.depts.length > 0 && (
-          <section className="co-ov-depts" aria-label="Departments">
-            {d.depts.map((x) => (
-              <Link key={x.id} href={x.href} className="ov-card co-ov-dcard" style={{ "--hue": x.hue } as React.CSSProperties}>
-                <div className="co-ov-dh"><i /><b>{x.name}</b><span>{x.led}</span>{x.need > 0 ? <span className="co-chip warn">{x.need} need{x.need === 1 ? "s" : ""} you</span> : <span className="co-chip ok">All clear</span>}</div>
-                <p>{x.headline}</p>
-                <div className="co-ov-dn"><span>{x.runs}</span><span>{x.spend}</span>{x.goal}</div>
-              </Link>
-            ))}
-          </section>
-        )}
         {after}
       </div>
     </div>

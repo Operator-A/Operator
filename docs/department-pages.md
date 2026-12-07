@@ -28,7 +28,7 @@ Each slice deletes the screen it replaces and ships with tests and a before/afte
 | 14 | Phone tabs on one line: icon over a small label, on department pages and Company | The four-column phone tab grid and Company's own squeeze rule |
 | O1 | Overview pages, slice 1: a department opens on an Overview of numbers worked out in code; its chat moves behind Ask | The department's Chat tab |
 | O2 | A department's written report (table `reports`): lines a small model wrote from its runs, each checked against the runs it cites | The report card's placeholder |
-| O3 | The Company Overview: Needs you across departments, the company report (from the department reports, with action items), tiles, revenue per day, runs by department, department cards; Avery behind Ask Avery; `get_report` for a member's Claude | The Company Chat tab, the chat room's pinned Needs you, the "can wait" list and the day line |
+| O3 | The Company Overview: Needs you across departments, the company report (from the department reports, with action items), tiles, revenue per day, runs by department, department cards (since scoreboard slice 2, the Scoreboard card in their place, `docs/scoreboard.md`); Avery behind Ask Avery; `get_report` for a member's Claude | The Company Chat tab, the chat room's pinned Needs you, the "can wait" list and the day line |
 | O4 | Filling the data gaps: `finish_run` takes up to 12 named numbers (saved to the run's metrics), a daily goal reading (table `goal_readings`), and a goal line on the department Overview | The Overview's "Needs data" placeholder for a goal's line |
 
 ## Overview slice 4: filling the data gaps

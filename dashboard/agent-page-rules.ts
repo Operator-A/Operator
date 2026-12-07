@@ -29,6 +29,8 @@ export function agentHref(agentId: string, part: AgentPart | null = null, fill: 
   if (fill) q.push(`at=${fill.time}`, `days=${fill.days.join("")}`);
   return q.length ? `${base}?${q.join("&")}` : base;
 }
+/** An agent's Scoreboard tab, where a Scoreboard card's row opens (scoreboard slice 2). */
+export const scoreHref = (agentId: string): string => `/agents/${encodeURIComponent(agentId)}?tab=score`;
 /** Where a new agent's page opens once it is made ("{id}" for its id), from a department or Company. */
 export const MADE_AGENT_HREF = "/agents/{id}";
 

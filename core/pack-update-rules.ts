@@ -6,7 +6,7 @@
 import { readSpec, type AgentSpec } from "@/core/agent-spec";
 import type { DepartmentPack } from "@/core/pack-rules";
 import { TOOLS } from "@/core/tools/catalog";
-import { layoutProblems } from "@/core/widget-rules";
+import { layoutProblems, unalias } from "@/core/widget-rules";
 
 /** A pack tag as saved on a department or agent: "store-analytics@1". */
 export function readTag(tag: unknown): { id: string; version: number } | null {
@@ -74,7 +74,8 @@ export function packUpdate(pack: DepartmentPack, from: number, overview: unknown
   const raw = pack.departments[0]?.overview ?? null;
   const nextLayout = Array.isArray(raw) ? raw.map((row) => (Array.isArray(row) ? row.map((w) => (w && typeof w === "object" && typeof (w as { agent?: unknown }).agent === "string" ? { ...w, agent: ids.get((w as { agent: string }).agent) ?? (w as { agent: string }).agent } : w)) : row)) : raw;
   const layoutOk = nextLayout === null || !layoutProblems(nextLayout, agents.map((a) => a.id)).length;
-  const layoutChanged = layoutOk && !same(nextLayout ?? null, overview ?? null);
+  // an old widget name (spend) and the widget it shows now (scoreboard) are the same layout
+  const layoutChanged = layoutOk && !same(unalias(nextLayout ?? null), unalias(overview ?? null));
   if (layoutChanged) lines.push({ mark: "~", text: "Overview: a new layout from the pack" });
   // the layout is replaced, not drafted: someone who changed it is told first (packs slice 5)
   if (layoutChanged && layoutEdited) warns.push(`You changed this Overview’s layout on ${layoutEdited}. This version replaces it with the pack’s new layout; you can edit it again after.`);

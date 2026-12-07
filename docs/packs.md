@@ -110,7 +110,9 @@ widget is full width, in the same order). A department with no layout keeps the 
 
 The catalog (`core/widget-rules.ts`, `WIDGETS`) is fixed: a pack arranges what core draws, it can't add a widget,
 a query or any markup. The default Overview's own widgets are there (`needs`, `report`, `week_tile`, `waiting_tile`,
-`spend_tile`, `goal_tile`, `runs_chart`, `drafts`, `spend`, `goal_chart`, `agents`, `chains`), each at most once, and
+`spend_tile`, `goal_tile`, `runs_chart`, `drafts`, `scoreboard`, `goal_chart`, `agents`, `chains`), each at most once
+(`scoreboard` is each agent's number, cost, approvals and results, `docs/scoreboard.md`; the old `spend` still reads as
+`scoreboard` until 2027-01-07), and
 three take settings:
 
 | Widget | Shows | Settings |

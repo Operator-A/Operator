@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { DEFAULT_LAYOUT, MANY_KINDS, WIDGET_ABOUT, add, blockWords, catalog, flatten, flow, fresh, keyWords, layoutSource, metricKeys, move, packLayoutHere, remove, replace, resize, toSave } from "../core/layout-edit-rules";
 import { readFileSync } from "node:fs";
 import {
-  WIDGETS, layoutProblems, monthTile, packFrom, readLayout, readingTile, runMetric, seriesBars, spanOf, widgetNeeds, metricWord, pctWord,
+  ALIASES, SPEND_ALIAS_UNTIL, WIDGETS, layoutProblems, monthTile, packFrom, readLayout, readingTile, runMetric, seriesBars, spanOf, widgetNeeds, metricWord, pctWord,
   type Layout, type SnapRow,
 } from "../core/widget-rules";
 import { crewProblems, installRows } from "../core/install-rules";
@@ -22,7 +22,7 @@ const good: Layout = [
   [{ w: "needs" }],
   [{ w: "report" }, { w: "measure_tile", measure: "revenue_month" }],
   [{ w: "goal_tile" }, { w: "run_metric", agent: "head", key: "now_sessions", label: "Sessions" }, { w: "measure_tile", measure: "runway_months", label: "Runway" }],
-  [{ w: "series_chart", field: "orders", days: 90, span: 2 }, { w: "spend" }],
+  [{ w: "series_chart", field: "orders", days: 90, span: 2 }, { w: "drafts" }],
   [{ w: "agents" }],
 ];
 assert.deepEqual(layoutProblems(good), []);
@@ -42,12 +42,14 @@ bad([], /1 to 12 rows/);
 bad(Array.from({ length: 13 }, () => [{ w: "measure_tile", measure: "orders_month" }]), /1 to 12 rows/);
 bad([[]], /1 to 3 widgets/);
 bad([[{ w: "drafts" }, { w: "drafts" }]], /drafts shows once/);
-bad([[{ w: "drafts" }, { w: "spend" }, { w: "runs_chart" }, { w: "week_tile" }]], /1 to 3 widgets/);
-bad([[{ w: "report" }, { w: "spend", span: 2 }]], /4 of 3 columns/);
-bad([[{ w: "needs" }, { w: "spend" }]], /4 of 3 columns/);
+bad([[{ w: "drafts" }, { w: "spend_tile" }, { w: "runs_chart" }, { w: "week_tile" }]], /1 to 3 widgets/);
+bad([[{ w: "report" }, { w: "drafts", span: 2 }]], /4 of 3 columns/);
+bad([[{ w: "needs" }, { w: "drafts" }]], /4 of 3 columns/);
+bad([[{ w: "scoreboard" }, { w: "drafts" }]], /4 of 3 columns/);
 bad([[{ w: "custom_html", html: "<script>" }]], /each widget is one of/);
-bad([[{ w: "spend", query: "select * from members" }]], /spend has no field query/);
-bad([[{ w: "spend", span: 4 }]], /span is 1, 2 or 3/);
+bad([[{ w: "drafts", query: "select * from members" }]], /drafts has no field query/);
+bad([[{ w: "drafts", span: 4 }]], /span is 1, 2 or 3/);
+bad([[{ w: "scoreboard", agents: ["x"] }]], /scoreboard has no field agents/);
 bad([[{ w: "measure_tile", measure: "n_secret" }]], /measure_tile measure is one of/);
 bad([[{ w: "measure_tile", measure: "revenue_month", label: "x".repeat(41) }]], /label is 1 to 40/);
 bad([[{ w: "series_chart", field: "margin" }]], /series_chart field/);
@@ -61,6 +63,28 @@ bad(Array.from({ length: 9 }, () => [{ w: "measure_tile", measure: "orders_month
 assert.equal(readLayout(null), null);
 assert.equal(readLayout(undefined), null);
 assert.equal(WIDGETS.length, new Set(WIDGETS).size);
+
+// ---- the Scoreboard widget (scoreboard slice 2): full width unless the layout says, and AI spend by agent (`spend`)
+// is an alias for it until SPEND_ALIAS_UNTIL, keeping its place and width so a saved row still adds up
+assert.ok(WIDGETS.includes("scoreboard") && !(WIDGETS as readonly string[]).includes("spend"), "spend is gone from the catalog");
+assert.equal(spanOf({ w: "scoreboard" }), 3);
+const old = [[{ w: "needs" }], [{ w: "runs_chart" }, { w: "drafts" }, { w: "spend" }]];
+assert.deepEqual(layoutProblems(old), [], "a saved layout naming spend still passes");
+assert.deepEqual(readLayout(old), [[{ w: "needs" }], [{ w: "runs_chart" }, { w: "drafts" }, { w: "scoreboard", span: 1 }]], "spend shows the scoreboard in its place, a third wide");
+assert.deepEqual(readLayout([[{ w: "spend", span: 2 }, { w: "drafts" }]]), [[{ w: "scoreboard", span: 2 }, { w: "drafts" }]], "a width it named stays");
+assert.deepEqual(readLayout([[{ w: "spend" }, { w: "scoreboard" }]]), [[{ w: "scoreboard" }]], "spend beside the scoreboard is dropped, not doubled");
+bad([[{ w: "spend", query: "x" }]], /scoreboard has no field query/);
+assert.deepEqual(readLayout([[{ w: "scoreboard" }], [{ w: "spend" }], [{ w: "drafts" }]]), [[{ w: "scoreboard" }], [{ w: "drafts" }]], "an old name whose widget is already there is dropped, with the row it emptied");
+assert.deepEqual(readLayout([[{ w: "runs_chart" }, { w: "spend" }], [{ w: "scoreboard" }]]), [[{ w: "runs_chart" }], [{ w: "scoreboard" }]]);
+assert.match(read("core/pack-update-rules.ts"), /same\(unalias\(nextLayout \?\? null\), unalias\(overview \?\? null\)\)/, "a pack update doesn't call spend to scoreboard a new layout");
+const swap = read("supabase/migrations/20270129090000_scoreboard_widget.sql");
+assert.match(swap, /update departments d/);
+assert.match(swap, /jsonb_build_object\('w', 'scoreboard', 'span', coalesce\(w\.value->'span', '1'::jsonb\)\)/, "saved layouts are rewritten in place, width kept, before the alias goes");
+assert.ok(!/drop |delete |alter /i.test(swap), "it only rewrites the layouts");
+assert.deepEqual(ALIASES, { spend: "scoreboard" });
+assert.ok(new Date().toISOString().slice(0, 10) <= SPEND_ALIAS_UNTIL, `the spend alias is past ${SPEND_ALIAS_UNTIL}: remove ALIASES.spend and this check (docs/scoreboard.md)`);
+assert.deepEqual([...widgetNeeds([[{ w: "scoreboard" }]])], [], "the scoreboard streams its own reads, so it adds none to the page's round");
+for (const f of ["packs/store-analytics.json", "core/layout-edit-rules.ts", "core/pack-market-rules.ts"]) assert.ok(!/"spend"/.test(read(f)), `${f} names the scoreboard, not spend`);
 
 // ---- the page reads only what its widgets show; no layout reads everything the default Overview always did
 assert.deepEqual([...widgetNeeds(null)].sort(), ["cards", "chains", "claude", "reports", "trust"]);
@@ -175,6 +199,7 @@ assert.equal((data.match(/= cache\(/g) ?? []).length, 3, "every shared read happ
 const grid = read("dashboard/components/widgetGrid.tsx");
 assert.ok(!/^"use client"/.test(grid), "the grid draws on the server");
 for (const w of ["measure_tile", "series_chart", "run_metric"]) assert.match(grid, new RegExp(`case "${w}": return <Suspense`), `${w} streams in its own frame`);
+assert.match(grid, /case "scoreboard": return ctx\.board;/, "the scoreboard is the page's own streamed card");
 for (const w of WIDGETS) assert.match(grid, new RegExp(`case "${w}"`), `the grid draws ${w}`);
 assert.ok(!grid.includes("dangerouslySetInnerHTML"));
 const mig = read("supabase/migrations/20270114090000_department_overview.sql");
@@ -203,7 +228,7 @@ assert.match(read("docs/packs.md"), /## The Overview/);
   // move, width, remove, add, replace never change the list they're given
   const xs = flatten(DEFAULT_LAYOUT);
   const before = JSON.stringify(xs);
-  assert.deepEqual(move(xs, 1, -1).slice(0, 2).map((x) => x.w), ["report", "needs"]);
+  assert.deepEqual(move(xs, 1, -1).slice(0, 2).map((x) => x.w), ["scoreboard", "needs"]);
   assert.deepEqual(move(xs, 0, -1), xs, "the first can't move earlier");
   assert.deepEqual(move(xs, xs.length - 1, 1), xs, "the last can't move later");
   assert.equal(resize(xs, 2, 3)[2].span, 3);

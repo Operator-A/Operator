@@ -319,3 +319,91 @@ export function resultsView(x: { runs: readonly RunRow[]; applied: readonly { la
     ],
   };
 }
+
+// ---- the Scoreboard card (slice 2): a row per agent on the Company and department Overviews
+
+/** One agent as the Scoreboard card shows it: its number with its light, cost this month, approvals and results. */
+export interface ScoreRow {
+  id: string; name: string; initial: string; hue: string;
+  /** "Orders clerk · Orders and stock", or "· runs in Claude". */
+  job: string;
+  onDuty: boolean;
+  light: Light | null;
+  /** "9", or null when it has no number yet or nothing was counted in 30 days. */
+  value: string | null;
+  /** What the number is, after the value: "orders waiting to ship". */
+  what: string;
+  /** "Behind · target 5 or fewer", coloured by `light`. */
+  sub: string;
+  cost: string; costSub: string;
+  appr: string; apprSub: string;
+  res: string; resSub: string;
+}
+
+export interface BoardInput {
+  id: string; name: string; role: string; hue: string; dept: string | null; onDuty: boolean; claude: boolean; budget: number; holdsWrites: boolean;
+  picked: Score | null; runs: readonly RunRow[]; capped?: boolean;
+  /** Its number is a goal and the goals couldn't be read this time (never shown as a closed goal). */
+  goalUnread?: boolean;
+  /** The goal its number names, if it names one (null when that goal is gone). */
+  goal: { title: string; target: number | null; unit: Unit; paused: boolean } | null;
+  readings: readonly { day: string; value: number; status: string }[];
+  decided: readonly { status: string; at: string }[];
+  applied: readonly { label: string; at: string }[];
+  ratings: readonly { verdict: string; at: string }[];
+  tz: string; now: number;
+}
+
+/** "Orders waiting to ship" after a value reads "orders waiting to ship"; "SEO pages" keeps its capitals. */
+export const lowerFirst = (s: string) => (s.length > 1 && s[1] === s[1].toLowerCase() ? s[0].toLowerCase() + s.slice(1) : s);
+
+/** A Scoreboard row from rows already read, with the same views (and words) as the agent page's tiles. */
+export function boardRow(x: BoardInput): ScoreRow {
+  const base = {
+    id: x.id, name: x.name, initial: (x.name.trim()[0] ?? "?").toUpperCase(), hue: x.hue, onDuty: x.onDuty,
+    job: [x.role, x.claude ? "runs in Claude" : x.dept].filter(Boolean).join(" · "),
+  };
+  let n: NumberView | null = null;
+  if (x.picked?.source === "run") n = runNumberView(x.picked, x.runs, x.tz, x.now);
+  else if (x.picked?.source === "goal" && x.goalUnread) n = { label: x.picked.label, value: null, light: null, word: "Its goal can’t be read right now", about: "Goal", change: null, points: [], targetY: null, from: "", source: "" };
+  else if (x.picked?.source === "goal") n = goalNumberView(x.picked, x.goal, x.readings, x.tz, x.now);
+  const cost = costView(x.runs, { budget: x.budget, claude: x.claude, tz: x.tz, now: x.now, capped: x.capped });
+  const ap = approvalsView(x.decided, x.now, x.holdsWrites);
+  const res = resultsView({ runs: x.runs, applied: x.applied, ratings: x.ratings, tz: x.tz, now: x.now });
+  return {
+    ...base,
+    light: n?.light ?? null,
+    value: n?.value ?? null,
+    what: n ? lowerFirst(n.label) : "No number yet",
+    sub: n ? n.word : "Not picked yet",
+    cost: cost.value,
+    // "$0.08 a run" or "No runs yet" (the tile's budget part stays on the agent page); "12 runs this month" in Claude
+    // past the read cap it says the cost is counted from its newest runs only
+    costSub: (cost.claude ? cost.sub : cost.sub.split(" · ")[0]) + (x.capped && !cost.claude ? " · newest runs only" : ""),
+    appr: ap.total ? `${ap.asIs} of ${ap.total} as-is` : "No approvals",
+    apprSub: ap.total ? ([ap.edited ? `${ap.edited} edited` : "", ap.turnedDown ? `${ap.turnedDown} turned down` : ""].filter(Boolean).join(", ") || "None edited") : x.holdsWrites ? "Nothing decided in 30 days" : "Reads only",
+    res: res.value, resSub: res.sub,
+  };
+}
+
+/** Behind first, then close, then no light (no target, or no number yet), then on track. */
+const RANK: Record<Light | "none", number> = { red: 0, amber: 1, none: 2, green: 3 };
+/**
+ * The card's order: on duty before off duty, then behind, close, no target, on track; within each, a row with a
+ * value before one without, then by name.
+ */
+export function sortRows(rows: readonly ScoreRow[]): ScoreRow[] {
+  return [...rows].sort((a, b) =>
+    Number(!a.onDuty) - Number(!b.onDuty)
+    || RANK[a.light ?? "none"] - RANK[b.light ?? "none"]
+    || Number(a.value == null) - Number(b.value == null)
+    || a.name.localeCompare(b.name));
+}
+
+/** The Company card shows only agents on duty (decided 2026-12-07); a department's shows all of its own. */
+export const companyRows = (rows: readonly ScoreRow[]): ScoreRow[] => sortRows(rows.filter((r) => r.onDuty));
+
+/** The header's counts: behind, close, on track. */
+export function boardCounts(rows: readonly ScoreRow[]): { behind: number; close: number; onTrack: number } {
+  return { behind: rows.filter((r) => r.light === "red").length, close: rows.filter((r) => r.light === "amber").length, onTrack: rows.filter((r) => r.light === "green").length };
+}

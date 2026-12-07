@@ -7,25 +7,33 @@ import { MEASURES, fmt, type Unit } from "@/core/goal-rules";
 
 /** Core's widgets. A pack names them; it can't add one. */
 export const WIDGETS = [
-  "needs", "report", "week_tile", "waiting_tile", "spend_tile", "goal_tile", "runs_chart", "drafts", "spend", "goal_chart", "agents", "chains",
+  "needs", "report", "week_tile", "waiting_tile", "spend_tile", "goal_tile", "runs_chart", "drafts", "scoreboard", "goal_chart", "agents", "chains",
   "measure_tile", "series_chart", "run_metric",
 ] as const;
+
+/**
+ * Old widget names a saved layout or a pack may still use, and the widget each one shows now. "AI spend by agent"
+ * (`spend`) gave way to the Scoreboard (scoreboard slice 2, decided 2026-12-07); the alias goes after SPEND_ALIAS_UNTIL
+ * and `check:widgets` fails from then on, so it isn't forgotten.
+ */
+export const ALIASES: Readonly<Record<string, WidgetKind>> = { spend: "scoreboard" };
+export const SPEND_ALIAS_UNTIL = "2027-01-07";
 export type WidgetKind = (typeof WIDGETS)[number];
 
 /** What each widget is called on the page and in a pack's checks. */
 export const WIDGET_LABEL: Record<WidgetKind, string> = {
   needs: "What needs you", report: "The written report", week_tile: "Runs, last 7 days", waiting_tile: "Waiting on you", spend_tile: "AI spend, last 7 days",
-  goal_tile: "Goal", runs_chart: "Runs per day", drafts: "Drafts, last 7 days", spend: "AI spend by agent", goal_chart: "Goal over time", agents: "Agents",
+  goal_tile: "Goal", runs_chart: "Runs per day", drafts: "Drafts, last 7 days", scoreboard: "Scoreboard", goal_chart: "Goal over time", agents: "Agents",
   chains: "Chains", measure_tile: "Number tile", series_chart: "Daily chart", run_metric: "Agent number",
 };
 
 /** The widgets that take settings; every other widget shows once at most. */
 const MANY: ReadonlySet<WidgetKind> = new Set(["measure_tile", "series_chart", "run_metric"]);
 /** How many of the 3 columns a widget takes when the layout doesn't say. */
-const SPAN: Partial<Record<WidgetKind, 1 | 2 | 3>> = { needs: 3, report: 2, agents: 3, chains: 3 };
+const SPAN: Partial<Record<WidgetKind, 1 | 2 | 3>> = { needs: 3, report: 2, scoreboard: 3, agents: 3, chains: 3 };
 /** The fields each widget may hold beside `w` and `span`. */
 const FIELDS: Record<WidgetKind, readonly string[]> = {
-  needs: [], report: [], week_tile: [], waiting_tile: [], spend_tile: [], goal_tile: [], runs_chart: [], drafts: [], spend: [], goal_chart: [], agents: [], chains: [],
+  needs: [], report: [], week_tile: [], waiting_tile: [], spend_tile: [], goal_tile: [], runs_chart: [], drafts: [], scoreboard: [], goal_chart: [], agents: [], chains: [],
   measure_tile: ["measure", "label"], series_chart: ["field", "days"], run_metric: ["agent", "key", "label", "unit"],
 };
 
@@ -68,6 +76,7 @@ export const spanOf = (x: Widget): 1 | 2 | 3 => x.span ?? SPAN[x.w] ?? 1;
  * number may only name one of them. An empty list of problems means the layout is safe to draw.
  */
 export function layoutProblems(raw: unknown, agents?: readonly string[]): string[] {
+  raw = unalias(raw);
   if (!Array.isArray(raw)) return ["overview: a list of rows"];
   const out: string[] = [];
   if (!raw.length || raw.length > MAX_ROWS) out.push(`overview: 1 to ${MAX_ROWS} rows`);
@@ -107,16 +116,32 @@ export function layoutProblems(raw: unknown, agents?: readonly string[]): string
   return out;
 }
 
+/**
+ * A layout with each old widget name swapped for the widget it shows now. The swapped widget keeps the place and width
+ * it had (a third, when it named none), so its row still adds up to three columns.
+ */
+export function unalias(raw: unknown): unknown {
+  if (!Array.isArray(raw)) return raw;
+  // an old name whose widget is already on the page is dropped, not doubled (and a row it emptied goes with it)
+  const has = new Set(raw.flatMap((row) => (Array.isArray(row) ? row : [])).filter(isObj).map((x) => x.w));
+  const old = (x: unknown): x is { w: string; span?: unknown } => isObj(x) && typeof x.w === "string" && !!ALIASES[x.w];
+  return raw.flatMap((row) => {
+    if (!Array.isArray(row)) return [row];
+    const kept = row.filter((x) => !(old(x) && has.has(ALIASES[x.w]))).map((x) => (old(x) ? { ...x, w: ALIASES[x.w], span: x.span ?? 1 } : x));
+    return row.length && !kept.length ? [] : [kept];
+  });
+}
+
 /** A saved layout, or null (the default Overview) when there's none or it doesn't pass its checks. */
 export function readLayout(raw: unknown): Layout | null {
   if (raw == null || layoutProblems(raw).length) return null;
-  return raw as Layout;
+  return unalias(raw) as Layout;
 }
 
 /** What the page reads for the widgets a layout shows. Null (the default Overview) reads everything it always did. */
 export type Need = "reports" | "cards" | "trust" | "chains" | "claude";
 const NEEDS: Partial<Record<WidgetKind, Need[]>> = {
-  report: ["reports"], waiting_tile: ["cards"], drafts: ["cards", "trust"], chains: ["chains"], spend: ["claude"], spend_tile: ["claude"], agents: ["claude"],
+  report: ["reports"], waiting_tile: ["cards"], drafts: ["cards", "trust"], chains: ["chains"], spend_tile: ["claude"], agents: ["claude"],
 };
 export function widgetNeeds(layout: Layout | null): Set<Need> {
   if (!layout) return new Set(["reports", "cards", "trust", "chains", "claude"]);

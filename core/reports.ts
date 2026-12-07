@@ -37,17 +37,6 @@ export async function latestReports(deptId: string): Promise<Record<ReportPeriod
   return { day, week };
 }
 
-/** Each department's newest day report (the Company page's department cards), by department id. */
-export async function latestDayReports(deptIds: readonly string[]): Promise<Record<string, { day: string; lines: Line[] }>> {
-  if (!deptIds.length) return {};
-  const { data, error } = await db().from("reports").select("scope, day, lines").eq("period", "day").in("scope", [...deptIds])
-    .order("day", { ascending: false }).limit(deptIds.length * 7);
-  if (error) return {};
-  const out: Record<string, { day: string; lines: Line[] }> = {};
-  for (const r of data ?? []) if (!out[r.scope as string]) out[r.scope as string] = { day: r.day as string, lines: Array.isArray(r.lines) ? (r.lines as Line[]) : [] };
-  return out;
-}
-
 /** Writes today's day and week reports for a department. Returns what happened, in words. */
 export async function writeReports(deptId: string, now = Date.now(), client?: ModelClient): Promise<{ ok: boolean; text: string; runId?: string }> {
   const org = await loadOrg();
