@@ -43,7 +43,7 @@ import { MAX_CUSTOM_CALLS } from "@/core/custom-mcp-rules";
 import { isAddedToolId } from "@/core/hosted-tool-rules";
 import { propose, type Proposal } from "@/core/gateway";
 import { RENAMED_TOOLS, type AgentSpec } from "@/core/agent-spec";
-import { DESK_RULES, MAX_LEFT_OFF, MAX_NOTE, NOTEBOOK_LINES } from "@/core/desk-rules";
+import { DESK_RULES, MAX_HOWTO, MAX_HOWTO_TITLE, MAX_LEFT_OFF, MAX_NOTE, NOTEBOOK_LINES } from "@/core/desk-rules";
 import { WRAP_NOTE, hopCheck, wrapWords, type Limits } from "@/core/long-run-rules";
 
 export const SAFETY = `Rules you always follow. They are set in code and come before anything else:
@@ -86,7 +86,7 @@ const FINISH = {
   },
 };
 
-/** finish with the desk's two fields (docs/desk.md): where it left off, and its whole notebook. Built agents only. */
+/** finish with the desk's fields (docs/desk.md): where it left off, its whole notebook and one suggested how-to (slice 4). Built agents only. */
 const FINISH_DESK = {
   ...FINISH,
   input_schema: {
@@ -95,6 +95,7 @@ const FINISH_DESK = {
       ...FINISH.input_schema.properties,
       left_off: { type: "string", description: `Where you left off and what to do first next run, in a few plain sentences, at most ${MAX_LEFT_OFF.toLocaleString("en-US")} characters.` },
       notes: { type: "array", maxItems: NOTEBOOK_LINES, items: { type: "string" }, description: `Your whole notebook: short facts worth keeping, at most ${MAX_NOTE} characters each. Replaces the notebook you have; leave it out to keep it.` },
+      howto: { type: "object", properties: { title: { type: "string", description: `A short name for the task, at most ${MAX_HOWTO_TITLE} characters.` }, steps: { type: "string", description: "Numbered steps you would follow every time." } }, required: ["title", "steps"], description: `Optional: one new how-to for a task you will do again, at most ${MAX_HOWTO.toLocaleString("en-US")} characters. It waits for the owner's Keep.` },
     },
   },
 };
@@ -324,7 +325,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   let cited: unknown = null;
   // the desk (docs/desk.md): what the model wrote at finish, and whether this run read anything from outside
   // (a handoff, web pages, a tool marked untrusted), so its notes are labelled "From outside"
-  let leftOff: string | undefined, deskNotes: string[] | undefined, outside = !!opts.handoff;
+  let leftOff: string | undefined, deskNotes: string[] | undefined, deskHowto: unknown, outside = !!opts.handoff;
   let result: string | null = null, stopped: string | null = null, wrapUp = false, nudged = false, readNudged = false;
   // every logged run saves its steps as they happen, in order, so a try and a department's chat can show
   // them live (docs/department-pages.md, slice 3); whatever is left is saved at the end
@@ -563,11 +564,12 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
         continue;
       }
       if (fin) {
-        const fi = fin.input as { result?: unknown; numbers?: unknown; left_off?: unknown; notes?: unknown };
+        const fi = fin.input as { result?: unknown; numbers?: unknown; left_off?: unknown; notes?: unknown; howto?: unknown };
         result = String(fi.result ?? "").slice(0, 3000); cited = fi.numbers ?? null;
         if (opts.desk) {
           if (typeof fi.left_off === "string") leftOff = fi.left_off;
           if (Array.isArray(fi.notes)) deskNotes = fi.notes.filter((n): n is string => typeof n === "string");
+          if (fi.howto && typeof fi.howto === "object") deskHowto = fi.howto;
         }
         break;
       }
@@ -646,7 +648,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     metrics: { ...numbers, ...(opts.long ? { long: 1, hops: opts.long.hops } : {}), finished: finished ? 1 : 0, tool_calls: used, playbook: mode === "playbook" ? 1 : 0, fell_back: mode === "fallback" ? 1 : 0, actions_staged: actions.length, actions_queued: count("queued"), reports_sent: reports.filter((r) => r.ok).length },
     steps, finished, result: finished ? result : null, output: traced.numbers, mode, fellBack, actions, reports,
     // the desk is saved only from a run that finished (withRun, core/memory.ts)
-    ...(opts.desk && finished ? { leftOff, notes: deskNotes } : {}),
+    ...(opts.desk && finished ? { leftOff, notes: deskNotes, howto: deskHowto } : {}),
     outside,
   };
 }

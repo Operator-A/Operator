@@ -2275,6 +2275,18 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .dk-past span { flex: 1; min-width: 0; color: var(--ink2); }
 .dk-past span.bad { color: var(--red-ink); }
 .dk-past a { font-size: 12.5px; font-weight: 600; }
+/* How-tos (agent desk slice 4) */
+.dk-howto .dk-line { padding: 8px 0; }
+.dk-howto .dk-link { font-size: 12.5px; flex: none; }
+.dk-how-open { display: flex; gap: 10px; align-items: flex-start; padding: 0 0 8px; }
+.dk-steps { flex: 1; min-width: 0; font-size: 13px; color: var(--ink2); line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.dk-sugg { background: var(--data-soft); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.dk-sugg-h { display: flex; align-items: center; gap: 10px; }
+.dk-sugg-h b { font-size: 13.5px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dk-sugg-l { font-size: 11.5px; font-weight: 700; color: var(--yel-ink); flex: none; }
+.dk-sugg-b { display: flex; gap: 8px; justify-content: flex-end; }
+.dk-how-new { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--bd); padding-top: 8px; }
+.dk-how-new input { font: inherit; font-size: 13.5px; height: 36px; border: 1px solid var(--bd); border-radius: 12px; padding: 0 10px; background: var(--card); color: var(--ink); }
 @media (max-width: 760px) {
   .asb-tabs:has(#tab-desk) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-self: stretch; }
   .asb-tabs:has(#tab-desk) button { padding: 9px 0; font-size: 13px; }
@@ -2291,7 +2303,15 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
   .dk-past b { width: auto; }
   .dk-file { padding: 10px 0; }
   .dk-parts { display: flex; }
-  .dk-grid[data-part="notes"] .dk-files, .dk-grid[data-part="files"] .dk-notes { display: none; }
+  .dk-grid[data-part="notes"] .dk-files, .dk-grid[data-part="notes"] .dk-how,
+  .dk-grid[data-part="how"] .dk-notes, .dk-grid[data-part="how"] .dk-files,
+  .dk-grid[data-part="files"] .dk-notes, .dk-grid[data-part="files"] .dk-how { display: none; }
+  .dk-card.dk-how { padding: 14px; gap: 10px; }
+  .dk-grid > .dk-col { display: contents; }
+  .dk-sugg { padding: 12px; gap: 8px; }
+  .dk-sugg-h { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .dk-sugg-b { display: grid; grid-template-columns: 1fr 1fr; }
+  .dk-sugg-b .dk-btn { font-size: 13.5px; }
   .dk-ext { width: 32px; height: 32px; font-size: 10px; }
   .dk-btn { height: 44px; }
 }

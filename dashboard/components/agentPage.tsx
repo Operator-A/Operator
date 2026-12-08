@@ -43,6 +43,10 @@ export interface AgentActions {
   deskFileStart: ((name: string, bytes: number) => Promise<Result & { upload?: { id: string; name: string; url: string; type: string } }>) | null;
   deskFileDone: ((id: string, name: string) => Promise<Result>) | null;
   deskFileRemove: ((id: string) => Promise<Result>) | null;
+  /** How-tos (agent desk slice 4), owner only. */
+  howtoAdd: ((title: string, steps: string) => Promise<Result>) | null;
+  howtoDecide: ((id: string, keep: boolean) => Promise<Result>) | null;
+  howtoForget: ((id: string) => Promise<Result>) | null;
   /** Run length and Stop on a long run (agent desk slice 3), owner only. Null for anyone else. */
   runLength: ((length: string, capUsd: number, confirmed: boolean) => Promise<Result>) | null;
   stopRun: ((runId: string) => Promise<Result>) | null;
@@ -474,7 +478,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
 
       {tab === "desk" && (
         <Desk agentId={d.id} desk={d.desk} name={d.name} tz={tz} now={now} busy={busy} run={go}
-          act={{ forget: act.forget, keep: act.keep, discard: act.discard, add: act.deskAdd, leftOff: act.deskLeftOff, fileStart: act.deskFileStart, fileDone: act.deskFileDone, fileRemove: act.deskFileRemove }} />
+          act={{ forget: act.forget, keep: act.keep, discard: act.discard, add: act.deskAdd, leftOff: act.deskLeftOff, fileStart: act.deskFileStart, fileDone: act.deskFileDone, fileRemove: act.deskFileRemove, howtoAdd: act.howtoAdd, howtoDecide: act.howtoDecide, howtoForget: act.howtoForget }} />
       )}
 
       {tab === "score" && (

@@ -166,7 +166,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   make drafts or proposals through the builder's and proposals' own code (an agent made there starts off
   duty with no actions), except `finish_run`, which only saves a Claude session's result onto the run of an
   agent that runs in Claude that started it, once, labelled as the session's words, with the pull request it names only when
-  GitHub shows it comes from that run's own branch. `draft_brand` only saves a brand book section as a draft,
+  GitHub shows it comes from that run's own branch, and the left-off note it names only onto that agent's own desk, as data. `draft_brand` only saves a brand book section as a draft,
   which changes nothing until the owner keeps it in OPERATOR. `draft_chain` only keeps a draft
   of a new or changed chain (a new one off, a changed one on or off as saved), which changes nothing until the owner
   uses it through the Chains tab's own save and its confirm. `update_agent` may also put actions the gateway allows that agent, and
