@@ -55,6 +55,36 @@ own files and how-tos. The owner sees it on the agent page's **Desk** tab (How i
 2. The runner adds the desk rules (`DESK_RULES`) and the `left_off` and `notes` fields to `finish`.
 3. After a finished run, `withRun` saves the notebook (`saveWorking`) and the note (`saveLeftOff`).
 
+## Long runs (slice 3)
+
+The Run length part on How it works picks Quick or Long for each agent (owner only, `setRunLength`, logged on Audit as
+`set_run_length`; anything that lets a run do or spend more needs real runs on and a confirm):
+
+- **Quick**: the spec's own limits (12 steps and $0.50 unless the owner picked lower), in 5 minutes. Every agent starts here.
+- **Long**: up to 80 steps and 30 minutes, with a cost cap the owner sets from $0.50 to $5 (default $2), in `LONG`
+  (`core/long-run-rules.ts`). Saved on `agents.run_length`; the daily budget still holds.
+
+Only a real run of the agent doing its job (on a schedule, by hand, or as a chain step) may be long; a try, a chat or an
+interview stays Quick (`mayRunLong`). Every route stops at 300 seconds, so a long run goes in hops:
+
+1. Before each model turn the runner asks `hopCheck`: go on, save its place and hop (after `HOP_MS`, 180 seconds), or
+   wrap up (its 30 minutes are up, the owner pressed Stop, or it took `MAX_HOPS`).
+2. A hop saves the run's place on `agent_runs.state` (the conversation so far, its steps, numbers, picks, staged proposals
+   and spend), passed through `scrubSecrets` except the model's signed thinking, at most `MAX_STATE_BYTES`; it writes what
+   the run spent so far on the row, so the next hop's daily budget counts it, and queues a `run_continue` job, kicked at once.
+3. The job (`continueLong` in `core/chain.ts`) picks the run up through `withRun` again, in the same run row: the on-duty
+   switch, the daily budget, the department budget, the plan and retire are checked at every hop. A run stopped there keeps
+   its steps and spend and says why.
+4. Wrapping up sends one more turn asking for `finish` with `left_off`, so a Stop or a time limit still saves the work and
+   where it left off. A long run stages at most `MAX_ACTIONS` proposals in all, not per hop, and delivers only at its end.
+5. A long run that is a chain step: the chain goes on when its last hop ends (`resumeChain`), like a step in Claude.
+6. A run whose next hop never ran is marked failed by the scheduler after 40 minutes (`failLostRuns`).
+
+Its work shows a live card while a long run goes: steps, spend and time against their limits, its last few steps, Watch the
+steps and Stop (owner only, `stopLongRun`, sets `agent_runs.stop_at`). The card polls `/agents/<id>/live` (one run row and
+its steps) every 4 seconds and renders the page again only when the run ends. A run that hopped stays live in the top bar
+and Needs you for 35 minutes instead of 6.
+
 ## Not yet (later slices)
 
-Long runs (slice 3), how-tos, the routine fire note and MCP `get_agent` desk summary (slice 4).
+How-tos, the routine fire note and MCP `get_agent` desk summary (slice 4).

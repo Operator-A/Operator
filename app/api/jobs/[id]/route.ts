@@ -1,5 +1,6 @@
 import { NextResponse, after } from "next/server";
-import { runChainStep } from "@/core/chain";
+import { continueLong, runChainStep } from "@/core/chain";
+import { readContinuePayload } from "@/core/long-run-rules";
 import { isUuid, readChainPayload } from "@/core/job-rules";
 import { COMPANY_SCOPE, readReportPayload } from "@/core/report-rules";
 import { writeCompanyReport, writeReports } from "@/core/reports";
@@ -67,6 +68,13 @@ async function doJob(origin: string, job: Job): Promise<void> {
       // the hosted edition's own Shopify Billing (Shopify connect slice 5a): the install read back, and the month's seat charge
       const res = await shopifyBillingJob(job.payload);
       return await finishJob(job.id, { failed: !res.ok, outcome: res.text });
+    }
+    if (job.kind === "run_continue") {
+      // the next hop of a long run (docs/desk.md, "Long runs"): through withRun again, so duty, budget and retire stop it
+      const p = readContinuePayload(job.payload);
+      if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad run_continue payload." });
+      const res = await continueLong(origin, p);
+      return await finishJob(job.id, { failed: !!res.failed, outcome: res.outcome, runId: p.runId });
     }
     if (job.kind !== "chain_step") return await finishJob(job.id, { failed: true, outcome: `Unknown kind ${job.kind}.` });
     const ctx = readChainPayload(job.payload);

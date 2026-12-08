@@ -1,6 +1,7 @@
 // Things on the floor that want the owner, worked out from real runs and settings. Card 158: each
 // item says where it comes from, and interruptKind (dashboard/needs-rules.ts) alone decides whether it
 // is one of the four that reach Needs you; the rest wait for the chief of staff's summary.
+import { liveFor } from "@/core/long-run-rules";
 import { CONNECTIONS, connHref, usersOfCheck } from "./connections";
 import type { Floor } from "./data";
 import type { Seen } from "./seen";
@@ -47,7 +48,7 @@ export function needs(f: Floor, now = Date.now(), seen: Seen = {}): Need[] {
     const age = now - at;
     if (at <= (seen[a.id] ?? 0) || at < (lastOk[a.id] ?? 0)) continue;
     if (r.status === "failed" && age < 864e5) out.push({ pri: "High", title: `${a.name}’s run failed`, sub: r.error ?? r.summary ?? "", href: `/runs/${r.id}`, agentId: a.id, run: true, source: { from: "run_failed" } });
-    if (r.status === "running" && age > 6 * 6e4 && age < 7 * 864e5) out.push({ pri: "Medium", title: `${a.name}’s run never finished`, sub: "It passed the 5 minute limit without writing a result.", href: `/runs/${r.id}`, agentId: a.id, run: true, source: { from: "run_stuck" } });
+    if (r.status === "running" && age > liveFor(r.hops) && age < 7 * 864e5) out.push({ pri: "Medium", title: `${a.name}’s run never finished`, sub: r.hops ? "It passed the long run’s time limit without writing a result." : "It passed the 5 minute limit without writing a result.", href: `/runs/${r.id}`, agentId: a.id, run: true, source: { from: "run_stuck" } });
   }
   for (const a of f.crew) {
     if (f.ok && stateOf(a, f.agents[a.id], f.runs, f.spentToday[a.id] ?? 0) === "over") out.push({ pri: "High", title: `${a.name} reached today’s budget`, sub: "Further runs today are skipped.", href: `/agents/${a.id}?change=runs`, agentId: a.id, source: { from: "budget" } });

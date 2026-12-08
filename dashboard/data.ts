@@ -96,6 +96,8 @@ export interface Run {
   claude_fired_at?: string | null;
   claude_finished_at?: string | null;
   claude_url?: string | null;
+  /** Hops a long run has taken (docs/desk.md); a run that hopped stays live up to 35 minutes. */
+  hops?: number | null;
   /** The pull request the session named at finish_run, checked against the run's branch (engineering isolation slice 3). Read with readRunPr. */
   claude_pr?: unknown;
 }
@@ -176,6 +178,8 @@ export const orgChartOnce = cache(() => loadOrg());
 /** The roster's runs (click-speed slice 3): up to 1,000 rows on every page, so not each run's memory record (memory_json),
  *  which only a run's own page shows (getRun reads RUN_COLS). */
 export const ROSTER_RUN_COLS = "id, agent_id, trigger, started_at, ended_at, status, tokens_in, tokens_out, cost_usd, summary, error, claude_fired_at:claude_session->>fired_at, claude_finished_at:claude_session->>finished_at, claude_url:claude_session->>url";
+/** With a long run's hops (agent desk slice 3's migration), so a run that hopped stays live past 6 minutes; the shape above until then. */
+export const ROSTER_RUN_COLS_HOPS = `${ROSTER_RUN_COLS}, hops`;
 const toRun = (r: Record<string, unknown>) => ({ ...r, memory_json: (r.memory_json ?? null), cost_usd: Number(r.cost_usd ?? 0), tokens_in: Number(r.tokens_in ?? 0), tokens_out: Number(r.tokens_out ?? 0) }) as Run;
 
 /** Midnight UTC: the same day boundary withRun uses for daily budgets. */
@@ -293,7 +297,8 @@ export const getRoster = cache(async (): Promise<Roster> => {
       .then((x) => (x.error ? db().from("agents").select("id, name, model, enabled, daily_budget_usd, role, icon, hue, manual_only, in_org, created_at") : x))
       .then((x) => (x.error ? db().from("agents").select("id, name, model, enabled, daily_budget_usd, role, icon, hue, manual_only, created_at") : x))
       .then((x) => (x.error ? db().from("agents").select("id, name, model, enabled, daily_budget_usd") : x)),
-    db().from("agent_runs").select(ROSTER_RUN_COLS).gte("started_at", since).order("started_at", { ascending: false }).limit(1000),
+    db().from("agent_runs").select(ROSTER_RUN_COLS_HOPS).gte("started_at", since).order("started_at", { ascending: false }).limit(1000)
+      .then((x) => (x.error ? db().from("agent_runs").select(ROSTER_RUN_COLS).gte("started_at", since).order("started_at", { ascending: false }).limit(1000) : x)),
     db().from("agent_defs").select("agent_id, version, spec").eq("active", true),
     db().from("crew_flow").select("flow").eq("active", true).maybeSingle(),
     orgChartOnce().catch(() => null),

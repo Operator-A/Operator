@@ -4,7 +4,9 @@ import "server-only";
 // the version being worked on (a draft, else the live one), what code offers it, and its latest try. The blank
 // new-agent sheet's data is here too until the New agent page (slice 2) replaces it.
 import { db } from "@/core/db";
-import { daySet } from "@/core/flow-rules";
+import { dayRuns, daySet } from "@/core/flow-rules";
+import { liveLong } from "@/core/long-run";
+import { LONG, lengthWords, readRunLength, type LiveCard, type RunLength } from "@/core/long-run-rules";
 import { headOf, placeSpots, reportsTo, seatOf, type PlaceSpot } from "@/core/org";
 import { TOOLS } from "@/core/tools/catalog";
 import { builderMenu, builderModelKeys, customMenuFor, getBuilder } from "@/dashboard/builder";
@@ -13,7 +15,7 @@ import { deptRuns } from "@/dashboard/deptFeed";
 import type { FeedRun } from "@/dashboard/dept-feed";
 import { when } from "@/dashboard/format";
 import { nextRuns, schedWords } from "@/dashboard/schedule";
-import { BUDGET_CEILING, RUN_LIMITS, specLooser, versionStarts, type AgentSpec } from "@/core/agent-spec";
+import { BUDGET_CEILING, specLooser, versionStarts, type AgentSpec } from "@/core/agent-spec";
 import { readStored, startsWords } from "@/core/draft-starts-rules";
 import { codeWorkOf, runsOn } from "@/core/claude-agents";
 import { chainHref, newChainHref } from "@/dashboard/chain-rules";
@@ -75,7 +77,10 @@ export interface AgentPageData {
   /** More detail (slice 6): other agents whose latest result it may read, the report tools it may have, and the run limits in code. */
   others: { id: string; name: string; outputName: string }[];
   reports: SheetChoice[];
-  limits: { maxSteps: { min: number; max: number }; maxCostUsd: { min: number; max: number } };
+  /** Run length (docs/desk.md, "Long runs"): Quick or Long, the cost cap, and about what a month of long runs costs. */
+  runLength: RunLengthView;
+  /** Its long run going now, for the live card on Its work; null when none is. */
+  longLive: LiveCard | null;
   /** An agent that runs in Claude (docs/live-events.md, slice 2): its routine (the sheet draws the line to paste from its name). */
   claude: { routine: RoutineState; code: CodeWorkView } | null;
   /** Marks for the tools and makers it shows, keyed by connection id or "maker:<id>" (connection icons slice 2). */
@@ -109,6 +114,18 @@ export interface AgentPageData {
   retired: { since: string } | null;
   /** OPERATOR's retire suggestion in words (slice 3), or null; it only suggests, and Keep snoozes it 30 days. */
   hint: string | null;
+}
+
+/** The Run length part: what is saved, what Quick means for this agent, and the long run limits in code. */
+export interface RunLengthView {
+  /** False before the long runs migration: the part says it isn't set up yet. */
+  ready: boolean;
+  length: RunLength; capUsd: number;
+  words: string;
+  quick: { maxSteps: number; maxCostUsd: number };
+  long: { maxSteps: number; maxMinutes: number; cap: { min: number; max: number; default: number } };
+  /** Its work runs a month (the last 30 days, else its schedule; 0 when it runs only by hand) and its average long run's cost, for the estimate. */
+  pace: number; avgLongUsd: number | null;
 }
 
 /** Hire, train and retire slice 1: what the stage strip, the training card and each run's rating show. */
@@ -166,7 +183,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     const types = [...new Set((bb?.active?.spec.tools ?? []).map(typeOf).filter((x): x is string => !!x))];
     return types.length ? standingsOf(types.map((tool) => ({ agentId: id, tool })), (lv.data ?? []) as TrustRow[]) : [];
   }).catch(() => []);
-  const [b, custom, keys, runs, spend, desk, where, shopify, pending, decided, levels, scoreRow, reacted, applied, goalsRead, standings, stageRow] = await Promise.all([
+  const [b, custom, keys, runs, spend, desk, where, shopify, pending, decided, levels, scoreRow, reacted, applied, goalsRead, standings, stageRow, lengthRow, longLive] = await Promise.all([
     bP, customMenuFor(), builderModelKeys(), deptRuns([id], roster.byId, since, 20),
     db().from("agent_runs").select("id, cost_usd, started_at, trigger, status, metrics").eq("agent_id", id).gte("started_at", month).order("started_at", { ascending: false }).limit(RUN_CAP),
     deskView(id, a.name).catch((): DeskView => ({ leftOff: null, lines: [], agentCount: 0, cap: 30, past: [], files: null, usedBytes: 0 })),
@@ -190,6 +207,9 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     // a Keep's snooze comes with hire, train and retire slice 3's migration
     db().from("agents").select("stage, stage_at, retire_snooze_until, enabled").eq("id", id).maybeSingle()
       .then((x) => (x.error ? db().from("agents").select("stage, stage_at, enabled").eq("id", id).maybeSingle() : x)) as unknown as Promise<{ error: unknown; data: { stage?: string; stage_at?: string; retire_snooze_until?: string | null; enabled?: boolean } | null }>,
+    // its run length and a long run going now (an error before the long runs migration: Quick, not set up yet)
+    db().from("agents").select("run_length").eq("id", id).maybeSingle() as unknown as Promise<{ error: unknown; data: { run_length?: unknown } | null }>,
+    liveLong(id).catch(() => null),
   ]);
   const life = lifeView(
     stageRow.error ? null : readStage(stageRow.data?.stage), String(stageRow.data?.stage_at ?? ""),
@@ -264,12 +284,20 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
   const liveHas = new Set(liveSpec?.tools ?? []);
   // how it starts besides its own time: the agent before it in a chain that is on (never a model step), else a chain it opens
   const after = chains.filter((c) => c.on).map((c) => { const i = c.nodes.findIndex((n) => n.me); return c.nodes.slice(0, Math.max(0, i)).reverse().find((n) => n.id)?.name ?? null; }).find(Boolean) ?? null;
+  // run length (docs/desk.md): a month of long runs at its pace, from its work runs in the last 30 days, else its schedule
+  const rl = readRunLength(lengthRow.error ? null : lengthRow.data?.run_length);
+  const quick = liveSpec?.limits ?? { maxSteps: 12, maxCostUsd: 0.5 };
+  const workRuns = (spend.data ?? []).filter((r) => Date.parse(String(r.started_at)) >= from30 && ["cron", "manual", "chain"].includes(String(r.trigger)) && r.status === "ok");
+  const longRuns = workRuns.filter((r) => (r.metrics as Record<string, number> | null)?.long === 1);
+  const pace = workRuns.length || (s && s.kind !== "manual" && s.time ? dayRuns(s.kind) : 0);
+  const avgLong = longRuns.length ? longRuns.reduce((n, r) => n + Number(r.cost_usd ?? 0), 0) / longRuns.length : null;
+  const longIds = new Set(longRuns.map((r) => String(r.id)));
   const startsOf = roster.chains.find((c) => c.on && c.steps[0]?.agent === id && c.start.type !== "schedule") ?? null;
   return {
     id, name: a.name, role: a.role, deptId: dept?.id ?? null, deptName: dept?.name ?? null,
     enabled: b?.enabled ?? !!roster.agents[id]?.enabled, next: next ? when(next, tz) : null,
     model: menu.models.find((m) => m.id === spec?.model)?.label ?? null,
-    runs: runs.reverse(),
+    runs: runs.reverse().map((r) => (longIds.has(r.id) ? { ...r, long: true } : r)),
     spec, version: working?.version ?? 0, draft: !!b?.draft, live: b?.active?.version ?? null,
     tried: b?.tried ? { clean: b.tried.clean, why: b.tried.why, at: b.tried.at, runId: b.tried.runId } : null,
     atGoLive,
@@ -288,7 +316,12 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     versions: (b?.versions ?? []).slice(0, 8).map((v) => ({ version: v.version, note: v.note ?? "", when: when(v.createdAt, tz), active: v.active })),
     others: (b?.others ?? []).filter((o) => o.id !== id).map((o) => ({ id: o.id, name: o.name, outputName: o.outputName })),
     reports,
-    limits: { maxSteps: { min: RUN_LIMITS.maxSteps.min, max: RUN_LIMITS.maxSteps.max }, maxCostUsd: { min: RUN_LIMITS.maxCostUsd.min, max: RUN_LIMITS.maxCostUsd.max } },
+    runLength: {
+      ready: !lengthRow.error, length: rl.length, capUsd: rl.capUsd, words: lengthWords(quick, rl), quick,
+      long: { maxSteps: LONG.maxSteps, maxMinutes: LONG.maxMinutes, cap: { ...LONG.cap } },
+      pace, avgLongUsd: avgLong,
+    },
+    longLive,
     claude,
     marks: { ...connMarks([...[...reads, ...can, ...reports].map((t) => t.conn), ...(claude ? ["github"] : [])], custom.conns), ...makerMarks() },
     playbook: !claude && b?.playbooks?.pending ? { id: b.playbooks.pending.id, version: b.playbooks.pending.version, steps: b.playbooks.pending.steps, first: !b.playbooks.active } : null,

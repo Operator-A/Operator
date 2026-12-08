@@ -23,11 +23,13 @@ export interface JobOpts {
   handoff?: Handoff | null;
   /** In a chain, the step this run is (card 405): an agent that runs in Claude keeps it, so the chain waits for its result. */
   chain?: ChainCtx | null;
+  /** This deployment's address, so a long run can start its next hop at once (docs/desk.md). */
+  origin?: string;
 }
 
 /** The job. A dry run makes the routine's reads in code and writes nothing, with no model. */
 export const jobOf = (id: string) => (o: JobOpts): Promise<RunResult> =>
-  runBuilt(id, { runId: o.runId, dryRun: o.dryRun, memory: o.memory, handoff: o.handoff, chain: o.chain });
+  runBuilt(id, { runId: o.runId, dryRun: o.dryRun, memory: o.memory, handoff: o.handoff, chain: o.chain, origin: o.origin });
 
 /**
  * The agents that can run, and which of them run only by hand (agents.manual_only: only the Run

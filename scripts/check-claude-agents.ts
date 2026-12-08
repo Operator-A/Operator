@@ -145,7 +145,7 @@ assert.equal(waitExpired({ chain: CTX, fired_at: fired, finished_at: fired }, at
 assert.equal(waitExpired({ fired_at: fired }, at + 25 * H), false);
 assert.match(NO_RESULT, /24 hours/);
 const chainSrc = read("core/chain.ts");
-assert.match(chainSrc, /found\.job\(\{ runId, memory, handoff, chain: ctx \}\)/, "a chain step hands its place in the chain to the run");
+assert.match(chainSrc, /found\.job\(\{ runId, memory, handoff, chain: ctx(, origin)? \}\)/, "a chain step hands its place in the chain to the run");
 assert.ok(chainSrc.indexOf("waitsOnClaude(res.runId)") > 0 && chainSrc.indexOf("waitsOnClaude(res.runId)") < chainSrc.indexOf("const then = await continueChain(origin, c, ctx, res.runId"), "a step in Claude doesn't move the chain on when the routine starts");
 assert.match(agents, /chain \? \{ chain \} : \{\}/, "the session keeps the chain step");
 assert.match(agents, /\.is\("claude_session->>finished_at", null\)\.select\("id"\)/, "a result is taken once, so the chain goes on once");

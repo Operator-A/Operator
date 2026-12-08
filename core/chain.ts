@@ -7,7 +7,9 @@ import { orgTz } from "@/core/tz";
 import { loadCrew, resolveAgent } from "@/agents/registry";
 import { db } from "@/core/db";
 import { MAX_HOPS, afterStep, followersOf, loadFlow, type Chain, type Ended, type Flow } from "@/core/flow";
-import { chainDedupe, chainPayload, type ChainCtx } from "@/core/job-rules";
+import { chainDedupe, chainPayload, readChainPayload, type ChainCtx } from "@/core/job-rules";
+import { loadHop } from "@/core/long-run";
+import { runBuilt } from "@/core/built";
 import { enqueue, kick } from "@/core/jobs";
 import { orgOn } from "@/core/org-switch";
 import { withRun } from "@/core/runs";
@@ -106,10 +108,15 @@ export async function runChainStep(origin: string, ctx: ChainCtx): Promise<{ out
     // a manual-only agent runs in a chain only when the owner pressed Run chain
     if (found.manualOnly && !ctx.manual) return { outcome: "Skipped: this agent runs only by hand; start its chain with Run chain." };
     const handoff = await handoffNow();
-    go = () => withRun(found.id, "chain", (runId, memory) => found.job({ runId, memory, handoff, chain: ctx }), { chain: runChain });
+    go = () => withRun(found.id, "chain", (runId, memory) => found.job({ runId, memory, handoff, chain: ctx, origin }), { chain: runChain });
   }
   try {
     const res = await go();
+    // a long run that saved its place (docs/desk.md): the chain goes on when its last hop ends (continueLong)
+    if (res.hopped) {
+      log(`step ${ctx.step + 1} continues as a long run`);
+      return { outcome: "Run continues as a long run: the chain goes on when it ends.", runId: res.runId };
+    }
     // a step in Claude (card 405): the chain goes on when its session posts a result (finish_run), or fails after 24 hours
     if (await waitsOnClaude(res.runId)) {
       log(`step ${ctx.step + 1} waits for its Claude session`);
@@ -192,4 +199,28 @@ export async function approvalDecided(origin: string, flow: { chains: Chain[] },
     await startStep(origin, c, { chainId, key: c.key, step: 0 });
   }
   return started;
+}
+
+/**
+ * The next hop of a long run (docs/desk.md, "Long runs"; the run_continue job): picks up its saved place through
+ * withRun, so the on-duty switch, the daily budget and retire are checked again. When the run is a chain's step and
+ * this hop ends it, the chain goes on from here, as a step in Claude does after its result.
+ */
+export async function continueLong(origin: string, p: { runId: string; agentId: string; chain: Record<string, unknown> | null }): Promise<{ outcome: string; failed?: boolean }> {
+  const hop = await loadHop(p.runId);
+  if (!hop) return { outcome: "Skipped: that run already ended." };
+  const found = await resolveAgent(p.agentId);
+  if (!found) return { outcome: `Skipped: ${p.agentId} isn't an agent.`, failed: true };
+  const ctx = p.chain ? readChainPayload(p.chain) : null;
+  let res: Awaited<ReturnType<typeof withRun>>;
+  try {
+    res = await withRun(found.id, hop.trigger, (runId, memory) => runBuilt(found.id, { runId, memory, resume: hop, chain: ctx, origin }), { resume: p.runId });
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    if (ctx) await resumeChain(origin, ctx, p.runId, "failed").catch(() => "");
+    return { outcome: `Hop failed: ${why}`.slice(0, 300), failed: true };
+  }
+  if (res.hopped) return { outcome: `Hop ${hop.hops} done; it goes on in the next one.` };
+  const then = ctx ? await resumeChain(origin, ctx, p.runId, res.status === "ok" ? "ok" : "failed").catch((e) => `The next step couldn't start: ${e instanceof Error ? e.message : e}`) : "";
+  return { outcome: `Run ${res.status} after ${hop.hops} hop${hop.hops === 1 ? "" : "s"}. ${then}`.trim() };
 }

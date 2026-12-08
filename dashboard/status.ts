@@ -1,4 +1,5 @@
 // Agent and run status in plain words, as the design names them.
+import { isLiveRun } from "@/core/long-run-rules";
 import type { CrewMember } from "./crew";
 import type { AgentRow, Run, RunStatus } from "./data";
 import { claudeRunning } from "@/core/routine-rules";
@@ -21,7 +22,8 @@ export const runLook = (r: Run, now = Date.now()): Look => (inClaude(r, now) ? C
 export type AgentState = "missing" | "running" | "paused" | "over" | "manual" | "active";
 
 /** A run row stuck at "running" past the function limit (5 min) died without finishing. */
-export const isLive = (r: Run, now = Date.now()) => r.status === "running" && now - Date.parse(r.started_at) < 6 * 6e4;
+/** Running and inside its window: 6 minutes, or 35 for a long run that hopped (core/long-run-rules.ts). */
+export const isLive = (r: Run, now = Date.now()) => isLiveRun(r, now);
 
 export function stateOf(a: CrewMember, row: AgentRow | undefined, runs: Run[], spent: number): AgentState {
   if (!row) return "missing";

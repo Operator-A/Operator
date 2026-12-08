@@ -18,7 +18,11 @@ import type { MemoryLoad } from "@/core/memory";
 import type { RunResult } from "@/core/runs";
 import type { Handoff } from "@/core/chain";
 import { fireLinked, runsOn } from "@/core/claude-agents";
-import type { ChainCtx } from "@/core/job-rules";
+import { chainPayload, type ChainCtx } from "@/core/job-rules";
+import { beginLong, runLengthOf, saveHop, stopAsked, type Hop } from "@/core/long-run";
+import { limitsOf, mayRunLong, runLimits, type Limits } from "@/core/long-run-rules";
+import { db } from "@/core/db";
+import type { LongOpts } from "@/core/runner";
 
 /** The active spec and approved playbook, or why the agent can't run on the runner. */
 async function ready(agentId: string) {
@@ -63,7 +67,34 @@ export async function dryRunPlaybook(agentId: string): Promise<RunResult & { lin
 }
 
 /** One run on the runner, following the approved playbook, delivering what it produces. Call inside withRun. */
-export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?: boolean; memory?: MemoryLoad | null; handoff?: Handoff | null; chain?: ChainCtx | null }): Promise<RunResult> {
+/**
+ * A long run's wiring (docs/desk.md, "Long runs"): only a real run of the agent doing its job (on a schedule, by hand or in
+ * a chain) whose run length is Long, or the next hop of one. Null for every other run, which keeps the spec's limits.
+ */
+async function longOf(agentId: string, spec: { maxSteps: number; maxCostUsd: number }, opts: { runId?: string; resume?: Hop | null; chain?: ChainCtx | null; origin?: string }): Promise<LongOpts | null> {
+  const runId = opts.runId;
+  if (!runId) return null;
+  let limits: Limits, runStart: number, hops = 0;
+  if (opts.resume) {
+    const l = limitsOf(opts.resume.state.lim);
+    if (!l) return null;
+    limits = { ...l, long: true }; runStart = Date.parse(opts.resume.startedAt); hops = opts.resume.hops;
+  } else {
+    const rl = await runLengthOf(agentId);
+    if (rl.length !== "long") return null;
+    const { data } = await db().from("agent_runs").select("trigger, started_at").eq("id", runId).maybeSingle();
+    if (!data || !mayRunLong(String(data.trigger))) return null;
+    limits = runLimits(spec, rl); runStart = Date.parse(String(data.started_at));
+  }
+  return {
+    limits, runStart, hops, resume: opts.resume?.state ?? null,
+    begin: () => beginLong(runId, { maxSteps: limits.maxSteps, maxCostUsd: limits.maxCostUsd, maxMs: limits.maxMs }),
+    stopAsked: () => stopAsked(runId),
+    hop: (state, t) => saveHop({ runId, agentId, hops, state, ...t, chain: opts.chain ? chainPayload(opts.chain) : null, origin: opts.origin }),
+  };
+}
+
+export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?: boolean; memory?: MemoryLoad | null; handoff?: Handoff | null; chain?: ChainCtx | null; resume?: Hop | null; origin?: string }): Promise<RunResult> {
   // a linked agent runs in the owner's Claude routine (docs/live-events.md, slice 2): fire it instead of the runner
   if ((await runsOn(agentId)).on === "claude") {
     if (opts.dryRun) return { status: "skipped", summary: "It runs in Claude, so there is nothing to dry run here." };
@@ -78,7 +109,12 @@ export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?:
   const worked = holds.length ? await workedFor(holds).catch(() => null) : null;
   // the desk's own tools (docs/desk.md, slice 2) come with the desk, for this run only, never saved on the spec
   const spec = opts.memory ? { ...r.spec, tools: [...new Set([...r.spec.tools, ...DESK_TOOL_IDS])] } : r.spec;
-  const res = await runExplore(spec, { agentId, runId: opts.runId, memoryBlock: opts.memory?.block ?? "", playbook: { version: r.playbook.version, steps: r.playbook.steps }, deliver: true, handoff: h, worked, desk: !!opts.memory });
+  // a long run (docs/desk.md): its own limits, and its place saved between hops; a later hop keeps the desk the first one had
+  const long = await longOf(agentId, r.spec.limits, opts);
+  const desk = !!opts.memory;
+  const res = await runExplore(spec, { agentId, runId: opts.runId, memoryBlock: opts.memory?.block ?? "", playbook: { version: r.playbook.version, steps: r.playbook.steps }, deliver: true, handoff: h, worked, desk, long });
+  // saved its place: the next hop picks up through withRun, and only the last one updates the playbook and the desk
+  if (res.hopped) return { status: "ok", summary: res.summary, tokensIn: res.tokensIn, tokensOut: res.tokensOut, costUsd: res.costUsd, outside: res.outside, hopped: true };
   let note = "";
   try { note = ` ${await afterRun(agentId, opts.runId ?? null, res)}`; } catch (e) { note = ` (Playbook not updated: ${e instanceof Error ? e.message : String(e)})`; }
   return {

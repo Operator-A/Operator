@@ -31,6 +31,8 @@ import { orgId, withOrg } from "@/core/tenancy";
 import { activateFlow, flowLooser, flowProblems, listFlowVersions, loadFlow, saveFlowVersion, withAgentTime, withAgentAfter, dayWords, type AgentTime, type Chain, type Flow, type Step } from "@/core/flow";
 import { ANNOTATE } from "@/core/gateway";
 import { flowWithStarts, readStored, startsWords } from "@/core/draft-starts-rules";
+import { LONG, LOST_MS, QUICK_LIVE_MS, checkRunLength, lengthLooser } from "@/core/long-run-rules";
+import { askStop, runLengthOf, saveRunLength } from "@/core/long-run";
 import { BUDGET_CEILING, NO_MODEL_KEYS, RUN_LIMITS, createBuiltAgent, activateSpecVersion, versionStarts, draftOf, listSpecVersions, loadSpec, modelReady, readSpec, saveSpecVersion, specLooser, type AgentSpec } from "@/core/agent-spec";
 import { MODEL_LIST, modelDef } from "@/integrations/models";
 import { askWords, billedBy } from "@/core/ask-rules";
@@ -105,14 +107,18 @@ export async function realRun(agentId: string): Promise<ActionResult> {
 /** Starts a real run in the background (Run now, and the first job's tap). The caller checked the role and Controls. */
 async function startRun(agentId: string, name: string, trigger: "manual" | "setup" = "manual"): Promise<ActionResult> {
   // one at a time: a row still "running" inside the 6 minute window means a run is going
-  const { data: going } = await db().from("agent_runs").select("id").eq("agent_id", agentId).eq("status", "running").gte("started_at", new Date(Date.now() - 6 * 6e4).toISOString()).limit(1);
+  // a long run (docs/desk.md) that hopped is still going up to its own limit; without its migration, only the 6 minutes
+  const since = (ms: number) => new Date(Date.now() - ms).toISOString();
+  const { data: going } = await db().from("agent_runs").select("id").eq("agent_id", agentId).eq("status", "running").or(`started_at.gte.${since(QUICK_LIVE_MS)},and(hops.gt.0,started_at.gte.${since(LOST_MS)})`).limit(1)
+    .then((x) => (x.error ? db().from("agent_runs").select("id").eq("agent_id", agentId).eq("status", "running").gte("started_at", since(QUICK_LIVE_MS)).limit(1) : x));
   if (going?.length) return { ok: false, text: `${name} is already working. Wait for that run to finish.` };
 
   let markStarted: () => void = () => {};
   const started = new Promise<null>((resolve) => { markStarted = () => resolve(null); });
   // the run outlives this request, so it carries the org itself rather than reading the cookie later
   const org = await orgId();
-  const run = withOrg(org, () => withRun(agentId, trigger, (runId, memory) => jobOf(agentId)({ runId, memory }), { onStart: markStarted }))
+  const origin = await selfOrigin();
+  const run = withOrg(org, () => withRun(agentId, trigger, (runId, memory) => jobOf(agentId)({ runId, memory, origin }), { onStart: markStarted }))
     .then((res) => ({ res }), (err: unknown) => { console.error(`[control-room] ${agentId} run failed`, err); return { err }; });
   after(run);
   const first = await Promise.race([started, run]);
@@ -1031,6 +1037,42 @@ export async function goBack(agentId: string, version: number, confirmed: boolea
     revalidatePath("/", "layout");
     await audit(me, "go_back", agentId, { version });
     return { ok: true, text: `Back on v${version}. The next run uses it.` };
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * Run length (docs/desk.md, "Long runs"; agent desk slice 3): Quick (the spec's own limits) or Long (80 steps, 30 minutes,
+ * the owner's cap up to $5). Owner only. Anything that lets a run do or spend more needs Controls on and a confirm.
+ */
+export async function setRunLength(agentId: string, length: string, capUsd: number, confirmed: boolean): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  const next = checkRunLength(length, capUsd);
+  if ("problem" in next) return { ok: false, text: next.problem };
+  try {
+    const now = await builtAgent(agentId);
+    if (!now) return { ok: false, text: "This agent has no saved version, so it has no run length." };
+    if ((await runsOn(agentId)).on === "claude") return { ok: false, text: "It runs in Claude, so its routine sets how long a run takes." };
+    const was = await runLengthOf(agentId);
+    const looser = lengthLooser(was, next, now.spec.limits);
+    if (looser.length && !controlsOn()) return { ok: false, text: `${CONTROLS_OFF} This lets a run do or spend more: ${looser.join("; ")}.` };
+    if (looser.length && !confirmed) return { ok: false, text: `Confirm first: ${looser.join("; ")}. Its daily budget still holds.` };
+    await saveRunLength(agentId, next);
+    revalidatePath(`/agents/${agentId}`);
+    await audit(me, "set_run_length", agentId, { length: next.length, cap_usd: next.capUsd });
+    return { ok: true, text: next.length === "long" ? `Long runs from the next run: up to ${LONG.maxSteps} steps, ${LONG.maxMinutes} minutes and $${next.capUsd.toFixed(2)}.` : "Quick runs from the next run." };
+  } catch (e) { return fail(e); }
+}
+
+/** Stop on the live card: the long run wraps up at its next turn, saves its work and writes where it left off. Owner only. */
+export async function stopLongRun(agentId: string, runId: string): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (typeof runId !== "string" || !/^[0-9a-f-]{36}$/.test(runId)) return { ok: false, text: "Unknown run." };
+  try {
+    if (!(await crewAgent(agentId))) return { ok: false, text: "Unknown agent." };
+    const stopped = await askStop(agentId, runId);
+    revalidatePath(`/agents/${agentId}`);
+    if (stopped) await audit(me, "stop_run", agentId, { run: runId });
+    return stopped ? { ok: true, text: "Stopping. It wraps up at its next step and writes where it left off." } : { ok: false, text: "That run already ended." };
   } catch (e) { return fail(e); }
 }
 

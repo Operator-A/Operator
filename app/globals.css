@@ -3707,3 +3707,46 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
 .gl-btn.dark { background: var(--ink); border-color: var(--ink); color: var(--card); }
 .gl-btn.red { background: var(--card); color: var(--red-ink); }
 .gl-btn:disabled { opacity: .5; cursor: default; }
+
+/* Long runs (docs/desk.md, agent desk slice 3): the live card on Its work and the Run length picker, as the mockup */
+.lr-card { background: var(--card); border-radius: 20px; padding: 16px 18px; box-shadow: var(--sh); display: flex; flex-direction: column; gap: 12px; margin-bottom: 10px; }
+.lr-h { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.lr-h b { font-size: 14px; flex: 1; }
+.lr-h > span:last-child { font-size: 12.5px; color: var(--ink2); }
+.lr-dot { width: 10px; height: 10px; border-radius: 10px; background: var(--blue-ink); box-shadow: 0 0 0 4px var(--blue-soft); flex: none; }
+.lr-ms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.lr-m { background: var(--soft); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.lr-m > span:first-child { font-size: 12px; color: var(--ink2); }
+.lr-m b { font-size: 18px; }
+.lr-m b i { font-style: normal; font-size: 12.5px; font-weight: 500; color: var(--ink2); }
+.lr-bar { height: 6px; border-radius: 6px; background: var(--track); display: block; overflow: hidden; }
+.lr-bar span { display: block; height: 6px; border-radius: 6px; background: var(--blue-ink); transition: width .4s ease; }
+.lr-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
+.lr-steps li { display: flex; gap: 8px; }
+.lr-steps li > span { font-weight: 700; color: var(--mint-ink); }
+.lr-steps li.now > span { color: var(--blue-ink); }
+.lr-now { display: none; font-size: 13px; background: var(--soft); border-radius: 12px; padding: 10px 12px; }
+.lr-f { display: flex; gap: 10px; align-items: center; border-top: 1px solid var(--bd); padding-top: 10px; flex-wrap: wrap; }
+.lr-f > span { font-size: 12.5px; color: var(--ink2); flex: 1; min-width: 180px; }
+.lr-f a { font-size: 12.5px; font-weight: 600; color: var(--acc-ink); }
+.lr-pick { display: flex; flex-direction: column; gap: 8px; }
+.lr-pick button { font: inherit; text-align: left; border-radius: 16px; padding: 12px 14px; background: var(--card); color: var(--ink); cursor: pointer; display: flex; flex-direction: column; gap: 3px; border: 1px solid var(--bd); }
+.lr-pick button.on { border: 2px solid var(--ink); padding: 11px 13px; }
+.lr-pick b { font-size: 14px; }
+.lr-pick span { font-size: 13px; color: var(--ink2); }
+.lr-est { font-size: 12.5px; color: var(--ink2); background: var(--soft); border-radius: 12px; padding: 8px 10px; }
+@media (max-width: 720px) {
+  /* the phone board: steps and spent stacked as lines with bars, then Now and a full-width Stop */
+  .lr-card { border-radius: 18px; padding: 14px; gap: 10px; }
+  .lr-ms { grid-template-columns: 1fr; gap: 8px; }
+  .lr-m { background: none; padding: 0; border-radius: 0; display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  .lr-m > span:first-child { font-size: 12.5px; }
+  .lr-m b { font-size: 12.5px; }
+  .lr-m b i { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+  .lr-m .lr-bar { grid-column: 1 / -1; }
+  .lr-m:nth-child(3), .lr-steps, .lr-f > span, .lr-f a { display: none; }
+  .lr-now { display: block; }
+  .lr-f { border-top: 0; padding-top: 0; }
+  .lr-f .dp-btn { flex: 1; height: 46px; font-size: 14px; }
+}
+@media (max-width: 720px) { .lr-wide { display: none; } .lr-h > .lr-t { font-size: 12px; } .lr-f .dp-btn { justify-content: center; } }
