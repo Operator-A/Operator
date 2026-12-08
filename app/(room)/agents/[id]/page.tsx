@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { graduateAgent, keepAgent, react, rehireAgent, retireAgent, retirePreview, sendBackToTraining, skipTraining, approvePlaybookNow, saveSummary, setAgentNumber, setAgentToolUse, discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
+import { addDeskLine, editLeftOff, graduateAgent, keepAgent, react, rehireAgent, retireAgent, retirePreview, sendBackToTraining, skipTraining, approvePlaybookNow, saveSummary, setAgentNumber, setAgentToolUse, discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
 import { agentPage } from "@/dashboard/agentPage";
 import { getTz, requireSession } from "@/dashboard/data";
 import { orgPlaceAgent } from "@/dashboard/orgActions";
@@ -15,7 +15,7 @@ import { AgentPage } from "@/dashboard/components/agentPage";
 // it sits, in place of the sheet that opened over a department or Company. It reads the agent in one round and binds
 // the same server actions the sheet used, so every check stays where it was. ?change=<part> opens one part of How it
 // works in place; ?at=&days= (a head's "Give it a time") opens When it runs with that schedule filled in. Old ?edit
-// links still land here. ?tab=score opens its Scoreboard (scoreboard slice 1).
+// links still land here. ?tab=score opens its Scoreboard (scoreboard slice 1), ?tab=desk its Desk (agent desk slice 1).
 export default async function Agent({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ change?: string; at?: string; days?: string; tab?: string }> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!/^[a-z0-9_]{1,60}$/.test(id)) notFound();
@@ -32,7 +32,8 @@ export default async function Agent({ params, searchParams }: { params: Promise<
       hue={d.deptIndex != null && d.deptIndex >= 0 ? deptHue(d.deptIndex) : "var(--acc)"}
       act={{
         duty: setEnabled.bind(null, id), run: realRun.bind(null, id), time: setAgentTime.bind(null, id), budget: setBuiltBudget.bind(null, id),
-        save: saveSpec.bind(null, id), tryIt: tryBuilt.bind(null, id), goLive: goLive.bind(null, id), forget: forgetMemoryLine, keep: keepLessonLine, discard: discardLessonLine, goBack: goBack.bind(null, id),
+        save: saveSpec.bind(null, id), tryIt: tryBuilt.bind(null, id), goLive: goLive.bind(null, id), forget: forgetMemoryLine, keep: keepLessonLine, discard: discardLessonLine,
+        deskAdd: me.role === "owner" ? addDeskLine.bind(null, id) : null, deskLeftOff: me.role === "owner" ? editLeftOff.bind(null, id) : null, goBack: goBack.bind(null, id),
         routineSave: routineSave.bind(null, id), routineRemove: routineRemove.bind(null, id), code: atLeast(me.role, "approver") ? setCodeWork.bind(null, id) : null, runsOn: setRunsOn.bind(null, id), place: orgPlaceAgent.bind(null, id), follow: followAgent.bind(null, id),
         playbook: atLeast(me.role, "approver") ? approvePlaybookNow.bind(null, id) : null,
         summary: me.role === "owner" ? saveSummary.bind(null, id) : null,

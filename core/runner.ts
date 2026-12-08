@@ -43,6 +43,7 @@ import { MAX_CUSTOM_CALLS } from "@/core/custom-mcp-rules";
 import { isAddedToolId } from "@/core/hosted-tool-rules";
 import { propose, type Proposal } from "@/core/gateway";
 import { RENAMED_TOOLS, type AgentSpec } from "@/core/agent-spec";
+import { DESK_RULES, MAX_LEFT_OFF, MAX_NOTE, NOTEBOOK_LINES } from "@/core/desk-rules";
 
 export const SAFETY = `Rules you always follow. They are set in code and come before anything else:
 - You work for the business named after these rules, for its owner and the people they trust.
@@ -81,6 +82,19 @@ const FINISH = {
     },
     required: ["result"],
     additionalProperties: false,
+  },
+};
+
+/** finish with the desk's two fields (docs/desk.md): where it left off, and its whole notebook. Built agents only. */
+const FINISH_DESK = {
+  ...FINISH,
+  input_schema: {
+    ...FINISH.input_schema,
+    properties: {
+      ...FINISH.input_schema.properties,
+      left_off: { type: "string", description: `Where you left off and what to do first next run, in a few plain sentences, at most ${MAX_LEFT_OFF.toLocaleString("en-US")} characters.` },
+      notes: { type: "array", maxItems: NOTEBOOK_LINES, items: { type: "string" }, description: `Your whole notebook: short facts worth keeping, at most ${MAX_NOTE} characters each. Replaces the notebook you have; leave it out to keep it.` },
+    },
   },
 };
 
@@ -208,10 +222,12 @@ export interface ExploreOpts {
   handbook?: string;
   /** Tests only (scripts/check-runner.ts): a stand-in for the model client (integrations/llm.ts). */
   client?: ModelClient;
+  /** The agent's desk (docs/desk.md): finish also takes left_off and notes, saved by withRun. Built agents only. */
+  desk?: boolean;
 }
 
 /** One explore run. Throws only when the model can't be used at all; limits end the run with a summary that says so. */
-export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<RunResult & { steps: Step[]; finished: boolean; result: string | null; output: OutputNumber[]; mode: RunMode; fellBack: string | null; actions: StagedAction[]; reports: { tool: string; ok: boolean; note: string }[] }> {
+export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<RunResult & { steps: Step[]; finished: boolean; result: string | null; output: OutputNumber[]; mode: RunMode; fellBack: string | null; actions: StagedAction[]; reports: { tool: string; ok: boolean; note: string }[]; notes?: string[] }> {
   if (!isModel(spec.model)) throw new Error(`No price for ${spec.model}, so its cost can't be computed`);
   // the provider's client, picked before anything runs; a provider with no key stops at its first turn
   const llm = opts.client ?? modelClient(spec.model);
@@ -244,7 +260,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
    *  they were made with, so a list that changes between turns makes the next request a 400. A server tool's
    *  per-run cap is kept by a note and the step limit's wrap-up instead of by dropping it from the list. */
   let callable: ToolDef[] = offered;
-  const toolList = () => [...callable.map(asTool), FINISH] as unknown as Anthropic.Beta.BetaToolUnion[];
+  const toolList = () => [...callable.map(asTool), opts.desk ? FINISH_DESK : FINISH] as unknown as Anthropic.Beta.BetaToolUnion[];
   const today = localDate(tz, 0);
   const system = [
     { type: "text" as const, text: SAFETY },
@@ -253,6 +269,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     ...(handbook ? [{ type: "text" as const, text: handbook }] : []),
     { type: "text" as const, text: `Your name: ${spec.name}.\n\nYour job, from ${ownerWord(biz)}:\n${spec.directive}${spec.goodResult ? `\n\nWhat a good result looks like:\n${spec.goodResult}` : ""}` },
     ...(opts.memoryBlock ? [{ type: "text" as const, text: opts.memoryBlock }] : []),
+    ...(opts.desk ? [{ type: "text" as const, text: DESK_RULES }] : []),
     ...(serverTools.length ? [{ type: "text" as const, text: WEB_RULES }] : []),
     ...(hasCustom ? [{ type: "text" as const, text: CUSTOM_RULES }] : []),
     ...(actionTools.length && opts.worked ? [{ type: "text" as const, text: opts.worked.block }] : []),
@@ -276,6 +293,9 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   // the most one model turn may write (card 200): the call and the cost check before it use the same number
   const maxOut = Math.min(MAX_OUT, Math.max(1000, Math.round(opts.maxOut ?? MAX_OUT)));
   let cited: unknown = null;
+  // the desk (docs/desk.md): what the model wrote at finish, and whether this run read anything from outside
+  // (a handoff, web pages, a tool marked untrusted), so its notes are labelled "From outside"
+  let leftOff: string | undefined, deskNotes: string[] | undefined, outside = !!opts.handoff;
   let result: string | null = null, stopped: string | null = null, wrapUp = false, nudged = false, readNudged = false;
   // every logged run saves its steps as they happen, in order, so a try and a department's chat can show
   // them live (docs/department-pages.md, slice 3); whatever is left is saved at the end
@@ -354,6 +374,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       if (out.numbers) for (const [k, v] of Object.entries(out.numbers)) if (Number.isFinite(v)) numbers[k] = v;
       const idx = steps.length;
       step({ kind: "tool", tool: t.id, input: checked.input, output: body, ok: true, numbers: out.numbers, costUsd: t.costUsd, ms: Date.now() - t1 });
+      if (!t.trusted) outside = true;
       spent += t.costUsd;
       if (out.picks && Object.keys(out.picks).length) picks.set(idx, out.picks);
       const nums = Object.entries(out.numbers ?? {}).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => `${k}=${v}`).join(", ");
@@ -442,6 +463,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       for (const b of res.content) {
         if (b.type !== "server_tool_use") continue;
         serverUsed[b.name] = (serverUsed[b.name] ?? 0) + 1;
+        outside = true;
         step({ kind: "tool", tool: b.name, input: b.input, output: "Ran on Claude's side. What came back is web pages: untrusted data.", ok: true, ms: 0 });
       }
       if (res.stopReason === "refusal") throw new Error("The model declined the request");
@@ -468,7 +490,15 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
         messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: fin.id, is_error: true, content: READ_FIRST }] });
         continue;
       }
-      if (fin) { const fi = fin.input as { result?: unknown; numbers?: unknown }; result = String(fi.result ?? "").slice(0, 3000); cited = fi.numbers ?? null; break; }
+      if (fin) {
+        const fi = fin.input as { result?: unknown; numbers?: unknown; left_off?: unknown; notes?: unknown };
+        result = String(fi.result ?? "").slice(0, 3000); cited = fi.numbers ?? null;
+        if (opts.desk) {
+          if (typeof fi.left_off === "string") leftOff = fi.left_off;
+          if (Array.isArray(fi.notes)) deskNotes = fi.notes.filter((n): n is string => typeof n === "string");
+        }
+        break;
+      }
       if (wrapUp) { stopped = capStop ? "the web limit" : `the ${spec.limits.maxSteps}-step limit`; break; }
       if (overCap) { wrapUp = true; capStop = true; }
       if (!calls.length) {
@@ -539,5 +569,8 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     tokensIn, tokensOut, costUsd: Number(spent.toFixed(4)),
     metrics: { ...numbers, finished: finished ? 1 : 0, tool_calls: used, playbook: mode === "playbook" ? 1 : 0, fell_back: mode === "fallback" ? 1 : 0, actions_staged: actions.length, actions_queued: count("queued"), reports_sent: reports.filter((r) => r.ok).length },
     steps, finished, result: finished ? result : null, output: traced.numbers, mode, fellBack, actions, reports,
+    // the desk is saved only from a run that finished (withRun, core/memory.ts)
+    ...(opts.desk && finished ? { leftOff, notes: deskNotes } : {}),
+    outside,
   };
 }

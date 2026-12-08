@@ -24,6 +24,7 @@ import { connMarks, makerMarks, type Marks } from "@/dashboard/marks";
 import { agentHref, glance, type Glance } from "@/dashboard/agent-page-rules";
 import { approvalsView, costView, goalNumberView, numberChoices, numberRed30, readScore, resultsView, runNumberView, trustLine, type ApprovalsView, type Choice, type CostView, type NumberView, type ResultsView, type RunRow, type Score } from "@/core/scoreboard-rules";
 import { listGoals } from "@/core/goals";
+import { deskView, type DeskView } from "@/core/desk";
 import { readingsFor } from "@/core/goal-readings";
 import { standingsOf, type TrustRow } from "@/core/trust";
 import { fmt, measureOf } from "@/core/goal-rules";
@@ -68,9 +69,8 @@ export interface AgentPageData {
   places: { id: string; name: string; spots: PlaceSpot[] }[] | null;
   /** The head of its department, whom the owner can also ask in the chat. */
   head: string | null;
-  remembers: { id: string; text: string; shared: boolean }[];
-  /** Lessons proposed from your rejections, waiting for Keep or Discard. */
-  lessons: { id: string; text: string }[];
+  /** Its desk (docs/desk.md): where it left off, its notebook and past work. */
+  desk: DeskView;
   versions: { version: number; note: string; when: string; active: boolean }[];
   /** More detail (slice 6): other agents whose latest result it may read, the report tools it may have, and the run limits in code. */
   others: { id: string; name: string; outputName: string }[];
@@ -166,10 +166,10 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     const types = [...new Set((bb?.active?.spec.tools ?? []).map(typeOf).filter((x): x is string => !!x))];
     return types.length ? standingsOf(types.map((tool) => ({ agentId: id, tool })), (lv.data ?? []) as TrustRow[]) : [];
   }).catch(() => []);
-  const [b, custom, keys, runs, spend, proposed, where, shopify, pending, decided, levels, scoreRow, reacted, applied, goalsRead, standings, stageRow] = await Promise.all([
+  const [b, custom, keys, runs, spend, desk, where, shopify, pending, decided, levels, scoreRow, reacted, applied, goalsRead, standings, stageRow] = await Promise.all([
     bP, customMenuFor(), builderModelKeys(), deptRuns([id], roster.byId, since, 20),
     db().from("agent_runs").select("id, cost_usd, started_at, trigger, status, metrics").eq("agent_id", id).gte("started_at", month).order("started_at", { ascending: false }).limit(RUN_CAP),
-    db().from("agent_memory").select("id, text").eq("agent_id", id).eq("state", "proposed").order("created_at", { ascending: false }).limit(20),
+    deskView(id, a.name).catch((): DeskView => ({ leftOff: null, lines: [], agentCount: 0, cap: 30, past: [] })),
     runsOn(id), shopifyAppGrant().catch(() => null),
     db().from("approvals").select("id, title, created_at, agent_actions(tool, run_id)", { count: "exact" }).eq("agent_id", id).eq("status", "pending").order("created_at", { ascending: false }).limit(20),
     // its drafts decided in the last 30 days, for Approvals
@@ -284,8 +284,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
       : null,
     boss: bossName ? (dept && boss?.departmentId === dept.id ? `${bossName} (${dept.name})` : bossName) : null,
     head,
-    remembers: (b?.standards ?? []).map((x) => ({ id: x.id, text: x.text, shared: x.grp !== "standing_order" })),
-    lessons: (proposed.data ?? []).map((r) => ({ id: r.id as string, text: String(r.text) })),
+    desk,
     versions: (b?.versions ?? []).slice(0, 8).map((v) => ({ version: v.version, note: v.note ?? "", when: when(v.createdAt, tz), active: v.active })),
     others: (b?.others ?? []).filter((o) => o.id !== id).map((o) => ({ id: o.id, name: o.name, outputName: o.outputName })),
     reports,

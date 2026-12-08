@@ -111,6 +111,7 @@
     "check:scoreboard": "npx --yes tsx --conditions=react-server scripts/check-scoreboard.ts",
     "check:lifecycle": "npx --yes tsx --conditions=react-server scripts/check-lifecycle.ts",
     "check:agent-page": "npx --yes tsx --conditions=react-server scripts/check-agent-page.ts",
+    "check:desk": "npx --yes tsx --conditions=react-server scripts/check-desk.ts",
     "check:ask-page": "npx --yes tsx --conditions=react-server scripts/check-ask-page.ts",
     "check:dept-settings": "npx --yes tsx --conditions=react-server scripts/check-dept-settings.ts",
     "check:packs-add": "npx --yes tsx --conditions=react-server scripts/check-packs-add.ts",

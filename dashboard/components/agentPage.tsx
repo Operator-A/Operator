@@ -1,7 +1,7 @@
 "use client";
 // An agent's own page (docs/department-pages.md, "Pages instead of drawers" slice 1), as in the approved mockup: a
-// hero with its job, then its four Scoreboard tiles and two tabs: How it works (its work on the left (results first, drafts waiting on you inline) and how it
-// works on the right, written as sentences) and Scoreboard (dashboard/components/agentScoreboard.tsx). Each part has its own Change that opens in place, one at a time. Every
+// hero with its job, then its four Scoreboard tiles and three tabs: How it works (its work on the left (results first, drafts waiting on you inline) and how it
+// works on the right, written as sentences), Desk (dashboard/components/desk.tsx, agent desk slice 1) and Scoreboard (dashboard/components/agentScoreboard.tsx). Each part has its own Change that opens in place, one at a time. Every
 // change goes through the server actions the agent sheet used, with their checks: a new job, reads, can do, model
 // or where it saves its result makes a draft version, shown in the banner at the top until a clean try and Go live.
 import Link from "next/link";
@@ -13,6 +13,7 @@ import { notionId } from "@/core/settings-rules";
 import type { HeadState, UpTo } from "@/dashboard/handoff-rules";
 import { t12 } from "@/dashboard/format";
 import { switchKind, switchWords, type RunsOnChoice } from "@/dashboard/runs-on-rules";
+import { Desk } from "@/dashboard/components/desk";
 import { MAX_SUMMARY, TRUST_WORDS, draftWords, howSummary, playbookWords, readSummary, tabSearch, versionLine, waitingWords, type AgentPart, type AgentTab, type GlanceFact } from "@/dashboard/agent-page-rules";
 import { RoutineFields, RunsOnPicker } from "./runsOn";
 import { ChipMark, Mark } from "./mark";
@@ -34,6 +35,9 @@ export interface AgentActions {
   forget: (memoryId: string) => Promise<Result>;
   keep: (memoryId: string, forCrew: boolean) => Promise<Result>;
   discard: (memoryId: string) => Promise<Result>;
+  /** The Desk (agent desk slice 1): the owner's own notebook line and words for where it left off. Null when not the owner. */
+  deskAdd: ((text: string) => Promise<Result>) | null;
+  deskLeftOff: ((text: string) => Promise<Result>) | null;
   goBack: (version: number, confirmed: boolean) => Promise<Result>;
   /** An agent that runs in Claude (live events slice 2): its routine. */
   routineSave: (routine: string, token: string) => Promise<Result>;
@@ -94,7 +98,7 @@ const UP_LINE: Record<Exclude<UpTo["state"], "before">, (me: string, reader: str
 };
 const PART_TITLE: Record<AgentPart, string> = {
   job: "A good result", when: "When it runs", reads: "Reads", can: "Can do", saves: "Saves its result to",
-  runs: "Runs on", learned: "What it has learned", where: "Where it sits",
+  runs: "Runs on", where: "Where it sits",
 };
 
 /** A part of How it works: its title and Change, then its summary, or its editor when it is the open one. */
@@ -445,8 +449,14 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
 
       <div className="asb-tabs" role="tablist" aria-label={`${d.name}’s page`}>
         <button type="button" role="tab" id="tab-how" aria-selected={tab === "how"} aria-controls="panel-how" onClick={() => showTab("how")}>How it works</button>
+        <button type="button" role="tab" id="tab-desk" aria-selected={tab === "desk"} aria-controls="panel-desk" onClick={() => showTab("desk")}>Desk</button>
         <button type="button" role="tab" id="tab-score" aria-selected={tab === "score"} aria-controls="panel-score" onClick={() => showTab("score")}>Scoreboard</button>
       </div>
+
+      {tab === "desk" && (
+        <Desk desk={d.desk} name={d.name} tz={tz} now={now} busy={busy} run={go}
+          act={{ forget: act.forget, keep: act.keep, discard: act.discard, add: act.deskAdd, leftOff: act.deskLeftOff }} />
+      )}
 
       {tab === "score" && (
         <div role="tabpanel" id="panel-score" aria-labelledby="tab-score">
@@ -779,22 +789,6 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
                 <div className="row2"><span>$</span><input type="number" id="apg-budget" min={0} max={d.ceiling} step={0.05} value={f.budget} onChange={(e) => set({ budget: e.target.value })} style={{ width: 110 }} /><span className="dp-note">${d.monthAtPace.toFixed(2)} in the last 30 days</span></div>
                 {foot(() => saveRuns(!!confirm), confirm ? "Confirm and save" : "Save", false, switching ? "Switching where it runs takes it off duty. Only the owner can switch." : f.where === "operator" && d.spec && f.model !== d.spec.model ? "A new model saves a draft version you try, then go live." : undefined)}
               </div>} />
-
-              {(d.lessons.length > 0 || d.remembers.length > 0) && (
-                <Part open={open} onChange={change} k="learned" canChange={false} summary={<div className="apg-ed">
-                  {d.lessons.length > 0 && <span className="lbl">Lessons to review</span>}
-                  {d.lessons.map((m) => (
-                    <div key={m.id} className="ag-mem"><span>{m.text}</span>
-                      <button type="button" className="dp-btn sm" disabled={busy} onClick={() => go(() => act.keep(m.id, false))}>Keep</button>
-                      <button type="button" className="rm" aria-label="Discard this lesson" disabled={busy} onClick={() => go(() => act.discard(m.id))}>✕</button></div>
-                  ))}
-                  {d.lessons.length > 0 && <span className="dp-note">Proposed from drafts you turned down. A kept lesson loads on every run.</span>}
-                  {d.remembers.length > 0 && <span className="lbl">Remembers</span>}
-                  {d.remembers.map((m) => (
-                    <div key={m.id} className="ag-mem"><span>{m.text}</span>{m.shared ? <small>For {d.deptName ?? "everyone"}</small> : <button type="button" className="rm" aria-label="Forget this" disabled={busy} onClick={() => go(() => act.forget(m.id))}>✕</button>}</div>
-                  ))}
-                </div>} />
-              )}
 
               <Part open={open} onChange={change} k="where" canChange={!!d.places?.length} summary={
                 <span className="apg-txt">{d.deptName ? `In ${d.deptName}` : "In no department"} · reports to {d.boss ?? "no one yet"}</span>

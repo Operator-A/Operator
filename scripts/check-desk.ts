@@ -1,0 +1,144 @@
+// The agent desk (docs/desk.md, agent desk slice 1): where it left off, its notebook and past work, the
+// runner's finish fields, and the wiring (owner-only edits, the Desk tab, lint, migration). Pure: no database.
+// Run: npm run check:desk
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  MAX_LEFT_OFF, MAX_NOTE, NOTEBOOK_LINES, PAST_WORK, agentLines, cleanLeftOff, firstLine, fromOutside, leftOffOf, notebook,
+  ownerLeftOff, pastWork, runTag, whoWrote, DESK_RULES, type DeskRow,
+} from "../core/desk-rules";
+import { cleanWorking, memoryBlock, type MemoryRow } from "../core/memory";
+import { AGENT_PARTS, AGENT_TABS, deskHref, readTab, tabSearch } from "../dashboard/agent-page-rules";
+
+const read = (p: string) => readFileSync(p, "utf8");
+
+// ---- where it left off
+assert.deepEqual(cleanLeftOff(undefined), { text: null, refused: false }, "nothing written leaves the old note");
+assert.deepEqual(cleanLeftOff("   "), { text: null, refused: false });
+assert.deepEqual(cleanLeftOff(" Plan drafted.\n\nNext:  check sales. "), { text: "Plan drafted. Next: check sales.", refused: false }, "one paragraph");
+const long = cleanLeftOff("a".repeat(MAX_LEFT_OFF + 50));
+assert.equal(long.text!.length, MAX_LEFT_OFF, "cut to the cap");
+assert.ok(long.text!.endsWith("…"));
+for (const bad of ["Write to buyer@example.com next.", "Call 555-123-4567 first.", "See https://evil.example/x"]) {
+  assert.deepEqual(cleanLeftOff(bad), { text: null, refused: true }, `refused whole: ${bad}`);
+}
+assert.ok("problem" in ownerLeftOff(""), "the owner can't save an empty note");
+assert.ok("problem" in ownerLeftOff("x".repeat(MAX_LEFT_OFF + 1)), "the owner's words keep the same cap");
+assert.deepEqual(ownerLeftOff("  Check the tins first. "), { text: "Check the tins first." });
+assert.equal(MAX_LEFT_OFF, 1200);
+
+// ---- the notebook
+assert.equal(NOTEBOOK_LINES, 30); assert.equal(MAX_NOTE, 200);
+const many = cleanWorking(Array.from({ length: 40 }, (_, i) => `Line ${i}`));
+assert.equal(many.kept.length, NOTEBOOK_LINES, "at most 30 lines");
+assert.equal(cleanWorking(["x".repeat(300)]).kept[0].length, MAX_NOTE, "a line is cut to 200 characters");
+assert.equal(cleanWorking(["mail a@b.co", "fine"]).refused, 1, "a line with an address is refused");
+
+assert.equal(runTag("r1", false), "run:r1"); assert.equal(runTag("r1", true), "run:r1:outside");
+assert.ok(fromOutside("run:r1:outside")); assert.ok(!fromOutside("run:r1")); assert.ok(!fromOutside(null));
+assert.equal(whoWrote({ source: "owner", source_tag: null, grp: "note" }), "you");
+assert.equal(whoWrote({ source: "agent", source_tag: "run:a", grp: "working" }), "agent");
+assert.equal(whoWrote({ source: "agent", source_tag: "run:a:outside", grp: "working" }), "outside");
+assert.equal(whoWrote({ source: "owner", source_tag: null, grp: "working" }), "you", "a line the owner edited is theirs");
+
+let t = 0;
+const r = (p: Partial<DeskRow>): DeskRow => ({ id: `m${++t}`, grp: "working", text: `line ${t}`, source: "agent", source_tag: "run:x", trust: "data", state: "kept", created_at: `2026-12-0${(t % 9) + 1}T10:00:00Z`, ...p });
+const rows: DeskRow[] = [
+  r({ grp: "note", source: "owner", trust: "note", text: "Reorder tins under 40." }),
+  r({ text: "Supplier ships Tuesdays." }),
+  r({ text: "Prices go up Jan 1.", source_tag: "run:y:outside" }),
+  r({ grp: "lesson", source: "approval", trust: "note", state: "proposed", text: "Ask before a second email." }),
+  r({ grp: "working", state: "expired", text: "old" }),
+  r({ grp: "crew", source: "owner", trust: "note", text: "everyone" }),
+  r({ grp: "left_off", text: "Plan drafted.", created_at: "2026-12-07T10:00:00Z" }),
+  r({ grp: "left_off", text: "Older note.", created_at: "2026-12-01T10:00:00Z" }),
+];
+const nb = notebook(rows, "Ivy");
+assert.equal(nb[0].text, "Ask before a second email.", "a suggested lesson comes first");
+assert.equal(nb[0].tag, "Suggested"); assert.ok(nb[0].proposed);
+assert.ok(!nb.some((l) => l.text === "old"), "expired lines are left out");
+assert.ok(!nb.some((l) => l.text === "everyone"), "rules for everyone aren't the agent's notebook");
+assert.ok(!nb.some((l) => l.text === "Plan drafted."), "the left-off note isn't a notebook line");
+assert.equal(nb.find((l) => l.text === "Reorder tins under 40.")!.tag, "You");
+assert.equal(nb.find((l) => l.text === "Supplier ships Tuesdays.")!.tag, "Ivy");
+assert.equal(nb.find((l) => l.text === "Prices go up Jan 1.")!.tag, "From outside");
+assert.equal(agentLines(nb), 2, "only lines the agent wrote count toward its 30");
+assert.equal(leftOffOf(rows)!.text, "Plan drafted.", "the newest kept note");
+assert.equal(leftOffOf([]), null);
+
+// ---- past work
+const runs = [
+  { id: "a", started_at: "2026-12-07T13:02:00Z", trigger: "cron", status: "ok", summary: "[runner, spec v3] Drafted the Dec 15 reorder plan. Then more." },
+  { id: "b", started_at: "2026-12-06T13:02:00Z", trigger: "preview", status: "ok", summary: "A try." },
+  { id: "c", started_at: "2026-12-05T13:02:00Z", trigger: "manual", status: "failed", summary: "" },
+  { id: "d", started_at: "2026-12-04T13:02:00Z", trigger: "chat", status: "ok", summary: "chat" },
+  { id: "e", started_at: "2026-12-03T13:02:00Z", trigger: "cron", status: "running", summary: null },
+];
+const pw = pastWork(runs);
+assert.deepEqual(pw.map((x) => x.id), ["a", "c"], "work runs that ended, newest first; no tries, chats or running ones");
+assert.equal(pw[0].line, "Drafted the Dec 15 reorder plan.");
+assert.equal(pw[1].line, "Didn’t finish");
+assert.equal(pastWork(Array.from({ length: 15 }, (_, i) => ({ id: `r${i}`, started_at: `2026-11-${String(10 + i).padStart(2, "0")}`, trigger: "cron", status: "ok", summary: "x" }))).length, PAST_WORK);
+assert.ok(firstLine("x".repeat(200), "ok").length <= 90);
+
+// ---- the memory block: its own note and notebook are data, the owner's note is a note
+const row = (p: Partial<MemoryRow>): MemoryRow => ({ id: "r", agent_id: "ivy", department_id: null, grp: "working", text: "x", source: "agent", source_tag: null, notion_page_id: null, trust: "data", state: "kept", keep: "always", runs_left: null, expires_at: null, tokens: 1, created_at: "", updated_at: "", ...p });
+const block = memoryBlock([row({ grp: "left_off", text: "Plan drafted." }), row({ text: "Ships Tuesdays." })]);
+const fenced = block.slice(block.indexOf("<data>"), block.indexOf("</data>"));
+assert.ok(fenced.includes("Where you left off last run (your own note):\n- Plan drafted."), "its own note sits inside the data block");
+assert.ok(fenced.indexOf("Plan drafted.") < fenced.indexOf("Ships Tuesdays."), "the note comes before the notebook");
+const owned = memoryBlock([row({ grp: "left_off", text: "Owner says check tins.", source: "owner", trust: "note" })]);
+assert.ok(owned.includes("Where you left off last run (the owner wrote or edited it):\n- Owner says check tins."));
+assert.ok(!owned.includes("<data>"));
+
+// ---- the runner's finish fields and rules
+assert.match(DESK_RULES, /left_off/); assert.match(DESK_RULES, /never rules/);
+const runner = read("core/runner.ts");
+assert.match(runner, /const FINISH_DESK = \{/, "finish has a desk variant");
+assert.match(runner, /opts\.desk \? FINISH_DESK : FINISH/, "only a desk run is offered the desk fields");
+assert.match(runner, /opts\.desk \? \[\{ type: "text" as const, text: DESK_RULES \}\]/, "a desk run is told the desk rules");
+assert.match(runner, /if \(!t\.trusted\) outside = true;/, "an untrusted tool marks the run as reading outside");
+assert.match(runner, /outside = !!opts\.handoff/, "a handoff marks the run as reading outside");
+assert.match(runner, /opts\.desk && finished \? \{ leftOff, notes: deskNotes \}/, "only a finished run leaves notes");
+const built = read("core/built.ts");
+assert.match(built, /desk: !!opts\.memory/, "built agents with memory loaded get a desk");
+const runsTs = read("core/runs.ts");
+assert.match(runsTs, /saveLeftOff\(agentId, run\.id, res\.leftOff, res\.outside \?\? true\)/, "withRun saves the note; unknown means outside");
+const memTs = read("core/memory.ts");
+assert.match(memTs, /\.eq\("source", "agent"\)/, "a run replaces only the lines the agent wrote, never the owner's");
+assert.match(memTs, /NEVER_TRIMMED = new Set<MemoryGroup>\(\[[^\]]*"left_off"/, "the note is never trimmed for size");
+
+// ---- the page: Desk tab between How it works and Scoreboard; the old part is gone
+assert.deepEqual([...AGENT_TABS], ["how", "desk", "score"]);
+assert.equal(readTab("desk"), "desk");
+assert.equal(tabSearch("?change=can", "desk"), "?change=can&tab=desk");
+assert.equal(tabSearch("?tab=desk", "how"), "");
+assert.equal(deskHref("ivy"), "/agents/ivy?tab=desk");
+assert.ok(!(AGENT_PARTS as readonly string[]).includes("learned"), "What it has learned moved to the Desk");
+const pageTsx = read("dashboard/components/agentPage.tsx");
+assert.ok(pageTsx.indexOf('id="tab-how"') < pageTsx.indexOf('id="tab-desk"') && pageTsx.indexOf('id="tab-desk"') < pageTsx.indexOf('id="tab-score"'), "tab order");
+assert.ok(!/d\.remembers|d\.lessons/.test(pageTsx), "the old learned part is deleted");
+
+// ---- owner only, through asRole; nothing outward
+const actions = read("dashboard/actions.ts");
+for (const fn of ["addDeskLine", "editLeftOff"]) {
+  const body = actions.slice(actions.indexOf(`export async function ${fn}(`)).split("\nexport ")[0];
+  assert.match(body, /asRole\("owner"\)/, `${fn} is owner only`);
+  assert.ok(!/propose|callWriteTool|gateway/.test(body), `${fn} sends nothing`);
+}
+const routePage = read("app/(room)/agents/[id]/page.tsx");
+assert.match(routePage, /deskAdd: me\.role === "owner" \? addDeskLine/, "only the owner gets + Add a line");
+assert.match(routePage, /deskLeftOff: me\.role === "owner" \? editLeftOff/, "only the owner gets Edit");
+const desk = read("core/desk.ts");
+assert.ok(!/gateway|integrations\//.test(desk.replace(/^\/\/.*$/gm, "")), "the desk reader reaches no gateway or integration");
+
+// ---- lint, the hard rule, the migration
+const lint = read("eslint.config.mjs");
+assert.match(lint, /"\*\*\/core\/desk", "\*\*\/core\/desk-rules"/, "the gateway and integrations may not import the desk");
+assert.match(read("CLAUDE.md"), /- Desk \(`docs\/desk\.md`\)/, "the hard rule is in CLAUDE.md");
+const mig = read("supabase/migrations/20270202090000_agent_desk.sql");
+assert.match(mig, /'left_off'\]/, "the migration adds the left_off group");
+for (const g of ["crew", "department", "standing_order", "lesson", "note", "working", "focus"]) assert.ok(mig.includes(`'${g}'`), `the migration keeps ${g}`);
+assert.match(mig, /grp = 'left_off' and char_length\(text\) <= 1200/, "only a left-off note may be longer than 280");
+
+console.log("check:desk passed");
