@@ -139,7 +139,9 @@
     "next": "16.3.6",
     "react": "19.2.8",
     "react-dom": "19.2.8",
-    "server-only": "^0.0.1"
+    "read-excel-file": "9.3.20",
+    "server-only": "^0.0.1",
+    "unpdf": "2.2.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.15",

@@ -9,6 +9,7 @@ import "server-only";
 import { loadSpec } from "@/core/agent-spec";
 import { activePlaybook, afterRun, listPlaybooks } from "@/core/playbook";
 import { runExplore } from "@/core/runner";
+import { DESK_TOOL_IDS } from "@/core/desk-rules";
 import { TOOLS } from "@/core/tools/catalog";
 import { workedFor } from "@/core/brain-tools";
 import { callTool } from "@/core/tools/call";
@@ -75,7 +76,9 @@ export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?:
   // shared brain, slice 4b: what has worked for the action types it holds (cloud edition), never stops the run
   const holds = r.spec.tools.map((id) => TOOLS[id]).filter((t) => t?.kind === "action" && t.becomes).map((t) => t!.becomes!);
   const worked = holds.length ? await workedFor(holds).catch(() => null) : null;
-  const res = await runExplore(r.spec, { agentId, runId: opts.runId, memoryBlock: opts.memory?.block ?? "", playbook: { version: r.playbook.version, steps: r.playbook.steps }, deliver: true, handoff: h, worked, desk: !!opts.memory });
+  // the desk's own tools (docs/desk.md, slice 2) come with the desk, for this run only, never saved on the spec
+  const spec = opts.memory ? { ...r.spec, tools: [...new Set([...r.spec.tools, ...DESK_TOOL_IDS])] } : r.spec;
+  const res = await runExplore(spec, { agentId, runId: opts.runId, memoryBlock: opts.memory?.block ?? "", playbook: { version: r.playbook.version, steps: r.playbook.steps }, deliver: true, handoff: h, worked, desk: !!opts.memory });
   let note = "";
   try { note = ` ${await afterRun(agentId, opts.runId ?? null, res)}`; } catch (e) { note = ` (Playbook not updated: ${e instanceof Error ? e.message : String(e)})`; }
   return {

@@ -38,6 +38,10 @@ export interface AgentActions {
   /** The Desk (agent desk slice 1): the owner's own notebook line and words for where it left off. Null when not the owner. */
   deskAdd: ((text: string) => Promise<Result>) | null;
   deskLeftOff: ((text: string) => Promise<Result>) | null;
+  /** Desk files (agent desk slice 2), owner only. */
+  deskFileStart: ((name: string, bytes: number) => Promise<Result & { upload?: { id: string; name: string; url: string; type: string } }>) | null;
+  deskFileDone: ((id: string, name: string) => Promise<Result>) | null;
+  deskFileRemove: ((id: string) => Promise<Result>) | null;
   goBack: (version: number, confirmed: boolean) => Promise<Result>;
   /** An agent that runs in Claude (live events slice 2): its routine. */
   routineSave: (routine: string, token: string) => Promise<Result>;
@@ -454,8 +458,8 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
       </div>
 
       {tab === "desk" && (
-        <Desk desk={d.desk} name={d.name} tz={tz} now={now} busy={busy} run={go}
-          act={{ forget: act.forget, keep: act.keep, discard: act.discard, add: act.deskAdd, leftOff: act.deskLeftOff }} />
+        <Desk agentId={d.id} desk={d.desk} name={d.name} tz={tz} now={now} busy={busy} run={go}
+          act={{ forget: act.forget, keep: act.keep, discard: act.discard, add: act.deskAdd, leftOff: act.deskLeftOff, fileStart: act.deskFileStart, fileDone: act.deskFileDone, fileRemove: act.deskFileRemove }} />
       )}
 
       {tab === "score" && (

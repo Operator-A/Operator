@@ -24,6 +24,24 @@ own files and how-tos. The owner sees it on the agent page's **Desk** tab (How i
 - The owner's own words (+ Add a line, Edit on where it left off) are owner only, stored as notes, and logged in
   `memory_events`. Forget, and Keep or Discard on a suggested lesson, are approver actions as before.
 
+## Files (slice 2)
+
+- The owner adds files on the Desk tab's Files card (+ Add a file; text, Markdown, CSV, TSV, JSON, PDF, Excel .xlsx),
+  and may Remove one. Any member can download a file (`/agents/<id>/desk/<file id>`, a two-minute signed link).
+- Caps in code (`DESK_CAPS`): 5 MB a file, 50 files and 50 MB a desk; a run saves at most 3 files of 1 MB each.
+- Upload is two steps, because a file is bigger than a server action may carry: `startDeskUpload` checks the name,
+  size and room and hands back a signed upload address; the browser puts the file there; `finishDeskUpload` reads
+  what arrived, checks its real size and kind by its first bytes (`sniff`), and only then records it. Anything that
+  fails is deleted. A file the owner adds with the same name replaces the old one.
+- Every agent with a desk gets three tools for its runs (`core/built.ts`, never on Can do, never in a playbook):
+  `desk_files` (names, kinds, sizes, who), `desk_read` (one file as text, cut to 12,000 characters; a PDF's text, a
+  spreadsheet's first sheet; untrusted) and `desk_save` (a `.txt`, `.md`, `.csv` or `.json` file, held during the run and
+  saved by code after a run that finishes). A run never overwrites a file the owner added, and a file it saves after
+  reading outside text is stored as data and tagged Data.
+- Files live in the private `desk` bucket at `<org>/<agent>/<file id>.<ext>`; rows in `desk_files` (`org_id`,
+  `org_rows`). Remove sets `removed_at`; the scheduler deletes the file and row 30 days later (`pruneDeskFiles`).
+- Audit: `desk_file_add`, `desk_file_remove`.
+
 ## Storage
 
 - `agent_memory` rows (docs/agent-memory.md): the notebook is the agent's own `standing_order`, `note`, `lesson`
@@ -39,4 +57,4 @@ own files and how-tos. The owner sees it on the agent page's **Desk** tab (How i
 
 ## Not yet (later slices)
 
-Files (slice 2), long runs (slice 3), how-tos, the routine fire note and MCP `get_agent` desk summary (slice 4).
+Long runs (slice 3), how-tos, the routine fire note and MCP `get_agent` desk summary (slice 4).

@@ -9,6 +9,13 @@ import {
 } from "../core/desk-rules";
 import { cleanWorking, memoryBlock, type MemoryRow } from "../core/memory";
 import { AGENT_PARTS, AGENT_TABS, deskHref, readTab, tabSearch } from "../dashboard/agent-page-rules";
+import {
+  DESK_CAPS, DESK_TOOL_IDS, FILE_KINDS, SAVE_KINDS, cleanFileName, cutText, deskFiles, deskPath, extOf, fileWho, pastKeep, roomFor, sheetText, sizeWords, sniff, usedWords,
+  type DeskFileRow,
+} from "../core/desk-rules";
+import { TOOLS } from "../core/tools/catalog";
+import { isPlaybookTool } from "../core/playbook";
+import { TENANT_TABLES } from "../core/tenancy";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
@@ -140,5 +147,70 @@ const mig = read("supabase/migrations/20270202090000_agent_desk.sql");
 assert.match(mig, /'left_off'\]/, "the migration adds the left_off group");
 for (const g of ["crew", "department", "standing_order", "lesson", "note", "working", "focus"]) assert.ok(mig.includes(`'${g}'`), `the migration keeps ${g}`);
 assert.match(mig, /grp = 'left_off' and char_length\(text\) <= 1200/, "only a left-off note may be longer than 280");
+
+// ---- files (slice 2)
+assert.equal(DESK_CAPS.fileBytes, 5 * 1024 * 1024); assert.equal(DESK_CAPS.files, 50); assert.equal(DESK_CAPS.deskBytes, 50 * 1024 * 1024);
+assert.equal(DESK_CAPS.saveBytes, 1024 * 1024); assert.equal(DESK_CAPS.readChars, 12000); assert.equal(DESK_CAPS.keepRemovedDays, 30);
+assert.deepEqual(cleanFileName("  Supplier  price list 2026.xlsx "), { name: "Supplier price list 2026.xlsx", ext: "xlsx" });
+for (const bad of ["", "../x.csv", "a/b.csv", ".env", "run.exe", "photo.png", "x".repeat(118) + ".csv", "a<b>.txt"]) assert.ok("problem" in cleanFileName(bad), `refused: ${bad}`);
+assert.ok("problem" in cleanFileName("terms.pdf", true), "a run saves text kinds only");
+for (const k of SAVE_KINDS) assert.ok(!("problem" in cleanFileName(`plan.${k}`, true)));
+assert.equal(extOf("A.CSV"), "csv"); assert.equal(extOf("noext"), "");
+assert.ok(Object.keys(FILE_KINDS).every((k) => read("supabase/migrations/20270203090000_desk_files.sql").includes(`'${k}'`)), "the table allows every kind the rules hold");
+const fifty = Array.from({ length: 50 }, (_, i) => ({ name: `f${i}.txt`, bytes: 10 }));
+assert.ok("problem" in roomFor(fifty, 10), "50 files is the most");
+assert.ok("ok" in roomFor(fifty, 10, "f3.txt"), "replacing a file of the same name fits");
+assert.ok("problem" in roomFor([{ name: "a.pdf", bytes: 49 * 1024 * 1024 }], 2 * 1024 * 1024), "50 MB a desk");
+assert.equal(deskPath("org1", "ivy", "id1", "csv"), "org1/ivy/id1.csv");
+const enc = (t: string) => new TextEncoder().encode(t);
+assert.ok(sniff("pdf", enc("%PDF-1.7 ..."))); assert.ok(!sniff("pdf", enc("hello")));
+assert.ok(sniff("xlsx", new Uint8Array([0x50, 0x4b, 3, 4, 0]))); assert.ok(!sniff("xlsx", enc("a,b")));
+assert.ok(sniff("csv", enc("a,b\n1,2"))); assert.ok(!sniff("csv", new Uint8Array([0x61, 0, 0x62])), "a NUL isn't text");
+assert.ok(!sniff("txt", new Uint8Array([0xff, 0xfe, 0xfd])), "bad UTF-8 isn't text");
+assert.ok(!sniff("exe", enc("MZ")));
+const big = cutText("x".repeat(13000)); assert.equal(big.text.length, 12000); assert.ok(big.cut);
+assert.deepEqual(cutText("a\r\n\n\n\nb"), { text: "a\n\nb", cut: false });
+assert.equal(sheetText([["Item", "Price", null], ["Tins, 8oz", 1.5, ""], [null, null], [new Date("2026-12-01T00:00:00Z"), 'say "hi"']]), 'Item,Price\n"Tins, 8oz",1.5\n2026-12-01,"say ""hi"""');
+assert.equal(sizeWords(14 * 1024), "14 KB"); assert.equal(sizeWords(1.2 * 1024 * 1024), "1.2 MB"); assert.equal(sizeWords(5 * 1024 * 1024), "5 MB");
+assert.equal(usedWords(0.4 * 1024 * 1024), "0.4 MB of 50 MB");
+assert.equal(fileWho({ source: "owner", trust: "note" }), "you"); assert.equal(fileWho({ source: "agent", trust: "note" }), "agent"); assert.equal(fileWho({ source: "agent", trust: "data" }), "outside");
+const frow = (p: Partial<DeskFileRow>): DeskFileRow => ({ id: "f", name: "a.csv", ext: "csv", bytes: 10, source: "owner", trust: "note", created_at: "2026-12-01T00:00:00Z", removed_at: null, ...p });
+assert.deepEqual(deskFiles([frow({ id: "old" }), frow({ id: "new", created_at: "2026-12-05T00:00:00Z" }), frow({ id: "gone", removed_at: "2026-12-06T00:00:00Z" })]).map((f) => f.id), ["new", "old"], "live files, newest first");
+const nowT = Date.parse("2027-01-10T00:00:00Z");
+assert.deepEqual(pastKeep([{ removed_at: "2026-12-01T00:00:00Z" }, { removed_at: "2026-12-20T00:00:00Z" }, { removed_at: null }], nowT).length, 1, "only files removed over 30 days ago are deleted");
+
+// the tools: on every desk run, never on Can do, never in a playbook, untrusted reads
+assert.deepEqual([...DESK_TOOL_IDS], ["desk_files", "desk_read", "desk_save"]);
+for (const id of DESK_TOOL_IDS) { assert.ok(TOOLS[id], `${id} is in the catalog`); assert.equal(TOOLS[id].group, "desk"); assert.ok(!isPlaybookTool(TOOLS[id]), `${id} never becomes a playbook step`); }
+assert.equal(TOOLS.desk_read.trusted, false, "a desk file is data");
+assert.equal(TOOLS.desk_save.kind, "report"); assert.ok(TOOLS.desk_save.collect, "saved only after a run that finishes");
+const held = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `f${i}.md`, text: "x" }));
+assert.ok("problem" in TOOLS.desk_save.collect!({ name: "x.md", text: "x" }, held(3)), "3 files a run");
+assert.ok("problem" in TOOLS.desk_save.collect!({ name: "x.pdf", text: "x" }, []), "text kinds only");
+assert.ok("problem" in TOOLS.desk_save.collect!({ name: "f0.md", text: "y" }, held(1)), "one save per name a run");
+assert.ok("row" in TOOLS.desk_save.collect!({ name: "plan.csv", text: "a,b" }, []));
+assert.match(read("core/built.ts"), /DESK_TOOL_IDS/, "built agents with a desk get the desk tools");
+assert.match(read("dashboard/builder.ts"), /filter\(\(t\) => t\.group !== "desk"\)/, "Can do never offers the desk tools");
+assert.match(runner, /ctx\.outside = outside;/, "a saved file knows whether the run read outside text");
+assert.match(runner, /outReports = reportTools\.filter\(\(t\) => t\.group !== "desk"\)/, "desk_save isn't described as a report for the owner");
+const deskSrc = read("core/desk.ts");
+assert.match(deskSrc, /source === "owner"\)\) return `Desk file not saved: \$\{n\.name\} is the owner's file/, "a run never overwrites the owner's file");
+assert.match(deskSrc, /trust: outside \? "data" : "note"/, "a file saved after outside text is data");
+assert.match(deskSrc, /if \(!sniff\(n\.ext, bytes\)\) return fail/, "an upload is checked by its real bytes before it is kept");
+assert.match(deskSrc, /bytes\.length > DESK_CAPS\.fileBytes\) return fail/, "and by its real size");
+
+// the table, the bucket, the scheduler, the actions
+assert.ok((TENANT_TABLES as readonly string[]).includes("desk_files"), "desk_files is a tenant table");
+const mig2 = read("supabase/migrations/20270203090000_desk_files.sql");
+assert.match(mig2, /values \('desk', 'desk', false\)/, "the bucket is private");
+assert.match(mig2, /org_id uuid not null references orgs\(id\)/); assert.match(mig2, /create policy org_rows on desk_files/);
+assert.match(read("app/api/dispatch/route.ts"), /pruneDeskFiles\(now\)/, "the scheduler deletes removed files after 30 days");
+for (const fn of ["deskUploadStart", "deskUploadDone", "deskFileRemove"]) {
+  const body = actions.slice(actions.indexOf(`export async function ${fn}(`)).split("\nexport ")[0];
+  assert.match(body, /asRole\("owner"\)/, `${fn} is owner only`);
+}
+assert.match(routePage, /deskFileStart: me\.role === "owner" \? deskUploadStart/, "only the owner gets + Add a file");
+const dl = read("app/(room)/agents/[id]/desk/[file]/route.ts");
+assert.match(dl, /memberFromCookie/, "a download needs a signed-in member"); assert.match(dl, /withOrg\(me\.orgId/, "in their own business");
 
 console.log("check:desk passed");

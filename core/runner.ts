@@ -251,6 +251,9 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   const collectTools = offered.filter((t) => t.kind === "report" && t.collect);
   const serverTools = offered.filter((t) => t.server);
   const reportTools = granted.filter((t) => t.kind === "report");
+  // the desk's own save (docs/desk.md) is told in the desk rules, not as a report for the owner
+  const outReports = reportTools.filter((t) => t.group !== "desk");
+  const outCollect = collectTools.filter((t) => t.group !== "desk");
   const serverUsed: Record<string, number> = {};
   const tz = await orgTz();
   const asTool = (t: ToolDef) => (t.server
@@ -273,9 +276,9 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     ...(serverTools.length ? [{ type: "text" as const, text: WEB_RULES }] : []),
     ...(hasCustom ? [{ type: "text" as const, text: CUSTOM_RULES }] : []),
     ...(actionTools.length && opts.worked ? [{ type: "text" as const, text: opts.worked.block }] : []),
-    ...(reportTools.length || actionTools.length ? [{ type: "text" as const, text: [
-      reportTools.length ? `When you finish, code delivers your result and its numbers: ${reportTools.map((t) => t.label.toLowerCase()).join("; ")}. Write the result for ${ownerWord(biz)} to read there.` : "",
-      collectTools.length ? `Hand rows with ${collectTools.map((t) => t.label).join("; ")}, one call per row, up to ${MAX_ROWS}. Code checks each row and saves them only after you finish.` : "",
+    ...(outReports.length || actionTools.length ? [{ type: "text" as const, text: [
+      outReports.length ? `When you finish, code delivers your result and its numbers: ${outReports.map((t) => t.label.toLowerCase()).join("; ")}. Write the result for ${ownerWord(biz)} to read there.` : "",
+      outCollect.length ? `Hand rows with ${outCollect.map((t) => t.label).join("; ")}, one call per row, up to ${MAX_ROWS}. Code checks each row and saves them only after you finish.` : "",
       actionTools.length ? `You may stage up to ${MAX_ACTIONS} proposals with: ${actionTools.map((t) => t.label).join("; ")}. Name rows by the step and pick shown with a tool result; never invent one.` : "",
     ].filter(Boolean).join("\n") }] : []),
   ];
@@ -535,6 +538,8 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
           a.status = res.status; a.note = res.reason;
         } catch (e) { a.status = "refused"; a.note = (e instanceof Error ? e.message : String(e)).slice(0, 200); }
       }
+      // a desk file saved from a run that read outside text is kept as data (docs/desk.md)
+      ctx.outside = outside;
       for (const t of reportTools) await deliverReport(t, result);
     } else for (const a of actions) a.status = "dropped";
   } finally {
