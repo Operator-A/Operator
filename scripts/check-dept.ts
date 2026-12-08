@@ -282,7 +282,8 @@ for (const f of ["dashboard/components/Flow.tsx", "dashboard/flowSteps.ts", "das
 const appFiles = ["app/(room)/dept/[id]/page.tsx", "app/(room)/page.tsx", "app/(room)/goals/[id]/page.tsx", "app/(room)/proposals/[id]/page.tsx", "app/(room)/connections/find/page.tsx", "dashboard/agentMap.ts", "dashboard/needs.ts", "core/proposals.ts", "dashboard/components/agentPage.tsx"];
 for (const f of appFiles) assert.ok(!/\/build\/\$\{|\/build\/[a-z]|goals\/new/.test(read(f)), `${f} has no link to the old step editor or goal form`);
 const sheetSrc = read("dashboard/components/agentPage.tsx");
-assert.ok(/goodResult/.test(sheetSrc) && /maxCostUsd/.test(sheetSrc) && /notionPages/.test(sheetSrc) && /readsFrom/.test(sheetSrc) && /reportPage/.test(sheetSrc), "the agent page holds good result, limits, pages, other agents' results and where it saves");
+// the limits moved to the Run length part (agent desk slice 3)
+assert.ok(/goodResult/.test(sheetSrc) && /RunLengthEditor/.test(sheetSrc) && /notionPages/.test(sheetSrc) && /readsFrom/.test(sheetSrc) && /reportPage/.test(sheetSrc), "the agent page holds good result, run length, pages, other agents' results and where it saves");
 assert.ok(/ask at most two short questions/.test(headDirective({ name: "Morgan", title: "CFO", dept: "Finance", business: "Shop", agents: [] })), "the head asks at most two questions before it files a hire");
 
 // slice 7, a page since pages instead of drawers slice 4: a department's settings, through the same owner-only actions Crew's editor used

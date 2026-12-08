@@ -34,7 +34,7 @@ async function run(req: Request, { params }: { params: Promise<{ agent: string }
   }
   try {
     if (dryRun) return NextResponse.json({ dryRun: true, ...(await job({ dryRun })) });
-    return NextResponse.json(await withRun(id, trigger, (runId, memory) => job({ runId, memory })));
+    return NextResponse.json(await withRun(id, trigger, (runId, memory) => job({ runId, memory, origin: url.origin })));
   } catch (e) {
     console.error(`[agents/${id}]`, e);
     return NextResponse.json({ error: e instanceof Error ? e.message : "Run failed" }, { status: 500 });

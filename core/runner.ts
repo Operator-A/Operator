@@ -44,6 +44,7 @@ import { isAddedToolId } from "@/core/hosted-tool-rules";
 import { propose, type Proposal } from "@/core/gateway";
 import { RENAMED_TOOLS, type AgentSpec } from "@/core/agent-spec";
 import { DESK_RULES, MAX_LEFT_OFF, MAX_NOTE, NOTEBOOK_LINES } from "@/core/desk-rules";
+import { WRAP_NOTE, hopCheck, wrapWords, type Limits } from "@/core/long-run-rules";
 
 export const SAFETY = `Rules you always follow. They are set in code and come before anything else:
 - You work for the business named after these rules, for its owner and the people they trust.
@@ -224,13 +225,38 @@ export interface ExploreOpts {
   client?: ModelClient;
   /** The agent's desk (docs/desk.md): finish also takes left_off and notes, saved by withRun. Built agents only. */
   desk?: boolean;
+  /** A long run (docs/desk.md, "Long runs"): its limits in place of the spec's, and how it saves its place between hops. */
+  long?: LongOpts | null;
+}
+
+/** How a long run runs across hops (core/long-run.ts does the saving; core/built.ts wires it). */
+export interface LongOpts {
+  limits: Limits;
+  /** When the run started (its first hop), for the time limit. */
+  runStart: number;
+  /** Hops taken so far. */
+  hops: number;
+  /** The place saved by the hop before; none on the first hop. */
+  resume?: Record<string, unknown> | null;
+  /** On the first hop, before the first turn: marks the run long so the live card shows its limits. */
+  begin?: () => Promise<void>;
+  /** Whether the owner pressed Stop. Read before each turn. */
+  stopAsked: () => Promise<boolean>;
+  /** Tests only: a stand-in clock for the hop and time limits. */
+  clock?: () => number;
+  /** Saves the place and queues the next hop; returns a problem when it can't ("size" when the place is too big). */
+  hop: (state: Record<string, unknown>, totals: { tokensIn: number; tokensOut: number; costUsd: number }) => Promise<string | null>;
 }
 
 /** One explore run. Throws only when the model can't be used at all; limits end the run with a summary that says so. */
-export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<RunResult & { steps: Step[]; finished: boolean; result: string | null; output: OutputNumber[]; mode: RunMode; fellBack: string | null; actions: StagedAction[]; reports: { tool: string; ok: boolean; note: string }[]; notes?: string[] }> {
+export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<RunResult & { steps: Step[]; finished: boolean; result: string | null; output: OutputNumber[]; mode: RunMode; fellBack: string | null; actions: StagedAction[]; reports: { tool: string; ok: boolean; note: string }[]; notes?: string[]; hopped?: boolean }> {
   if (!isModel(spec.model)) throw new Error(`No price for ${spec.model}, so its cost can't be computed`);
   // the provider's client, picked before anything runs; a provider with no key stops at its first turn
   const llm = opts.client ?? modelClient(spec.model);
+  // a long run's own limits (docs/desk.md): 80 steps and the owner's cap; otherwise the spec's
+  const lim = opts.long ? { maxSteps: opts.long.limits.maxSteps, maxCostUsd: opts.long.limits.maxCostUsd } : spec.limits;
+  const clock = opts.long?.clock ?? Date.now;
+  const hopStart = clock();
   const ctx: ToolCtx = { agentId: opts.agentId, notionPages: spec.notionPages, outputSources: spec.readsFrom, reportPage: spec.reportPage, runId: opts.runId ?? null, granted: spec.tools };
   // tools from servers the owner added, built for this run after each server's tool check passes
   const customIds = spec.tools.filter(isAddedToolId);
@@ -308,6 +334,29 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     if (opts.runId) { const runId = opts.runId; saving = saving.then(() => { const batch = steps.slice(saved); saved = steps.length; return saveSteps(runId, batch); }); }
   };
   let mode: RunMode = "explore", fellBack: string | null = null;
+  const capNoted = new Set<string>();
+  let capStop = false, startTurn = 0, hopped = false, wrapWhy: string | null = null;
+  // a long run's next hop (docs/desk.md): everything the hop before had, read back from its saved place
+  const resume = opts.long?.resume ?? null;
+  if (resume) {
+    const r = resume as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    system.splice(0, system.length, ...(r.system as typeof system));
+    messages = r.messages as typeof messages;
+    for (const st of r.steps as Step[]) steps.push(st);
+    saved = steps.length;
+    Object.assign(numbers, r.numbers);
+    for (const [k, v] of r.picks as [number, Record<string, Pick>][]) picks.set(k, v);
+    actions.push(...(r.actions as StagedAction[]));
+    Object.assign(held, r.held);
+    reports.push(...(r.reports as typeof reports));
+    Object.assign(serverUsed, r.serverUsed);
+    for (const id of r.capNoted as string[]) capNoted.add(id);
+    ({ tokensIn, tokensOut, spent, toolCalls, customCalls, lastIn, lastOut, lastAdded, lastCached, outside, mode, fellBack, nudged, readNudged, capStop } = r as never);
+    startTurn = Number(r.turn) + 1;
+    const ids = r.callable as string[];
+    callable = offered.filter((t) => ids.includes(t.id));
+    if (callable.length !== ids.length) { stopped = "a tool it was using is no longer turned on"; }
+  }
 
   /** Runs one granted tool with checked input and records the step. The content is what goes back to the model. */
   const runTool = async (name: string, rawInput: unknown): Promise<{ ok: boolean; content: string }> => {
@@ -412,11 +461,12 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
 
   try {
     // follow an approved playbook: code makes its tool calls, the model only writes the result
-    if (opts.playbook) {
+    if (opts.long && !resume) await opts.long.begin?.();
+    if (opts.playbook && !resume) {
       mode = "playbook";
       const gathered: string[] = [];
       for (const ps of opts.playbook.steps) {
-        if (toolCalls >= spec.limits.maxSteps) { fellBack = `the playbook has more steps than the ${spec.limits.maxSteps}-step limit`; break; }
+        if (toolCalls >= lim.maxSteps) { fellBack = `the playbook has more steps than the ${lim.maxSteps}-step limit`; break; }
         toolCalls++;
         // a playbook approved before the handbook's renames names the old tool; it runs the new one, as a spec does
         const tool = RENAMED_TOOLS[ps.tool] ?? ps.tool;
@@ -440,15 +490,34 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     }
 
     const tools = toolList();
-    const capNoted = new Set<string>();
-    let capStop = false;
-    for (let turn = 0; turn < spec.limits.maxSteps + 4; turn++) {
+    for (let turn = startTurn; !stopped && turn < lim.maxSteps + 4; turn++) {
+      // a long run (docs/desk.md): before each turn, keep going, save the place for the next hop, or wrap up
+      if (opts.long) {
+        const L = opts.long;
+        const next = hopCheck({ now: clock(), hopStart, runStart: L.runStart, maxMs: L.limits.maxMs, stopAsked: !wrapUp && (await L.stopAsked().catch(() => false)), wrapping: wrapUp, hops: L.hops });
+        let wrap: "stop" | "time" | "hops" | "size" | null = null;
+        if (next === "stop") { stopped = wrapWords("time"); break; }
+        if (next === "wrap") wrap = clock() - L.runStart >= L.limits.maxMs ? "time" : (await L.stopAsked().catch(() => false)) ? "stop" : "hops";
+        if (next === "hop") {
+          const place = { v: 1, lim: L.limits, turn: turn - 1, system, messages, callable: callable.map((t) => t.id), steps: steps.map((x) => ({ ...x, input: undefined, output: undefined })), numbers, picks: [...picks], actions, held, reports, serverUsed, capNoted: [...capNoted], tokensIn, tokensOut, spent, toolCalls, customCalls, lastIn, lastOut, lastAdded, lastCached, outside, mode, fellBack, nudged, readNudged, capStop };
+          const problem = await L.hop(place, { tokensIn, tokensOut, costUsd: Number(spent.toFixed(4)) }).catch((e) => (e instanceof Error ? e.message : String(e)).slice(0, 120));
+          if (!problem) { hopped = true; break; }
+          wrap = "size";
+        }
+        if (wrap) {
+          wrapUp = true; wrapWhy = wrapWords(wrap);
+          const lastMsg = messages[messages.length - 1];
+          const note = `${WRAP_NOTE} (Reason: ${wrapWhy}.)`;
+          if (typeof lastMsg.content === "string") lastMsg.content = `${lastMsg.content}\n\n${note}`;
+          else (lastMsg.content as Anthropic.Beta.BetaContentBlockParam[]).push({ type: "text", text: note });
+        }
+      }
       // hard stop on cost: the worst this next turn could cost, before it is sent
       // after a cached turn, everything the last turn sent is read back from the cache at a tenth of the price;
       // only what was added since (its reply and tool results, counted at the cache-write rate) is new
       const added = lastOut + lastAdded + 1000;
       const worst = lastCached ? costUsd(spec.model, lastIn + added, maxOut, 0, { read: lastIn, write: added }) : costUsd(spec.model, lastIn + 3000, maxOut);
-      if (spent + worst > spec.limits.maxCostUsd) { stopped = `the $${spec.limits.maxCostUsd.toFixed(2)} cost limit`; break; }
+      if (spent + worst > lim.maxCostUsd) { stopped = `the $${lim.maxCostUsd.toFixed(2)} cost limit`; break; }
       const t0 = Date.now();
       const { res, tin, tout, c } = await span("model_call", { "operator.agent": opts.agentId, "operator.run": opts.runId, "operator.model": spec.model }, async (set) => {
         const res = await llm.turn({ model: spec.model, maxOut, effort: spec.effort, system, tools, messages });
@@ -502,7 +571,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
         }
         break;
       }
-      if (wrapUp) { stopped = capStop ? "the web limit" : `the ${spec.limits.maxSteps}-step limit`; break; }
+      if (wrapUp) { stopped = capStop ? "the web limit" : wrapWhy ?? `the ${lim.maxSteps}-step limit`; break; }
       if (overCap) { wrapUp = true; capStop = true; }
       if (!calls.length) {
         if (res.stopReason === "pause_turn") continue;
@@ -515,7 +584,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
 
       const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
       for (const call of calls) {
-        if (toolCalls >= spec.limits.maxSteps) {
+        if (toolCalls >= lim.maxSteps) {
           wrapUp = true;
           results.push({ type: "tool_result", tool_use_id: call.id, is_error: true, content: "Step limit reached. Call finish now with what you have." });
           continue;
@@ -528,6 +597,8 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       lastAdded = Math.ceil(JSON.stringify(results).length / 3.5);
       messages.push({ role: "user", content: capNotes.length ? [...results, { type: "text" as const, text: capNotes.join("\n") }] : results });
     }
+    // a long run that saved its place: nothing is delivered or summed up until its last hop
+    if (hopped) return { status: "ok", summary: "Still working: it picks up in its next hop.", tokensIn, tokensOut, costUsd: Number(spent.toFixed(4)), steps, finished: false, result: null, output: [], mode, fellBack, actions: [], reports: [], outside, hopped: true };
     if (result == null && !stopped) stopped = "the turn limit";
 
     // deliver: only after a run that finished, only from its result and traced numbers
@@ -572,7 +643,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     status: "ok",
     summary,
     tokensIn, tokensOut, costUsd: Number(spent.toFixed(4)),
-    metrics: { ...numbers, finished: finished ? 1 : 0, tool_calls: used, playbook: mode === "playbook" ? 1 : 0, fell_back: mode === "fallback" ? 1 : 0, actions_staged: actions.length, actions_queued: count("queued"), reports_sent: reports.filter((r) => r.ok).length },
+    metrics: { ...numbers, ...(opts.long ? { long: 1, hops: opts.long.hops } : {}), finished: finished ? 1 : 0, tool_calls: used, playbook: mode === "playbook" ? 1 : 0, fell_back: mode === "fallback" ? 1 : 0, actions_staged: actions.length, actions_queued: count("queued"), reports_sent: reports.filter((r) => r.ok).length },
     steps, finished, result: finished ? result : null, output: traced.numbers, mode, fellBack, actions, reports,
     // the desk is saved only from a run that finished (withRun, core/memory.ts)
     ...(opts.desk && finished ? { leftOff, notes: deskNotes } : {}),

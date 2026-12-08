@@ -4,7 +4,7 @@
 import type { Level } from "@/core/trust-rules";
 
 /** The parts of "How it works", each with its own Change that opens in place. One is open at a time. */
-export const AGENT_PARTS = ["job", "when", "reads", "can", "saves", "runs", "where"] as const;
+export const AGENT_PARTS = ["job", "length", "when", "reads", "can", "saves", "runs", "where"] as const;
 export type AgentPart = (typeof AGENT_PARTS)[number];
 /** The agent page's tabs in order (Desk: agent desk slice 1, between How it works and Scoreboard). */
 export const AGENT_TABS = ["how", "desk", "score"] as const;

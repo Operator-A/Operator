@@ -108,7 +108,7 @@ assert.match(runner, /if \(!t\.trusted\) outside = true;/, "an untrusted tool ma
 assert.match(runner, /outside = !!opts\.handoff/, "a handoff marks the run as reading outside");
 assert.match(runner, /opts\.desk && finished \? \{ leftOff, notes: deskNotes \}/, "only a finished run leaves notes");
 const built = read("core/built.ts");
-assert.match(built, /desk: !!opts\.memory/, "built agents with memory loaded get a desk");
+assert.match(built, /const desk = !!opts\.memory/, "built agents with memory loaded get a desk");
 const runsTs = read("core/runs.ts");
 assert.match(runsTs, /saveLeftOff\(agentId, run\.id, res\.leftOff, res\.outside \?\? true\)/, "withRun saves the note; unknown means outside");
 const memTs = read("core/memory.ts");

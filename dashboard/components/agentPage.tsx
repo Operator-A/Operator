@@ -14,6 +14,7 @@ import type { HeadState, UpTo } from "@/dashboard/handoff-rules";
 import { t12 } from "@/dashboard/format";
 import { switchKind, switchWords, type RunsOnChoice } from "@/dashboard/runs-on-rules";
 import { Desk } from "@/dashboard/components/desk";
+import { LongRunCard, RunLengthEditor } from "./longRun";
 import { MAX_SUMMARY, TRUST_WORDS, draftWords, howSummary, playbookWords, readSummary, tabSearch, versionLine, waitingWords, type AgentPart, type AgentTab, type GlanceFact } from "@/dashboard/agent-page-rules";
 import { RoutineFields, RunsOnPicker } from "./runsOn";
 import { ChipMark, Mark } from "./mark";
@@ -42,6 +43,9 @@ export interface AgentActions {
   deskFileStart: ((name: string, bytes: number) => Promise<Result & { upload?: { id: string; name: string; url: string; type: string } }>) | null;
   deskFileDone: ((id: string, name: string) => Promise<Result>) | null;
   deskFileRemove: ((id: string) => Promise<Result>) | null;
+  /** Run length and Stop on a long run (agent desk slice 3), owner only. Null for anyone else. */
+  runLength: ((length: string, capUsd: number, confirmed: boolean) => Promise<Result>) | null;
+  stopRun: ((runId: string) => Promise<Result>) | null;
   goBack: (version: number, confirmed: boolean) => Promise<Result>;
   /** An agent that runs in Claude (live events slice 2): its routine. */
   routineSave: (routine: string, token: string) => Promise<Result>;
@@ -102,7 +106,7 @@ const UP_LINE: Record<Exclude<UpTo["state"], "before">, (me: string, reader: str
 };
 const PART_TITLE: Record<AgentPart, string> = {
   job: "A good result", when: "When it runs", reads: "Reads", can: "Can do", saves: "Saves its result to",
-  runs: "Runs on", where: "Where it sits",
+  runs: "Runs on", where: "Where it sits", length: "Run length",
 };
 
 /** A part of How it works: its title and Change, then its summary, or its editor when it is the open one. */
@@ -177,7 +181,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
     job: d.spec?.directive ?? "", sum: d.spec?.mandate ?? "", model: d.spec?.model ?? "", tools: [...(d.spec?.tools ?? [])],
     where: (d.claude ? "claude" : "operator") as "claude" | "operator",
     days: withFill && fill ? fill.days : d.days, time: withFill && fill ? fill.time : d.time, manual: withFill && fill ? false : d.manual, budget: d.budget.toFixed(2),
-    good: d.spec?.goodResult ?? "", cap: (d.spec?.limits.maxCostUsd ?? 0).toFixed(2), steps: String(d.spec?.limits.maxSteps ?? 0),
+    good: d.spec?.goodResult ?? "", len: d.runLength.length, lcap: d.runLength.capUsd.toFixed(2),
     pages: [...(d.spec?.notionPages ?? [])], from: [...(d.spec?.readsFrom ?? [])], reportPage: d.spec?.reportPage ?? null,
   });
   const [f, setF] = useState(() => init(true));
@@ -213,7 +217,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   };
 
   const operator = !!d.spec && f.where === "operator";
-  const capN = Number(f.cap), stepsN = Number(f.steps), budgetN = Number(f.budget);
+  const budgetN = Number(f.budget);
   const dayChoice = daysOf(f.days);
   const choice: RunsOnChoice = f.where === "claude" ? { on: "claude" } : { on: "operator", model: f.model };
   const kind = switchKind({ on: d.claude ? "claude" : "operator", model: d.spec?.model ?? null }, choice);
@@ -250,15 +254,26 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   // the summary alone goes live at once (it is never sent to the model); with the job's words it rides on their draft
   const sumChanged = !!act.summary && readSummary(f.sum) !== readSummary(d.spec?.mandate);
   const saveSum = () => { if (act.summary) go(() => act.summary!(f.sum).then((r) => { if (r.ok) setOpen(null); return r; }), "summary"); };
-  const jobPatch = () => ({
-    directive: f.job.trim(), goodResult: f.good.trim(),
-    limits: { maxCostUsd: Number.isFinite(capN) ? capN : d.spec!.limits.maxCostUsd, maxSteps: Number.isFinite(stepsN) ? Math.round(stepsN) : d.spec!.limits.maxSteps },
-  });
+  // how long a run may go lives in Run length now (agent desk slice 3); the job is its words only
+  const jobPatch = () => ({ directive: f.job.trim(), goodResult: f.good.trim() });
   const jobWordsChanged = () => {
     if (!d.spec) return false;
     const p = jobPatch();
-    return p.directive !== d.spec.directive || p.goodResult !== d.spec.goodResult || p.limits.maxCostUsd !== d.spec.limits.maxCostUsd || p.limits.maxSteps !== d.spec.limits.maxSteps;
+    return p.directive !== d.spec.directive || p.goodResult !== d.spec.goodResult;
   };
+  // Run length (docs/desk.md, "Long runs"): live at once, owner only; anything that lets a run do or spend more asks a confirm
+  const lengthChanged = f.len !== d.runLength.length || (f.len === "long" && Number(f.lcap) !== d.runLength.capUsd);
+  function saveLength(confirmed: boolean) {
+    if (!act.runLength) return;
+    start(async () => {
+      try {
+        const r = await act.runLength!(f.len, Number(f.lcap), confirmed);
+        if (asksConfirm(r)) { setConfirm(r.text); return; }
+        say(r);
+        if (r.ok) { setConfirm(null); setOpen(null); }
+      } catch (e) { fail(e); }
+    });
+  }
   const saveJob = () => {
     if (!d.spec) return;
     if (!jobWordsChanged() && sumChanged) { saveSum(); return; }
@@ -471,13 +486,14 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
       <div className="apg-cols" role="tabpanel" id="panel-how" aria-labelledby="tab-how" hidden={tab !== "how"}>
         <section className="apg-work" aria-labelledby="apg-work-h">
           <h2 id="apg-work-h">Its work</h2>
+          {d.longLive && <LongRunCard agentId={d.id} initial={d.longLive} startedAt={d.runs.find((r) => r.id === d.longLive!.runId)?.at ?? new Date(now - d.longLive.minutes * 60_000).toISOString()} tz={tz} stop={act.stopRun} />}
           {!latest && <div className="apg-run1"><p className="dp-note">No runs in the last 60 days. Press Run now, and what it did shows here.</p></div>}
           {latest && (() => {
             const s = runState(latest.status, latest.inClaude);
             const mine = draftsOf(latest);
             return (
               <div id={`run-${latest.id}`} className={`apg-run1${mine.length ? " warn" : ""}`}>
-                <div className="apg-run1-h"><b>{dayLabel(latest.at, tz, now)} {clock(latest.at, tz)}</b><span>{runTitle(latest.trigger)} · {runFoot(latest.steps, latest.at, latest.endedAt, latest.costUsd)}{s.look !== "ok" ? ` · ${s.word}` : ""}</span>
+                <div className="apg-run1-h"><b>{dayLabel(latest.at, tz, now)} {clock(latest.at, tz)}</b><span>{runTitle(latest.trigger)} · {latest.long ? "Long · " : ""}{runFoot(latest.steps, latest.at, latest.endedAt, latest.costUsd)}{s.look !== "ok" ? ` · ${s.word}` : ""}</span>
                   {latest.session ? <a href={latest.session} target="_blank" rel="noopener noreferrer">Open in Claude</a> : <Link href={`/runs/${latest.id}`}>How it thought</Link>}</div>
                 {latest.result && <p className={s.look === "bad" ? "bad" : undefined}>{latest.result}</p>}
                 {d.life?.ask === latest.id && <RateBox name={d.name} busy={busy && doing === "rate"} rate={rateRun ? rateRun(latest.id) : null} />}
@@ -532,7 +548,6 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
               ) : (
                 <Part open={open} onChange={change} k="job" summary={<>
                   <span className="apg-txt">{d.spec.goodResult || "Not written yet. Say what a good result looks like, and it checks its work against it."}</span>
-                  <span className="dp-note">Each run stops at ${d.spec.limits.maxCostUsd.toFixed(2)} or {d.spec.limits.maxSteps} steps.</span>
                 </>} editor={<div className="apg-ed">
                   {act.summary && <>
                     <label htmlFor="apg-sum">What it does, in one line</label>
@@ -544,12 +559,20 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
                   <span className="dp-note">In your words. It follows this on every run.</span>
                   <label htmlFor="apg-good">What a good result looks like</label>
                   <textarea id="apg-good" maxLength={1000} value={f.good} onChange={(e) => set({ good: e.target.value })} />
-                  <span className="lbl">Each run stops at</span>
-                  <div className="row2"><span>$</span><input type="number" aria-label="Cost cap a run, in dollars" min={d.limits.maxCostUsd.min} max={d.limits.maxCostUsd.max} step={0.05} value={f.cap} onChange={(e) => set({ cap: e.target.value })} style={{ width: 96 }} />
-                    <span className="dp-note">or</span><input type="number" aria-label="Step limit a run" min={d.limits.maxSteps.min} max={d.limits.maxSteps.max} step={1} value={f.steps} onChange={(e) => set({ steps: e.target.value })} style={{ width: 80 }} /><span className="dp-note">steps</span></div>
                   {foot(saveJob, jobWordsChanged() || !sumChanged ? "Save as a draft" : "Save", false, "A change to the job saves a draft version: it runs after one clean try and your Go live. The summary alone saves straight away.")}
                 </div>} />
               ))}
+
+              {d.spec && !d.claude && (
+                <Part open={open} onChange={change} k="length" canChange={!!act.runLength && d.runLength.ready} summary={<>
+                  <span className="apg-txt">{d.runLength.words}</span>
+                  {!d.runLength.ready && <span className="dp-note">Long runs aren’t set up yet: apply the migration 20270204090000_long_runs.sql.</span>}
+                </>} editor={<>
+                  <RunLengthEditor v={d.runLength} name={d.name} length={f.len} cap={f.lcap} onPick={(l) => set({ len: l })} onCap={(c) => set({ lcap: c })} />
+                  {confirm && <div className="ro-confirm">{confirm.replace(/^Confirm first: /, "Save again to confirm: ")}</div>}
+                  {foot(() => saveLength(!!confirm), confirm ? "Confirm and save" : "Save", !lengthChanged)}
+                </>} />
+              )}
 
               <Part open={open} onChange={change} k="when" summary={<>
                 <div className="apg-flow">

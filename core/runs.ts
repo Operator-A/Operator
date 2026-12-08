@@ -39,6 +39,8 @@ export interface RunResult {
   readMemory?: boolean;
   /** Numbers computed in code (core/flow.ts METRICS), for chain checks and hand-offs. */
   metrics?: Record<string, number>;
+  /** A long run saved its place and queued its next hop (docs/desk.md): the run row stays running, nothing is saved yet. */
+  hopped?: boolean;
 }
 
 /** Which chain a run belongs to (core/chain.ts). */
@@ -102,7 +104,7 @@ async function deptBlocked(agentId: string): Promise<string | null> {
  * Trigger "preview" (a try from the builder) loads none: the job reads memory itself without
  * changing it.
  */
-export async function withRun(agentId: string, trigger: string, job: (runId: string, memory: MemoryLoad | null) => Promise<RunResult>, opts: { chain?: RunChain; quick?: boolean; onStart?: (runId: string) => void } = {}): Promise<RunResult & { runId: string }> {
+export async function withRun(agentId: string, trigger: string, job: (runId: string, memory: MemoryLoad | null) => Promise<RunResult>, opts: { chain?: RunChain; quick?: boolean; onStart?: (runId: string) => void; resume?: string } = {}): Promise<RunResult & { runId: string }> {
   return traced("run", { "operator.agent": agentId, "operator.trigger": trigger, "operator.chain": opts.chain?.key }, async (set) => {
     const out = await loggedRun(agentId, trigger, job, opts, (runId) => { set({ "operator.run": runId }); opts.onStart?.(runId); });
     set({ "operator.status": out.status, "operator.tokens_in": out.tokensIn ?? 0, "operator.tokens_out": out.tokensOut ?? 0, "operator.cost_usd": out.costUsd ?? 0 });
@@ -110,12 +112,15 @@ export async function withRun(agentId: string, trigger: string, job: (runId: str
   });
 }
 
-async function loggedRun(agentId: string, trigger: string, job: (runId: string, memory: MemoryLoad | null) => Promise<RunResult>, opts: { chain?: RunChain; quick?: boolean }, started: (runId: string) => void): Promise<RunResult & { runId: string }> {
+async function loggedRun(agentId: string, trigger: string, job: (runId: string, memory: MemoryLoad | null) => Promise<RunResult>, opts: { chain?: RunChain; quick?: boolean; resume?: string }, started: (runId: string) => void): Promise<RunResult & { runId: string }> {
   // chain columns arrive with the crew_flow migration; only a chain run names them
   const c = opts.chain;
   const chainCols = c ? { chain_id: c.chainId, chain_key: c.key, chain_step: c.step, ...(c.parent ? { parent_run_id: c.parent } : {}) } : {};
-  const { data: run, error } = await db().from("agent_runs").insert({ agent_id: agentId, trigger, ...chainCols }).select("id").single();
-  if (error || !run) throw new Error(`Could not start run: ${error?.message}`);
+  // the next hop of a long run (docs/desk.md) goes on in the run row it started with; every check below runs again
+  const { data: run, error } = opts.resume
+    ? await db().from("agent_runs").select("id").eq("id", opts.resume).eq("agent_id", agentId).eq("status", "running").is("ended_at", null).single()
+    : await db().from("agent_runs").insert({ agent_id: agentId, trigger, ...chainCols }).select("id").single();
+  if (error || !run) throw new Error(`Could not ${opts.resume ? "pick up the run" : "start run"}: ${error?.message}`);
   started(run.id);
   const finish = (patch: Record<string, unknown>) => db().from("agent_runs").update({ ended_at: new Date().toISOString(), ...patch }).eq("id", run.id);
   let memory: MemoryLoad | null = null, memoryNote = "";
@@ -131,7 +136,18 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
       try { memory = await loadMemory(agentId); }
       catch (e) { memoryNote += ` (memory not loaded: ${(e instanceof Error ? e.message : String(e)).slice(0, 100)})`; }
     }
+    // a long run stopped between hops (taken off duty, out of budget, retired) keeps what it did: its steps and spend
+    if (blocked && opts.resume) {
+      const { data: had } = await db().from("agent_runs").select("cost_usd").eq("id", run.id).single();
+      const spentSoFar = Number(had?.cost_usd ?? 0);
+      await finish({ status: "ok", summary: `Stopped before finishing: ${blocked}`, state: null });
+      if (spentSoFar) await runEnded({ runId: run.id, costUsd: spentSoFar, billing });
+      return { status: "ok", summary: `Stopped before finishing: ${blocked}`, costUsd: spentSoFar, runId: run.id };
+    }
     const res: RunResult = blocked ? { status: "skipped", summary: blocked } : await job(run.id, memory);
+    // saved its place for the next hop: the row stays running with what it spent so far (core/long-run.ts saveHop)
+    if (res.hopped) return { ...res, runId: run.id };
+    const wasLong = !!opts.resume || res.metrics?.long === 1;
     // `remember` (even empty) means the model read its memory: count down next-run notes and
     // replace working memory. Without it (rules fallback, model unreachable) memory is left as it was.
     if (memory && res.status === "ok" && (res.remember !== undefined || res.readMemory)) {
@@ -146,11 +162,15 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
       ...(memory ? { memory_json: loadSummary(memory) } : {}),
       // every run's metrics are kept: a try's spec_version and finished flag are what unlock Go live
       ...(res.metrics ? { metrics: res.metrics } : {}),
+      // a long run's saved place is cleared once it ends
+      ...(wasLong ? { state: null } : {}),
     });
     if (res.costUsd) await runEnded({ runId: run.id, costUsd: res.costUsd, billing });
     return { ...res, summary: `${res.summary}${memoryNote}`, runId: run.id };
   } catch (e) {
     await finish({ status: "failed", error: e instanceof Error ? e.message : String(e), ...(memory ? { memory_json: loadSummary(memory) } : {}) });
+    // a long run's saved place goes with it; on its own, so a database without the column still records the failure
+    await db().from("agent_runs").update({ state: null }).eq("id", run.id).not("state", "is", null).then(() => undefined, () => undefined);
     throw e;
   }
 }

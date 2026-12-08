@@ -68,6 +68,8 @@ export interface FeedRun {
   session?: string | null;
   /** Its Claude session is still going: no result yet (2026-11-27). */
   inClaude?: boolean;
+  /** A long run (docs/desk.md): its line says "Long". */
+  long?: boolean;
 }
 
 /** The line a run in Claude shows until its session posts a result. */
