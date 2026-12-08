@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { addDeskLine, deskFileRemove, setRunLength, stopLongRun, deskUploadDone, deskUploadStart, editLeftOff, graduateAgent, keepAgent, react, rehireAgent, retireAgent, retirePreview, sendBackToTraining, skipTraining, approvePlaybookNow, saveSummary, setAgentNumber, setAgentToolUse, discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
+import { addDeskLine, addDeskHowto, decideDeskHowto, forgetDeskHowto, deskFileRemove, setRunLength, stopLongRun, deskUploadDone, deskUploadStart, editLeftOff, graduateAgent, keepAgent, react, rehireAgent, retireAgent, retirePreview, sendBackToTraining, skipTraining, approvePlaybookNow, saveSummary, setAgentNumber, setAgentToolUse, discardLessonLine, followAgent, forgetMemoryLine, keepLessonLine, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
 import { agentPage } from "@/dashboard/agentPage";
 import { getTz, requireSession } from "@/dashboard/data";
 import { orgPlaceAgent } from "@/dashboard/orgActions";
@@ -34,7 +34,8 @@ export default async function Agent({ params, searchParams }: { params: Promise<
         duty: setEnabled.bind(null, id), run: realRun.bind(null, id), time: setAgentTime.bind(null, id), budget: setBuiltBudget.bind(null, id),
         save: saveSpec.bind(null, id), tryIt: tryBuilt.bind(null, id), goLive: goLive.bind(null, id), forget: forgetMemoryLine, keep: keepLessonLine, discard: discardLessonLine,
         deskAdd: me.role === "owner" ? addDeskLine.bind(null, id) : null, deskLeftOff: me.role === "owner" ? editLeftOff.bind(null, id) : null,
-        deskFileStart: me.role === "owner" ? deskUploadStart.bind(null, id) : null, deskFileDone: me.role === "owner" ? deskUploadDone.bind(null, id) : null, deskFileRemove: me.role === "owner" ? deskFileRemove.bind(null, id) : null, goBack: goBack.bind(null, id),
+        deskFileStart: me.role === "owner" ? deskUploadStart.bind(null, id) : null, deskFileDone: me.role === "owner" ? deskUploadDone.bind(null, id) : null, deskFileRemove: me.role === "owner" ? deskFileRemove.bind(null, id) : null,
+        howtoAdd: me.role === "owner" ? addDeskHowto.bind(null, id) : null, howtoDecide: me.role === "owner" ? decideDeskHowto.bind(null, id) : null, howtoForget: me.role === "owner" ? forgetDeskHowto.bind(null, id) : null, goBack: goBack.bind(null, id),
         runLength: me.role === "owner" ? setRunLength.bind(null, id) : null, stopRun: me.role === "owner" ? stopLongRun.bind(null, id) : null,
         routineSave: routineSave.bind(null, id), routineRemove: routineRemove.bind(null, id), code: atLeast(me.role, "approver") ? setCodeWork.bind(null, id) : null, runsOn: setRunsOn.bind(null, id), place: orgPlaceAgent.bind(null, id), follow: followAgent.bind(null, id),
         playbook: atLeast(me.role, "approver") ? approvePlaybookNow.bind(null, id) : null,

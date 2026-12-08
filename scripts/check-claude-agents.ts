@@ -81,7 +81,7 @@ assert.match(promptLine("Drew"), /propose/);
 
 // ---- finish_run
 const RUN = "0e1a7c4e-0002-4000-8000-000000000002";
-assert.deepEqual(readFinish({ run: RUN, status: "ok", result: " Filed 3 invoices. " }), { runId: RUN, status: "ok", result: "Filed 3 invoices.", numbers: {}, pr: null });
+assert.deepEqual(readFinish({ run: RUN, status: "ok", result: " Filed 3 invoices. " }), { runId: RUN, status: "ok", result: "Filed 3 invoices.", numbers: {}, pr: null, leftOff: null });
 // overview slice 4: the session may give up to 12 named numbers, read in code, never more and never twice
 assert.deepEqual(readNumbers("orders: 12; Cash USD: $8,420\nrefund-rate = 2.5%"), { numbers: { orders: 12, cash_usd: 8420, refund_rate: 2.5 } });
 assert.deepEqual(readNumbers(" "), { numbers: {} });

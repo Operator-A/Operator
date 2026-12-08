@@ -10,6 +10,9 @@ import { loadSpec } from "@/core/agent-spec";
 import { fireRoutine, githubRepoWork, removeRoutine } from "@/integrations/mcp";
 import { atLimit, readCodeWork, UNREAD, workLines, type RunPr } from "@/core/code-work-rules";
 import { loadHandbookCard } from "@/core/handbook";
+import { deskSummary } from "@/core/desk";
+import { deskFireLines } from "@/core/desk-rules";
+import { saveLeftOff } from "@/core/memory";
 import { fireFits, fireNote, fireStart, finishable, FINISH, NO_RESULT, ROUTINE_CAPS, type RunsOn } from "@/core/routine-rules";
 import { readChainPayload, type ChainCtx } from "@/core/job-rules";
 import type { RunResult } from "@/core/runs";
@@ -58,12 +61,14 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
   if (!runId) return { status: "skipped", summary: "A linked agent runs only as a logged run." };
   const n = await firesLastHour(agentId);
   if (!fireFits(n.agent, n.org)) return { status: "skipped", summary: `Not fired: OPERATOR fires Claude routines at most ${ROUTINE_CAPS.perAgentHour} times an hour per agent and ${ROUTINE_CAPS.perOrgHour} per business.` };
-  const [{ data: run }, spec, { data: agent }, code, handbook] = await Promise.all([
+  const [{ data: run }, spec, { data: agent }, code, handbook, desk] = await Promise.all([
     db().from("agent_runs").select("trigger").eq("id", runId).maybeSingle(),
     loadSpec(agentId),
     db().from("agents").select("name").eq("id", agentId).maybeSingle(),
     codeWorkOf(agentId),
     loadHandbookCard(agentId).catch(() => ""),
+    // its desk (agent desk slice 4): where it left off and its files' names, as data; a desk that can't be read leaves them out
+    deskSummary(agentId).catch(() => null),
   ]);
   const agentName = (agent?.name as string | undefined) ?? spec?.spec.name ?? agentId;
   // code work: the agent's open pull requests are counted first; at its limit the run doesn't start. If GitHub
@@ -80,6 +85,7 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
   }
   const text = fireNote({
     agentName, agentId, runId, work, handbook: !!handbook,
+    desk: deskFireLines(desk?.leftOff?.text ?? null, desk?.files ?? []),
     start: fireStart(String(run?.trigger ?? "cron"), handoff?.kind),
     // never the summary: it is only shown to people, and goes live without a try (agent page summary slice 1)
     job: spec?.spec.directive || "Do the job you were set up for.",
@@ -101,7 +107,7 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
  * Takes a Claude session's result onto its run (finish_run). Only a run of a linked agent that started a
  * session, once, within FINISH.withinHours. The result is the session's words: data, labelled as such.
  */
-export async function finishRun(runId: string, status: "ok" | "failed", result: string, numbers: Record<string, number> = {}, pr: RunPr | null = null): Promise<{ agentId: string; chain: ChainCtx | null } | { problem: string }> {
+export async function finishRun(runId: string, status: "ok" | "failed", result: string, numbers: Record<string, number> = {}, pr: RunPr | null = null, leftOff: string | null = null): Promise<{ agentId: string; chain: ChainCtx | null; leftOffNote: string } | { problem: string }> {
   const { data, error } = await db().from("agent_runs").select("id, agent_id, claude_session, metrics").eq("id", runId).maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return { problem: "There is no run with that id in this business." };
@@ -118,7 +124,9 @@ export async function finishRun(runId: string, status: "ok" | "failed", result: 
   }).eq("id", runId).is("claude_session->>finished_at", null).select("id");
   if (e2) throw new Error(e2.message);
   if (!done?.length) return { problem: "That run already has its result." };
-  return { agentId: data.agent_id as string, chain: readChainPayload(s!.chain) };
+  // where it left off (agent desk slice 4): the session's words, saved on its own desk as data (it read its connectors), checked like a runner's note
+  const leftOffNote = leftOff ? (await saveLeftOff(data.agent_id as string, runId, leftOff, true).catch((e) => ` Where it left off not saved: ${e instanceof Error ? e.message : String(e)}.`)).trim() : "";
+  return { agentId: data.agent_id as string, chain: readChainPayload(s!.chain), leftOffNote };
 }
 
 /**

@@ -37,7 +37,7 @@ const run = async () => {
   assert.equal(numbersProp.type, "string");
   assert.equal(numbersProp.maxLength, 600);
   assert.match(numbersProp.description, /up to 12 numbers/);
-  assert.match(mcpSrc, /finishRun\(f\.runId, f\.status, f\.result, f\.numbers, pr\)/, "finish_run saves the numbers it read");
+  assert.match(mcpSrc, /finishRun\(f\.runId, f\.status, f\.result, f\.numbers, pr, f\.leftOff\)/, "finish_run saves the numbers it read");
   assert.deepEqual(TOOL_BY_NAME.create_agent.inputSchema.properties.runs_on, { type: "string", enum: ["operator", "claude"], description: (TOOL_BY_NAME.create_agent.inputSchema.properties.runs_on as { description: string }).description });
   assert.ok(OP_TOOLS.filter((t) => TRIES.includes(t.name)).every((t) => t.kind === "try" && t.min === "owner"), "a try is for owners only");
   assert.deepEqual(TOOL_BY_NAME.try_agent.inputSchema.required, ["agent", "based_on_version"], "a try names the version it was read at");

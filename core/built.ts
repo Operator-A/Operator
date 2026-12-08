@@ -125,6 +125,7 @@ export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?:
     // the desk (docs/desk.md): its notebook and where it left off, from a finished run only; withRun cleans and saves them
     ...(res.finished && res.notes ? { remember: res.notes } : {}),
     ...(res.finished && res.leftOff !== undefined ? { leftOff: res.leftOff } : {}),
+    ...(res.finished && res.howto !== undefined ? { howto: res.howto } : {}),
     outside: res.outside,
   };
 }
