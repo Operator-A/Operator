@@ -5,7 +5,7 @@ import { orgDate } from "@/core/tz";
 import { goalForm } from "@/core/goal-form";
 import { goalFormView } from "@/dashboard/goals";
 import { goalPageHref } from "@/dashboard/dept-rules";
-import { saveGoal } from "@/dashboard/goalActions";
+import { refreshGoalNumbers, saveGoal } from "@/dashboard/goalActions";
 import { GoalForm } from "@/dashboard/components/goalForm";
 
 // Edit a goal (goals from connector numbers slice 2, docs/company-mode.md) on the same form as a new one, from the goal
@@ -15,5 +15,5 @@ export default async function EditGoal({ params, searchParams }: { params: Promi
   const from = typeof sp.from === "string" ? sp.from : null;
   const [f, today] = await Promise.all([goalForm(null, id, from), orgDate(0)]);
   if (!f) notFound();
-  return <GoalForm v={goalFormView(f, today, true, goalPageHref(id))} save={saveGoal.bind(null, null, id)} from={f.fromProposal} canEdit={atLeast(me.role, "approver")} />;
+  return <GoalForm v={goalFormView(f, today, true, goalPageHref(id))} save={saveGoal.bind(null, null, id)} refresh={refreshGoalNumbers} from={f.fromProposal} canEdit={atLeast(me.role, "approver")} />;
 }

@@ -104,7 +104,9 @@ reaction). `proposeLesson` stays for a lead's or head's send-back.
   On the left, **1. What to track**: every number the department's agents read today, grouped by connector, each
   with today's value as code last saved it (`core/goal-form.ts`): own numbers from tools its agents hold (their
   live versions), with the value the tool check saved, and core measures whose connector is connected, with the
-  latest daily reading. **Show all connectors** lists the rest. On the right, **2. The goal**: the direction
+  latest daily reading, and numbers from built-in connector tools its agents hold (goals from connector numbers
+  slice 3, below). **Show all connectors** lists the rest. **Refresh numbers** at the top looks at every tool again
+  now (`refreshGoalNumbers`, approvers; at most once every two minutes per tool). On the right, **2. The goal**: the direction
   (**Stay at or above**, **Stay at or below**, **Reach by a date**; a monthly count offers **Reach by month end**
   and **Stay at or above**), the target, a date for Reach by a date, and a name filled in from the pick that the
   owner may change. Under it, where the goal would stand today, worked out by `progress` on today's value
@@ -524,3 +526,18 @@ list size measure in `core/measures.ts`, the Klaviyo connection and panel on Con
 Hand-built tools are for math, reports and gateway actions.
 
 **Checks.** `npm run check`, `npm run check:mcp`, `npm run check:goals`, `npm run build`.
+
+### Built-in connector numbers (goals from connector numbers slice 3)
+
+Built-in connector tools (Shopify, Stripe, Analytics and the rest) report numbers in code with each reply. Code calls
+each read or calculate tool an agent holds that needs no input, costs nothing and reads one connected connector, with
+its default inputs and no model, through the in-app caller (`core/tools/call.ts`), and keeps every plain finite number
+it returns (at most 12 per tool, within ±1 billion). Hosted read tools the owner turned on (Mercury's, Klaviyo's) are
+looked at the same way through `core/tools/custom.ts`. When: once a day before the goal reading (when the last look
+is over 20 hours old) and on **Refresh numbers**. Kept in `policies` under `builtin_numbers`
+(`{tools: {tool: {at, numbers: [{field, value}]}}}`, no migration); a tool no agent holds any more is dropped.
+
+Each number is a goal measure keyed like an own number (`n_` and a hash of `builtin:<connector>`, the tool and the
+field), with `builtin: true` in the goal's `metric`. Reading a goal on one checks the connector is connected and not
+paused, calls the tool again and reads the field; anything else shows Couldn't read, with why. Code: rules in
+`core/builtin-number-rules.ts`, reads in `core/builtin-numbers.ts`. Tests: `npm run check:builtin-numbers`.

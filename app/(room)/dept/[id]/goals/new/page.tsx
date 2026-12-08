@@ -5,7 +5,7 @@ import { orgDate } from "@/core/tz";
 import { goalForm } from "@/core/goal-form";
 import { goalFormView } from "@/dashboard/goals";
 import { tabHref } from "@/dashboard/dept-rules";
-import { saveGoal } from "@/dashboard/goalActions";
+import { refreshGoalNumbers, saveGoal } from "@/dashboard/goalActions";
 import { GoalForm } from "@/dashboard/components/goalForm";
 
 // A new goal for a department (goals from connector numbers slice 2, docs/company-mode.md), from the Goals tab's New
@@ -15,5 +15,5 @@ export default async function NewGoal({ params, searchParams }: { params: Promis
   const from = typeof sp.from === "string" ? sp.from : null;
   const [f, today] = await Promise.all([goalForm(id, null, from), orgDate(0)]);
   if (!f) notFound();
-  return <GoalForm v={goalFormView(f, today, false, tabHref(f.deptId, "goals"))} save={saveGoal.bind(null, f.deptId, null)} from={f.fromProposal} canEdit={atLeast(me.role, "approver")} />;
+  return <GoalForm v={goalFormView(f, today, false, tabHref(f.deptId, "goals"))} save={saveGoal.bind(null, f.deptId, null)} refresh={refreshGoalNumbers} from={f.fromProposal} canEdit={atLeast(me.role, "approver")} />;
 }

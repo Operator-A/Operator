@@ -9,6 +9,7 @@ import { orgOn } from "@/core/org-switch";
 import { orgTz } from "@/core/tz";
 import { goalsNow, listGoals } from "@/core/goals";
 import { refreshOwnNumbers } from "@/core/tools/custom";
+import { sampleBuiltinNumbers } from "@/core/builtin-numbers";
 import { todayIn } from "@/core/report-rules";
 import { READING_KIND, readingDedupe, readingDue, readingPayload, readingRows } from "@/core/goal-reading-rules";
 
@@ -28,7 +29,8 @@ export async function saveGoalReadings(now = Date.now()): Promise<{ ok: boolean;
   const goals = await listGoals();
   if (goals == null) return { ok: false, text: "The goals table isn’t there yet." };
   // the goal picker lists what code last found in each tool's reply: find it again once a day (no model)
-  await refreshOwnNumbers(now).catch(() => undefined);
+  // and in built-in connectors' tools agents hold (slice 3), when the last look is over 20 hours old
+  await Promise.all([refreshOwnNumbers(now).catch(() => undefined), sampleBuiltinNumbers(false, now).catch(() => undefined)]);
   const active = goals.filter((g) => g.state === "active");
   if (!active.length) return { ok: true, text: "No active goals, so nothing to read." };
   const day = todayIn(await orgTz(), now);

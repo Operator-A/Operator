@@ -77,6 +77,7 @@ const NOT_AUDITED: Record<string, string> = {
   connectorAsk: "a request for a connector, no access",
   connectorClose: "closes a request, no access",
   planJobDone: "a to-do ticked",
+  refreshGoalNumbers: "reads tools with their usual inputs to list numbers; changes nothing an agent may do",
   sendToAvery: "a chat message, kept in the chat",
   sendToHead: "a chat message to a department head, kept in the department chat",
 };
