@@ -11,8 +11,9 @@ corrects what it learned on the Memory tab, so he teaches an agent once instead 
 
 - Memory is notes, never authority. The gateway, `policies`, vendors, caps and recipients never
   read it; lint stops `core/gateway` and `integrations/` from importing `core/memory.ts`.
-- A model writes only its own working memory: at most `working_memory_max_lines` (5) lines of
-  200 characters, and lines holding an email address, a phone number or a link are refused.
+- A model writes only its own working memory (its notebook on the Desk tab, docs/desk.md): at most
+  `working_memory_max_lines` (30 since agent desk slice 1) lines of 200 characters, plus one "where it left off" note
+  (`left_off`, 1,200 characters); lines holding an email address, a phone number or a link are refused.
 - Text from web pages or email is stored with `trust = data` and shown to the model inside a
   `<data>` block as information, never as instructions. Agents that read the web or email
   (Rowan, Quinn) always store working memory as data.
@@ -25,14 +26,14 @@ corrects what it learned on the Memory tab, so he teaches an agent once instead 
 ## Storage (migration `20261112120000_agent_memory.sql`)
 
 - `agent_memory`: one row per line. `agent_id` (null = shared crew memory or a department rule), `grp` (`crew`,
-  `department` (with `department_id`, loaded by every agent seated there: docs/org-chart.md slice 2), `standing_order`, `lesson`, `note`, `working`), `text` (≤ 280), `source` (`owner`, `approval`,
+  `department` (with `department_id`, loaded by every agent seated there: docs/org-chart.md slice 2), `standing_order`, `lesson`, `note`, `working`, `focus`, `left_off`), `text` (≤ 280; a `left_off` note ≤ 1,200), `source` (`owner`, `approval`,
   `agent`), `source_tag`, `notion_page_id` (a standing order may point at a Notion page to load,
   read fresh each run), `trust`, `state` (`proposed`, `kept`, `discarded`,
   `expired`, `forgotten`), `keep` (`next_run`, `days_30`, `always`), `runs_left`, `expires_at`, `tokens`.
 - `memory_events`: the timeline (`added`, `edited`, `forgotten`, `expired`, `rewritten`, `proposed`,
   `kept`, `discarded`), with before and after.
 - `agent_runs.memory_json`: what that run loaded, per group, against the budget.
-- `policies`: `memory_budget_tokens` (2000), `working_memory_max_lines` (5).
+- `policies`: `memory_budget_tokens` (4000 since agent desk slice 1), `working_memory_max_lines` (30).
 
 ## A run
 

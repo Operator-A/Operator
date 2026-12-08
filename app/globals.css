@@ -8,6 +8,7 @@
   --pink: #F6B8C9; --peach: #F9CFAE;
   --red: #E5484D; --red-soft: #FDE8E8; --red-ink: #C4262B;
   --dark: #111114; --dark2: #1E1E23;
+  --blue-soft: #E4EEFB; --blue-ink: #2D5DA8; --data-soft: #FFF6E5;
   --sh: 0 8px 24px rgba(17, 17, 26, .06);
   --glowA: rgba(246, 184, 201, .75); --glowB: rgba(249, 207, 174, .8);
   color-scheme: light;
@@ -17,6 +18,7 @@
   --track: #2A2A30; --soft: #222227; --canvas: #16161A; --dots: #2E2E35;
   --acc-soft: #3A2618; --acc-ink: #F5A274; --yel-ink: #F5D35C; --yel-soft: #332D14; --mint-ink: #7FD3A8; --mint-soft: #163027;
   --red-soft: #3A1C1E; --red-ink: #FF8A8E; --dark: #050506; --dark2: #232329;
+  --blue-soft: #17243A; --blue-ink: #8DB4F0; --data-soft: #332B14;
   --sh: 0 8px 24px rgba(0, 0, 0, .35); --glowA: rgba(246, 184, 201, .28); --glowB: rgba(249, 207, 174, .25);
   color-scheme: dark;
 }
@@ -2226,6 +2228,60 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .asb-tabs { display: flex; gap: 4px; background: color-mix(in srgb, var(--card) 60%, transparent); border-radius: 999px; padding: 4px; align-self: flex-start; box-shadow: 0 8px 24px rgba(17,17,26,.06); }
 .asb-tabs button { font: inherit; border: 0; background: none; cursor: pointer; padding: 8px 16px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: var(--ink2); }
 .asb-tabs button[aria-selected="true"] { background: var(--card); font-weight: 700; color: var(--ink); }
+/* The Desk tab (docs/desk.md, agent desk slice 1), from the approved mockup */
+.dk { display: flex; flex-direction: column; gap: 14px; }
+.dk-sub { font-size: 12.5px; color: var(--ink2); }
+.dk-left { background: var(--card); border-radius: 22px; padding: 16px 18px; box-shadow: var(--sh); display: flex; gap: 16px; align-items: flex-start; }
+.dk-mark { width: 36px; height: 36px; border-radius: 12px; background: var(--acc-soft); color: var(--acc-ink); display: grid; place-items: center; flex: none; }
+.dk-left-b { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.dk-left-h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.dk-left-h b { font-size: 15px; }
+.dk-left-h span { font-size: 12.5px; color: var(--ink2); }
+.dk-left p { margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.dk-ta { font: inherit; font-size: 14px; line-height: 1.5; border: 1px solid var(--bd); border-radius: 14px; padding: 10px 12px; background: var(--card); color: var(--ink); resize: vertical; }
+.dk-row { display: flex; gap: 8px; align-items: center; }
+.dk-row .dk-sub { flex: 1; }
+.dk-btn { font: inherit; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--bd); background: var(--card); color: var(--ink); font-weight: 600; font-size: 13px; cursor: pointer; flex: none; }
+.dk-btn.dark { border: 0; background: var(--ink); color: var(--ws); }
+.dk-btn:disabled { opacity: .55; cursor: default; }
+.dk-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; align-items: start; }
+.dk-card { background: var(--card); border-radius: 20px; padding: 16px 18px; box-shadow: var(--sh); display: flex; flex-direction: column; gap: 8px; }
+.dk-card.soft { background: color-mix(in srgb, var(--card) 70%, transparent); box-shadow: none; padding: 14px 18px; }
+.dk-card h2 { margin: 0; font-size: 16px; }
+.dk-h { display: flex; align-items: baseline; gap: 10px; }
+.dk-h h2 { flex: 1; }
+.dk-line { display: flex; align-items: center; gap: 10px; font-size: 13.5px; padding: 6px 0; border-top: 1px solid var(--bd); }
+.dk-line .t { flex: 1; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.dk-line.add input { flex: 1; min-width: 0; font: inherit; font-size: 13.5px; height: 36px; border: 1px solid var(--bd); border-radius: 12px; padding: 0 10px; background: var(--card); color: var(--ink); }
+.dk-tag { font-size: 11.5px; font-weight: 700; border-radius: 99px; padding: 2px 8px; white-space: nowrap; flex: none; }
+.dk-tag.you { background: var(--ink); color: var(--ws); }
+.dk-tag.agent { background: var(--blue-soft); color: var(--blue-ink); }
+.dk-tag.outside { background: var(--data-soft); color: var(--yel-ink); }
+.dk-ghost { font: inherit; height: 32px; padding: 0 10px; border-radius: 999px; border: 0; background: none; color: var(--ink2); font-weight: 600; font-size: 12.5px; cursor: pointer; flex: none; }
+.dk-ghost.strong { color: var(--ink); }
+.dk-foot { font-size: 12.5px; color: var(--ink2); border-top: 1px solid var(--bd); padding-top: 8px; }
+.dk-link { font: inherit; border: 0; background: none; padding: 0; font-weight: 600; color: var(--acc-ink); cursor: pointer; }
+.dk-past { display: flex; gap: 10px; font-size: 13.5px; align-items: baseline; }
+.dk-past b { width: 92px; flex: none; }
+.dk-past span { flex: 1; min-width: 0; color: var(--ink2); }
+.dk-past span.bad { color: var(--red-ink); }
+.dk-past a { font-size: 12.5px; font-weight: 600; }
+@media (max-width: 760px) {
+  .asb-tabs:has(#tab-desk) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-self: stretch; }
+  .asb-tabs:has(#tab-desk) button { padding: 9px 0; font-size: 13px; }
+  .dk-left { flex-direction: column; gap: 6px; border-radius: 18px; padding: 14px; }
+  .dk-mark { display: none; }
+  .dk-left-h span { display: none; }
+  .dk-left p { font-size: 13.5px; line-height: 1.45; }
+  .dk-grid { grid-template-columns: 1fr; }
+  .dk-card { border-radius: 18px; padding: 6px 14px; box-shadow: none; }
+  .dk-card .dk-h { padding-top: 8px; }
+  .dk-card.soft { padding: 12px 14px; }
+  .dk-line { padding: 10px 0; }
+  .dk-past { font-size: 13px; }
+  .dk-past b { width: auto; }
+  .dk-btn { height: 44px; }
+}
 .asb { display: flex; flex-direction: column; gap: 12px; }
 .asb-card { background: var(--card); border-radius: 22px; padding: 16px 18px; box-shadow: 0 8px 24px rgba(17,17,26,.06); display: flex; flex-direction: column; gap: 10px; min-width: 0; scroll-margin-top: 16px; }
 .asb-card .s { font-size: 12.5px; color: var(--ink2); }

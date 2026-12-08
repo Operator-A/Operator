@@ -64,6 +64,8 @@ const NOT_AUDITED: Record<string, string> = {
   editMemoryLine: "memory keeps its own timeline with the actor",
   forgetMemoryLine: "memory keeps its own timeline with the actor",
   keepLessonLine: "memory keeps its own timeline with the actor",
+  addDeskLine: "memory keeps its own timeline with the actor (the Desk, docs/desk.md)",
+  editLeftOff: "memory keeps its own timeline with the actor (the Desk, docs/desk.md)",
   discardLessonLine: "memory keeps its own timeline with the actor",
   orgAddDeptRule: "memory keeps its own timeline with the actor",
   orgForgetDeptRule: "memory keeps its own timeline with the actor",

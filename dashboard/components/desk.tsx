@@ -1,0 +1,120 @@
+"use client";
+// An agent's Desk tab (docs/desk.md, agent desk slice 1), ported from the approved mockup: where it left off
+// (the owner may edit it), its notebook (Forget, a suggested lesson's Keep or Discard, + Add a line) and its
+// past work. Files and how-tos join in later slices. Nothing here can send, buy or change anything outside.
+import Link from "next/link";
+import { useState } from "react";
+import type { DeskView } from "@/core/desk";
+import { MAX_LEFT_OFF } from "@/core/desk-rules";
+
+type Result = { ok: boolean; text: string };
+
+export interface DeskActions {
+  forget: (memoryId: string) => Promise<Result>;
+  keep: (memoryId: string, forCrew: boolean) => Promise<Result>;
+  discard: (memoryId: string) => Promise<Result>;
+  /** The owner's own line and words for where it left off; null when the member isn't the owner. */
+  add: ((text: string) => Promise<Result>) | null;
+  leftOff: ((text: string) => Promise<Result>) | null;
+}
+
+const BOOKMARK = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" /></svg>;
+
+/** "Monday’s run", "Dec 1’s run": when the note was written, in the business's time zone. */
+function writtenWhen(at: string, tz: string, now: number): string {
+  const t = new Date(at).getTime();
+  if (!Number.isFinite(t)) return "its last run";
+  const day = (n: number) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(n));
+  if (day(t) === day(now)) return "today’s run";
+  const recent = now - t < 6 * 864e5;
+  return `${new Intl.DateTimeFormat("en-US", recent ? { weekday: "long", timeZone: tz } : { month: "short", day: "numeric", timeZone: tz }).format(new Date(t))}’s run`;
+}
+
+/** Past work's left column: "Mon 7:02" this week, else "Dec 1". */
+function pastWhen(at: string, tz: string, now: number): string {
+  const t = new Date(at);
+  if (now - t.getTime() < 6 * 864e5) {
+    const wd = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: tz }).format(t);
+    const hm = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: tz }).format(t).replace(/\s?[AP]M$/, "");
+    return `${wd} ${hm}`;
+  }
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: tz }).format(t);
+}
+
+export function Desk({ desk, name, tz, now, act, busy, run }: {
+  desk: DeskView; name: string; tz: string; now: number; act: DeskActions; busy: boolean;
+  /** Runs an action through the page's one transition and toast. */
+  run: (fn: () => Promise<Result>, key?: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [left, setLeft] = useState(desk.leftOff?.text ?? "");
+  const [adding, setAdding] = useState(false);
+  const [line, setLine] = useState("");
+  // a fresh draw from the server (after a save) closes the editors
+  const [drawn, setDrawn] = useState(desk);
+  if (drawn !== desk) { setDrawn(desk); setEditing(false); setAdding(false); setLine(""); setLeft(desk.leftOff?.text ?? ""); }
+
+  return (
+    <div className="dk" role="tabpanel" id="panel-desk" aria-labelledby="tab-desk">
+      <section className="dk-left" aria-label={`Where ${name} left off`}>
+        <span className="dk-mark">{BOOKMARK}</span>
+        <div className="dk-left-b">
+          <span className="dk-left-h"><b>Where {name} left off</b>
+            {desk.leftOff && <span>{desk.leftOff.who === "you" ? "Your words" : `Written at the end of ${writtenWhen(desk.leftOff.at, tz, now)}`} · read first on the next one</span>}</span>
+          {editing && act.leftOff ? (
+            <>
+              <textarea className="dk-ta" aria-label={`Where ${name} left off`} value={left} maxLength={MAX_LEFT_OFF} rows={4} onChange={(e) => setLeft(e.target.value)} />
+              <span className="dk-row">
+                <span className="dk-sub">{left.trim().length.toLocaleString("en-US")} of {MAX_LEFT_OFF.toLocaleString("en-US")} characters</span>
+                <button type="button" className="dk-btn" disabled={busy} onClick={() => { setEditing(false); setLeft(desk.leftOff?.text ?? ""); }}>Cancel</button>
+                <button type="button" className="dk-btn dark" disabled={busy || !left.trim()} onClick={() => run(() => act.leftOff!(left), "left")}>{busy ? "Saving…" : "Save"}</button>
+              </span>
+            </>
+          ) : desk.leftOff
+            ? <p>{desk.leftOff.text}</p>
+            : <p className="dk-sub">Nothing yet. At the end of each run {name} writes where it left off and what to do first next time.</p>}
+        </div>
+        {act.leftOff && !editing && <button type="button" className="dk-btn" onClick={() => setEditing(true)}>{desk.leftOff ? "Edit" : "Write it"}</button>}
+      </section>
+
+      <div className="dk-grid">
+        <section className="dk-card" aria-labelledby="dk-nb">
+          <span className="dk-h"><h2 id="dk-nb">Notebook</h2><span className="dk-sub">{desk.agentCount} of {desk.cap} lines</span></span>
+          {desk.lines.length === 0 && <span className="dk-line"><span className="dk-sub">Empty so far. {name} adds facts worth keeping as it works.</span></span>}
+          {desk.lines.map((l) => (
+            <span key={l.id} className="dk-line">
+              <span className="t">{l.text}</span>
+              <span className={`dk-tag ${l.proposed ? "outside" : l.who}`}>{l.tag}</span>
+              {l.proposed ? (
+                <>
+                  <button type="button" className="dk-ghost" disabled={busy} onClick={() => run(() => act.discard(l.id))}>Discard</button>
+                  <button type="button" className="dk-ghost strong" disabled={busy} onClick={() => run(() => act.keep(l.id, false))}>Keep</button>
+                </>
+              ) : (
+                <button type="button" className="dk-ghost" disabled={busy} aria-label={`Forget: ${l.text}`} onClick={() => run(() => act.forget(l.id))}>Forget</button>
+              )}
+            </span>
+          ))}
+          {adding && act.add && (
+            <span className="dk-line add">
+              <input aria-label="A line for the notebook" value={line} maxLength={280} autoFocus onChange={(e) => setLine(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && line.trim()) run(() => act.add!(line), "add"); }} />
+              <button type="button" className="dk-btn" disabled={busy} onClick={() => { setAdding(false); setLine(""); }}>Cancel</button>
+              <button type="button" className="dk-btn dark" disabled={busy || !line.trim()} onClick={() => run(() => act.add!(line), "add")}>Add</button>
+            </span>
+          )}
+          <span className="dk-foot">{name} writes these as it works. Lines from the web or email stay marked as data.
+            {act.add && !adding && <> <button type="button" className="dk-link" onClick={() => setAdding(true)}>+ Add a line</button></>}</span>
+        </section>
+
+        <section className="dk-card soft" aria-labelledby="dk-pw">
+          <h2 id="dk-pw">Past work</h2>
+          {desk.past.length === 0 && <span className="dk-sub">No finished runs yet.</span>}
+          {desk.past.map((r) => (
+            <span key={r.id} className="dk-past"><b>{pastWhen(r.at, tz, now)}</b><span className={r.status === "failed" ? "bad" : undefined}>{r.line}</span><Link href={`/runs/${r.id}`}>Open</Link></span>
+          ))}
+        </section>
+      </div>
+      <span className="dk-sub">Nothing on {name}’s desk can send, buy or change your store. Actions still go through Can do and your approval cards.</span>
+    </div>
+  );
+}

@@ -11,7 +11,7 @@ import { after } from "next/server";
 import { jobOf, loadCrew } from "@/agents/registry";
 import { db } from "@/core/db";
 import { withRun } from "@/core/runs";
-import { discardLesson, editMemory, forgetMemory, keepLesson } from "@/core/memory";
+import { discardLesson, editMemory, forgetMemory, keepLesson, setLeftOff, teach } from "@/core/memory";
 import { saveReaction } from "@/core/reactions";
 import { applyApproved, cancelScheduled, decide, decideWithTrust, loadCaps, retry } from "@/core/gateway";
 import { acceptOffer, declineOffer, demote, levelOf, setLevel } from "@/core/trust";
@@ -604,6 +604,35 @@ export async function discardLessonLine(memoryId: string): Promise<ActionResult>
   const { me, no } = await asRole("approver"); if (no) return no;
   if (!UUID.test(memoryId)) return { ok: false, text: "Unknown lesson." };
   try { await withActor(me.email, () => discardLesson(memoryId)); revalidatePath("/", "layout"); return { ok: true, text: "Discarded. The timeline keeps a record of it." }; } catch (e) { return fail(e); }
+}
+
+// ---- The Desk (docs/desk.md, agent desk slice 1): the owner's own lines in an agent's notebook and their words for
+// where it left off. Owner only: they are notes the agent reads every run, never rules or caps.
+
+/** Adds the owner's own line to an agent's notebook, kept until they forget it. */
+export async function addDeskLine(agentId: string, text: string): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (!/^[a-z0-9_]{1,60}$/.test(agentId)) return { ok: false, text: "That agent isn’t here." };
+  try {
+    const { data: agent } = await db().from("agents").select("id").eq("id", agentId).maybeSingle();
+    if (!agent) return { ok: false, text: "That agent isn’t here." };
+    await withActor(me.email, () => teach({ agentId, text: String(text ?? ""), keepAs: "note", forget: "always" }));
+    revalidatePath(`/agents/${agentId}`);
+    return { ok: true, text: "Added. It reads it from the next run." };
+  } catch (e) { return fail(e); }
+}
+
+/** The owner's own words for where an agent left off; its next run reads them first. */
+export async function editLeftOff(agentId: string, text: string): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (!/^[a-z0-9_]{1,60}$/.test(agentId)) return { ok: false, text: "That agent isn’t here." };
+  try {
+    const { data: agent } = await db().from("agents").select("id").eq("id", agentId).maybeSingle();
+    if (!agent) return { ok: false, text: "That agent isn’t here." };
+    await withActor(me.email, () => setLeftOff(agentId, String(text ?? "")));
+    revalidatePath(`/agents/${agentId}`);
+    return { ok: true, text: "Saved. Its next run starts from your words." };
+  } catch (e) { return fail(e); }
 }
 
 // ---- Chains (chains slice 1, card 430): one chain saved from where it lives (a department's Chains tab, Settings >

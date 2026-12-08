@@ -75,7 +75,7 @@ export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?:
   // shared brain, slice 4b: what has worked for the action types it holds (cloud edition), never stops the run
   const holds = r.spec.tools.map((id) => TOOLS[id]).filter((t) => t?.kind === "action" && t.becomes).map((t) => t!.becomes!);
   const worked = holds.length ? await workedFor(holds).catch(() => null) : null;
-  const res = await runExplore(r.spec, { agentId, runId: opts.runId, memoryBlock: opts.memory?.block ?? "", playbook: { version: r.playbook.version, steps: r.playbook.steps }, deliver: true, handoff: h, worked });
+  const res = await runExplore(r.spec, { agentId, runId: opts.runId, memoryBlock: opts.memory?.block ?? "", playbook: { version: r.playbook.version, steps: r.playbook.steps }, deliver: true, handoff: h, worked, desk: !!opts.memory });
   let note = "";
   try { note = ` ${await afterRun(agentId, opts.runId ?? null, res)}`; } catch (e) { note = ` (Playbook not updated: ${e instanceof Error ? e.message : String(e)})`; }
   return {
@@ -83,5 +83,9 @@ export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?:
     tokensIn: res.tokensIn, tokensOut: res.tokensOut, costUsd: res.costUsd, metrics: res.metrics,
     // the model read the memory block, so next-run notes count down
     readMemory: !!opts.memory && res.finished,
+    // the desk (docs/desk.md): its notebook and where it left off, from a finished run only; withRun cleans and saves them
+    ...(res.finished && res.notes ? { remember: res.notes } : {}),
+    ...(res.finished && res.leftOff !== undefined ? { leftOff: res.leftOff } : {}),
+    outside: res.outside,
   };
 }

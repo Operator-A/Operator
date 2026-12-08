@@ -12,7 +12,7 @@ import { emailOwner, hasEmail } from "@/integrations/email";
 import { planBlock, runEnded } from "@/core/extensions";
 import { billingNow } from "@/integrations/anthropic";
 import type { Billing } from "@/core/cost-rules";
-import { afterLoad, loadMemory, loadSummary, saveWorking, type MemoryLoad } from "@/core/memory";
+import { afterLoad, loadMemory, loadSummary, saveLeftOff, saveWorking, type MemoryLoad } from "@/core/memory";
 
 /** Vercel Cron sends `Authorization: Bearer $CRON_SECRET`; manual runs use the same header. */
 export const cronAuthorized = (req: Request) => !!env.cronSecret && req.headers.get("authorization") === `Bearer ${env.cronSecret}`;
@@ -31,6 +31,10 @@ export interface RunResult {
    * withRun caps and cleans them (core/memory.ts saveWorking); [] clears working memory.
    */
   remember?: string[];
+  /** Where it left off, for its next run (agent desk slice 1); withRun cleans and saves it beside `remember`. */
+  leftOff?: string;
+  /** The run read something written outside the business (web, email, another company's server, another agent): its notes say so. */
+  outside?: boolean;
   /** For an agent that keeps no working memory: the model read its memory, so next-run notes count down. */
   readMemory?: boolean;
   /** Numbers computed in code (core/flow.ts METRICS), for chain checks and hand-offs. */
@@ -133,7 +137,8 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
     if (memory && res.status === "ok" && (res.remember !== undefined || res.readMemory)) {
       try {
         await afterLoad(memory, run.id);
-        if (res.remember !== undefined) memoryNote += await saveWorking(agentId, run.id, res.remember);
+        if (res.remember !== undefined) memoryNote += await saveWorking(agentId, run.id, res.remember, res.outside ?? true);
+        if (res.leftOff !== undefined) memoryNote += await saveLeftOff(agentId, run.id, res.leftOff, res.outside ?? true);
       } catch (e) { memoryNote += ` Memory not updated: ${(e instanceof Error ? e.message : String(e)).slice(0, 100)}.`; }
     }
     await finish({

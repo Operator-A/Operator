@@ -195,6 +195,11 @@ only customer emails any action causes are Shopify's own shipping and refund con
   `handbook_draft` stages a draft (never of Products, and a department page only for its own seat) and never keeps one. It guides voice, audience and how the business works, is never a
   source of product facts (the card says so), and a policy in it never changes a cap or what an agent may do; the gateway
   and integrations never read it (lint).
+- Desk (`docs/desk.md`): each agent's notes, how-tos and files stay between runs, in its org, read and written only through
+  `core/desk.ts` and `core/memory.ts`. A model writes only to its own desk, within caps in code (`core/desk-rules.ts`); lines
+  and files from the web, email or a custom tool stay marked as data; the gateway and integrations never read the desk (lint),
+  and nothing on a desk chooses a recipient, URL, product or category. A long run continues across jobs through `withRun`,
+  inside its own step, cost and time caps and the agent's daily budget.
 - Every run goes through `withRun` so it is logged in `agent_runs` and respects
   `agents.enabled` and `agents.daily_budget_usd`.
 - Tenancy: every table has `org_id` (an org is a business; none is special, and work that names no business is refused). Every query

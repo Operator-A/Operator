@@ -4,15 +4,17 @@
 import type { Level } from "@/core/trust-rules";
 
 /** The parts of "How it works", each with its own Change that opens in place. One is open at a time. */
-export const AGENT_PARTS = ["job", "when", "reads", "can", "saves", "runs", "learned", "where"] as const;
+export const AGENT_PARTS = ["job", "when", "reads", "can", "saves", "runs", "where"] as const;
 export type AgentPart = (typeof AGENT_PARTS)[number];
-/** The agent page's tab named in the address (?tab=score, scoreboard slice 1), else How it works. */
-export type AgentTab = "how" | "score";
-export const readTab = (raw: unknown): AgentTab => (raw === "score" ? "score" : "how");
+/** The agent page's tabs in order (Desk: agent desk slice 1, between How it works and Scoreboard). */
+export const AGENT_TABS = ["how", "desk", "score"] as const;
+/** The agent page's tab named in the address (?tab=desk, ?tab=score), else How it works. */
+export type AgentTab = (typeof AGENT_TABS)[number];
+export const readTab = (raw: unknown): AgentTab => (raw === "score" || raw === "desk" ? raw : "how");
 /** The address for a tab, keeping any other query (a part to change, a filled-in schedule) and the hash. */
 export function tabSearch(search: string, tab: AgentTab): string {
   const q = new URLSearchParams(search);
-  if (tab === "score") q.set("tab", "score"); else q.delete("tab");
+  if (tab !== "how") q.set("tab", tab); else q.delete("tab");
   const s = q.toString();
   return s ? `?${s}` : "";
 }
@@ -31,6 +33,8 @@ export function agentHref(agentId: string, part: AgentPart | null = null, fill: 
 }
 /** An agent's Scoreboard tab, where a Scoreboard card's row opens (scoreboard slice 2). */
 export const scoreHref = (agentId: string): string => `/agents/${encodeURIComponent(agentId)}?tab=score`;
+/** An agent's Desk tab (agent desk slice 1). */
+export const deskHref = (agentId: string): string => `/agents/${encodeURIComponent(agentId)}?tab=desk`;
 /** Where a new agent's page opens once it is made ("{id}" for its id), from a department or Company. */
 export const MADE_AGENT_HREF = "/agents/{id}";
 
