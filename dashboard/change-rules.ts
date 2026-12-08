@@ -50,6 +50,8 @@ export interface ChangeCardView {
   /** The outcome line once decided. */
   done: string | null;
   at: string;
+  /** A new goal or a change to one: the goal form, filled in from the card (goals from connector numbers slice 2), in place of Approve. */
+  formHref?: string | null;
 }
 
 /** What the agent is now, for the Now side of each line. */

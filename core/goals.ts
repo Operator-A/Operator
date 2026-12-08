@@ -7,7 +7,7 @@ import { orgDate, orgTz } from "@/core/tz";
 import { localDate } from "@/core/time";
 import { db } from "@/core/db";
 
-import { MAX_GOALS_PER_DEPT, measureOf, planGoal, progress, STATUS_WORDS, type GoalInput, type GoalRow, type GoalState, type Progress } from "@/core/goal-rules";
+import { MAX_GOALS_PER_DEPT, goalShape, measureOf, planGoal, progress, readShape, STATUS_WORDS, type GoalInput, type GoalRow, type GoalState, type MeasureShape, type Progress } from "@/core/goal-rules";
 import { ownMeasures, readMeasures, type Detail } from "@/core/measures";
 import { isNumberKey, keptDefs, metricOf, readMetric, type GoalMetric } from "@/core/goal-number-rules";
 import type { MeasureDef } from "@/core/goal-rules";
@@ -25,6 +25,8 @@ const toGoal = (r: Record<string, unknown>): Goal => ({
   ...(r as unknown as Goal),
   target: r.target == null ? null : Number(r.target), start_value: r.start_value == null ? null : Number(r.start_value),
   metric: readMetric(r.metric),
+  // the direction picked on the goal form (goals from connector numbers slice 2), kept in the same column
+  shape: readShape(r.metric),
 });
 export const GOALS_MISSING = "The goals table isn’t in Supabase yet: apply the migration 20261121090000_goals.sql.";
 
@@ -64,23 +66,34 @@ export async function ownMeasureDefs(): Promise<MeasureDef[]> {
 }
 
 /** Where a total measure stands now, so pace counts from the day the goal was set. Null when it can't be read. */
-async function startOf(measure: string | null, own: Awaited<ReturnType<typeof ownMeasures>>): Promise<number | null> {
+async function startOf(measure: string | null, shape: MeasureShape | null, own: Awaited<ReturnType<typeof ownMeasures>>): Promise<number | null> {
   const m = measureOf(measure, own.defs);
-  if (!m?.available || m.shape !== "total") return null;
+  if (!m?.available || goalShape({ shape }, m) !== "total") return null;
   const r = (await readMeasures([m.key], new Date(), own))[m.key]?.reading;
   return r && "value" in r ? r.value : null;
 }
 
-/** What a goal on an own number keeps about it; null for core measures and when the metric column isn't there yet. */
-function metricFor(measure: string | null, own: Awaited<ReturnType<typeof ownMeasures>>): GoalMetric | null {
-  if (!measure || !isNumberKey(measure)) return null;
-  const s = own.sources.find((x) => x.key === measure);
-  return s ? metricOf(s) : null;
+/** What goals.metric holds: an own number's source and the goal's direction, or only a direction for a core measure. */
+type SavedMetric = GoalMetric | { shape: MeasureShape };
+
+/**
+ * What a goal keeps in goals.metric: for an own number, its source (from the list now, else what the goal kept) and the
+ * direction picked; for a core measure, the direction only when it isn't the measure's usual one; else null.
+ */
+function metricFor(measure: string | null, shape: MeasureShape | null, own: Awaited<ReturnType<typeof ownMeasures>>, kept: GoalMetric | null = null): SavedMetric | null {
+  if (!measure) return null;
+  if (isNumberKey(measure)) {
+    const s = own.sources.find((x) => x.key === measure);
+    const base = s ? metricOf(s) : kept;
+    return base ? { ...base, shape: shape && shape !== "month" ? shape : base.shape } : null;
+  }
+  const m = measureOf(measure, own.defs);
+  return m && shape && shape !== m.shape ? { shape } : null;
 }
 
-/** Writes a goal, with `metric` when there is one; if the column isn't there yet, without it. */
-async function writeGoal<T>(row: Record<string, unknown>, metric: GoalMetric | null, run: (row: Record<string, unknown>) => PromiseLike<{ data: T; error: { message: string } | null }>) {
-  const first = await run(metric ? { ...row, metric } : row);
+/** Writes a goal with its metric (null clears it); if the column isn't there yet, without it. */
+async function writeGoal<T>(row: Record<string, unknown>, metric: SavedMetric | null, run: (row: Record<string, unknown>) => PromiseLike<{ data: T; error: { message: string } | null }>) {
+  const first = await run({ ...row, metric });
   if (!noMetric(first.error)) return first;
   return run(Object.fromEntries(Object.entries(row).filter(([k]) => k !== "metric")));
 }
@@ -96,13 +109,13 @@ export async function createGoal(deptId: string, input: GoalInput): Promise<stri
   if (open.length >= MAX_GOALS_PER_DEPT) throw new Error(`A department holds ${MAX_GOALS_PER_DEPT} goals at most. Mark one done or remove it first.`);
   const p = got.plan;
   const { data, error } = await writeGoal({
-    department_id: deptId, title: p.title, measure: p.measure, target: p.target, due_on: p.dueOn, start_value: await startOf(p.measure, own),
-  }, metricFor(p.measure, own), (row) => db().from("goals").insert(row).select("id").single());
+    department_id: deptId, title: p.title, measure: p.measure, target: p.target, due_on: p.dueOn, start_value: await startOf(p.measure, p.shape, own),
+  }, metricFor(p.measure, p.shape, own), (row) => db().from("goals").insert(row).select("id").single());
   if (error || !data) throw new Error(error && /goals/.test(error.message) ? GOALS_MISSING : error?.message ?? "The goal wasn’t saved.");
   return (data as { id: string }).id;
 }
 
-/** Changes the words, measure, target or date. A new measure starts its pace again from today. */
+/** Changes the words, measure, direction, target or date. A new measure or direction starts its pace again from today. */
 export async function editGoal(id: string, input: GoalInput): Promise<void> {
   const g = await getGoal(id);
   if (!g || g.state === "dropped") throw new Error("That goal isn’t there any more.");
@@ -110,11 +123,12 @@ export async function editGoal(id: string, input: GoalInput): Promise<void> {
   const got = planGoal(input, (await orgDate(0)), own.defs);
   if ("error" in got) throw new Error(got.error);
   const p = got.plan;
-  const fresh = p.measure !== g.measure;
-  const metric = fresh ? metricFor(p.measure, own) : null;
+  const m = measureOf(g.measure, own.defs);
+  const fresh = p.measure !== g.measure || (!!m && p.shape != null && p.shape !== goalShape(g, m));
+  const metric = metricFor(p.measure, p.shape, own, p.measure === g.measure ? g.metric ?? null : null);
   const { error } = await writeGoal({
     title: p.title, measure: p.measure, target: p.target, due_on: p.dueOn, updated_at: new Date().toISOString(),
-    ...(fresh ? { start_value: await startOf(p.measure, own), paced_from: new Date().toISOString(), ...(metric ? {} : { metric: null }) } : {}),
+    ...(fresh ? { start_value: await startOf(p.measure, p.shape, own), paced_from: new Date().toISOString() } : {}),
   }, metric, (row) => db().from("goals").update(row).eq("id", id));
   if (error) throw new Error(error.message);
 }

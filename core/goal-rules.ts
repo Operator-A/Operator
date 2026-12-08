@@ -15,8 +15,18 @@ export type MeasureKey = CoreMeasureKey | (string & {});
  * total: a count that grows, to reach by a date (pace from where it stood when the goal was set).
  * month: starts again each Chicago month, to reach by the month's end (the goal has no date).
  * floor: a level to stay at or above (a date is optional).
+ * ceiling: a level to stay at or below, like open orders (goals from connector numbers slice 2; a date is optional).
+ * A measure has a usual shape; the owner may pick another one it allows on the goal form (`shapesFor`).
  */
-export type MeasureShape = "total" | "month" | "floor";
+export type MeasureShape = "total" | "month" | "floor" | "ceiling";
+export const SHAPES: readonly MeasureShape[] = ["total", "month", "floor", "ceiling"];
+/** The directions a goal on this measure may take: a monthly count reaches by the month's end or stays above a level. */
+export const shapesFor = (m: Pick<MeasureDef, "shape">): MeasureShape[] => (m.shape === "month" ? ["month", "floor"] : ["floor", "ceiling", "total"]);
+/** The direction a goal saved (in goals.metric), or null for its measure's usual one. */
+export function readShape(raw: unknown): MeasureShape | null {
+  const s = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>).shape : null;
+  return typeof s === "string" && (SHAPES as readonly string[]).includes(s) ? (s as MeasureShape) : null;
+}
 export type Unit = "count" | "usd" | "days" | "months";
 
 export interface MeasureDef {
@@ -58,8 +68,9 @@ const MAX_TARGET = 1e9;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export type GoalState = "active" | "paused" | "done" | "dropped";
-export interface GoalInput { title?: unknown; measure?: unknown; target?: unknown; dueOn?: unknown }
-export interface GoalPlan { title: string; measure: MeasureKey | null; target: number | null; dueOn: string | null }
+export interface GoalInput { title?: unknown; measure?: unknown; target?: unknown; dueOn?: unknown; shape?: unknown }
+/** `shape` is the goal's direction, null when it has no measure (or one code can't count yet). */
+export interface GoalPlan { title: string; measure: MeasureKey | null; target: number | null; dueOn: string | null; shape: MeasureShape | null }
 
 /** Whole days from one "YYYY-MM-DD" to another. */
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5);
@@ -85,16 +96,20 @@ export function planGoal(input: GoalInput, today: string, extra: readonly Measur
     if (daysBetween(today, due) < 1) return { error: "The due date has to be after today." };
     if (daysBetween(today, due) > 3 * 366) return { error: "Pick a due date within 3 years." };
   }
-  if (!m || !m.available) return { plan: { title, measure: m?.key ?? null, target: null, dueOn: due } };
+  if (!m || !m.available) return { plan: { title, measure: m?.key ?? null, target: null, dueOn: due, shape: null } };
+  const rawShape = input.shape == null || input.shape === "" ? null : String(input.shape);
+  if (rawShape != null && !(shapesFor(m) as string[]).includes(rawShape)) return { error: `Pick how “${m.label}” should go from the list.` };
+  const shape = (rawShape as MeasureShape | null) ?? m.shape;
 
   const target = typeof input.target === "number" ? input.target : Number(String(input.target ?? "").replace(/[$,\s]/g, ""));
-  if (!Number.isFinite(target) || target <= 0) return { error: `Give a target above zero for “${m.label}”.` };
+  // staying at or below zero is a real goal (no open orders); every other direction needs something above zero
+  if (!Number.isFinite(target) || target < 0 || (target === 0 && shape !== "ceiling")) return { error: `Give a target above zero for “${m.label}”.` };
   if (target > MAX_TARGET) return { error: "That target is too big." };
   if ((m.unit === "count" || m.unit === "days") && !Number.isInteger(target)) return { error: `${m.label} is a whole number.` };
   const t = m.unit === "usd" ? Math.round(target * 100) / 100 : m.unit === "months" ? Math.round(target * 10) / 10 : target;
-  if (m.shape === "total" && due == null) return { error: `“${m.label}” needs a date to reach it by.` };
-  // a monthly measure resets each month, so a date means nothing
-  return { plan: { title, measure: m.key, target: t, dueOn: m.shape === "month" ? null : due } };
+  if (shape === "total" && due == null) return { error: `“${m.label}” needs a date to reach it by.` };
+  // a monthly goal resets each month, so a date means nothing
+  return { plan: { title, measure: m.key, target: t, dueOn: shape === "month" ? null : due, shape } };
 }
 
 /** What code read for a measure. `unbounded` is for runway when nothing is burning. */
@@ -105,6 +120,8 @@ export interface GoalRow {
   state: GoalState;
   /** When pace starts: the day the goal was set, or the day its measure last changed. */
   paced_from: string;
+  /** The direction picked on the goal form; none for the measure's usual one. */
+  shape?: MeasureShape | null;
 }
 export type GoalStatus = "on_track" | "behind" | "reached" | "missed" | "no_measure" | "unreadable" | "paused" | "done";
 export interface Progress {
@@ -136,6 +153,9 @@ const monthDays = (today: string) => { const [y, m] = today.split("-").map(Numbe
  * Where a goal stands, from what code read. `today` is the Chicago date. Everything here is plain
  * arithmetic on the reading, the target and the dates.
  */
+/** The direction a goal goes: the one picked on the form when its measure allows it, else the measure's usual one. */
+export const goalShape = (g: Pick<GoalRow, "shape">, m: Pick<MeasureDef, "shape">): MeasureShape => (g.shape && shapesFor(m).includes(g.shape) ? g.shape : m.shape);
+
 export function progress(g: GoalRow, reading: Reading | null, today: string, extra: readonly MeasureDef[] = [], tz = DEFAULT_TZ): Progress {
   const m = measureOf(g.measure, extra);
   const blank = (status: GoalStatus, line: string): Progress => ({ status, value: null, pct: null, line, pace: null });
@@ -144,15 +164,23 @@ export function progress(g: GoalRow, reading: Reading | null, today: string, ext
   if ("error" in reading) return { ...blank(g.state === "paused" ? "paused" : g.state === "done" ? "done" : "unreadable", `Couldn't count it: ${reading.error}`) };
   const v = reading.value, t = g.target, u = m.unit;
   const held = (s: GoalStatus): GoalStatus => (g.state === "paused" ? "paused" : g.state === "done" ? "done" : s);
+  const shape = goalShape(g, m);
 
-  if (m.shape === "floor") {
+  if (shape === "ceiling") {
+    if (reading.unbounded) return { status: held("behind"), value: null, pct: 0, line: `No limit to read (needs at most ${fmt(t, u)})`, pace: null };
+    const ok = v <= t;
+    const pace = !ok ? `${fmt(Math.round((v - t) * 100) / 100, u)} over the line.` : null;
+    return { status: held(ok ? "on_track" : "behind"), value: v, pct: ok ? 100 : Math.max(0, Math.min(100, (t / v) * 100)), line: `${fmt(v, u)}, at most ${fmt(t, u)}`, pace };
+  }
+
+  if (shape === "floor") {
     if (reading.unbounded) return { status: held("on_track"), value: null, pct: 100, line: `No net burn, so no runway limit (needs at least ${fmt(t, u)})`, pace: null };
     const ok = v >= t;
     const pace = !ok ? `${fmt(Math.round((t - v) * 100) / 100, u)} under the line.` : null;
     return { status: held(ok ? "on_track" : "behind"), value: v, pct: Math.max(0, Math.min(100, (v / t) * 100)), line: `${fmt(v, u)}, at least ${fmt(t, u)}`, pace };
   }
 
-  if (m.shape === "month") {
+  if (shape === "month") {
     const days = monthDays(today), day = Number(today.slice(8));
     // days already over: on the 1st nothing is expected yet
     const expected = (t * (day - 1)) / days;

@@ -18,6 +18,8 @@ const AUDITED = [
   "saveSpec", "saveSummary", "setAgentNumber", "graduateAgent", "skipTraining", "sendBackToTraining", "rehireAgent", "keepAgent", "setRowUse", "setAgentToolUse", "goBack", "setBuiltBudget", "goLive", "approvePlaybookNow", "saveChain", "deleteChain", "discardChainDraft", "rollBackFlow",
   // Connections
   "mcpDisconnect", "mcpSaveKey", "claudeSaveKey", "claudeRemoveKey", "claudeSetVia", "modelSaveKey", "modelRemoveKey", "hookSaveSecret", "hookRemove", "vaultReseal", "klaviyoPickList", "ga4PickProperty", "githubSetRepo", "setCodeWork", "metaSetTarget", "metaSetAccount", "customAdd", "customScopes", "customKey", "customToolOn", "customToolOff", "hostedToolUse", "customNumbers", "customPause", "customRemove",
+  // goals steer what the agents plan around (goals from connector numbers slice 2)
+  "saveGoal", "setGoal",
   // people and roles
   "peopleAdd", "peopleSetRole", "peopleRemove",
   // the business's own words, which every agent is told

@@ -9,6 +9,7 @@ import { when } from "@/dashboard/format";
 import { getProposal, proposalChecks, toolLabel, type Proposal } from "@/core/proposals";
 import { BRAINS, HIRE_STEPS, KIND_WORDS, changeWhat, changesSpec } from "@/core/proposal-rules";
 import { changeRows } from "@/dashboard/change-rules";
+import { editGoalHref, goalPageHref, newGoalHref } from "@/dashboard/dept-rules";
 import { agentNames, agentsIn, deptSpent, loadOrg, monthSpendByAgent } from "@/core/org";
 import { billing, hireCost } from "@/dashboard/cost";
 import { draftView } from "@/dashboard/department";
@@ -48,9 +49,9 @@ function yesDoes(p: Proposal["payload"]): { label: string; does: string } {
     case "new_tool": return { label: "Find a tool for it", does: "Opens Find a tool, where you pick how: a connection you already have, a server you add by its address, or an ask for a built-in connector. Nothing is granted to anyone until you do it in an agent’s sheet." };
     case "department": return { label: `Create ${p.draft.name}`, does: `Adds the ${p.draft.name} department with its head seat, creates ${[p.draft.head, ...p.draft.agents].filter(Boolean).map((x) => x!.name).join(" and ") || "no agents"} off duty with only the read tools shown, sets ${p.draft.goals.length} goal${p.draft.goals.length === 1 ? "" : "s"}, and logs a connection request for any source still missing. Nothing turns on.` };
     case "goal": return p.change === "new"
-      ? { label: "Set this goal", does: "Adds the goal to its department, as if you set it on Goals. Code counts its measure; its head plans around it from the next run." }
+      ? { label: "Set this goal", does: "Opens the goal form filled in from this proposal. You pick the number, direction and target there; saving it sets the goal and closes this proposal." }
       : p.change === "change"
-        ? { label: "Change this goal", does: "Saves the change. A new measure starts its pace again from today." }
+        ? { label: "Change this goal", does: "Opens the goal form filled in from this proposal. Saving it changes the goal and closes this proposal; a new number or direction starts its pace again from today." }
         : { label: GOAL_STATE_DOES[p.change].label, does: GOAL_STATE_DOES[p.change].does };
     case "change_agent": return { label: `Change ${p.agent}`, does: changesSpec(p)
       ? `Saves a draft version of ${p.agent} with ${changeWhat(p).filter((w) => w !== "when it runs" && w !== "daily budget").join(", ")} changed${p.when || p.budget != null ? `, and sets its ${[p.when ? "schedule" : "", p.budget != null ? "budget" : ""].filter(Boolean).join(" and ")} now` : ""}. The draft runs only after a clean try and Go live.`
@@ -80,6 +81,9 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
   const fromName = pr.from_agent ? names[pr.from_agent] ?? pr.from_agent : pr.source === "claude" ? "Claude" : "You";
   const yes = yesDoes(p);
   const blocked = checks.some((c) => !c.ok);
+  // a new goal or a change is set on the goal form (goals from connector numbers slice 2)
+  const gdept = p.kind === "goal" ? p.deptId ?? pr.department_id : null;
+  const formHref = p.kind === "goal" && pr.state === "pending" ? (p.change === "new" && gdept ? newGoalHref(gdept, pr.id) : p.change === "change" && p.goalId ? editGoalHref(p.goalId, pr.id) : null) : null;
 
   const detail: [string, React.ReactNode][] =
     p.kind === "hire" ? [
@@ -140,8 +144,8 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
                 </span>
               )}
               <div className="row wrap" style={{ gap: 8 }}>
-                <ActionButton className="btn primary" disabled={blocked} title={blocked ? "A check below failed. Change it first, or say not now." : undefined} action={proposalAccept.bind(null, pr.id)} follow={p.kind === "new_tool"}
-                  confirm={{ title: `${yes.label}?`, body: yes.does, confirmLabel: yes.label, kind: "primary" }}>{yes.label}</ActionButton>
+                {formHref ? <Link className="btn primary" href={formHref}>Open in the goal form</Link> : <ActionButton className="btn primary" disabled={blocked} title={blocked ? "A check below failed. Change it first, or say not now." : undefined} action={proposalAccept.bind(null, pr.id)} follow={p.kind === "new_tool"}
+                  confirm={{ title: `${yes.label}?`, body: yes.does, confirmLabel: yes.label, kind: "primary" }}>{yes.label}</ActionButton>}
                 {p.kind === "hire" && pr.department_id && <Link className="btn outline" href={`/dept/${pr.department_id}`}>Change it in the chat</Link>}
                 <NotNowButton decline={proposalDecline.bind(null, pr.id)} headName={pr.from_agent ? fromName : null} />
               </div>
@@ -157,7 +161,8 @@ export default async function ProposalPage({ params }: { params: Promise<{ id: s
               <span style={{ fontSize: 13.5, lineHeight: 1.55 }}>{pr.outcome ?? pr.state}</span>
               {pr.kind === "new_tool" && pr.state === "accepted" && <Link href={`/connections/find?for=${pr.id}`}>Find a tool for it ›</Link>}
               {pr.result_ref && pr.kind === "department" && <Link href="/?tab=departments&view=chart">See it on the org chart ›</Link>}
-              {pr.result_ref && pr.kind !== "new_tool" && pr.kind !== "department" && <Link href={`/agents/${pr.result_ref}`}>Open {names[pr.result_ref] ?? "the agent"} ›</Link>}
+              {pr.result_ref && pr.kind === "goal" && <Link href={goalPageHref(pr.result_ref)}>Open the goal ›</Link>}
+              {pr.result_ref && pr.kind !== "new_tool" && pr.kind !== "department" && pr.kind !== "goal" && <Link href={`/agents/${pr.result_ref}`}>Open {names[pr.result_ref] ?? "the agent"} ›</Link>}
             </>
           )}
         </div>

@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { deleteChain, discardChainDraft, previewChain, realRun, rehireAgent, runChainNow, saveChain, writeReportNow } from "@/dashboard/actions";
 import { getApprovals, getChainOks, getChains, getCounts, getOrgSwitch, getRoster, getTz, requireSession, rulesFor, type ApprovalItem, type ApprovalsView } from "@/dashboard/data";
 import { ChainsBoard } from "@/dashboard/components/chains";
-import { DEPT_TABS, TAB_LABEL, askHref, asksOpen, deptAgentIds, exportHref, deptHue, deptTab, goalHref, headAgentId, hireHref, needsByDept, settingsHref, tabHref, type DeptTab } from "@/dashboard/dept-rules";
+import { DEPT_TABS, TAB_LABEL, askHref, asksOpen, deptAgentIds, exportHref, deptHue, deptTab, goalPageHref, headAgentId, newGoalHref, hireHref, needsByDept, settingsHref, tabHref, type DeptTab } from "@/dashboard/dept-rules";
 import { oldExport } from "@/dashboard/dept-settings-rules";
 import { fillSeatHref, readSeat } from "@/core/pack-market-view";
 import { Suspense, cache } from "react";
@@ -37,6 +37,7 @@ import { NEW_AGENT } from "@/dashboard/new-agent-rules";
 import { PackBanner } from "@/dashboard/components/packBanner";
 import { seatFits } from "@/core/pack-install-rules";
 import { GoalTiles } from "@/dashboard/components/goalTiles";
+import { MAX_GOALS_PER_DEPT } from "@/core/goal-rules";
 import { approvalsHistoryHref } from "@/dashboard/company-rules";
 import { RetiredList } from "@/dashboard/components/agentLife";
 import { retiredIn } from "@/core/lifecycle";
@@ -291,7 +292,7 @@ async function GoalChartOf({ id, chart, tz, now }: { id: string; chart: NonNulla
   const line = goalLine(readings, g.target, today, 30);
   const fmt = (v: number) => (Math.abs(v) >= 1000 ? Math.round(v).toLocaleString("en-US") : String(Math.round(v * 100) / 100));
   return (
-    <GoalChart title={g.title} href={goalHref(id, g.id)} line={line} fmt={line.points.map((p) => ({ day: md(`${p.day}T12:00:00Z`, "UTC"), value: fmt(p.value) }))}
+    <GoalChart title={g.title} href={goalPageHref(g.id)} line={line} fmt={line.points.map((p) => ({ day: md(`${p.day}T12:00:00Z`, "UTC"), value: fmt(p.value) }))}
       targetWord={line.target != null ? `Target ${fmt(line.target)}` : null}
       note={line.points.length >= 2 ? `${line.points.length} readings in the last 30 days, one saved each morning and measured in code.${line.points.length < 30 ? " Days with no reading are skipped." : ""}`
         : line.points.length === 1 ? "One reading so far. The line draws from the second day, as one reading is saved each morning."
@@ -364,18 +365,19 @@ async function Chains({ id, name, roster, tz, owner, chain, startWith }: P) {
 }
 
 /** The numbers the department is held to, measured in code, each with its head's latest line. */
-async function Goals({ id, name, roster, goals }: P) {
+async function Goals({ id, name, roster, goals, canEdit = false }: P) {
   if (goals == null) return <div className="dp-scroll"><div className="dp-panel"><span className="dp-note">{GOALS_MISSING}</span></div></div>;
   const mine = goals[id] ?? [];
   const head = headOf(roster.chart!, id);
   const headId = head?.holder === "agent" ? head.agentId : null;
   const outs = headId ? await latestOutputs([headId]).catch(() => ({} as Awaited<ReturnType<typeof latestOutputs>>)) : {};
   const word = headId && outs[headId] ? { who: roster.byId[headId]?.name ?? headId, text: firstSentence(outs[headId].summary) } : null;
-  const who = (headId && roster.byId[headId]?.name) || "the head";
+  // goals from connector numbers slice 2: New goal opens the goal form, in place of asking the head in the chat
   return (
     <div className="dp-scroll">
-      {mine.length > 0 && <GoalTiles deptId={id} goals={mine} word={word} />}
-      <Link href={goalHref(id)} className="dp-newline">{PLUS}<span><b>{mine.length ? `Set or change a goal by telling ${who}.` : `${name} has no goals yet. Set one by telling ${who}.`}</b> A new or changed goal comes back as a card for your OK, because goals steer what the agents do.</span></Link>
+      <div className="gl-head"><h3>Goals</h3>{canEdit && mine.length < MAX_GOALS_PER_DEPT && <Link href={newGoalHref(id)} className="gl-new">{PLUS}New goal</Link>}</div>
+      {mine.length > 0 ? <GoalTiles goals={mine} word={word} /> : <span className="dp-note">{name} has no goals yet.{canEdit ? " Press New goal and pick a number its agents read." : ""}</span>}
+      <span className="gl-cap">Up to {MAX_GOALS_PER_DEPT} goals per department.</span>
     </div>
   );
 }

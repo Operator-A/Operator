@@ -395,7 +395,7 @@ async function Goals({ f }: P) {
         return (
           <section key={d.id} className="co-gsec" style={{ "--hue": deptHue(i) } as React.CSSProperties}>
             <header><i />{d.name}<Link href={tabHref(d.id, "goals")} className="dp-btn">Open</Link></header>
-            <GoalTiles deptId={d.id} goals={mine} word={word} dept={d.name} />
+            <GoalTiles goals={mine} word={word} dept={d.name} />
           </section>
         );
       })}

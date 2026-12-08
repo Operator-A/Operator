@@ -11,6 +11,7 @@ import type { Proposal } from "@/core/proposals";
 import { TOOLS } from "@/core/tools/catalog";
 import { lastTry } from "@/dashboard/builder";
 import type { Roster } from "@/dashboard/data";
+import { editGoalHref, newGoalHref } from "@/dashboard/dept-rules";
 import { CHANGE_KEEP_DAYS, changeRows, changeStage, goalRows, goalTitle, keepDecided, moveRows, savedVersionOf, type AgentNow, type ChangeCardView, type Place } from "@/dashboard/change-rules";
 
 const label = (id: string) => TOOLS[id]?.label ?? id;
@@ -115,6 +116,7 @@ export async function deptChanges(deptId: string, roster: Roster): Promise<{ car
       kicker: r.state === "pending" ? "Goal change · needs your OK" : "Goal change",
       title: goalTitle(plan), rows: goalRows(plan, g ? { title: g.title, measure: g.measure, target: g.target == null ? null : Number(g.target), dueOn: g.due_on, state: g.state } : null),
       spec: false, stage: r.state === "pending" ? "proposed" : "done", version: null, why: null, done: r.state === "pending" ? null : r.outcome, at: r.created_at,
+      formHref: plan.change === "new" ? newGoalHref(plan.deptId ?? deptId, r.id) : plan.change === "change" && plan.goalId ? editGoalHref(plan.goalId, r.id) : null,
     };
   });
   return { cards: cards.sort((x, y) => x.at.localeCompare(y.at)), trying };
