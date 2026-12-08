@@ -41,7 +41,7 @@ export function draftSteps(steps: Step[]): PlaybookStep[] {
  * Claude's side, so code can't repeat them, and tools on servers the owner added stay the model's to call.
  */
 export const isPlaybookTool = (t: Pick<ToolDef, "kind" | "server" | "group"> | undefined): boolean =>
-  !!t && (t.kind === "read" || t.kind === "calculate") && !t.server && t.group !== "custom";
+  !!t && (t.kind === "read" || t.kind === "calculate") && !t.server && t.group !== "custom" && t.group !== "desk";
 
 /** How many of a run's tool steps worked and could become playbook steps. A try with none leaves nothing to follow. */
 export const savedCalls = (steps: { kind: string; tool?: string | null; ok: boolean }[]): number =>

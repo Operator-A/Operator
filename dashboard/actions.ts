@@ -4,6 +4,7 @@
 import { linkedOnDutyProblem, onDutyProblem } from "@/core/on-duty-rules";
 import { zoneLabel } from "@/core/time";
 import { audit } from "@/core/audit";
+import { finishDeskUpload, removeDeskFile, startDeskUpload } from "@/core/desk";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { withActor } from "@/core/actor";
@@ -632,6 +633,43 @@ export async function editLeftOff(agentId: string, text: string): Promise<Action
     await withActor(me.email, () => setLeftOff(agentId, String(text ?? "")));
     revalidatePath(`/agents/${agentId}`);
     return { ok: true, text: "Saved. Its next run starts from your words." };
+  } catch (e) { return fail(e); }
+}
+
+/** The Desk's files (agent desk slice 2), step 1 of an upload: a signed address the browser puts the file to. Owner only. */
+export async function deskUploadStart(agentId: string, name: string, bytes: number): Promise<ActionResult & { upload?: { id: string; name: string; url: string; type: string } }> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (!/^[a-z0-9_]{1,60}$/.test(agentId)) return { ok: false, text: "That agent isn’t here." };
+  try {
+    const { data: agent } = await db().from("agents").select("id").eq("id", agentId).maybeSingle();
+    if (!agent) return { ok: false, text: "That agent isn’t here." };
+    const upload = await withActor(me.email, () => startDeskUpload(agentId, String(name ?? ""), Number(bytes)));
+    return { ok: true, text: "Uploading…", upload };
+  } catch (e) { return fail(e); }
+}
+
+/** Step 2: checks what arrived (size, kind, room) and keeps it on the desk. Owner only. */
+export async function deskUploadDone(agentId: string, id: string, name: string): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (!/^[a-z0-9_]{1,60}$/.test(agentId)) return { ok: false, text: "That agent isn’t here." };
+  try {
+    const f = await withActor(me.email, () => finishDeskUpload(agentId, String(id), String(name ?? "")));
+    await audit(me, "desk_file_add", agentId, { name: f.name, bytes: f.bytes });
+    revalidatePath(`/agents/${agentId}`);
+    return { ok: true, text: `Added ${f.name}. It can read it from the next run.` };
+  } catch (e) { return fail(e); }
+}
+
+/** Removes a file from an agent's desk; the file itself is deleted after 30 days. Owner only. */
+export async function deskFileRemove(agentId: string, id: string): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (!/^[a-z0-9_]{1,60}$/.test(agentId)) return { ok: false, text: "That agent isn’t here." };
+  if (!UUID.test(String(id))) return { ok: false, text: "Unknown file." };
+  try {
+    const name = await removeDeskFile(agentId, String(id));
+    await audit(me, "desk_file_remove", agentId, { name });
+    revalidatePath(`/agents/${agentId}`);
+    return { ok: true, text: `Removed ${name}. It’s deleted for good after 30 days.` };
   } catch (e) { return fail(e); }
 }
 
