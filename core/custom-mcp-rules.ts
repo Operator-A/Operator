@@ -8,7 +8,7 @@
 // https host. Its profile is a row the owner edits (mcp_custom_servers); these limits are code.
 
 import { createHash } from "node:crypto";
-import type { GoalNumber } from "./goal-number-rules";
+import type { GoalNumber, SeenTool } from "./goal-number-rules";
 import type { Param } from "@/core/tools/types";
 
 /** A custom server's id: also its row in mcp_connections, so the vault, pause and log work as they do for built-in servers. */
@@ -34,6 +34,8 @@ export interface CustomServer {
   scopesOffered: string[];
   tools: CustomTool[];
   toolsOn: Record<string, ToolOn>;
+  /** What code found in each turned-on tool's reply (core/goal-number-rules.ts findNumbers); empty until it has called them. */
+  seen?: Record<string, SeenTool>;
 }
 
 // ---- The address.
@@ -105,7 +107,7 @@ export interface CustomTool { name: string; title: string; about: string; readOn
 /** A turned-on tool: what agents see it as, pinned inputs, and the fingerprint it was turned on with. */
 export interface ToolOn {
   label: string; line: string; pins: Record<string, string | number | boolean>; fingerprint: string;
-  /** Set when the owner uses the tool as a goal number (core/goal-number-rules.ts). */
+  /** A goal number marked by hand before numbers were found in code (decided 2026-12-07): kept, never set any more. */
   number?: GoalNumber;
 }
 

@@ -15,8 +15,6 @@ export interface BriefView {
   earlier: Kpi[];
   /** Open orders by Shopify's fulfillment status; null when Shopify isn't connected or couldn't be read. */
   openOrders: OpenCounts | null;
-  /** The business's own numbers marked "Show in the morning brief", as lines ("Open tickets: 4"). */
-  ownNumbers: string[];
   runs: BriefRun[];
   /** One line per department, then the agents not in one ("Not in a department"). Empty before the org chart exists. */
   departments: BriefDept[];
@@ -171,8 +169,7 @@ export function briefEmail(v: BriefView): { subject: string; html: string; text:
           stat("Cash", usd(y.cash_usd), num(y.cash_usd) == null ? "Mercury not connected" : "no earlier balance", cash) +
           `</tr></table>` +
           `<p style="margin:10px 0 0;font:13px/18px ${FONT};color:${C.ink2}">${esc(rateLine(y, " · "))}</p>`
-        : `<p style="margin:0;font:15px/22px ${FONT};color:${C.ink2}">${NO_SNAPSHOT}</p>`) +
-      (v.ownNumbers.length ? rows(v.ownNumbers.map((t) => ({ text: oneLine(t) }))) : ""),
+        : `<p style="margin:0;font:15px/22px ${FONT};color:${C.ink2}">${NO_SNAPSHOT}</p>`),
     watch: () => label("Watch") +
       (v.watch.length ? rows(v.watch.slice(0, 5).map((t) => ({ text: oneLine(t) }))) : `<p style="margin:0;font:15px/22px ${FONT};color:${C.ink2}">Nothing flagged.</p>`) + tell,
     departments: () => label("Departments") +
@@ -199,7 +196,6 @@ export function briefEmail(v: BriefView): { subject: string; html: string; text:
       ...(y
         ? [`Revenue ${usd(y.revenue)}${rev ? ` (${rev.text})` : ""}`, `Orders ${y.orders}${y.orders ? `, AOV ${usd(y.aov)}` : ""}`, `Cash ${usd(y.cash_usd)}${cash ? ` (${cash.text})` : ""}`, rateLine(y)]
         : [NO_SNAPSHOT]),
-      ...v.ownNumbers.map(oneLine),
     ],
     watch: () => ["WATCH", ...(v.watch.length ? v.watch.slice(0, 5).map((w) => `- ${oneLine(w)}`) : ["Nothing flagged."])],
     departments: () => ["DEPARTMENTS", ...(v.departments.length ? v.departments.map((d) => `- ${deptLine(d)}`) : [NO_DEPTS]), ...failed.map((r) => `- ${v.names?.[r.agent_id] ?? r.agent_id} failed: ${oneLine(r.error ?? "no error recorded").slice(0, 160)}`)],

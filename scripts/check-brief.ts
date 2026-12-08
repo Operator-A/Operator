@@ -53,20 +53,18 @@ assert.equal(replyUrl({ runId: id }), undefined);
 
 // ---- the email
 const view: BriefView = {
-  today: "2026-11-19", yesterday: y, earlier: [], openOrders: oc, ownNumbers: ["Open tickets: 4", "<b>x</b>: 1"], runs: [], departments: [],
+  today: "2026-11-19", yesterday: y, earlier: [], openOrders: oc, runs: [], departments: [],
   approvals: { pending: 0, oldestHours: null }, newDrafts: 0, watch: ["<script>alert(1)</script>"], focus: { action: "Ship the 3 open orders", reason: "They're waiting." },
   dashboardUrl: "https://cr.example", runId: id, chief: "Finn",
 };
 const e = briefEmail(view);
 assert.equal(e.subject, "Thu: Ship the 3 open orders · $412 yesterday");
-assert.match(e.html, /Open tickets: 4/); assert.match(e.text, /Open tickets: 4/);
-assert.match(e.html, /&lt;b&gt;x&lt;\/b&gt;: 1/, "own numbers are escaped");
 assert.doesNotMatch(e.html, /<script>/, "model text is escaped");
 assert.match(e.html, /Open orders: 2 to ship, 1 partly shipped/);
 assert.match(e.html, /On hold: #3/);
 assert.match(e.html, /margin 61%/);
 assert.match(e.html, /Not right\? Tell Finn/);
-const bare = briefEmail({ ...view, yesterday: null, ownNumbers: [], openOrders: null, chief: undefined });
+const bare = briefEmail({ ...view, yesterday: null, openOrders: null, chief: undefined });
 assert.equal(bare.subject, "Thu: Ship the 3 open orders");
 assert.match(bare.html, /No daily numbers yet/);
 assert.match(bare.html, /Not right\? Tell your Chief of Staff/);

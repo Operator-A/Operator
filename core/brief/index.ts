@@ -16,8 +16,6 @@ import { openOrders } from "@/integrations/shopify/orders";
 import { agentNames, agentsIn, companySeat, loadOrg, seatOf } from "@/core/org";
 import { goalsNow, listGoals, type GoalNow } from "@/core/goals";
 import { STATUS_WORDS } from "@/core/goal-rules";
-import { numberText } from "@/core/goal-number-rules";
-import { ownNumberSources, readOwnNumber } from "@/core/tools/custom";
 import { SECTIONS, briefEmail, deptLine, openLine, rateLine, NO_SNAPSHOT, type BriefDept, type BriefView, type Kpi } from "./email";
 import { openCounts, parseJudgment, rulesJudgment, type GoalBehind, type Judgment } from "./rules";
 
@@ -49,20 +47,11 @@ async function departmentRuns(runs: { agent_id: string; status: string; cost_usd
   return { departments: loose.runs ? [...out, loose] : out, chief };
 }
 
-/** The business's own numbers marked "Show in the morning brief", read in code after the tool check. */
-async function ownNumberLines(): Promise<string[]> {
-  const sources = (await ownNumberSources().catch(() => [])).filter((s) => s.number.brief).slice(0, 8);
-  return Promise.all(sources.map(async (s) => {
-    const r = await readOwnNumber(s).catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
-    return "value" in r ? numberText(s.number, r.value) : `${s.number.label}: couldn't read (${String("error" in r ? r.error : "no number").slice(0, 120)})`;
-  }));
-}
-
 /** Today's facts, every number worked out in code. */
 async function facts() {
   const dayAgo = new Date(Date.now() - 864e5).toISOString();
   const since = await orgDate(OPEN_ORDER_DAYS);
-  const [{ data: kpis }, { data: runs }, { data: pending }, { count: newDrafts }, orders, goals, ownNumbers] = await Promise.all([
+  const [{ data: kpis }, { data: runs }, { data: pending }, { count: newDrafts }, orders, goals] = await Promise.all([
     db().from("kpi_snapshots").select("*").order("date", { ascending: false }).limit(KPI_DAYS),
     // a try from the builder is not a run the brief reports on
     db().from("agent_runs").select("id, agent_id, status, summary, error, started_at, cost_usd").gte("started_at", dayAgo).not("trigger", "in", "(preview,chat,interview)").order("started_at"),
@@ -71,7 +60,6 @@ async function facts() {
     // Shopify not connected, or not readable: the brief leaves open orders out
     openOrders(since).then(openCounts, () => null),
     listGoals().then((g) => (g ? goalsNow(g) : [])).catch(() => [] as GoalNow[]),
-    ownNumberLines(),
   ]);
   const { departments, chief } = await departmentRuns(runs ?? [], goals);
   const behind: GoalBehind[] = goals.filter((g) => g.progress.status === "behind" || g.progress.status === "missed")
@@ -81,7 +69,6 @@ async function facts() {
     yesterday: (kpis?.[0] as Kpi | undefined) ?? null,
     lastWeek: (kpis ?? []).slice(1) as Kpi[],
     openOrders: orders,
-    ownNumbers,
     behind,
     agentRuns: runs ?? [],
     departments,
@@ -110,7 +97,7 @@ export function briefBlocks(f: Facts, j: Judgment, sections: readonly string[] =
     waiting: () => [h2("Waiting on you"), ...(waiting.length ? waiting : [p("Nothing is waiting on you.")])],
     numbers: () => [h2("Numbers"), ...(y
       ? [li(`${y.date}: ${usd(Number(y.revenue))} revenue from ${y.orders} orders, AOV ${usd(y.aov == null ? null : Number(y.aov))}`), li(rateLine(y)), li(`Cash ${usd(y.cash_usd == null ? null : Number(y.cash_usd))}`)]
-      : [p(NO_SNAPSHOT)]), ...f.ownNumbers.map((t) => li(t))],
+      : [p(NO_SNAPSHOT)])],
     watch: () => [h2("Watch"), ...(j.watch.length ? j.watch.map(li) : [p("Nothing flagged.")])],
     departments: () => [h2("Departments"), ...(depts.length ? depts.map((d) => li(deptLine(d))) : [p("No departments on the org chart yet.")])],
   };
@@ -160,7 +147,6 @@ const briefView = (f: Facts, j: Judgment, sections: readonly string[], notionUrl
   yesterday: f.yesterday,
   earlier: f.lastWeek,
   openOrders: f.openOrders,
-  ownNumbers: f.ownNumbers,
   runs: f.agentRuns,
   departments: f.departments,
   approvals: f.approvals,

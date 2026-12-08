@@ -7,7 +7,7 @@ import { planBlock } from "@/core/extensions";
 import { revalidatePath } from "next/cache";
 import { isMcpId } from "@/core/mcp-rules";
 import { isExtraServer } from "@/core/hosted-tool-rules";
-import { addCustomServer, checkCustomServer, disconnectMcp, removeClaudeKey, saveClaudeKey, removeModelKey, saveModelKey, saveHookSecret, removeHookSecret, pauseCustom, removeCustomServer, resealAll, saveCustomKey, setCustomNumber, saveCustomScopes, saveMcpKey, saveMcpSetting, setCustomTool, setHostedTool, setGitHubRepo, setMetaAccount } from "@/integrations/mcp";
+import { addCustomServer, checkCustomServer, disconnectMcp, removeClaudeKey, saveClaudeKey, removeModelKey, saveModelKey, saveHookSecret, removeHookSecret, pauseCustom, removeCustomServer, resealAll, saveCustomKey, sampleCustomNumbers, saveCustomScopes, saveMcpKey, saveMcpSetting, setCustomTool, setHostedTool, setGitHubRepo, setMetaAccount } from "@/integrations/mcp";
 import { repoOk } from "@/core/github-rules";
 import { isCustomId } from "@/core/custom-mcp-rules";
 import { PROVIDER_BY_ID, isClaudeVia, isModelProvider } from "@/core/model-key-rules";
@@ -300,16 +300,14 @@ export async function hostedToolUse(server: string, tool: string, on: boolean): 
   } catch (e) { return fail(e); }
 }
 
-/** Uses a turned-on tool as a goal number, or stops (`f` null). Owner, Controls on to set one; stopping is always allowed. */
-export async function customNumber(id: string, tool: string, f: { field: string; label: string; unit: string; shape: string; brief?: boolean } | null): Promise<ActionResult> {
+/** Calls the server's turned-on tools now (pins only, no model) and keeps every number in their replies for goals. Owner. */
+export async function customNumbers(id: string): Promise<ActionResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
-  if (f && !controlsOn()) return CONTROLS_OFF;
   if (!isCustomId(id)) return unknown;
-  if (typeof tool !== "string" || tool.length > 120 || (f != null && typeof f !== "object")) return { ok: false, text: "That isn’t a tool." };
   try {
-    await setCustomNumber(id, tool, f ? { field: f.field, label: f.label, unit: f.unit, shape: f.shape, brief: f.brief === true } : null);
-    await audit(me, f ? "custom_goal_number" : "custom_goal_number_off", id, { tool, ...(f ? { field: String(f.field).slice(0, 80) } : {}) });
-    return done(f ? "Saved. It shows in the goal picker under From your own tools." : "No longer a goal number. Goals on it show No measure yet.");
+    const r = await sampleCustomNumbers(id);
+    await audit(me, "custom_numbers", id, { numbers: r.numbers, failed: r.failed.length });
+    return done(`${r.numbers} number${r.numbers === 1 ? "" : "s"} ready for goals.${r.failed.length ? ` Couldn’t read ${r.failed.join(", ")}.` : ""}`);
   } catch (e) { return fail(e); }
 }
 
