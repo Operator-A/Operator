@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
 import { COMPANY_TABS, companyTab, companyHref, companyAskHref, addDeptHref, averyDeptHref, approvalsHistoryHref, ADD_DEPT_SAY, goalsWord, deptView, deptViewHref, SCHEDULE_HREF } from "../dashboard/company-rules";
 import { readFileSync } from "node:fs";
-import { DEPT_TABS, askHref, asksOpen, goalHref, hireHref, settingsHref, deptAgentIds, deptTab, headAgentId, needsByDept, tabHref } from "../dashboard/dept-rules";
+import { DEPT_TABS, askHref, asksOpen, newGoalHref, editGoalHref, goalPageHref, hireHref, settingsHref, deptAgentIds, deptTab, headAgentId, needsByDept, tabHref } from "../dashboard/dept-rules";
 import { agentHref } from "../dashboard/agent-page-rules";
 import { dayRuns, daySet, daysOf, dayWords, isDays, onDay, withAgentTime } from "../core/flow-rules";
 import { deptReach, headDirective } from "../core/head-chat-rules";
@@ -46,7 +46,7 @@ assert.equal(tabHref("finance", "overview"), "/dept/finance");
 assert.equal(askHref("finance"), "/dept/finance/ask", "the head's chat is its own page (pages instead of drawers slice 3)");
 assert.equal(askHref("finance", "approvals"), "/dept/finance/ask?from=approvals", "Back returns to the tab it came from");
 assert.ok(asksOpen({ ask: "1" }) && asksOpen({ say: "Set a goal: " }) && !asksOpen({}) && !asksOpen({ say: "" }));
-assert.ok(new URL(`http://x${goalHref("finance")}`).searchParams.get("say"), "a set-a-goal link opens the chat with words typed in");
+assert.equal(newGoalHref("finance"), "/dept/finance/goals/new", "New goal opens the goal form (goals from connector numbers slice 2), not the chat");
 assert.equal(tabHref("finance", "goals"), "/dept/finance?tab=goals");
 
 // who works here: the head first, then down the chart in seat order; open and owner seats hold no agent
@@ -268,8 +268,8 @@ assert.equal(st({ draftVersion: 5 }), "done", "a newer draft from elsewhere ends
 assert.equal(st({ spec: false }), "done"); assert.equal(st({ state: "declined" }), "done");
 assert.equal(savedVersionOf("Draft v4 changes Quinn's job."), 4); assert.equal(savedVersionOf("Approved."), null); assert.equal(savedVersionOf(null), null);
 assert.ok(keepDecided("Approved: Quinn runs daily at 06:00.") && !keepDecided("Replaced by a newer draft of the same change."), "a replaced card leaves the chat");
-assert.equal(goalHref("finance"), `/dept/finance/ask?say=${encodeURIComponent("Set a goal: ")}`);
-assert.equal(goalHref("finance", "Runway"), `/dept/finance/ask?say=${encodeURIComponent("Change the goal “Runway”: ")}`);
+assert.equal(newGoalHref("finance", "p1"), "/dept/finance/goals/new?from=p1", "a head's goal card opens the form filled in");
+assert.equal(editGoalHref("g1"), "/goals/g1/edit"); assert.equal(editGoalHref("g1", "p2"), "/goals/g1/edit?from=p2"); assert.equal(goalPageHref("g1"), "/goals/g1");
 assert.equal(agentHref("quinn", "when", { time: "07:45", days: [1, 2, 3, 4, 5] }), "/agents/quinn?change=when&at=07:45&days=12345");
 
 assert.ok(/export async function changeInChat[\s\S]*?asRole\("owner"\)[\s\S]*?acceptProposal\(id\)[\s\S]*?applyChange\(/.test(pActs), "Approve is the owner's tap and goes through the proposal's own path");

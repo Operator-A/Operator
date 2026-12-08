@@ -1,9 +1,11 @@
 "use client";
 // A change card in a department's chat (docs/department-pages.md, slice 6), as in the approved mockup. The head
-// filed a change to an agent or a goal; each line shows Now → New. Approve (owner only) goes through the goal
-// code, or saves the agent's new version and sets its schedule and budget through the sheet's own actions. A
+// filed a change to an agent or a goal; each line shows Now → New. A new goal or a change to one opens the goal form
+// filled in (goals from connector numbers slice 2), where saving closes the card; a pause, resume, done or drop goes
+// through the goal code on Approve (owner only). An agent change's Approve saves the agent's new version and sets its schedule and budget through the sheet's own actions. A
 // new version then runs a try from the chat (the existing tryBuilt) and goes live only after a clean one (the
 // existing goLive, which checks again).
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import type { ActionResult } from "@/dashboard/actions";
 import type { ChangeCardView } from "@/dashboard/change-rules";
@@ -78,11 +80,12 @@ export function ChangeCard({ c, head, headTitle, controls, acts, trying, onTry, 
           {c.done && stage === "done" && <span className="dp-done"><Icon name="check" size={14} />{c.done}</span>}
           {!closed && stage !== "done" && (
             <div className="dp-btns">
-              {stage === "proposed" && <button type="button" className="dp-btn dark" disabled={busy || (!controls && c.kind !== "move")} title={c.kind === "move" ? undefined : off} onClick={approve}>{busy ? "Approving…" : c.spec ? "Approve and try once" : "Approve"}</button>}
+              {stage === "proposed" && c.formHref && <Link href={c.formHref} className="dp-btn dark">Open in the form</Link>}
+              {stage === "proposed" && !c.formHref && <button type="button" className="dp-btn dark" disabled={busy || (!controls && c.kind !== "move")} title={c.kind === "move" ? undefined : off} onClick={approve}>{busy ? "Approving…" : c.spec ? "Approve and try once" : "Approve"}</button>}
               {stage === "proposed" && <button type="button" className="dp-btn" disabled={busy} onClick={notNow}>Not now</button>}
               {(stage === "draft" || stage === "failed") && c.agentId && <button type="button" className="dp-btn dark" disabled={busy || !controls} title={off} onClick={() => onTry(c.agentId!)}>{stage === "failed" ? "Try again" : "Try once"}</button>}
               {stage === "clean" && <button type="button" className="dp-btn dark" disabled={busy || !controls} title={off} onClick={live}>{busy ? "Going live…" : `Go live with v${c.version}`}</button>}
-              {(stage === "proposed" || stage === "failed") && c.kind !== "move" && <button type="button" className="dp-btn" disabled={busy} onClick={() => onChange(`Change ${c.kind === "goal" ? `the goal “${name}”` : name}: `)}>Change something</button>}
+              {(stage === "proposed" || stage === "failed") && c.kind !== "move" && !c.formHref && <button type="button" className="dp-btn" disabled={busy} onClick={() => onChange(`Change ${c.kind === "goal" ? `the goal “${name}”` : name}: `)}>Change something</button>}
             </div>
           )}
           {said && <span className={said.ok ? "dp-done" : "dp-note dp-bad"}>{said.ok && <Icon name="check" size={14} />}{said.text}</span>}

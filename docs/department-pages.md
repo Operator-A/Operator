@@ -256,9 +256,9 @@ first try posts; no link to `/build/new`; the head asks at most two questions) a
   like, each run's cost and step limits (inside `RUN_LIMITS`), Notion pages it reads, other agents' results it
   reads, and where it saves its result (report tools). Saving any of them saves a draft, like the rest of the
   Edit tab.
-- **Goals.** Every Set a goal link (the Desk, the Goals tab, a goal page) opens the department's chat with the
-  ask typed in (`goalHref`). The goal page stays, read only: pace, the head's plan with Mark done on the
-  owner's jobs (Needs you links there), the review and the department's AI spend.
+- **Goals.** Since goals from connector numbers slice 2 (docs/company-mode.md), New goal on the Goals tab and Edit
+  on a goal page open the goal form, and the goal page has Pause, Mark done and Remove; a head's goal card opens the
+  form filled in. Before that every Set a goal link opened the department's chat with the ask typed in.
 - **Event triggers** came with live events (docs/live-events.md): an event chain is set on Crew > Schedule.
 - **Deletes.** The step editor (`/build/[id]?edit`, `Flow.tsx`, `flowSteps.ts`), `/goals/new` and
   `GoalForm.tsx`, the goal form's actions (`goalCreate`, `goalEdit`, `goalSetState`), the builder's seat

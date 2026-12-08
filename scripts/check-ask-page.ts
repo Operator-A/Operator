@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { latestByAgent, readSay, waitingWords } from "../dashboard/ask-page-rules";
-import { askHref, goalHref, hireHref, asksOpen } from "../dashboard/dept-rules";
+import { askHref, hireHref, asksOpen } from "../dashboard/dept-rules";
 import { companyAskHref } from "../dashboard/company-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
@@ -15,8 +15,6 @@ const read = (f: string) => readFileSync(f, "utf8");
 assert.equal(askHref("sales"), "/dept/sales/ask");
 assert.equal(askHref("sales", "agents"), "/dept/sales/ask?from=agents", "back goes to the tab it came from");
 assert.equal(askHref("sales", "overview", "How is it going?"), "/dept/sales/ask?say=How%20is%20it%20going%3F");
-assert.ok(goalHref("sales").startsWith("/dept/sales/ask?say="), "Set a goal opens the head's Ask page");
-assert.ok(decodeURIComponent(goalHref("sales", "Win 5 new accounts")).includes("Change the goal “Win 5 new accounts”: "));
 assert.ok(hireHref("sales").startsWith("/dept/sales/ask"), "a hire request opens the head's Ask page");
 assert.equal(companyAskHref(), "/ask");
 assert.equal(companyAskHref("goals"), "/ask?from=goals");

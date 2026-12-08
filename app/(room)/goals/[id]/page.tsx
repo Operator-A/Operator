@@ -5,8 +5,8 @@ import { localDate } from "@/core/time";
 import { notFound } from "next/navigation";
 import { requireSession } from "@/dashboard/data";
 import { goalView } from "@/dashboard/goals";
-import { planJobDone } from "@/dashboard/goalActions";
-import { goalHref } from "@/dashboard/dept-rules";
+import { planJobDone, setGoal } from "@/dashboard/goalActions";
+import { editGoalHref } from "@/dashboard/dept-rules";
 import { GOAL_LOOK } from "@/dashboard/components/goals";
 import { ActionButton } from "@/dashboard/components/client";
 import { Pill } from "@/dashboard/components/ui";
@@ -24,8 +24,8 @@ import { TOOLS } from "@/core/tools/catalog";
 
 // A goal's page (docs/company-mode.md, slices 2 and 4): where it stands, counted in code, its pace,
 // the detail behind the number, the head's plan for the week and its latest review, how the head
-// works and what the department spends on AI. Read only since department pages slice 6: a change, pause,
-// done or drop is asked for in the department's chat and comes back as a change card.
+// works and what the department spends on AI. Since goals from connector numbers slice 2 the owner and approvers
+// change it here: Edit opens the goal form, and Pause (or Resume), Mark done and Remove act at once.
 
 // a measure reads Shopify or Mercury when the page opens; the Control Room's 300 s limit (app/(room)/layout.tsx) covers it
 
@@ -34,7 +34,8 @@ const usd = (n: number) => `$${n.toFixed(2)}`;
 const STAGE: Record<string, string> = { new: "New", drafted: "Drafted", contacted: "Contacted", replied: "Replied", tasting: "Tasting", won: "Won" };
 
 export default async function GoalPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireSession();
+  const me = await requireSession();
+  const canEdit = me.role !== "viewer";
   const { id } = await params;
   const [g, org] = await Promise.all([getGoal(id), loadOrg()]);
   if (!g || g.state === "dropped" || !org) notFound();
@@ -71,6 +72,16 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
         </div>
         <h1 className="h1">{v.title}</h1>
         <span className="ink2" style={{ fontSize: 14, lineHeight: 1.5 }}>{v.source && <Mark m={v.source} size="s" className="src-mk" />}{v.measure ? (v.needs ? `${v.measure}: code can’t count it until ${v.needs} exists.` : `Measured in code: ${v.how}`) : "No measure picked yet."}</span>
+        {canEdit && (
+          <div className="gl-btns">
+            {g.state !== "done" && <Link href={editGoalHref(g.id)} className="gl-btn dark">Edit</Link>}
+            {g.state === "active" && <ActionButton className="gl-btn" action={setGoal.bind(null, g.id, "paused")} busyLabel="Pausing…">Pause</ActionButton>}
+            {g.state === "paused" && <ActionButton className="gl-btn" action={setGoal.bind(null, g.id, "active")} busyLabel="Turning on…">Resume</ActionButton>}
+            {g.state !== "done" && <ActionButton className="gl-btn" action={setGoal.bind(null, g.id, "done")} busyLabel="Marking…">Mark done</ActionButton>}
+            <ActionButton className="gl-btn red" action={setGoal.bind(null, g.id, "dropped")} follow busyLabel="Removing…"
+              confirm={{ title: "Remove this goal?", body: `“${v.title}” comes off ${v.deptName}’s goals and its head stops planning around it. Its readings stay in the history.`, confirmLabel: "Remove", kind: "danger" }}>Remove</ActionButton>
+          </div>
+        )}
       </div>
 
       <div className="card" style={{ gap: 12 }}>
@@ -99,11 +110,6 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
       </div>
 
       <div className="home-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))" }}>
-        <div className="card" style={{ gap: 10 }}>
-          <span className="card-t">Change the goal</span>
-          <span className="ink2" style={{ fontSize: 14, lineHeight: 1.5 }}>Tell {headName ?? "the head"} in {v.deptName}’s chat: a new target or date, pause it, mark it done or drop it. It comes back as a card for your OK.</span>
-          <Link href={goalHref(g.department_id, g.title)} className="btn outline sm" style={{ alignSelf: "flex-start" }}>Open {v.deptName}’s chat</Link>
-        </div>
         <div className="card" style={{ gap: 10 }}>
           <span className="card-t">What {v.deptName} costs AI this month</span>
           <span style={{ fontSize: 22, fontWeight: 600 }}>{usd(spent)}{dept?.monthlyBudgetUsd != null ? <span className="muted" style={{ fontSize: 13, fontWeight: 400 }}> of {usd(dept.monthlyBudgetUsd)}</span> : null}</span>

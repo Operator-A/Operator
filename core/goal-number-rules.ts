@@ -157,7 +157,7 @@ export function readMetric(raw: unknown): GoalMetric | null {
   const [serverId, server, tool, toolLabel, field, label] = [str("serverId", 40), str("server", 80), str("tool", 120), str("toolLabel", 80), str("field", 200), str("label", 60)];
   const unit = o.unit as Unit, shape = o.shape as GoalNumber["shape"];
   if (!serverId || !server || !tool || !toolLabel || !field || !FIELD.test(field) || !label) return null;
-  if (!["count", "usd", "days", "months"].includes(unit) || !["total", "floor"].includes(shape)) return null;
+  if (!["count", "usd", "days", "months"].includes(unit) || !["total", "floor", "ceiling"].includes(shape)) return null;
   return { serverId, server, tool, toolLabel, field, label, unit, shape };
 }
 

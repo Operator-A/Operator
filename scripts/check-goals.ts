@@ -2,7 +2,7 @@
 // Run: npm run check:goals
 import assert from "node:assert/strict";
 
-import { MEASURES, fmt, measureOf, planGoal, progress, type GoalRow } from "../core/goal-rules";
+import { MEASURES, fmt, goalShape, measureOf, planGoal, progress, readShape, shapesFor, type GoalRow } from "../core/goal-rules";
 
 const today = "2026-11-15";
 const ok = (r: ReturnType<typeof planGoal>) => { if ("error" in r) throw new Error(r.error); return r.plan; };
@@ -15,15 +15,15 @@ assert.equal(measureOf("drop table"), null);
 
 // a total goal: words tidied, a target and a date
 assert.deepEqual(ok(planGoal({ title: "  Land 5   wholesale accounts ", measure: "wholesale_won", target: "5", dueOn: "2027-03-31" }, today)),
-  { title: "Land 5 wholesale accounts", measure: "wholesale_won", target: 5, dueOn: "2027-03-31" });
+  { title: "Land 5 wholesale accounts", measure: "wholesale_won", target: 5, dueOn: "2027-03-31", shape: "total" });
 // a monthly goal drops the date; dollars are rounded to cents and may carry $ and commas
 assert.deepEqual(ok(planGoal({ title: "Sell more", measure: "revenue_month", target: "$3,000.456", dueOn: "2027-01-01" }, today)),
-  { title: "Sell more", measure: "revenue_month", target: 3000.46, dueOn: null });
+  { title: "Sell more", measure: "revenue_month", target: 3000.46, dueOn: null, shape: "month" });
 // a floor goal: a date is optional
 assert.equal(ok(planGoal({ title: "Stay funded", measure: "runway_months", target: 12 }, today)).dueOn, null);
 // Email list size (Klaviyo, slice 6) counts now: a total, so it needs a target and a date
 assert.deepEqual(ok(planGoal({ title: "Grow the list", measure: "email_list_size", target: "1000", dueOn: "2027-01-01" }, today)),
-  { title: "Grow the list", measure: "email_list_size", target: 1000, dueOn: "2027-01-01" });
+  { title: "Grow the list", measure: "email_list_size", target: 1000, dueOn: "2027-01-01", shape: "total" });
 assert.ok("error" in planGoal({ title: "Grow the list", measure: "email_list_size", target: "1000" }, today), "a total needs a date");
 // no measure at all is allowed (it shows No measure yet)
 assert.equal(ok(planGoal({ title: "Be loved", measure: "" }, today)).measure, null);
@@ -72,6 +72,28 @@ assert.equal(progress(runway, { value: 14 }, today).status, "on_track");
 p = progress(runway, { value: 8 }, today);
 assert.equal(p.status, "behind");
 assert.equal(progress(runway, { value: 0, unbounded: true }, today).status, "on_track", "no burn, no runway limit");
+
+// a direction picked on the goal form (goals from connector numbers slice 2): stay at or below, or above, or reach
+assert.deepEqual(shapesFor({ shape: "month" }), ["month", "floor"], "a monthly count reaches by month end or holds a line");
+assert.deepEqual(shapesFor({ shape: "floor" }), ["floor", "ceiling", "total"]);
+assert.equal(ok(planGoal({ title: "Few lists", measure: "email_list_size", target: "500", shape: "ceiling" }, today)).shape, "ceiling", "a ceiling needs no date");
+assert.equal(ok(planGoal({ title: "No backlog", measure: "email_list_size", target: "0", shape: "ceiling" }, today)).target, 0, "staying at or below zero is a real goal");
+assert.match(err(planGoal({ title: "Zero floor", measure: "runway_months", target: "0", shape: "floor" }, today)) ?? "", /above zero/, "only a ceiling may be zero");
+assert.match(err(planGoal({ title: "Bad way", measure: "revenue_month", target: "10", shape: "ceiling" }, today)) ?? "", /from the list/, "a monthly measure can't take a ceiling");
+assert.match(err(planGoal({ title: "Reach runway", measure: "runway_months", target: "12", shape: "total" }, today)) ?? "", /needs a date/, "reach by a date needs a date");
+assert.equal(ok(planGoal({ title: "Orders above", measure: "orders_month", target: "50", shape: "floor", dueOn: "2027-01-01" }, today)).dueOn, "2027-01-01", "a floor keeps its optional date");
+assert.equal(ok(planGoal({ title: "Monthly", measure: "orders_month", target: "50", dueOn: "2027-01-01" }, today)).dueOn, null, "a monthly goal drops the date");
+assert.equal(readShape({ shape: "ceiling" }), "ceiling"); assert.equal(readShape({ shape: "up" }), null); assert.equal(readShape(null), null); assert.equal(readShape([]), null);
+assert.equal(goalShape({ shape: "ceiling" }, { shape: "month" }), "month", "a saved direction the measure doesn't allow falls back");
+const cap: GoalRow = { ...runway, shape: "ceiling", target: 10 };
+assert.equal(progress(cap, { value: 8 }, today).status, "on_track");
+assert.equal(progress(cap, { value: 8 }, today).pct, 100);
+p = progress(cap, { value: 12.5 }, today);
+assert.equal(p.status, "behind"); assert.equal(p.line, "12.5 months, at most 10 months"); assert.match(p.pace ?? "", /2.5 months over the line/);
+assert.equal(Math.round(p.pct ?? 0), 80);
+assert.equal(progress({ ...cap, target: 0 }, { value: 0 }, today).status, "on_track", "at most zero, and zero now");
+assert.equal(progress({ ...cap, state: "paused" }, { value: 20 }, today).status, "paused");
+assert.equal(progress({ ...rev, shape: "floor", target: 500 }, { value: 600 }, today).line, "$600, at least $500", "a monthly count held above a line");
 
 // no measure yet
 p = progress({ ...won(), measure: "email_list_size", target: null }, null, today);

@@ -98,15 +98,28 @@ reaction). `proposeLesson` stays for a lead's or head's send-back.
 - **Today:** the stat chips (Spend today, Runs today, Pipeline, Connections) are gone; a **Goals**
   card with a tile per goal, across departments, takes their place, with **Set a goal**. Spend
   stays in Spend by agent, runs on Runs, connections on Connections.
-- **Set a goal** (`/goals/new` until department pages slice 6, which replaced it with asking the department's head in its chat; the change comes back as a card, docs/department-pages.md): department, the goal in his words, **How code measures it**
-  (picked from the list; the ones code can't count yet are listed separately and say what read is
-  missing), a target and a date. The form says how each measure is counted.
+- **Set a goal** (the goal form, goals from connector numbers slice 2; from department pages slice 6 until then it
+  was asked for in the head's chat). The department's Goals tab has **New goal** (owner and approvers, hidden at
+  3 goals), which opens `/dept/[id]/goals/new`; a goal page's **Edit** opens `/goals/[id]/edit`, the same form.
+  On the left, **1. What to track**: every number the department's agents read today, grouped by connector, each
+  with today's value as code last saved it (`core/goal-form.ts`): own numbers from tools its agents hold (their
+  live versions), with the value the tool check saved, and core measures whose connector is connected, with the
+  latest daily reading. **Show all connectors** lists the rest. On the right, **2. The goal**: the direction
+  (**Stay at or above**, **Stay at or below**, **Reach by a date**; a monthly count offers **Reach by month end**
+  and **Stay at or above**), the target, a date for Reach by a date, and a name filled in from the pick that the
+  owner may change. Under it, where the goal would stand today, worked out by `progress` on today's value
+  (`core/goal-form-rules.ts` `previewOf`). Opening the form calls no connector. **Save goal** goes through
+  `saveGoal` (`asRole("approver")`, audited), which checks every part again with `planGoal`.
+  A head may still file a goal proposal: a new goal or a change opens this form filled in (**Open in the form** on
+  its card in the chat and on the proposal page), and saving closes the proposal; Approve no longer applies it.
+  A pause, resume, done or drop proposal is still applied on Approve.
 - **Goal page** (`/goals/[id]`): Crew › Sales › Goal, status, "Set by you Nov 15 · owned by Rico,
   Head of sales · due Mar 31", the goal, "Measured in code: …", the number, the bar and the pace
   ("One more every 34 days to get there. At the current rate, about 3 by Mar 31."). For accounts
   won, the leads funnel by stage; for days of cover, each lot. What the department costs AI this
-  month, per agent. **Change the goal**, **Pause it** / **Turn it back on**, **Mark done** /
-  **Reopen**, **Remove** (with a confirm). The head's plan and review come with slice 4.
+  month, per agent. For the owner and approvers, **Edit** (the goal form), **Pause** / **Resume**, **Mark done** and
+  **Remove** (with a confirm; its readings stay), through `setGoal` (`asRole("approver")`, audited). The head's plan
+  and review come with slice 4.
 - **Heads read it:** a new **Goal progress** tool (`goal_progress`, Agents group in builder step 2)
   gives the goals of the agent's own department (every department for the company seat), each with
   its status, progress line, pace and the numbers `gN_value`, `gN_target` (plus `gN_<stage>` for
@@ -123,7 +136,7 @@ reaction). `proposeLesson` stays for a lead's or head's send-back.
 | Orders this month | month | the same orders, counted |
 | Months of runway | floor | Mercury cash ÷ net burn per 30 days over 90 days (`core/money.ts`) |
 | Email list size | total, by a date | profiles on the list picked on Connections › Klaviyo, read over Klaviyo's MCP server (slice 6) |
-| Your own goal numbers | total or floor | any plain number code finds in a turned-on custom tool's reply (docs/custom-servers.md, "Goal numbers") |
+| Your own goal numbers | floor, ceiling or total | any plain number code finds in a turned-on custom tool's reply (docs/custom-servers.md, "Goal numbers") |
 
 - **total:** pace counts from where the measure stood when the goal was set (`start_value`, read in
   code on save) to the target by the date. On track when the count is at or above that line,
@@ -131,6 +144,10 @@ reaction). `proposeLesson` stays for a lead's or head's send-back.
 - **month:** starts again on the 1st. On track when it's at or above the target times the share of
   the month gone. No date.
 - **floor:** On track at or above the line. Runway with no net burn has no limit, so it's on track.
+- **ceiling** (goals from connector numbers slice 2): On track at or below the line, like open orders; the target
+  may be 0; the bar is full when it holds and shrinks as the number goes over. No date.
+- A measure has a usual shape; the goal form may pick another it allows (`shapesFor`), kept as `shape` in the
+  goal's `metric` column, so no migration (an own number keeps its source there too). Changing it starts pace again.
 - A goal whose measure can't be counted yet saves with no target and shows "No measure yet" with
   the missing read. A read that fails or takes over 20 seconds shows "Couldn't read" with why.
 - Each measure is read once per page, however many goals use it, when the page opens (Crew,
@@ -149,7 +166,8 @@ department removes its goals. Until it's applied, Crew and Today say so and Set 
 `core/goals.ts` (store, `goalProgress` for the tool), `core/money.ts` (moved out of the tool list so
 the tools and the measures share one copy), `integrations/shopify/orders.ts` `ordersBetween`,
 `dashboard/goals.ts`, `dashboard/goalActions.ts`, `dashboard/components/goals.tsx`,
-`app/(room)/goals/` (the form went in department pages slice 6).
+`app/(room)/goals/`, `core/goal-form.ts`, `core/goal-form-rules.ts`, `dashboard/components/goalForm.tsx`,
+`app/(room)/dept/[id]/goals/new/` (the form, back in goals from connector numbers slice 2).
 
 **What it replaces.** Today's stat chips (and their CSS).
 

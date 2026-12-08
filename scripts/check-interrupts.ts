@@ -71,7 +71,9 @@ assert.match(store, /const dept = seat\?\.departmentId \?\? deptId;/, "a head re
 assert.match(store, /open\.length >= MAX_GOALS_PER_DEPT/, "the 3-goal limit is checked when filed");
 assert.match(store, /planGoal\(input, \(?await orgDate\(0\)\)?, await ownMeasureDefs\(\)\)/, "the measure and target pass the Goals page's checks");
 assert.match(store, /const c = await goalCheck\(p, dept, p\.goalId \?\? null\);\s*if \("problem" in c\) throw/, "checked again at the owner's yes");
-for (const f of ["createGoal(dept", "editGoal(c.goal!.id", "setGoalState(c.goal!.id, to)", "drop: \"dropped\", pause: \"paused\", resume: \"active\", done: \"done\""]) assert.ok(store.includes(f), `the yes goes through ${f}`);
+for (const f of ["setGoalState(c.goal!.id, to)", "drop: \"dropped\", pause: \"paused\", resume: \"active\", done: \"done\""]) assert.ok(store.includes(f), `the yes goes through ${f}`);
+// a new goal or a change opens the goal form (goals from connector numbers slice 2), which saves through createGoal and editGoal
+assert.match(readFileSync("dashboard/goalActions.ts", "utf8"), /editGoal\(goalId, i\)[\s\S]*createGoal\(dept, i\)/, "the form saves through the goal code");
 const propose = TOOLS.propose.params.find((p) => p.name === "kind");
 assert.ok(propose && propose.type === "enum" && propose.options.includes("goal"), "a head can propose a goal change");
 const migration = readFileSync("supabase/migrations/20261222090000_goal_proposals.sql", "utf8");

@@ -1,9 +1,11 @@
 import "server-only";
 // Goals as the Control Room draws them (docs/company-mode.md, slice 2): plain data for
 // components/goals.tsx, built from core/goals.ts. Every number and status comes from code.
-import { markOfServer, type MarkData } from "@/core/connection-marks";
+import { markOfCustom, markOfServer, type MarkData } from "@/core/connection-marks";
+import { MAX_GOALS_PER_DEPT } from "@/core/goal-rules";
+import type { GoalForm } from "@/core/goal-form";
+import type { GoalFormView } from "@/dashboard/components/goalForm";
 import { agentNames, type Org } from "@/core/org";
-import { orgChartOnce } from "./data";
 import { measureOf, STATUS_WORDS, type GoalStatus, type MeasureDef } from "@/core/goal-rules";
 import { goalsNow, listGoals, ownMeasureDefs, ownerOf, type GoalNow } from "@/core/goals";
 import { keptDefs } from "@/core/goal-number-rules";
@@ -50,8 +52,11 @@ export async function goalsByDept(org: Org | null): Promise<Record<string, GoalV
   return out;
 }
 
-/** Departments on the chart, for the new-goal form. */
-export async function deptChoices(): Promise<{ id: string; name: string }[]> {
-  const org = await orgChartOnce().catch(() => null);
-  return org ? org.departments.map((d) => ({ id: d.id, name: d.name })) : [];
+/** The goal form's data as its client component draws it: marks worked out here, the cap said in words. */
+export function goalFormView(f: GoalForm, today: string, editing: boolean, cancelHref: string): GoalFormView {
+  return {
+    deptName: f.deptName, head: f.head, start: f.start, today, editing, cancelHref,
+    full: !editing && f.open >= MAX_GOALS_PER_DEPT ? `${f.deptName} has ${MAX_GOALS_PER_DEPT} goals, the most a department holds. Mark one done or remove it first.` : null,
+    groups: f.groups.map((g) => ({ ...g, mark: !g.mark ? null : "server" in g.mark ? markOfServer(g.mark.server) : markOfCustom(g.mark.custom, g.mark.url) })),
+  };
 }

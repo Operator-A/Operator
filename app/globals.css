@@ -3575,3 +3575,66 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
   .lf-retired { flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; border-radius: 18px; }
   .lf-retired .ghost { height: 44px; }
 }
+
+/* The goal form (goals from connector numbers slice 2), from the approved mockup: two cards that stack on a phone. */
+.gf { display: flex; flex-direction: column; gap: 18px; min-width: 0; font-variant-numeric: tabular-nums; }
+.gf-crumb { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--mut); flex-wrap: wrap; }
+.gf-crumb a { color: var(--ink2); } .gf-crumb a:hover { color: var(--ink); } .gf-crumb b { color: var(--ink); font-weight: 400; }
+.gf-h1 { margin: 0; font-size: 28px; font-weight: 700; }
+.gf-warn { font-size: 13px; color: var(--yel-ink); background: var(--yel-soft); border-radius: 12px; padding: 10px 14px; }
+.gf-cols { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+.gf-card { min-width: 0; background: var(--card); border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--sh); box-sizing: border-box; }
+.gf-what { flex: 3 1 520px; } .gf-goal { flex: 2 1 360px; gap: 16px; }
+.gf-card h2 { margin: 0; font-size: 16px; font-weight: 700; flex: 1; }
+.gf-row { display: flex; align-items: center; gap: 10px; }
+.gf-all { border: 1px solid var(--bd); background: var(--card); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 12.5px; color: var(--ink2); min-height: 36px; cursor: pointer; }
+.gf-sub { font-size: 13px; color: var(--ink2); }
+.gf-group { display: flex; flex-direction: column; gap: 6px; }
+.gf-gh { display: flex; align-items: center; gap: 8px; padding-top: 6px; }
+.gf-gh b { font-size: 13px; font-weight: 600; } .gf-gh span:not(.cmk):not(.gf-gm) { font-size: 12px; color: var(--mut); }
+.gf-gm { width: 22px; height: 22px; border-radius: 7px; background: var(--ink2); color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.gf-pick { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; min-height: 56px; border-radius: 14px; border: 1px solid var(--bd); background: var(--canvas); font: inherit; color: var(--ink); cursor: pointer; text-align: left; box-sizing: border-box; }
+.gf-pick.on { border: 2px solid var(--ink); background: var(--card); }
+.gf-pick:disabled { cursor: default; }
+.gf-dot { width: 18px; height: 18px; border-radius: 999px; flex: 0 0 18px; box-sizing: border-box; border: 2px solid var(--mut2); }
+.gf-pick.on .gf-dot { border: 6px solid var(--ink); }
+.gf-pl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gf-pl b { font-size: 14px; font-weight: 600; } .gf-pl small { font-size: 12px; color: var(--mut); }
+.gf-pv { font-size: 15px; font-weight: 700; }
+.gf-field { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; min-width: 0; }
+.gf-lbl { font-size: 12.5px; font-weight: 600; }
+.gf-dirs { display: flex; flex-wrap: wrap; gap: 6px; }
+.gf-dirs button { padding: 0 14px; min-height: 44px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; border: 1px solid var(--bd); background: var(--soft); color: var(--ink2); cursor: pointer; }
+.gf-dirs button.on { border-color: var(--ink); background: var(--ink); color: var(--card); }
+.gf-two { display: flex; flex-wrap: wrap; gap: 12px; } .gf-two > .gf-field { flex: 1 1 130px; }
+.gf-in { border: 1px solid var(--bd); background: var(--soft); border-radius: 12px; padding: 12px 14px; font: inherit; font-size: 14px; font-weight: 400; min-height: 48px; color: var(--ink); box-sizing: border-box; width: 100%; }
+.gf-in.big { font-size: 18px; font-weight: 700; }
+.gf-prev { background: var(--mint-soft); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--ink2); }
+.gf-prev b { font-weight: 700; color: var(--mint-ink); margin-right: 6px; }
+.gf-prev.bad { background: var(--yel-soft); } .gf-prev.bad b { color: var(--yel-ink); }
+.gf-prev.none { background: var(--soft); }
+.gf-bar { height: 6px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.gf-bar i { display: block; height: 6px; border-radius: 999px; background: var(--mint); }
+.gf-prev.bad .gf-bar i { background: var(--yel); }
+.gf-note { font-size: 12px; color: var(--mut); }
+.gf-bad { font-size: 13px; color: var(--red-ink); }
+.gf-btns { display: flex; gap: 10px; justify-content: flex-end; }
+.gf-btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 18px; min-height: 44px; border-radius: 999px; text-decoration: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink2); background: var(--soft); border: 0; cursor: pointer; }
+.gf-btn.dark { color: var(--card); background: var(--ink); padding: 0 20px; }
+.gf-btn:disabled { opacity: .5; cursor: default; }
+@media (max-width: 720px) {
+  .gf-h1 { font-size: 22px; margin: 4px 6px 0; } .gf-crumb { display: none; }
+  .gf-card { border-radius: 18px; padding: 16px; flex-basis: 100%; }
+  .gf-btns { justify-content: stretch; } .gf-btns .gf-btn { flex: 1; min-height: 48px; } .gf-btns .gf-btn.dark { flex: 2; }
+}
+
+/* Goals tab header and the goal page's buttons (goals from connector numbers slice 2). */
+.gl-head { display: flex; align-items: center; gap: 10px; }
+.gl-head h3 { margin: 0; font-size: 22px; font-weight: 700; flex: 1; }
+.gl-new { display: inline-flex; align-items: center; gap: 6px; padding: 0 16px; min-height: 44px; border-radius: 999px; background: var(--ink); color: var(--card); text-decoration: none; font-size: 14px; font-weight: 600; }
+.gl-cap { font-size: 12.5px; color: var(--mut); }
+.gl-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.gl-btn { display: inline-flex; align-items: center; padding: 0 16px; min-height: 44px; border-radius: 999px; border: 1px solid var(--bd); background: var(--soft); font: inherit; font-size: 14px; font-weight: 600; color: var(--ink2); text-decoration: none; cursor: pointer; }
+.gl-btn.dark { background: var(--ink); border-color: var(--ink); color: var(--card); }
+.gl-btn.red { background: var(--card); color: var(--red-ink); }
+.gl-btn:disabled { opacity: .5; cursor: default; }

@@ -12,7 +12,7 @@ import { teach } from "@/core/memory";
 import { retireNow } from "@/core/lifecycle";
 import { addSeat, agentNames, below, headOf, liveAgentIds, loadOrg, placeAgent, placedWords, planPlacement, removeSeat, seatOf, seatTitleFor, setHolder, type Org, type Seat } from "@/core/org";
 import { TOOLS } from "@/core/tools/catalog";
-import { createGoal, editGoal, getGoal, GOALS_MISSING, listGoals, ownMeasureDefs, setGoalState, type Goal } from "@/core/goals";
+import { getGoal, GOALS_MISSING, listGoals, ownMeasureDefs, setGoalState, type Goal } from "@/core/goals";
 import { MAX_GOALS_PER_DEPT, planGoal, type GoalInput } from "@/core/goal-rules";
 
 import { changeWhat, changesSpec, hireSpec, planProposal, proposalTitle, toolInfoOf, type ProposalKind, type ProposalPlan } from "@/core/proposal-rules";
@@ -70,6 +70,8 @@ async function goalCheck(p: Extract<ProposalPlan, { kind: "goal" }>, deptId: str
     // a new measure needs its own target; the old one would be in the wrong unit
     target: p.target ?? (measure === goal?.measure ? goal?.target : null) ?? undefined,
     dueOn: p.dueOn ?? goal?.due_on ?? null,
+    // a direction picked on the goal form stays while the measure does
+    shape: measure === goal?.measure ? goal?.shape ?? null : null,
   };
   const got = planGoal(input, (await orgDate(0)), await ownMeasureDefs());
   if ("error" in got) return { problem: got.error.replace(/\.$/, "") };
@@ -225,6 +227,17 @@ async function close(id: string, state: ProposalState, outcome: string, ref: str
   if (error) throw new Error(error.message);
 }
 
+/**
+ * A head's goal proposal (new or a change) that the owner saved through the goal form (goals from connector numbers
+ * slice 2): closed as accepted, pointing at the goal the form saved. Only a pending goal proposal for that department.
+ */
+export async function closeGoalProposal(id: string, deptId: string, goalId: string, title: string): Promise<void> {
+  const pr = await getProposal(id);
+  if (!pr || pr.state !== "pending" || pr.payload.kind !== "goal" || (pr.payload.deptId ?? pr.department_id) !== deptId) return;
+  if (pr.payload.change === "change" ? pr.payload.goalId !== goalId : pr.payload.change !== "new") return;
+  await close(id, "accepted", `${pr.payload.change === "new" ? "Goal set" : "Goal changed"} on the form: ${title}.`, goalId);
+}
+
 /** A pending hire for this name in this department, if one is waiting. */
 async function waitingHire(name: string, deptId: string | null): Promise<string | null> {
   if (!deptId) return null;
@@ -364,24 +377,16 @@ export async function acceptProposal(id: string, opts: { grants?: readonly strin
       // card 158: through the Goals page's own paths, checked again against the goals as they are now
       const dept = p.deptId ?? pr.department_id;
       if (!dept) throw new Error("That proposal names no department.");
+      // a new goal or a change is set on the goal form (goals from connector numbers slice 2): the card opens it filled in
+      if (p.change === "new" || p.change === "change") throw new Error("Open it in the goal form: you set the number, direction and target there.");
       const c = await goalCheck(p, dept, p.goalId ?? null);
       if ("problem" in c) throw new Error(`${c.problem[0].toUpperCase()}${c.problem.slice(1)}.`);
-      if (p.change === "new") {
-        const gid = await createGoal(dept, c.input!);
-        await close(id, "accepted", `Goal set: ${p.title}.`, gid);
-        return { text: `Goal set: ${p.title}. Its head plans around it from the next run.`, href: `/goals/${gid}` };
-      }
-      if (p.change !== "change") {
-        // drop, and slice 6's pause, resume and done: the goal page's own state change
-        const to = ({ drop: "dropped", pause: "paused", resume: "active", done: "done" } as const)[p.change];
-        const said = ({ drop: "Dropped", pause: "Paused", resume: "Back on", done: "Marked done" } as const)[p.change];
-        await setGoalState(c.goal!.id, to);
-        await close(id, "accepted", `${said}: ${c.goal!.title}.`, c.goal!.id);
-        return { text: `${said}: ${c.goal!.title}.`, href: null };
-      }
-      await editGoal(c.goal!.id, c.input!);
-      await close(id, "accepted", `Goal changed: ${c.goal!.title}.`, c.goal!.id);
-      return { text: "Goal changed.", href: `/goals/${c.goal!.id}` };
+      // drop, and slice 6's pause, resume and done: the goal page's own state change
+      const to = ({ drop: "dropped", pause: "paused", resume: "active", done: "done" } as const)[p.change];
+      const said = ({ drop: "Dropped", pause: "Paused", resume: "Back on", done: "Marked done" } as const)[p.change];
+      await setGoalState(c.goal!.id, to);
+      await close(id, "accepted", `${said}: ${c.goal!.title}.`, c.goal!.id);
+      return { text: `${said}: ${c.goal!.title}.`, href: null };
     }
     if (p.kind === "setup_finding") {
       // card 284: the yes opens the finding again where its steps (and any Fix it for me) are; nothing else changes

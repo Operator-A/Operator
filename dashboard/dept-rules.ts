@@ -24,8 +24,14 @@ export const askHref = (deptId: string, t: DeptTab = "overview", say?: string | 
 };
 /** Whether an old address opened the Ask sheet (?ask, or words to type in, ?say=…); it now goes to the Ask page. */
 export const asksOpen = (sp: { ask?: unknown; say?: unknown }) => sp.ask != null || (typeof sp.say === "string" && sp.say.length > 0);
-/** The department's chat (its Ask page) with a goal ask typed in (slice 6): "Set a goal: ", or a change to the goal named. */
-export const goalHref = (deptId: string, goal?: string | null) => askHref(deptId, "overview", goal ? `Change the goal “${goal}”: ` : "Set a goal: ");
+/**
+ * The goal form (goals from connector numbers slice 2), in place of asking in the chat: a new goal for the department, or
+ * an edit of one. `from` is a head's goal proposal the form opens filled in.
+ */
+export const newGoalHref = (deptId: string, from?: string | null) => `/dept/${encodeURIComponent(deptId)}/goals/new${from ? `?from=${encodeURIComponent(from)}` : ""}`;
+export const editGoalHref = (goalId: string, from?: string | null) => `/goals/${encodeURIComponent(goalId)}/edit${from ? `?from=${encodeURIComponent(from)}` : ""}`;
+/** A goal's own page. */
+export const goalPageHref = (goalId: string) => `/goals/${encodeURIComponent(goalId)}`;
 /** The department's chat (its Ask page) with a hire typed in, ready to send: where every "hire an agent" link goes (slice 5). */
 export const hireHref = (deptId: string, seat?: { title: string; sub?: string | null } | null) =>
   askHref(deptId, "overview", seat ? `Hire an agent for the ${seat.title} seat${seat.sub ? `: ${seat.sub}` : ""}.` : "I want to hire an agent to ");
