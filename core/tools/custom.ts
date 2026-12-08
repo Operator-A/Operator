@@ -15,7 +15,7 @@ import { callCustomTool, callCustomToolData, callHostedTool, hostedExtras, listC
 import { EXTRA_SERVERS, hostedToolId, partsOfHostedId } from "@/core/hosted-tool-rules";
 import { MCP_SERVERS, type McpId } from "@/core/mcp-rules";
 import { cantTurnOn, customParams, customToolId, serverOfToolId, type CustomServer } from "@/core/custom-mcp-rules";
-import { numberFrom, numberSources, unpinned, type NumberSource } from "@/core/goal-number-rules";
+import { findNumbers, numberFrom, numberSources, unpinned, type NumberSource, type SeenNumber } from "@/core/goal-number-rules";
 import type { Reading } from "@/core/goal-rules";
 import type { ToolDef } from "./types";
 
@@ -148,4 +148,37 @@ export async function readOwnNumber(s: NumberSource): Promise<Reading> {
   if (cantTurnOn(t) || t.fingerprint !== on.fingerprint) return { error: `${r.server.name} changed ${s.tool}; accept the change on Connections` };
   if (unpinned(t, on).length) return { error: `${s.tool} needs ${unpinned(t, on).join(", ")} pinned` };
   return numberFrom(await callCustomToolData(r.server.id, s.tool, {}), s.number.field);
+}
+
+// ---- Hosted extra tools as goal numbers (goals from connector numbers slice 3, core/builtin-numbers.ts keeps them).
+
+/**
+ * The hosted extra tools code may call on its own, by grant id, with their labels: turned on, unchanged, read-only, on a
+ * connected and unpaused read sign-in, with every required input pinned. No network: the saved rows only.
+ */
+export async function hostedCallable(): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  await Promise.all(EXTRA_SERVERS.map(async (server) => {
+    const [st, x] = await Promise.all([mcpStatus(server).catch(() => null), hostedExtras(server).catch(() => null)]);
+    if (!st?.connected || st.paused || !x) return;
+    for (const [name, on] of Object.entries(x.on)) {
+      const t = x.listed.find((l) => l.name === name), id = hostedToolId(server, name);
+      if (id && t && !cantTurnOn(t) && t.fingerprint === on.fingerprint && !unpinned(t, on).length) out[id] = on.label;
+    }
+  }));
+  return out;
+}
+
+/** Calls one hosted extra tool with its pins only (no model) and finds the numbers in its reply. */
+export async function sampleHostedTool(id: string): Promise<SeenNumber[]> {
+  const h = partsOfHostedId(id);
+  if (!h) return [];
+  return findNumbers(await callHostedTool(h.server, h.name, {}));
+}
+
+/** Reads one hosted extra tool's goal number now, the same way. */
+export async function readHostedNumber(s: NumberSource): Promise<Reading> {
+  const h = partsOfHostedId(s.tool);
+  if (!h) return { error: "that isn't one of a hosted server's tools" };
+  return numberFrom(await callHostedTool(h.server, h.name, {}), s.number.field);
 }

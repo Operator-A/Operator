@@ -28,9 +28,12 @@ export interface GoalFormView {
 const numText = (n: number | null) => (n == null ? "" : String(n));
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 
-export function GoalForm({ v, save, from, canEdit }: { v: GoalFormView; save: (input: GoalFormInput, from: string | null) => Promise<ActionResult & { href?: string }>; from: string | null; canEdit: boolean }) {
+export function GoalForm({ v, save, refresh, from, canEdit }: { v: GoalFormView; save: (input: GoalFormInput, from: string | null) => Promise<ActionResult & { href?: string }>; refresh: () => Promise<ActionResult>; from: string | null; canEdit: boolean }) {
   const router = useRouter();
   const [busy, start] = useTransition();
+  // Refresh numbers (slice 3): code looks at the tools again; the server draws the new values
+  const [looking, look] = useTransition();
+  const [found, setFound] = useState<string | null>(null);
   const rows = useMemo(() => v.groups.flatMap((g) => g.rows), [v.groups]);
   const first = rows.find((r) => r.key === v.start.measure) ?? rows.find((r) => r.scoped) ?? rows[0] ?? null;
   const [picked, setPicked] = useState<string | null>(first?.key ?? null);
@@ -79,9 +82,10 @@ export function GoalForm({ v, save, from, canEdit }: { v: GoalFormView; save: (i
         <section aria-labelledby="gf-what" className="gf-card gf-what">
           <div className="gf-row">
             <h2 id="gf-what">1. What to track</h2>
+            {canEdit && <button type="button" className="gf-all" disabled={looking} onClick={() => look(async () => { const r = await refresh(); setFound(r.text); })}>{looking ? "Looking…" : "Refresh numbers"}</button>}
             {hasMore && <button type="button" className="gf-all" onClick={() => setAll(!all)}>{all ? `Only ${possessive(v.deptName)}` : "Show all connectors"}</button>}
           </div>
-          <span className="gf-sub">Numbers {possessive(v.deptName)} agents can read today, from their connectors.</span>
+          <span className="gf-sub">{found ?? `Numbers ${possessive(v.deptName)} agents can read today, from their connectors.`}</span>
           {!groups.length && <span className="gf-sub">No numbers yet. Give one of {possessive(v.deptName)} agents a read tool on its page, or turn a tool on under Connections.</span>}
           {groups.map((g) => (
             <div key={g.id} className="gf-group">

@@ -106,7 +106,11 @@ export function numberFrom(data: unknown, field: string): { value: number } | { 
 }
 
 /** One goal number, with where it comes from and, when code has called the tool, its last value. */
-export interface NumberSource { key: string; serverId: string; server: string; tool: string; toolLabel: string; number: GoalNumber; value?: number; at?: string }
+export interface NumberSource {
+  key: string; serverId: string; server: string; tool: string; toolLabel: string; number: GoalNumber; value?: number; at?: string;
+  /** A built-in connector's tool (core/builtin-number-rules.ts, slice 3): `serverId` is the server's id, `tool` the catalog tool. */
+  builtin?: true;
+}
 
 /** The parts of a server the sources need: its turned-on tools and what code found in their replies. */
 type ServerLite = Pick<CustomServer, "id" | "name" | "toolsOn"> & { seen?: Record<string, SeenTool> };
@@ -138,15 +142,18 @@ export function numberSources(servers: readonly ServerLite[]): NumberSource[] {
 export function numberDefs(sources: readonly NumberSource[]): MeasureDef[] {
   return sources.map((s) => ({
     key: s.key, label: s.number.label, unit: s.number.unit, shape: s.number.shape, available: true, hint: "own", tool: s.toolLabel, server: s.server,
-    how: `${s.number.field} in the reply of ${s.toolLabel} on ${s.server}, a server you added. Code calls it with its pinned inputs and reads that field; the server works out the number.`,
+    ...(s.builtin ? { source: s.serverId } : {}),
+    how: s.builtin
+      ? `${s.number.field} from ${s.toolLabel} (${s.server}). Code calls the tool with its usual inputs and works the number out itself.`
+      : `${s.number.field} in the reply of ${s.toolLabel} on ${s.server}, a server you added. Code calls it with its pinned inputs and reads that field; the server works out the number.`,
   }));
 }
 
 /** What a goal on an own number keeps about it (goals.metric), so it still knows its number if the tool stops listing it. */
-export interface GoalMetric { serverId: string; server: string; tool: string; toolLabel: string; field: string; label: string; unit: Unit; shape: GoalNumber["shape"] }
+export interface GoalMetric { serverId: string; server: string; tool: string; toolLabel: string; field: string; label: string; unit: Unit; shape: GoalNumber["shape"]; builtin?: true }
 
 export function metricOf(s: NumberSource): GoalMetric {
-  return { serverId: s.serverId, server: s.server, tool: s.tool, toolLabel: s.toolLabel, field: s.number.field, label: s.number.label, unit: s.number.unit, shape: s.number.shape };
+  return { serverId: s.serverId, server: s.server, tool: s.tool, toolLabel: s.toolLabel, field: s.number.field, label: s.number.label, unit: s.number.unit, shape: s.number.shape, ...(s.builtin ? { builtin: true as const } : {}) };
 }
 
 /** Reads a saved goals.metric: null unless every part is there and plain. */
@@ -158,7 +165,7 @@ export function readMetric(raw: unknown): GoalMetric | null {
   const unit = o.unit as Unit, shape = o.shape as GoalNumber["shape"];
   if (!serverId || !server || !tool || !toolLabel || !field || !FIELD.test(field) || !label) return null;
   if (!["count", "usd", "days", "months"].includes(unit) || !["total", "floor", "ceiling"].includes(shape)) return null;
-  return { serverId, server, tool, toolLabel, field, label, unit, shape };
+  return { serverId, server, tool, toolLabel, field, label, unit, shape, ...(o.builtin === true ? { builtin: true as const } : {}) };
 }
 
 /**
@@ -173,7 +180,8 @@ export function keptDefs(goals: readonly { measure: string | null; metric?: Goal
     have.add(g.measure);
     const m = g.metric;
     out.push({ key: g.measure, label: m.label, unit: m.unit, shape: m.shape, available: true, hint: "own", tool: m.toolLabel, server: m.server,
-      how: `${m.field} in the reply of ${m.toolLabel} on ${m.server}, a server you added. Code no longer finds it there.` });
+      ...(m.builtin ? { source: m.serverId } : {}),
+      how: m.builtin ? `${m.field} from ${m.toolLabel} (${m.server}). Code no longer finds it there.` : `${m.field} in the reply of ${m.toolLabel} on ${m.server}, a server you added. Code no longer finds it there.` });
   }
   return out;
 }

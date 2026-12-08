@@ -8,6 +8,8 @@ import { audit } from "@/core/audit";
 import { setJobDone } from "@/core/plans";
 import { createGoal, editGoal, getGoal, setGoalState } from "@/core/goals";
 import { closeGoalProposal } from "@/core/proposals";
+import { sampleBuiltinNumbers } from "@/core/builtin-numbers";
+import { refreshOwnNumbers } from "@/core/tools/custom";
 import type { GoalState } from "@/core/goal-rules";
 import type { ActionResult } from "./actions";
 import { asRole } from "./data";
@@ -43,6 +45,18 @@ export async function saveGoal(deptId: string | null, goalId: string | null, inp
     if (from) await closeGoalProposal(from, dept, id, i.title.trim());
     await audit(me, "save_goal", id, { dept, measure: i.measure, shape: i.shape, target: i.target, due: i.dueOn, ...(from ? { proposal: from } : {}) });
     return { ...done(goalId ? "Goal saved." : "Goal set. Its head plans around it from the next run."), href: `/goals/${id}` };
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * Refresh numbers on the goal form (slice 3), owner or approver: code looks again at the tools agents hold (built-in
+ * connectors and hosted extras, default inputs, no model) and at servers you added whose numbers are a day old. Reads only.
+ */
+export async function refreshGoalNumbers(): Promise<ActionResult> {
+  const { no } = await asRole("approver"); if (no) return no;
+  try {
+    const [b] = await Promise.all([sampleBuiltinNumbers(true), refreshOwnNumbers().catch(() => undefined)]);
+    return done(b.tools ? `Found ${b.numbers} number${b.numbers === 1 ? "" : "s"} in ${b.tools} tool${b.tools === 1 ? "" : "s"}.` : "Nothing new to look at. Tools looked at in the last two minutes wait.");
   } catch (e) { return fail(e); }
 }
 

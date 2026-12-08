@@ -13,6 +13,7 @@ import { mcpStatus } from "@/integrations/mcp";
 import { klaviyoListSize } from "@/integrations/klaviyo";
 import { isNumberKey, numberDefs, type NumberSource } from "@/core/goal-number-rules";
 import { ownNumberSources, readOwnNumber } from "@/core/tools/custom";
+import { builtinNumberSources, readBuiltinNumber } from "@/core/builtin-numbers";
 
 /** The leads list by stage, in funnel order (wholesale_leads.stage). */
 export const FUNNEL = ["new", "drafted", "contacted", "replied", "tasting", "won"] as const;
@@ -33,7 +34,7 @@ async function monthOrders(today: string) {
 
 async function readOne(key: MeasureKey, today: string, shared: { month?: ReturnType<typeof monthOrders> }, own: readonly NumberSource[]): Promise<MeasureRead> {
   const mine = own.find((s) => s.key === key);
-  if (mine) return { reading: await readOwnNumber(mine), detail: null };
+  if (mine) return { reading: await (mine.builtin ? readBuiltinNumber(mine) : readOwnNumber(mine)), detail: null };
   switch (key) {
     case "wholesale_won": {
       const { data, error } = await db().from("wholesale_leads").select("stage").limit(5000);
@@ -68,7 +69,9 @@ async function readOne(key: MeasureKey, today: string, shared: { month?: ReturnT
 
 /** The business's own goal numbers (core/goal-number-rules.ts), as measures. Empty when none, or when they can't be listed. */
 export async function ownMeasures(): Promise<{ sources: NumberSource[]; defs: ReturnType<typeof numberDefs> }> {
-  const sources = await ownNumberSources().catch(() => []);
+  // a server you added, then built-in connectors (goals from connector numbers slice 3), both from what code saved
+  const [custom, builtin] = await Promise.all([ownNumberSources().catch(() => []), builtinNumberSources().catch(() => [])]);
+  const sources = [...custom, ...builtin];
   return { sources, defs: numberDefs(sources) };
 }
 

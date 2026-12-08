@@ -11,6 +11,8 @@ import { MEASURES, shapesFor, type MeasureShape } from "@/core/goal-rules";
 import { numberDefs, numberSources } from "@/core/goal-number-rules";
 import { customToolId } from "@/core/custom-mcp-rules";
 import { TOOLS } from "@/core/tools/catalog";
+import { NEED_SERVER } from "@/core/builtin-number-rules";
+import { builtinNumberSources } from "@/core/builtin-numbers";
 import { MCP_SERVERS, isMcpId } from "@/core/mcp-rules";
 import { listCustomServers, mcpStatuses } from "@/integrations/mcp";
 import { getGoal, listGoals, type Goal } from "@/core/goals";
@@ -64,7 +66,7 @@ export async function goalForm(deptId: string | null, goalId: string | null, fro
   if (!dept) return null;
   const h = headOf(org, dept.id);
   const headId = h?.holder === "agent" ? h.agentId ?? null : null;
-  const [tools, servers, statuses, values, open, proposal, names] = await Promise.all([
+  const [tools, servers, statuses, values, open, proposal, names, builtin] = await Promise.all([
     deptTools(agentsIn(org, dept.id)),
     listCustomServers().catch(() => []),
     mcpStatuses().catch(() => ({} as Awaited<ReturnType<typeof mcpStatuses>>)),
@@ -72,8 +74,10 @@ export async function goalForm(deptId: string | null, goalId: string | null, fro
     listGoals([dept.id]),
     from ? getProposal(from).catch(() => null) : Promise.resolve(null),
     headId ? agentNames([headId]).catch(() => ({} as Record<string, string>)) : Promise.resolve({} as Record<string, string>),
+    builtinNumberSources().catch(() => []),
   ]);
-  const needs = new Set([...tools].flatMap((t) => (TOOLS[t]?.needs ?? []) as readonly string[]));
+  // the connectors this department's agents read, from each held tool's needs
+  const needs = new Set([...tools].flatMap((t) => ((TOOLS[t]?.needs ?? []) as readonly string[]).map((n) => NEED_SERVER[n] as string | undefined).filter((x): x is string => !!x)));
 
   const groups: FormGroup[] = [];
   // own numbers, by server: scoped when an agent here holds the tool
@@ -85,6 +89,15 @@ export async function goalForm(deptId: string | null, goalId: string | null, fro
       return { key: s.key, label: d.label, sub: s.toolLabel, unit: d.unit, shape: d.shape, shapes: shapesFor(d), value: s.value ?? null, scoped: tools.has(customToolId(c.id, s.tool)) };
     });
     if (rows.length) groups.push({ id: c.id, name: c.name, note: "a server you added", mark: { custom: c.name, url: c.url }, rows });
+  }
+  // numbers from built-in connectors' tools (slice 3), by connector: scoped when an agent here holds the tool
+  const bdefs = new Map(numberDefs(builtin).map((d) => [d.key, d]));
+  for (const s of builtin) {
+    if (!statuses[s.serverId]?.connected) continue;
+    const d = bdefs.get(s.key)!;
+    let g = groups.find((x) => x.id === s.serverId);
+    if (!g) groups.push(g = { id: s.serverId, name: s.server, note: "", mark: { server: s.serverId }, rows: [] });
+    g.rows.push({ key: s.key, label: d.label, sub: s.toolLabel, unit: d.unit, shape: d.shape, shapes: shapesFor(d), value: s.value ?? null, scoped: tools.has(s.tool) });
   }
   // core measures, by the connector they read; only connected ones, scoped when an agent here reads that connector
   for (const m of MEASURES.filter((x) => x.available)) {
