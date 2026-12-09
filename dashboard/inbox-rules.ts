@@ -39,7 +39,43 @@ export interface InboxCard {
   line?: string;
   /** An Answer card's default: the option it takes when it expires (inbox slice 2). */
   takes?: string;
+  /** What an FYI is about (a failed run, a receipt photo, a job for you...), so its card can show what to do. */
+  about?: FyiAbout;
+  /** A job for you in a head's plan: Mark done on the card ticks it on the plan. */
+  job?: { planId: string; n: number; words: string };
 }
+
+/** What an FYI is about. Each draws its own detail and names its own link (never a bare "Open"). */
+export type FyiAbout = "run_failed" | "run_stuck" | "budget" | "database" | "lesson" | "photos" | "job" | "chain_draft" | "handbook" | "draft_with_lead" | "plan" | "offer" | "scheduled" | "waiting";
+
+/** The link an FYI's detail offers, in words that say where it goes. */
+export const FYI_LINK: Record<FyiAbout, string> = {
+  run_failed: "See the run", run_stuck: "See the run", budget: "Change the budget", database: "Check connections", lesson: "Review the lessons",
+  photos: "See the bookkeeper", job: "See the plan", chain_draft: "Open the chains", handbook: "Open the Handbook", draft_with_lead: "See the draft",
+  plan: "See the plan", offer: "See the agent", scheduled: "See the action", waiting: "See the change",
+};
+
+/**
+ * Marking an FYI done (decided 2026-12-09) hides it for everyone in the business until what it says changes: the key is
+ * the card's id plus a short fingerprint of its title and line, so "2 charges need a receipt photo" comes back as a new
+ * card when a third charge needs one. A budget reached is a new card each day. Approve and Answer cards are never marked
+ * done: deciding them is how they leave. Nor is a draft still with its lead (the owner may decide it), a suggested Allow
+ * (it has Not yet) or a team's plan. A job for you is ticked on its plan instead.
+ */
+export const DONE_DAYS = 30;
+export function canMarkDone(c: InboxCard): boolean {
+  return c.kind === "fyi" && c.source !== "approval" && c.source !== "offer" && c.source !== "plan" && !c.job;
+}
+export function doneKey(c: InboxCard, day: string): string {
+  const text = `${c.title}\n${c.line ?? ""}${c.about === "budget" ? `\n${day}` : ""}`;
+  let h = 5381;
+  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+  return `${c.id.slice(0, 150)}|${h.toString(36)}`;
+}
+/** A key from the browser, before it is saved: the shape doneKey makes, nothing else. */
+export const isDoneKey = (k: unknown): k is string => typeof k === "string" && /^[A-Za-z0-9_.~:-]{1,150}\|[0-9a-z]{1,8}$/.test(k);
+/** The header's right side: only a card that stops by itself shows when; an FYI's line belongs in its body. */
+export const headWhen = (c: InboxCard, now: number, group = false) => (c.expiresAt == null ? "" : whenLine(c, now, group));
 
 /** One row of the list: a card, or alike approvals folded into one (`members`, two or more). */
 export interface InboxRow { id: string; card: InboxCard; members: InboxCard[] | null }

@@ -12,7 +12,7 @@ const s = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : 
 /** Where a line comes from. */
 export type Source = { from: "run_failed" | "run_stuck" | "budget" | "database" | "connection" | "lesson" | "photos" | "job" | "chain_draft" };
 /** `run` marks an alert about one run. Those clear once the owner opens the agent or the run; the rest stay until fixed. */
-export interface Need { pri: Priority; title: string; sub: string; href: string; agentId?: string; run?: boolean; source: Source }
+export interface Need { pri: Priority; title: string; sub: string; href: string; agentId?: string; run?: boolean; source: Source; job?: { planId: string; n: number; words: string } }
 
 /** Everything worth the owner's look, most urgent first. */
 export function needs(f: Floor, now = Date.now(), seen: Seen = {}): Need[] {
@@ -40,7 +40,7 @@ export function needs(f: Floor, now = Date.now(), seen: Seen = {}): Need[] {
   if (f.chainDrafts) out.push({ pri: "Medium", title: `${s(f.chainDrafts, "chain draft")} from Claude`, sub: "New or changed chains Claude drafted. Open one on the Chains tab to use or discard it; nothing changes until you save it.", href: "/settings/schedule#chains", source: { from: "chain_draft" } });
   for (const j of f.jobsForYou) {
     const head = j.head ? f.byId[j.head]?.name ?? j.head : "A head";
-    out.push({ pri: "Low", title: j.title, sub: `A job for you in ${head}’s plan this week. Mark it done on the goal page.`, href: j.href, ...(j.head ? { agentId: j.head } : {}), source: { from: "job" } });
+    out.push({ pri: "Low", title: j.title, sub: `A job for you in ${head}’s plan this week.`, href: j.href, ...(j.head ? { agentId: j.head } : {}), source: { from: "job" }, job: { planId: j.planId, n: j.n, words: j.words } });
   }
   for (const [agentId, n] of Object.entries(f.lessonsWaiting)) {
     const a = f.byId[agentId];

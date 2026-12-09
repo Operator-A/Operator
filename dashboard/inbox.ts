@@ -16,7 +16,8 @@ import { loadDeptDrafts, loadHandbookRows } from "@/core/handbook";
 import { HANDBOOK_HREF, draftsOf, handbookNeedLine, waitingRows } from "@/core/handbook-rules";
 import { KIND_WORDS } from "@/core/proposal-rules";
 import type { OkCard } from "@/core/chain-ok-rules";
-import { approvalExpiry, planExpiry, type InboxCard } from "./inbox-rules";
+import { DONE_DAYS, approvalExpiry, canMarkDone, doneKey, planExpiry, type FyiAbout, type InboxCard } from "./inbox-rules";
+import { db } from "@/core/db";
 import { allOpenQuestions } from "@/core/questions";
 import type { QuestionRow } from "@/core/question-rules";
 import { when } from "./format";
@@ -55,6 +56,12 @@ export interface InboxData {
   propCost: Record<string, string>;
   /** Proposals already decided, for History. */
   decidedProps: Proposal[];
+  /** Each FYI that can be marked done, by card id: its key (dashboard/inbox-rules.ts doneKey). */
+  doneKeys: Record<string, string>;
+  /** FYIs marked done in the last 30 days, newest first, for History's Undo. */
+  done: { key: string; title: string; at: string }[];
+  /** Charges waiting on a receipt photo, for that FYI's card. */
+  photos: { date: string; merchant: string; amount_usd: number }[];
 }
 
 const NO_TRUST = (e: unknown): TrustView => ({ offers: [], scheduled: [], lines: [], undoMinutes: 30, problem: e == null ? null : e instanceof Error ? e.message : String(e) });
@@ -66,7 +73,7 @@ const NO_TRUST = (e: unknown): TrustView => ({ offers: [], scheduled: [], lines:
 export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<InboxData> {
   const org = f.chart;
   const controls = controlsOn();
-  const [view, oks, plans, props, trust, blocker, hbRows, deptDrafts, bill, asked] = await Promise.all([
+  const [view, oks, plans, props, trust, blocker, hbRows, deptDrafts, bill, asked, doneRows, photos] = await Promise.all([
     getApprovals(full).catch(() => null),
     getChainOks().then((x) => x ?? []).catch(() => [] as OkCard[]),
     waitingAsks().catch(() => [] as AskView[]),
@@ -78,6 +85,11 @@ export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<Inbo
     loadDeptDrafts().catch(() => ({} as Awaited<ReturnType<typeof loadDeptDrafts>>)),
     full ? billing().catch(() => null) : Promise.resolve(null),
     allOpenQuestions().catch(() => [] as QuestionRow[]),
+    // FYIs marked done (decided 2026-12-09); none until that migration is applied
+    db().from("inbox_done").select("card_key, title, done_at").gt("done_at", new Date(f.now - DONE_DAYS * 864e5).toISOString()).order("done_at", { ascending: false }).limit(300)
+      .then((x) => (x.error ? [] : (x.data ?? []) as { card_key: string; title: string; done_at: string }[]), () => []),
+    f.photosWaiting ? db().from("expense_docs").select("date, merchant, amount_usd").eq("status", "needs_photo").order("date", { ascending: false }).limit(8)
+      .then((x) => (x.data ?? []).map((d) => ({ date: String(d.date), merchant: String(d.merchant), amount_usd: Number(d.amount_usd) })), () => []) : Promise.resolve([]),
   ]);
   const pendingAll = view ? [...view.pending, ...view.withLead] : [];
   const deptName = (id: string | null | undefined) => (id ? org?.departments.find((d) => d.id === id)?.name ?? null : null);
@@ -95,11 +107,11 @@ export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<Inbo
   // drafts still with their lead aren't the owner's yet: an FYI they can decide now anyway (department slice 4)
   for (const i of view?.withLead ?? []) {
     const lead = i.reviewer_agent_id ? nameOf(i.reviewer_agent_id) : "The lead";
-    cards.push(card({ id: `ap_${i.id}`, kind: "fyi", source: "approval", ref: i.id, agentId: i.agent_id, who: nameOf(i.agent_id), deptId: i.department_id, title: i.title, createdAt: i.created_at, expiresAt: null, tool: i.tool, line: `${lead} checks it first · you can decide it now` }));
+    cards.push(card({ id: `ap_${i.id}`, kind: "fyi", source: "approval", ref: i.id, agentId: i.agent_id, who: nameOf(i.agent_id), deptId: i.department_id, title: i.title, createdAt: i.created_at, expiresAt: null, tool: i.tool, about: "draft_with_lead", line: `${lead} checks it first · you can decide it now` }));
   }
   for (const a of plans) {
     // a team's plan inside an ask already working is an FYI: the red count is asks waiting for Go (getCounts)
-    cards.push(card({ id: `pl_${a.id}`, kind: a.state === "waiting_ok" ? "approve" : "fyi", source: "plan", ref: a.id, agentId: a.agentId, who: nameOf(a.agentId), deptId: agentDept(a.agentId), title: `Plan: ${a.question}`.slice(0, 160), createdAt: a.createdAt, expiresAt: a.state === "waiting_ok" ? planExpiry(a.createdAt) : null, line: "A team’s plan inside a running ask" }));
+    cards.push(card({ id: `pl_${a.id}`, kind: a.state === "waiting_ok" ? "approve" : "fyi", source: "plan", ref: a.id, agentId: a.agentId, who: nameOf(a.agentId), deptId: agentDept(a.agentId), title: `Plan: ${a.question}`.slice(0, 160), createdAt: a.createdAt, expiresAt: a.state === "waiting_ok" ? planExpiry(a.createdAt) : null, about: "plan", line: "A team’s plan inside a running ask" }));
   }
   // questions agents asked (inbox slice 2): Answer cards, red until answered or they take their default
   for (const q of asked) {
@@ -114,13 +126,13 @@ export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<Inbo
     cards.push(card({ id: `pr_${p.id}`, kind: "approve", source: "proposal", ref: p.id, agentId: p.from_agent, who, deptId: p.department_id, title: p.title, createdAt: p.created_at, expiresAt: null, tool: p.kind, line: `${KIND_WORDS[p.kind] ?? "Proposal"} · ${when(p.created_at, f.tz)}` }));
   }
   for (const o of trust.offers) {
-    cards.push(card({ id: `of_${o.agentId}~${o.tool}`, kind: "fyi", source: "offer", ref: `${o.agentId}~${o.tool}`, agentId: o.agentId, who: nameOf(o.agentId), deptId: agentDept(o.agentId), title: "OPERATOR suggests Allow", createdAt: new Date(f.now).toISOString(), expiresAt: null, tool: o.tool, line: "28 of the last 30 went through unedited" }));
+    cards.push(card({ id: `of_${o.agentId}~${o.tool}`, kind: "fyi", source: "offer", ref: `${o.agentId}~${o.tool}`, agentId: o.agentId, who: nameOf(o.agentId), deptId: agentDept(o.agentId), title: "OPERATOR suggests Allow", createdAt: new Date(f.now).toISOString(), expiresAt: null, tool: o.tool, about: "offer", line: "28 of the last 30 went through unedited" }));
   }
   for (const a of trust.scheduled) {
-    cards.push(card({ id: `sc_${a.id}`, kind: "fyi", source: "scheduled", ref: a.id, agentId: a.agentId, who: a.name, deptId: agentDept(a.agentId), title: `${a.label}: going out on Allow`, createdAt: new Date(f.now).toISOString(), expiresAt: null, line: `Goes out after ${when(a.executeAfter, f.tz)} · undo window` }));
+    cards.push(card({ id: `sc_${a.id}`, kind: "fyi", source: "scheduled", ref: a.id, agentId: a.agentId, who: a.name, deptId: agentDept(a.agentId), title: `${a.label}: going out on Allow`, createdAt: new Date(f.now).toISOString(), expiresAt: null, about: "scheduled", line: `Goes out after ${when(a.executeAfter, f.tz)} · undo window` }));
   }
   for (const i of view?.waiting ?? []) {
-    cards.push(card({ id: `wt_${i.id}`, kind: "fyi", source: "waiting", ref: i.id, agentId: i.agent_id, who: nameOf(i.agent_id), deptId: i.department_id, title: `Approved, not applied yet: ${i.title}`, createdAt: i.decided_at ?? i.created_at, expiresAt: null, tool: i.tool, line: i.action_status === "failed" ? "It failed. Retry when the cause is fixed." : "Waiting to be written" }));
+    cards.push(card({ id: `wt_${i.id}`, kind: "fyi", source: "waiting", ref: i.id, agentId: i.agent_id, who: nameOf(i.agent_id), deptId: i.department_id, title: `Approved, not applied yet: ${i.title}`, createdAt: i.decided_at ?? i.created_at, expiresAt: null, tool: i.tool, about: "waiting", line: i.action_status === "failed" ? "It failed. Retry when the cause is fixed." : "Waiting to be written" }));
   }
   // what used to sit in Needs you and the bell: failed and stuck runs, budgets, jobs, lessons and so on (not "connect a tool", which is setup)
   // ids from where each alert opens, so a link to one still opens it after another clears
@@ -129,16 +141,24 @@ export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<Inbo
     let id = `fy_${n.source.from}_${n.href.replace(/[^A-Za-z0-9_.~:-]/g, "_").slice(0, 90)}`;
     for (let k = 2; used.has(id); k++) id = `${id.replace(/~\d+$/, "")}~${k}`;
     used.add(id);
-    cards.push(card({ id, kind: "fyi", source: "fyi", ref: n.href, agentId: n.agentId ?? null, who: n.agentId ? nameOf(n.agentId) : "OPERATOR", deptId: agentDept(n.agentId ?? null), title: n.title, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: n.href, line: n.sub }));
+    cards.push(card({ id, kind: "fyi", source: "fyi", ref: n.href, agentId: n.agentId ?? null, who: n.agentId ? nameOf(n.agentId) : "OPERATOR", deptId: agentDept(n.agentId ?? null), title: n.title, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: n.href, line: n.sub, about: n.source.from as FyiAbout, ...(n.job ? { job: n.job } : {}) }));
   });
   // handbook edits waiting for the owner's Keep (handbook slice 4): one FYI, as the Today row was
   const hb = [...(hbRows ? waitingRows(draftsOf(hbRows)).map((w) => w.what.split(":")[0]) : []), ...Object.keys(deptDrafts).map((id) => deptName(id) ?? id)];
   const hbLine = handbookNeedLine(hb.length);
-  if (hbLine) cards.push(card({ id: "fy_handbook", kind: "fyi", source: "fyi", ref: "handbook", agentId: null, who: "Handbook", deptId: null, dept: "Handbook", title: hbLine, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: `${HANDBOOK_HREF}#waiting`, line: `${hb.join(", ")}. Agents don’t read a draft until you keep it.` }));
+  if (hbLine) cards.push(card({ id: "fy_handbook", kind: "fyi", source: "fyi", ref: "handbook", agentId: null, who: "Handbook", deptId: null, dept: "Handbook", about: "handbook", title: hbLine, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: `${HANDBOOK_HREF}#waiting`, line: `${hb.join(", ")}. Agents don’t read a draft until you keep it.` }));
+
+  // FYIs someone marked done stay hidden until what they say changes (the key carries a fingerprint of the words)
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: f.tz || "UTC" }).format(new Date(f.now));
+  const doneSet = new Set(doneRows.map((r) => r.card_key));
+  const doneKeys: Record<string, string> = {};
+  for (const c of cards) if (canMarkDone(c)) doneKeys[c.id] = doneKey(c, day);
+  const shownCards = cards.filter((c) => !(c.id in doneKeys && doneSet.has(doneKeys[c.id])));
 
   const by = <T,>(xs: readonly T[], id: (x: T) => string) => Object.fromEntries(xs.map((x) => [id(x), x]));
   return {
-    cards, view, blocker, controls, chief, trust,
+    cards: shownCards, doneKeys, photos,
+    done: doneRows.slice(0, 20).map((r) => ({ key: r.card_key, title: r.title, at: r.done_at })), view, blocker, controls, chief, trust,
     approvals: by([...pendingAll, ...(view?.waiting ?? [])], (i) => i.id),
     plans: by(plans, (a) => a.id), oks: by(oks, (c) => c.id), proposals: by(pendingProps, (p) => p.id), questions: by(asked, (q) => q.id),
     propCost: Object.fromEntries(pendingProps.flatMap((p) => { const c = costOf(p, bill); return c ? [[p.id, c]] : []; })),

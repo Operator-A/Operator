@@ -160,7 +160,7 @@ export interface Counts {
   /** Questions agents asked that wait for an answer (inbox slice 2); 0 before that migration. */
   questionsOpen: number;
   /** Person's jobs from this week's head plans that the owner hasn't marked done (slice 4). */
-  jobsForYou: { planId: string; head: string | null; title: string; href: string }[];
+  jobsForYou: { planId: string; n: number; words: string; head: string | null; title: string; href: string }[];
   /** Proposed lessons waiting for the owner's Keep, per agent; empty until the memory tables exist. */
   lessonsWaiting: Record<string, number>;
 }
