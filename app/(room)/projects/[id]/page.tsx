@@ -1,0 +1,16 @@
+import { notFound } from "next/navigation";
+import { getRoster, getTz, requireSession } from "@/dashboard/data";
+import { projectView } from "@/dashboard/projects";
+import { ProjectPage } from "@/dashboard/components/projects";
+import { controlsOn } from "@/dashboard/session";
+import { atLeast } from "@/core/roles";
+
+// A project (docs/projects.md, slice 1): its header, then the Board (To do, Doing, Check, Done) or the Log. Two read
+// rounds: the roster, time zone and session, then the project, its tasks and (on the Log) its log side by side.
+export default async function Project({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
+  const [r, tz, me, { id }, sp] = await Promise.all([getRoster(), getTz(), requireSession(), params, searchParams]);
+  const tab = sp.tab === "log" ? "log" : "board";
+  const v = await projectView({ byId: r.byId, chart: r.chart, now: r.now, tz }, id, tab === "log");
+  if (!v) notFound();
+  return <ProjectPage v={v} tab={tab} approver={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} controls={controlsOn()} />;
+}
