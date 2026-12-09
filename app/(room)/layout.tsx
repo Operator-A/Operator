@@ -11,7 +11,7 @@ import { BusinessFace, BusinessRows, DrawerBusinesses, NewBusinessRow } from "@/
 import { switchBusiness } from "@/dashboard/businessActions";
 import { myBusinesses } from "@/dashboard/signin";
 import { companySeat, headOf } from "@/core/org";
-import { AskBar, AskButton } from "@/dashboard/components/askBar";
+import { AskBar, AskFab } from "@/dashboard/components/askBar";
 import { deptHue, headAgentId, needsByDept } from "@/dashboard/dept-rules";
 import { SideDept } from "@/dashboard/components/deptTabs";
 import { addDeptHref } from "@/dashboard/company-rules";
@@ -94,12 +94,12 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
               {canAddBiz && <><div className="biz-sep" /><NewBusinessRow /></>}
             </HeaderPop>
           </div>
-          <Link href="/" className="brand phone-only">
-            <span className="brand-mark">{initials(biz.name)}</span>
-            <span style={{ display: "flex", flexDirection: "column", lineHeight: 1.2 }}><span style={{ fontWeight: 700, fontSize: 17, letterSpacing: "-.02em" }}>{biz.name}</span><span style={{ fontSize: 12 }} className="muted">Mission control</span></span>
+          {/* phones: the OPERATOR mark, a link home (decided 2026-12-09); the business is at the top of the drawer */}
+          <Link href="/" className="brand phone-only" aria-label="OPERATOR home">
+            <span className="brand-mark" aria-hidden="true" />
+            <span className="brand-word">OPERATOR</span>
           </Link>
           <div className="top-right">
-            <AskButton chief={chief} />
             <HeaderPop label="What’s running now" className={"hp-live" + (live.length ? "" : " quiet")} trigger={<><i className="hp-pulse" /><span className="hp-n">{live.length || ""}</span><span className="hp-word">{workingWord(live.length)}</span></>}>
               <h5>{live.length ? "Running now" : "Nothing is running"}</h5>
               {live.map((r) => (
@@ -138,7 +138,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
               <SignOutButton />
             </div>
           </SideMenu>
-          <main className="main"><AskBar chief={chief} /><CompactWatch />{children}</main>
+          <main className="main"><AskBar chief={chief} /><CompactWatch />{children}<AskFab chief={chief} /></main>
           <LiveRefresher runs={recent} />
         </div>
         </MenuRoot>

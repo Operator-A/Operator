@@ -256,7 +256,7 @@ assert.ok(showAskBar("/") && showAskBar("/dept/marketing") && showAskBar("/agent
 assert.ok(!showAskBar("/ask") && !showAskBar("/ask?say=x") && !showAskBar("/dept/marketing/ask") && !showAskBar(null), "not on the Ask pages, where the chat box is the same thing");
 const frame = read("app/(room)/layout.tsx"), bar = read("dashboard/components/askBar.tsx"), headChat = read("dashboard/components/headChat.tsx");
 assert.match(frame, /<main className="main"><AskBar chief=\{chief\} \/>/, "the bar sits at the top of every page");
-assert.match(frame, /<AskButton chief=\{chief\} \/>/, "and a button in the phone header");
+assert.match(frame, /<AskFab chief=\{chief\} \/><\/main>/, "and on a phone the Ask pill at the bottom right (check:phone-ask)");
 assert.match(frame, /companySeat\(org\)[\s\S]*floor\.byId\[seat\.agentId\]/, "the chief's name comes from the chart and roster already read");
 assert.ok(!/fetch\(|await |db\(\)/.test(bar), "the bar adds no read to a page load");
 assert.match(bar, /router\.push\(askBarHref\(text\)\)/, "Ask opens the chief's Ask page with the words");

@@ -53,8 +53,9 @@ filter on Activity, and hand-offs in OPERATOR's MCP (read only).
 
 A bar at the top of every page on a wide screen (`dashboard/components/askBar.tsx`, in `app/(room)/layout.tsx`): type a
 question and Ask opens the chief of staff's Ask page with the words sent once (`/ask?say=…&send=1`, `askBarHref` in
-`dashboard/ask-page-rules.ts`; the address drops them so a reload doesn't send again). On a phone a dark Ask pill in the
-floating header opens the same page with the box focused (`?focus=1`). It hides on the Ask pages (`showAskBar`) and adds
+`dashboard/ask-page-rules.ts`; the address drops them so a reload doesn't send again). On a phone a dark Ask pill at the
+bottom right (`AskFab`; moved out of the header, decided 2026-12-09, see "The phone header and Ask pill" below) opens the
+same page with the box focused (`?focus=1`). It hides on the Ask pages (`showAskBar`) and adds
 no read to a page: the chief's name comes from the chart the layout already read. It replaces the Company page's Ask
 button and floating button, and the "Ask Avery" button component.
 
@@ -105,3 +106,19 @@ The hard rule is in `CLAUDE.md` ("Hand-offs"). In short: lines one level down, r
 the owner's level; a person's ask only; every hand-off a run through `withRun` with the callee's own tools and budgets,
 lending nothing; caps in code; the task and the result are data and never an approval. Hand-offs never call a write
 tool or the gateway themselves.
+
+## The phone header and Ask pill (decided 2026-12-09)
+
+On a phone (860px and under) the top bar is one row: the menu button, the OPERATOR mark (a plain black tile and the word,
+a link home), the working dot and the bell. The business's name lives at the top of the menu drawer, where you switch
+businesses. Ask has one place on a phone: a dark "Ask" pill at the bottom right.
+
+- A department page draws its own pill (`ask-fab-dept`), which asks that department's head; the team pill
+  (`ask-fab-team`, `AskFab` in `dashboard/components/askBar.tsx`) steps aside there.
+- Every other page shows the team pill, which asks the chief of staff. It hides on the Ask pages and setup
+  (`showAskBar`) and on a chat with its own box (the handbook interview).
+- Above a page's own bottom bar (an agent's Run now, an open Inbox card's buttons, New agent's bar) it sits higher, so the
+  two never overlap.
+
+`npm run check:phone-ask` checks the source and lays the real `globals.css` out in Chromium at phone widths.
+

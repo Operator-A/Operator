@@ -128,7 +128,7 @@ export default async function DeptPage({ params, searchParams }: { params: Promi
           <Suspense key={tab} fallback={<SkelPane />}><Pane tab={tab} id={id} name={dept.name} title={title} roster={roster} counts={counts} tz={tz} orgOn={org.on} owner={me.role === "owner"} goals={goals} layout={look.layout} waiting={waiting} chain={typeof sp.chain === "string" ? sp.chain.slice(0, 40) : undefined} startWith={typeof sp.new === "string" ? sp.new.slice(0, 80) : undefined} week={sp.report === "week"} fromPack={!!look.pack} installed={sp.installed != null} canEdit={me.role !== "viewer"} editing={tab === "overview" && sp.layout === "edit" && me.role !== "viewer"} me={me.email} /></Suspense>
         </div>
       </div>
-      <Link href={askHref(id, tab)} className="dp-askfab" aria-label={head ? `Ask ${head.name}` : `Ask about ${dept.name}`}>{ASK}</Link>
+      <Link href={askHref(id, tab)} className="ask-fab ask-fab-dept" aria-label={head ? `Ask ${head.name}` : `Ask about ${dept.name}`}>{ASK}<span>Ask</span></Link>
     </div>
   );
 }
