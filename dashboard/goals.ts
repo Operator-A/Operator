@@ -6,7 +6,7 @@ import { MAX_GOALS_PER_DEPT } from "@/core/goal-rules";
 import type { GoalForm } from "@/core/goal-form";
 import type { GoalFormView } from "@/dashboard/components/goalForm";
 import { agentNames, type Org } from "@/core/org";
-import { measureOf, STATUS_WORDS, type GoalStatus, type MeasureDef } from "@/core/goal-rules";
+import { goalShape, measureOf, STATUS_WORDS, type GoalStatus, type MeasureDef } from "@/core/goal-rules";
 import { goalsNow, listGoals, ownMeasureDefs, ownerOf, type GoalNow } from "@/core/goals";
 import { keptDefs } from "@/core/goal-number-rules";
 import type { Detail } from "@/core/measures";
@@ -19,6 +19,8 @@ export interface GoalView {
   /** The mark of the server its measure reads (connection icons slice 3). */
   source: MarkData | null;
   target: number | null; dueOn: string | null; paused: boolean;
+  /** Which way is better: down for a level to stay at or below (a ceiling), else up. */
+  better: "up" | "down";
   owner: string; setOn: string;
   detail: Detail;
 }
@@ -31,6 +33,7 @@ export function goalView(n: GoalNow, org: Org, names: Record<string, string>, ow
     measure: m?.label ?? null, how: m?.how ?? null, needs: m && !m.available ? m.needs ?? null : null,
     source: m?.source ? markOfServer(m.source) : null,
     target: g.target, dueOn: g.due_on, paused: g.state === "paused",
+    better: m && goalShape(g, m) === "ceiling" ? "down" : "up",
     owner: o.agentId ? `${names[o.agentId] ?? o.agentId}, ${o.label}` : o.label, setOn: g.created_at,
     detail: n.detail,
   };

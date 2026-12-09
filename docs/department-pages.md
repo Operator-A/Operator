@@ -42,9 +42,11 @@ Each slice deletes the screen it replaces and ships with tests and a before/afte
   `goal_reading` job a day (`core/goal-readings.ts`). It measures every active goal with the same code as the Goals tab
   and saves one row per goal per day (`goal_readings`, unique on goal and day; a second reading replaces the row). A
   paused goal or one whose measure gives no number saves nothing, so a gap stays a gap.
-- **The goal line.** The department Overview draws its first goal's last 30 days of readings with the target as a
-  dashed line (`goalLine` in `core/goal-reading-rules.ts`, `GoalChart` in `dashboard/components/overview.tsx`). With
-  fewer than two readings it says Needs data and shows the latest number. It streams in.
+- **The goal line.** The department Overview draws its first goal's last 30 days of readings: its latest value with its
+  status, the gap to the target and the week's change, then the line with a value axis, the target and its short side
+  shaded, missing days dotted and a quiet stretch named (`lineView` and `lineHead` in `core/chart-rules.ts`, `GoalChart`
+  in `dashboard/components/overview.tsx`; see docs/charts.md). With fewer than two readings it says Needs data. It
+  streams in.
 - **Tested** by check:goal-readings, check:claude-agents, check:operator-mcp and check:reports.
 
 ## Overview slice 3: the Company Overview

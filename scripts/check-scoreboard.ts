@@ -100,20 +100,41 @@ assert.equal(n.light, "red");
 assert.equal(n.word, "Behind · target 5 or fewer");
 assert.match(n.about, /^Lower is better · target 5 or fewer · last counted today /);
 assert.equal(n.change, "Up from 5 a week ago.");
-assert.equal(n.line.length, 4, "30 days of it");
-assert.ok(n.line.every((p) => p.t >= n.xDomain[0] && p.t <= n.xDomain[1] && p.v >= n.yDomain[0] && p.v <= n.yDomain[1]), "inside the chart's range");
-assert.ok(n.target === 5 && n.yDomain[0] <= 5 && n.yDomain[1] > 9, "the range takes in the target and leaves room over today's 9");
+assert.equal(n.chart?.pts.length, 4, "30 days of it");
+assert.ok(n.chart!.pts.every((p) => p.t >= n.chart!.xFrom && p.t <= n.chart!.xTo && p.v >= n.chart!.lo && p.v <= n.chart!.hi), "inside the chart's range");
+assert.ok(n.chart!.target === 5 && n.chart!.targetOff === null && n.chart!.lo <= 5 && n.chart!.hi > 9, "a near target is drawn, with room over today's 9");
+assert.equal(n.head.gap?.text, "4 over the target of 5", "the gap to the target, in words");
+assert.equal(n.head.gap?.met, false);
+assert.equal(n.chart!.lastTone, "bad", "the latest point shows it's off target");
 const noT = runNumberView({ source: "run", key: "open_orders", label: "Open", unit: "count", better: "down", target: null }, runs, tz, now);
 assert.equal(noT.light, null, "no target, no light");
 assert.equal(noT.word, "Up 4 since last week · no target");
 const none = runNumberView({ source: "run", key: "gone", label: "Gone", unit: "count", better: "up", target: 3 }, runs, tz, now);
-assert.ok(none.value === null && none.word === "Not counted in 30 days" && !none.line.length);
+assert.ok(none.value === null && none.word === "Not counted in 30 days" && none.chart === null);
+
+// ---- useful charts slice 1: a far target is named, a fraction keeps its decimal, a quiet stretch says why
+const rw = [run(day(26), { runway_months: 0.9 }), run(day(17), { runway_months: 2.3 }), run(day(15), { runway_months: 1.3 }), run(day(12), { runway_months: 1 })];
+const rv = runNumberView({ source: "run", key: "runway_months", label: "Runway months", unit: "count", better: "up", target: 12 }, rw, tz, now, { orgOn: true, onDuty: true, name: "Morgan" });
+assert.equal(rv.value, "1.0", "a count with fractions shows them all the same way");
+assert.equal(rv.chart?.pts[0].value, "0.9", "a count with fractions keeps its decimal instead of rounding to 1");
+assert.equal(rv.chart?.pts.at(-1)?.value, "1.0", "every reading with the same decimals");
+assert.equal(rv.chart?.targetOff, "above", "a target far above the readings is named, not drawn");
+assert.ok(rv.chart!.hi < 5, "the line fills the chart instead of squashing under the target");
+assert.equal(rv.head.gap?.text, "11 short of the target of 12");
+assert.equal(rv.head.change?.text, "↓ 1.3 from " + rv.chart!.pts[1].day.split(",")[0], "the change on about a week before the latest, with that day");
+assert.equal(rv.head.change?.tone, "bad", "down is bad when higher is better");
+assert.match(rv.head.badge ?? "", /^No reading for 12 days$/, "the quiet badge");
+assert.equal(rv.chart?.quiet?.sub, "Morgan hasn’t run since then", "why it went quiet: no run since");
+const off = runNumberView({ source: "run", key: "runway_months", label: "R", unit: "count", better: "up", target: 12 }, rw, tz, now, { orgOn: false, onDuty: true, name: "Morgan" });
+assert.equal(off.chart?.quiet?.sub, "Your business is switched off");
 
 // ---- a goal number
 const gv = goalNumberView({ source: "goal", goalId: gid, label: "Orders" }, { title: "Orders this month", target: 300, unit: "count" },
   [{ day: "2026-11-30", value: 150, status: "on_track" }, { day: "2026-12-07", value: 212, status: "behind" }], tz, now);
 assert.ok(gv.value === "212" && gv.light === "amber" && gv.word === "Behind · target 300");
 assert.equal(gv.change, "Up from 150 a week ago.");
+assert.equal(gv.head.gap?.text, "88 short of the target of 300");
+assert.equal(gv.head.badge, null, "read yesterday: not quiet");
 assert.match(goalNumberView({ source: "goal", goalId: gid, label: "Orders" }, null, [], tz, now).word, /Pick another/, "a closed goal asks for another number");
 
 // ---- cost this calendar month, in the business's time zone

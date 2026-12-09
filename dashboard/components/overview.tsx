@@ -5,8 +5,9 @@
 import Link from "next/link";
 import type { Drafts, OvLine, OvReport, StepState, WeekCounts } from "@/dashboard/overview-rules";
 import { STEP_WORD, money } from "@/dashboard/overview-rules";
-import type { GoalLine } from "@/core/goal-reading-rules";
-import { ColumnChart, LineChart, SplitBar } from "@/dashboard/components/charts";
+import { ColumnChart, LineChart, SplitBar, linePoints } from "@/dashboard/components/charts";
+import { ChartHover } from "@/dashboard/components/chartHover";
+import type { LineHead, LineView } from "@/core/chart-rules";
 
 export interface OvNeed { kind: "approve" | "failed"; title: string; sub: string; href: string; btn: string }
 export interface OvBar { key: string; finished: number; failed: number; tip: string }
@@ -172,22 +173,29 @@ export function GoalTile({ title, line, pct, href }: { title: string | null; lin
 }
 
 /**
- * A goal over time (overview slice 4), to the canvas: one saved reading a day as a line, the target as a dashed level
- * line, today's point marked. visx scales the readings (dashboard/components/charts.tsx); the values and their range
- * come from core/goal-reading-rules.ts goalLine.
+ * A goal over time (overview slice 4; useful charts slice 1), to the approved mockup: its latest value with Met or
+ * Behind, the gap to the target and the week's change, then one saved reading a day as a line with a value axis, the
+ * target drawn with its short side shaded, missing days dotted and a quiet stretch named. Everything arrives worked out
+ * in code (core/chart-rules.ts); visx scales it (dashboard/components/charts.tsx).
  */
-export function GoalChart({ title, href, line, fmt, targetWord, note }: { title: string; href: string; line: GoalLine; fmt: { day: string; value: string }[]; targetWord: string | null; note: string }) {
-  const pts = line.points;
-  const last = pts[pts.length - 1];
+export function GoalChart({ title, href, view, head, value, status, note }: { title: string; href: string; view: LineView; head: LineHead; value: string | null; status: { word: string; good: boolean } | null; note: string }) {
+  const pts = view.pts;
   return (
     <figure className="ov-card ov-fig ov-goalfig">
       <figcaption><b>{title}</b><span>goal over time</span><Link href={href} className="ov-more">Goal</Link></figcaption>
+      {value && (
+        <div className="ov-goalhead">
+          <b>{value}</b>
+          {status && <span className={`ov-kind ${status.good ? "mint" : "bad"}`}>{status.word}</span>}
+          {head.badge && <span className="ov-kind acc">{head.badge}</span>}
+          <span className="s">{[head.gap?.text, head.change?.text].filter(Boolean).join(" · ")}</span>
+        </div>
+      )}
       {pts.length >= 2 ? (
-        <LineChart w={400} h={150} xDomain={[0, Math.max(1, line.days - 1)]} yDomain={[line.min, line.max]} yRange={[134, 16]} baseY={140}
-          pts={pts.map((p, i) => ({ x: p.at, y: p.value, tip: `${fmt[i].day}: ${fmt[i].value}` }))} target={line.target} targetWord={targetWord} dots="all"
-          label={`${title}: ${fmt.map((f) => `${f.day} ${f.value}`).join(", ")}${targetWord ? `; ${targetWord}` : ""}`} />
+        <LineChart className="ov-goalline" view={view} height={196} band label={`${title}: ${pts.map((p) => `${p.day} ${p.value}`).join(", ")}${view.targetWord ? `; ${view.targetWord}` : ""}`}
+          hover={<ChartHover pts={linePoints(view, 196)} height={172} />} />
       ) : (
-        <div className="ov-goalwait"><span className="ov-kind acc">Needs data</span>{last && <b>{fmt[fmt.length - 1].value} <small>on {fmt[fmt.length - 1].day}</small></b>}</div>
+        <div className="ov-goalwait"><span className="ov-kind acc">Needs data</span></div>
       )}
       <div className="ov-foot">{note}</div>
     </figure>

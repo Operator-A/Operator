@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  READING_AT, READING_KIND, goalLine, readReadingPayload, readingDedupe, readingDue, readingPayload, readingRows, type GoalNowLite,
+  READING_AT, READING_KIND, readReadingPayload, readingDedupe, readingDue, readingPayload, readingRows, type GoalNowLite,
 } from "../core/goal-reading-rules";
 import { JOB_KINDS } from "../core/job-rules";
 import { TENANT_TABLES } from "../core/tenancy";
@@ -40,23 +40,6 @@ assert.equal(rows[1].pct, 100, "pct is held to 0-100");
 assert.equal(rows[1].status.length, 20, "status is cut to fit the column");
 assert.deepEqual(rows[2], { goal_id: "h", day: "2026-11-26", value: 0, pct: null, status: "behind" }, "a real 0 is kept");
 assert.ok(rows.every((r) => r.day === "2026-11-26"));
-
-// the line: last 30 days, today at the right edge, only days with a reading get a point, the target as a level line
-const today = "2026-11-26";
-const line = goalLine([
-  { day: "2026-11-26", value: 30 }, { day: "2026-10-28", value: 10 }, { day: "2026-11-12", value: 20 },
-  { day: "2026-10-01", value: 999 }, { day: "2026-11-27", value: 999 }, { day: "2026-11-12", value: 22 },
-], 40, today);
-assert.deepEqual(line.points.map((p) => p.day), ["2026-10-28", "2026-11-12", "2026-11-26"], "outside the 30 days is left out; one point a day");
-assert.equal(line.points[1].value, 22, "a day read twice keeps its later reading");
-assert.equal(line.points[0].at, 0, "29 days ago is the left edge");
-assert.equal(line.points[2].at, 29, "today is the right edge");
-assert.equal(line.min, 10); assert.equal(line.max, 40, "the scale takes in the target");
-assert.equal(line.target, 40, "the target is kept as a value; the chart scales it");
-assert.equal(goalLine([], null, today).points.length, 0);
-assert.equal(goalLine([{ day: today, value: 5 }], null, today).target, null);
-const flat = goalLine([{ day: today, value: 5 }, { day: "2026-11-25", value: 5 }], null, today);
-assert.ok(flat.min < flat.max && flat.points[0].value === flat.points[1].value, "a flat line still draws");
 
 // wiring
 assert.ok(JOB_KINDS.includes(READING_KIND), "the worker knows the job");

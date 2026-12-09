@@ -12,7 +12,7 @@ import { askBudgetNow, handUse, reachOf, recentAsks } from "@/core/handoffs";
 import { handReach } from "@/core/handoff-rules";
 import { TOOLS } from "@/core/tools/catalog";
 import { builderMenu, builderModelKeys, customMenuFor, getBuilder } from "@/dashboard/builder";
-import { getRoster, getTz } from "@/dashboard/data";
+import { getOrgSwitch, getRoster, getTz } from "@/dashboard/data";
 import { deptRuns } from "@/dashboard/deptFeed";
 import type { FeedRun } from "@/dashboard/dept-feed";
 import { when } from "@/dashboard/format";
@@ -31,7 +31,7 @@ import { listGoals } from "@/core/goals";
 import { deskView, type DeskView } from "@/core/desk";
 import { readingsFor } from "@/core/goal-readings";
 import { standingsOf, type TrustRow } from "@/core/trust";
-import { fmt, measureOf } from "@/core/goal-rules";
+import { fmt, goalShape, measureOf, type MeasureShape } from "@/core/goal-rules";
 import { TOOLS as ACTIONS } from "@/core/gateway/policy";
 import { isLevel, type Level } from "@/core/trust-rules";
 import { finished, readStage, retireHint, stepLines, streak, turnedDownOf, verdictsOf, type Stage } from "@/core/lifecycle-rules";
@@ -176,7 +176,7 @@ export interface CodeWorkView { repo: string | null; maxOpen: number; repos: str
 
 export async function agentPage(id: string): Promise<AgentPageData | null> {
   if (!/^[a-z0-9_]{1,60}$/.test(id)) return null;
-  const [roster, tz] = await Promise.all([getRoster(), getTz()]);
+  const [roster, tz, org] = await Promise.all([getRoster(), getTz(), getOrgSwitch().catch(() => null)]);
   const a = roster.byId[id];
   if (!a) return null;
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
@@ -356,6 +356,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
       applied: (applied.data ?? []).map((r) => ({ tool: String(r.tool), at: String(r.executed_at ?? "") })),
       labelOf: (type) => { const c = can.find((x) => typeOf(x.id) === type); return c?.label ?? TOOLS[type]?.label ?? type; },
       budget: b?.budget ?? 0, claude: !!claude, tz, now: roster.now,
+      quiet: { orgOn: org ? org.on : null, onDuty: stageRow.error ? null : !!stageRow.data?.enabled, name: a.name },
     }),
     schedule: schedWords(s ?? undefined),
     deptIndex: dept && chart ? chart.departments.findIndex((x) => x.id === dept.id) : null,
@@ -441,19 +442,22 @@ type Standing = Awaited<ReturnType<typeof standingsOf>>[number];
 /** The Scoreboard, from rows the page already read in its one round. */
 function scoreboard(x: {
   runs: RunRow[]; picked: Score | null; capped: boolean;
-  goals: { id: string; title: string; target: number | null; measure: string | null; state: string }[]; readings: Record<string, { day: string; value: number; status: string }[]>;
+  goals: { id: string; title: string; target: number | null; measure: string | null; state: string; shape?: MeasureShape | null }[]; readings: Record<string, { day: string; value: number; status: string }[]>;
   decided: { status: string; at: string }[]; held: { id: string; label: string }[]; standings: Standing[];
   reactions: { verdict: string; at: string }[]; applied: { tool: string; at: string }[]; labelOf: (type: string) => string;
   budget: number; claude: boolean; tz: string; now: number;
+  /** Why its number may have gone quiet: the org switch, whether it's on duty, its name. */
+  quiet: { orgOn: boolean | null; onDuty: boolean | null; name: string };
 }): ScoreboardData {
   const unitOf = (g: { measure: string | null }) => measureOf(g.measure)?.unit ?? "count";
   const latestOf = (g: { id: string; measure: string | null }) => { const r = x.readings[g.id]?.at(-1); return r ? `${fmt(r.value, unitOf(g))} so far` : null; };
   let number: NumberView | null = null;
-  if (x.picked?.source === "run") number = runNumberView(x.picked, x.runs, x.tz, x.now);
+  if (x.picked?.source === "run") number = runNumberView(x.picked, x.runs, x.tz, x.now, x.quiet);
   else if (x.picked?.source === "goal") {
     const pick = x.picked;
     const g = x.goals.find((y) => y.id === pick.goalId) ?? null;
-    number = goalNumberView(pick, g ? { title: g.title, target: g.target, unit: unitOf(g), paused: g.state === "paused" } : null, x.readings[pick.goalId] ?? [], x.tz, x.now);
+    const m = g ? measureOf(g.measure) : null;
+    number = goalNumberView(pick, g ? { title: g.title, target: g.target, unit: unitOf(g), paused: g.state === "paused", better: m && goalShape({ shape: g.shape ?? null }, m) === "ceiling" ? "down" : "up" } : null, x.readings[pick.goalId] ?? [], x.tz, x.now, x.quiet.orgOn);
   }
   // each write it holds, as core/trust.ts stands it (the same record its Allow suggestion comes from)
   const trust = x.held.flatMap((h) => {

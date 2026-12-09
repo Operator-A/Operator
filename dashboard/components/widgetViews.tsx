@@ -3,7 +3,7 @@
 // dashboard/components/widgetGrid.tsx, so these can be drawn and measured without a database.
 import Link from "next/link";
 import type { MetricView, SeriesBar, TileView } from "@/core/widget-rules";
-import { ColumnChart, LineChart, spread } from "@/dashboard/components/charts";
+import { ColumnChart, Sparkline } from "@/dashboard/components/charts";
 
 const md = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -47,8 +47,7 @@ export function RunMetricView({ label, v, who, href }: { label: string; v: Metri
       <span className="ov-tl">{label}</span>
       <b className={v.value == null ? "sm" : undefined}>{v.value ?? "No reading yet"}</b>
       {v.line.length > 1 && (
-        <LineChart className="ov-spark" w={300} h={46} stretch dotR={3.5} xDomain={[0, v.line.length - 1]} xRange={[8, 292]}
-          yDomain={spread(v.line)} yRange={[42, 6]} pts={v.line.map((y, i) => ({ x: i, y }))} label={`${label} over ${whose} last ${v.runs} runs, now ${v.value}`} />
+        <Sparkline className={`ov-spark${v.up == null ? "" : v.up ? " up" : " down"}`} vals={v.line} label={`${label} over ${whose} last ${v.runs} runs, from ${Math.min(...v.line)} to ${Math.max(...v.line)}, now ${v.value}`} />
       )}
       <span className="ov-ts">
         {v.value == null
