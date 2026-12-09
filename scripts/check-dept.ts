@@ -135,7 +135,7 @@ assert.ok(!existsSync("app/(room)/everyone/page.tsx") && !/\/everyone/.test(layo
 assert.ok(/needsByDept\(/.test(page) && /needsByDept\(/.test(company), "the department page and the Company page count with needsByDept");
 assert.ok(/<ApprovalCard /.test(page) && /<ApprovalCard /.test(company), "a department's Approvals tab and the Company page's draw the same card");
 assert.ok(!/approve\.bind/.test(page) && !/approve\.bind/.test(company), "only ApprovalCard binds Approve, so approving is one path");
-assert.ok(!/opened\.goals|opened\.rules|<Feed runs=\{d\.runs\.filter\(\(r\) => ids/.test(read("dashboard/components/OrgCanvas.tsx")), "the Crew canvas no longer has its own department panel");
+assert.ok(!existsSync("dashboard/components/OrgCanvas.tsx"), "the Crew canvas is gone: the chart is department boxes with hand-off lines (hand-offs slice 3)");
 
 const headChat = read("core/head-chat.ts"), actions = read("dashboard/chatActions.ts");
 assert.ok(/withRun\(headId, "chat"/.test(headChat), "every message to a head is one logged run through withRun");
@@ -320,7 +320,7 @@ assert.ok(!/orgEditDeptRule/.test(orgActs), "the rule editor went with it");
   assert.ok(/<HeadChat [\s\S]*?send=\{sendToAvery\}/.test(chats) && /chatHistory\(/.test(chats), "the Company chat is Avery's chat: the same table and the same server action");
   assert.ok(/<CompanyChat /.test(read("app/(room)/ask/page.tsx")) && !/pinned=/.test(chats), "her chat is the Ask page, with nothing pinned in it (pages instead of drawers slice 3)");
   assert.ok(!/className=\{`dp co\$\{/.test(home) && !/\.dp\.chat /.test(read("app/globals.css")), "the page has no chat mode any more");
-  assert.ok(/<Link href=\{companyAskHref\("overview", say\)\}/.test(read("dashboard/components/askAvery.tsx")), "a card's Ask Avery opens her Ask page with the words typed in");
+  assert.ok(!existsSync("dashboard/components/askAvery.tsx") && /<Link href=\{companyAskHref\("overview", fillAsk/.test(read("dashboard/components/department.tsx")), "a card's Ask Avery is a plain link to her Ask page with the words typed in (hand-offs slice 3)");
   assert.ok(/deptRuns\(\[chiefId\]/.test(chats), "Avery's runs post in her chat");
   assert.ok(/const waiting = interruptCount\(open\);/.test(home) && /const waiting = interruptCount\(open\);/.test(frame), "the Company page counts the same four as the menu and the bell");
   assert.ok(/<ApprovalCard /.test(home) && !/approve\.bind/.test(home), "the Approvals tab draws the same card, so approving is one path");

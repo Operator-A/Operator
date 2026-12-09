@@ -30,3 +30,14 @@ export function latestByAgent(
 
 /** "Waiting on you": how many drafts and asks wait in Approvals, or null for none. */
 export const waitingWords = (n: number): string | null => (n > 0 ? `${n} waiting on you in Approvals` : null);
+
+/**
+ * The Ask your team bar (docs/handoffs.md, slice 3): where the bar sends its words. The words go to the chief of
+ * staff's Ask page once (?send=1); the phone header's button opens the page with the box focused instead.
+ */
+export const askBarHref = (text: string, focus = false): string =>
+  focus ? "/ask?focus=1" : `/ask?say=${encodeURIComponent(text.trim().slice(0, 300))}&send=1`;
+
+/** The bar hides on the Ask pages, where the chat box is the same thing, and on setup pages before there's a team. */
+export const showAskBar = (path: string | null): boolean =>
+  !!path && !path.startsWith("/ask") && !/^\/dept\/[^/]+\/ask/.test(path) && !path.startsWith("/start") && !path.startsWith("/setup");

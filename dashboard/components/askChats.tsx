@@ -61,7 +61,7 @@ export async function DeptChat({ id, name, title, roster, tz, say }: { id: strin
 }
 
 /** The chief of staff's chat about the whole company, with the chief's own runs. */
-export async function CompanyChat({ roster, tz, chiefId, chief, say }: { roster: Roster; tz: string; chiefId: string | null; chief: string; say: string }) {
+export async function CompanyChat({ roster, tz, chiefId, chief, say, autoSend = false, focus = false }: { roster: Roster; tz: string; chiefId: string | null; chief: string; say: string; autoSend?: boolean; focus?: boolean }) {
   const [history, runs, me] = await Promise.all([chatHistory(40).catch(() => null), chiefId ? deptRuns([chiefId], roster.byId, undefined, 15) : Promise.resolve([]), requireSession()]);
   const talk = (history ?? []).map((h) => ({ id: h.id, role: h.role === "owner" ? "owner" as const : "head" as const, text: h.text, notes: h.notes, runId: h.run_id, at: h.created_at }));
   // hand-offs (docs/handoffs.md): the plan or the work under the reply that planned it, read in the same round as the chat
@@ -71,7 +71,7 @@ export async function CompanyChat({ roster, tz, chiefId, chief, say }: { roster:
   const askCards = Object.fromEntries(asks.filter((a) => a.runId).map((a) => [a.runId as string, <AskCard key={a.id} v={a} who={chief} acts={canDecide ? { go: goPlan, skip: skipPlan, stop: stopPlan } : null} canDecide={canDecide} controls={controlsOn()} settingsHref={settingsHref} />]));
   return (
     <HeadChat deptId="company" dept="the company" head={chief} title="Chief of staff" tz={tz} talk={talk} runs={runs} cards={{}} send={sendToAvery} live={null} askCards={askCards}
-      missing={history ? null : CHAT_MISSING} controls={controlsOn()} say={say}
+      missing={history ? null : CHAT_MISSING} controls={controlsOn()} say={say} autoSend={autoSend} focus={focus}
       starters={["What needs me today?", "How are the goals?", "Add a department"]}
       empty={`Ask ${chief} about the whole company: how the goals stand, what needs you, or to add a department. A question about one department is best asked to its head, on its page.`} />
   );

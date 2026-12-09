@@ -649,3 +649,18 @@ export async function handoffsOfRun(runId: string): Promise<{ askedBy: { name: s
     handedTo: (down ?? []).map((d) => ({ name: names[d.to_agent as string] ?? (d.to_agent as string), runId: (d.to_run as string | null) ?? null, state: d.state as string, task: d.task as string })),
   };
 }
+
+/**
+ * The org chart's lines (slice 3): every hand-off in the last `days` days, and how many asks each agent handed out in
+ * them, in one round. Empty before the migration, so the chart draws grey lines and no counts.
+ */
+export async function chartHandoffs(days = 7): Promise<{ rows: HandoffRow[]; asksBy: Record<string, number> }> {
+  const since = new Date(Date.now() - days * 864e5).toISOString();
+  const [{ data, error }, { data: asks }] = await Promise.all([
+    db().from("handoffs").select(HO_COLS).gte("created_at", since).order("created_at", { ascending: false }).limit(500),
+    db().from("asks").select("agent_id").gte("created_at", since).neq("state", "skipped").limit(1000),
+  ]);
+  const asksBy: Record<string, number> = {};
+  for (const a of asks ?? []) asksBy[a.agent_id as string] = (asksBy[a.agent_id as string] ?? 0) + 1;
+  return { rows: error ? [] : (data ?? []).map((r) => asHo(r as Record<string, unknown>)), asksBy };
+}

@@ -4,7 +4,7 @@
 // seat is a button that opens its editor in its own place on the chart ("Pages instead of drawers" slice 6): rename
 // it, add seats under it, pick who sits there or remove it. A department's
 // name, budget, email cap, rules and lead checks are its settings on its own page (department pages slice 7).
-// The server checks every change. Looking at the crew is the canvas's job (components/OrgCanvas.tsx).
+// The server checks every change. Looking at the crew is the chart board’s job (components/orgBoard.tsx).
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import type { ActionResult } from "../actions";

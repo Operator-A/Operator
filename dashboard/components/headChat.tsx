@@ -42,7 +42,7 @@ function RunCard({ r, tz, cards }: { r: FeedRun; tz: string; cards: Record<strin
   );
 }
 
-export function HeadChat({ deptId, dept, head, title, tz, talk, runs, cards, starters, missing, send, hires = [], hireActs, changes = [], changeActs, controls = false, say = "", live: liveAt, empty, askCards = {} }: {
+export function HeadChat({ deptId, dept, head, title, tz, talk, runs, cards, starters, missing, send, hires = [], hireActs, changes = [], changeActs, controls = false, say = "", live: liveAt, empty, askCards = {}, autoSend = false, focus = false }: {
   deptId: string; dept: string; head: string | null; title: string; tz: string;
   talk: FeedTalk[]; runs: FeedRun[]; cards: Record<string, React.ReactNode>; starters: string[]; missing: string | null;
   /** One message to the head (a server action already bound to its department, or Avery's). */
@@ -60,6 +60,10 @@ export function HeadChat({ deptId, dept, head, title, tz, talk, runs, cards, sta
   say?: string;
   /** Hand-off cards (docs/handoffs.md) drawn on the server, under the reply of the chat run that planned them, by run id. */
   askCards?: Record<string, React.ReactNode>;
+  /** The Ask your team bar (docs/handoffs.md, slice 3): send the words it typed in once, as soon as the page opens. */
+  autoSend?: boolean;
+  /** The phone header's Ask button: open with the keyboard up. */
+  focus?: boolean;
 }) {
   const router = useRouter();
   const [mine, setMine] = useState<FeedTalk[]>([]);
@@ -135,6 +139,20 @@ export function HeadChat({ deptId, dept, head, title, tz, talk, runs, cards, sta
       .then((r) => { setTrying((t) => t.filter((x) => x !== agentId)); setTried((d) => [...d, { id: `${agentId}:${Date.now()}`, ...r }]); });
   };
   const change = (t: string) => { setText(t); requestAnimationFrame(() => box.current?.focus()); };
+
+  // the Ask your team bar sends its words once; the address loses them so a reload doesn't send again
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current || !(focus || (autoSend && say.trim() && head))) return;
+    // after the first paint, once: a timer so React's double effect in development doesn't send twice
+    const t = setTimeout(() => {
+      if (sent.current) return;
+      sent.current = true;
+      if (autoSend && say.trim() && head) { go(say); window.history.replaceState(null, "", window.location.pathname); }
+      else box.current?.focus();
+    }, 0);
+    return () => clearTimeout(t);
+  });
 
   // a divider above the first message of each day
   const labels = items.map((it) => dayLabel(it.at, tz, now));
