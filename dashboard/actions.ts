@@ -25,6 +25,7 @@ import { CONN_BY_ID, isConnId } from "./connections";
 import { TOOLS as WRITE_TOOLS, type ToolName } from "@/core/gateway/policy";
 import { CAPS, capChange, fmtCap, type CapKey } from "@/core/gateway/policy";
 import { env } from "@/core/env";
+import { MAX_FOLD, likeIds, type LikeRow } from "./inbox-rules";
 import { approvalDecided, continueChain, startStep } from "@/core/chain";
 import { decideOk } from "@/core/chain-ok";
 import { orgId, withOrg } from "@/core/tenancy";
@@ -529,16 +530,32 @@ export async function decideChainOk(id: string, decision: "approve" | "reject"):
   } catch (e) { revalidatePath("/", "layout"); return fail(e); }
 }
 
-export async function approveAll(approvalIds: string[]): Promise<ActionResult> {
+/**
+ * Approve all like this (inbox slice 1, docs/inbox.md): two or more pending cards from one agent with one kind of action
+ * that folds (never first emails, stock, shipping, discount codes or refunds; dashboard/inbox-rules.ts likeIds), read again
+ * here before anything is approved. Each is then decided exactly as when approved alone, and checked again before it is written.
+ */
+export async function approveLike(approvalIds: string[]): Promise<ActionResult> {
   const { me, no } = await asRole("approver"); if (no) return no;
-  const ids = approvalIds.filter((i) => UUID.test(i)).slice(0, 200);
+  const ids = approvalIds.filter((i) => UUID.test(i)).slice(0, MAX_FOLD + 1);
   try {
+    const want = ids.length ? ids : ["00000000-0000-0000-0000-000000000000"];
+    // with the lead's check (department slice 4), or the older shape until that migration is applied
+    const read = await db().from("approvals").select("id, agent_id, status, review_status, agent_actions(tool)").in("id", want)
+      .then((r) => (r.error ? db().from("approvals").select("id, agent_id, status, agent_actions(tool)").in("id", want) : r));
+    if (read.error) return { ok: false, text: "The cards can’t be read right now." };
+    const rows: LikeRow[] = ((read.data ?? []) as Record<string, unknown>[]).map((r) => {
+      const act = (Array.isArray(r.agent_actions) ? r.agent_actions[0] : r.agent_actions) as { tool?: string } | null;
+      return { id: String(r.id), agent_id: String(r.agent_id), status: String(r.status), tool: act?.tool ?? "", review_status: (r.review_status as string | null | undefined) ?? null };
+    });
+    const like = likeIds(ids, rows);
+    if ("problem" in like) { revalidatePath("/", "layout"); return { ok: false, text: like.problem }; }
     const actionIds: string[] = [];
-    for (const id of ids) { const a = await decide(id, "approve", me.email); if (a) actionIds.push(a); }
+    for (const id of like.ids) { const a = await decide(id, "approve", me.email); if (a) actionIds.push(a); }
     const res = actionIds.length ? await applyNow(actionIds) : { ok: false, text: "Nothing left to approve." };
     if (actionIds.length) await fireApprovalChains("approve");
     revalidatePath("/", "layout");
-    if (actionIds.length) await audit(me, "approve_all", null, { approved: actionIds.length });
+    if (actionIds.length) await audit(me, "approve_like", null, { approved: actionIds.length, tool: rows[0]?.tool ?? null });
     return actionIds.length ? { ok: res.ok, text: `Approved ${actionIds.length}. ${res.text}` } : res;
   } catch (e) { revalidatePath("/", "layout"); return fail(e); }
 }

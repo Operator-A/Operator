@@ -1,0 +1,139 @@
+// The Inbox's one read round (docs/inbox.md, inbox slice 1): every approval card, chain OK, hand-off plan, proposal,
+// trust offer, action going out on Allow, approved change not applied yet and FYI, as InboxCards
+// (dashboard/inbox-rules.ts), with the rows behind them so each detail can draw its own card. Read in one parallel
+// round; nothing here decides anything.
+import { getApprovals, getChainOks, type ApprovalItem, type ApprovalsView, type Floor } from "./data";
+import { waitingAsks, type AskView } from "@/core/handoffs";
+import { listProposals, type Proposal } from "@/core/proposals";
+import { trustView, type TrustView } from "./trust";
+import { writeBlocker } from "@/core/gateway";
+import { controlsOn } from "./session";
+import { alerting, needs } from "./needs";
+import type { Seen } from "./seen";
+import { deptOf } from "@/core/org-rules";
+import { companySeat } from "@/core/org";
+import { loadDeptDrafts, loadHandbookRows } from "@/core/handbook";
+import { HANDBOOK_HREF, draftsOf, handbookNeedLine, waitingRows } from "@/core/handbook-rules";
+import { KIND_WORDS } from "@/core/proposal-rules";
+import type { OkCard } from "@/core/chain-ok-rules";
+import { approvalExpiry, planExpiry, type InboxCard } from "./inbox-rules";
+import { when } from "./format";
+import { billing, hireCost } from "./cost";
+import { monthWords, usd, type Billing } from "@/core/cost-rules";
+import { peopleOf } from "@/core/department-rules";
+
+/** What a hire or a new department would cost a month, worked out in code for its card (card 156). */
+function costOf(p: Proposal, bill: Billing | null): string | null {
+  if (!bill) return null;
+  if (p.payload.kind === "hire") return monthWords(hireCost(p.payload, bill).byHand);
+  if (p.payload.kind === "department") {
+    const people = peopleOf(p.payload.draft);
+    return `${usd(people.reduce((t, x) => t + hireCost(x, bill).daily.month, 0))} a month if each of ${people.length} runs daily`;
+  }
+  return null;
+}
+
+export interface InboxData {
+  cards: InboxCard[];
+  view: ApprovalsView | null;
+  approvals: Record<string, ApprovalItem>;
+  plans: Record<string, AskView>;
+  oks: Record<string, OkCard>;
+  proposals: Record<string, Proposal>;
+  trust: TrustView;
+  /** Why approving records a decision but writes nothing yet (real runs off, a sign-in missing), or null. */
+  blocker: string | null;
+  controls: boolean;
+  chief: string;
+  /** Departments on the chart, for the picker. */
+  depts: { id: string; name: string }[];
+  /** A hire or department proposal's month, by proposal id. */
+  propCost: Record<string, string>;
+  /** Proposals already decided, for History. */
+  decidedProps: Proposal[];
+}
+
+const NO_TRUST = (e: unknown): TrustView => ({ offers: [], scheduled: [], lines: [], undoMinutes: 30, problem: e == null ? null : e instanceof Error ? e.message : String(e) });
+
+/**
+ * Everything in the Inbox. `full` is the Inbox page: History and levels, receipt links, trust offers and what goes out on
+ * Allow, why approving can't write yet, and costs. Today's strip reads only the cards that can reach its top three.
+ */
+export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<InboxData> {
+  const org = f.chart;
+  const controls = controlsOn();
+  const [view, oks, plans, props, trust, blocker, hbRows, deptDrafts, bill] = await Promise.all([
+    getApprovals(full).catch(() => null),
+    getChainOks().then((x) => x ?? []).catch(() => [] as OkCard[]),
+    waitingAsks().catch(() => [] as AskView[]),
+    // pending ones on their own, so a busy history never pushes a waiting one out
+    Promise.all([listProposals(["pending"], 60), full ? listProposals(["accepted", "declined", "built", "failed"], 20) : Promise.resolve([])]).then(([p, d]) => (p ? [...p, ...(d ?? [])] : null)).catch(() => null),
+    full ? trustView().catch(NO_TRUST) : Promise.resolve(NO_TRUST(null)),
+    !full ? Promise.resolve(null) : !controls ? Promise.resolve("Real runs are off on this OPERATOR") : writeBlocker().catch(() => null),
+    loadHandbookRows().catch(() => null),
+    loadDeptDrafts().catch(() => ({} as Awaited<ReturnType<typeof loadDeptDrafts>>)),
+    full ? billing().catch(() => null) : Promise.resolve(null),
+  ]);
+  const pendingAll = view ? [...view.pending, ...view.withLead] : [];
+  const deptName = (id: string | null | undefined) => (id ? org?.departments.find((d) => d.id === id)?.name ?? null : null);
+  const agentDept = (aid: string | null) => (aid && org ? deptOf(org, aid)?.id ?? null : null);
+  const nameOf = (aid: string | null) => (aid ? f.byId[aid]?.name ?? view?.names[aid] ?? aid : "OPERATOR");
+  const seat = org ? companySeat(org) : null;
+  const chief = (seat?.holder === "agent" && seat.agentId && f.byId[seat.agentId]?.name) || "Avery";
+  const card = (c: Omit<InboxCard, "dept"> & { dept?: string }): InboxCard => ({ ...c, dept: c.dept ?? deptName(c.deptId) ?? "Company" });
+  const hours = view?.staleHours ?? 72;
+  const cards: InboxCard[] = [];
+
+  for (const i of view?.pending ?? []) {
+    cards.push(card({ id: `ap_${i.id}`, kind: "approve", source: "approval", ref: i.id, agentId: i.agent_id, who: nameOf(i.agent_id), deptId: i.department_id, title: i.title, createdAt: i.created_at, expiresAt: approvalExpiry(i.created_at, hours), tool: i.tool }));
+  }
+  // drafts still with their lead aren't the owner's yet: an FYI they can decide now anyway (department slice 4)
+  for (const i of view?.withLead ?? []) {
+    const lead = i.reviewer_agent_id ? nameOf(i.reviewer_agent_id) : "The lead";
+    cards.push(card({ id: `ap_${i.id}`, kind: "fyi", source: "approval", ref: i.id, agentId: i.agent_id, who: nameOf(i.agent_id), deptId: i.department_id, title: i.title, createdAt: i.created_at, expiresAt: null, tool: i.tool, line: `${lead} checks it first · you can decide it now` }));
+  }
+  for (const a of plans) {
+    // a team's plan inside an ask already working is an FYI: the red count is asks waiting for Go (getCounts)
+    cards.push(card({ id: `pl_${a.id}`, kind: a.state === "waiting_ok" ? "approve" : "fyi", source: "plan", ref: a.id, agentId: a.agentId, who: nameOf(a.agentId), deptId: agentDept(a.agentId), title: `Plan: ${a.question}`.slice(0, 160), createdAt: a.createdAt, expiresAt: a.state === "waiting_ok" ? planExpiry(a.createdAt) : null, line: "A team’s plan inside a running ask" }));
+  }
+  for (const c of oks) {
+    cards.push(card({ id: `ok_${c.id}`, kind: "approve", source: "chain", ref: c.id, agentId: null, who: c.chainName, deptId: c.dept, title: c.note ?? `Approve ${c.fromName}’s result to go on`, createdAt: c.createdAt, expiresAt: Date.parse(c.dueAt) }));
+  }
+  const pendingProps = (props ?? []).filter((p) => p.state === "pending");
+  for (const p of pendingProps) {
+    const who = p.from_agent ? nameOf(p.from_agent) : p.source === "claude" ? "Claude" : "You";
+    cards.push(card({ id: `pr_${p.id}`, kind: "approve", source: "proposal", ref: p.id, agentId: p.from_agent, who, deptId: p.department_id, title: p.title, createdAt: p.created_at, expiresAt: null, tool: p.kind, line: `${KIND_WORDS[p.kind] ?? "Proposal"} · ${when(p.created_at, f.tz)}` }));
+  }
+  for (const o of trust.offers) {
+    cards.push(card({ id: `of_${o.agentId}~${o.tool}`, kind: "fyi", source: "offer", ref: `${o.agentId}~${o.tool}`, agentId: o.agentId, who: nameOf(o.agentId), deptId: agentDept(o.agentId), title: "OPERATOR suggests Allow", createdAt: new Date(f.now).toISOString(), expiresAt: null, tool: o.tool, line: "28 of the last 30 went through unedited" }));
+  }
+  for (const a of trust.scheduled) {
+    cards.push(card({ id: `sc_${a.id}`, kind: "fyi", source: "scheduled", ref: a.id, agentId: a.agentId, who: a.name, deptId: agentDept(a.agentId), title: `${a.label}: going out on Allow`, createdAt: new Date(f.now).toISOString(), expiresAt: null, line: `Goes out after ${when(a.executeAfter, f.tz)} · undo window` }));
+  }
+  for (const i of view?.waiting ?? []) {
+    cards.push(card({ id: `wt_${i.id}`, kind: "fyi", source: "waiting", ref: i.id, agentId: i.agent_id, who: nameOf(i.agent_id), deptId: i.department_id, title: `Approved, not applied yet: ${i.title}`, createdAt: i.decided_at ?? i.created_at, expiresAt: null, tool: i.tool, line: i.action_status === "failed" ? "It failed. Retry when the cause is fixed." : "Waiting to be written" }));
+  }
+  // what used to sit in Needs you and the bell: failed and stuck runs, budgets, jobs, lessons and so on (not "connect a tool", which is setup)
+  // ids from where each alert opens, so a link to one still opens it after another clears
+  const used = new Set<string>();
+  alerting(needs(f, f.now, seen)).forEach((n) => {
+    let id = `fy_${n.source.from}_${n.href.replace(/[^A-Za-z0-9_.~:-]/g, "_").slice(0, 90)}`;
+    for (let k = 2; used.has(id); k++) id = `${id.replace(/~\d+$/, "")}~${k}`;
+    used.add(id);
+    cards.push(card({ id, kind: "fyi", source: "fyi", ref: n.href, agentId: n.agentId ?? null, who: n.agentId ? nameOf(n.agentId) : "OPERATOR", deptId: agentDept(n.agentId ?? null), title: n.title, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: n.href, line: n.sub }));
+  });
+  // handbook edits waiting for the owner's Keep (handbook slice 4): one FYI, as the Today row was
+  const hb = [...(hbRows ? waitingRows(draftsOf(hbRows)).map((w) => w.what.split(":")[0]) : []), ...Object.keys(deptDrafts).map((id) => deptName(id) ?? id)];
+  const hbLine = handbookNeedLine(hb.length);
+  if (hbLine) cards.push(card({ id: "fy_handbook", kind: "fyi", source: "fyi", ref: "handbook", agentId: null, who: "Handbook", deptId: null, dept: "Handbook", title: hbLine, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: `${HANDBOOK_HREF}#waiting`, line: `${hb.join(", ")}. Agents don’t read a draft until you keep it.` }));
+
+  const by = <T,>(xs: readonly T[], id: (x: T) => string) => Object.fromEntries(xs.map((x) => [id(x), x]));
+  return {
+    cards, view, blocker, controls, chief, trust,
+    approvals: by([...pendingAll, ...(view?.waiting ?? [])], (i) => i.id),
+    plans: by(plans, (a) => a.id), oks: by(oks, (c) => c.id), proposals: by(pendingProps, (p) => p.id),
+    propCost: Object.fromEntries(pendingProps.flatMap((p) => { const c = costOf(p, bill); return c ? [[p.id, c]] : []; })),
+    depts: (org?.departments ?? []).map((d) => ({ id: d.id, name: d.name })),
+    decidedProps: (props ?? []).filter((p) => p.state !== "pending").slice(0, 20),
+  };
+}

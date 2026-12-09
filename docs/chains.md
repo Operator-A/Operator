@@ -58,7 +58,7 @@ Dropping an agent from a chain (by hand only) takes an OK left first or doubled 
   (`okStillHolds`), goes on with `continueChain` from it with the step before's run as the parent, so the next
   step gets that result as facts and meets its own checks (chain on, org on, duty, budget). Reject stops the chain.
 - Expiry: the scheduler marks rows past `due_at` expired (`expireOks`); their chains stop.
-- Cards (`ChainOkCard` in `dashboard/components/approvalBits.tsx`): on Company > Approvals and the department's
+- Cards (`ChainOkCard` in `dashboard/components/approvalBits.tsx`): in the Inbox and the department's
   Approvals tab, counted in the Approvals badge, the department's red count and the Company page's list. It holds a
   chain, not an action: no trust level, never promoted, and nothing a run wrote can approve it.
 

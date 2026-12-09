@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
-import { companyHref } from "@/dashboard/company-rules";
+import { INBOX_HREF } from "@/dashboard/inbox-rules";
 
-// The proposals list now lives on Company > Approvals (docs/department-pages.md, slice 10): pending ones under
-// Proposals to decide, decided ones under History. Each proposal keeps its own page, /proposals/[id].
+// The proposals list now lives in the Inbox (docs/inbox.md, inbox slice 1): pending ones as Approve cards, decided ones
+// under History and levels. Each proposal keeps its own page, /proposals/[id].
 export default function Proposals() {
-  redirect(companyHref("approvals"));
+  redirect(INBOX_HREF);
 }

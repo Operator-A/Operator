@@ -97,7 +97,7 @@ assert.match(act, /export async function decideChainOk\(id: string, decision: "a
 assert.match(act, /continueChain\(origin, c, ctx, parent, \{ status: "ok" \}, flow\)/, "approve goes on from the held step, the step before's run handed on");
 assert.match(act, /audit\(me, approved \? "chain_ok_approve" : "chain_ok_reject"/);
 assert.match(read("app/api/dispatch/route.ts"), /expireOks\(now\)/);
-assert.match(read("app/(room)/page.tsx"), /<ChainOkCard key=\{c\.id\}/);
+assert.match(read("dashboard/components/inbox.tsx"), /<ChainOkCard c=\{k\}/, "a chain's OK card opens in the Inbox (inbox slice 1)");
 assert.match(read("app/(room)/dept/[id]/page.tsx"), /oks = \(allOks \?\? \[\]\)\.filter\(\(c\) => c\.dept === id\)/);
 assert.match(read("dashboard/components/chains.tsx"), /withStep\(draft, k, \{ ok: \{\} \}\)/, "the picker offers Wait for my OK");
 assert.doesNotMatch(read("dashboard/components/chains.tsx"), /"Wait for my OK", "An approval card/, "no longer Coming soon");

@@ -3,9 +3,9 @@
 // `npm run check:dept` can test it.
 
 /** The Company page's tabs, the same shape as a department's. Overview comes first and opens by default (overview slice 3). */
-export const COMPANY_TABS = ["overview", "departments", "goals", "approvals"] as const;
+export const COMPANY_TABS = ["overview", "departments", "goals"] as const;
 export type CompanyTab = (typeof COMPANY_TABS)[number];
-export const COMPANY_TAB_LABEL: Record<CompanyTab, string> = { overview: "Overview", departments: "Departments", goals: "Goals", approvals: "Approvals" };
+export const COMPANY_TAB_LABEL: Record<CompanyTab, string> = { overview: "Overview", departments: "Departments", goals: "Goals" };
 
 /** The tab in the address, or Overview. */
 export const companyTab = (raw: unknown): CompanyTab => (COMPANY_TABS as readonly string[]).includes(String(raw)) ? (raw as CompanyTab) : "overview";
@@ -18,8 +18,6 @@ export const companyAskHref = (t: CompanyTab = "overview", say?: string) => {
 };
 /** The company report's period in the address: today (the page itself) or the last 7 days. */
 export const companyReportHref = (week: boolean) => (week ? "/?report=week" : "/");
-/** History and trust levels, folded at the foot of Company > Approvals (slice 10). */
-export const approvalsHistoryHref = () => `${companyHref("approvals")}#history`;
 
 /** Company > Departments shows cards (the default) or the living org chart, and the chart's editor (slice 11). */
 export const DEPT_VIEWS = ["cards", "chart", "edit"] as const;

@@ -4,7 +4,7 @@
 //    pill, the Everyone link), Sign out sits in your initial's menu, and Everyone is gone.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { BELL_MAX, bellRows, liveRows, minsWord, workingWord } from "../dashboard/header-rules";
+import { liveRows, minsWord, workingWord } from "../dashboard/header-rules";
 import type { Org } from "../core/org-rules";
 
 assert.equal(workingWord(0), "All quiet");
@@ -44,28 +44,20 @@ assert.equal(rows[0].href, "/agents/avery", "an agent in no department opens its
 assert.equal(rows[0].dept, null);
 assert.deepEqual(liveRows([{ id: "x", agent_id: "morgan", status: "running", started_at: ago(1) }], byId, null, now)[0].href, "/agents/morgan", "no chart: its own page");
 
-const need = (title: string, interrupt: string | null, from = "approval") => ({ title, sub: "", href: `/${title}`, interrupt, source: { from } });
-const bell = bellRows([need("later", null, "job"), need("connect", null, "connection"), need("hire", "new_agent", "proposal"), need("first", "first_time")]);
-assert.deepEqual(bell.rows.map((r) => r.title), ["hire", "first", "later"], "interrupting kinds first; connecting a tool is setup, never on the bell");
-assert.deepEqual(bell.rows.map((r) => r.red), [true, true, false], "only the interrupting kinds are marked red");
-const many = bellRows(Array.from({ length: BELL_MAX + 3 }, (_, i) => need(`n${i}`, null, "job")));
-assert.equal(many.rows.length, BELL_MAX);
-assert.equal(many.more, 3, "the rest are counted, not dropped silently");
-
 const read = (p: string) => readFileSync(p, "utf8");
 const layout = read("app/(room)/layout.tsx"), client = read("dashboard/components/client.tsx"), css = read("app/globals.css");
 const top = layout.slice(layout.indexOf('<header className="topbar">'), layout.indexOf("</header>"));
-assert.equal((top.match(/<HeaderPop /g) ?? []).length, 4, "the top bar has four drop-downs: the business menu (business switcher slice 1), working, bell, your initial");
+assert.equal((top.match(/<HeaderPop /g) ?? []).length, 3, "the top bar has three drop-downs: the business menu (business switcher slice 1), working, your initial; the bell is a link to the Inbox (inbox slice 1)");
 assert.ok(top.indexOf('label="Switch business"') > 0 && top.indexOf('label="Switch business"') < top.indexOf('className="top-right"'), "the business menu is the business name at the left");
-assert.ok(/liveRows\(floor\.runs, floor\.byId, org, floor\.now\)/.test(layout) && /bellRows\(open\)/.test(layout), "the pill and the bell read the same floor as the page");
+assert.ok(/liveRows\(floor\.runs, floor\.byId, org, floor\.now\)/.test(layout) && /const waiting = redOfFloor\(floor\);/.test(layout), "the pill and the bell read the same floor as the page");
 assert.ok(/workingWord\(live\.length\)/.test(top), "the pill says how many are working");
-assert.ok(/companyHref\("approvals"\)/.test(top), "the bell links to Company > Approvals");
+assert.ok(/<Link href=\{INBOX_HREF\} className="round hp-bell"/.test(top), "the bell opens the Inbox (inbox slice 1)");
 assert.ok(/<SignOutButton look="menu" \/>/.test(top) && /<ThemeToggle initial=\{theme\} wide \/>/.test(top), "your initial's menu has light or dark and Sign out");
 assert.ok(!/RailLink|className="rail"|date-pill|\/everyone|longDay/.test(layout), "no agent rail, no date pill, no Everyone link");
 assert.ok(!/export function RailLink/.test(client) && /export function HeaderPop/.test(client), "RailLink is gone; HeaderPop replaces it");
 assert.ok(!/^\.(rail|rail-item|rail-av|rail-dot|date-pill|me|badge) /m.test(css), "the rail, date pill and old initial styles are gone");
 assert.ok(/^\.hp-pop \{/m.test(css) && /prefers-reduced-motion: reduce\) \{ \.hp-pulse/.test(css), "the drop-down is styled and holds still when motion is reduced");
-assert.ok(!existsSync("app/(room)/everyone/page.tsx"), "Everyone is gone: the bell's drop-down and Company > Departments replace it");
+assert.ok(!existsSync("app/(room)/everyone/page.tsx"), "Everyone is gone: the Inbox and Today > Departments replace it");
 const phoneMe = layout.slice(layout.indexOf('<div className="side-me phone-only">'), layout.indexOf("</SideMenu>"));
 assert.ok(/<SignOutButton \/>/.test(phoneMe), "on phones Sign out stays at the bottom of the menu");
 

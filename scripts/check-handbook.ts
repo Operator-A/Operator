@@ -370,7 +370,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
 
   // the wiring: the card on the Company page's Overview, the step in setup, the interview while off duty
   const room = read("app/(room)/page.tsx");
-  assert.match(room, /loadHandbookRows\(\)\.catch\(\(\) => null\), loadDeptDrafts\(\)[^\n]*\n  \]\);/, "the Overview reads the book in its one round");
+  assert.match(room, /loadHandbookRows\(\)\.catch\(\(\) => null\),\n  \]\);/, "the Overview reads the book in its one round");
   assert.match(room, /brandDue\(keptOf\(brandRows\), draftsOf\(brandRows\)\)/);
   assert.match(room, /\{due && <BrandDueCard d=\{due\} \/>\}/, "the card sits first in the Overview's setup cards");
   assert.doesNotMatch(read("dashboard/components/brandDue.tsx"), /onClick|<button/, "it can't be dismissed");
@@ -737,9 +737,9 @@ console.log("check:handbook ok");
   assert.match(read("dashboard/components/handbookPage.tsx"), /waitingList\(drafts, depts, stale\)/);
   const main = read("app/(room)/handbook/page.tsx");
   assert.match(main, /await Promise\.all\(\[requireSession\(\), loadHandbookRows\(\)[^\n]*loadDeptDrafts\(\)[^\n]*handbookNow\(\)\]\)/, "the Handbook page reads in one round");
-  const today = read("app/(room)/page.tsx");
-  assert.match(today, /handbookNeedLine\(hbWaiting\.length\)/, "Today shows the handbook edits that wait");
-  assert.match(today, /loadHandbookRows\(\)\.catch\(\(\) => null\), loadDeptDrafts\(\)/, "in the Company page's one read round");
+  const inbox = read("dashboard/inbox.ts");
+  assert.match(inbox, /handbookNeedLine\(hb\.length\)/, "the Inbox (and so Today's strip) shows the handbook edits that wait, as an FYI (inbox slice 1)");
+  assert.match(inbox, /loadHandbookRows\(\)\.catch\(\(\) => null\),\n    loadDeptDrafts\(\)/, "in the Inbox's one read round");
   // the rename: agents and packs keep the tool under its new id
   const mig = read("supabase/migrations/20270127090000_handbook_still_true.sql");
   assert.match(mig, /add column if not exists checked_at timestamptz/);

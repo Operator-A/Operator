@@ -1,5 +1,5 @@
-// The Company page's Overview tab (overview slice 3), built to the approved canvas's Company artboard: what needs you
-// across departments, the company report (written from the department reports, each line with a chip to the
+// Today's Overview tab (overview slice 3; the Company page, renamed Today in inbox slice 1): the Inbox strip on top
+// (dashboard/components/inboxStrip.tsx), the company report (written from the department reports, each line with a chip to the
 // department line's run, then action items), the Scoreboard (scoreboard slice 2: a row per agent on duty, in place of
 // runs per day by department and the department cards, which the Departments tab and the sidebar already list), four
 // tiles and revenue per day. It only draws: every number arrives worked out (dashboard/company-overview-rules.ts) and every
@@ -11,32 +11,20 @@ import { ColHeadline, ColumnChart, colPoints } from "@/dashboard/components/char
 import { ChartHover } from "@/dashboard/components/chartHover";
 import type { ColHead, ColView } from "@/core/chart-rules";
 
-export interface CoNeed { kind: string; cls: "yel" | "red" | "acc" | "mint"; dept: string; title: string; sub: string; href: string; btn: string }
 export interface CoTile { label: string; value: string; unit?: string; sub: string; empty?: boolean; href?: string }
 export interface CompanyOverviewData {
-  needs: CoNeed[];
   report: OvReport;
   tiles: CoTile[];
   rev: { view: ColView; head: ColHead }; revGaps: boolean; revNote: string | null; revEmpty: boolean;
 }
 
-export function CompanyOverview({ d, write, before, after, goalTile, board }: { d: CompanyOverviewData; write: React.ReactNode; before?: React.ReactNode; after?: React.ReactNode; goalTile: React.ReactNode; board: React.ReactNode }) {
+export function CompanyOverview({ d, write, before, after, goalTile, board, inbox }: { d: CompanyOverviewData; write: React.ReactNode; before?: React.ReactNode; after?: React.ReactNode; goalTile: React.ReactNode; board: React.ReactNode; inbox: React.ReactNode }) {
   return (
     <div className="dp-scroll">
       <div className="ov co-ov">
         {before}
-        {d.needs.length > 0 && (
-          <section className="ov-card co-ov-needs" aria-label="Needs you">
-            {d.needs.map((n, i) => (
-              <div key={i} className="co-ov-need">
-                <span className={`ov-kind ${n.cls}`}>{n.kind}</span>
-                <span className="co-ov-dept">{n.dept}</span>
-                <span className="ov-need-t"><b>{n.title}</b> {n.sub}</span>
-                <Link href={n.href} scroll={false} className="dp-btn">{n.btn}</Link>
-              </div>
-            ))}
-          </section>
-        )}
+        {/* the Inbox strip (inbox slice 1): the first few cards with a quick button, in place of What needs you; it streams in its own frame */}
+        {inbox}
 
         {/* the Scoreboard (scoreboard slice 2): a row per agent on duty, behind first; it streams in its own frame */}
         {board}

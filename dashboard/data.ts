@@ -146,7 +146,7 @@ export interface Counts {
   approvalsPending: number | null;
   /** Proposals from heads waiting on the owner (company mode slice 3); null when the proposals table isn't there yet. */
   proposalsPending: number | null;
-  /** Card 158: the gateway tool of each approval waiting on the owner, and the kind of each pending proposal (dashboard/needs-rules.ts). */
+  /** Card 158: the gateway tool of each approval waiting on the owner, and the kind of each pending proposal (the Inbox, docs/inbox.md). */
   approvalTools: string[];
   proposalKinds: string[];
   /** Who made each approval waiting on the owner and its department (null: not in one), for the red counts on each department and agent (docs/department-pages.md). */
@@ -155,6 +155,8 @@ export interface Counts {
   chainOks: number;
   /** Chains drafted from Claude waiting to be used or discarded (card 435); 0 until that migration is applied. */
   chainDrafts: number;
+  /** Hand-off plans waiting for Go (docs/handoffs.md), counted in the Inbox's red number (inbox slice 1); 0 until that migration is applied. */
+  plansWaiting: number;
   /** Person's jobs from this week's head plans that the owner hasn't marked done (slice 4). */
   jobsForYou: { planId: string; head: string | null; title: string; href: string }[];
   /** Proposed lessons waiting for the owner's Keep, per agent; empty until the memory tables exist. */
@@ -334,9 +336,9 @@ export const getRoster = cache(async (): Promise<Roster> => {
 /** What waits on the owner (card 304): the counts behind the Company page's list and the Approvals badge. One round. */
 export const getCounts = cache(async (): Promise<Counts> => {
   await cookies();
-  const none: Counts = { photosWaiting: null, approvalsPending: null, proposalsPending: null, approvalTools: [], proposalKinds: [], approvalOwners: [], chainOks: 0, chainDrafts: 0, jobsForYou: [], lessonsWaiting: {} };
+  const none: Counts = { photosWaiting: null, approvalsPending: null, proposalsPending: null, approvalTools: [], proposalKinds: [], approvalOwners: [], chainOks: 0, chainDrafts: 0, plansWaiting: 0, jobsForYou: [], lessonsWaiting: {} };
   if (!health().supabase) { await requireSession(); return none; }
-  const [, ph, ap, pp, jobsForYou, lessonsWaiting, ok, cd] = await Promise.all([
+  const [, ph, ap, pp, jobsForYou, lessonsWaiting, ok, cd, pl] = await Promise.all([
     requireSession(),
     db().from("expense_docs").select("id", { count: "exact", head: true }).eq("status", "needs_photo"),
     // drafts still with their lead (slice 4) aren't waiting on the owner yet; the older shape until that migration is applied
@@ -349,9 +351,11 @@ export const getCounts = cache(async (): Promise<Counts> => {
     db().from("chain_oks").select("department_id").eq("status", "pending").gt("due_at", new Date().toISOString()).limit(500),
     // chains drafted from Claude (card 435); none until that migration is applied
     db().from("chain_drafts").select("id", { count: "exact", head: true }).gt("expires_at", new Date().toISOString()),
+    // hand-off plans waiting for Go (inbox slice 1); none until the hand-offs migration is applied
+    db().from("asks").select("id", { count: "exact", head: true }).eq("state", "waiting_ok"),
   ]);
   const oks = ok.error ? [] : (ok.data ?? []).map((x) => ({ agent: "", dept: (x as { department_id: string | null }).department_id ?? null }));
-  return { photosWaiting: ph.error ? null : ph.count ?? 0, approvalsPending: ap.error ? (oks.length || null) : (ap.count ?? 0) + oks.length, chainOks: oks.length, chainDrafts: cd.error ? 0 : cd.count ?? 0, proposalsPending: pp.error ? null : pp.count ?? 0,
+  return { photosWaiting: ph.error ? null : ph.count ?? 0, approvalsPending: ap.error ? (oks.length || null) : (ap.count ?? 0) + oks.length, chainOks: oks.length, chainDrafts: cd.error ? 0 : cd.count ?? 0, plansWaiting: pl.error ? 0 : pl.count ?? 0, proposalsPending: pp.error ? null : pp.count ?? 0,
     approvalTools: ap.error ? [] : (ap.data ?? []).map((x) => toolOfCard(x.agent_actions)), proposalKinds: pp.error ? [] : (pp.data ?? []).map((x) => String(x.kind)),
     approvalOwners: [...(ap.error ? [] : (ap.data ?? []).map((x) => { const o = x as { agent_id?: string; department_id?: string | null }; return { agent: o.agent_id ?? "", dept: o.department_id ?? null }; })), ...oks],
     jobsForYou, lessonsWaiting };
@@ -548,7 +552,8 @@ const AP_COLS = "id, action_id, agent_id, title, reasoning, status, created_at, 
 const AP_REVIEW = "department_id, reviewer_agent_id, review_status, review_note, review_due";
 type ApRow = Pick<ApprovalItem, "id" | "action_id" | "agent_id" | "title" | "reasoning" | "status" | "created_at" | "decided_at"> & { preview: unknown; agent_actions: unknown } & Partial<Pick<ApprovalItem, "department_id" | "reviewer_agent_id" | "review_status" | "review_note" | "review_due" | "brain_note">>;
 
-export async function getApprovals(): Promise<ApprovalsView | null> {
+/** `signed` false skips the receipt links (Today's Inbox strip draws no card body). */
+export async function getApprovals(signed = true): Promise<ApprovalsView | null> {
   await requireSession();
   if (!health().supabase) return null;
   const [ap, log, pol] = await Promise.all([
@@ -565,7 +570,7 @@ export async function getApprovals(): Promise<ApprovalsView | null> {
     const act = (Array.isArray(r.agent_actions) ? r.agent_actions[0] : r.agent_actions) as { status: string; reason: string | null; tool: string; run_id?: string | null } | null;
     const preview = (r.preview ?? {}) as ApprovalItem["preview"];
     let receipt_url: string | null = null;
-    if (preview.receipt_path && r.status === "pending") {
+    if (signed && preview.receipt_path && r.status === "pending") {
       const { data } = await db().storage.from("receipts").createSignedUrl(preview.receipt_path, 600);
       receipt_url = data?.signedUrl ?? null;
     }

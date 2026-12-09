@@ -50,7 +50,7 @@ try { chromium = createRequire(`${process.cwd()}/package.json`)("playwright").ch
 const svg = '<svg class="ti" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/></svg>';
 type T = { k: string; l: string; c?: number; red?: boolean };
 const DEPT: T[] = [{ k: "overview", l: "Overview" }, { k: "agents", l: "Agents", c: 12 }, { k: "goals", l: "Goals", c: 3 }, { k: "chains", l: "Chains" }, { k: "approvals", l: "Approvals", c: 14, red: true }];
-const CO: T[] = [{ k: "chat", l: "Chat" }, { k: "departments", l: "Departments", c: 9 }, { k: "goals", l: "Goals", c: 4 }, { k: "approvals", l: "Approvals", c: 14, red: true }];
+const CO: T[] = [{ k: "overview", l: "Overview" }, { k: "departments", l: "Departments", c: 9 }, { k: "goals", l: "Goals", c: 4 }];
 const bar = (list: T[], open: string) => `<nav class="dp-tabs" style="--n:${list.length}"><span class="dp-ink" style="transition:none"></span>${list.map((t) =>
   `<a data-tab="${t.k}" class="${t.k === open ? "on" : ""}">${svg}<span class="tl">${t.l}</span>${t.c ? `<span class="c${t.red ? " red" : ""}">${t.c}</span>` : ""}</a>`).join("")}</nav>`;
 // the page as the app draws it: .dp around the stage, the bar, and a pane that scrolls

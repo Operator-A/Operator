@@ -19,6 +19,6 @@ export default async function NewAgent({ searchParams }: { searchParams: Promise
   const d = await newAgentPage(dept);
   if (!d) notFound();
   const at = dept ? d.places.findIndex((p) => p.id === dept) : -1;
-  const crumbs = at >= 0 ? [{ label: d.places[at].name, href: tabHref(dept!, "overview") }, { label: "Agents", href: home }] : [{ label: "Company", href: home }];
+  const crumbs = at >= 0 ? [{ label: d.places[at].name, href: tabHref(dept!, "overview") }, { label: "Agents", href: home }] : [{ label: "Today", href: home }];
   return <NewAgentPage d={d} controls={controlsOn()} create={createAgentByHand} crumbs={crumbs} back={crumbs[crumbs.length - 1]} hue={at >= 0 ? deptHue(at) : "var(--acc)"} />;
 }
