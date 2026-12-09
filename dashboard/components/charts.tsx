@@ -9,7 +9,7 @@ import { splitGaps, type ColHead, type ColView, type LinePt, type LineView } fro
 import { scaleBand, scaleLinear } from "@visx/scale";
 
 /** One part of a column or split: its value and the CSS class that colors it (or a color of its own), and a tooltip. */
-export interface Seg { value: number; cls?: string; fill?: string; tip?: string }
+export interface Seg { value: number; cls?: string; fill?: string; tip?: string; label?: string | null }
 /**
  * A count or an amount per day (useful charts slice 2, decided 2026-12-09), to the approved mockup: a value axis with
  * round gridlines, one column a day (parts stacked from the bottom, the week before faded, a day with nothing saved a
@@ -115,12 +115,16 @@ export function colPoints(v: ColView, height = 176, padding = 0.3): { left: numb
   });
 }
 
-/** A bar split into parts by share, side by side (approvals, drafts): visx scales each part to its share of the width. */
+/**
+ * A bar split into parts by share, side by side (approvals, drafts, a run's money, cost by agent): visx scales each part
+ * to its share of the width. A part's `label` (its count, worked out in core/chart-rules.ts splitRows only where it fits)
+ * sits on the bar as HTML, so it stays crisp; the key beside the bar carries every count and share.
+ */
 export function SplitBar({ parts, height, label, className, cut = 2 }: { parts: Seg[]; height: number; label: string; className?: string; cut?: number }) {
   const kept = parts.filter((p) => p.value > 0);
   const x = scaleLinear<number>({ domain: [0, kept.reduce((t, p) => t + p.value, 0) || 1], range: [0, 100] });
   const ends = kept.map((_, i) => kept.slice(0, i + 1).reduce((t, p) => t + p.value, 0));
-  return (
+  const svg = (
     <svg className={`ch-split${className ? ` ${className}` : ""}`} width="100%" height={height} role="img" aria-label={label}>
       {kept.map((p, i) => {
         const left = i ? x(ends[i - 1]) : 0;
@@ -129,6 +133,16 @@ export function SplitBar({ parts, height, label, className, cut = 2 }: { parts: 
       {/* a cut in the background's color between parts */}
       {cut > 0 && ends.slice(0, -1).map((e, i) => <Bar key={`c${i}`} className="ch-cut" x={`${x(e)}%`} y={0} width={cut} height={height} transform={`translate(${-cut / 2} 0)`} />)}
     </svg>
+  );
+  if (!kept.some((p) => p.label)) return svg;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return (
+    <div className="ch-split-w" style={{ height }}>
+      {svg}
+      {kept.map((p, i) => p.label && (
+        <span key={i} className={`ch-split-l${i === 0 ? " first" : ""}${p.cls ? ` ${p.cls}` : ""}`} aria-hidden="true" style={{ left: `${r2(i ? x(ends[i - 1]) : 0)}%`, width: `${r2(x(ends[i]) - (i ? x(ends[i - 1]) : 0))}%` }}>{p.label}</span>
+      ))}
+    </div>
   );
 }
 

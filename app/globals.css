@@ -1770,8 +1770,8 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .ov-legend i, .ov-keys i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .ov-legend i.ok { background: var(--ov-a); } .ov-legend i.bad { background: var(--ov-bad); }
 .ov-keys i { display: block; }
-.ov-keys .a { background: var(--ov-a); } .ov-keys .e { background: var(--ov-e); }
-.ov-keys .r { background: var(--ov-r); } .ov-keys .w { background: var(--ov-w); }
+.ov-keys .a { background: var(--mint); } .ov-keys .e { background: var(--yel); }
+.ov-keys .r { background: var(--red); } .ov-keys .w { background: var(--ov-w); }
 /* Charts drawn with visx (dashboard/components/charts.tsx, docs/charts.md): shapes are SVG, colored here */
 .ch-split { display: block; }
 /* A number over time (useful charts slice 1, decided 2026-12-09), to the approved mockup: the SVG stretches, words and dots are HTML */
@@ -1850,10 +1850,24 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .ch-split .ch-cut { fill: var(--card); }
 .run-money { border-radius: 999px; } .run-money .ch-cut { fill: var(--track); }
 .od-share { border-radius: 999px; } .od-share .ch-cut { fill: var(--soft); }
-.ov-split { margin-top: 8px; }
-.ov-split .a { fill: var(--ov-a); } .ov-split .e { fill: var(--ov-e); } .ov-split .r { fill: var(--ov-r); } .ov-split .w { fill: var(--ov-w); }
-.ov-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; font-size: 12.5px; color: var(--ink2); }
-.ov-keys b { margin-left: auto; color: var(--ink); }
+.ov-split { border-radius: 10px; }
+.ov-split .a { fill: var(--mint); } .ov-split .e { fill: var(--yel); } .ov-split .r { fill: var(--red); } .ov-split .w { fill: var(--ov-w); }
+/* Split bars carry their counts (useful charts slice 3, decided 2026-12-09): labels are HTML over the parts that fit */
+.ch-split-w { position: relative; }
+.ch-split-w > svg { display: block; }
+.ch-split-l { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; font-size: 12.5px; font-weight: 800; color: #0B0B0D; white-space: nowrap; overflow: hidden; pointer-events: none; line-height: 1; }
+.ch-split-l.first { justify-content: flex-start; padding-left: 10px; box-sizing: border-box; }
+.ch-split-l.w { color: var(--ink); }
+.tc-chg.sm { font-size: 12.5px; font-weight: 600; }
+.run-money-rows { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.run-money-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto 3.2em; gap: 8px; align-items: center; }
+.run-money-row i { width: 10px; height: 10px; border-radius: 3px; }
+.run-money-row .l { color: var(--ink2); min-width: 0; } .run-money-row b { text-align: right; } .run-money-row > .muted:last-child { text-align: right; }
+.od-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 18px; font-size: 13px; }
+.od-keys span { display: flex; align-items: center; gap: 8px; } .od-keys i { width: 10px; height: 10px; border-radius: 3px; flex: none; } .od-keys b { margin-left: auto; }
+.ov-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; font-size: 12px; color: var(--ink2); }
+.ov-keys b { color: var(--ink); }
+@media (max-width: 520px) { .ov-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ov-note { font-size: 12.5px; color: var(--ink2); line-height: 1.45; padding: 10px 12px; border-radius: 12px; background: var(--soft); }
 .ov-empty { margin: 0; font-size: 13px; color: var(--mut); }
 .ov-foot { margin-top: auto; font-size: 12px; color: var(--mut); line-height: 1.45; }
@@ -2319,7 +2333,7 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .asb-cost { margin-top: 4px; } .asb-cost .ok { fill: var(--mut2); }
 .asb-big { font-size: 13.5px; }
 .asb-big span { color: var(--ink2); }
-.asb-split { border-radius: 9px; }
+.asb-split { border-radius: 8px; }
 .asb-split .g { fill: var(--mint); } .asb-split .a { fill: var(--yel); } .asb-split .r { fill: var(--red); }
 .asb-keys { display: flex; gap: 12px; font-size: 12.5px; color: var(--ink2); flex-wrap: wrap; }
 .asb-keys b.g { color: var(--mint-ink); } .asb-keys b.a { color: var(--yel-ink); }

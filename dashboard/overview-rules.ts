@@ -62,11 +62,12 @@ export interface Drafts { asWritten: number; edited: number; rejected: number; w
  * Approval cards from the last 7 days by how they ended: approved as written, edited then approved, rejected
  * or sent back, and still waiting. Expired cards are left out (nobody decided them).
  */
-export function draftOutcomes(cards: readonly OvCard[], now: number): Drafts {
-  const since = now - 7 * DAY;
+export function draftOutcomes(cards: readonly OvCard[], now: number, weeksAgo = 0): Drafts {
+  const since = now - (weeksAgo + 1) * 7 * DAY, until = now - weeksAgo * 7 * DAY;
   const d: Drafts = { asWritten: 0, edited: 0, rejected: 0, waiting: 0, total: 0 };
   for (const c of cards) {
-    if (Date.parse(c.created_at) < since) continue;
+    const t = Date.parse(c.created_at);
+    if (t < since || (weeksAgo > 0 && t >= until)) continue;
     if (c.status === "approved") d.asWritten++;
     else if (c.status === "edited") d.edited++;
     else if (c.status === "rejected" || c.status === "sent_back") d.rejected++;

@@ -25,6 +25,7 @@ import { builderMenu, customMenuFor, mapFor, mapSteps } from "@/dashboard/builde
 import { Avatar, Summary } from "@/dashboard/components/ui";
 import { RunView } from "@/dashboard/components/runView";
 import { SplitBar } from "@/dashboard/components/charts";
+import { splitRows } from "@/core/chart-rules";
 
 export default async function Replay({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -68,6 +69,8 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
     { label: "Output", amount: outUsd, sub: `${num(run.tokens_out)} tokens`, color: "var(--mint)" },
     { label: has("web_search") ? "Web searches" : "Other", amount: rest, sub: has("web_search") ? `about ${Math.round(rest / 0.01)} at $0.01` : "", color: "var(--ink2)" },
   ];
+  // each part's amount and share, in the order above (useful charts slice 3): a row per part, so nothing hides in a tooltip
+  const moneyRows = splitRows(money.map((m, i) => ({ key: String(i), label: m.label, v: m.amount, fill: m.color })), { word: m4 });
 
   const title = run.status === "skipped" ? `Skipped · ${when(run.started_at, f.tz)}` : run.status === "failed" ? `Failed · ${when(run.started_at, f.tz)}` : `${run.trigger === "manual" ? "Manual" : run.trigger === "approval" ? "Approval" : run.trigger === "chain" ? "Chain" : run.trigger === "preview" ? "Try" : run.trigger === "chat" ? "Chat" : run.trigger === "interview" ? "Brand interview" : run.trigger === "handoff" ? "Hand-off" : run.trigger === "rollup" ? "Answer" : "Scheduled"} run · ${when(run.started_at, f.tz)}`;
   const stats = [
@@ -155,10 +158,12 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
       {run.status !== "skipped" && model && (
         <div className="card" style={{ gap: 12 }}>
           <div className="card-h"><span className="card-t">Where the money went</span><span className="muted" style={{ fontSize: 12 }}>Computed in code</span><span style={{ fontSize: 15, fontWeight: 600 }}>{m4(run.cost_usd)}</span></div>
-          <SplitBar className="run-money" height={14} cut={4} label={`Where the money went: ${money.filter((m) => m.amount > 0).map((m) => `${m.label} ${m4(m.amount)}`).join(", ")}`}
-            parts={money.map((m) => ({ value: m.amount, fill: m.color, tip: `${m.label}: ${m4(m.amount)}` }))} />
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 12 }}>
-            {money.map((m) => <div key={m.label} className="row" style={{ alignItems: "flex-start", gap: 8 }}><span className="dot" style={{ width: 8, height: 8, marginTop: 5, background: m.color }} /><div style={{ display: "flex", flexDirection: "column", gap: 1 }}><span style={{ fontSize: 12.5 }} className="ink2">{m.label}</span><span style={{ fontSize: 14, fontWeight: 600 }}>{m4(m.amount)}</span><span className="muted" style={{ fontSize: 11.5 }}>{m.sub}</span></div></div>)}
+          <SplitBar className="run-money" height={16} cut={3} label={`Where the money went: ${moneyRows.rows.filter((m) => m.v > 0).map((m) => `${m.label} ${m.word}, ${m.pct}%`).join("; ")}`}
+            parts={moneyRows.rows.map((m) => ({ value: m.v, fill: m.fill }))} />
+          <div className="run-money-rows">
+            {moneyRows.rows.map((m, i) => (
+              <span key={m.key} className="run-money-row"><i style={{ background: m.fill }} /><span className="l">{m.label}{money[i].sub && <span className="muted"> · {money[i].sub}</span>}</span><b>{m.word}</b><span className="muted">{m.pct}%</span></span>
+            ))}
           </div>
         </div>
       )}

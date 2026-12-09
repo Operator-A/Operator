@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ColumnChart, LineChart, SplitBar, Sparkline, colPoints, linePoints } from "../dashboard/components/charts";
-import { costColumns, flowColumns, fitRange, gapWords, lineHead, lineView, moveTone, quiet, runsColumns, splitGaps, weekChange, decimalsOf } from "../core/chart-rules";
+import { costColumns, draftsHead, flowColumns, sharesOf, splitRows, fitRange, gapWords, lineHead, lineView, moveTone, quiet, runsColumns, splitGaps, weekChange, decimalsOf } from "../core/chart-rules";
 
 // ---- useful charts slice 2 (decided 2026-12-09): column charts, worked out in code
 const dw = (k: string) => k.slice(5);
@@ -76,6 +76,28 @@ const split = renderToStaticMarkup(createElement(SplitBar, { height: 12, label: 
 assert.match(split, /class="visx-bar g"[^>]*x="0%"[^>]*width="75%"/, "three of four");
 assert.match(split, /class="visx-bar r"[^>]*x="75%"[^>]*width="25%"/, "an empty part is left out");
 assert.equal((split.match(/ch-cut/g) ?? []).length, 1, "one cut between two parts");
+
+// ---- useful charts slice 3 (decided 2026-12-09): split bars carry their counts
+assert.deepEqual(sharesOf([1, 1, 1]), [34, 33, 33], "whole percents that add to 100");
+assert.equal(sharesOf([15, 3, 1, 1]).reduce((a, b) => a + b, 0), 100);
+assert.deepEqual(sharesOf([0, 0]), [0, 0], "an empty whole is all 0");
+assert.equal(sharesOf([2, 0, 1])[1], 0, "an empty part gets no rounding share");
+const dr = splitRows([{ key: "a", label: "approved as written", short: "as written", v: 15 }, { key: "e", label: "edited", short: "edited", v: 3 }, { key: "r", label: "rejected", v: 1 }, { key: "w", label: "waiting", v: 0 }], { word: String });
+assert.equal(dr.total, 19);
+assert.deepEqual(dr.rows.map((r) => r.onBar), ["15 as written", "3", null, null], "the count goes on a part only where it fits; the name only on a wide one");
+assert.deepEqual(dr.rows.map((r) => r.pct), [79, 16, 5, 0]);
+const cost = splitRows(["A", "B", "C", "D", "E", "F", "G"].map((n, i) => ({ key: n, label: n, v: [1, 7, 3, 2, 9, 0.5, 0.5][i] })), { word: (n) => `$${n.toFixed(2)}`, sort: true, top: 5, other: "Everyone else" });
+assert.deepEqual(cost.rows.map((r) => r.label), ["E", "B", "C", "D", "A", "Everyone else"], "biggest first, the rest added up");
+assert.equal(cost.rows[5].word, "$1.00");
+assert.equal(cost.rows.reduce((t, r) => t + r.pct, 0), 100, "shares add to 100%");
+assert.equal(splitRows([{ key: "a", label: "A", v: 1 }, { key: "b", label: "B", v: 1 }], { word: String, top: 1 }).rows.length, 2, "one left over is not folded into Everyone else");
+assert.deepEqual(draftsHead({ asWritten: 15, total: 20 }, { asWritten: 6, total: 10 }), { big: "75%", sub: "approved as written · 20 drafts", change: { text: "Last week 60% as written. ↑ 15 points", tone: "good" } });
+assert.equal(draftsHead({ asWritten: 1, total: 2 }, { asWritten: 0, total: 0 }).change, null, "no drafts the week before, no change");
+assert.equal(draftsHead({ asWritten: 1, total: 2 }, { asWritten: 1, total: 2 }).change?.text, "Last week 50% as written, the same");
+const lab = renderToStaticMarkup(createElement(SplitBar, { height: 36, label: "Drafts", parts: dr.rows.map((r) => ({ value: r.v, cls: r.key, label: r.onBar })) }));
+assert.match(lab, /^<div class="ch-split-w"/);
+assert.match(lab, /class="ch-split-l first a"[^>]*>15 as written</); assert.match(lab, /class="ch-split-l e"[^>]*>3</);
+assert.equal((lab.match(/ch-split-l/g) ?? []).length, 2, "no label on a part too narrow for it");
 
 // ---- useful charts slice 1 (decided 2026-12-09): what a line shows besides its line, worked out in code
 const D = 864e5, T0 = Date.parse("2026-12-09T13:00:00Z");

@@ -8,6 +8,7 @@ import { STEP_WORD, money } from "@/dashboard/overview-rules";
 import { ColHeadline, ColumnChart, LineChart, SplitBar, colPoints, linePoints } from "@/dashboard/components/charts";
 import { ChartHover } from "@/dashboard/components/chartHover";
 import type { ColHead, ColView, LineHead, LineView } from "@/core/chart-rules";
+import { draftsHead, splitRows } from "@/core/chart-rules";
 
 export interface OvNeed { kind: "approve" | "failed"; title: string; sub: string; href: string; btn: string }
 export interface OvAgent { id: string; name: string; initial: string; hue: string; where: string; next: string; last: string; state: string; bad: boolean; href: string }
@@ -18,13 +19,12 @@ export interface OverviewData {
   needs: OvNeed[];
   week: WeekCounts; waiting: number; waitingSub: string; claudeCount: number;
   runs: { view: ColView; head: ColHead };
-  drafts: Drafts; trust: string | null;
+  drafts: Drafts; draftsBefore: Drafts | null; trust: string | null;
   agents: OvAgent[]; agentsHref: string;
   chains: OvChain[]; chainsHref: string;
 }
 
 const KIND: Record<OvNeed["kind"], { word: string; cls: string }> = { approve: { word: "To approve", cls: "yel" }, failed: { word: "Failed run", cls: "red" } };
-const s = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function Overview({ d, goal, write, goalChart, banner, board }: { d: OverviewData; goal: React.ReactNode; write: React.ReactNode; goalChart?: React.ReactNode; banner?: React.ReactNode; board: React.ReactNode }) {
   return (
@@ -102,19 +102,23 @@ const RUNS_H = 176;
 
 export function DraftsChart({ d }: { d: OverviewData }) {
   const dr = d.drafts;
+  const { rows } = splitRows([
+    { key: "a", label: "as written", short: "as written", v: dr.asWritten, cls: "a" },
+    { key: "e", label: "edited", short: "edited", v: dr.edited, cls: "e" },
+    { key: "r", label: "rejected", short: "rejected", v: dr.rejected, cls: "r" },
+    { key: "w", label: "waiting", short: "waiting", v: dr.waiting, cls: "w" },
+  ], { word: String });
+  const head = draftsHead(dr, d.draftsBefore);
   return (
     <figure className="ov-card ov-fig">
-      <figcaption><b>Drafts, last 7 days</b><span>{s(dr.total, "approval card")}</span></figcaption>
+      <figcaption><b>Drafts</b><span>last 7 days</span></figcaption>
       {dr.total > 0 ? (
         <>
-          <SplitBar className="ov-split" height={28} label={`${dr.asWritten} approved as written, ${dr.edited} edited, ${dr.rejected} rejected, ${dr.waiting} waiting`}
-            parts={[{ value: dr.asWritten, cls: "a" }, { value: dr.edited, cls: "e" }, { value: dr.rejected, cls: "r" }, { value: dr.waiting, cls: "w" }]} />
-          <div className="ov-keys">
-            <span><i className="a" />Approved as written <b>{dr.asWritten}</b></span>
-            <span><i className="e" />Edited, then approved <b>{dr.edited}</b></span>
-            <span><i className="r" />Rejected <b>{dr.rejected}</b></span>
-            <span><i className="w" />Waiting <b>{dr.waiting}</b></span>
-          </div>
+          <div className="ov-goalhead"><b>{head.big}</b><span className="s">{head.sub}</span></div>
+          <SplitBar className="ov-split" height={36} cut={3} label={rows.map((r) => `${r.word} ${r.label}`).join(", ")}
+            parts={rows.map((r) => ({ value: r.v, cls: r.cls, label: r.onBar }))} />
+          <div className="ov-keys">{rows.map((r) => <span key={r.key}><i className={r.cls} /><b>{r.word}</b> {r.label}</span>)}</div>
+          {head.change && <span className={`tc-chg sm${head.change.tone ? ` ${head.change.tone}` : ""}`}>{head.change.text}</span>}
         </>
       ) : <p className="ov-empty">No drafts from {d.name} in the last 7 days.</p>}
       {d.trust && <div className="ov-note">{d.trust}</div>}

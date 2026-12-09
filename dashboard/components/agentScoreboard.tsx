@@ -5,7 +5,7 @@
 import { useState } from "react";
 import type { ScoreboardData } from "@/dashboard/agentPage";
 import { type Better, type Choice, type ScoreInput } from "@/core/scoreboard-rules";
-import { GAP_DAYS } from "@/core/chart-rules";
+import { GAP_DAYS, splitRows } from "@/core/chart-rules";
 import { TRUST_WORDS } from "@/dashboard/agent-page-rules";
 import { ColumnChart, LineChart, SplitBar, colPoints, linePoints } from "@/dashboard/components/charts";
 import { ChartHover } from "@/dashboard/components/chartHover";
@@ -104,6 +104,7 @@ export function AgentScoreboard({ s, name, onSeeRuns, act, busy, run }: {
   const better = s.picked?.source === "run" ? (s.picked.better === "up" ? "higher is better" : "lower is better") : null;
   const pick = (i: ScoreInput | null) => act && run(async () => { const r = await act(i); if (r.ok) setOpen(false); return r; });
   const a = s.approvals;
+  const apRows = splitRows([{ key: "g", label: "as-is", short: "as-is", v: a.asIs, cls: "g" }, { key: "a", label: "edited", v: a.edited, cls: "a" }, { key: "r", label: "turned down", v: a.turnedDown, cls: "r" }], { word: String }).rows;
 
   return (
     <div className="asb">
@@ -171,9 +172,10 @@ export function AgentScoreboard({ s, name, onSeeRuns, act, busy, run }: {
           <span className="asb-h"><b>Approvals</b><span>last 30 days</span></span>
           {a.total ? (
             <>
-              <SplitBar className="asb-split" height={12} label={`${a.asIs} as-is, ${a.edited} edited, ${a.turnedDown} turned down`}
-                parts={[{ value: a.asIs, cls: "g" }, { value: a.edited, cls: "a" }, { value: a.turnedDown, cls: "r" }]} />
-              <span className="asb-keys"><span><b className="g">{a.asIs}</b> as-is</span><span><b className="a">{a.edited}</b> edited</span><span><b>{a.turnedDown}</b> turned down</span></span>
+              <span className="asb-big"><b>{a.asIs} of {a.total}</b> <span>went through as-is</span></span>
+              <SplitBar className="asb-split" height={24} cut={3} label={`${a.asIs} as-is, ${a.edited} edited, ${a.turnedDown} turned down`}
+                parts={apRows.map((r) => ({ value: r.v, cls: r.cls, label: r.onBar }))} />
+              <span className="asb-keys">{apRows.map((r) => <span key={r.key}><b className={r.cls}>{r.word}</b> {r.label}</span>)}</span>
             </>
           ) : <p className="asb-quiet">{a.sub}.</p>}
           {s.trust.map((t) => (
