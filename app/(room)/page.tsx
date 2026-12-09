@@ -93,7 +93,6 @@ function goalLine(p: Extract<ProposalPlan, { kind: "goal" }>, dept?: string | nu
 // approving, Approve all and Apply now on the Approvals tab call the outside service once or twice per change
 export const maxDuration = 300;
 
-const ASK = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>;
 
 export default async function Company({ searchParams }: { searchParams: Promise<{ tab?: string; say?: string; ask?: string; agent?: string; edit?: string; view?: string; at?: string; days?: string; report?: string; add?: string }> }) {
   const jar = await cookies(); // per request only, so nothing here is read at build time (no database)
@@ -148,7 +147,6 @@ export default async function Company({ searchParams }: { searchParams: Promise<
           <span className="dp-pill">AI spend {usd(spent)}{budget != null ? ` of ${usd(budget)}` : ""}</span>
           {/* while the org is off nothing starts on its own: turning it on stays one tap from home (slice 11) */}
           {!f.org.on && <Link href={SCHEDULE_HREF} className="dp-pill co-org" title="Opens Settings › Schedule">Org is off · Turn on</Link>}
-          <Link href={companyAskHref(tab)} className="dp-ask">{ASK}Ask {chief}</Link>
           <Link href="/settings" className="dp-gear" aria-label="Company settings" title="Opens Settings">{GEAR}</Link>
         </div>
       </div>
@@ -162,7 +160,6 @@ export default async function Company({ searchParams }: { searchParams: Promise<
           <Suspense key={paneKey} fallback={<PaneSkel />}><Pane tab={tab} dview={dview} f={f} chiefId={chiefId} chief={chief} spend={spend} owner={atLeast(me.role, "owner")} approver={atLeast(me.role, "approver")} open={open} view={view} pending={pending} week={week} bizName={biz.name} /></Suspense>
         </div>
       </div>
-      <Link href={companyAskHref(tab)} className="dp-askfab" aria-label={`Ask ${chief}`}>{ASK}</Link>
     </div>
   );
 }

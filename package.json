@@ -14,7 +14,6 @@
     "check:policy": "npx --yes tsx scripts/check-policy.ts",
     "check:runner": "npx --yes tsx --conditions=react-server scripts/check-runner.ts",
     "check:org": "npx --yes tsx scripts/check-org.ts",
-    "check:org-canvas": "npx --yes tsx scripts/check-org-canvas.ts",
     "check:dept": "npx --yes tsx scripts/check-dept.ts",
     "check:overview": "npx --yes tsx scripts/check-overview.ts",
     "check:reports": "npx --yes tsx scripts/check-reports.ts",

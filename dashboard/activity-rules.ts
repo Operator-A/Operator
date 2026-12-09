@@ -7,9 +7,11 @@ import { dayLabel } from "./dept-feed";
 export const ACTIVITY_HREF = "/activity";
 
 export const RESULTS = ["ok", "failed", "skipped"] as const;
-export const STARTS = ["cron", "manual", "chain"] as const;
+export const STARTS = ["cron", "manual", "chain", "handoff"] as const;
 export const RESULT_LABEL: Record<(typeof RESULTS)[number] | "all", string> = { all: "Any", ok: "OK", failed: "Failed", skipped: "Skipped" };
-export const START_LABEL: Record<(typeof STARTS)[number] | "all", string> = { all: "Any start", cron: "Schedule", manual: "By hand", chain: "Chain" };
+export const START_LABEL: Record<(typeof STARTS)[number] | "all", string> = { all: "Any start", cron: "Schedule", manual: "By hand", chain: "Chain", handoff: "Hand-offs" };
+/** Hand-offs (docs/handoffs.md, slice 3): the runs work was handed to, and the answers that rolled their results up. */
+export const HANDOFF_TRIGGERS: ReadonlySet<string> = new Set(["handoff", "rollup"]);
 
 /** "company" is every agent in no department (the chief of staff, test agents). */
 export interface ActivityQ { dept: string; result: string; start: string; q: string }
@@ -46,13 +48,13 @@ export function deptOfAgents(org: Org | null, agentIds: readonly string[]): Reco
 
 export interface RunIn { id: string; agent_id: string; trigger: string; status: string; started_at: string; summary: string | null; error: string | null; cost_usd: number }
 
-/** The runs that match. Approval runs count as "By hand" only under Any start, so the start filter stays three choices. */
+/** The runs that match. Approval runs count as "By hand" only under Any start; Hand-offs takes the hand-off runs and their roll-ups. */
 export function matchRuns<R extends RunIn>(runs: readonly R[], q: ActivityQ, deptOf: Record<string, string>): R[] {
   const needle = q.q.toLowerCase();
   return runs.filter((r) =>
     (q.dept === "all" || (deptOf[r.agent_id] ?? "company") === q.dept)
     && (q.result === "all" || r.status === q.result)
-    && (q.start === "all" || r.trigger === q.start)
+    && (q.start === "all" || (q.start === "handoff" ? HANDOFF_TRIGGERS.has(r.trigger) : r.trigger === q.start))
     && (!needle || `${r.summary ?? ""} ${r.error ?? ""}`.toLowerCase().includes(needle)));
 }
 

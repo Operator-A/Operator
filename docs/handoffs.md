@@ -4,8 +4,9 @@ The chief of staff (the agent in the company seat) can hand parts of a question 
 chart, and write one answer when their work is back. Decided 2026-12-09 (Trinity change 3). Slice 1: the chief of staff
 hands work to the heads. Slice 2: any agent hands on to the agents directly under its seat (down to depth 3), a head's own
 chat hands out work too, agents that run in Claude take hand-offs, the work card shows the tree with Stop, run replays
-show who asked and who was handed work, and the ask's budget is set on Settings › Limits. The Ask your team bar and the
-chart lines come in slice 3.
+show who asked and who was handed work, and the ask's budget is set on Settings › Limits. Slice 3: the Ask your team
+bar on every page, the org chart redrawn as department boxes with the hand-off lines and their counts, a Hand-offs
+filter on Activity, and hand-offs in OPERATOR's MCP (read only).
 
 ## How it works
 
@@ -48,6 +49,32 @@ chart lines come in slice 3.
    turn (the runner's `halt`, keeping what it did), and the agent that asked answers with what came back (a `handoff` job,
    so the tap doesn't wait on a model).
 
+## Ask your team (slice 3)
+
+A bar at the top of every page on a wide screen (`dashboard/components/askBar.tsx`, in `app/(room)/layout.tsx`): type a
+question and Ask opens the chief of staff's Ask page with the words sent once (`/ask?say=…&send=1`, `askBarHref` in
+`dashboard/ask-page-rules.ts`; the address drops them so a reload doesn't send again). On a phone a dark Ask pill in the
+floating header opens the same page with the box focused (`?focus=1`). It hides on the Ask pages (`showAskBar`) and adds
+no read to a page: the chief's name comes from the chart the layout already read. It replaces the Company page's Ask
+button and floating button, and the "Ask Avery" button component.
+
+## The org chart (slice 3)
+
+Company › Departments › Chart (`dashboard/components/orgBoard.tsx`, client bits in `orgBoardClient.tsx`, numbers in
+`dashboard/org-board-rules.ts`), in place of the floating canvas: the chief of staff in a Leadership box, curved wires
+down to a dashed box per department (label and count, head and spend this month), each agent a card with its state,
+what it is on (the task of a hand-off it is working on, or what waits on you), its work runs per day for 14 days (visx
+`ColumnChart`), its success share and its spend. A wire or an in-department join is lit and carries a count when work
+was handed along it in the last 7 days (or Today); tapping the count shows those hand-offs in the side panel, each
+opening its run. The hand-offs come from one read of `handoffs` (`chartHandoffs`), in the same round as the chart.
+
+## Activity and OPERATOR's MCP (slice 3)
+
+- Activity's start filter has **Hand-offs**: the runs work was handed to and the answers that rolled them up
+  (triggers `handoff` and `rollup`).
+- `get_run` returns `asked_by` and `handed_to`; `list_waiting` returns `ask_me_plans`. Both are reads: Go, Not now and
+  Stop happen only in OPERATOR, by a person. Tasks are labelled as agents' words.
+
 ## The ask's budget
 
 Settings › Limits › Hand-offs: the most one ask may spend, every run in it together. It starts at $1 and code holds it
@@ -69,6 +96,8 @@ only; raising needs a confirm and real runs on. No agent's own cost cap or daily
 | Hand Out work tool | `core/hand-out-tool.ts` (Avery's chat, a head's chat, a hand-off run with a team) |
 | Run replay | `app/(room)/runs/[id]`: "Asked by" and "Handed to" (`handoffsOfRun`) |
 | Ask budget | Settings › Limits (`setAskBudget` in `dashboard/handoffActions.ts`) |
+| Ask your team bar | `dashboard/components/askBar.tsx`, `askBarHref`/`showAskBar` in `dashboard/ask-page-rules.ts` |
+| Org chart | `dashboard/components/orgBoard.tsx`, `orgBoardClient.tsx`, `dashboard/org-board-rules.ts`, `chartHandoffs` |
 
 ## Rules
 

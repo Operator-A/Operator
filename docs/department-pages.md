@@ -374,7 +374,7 @@ Mockup v19. Crew leaves the menu; what it held moves to where people look for it
 - **Deletes.** The Crew menu item and page, its department chips (each department has its own page) and its view switch.
 
 Tests: `npm run check:dept` (the redirects, the menu, the switch, the Schedule section, no link to `/crew` left),
-`check:org-canvas`, `check:settings-sections`, `check:speed`.
+`check:settings-sections`, `check:speed`.
 
 ## Slice 12: Activity
 
