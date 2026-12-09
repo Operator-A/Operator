@@ -41,26 +41,3 @@ export function readingRows(now: readonly GoalNowLite[], day: string): ReadingRo
   }
   return out;
 }
-
-export interface LinePoint { day: string; value: number; at: number }
-export interface GoalLine { points: LinePoint[]; target: number | null; min: number; max: number; days: number }
-
-/**
- * The goal's line for the Overview: its saved readings over the last `days` days, each with `at`, its place from the
- * left edge (0 is `days - 1` days ago, `days - 1` is today), and the value range the chart draws (target included, never
- * flat). Only days with a reading get a point. The chart itself scales these (dashboard/components/charts.tsx).
- */
-export function goalLine(readings: readonly { day: string; value: number }[], target: number | null, today: string, days = 30): GoalLine {
-  const t0 = Date.parse(`${today}T12:00:00Z`);
-  const ago = (d: string) => Math.round((t0 - Date.parse(`${d}T12:00:00Z`)) / 864e5);
-  const kept = [...new Map(readings.filter((r) => DAY_RE.test(r.day) && Number.isFinite(r.value) && ago(r.day) >= 0 && ago(r.day) < days).map((r) => [r.day, r])).values()]
-    .sort((a, b) => a.day.localeCompare(b.day));
-  const vals = [...kept.map((r) => r.value), ...(target != null && Number.isFinite(target) ? [target] : [])];
-  let min = vals.length ? Math.min(...vals) : 0, max = vals.length ? Math.max(...vals) : 1;
-  if (min === max) { min -= 1; max += 1; }
-  return {
-    points: kept.map((r) => ({ day: r.day, value: r.value, at: days - 1 - ago(r.day) })),
-    target: target != null && Number.isFinite(target) ? target : null,
-    min, max, days,
-  };
-}

@@ -5,6 +5,7 @@
 import { fmt, STATUS_WORDS, type GoalStatus, type Unit } from "@/core/goal-rules";
 import { METRIC_UNITS, metricWord, type MetricUnit } from "@/core/widget-rules";
 import { LEVEL_WORDS, TRUST, type Level, type Standing } from "@/core/trust-rules";
+import { decimalsOf, lineHead, lineView, type LineHead, type LineView, type QuietWhy } from "@/core/chart-rules";
 
 /** Keys every run writes for OPERATOR's own bookkeeping (core/runner.ts): never an agent's number. */
 export const BOOKKEEPING: ReadonlySet<string> = new Set(["finished", "tool_calls", "playbook", "fell_back", "actions_staged", "actions_queued", "reports_sent", "spec_version"]);
@@ -218,21 +219,34 @@ export interface NumberView {
   about: string;
   /** "Up from 5 a week ago." */
   change: string | null;
-  /** The chart: its readings (time, value), the target, the range each axis spans, and the first day in words. visx scales them. */
-  line: { t: number; v: number }[]; target: number | null; xDomain: [number, number]; yDomain: [number, number]; from: string;
+  /** The headline over the chart (useful charts slice 1): the change on about a week before the latest, with that day; the gap to the target; how long it's been quiet. */
+  head: LineHead;
+  /** The chart, worked out in code (core/chart-rules.ts lineView); null with no readings. visx scales it. */
+  chart: LineView | null;
   /** Where it comes from, in words. */
   source: string;
 }
-/** The box the chart draws in: it stretches to the card's width. */
-export const CHART = { w: 940, h: 150 } as const;
-type ChartPart = Pick<NumberView, "line" | "target" | "xDomain" | "yDomain">;
-const NO_CHART: ChartPart = { line: [], target: null, xDomain: [0, 1], yDomain: [0, 1] };
+const NO_HEAD: NumberView["head"] = { change: null, gap: null, badge: null };
 
-/** The last 30 days across; from 0 (or the lowest reading or target, if below) to a fifth above the highest, upward. */
-function chart(series: readonly { t: number; v: number }[], target: number | null, now: number): ChartPart {
-  const hi = Math.max(...series.map((p) => p.v), target ?? 0, 0), lo = Math.min(...series.map((p) => p.v), target ?? 0, 0);
-  const span = hi - lo || 1;
-  return { line: series.map((p) => ({ t: p.t, v: p.v })), target, xDomain: [now - 30 * 864e5, now], yDomain: [lo, hi + span * 0.2] };
+/** A value as the card says it: a count with fractions (runway months) keeps one decimal instead of rounding. */
+const wordFor = (unit: MetricUnit, values: readonly number[]) => {
+  const dec = decimalsOf(values);
+  return unit === "count" && dec > 0 ? (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: dec }) : (n: number) => metricWord(n, unit);
+};
+/** A reading as the chart labels it: every reading with the same decimals (1.0 beside 2.3). */
+const readingFor = (unit: MetricUnit, values: readonly number[]) => {
+  const dec = decimalsOf(values);
+  return unit === "count" && dec > 0 ? (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec }) : (n: number) => metricWord(n, unit);
+};
+
+/** The headline and chart of a series (core/chart-rules.ts): the week's change, the gap to the target, the quiet stretch. */
+function headAndChart(series: readonly { t: number; v: number }[], x: { target: number | null; better: Better | null; word: (n: number) => string; reading?: (n: number) => string; tz: string; now: number; why: QuietWhy | null }): Pick<NumberView, "head" | "chart"> {
+  const day = (ms: number) => shortDay(ms, x.tz);
+  if (!series.length) return { head: NO_HEAD, chart: null };
+  return {
+    head: lineHead(series, { target: x.target, better: x.better, word: x.word, dayWord: day, now: x.now }),
+    chart: lineView({ pts: series, now: x.now, target: x.target, better: x.better, word: x.word, reading: x.reading, dayWord: day, quietWhy: x.why, withTime: (ms) => `${day(ms)}, ${clockOf(ms, x.tz)}` }),
+  };
 }
 
 const targetWords = (t: number, unit: MetricUnit, better: Better) => `target ${metricWord(t, unit)} ${better === "up" ? "or more" : "or fewer"}`;
@@ -245,34 +259,43 @@ function changeWords(now: number, then: number | null, unit: MetricUnit): { shor
 }
 
 /** A number its runs count: the latest value, its light against the target, the change on a week ago and 30 days of it. */
-export function runNumberView(s: Extract<Score, { source: "run" }>, runs: readonly RunRow[], tz: string, now: number): NumberView {
+export function runNumberView(s: Extract<Score, { source: "run" }>, runs: readonly RunRow[], tz: string, now: number, why: Omit<QuietWhy, "lastRunAt"> | null = null): NumberView {
   const from = now - 30 * 864e5;
   const series = runs.filter(workRun).map((r) => ({ t: Date.parse(r.at), v: val(r.metrics, s.key) })).filter((p): p is { t: number; v: number } => p.v != null && p.t >= from && p.t <= now).sort((a, b) => a.t - b.t);
   const better = s.better === "up" ? "Higher is better" : "Lower is better";
-  const base = { label: s.label, source: "Counted in code from what its runs read, on each run.", from: shortDay(from, tz) };
-  if (!series.length) return { ...base, value: null, light: null, word: "Not counted in 30 days", about: [better, s.target != null ? targetWords(s.target, s.unit, s.better) : "no target"].join(" · "), change: null, ...NO_CHART };
+  const base = { label: s.label, source: "Counted in code from what its runs read, on each run." };
+  if (!series.length) return { ...base, value: null, light: null, word: "Not counted in 30 days", about: [better, s.target != null ? targetWords(s.target, s.unit, s.better) : "no target"].join(" · "), change: null, head: NO_HEAD, chart: null };
   const last = series[series.length - 1];
   const ch = changeWords(last.v, weekAgoOf(series, last.t, now), s.unit);
   const lt = s.target != null ? light(last.v, s.target, s.better) : null;
   const word = lt && s.target != null ? `${LIGHT_WORDS[lt]} · ${targetWords(s.target, s.unit, s.better)}` : `${ch ? `${ch.short} · ` : ""}no target`;
   const about = [better, s.target != null ? targetWords(s.target, s.unit, s.better) : "no target", `last counted ${dayWord(last.t, tz, now)} ${clockOf(last.t, tz)}`].join(" · ");
-  return { ...base, value: metricWord(last.v, s.unit), light: lt, word, about, change: ch?.long ?? null, ...chart(series, s.target, now) };
+  const w = wordFor(s.unit, series.map((p) => p.v));
+  // its last work run, finished or not, says whether it ran at all since the last reading
+  const lastRun = runs.filter((r) => !NOT_WORK.has(r.trigger)).reduce<number | null>((m, r) => { const t = Date.parse(r.at); return Number.isFinite(t) && t <= now && (m == null || t > m) ? t : m; }, null);
+  const rd = readingFor(s.unit, series.map((p) => p.v));
+  const hc = headAndChart(series, { target: s.target, better: s.better, word: w, reading: rd, tz, now, why: why ? { ...why, lastRunAt: lastRun } : null });
+  return { ...base, value: rd(last.v), light: lt, word, about, change: ch?.long ?? null, ...hc };
 }
 
 /** One of its department's goals: its saved daily readings, with the light from the goal's own status. */
-export function goalNumberView(s: Extract<Score, { source: "goal" }>, goal: { title: string; target: number | null; unit: Unit; paused?: boolean } | null, readings: readonly { day: string; value: number; status: string }[], tz: string, now: number): NumberView {
+export function goalNumberView(s: Extract<Score, { source: "goal" }>, goal: { title: string; target: number | null; unit: Unit; paused?: boolean; better?: Better } | null, readings: readonly { day: string; value: number; status: string }[], tz: string, now: number, orgOn: boolean | null = null): NumberView {
   const from = now - 30 * 864e5;
-  const base = { label: s.label, source: "Your department goal, read in code once a day.", from: shortDay(from, tz) };
-  if (!goal) return { ...base, value: null, light: null, word: "Its goal was closed. Pick another number.", about: "Goal", change: null, ...NO_CHART };
+  const base = { label: s.label, source: "Your department goal, read in code once a day." };
+  if (!goal) return { ...base, value: null, light: null, word: "Its goal was closed. Pick another number.", about: "Goal", change: null, head: NO_HEAD, chart: null };
   const series = readings.map((r) => ({ t: Date.parse(`${r.day}T12:00:00Z`), v: r.value, status: r.status })).filter((p) => p.t >= from - 864e5).sort((a, b) => a.t - b.t);
   const tgt = goal.target != null ? `target ${fmt(goal.target, goal.unit)}` : "no target";
-  if (!series.length) return { ...base, value: null, light: null, word: `Not read yet · ${tgt}`, about: `Goal · ${tgt}`, change: null, ...NO_CHART };
+  if (!series.length) return { ...base, value: null, light: null, word: `Not read yet · ${tgt}`, about: `Goal · ${tgt}`, change: null, head: NO_HEAD, chart: null };
   const last = series[series.length - 1];
   const lt = goal.paused ? null : goalLight(last.status);
   const st = goal.paused ? "Paused" : STATUS_WORDS[last.status as GoalStatus] ?? null;
   const weekAgo = weekAgoOf(series, last.t, now);
   const ch = weekAgo == null ? null : weekAgo === last.v ? "Same as a week ago." : `${last.v > weekAgo ? "Up" : "Down"} from ${fmt(weekAgo, goal.unit)} a week ago.`;
-  return { ...base, value: fmt(last.v, goal.unit), light: lt, word: [st, tgt].filter(Boolean).join(" · "), about: [`Goal`, tgt, `read ${dayWord(last.t, tz, now)}`].join(" · "), change: ch, ...chart(series, goal.target, now) };
+  // a goal's readings are saved by the scheduler each morning while the business is on; a paused goal saves none
+  const why: QuietWhy | null = orgOn === false ? { orgOn: false, onDuty: null, lastRunAt: null, name: null } : null;
+  const hc = headAndChart(series, { target: goal.paused ? null : goal.target, better: goal.better ?? "up", word: (n) => fmt(n, goal.unit), tz, now, why });
+  if (hc.chart?.quiet && !why) hc.chart.quiet.sub = goal.paused ? "The goal is paused" : "No reading was saved";
+  return { ...base, value: fmt(last.v, goal.unit), light: lt, word: [st, tgt].filter(Boolean).join(" · "), about: [`Goal`, tgt, `read ${dayWord(last.t, tz, now)}`].join(" · "), change: ch, ...hc };
 }
 
 /** The reading about a week ago (5 to 9 days back), when the latest is from this week; else null. */
@@ -458,7 +481,7 @@ export function boardRow(x: BoardInput): ScoreRow {
   };
   let n: NumberView | null = null;
   if (x.picked?.source === "run") n = runNumberView(x.picked, x.runs, x.tz, x.now);
-  else if (x.picked?.source === "goal" && x.goalUnread) n = { label: x.picked.label, value: null, light: null, word: "Its goal can’t be read right now", about: "Goal", change: null, ...NO_CHART, from: "", source: "" };
+  else if (x.picked?.source === "goal" && x.goalUnread) n = { label: x.picked.label, value: null, light: null, word: "Its goal can’t be read right now", about: "Goal", change: null, head: NO_HEAD, chart: null, source: "" };
   else if (x.picked?.source === "goal") n = goalNumberView(x.picked, x.goal, x.readings, x.tz, x.now);
   const cost = costView(x.runs, { budget: x.budget, claude: x.claude, tz: x.tz, now: x.now, capped: x.capped });
   const ap = approvalsView(x.decided, x.now, x.holdsWrites);

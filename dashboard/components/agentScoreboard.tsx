@@ -1,12 +1,17 @@
 "use client";
 // The agent page's four tiles and its Scoreboard tab (docs/scoreboard.md, slice 1), as in the approved mockup: its
-// number with a 30-day line and a dashed target, then Cost, Approvals and Results, the charts drawn with visx (charts.tsx). Every number comes worked out from
+// number with its 30-day line (useful charts slice 1: headline, axis, gaps, quiet stretch, hover), then Cost, Approvals and Results, the charts drawn with visx (charts.tsx). Every number comes worked out from
 // the server (core/scoreboard-rules.ts); this file only draws it and sends the owner's pick to setAgentNumber.
 import { useState } from "react";
 import type { ScoreboardData } from "@/dashboard/agentPage";
-import { CHART, type Better, type Choice, type ScoreInput } from "@/core/scoreboard-rules";
+import { type Better, type Choice, type ScoreInput } from "@/core/scoreboard-rules";
+import { GAP_DAYS } from "@/core/chart-rules";
 import { TRUST_WORDS } from "@/dashboard/agent-page-rules";
-import { ColumnChart, LineChart, SplitBar } from "@/dashboard/components/charts";
+import { ColumnChart, LineChart, SplitBar, linePoints } from "@/dashboard/components/charts";
+import { ChartHover } from "@/dashboard/components/chartHover";
+
+/** The number chart's height: the plot and its date row. */
+const CHART_H = 236;
 
 type Result = { ok: boolean; text: string };
 const LIGHT_CLASS = { green: "g", amber: "a", red: "r" } as const;
@@ -93,9 +98,10 @@ export function AgentScoreboard({ s, name, onSeeRuns, act, busy, run }: {
   busy: boolean; run: (fn: () => Promise<Result>) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [fit, setFit] = useState(false);
   const n = s.number;
+  const better = s.picked?.source === "run" ? (s.picked.better === "up" ? "higher is better" : "lower is better") : null;
   const pick = (i: ScoreInput | null) => act && run(async () => { const r = await act(i); if (r.ok) setOpen(false); return r; });
-  const dot = n?.light === "red" ? "var(--red)" : n?.light === "amber" ? "var(--yel)" : n?.light === "green" ? "var(--mint)" : "var(--ink)";
   const a = s.approvals;
 
   return (
@@ -103,19 +109,37 @@ export function AgentScoreboard({ s, name, onSeeRuns, act, busy, run }: {
       {n ? (
         <section id="asb-number" className="asb-card asb-num" aria-label="Its number">
           <div className="asb-num-h">
-            <span><b>{n.label}</b><span className="s">{n.about}</span></span>
-            {act && <button type="button" className="asb-chg" aria-expanded={open} onClick={() => setOpen((x) => !x)}>{open ? "Close" : "Change"}</button>}
+            <div className="asb-num-t">
+              <span className="asb-num-name"><b>{n.label}</b>{n.head.badge && <span className="asb-badge">{n.head.badge}</span>}</span>
+              {n.value && (
+                <span className="asb-num-big">
+                  <b>{n.value}</b>
+                  {n.head.change && <span className={`asb-move${n.head.change.tone ? ` ${n.head.change.tone}` : ""}`}>{n.head.change.text}</span>}
+                  <span className="s">{n.head.gap ? `${n.head.gap.text}${better ? ` · ${better}` : ""}` : n.about}</span>
+                </span>
+              )}
+            </div>
+            <div className="asb-num-act">
+              {n.chart?.targetOff && <button type="button" className="asb-chg" aria-pressed={fit} onClick={() => setFit((f) => !f)}>{fit ? "Fit to the line" : "Show the target"}</button>}
+              {act && <button type="button" className="asb-chg" aria-expanded={open} onClick={() => setOpen((x) => !x)}>{open ? "Close" : "Change"}</button>}
+            </div>
           </div>
           {open && act && <Picker s={s} name={name} pick={pick} busy={busy} onSave="Save" wide={false} />}
-          {n.line.length > 1 ? (
+          {n.chart && n.chart.pts.length > 1 ? (
             <>
-              <LineChart className="asb-chart" w={CHART.w} h={CHART.h} stretch strokeWidth={2.4} xDomain={n.xDomain} yDomain={n.yDomain}
-                pts={n.line.map((p) => ({ x: p.t, y: p.v }))} target={n.target} band={n.target != null && s.picked?.source === "run" ? (s.picked.better === "down" ? "above" : "below") : null}
-                style={{ "--dot": dot } as React.CSSProperties} label={`${n.label}, last 30 days: ${n.value}${n.target != null ? ", with its target" : ""}`} />
-              <span className="asb-axis"><span>{n.from}</span>{n.target != null && <span className="mid">Dashed line: target</span>}<span>Today</span></span>
+              <LineChart className="asb-chart" view={n.chart} height={CHART_H} showTarget={fit}
+                label={`${n.label}, last 30 days: ${n.chart.pts.map((p) => `${p.day} ${p.value}`).join(", ")}${n.chart.targetWord ? `; ${n.chart.targetWord}` : ""}${n.chart.quiet ? `; ${n.chart.quiet.title}` : ""}`}
+                hover={<ChartHover pts={linePoints(n.chart, CHART_H, fit)} height={CHART_H - 24} />} />
+              <div className="asb-num-f">
+                <span className="asb-legend">
+                  <span><i className="ln" />Readings</span>
+                  {n.chart.pts.some((p, i) => i > 0 && p.t - n.chart!.pts[i - 1].t > GAP_DAYS * 864e5) && <span><i className="gap" />Days with no reading</span>}
+                  {n.chart.target != null && <span><i className="tgt" />Target</span>}
+                </span>
+                <span className="s">{n.source} · <button type="button" className="asb-lnk" onClick={onSeeRuns}>See its runs</button></span>
+              </div>
             </>
           ) : <p className="asb-quiet">{n.value ? "One reading so far. The line draws once it has two." : "Nothing counted in the last 30 days."}</p>}
-          <span className="s">{n.source}{n.change ? ` ${n.change}` : ""}</span>
         </section>
       ) : (
         <section id="asb-number" className="asb-card asb-empty" aria-label="Pick its number">

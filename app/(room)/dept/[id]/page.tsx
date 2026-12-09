@@ -9,7 +9,7 @@ import { fillSeatHref, readSeat } from "@/core/pack-market-view";
 import { Suspense, cache } from "react";
 import { GoalChart, GoalTile, Overview, type OverviewData } from "@/dashboard/components/overview";
 import { readingsFor } from "@/core/goal-readings";
-import { goalLine } from "@/core/goal-reading-rules";
+import { lineHead, lineView } from "@/core/chart-rules";
 import { chainRows, deptCards, deptChains, inClaude } from "@/dashboard/overview";
 import { dayKey, draftOutcomes, isWork, lastWeek, recentFailures, reportView, runsPerDay } from "@/dashboard/overview-rules";
 import { latestReports } from "@/core/reports";
@@ -146,7 +146,7 @@ async function Pane({ tab, ...p }: P & { tab: DeptTab }) {
 }
 
 /** The Overview (overview slice 1): what needs you, the Scoreboard, tiles, charts, the agents and the chains, all counted in code. */
-async function OverviewPane({ id, name, roster, tz, waiting = 0, owner, week: weekView = false, layout = null, fromPack = false, installed = false, canEdit = false, editing = false, me = "" }: P) {
+async function OverviewPane({ id, name, roster, tz, orgOn, waiting = 0, owner, week: weekView = false, layout = null, fromPack = false, installed = false, canEdit = false, editing = false, me = "" }: P) {
   const chart = roster.chart!;
   const now = roster.now;
   if (editing) return <LayoutEditPane id={id} roster={roster} tz={tz} layout={layout} fromPack={fromPack} />;
@@ -217,7 +217,7 @@ async function OverviewPane({ id, name, roster, tz, waiting = 0, owner, week: we
     chainsHref: tabHref(id, "chains"),
   };
   const goal = <Suspense fallback={<div className="ov-card ov-tile"><span className="ov-tl">Goal</span><span className="ov-ts">Measuring…</span></div>}><GoalOf id={id} chart={chart} /></Suspense>;
-  const goalChart = <Suspense fallback={null}><GoalChartOf id={id} chart={chart} tz={tz} now={now} /></Suspense>;
+  const goalChart = <Suspense fallback={null}><GoalChartOf id={id} chart={chart} tz={tz} now={now} orgOn={orgOn} /></Suspense>;
   // a department from a pack: what's left to turn it on, streamed in on its own (packs slice 3)
   const banner = (
     <>
@@ -282,20 +282,27 @@ async function GoalOf({ id, chart }: { id: string; chart: NonNullable<Roster["ch
 }
 
 /** The goal line (overview slice 4): the department's first goal, one saved reading a day, against its target. */
-async function GoalChartOf({ id, chart, tz, now }: { id: string; chart: NonNullable<Roster["chart"]>; tz: string; now: number }) {
+async function GoalChartOf({ id, chart, tz, now, orgOn }: { id: string; chart: NonNullable<Roster["chart"]>; tz: string; now: number; orgOn: boolean }) {
   const goals = await goalsOnce(chart);
   const g = goals?.[id]?.[0];
   if (!g) return null;
   const today = todayIn(tz, now);
   const from = dayKey(Date.parse(`${today}T12:00:00Z`) - 29 * 864e5, "UTC");
   const readings = (await readingsFor([g.id], from).catch(() => ({} as Record<string, { day: string; value: number }[]>)))[g.id] ?? [];
-  const line = goalLine(readings, g.target, today, 30);
   const fmt = (v: number) => (Math.abs(v) >= 1000 ? Math.round(v).toLocaleString("en-US") : String(Math.round(v * 100) / 100));
+  const day = (ms: number) => md(new Date(ms).toISOString(), "UTC");
+  // one reading a day, placed at noon UTC of its day; a paused goal draws no target
+  const pts = readings.filter((r) => Number.isFinite(r.value)).map((r) => ({ t: Date.parse(`${r.day}T12:00:00Z`), v: r.value }));
+  const target = g.paused ? null : g.target;
+  const view = lineView({ pts, now, target, better: g.better, word: fmt, dayWord: day, quietWhy: { orgOn, onDuty: null, lastRunAt: null, name: null } });
+  if (view.quiet && orgOn) view.quiet.sub = g.paused ? "The goal is paused" : "No reading was saved";
+  const head = lineHead(view.pts, { target, better: g.better, word: fmt, dayWord: day, now });
+  const n = view.pts.length;
   return (
-    <GoalChart title={g.title} href={goalPageHref(g.id)} line={line} fmt={line.points.map((p) => ({ day: md(`${p.day}T12:00:00Z`, "UTC"), value: fmt(p.value) }))}
-      targetWord={line.target != null ? `Target ${fmt(line.target)}` : null}
-      note={line.points.length >= 2 ? `${line.points.length} readings in the last 30 days, one saved each morning and measured in code.${line.points.length < 30 ? " Days with no reading are skipped." : ""}`
-        : line.points.length === 1 ? "One reading so far. The line draws from the second day, as one reading is saved each morning."
+    <GoalChart title={g.title} href={goalPageHref(g.id)} view={view} head={head} value={n ? view.pts[n - 1].value : null}
+      status={n && !g.paused && g.statusLabel ? { word: g.statusLabel, good: ["on_track", "reached", "done"].includes(g.status) } : null}
+      note={n >= 2 ? `${n} readings in the last 30 days, one saved each morning and measured in code.${n < 30 ? " Days with no reading are dotted." : ""}`
+        : n === 1 ? "One reading so far. The line draws from the second day, as one reading is saved each morning."
         : "No readings yet. One is saved each morning from now on, and the line draws from the second day."} />
   );
 }
