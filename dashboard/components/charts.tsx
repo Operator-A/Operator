@@ -19,10 +19,12 @@ export interface Seg { value: number; cls?: string; fill?: string; tip?: string 
  * any card without stretching their rounded tops; the lines are a second SVG that stretches (strokes keep their width),
  * and words are HTML placed by the same scales. `hover` adds the columns you can hover, focus or tap.
  */
-export function ColumnChart({ view: v, height = 176, label, className, padding = 0.3, hover }: {
+export function ColumnChart({ view: v, height = 176, label, className, padding = 0.3, hover, mini = false }: {
   view: ColView; height?: number; label: string; className?: string; padding?: number; hover?: ReactNode;
+  /** A tiny chart inside a card (the org board): columns only, no axis, gridlines or dates. */
+  mini?: boolean;
 }) {
-  const g = colGeom(v, height, padding);
+  const g = colGeom(v, height, padding, mini);
   const { h, y, x, w, ticks } = g;
   const r1 = (n: number) => Math.round(n * 100) / 100;
   const step = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : 1;
@@ -31,11 +33,11 @@ export function ColumnChart({ view: v, height = 176, label, className, padding =
   const nss = "non-scaling-stroke" as const;
   const at = (i: number) => x(v.cols[i]?.key ?? "") ?? 0;
   return (
-    <div className={`tc tcc${className ? ` ${className}` : ""}`} style={{ height }}>
-      <div className="tc-yax" aria-hidden="true">{ticks.map((t) => <span key={t} style={{ top: r1(y(t)) }}>{tickWord(t)}</span>)}</div>
+    <div className={`tc tcc${mini ? " mini" : ""}${className ? ` ${className}` : ""}`} style={{ height }}>
+      {!mini && <div className="tc-yax" aria-hidden="true">{ticks.map((t) => <span key={t} style={{ top: r1(y(t)) }}>{tickWord(t)}</span>)}</div>}
       <div className="tc-plot" style={{ height: h }}>
         <svg width="100%" height={h} role="img" aria-label={label}>
-          {ticks.map((t) => <Bar key={t} x={0} y={r1(y(t) - 0.5)} width="100%" height={1} className="tc-grid-b" />)}
+          {!mini && ticks.map((t) => <Bar key={t} x={0} y={r1(y(t) - 0.5)} width="100%" height={1} className="tc-grid-b" />)}
           {v.cols.map((c) => {
             const left = `${r1(x(c.key) ?? 0)}%`, width = `${r1(w)}%`;
             if (c.kind === "blank") return <Bar key={c.key} className="tcc-stub" x={left} y={h - 2} width={width} height={2} rx={1} />;
@@ -72,10 +74,10 @@ export function ColumnChart({ view: v, height = 176, label, className, padding =
         {v.refOff && <span className="tc-off above">{v.refOff}</span>}
         {hover}
       </div>
-      <div className="tc-xax" aria-hidden="true">{v.xTicks.map((t, i) => (
+      {!mini && <div className="tc-xax" aria-hidden="true">{v.xTicks.map((t, i) => (
         <span key={t.i} className={i === 0 ? "first" : i === v.xTicks.length - 1 && t.i === v.cols.length - 1 ? "last" : undefined}
           style={{ left: `${r1(i === 0 ? at(t.i) : i === v.xTicks.length - 1 && t.i === v.cols.length - 1 ? at(t.i) + w : at(t.i) + w / 2)}%` }}>{t.label}</span>
-      ))}</div>
+      ))}</div>}
     </div>
   );
 }
@@ -94,12 +96,12 @@ export function ColHeadline({ head }: { head: ColHead }) {
 }
 
 /** The scales a ColumnChart draws with, shared with its hover layer so both place a column in the same spot. */
-function colGeom(v: ColView, height: number, padding: number) {
-  const h = height - 24; // the date row sits under the plot
+function colGeom(v: ColView, height: number, padding: number, mini = false) {
+  const h = mini ? height : height - 24; // the date row sits under the plot
   const ys = scaleLinear<number>({ domain: [0, v.hi > 0 ? v.hi : 1] }).nice(4);
   const ticks = ys.ticks(4);
   const top = ys.domain()[1];
-  const y = scaleLinear<number>({ domain: [0, top], range: [h, 16] });
+  const y = scaleLinear<number>({ domain: [0, top], range: [h, mini ? 0 : 16] });
   const x = scaleBand<string>({ domain: v.cols.map((c) => c.key), range: [0, 100], paddingInner: padding, paddingOuter: padding / 2 });
   return { h, y, x, w: x.bandwidth(), ticks };
 }

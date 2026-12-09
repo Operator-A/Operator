@@ -66,6 +66,8 @@ assert.match(fcols, /class="visx-linepath tcc-avg"/, "the 7-day average is a lin
 assert.match(fcols, /<span[^>]*>\$\d/, "a money axis");
 const ccols = renderToStaticMarkup(createElement(ColumnChart, { view: cc.view, height: 132, label: "Cost" }));
 assert.match(ccols, /class="visx-bar tcc-stub"/, "days still to come are stubs"); assert.match(ccols, /class="tc-off above">Budget \$1.00 a day ↑/);
+const mini = renderToStaticMarkup(createElement(ColumnChart, { view: rc.view, height: 22, label: "Mini", mini: true }));
+assert.ok(mini.includes('class="tc tcc mini"') && !mini.includes("tc-yax") && !mini.includes("tc-xax") && !mini.includes("tc-grid-b"), "a mini chart is columns only");
 const cp = colPoints(rc.view, 176);
 assert.equal(cp.length, 14); assert.ok(cp[13].left > 90 && cp[13].left < 100 && cp[13].top >= 16 && cp[13].top < 152, "hover sits on the column's top");
 assert.equal(colPoints(cc.view, 132).length, 3, "no hover on days to come");

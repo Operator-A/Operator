@@ -1834,6 +1834,7 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .tc-grid-b { fill: var(--bd); }
 .tcc .ok { fill: var(--ov-a, var(--acc)); } .tcc .bad { fill: var(--ov-bad, var(--red)); } .tcc .now { fill: var(--ink); }
 .tcc-col.faded { opacity: .35; }
+.tcc.mini { padding-left: 0; }
 .tcc-gap { fill: transparent; stroke: var(--mut2); stroke-dasharray: 2 2; }
 .tcc-stub { fill: var(--track); }
 .tcc-lines { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
@@ -3866,7 +3867,7 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
 .obd-chip.work { background: #E3F5EC; color: #1F6B47; }
 .obd-chip.wait { background: #FFF1DC; color: #8A5A00; }
 .obd-bars { display: block; width: 100%; }
-.obd-bars .ok { fill: #7C8FD6; } .obd-bars .bad { fill: var(--red); } .obd-bars .ch-col.track rect { fill: var(--soft); }
+.obd-bars .ok { fill: #7C8FD6; } .obd-bars .bad { fill: var(--red); } .obd-bars .tcc-stub { fill: var(--soft); }
 .obd-foot { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--ink2); }
 .obd-chief .obd-foot { font-size: 11.5px; gap: 10px; }
 .obd-k { letter-spacing: .08em; font-weight: 700; }
