@@ -9,6 +9,7 @@ import { readReadingPayload } from "@/core/goal-reading-rules";
 import { claimJob, finishJob, type Job } from "@/core/jobs";
 import { readHandoffPayload, runHandoffJob } from "@/core/handoffs";
 import { runAnswerJob } from "@/core/answer-run";
+import { readProjectPayload, runProjectTask } from "@/core/projects";
 import { readAnswerPayload } from "@/core/question-rules";
 import { readPrivacyPayload } from "@/core/shopify-webhook-rules";
 import { runPrivacy } from "@/core/shopify-privacy";
@@ -92,6 +93,13 @@ async function doJob(origin: string, job: Job): Promise<void> {
       const p = readAnswerPayload(job.payload);
       if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad answer payload." });
       const res = await runAnswerJob(p, origin);
+      return await finishJob(job.id, { failed: !!res.failed, outcome: res.outcome, runId: res.runId });
+    }
+    if (job.kind === "project_task") {
+      // projects (docs/projects.md, slice 1): one task a person started, a run of its agent through withRun
+      const p = readProjectPayload(job.payload);
+      if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad project_task payload." });
+      const res = await runProjectTask(p.taskId);
       return await finishJob(job.id, { failed: !!res.failed, outcome: res.outcome, runId: res.runId });
     }
     if (job.kind !== "chain_step") return await finishJob(job.id, { failed: true, outcome: `Unknown kind ${job.kind}.` });

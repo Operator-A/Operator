@@ -18,7 +18,7 @@ export interface CompanyOverviewData {
   rev: { view: ColView; head: ColHead }; revGaps: boolean; revNote: string | null; revEmpty: boolean;
 }
 
-export function CompanyOverview({ d, write, before, after, goalTile, board, inbox }: { d: CompanyOverviewData; write: React.ReactNode; before?: React.ReactNode; after?: React.ReactNode; goalTile: React.ReactNode; board: React.ReactNode; inbox: React.ReactNode }) {
+export function CompanyOverview({ d, write, before, after, goalTile, board, inbox, projects }: { d: CompanyOverviewData; write: React.ReactNode; before?: React.ReactNode; after?: React.ReactNode; goalTile: React.ReactNode; board: React.ReactNode; inbox: React.ReactNode; projects?: React.ReactNode }) {
   return (
     <div className="dp-scroll">
       <div className="ov co-ov">
@@ -28,6 +28,9 @@ export function CompanyOverview({ d, write, before, after, goalTile, board, inbo
 
         {/* the Scoreboard (scoreboard slice 2): a row per agent on duty, behind first; it streams in its own frame */}
         {board}
+
+        {/* Projects (projects slice 1): up to four active projects, the ones that need a look first; it streams in its own frame */}
+        {projects}
 
         <div className="ov-top">
           <Report r={d.report} write={write} />
