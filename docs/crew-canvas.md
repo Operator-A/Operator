@@ -1,5 +1,7 @@
 # The living Crew canvas
 
+> **Replaced 2026-12-09** (hand-offs slice 3, `docs/handoffs.md`): Company › Departments › Chart is now a board of department boxes with the hand-off lines and their counts (`dashboard/components/orgBoard.tsx`). The canvas, `dashboard/org-canvas.ts` and `check:org-canvas` are gone. What follows is kept as history.
+
 Since department pages slice 11 the canvas is Company > Departments > Chart (`/?tab=departments&view=chart`); the Crew page, its chips and its view switch are gone, and Schedule is a Settings section.
 
 The owner, 2026-11-22: the Crew page should look alive and let you dig into each department. Keep the colours and glass of the setup pages. The chart should move and show how the agents work with each other, and it must keep the shape of an org chart. Each agent is a small card, not a letter in a circle. Approved mockup: https://claude.ai/artifact/UxUex8bXDMGk8CSEwEpi7r. Status lives on the Build Board.

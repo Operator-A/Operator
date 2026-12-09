@@ -21,6 +21,11 @@ import type { Org } from "../core/org-rules";
 import { TENANT_TABLES } from "../core/tenancy";
 import { JOB_KINDS } from "../core/job-rules";
 import { NOT_WORK } from "../core/scoreboard-rules";
+import { askBarHref, showAskBar } from "../dashboard/ask-page-rules";
+import { matchRuns, type ActivityQ } from "../dashboard/activity-rules";
+import {
+  badgeLeftPct, boardLines, busiest, chipOf, dayBars, deptLabel, deptSub, inRange, lineKey, lineSub, okTone, spentSince, successPct, whenWord, wirePath, type LineRow,
+} from "../dashboard/org-board-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
@@ -242,5 +247,111 @@ assert.match(core, /TOOLS\[id\]\?\.kind !== "report"/, "a hand-off lends nothing
 assert.ok(!/callWriteTool|from "@\/core\/gateway"|integrations\/mcp/.test(core), "nothing outward outside the gateway: hand-offs never call a write tool");
 assert.match(read("CLAUDE.md"), /Hand-offs \(`docs\/handoffs\.md`\)/, "the hard rule is in CLAUDE.md");
 assert.ok(existsSync("docs/handoffs.md"), "docs/handoffs.md");
+
+// ---- slice 3: the Ask your team bar
+assert.equal(askBarHref("  How did last week go?  "), "/ask?say=How%20did%20last%20week%20go%3F&send=1", "the bar sends its words once");
+assert.equal(askBarHref("x".repeat(400)).length, "/ask?say=&send=1".length + 300, "cut to what the box takes");
+assert.equal(askBarHref("", true), "/ask?focus=1", "the phone button opens the box");
+assert.ok(showAskBar("/") && showAskBar("/dept/marketing") && showAskBar("/agents/ivy") && showAskBar("/settings/limits"), "on every page");
+assert.ok(!showAskBar("/ask") && !showAskBar("/ask?say=x") && !showAskBar("/dept/marketing/ask") && !showAskBar(null), "not on the Ask pages, where the chat box is the same thing");
+const frame = read("app/(room)/layout.tsx"), bar = read("dashboard/components/askBar.tsx"), headChat = read("dashboard/components/headChat.tsx");
+assert.match(frame, /<main className="main"><AskBar chief=\{chief\} \/>/, "the bar sits at the top of every page");
+assert.match(frame, /<AskButton chief=\{chief\} \/>/, "and a button in the phone header");
+assert.match(frame, /companySeat\(org\)[\s\S]*floor\.byId\[seat\.agentId\]/, "the chief's name comes from the chart and roster already read");
+assert.ok(!/fetch\(|await |db\(\)/.test(bar), "the bar adds no read to a page load");
+assert.match(bar, /router\.push\(askBarHref\(text\)\)/, "Ask opens the chief's Ask page with the words");
+assert.match(read("app/(room)/ask/page.tsx"), /autoSend=\{sp\.send === "1"\} focus=\{sp\.focus === "1"\}/, "the Ask page passes send and focus to the chat");
+assert.match(headChat, /sent\.current = true;\s*if \(autoSend && say\.trim\(\) && head\) \{ go\(say\); window\.history\.replaceState/, "the chat sends once and drops the words from the address");
+assert.ok(!/dp-ask|dp-askfab/.test(read("app/(room)/page.tsx")), "the Company page's own Ask buttons are gone");
+assert.ok(!existsSync("dashboard/components/askAvery.tsx"), "AskAveryButton is gone");
+
+// ---- slice 3: the chart's lines
+const NOW = Date.parse("2026-12-09T15:00:00Z"), TZ = "America/Chicago";
+const ho = (id: string, from: string, to: string, at: string, state = "done", cost = 0.1, result: string | null = "ok"): LineRow =>
+  ({ id, from_agent: from, to_agent: to, to_run: `r-${id}`, task: `task ${id}`, state, result, cost_usd: cost, created_at: at });
+const rows = [
+  ho("1", "avery", "nova", "2026-12-09T14:00:00Z", "working", 0.12, null),
+  ho("2", "avery", "nova", "2026-12-06T10:10:00Z"),
+  ho("3", "avery", "nova", "2026-12-04T17:05:00Z", "done", 0.09),
+  ho("4", "nova", "kit", "2026-12-09T14:03:00Z", "done", 0.04),
+  ho("5", "avery", "bram", "2026-11-30T10:00:00Z"), // 9 days ago: out of the 7
+  ho("6", "avery", "wren", "2026-12-08T10:00:00Z", "refused"), // refused: never ran, not counted
+];
+const lines = boardLines(rows, { avery: "Avery", nova: "Nova", kit: "Kit" }, TZ, NOW);
+assert.deepEqual(Object.keys(lines).sort(), [lineKey("avery", "nova"), lineKey("nova", "kit")], "one line per caller and callee, in the window, refused left out");
+const an = lines[lineKey("avery", "nova")];
+assert.equal(an.title, "Avery → Nova");
+assert.deepEqual(an.items.map((i) => i.id), ["1", "2", "3"], "newest first");
+assert.equal(an.items[0].when, "Today, 8:00", "in the business's own time");
+assert.equal(an.items[0].stateWord, "Working");
+assert.equal(an.items[0].runHref, "/runs/r-1", "each hand-off opens its run");
+assert.equal(lineSub(an.items), "3 hand-offs · $0.31 · 1 working now", "counted and added up in code");
+assert.equal(lineSub([]), "No hand-offs in this range");
+assert.equal(inRange(an.items, "today", TZ, NOW).length, 1, "Today is the business's own day");
+assert.equal(inRange(an.items, "week", TZ, NOW).length, 3);
+assert.equal(busiest(lines), lineKey("avery", "nova"), "the side panel opens on the busiest line");
+assert.equal(busiest({}), null);
+assert.equal(boardLines(rows, {}, TZ, NOW)[lineKey("nova", "kit")].title, "nova → kit", "a line with no names left still counts under its ids");
+assert.equal(whenWord("2026-12-08T22:10:00Z", TZ, NOW), "Yesterday, 4:10");
+assert.equal(whenWord("2026-12-05T22:10:00Z", TZ, NOW), "Sat, 4:10");
+assert.ok(!/fetch|db\(/.test(read("dashboard/org-board-rules.ts")), "the chart's rules are pure");
+
+// bars, success, spend
+const runs = [
+  { agent_id: "nova", trigger: "cron", started_at: "2026-12-09T13:00:00Z", status: "ok", cost_usd: 0.2 },
+  { agent_id: "nova", trigger: "handoff", started_at: "2026-12-09T14:00:00Z", status: "failed", cost_usd: 0.1 },
+  { agent_id: "nova", trigger: "chat", started_at: "2026-12-09T14:30:00Z", status: "ok", cost_usd: 0.03 },
+  { agent_id: "nova", trigger: "manual", started_at: "2026-12-02T14:00:00Z", status: "ok", cost_usd: 0.5 },
+  { agent_id: "nova", trigger: "cron", started_at: "2026-11-01T14:00:00Z", status: "ok", cost_usd: 1 },
+  { agent_id: "kit", trigger: "cron", started_at: "2026-12-09T14:00:00Z", status: "ok", cost_usd: 1 },
+];
+const bars = dayBars(runs, "nova", TZ, NOW);
+assert.equal(bars.length, 14, "14 days");
+assert.deepEqual(bars[13], { day: "2026-12-09", ok: 1, failed: 1 }, "today last: work runs only, done and failed apart, chats left out");
+assert.equal(bars[6].ok, 1, "a week ago");
+assert.equal(bars.reduce((s, d) => s + d.ok + d.failed, 0), 3, "older runs and other agents left out");
+assert.equal(successPct(runs, "nova", NOW), 67, "2 of 3 work runs finished");
+assert.equal(successPct(runs, "nobody", NOW), null, "no runs, no figure");
+assert.equal(Math.round(spentSince(runs, "nova", NOW) * 100), 33, "spend in the last 7 days, chats included");
+assert.deepEqual([okTone(100), okTone(90), okTone(50), okTone(null)], ["good", "warn", "bad", "none"]);
+
+// chips, labels, wires
+assert.deepEqual(chipOf({ running: true, on: true, handTask: "Compare last week's email results", waiting: 2, label: "Daily 7:00" }), { chip: "▶ Compare last week's email results", tone: "work", dot: "working" }, "a hand-off's task first");
+assert.equal(chipOf({ running: false, on: true, handTask: "x".repeat(80), waiting: 0, label: "" }).chip.length, 46, "a long task is cut");
+assert.deepEqual(chipOf({ running: true, on: true, handTask: null, waiting: 0, label: "On duty" }).chip, "▶ Working now");
+assert.deepEqual(chipOf({ running: false, on: true, handTask: null, waiting: 1, label: "On duty" }), { chip: "1 waits on you", tone: "wait", dot: "waiting" });
+assert.deepEqual(chipOf({ running: false, on: false, handTask: null, waiting: 0, label: "Off duty" }), { chip: "Off duty", tone: "plain", dot: "off" });
+assert.equal(deptLabel("Orders and stock", 2), "ORDERS AND STOCK · 2");
+assert.equal(deptSub("Nova", 4.2, 15, "Avery"), "Head Nova · $4.20 of $15.00 this month");
+assert.equal(deptSub("Bram", 3.05, null, "Avery"), "Head Bram · $3.05 this month");
+assert.equal(deptSub(null, 0, null, "Avery"), "No head yet · Avery can’t hand work here");
+assert.equal(wirePath(0, 4), "M200 0 C200 56 50 48 50 104", "from the chief's middle to the first column's middle");
+assert.equal(wirePath(3, 4), "M200 0 C200 56 350 48 350 104");
+assert.equal(badgeLeftPct(0, 4), 31.25, "the count sits halfway along its wire");
+assert.equal(badgeLeftPct(0, 1), 50);
+
+const pane = read("dashboard/components/orgChartPane.tsx"), board = read("dashboard/components/orgBoard.tsx"), boardClient = read("dashboard/components/orgBoardClient.tsx");
+assert.match(pane, /Promise\.all\(\[deptExtras\(org\), listProposals\(\["pending"\]\)\.catch\(\(\) => null\), edit \? null : chartHandoffs\(\)/, "the hand-offs are read in the same round as the chart");
+assert.match(pane, /<OrgBoard f=\{f\} v=\{v\}/, "Chart draws the board");
+assert.ok(!existsSync("dashboard/org-canvas.ts") && !existsSync("dashboard/components/OrgCanvas.tsx"), "the floating canvas is gone");
+assert.match(board, /<ColumnChart /, "the bars come from the visx charts");
+assert.ok(!/"use client"/.test(board) && /^"use client";/.test(boardClient), "the cards and bars draw on the server; only the picked line and range are client state");
+assert.ok(!/router\.refresh|fetch\(|action/.test(boardClient), "tapping a count shows its hand-offs at once, with no trip and no action");
+assert.match(core, /export async function chartHandoffs[\s\S]*?\.from\("handoffs"\)\.select\(HO_COLS\)\.gte\("created_at", since\)/, "the chart reads the window's hand-offs in one query");
+
+// ---- slice 3: Activity and OPERATOR's MCP
+const aq: ActivityQ = { dept: "all", result: "all", start: "handoff", q: "" };
+const act = [
+  { id: "a", agent_id: "nova", trigger: "handoff", status: "ok", started_at: "", summary: null, error: null, cost_usd: 0 },
+  { id: "b", agent_id: "avery", trigger: "rollup", status: "ok", started_at: "", summary: null, error: null, cost_usd: 0 },
+  { id: "c", agent_id: "nova", trigger: "cron", status: "ok", started_at: "", summary: null, error: null, cost_usd: 0 },
+];
+assert.deepEqual(matchRuns(act, aq, {}).map((r) => r.id), ["a", "b"], "Activity's Hand-offs filter: hand-off runs and their roll-ups");
+const mcp = read("core/operator-mcp.ts"), mcpRules = read("core/operator-mcp-rules.ts");
+assert.match(mcp, /asked_by: ho\.askedBy[\s\S]*handed_to: ho\.handedTo/, "get_run lists who asked a run and who it handed work to");
+assert.match(mcp, /ask_me_plans: plans\.map/, "list_waiting lists Ask me plans");
+assert.match(mcpRules, /\(asked_by\)[\s\S]*\(handed_to\)/, "the new get_run fields are named in the rules");
+assert.match(mcpRules, /ask_me_plans:/, "and list_waiting's");
+assert.ok(!/goAsk|skipAsk|stopAsk/.test(mcp), "OPERATOR's MCP never starts, skips or stops an ask");
 
 console.log("check:handoffs ok");

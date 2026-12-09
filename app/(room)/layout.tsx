@@ -11,7 +11,8 @@ import { SignOutButton } from "@/dashboard/components/signOut";
 import { BusinessFace, BusinessRows, DrawerBusinesses, NewBusinessRow } from "@/dashboard/components/businessMenu";
 import { switchBusiness } from "@/dashboard/businessActions";
 import { myBusinesses } from "@/dashboard/signin";
-import { headOf } from "@/core/org";
+import { companySeat, headOf } from "@/core/org";
+import { AskBar, AskButton } from "@/dashboard/components/askBar";
 import { deptHue, headAgentId, needsByDept } from "@/dashboard/dept-rules";
 import { SideDept } from "@/dashboard/components/deptTabs";
 import { addDeptHref } from "@/dashboard/company-rules";
@@ -72,6 +73,9 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
   // Add a department opens its sheet on the Company page: Avery's interview first, then department packs (packs slice 3)
   const deptList = <><span className="side-h6">Departments</span>{depts.map((it) => <SideDept key={it.href} {...it} />)}<SideLink href={addDeptHref()} match={[]} icon="plus" label="Add a department" /></>;
   const deptGroup = deptList && <div className="side-group">{deptList}</div>;
+  // the Ask your team bar (docs/handoffs.md, slice 3): the chief of staff's name from the chart already read, no fetch
+  const seat = org ? companySeat(org) : null;
+  const chief = (seat?.holder === "agent" && seat.agentId && floor.byId[seat.agentId]?.name) || "Avery";
 
   return (
     <div className="page">
@@ -94,6 +98,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
             <span style={{ display: "flex", flexDirection: "column", lineHeight: 1.2 }}><span style={{ fontWeight: 700, fontSize: 17, letterSpacing: "-.02em" }}>{biz.name}</span><span style={{ fontSize: 12 }} className="muted">Mission control</span></span>
           </Link>
           <div className="top-right">
+            <AskButton chief={chief} />
             <HeaderPop label="What’s running now" className={"hp-live" + (live.length ? "" : " quiet")} trigger={<><i className="hp-pulse" /><span className="hp-n">{live.length || ""}</span><span className="hp-word">{workingWord(live.length)}</span></>}>
               <h5>{live.length ? "Running now" : "Nothing is running"}</h5>
               {live.map((r) => (
@@ -138,7 +143,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
               <SignOutButton />
             </div>
           </SideMenu>
-          <main className="main">{children}</main>
+          <main className="main"><AskBar chief={chief} />{children}</main>
           <LiveRefresher runs={recent} />
         </div>
         </MenuRoot>

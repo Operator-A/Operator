@@ -3,7 +3,7 @@
 // number comes from code (dashboard/department.ts).
 import Link from "next/link";
 import { ActionButton } from "./client";
-import { AskAveryButton } from "./askAvery";
+import { companyAskHref } from "@/dashboard/company-rules";
 import { fillAsk, gapSentence } from "@/core/department-rules";
 import { proposeDepartment, discardDepartmentDraft } from "@/dashboard/proposalActions";
 import { usd } from "@/core/cost-rules";
@@ -79,7 +79,7 @@ export function DraftCard({ v, owner }: { v: DraftView; owner: boolean }) {
       {owner && (
         <span className="row wrap" style={{ gap: 8 }}>
           {v.gaps.length > 0
-            ? <AskAveryButton className="btn dark sm" say={fillAsk(v.gaps)}>Ask Avery to fill these in</AskAveryButton>
+            ? <Link href={companyAskHref("overview", fillAsk(v.gaps))} className="btn dark sm">Ask Avery to fill these in</Link>
             : <ActionButton className="btn dark sm" action={proposeDepartment} follow>Propose this department</ActionButton>}
           <ActionButton className="btn outline sm" action={discardDepartmentDraft} confirm={{ title: "Discard the draft?", body: "Avery’s department draft goes. The conversation stays.", confirmLabel: "Discard", kind: "danger" }}>Discard</ActionButton>
         </span>
