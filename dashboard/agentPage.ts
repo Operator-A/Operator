@@ -8,7 +8,8 @@ import { dayRuns, daySet } from "@/core/flow-rules";
 import { liveLong } from "@/core/long-run";
 import { LONG, lengthWords, readRunLength, type LiveCard, type RunLength } from "@/core/long-run-rules";
 import { companySeat, headOf, placeSpots, reportsTo, seatOf, type PlaceSpot } from "@/core/org";
-import { handUse, reachOf, recentAsks } from "@/core/handoffs";
+import { askBudgetNow, handUse, reachOf, recentAsks } from "@/core/handoffs";
+import { handReach } from "@/core/handoff-rules";
 import { TOOLS } from "@/core/tools/catalog";
 import { builderMenu, builderModelKeys, customMenuFor, getBuilder } from "@/dashboard/builder";
 import { getRoster, getTz } from "@/dashboard/data";
@@ -41,11 +42,11 @@ export interface SheetChoice { id: string; label: string; on: boolean; ready: bo
   conn?: string }
 /** A model on the Runs on picker (card 405): a SheetChoice with its maker. */
 export interface SheetModel extends SheetChoice { provider: string }
-/** Hand out work (docs/handoffs.md, slice 1): only for the agent in the company seat. */
-export interface HandOutView { use: "off" | "ask" | "allow"; reach: { name: string; dept: string | null }[]; recent: { id: string; question: string; who: string; costUsd: number }[] }
+/** Hand out work (docs/handoffs.md): for any agent with someone directly under its seat. */
+export interface HandOutView { use: "off" | "ask" | "allow"; company: boolean; budgetUsd: number; reach: { name: string; dept: string | null }[]; recent: { id: string; question: string; who: string; costUsd: number }[] }
 
 export interface AgentPageData {
-  /** Hand out work, for the agent in the company seat; null for every other agent in slice 1. */
+  /** Hand out work, for an agent with someone directly under its seat on the chart; null for every other agent. */
   handOut: HandOutView | null;
   id: string; name: string; role: string; deptId: string | null; deptName: string | null;
   enabled: boolean; next: string | null; model: string | null;
@@ -183,11 +184,11 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
   const month = new Date(Date.now() - 32 * 864e5).toISOString();
   const deptAt = roster.chart ? seatOf(roster.chart, id)?.departmentId ?? null : null;
   const bP = getBuilder(id);
-  // hand-offs (docs/handoffs.md): the company seat's agent gets the Hand out work row, read beside everything else
+  // hand-offs (docs/handoffs.md): an agent with someone directly under its seat gets the Hand out work row, read beside everything else
   const company = roster.chart ? companySeat(roster.chart) : null;
-  const handP: Promise<HandOutView | null> = company?.holder === "agent" && company.agentId === id
-    ? Promise.all([handUse(id), reachOf(id, roster.chart), recentAsks(id, 3)]).then(([use, reach, recent]) => ({
-      use, reach: reach.map((r) => ({ name: r.name, dept: r.dept })),
+  const handP: Promise<HandOutView | null> = handReach(roster.chart ?? null, id).length
+    ? Promise.all([handUse(id), reachOf(id, roster.chart), recentAsks(id, 3), askBudgetNow()]).then(([use, reach, recent, budget]) => ({
+      use, company: company?.holder === "agent" && company.agentId === id, budgetUsd: budget.value, reach: reach.map((r) => ({ name: r.name, dept: r.dept })),
       recent: recent.map((a) => ({ id: a.id, question: a.question, who: a.rows.map((r) => r.name).join(", ") || "Answered itself", costUsd: a.spentUsd })),
     })).catch(() => null)
     : Promise.resolve(null);

@@ -76,10 +76,11 @@ assert.ok("problem" in resolveRuleWho("Avery", reach), "or for an agent outside 
 assert.ok("problem" in deptNamed("Sales", reach.departments), "a head files proposals only for its own department");
 assert.deepEqual(deptNamed(undefined, reach.departments), { id: null }, "no department named: the head's own (filled in by File a proposal)");
 assert.deepEqual(deptReach(org, "sales", {}).agents, []);
-const dir = headDirective({ name: "Morgan", title: "CFO", dept: "Finance", business: "Corner Bike Shop", agents: ["Quinn", "Rae"] });
+const dir = headDirective({ name: "Morgan", title: "CFO", dept: "Finance", business: "Corner Bike Shop", agents: ["Quinn", "Rae"], handLine: "HAND LINE" });
 assert.match(dir, /You are Morgan, CFO of Finance at Corner Bike Shop/);
 assert.match(dir, /Quinn, Rae/);
-assert.match(dir, /never run, start or stop an agent, or change one yourself, and you never send, buy or post/);
+assert.match(dir, /HAND LINE\n\nYou never send, buy or post/, "hand-offs slice 2: the hand-off line replaces the old never-run line");
+assert.doesNotMatch(dir, /tell them where in the Control Room they can do it/, "the old head directive line is gone (hand-offs slice 2)");
 assert.match(dir, /change_agent/, "a change is asked for as a change card");
 assert.match(dir, /never gives an action or picks a model/);
 assert.match(dir, /copied from their message/);
@@ -284,7 +285,7 @@ for (const f of appFiles) assert.ok(!/\/build\/\$\{|\/build\/[a-z]|goals\/new/.t
 const sheetSrc = read("dashboard/components/agentPage.tsx");
 // the limits moved to the Run length part (agent desk slice 3)
 assert.ok(/goodResult/.test(sheetSrc) && /RunLengthEditor/.test(sheetSrc) && /notionPages/.test(sheetSrc) && /readsFrom/.test(sheetSrc) && /reportPage/.test(sheetSrc), "the agent page holds good result, run length, pages, other agents' results and where it saves");
-assert.ok(/ask at most two short questions/.test(headDirective({ name: "Morgan", title: "CFO", dept: "Finance", business: "Shop", agents: [] })), "the head asks at most two questions before it files a hire");
+assert.ok(/ask at most two short questions/.test(headDirective({ name: "Morgan", title: "CFO", dept: "Finance", business: "Shop", agents: [], handLine: "" })), "the head asks at most two questions before it files a hire");
 
 // slice 7, a page since pages instead of drawers slice 4: a department's settings, through the same owner-only actions Crew's editor used
 assert.equal(settingsHref("finance"), "/dept/finance/settings");

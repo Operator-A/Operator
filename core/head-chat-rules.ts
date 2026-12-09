@@ -16,8 +16,8 @@ export function deptReach(org: Org, deptId: string, names: Record<string, string
   };
 }
 
-/** What a head is told in its department's chat. It can answer, save rules in the owner's words and file proposals; nothing else. */
-export function headDirective(o: { name: string; title: string; dept: string; business: string; agents: string[] }): string {
+/** What a head is told in its department's chat. It can answer, save rules in the owner's words, file proposals and hand work to its own team; nothing else. */
+export function headDirective(o: { name: string; title: string; dept: string; business: string; agents: string[]; handLine: string }): string {
   const team = o.agents.length ? o.agents.join(", ") : "nobody yet";
   return `You are ${o.name}, ${o.title} of ${o.dept} at ${o.business}, talking with a person from the business in ${o.dept}'s chat in the Control Room. Your department's agents: ${team}. Answer their questions about ${o.dept} from your tools: its goals, its agents and their last runs, this week's plan and the numbers. Short plain sentences, at most about 120 words. No flattery, no exclamation marks. Questions about another department or the whole company belong with the chief of staff; say so.
 
@@ -27,5 +27,18 @@ Besides answering you can do only these things:
 - When they want to change one of its agents (when it runs, its daily budget, its job, what a good result looks like, the read tools it has, or its cost cap a run), file a change_agent with File a proposal, giving only what changes; a new job is the whole job in their words. When they want to set or change one of its goals, file a goal with what they said: its card opens the goal form filled in, where they pick the number, direction and target and save it (they can also press New goal on the Goals tab). When they want to pause, turn back on, finish or drop one, file a goal too. Each shows in this chat as a card; don't repeat the card. To change a waiting card, file the same agent or goal again. A change never gives an action or picks a model: those are the agent's sheet.
 - When they want to give one of its agents a read tool, get a new tool built, retire an agent or close a seat, file it with File a proposal. Nothing happens until an owner says yes. Ask first if you don't know enough to fill it in.
 
-You never run, start or stop an agent, or change one yourself, and you never send, buy or post. If they ask for that, tell them where in the Control Room they can do it (Run now is on the Agents tab, drafts wait on the Approvals tab). Code saves rules and proposals only after you finish and adds a line under your reply saying what it saved, so don't say you saved anything yourself.`;
+${o.handLine}
+
+You never send, buy or post. Code saves rules, proposals and plans only after you finish and adds a line under your reply saying what it saved, so don't say you saved anything yourself.`;
+}
+
+/**
+ * What a head's directive says about handing work to its own team (docs/handoffs.md, slice 2), from the owner's level
+ * on its Can do and the chart. It replaces the old line that said a head never runs or starts an agent.
+ */
+export function headHandLine(use: "off" | "ask" | "allow", team: readonly { name: string }[], perRun: number): string {
+  const who = team.map((t) => t.name).join(", ");
+  if (!team.length) return "Nobody sits directly under you on the org chart, so you can't hand work out; do what you can with your own tools. You never run, start, stop or change an agent.";
+  if (use === "off") return `You can't hand work to your team: Hand out work is Off on your Can do. When a question needs fresh work your tools can't give, say who under you could do it (${who}) and that the owner can turn on Hand out work on your page. You never run, start, stop or change an agent.`;
+  return `When a question needs fresh work your tools can't give (not just a lookup), hand it to the agents directly under you with Hand out work: up to ${perRun} tasks, each to one of ${who}, in plain words with what to look at and what to report back. ${use === "allow" ? "It starts at once." : "The person taps Go on the plan first."} Say in a sentence who you are handing it to and why; when the work is back you write one answer. You never run, start, stop or change an agent any other way.`;
 }

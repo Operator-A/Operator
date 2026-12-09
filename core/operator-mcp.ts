@@ -9,6 +9,7 @@ import "server-only";
 // fileProposal (a person decides it). try_agent (slice 3) runs the builder's own try (core/agent-try.ts):
 // a logged preview run that sends nothing. Nothing here goes live or puts an agent on duty: an action Claude
 // adds (update_agent's add_actions) waits in the draft until the owner's Go live lists it and they confirm.
+import { routineDone } from "@/core/handoffs";
 import { db } from "@/core/db";
 import { withOrg } from "@/core/tenancy";
 import { memberById } from "@/core/members";
@@ -837,6 +838,8 @@ async function finishRunTool(caller: Caller, origin: string, args: Args): Promis
   await audit(caller.member, "finish_run", f.runId, { agent: got.agentId, status: f.status, numbers: Object.keys(f.numbers).length, ...(pr ? { pr: pr.number } : {}), via: caller.client });
   // a chain step in Claude (card 405): the chain goes on now, with this result handed to the next step
   if (got.chain) await resumeChain(origin, got.chain, f.runId, f.status).catch((e) => console.error("[finish_run] chain", e instanceof Error ? e.message : e));
+  // a hand-off to an agent that runs in Claude (docs/handoffs.md): the session's result ends the hand-off, as data
+  await routineDone(f.runId, f.status, f.result, origin).catch((e) => console.error("[finish_run] hand-off", e instanceof Error ? e.message : e));
   return { text: answerText({ run: f.runId, status: f.status, ...(Object.keys(f.numbers).length ? { numbers_saved: f.numbers } : {}), ...(pr ? { pull_request_saved: pr.number } : {}), ...(f.leftOff ? { left_off: got.leftOffNote || "Saved on its desk; the next run starts from it." } : {}), note: prNote ?? "Saved on the run in OPERATOR. Anything outward still goes through propose." }, `${origin}/runs/${f.runId}`) };
 }
 

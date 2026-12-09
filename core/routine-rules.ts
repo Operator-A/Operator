@@ -156,11 +156,12 @@ export function readSession(body: unknown): { id: string; url: string } | null {
   return { id, url: u.toString() };
 }
 
-export type FireStart = "schedule" | "hand" | "chain" | "event" | "approval";
+export type FireStart = "schedule" | "hand" | "chain" | "event" | "approval" | "handoff";
 
 /** What started the run, from its trigger and hand-off. */
 export function fireStart(trigger: string, handoffKind?: string): FireStart {
   if (handoffKind === "event") return "event";
+  if (trigger === "handoff" || handoffKind === "handoff") return "handoff";
   if (trigger === "manual") return "hand";
   if (trigger === "chain") return "chain";
   if (trigger === "approval") return "approval";
@@ -173,6 +174,7 @@ const START_WORDS: Record<FireStart, string> = {
   chain: "the step before it in a chain in OPERATOR",
   event: "an outside event that OPERATOR checked the signature of",
   approval: "an approval decided in OPERATOR",
+  handoff: "a hand-off from the agent above it on the org chart in OPERATOR, for a person's question (docs/handoffs.md)",
 };
 
 

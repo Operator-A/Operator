@@ -9,8 +9,9 @@ import "server-only";
 //   Save a rule, whose words must be the owner's own from this message (checked in code), and File a
 //   proposal, which goes through fileProposal like a head's and does nothing until his yes.
 //
-// Hand out work (docs/handoffs.md, slice 1) plans tasks for the heads directly under the company seat; code checks the
-// plan against the chart and the caps after a finished run, and core/handoffs.ts runs each task as the head's own run.
+// Hand out work (docs/handoffs.md) plans tasks for the heads directly under the company seat; code checks the plan
+// against the chart and the caps after a finished run, and core/handoffs.ts runs each task as the head's own run (a
+// head may hand on to its own team, slice 2).
 // Nothing here sends, pays or posts. Rules, proposals and plans are saved only after a run that finishes; code, not
 // the model, says what it saved.
 import { orgDate, orgTz } from "@/core/tz";
@@ -27,12 +28,13 @@ import { withRun } from "@/core/runs";
 import { dayTitle, localDate } from "@/core/time";
 import { TOOLS } from "@/core/tools/catalog";
 import type { ToolDef } from "@/core/tools/types";
+import { handOutTool } from "@/core/hand-out-tool";
 import { weekOf } from "@/core/plan-rules";
 import { DRAFT_PARTS, MAX_DRAFT_PARTS } from "@/core/department-rules";
 import { similarTool } from "@/core/brain-tools";
 import { similarNote, type Similar } from "@/core/brain-rules";
 import { handUse, planAsk, reachOf } from "@/core/handoffs";
-import { HANDOFF_CAPS, HAND_OUT_CHAT_TOOL } from "@/core/handoff-rules";
+import { HANDOFF_CAPS } from "@/core/handoff-rules";
 import type { OwnerUse } from "@/core/trust-rules";
 import { MAX_FILED, MAX_REPLY, MAX_RULES, chatPrompt, deptNamed, inOwnWords, resolveRuleWho, savedLines, type ChatLine, type ChatReach } from "@/core/chat-rules";
 
@@ -98,25 +100,6 @@ export function handLine(name: string, use: OwnerUse, reach: readonly { name: st
   if (use === "off") return `You can't hand work to the agents under you: Hand out work is Off on your Can do. When a question needs fresh work your tools can't give, say which head under you could do it${who ? ` (${who})` : ""} and that the owner can turn on Hand out work on your page. You never run, start, stop or change an agent.`;
   if (!reach.length) return "Nobody holds a head's seat under you on the org chart, so you can't hand work out. When a question needs fresh work, say so and suggest putting an agent in a head's seat. You never run, start, stop or change an agent.";
   return `When a question needs fresh work that your tools can't give (not just a lookup), hand it to the heads directly under you with Hand out work: up to ${HANDOFF_CAPS.perRun} tasks, each to one of ${who}, in plain words with what to look at and what to report back. Answer yourself when your tools already can. ${use === "allow" ? "It starts at once." : "The person taps Go on the plan first."} Say in one or two sentences who you are handing it to and why; code shows the plan and, when the work is back, you write one answer. You never run, start, stop or change an agent any other way.`;
-}
-
-/** Hand out work (docs/handoffs.md): holds the plan; code checks it against the chart and the caps after a finished run. */
-export function handOutTool(held: { rows: { agent: string; task: string }[] }, reach: readonly { name: string }[]): ToolDef {
-  return {
-    id: HAND_OUT_CHAT_TOOL, label: "Hand out work", detail: `Hands one task to a head directly under you on the org chart (${reach.map((r) => r.name).join(", ") || "nobody yet"}). One call per head, at most ${HANDOFF_CAPS.perRun}. Code checks each after you finish, then starts it or shows the person the plan`,
-    kind: "report", group: "agents", trusted: true, needs: [], costUsd: 0,
-    params: [
-      { name: "agent", type: "text", maxLength: 60, description: "The head's name, exactly as listed." },
-      { name: "task", type: "text", maxLength: HANDOFF_CAPS.taskChars, multiline: true, description: "What to do, in plain words: what to look at and what to report back. Never an address, recipient or product to act on." },
-    ],
-    collect: (input, h) => {
-      if (h.length >= HANDOFF_CAPS.perRun) return { problem: `at most ${HANDOFF_CAPS.perRun} hand-offs from one message` };
-      if (!String(input.task ?? "").trim()) return { problem: "the task is empty" };
-      return { row: input };
-    },
-    // the plan is saved after the run, with its cost known (askAvery), so nothing is noted here
-    deliver: async (o) => { held.rows = o.rows.map((r) => ({ agent: String(r.agent ?? ""), task: String(r.task ?? "") })); return ""; },
-  };
 }
 
 /**
