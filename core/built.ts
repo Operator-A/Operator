@@ -16,7 +16,7 @@ import { callTool } from "@/core/tools/call";
 import { checkInput, paramsOf, type ToolCtx, type ToolDef } from "@/core/tools/types";
 import { askUse, openQuestions } from "@/core/questions";
 import { askOwnerTool, withdrawTool } from "@/core/question-tool";
-import { WITHDRAW_TOOL, askRules } from "@/core/question-rules";
+import { askRules } from "@/core/question-rules";
 import type { MemoryLoad } from "@/core/memory";
 import type { RunResult } from "@/core/runs";
 import type { Handoff } from "@/core/chain";
@@ -99,14 +99,15 @@ async function longOf(agentId: string, spec: { maxSteps: number; maxCostUsd: num
 
 /** The question tools for one run (docs/inbox.md, inbox slice 2), or null when Ask you questions is Off or not set up. */
 async function askTools(agentId: string): Promise<{ tools: Record<string, ToolDef>; rules: string } | null> {
-  const use = await askUse(agentId).catch(() => null);
+  const [use, open] = await Promise.all([askUse(agentId).catch(() => null), openQuestions(agentId)]);
   if (use !== "allow") return null;
-  const open = await openQuestions(agentId);
-  const ask = askOwnerTool();
-  return { tools: { [ask.id]: ask, ...(open.length ? { [WITHDRAW_TOOL]: withdrawTool(open) } : {}) }, rules: askRules(open) };
+  // withdraws are delivered first, so a run that withdraws one and asks a new one has room for it; both always come
+  // together, so the tool list stays the same across a long run's hops
+  const withdraw = withdrawTool(open), ask = askOwnerTool(open);
+  return { tools: { [withdraw.id]: withdraw, [ask.id]: ask }, rules: askRules(open) };
 }
 
-export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?: boolean; memory?: MemoryLoad | null; handoff?: Handoff | null; chain?: ChainCtx | null; resume?: Hop | null; origin?: string; answer?: { from: string; note: string } | null }): Promise<RunResult> {
+export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?: boolean; memory?: MemoryLoad | null; handoff?: Handoff | null; chain?: ChainCtx | null; resume?: Hop | null; origin?: string; answer?: { from: string; note: string } | null; askable?: boolean }): Promise<RunResult> {
   // a linked agent runs in the owner's Claude routine (docs/live-events.md, slice 2): fire it instead of the runner
   if ((await runsOn(agentId)).on === "claude") {
     if (opts.dryRun) return { status: "skipped", summary: "It runs in Claude, so there is nothing to dry run here." };
@@ -120,13 +121,16 @@ export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?:
     : opts.handoff ? { from: opts.handoff.from, summary: opts.handoff.summary ?? "", metrics: opts.handoff.metrics ?? {} } : null;
   // shared brain, slice 4b: what has worked for the action types it holds (cloud edition), never stops the run
   const holds = r.spec.tools.map((id) => TOOLS[id]).filter((t) => t?.kind === "action" && t.becomes).map((t) => t!.becomes!);
-  const worked = holds.length ? await workedFor(holds).catch(() => null) : null;
-  // the desk's own tools (docs/desk.md, slice 2) come with the desk, for this run only, never saved on the spec
-  // Ask the owner (docs/inbox.md, inbox slice 2) comes with the desk too, for this run only, while its Can do row is Allow
-  const asking = opts.memory ? await askTools(agentId) : null;
+  // the desk's own tools (docs/desk.md, slice 2) come with the desk, for this run only, never saved on the spec.
+  // Ask the owner (docs/inbox.md, inbox slice 2) comes with the desk too, for this run only, while its Can do row is Allow;
+  // not in a follow-up that came from an expired default (askable false), so an agent can't keep starting itself.
+  // A long run (docs/desk.md): its own limits, and its place saved between hops; a later hop keeps the desk the first one had.
+  const [worked, asking, long] = await Promise.all([
+    holds.length ? workedFor(holds).catch(() => null) : Promise.resolve(null),
+    opts.memory && opts.askable !== false ? askTools(agentId) : Promise.resolve(null),
+    longOf(agentId, r.spec.limits, opts),
+  ]);
   const spec = opts.memory ? { ...r.spec, tools: [...new Set([...r.spec.tools, ...DESK_TOOL_IDS, ...(asking ? Object.keys(asking.tools) : [])])] } : r.spec;
-  // a long run (docs/desk.md): its own limits, and its place saved between hops; a later hop keeps the desk the first one had
-  const long = await longOf(agentId, r.spec.limits, opts);
   const desk = !!opts.memory;
   const memoryBlock = [opts.memory?.block ?? "", asking?.rules ?? ""].filter(Boolean).join("\n\n");
   const res = await runExplore(spec, { agentId, runId: opts.runId, memoryBlock, playbook: { version: r.playbook.version, steps: r.playbook.steps }, deliver: true, handoff: h, worked, desk, long, ...(asking ? { tools: { ...TOOLS, ...asking.tools } } : {}) });

@@ -331,8 +331,8 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   let cited: unknown = null;
   // the desk (docs/desk.md): what the model wrote at finish, and whether this run read anything from outside
   // (a handoff, web pages, a tool marked untrusted), so its notes are labelled "From outside"
-  // an answer is the owner's pick (or the agent's own default) among options the agent wrote: not outside text
-  let leftOff: string | undefined, deskNotes: string[] | undefined, deskHowto: unknown, outside = !!opts.handoff && opts.handoff.kind !== "answer";
+  // an answer counts as outside too: the question and options it carries may have come from a run that read outside text
+  let leftOff: string | undefined, deskNotes: string[] | undefined, deskHowto: unknown, outside = !!opts.handoff;
   let result: string | null = null, stopped: string | null = null, wrapUp = false, nudged = false, readNudged = false;
   // every logged run saves its steps as they happen, in order, so a try and a department's chat can show
   // them live (docs/department-pages.md, slice 3); whatever is left is saved at the end

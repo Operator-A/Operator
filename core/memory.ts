@@ -616,7 +616,7 @@ export async function proposedLessons(): Promise<Record<string, number>> {
 
 /**
  * The answer to a question the agent asked (docs/inbox.md, inbox slice 2), on its desk for 30 days: the owner's pick
- * (labelled as the owner's answer) or, once it expired, the agent's own default. Stored as data either way: the
+ * or, once it expired, the agent's own default, in a line the code writes. Labelled as the agent's and stored as data: the
  * question and its options were written by a model, so the line is never authority over what the agent may do.
  */
 export async function saveAnswerLine(agentId: string, questionId: string, line: string, byOwner: boolean): Promise<void> {
@@ -624,7 +624,8 @@ export async function saveAnswerLine(agentId: string, questionId: string, line: 
   const text = line.replace(/\s+/g, " ").trim().slice(0, MAX_LINE);
   if (!text) return;
   const { data, error } = await db().from("agent_memory").insert({
-    agent_id: agentId, grp: "note", text, source: byOwner ? "owner" : "agent", source_tag: `question:${questionId}`, trust: "data", state: "kept",
+    // the agent's own line (its question, in its words), never the owner's: the owner only picked an option
+    agent_id: agentId, grp: "note", text, source: "agent", source_tag: `question:${questionId}`, trust: "data", state: "kept",
     keep: "days_30", expires_at: new Date(Date.now() + 30 * 864e5).toISOString(), tokens: countTokens(text), decided_at: new Date().toISOString(),
   }).select("id").single();
   if (error) throw new Error(error.message);

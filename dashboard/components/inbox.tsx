@@ -175,7 +175,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
   if (c.source === "question") {
     const q = d.questions[c.ref];
     if (!q) return <div className="ibx-clear">This question was answered or expired.</div>;
-    return <>{head}<AnswerCard why={q.why} options={q.options} dflt={q.default_choice} who={c.who} discuss={discuss} chat={CHAT} send={approver ? answerAsked.bind(null, q.id) : null} /></>;
+    return <>{head}<AnswerCard key={c.id} why={q.why} options={q.options} dflt={q.default_choice} who={c.who} discuss={discuss} chat={CHAT} send={approver ? answerAsked.bind(null, q.id) : null} /></>;
   }
   return (
     <>

@@ -9,11 +9,10 @@ import "server-only";
 // - The Can do row "Ask you questions": no row is Allow; only an owner-only action changes it.
 // Nothing here sends anything outside the business, and an answer is never an approval.
 import { db } from "@/core/db";
-import { env } from "@/core/env";
 import { enqueue, kick } from "@/core/jobs";
 import { saveAnswerLine } from "@/core/memory";
 import {
-  ANSWER_JOB, ASK_TOOL, QUESTION_CAPS, askLevelFor, askUseOf, asQuestion, cleanQuestion, deskLine, expiresAt, roomFor, shortId, validChoice,
+  ANSWER_JOB, ASK_TOOL, QUESTION_CAPS, answerRefusal, askLevelFor, askUseOf, asQuestion, cleanQuestion, deskLine, expiresAt, roomFor, shortId,
   type AskUse, type AskedRow, type QuestionRow,
 } from "@/core/question-rules";
 
@@ -28,10 +27,11 @@ const rows = (data: unknown[] | null) => (data ?? []).map((r) => asQuestion(r as
 export async function askUse(agentId: string): Promise<AskUse | null> {
   const [lv, tbl] = await Promise.all([
     db().from("trust_levels").select("level").eq("agent_id", agentId).eq("tool", ASK_TOOL).maybeSingle(),
-    db().from("questions").select("id", { head: true, count: "exact" }).limit(1),
+    db().from("questions").select("id").limit(1),
   ]);
-  if (tbl.error) return null;
-  return askUseOf(lv.error ? null : (lv.data as { level?: string } | null)?.level);
+  // fails closed: a level that can't be read is not offered, so an Off is never read as Allow
+  if (tbl.error || lv.error) return null;
+  return askUseOf((lv.data as { level?: string } | null)?.level);
 }
 
 /** Saves the owner's pick. Only an owner-only server action calls this (dashboard/questionActions.ts). */
@@ -66,7 +66,7 @@ export async function questionById(id: string): Promise<QuestionRow | null> {
   return data ? asQuestion(data as Record<string, unknown>) : null;
 }
 
-/** An agent's recent answered and expired questions, for its page. */
+/** An agent's latest questions, whatever their state, for its page. */
 export async function recentQuestions(agentId: string, limit = 3): Promise<QuestionRow[]> {
   const { data, error } = await db().from("questions").select(COLS).eq("agent_id", agentId).order("created_at", { ascending: false }).limit(limit);
   if (error) return [];
@@ -113,47 +113,49 @@ export async function withdrawQuestions(agentId: string, ids: readonly string[])
 
 async function queueFollow(id: string, origin: string): Promise<void> {
   const job = await enqueue(ANSWER_JOB, { questionId: id }, `answer:${id}`);
-  const where = origin || env.dashboardUrl || "";
-  // without an address to kick, the scheduler starts it within 15 minutes
-  if (job && where) await kick(where, job).catch(() => undefined);
+  // the scheduler passes no origin: its own round of due jobs kicks it; otherwise it starts within 15 minutes
+  if (job && origin) await kick(origin, job).catch(() => undefined);
 }
 
 /**
- * An approver's pick on an open question: recorded once (a second tap, or one after it expired, changes nothing), the
- * line saved to the agent's desk, and its follow-up run queued. Returns what happened in plain words.
+ * An approver's pick on an open question: recorded once, only while it is open and not past its wait (a second tap, or
+ * one after it expired, changes nothing). The caller then settles it (settleAnswer) after answering the tap.
  */
-export async function answerQuestion(id: string, choice: unknown, by: string, origin: string): Promise<{ ok: boolean; text: string; agentId?: string }> {
+export async function answerQuestion(id: string, choice: unknown, by: string): Promise<{ ok: boolean; text: string; q?: QuestionRow; choice?: number }> {
   const q = await questionById(id);
-  if (!q) return { ok: false, text: "That question is gone." };
-  if (q.state !== "open") return { ok: false, text: q.state === "answered" ? "Someone already answered it." : q.state === "expired" ? "It expired: the agent went with its default." : "The agent withdrew it." };
-  if (!validChoice(q, choice)) return { ok: false, text: "Pick one of its options." };
-  const { data, error } = await db().from("questions").update({ state: "answered", choice, answered_by: by.slice(0, 200), ended_at: new Date().toISOString() })
-    .eq("id", id).eq("state", "open").select("id");
+  const now = Date.now();
+  const no = answerRefusal(q, choice, now);
+  if (no || !q || typeof choice !== "number") return { ok: false, text: no ?? "Pick one of its options." };
+  const { data, error } = await db().from("questions").update({ state: "answered", choice, answered_by: by.slice(0, 200), ended_at: new Date(now).toISOString() })
+    .eq("id", id).eq("state", "open").gt("expires_at", new Date(now).toISOString()).select("id");
   if (error) throw new Error(missing(error.message));
   if (!data?.length) return { ok: false, text: "Someone already answered it, or it just expired." };
-  await settle(q, choice, true, origin);
-  return { ok: true, text: `Answered “${q.options[choice]}”. It starts one follow-up run.`, agentId: q.agent_id };
+  return { ok: true, text: `Answered “${q.options[choice]}”. It starts one follow-up run.`, q, choice };
 }
 
 /** The desk line and the follow-up run, once a question is answered or expired. Neither stops the other. */
-async function settle(q: QuestionRow, choice: number, byOwner: boolean, origin: string): Promise<void> {
+export async function settleAnswer(q: QuestionRow, choice: number, byOwner: boolean, origin: string): Promise<void> {
   await saveAnswerLine(q.agent_id, q.id, deskLine(q, choice, byOwner), byOwner).catch((e) => console.error("[questions] desk line", e instanceof Error ? e.message : e));
   await queueFollow(q.id, origin).catch((e) => console.error("[questions] follow-up", e instanceof Error ? e.message : e));
 }
 
 /**
  * The scheduler (/api/dispatch), as each business: questions past their wait take their default, the same way an
- * answer does. Returns how many. Empty before the migration.
+ * answer does: a desk line and a queued follow-up job, which the scheduler's own round of due jobs kicks (no kick here).
+ * The job itself starts a run only while the business and real runs are on (followUpGate). Returns how many. Empty
+ * before the migration.
  */
-export async function expireQuestions(now = Date.now(), origin = ""): Promise<number> {
+export async function expireQuestions(now = Date.now()): Promise<number> {
   const { data, error } = await db().from("questions").select(COLS).eq("state", "open").lte("expires_at", new Date(now).toISOString()).order("expires_at").limit(50);
   if (error) return 0;
-  let n = 0;
-  for (const q of rows(data)) {
+  const due = rows(data);
+  if (!due.length) return 0;
+  // each takes its default, only while still open (an answer that just landed wins), all at once
+  const gone = (await Promise.all(due.map(async (q) => {
     const { data: hit } = await db().from("questions").update({ state: "expired", choice: q.default_choice, ended_at: new Date(now).toISOString() }).eq("id", q.id).eq("state", "open").select("id");
-    if (!hit?.length) continue;
-    await settle(q, q.default_choice, false, origin);
-    n++;
-  }
-  return n;
+    if (!hit?.length) return null;
+    await settleAnswer(q, q.default_choice, false, "");
+    return q;
+  }))).filter(Boolean);
+  return gone.length;
 }

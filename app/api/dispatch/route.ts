@@ -93,7 +93,7 @@ async function schedule(origin: string, now: number) {
   // an ask past its 30 minutes stops and answers with what came back (docs/handoffs.md); never stops the scheduler
   const asksEnded = await endLostAsks(now).catch((e) => { console.error("[dispatch] asks", e instanceof Error ? e.message : e); return 0; });
   // questions past their wait take their default and start their follow-up run (docs/inbox.md, slice 2); never stops the scheduler
-  const questionsExpired = await expireQuestions(now, origin).catch((e) => { console.error("[dispatch] questions", e instanceof Error ? e.message : e); return 0; });
+  const questionsExpired = await expireQuestions(now).catch((e) => { console.error("[dispatch] questions", e instanceof Error ? e.message : e); return 0; });
   // chain drafts from Claude nobody used in 14 days are deleted (card 435); never stops the scheduler
   const draftsGone = await pruneChainDrafts(now).catch((e) => { console.error("[dispatch] chain drafts", e instanceof Error ? e.message : e); return 0; });
   // each department's daily reports (overview slice 2): queued once a day after its morning runs, or at noon; never stops the scheduler
