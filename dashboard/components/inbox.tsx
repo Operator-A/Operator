@@ -6,7 +6,7 @@
 import Link from "next/link";
 import type { Floor, ReactRules } from "@/dashboard/data";
 import type { InboxData } from "@/dashboard/inbox";
-import { KIND_WORD, counts, headline, inboxHref, whenLine, type InboxCard, type InboxRow, type InboxShow } from "@/dashboard/inbox-rules";
+import { FYI_LINK, KIND_WORD, counts, headWhen, headline, inboxHref, whenLine, type InboxCard, type InboxRow, type InboxShow } from "@/dashboard/inbox-rules";
 import { Change, ChainOkCard, KIND_LABEL, LeadBits, Tag } from "@/dashboard/components/approvalBits";
 import { ActionButton } from "@/dashboard/components/client";
 import { RejectButton } from "@/dashboard/components/react";
@@ -15,6 +15,9 @@ import { DeptPick } from "@/dashboard/components/inboxPick";
 import { approve, approveLike, reject, acceptPromotion, declinePromotion, cancelAction, applyWaiting, retryAction, trustToDraft } from "@/dashboard/actions";
 import { goPlan, skipPlan, stopPlan } from "@/dashboard/handoffActions";
 import { answerAsked } from "@/dashboard/questionActions";
+import { markDone, undoDone } from "@/dashboard/inboxActions";
+import { planJobDone } from "@/dashboard/goalActions";
+import { usd } from "@/core/cost-rules";
 import { AnswerCard } from "@/dashboard/components/answerCard";
 import { okChainHref } from "@/core/chain-ok-rules";
 import { KIND_WORDS } from "@/core/proposal-rules";
@@ -25,6 +28,7 @@ const tint = (s: string) => [...s].reduce((t, c) => t + c.charCodeAt(0), 0) % TI
 const ini = (s: string) => (s.trim()[0] ?? "?").toUpperCase();
 const NO_RULES = { deptName: null, agent: [], department: [], crew: [] };
 const CHAT = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>;
+const CHECK = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
 const BACK = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>;
 
 export const kindLabel = (tool: string) => KIND_LABEL[tool] ?? "Mercury change";
@@ -159,16 +163,30 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
       <ActionButton className="ibx-btn" action={cancelAction.bind(null, a.id, "wrong")} title="Cancels it. Nothing is written.">Cancel, it’s wrong</ActionButton>
       <ActionButton className="ibx-btn dark" action={cancelAction.bind(null, a.id, "not_now")}>Cancel it</ActionButton>
     </>;
+  } else if (c.job) {
+    // a job for you in a head's plan: the plan's own words, ticked here as on the goal page
+    body = <>{c.job.words && <p className="ibx-body">{c.job.words}</p>}</>;
+    note = c.line;
+    buttons = <>
+      {c.href && <Link href={c.href} className="ibx-btn">{FYI_LINK.job}</Link>}
+      {approver && <ActionButton className="ibx-btn dark" busyLabel="Marking…" action={planJobDone.bind(null, c.job.planId, c.job.n, true)}>{CHECK}Mark done</ActionButton>}
+    </>;
   } else {
-    body = c.line ? <p className="ibx-body">{c.line}</p> : null;
-    buttons = c.href ? <Link href={c.href} className="ibx-btn dark">Open</Link> : null;
+    body = c.about === "photos" && d.photos.length
+      ? <Rows rows={[...d.photos.slice(0, 8).map((p): [string, string] => [`${p.merchant} · ${p.date}`, usd(p.amount_usd)]), ...((f.photosWaiting ?? 0) > 8 ? [["More", `and ${(f.photosWaiting ?? 0) - 8} more`] as [string, string]] : [])]} />
+      : c.line ? <p className="ibx-body">{c.line}</p> : null;
+    if (c.about === "photos") note = "Forward each receipt to the business’s Gmail and the bookkeeper finds it on its next run. With no receipt, mark this done: after a while the bank record stands in for it.";
+    buttons = c.href ? <Link href={c.href} className={"ibx-btn" + (d.doneKeys[c.id] && approver ? "" : " dark")}>{c.about ? FYI_LINK[c.about] : "Open"}</Link> : null;
   }
+  // Done hides an FYI for everyone until what it says changes (decided 2026-12-09); Approve and Answer cards leave by being decided
+  const doneK = approver ? d.doneKeys[c.id] : undefined;
+  if (doneK) buttons = <>{buttons}<ActionButton className="ibx-btn dark" busyLabel="Marking…" action={markDone.bind(null, doneK, c.title)}>{CHECK}Done</ActionButton></>;
   const own = c.source === "plan" || c.source === "chain"; // those cards draw their own header and buttons
   const head = (
     <div className="ibx-dh">
       <Av c={c} big />
       <span className="ibx-dt"><span className="ibx-rk"><Chip k={c.kind} big /><span>{c.who} · {c.dept}</span></span><h2>{r.members ? `${c.title} · Approve all like this` : c.title}</h2></span>
-      <span className={"ibx-when" + (c.kind === "answer" ? " blue" : "")}>{whenLine(c, now, !!r.members)}</span>
+      {headWhen(c, now, !!r.members) && <span className={"ibx-when" + (c.kind === "answer" ? " blue" : "")}>{headWhen(c, now, !!r.members)}</span>}
     </div>
   );
   // an Answer card (inbox slice 2) draws its options and Send answer itself, so the pick and the button share one state
@@ -198,6 +216,16 @@ function History({ f, d, approver }: { f: Floor; d: InboxData; approver: boolean
   return (
     <details className="ibx-hist" id="history">
       <summary>History and levels ›</summary>
+      {d.done.length > 0 && <>
+        <h5>Marked done</h5>
+        <div className="co-rows">
+          {d.done.map((x) => (
+            <div key={x.key} className="co-row"><span>{x.title}</span><small>{when(x.at, f.tz)}</small>
+              {approver && <ActionButton className="dp-btn sm" action={undoDone.bind(null, x.key)}>Undo</ActionButton>}
+            </div>
+          ))}
+        </div>
+      </>}
       <h5>Trust levels</h5>
       <span className="dp-note">Earned per agent and kind of action: 28 of the last 30 approved unedited, then you confirm.</span>
       {trust.problem && <span className="dp-note">{trust.problem}</span>}

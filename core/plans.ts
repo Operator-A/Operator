@@ -130,13 +130,13 @@ export async function weekView(agentId: string) {
 }
 
 /** Jobs from this week's plans that the owner hasn't marked done, for Needs you, with the department's goal page to open. Empty when the table isn't there. */
-export async function openJobsThisWeek(): Promise<{ planId: string; head: string | null; title: string; href: string }[]> {
+export async function openJobsThisWeek(): Promise<{ planId: string; n: number; words: string; head: string | null; title: string; href: string }[]> {
   const { data, error } = await db().from("plans").select("id, department_id, head_agent, items").eq("week_of", weekOf((await orgDate(0))));
   if (error || !data?.length) return [];
   const { data: goals } = await db().from("goals").select("id, department_id").in("department_id", data.map((p) => p.department_id)).in("state", ["active", "paused"]).order("created_at");
   const goalOf = (dept: string) => (goals ?? []).find((g) => g.department_id === dept)?.id as string | undefined;
   return data.flatMap((p) => openJobs((p.items ?? []) as PlanItem[]).map((i) => {
     const goal = goalOf(p.department_id as string);
-    return { planId: p.id as string, head: p.head_agent as string | null, title: i.title, href: goal ? `/goals/${goal}` : "/?tab=departments&view=chart" };
+    return { planId: p.id as string, n: i.n, words: i.words ?? "", head: p.head_agent as string | null, title: i.title, href: goal ? `/goals/${goal}` : "/?tab=departments&view=chart" };
   }));
 }

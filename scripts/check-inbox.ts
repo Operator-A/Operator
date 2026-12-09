@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import {
   INBOX_HREF, INBOX_HISTORY_HREF, MAX_FOLD, NEVER_FOLD, PLAN_WAIT_MS, approvalExpiry, arrange, canFold, cleanParam, counts, filterRows, headline, inWords, inboxHref,
   inboxShow, likeIds, pickRow, planExpiry, plural, quickOf, redOf, redOfFloor, strip, whenLine, type InboxCard,
+  DONE_DAYS, FYI_LINK, canMarkDone, doneKey, headWhen, isDoneKey,
 } from "../dashboard/inbox-rules";
 import { CAMPAIGN_DRAFT, DRAFT_EMAIL, SEND_EMAIL, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, TOOLS } from "../core/gateway/policy";
 
@@ -180,5 +181,40 @@ assert.equal(counts(arrange([qa])).red, 1);
 assert.match(read("dashboard/inbox.ts"), /allOpenQuestions\(\)\.catch/, "questions are read in the Inbox's one round");
 assert.match(read("dashboard/components/inbox.tsx"), /c\.source === "question"[\s\S]*?<AnswerCard/, "an Answer card draws its own options and Send answer");
 assert.match(read("dashboard/data.ts"), /from\("questions"\)\.select\("id", \{ count: "exact", head: true \}\)\.eq\("state", "open"\)/, "the floor counts open questions");
+
+// ---- Done on an FYI (decided 2026-12-09): hidden for everyone until its words change; never on a decision
+const fy: InboxCard = { id: "fy_photos__agents_bookkeeper", kind: "fyi", source: "fyi", ref: "/agents/bookkeeper", agentId: "bookkeeper", who: "Quinn", deptId: null, dept: "Finance", title: "1 charge needs a receipt photo", createdAt: ago(1), expiresAt: null, href: "/agents/bookkeeper", line: "The bookkeeper couldn’t find a receipt.", about: "photos" };
+const k1 = doneKey(fy, "2026-12-09");
+assert.ok(isDoneKey(k1) && k1.startsWith(`${fy.id}|`), "a done key is the card id and a fingerprint, in the shape the action accepts");
+assert.equal(doneKey(fy, "2026-12-10"), k1, "most FYIs stay done across days");
+assert.notEqual(doneKey({ ...fy, title: "2 charges need a receipt photo" }, "2026-12-09"), k1, "new words make a new card: a second charge comes back");
+const budget: InboxCard = { ...fy, id: "fy_budget__agents_x", about: "budget", title: "Bram reached today’s budget" };
+assert.notEqual(doneKey(budget, "2026-12-09"), doneKey(budget, "2026-12-10"), "a budget reached is a new card each day");
+assert.ok(canMarkDone(fy));
+assert.ok(!canMarkDone({ ...fy, source: "scheduled" }) && !canMarkDone({ ...fy, source: "waiting" }), "going out on Allow keeps its Cancel, a failed change its Retry");
+assert.notEqual(doneKey({ ...fy, sig: "2026-12-01~A~10" }, "d"), doneKey({ ...fy, sig: "2026-12-02~B~10" }, "d"), "same count, other charges: a new card");
+assert.ok(!canMarkDone(qa) && !canMarkDone({ ...fy, kind: "approve" }), "Approve and Answer cards leave by being decided");
+assert.ok(!canMarkDone({ ...fy, source: "approval" }) && !canMarkDone({ ...fy, source: "offer" }) && !canMarkDone({ ...fy, source: "plan" }), "a draft with its lead, a suggested Allow and a team's plan aren't hidden by Done");
+assert.ok(!canMarkDone({ ...fy, about: "job", job: { planId: "p", n: 1, words: "" } }), "a job for you is ticked on its plan instead");
+for (const bad of ["", "x", "a|B", "a b|1", `${"a".repeat(151)}|1`, "a|123456789", null, 3]) assert.ok(!isDoneKey(bad), `refused key ${String(bad)}`);
+assert.equal(doneKey({ ...fy, id: "z".repeat(300) }, "d").split("|")[0].length, 150, "long ids are cut to fit the key");
+assert.equal(DONE_DAYS, 30);
+assert.equal(headWhen(fy, now), "", "an FYI's long line stays out of the card header, which squeezed the title");
+assert.equal(headWhen(qa, now), "Takes “Wait” in 5 h");
+for (const [k, v] of Object.entries(FYI_LINK)) assert.ok(v && v !== "Open", `${k} names where its link goes`);
+const inbox = read("dashboard/inbox.ts"), ibxView = read("dashboard/components/inbox.tsx"), acts = read("dashboard/inboxActions.ts");
+assert.match(inbox, /from\("inbox_done"\)[\s\S]*?x\.error \? \[\]/, "done rows are read in the same round, and none hide until the migration is applied");
+assert.match(inbox, /canMarkDone\(c\)/, "only cards that can be marked done are hidden");
+assert.ok(/^"use server";/.test(acts) && (acts.match(/await asRole\("approver"\)/g) ?? []).length === 2, "Done and Undo check the role first");
+assert.match(acts, /isDoneKey\(key\)/, "a key from the browser is checked before it is saved");
+assert.ok(!/router\.refresh/.test(acts + ibxView), "no client refresh after Done");
+assert.match(ibxView, /markDone\.bind\(null, doneK, c\.title\)/, "the open FYI has Done");
+assert.match(ibxView, /planJobDone\.bind\(null, c\.job\.planId, c\.job\.n, true\)/, "a job for you is marked done right on its card");
+assert.match(ibxView, /undoDone\.bind\(null, x\.key\)/, "History lists what was marked done, with Undo");
+assert.ok(!/>Open<\/Link>/.test(ibxView), "no bare Open link: each FYI says where it goes");
+assert.match(read("core/tenancy.ts"), /"inbox_done"/, "the table is a tenant table");
+const mig = read("supabase/migrations/20270208090000_inbox_done.sql");
+assert.ok(/org_id uuid not null/.test(mig) && /enable row level security/.test(mig) && /create policy org_rows on inbox_done/.test(mig), "org_id, RLS and org_rows");
+assert.match(read("app/globals.css"), /\.ibx-dh > \.ibx-when \{ flex-basis: 100%; max-width: none; white-space: normal; \}/, "on a phone the header's when line wraps");
 
 console.log("check:inbox ok");
