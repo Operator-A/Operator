@@ -539,11 +539,14 @@ export async function approveLike(approvalIds: string[]): Promise<ActionResult> 
   const { me, no } = await asRole("approver"); if (no) return no;
   const ids = approvalIds.filter((i) => UUID.test(i)).slice(0, MAX_FOLD + 1);
   try {
-    const { data, error } = await db().from("approvals").select("id, agent_id, status, agent_actions(tool)").in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
-    if (error) return { ok: false, text: "The cards can’t be read right now." };
-    const rows: LikeRow[] = (data ?? []).map((r) => {
+    const want = ids.length ? ids : ["00000000-0000-0000-0000-000000000000"];
+    // with the lead's check (department slice 4), or the older shape until that migration is applied
+    const read = await db().from("approvals").select("id, agent_id, status, review_status, agent_actions(tool)").in("id", want)
+      .then((r) => (r.error ? db().from("approvals").select("id, agent_id, status, agent_actions(tool)").in("id", want) : r));
+    if (read.error) return { ok: false, text: "The cards can’t be read right now." };
+    const rows: LikeRow[] = ((read.data ?? []) as Record<string, unknown>[]).map((r) => {
       const act = (Array.isArray(r.agent_actions) ? r.agent_actions[0] : r.agent_actions) as { tool?: string } | null;
-      return { id: String(r.id), agent_id: String(r.agent_id), status: String(r.status), tool: act?.tool ?? "" };
+      return { id: String(r.id), agent_id: String(r.agent_id), status: String(r.status), tool: act?.tool ?? "", review_status: (r.review_status as string | null | undefined) ?? null };
     });
     const like = likeIds(ids, rows);
     if ("problem" in like) { revalidatePath("/", "layout"); return { ok: false, text: like.problem }; }

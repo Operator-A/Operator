@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { getFloor, requireSession } from "@/dashboard/data";
+import { getFloor, requireSession, rulesFor } from "@/dashboard/data";
 import { loadInbox } from "@/dashboard/inbox";
 import { arrange, cleanParam, filterRows, inboxShow, pickRow } from "@/dashboard/inbox-rules";
 import { InboxView, kindLabel } from "@/dashboard/components/inbox";
@@ -17,12 +17,17 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const openId = cleanParam(sp.open), show = inboxShow(sp.show), dept = cleanParam(sp.dept);
   const rows = arrange(d.cards, openId, kindLabel);
   const shown = filterRows(rows, show, dept);
-  const open = pickRow(shown, openId) ?? pickRow(rows, openId);
+  // a card asked for that was decided since opens nothing (never the next card under the same button); an empty chip opens nothing
+  const open = openId ? pickRow(rows, openId) : pickRow(shown, null);
+  const gone = !!openId && !open;
+  // only the open card's Reject needs its agent's rules (one read, after the round)
+  const ap = open && !open.members && open.card.source === "approval" ? d.approvals[open.card.ref] : null;
+  const rules = ap ? await rulesFor([ap]).catch(() => ({})) : {};
   const org = f.chart;
   const discuss = (deptId: string | null) => {
     const head = deptId && org ? headAgentId(org, deptId) : null;
     if (deptId && head && org?.departments.some((x) => x.id === deptId)) return { name: f.byId[head]?.name ?? "the head", href: askHref(deptId) };
     return { name: d.chief, href: companyAskHref() };
   };
-  return <InboxView f={f} d={d} rows={rows} shown={shown} open={open} picked={!!openId} show={show} dept={dept} approver={atLeast(me.role, "approver")} discuss={discuss} />;
+  return <InboxView f={f} d={d} rows={rows} shown={shown} open={open} picked={!!openId} gone={gone} show={show} dept={dept} approver={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} rules={rules} discuss={discuss} />;
 }

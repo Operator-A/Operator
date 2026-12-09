@@ -56,11 +56,21 @@ assert.ok(!unfolded.some((r) => r.members), "opening one of the group shows each
 assert.equal(pickRow(unfolded, c2.id)?.id, c2.id);
 assert.equal(pickRow(rows, g!.id)?.id, g!.id);
 assert.equal(pickRow(rows, c2.id)?.id, g!.id, "a member id still finds its group when it isn't unfolded");
-assert.equal(pickRow(rows, "nope")?.id, rows[0].id, "an unknown card opens the first");
+assert.equal(pickRow(rows, "nope"), null, "a card decided since opens nothing, never the next card under the same button");
+assert.equal(pickRow(rows, null)?.id, rows[0].id, "with nothing asked for, the first opens");
 assert.equal(pickRow([], null), null);
 // a group never holds more than one tap's worth
 const many = arrange(Array.from({ length: MAX_FOLD + 5 }, (_, i) => ap("nova", CAMPAIGN_DRAFT, i + 1)), null, label);
 assert.equal(many.find((r) => r.members)!.members!.length, MAX_FOLD, "at most MAX_FOLD in one group");
+assert.equal(many.length, 1 + 5, "the rest keep their own rows, so none is out of reach");
+assert.equal(counts(many).approve, MAX_FOLD + 5, "and every card is counted, as the menu counts them");
+assert.equal(many.find((r) => r.members)!.members![0].expiresAt, Math.min(...many.map((r) => r.card.expiresAt!)), "the group holds the soonest to expire");
+// a draft still with its lead is an FYI: it never folds with the owner's cards, never counts red, never gets a quick Approve
+const lead = ap("nova", CAMPAIGN_DRAFT, 3, { kind: "fyi" });
+const withLead = arrange([c1, lead], null, label);
+assert.ok(!withLead.some((r) => r.members), "a lead's draft doesn't join a group of one");
+assert.equal(counts(withLead).red, 1, "the page's red count matches the menu's: lead drafts aren't red");
+assert.equal(quickOf({ id: lead.id, card: lead, members: null }), "open");
 assert.equal(plural("Shopify tags"), "Shopify tags"); assert.equal(plural("QuickBooks category"), "QuickBooks categories"); assert.equal(plural("Calendar hold"), "Calendar holds");
 
 // ---- counts and the red number: everything to Approve or Answer; a group counts each card
@@ -101,6 +111,10 @@ const st = strip(rows);
 assert.equal(st.rows.length, 3); assert.equal(st.total, 9);
 assert.equal(quickOf(g!), "open", "a group needs its confirm, so Today only opens it");
 assert.equal(quickOf({ id: lone.id, card: lone, members: null }), "approve");
+for (const t of [SHOPIFY_REFUND, SEND_EMAIL, DRAFT_EMAIL, SHOPIFY_STOCK, SHOPIFY_SHIP, SHOPIFY_DISCOUNT]) {
+  const one = ap("bram", t);
+  assert.equal(quickOf({ id: one.id, card: one, members: null }), "open", `${t} needs its own look, so Today only opens it`);
+}
 assert.equal(quickOf({ id: "pl_1", card: { ...lone, source: "plan" }, members: null }), "go");
 assert.equal(quickOf({ id: f1.id, card: f1, members: null }), "open");
 
@@ -116,6 +130,7 @@ assert.equal(cleanParam("<script>"), null); assert.equal(cleanParam(["a"]), null
 const row = (id: string, agent = "nova", tool: string = CAMPAIGN_DRAFT, status = "pending") => ({ id, agent_id: agent, tool, status });
 assert.deepEqual(likeIds(["1", "2"], [row("1"), row("2")]), { ids: ["1", "2"] });
 assert.ok("problem" in likeIds(["1"], [row("1")]), "one card isn't a group");
+assert.ok("problem" in likeIds(["1", "2"], [row("1"), { ...row("2"), review_status: "waiting" }]), "a card still with its lead is opened on its own");
 assert.ok("problem" in likeIds(["1", "1"], [row("1")]), "the same card twice is still one");
 assert.ok("problem" in likeIds(["1", "2"], [row("1"), row("2", "nova", CAMPAIGN_DRAFT, "approved")]), "a card decided since is refused");
 assert.ok("problem" in likeIds(["1", "2"], [row("1")]), "a card that's gone is refused");
@@ -129,7 +144,7 @@ assert.ok("problem" in likeIds(Array.from({ length: MAX_FOLD + 1 }, (_, i) => St
 const read = (p: string) => readFileSync(p, "utf8");
 const actions = read("dashboard/actions.ts");
 const like = actions.slice(actions.indexOf("export async function approveLike"), actions.indexOf("/** Applies everything approved that is still waiting"));
-assert.ok(/asRole\("approver"\)/.test(like) && /likeIds\(ids, rows\)/.test(like) && /decide\(id, "approve", me\.email\)/.test(like) && /audit\(me, "approve_like"/.test(like),
+assert.ok(/asRole\("approver"\)/.test(like) && /likeIds\(ids, rows\)/.test(like) && /review_status/.test(like) && /\.slice\(0, MAX_FOLD \+ 1\)/.test(like) && /decide\(id, "approve", me\.email\)/.test(like) && /audit\(me, "approve_like"/.test(like),
   "approveLike checks the role, reads the cards again, decides each one as approving alone does, and is audited");
 assert.ok(!/export async function approveAll\b/.test(actions), "Approve all of every draft is gone: only alike cards go in one tap");
 assert.ok(!/callWriteTool|applySend/.test(like), "Approve all writes nothing itself: the gateway applies each card");
@@ -137,7 +152,11 @@ const view = read("dashboard/components/inbox.tsx"), loader = read("dashboard/in
 for (const bit of ["approve.bind(null, i.id)", "reject.bind(null, i.id)", "approveLike.bind", "<AskCard", "<ChainOkCard", "/proposals/${p.id}", "acceptPromotion.bind", "cancelAction.bind", "retryAction.bind", 'id="history"'])
   assert.ok(view.includes(bit), `the Inbox decides through the source's own action: ${bit}`);
 assert.ok(!/\bdb\(\)|callWriteTool|core\/gateway"/.test(view + stripSrc), "the Inbox only draws; reads are in dashboard/inbox.ts");
-assert.ok(/Promise\.all\(\[/.test(loader) && !/for \(const [^)]+\) \{[^}]*await /.test(loader), "the Inbox reads every source in one parallel round, no read per card");
+assert.ok(/Promise\.all\(\[/.test(loader) && !/for \(const [^)]+\) \{[^}]*await /.test(loader) && !/rulesFor/.test(loader), "the Inbox reads every source in one parallel round, no read per card (Reject's rules are read for the open card only)");
+assert.ok(/getApprovals\(full\)/.test(loader) && /full \? trustView\(\)/.test(loader) && /!full \? Promise\.resolve\(null\)/.test(loader), "Today's strip skips receipt links, trust standings and the write check");
+assert.ok(/listProposals\(\["pending"\], 60\)/.test(loader), "pending proposals are read on their own, so history never pushes one out");
+assert.ok(/<Suspense fallback=\{<InboxStripSkel \/>\}><TodayInbox /.test(read("app/(room)/page.tsx")) && /loadInbox\(f, seen, false\)/.test(read("app/(room)/page.tsx")), "Today's strip streams in its own frame with the light read");
+assert.ok(/rulesFor\(\[ap\]\)/.test(read("app/(room)/inbox/page.tsx")), "only the open card's rules are read");
 assert.ok(/kind: "fyi", source: "approval"/.test(loader), "drafts still with their lead are FYIs, so they aren't in the red count");
 assert.ok(/alerting\(needs\(/.test(loader), "what was in Needs you and the bell are FYIs (never connect a tool, which is setup)");
 const layout = read("app/(room)/layout.tsx"), home = read("app/(room)/page.tsx"), ask = read("app/(room)/ask/page.tsx");

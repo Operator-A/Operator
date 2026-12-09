@@ -49,10 +49,11 @@ export interface InboxRow { id: string; card: InboxCard; members: InboxCard[] | 
  */
 export const NEVER_FOLD: ReadonlySet<string> = new Set(Object.entries(TOOLS).filter(([, d]) => !d.suggestsAllow).map(([k]) => k));
 export const canFold = (tool: string | undefined) => !!tool && tool in TOOLS && !NEVER_FOLD.has(tool);
-/** The most cards one tap approves; a bigger group asks for a second tap. */
+/** The most cards one tap approves; past that, the rest keep their own rows until the first group is decided. */
 export const MAX_FOLD = 20;
 
-const groupKey = (c: InboxCard) => (c.source === "approval" && c.agentId && canFold(c.tool) ? `g_${c.agentId}~${c.tool}` : null);
+// only cards waiting on the owner fold: a draft still with its lead is an FYI and keeps its own row
+const groupKey = (c: InboxCard) => (c.kind === "approve" && c.source === "approval" && c.agentId && canFold(c.tool) ? `g_${c.agentId}~${c.tool}` : null);
 const ORDER: Record<InboxKind, number> = { approve: 0, answer: 1, fyi: 2 };
 const soon = (c: InboxCard) => c.expiresAt ?? Number.POSITIVE_INFINITY;
 const byUrgency = (a: InboxCard, b: InboxCard) => ORDER[a.kind] - ORDER[b.kind] || soon(a) - soon(b) || Date.parse(b.createdAt) - Date.parse(a.createdAt);
@@ -69,11 +70,11 @@ export function arrange(cards: readonly InboxCard[], openId: string | null = nul
   const done = new Set<string>();
   for (const c of [...cards].sort(byUrgency)) {
     const k = groupKey(c);
-    const m = k ? groups.get(k)! : null;
-    if (k && m && m.length > 1 && k !== unfold) {
+    const m = k ? [...groups.get(k)!].sort(byUrgency) : null;
+    const members = m ? m.slice(0, MAX_FOLD) : [];
+    if (k && m && m.length > 1 && k !== unfold && members.some((x) => x.id === c.id)) {
       if (done.has(k)) continue;
       done.add(k);
-      const members = m.slice(0, MAX_FOLD).sort(byUrgency);
       rows.push({ id: k, card: { ...members[0], id: k, title: `${members.length} ${plural(label(members[0].tool ?? ""))}` }, members });
     } else rows.push({ id: c.id, card: c, members: null });
   }
@@ -107,12 +108,12 @@ export function filterRows(rows: readonly InboxRow[], show: InboxShow, dept: str
   return rows.filter((r) => (show === "all" || r.card.kind === show) && (!dept || (r.members ?? [r.card]).some((c) => (c.deptId ?? "none") === dept)));
 }
 
-/** The open row: the one asked for (a card inside a group opens the group's own row once unfolded), else the first. */
+/**
+ * The open row: the one asked for (a card inside a group finds the group), else the first. A card asked for that is
+ * gone (decided or expired since) opens nothing, so the next card never takes its place under the same button.
+ */
 export function pickRow(rows: readonly InboxRow[], openId: string | null): InboxRow | null {
-  if (openId) {
-    const r = rows.find((x) => x.id === openId) ?? rows.find((x) => x.members?.some((c) => c.id === openId));
-    if (r) return r;
-  }
+  if (openId) return rows.find((x) => x.id === openId) ?? rows.find((x) => x.members?.some((c) => c.id === openId)) ?? null;
   return rows[0] ?? null;
 }
 
@@ -157,16 +158,19 @@ export function headline(rows: readonly InboxRow[], now: number): string {
 export const STRIP_MAX = 3;
 export const strip = (rows: readonly InboxRow[]) => ({ rows: rows.slice(0, STRIP_MAX), total: counts(rows).all });
 
-/** The quick button a row gets on Today: Approve for one approval, Go for a plan, else Open. */
+/**
+ * The quick button a row gets on Today: Approve for one approval card of a kind that folds, Go for a plan, else Open.
+ * The kinds that need their own look (first emails, stock, shipping, discount codes, refunds) only open, as a group does.
+ */
 export function quickOf(r: InboxRow): "approve" | "go" | "open" {
-  if (r.members) return "open";
-  if (r.card.source === "approval") return "approve";
+  if (r.members || r.card.kind !== "approve") return "open";
+  if (r.card.source === "approval") return canFold(r.card.tool) ? "approve" : "open";
   if (r.card.source === "plan") return "go";
   return "open";
 }
 
 /** A pending approval as `approveLike` reads it again before it approves anything. */
-export interface LikeRow { id: string; agent_id: string; tool: string; status: string }
+export interface LikeRow { id: string; agent_id: string; tool: string; status: string; review_status?: string | null }
 
 /**
  * Approve all like this: refused unless every id is still a pending card, all from one agent with one kind of action
@@ -178,6 +182,7 @@ export function likeIds(ids: readonly string[], rows: readonly LikeRow[]): { ids
   if (want.length > MAX_FOLD) return { problem: `At most ${MAX_FOLD} at once.` };
   const found = want.map((id) => rows.find((r) => r.id === id));
   if (found.some((r) => !r || r.status !== "pending")) return { problem: "Some of these were decided or expired since. Open the Inbox again." };
+  if (found.some((r) => r!.review_status === "waiting")) return { problem: "One of these is still with its lead. Open it on its own." };
   const ok = found as LikeRow[];
   if (new Set(ok.map((r) => `${r.agent_id}~${r.tool}`)).size > 1) return { problem: "These aren’t alike: one agent and one kind of action only." };
   if (!canFold(ok[0].tool)) return { problem: "This kind of action always needs its own look." };

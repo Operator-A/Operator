@@ -74,4 +74,3 @@ export function needs(f: Floor, now = Date.now(), seen: Seen = {}): Need[] {
  */
 export const alerting = (list: readonly Need[]) => list.filter((x) => x.source.from !== "connection");
 
-export const PRI_COLOR: Record<Priority, string> = { High: "var(--acc)", Medium: "var(--yel)", Low: "var(--mint)" };

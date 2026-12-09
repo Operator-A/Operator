@@ -4,7 +4,7 @@
 // the source's own action (approve, reject, the plan's Go, the chain's OK, the proposal's page, Allow, Cancel), so
 // deciding here is the same tap as anywhere else. History and levels sits folded under the list.
 import Link from "next/link";
-import type { Floor } from "@/dashboard/data";
+import type { Floor, ReactRules } from "@/dashboard/data";
 import type { InboxData } from "@/dashboard/inbox";
 import { KIND_WORD, counts, headline, inboxHref, whenLine, type InboxCard, type InboxRow, type InboxShow } from "@/dashboard/inbox-rules";
 import { Change, ChainOkCard, KIND_LABEL, LeadBits, Tag } from "@/dashboard/components/approvalBits";
@@ -29,12 +29,16 @@ export const kindLabel = (tool: string) => KIND_LABEL[tool] ?? "Mercury change";
 
 export interface InboxViewProps {
   f: Floor; d: InboxData; rows: InboxRow[]; shown: InboxRow[]; open: InboxRow | null; picked: boolean;
-  show: InboxShow; dept: string | null; approver: boolean;
+  /** The card asked for was decided or expired since. */
+  gone: boolean;
+  show: InboxShow; dept: string | null; approver: boolean; owner: boolean;
+  /** The open card's agent's rules, for Reject. */
+  rules: Record<string, ReactRules>;
   /** Who to discuss a card with: its department's head chat, or the chief of staff's. */
   discuss: (deptId: string | null) => { name: string; href: string };
 }
 
-export function InboxView({ f, d, rows, shown, open, picked, show, dept, approver, discuss }: InboxViewProps) {
+export function InboxView({ f, d, rows, shown, open, picked, gone, show, dept, approver, owner, rules, discuss }: InboxViewProps) {
   const now = f.now;
   const c = counts(rows);
   const chips: [InboxShow, string, number][] = [["all", "All", c.all], ["approve", "Approve", c.approve], ...(c.answer ? [["answer", "Answer", c.answer] as [InboxShow, string, number]] : []), ["fyi", "FYI", c.fyi]];
@@ -55,11 +59,13 @@ export function InboxView({ f, d, rows, shown, open, picked, show, dept, approve
         <section className="ibx-list" aria-label="Cards">
           {shown.map((r) => <Row key={r.id} r={r} on={open?.id === r.id} now={now} show={show} dept={dept} />)}
           {!shown.length && <div className="ibx-empty">Nothing waits for you here.</div>}
-          <History f={f} d={d} />
+          <History f={f} d={d} approver={approver} />
         </section>
         <section className="ibx-open" aria-label="Open card">
           <Link href={inboxHref({ show, dept })} className="ibx-back">{BACK}Inbox</Link>
-          {open ? <Detail r={open} f={f} d={d} now={now} approver={approver} discuss={discuss(open.card.deptId)} /> : <div className="ibx-clear">All clear. New cards land here.</div>}
+          {open ? <Detail r={open} f={f} d={d} now={now} approver={approver} owner={owner} rules={rules} show={show} dept={dept} discuss={discuss(open.card.deptId)} />
+            : gone ? <div className="ibx-clear"><span>This card was decided or expired.{shown[0] && <> <Link href={inboxHref({ open: shown[0].id, show, dept })}>Open the next one ›</Link></>}</span></div>
+            : <div className="ibx-clear">{shown.length || !rows.length ? "All clear. New cards land here." : "Nothing here. Pick another chip."}</div>}
         </section>
       </div>
     </div>
@@ -90,7 +96,7 @@ const Rows = ({ rows }: { rows: [string, React.ReactNode][] }) => (
   <div className="ibx-rows">{rows.map(([k, v]) => <div key={k}><span>{k}</span><span>{v}</span></div>)}</div>
 );
 
-function Detail({ r, f, d, now, approver, discuss }: { r: InboxRow; f: Floor; d: InboxData; now: number; approver: boolean; discuss: { name: string; href: string } }) {
+function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: { r: InboxRow; f: Floor; d: InboxData; now: number; approver: boolean; owner: boolean; rules: Record<string, ReactRules>; show: InboxShow; dept: string | null; discuss: { name: string; href: string } }) {
   const c = r.card;
   let body: React.ReactNode = null, note: React.ReactNode = null, buttons: React.ReactNode = null;
   if (r.members) {
@@ -99,7 +105,7 @@ function Detail({ r, f, d, now, approver, discuss }: { r: InboxRow; f: Floor; d:
     body = <Rows rows={r.members.map((m) => [m.title, whenLine(m, now)])} />;
     note = `Alike: same agent, same kind of action (${kindLabel(c.tool ?? "")}). Approving all is the same as approving each one alone.`;
     buttons = <>
-      <Link href={inboxHref({ open: r.members[0].id })} className="ibx-btn">Open one by one</Link>
+      <Link href={inboxHref({ open: r.members[0].id, show, dept })} className="ibx-btn">Open one by one</Link>
       {approver && <ActionButton className="ibx-btn dark" busyLabel="Approving…" action={approveLike.bind(null, items.map((i) => i.id))}
         confirm={{ title: `Approve all ${n}?`, body: `${items.map((i) => i.title).join(", ")}. Each is checked again right before it is written, exactly as when you approve it alone.${d.blocker ? ` Nothing is written until this is fixed: ${d.blocker}.` : ""}`, lines: [{ k: "Cards", v: String(n) }, { k: "Kind", v: kindLabel(c.tool ?? "") }], confirmLabel: `Approve all ${n}`, kind: "dark" }}>Approve all {n}</ActionButton>}
     </>;
@@ -116,7 +122,7 @@ function Detail({ r, f, d, now, approver, discuss }: { r: InboxRow; f: Floor; d:
           confirm={{ title: "Apply approved changes?", body: "Each one is checked again first. Each runs as its agent, so it’s skipped while that agent is off duty.", confirmLabel: "Apply now" }}>Apply now</ActionButton>}
     </>;
     else if (approver) buttons = <>
-      <RejectButton reject={reject.bind(null, i.id)} agentName={c.who} rules={d.rules[i.agent_id] ?? NO_RULES} label="Reject" className="ibx-btn" />
+      <RejectButton reject={reject.bind(null, i.id)} agentName={c.who} rules={rules[i.agent_id] ?? NO_RULES} label="Reject" className="ibx-btn" />
       <ActionButton className="ibx-btn dark" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>Approve</ActionButton>
     </>;
   } else if (c.source === "plan") {
@@ -138,7 +144,7 @@ function Detail({ r, f, d, now, approver, discuss }: { r: InboxRow; f: Floor; d:
     if (!o) return <div className="ibx-clear">This suggestion was answered.</div>;
     body = <p className="ibx-body">{o.text}</p>;
     note = "Caps, refusals and fresh checks still apply to every one. You can switch it back to Ask me any time.";
-    if (approver) buttons = <>
+    if (owner) buttons = <>
       <ActionButton className="ibx-btn" action={declinePromotion.bind(null, o.agentId, o.tool)}>Not yet</ActionButton>
       <ActionButton className="ibx-btn dark" action={acceptPromotion.bind(null, o.agentId, o.tool)}>Yes, switch to Allow</ActionButton>
     </>;
@@ -176,7 +182,7 @@ function Detail({ r, f, d, now, approver, discuss }: { r: InboxRow; f: Floor; d:
 }
 
 /** History and levels, folded at the foot of the list (was at the foot of Company › Approvals): trust levels, what was decided, the gateway log. */
-function History({ f, d }: { f: Floor; d: InboxData }) {
+function History({ f, d, approver }: { f: Floor; d: InboxData; approver: boolean }) {
   const view = d.view, trust = d.trust;
   return (
     <details className="ibx-hist" id="history">
@@ -188,7 +194,7 @@ function History({ f, d }: { f: Floor; d: InboxData }) {
         {!trust.lines.length && <span className="dp-note">No kinds of action yet.</span>}
         {trust.lines.map((l) => (
           <div key={`${l.agentId}:${l.tool}`} className="co-row"><span><b>{l.name} · {l.what}</b> <small>· {l.levelWords}</small><br /><small>{l.words}{l.reason && l.level === "draft" && l.changedAt ? ` Last change: ${l.reason}` : ""}</small></span>
-            {l.level !== "draft" && <ActionButton className="dp-btn sm" action={trustToDraft.bind(null, l.agentId, l.tool)}>Back to Ask me</ActionButton>}
+            {approver && l.level !== "draft" && <ActionButton className="dp-btn sm" action={trustToDraft.bind(null, l.agentId, l.tool)}>Back to Ask me</ActionButton>}
           </div>
         ))}
       </div>

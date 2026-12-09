@@ -552,7 +552,8 @@ const AP_COLS = "id, action_id, agent_id, title, reasoning, status, created_at, 
 const AP_REVIEW = "department_id, reviewer_agent_id, review_status, review_note, review_due";
 type ApRow = Pick<ApprovalItem, "id" | "action_id" | "agent_id" | "title" | "reasoning" | "status" | "created_at" | "decided_at"> & { preview: unknown; agent_actions: unknown } & Partial<Pick<ApprovalItem, "department_id" | "reviewer_agent_id" | "review_status" | "review_note" | "review_due" | "brain_note">>;
 
-export async function getApprovals(): Promise<ApprovalsView | null> {
+/** `signed` false skips the receipt links (Today's Inbox strip draws no card body). */
+export async function getApprovals(signed = true): Promise<ApprovalsView | null> {
   await requireSession();
   if (!health().supabase) return null;
   const [ap, log, pol] = await Promise.all([
@@ -569,7 +570,7 @@ export async function getApprovals(): Promise<ApprovalsView | null> {
     const act = (Array.isArray(r.agent_actions) ? r.agent_actions[0] : r.agent_actions) as { status: string; reason: string | null; tool: string; run_id?: string | null } | null;
     const preview = (r.preview ?? {}) as ApprovalItem["preview"];
     let receipt_url: string | null = null;
-    if (preview.receipt_path && r.status === "pending") {
+    if (signed && preview.receipt_path && r.status === "pending") {
       const { data } = await db().storage.from("receipts").createSignedUrl(preview.receipt_path, 600);
       receipt_url = data?.signedUrl ?? null;
     }
