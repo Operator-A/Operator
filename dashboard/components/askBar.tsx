@@ -1,6 +1,7 @@
 "use client";
 // The Ask your team bar (docs/handoffs.md, slice 3), as in the approved mockup: one line under the top of every page on
-// a wide screen, and a button in the floating header on a phone that opens the Ask page with the keyboard up. The bar
+// a wide screen, and on a phone a dark Ask pill at the bottom right (decided 2026-12-09, moved out of the header) that
+// opens the Ask page with the keyboard up. The bar
 // opens the chief of staff's Ask page with the words sent once (?say=…&send=1); the chief answers or hands it out. It
 // adds no fetch to a page load, and it hides on the Ask pages, where the chat box is the same thing.
 import Link from "next/link";
@@ -25,9 +26,13 @@ export function AskBar({ chief }: { chief: string }) {
   );
 }
 
-/** The phone header's Ask button. */
-export function AskButton({ chief }: { chief: string }) {
+/**
+ * The phone's Ask pill, bottom right (decided 2026-12-09): the one way to ask on a phone. A department page draws its
+ * own pill that asks its head (`ask-fab-dept`), and this one steps aside there (CSS); above a page's own bottom bar it
+ * sits higher (`.ask-fab` in globals.css, check:phone-ask).
+ */
+export function AskFab({ chief }: { chief: string }) {
   const path = usePathname();
   if (!showAskBar(path)) return null;
-  return <Link href={askBarHref("", true)} className="hp-ask phone-only" aria-label={`Ask your team (${chief})`}>{BUBBLE}Ask</Link>;
+  return <Link href={askBarHref("", true)} className="ask-fab ask-fab-team" aria-label={`Ask your team (${chief})`}>{BUBBLE}<span>Ask</span></Link>;
 }

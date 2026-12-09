@@ -95,6 +95,7 @@
     "check:compact": "npx --yes tsx scripts/check-compact.ts",
     "check:tabs": "npx --yes tsx scripts/check-tabs.ts",
     "check:phone-scroll": "npx --yes tsx scripts/check-phone-scroll.ts",
+    "check:phone-ask": "npx --yes tsx scripts/check-phone-ask.ts",
     "check:chain-picker": "npx --yes tsx scripts/check-chain-picker.ts",
     "check:time-zone": "npx --yes tsx scripts/check-time-zone.ts",
     "check:on-duty": "npx --yes tsx scripts/check-on-duty.ts",
