@@ -22,7 +22,7 @@ filter on Activity, and hand-offs in OPERATOR's MCP (read only).
 4. **The owner's level decides when it starts** (Can do, "Hand out work"):
    - **Off**: the tool isn't offered; the chief of staff says which head could do it and where to turn it on.
    - **Ask me** (where it starts): a plan card shows who, what and up to how much, with **Go** and **Not now**, in the
-     chat and on Company › Approvals. An approver taps Go. A plan nobody answers is closed after a day.
+     chat and on the Inbox. An approver taps Go. A plan nobody answers is closed after a day.
    - **Allow**: it starts at once and the card shows the work.
 5. **Each hand-off is a run.** A `handoff` job (`runHandoff`) reads the chart again, then runs the head through
    `withRun` (trigger `handoff`, `parent_run_id` = the chat run) with its own active version, reads, Can do levels,
@@ -91,7 +91,7 @@ only; raising needs a confirm and real runs on. No agent's own cost cap or daily
 | The level | `trust_levels`, tool `hand_out_work`: no row is Ask me, `off`, `draft` (Ask me), `act` (Allow) |
 | Job | kind `handoff`, run by `/api/jobs/<id>`: one hand-off, an agent's result once its team is back (`settle`), or the answer after Stop (`rollUp`) |
 | Actions | `dashboard/handoffActions.ts`: `goPlan`, `skipPlan`, `stopPlan` (approver), `setHandOut`, `setAskBudget` (owner, confirm to do more, Audit) |
-| Cards | `dashboard/components/askCard.tsx` (plan, work tree with Stop, skipped), polled through `/ask/live?ask=<id>` while it runs, in the chief of staff's chat, each head's chat and Company › Approvals |
+| Cards | `dashboard/components/askCard.tsx` (plan, work tree with Stop, skipped), polled through `/ask/live?ask=<id>` while it runs, in the chief of staff's chat, each head's chat and the Inbox |
 | Can do row | `dashboard/components/handOut.tsx`, on the page of every agent with someone directly under its seat |
 | Hand Out work tool | `core/hand-out-tool.ts` (Avery's chat, a head's chat, a hand-off run with a team) |
 | Run replay | `app/(room)/runs/[id]`: "Asked by" and "Handed to" (`handoffsOfRun`) |

@@ -2,8 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { toConnect } from "@/dashboard/connections";
 import { getFloor, requireSession } from "@/dashboard/data";
-import { alerting, interruptCount, needs } from "@/dashboard/needs";
-import { SEEN_COOKIE, parseSeen } from "@/dashboard/seen";
+import { INBOX_HREF, redOfFloor } from "@/dashboard/inbox-rules";
 import { isLive } from "@/dashboard/status";
 import { HeaderPop, LiveRefresher, MenuButton, MenuRoot, SideLink, SideMenu, ThemeToggle, type RecentRun } from "@/dashboard/components/client";
 import { Icon } from "@/dashboard/components/Icon";
@@ -19,8 +18,7 @@ import { addDeptHref } from "@/dashboard/company-rules";
 import { loadBusiness } from "@/core/business";
 import { UNKNOWN_BUSINESS, initials } from "@/core/business-rules";
 import { ROLE_LABELS, atLeast } from "@/core/roles";
-import { bellRows, liveRows, minsWord, workingWord } from "@/dashboard/header-rules";
-import { companyHref } from "@/dashboard/company-rules";
+import { liveRows, minsWord, workingWord } from "@/dashboard/header-rules";
 import { ACTIVITY_HREF } from "@/dashboard/activity-rules";
 import { alertCount } from "@/core/status";
 import { SIDE_COOKIE, parseSide } from "@/dashboard/compact-rules";
@@ -41,21 +39,20 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
   const theme = jar.get("cr_theme")?.value === "dark" ? "dark" : "light";
   // the sidebar folded or open, as the person left it on this browser (decided 2026-12-09); untouched, CSS decides by width
   const sideMode = parseSide(jar.get(SIDE_COOKIE)?.value);
-  const open = needs(floor, floor.now, parseSeen(jar.get(SEEN_COOKIE)?.value));
-  const red = alerting(open);
-  // the top bar (slice 9): one working pill for the runs live now, and the bell's list of what needs you
+  // the top bar (slice 9): one working pill for the runs live now; the bell opens the Inbox (inbox slice 1)
   const live = liveRows(floor.runs, floor.byId, org, floor.now);
-  const bell = bellRows(open);
   // runs from the last 10 minutes, so the refresher can poll while one is live and say when it ends
   const recent: RecentRun[] = floor.runs
     .filter((r) => floor.now - Date.parse(r.started_at) < 10 * 6e4)
     .map((r) => ({ id: r.id, name: floor.byId[r.agent_id]?.name ?? r.agent_id, status: r.status, live: isLive(r, floor.now) }));
-  // card 158: the badge counts only the four kinds that interrupt (dashboard/needs-rules.ts)
-  const waiting = interruptCount(open);
-  // Company first; Activity and Connections under the departments; Settings sits apart at the bottom of the sidebar
+  // the red count: everything to Approve or Answer in the Inbox (decided 2026-12-09), from the floor's counts, no extra read
+  const waiting = redOfFloor(floor);
+  // Today and the Inbox first; Activity and Connections under the departments; Settings sits apart at the bottom of the sidebar
   const nav = [
-    // Company carries the count of what interrupts you: its Approvals tab holds what the Approvals page did (slice 10)
-    { href: "/", match: ["/", "/proposals*", "/agents/*"], icon: "layout-dashboard", label: "Company", count: waiting ? String(waiting) : undefined },
+    // Today is the old Company page with the Inbox strip on top (inbox slice 1)
+    { href: "/", match: ["/", "/agents/*"], icon: "layout-dashboard", label: "Today" },
+    // the Inbox carries the red count: what the Company › Approvals tab held, and what the bell listed
+    { href: INBOX_HREF, match: [INBOX_HREF, "/proposals*"], icon: "inbox", label: "Inbox", count: waiting ? String(waiting) : undefined, red: true },
     // the Handbook (handbook slice 1): what every agent reads, which was Company > Brand
     { href: "/handbook", match: ["/handbook", "/handbook/*"], icon: "book-open", label: "Handbook" },
   ];
@@ -112,14 +109,8 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
               ))}
               {!live.length && <span className="hp-foot">Agents show here while they work.</span>}
             </HeaderPop>
-            <HeaderPop label={bell.rows.length ? "What needs you" : "Nothing needs you"} className="round hp-bell" trigger={<><Icon name="bell" />{red.length > 0 && <span className="hp-pip">{red.length}</span>}</>}>
-              <h5>{bell.rows.length ? "Needs you" : "Nothing needs you"}</h5>
-              {bell.rows.map((n) => (
-                <Link key={`${n.title}:${n.href}`} href={n.href} className={"hp-row" + (n.red ? " red" : "")}><i /><b>{n.title}</b>{n.sub && <span>{n.sub}</span>}</Link>
-              ))}
-              {bell.more > 0 && <span className="hp-foot">and {bell.more} more</span>}
-              <Link href={companyHref("approvals")} className="hp-mi">See everything on Company › Approvals</Link>
-            </HeaderPop>
+            {/* the bell opens the Inbox (inbox slice 1): its pip is the same red count as the menu */}
+            <Link href={INBOX_HREF} className="round hp-bell" aria-label={waiting ? `Inbox: ${waiting} wait for you` : "Inbox"} title="Inbox"><Icon name="bell" />{waiting > 0 && <span className="hp-pip">{waiting}</span>}</Link>
             <HeaderPop label="Your account" className="hp-me" panelClass="narrow" trigger={me.email.slice(0, 1).toUpperCase()}>
               <div className="hp-who"><b>{me.email}</b>{ROLE_LABELS[me.role]}</div>
               <div className="hp-theme"><ThemeToggle initial={theme} wide /></div>

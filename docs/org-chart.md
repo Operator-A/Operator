@@ -137,4 +137,4 @@ department seat, isn't the head seat and nothing sits under it (`seatToClose`, t
 still only opens the old seat.
 
 **Checks.** `check:org` (places and placements), `check:proposals` (move_agent words; a head's tool can't
-file it), `check:dept` (move card lines, Crew wiring, owner only), `check:interrupts`, `check:audit`.
+file it), `check:dept` (move card lines, Crew wiring, owner only), `check:inbox`, `check:audit`.

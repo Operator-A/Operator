@@ -38,7 +38,7 @@ import { PackBanner } from "@/dashboard/components/packBanner";
 import { seatFits } from "@/core/pack-install-rules";
 import { GoalTiles } from "@/dashboard/components/goalTiles";
 import { MAX_GOALS_PER_DEPT } from "@/core/goal-rules";
-import { approvalsHistoryHref } from "@/dashboard/company-rules";
+import { INBOX_HISTORY_HREF } from "@/dashboard/inbox-rules";
 import { RetiredList } from "@/dashboard/components/agentLife";
 import { retiredIn } from "@/core/lifecycle";
 import { retiredLine } from "@/core/lifecycle-rules";
@@ -400,7 +400,7 @@ async function Approvals({ id, name, roster, tz }: P) {
   return (
     <div className="dp-scroll">
       <div className="dp-panel">
-        <div className="dp-panel-h"><h3>Waiting for your OK</h3><span className="sp" /><span className="dp-note">Everything {name}’s agents drafted, in one place. Approving here or in the chat is the same tap. <Link href={approvalsHistoryHref()} style={{ color: "var(--ink2)", textDecoration: "underline" }}>History and trust levels</Link></span></div>
+        <div className="dp-panel-h"><h3>Waiting for your OK</h3><span className="sp" /><span className="dp-note">Everything {name}’s agents drafted, in one place. Approving here or in the chat is the same tap. <Link href={INBOX_HISTORY_HREF} style={{ color: "var(--ink2)", textDecoration: "underline" }}>History and trust levels</Link></span></div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {!pending.length && !withLead.length && !oks.length && <div className="dp-note" style={{ padding: "28px 16px", textAlign: "center", fontSize: 14 }}>Nothing from {name} is waiting for your OK.</div>}
           {oks.map((c) => <ChainOkCard key={c.id} c={c} tz={tz} chainHref={okChainHref(c)} />)}

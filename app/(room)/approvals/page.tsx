@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
-import { companyHref } from "@/dashboard/company-rules";
+import { INBOX_HREF } from "@/dashboard/inbox-rules";
 
-// Everything the Approvals page held now lives on Company > Approvals (docs/department-pages.md, slice 10).
-// Old links and bookmarks land there.
+// Everything the Approvals page held now lives in the Inbox (docs/inbox.md, inbox slice 1). Old links and bookmarks land there.
 export default function Approvals() {
-  redirect(companyHref("approvals"));
+  redirect(INBOX_HREF);
 }

@@ -66,7 +66,7 @@ assert.match(read("dashboard/agentMap.ts"), /estimateRun\(/, "the agent map's es
 assert.doesNotMatch(read("dashboard/roster.ts"), /avgCostOf/, "the roster's average comes from realCost");
 for (const f of ["dashboard/orgDay.ts", "dashboard/orgPlan.ts"]) assert.doesNotMatch(read(f), /capPerRun \?\?/, `${f} doesn't plan with the cap as a run's cost`);
 assert.match(read("app/(room)/proposals/[id]/page.tsx"), /hireCost\(p, bill\)/, "a hire proposal shows its month, for the business's billing");
-assert.match(read("app/(room)/page.tsx"), /hireCost\(p\.payload, bill\)/, "the Desk's proposal card shows its month, for the business's billing");
+assert.match(read("dashboard/inbox.ts"), /hireCost\(p\.payload, bill\)/, "a hire proposal's Inbox card shows its month, for the business's billing (inbox slice 1)");
 assert.match(read("dashboard/cost.ts"), /export const billing = \(\): Promise<Billing> => billingNow\(\)/, "who pays is the business's own: its key, or credits (card 128 slice 4)");
 
 console.log("check:cost ok");

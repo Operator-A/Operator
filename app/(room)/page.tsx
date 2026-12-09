@@ -4,19 +4,17 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense, cache } from "react";
 import { SEEN_COOKIE, parseSeen } from "@/dashboard/seen";
-import { getApprovals, getChainOks, getFloor, requireSession, rulesFor, type ApprovalItem, type Floor } from "@/dashboard/data";
-import { okChainHref } from "@/core/chain-ok-rules";
+import { getFloor, requireSession, type Floor } from "@/dashboard/data";
 import { goalsByDept, type GoalView } from "@/dashboard/goals";
 import { GOALS_MISSING } from "@/core/goals";
-import { interruptCount, needs } from "@/dashboard/needs";
-import { INTERRUPT_WORDS, interruptKind, type Interrupt } from "@/dashboard/needs-rules";
-import { deskGreeting, firstSentence } from "@/dashboard/desk";
+import { INBOX_HREF, arrange, redOfFloor } from "@/dashboard/inbox-rules";
+import { loadInbox } from "@/dashboard/inbox";
+import { InboxStrip, InboxStripSkel } from "@/dashboard/components/inboxStrip";
+import { kindLabel } from "@/dashboard/components/inbox";
+import type { Seen } from "@/dashboard/seen";
+import { firstSentence } from "@/dashboard/desk";
 import { companySeat, deptOf, deptSpent, headOf, latestOutputs, monthSpendByAgent } from "@/core/org";
-import { listProposals } from "@/core/proposals";
-import { billing, hireCost } from "@/dashboard/cost";
-import { monthWords, usd, type Billing } from "@/core/cost-rules";
-import { peopleOf, type DeptDraft } from "@/core/department-rules";
-import type { ProposalPlan } from "@/core/proposal-rules";
+import { usd } from "@/core/cost-rules";
 import { agentNames } from "@/core/org";
 import { settingUp } from "@/core/setup";
 import { firstJobView } from "@/dashboard/firstJob";
@@ -28,42 +26,35 @@ import { loadBusiness } from "@/core/business";
 import { UNKNOWN_BUSINESS } from "@/core/business-rules";
 import { DeptTabs } from "@/dashboard/components/deptTabs";
 import { GoalTiles } from "@/dashboard/components/goalTiles";
-import { ApprovalCard, ChainOkCard, Tag } from "@/dashboard/components/approvalBits";
 import { DraftCard } from "@/dashboard/components/department";
 import { currentDraftView } from "@/dashboard/department";
-import { asksOpen, deptAgentIds, deptHue, headAgentId, needsByDept, tabHref, askHref } from "@/dashboard/dept-rules";
+import { asksOpen, deptAgentIds, deptHue, headAgentId, needsByDept, tabHref } from "@/dashboard/dept-rules";
 import { COMPANY_HUE, COMPANY_TABS, COMPANY_TAB_LABEL, SCHEDULE_HREF, addDeptHref, companyAskHref, companyHref, companyReportHref, companyTab, deptView, deptViewHref, goalsWord, type CompanyTab, type DeptView } from "@/dashboard/company-rules";
 import { OrgChartPane } from "@/dashboard/components/orgChartPane";
 import { IntentLink } from "@/dashboard/components/intentLink";
 import { controlsOn } from "@/dashboard/session";
 import { SkelLine } from "@/dashboard/components/skeletons";
 import { ActionButton } from "@/dashboard/components/client";
-import { waitingAsks } from "@/core/handoffs";
-import { goPlan, skipPlan, stopPlan } from "@/dashboard/handoffActions";
-import { AskCard } from "@/dashboard/components/askCard";
-import { acceptPromotion, applyWaiting, approveAll, cancelAction, declinePromotion, retryAction, trustToDraft, writeCompanyReportNow } from "@/dashboard/actions";
-import { trustView, type TrustView } from "@/dashboard/trust";
-import { writeBlocker } from "@/core/gateway";
-import { KIND_WORDS } from "@/core/proposal-rules";
+import { writeCompanyReportNow } from "@/dashboard/actions";
 import { readFill } from "@/dashboard/handoff-rules";
 import { agentHref, newAgentHref } from "@/dashboard/agent-page-rules";
 import { NEW_AGENT } from "@/dashboard/new-agent-rules";
 import { seatOf, type Org } from "@/core/org-rules";
 import { stateLook, stateOf } from "@/dashboard/status";
 import { md, when } from "@/dashboard/format";
-import { CompanyOverview, type CoNeed, type CoTile, type CompanyOverviewData } from "@/dashboard/components/companyOverview";
+import { CompanyOverview, type CoTile, type CompanyOverviewData } from "@/dashboard/components/companyOverview";
 import { companyTiles, goalsTile, lastDays, revenueDays } from "@/dashboard/company-overview-rules";
 import { flowColumns } from "@/core/chart-rules";
 import { ScoreboardCard, ScoreboardSkel } from "@/dashboard/components/scoreboardCard";
 import { TeamNeeds } from "@/dashboard/components/teamNeeds";
 import { scoreRows } from "@/core/scoreboard";
 import { companyRows } from "@/core/scoreboard-rules";
-import { recentFailures, reportView } from "@/dashboard/overview-rules";
+import { reportView } from "@/dashboard/overview-rules";
 import { snapshotsSince } from "@/dashboard/overview";
 import { latestReports } from "@/core/reports";
 import { COMPANY_SCOPE, todayIn } from "@/core/report-rules";
-import { loadDeptDrafts, loadHandbookRows } from "@/core/handbook";
-import { HANDBOOK_HREF, draftsOf, handbookNeedLine, keptOf, waitingRows } from "@/core/handbook-rules";
+import { loadHandbookRows } from "@/core/handbook";
+import { HANDBOOK_HREF, draftsOf, keptOf } from "@/core/handbook-rules";
 import { BrandDueCard } from "@/dashboard/components/brandDue";
 import { brandDue } from "@/core/brand-onboarding-rules";
 
@@ -78,20 +69,7 @@ const PLUS = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke=
 const s = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 
-/** Card 156: a department proposal's line: its people, goals and month if each ran daily, from code. */
-function deptLine(d: DeptDraft, bill: Billing): string {
-  const people = peopleOf(d);
-  const month = people.reduce((t, p) => t + hireCost(p, bill).daily.month, 0);
-  return `${s(people.length, "agent")}, ${s(d.goals.length, "goal")} · ${usd(month)} a month if each runs daily`;
-}
-
-/** Card 158: a goal proposal's line: its department, and the measure and target code will count. */
-function goalLine(p: Extract<ProposalPlan, { kind: "goal" }>, dept?: string | null): string {
-  const what = p.change === "drop" ? "Drops the goal" : [p.measure && p.measure !== "none" ? `measure ${p.measure}` : null, p.target ? `target ${p.target}` : null, p.dueOn ? `by ${p.dueOn}` : null].filter(Boolean).join(", ") || "Words only";
-  return `${dept ?? "A department"} · ${what}`;
-}
-
-// approving, Approve all and Apply now on the Approvals tab call the outside service once or twice per change
+// every Control Room page has the same limit, so a click lands on a warm function (layout.tsx)
 export const maxDuration = 300;
 
 
@@ -110,41 +88,39 @@ export default async function Company({ searchParams }: { searchParams: Promise<
   if (setup) redirect("/start");
   // Company > Brand moved to the Handbook page (handbook slice 1)
   if (sp.tab === "brand") redirect(HANDBOOK_HREF);
+  // Company > Approvals became the Inbox (inbox slice 1)
+  if (sp.tab === "approvals") redirect(INBOX_HREF);
   const tab = companyTab(sp.tab);
   const dview = deptView(sp.view);
   const week = sp.report === "week";
   const paneKey = `${tab}:${dview}:${week ? "w" : "d"}`; // a new view streams in afresh
   const org = f.chart;
-  const open = needs(f, f.now, parseSeen(jar.get(SEEN_COOKIE)?.value));
-  // the same count as the bell and the menu's Approvals: only the four kinds that interrupt (card 158)
-  const waiting = interruptCount(open);
+  const seen = parseSeen(jar.get(SEEN_COOKIE)?.value);
+  // the same red count as the bell and the menu's Inbox (inbox slice 1)
+  const waiting = redOfFloor(f);
   const seat = org ? companySeat(org) : null;
   const chiefId = seat?.holder === "agent" ? seat.agentId : null;
-  // the second round, together: the chief's name if not on the crew, the month's spend, and what the Approvals tab lists
-  const [named, spend, view, pending] = await Promise.all([
+  // the second round, together: the chief's name if not on the crew, and the month's spend
+  const [named, spend] = await Promise.all([
     chiefId && !f.byId[chiefId] ? agentNames([chiefId]).catch(() => ({} as Record<string, string>)) : Promise.resolve({} as Record<string, string>),
     monthSpendByAgent(f.crew.map((a) => a.id)).catch(() => ({} as Record<string, number>)),
-    tab === "approvals" ? getApprovals().catch(() => null) : Promise.resolve(null),
-    tab === "approvals" ? listProposals(["pending", "accepted", "declined", "built", "failed"], 60).catch(() => null) : Promise.resolve(null),
   ]);
   const chief = (chiefId && (f.byId[chiefId]?.name ?? named[chiefId])) || "Avery";
   const spent = Object.values(spend).reduce((t, x) => t + x, 0);
   const budgets = org?.departments.map((d) => d.monthlyBudgetUsd) ?? [];
   const budget = budgets.length && budgets.every((b) => b != null) ? budgets.reduce((t: number, b) => t + (b ?? 0), 0) : null;
-  const apCount = view ? view.pending.length + view.withLead.length + (pending ?? []).filter((p) => p.state === "pending" && interruptKind({ from: "proposal", kind: p.kind })).length : undefined;
-  const needsWord = `${waiting} need${waiting === 1 ? "s" : ""} you`;
+  const needsWord = `${waiting} wait${waiting === 1 ? "s" : ""} for you`;
   const depts = org?.departments.length ?? 0;
-  const onDuty = f.crew.filter((a) => f.agents[a.id]?.enabled).length;
 
   return (
     <div className="dp co" style={{ "--hue": COMPANY_HUE } as React.CSSProperties}>
       <Link href="/settings" className="dp-ttl" aria-label="Company settings"><b>{biz.name}</b><span className={waiting ? "warn" : undefined}>{chief}{waiting ? ` · ${needsWord}` : ", chief of staff"}</span></Link>
       <div className="dp-head">
         <div className="dp-icon"><i /></div>
-        {/* the canvas's header: the day's greeting, then the company in one line */}
-        <div><h1>{deskGreeting(f.now, f.tz)}</h1><div className="dp-led">{s(depts, "department")} · {s(onDuty, "agent")} on duty · {chief}, chief of staff</div></div>
+        {/* the Today board's header (inbox slice 1): Today, then the business and its chief of staff */}
+        <div><h1>Today</h1><div className="dp-led">{biz.name} · {chief}, chief of staff</div></div>
         <div className="dp-stat">
-          {waiting > 0 && <Link href={companyHref("approvals")} className="dp-pill warn">{needsWord}</Link>}
+          {waiting > 0 && <Link href={INBOX_HREF} className="dp-pill warn">{needsWord}</Link>}
           <span className="dp-pill">AI spend {usd(spent)}{budget != null ? ` of ${usd(budget)}` : ""}</span>
           {/* while the org is off nothing starts on its own: turning it on stays one tap from home (slice 11) */}
           {!f.org.on && <Link href={SCHEDULE_HREF} className="dp-pill co-org" title="Opens Settings › Schedule">Org is off · Turn on</Link>}
@@ -152,13 +128,13 @@ export default async function Company({ searchParams }: { searchParams: Promise<
         </div>
       </div>
       <div className="dp-stage">
-        <DeptTabs label="Company tabs" open={tab} tabs={COMPANY_TABS.map((t) => ({
+        <DeptTabs label="Today tabs" open={tab} tabs={COMPANY_TABS.map((t) => ({
           key: t, label: COMPANY_TAB_LABEL[t], href: companyHref(t), icon: t,
-          count: t === "departments" ? depts : t === "approvals" ? apCount ?? waiting : undefined, red: t === "approvals",
+          count: t === "departments" ? depts : undefined,
         }))} />
         <div className="dp-pane" key={tab}>
           {/* each tab's own reads (goal numbers come from the tools) stream in under the title and tabs (card 303) */}
-          <Suspense key={paneKey} fallback={<PaneSkel />}><Pane tab={tab} dview={dview} f={f} chiefId={chiefId} chief={chief} spend={spend} owner={atLeast(me.role, "owner")} approver={atLeast(me.role, "approver")} open={open} view={view} pending={pending} week={week} bizName={biz.name} /></Suspense>
+          <Suspense key={paneKey} fallback={<PaneSkel />}><Pane tab={tab} dview={dview} f={f} chiefId={chiefId} chief={chief} spend={spend} owner={atLeast(me.role, "owner")} approver={atLeast(me.role, "approver")} seen={seen} week={week} bizName={biz.name} /></Suspense>
         </div>
       </div>
     </div>
@@ -168,64 +144,33 @@ export default async function Company({ searchParams }: { searchParams: Promise<
 const PaneSkel = () => <div className="dp-scroll"><div className="dp-panel"><SkelLine width="45%" /><SkelLine width="70%" /></div></div>;
 
 type P = {
-  dview: DeptView; f: Floor; chiefId: string | null; chief: string; spend: Record<string, number>; owner: boolean; approver: boolean; open: ReturnType<typeof needs>;
-  view: Awaited<ReturnType<typeof getApprovals>> | null; pending: Awaited<ReturnType<typeof listProposals>> | null; week: boolean; bizName: string;
+  dview: DeptView; f: Floor; chiefId: string | null; chief: string; spend: Record<string, number>; owner: boolean; approver: boolean; seen: Seen;
+  week: boolean; bizName: string;
 };
 
 async function Pane({ tab, ...p }: P & { tab: CompanyTab }) {
   if (tab === "departments") return <Departments {...p} />;
   if (tab === "goals") return <Goals {...p} />;
-  if (tab === "approvals") return <Approvals {...p} />;
   return <OverviewPane {...p} />;
 }
 
-const NEED_CLS: Record<Interrupt, CoNeed["cls"]> = { money: "red", first_time: "yel", new_agent: "acc", goal: "mint" };
-
 /**
  * The Overview (overview slice 3), to the canvas's Company artboard: setup's leftovers and the department being
- * drafted, what needs you in every department, the Scoreboard (scoreboard slice 2), the company report, four tiles and
+ * drafted, the Inbox strip (inbox slice 1), the Scoreboard (scoreboard slice 2), the company report, four tiles and
  * revenue per day. Every number is worked out in code (dashboard/company-overview-rules.ts).
  */
-async function OverviewPane({ f, chiefId, owner, approver, week, bizName }: P) {
+async function OverviewPane({ f, chiefId, owner, approver, week, bizName, seen }: P) {
   const org = f.chart;
   const now = f.now, tz = f.tz;
   const today = todayIn(tz, now);
-  const deptIds = org?.departments.map((d) => d.id) ?? [];
   const from = lastDays(now, tz, 62)[0];
-  const [draft, first, finish, skipped, props, bill, reports, snaps, brandRows, deptDrafts] = await Promise.all([
+  const [draft, first, finish, skipped, reports, snaps, brandRows] = await Promise.all([
     currentDraftView().catch(() => null), firstJobView(f).catch(() => null), followUpsView(f).catch(() => []), skippedFindings().catch(() => []),
-    listProposals(["pending"], 12).catch(() => null), billing(),
     latestReports(COMPANY_SCOPE).catch(() => ({ day: null, week: null })), snapshotsSince(from).catch(() => null),
-    loadHandbookRows().catch(() => null), loadDeptDrafts().catch(() => ({} as Awaited<ReturnType<typeof loadDeptDrafts>>)),
+    loadHandbookRows().catch(() => null),
   ]);
-  const names = await agentNames([...new Set((props ?? []).map((p) => p.from_agent).filter((x): x is string => !!x))]).catch(() => ({} as Record<string, string>));
   const deptName = (id: string | null | undefined) => (id ? org?.departments.find((d) => d.id === id)?.name : null) ?? "Company";
   const agentDept = (aid: string) => (org ? deptOf(org, aid)?.id ?? null : null);
-  const byDept = needsByDept(deptIds, f.approvalOwners.map((o) => o.dept));
-
-  // handbook slice 4: the handbook edits that wait for the owner's Keep (general sections and department pages), one row
-  const hbWaiting = [...(brandRows ? waitingRows(draftsOf(brandRows)).map((w) => w.what.split(":")[0]) : []), ...Object.keys(deptDrafts).map((id) => deptName(id))];
-  const hbLine = handbookNeedLine(hbWaiting.length);
-  // what needs you, in every department: drafts waiting (a row per department), runs that stopped, new agents and goal changes
-  const needRows: CoNeed[] = [
-    ...(hbLine ? [{ kind: "To keep", cls: "yel" as const, dept: "Handbook", title: hbLine, sub: `${hbWaiting.join(", ")}. Agents don’t read a draft until you keep it.`, href: `${HANDBOOK_HREF}#waiting`, btn: "Review" }] : []),
-    ...org?.departments.filter((d) => (byDept.byDept[d.id] ?? 0) > 0).map((d) => {
-      const n = byDept.byDept[d.id];
-      return { kind: "To approve", cls: "yel" as const, dept: d.name, title: `${s(n, "draft")} waiting for your OK.`, sub: `Everything ${d.name}’s agents drafted, in one place.`, href: tabHref(d.id, "approvals"), btn: "Review" };
-    }) ?? [],
-    ...(byDept.none + byDept.gone > 0 ? [{ kind: "To approve", cls: "yel" as const, dept: "Company", title: `${s(byDept.none + byDept.gone, "draft")} waiting for your OK.`, sub: "From agents in no department.", href: companyHref("approvals"), btn: "Review" }] : []),
-    ...recentFailures(f.runs, now).map((r) => ({
-      kind: "Failed run", cls: "red" as const, dept: deptName(agentDept(r.agent_id)), title: `${f.byId[r.agent_id]?.name ?? r.agent_id}’s run on ${when(r.started_at, tz)} stopped.`,
-      sub: firstSentence(r.error ?? r.summary ?? "It failed.", 140), href: `/runs/${r.id}`, btn: "Open run",
-    })),
-    ...(props ?? []).flatMap((p) => {
-      const k = interruptKind({ from: "proposal", kind: p.kind });
-      if (!k) return [];
-      const who = p.from_agent ? names[p.from_agent] ?? p.from_agent : p.source === "claude" ? "Claude" : "you";
-      const more = p.payload.kind === "hire" ? ` ${p.payload.job} · ${monthWords(hireCost(p.payload, bill).byHand)}.` : p.payload.kind === "department" ? ` ${deptLine(p.payload.draft, bill)}.` : p.payload.kind === "goal" ? ` ${goalLine(p.payload, deptName(p.department_id))}.` : "";
-      return [{ kind: INTERRUPT_WORDS[k], cls: NEED_CLS[k], dept: deptName(p.department_id), title: `${p.title}.`, sub: `From ${who}: ${firstSentence(p.why, 160)}${more}`, href: `/proposals/${p.id}`, btn: "Review" }];
-    }),
-  ];
 
   const report = reportView(week ? reports.week : reports.day, {
     week, name: bizName, today, tz, coming: [], company: true,
@@ -253,7 +198,7 @@ async function OverviewPane({ f, chiefId, owner, approver, week, bizName }: P) {
   const skippedDays = rev.slice(-30).filter((r) => r.usd == null).length;
 
   const d: CompanyOverviewData = {
-    needs: needRows, report, tiles,
+    report, tiles,
     rev: flowColumns(rev.map((r) => ({ key: r.key, v: r.usd })), { window: 30, money: true, noun: "revenue", dayWord }),
     revGaps: skippedDays > 0,
     revNote: snaps == null ? "The daily numbers can’t be read right now." : null,
@@ -273,7 +218,16 @@ async function OverviewPane({ f, chiefId, owner, approver, week, bizName }: P) {
   const addTask = <Link href={ADD_TASK} className="dp-newline">{PLUS}<span><b>Add a task.</b> Pick another chore from the task list for an agent to take on.</span></Link>;
   // the Scoreboard (scoreboard slice 2): every agent on duty, its own reads streamed in their own frame
   const board = <Suspense fallback={<ScoreboardSkel />}><CompanyScoreboard f={f} agentDept={(aid) => { const id = agentDept(aid); return id ? deptName(id) : null; }} /></Suspense>;
-  return <CompanyOverview d={d} write={write} before={before} after={addTask} goalTile={goalTile} board={board} />;
+  // the Inbox strip (inbox slice 1): the Inbox's own cards and order, read in its own frame so the rest draws first
+  const inbox = <Suspense fallback={<InboxStripSkel />}><TodayInbox f={f} seen={seen} approver={approver} /></Suspense>;
+  return <CompanyOverview d={d} write={write} before={before} after={addTask} goalTile={goalTile} board={board} inbox={inbox} />;
+}
+
+/** The Inbox strip's read: the same loader as the Inbox, without History. */
+async function TodayInbox({ f, seen, approver }: { f: Floor; seen: Seen; approver: boolean }) {
+  const d = await loadInbox(f, seen, false).catch(() => null);
+  if (!d) return <InboxStripSkel />;
+  return <InboxStrip rows={arrange(d.cards, null, kindLabel)} now={f.now} approver={approver} />;
 }
 
 /** Each goal measured once per request, shared by the Goals tile and the department cards. */
@@ -406,145 +360,3 @@ async function Goals({ f }: P) {
     </div>
   );
 }
-
-/** Every draft in the company waiting on an approver, the same card and tap as the Approvals page and each department. */
-/**
- * Everything waiting on the owner, from every department (slice 10, in place of the Approvals page): an earned-trust
- * offer, drafts (Approve all), the lead's queue, proposals, what goes out on earned trust inside its undo window, what
- * was approved but not applied, then history and trust levels folded away.
- */
-async function Approvals({ f, view, pending }: P) {
-  if (!view) return <div className="dp-scroll"><div className="dp-panel"><span className="dp-note">The approvals tables aren’t there yet. Apply the gateway migration to your Supabase project.</span></div></div>;
-  const all: ApprovalItem[] = [...view.pending, ...view.withLead];
-  const controls = controlsOn();
-  const [rules, trust, blocker, oks, plans, me] = await Promise.all([
-    rulesFor(all),
-    trustView().catch((e): TrustView => ({ offers: [], scheduled: [], lines: [], undoMinutes: 30, problem: e instanceof Error ? e.message : String(e) })),
-    !controls ? Promise.resolve("Real runs are off on this OPERATOR") : writeBlocker(),
-    getChainOks().then((x) => x ?? []),
-    // hand-off plans waiting for Go (docs/handoffs.md): the same card as in the chief of staff's chat
-    waitingAsks().catch(() => []),
-    requireSession(),
-  ]);
-  const chief = (() => { const s = f.chart ? companySeat(f.chart) : null; return (s?.holder === "agent" && s.agentId && f.byId[s.agentId]?.name) || "Avery"; })();
-  const canDecide = atLeast(me.role, "approver");
-  const card = (i: ApprovalItem) => <ApprovalCard key={i.id} i={i} view={view} byId={f.byId} tz={f.tz} rules={rules} look="tab" chatHref={i.department_id ? askHref(i.department_id) : "/"} />;
-  const props = (pending ?? []).filter((p) => p.state === "pending");
-  const decidedProps = (pending ?? []).filter((p) => p.state !== "pending").slice(0, 20);
-  const from = (p: NonNullable<P["pending"]>[number]) => (p.from_agent ? f.byId[p.from_agent]?.name ?? p.from_agent : p.source === "claude" ? "Claude" : "You");
-  const deptName = (id: string | null) => f.chart?.departments.find((d) => d.id === id)?.name ?? null;
-  const nothing = !all.length && !oks.length && !plans.length && !props.length && !trust.offers.length && !trust.scheduled.length && !view.waiting.length;
-  return (
-    <div className="dp-scroll">
-      {blocker && all.length > 0 && <div className="dp-panel co-blocked"><span className="dp-note">Approving records your decision. Nothing is written yet: {blocker}. Approved items stay approved and go out once that’s fixed.</span></div>}
-      {trust.offers.map((o) => (
-        <div key={`${o.agentId}:${o.tool}`} className="dp-panel co-offer">
-          <div className="dp-panel-h"><h3>OPERATOR suggests Allow</h3><span className="sp" /><span className="dp-note">Asked only after 28 of the last 30 went through unedited</span></div>
-          <span className="co-offer-t">{o.text}</span>
-          <span className="dp-note">Caps, refusals and fresh checks still apply to every one. You can switch it back to Ask me any time on Connections.</span>
-          <div className="dp-btns">
-            <ActionButton className="dp-btn go" action={acceptPromotion.bind(null, o.agentId, o.tool)}>Yes, switch to Allow</ActionButton>
-            <ActionButton className="dp-btn" action={declinePromotion.bind(null, o.agentId, o.tool)}>Not yet</ActionButton>
-          </div>
-        </div>
-      ))}
-      <div className="dp-panel">
-        <div className="dp-panel-h">
-          <h3>Waiting for your OK</h3><span className="sp" />
-          {view.pending.length > 1 && (
-            <ActionButton className="dp-btn sm" action={approveAll.bind(null, view.pending.map((i) => i.id))}
-              confirm={{ title: `Approve all ${view.pending.length}?`, body: blocker ? `Your approvals are recorded. Nothing is written until this is fixed: ${blocker}.` : "Each one is checked again right before it is written, exactly as when you approve it alone.", lines: [{ k: "Drafts", v: String(view.pending.length) }], confirmLabel: "Approve all" }}>
-              Approve all {view.pending.length}
-            </ActionButton>
-          )}
-          <span className="dp-note co-full">Every department’s drafts in one list. Each also sits in its department’s chat, and approving in either place is the same tap.</span>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {nothing && <div className="dp-note" style={{ padding: "28px 16px", textAlign: "center", fontSize: 14 }}>Nothing is waiting for your OK.</div>}
-          {!view.pending.length && !oks.length && !plans.length && !nothing && <span className="dp-note">No drafts right now.</span>}
-          {plans.map((a) => <AskCard key={a.id} v={a} who={f.byId[a.agentId]?.name ?? chief} acts={canDecide ? { go: goPlan, skip: skipPlan, stop: stopPlan } : null} canDecide={canDecide} controls={controls} settingsHref={null} />)}
-          {oks.map((c) => <ChainOkCard key={c.id} c={c} tz={f.tz} chainHref={okChainHref(c)} />)}
-          {view.pending.map(card)}
-          {view.withLead.length > 0 && <span className="dp-note">With the lead first ({view.withLead.length}): departments with “Lead checks drafts first” on. The lead adds a note or sends a draft back once; only your tap approves.</span>}
-          {view.withLead.map(card)}
-        </div>
-      </div>
-      {props.length > 0 && (
-        <div className="dp-panel">
-          <div className="dp-panel-h"><h3>Proposals to decide</h3><span className="sp" /><span className="dp-note">Hires, departments, goal changes, tools and retirements. Nothing happens until you say yes.</span></div>
-          <div className="co-rows">
-            {props.map((p) => (
-              <div key={p.id} className="co-row"><span><b>{p.title}</b><br /><small>{KIND_WORDS[p.kind]} · from {from(p)}{deptName(p.department_id) ? ` · ${deptName(p.department_id)}` : ""}</small></span><Link href={`/proposals/${p.id}`} className="dp-btn sm">Open</Link></div>
-            ))}
-          </div>
-        </div>
-      )}
-      {trust.scheduled.length > 0 && (
-        <div className="dp-panel">
-          <div className="dp-panel-h"><h3>Going out on Allow</h3><span className="sp" /><span className="dp-note">Each goes by itself when its {trust.undoMinutes}-minute undo window ends (checked every 15 minutes). Cancel writes nothing.</span></div>
-          <div className="co-rows">
-            {trust.scheduled.map((a) => (
-              <div key={a.id} className="co-row"><span>{a.name} · {a.what}: {a.label}</span><small>after {when(a.executeAfter, f.tz)}</small>
-                <ActionButton className="dp-btn sm" action={cancelAction.bind(null, a.id, "not_now")}>Cancel</ActionButton>
-                <ActionButton className="dp-btn sm" action={cancelAction.bind(null, a.id, "wrong")} title="Cancels it. Nothing is written.">Cancel, it’s wrong</ActionButton>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-      {view.waiting.length > 0 && (
-        <div className="dp-panel">
-          <div className="dp-panel-h"><h3>Approved, not applied yet</h3><span className="sp" />
-            <ActionButton className="dp-btn sm" disabled={!controls} title={!controls ? "Real runs are off on this OPERATOR" : undefined} action={applyWaiting}
-              confirm={{ title: "Apply approved changes?", body: "Each one is checked again first. Each runs as its agent, so it’s skipped while that agent is off duty.", confirmLabel: "Apply now" }}>Apply now</ActionButton>
-          </div>
-          <div className="co-rows">
-            {view.waiting.map((i) => (
-              <div key={i.id} className="co-row"><span>{i.title}{i.action_reason && <small> · {i.action_reason}</small>}</span><Tag s={i.action_status} />
-                {i.action_status === "failed" && <ActionButton className="dp-btn sm" disabled={!controls} action={retryAction.bind(null, i.action_id)}>Retry</ActionButton>}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-      <div className="dp-panel" id="history">
-        <details className="co-hist">
-          <summary>History and levels</summary>
-          <h5>Trust levels</h5>
-          <span className="dp-note">Earned per agent and kind of action: 28 of the last 30 approved unedited, then you confirm.</span>
-          {trust.problem && <span className="dp-note">{trust.problem}</span>}
-          <div className="co-rows">
-            {!trust.lines.length && <span className="dp-note">No kinds of action yet.</span>}
-            {trust.lines.map((l) => (
-              <div key={`${l.agentId}:${l.tool}`} className="co-row"><span><b>{l.name} · {l.what}</b> <small>· {l.levelWords}</small><br /><small>{l.words}{l.reason && l.level === "draft" && l.changedAt ? ` Last change: ${l.reason}` : ""}</small></span>
-                {l.level !== "draft" && <ActionButton className="dp-btn sm" action={trustToDraft.bind(null, l.agentId, l.tool)}>Back to Ask me</ActionButton>}
-              </div>
-            ))}
-          </div>
-          <h5>Decided</h5>
-          <div className="co-rows">
-            {!view.decided.length && <span className="dp-note">Nothing decided yet.</span>}
-            {view.decided.map((i) => (
-              <div key={i.id} className="co-row"><span>{i.title}{i.action_reason && <small> · {i.action_reason}</small>}</span><small>{i.decided_at ? when(i.decided_at, f.tz) : ""}</small><Tag s={i.status === "expired" ? "expired" : i.action_status} /></div>
-            ))}
-            {decidedProps.map((p) => (
-              <Link key={p.id} href={`/proposals/${p.id}`} className="co-row"><span>{p.title}<small> · {KIND_WORDS[p.kind]}</small></span><small>{when(p.created_at, f.tz)}</small><Tag s={p.state} /></Link>
-            ))}
-          </div>
-          <h5>Gateway log</h5>
-          <span className="dp-note">Every write an agent asked for, allowed or refused.</span>
-          <div className="co-rows">
-            {!view.log.length && <span className="dp-note">No actions yet.</span>}
-            {view.log.map((g) => (
-              <div key={g.id} className="co-row"><span><b>{f.byId[g.agent_id]?.name ?? g.agent_id}</b> · <code>{g.tool}</code> · {g.action_type}{g.reason && <small> · {g.reason}</small>}</span><small>{when(g.created_at, f.tz)}</small><Tag s={g.status} />
-                {g.exec_run_id && <Link href={`/runs/${g.exec_run_id}`} className="dp-note">run</Link>}
-              </div>
-            ))}
-          </div>
-          <Link href="/connections/find#requests" className="dp-note co-link">Tools your heads asked for, and how many times, are on Find a tool ›</Link>
-        </details>
-      </div>
-    </div>
-  );
-}
-

@@ -272,7 +272,7 @@ Tests: `npm run check:proposals` (a change carries only what changes; no action,
 budget inside code's limits; goal pause, turn back on and done carry no fields), `npm run check:dept` (Now →
 New lines, card stages, a replaced card leaves the chat, Approve is the owner's and goes through the
 proposal's own path, a change saves a draft and never goes live by itself, only the head's own department,
-the deleted files and links are gone, the sheet's More detail fields), `npm run check:interrupts` and
+the deleted files and links are gone, the sheet's More detail fields), `npm run check:inbox` and
 `npm run check:audit`.
 
 ## Slice 7: department settings on its page
@@ -308,14 +308,14 @@ confirm, emails stay under the company cap, the sheet never writes the database,
 - **Departments.** One card per department: head, agents on duty, what needs you (`needsByDept`), goals
   (`goalsWord`, counted in code), AI spend against the budget, the head's latest line. Each opens the page.
 - **Goals.** Every goal by department, the same `GoalTiles` as a department's Goals tab.
-- **Approvals.** Every waiting draft as the same `ApprovalCard`, plus the proposals that interrupt.
-- **Counts.** The header's "need you" is `interruptCount`, the same as the menu's Approvals and the bell.
+- **Approvals.** Moved to the Inbox in inbox slice 1 (`docs/inbox.md`); `?tab=approvals` redirects there.
+- **Counts.** The header's "wait for you" is the Inbox's red count (`redOfFloor`), the same as the menu and the bell.
 - **Deletes.** The Desk page and the floating Avery panel (`dashboard/components/avery.tsx`, its CSS and the
   panel width code in `dashboard/chat-ui.ts`). Words that pointed at the Desk now say the Company page.
 
 Tests: `npm run check:dept` (the tabs and addresses, Avery's chat through `sendToAvery` and its checks, her
 runs in the chat, the shared counts, cards and tiles, setup still first, no Desk or floating panel left),
-`check:chat-ui`, `check:interrupts`, `check:speed` (the tabs and the day line stream behind Suspense).
+`check:chat-ui`, `check:inbox`, `check:speed` (the tabs and the day line stream behind Suspense).
 
 ## Slice 9: a calmer top bar
 
@@ -327,8 +327,7 @@ The first slice of the app audit (mockup v17). The top bar is the brand, then th
   newest first, with its department's colour and how long it has run, opening that department's chat (where
   the run posts its checklist), or the agent's sheet when it has no department. On phones it is a round dot
   with the count.
-- **Bell.** A drop-down of what needs you (`bellRows`): the kinds that interrupt first and marked red, then the
-  rest, at most 6 and "and N more", never "connect a tool" (card 189), and a link to Company > Approvals.
+- **Bell.** A link to the Inbox since inbox slice 1, with the Inbox's red count as its pip (`docs/inbox.md`).
 - **Your initial.** Your email and role, Light or Dark, Settings, Sign out.
 - **Agents in no department.** The chief of staff and any agent without a department are listed under Not in
   a department on Company > Departments, and open their sheet there (`agentHref`).
@@ -339,12 +338,12 @@ The menu items come next, each its own slice: Approvals into Company (10), Crew 
 
 Tests: `npm run check:header` (the pill's words, which runs it lists and where each opens, the bell's order and
 cap, the three drop-downs and nothing they replaced), `check:dept`, `check:sidebar`, `check:signout`,
-`check:interrupts`, `check:speed`.
+`check:inbox`, `check:speed`.
 
 ## Slice 10: Approvals on the Company page
 
 Mockup v18. Approvals leaves the menu; Company carries its red count, and `/approvals` and `/proposals` only send old
-links to Company > Approvals. The tab, top to bottom:
+links to Company > Approvals (since inbox slice 1, all of this is in the Inbox, `docs/inbox.md`). The tab, top to bottom:
 
 - **Earned trust.** A card for each offer (28 of the last 30 unedited): Yes, promote / Not yet, the same actions as before.
 - **Waiting for your OK.** Every department's drafts as `ApprovalCard`, with Approve all; then the lead's queue.

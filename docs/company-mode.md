@@ -181,7 +181,7 @@ the tools and the measures share one copy), `integrations/shopify/orders.ts` `or
 
 - Hires, new departments and goal changes show on the Desk in **Needs you**; tool grants, new tools
   and retirements wait under Avery's summary (card 158, "What interrupts you" below). Both open
-  **Proposals** (now on Company > Approvals, under Proposals to decide).
+  **Proposals** (now in the Inbox).
 - **Proposals** (`/proposals`): Waiting on you, a link to the tools asked for on **Find a tool**,
   and Decided lately with what each yes or no did. (The Build list and Mark built were replaced by
   Find a tool in custom servers slice 3, `docs/custom-servers.md`.)
@@ -464,14 +464,12 @@ filed, on its page, and again at the owner's yes, which goes through `createGoal
 `setGoalState`. The owner still edits goals by hand on Goals. An agent's own working targets are not
 goals: they go in its summary. `goal_progress` lists the measure keys a proposal may use.
 
-**How it holds.** `interruptKind` in `dashboard/needs-rules.ts` (pure) is the only place that puts
-something in Needs you: every item in `needs()` says where it came from, and anything it doesn't name
-waits for the summary. Safety rules don't change: a first email to a new person stays Draft forever,
-money stays inside the caps, and only an approver's tap counts.
+**Since inbox slice 1** (`docs/inbox.md`) the four-kind filter is gone: every card that waits on a person is in
+the Inbox, and the red count is everything to Approve or Answer. Safety rules don't change: a first email to a new
+person stays Draft forever, money stays inside the caps, and only an approver's tap counts.
 
-**Code.** `dashboard/needs-rules.ts`, `dashboard/needs.ts` (`split`, `interruptCount`), the Desk
-(`app/(room)/page.tsx`), the goal kind in `core/proposal-rules.ts` and `core/proposals.ts`, migration
-`20261222090000_goal_proposals.sql`. **Checks:** `npm run check:interrupts`.
+**Code.** The goal kind in `core/proposal-rules.ts` and `core/proposals.ts`, migration
+`20261222090000_goal_proposals.sql`.
 
 ## Slice 6: MCP connections, Klaviyo first
 

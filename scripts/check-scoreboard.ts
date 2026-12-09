@@ -311,7 +311,7 @@ assert.match(home, /f\.crew\.filter\(\(a\) => f\.agents\[a\.id\]\?\.enabled\)/);
 assert.match(deptPage, /<ScoreboardCard rows=\{sortRows\(rows\)\} empty=/, "a department: all of its agents, each with its stage chip (hire, train and retire slice 3)");
 assert.match(card, /r\.chip && <span className=\{`lf-chip \$\{r\.chip\.tone\}`\}>/, "the stage chip replaced the off-duty chip");
 const co2 = read("dashboard/components/companyOverview.tsx");
-assert.ok(co2.indexOf("co-ov-needs") < co2.indexOf("{board}") && co2.indexOf("{board}") < co2.indexOf("ov-top"), "the card sits right under What needs you, before the report");
+assert.ok(co2.indexOf("{inbox}") > 0 && co2.indexOf("{inbox}") < co2.indexOf("{board}") && co2.indexOf("{board}") < co2.indexOf("ov-top"), "the card sits right under the Inbox strip (inbox slice 1), before the report");
 assert.ok(!/Runs per day by department|co-ov-depts|CoDept|CoStack/.test(co2 + home), "runs per day by department and the department cards are gone");
 assert.ok(!/SpendChart|spendRows|OvSpend/.test(read("dashboard/components/overview.tsx") + deptPage + read("dashboard/components/widgetGrid.tsx") + read("dashboard/overview-rules.ts")), "AI spend by agent is gone");
 assert.ok(!/\.co-ov-dcard|\.co-stack|\.ov-spend|\.ov-track/.test(read("app/globals.css")), "its styles went with it");

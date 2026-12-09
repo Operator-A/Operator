@@ -1,6 +1,5 @@
 // The top bar (docs/department-pages.md, slice 9): one working pill in place of an icon per agent, the
-// bell's drop-down of what needs you, and your initial's menu. Which runs are live, where each opens,
-// and what the bell lists. Pure: no database, no network, so `npm run check:header` can test it.
+// bell (a link to the Inbox since inbox slice 1), and your initial's menu. Which runs are live and where each opens. Pure: no database, no network, so `npm run check:header` can test it.
 import { QUICK_LIVE_MS, isLiveRun } from "../core/long-run-rules";
 import { seatOf, type Org } from "@/core/org-rules";
 import { deptHue, tabHref } from "./dept-rules";
@@ -39,20 +38,3 @@ export function liveRows(runs: readonly LiveRunIn[], byId: Record<string, { name
 
 /** "just now", "3 min", "1 hr". */
 export const minsWord = (m: number) => (m < 1 ? "just now" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr`);
-
-/** A thing that wants the owner, as the bell needs it (the full Need has more). */
-export interface NeedIn { title: string; sub: string; href: string; interrupt: string | null; source: { from: string } }
-export interface BellRow { title: string; sub: string; href: string; red: boolean }
-
-/** How many rows the bell shows before "and N more". */
-export const BELL_MAX = 6;
-
-/**
- * The bell's list: everything that may put a red mark on the frame (not "connect a tool", which is setup,
- * card 189), the kinds that interrupt first and marked red, at most BELL_MAX, and how many more wait.
- */
-export function bellRows(list: readonly NeedIn[]): { rows: BellRow[]; more: number } {
-  const all = list.filter((x) => x.source.from !== "connection");
-  const sorted = [...all.filter((x) => x.interrupt), ...all.filter((x) => !x.interrupt)];
-  return { rows: sorted.slice(0, BELL_MAX).map((x) => ({ title: x.title, sub: x.sub, href: x.href, red: !!x.interrupt })), more: Math.max(0, sorted.length - BELL_MAX) };
-}

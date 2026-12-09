@@ -1,0 +1,156 @@
+// The Inbox (docs/inbox.md, inbox slice 1): which approvals fold into "Approve all like this" and which never do, the
+// order, the counts and the red number, expiry words, the address, Approve all's checks, and the wiring: the menu, the
+// bell and Today read one red count, Company > Approvals and the four-kind filter are gone, every decision is the
+// source's own action, and nothing outward happens outside the gateway.
+// Run: npm run check:inbox
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import {
+  INBOX_HREF, INBOX_HISTORY_HREF, MAX_FOLD, NEVER_FOLD, PLAN_WAIT_MS, approvalExpiry, arrange, canFold, cleanParam, counts, filterRows, headline, inWords, inboxHref,
+  inboxShow, likeIds, pickRow, planExpiry, plural, quickOf, redOf, redOfFloor, strip, whenLine, type InboxCard,
+} from "../dashboard/inbox-rules";
+import { CAMPAIGN_DRAFT, DRAFT_EMAIL, SEND_EMAIL, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, TOOLS } from "../core/gateway/policy";
+
+const now = Date.parse("2026-12-09T18:00:00Z");
+const ago = (h: number) => new Date(now - h * 36e5).toISOString();
+let n = 0;
+const ap = (agent: string, tool: string, h = 1, more: Partial<InboxCard> = {}): InboxCard => {
+  const id = `a${++n}`;
+  return { id: `ap_${id}`, kind: "approve", source: "approval", ref: id, agentId: agent, who: agent, deptId: "mkt", dept: "Marketing", title: `${tool} ${n}`, createdAt: ago(h), expiresAt: approvalExpiry(ago(h), 72), tool, ...more };
+};
+const fyi = (title: string, more: Partial<InboxCard> = {}): InboxCard => ({ id: `fy_${title}`, kind: "fyi", source: "fyi", ref: title, agentId: null, who: "OPERATOR", deptId: null, dept: "Company", title, createdAt: ago(0), expiresAt: null, href: "/runs/x", line: "It failed.", ...more });
+
+// ---- what never folds: read from the gateway's own list, so a new kind like these can't slip into a group
+for (const t of [DRAFT_EMAIL, SEND_EMAIL, SHOPIFY_STOCK, SHOPIFY_SHIP, SHOPIFY_DISCOUNT, SHOPIFY_REFUND]) assert.ok(NEVER_FOLD.has(t) && !canFold(t), `${t} never folds (decided 2026-12-09)`);
+for (const [t, d] of Object.entries(TOOLS)) assert.equal(canFold(t), d.suggestsAllow, `${t}: folds exactly when OPERATOR may suggest Allow for it`);
+assert.ok(canFold(CAMPAIGN_DRAFT) && canFold(SHOPIFY_TAGS));
+assert.ok(!canFold("made.up_tool") && !canFold(undefined), "an unknown tool never folds");
+
+// ---- folding: same agent, same kind of action, two or more
+const c1 = ap("nova", CAMPAIGN_DRAFT, 50), c2 = ap("nova", CAMPAIGN_DRAFT, 10), c3 = ap("nova", CAMPAIGN_DRAFT, 2);
+const kit = ap("kit", SEND_EMAIL, 30), kit2 = ap("kit", SEND_EMAIL, 20);
+const refund = ap("bram", SHOPIFY_REFUND, 5);
+const lone = ap("bram", SHOPIFY_TAGS, 3);
+const other = ap("wren", CAMPAIGN_DRAFT, 4);
+const f1 = fyi("run failed");
+const cards = [f1, c1, kit, c2, refund, lone, c3, kit2, other];
+const label = (t: string) => ({ [CAMPAIGN_DRAFT]: "Klaviyo campaign draft", [SHOPIFY_TAGS]: "Shopify tags" } as Record<string, string>)[t] ?? t;
+const rows = arrange(cards, null, label);
+const g = rows.find((r) => r.members);
+assert.ok(g, "Nova's three campaign drafts fold into one row");
+assert.equal(g!.id, `g_nova~${CAMPAIGN_DRAFT}`);
+assert.equal(g!.members!.length, 3);
+assert.equal(g!.card.title, "3 Klaviyo campaign drafts");
+assert.equal(rows.filter((r) => r.members).length, 1, "two first emails don't fold, one tag card alone doesn't, another agent's draft doesn't join Nova's");
+assert.ok(rows.some((r) => r.id === kit.id) && rows.some((r) => r.id === kit2.id), "first emails each keep their own row");
+assert.ok(rows.some((r) => r.id === other.id) && rows.some((r) => r.id === lone.id));
+assert.equal(rows.length, cards.length - 2, "three cards became one row");
+// order: Approve before FYI; inside, the soonest to expire first
+assert.equal(rows.at(-1)!.id, f1.id, "an FYI sits under everything that waits");
+assert.equal(rows[0].id, g!.id, "the group holds Nova's oldest draft, the soonest to expire");
+assert.equal(g!.members![0].id, c1.id, "inside the group, the soonest first");
+assert.equal(g!.card.expiresAt, c1.expiresAt);
+// Open one by one: opening a member unfolds its group
+const unfolded = arrange(cards, c2.id, label);
+assert.ok(!unfolded.some((r) => r.members), "opening one of the group shows each on its own row");
+assert.equal(pickRow(unfolded, c2.id)?.id, c2.id);
+assert.equal(pickRow(rows, g!.id)?.id, g!.id);
+assert.equal(pickRow(rows, c2.id)?.id, g!.id, "a member id still finds its group when it isn't unfolded");
+assert.equal(pickRow(rows, "nope")?.id, rows[0].id, "an unknown card opens the first");
+assert.equal(pickRow([], null), null);
+// a group never holds more than one tap's worth
+const many = arrange(Array.from({ length: MAX_FOLD + 5 }, (_, i) => ap("nova", CAMPAIGN_DRAFT, i + 1)), null, label);
+assert.equal(many.find((r) => r.members)!.members!.length, MAX_FOLD, "at most MAX_FOLD in one group");
+assert.equal(plural("Shopify tags"), "Shopify tags"); assert.equal(plural("QuickBooks category"), "QuickBooks categories"); assert.equal(plural("Calendar hold"), "Calendar holds");
+
+// ---- counts and the red number: everything to Approve or Answer; a group counts each card
+const c = counts(rows);
+assert.deepEqual([c.approve, c.answer, c.fyi, c.all, c.red], [8, 0, 1, 9, 8]);
+assert.equal(redOf({ approvals: 3, chainOks: 1, proposals: 2, plans: 1 }), 7);
+assert.equal(redOf({ approvals: 0, chainOks: 0, proposals: 0, plans: 0, questions: 2 }), 2, "slice 2's questions count too");
+assert.equal(redOfFloor({ approvalTools: ["a", "b"], chainOks: 1, proposalKinds: ["hire"], plansWaiting: 1 }), 5);
+
+// ---- chips and the department picker
+assert.equal(inboxShow("fyi"), "fyi"); assert.equal(inboxShow("approvals"), "all"); assert.equal(inboxShow(undefined), "all");
+assert.deepEqual(filterRows(rows, "fyi", null).map((r) => r.id), [f1.id]);
+assert.equal(filterRows(rows, "approve", null).length, rows.length - 1);
+assert.equal(filterRows(rows, "all", "mkt").length, rows.length - 1, "the FYI has no department");
+assert.deepEqual(filterRows(rows, "all", "none").map((r) => r.id), [f1.id], "none picks cards in no department");
+assert.equal(filterRows(rows, "answer", null).length, 0);
+
+// ---- expiry: approvals after approval_expiry_hours (start 72), plans after a day, words worked out in code
+assert.equal(approvalExpiry(ago(0), 72), now + 72 * 36e5);
+assert.equal(approvalExpiry(ago(0), 0), now + 36e5, "an expiry of zero hours still shows an hour");
+assert.equal(planExpiry(ago(0)), now + PLAN_WAIT_MS);
+assert.equal(inWords(now + 30e3, now), "any minute");
+assert.equal(inWords(now + 20 * 6e4, now), "in 20 min");
+assert.equal(inWords(now + 5 * 36e5, now), "in 5 h");
+assert.equal(inWords(now + 47 * 36e5, now), "in 47 h");
+assert.equal(inWords(now + 50 * 36e5, now), "in 2 days");
+assert.equal(whenLine(c3, now), "Expires in 2 days");
+assert.equal(whenLine(g!.card, now, true), "Oldest expires in 22 h");
+assert.equal(whenLine(f1, now), "It failed.");
+assert.equal(whenLine({ ...c3, source: "plan" }, now), "Stops by itself in 2 days");
+assert.equal(headline(rows, now), "8 wait for you · the soonest expires in 22 h");
+assert.equal(headline([], now), "Nothing waits for you");
+assert.equal(headline(arrange([f1]), now), "Nothing waits for you · 1 to look at");
+assert.equal(headline(arrange([lone]), now), "1 waits for you · the soonest expires in 2 days");
+
+// ---- Today's strip and its quick buttons
+const st = strip(rows);
+assert.equal(st.rows.length, 3); assert.equal(st.total, 9);
+assert.equal(quickOf(g!), "open", "a group needs its confirm, so Today only opens it");
+assert.equal(quickOf({ id: lone.id, card: lone, members: null }), "approve");
+assert.equal(quickOf({ id: "pl_1", card: { ...lone, source: "plan" }, members: null }), "go");
+assert.equal(quickOf({ id: f1.id, card: f1, members: null }), "open");
+
+// ---- the address
+assert.equal(INBOX_HREF, "/inbox"); assert.equal(INBOX_HISTORY_HREF, "/inbox#history");
+assert.equal(inboxHref(), "/inbox");
+assert.equal(inboxHref({ open: "ap_x", show: "approve", dept: "mkt" }), "/inbox?show=approve&dept=mkt&open=ap_x");
+assert.equal(inboxHref({ show: "all" }), "/inbox");
+assert.equal(cleanParam("g_nova~klaviyo.create_campaign_draft"), "g_nova~klaviyo.create_campaign_draft");
+assert.equal(cleanParam("<script>"), null); assert.equal(cleanParam(["a"]), null); assert.equal(cleanParam("x".repeat(200)), null);
+
+// ---- Approve all like this: read again on the server, refused unless still alike and pending
+const row = (id: string, agent = "nova", tool: string = CAMPAIGN_DRAFT, status = "pending") => ({ id, agent_id: agent, tool, status });
+assert.deepEqual(likeIds(["1", "2"], [row("1"), row("2")]), { ids: ["1", "2"] });
+assert.ok("problem" in likeIds(["1"], [row("1")]), "one card isn't a group");
+assert.ok("problem" in likeIds(["1", "1"], [row("1")]), "the same card twice is still one");
+assert.ok("problem" in likeIds(["1", "2"], [row("1"), row("2", "nova", CAMPAIGN_DRAFT, "approved")]), "a card decided since is refused");
+assert.ok("problem" in likeIds(["1", "2"], [row("1")]), "a card that's gone is refused");
+assert.ok("problem" in likeIds(["1", "2"], [row("1"), row("2", "kit")]), "two agents are not alike");
+assert.ok("problem" in likeIds(["1", "2"], [row("1"), row("2", "nova", SHOPIFY_TAGS)]), "two kinds of action are not alike");
+assert.ok("problem" in likeIds(["1", "2"], [row("1", "kit", SEND_EMAIL), row("2", "kit", SEND_EMAIL)]), "first emails never go in one tap");
+assert.ok("problem" in likeIds(["1", "2"], [row("1", "bram", SHOPIFY_REFUND), row("2", "bram", SHOPIFY_REFUND)]), "refunds never go in one tap");
+assert.ok("problem" in likeIds(Array.from({ length: MAX_FOLD + 1 }, (_, i) => String(i)), Array.from({ length: MAX_FOLD + 1 }, (_, i) => row(String(i)))), "at most MAX_FOLD at once");
+
+// ---- wiring
+const read = (p: string) => readFileSync(p, "utf8");
+const actions = read("dashboard/actions.ts");
+const like = actions.slice(actions.indexOf("export async function approveLike"), actions.indexOf("/** Applies everything approved that is still waiting"));
+assert.ok(/asRole\("approver"\)/.test(like) && /likeIds\(ids, rows\)/.test(like) && /decide\(id, "approve", me\.email\)/.test(like) && /audit\(me, "approve_like"/.test(like),
+  "approveLike checks the role, reads the cards again, decides each one as approving alone does, and is audited");
+assert.ok(!/export async function approveAll\b/.test(actions), "Approve all of every draft is gone: only alike cards go in one tap");
+assert.ok(!/callWriteTool|applySend/.test(like), "Approve all writes nothing itself: the gateway applies each card");
+const view = read("dashboard/components/inbox.tsx"), loader = read("dashboard/inbox.ts"), stripSrc = read("dashboard/components/inboxStrip.tsx");
+for (const bit of ["approve.bind(null, i.id)", "reject.bind(null, i.id)", "approveLike.bind", "<AskCard", "<ChainOkCard", "/proposals/${p.id}", "acceptPromotion.bind", "cancelAction.bind", "retryAction.bind", 'id="history"'])
+  assert.ok(view.includes(bit), `the Inbox decides through the source's own action: ${bit}`);
+assert.ok(!/\bdb\(\)|callWriteTool|core\/gateway"/.test(view + stripSrc), "the Inbox only draws; reads are in dashboard/inbox.ts");
+assert.ok(/Promise\.all\(\[/.test(loader) && !/for \(const [^)]+\) \{[^}]*await /.test(loader), "the Inbox reads every source in one parallel round, no read per card");
+assert.ok(/kind: "fyi", source: "approval"/.test(loader), "drafts still with their lead are FYIs, so they aren't in the red count");
+assert.ok(/alerting\(needs\(/.test(loader), "what was in Needs you and the bell are FYIs (never connect a tool, which is setup)");
+const layout = read("app/(room)/layout.tsx"), home = read("app/(room)/page.tsx"), ask = read("app/(room)/ask/page.tsx");
+assert.ok(/const waiting = redOfFloor\(floor\);/.test(layout) && /label: "Inbox", count: waiting/.test(layout) && /<Link href=\{INBOX_HREF\} className="round hp-bell"/.test(layout), "the menu's Inbox and the bell show one red count, from the floor");
+assert.ok(/label: "Today"/.test(layout) && !/label: "Company"/.test(layout), "Company is called Today (decided 2026-12-09)");
+assert.ok(/const waiting = redOfFloor\(f\);/.test(home) && /const waiting = redOfFloor\(f\);/.test(ask), "Today and the chief of staff's page count the same");
+assert.ok(/<h1>Today<\/h1>/.test(home) && /<InboxStrip /.test(home) && /redirect\(INBOX_HREF\)/.test(home), "Today has the Inbox strip, and an old Approvals link opens the Inbox");
+assert.ok(!existsSync("dashboard/needs-rules.ts") && !existsSync("scripts/check-interrupts.ts"), "the four-kind filter and its check are gone");
+const pkg = read("package.json");
+assert.ok(/"check:inbox"/.test(pkg) && !/"check:interrupts"/.test(pkg));
+for (const f of ["dashboard/needs.ts", "dashboard/header-rules.ts", "app/(room)/layout.tsx", "app/(room)/page.tsx", "core/operator-mcp.ts", "core/brief/email.ts", "core/status-rules.ts", "dashboard/components/setupCheck.tsx", "app/(room)/proposals/[id]/page.tsx"])
+  assert.ok(!/\?tab=approvals|companyHref\("approvals"\)|interruptKind|interruptCount|bellRows/.test(read(f)), `${f}: nothing points at Company › Approvals or the four kinds`);
+assert.ok(existsSync("app/(room)/inbox/page.tsx") && existsSync("app/(room)/inbox/loading.tsx"), "the Inbox has its page and its loading frame");
+assert.ok(/^\.ibx \{/m.test(read("app/globals.css")) && /\.ibx\[data-picked="1"\] \.ibx-list/.test(read("app/globals.css")), "styled, and on a phone the list and the open card are each a page");
+
+console.log("check:inbox ok");

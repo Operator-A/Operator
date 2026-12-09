@@ -8,6 +8,7 @@ import { controlsOn } from "@/dashboard/session";
 import { atLeast } from "@/core/roles";
 import { deptHue, exportHref as exportPageHref, tabHref } from "@/dashboard/dept-rules";
 import { companyHref } from "@/dashboard/company-rules";
+import { INBOX_HREF } from "@/dashboard/inbox-rules";
 import { readFill } from "@/dashboard/handoff-rules";
 import { readPart, readTab } from "@/dashboard/agent-page-rules";
 import { AgentPage } from "@/dashboard/components/agentPage";
@@ -23,13 +24,13 @@ export default async function Agent({ params, searchParams }: { params: Promise<
   const [d, me, tz] = await Promise.all([agentPage(id), requireSession(), getTz()]);
   if (!d) notFound();
   // where it sits: its department and that department's Agents tab, else Company's Departments
-  const home = d.deptId && d.deptName ? { label: d.deptName, href: tabHref(d.deptId, "overview") } : { label: "Company", href: companyHref("departments") };
+  const home = d.deptId && d.deptName ? { label: d.deptName, href: tabHref(d.deptId, "overview") } : { label: "Today", href: companyHref("departments") };
   const agents = d.deptId ? { label: "Agents", href: tabHref(d.deptId, "agents") } : null;
   // Export as a pack on its own page (pages instead of drawers slice 4): the owner, from an agent in a department
   const exportHref = me.role === "owner" && d.deptId && d.spec ? exportPageHref(d.deptId, id) : null;
   return (
     <AgentPage key={id} d={d} tz={tz} now={d.now} controls={controlsOn()} part={readPart(sp.change)} fill={readFill(sp.at, sp.days)} tab={readTab(sp.tab)} exportHref={exportHref}
-      crumbs={agents ? [home, agents] : [home]} back={agents ?? home} reviewHref={d.deptId ? tabHref(d.deptId, "approvals") : companyHref("approvals")}
+      crumbs={agents ? [home, agents] : [home]} back={agents ?? home} reviewHref={d.deptId ? tabHref(d.deptId, "approvals") : INBOX_HREF}
       hue={d.deptIndex != null && d.deptIndex >= 0 ? deptHue(d.deptIndex) : "var(--acc)"}
       act={{
         duty: setEnabled.bind(null, id), run: realRun.bind(null, id), time: setAgentTime.bind(null, id), budget: setBuiltBudget.bind(null, id),

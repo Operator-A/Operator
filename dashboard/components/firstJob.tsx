@@ -9,7 +9,7 @@ import { usd } from "@/core/cost-rules";
 import { hm } from "@/dashboard/format";
 import { zoneLabel } from "@/core/time";
 import { firstSentence } from "@/dashboard/desk";
-import { companyHref } from "@/dashboard/company-rules";
+import { INBOX_HREF } from "@/dashboard/inbox-rules";
 import { TILE_BY_ID } from "@/core/tools-step-rules";
 import type { FirstJobView, FirstRunView } from "@/dashboard/firstJob";
 import { packsHref } from "@/core/pack-market-view";
@@ -83,7 +83,7 @@ export function FirstJobCard({ v, owner, look = "card" }: { v: FirstJobView; own
       ) : null}
       <div className="row wrap" style={{ gap: 10 }}>
         {r && <Link href={`/runs/${r.id}`} className="btn outline sm">{going ? "Watch the run" : "See the run"}</Link>}
-        {!going && !!v.approvalsPending && <Link href={companyHref("approvals")} className="btn dark sm">Review approvals</Link>}
+        {!going && !!v.approvalsPending && <Link href={INBOX_HREF} className="btn dark sm">Open the Inbox</Link>}
       </div>
       <Others rows={v.rows.filter((x) => x.agentId !== v.agentId)} />
     </section>
