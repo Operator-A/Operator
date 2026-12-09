@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { companyTiles, goalsTile, lastDays, revenueDays, type Snap } from "../dashboard/company-overview-rules";
-import { barPct, chainLast, dayKey, draftOutcomes, isWork, lastWeek, money, recentFailures, runsPerDay, type OvRun } from "../dashboard/overview-rules";
+import { chainLast, dayKey, draftOutcomes, isWork, lastWeek, money, recentFailures, runsPerDay, type OvRun } from "../dashboard/overview-rules";
 
 const now = Date.parse("2026-11-26T18:00:00Z"); // 10 AM in Los Angeles, Thursday
 const tz = "America/Los_Angeles";
@@ -31,12 +31,6 @@ const dst = runsPerDay([], Date.parse("2026-11-08T18:00:00Z"), tz, 14);
 assert.equal(new Set(dst.map((b) => b.key)).size, 14);
 assert.deepEqual([dst[0].key, dst[13].key], ["2026-10-26", "2026-11-08"]);
 assert.ok(!isWork({ trigger: "preview", status: "ok" }) && isWork({ trigger: "chain", status: "failed" }));
-
-// bars: a day with one run always shows; empty days are flat
-assert.equal(barPct(0, 5), 0);
-assert.equal(barPct(1, 100), 4);
-assert.equal(barPct(3, 3), 100);
-assert.equal(barPct(2, 0), 0);
 
 // the last 7 days: work counted, every run's cost (chat too) added up in code
 const w = lastWeek([...runs, run(30, { trigger: "chat", cost_usd: 0.1 }), run(24 * 8, { cost_usd: 5 })], now);

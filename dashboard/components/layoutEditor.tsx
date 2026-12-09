@@ -9,7 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState, useTransition } from "react";
 import { DEFAULT_LAYOUT, SETTINGS, add, blockWords, catalog, flatten, fresh, hasSettings, keyWords, move, remove, replace, resize } from "@/core/layout-edit-rules";
-import { MAX_WIDGETS, SERIES_LABEL, SNAPSHOT_MEASURES, WIDGET_LABEL, monthTile, runMetric, seriesBars, spanOf, type MetricUnit, type SeriesField, type SnapRow, type Widget, type WidgetKind } from "@/core/widget-rules";
+import { MAX_WIDGETS, SERIES_LABEL, SNAPSHOT_MEASURES, WIDGET_LABEL, monthTile, runMetric, seriesBars, seriesView, spanOf, type MetricUnit, type SeriesField, type SnapRow, type Widget, type WidgetKind } from "@/core/widget-rules";
 import { MeasureTileView, RunMetricView, SeriesChartView } from "@/dashboard/components/widgetViews";
 
 export interface EditAgent { id: string; name: string; keys: string[]; runs: { metrics: unknown }[] }
@@ -169,7 +169,7 @@ function Settings({ start, agents, snaps, today, agentsHref, cancel, done }: { s
           <div className="le-fld"><span className="lbl">How far back</span>
             <span className="le-wd" role="group" aria-label="How far back">{SETTINGS.days.map((d) => <button key={d} type="button" aria-pressed={(x.days ?? 30) === d} onClick={() => set({ days: d })}>{d} days</button>)}</span></div>
           <div className="le-h6">Preview</div>
-          <SeriesChartView title={SERIES_LABEL[x.field ?? "revenue"]} days={x.days ?? 30} {...seriesBars(snaps, x.field ?? "revenue", x.days ?? 30, today)} money={x.field !== "orders"} />
+          <SeriesChartView title={SERIES_LABEL[x.field ?? "revenue"]} days={x.days ?? 30} s={seriesView(seriesBars(snaps, x.field ?? "revenue", (x.days ?? 30) * 2, today).bars, x.field ?? "revenue", x.days ?? 30, today)} />
         </>
       )}
       {x.w === "run_metric" && (

@@ -7,11 +7,12 @@ import type { ScoreboardData } from "@/dashboard/agentPage";
 import { type Better, type Choice, type ScoreInput } from "@/core/scoreboard-rules";
 import { GAP_DAYS } from "@/core/chart-rules";
 import { TRUST_WORDS } from "@/dashboard/agent-page-rules";
-import { ColumnChart, LineChart, SplitBar, linePoints } from "@/dashboard/components/charts";
+import { ColumnChart, LineChart, SplitBar, colPoints, linePoints } from "@/dashboard/components/charts";
 import { ChartHover } from "@/dashboard/components/chartHover";
 
 /** The number chart's height: the plot and its date row. */
 const CHART_H = 236;
+const COST_H = 132;
 
 type Result = { ok: boolean; text: string };
 const LIGHT_CLASS = { green: "g", amber: "a", red: "r" } as const;
@@ -154,13 +155,14 @@ export function AgentScoreboard({ s, name, onSeeRuns, act, busy, run }: {
       <div className="asb-three">
         <section id="asb-cost" className="asb-card" aria-label="Cost">
           <span className="asb-h"><b>Cost</b><span>this month</span></span>
-          {s.cost.claude ? (
+          {s.cost.claude || !s.cost.chart ? (
             <p className="asb-quiet">{s.cost.line}</p>
           ) : (
             <>
-              <ColumnChart className="asb-bars" height={64} padding={0.2} radius={3} round="all" base={false} label={`Cost per day this month. ${s.cost.line}`}
-                cols={s.cost.bars.map((c, i) => ({ key: String(i + 1), ...(c == null ? { kind: "blank" as const } : c ? { segs: [{ value: c, cls: "ok" }] } : { kind: "track" as const }) }))} />
-              <span className="asb-big"><b>{s.cost.value}</b> <span>{s.cost.whole}</span></span>
+              <span className="asb-big"><b>{s.cost.chart.head.big}</b> <span>{s.cost.chart.head.sub}</span></span>
+              {s.cost.chart.head.extra && <span className="s">{s.cost.chart.head.extra}</span>}
+              <ColumnChart className="asb-cost" view={s.cost.chart.view} height={COST_H} padding={0.3} label={`Cost per day this month. ${s.cost.chart.head.big} ${s.cost.chart.head.sub}. ${s.cost.line}`}
+                hover={<ChartHover pts={colPoints(s.cost.chart.view, COST_H)} height={COST_H - 24} ring={false} />} />
               <span className="s">{s.cost.line}</span>
             </>
           )}

@@ -52,7 +52,8 @@ import { seatOf, type Org } from "@/core/org-rules";
 import { stateLook, stateOf } from "@/dashboard/status";
 import { md, when } from "@/dashboard/format";
 import { CompanyOverview, type CoNeed, type CoTile, type CompanyOverviewData } from "@/dashboard/components/companyOverview";
-import { companyTiles, goalsTile, lastDays, revenueDays, usd0 } from "@/dashboard/company-overview-rules";
+import { companyTiles, goalsTile, lastDays, revenueDays } from "@/dashboard/company-overview-rules";
+import { flowColumns } from "@/core/chart-rules";
 import { ScoreboardCard, ScoreboardSkel } from "@/dashboard/components/scoreboardCard";
 import { TeamNeeds } from "@/dashboard/components/teamNeeds";
 import { scoreRows } from "@/core/scoreboard";
@@ -246,16 +247,17 @@ async function OverviewPane({ f, chiefId, owner, approver, week, bizName }: P) {
   // goal numbers are read from the tools, so the Goals tile and each card's goal stream in after the rest (card 303)
   const goalTile = <Suspense fallback={<div className="ov-card ov-tile"><span className="ov-tl">Goals</span><b className="sm">Measuring…</b><span className="ov-ts">Reading each goal’s number</span></div>}><GoalsTileOf org={org} /></Suspense>;
 
-  const rev = revenueDays(snaps ?? [], now, tz, 30);
+  // 60 days, so the chart's 7-day average starts on its first day and the total can be set against the 30 before
+  const rev = revenueDays(snaps ?? [], now, tz, 60);
   const dayWord = (k: string) => md(`${k}T12:00:00Z`, "UTC");
-  const skippedDays = rev.filter((r) => r.usd == null).length;
+  const skippedDays = rev.slice(-30).filter((r) => r.usd == null).length;
 
   const d: CompanyOverviewData = {
     needs: needRows, report, tiles,
-    rev: rev.map((r) => ({ key: r.key, usd: r.usd, tip: `${dayWord(r.key)}: ${r.usd == null ? "no reading saved" : usd0(r.usd)}` })),
-    revLabels: [dayWord(rev[0].key), dayWord(rev[15].key), "Today"],
-    revNote: snaps == null ? "The daily numbers can’t be read right now." : skippedDays > 0 && skippedDays < rev.length ? `Outlined bars are days with no saved reading (the daily numbers job skipped ${skippedDays} of ${rev.length} days).` : null,
-    revEmpty: skippedDays === rev.length,
+    rev: flowColumns(rev.map((r) => ({ key: r.key, v: r.usd })), { window: 30, money: true, noun: "revenue", dayWord }),
+    revGaps: skippedDays > 0,
+    revNote: snaps == null ? "The daily numbers can’t be read right now." : null,
+    revEmpty: skippedDays === 30,
   };
   // the handbook card stays until the walk's interview sections are kept (brand book onboarding slice 1, handbook slice 1); a failed read shows none
   const due = brandRows ? brandDue(keptOf(brandRows), draftsOf(brandRows)) : null;

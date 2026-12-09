@@ -7,16 +7,17 @@
 import Link from "next/link";
 import type { OvReport } from "@/dashboard/overview-rules";
 import { Report } from "./overview";
-import { ColumnChart } from "@/dashboard/components/charts";
+import { ColHeadline, ColumnChart, colPoints } from "@/dashboard/components/charts";
+import { ChartHover } from "@/dashboard/components/chartHover";
+import type { ColHead, ColView } from "@/core/chart-rules";
 
 export interface CoNeed { kind: string; cls: "yel" | "red" | "acc" | "mint"; dept: string; title: string; sub: string; href: string; btn: string }
 export interface CoTile { label: string; value: string; unit?: string; sub: string; empty?: boolean; href?: string }
-export interface CoRevBar { key: string; usd: number | null; tip: string }
 export interface CompanyOverviewData {
   needs: CoNeed[];
   report: OvReport;
   tiles: CoTile[];
-  rev: CoRevBar[]; revLabels: [string, string, string]; revNote: string | null; revEmpty: boolean;
+  rev: { view: ColView; head: ColHead }; revGaps: boolean; revNote: string | null; revEmpty: boolean;
 }
 
 export function CompanyOverview({ d, write, before, after, goalTile, board }: { d: CompanyOverviewData; write: React.ReactNode; before?: React.ReactNode; after?: React.ReactNode; goalTile: React.ReactNode; board: React.ReactNode }) {
@@ -56,9 +57,10 @@ export function CompanyOverview({ d, write, before, after, goalTile, board }: { 
             <figcaption><b>Revenue per day</b><span>last 30 days, from the daily numbers</span></figcaption>
             {d.revEmpty ? <p className="ov-empty">No daily numbers saved in the last 30 days. They come from the daily numbers job once a store is connected.</p> : (
               <>
-                <ColumnChart className="co-rev" height={170} padding={0.18} radius={3} min={2} label={`Revenue per day for 30 days${d.revNote ? "; some days have no reading" : ""}`}
-                  cols={d.rev.map((b) => ({ key: b.key, tip: b.tip, ...(b.usd == null ? { kind: "gap" as const } : { segs: [{ value: b.usd, cls: "ok" }] }) }))} />
-                <div className="ov-axis"><span>{d.revLabels[0]}</span><span>{d.revLabels[1]}</span><span>{d.revLabels[2]}</span></div>
+                <ColHeadline head={d.rev.head} />
+                <ColumnChart className="co-rev" view={d.rev.view} height={REV_H} padding={0.25} label={`Revenue per day for 30 days: ${d.rev.head.big}${d.revGaps ? "; some days have no reading" : ""}`}
+                  hover={<ChartHover pts={colPoints(d.rev.view, REV_H, 0.25)} height={REV_H - 24} ring={false} />} />
+                <div className="ov-legend"><span><i className="ok" />Revenue that day</span>{d.rev.view.avg.length > 1 && <span><i className="avg" />7-day average</span>}{d.revGaps && <span><i className="gap" />No reading</span>}</div>
               </>
             )}
             {d.revNote && <div className="ov-foot">{d.revNote}</div>}
@@ -71,3 +73,5 @@ export function CompanyOverview({ d, write, before, after, goalTile, board }: { 
     </div>
   );
 }
+
+const REV_H = 196;

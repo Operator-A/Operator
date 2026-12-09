@@ -1765,16 +1765,15 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .ov-fig figcaption, .ov-sec-h { display: flex; align-items: baseline; gap: 8px; }
 .ov-fig figcaption b, .ov-sec-h b { font-size: 14.5px; }
 .ov-fig figcaption span, .ov-sec-h span { font-size: 12px; color: var(--mut); }
-.ov-legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink2); }
+.ov-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--ink2); }
 .ov-legend span, .ov-keys span { display: inline-flex; align-items: center; gap: 7px; }
 .ov-legend i, .ov-keys i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .ov-legend i.ok { background: var(--ov-a); } .ov-legend i.bad { background: var(--ov-bad); }
-.ov-axis { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--mut); }
 .ov-keys i { display: block; }
 .ov-keys .a { background: var(--ov-a); } .ov-keys .e { background: var(--ov-e); }
 .ov-keys .r { background: var(--ov-r); } .ov-keys .w { background: var(--ov-w); }
 /* Charts drawn with visx (dashboard/components/charts.tsx, docs/charts.md): shapes are SVG, colored here */
-.ch-cols, .ch-split { display: block; }
+.ch-split { display: block; }
 /* A number over time (useful charts slice 1, decided 2026-12-09), to the approved mockup: the SVG stretches, words and dots are HTML */
 .tc { position: relative; padding-left: 40px; --tc-ln: var(--ink); --tc-good: var(--mint); --tc-bad: var(--red); }
 .tc-plot { position: relative; }
@@ -1831,17 +1830,26 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .tc-spark.up { --tc-ln: var(--mint); } .tc-spark.down { --tc-ln: var(--red); }
 .tc-lo, .tc-hi { position: absolute; font-size: 10.5px; color: var(--mut); line-height: 1; }
 .tc-lo { left: 0; bottom: 0; } .tc-hi { right: 0; top: -12px; }
-.ch-cols .ch-base { fill: var(--bd); }
-.ch-col .ch-hit { fill: transparent; }
-.ch-col:hover { opacity: .8; }
-.ch-col.gap rect { fill: transparent; stroke: var(--mut2); stroke-dasharray: 3 2; }
-.ch-col.track rect { fill: var(--track); }
+/* Counts and money per day (useful charts slice 2, decided 2026-12-09): columns in px, lines in a stretched SVG, words in HTML */
+.tc-grid-b { fill: var(--bd); }
+.tcc .ok { fill: var(--ov-a, var(--acc)); } .tcc .bad { fill: var(--ov-bad, var(--red)); } .tcc .now { fill: var(--ink); }
+.tcc-col.faded { opacity: .35; }
+.tcc.mini { padding-left: 0; }
+.tcc-gap { fill: transparent; stroke: var(--mut2); stroke-dasharray: 2 2; }
+.tcc-stub { fill: var(--track); }
+.tcc-lines { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.tcc-ref { stroke-width: 1.5; } .tcc-ref.avg { stroke: var(--ink2); } .tcc-ref.budget { stroke: var(--yel); stroke-width: 1.2; }
+.tcc-avg { fill: none; stroke: var(--ov-r, var(--yel)); stroke-width: 2; }
+.tcc-ref-w { position: absolute; right: 0; transform: translateY(calc(-100% - 5px)); font-size: 11.5px; font-weight: 700; line-height: 1; white-space: nowrap; pointer-events: none; background: var(--card); padding: 0 2px; border-radius: 4px; }
+.tcc-ref-w.avg { color: var(--ink2); } .tcc-ref-w.budget { color: var(--yel-ink); }
+.tc-xax span.last { transform: translateX(-100%); }
+.tc-chg { font-size: 13px; font-weight: 700; color: var(--ink2); } .tc-chg.good { color: var(--mint-ink); } .tc-chg.bad { color: var(--red-ink); }
+.ov-legend i.avg { height: 3px; background: var(--ov-r); } .ov-legend i.gap { background: transparent; border: 1px dashed var(--mut2); box-sizing: border-box; }
+.ov-legend i.ln { height: 3px; background: var(--ink); } .ov-legend i.dot { height: 0; border-top: 2px dotted var(--mut); border-radius: 0; }
 .ch-split { border-radius: 6px; overflow: hidden; }
 .ch-split .ch-cut { fill: var(--card); }
 .run-money { border-radius: 999px; } .run-money .ch-cut { fill: var(--track); }
 .od-share { border-radius: 999px; } .od-share .ch-cut { fill: var(--soft); }
-.ov-runs { overflow: visible; }
-.ov-runs .ok, .ov-series .ok { fill: var(--ov-a); } .ov-runs .bad { fill: var(--ov-bad); }
 .ov-split { margin-top: 8px; }
 .ov-split .a { fill: var(--ov-a); } .ov-split .e { fill: var(--ov-e); } .ov-split .r { fill: var(--ov-r); } .ov-split .w { fill: var(--ov-w); }
 .ov-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; font-size: 12.5px; color: var(--ink2); }
@@ -1907,7 +1915,6 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .ov-line.todo::before { content: ""; position: absolute; left: 0; top: 4px; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--mut2); box-sizing: border-box; }
 .co-unit { font-size: 15px; color: var(--mut); font-weight: 600; letter-spacing: 0; }
 .co-charts { grid-template-columns: minmax(0, 1fr); }
-.co-rev .ok { fill: var(--ov-a); }
 .co-ov > .card { max-width: 720px; }
 @media (max-width: 760px) {
   .co-ov-need { flex-wrap: wrap; gap: 8px; }
@@ -2309,7 +2316,7 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .asb-h { display: flex; justify-content: space-between; align-items: baseline; }
 .asb-h b { font-size: 15px; }
 .asb-h span { font-size: 12.5px; color: var(--mut); }
-.asb-bars .ok { fill: var(--acc); }
+.asb-cost { margin-top: 4px; } .asb-cost .ok { fill: var(--mut2); }
 .asb-big { font-size: 13.5px; }
 .asb-big span { color: var(--ink2); }
 .asb-split { border-radius: 9px; }
@@ -3860,7 +3867,7 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
 .obd-chip.work { background: #E3F5EC; color: #1F6B47; }
 .obd-chip.wait { background: #FFF1DC; color: #8A5A00; }
 .obd-bars { display: block; width: 100%; }
-.obd-bars .ok { fill: #7C8FD6; } .obd-bars .bad { fill: var(--red); } .obd-bars .ch-col.track rect { fill: var(--soft); }
+.obd-bars .ok { fill: #7C8FD6; } .obd-bars .bad { fill: var(--red); } .obd-bars .tcc-stub { fill: var(--soft); }
 .obd-foot { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--ink2); }
 .obd-chief .obd-foot { font-size: 11.5px; gap: 10px; }
 .obd-k { letter-spacing: .08em; font-weight: 700; }

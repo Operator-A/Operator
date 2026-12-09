@@ -2,10 +2,10 @@
 // agent number, to the approved mockup, the charts drawn with visx (charts.tsx). Every value arrives worked out (core/widget-rules.ts); the reads are in
 // dashboard/components/widgetGrid.tsx, so these can be drawn and measured without a database.
 import Link from "next/link";
-import type { MetricView, SeriesBar, TileView } from "@/core/widget-rules";
-import { ColumnChart, Sparkline } from "@/dashboard/components/charts";
-
-const md = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+import type { MetricView, SeriesView, TileView } from "@/core/widget-rules";
+import { ColHeadline, ColumnChart, LineChart, Sparkline, colPoints, linePoints } from "@/dashboard/components/charts";
+import { ChartHover } from "@/dashboard/components/chartHover";
+import { splitGaps } from "@/core/chart-rules";
 
 const Change = ({ word, up }: { word: string | null; up: boolean | null }) =>
   word ? <span className={up == null || word === "No change" ? undefined : up ? "ov-up" : "ov-down"}>{word}</span> : null;
@@ -21,19 +21,35 @@ export function MeasureTileView({ label, t }: { label: string; t: TileView }) {
   );
 }
 
-/** A saved daily number per day; a day with nothing saved is an outlined gap. */
-export function SeriesChartView({ title, days, bars, saved, top, money }: { title: string; days: number; bars: SeriesBar[]; saved: number; top: number; money: boolean }) {
-  const word = (v: number) => (money ? `$${Math.round(v).toLocaleString("en-US")}` : v.toLocaleString("en-US"));
+const SERIES_H = 176;
+/**
+ * A saved daily number over 14, 30 or 90 days (useful charts slice 2): a level you keep (cash) as a line fitted to its
+ * readings, a number per day (revenue, orders) as columns with a 7-day average; each with its headline and hover.
+ */
+export function SeriesChartView({ title, days, s }: { title: string; days: number; s: SeriesView }) {
   return (
     <figure className="ov-card ov-fig">
       <figcaption><b>{title}</b><span>last {days} days, from saved daily numbers</span></figcaption>
-      {saved ? (
-        <>
-          <ColumnChart className="ov-series" height={130} padding={0.18} radius={3} label={`${title} for ${days} days: ${saved} days saved, highest ${word(top)}`}
-            cols={bars.map((b) => ({ key: b.day, tip: `${md(b.day)}: ${b.value == null ? "not saved" : word(b.value)}`, ...(b.value == null ? { kind: "gap" as const } : { segs: [{ value: b.value, cls: "ok" }] }) }))} />
-          <div className="ov-axis"><span>{md(bars[0].day)}</span><span>{md(bars[Math.floor(bars.length / 2)].day)}</span><span>Today</span></div>
-        </>
-      ) : <p className="ov-empty">No daily numbers saved in the last {days} days. They’re saved each morning once a store is connected.</p>}
+      {!s.saved ? <p className="ov-empty">No daily numbers saved in the last {days} days. They’re saved each morning once a store is connected.</p>
+        : s.kind === "line" ? (
+          <>
+            <div className="ov-goalhead">
+              <b>{s.value}</b><span className="s">latest saved</span>
+              {s.head.change && <span className={`tc-chg${s.head.change.tone ? ` ${s.head.change.tone}` : ""}`}>{s.head.change.text}</span>}
+              {s.head.badge && <span className="ov-kind acc">{s.head.badge}</span>}
+            </div>
+            <LineChart className="ov-series" view={s.view} height={SERIES_H} label={`${title} for ${days} days: ${s.view.pts.map((p) => `${p.day} ${p.value}`).join(", ")}`}
+              hover={<ChartHover pts={linePoints(s.view, SERIES_H)} height={SERIES_H - 24} />} />
+            <div className="ov-legend"><span><i className="ln" />Saved each day</span>{splitGaps(s.view.pts).gaps.length > 0 && <span><i className="dot" />Dotted: not saved that day</span>}</div>
+          </>
+        ) : (
+          <>
+            <ColHeadline head={s.head} />
+            <ColumnChart className="ov-series" view={s.view} height={SERIES_H} padding={0.25} label={`${title} for ${days} days: ${s.head.big} in all, ${s.saved} days saved`}
+              hover={<ChartHover pts={colPoints(s.view, SERIES_H, 0.25)} height={SERIES_H - 24} ring={false} />} />
+            <div className="ov-legend"><span><i className="ok" />That day</span>{s.view.avg.length > 1 && <span><i className="avg" />7-day average</span>}{s.saved < days && <span><i className="gap" />No reading</span>}</div>
+          </>
+        )}
     </figure>
   );
 }

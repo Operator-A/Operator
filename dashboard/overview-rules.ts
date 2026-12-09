@@ -42,14 +42,6 @@ export function runsPerDay(runs: readonly OvRun[], now: number, tz: string, days
   return keys.map((k) => bars.get(k)!);
 }
 
-/** A bar's height as a share of the tallest day, never 0 for a day that has a run (so a single run shows). */
-export function barPct(n: number, max: number): number {
-  if (n <= 0 || max <= 0) return 0;
-  return Math.max(4, Math.round((n / max) * 100));
-}
-/** The tallest day's total, at least 1. */
-export const tallest = (bars: readonly DayBar[]) => Math.max(1, ...bars.map((b) => b.finished + b.failed));
-
 export interface WeekCounts { runs: number; finished: number; failed: number; costUsd: number }
 /** The last 7 days of work: runs, how they went, and what they cost OPERATOR (a run in Claude costs $0 here). */
 export function lastWeek(runs: readonly OvRun[], now: number): WeekCounts {

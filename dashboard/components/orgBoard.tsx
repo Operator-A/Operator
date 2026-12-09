@@ -39,8 +39,9 @@ function AgentCard({ a, c }: { a: SeatAgent; c: Ctx }) {
     <Link href={a.href} className={"obd-card" + (s.dot === "working" ? " live" : "")}>
       <span className="obd-who"><Avatar a={a} /><span className="obd-nm"><b>{a.name}</b><span>{a.role}</span></span><i className={`obd-dot ${s.dot}`} role="img" aria-label={DOT_WORD[s.dot]} /></span>
       <span className={`obd-chip ${s.tone}`}>{s.chip}</span>
-      <ColumnChart height={22} className="obd-bars" label={`${a.name}: runs per day, last 14 days`} padding={0.18} radius={2} min={8} base={false}
-        cols={bars.map((d) => (d.ok + d.failed ? { key: d.day, tip: `${d.day}: ${d.ok} done${d.failed ? `, ${d.failed} didn’t finish` : ""}`, segs: [{ value: d.ok, cls: "ok" }, { value: d.failed, cls: "bad" }] } : { key: d.day, kind: "track" as const, tip: `${d.day}: no runs` }))} />
+      <ColumnChart mini height={22} className="obd-bars" label={`${a.name}: runs per day, last 14 days: ${bars.map((d) => `${d.day} ${d.ok} done${d.failed ? `, ${d.failed} didn’t finish` : ""}`).join("; ")}`} padding={0.18}
+        view={{ cols: bars.map((d) => (d.ok + d.failed ? { key: d.day, day: d.day, parts: [{ v: d.ok, cls: "ok" }, { v: d.failed, cls: "bad" }], value: `${d.ok + d.failed}`, note: null } : { key: d.day, day: d.day, kind: "blank" as const, parts: [], value: "0", note: null })),
+          hi: Math.max(0, ...bars.map((d) => d.ok + d.failed)), refs: [], refOff: null, avg: [], xTicks: [], money: false }} />
       <span className="obd-foot"><span className="obd-k">SUCCESS</span><b className={`tone-${okTone(ok)}`}>{ok == null ? "–" : `${ok}%`}</b><span className="obd-meta">{meta}</span></span>
     </Link>
   );

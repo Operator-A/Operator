@@ -5,7 +5,7 @@
 // (core/widget-rules.ts).
 import { Suspense } from "react";
 import { Agents, Chains, DraftsChart, Needs, Report, RunsChart, SpendTile, WaitingTile, WeekTile, type OverviewData } from "@/dashboard/components/overview";
-import { SERIES_LABEL, SNAPSHOT_MEASURES, monthTile, readingTile, runMetric, seriesBars, spanOf, type Layout, type TileView, type Widget } from "@/core/widget-rules";
+import { SERIES_LABEL, SNAPSHOT_MEASURES, monthTile, readingTile, runMetric, seriesBars, seriesView, spanOf, type Layout, type TileView, type Widget } from "@/core/widget-rules";
 import { MeasureTileView, RunMetricView, SeriesChartView, SkelChart, SkelTile } from "@/dashboard/components/widgetViews";
 import { measureOf } from "@/core/goal-rules";
 import { measureReadings, metricRuns, snapsFrom } from "@/dashboard/widgets";
@@ -70,8 +70,10 @@ async function MeasureTile({ x, today }: { x: Widget; today: string }) {
 /** A saved daily number per day over 14, 30 or 90 days. */
 async function SeriesChart({ x, today }: { x: Widget; today: string }) {
   const field = x.field ?? "revenue", days = x.days ?? 30;
-  const s = seriesBars((await snapsFrom(shift(today, -SNAP_DAYS))) ?? [], field, days, today);
-  return <SeriesChartView title={SERIES_LABEL[field]} days={days} {...s} money={field !== "orders"} />;
+  // twice the window when the read covers it, so the total can be set against the days before and the average starts on day one
+  const span = days * 2 <= SNAP_DAYS ? days * 2 : days;
+  const { bars } = seriesBars((await snapsFrom(shift(today, -SNAP_DAYS))) ?? [], field, span, today);
+  return <SeriesChartView title={SERIES_LABEL[field]} days={days} s={seriesView(bars, field, days, today)} />;
 }
 
 /** A number an agent's tools returned on its runs. */

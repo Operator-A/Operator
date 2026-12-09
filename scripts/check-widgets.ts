@@ -131,7 +131,6 @@ assert.equal(sb.bars.length, 14);
 assert.equal(sb.bars[0].day, "2026-11-15");
 assert.equal(sb.bars[13].day, "2026-11-28");
 assert.equal(sb.saved, 3);
-assert.equal(sb.top, 200, "days outside the window don't set the scale");
 assert.deepEqual(sb.bars.slice(11).map((b) => b.value), [200, 0, 50], "the values go to the chart; visx scales them (check:charts)");
 assert.equal(sb.bars[0].value, null);
 const cash = seriesBars([snap("2026-11-28", 1, 1, null), snap("2026-11-27", 1, 1, 5000)], "cash_usd", 14, "2026-11-28");

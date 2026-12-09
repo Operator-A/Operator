@@ -5,12 +5,11 @@
 import Link from "next/link";
 import type { Drafts, OvLine, OvReport, StepState, WeekCounts } from "@/dashboard/overview-rules";
 import { STEP_WORD, money } from "@/dashboard/overview-rules";
-import { ColumnChart, LineChart, SplitBar, linePoints } from "@/dashboard/components/charts";
+import { ColHeadline, ColumnChart, LineChart, SplitBar, colPoints, linePoints } from "@/dashboard/components/charts";
 import { ChartHover } from "@/dashboard/components/chartHover";
-import type { LineHead, LineView } from "@/core/chart-rules";
+import type { ColHead, ColView, LineHead, LineView } from "@/core/chart-rules";
 
 export interface OvNeed { kind: "approve" | "failed"; title: string; sub: string; href: string; btn: string }
-export interface OvBar { key: string; finished: number; failed: number; tip: string }
 export interface OvAgent { id: string; name: string; initial: string; hue: string; where: string; next: string; last: string; state: string; bad: boolean; href: string }
 export interface OvChain { key: string; name: string; on: boolean; steps: { name: string; state: StepState }[]; when: string | null; href: string }
 export interface OverviewData {
@@ -18,7 +17,7 @@ export interface OverviewData {
   report: OvReport;
   needs: OvNeed[];
   week: WeekCounts; waiting: number; waitingSub: string; claudeCount: number;
-  bars: OvBar[]; barLabels: [string, string, string];
+  runs: { view: ColView; head: ColHead };
   drafts: Drafts; trust: string | null;
   agents: OvAgent[]; agentsHref: string;
   chains: OvChain[]; chainsHref: string;
@@ -88,16 +87,18 @@ export const WaitingTile = ({ d }: { d: OverviewData }) => <div className="ov-ca
 export const SpendTile = ({ d }: { d: OverviewData }) => <div className="ov-card ov-tile"><span className="ov-tl">AI spend, last 7 days</span><b>{money(d.week.costUsd)}</b><span className="ov-ts">{d.claudeCount ? `Agents in Claude use your Claude plan: $0` : "Every run’s model cost"}</span></div>;
 
 export function RunsChart({ d }: { d: OverviewData }) {
+  const { view, head } = d.runs;
   return (
     <figure className="ov-card ov-fig">
       <figcaption><b>Runs per day</b><span>last 14 days</span></figcaption>
-      <div className="ov-legend"><span><i className="ok" />Finished</span><span><i className="bad" />Failed</span></div>
-      <ColumnChart className="ov-runs" height={150} padding={0.22} label={`Runs per day for 14 days: ${d.week.runs} in the last 7 days, ${d.week.failed} failed`}
-        cols={d.bars.map((b) => ({ key: b.key, tip: b.tip, segs: [{ value: b.finished, cls: "ok" }, { value: b.failed, cls: "bad" }] }))} />
-      <div className="ov-axis"><span>{d.barLabels[0]}</span><span>{d.barLabels[1]}</span><span>{d.barLabels[2]}</span></div>
+      <ColHeadline head={head} />
+      <ColumnChart className="ov-runs" view={view} height={RUNS_H} label={`Runs per day for 14 days: ${d.week.runs} in the last 7 days, ${d.week.failed} failed`}
+        hover={<ChartHover pts={colPoints(view, RUNS_H)} height={RUNS_H - 24} ring={false} />} />
+      <div className="ov-legend"><span><i className="ok" />Finished</span><span><i className="bad" />Failed</span><span>Faded: the week before</span></div>
     </figure>
   );
 }
+const RUNS_H = 176;
 
 export function DraftsChart({ d }: { d: OverviewData }) {
   const dr = d.drafts;
