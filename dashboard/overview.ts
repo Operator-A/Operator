@@ -19,7 +19,7 @@ export async function inClaude(ids: readonly string[]): Promise<Set<string>> {
 /** The department's approval cards made in the last 7 days: how each ended. */
 export async function deptCards(deptId: string, now: number): Promise<OvCard[]> {
   const { data, error } = await db().from("approvals").select("status, created_at").eq("department_id", deptId)
-    .gte("created_at", new Date(now - 7 * DAY).toISOString()).limit(500);
+    .gte("created_at", new Date(now - 14 * DAY).toISOString()).limit(1000); // two weeks: this week's drafts and the week before's share
   return error ? [] : ((data ?? []) as OvCard[]);
 }
 

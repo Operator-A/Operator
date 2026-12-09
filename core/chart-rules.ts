@@ -285,3 +285,55 @@ export function costColumns(cents: readonly (number | null)[], x: { budget: numb
     head: { big: usd2w(spent), sub: `so far in ${x.monthWord}`, change: null, extra: [day ? `on pace for ${usd2w(pace)}` : null, x.budget > 0 ? `budget ${usd2w(x.budget)} a day` : null].filter(Boolean).join(" · ") || null, bad: null },
   };
 }
+
+// ---- split bars (useful charts slice 3, decided 2026-12-09): parts of a whole, with their counts in view
+
+/** One part of a split bar and its key row: its count or amount in words, its share (whole percents that add to 100) and the label on the bar, when it fits. */
+export interface SplitRow { key: string; label: string; v: number; cls?: string; fill?: string; word: string; pct: number; onBar: string | null }
+/** A part this wide or more carries its count on the bar; this wide or more, its count and short name. */
+export const LABEL_SHARE = 0.07, NAME_SHARE = 0.3;
+
+/** Whole percents that add to exactly 100 (largest remainder), or all 0 for an empty whole. */
+export function sharesOf(values: readonly number[]): number[] {
+  const total = values.reduce((s, v) => s + Math.max(0, v), 0);
+  if (!(total > 0)) return values.map(() => 0);
+  const raw = values.map((v) => (Math.max(0, v) / total) * 100);
+  const out = raw.map(Math.floor);
+  let left = 100 - out.reduce((s, v) => s + v, 0);
+  raw.map((r, i) => ({ i, rem: r - Math.floor(r) })).sort((a, b) => b.rem - a.rem).forEach(({ i }) => { if (left > 0 && raw[i] > 0) { out[i]++; left--; } });
+  return out;
+}
+
+/**
+ * The rows of a split bar: each part's words, share and label on the bar. `sort` puts the biggest first; `top` keeps
+ * that many and adds the rest up under `other` ("Everyone else").
+ */
+export function splitRows(parts: readonly { key: string; label: string; short?: string; v: number; cls?: string; fill?: string }[], x: { word: (n: number) => string; sort?: boolean; top?: number; other?: string; otherFill?: string }): { rows: SplitRow[]; total: number } {
+  let ps = parts.map((p) => ({ ...p, v: Math.max(0, Number(p.v) || 0) }));
+  if (x.sort) ps = [...ps].sort((a, b) => b.v - a.v);
+  if (x.top != null && ps.length > x.top + 1) {
+    const rest = ps.slice(x.top);
+    ps = [...ps.slice(0, x.top), { key: "_other", label: x.other ?? "Everyone else", v: rest.reduce((s, p) => s + p.v, 0), fill: x.otherFill, cls: x.otherFill ? undefined : "other" }];
+  }
+  const total = ps.reduce((s, p) => s + p.v, 0);
+  const pct = sharesOf(ps.map((p) => p.v));
+  return {
+    total,
+    rows: ps.map((p, i) => {
+      const share = total > 0 ? p.v / total : 0;
+      const w = x.word(p.v);
+      return { key: p.key, label: p.label, v: p.v, cls: p.cls, fill: p.fill, word: w, pct: pct[i], onBar: share >= NAME_SHARE && p.short ? `${w} ${p.short}` : share >= LABEL_SHARE ? w : null };
+    }),
+  };
+}
+
+/** The headline over a department's drafts: the share approved as written, and the change on the week before in points. */
+export function draftsHead(d: { asWritten: number; total: number }, before: { asWritten: number; total: number } | null): { big: string; sub: string; change: { text: string; tone: "good" | "bad" | null } | null } {
+  const pct = d.total ? Math.round((d.asWritten / d.total) * 100) : 0;
+  const was = before && before.total ? Math.round((before.asWritten / before.total) * 100) : null;
+  const pts = was == null ? null : pct - was;
+  return {
+    big: `${pct}%`, sub: `approved as written · ${d.total} draft${d.total === 1 ? "" : "s"}`,
+    change: pts == null ? null : { text: `Last week ${was}% as written${pts === 0 ? ", the same" : `. ${pts > 0 ? "↑" : "↓"} ${Math.abs(pts)} point${Math.abs(pts) === 1 ? "" : "s"}`}`, tone: pts > 0 ? "good" : pts < 0 ? "bad" : null },
+  };
+}

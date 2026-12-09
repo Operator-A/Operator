@@ -17,7 +17,7 @@ them numbers that code already worked out (the `*-rules.ts` files) and visx does
 | Component | Draws | Used by |
 | --- | --- | --- |
 | `ColumnChart` | a count or amount per day: value axis with round gridlines, one column a day (parts stacked, the week before faded), a day with nothing saved as a dashed stub (`gap`), a day to come as a low stub (`blank`), level lines (an average, a daily budget) labelled at the right, a 7-day average line, dates along the bottom, hover | runs per day, revenue per day, a saved daily number that adds up (revenue, orders), an agent's cost this month |
-| `SplitBar` | one bar split by share, with a cut between parts | drafts this week, an agent's approvals, where a run's money went, the org's monthly cost by agent |
+| `SplitBar` | one bar split by share, with a cut between parts, each part's count on it where it fits | drafts this week, an agent's approvals, where a run's money went, the org's monthly cost by agent |
 | `LineChart` | a number over time: value axis with round gridlines, dates along the bottom, the line with an area under it, dotted across days with no reading, the latest value labelled and colored by its gap to the target, the target drawn (optionally with its short side shaded) or named off the chart, and the quiet stretch up to today shaded with why | an agent's number on its Scoreboard, a goal over time on a department Overview, a saved daily number that is a level you keep (cash in the bank) |
 | `Sparkline` | a small line over an agent number's last runs, low and high marked | an agent number widget |
 
@@ -61,7 +61,20 @@ Each column chart leads with its number and what changed, worked out in `core/ch
 
 Column positions are shares of the width (a visx band scale over 0 to 100) with heights in pixels, so a chart fills any
 card at any width without stretching rounded corners; the level lines and average are a second SVG that stretches, and
-words are HTML. Hover uses the same `chartHover.tsx` (no ring). Split bars still use SVG `<title>`s. Progress meters
+words are HTML. Hover uses the same `chartHover.tsx` (no ring).
+
+## Split bars carry their counts (useful charts slice 3, decided 2026-12-09)
+
+Nothing hides in a tooltip. `splitRows` (`core/chart-rules.ts`) gives each part its words, a share in whole percents
+that add to exactly 100 (`sharesOf`, largest remainder), and a label on the bar only where it fits: the count on a part
+at least 7% wide, the count and a short name on one at least 30% wide. It can sort biggest first and add up the rest
+past the top few ("Everyone else"). Each bar has a headline and a key with every count:
+
+- **Drafts** (department Overview): the share approved as written, the drafts, and the change on the week before in
+  points (`draftsHead`; the page reads two weeks of approval cards).
+- **Approvals** (agent Scoreboard): "28 of 30 went through as-is", counts on the bar and in the key.
+- **Where the money went** (run page): a row per part with dollars and share.
+- **Cost by agent** (Org day): biggest first, the top 5 and Everyone else, dollars beside each. Progress meters
 (one bar filling to a percentage) stay plain CSS: they are not charts.
 
 ## Rules

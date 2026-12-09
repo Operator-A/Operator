@@ -13,6 +13,7 @@ import type { DayRow, OrgDay as Day } from "@/dashboard/orgDay";
 import { Modal, Toast, type Confirm } from "./client";
 import { Icon } from "./Icon";
 import { SplitBar } from "@/dashboard/components/charts";
+import { splitRows } from "@/core/chart-rules";
 
 type SetTime = (agentId: string, t: AgentTime | null, confirmed: boolean) => Promise<ActionResult>;
 type SetOn = (agentId: string, on: boolean) => Promise<ActionResult>;
@@ -29,6 +30,8 @@ function Av({ r, size = 36 }: { r: DayRow; size?: number }) {
 }
 
 export function OrgDay({ day, controls, orgOn, setTime, setOn }: { day: Day; controls: boolean; orgOn: boolean; setTime: SetTime; setOn: SetOn }) {
+  // the share of the monthly cost by agent, biggest first, the smallest past 5 added up (useful charts slice 3)
+  const share = splitRows(day.rows.map((r) => ({ key: r.id, label: r.name, v: r.perMonth, fill: r.hue })), { word: money, sort: true, top: 5, other: "Everyone else", otherFill: "var(--mut2)" });
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [confirm, setConfirm] = useState<{ c: Confirm; go: () => Promise<ActionResult> } | null>(null);
@@ -137,8 +140,11 @@ export function OrgDay({ day, controls, orgOn, setTime, setOn }: { day: Day; con
           </div>
         </div>
         {day.totalMonth > 0 && (
-          <SplitBar className="od-share" height={12} label="Share of the monthly cost by agent"
-            parts={day.rows.map((r) => ({ value: r.perMonth, fill: r.hue, tip: `${r.name}: ${money(r.perMonth)}` }))} />
+          <>
+            <SplitBar className="od-share" height={14} label={`Share of the monthly cost by agent: ${share.rows.filter((r) => r.v > 0).map((r) => `${r.label} ${r.word}, ${r.pct}%`).join("; ")}`}
+              parts={share.rows.map((r) => ({ value: r.v, fill: r.fill }))} />
+            <div className="od-keys">{share.rows.filter((r) => r.v > 0).map((r) => <span key={r.key}><i style={{ background: r.fill ?? "var(--mut2)" }} />{r.label}<b>{r.word}</b></span>)}</div>
+          </>
         )}
         <div style={{ overflowX: "auto" }}>
           <div className="oc-wrap">

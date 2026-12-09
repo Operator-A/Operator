@@ -44,6 +44,7 @@ const card = (status: string, hoursAgo = 2) => ({ status, created_at: new Date(n
 const dr = draftOutcomes([card("approved"), card("approved"), card("edited"), card("rejected"), card("sent_back"), card("pending"), card("expired"), card("approved", 24 * 9)], now);
 assert.deepEqual(dr, { asWritten: 2, edited: 1, rejected: 2, waiting: 1, total: 6 });
 assert.deepEqual(draftOutcomes([], now), { asWritten: 0, edited: 0, rejected: 0, waiting: 0, total: 0 });
+assert.deepEqual(draftOutcomes([card("approved"), card("approved", 24 * 9), card("edited", 24 * 13), card("approved", 24 * 15)], now, 1), { asWritten: 1, edited: 1, rejected: 0, waiting: 0, total: 2 }, "the week before: 7 to 14 days back, not this week or older");
 
 // money as the tiles say it (AI spend by agent gave way to the Scoreboard, scoreboard slice 2)
 assert.equal(money(0), "$0");

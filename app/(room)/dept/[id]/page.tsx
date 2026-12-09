@@ -191,7 +191,7 @@ async function OverviewPane({ id, name, roster, tz, orgOn, waiting = 0, owner, w
     waitingSub: waiting === 0 ? "Nothing waiting" : oldest ? `Oldest from ${dayKey(oldest, tz) === dayKey(now, tz) ? "today" : when(oldest, tz)}` : "Drafts and chain OKs",
     claudeCount: ids.filter((a) => claude.has(a)).length,
     runs: runsColumns(bars, dayWord),
-    drafts: draftOutcomes(cards, now),
+    drafts: draftOutcomes(cards, now), draftsBefore: draftOutcomes(cards, now, 1),
     trust: near ? `${near.name}’s ${near.what}: ${near.words}` : null,
     agents: ids.map((aid) => {
       const a = roster.byId[aid];
