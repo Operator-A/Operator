@@ -88,7 +88,8 @@ export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<Inbo
     // FYIs marked done (decided 2026-12-09); none until that migration is applied
     db().from("inbox_done").select("card_key, title, done_at").gt("done_at", new Date(f.now - DONE_DAYS * 864e5).toISOString()).order("done_at", { ascending: false }).limit(300)
       .then((x) => (x.error ? [] : (x.data ?? []) as { card_key: string; title: string; done_at: string }[]), () => []),
-    f.photosWaiting ? db().from("expense_docs").select("date, merchant, amount_usd").eq("status", "needs_photo").order("date", { ascending: false }).limit(8)
+    // read for the Today strip too, so a receipt FYI marked done has the same key on both
+    f.photosWaiting ? db().from("expense_docs").select("date, merchant, amount_usd").eq("status", "needs_photo").order("date", { ascending: false }).limit(20)
       .then((x) => (x.data ?? []).map((d) => ({ date: String(d.date), merchant: String(d.merchant), amount_usd: Number(d.amount_usd) })), () => []) : Promise.resolve([]),
   ]);
   const pendingAll = view ? [...view.pending, ...view.withLead] : [];
@@ -141,7 +142,7 @@ export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<Inbo
     let id = `fy_${n.source.from}_${n.href.replace(/[^A-Za-z0-9_.~:-]/g, "_").slice(0, 90)}`;
     for (let k = 2; used.has(id); k++) id = `${id.replace(/~\d+$/, "")}~${k}`;
     used.add(id);
-    cards.push(card({ id, kind: "fyi", source: "fyi", ref: n.href, agentId: n.agentId ?? null, who: n.agentId ? nameOf(n.agentId) : "OPERATOR", deptId: agentDept(n.agentId ?? null), title: n.title, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: n.href, line: n.sub, about: n.source.from as FyiAbout, ...(n.job ? { job: n.job } : {}) }));
+    cards.push(card({ id, kind: "fyi", source: "fyi", ref: n.href, agentId: n.agentId ?? null, who: n.agentId ? nameOf(n.agentId) : "OPERATOR", deptId: agentDept(n.agentId ?? null), title: n.title, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: n.href, line: n.sub, about: n.source.from as FyiAbout, ...(n.job ? { job: n.job } : {}), ...(n.source.from === "photos" ? { sig: photos.map((p) => `${p.date}~${p.merchant}~${p.amount_usd}`).join(",") } : {}) }));
   });
   // handbook edits waiting for the owner's Keep (handbook slice 4): one FYI, as the Today row was
   const hb = [...(hbRows ? waitingRows(draftsOf(hbRows)).map((w) => w.what.split(":")[0]) : []), ...Object.keys(deptDrafts).map((id) => deptName(id) ?? id)];

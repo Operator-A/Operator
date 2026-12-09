@@ -17,7 +17,7 @@ export async function markDone(key: string, title: string): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
   if (!isDoneKey(key) || typeof title !== "string") return { ok: false, text: "Unknown card." };
   const { error } = await db().from("inbox_done").upsert({ card_key: key, title: title.slice(0, 200), done_by: me.email, done_at: new Date().toISOString() }, { onConflict: "org_id,card_key" });
-  if (error) return { ok: false, text: /inbox_done/.test(error.message) ? NOT_YET : error.message };
+  if (error) return { ok: false, text: /inbox_done/.test(error.message) && /does not exist|schema cache/.test(error.message) ? NOT_YET : error.message };
   await audit(me, "inbox_done", key.split("|")[0]);
   revalidatePath("/", "layout");
   return { ok: true, text: "Marked done." };

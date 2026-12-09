@@ -43,6 +43,8 @@ export interface InboxCard {
   about?: FyiAbout;
   /** A job for you in a head's plan: Mark done on the card ticks it on the plan. */
   job?: { planId: string; n: number; words: string };
+  /** What else marks a change worth a new card, for a count-only FYI: the charges waiting on a receipt photo. */
+  sig?: string;
 }
 
 /** What an FYI is about. Each draws its own detail and names its own link (never a bare "Open"). */
@@ -60,14 +62,15 @@ export const FYI_LINK: Record<FyiAbout, string> = {
  * the card's id plus a short fingerprint of its title and line, so "2 charges need a receipt photo" comes back as a new
  * card when a third charge needs one. A budget reached is a new card each day. Approve and Answer cards are never marked
  * done: deciding them is how they leave. Nor is a draft still with its lead (the owner may decide it), a suggested Allow
- * (it has Not yet) or a team's plan. A job for you is ticked on its plan instead.
+ * (it has Not yet), a team's plan, an action going out on Allow (its Cancel is the undo) or an approved change not
+ * applied yet (its Retry): only alerts. A job for you is ticked on its plan instead.
  */
 export const DONE_DAYS = 30;
 export function canMarkDone(c: InboxCard): boolean {
-  return c.kind === "fyi" && c.source !== "approval" && c.source !== "offer" && c.source !== "plan" && !c.job;
+  return c.kind === "fyi" && c.source === "fyi" && !c.job;
 }
 export function doneKey(c: InboxCard, day: string): string {
-  const text = `${c.title}\n${c.line ?? ""}${c.about === "budget" ? `\n${day}` : ""}`;
+  const text = `${c.title}\n${c.line ?? ""}${c.sig ? `\n${c.sig}` : ""}${c.about === "budget" ? `\n${day}` : ""}`;
   let h = 5381;
   for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
   return `${c.id.slice(0, 150)}|${h.toString(36)}`;

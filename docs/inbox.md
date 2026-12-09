@@ -60,15 +60,16 @@ the tool's rules send those there.
 
 An FYI's card shows what to do right in the Inbox, and its link says where it goes ("See the run", "Change the budget",
 never a bare "Open"; `FYI_LINK` in `dashboard/inbox-rules.ts`). A receipt-photo FYI lists the charges still waiting on a
-receipt and how to clear one (forward the receipt to the business's Gmail; with none, the bank record stands in after 30
-days). A job for you in a head's plan shows the plan's words and **Mark done**, which ticks it on the plan
+receipt and how to clear one (forward the receipt to the business's Gmail; with none, the bank record stands in after
+`bank_record_after_days`). A job for you in a head's plan shows the plan's words and **Mark done**, which ticks it on the plan
 (`planJobDone`), as the goal page does. Only a card that stops by itself shows when in its header.
 
 **Done** (an approver, `dashboard/inboxActions.ts`) hides an FYI for everyone in the business until what it says changes:
-the key saved in `inbox_done` is the card's id plus a short fingerprint of its title and line (`doneKey`), so a second
-charge needing a photo, or a new failed run, comes back as a new card; a budget reached is a new card each day. Nothing
+the key saved in `inbox_done` is the card's id plus a short fingerprint of its title and line (`doneKey`), so a different
+charge needing a photo (the charges are in the fingerprint), or a new failed run, comes back as a new card; a budget reached is a new card each day. Nothing
 else changes: a failed run stays failed. Approve and Answer cards are never marked done (deciding them is how they
-leave), nor a draft still with its lead, a suggested Allow or a team's plan (`canMarkDone`). History and levels lists
+leave), nor a draft still with its lead, a suggested Allow, a team's plan, an action going out on Allow or an approved change
+not applied yet, which keep their own Cancel or Retry: only alerts (`canMarkDone`). History and levels lists
 what was marked done in the last 30 days, with Undo. Until the `inbox_done` migration is applied, every FYI shows and Done
 says it can't be saved yet. Tested by `npm run check:inbox`.
 
