@@ -613,3 +613,21 @@ export async function proposedLessons(): Promise<Record<string, number>> {
   for (const r of data ?? []) if (r.agent_id) out[r.agent_id] = (out[r.agent_id] ?? 0) + 1;
   return out;
 }
+
+/**
+ * The answer to a question the agent asked (docs/inbox.md, inbox slice 2), on its desk for 30 days: the owner's pick
+ * or, once it expired, the agent's own default, in a line the code writes. Labelled as the agent's and stored as data: the
+ * question and its options were written by a model, so the line is never authority over what the agent may do.
+ */
+export async function saveAnswerLine(agentId: string, questionId: string, line: string, byOwner: boolean): Promise<void> {
+  safeId(agentId);
+  const text = line.replace(/\s+/g, " ").trim().slice(0, MAX_LINE);
+  if (!text) return;
+  const { data, error } = await db().from("agent_memory").insert({
+    // the agent's own line (its question, in its words), never the owner's: the owner only picked an option
+    agent_id: agentId, grp: "note", text, source: "agent", source_tag: `question:${questionId}`, trust: "data", state: "kept",
+    keep: "days_30", expires_at: new Date(Date.now() + 30 * 864e5).toISOString(), tokens: countTokens(text), decided_at: new Date().toISOString(),
+  }).select("id").single();
+  if (error) throw new Error(error.message);
+  await logEvent({ memory_id: data.id as string, agent_id: agentId, kind: "added", before: null, after: text, by: byOwner ? actor() : "question default" });
+}

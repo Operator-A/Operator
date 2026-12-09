@@ -8,7 +8,7 @@ Company page is called **Today** and shows the first three Inbox cards on top; t
 | Kind | Cards | Red count |
 |---|---|---|
 | **Approve** | approval cards (`approvals` pending), hand-off plans waiting for Go (`asks` waiting_ok), chains at a Wait for my OK step (`chain_oks`), proposals (`proposals` pending) | yes |
-| **Answer** | questions an agent asked you (slice 2, `ask_owner`) | yes |
+| **Answer** | questions an agent asked you (`questions` open, slice 2) | yes |
 | **FYI** | drafts still with their lead, OPERATOR suggests Allow, actions going out on Allow in their undo window, approved changes not applied yet, failed or stuck runs, budgets reached, jobs, lessons, receipt photos, chain drafts, handbook edits to keep | no |
 
 "Connect a tool" is setup, not an FYI: it stays on Connections.
@@ -25,10 +25,41 @@ lists each card; `approveLike` reads the cards again, refuses unless they are st
 (`likeIds`), then decides each exactly as approving it alone does, so the gateway checks each again right before it
 is written. Open one by one unfolds the group.
 
+## Answer cards (slice 2)
+
+An agent on the runner may ask the owner one short question while its Can do row **Ask you questions** is Allow
+(stored in `trust_levels` as `ask_owner`; no row or `act` is Allow, where every agent starts; anything else is Off, so a
+breach's demote pauses it; only the owner changes it, and turning it back on asks a confirm and needs real runs on). It is not a gateway action: it sends nothing outside the business.
+
+- **The tool** (`core/question-tool.ts`, offered with the desk in a real run, `core/built.ts`): `ask_owner` with a
+  question (at most 200 characters), an optional why (400), 2 to 5 options (40 each), the option it takes if nobody
+  answers, and a wait of 1 to 72 hours (24). No address, phone number or link in any of them. `withdraw_question`
+  takes back one of its own open questions (delivered first, so a run can withdraw one and ask another). Both are held
+  during the run and checked against its open questions, then saved by code after a run that finishes. Their words
+  never change between runs, so a long run's tool list stays the same; its open questions reach it fenced as data.
+- **Caps in code** (`QUESTION_CAPS`, `core/question-rules.ts`): 2 a run, 3 open per agent, 10 a day per business,
+  and one re-ask of a question that expired in the last 7 days; a third time is refused.
+- **Answering**: an approver picks an option on the card and presses Send answer (real runs on). The pick is saved
+  once, only while the question is open and before its wait (`answerQuestion`, a conditional update). After the tap is
+  answered, a 30-day line goes to the agent's desk (the agent's own, stored as data: the options were written by a
+  model) and one `answer` job is queued (`settleAnswer`).
+- **Expiry**: the scheduler (`expireQuestions` in `/api/dispatch`) records the default the same way; its own round of
+  due jobs kicks the job. A default starts its run only while the business and real runs are on, and that run is not
+  offered the question tools, so an agent can't keep starting itself (`followUpGate`).
+- **The follow-up run** (`core/answer-run.ts`): one run of the agent through `withRun` (trigger `answer`, parent its
+  asking run), so it is skipped while the agent is off duty, retired or past its daily or department budget. It
+  starts from the answer, written by code and marked as data. An answer is never an approval and never picks a
+  recipient, URL, product or category: anything the run wants to send still goes through the gateway at its level.
+- **Read only elsewhere**: the agent page's Can do shows the row with the caps and recent questions; OPERATOR's MCP
+  `list_waiting` lists open questions; no MCP tool answers one.
+
+Agents that run in Claude aren't offered the tool. Heads keep `file_proposal` for hires, tools, goals and retirements;
+the tool's rules send those there.
+
 ## Expiry
 
 An approval card expires `approval_expiry_hours` (start 72) after it was made (`expireStale`); a plan after a day;
-a chain OK at its own due time. Every card shows when, worked out in code (`whenLine`).
+a chain OK at its own due time; a question at its own wait, taking its default ("Takes “Wait for January” in 6 h"). Every card shows when, worked out in code (`whenLine`).
 
 ## Where it lives
 
@@ -37,8 +68,11 @@ a chain OK at its own due time. Every card shows when, worked out in code (`when
 - `dashboard/inbox.ts`: the one parallel read round (`loadInbox`).
 - `dashboard/components/inbox.tsx`: the list and the open card; every decision is the source's own action
   (`approve`, `reject`, `goPlan`, `decideChainOk`, the proposal's page, `acceptPromotion`, `cancelAction`,
-  `applyWaiting`, `retryAction`). History and levels is folded under the list (`/inbox#history`).
+  `applyWaiting`, `retryAction`, `answerAsked`). History and levels is folded under the list (`/inbox#history`).
 - `dashboard/components/inboxStrip.tsx`: Today's strip, with Approve on one approval card and Go on a plan.
+- `dashboard/components/answerCard.tsx`: an Answer card's options and Send answer; `dashboard/questionActions.ts`.
+- `core/question-rules.ts` (pure), `core/questions.ts`, `core/question-tool.ts`, `core/answer-run.ts`; migration
+  `20270207090000_questions.sql`. Tested by `npm run check:questions`.
 - `/approvals`, `/proposals` and `/?tab=approvals` redirect to `/inbox`.
 
 On a phone the list and the open card are each a page (`data-picked`), with the buttons pinned at the bottom.

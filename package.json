@@ -78,6 +78,7 @@
     "check:handbook": "npx --yes tsx --conditions=react-server scripts/check-handbook.ts",
     "check:memory-reach": "npx --yes tsx --conditions=react-server scripts/check-memory-reach.ts",
     "check:inbox": "npx --yes tsx --conditions=react-server scripts/check-inbox.ts",
+    "check:questions": "npx --yes tsx --conditions=react-server scripts/check-questions.ts",
     "check:weekly-numbers": "npx --yes tsx scripts/check-weekly-numbers.ts",
     "check:exports": "npx --yes tsx --conditions=react-server scripts/check-exports.ts",
     "check:tool-use": "npx --yes tsx --conditions=react-server scripts/check-tool-use.ts",

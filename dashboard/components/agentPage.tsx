@@ -23,6 +23,7 @@ import { AgentScoreboard, ScoreTiles } from "./agentScoreboard";
 import { FinishedCard, RateBox, RetireDialog, RetireHint, RetiredBar, StageStrip, TrainingCard, VERDICT_WORDS } from "./agentLife";
 import { allowLocked } from "@/core/lifecycle-rules";
 import { HandOut } from "./handOut";
+import { AskYou } from "./askYou";
 import type { ScoreInput } from "@/core/scoreboard-rules";
 
 type Result = { ok: boolean; text: string };
@@ -71,6 +72,7 @@ export interface AgentActions {
   use: ((catalogId: string, use: "off" | "ask" | "allow", confirmed: boolean) => Promise<Result>) | null;
   /** Hand out work (docs/handoffs.md): the owner's Off / Ask me / Allow for the company seat's agent. */
   handOut?: ((use: "off" | "ask" | "allow", confirmed: boolean) => Promise<Result>) | null;
+  askYou?: ((use: "off" | "allow", confirmed: boolean) => Promise<Result>) | null;
   /** Its number on the Scoreboard (scoreboard slice 1): owner only, checked on the server. Null for anyone else. */
   number: ((input: ScoreInput | null) => Promise<Result>) | null;
   /** Good or Not quite on one of its runs (react, docs/lifecycle.md). Null when the member isn't an approver. */
@@ -704,6 +706,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
               )}
 
               {operator && d.handOut && <HandOut v={d.handOut} name={d.name} set={act.handOut ?? null} />}
+              {operator && d.askYou && <AskYou v={d.askYou} name={d.name} set={act.askYou ?? null} />}
 
               {operator && (
                 <Part open={open} onChange={change} k="can" summary={

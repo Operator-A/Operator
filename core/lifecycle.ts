@@ -51,7 +51,8 @@ export async function backToTraining(agentId: string, why: string, by = "system"
 
 /** Every write it has on Allow back to Ask me, through the gateway's own demote (which cancels what waits in an undo window). */
 async function dropAllows(agentId: string, why: string, by: string): Promise<number> {
-  const { data } = await db().from("trust_levels").select("tool").eq("agent_id", agentId).neq("level", "draft");
+  // an Off row (Hand out work, Ask you questions) stays Off: demoting it to draft would read as a level up
+  const { data } = await db().from("trust_levels").select("tool").eq("agent_id", agentId).neq("level", "draft").neq("level", "off");
   let n = 0;
   for (const r of data ?? []) if (await demote(agentId, String(r.tool), why.slice(0, 300), by).catch(() => false)) n += 1;
   return n;
@@ -67,7 +68,8 @@ export async function retireFacts(agentId: string): Promise<RetireFacts> {
     loadOrg().catch(() => null),
     loadCrew().then(loadFlow),
     db().from("approvals").select("title").eq("agent_id", agentId).eq("status", "pending").order("created_at", { ascending: false }).limit(50),
-    db().from("trust_levels").select("tool", { count: "exact", head: true }).eq("agent_id", agentId).neq("level", "draft"),
+    // writes on Allow only: the Can do rows that aren't gateway actions (Hand out work, Ask you questions) aren't counted
+    db().from("trust_levels").select("tool", { count: "exact", head: true }).eq("agent_id", agentId).neq("level", "draft").neq("level", "off").not("tool", "in", "(hand_out_work,ask_owner)"),
     db().from("agents").select("enabled").eq("id", agentId).maybeSingle(),
   ]);
   if (drafts.error) throw new Error(drafts.error.message);

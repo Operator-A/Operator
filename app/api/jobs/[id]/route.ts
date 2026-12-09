@@ -8,6 +8,8 @@ import { saveGoalReadings } from "@/core/goal-readings";
 import { readReadingPayload } from "@/core/goal-reading-rules";
 import { claimJob, finishJob, type Job } from "@/core/jobs";
 import { readHandoffPayload, runHandoffJob } from "@/core/handoffs";
+import { runAnswerJob } from "@/core/answer-run";
+import { readAnswerPayload } from "@/core/question-rules";
 import { readPrivacyPayload } from "@/core/shopify-webhook-rules";
 import { runPrivacy } from "@/core/shopify-privacy";
 import { shopifyBillingJob } from "@/core/extensions";
@@ -83,6 +85,13 @@ async function doJob(origin: string, job: Job): Promise<void> {
       const p = readHandoffPayload(job.payload);
       if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad handoff payload." });
       const res = await runHandoffJob(p, origin);
+      return await finishJob(job.id, { failed: !!res.failed, outcome: res.outcome, runId: res.runId });
+    }
+    if (job.kind === "answer") {
+      // Answer cards (docs/inbox.md, inbox slice 2): one follow-up run of the agent that asked, through withRun
+      const p = readAnswerPayload(job.payload);
+      if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad answer payload." });
+      const res = await runAnswerJob(p, origin);
       return await finishJob(job.id, { failed: !!res.failed, outcome: res.outcome, runId: res.runId });
     }
     if (job.kind !== "chain_step") return await finishJob(job.id, { failed: true, outcome: `Unknown kind ${job.kind}.` });

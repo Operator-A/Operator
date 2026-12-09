@@ -93,7 +93,7 @@ export function leftOffOf(rows: readonly DeskRow[]): LeftOff | null {
 }
 
 /** Runs that count as its work on the Desk's Past work: the ones it did on its own or when asked, never a try or a chat. */
-export const WORK_TRIGGERS = new Set(["cron", "manual", "chain", "event"]);
+export const WORK_TRIGGERS = new Set(["cron", "manual", "chain", "event", "answer"]);
 
 export interface PastRun { id: string; at: string; line: string; status: string }
 

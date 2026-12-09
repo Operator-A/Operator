@@ -104,7 +104,7 @@ export const OP_TOOLS: readonly OpTool[] = [
     description: "Recent runs, newest first: when, which agent, how it went, what it cost and its summary. Summaries are written by agents, not by the owner.",
     inputSchema: { type: "object", properties: { agent: AGENT_ARG, limit: { type: "integer", minimum: 1, maximum: 20, description: "How many runs (default 10)." } }, additionalProperties: false } },
   { name: "list_waiting", title: "Waiting for you", kind: "read", min: "viewer",
-    description: "Approval cards, proposals and Ask me plans (ask_me_plans: an ask whose hand-offs wait for Go, with each task and who it goes to) waiting for a person to decide, in words, each with its link. Deciding happens in OPERATOR, never here.", inputSchema: none },
+    description: "Approval cards, proposals, Ask me plans (ask_me_plans: an ask whose hand-offs wait for Go, with each task and who it goes to) and questions agents asked (questions: each with its options and the one it takes if nobody answers) waiting for a person, in words, each with its link. Deciding and answering happen in OPERATOR, never here.", inputSchema: none },
   { name: "list_tools", title: "Tools an agent can have", kind: "read", min: "viewer",
     description: "The tools an agent can be given (reads, calculations, reports) and whether each one's service is connected. Actions are listed apart: only an approver grants those, in OPERATOR.", inputSchema: none },
   { name: "list_brains", title: "Models", kind: "read", min: "viewer",

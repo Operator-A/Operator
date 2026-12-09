@@ -17,6 +17,8 @@ import { HANDBOOK_HREF, draftsOf, handbookNeedLine, waitingRows } from "@/core/h
 import { KIND_WORDS } from "@/core/proposal-rules";
 import type { OkCard } from "@/core/chain-ok-rules";
 import { approvalExpiry, planExpiry, type InboxCard } from "./inbox-rules";
+import { allOpenQuestions } from "@/core/questions";
+import type { QuestionRow } from "@/core/question-rules";
 import { when } from "./format";
 import { billing, hireCost } from "./cost";
 import { monthWords, usd, type Billing } from "@/core/cost-rules";
@@ -40,6 +42,8 @@ export interface InboxData {
   plans: Record<string, AskView>;
   oks: Record<string, OkCard>;
   proposals: Record<string, Proposal>;
+  /** Questions agents asked (inbox slice 2), by id. */
+  questions: Record<string, QuestionRow>;
   trust: TrustView;
   /** Why approving records a decision but writes nothing yet (real runs off, a sign-in missing), or null. */
   blocker: string | null;
@@ -62,7 +66,7 @@ const NO_TRUST = (e: unknown): TrustView => ({ offers: [], scheduled: [], lines:
 export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<InboxData> {
   const org = f.chart;
   const controls = controlsOn();
-  const [view, oks, plans, props, trust, blocker, hbRows, deptDrafts, bill] = await Promise.all([
+  const [view, oks, plans, props, trust, blocker, hbRows, deptDrafts, bill, asked] = await Promise.all([
     getApprovals(full).catch(() => null),
     getChainOks().then((x) => x ?? []).catch(() => [] as OkCard[]),
     waitingAsks().catch(() => [] as AskView[]),
@@ -73,6 +77,7 @@ export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<Inbo
     loadHandbookRows().catch(() => null),
     loadDeptDrafts().catch(() => ({} as Awaited<ReturnType<typeof loadDeptDrafts>>)),
     full ? billing().catch(() => null) : Promise.resolve(null),
+    allOpenQuestions().catch(() => [] as QuestionRow[]),
   ]);
   const pendingAll = view ? [...view.pending, ...view.withLead] : [];
   const deptName = (id: string | null | undefined) => (id ? org?.departments.find((d) => d.id === id)?.name ?? null : null);
@@ -95,6 +100,10 @@ export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<Inbo
   for (const a of plans) {
     // a team's plan inside an ask already working is an FYI: the red count is asks waiting for Go (getCounts)
     cards.push(card({ id: `pl_${a.id}`, kind: a.state === "waiting_ok" ? "approve" : "fyi", source: "plan", ref: a.id, agentId: a.agentId, who: nameOf(a.agentId), deptId: agentDept(a.agentId), title: `Plan: ${a.question}`.slice(0, 160), createdAt: a.createdAt, expiresAt: a.state === "waiting_ok" ? planExpiry(a.createdAt) : null, line: "A team’s plan inside a running ask" }));
+  }
+  // questions agents asked (inbox slice 2): Answer cards, red until answered or they take their default
+  for (const q of asked) {
+    cards.push(card({ id: `qu_${q.id}`, kind: "answer", source: "question", ref: q.id, agentId: q.agent_id, who: nameOf(q.agent_id), deptId: agentDept(q.agent_id), title: q.question, createdAt: q.created_at, expiresAt: Date.parse(q.expires_at), takes: q.options[q.default_choice] }));
   }
   for (const c of oks) {
     cards.push(card({ id: `ok_${c.id}`, kind: "approve", source: "chain", ref: c.id, agentId: null, who: c.chainName, deptId: c.dept, title: c.note ?? `Approve ${c.fromName}’s result to go on`, createdAt: c.createdAt, expiresAt: Date.parse(c.dueAt) }));
@@ -131,7 +140,7 @@ export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<Inbo
   return {
     cards, view, blocker, controls, chief, trust,
     approvals: by([...pendingAll, ...(view?.waiting ?? [])], (i) => i.id),
-    plans: by(plans, (a) => a.id), oks: by(oks, (c) => c.id), proposals: by(pendingProps, (p) => p.id),
+    plans: by(plans, (a) => a.id), oks: by(oks, (c) => c.id), proposals: by(pendingProps, (p) => p.id), questions: by(asked, (q) => q.id),
     propCost: Object.fromEntries(pendingProps.flatMap((p) => { const c = costOf(p, bill); return c ? [[p.id, c]] : []; })),
     depts: (org?.departments ?? []).map((d) => ({ id: d.id, name: d.name })),
     decidedProps: (props ?? []).filter((p) => p.state !== "pending").slice(0, 20),

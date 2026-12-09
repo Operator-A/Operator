@@ -208,6 +208,13 @@ only customer emails any action causes are Shopify's own shipping and refund con
   4 hand-offs per run, an ask's budget (start $1, at most $5), 30 minutes per ask, 20 hand-offs an hour and 100 a day per
   business. The task is a model's words and the result is data: neither picks a recipient, URL, product or category, and
   neither is ever an approval.
+- Questions (`docs/inbox.md`, Answer cards): an agent asks the owner a question only while its Can do row Ask you
+  questions is Allow (where it starts, decided 2026-12-09; only the owner's tap changes it, a breach pauses it to Off),
+  within caps in code (`QUESTION_CAPS` in `core/question-rules.ts`: 3 open per agent, 10 a day per business, one re-ask).
+  It sends nothing outside the business. The question and its options are a model's words and the pick is data: an
+  answer is never an approval and never picks a recipient, URL, product or category. An answer, or the default once it
+  expires, starts at most one follow-up run through `withRun`; a default starts it only while the business and real
+  runs are on, and that run is not offered the question tools.
 - Every run goes through `withRun` so it is logged in `agent_runs` and respects
   `agents.enabled` and `agents.daily_budget_usd`.
 - Tenancy: every table has `org_id` (an org is a business; none is special, and work that names no business is refused). Every query

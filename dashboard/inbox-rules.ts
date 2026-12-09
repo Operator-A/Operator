@@ -14,10 +14,10 @@ export const INBOX_HREF = "/inbox";
 export const INBOX_HISTORY_HREF = `${INBOX_HREF}#history`;
 
 /** Where a card comes from. Each opens its own detail; every decision goes through that source's own action. */
-export type InboxSource = "approval" | "plan" | "chain" | "proposal" | "offer" | "scheduled" | "waiting" | "fyi";
+export type InboxSource = "approval" | "plan" | "chain" | "proposal" | "offer" | "scheduled" | "waiting" | "question" | "fyi";
 
 export interface InboxCard {
-  /** Prefixed with its source (ap_, pl_, ok_, pr_, of_, sc_, wt_, fy_), so ids of different tables never meet. */
+  /** Prefixed with its source (ap_, pl_, ok_, pr_, of_, sc_, wt_, qu_, fy_), so ids of different tables never meet. */
   id: string;
   kind: InboxKind;
   source: InboxSource;
@@ -37,6 +37,8 @@ export interface InboxCard {
   href?: string;
   /** The line under the title when nothing expires ("Goes out in 7 min", "Today 6:02 am"). */
   line?: string;
+  /** An Answer card's default: the option it takes when it expires (inbox slice 2). */
+  takes?: string;
 }
 
 /** One row of the list: a card, or alike approvals folded into one (`members`, two or more). */
@@ -100,8 +102,8 @@ export const redOf = (c: { approvals: number; chainOks: number; proposals: numbe
   c.approvals + c.chainOks + c.proposals + c.plans + (c.questions ?? 0);
 
 /** The red count from the floor's counts (the menu's Inbox, the bell, Today's pill), read with the floor in one round. */
-export const redOfFloor = (f: { approvalTools: readonly string[]; chainOks: number; proposalKinds: readonly string[]; plansWaiting: number }) =>
-  redOf({ approvals: f.approvalTools.length, chainOks: f.chainOks, proposals: f.proposalKinds.length, plans: f.plansWaiting });
+export const redOfFloor = (f: { approvalTools: readonly string[]; chainOks: number; proposalKinds: readonly string[]; plansWaiting: number; questionsOpen?: number }) =>
+  redOf({ approvals: f.approvalTools.length, chainOks: f.chainOks, proposals: f.proposalKinds.length, plans: f.plansWaiting, questions: f.questionsOpen ?? 0 });
 
 /** The rows a chip and the department picker leave. */
 export function filterRows(rows: readonly InboxRow[], show: InboxShow, dept: string | null): InboxRow[] {
@@ -144,7 +146,9 @@ export function inWords(at: number, now: number): string {
 
 /** The line under a card's title: when it expires, else its own line. */
 export const whenLine = (c: InboxCard, now: number, group = false) =>
-  c.expiresAt != null ? `${group ? "Oldest expires" : c.source === "plan" || c.source === "chain" ? "Stops by itself" : "Expires"} ${inWords(c.expiresAt, now)}` : c.line ?? "";
+  c.expiresAt == null ? c.line ?? ""
+    : c.source === "question" && c.takes != null ? `Takes “${c.takes}” ${inWords(c.expiresAt, now)}`
+    : `${group ? "Oldest expires" : c.source === "plan" || c.source === "chain" ? "Stops by itself" : "Expires"} ${inWords(c.expiresAt, now)}`;
 
 /** The line next to the page's title: how many wait, and when the soonest goes. */
 export function headline(rows: readonly InboxRow[], now: number): string {

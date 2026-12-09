@@ -172,4 +172,13 @@ for (const f of ["dashboard/needs.ts", "dashboard/header-rules.ts", "app/(room)/
 assert.ok(existsSync("app/(room)/inbox/page.tsx") && existsSync("app/(room)/inbox/loading.tsx"), "the Inbox has its page and its loading frame");
 assert.ok(/^\.ibx \{/m.test(read("app/globals.css")) && /\.ibx\[data-picked="1"\] \.ibx-list/.test(read("app/globals.css")), "styled, and on a phone the list and the open card are each a page");
 
+// ---- Answer cards (slice 2): their default in words, red, read in the same round, drawn by AnswerCard
+const qa: InboxCard = { id: "qu_1", kind: "answer", source: "question", ref: "1", agentId: "bram", who: "Bram", deptId: null, dept: "Company", title: "Restock now?", createdAt: ago(1), expiresAt: now + 5 * 36e5, takes: "Wait" };
+assert.equal(whenLine(qa, now), "Takes “Wait” in 5 h");
+assert.equal(whenLine({ ...qa, takes: undefined }, now), "Expires in 5 h", "a card without its default falls back to plain expiry");
+assert.equal(counts(arrange([qa])).red, 1);
+assert.match(read("dashboard/inbox.ts"), /allOpenQuestions\(\)\.catch/, "questions are read in the Inbox's one round");
+assert.match(read("dashboard/components/inbox.tsx"), /c\.source === "question"[\s\S]*?<AnswerCard/, "an Answer card draws its own options and Send answer");
+assert.match(read("dashboard/data.ts"), /from\("questions"\)\.select\("id", \{ count: "exact", head: true \}\)\.eq\("state", "open"\)/, "the floor counts open questions");
+
 console.log("check:inbox ok");

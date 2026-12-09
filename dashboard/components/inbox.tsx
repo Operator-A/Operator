@@ -14,6 +14,8 @@ import { AskCard } from "@/dashboard/components/askCard";
 import { DeptPick } from "@/dashboard/components/inboxPick";
 import { approve, approveLike, reject, acceptPromotion, declinePromotion, cancelAction, applyWaiting, retryAction, trustToDraft } from "@/dashboard/actions";
 import { goPlan, skipPlan, stopPlan } from "@/dashboard/handoffActions";
+import { answerAsked } from "@/dashboard/questionActions";
+import { AnswerCard } from "@/dashboard/components/answerCard";
 import { okChainHref } from "@/core/chain-ok-rules";
 import { KIND_WORDS } from "@/core/proposal-rules";
 import { when } from "@/dashboard/format";
@@ -162,13 +164,22 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
     buttons = c.href ? <Link href={c.href} className="ibx-btn dark">Open</Link> : null;
   }
   const own = c.source === "plan" || c.source === "chain"; // those cards draw their own header and buttons
+  const head = (
+    <div className="ibx-dh">
+      <Av c={c} big />
+      <span className="ibx-dt"><span className="ibx-rk"><Chip k={c.kind} big /><span>{c.who} · {c.dept}</span></span><h2>{r.members ? `${c.title} · Approve all like this` : c.title}</h2></span>
+      <span className={"ibx-when" + (c.kind === "answer" ? " blue" : "")}>{whenLine(c, now, !!r.members)}</span>
+    </div>
+  );
+  // an Answer card (inbox slice 2) draws its options and Send answer itself, so the pick and the button share one state
+  if (c.source === "question") {
+    const q = d.questions[c.ref];
+    if (!q) return <div className="ibx-clear">This question was answered or expired.</div>;
+    return <>{head}<AnswerCard key={c.id} why={q.why} options={q.options} dflt={q.default_choice} who={c.who} discuss={discuss} chat={CHAT} send={approver ? answerAsked.bind(null, q.id) : null} /></>;
+  }
   return (
     <>
-      <div className="ibx-dh">
-        <Av c={c} big />
-        <span className="ibx-dt"><span className="ibx-rk"><Chip k={c.kind} big /><span>{c.who} · {c.dept}</span></span><h2>{r.members ? `${c.title} · Approve all like this` : c.title}</h2></span>
-        <span className={"ibx-when" + (c.kind === "answer" ? " blue" : "")}>{whenLine(c, now, !!r.members)}</span>
-      </div>
+      {head}
       <div className={"ibx-dbody" + (own ? " own" : "")}>{body}</div>
       {note && <span className="ibx-note">{note}</span>}
       <span className="ibx-sp" />

@@ -157,6 +157,8 @@ export interface Counts {
   chainDrafts: number;
   /** Hand-off plans waiting for Go (docs/handoffs.md), counted in the Inbox's red number (inbox slice 1); 0 until that migration is applied. */
   plansWaiting: number;
+  /** Questions agents asked that wait for an answer (inbox slice 2); 0 before that migration. */
+  questionsOpen: number;
   /** Person's jobs from this week's head plans that the owner hasn't marked done (slice 4). */
   jobsForYou: { planId: string; head: string | null; title: string; href: string }[];
   /** Proposed lessons waiting for the owner's Keep, per agent; empty until the memory tables exist. */
@@ -336,9 +338,9 @@ export const getRoster = cache(async (): Promise<Roster> => {
 /** What waits on the owner (card 304): the counts behind the Company page's list and the Approvals badge. One round. */
 export const getCounts = cache(async (): Promise<Counts> => {
   await cookies();
-  const none: Counts = { photosWaiting: null, approvalsPending: null, proposalsPending: null, approvalTools: [], proposalKinds: [], approvalOwners: [], chainOks: 0, chainDrafts: 0, plansWaiting: 0, jobsForYou: [], lessonsWaiting: {} };
+  const none: Counts = { photosWaiting: null, approvalsPending: null, proposalsPending: null, approvalTools: [], proposalKinds: [], approvalOwners: [], chainOks: 0, chainDrafts: 0, plansWaiting: 0, questionsOpen: 0, jobsForYou: [], lessonsWaiting: {} };
   if (!health().supabase) { await requireSession(); return none; }
-  const [, ph, ap, pp, jobsForYou, lessonsWaiting, ok, cd, pl] = await Promise.all([
+  const [, ph, ap, pp, jobsForYou, lessonsWaiting, ok, cd, pl, qu] = await Promise.all([
     requireSession(),
     db().from("expense_docs").select("id", { count: "exact", head: true }).eq("status", "needs_photo"),
     // drafts still with their lead (slice 4) aren't waiting on the owner yet; the older shape until that migration is applied
@@ -353,9 +355,11 @@ export const getCounts = cache(async (): Promise<Counts> => {
     db().from("chain_drafts").select("id", { count: "exact", head: true }).gt("expires_at", new Date().toISOString()),
     // hand-off plans waiting for Go (inbox slice 1); none until the hand-offs migration is applied
     db().from("asks").select("id", { count: "exact", head: true }).eq("state", "waiting_ok"),
+    // questions agents asked (inbox slice 2); none until that migration is applied
+    db().from("questions").select("id", { count: "exact", head: true }).eq("state", "open"),
   ]);
   const oks = ok.error ? [] : (ok.data ?? []).map((x) => ({ agent: "", dept: (x as { department_id: string | null }).department_id ?? null }));
-  return { photosWaiting: ph.error ? null : ph.count ?? 0, approvalsPending: ap.error ? (oks.length || null) : (ap.count ?? 0) + oks.length, chainOks: oks.length, chainDrafts: cd.error ? 0 : cd.count ?? 0, plansWaiting: pl.error ? 0 : pl.count ?? 0, proposalsPending: pp.error ? null : pp.count ?? 0,
+  return { photosWaiting: ph.error ? null : ph.count ?? 0, approvalsPending: ap.error ? (oks.length || null) : (ap.count ?? 0) + oks.length, chainOks: oks.length, chainDrafts: cd.error ? 0 : cd.count ?? 0, plansWaiting: pl.error ? 0 : pl.count ?? 0, questionsOpen: qu.error ? 0 : qu.count ?? 0, proposalsPending: pp.error ? null : pp.count ?? 0,
     approvalTools: ap.error ? [] : (ap.data ?? []).map((x) => toolOfCard(x.agent_actions)), proposalKinds: pp.error ? [] : (pp.data ?? []).map((x) => String(x.kind)),
     approvalOwners: [...(ap.error ? [] : (ap.data ?? []).map((x) => { const o = x as { agent_id?: string; department_id?: string | null }; return { agent: o.agent_id ?? "", dept: o.department_id ?? null }; })), ...oks],
     jobsForYou, lessonsWaiting };
