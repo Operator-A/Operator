@@ -42,7 +42,7 @@ function RunCard({ r, tz, cards }: { r: FeedRun; tz: string; cards: Record<strin
   );
 }
 
-export function HeadChat({ deptId, dept, head, title, tz, talk, runs, cards, starters, missing, send, hires = [], hireActs, changes = [], changeActs, controls = false, say = "", live: liveAt, empty }: {
+export function HeadChat({ deptId, dept, head, title, tz, talk, runs, cards, starters, missing, send, hires = [], hireActs, changes = [], changeActs, controls = false, say = "", live: liveAt, empty, askCards = {} }: {
   deptId: string; dept: string; head: string | null; title: string; tz: string;
   talk: FeedTalk[]; runs: FeedRun[]; cards: Record<string, React.ReactNode>; starters: string[]; missing: string | null;
   /** One message to the head (a server action already bound to its department, or Avery's). */
@@ -58,6 +58,8 @@ export function HeadChat({ deptId, dept, head, title, tz, talk, runs, cards, sta
   changes?: ChangeCardView[]; changeActs?: ChangeActs;
   /** Typed into the box when the page opens (a "hire an agent" link). */
   say?: string;
+  /** Hand-off cards (docs/handoffs.md) drawn on the server, under the reply of the chat run that planned them, by run id. */
+  askCards?: Record<string, React.ReactNode>;
 }) {
   const router = useRouter();
   const [mine, setMine] = useState<FeedTalk[]>([]);
@@ -173,6 +175,7 @@ export function HeadChat({ deptId, dept, head, title, tz, talk, runs, cards, sta
                     <div className="dp-who"><b>{head ?? dept}</b> {title} · {clock(it.at, tz)}</div>
                     <div className="dp-glass dp-headtext dp-text"><Reply text={it.text} /></div>
                     {it.notes.map((n, i) => <span key={i} className="dp-saved"><Icon name="check" size={14} />{n}</span>)}
+                    {it.runId && askCards[it.runId]}
                     {it.runId && <div className="dp-run-foot"><Link href={`/runs/${it.runId}`}>How it thought</Link></div>}
                   </div>
                 </div>

@@ -3,6 +3,7 @@ import { expireOks } from "@/core/chain-ok";
 import { pruneImages } from "@/core/image-step";
 import { pruneDeskFiles } from "@/core/desk";
 import { failLostRuns } from "@/core/long-run";
+import { endLostAsks } from "@/core/handoffs";
 import { pruneChainDrafts } from "@/core/chain-drafts";
 import { orgTz } from "@/core/tz";
 import { loadCrew } from "@/agents/registry";
@@ -88,6 +89,8 @@ async function schedule(origin: string, now: number) {
   const deskGone = await pruneDeskFiles(now).catch((e) => { console.error("[dispatch] desk files", e instanceof Error ? e.message : e); return 0; });
   // a long run whose next hop never ran is marked failed (docs/desk.md, "Long runs"); never stops the scheduler
   const lostRuns = await failLostRuns(now).catch((e) => { console.error("[dispatch] long runs", e instanceof Error ? e.message : e); return 0; });
+  // an ask past its 30 minutes stops and answers with what came back (docs/handoffs.md); never stops the scheduler
+  const asksEnded = await endLostAsks(now).catch((e) => { console.error("[dispatch] asks", e instanceof Error ? e.message : e); return 0; });
   // chain drafts from Claude nobody used in 14 days are deleted (card 435); never stops the scheduler
   const draftsGone = await pruneChainDrafts(now).catch((e) => { console.error("[dispatch] chain drafts", e instanceof Error ? e.message : e); return 0; });
   // each department's daily reports (overview slice 2): queued once a day after its morning runs, or at noon; never stops the scheduler
@@ -111,5 +114,5 @@ async function schedule(origin: string, now: number) {
   // card 284: setup check findings skipped 3 weeks ago come back once as a head's proposal (code, no model), only while the org is on
   const rechecks = on ? await returnSkipped(now).catch((e) => { console.error("[dispatch] setup re-checks", e instanceof Error ? e.message : e); return []; }) : [];
   const alerted = await sendStatusAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
-  return { on, started, caughtUp, reports, goalReading, shopify, billing, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, draftsGone, stale, missed, trusted, brain, rechecks, alerted, problems: flow.problems };
+  return { on, started, caughtUp, reports, goalReading, shopify, billing, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, asksEnded, draftsGone, stale, missed, trusted, brain, rechecks, alerted, problems: flow.problems };
 }

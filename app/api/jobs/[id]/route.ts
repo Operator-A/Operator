@@ -7,6 +7,7 @@ import { writeCompanyReport, writeReports } from "@/core/reports";
 import { saveGoalReadings } from "@/core/goal-readings";
 import { readReadingPayload } from "@/core/goal-reading-rules";
 import { claimJob, finishJob, type Job } from "@/core/jobs";
+import { readHandoffPayload, runHandoff } from "@/core/handoffs";
 import { readPrivacyPayload } from "@/core/shopify-webhook-rules";
 import { runPrivacy } from "@/core/shopify-privacy";
 import { shopifyBillingJob } from "@/core/extensions";
@@ -75,6 +76,13 @@ async function doJob(origin: string, job: Job): Promise<void> {
       if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad run_continue payload." });
       const res = await continueLong(origin, p);
       return await finishJob(job.id, { failed: !!res.failed, outcome: res.outcome, runId: p.runId });
+    }
+    if (job.kind === "handoff") {
+      // one task an agent handed down the org chart (docs/handoffs.md): a run of the callee through withRun
+      const p = readHandoffPayload(job.payload);
+      if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad handoff payload." });
+      const res = await runHandoff(p.handoffId);
+      return await finishJob(job.id, { failed: !!res.failed, outcome: res.outcome, runId: res.runId });
     }
     if (job.kind !== "chain_step") return await finishJob(job.id, { failed: true, outcome: `Unknown kind ${job.kind}.` });
     const ctx = readChainPayload(job.payload);

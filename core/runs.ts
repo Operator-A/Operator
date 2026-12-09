@@ -106,7 +106,7 @@ async function deptBlocked(agentId: string): Promise<string | null> {
  * Trigger "preview" (a try from the builder) loads none: the job reads memory itself without
  * changing it.
  */
-export async function withRun(agentId: string, trigger: string, job: (runId: string, memory: MemoryLoad | null) => Promise<RunResult>, opts: { chain?: RunChain; quick?: boolean; onStart?: (runId: string) => void; resume?: string } = {}): Promise<RunResult & { runId: string }> {
+export async function withRun(agentId: string, trigger: string, job: (runId: string, memory: MemoryLoad | null) => Promise<RunResult>, opts: { chain?: RunChain; quick?: boolean; onStart?: (runId: string) => void; resume?: string; parent?: string } = {}): Promise<RunResult & { runId: string }> {
   return traced("run", { "operator.agent": agentId, "operator.trigger": trigger, "operator.chain": opts.chain?.key }, async (set) => {
     const out = await loggedRun(agentId, trigger, job, opts, (runId) => { set({ "operator.run": runId }); opts.onStart?.(runId); });
     set({ "operator.status": out.status, "operator.tokens_in": out.tokensIn ?? 0, "operator.tokens_out": out.tokensOut ?? 0, "operator.cost_usd": out.costUsd ?? 0 });
@@ -114,14 +114,16 @@ export async function withRun(agentId: string, trigger: string, job: (runId: str
   });
 }
 
-async function loggedRun(agentId: string, trigger: string, job: (runId: string, memory: MemoryLoad | null) => Promise<RunResult>, opts: { chain?: RunChain; quick?: boolean; resume?: string }, started: (runId: string) => void): Promise<RunResult & { runId: string }> {
+async function loggedRun(agentId: string, trigger: string, job: (runId: string, memory: MemoryLoad | null) => Promise<RunResult>, opts: { chain?: RunChain; quick?: boolean; resume?: string; parent?: string }, started: (runId: string) => void): Promise<RunResult & { runId: string }> {
   // chain columns arrive with the crew_flow migration; only a chain run names them
   const c = opts.chain;
   const chainCols = c ? { chain_id: c.chainId, chain_key: c.key, chain_step: c.step, ...(c.parent ? { parent_run_id: c.parent } : {}) } : {};
+  // a hand-off (docs/handoffs.md) names the run that asked for it, and an ask's answer the chat run that planned it
+  const parentCols = !c && opts.parent ? { parent_run_id: opts.parent } : {};
   // the next hop of a long run (docs/desk.md) goes on in the run row it started with; every check below runs again
   const { data: run, error } = opts.resume
     ? await db().from("agent_runs").select("id").eq("id", opts.resume).eq("agent_id", agentId).eq("status", "running").is("ended_at", null).single()
-    : await db().from("agent_runs").insert({ agent_id: agentId, trigger, ...chainCols }).select("id").single();
+    : await db().from("agent_runs").insert({ agent_id: agentId, trigger, ...chainCols, ...parentCols }).select("id").single();
   if (error || !run) throw new Error(`Could not ${opts.resume ? "pick up the run" : "start run"}: ${error?.message}`);
   started(run.id);
   const finish = (patch: Record<string, unknown>) => db().from("agent_runs").update({ ended_at: new Date().toISOString(), ...patch }).eq("id", run.id);
