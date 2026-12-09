@@ -61,6 +61,10 @@ assert.equal(fireStart("manual"), "hand");
 assert.equal(fireStart("chain", "event"), "event");
 assert.equal(fireStart("chain"), "chain");
 assert.equal(fireStart("cron"), "schedule");
+// hand-offs slice 2 (docs/handoffs.md): a hand-off fires the routine as a run of its own, counted against ROUTINE_CAPS like any fire
+assert.equal(fireStart("handoff"), "handoff");
+assert.equal(fireStart("cron", "handoff"), "handoff");
+assert.match(readFileSync("core/handoffs.ts", "utf8"), /withRun\(h\.to_agent, "handoff"[\s\S]*?fireLinked\(/, "a hand-off to a routine goes through withRun and fireLinked, which checks fireFits first");
 
 // ---- the note: written in code, the hand-off marked as data, capped
 const note = fireNote({

@@ -55,7 +55,7 @@ export function SuppressForm({ suppress }: { suppress: (email: string, reason: s
 const fmtCap = (c: { unit: CapDef["unit"] }, v: number) => (c.unit === "usd" ? `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : c.unit === "minutes" ? `${v} min` : `${v}`);
 
 /** One crew-wide cap: what it is, what is used, and a field to change it within the limit in code. */
-export function CapForm({ c, controls, save }: { c: CapLine; controls: boolean; save: (key: string, v: number, confirmed: boolean) => Promise<ActionResult> }) {
+export function CapForm({ c, controls, save }: { c: Omit<CapLine, "key"> & { key: string }; controls: boolean; save: (key: string, v: number, confirmed: boolean) => Promise<ActionResult> }) {
   const [v, setV] = useState(String(c.value));
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const { toast, busy, run } = useAct();

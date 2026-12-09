@@ -228,6 +228,8 @@ export interface ExploreOpts {
   desk?: boolean;
   /** A long run (docs/desk.md, "Long runs"): its limits in place of the spec's, and how it saves its place between hops. */
   long?: LongOpts | null;
+  /** A hand-off (docs/handoffs.md): whether a person pressed Stop on its ask. Read before each turn; the run stops there. */
+  halt?: () => Promise<boolean>;
 }
 
 /** How a long run runs across hops (core/long-run.ts does the saving; core/built.ts wires it). */
@@ -492,6 +494,8 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
 
     const tools = toolList();
     for (let turn = startTurn; !stopped && turn < lim.maxSteps + 4; turn++) {
+      // a hand-off whose ask was stopped (docs/handoffs.md): it stops before its next turn, keeping what it did
+      if (opts.halt && !opts.long && turn > startTurn && await opts.halt().catch(() => false)) { stopped = "Stop, pressed by a person"; break; }
       // a long run (docs/desk.md): before each turn, keep going, save the place for the next hop, or wrap up
       if (opts.long) {
         const L = opts.long;

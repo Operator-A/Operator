@@ -4,6 +4,8 @@ import { needs } from "@/dashboard/needs";
 import { SEEN_COOKIE, parseSeen } from "@/dashboard/seen";
 import Link from "next/link";
 import { askedIn } from "@/core/avery-chat";
+import { handoffsOfRun } from "@/core/handoffs";
+import { STATE_WORDS, type HandoffState } from "@/core/handoff-rules";
 import { notFound } from "next/navigation";
 import { costUsd, MODELS } from "@/integrations/anthropic";
 import { MODEL_LIST } from "@/integrations/models";
@@ -35,13 +37,15 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
   const others = f.runs.filter((r) => r.agent_id === a.id && r.status !== "skipped" && r.id !== run.id).slice(0, 6);
   const has = (tool: string) => (f.grants[a.id] ?? []).includes(tool);
   const reactable = run.status === "ok" || run.status === "failed";
-  const [items, mf, steps, said, rules, custom, chain, asked, picture, numbers] = await Promise.all([
+  const [items, mf, steps, said, rules, custom, chain, asked, picture, numbers, hand] = await Promise.all([
     has("report_leads") ? leadItemsOfRun(run.id) : null, mapFor(a.id), mapSteps(run.id),
     reactable ? getRunReactions(run.id) : Promise.resolve({} as Awaited<ReturnType<typeof getRunReactions>>), reactable ? getReactRules(a.id) : null,
     customMenuFor(), run.trigger === "chain" ? getChainRuns(run.id, f.tz) : null, run.trigger === "chat" ? askedIn(run.id).catch(() => null) : null,
     // a Make an image step's picture (chains slice 4), through a short signed link
     run.trigger === "chain" ? getRunImage(run.id) : null,
     getRunNumbers(run.id).catch(() => []),
+    // hand-offs (docs/handoffs.md, slice 2): who asked this run, and who it handed work to
+    handoffsOfRun(run.id).catch(() => ({ askedBy: null, handedTo: [] })),
   ]);
   const runPr = readRunPr(run.claude_pr);
   const fromSession = run.summary?.startsWith("[Claude, written by the session]") ?? false;
@@ -65,13 +69,13 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
     { label: has("web_search") ? "Web searches" : "Other", amount: rest, sub: has("web_search") ? `about ${Math.round(rest / 0.01)} at $0.01` : "", color: "var(--ink2)" },
   ];
 
-  const title = run.status === "skipped" ? `Skipped · ${when(run.started_at, f.tz)}` : run.status === "failed" ? `Failed · ${when(run.started_at, f.tz)}` : `${run.trigger === "manual" ? "Manual" : run.trigger === "approval" ? "Approval" : run.trigger === "chain" ? "Chain" : run.trigger === "preview" ? "Try" : run.trigger === "chat" ? "Chat" : run.trigger === "interview" ? "Brand interview" : "Scheduled"} run · ${when(run.started_at, f.tz)}`;
+  const title = run.status === "skipped" ? `Skipped · ${when(run.started_at, f.tz)}` : run.status === "failed" ? `Failed · ${when(run.started_at, f.tz)}` : `${run.trigger === "manual" ? "Manual" : run.trigger === "approval" ? "Approval" : run.trigger === "chain" ? "Chain" : run.trigger === "preview" ? "Try" : run.trigger === "chat" ? "Chat" : run.trigger === "interview" ? "Brand interview" : run.trigger === "handoff" ? "Hand-off" : run.trigger === "rollup" ? "Answer" : "Scheduled"} run · ${when(run.started_at, f.tz)}`;
   const stats = [
     ["Started", `${when(run.started_at, f.tz)} ${zoneLabel(f.tz, run.started_at)}`, utcStr(run.started_at)],
     ["Duration", live ? "Still running in Claude" : run.claude_fired_at && run.claude_finished_at ? dur(run.claude_fired_at, run.claude_finished_at) : dur(run.started_at, run.ended_at), run.claude_fired_at ? "From the routine starting to the session’s result" : ""],
     ["Cost", m4(run.cost_usd), ""],
     ["Tokens", `${num(run.tokens_in)} in · ${num(run.tokens_out)} out`, ""],
-    ["Trigger", run.trigger === "cron" ? "Vercel Schedule" : run.trigger === "manual" ? "Someone pressed Run" : run.trigger === "approval" ? "An approver approved changes (gateway)" : run.trigger === "chain" ? `Chain${chain ? `: ${chain.name}` : ""}` : run.trigger === "preview" ? "A try from the builder: nothing sent or saved" : run.trigger === "chat" ? `The owner’s message in the chat${asked ? `: “${asked.slice(0, 200)}”` : ""}` : run.trigger === "interview" ? "A message on a brand interview page" : run.trigger, ""],
+    ["Trigger", run.trigger === "cron" ? "Vercel Schedule" : run.trigger === "manual" ? "Someone pressed Run" : run.trigger === "approval" ? "An approver approved changes (gateway)" : run.trigger === "chain" ? `Chain${chain ? `: ${chain.name}` : ""}` : run.trigger === "preview" ? "A try from the builder: nothing sent or saved" : run.trigger === "chat" ? `The owner’s message in the chat${asked ? `: “${asked.slice(0, 200)}”` : ""}` : run.trigger === "interview" ? "A message on a brand interview page" : run.trigger === "handoff" ? `A hand-off from ${hand.askedBy?.name ?? "the agent above it"}` : run.trigger === "rollup" ? "Its team’s work came back" : run.trigger, ""],
   ];
 
   return (
@@ -117,6 +121,26 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
               ))}
             </div>
           )}
+        </div>
+      )}
+      {(hand.askedBy || hand.handedTo.length > 0) && (
+        <div className="card" style={{ gap: 10 }}>
+          <div className="card-h"><span className="card-t">Hand-offs</span><span className="muted" style={{ fontSize: 12 }}>Along the org chart, one level down</span></div>
+          {hand.askedBy && (
+            <div className="row wrap" style={{ gap: 8, fontSize: 13.5 }}>
+              <span className="muted" style={{ width: 84 }}>Asked by</span>
+              <b>{hand.askedBy.runId ? <Link href={`/runs/${hand.askedBy.runId}`}>{hand.askedBy.name}</Link> : hand.askedBy.name}</b>
+              <span className="ink2" style={{ flex: 1, minWidth: 200 }}>{hand.askedBy.task}</span>
+            </div>
+          )}
+          {hand.handedTo.map((h, i) => (
+            <div key={i} className="row wrap rule" style={{ gap: 8, fontSize: 13.5, paddingTop: 8 }}>
+              <span className="muted" style={{ width: 84 }}>{i === 0 ? "Handed to" : ""}</span>
+              <b>{h.runId ? <Link href={`/runs/${h.runId}`}>{h.name}</Link> : h.name}</b>
+              <span className="ink2" style={{ flex: 1, minWidth: 200 }}>{h.task}</span>
+              <span className="muted">{STATE_WORDS[h.state as HandoffState] ?? h.state}</span>
+            </div>
+          ))}
         </div>
       )}
       {chain && <RunView name={chain.name} timeline={chain.timeline} images={chain.images} current={run.id} tz={f.tz} hue={(id) => f.byId[id]?.hue ?? null} />}

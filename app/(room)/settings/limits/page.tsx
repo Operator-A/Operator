@@ -7,13 +7,22 @@ import { controlsOn } from "@/dashboard/session";
 import { CapForm, SuppressForm, VendorForm } from "@/dashboard/components/settingsForms";
 import { SectionHead } from "@/dashboard/components/settingsHead";
 import { orgTz } from "@/core/tz";
+import { setAskBudget } from "@/dashboard/handoffActions";
+import { askBudgetNow } from "@/core/handoffs";
+import { ASK_BUDGET_KEY, HANDOFF_CAPS, MIN_ASK_BUDGET_USD } from "@/core/handoff-rules";
 
 const line = (k: React.ReactNode, v: React.ReactNode, first?: boolean) => (
   <div className={"set-row" + (first ? "" : " rule")}><span className="set-row-k">{k}</span>{v}</div>
 );
 
 export default async function Limits() {
-  const [caps, lists, tz] = await Promise.all([capLines(), getVendorsAndSuppressions(), orgTz()]);
+  const [caps, lists, tz, ask] = await Promise.all([capLines(), getVendorsAndSuppressions(), orgTz(), askBudgetNow().catch(() => ({ value: HANDOFF_CAPS.budgetUsd, saved: false }))]);
+  // hand-offs (docs/handoffs.md, slice 2): the most one ask may spend, start $1 and at most $5 in code
+  const askLine = {
+    key: ASK_BUDGET_KEY, label: "Each ask", start: HANDOFF_CAPS.budgetUsd, looser: "up" as const, limit: HANDOFF_CAPS.maxBudgetUsd, safest: MIN_ASK_BUDGET_USD, unit: "usd" as const,
+    about: `The most one question may spend when an agent hands parts of it to its team: every run in it together, ${HANDOFF_CAPS.minutes} minutes at most.`,
+    value: ask.value, missing: !ask.saved, used: "Each hand-off gets a share, and no agent goes past its own cost cap or daily budget",
+  };
   const controls = controlsOn();
   return (
     <>
@@ -29,6 +38,12 @@ export default async function Limits() {
             {caps.log.map((l, i) => <div key={i} className="sub" style={{ padding: "4px 0" }}>{l.key}: {l.from ?? "default"} to {l.to} · {l.by} · {new Date(l.at).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</div>)}
           </details>
         )}
+      </div>
+
+      <div className="card set-card pad" id="asks" style={{ gap: 0 }}>
+        <span className="card-t">Hand-offs</span>
+        <span className="sub" style={{ paddingBottom: 6 }}>When you ask a question, agents may hand parts of it down the org chart. Lowering applies to the next ask. Raising needs a confirm{controls ? "" : ", and real runs switched on for this OPERATOR"}.</span>
+        <CapForm key={`${askLine.key}:${askLine.value}`} c={askLine} controls={controls} save={setAskBudget} />
       </div>
 
       <div className="card set-card pad" id="vendors">

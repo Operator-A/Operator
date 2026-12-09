@@ -172,7 +172,7 @@ export async function eventHandoff(id: string, held: number): Promise<Handoff | 
 }
 
 /** What one step hands the next, or (kind "event") what started the chain. Data, never instructions. */
-export interface Handoff { from: string; status: string; summary: string; metrics: Record<string, number>; endedAt: string | null; kind?: "event" }
+export interface Handoff { from: string; status: string; summary: string; metrics: Record<string, number>; endedAt: string | null; kind?: "event" | "handoff" }
 
 export async function handoffFrom(parent: string | undefined): Promise<Handoff | null> {
   if (!parent) return null;

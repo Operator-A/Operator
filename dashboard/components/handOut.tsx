@@ -1,11 +1,12 @@
 "use client";
-// The Can do row "Hand out work" (docs/handoffs.md, slice 1), as in the approved mockup: Off, Ask me or Allow, live at
+// The Can do row "Hand out work" (docs/handoffs.md), as in the approved mockup, for any agent with someone directly
+// under its seat (slice 2; slice 1 had it on the company seat only): Off, Ask me or Allow, live at
 // once and owner only; Allow asks a confirm first. Who it can hand to comes from the org chart, read on the server.
 // Beside it: what each ask stops at, and its latest asks.
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import type { HandOutView } from "@/dashboard/agentPage";
-import { HANDOFF_CAPS, handExplain, usd } from "@/core/handoff-rules";
+import { HANDOFF_CAPS, handExplain, reachWords, usd } from "@/core/handoff-rules";
 
 type Use = "off" | "ask" | "allow";
 interface Result { ok: boolean; text: string }
@@ -36,7 +37,7 @@ export function HandOut({ v, name, set }: { v: HandOutView; name: string; set: (
         <div className="ho-can-main">
           <span className="ho-can-h">
             <span className="ho-can-ic" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="5" r="2.5" /><circle cx="5" cy="19" r="2.5" /><circle cx="19" cy="19" r="2.5" /><path d="M12 7.5v4M12 11.5 5 16.5M12 11.5l7 5" /></svg></span>
-            <span className="ho-can-t"><b>Hand out work</b><span>Give tasks to the agents directly under it on the chart</span></span>
+            <span className="ho-can-t"><b>Hand out work</b><span>Give tasks to {reachWords(v.company)}</span></span>
             <span role="radiogroup" aria-label="Hand out work level" className="ho-seg pick">
               {(["off", "ask", "allow"] as const).map((u) => (
                 <button key={u} type="button" role="radio" aria-checked={use === u} disabled={busy || !set} title={set ? undefined : "Only the owner sets this."}
@@ -46,7 +47,7 @@ export function HandOut({ v, name, set }: { v: HandOutView; name: string; set: (
           </span>
           <span className="ho-can-x">{handExplain(name, use)}</span>
           <span className="ho-can-to">Can hand to
-            {v.reach.length ? v.reach.map((r, i) => <span key={r.name} className={`ho-pill ${TINTS[i % TINTS.length]}`}>{r.name}</span>) : <span>nobody yet: no agent holds a head’s seat</span>}
+            {v.reach.length ? v.reach.map((r, i) => <span key={r.name} className={`ho-pill ${TINTS[i % TINTS.length]}`}>{r.name}</span>) : <span>nobody yet: no agent holds a seat under it</span>}
             <span>· from the org chart, checked at every hand-off</span>
           </span>
           {confirm && (
@@ -65,9 +66,9 @@ export function HandOut({ v, name, set }: { v: HandOutView; name: string; set: (
           <div className="ho-lim">
             <b className="ho-side-h">Each ask stops at</b>
             <span className="ho-lim-g">
-              <span><b>{usd(HANDOFF_CAPS.budgetUsd)}</b><small>budget · up to {usd(HANDOFF_CAPS.maxBudgetUsd).replace(".00", "")}</small></span>
+              <span><b>{usd(v.budgetUsd)}</b><small>budget · <Link href="/settings/limits#asks">up to {usd(HANDOFF_CAPS.maxBudgetUsd).replace(".00", "")}</Link></small></span>
               <span><b>{HANDOFF_CAPS.minutes} min</b><small>then it answers</small></span>
-              <span><b>1 level</b><small>{HANDOFF_CAPS.perRun} tasks a run</small></span>
+              <span><b>{HANDOFF_CAPS.depth} levels</b><small>{HANDOFF_CAPS.perRun} tasks a run</small></span>
             </span>
           </div>
           <div className="ho-recent">

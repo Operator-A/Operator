@@ -10,7 +10,7 @@ import { deptHires } from "@/dashboard/hireCards";
 import { deptChanges } from "@/dashboard/changeCards";
 import { getApprovals, requireSession, rulesFor, type Roster } from "@/dashboard/data";
 import { asksForRuns, reachOf, handUse } from "@/core/handoffs";
-import { goPlan, skipPlan } from "@/dashboard/handoffActions";
+import { goPlan, skipPlan, stopPlan } from "@/dashboard/handoffActions";
 import { atLeast } from "@/core/roles";
 import { AskCard } from "./askCard";
 import { deptRuns } from "@/dashboard/deptFeed";
@@ -31,6 +31,7 @@ import { latestByAgent, waitingWords, type SeenRun } from "@/dashboard/ask-page-
 export async function DeptChat({ id, name, title, roster, tz, say }: { id: string; name: string; title: string; roster: Roster; tz: string; say: string }) {
   const chart = roster.chart!;
   const headId = headAgentId(chart, id), head = headId ? roster.byId[headId] : null;
+  const me = await requireSession();
   const ids = deptAgentIds(chart, id).filter((a) => roster.byId[a]);
   const [hires, changes] = await Promise.all([
     deptHires(id, roster).catch(() => ({ cards: [], fresh: new Set<string>() })),
@@ -45,12 +46,17 @@ export async function DeptChat({ id, name, title, roster, tz, say }: { id: strin
   const cards = Object.fromEntries(items.map((i) => [i.id, <ApprovalCard key={i.id} i={i} view={view} byId={roster.byId} tz={tz} rules={rules} look="chat" />]));
   const talk = (history ?? []).map((r) => ({ id: r.id, role: r.role, text: r.text, notes: r.notes, runId: r.run_id, at: r.created_at }));
   const seat = headOf(chart, id);
+  // hand-offs (docs/handoffs.md, slice 2): a head hands work to its own team; the plan or the work sits under the reply that planned it
+  const asks = await asksForRuns(talk.flatMap((t) => (t.role === "head" && t.runId ? [t.runId] : []))).catch(() => []);
+  const canDecide = atLeast(me.role, "approver");
+  const handHref = me.role === "owner" && headId ? `${agentHref(headId)}#part-hand` : null;
+  const askCards = Object.fromEntries(asks.filter((a) => a.runId).map((a) => [a.runId as string, <AskCard key={a.id} v={a} who={head?.name ?? "The head"} acts={canDecide ? { go: goPlan, skip: skipPlan, stop: stopPlan } : null} canDecide={canDecide} controls={controlsOn()} settingsHref={handHref} />]));
   return (
     <HeadChat deptId={id} dept={name} head={head?.name ?? null} title={title} tz={tz} talk={talk} runs={runs} cards={cards} send={sendToHead.bind(null, id)}
       missing={head ? (history ? null : HEAD_CHAT_MISSING) : seat?.holder === "owner" ? `You lead ${name}, so there’s no head agent to talk to here. Ask Avery about this department instead.` : `${name} has no head yet. Fill its head seat on the Agents tab to talk to one.`}
       starters={[`How is ${name} doing?`, "What needs me here?", "Who is behind?"]}
       hires={hires.cards} hireActs={{ hire: hireInChat, tryIt: tryBuilt, goLive, duty: setEnabled }}
-      changes={changes.cards} changeActs={{ approve: changeInChat, decline: proposalDecline, goLive }} controls={controlsOn()} say={say} />
+      changes={changes.cards} changeActs={{ approve: changeInChat, decline: proposalDecline, goLive }} controls={controlsOn()} say={say} askCards={askCards} />
   );
 }
 
@@ -62,7 +68,7 @@ export async function CompanyChat({ roster, tz, chiefId, chief, say }: { roster:
   const asks = await asksForRuns(talk.flatMap((t) => (t.role === "head" && t.runId ? [t.runId] : []))).catch(() => []);
   const canDecide = atLeast(me.role, "approver");
   const settingsHref = me.role === "owner" && chiefId ? `/agents/${chiefId}#part-hand` : null;
-  const askCards = Object.fromEntries(asks.filter((a) => a.runId).map((a) => [a.runId as string, <AskCard key={a.id} v={a} who={chief} acts={canDecide ? { go: goPlan, skip: skipPlan } : null} canDecide={canDecide} controls={controlsOn()} settingsHref={settingsHref} />]));
+  const askCards = Object.fromEntries(asks.filter((a) => a.runId).map((a) => [a.runId as string, <AskCard key={a.id} v={a} who={chief} acts={canDecide ? { go: goPlan, skip: skipPlan, stop: stopPlan } : null} canDecide={canDecide} controls={controlsOn()} settingsHref={settingsHref} />]));
   return (
     <HeadChat deptId="company" dept="the company" head={chief} title="Chief of staff" tz={tz} talk={talk} runs={runs} cards={{}} send={sendToAvery} live={null} askCards={askCards}
       missing={history ? null : CHAT_MISSING} controls={controlsOn()} say={say}

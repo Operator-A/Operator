@@ -547,9 +547,15 @@ async function main() {
     return reply([{ type: "tool_use", id: "hf", name: "finish", input: { result: "Orders dipped after the email paused." } }]);
   }) });
   assert.equal(rh.finished, true);
+  // Stop on the work card (slice 2): a hand-off reads it before each turn after the first and stops there
+  let turns = 0;
+  const halted = await runExplore(rowan, { agentId: "wholesale_hunter", chat: true, prompt: hp, halt: async () => true, client: fake(() => { turns++; return reply([{ type: "text", text: "Looking." }]); }) });
+  assert.equal(halted.finished, false, "a stopped hand-off doesn't finish");
+  assert.match(halted.summary, /Stop, pressed by a person/);
+  assert.equal(turns, 1, "it stops before its second turn");
   const hsrc = readFileSync("core/handoffs.ts", "utf8");
   assert.match(hsrc, /withRun\(h\.to_agent, "handoff"/, "a hand-off is a run of the callee through withRun");
-  assert.match(hsrc, /\{ parent: h\.from_run/, "with the caller's run as its parent");
+  assert.match(hsrc, /const parent = h\.from_run[\s\S]*\}, \{ parent \}\)/, "with the caller's run as its parent");
   assert.match(readFileSync("core/runs.ts", "utf8"), /parent_run_id: opts\.parent/, "withRun saves the parent run");
 
   console.log("check-runner: all passed");

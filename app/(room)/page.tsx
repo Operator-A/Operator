@@ -39,7 +39,7 @@ import { controlsOn } from "@/dashboard/session";
 import { SkelLine } from "@/dashboard/components/skeletons";
 import { ActionButton } from "@/dashboard/components/client";
 import { waitingAsks } from "@/core/handoffs";
-import { goPlan, skipPlan } from "@/dashboard/handoffActions";
+import { goPlan, skipPlan, stopPlan } from "@/dashboard/handoffActions";
 import { AskCard } from "@/dashboard/components/askCard";
 import { acceptPromotion, applyWaiting, approveAll, cancelAction, declinePromotion, retryAction, trustToDraft, writeCompanyReportNow } from "@/dashboard/actions";
 import { trustView, type TrustView } from "@/dashboard/trust";
@@ -463,7 +463,7 @@ async function Approvals({ f, view, pending }: P) {
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {nothing && <div className="dp-note" style={{ padding: "28px 16px", textAlign: "center", fontSize: 14 }}>Nothing is waiting for your OK.</div>}
           {!view.pending.length && !oks.length && !plans.length && !nothing && <span className="dp-note">No drafts right now.</span>}
-          {plans.map((a) => <AskCard key={a.id} v={a} who={chief} acts={canDecide ? { go: goPlan, skip: skipPlan } : null} canDecide={canDecide} controls={controls} settingsHref={null} />)}
+          {plans.map((a) => <AskCard key={a.id} v={a} who={f.byId[a.agentId]?.name ?? chief} acts={canDecide ? { go: goPlan, skip: skipPlan, stop: stopPlan } : null} canDecide={canDecide} controls={controls} settingsHref={null} />)}
           {oks.map((c) => <ChainOkCard key={c.id} c={c} tz={f.tz} chainHref={okChainHref(c)} />)}
           {view.pending.map(card)}
           {view.withLead.length > 0 && <span className="dp-note">With the lead first ({view.withLead.length}): departments with “Lead checks drafts first” on. The lead adds a note or sends a draft back once; only your tap approves.</span>}
