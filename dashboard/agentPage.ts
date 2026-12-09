@@ -7,7 +7,8 @@ import { db } from "@/core/db";
 import { dayRuns, daySet } from "@/core/flow-rules";
 import { liveLong } from "@/core/long-run";
 import { LONG, lengthWords, readRunLength, type LiveCard, type RunLength } from "@/core/long-run-rules";
-import { headOf, placeSpots, reportsTo, seatOf, type PlaceSpot } from "@/core/org";
+import { companySeat, headOf, placeSpots, reportsTo, seatOf, type PlaceSpot } from "@/core/org";
+import { handUse, reachOf, recentAsks } from "@/core/handoffs";
 import { TOOLS } from "@/core/tools/catalog";
 import { builderMenu, builderModelKeys, customMenuFor, getBuilder } from "@/dashboard/builder";
 import { getRoster, getTz } from "@/dashboard/data";
@@ -40,7 +41,12 @@ export interface SheetChoice { id: string; label: string; on: boolean; ready: bo
   conn?: string }
 /** A model on the Runs on picker (card 405): a SheetChoice with its maker. */
 export interface SheetModel extends SheetChoice { provider: string }
+/** Hand out work (docs/handoffs.md, slice 1): only for the agent in the company seat. */
+export interface HandOutView { use: "off" | "ask" | "allow"; reach: { name: string; dept: string | null }[]; recent: { id: string; question: string; who: string; costUsd: number }[] }
+
 export interface AgentPageData {
+  /** Hand out work, for the agent in the company seat; null for every other agent in slice 1. */
+  handOut: HandOutView | null;
   id: string; name: string; role: string; deptId: string | null; deptName: string | null;
   enabled: boolean; next: string | null; model: string | null;
   runs: FeedRun[];
@@ -177,6 +183,14 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
   const month = new Date(Date.now() - 32 * 864e5).toISOString();
   const deptAt = roster.chart ? seatOf(roster.chart, id)?.departmentId ?? null : null;
   const bP = getBuilder(id);
+  // hand-offs (docs/handoffs.md): the company seat's agent gets the Hand out work row, read beside everything else
+  const company = roster.chart ? companySeat(roster.chart) : null;
+  const handP: Promise<HandOutView | null> = company?.holder === "agent" && company.agentId === id
+    ? Promise.all([handUse(id), reachOf(id, roster.chart), recentAsks(id, 3)]).then(([use, reach, recent]) => ({
+      use, reach: reach.map((r) => ({ name: r.name, dept: r.dept })),
+      recent: recent.map((a) => ({ id: a.id, question: a.question, who: a.rows.map((r) => r.name).join(", ") || "Answered itself", costUsd: a.spentUsd })),
+    })).catch(() => null)
+    : Promise.resolve(null);
   const levelsP = db().from("trust_levels").select("agent_id, tool, level, changed_at, changed_by, reason, offer_level, offer_at, declined_at").eq("agent_id", id);
   // where each write it holds stands on the trust ladder, read by core/trust.ts itself once its live tools are known
   const standP = Promise.all([bP, levelsP]).then(([bb, lv]) => {
@@ -294,6 +308,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
   const longIds = new Set(longRuns.map((r) => String(r.id)));
   const startsOf = roster.chains.find((c) => c.on && c.steps[0]?.agent === id && c.start.type !== "schedule") ?? null;
   return {
+    handOut: await handP,
     id, name: a.name, role: a.role, deptId: dept?.id ?? null, deptName: dept?.name ?? null,
     enabled: b?.enabled ?? !!roster.agents[id]?.enabled, next: next ? when(next, tz) : null,
     model: menu.models.find((m) => m.id === spec?.model)?.label ?? null,

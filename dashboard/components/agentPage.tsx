@@ -22,6 +22,7 @@ import { CodeWork } from "./codeWork";
 import { AgentScoreboard, ScoreTiles } from "./agentScoreboard";
 import { FinishedCard, RateBox, RetireDialog, RetireHint, RetiredBar, StageStrip, TrainingCard, VERDICT_WORDS } from "./agentLife";
 import { allowLocked } from "@/core/lifecycle-rules";
+import { HandOut } from "./handOut";
 import type { ScoreInput } from "@/core/scoreboard-rules";
 
 type Result = { ok: boolean; text: string };
@@ -68,6 +69,8 @@ export interface AgentActions {
   summary: ((text: string) => Promise<Result>) | null;
   /** Off / Ask me / Allow for one action (connections at a glance slice 2): live at once, owner only. Null for anyone else. */
   use: ((catalogId: string, use: "off" | "ask" | "allow", confirmed: boolean) => Promise<Result>) | null;
+  /** Hand out work (docs/handoffs.md): the owner's Off / Ask me / Allow for the company seat's agent. */
+  handOut?: ((use: "off" | "ask" | "allow", confirmed: boolean) => Promise<Result>) | null;
   /** Its number on the Scoreboard (scoreboard slice 1): owner only, checked on the server. Null for anyone else. */
   number: ((input: ScoreInput | null) => Promise<Result>) | null;
   /** Good or Not quite on one of its runs (react, docs/lifecycle.md). Null when the member isn't an approver. */
@@ -699,6 +702,8 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
                   {foot(() => saveSpec({ tools: f.tools, notionPages: f.pages, readsFrom: f.from }), "Save as a draft", false, "Saves a draft version. It runs after one clean try and your Go live.")}
                 </div>} />
               )}
+
+              {operator && d.handOut && <HandOut v={d.handOut} name={d.name} set={act.handOut ?? null} />}
 
               {operator && (
                 <Part open={open} onChange={change} k="can" summary={

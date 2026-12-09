@@ -153,7 +153,7 @@ const inMonth = (at: string, now: number, tz: string, start = monthStart(now, tz
 
 export interface RunRow { at: string; trigger: string; status: string; costUsd: number; metrics: unknown }
 /** Runs that aren't its work: chats, tries, approval runs, handbook interview messages and setup runs. */
-export const NOT_WORK: ReadonlySet<string> = new Set(["chat", "preview", "approval", "interview", "setup"]);
+export const NOT_WORK: ReadonlySet<string> = new Set(["chat", "preview", "approval", "interview", "setup", "rollup"]);
 /** A finished run of its own work: what its number and Results count (a try's numbers never move its number). */
 export const workRun = (r: { trigger: string; status: string }) => !NOT_WORK.has(r.trigger) && r.status === "ok";
 const val = (m: unknown, key: string): number | null => { const v = isObj(m) ? m[key] : undefined; return typeof v === "number" && Number.isFinite(v) ? v : null; };

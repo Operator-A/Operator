@@ -38,6 +38,9 @@ import { IntentLink } from "@/dashboard/components/intentLink";
 import { controlsOn } from "@/dashboard/session";
 import { SkelLine } from "@/dashboard/components/skeletons";
 import { ActionButton } from "@/dashboard/components/client";
+import { waitingAsks } from "@/core/handoffs";
+import { goPlan, skipPlan } from "@/dashboard/handoffActions";
+import { AskCard } from "@/dashboard/components/askCard";
 import { acceptPromotion, applyWaiting, approveAll, cancelAction, declinePromotion, retryAction, trustToDraft, writeCompanyReportNow } from "@/dashboard/actions";
 import { trustView, type TrustView } from "@/dashboard/trust";
 import { writeBlocker } from "@/core/gateway";
@@ -415,18 +418,23 @@ async function Approvals({ f, view, pending }: P) {
   if (!view) return <div className="dp-scroll"><div className="dp-panel"><span className="dp-note">The approvals tables aren’t there yet. Apply the gateway migration to your Supabase project.</span></div></div>;
   const all: ApprovalItem[] = [...view.pending, ...view.withLead];
   const controls = controlsOn();
-  const [rules, trust, blocker, oks] = await Promise.all([
+  const [rules, trust, blocker, oks, plans, me] = await Promise.all([
     rulesFor(all),
     trustView().catch((e): TrustView => ({ offers: [], scheduled: [], lines: [], undoMinutes: 30, problem: e instanceof Error ? e.message : String(e) })),
     !controls ? Promise.resolve("Real runs are off on this OPERATOR") : writeBlocker(),
     getChainOks().then((x) => x ?? []),
+    // hand-off plans waiting for Go (docs/handoffs.md): the same card as in the chief of staff's chat
+    waitingAsks().catch(() => []),
+    requireSession(),
   ]);
+  const chief = (() => { const s = f.chart ? companySeat(f.chart) : null; return (s?.holder === "agent" && s.agentId && f.byId[s.agentId]?.name) || "Avery"; })();
+  const canDecide = atLeast(me.role, "approver");
   const card = (i: ApprovalItem) => <ApprovalCard key={i.id} i={i} view={view} byId={f.byId} tz={f.tz} rules={rules} look="tab" chatHref={i.department_id ? askHref(i.department_id) : "/"} />;
   const props = (pending ?? []).filter((p) => p.state === "pending");
   const decidedProps = (pending ?? []).filter((p) => p.state !== "pending").slice(0, 20);
   const from = (p: NonNullable<P["pending"]>[number]) => (p.from_agent ? f.byId[p.from_agent]?.name ?? p.from_agent : p.source === "claude" ? "Claude" : "You");
   const deptName = (id: string | null) => f.chart?.departments.find((d) => d.id === id)?.name ?? null;
-  const nothing = !all.length && !oks.length && !props.length && !trust.offers.length && !trust.scheduled.length && !view.waiting.length;
+  const nothing = !all.length && !oks.length && !plans.length && !props.length && !trust.offers.length && !trust.scheduled.length && !view.waiting.length;
   return (
     <div className="dp-scroll">
       {blocker && all.length > 0 && <div className="dp-panel co-blocked"><span className="dp-note">Approving records your decision. Nothing is written yet: {blocker}. Approved items stay approved and go out once that’s fixed.</span></div>}
@@ -454,7 +462,8 @@ async function Approvals({ f, view, pending }: P) {
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {nothing && <div className="dp-note" style={{ padding: "28px 16px", textAlign: "center", fontSize: 14 }}>Nothing is waiting for your OK.</div>}
-          {!view.pending.length && !oks.length && !nothing && <span className="dp-note">No drafts right now.</span>}
+          {!view.pending.length && !oks.length && !plans.length && !nothing && <span className="dp-note">No drafts right now.</span>}
+          {plans.map((a) => <AskCard key={a.id} v={a} who={chief} acts={canDecide ? { go: goPlan, skip: skipPlan } : null} canDecide={canDecide} controls={controls} settingsHref={null} />)}
           {oks.map((c) => <ChainOkCard key={c.id} c={c} tz={f.tz} chainHref={okChainHref(c)} />)}
           {view.pending.map(card)}
           {view.withLead.length > 0 && <span className="dp-note">With the lead first ({view.withLead.length}): departments with “Lead checks drafts first” on. The lead adds a note or sends a draft back once; only your tap approves.</span>}

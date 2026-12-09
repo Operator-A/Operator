@@ -3,6 +3,7 @@ import { addDeskLine, addDeskHowto, decideDeskHowto, forgetDeskHowto, deskFileRe
 import { agentPage } from "@/dashboard/agentPage";
 import { getTz, requireSession } from "@/dashboard/data";
 import { orgPlaceAgent } from "@/dashboard/orgActions";
+import { setHandOut } from "@/dashboard/handoffActions";
 import { controlsOn } from "@/dashboard/session";
 import { atLeast } from "@/core/roles";
 import { deptHue, exportHref as exportPageHref, tabHref } from "@/dashboard/dept-rules";
@@ -41,6 +42,7 @@ export default async function Agent({ params, searchParams }: { params: Promise<
         playbook: atLeast(me.role, "approver") ? approvePlaybookNow.bind(null, id) : null,
         summary: me.role === "owner" ? saveSummary.bind(null, id) : null,
         use: me.role === "owner" ? setAgentToolUse.bind(null, id) : null,
+        handOut: me.role === "owner" ? setHandOut.bind(null, id) : null,
         number: me.role === "owner" ? setAgentNumber.bind(null, id) : null,
         rate: atLeast(me.role, "approver") ? react.bind(null, id) : null,
         graduate: me.role === "owner" ? graduateAgent.bind(null, id) : null,

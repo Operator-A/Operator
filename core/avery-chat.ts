@@ -9,8 +9,10 @@ import "server-only";
 //   Save a rule, whose words must be the owner's own from this message (checked in code), and File a
 //   proposal, which goes through fileProposal like a head's and does nothing until his yes.
 //
-// Nothing here runs, starts or changes an agent, and nothing sends, pays or posts. Rules and
-// proposals are saved only after a run that finishes; code, not the model, says what it saved.
+// Hand out work (docs/handoffs.md, slice 1) plans tasks for the heads directly under the company seat; code checks the
+// plan against the chart and the caps after a finished run, and core/handoffs.ts runs each task as the head's own run.
+// Nothing here sends, pays or posts. Rules, proposals and plans are saved only after a run that finishes; code, not
+// the model, says what it saved.
 import { orgDate, orgTz } from "@/core/tz";
 import { db } from "@/core/db";
 import { loadSpec, type AgentSpec } from "@/core/agent-spec";
@@ -29,6 +31,9 @@ import { weekOf } from "@/core/plan-rules";
 import { DRAFT_PARTS, MAX_DRAFT_PARTS } from "@/core/department-rules";
 import { similarTool } from "@/core/brain-tools";
 import { similarNote, type Similar } from "@/core/brain-rules";
+import { handUse, planAsk, reachOf } from "@/core/handoffs";
+import { HANDOFF_CAPS, HAND_OUT_CHAT_TOOL } from "@/core/handoff-rules";
+import type { OwnerUse } from "@/core/trust-rules";
 import { MAX_FILED, MAX_REPLY, MAX_RULES, chatPrompt, deptNamed, inOwnWords, resolveRuleWho, savedLines, type ChatLine, type ChatReach } from "@/core/chat-rules";
 
 export const CHAT_MISSING = "The chat table isn’t in Supabase yet: apply the migration 20261124090000_avery_chat.sql. Until then Avery answers but the conversation isn’t kept.";
@@ -71,7 +76,7 @@ async function frontDoor(): Promise<{ org: Org; agentId: string; spec: AgentSpec
   return { org, agentId: seat.agentId, spec: loaded.spec };
 }
 
-const directive = (name: string, biz: Business) => `You are ${name}, chief of staff at ${biz.name}, talking in the Control Room with a person from the business. Answer their questions about the company from your tools: goals, department reports, this week's plans, proposals, the crew and the numbers. Short plain sentences, at most about 120 words. No flattery, no exclamation marks.
+const directive = (name: string, biz: Business, handLine: string) => `You are ${name}, chief of staff at ${biz.name}, talking in the Control Room with a person from the business. Answer their questions about the company from your tools: goals, department reports, this week's plans, proposals, the crew and the numbers. Short plain sentences, at most about 120 words. No flattery, no exclamation marks.
 
 Besides answering you can do only these things:
 - When they tell you a rule for an agent, a department or everyone ("Rowan: skip chains", "Quinn keeps putting Costco in supplies, it's groceries"), save it with Save a rule. The words must be their own, copied from their message; who is the agent, the department or everyone they mean. If it isn't clear who should follow it, ask them instead of saving.
@@ -80,7 +85,39 @@ Besides answering you can do only these things:
 - When they describe new work, first decide whether it needs one new agent or a new department, using The crew now. Suggest one agent (a hire into the department it fits) when it is one job, or when an existing department's purpose already covers it. Suggest a new department only when it is its own area: its own goals to measure, more than one job, and no department that fits. Say which you suggest and why in a sentence. If they ask for a department and one agent would do, say so and offer both; it's their call.
 - When they want a new department, find out what it is for and what to track. As soon as you know that, fill in the whole draft yourself with Update the department draft, in the same reply: the name, purpose and tracks; at least one goal (a measure from Department menu when one fits, otherwise in words); where the information lives (a tool they connected, a server they added, or a service to ask for, by name, never an address); and a head with a name, a seat, a job and the closest read tools from Department menu (Read a web page, Web search or Goal progress when nothing reads the source yet; with no tools at all the head starts with Goal progress). Add up to 2 narrow agents only when the work needs them. Then tell them what you suggested in a few lines and ask them to confirm or change it. Never end a reply about a department while the draft still needs something you could suggest. They propose the draft themselves from the card in the chat; you never create a department.
 
-You never run, start, stop or change an agent, and you never send, buy or post. If they ask for that, tell them where in the Control Room they can do it. Code saves rules, proposals and draft parts only after you finish and adds a line under your reply saying what it saved or refused, so don't say you saved anything yourself, and never say a part is in the draft unless you called Update the department draft for it.`;
+${handLine}
+
+You never send, buy or post. Code saves rules, proposals and draft parts only after you finish and adds a line under your reply saying what it saved or refused, so don't say you saved anything yourself, and never say a part is in the draft unless you called Update the department draft for it.`;
+
+/**
+ * What the directive says about handing out work (docs/handoffs.md), from the owner's level on Can do and the chart.
+ * It replaces the old line that said the chief of staff never runs or starts an agent (hand-offs slice 1).
+ */
+export function handLine(name: string, use: OwnerUse, reach: readonly { name: string; dept: string | null }[]): string {
+  const who = reach.map((r) => `${r.name}${r.dept ? ` (${r.dept})` : ""}`).join(", ");
+  if (use === "off") return `You can't hand work to the agents under you: Hand out work is Off on your Can do. When a question needs fresh work your tools can't give, say which head under you could do it${who ? ` (${who})` : ""} and that the owner can turn on Hand out work on your page. You never run, start, stop or change an agent.`;
+  if (!reach.length) return "Nobody holds a head's seat under you on the org chart, so you can't hand work out. When a question needs fresh work, say so and suggest putting an agent in a head's seat. You never run, start, stop or change an agent.";
+  return `When a question needs fresh work that your tools can't give (not just a lookup), hand it to the heads directly under you with Hand out work: up to ${HANDOFF_CAPS.perRun} tasks, each to one of ${who}, in plain words with what to look at and what to report back. Answer yourself when your tools already can. ${use === "allow" ? "It starts at once." : "The person taps Go on the plan first."} Say in one or two sentences who you are handing it to and why; code shows the plan and, when the work is back, you write one answer. You never run, start, stop or change an agent any other way.`;
+}
+
+/** Hand out work (docs/handoffs.md): holds the plan; code checks it against the chart and the caps after a finished run. */
+export function handOutTool(held: { rows: { agent: string; task: string }[] }, reach: readonly { name: string }[]): ToolDef {
+  return {
+    id: HAND_OUT_CHAT_TOOL, label: "Hand out work", detail: `Hands one task to a head directly under you on the org chart (${reach.map((r) => r.name).join(", ") || "nobody yet"}). One call per head, at most ${HANDOFF_CAPS.perRun}. Code checks each after you finish, then starts it or shows the person the plan`,
+    kind: "report", group: "agents", trusted: true, needs: [], costUsd: 0,
+    params: [
+      { name: "agent", type: "text", maxLength: 60, description: "The head's name, exactly as listed." },
+      { name: "task", type: "text", maxLength: HANDOFF_CAPS.taskChars, multiline: true, description: "What to do, in plain words: what to look at and what to report back. Never an address, recipient or product to act on." },
+    ],
+    collect: (input, h) => {
+      if (h.length >= HANDOFF_CAPS.perRun) return { problem: `at most ${HANDOFF_CAPS.perRun} hand-offs from one message` };
+      if (!String(input.task ?? "").trim()) return { problem: "the task is empty" };
+      return { row: input };
+    },
+    // the plan is saved after the run, with its cost known (askAvery), so nothing is noted here
+    deliver: async (o) => { held.rows = o.rows.map((r) => ({ agent: String(r.agent ?? ""), task: String(r.task ?? "") })); return ""; },
+  };
+}
 
 /**
  * The crew now: who sits where, on duty or not, how each agent's last run went, this week's plans and the
@@ -274,7 +311,7 @@ async function draftGapLine(reports: readonly { tool: string; note: string }[], 
 export interface ChatAnswer { ok: boolean; reply: string; notes: string[]; runId: string | null; costUsd: number; kept: boolean }
 
 /** One message to Avery: a logged run (trigger "chat") inside her budget. Saves both sides of the conversation. */
-export async function askAvery(message: string): Promise<ChatAnswer> {
+export async function askAvery(message: string, opts: { origin?: string; askedBy?: string } = {}): Promise<ChatAnswer> {
   const door = await frontDoor();
   if ("problem" in door) return { ok: false, reply: door.problem, notes: [], runId: null, costUsd: 0, kept: false };
   const { org, agentId, spec: base } = door;
@@ -286,11 +323,15 @@ export async function askAvery(message: string): Promise<ChatAnswer> {
   // the shared brain (card 233, cloud edition only): what businesses like this one found
   const heldSimilar: { got: Similar[] } = { got: [] };
   const similar = similarTool(heldSimilar);
-  const chatTools = [crewNowTool(org), saveRuleTool(message, reach, agentId), fileProposalTool(reach), departmentMenuTool(), departmentDraftTool(), ...(similar ? [similar] : [])];
+  // hand-offs (docs/handoffs.md): the owner's level and who is directly under the company seat, read now
+  const [use, under] = await Promise.all([handUse(agentId), reachOf(agentId, org).catch(() => [])]);
+  const plan: { rows: { agent: string; task: string }[] } = { rows: [] };
+  const handing = use !== "off" && under.length > 0;
+  const chatTools = [crewNowTool(org), saveRuleTool(message, reach, agentId), fileProposalTool(reach), departmentMenuTool(), departmentDraftTool(), ...(handing ? [handOutTool(plan, under)] : []), ...(similar ? [similar] : [])];
   const reads = base.tools.filter((id) => (TOOLS[id]?.kind === "read" || TOOLS[id]?.kind === "calculate") && !TOOLS[id]?.server);
   const spec: AgentSpec = {
     ...base,
-    directive: directive(base.name, await loadBusiness().catch(() => UNKNOWN_BUSINESS)),
+    directive: directive(base.name, await loadBusiness().catch(() => UNKNOWN_BUSINESS), handLine(base.name, use, under)),
     goodResult: "A short plain answer, at most about 120 words. Every number exactly as a tool gave it.",
     effort: "low",
     tools: [...new Set([...reads, "goal_progress", ...chatTools.map((t) => t.id)])],
@@ -313,6 +354,13 @@ export async function askAvery(message: string): Promise<ChatAnswer> {
     return { status: r.status, summary: r.summary, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd, metrics: r.metrics };
   }).catch((e: unknown) => ({ status: "failed" as const, summary: `I couldn't answer that: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`, costUsd: 0, runId: null }));
   const notes = savedLines(reports);
+  // a finished run that handed out work: code checks the plan against the chart and the caps, then saves the ask
+  if (finished && res.runId && plan.rows.length) {
+    try {
+      const p = await planAsk({ agentId, runId: res.runId, question: message, askedBy: opts.askedBy ?? "a person", tasks: plan.rows, spentUsd: res.costUsd ?? 0, use, origin: opts.origin ?? "" });
+      notes.push(...p.notes);
+    } catch (e) { notes.push(`Not handed out: ${(e instanceof Error ? e.message : String(e)).slice(0, 160)}`); }
+  }
   const like = finished ? similarNote(heldSimilar.got.at(-1) ?? null) : null;
   if (like) notes.push(like);
   // card 440: a reply about the department draft says, from code, what it still needs

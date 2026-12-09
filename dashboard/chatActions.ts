@@ -9,6 +9,7 @@ import { talkToHead } from "@/core/head-chat";
 import { asRole } from "./data";
 import { withActor } from "@/core/actor";
 import { controlsOn } from "./session";
+import { selfOrigin } from "./aiConnect";
 
 export async function sendToAvery(raw: string): Promise<ChatAnswer> {
   const none = (reply: string): ChatAnswer => ({ ok: false, reply, notes: [], runId: null, costUsd: 0, kept: false });
@@ -18,7 +19,8 @@ export async function sendToAvery(raw: string): Promise<ChatAnswer> {
   const m = cleanMessage(raw);
   if ("problem" in m) return none(m.problem);
   try {
-    const a = await withActor(me.email, () => askAvery(m.text));
+    const origin = await selfOrigin();
+    const a = await withActor(me.email, () => askAvery(m.text, { origin, askedBy: me.email }));
     revalidatePath("/", "layout");
     return a;
   } catch (e) { return none(`Something went wrong: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`); }

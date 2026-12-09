@@ -8,7 +8,11 @@ import { goLive, setEnabled, tryBuilt } from "@/dashboard/actions";
 import { changeInChat, hireInChat, proposalDecline } from "@/dashboard/proposalActions";
 import { deptHires } from "@/dashboard/hireCards";
 import { deptChanges } from "@/dashboard/changeCards";
-import { getApprovals, rulesFor, type Roster } from "@/dashboard/data";
+import { getApprovals, requireSession, rulesFor, type Roster } from "@/dashboard/data";
+import { asksForRuns, reachOf, handUse } from "@/core/handoffs";
+import { goPlan, skipPlan } from "@/dashboard/handoffActions";
+import { atLeast } from "@/core/roles";
+import { AskCard } from "./askCard";
 import { deptRuns } from "@/dashboard/deptFeed";
 import { HEAD_CHAT_MISSING, headHistory } from "@/core/head-chat";
 import { CHAT_MISSING, chatHistory } from "@/core/avery-chat";
@@ -52,10 +56,15 @@ export async function DeptChat({ id, name, title, roster, tz, say }: { id: strin
 
 /** The chief of staff's chat about the whole company, with the chief's own runs. */
 export async function CompanyChat({ roster, tz, chiefId, chief, say }: { roster: Roster; tz: string; chiefId: string | null; chief: string; say: string }) {
-  const [history, runs] = await Promise.all([chatHistory(40).catch(() => null), chiefId ? deptRuns([chiefId], roster.byId, undefined, 15) : Promise.resolve([])]);
+  const [history, runs, me] = await Promise.all([chatHistory(40).catch(() => null), chiefId ? deptRuns([chiefId], roster.byId, undefined, 15) : Promise.resolve([]), requireSession()]);
   const talk = (history ?? []).map((h) => ({ id: h.id, role: h.role === "owner" ? "owner" as const : "head" as const, text: h.text, notes: h.notes, runId: h.run_id, at: h.created_at }));
+  // hand-offs (docs/handoffs.md): the plan or the work under the reply that planned it, read in the same round as the chat
+  const asks = await asksForRuns(talk.flatMap((t) => (t.role === "head" && t.runId ? [t.runId] : []))).catch(() => []);
+  const canDecide = atLeast(me.role, "approver");
+  const settingsHref = me.role === "owner" && chiefId ? `/agents/${chiefId}#part-hand` : null;
+  const askCards = Object.fromEntries(asks.filter((a) => a.runId).map((a) => [a.runId as string, <AskCard key={a.id} v={a} who={chief} acts={canDecide ? { go: goPlan, skip: skipPlan } : null} canDecide={canDecide} controls={controlsOn()} settingsHref={settingsHref} />]));
   return (
-    <HeadChat deptId="company" dept="the company" head={chief} title="Chief of staff" tz={tz} talk={talk} runs={runs} cards={{}} send={sendToAvery} live={null}
+    <HeadChat deptId="company" dept="the company" head={chief} title="Chief of staff" tz={tz} talk={talk} runs={runs} cards={{}} send={sendToAvery} live={null} askCards={askCards}
       missing={history ? null : CHAT_MISSING} controls={controlsOn()} say={say}
       starters={["What needs me today?", "How are the goals?", "Add a department"]}
       empty={`Ask ${chief} about the whole company: how the goals stand, what needs you, or to add a department. A question about one department is best asked to its head, on its page.`} />
@@ -114,3 +123,29 @@ export function Sees({ who, chart, deptId, latest, waiting, approvalsHref, lates
 /** Each agent's latest result for the panel, worked out in code. */
 export const seenRuns = (roster: Roster, ids: readonly string[], tz: string) =>
   latestByAgent(roster.runs, ids.map((id) => ({ id, name: roster.byId[id]?.name ?? id })), tz, roster.now);
+
+/**
+ * "<name> can hand work to" and its Hand out work level (docs/handoffs.md, slice 1), on the chief of staff's Ask page
+ * as in the approved mockup: the heads under it on the chart, a department with no head in its seat, and the level.
+ */
+export async function HandPanel({ chart, chiefId, chief }: { chart: Org | null; chiefId: string | null; chief: string }) {
+  if (!chart || !chiefId) return null;
+  const [reach, use, me] = await Promise.all([reachOf(chiefId, chart).catch(() => []), handUse(chiefId), requireSession()]);
+  const headless = chart.departments.filter((d) => !reach.some((r) => r.deptId === d.id));
+  const words = { off: "Off", ask: "Ask me", allow: "Allow" } as const;
+  return (
+    <>
+      <div className="askp-blk ho-reach">
+        <span className="lbl">{chief} can hand work to</span>
+        <span className="askp-none">The heads under it on the chart</span>
+        {reach.map((r) => <span key={r.seatId} className="ho-reach-r"><i className="ho-dot grey" /><b>{r.name}</b><span>{r.dept ?? r.seat}</span></span>)}
+        {headless.map((d) => <span key={d.id} className="ho-reach-r none"><i className="ho-dot open" /><span>{d.name}</span><span>No head yet</span></span>)}
+      </div>
+      <div className="askp-blk">
+        <span className="lbl">Hand out work</span>
+        <span className="ho-seg" aria-label={`Hand out work: ${words[use]}`}>{(["off", "ask", "allow"] as const).map((u) => <span key={u} className={u === use ? "on" : ""}>{words[u]}</span>)}</span>
+        <span className="askp-none">Each ask: up to $1.00 and 30 minutes. Each agent keeps its own tools and budget.{me.role === "owner" && <> <Link href={`/agents/${chiefId}#part-hand`} className="ho-lnk">Change</Link></>}</span>
+      </div>
+    </>
+  );
+}

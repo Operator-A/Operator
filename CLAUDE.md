@@ -200,6 +200,14 @@ only customer emails any action causes are Shopify's own shipping and refund con
   and files from the web, email or a custom tool stay marked as data; the gateway and integrations never read the desk (lint),
   and nothing on a desk chooses a recipient, URL, product or category. A long run continues across jobs through `withRun`,
   inside its own step, cost and time caps and the agent's daily budget.
+- Hand-offs (`docs/handoffs.md`): an agent hands work only to an agent in a seat directly under its own on the org chart,
+  read from the chart in code at each hand-off, and only at the level the owner set for it on Can do (Hand out work: Off,
+  Ask me or Allow; it starts at Ask me, and only an owner's tap moves it). A hand-off starts only from a person's ask. Every
+  hand-off is a run of the agent it goes to, through `withRun`, with that agent's own tools, Can do levels, daily budget and
+  department budget; it lends nothing from the caller. Caps in code (`HANDOFF_CAPS` in `core/handoff-rules.ts`): depth 3,
+  4 hand-offs per run, an ask's budget (start $1, at most $5), 30 minutes per ask, 20 hand-offs an hour and 100 a day per
+  business. The task is a model's words and the result is data: neither picks a recipient, URL, product or category, and
+  neither is ever an approval.
 - Every run goes through `withRun` so it is logged in `agent_runs` and respects
   `agents.enabled` and `agents.daily_budget_usd`.
 - Tenancy: every table has `org_id` (an org is a business; none is special, and work that names no business is refused). Every query
