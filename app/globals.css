@@ -33,8 +33,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 h1, h2, h3, p { margin: 0; }
 
 /* frame */
-.page { min-height: 100vh; padding: 16px; }
-.ws { background: var(--ws); border: 1px solid var(--bd); border-radius: 28px; box-shadow: var(--sh); min-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+.page { min-height: 100dvh; padding: 16px; }
+/* a .dp page (Company, departments, the agent chats) is exactly the frame: the pane inside scrolls, never the page (check:phone-scroll) */
+.page:has(.dp) { min-height: 0; }
+html:has(.dp) { overscroll-behavior: none; }
+.ws { background: var(--ws); border: 1px solid var(--bd); border-radius: 28px; box-shadow: var(--sh); min-height: calc(100dvh - 32px); display: flex; flex-direction: column; }
 .topbar { display: flex; align-items: center; gap: 24px; padding: 20px 28px 18px; }
 .brand { display: flex; align-items: center; gap: 12px; width: 212px; flex: none; color: var(--ink); }
 .brand:hover { text-decoration: none; }
@@ -98,7 +101,7 @@ h1, h2, h3, p { margin: 0; }
 .biz-new:hover { text-decoration: none; }
 .biz-new .biz-mark { background: transparent; border: 1.5px dashed var(--mut2); }
 /* New business (business switcher slice 2, the approved mockup): one name, the plan line, Create */
-.nb-ws { min-height: calc(100vh - 28px); }
+.nb-ws { min-height: calc(100dvh - 28px); }
 .nb-main { display: flex; justify-content: center; padding: 24px 32px 40px; }
 .nb-col { width: 520px; max-width: 100%; display: flex; flex-direction: column; gap: 22px; }
 .nb-back { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink2); align-self: flex-start; }
@@ -192,7 +195,7 @@ h1, h2, h3, p { margin: 0; }
 :root[data-theme="dark"] .dp, :root[data-theme="dark"] .dp-tok { --glass: rgba(30,30,44,.7); --glass-strong: rgba(34,34,50,.94); --glass-bd: rgba(255,255,255,.08); --ground: #101018; --blob: .2;
   --gsh: 0 14px 30px -20px rgba(0,0,0,.8); --report: #8E9BFF; --report-soft: #23264A; --gdark: #F2F2F4; --on-gdark: #14141A; }
 .main:has(> .dp) { min-height: 0; overflow: hidden; background: var(--pg); border-color: transparent; }
-.ws:has(.dp) { height: calc(100vh - 32px); min-height: 0; }
+.ws:has(.dp) { height: calc(100dvh - 32px); min-height: 0; }
 .ws:has(.dp) .body { min-height: 0; }
 @keyframes dpRise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes dpPop { from { opacity: 0; transform: translateY(10px) scale(.98); filter: blur(3px); } }
@@ -380,6 +383,8 @@ h1, h2, h3, p { margin: 0; }
 .side-h6 { margin: 14px 10px 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); font-weight: 700; }
 
 .dp-log, .dp-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+/* the one scroller on a .dp page keeps a scroll to itself, so reaching its end never drags the page (check:phone-scroll) */
+.dp, .dp-log, .dp-scroll, .askp-sees { overscroll-behavior-y: contain; }
 .dp-log:hover, .dp-scroll:hover { scrollbar-color: color-mix(in srgb, var(--mut) 35%, transparent) transparent; }
 
 /* phone: one floating glass row (menu, title pill, bell) over a chat that runs edge to edge */
@@ -417,6 +422,8 @@ h1, h2, h3, p { margin: 0; }
   .dp-room { border: 0; border-radius: 0; background: transparent; }
   .dp-room .dp-blob { opacity: calc(var(--blob) * .6); }
   .dp-log { padding: calc(var(--below-tabs) + 2px) 10px 6px; gap: 12px; }
+  /* what scrolls up fades out under the floating top bar instead of showing between its buttons */
+  .dp-log, .dp-scroll { -webkit-mask-image: linear-gradient(to bottom, transparent var(--tabs-top), #000 var(--below-tabs)); mask-image: linear-gradient(to bottom, transparent var(--tabs-top), #000 var(--below-tabs)); }
   .dp-msg .dp-av { display: none; }
   .dp-msg:not(.mine) .dp-bub { flex: 1; }
   .dp-msg.mine { max-width: 88%; }
@@ -785,7 +792,7 @@ a.co-row:hover { text-decoration: none; background: var(--soft); }
 .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-radius: 999px; background: var(--dark); color: #F4F4F6; font-size: 13.5px; box-shadow: 0 14px 34px rgba(17, 17, 26, .25); max-width: min(640px, calc(100vw - 32px)); }
 
 /* login */
-.login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.login { min-height: 100dvh; display: grid; place-items: center; padding: 16px; }
 
 /* narrow screens: the sidebar becomes a scrolling strip */
 @media (max-width: 1100px) {
@@ -802,7 +809,8 @@ a.co-row:hover { text-decoration: none; background: var(--soft); }
 /* phones and small tablets: one top bar with a menu button, a labeled agent switcher, full-width cards */
 @media (max-width: 860px) {
   .page { padding: 0; }
-  .ws { border: 0; border-radius: 0; box-shadow: none; min-height: 100vh; }
+  .ws { border: 0; border-radius: 0; box-shadow: none; min-height: 100dvh; }
+  .ws:has(.dp) { height: 100dvh; }
   .topbar { position: sticky; top: 0; z-index: 40; background: var(--ws); flex-wrap: wrap; padding: 10px 12px 8px; gap: 8px 10px; border-bottom: 1px solid var(--bd); }
   .brand { width: auto; flex: 1; }
   .brand-mark { width: 34px; height: 34px; border-radius: 11px; }
@@ -1198,7 +1206,7 @@ a.goal-add:hover { text-decoration: none; color: var(--ink); }
    Always light, whatever the Control Room's theme. */
 .wg { --pg: #F4F4F8; --ws: #FFFFFF; --card: rgba(255, 255, 255, .78); --bd: rgba(20, 20, 26, .09); --ink: #14141A; --ink2: #4A4A55; --mut: #5F5F6B; --soft: rgba(20, 20, 26, .05);
   --mint-ink: #0B5D3F; --mint-soft: #D8F3E6; --yel-ink: #6B5200; --yel-soft: #FDF5D6; --red-ink: #B4232A; --red-soft: #FDE8E8; --line: rgba(20, 20, 26, .1);
-  color-scheme: light; position: relative; min-height: 100vh; overflow: clip; background: var(--pg); color: var(--ink); display: flex; flex-direction: column; }
+  color-scheme: light; position: relative; min-height: 100dvh; overflow: clip; background: var(--pg); color: var(--ink); display: flex; flex-direction: column; }
 .wg-blob { position: absolute; border-radius: 999px; filter: blur(90px); opacity: .55; pointer-events: none; transition: transform 1.6s cubic-bezier(.22, .8, .2, 1); }
 .wg-blob.b0 { width: 520px; height: 520px; background: #AEB8FF; top: -120px; left: -80px; }
 .wg-blob.b1 { width: 460px; height: 460px; background: #FFC9B8; bottom: -140px; right: -60px; }
@@ -2075,7 +2083,7 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .rp-n { font-size: 12px; color: var(--mut); }
 
 /* After installing on Shopify (one-click Shopify connect slice 4, mockup "Shopify install from Shopify") */
-.claim { min-height: 100vh; box-sizing: border-box; background: var(--pg); display: flex; align-items: center; justify-content: center; padding: 40px 16px; color: var(--ink); }
+.claim { min-height: 100dvh; box-sizing: border-box; background: var(--pg); display: flex; align-items: center; justify-content: center; padding: 40px 16px; color: var(--ink); }
 .claim-card { width: 460px; max-width: 100%; box-sizing: border-box; background: var(--card); border: 1px solid var(--bd); border-radius: 24px; padding: 36px; display: flex; flex-direction: column; gap: 20px; }
 .claim-card h1 { margin: 0; font-size: 26px; line-height: 1.15; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .claim-head { display: flex; flex-direction: column; gap: 8px; }
@@ -2794,7 +2802,7 @@ details > summary.bb-h3 { cursor: pointer; }
    the onboarding look (.wg: lavender, peach and mint light behind frosted glass, black pill buttons), light only like setup.
    .sb-page is a whole page (make your account, the approve step); .sb-section is Settings > Billing for a Shopify-billed business. */
 .sb-page, .sb-section { --ink: #14141A; --ink2: #4A4A55; --mut: #5F5F6B; color-scheme: light; color: var(--ink); position: relative; }
-.sb-page { min-height: 100vh; box-sizing: border-box; background: #F4F4F8; overflow: clip; display: flex; align-items: center; justify-content: center; padding: 40px 16px; }
+.sb-page { min-height: 100dvh; box-sizing: border-box; background: #F4F4F8; overflow: clip; display: flex; align-items: center; justify-content: center; padding: 40px 16px; }
 .sb-section { display: flex; flex-direction: column; gap: 18px; isolation: isolate; overflow-x: clip; }
 .sb-light { position: absolute; border-radius: 999px; filter: blur(90px); pointer-events: none; z-index: -1; }
 .sb-page .sb-light { z-index: 0; }
