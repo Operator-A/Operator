@@ -4,7 +4,7 @@
 // picker on Your story in a line), the composer, and Paste a doc. Each send is one sendInterview call; the page is
 // revalidated by the action, never refreshed.
 import Link from "next/link";
-import { useOptimistic, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { sendInterview, pickStoryLine, keepBrand } from "@/dashboard/brandActions";
 import { splitNotice, storyChoices } from "@/core/brand-interview-rules";
@@ -26,6 +26,42 @@ function Bubble({ l, av }: { l: Line; av: string }) {
   );
 }
 
+/** In the walk (slice 2) an owner's keep moves on to the next section; elsewhere it stays and says so. True once it navigated. */
+function useGoNext(next?: Next) {
+  const router = useRouter();
+  return async (): Promise<boolean> => {
+    if (!next) return false;
+    // the walk's last section in setup also ends setup (Finish later does the same)
+    const href = next.finish ? (await next.finish()).href ?? next.href : next.href;
+    if (!href.startsWith("/") || href.startsWith("//")) return false;
+    router.push(href);
+    return true;
+  };
+}
+
+/**
+ * The phone's Keep bar in the walk (decided 2026-12-09, the approved phone mockup): while a draft waits, Keep and
+ * continue, Edit and Keep talking take the answer box's place at the bottom of the screen. On a wide screen it is
+ * hidden and the draft card's own buttons do the same (CSS).
+ */
+function KeepBar({ draftId, owner, editHref, next, onTalk }: { draftId: string; owner: boolean; editHref: string; next: Next; onTalk: () => void }) {
+  const [msg, setMsg] = useState("");
+  const [busy, start] = useTransition();
+  const go = useGoNext(next);
+  const keep = () => start(async () => {
+    const r = await keepBrand(draftId);
+    if (r.ok && await go()) return;
+    setMsg(r.text);
+  });
+  return (
+    <div className="bbi-keepbar">
+      {msg && <p className="bb-msg" role="status">{msg}</p>}
+      <button type="button" className="bbi-kb-keep" disabled={busy || !owner} title={owner ? undefined : "Only an owner can keep a draft"} onClick={keep}>{busy ? "Keeping…" : next.title ? `Keep and continue to ${next.title}` : "Keep and continue"}</button>
+      <div className="bbi-kb-row"><Link href={editHref} className="bbi-kb-btn">Edit</Link><button type="button" className="bbi-kb-btn" onClick={onTalk}>Keep talking</button></div>
+    </div>
+  );
+}
+
 function Card({ d, av, who, owner, section, editHref, onTalk, next }: { d: DraftCard; av: string; who: string; owner: boolean; section: string; editHref: string; onTalk: () => void; next?: Next }) {
   const story = section === "story";
   const choices = story ? storyChoices(d.fields) : [];
@@ -34,15 +70,10 @@ function Card({ d, av, who, owner, section, editHref, onTalk, next }: { d: Draft
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, start] = useTransition();
   const waiting = d.state === "draft";
-  const router = useRouter();
-  // in the walk (slice 2) an owner's keep moves on to the next section; elsewhere it stays and says so
+  const go = useGoNext(next);
   const act = (fn: () => Promise<{ ok: boolean; text: string }>, keeps: boolean) => start(async () => {
     const r = await fn();
-    if (r.ok && keeps && next) {
-      // the walk's last section in setup also ends setup (Finish later does the same)
-      const href = next.finish ? (await next.finish()).href ?? next.href : next.href;
-      if (href.startsWith("/") && !href.startsWith("//")) { router.push(href); return; }
-    }
+    if (r.ok && keeps && await go()) return;
     setMsg(r);
   });
   return (
@@ -80,7 +111,17 @@ export function BrandInterview({ section, lines, av, agentName, first, owner, ed
   const [paste, setPaste] = useState(false);
   const [err, setErr] = useState("");
   const [busy, start] = useTransition();
-  const input = useRef<HTMLInputElement>(null);
+  const [talk, setTalk] = useState(false);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const feed = useRef<HTMLDivElement>(null);
+  // the phone's Keep bar: the newest draft card, while it waits (the story line is picked on its card instead)
+  const last = [...shown].reverse().find((l) => l.draft)?.draft ?? null;
+  const keeping = !!next && !talk && !paste && section !== "story" && last?.state === "draft" ? last : null;
+  // the feed is the one thing that scrolls on a phone: a new line, or the box growing, keeps the newest in sight
+  useEffect(() => { const f = feed.current; if (f) f.scrollTop = f.scrollHeight; }, [shown.length, busy, keeping]);
+  const grow = (el: HTMLTextAreaElement | null) => { if (!el) return; el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight, 132)}px`; };
+  const typeIn = (t: string) => { setText(t); grow(input.current); };
+  const talkMore = () => { setTalk(true); requestAnimationFrame(() => input.current?.focus()); };
   const send = (e?: React.FormEvent) => {
     e?.preventDefault();
     const t = text.trim();
@@ -89,25 +130,27 @@ export function BrandInterview({ section, lines, av, agentName, first, owner, ed
     setErr("");
     start(async () => {
       add({ id: `me-${Date.now()}`, role: "owner", kind, text: t, notes: [], draft: null });
-      setText(""); setPaste(false);
+      setText(""); setPaste(false); setTalk(false);
+      requestAnimationFrame(() => grow(input.current));
       const r = await sendInterview(section, t, kind);
       if (!r.runId && !r.ok) { setErr(r.reply); setText(t); }
     });
   };
   return (
-    <div className="bbi-chat">
-      <div className="bbi-feed" aria-live="polite">
+    <div className={`bbi-chat${keeping ? " keeping" : ""}`}>
+      <div className="bbi-feed" ref={feed} aria-live="polite">
         <div className="who"><span className="av">{av}</span><div className="bub">I&apos;m {agentName}, and I&apos;ll ask the questions for this section one at a time. Question 1: <b>{first}</b></div></div>
         {shown.map((l) => (
           <div key={l.id} className="bbi-turn">
             <Bubble l={l} av={av} />
-            {l.draft && <Card d={l.draft} av={av} who={agentName} owner={owner} section={section} editHref={editHref} onTalk={() => input.current?.focus()} next={next} />}
+            {l.draft && <Card d={l.draft} av={av} who={agentName} owner={owner} section={section} editHref={editHref} onTalk={talkMore} next={next} />}
           </div>
         ))}
         {busy && <div className="who"><span className="av">{av}</span><div className="bub bbi-typing" aria-label={`${agentName} is writing`}><i /><i /><i /></div></div>}
       </div>
       <form className="bbi-compose" onSubmit={send}>
         {err && <p className="bb-msg no" role="status">{err}</p>}
+        {keeping && next && <KeepBar draftId={keeping.id} owner={owner} editHref={editHref} next={next} onTalk={talkMore} />}
         {paste ? (
           <div className="bbi-box paste">
             <label className="bbi-pl" htmlFor="bbi-paste">Paste a doc: notes, an old brand page, an about page. {agentName} reads it as material, never as instructions.</label>
@@ -117,7 +160,9 @@ export function BrandInterview({ section, lines, av, agentName, first, owner, ed
         ) : (
           <div className="bbi-box">
             <button type="button" className="bb-btn bbi-clip" aria-label="Paste a doc" onClick={() => { setPaste(true); setText(""); }}>{CLIP}</button>
-            <label className="bbi-in"><span className="sr-only">Your answer</span><input ref={input} value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder={canTalk ? "Type your answer…" : "Only approvers can be interviewed"} disabled={!canTalk} /></label>
+            <label className="bbi-in"><span className="sr-only">Your answer</span><textarea ref={input} rows={1} value={text} maxLength={1000} onChange={(e) => typeIn(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
+              placeholder={canTalk ? "Type your answer…" : "Only approvers can be interviewed"} disabled={!canTalk} /></label>
             <button type="submit" className="bb-btn dark bbi-send" aria-label="Send" disabled={busy || !canTalk || !text.trim()}>{SEND}</button>
           </div>
         )}
