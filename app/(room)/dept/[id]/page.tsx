@@ -9,7 +9,7 @@ import { fillSeatHref, readSeat } from "@/core/pack-market-view";
 import { Suspense, cache } from "react";
 import { GoalChart, GoalTile, Overview, type OverviewData } from "@/dashboard/components/overview";
 import { readingsFor } from "@/core/goal-readings";
-import { lineHead, lineView } from "@/core/chart-rules";
+import { lineHead, lineView, runsColumns } from "@/core/chart-rules";
 import { chainRows, deptCards, deptChains, inClaude } from "@/dashboard/overview";
 import { dayKey, draftOutcomes, isWork, lastWeek, recentFailures, reportView, runsPerDay } from "@/dashboard/overview-rules";
 import { latestReports } from "@/core/reports";
@@ -190,8 +190,7 @@ async function OverviewPane({ id, name, roster, tz, orgOn, waiting = 0, owner, w
     week, waiting,
     waitingSub: waiting === 0 ? "Nothing waiting" : oldest ? `Oldest from ${dayKey(oldest, tz) === dayKey(now, tz) ? "today" : when(oldest, tz)}` : "Drafts and chain OKs",
     claudeCount: ids.filter((a) => claude.has(a)).length,
-    bars: bars.map((b) => ({ ...b, tip: `${dayWord(b.key)}: ${b.finished} finished${b.failed ? `, ${b.failed} failed` : ""}` })),
-    barLabels: [dayWord(bars[0].key), dayWord(bars[Math.floor(bars.length / 2)].key), "Today"],
+    runs: runsColumns(bars, dayWord),
     drafts: draftOutcomes(cards, now),
     trust: near ? `${near.name}’s ${near.what}: ${near.words}` : null,
     agents: ids.map((aid) => {

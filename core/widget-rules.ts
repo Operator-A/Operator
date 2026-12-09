@@ -4,6 +4,7 @@
 // department with no layout keeps the default Overview, exactly as before. Pure: no database, no network, no model,
 // so `npm run check:widgets` can test it.
 import { MEASURES, fmt, type Unit } from "@/core/goal-rules";
+import { flowColumns, lineHead, lineView, type ColHead, type ColView, type LineHead, type LineView } from "@/core/chart-rules";
 
 /** Core's widgets. A pack names them; it can't add one. */
 export const WIDGETS = [
@@ -205,17 +206,39 @@ export function readingTile(readings: readonly { day: string; value: number }[],
 export interface SeriesBar { day: string; value: number | null }
 /**
  * A daily chart: the last `days` days ending today, oldest first. A day with no saved row is null (drawn as a gap,
- * never as 0). The chart scales each day against the tallest (dashboard/components/charts.tsx).
+ * never as 0).
  */
-export function seriesBars(snaps: readonly SnapRow[], field: SeriesField, days: number, today: string): { bars: SeriesBar[]; saved: number; top: number } {
+export function seriesBars(snaps: readonly SnapRow[], field: SeriesField, days: number, today: string): { bars: SeriesBar[]; saved: number } {
   const by = new Map(snaps.map((s) => [s.date, s]));
   const keys = Array.from({ length: days }, (_, i) => shiftDay(today, i - (days - 1)));
   const vals = keys.map((day) => { const s = by.get(day); const v = s ? s[field] : null; return { day, value: v == null || !Number.isFinite(Number(v)) ? null : Number(v) }; });
-  const top = Math.max(0, ...vals.map((v) => v.value ?? 0));
-  return {
-    bars: vals,
-    saved: vals.filter((v) => v.value != null).length, top,
-  };
+  return { bars: vals, saved: vals.filter((v) => v.value != null).length };
+}
+
+/** Saved daily numbers that are a level you keep (a count, not a count per day): drawn as a line, never as columns. */
+export const LEVEL_FIELDS: readonly SeriesField[] = ["cash_usd"];
+export type SeriesView =
+  | { kind: "line"; view: LineView; head: LineHead; value: string | null; saved: number }
+  | { kind: "cols"; view: ColView; head: ColHead; saved: number };
+/**
+ * How a daily chart draws (useful charts slice 2, decided 2026-12-09): a level (cash in the bank) as a line fitted to
+ * its readings, with its change in about a week; a number per day (revenue, orders) as columns with a 7-day average,
+ * the total and its change on the same number of days before. `bars` may start with the days before the window.
+ */
+export function seriesView(bars: readonly SeriesBar[], field: SeriesField, days: number, today: string): SeriesView {
+  const money = field !== "orders";
+  const shown = bars.slice(-days), saved = shown.filter((b) => b.value != null).length;
+  const md = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  if (LEVEL_FIELDS.includes(field)) {
+    const t = (d: string) => Date.parse(`${d}T12:00:00Z`);
+    const word = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+    const dayWord = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    const pts = shown.filter((b): b is { day: string; value: number } => b.value != null).map((b) => ({ t: t(b.day), v: b.value }));
+    const now = t(today);
+    return { kind: "line", view: lineView({ pts, now, days: days - 1, target: null, better: "up", word, dayWord }), head: lineHead(pts, { target: null, better: "up", word, dayWord, now }), value: pts.length ? word(pts[pts.length - 1].v) : null, saved };
+  }
+  const { view, head } = flowColumns(bars.map((b) => ({ key: b.day, v: b.value })), { window: days, money, noun: field === "orders" ? "orders" : "revenue", dayWord: md });
+  return { kind: "cols", view, head, saved };
 }
 
 export interface MetricView { value: string | null; changeWord: string | null; up: boolean | null; line: number[]; runs: number }

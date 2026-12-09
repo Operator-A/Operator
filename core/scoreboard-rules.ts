@@ -5,7 +5,7 @@
 import { fmt, STATUS_WORDS, type GoalStatus, type Unit } from "@/core/goal-rules";
 import { METRIC_UNITS, metricWord, type MetricUnit } from "@/core/widget-rules";
 import { LEVEL_WORDS, TRUST, type Level, type Standing } from "@/core/trust-rules";
-import { decimalsOf, lineHead, lineView, type LineHead, type LineView, type QuietWhy } from "@/core/chart-rules";
+import { costColumns, decimalsOf, lineHead, lineView, type ColHead, type ColView, type LineHead, type LineView, type QuietWhy } from "@/core/chart-rules";
 
 /** Keys every run writes for OPERATOR's own bookkeeping (core/runner.ts): never an agent's number. */
 export const BOOKKEEPING: ReadonlySet<string> = new Set(["finished", "tool_calls", "playbook", "fell_back", "actions_staged", "actions_queued", "reports_sent", "spec_version"]);
@@ -306,8 +306,9 @@ function weekAgoOf(series: readonly { t: number; v: number }[], lastT: number, n
 
 // ---- cost
 export interface CostView { value: string; sub: string;
-  /** One bar a day for the whole month, in cents; null for days still to come. The chart scales them to the priciest day. */
-  bars: (number | null)[]; whole: string | null; line: string; claude: boolean }
+  /** One column a day for the whole month (days still to come as stubs), its daily budget and its headline (core/chart-rules.ts costColumns). */
+  chart: { view: ColView; head: ColHead } | null; line: string; claude: boolean }
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const usd = (n: number) => `$${(Math.round(n * 100) / 100).toFixed(2)}`;
 const budgetWord = (b: number) => `$${b % 1 ? b.toFixed(2) : b.toFixed(0)}`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -317,7 +318,7 @@ export function costView(runs: readonly RunRow[], x: { budget: number; claude: b
   const mine = runs.filter((r) => inMonth(r.at, x.now, x.tz, start));
   const n = mine.length;
   const day = Number(ymd(x.now, x.tz).slice(8));
-  if (x.claude) return { value: "Claude plan", sub: `${plural(n, "run")} this month`, bars: [], whole: null, line: `${plural(n, "run")} this month. Its runs bill to your Claude plan, so OPERATOR shows no cost.`, claude: true };
+  if (x.claude) return { value: "Claude plan", sub: `${plural(n, "run")} this month`, chart: null, line: `${plural(n, "run")} this month. Its runs bill to your Claude plan, so OPERATOR shows no cost.`, claude: true };
   const cents = mine.reduce((s, r) => s + Math.round((Number(r.costUsd) || 0) * 100), 0);
   const total = cents / 100;
   const perDay = Array.from({ length: day }, () => 0);
@@ -329,8 +330,9 @@ export function costView(runs: readonly RunRow[], x: { budget: number; claude: b
   return {
     value: usd(total),
     sub: [per ? `${per} a run` : "No runs yet", `budget ${budgetWord(x.budget)} a day`].join(" · "),
-    bars: Array.from({ length: days }, (_, i) => (i < day ? perDay[i] : null)),
-    whole: `of ${usd(x.budget * days)} if it spent its whole budget`,
+    chart: costColumns(Array.from({ length: days }, (_, i) => (i < day ? perDay[i] : null)), {
+      budget: x.budget, monthWord: MONTHS[m - 1], dayWord: (d) => `${MONTHS[m - 1].slice(0, 3)} ${d}`,
+    }),
     line: [plural(n, "run"), ...(per ? [`${per} a run`] : []), ...(top ? [`priciest day ${usd(top / 100)}`] : [])].join(" · ") + (x.capped ? ". Counted from its newest runs only: it ran more than the page reads." : ""),
     claude: false,
   };

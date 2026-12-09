@@ -145,13 +145,17 @@ const costRuns = [
 const c = costView(costRuns, { budget: 0.5, claude: false, tz, now });
 assert.equal(c.value, "$0.26", "summed in cents, this month only");
 assert.equal(c.sub, "$0.09 a run · budget $0.50 a day");
-assert.equal(c.bars.length, 31, "one bar a day for the month");
-assert.equal(c.bars[7], null, "days still to come are empty");
-assert.equal(c.bars[6], 21, "each day in cents; the chart scales them to the priciest day");
-assert.equal(c.whole, "of $15.50 if it spent its whole budget", "31 days of December");
+const cv = c.chart!.view;
+assert.equal(cv.cols.length, 31, "one column a day for the month");
+assert.equal(cv.cols[7].kind, "blank", "days still to come are stubs");
+assert.ok(cv.cols[6].today && cv.cols[6].parts[0].v === 0.21 && cv.cols[6].parts[0].cls === "now", "today in dollars, brighter");
+assert.equal(cv.cols[6].value, "$0.21");
+assert.deepEqual(cv.refs.map((r) => r.word), ["$0.50 daily budget"], "the daily budget is a line when it fits");
+assert.deepEqual(cv.xTicks.map((t) => t.label), ["Dec 1", "Today", "Dec 31"]);
+assert.deepEqual([c.chart!.head.big, c.chart!.head.sub, c.chart!.head.extra], ["$0.26", "so far in December", "on pace for $1.15 · budget $0.50 a day"], "spent, pace to month end, budget");
 assert.equal(c.line, "3 runs · $0.09 a run · priciest day $0.21");
 const cc = costView(costRuns, { budget: 0.5, claude: true, tz, now });
-assert.ok(cc.value === "Claude plan" && cc.sub === "3 runs this month" && !cc.bars.length, "a Claude routine's runs bill to the Claude plan");
+assert.ok(cc.value === "Claude plan" && cc.sub === "3 runs this month" && cc.chart === null, "a Claude routine's runs bill to the Claude plan");
 assert.equal(costView([], { budget: 1, claude: false, tz, now }).sub, "No runs yet · budget $1 a day");
 
 // ---- approvals over 30 days
@@ -207,7 +211,7 @@ assert.match(costView(costRuns, { budget: 0.5, claude: false, tz, now, capped: t
 // the 1st of the month: one bar so far, nothing from last month
 const first = Date.parse("2026-12-01T15:00:00Z");
 const c1 = costView([run("2026-12-01T14:00:00Z", null, { costUsd: 0.2 }), run("2026-11-30T20:00:00Z", null, { costUsd: 5 })], { budget: 1, claude: false, tz, now: first });
-assert.ok(c1.value === "$0.20" && c1.bars[0] === 20 && c1.bars[1] === null);
+assert.ok(c1.value === "$0.20" && c1.chart!.view.cols[0].parts[0].v === 0.2 && c1.chart!.view.cols[1].kind === "blank");
 assert.equal((readScore({ source: "run", key: "open_orders", label: "A", target: "nope" }) as { target: unknown }).target, null, "a target that isn't a number reads as none");
 
 // ---- wiring

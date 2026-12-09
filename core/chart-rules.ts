@@ -160,3 +160,128 @@ export function lineHead(pts: readonly Reading[], x: { target: number | null; be
   const gap = x.target != null && x.better ? gapWords(last.v, x.target, x.better, x.word) : null;
   return { change, gap, badge: quiet(last.t, x.now, null, x.dayWord)?.badge ?? null };
 }
+
+// ---- column charts (useful charts slice 2, decided 2026-12-09): counts and money per day
+
+/** One part of a column (stacked from the bottom) and the CSS class that colors it. */
+export interface ColPart { v: number; cls: string }
+/**
+ * One day's column: its parts, or a kind with no value: "gap" (nothing saved that day, drawn as a dashed stub) or
+ * "blank" (a day still to come, a low gray stub). `value` and `note` are what its hover says.
+ */
+export interface Col { key: string; day: string; parts: ColPart[]; kind?: "gap" | "blank"; faded?: boolean; today?: boolean; value: string; note: string | null }
+/** A level line across the chart (an average, a daily budget), from column `from` to the end, labelled at the right. */
+export interface ColRef { v: number; word: string; cls: string; from: number }
+export interface ColView {
+  cols: Col[];
+  /** The top of the values drawn: the tallest column, a drawn line or the average, whichever is higher. */
+  hi: number;
+  refs: ColRef[];
+  /** A line too far above the columns to draw without flattening them, named instead ("Budget $5.00 a day"). */
+  refOff: string | null;
+  /** A 7-day average, one point per column index from where it can be worked out. */
+  avg: { i: number; v: number }[];
+  xTicks: { i: number; label: string }[];
+  money: boolean;
+}
+export interface ColHead { big: string; sub: string; change: { text: string; tone: "good" | "bad" | null } | null; extra: string | null; bad: string | null }
+
+const usd0w = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+const usd2w = (n: number) => `$${(Math.round(n * 100) / 100).toFixed(2)}`;
+const total = (c: Col) => c.parts.reduce((t, p) => t + Math.max(0, p.v), 0);
+/** Ticks at the first column, the middle one and the last ("Today" when the last column is today). */
+const threeTicks = (cols: readonly Col[], lastWord = "Today") =>
+  cols.length ? [{ i: 0, label: cols[0].day }, ...(cols.length > 2 ? [{ i: Math.floor((cols.length - 1) / 2), label: cols[Math.floor((cols.length - 1) / 2)].day }] : []), { i: cols.length - 1, label: lastWord }] : [];
+/** A line is drawn when it sits within 2.5x the tallest column (or there are no columns yet); else it is named. */
+export const REF_ROOM = 2.5;
+
+/** The view's top from its columns, drawn lines and average. */
+function topOf(cols: readonly Col[], refs: readonly ColRef[], avg: readonly { v: number }[]): number {
+  return Math.max(0, ...cols.map(total), ...refs.map((r) => r.v), ...avg.map((a) => a.v));
+}
+
+/**
+ * Runs per day (a department's Overview): finished and failed stacked, the week before faded, the last 7 days'
+ * average as a line over them, and the headline: runs in the last 7 days, the change on the 7 before, failures.
+ */
+export function runsColumns(bars: readonly { key: string; finished: number; failed: number }[], dayWord: (key: string) => string): { view: ColView; head: ColHead } {
+  const n = bars.length, wk = Math.min(7, n);
+  const cols: Col[] = bars.map((b, i) => {
+    const t = b.finished + b.failed;
+    return {
+      key: b.key, day: dayWord(b.key), faded: i < n - wk, today: i === n - 1,
+      parts: [{ v: b.finished, cls: "ok" }, { v: b.failed, cls: "bad" }],
+      value: `${t} run${t === 1 ? "" : "s"}`, note: t ? `${b.finished} finished${b.failed ? ` · ${b.failed} failed` : ""}` : null,
+    };
+  });
+  const sum = (from: number, to: number) => bars.slice(from, to).reduce((s, b) => s + b.finished + b.failed, 0);
+  const now = sum(n - wk, n), before = n >= 2 * wk ? sum(n - 2 * wk, n - wk) : null;
+  const failed = bars.slice(n - wk).reduce((s, b) => s + b.failed, 0);
+  const avg = now / Math.max(1, wk);
+  const refs: ColRef[] = now > 0 ? [{ v: avg, word: `avg ${Math.round(avg * 10) / 10}/day`, cls: "avg", from: n - wk }] : [];
+  const d = before == null ? null : now - before;
+  return {
+    view: { cols, hi: topOf(cols, refs, []), refs, refOff: null, avg: [], xTicks: threeTicks(cols), money: false },
+    head: {
+      big: String(now), sub: "runs in the last 7 days",
+      change: d == null ? null : { text: d === 0 ? "Same as the week before" : `${d > 0 ? "↑" : "↓"} ${Math.abs(d)} vs the week before`, tone: d > 0 ? "good" : null },
+      extra: null, bad: failed ? `${failed} failed` : null,
+    },
+  };
+}
+
+/**
+ * A number per day that adds up (revenue, orders): one column a day, a dashed stub for a day with nothing saved
+ * (never drawn as 0), a 7-day average line through the noise, and the headline: the total, its change on the same
+ * number of days before (when at least half of those were saved), and the best day. `days` is oldest first and may
+ * start with the days before the window, which feed the average and the change.
+ */
+export function flowColumns(days: readonly { key: string; v: number | null }[], x: { window: number; money: boolean; noun: string; dayWord: (key: string) => string }): { view: ColView; head: ColHead } {
+  const word = x.money ? usd0w : (n: number) => Math.round(n).toLocaleString("en-US");
+  const shown = days.slice(-x.window), lead = days.length - shown.length;
+  const prior = lead >= x.window ? days.slice(lead - x.window, lead) : null;
+  const cols: Col[] = shown.map((d, i) => d.v == null
+    ? { key: d.key, day: x.dayWord(d.key), kind: "gap", parts: [], today: i === shown.length - 1, value: "No reading", note: "Nothing was saved that day" }
+    : { key: d.key, day: x.dayWord(d.key), parts: [{ v: d.v, cls: "ok" }], today: i === shown.length - 1, value: word(d.v), note: null });
+  // the average of the saved days among the last 7 up to each day, once at least 3 of them were saved
+  const avg: { i: number; v: number }[] = [];
+  shown.forEach((_, i) => {
+    const at = lead + i, win = days.slice(Math.max(0, at - 6), at + 1).map((d) => d.v).filter((v): v is number => v != null);
+    if (win.length >= 3) avg.push({ i, v: win.reduce((s, v) => s + v, 0) / win.length });
+  });
+  const saved = shown.filter((d) => d.v != null) as { key: string; v: number }[];
+  const sum = saved.reduce((s, d) => s + d.v, 0);
+  const priorSaved = prior?.filter((d) => d.v != null) as { key: string; v: number }[] | undefined;
+  const priorSum = priorSaved?.reduce((s, d) => s + d.v, 0) ?? 0;
+  const pct = priorSaved && priorSaved.length * 2 >= x.window && priorSum > 0 ? Math.round(((sum - priorSum) / priorSum) * 100) : null;
+  const best = saved.reduce<{ key: string; v: number } | null>((m, d) => (!m || d.v > m.v ? d : m), null);
+  return {
+    view: { cols, hi: topOf(cols, [], avg), refs: [], refOff: null, avg, xTicks: threeTicks(cols), money: x.money },
+    head: {
+      big: word(sum), sub: `${x.noun} in ${x.window} days`,
+      change: pct == null ? null : { text: pct === 0 ? `Same as the ${x.window} before` : `${pct > 0 ? "↑" : "↓"} ${Math.abs(pct)}% vs the ${x.window} before`, tone: pct > 0 ? "good" : pct < 0 ? "bad" : null },
+      extra: best && best.v > 0 ? `best day ${word(best.v)}, ${x.dayWord(best.key)}` : null, bad: null,
+    },
+  };
+}
+
+/**
+ * An agent's cost per day this month (the Scoreboard): days so far as columns (today brighter), days to come as low
+ * stubs, its daily budget as a line when it fits, and the headline: spent so far, on pace for the month, the budget.
+ * `cents` holds one entry a day of the month, null for days still to come.
+ */
+export function costColumns(cents: readonly (number | null)[], x: { budget: number; monthWord: string; dayWord: (day: number) => string }): { view: ColView; head: ColHead } {
+  const day = cents.filter((c) => c != null).length, days = cents.length;
+  const cols: Col[] = cents.map((c, i) => c == null
+    ? { key: String(i + 1), day: x.dayWord(i + 1), kind: "blank", parts: [], value: "Still to come", note: null }
+    : { key: String(i + 1), day: x.dayWord(i + 1), parts: [{ v: c / 100, cls: i === day - 1 ? "now" : "ok" }], today: i === day - 1, value: usd2w(c / 100), note: i === day - 1 ? "Today so far" : null });
+  const spent = cents.reduce<number>((s, c) => s + (c ?? 0), 0) / 100;
+  const top = Math.max(0, ...cols.map(total));
+  const fits = x.budget > 0 && (top === 0 || x.budget <= top * REF_ROOM);
+  const refs: ColRef[] = fits ? [{ v: x.budget, word: `${usd2w(x.budget)} daily budget`, cls: "budget", from: 0 }] : [];
+  const pace = day ? (spent / day) * days : 0;
+  return {
+    view: { cols, hi: topOf(cols, refs, []), refs, refOff: !fits && x.budget > 0 ? `Budget ${usd2w(x.budget)} a day ↑` : null, avg: [], xTicks: cols.length ? [{ i: 0, label: cols[0].day }, ...(day > 1 && day < days ? [{ i: day - 1, label: "Today" }] : []), { i: days - 1, label: cols[days - 1].day }] : [], money: true },
+    head: { big: usd2w(spent), sub: `so far in ${x.monthWord}`, change: null, extra: [day ? `on pace for ${usd2w(pace)}` : null, x.budget > 0 ? `budget ${usd2w(x.budget)} a day` : null].filter(Boolean).join(" · ") || null, bad: null },
+  };
+}

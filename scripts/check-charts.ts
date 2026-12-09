@@ -1,5 +1,6 @@
 // Checks the charts (docs/charts.md, decided 2026-12-07: charts come from a chart library, never by hand). Run: npm run check:charts
-// 1. The visx charts in dashboard/components/charts.tsx: part heights, value ranges, and that each draws on the server
+// 1. The visx charts in dashboard/components/charts.tsx: what a column chart shows (runs, money per day, cost this month),
+//    value ranges, and that each draws on the server
 //    (no hooks, so a server component adds no client JavaScript for it).
 // 2. What a line chart shows besides its line (core/chart-rules.ts): range, gaps, quiet stretch, change, gap to target.
 // 3. No hand-made chart is left: no <polyline>, and no chart made of sized <i>/<div> bars, outside charts.tsx.
@@ -8,29 +9,66 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ColumnChart, LineChart, SplitBar, Sparkline, linePoints, partPct } from "../dashboard/components/charts";
-import { fitRange, gapWords, lineHead, lineView, moveTone, quiet, splitGaps, weekChange, decimalsOf } from "../core/chart-rules";
+import { ColumnChart, LineChart, SplitBar, Sparkline, colPoints, linePoints } from "../dashboard/components/charts";
+import { costColumns, flowColumns, fitRange, gapWords, lineHead, lineView, moveTone, quiet, runsColumns, splitGaps, weekChange, decimalsOf } from "../core/chart-rules";
 
-// ---- part heights: a share of the tallest column, any value shows at least the minimum, nothing for zero
-assert.equal(partPct(200, 200, 4), 100, "the tallest is the full height");
-assert.equal(partPct(50, 200, 4), 25);
-assert.equal(partPct(1, 1000, 4), 4, "a small day still shows");
-assert.equal(partPct(0, 200, 4), 0, "zero draws nothing");
-assert.equal(partPct(5, 0, 4), 0, "no scale, nothing");
-assert.equal(partPct(-3, 10, 4), 0);
+// ---- useful charts slice 2 (decided 2026-12-09): column charts, worked out in code
+const dw = (k: string) => k.slice(5);
+const runBars = Array.from({ length: 14 }, (_, i) => ({ key: `2026-12-${String(i + 1).padStart(2, "0")}`, finished: i < 7 ? 2 : 4, failed: i === 13 ? 1 : 0 }));
+const rc = runsColumns(runBars, dw);
+assert.deepEqual([rc.head.big, rc.head.sub, rc.head.bad], ["29", "runs in the last 7 days", "1 failed"]);
+assert.deepEqual(rc.head.change, { text: "↑ 15 vs the week before", tone: "good" }, "set against the 7 days before");
+assert.equal(rc.view.cols.filter((c) => c.faded).length, 7, "the week before is faded");
+assert.deepEqual([rc.view.cols[13].value, rc.view.cols[13].note], ["5 runs", "4 finished · 1 failed"], "what its hover says");
+assert.deepEqual(rc.view.refs.map((r) => [r.word, r.from]), [["avg 4.1/day", 7]], "the last 7 days' average, over those days");
+assert.deepEqual(rc.view.xTicks.map((t) => t.label), ["12-01", "12-07", "Today"]);
+assert.equal(rc.view.hi, 5, "the tallest column sets the top");
+assert.equal(runsColumns(runBars.slice(7), dw).head.change, null, "no week before, no change");
+assert.equal(runsColumns(runBars.map((b) => ({ ...b, finished: 0, failed: 0 })), dw).view.refs.length, 0, "no runs, no average");
+
+// a number per day that adds up: gaps never 0, a 7-day average, total and change on the days before, best day
+const fd = Array.from({ length: 28 }, (_, i) => ({ key: `2026-11-${String(i + 1).padStart(2, "0")}`, v: i === 20 ? null : i < 14 ? 100 : 150 + (i === 25 ? 100 : 0) }));
+const fc = flowColumns(fd, { window: 14, money: true, noun: "revenue", dayWord: dw });
+assert.equal(fc.view.cols.length, 14, "only the window is drawn");
+assert.deepEqual([fc.view.cols[6].kind, fc.view.cols[6].value], ["gap", "No reading"], "a day with nothing saved is a gap, never 0");
+assert.equal(fc.head.big, "$2,050", "the saved days add up");
+assert.deepEqual(fc.head.change, { text: "↑ 46% vs the 14 before", tone: "good" });
+assert.equal(fc.head.extra, "best day $250, 11-26");
+assert.equal(fc.view.avg.length, 14, "the days before feed the average from the first day");
+assert.equal(fc.view.avg[0].v, (100 * 6 + 150) / 7, "the average of the saved days among the last 7");
+assert.equal(fc.view.avg[6].v, (150 * 6) / 6, "a gap is left out of the average, not counted as 0");
+const fShort = flowColumns(fd.slice(-14), { window: 14, money: false, noun: "orders", dayWord: dw });
+assert.equal(fShort.head.change, null, "no days before, no change");
+assert.equal(fShort.view.avg[0].i, 2, "with no days before, the average starts once 3 days are in it");
+assert.equal(fShort.head.big, "2,050", "a count has no dollar sign");
+
+// cost per day this month: the budget drawn when it fits, named when it would flatten the columns
+const cents = [30, 20, 0, null, null];
+const cc = costColumns(cents, { budget: 1, monthWord: "December", dayWord: (d) => `Dec ${d}` });
+assert.equal(cc.view.refs.length, 0); assert.equal(cc.view.refOff, "Budget $1.00 a day ↑", "a budget past 2.5x the priciest day is named");
+assert.deepEqual([cc.head.big, cc.head.extra], ["$0.50", "on pace for $0.83 · budget $1.00 a day"]);
+assert.equal(costColumns(cents, { budget: 0.5, monthWord: "December", dayWord: (d) => `Dec ${d}` }).view.refs[0].word, "$0.50 daily budget");
+assert.equal(costColumns([null, null], { budget: 1, monthWord: "December", dayWord: (d) => `Dec ${d}` }).head.extra, "budget $1.00 a day", "no days yet, no pace");
 
 // ---- they draw on the server
-const cols = renderToStaticMarkup(createElement(ColumnChart, { height: 150, label: "Runs", cols: [
-  { key: "a", tip: "Mon: 2 runs", segs: [{ value: 2, cls: "ok" }, { value: 1, cls: "bad" }] },
-  { key: "b", kind: "gap", tip: "not saved" }, { key: "c", kind: "track" }, { key: "d", kind: "blank" },
-] }));
-assert.match(cols, /^<svg[^>]*role="img"[^>]*aria-label="Runs"/, "an image with its words");
-assert.match(cols, /<title>Mon: 2 runs<\/title>/, "the tooltip");
-assert.match(cols, /<g class="ok"><rect[^>]*y="51.3"[^>]*height="98.7"[^>]*rx="0"/, "the bottom part is square-topped under another");
-assert.match(cols, /<g class="bad"><rect[^>]*y="0"[^>]*height="49.3"[^>]*rx="4"/, "the top part sits above a 2px gap with a rounded top, and the tallest column fits");
+const cols = renderToStaticMarkup(createElement(ColumnChart, { view: rc.view, height: 176, label: "Runs" }));
+assert.match(cols, /^<div class="tc tcc"/);
+assert.match(cols, /<svg[^>]*role="img"[^>]*aria-label="Runs"/, "an image with its words");
+assert.match(cols, /class="tcc-col faded"/, "the week before is faded");
+assert.match(cols, /<g class="bad"><rect[^>]*rx="[\d.]+"/, "the top part has a rounded top");
 assert.match(cols, /x="[\d.]+%"/, "positions are shares of the width, so the chart fills any card");
-assert.match(cols, /class="ch-col gap"/); assert.match(cols, /class="ch-col track"/);
-assert.equal((cols.match(/class="ch-col[ "]/g) ?? []).length, 3, "a day still to come draws nothing");
+assert.match(cols, /class="tc-yax"[^>]*><span[^>]*>0<\/span>/, "a value axis from 0");
+assert.match(cols, /tcc-ref avg/); assert.match(cols, /class="tcc-ref-w avg"[^>]*>avg 4.1\/day</);
+assert.match(cols, /class="last"[^>]*>Today</, "the last date sits at the right edge");
+const fcols = renderToStaticMarkup(createElement(ColumnChart, { view: fc.view, height: 176, label: "Revenue" }));
+assert.match(fcols, /class="visx-bar tcc-gap"/, "a gap is a dashed stub");
+assert.match(fcols, /class="visx-linepath tcc-avg"/, "the 7-day average is a line");
+assert.match(fcols, /<span[^>]*>\$\d/, "a money axis");
+const ccols = renderToStaticMarkup(createElement(ColumnChart, { view: cc.view, height: 132, label: "Cost" }));
+assert.match(ccols, /class="visx-bar tcc-stub"/, "days still to come are stubs"); assert.match(ccols, /class="tc-off above">Budget \$1.00 a day ↑/);
+const cp = colPoints(rc.view, 176);
+assert.equal(cp.length, 14); assert.ok(cp[13].left > 90 && cp[13].left < 100 && cp[13].top >= 16 && cp[13].top < 152, "hover sits on the column's top");
+assert.equal(colPoints(cc.view, 132).length, 3, "no hover on days to come");
 
 const split = renderToStaticMarkup(createElement(SplitBar, { height: 12, label: "3 as-is", parts: [{ value: 3, cls: "g" }, { value: 0, cls: "a" }, { value: 1, cls: "r" }] }));
 assert.match(split, /class="visx-bar g"[^>]*x="0%"[^>]*width="75%"/, "three of four");

@@ -16,9 +16,9 @@ them numbers that code already worked out (the `*-rules.ts` files) and visx does
 
 | Component | Draws | Used by |
 | --- | --- | --- |
-| `ColumnChart` | columns across the full width, each a stack of parts; a day with nothing saved as a dashed outline (`gap`), a zero day as a low stub (`track`), a day to come as nothing (`blank`) | runs per day, saved daily numbers, revenue per day, an agent's cost per day |
+| `ColumnChart` | a count or amount per day: value axis with round gridlines, one column a day (parts stacked, the week before faded), a day with nothing saved as a dashed stub (`gap`), a day to come as a low stub (`blank`), level lines (an average, a daily budget) labelled at the right, a 7-day average line, dates along the bottom, hover | runs per day, revenue per day, a saved daily number that adds up (revenue, orders), an agent's cost this month |
 | `SplitBar` | one bar split by share, with a cut between parts | drafts this week, an agent's approvals, where a run's money went, the org's monthly cost by agent |
-| `LineChart` | a number over time: value axis with round gridlines, dates along the bottom, the line with an area under it, dotted across days with no reading, the latest value labelled and colored by its gap to the target, the target drawn (optionally with its short side shaded) or named off the chart, and the quiet stretch up to today shaded with why | an agent's number on its Scoreboard, a goal over time on a department Overview |
+| `LineChart` | a number over time: value axis with round gridlines, dates along the bottom, the line with an area under it, dotted across days with no reading, the latest value labelled and colored by its gap to the target, the target drawn (optionally with its short side shaded) or named off the chart, and the quiet stretch up to today shaded with why | an agent's number on its Scoreboard, a goal over time on a department Overview, a saved daily number that is a level you keep (cash in the bank) |
 | `Sparkline` | a small line over an agent number's last runs, low and high marked | an agent number widget |
 
 ## Line charts tell you something (useful charts slice 1, decided 2026-12-09)
@@ -43,9 +43,26 @@ in `core/chart-rules.ts`, so `check:charts` tests it without a page:
 The SVG stretches to the card with strokes that keep their width; the axis words, dots and labels are HTML placed by the
 same visx scales, so text stays crisp at any width and the chart still draws on the server.
 
-Column positions are shares of the width (a visx band scale over 0 to 100), so a chart fills any card at any width
-without stretching rounded corners. Tooltips are SVG `<title>`s. Progress meters (one bar filling to a percentage)
-stay plain CSS: they are not charts.
+## Column charts tell you something (useful charts slice 2, decided 2026-12-09)
+
+Each column chart leads with its number and what changed, worked out in `core/chart-rules.ts` and tested by
+`check:charts`:
+
+- **Runs per day** (`runsColumns`): runs in the last 7 days, the change on the 7 before, how many failed; the week
+  before faded and the last 7 days' average as a line over them.
+- **A number per day that adds up** (`flowColumns`, revenue and orders): the total, its change on the same number of
+  days before (only when at least half of those were saved), the best day, and a 7-day average of the saved days (a
+  gap is left out, never counted as 0). The page reads twice the window when it can, so the average starts on day one.
+- **Cost this month** (`costColumns`): spent so far, on pace for the month, the daily budget as a line, today brighter
+  and days to come as stubs. A budget more than 2.5x the priciest day is named instead of drawn, so it doesn't flatten
+  the columns.
+- **Levels draw as lines** (`seriesView`, `LEVEL_FIELDS`): a number you keep (cash in the bank) is a `LineChart`
+  fitted to its readings, not columns from zero, so a small move shows.
+
+Column positions are shares of the width (a visx band scale over 0 to 100) with heights in pixels, so a chart fills any
+card at any width without stretching rounded corners; the level lines and average are a second SVG that stretches, and
+words are HTML. Hover uses the same `chartHover.tsx` (no ring). Split bars still use SVG `<title>`s. Progress meters
+(one bar filling to a percentage) stay plain CSS: they are not charts.
 
 ## Rules
 
