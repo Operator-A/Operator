@@ -133,7 +133,8 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
   try {
     const blocked = await blockedReason(agentId, trigger, billing);
     // an Ask a model chain step (opts.quick) is not the agent thinking either: it only pays for it
-    const agentRun = !blocked && !opts.quick && (trigger === "cron" || trigger === "manual" || trigger === "chain");
+    // the follow-up run after a question's answer (trigger "answer", docs/inbox.md) is the agent doing its job too
+    const agentRun = !blocked && !opts.quick && (trigger === "cron" || trigger === "manual" || trigger === "chain" || trigger === "answer");
     // only agent runs load memory; a gateway apply run (trigger "approval") is not the agent thinking,
     // and a Preview reads memory itself without counting anything down
     if (agentRun) {

@@ -4049,6 +4049,12 @@ a.obd-it:hover { text-decoration: none; } a.obd-it:hover .obd-task { color: var(
 .ibx-btn.dark { background: var(--ink); color: var(--ws); border-color: transparent; font-weight: 700; padding: 0 20px; }
 .ibx-btn.soft { background: var(--soft); border-color: transparent; padding: 0 14px; font-size: 13px; }
 .ibx-btn:disabled { opacity: .45; cursor: default; }
+/* An Answer card's options (inbox slice 2): one radio per option, the default marked */
+.ibx-opts { display: flex; flex-direction: column; gap: 8px; }
+.ibx-opts > button { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 46px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--dots); background: var(--card); color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.ibx-opts > button[aria-checked="true"] { border: 2px solid var(--ink); padding: 0 15px; }
+.ibx-opts > button:disabled { cursor: default; }
+.ibx-opts > button small { font-size: 12px; font-weight: 400; color: var(--ink2); white-space: nowrap; }
 .ibx-hist { font-size: 13px; padding: 6px 4px 12px; display: flex; flex-direction: column; gap: 8px; }
 .ibx-hist summary { font-size: 12.5px; font-weight: 600; color: var(--ink2); cursor: pointer; list-style: none; }
 .ibx-hist summary::-webkit-details-marker { display: none; }

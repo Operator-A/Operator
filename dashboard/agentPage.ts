@@ -9,6 +9,7 @@ import { liveLong } from "@/core/long-run";
 import { LONG, lengthWords, readRunLength, type LiveCard, type RunLength } from "@/core/long-run-rules";
 import { companySeat, headOf, placeSpots, reportsTo, seatOf, type PlaceSpot } from "@/core/org";
 import { askBudgetNow, handUse, reachOf, recentAsks } from "@/core/handoffs";
+import { askUse, openQuestions, recentQuestions } from "@/core/questions";
 import { handReach } from "@/core/handoff-rules";
 import { TOOLS } from "@/core/tools/catalog";
 import { builderMenu, builderModelKeys, customMenuFor, getBuilder } from "@/dashboard/builder";
@@ -45,9 +46,14 @@ export interface SheetModel extends SheetChoice { provider: string }
 /** Hand out work (docs/handoffs.md): for any agent with someone directly under its seat. */
 export interface HandOutView { use: "off" | "ask" | "allow"; company: boolean; budgetUsd: number; reach: { name: string; dept: string | null }[]; recent: { id: string; question: string; who: string; costUsd: number }[] }
 
+/** Ask you questions (docs/inbox.md, inbox slice 2): the owner's pick, and its questions still open and lately asked. */
+export interface AskYouView { use: "off" | "allow"; open: number; recent: { id: string; question: string; state: string; answer: string | null }[] }
+
 export interface AgentPageData {
   /** Hand out work, for an agent with someone directly under its seat on the chart; null for every other agent. */
   handOut: HandOutView | null;
+  /** Ask you questions; null before the questions migration. */
+  askYou: AskYouView | null;
   id: string; name: string; role: string; deptId: string | null; deptName: string | null;
   enabled: boolean; next: string | null; model: string | null;
   runs: FeedRun[];
@@ -192,6 +198,11 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
       recent: recent.map((a) => ({ id: a.id, question: a.question, who: a.rows.map((r) => r.name).join(", ") || "Answered itself", costUsd: a.spentUsd })),
     })).catch(() => null)
     : Promise.resolve(null);
+  // Answer cards (inbox slice 2): the Can do row "Ask you questions", read beside everything else
+  const askP: Promise<AskYouView | null> = Promise.all([askUse(id), recentQuestions(id, 3), openQuestions(id)]).then(([use, recent, open]) => (use ? {
+    use, open: open.length,
+    recent: recent.map((q) => ({ id: q.id, question: q.question, state: q.state, answer: q.choice != null ? q.options[q.choice] ?? null : null })),
+  } : null)).catch(() => null);
   const levelsP = db().from("trust_levels").select("agent_id, tool, level, changed_at, changed_by, reason, offer_level, offer_at, declined_at").eq("agent_id", id);
   // where each write it holds stands on the trust ladder, read by core/trust.ts itself once its live tools are known
   const standP = Promise.all([bP, levelsP]).then(([bb, lv]) => {
@@ -310,6 +321,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
   const startsOf = roster.chains.find((c) => c.on && c.steps[0]?.agent === id && c.start.type !== "schedule") ?? null;
   return {
     handOut: await handP,
+    askYou: await askP,
     id, name: a.name, role: a.role, deptId: dept?.id ?? null, deptName: dept?.name ?? null,
     enabled: b?.enabled ?? !!roster.agents[id]?.enabled, next: next ? when(next, tz) : null,
     model: menu.models.find((m) => m.id === spec?.model)?.label ?? null,
