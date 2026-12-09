@@ -14,7 +14,7 @@ assert.equal((button.match(/type="submit"/g) ?? []).length, 3, "all three looks 
 
 // the layout: one in your initial's menu in the top bar (slice 9), one in the sidebar's phone-only foot
 const layout = read("app/(room)/layout.tsx");
-const side = layout.slice(layout.indexOf("<SideMenu>"), layout.indexOf("</SideMenu>"));
+const side = layout.slice(layout.indexOf("<SideMenu"), layout.indexOf("</SideMenu>"));
 const phoneFoot = side.slice(side.indexOf('<div className="side-me phone-only">'));
 const meMenu = layout.slice(layout.indexOf('<HeaderPop label="Your account"'), layout.indexOf("</header>"));
 assert.ok(side.length > 0 && meMenu.length > 0 && side.includes('className="side-me phone-only"'), "layout still has the sidebar, its phone foot and your initial's menu");
