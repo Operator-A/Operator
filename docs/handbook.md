@@ -124,7 +124,13 @@ builds on is kept (`opensFor`).
   through `saveBrandForm` (`dashboard/brandActions.ts`), checked again against the shape. `keepBrand` and
   `discardBrand` are owner only. Every button checks the role with `asRole` first and revalidates; none refreshes.
 - The walk (`/handbook/walk/<id>`) covers About us first, then the Voice talk sections (`WALK_IDS`); the interview page
-  is `/handbook/interview/<id>`.
+  is `/handbook/interview/<id>`. On a wide screen the whole walk scrolls, with the answer box stuck to the bottom. On a
+  phone (decided 2026-12-09, `WalkBar` in `dashboard/components/brandWalk.tsx`) one section bar (the section, the
+  question, where it sits in the book) and a seven-part line replace the title line, the chips, the heading and the
+  rail; tapping it opens a sheet with this section's questions, every section, the cost line and the other way to do
+  it. Only the chat scrolls; the answer box sits at the bottom, grows to five lines and is 16px (smaller, and iPhone
+  zooms the page in on a tap); while a draft waits, Keep and continue, Edit and Keep talking take its place. The
+  own-AI way scrolls as a whole. `check:phone-scroll` measures all of it.
 
 ## The interview (slice 3)
 

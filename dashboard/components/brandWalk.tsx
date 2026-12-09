@@ -4,7 +4,7 @@
 // reply pasted from the founder's own AI. The action revalidates; the browser only
 // navigates, never refreshes (docs/speed.md).
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { keepBrand, pasteBrand } from "@/dashboard/brandActions";
 
@@ -65,5 +65,54 @@ export function OwnPaste({ section, title, owner, approver, waiting, next, editH
         </div>
       ) : <p className="bw-p">We read only the block at the end and check it fits the section. Nothing counts until you keep it.</p>}
     </>
+  );
+}
+
+export interface SheetStep { id: string; n: number; title: string; state: "kept" | "now" | "draft" | "open" | "locked"; href: string }
+
+const CHEV = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>;
+const STATE: Record<SheetStep["state"], string> = { now: "Now", kept: "Kept", draft: "Draft", open: "", locked: "Later" };
+
+/**
+ * The walk's section bar on a phone (decided 2026-12-09, the approved phone mockup): one button with the section, the
+ * question and where it sits in the book, in place of the title line, the chips and the heading. It opens a sheet with
+ * this section's questions, every section, the cost line and the other way to do it. Hidden on a wide screen (CSS).
+ */
+export function WalkBar({ n, title, sub, questions, steps, note, other, later }: {
+  n: number; title: string; sub: string; questions: { q: string; state: string }[]; steps: SheetStep[]; note: string;
+  other: ReactNode; later: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="bw-pbar">
+      <button type="button" className="bw-pb" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+        <span className="bw-pn">{n}</span>
+        <span className="bw-pt"><b>{title}</b><span>{sub}</span></span>
+        {CHEV}
+      </button>
+      {later}
+      {open && (
+        <div className="bw-sheet" role="dialog" aria-modal="true" aria-label="Sections and questions">
+          <button type="button" className="bw-sheet-bg" aria-label="Close" onClick={() => setOpen(false)} />
+          <div className="bw-sheet-in">
+            <span className="bw-grab" aria-hidden="true" />
+            {questions.length > 0 && (
+              <div className="bw-sg">
+                <span className="bw-lab">{title} · the questions</span>
+                <ol className="bw-qs">{questions.map((q, i) => <li key={i} className={q.state}>{q.q}</li>)}</ol>
+              </div>
+            )}
+            <div className="bw-sg">
+              <span className="bw-lab">Sections</span>
+              {steps.map((s) => s.state === "now"
+                ? <button key={s.id} type="button" className="bw-ss now" aria-current="step" onClick={() => setOpen(false)}><i>{s.n}</i><span>{s.title}</span><em>{STATE.now}</em></button>
+                : <Link key={s.id} href={s.href} className={`bw-ss ${s.state}`} onClick={() => setOpen(false)}><i>{s.state === "kept" ? "✓" : s.n}</i><span>{s.title}</span><em>{STATE[s.state]}</em></Link>)}
+            </div>
+            {note && <p className="bw-note">{note}</p>}
+            {other}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

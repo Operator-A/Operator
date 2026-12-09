@@ -9,6 +9,9 @@
 // 2. Layout: the real globals.css and the frame's markup in Chromium at phone sizes and a small tablet, with every
 //    `vh` turned into "the screen plus a 90px toolbar" the way iPhone Safari measures it: the document never scrolls,
 //    the frame ends at the bottom of the screen, the composer sits on it, and the pane is the one thing that scrolls.
+//    The Handbook interview: on a phone one section bar replaces the title line, chips, heading and rail, the chat is
+//    the pane, every field is 16px (iPhone zooms in on a smaller one), and the Keep bar takes the box's place while a
+//    draft waits; the own-AI way and a wide screen scroll the whole walk.
 //    Then the non-.dp pages: they still grow with their content and scroll as a whole.
 //    Skipped, and said so, where Playwright isn't installed.
 import assert from "node:assert/strict";
@@ -43,7 +46,16 @@ const chat = `<div class="dp-room"><div class="dp-log" id="pane">${msgs}</div>
   <div class="dp-composer" id="composer"><form class="dp-inbox dp-glass"><textarea rows="1"></textarea><button>Go</button></form></div></div>`;
 const cards = Array.from({ length: 14 }, (_, i) => `<div class="dp-panel" style="height:160px;flex:none">Card ${i}</div>`).join("");
 const tabs = `<div class="dp-tabs" style="--n:3"><a class="on">Overview</a><a>Departments</a><a>Goals</a></div>`;
+// the Handbook interview (the walk, decided 2026-12-09): the section bar, a long chat and its answer box
+const turns = Array.from({ length: 16 }, (_, i) => `<div class="bbi-turn"><div class="who"><span class="av">AV</span><div class="bub">Question ${i}, a line long enough to wrap on a phone.</div></div></div>`).join("");
+const walk = (way: "here" | "own", keeping = false) => `<div class="dp bw ${way}"><div class="bw-pbar"><button class="bw-pb"><span class="bw-pn">1</span><span class="bw-pt"><b>About us</b><span>Question 1 of 4 · 1 of 7</span></span></button><a class="bw-a mute">Finish later</a></div>
+  <div class="bw-segs"><i class="now"></i><i class="kept"></i><i></i></div><div class="bw-top"><span class="bw-where">Handbook</span></div><div class="bw-line"><i></i></div>
+  <nav class="bw-steps"><span class="bw-step now">1 About us</span><a class="bw-step kept">2 Why you exist</a><a class="bw-step">3 Who you serve</a><a class="bw-step">4 Your story in a line</a></nav>
+  <div class="bw-body"><section class="bw-main"><div class="bw-h"><h1>About us</h1><span>Question 1 of 4</span></div>${way === "own" ? `<div class="bw-prompt"><pre>prompt</pre></div>` : `<div class="bbi bw-chat"><div class="bbi-chat${keeping ? " keeping" : ""}"><div class="bbi-feed" id="pane">${turns}</div>
+  <form class="bbi-compose" id="composer">${keeping ? '<div class="bbi-keepbar"><button class="bbi-kb-keep">Keep and continue</button><div class="bbi-kb-row"><a class="bbi-kb-btn">Edit</a><button class="bbi-kb-btn">Keep talking</button></div></div>' : ""}<div class="bbi-box"><button class="bb-btn bbi-clip">C</button><label class="bbi-in"><textarea rows="1"></textarea></label><button class="bb-btn dark bbi-send">S</button></div></form></div></div>`}</section>
+  <aside class="bw-rail${way === "own" ? " own" : ""}" id="rail"><div class="bw-panel" style="height:420px">The questions</div><div class="bw-panel solid" style="height:300px">When the draft is ready</div></aside></div></div>`;
 const PAGES: Record<string, string> = {
+  "the Handbook interview (the chat scrolls)": walk("here"),
   "a department chat": `<div class="dp" style="--hue:#F2C94C"><div class="dp-ttl"><b>Sales</b></div><div class="dp-stage">${tabs}<div class="dp-pane">${chat}</div></div></div>`,
   "an agent chat (Ask)": `<div class="dp askp" style="--hue:#F2C94C"><div class="askp-grid"><section class="askp-chat"><header class="askp-h"><div class="askp-id"><a class="askp-back">&lt;</a><div class="askp-nm"><h1>Agent</h1></div></div>
     <div class="askp-tabs"><button aria-selected="true">Chat</button><button>What it sees</button></div></header>${chat}</section><aside class="askp-sees">Sees</aside></div></div>`,
@@ -69,6 +81,7 @@ async function measure() {
   try {
     for (const [w, h] of [[375, 667], [390, 664], [430, 740], [800, 1000]] as const) {
       for (const [name, inner] of Object.entries(PAGES)) {
+        if (name.startsWith("the Handbook interview") && w > 760) continue; // a wide screen scrolls the whole walk: below
         const tab = await browser.newPage({ viewport: { width: w, height: h } });
         await tab.setContent(frame(inner));
         const m = await tab.evaluate(READ) as M;
@@ -85,6 +98,32 @@ async function measure() {
         if (w <= 760 && !name.startsWith("the Handbook")) assert.match(m.mask, /gradient/, `${where}: the pane fades out under the floating top bar`);
       }
     }
+    // the Handbook interview: on a phone the title line, chips, heading and rail give way to the section bar, every field
+    // is 16px (smaller, and iPhone zooms the page in on a tap), and the Keep bar takes the box's place while a draft
+    // waits; the own-AI way and a wide screen scroll the whole walk, which the frame would otherwise cut off
+    const WALK = `(() => {
+      const shown = (sel) => { const e = document.querySelector(sel); return !!e && getComputedStyle(e).display !== "none"; };
+      const fields = [...document.querySelectorAll(".bw input, .bw textarea")].filter((e) => getComputedStyle(e).display !== "none").map((e) => parseFloat(getComputedStyle(e).fontSize));
+      const bw = document.querySelector(".dp.bw"), before = bw.scrollTop; bw.scrollTo({ top: 99999, behavior: "instant" });
+      return { bar: shown(".bw-pbar"), old: [".bw-top", ".bw-steps", ".bw-h", ".bw-line"].filter(shown), rail: shown("#rail"), fields, box: shown(".bbi-box"), keep: shown(".bbi-keepbar"),
+        walkScrolls: bw.scrollTop > before, docW: document.scrollingElement.scrollWidth, winW: innerWidth };
+    })()`;
+    type W = { bar: boolean; old: string[]; rail: boolean; fields: number[]; box: boolean; keep: boolean; walkScrolls: boolean; docW: number; winW: number };
+    const walkAt = async (w: number, h: number, html: string) => { const t = await browser.newPage({ viewport: { width: w, height: h } }); await t.setContent(frame(html)); const m = await t.evaluate(WALK) as W; await t.close(); return m; };
+    for (const [w, h] of [[375, 667], [390, 664], [430, 740]] as const) {
+      const m = await walkAt(w, h, walk("here"));
+      assert.ok(m.bar && m.old.length === 0 && !m.rail, `the interview at ${w}x${h}: the section bar replaces the title line, chips, heading and rail (still shown: ${m.old.join(", ")}${m.rail ? " rail" : ""})`);
+      assert.ok(m.fields.length > 0 && m.fields.every((f) => f >= 16), `the interview at ${w}x${h}: every field is 16px or more, so iPhone doesn't zoom in (${m.fields.join(", ")})`);
+      assert.ok(m.docW <= m.winW, `the interview at ${w}x${h}: nothing runs past the right edge (${m.docW} in ${m.winW})`);
+      assert.ok(m.box && !m.keep, `the interview at ${w}x${h}: the answer box shows, the Keep bar doesn't`);
+      const k = await walkAt(w, h, walk("here", true));
+      assert.ok(k.keep && !k.box, `the interview at ${w}x${h}: while a draft waits the Keep bar takes the answer box's place`);
+      const o = await walkAt(w, h, walk("own"));
+      assert.ok(o.bar && o.rail && o.walkScrolls, `the own-AI walk at ${w}x${h}: shows the bar and the paste rail, and scrolls as a whole`);
+    }
+    const wide = await walkAt(1280, 800, walk("here", true));
+    assert.ok(!wide.bar && wide.old.length === 4 && wide.rail && !wide.keep && wide.walkScrolls, "a wide screen keeps the walk as it was (no bar, no Keep bar) and scrolls it as a whole");
+
     // pages that aren't .dp keep scrolling as a whole, with nothing extra at the bottom
     const tab = await browser.newPage({ viewport: { width: 390, height: 664 } });
     await tab.setContent(frame(`<h1>Settings</h1>${Array.from({ length: 20 }, () => '<div class="card" style="height:120px">row</div>').join("")}`));

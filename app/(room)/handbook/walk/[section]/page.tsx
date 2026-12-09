@@ -19,13 +19,15 @@ import { myApp } from "@/core/operator-mcp";
 import { brandStepOpen, stageOf } from "@/core/setup-rules";
 import { ActionButton } from "@/dashboard/components/client";
 import { BrandInterview, type DraftCard, type Line } from "@/dashboard/components/brandInterview";
-import { OwnPaste, WalkKeep } from "@/dashboard/components/brandWalk";
+import { OwnPaste, WalkBar, WalkKeep } from "@/dashboard/components/brandWalk";
 import { CopyPrompt } from "@/dashboard/components/brandClient";
 
 // The walk on OPERATOR (brand book onboarding slice 2, decided 2026-12-03), ported from the approved mockup's "Do it
 // here: the walk": the sections as a stepper, this section's interview in the middle, its questions and the waiting
 // draft with Keep and continue in the rail. Setup's Start and the Company page's Finish your brand book card open it.
-// One read round; Keep and continue keeps the draft and moves on to the next open section in the client.
+// One read round; Keep and continue keeps the draft and moves on to the next open section in the client. On a phone
+// (decided 2026-12-09, the approved phone mockup) one section bar and its sheet replace the title line, the chips, the
+// heading and the rail, the chat is the one thing that scrolls, and the answer box (or the Keep bar) sits at the bottom.
 
 const CHECK = <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>;
 
@@ -68,14 +70,24 @@ export default async function BrandWalkPage({ params, searchParams }: { params: 
   const prompt = sectionPrompt(id, kept, biz.name);
   const finish = inSetup && owner && !next ? setupBrandDone : undefined;
   const pct = Math.round((steps.filter((x) => x.state === "kept").length / steps.length) * 100);
+  // the phone's section bar and its sheet (decided 2026-12-09, the approved phone mockup)
+  const qn = Math.min(Math.max(step, 1), s.questions.length);
+  const where = `${steps.find((x) => x.state === "now")?.n ?? 1} of ${steps.length}`;
+  const sub = way === "own" ? `With your own AI · ${where}` : waiting && waiting.state === "draft" ? `Draft ready · ${where}` : `Question ${qn} of ${s.questions.length} · ${where}`;
+  const sheetSteps = steps.map((x) => ({ ...x, href: sectionOf(x.id).interview ? brandWalkHref(x.id, way) : handbookEditHref(x.id) }));
+  const other = way === "own" ? <Link href={brandWalkHref(id, "here")} className="bw-a">Do it here instead</Link>
+    : !(owner && app) ? <Link href={brandWalkHref(id, "own")} className="bw-a">Use your own AI instead</Link> : null;
+  const finishLater = inSetup && owner ? <ActionButton className="bw-a mute" action={setupBrandDone} follow>Finish later</ActionButton> : <Link href={later} className="bw-a mute">Finish later</Link>;
+  const note = way === "own" ? "" : `${inSetup ? "Free during setup. " : ""}Each message is a short run of ${name}, at most $${INTERVIEW_CAP_USD.toFixed(2)}. Only what you keep reaches your agents.`;
   return (
-    <div className="dp bw">
+    <div className={`dp bw ${way}`}>
+      <WalkBar n={steps.find((x) => x.state === "now")?.n ?? 1} title={s.title} sub={sub} questions={way === "own" ? [] : rail} steps={sheetSteps} note={note} other={other} later={finishLater} />
+      <div className="bw-segs" aria-hidden="true">{steps.map((x) => <i key={x.id} className={x.state} />)}</div>
       <div className="bw-top">
         <span className="bw-where">{inSetup ? `Your handbook · ${stageOf("brand")}` : `Handbook · ${biz.name}`}</span>
         {/* with their AI connected to OPERATOR, an owner's AI saves drafts itself (draft_brand is the owner's) (tools-first onboarding slice 2): no copy and paste */}
-        {way === "own" ? <Link href={brandWalkHref(id, "here")} className="bw-a">Do it here instead</Link>
-          : !(owner && app) ? <Link href={brandWalkHref(id, "own")} className="bw-a">Use your own AI instead</Link> : null}
-        {inSetup && owner ? <ActionButton className="bw-a mute" action={setupBrandDone} follow>Finish later</ActionButton> : <Link href={later} className="bw-a mute">Finish later</Link>}
+        {other}
+        {finishLater}
       </div>
       <div className="bw-line" aria-hidden="true"><i style={{ width: `${Math.max(pct, 4)}%` }} /></div>
       <nav className="bw-steps" aria-label="Handbook sections">
@@ -122,7 +134,7 @@ export default async function BrandWalkPage({ params, searchParams }: { params: 
               <WalkKeep draftId={waiting && waiting.state === "draft" && id !== "story" ? waiting.id : null} owner={owner} next={next?.href ?? later} editHref={handbookEditHref(id)} finish={finish} />
               {id === "story" && waiting && <span className="bw-p">Pick your line on the card in the conversation.</span>}
             </div>
-            <p className="bw-note">{inSetup ? "Free during setup. " : ""}Each message is a short run of {name}, at most ${INTERVIEW_CAP_USD.toFixed(2)}. Only what you keep reaches your agents.</p>
+            <p className="bw-note">{note}</p>
           </aside>
         </div>
       )}
