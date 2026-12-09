@@ -66,3 +66,20 @@ At 860px and narrower (`app/globals.css`, last block): one sticky top bar with a
 3. Gateway decision log → gateway inspector, refused counts, Quarantine.
 4. `approvals` table + Notion sync → Approvals screen and "Needs you" items.
 5. Vercel API token (read only) → show whether each Vercel schedule is enabled.
+
+## More room on a wide screen (decided 2026-12-09)
+
+On a wide screen (over 860px) the frame gives the content more room, to the approved mockup:
+
+- **The header shrinks as the pane scrolls.** On the Company and department pages only the pane scrolls, so
+  `CompactWatch` (`dashboard/components/compact.tsx`, in the layout's `<main>`) listens passively for that pane's
+  scroll and sets `data-tight` on `<main>` past 40px (and clears it under 8px; a pane with under 160px of spare scroll
+  never shrinks it, so it can't bounce). CSS then slides the Ask bar into the header row on the right, drops the title
+  to one line and hides the subtitle. A new tab or page starts full again. No React state, no request.
+- **The sidebar folds into a rail.** The button at the top of the sidebar folds it to 68px: icons, department dots
+  and red counts, names on hover and for screen readers. The choice is the `cr_side` cookie (`rail` or `open`), read by
+  the layout so the first paint is right; untouched, it folds by itself at 1100px wide or less. Rules in
+  `dashboard/compact-rules.ts`.
+- Phones are unchanged: the menu button opens the sidebar as a drawer, and the header floats.
+
+Checked by `npm run check:compact` (rules, wiring, and a Chromium layout check).

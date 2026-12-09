@@ -18,7 +18,7 @@ import { createRequire } from "node:module";
 const layout = readFileSync("app/(room)/layout.tsx", "utf8");
 const css = readFileSync("app/globals.css", "utf8");
 const client = readFileSync("dashboard/components/client.tsx", "utf8");
-const side = layout.slice(layout.indexOf("<SideMenu>"), layout.indexOf("</SideMenu>"));
+const side = layout.slice(layout.indexOf("<SideMenu"), layout.indexOf("</SideMenu>"));
 assert.ok(side.length > 0, "the layout still has the desktop sidebar");
 const scroll = side.indexOf('<div className="side-scroll">');
 assert.ok(scroll > 0, "the sidebar wraps its scrolling part in .side-scroll");
@@ -35,7 +35,7 @@ assert.ok(!/MobileMenu|sheet-group/.test(layout) && !/export function MobileMenu
 assert.ok(!/^\.sheet(-bg|-group)? /m.test(css), "its styles are gone too");
 const top = layout.slice(layout.indexOf('<header className="topbar">'), layout.indexOf("</header>"));
 assert.ok(top.indexOf("<MenuButton") > 0 && top.indexOf("<MenuButton") < top.indexOf('className="brand'), "the menu button sits at the left of the top bar, before the brand");
-assert.equal((layout.match(/<SideMenu>/g) ?? []).length, 1, "one sidebar for every width");
+assert.equal((layout.match(/<SideMenu[ >]/g) ?? []).length, 1, "one sidebar for every width");
 assert.ok(layout.indexOf("<MenuRoot>") < layout.indexOf("<header") && layout.indexOf("</MenuRoot>") > layout.indexOf("</SideMenu>"), "the button and the sidebar share one open state");
 const between = side.slice(side.indexOf("{moreList}"), pinned);
 assert.match(between, /<\/div>\s*<\/div>\s*$/m, "the scrolling part closes before Settings, so it is pinned outside it");

@@ -61,7 +61,7 @@ export function SideDept({ href, name, sub, hue, count }: { href: string; name: 
   const path = usePathname();
   const on = path === href;
   return (
-    <IntentLink href={href} className={`side-dept${on ? " on" : ""}`} aria-current={on ? "page" : undefined} style={{ "--hue": hue } as React.CSSProperties}>
+    <IntentLink href={href} className={`side-dept${on ? " on" : ""}`} aria-current={on ? "page" : undefined} title={name} style={{ "--hue": hue } as React.CSSProperties}>
       <i className="hue" />
       <span className="t">{name}{sub && <span className="sub">{sub}</span>}</span>
       {!!count && <span className="n">{count}</span>}

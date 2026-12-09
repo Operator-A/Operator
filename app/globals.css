@@ -3830,12 +3830,66 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
    screen; on a phone a dark Ask pill in the floating header opens the chief of staff's Ask page instead */
 .askbar { flex: none; display: flex; align-items: center; gap: 10px; background: color-mix(in srgb, var(--card) 75%, transparent); border-radius: 999px; padding: 6px 6px 6px 18px; box-shadow: 0 8px 24px rgba(17, 17, 26, .06); border: 1px solid var(--bd); }
 .askbar-ic { display: grid; place-items: center; color: var(--acc); flex: none; }
-.askbar input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-size: 14px; outline: none; color: var(--ink); }
+.askbar input { flex: 1; min-width: 0; text-overflow: ellipsis; border: 0; background: none; font: inherit; font-size: 14px; outline: none; color: var(--ink); }
 .askbar input::placeholder { color: var(--mut); }
 .askbar:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 25%, transparent), 0 8px 24px rgba(17, 17, 26, .06); }
 .askbar button { font: inherit; height: 36px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--ink); color: var(--ws); font-weight: 600; font-size: 13px; cursor: pointer; flex: none; }
 .askbar button:disabled { opacity: .5; cursor: default; }
-.main:has(> .dp) > .askbar { margin: 0 0 14px; }
+/* More room on a wide screen (decided 2026-12-09, the approved mockup; docs/control-room.md, "More room"). On the
+   Company and department pages the Ask bar floats at the top of the frame; once the pane scrolls (CompactWatch sets
+   data-tight) it slides into the header row on the right, the title drops to one line and the subtitle hides. */
+@media (min-width: 861px) {
+  .main:has(> .dp) { position: relative; --ask-w: clamp(240px, 28vw, 380px); }
+  .main:has(> .dp) > .askbar { position: absolute; z-index: 6; top: 24px; left: 24px; right: 24px; height: 50px; margin: 0;
+    transition: left .35s cubic-bezier(.22,.8,.2,1), height .35s cubic-bezier(.22,.8,.2,1), padding .35s cubic-bezier(.22,.8,.2,1); }
+  .main:has(> .dp) > .askbar button { transition: height .35s cubic-bezier(.22,.8,.2,1); }
+  .main:has(> .askbar) > .dp { padding-top: 64px; transition: padding-top .35s cubic-bezier(.22,.8,.2,1), gap .35s; }
+  .dp-led { max-height: 3em; overflow: hidden; transition: max-height .35s cubic-bezier(.22,.8,.2,1), opacity .25s; }
+  .dp-stat { transition: margin-right .35s cubic-bezier(.22,.8,.2,1); }
+  .dp-head > :nth-child(2) { min-width: 0; }
+  .main[data-tight]:has(> .dp) > .askbar { left: calc(100% - 24px - var(--ask-w)); height: 40px; padding: 3px 3px 3px 14px; }
+  .main[data-tight]:has(> .dp) > .askbar button { height: 32px; }
+  .main[data-tight] > .dp { padding-top: 0; gap: 4px; }
+  .main[data-tight] .dp-head { gap: 10px; min-height: 40px; }
+  .main[data-tight] .dp-icon { width: 32px; height: 32px; border-radius: 11px; }
+  .main[data-tight] .dp-icon i { width: 10px; height: 10px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--hue) 25%, transparent); }
+  .main[data-tight] .dp-head h1 { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .main[data-tight] .dp-led { max-height: 0; max-width: 0; white-space: nowrap; opacity: 0; }
+  .main[data-tight]:has(> .askbar) .dp-stat { margin-right: calc(var(--ask-w) + 12px); }
+
+  /* the sidebar folds into a rail of icons and department dots; names show on hover and stay for screen readers */
+  .side { transition: width .35s cubic-bezier(.22,.8,.2,1), padding .35s cubic-bezier(.22,.8,.2,1); }
+  .side-fold { display: grid; place-items: center; align-self: flex-end; flex: none; width: 36px; height: 36px; margin: -8px -2px -10px 0; border: 0; border-radius: 12px; background: transparent; color: var(--ink2); cursor: pointer; }
+  .side-fold:hover { background: var(--soft); color: var(--ink); }
+  .fold-close { display: contents; } .fold-open { display: none; }
+  .side.side-rail { width: 68px; padding-left: 10px; padding-right: 10px; }
+  .side.side-rail .side-fold { align-self: center; margin-right: 0; }
+  .side.side-rail .fold-open { display: contents; } .side.side-rail .fold-close { display: none; }
+  .side.side-rail .side-t, .side.side-rail .side-dept .t, .side.side-rail .side-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .side.side-rail .side-scroll { margin: 0 -4px; padding: 0 4px 20px; }
+  .side.side-rail .side-item, .side.side-rail .side-dept { position: relative; justify-content: center; gap: 0; padding-left: 0; padding-right: 0; }
+  .side.side-rail .side-dept { padding-top: 12px; padding-bottom: 12px; }
+  .side.side-rail .side-dept .hue { width: 12px; height: 12px; }
+  .side.side-rail .side-item .count, .side.side-rail .side-dept .n { position: absolute; top: 2px; right: 3px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
+  .side.side-rail .side-item .side-dot { position: absolute; top: 8px; right: 10px; }
+  .side.side-rail .side-h6 { font-size: 0; height: 1px; margin: 10px 8px; background: var(--bd); }
+}
+/* an untouched sidebar starts folded on a narrow laptop (AUTO_RAIL_MAX_WIDTH in dashboard/compact-rules.ts) */
+@media (min-width: 861px) and (max-width: 1100px) {
+  .side.side-auto { width: 68px; padding-left: 10px; padding-right: 10px; }
+  .side.side-auto .side-fold { align-self: center; margin-right: 0; }
+  .side.side-auto .fold-open { display: contents; } .side.side-auto .fold-close { display: none; }
+  .side.side-auto .side-t, .side.side-auto .side-dept .t, .side.side-auto .side-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .side.side-auto .side-scroll { margin: 0 -4px; padding: 0 4px 20px; }
+  .side.side-auto .side-item, .side.side-auto .side-dept { position: relative; justify-content: center; gap: 0; padding-left: 0; padding-right: 0; }
+  .side.side-auto .side-dept { padding-top: 12px; padding-bottom: 12px; }
+  .side.side-auto .side-dept .hue { width: 12px; height: 12px; }
+  .side.side-auto .side-item .count, .side.side-auto .side-dept .n { position: absolute; top: 2px; right: 3px; min-width: 16px; height: 16px; padding: 0 4px; font-size: 10px; }
+  .side.side-auto .side-item .side-dot { position: absolute; top: 8px; right: 10px; }
+  .side.side-auto .side-h6 { font-size: 0; height: 1px; margin: 10px 8px; background: var(--bd); }
+}
+@media (max-width: 860px) { .side-fold { display: none; } }
+@media (prefers-reduced-motion: reduce) { .main > .askbar, .main > .askbar button, .side, .dp-led, .dp-stat { transition: none !important; } }
 .hp-ask { height: 40px; padding: 0 14px; border-radius: 999px; background: var(--ink); color: var(--ws); align-items: center; gap: 7px; font-size: 13px; font-weight: 600; flex: none; }
 .hp-ask:hover { text-decoration: none; }
 .hp-ask svg { width: 16px; height: 16px; }

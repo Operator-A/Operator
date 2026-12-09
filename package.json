@@ -91,6 +91,7 @@
     "check:wording": "npx --yes tsx scripts/check-wording.ts",
     "check:signout": "npx --yes tsx scripts/check-signout.ts",
     "check:sidebar": "npx --yes tsx scripts/check-sidebar.ts",
+    "check:compact": "npx --yes tsx scripts/check-compact.ts",
     "check:tabs": "npx --yes tsx scripts/check-tabs.ts",
     "check:chain-picker": "npx --yes tsx scripts/check-chain-picker.ts",
     "check:time-zone": "npx --yes tsx scripts/check-time-zone.ts",

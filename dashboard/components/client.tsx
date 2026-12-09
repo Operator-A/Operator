@@ -7,6 +7,7 @@ import type { ActionResult } from "../actions";
 import { SEEN_COOKIE, parseSeen } from "../seen";
 import { Icon } from "./Icon";
 import { IntentLink } from "./intentLink";
+import { AUTO_RAIL_MAX_WIDTH, SIDE_COOKIE, SIDE_COOKIE_MAX_AGE, isRail, toggledSide, type SideMode } from "../compact-rules";
 import { LIVE_POLL_MS, liveKey, runOfPath, shouldRefresh } from "../live-rules";
 
 export function ThemeToggle({ initial, wide }: { initial: "light" | "dark"; wide?: boolean }) {
@@ -45,9 +46,9 @@ export function SideLink({ href, match, icon, label, note, noteColor, count, red
   const path = usePathname();
   const active = (Array.isArray(match) ? match : [match]).some((m) => (m.endsWith("*") ? path.startsWith(m.slice(0, -1)) : path === m));
   return (
-    <IntentLink href={href} className={"side-item" + (active ? " active" : "")} aria-current={active ? "page" : undefined}>
+    <IntentLink href={href} className={"side-item" + (active ? " active" : "")} aria-current={active ? "page" : undefined} title={label}>
       <Icon name={icon} size={17} />
-      <span style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap" }}>{label}</span>
+      <span className="side-t" style={{ flex: 1, minWidth: 0, whiteSpace: "nowrap" }}>{label}</span>
       {note && <span className="side-note" style={{ color: noteColor }}>{note}</span>}
       {count && <span className={"count" + (red ? " red" : "")}>{count}</span>}
       {/* a red dot with no number: something is broken (Activity, slice 12); the title says what */}
@@ -119,17 +120,41 @@ export function MenuButton({ alert }: { alert?: boolean }) {
   );
 }
 
-/** The sidebar: a panel beside the page on a wide screen, a drawer from the left on a phone. */
-export function SideMenu({ children }: { children: React.ReactNode }) {
+/**
+ * The sidebar: a panel beside the page on a wide screen, a drawer from the left on a phone. On a wide screen its top
+ * button folds it into a rail of icons and department dots (decided 2026-12-09, the approved mockup); the choice is a
+ * cookie the layout reads, so the first paint is right, and an untouched sidebar folds by itself on a narrow laptop
+ * (CSS, dashboard/compact-rules.ts). Flipping it is a class and a cookie: no request, no refresh.
+ */
+export function SideMenu({ children, mode: start = "auto" }: { children: React.ReactNode; mode?: SideMode }) {
   const { open, set } = useContext(MenuCtx);
   const x0 = useRef<number | null>(null);
+  const [mode, setMode] = useState<SideMode>(start);
+  // the server can't know the width, so an untouched sidebar's label follows the window once it is drawn; CSS picks the icon
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const q = window.matchMedia(`(max-width: ${AUTO_RAIL_MAX_WIDTH}px)`);
+    const on = () => setNarrow(q.matches);
+    on();
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
+  const rail = isRail(mode, narrow ? AUTO_RAIL_MAX_WIDTH : Infinity);
+  const fold = () => {
+    const next = toggledSide(mode, window.innerWidth);
+    document.cookie = `${SIDE_COOKIE}=${next}; path=/; max-age=${SIDE_COOKIE_MAX_AGE}; samesite=lax`;
+    setMode(next);
+  };
   return (
     <>
       <div className={"side-bg" + (open ? " open" : "")} onClick={() => set(false)} aria-hidden="true" />
-      <aside id="side-menu" className={"side" + (open ? " open" : "")} aria-label="Menu"
+      <aside id="side-menu" className={`side side-${mode}` + (open ? " open" : "")} aria-label="Menu"
         onClick={(e) => { if ((e.target as HTMLElement).closest("a")) set(false); }}
         onTouchStart={(e) => { x0.current = open ? e.touches[0].clientX : null; }}
         onTouchEnd={(e) => { if (x0.current !== null && x0.current - e.changedTouches[0].clientX > 60) set(false); x0.current = null; }}>
+        <button type="button" className="side-fold" onClick={fold} aria-label={rail ? "Expand menu" : "Collapse menu"} title={rail ? "Expand menu" : "Collapse menu"}>
+          <span className="fold-close"><Icon name="panel-left-close" size={18} /></span><span className="fold-open"><Icon name="panel-left-open" size={18} /></span>
+        </button>
         {children}
       </aside>
     </>

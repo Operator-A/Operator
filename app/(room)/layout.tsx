@@ -23,6 +23,8 @@ import { bellRows, liveRows, minsWord, workingWord } from "@/dashboard/header-ru
 import { companyHref } from "@/dashboard/company-rules";
 import { ACTIVITY_HREF } from "@/dashboard/activity-rules";
 import { alertCount } from "@/core/status";
+import { SIDE_COOKIE, parseSide } from "@/dashboard/compact-rules";
+import { CompactWatch } from "@/dashboard/components/compact";
 
 // a message to Avery (the Company page) or to a head (a department page) is a run on that page. Every Control Room page
 // has the same limit (click-speed slice 5): Vercel groups pages with the same settings into one function, so a click
@@ -37,6 +39,8 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
   const canAddBiz = atLeast(me.role, "owner");
   const org = floor.chart; // read once with the floor (card 302)
   const theme = jar.get("cr_theme")?.value === "dark" ? "dark" : "light";
+  // the sidebar folded or open, as the person left it on this browser (decided 2026-12-09); untouched, CSS decides by width
+  const sideMode = parseSide(jar.get(SIDE_COOKIE)?.value);
   const open = needs(floor, floor.now, parseSeen(jar.get(SEEN_COOKIE)?.value));
   const red = alerting(open);
   // the top bar (slice 9): one working pill for the runs live now, and the bell's list of what needs you
@@ -125,7 +129,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
           </div>
         </header>
         <div className="body">
-          <SideMenu>
+          <SideMenu mode={sideMode}>
             {/* the top places and departments scroll inside the panel when they don't fit; Settings stays pinned */}
             <div className="side-scroll">
               <DrawerBusinesses rows={bizRows} action={switchBusiness} name={biz.name} initials={initials(biz.name)} canAdd={canAddBiz} />
@@ -143,7 +147,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
               <SignOutButton />
             </div>
           </SideMenu>
-          <main className="main"><AskBar chief={chief} />{children}</main>
+          <main className="main"><AskBar chief={chief} /><CompactWatch />{children}</main>
           <LiveRefresher runs={recent} />
         </div>
         </MenuRoot>
