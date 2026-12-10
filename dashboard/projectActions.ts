@@ -1,12 +1,13 @@
 "use server";
-// Projects (docs/projects.md, slice 1): the taps. The owner makes a project, adds tasks, changes the budget, pauses,
-// finishes or drops it; an approver starts a task and checks one in Check (Done or Send back). Each checks the member's
+// Projects (docs/projects.md, slices 1 and 2): the taps. The owner makes a project, adds tasks, changes the budget or the
+// mode, pauses, finishes or drops it; an approver starts a task, checks one in Check (Done, Send back, Reopen) and taps
+// Go or Not now on the owner agent's plan. Each checks the member's
 // role first with asRole and is logged on Audit. Start makes real model calls, so it also needs real runs on. The client
 // never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
-import { addTask, createProject, getProject, markDone, sendBack, setBudget, setState, startTask } from "@/core/projects";
-import { budgetChange, cleanNote } from "@/core/project-rules";
+import { addTask, createProject, decidePlan, getProject, markDone, reopenTask, sendBack, setBudget, setMode, setState, startTask } from "@/core/projects";
+import { budgetChange, cleanNote, modeChange } from "@/core/project-rules";
 import { asRole } from "./data";
 import { controlsOn } from "./session";
 import { selfOrigin } from "./aiConnect";
@@ -15,13 +16,13 @@ interface Result { ok: boolean; text: string; href?: string }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail = (e: unknown): Result => ({ ok: false, text: e instanceof Error ? e.message : String(e) });
 const str = (v: unknown) => (typeof v === "string" ? v : "");
-const redraw = (id?: string) => { revalidatePath("/projects"); if (id) revalidatePath(`/projects/${id}`); revalidatePath("/"); };
+const redraw = (id?: string) => { revalidatePath("/projects"); if (id) revalidatePath(`/projects/${id}`); revalidatePath("/"); revalidatePath("/inbox"); };
 
-/** New project: saved at Watch; the page then opens it. Owner only. */
-export async function newProject(input: { title: string; doneWhen: string; owner: string; due: string; budget: string; goal: string }): Promise<Result> {
+/** New project: saved at Ask me (or Watch when picked; never Go); the page then opens it. Owner only. */
+export async function newProject(input: { title: string; doneWhen: string; owner: string; due: string; budget: string; goal: string; mode?: string }): Promise<Result> {
   const { me, no } = await asRole("owner"); if (no) return no;
   try {
-    const r = await createProject({ title: str(input?.title), doneWhen: str(input?.doneWhen), owner: str(input?.owner), due: str(input?.due), budget: str(input?.budget), goal: str(input?.goal) }, me.email);
+    const r = await createProject({ title: str(input?.title), doneWhen: str(input?.doneWhen), owner: str(input?.owner), due: str(input?.due), budget: str(input?.budget), goal: str(input?.goal), mode: str(input?.mode) }, me.email);
     if (!r.ok) return r;
     await audit(me, "project_create", r.id, { title: str(input?.title).slice(0, 60) });
     redraw();
@@ -103,6 +104,59 @@ export async function sendBackProjectTask(taskId: string, projectId: string, not
   try {
     const r = await sendBack(taskId, cleanNote(note), me.email);
     if (r.ok) await audit(me, "project_task_back", taskId);
+    redraw(UUID.test(projectId) ? projectId : undefined);
+    return r;
+  } catch (e) { return fail(e); }
+}
+
+/** The mode switch: Watch, Ask me or Go. Owner only; Go needs real runs on, and its button asks a confirm first. */
+export async function changeMode(projectId: string, to: string): Promise<Result> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (typeof projectId !== "string" || !UUID.test(projectId)) return { ok: false, text: "Unknown project." };
+  try {
+    const got = await getProject(projectId, false);
+    if (!got) return { ok: false, text: "That project isn’t there." };
+    const c = modeChange(got.project.mode, to, got.project.state, controlsOn());
+    if ("refuse" in c) return { ok: false, text: c.refuse };
+    const r = await setMode(projectId, c.to, got.project.mode, me.email);
+    if (r.ok) await audit(me, "project_mode", projectId, { from: got.project.mode, to: c.to });
+    redraw(projectId);
+    return r;
+  } catch (e) { return fail(e); }
+}
+
+/** Go on the owner agent's plan: its tasks are added and start inside the caps. An approver's tap; needs real runs on. */
+export async function goProjectPlan(checkinId: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  if (typeof checkinId !== "string" || !UUID.test(checkinId)) return { ok: false, text: "Unknown plan." };
+  if (!controlsOn()) return { ok: false, text: "Real runs are switched off on this OPERATOR. Whoever runs it can turn them on." };
+  try {
+    const r = await decidePlan(checkinId, true, me.email, await selfOrigin());
+    if (r.ok) await audit(me, "project_plan_go", checkinId);
+    redraw(r.projectId); 
+    return { ok: r.ok, text: r.text };
+  } catch (e) { return fail(e); }
+}
+
+/** Not now on the owner agent's plan: it closes and nothing starts. An approver's tap. */
+export async function skipProjectPlan(checkinId: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  if (typeof checkinId !== "string" || !UUID.test(checkinId)) return { ok: false, text: "Unknown plan." };
+  try {
+    const r = await decidePlan(checkinId, false, me.email, "");
+    if (r.ok) await audit(me, "project_plan_skip", checkinId);
+    redraw(r.projectId); 
+    return { ok: r.ok, text: r.text };
+  } catch (e) { return fail(e); }
+}
+
+/** Reopen a task the owner agent checked in Go: back to Check. An approver's tap. */
+export async function reopenProjectTask(taskId: string, projectId: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  if (typeof taskId !== "string" || !UUID.test(taskId)) return { ok: false, text: "Unknown task." };
+  try {
+    const r = await reopenTask(taskId, me.email);
+    if (r.ok) await audit(me, "project_task_reopen", taskId);
     redraw(UUID.test(projectId) ? projectId : undefined);
     return r;
   } catch (e) { return fail(e); }

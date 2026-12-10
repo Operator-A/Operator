@@ -1,6 +1,6 @@
 "use client";
 // The hand-off cards in a chat (docs/handoffs.md), as in the approved mockup:
-// - the plan (Ask me): who it wants to ask and what, up to how much, with Go and Not now;
+// - the plan (Ask me): who it wants to ask and what, up to how much, with Go and Not now (the shared planCard.tsx);
 // - the work (slice 2): the tree of who is on it (each hand-off under the agent that handed it on, indented), a live dot
 //   per agent, the ask's cost against its budget, minutes so far and Stop, polled while it runs (app/(room)/ask/live),
 //   with Go and Not now on a team's plan waiting inside it; Who did what once the answer is in;
@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import type { AskView } from "@/core/handoffs";
 import { STATE_WORDS, usd, firstLine, type HandoffState } from "@/core/handoff-rules";
+import { PlanCard } from "@/dashboard/components/planCard";
 
 type Act = (askId: string) => Promise<{ ok: boolean; text: string }>;
 export interface AskActs { go: Act; skip: Act; stop?: Act }
@@ -24,33 +25,14 @@ const chipOf = (s: string) => (s === "working" ? "work" : s === "done" ? "done" 
 const dotOf = (s: string) => (s === "working" ? "live" : s === "done" ? "done" : "grey");
 const minsOf = (from: string, to: number) => `${Math.max(1, Math.round((to - Date.parse(from)) / 60_000))} min`;
 
-/** The plan waiting for Go. */
+/** The plan waiting for Go: the shared plan card (dashboard/components/planCard.tsx) in its chat look. */
 function Plan({ v, who, acts, canDecide, controls, settingsHref }: { v: AskView; who: string; acts: AskActs | null; canDecide: boolean; controls: boolean; settingsHref: string | null }) {
-  const [busy, start] = useTransition();
-  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
-  const tap = (f: (id: string) => Promise<{ ok: boolean; text: string }>) => start(async () => {
-    try { setSaid(await f(v.id)); } catch (e) { setSaid({ ok: false, text: e instanceof Error ? e.message : "That didn’t go through." }); }
-  });
   return (
-    <div className="ho-plan" role="group" aria-label={`${who} wants to hand this out`}>
-      <span className="ho-plan-h"><b>{who} wants to hand this out</b><span className="ho-chip-ask">Ask me</span></span>
-      {v.rows.map((r, i) => (
-        <div key={r.id} className={`ho-task${i === 0 ? " first" : ""}`}>
-          <span className={`ho-av ${tint(i)}`}>{ini(r.name)}</span>
-          <span className="ho-task-t"><b>{r.name}</b>{r.seat && <span className="ho-seat"> · {r.seat}</span>}<br />{r.task}</span>
-        </div>
-      ))}
-      <span className="ho-plan-f">
-        <span className="ho-plan-lim">Up to <b>{usd(v.budgetUsd)}</b> and 30 minutes. They may hand parts to their own team.</span>
-        {canDecide && acts && <>
-          <button type="button" className="ho-btn" disabled={busy || !!said?.ok} onClick={() => tap(acts.skip)}>Not now</button>
-          <button type="button" className="ho-btn dark" disabled={busy || !controls || !!said?.ok} title={controls ? undefined : "Real runs are off on this OPERATOR"} onClick={() => tap(acts.go)}>{busy ? "…" : "Go"}</button>
-        </>}
-      </span>
-      {said && <span className={said.ok ? "dp-saved" : "dp-note dp-bad"}>{said.text}</span>}
-      {!canDecide && <span className="dp-note">An approver or owner taps Go.</span>}
-      {settingsHref && <Link href={settingsHref} className="ho-lnk">Let {who} hand out work without asking</Link>}
-    </div>
+    <PlanCard look="chat" chip="Ask me" title={`${who} wants to hand this out`}
+      rows={v.rows.map((r, i) => ({ id: r.id, name: r.name, init: ini(r.name), av: tint(i), seat: r.seat, task: r.task }))}
+      limit={<>Up to <b>{usd(v.budgetUsd)}</b> and 30 minutes. They may hand parts to their own team.</>}
+      go={acts ? () => acts.go(v.id) : null} skip={acts ? () => acts.skip(v.id) : null} canDecide={canDecide} controls={controls}
+      foot={settingsHref ? <Link href={settingsHref} className="ho-lnk">Let {who} hand out work without asking</Link> : null} />
   );
 }
 

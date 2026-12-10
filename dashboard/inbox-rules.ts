@@ -14,14 +14,14 @@ export const INBOX_HREF = "/inbox";
 export const INBOX_HISTORY_HREF = `${INBOX_HREF}#history`;
 
 /** Where a card comes from. Each opens its own detail; every decision goes through that source's own action. */
-export type InboxSource = "approval" | "plan" | "chain" | "proposal" | "offer" | "scheduled" | "waiting" | "question" | "fyi";
+export type InboxSource = "approval" | "plan" | "chain" | "proposal" | "offer" | "scheduled" | "waiting" | "question" | "project" | "fyi";
 
 export interface InboxCard {
-  /** Prefixed with its source (ap_, pl_, ok_, pr_, of_, sc_, wt_, qu_, fy_), so ids of different tables never meet. */
+  /** Prefixed with its source (ap_, pl_, ok_, pr_, of_, sc_, wt_, qu_, pp_ and pc_ for projects, fy_), so ids of different tables never meet. */
   id: string;
   kind: InboxKind;
   source: InboxSource;
-  /** The row behind it: an approval, ask, chain OK, proposal or action id. */
+  /** The row behind it: an approval, ask, chain OK, proposal, action, project check-in or project task id. */
   ref: string;
   agentId: string | null;
   who: string;
@@ -170,7 +170,7 @@ export function inboxHref(p: { open?: string | null; show?: InboxShow; dept?: st
 
 /** When an approval card expires: the gateway expires a pending card after `approval_expiry_hours` (start 72). */
 export const approvalExpiry = (createdAt: string, hours: number) => Date.parse(createdAt) + Math.max(1, hours) * 36e5;
-/** An Ask me plan waits a day at most (core/handoffs.ts endLostAsks). */
+/** An Ask me plan waits a day at most (core/handoffs.ts endLostAsks; a project's plan, core/projects.ts expirePlans). */
 export const PLAN_WAIT_MS = 86_400_000;
 export const planExpiry = (createdAt: string) => Date.parse(createdAt) + PLAN_WAIT_MS;
 

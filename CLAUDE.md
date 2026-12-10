@@ -215,15 +215,17 @@ only customer emails any action causes are Shopify's own shipping and refund con
   answer is never an approval and never picks a recipient, URL, product or category. An answer, or the default once it
   expires, starts at most one follow-up run through `withRun`; a default starts it only while the business and real
   runs are on, and that run is not offered the question tools.
-- Projects (`docs/projects.md`): a project's mode (Watch, Ask me or Go) decides only who starts its tasks, never what an
-  agent may do; only the owner's tap moves it up, and Go needs real runs on and a confirm (slice 1 builds Watch: a person
-  starts every task). Every task (and, from slice 2, every check-in of its owner agent) is a run through `withRun` with that
-  agent's own tools, Can do levels, daily and department budgets, inside the project's budget and `PROJECT_CAPS`
-  (`core/project-rules.ts`: start $5, at most $50; 10 active projects, 30 open tasks, 3 doing, 4 per check-in, 6 check-ins a
-  day). A project's owner agent sits in the chief of staff's seat or a head's seat; a task goes only to the owner agent or an
-  agent directly under its seat, read from the chart each time it starts. A budget run out, a cap breach or 3 failed runs in a
-  row drops it to Ask me. Tasks, plans, notes and results are a model's words and data: they never pick a recipient, URL,
-  product or category, never change a cap, and are never an approval; the gateway and integrations never read them (lint).
+- Projects (`docs/projects.md`): a project's mode (Watch, Ask me or Go; a new one starts at Ask me, decided 2026-12-09) decides
+  only who starts its tasks, never what an agent may do; only the owner's tap moves it, and Go needs real runs on and a confirm.
+  Every task and every check-in of its owner agent (each morning and when a task reaches Check, only while the business and real
+  runs are on) is a run through `withRun` with that agent's own tools, Can do levels, daily and department budgets, inside the
+  project's budget and `PROJECT_CAPS` (`core/project-rules.ts`: start $5, at most $50; 10 active projects, 30 open tasks, 3 doing,
+  4 per check-in, 6 check-ins a day). A check-in holds only its three tools (plan a task, check a task in Go, a note) and its plan
+  is checked in code; at Ask me it waits for an approver's Go and closes after a day. A project's owner agent sits in the chief of
+  staff's seat or a head's seat; a task goes only to the owner agent or an agent directly under its seat, read from the chart each
+  time it starts. A budget run out or 3 failed runs in a row drops Go to Ask me. Tasks, plans, notes and results are a model's
+  words and data: they never pick a recipient, URL, product or category, never change a cap, and are never an approval; the
+  gateway and integrations never read them (lint).
 - Every run goes through `withRun` so it is logged in `agent_runs` and respects
   `agents.enabled` and `agents.daily_budget_usd`.
 - Tenancy: every table has `org_id` (an org is a business; none is special, and work that names no business is refused). Every query

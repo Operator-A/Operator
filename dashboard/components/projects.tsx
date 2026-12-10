@@ -1,15 +1,17 @@
-// Projects (docs/projects.md, slice 1), ported from the approved mockup's boards: the Projects list (desktop table,
-// phone cards) with Active and Done chips and the New project panel; a project's page (header with the light, mode,
-// owner, Done when, due and spend with its line; Board and Log; the four columns with Start, Send back and Done); and
-// Today's Projects row. It only draws: every number arrives worked out (dashboard/projects.ts).
+// Projects (docs/projects.md, slices 1 and 2), ported from the approved mockup's boards: the Projects list (desktop table,
+// phone cards) with Active and Done chips and the New project panel; a project's page (header with the light, the mode
+// switch with Go's confirm, owner, Done when, due and spend with its line; the owner agent's plan card with Go and Not
+// now; Board and Log; the four columns with Start, Send back, Done and Reopen); and Today's Projects row. It only draws: every number arrives worked out (dashboard/projects.ts).
 import Link from "next/link";
 import type { ProjectLine, ProjectView, ProjectsView, TaskCard, Who } from "@/dashboard/projects";
 import { SplitBar, Sparkline } from "@/dashboard/components/charts";
 import { ActionButton } from "@/dashboard/components/client";
 import { SkelLine } from "@/dashboard/components/skeletons";
-import { AddTask, BoardCols, BudgetMenu, NewProjectPanel, SendBack } from "@/dashboard/components/projectsClient";
-import { doneProjectTask, startProjectTask } from "@/dashboard/projectActions";
-import { MODE_WORDS, MODES, PROJECTS_MISSING } from "@/core/project-rules";
+import { AddTask, BoardCols, BudgetMenu, ModeSwitch, NewProjectPanel, SendBack } from "@/dashboard/components/projectsClient";
+import { PlanCard } from "@/dashboard/components/planCard";
+import { doneProjectTask, goProjectPlan, reopenProjectTask, skipProjectPlan, startProjectTask } from "@/dashboard/projectActions";
+import { PROJECTS_MISSING } from "@/core/project-rules";
+import type { PlanView } from "@/dashboard/projects";
 
 export const PROJECTS_HREF = "/projects";
 export const projectHref = (id: string, tab?: "log") => `${PROJECTS_HREF}/${id}${tab ? "?tab=log" : ""}`;
@@ -75,7 +77,7 @@ function ProjectTile({ l, today }: { l: ProjectLine; today?: boolean }) {
       {!today && <span className={`pj-why l-${l.light}`}>{l.why}</span>}
       <Bar share={doneShare(l)} label={l.tasksWord} />
       <span className="pj-meta">{l.tasksWord} · {l.owner.name} · {l.late ? `was due ${l.due}` : l.due === "None" ? "no due date" : l.due} · {l.spentWord}</span>
-      {today && l.checks > 0 && <span className="pj-wait">{l.checks} wait{l.checks === 1 ? "s" : ""} on you</span>}
+      {today && l.checks + Number(l.planWaits) > 0 && <span className="pj-wait">{l.checks + Number(l.planWaits)} wait{l.checks + Number(l.planWaits) === 1 ? "s" : ""} on you</span>}
     </Link>
   );
 }
@@ -97,9 +99,7 @@ export function ProjectPage({ v, tab, approver, owner, controls }: { v: ProjectV
           <h1>{l.title}</h1>
           <span className="pj-lmeta"><span className={`pj-light l-${l.light}`}><i />{l.lightWord}</span><span className="pj-pmeta">· {l.owner.name} · {l.due === "None" ? "no due date" : l.due} · {l.spentWord}</span></span>
           <span className="pj-sp" />
-          <div className="pj-seg" role="radiogroup" aria-label="Mode">
-            {MODES.map((m) => <button key={m} type="button" role="radio" aria-checked={l.mode === m} className={l.mode === m ? "on" : undefined} disabled={m !== "watch"} title={m === "watch" ? "You start each task" : "Comes in the next update: the owner agent’s check-ins"}>{MODE_WORDS[m]}</button>)}
-          </div>
+          <ModeSwitch projectId={id} mode={l.mode} owner={l.owner.name} canChange={owner && v.live} controls={controls} facts={v.goFacts} />
         </div>
         <span className={`pj-why big l-${l.light}`}>{v.health.why}</span>
         <div className="pj-facts">
@@ -123,7 +123,8 @@ export function ProjectPage({ v, tab, approver, owner, controls }: { v: ProjectV
         {owner && <BudgetMenu projectId={id} state={l.state} budget={l.budget} left={v.left} />}
       </div>
 
-      {tab === "board" && <div className="pj-strip">{CLOCK}{l.state === "paused" ? "Paused: nothing starts until you resume it." : !v.live ? "This project has ended." : "Watch: nothing starts on its own. Tap Start on a To do card."}</div>}
+      {tab === "board" && v.plan && <ProjectPlan p={v.plan} approver={approver} controls={controls} />}
+      {tab === "board" && !v.plan && <div className="pj-strip">{CLOCK}{v.strip}</div>}
 
       {tab === "board" ? (
         <BoardCols counts={cols.map((c) => ({ key: c.key, name: c.name, n: v.board[c.key].length }))}>
@@ -155,8 +156,19 @@ function Card({ t, projectId, canAct, controls }: { t: TaskCard; projectId: stri
       {t.result && <span className="pj-res">{t.result}{t.runId && <> <Link href={`/runs/${t.runId}`}>Run ›</Link></>}</span>}
       <span className="pj-cw"><Av w={t.who} size="s" />{t.who.name}<span className="pj-sp" />{t.chip && <span className={`pj-chip c-${t.chip.tone}`}>{t.chip.text}</span>}</span>
       {canAct && t.state === "todo" && <ActionButton className="pj-btn" busyLabel="Starting…" dim disabled={!controls} title={!controls ? "Real runs are off on this OPERATOR" : undefined} action={startProjectTask.bind(null, t.id, projectId)}>Start</ActionButton>}
+      {canAct && t.reopen && <ActionButton className="pj-btn" busyLabel="Reopening…" dim action={reopenProjectTask.bind(null, t.id, projectId)}>Reopen</ActionButton>}
       {canAct && t.state === "check" && <span className="pj-two"><SendBack taskId={t.id} projectId={projectId} /><ActionButton className="pj-btn dark" busyLabel="Saving…" dim action={doneProjectTask.bind(null, t.id, projectId)}>Done</ActionButton></span>}
     </div>
+  );
+}
+
+/** The owner agent's plan waiting for Go: the shared plan card in its wide look (project page and Inbox). */
+export function ProjectPlan({ p, approver, controls }: { p: PlanView; approver: boolean; controls: boolean }) {
+  return (
+    <PlanCard look="wide" chip="Plan · Ask me" title={p.title} sub={`${p.when} · ${p.cap}`} subShort={p.cap}
+      rows={p.rows.map((r) => ({ id: r.id, name: r.who.name, init: r.who.init, av: `t${r.who.tint}`, task: r.title, doneWhen: r.doneWhen }))}
+      go={approver ? goProjectPlan.bind(null, p.id) : null} skip={approver ? skipProjectPlan.bind(null, p.id) : null} canDecide={approver} controls={controls}
+      foot={p.dropped.length ? <span className="dp-note">Left out by code: {p.dropped.join("; ")}</span> : null} />
   );
 }
 
