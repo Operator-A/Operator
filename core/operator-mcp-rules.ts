@@ -98,7 +98,7 @@ export const OP_TOOLS: readonly OpTool[] = [
       include_retired: { type: "string", enum: ["yes", "no"], description: "yes also lists retired agents (off the team, nothing deleted).", maxLength: 3 },
     }, additionalProperties: false } },
   { name: "get_agent", title: "One agent", kind: "read", min: "viewer",
-    description: "One agent in full: its live version and any waiting draft (job, directive, what a good result is, model, tools, run limits), version numbers, duty, budget, its scoreboard line (read only), and its stage with its training count (read only), and its desk (where it left off, written by the agent; how many notebook lines and how-tos; its files' names; read only).",
+    description: "One agent in full: its live version and any waiting draft (job, directive, what a good result is, model, tools, run limits), version numbers, duty, budget, its scoreboard line (read only), and its stage with its training count (read only), and its desk (where it left off, written by the agent; how many notebook lines; how many skills are on for it; its files' names; read only).",
     inputSchema: { type: "object", properties: { agent: AGENT_ARG }, additionalProperties: false, required: ["agent"] } },
   { name: "list_runs", title: "Recent runs", kind: "read", min: "viewer",
     description: "Recent runs, newest first: when, which agent, how it went, what it cost and its summary. Summaries are written by agents, not by the owner.",

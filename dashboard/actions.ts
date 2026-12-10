@@ -12,7 +12,7 @@ import { after } from "next/server";
 import { jobOf, loadCrew } from "@/agents/registry";
 import { db } from "@/core/db";
 import { withRun } from "@/core/runs";
-import { addHowto, discardHowto, discardLesson, editMemory, forgetMemory, keepHowto, setLeftOff, teach } from "@/core/memory";
+import { discardLesson, editMemory, forgetMemory, setLeftOff, teach } from "@/core/memory";
 import { keepLessonFor, keptEffects } from "@/core/lessons";
 import { saveReaction } from "@/core/reactions";
 import { applyApproved, cancelScheduled, decide, decideWithTrust, loadCaps, retry } from "@/core/gateway";
@@ -711,50 +711,6 @@ export async function editLeftOff(agentId: string, text: string): Promise<Action
     await withActor(me.email, () => setLeftOff(agentId, String(text ?? "")));
     revalidatePath(`/agents/${agentId}`);
     return { ok: true, text: "Saved. Its next run starts from your words." };
-  } catch (e) { return fail(e); }
-}
-
-// ---- How-tos (agent desk slice 4): owner only. The owner's own load from the next run; one the agent suggested loads
-// only after Keep. Logged in memory_events like every desk line.
-
-const HOWTO_AGENT = /^[a-z0-9_]{1,60}$/;
-
-/** Adds the owner's own how-to to an agent's desk. */
-export async function addDeskHowto(agentId: string, title: string, steps: string): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  if (!HOWTO_AGENT.test(agentId)) return { ok: false, text: "That agent isn’t here." };
-  try {
-    const { data: agent } = await db().from("agents").select("id").eq("id", agentId).maybeSingle();
-    if (!agent) return { ok: false, text: "That agent isn’t here." };
-    await withActor(me.email, () => addHowto(agentId, String(title ?? ""), String(steps ?? "")));
-    revalidatePath(`/agents/${agentId}`);
-    return { ok: true, text: "Added. It follows it from the next run." };
-  } catch (e) { return fail(e); }
-}
-
-/** Keeps or discards a how-to the agent suggested. */
-export async function decideDeskHowto(agentId: string, id: string, keep: boolean): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  if (!HOWTO_AGENT.test(agentId)) return { ok: false, text: "That agent isn’t here." };
-  if (!UUID.test(String(id))) return { ok: false, text: "Unknown how-to." };
-  try {
-    const title = await withActor(me.email, () => (keep ? keepHowto(agentId, String(id)) : discardHowto(agentId, String(id))));
-    revalidatePath(`/agents/${agentId}`);
-    return { ok: true, text: keep ? `Kept “${title}”. It’s used from the next run.` : `Discarded “${title}”. The timeline keeps a record of it.` };
-  } catch (e) { return fail(e); }
-}
-
-/** Forgets a kept how-to: it stops loading from the next run. */
-export async function forgetDeskHowto(agentId: string, id: string): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  if (!HOWTO_AGENT.test(agentId)) return { ok: false, text: "That agent isn’t here." };
-  if (!UUID.test(String(id))) return { ok: false, text: "Unknown how-to." };
-  try {
-    const { data: row } = await db().from("agent_memory").select("id").eq("id", id).eq("agent_id", agentId).eq("grp", "howto").maybeSingle();
-    if (!row) return { ok: false, text: "That how-to is gone." };
-    await withActor(me.email, () => forgetMemory(String(id)));
-    revalidatePath(`/agents/${agentId}`);
-    return { ok: true, text: "Forgotten. It won’t be followed from the next run." };
   } catch (e) { return fail(e); }
 }
 

@@ -42,6 +42,8 @@ const AUDITED = [
   "allowApp", "disconnectApp",
   // agents that run in Claude: the routine a linked agent fires, and moving it into OPERATOR
   "routineSave", "routineRemove", "setRunsOn",
+  // the skills library (docs/skills.md, skills library slice 1): what agents follow when a task fits
+  "newSkill", "saveSkill", "goBackSkillAt", "setSkillOn",
 ];
 
 // not audited: they change nothing an agent may do, spend or reach, or keep their own history
@@ -69,9 +71,6 @@ const NOT_AUDITED: Record<string, string> = {
   deskUploadStart: "step 1 only hands back an upload address; step 2 (deskUploadDone) is audited",
   addDeskLine: "memory keeps its own timeline with the actor (the Desk, docs/desk.md)",
   editLeftOff: "memory keeps its own timeline with the actor (the Desk, docs/desk.md)",
-  addDeskHowto: "memory keeps its own timeline with the actor (the Desk, docs/desk.md)",
-  decideDeskHowto: "memory keeps its own timeline with the actor (the Desk, docs/desk.md)",
-  forgetDeskHowto: "memory keeps its own timeline with the actor (the Desk, docs/desk.md)",
   discardLessonLine: "memory keeps its own timeline with the actor",
   orgAddDeptRule: "memory keeps its own timeline with the actor",
   orgForgetDeptRule: "memory keeps its own timeline with the actor",
@@ -90,7 +89,7 @@ const NOT_AUDITED: Record<string, string> = {
   sendToHead: "a chat message to a department head, kept in the department chat",
 };
 
-const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/goalActions.ts", "dashboard/proposalActions.ts", "dashboard/chatActions.ts", "dashboard/peopleActions.ts", "dashboard/setupActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/packActions.ts"];
+const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/goalActions.ts", "dashboard/proposalActions.ts", "dashboard/chatActions.ts", "dashboard/peopleActions.ts", "dashboard/setupActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/packActions.ts", "dashboard/skillActions.ts"];
 const seen = new Set<string>();
 for (const f of files) {
   const src = readFileSync(f, "utf8");

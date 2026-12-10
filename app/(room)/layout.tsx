@@ -57,6 +57,8 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
     { href: "/projects", match: ["/projects", "/projects/*"], icon: "clipboard-list", label: "Projects" },
     // the Handbook (handbook slice 1): what every agent reads, which was Company > Brand
     { href: "/handbook", match: ["/handbook", "/handbook/*"], icon: "book-open", label: "Handbook" },
+    // Skills (docs/skills.md, skills library slice 1): the business's written ways to do a task, switched on per agent
+    { href: "/skills", match: ["/skills", "/skills/*"], icon: "sparkles", label: "Skills" },
   ];
   // Activity is Runs and Status on one page (slice 12): a red dot only while something is broken
   const more = [

@@ -9,8 +9,8 @@ import { actor } from "@/core/actor";
 import { lessonsFor } from "@/core/lessons";
 import type { EffectView, LessonView } from "@/core/learning-rules";
 import {
-  agentLines, cleanFileName, cutText, deskFiles, deskPath, howtos, isTextKind, leftOffOf, notebook, pastKeep, pastWork, roomFor, sheetText, sniff, sizeWords,
-  DESK_CAPS, FILE_KINDS, WORK_TRIGGERS, HOWTO_CAP, NOTEBOOK_LINES, type DeskFile, type HowTo, type DeskFileRow, type DeskRow, type LeftOff, type NoteLine, type PastRun,
+  agentLines, cleanFileName, cutText, deskFiles, deskPath, isTextKind, leftOffOf, notebook, pastKeep, pastWork, roomFor, sheetText, sniff, sizeWords,
+  DESK_CAPS, FILE_KINDS, WORK_TRIGGERS, NOTEBOOK_LINES, type DeskFile, type DeskFileRow, type DeskRow, type LeftOff, type NoteLine, type PastRun,
 } from "@/core/desk-rules";
 
 /** The private bucket desk files are kept in (migration 20270203090000_desk_files.sql). */
@@ -23,9 +23,6 @@ export interface DeskView {
   /** Lines the agent wrote, against its cap. */
   agentCount: number;
   cap: number;
-  /** How-tos (slice 4): suggestions waiting for Keep first, then kept ones. */
-  howtos: HowTo[];
-  howtoCap: number;
   past: PastRun[];
   /** Files on the desk (slice 2), newest first; null before the files migration. */
   files: DeskFile[] | null;
@@ -41,7 +38,7 @@ export async function deskView(agentId: string, agentName: string): Promise<Desk
   safeId(agentId);
   const [mem, runs, files, lessons] = await Promise.all([
     db().from("agent_memory").select("id, grp, text, source, source_tag, trust, state, created_at").eq("agent_id", agentId)
-      .in("grp", ["standing_order", "note", "working", "left_off", "howto"]).in("state", ["kept", "proposed"])
+      .in("grp", ["standing_order", "note", "working", "left_off"]).in("state", ["kept", "proposed"])
       .order("created_at", { ascending: false }).limit(200),
     db().from("agent_runs").select("id, started_at, trigger, status, summary").eq("agent_id", agentId)
       .in("trigger", [...WORK_TRIGGERS]).in("status", ["ok", "failed"])
@@ -53,7 +50,7 @@ export async function deskView(agentId: string, agentName: string): Promise<Desk
   const rows = (mem.data ?? []) as DeskRow[];
   const lines = notebook(rows, agentName);
   return {
-    leftOff: leftOffOf(rows), lines, agentCount: agentLines(lines), cap: NOTEBOOK_LINES, howtos: howtos(rows, agentName), howtoCap: HOWTO_CAP,
+    leftOff: leftOffOf(rows), lines, agentCount: agentLines(lines), cap: NOTEBOOK_LINES,
     past: pastWork((runs.data ?? []) as { id: string; started_at: string; trigger: string; status: string; summary: string | null }[]),
     files: live, usedBytes: (live ?? []).reduce((n, f) => n + f.bytes, 0), lessons,
   };
@@ -61,21 +58,20 @@ export async function deskView(agentId: string, agentName: string): Promise<Desk
 
 /**
  * A short read of the desk (agent desk slice 4) for a Claude routine's fire note and OPERATOR MCP's get_agent: where it
- * left off, how many notebook lines and how-tos it has, and its files' names. Never the lines themselves. Read only.
+ * left off, how many notebook lines it has, how many skills are on for it (docs/skills.md) and its files' names. Never the lines themselves. Read only.
  */
-export async function deskSummary(agentId: string): Promise<{ leftOff: LeftOff | null; lines: number; howtos: number; waiting: number; files: string[] }> {
+export async function deskSummary(agentId: string): Promise<{ leftOff: LeftOff | null; lines: number; skills: number; files: string[] }> {
   safeId(agentId);
-  const [mem, files] = await Promise.all([
+  const [mem, files, skills] = await Promise.all([
     db().from("agent_memory").select("id, grp, text, source, source_tag, trust, state, created_at").eq("agent_id", agentId)
-      .in("grp", ["standing_order", "note", "working", "left_off", "howto"]).in("state", ["kept", "proposed"]).limit(200),
+      .in("grp", ["standing_order", "note", "working", "left_off"]).in("state", ["kept", "proposed"]).limit(200),
     db().from("desk_files").select(FILE_COLS).eq("agent_id", agentId).is("removed_at", null).order("created_at", { ascending: false }).limit(DESK_CAPS.files + 10),
+    db().from("agent_skills").select("skill_id", { count: "exact", head: true }).eq("agent_id", agentId).eq("enabled", true),
   ]);
   if (mem.error) throw new Error(mem.error.message);
   const rows = (mem.data ?? []) as DeskRow[];
-  const hs = howtos(rows, "");
   return {
-    leftOff: leftOffOf(rows), lines: notebook(rows, "").length,
-    howtos: hs.filter((h) => !h.proposed).length, waiting: hs.filter((h) => h.proposed).length,
+    leftOff: leftOffOf(rows), lines: notebook(rows, "").length, skills: skills.error ? 0 : skills.count ?? 0,
     files: files.error ? [] : deskFiles((files.data ?? []) as DeskFileRow[]).map((f) => f.name),
   };
 }

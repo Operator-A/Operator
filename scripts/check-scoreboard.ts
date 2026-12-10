@@ -229,7 +229,7 @@ assert.match(loader, /score: scoreboard\(\{/, "worked out on the server from the
 assert.ok(!/spentToday|weekCounts|\btiles\(/.test(loader + ui + read("dashboard/agent-page-rules.ts")), "the old tiles went with slice 1");
 const sbUi = read("dashboard/components/agentScoreboard.tsx");
 assert.ok(!/router\.refresh\(|db\(\)/.test(ui + sbUi), "no refresh after the pick, no database from the page");
-assert.match(ui, /role="tablist"[^\n]*\n\s*<button[^\n]*>How it works<\/button>\n\s*<button[^\n]*>Desk<\/button>\n\s*<button[^\n]*>Scoreboard<\/button>/, "three tabs: How it works, Desk (agent desk slice 1), then Scoreboard");
+assert.match(ui, /role="tablist"[^\n]*\n\s*<button[^\n]*>How it works<\/button>\n\s*<button[^\n]*>Desk<\/button>\n\s*<button[^\n]*>Skills<\/button>\n\s*<button[^\n]*>Scoreboard<\/button>/, "four tabs: How it works, Desk (agent desk slice 1), Skills (skills library slice 1), then Scoreboard");
 assert.match(read("app/globals.css"), /\.apg-cols\[hidden\] \{ display: none; \}/, "How it works really hides on the Scoreboard tab (its display rule beats the hidden attribute)");
 assert.match(sbUi, /useState<Better \| null>\(cur\?\.source === "run" \? cur\.better : null\)/, "which way is better is asked, never guessed");
 assert.match(loader, /standingsOf\(types\.map/, "the trust ladder line comes from core/trust.ts itself");

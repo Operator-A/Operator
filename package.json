@@ -118,6 +118,7 @@
     "check:lifecycle": "npx --yes tsx --conditions=react-server scripts/check-lifecycle.ts",
     "check:agent-page": "npx --yes tsx --conditions=react-server scripts/check-agent-page.ts",
     "check:desk": "npx --yes tsx --conditions=react-server scripts/check-desk.ts",
+    "check:skills": "npx --yes tsx --conditions=react-server scripts/check-skills.ts",
     "check:long-runs": "npx --yes tsx --conditions=react-server scripts/check-long-runs.ts",
     "check:handoffs": "npx --yes tsx scripts/check-handoffs.ts",
     "check:projects": "npx --yes tsx scripts/check-projects.ts",
