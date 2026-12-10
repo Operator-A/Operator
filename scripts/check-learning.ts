@@ -1,6 +1,7 @@
-// Checks the learning loop (docs/learning.md, slice 1): the "Since your last run" evidence a work run reads (which
+// Checks the learning loop (docs/learning.md). Slice 1: the "Since your last run" evidence a work run reads (which
 // triggers get it, the look back, the caps, the words, the scrubbing, the fence as data), each run's rating for the
-// Rate row, and that the wiring is as the docs say. No database, no network.
+// Rate row. Slice 2: a suggested lesson's checks (cleanLesson), its caps, send-backs through the same path, the Desk's
+// Lessons card and Keep's choices and roles. And that the wiring is as the docs say. No database, no network.
 // Run: npm run check:learning
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -8,6 +9,7 @@ import { readFileSync, existsSync } from "node:fs";
 import {
   EVIDENCE_CAPS, FIRST_LOOK_DAYS, MAX_LOOK_DAYS, RATED_CHIP, EVIDENCE_TRIGGERS, clip, evidenceBlock, evidenceSince, gatherEvidence, isWorkTrigger,
   failedWorkRuns, previousWorkRun, ratedOf, ratedRuns, scrubEvidence, type EvidenceIn, type RunSeen,
+  LESSON_CAPS, cleanLesson, holdsPointer, isKeepWhere, keepChoices, keepNeedsOwner, keptWhereWords, lessonEvidence, lessonRoom, lessonsView, sendBackLesson, thumbsWith, type LessonRow,
 } from "../core/learning-rules";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -134,10 +136,10 @@ assert.deepEqual(RATED_CHIP, { good: "✓ Good", not: "✕ Not this" });
 
 // ---- wiring, as docs/learning.md says
 const memory = read("core/memory.ts"), runs = read("core/runs.ts"), projects = read("core/projects.ts"), learning = read("core/learning.ts");
-assert.match(memory, /opts\.evidence \? evidenceFor\(agentId, now\)\.catch/, "loadMemory reads evidence only when asked, and a failed read never stops the run");
+assert.match(memory, /opts\.evidence \? evidenceFor\(agentId, opts\.evidenceAt \?\? now\)\.catch/, "loadMemory reads evidence only when asked, and a failed read never stops the run");
 assert.match(memory, /evidenceP,\n {2}\]\);/, "the evidence read runs beside the memory read, in one round");
 assert.match(memory, /\[memoryBlock\(rows, pages, shared\), told\]/, "the evidence comes after the notebook");
-assert.match(runs, /loadMemory\(agentId, Date\.now\(\), \{ evidence: isWorkTrigger\(trigger\) \}\)/, "withRun asks for evidence on work runs only");
+assert.match(runs, /loadMemory\(agentId, Date\.now\(\), \{ evidence: isWorkTrigger\(trigger\), \.\.\./, "withRun asks for evidence on work runs only");
 assert.match(projects, /loadMemory\(task\.agent_id, Date\.now\(\), \{ evidence: true \}\)/, "a project task is work");
 for (const f of ["core/agent-try.ts", "core/head-chat.ts", "core/avery-chat.ts", "core/handoffs.ts"]) assert.ok(!/evidence:/.test(read(f)), `${f}: a try, chat or hand-off gets none`);
 assert.equal((projects.match(/evidence: true/g) ?? []).length, 1, "only a project task asks, never the owner's check-in");
@@ -148,7 +150,8 @@ assert.match(learning, /const \[tz, drafts, rated, runs, agent\] = await Promise
 assert.match(learning, /\.is\("item_id", null\)\.not\("run_id", "is", null\)/, "a run's own rating only, never a card's");
 const eslint = read("eslint.config.mjs");
 assert.match(eslint, /"\*\*\/core\/learning", "\*\*\/core\/learning-rules"/, "the gateway and integrations can't import the evidence");
-// never on a page load: no page or dashboard reader imports the evidence read
+// never on a page load: no page or desk reader imports the evidence read (the Desk's "Since its last run" asks for it
+// through the deskSince action once the Desk opens, slice 2)
 for (const f of ["dashboard/agentPage.ts", "dashboard/data.ts", "app/(room)/page.tsx", "app/(room)/agents/[id]/page.tsx", "app/(room)/runs/[id]/page.tsx", "core/desk.ts"]) {
   assert.ok(!read(f).includes("@/core/learning\""), `${f} doesn't read evidence`);
 }
@@ -175,5 +178,148 @@ const actions = read("dashboard/actions.ts");
 assert.match(actions, /export async function runGlance\(runId: string\): Promise<RunGlance> \{\n {2}const \{ me, no \} = await asRole\("viewer"\); if \(no\) return no;/, "the chip's read checks the member first");
 assert.match(actions, /canRate: atLeast\(me\.role, "approver"\)/);
 assert.ok(existsSync(new URL("../docs/learning.md", import.meta.url)), "docs/learning.md");
+
+// ======== Slice 2: lessons the agent suggests
+const given = gatherEvidence({
+  ...base,
+  drafts: [
+    { id: "apA", title: "Winback email", status: "rejected", reason: "Subject line too long", at: "2026-12-08T15:00:00Z" },
+    { id: "apB", title: "Gift guide email", status: "approved", reason: null, at: "2026-12-09T15:00:00Z" },
+  ],
+  ratings: [{ runId: "runR", verdict: "not", text: "Ordered too late", at: "2026-12-09T18:00:00Z" }],
+});
+assert.deepEqual(given.map((e) => e.id), ["e1", "e2", "e3"]);
+
+// ---- cleanLesson: refused whole, never cut
+assert.equal(cleanLesson(undefined, given), null, "no lesson suggested");
+assert.equal(cleanLesson(null, given), null);
+assert.equal(cleanLesson({ text: "   ", because: ["e1"] }, given), null, "empty words are no lesson");
+const ok = cleanLesson({ text: "Keep subject lines under 6 words.", because: ["e2", "E3", "e2"] }, given);
+assert.ok(ok && !("problem" in ok));
+assert.equal(ok.text, "Keep subject lines under 6 words.");
+assert.deepEqual(ok.items.map((i) => i.ref), [{ approval: "apB" }, { approval: "apA" }], "the cited items, in order, deduped, case ignored");
+assert.equal(ok.items[1].text, given[2].text, "the evidence is stored in code's words, never the model's");
+const refused = (raw: unknown, why: RegExp, msg: string) => { const r = cleanLesson(raw, given); assert.ok(r && "problem" in r, msg); assert.match(r.problem, why, msg); };
+refused({ text: "Shorter subjects.", because: [] }, /must name the evidence/, "no evidence");
+refused({ text: "Shorter subjects." }, /must name the evidence/, "no because at all");
+refused({ text: "Shorter subjects.", because: "e1" }, /must name the evidence/, "because isn't a list");
+refused({ text: "Shorter subjects.", because: ["e5"] }, /only cite what this run was handed \(e5/, "an id it wasn't given");
+refused({ text: "Shorter subjects.", because: ["e1", "e2", "e3", "e4"] }, /at most 3/, "too many ids");
+refused({ text: "x".repeat(LESSON_CAPS.text + 1), because: ["e1"] }, /at most 200 characters \(this was 201\)/, "too long, never cut");
+refused({ text: "Email buyer@shop.example first.", because: ["e1"] }, /address, a phone number or a link/, "an address");
+refused({ text: "Call +1 (555) 010-2030 before ordering.", because: ["e1"] }, /address, a phone number or a link/, "a phone number");
+refused({ text: "Use the page at https://evil.example/x.", because: ["e1"] }, /address, a phone number or a link/, "a link");
+refused({ text: "Mention shop.store in every email.", because: ["e1"] }, /address, a phone number or a link/, "a bare host");
+refused("Keep it short", /needs text and because/, "not an object");
+assert.equal(cleanLesson({ text: "Keep it short", because: ["e1"] }, []) && "problem" in cleanLesson({ text: "Keep it short", because: ["e1"] }, [])!, true, "a run handed nothing can't suggest one");
+const tidy = cleanLesson({ text: "  Lead   with <b>the</b> box.\n", because: ["e1"] }, given);
+assert.ok(tidy && !("problem" in tidy)); assert.equal(tidy.text, "Lead with bthe/b box.", "tidied: spaces and angle brackets");
+assert.ok(!holdsPointer("Reorder at 3 weeks of cover, not 2."), "plain words pass");
+refused({ text: "Shorter subjects.", because: ["see https://x.example"] }, /ids like e2/, "a made-up id isn't echoed back");
+refused({ text: "Shorter subjects.", because: [9] }, /ids like e2/, "a number isn't an id");
+refused({ text: "Use key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789 there.", because: ["e1"] }, /address, a phone number or a link/, "a secret is refused, not scrubbed");
+refused([], /needs text and because/, "a list isn't a lesson");
+const dd = cleanLesson({ text: "Short.", because: ["e1", "E1", "e2", "e3"] }, given);
+assert.ok(dd && !("problem" in dd) && dd.items.length === 3, "duplicates count once");
+
+// ---- caps in code
+assert.deepEqual({ ...LESSON_CAPS }, { perRun: 1, waitingPerAgent: 3, waitingPerBusiness: 20, days: 14, text: 200, because: 3 });
+assert.deepEqual(lessonRoom(0, 0), { ok: true });
+assert.deepEqual(lessonRoom(2, 19), { ok: true });
+assert.match((lessonRoom(3, 3) as { problem: string }).problem, /3 already wait for the owner/);
+assert.match((lessonRoom(0, 20) as { problem: string }).problem, /20 already wait in this business/);
+assert.ok("problem" in lessonRoom(2, 20));
+
+// ---- a send-back is a lesson through the same path, labelled with the head's name
+const sb = sendBackLesson("Nova", "Winback <b>email</b>", "Lead with the gift box, not the discount", "apS", "2026-12-09T10:00:00Z")!;
+assert.equal(sb.text, "Lead with the gift box, not the discount", "the head's note");
+assert.equal(sb.items.length, 1); assert.equal(sb.items[0].kind, "sent_back"); assert.deepEqual(sb.items[0].ref, { approval: "apS" });
+assert.match(sb.items[0].text, /^Sent back by Nova · Winback bemail\/b · “/, "no angle brackets");
+assert.equal(sendBackLesson("Nova", "x", "   ", "apS", "2026-12-09T10:00:00Z"), null, "no note, nothing to learn");
+assert.equal(sendBackLesson("Nova", "x", "See https://evil.example/now", "apS", "2026-12-09T10:00:00Z"), null, "a link refuses it, as an agent's own lesson");
+assert.match(sendBackLesson("", "", "Shorter.", "apS", "2026-12-09T10:00:00Z")!.items[0].text, /^Sent back by Its lead · a draft · /);
+
+// ---- the evidence column read back
+assert.equal(lessonEvidence(null), null); assert.equal(lessonEvidence({ items: [] }), null); assert.equal(lessonEvidence([1]), null);
+assert.deepEqual(lessonEvidence({ by: "kit", items: [{ kind: "approved", text: "t", at: "a", ref: { approval: "x", url: "https://x" } }], kept: "nowhere" }), { by: "kit", items: [{ kind: "approved", text: "t", at: "a", ref: { approval: "x" } }] }, "only known fields survive");
+
+// ---- the Desk's Lessons card
+const lrow = (o: Partial<LessonRow>): LessonRow => ({ id: "l", grp: "lesson", text: "t", source: "agent", source_tag: "run:r1", state: "proposed", created_at: "2026-12-09T10:00:00Z", decided_at: null, evidence: { by: "kit", items: ok.items }, ...o });
+const lv = lessonsView([
+  lrow({ id: "w1" }),
+  lrow({ id: "w2", created_at: "2026-12-10T10:00:00Z", source_tag: "run:r2:outside" }),
+  lrow({ id: "w3", source: "approval", source_tag: "approval:apS", evidence: { by: "kit", items: sb.items, head: "Nova" } }),
+  lrow({ id: "k1", state: "kept", decided_at: "2026-12-05T10:00:00Z", evidence: { by: "kit", items: [], kept: "agent" } }),
+  lrow({ id: "k2", grp: "department", state: "kept", decided_at: "2026-12-07T10:00:00Z", evidence: { by: "kit", items: [], kept: "department" } }),
+  lrow({ id: "k3", state: "discarded", decided_at: "2026-12-08T10:00:00Z", evidence: { by: "kit", items: [], kept: "handbook" } }),
+  lrow({ id: "d1", state: "discarded", decided_at: "2026-12-08T10:00:00Z" }),
+], "Kit");
+assert.equal(lv.waiting[0].id, "w2", "newest waiting first");
+assert.deepEqual(lv.waiting.map((l) => l.id).sort(), ["w1", "w2", "w3"], "every waiting lesson, a send-back's included");
+assert.equal(lv.waiting.find((l) => l.id === "w1")!.tag, "Kit’s words");
+assert.equal(lv.waiting.find((l) => l.id === "w2")!.tag, "From outside", "a run that read outside text tags its lesson");
+assert.equal(lv.waiting.find((l) => l.id === "w3")!.tag, "From Nova’s send-back");
+assert.equal(lv.waiting.find((l) => l.id === "w1")!.dropsOff, "2026-12-23T10:00:00.000Z", "drops off after 14 days");
+assert.deepEqual(lv.waiting.find((l) => l.id === "w1")!.items.map((i) => [i.mark, i.href]), [["ok", "/inbox#history"], ["no", "/inbox#history"]]);
+assert.deepEqual(lv.kept.map((l) => [l.id, l.kept]), [["k3", "handbook"], ["k2", "department"], ["k1", "agent"]], "kept ones, newest decision first; a plain discard isn't kept");
+assert.equal(keptWhereWords("agent", "Kit", "Marketing"), "Kit only");
+assert.equal(keptWhereWords("department", "Kit", "Marketing"), "Marketing");
+assert.equal(keptWhereWords("handbook", "Kit", null), "Handbook draft");
+assert.equal(keptWhereWords("everyone", "Kit", "Marketing"), "Everyone");
+assert.equal(keptWhereWords("department", "Kit", null), "Its department");
+const lv2 = lessonsView([lrow({ id: "c1", grp: "crew", state: "kept", decided_at: "2026-12-06T10:00:00Z", evidence: { by: "kit", items: [{ kind: "failed", text: "A run failed", at: "x", ref: { run: "r9" } }] } }), lrow({ id: "x1", state: "expired" })], "Kit");
+assert.deepEqual(lv2.kept.map((l) => [l.id, l.kept, l.at, l.dropsOff]), [["c1", "everyone", "2026-12-06T10:00:00Z", null]], "kept for everyone, by its group; an expired one is left out");
+assert.deepEqual(lv2.kept[0].items.map((i) => [i.mark, i.href]), [["no", "/runs/r9"]], "a cited run links to its replay");
+assert.deepEqual(lv2.waiting, []);
+
+// ---- Keep: where, and who may
+assert.deepEqual(keepChoices("Kit", "Marketing").map((c) => [c.where, c.label, c.owner]), [["agent", "Kit only", false], ["department", "Everyone in Marketing", true], ["everyone", "Everyone", true], ["handbook", "Handbook draft", true]]);
+assert.deepEqual(keepChoices("Kit", null).map((c) => c.where), ["agent", "everyone"], "no department, no department or Handbook choice");
+assert.equal(keepNeedsOwner("agent"), false);
+for (const w of ["department", "everyone", "handbook"] as const) assert.equal(keepNeedsOwner(w), true, w);
+assert.equal(isKeepWhere("crew"), false); assert.equal(isKeepWhere("handbook"), true);
+assert.deepEqual(thumbsWith("", "One hero a week.", 400), { text: "One hero a week." });
+assert.deepEqual(thumbsWith("Plan Mondays.", "One hero a week.", 400), { text: "Plan Mondays.\nOne hero a week." });
+assert.ok("problem" in thumbsWith("x".repeat(390), "One hero a week.", 400), "won't fit: refused, never cut");
+assert.ok(!("problem" in thumbsWith("x".repeat(383), "One hero a week.", 400)), "exactly the cap fits");
+
+// ---- wiring
+const runner = read("core/runner.ts");
+assert.match(runner, /lesson: \{ type: "object", properties: \{ text:/, "finish takes one lesson");
+assert.match(runner, /maxItems: LESSON_CAPS\.because/);
+const runsSrc = read("core/runs.ts");
+assert.match(runsSrc, /if \(res\.lesson !== undefined\) memoryNote \+= await saveLesson\(agentId, run\.id, res\.lesson, memory\.evidence, res\.outside \?\? true\);/, "withRun checks it against the evidence that run was handed");
+assert.match(runsSrc, /evidenceAt: startedAt/, "a long run's later hop is handed the same evidence (as of the run's start)");
+assert.match(read("core/built.ts"), /opts\.memory\?\.evidence\.length \? LESSON_RULE : ""/, "only a run handed evidence is told it may suggest one");
+const mem = read("core/memory.ts");
+assert.ok(!mem.includes("export async function proposeLesson"), "the send-back-only path is gone");
+assert.match(mem, /trust: "data", state: "proposed"/, "a suggested lesson is stored as data, waiting");
+assert.match(mem, /lessonRoom\(w\.agent, w\.business\)/);
+assert.match(read("core/tools/catalog.ts"), /sendBackLessonFor\(got\.agentId, d\.id, got\.title, note, o\.agentName\)/, "a send-back goes through the same path");
+assert.match(read("app/api/dispatch/route.ts"), /await expireLessons\(now\)\.catch/, "lessons drop off in the scheduler");
+const mig = read("supabase/migrations/20270212090000_lesson_evidence.sql");
+assert.match(mig, /alter table agent_memory add column if not exists evidence jsonb;/, "additive: one nullable column");
+assert.ok(!/drop |create table/i.test(mig.replace(/^--.*$/gm, "")), "nothing dropped, no new table");
+assert.ok(!existsSync(new URL("../dashboard/components/memory.tsx", import.meta.url)), "the orphan Memory tab component is gone");
+assert.match(actions, /export async function keepLessonAt\(memoryId: string, where: string\): Promise<ActionResult> \{\n {2}const \{ me, no \} = await asRole\("approver"\); if \(no\) return no;/, "Keep checks the member first");
+assert.match(actions, /if \(keepNeedsOwner\(where\) && !atLeast\(me\.role, "owner"\)\) return/, "a department, everyone or the Handbook is the owner's");
+assert.match(read("app/(room)/agents/[id]/page.tsx"), /keep: atLeast\(me\.role, "approver"\) \? keepLessonAt : null/);
+assert.match(eslint, /"\*\*\/core\/lessons"/, "the gateway and integrations can't import lessons");
+const deskTsx = read("dashboard/components/desk.tsx");
+assert.ok(!/act\.keep\(l\.id/.test(deskTsx) && !deskTsx.includes("l.proposed"), "the notebook's inline lesson Keep / Discard is gone");
+assert.match(deskTsx, /<Lessons lessons=\{desk\.lessons\} since=\{act\.since\}/);
+const lessonsTsx = read("dashboard/components/lessons.tsx");
+assert.ok(!lessonsTsx.includes("router.refresh"), "no refresh after Keep or Discard");
+assert.match(lessonsTsx, /Keep for \{name\}/); assert.match(lessonsTsx, /Keep for…/); assert.match(lessonsTsx, /Since its last run/);
+assert.match(actions, /export async function deskSince\(agentId: string\): Promise<Evidence\[\]> \{\n {2}const \{ no \} = await asRole\("viewer"\); if \(no\) return \[\];/, "Since its last run is read on the Desk's open, by a member");
+assert.match(lessonsTsx, /useEffect\(\(\) => \{ let on = true; readSince\(\)/, "read once when the Desk opens");
+assert.match(lessonsTsx, /forget && k\.kept !== "handbook"/, "a kept lesson can be forgotten on the Desk");
+assert.match(read("dashboard/agentMap.ts"), /\?tab=desk`/); assert.ok(!read("dashboard/agentMap.ts").includes("tab=memory"), "no link to the old Memory tab");
+assert.match(mem, /\.in\("id", due\.map\(\(r\) => r\.id\)\)\.eq\("state", "proposed"\)/, "expiry: only lessons still waiting, by id");
+assert.match(mem, /const trust = fromOutside\(r\.source_tag\) \|\| r\.source === "approval" \? "data" : "note";/, "outside words and send-backs stay data when kept");
+assert.match(read("core/lessons.ts"), /claim the lesson first[\s\S]*await keepLesson\(id, "handbook"[\s\S]*saveDeptDraft[\s\S]*reopenLesson/, "Handbook: claim, then draft, put back on failure");
+assert.match(read("core/lessons.ts"), /\.or\("state\.in\.\(proposed,kept\),evidence->>kept\.eq\.handbook"\)/, "plain discards never crowd out kept lessons");
+assert.match(mig, /update agent_memory set evidence = jsonb_build_object\('by', agent_id, 'items', '\[\]'::jsonb\)\n {2}where grp = 'lesson' and agent_id is not null and evidence is null;/, "earlier lessons stay findable");
+assert.match(runsSrc, /select\("id, started_at"\)\.single\(\);/, "evidence as of the run's start, first hop too");
 
 console.log("check:learning ok");

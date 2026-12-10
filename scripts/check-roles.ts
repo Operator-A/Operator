@@ -78,7 +78,7 @@ const run = async () => {
   // MCP server then offers each tool by role, and revokeApp lets only an owner end someone else's
   // switching to another of your own businesses: any member (business switcher slice 1, docs/tenancy.md)
   // a report run chip's read (docs/learning.md): any member, as the run replay shows to any member; it changes nothing
-  const ANY_MEMBER: Record<string, readonly string[]> = { "dashboard/mcpActions.ts": ["allowApp", "disconnectApp", "myAppStatus"], "dashboard/businessActions.ts": ["switchBusiness"], "dashboard/actions.ts": ["runGlance"] };
+  const ANY_MEMBER: Record<string, readonly string[]> = { "dashboard/mcpActions.ts": ["allowApp", "disconnectApp", "myAppStatus"], "dashboard/businessActions.ts": ["switchBusiness"], "dashboard/actions.ts": ["runGlance", "deskSince"] };
   let n = 0;
   for (const f of files) {
     const src = readFileSync(f, "utf8");

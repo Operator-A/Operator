@@ -1,21 +1,29 @@
 "use client";
 // An agent's Desk tab (docs/desk.md, agent desk slice 1), ported from the approved mockup: where it left off
-// (the owner may edit it), its notebook (Forget, a suggested lesson's Keep or Discard, + Add a line) and its
+// (the owner may edit it), its lessons and what its next run is handed (docs/learning.md, slice 2: dashboard/components/lessons.tsx),
+// its notebook (Forget, + Add a line) and its
 // past work (each run with the shared Rate row, docs/learning.md), its files (slice 2: the owner adds and removes, any member downloads) and its how-tos (slice 4: the owner's
 // load at once, one the agent suggests waits for Keep). Nothing here can send, buy or change anything outside.
 import Link from "next/link";
 import { useRef, useState } from "react";
 import type { DeskView } from "@/core/desk";
 import type { Rated } from "@/core/learning-rules";
+import type { Evidence, KeepWhere } from "@/core/learning-rules";
 import { RateRow, type RateSave } from "./rateRow";
+import { Lessons } from "./lessons";
 import { MAX_LEFT_OFF, MAX_HOWTO, MAX_HOWTO_TITLE, DESK_CAPS, FILE_KINDS, extOf, sizeWords, usedWords, type DeskFile } from "@/core/desk-rules";
 
 type Result = { ok: boolean; text: string };
 
 export interface DeskActions {
   forget: (memoryId: string) => Promise<Result>;
-  keep: (memoryId: string, forCrew: boolean) => Promise<Result>;
-  discard: (memoryId: string) => Promise<Result>;
+  /** Keep and Discard on a waiting lesson (docs/learning.md, slice 2); null when the member isn't an approver. */
+  keep: ((memoryId: string, where: KeepWhere) => Promise<Result>) | null;
+  discard: ((memoryId: string) => Promise<Result>) | null;
+  /** The member is the owner: Keep for a department, everyone or the Handbook is theirs. */
+  owner: boolean;
+  /** What its next work run is handed, read when the Desk opens (docs/learning.md). */
+  since: () => Promise<Evidence[]>;
   /** The owner's own line and words for where it left off; null when the member isn't the owner. */
   add: ((text: string) => Promise<Result>) | null;
   leftOff: ((text: string) => Promise<Result>) | null;
@@ -75,7 +83,7 @@ export function Desk({ agentId, desk, name, deptName, rated, tz, now, act, busy,
   const [line, setLine] = useState("");
   const pickRef = useRef<HTMLInputElement>(null);
   // the phone shows one part at a time, picked from chips, as in the mockup; a wider screen shows them all
-  const [part, setPart] = useState<"notes" | "how" | "files">("notes");
+  const [part, setPart] = useState<"lessons" | "notes" | "how" | "files">("lessons");
   const [open, setOpen] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
   const [hTitle, setHTitle] = useState("");
@@ -125,28 +133,22 @@ export function Desk({ agentId, desk, name, deptName, rated, tz, now, act, busy,
       </section>
 
       <div className="dk-parts" role="tablist" aria-label="Desk parts">
-        {([["notes", "Notebook"], ["how", "How-tos"], ["files", "Files"]] as const).map(([k, label]) => (
+        {([["lessons", `Lessons${desk.lessons?.waiting.length ? ` ${desk.lessons.waiting.length}` : ""}`], ["notes", "Notebook"], ["how", "How-tos"], ["files", "Files"]] as const).map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={part === k} onClick={() => setPart(k)}>{label}</button>
         ))}
       </div>
 
       <div className="dk-grid" data-part={part}>
         <div className="dk-col">
+        <Lessons lessons={desk.lessons} since={act.since} name={name} deptName={deptName} tz={tz} owner={act.owner} keep={act.keep} discard={act.discard} forget={act.keep ? act.forget : null} busy={busy} run={run} />
         <section className="dk-card dk-notes" aria-labelledby="dk-nb">
           <span className="dk-h"><h2 id="dk-nb">Notebook</h2><span className="dk-sub">{desk.agentCount} of {desk.cap} lines</span></span>
           {desk.lines.length === 0 && <span className="dk-line"><span className="dk-sub">Empty so far. {name} adds facts worth keeping as it works.</span></span>}
           {desk.lines.map((l) => (
             <span key={l.id} className="dk-line">
               <span className="t">{l.text}</span>
-              <span className={`dk-tag ${l.proposed ? "outside" : l.who}`}>{l.tag}</span>
-              {l.proposed ? (
-                <>
-                  <button type="button" className="dk-ghost" disabled={busy} onClick={() => run(() => act.discard(l.id))}>Discard</button>
-                  <button type="button" className="dk-ghost strong" disabled={busy} onClick={() => run(() => act.keep(l.id, false))}>Keep</button>
-                </>
-              ) : (
-                <button type="button" className="dk-ghost" disabled={busy} aria-label={`Forget: ${l.text}`} onClick={() => run(() => act.forget(l.id))}>Forget</button>
-              )}
+              <span className={`dk-tag ${l.who}`}>{l.tag}</span>
+              <button type="button" className="dk-ghost" disabled={busy} aria-label={`Forget: ${l.text}`} onClick={() => run(() => act.forget(l.id))}>Forget</button>
             </span>
           ))}
           {adding && act.add && (

@@ -82,7 +82,7 @@ entries and `fromOwner` are empty.
 
 **What it replaces.** `TeachForm` and the `teach` action (the Memory tab's form and the Overview
 Journal's compact copy); `RejectButton`'s "propose a lesson" path in `reject` (the owner's reason is now a
-reaction). `proposeLesson` stays for a lead's or head's send-back.
+reaction). A lead's or head's send-back makes a lesson through `sendBackLessonFor` (docs/learning.md, slice 2).
 
 **Checks.** `npm run check`, `npm run check:reactions`, `npm run build`.
 

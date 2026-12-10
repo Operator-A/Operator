@@ -4,6 +4,7 @@
 // writes one, and the draft's own text is never quoted back, only its short title and the approver's reason.
 
 import { scrubSecrets } from "@/core/mcp-rules";
+import { fromOutside } from "@/core/desk-rules";
 
 /** The triggers that are the agent doing its job; a try, chat, interview, approval or hand-back gets no evidence.
  *  ("event" is listed for a run an event starts by itself; today an event starts a chain, whose runs are "chain".) */
@@ -195,3 +196,156 @@ export const RATED_CHIP: Record<Rated["verdict"], string> = { good: "✓ Good", 
 /** One reaction row as the Rate row shows it, or null when it isn't Good or Not this. */
 export const ratedOf = (r: { verdict?: unknown; text?: unknown } | null | undefined): Rated | null =>
   r && (r.verdict === "good" || r.verdict === "not") ? { verdict: r.verdict, text: typeof r.text === "string" && r.text.trim() ? r.text : null } : null;
+
+// ---- Lessons (slice 2). At the end of a work run that finished, an agent may suggest one lesson, citing the evidence
+// it was handed (ids e1 to e8). Code refuses one whole (never cuts it) with no evidence, an id the run wasn't given, an
+// address, phone number or link, or over the caps; it is stored as data with the cited items in code's words, so a card
+// never has to trust the model's account of what happened. A lesson loads only after a person keeps it.
+
+/** Caps in code (decided 2026-12-10): 1 per run (finish takes one lesson object), 3 waiting per agent, 20 waiting per
+ *  business, 14 days undecided. */
+export const LESSON_CAPS = { perRun: 1, waitingPerAgent: 3, waitingPerBusiness: 20, days: 14, text: 200, because: 3 } as const;
+
+/** A cited item as stored on the lesson (agent_memory.evidence): code's words, the link and when. */
+export interface LessonItem { kind: EvidenceKind | "sent_back"; text: string; at: string; ref: { approval?: string; run?: string } }
+/** agent_memory.evidence: who the lesson is for (it stays findable once kept for a department or everyone), what it cites,
+ *  and where a person kept it. */
+export interface LessonEvidence { by: string; items: LessonItem[]; kept?: KeepWhere; head?: string }
+
+/** Where Keep puts a lesson: the agent (an approver), its department, everyone, or a Handbook draft (the owner). */
+export type KeepWhere = "agent" | "department" | "everyone" | "handbook";
+export const KEEP_WHERE: readonly KeepWhere[] = ["agent", "department", "everyone", "handbook"];
+export const isKeepWhere = (s: unknown): s is KeepWhere => typeof s === "string" && (KEEP_WHERE as readonly string[]).includes(s);
+/** Only the agent's own Keep is an approver's; the rest reach other agents or the Handbook, so they are the owner's. */
+export const keepNeedsOwner = (w: KeepWhere) => w !== "agent";
+
+/** finish's `lesson` field, for a work run with evidence (core/runner.ts FINISH_DESK). */
+export const LESSON_FIELD_WORDS = `Optional: one lesson for your future runs, at most ${LESSON_CAPS.text} characters, that rests on 1 to ${LESSON_CAPS.because} items of "Since your last run" (because: their ids, like e2). It waits for the owner's Keep. Leave it out when nothing there teaches you something.`;
+
+/** Words added under the evidence block of a run that may suggest a lesson. */
+export const LESSON_RULE = `In finish you may suggest one lesson (lesson: text at most ${LESSON_CAPS.text} characters, because: the ids above it rests on). Only from what is listed above; no addresses, phone numbers or links. It waits for the owner's Keep before you see it.`;
+
+/** True when the text holds an address, a phone number or a link (what scrubEvidence would replace). */
+export const holdsPointer = (s: string) => scrubEvidence(s) !== s;
+
+/**
+ * The lesson a run suggested, checked: its words tidied (never cut) and the evidence it cites as code wrote it. null when
+ * it suggested none; a problem when it is refused (the run's summary says why, so the owner sees it).
+ */
+export function cleanLesson(raw: unknown, given: readonly Evidence[]): { text: string; items: LessonItem[] } | { problem: string } | null {
+  if (raw == null) return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) return { problem: "a lesson needs text and because" };
+  const o = raw as { text?: unknown; because?: unknown };
+  const text = String(o.text ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  if (text.length > LESSON_CAPS.text) return { problem: `a lesson is at most ${LESSON_CAPS.text} characters (this was ${text.length})` };
+  if (scrubSecrets(text) !== text || holdsPointer(text)) return { problem: "a lesson can't hold an address, a phone number or a link" };
+  const ids = Array.isArray(o.because) ? [...new Set(o.because.map((x) => String(x).trim().toLowerCase()))] : [];
+  // an id is only ever e1 to e8: anything else is refused without echoing the model's words into the summary
+  if (ids.some((id) => !/^e[1-8]$/.test(id))) return { problem: "a lesson can only cite what this run was handed (ids like e2)" };
+  if (!ids.length) return { problem: "a lesson must name the evidence it rests on" };
+  if (ids.length > LESSON_CAPS.because) return { problem: `a lesson rests on at most ${LESSON_CAPS.because} items` };
+  const items: LessonItem[] = [];
+  for (const id of ids) {
+    const e = given.find((g) => g.id === id);
+    if (!e) return { problem: `a lesson can only cite what this run was handed (${id} wasn't)` };
+    items.push({ kind: e.kind, text: e.text, at: e.at, ref: e.ref });
+  }
+  return { text, items };
+}
+
+/** Whether one more lesson may wait: LESSON_CAPS per agent and per business. */
+export function lessonRoom(agentWaiting: number, businessWaiting: number): { ok: true } | { problem: string } {
+  if (agentWaiting >= LESSON_CAPS.waitingPerAgent) return { problem: `no room for a lesson: ${LESSON_CAPS.waitingPerAgent} already wait for the owner` };
+  if (businessWaiting >= LESSON_CAPS.waitingPerBusiness) return { problem: `no room for a lesson: ${LESSON_CAPS.waitingPerBusiness} already wait in this business` };
+  return { ok: true };
+}
+
+/**
+ * A lead's or head's send-back as a lesson (the same path): the head's note in its words, scrubbed and cut (a send-back's
+ * note is a model's words but it is the head's, not the agent's), and the sent-back draft as its one item. null with no note.
+ */
+export function sendBackLesson(head: string, title: string, note: string, approvalId: string, at: string): { text: string; items: LessonItem[] } | null {
+  // the same refusal as an agent's own lesson: a note holding an address, phone number, link or secret makes none
+  if (scrubSecrets(note) !== note || holdsPointer(note)) return null;
+  const why = clip(note, LESSON_CAPS.text);
+  if (!why) return null;
+  const t = clip(title, EVIDENCE_CAPS.title) || "a draft";
+  const h = clip(head, 40) || "Its lead";
+  return { text: why, items: [{ kind: "sent_back", text: `Sent back by ${h} · ${t} · “${clip(note, EVIDENCE_CAPS.reason)}”`, at, ref: { approval: approvalId } }] };
+}
+
+/** A lesson's evidence column read back, or null when it isn't one code wrote. */
+export function lessonEvidence(v: unknown): LessonEvidence | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.by !== "string" || !Array.isArray(o.items)) return null;
+  const items = o.items.filter((x): x is LessonItem => !!x && typeof x === "object" && typeof (x as LessonItem).text === "string")
+    .map((x) => ({ kind: x.kind, text: String(x.text), at: String(x.at ?? ""), ref: { ...(typeof x.ref?.approval === "string" ? { approval: x.ref.approval } : {}), ...(typeof x.ref?.run === "string" ? { run: x.ref.run } : {}) } }));
+  return { by: o.by, items, ...(isKeepWhere(o.kept) ? { kept: o.kept } : {}), ...(typeof o.head === "string" ? { head: o.head } : {}) };
+}
+
+/** A lesson row as the Desk reads it. */
+export interface LessonRow { id: string; grp: string; text: string; source: string; source_tag: string | null; state: string; created_at: string; decided_at: string | null; evidence: unknown }
+
+export interface LessonView {
+  id: string; text: string; at: string;
+  /** "Kit’s words", "From Nova’s send-back", "From outside". */
+  tag: string;
+  items: (LessonItem & { mark: "ok" | "no" | "num"; href: string | null })[];
+  /** Waiting: the day it drops off. Kept: the day and where. */
+  dropsOff: string | null;
+  kept: KeepWhere | null;
+}
+
+const MARK: Record<LessonItem["kind"], "ok" | "no" | "num"> = { approved: "ok", edited: "ok", good: "ok", turned_down: "no", expired: "no", not: "no", failed: "no", sent_back: "no", number: "num" };
+// a decided card lives in the Inbox history; a run has its own replay
+const itemHref = (r: LessonItem["ref"]) => (r.run ? `/runs/${r.run}` : r.approval ? "/inbox#history" : null);
+
+/** When a waiting lesson drops off, from when it was suggested. */
+export const lessonDropsOff = (createdAt: string) => new Date(Date.parse(createdAt) + LESSON_CAPS.days * 864e5).toISOString();
+
+/** The Desk's Lessons card: waiting ones first (newest first), then kept ones (newest decision first). */
+export function lessonsView(rows: readonly LessonRow[], agentName: string): { waiting: LessonView[]; kept: LessonView[] } {
+  const view = (r: LessonRow): LessonView | null => {
+    const ev = lessonEvidence(r.evidence);
+    const head = ev?.head;
+    const outside = fromOutside(r.source_tag);
+    const tag = head ? `From ${head}’s send-back` : outside ? "From outside" : `${agentName}’s words`;
+    const waiting = r.state === "proposed";
+    return {
+      id: r.id, text: r.text, at: waiting ? r.created_at : (r.decided_at ?? r.created_at), tag,
+      items: (ev?.items ?? []).map((i) => ({ ...i, mark: MARK[i.kind] ?? "num", href: itemHref(i.ref) })),
+      dropsOff: waiting ? lessonDropsOff(r.created_at) : null,
+      kept: waiting ? null : (ev?.kept ?? (r.grp === "lesson" ? "agent" : r.grp === "department" ? "department" : r.grp === "crew" ? "everyone" : null)),
+    };
+  };
+  const by = (a: LessonView, b: LessonView) => b.at.localeCompare(a.at);
+  const waiting = rows.filter((r) => r.grp === "lesson" && r.state === "proposed").map(view).filter((v): v is LessonView => !!v).sort(by);
+  const kept = rows.filter((r) => r.state === "kept" || (r.state === "discarded" && lessonEvidence(r.evidence)?.kept === "handbook"))
+    .map(view).filter((v): v is LessonView => !!v && !!v.kept).sort(by);
+  return { waiting, kept };
+}
+
+/** Where a kept lesson went, in the card's words. */
+export function keptWhereWords(w: KeepWhere, agentName: string, deptName: string | null): string {
+  if (w === "agent") return `${agentName} only`;
+  if (w === "department") return deptName ?? "Its department";
+  if (w === "everyone") return "Everyone";
+  return "Handbook draft";
+}
+
+/** The Keep picker's choices, as the mockup words them. */
+export function keepChoices(agentName: string, deptName: string | null): { where: KeepWhere; label: string; sub: string; owner: boolean }[] {
+  const out: { where: KeepWhere; label: string; sub: string; owner: boolean }[] = [{ where: "agent", label: `${agentName} only`, sub: `A rule ${agentName} follows from its next run`, owner: false }];
+  if (deptName) out.push({ where: "department", label: `Everyone in ${deptName}`, sub: "A line on its Handbook page · owner", owner: true });
+  out.push({ where: "everyone", label: "Everyone", sub: "A rule for every agent · owner", owner: true });
+  if (deptName) out.push({ where: "handbook", label: "Handbook draft", sub: `Add to ${deptName}’s How we work, waits for your Keep there · owner`, owner: true });
+  return out;
+}
+
+/** The Handbook draft's Rules of thumb with the lesson added on its own line; a problem when it won't fit. */
+export function thumbsWith(had: string, lesson: string, max: number): { text: string } | { problem: string } {
+  const t = had.trim() ? `${had.trim()}\n${lesson}` : lesson;
+  return t.length > max ? { problem: `Rules of thumb would be over ${max} characters. Make room on the department page first.` } : { text: t };
+}

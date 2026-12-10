@@ -11,9 +11,9 @@ import { agentNames, liveAgentIds, loadOrg } from "@/core/org";
 import { AGENT, memoryReach, ownFilter, sharedIds, sharedLabel, type Reach } from "@/core/memory-rules";
 import { notionPageId, notionPageText } from "@/integrations/notion";
 import { OUTSIDE_POINTER } from "@/core/pointer";
-import { NOTEBOOK_LINES, MAX_NOTE, cleanHowto, cleanLeftOff, howtoRoom, ownerHowto, ownerLeftOff, runTag, splitHowto } from "@/core/desk-rules";
+import { NOTEBOOK_LINES, MAX_NOTE, fromOutside, cleanHowto, cleanLeftOff, howtoRoom, ownerHowto, ownerLeftOff, runTag, splitHowto } from "@/core/desk-rules";
 import { evidenceFor } from "@/core/learning";
-import { evidenceBlock, type Evidence } from "@/core/learning-rules";
+import { LESSON_CAPS, cleanLesson, evidenceBlock, lessonEvidence, lessonRoom, sendBackLesson, type Evidence, type KeepWhere, type LessonEvidence } from "@/core/learning-rules";
 
 export type MemoryGroup = "crew" | "department" | "standing_order" | "focus" | "left_off" | "lesson" | "note" | "working" | "howto";
 export type Keep = "next_run" | "days_7" | "days_30" | "always";
@@ -36,6 +36,8 @@ export interface MemoryRow {
   tokens: number;
   created_at: string;
   updated_at: string;
+  /** A lesson's evidence in code's words (docs/learning.md, slice 2); null on every other line. */
+  evidence?: unknown;
 }
 
 export interface MemoryEvent { id: string; memory_id: string | null; agent_id: string | null; department_id: string | null; kind: string; before: string | null; after: string | null; by: string; at: string }
@@ -214,10 +216,10 @@ export async function readPages(rows: MemoryRow[], room: number): Promise<PageLo
  * The agent's kept memory plus crew memory, trimmed to the run's token budget. Reads only.
  * Throws if the tables aren't there; callers decide what a missing store means.
  */
-export async function loadMemory(agentId: string, now = Date.now(), opts: { pages?: boolean; evidence?: boolean } = {}): Promise<MemoryLoad> {
+export async function loadMemory(agentId: string, now = Date.now(), opts: { pages?: boolean; evidence?: boolean; evidenceAt?: number } = {}): Promise<MemoryLoad> {
   safeId(agentId);
   // a work run's evidence (docs/learning.md) is read beside its memory; one that can't be read is left out, never a stop
-  const evidenceP = opts.evidence ? evidenceFor(agentId, now).catch(() => [] as Evidence[]) : Promise.resolve([] as Evidence[]);
+  const evidenceP = opts.evidence ? evidenceFor(agentId, opts.evidenceAt ?? now).catch(() => [] as Evidence[]) : Promise.resolve([] as Evidence[]);
   const { reach, deptNames } = await reachOf(agentId);
   const [budget, { data, error }, others, evidence] = await Promise.all([
     policyNumber("memory_budget_tokens", DEFAULT_BUDGET),
@@ -574,45 +576,128 @@ export async function setFocus(agentId: string, text: string, headName: string, 
   return data.id as string;
 }
 
-// ---- Lessons. Proposed by code when a lead or head sends back a team draft (no model call, so $0).
-// A lesson is loaded only after an approver taps Keep. The owner's own reasons don't wait: a Reject with words is a
-// reaction (core/reactions.ts) and saves a rule straight away.
+// ---- Lessons (docs/learning.md, slice 2). An agent suggests one at the end of a work run that finished, citing the
+// evidence code handed it; a lead's or head's send-back becomes one through the same path. Both wait for a person's Keep
+// (core/lessons.ts decides where it goes) and are stored as data with the cited items in code's words. The owner's own
+// reasons don't wait: a Reject with words is a reaction (core/reactions.ts) and saves a rule straight away.
 
-/** Proposes a lesson from a send-back. Returns false when there is nothing to learn (no reason given). */
-export async function proposeLesson(agentId: string, approvalId: string, title: string, reason: string, sentBackBy?: string) {
-  safeId(agentId);
-  const why = reason.replace(/\s+/g, " ").trim();
-  if (!why) return false;
-  const head = sentBackBy ? `${sentBackBy} sent back "${title.replace(/\s+/g, " ").trim()}": ` : `The owner said no to "${title.replace(/\s+/g, " ").trim()}": `;
-  let text = `${head}${why}`;
-  if (text.length > MAX_LINE) text = why.length <= MAX_LINE ? why : `${why.slice(0, MAX_LINE - 1)}…`;
+/** Waiting lessons: this agent's and the whole business's, for LESSON_CAPS. */
+async function lessonsWaiting(agentId: string): Promise<{ agent: number; business: number }> {
+  const [a, b] = await Promise.all([
+    db().from("agent_memory").select("id", { count: "exact", head: true }).eq("grp", "lesson").eq("state", "proposed").eq("agent_id", agentId),
+    db().from("agent_memory").select("id", { count: "exact", head: true }).eq("grp", "lesson").eq("state", "proposed"),
+  ]);
+  if (a.error || b.error) throw new Error((a.error ?? b.error)!.message);
+  return { agent: a.count ?? 0, business: b.count ?? 0 };
+}
+
+async function insertLesson(agentId: string, text: string, evidence: LessonEvidence, source: "agent" | "approval", sourceTag: string, by: string): Promise<string> {
   const { data, error } = await db().from("agent_memory").insert({
-    agent_id: agentId, grp: "lesson", text, source: "approval", source_tag: `approval:${approvalId}`,
-    trust: "note", state: "proposed", keep: "always", tokens: countTokens(text),
+    agent_id: agentId, grp: "lesson", text, source, source_tag: sourceTag, trust: "data", state: "proposed", keep: "always", tokens: countTokens(text), evidence,
   }).select("id").single();
   if (error) throw new Error(error.message);
-  await logEvent({ memory_id: data.id, agent_id: agentId, kind: "proposed", before: null, after: text, by: `approval ${approvalId}` });
+  await logEvent({ memory_id: data.id, agent_id: agentId, kind: "proposed", before: null, after: text, by });
+  return data.id as string;
+}
+
+/**
+ * The lesson a work run suggested in finish, checked in code against the evidence that run was handed (cleanLesson) and
+ * the caps (lessonRoom), saved waiting for Keep. Returns a note for the run's summary; never throws for a refusal.
+ */
+export async function saveLesson(agentId: string, runId: string, raw: unknown, given: readonly Evidence[], outside = true): Promise<string> {
+  safeId(agentId);
+  const l = cleanLesson(raw, given);
+  if (!l) return "";
+  if ("problem" in l) return ` Lesson not saved: ${l.problem}.`;
+  try {
+    const w = await lessonsWaiting(agentId);
+    const room = lessonRoom(w.agent, w.business);
+    if ("problem" in room) return ` Lesson not saved: ${room.problem}.`;
+    await insertLesson(agentId, l.text, { by: agentId, items: l.items }, "agent", runTag(runId, outside), `run ${runId}`);
+  } catch (e) {
+    const m = e instanceof Error ? e.message : String(e);
+    // before migration 20270212090000_lesson_evidence.sql there is no evidence column
+    return ` Lesson not saved: ${/evidence/.test(m) ? "lessons aren't set up yet (their migration hasn't been applied)" : m.slice(0, 100)}.`;
+  }
+  return " Suggested a lesson; it waits for your Keep on its Desk.";
+}
+
+/**
+ * A lead's or head's send-back as a lesson for the agent that wrote the draft, through the same caps: the head's note,
+ * labelled with the head's name, and the sent-back draft as its evidence. Returns false when nothing was saved.
+ */
+export async function sendBackLessonFor(agentId: string, approvalId: string, title: string, note: string, headName: string): Promise<boolean> {
+  safeId(agentId);
+  const l = sendBackLesson(headName, title, note, approvalId, new Date().toISOString());
+  if (!l) return false;
+  const w = await lessonsWaiting(agentId);
+  if ("problem" in lessonRoom(w.agent, w.business)) return false;
+  await insertLesson(agentId, l.text, { by: agentId, items: l.items, head: headName.slice(0, 40) }, "approval", `approval:${approvalId}`, `approval ${approvalId}`);
   return true;
 }
 
-/** Keep a proposed lesson for its agent, or for the whole crew (it then becomes a crew line). */
-export async function keepLesson(id: string, forCrew = false) {
+/** A lesson row, for Keep and Discard. */
+export async function lessonRow(id: string) {
   const r = await getRow(id);
-  if (r.grp !== "lesson" || r.state !== "proposed") throw new Error("Only a proposed lesson can be kept.");
+  if (r.grp !== "lesson") throw new Error("That isn’t a lesson.");
+  return r;
+}
+
+/**
+ * Keeps a waiting lesson where a person picked (core/lessons.ts checked the role and the department): for the agent (it
+ * stays a lesson line it loads), for its department or everyone (the row moves there, keeping its evidence), or into a
+ * Handbook draft (the row is closed here; the draft waits for the owner's Keep on the Handbook). A kept line is the
+ * person's choice of words, so it loads as a note; it never changes a cap or what an agent may do.
+ */
+export async function keepLesson(id: string, where: KeepWhere, deptId: string | null, what?: string, row?: MemoryRow): Promise<void> {
+  const r = row ?? await lessonRow(id);
+  if (r.state !== "proposed") throw new Error("Only a waiting lesson can be kept.");
+  const ev = lessonEvidence(r.evidence) ?? { by: r.agent_id ?? "", items: [] };
   const now = new Date().toISOString();
-  const patch = forCrew ? { state: "kept", grp: "crew", agent_id: null, decided_at: now, updated_at: now } : { state: "kept", decided_at: now, updated_at: now };
-  const { error } = await db().from("agent_memory").update(patch).eq("id", id).eq("state", "proposed");
+  const evidence = { ...ev, kept: where };
+  // words from a run that read outside text, or a lead's note on a team draft (which it read as untrusted), stay data
+  // when kept (docs/desk.md: lines from the web or email stay marked as data); the rest are the person's chosen words
+  const trust = fromOutside(r.source_tag) || r.source === "approval" ? "data" : "note";
+  const patch = where === "agent" ? { state: "kept", trust, evidence }
+    : where === "department" ? { state: "kept", trust, grp: "department", agent_id: null, department_id: deptId, evidence }
+    : where === "everyone" ? { state: "kept", trust, grp: "crew", agent_id: null, evidence }
+    : { state: "discarded", evidence };
+  if (where === "department" && !deptId) throw new Error("That agent isn't in a department.");
+  const { data, error } = await db().from("agent_memory").update({ ...patch, decided_at: now, updated_at: now }).eq("id", id).eq("state", "proposed").select("id");
   if (error) throw new Error(error.message);
-  await logEvent({ memory_id: id, agent_id: forCrew ? null : r.agent_id, kind: "kept", before: null, after: r.text, by: `${actor()}${forCrew ? ", for the crew" : ""}` });
+  if (!data?.length) throw new Error("Someone decided that lesson already.");
+  const to = where === "agent" ? "" : where === "handbook" ? `, into ${what ?? "a Handbook draft"}` : where === "department" ? ", for its department" : ", for everyone";
+  await logEvent({ memory_id: id, agent_id: where === "agent" ? r.agent_id : null, ...(where === "department" ? { department_id: deptId } : {}), kind: "kept", before: null, after: r.text, by: `${actor()}${to}` });
+}
+
+/** Puts a lesson claimed for a Handbook draft back to waiting when the draft couldn't be saved. */
+export async function reopenLesson(id: string, evidence: unknown): Promise<void> {
+  await db().from("agent_memory").update({ state: "proposed", decided_at: null, updated_at: new Date().toISOString(), evidence }).eq("id", id).eq("state", "discarded");
 }
 
 export async function discardLesson(id: string) {
-  const r = await getRow(id);
-  if (r.state !== "proposed") throw new Error("Only a proposed lesson can be discarded.");
+  const r = await lessonRow(id);
+  if (r.state !== "proposed") throw new Error("Only a waiting lesson can be discarded.");
   const now = new Date().toISOString();
-  const { error } = await db().from("agent_memory").update({ state: "discarded", decided_at: now, updated_at: now }).eq("id", id).eq("state", "proposed");
+  const { data, error } = await db().from("agent_memory").update({ state: "discarded", decided_at: now, updated_at: now }).eq("id", id).eq("state", "proposed").select("id");
   if (error) throw new Error(error.message);
+  if (!data?.length) throw new Error("Someone decided that lesson already.");
   await logEvent({ memory_id: id, agent_id: r.agent_id, kind: "discarded", before: r.text, after: null, by: actor() });
+}
+
+/** Lessons nobody decided in LESSON_CAPS.days drop off (the scheduler, every round). Returns how many; 0 before the migration. */
+export async function expireLessons(now = Date.now()): Promise<number> {
+  const before = new Date(now - LESSON_CAPS.days * 864e5).toISOString();
+  const { data: due, error } = await db().from("agent_memory").select("id").eq("grp", "lesson").eq("state", "proposed").lte("created_at", before).order("created_at").limit(200);
+  if (error) { console.error("[lessons] expire", error.message); return 0; }
+  if (!due?.length) return 0;
+  // only while still waiting: a Keep that just landed wins
+  const { data, error: e2 } = await db().from("agent_memory").update({ state: "expired", updated_at: new Date(now).toISOString() })
+    .in("id", due.map((r) => r.id)).eq("state", "proposed").select("id, agent_id, text");
+  if (e2) { console.error("[lessons] expire", e2.message); return 0; }
+  const by = `nobody decided it in ${LESSON_CAPS.days} days`;
+  if (data?.length) await db().from("memory_events").insert(data.map((r) => ({ memory_id: r.id, agent_id: r.agent_id, kind: "expired", before: r.text, after: null, by })));
+  return data?.length ?? 0;
 }
 
 /** Proposed lessons waiting on the owner, per agent. Empty when the table isn't there. */

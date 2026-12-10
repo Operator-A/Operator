@@ -44,7 +44,7 @@ export function needs(f: Floor, now = Date.now(), seen: Seen = {}): Need[] {
   }
   for (const [agentId, n] of Object.entries(f.lessonsWaiting)) {
     const a = f.byId[agentId];
-    if (a && n) out.push({ pri: "Low", title: `Review ${n} lesson${n === 1 ? "" : "s"} for ${a.name}`, sub: "Proposed from your rejections. Keep, edit or discard each one.", href: `/agents/${agentId}?tab=memory`, agentId, source: { from: "lesson" } });
+    if (a && n) out.push({ pri: "Low", title: `Review ${n} lesson${n === 1 ? "" : "s"} for ${a.name}`, sub: "Suggested from what happened to its work. Keep or discard each one on its Desk.", href: `/agents/${agentId}?tab=desk#lessons`, agentId, source: { from: "lesson" } });
   }
   if (f.photosWaiting) out.push({ pri: "Medium", title: `${f.photosWaiting} charge${f.photosWaiting === 1 ? "" : "s"} need a receipt photo`, sub: "The bookkeeper couldn’t find a receipt for these. The list is in its latest run and the latest Books page in Notion.", href: "/agents/bookkeeper", agentId: "bookkeeper", source: { from: "photos" } });
   for (const c of CONNECTIONS) {

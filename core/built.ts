@@ -25,6 +25,7 @@ import { chainPayload, type ChainCtx } from "@/core/job-rules";
 import { beginLong, runLengthOf, saveHop, stopAsked, type Hop } from "@/core/long-run";
 import { limitsOf, mayRunLong, runLimits, type Limits } from "@/core/long-run-rules";
 import { db } from "@/core/db";
+import { LESSON_RULE } from "@/core/learning-rules";
 import type { LongOpts } from "@/core/runner";
 
 /** The active spec and approved playbook, or why the agent can't run on the runner. */
@@ -132,7 +133,8 @@ export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?:
   ]);
   const spec = opts.memory ? { ...r.spec, tools: [...new Set([...r.spec.tools, ...DESK_TOOL_IDS, ...(asking ? Object.keys(asking.tools) : [])])] } : r.spec;
   const desk = !!opts.memory;
-  const memoryBlock = [opts.memory?.block ?? "", asking?.rules ?? ""].filter(Boolean).join("\n\n");
+  // a run handed evidence may suggest one lesson from it (docs/learning.md, slice 2)
+  const memoryBlock = [opts.memory?.block ?? "", asking?.rules ?? "", opts.memory?.evidence.length ? LESSON_RULE : ""].filter(Boolean).join("\n\n");
   const res = await runExplore(spec, { agentId, runId: opts.runId, memoryBlock, playbook: { version: r.playbook.version, steps: r.playbook.steps }, deliver: true, handoff: h, worked, desk, long, ...(asking ? { tools: { ...TOOLS, ...asking.tools } } : {}) });
   // saved its place: the next hop picks up through withRun, and only the last one updates the playbook and the desk
   if (res.hopped) return { status: "ok", summary: res.summary, tokensIn: res.tokensIn, tokensOut: res.tokensOut, costUsd: res.costUsd, outside: res.outside, hopped: true };
@@ -147,6 +149,7 @@ export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?:
     ...(res.finished && res.notes ? { remember: res.notes } : {}),
     ...(res.finished && res.leftOff !== undefined ? { leftOff: res.leftOff } : {}),
     ...(res.finished && res.howto !== undefined ? { howto: res.howto } : {}),
+    ...(res.finished && res.lesson !== undefined ? { lesson: res.lesson } : {}),
     outside: res.outside,
   };
 }

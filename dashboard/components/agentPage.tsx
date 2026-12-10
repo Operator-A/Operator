@@ -14,6 +14,7 @@ import type { HeadState, UpTo } from "@/dashboard/handoff-rules";
 import { t12 } from "@/dashboard/format";
 import { switchKind, switchWords, type RunsOnChoice } from "@/dashboard/runs-on-rules";
 import { Desk } from "@/dashboard/components/desk";
+import type { Evidence, KeepWhere } from "@/core/learning-rules";
 import { LongRunCard, RunLengthEditor } from "./longRun";
 import { MAX_SUMMARY, TRUST_WORDS, draftWords, howSummary, playbookWords, readSummary, tabSearch, versionLine, waitingWords, type AgentPart, type AgentTab, type GlanceFact } from "@/dashboard/agent-page-rules";
 import { RoutineFields, RunsOnPicker } from "./runsOn";
@@ -37,8 +38,13 @@ export interface AgentActions {
   tryIt: () => Promise<Result & { runId?: string }>;
   goLive: (version: number, keep: null, confirmed: boolean) => Promise<Result>;
   forget: (memoryId: string) => Promise<Result>;
-  keep: (memoryId: string, forCrew: boolean) => Promise<Result>;
-  discard: (memoryId: string) => Promise<Result>;
+  /** Lessons (docs/learning.md, slice 2): Keep where picked and Discard; null when the member isn't an approver. */
+  keep: ((memoryId: string, where: KeepWhere) => Promise<Result>) | null;
+  discard: ((memoryId: string) => Promise<Result>) | null;
+  /** The member is the owner (Keep for a department, everyone or the Handbook). */
+  owner: boolean;
+  /** "Since its last run" on the Desk, read when the Desk opens. */
+  since: () => Promise<Evidence[]>;
   /** The Desk (agent desk slice 1): the owner's own notebook line and words for where it left off. Null when not the owner. */
   deskAdd: ((text: string) => Promise<Result>) | null;
   deskLeftOff: ((text: string) => Promise<Result>) | null;
@@ -485,7 +491,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
 
       {tab === "desk" && (
         <Desk agentId={d.id} desk={d.desk} name={d.name} deptName={d.deptName} rated={d.rated} tz={tz} now={now} busy={busy} run={go}
-          act={{ forget: act.forget, keep: act.keep, discard: act.discard, add: act.deskAdd, leftOff: act.deskLeftOff, fileStart: act.deskFileStart, fileDone: act.deskFileDone, fileRemove: act.deskFileRemove, howtoAdd: act.howtoAdd, howtoDecide: act.howtoDecide, howtoForget: act.howtoForget, rate: act.rate ? (runId: string) => rateOf(runId)! : null }} />
+          act={{ forget: act.forget, keep: act.keep, discard: act.discard, owner: act.owner, since: act.since, add: act.deskAdd, leftOff: act.deskLeftOff, fileStart: act.deskFileStart, fileDone: act.deskFileDone, fileRemove: act.deskFileRemove, howtoAdd: act.howtoAdd, howtoDecide: act.howtoDecide, howtoForget: act.howtoForget, rate: act.rate ? (runId: string) => rateOf(runId)! : null }} />
       )}
 
       {tab === "score" && (

@@ -55,10 +55,11 @@ export type Who = "you" | "agent" | "outside";
 
 export interface DeskRow { id: string; grp: string; text: string; source: string; source_tag: string | null; trust: string; state: string; created_at: string }
 
-export interface NoteLine { id: string; text: string; who: Who; tag: string; proposed: boolean; lesson: boolean }
+export interface NoteLine { id: string; text: string; who: Who; tag: string }
 
-/** The groups the notebook shows, oldest group first: its owner's orders and notes, lessons, then what it wrote itself. */
-const NOTEBOOK_GROUPS = ["standing_order", "note", "lesson", "working"] as const;
+/** The groups the notebook shows, oldest group first: its owner's orders and notes, then what it wrote itself. Lessons have
+ *  their own card (docs/learning.md, slice 2). */
+const NOTEBOOK_GROUPS = ["standing_order", "note", "working"] as const;
 
 /** A line's label: You for the owner's words (and lessons the owner kept), the agent's name, or From outside. */
 export function whoWrote(r: Pick<DeskRow, "source" | "source_tag" | "grp">): Who {
@@ -68,17 +69,12 @@ export function whoWrote(r: Pick<DeskRow, "source" | "source_tag" | "grp">): Who
 
 export const WHO_WORDS = (who: Who, agentName: string) => (who === "you" ? "You" : who === "agent" ? agentName : "From outside");
 
-/**
- * The notebook as the Desk tab shows it: proposed lessons first (they wait for Keep), then kept lines in group order,
- * newest first inside each group. Only kept and proposed rows of the notebook's groups; anything else is left out.
- */
+/** The notebook as the Desk tab shows it: kept lines in group order, newest first inside each group. */
 export function notebook(rows: readonly DeskRow[], agentName: string): NoteLine[] {
-  const ok = rows.filter((r) => (NOTEBOOK_GROUPS as readonly string[]).includes(r.grp) && (r.state === "kept" || (r.state === "proposed" && r.grp === "lesson")));
+  const ok = rows.filter((r) => (NOTEBOOK_GROUPS as readonly string[]).includes(r.grp) && r.state === "kept");
   const newest = (a: DeskRow, b: DeskRow) => b.created_at.localeCompare(a.created_at);
-  const line = (r: DeskRow): NoteLine => { const who = whoWrote(r); return { id: r.id, text: r.text, who, tag: r.grp === "lesson" && r.state === "proposed" ? "Suggested" : WHO_WORDS(who, agentName), proposed: r.state === "proposed", lesson: r.grp === "lesson" }; };
-  const proposed = ok.filter((r) => r.state === "proposed").sort(newest).map(line);
-  const kept = NOTEBOOK_GROUPS.flatMap((g) => ok.filter((r) => r.grp === g && r.state === "kept").sort(newest)).map(line);
-  return [...proposed, ...kept];
+  const line = (r: DeskRow): NoteLine => { const who = whoWrote(r); return { id: r.id, text: r.text, who, tag: WHO_WORDS(who, agentName) }; };
+  return NOTEBOOK_GROUPS.flatMap((g) => ok.filter((r) => r.grp === g).sort(newest)).map(line);
 }
 
 /** How many notebook lines the agent wrote itself, against its cap. */

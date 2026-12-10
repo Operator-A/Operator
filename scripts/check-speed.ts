@@ -17,6 +17,7 @@ import { liveKey, runOfPath, shouldRefresh } from "../dashboard/live-rules";
 // actions that change nothing the page shows: they answer with text only
 const READ_ONLY = new Set([
   "dashboard/actions.ts:runGlance",
+  "dashboard/actions.ts:deskSince",
   "dashboard/actions.ts:dryRun", "dashboard/actions.ts:previewChain",
   // what retiring would do, read for the confirm (hire, train and retire slice 2): changes nothing
   "dashboard/actions.ts:retirePreview",
@@ -276,10 +277,12 @@ if (/from "node:crypto"|from "crypto"/.test(read("core/mcp-rules.ts"))) problems
 
 // 16. The learning loop (docs/learning.md, slice 1): a work run's evidence is read beside loadMemory in one round, never on a
 //     page load; a report's run chip reads its run only when tapped; the Rate row keeps its own busy state (no refresh).
-for (const f of ["app", "dashboard"].filter(existsSync).flatMap(walk).filter((x) => /\.(ts|tsx)$/.test(x))) {
+// the one exception is dashboard/actions.ts deskSince, a read-only action the Desk calls once it opens (slice 2)
+for (const f of [...["app", "dashboard"].filter(existsSync).flatMap(walk).filter((x) => /\.(ts|tsx)$/.test(x)), "core/desk.ts"].filter((x) => x !== "dashboard/actions.ts")) {
   if (/from "@\/core\/learning"/.test(readFileSync(f, "utf8"))) problems.push(`${f}: the evidence read (core/learning.ts) runs with a work run, never on a page load (rule 16).`);
 }
 {
+  if (!/export async function deskSince[\s\S]{0,400}evidenceFor\(agentId\)/.test(read("dashboard/actions.ts"))) problems.push("dashboard/actions.ts: only deskSince reads evidence, on the Desk's open (rule 16).");
   const rr = read("dashboard/components/rateRow.tsx");
   if (/router\.refresh\(/.test(rr)) problems.push("dashboard/components/rateRow.tsx: a rating revalidates on the server; no router.refresh() (rule 16).");
   if (!/useTransition\(\)/.test(rr) || !/setNow\(said\)/.test(rr)) problems.push("dashboard/components/rateRow.tsx: a rating should show at once and save in a transition (rule 16).");
