@@ -5,6 +5,8 @@
 
 import { scrubSecrets } from "@/core/mcp-rules";
 import { fromOutside } from "@/core/desk-rules";
+import { wallToMs, zoneOk, zoneParts } from "@/core/calendar-rules";
+import { shortDay } from "@/core/plan-rules";
 
 /** The triggers that are the agent doing its job; a try, chat, interview, approval or hand-back gets no evidence.
  *  ("event" is listed for a run an event starts by itself; today an event starts a chain, whose runs are "chain".) */
@@ -45,6 +47,24 @@ export const FIRST_LOOK_DAYS = 7;
 export const MAX_LOOK_DAYS = 14;
 
 export type EvidenceKind = "approved" | "edited" | "turned_down" | "expired" | "good" | "not" | "number" | "failed";
+
+const EVIDENCE_KINDS: readonly EvidenceKind[] = ["approved", "edited", "turned_down", "expired", "good", "not", "number", "failed"];
+const REF_ID = /^[0-9a-f-]{36}$/i;
+/**
+ * The evidence a routine's fire carried, read back from its run (docs/learning.md, slice 3): finish_run checks a lesson
+ * against exactly the lines the session was handed, never a fresh read whose ids may have moved. Anything out of shape
+ * is dropped.
+ */
+export function readEvidence(v: unknown): Evidence[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, EVIDENCE_CAPS.items).flatMap((x): Evidence[] => {
+    if (!x || typeof x !== "object") return [];
+    const o = x as Record<string, unknown>, ref = (o.ref && typeof o.ref === "object" ? o.ref : {}) as Record<string, unknown>;
+    if (typeof o.id !== "string" || !/^e[1-8]$/.test(o.id) || !EVIDENCE_KINDS.includes(o.kind as EvidenceKind) || typeof o.text !== "string" || typeof o.at !== "string") return [];
+    return [{ id: o.id, kind: o.kind as EvidenceKind, text: o.text.slice(0, EVIDENCE_CAPS.chars), at: o.at,
+      ref: { ...(typeof ref.approval === "string" && REF_ID.test(ref.approval) ? { approval: ref.approval } : {}), ...(typeof ref.run === "string" && REF_ID.test(ref.run) ? { run: ref.run } : {}) } }];
+  });
+}
 
 export interface EvidenceIn {
   now: number;
@@ -348,4 +368,141 @@ export function keepChoices(agentName: string, deptName: string | null): { where
 export function thumbsWith(had: string, lesson: string, max: number): { text: string } | { problem: string } {
   const t = had.trim() ? `${had.trim()}\n${lesson}` : lesson;
   return t.length > max ? { problem: `Rules of thumb would be over ${max} characters. Make room on the department page first.` } : { text: t };
+}
+
+// ---- Slice 3 (docs/learning.md): Monday's card "What your team learned" and Did it help. Pure, like the rest of this file.
+
+/** Where the card lives: the Inbox's Learned chip. */
+export const LEARNED_HREF = "/inbox?show=learned";
+/** The card comes out each Monday at this hour in the business's time zone (decided 2026-12-10, with the other morning work). */
+export const CARD_HOUR = 8;
+
+const ymdOf = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+
+/** This week's card: when it came out (the latest Monday 8 AM, business time, at or before now) and its Monday's date. */
+export function cardWeek(now: number, tz: string): { start: number; monday: string } {
+  const zone = zoneOk(tz) ? tz : "UTC";
+  const p = zoneParts(zone, now);
+  let back = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(p.wd);
+  if (back < 0) back = 0;
+  if (back === 0 && p.h < CARD_HOUR) back = 7;
+  const day = new Date(Date.UTC(p.y, p.mo - 1, p.d) - back * 864e5);
+  const [y, m, d] = [day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate()];
+  // wallToMs keeps the offset's minutes, so half-hour zones (+5:30, -3:30) get the card at 8:00 too
+  return { start: wallToMs(zone, y, m, d, CARD_HOUR), monday: ymdOf(y, m, d) };
+}
+
+/** The week the card looks back on: from the Monday 8 AM before (business time, so a clock change keeps it a calendar week) to when it came out. */
+export function cardSpan(start: number, tz = "UTC"): { from: number; to: number } {
+  const zone = zoneOk(tz) ? tz : "UTC";
+  const p = zoneParts(zone, start - 7 * 864e5 + 12 * 36e5);
+  return { from: wallToMs(zone, p.y, p.mo, p.d, CARD_HOUR), to: start };
+}
+
+
+/**
+ * Which waiting lessons are on this week's card: the ones suggested before it came out. One suggested since shows on its
+ * agent's Desk at once and joins next Monday's card. No card while none is on it.
+ */
+export function learnedCard(waiting: readonly { agentId: string; at: string }[], now: number, tz: string): { id: string; start: number; week: string; onCard: { agentId: string; at: string }[]; later: number } | null {
+  const w = cardWeek(now, tz);
+  const onCard = waiting.filter((l) => Date.parse(l.at) < w.start);
+  if (!onCard.length) return null;
+  const weekOf = new Date(Date.parse(`${w.monday}T12:00:00Z`) - 7 * 864e5).toISOString().slice(0, 10);
+  return { id: `ln_${w.monday}`, start: w.start, week: `Week of ${shortDay(weekOf)}`, onCard, later: waiting.length - onCard.length };
+}
+
+/** The card's one line under its title, counted in code: "Week of Nov 30 · 41 runs · 6 rated · 9 drafts decided" (ratings are one per run, shared by the business's people, so not "by you"). */
+export function weekLine(week: string, n: { runs: number | null; rated: number | null; decided: number | null }): string {
+  const bits = [week];
+  if (n.runs != null) bits.push(`${n.runs} run${n.runs === 1 ? "" : "s"}`);
+  if (n.rated != null) bits.push(`${n.rated} rated`);
+  if (n.decided != null) bits.push(`${n.decided} draft${n.decided === 1 ? "" : "s"} decided`);
+  return bits.join(" · ");
+}
+
+/** The Inbox row's title and line, and Today's row: "4 lessons to look at", "Kit, Bram, Wren, Ivy · in Monday’s card". */
+export function lessonsToLook(n: number): string {
+  return `${n} lesson${n === 1 ? "" : "s"} to look at`;
+}
+export function whoLine(names: readonly string[]): string {
+  const uniq = [...new Set(names)];
+  const shown = uniq.slice(0, 4).join(", ");
+  return `${uniq.length > 4 ? `${shown} and ${uniq.length - 4} more` : shown} · in Monday’s card`;
+}
+
+/** Did it help: 14 days before Keep against 14 after, minimum counts on each side, for lessons kept in the last 8 weeks. */
+export const EFFECT = { days: 14, lookbackDays: 56, drafts: 4, rated: 3, readings: 2, max: 20, onCard: 3 } as const;
+
+export type EffectTone = "good" | "bad" | "flat" | "early";
+export interface EffectView {
+  /** "Drafts approved 3 of 6 →", "Days of cover 9 →", "Rated runs 2 so far", "Kept today". */
+  measure: string;
+  /** "7 of 8", "16 · green", "4 of 7 · worse since", "Too early to tell". */
+  change: string;
+  tone: EffectTone;
+  /** Every measure with enough on both sides got worse: Forget is offered beside it (OPERATOR never forgets one itself). */
+  worse: boolean;
+}
+
+/** What the Desk reads once it opens: "Since its last run" and Did it help for recently kept lessons, by lesson id. */
+export interface DeskSince { since: Evidence[]; effects: Record<string, EffectView> }
+
+export interface EffectIn {
+  keptAt: number;
+  now: number;
+  tz: string;
+  /** The suggesting agent's decided drafts (approved, edited, rejected), by when they were decided. */
+  drafts: readonly { status: string; at: string }[];
+  /** Its runs' own ratings (Good / Not this), by when they were given. */
+  ratings: readonly { verdict: string; at: string }[];
+  /** Its number's readings, already in code's words: each reading's value and light, how to say a value, which way is better. */
+  number: { label: string; better: "up" | "down"; word: (v: number) => string; points: readonly { t: number; v: number; light: string | null }[] } | null;
+}
+
+type Side = { a: number; b: number };
+const sides = <T,>(xs: readonly T[], at: (x: T) => number, keptAt: number, end: number) => {
+  const from = keptAt - EFFECT.days * 864e5;
+  return { before: xs.filter((x) => { const t = at(x); return t >= from && t < keptAt; }), after: xs.filter((x) => { const t = at(x); return t >= keptAt && t <= end; }) };
+};
+const share = (s: Side) => (s.b ? s.a / s.b : 0);
+const dirOf = (before: number, after: number, better: "up" | "down") => (after === before ? 0 : (after > before) === (better === "up") ? 1 : -1);
+
+/** Before → after for one kept lesson, worked out here from rows; "Too early to tell" below the minimums. */
+export function lessonEffect(i: EffectIn): EffectView {
+  const end = Math.min(i.now, i.keptAt + EFFECT.days * 864e5);
+  const found: { measure: string; change: string; dir: number }[] = [];
+  const decided = i.drafts.filter((d) => d.status === "approved" || d.status === "edited" || d.status === "rejected");
+  const dr = sides(decided, (d) => Date.parse(d.at), i.keptAt, end);
+  if (dr.before.length >= EFFECT.drafts && dr.after.length >= EFFECT.drafts) {
+    const b = { a: dr.before.filter((d) => d.status === "approved").length, b: dr.before.length }, a = { a: dr.after.filter((d) => d.status === "approved").length, b: dr.after.length };
+    found.push({ measure: `Drafts approved ${b.a} of ${b.b} →`, change: `${a.a} of ${a.b}`, dir: dirOf(share(b), share(a), "up") });
+  }
+  const rated = i.ratings.filter((r) => r.verdict === "good" || r.verdict === "not");
+  const rt = sides(rated, (r) => Date.parse(r.at), i.keptAt, end);
+  if (rt.before.length >= EFFECT.rated && rt.after.length >= EFFECT.rated) {
+    const b = { a: rt.before.filter((r) => r.verdict === "good").length, b: rt.before.length }, a = { a: rt.after.filter((r) => r.verdict === "good").length, b: rt.after.length };
+    found.push({ measure: `Good ${b.a} of ${b.b} →`, change: `${a.a} of ${a.b}`, dir: dirOf(share(b), share(a), "up") });
+  }
+  if (i.number) {
+    const pts = [...i.number.points].filter((p) => Number.isFinite(p.t) && Number.isFinite(p.v)).sort((x, y) => x.t - y.t);
+    const nb = sides(pts, (p) => p.t, i.keptAt, end);
+    if (nb.before.length >= EFFECT.readings && nb.after.length >= EFFECT.readings) {
+      const b = nb.before[nb.before.length - 1], a = nb.after[nb.after.length - 1];
+      found.push({ measure: `${i.number.label} ${i.number.word(b.v)} →`, change: `${i.number.word(a.v)}${a.light ? ` · ${a.light}` : ""}`, dir: dirOf(b.v, a.v, i.number.better) });
+    }
+  }
+  if (!found.length) {
+    const zone = zoneOk(i.tz) ? i.tz : "UTC";
+    const sameDay = zoneParts(zone, i.keptAt), today = zoneParts(zone, i.now);
+    const measure = sameDay.y === today.y && sameDay.mo === today.mo && sameDay.d === today.d ? "Kept today"
+      : rt.after.length ? `Rated runs ${rt.after.length} so far` : dr.after.length ? `Drafts decided ${dr.after.length} so far` : "Nothing to compare yet";
+    return { measure, change: "Too early to tell", tone: "early", worse: false };
+  }
+  const worse = found.every((f) => f.dir < 0);
+  const first = found[0];
+  if (worse) return { measure: first.measure, change: `${first.change} · worse since`, tone: "bad", worse: true };
+  // mixed: the first measure shown sets the colour (a worse one reads red even if another got better), and Forget is
+  // offered only when every measure is worse
+  return { measure: first.measure, change: first.change, tone: first.dir > 0 ? "good" : first.dir < 0 ? "bad" : "flat", worse: false };
 }

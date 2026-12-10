@@ -1,5 +1,5 @@
 // Things on the floor worth the owner's look, worked out from real runs and settings: failed and stuck runs, budgets,
-// jobs, lessons, receipt photos, chain drafts, tools to connect. Since inbox slice 1 (docs/inbox.md) these are the
+// jobs, receipt photos, chain drafts, tools to connect. Since inbox slice 1 (docs/inbox.md) these are the
 // Inbox's FYI cards; approvals, proposals, plans and chain OKs are read by the Inbox itself (dashboard/inbox.ts).
 import { liveFor } from "@/core/long-run-rules";
 import { CONNECTIONS, connHref, usersOfCheck } from "./connections";
@@ -10,7 +10,7 @@ import { stateOf } from "./status";
 export type Priority = "High" | "Medium" | "Low";
 const s = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Where a line comes from. */
-export type Source = { from: "run_failed" | "run_stuck" | "budget" | "database" | "connection" | "lesson" | "photos" | "job" | "chain_draft" };
+export type Source = { from: "run_failed" | "run_stuck" | "budget" | "database" | "connection" | "photos" | "job" | "chain_draft" };
 /** `run` marks an alert about one run. Those clear once the owner opens the agent or the run; the rest stay until fixed. */
 export interface Need { pri: Priority; title: string; sub: string; href: string; agentId?: string; run?: boolean; source: Source; job?: { planId: string; n: number; words: string } }
 
@@ -41,10 +41,6 @@ export function needs(f: Floor, now = Date.now(), seen: Seen = {}): Need[] {
   for (const j of f.jobsForYou) {
     const head = j.head ? f.byId[j.head]?.name ?? j.head : "A head";
     out.push({ pri: "Low", title: j.title, sub: `A job for you in ${head}’s plan this week.`, href: j.href, ...(j.head ? { agentId: j.head } : {}), source: { from: "job" }, job: { planId: j.planId, n: j.n, words: j.words } });
-  }
-  for (const [agentId, n] of Object.entries(f.lessonsWaiting)) {
-    const a = f.byId[agentId];
-    if (a && n) out.push({ pri: "Low", title: `Review ${n} lesson${n === 1 ? "" : "s"} for ${a.name}`, sub: "Suggested from what happened to its work. Keep or discard each one on its Desk.", href: `/agents/${agentId}?tab=desk#lessons`, agentId, source: { from: "lesson" } });
   }
   if (f.photosWaiting) out.push({ pri: "Medium", title: `${f.photosWaiting} charge${f.photosWaiting === 1 ? "" : "s"} need a receipt photo`, sub: "The bookkeeper couldn’t find a receipt for these. The list is in its latest run and the latest Books page in Notion.", href: "/agents/bookkeeper", agentId: "bookkeeper", source: { from: "photos" } });
   for (const c of CONNECTIONS) {

@@ -58,6 +58,9 @@ function parts(tz: string, ms: number) {
   return { y: +o.year, mo: +o.month, d: +o.day, h: +o.hour, mi: +o.minute, s: +o.second, wd: o.weekday };
 }
 
+/** Year, month, day, hour, minute, second and short weekday of an instant in a zone (the zone must be zoneOk). */
+export const zoneParts = (tz: string, ms: number) => parts(tz, ms);
+
 /** The zone's offset from UTC at an instant, in minutes (Chicago in winter: -360). */
 export function offsetMin(tz: string, ms: number): number {
   const p = parts(tz, ms);

@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import type { DeskView } from "@/core/desk";
 import type { Rated } from "@/core/learning-rules";
-import type { Evidence, KeepWhere } from "@/core/learning-rules";
+import type { DeskSince, KeepWhere } from "@/core/learning-rules";
 import { RateRow, type RateSave } from "./rateRow";
 import { Lessons } from "./lessons";
 import { MAX_LEFT_OFF, MAX_HOWTO, MAX_HOWTO_TITLE, DESK_CAPS, FILE_KINDS, extOf, sizeWords, usedWords, type DeskFile } from "@/core/desk-rules";
@@ -23,7 +23,7 @@ export interface DeskActions {
   /** The member is the owner: Keep for a department, everyone or the Handbook is theirs. */
   owner: boolean;
   /** What its next work run is handed, read when the Desk opens (docs/learning.md). */
-  since: () => Promise<Evidence[]>;
+  since: () => Promise<DeskSince>;
   /** The owner's own line and words for where it left off; null when the member isn't the owner. */
   add: ((text: string) => Promise<Result>) | null;
   leftOff: ((text: string) => Promise<Result>) | null;

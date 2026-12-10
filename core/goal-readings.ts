@@ -44,9 +44,11 @@ export async function saveGoalReadings(now = Date.now()): Promise<{ ok: boolean;
 }
 
 /** The saved readings of these goals from `fromDay` on, oldest first, by goal, each with the goal's status that day. */
-export async function readingsFor(goalIds: readonly string[], fromDay: string): Promise<Record<string, { day: string; value: number; status: string }[]>> {
+export async function readingsFor(goalIds: readonly string[], fromDay: string, opts: { toDay?: string; perGoal?: number } = {}): Promise<Record<string, { day: string; value: number; status: string }[]>> {
   if (!goalIds.length) return {};
-  const { data, error } = await db().from("goal_readings").select("goal_id, day, value, status").in("goal_id", [...goalIds]).gte("day", fromDay).order("day").limit(goalIds.length * 40);
+  let q = db().from("goal_readings").select("goal_id, day, value, status").in("goal_id", [...goalIds]).gte("day", fromDay);
+  if (opts.toDay) q = q.lte("day", opts.toDay);
+  const { data, error } = await q.order("day").limit(goalIds.length * (opts.perGoal ?? 40));
   if (error) return {};
   const out: Record<string, { day: string; value: number; status: string }[]> = {};
   for (const r of data ?? []) (out[r.goal_id as string] ??= []).push({ day: String(r.day), value: Number(r.value), status: String(r.status) });

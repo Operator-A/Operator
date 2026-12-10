@@ -700,13 +700,12 @@ export async function expireLessons(now = Date.now()): Promise<number> {
   return data?.length ?? 0;
 }
 
-/** Proposed lessons waiting on the owner, per agent. Empty when the table isn't there. */
-export async function proposedLessons(): Promise<Record<string, number>> {
-  const { data, error } = await db().from("agent_memory").select("agent_id").eq("state", "proposed").eq("grp", "lesson").limit(500);
-  if (error) return {};
-  const out: Record<string, number> = {};
-  for (const r of data ?? []) if (r.agent_id) out[r.agent_id] = (out[r.agent_id] ?? 0) + 1;
-  return out;
+/** Lessons waiting for a person's Keep, with whose they are and when each was suggested (oldest first), for the Monday
+ *  card and Today's row (docs/learning.md, slice 3). At most the business cap; empty when the table can't be read. */
+export async function proposedLessons(): Promise<{ agentId: string; at: string }[]> {
+  const { data, error } = await db().from("agent_memory").select("agent_id, created_at").eq("state", "proposed").eq("grp", "lesson").order("created_at").limit(LESSON_CAPS.waitingPerBusiness * 2);
+  if (error) return [];
+  return ((data ?? []) as { agent_id: string | null; created_at: string }[]).flatMap((r) => (r.agent_id ? [{ agentId: r.agent_id, at: r.created_at }] : []));
 }
 
 /**

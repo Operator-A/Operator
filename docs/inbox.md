@@ -73,6 +73,12 @@ not applied yet, which keep their own Cancel or Retry: only alerts (`canMarkDone
 what was marked done in the last 30 days, with Undo. Until the `inbox_done` migration is applied, every FYI shows and Done
 says it can't be saved yet. Tested by `npm run check:inbox`.
 
+## What your team learned (decided 2026-12-10)
+
+Each Monday from 8 AM in the business's time zone, one FYI lists the lessons agents suggested that still wait
+(`docs/learning.md`, slice 3). It is never in the red count and never marked Done. Its chip, Learned, shows the card full
+width at `/inbox?show=learned`, with Keep and Discard for each lesson and Did it help for lessons kept in the last 8 weeks.
+
 ## Expiry
 
 An approval card expires `approval_expiry_hours` (start 72) after it was made (`expireStale`); a plan after a day;

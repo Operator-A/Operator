@@ -23,7 +23,7 @@ export function InboxStrip({ rows, now, approver }: { rows: InboxRow[]; now: num
                 <b>{r.members ? `${c.title} · Approve all like this` : c.title}</b>
                 <span className="ibx-when">{whenLine(c, now, !!r.members)}</span>
                 <span className="ibs-btns">
-                  <Link href={inboxHref({ open: r.id })} className="ibx-btn">Open</Link>
+                  {c.source === "learned" ? <Link href={inboxHref({ show: "learned" })} className="ibx-btn">Look</Link> : <Link href={inboxHref({ open: r.id })} className="ibx-btn">Open</Link>}
                   {q === "approve" && <ActionButton className="ibx-btn dark" busyLabel="Approving…" action={approve.bind(null, c.ref)}>Approve</ActionButton>}
                   {q === "go" && <ActionButton className="ibx-btn dark" action={goPlan.bind(null, c.ref)}>Go</ActionButton>}
                 </span>

@@ -7,17 +7,18 @@ import { TOOLS } from "@/core/gateway/policy";
 export type InboxKind = "approve" | "answer" | "fyi";
 export const INBOX_KINDS: readonly InboxKind[] = ["approve", "answer", "fyi"];
 export const KIND_WORD: Record<InboxKind, string> = { approve: "Approve", answer: "Answer", fyi: "FYI" };
-export type InboxShow = "all" | InboxKind;
+/** A chip: everything, one kind, or Learned, the Monday card "What your team learned" (docs/learning.md, slice 3). */
+export type InboxShow = "all" | InboxKind | "learned";
 
 export const INBOX_HREF = "/inbox";
 /** History and trust levels, folded at the foot of the Inbox. */
 export const INBOX_HISTORY_HREF = `${INBOX_HREF}#history`;
 
 /** Where a card comes from. Each opens its own detail; every decision goes through that source's own action. */
-export type InboxSource = "approval" | "plan" | "chain" | "proposal" | "offer" | "scheduled" | "waiting" | "question" | "project" | "fyi";
+export type InboxSource = "approval" | "plan" | "chain" | "proposal" | "offer" | "scheduled" | "waiting" | "question" | "project" | "learned" | "fyi";
 
 export interface InboxCard {
-  /** Prefixed with its source (ap_, pl_, ok_, pr_, of_, sc_, wt_, qu_, pp_ and pc_ for projects, fy_), so ids of different tables never meet. */
+  /** Prefixed with its source (ap_, pl_, ok_, pr_, of_, sc_, wt_, qu_, pp_ and pc_ for projects, ln_ for the Monday lessons card, fy_), so ids of different tables never meet. */
   id: string;
   kind: InboxKind;
   source: InboxSource;
@@ -48,11 +49,11 @@ export interface InboxCard {
 }
 
 /** What an FYI is about. Each draws its own detail and names its own link (never a bare "Open"). */
-export type FyiAbout = "run_failed" | "run_stuck" | "budget" | "database" | "lesson" | "photos" | "job" | "chain_draft" | "handbook" | "draft_with_lead" | "plan" | "offer" | "scheduled" | "waiting";
+export type FyiAbout = "run_failed" | "run_stuck" | "budget" | "database" | "photos" | "job" | "chain_draft" | "handbook" | "draft_with_lead" | "plan" | "offer" | "scheduled" | "waiting";
 
 /** The link an FYI's detail offers, in words that say where it goes. */
 export const FYI_LINK: Record<FyiAbout, string> = {
-  run_failed: "See the run", run_stuck: "See the run", budget: "Change the budget", database: "Check connections", lesson: "Review the lessons",
+  run_failed: "See the run", run_stuck: "See the run", budget: "Change the budget", database: "Check connections",
   photos: "See the bookkeeper", job: "See the plan", chain_draft: "Open the chains", handbook: "Open the Handbook", draft_with_lead: "See the draft",
   plan: "See the plan", offer: "See the agent", scheduled: "See the action", waiting: "See the change",
 };
@@ -146,6 +147,8 @@ export const redOfFloor = (f: { approvalTools: readonly string[]; chainOks: numb
 
 /** The rows a chip and the department picker leave. */
 export function filterRows(rows: readonly InboxRow[], show: InboxShow, dept: string | null): InboxRow[] {
+  // the Learned chip shows the Monday card full width instead of the list
+  if (show === "learned") return [];
   return rows.filter((r) => (show === "all" || r.card.kind === show) && (!dept || (r.members ?? [r.card]).some((c) => (c.deptId ?? "none") === dept)));
 }
 
@@ -158,7 +161,7 @@ export function pickRow(rows: readonly InboxRow[], openId: string | null): Inbox
   return rows[0] ?? null;
 }
 
-export const inboxShow = (raw: unknown): InboxShow => (raw === "approve" || raw === "answer" || raw === "fyi" ? raw : "all");
+export const inboxShow = (raw: unknown): InboxShow => (raw === "approve" || raw === "answer" || raw === "fyi" || raw === "learned" ? raw : "all");
 const SAFE = /^[A-Za-z0-9_.~:-]{1,120}$/;
 export const cleanParam = (raw: unknown): string | null => (typeof raw === "string" && SAFE.test(raw) ? raw : null);
 
@@ -231,3 +234,8 @@ export function likeIds(ids: readonly string[], rows: readonly LikeRow[]): { ids
   if (!canFold(ok[0].tool)) return { problem: "This kind of action always needs its own look." };
   return { ids: ok.map((r) => r.id) };
 }
+
+/** An avatar's tint (one of 5) and initial, from a name: the same on every Inbox card. */
+export const AV_TINTS = 5;
+export const avTint = (s: string) => [...s].reduce((t, c) => t + c.charCodeAt(0), 0) % AV_TINTS;
+export const avInitial = (s: string) => (s.trim()[0] ?? "?").toUpperCase();

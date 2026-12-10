@@ -6,13 +6,13 @@
 import Link from "next/link";
 import type { Floor, ReactRules } from "@/dashboard/data";
 import type { InboxData } from "@/dashboard/inbox";
-import { FYI_LINK, KIND_WORD, counts, headWhen, headline, inboxHref, whenLine, type InboxCard, type InboxRow, type InboxShow } from "@/dashboard/inbox-rules";
+import { FYI_LINK, KIND_WORD, avInitial, avTint, counts, headWhen, headline, inboxHref, whenLine, type InboxCard, type InboxRow, type InboxShow } from "@/dashboard/inbox-rules";
 import { Change, ChainOkCard, KIND_LABEL, LeadBits, Tag } from "@/dashboard/components/approvalBits";
 import { ActionButton } from "@/dashboard/components/client";
 import { RejectButton } from "@/dashboard/components/react";
 import { AskCard } from "@/dashboard/components/askCard";
 import { DeptPick } from "@/dashboard/components/inboxPick";
-import { approve, approveLike, reject, acceptPromotion, declinePromotion, cancelAction, applyWaiting, retryAction, trustToDraft } from "@/dashboard/actions";
+import { approve, approveLike, reject, acceptPromotion, declinePromotion, cancelAction, applyWaiting, retryAction, trustToDraft, keepLessonAt, discardLessonLine, forgetMemoryLine } from "@/dashboard/actions";
 import { goPlan, skipPlan, stopPlan } from "@/dashboard/handoffActions";
 import { answerAsked } from "@/dashboard/questionActions";
 import { markDone, undoDone } from "@/dashboard/inboxActions";
@@ -25,10 +25,10 @@ import { when } from "@/dashboard/format";
 import { ProjectPlan, projectHref } from "@/dashboard/components/projects";
 import { SendBack } from "@/dashboard/components/projectsClient";
 import { doneProjectTask } from "@/dashboard/projectActions";
+import { Learned } from "@/dashboard/components/learned";
+import type { LearnedData } from "@/dashboard/learned";
 
-const TINTS = 5;
-const tint = (s: string) => [...s].reduce((t, c) => t + c.charCodeAt(0), 0) % TINTS;
-const ini = (s: string) => (s.trim()[0] ?? "?").toUpperCase();
+const tint = avTint, ini = avInitial;
 const NO_RULES = { deptName: null, agent: [], department: [], crew: [] };
 const CHAT = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>;
 const CHECK = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
@@ -45,12 +45,16 @@ export interface InboxViewProps {
   rules: Record<string, ReactRules>;
   /** Who to discuss a card with: its department's head chat, or the chief of staff's. */
   discuss: (deptId: string | null) => { name: string; href: string };
+  /** The Monday card, read only when the Learned chip is picked (docs/learning.md, slice 3). */
+  learned?: LearnedData | null;
 }
 
-export function InboxView({ f, d, rows, shown, open, picked, gone, show, dept, approver, owner, rules, discuss }: InboxViewProps) {
+export function InboxView({ f, d, rows, shown, open, picked, gone, show, dept, approver, owner, rules, discuss, learned }: InboxViewProps) {
   const now = f.now;
   const c = counts(rows);
-  const chips: [InboxShow, string, number][] = [["all", "All", c.all], ["approve", "Approve", c.approve], ...(c.answer ? [["answer", "Answer", c.answer] as [InboxShow, string, number]] : []), ["fyi", "FYI", c.fyi]];
+  const chips: [InboxShow, string, number][] = [["all", "All", c.all], ["approve", "Approve", c.approve], ...(c.answer ? [["answer", "Answer", c.answer] as [InboxShow, string, number]] : []), ["fyi", "FYI", c.fyi],
+    // the Monday card's own chip, while it has lessons on it (or while it is the one shown)
+    ...(d.learnedOn || show === "learned" ? [["learned", "Learned", d.learnedOn] as [InboxShow, string, number]] : [])];
   const deptHrefs = Object.fromEntries([["", inboxHref({ show })], ...d.depts.map((x) => [x.id, inboxHref({ show, dept: x.id })])]);
   return (
     <div className="dp ibx" data-picked={picked ? "1" : "0"}>
@@ -64,7 +68,10 @@ export function InboxView({ f, d, rows, shown, open, picked, gone, show, dept, a
         {d.depts.length > 0 && <DeptPick value={dept ?? ""} options={d.depts} hrefs={deptHrefs} />}
       </div>
       {d.blocker && c.approve > 0 && <div className="ibx-warn">Approving records your decision. Nothing is written yet: {d.blocker}. Approved items stay approved and go out once that’s fixed.</div>}
-      <div className="ibx-grid">
+      {show === "learned" ? (
+        learned ? <Learned d={learned} tz={f.tz} owner={owner} keep={approver ? keepLessonAt : null} discard={approver ? discardLessonLine : null} forget={approver ? forgetMemoryLine : null} />
+          : <div className="ibx-clear">The lessons card can’t be read right now.</div>
+      ) : <div className="ibx-grid">
         <section className="ibx-list" aria-label="Cards">
           {shown.map((r) => <Row key={r.id} r={r} on={open?.id === r.id} now={now} show={show} dept={dept} />)}
           {!shown.length && <div className="ibx-empty">Nothing waits for you here.</div>}
@@ -76,7 +83,7 @@ export function InboxView({ f, d, rows, shown, open, picked, gone, show, dept, a
             : gone ? <div className="ibx-clear"><span>This card was decided or expired.{shown[0] && <> <Link href={inboxHref({ open: shown[0].id, show, dept })}>Open the next one ›</Link></>}</span></div>
             : <div className="ibx-clear">{shown.length || !rows.length ? "All clear. New cards land here." : "Nothing here. Pick another chip."}</div>}
         </section>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -89,7 +96,7 @@ const Chip = ({ k, big }: { k: InboxCard["kind"]; big?: boolean }) => <span clas
 function Row({ r, on, now, show, dept }: { r: InboxRow; on: boolean; now: number; show: InboxShow; dept: string | null }) {
   const c = r.card;
   return (
-    <Link href={inboxHref({ open: r.id, show, dept })} className={"ibx-row" + (on ? " on" : "")} aria-current={on ? "true" : undefined} scroll={false}>
+    <Link href={c.source === "learned" ? inboxHref({ show: "learned" }) : inboxHref({ open: r.id, show, dept })} className={"ibx-row" + (on ? " on" : "")} aria-current={on ? "true" : undefined} scroll={false}>
       <Av c={c} />
       <span className="ibx-rt">
         <span className="ibx-rk"><Chip k={c.kind} /><span>{c.who} · {c.dept}</span></span>
@@ -181,6 +188,11 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
       <ActionButton className="ibx-btn" action={cancelAction.bind(null, a.id, "wrong")} title="Cancels it. Nothing is written.">Cancel, it’s wrong</ActionButton>
       <ActionButton className="ibx-btn dark" action={cancelAction.bind(null, a.id, "not_now")}>Cancel it</ActionButton>
     </>;
+  } else if (c.source === "learned") {
+    // the Monday card (docs/learning.md, slice 3) is a page of its own under the Learned chip
+    body = c.line ? <p className="ibx-body">{c.line}</p> : null;
+    note = "Each lesson rests on what happened to its agent’s work. Keep puts it where you pick; nothing loads until you do.";
+    buttons = <Link href={inboxHref({ show: "learned" })} className="ibx-btn dark">Look at the lessons</Link>;
   } else if (c.job) {
     // a job for you in a head's plan: the plan's own words, ticked here as on the goal page
     body = <>{c.job.words && <p className="ibx-body">{c.job.words}</p>}</>;

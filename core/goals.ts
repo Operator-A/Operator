@@ -49,6 +49,16 @@ export async function getGoal(id: string): Promise<Goal | null> {
   return error || !data ? null : toGoal(data as unknown as Record<string, unknown>);
 }
 
+/** Several goals by id in one read (Did it help, docs/learning.md); ids that aren't uuids are dropped. */
+export async function getGoals(ids: readonly string[]): Promise<Goal[]> {
+  const list = [...new Set(ids)].filter((id) => UUID.test(id)).slice(0, 50);
+  if (!list.length) return [];
+  const read = (cols: string) => db().from("goals").select(cols).in("id", list);
+  let { data, error } = await read(METRIC_COLS);
+  if (noMetric(error)) ({ data, error } = await read(COLS));
+  return error ? [] : ((data ?? []) as unknown as Record<string, unknown>[]).map(toGoal);
+}
+
 /** Each goal with its measure read once and its pace worked out in code. */
 export async function goalsNow(goals: Goal[], now = new Date()): Promise<GoalNow[]> {
   const listed = await ownMeasures();

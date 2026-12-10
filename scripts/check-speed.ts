@@ -287,6 +287,13 @@ for (const f of [...["app", "dashboard"].filter(existsSync).flatMap(walk).filter
   if (/router\.refresh\(/.test(rr)) problems.push("dashboard/components/rateRow.tsx: a rating revalidates on the server; no router.refresh() (rule 16).");
   if (!/useTransition\(\)/.test(rr) || !/setNow\(said\)/.test(rr)) problems.push("dashboard/components/rateRow.tsx: a rating should show at once and save in a transition (rule 16).");
   if (!/if \(!g\) glance\(runId\)/.test(rr)) problems.push("dashboard/components/rateRow.tsx: a run chip reads its run on the tap, once (rule 16).");
+  // Did it help (slice 3): never on the agent page's load (the Desk reads it with deskSince), at most 20 kept lessons, and the
+  // Monday card's rows only under the Learned chip
+  if (/lessonsFor\([^)]*effects/.test(read("core/desk.ts")) || /learning-effects/.test(read("core/desk.ts") + read("dashboard/agentPage.ts"))) problems.push("core/desk.ts, dashboard/agentPage.ts: Did it help is read when the Desk opens (deskSince), not on the page load (rule 16).");
+  if (!/export async function deskSince[\s\S]{0,600}keptEffects\(agentId\)/.test(read("dashboard/actions.ts"))) problems.push("dashboard/actions.ts: deskSince reads Did it help once the Desk opens (rule 16).");
+  if (!/\.slice\(0, EFFECT\.max\)/.test(read("core/learning-effect-rules.ts"))) problems.push("core/learning-effect-rules.ts: Did it help weighs at most EFFECT.max kept lessons (rule 16).");
+  const inboxPage = read("app/(room)/inbox/page.tsx");
+  if (!/show === "learned" \? loadLearned\(f\)/.test(inboxPage) || !/show !== "learned"\)/.test(inboxPage)) problems.push("app/(room)/inbox/page.tsx: the Monday card is read only under the Learned chip, and the Inbox then skips what it doesn't draw (rule 16).");
 }
 
 if (problems.length) { console.error(problems.join("\n")); process.exit(1); }

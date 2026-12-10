@@ -195,7 +195,12 @@ export interface FireNote {
   handbook?: boolean;
   /** The agent's desk (agent desk slice 4): where it left off and its files' names, written in core/desk-rules.ts deskFireLines. */
   desk?: string[] | null;
+  /** What happened since its last work run (docs/learning.md, slice 3), fenced as data by core/learning-rules.ts evidenceBlock. */
+  evidence?: string | null;
 }
+
+/** The fire note's line after the evidence: the session may suggest one lesson through finish_run (decided 2026-12-10). */
+export const FIRE_LESSON = `In finish_run you may add one lesson (lesson: text at most 200 characters, because: the ids above it rests on, like e2). Only from what is listed above; no addresses, phone numbers or links. It waits for a person's Keep in OPERATOR.`;
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
@@ -218,6 +223,7 @@ export function fireNote(n: FireNote): string {
   if (n.work?.length) lines.push(...n.work);
   if (n.handbook) lines.push("", FIRE_LINE);
   if (n.desk?.length) lines.push(...n.desk);
+  if (n.evidence) lines.push("", cut(n.evidence, 2000), FIRE_LESSON);
   lines.push(
     "",
     "When you are done, call finish_run on the OPERATOR connector with this run id, ok or failed, and a short result. Call it even when the job failed: until you do, the run shows as running in OPERATOR.",
@@ -233,7 +239,7 @@ export function promptLine(agentName: string): string {
 }
 
 /** finish_run's input, checked: the run id, how it went and the result, cut to FINISH.maxResult. */
-export function readFinish(args: Record<string, unknown>): { runId: string; status: "ok" | "failed"; result: string; numbers: Record<string, number>; pr: number | null; leftOff: string | null } | { problem: string } {
+export function readFinish(args: Record<string, unknown>): { runId: string; status: "ok" | "failed"; result: string; numbers: Record<string, number>; pr: number | null; leftOff: string | null; lesson?: unknown } | { problem: string } {
   const runId = typeof args.run === "string" ? args.run.trim() : "";
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(runId)) return { problem: "That isn’t a run id: use the one in OPERATOR’s note." };
   const status = args.status === "failed" ? "failed" : args.status === "ok" ? "ok" : null;
@@ -246,7 +252,8 @@ export function readFinish(args: Record<string, unknown>): { runId: string; stat
   if ("problem" in p) return p;
   // where it left off (agent desk slice 4): optional, cleaned and capped where it is saved (core/desk-rules.ts cleanLeftOff)
   const leftOff = typeof args.left_off === "string" && args.left_off.trim() ? args.left_off.trim().slice(0, 4000) : null;
-  return { runId, status, result: cut(result, FINISH.maxResult), numbers: n.numbers, pr: p.pr, leftOff };
+  // a lesson (docs/learning.md, slice 3): passed on as given; core/learning-rules.ts cleanLesson checks it against the evidence the fire carried
+  return { runId, status, result: cut(result, FINISH.maxResult), numbers: n.numbers, pr: p.pr, leftOff, ...(args.lesson !== undefined && args.lesson !== null ? { lesson: args.lesson } : {}) };
 }
 
 /** Whether a run can still take a result: a linked agent's fire that started a session, not finished, within FINISH.withinHours. */
