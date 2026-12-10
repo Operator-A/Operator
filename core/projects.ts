@@ -391,7 +391,6 @@ export async function runProjectTask(taskId: string, origin = ""): Promise<{ fai
         readMemory: !!memory && r.finished,
         ...(r.finished && r.notes ? { remember: r.notes } : {}),
         ...(r.finished && r.leftOff !== undefined ? { leftOff: r.leftOff } : {}),
-        ...(r.finished && r.howto !== undefined ? { howto: r.howto } : {}),
         ...(r.finished && r.lesson !== undefined ? { lesson: r.lesson } : {}),
       };
     });
