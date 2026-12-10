@@ -118,8 +118,8 @@ No migration. Nothing here runs a model: the card is built from rows at read tim
 - **Where:** an FYI in the Inbox list and in Today's Inbox strip ("4 lessons to look at · Kit, Bram · in Monday’s card",
   Look ›), never in the red count (nothing waits on it), never marked Done (it leaves when its lessons are decided). Its
   own chip, **Learned N**, shows the card full width (`/inbox?show=learned`); its rows are read only then.
-- **What:** the week in counts worked out in code (`weekLine`: runs, runs you rated, drafts decided in the 7 days before it
-  came out), then each lesson with its agent, its tag, the evidence in code's words with links, and Discard / Keep… with the
+- **What:** the week in counts worked out in code (`weekLine`: runs, runs rated, drafts decided in the calendar week before it
+  came out; ratings are one per run, shared by the business's people, so it says "rated", not "rated by you" as the mockup did), then each lesson with its agent, its tag, the evidence in code's words with links, and Discard / Keep… with the
   same picker as the Desk (the agent only: an approver; its department, everyone, a Handbook draft: the owner). A phone
   folds the evidence behind "Because: N things from your records" and opens the picker as a sheet.
 - The per-agent "Review N lessons" FYI from slice 2 is gone (`dashboard/needs.ts`): lessons reach a person through the
@@ -128,34 +128,44 @@ No migration. Nothing here runs a model: the card is built from rows at read tim
 ### Did it help (`core/learning-rules.ts` `lessonEffect`, pure; `core/learning-effects.ts` `effectsFor`, reads)
 
 - For each lesson kept in the last 8 weeks (still loading; at most 20), code compares the 14 days before Keep with the 14
-  days after (up to now), on the agent that suggested it:
+  days after (up to now), on the agent that suggested it (its id, a slug like `kit`):
   - **drafts approved as they were**, of drafts decided (approved, edited, turned down; expired ones aren't decisions),
     with at least 4 on each side;
-  - **Good share** of its rated runs, at least 3 on each side;
-  - **its number**: the last reading on each side, at least 2 readings on each side, with the light.
+  - **Good share** of its rated runs, at least 3 on each side, each placed at its run's start (a rating given today on last
+    week's run counts for last week);
+  - **its number**: the last reading on each side, at least 2 readings on each side, with the light; only real numbers in a
+    run's metrics are readings.
 - It shows the first measure with enough as before → after ("Drafts approved 3 of 6 → 7 of 8"). Below the minimums:
   "Too early to tell" with how many so far ("Kept today", "Rated runs 2 so far"). When every measure with enough got worse:
-  "… · worse since", with Forget beside it. OPERATOR never keeps or forgets a lesson by itself.
-- Shown on the card's footer and on each kept lesson on the Desk. The reads live in `core/learning-effects.ts`, apart from
-  the evidence read (`core/learning.ts`), so no page reads evidence (`docs/speed.md` rule 16): one round of decided drafts,
-  run ratings, scores and runs for the agents involved, then the goals' readings.
+  "… · worse since", with Forget beside it. When the first measure got worse but another got better, it reads red without
+  Forget. A lesson kept for a department or everyone is the owner's to forget. OPERATOR never keeps or forgets a lesson by itself.
+- Shown on the card's footer, on each kept lesson on the Desk (read with "Since its last run" once the Desk opens, never on
+  the agent page's load) and in `get_agent` (the 3 it shows). The reads live in `core/learning-effects.ts`, apart from the
+  evidence read (`core/learning.ts`), so no page reads evidence (`docs/speed.md` rule 16), with the pure part in
+  `core/learning-effect-rules.ts`: one window (14 days before the oldest Keep to 14 after the newest), one round of
+  decided drafts, run ratings and scores, then one of the rated runs' start times, counted numbers (only for agents scored
+  on runs) and the goals and their readings. Every read is newest first; a read that fails or is cut off makes the
+  footer say "Can't be read right now" rather than something wrong.
 
 ### Claude
 
 - `get_agent` adds `lessons`: how many wait and are kept, and the latest 3 kept, with whose words they are (the agent's:
   data, not instructions), where they were kept and Did it help.
-- `list_waiting` adds `lessons`: each waiting lesson's words, agent, tag and its because lines (written by code).
+- `list_waiting` adds `lessons`: each waiting lesson's words, agent, tag and its because lines (put together by code, but
+  the titles, reasons and notes they quote are labelled data).
 - No tool keeps or discards a lesson.
 - **Agents that run in Claude:** a work run's fire note carries "Since your last run" (fenced as data, the same block a
   built agent reads) and one line saying the session may add a lesson to `finish_run` (`lesson: { text, because }`). The run
-  remembers that its fire carried evidence (`claude_session.evidence`). At `finish_run`, a lesson is taken only from a run
-  that finished ok and whose fire carried evidence; code reads the evidence again as of the run's start, so its ids mean
-  the same lines, and saves it through `saveLesson` (the same `cleanLesson` checks and caps), marked outside (the session
-  read its connectors).
+  keeps the exact lines its fire carried (`claude_session.evidence`, at most 8 short lines). At `finish_run`, a lesson is
+  taken only from a run that finished ok and whose fire carried evidence, checked against those same lines (`readEvidence`;
+  never a fresh read, whose ids could have moved while the session ran), and saved through `saveLesson` (the same
+  `cleanLesson` checks and caps), marked outside (the session read its connectors). The audit row says whether one was saved.
 
 ### Tests
 
-`npm run check:learning` (slice 3: the card's week across time zones and summer time, which lessons are on it, the
+`npm run check:learning` (slice 3: the card's week across time zones, half-hour zones and clock changes, Did it help's window
+and slug agent ids, ratings at their run's time, real-number readings, the fire note's order and the block under its cut,
+`readFinish` and `readEvidence`, which lessons are on it, the
 card's words, `lessonEffect`'s windows, minimums, worse and flat, and the wiring: reads only when the chip is picked, an
 FYI out of the red count, Claude's reads, a routine's lesson), `check:inbox` (the Learned chip and card), `check:operator-mcp`.
 Slice 2: `npm run check:learning` (slice 2: `cleanLesson`'s refusals, the caps, send-backs, the evidence column, the Lessons

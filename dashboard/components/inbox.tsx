@@ -6,7 +6,7 @@
 import Link from "next/link";
 import type { Floor, ReactRules } from "@/dashboard/data";
 import type { InboxData } from "@/dashboard/inbox";
-import { FYI_LINK, KIND_WORD, counts, headWhen, headline, inboxHref, whenLine, type InboxCard, type InboxRow, type InboxShow } from "@/dashboard/inbox-rules";
+import { FYI_LINK, KIND_WORD, avInitial, avTint, counts, headWhen, headline, inboxHref, whenLine, type InboxCard, type InboxRow, type InboxShow } from "@/dashboard/inbox-rules";
 import { Change, ChainOkCard, KIND_LABEL, LeadBits, Tag } from "@/dashboard/components/approvalBits";
 import { ActionButton } from "@/dashboard/components/client";
 import { RejectButton } from "@/dashboard/components/react";
@@ -28,9 +28,7 @@ import { doneProjectTask } from "@/dashboard/projectActions";
 import { Learned } from "@/dashboard/components/learned";
 import type { LearnedData } from "@/dashboard/learned";
 
-const TINTS = 5;
-const tint = (s: string) => [...s].reduce((t, c) => t + c.charCodeAt(0), 0) % TINTS;
-const ini = (s: string) => (s.trim()[0] ?? "?").toUpperCase();
+const tint = avTint, ini = avInitial;
 const NO_RULES = { deptName: null, agent: [], department: [], crew: [] };
 const CHAT = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>;
 const CHECK = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;

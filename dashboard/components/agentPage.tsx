@@ -14,7 +14,7 @@ import type { HeadState, UpTo } from "@/dashboard/handoff-rules";
 import { t12 } from "@/dashboard/format";
 import { switchKind, switchWords, type RunsOnChoice } from "@/dashboard/runs-on-rules";
 import { Desk } from "@/dashboard/components/desk";
-import type { Evidence, KeepWhere } from "@/core/learning-rules";
+import type { DeskSince, KeepWhere } from "@/core/learning-rules";
 import { LongRunCard, RunLengthEditor } from "./longRun";
 import { MAX_SUMMARY, TRUST_WORDS, draftWords, howSummary, playbookWords, readSummary, tabSearch, versionLine, waitingWords, type AgentPart, type AgentTab, type GlanceFact } from "@/dashboard/agent-page-rules";
 import { RoutineFields, RunsOnPicker } from "./runsOn";
@@ -44,7 +44,7 @@ export interface AgentActions {
   /** The member is the owner (Keep for a department, everyone or the Handbook). */
   owner: boolean;
   /** "Since its last run" on the Desk, read when the Desk opens. */
-  since: () => Promise<Evidence[]>;
+  since: () => Promise<DeskSince>;
   /** The Desk (agent desk slice 1): the owner's own notebook line and words for where it left off. Null when not the owner. */
   deskAdd: ((text: string) => Promise<Result>) | null;
   deskLeftOff: ((text: string) => Promise<Result>) | null;

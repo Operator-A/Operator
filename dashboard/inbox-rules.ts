@@ -234,3 +234,8 @@ export function likeIds(ids: readonly string[], rows: readonly LikeRow[]): { ids
   if (!canFold(ok[0].tool)) return { problem: "This kind of action always needs its own look." };
   return { ids: ok.map((r) => r.id) };
 }
+
+/** An avatar's tint (one of 5) and initial, from a name: the same on every Inbox card. */
+export const AV_TINTS = 5;
+export const avTint = (s: string) => [...s].reduce((t, c) => t + c.charCodeAt(0), 0) % AV_TINTS;
+export const avInitial = (s: string) => (s.trim()[0] ?? "?").toUpperCase();

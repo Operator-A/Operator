@@ -6,7 +6,7 @@ import type { Floor } from "./data";
 import { learnedRows } from "@/core/lessons";
 import { effectsFor, weekCounts } from "@/core/learning-effects";
 import { deptOf, seatOf } from "@/core/org-rules";
-import { EFFECT, keepChoices, keptWhereWords, learnedCard, lessonEvidence, lessonsView, weekLine, type EffectView, type LessonRow, type LessonView } from "@/core/learning-rules";
+import { cardWeek, dayOf, keptWhereWords, learnedCard, lessonEvidence, lessonsView, weekLine, type EffectView, type LessonRow, type LessonView } from "@/core/learning-rules";
 
 export interface LearnedLesson {
   view: LessonView;
@@ -19,14 +19,14 @@ export interface LearnedLesson {
 }
 
 export interface LearnedData {
-  /** The card's line: "Week of Nov 30 · 41 runs · 6 rated by you · 9 drafts decided"; null with no card this week. */
+  /** The card's line: "Week of Nov 30 · 41 runs · 6 rated · 9 drafts decided"; null with no card this week. */
   week: string | null;
   onCard: LearnedLesson[];
   /** Lessons suggested since the card came out: on their Desks now, on next Monday's card. */
   later: LearnedLesson[];
   /** Did it help, newest Keep first. */
   kept: (LearnedLesson & { effect: EffectView | null; where: string })[];
-  /** null before the lessons migration. */
+  /** false before the lessons migration. */
   ok: boolean;
 }
 
@@ -34,7 +34,7 @@ export async function loadLearned(f: Floor): Promise<LearnedData> {
   const ln = learnedCard(f.lessonsWaiting, f.now, f.tz);
   const [rows, counts] = await Promise.all([
     learnedRows(f.now).catch(() => null),
-    ln ? weekCounts(ln.start).catch(() => ({ runs: null, rated: null, decided: null })) : Promise.resolve(null),
+    ln ? weekCounts(ln.start, f.tz).catch(() => ({ runs: null, rated: null, decided: null })) : Promise.resolve(null),
   ]);
   if (!rows) return { week: null, onCard: [], later: [], kept: [], ok: false };
   const org = f.chart;
@@ -50,7 +50,8 @@ export async function loadLearned(f: Floor): Promise<LearnedData> {
     return { view, agentId, name, deptName, role: [seat, deptName].filter(Boolean).join(" · ") || "No department" };
   };
   const waiting = rows.waiting.map(lesson).filter((x): x is LearnedLesson => !!x);
-  const start = ln?.start ?? Number.POSITIVE_INFINITY;
+  // the same split as the Inbox row's (learnedCard): suggested before this Monday 8 AM is on the card, since then on next week's
+  const start = cardWeek(f.now, f.tz).start;
   const keptRows = rows.kept.map((r) => ({ r, l: lesson(r) })).filter((x): x is { r: typeof x.r; l: LearnedLesson } => !!x.l);
   const effects = await effectsFor(keptRows.flatMap(({ r, l }) => (r.decided_at ? [{ id: r.id, by: l.agentId, keptAt: Date.parse(r.decided_at) }] : [])), f.now).catch(() => ({} as Record<string, EffectView>));
   return {
@@ -58,11 +59,7 @@ export async function loadLearned(f: Floor): Promise<LearnedData> {
     week: ln && counts ? weekLine(ln.week, counts) : null,
     onCard: waiting.filter((l) => Date.parse(l.view.at) < start),
     later: waiting.filter((l) => Date.parse(l.view.at) >= start),
-    kept: keptRows.slice(0, EFFECT.max).map(({ l }) => ({ ...l, effect: effects[l.view.id] ?? null, where: `Kept ${dayOf(l.view.at, f.tz)} · ${l.view.kept === "agent" ? l.name : keptWhereWords(l.view.kept ?? "agent", l.name, l.deptName)}` })),
+    kept: keptRows.map(({ l }) => ({ ...l, effect: effects[l.view.id] ?? null, where: `Kept ${dayOf(l.view.at, f.tz)} · ${l.view.kept === "agent" ? l.name : keptWhereWords(l.view.kept ?? "agent", l.name, l.deptName)}` })),
   };
 }
 
-const dayOf = (at: string, tz: string) => { try { return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: tz || "UTC" }).format(new Date(at)); } catch { return ""; } };
-
-/** The picker's choices for one lesson, from its agent and department. */
-export const choicesOf = (l: LearnedLesson) => keepChoices(l.name, l.deptName);

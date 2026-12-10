@@ -13,7 +13,7 @@ import { jobOf, loadCrew } from "@/agents/registry";
 import { db } from "@/core/db";
 import { withRun } from "@/core/runs";
 import { addHowto, discardHowto, discardLesson, editMemory, forgetMemory, keepHowto, setLeftOff, teach } from "@/core/memory";
-import { keepLessonFor } from "@/core/lessons";
+import { keepLessonFor, keptEffects } from "@/core/lessons";
 import { saveReaction } from "@/core/reactions";
 import { applyApproved, cancelScheduled, decide, decideWithTrust, loadCaps, retry } from "@/core/gateway";
 import { acceptOffer, declineOffer, demote, levelOf, setLevel } from "@/core/trust";
@@ -50,7 +50,7 @@ import { TOOLS as CATALOG } from "@/core/tools/catalog";
 import { agentDepartment, agentNames, loadOrg as loadOrgChart, placeAgent, seatTitleFor } from "@/core/org";
 import { orgTz } from "@/core/tz";
 import { atLeast } from "@/core/roles";
-import { isKeepWhere, keepNeedsOwner, ratedOf, type Evidence, type Rated } from "@/core/learning-rules";
+import { isKeepWhere, keepNeedsOwner, lessonEvidence, ratedOf, type DeskSince, type Evidence, type Rated } from "@/core/learning-rules";
 import { evidenceFor } from "@/core/learning";
 import { firstLine as deskFirstLine } from "@/core/desk-rules";
 import { scrubSecrets } from "@/core/mcp-rules";
@@ -647,20 +647,28 @@ export async function editMemoryLine(memoryId: string, text: string): Promise<Ac
 export async function forgetMemoryLine(memoryId: string): Promise<ActionResult> {
   const { me, no } = await asRole("approver"); if (no) return no;
   if (!UUID.test(memoryId)) return { ok: false, text: "Unknown memory line." };
+  // a lesson the owner kept for a department or everyone is the owner's to forget (docs/learning.md)
+  if (!atLeast(me.role, "owner")) {
+    const { data: row } = await db().from("agent_memory").select("grp, evidence").eq("id", memoryId).maybeSingle();
+    const r = row as { grp?: string; evidence?: unknown } | null, ev = lessonEvidence(r?.evidence);
+    if (ev && keepNeedsOwner(ev.kept ?? (r?.grp === "department" ? "department" : r?.grp === "crew" ? "everyone" : "agent"))) return { ok: false, text: "Only the owner can forget a lesson kept for a department or everyone." };
+  }
   try { await withActor(me.email, () => forgetMemory(memoryId)); revalidatePath("/", "layout"); return { ok: true, text: "Forgotten. It won’t be loaded from the next run." }; } catch (e) { return fail(e); }
 }
 
 // ---- Lessons (docs/learning.md, slice 2). The agent's own Keep is an approver's; its department, everyone or a Handbook
 // draft reach other agents, so they are the owner's (decided 2026-12-10). A kept lesson is a note, never authority.
 
-/** "Since its last run" on the Desk: what the agent's next work run is handed, read when the Desk opens (never on the
- *  page load), as the run would read it now. Any member. */
-export async function deskSince(agentId: string): Promise<Evidence[]> {
-  const { no } = await asRole("viewer"); if (no) return [];
-  if (!/^[a-z0-9_]{1,60}$/.test(agentId)) return [];
+/** "Since its last run" on the Desk (what the agent's next work run is handed, as the run would read it now) and Did it
+ *  help for its recently kept lessons: read when the Desk opens, never on the page load. Any member. */
+export async function deskSince(agentId: string): Promise<DeskSince> {
+  const none: DeskSince = { since: [], effects: {} };
+  const { no } = await asRole("viewer"); if (no) return none;
+  if (!/^[a-z0-9_]{1,60}$/.test(agentId)) return none;
   const { data } = await db().from("agents").select("id").eq("id", agentId).maybeSingle();
-  if (!data) return [];
-  return evidenceFor(agentId).catch((): Evidence[] => []);
+  if (!data) return none;
+  const [since, effects] = await Promise.all([evidenceFor(agentId).catch((): Evidence[] => []), keptEffects(agentId).catch(() => ({}))]);
+  return { since, effects };
 }
 
 /** Keeps a waiting lesson where the person picked. */

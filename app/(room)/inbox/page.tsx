@@ -17,8 +17,9 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const raw = cleanParam(sp.open);
   // a link to the Monday card opens its chip (docs/learning.md, slice 3)
   const show = raw?.startsWith("ln_") ? "learned" : inboxShow(sp.show), openId = show === "learned" ? null : raw, dept = cleanParam(sp.dept);
-  // the Monday card's rows are read only when its chip is picked, beside the Inbox's own round
-  const [d, learned] = await Promise.all([loadInbox(f, parseSeen(jar.get(SEEN_COOKIE)?.value)), show === "learned" ? loadLearned(f).catch(() => null) : Promise.resolve(null)]);
+  // the Monday card's rows are read only when its chip is picked, beside the Inbox's own round (which then skips History and the
+  // rest the chip doesn't draw: only the chips' counts show)
+  const [d, learned] = await Promise.all([loadInbox(f, parseSeen(jar.get(SEEN_COOKIE)?.value), show !== "learned"), show === "learned" ? loadLearned(f).catch(() => null) : Promise.resolve(null)]);
   const rows = arrange(d.cards, openId, kindLabel);
   const shown = filterRows(rows, show, dept);
   // a card asked for that was decided since opens nothing (never the next card under the same button); an empty chip opens nothing

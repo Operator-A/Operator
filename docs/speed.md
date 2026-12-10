@@ -124,6 +124,7 @@ sheets with no loading frame. Slices: 1 the live poll, 2 saves that answer fast,
 16. **Ratings and evidence stay off the page load** (checked, learning loop slice 1). A work run's "Since your last
     run" evidence (`core/learning.ts`) is read beside `loadMemory` in one round, and no page or dashboard file imports
     it (nor `core/desk.ts`); the Desk's "Since its last run" asks for it through the read-only `deskSince` action once the
-    Desk opens (slice 2). Did it help (slice 3) reads only kept lessons, at most 20, from `core/learning-effects.ts`, and
-    the Monday card's rows are read only when the Inbox's Learned chip is picked. A report's run chip reads its run (`runGlance`) only when tapped, once. The Rate row shows a rating at once and
+    Desk opens (slice 2). Did it help (slice 3) reads only kept lessons, at most 20, from `core/learning-effects.ts`, in two
+    rounds with one query per table; the agent page never waits on it (the Desk reads it with `deskSince` once it opens), and
+    the Monday card's rows are read only when the Inbox's Learned chip is picked, when the Inbox skips History and the rest. A report's run chip reads its run (`runGlance`) only when tapped, once. The Rate row shows a rating at once and
     saves it in a transition; the action revalidates, so nothing calls `router.refresh()`.

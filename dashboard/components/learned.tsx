@@ -7,15 +7,14 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Toast } from "@/dashboard/components/client";
 import { KeepPicker } from "@/dashboard/components/lessons";
-import { EFFECT, LESSON_CAPS, type KeepWhere } from "@/core/learning-rules";
+import { EFFECT, LESSON_CAPS, dayOf, keepNeedsOwner, type KeepWhere } from "@/core/learning-rules";
+import { avInitial, avTint } from "@/dashboard/inbox-rules";
 import type { LearnedData, LearnedLesson } from "@/dashboard/learned";
 
 type Result = { ok: boolean; text: string };
 const MARKS = { ok: "✓", no: "✕", num: "●" } as const;
-const TINTS = 5;
-const tint = (s: string) => [...s].reduce((t, c) => t + c.charCodeAt(0), 0) % TINTS;
-const ini = (s: string) => (s.trim()[0] ?? "?").toUpperCase();
-const day = (at: string, tz: string) => { try { return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: tz }).format(new Date(at)); } catch { return ""; } };
+const tint = avTint, ini = avInitial;
+const day = dayOf;
 const BULB = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z" /></svg>;
 
 function Row({ l, tz, owner, keep, discard, busy, run }: {
@@ -91,7 +90,7 @@ export function Learned({ d, tz, owner, keep, discard, forget }: {
               <span className="ln-kc">
                 <span>{k.effect?.measure ?? "Can’t be read right now"}</span>
                 <b className={`ln-tone ${k.effect?.tone ?? "early"}`}>{k.effect?.change ?? ""}</b>
-                {k.effect?.worse && forget && <button type="button" className="dk-ghost" disabled={busy} aria-label={`Forget: ${k.view.text}`} onClick={() => run(() => forget(k.view.id))}>Forget</button>}
+                {k.effect?.worse && forget && (owner || !keepNeedsOwner(k.view.kept ?? "agent")) && <button type="button" className="dk-ghost" disabled={busy} aria-label={`Forget: ${k.view.text}`} onClick={() => run(() => forget(k.view.id))}>Forget</button>}
               </span>
             </div>
           )) : <span className="ln-none">No lessons kept in the last 8 weeks yet.</span>}

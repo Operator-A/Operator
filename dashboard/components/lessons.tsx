@@ -5,7 +5,7 @@
 // "Since its last run": what its next work run is handed. A lesson is a note: nothing here sends, buys or grants anything.
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { EVIDENCE_CAPS, keepChoices, keptWhereWords, type EffectView, type Evidence, type KeepWhere, type LessonView } from "@/core/learning-rules";
+import { EVIDENCE_CAPS, keepChoices, keepNeedsOwner, keptWhereWords, type DeskSince, type EffectView, type Evidence, type KeepWhere, type LessonView } from "@/core/learning-rules";
 
 type Result = { ok: boolean; text: string };
 
@@ -78,7 +78,7 @@ function Waiting({ l, name, deptName, tz, owner, keep, discard, busy, run }: {
 }
 
 export function Lessons({ lessons, since: readSince, name, deptName, tz, owner, keep, discard, forget, busy, run }: {
-  lessons: { waiting: LessonView[]; kept: (LessonView & { effect?: EffectView | null })[] } | null; since: () => Promise<Evidence[]>; name: string; deptName: string | null; tz: string;
+  lessons: { waiting: LessonView[]; kept: (LessonView & { effect?: EffectView | null })[] } | null; since: () => Promise<DeskSince>; name: string; deptName: string | null; tz: string;
   /** The member is the owner: the department, everyone and Handbook choices are theirs. */
   owner: boolean;
   keep: ((id: string, where: KeepWhere) => Promise<Result>) | null; discard: ((id: string) => Promise<Result>) | null;
@@ -88,7 +88,8 @@ export function Lessons({ lessons, since: readSince, name, deptName, tz, owner, 
 }) {
   // read once when the Desk opens, never on the page load (docs/speed.md rule 16)
   const [since, setSince] = useState<Evidence[] | null>(null);
-  useEffect(() => { let on = true; readSince().then((e) => { if (on) setSince(e); }, () => { if (on) setSince([]); }); return () => { on = false; }; }, [readSince]);
+  const [effects, setEffects] = useState<Record<string, EffectView>>({});
+  useEffect(() => { let on = true; readSince().then((d) => { if (on) { setSince(d.since); setEffects(d.effects); } }, () => { if (on) setSince([]); }); return () => { on = false; }; }, [readSince]);
   const waiting = lessons?.waiting ?? [], kept = lessons?.kept ?? [];
   const waitWords = waiting.length ? `${waiting.length} wait${waiting.length === 1 ? "s" : ""} for you` : "None waiting";
   return (
@@ -97,15 +98,16 @@ export function Lessons({ lessons, since: readSince, name, deptName, tz, owner, 
         <span className="dk-h"><h2 id="ls-h">Lessons</h2><span className="dk-sub">{lessons ? `${waitWords} · ${kept.length} kept` : "Not set up yet"}</span></span>
         {lessons && !waiting.length && !kept.length && <span className="dk-sub">None yet. After a run, {name} may suggest one lesson from what happened to its work; it waits here for your Keep.</span>}
         {waiting.map((l) => <Waiting key={l.id} l={l} name={name} deptName={deptName} tz={tz} owner={owner} keep={keep} discard={discard} busy={busy} run={run} />)}
-        {kept.map((k) => (
+        {kept.map((k) => { const effect = effects[k.id] ?? k.effect; return (
           <div key={k.id} className="ls-kept">
             <span className="ls-kt">{k.text}</span>
             <span className="ls-km"><span className="dk-sub">Kept {day(k.at, tz)} · {keptWhereWords(k.kept!, name, deptName)}</span><span className="ls-sp" />
               {/* Did it help (slice 3): before → after, worked out in code; a Handbook draft isn't loading, so it isn't weighed */}
-              {k.effect && <span className="ls-eff"><span>{k.effect.measure}</span><b className={`ln-tone ${k.effect.tone}`}>{k.effect.change}</b></span>}
-              {forget && k.kept !== "handbook" && <button type="button" className="dk-ghost" disabled={busy} aria-label={`Forget: ${k.text}`} onClick={() => run(() => forget(k.id), `ls-${k.id}`)}>Forget</button>}</span>
+              {effect && <span className="ls-eff"><span>{effect.measure}</span><b className={`ln-tone ${effect.tone}`}>{effect.change}</b></span>}
+              {/* a lesson kept for a department or everyone is the owner's to forget */}
+              {forget && k.kept !== "handbook" && (owner || !keepNeedsOwner(k.kept ?? "agent")) && <button type="button" className="dk-ghost" disabled={busy} aria-label={`Forget: ${k.text}`} onClick={() => run(() => forget(k.id), `ls-${k.id}`)}>Forget</button>}</span>
           </div>
-        ))}
+        ); })}
       </section>
 
       <section className="ls-since" aria-labelledby="ls-sh">
