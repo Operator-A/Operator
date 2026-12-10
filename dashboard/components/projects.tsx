@@ -9,7 +9,8 @@ import { ActionButton } from "@/dashboard/components/client";
 import { SkelLine } from "@/dashboard/components/skeletons";
 import { AddTask, BoardCols, BudgetMenu, ModeSwitch, NewProjectPanel, SendBack } from "@/dashboard/components/projectsClient";
 import { PlanCard } from "@/dashboard/components/planCard";
-import { doneProjectTask, goProjectPlan, reopenProjectTask, skipProjectPlan, startProjectTask } from "@/dashboard/projectActions";
+import { doneProjectTask, goProjectPlan, reopenProjectTask, skipProjectPlan, startProjectTask, takeProjectTask } from "@/dashboard/projectActions";
+import { giveNeededTool } from "@/dashboard/actions";
 import { PROJECTS_MISSING } from "@/core/project-rules";
 import type { PlanView } from "@/dashboard/projects";
 
@@ -130,11 +131,11 @@ export function ProjectPage({ v, tab, approver, owner, controls }: { v: ProjectV
       {tab === "board" && !v.plan && <div className="pj-strip">{CLOCK}{v.strip}</div>}
 
       {tab === "board" ? (
-        <BoardCols counts={cols.map((c) => ({ key: c.key, name: c.name, n: v.board[c.key].length }))}>
+        <BoardCols counts={cols.map((c) => ({ key: c.key, name: c.name, n: v.board[c.key].length }))} stuck={v.board.todo.filter((t) => t.needs.length > 0).length}>
           {cols.map((c) => (
             <section key={c.key} className="pj-col" data-col={c.key} aria-label={c.name}>
               <div className="pj-col-h"><b>{c.name}</b><span className="n">{v.board[c.key].length}</span><span className="pj-sp" /><span className="hint">{c.hint}</span></div>
-              {v.board[c.key].map((t) => <Card key={t.id} t={t} projectId={id} canAct={approver && v.live && l.state === "active"} controls={controls} />)}
+              {v.board[c.key].map((t) => <Card key={t.id} t={t} projectId={id} canAct={approver && v.live && l.state === "active"} owner={owner} controls={controls} />)}
             </section>
           ))}
         </BoardCols>
@@ -150,18 +151,52 @@ export function ProjectPage({ v, tab, approver, owner, controls }: { v: ProjectV
   );
 }
 
-function Card({ t, projectId, canAct, controls }: { t: TaskCard; projectId: string; canAct: boolean; controls: boolean }) {
+function Card({ t, projectId, canAct, owner, controls }: { t: TaskCard; projectId: string; canAct: boolean; owner: boolean; controls: boolean }) {
+  const stuck = t.needs.length > 0;
   return (
-    <div className={`pj-card s-${t.state}`} data-dim-card>
+    <div className={`pj-card s-${t.state}${stuck ? " stuck" : ""}`} data-dim-card>
       <b className="pj-ct">{t.title}</b>
       {t.chain && <span className="pj-cdw pj-chain">Runs the {t.chain} chain</span>}
       {t.doneWhen && t.state !== "done" && <span className="pj-cdw">Done when: {t.doneWhen}</span>}
       {t.note && <span className="pj-cdw">Your note: {t.note}</span>}
       {t.result && <span className="pj-res">{t.result}{t.runId && <> <Link href={`/runs/${t.runId}`}>Run ›</Link></>}</span>}
       <span className="pj-cw"><Av w={t.who} size="s" />{t.who.name}<span className="pj-sp" />{t.chip && <span className={`pj-chip c-${t.chip.tone}`}>{t.chip.text}</span>}</span>
-      {canAct && t.state === "todo" && <ActionButton className="pj-btn" busyLabel="Starting…" dim disabled={!controls} title={!controls ? "Real runs are off on this OPERATOR" : undefined} action={startProjectTask.bind(null, t.id, projectId)}>Start</ActionButton>}
+      {stuck && <NeedStrip t={t} projectId={projectId} owner={owner && canAct} controls={controls} />}
+      {canAct && t.state === "todo" && !stuck && <ActionButton className="pj-btn" busyLabel="Starting…" dim disabled={!controls} title={!controls ? "Real runs are off on this OPERATOR" : undefined} action={startProjectTask.bind(null, t.id, projectId)}>Start</ActionButton>}
+      {canAct && stuck && (t.needs.some((n) => n.state === "none" || n.state === "locked")
+        ? <ActionButton className="pj-btn" busyLabel="Moving…" dim action={takeProjectTask.bind(null, t.id, projectId)}>Do it myself</ActionButton>
+        : <ActionButton className="pj-btn" busyLabel="Starting…" dim disabled={!controls || !t.runAgain} title={!controls ? "Real runs are off on this OPERATOR" : !t.runAgain ? "Give it what it needs first" : undefined} action={startProjectTask.bind(null, t.id, projectId)}>Run again</ActionButton>)}
       {canAct && t.reopen && <ActionButton className="pj-btn" busyLabel="Reopening…" dim action={reopenProjectTask.bind(null, t.id, projectId)}>Reopen</ActionButton>}
       {canAct && t.state === "check" && <span className="pj-two"><SendBack taskId={t.id} projectId={projectId} /><ActionButton className="pj-btn dark" busyLabel="Saving…" dim action={doneProjectTask.bind(null, t.id, projectId)}>Done</ActionButton></span>}
+    </div>
+  );
+}
+
+/**
+ * Needs a tool (docs/needs.md): one row per tool the last run named, the agent's own words marked as such, and what the
+ * owner can do now. Give it is the owner's (a write tool asks a confirm and lands at Ask me); Connect opens the connection.
+ */
+function NeedStrip({ t, projectId, owner, controls }: { t: TaskCard; projectId: string; owner: boolean; controls: boolean }) {
+  return (
+    <div className="pj-need">
+      {t.needs.map((n) => (
+        <div key={n.tool} className="pj-nr">
+          <span className="pj-nh"><Av w={t.who} size="s" /><b>{n.who} needs {n.label}</b></span>
+          {n.why && <span className="pj-nw">“{n.why}” <i>({n.who}’s words)</i></span>}
+          <span className="pj-na">
+            {n.state === "give" && (owner
+              ? <ActionButton className="pj-btn dark sm" busyLabel="Giving…" dim disabled={!controls && n.write} title={!controls && n.write ? "Real runs are off on this OPERATOR" : undefined}
+                  confirm={n.write ? { title: `Give ${n.who} ${n.label}?`, body: `Each one comes to your Inbox as a card first. Change it any time on ${n.who}’s Can do.`, lines: [{ k: "Level", v: "Ask me" }, { k: "Sends", v: "Nothing until you approve" }], confirmLabel: "Give it", kind: "dark" } : undefined}
+                  action={giveNeededTool.bind(null, t.id, n.tool, true)}>Give it</ActionButton>
+              : <span className="pj-nm">The owner can give it</span>)}
+            {n.state === "connect" && n.conn && <Link className="pj-btn dark sm" href={`/connections/${n.conn.id}?back=${encodeURIComponent(`/projects/${projectId}`)}`}>Connect {n.conn.name}</Link>}
+            {n.state === "has" && <span className="pj-nok">✓ Given{n.write ? " at Ask me" : ""}</span>}
+            {n.state === "cando" && <Link className="pj-nm" href={`/agents/${t.who.id}#part-ask`}>Ask you questions is on {n.who}’s Can do ›</Link>}
+            {n.state === "locked" && <span className="pj-nm">Only some agents may hold this. That rule is in code.</span>}
+            {n.state === "none" && <span className="pj-nm">No tool for this yet</span>}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

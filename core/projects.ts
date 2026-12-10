@@ -24,7 +24,13 @@ import { enqueue, kick } from "@/core/jobs";
 import { env } from "@/core/env";
 import { orgTz } from "@/core/tz";
 import { dayTitle, localDate } from "@/core/time";
-import { TOOLS } from "@/core/tools/catalog";
+import { TOOLS, TOOL_LIST } from "@/core/tools/catalog";
+import type { ToolDef } from "@/core/tools/types";
+import { askTools } from "@/core/built";
+import { DESK_TOOL_IDS } from "@/core/desk-rules";
+import { LESSON_RULE } from "@/core/learning-rules";
+import { needTool, type HeldNeeds } from "@/core/need-tool";
+import { ASK_NEED, NONE, needMenu, needRule, readNeeds, type Need } from "@/core/need-rules";
 import { orgOn } from "@/core/org-switch";
 import { controlsOn } from "@/core/controls";
 import { checkTaskTool, heldCheckin, noteTool, planTaskTool } from "@/core/project-tools";
@@ -53,13 +59,15 @@ export interface TaskRow {
   created_at: string; started_at: string | null; ended_at: string | null; done_at: string | null;
   /** Slice 3: the saved chain it runs instead of one agent's run, and the chain run it started. */
   chain_key: string | null; chain_id: string | null;
+  /** Needs a tool (docs/needs.md): what its last run named as missing, cleared when it starts again. */
+  needs: Need[];
 }
 export interface LogRow { id: string; at: string; who: string; kind: "owner" | "agent" | "code"; what: string; run_id: string | null; cost_usd: number | null }
 
 const P_COLS = "id, title, done_when, owner_agent, department_id, due_on, budget_usd, mode, state, goal_id, spent_usd, fail_streak, created_by, created_at, updated_at, finished_at";
-const T_COLS = "id, project_id, title, done_when, agent_id, state, due_on, added_by, by_agent, run_id, result, outside, cost_usd, failed, note, checked_by, position, created_at, started_at, ended_at, done_at, chain_key, chain_id";
+const T_COLS = "id, project_id, title, done_when, agent_id, state, due_on, added_by, by_agent, run_id, result, outside, cost_usd, failed, note, checked_by, position, created_at, started_at, ended_at, done_at, chain_key, chain_id, needs";
 const asP = (r: Record<string, unknown>) => ({ ...r, budget_usd: num(r.budget_usd), spent_usd: num(r.spent_usd), fail_streak: num(r.fail_streak) }) as ProjectRow;
-const asT = (r: Record<string, unknown>) => ({ ...r, cost_usd: num(r.cost_usd) }) as TaskRow;
+const asT = (r: Record<string, unknown>) => ({ ...r, cost_usd: num(r.cost_usd), needs: readNeeds(r.needs) }) as TaskRow;
 const asL = (r: Record<string, unknown>) => ({ ...r, cost_usd: r.cost_usd == null ? null : num(r.cost_usd) }) as LogRow;
 
 // ---- Reading
@@ -206,7 +214,7 @@ export async function startTask(taskId: string, by: string, origin: string, who?
   const why = startRefusal({ project: got.project, task, doing: got.tasks.filter((x) => x.state === "doing").length, reach: taskReach(org, got.project.owner_agent), agent, chainSaved: chains.some((x) => x.key === task.chain_key) });
   if (why) return { ok: false, text: why };
   const at = new Date().toISOString();
-  const { data: moved, error: e2 } = await db().from("project_tasks").update({ state: "doing", started_at: at, ended_at: null, failed: false, run_id: null }).eq("id", taskId).eq("state", "todo").select("id");
+  const { data: moved, error: e2 } = await db().from("project_tasks").update({ state: "doing", started_at: at, ended_at: null, failed: false, run_id: null, needs: null }).eq("id", taskId).eq("state", "todo").select("id");
   if (e2) return { ok: false, text: missing(e2.message) };
   if (!moved?.length) return { ok: false, text: "That task isn’t in To do any more." };
   const job = await enqueue(PROJECT_JOB, { taskId }, `project-task:${taskId}:${at}`).catch((e) => { console.error("[projects] enqueue", e); return null; });
@@ -245,6 +253,29 @@ export async function sendBack(taskId: string, note: string, by: string): Promis
   return { ok: true, text: "Sent back to To do." };
 }
 
+/** Do it myself (docs/needs.md): a stuck To do task the owner does by hand goes to Check, needs cleared, noted as theirs. */
+export async function takeTask(taskId: string, by: string): Promise<{ ok: boolean; text: string }> {
+  const { data, error } = await db().from("project_tasks").update({ state: "check", needs: null, note: "Done by hand by a person.", ended_at: new Date().toISOString() })
+    .eq("id", taskId).eq("state", "todo").not("needs", "is", null).select("project_id, title");
+  if (error) return { ok: false, text: missing(error.message) };
+  const row = data?.[0] as { project_id: string; title: string } | undefined;
+  if (!row) return { ok: false, text: "That task isn’t waiting on a tool any more." };
+  await log(row.project_id, person(by), "owner", `Took “${row.title}” to do by hand. Moved to Check.`);
+  await touch(row.project_id);
+  return { ok: true, text: "Moved to Check as yours. Tap Done when it is." };
+}
+
+/** One stuck task's need, read again from the row for the owner's Give it (dashboard/actions.ts giveNeededTool). */
+export async function taskNeed(taskId: string, tool: string): Promise<{ agentId: string; projectId: string; title: string } | null> {
+  const { data } = await db().from("project_tasks").select("agent_id, project_id, title, state, needs").eq("id", taskId).maybeSingle();
+  const r = data as { agent_id: string; project_id: string; title: string; state: string; needs: unknown } | null;
+  if (!r || r.state !== "todo" || !readNeeds(r.needs).some((n) => n.tool === tool)) return null;
+  return { agentId: r.agent_id, projectId: r.project_id, title: r.title };
+}
+
+/** Logs the owner's Give it on the project. */
+export const logGive = (projectId: string, by: string, what: string) => log(projectId, person(by), "owner", what);
+
 // ---- The job
 
 /** A `project_task` job's payload: one task to run. */
@@ -269,6 +300,14 @@ async function endRow(task: TaskRow, ok: boolean, patch: { result: string; run_i
   await db().from("project_tasks").update({ state: ok ? "check" : "todo", ended_at: at, failed: !ok, ...patch, result: patch.result.slice(0, PROJECT_CAPS.resultChars) })
     .eq("id", task.id).eq("state", "doing");
 }
+
+/** A finished run that named tools it needs (docs/needs.md): back to To do with them, its cost counted, the fail streak left alone. */
+async function stuckTask(task: TaskRow, needs: readonly Need[], patch: { result: string; run_id: string | null; outside: boolean; cost_usd: number }) {
+  await db().from("project_tasks").update({ state: "todo", ended_at: new Date().toISOString(), failed: false, needs, ...patch, result: patch.result.slice(0, PROJECT_CAPS.resultChars) })
+    .eq("id", task.id).eq("state", "doing");
+  await addSpend(task.project_id, patch.cost_usd, "checkin");
+}
+const toolName = (id: string) => TOOLS[id]?.label ?? (id === ASK_NEED ? "Ask you questions" : id);
 
 /**
  * Adds a run's cost to its project, and counts a task run's failure ("ok" clears the count, "failed" adds one; a check-in
@@ -322,14 +361,23 @@ export async function runProjectTask(taskId: string, origin = ""): Promise<{ fai
   const spec: AgentSpec = { ...base, tools: base.tools.filter((id) => TOOLS[id]?.kind !== "report"), limits: { maxSteps: base.limits.maxSteps, maxCostUsd: taskCap(p, base.limits.maxCostUsd) }, outputName: "project task result" };
   const names = await agentNames([p.owner_agent, task.agent_id]);
   const before = got.tasks.filter((x) => x.id !== task.id && (x.state === "check" || x.state === "done") && x.result).map((x) => ({ title: x.title, result: x.result as string }));
-  // a task is work: it reads what happened since the agent's previous work run too (docs/learning.md)
-  const [block, when] = await Promise.all([loadMemory(task.agent_id, Date.now(), { evidence: true }).then((m) => m.block, () => ""), today()]);
+  // a task is work: withRun hands it what happened since the agent's previous work run too (docs/learning.md)
+  const when = await today();
+  // Ask you questions (when its Can do row is Allow) and the desk come with a task run as with any work run (docs/needs.md,
+  // slice 1 fixed project runs missing them), and Name a tool you need with a menu built in code from the catalog
+  const asking = await askTools(task.agent_id).catch(() => null);
+  const menu = needMenu(TOOL_LIST, spec.tools, !!asking);
+  const held: HeldNeeds = { needs: [] };
+  const need = needTool(menu.ids, held);
+  const extra: Record<string, ToolDef> = { ...(asking?.tools ?? {}), [need.id]: need };
+  const runSpec: AgentSpec = { ...spec, tools: [...new Set([...spec.tools, ...DESK_TOOL_IDS, ...Object.keys(extra)])] };
   let result: string | null = null, outside = false, finished = false;
   try {
-    const res = await withRun(task.agent_id, PROJECT_TRIGGER, async (runId) => {
+    const res = await withRun(task.agent_id, PROJECT_TRIGGER, async (runId, memory) => {
       await db().from("project_tasks").update({ run_id: runId }).eq("id", task.id);
-      const r = await runExplore(spec, {
-        agentId: task.agent_id, runId, memoryBlock: block, deliver: true, chat: true,
+      const memoryBlock = [memory?.block ?? "", asking?.rules ?? "", memory?.evidence.length ? LESSON_RULE : "", needRule(menu.text)].filter(Boolean).join("\n\n");
+      const r = await runExplore(runSpec, {
+        agentId: task.agent_id, runId, memoryBlock, deliver: true, chat: true, desk: true, tools: { ...TOOLS, ...extra },
         prompt: projectPrompt({ project: p.title, doneWhen: p.done_when, task: task.title, taskDoneWhen: task.done_when, note: task.note, today: when, owner: names[p.owner_agent] ?? p.owner_agent, isOwner: task.agent_id === p.owner_agent, before }),
         // a person's Pause or Drop stops the run at its next turn
         halt: async () => { const { data } = await db().from("projects").select("state").eq("id", p.id).maybeSingle(); return data?.state !== "active"; },
@@ -337,13 +385,28 @@ export async function runProjectTask(taskId: string, origin = ""): Promise<{ fai
       result = r.finished && r.result ? r.result : r.summary;
       outside = r.outside ?? true;
       finished = r.finished;
-      return { status: r.status, summary: r.summary, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd, metrics: r.metrics };
+      return {
+        status: r.status, summary: r.summary, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd, metrics: r.metrics,
+        // the desk (docs/desk.md): its notebook and where it left off, from a finished run only; withRun cleans and saves them
+        readMemory: !!memory && r.finished,
+        ...(r.finished && r.notes ? { remember: r.notes } : {}),
+        ...(r.finished && r.leftOff !== undefined ? { leftOff: r.leftOff } : {}),
+        ...(r.finished && r.howto !== undefined ? { howto: r.howto } : {}),
+        ...(r.finished && r.lesson !== undefined ? { lesson: r.lesson } : {}),
+      };
     });
     const ok = res.status === "ok" && finished;
     const cost = res.costUsd ?? 0;
     const text = String(result ?? res.summary);
-    await endTask(task, ok, { result: ok ? text : `Run ${res.status === "skipped" ? "skipped" : "didn’t finish"}: ${text}`, run_id: res.runId, outside, cost_usd: cost });
     const name = names[task.agent_id] ?? task.agent_id;
+    // it finished but named a tool it needs: back to To do with them, for the owner's Give it and Run again. Not a
+    // failed run (the fail streak stays), and not Check, since the work isn't done
+    if (ok && held.needs.length) {
+      await stuckTask(task, held.needs, { result: text, run_id: res.runId, outside, cost_usd: cost });
+      await log(p.id, name, "agent", `Needs ${held.needs.map((n) => n.tool === NONE ? "a tool OPERATOR doesn’t have" : toolName(n.tool)).join(", ")} for “${task.title}”. Back to To do.`, { run_id: res.runId, cost_usd: cost });
+      return { outcome: `Needs a tool: ${held.needs.map((n) => n.tool).join(", ")}`, runId: res.runId };
+    }
+    await endTask(task, ok, { result: ok ? text : `Run ${res.status === "skipped" ? "skipped" : "didn’t finish"}: ${text}`, run_id: res.runId, outside, cost_usd: cost });
     await log(p.id, name, "agent", ok ? `Finished “${task.title}”. Moved to Check.` : `Run ${res.status === "skipped" ? "skipped" : "didn’t finish"}: ${text.slice(0, 200)} Back to To do.`, { run_id: res.runId, cost_usd: cost });
     // a task reaching Check wakes the owner agent in Ask me and Go (inside its caps); never stops the job
     if (ok) await queueCheckin(p.id, "check", origin).catch((e) => console.error("[projects] check-in", e instanceof Error ? e.message : e));

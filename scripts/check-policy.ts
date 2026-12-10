@@ -50,17 +50,20 @@ t("draft refused with a link", refuseProposal("wholesale_hunter", DRAFT_EMAIL, l
 t("draft refused on a non-lead target", refuseProposal("wholesale_hunter", DRAFT_EMAIL, "ana@fleet.coffee", draft) !== null);
 t("draft refused with a two-line subject", refuseProposal("wholesale_hunter", DRAFT_EMAIL, lead, { ...draft, subject: "a\nb" }) !== null);
 t("first emails never suggested for Allow", TOOLS[DRAFT_EMAIL].tier === "Draft" && TOOLS[DRAFT_EMAIL].suggestsAllow === false);
-// Klaviyo campaign drafts (card 159b): only the Campaign writer, a Klaviyo list id, subject, preview and body only, no links or tags
+// Klaviyo campaign drafts (card 159b; any agent given it since 2026-12-10, docs/needs.md): a Klaviyo list id, subject, preview and body only, no links or tags
+const KG = ["klaviyo_campaign_draft"];
 const camp = { subject: "New this week", preview: "Two picks for the weekend", body: "Hi,\n\nTwo things are back in stock.\n\nSam" };
-t("campaign ok for the Campaign writer", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", camp) === null);
-t("campaign refused for Rowan", refuseProposal("wholesale_hunter", CAMPAIGN_DRAFT, "XZRviM", camp) !== null);
-t("campaign refused on a non-list target", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "../lists", camp) !== null);
-t("campaign refused with an extra field", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", { ...camp, send_at: "now" }) !== null);
-t("campaign refused with a link", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", { ...camp, body: "shop www.evil.example" }) !== null);
-t("campaign refused with a template tag", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", { ...camp, body: "Hi {{ first_name }}" }) !== null);
-t("campaign refused with a long subject", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", { ...camp, subject: "x".repeat(51) }) !== null);
-t("campaign refused with a long preview", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", { ...camp, preview: "x".repeat(91) }) !== null);
-t("campaign refused without preview", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", { ...camp, preview: " " }) !== null);
+t("campaign ok for the Campaign writer", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", camp, 200, KG) === null);
+t("campaign ok for any agent given it", refuseProposal("b_sloane", CAMPAIGN_DRAFT, "XZRviM", camp, 200, KG) === null);
+t("campaign refused for an agent not given it", refuseProposal("wholesale_hunter", CAMPAIGN_DRAFT, "XZRviM", camp, 200, []) !== null);
+t("campaign refused when grants can't be read", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", camp) !== null);
+t("campaign refused on a non-list target", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "../lists", camp, 200, KG) !== null);
+t("campaign refused with an extra field", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", { ...camp, send_at: "now" }, 200, KG) !== null);
+t("campaign refused with a link", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", { ...camp, body: "shop www.evil.example" }, 200, KG) !== null);
+t("campaign refused with a template tag", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", { ...camp, body: "Hi {{ first_name }}" }, 200, KG) !== null);
+t("campaign refused with a long subject", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", { ...camp, subject: "x".repeat(51) }, 200, KG) !== null);
+t("campaign refused with a long preview", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", { ...camp, preview: "x".repeat(91) }, 200, KG) !== null);
+t("campaign refused without preview", refuseProposal("campaign_writer", CAMPAIGN_DRAFT, "XZRviM", { ...camp, preview: " " }, 200, KG) !== null);
 t("campaign starts at Draft", TOOLS[CAMPAIGN_DRAFT].tier === "Draft");
 // Shopify tags (docs/shopify-actions.md)
 const ord = "gid://shopify/Order/5551234", tagsOk = { tags: ["VIP", "wholesale-2026"] };

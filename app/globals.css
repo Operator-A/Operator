@@ -4160,10 +4160,10 @@ a.obd-it:hover { text-decoration: none; } a.obd-it:hover .obd-task { color: var(
 
 
 /* ---- Projects (docs/projects.md, projects slice 1), ported from the approved mockup's boards */
-.pj { --pj-on: #2C8259; --pj-risk: #C27C0E; --pj-risk-ink: #8A5A00; --pj-risk-bg: #FFF4E0; --pj-off: #D93D42; --pj-off-ink: #B42328; --pj-done: #9A9AA2;
+.pj { --pj-need: #FBF7F3; --pj-need-line: #F1D9C6; --pj-on: #2C8259; --pj-risk: #C27C0E; --pj-risk-ink: #8A5A00; --pj-risk-bg: #FFF4E0; --pj-off: #D93D42; --pj-off-ink: #B42328; --pj-done: #9A9AA2;
   --pj-gr: #F0F0F2; --pj-gr-ink: #3A3A42; --pj-am: #FFF1DC; --pj-am-ink: #8A5A00; --pj-mt: #E3F5EC; --pj-mt-ink: #1F6B47; --pj-bl: #E6EEFB; --pj-bl-ink: #234E99; --pj-rd: #FDE8E8;
   --pj-plan: #F1D9C6; --pj-field: #E2E2E6; gap: 14px; overflow-y: auto; overscroll-behavior-y: contain; position: relative; }
-:root[data-theme="dark"] .pj, :root[data-theme="dark"] .pj-today { --pj-risk-ink: #F5C46B; --pj-risk-bg: #3A2E14; --pj-off-ink: #FF8A8E; --pj-gr: #26262C; --pj-gr-ink: #C3C3CB; --pj-am: #3A2E14; --pj-am-ink: #F5C46B;
+:root[data-theme="dark"] .pj, :root[data-theme="dark"] .pj-today { --pj-need: #2A241E; --pj-need-line: #4A3A2C; --pj-risk-ink: #F5C46B; --pj-risk-bg: #3A2E14; --pj-off-ink: #FF8A8E; --pj-gr: #26262C; --pj-gr-ink: #C3C3CB; --pj-am: #3A2E14; --pj-am-ink: #F5C46B;
   --pj-mt: #163027; --pj-mt-ink: #7FD3A8; --pj-bl: #1C2740; --pj-bl-ink: #9DBBF2; --pj-rd: #3A1C1E; --pj-plan: #4A3424; --pj-field: #33333A; }
 .pj-today { --pj-on: #2C8259; --pj-risk: #C27C0E; --pj-risk-ink: #8A5A00; --pj-off: #D93D42; --pj-off-ink: #B42328; --pj-done: #9A9AA2; --pj-gr: #F0F0F2; --pj-gr-ink: #3A3A42; --pj-am: #FFF1DC; --pj-am-ink: #8A5A00; --pj-mt: #E3F5EC; --pj-mt-ink: #1F6B47; }
 .pj-sp { flex: 1; }
@@ -4288,6 +4288,19 @@ a.pj-tr:hover { text-decoration: none; background: color-mix(in srgb, var(--soft
 .pj-cw { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink2); }
 .pj-chip { font-size: 11px; font-weight: 700; border-radius: 99px; padding: 2px 8px; background: var(--pj-gr); color: var(--pj-gr-ink); white-space: nowrap; }
 .pj-chip.c-late { background: var(--pj-rd); color: var(--pj-off-ink); } .pj-chip.c-run { background: var(--pj-bl); color: var(--pj-bl-ink); } .pj-chip.c-warn { background: var(--pj-am); color: var(--pj-am-ink); }
+/* Needs a tool (docs/needs.md): the strip on a stuck task card, from the approved mockup */
+.pj-card.stuck { border: 1px solid var(--pj-need-line); }
+.pj-chip.c-ok { background: var(--pj-mt); color: var(--pj-mt-ink); }
+.pj-need { background: var(--pj-need); border-radius: 12px; padding: 9px 10px; display: flex; flex-direction: column; gap: 10px; }
+.pj-nr { display: flex; flex-direction: column; gap: 7px; }
+.pj-nr + .pj-nr { border-top: 1px solid var(--pj-need-line); padding-top: 9px; }
+.pj-nh { display: flex; align-items: center; gap: 8px; font-size: 12.5px; line-height: 1.35; }
+.pj-nw { font-size: 12px; color: var(--ink2); line-height: 1.4; } .pj-nw i { font-style: normal; color: var(--mut); }
+.pj-na { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pj-btn.sm { height: 32px; display: inline-flex; align-items: center; text-decoration: none; }
+a.pj-btn.dark:hover { color: var(--ws); text-decoration: none; }
+.pj-nm { font-size: 12px; font-weight: 700; color: var(--mut); }
+.pj-nok { font-size: 12px; font-weight: 700; color: var(--pj-mt-ink); }
 .pj-btn { height: 34px; border-radius: 999px; border: 1px solid var(--pj-field); background: var(--card); color: var(--ink); font: inherit; font-weight: 700; font-size: 12.5px; cursor: pointer; padding: 0 14px; }
 .pj-btn.dark { border: 0; background: var(--ink); color: var(--ws); }
 .pj-btn:disabled { opacity: .55; cursor: default; }

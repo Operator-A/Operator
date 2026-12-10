@@ -146,9 +146,9 @@ assert.match(memory, /opts\.evidence \? evidenceFor\(agentId, opts\.evidenceAt \
 assert.match(memory, /evidenceP,\n {2}\]\);/, "the evidence read runs beside the memory read, in one round");
 assert.match(memory, /\[memoryBlock\(rows, pages, shared\), told\]/, "the evidence comes after the notebook");
 assert.match(runs, /loadMemory\(agentId, Date\.now\(\), \{ evidence: isWorkTrigger\(trigger\), \.\.\./, "withRun asks for evidence on work runs only");
-assert.match(projects, /loadMemory\(task\.agent_id, Date\.now\(\), \{ evidence: true \}\)/, "a project task is work");
+assert.ok(EVIDENCE_TRIGGERS.has("project") && /withRun\(task\.agent_id, PROJECT_TRIGGER, async \(runId, memory\)/.test(projects), "a project task is work: withRun hands it the memory with evidence");
 for (const f of ["core/agent-try.ts", "core/head-chat.ts", "core/avery-chat.ts", "core/handoffs.ts"]) assert.ok(!/evidence:/.test(read(f)), `${f}: a try, chat or hand-off gets none`);
-assert.equal((projects.match(/evidence: true/g) ?? []).length, 1, "only a project task asks, never the owner's check-in");
+assert.ok(!/evidence: true/.test(projects) && /loadMemory\(owner\)\.then/.test(projects), "only a project task gets it (from withRun), never the owner's check-in, which loads its own memory without it");
 assert.match(learning, /^import "server-only";/);
 assert.ok(!/\.(insert|update|upsert|delete)\(/.test(learning), "the evidence read only reads");
 for (const t of ["approvals", "reactions", "agent_runs", "agents"]) assert.equal((learning.match(new RegExp(`db\\(\\)\\.from\\("${t}"\\)`, "g")) ?? []).length, 1, `one query on ${t}`);

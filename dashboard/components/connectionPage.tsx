@@ -63,13 +63,15 @@ function Row({ r, f, conn, canSet }: { r: RowView; f: CrewFloor; conn: string; c
 const USE = { off: "Off", ask: "Ask me", allow_undo: "Allow, with undo", allow: "Allow" } as const;
 const names = (n: readonly string[]) => (n.length <= 2 ? n.join(", ") : `${n.slice(0, 2).join(", ")} +${n.length - 2}`);
 
-export function ConnectionPage({ d, f, tab, signIns, canSet, fromSetup = false }: { d: ConnPage; f: CrewFloor; tab: ConnTab; signIns: ReactNode; canSet: boolean; fromSetup?: boolean }) {
+export function ConnectionPage({ d, f, tab, signIns, canSet, fromSetup = false, back = null }: { d: ConnPage; f: CrewFloor; tab: ConnTab; signIns: ReactNode; canSet: boolean; fromSetup?: boolean; back?: string | null }) {
   const { c } = d;
   const showSignIns = !c.builtIn;
   return (
     <div className="cx">
       {/* from setup's Your tools (decided 2026-12-06): back to setup, a fixed path */}
       {fromSetup ? <Link href="/start" className="cx-back"><Svg d="M15 18l-6-6 6-6" w={2.4} />Back to setup</Link>
+        // from a stuck task's Connect (docs/needs.md): back to that project, a checked path (core/need-rules.ts safeBack)
+        : back ? <Link href={back} className="cx-back"><Svg d="M15 18l-6-6 6-6" w={2.4} />Back to the project</Link>
         : <Link href="/connections" className="cx-back"><Svg d="M15 18l-6-6 6-6" w={2.4} />Connections</Link>}
       <section className="cx-head">
         <div className="cx-top">
