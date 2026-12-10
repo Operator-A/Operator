@@ -1277,7 +1277,7 @@ const TOOLS_LIST: ToolDef[] = [
     stage: (input, ctx) => {
       const list = input.list as Pick;
       const args = { subject: String(input.subject), preview: String(input.preview), body: String(input.body) };
-      const refused = refuseProposal(ctx.agentId, CAMPAIGN_DRAFT, list.id, args);
+      const refused = refuseProposal(ctx.agentId, CAMPAIGN_DRAFT, list.id, args, 200, ctx.granted ?? null);
       if (refused) return { problem: refused };
       return { gatewayTool: CAMPAIGN_DRAFT, target: list.id, args, actionType: "campaign_draft", title: `${list.label}: ${args.subject}`, preview: { list: list.label, subject: args.subject, preview_text: args.preview, body: args.body, why: input.why } };
     },

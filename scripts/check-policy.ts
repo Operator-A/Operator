@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import * as POLICY from "../core/gateway/policy";
 // Exercises the gateway caps (core/gateway/policy.ts) with a table of cases. Run: npm run check:policy
 import { DISCOUNT_LIMITS, addDays, daysBetween, normCode, refuseDiscount, refuseDiscountDates, CARRIERS, normTracking, claimsIn, copyFacts, copyHtml, copyPrint, numbersIn, refuseCopyFacts } from "../core/shopify-actions";
 import { ANNOTATE, CALENDAR_HOLD, CAMPAIGN_DRAFT, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, DRAFT_EMAIL, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, TOOLS, refuseAgent, refuseCampaignTo, type ActionDef, capChange, checkEmail, checkPurchase, effectiveCap, refuseDraftTo, refuseProposal, planWrite } from "../core/gateway/policy";
@@ -282,6 +284,16 @@ t("meta: refused with a budget", refuseProposal("b_mkt_1", META_PAUSE, "12021000
   t("an attachment Mercury counts is never doubled", typeof withFile !== "string" && !withFile.attach);
 }
 
+// every granted action's stage in the catalog checks the run's grants (Klaviyo drafts were refused at stage
+// after becoming granted on 2026-12-10, because its stage passed none)
+{
+  const cat = readFileSync(new URL("../core/tools/catalog.ts", import.meta.url), "utf8");
+  for (const m of cat.matchAll(/refuseProposal\(ctx\.agentId, ([A-Z_]+),[^\n]*\);/g)) {
+    const tool = (POLICY as unknown as Record<string, string>)[m[1]];
+    const def = (TOOLS as Record<string, ActionDef>)[tool];
+    if (def?.agents === "granted" && !m[0].includes("ctx.granted")) { fails++; console.error(`FAIL ${m[1]}: its stage doesn't pass ctx.granted`); }
+  }
+}
 console.log(fails ? `${fails} FAILED` : "all passed");
 if (fails) process.exit(1);
 
