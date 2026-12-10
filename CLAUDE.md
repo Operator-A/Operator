@@ -247,7 +247,10 @@ only customer emails any action causes are Shopify's own shipping and refund con
   grants. An agent may suggest one new skill or better steps for one it opened, only at the end of a work run that finished
   (an agent in Claude through `finish_run`, a member's Claude through `draft_skill`); it is stored as data in
   `skill_suggestions` (2 waiting per agent, 10 per business, 14 days), changes nothing, and becomes a skill or a version only
-  through the owner's Keep. The gateway and integrations never read skills (lint).
+  through the owner's Keep. Built-in skills (`skills/`) and community skills (Operator-A/packs `skills/`, matched to their
+  sha256 and checked again in code) land in the library on for no one, as does an imported SKILL.md (words only); a newer
+  built-in or community version is offered, never applied by itself; an agent pack may carry skills, words only. The gateway
+  and integrations never read skills (lint).
 - Every run goes through `withRun` so it is logged in `agent_runs` and respects
   `agents.enabled` and `agents.daily_budget_usd`.
 - Tenancy: every table has `org_id` (an org is a business; none is special, and work that names no business is refused). Every query

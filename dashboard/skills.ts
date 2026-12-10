@@ -9,6 +9,9 @@ import { CONNECTIONS, connOf } from "@/dashboard/connections";
 import { TOOLS } from "@/core/tools/catalog";
 import { deptOf } from "@/core/org-rules";
 import { usableTools, readAgentSkills, readLibrary, readSkill, readWaiting, type Skill, type SuggestionRow } from "@/core/skills";
+import { builtInSkills, communitySkills, type SkillCatalogState } from "@/core/skills-catalog";
+import { mergedLine, readRef, skillFileFor, updateFor, type SkillFile } from "@/core/skill-catalog-rules";
+import { OPERATOR_VERSION } from "@/core/version";
 import { SKILL_CAPS, SOURCE_WORDS, agentLine, changedLines, diffLines, goodShare, missingUses, onForWords, stepLines, usesWords, type DiffLine, type SkillSource } from "@/core/skill-rules";
 
 export type SkillFloor = Pick<Roster, "byId" | "chart" | "now" | "grants"> & { tz: string };
@@ -24,7 +27,7 @@ export function toolLabel(id: string): string {
 /** Every tool a skill may name under Uses, by name. */
 export const toolChoices = (): ToolChoice[] => [...usableTools()].map((id) => ({ id, label: toolLabel(id) })).sort((a, b) => a.label.localeCompare(b.label));
 
-export interface LibraryCard { id: string; title: string; when: string; src: SkillSource; srcWord: string; v: number; agents: Who[]; onWords: string; uses: string }
+export interface LibraryCard { id: string; title: string; when: string; src: SkillSource; srcWord: string; v: number; agents: Who[]; onWords: string; uses: string; next: number | null }
 export interface SuggestionCard { id: string; kind: "new" | "change"; title: string; meta: string; preview: string; diff: DiffLine[]; keep: string; outside: boolean }
 export interface LibraryView { missing: boolean; skills: LibraryCard[]; cap: number; waiting: SuggestionCard[] }
 
@@ -48,12 +51,13 @@ export function suggestionCards(rows: readonly SuggestionRow[], skills: readonly
 
 /** The Skills page: every skill with who has it on and its uses over 30 days. */
 export async function libraryView(f: SkillFloor): Promise<LibraryView> {
-  const [lib, waiting] = await Promise.all([readLibrary(f.now), readWaiting(f.now).catch(() => [] as SuggestionRow[])]);
+  const [lib, waiting, comm] = await Promise.all([readLibrary(f.now), readWaiting(f.now).catch(() => [] as SuggestionRow[]), communitySkills()]);
   if (!lib) return { missing: true, skills: [], cap: SKILL_CAPS.library, waiting: [] };
+  const files = { builtin: builtInSkills(), community: comm.skills.map((c) => c.file) };
   const skills = lib.skills.map((s): LibraryCard => {
     const on = lib.on.filter((r) => r.skill_id === s.id && r.enabled && f.byId[r.agent_id]).map((r) => whoOf(f, r.agent_id));
     const n = lib.uses[s.short] ?? 0;
-    return { id: s.id, title: s.words.title, when: s.words.when, src: s.source, srcWord: SOURCE_WORDS[s.source], v: s.live, agents: on, onWords: onForWords(on.map((a) => a.name)), uses: n ? `${usesWords(n)} · 30 days` : usesWords(0) };
+    return { id: s.id, title: s.words.title, when: s.words.when, src: s.source, srcWord: SOURCE_WORDS[s.source], v: s.live, agents: on, onWords: onForWords(on.map((a) => a.name)), uses: n ? `${usesWords(n)} · 30 days` : usesWords(0), next: updateFor(s, files)?.version ?? null };
   });
   const names = Object.fromEntries(Object.keys(f.byId).map((id) => [id, whoOf(f, id).name]));
   return { missing: false, skills, cap: SKILL_CAPS.library, waiting: suggestionCards(waiting, lib.skills, names, f.tz) };
@@ -66,6 +70,12 @@ export interface SkillView {
   uses: ToolChoice[]; gaps: { agent: string; agentId: string; tools: string[] }[];
   agents: SkillAgent[]; onCount: number; opened: number; good: { words: string; tone: "good" | "bad" | "none" };
   versions: SkillVersionLine[]; choices: ToolChoice[];
+  /** Built-in or community: who wrote it ("OPERATOR" for built-in). */
+  author: string | null;
+  /** A newer built-in or community version, offered with what changed, never applied by itself (slice 3). */
+  update: { v: number; author: string; diff: DiffLine[]; other: string[] } | null;
+  /** Export: the skill as a skill file, to share by pull request. */
+  file: { name: string; body: string };
 }
 
 /** Who made a version, as the page says it: the member who is looking is "You". */
@@ -73,9 +83,12 @@ const madeBy = (by: string, how: string, me: string) => (how === "howto" ? "From
 
 /** One skill's page. Null when it is gone; "missing" before the migration. */
 export async function skillView(f: SkillFloor, id: string, me: string): Promise<SkillView | null | "missing"> {
-  const d = await readSkill(id, f.now);
+  const [d, comm] = await Promise.all([readSkill(id, f.now), communitySkills()]);
   if (d === "missing" || !d) return d;
   const w = d.skill.words;
+  const up = updateFor(d.skill, { builtin: builtInSkills(), community: comm.skills.map((c) => c.file) });
+  const ref = readRef(d.skill.source_ref);
+  const file = skillFileFor(w, { id: d.skill.source === "own" ? undefined : ref?.id, version: d.skill.source === "own" ? 1 : ref?.version, author: d.skill.source === "community" ? d.skill.author ?? undefined : undefined, appVersion: OPERATOR_VERSION });
   const ids = Object.keys(f.byId);
   const has = new Map(d.on.map((r) => [r.agent_id, r.enabled]));
   // agents with it on first, then everyone else, by name
@@ -93,6 +106,38 @@ export async function skillView(f: SkillFloor, id: string, me: string): Promise<
     good: { words: g.words, tone: g.tone },
     versions: d.versions.map((v) => ({ n: v.version, what: v.note ?? (v.version === 1 ? "First version" : "Changed"), who: `${madeBy(v.made_by, v.how, me)} · ${md(v.created_at, f.tz)}`, live: v.version === d.skill.live })),
     choices: toolChoices(),
+    author: d.skill.source === "builtin" ? "OPERATOR" : d.skill.author,
+    update: up ? { v: up.version, author: up.author, diff: changedLines(diffLines(w.steps, up.steps)).slice(0, 10), other: otherChanges(w, up) } : null,
+    file: { name: `${file.id}.json`, body: `${JSON.stringify(file, null, 2)}\n` },
+  };
+}
+
+/** What else a newer version changes besides the steps. */
+function otherChanges(w: { title: string; when: string; uses: string[] }, f: SkillFile): string[] {
+  return [
+    w.title !== f.title ? `Title: ${f.title}` : "",
+    w.when !== f.when ? `When to use it: ${f.when}` : "",
+    w.uses.join() !== f.uses.join() ? `Uses: ${f.uses.length ? f.uses.map(toolLabel).join(", ") : "none"}` : "",
+  ].filter(Boolean);
+}
+
+// ---- Browse more (slice 3): built-in and community skills to add, each on for no one
+
+export interface BrowseCard { id: string; title: string; when: string; v: number; by: string; line: string; have: boolean; steps: string }
+export interface BrowseView { missing: boolean; built: BrowseCard[]; comm: BrowseCard[]; commState: SkillCatalogState; room: boolean }
+
+/** Browse more: every built-in skill and every community skill that passed its checks, marked when the library has it. */
+export async function browseView(now = Date.now()): Promise<BrowseView> {
+  const [lib, comm] = await Promise.all([readLibrary(now), communitySkills()]);
+  if (!lib) return { missing: true, built: [], comm: [], commState: comm.state, room: false };
+  const held = (source: SkillSource, id: string) => lib.skills.some((s) => s.source === source && readRef(s.source_ref)?.id === id);
+  const card = (f: SkillFile, source: SkillSource, line: string): BrowseCard => ({ id: f.id, title: f.title, when: f.when, v: f.version, by: source === "builtin" ? "OPERATOR" : f.author, line, have: held(source, f.id), steps: f.steps });
+  return {
+    missing: false,
+    built: builtInSkills().map((f) => card(f, "builtin", "Ships with OPERATOR")),
+    comm: comm.skills.map((c) => card(c.file, "community", mergedLine(c))),
+    commState: comm.state,
+    room: lib.skills.length < SKILL_CAPS.library,
   };
 }
 

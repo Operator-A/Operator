@@ -72,8 +72,38 @@ runs load none.
 suggestions; `get_skill` gives one skill's steps, versions and how it's going; `draft_skill` (owner only) saves a suggestion
 that waits for the owner's Keep. `finish_run` takes one `skill`.
 
-## Later slices
+## Built-in, community and imported skills (slice 3)
 
-3. Built-in skills, community skills from the packs repo, export, Import a SKILL.md (words only), packs carry skills.
+**Browse more** (`/skills/browse`, from the Skills page's header; on the phone, the link under the list) has two tabs, and
+each card's **Add to library** puts the skill in the library switched on for no one (owner only, logged as `skill_add` with
+where it came from). The owner then picks the agents, as for any skill.
+
+- **Built-in**: the files in `skills/` that ship with OPERATOR, listed in `core/skills-catalog.ts` (`BUILTIN_SKILL_FILES`).
+  Adding one is a pull request with a file and a line there.
+- **Community**: files in `skills/` of the public repo Operator-A/packs, listed in its `index.json` under `skills` with
+  their sha256, merged only after `pack-check` and a maintainer's read (the same path as community packs, `docs/packs.md`).
+  OPERATOR reads them from the same catalog address (`PACK_CATALOG_URL`; off when empty) at most once an hour, GET only, no
+  redirects, a size cap per file, and offers one only while its file matches its hash and passes the checks.
+- Every file is checked by `checkSkillFile` (`core/skill-catalog-rules.ts`): id, `kind: "skill"`, version, author, license,
+  the OPERATOR it needs, and words through `cleanSkill` (caps, Uses only tools agents can be given, no address, phone number
+  or link). A file holds only words: any other field is refused. `npm run -s packs:community -- <packs checkout>` runs the
+  same checks for the packs repo's pull requests.
+- A library skill from a file keeps `source` (`builtin` or `community`), `source_ref` (`<file id>@<version>`) and its
+  author. When a higher version is out, the Skills page's card shows **vN out** and the skill's page shows it with the
+  lines that change; **Take vN** (owner only, logged as `skill_edit` from `update`) saves it as a new version, Go back as
+  ever. Nothing takes an update by itself.
+- **Export** on a skill's page downloads it as a skill file (`skillFileFor`), ready to share by pull request; the owner sets
+  the author name. Nothing is sent anywhere.
+- **Import a SKILL.md** (`core/skill-md-rules.ts`): a skill written for Claude or another agent tool, words only. The front
+  matter's `name` becomes the title, its `description` the when-to-use line (shortened to 160 characters if longer, and the
+  preview says so), and the body the steps. Code blocks, attached files, links, addresses and phone numbers are left out and
+  named before it's added; nothing it points at is fetched. Steps over 4,000 characters are refused, never cut. The server
+  parses it again and checks it with `cleanSkill`; it lands on for no one (`skill_add` from `import`).
+- **Packs carry skills**: an agent pack may list up to 4 `skills` (title, when, steps; no Uses), checked by `packProblems`.
+  Installing the agent adds each to the library (or uses the one there by that title) and switches it on for that agent,
+  room allowing; a skill that can't be added never fails the install. The pack's page lists them under **Skills it brings**.
+
+The gateway and integrations never import `core/skills-catalog.ts`, `core/skill-catalog-rules.ts` or
+`core/skill-md-rules.ts` (lint).
 
 Tests: `npm run check:skills`.

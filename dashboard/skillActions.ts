@@ -5,7 +5,10 @@
 // client never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
-import { addLineToSkill, createSkill, discardSuggestion, editSkill, goBackSkill, keepSuggestion, setAgentSkill } from "@/core/skills";
+import { addFromFile, addLineToSkill, createSkill, discardSuggestion, editSkill, goBackSkill, importSkill, keepSuggestion, readSkill, setAgentSkill, takeUpdate } from "@/core/skills";
+import { builtInSkills, communitySkills } from "@/core/skills-catalog";
+import { SKILL_FILE_ID, updateFor } from "@/core/skill-catalog-rules";
+import { parseSkillMd } from "@/core/skill-md-rules";
 import { asRole } from "./data";
 import { db } from "@/core/db";
 import { withActor } from "@/core/actor";
@@ -120,5 +123,55 @@ export async function lessonToSkill(lessonId: string, skillId: string): Promise<
     redraw(skillId);
     revalidatePath("/", "layout");
     return { ok: true, text: `Added to “${r.title}” as v${r.version}.` };
+  } catch (e) { return fail(e); }
+}
+
+// ---- Slice 3: Browse more, Import a SKILL.md and a newer version. Each lands on for no one; owner only, logged on Audit.
+
+/** Add to library: a built-in or community skill, on for no one. Owner only. */
+export async function addCatalogSkill(from: "builtin" | "community", fileId: string): Promise<Result> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if ((from !== "builtin" && from !== "community") || typeof fileId !== "string" || !SKILL_FILE_ID.test(fileId)) return { ok: false, text: "Unknown skill." };
+  try {
+    const f = from === "builtin" ? builtInSkills().find((x) => x.id === fileId) : (await communitySkills()).skills.find((x) => x.file.id === fileId)?.file;
+    if (!f) return { ok: false, text: "That skill isn’t offered any more." };
+    const r = await addFromFile(f, from, me.email);
+    if (!r.ok) return r;
+    await audit(me, "skill_add", r.id, { title: f.title.slice(0, 60), from, file: f.id, version: f.version });
+    redraw(r.id);
+    revalidatePath("/skills/browse");
+    return { ok: true, text: "Added to your library, on for no one yet." };
+  } catch (e) { return fail(e); }
+}
+
+/** Import a SKILL.md: its words only (code, links and addresses left out), on for no one. Owner only. */
+export async function importSkillMd(text: string): Promise<Result> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  try {
+    const p = parseSkillMd(text);
+    if ("problem" in p) return { ok: false, text: p.problem };
+    const r = await importSkill(p.ok, me.email);
+    if (!r.ok) return r;
+    await audit(me, "skill_add", r.id, { title: p.ok.title.slice(0, 60), from: "import", left: p.ok.left.length });
+    redraw(r.id);
+    revalidatePath("/skills/browse");
+    return { ok: true, text: `Imported as “${p.ok.title}”, on for no one yet.`, href: `/skills/${r.id}` };
+  } catch (e) { return fail(e); }
+}
+
+/** Take the newer built-in or community version offered on a skill: a new version, Go back as ever. Owner only. */
+export async function takeSkillUpdate(skillId: string): Promise<Result> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (typeof skillId !== "string" || !UUID.test(skillId)) return { ok: false, text: "Unknown skill." };
+  try {
+    const d = await readSkill(skillId);
+    if (d === "missing" || !d) return { ok: false, text: "That skill is gone." };
+    const up = updateFor(d.skill, { builtin: builtInSkills(), community: (await communitySkills()).skills.map((c) => c.file) });
+    if (!up) return { ok: false, text: "There’s no newer version to take." };
+    const r = await takeUpdate(skillId, up, me.email);
+    if (!r.ok) return r;
+    await audit(me, "skill_edit", skillId, { title: r.title.slice(0, 60), version: r.version, from: "update", took: up.version });
+    redraw(skillId);
+    return { ok: true, text: r.version ? `Took v${up.version}, saved as v${r.version}. Agents with it use it from their next run.` : `Took v${up.version}. The words were the same.` };
   } catch (e) { return fail(e); }
 }

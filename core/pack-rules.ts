@@ -5,6 +5,7 @@
 // give it a new ability; core/install-rules.ts checks a pack's contents before anything is written.
 import type { Chain } from "@/core/flow-rules";
 import { templateProblems } from "@/core/project-rules";
+import { cleanSkill } from "@/core/skill-rules";
 
 /** A starting crew, as data: one or more department packs merged (mergePacks), installed by core/install.ts. */
 export interface Crew {
@@ -80,6 +81,32 @@ export interface AgentPack extends PackHead {
   starts: { days: string; time: string } | null;
   /** Actions an approver may give it, shown as Can do toggles that start off. A pack never grants one. */
   suggests: string[];
+  /** Skills it brings (docs/skills.md, skills slice 3): words only, added to the library on for this agent. Never a tool or action. */
+  skills?: PackSkill[];
+}
+
+/** A skill an agent pack carries: words only, no Uses (those are the owner's to name). */
+export interface PackSkill { title: string; when: string; steps: string }
+/** An agent pack carries at most this many skills. */
+export const PACK_SKILLS = 4;
+/** What's wrong with an agent pack's `skills`: up to PACK_SKILLS, each words that pass cleanSkill, no Uses, no two alike. */
+export function packSkillProblems(raw: unknown): string[] {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) return ["skills: a list"];
+  const out: string[] = [];
+  if (raw.length > PACK_SKILLS) out.push(`skills: at most ${PACK_SKILLS}`);
+  const titles = new Set<string>();
+  raw.slice(0, PACK_SKILLS).forEach((x, i) => {
+    if (!x || typeof x !== "object" || Array.isArray(x)) { out.push(`skills ${i + 1}: an object`); return; }
+    const o = x as Record<string, unknown>;
+    const extra = Object.keys(o).filter((k) => !["title", "when", "steps"].includes(k));
+    if (extra.length) out.push(`skills ${i + 1}: holds only title, when and steps, not ${extra.join(", ")}`);
+    const c = cleanSkill({ title: o.title, when: o.when, steps: o.steps }, new Set());
+    if ("problem" in c) out.push(`skills ${i + 1}: ${c.problem}`);
+    else if (titles.has(c.skill.title.toLowerCase())) out.push(`skills ${i + 1}: ${c.skill.title} is listed twice`);
+    else titles.add(c.skill.title.toLowerCase());
+  });
+  return out;
 }
 
 export type Pack = DepartmentPack | AgentPack;
@@ -134,6 +161,7 @@ export function packProblems(p: unknown, appVersion: string): string[] {
     if (!Array.isArray(p.playbook)) out.push("playbook: a list");
     if (p.starts !== null && !isObj(p.starts)) out.push("starts: null or { days, time }");
     if (!Array.isArray(p.suggests) || !p.suggests.every((x) => typeof x === "string")) out.push("suggests: a list of action ids");
+    out.push(...packSkillProblems(p.skills));
   }
   return out;
 }

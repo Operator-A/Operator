@@ -1,0 +1,15 @@
+{
+  "id": "spot-a-slow-seller",
+  "kind": "skill",
+  "version": 1,
+  "author": "OPERATOR",
+  "license": "AGPL-3.0-only",
+  "needs_operator": "0.1.0",
+  "title": "Spot a slow seller",
+  "when": "Weekly stock check. Flag items with lots of stock on hand and no recent sales.",
+  "steps": "1. Read stock levels and the last 30 days of orders.\n2. For each tracked item, note how much is on hand and when it last sold.\n3. Flag an item when it has not sold in 14 days and has more stock than it sold in the last 60 days.\n4. List flagged items with the stock on hand and the last sale date. Nothing else.\n5. Suggest one thing per item the owner could try, such as a feature in the next email. Never change a price or start a discount.\n6. If nothing is flagged, say so in one line.",
+  "uses": [
+    "shopify_stock_levels",
+    "shopify_recent_orders"
+  ]
+}

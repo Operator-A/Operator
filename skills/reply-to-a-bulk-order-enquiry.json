@@ -1,0 +1,12 @@
+{
+  "id": "reply-to-a-bulk-order-enquiry",
+  "kind": "skill",
+  "version": 1,
+  "author": "OPERATOR",
+  "license": "AGPL-3.0-only",
+  "needs_operator": "0.1.0",
+  "title": "Reply to a bulk order enquiry",
+  "when": "A business asks about buying in bulk. Ask volume and timing, never quote a price.",
+  "steps": "1. Thank them for reaching out, in one sentence.\n2. Ask how much they expect to order and how often.\n3. Ask when they would need the first order.\n4. Ask where they are, so the team can work out shipping.\n5. Never quote a price, a discount or a lead time. Say the team will come back with those.\n6. Keep it under 100 words and in the business's voice.",
+  "uses": []
+}

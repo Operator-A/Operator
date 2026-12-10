@@ -149,6 +149,8 @@ export interface DeptPage {
 export interface AgentPage {
   kind: "agent"; own: OwnPage | null; comm: CommPage | null; id: string; name: string; about: string; letter: string; hue: string; version: number; author: string; license: string;
   agent: PageAgent; suggests: { id: string; label: string }[]; conns: Conn[]; cost: PackCost;
+  /** The skills it brings (skills slice 3): words only, added to the library on for this agent. */
+  skills: { title: string; when: string }[];
   fits: { seatId: string; title: string; dept: string; deptId: string; head: string | null }[];
   cant: string | null;
 }
@@ -194,7 +196,7 @@ export function agentPage(p: AgentPack, o: { connected: ReadonlySet<ToolTileId>;
   return {
     kind: "agent", own: ownPage(p, o.mine), comm: commPage(p, o.comm), id: p.id, name: p.name, about: p.about, letter: c.letter, hue: c.hue, version: p.version, author: p.author, license: p.license,
     agent: { name: p.agent.name, role: p.agent.role, sub: `${modelLabel(sp.model ?? p.agent.model)}${sp.effort ? `, ${sp.effort} effort` : ""} · at most $${p.agent.daily_budget_usd.toFixed(2)} a day · reads ${s(readTools(tools).length, "tool")} · ${c.starts ? `${c.starts}, starts off` : "runs by hand"}` },
-    suggests: c.suggests, conns: c.conns, cost: agentCost(p, o.cost),
+    suggests: c.suggests, conns: c.conns, cost: agentCost(p, o.cost), skills: (p.skills ?? []).map((k) => ({ title: k.title, when: k.when })),
     fits: o.seats.filter((x) => x.holder === "open" && x.departmentId != null && seatFits(p, x)).map((x) => ({ seatId: x.id, title: x.title, dept: o.deptName(x.departmentId!), deptId: x.departmentId!, head: o.head(x.id) })),
     cant: c.problems.length ? `This pack can’t be added: ${c.problems.join("; ")}.` : null,
   };

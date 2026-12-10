@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { getRoster, getTz, requireSession } from "@/dashboard/data";
 import { skillView, toolChoices } from "@/dashboard/skills";
 import { NewSkill, SkillPage } from "@/dashboard/components/skills";
-import { goBackSkillAt, newSkill, saveSkill, setSkillOn } from "@/dashboard/skillActions";
+import { goBackSkillAt, newSkill, saveSkill, setSkillOn, takeSkillUpdate } from "@/dashboard/skillActions";
 import { atLeast } from "@/core/roles";
 
 // One skill (docs/skills.md, skills library slice 1): its steps, Uses, the agents with it, how it's going and its versions.
@@ -16,5 +16,5 @@ export default async function Skill({ params }: { params: Promise<{ id: string }
   const v = await skillView({ byId: r.byId, chart: r.chart, now: r.now, grants: r.grants, tz }, id, me.email);
   if (v === "missing") return <div className="dp sk"><section className="sk-card sk-empty">Skills aren’t set up yet: the database needs its skills tables.</section></div>;
   if (!v) notFound();
-  return <SkillPage v={v} owner={owner} act={owner ? { save: saveSkill.bind(null, id), back: goBackSkillAt.bind(null, id), on: setSkillOn } : null} />;
+  return <SkillPage v={v} owner={owner} act={owner ? { save: saveSkill.bind(null, id), back: goBackSkillAt.bind(null, id), on: setSkillOn, take: takeSkillUpdate.bind(null, id) } : null} />;
 }

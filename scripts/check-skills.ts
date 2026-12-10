@@ -1,4 +1,4 @@
-// Skills library (docs/skills.md, skills library slices 1 and 2): the rules (caps, cleaning, change notes, counting uses and the
+// Skills library (docs/skills.md, skills library slices 1, 2 and 3): the rules (caps, cleaning, change notes, counting uses and the
 // Good share, the run's list and its tool) and the wiring (tables, owner-only actions, runs, lint, the agent page tab).
 // Pure: reads source, no database, no network.
 // Run: npm run check:skills
@@ -10,6 +10,11 @@ import {
   cleanSuggestion, suggestionRoom, suggestionGone, diffLines, changedLines, stepsWithLine, fireSkillsBlock,
 } from "../core/skill-rules";
 import { skillReadTool } from "../core/skill-tool";
+import { checkSkillFile, checkSkillEntry, readSkillIndex, readRef, refOf, updateFor, skillFileFor, idFromTitle, mergedLine, sha256, skillCatalogFile, type SkillFile } from "../core/skill-catalog-rules";
+import { parseSkillMd, leftWords } from "../core/skill-md-rules";
+import { packProblems, packSkillProblems, PACK_SKILLS } from "../core/pack-rules";
+import { readdirSync } from "node:fs";
+import { brandWords } from "./lib/brand.mjs";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const known = new Set(["shopify_products", "klaviyo_lists"]);
@@ -115,7 +120,7 @@ assert.doesNotMatch(built, /spec\.tools\.push|saveSpec/, "never saved on the spe
 assert.match(read("core/playbook.ts"), /t\.group !== "desk"/, "desk-group tools stay out of playbooks");
 
 const lint = read("eslint.config.mjs");
-for (const m of ["**/core/skills", "**/core/skill-rules", "**/core/skill-tool"]) assert.ok(lint.includes(`"${m}"`), `the gateway and integrations never import ${m}`);
+for (const m of ["**/core/skills", "**/core/skill-rules", "**/core/skill-tool", "**/core/skills-catalog", "**/core/skill-catalog-rules", "**/core/skill-md-rules"]) assert.ok(lint.includes(`"${m}"`), `the gateway and integrations never import ${m}`);
 
 const rules = read("dashboard/agent-page-rules.ts");
 assert.match(rules, /AGENT_TABS = \["how", "desk", "skills", "score"\]/, "the Skills tab sits between Desk and Scoreboard");
@@ -184,5 +189,90 @@ assert.match(ca2, /if \(status !== "ok"\) skillNote/, "only from a session that 
 const mcp2 = read("core/operator-mcp.ts");
 assert.match(mcp2, /async function draftSkill[\s\S]*?saveSkillSuggestion\(raw, \{ agentId: null[\s\S]*?Nothing changes until the owner keeps it/, "draft_skill only waits for Keep");
 assert.match(mcp2, /readWaiting\(\)\.catch\(\(\) => \[\]\)/, "list_waiting counts skill suggestions");
+
+// ---- slice 3: built-in and community skill files, Import a SKILL.md, packs carry skills, update offers
+const file = { id: "triage-a-review", kind: "skill", version: 2, author: "Someone", license: "AGPL-3.0-only", needs_operator: "0.1.0", title: "Triage a review", when: "A low review arrives.", steps: "1. Sort it.\n2. Draft a reply.", uses: ["shopify_products"] };
+const fc = checkSkillFile(file, known, "0.1.0");
+assert.ok("ok" in fc, JSON.stringify(fc)); assert.equal(fc.ok.title, "Triage a review");
+const bad = (raw: unknown, re: RegExp) => { const r = checkSkillFile(raw, known, "0.1.0"); assert.ok("problems" in r, `refused: ${re}`); assert.ok(r.problems.some((p) => re.test(p)), `${re} in ${r.problems.join("; ")}`); };
+bad({ ...file, id: "Bad Id" }, /^id/); bad({ ...file, kind: "agent" }, /kind/); bad({ ...file, version: 0 }, /version/);
+bad({ ...file, author: "me@example" }, /author/); bad({ ...file, needs_operator: "9.0.0" }, /needs OPERATOR/);
+bad({ ...file, steps: "Call (555) 123-4567 first." }, /address, a phone number or a link/);
+bad({ ...file, steps: "See https://example.org" }, /link/);
+bad({ ...file, uses: ["klaviyo_campaign_draft"] }, /Not a tool/);
+bad({ ...file, playbook: [] }, /only words/); bad({ ...file, grants: ["x"] }, /only words/);
+bad({ ...file, steps: "s".repeat(4001) }, /4,000/);
+// the community index: its own skills list, bad lines left out with their reason, hash and id must match, never a built-in id
+const text = JSON.stringify(file);
+const idx = readSkillIndex(JSON.stringify({ packs: [], skills: [{ id: file.id, version: 2, sha256: sha256(text) }, { id: "BAD", version: 1, sha256: "x" }, { id: file.id, version: 2, sha256: sha256(text) }] }), 100_000);
+assert.equal(idx.entries.length, 1); assert.equal(idx.problems.length, 2);
+assert.deepEqual(readSkillIndex(JSON.stringify({ packs: [] }), 100_000), { entries: [], problems: [] }, "an index with no skills list is fine");
+assert.ok("ok" in checkSkillEntry(idx.entries[0], text, known, "0.1.0", []));
+assert.ok("problems" in checkSkillEntry(idx.entries[0], text + " ", known, "0.1.0", []), "a file that doesn't match its hash is refused");
+assert.ok("problems" in checkSkillEntry(idx.entries[0], text, known, "0.1.0", [file.id]), "a built-in id is refused");
+assert.ok("problems" in checkSkillEntry({ ...idx.entries[0], version: 3 }, text, known, "0.1.0", []), "the index's version must be the file's");
+assert.equal(skillCatalogFile("a-b"), "skills/a-b.json");
+// where a skill came from and its update: offered only for a higher version, never for one of your own
+assert.equal(refOf("a-b", 2), "a-b@2"); assert.deepEqual(readRef("a-b@2"), { id: "a-b", version: 2 }); assert.equal(readRef("nope"), null);
+const f2 = fc.ok as SkillFile;
+assert.equal(updateFor({ source: "community", source_ref: "triage-a-review@1" }, { builtin: [], community: [f2] })?.version, 2);
+assert.equal(updateFor({ source: "community", source_ref: "triage-a-review@2" }, { builtin: [], community: [f2] }), null);
+assert.equal(updateFor({ source: "own", source_ref: "triage-a-review@1" }, { builtin: [f2], community: [f2] }), null);
+assert.equal(updateFor({ source: "builtin", source_ref: "triage-a-review@1" }, { builtin: [], community: [f2] }), null, "a built-in skill is offered only built-in versions");
+// export: a skill file that passes the same checks
+const ex = skillFileFor({ title: "Write a subject line", when: "Every draft.", steps: "1. Short.", uses: [] }, { appVersion: "0.1.0" });
+assert.equal(ex.id, "write-a-subject-line"); assert.equal(ex.author, "Your name"); assert.ok("ok" in checkSkillFile(ex, known, "0.1.0"));
+assert.equal(idFromTitle("Summarize the week’s numbers"), "summarize-the-week-s-numbers");
+assert.equal(mergedLine({ merged: "2026-12-07", pr: 6 }), "Merged Dec 7, pull request #6"); assert.equal(mergedLine({ merged: null, pr: null }), "From Operator-A/packs");
+// the built-in files: every one passes, ids match file names, no business words
+const appV = JSON.parse(read("package.json")).version as string;
+const toolIds = new Set([...read("core/tools/catalog.ts").matchAll(/id: "([a-z0-9_]+)"/g)].map((m) => m[1]));
+const builtFiles = readdirSync("skills").filter((f) => f.endsWith(".json"));
+assert.ok(builtFiles.length >= 5 && builtFiles.length <= 8, "5 to 8 built-in skills");
+const catalogSrc = read("core/skills-catalog.ts");
+const brand = brandWords();
+for (const f of builtFiles) {
+  const raw = JSON.parse(read(`skills/${f}`));
+  const r = checkSkillFile(raw, toolIds, appV);
+  assert.ok("ok" in r, `skills/${f}: ${"problems" in r ? r.problems.join("; ") : ""}`);
+  assert.equal(`${raw.id}.json`, f, `skills/${f} is named for its id`);
+  assert.ok(catalogSrc.includes(`@/skills/${f}`), `skills/${f} is listed in core/skills-catalog.ts`);
+  for (const w of brand) assert.doesNotMatch(read(`skills/${f}`), w, `skills/${f} names a business`);
+}
+// Import a SKILL.md: name and description become title and when, code blocks, links and addresses left out and named
+const md = `---\nname: weekly-numbers\ndescription: Monday reports. Lead with the one number that moved most and why.\n---\n# Weekly numbers\n\n1. Pull the numbers.\n2. Run the script:\n\n\`\`\`python\nprint(1)\n\`\`\`\n\n3. See [the guide](https://example.org/guide) and [calc](scripts/calc.py).\n4. Ask ops@example.org or call 555-123-4567.\n`;
+const pm = parseSkillMd(md);
+assert.ok("ok" in pm, JSON.stringify(pm));
+assert.equal(pm.ok.title, "Weekly numbers"); assert.equal(pm.ok.when, "Monday reports. Lead with the one number that moved most and why.");
+assert.doesNotMatch(pm.ok.steps, /print|https?:|@|555|\.py\)|# Weekly/); assert.match(pm.ok.steps, /3\. See the guide and calc\./);
+assert.deepEqual(pm.ok.left, ["1 code block", "1 file (calc.py)", "1 link", "2 addresses or phone numbers"]);
+assert.ok("skill" in cleanSkill({ ...pm.ok, uses: [] }, known), "an import passes cleanSkill");
+assert.equal(leftWords([]), null); assert.equal(leftWords(["1 link"]), "Left out: 1 link");
+assert.match((parseSkillMd("---\nname: x\n---\nsteps") as { problem: string }).problem, /description/);
+assert.match((parseSkillMd("no front matter at all") as { problem: string }).problem, /name/);
+assert.match((parseSkillMd(`---\nname: x\ndescription: y\n---\n${"a ".repeat(2100)}`) as { problem: string }).problem, /4,000/);
+const long = parseSkillMd(`---\nname: x\ndescription: >\n  ${"word ".repeat(50)}\n---\nDo it.`);
+assert.ok("ok" in long && long.ok.when.length <= SKILL_CAPS.when && long.ok.left.some((l) => /shortened/.test(l)), "a long description is shortened and says so");
+// packs carry skills: words only, up to 4, each through cleanSkill, never Uses
+assert.equal(PACK_SKILLS, 4); assert.deepEqual(packSkillProblems(undefined), []);
+assert.deepEqual(packSkillProblems([{ title: "Do a thing", when: "When.", steps: "1. Do." }]), []);
+assert.ok(packSkillProblems([{ title: "Do a thing", when: "When.", steps: "1. Do.", uses: ["x"] }]).some((p) => /only title, when and steps/.test(p)));
+assert.ok(packSkillProblems([{ title: "Do a thing", when: "When.", steps: "Visit www.example.org" }]).some((p) => /link/.test(p)));
+assert.ok(packSkillProblems(Array.from({ length: 5 }, (_, i) => ({ title: `T${i}`, when: "w", steps: "s" }))).some((p) => /at most 4/.test(p)));
+assert.ok(packSkillProblems([{ title: "Same", when: "w", steps: "s" }, { title: "same", when: "w", steps: "s" }]).some((p) => /twice/.test(p)));
+assert.match(read("core/pack-rules.ts"), /out\.push\(\.\.\.packSkillProblems\(p\.skills\)\)/, "packProblems checks an agent pack's skills");
+void packProblems;
+// wiring: adding, importing and taking an update are the owner's, land on for no one, and an update is never applied by itself
+const acts3 = read("dashboard/skillActions.ts");
+for (const f of ["addCatalogSkill", "importSkillMd", "takeSkillUpdate"]) assert.match(acts3, new RegExp(`export async function ${f}\\([^)]*\\)[^{]*\\{\\n  const \\{ me, no \\} = await asRole\\("owner"\\)`), `${f} is the owner's`);
+const sk3 = read("core/skills.ts");
+for (const f of ["addFromFile", "importSkill"]) assert.doesNotMatch(sk3.split(`export async function ${f}`)[1].split("export async function")[0], /setAgentSkill|agent_skills/, `${f} switches it on for no one`);
+assert.match(sk3, /export async function installPackSkills[\s\S]*?createSkill\(\{ \.\.\.k, uses: \[\] \}/, "a pack's skills carry no Uses");
+assert.match(read("core/pack-install.ts"), /installPackSkills\(pack\.skills, plan\.agentId[\s\S]*?\.catch\(\(\) => 0\)/, "an agent pack's skills are added on for its agent, never failing the install");
+for (const f of ["core/skills-catalog.ts", "dashboard/skills.ts", "core/runs.ts", "core/built.ts", "core/operator-mcp.ts", "app/api/dispatch/route.ts"]) assert.doesNotMatch(read(f), /takeUpdate\(/, `${f} never takes an update: only the owner's tap does`);
+assert.doesNotMatch(read("core/skills-catalog.ts"), /method: "(POST|PUT|PATCH|DELETE)"/, "the catalog only reads");
+assert.match(read("core/skills-catalog.ts"), /redirect: "error"/, "no redirects");
+assert.match(read("app/(room)/skills/browse/page.tsx"), /act=\{owner \?/, "Browse more adds only for the owner");
+assert.doesNotMatch(read("dashboard/components/skills.tsx"), /skill-catalog-rules/, "the client never loads the catalog rules (node:crypto)");
 
 console.log("check:skills passed");
