@@ -1,7 +1,7 @@
 "use client";
-// Projects (docs/projects.md, slice 1): the parts that need the browser. The New project panel (the owner agent's line
-// of who it hands tasks to follows the pick), Add a task, Send back with a note, the budget and Pause/Finish menu, and
-// the phone's column chips over the board. Each tap is one server action; the page is redrawn by revalidatePath, never
+// Projects (docs/projects.md, slices 1 and 2): the parts that need the browser. The New project panel (the owner agent's
+// line of who it hands tasks to follows the pick, and where it starts: Ask me or Watch), Add a task, Send back with a
+// note, the budget and Pause/Finish menu, the mode switch with Go's confirm, and the phone's column chips over the board. Each tap is one server action; the page is redrawn by revalidatePath, never
 // by a refresh from here. Following a new project to its page is a router.push of the address the action returns.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -9,13 +9,15 @@ import { useState, useTransition } from "react";
 import { Modal, Toast, type Confirm } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
 import type { OwnerChoice, Who } from "@/dashboard/projects";
-import { changeBudget, moveProject, newProject, newTask, sendBackProjectTask } from "@/dashboard/projectActions";
+import { changeBudget, changeMode, moveProject, newProject, newTask, sendBackProjectTask } from "@/dashboard/projectActions";
+import { MODES, MODE_WORDS, MODE_START, type Mode } from "@/core/project-rules";
 
 type Res = { ok: boolean; text: string; href?: string };
 
 export function NewProjectPanel({ owners, goals, budget, closeHref }: { owners: OwnerChoice[]; goals: { id: string; label: string }[]; budget: number; closeHref: string }) {
   const router = useRouter();
   const [owner, setOwner] = useState(owners[0]?.id ?? "");
+  const [mode, setMode] = useState<Mode>(MODE_START);
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [busy, start] = useTransition();
   const reach = owners.find((o) => o.id === owner)?.reach ?? "";
@@ -25,7 +27,7 @@ export function NewProjectPanel({ owners, goals, budget, closeHref }: { owners: 
     const s = (k: string) => String(fd.get(k) ?? "");
     start(async () => {
       let r: Res;
-      try { r = await newProject({ title: s("title"), doneWhen: s("doneWhen"), owner: s("owner"), due: s("due"), budget: s("budget"), goal: s("goal") }); }
+      try { r = await newProject({ title: s("title"), doneWhen: s("doneWhen"), owner: s("owner"), due: s("due"), budget: s("budget"), goal: s("goal"), mode }); }
       catch (err) { r = { ok: false, text: err instanceof Error ? err.message : "Something went wrong." }; }
       if (r.ok && r.href?.startsWith("/") && !r.href.startsWith("//")) router.push(r.href);
       else setToast(r);
@@ -49,8 +51,10 @@ export function NewProjectPanel({ owners, goals, budget, closeHref }: { owners: 
         </div>
         {goals.length > 0 && <label>Goal (optional)<select name="goal" defaultValue=""><option value="">None</option>{goals.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}</select></label>}
         <span className="pj-flabel">Starts at</span>
-        <div className="pj-seg wide" aria-label="Starts at"><span className="on">Watch</span><span className="off">Ask me</span><span className="off">Go</span></div>
-        <span className="pj-hint">Watch: you start each task. Ask me and Go, where the owner agent plans the tasks, come in the next update.</span>
+        <div className="pj-seg wide" role="radiogroup" aria-label="Starts at">
+          {MODES.map((m) => <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? "on" : m === "go" ? "off" : undefined} disabled={m === "go"} onClick={() => setMode(m)}>{MODE_WORDS[m]}</button>)}
+        </div>
+        <span className="pj-hint">Go is switched on later, from the project, with a confirm.</span>
         <span className="pj-sp" />
         <button type="submit" className="pj-submit" disabled={busy || !owners.length}>{busy ? "Creating…" : "Create project"}</button>
       </form>
@@ -176,5 +180,44 @@ export function BoardCols({ counts, children }: { counts: { key: string; name: s
       </div>
       {children}
     </div>
+  );
+}
+
+/**
+ * The mode switch in a project's header: Watch, Ask me, Go. Owner only. Go asks the mockup's confirm first: who the owner
+ * agent may hand to, the budget left and the caps; nothing about what an agent may do changes.
+ */
+export function ModeSwitch({ projectId, mode, owner, canChange, controls, facts }: { projectId: string; mode: Mode; owner: string; canChange: boolean; controls: boolean; facts: { reach: string; left: string; caps: string } }) {
+  const [confirm, setConfirm] = useState(false);
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const [busy, start] = useTransition();
+  const run = (to: Mode) => start(async () => {
+    let r: Res;
+    try { r = await changeMode(projectId, to); } catch (err) { r = { ok: false, text: err instanceof Error ? err.message : "Something went wrong." }; }
+    setConfirm(false); setToast(r);
+  });
+  const pick = (m: Mode) => (m === mode ? undefined : m === "go" ? setConfirm(true) : run(m));
+  const tip = (m: Mode) => (!canChange ? "Only the owner changes the mode" : m === "go" && !controls ? "Real runs are off on this OPERATOR" : m === "watch" ? "You start each task" : m === "ask" ? `${owner} proposes, you tap Go` : `${owner} starts tasks inside the budget`);
+  return (
+    <>
+      <div className="pj-seg" role="radiogroup" aria-label="Mode">
+        {MODES.map((m) => <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? "on" : undefined} disabled={busy || !canChange || (m === "go" && !controls && mode !== "go")} title={tip(m)} onClick={() => pick(m)}>{MODE_WORDS[m]}</button>)}
+      </div>
+      {confirm && (
+        <div className="modal-bg" onClick={busy ? undefined : () => setConfirm(false)}>
+          <div className="modal pj-go" role="dialog" aria-modal="true" aria-label="Switch to Go" onClick={(e) => e.stopPropagation()}>
+            <h3>Let {owner} start tasks without asking?</h3>
+            <div className="pj-go-rows">
+              <div><span>Who it can hand to</span><b>{facts.reach}</b></div>
+              <div><span>Budget left</span><b>{facts.left}</b></div>
+              <div><span>At most</span><b>{facts.caps}</b></div>
+            </div>
+            <span className="pj-go-note">Emails, refunds and posts still come to you as cards at each agent’s Can do level. Out of budget or 3 failed runs drops it back to Ask me.</span>
+            <span className="pj-two end"><button type="button" className="pj-btn" onClick={() => setConfirm(false)} disabled={busy}>Cancel</button><button type="button" className="pj-btn dark" onClick={() => run("go")} disabled={busy}>{busy ? "Switching…" : "Switch to Go"}</button></span>
+          </div>
+        </div>
+      )}
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </>
   );
 }

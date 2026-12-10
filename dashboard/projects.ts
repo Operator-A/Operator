@@ -1,17 +1,19 @@
 import "server-only";
-// Projects (docs/projects.md, slice 1): what the Projects page, a project's page and Today's Projects row show, worked
+// Projects (docs/projects.md, slices 1 and 2): what the Projects page, a project's page and Today's Projects row show, worked
 // out on the server from one read round (core/projects.ts) and the floor already read. Every number comes from code
 // (core/project-rules.ts); the components only draw.
 import type { Roster } from "@/dashboard/data";
 
 /** What these views read from the floor: names, the chart, the clock and the time zone (getRoster and getTz, card 304). */
 export type ProjectFloor = Pick<Roster, "byId" | "chart" | "now"> & { tz: string };
-import { listProjects, getProject, type LogRow, type ProjectRow, type TaskRow } from "@/core/projects";
+import { listProjects, getProject, lastCheckin, waitingPlans, type CheckinRow, type LogRow, type ProjectRow, type TaskRow } from "@/core/projects";
+import { orgOn } from "@/core/org-switch";
+import { controlsOn } from "@/core/controls";
 import { listGoals } from "@/core/goals";
 import { localDate } from "@/core/time";
 import {
-  LIGHT_WORDS, MODE_WORDS, PROJECT_CAPS, boardOf, budgetLeft, dueWords, healthOf, isLiveProject, ownerSeats, shortDay, spendSeries, spendWords, taskReach, tasksWords,
-  type Health, type Light, type Mode,
+  AGENT_CHECK, LIGHT_WORDS, MODE_WORDS, PROJECT_CAPS, boardOf, budgetLeft, checkedWords, dueWords, healthOf, isLiveProject, ownerSeats, planTitle, shortDay, spendSeries, spendWords,
+  taskReach, tasksWords, type Health, type Light, type Mode,
 } from "@/core/project-rules";
 
 export interface Who { id: string; name: string; init: string; tint: number }
@@ -25,15 +27,20 @@ export const whoOf = (f: ProjectFloor, id: string): Who => {
 export interface ProjectLine {
   id: string; title: string; light: Light; lightWord: string; why: string; owner: Who; dept: string | null; mode: Mode; modeWord: string; state: string;
   done: number; total: number; tasksWord: string; due: string; late: boolean; spent: number; budget: number; spentWord: string; spendShare: number; checks: number;
+  /** A plan of the owner agent waiting for Go (slice 2). */
+  planWaits: boolean;
 }
 
 const deptName = (f: ProjectFloor, id: string | null) => (id ? f.chart?.departments.find((d) => d.id === id)?.name ?? null : null);
 
-function lineOf(f: ProjectFloor, p: ProjectRow, tasks: readonly TaskRow[], today: string): ProjectLine & { health: Health } {
-  const health = healthOf(p, tasks, today, f.now);
+function lineOf(f: ProjectFloor, p: ProjectRow, tasks: readonly TaskRow[], today: string, plan: CheckinRow | null = null): ProjectLine & { health: Health } {
+  const health = healthOf(p, tasks, today, f.now, plan?.created_at ?? null);
   const ended = p.state === "done" || p.state === "dropped";
+  const planWaits = !!plan && !ended;
+  const owner = whoOf(f, p.owner_agent).name;
   return {
-    id: p.id, title: p.title, light: health.light, lightWord: LIGHT_WORDS[health.light], why: ended ? `Finished ${p.finished_at ? shortDay(p.finished_at.slice(0, 10)) : ""} · ${tasksWords(health)} · $${p.spent_usd.toFixed(2)}` : health.why,
+    planWaits,
+    id: p.id, title: p.title, light: health.light, lightWord: LIGHT_WORDS[health.light], why: ended ? `Finished ${p.finished_at ? shortDay(p.finished_at.slice(0, 10)) : ""} · ${tasksWords(health)} · $${p.spent_usd.toFixed(2)}` : planWaits ? `${health.why} · ${owner}’s plan waits on you` : health.why,
     owner: whoOf(f, p.owner_agent), dept: deptName(f, p.department_id), mode: p.mode, modeWord: p.state === "dropped" ? "Dropped" : ended ? "Done" : MODE_WORDS[p.mode], state: p.state,
     done: health.done, total: health.total, tasksWord: tasksWords(health), due: p.due_on ? shortDay(p.due_on) : "None", late: !ended && !!p.due_on && p.due_on < today,
     spent: p.spent_usd, budget: p.budget_usd, spentWord: spendWords(p.spent_usd, p.budget_usd), spendShare: p.budget_usd > 0 ? Math.min(1, p.spent_usd / p.budget_usd) : 0,
@@ -46,12 +53,13 @@ export interface ProjectsView { lines: ProjectLine[]; active: number; atRisk: nu
 
 /** The Projects page: every project as a line, and the New project form's choices. Null when the tables aren't there. */
 export async function projectsView(f: ProjectFloor): Promise<ProjectsView | null> {
-  const [d, goals] = await Promise.all([listProjects(), listGoals().catch(() => null)]);
+  const [d, goals, plans] = await Promise.all([listProjects(), listGoals().catch(() => null), waitingPlans()]);
   if (!d) return null;
   const today = localDate(f.tz, 0, new Date(f.now));
   const by = new Map<string, TaskRow[]>();
   for (const t of d.tasks) by.set(t.project_id, [...(by.get(t.project_id) ?? []), t]);
-  const lines = d.projects.map((p) => lineOf(f, p, by.get(p.id) ?? [], today));
+  const planOf = new Map(plans.map((c) => [c.project_id, c]));
+  const lines = d.projects.map((p) => lineOf(f, p, by.get(p.id) ?? [], today, planOf.get(p.id) ?? null));
   const live = lines.filter((l) => isLiveProject(l.state));
   const owners = ownerSeats(f.chart).map((o) => {
     const reach = taskReach(f.chart, o.agentId).slice(1).map((id) => whoOf(f, id).name);
@@ -69,34 +77,75 @@ export const listWords = (xs: readonly string[]) => (xs.length < 2 ? xs.join("")
 
 export interface TaskCard {
   id: string; title: string; doneWhen: string | null; who: Who; state: string; chip: { text: string; tone: "plain" | "late" | "run" | "warn" } | null; result: string | null; runId: string | null; note: string | null;
+  /** The owner agent checked it (Go): a person may Reopen it. */
+  reopen: boolean;
+  /** Added by the owner agent's plan, labelled. */
+  byAgent: boolean;
 }
 export interface LogLine { id: string; when: string; who: string; what: string; cost: string; runId: string | null }
 export interface ProjectView {
   line: ProjectLine; health: Health; doneWhen: string; dueWord: string; left: number; series: number[]; ownerSeat: string;
   board: Record<"todo" | "doing" | "check" | "done", TaskCard[]>; reach: Who[]; log: LogLine[]; live: boolean;
+  /** The owner agent's plan waiting for Go, or null (slice 2). */
+  plan: PlanView | null;
+  /** The line under the header: what the mode does now. */
+  strip: string;
+  /** For Go's confirm: who the owner agent may hand to, and the caps. */
+  goFacts: { reach: string; left: string; caps: string };
+}
+export interface PlanView { id: string; title: string; when: string; cap: string; rows: { id: string; who: Who; title: string; doneWhen: string | null }[]; dropped: string[] }
+
+/** The plan card's words, from the check-in row. */
+export function planViewOf(f: ProjectFloor, c: CheckinRow, owner: string): PlanView {
+  const fmt = new Intl.DateTimeFormat("en-US", { timeZone: f.tz, hour: "numeric", minute: "2-digit" });
+  const day = localDate(f.tz, 0, new Date(f.now)) === localDate(f.tz, 0, new Date(c.created_at)) ? "Today" : "Yesterday";
+  return {
+    id: c.id, title: planTitle(whoOf(f, owner).name, c.tasks.length), when: `${day} ${fmt.format(new Date(c.created_at)).toLowerCase()}`, cap: `up to $${c.cap_usd.toFixed(2)}`,
+    rows: c.tasks.map((t, i) => ({ id: `${c.id}-${i}`, who: whoOf(f, t.agentId), title: t.title, doneWhen: t.doneWhen })),
+    dropped: c.dropped.map((d) => `${d.title}: ${d.why}`),
+  };
 }
 
-function cardOf(f: ProjectFloor, t: TaskRow, today: string): TaskCard {
+/** What the mode does now, in one line, from the last check-in. */
+export function stripOf(p: { mode: Mode; state: string }, owner: string, last: CheckinRow | null, on: boolean, names: (id: string) => string, fmtTime: (iso: string) => string): string {
+  if (p.state === "paused") return "Paused: nothing starts until you resume it.";
+  if (!isLiveProject(p.state)) return "This project has ended.";
+  if (p.mode === "watch") return "Watch: nothing starts on its own. Tap Start on a To do card.";
+  if (!on) return `Your business or real runs are off, so ${owner} doesn’t check in on its own. Tap Start on a To do card.`;
+  const started = last && last.state === "started" ? last.tasks.map((t) => `${names(t.agentId)}’s “${t.title}”`) : [];
+  if (p.mode === "go") return started.length ? `Go: ${owner} started ${listWords(started)} at ${fmtTime(last!.decided_at ?? last!.created_at)}. Next check-in when a task reaches Check, or tomorrow morning.` : `Go: ${owner} starts the next tasks inside the budget. Next check-in when a task reaches Check, or tomorrow morning.`;
+  if (started.length) return `Started: ${listWords(started)}. ${owner} checks in again when one reaches Check.`;
+  if (last && (last.state === "skipped" || last.state === "expired")) return `Not now: the plan is closed. ${owner} checks in again tomorrow morning.`;
+  return `Ask me: ${owner} checks the board each morning and when a task reaches Check, then proposes the next tasks for your Go.`;
+}
+
+function cardOf(f: ProjectFloor, t: TaskRow, today: string, names: Record<string, string>): TaskCard {
   const late = t.state === "todo" && t.due_on && t.due_on < today;
   const chip: TaskCard["chip"] =
     t.state === "doing" ? { text: "Running", tone: "run" }
     : t.state === "check" ? { text: `$${t.cost_usd.toFixed(2)}`, tone: "plain" }
-    : t.state === "done" ? { text: t.checked_by ? "Checked" : "Done", tone: "plain" }
+    : t.state === "done" ? { text: checkedWords(t.checked_by, names), tone: "plain" }
     : t.failed ? { text: "Run failed", tone: "late" }
     : late ? { text: `Due ${shortDay(t.due_on!)}`, tone: "late" }
     : t.note ? { text: "Sent back", tone: "warn" }
     : t.due_on ? { text: `Due ${shortDay(t.due_on)}`, tone: "plain" }
     : null;
-  return { id: t.id, title: t.title, doneWhen: t.done_when, who: whoOf(f, t.agent_id), state: t.state, chip, result: t.state === "check" || (t.state === "todo" && t.failed) ? t.result : null, runId: t.run_id, note: t.state === "todo" ? t.note : null };
+  return { id: t.id, title: t.title, doneWhen: t.done_when, who: whoOf(f, t.agent_id), state: t.state, chip, result: t.state === "check" || (t.state === "todo" && t.failed) ? t.result : null, runId: t.run_id, note: t.state === "todo" ? t.note : null,
+    reopen: t.state === "done" && !!t.checked_by?.startsWith(AGENT_CHECK), byAgent: t.by_agent };
 }
 
 /** A project's page: its header, the board (or the log) and who a new task may go to. Null when it isn't there. */
 export async function projectView(f: ProjectFloor, id: string, withLog: boolean): Promise<ProjectView | null> {
-  const got = await getProject(id, withLog);
+  const [got, plans, last, on] = await Promise.all([getProject(id, withLog), waitingPlans(id), lastCheckin(id), orgOn().catch(() => false)]);
   if (!got) return null;
   const { project: p, tasks } = got;
   const today = localDate(f.tz, 0, new Date(f.now));
-  const line = lineOf(f, p, tasks, today);
+  const plan = plans[0] ?? null;
+  const line = lineOf(f, p, tasks, today, plan);
+  const ownerName = whoOf(f, p.owner_agent).name;
+  const names: Record<string, string> = { [p.owner_agent]: ownerName };
+  const tfmt = new Intl.DateTimeFormat("en-US", { timeZone: f.tz, hour: "numeric", minute: "2-digit" });
+  const team = taskReach(f.chart, p.owner_agent).slice(1).map((a) => whoOf(f, a).name);
   const b = boardOf(tasks);
   const seat = ownerSeats(f.chart).find((o) => o.agentId === p.owner_agent);
   const costs = tasks.filter((t) => t.cost_usd > 0 && t.ended_at).map((t) => ({ at: t.ended_at as string, usd: t.cost_usd }));
@@ -104,22 +153,26 @@ export async function projectView(f: ProjectFloor, id: string, withLog: boolean)
   return {
     line, health: line.health, doneWhen: p.done_when, dueWord: dueWords(p.due_on, today), left: budgetLeft(p),
     series: spendSeries(costs, p.created_at.slice(0, 10), today), ownerSeat: seat ? (seat.dept ?? "Chief of staff") : "Not on the chart",
-    board: { todo: b.todo.map((t) => cardOf(f, t, today)), doing: b.doing.map((t) => cardOf(f, t, today)), check: b.check.map((t) => cardOf(f, t, today)), done: b.done.map((t) => cardOf(f, t, today)) },
+    board: { todo: b.todo.map((t) => cardOf(f, t, today, names)), doing: b.doing.map((t) => cardOf(f, t, today, names)), check: b.check.map((t) => cardOf(f, t, today, names)), done: b.done.map((t) => cardOf(f, t, today, names)) },
     reach: taskReach(f.chart, p.owner_agent).map((a) => whoOf(f, a)),
     log: got.log.map((l: LogRow) => ({ id: l.id, when: fmt.format(new Date(l.at)), who: l.who, what: l.what, cost: l.cost_usd ? `$${l.cost_usd.toFixed(2)}` : "", runId: l.run_id })),
     live: isLiveProject(p.state),
+    plan: plan && isLiveProject(p.state) ? planViewOf(f, plan, p.owner_agent) : null,
+    strip: stripOf(p, ownerName, last, on && controlsOn(), (a) => whoOf(f, a).name, (iso) => tfmt.format(new Date(iso)).toLowerCase()),
+    goFacts: { reach: team.length ? `${listWords(team)} (under ${ownerName})` : `Only ${ownerName}`, left: `$${budgetLeft(p).toFixed(2)} of $${p.budget_usd.toFixed(2)}`, caps: `${PROJECT_CAPS.perCheckin} tasks a check-in · ${PROJECT_CAPS.doing} at once` },
   };
 }
 
 /** Today's Projects row: up to four active projects, the ones that need a look first. Null when there are none. */
 export async function todayProjects(f: ProjectFloor): Promise<{ lines: ProjectLine[]; active: number } | null> {
-  const d = await listProjects();
+  const [d, plans] = await Promise.all([listProjects(), waitingPlans()]);
   if (!d) return null;
   const today = localDate(f.tz, 0, new Date(f.now));
   const by = new Map<string, TaskRow[]>();
   for (const t of d.tasks) by.set(t.project_id, [...(by.get(t.project_id) ?? []), t]);
+  const planOf = new Map(plans.map((c) => [c.project_id, c]));
   const rank: Record<string, number> = { off: 0, risk: 1, on: 2, paused: 3 };
-  const lines = d.projects.filter((p) => isLiveProject(p.state)).map((p) => lineOf(f, p, by.get(p.id) ?? [], today))
-    .sort((a, b) => (rank[a.light] ?? 9) - (rank[b.light] ?? 9) || b.checks - a.checks);
+  const lines = d.projects.filter((p) => isLiveProject(p.state)).map((p) => lineOf(f, p, by.get(p.id) ?? [], today, planOf.get(p.id) ?? null))
+    .sort((a, b) => (rank[a.light] ?? 9) - (rank[b.light] ?? 9) || b.checks + Number(b.planWaits) - a.checks - Number(a.planWaits));
   return lines.length ? { lines: lines.slice(0, 4), active: lines.length } : null;
 }

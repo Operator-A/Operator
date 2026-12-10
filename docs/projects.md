@@ -10,7 +10,7 @@ budget, a board (To do, Doing, Check, Done), a log, and a health light worked ou
 - **Tasks** go to the owner agent or an agent directly under its seat on the org chart (`taskReach`). The chart is read
   again when a task is added, when Start is tapped and when its job runs.
 - **People:** any member reads. The owner creates a project, adds tasks, changes the budget, pauses, resumes, finishes or
-  drops it. An approver taps Start, Done and Send back. Every tap is checked with `asRole` and logged on Audit
+  drops it, and switches its mode. An approver taps Start, Done, Send back and Reopen, and Go or Not now on a plan. Every tap is checked with `asRole` and logged on Audit
   (`dashboard/projectActions.ts`).
 
 ## Modes
@@ -24,8 +24,48 @@ budget, a board (To do, Doing, Check, Done), a log, and a health light worked ou
 The mode decides only who starts the work, never what an agent may do. Anything a task's run sends, buys or posts is
 still that agent's own approval card at its own Can do level.
 
-In slice 1 every project is at Watch, and the mode switch shows Ask me and Go as coming next. Slice 2 makes Ask me the
-starting mode (decision 2).
+A new project starts at Ask me (decision 2); the owner may pick Watch instead. Go is switched on only from the project's
+page, by the owner, with real runs on and a confirm that lists who the owner agent may hand to, the budget left and the caps
+(`modeChange`). OPERATOR never moves a mode up. Go drops back to Ask me, logged, when the budget runs out or 3 runs fail in a
+row (`goDrop`). Switching to Watch closes a plan that was waiting.
+
+## The owner agent's check-in (slice 2)
+
+At Ask me and Go the owner agent checks in:
+
+- each morning, from 8 AM in the business's time zone (the scheduler, `queueMorningCheckins`);
+- when a task reaches Check (`queueCheckin` at the end of a task's run).
+
+A check-in is queued only while the business and real runs are on, the project is active, fewer than 6 check-ins were made
+today, none is queued or running and no plan waits for Go (`checkinRefusal`). Its row is in `project_checkins`.
+
+The `project_checkin` job (`runProjectCheckin`) reads all of that again, then makes one run of the owner agent through
+`withRun` (trigger `project`) with only three tools (`core/project-tools.ts`), no read tools, at most $0.25 and never more
+than what is left of the budget (`checkinCap`):
+
+- **Plan a task:** one call per task, at most 4, each naming who from the team as listed and what finished looks like.
+- **Check a task** (Go only): marks a task waiting in Check done against its Done when, labelled "Checked by <agent>". A
+  person can Reopen it.
+- **Note:** one line for the log, as the agent's words.
+
+The prompt (`checkinPrompt`) gives the board as data. After a run that finishes, code checks the plan (`checkPlan`): each line
+must go to the owner agent or an agent directly under it on the chart, not repeat a task already open, and fit the open-task
+cap; a line that fails is dropped with its reason, shown on the plan card. Then:
+
+- **Ask me:** the plan waits on one card, on the project's page and in the Inbox (red), with Go and Not now. It closes after a
+  day with no answer (`expirePlans`).
+- **Go:** the plan starts at once.
+
+Go on a plan (`decidePlan`) adds its tasks to To do, labelled as the owner agent's, and starts as many as the caps allow
+(each through `startTask`'s checks); the rest wait in To do. The check-in's cost is added to the project's spend.
+
+## The Inbox
+
+Both kinds of project card are Approve cards and count in the red number:
+
+- the owner agent's plan (`pp_`): the shared plan card (`dashboard/components/planCard.tsx`, also used by the hand-off plan in
+  a chat), with Go and Not now;
+- each task waiting in Check (`pc_`): its result, cost and run, with Done and Send back.
 
 ## A task's run
 
@@ -71,7 +111,8 @@ A person's Pause or Drop stops a running task at its next turn.
   - a To do or Doing task is past its due date; or
   - once a quarter of the time is gone, the done share is more than 20 points behind the time share; or
   - 80% of the budget is spent; or
-  - a task has waited in Check for more than a day.
+  - a task has waited in Check for more than a day; or
+  - a plan has waited on you for more than a day.
 - **On track:** none of the above.
 - **Paused, Done and Dropped:** set by the owner.
 
@@ -81,7 +122,8 @@ A person's Pause or Drop stops a running task at its next turn.
 - 10 open projects per business.
 - 30 open tasks per project.
 - 3 tasks in Doing at once.
-- Slice 2: 4 tasks per check-in and 6 check-ins a day.
+- 4 tasks per check-in and 6 check-ins a day per project; $0.25 per check-in.
+- A plan waits for Go one day.
 
 ## Tables (`20270209090000_projects.sql`)
 
@@ -91,7 +133,8 @@ Each of these tables has `org_id`, row level security and `org_rows`:
 - `project_tasks`
 - `project_log`
 
-The migration also adds `project_task` as a jobs kind.
+The migration also adds `project_task` as a jobs kind. Slice 2's `20270210090000_project_checkins.sql` adds `project_checkins`
+(with `org_id`, row level security and `org_rows`), the `project_checkin` jobs kind, and makes Ask me the default mode.
 
 The migration is additive. Until it is applied, the Projects page says projects aren't set up yet, and Today shows no
 Projects row.
@@ -100,7 +143,8 @@ Projects row.
 
 - `/projects`: the list with Active and Done chips. `?new=1` opens the New project panel.
 - `/projects/<id>`: the project's page.
-  - The header shows the light and why, the mode, the owner, Done when, the due date, and spend with a visx sparkline.
+  - The header shows the light and why, the mode switch (Go asks a confirm), the owner, Done when, the due date, and spend with a visx sparkline.
+  - The owner agent's plan card, when one waits; otherwise one line on what the mode does now.
   - Board and Log views (`?tab=log` opens the Log).
   - On a phone the board shows one column at a time, picked with chips.
 - **Today:** a row with up to 4 open projects, Off track and At risk first, under the Scoreboard.
