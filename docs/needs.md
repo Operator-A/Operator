@@ -12,6 +12,9 @@ it, run again").
   hold, never the desk, OPERATOR's own agent plumbing, code-only or report tools; Ask the owner while its Can do row is Off;
   and `none` when nothing OPERATOR has can do it. Held during the run, saved only after a run that finishes, on
   `agent_runs.needs` and `project_tasks.needs` (migration `20270213090000_run_needs.sql`).
+  The rule comes first in the run's notes and says that writing about a missing tool reaches no one. A run that calls a
+  tool it doesn't hold, when that tool is on its menu, has it named for it (`core/runner.ts`, through need_tool's own
+  check, why "Tried to use it in this run."): runs were seen saying "I asked for the tool" in prose instead.
 - **Where the task goes.** A finished run that named a need goes back to **To do** with a **Needs a tool** chip, not to
   Check. It isn't a failed run: the 3-fails drop from Go doesn't count it. Its cost still counts on the project.
 - **The strip** on the card, one row per need (`dashboard/projects.ts` `needViews`, `needState`), worked out on the page

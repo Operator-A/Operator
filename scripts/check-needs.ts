@@ -114,4 +114,12 @@ for (const bad of ["https://evil.example", "//evil.example", "/projects/../setti
   assert.match(read("app/(room)/connections/[id]/page.tsx"), /back=\{safeBack\(sp\.back\)\}/, "the back link is checked");
   assert.match(read("CLAUDE.md"), /need_tool[\s\S]{0,200}never a grant/, "the hard rule says a need is never a grant");
 }
+{
+  // a call to a tool the agent lacks counts as naming it, only through need_tool's own check (so only menu tools)
+  const r = read("core/runner.ts");
+  assert.match(r, /const nt = cat\[NEED_TOOL\];[\s\S]{0,200}nt\.collect\(\{ tool: name, why: "Tried to use it in this run\." \}, \(held\[NEED_TOOL\] \?\?= \[\]\)\)/, "a missing tool's call goes through need_tool's check");
+  assert.match(r, /spec\.tools\.includes\(NEED_TOOL\)/, "only when need_tool is offered to this run");
+  assert.match(read("core/projects.ts"), /const memoryBlock = \[needRule\(menu\.text\),/, "the need rule comes first in a project run");
+  assert.match(needRule("x"), /reaches no one/, "the rule says prose about a missing tool reaches no one");
+}
 console.log("check:needs ok");
