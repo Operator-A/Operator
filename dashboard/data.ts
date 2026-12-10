@@ -161,8 +161,8 @@ export interface Counts {
   questionsOpen: number;
   /** Person's jobs from this week's head plans that the owner hasn't marked done (slice 4). */
   jobsForYou: { planId: string; n: number; words: string; head: string | null; title: string; href: string }[];
-  /** Proposed lessons waiting for the owner's Keep, per agent; empty until the memory tables exist. */
-  lessonsWaiting: Record<string, number>;
+  /** Lessons waiting for a person's Keep: whose and when suggested (docs/learning.md, slice 3); empty until the tables exist. */
+  lessonsWaiting: { agentId: string; at: string }[];
 }
 
 /** The whole floor: every piece (getFloor). */
@@ -338,7 +338,7 @@ export const getRoster = cache(async (): Promise<Roster> => {
 /** What waits on the owner (card 304): the counts behind the Company page's list and the Approvals badge. One round. */
 export const getCounts = cache(async (): Promise<Counts> => {
   await cookies();
-  const none: Counts = { photosWaiting: null, approvalsPending: null, proposalsPending: null, approvalTools: [], proposalKinds: [], approvalOwners: [], chainOks: 0, chainDrafts: 0, plansWaiting: 0, questionsOpen: 0, jobsForYou: [], lessonsWaiting: {} };
+  const none: Counts = { photosWaiting: null, approvalsPending: null, proposalsPending: null, approvalTools: [], proposalKinds: [], approvalOwners: [], chainOks: 0, chainDrafts: 0, plansWaiting: 0, questionsOpen: 0, jobsForYou: [], lessonsWaiting: [] };
   if (!health().supabase) { await requireSession(); return none; }
   const [, ph, ap, pp, jobsForYou, lessonsWaiting, ok, cd, pl, qu, pjp, pjc] = await Promise.all([
     requireSession(),

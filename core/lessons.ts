@@ -9,7 +9,8 @@ import { agentDepartment, agentNames } from "@/core/org";
 import { forgetHandbook, loadDeptPages, saveDeptDraft } from "@/core/handbook";
 import { DEPT_FIELDS, type Fields } from "@/core/handbook-rules";
 import { keepLesson, lessonRow, reopenLesson } from "@/core/memory";
-import { lessonEvidence, lessonsView, thumbsWith, type KeepWhere, type LessonRow, type LessonView } from "@/core/learning-rules";
+import { EFFECT, lessonEvidence, lessonsView, thumbsWith, type EffectView, type KeepWhere, type LessonRow, type LessonView } from "@/core/learning-rules";
+import { effectsFor } from "@/core/learning-effects";
 
 const THUMBS_MAX = (DEPT_FIELDS.find((f) => f.key === "thumbs") as { max?: number } | undefined)?.max ?? 400;
 
@@ -43,11 +44,42 @@ export async function keepLessonFor(id: string, where: KeepWhere): Promise<strin
   return `Added to a draft of ${d.name}’s How we work. Keep it on the Handbook to make it count.`;
 }
 
-/** An agent's lessons for its Desk: waiting first, then kept ones. null before the migration (no evidence column). */
-export async function lessonsFor(agentId: string, agentName: string): Promise<{ waiting: LessonView[]; kept: LessonView[] } | null> {
+/** An agent's lessons for its Desk: waiting first, then kept ones, each kept one with Did it help (slice 3). null before the
+ *  migration (no evidence column). Did it help is read only when a lesson was kept in the last 8 weeks. */
+export async function lessonsFor(agentId: string, agentName: string, now = Date.now()): Promise<{ waiting: LessonView[]; kept: (LessonView & { effect: EffectView | null })[] } | null> {
   const { data, error } = await db().from("agent_memory").select("id, grp, text, source, source_tag, state, created_at, decided_at, evidence")
     // waiting and kept ones, and the ones kept into a Handbook draft (their row is closed); never plain discards
     .eq("evidence->>by", agentId).or("state.in.(proposed,kept),evidence->>kept.eq.handbook").order("created_at", { ascending: false }).limit(40);
   if (error) return null;
-  return lessonsView((data ?? []) as LessonRow[], agentName);
+  const rows = (data ?? []) as LessonRow[];
+  const v = lessonsView(rows, agentName);
+  const effects = await effectsFor(recentKept(rows, now), now).catch(() => ({} as Record<string, EffectView>));
+  return { waiting: v.waiting, kept: v.kept.map((k) => ({ ...k, effect: effects[k.id] ?? null })) };
+}
+
+/** Kept lessons (still loading) whose Keep was in the last EFFECT.lookbackDays, newest first, at most EFFECT.max. */
+export function recentKept(rows: readonly LessonRow[], now = Date.now()): { id: string; by: string; keptAt: number }[] {
+  const from = now - EFFECT.lookbackDays * 864e5;
+  return rows.filter((r) => r.state === "kept" && r.decided_at && Date.parse(r.decided_at) >= from)
+    .flatMap((r) => { const by = lessonEvidence(r.evidence)?.by; return by ? [{ id: r.id, by, keptAt: Date.parse(r.decided_at!) }] : []; })
+    .sort((a, b) => b.keptAt - a.keptAt).slice(0, EFFECT.max);
+}
+
+/**
+ * The Monday card's rows (docs/learning.md, slice 3): every waiting lesson in the business, and the lessons kept in the last
+ * 8 weeks (still loading), each with the agent it is measured on. One round; null before the migration.
+ */
+export async function waitingLessonRows(limit = 40): Promise<(LessonRow & { agent_id: string | null })[] | null> {
+  const { data, error } = await db().from("agent_memory").select("id, grp, text, source, source_tag, state, created_at, decided_at, evidence, agent_id").eq("grp", "lesson").eq("state", "proposed").order("created_at").limit(limit);
+  return error ? null : (data ?? []) as (LessonRow & { agent_id: string | null })[];
+}
+
+export async function learnedRows(now = Date.now()): Promise<{ waiting: (LessonRow & { agent_id: string | null })[]; kept: (LessonRow & { agent_id: string | null })[] } | null> {
+  const cols = "id, grp, text, source, source_tag, state, created_at, decided_at, evidence, agent_id";
+  const [w, k] = await Promise.all([
+    waitingLessonRows().then((data) => (data ? { data, error: null } : { data: null, error: true })),
+    db().from("agent_memory").select(cols).eq("state", "kept").not("evidence", "is", null).gte("decided_at", new Date(now - EFFECT.lookbackDays * 864e5).toISOString()).order("decided_at", { ascending: false }).limit(EFFECT.max),
+  ]);
+  if (w.error || k.error) return null;
+  return { waiting: w.data ?? [], kept: (k.data ?? []) as (LessonRow & { agent_id: string | null })[] };
 }

@@ -12,7 +12,9 @@ import { atLimit, readCodeWork, UNREAD, workLines, type RunPr } from "@/core/cod
 import { loadHandbookCard } from "@/core/handbook";
 import { deskSummary } from "@/core/desk";
 import { deskFireLines } from "@/core/desk-rules";
-import { saveLeftOff } from "@/core/memory";
+import { saveLeftOff, saveLesson } from "@/core/memory";
+import { evidenceBlock, type Evidence } from "@/core/learning-rules";
+import { evidenceFor } from "@/core/learning";
 import { fireFits, fireNote, fireStart, finishable, FINISH, NO_RESULT, ROUTINE_CAPS, type RunsOn } from "@/core/routine-rules";
 import { readChainPayload, type ChainCtx } from "@/core/job-rules";
 import type { RunResult } from "@/core/runs";
@@ -24,6 +26,8 @@ export interface ClaudeSession {
   chain?: ChainCtx | null;
   /** The pull request the session opened (engineering isolation slice 3), checked against the run's branch at finish_run. */
   pr?: RunPr | null;
+  /** The fire carried "Since your last run" (docs/learning.md, slice 3): finish_run may then take one lesson, checked against it. */
+  evidence?: boolean;
 }
 
 /** Where an agent runs. An agent row before the migration runs in OPERATOR. */
@@ -57,7 +61,7 @@ async function firesLastHour(agentId: string): Promise<{ agent: number; org: num
  * One run of a linked agent, inside withRun: fires its routine and saves the session on the run. The run ends
  * "ok" once the session started; its result arrives when the session calls finish_run.
  */
-export async function fireLinked(agentId: string, runId: string | undefined, handoff: Handoff | null | undefined, origin = env.dashboardUrl ?? "", chain: ChainCtx | null = null): Promise<RunResult> {
+export async function fireLinked(agentId: string, runId: string | undefined, handoff: Handoff | null | undefined, origin = env.dashboardUrl ?? "", chain: ChainCtx | null = null, evidence: readonly Evidence[] = []): Promise<RunResult> {
   if (!runId) return { status: "skipped", summary: "A linked agent runs only as a logged run." };
   const n = await firesLastHour(agentId);
   if (!fireFits(n.agent, n.org)) return { status: "skipped", summary: `Not fired: OPERATOR fires Claude routines at most ${ROUTINE_CAPS.perAgentHour} times an hour per agent and ${ROUTINE_CAPS.perOrgHour} per business.` };
@@ -86,6 +90,8 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
   const text = fireNote({
     agentName, agentId, runId, work, handbook: !!handbook,
     desk: deskFireLines(desk?.leftOff?.text ?? null, desk?.files ?? []),
+    // what happened since its last work run, as data (a work run only: withRun read it with its memory)
+    evidence: evidence.length ? evidenceBlock(evidence) : null,
     start: fireStart(String(run?.trigger ?? "cron"), handoff?.kind),
     // never the summary: it is only shown to people, and goes live without a try (agent page summary slice 1)
     job: spec?.spec.directive || "Do the job you were set up for.",
@@ -97,7 +103,7 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
     if (got.mayHaveStarted) return { status: "ok", summary: `[Claude] ${got.problem}` };
     throw new Error(got.problem);
   }
-  const session: ClaudeSession = { id: got.session.id, url: got.session.url, fired_at: new Date().toISOString(), finished_at: null, result: null, status: null, ...(chain ? { chain } : {}) };
+  const session: ClaudeSession = { id: got.session.id, url: got.session.url, fired_at: new Date().toISOString(), finished_at: null, result: null, status: null, ...(chain ? { chain } : {}), ...(evidence.length ? { evidence: true } : {}) };
   const { error } = await db().from("agent_runs").update({ claude_session: session }).eq("id", runId);
   if (error) console.error("[claude-agents] session", error.message);
   return { status: "ok", summary: `[Claude] Started in Claude: ${got.session.url}. Its result shows here when the session calls finish_run.${chain ? " The chain goes on once it does." : ""}${unread ? ` ${UNREAD}` : ""}` };
@@ -107,8 +113,8 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
  * Takes a Claude session's result onto its run (finish_run). Only a run of a linked agent that started a
  * session, once, within FINISH.withinHours. The result is the session's words: data, labelled as such.
  */
-export async function finishRun(runId: string, status: "ok" | "failed", result: string, numbers: Record<string, number> = {}, pr: RunPr | null = null, leftOff: string | null = null): Promise<{ agentId: string; chain: ChainCtx | null; leftOffNote: string } | { problem: string }> {
-  const { data, error } = await db().from("agent_runs").select("id, agent_id, claude_session, metrics").eq("id", runId).maybeSingle();
+export async function finishRun(runId: string, status: "ok" | "failed", result: string, numbers: Record<string, number> = {}, pr: RunPr | null = null, leftOff: string | null = null, lesson?: unknown): Promise<{ agentId: string; chain: ChainCtx | null; leftOffNote: string; lessonNote: string } | { problem: string }> {
+  const { data, error } = await db().from("agent_runs").select("id, agent_id, claude_session, metrics, started_at").eq("id", runId).maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return { problem: "There is no run with that id in this business." };
   // the session's own numbers (overview slice 4) join the run's metrics, so charts, reports and the next chain step see them
@@ -126,7 +132,20 @@ export async function finishRun(runId: string, status: "ok" | "failed", result: 
   if (!done?.length) return { problem: "That run already has its result." };
   // where it left off (agent desk slice 4): the session's words, saved on its own desk as data (it read its connectors), checked like a runner's note
   const leftOffNote = leftOff ? (await saveLeftOff(data.agent_id as string, runId, leftOff, true).catch((e) => ` Where it left off not saved: ${e instanceof Error ? e.message : String(e)}.`)).trim() : "";
-  return { agentId: data.agent_id as string, chain: readChainPayload(s!.chain), leftOffNote };
+  // a lesson (docs/learning.md, slice 3): only from a run that finished ok and whose fire carried evidence, checked against
+  // that same evidence read again as of the run's start (so its ids mean the same lines); the session read its connectors, so it is outside
+  let lessonNote = "";
+  if (lesson !== undefined) {
+    if (status !== "ok") lessonNote = "Lesson not saved: only a run that finished ok may suggest one.";
+    else if (!s!.evidence) lessonNote = "Lesson not saved: this run's note had no \"Since your last run\" to rest it on.";
+    else {
+      const startedAt = Date.parse(String(data.started_at ?? ""));
+      lessonNote = (await evidenceFor(data.agent_id as string, Number.isFinite(startedAt) ? startedAt : Date.now())
+        .then((given) => saveLesson(data.agent_id as string, runId, lesson, given, true))
+        .catch((e) => ` Lesson not saved: ${e instanceof Error ? e.message : String(e)}.`)).trim();
+    }
+  }
+  return { agentId: data.agent_id as string, chain: readChainPayload(s!.chain), leftOffNote, lessonNote };
 }
 
 /**

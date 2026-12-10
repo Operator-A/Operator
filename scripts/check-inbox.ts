@@ -217,4 +217,17 @@ const mig = read("supabase/migrations/20270208090000_inbox_done.sql");
 assert.ok(/org_id uuid not null/.test(mig) && /enable row level security/.test(mig) && /create policy org_rows on inbox_done/.test(mig), "org_id, RLS and org_rows");
 assert.match(read("app/globals.css"), /\.ibx-dh > \.ibx-when \{ flex-basis: 100%; max-width: none; white-space: normal; \}/, "on a phone the header's when line wraps");
 
+// ---- the Monday lessons card (docs/learning.md, slice 3): an FYI, never red, never marked done, its own chip
+{
+  const ln: InboxCard = { id: "ln_2026-12-07", kind: "fyi", source: "learned", ref: "ln_2026-12-07", agentId: null, who: "Your team", deptId: null, dept: "Lessons", title: "4 lessons to look at", createdAt: ago(30), expiresAt: null, href: "/inbox?show=learned", line: "Kit, Bram · in Monday’s card" };
+  const rows = arrange([ln, ap("kit", CAMPAIGN_DRAFT)]);
+  assert.equal(counts(rows).red, 1, "the lessons card is not in the red count");
+  assert.equal(counts(rows).fyi, 1);
+  assert.equal(canMarkDone(ln), false, "it leaves when its lessons are decided, not by Done");
+  assert.equal(inboxShow("learned"), "learned");
+  assert.deepEqual(filterRows(rows, "learned", null), [], "the Learned chip shows the card full width, not the list");
+  assert.equal(quickOf(rows.find((r) => r.id === ln.id)!), "open");
+  assert.ok(!("lesson" in FYI_LINK), "the old per-agent lesson FYI is gone");
+}
+
 console.log("check:inbox ok");

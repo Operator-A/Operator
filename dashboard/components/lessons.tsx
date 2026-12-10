@@ -5,7 +5,7 @@
 // "Since its last run": what its next work run is handed. A lesson is a note: nothing here sends, buys or grants anything.
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { EVIDENCE_CAPS, keepChoices, keptWhereWords, type Evidence, type KeepWhere, type LessonView } from "@/core/learning-rules";
+import { EVIDENCE_CAPS, keepChoices, keptWhereWords, type EffectView, type Evidence, type KeepWhere, type LessonView } from "@/core/learning-rules";
 
 type Result = { ok: boolean; text: string };
 
@@ -78,7 +78,7 @@ function Waiting({ l, name, deptName, tz, owner, keep, discard, busy, run }: {
 }
 
 export function Lessons({ lessons, since: readSince, name, deptName, tz, owner, keep, discard, forget, busy, run }: {
-  lessons: { waiting: LessonView[]; kept: LessonView[] } | null; since: () => Promise<Evidence[]>; name: string; deptName: string | null; tz: string;
+  lessons: { waiting: LessonView[]; kept: (LessonView & { effect?: EffectView | null })[] } | null; since: () => Promise<Evidence[]>; name: string; deptName: string | null; tz: string;
   /** The member is the owner: the department, everyone and Handbook choices are theirs. */
   owner: boolean;
   keep: ((id: string, where: KeepWhere) => Promise<Result>) | null; discard: ((id: string) => Promise<Result>) | null;
@@ -100,7 +100,9 @@ export function Lessons({ lessons, since: readSince, name, deptName, tz, owner, 
         {kept.map((k) => (
           <div key={k.id} className="ls-kept">
             <span className="ls-kt">{k.text}</span>
-            <span className="ls-km"><span className="dk-sub">Kept {day(k.at, tz)} · {keptWhereWords(k.kept!, name, deptName)}</span>
+            <span className="ls-km"><span className="dk-sub">Kept {day(k.at, tz)} · {keptWhereWords(k.kept!, name, deptName)}</span><span className="ls-sp" />
+              {/* Did it help (slice 3): before → after, worked out in code; a Handbook draft isn't loading, so it isn't weighed */}
+              {k.effect && <span className="ls-eff"><span>{k.effect.measure}</span><b className={`ln-tone ${k.effect.tone}`}>{k.effect.change}</b></span>}
               {forget && k.kept !== "handbook" && <button type="button" className="dk-ghost" disabled={busy} aria-label={`Forget: ${k.text}`} onClick={() => run(() => forget(k.id), `ls-${k.id}`)}>Forget</button>}</span>
           </div>
         ))}

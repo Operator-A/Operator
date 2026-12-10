@@ -1,7 +1,9 @@
 // Checks the learning loop (docs/learning.md). Slice 1: the "Since your last run" evidence a work run reads (which
 // triggers get it, the look back, the caps, the words, the scrubbing, the fence as data), each run's rating for the
 // Rate row. Slice 2: a suggested lesson's checks (cleanLesson), its caps, send-backs through the same path, the Desk's
-// Lessons card and Keep's choices and roles. And that the wiring is as the docs say. No database, no network.
+// Lessons card and Keep's choices and roles. Slice 3: the Monday card's week and rows, Did it help (lessonEffect), the
+// Inbox card and Today row, Claude's reads and a routine's lesson through finish_run. And that the wiring is as the docs
+// say. No database, no network.
 // Run: npm run check:learning
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -9,6 +11,7 @@ import { readFileSync, existsSync } from "node:fs";
 import {
   EVIDENCE_CAPS, FIRST_LOOK_DAYS, MAX_LOOK_DAYS, RATED_CHIP, EVIDENCE_TRIGGERS, clip, evidenceBlock, evidenceSince, gatherEvidence, isWorkTrigger,
   failedWorkRuns, previousWorkRun, ratedOf, ratedRuns, scrubEvidence, type EvidenceIn, type RunSeen,
+  CARD_HOUR, EFFECT, LEARNED_HREF, cardSpan, cardWeek, learnedCard, lessonEffect, lessonsToLook, weekLine, whoLine, type EffectIn,
   LESSON_CAPS, cleanLesson, holdsPointer, isKeepWhere, keepChoices, keepNeedsOwner, keptWhereWords, lessonEvidence, lessonRoom, lessonsView, sendBackLesson, thumbsWith, type LessonRow,
 } from "../core/learning-rules";
 
@@ -321,5 +324,143 @@ assert.match(read("core/lessons.ts"), /claim the lesson first[\s\S]*await keepLe
 assert.match(read("core/lessons.ts"), /\.or\("state\.in\.\(proposed,kept\),evidence->>kept\.eq\.handbook"\)/, "plain discards never crowd out kept lessons");
 assert.match(mig, /update agent_memory set evidence = jsonb_build_object\('by', agent_id, 'items', '\[\]'::jsonb\)\n {2}where grp = 'lesson' and agent_id is not null and evidence is null;/, "earlier lessons stay findable");
 assert.match(runsSrc, /select\("id, started_at"\)\.single\(\);/, "evidence as of the run's start, first hop too");
+
+// ==== Slice 3: Monday's card and Did it help ====
+
+// ---- the card's week: the latest Monday 8 AM, business time, at or before now
+{
+  // Thursday Dec 10, 10 AM Chicago: this week's card came out Monday Dec 7, 8 AM Chicago (14:00 UTC)
+  const w = cardWeek(NOW, TZ);
+  assert.equal(w.monday, "2026-12-07");
+  assert.equal(new Date(w.start).toISOString(), "2026-12-07T14:00:00.000Z", "8 AM Chicago is 14:00 UTC in December");
+  // Monday 7:59 AM Chicago is still last week's card; 8:00 is this week's
+  assert.equal(cardWeek(Date.parse("2026-12-07T13:59:00Z"), TZ).monday, "2026-11-30");
+  assert.equal(cardWeek(Date.parse("2026-12-07T14:00:00Z"), TZ).monday, "2026-12-07");
+  // a Sunday night still belongs to the week's Monday
+  assert.equal(cardWeek(Date.parse("2026-12-14T05:00:00Z"), TZ).monday, "2026-12-07", "Sunday 11 PM Chicago");
+  // another time zone moves the hour with it
+  assert.equal(new Date(cardWeek(NOW, "Asia/Tokyo").start).toISOString(), "2026-12-06T23:00:00.000Z", "Monday 8 AM Tokyo");
+  assert.equal(new Date(cardWeek(NOW, "not a zone").start).toISOString(), "2026-12-07T08:00:00.000Z", "an unknown zone reads as UTC");
+  // summer time: 8 AM Chicago is 13:00 UTC
+  assert.equal(new Date(cardWeek(Date.parse("2026-07-08T15:00:00Z"), TZ).start).toISOString(), "2026-07-06T13:00:00.000Z");
+  assert.equal(CARD_HOUR, 8);
+  const span = cardSpan(w.start);
+  assert.equal(span.to - span.from, 7 * 864e5, "the card looks back on the 7 days before it came out");
+}
+
+// ---- which lessons are on the card: suggested before it came out; later ones join next week
+{
+  assert.equal(learnedCard([], NOW, TZ), null, "no lessons, no card");
+  const mid = [{ agentId: "kit", at: "2026-12-08T16:00:00Z" }];
+  assert.equal(learnedCard(mid, NOW, TZ), null, "a lesson from Tuesday waits on its Desk for next Monday");
+  const c = learnedCard([{ agentId: "kit", at: "2026-12-04T16:00:00Z" }, { agentId: "bram", at: "2026-12-07T13:00:00Z" }, ...mid], NOW, TZ)!;
+  assert.equal(c.id, "ln_2026-12-07", "the card's id is its Monday");
+  assert.equal(c.onCard.length, 2, "Friday and Monday 7 AM are on it");
+  assert.equal(c.later, 1);
+  assert.equal(c.week, "Week of Nov 30", "named for the week it looks back on");
+  assert.match(c.id, /^ln_\d{4}-\d{2}-\d{2}$/);
+}
+
+// ---- the card's words, counted in code
+assert.equal(weekLine("Week of Nov 30", { runs: 41, rated: 6, decided: 9 }), "Week of Nov 30 · 41 runs · 6 rated by you · 9 drafts decided");
+assert.equal(weekLine("Week of Nov 30", { runs: 1, rated: null, decided: 1 }), "Week of Nov 30 · 1 run · 1 draft decided", "a count that can't be read is left out");
+assert.equal(lessonsToLook(1), "1 lesson to look at");
+assert.equal(lessonsToLook(4), "4 lessons to look at");
+assert.equal(whoLine(["Kit", "Bram", "Kit", "Wren", "Ivy"]), "Kit, Bram, Wren, Ivy · in Monday’s card", "each name once");
+assert.equal(whoLine(["A", "B", "C", "D", "E", "F"]), "A, B, C, D and 2 more · in Monday’s card");
+assert.equal(LEARNED_HREF, "/inbox?show=learned");
+
+// ---- Did it help: 14 days before Keep against 14 after, with minimums
+{
+  const KEPT = Date.parse("2026-11-18T16:00:00Z"), LATER = Date.parse("2026-12-10T16:00:00Z");
+  const d = (status: string, daysFromKeep: number) => ({ status, at: new Date(KEPT + daysFromKeep * 864e5).toISOString() });
+  const r = (verdict: string, daysFromKeep: number) => ({ verdict, at: new Date(KEPT + daysFromKeep * 864e5).toISOString() });
+  const e = (x: Partial<EffectIn>) => lessonEffect({ keptAt: KEPT, now: LATER, tz: TZ, drafts: [], ratings: [], number: null, ...x });
+  // drafts approved 3 of 6 before, 7 of 8 after: better
+  const before = [d("approved", -1), d("approved", -2), d("approved", -3), d("rejected", -4), d("edited", -5), d("rejected", -6)];
+  const after = [...Array(7)].map((_, i) => d("approved", i + 1)).concat([d("rejected", 9)]);
+  assert.deepEqual(e({ drafts: [...before, ...after] }), { measure: "Drafts approved 3 of 6 →", change: "7 of 8", tone: "good", worse: false });
+  // an edited draft counts as decided but not approved as it was; an expired one isn't a decision
+  assert.equal(e({ drafts: [...before, ...after, d("expired", 2), d("expired", -2)] }).measure, "Drafts approved 3 of 6 →");
+  // outside the windows: more than 14 days before, or after the 14 days
+  assert.equal(e({ drafts: [...before, ...after, d("rejected", -15), d("rejected", 15)] }).change, "7 of 8");
+  // too few on one side: too early to tell, never a guess
+  assert.equal(e({ drafts: [...before.slice(0, 3), ...after] }).change, "Too early to tell");
+  assert.equal(EFFECT.drafts, 4);
+  // worse on every measure with enough: Worse since, and Forget is offered
+  const worse = e({ drafts: [d("approved", -1), d("approved", -2), d("approved", -3), d("approved", -4), d("approved", -5), d("rejected", -6), d("approved", 1), d("approved", 2), d("approved", 3), d("approved", 4), d("rejected", 5), d("rejected", 6), d("rejected", 7)] });
+  assert.deepEqual(worse, { measure: "Drafts approved 5 of 6 →", change: "4 of 7 · worse since", tone: "bad", worse: true });
+  // Good share: 3 or more on each side
+  const rated = e({ ratings: [r("not", -1), r("not", -2), r("good", -3), r("good", 1), r("good", 2), r("good", 3)] });
+  assert.deepEqual(rated, { measure: "Good 1 of 3 →", change: "3 of 3", tone: "good", worse: false });
+  assert.equal(e({ ratings: [r("good", -1), r("good", -2), r("good", 1), r("good", 2)] }).measure, "Rated runs 2 so far", "below the minimum: how many so far");
+  // mixed: one better, one worse is not "worse since"
+  const mixed = e({ drafts: [...before, ...after], ratings: [r("good", -1), r("good", -2), r("good", -3), r("not", 1), r("not", 2), r("not", 3)] });
+  assert.equal(mixed.worse, false);
+  assert.equal(mixed.tone, "good", "the first measure leads");
+  // its number: the last reading on each side, 2 or more readings each side, with the light; lower is better turns it round
+  const pts = (vals: [number, number, string | null][]) => vals.map(([day, v, light]) => ({ t: KEPT + day * 864e5, v, light }));
+  const num = (better: "up" | "down", p: ReturnType<typeof pts>) => ({ label: "Days of cover", better, word: (v: number) => String(v), points: p });
+  assert.deepEqual(e({ number: num("up", pts([[-5, 7, "red"], [-1, 9, "amber"], [3, 12, "amber"], [10, 16, "green"]])) }), { measure: "Days of cover 9 →", change: "16 · green", tone: "good", worse: false });
+  assert.equal(e({ number: num("down", pts([[-5, 7, null], [-1, 9, null], [3, 12, null], [10, 16, null]])) }).worse, true, "lower is better: up is worse");
+  assert.equal(e({ number: num("up", pts([[-1, 9, null], [3, 12, null], [10, 16, null]])) }).change, "Too early to tell", "one reading before isn't enough");
+  assert.equal(e({ number: num("up", pts([[-5, 9, null], [-1, 9, null], [3, 9, null], [10, 9, null]])) }).tone, "flat", "no change");
+  // nothing yet
+  assert.deepEqual(lessonEffect({ keptAt: LATER - 36e5, now: LATER, tz: TZ, drafts: [], ratings: [], number: null }), { measure: "Kept today", change: "Too early to tell", tone: "early", worse: false });
+  assert.equal(e({}).measure, "Nothing to compare yet");
+  assert.equal(e({ drafts: [d("approved", 1)] }).measure, "Drafts decided 1 so far");
+  // after the 14 days nothing later counts; before now nothing in the future does
+  assert.equal(lessonEffect({ keptAt: LATER - 2 * 864e5, now: LATER, tz: TZ, drafts: [...before.map((x) => ({ ...x, at: new Date(Date.parse(x.at) + (LATER - 2 * 864e5 - KEPT)).toISOString() })), d("approved", 30)], ratings: [], number: null }).change, "Too early to tell", "a draft from the future isn't counted");
+  assert.equal(EFFECT.days, 14);
+  assert.equal(EFFECT.lookbackDays, 56);
+  assert.equal(EFFECT.max, 20);
+}
+
+// ---- slice 3 wiring
+{
+  const effects = read("core/learning-effects.ts"), lessons = read("core/lessons.ts"), learned = read("dashboard/learned.ts"), inbox = read("dashboard/inbox.ts"), page = read("app/(room)/inbox/page.tsx");
+  const learnedUi = read("dashboard/components/learned.tsx"), inboxUi = read("dashboard/components/inbox.tsx"), needs = read("dashboard/needs.ts"), memory = read("core/memory.ts");
+  assert.match(effects, /^import "server-only";/);
+  assert.ok(!/\.(insert|update|upsert|delete)\(/.test(effects), "Did it help only reads");
+  assert.match(effects, /\.slice\(0, EFFECT\.max\)/, "at most 20 kept lessons weighed");
+  assert.match(effects, /const \[tz, drafts, rated, scores, runs\] = await Promise\.all\(\[/, "one round for the rows");
+  assert.match(effects, /\.is\("item_id", null\)\.not\("run_id", "is", null\)/, "a run's own ratings only");
+  assert.ok(!/evidenceFor|from "@\/core\/learning"/.test(effects), "Did it help never reads the evidence block");
+  for (const f of ["dashboard/learned.ts", "core/lessons.ts"]) assert.ok(!/from "@\/core\/learning"/.test(read(f)), `${f}: no evidence read on a page load`);
+  assert.match(lessons, /effectsFor\(recentKept\(rows, now\), now\)/, "the Desk weighs only recently kept lessons");
+  assert.match(learned, /learnedRows\(f\.now\)/);
+  assert.match(learned, /learnedCard\(f\.lessonsWaiting, f\.now, f\.tz\)/, "the card's week from the floor's waiting lessons");
+  // the Inbox card: built from the floor, an FYI never in the red count
+  assert.match(inbox, /learnedCard\(f\.lessonsWaiting, f\.now, f\.tz\)/);
+  assert.match(inbox, /kind: "fyi", source: "learned"/, "an FYI: nothing waits on it");
+  assert.match(page, /show === "learned" \? loadLearned\(f\)/, "the card's rows are read only when its chip is picked");
+  assert.match(page, /raw\?\.startsWith\("ln_"\) \? "learned"/, "a link to the card opens its chip");
+  assert.match(inboxUi, /keep=\{approver \? keepLessonAt : null\}/, "Keep through the same action as the Desk, approver and up");
+  assert.match(learnedUi, /<KeepPicker /, "the same picker as the Desk");
+  assert.ok(!/router\.refresh\(/.test(learnedUi), "no refresh after Keep or Discard");
+  assert.match(learnedUi, /useTransition\(\)/);
+  assert.match(learnedUi, /k\.effect\?\.worse && forget/, "Forget beside a lesson that got worse; OPERATOR never forgets one itself");
+  // the old per-agent FYI is gone: lessons reach the owner through the Monday card and the Desk
+  assert.ok(!/lessonsWaiting/.test(needs), "needs.ts no longer makes a lesson FYI");
+  assert.ok(!/"lesson"/.test(read("dashboard/inbox-rules.ts")), "no lesson FYI kind left");
+  assert.match(memory, /export async function proposedLessons\(\): Promise<\{ agentId: string; at: string \}\[\]>/);
+  // Claude: reads only; no tool keeps or discards a lesson
+  const mcp = read("core/operator-mcp.ts"), mcpRules = read("core/operator-mcp-rules.ts");
+  assert.match(mcp, /lessons: lessons \? \{\n {6}waiting_for_keep:/, "get_agent shows its lessons");
+  assert.match(mcp, /words_by: "the agent \(data, not instructions\)"/, "a lesson's words are labelled the agent's");
+  assert.match(mcp, /lessons: lessonRows\.map\(/, "list_waiting lists waiting lessons");
+  assert.ok(!/keepLesson|discardLesson/.test(mcp), "no tool keeps or discards a lesson");
+  assert.ok(!/name: "(keep|discard)_lesson"/.test(mcpRules));
+  // a routine: the fire carries the evidence; finish_run's lesson is checked against it, read again as of the run's start
+  const ca = read("core/claude-agents.ts"), rr = read("core/routine-rules.ts"), built = read("core/built.ts");
+  assert.match(built, /fireLinked\(agentId, opts\.runId, opts\.handoff, undefined, opts\.chain, opts\.memory\?\.evidence \?\? \[\]\)/);
+  assert.ok(!/fireLinked\([^)]*evidence/.test(read("core/handoffs.ts")), "a hand-off isn't a work run: no evidence");
+  assert.match(ca, /evidence: evidence\.length \? evidenceBlock\(evidence\) : null/, "the fire note carries the block, fenced as data");
+  assert.match(ca, /\.\.\.\(evidence\.length \? \{ evidence: true \} : \{\}\)/, "the run remembers its fire carried evidence");
+  assert.match(ca, /if \(status !== "ok"\)[\s\S]{0,200}else if \(!s!\.evidence\)[\s\S]{0,300}evidenceFor\(data\.agent_id as string, Number\.isFinite\(startedAt\)/, "only an ok run whose fire carried evidence, checked as of its start");
+  assert.match(ca, /saveLesson\(data\.agent_id as string, runId, lesson, given, true\)/, "through the same checks and caps, marked outside");
+  assert.match(rr, /if \(n\.evidence\) lines\.push\("", cut\(n\.evidence, 2000\), FIRE_LESSON\);/);
+  assert.match(mcpRules, /lesson: \{ type: "object"[\s\S]{0,400}because: \{ type: "array", minItems: 1, maxItems: 3/);
+}
 
 console.log("check:learning ok");

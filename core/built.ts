@@ -112,7 +112,7 @@ export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?:
   // a linked agent runs in the owner's Claude routine (docs/live-events.md, slice 2): fire it instead of the runner
   if ((await runsOn(agentId)).on === "claude") {
     if (opts.dryRun) return { status: "skipped", summary: "It runs in Claude, so there is nothing to dry run here." };
-    return fireLinked(agentId, opts.runId, opts.handoff, undefined, opts.chain);
+    return fireLinked(agentId, opts.runId, opts.handoff, undefined, opts.chain, opts.memory?.evidence ?? []);
   }
   if (opts.dryRun) { const d = await dryRunPlaybook(agentId); return { status: d.status, summary: `${d.summary} ${d.lines.join(" · ")}`, metrics: d.metrics }; }
   const r = await ready(agentId);

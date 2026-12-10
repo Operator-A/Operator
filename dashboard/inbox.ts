@@ -27,6 +27,7 @@ import { peopleOf } from "@/core/department-rules";
 import { projectInbox, type ProjectInboxItem } from "@/core/projects";
 import { planViewOf, type PlanView } from "./projects";
 import { planTitle } from "@/core/project-rules";
+import { LEARNED_HREF, learnedCard, lessonsToLook, whoLine } from "@/core/learning-rules";
 
 /** What a hire or a new department would cost a month, worked out in code for its card (card 156). */
 function costOf(p: Proposal, bill: Billing | null): string | null {
@@ -65,6 +66,8 @@ export interface InboxData {
   doneKeys: Record<string, string>;
   /** FYIs marked done in the last 30 days, newest first, for History's Undo. */
   done: { key: string; title: string; at: string }[];
+  /** Lessons on this week's Monday card (docs/learning.md, slice 3), for the Learned chip; 0 with no card. */
+  learnedOn: number;
   /** Charges waiting on a receipt photo, for that FYI's card. */
   photos: { date: string; merchant: string; amount_usd: number }[];
 }
@@ -167,6 +170,11 @@ export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<Inbo
   const hbLine = handbookNeedLine(hb.length);
   if (hbLine) cards.push(card({ id: "fy_handbook", kind: "fyi", source: "fyi", ref: "handbook", agentId: null, who: "Handbook", deptId: null, dept: "Handbook", about: "handbook", title: hbLine, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: `${HANDBOOK_HREF}#waiting`, line: `${hb.join(", ")}. Agents don’t read a draft until you keep it.` }));
 
+  // the Monday card "What your team learned" (docs/learning.md, slice 3): one FYI while any lesson from before this Monday
+  // 8 AM waits; not in the red count, since nothing waits on it. Built from the floor's waiting lessons, no extra read.
+  const ln = learnedCard(f.lessonsWaiting, f.now, f.tz);
+  if (ln) cards.push(card({ id: ln.id, kind: "fyi", source: "learned", ref: ln.id, agentId: null, who: "Your team", deptId: null, dept: "Lessons", title: lessonsToLook(ln.onCard.length), createdAt: new Date(ln.start).toISOString(), expiresAt: null, href: LEARNED_HREF, line: whoLine(ln.onCard.map((l) => nameOf(l.agentId))) }));
+
   // FYIs someone marked done stay hidden until what they say changes (the key carries a fingerprint of the words)
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: f.tz || "UTC" }).format(new Date(f.now));
   const doneSet = new Set(doneRows.map((r) => r.card_key));
@@ -176,7 +184,7 @@ export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<Inbo
 
   const by = <T,>(xs: readonly T[], id: (x: T) => string) => Object.fromEntries(xs.map((x) => [id(x), x]));
   return {
-    cards: shownCards, doneKeys, photos,
+    cards: shownCards, doneKeys, photos, learnedOn: ln?.onCard.length ?? 0,
     done: doneRows.slice(0, 20).map((r) => ({ key: r.card_key, title: r.title, at: r.done_at })), view, blocker, controls, chief, trust,
     approvals: by([...pendingAll, ...(view?.waiting ?? [])], (i) => i.id),
     plans: by(plans, (a) => a.id), oks: by(oks, (c) => c.id), proposals: by(pendingProps, (p) => p.id), questions: by(asked, (q) => q.id), projects,

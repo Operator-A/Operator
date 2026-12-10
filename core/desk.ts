@@ -7,7 +7,7 @@ import { db } from "@/core/db";
 import { orgId } from "@/core/tenancy";
 import { actor } from "@/core/actor";
 import { lessonsFor } from "@/core/lessons";
-import type { LessonView } from "@/core/learning-rules";
+import type { EffectView, LessonView } from "@/core/learning-rules";
 import {
   agentLines, cleanFileName, cutText, deskFiles, deskPath, howtos, isTextKind, leftOffOf, notebook, pastKeep, pastWork, roomFor, sheetText, sniff, sizeWords,
   DESK_CAPS, FILE_KINDS, WORK_TRIGGERS, HOWTO_CAP, NOTEBOOK_LINES, type DeskFile, type HowTo, type DeskFileRow, type DeskRow, type LeftOff, type NoteLine, type PastRun,
@@ -31,7 +31,7 @@ export interface DeskView {
   files: DeskFile[] | null;
   usedBytes: number;
   /** Lessons (docs/learning.md, slice 2): waiting for Keep, then kept ones; null before the migration. */
-  lessons: { waiting: LessonView[]; kept: LessonView[] } | null;
+  lessons: { waiting: LessonView[]; kept: (LessonView & { effect: EffectView | null })[] } | null;
 }
 
 const safeId = (id: string) => { if (!/^[a-z0-9_]{1,60}$/.test(id)) throw new Error("Not an agent id"); return id; };
