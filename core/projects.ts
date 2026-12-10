@@ -322,7 +322,8 @@ export async function runProjectTask(taskId: string, origin = ""): Promise<{ fai
   const spec: AgentSpec = { ...base, tools: base.tools.filter((id) => TOOLS[id]?.kind !== "report"), limits: { maxSteps: base.limits.maxSteps, maxCostUsd: taskCap(p, base.limits.maxCostUsd) }, outputName: "project task result" };
   const names = await agentNames([p.owner_agent, task.agent_id]);
   const before = got.tasks.filter((x) => x.id !== task.id && (x.state === "check" || x.state === "done") && x.result).map((x) => ({ title: x.title, result: x.result as string }));
-  const [block, when] = await Promise.all([loadMemory(task.agent_id).then((m) => m.block, () => ""), today()]);
+  // a task is work: it reads what happened since the agent's previous work run too (docs/learning.md)
+  const [block, when] = await Promise.all([loadMemory(task.agent_id, Date.now(), { evidence: true }).then((m) => m.block, () => ""), today()]);
   let result: string | null = null, outside = false, finished = false;
   try {
     const res = await withRun(task.agent_id, PROJECT_TRIGGER, async (runId) => {

@@ -8,7 +8,7 @@ import { orgId } from "@/core/tenancy";
 import { actor } from "@/core/actor";
 import {
   agentLines, cleanFileName, cutText, deskFiles, deskPath, howtos, isTextKind, leftOffOf, notebook, pastKeep, pastWork, roomFor, sheetText, sniff, sizeWords,
-  DESK_CAPS, FILE_KINDS, HOWTO_CAP, NOTEBOOK_LINES, type DeskFile, type HowTo, type DeskFileRow, type DeskRow, type LeftOff, type NoteLine, type PastRun,
+  DESK_CAPS, FILE_KINDS, WORK_TRIGGERS, HOWTO_CAP, NOTEBOOK_LINES, type DeskFile, type HowTo, type DeskFileRow, type DeskRow, type LeftOff, type NoteLine, type PastRun,
 } from "@/core/desk-rules";
 
 /** The private bucket desk files are kept in (migration 20270203090000_desk_files.sql). */
@@ -40,7 +40,7 @@ export async function deskView(agentId: string, agentName: string): Promise<Desk
       .in("grp", ["standing_order", "note", "lesson", "working", "left_off", "howto"]).in("state", ["kept", "proposed"])
       .order("created_at", { ascending: false }).limit(200),
     db().from("agent_runs").select("id, started_at, trigger, status, summary").eq("agent_id", agentId)
-      .in("trigger", ["cron", "manual", "chain", "event"]).in("status", ["ok", "failed"])
+      .in("trigger", [...WORK_TRIGGERS]).in("status", ["ok", "failed"])
       .order("started_at", { ascending: false }).limit(20),
     db().from("desk_files").select(FILE_COLS).eq("agent_id", agentId).is("removed_at", null).order("created_at", { ascending: false }).limit(DESK_CAPS.files + 10),
   ]);

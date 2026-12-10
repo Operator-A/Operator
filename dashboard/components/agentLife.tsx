@@ -1,6 +1,7 @@
 "use client";
 // Hire, train and retire slice 1 (docs/lifecycle.md), as in the approved mockup: the stage strip under the agent's name,
-// the training card with its five dots, the finished-training card, and Good / Not quite on a run in training. Every
+// the training card with its five dots and the finished-training card. Good / Not this on each run is the shared Rate
+// row (dashboard/components/rateRow.tsx, docs/learning.md). Every
 // count comes from code (core/lifecycle-rules.ts, worked out in dashboard/agentPage.ts); this file only draws it.
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -42,7 +43,7 @@ export function TrainingCard({ life, name }: { life: LifeView; name: string }) {
       <span className="ph"><span className="chip">In training</span><span>{life.good} of {TRAINING_RUNS} good runs in a row</span></span>
       <div className="w">
         <b>{name} is in training</b>
-        <span>Rate each run Good or Not quite. After {TRAINING_RUNS} good runs in a row, you can let {name} run on its own. Until then every action waits for you.</span>
+        <span>Rate each run Good or Not this under Its work. After {TRAINING_RUNS} good runs in a row, you can let {name} run on its own. Until then every action waits for you.</span>
       </div>
       <div className="lf-dots" role="img" aria-label={`${life.good} of ${TRAINING_RUNS} good runs`}>
         {Array.from({ length: TRAINING_RUNS }, (_, i) => <i key={i} className={i < life.good ? "on" : ""} />)}
@@ -73,33 +74,6 @@ export function FinishedCard({ name, owner, busy, onGo }: { name: string; owner:
     </section>
   );
 }
-
-/** "How did it do?" on one run: Good, or Not quite with what it should do differently (saved as a rule it follows). */
-export function RateBox({ name, busy, rate }: { name: string; busy: boolean; rate: ((verdict: "good" | "not", text: string) => void) | null }) {
-  const [asking, setAsking] = useState(false);
-  const [text, setText] = useState("");
-  if (!rate) return <div className="lf-rate"><span className="dp-note">In training: an approver rates each run.</span></div>;
-  return (
-    <div className="lf-rate">
-      {!asking ? (
-        <span className="row"><b>How did {name} do?</b>
-          <button type="button" className="solid" disabled={busy} onClick={() => rate("good", "")}>Good</button>
-          <button type="button" className="ghost" disabled={busy} onClick={() => setAsking(true)}>Not quite</button>
-        </span>
-      ) : <>
-        <label htmlFor="lf-nq">What should {name} do differently?</label>
-        <input id="lf-nq" maxLength={280} value={text} onChange={(e) => setText(e.target.value)} />
-        <span className="row"><span className="dp-note">{name} follows this from its next run. The count starts again at 0.</span>
-          <button type="button" className="ghost" disabled={busy} onClick={() => { setAsking(false); setText(""); }}>Cancel</button>
-          <button type="button" className="solid" disabled={busy || !text.trim()} onClick={() => rate("not", text)}>Save the rule</button>
-        </span>
-      </>}
-    </div>
-  );
-}
-
-/** A run's rating in its line: Good, Not quite, Failed or Draft turned down. */
-export const VERDICT_WORDS: Record<"good" | "not" | "failed" | "turned_down", string> = { good: "Good", not: "Not quite", failed: "Failed", turned_down: "Draft turned down" };
 
 // ---- Retire and rehire (slice 2), as in the approved mockup's Retire, PhoneRetire and Team boards.
 

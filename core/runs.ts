@@ -13,6 +13,7 @@ import { planBlock, runEnded } from "@/core/extensions";
 import { billingNow } from "@/integrations/anthropic";
 import type { Billing } from "@/core/cost-rules";
 import { afterLoad, loadMemory, loadSummary, saveHowto, saveLeftOff, saveWorking, type MemoryLoad } from "@/core/memory";
+import { isWorkTrigger } from "@/core/learning-rules";
 
 /** Vercel Cron sends `Authorization: Bearer $CRON_SECRET`; manual runs use the same header. */
 export const cronAuthorized = (req: Request) => !!env.cronSecret && req.headers.get("authorization") === `Bearer ${env.cronSecret}`;
@@ -138,7 +139,8 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
     // only agent runs load memory; a gateway apply run (trigger "approval") is not the agent thinking,
     // and a Preview reads memory itself without counting anything down
     if (agentRun) {
-      try { memory = await loadMemory(agentId); }
+      // a work run also reads what happened since its previous one (docs/learning.md); a follow-up after an answer doesn't
+      try { memory = await loadMemory(agentId, Date.now(), { evidence: isWorkTrigger(trigger) }); }
       catch (e) { memoryNote += ` (memory not loaded: ${(e instanceof Error ? e.message : String(e)).slice(0, 100)})`; }
     }
     // a long run stopped between hops (taken off duty, out of budget, retired) keeps what it did: its steps and spend

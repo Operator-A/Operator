@@ -121,3 +121,7 @@ sheets with no loading frame. Slices: 1 the live poll, 2 saves that answer fast,
     Scoreboard card (`CompanyScoreboard`, `DeptScoreboard`) behind `<Suspense>` with its own skeleton, and
     `core/scoreboard.ts` reads every agent's rows in one `Promise.all` round, one query per table, never a read
     per agent. The Overview's own round never awaits it.
+16. **Ratings and evidence stay off the page load** (checked, learning loop slice 1). A work run's "Since your last
+    run" evidence (`core/learning.ts`) is read beside `loadMemory` in one round, and no page or dashboard file imports
+    it. A report's run chip reads its run (`runGlance`) only when tapped, once. The Rate row shows a rating at once and
+    saves it in a transition; the action revalidates, so nothing calls `router.refresh()`.

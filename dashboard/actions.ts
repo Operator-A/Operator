@@ -46,7 +46,12 @@ import { checkCodeWork } from "@/core/code-work-rules";
 import { markLinked, moveIntoOperator as moveAgentIntoOperator, runsOn } from "@/core/claude-agents";
 import { readRunsOn, switchConfirm, switchKind } from "./runs-on-rules";
 import { TOOLS as CATALOG } from "@/core/tools/catalog";
-import { agentNames, loadOrg as loadOrgChart, placeAgent, seatTitleFor } from "@/core/org";
+import { agentDepartment, agentNames, loadOrg as loadOrgChart, placeAgent, seatTitleFor } from "@/core/org";
+import { orgTz } from "@/core/tz";
+import { atLeast } from "@/core/roles";
+import { ratedOf, type Rated } from "@/core/learning-rules";
+import { firstLine as deskFirstLine } from "@/core/desk-rules";
+import { scrubSecrets } from "@/core/mcp-rules";
 import { closedActions, createdWords, newSpecDraft, readNewAgent } from "./new-agent-rules";
 import { readSummary, sameButSummary } from "./agent-page-rules";
 import { countedKeys, planScore, type Score, type ScoreInput } from "@/core/scoreboard-rules";
@@ -604,6 +609,31 @@ export async function react(agentId: string, runId: string, itemId: string | nul
     revalidatePath("/", "layout");
     return { ok: true, text: said };
   } catch (e) { return fail(e); }
+}
+
+/** What a report's run chip opens (docs/learning.md, slice 1): who ran it, when, its one-line result and its rating, read on the tap. */
+export type RunGlance = { ok: true; agentId: string; name: string; hue: string | null; at: string; line: string; rated: Rated | null; deptName: string | null; canRate: boolean } | { ok: false; text: string };
+export async function runGlance(runId: string): Promise<RunGlance> {
+  const { me, no } = await asRole("viewer"); if (no) return no;
+  if (!UUID.test(runId)) return { ok: false, text: "Unknown run." };
+  try {
+    const [{ data: run }, { data: said }, tz] = await Promise.all([
+      db().from("agent_runs").select("agent_id, started_at, status, summary, error").eq("id", runId).maybeSingle(),
+      db().from("reactions").select("verdict, text").eq("run_id", runId).is("item_id", null).maybeSingle(),
+      orgTz(),
+    ]);
+    if (!run) return { ok: false, text: "That run is gone." };
+    const agentId = String(run.agent_id);
+    const [{ data: who }, dept] = await Promise.all([db().from("agents").select("name, hue").eq("id", agentId).maybeSingle(), agentDepartment(agentId).catch(() => null)]);
+    const at = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(String(run.started_at)));
+    const status = String(run.status);
+    return {
+      ok: true, agentId, name: (who?.name as string | undefined) ?? agentId, hue: (who?.hue as string | null | undefined) ?? null, at,
+      // the error is shown scrubbed, as everywhere a run's error is shown
+      line: deskFirstLine(scrubSecrets(String((status === "failed" ? run.error : run.summary) ?? "")), status),
+      rated: ratedOf(said), deptName: dept?.dept.name ?? null, canRate: atLeast(me.role, "approver") && (status === "ok" || status === "failed"),
+    };
+  } catch (e) { return { ok: false, text: fail(e).text }; }
 }
 
 export async function editMemoryLine(memoryId: string, text: string): Promise<ActionResult> {

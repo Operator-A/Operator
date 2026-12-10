@@ -14,10 +14,10 @@ grants a tool or raises a level, and the safety floor (`docs/trust.md`) holds at
   applied the agent page shows no stage and nothing is locked.
 - **New hire to In training.** Putting an agent on duty (`setEnabled`, and the first run in setup, `startFirstJob`)
   moves a new hire to training (`core/lifecycle.ts` `startTraining`).
-- **Training.** Each finished work run (not a chat, try, approval, interview or setup run) asks **Good** or **Not
-  quite** on the agent page (`react`, approver). Not quite asks what it should do differently and saves it as a
-  standing order it follows from its next run (`core/reactions.ts`). The count (`streak` in `core/lifecycle-rules.ts`)
-  is good runs in a row since training began, newest back: a Not quite, a failed run or a turned-down draft in the run
+- **Training.** Each finished run shows the shared Rate row, **Good** or **Not this** (`react`, approver;
+  `dashboard/components/rateRow.tsx`, docs/learning.md). Not this asks what it should do differently and saves it as a
+  rule it follows from its next run (`core/reactions.ts`). The count (`streak` in `core/lifecycle-rules.ts`)
+  is good runs in a row since training began, newest back: a Not this, a failed run or a turned-down draft in the run
   ends it; an unrated run neither counts nor breaks it. **5 good runs in a row** (`TRAINING_RUNS`) finish training.
   The page works it out from the runs it already reads (the last 32 days); the server reads it again on graduation.
 - **Allow is locked** while an agent is a new hire or in training: `planUse` refuses it on Can do and Connections,

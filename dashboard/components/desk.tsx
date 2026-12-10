@@ -1,11 +1,13 @@
 "use client";
 // An agent's Desk tab (docs/desk.md, agent desk slice 1), ported from the approved mockup: where it left off
 // (the owner may edit it), its notebook (Forget, a suggested lesson's Keep or Discard, + Add a line) and its
-// past work, its files (slice 2: the owner adds and removes, any member downloads) and its how-tos (slice 4: the owner's
+// past work (each run with the shared Rate row, docs/learning.md), its files (slice 2: the owner adds and removes, any member downloads) and its how-tos (slice 4: the owner's
 // load at once, one the agent suggests waits for Keep). Nothing here can send, buy or change anything outside.
 import Link from "next/link";
 import { useRef, useState } from "react";
 import type { DeskView } from "@/core/desk";
+import type { Rated } from "@/core/learning-rules";
+import { RateRow, type RateSave } from "./rateRow";
 import { MAX_LEFT_OFF, MAX_HOWTO, MAX_HOWTO_TITLE, DESK_CAPS, FILE_KINDS, extOf, sizeWords, usedWords, type DeskFile } from "@/core/desk-rules";
 
 type Result = { ok: boolean; text: string };
@@ -25,6 +27,8 @@ export interface DeskActions {
   howtoAdd: ((title: string, steps: string) => Promise<Result>) | null;
   howtoDecide: ((id: string, keep: boolean) => Promise<Result>) | null;
   howtoForget: ((id: string) => Promise<Result>) | null;
+  /** Good or Not this on a run of Past work (docs/learning.md, slice 1); null when the member isn't an approver. */
+  rate: ((runId: string) => RateSave) | null;
 }
 
 const WHO_FILE = (f: DeskFile, name: string) => (f.who === "you" ? "You" : f.who === "agent" ? name : "Data");
@@ -60,8 +64,8 @@ function pastWhen(at: string, tz: string, now: number): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: tz }).format(t);
 }
 
-export function Desk({ agentId, desk, name, tz, now, act, busy, run }: {
-  agentId: string; desk: DeskView; name: string; tz: string; now: number; act: DeskActions; busy: boolean;
+export function Desk({ agentId, desk, name, deptName, rated, tz, now, act, busy, run }: {
+  agentId: string; desk: DeskView; name: string; deptName: string | null; rated: Record<string, Rated>; tz: string; now: number; act: DeskActions; busy: boolean;
   /** Runs an action through the page's one transition and toast. */
   run: (fn: () => Promise<Result>, key?: string) => void;
 }) {
@@ -219,11 +223,14 @@ export function Desk({ agentId, desk, name, tz, now, act, busy, run }: {
           {desk.files && <span className="dk-foot">{usedWords(desk.usedBytes)} · {name} reads these and saves its own work here.</span>}
         </section>
 
-        <section className="dk-card soft" aria-labelledby="dk-pw">
-          <h2 id="dk-pw">Past work</h2>
+        <section className="dk-card dk-pw" aria-labelledby="dk-pw">
+          <span className="dk-h"><h2 id="dk-pw">Past work</h2>{desk.past.length > 0 && act.rate && <span className="dk-sub">Rate any run with one tap</span>}</span>
           {desk.past.length === 0 && <span className="dk-sub">No finished runs yet.</span>}
           {desk.past.map((r) => (
-            <span key={r.id} className="dk-past"><b>{pastWhen(r.at, tz, now)}</b><span className={r.status === "failed" ? "bad" : undefined}>{r.line}</span><Link href={`/runs/${r.id}`}>Open</Link></span>
+            <div key={r.id} className="dk-past rt-host">
+              <span className="dk-pw-w"><span className={r.status === "failed" ? "t bad" : "t"}>{r.line}</span><span className="dk-sub">{pastWhen(r.at, tz, now)} · <Link href={`/runs/${r.id}`}>Run ›</Link></span></span>
+              <RateRow name={name} deptName={deptName} rated={rated[r.id] ?? null} save={act.rate ? act.rate(r.id) : null} />
+            </div>
           ))}
         </section>
         </div>

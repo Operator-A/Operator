@@ -124,7 +124,8 @@ export const money = (n: number) => (n === 0 ? "$0" : `$${n.toFixed(2)}`);
 
 // ---- The written report (overview slice 2): what the report card shows, from the saved report row.
 
-export interface OvChip { label: string; href: string; failed: boolean }
+/** A cited run's chip; `runId` opens its Rate popover (docs/learning.md, slice 1). */
+export interface OvChip { label: string; failed: boolean; runId: string }
 export interface OvLine { text: string; chips: OvChip[] }
 export interface OvReport {
   heading: string; sub: string | null; empty: string | null;
@@ -159,7 +160,7 @@ export function reportView(r: RepIn | null, o: RepOpts): OvReport {
   const heading = o.week ? `Last 7 days ${where}` : !r || r.day === o.today ? `Today ${where}` : `${fmt(`${r.day}T12:00:00Z`, "UTC", { weekday: "long", month: "short", day: "numeric" })} ${where}`;
   const chips = (runs: RepIn["lines"][number]["runs"]): OvChip[] => runs.map((c) => {
     const when = o.week || o.company ? fmt(c.at, o.tz, { weekday: "short" }) : fmt(c.at, o.tz, { hour: "numeric", minute: "2-digit" });
-    return { label: `${c.dept ? `${c.dept} · ` : ""}${c.agent} ${o.company ? "" : "· "}${when}${c.failed ? ", failed" : ""}`.replace("  ", " "), href: `/runs/${c.id}`, failed: c.failed };
+    return { label: `${c.dept ? `${c.dept} · ` : ""}${c.agent} ${o.company ? "" : "· "}${when}${c.failed ? ", failed" : ""}`.replace("  ", " "), failed: c.failed, runId: c.id };
   });
   const sections = SECTIONS[o.company ? "company" : "dept"].map(([key, title]) => ({
     title, todo: key === "todo", lines: (r?.lines ?? []).filter((l) => l.section === key).map((l) => ({ text: l.text, chips: chips(l.runs) })),

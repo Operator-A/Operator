@@ -12,6 +12,8 @@ import { AGENT, memoryReach, ownFilter, sharedIds, sharedLabel, type Reach } fro
 import { notionPageId, notionPageText } from "@/integrations/notion";
 import { OUTSIDE_POINTER } from "@/core/pointer";
 import { NOTEBOOK_LINES, MAX_NOTE, cleanHowto, cleanLeftOff, howtoRoom, ownerHowto, ownerLeftOff, runTag, splitHowto } from "@/core/desk-rules";
+import { evidenceFor } from "@/core/learning";
+import { evidenceBlock, type Evidence } from "@/core/learning-rules";
 
 export type MemoryGroup = "crew" | "department" | "standing_order" | "focus" | "left_off" | "lesson" | "note" | "working" | "howto";
 export type Keep = "next_run" | "days_7" | "days_30" | "always";
@@ -90,7 +92,7 @@ export interface MemoryLoad {
   rows: MemoryRow[];
   /** Other agents' working memory it reads, by position on the chart; always data. */
   shared: SharedLine[];
-  groups: Partial<Record<MemoryGroup | "shared", GroupLoad>>;
+  groups: Partial<Record<MemoryGroup | "shared" | "evidence", GroupLoad>>;
   tokens: number;
   budget: number;
   /** Notion pages linked from standing orders, read fresh for this run. */
@@ -101,6 +103,8 @@ export interface MemoryLoad {
   overBudget: boolean;
   /** The block handed to the model, or "" when there is nothing to load. */
   block: string;
+  /** What happened since its previous work run (docs/learning.md), in code's words; empty unless asked for. */
+  evidence: Evidence[];
 }
 
 /** Agent ids go into PostgREST filters, so only plain ids are accepted. */
@@ -210,13 +214,16 @@ export async function readPages(rows: MemoryRow[], room: number): Promise<PageLo
  * The agent's kept memory plus crew memory, trimmed to the run's token budget. Reads only.
  * Throws if the tables aren't there; callers decide what a missing store means.
  */
-export async function loadMemory(agentId: string, now = Date.now(), opts: { pages?: boolean } = {}): Promise<MemoryLoad> {
+export async function loadMemory(agentId: string, now = Date.now(), opts: { pages?: boolean; evidence?: boolean } = {}): Promise<MemoryLoad> {
   safeId(agentId);
+  // a work run's evidence (docs/learning.md) is read beside its memory; one that can't be read is left out, never a stop
+  const evidenceP = opts.evidence ? evidenceFor(agentId, now).catch(() => [] as Evidence[]) : Promise.resolve([] as Evidence[]);
   const { reach, deptNames } = await reachOf(agentId);
-  const [budget, { data, error }, others] = await Promise.all([
+  const [budget, { data, error }, others, evidence] = await Promise.all([
     policyNumber("memory_budget_tokens", DEFAULT_BUDGET),
     db().from("agent_memory").select("*").or(ownFilter(agentId, reach.deptId)).eq("state", "kept").order("created_at", { ascending: true }).limit(500),
     sharedLines(reach, deptNames, now),
+    evidenceP,
   ]);
   if (error) throw new Error(`Memory store: ${error.message}`);
   const all = ((data ?? []) as MemoryRow[]).filter((r) => live(r, now));
@@ -248,8 +255,11 @@ export async function loadMemory(agentId: string, now = Date.now(), opts: { page
     g.lines++; g.tokens += r.tokens || countTokens(r.text);
   }
   if (shared.length) groups.shared = { lines: shared.length, tokens: shared.reduce((s, x) => s + x.tokens, 0) };
-  const block = memoryBlock(rows, pages, shared);
-  return { agentId, rows, shared, groups, tokens: used, budget, pages, dropped, overBudget, block };
+  // the evidence comes after the notebook, fenced as data; it is capped in code, so it never pushes a note out
+  const told = evidenceBlock(evidence);
+  if (told) { groups.evidence = { lines: evidence.length, tokens: countTokens(told) }; used += groups.evidence.tokens; }
+  const block = [memoryBlock(rows, pages, shared), told].filter(Boolean).join("\n\n");
+  return { agentId, rows, shared, groups, tokens: used, budget, pages, dropped, overBudget, block, evidence };
 }
 
 /** What a run records in agent_runs.memory_json. */

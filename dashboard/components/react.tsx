@@ -1,6 +1,6 @@
 "use client";
-// Teach by reacting (docs/company-mode.md, slice 1): Good / Not this on a run or one item of it, and the
-// rule picker that Reject on an approval card shares. The owner's words save straight away as a rule.
+// The rule picker that Reject on an approval card uses (docs/company-mode.md, slice 1): the owner's words save straight
+// away as a rule. Good / Not this on a run is the Rate row (dashboard/components/rateRow.tsx, docs/learning.md).
 import { useRef, useState, useTransition } from "react";
 import type { ActionResult } from "../actions";
 import { Toast, dimCard } from "./client";
@@ -62,51 +62,6 @@ export function RulePicker({ name, rules, draft, set, disabled, placeholder }: {
           )}
         </>
       )}
-    </div>
-  );
-}
-
-type Save = (verdict: "good" | "not", text: string, scope: Scope, keep: ReactKeep, replaces: string | null) => Promise<ActionResult>;
-
-/** Good and Not this on a run (or one item of it). Good saves at once; Not this opens the rule picker. */
-export function ReactBar({ name, rules, save, current, compact, disabled, why }: {
-  name: string; rules: ReactRulesView; save: Save;
-  /** What the owner said last time, if anything. */
-  current?: { verdict: "good" | "not"; text: string | null } | null;
-  compact?: boolean; disabled?: boolean; why?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<RuleDraft>(blank);
-  const [toast, setToast] = useState<ActionResult | null>(null);
-  const [busy, start] = useTransition();
-  const go = (verdict: "good" | "not") => start(async () => {
-    let r: ActionResult;
-    try { r = await save(verdict, verdict === "good" ? "" : draft.text, draft.scope, draft.keep, draft.replaces); } catch (e) { r = { ok: false, text: e instanceof Error ? e.message : "Couldn’t save that." }; }
-    setToast(r);
-    if (r.ok) { setOpen(false); setDraft(blank); }
-  });
-  const size = compact ? "btn xs" : "btn sm";
-  const good = current?.verdict === "good", not = current?.verdict === "not";
-  return (
-    <div className="stack" style={{ gap: 10 }}>
-      <div className="row wrap" style={{ gap: 6 }}>
-        <button type="button" className={`${size} ${good ? "dark" : "outline"}`} aria-pressed={good} disabled={busy || disabled} title={why} onClick={() => go("good")}>Good</button>
-        <button type="button" className={`${size} ${not || open ? "dark" : "outline"}`} aria-pressed={not} aria-expanded={open} disabled={busy || disabled} title={why} onClick={() => setOpen(!open)}>Not this…</button>
-        {current?.text && !open && <span className="muted" style={{ fontSize: 12, lineHeight: 1.4, flex: "1 1 200px" }}>You said: “{short(current.text)}”</span>}
-      </div>
-      {open && (
-        <div className="stack" style={{ gap: 12, padding: 14, borderRadius: 16, background: "var(--soft)" }}>
-          <RulePicker name={name} rules={rules} draft={draft} set={setDraft} disabled={busy} />
-          <div className="row wrap" style={{ gap: 8 }}>
-            <button type="button" className="btn dark sm" disabled={busy || draft.text.trim().length > MAX} onClick={() => go("not")}>
-              {busy ? "Saving…" : !draft.text.trim() ? "Just mark it not this" : draft.scope === "crew" ? "Save as a rule for everyone" : draft.scope === "department" ? `Save as a rule for ${rules.deptName}` : `Save as a rule for ${name}`}
-            </button>
-            <button type="button" className="btn ghost sm" disabled={busy} onClick={() => { setOpen(false); setDraft(blank); }}>Cancel</button>
-          </div>
-          <span className="muted" style={{ fontSize: 11.5, lineHeight: 1.45 }}>Your words are saved as they are and loaded from the next run. A rule is a note: it can’t raise a cap, add a recipient or grant access. Undo on the Memory tab.</span>
-        </div>
-      )}
-      <Toast t={toast} onDone={() => setToast(null)} />
     </div>
   );
 }

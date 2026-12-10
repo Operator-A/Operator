@@ -1,8 +1,10 @@
 // A department's Overview tab (overview slices 1 and 2), built to the approved canvas: what needs you, the written
-// report (each line with chips to the runs it came from), the Scoreboard (scoreboard slice 2), four tiles, runs per
+// report (each line with chips to the runs it came from, each opening a Rate popover, docs/learning.md), the Scoreboard (scoreboard slice 2), four tiles, runs per
 // day, drafts this week, the agents and the chains. It only draws: every number arrives worked out (dashboard/overview-rules.ts),
 // and every report line arrives already checked against its runs (core/report-rules.ts).
 import Link from "next/link";
+import { RunChip } from "@/dashboard/components/rateRow";
+import { react, runGlance } from "@/dashboard/actions";
 import type { Drafts, OvLine, OvReport, StepState, WeekCounts } from "@/dashboard/overview-rules";
 import { STEP_WORD, money } from "@/dashboard/overview-rules";
 import { ColHeadline, ColumnChart, LineChart, SplitBar, colPoints, linePoints } from "@/dashboard/components/charts";
@@ -211,7 +213,8 @@ const Lines = ({ title, lines, todo }: { title: string; lines: OvLine[]; todo?: 
   <div className="ov-rsec">
     <h3>{title}</h3>
     {lines.map((l, i) => (
-      <p key={i} className={`ov-line${todo ? " todo" : ""}`}>{l.text}{l.chips.map((c, j) => <Link key={j} href={c.href} className="ov-chip"><i className={c.failed ? "bad" : undefined} />{c.label}</Link>)}</p>
+      // a div, not a p: a chip's popover holds blocks (the words box, a toast)
+      <div key={i} className={`ov-line${todo ? " todo" : ""}`}>{l.text}{l.chips.map((c, j) => <RunChip key={j} label={c.label} runId={c.runId} failed={c.failed} glance={runGlance} rate={react} />)}</div>
     ))}
   </div>
 );
