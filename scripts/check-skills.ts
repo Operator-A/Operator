@@ -88,7 +88,7 @@ assert.deepEqual(stepLines("1. One\n2) Two"), { ordered: true, lines: ["One", "T
 assert.deepEqual(stepLines("Read it.\n2. Two"), { ordered: false, lines: ["Read it.", "2. Two"] });
 
 // ---- wiring
-const mig = read("supabase/migrations/20270213090000_skills.sql");
+const mig = read("supabase/migrations/20270214090000_skills.sql");
 for (const t of ["skills", "skill_versions", "agent_skills"]) {
   assert.match(mig, new RegExp(`create table ${t} \\(\\n  id uuid primary key default gen_random_uuid\\(\\),\\n  org_id uuid not null references orgs\\(id\\)`), `${t} has org_id`);
   assert.match(mig, new RegExp(`alter table ${t} enable row level security`)); assert.match(mig, new RegExp(`create policy org_rows on ${t}`));

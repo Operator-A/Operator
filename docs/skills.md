@@ -23,7 +23,7 @@ agent page's **Skills** tab, between Desk and Scoreboard, `?tab=skills`). Skills
   earlier one live again. Nothing is deleted.
 - The gateway and integrations never import `core/skills.ts`, `core/skill-rules.ts` or `core/skill-tool.ts` (lint).
 
-## Tables (migration `20270213090000_skills.sql`)
+## Tables (migration `20270214090000_skills.sql`)
 
 - `skills`: one per skill, `live` names the version agents use; `source` own, builtin or community (slice 3 adds the last two).
 - `skill_versions`: every version's words (`title`, `use_when`, `steps`, `uses`), how it was made and a "what changed" note,

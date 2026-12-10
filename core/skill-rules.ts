@@ -31,7 +31,7 @@ export const SKILL_CAPS = {
 export const SKILL_TOOL = "skill_read";
 
 /** Until the migration runs, the Skills page says so and runs load no skills. */
-export const SKILLS_MISSING = "Skills aren’t set up yet: the database needs its skills tables (migration 20270213090000_skills.sql).";
+export const SKILLS_MISSING = "Skills aren’t set up yet: the database needs its skills tables (migration 20270214090000_skills.sql).";
 
 export type SkillSource = "own" | "builtin" | "community";
 export const SOURCE_WORDS: Record<SkillSource, string> = { own: "Yours", builtin: "Built-in", community: "Community" };

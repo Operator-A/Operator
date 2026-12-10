@@ -230,8 +230,8 @@ import("../core/desk-rules").then(async (r) => {
   const deskUi = read("dashboard/components/desk.tsx");
   assert.doesNotMatch(deskUi, /How-tos/, "the Desk tab has no How-tos card or chip");
   assert.match(deskUi, /\["notes", "Notebook"\], \["files", "Files"\]/, "the phone's chips: Lessons, Notebook, Files");
-  // kept how-tos moved into the library, switched on for their agent (migration 20270213090000_skills.sql)
-  const migS = read("supabase/migrations/20270213090000_skills.sql");
+  // kept how-tos moved into the library, switched on for their agent (migration 20270214090000_skills.sql)
+  const migS = read("supabase/migrations/20270214090000_skills.sql");
   assert.match(migS, /where grp = 'howto' and state = 'kept'/); assert.match(migS, /insert into agent_skills/); assert.match(migS, /update agent_memory set state = 'forgotten'/);
   // a Claude routine's fire note (slice 4): where it left off and the file names, as data, and how to leave the next note
   const fl = deskFireLines("Drafted the Dec plan. Next: check wax.", ["restock-plan-dec.csv", "Ridge Supply prices.xlsx"]);
