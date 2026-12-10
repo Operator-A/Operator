@@ -1,5 +1,5 @@
-// Projects (docs/projects.md, slices 1 and 2), ported from the approved mockup's boards: the Projects list (desktop table,
-// phone cards) with Active and Done chips and the New project panel; a project's page (header with the light, the mode
+// Projects (docs/projects.md, slices 1 to 3), ported from the approved mockup's boards: the Projects list (desktop table,
+// phone cards) with Active and Done chips, a waiting draft's strip and the New project panel (blank, a template or the draft); a project's page (header with the light, the mode
 // switch with Go's confirm, owner, Done when, due and spend with its line; the owner agent's plan card with Go and Not
 // now; Board and Log; the four columns with Start, Send back, Done and Reopen); and Today's Projects row. It only draws: every number arrives worked out (dashboard/projects.ts).
 import Link from "next/link";
@@ -27,7 +27,7 @@ const doneShare = (l: Pick<ProjectLine, "done" | "total">) => (l.total ? l.done 
 
 // ---- The Projects page
 
-export function ProjectsPage({ v, show, newOpen, owner }: { v: ProjectsView | null; show: "active" | "done"; newOpen: boolean; owner: boolean }) {
+export function ProjectsPage({ v, show, newOpen, owner, useDraft }: { v: ProjectsView | null; show: "active" | "done"; newOpen: boolean; owner: boolean; useDraft?: boolean }) {
   if (!v) return <div className="dp pj"><div className="pj-head"><h1>Projects</h1></div><div className="pj-empty">{PROJECTS_MISSING}</div></div>;
   const lines = v.lines.filter((l) => (show === "done" ? l.state === "done" || l.state === "dropped" : l.state === "active" || l.state === "paused"));
   const nDone = v.lines.length - v.active;
@@ -44,6 +44,9 @@ export function ProjectsPage({ v, show, newOpen, owner }: { v: ProjectsView | nu
         </nav>
         {owner && <Link href={`${PROJECTS_HREF}?new=1`} className="pj-new">{PLUS}<span className="wide-only">New project</span><span className="phone-only">New</span></Link>}
       </div>
+      {owner && v.draft && !newOpen && (
+        <div className="pj-strip pj-draft">{PLUS}<span>A project draft from {v.draft.from} waits: <b>{v.draft.title}</b>{v.draft.tasks.length ? ` · ${v.draft.tasks.length} task${v.draft.tasks.length === 1 ? "" : "s"}` : ""}. Nothing starts until you create it.</span><span className="pj-sp" /><Link href={`${PROJECTS_HREF}?new=draft`} className="pj-btn dark">Open the draft</Link></div>
+      )}
       <section className="pj-table" aria-label="Projects">
         <div className="pj-tr pj-th"><span /><span>Project</span><span>Owner</span><span>Mode</span><span>Tasks</span><span>Due</span><span>Spent</span></div>
         {lines.map((l) => (
@@ -63,7 +66,7 @@ export function ProjectsPage({ v, show, newOpen, owner }: { v: ProjectsView | nu
         {lines.map((l) => <ProjectTile key={l.id} l={l} />)}
         {!lines.length && <div className="pj-empty">{show === "done" ? "No finished projects yet." : "No projects yet."}</div>}
       </section>
-      {owner && newOpen && <NewProjectPanel owners={v.owners} goals={v.goals} budget={v.budgetStart} closeHref={PROJECTS_HREF} />}
+      {owner && newOpen && <NewProjectPanel key={useDraft ? "draft" : "blank"} owners={v.owners} goals={v.goals} budget={v.budgetStart} closeHref={PROJECTS_HREF} templates={v.templates} draft={useDraft ? v.draft : null} names={v.names} />}
     </div>
   );
 }
@@ -119,7 +122,7 @@ export function ProjectPage({ v, tab, approver, owner, controls }: { v: ProjectV
           <Link href={projectHref(id, "log")} className={tab === "log" ? "on" : undefined} aria-current={tab === "log" ? "true" : undefined}>Log</Link>
         </nav>
         <span className="pj-sp" />
-        {owner && v.live && <AddTask projectId={id} reach={v.reach} />}
+        {owner && v.live && <AddTask projectId={id} reach={v.reach} chains={v.chains} />}
         {owner && <BudgetMenu projectId={id} state={l.state} budget={l.budget} left={v.left} />}
       </div>
 
@@ -151,6 +154,7 @@ function Card({ t, projectId, canAct, controls }: { t: TaskCard; projectId: stri
   return (
     <div className={`pj-card s-${t.state}`} data-dim-card>
       <b className="pj-ct">{t.title}</b>
+      {t.chain && <span className="pj-cdw pj-chain">Runs the {t.chain} chain</span>}
       {t.doneWhen && t.state !== "done" && <span className="pj-cdw">Done when: {t.doneWhen}</span>}
       {t.note && <span className="pj-cdw">Your note: {t.note}</span>}
       {t.result && <span className="pj-res">{t.result}{t.runId && <> <Link href={`/runs/${t.runId}`}>Run ›</Link></>}</span>}

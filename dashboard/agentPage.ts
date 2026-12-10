@@ -3,6 +3,7 @@ import "server-only";
 // in one round. Runs come from the same reader as the department chat (checklists from run_steps). How it works shows
 // the version being worked on (a draft, else the live one), what code offers it, and its latest try. The blank
 // new-agent sheet's data is here too until the New agent page (slice 2) replaces it.
+import { agentsOnProjects } from "@/core/projects";
 import { db } from "@/core/db";
 import { dayRuns, daySet } from "@/core/flow-rules";
 import { liveLong } from "@/core/long-run";
@@ -50,6 +51,8 @@ export interface HandOutView { use: "off" | "ask" | "allow"; company: boolean; b
 export interface AskYouView { use: "off" | "allow"; open: number; recent: { id: string; question: string; state: string; answer: string | null }[] }
 
 export interface AgentPageData {
+  /** "On: <project>" (docs/projects.md, slice 3): the active project it runs a task for, or owns; null when none. */
+  onProject: { id: string; title: string } | null;
   /** Hand out work, for an agent with someone directly under its seat on the chart; null for every other agent. */
   handOut: HandOutView | null;
   /** Ask you questions; null before the questions migration. */
@@ -203,6 +206,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     use, open: open.length,
     recent: recent.map((q) => ({ id: q.id, question: q.question, state: q.state, answer: q.choice != null ? q.options[q.choice] ?? null : null })),
   } : null)).catch(() => null);
+  const onP = agentsOnProjects().catch(() => ({} as Record<string, { id: string; title: string }>));
   const levelsP = db().from("trust_levels").select("agent_id, tool, level, changed_at, changed_by, reason, offer_level, offer_at, declined_at").eq("agent_id", id);
   // where each write it holds stands on the trust ladder, read by core/trust.ts itself once its live tools are known
   const standP = Promise.all([bP, levelsP]).then(([bb, lv]) => {
@@ -320,6 +324,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
   const longIds = new Set(longRuns.map((r) => String(r.id)));
   const startsOf = roster.chains.find((c) => c.on && c.steps[0]?.agent === id && c.start.type !== "schedule") ?? null;
   return {
+    onProject: (await onP)[id] ?? null,
     handOut: await handP,
     askYou: await askP,
     id, name: a.name, role: a.role, deptId: dept?.id ?? null, deptName: dept?.name ?? null,

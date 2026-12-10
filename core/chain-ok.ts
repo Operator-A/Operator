@@ -40,6 +40,8 @@ export async function decideOk(id: string, d: OkDecision, by: string, goOn: (c: 
   const flow = await loadFlow(await loadCrew());
   const c = flow.flow.chains.find((x) => x.key === row.chain_key);
   const stale = okStillHolds(c, row.step as number);
+  // a project task's chain (docs/projects.md, slice 3) that stops here goes back to To do
+  if (d === "reject" || stale) await heldTaskEnds(row.ctx, row.chain_key as string, d === "reject" ? "an approver said no at Wait for my OK" : stale!);
   if (d === "reject") return { text: okDoneWords("reject", c?.name ?? "The chain", null), chain: row.chain_key as string };
   if (stale) return { text: `Approved, but ${stale.charAt(0).toLowerCase()}${stale.slice(1)}`, chain: row.chain_key as string };
   const ctx = readChainPayload(row.ctx);
@@ -51,9 +53,18 @@ export async function decideOk(id: string, d: OkDecision, by: string, goOn: (c: 
 /** Marks holds nobody answered in time as expired (the scheduler, every 15 minutes); their chains stop. Returns how many. */
 export async function expireOks(now = Date.now()): Promise<number> {
   const { data, error } = await db().from("chain_oks").update({ status: "expired", decided_at: new Date(now).toISOString() })
-    .eq("status", "pending").lte("due_at", new Date(now).toISOString()).select("id");
+    .eq("status", "pending").lte("due_at", new Date(now).toISOString()).select("id, chain_key, ctx");
   if (error) throw new Error(error.message);
+  for (const r of data ?? []) await heldTaskEnds(r.ctx, r.chain_key as string, "nobody answered its Wait for my OK in time");
   return data?.length ?? 0;
+}
+
+/** A held chain that a project task started ends here: the task goes back to To do (core/projects.ts endChainTask). */
+async function heldTaskEnds(raw: unknown, key: string, why: string): Promise<void> {
+  const ctx = readChainPayload(raw);
+  if (!ctx?.task) return;
+  const { endChainTask } = await import("@/core/projects");
+  await endChainTask({ taskId: ctx.task, chainId: ctx.chainId, chain: key, runId: null, ok: false, why }).catch((e) => console.error(`[chain ${key}] project task`, e instanceof Error ? e.message : e));
 }
 
 /** The holds waiting on an approver, as cards, oldest first; null when the table isn't there yet. */

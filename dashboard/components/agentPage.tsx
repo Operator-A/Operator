@@ -445,7 +445,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
         <div className="apg-id">
           <div className="apg-av">{initialsOf(d.name)}</div>
           <div className="apg-nm">
-            <div className="apg-nm1"><h1>{d.name}</h1><span>{d.role}{d.boss ? ` · reports to ${d.boss}` : ""}</span></div>
+            <div className="apg-nm1"><h1>{d.name}</h1><span>{d.role}{d.boss ? ` · reports to ${d.boss}` : ""}</span>{d.onProject && <Link href={`/projects/${d.onProject.id}`} className="apg-on">On: {d.onProject.title}</Link>}</div>
             {summary ? <p>{summary}</p> : act.summary && d.spec && <p className="apg-nosum">No summary yet. <button type="button" className="lnk" onClick={() => change("job")}>Say what it does in one line</button></p>}
           </div>
           <div className="apg-acts">

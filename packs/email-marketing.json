@@ -24,7 +24,12 @@
       "icon": "megaphone",
       "hue": "#B9A3F0",
       "daily_budget_usd": 1,
-      "number": {"key": "latest_revenue_usd", "label": "Revenue, latest day", "unit": "usd", "better": "up"},
+      "number": {
+        "key": "latest_revenue_usd",
+        "label": "Revenue, latest day",
+        "unit": "usd",
+        "better": "up"
+      },
       "manual_only": true
     },
     {
@@ -35,7 +40,12 @@
       "icon": "mail",
       "hue": "#E7A9D2",
       "daily_budget_usd": 1,
-      "number": {"key": "open_rate_pct", "label": "Campaign open rate (%)", "unit": "rate", "better": "up"},
+      "number": {
+        "key": "open_rate_pct",
+        "label": "Campaign open rate (%)",
+        "unit": "rate",
+        "better": "up"
+      },
       "manual_only": true
     }
   ],
@@ -166,6 +176,35 @@
       "title": "Grow the email list to 1000 subscribers",
       "measure": "email_list_size",
       "target": 1000
+    }
+  ],
+  "projects": [
+    {
+      "id": "holiday-drop",
+      "title": "Holiday drop",
+      "done_when": "The holiday offer and its emails are drafted, checked and waiting for the owner to send, with a send date for each.",
+      "budget_usd": 5,
+      "owner": "marketing_head",
+      "tasks": [
+        {
+          "title": "Pick the holiday offer and dates",
+          "done_when": "The products, the offer and the dates, with why they were picked."
+        },
+        {
+          "title": "Plan the email schedule",
+          "done_when": "Each email's date, audience and one-line purpose, from announcement to last call."
+        },
+        {
+          "title": "Draft the announcement email",
+          "done_when": "A campaign draft waits in the email tool for the owner.",
+          "who": "campaign_writer"
+        },
+        {
+          "title": "Draft the last-call email",
+          "done_when": "A last-call campaign draft waits in the email tool for the owner.",
+          "who": "campaign_writer"
+        }
+      ]
     }
   ]
 }

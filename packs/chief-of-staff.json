@@ -17,7 +17,11 @@
       "icon": "clipboard-list",
       "hue": "#F2884B",
       "daily_budget_usd": 3,
-      "number": {"key": "approvals_waiting", "label": "Approvals waiting", "better": "down"},
+      "number": {
+        "key": "approvals_waiting",
+        "label": "Approvals waiting",
+        "better": "down"
+      },
       "manual_only": false
     }
   ],
@@ -103,5 +107,32 @@
       ]
     }
   ],
-  "goals": []
+  "goals": [],
+  "projects": [
+    {
+      "id": "new-product-launch",
+      "title": "New product launch",
+      "done_when": "The new product is live in the store with its page, photos and price checked, and a first announcement is ready for the owner to send.",
+      "budget_usd": 5,
+      "owner": "chief_of_staff",
+      "tasks": [
+        {
+          "title": "Write the launch plan",
+          "done_when": "A one-page plan: the date, what goes live, who does what, and what's still missing."
+        },
+        {
+          "title": "Check the product page is ready",
+          "done_when": "Title, description, photos, price and stock are all filled in, with anything missing listed."
+        },
+        {
+          "title": "Draft the announcement",
+          "done_when": "An announcement draft for the owner to review, in the business's voice."
+        },
+        {
+          "title": "List what to watch in launch week",
+          "done_when": "The numbers to check each day of the first week, and what would mean something is wrong."
+        }
+      ]
+    }
+  ]
 }

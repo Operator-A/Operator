@@ -136,12 +136,71 @@ Each of these tables has `org_id`, row level security and `org_rows`:
 The migration also adds `project_task` as a jobs kind. Slice 2's `20270210090000_project_checkins.sql` adds `project_checkins`
 (with `org_id`, row level security and `org_rows`), the `project_checkin` jobs kind, and makes Ask me the default mode.
 
+Slice 3's `20270211090000_project_chain_tasks.sql` adds `project_tasks.chain_key` and `chain_id` for chain tasks; apply it before
+the slice deploys.
+
 The migration is additive. Until it is applied, the Projects page says projects aren't set up yet, and Today shows no
 Projects row.
 
+## Projects everywhere (slice 3)
+
+### A task that runs a chain
+
+Add a task's Who list ends with **Run a saved chain**: the business's saved chains, on or off. Such a task belongs to the
+owner agent and names the chain by its key (`project_tasks.chain_key`).
+
+- **Start** checks the project as for any task, and that the chain is still in the saved flow (`startRefusal`). The steps'
+  own agents are checked by the chain itself, step by step.
+- The `project_task` job claims the task (`chain_id`, once) and starts the chain's first step as Run chain does (`startStep`,
+  manual). Every step is its own run through `withRun`, with its own agent's tools, Can do levels and budgets. The chain
+  run carries the task (`ChainCtx.task`, `core/job-rules.ts`) from step to step.
+- When the chain ends (`continueChain`), `endChainTask` moves the task once, guarded by its `chain_id` and Doing:
+  - finished on its last step: to Check, with the last step's summary as data and how many steps ran (`chainResult`);
+  - stopped early, a step skipped, a No at Wait for my OK or an OK that ran out of time: back to To do, failed.
+- The cost of every run in that chain run is added to the project when it ends (`addSpend`), so a chain counts toward the
+  budget and the fail streak like one task. A chain's steps aren't capped by what's left of the project budget while it
+  runs; each step's own agent budgets hold.
+- The owner agent's plan never picks a chain: only the owner adds a chain task.
+
+### Templates from packs
+
+A department pack may hold `projects`: at most 4 templates, each with an id, a name, a Done when, a budget, an owner (one of
+the pack's agents) and 1 to 8 tasks with a Done when and an optional `who` (one of the pack's agents). `templateProblems`
+(`core/project-rules.ts`) refuses any other field: a template has no tools, actions, grants, mode or schedule. New project's
+**Start from** lists the built-in packs' templates (`projectTemplates`, `core/packs.ts`), whether or not the pack is
+installed. Picking one fills in the fields and its tasks; each task goes to the agent it names when that agent is under the
+picked owner on the chart now, else to the owner (`placeTasks`). Nothing starts until the owner creates it.
+
+### Drafts from the Ask bar and the MCP
+
+- **Ask your team:** the chief of staff's chat has **Draft a project** (`draftProjectTool`): one call per message, held and
+  checked in code after a finished run (`draftOf`), then kept as the one waiting draft (`policies` key `project_draft`). The
+  note under the reply links to it.
+- **OPERATOR's MCP:** `draft_project` keeps the same draft.
+- A draft names an owner only when that agent may own a project, and a due date or budget only when it would pass at save.
+  It is gone after 14 days, and a newer one replaces it. Projects shows a strip for it; **Open the draft** fills in New
+  project (`?new=draft`), where the owner can change anything, create it, or discard the draft. A draft makes no project and
+  starts nothing.
+
+### Reading from Claude
+
+`list_projects` and `get_project` (OPERATOR's MCP, read only): every project with its light and numbers worked out in code,
+or one with its tasks, a waiting plan and its newest log lines, agents' words labelled as data.
+
+### "On: <project>"
+
+The agent page's header and each org chart card show the active project the agent runs a task for now, else the one it owns
+(`onProjects`).
+
+### Conductor tickets
+
+Chain templates (490) land here as templates in packs and chain tasks; branching and recovery (491) close as folded: the
+owner agent's check-in picks the next task, and a failed task goes back to To do.
+
 ## Screens
 
-- `/projects`: the list with Active and Done chips. `?new=1` opens the New project panel.
+- `/projects`: the list with Active and Done chips, and a strip when a draft waits. `?new=1` opens the New project panel
+  (Start from: blank or a template), `?new=draft` opens it filled in from the draft.
 - `/projects/<id>`: the project's page.
   - The header shows the light and why, the mode switch (Go asks a confirm), the owner, Done when, the due date, and spend with a visx sparkline.
   - The owner agent's plan card, when one waits; otherwise one line on what the mode does now.

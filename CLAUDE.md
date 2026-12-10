@@ -167,7 +167,8 @@ only customer emails any action causes are Shopify's own shipping and refund con
   duty with no actions), except `finish_run`, which only saves a Claude session's result onto the run of an
   agent that runs in Claude that started it, once, labelled as the session's words, with the pull request it names only when
   GitHub shows it comes from that run's own branch, and the left-off note it names only onto that agent's own desk, as data. `draft_brand` only saves a brand book section as a draft,
-  which changes nothing until the owner keeps it in OPERATOR. `draft_chain` only keeps a draft
+  which changes nothing until the owner keeps it in OPERATOR. `draft_project` only keeps the one project draft, which makes no project until
+  the owner creates it in OPERATOR. `draft_chain` only keeps a draft
   of a new or changed chain (a new one off, a changed one on or off as saved), which changes nothing until the owner
   uses it through the Chains tab's own save and its confirm. `update_agent` may also put actions the gateway allows that agent, and
   when it starts (a schedule, by hand, a live event, after another agent), into a draft version. They change nothing
@@ -223,8 +224,11 @@ only customer emails any action causes are Shopify's own shipping and refund con
   4 per check-in, 6 check-ins a day). A check-in holds only its three tools (plan a task, check a task in Go, a note) and its plan
   is checked in code; at Ask me it waits for an approver's Go and closes after a day. A project's owner agent sits in the chief of
   staff's seat or a head's seat; a task goes only to the owner agent or an agent directly under its seat, read from the chart each
-  time it starts. A budget run out or 3 failed runs in a row drops Go to Ask me. Tasks, plans, notes and results are a model's
-  words and data: they never pick a recipient, URL, product or category, never change a cap, and are never an approval; the
+  time it starts. A budget run out or 3 failed runs in a row drops Go to Ask me. A task may run one of the business's saved chains
+  (only the owner adds one): it starts as Run chain does, each step a run of its own agent through `withRun`, and the chain's
+  end moves the task. A project template in a pack holds only words (no tools, actions or grants), and a project draft (from
+  the chief of staff's chat or `draft_project`) makes no project and starts nothing until the owner creates it. Tasks, plans,
+  notes and results are a model's words and data: they never pick a recipient, URL, product or category, never change a cap, and are never an approval; the
   gateway and integrations never read them (lint).
 - Every run goes through `withRun` so it is logged in `agent_runs` and respects
   `agents.enabled` and `agents.daily_budget_usd`.

@@ -11,7 +11,10 @@
 // time, a plan waiting, budget spent), its morning time, its cost cap, the plan check (4 a check-in, chart lines, names
 // or ids, no repeats, the open-task cap), the plan's cap and its day, the prompt's data block and Go-only check, the
 // three tools, and the wiring (migration, TENANT_TABLES, job kind and worker, scheduler, check-in through withRun with
-// only its tools, the Inbox cards and red count, the shared plan card). No database, no network.
+// only its tools, the Inbox cards and red count, the shared plan card). Slice 3: chain tasks (the chain named from the saved
+// flow, owned by the owner agent, Start's check, the chain run carrying the task and its end moving it once), pack templates
+// (only words, the pack's own agents, placed on today's chart), drafts (checked in code, no project until the owner creates
+// it, gone after 14 days), "On: <project>", the chat tool and the MCP tools. No database, no network.
 // Run: npm run check:projects
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -19,8 +22,9 @@ import {
   PROJECT_CAPS, PROJECT_JOB, PROJECT_TRIGGER, boardOf, budgetChange, budgetLeft, checkProject, checkTask, cleanBudget, cleanDate, daysBetween, dueWords, healthOf,
   ownerSeats, projectPrompt, spendSeries, startRefusal, taskCap, taskReach, type ProjectFacts, type StartFacts,
   CHECKIN_JOB, CHECK_TOOL, MODE_START, NOTE_TOOL, PLAN_TOOL, checkPlan, checkedWords, checkinCap, checkinPrompt, checkinRefusal, goDrop, modeChange, morningDue, planCap, planExpired, planTitle,
+  DRAFT_DAYS, DRAFT_TOOL, TEMPLATE_CAPS, chainResult, cleanChainKey, draftOf, draftTaskLines, onProjects, placeTasks, readProjectDraft, readTemplates, templateProblems, type ProjectDraft,
 } from "../core/project-rules";
-import { checkTaskTool, heldCheckin, noteTool, planTaskTool } from "../core/project-tools";
+import { checkTaskTool, draftProjectTool, heldCheckin, noteTool, planTaskTool } from "../core/project-tools";
 import type { Org } from "../core/org-rules";
 import { TENANT_TABLES } from "../core/tenancy";
 import { JOB_KINDS } from "../core/job-rules";
@@ -63,7 +67,7 @@ assert.equal(cleanDate("2026-12-31"), "2026-12-31"); assert.equal(cleanDate("12/
 
 // ---- a task's shape
 const reach = taskReach(org, "nova");
-assert.deepEqual((checkTask({ title: " Write the email ", doneWhen: "", agent: "kit", due: "" }, reach, 0) as { ok: object }).ok, { title: "Write the email", doneWhen: null, agentId: "kit", dueOn: null });
+assert.deepEqual((checkTask({ title: " Write the email ", doneWhen: "", agent: "kit", due: "" }, reach, 0) as { ok: object }).ok, { title: "Write the email", doneWhen: null, agentId: "kit", dueOn: null, chainKey: null });
 assert.match((checkTask({ title: "x", doneWhen: "", agent: "ivy", due: "" }, reach, 0) as { refuse: string }).refuse, /directly under/, "two levels down is refused");
 assert.match((checkTask({ title: "x", doneWhen: "", agent: "wren", due: "" }, reach, 0) as { refuse: string }).refuse, /directly under/, "sideways is refused");
 assert.match((checkTask({ title: "", doneWhen: "", agent: "kit", due: "" }, reach, 0) as { refuse: string }).refuse, /name/);
@@ -275,7 +279,7 @@ assert.match(store, /const checked = checkPlan\(/, "the plan is checked in code 
 assert.match(store, /fresh\.project\.mode === "go" && controlsOn\(\)/, "Go starts a plan only with real runs on");
 assert.match(store, /const r = await startTask\(id, by, origin, who\)/, "each planned task starts through Start's own checks");
 assert.match(store, /const why = goDrop\(next\)/, "spend and failures can drop Go to Ask me");
-const fns2 = [...actions.matchAll(/export async function (\w+)\([^)]*\): Promise<Result> \{\n  const \{ me, no \} = await asRole\("(\w+)"\); if \(no\) return no;/g)].map((m) => [m[1], m[2]]).slice(7);
+const fns2 = [...actions.matchAll(/export async function (\w+)\([^)]*\): Promise<Result> \{\n  const \{ me, no \} = await asRole\("(\w+)"\); if \(no\) return no;/g)].map((m) => [m[1], m[2]]).slice(7, 11);
 assert.deepEqual(fns2, [["changeMode", "owner"], ["goProjectPlan", "approver"], ["skipProjectPlan", "approver"], ["reopenProjectTask", "approver"]], "the owner switches the mode; an approver decides plans and reopens");
 assert.match(actions, /goProjectPlan[\s\S]*?if \(!controlsOn\(\)\)/, "Go on a plan needs real runs on");
 assert.match(actions, /modeChange\(got\.project\.mode, to, got\.project\.state, controlsOn\(\)\)/, "switching to Go needs real runs on");
@@ -284,5 +288,103 @@ assert.match(read("dashboard/components/askCard.tsx"), /<PlanCard look="chat"/, 
 assert.match(read("dashboard/components/projects.tsx"), /<PlanCard look="wide"/, "so does the project's plan");
 assert.match(read("dashboard/inbox.ts"), /source: "project"/, "plans and checks are Inbox cards");
 assert.match(read("dashboard/data.ts"), /project_checkins[\s\S]*?project_tasks[\s\S]*?plansWaiting: \(pl\.error/, "and count in the red number");
+
+// ---- slice 3: a task that runs a saved chain
+const chains = ["weekly-promo", "restock"];
+const ct3 = checkTask({ title: "Run the promo", doneWhen: "", agent: "kit", due: "", chain: "weekly-promo" }, reach, 0, chains);
+assert.deepEqual((ct3 as { ok: { chainKey: string; agentId: string } }).ok.chainKey, "weekly-promo");
+assert.equal((ct3 as { ok: { agentId: string } }).ok.agentId, "nova", "a chain task belongs to the owner agent, whoever was picked");
+assert.match((checkTask({ title: "x", doneWhen: "", agent: "nova", due: "", chain: "nope" }, reach, 0, chains) as { refuse: string }).refuse, /isn’t saved/, "only a saved chain");
+assert.match((checkTask({ title: "x", doneWhen: "", agent: "nova", due: "", chain: "../x" }, reach, 0, chains) as { refuse: string }).refuse, /isn’t saved/);
+assert.equal(cleanChainKey("restock", chains), "restock"); assert.equal(cleanChainKey("Restock", chains), null);
+const chainStart: StartFacts = { ...sf, task: { state: "todo", agent_id: "nova", chain_key: "restock" }, agent: null, chainSaved: true };
+assert.equal(startRefusal(chainStart), null, "a chain task doesn't need its owner on duty: each step checks its own agent");
+assert.match(startRefusal({ ...chainStart, chainSaved: false })!, /saved crew flow/, "a chain that was deleted doesn't start");
+assert.match(startRefusal({ ...chainStart, project: { ...sf.project, spent_usd: 5 } })!, /budget is spent/, "nor without budget");
+assert.match(chainResult({ chain: "Restock", ok: true, steps: 3, last: "Ordered nothing" }), /^The Restock chain finished \(3 steps ran\)\. Last step: Ordered nothing/);
+assert.match(chainResult({ chain: "Restock", ok: false, steps: 1, last: null, why: "an approver said no" }), /didn’t finish: an approver said no/);
+assert.ok(chainResult({ chain: "x", ok: true, steps: 1, last: "y".repeat(5000) }).length <= PROJECT_CAPS.resultChars);
+const jr = read("core/job-rules.ts");
+assert.match(jr, /\.\.\.\(ctx\.task \? \{ task: ctx\.task \} : \{\}\)/, "a chain step's job carries the task");
+assert.match(jr, /if \(task !== undefined && !isUuid\(task\)\) return null;/, "and only a task id");
+const chainTs = read("core/chain.ts");
+assert.match(chainTs, /if \(ctx\.task\) await chainTaskEnded\(ctx, c, runId, ended\.status === "ok" && !c\.steps\[ctx\.step \+ 1\], next\.why\)/, "the chain's end moves its task: finished only on its last step");
+assert.match(chainTs, /const nctx: ChainCtx = .*\.\.\.\(ctx\.task \? \{ task: ctx\.task \} : \{\}\) \};/, "each next step carries the task");
+assert.match(chainTs, /if \(ctx\.task && !res\.runId && !res\.waits\) await chainTaskEnded/, "a skipped step ends the task; Wait for my OK holds it");
+const okTs = read("core/chain-ok.ts");
+assert.match(okTs, /if \(d === "reject" \|\| stale\) await heldTaskEnds/, "a No at Wait for my OK sends the task back");
+assert.match(okTs, /for \(const r of data \?\? \[\]\) await heldTaskEnds/, "so does an OK nobody answered");
+assert.match(store, /update\(\{ chain_id: chainId \}\)\.eq\("id", task\.id\)\.eq\("state", "doing"\)\.is\("chain_id", null\)/, "a chain task's chain starts once");
+assert.match(store, /startStep\(origin \|\| env\.dashboardUrl \|\| "", chain, \{ chainId, key: chain\.key, step: 0, manual: true, task: task\.id \}\)/, "it starts as Run chain does, from the saved flow");
+assert.match(store, /export async function endChainTask[\s\S]*?task\.state !== "doing" \|\| task\.chain_id !== p\.chainId\) return;/, "only that chain run moves the task, once");
+assert.match(store, /export async function endChainTask[\s\S]*?\.eq\("chain_id", p\.chainId\)[\s\S]*?addSpend\(task\.project_id, cost/, "every step's cost counts toward the project");
+const mig3 = "supabase/migrations/20270211090000_project_chain_tasks.sql";
+assert.ok(existsSync(mig3), "the slice 3 migration");
+const sql3 = read(mig3);
+assert.match(sql3, /add column if not exists chain_key text check \(chain_key is null or chain_key ~ '\^\[a-z0-9_-\]\{1,40\}\$'\)/);
+assert.match(sql3, /add column if not exists chain_id uuid/);
+assert.ok(!/drop |delete from|truncate/i.test(sql3), "additive only");
+
+// ---- slice 3: templates from packs
+const packAgents = ["head", "writer"];
+const tpl = { id: "launch", title: "Launch", done_when: "Live", budget_usd: 5, owner: "head", tasks: [{ title: "Plan", done_when: "A plan" }, { title: "Draft", who: "writer" }] };
+assert.deepEqual(templateProblems(undefined, packAgents), [], "templates are optional");
+assert.deepEqual(templateProblems([tpl], packAgents), []);
+assert.ok(templateProblems([{ ...tpl, mode: "go" }], packAgents).some((x) => /mode isn’t a template field/.test(x)), "a template can't set a mode");
+assert.ok(templateProblems([{ ...tpl, tasks: [{ title: "x", tools: ["gmail_send"] }] }], packAgents).some((x) => /tools isn’t a task field/.test(x)), "nor give a task tools");
+assert.ok(templateProblems([{ ...tpl, tasks: [{ title: "x", who: "stranger" }] }], packAgents).some((x) => /who: one of the pack’s agents/.test(x)), "a task names only the pack's agents");
+assert.ok(templateProblems([{ ...tpl, budget_usd: 500 }], packAgents).some((x) => /budget_usd/.test(x)), "the budget stays in range");
+assert.ok(templateProblems([{ ...tpl, tasks: Array.from({ length: 9 }, () => ({ title: "x" })) }], packAgents).length, `at most ${TEMPLATE_CAPS.tasks} tasks`);
+assert.ok(templateProblems([tpl, tpl], packAgents).some((x) => /used twice/.test(x)));
+const read3 = readTemplates([{ id: "pk", name: "Pack", agents: [{ id: "head" }, { id: "writer" }], projects: [tpl] }, { id: "bad", name: "Bad", agents: [], projects: [{ ...tpl, owner: "head" }] }]);
+assert.deepEqual(read3.map((t) => t.id), ["pk/launch"], "a pack whose templates have a problem adds none");
+assert.deepEqual(placeTasks(read3[0].tasks, ["nova", "writer"], "nova").map((t) => t.agent), ["nova", "writer"], "a named agent in reach takes its task");
+assert.deepEqual(placeTasks(read3[0].tasks, ["nova"], "nova").map((t) => t.agent), ["nova", "nova"], "else the owner does");
+const builtIn = readTemplates(JSON.parse(read("packs/chief-of-staff.json")) ? [JSON.parse(read("packs/chief-of-staff.json")), JSON.parse(read("packs/email-marketing.json"))] : []);
+assert.deepEqual(builtIn.map((t) => t.title), ["New product launch", "Holiday drop"], "the two starting templates");
+assert.match(read("core/pack-rules.ts"), /out\.push\(\.\.\.templateProblems\(p\.projects, agents\)\)/, "packProblems checks templates");
+
+// ---- slice 3: drafts
+const owners3 = [{ id: "nova", name: "Nova" }, { id: "avery", name: "Avery" }], agents3 = [...owners3, { id: "kit", name: "Kit" }];
+const dr = draftOf({ title: " Holiday drop ", doneWhen: "Emails drafted", owner: "nova", due: "2026-12-20", budget: "$8", tasks: "Pick the offer | Offer picked\nDraft the email | A draft | Kit\nNo one | | Stranger" }, owners3, agents3, "2026-12-10", "Avery", "2026-12-10T10:00:00Z");
+assert.ok("draft" in dr);
+const d3 = (dr as { draft: ProjectDraft }).draft;
+assert.deepEqual([d3.title, d3.owner, d3.dueOn, d3.budgetUsd], ["Holiday drop", "nova", "2026-12-20", 8]);
+assert.deepEqual(d3.tasks.map((t) => [t.title, t.who]), [["Pick the offer", null], ["Draft the email", "kit"], ["No one", null]], "a name not on the crew is left for the owner");
+const d4 = (draftOf({ title: "x", doneWhen: "y", owner: "Kit", due: "2020-01-01", budget: "500" }, owners3, agents3, "2026-12-10", "a", "2026-12-10T10:00:00Z") as { draft: ProjectDraft }).draft;
+assert.deepEqual([d4.owner, d4.dueOn, d4.budgetUsd], [null, null, null], "an owner who can't own one, a past date and an out-of-range budget are left for the owner to pick");
+assert.match((draftOf({ title: "", doneWhen: "y" }, owners3, agents3, "2026-12-10", "a", "x") as { refuse: string }).refuse, /name/);
+assert.match((draftOf({ title: "x", doneWhen: "" }, owners3, agents3, "2026-12-10", "a", "x") as { refuse: string }).refuse, /Done when/);
+assert.equal(draftTaskLines(Array.from({ length: 12 }, (_, i) => `t${i}`).join("\n"), agents3).length, TEMPLATE_CAPS.tasks);
+assert.deepEqual(readProjectDraft(d3, Date.parse("2026-12-11T00:00:00Z")), d3, "a kept draft reads back");
+assert.equal(readProjectDraft(d3, Date.parse("2026-12-10T10:00:00Z") + (DRAFT_DAYS + 1) * 864e5), null, `gone after ${DRAFT_DAYS} days`);
+assert.equal(readProjectDraft({ title: "x" }, Date.now()), null);
+assert.match(store, /export async function saveDraft[\s\S]*?policies"\)\.upsert\(\{ key: PROJECT_DRAFT_KEY/, "the draft is one policies row");
+assert.match(store, /if \(input\.fromDraft\) await discardDraft\(\);/, "creating from the draft clears it");
+assert.match(store, /placeTasks\(start, reach, c\.owner\)\.map\(\(t, i\) => checkTask\(/, "a template's or draft's tasks are checked like Add task");
+const chatTs = read("core/avery-chat.ts");
+assert.match(chatTs, /draftProjectTool\(async \(row\) => \{\n    const d = draftOf\(/, "the chat's draft is checked in code after the run");
+assert.ok(!/createProject/.test(chatTs), "the chat never creates a project");
+const dt = draftProjectTool(async () => "ok");
+assert.equal(dt.id, DRAFT_TOOL); assert.equal(dt.kind, "report");
+assert.ok("problem" in dt.collect!({ title: "a", done_when: "b" }, [{}]), "one draft a message");
+const mcp = read("core/operator-mcp.ts");
+assert.match(mcp, /case "draft_project": return draftProjectMcp\(caller, origin, args\);/);
+assert.ok(!/createProject|startTask|decidePlan|setMode/.test(mcp), "the MCP never creates, starts, decides or switches a project");
+assert.match(mcp, /async function draftProjectMcp[\s\S]*?draftProjectOf\([\s\S]*?saveProjectDraft\(d\.draft\)[\s\S]*?audit\(caller\.member, "draft_project"/, "draft_project checks, keeps and audits");
+const fns3 = [...actions.matchAll(/export async function (\w+)\([^)]*\): Promise<Result> \{\n  const \{ me, no \} = await asRole\("(\w+)"\); if \(no\) return no;/g)].map((m) => [m[1], m[2]]).slice(11);
+assert.deepEqual(fns3, [["discardProjectDraft", "owner"]], "only the owner discards a draft");
+assert.match(actions, /export async function newTask[\s\S]*?asRole\("owner"\)[\s\S]*?chain: str\(input\?\.chain\)/, "only the owner adds a chain task");
+
+// ---- slice 3: "On: <project>"
+const on = onProjects(
+  [{ id: "p1", title: "Old", state: "active", owner_agent: "nova", created_at: "2026-12-01" }, { id: "p2", title: "New", state: "active", owner_agent: "nova", created_at: "2026-12-05" }, { id: "p3", title: "Done", state: "done", owner_agent: "wren", created_at: "2026-12-06" }],
+  [{ project_id: "p1", agent_id: "kit", state: "doing" }, { project_id: "p3", agent_id: "ivy", state: "doing" }],
+);
+assert.deepEqual(on, { kit: { id: "p1", title: "Old" }, nova: { id: "p2", title: "New" } }, "running a task first, else the newest it owns; finished projects don't count");
+assert.match(read("dashboard/components/orgBoard.tsx"), /<OnProject id=\{a\.id\} c=\{c\} \/>/, "the org chart card shows it");
+assert.match(read("dashboard/components/agentPage.tsx"), /d\.onProject && <Link href=\{`\/projects\/\$\{d\.onProject\.id\}`\}/, "so does the agent page");
+assert.match(read("docs/projects.md"), /## Projects everywhere \(slice 3\)/);
+assert.match(read("CLAUDE.md"), /A task may run one of the business's saved chains/);
 
 console.log("check:projects ok");

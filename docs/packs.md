@@ -27,7 +27,9 @@ A file is at most 200 KB. `packProblems` (`core/pack-rules.ts`) checks the head 
 
 **Department packs** then hold `departments`, `agents`, `specs`, `playbooks`, `seats`, `chains` and `goals`,
 the same lists department templates had, and a department may lay out its Overview (below). `crewProblems`
-(`core/install-rules.ts`) checks the contents.
+(`core/install-rules.ts`) checks the contents. A department pack may also hold `projects`: project templates for New project
+(a name, Done when, budget, owner and up to 8 tasks; no tools, actions or grants; `templateProblems`, docs/projects.md
+slice 3). Installing a pack makes no project.
 
 **Agent packs** hold one agent for one seat: `seat` (title, line and words that match an open seat's title),
 `agent` (name, role, model, icon, colour, daily budget, and optionally its scoreboard `number`), `spec`, `playbook`, `starts` (null for by hand, or
