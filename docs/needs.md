@@ -15,6 +15,8 @@ it, run again").
   The rule comes first in the run's notes and says that writing about a missing tool reaches no one. A run that calls a
   tool it doesn't hold, when that tool is on its menu, has it named for it (`core/runner.ts`, through need_tool's own
   check, why "Tried to use it in this run."): runs were seen saying "I asked for the tool" in prose instead.
+  The task note itself says so too (`projectPrompt`), and a finished run that wrote a menu tool's exact id in its result
+  without calling need_tool has those ids named for it (`needsFromText`, menu only, matched whole, at most 3).
 - **Where the task goes.** A finished run that named a need goes back to **To do** with a **Needs a tool** chip, not to
   Check. It isn't a failed run: the 3-fails drop from Go doesn't count it. Its cost still counts on the project.
 - **The strip** on the card, one row per need (`dashboard/projects.ts` `needViews`, `needState`), worked out on the page

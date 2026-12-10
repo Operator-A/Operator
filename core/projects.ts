@@ -30,7 +30,7 @@ import { askTools } from "@/core/built";
 import { DESK_TOOL_IDS } from "@/core/desk-rules";
 import { LESSON_RULE } from "@/core/learning-rules";
 import { needTool, type HeldNeeds } from "@/core/need-tool";
-import { ASK_NEED, NONE, needMenu, needRule, readNeeds, type Need } from "@/core/need-rules";
+import { ASK_NEED, NONE, needMenu, needRule, needsFromText, readNeeds, type Need } from "@/core/need-rules";
 import { orgOn } from "@/core/org-switch";
 import { controlsOn } from "@/core/controls";
 import { checkTaskTool, heldCheckin, noteTool, planTaskTool } from "@/core/project-tools";
@@ -399,6 +399,11 @@ export async function runProjectTask(taskId: string, origin = ""): Promise<{ fai
     const cost = res.costUsd ?? 0;
     const text = String(result ?? res.summary);
     const name = names[task.agent_id] ?? task.agent_id;
+    // it wrote a menu tool's id in its result instead of calling need_tool: the same request, from code's own match
+    if (ok && !held.needs.length) {
+      held.needs = needsFromText(text, menu.ids);
+      if (held.needs.length && res.runId) await db().from("agent_runs").update({ needs: held.needs }).eq("id", res.runId);
+    }
     // it finished but named a tool it needs: back to To do with them, for the owner's Give it and Run again. Not a
     // failed run (the fail streak stays), and not Check, since the work isn't done
     if (ok && held.needs.length) {

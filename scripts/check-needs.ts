@@ -9,7 +9,7 @@
 // Run: npm run check:needs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ASK_NEED, NEED_CAPS, NEED_TOOL, NONE, canRunAgain, checkNeed, cleanWhy, needMenu, needRule, needState, readNeeds, safeBack, type MenuTool } from "../core/need-rules";
+import { ASK_NEED, NEED_CAPS, NEED_TOOL, NONE, canRunAgain, checkNeed, cleanWhy, needsFromText, needMenu, needRule, needState, readNeeds, safeBack, type MenuTool } from "../core/need-rules";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const cat: MenuTool[] = [
@@ -121,5 +121,16 @@ for (const bad of ["https://evil.example", "//evil.example", "/projects/../setti
   assert.match(r, /spec\.tools\.includes\(NEED_TOOL\)/, "only when need_tool is offered to this run");
   assert.match(read("core/projects.ts"), /const memoryBlock = \[needRule\(menu\.text\),/, "the need rule comes first in a project run");
   assert.match(needRule("x"), /reaches no one/, "the rule says prose about a missing tool reaches no one");
+}
+{
+  // a menu id written in the result counts, matched whole, menu only, at most 3
+  const menu = new Set(["klaviyo_campaign_draft", "ga_report", "shopify_tags", "web_page", NONE, ASK_NEED]);
+  assert.deepEqual(needsFromText("I asked for klaviyo_campaign_draft. Once it's given, rerun me.", menu).map((n) => n.tool), ["klaviyo_campaign_draft"]);
+  assert.deepEqual(needsFromText("no klaviyo_campaign_drafts here, nor xklaviyo_campaign_draft", menu), [], "matched whole");
+  assert.deepEqual(needsFromText("none of this; ask_owner", menu), [], "none and ask never count");
+  assert.equal(needsFromText("ga_report shopify_tags web_page klaviyo_campaign_draft ga_report", menu).length, NEED_CAPS.perRun);
+  assert.deepEqual(needsFromText("Klaviyo campaign draft tool", menu), [], "only exact ids");
+  assert.match(read("core/projects.ts"), /if \(ok && !held\.needs\.length\) \{\s*held\.needs = needsFromText\(text, menu\.ids\);/, "used only when need_tool wasn't called");
+  assert.match(read("core/project-rules.ts"), /call need_tool for it before finish/, "the task note itself says to call it");
 }
 console.log("check:needs ok");

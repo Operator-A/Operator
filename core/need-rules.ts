@@ -49,6 +49,22 @@ export function checkNeed(input: Record<string, unknown>, menu: ReadonlySet<stri
   return { row: { tool, why } };
 }
 
+/**
+ * A run that wrote a menu tool's exact id in its result but never called need_tool (seen 2026-12-10: "I asked for
+ * klaviyo_campaign_draft"): those ids, in the order written, at most NEED_CAPS.perRun. Only ids on the menu count, matched
+ * whole; `none` and the Ask the owner id never do. Still only a request, shown to the owner.
+ */
+export function needsFromText(text: string, menu: ReadonlySet<string>): Need[] {
+  const out: Need[] = [];
+  for (const m of String(text ?? "").toLowerCase().matchAll(/[a-z][a-z0-9_]{2,59}/g)) {
+    const id = m[0];
+    if (id === NONE || id === ASK_NEED || !id.includes("_") || !menu.has(id) || out.some((n) => n.tool === id)) continue;
+    out.push({ tool: id, why: "Named in its result as a tool it doesn't have." });
+    if (out.length >= NEED_CAPS.perRun) break;
+  }
+  return out;
+}
+
 /** The why line: a model's words, one line, cut to NEED_CAPS.whyChars. */
 export const cleanWhy = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, NEED_CAPS.whyChars);
 
