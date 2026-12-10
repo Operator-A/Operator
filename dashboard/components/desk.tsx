@@ -68,10 +68,12 @@ function pastWhen(at: string, tz: string, now: number): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: tz }).format(t);
 }
 
-export function Desk({ agentId, desk, name, deptName, rated, tz, now, act, busy, run }: {
+export function Desk({ agentId, desk, name, deptName, rated, tz, now, act, busy, run, toSkill = null }: {
   agentId: string; desk: DeskView; name: string; deptName: string | null; rated: Record<string, Rated>; tz: string; now: number; act: DeskActions; busy: boolean;
   /** Runs an action through the page's one transition and toast. */
   run: (fn: () => Promise<Result>, key?: string) => void;
+  /** Skills slice 2: a waiting lesson's "Add to a skill" (the agent's own skills; owner only). */
+  toSkill?: { skills: { id: string; title: string }[]; add: (lessonId: string, skillId: string) => Promise<Result> } | null;
 }) {
   const [editing, setEditing] = useState(false);
   const [left, setLeft] = useState(desk.leftOff?.text ?? "");
@@ -132,7 +134,7 @@ export function Desk({ agentId, desk, name, deptName, rated, tz, now, act, busy,
 
       <div className="dk-grid" data-part={part}>
         <div className="dk-col">
-        <Lessons lessons={desk.lessons} since={act.since} name={name} deptName={deptName} tz={tz} owner={act.owner} keep={act.keep} discard={act.discard} forget={act.keep ? act.forget : null} busy={busy} run={run} />
+        <Lessons lessons={desk.lessons} since={act.since} name={name} deptName={deptName} tz={tz} owner={act.owner} keep={act.keep} discard={act.discard} forget={act.keep ? act.forget : null} busy={busy} run={run} toSkill={toSkill} />
         <section className="dk-card dk-notes" aria-labelledby="dk-nb">
           <span className="dk-h"><h2 id="dk-nb">Notebook</h2><span className="dk-sub">{desk.agentCount} of {desk.cap} lines</span></span>
           {desk.lines.length === 0 && <span className="dk-line"><span className="dk-sub">Empty so far. {name} adds facts worth keeping as it works.</span></span>}

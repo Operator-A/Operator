@@ -9,7 +9,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Toast } from "./client";
 import { SKILL_CAPS, type SkillFilter } from "@/core/skill-rules";
-import type { AgentSkillsView, LibraryView, SkillView, ToolChoice } from "@/dashboard/skills";
+import type { AgentSkillsView, LibraryView, SkillView, SuggestionCard, ToolChoice } from "@/dashboard/skills";
 
 type Result = { ok: boolean; text: string; href?: string };
 type Words = { title: string; when: string; steps: string; uses: string[] };
@@ -34,9 +34,25 @@ function useTaps() {
   return { busy, go, toastEl: <Toast t={toast} onDone={() => setToast(null)} /> };
 }
 
+// ---- Suggestions (slice 2): a new skill or a change, waiting for the owner's Keep
+
+function Suggestion({ s, busy, keep, discard, run }: { s: SuggestionCard; busy: boolean; keep: ((id: string) => Promise<Result>) | null; discard: ((id: string) => Promise<Result>) | null; run: (fn: () => Promise<Result>) => void }) {
+  return (
+    <div className="sk-sug">
+      <span className="sk-sug-top"><span className={`sk-sug-chip ${s.kind}`}>{s.kind === "new" ? "New skill" : s.keep.replace(/^Keep as /, "Change to ")}</span><span>{s.meta}</span>{s.outside && <span className="sk-sug-out">From outside</span>}</span>
+      <b className="sk-sug-t">{s.title}</b>
+      {s.kind === "new" ? <span className="sk-sug-p">{s.preview}</span> : (
+        <span className="sk-diff">{s.diff.map((l, i) => <span key={i} className={l.kind}>{l.text}</span>)}</span>
+      )}
+      {keep && discard && <span className="sk-sug-act"><button type="button" className="sk-btn" disabled={busy} onClick={() => run(() => discard(s.id))}>Discard</button><button type="button" className="sk-btn dark" disabled={busy} onClick={() => run(() => keep(s.id))}>{s.keep}</button></span>}
+    </div>
+  );
+}
+
 // ---- The Skills page
 
-export function SkillsLibrary({ v, filter: f0, owner }: { v: LibraryView; filter: SkillFilter; owner: boolean }) {
+export function SkillsLibrary({ v, filter: f0, owner, act }: { v: LibraryView; filter: SkillFilter; owner: boolean; act: { keep: (id: string) => Promise<Result>; discard: (id: string) => Promise<Result> } | null }) {
+  const { busy, go, toastEl } = useTaps();
   const [q, setQ] = useState("");
   const [f, setF] = useState<SkillFilter>(f0);
   const pick = (x: SkillFilter) => {
@@ -56,6 +72,12 @@ export function SkillsLibrary({ v, filter: f0, owner }: { v: LibraryView; filter
 
       {v.missing ? <section className="sk-card sk-empty">Skills aren’t set up yet: the database needs its skills tables. Nothing else changes until then.</section> : (
         <>
+          {v.waiting.length > 0 && (
+            <section className="sk-card sk-sugs" aria-label="Suggested by your team">
+              <span className="sk-ch"><b>Suggested by your team</b><span>Nothing loads until you keep it · drops off after 14 days</span></span>
+              <div className="sk-sug-grid">{v.waiting.map((s) => <Suggestion key={s.id} s={s} busy={busy} keep={owner ? act?.keep ?? null : null} discard={owner ? act?.discard ?? null : null} run={(fn) => go(fn)} />)}</div>
+            </section>
+          )}
           <div className="sk-bar">
             <label className="sk-search"><span className="sk-sr">Search skills</span><input type="search" placeholder="Search skills" value={q} onChange={(e) => setQ(e.target.value)} /></label>
             <div className="sk-filters" role="group" aria-label="Show">
@@ -90,6 +112,7 @@ export function SkillsLibrary({ v, filter: f0, owner }: { v: LibraryView; filter
           )}
         </>
       )}
+      {toastEl}
     </div>
   );
 }
@@ -233,7 +256,7 @@ export function SkillPage({ v, owner, act }: { v: SkillView; owner: boolean; act
 
 // ---- An agent's Skills tab (between Desk and Scoreboard)
 
-export function AgentSkills({ v, name, owner, on, busy, run }: { v: AgentSkillsView | null; name: string; owner: boolean; on: ((skillId: string, on: boolean) => Promise<Result>) | null; busy: boolean; run: (fn: () => Promise<Result>) => void }) {
+export function AgentSkills({ v, name, owner, on, keep, discard, busy, run }: { v: AgentSkillsView | null; name: string; owner: boolean; on: ((skillId: string, on: boolean) => Promise<Result>) | null; keep: ((id: string) => Promise<Result>) | null; discard: ((id: string) => Promise<Result>) | null; busy: boolean; run: (fn: () => Promise<Result>) => void }) {
   const [q, setQ] = useState("");
   if (!v || v.missing) return <div role="tabpanel" id="panel-skills" aria-labelledby="tab-skills"><section className="sk-card sk-empty">Skills aren’t set up yet: the database needs its skills tables.</section></div>;
   const lib = v.lib.filter((l) => match(q, l.title, l.meta));
@@ -241,6 +264,7 @@ export function AgentSkills({ v, name, owner, on, busy, run }: { v: AgentSkillsV
   return (
     <div className="sk-tab" role="tabpanel" id="panel-skills" aria-labelledby="tab-skills">
       <div className="sk-col">
+        {v.waiting.map((s) => <section key={s.id} className="sk-card sk-sug-one" aria-label={`Suggested by ${name}`}><Suggestion s={s} busy={busy} keep={owner ? keep : null} discard={owner ? discard : null} run={run} /></section>)}
         <section className="sk-card" aria-label={`${name}’s skills`}>
           <span className="sk-ch"><b>{name}’s skills</b><span>{v.onCount} of {v.cap} on · {name} opens one when the task fits</span></span>
           {v.mine.length === 0 && <span className="sk-mut">None yet. {owner ? "Add one from your library." : "The owner adds them."}</span>}

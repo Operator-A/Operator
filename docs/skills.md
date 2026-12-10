@@ -43,17 +43,37 @@ runs load none.
   open only those. The tool is in the desk group: it comes with the run, never through Can do, and is left out of playbooks.
 - Uses and "How it's going" are counted in code from the runs' own steps (`run_steps` rows for `skill_read`, last 30 days) and
   the owner's run ratings (Good or Not this; a share shows once 3 runs that used it were rated).
-- Agents that run in Claude don't get skills yet (slice 2 adds them to the fire note).
+- An agent that runs in Claude can't call `skill_read`, so its fire note carries its switched-on skills whole
+  (`fireSkillsBlock`: title, when and steps, fenced, at most `SKILL_CAPS.fireChars`, 12,000 characters); the session's
+  record (`claude_session.skills`) keeps their short ids.
+
+## Suggestions (slice 2)
+
+- A built agent's work run that finished ok may suggest one skill in `finish` (`skill`): a new one (`title`, `when`, `steps`) or
+  better steps for one it opened this run (`id`, `steps`, `why`; the run's own `skill_read` steps say which, across every hop of
+  a long run). An agent that runs in Claude may do the same in `finish_run`, a change only to a skill its fire note carried. A
+  member's Claude may suggest one with `draft_skill` (any skill in the library).
+- `cleanSuggestion` checks it: a new skill like the owner's but with no Uses (those are the owner's to name); a change keeps the
+  skill's title, when and Uses and needs a one-line why; an address, phone number or link is refused whole.
+- It is saved in `skill_suggestions` (migration `20270215090000_skill_suggestions.sql`) as a model's words, marked From outside
+  when the run read outside text (a routine's always is), within `SKILL_CAPS`: 2 waiting per agent, 10 per business; after
+  14 days it drops off (marked expired when next read). Saving one changes no skill and switches nothing on.
+- The owner sees it on the Skills page (**Suggested by your team**) and on the agent's Skills tab, a change with the lines that
+  differ from the live steps (`diffLines`, worked out in code). **Keep** makes a new skill through the owner's own path,
+  switched on for the agent that suggested it (room allowing), or a new version of the steps (refused if the skill changed
+  since); **Discard** changes nothing. Both owner only, logged as `skill_keep` and `skill_discard`.
+- A waiting lesson's Keep picker on the Desk has **Add to a skill** (owner only): the lesson becomes the last step of one of the
+  agent's skills, as a new version, and the lesson itself is discarded so it doesn't also load as a note.
+- `list_waiting` lists skill suggestions under `skills`, read only.
 
 ## OPERATOR MCP
 
-`get_agent`'s `desk` says how many skills are on for the agent (`skills_on`). Slice 2 adds `list_skills`, `get_skill` and
-`draft_skill`.
+`get_agent`'s `desk` says how many skills are on for the agent (`skills_on`). `list_skills` lists the library and waiting
+suggestions; `get_skill` gives one skill's steps, versions and how it's going; `draft_skill` (owner only) saves a suggestion
+that waits for the owner's Keep. `finish_run` takes one `skill`.
 
 ## Later slices
 
-2. Suggestions (an agent suggests one new skill or change per finished run, waiting for the owner's Keep), How it's going on
-   the agent tab, a lesson kept into a skill, routines' fire note and `finish_run`, MCP tools.
 3. Built-in skills, community skills from the packs repo, export, Import a SKILL.md (words only), packs carry skills.
 
 Tests: `npm run check:skills`.

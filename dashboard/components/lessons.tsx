@@ -15,11 +15,15 @@ const day = (at: string, tz: string) => { try { return new Intl.DateTimeFormat("
 const MARKS = { ok: "✓", no: "✕", num: "●" } as const;
 
 /** The Keep picker: inline under the lesson on a wide screen, a sheet from the bottom on a phone. */
-export function KeepPicker({ agentName, deptName, owner, busy, onKeep, onClose }: {
+export function KeepPicker({ agentName, deptName, owner, busy, onKeep, onClose, skills, onSkill }: {
   agentName: string; deptName: string | null; owner: boolean; busy: boolean; onKeep: (w: KeepWhere) => void; onClose: () => void;
+  /** Skills slice 2: "Add to a skill" makes the lesson the last step of one of the agent's skills (owner only). */
+  skills?: { id: string; title: string }[]; onSkill?: (skillId: string) => void;
 }) {
-  const [pick, setPick] = useState<KeepWhere>("agent");
+  const [pick, setPick] = useState<KeepWhere | "skill">("agent");
+  const [skill, setSkill] = useState(skills?.[0]?.id ?? "");
   const choices = keepChoices(agentName, deptName);
+  const canSkill = !!skills?.length && !!onSkill;
   return (
     <>
       <div className="ls-scrim" onClick={onClose} aria-hidden="true" />
@@ -34,10 +38,20 @@ export function KeepPicker({ agentName, deptName, owner, busy, onKeep, onClose }
               </button>
             );
           })}
+          {canSkill && (
+            <button type="button" role="radio" aria-checked={pick === "skill"} className={pick === "skill" ? "on" : ""} disabled={!owner} onClick={() => setPick("skill")}>
+              <b>Add to a skill</b><span>{owner ? `A new last step in one of ${agentName}’s skills, as a new version · owner` : "A new last step in a skill · only the owner"}</span>
+            </button>
+          )}
         </div>
+        {pick === "skill" && canSkill && (
+          <label className="ls-skill"><span>Skill</span>
+            <select value={skill} onChange={(e) => setSkill(e.target.value)}>{skills!.map((k) => <option key={k.id} value={k.id}>{k.title}</option>)}</select>
+          </label>
+        )}
         <span className="ls-row">
           <button type="button" className="ls-btn" onClick={onClose}>Cancel</button>
-          <button type="button" className="ls-btn dark" disabled={busy || (choices.find((c) => c.where === pick)?.owner && !owner)} onClick={() => onKeep(pick)}>{busy ? "Keeping…" : "Keep"}</button>
+          <button type="button" className="ls-btn dark" disabled={busy || (pick === "skill" ? !owner || !skill : choices.find((c) => c.where === pick)?.owner && !owner)} onClick={() => (pick === "skill" ? onSkill?.(skill) : onKeep(pick))}>{busy ? "Keeping…" : pick === "skill" ? "Add to skill" : "Keep"}</button>
         </span>
       </div>
     </>
@@ -45,8 +59,10 @@ export function KeepPicker({ agentName, deptName, owner, busy, onKeep, onClose }
 }
 
 /** One waiting lesson, as on the Desk mockup. */
-function Waiting({ l, name, deptName, tz, owner, keep, discard, busy, run }: {
-  l: LessonView; name: string; deptName: string | null; tz: string; owner: boolean; busy: boolean;
+type ToSkill = { skills: { id: string; title: string }[]; add: (lessonId: string, skillId: string) => Promise<Result> } | null;
+
+function Waiting({ l, name, deptName, tz, owner, keep, discard, busy, run, toSkill }: {
+  l: LessonView; name: string; deptName: string | null; tz: string; owner: boolean; busy: boolean; toSkill: ToSkill;
   keep: ((id: string, where: KeepWhere) => Promise<Result>) | null; discard: ((id: string) => Promise<Result>) | null;
   run: (fn: () => Promise<Result>, key?: string) => void;
 }) {
@@ -71,13 +87,14 @@ function Waiting({ l, name, deptName, tz, owner, keep, discard, busy, run }: {
       )}
       {picking && keep && (
         <KeepPicker agentName={name} deptName={deptName} owner={owner} busy={busy} onClose={() => setPicking(false)}
-          onKeep={(w) => run(async () => { const r = await keep(l.id, w); if (r.ok) setPicking(false); return r; }, `ls-${l.id}`)} />
+          onKeep={(w) => run(async () => { const r = await keep(l.id, w); if (r.ok) setPicking(false); return r; }, `ls-${l.id}`)}
+          skills={toSkill?.skills} onSkill={toSkill ? (sid) => run(async () => { const r = await toSkill.add(l.id, sid); if (r.ok) setPicking(false); return r; }, `ls-${l.id}`) : undefined} />
       )}
     </div>
   );
 }
 
-export function Lessons({ lessons, since: readSince, name, deptName, tz, owner, keep, discard, forget, busy, run }: {
+export function Lessons({ lessons, since: readSince, name, deptName, tz, owner, keep, discard, forget, busy, run, toSkill = null }: {
   lessons: { waiting: LessonView[]; kept: (LessonView & { effect?: EffectView | null })[] } | null; since: () => Promise<DeskSince>; name: string; deptName: string | null; tz: string;
   /** The member is the owner: the department, everyone and Handbook choices are theirs. */
   owner: boolean;
@@ -85,6 +102,8 @@ export function Lessons({ lessons, since: readSince, name, deptName, tz, owner, 
   /** Forget on a kept lesson (an approver, as on any memory line). */
   forget: ((id: string) => Promise<Result>) | null;
   busy: boolean; run: (fn: () => Promise<Result>, key?: string) => void;
+  /** Skills slice 2: the agent's skills a waiting lesson can be added to (owner only). */
+  toSkill?: ToSkill;
 }) {
   // read once when the Desk opens, never on the page load (docs/speed.md rule 16)
   const [since, setSince] = useState<Evidence[] | null>(null);
@@ -97,7 +116,7 @@ export function Lessons({ lessons, since: readSince, name, deptName, tz, owner, 
       <section className="dk-card ls" aria-labelledby="ls-h" id="lessons">
         <span className="dk-h"><h2 id="ls-h">Lessons</h2><span className="dk-sub">{lessons ? `${waitWords} · ${kept.length} kept` : "Not set up yet"}</span></span>
         {lessons && !waiting.length && !kept.length && <span className="dk-sub">None yet. After a run, {name} may suggest one lesson from what happened to its work; it waits here for your Keep.</span>}
-        {waiting.map((l) => <Waiting key={l.id} l={l} name={name} deptName={deptName} tz={tz} owner={owner} keep={keep} discard={discard} busy={busy} run={run} />)}
+        {waiting.map((l) => <Waiting key={l.id} l={l} name={name} deptName={deptName} tz={tz} owner={owner} keep={keep} discard={discard} busy={busy} run={run} toSkill={toSkill} />)}
         {kept.map((k) => { const effect = effects[k.id] ?? k.effect; return (
           <div key={k.id} className="ls-kept">
             <span className="ls-kt">{k.text}</span>

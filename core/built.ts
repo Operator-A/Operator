@@ -157,6 +157,7 @@ export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?:
     ...(res.finished && res.notes ? { remember: res.notes } : {}),
     ...(res.finished && res.leftOff !== undefined ? { leftOff: res.leftOff } : {}),
     ...(res.finished && res.lesson !== undefined ? { lesson: res.lesson } : {}),
+    ...(res.finished && res.skill !== undefined ? { skill: res.skill } : {}),
     outside: res.outside,
   };
 }

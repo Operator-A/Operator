@@ -107,7 +107,7 @@ assert.match(runner, /opts\.desk \? FINISH_DESK : FINISH/, "only a desk run is o
 assert.match(runner, /opts\.desk \? \[\{ type: "text" as const, text: DESK_RULES \}\]/, "a desk run is told the desk rules");
 assert.match(runner, /if \(!t\.trusted\) outside = true;/, "an untrusted tool marks the run as reading outside");
 assert.match(runner, /outside = !!opts\.handoff/, "a handoff marks the run as reading outside");
-assert.match(runner, /opts\.desk && finished \? \{ leftOff, notes: deskNotes, lesson: deskLesson \}/, "only a finished run leaves notes");
+assert.match(runner, /opts\.desk && finished \? \{ leftOff, notes: deskNotes, lesson: deskLesson, skill: deskSkill \}/, "only a finished run leaves notes");
 const built = read("core/built.ts");
 assert.match(built, /const desk = !!opts\.memory/, "built agents with memory loaded get a desk");
 const runsTs = read("core/runs.ts");
@@ -225,7 +225,7 @@ import("../core/desk-rules").then(async (r) => {
   assert.doesNotMatch(mem, /howto|Howto/, "memory neither loads nor saves how-tos");
   assert.doesNotMatch(read("core/runs.ts"), /howto/i, "withRun saves no how-to");
   const runnerSrc = read("core/runner.ts");
-  assert.doesNotMatch(runnerSrc, /howto/i, "finish takes no how-to"); assert.match(runnerSrc, /\{ leftOff, notes: deskNotes, lesson: deskLesson \}/, "only from a finished run");
+  assert.doesNotMatch(runnerSrc, /howto/i, "finish takes no how-to"); assert.match(runnerSrc, /\{ leftOff, notes: deskNotes, lesson: deskLesson, skill: deskSkill \}/, "only from a finished run");
   assert.doesNotMatch(actions, /DeskHowto/, "the how-to actions are gone"); assert.doesNotMatch(routePage, /howto/i);
   const deskUi = read("dashboard/components/desk.tsx");
   assert.doesNotMatch(deskUi, /How-tos/, "the Desk tab has no How-tos card or chip");

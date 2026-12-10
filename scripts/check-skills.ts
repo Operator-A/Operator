@@ -1,4 +1,4 @@
-// Skills library (docs/skills.md, skills library slice 1): the rules (caps, cleaning, change notes, counting uses and the
+// Skills library (docs/skills.md, skills library slices 1 and 2): the rules (caps, cleaning, change notes, counting uses and the
 // Good share, the run's list and its tool) and the wiring (tables, owner-only actions, runs, lint, the agent page tab).
 // Pure: reads source, no database, no network.
 // Run: npm run check:skills
@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import {
   SKILL_CAPS, SKILL_TOOL, agentRoom, changeNote, cleanSkill, countUses, goodShare, libraryRoom, missingUses, onForWords, readFilter, sameWords, shortId,
   skillListBlock, stepLines, stepSkill, tidySteps, usesWords,
+  cleanSuggestion, suggestionRoom, suggestionGone, diffLines, changedLines, stepsWithLine, fireSkillsBlock,
 } from "../core/skill-rules";
 import { skillReadTool } from "../core/skill-tool";
 
@@ -125,5 +126,63 @@ assert.match(page, /act=\{owner \?/, "only the owner gets the skill page's taps"
 assert.match(read("app/(room)/layout.tsx"), /href: "\/skills"[^\n]*label: "Skills"/, "Skills in the sidebar");
 assert.ok(read("app/(room)/layout.tsx").indexOf('label: "Handbook"') < read("app/(room)/layout.tsx").indexOf('label: "Skills"'), "after Handbook");
 assert.match(read("CLAUDE.md"), /- Skills \(`docs\/skills\.md`\)/, "the hard rule is written down");
+
+// ---- slice 2: suggestions (one per finished run, waiting for the owner's Keep)
+assert.equal(SKILL_CAPS.waitingPerAgent, 2); assert.equal(SKILL_CAPS.waitingPerBusiness, 10); assert.equal(SKILL_CAPS.suggestDays, 14); assert.equal(SKILL_CAPS.fireChars, 12000);
+const liveW = { a1b2c3d4: { title: "Write a subject line", when: "Every campaign draft.", steps: "1. Lead with the offer.\n2. Up to 9 words.", uses: ["klaviyo_lists"] } };
+const opened = new Set(["a1b2c3d4"]);
+// a new skill: cleaned like the owner's, but never with Uses (those are the owner's to name)
+const sn = cleanSuggestion({ title: "Answer a where-is-my-order email", when: "When a customer asks about an order.", steps: "1. Look up the order.", uses: ["klaviyo_lists"] }, opened, liveW);
+assert.ok("ok" in sn && sn.ok.kind === "new" && sn.ok.words.uses.length === 0, "a new suggestion carries no tools");
+assert.match((cleanSuggestion({ title: "Call them", when: "Always", steps: "Ring 555-123-4567 first." }, opened, liveW) as { problem: string }).problem, /phone number|link/, "refused with a phone number");
+assert.match((cleanSuggestion({ title: "See", when: "Always", steps: "Read https://example.com" }, opened, liveW) as { problem: string }).problem, /link/, "refused with a link");
+// a change: only to a skill the run opened, only the steps, with a why; the title, when and Uses stay
+const sc = cleanSuggestion({ id: "A1B2C3D4", steps: "1. Lead with the product.\n2. Up to 6 words.", why: "Two drafts were turned down for leading with the discount." }, opened, liveW);
+assert.ok("ok" in sc && sc.ok.kind === "change" && sc.ok.words.title === "Write a subject line" && sc.ok.words.uses[0] === "klaviyo_lists");
+assert.match((cleanSuggestion({ id: "a1b2c3d4", steps: "1. x", why: "y" }, new Set(), liveW) as { problem: string }).problem, /this run opened/, "a change needs a skill the run opened");
+assert.match((cleanSuggestion({ id: "a1b2c3d4", steps: "1. x" }, opened, liveW) as { problem: string }).problem, /why/i);
+assert.match((cleanSuggestion({ id: "a1b2c3d4", steps: liveW.a1b2c3d4.steps, why: "same" }, opened, liveW) as { problem: string }).problem, /same/);
+assert.match((cleanSuggestion(null, opened, liveW) as { problem: string }).problem, /No skill/);
+// caps: 2 waiting per agent, 10 per business; 14 days
+assert.ok("ok" in suggestionRoom(1, 9)); assert.ok("problem" in suggestionRoom(2, 0)); assert.ok("problem" in suggestionRoom(0, 10));
+const day = 864e5, now = Date.parse("2026-12-20T00:00:00Z");
+assert.equal(suggestionGone(new Date(now - 13 * day).toISOString(), now), false); assert.equal(suggestionGone(new Date(now - 15 * day).toISOString(), now), true);
+// the card's diff, worked out in code
+const d = diffLines("1. A\n2. B\n3. C", "1. A\n2. B2\n3. C");
+assert.deepEqual(changedLines(d), [{ kind: "del", text: "2. B" }, { kind: "add", text: "2. B2" }]);
+assert.deepEqual(diffLines("", "x"), [{ kind: "add", text: "x" }]);
+// a kept lesson as the last step: numbered when the steps are, refused past the cap
+assert.equal(stepsWithLine("1. A\n2. B", " Keep it short. "), "1. A\n2. B\n3. Keep it short.");
+assert.equal(stepsWithLine("Do A.", "Then B."), "Do A.\nThen B.");
+assert.equal(stepsWithLine("x".repeat(3995), "too long"), null);
+// an agent that runs in Claude: its skills whole, fenced, within 12,000 characters
+const fb = fireSkillsBlock([{ short: "a1b2c3d4", title: "T", when: "W", steps: "1. <b>x</b>" }]);
+assert.match(fb, /<skill id="a1b2c3d4" title="T" when="W">\n1\. bx\/b\n<\/skill>/, "steps can't open or close a tag");
+assert.match(fb, /never override the rules/); assert.equal(fireSkillsBlock([]), "");
+assert.ok(fireSkillsBlock(Array.from({ length: 12 }, (_, i) => ({ short: `0000000${i}`.slice(-8), title: "T", when: "W", steps: "s".repeat(3900) }))).length <= SKILL_CAPS.fireChars);
+
+// ---- slice 2 wiring
+const migS2 = read("supabase/migrations/20270215090000_skill_suggestions.sql");
+assert.match(migS2, /create table skill_suggestions[\s\S]*org_id uuid not null/); assert.match(migS2, /enable row level security/); assert.match(migS2, /create policy org_rows on skill_suggestions/);
+assert.match(read("core/tenancy.ts"), /"skill_suggestions"/);
+const runner2 = read("core/runner.ts");
+assert.match(runner2, /skill: \{ type: "object"[^\n]*description: SKILL_FIELD_WORDS \}/, "finish offers one skill on the desk's finish only");
+const runs2 = read("core/runs.ts");
+assert.match(runs2, /if \(res\.skill !== undefined\) memoryNote \+= await suggestSkill\(agentId, run\.id, res\.skill, res\.outside \?\? true\)/, "withRun saves it, marked from outside unless the run read nothing outside");
+assert.match(runs2, /if \(memory && res\.status === "ok"/, "only from a run that finished ok");
+const sk2 = read("core/skills.ts");
+assert.match(sk2, /opened: await openedIn\(runId\)/, "a run's change only to a skill it opened (its own skill_read steps)");
+assert.match(sk2, /suggestionRoom\(/); assert.match(sk2, /suggestionGone\(/);
+assert.match(sk2, /export async function keepSuggestion[\s\S]*?createSkill\([^)]*"agent"/, "Keep makes the skill through the owner's own path");
+assert.doesNotMatch(sk2.split("export async function saveSkillSuggestion")[1].split("export async function")[0], /skill_versions|agent_skills|setAgentSkill/, "saving a suggestion changes no skill and switches nothing on");
+const acts2 = read("dashboard/skillActions.ts");
+for (const f of ["keepSkillSuggestion", "discardSkillSuggestion", "lessonToSkill"]) assert.match(acts2, new RegExp(`export async function ${f}\\([^)]*\\)[^{]*\\{\\n  const \\{ me, no \\} = await asRole\\("owner"\\)`), `${f} is the owner's`);
+const ca2 = read("core/claude-agents.ts");
+assert.match(ca2, /skills: fireSkillsBlock\(skills\) \|\| null/, "the fire note carries its skills");
+assert.match(ca2, /opened: new Set\(s\?\.skills \?\? \[\]\)/, "finish_run changes only a skill its note carried");
+assert.match(ca2, /if \(status !== "ok"\) skillNote/, "only from a session that finished ok");
+const mcp2 = read("core/operator-mcp.ts");
+assert.match(mcp2, /async function draftSkill[\s\S]*?saveSkillSuggestion\(raw, \{ agentId: null[\s\S]*?Nothing changes until the owner keeps it/, "draft_skill only waits for Keep");
+assert.match(mcp2, /readWaiting\(\)\.catch\(\(\) => \[\]\)/, "list_waiting counts skill suggestions");
 
 console.log("check:skills passed");

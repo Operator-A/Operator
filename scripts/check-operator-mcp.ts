@@ -20,7 +20,7 @@ const ORG = "0e1a7c4e-0002-4000-8000-000000000002", GRANT = "0e1a7c4e-00aa-4000-
 
 const run = async () => {
   // ---- the tool list: reads for every member, draft writes for owners only
-  const READS = ["get_company", "list_agents", "get_agent", "list_runs", "list_waiting", "list_tools", "list_brains", "get_run", "list_chains", "list_packs", "get_chain_run", "list_projects", "get_project", "get_handbook", "get_brand", "get_report"], DRAFTS = ["create_agent", "update_agent", "draft_chain", "draft_project", "draft_handbook", "draft_brand", "propose"], FINISHES = ["finish_run"], TRIES = ["try_agent"];
+  const READS = ["get_company", "list_agents", "get_agent", "list_runs", "list_waiting", "list_tools", "list_brains", "get_run", "list_chains", "list_packs", "get_chain_run", "list_projects", "get_project", "get_handbook", "get_brand", "list_skills", "get_skill", "get_report"], DRAFTS = ["create_agent", "update_agent", "draft_chain", "draft_project", "draft_handbook", "draft_brand", "draft_skill", "propose"], FINISHES = ["finish_run"], TRIES = ["try_agent"];
   assert.deepEqual(OP_TOOLS.map((t) => t.name), [...READS, ...DRAFTS, ...FINISHES, ...TRIES]);
   // overview slice 3: the written reports, read only, for every member
   assert.ok(TOOL_BY_NAME.get_report.kind === "read" && TOOL_BY_NAME.get_report.min === "viewer");
@@ -37,7 +37,7 @@ const run = async () => {
   assert.equal(numbersProp.type, "string");
   assert.equal(numbersProp.maxLength, 600);
   assert.match(numbersProp.description, /up to 12 numbers/);
-  assert.match(mcpSrc, /finishRun\(f\.runId, f\.status, f\.result, f\.numbers, pr, f\.leftOff, f\.lesson\)/, "finish_run saves the numbers it read");
+  assert.match(mcpSrc, /finishRun\(f\.runId, f\.status, f\.result, f\.numbers, pr, f\.leftOff, f\.lesson, f\.skill\)/, "finish_run saves the numbers it read");
   assert.deepEqual(TOOL_BY_NAME.create_agent.inputSchema.properties.runs_on, { type: "string", enum: ["operator", "claude"], description: (TOOL_BY_NAME.create_agent.inputSchema.properties.runs_on as { description: string }).description });
   assert.ok(OP_TOOLS.filter((t) => TRIES.includes(t.name)).every((t) => t.kind === "try" && t.min === "owner"), "a try is for owners only");
   assert.deepEqual(TOOL_BY_NAME.try_agent.inputSchema.required, ["agent", "based_on_version"], "a try names the version it was read at");

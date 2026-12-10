@@ -209,7 +209,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     recent: recent.map((q) => ({ id: q.id, question: q.question, state: q.state, answer: q.choice != null ? q.options[q.choice] ?? null : null })),
   } : null)).catch(() => null);
   // its Skills tab (skills library slice 1): its skills and the rest of the library, read beside everything else
-  const skillsP = agentSkillsView(id, roster.grants[id] ?? [], Object.fromEntries(Object.values(roster.byId).map((m) => [m.id, m.name])), roster.now).catch(() => null);
+  const skillsP = agentSkillsView(id, roster.grants[id] ?? [], Object.fromEntries(Object.values(roster.byId).map((m) => [m.id, m.name])), roster.now, tz).catch(() => null);
   const onP = agentsOnProjects().catch(() => ({} as Record<string, { id: string; title: string }>));
   const levelsP = db().from("trust_levels").select("agent_id, tool, level, changed_at, changed_by, reason, offer_level, offer_at, declined_at").eq("agent_id", id);
   // where each write it holds stands on the trust ladder, read by core/trust.ts itself once its live tools are known

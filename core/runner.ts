@@ -45,6 +45,7 @@ import { propose, type Proposal } from "@/core/gateway";
 import { RENAMED_TOOLS, type AgentSpec } from "@/core/agent-spec";
 import { DESK_RULES, MAX_LEFT_OFF, MAX_NOTE, NOTEBOOK_LINES } from "@/core/desk-rules";
 import { LESSON_CAPS, LESSON_FIELD_WORDS } from "@/core/learning-rules";
+import { SKILL_FIELD_WORDS } from "@/core/skill-rules";
 import { WRAP_NOTE, hopCheck, wrapWords, type Limits } from "@/core/long-run-rules";
 
 export const SAFETY = `Rules you always follow. They are set in code and come before anything else:
@@ -97,6 +98,8 @@ const FINISH_DESK = {
       left_off: { type: "string", description: `Where you left off and what to do first next run, in a few plain sentences, at most ${MAX_LEFT_OFF.toLocaleString("en-US")} characters.` },
       notes: { type: "array", maxItems: NOTEBOOK_LINES, items: { type: "string" }, description: `Your whole notebook: short facts worth keeping, at most ${MAX_NOTE} characters each. Replaces the notebook you have; leave it out to keep it.` },
       // a lesson (docs/learning.md, slice 2): withRun checks it against the evidence this run was handed
+      // a skill (docs/skills.md, slice 2): withRun checks it and saves it waiting for the owner's Keep
+      skill: { type: "object", properties: { id: { type: "string", description: "Only for a change: the id of a skill you opened this run." }, title: { type: "string" }, when: { type: "string" }, steps: { type: "string" }, why: { type: "string", description: "Only for a change: why it is better, one line." } }, description: SKILL_FIELD_WORDS },
       lesson: { type: "object", properties: { text: { type: "string", description: `The lesson, at most ${LESSON_CAPS.text} characters.` }, because: { type: "array", maxItems: LESSON_CAPS.because, items: { type: "string" }, description: "The ids of the Since your last run items it rests on, like e2." } }, required: ["text", "because"], description: LESSON_FIELD_WORDS },
     },
   },
@@ -334,7 +337,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   // the desk (docs/desk.md): what the model wrote at finish, and whether this run read anything from outside
   // (a handoff, web pages, a tool marked untrusted), so its notes are labelled "From outside"
   // an answer counts as outside too: the question and options it carries may have come from a run that read outside text
-  let leftOff: string | undefined, deskNotes: string[] | undefined, deskLesson: unknown, outside = !!opts.handoff;
+  let leftOff: string | undefined, deskNotes: string[] | undefined, deskLesson: unknown, deskSkill: unknown, outside = !!opts.handoff;
   let result: string | null = null, stopped: string | null = null, wrapUp = false, nudged = false, readNudged = false;
   // every logged run saves its steps as they happen, in order, so a try and a department's chat can show
   // them live (docs/department-pages.md, slice 3); whatever is left is saved at the end
@@ -575,12 +578,13 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
         continue;
       }
       if (fin) {
-        const fi = fin.input as { result?: unknown; numbers?: unknown; left_off?: unknown; notes?: unknown;  lesson?: unknown };
+        const fi = fin.input as { result?: unknown; numbers?: unknown; left_off?: unknown; notes?: unknown; lesson?: unknown; skill?: unknown };
         result = String(fi.result ?? "").slice(0, 3000); cited = fi.numbers ?? null;
         if (opts.desk) {
           if (typeof fi.left_off === "string") leftOff = fi.left_off;
           if (Array.isArray(fi.notes)) deskNotes = fi.notes.filter((n): n is string => typeof n === "string");
           if (fi.lesson != null) deskLesson = fi.lesson;
+          if (fi.skill != null) deskSkill = fi.skill;
         }
         break;
       }
@@ -659,7 +663,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     metrics: { ...numbers, ...(opts.long ? { long: 1, hops: opts.long.hops } : {}), finished: finished ? 1 : 0, tool_calls: used, playbook: mode === "playbook" ? 1 : 0, fell_back: mode === "fallback" ? 1 : 0, actions_staged: actions.length, actions_queued: count("queued"), reports_sent: reports.filter((r) => r.ok).length },
     steps, finished, result: finished ? result : null, output: traced.numbers, mode, fellBack, actions, reports,
     // the desk is saved only from a run that finished (withRun, core/memory.ts)
-    ...(opts.desk && finished ? { leftOff, notes: deskNotes, lesson: deskLesson } : {}),
+    ...(opts.desk && finished ? { leftOff, notes: deskNotes, lesson: deskLesson, skill: deskSkill } : {}),
     outside,
   };
 }
