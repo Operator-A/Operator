@@ -1,5 +1,6 @@
 "use client";
-// Projects (docs/projects.md, slices 1 and 2): the parts that need the browser. The New project panel (the owner agent's
+// Projects (docs/projects.md, slices 1 to 3): the parts that need the browser. The New project panel (start from a pack's
+// template or a waiting draft; the owner agent's
 // line of who it hands tasks to follows the pick, and where it starts: Ask me or Watch), Add a task, Send back with a
 // note, the budget and Pause/Finish menu, the mode switch with Go's confirm, and the phone's column chips over the board. Each tap is one server action; the page is redrawn by revalidatePath, never
 // by a refresh from here. Following a new project to its page is a router.push of the address the action returns.
@@ -8,26 +9,53 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Modal, Toast, type Confirm } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
-import type { OwnerChoice, Who } from "@/dashboard/projects";
-import { changeBudget, changeMode, moveProject, newProject, newTask, sendBackProjectTask } from "@/dashboard/projectActions";
+import type { OwnerChoice, Starter, Who } from "@/dashboard/projects";
+import { changeBudget, changeMode, discardProjectDraft, moveProject, newProject, newTask, sendBackProjectTask } from "@/dashboard/projectActions";
 import { MODES, MODE_WORDS, MODE_START, type Mode } from "@/core/project-rules";
 
 type Res = { ok: boolean; text: string; href?: string };
 
-export function NewProjectPanel({ owners, goals, budget, closeHref }: { owners: OwnerChoice[]; goals: { id: string; label: string }[]; budget: number; closeHref: string }) {
+/**
+ * New project (slice 3 adds "Start from"): blank, one of the packs' templates, or the waiting draft from Ask your team or
+ * your AI. Picking one fills in the fields and its tasks, which land in To do on save; each task goes to the agent it
+ * names when that agent is under the picked owner on the chart, else to the owner. Nothing starts until you create it.
+ */
+export function NewProjectPanel({ owners, goals, budget, closeHref, templates, draft, names }: { owners: OwnerChoice[]; goals: { id: string; label: string }[]; budget: number; closeHref: string; templates: Starter[]; draft: (Starter & { from: string }) | null; names: Record<string, string> }) {
   const router = useRouter();
-  const [owner, setOwner] = useState(owners[0]?.id ?? "");
+  const starters = draft ? [draft, ...templates] : templates;
+  const pick0 = draft ?? null;
+  const [pick, setPick] = useState(pick0?.id ?? "");
+  const [title, setTitle] = useState(pick0?.title ?? "");
+  const [doneWhen, setDoneWhen] = useState(pick0?.doneWhen ?? "");
+  const [owner, setOwner] = useState(pick0?.owner ?? owners[0]?.id ?? "");
+  const [due, setDue] = useState(pick0?.due ?? "");
+  const [money, setMoney] = useState(`$${(pick0?.budget ?? budget).toFixed(2)}`);
+  const [tasks, setTasks] = useState<Starter["tasks"]>(pick0?.tasks ?? []);
   const [mode, setMode] = useState<Mode>(MODE_START);
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [busy, start] = useTransition();
-  const reach = owners.find((o) => o.id === owner)?.reach ?? "";
+  const choice = owners.find((o) => o.id === owner);
+  const reach = choice?.reach ?? "";
+  const whoName = (who: string | null) => names[who && choice?.reachIds.includes(who) ? who : owner] ?? "the owner";
+  const choose = (id: string) => {
+    setPick(id);
+    const t = starters.find((x) => x.id === id);
+    setTitle(t?.title ?? ""); setDoneWhen(t?.doneWhen ?? ""); setDue(t?.due ?? ""); setTasks(t?.tasks ?? []);
+    setMoney(`$${(t?.budget ?? budget).toFixed(2)}`);
+    if (t?.owner) setOwner(t.owner);
+  };
+  const discard = () => start(async () => {
+    let r: Res;
+    try { r = await discardProjectDraft(); } catch (err) { r = { ok: false, text: err instanceof Error ? err.message : "Something went wrong." }; }
+    if (r.ok) router.push(closeHref); else setToast(r);
+  });
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const s = (k: string) => String(fd.get(k) ?? "");
     start(async () => {
       let r: Res;
-      try { r = await newProject({ title: s("title"), doneWhen: s("doneWhen"), owner: s("owner"), due: s("due"), budget: s("budget"), goal: s("goal"), mode }); }
+      try { r = await newProject({ title, doneWhen, owner, due, budget: money, goal: s("goal"), mode, tasks, fromDraft: !!draft && pick === draft.id, template: pick && pick !== draft?.id ? pick : "" }); }
       catch (err) { r = { ok: false, text: err instanceof Error ? err.message : "Something went wrong." }; }
       if (r.ok && r.href?.startsWith("/") && !r.href.startsWith("//")) router.push(r.href);
       else setToast(r);
@@ -37,8 +65,16 @@ export function NewProjectPanel({ owners, goals, budget, closeHref }: { owners: 
     <section className="pj-panel" aria-label="New project">
       <form onSubmit={submit}>
         <div className="pj-panel-h"><h2>New project</h2><Link href={closeHref} className="pj-x" aria-label="Close">×</Link></div>
-        <label>Name<input name="title" required maxLength={60} placeholder="Holiday gift box launch" /></label>
-        <label>Done when<textarea name="doneWhen" required rows={2} maxLength={280} placeholder="The finish line, in a sentence" /></label>
+        {starters.length > 0 && (
+          <label>Start from<select value={pick} onChange={(e) => choose(e.target.value)}>
+            <option value="">Blank</option>
+            {draft && <option value={draft.id}>Draft from {draft.from}</option>}
+            {templates.length > 0 && <optgroup label="Templates from packs">{templates.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</optgroup>}
+          </select></label>
+        )}
+        {draft && pick === draft.id && <span className="pj-hint">A draft from {draft.from}. Change anything, then create it; nothing starts until you do. <button type="button" className="pj-link" onClick={discard} disabled={busy}>Discard the draft</button></span>}
+        <label>Name<input name="title" required maxLength={60} placeholder="Holiday gift box launch" value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+        <label>Done when<textarea name="doneWhen" required rows={2} maxLength={280} placeholder="The finish line, in a sentence" value={doneWhen} onChange={(e) => setDoneWhen(e.target.value)} /></label>
         {owners.length ? (
           <>
             <label>Owner agent<select name="owner" value={owner} onChange={(e) => setOwner(e.target.value)}>{owners.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></label>
@@ -46,10 +82,21 @@ export function NewProjectPanel({ owners, goals, budget, closeHref }: { owners: 
           </>
         ) : <span className="pj-hint">Seat an agent as chief of staff or a department head on the org chart first: one of them owns the project.</span>}
         <div className="pj-two-f">
-          <label>Due<input name="due" type="date" /></label>
-          <label>Budget<input name="budget" inputMode="decimal" defaultValue={`$${budget.toFixed(2)}`} /></label>
+          <label>Due<input name="due" type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
+          <label>Budget<input name="budget" inputMode="decimal" value={money} onChange={(e) => setMoney(e.target.value)} /></label>
         </div>
         {goals.length > 0 && <label>Goal (optional)<select name="goal" defaultValue=""><option value="">None</option>{goals.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}</select></label>}
+        {tasks.length > 0 && (
+          <>
+            <span className="pj-flabel">Tasks for To do</span>
+            <ul className="pj-starts">
+              {tasks.map((t, i) => (
+                <li key={`${i}-${t.title}`}><span><b>{t.title}</b><em>{whoName(t.who)}{t.doneWhen ? ` · Done when: ${t.doneWhen}` : ""}</em></span>
+                  <button type="button" className="pj-x" aria-label={`Leave out ${t.title}`} onClick={() => setTasks((xs) => xs.filter((_, j) => j !== i))}>×</button></li>
+              ))}
+            </ul>
+          </>
+        )}
         <span className="pj-flabel">Starts at</span>
         <div className="pj-seg wide" role="radiogroup" aria-label="Starts at">
           {MODES.map((m) => <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? "on" : m === "go" ? "off" : undefined} disabled={m === "go"} onClick={() => setMode(m)}>{MODE_WORDS[m]}</button>)}
@@ -63,8 +110,10 @@ export function NewProjectPanel({ owners, goals, budget, closeHref }: { owners: 
   );
 }
 
-export function AddTask({ projectId, reach }: { projectId: string; reach: Who[] }) {
+export function AddTask({ projectId, reach, chains }: { projectId: string; reach: Who[]; chains: { key: string; name: string }[] }) {
   const [open, setOpen] = useState(false);
+  // "who" is an agent's id, or "chain:<key>" for a task that runs a saved chain (slice 3)
+  const [who, setWho] = useState(reach[0]?.id ?? "");
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [busy, start] = useTransition();
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -73,7 +122,8 @@ export function AddTask({ projectId, reach }: { projectId: string; reach: Who[] 
     const s = (k: string) => String(fd.get(k) ?? "");
     start(async () => {
       let r: Res;
-      try { r = await newTask(projectId, { title: s("title"), doneWhen: s("doneWhen"), agent: s("agent"), due: s("due") }); }
+      const chain = who.startsWith("chain:") ? who.slice(6) : "";
+      try { r = await newTask(projectId, { title: s("title"), doneWhen: s("doneWhen"), agent: chain ? reach[0]?.id ?? "" : who, due: s("due"), chain }); }
       catch (err) { r = { ok: false, text: err instanceof Error ? err.message : "Something went wrong." }; }
       setToast(r);
       if (r.ok) { form.reset(); setOpen(false); }
@@ -89,9 +139,13 @@ export function AddTask({ projectId, reach }: { projectId: string; reach: Who[] 
             <label>Task<input name="title" required maxLength={80} placeholder="Write the gift guide email" autoFocus /></label>
             <label>Done when<input name="doneWhen" maxLength={280} placeholder="A draft in Klaviyo with one subject line" /></label>
             <div className="pj-two-f">
-              <label>Who<select name="agent" defaultValue={reach[0]?.id}>{reach.map((w, i) => <option key={w.id} value={w.id}>{w.name}{i === 0 ? " (owner)" : ""}</option>)}</select></label>
+              <label>Who<select name="agent" value={who} onChange={(e) => setWho(e.target.value)}>
+                {reach.map((w, i) => <option key={w.id} value={w.id}>{w.name}{i === 0 ? " (owner)" : ""}</option>)}
+                {chains.length > 0 && <optgroup label="Run a saved chain">{chains.map((c) => <option key={c.key} value={`chain:${c.key}`}>{c.name}</option>)}</optgroup>}
+              </select></label>
               <label>Due<input name="due" type="date" /></label>
             </div>
+            {who.startsWith("chain:") && <span className="pj-hint">Start runs the chain from its first step, each step with its own agent. It moves to Check when the chain finishes, and its steps’ cost counts toward this project.</span>}
             <span className="pj-two"><button type="button" className="pj-btn" onClick={() => setOpen(false)} disabled={busy}>Cancel</button><button type="submit" className="pj-btn dark" disabled={busy}>{busy ? "Adding…" : "Add to To do"}</button></span>
           </form>
         </div>

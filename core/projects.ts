@@ -28,13 +28,18 @@ import { TOOLS } from "@/core/tools/catalog";
 import { orgOn } from "@/core/org-switch";
 import { controlsOn } from "@/core/controls";
 import { checkTaskTool, heldCheckin, noteTool, planTaskTool } from "@/core/project-tools";
+import { loadCrew } from "@/agents/registry";
+import { loadFlow } from "@/core/flow";
+import { startStep } from "@/core/chain";
 import {
   AGENT_CHECK, CHECKIN_JOB, MODE_START, MODE_WORDS, PROJECTS_MISSING, PROJECT_CAPS, PROJECT_JOB, PROJECT_TRIGGER, budgetLeft, checkPlan, checkProject, checkTask,
-  checkinCap, checkinPrompt, checkinRefusal, dueWords, goDrop, isLiveProject, isOpenTask, morningDue, ownerSeats, planCap, planExpired, projectPrompt,
-  startRefusal, taskCap, taskReach, type CheckinReason, type Mode, type PlannedTask, type ProjectInput, type TaskInput,
+  checkinCap, checkinPrompt, checkinRefusal, chainResult, dueWords, goDrop, isLiveProject, isOpenTask, morningDue, onProjects, ownerSeats, placeTasks, planCap, planExpired, projectPrompt,
+  PROJECT_DRAFT_KEY, readProjectDraft, startRefusal, taskCap, taskReach, TEMPLATE_CAPS, type CheckinReason, type Mode, type PlannedTask, type ProjectDraft, type ProjectInput,
+  type TaskInput, type TemplateTask,
 } from "@/core/project-rules";
 
-const missing = (m: string) => (/projects|project_tasks|project_log|project_checkins|schema cache|jobs_kind_check/.test(m) ? PROJECTS_MISSING : m);
+const missing = (m: string) => (/chain_key|chain_id/.test(m) ? CHAIN_TASKS_MISSING : /projects|project_tasks|project_log|project_checkins|schema cache|jobs_kind_check/.test(m) ? PROJECTS_MISSING : m);
+const CHAIN_TASKS_MISSING = "Chain tasks aren’t set up yet: apply the migration 20270211090000_project_chain_tasks.sql.";
 const num = (v: unknown) => Number(v ?? 0) || 0;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -46,11 +51,13 @@ export interface TaskRow {
   id: string; project_id: string; title: string; done_when: string | null; agent_id: string; state: string; due_on: string | null; added_by: string; by_agent: boolean;
   run_id: string | null; result: string | null; outside: boolean; cost_usd: number; failed: boolean; note: string | null; checked_by: string | null; position: number;
   created_at: string; started_at: string | null; ended_at: string | null; done_at: string | null;
+  /** Slice 3: the saved chain it runs instead of one agent's run, and the chain run it started. */
+  chain_key: string | null; chain_id: string | null;
 }
 export interface LogRow { id: string; at: string; who: string; kind: "owner" | "agent" | "code"; what: string; run_id: string | null; cost_usd: number | null }
 
 const P_COLS = "id, title, done_when, owner_agent, department_id, due_on, budget_usd, mode, state, goal_id, spent_usd, fail_streak, created_by, created_at, updated_at, finished_at";
-const T_COLS = "id, project_id, title, done_when, agent_id, state, due_on, added_by, by_agent, run_id, result, outside, cost_usd, failed, note, checked_by, position, created_at, started_at, ended_at, done_at";
+const T_COLS = "id, project_id, title, done_when, agent_id, state, due_on, added_by, by_agent, run_id, result, outside, cost_usd, failed, note, checked_by, position, created_at, started_at, ended_at, done_at, chain_key, chain_id";
 const asP = (r: Record<string, unknown>) => ({ ...r, budget_usd: num(r.budget_usd), spent_usd: num(r.spent_usd), fail_streak: num(r.fail_streak) }) as ProjectRow;
 const asT = (r: Record<string, unknown>) => ({ ...r, cost_usd: num(r.cost_usd) }) as TaskRow;
 const asL = (r: Record<string, unknown>) => ({ ...r, cost_usd: r.cost_usd == null ? null : num(r.cost_usd) }) as LogRow;
@@ -88,8 +95,12 @@ const person = (email: string) => email.split("@")[0].slice(0, 60) || "Someone";
 
 // ---- An owner's taps
 
-/** Saves a new project at Ask me (or Watch, when the owner picks it; never Go). Owner only (dashboard/projectActions.ts). */
-export async function createProject(input: ProjectInput & { mode?: unknown }, by: string): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
+/**
+ * Saves a new project at Ask me (or Watch, when the owner picks it; never Go). Owner only (dashboard/projectActions.ts).
+ * `tasks` (slice 3: from a pack's template or a draft) land in To do, each checked like Add task; one that goes to an
+ * agent no longer in reach goes to the owner agent. `fromDraft` clears the waiting draft once it's saved.
+ */
+export async function createProject(input: ProjectInput & { mode?: unknown; tasks?: readonly TemplateTask[]; fromDraft?: boolean }, by: string): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
   const org = await loadOrg();
   const owners = ownerSeats(org);
   const tz = await orgTz();
@@ -107,6 +118,16 @@ export async function createProject(input: ProjectInput & { mode?: unknown }, by
   if (error || !data) return { ok: false, text: missing(error?.message ?? "The project wasn’t saved.") };
   const names = await agentNames([c.owner]);
   await log(data.id as string, person(by), "owner", `Created the project at ${MODE_WORDS[mode]}, owner ${names[c.owner] ?? c.owner}${c.dueOn ? `, due ${c.dueOn}` : ""}, budget $${c.budgetUsd.toFixed(2)}.`);
+  const start = (input.tasks ?? []).slice(0, TEMPLATE_CAPS.tasks);
+  if (start.length) {
+    const reach = taskReach(org, c.owner);
+    const rows = placeTasks(start, reach, c.owner).map((t, i) => checkTask({ title: t.title, doneWhen: t.doneWhen, agent: t.agent, due: "" }, reach, i))
+      .flatMap((x, i) => ("ok" in x ? [{ project_id: data.id, title: x.ok.title, done_when: x.ok.doneWhen, agent_id: x.ok.agentId, added_by: by.slice(0, 200), position: i + 1 }] : []));
+    const { error: te } = rows.length ? await db().from("project_tasks").insert(rows) : { error: null };
+    if (te) console.error("[projects] starting tasks", te.message);
+    else if (rows.length) await log(data.id as string, person(by), "owner", `Added ${rows.length} task${rows.length === 1 ? "" : "s"} to To do from the ${input.fromDraft ? "draft" : "template"}.`);
+  }
+  if (input.fromDraft) await discardDraft();
   return { ok: true, id: data.id as string };
 }
 
@@ -115,15 +136,17 @@ export async function addTask(projectId: string, input: TaskInput, by: string): 
   const got = await getProject(projectId, false);
   if (!got) return { ok: false, text: "That project isn’t there." };
   if (!isLiveProject(got.project.state)) return { ok: false, text: "The project has ended." };
-  const reach = taskReach(await loadOrg(), got.project.owner_agent);
-  const checked = checkTask(input, reach, got.tasks.filter((t) => isOpenTask(t.state)).length);
+  const [org, chains] = await Promise.all([loadOrg(), String(input.chain ?? "").trim() ? savedChains() : Promise.resolve([])]);
+  const reach = taskReach(org, got.project.owner_agent);
+  const checked = checkTask(input, reach, got.tasks.filter((t) => isOpenTask(t.state)).length, chains.map((x) => x.key));
   if ("refuse" in checked) return { ok: false, text: checked.refuse };
   const c = checked.ok;
   const position = got.tasks.reduce((m, t) => Math.max(m, t.position), 0) + 1;
-  const { error } = await db().from("project_tasks").insert({ project_id: projectId, title: c.title, done_when: c.doneWhen, agent_id: c.agentId, due_on: c.dueOn, added_by: by.slice(0, 200), position });
+  const { error } = await db().from("project_tasks").insert({ project_id: projectId, title: c.title, done_when: c.doneWhen, agent_id: c.agentId, due_on: c.dueOn, added_by: by.slice(0, 200), position, ...(c.chainKey ? { chain_key: c.chainKey } : {}) });
   if (error) return { ok: false, text: missing(error.message) };
   const names = await agentNames([c.agentId]);
-  await log(projectId, person(by), "owner", `Added “${c.title}” for ${names[c.agentId] ?? c.agentId}.`);
+  const chainName = c.chainKey ? chains.find((x) => x.key === c.chainKey)?.name ?? c.chainKey : null;
+  await log(projectId, person(by), "owner", chainName ? `Added “${c.title}”: runs the ${chainName} chain.` : `Added “${c.title}” for ${names[c.agentId] ?? c.agentId}.`);
   await touch(projectId);
   return { ok: true, text: `Added “${c.title}” to To do.` };
 }
@@ -179,8 +202,8 @@ export async function startTask(taskId: string, by: string, origin: string, who?
   const task = asT(t as Record<string, unknown>);
   const got = await getProject(task.project_id, false);
   if (!got) return { ok: false, text: "That project isn’t there." };
-  const [org, agent, names] = await Promise.all([loadOrg(), agentFacts(task.agent_id), agentNames([task.agent_id])]);
-  const why = startRefusal({ project: got.project, task, doing: got.tasks.filter((x) => x.state === "doing").length, reach: taskReach(org, got.project.owner_agent), agent });
+  const [org, agent, names, chains] = await Promise.all([loadOrg(), agentFacts(task.agent_id), agentNames([task.agent_id]), task.chain_key ? savedChains() : Promise.resolve([])]);
+  const why = startRefusal({ project: got.project, task, doing: got.tasks.filter((x) => x.state === "doing").length, reach: taskReach(org, got.project.owner_agent), agent, chainSaved: chains.some((x) => x.key === task.chain_key) });
   if (why) return { ok: false, text: why };
   const at = new Date().toISOString();
   const { data: moved, error: e2 } = await db().from("project_tasks").update({ state: "doing", started_at: at, ended_at: null, failed: false, run_id: null }).eq("id", taskId).eq("state", "todo").select("id");
@@ -194,9 +217,9 @@ export async function startTask(taskId: string, by: string, origin: string, who?
   const where = origin || env.dashboardUrl || "";
   // without an address to kick, the scheduler starts it within 15 minutes
   if (where) await kick(where, job);
-  const name = names[task.agent_id] ?? task.agent_id;
+  const name = task.chain_key ? `the ${chains.find((x) => x.key === task.chain_key)?.name ?? task.chain_key} chain` : names[task.agent_id] ?? task.agent_id;
   await log(task.project_id, who ? who.name : person(by), who ? "agent" : "owner", `Started “${task.title}” (${name}).`);
-  return { ok: true, text: `${name} started: ${task.title}` };
+  return { ok: true, text: `${task.chain_key ? `Started ${name}` : `${name} started`}: ${task.title}` };
 }
 
 /** Done on a Check card. */
@@ -267,7 +290,7 @@ export async function runProjectTask(taskId: string, origin = ""): Promise<{ fai
   const { data: t, error } = await db().from("project_tasks").select(T_COLS).eq("id", taskId).maybeSingle();
   if (error) throw new Error(missing(error.message));
   const task = t ? asT(t as Record<string, unknown>) : null;
-  if (!task || task.state !== "doing" || task.run_id) return { outcome: "That task isn’t waiting to run any more." };
+  if (!task || task.state !== "doing" || task.run_id || task.chain_id) return { outcome: "That task isn’t waiting to run any more." };
   const got = await getProject(task.project_id, false);
   if (!got) return { failed: true, outcome: "The project isn’t there." };
   const p = got.project;
@@ -277,9 +300,21 @@ export async function runProjectTask(taskId: string, origin = ""): Promise<{ fai
     return { failed: true, outcome: why };
   };
   // the chart, duty and the budget are read again at the run, never from the tap
-  const [org, agent] = await Promise.all([loadOrg(), agentFacts(task.agent_id)]);
-  const why = startRefusal({ project: p, task: { ...task, state: "todo" }, doing: 0, reach: taskReach(org, p.owner_agent), agent });
+  const [org, agent, flow] = await Promise.all([loadOrg(), agentFacts(task.agent_id), task.chain_key ? loadFlow(await loadCrew()) : Promise.resolve(null)]);
+  const chain = task.chain_key ? flow?.flow.chains.find((x) => x.key === task.chain_key) ?? null : null;
+  const why = startRefusal({ project: p, task: { ...task, state: "todo" }, doing: 0, reach: taskReach(org, p.owner_agent), agent, chainSaved: !!chain });
   if (why) return back(why);
+  if (chain) {
+    // a chain task (slice 3): start the saved chain from its first step, as Run chain does; each step is its own run through
+    // withRun with its own agent, and the chain's end moves this task on (endChainTask). Its steps' cost counts at the end.
+    const chainId = crypto.randomUUID();
+    const { data: claimed } = await db().from("project_tasks").update({ chain_id: chainId }).eq("id", task.id).eq("state", "doing").is("chain_id", null).select("id");
+    if (!claimed?.length) return { outcome: "That task’s chain already started." };
+    try { await startStep(origin || env.dashboardUrl || "", chain, { chainId, key: chain.key, step: 0, manual: true, task: task.id }); }
+    catch (e) { await db().from("project_tasks").update({ chain_id: null }).eq("id", task.id); return back(`The chain couldn’t start: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`); }
+    await log(p.id, "OPERATOR", "code", `The ${chain.name} chain started for “${task.title}”.`);
+    return { outcome: `Started the ${chain.name} chain.` };
+  }
   const loaded = await loadSpec(task.agent_id).catch(() => null);
   if (!loaded) return back("That agent has no saved version yet.");
   const base = loaded.spec;
@@ -320,6 +355,61 @@ export async function runProjectTask(taskId: string, origin = ""): Promise<{ fai
   }
 }
 
+
+// ---- Chain tasks, drafts and "On:" (slice 3)
+
+/** The business's saved chains (on or off), for Add task's list and Start's check. */
+export async function savedChains(): Promise<{ key: string; name: string; on: boolean }[]> {
+  const flow = await loadFlow(await loadCrew()).catch(() => null);
+  return (flow?.flow.chains ?? []).map((c) => ({ key: c.key, name: c.name, on: c.on }));
+}
+
+/**
+ * A chain a task started has ended (core/chain.ts, core/chain-ok.ts): only that chain run moves the task, once (guarded by
+ * its chain_id and Doing). Finished: to Check with the last step's summary as data; anything else: back to To do, failed.
+ * The cost of every run in that chain run is added to the project, then a check-in is queued as for any task.
+ */
+export async function endChainTask(p: { taskId: string; chainId: string; chain: string; runId: string | null; ok: boolean; why: string }): Promise<void> {
+  const { data: t } = await db().from("project_tasks").select(T_COLS).eq("id", p.taskId).maybeSingle();
+  const task = t ? asT(t as Record<string, unknown>) : null;
+  if (!task || task.state !== "doing" || task.chain_id !== p.chainId) return;
+  const { data: runs } = await db().from("agent_runs").select("id, summary, error, cost_usd, started_at").eq("chain_id", p.chainId).order("started_at", { ascending: false }).limit(50);
+  const list = (runs ?? []) as { id: string; summary: string | null; error: string | null; cost_usd: unknown }[];
+  const cost = Math.round(list.reduce((s, r) => s + num(r.cost_usd), 0) * 10000) / 10000;
+  const last = list.find((r) => r.id === p.runId) ?? list[0];
+  const lastWords = last ? String(last.summary ?? last.error ?? "").slice(0, 1200) || null : null;
+  const result = chainResult({ chain: p.chain, ok: p.ok, steps: list.length, last: lastWords, why: p.ok ? null : p.why });
+  await endRow(task, p.ok, { result, run_id: last?.id ?? null, outside: true, cost_usd: cost });
+  await addSpend(task.project_id, cost, p.ok ? "ok" : "failed");
+  await log(task.project_id, "OPERATOR", "code", p.ok ? `The ${p.chain} chain finished “${task.title}”. Moved to Check.` : `The ${p.chain} chain didn’t finish “${task.title}”: ${p.why.slice(0, 200)} Back to To do.`, { run_id: last?.id ?? null, cost_usd: cost });
+  if (p.ok) await queueCheckin(task.project_id, "check", env.dashboardUrl || "").catch((e) => console.error("[projects] check-in", e instanceof Error ? e.message : e));
+}
+
+/** The waiting project draft, or null (none, too old, or the policies row isn't readable). */
+export async function loadDraft(): Promise<ProjectDraft | null> {
+  const { data, error } = await db().from("policies").select("value_json").eq("key", PROJECT_DRAFT_KEY).maybeSingle();
+  if (error || !data) return null;
+  return readProjectDraft((data as { value_json?: unknown }).value_json, Date.now());
+}
+/** Keeps a checked draft (draftOf), replacing any older one. It starts nothing. */
+export async function saveDraft(d: ProjectDraft): Promise<void> {
+  const { error } = await db().from("policies").upsert({ key: PROJECT_DRAFT_KEY, value_json: d, updated_at: new Date().toISOString() });
+  if (error) throw new Error(error.message);
+}
+export async function discardDraft(): Promise<void> {
+  const { error } = await db().from("policies").delete().eq("key", PROJECT_DRAFT_KEY);
+  if (error) console.error("[projects] discard draft", error.message);
+}
+
+/** "On: <project>" for each agent (core/project-rules.ts onProjects), from the active projects and their tasks. {} before the migration. */
+export async function agentsOnProjects(): Promise<Record<string, { id: string; title: string }>> {
+  const [p, t] = await Promise.all([
+    db().from("projects").select("id, title, state, owner_agent, created_at").eq("state", "active").limit(PROJECT_CAPS.active),
+    db().from("project_tasks").select("project_id, agent_id, state").eq("state", "doing").limit(200),
+  ]);
+  if (p.error || t.error) return {};
+  return onProjects((p.data ?? []) as { id: string; title: string; state: string; owner_agent: string; created_at: string }[], (t.data ?? []) as { project_id: string; agent_id: string; state: string }[]);
+}
 
 // ---- Modes and Reopen (slice 2)
 

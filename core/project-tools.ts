@@ -1,10 +1,10 @@
-// Projects (docs/projects.md, slice 2): the owner agent's three check-in tools, built for one check-in run. Each call is
-// checked in code and held; nothing is written during the run. After a run that finishes, core/projects.ts reads the
+// Projects (docs/projects.md, slices 2 and 3): the owner agent's three check-in tools, built for one check-in run, and
+// the chief of staff's chat tool Draft a project (at the end). Each call is checked in code and held; nothing is written during the run. After a run that finishes, core/projects.ts reads the
 // held rows: the plan is checked again against the chart, the caps and the budget (checkPlan), a check moves only a task
 // still in Check (Go only), and the note goes into the log as the agent's words. Not gateway actions: none of them sends
 // anything outside the business. Their names and inputs never change between runs.
 import type { ToolDef } from "@/core/tools/types";
-import { CHECK_TOOL, NOTE_TOOL, PLAN_TOOL, PROJECT_CAPS } from "@/core/project-rules";
+import { CHECK_TOOL, DRAFT_TOOL, NOTE_TOOL, PLAN_TOOL, PROJECT_CAPS, TEMPLATE_CAPS } from "@/core/project-rules";
 
 export interface HeldCheckin {
   plan: { title: string; doneWhen: string; who: string }[];
@@ -62,5 +62,28 @@ export function noteTool(held: HeldCheckin): ToolDef {
     params: [{ name: "note", type: "text", maxLength: PROJECT_CAPS.noteChars, description: `At most ${PROJECT_CAPS.noteChars} characters.` }],
     collect: (input, h) => (h.length ? { problem: "one note a check-in" } : String(input.note ?? "").trim() ? { row: input } : { problem: "the note is empty" }),
     deliver: async (o) => { held.note = o.rows[0] ? String(o.rows[0].note ?? "") : null; return ""; },
+  };
+}
+
+/**
+ * Draft a project (slice 3): the chief of staff's chat tool behind the Ask your team bar. One call per message; held, then
+ * checked in code after a finished run (draftOf) and kept as the one waiting draft, which starts nothing: the owner opens it
+ * in New project, can change anything, and creates it there. The words are a model's and never pick an agent outside the
+ * chart, a recipient, URL, product or category.
+ */
+export function draftProjectTool(deliver: (row: Record<string, unknown>) => Promise<string>): ToolDef {
+  return {
+    ...base, group: "agents" as const, id: DRAFT_TOOL, label: "Draft a project",
+    detail: "Drafts a project when the person asks to set one up: a name, Done when, optionally an owner, due date, budget and starting tasks. Saved as a draft after you finish; the owner checks and creates it on Projects. It starts nothing",
+    params: [
+      { name: "title", type: "text", maxLength: PROJECT_CAPS.titleChars, description: `The project's name, at most ${PROJECT_CAPS.titleChars} characters.` },
+      { name: "done_when", type: "text", maxLength: PROJECT_CAPS.doneWhenChars, description: "The finish line, in a sentence a person can check." },
+      { name: "owner", type: "text", maxLength: 60, optional: true, description: "Who owns it: the chief of staff or a department head, by name as The crew now lists them." },
+      { name: "due", type: "text", maxLength: 10, optional: true, description: "The due date, like 2027-01-15, only when the person said one." },
+      { name: "budget", type: "text", maxLength: 10, optional: true, description: `A budget in dollars (${PROJECT_CAPS.budgetMin} to ${PROJECT_CAPS.budgetMax}), only when the person said one.` },
+      { name: "tasks", type: "text", maxLength: 1600, optional: true, multiline: true, description: `Up to ${TEMPLATE_CAPS.tasks} starting tasks, one per line: task | done when | who (a name from The crew now, under the owner). Done when and who may be left out.` },
+    ],
+    collect: (input, h) => (h.length >= 1 ? { problem: "one project draft per message" } : !String(input.title ?? "").trim() ? { problem: "the name is empty" } : { row: input }),
+    deliver: async (o) => (o.rows.length ? deliver(o.rows[0] as Record<string, unknown>) : "nothing to save"),
   };
 }

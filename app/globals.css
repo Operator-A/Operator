@@ -2187,6 +2187,8 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .apg-nm1 { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .apg-nm1 h1 { margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.035em; line-height: 1; }
 .apg-nm1 span { font-size: 14px; color: var(--mut); font-weight: 600; }
+.apg-nm1 .apg-on { align-self: center; font-size: 12px; font-weight: 700; color: var(--ink); background: color-mix(in srgb, var(--card) 80%, transparent); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apg-nm1 .apg-on:hover { text-decoration: none; }
 .apg-nm p { margin: 0; font-size: 17px; line-height: 1.5; color: var(--ink2); max-width: 640px; }
 .apg-acts { display: flex; gap: 8px; align-items: center; }
 .apg-duty { height: 40px; padding: 0 14px 0 6px; border-radius: 99px; border: 1px solid var(--bd); background: var(--card); color: var(--ink); font: inherit; font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
@@ -4379,5 +4381,17 @@ a.pj-tr:hover { text-decoration: none; background: color-mix(in srgb, var(--soft
 }
 .pj-line.tc-spark { --tc-ln: var(--ink); }
 .pj-lmeta { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+/* Projects slice 3: New project's starting tasks, a waiting draft's strip, a chain task's line */
+.pj-starts { list-style: none; margin: -2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pj-starts li { display: flex; align-items: center; gap: 8px; background: var(--soft); border-radius: 12px; padding: 8px 8px 8px 12px; }
+.pj-starts li > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.pj-starts b { font-size: 13px; font-weight: 600; color: var(--ink); }
+.pj-starts em { font-style: normal; font-size: 11.5px; color: var(--ink2); line-height: 1.4; }
+.pj-starts .pj-x { width: 26px; height: 26px; font-size: 15px; background: var(--card); border: 0; cursor: pointer; flex: none; }
+.pj-link { border: 0; background: none; padding: 0; font: inherit; color: var(--ink); text-decoration: underline; cursor: pointer; }
+.pj-draft { color: var(--ink); flex-wrap: wrap; }
+.pj-draft .pj-btn { height: 32px; padding: 0 14px; font-size: 12.5px; display: inline-flex; align-items: center; }
+.pj-draft .pj-btn:hover { text-decoration: none; }
+.pj-chain { font-weight: 600; color: var(--pj-gr-ink); }
 .pj-pmeta { display: none; font-size: 12px; color: var(--ink2); }
 .pj-line .tc-lo, .pj-line .tc-hi, .pj-line .tc-pt { display: none; }

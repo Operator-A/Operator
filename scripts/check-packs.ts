@@ -192,4 +192,18 @@ assert.match(pi, /const col = NEWER_AGENT_COLS\.find\(\(c\) => error!\.message\.
 assert.match(readFileSync("core/install.ts", "utf8"), /t === "agents" && \/score\/\.test\(error\.message\)[\s\S]*?k !== "score"/, "setup installs without numbers before the scoreboard migration");
 assert.match(readFileSync("dashboard/packExport.ts", "utf8"), /x\.error && \/score\/\.test\(x\.error\.message\) \?/, "export reads without score only when that column is missing");
 
+// ---- project templates (docs/projects.md, slice 3): a department pack's `projects` hold only words and its own agents
+const withTpl = depts.filter((t) => Array.isArray((t as { projects?: unknown }).projects));
+assert.ok(withTpl.length >= 2, "the starting set has project templates");
+for (const t of withTpl) for (const p of (t as { projects: { tasks: { who?: string }[]; owner?: string }[] }).projects) {
+  for (const k of p.tasks) if (k.who) assert.ok(t.agents.some((a) => a.id === k.who), `${t.id}: a template task names one of its own agents`);
+  if (p.owner) assert.ok(t.agents.some((a) => a.id === p.owner), `${t.id}: a template's owner is one of its own agents`);
+}
+const base0 = withTpl[0];
+const bad = (projects: unknown) => packProblems({ ...base0, projects }, OPERATOR_VERSION);
+assert.ok(bad([{ id: "x1", title: "X", done_when: "Y", tasks: [{ title: "a" }], grants: ["gmail_send"] }]).some((x) => /grants isn’t a template field/.test(x)), "a template never grants");
+assert.ok(bad([{ id: "x1", title: "X", done_when: "Y", tasks: [{ title: "a", who: "someone_else" }] }]).some((x) => /one of the pack’s agents/.test(x)), "a template task names only the pack's agents");
+assert.ok(bad("x").some((x) => /projects: a list/.test(x)));
+assert.ok(!/projects/.test(readFileSync("core/install.ts", "utf8")), "installing a pack makes no project");
+
 console.log(`check:packs ok (${all.length} packs, ${everything.agents.length} agents in the department packs)`);

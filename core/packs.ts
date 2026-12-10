@@ -2,6 +2,7 @@
 // install order (a chain shared by two packs runs in this order: the numbers before the brief). Adding one is
 // a pull request with a JSON file and a line below; check:packs checks every file. Nothing else in the app
 // reads packs/.
+import { readTemplates } from "@/core/project-rules";
 import { packProblems, type AgentPack, type DepartmentPack, type Pack } from "@/core/pack-rules";
 import { OPERATOR_VERSION } from "@/core/version";
 import finance from "@/packs/finance.json";
@@ -52,3 +53,6 @@ export function pickPacks(ids: readonly string[]): DepartmentPack[] {
   if (!want.size) throw new Error("Pick at least one department.");
   return DEPT_PACKS.filter((t) => want.has(t.id));
 }
+
+/** Project templates from the built-in department packs (docs/projects.md, slice 3), for New project's picker. */
+export const projectTemplates = () => readTemplates(DEPT_PACKS);

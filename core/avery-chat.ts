@@ -29,6 +29,8 @@ import { dayTitle, localDate } from "@/core/time";
 import { TOOLS } from "@/core/tools/catalog";
 import type { ToolDef } from "@/core/tools/types";
 import { handOutTool } from "@/core/hand-out-tool";
+import { draftProjectTool } from "@/core/project-tools";
+import { DRAFT_SAVED, draftOf, ownerSeats } from "@/core/project-rules";
 import { weekOf } from "@/core/plan-rules";
 import { DRAFT_PARTS, MAX_DRAFT_PARTS } from "@/core/department-rules";
 import { similarTool } from "@/core/brain-tools";
@@ -87,9 +89,11 @@ Besides answering you can do only these things:
 - When they describe new work, first decide whether it needs one new agent or a new department, using The crew now. Suggest one agent (a hire into the department it fits) when it is one job, or when an existing department's purpose already covers it. Suggest a new department only when it is its own area: its own goals to measure, more than one job, and no department that fits. Say which you suggest and why in a sentence. If they ask for a department and one agent would do, say so and offer both; it's their call.
 - When they want a new department, find out what it is for and what to track. As soon as you know that, fill in the whole draft yourself with Update the department draft, in the same reply: the name, purpose and tracks; at least one goal (a measure from Department menu when one fits, otherwise in words); where the information lives (a tool they connected, a server they added, or a service to ask for, by name, never an address); and a head with a name, a seat, a job and the closest read tools from Department menu (Read a web page, Web search or Goal progress when nothing reads the source yet; with no tools at all the head starts with Goal progress). Add up to 2 narrow agents only when the work needs them. Then tell them what you suggested in a few lines and ask them to confirm or change it. Never end a reply about a department while the draft still needs something you could suggest. They propose the draft themselves from the card in the chat; you never create a department.
 
+- When they ask to set up a project ("Set up a project for the holiday drop"), draft it with Draft a project: a name, Done when, the owner (you or a department head) and up to 8 starting tasks for agents under that owner. Then say in a line what you drafted. The owner checks and creates it on Projects; you never start one.
+
 ${handLine}
 
-You never send, buy or post. Code saves rules, proposals and draft parts only after you finish and adds a line under your reply saying what it saved or refused, so don't say you saved anything yourself, and never say a part is in the draft unless you called Update the department draft for it.`;
+You never send, buy or post. Code saves rules, proposals, project drafts and draft parts only after you finish and adds a line under your reply saying what it saved or refused, so don't say you saved anything yourself, and never say a part is in the draft unless you called Update the department draft for it.`;
 
 /**
  * What the directive says about handing out work (docs/handoffs.md), from the owner's level on Can do and the chart.
@@ -310,7 +314,17 @@ export async function askAvery(message: string, opts: { origin?: string; askedBy
   const [use, under] = await Promise.all([handUse(agentId), reachOf(agentId, org).catch(() => [])]);
   const plan: { rows: { agent: string; task: string }[] } = { rows: [] };
   const handing = use !== "off" && under.length > 0;
-  const chatTools = [crewNowTool(org), saveRuleTool(message, reach, agentId), fileProposalTool(reach), departmentMenuTool(), departmentDraftTool(), ...(handing ? [handOutTool(plan, under)] : []), ...(similar ? [similar] : [])];
+  // Draft a project (docs/projects.md, slice 3): checked in code after the run and kept as the one waiting draft
+  const owners = ownerSeats(org).map((o) => ({ id: o.agentId, name: names[o.agentId] ?? o.agentId }));
+  const tz0 = await orgTz();
+  const draftTool = draftProjectTool(async (row) => {
+    const d = draftOf({ title: row.title, doneWhen: row.done_when, owner: row.owner, due: row.due, budget: row.budget, tasks: row.tasks }, owners, reach.agents, localDate(tz0, 0), opts.askedBy ? opts.askedBy.split("@")[0] : `${base.name} (from your ask)`, new Date().toISOString());
+    if ("refuse" in d) return `Project draft not saved: ${d.refuse}`;
+    const { saveDraft } = await import("@/core/projects");
+    await saveDraft(d.draft);
+    return `${DRAFT_SAVED}: ${d.draft.title}${d.draft.tasks.length ? ` (${d.draft.tasks.length} task${d.draft.tasks.length === 1 ? "" : "s"})` : ""}. Open it on Projects to check and create it.`;
+  });
+  const chatTools = [crewNowTool(org), saveRuleTool(message, reach, agentId), fileProposalTool(reach), departmentMenuTool(), departmentDraftTool(), draftTool, ...(handing ? [handOutTool(plan, under)] : []), ...(similar ? [similar] : [])];
   const reads = base.tools.filter((id) => (TOOLS[id]?.kind === "read" || TOOLS[id]?.kind === "calculate") && !TOOLS[id]?.server);
   const spec: AgentSpec = {
     ...base,

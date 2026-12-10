@@ -16,6 +16,7 @@ import { ChangeCard, type ChangeActs } from "./changeCard";
 import { clock, dayLabel, initialsOf, mergeFeed, runFoot, runState, runTitle, type FeedRun, type FeedTalk } from "@/dashboard/dept-feed";
 import { Reply } from "./chatReply";
 import { Icon } from "./Icon";
+import { DRAFT_HREF, DRAFT_SAVED } from "@/core/project-rules";
 
 const LIVE_MS = 3000, IDLE_MS = 20000;
 
@@ -192,7 +193,7 @@ export function HeadChat({ deptId, dept, head, title, tz, talk, runs, cards, sta
                   <div className="dp-bub">
                     <div className="dp-who"><b>{head ?? dept}</b> {title} · {clock(it.at, tz)}</div>
                     <div className="dp-glass dp-headtext dp-text"><Reply text={it.text} /></div>
-                    {it.notes.map((n, i) => <span key={i} className="dp-saved"><Icon name="check" size={14} />{n}</span>)}
+                    {it.notes.map((n, i) => <span key={i} className="dp-saved"><Icon name="check" size={14} />{n}{n.startsWith(DRAFT_SAVED) && <> <Link href={DRAFT_HREF}>Open the draft ›</Link></>}</span>)}
                     {it.runId && askCards[it.runId]}
                     {it.runId && <div className="dp-run-foot"><Link href={`/runs/${it.runId}`}>How it thought</Link></div>}
                   </div>

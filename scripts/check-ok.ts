@@ -86,7 +86,7 @@ assert.match(mig, /create policy org_rows on chain_oks/);
 assert.match(mig, /unique \(org_id, chain_id, step\)/, "one card per chain run and step");
 assert.match(read("core/tenancy.ts"), /"chain_oks"/);
 const runner = read("core/chain.ts");
-assert.match(runner, /if \(step\.ok\) \{[\s\S]*?holdForOk\(c, ctx, await handoffFrom\(ctx\.parent\)\)[\s\S]*?return \{ outcome \};/, "an OK step keeps a hold and does not go on");
+assert.match(runner, /if \(step\.ok\) \{[\s\S]*?holdForOk\(c, ctx, await handoffFrom\(ctx\.parent\)\)[\s\S]*?return \{ outcome, waits: !outcome\.startsWith\("Skipped"\) \};/, "an OK step keeps a hold and does not go on");
 const okSrc = read("core/chain-ok.ts");
 assert.match(okSrc, /\.eq\("id", id\)\.eq\("status", "pending"\)\.gt\("due_at", nowIso\)/, "decided once, and not after its time");
 assert.match(okSrc, /if \(d === "reject"\) return/, "reject never goes on");
