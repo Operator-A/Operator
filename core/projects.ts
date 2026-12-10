@@ -392,6 +392,7 @@ export async function runProjectTask(taskId: string, origin = ""): Promise<{ fai
         ...(r.finished && r.notes ? { remember: r.notes } : {}),
         ...(r.finished && r.leftOff !== undefined ? { leftOff: r.leftOff } : {}),
         ...(r.finished && r.lesson !== undefined ? { lesson: r.lesson } : {}),
+        ...(r.finished && r.skill !== undefined ? { skill: r.skill } : {}),
       };
     });
     const ok = res.status === "ok" && finished;

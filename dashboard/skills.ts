@@ -8,8 +8,8 @@ import { md } from "@/dashboard/format";
 import { CONNECTIONS, connOf } from "@/dashboard/connections";
 import { TOOLS } from "@/core/tools/catalog";
 import { deptOf } from "@/core/org-rules";
-import { usableTools, readAgentSkills, readLibrary, readSkill } from "@/core/skills";
-import { SKILL_CAPS, SOURCE_WORDS, agentLine, goodShare, missingUses, onForWords, stepLines, usesWords, type SkillSource } from "@/core/skill-rules";
+import { usableTools, readAgentSkills, readLibrary, readSkill, readWaiting, type Skill, type SuggestionRow } from "@/core/skills";
+import { SKILL_CAPS, SOURCE_WORDS, agentLine, changedLines, diffLines, goodShare, missingUses, onForWords, stepLines, usesWords, type DiffLine, type SkillSource } from "@/core/skill-rules";
 
 export type SkillFloor = Pick<Roster, "byId" | "chart" | "now" | "grants"> & { tz: string };
 
@@ -25,18 +25,38 @@ export function toolLabel(id: string): string {
 export const toolChoices = (): ToolChoice[] => [...usableTools()].map((id) => ({ id, label: toolLabel(id) })).sort((a, b) => a.label.localeCompare(b.label));
 
 export interface LibraryCard { id: string; title: string; when: string; src: SkillSource; srcWord: string; v: number; agents: Who[]; onWords: string; uses: string }
-export interface LibraryView { missing: boolean; skills: LibraryCard[]; cap: number }
+export interface SuggestionCard { id: string; kind: "new" | "change"; title: string; meta: string; preview: string; diff: DiffLine[]; keep: string; outside: boolean }
+export interface LibraryView { missing: boolean; skills: LibraryCard[]; cap: number; waiting: SuggestionCard[] }
+
+const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+/** "Kit’s words · Dec 10", or "Your AI’s words" for draft_skill. */
+const wordsOf = (r: SuggestionRow, names: Readonly<Record<string, string>>, tz: string) => `${r.agent_id ? `${names[r.agent_id] ?? r.agent_id}’s words` : "Your AI’s words"} · ${md(r.created_at, tz)}`;
+
+/** The cards for waiting suggestions: a new skill's start, or a change's lines that differ from the live steps (worked out in code). */
+export function suggestionCards(rows: readonly SuggestionRow[], skills: readonly Skill[], names: Readonly<Record<string, string>>, tz: string): SuggestionCard[] {
+  return rows.flatMap((r): SuggestionCard[] => {
+    if (!r.skill_id) {
+      const who = r.agent_id ? names[r.agent_id] ?? r.agent_id : null;
+      return [{ id: r.id, kind: "new", title: r.title, meta: wordsOf(r, names, tz), preview: cut(`${r.use_when} ${r.steps.replace(/\n+/g, " ")}`, 240), diff: [], keep: who ? `Keep, on for ${who}` : "Keep", outside: r.outside }];
+    }
+    const s = skills.find((k) => k.id === r.skill_id);
+    if (!s) return [];
+    const next = Math.max(s.live, r.base_version ?? 0) + 1;
+    return [{ id: r.id, kind: "change", title: s.words.title, meta: `${wordsOf(r, names, tz)}${r.why ? ` · ${cut(r.why, 90)}` : ""}`, preview: "", diff: changedLines(diffLines(s.words.steps, r.steps)).slice(0, 8), keep: `Keep as v${next}`, outside: r.outside }];
+  });
+}
 
 /** The Skills page: every skill with who has it on and its uses over 30 days. */
 export async function libraryView(f: SkillFloor): Promise<LibraryView> {
-  const lib = await readLibrary(f.now);
-  if (!lib) return { missing: true, skills: [], cap: SKILL_CAPS.library };
+  const [lib, waiting] = await Promise.all([readLibrary(f.now), readWaiting(f.now).catch(() => [] as SuggestionRow[])]);
+  if (!lib) return { missing: true, skills: [], cap: SKILL_CAPS.library, waiting: [] };
   const skills = lib.skills.map((s): LibraryCard => {
     const on = lib.on.filter((r) => r.skill_id === s.id && r.enabled && f.byId[r.agent_id]).map((r) => whoOf(f, r.agent_id));
     const n = lib.uses[s.short] ?? 0;
     return { id: s.id, title: s.words.title, when: s.words.when, src: s.source, srcWord: SOURCE_WORDS[s.source], v: s.live, agents: on, onWords: onForWords(on.map((a) => a.name)), uses: n ? `${usesWords(n)} · 30 days` : usesWords(0) };
   });
-  return { missing: false, skills, cap: SKILL_CAPS.library };
+  const names = Object.fromEntries(Object.keys(f.byId).map((id) => [id, whoOf(f, id).name]));
+  return { missing: false, skills, cap: SKILL_CAPS.library, waiting: suggestionCards(waiting, lib.skills, names, f.tz) };
 }
 
 export interface SkillAgent extends Who { line: string; on: boolean }
@@ -77,16 +97,17 @@ export async function skillView(f: SkillFloor, id: string, me: string): Promise<
 }
 
 export interface AgentSkillLine { id: string; title: string; when: string; uses: string; on: boolean; gap: string | null }
-export interface AgentSkillsView { missing: boolean; mine: AgentSkillLine[]; onCount: number; cap: number; lib: { id: string; title: string; meta: string }[] }
+export interface AgentSkillsView { missing: boolean; mine: AgentSkillLine[]; onCount: number; cap: number; lib: { id: string; title: string; meta: string }[]; waiting: SuggestionCard[] }
 
 /** An agent's Skills tab: its skills (on and off) with its own uses, and the rest of the library to add. */
-export async function agentSkillsView(agentId: string, tools: readonly string[], names: Readonly<Record<string, string>>, now = Date.now()): Promise<AgentSkillsView> {
-  const a = await readAgentSkills(agentId, now);
-  if (!a) return { missing: true, mine: [], onCount: 0, cap: SKILL_CAPS.perAgent, lib: [] };
+export async function agentSkillsView(agentId: string, tools: readonly string[], names: Readonly<Record<string, string>>, now = Date.now(), tz = "UTC"): Promise<AgentSkillsView> {
+  const [a, waiting] = await Promise.all([readAgentSkills(agentId, now), readWaiting(now).catch(() => [] as SuggestionRow[])]);
+  if (!a) return { missing: true, mine: [], onCount: 0, cap: SKILL_CAPS.perAgent, lib: [], waiting: [] };
   const mine = a.mine.map((s): AgentSkillLine => {
     const miss = missingUses(s.words.uses, tools);
     return { id: s.id, title: s.words.title, when: s.words.when, uses: usesWords(s.uses), on: s.enabled, gap: s.enabled && miss.length ? miss.map(toolLabel).join(", ") : null };
   });
   const lib = a.rest.map((s) => ({ id: s.id, title: s.words.title, meta: `${SOURCE_WORDS[s.source]} · ${onForWords(s.onFor.map((id) => names[id]).filter((n): n is string => !!n)).replace(/^On for/, "on for")}` }));
-  return { missing: false, mine, onCount: mine.filter((m) => m.on).length, cap: SKILL_CAPS.perAgent, lib };
+  const all = [...a.mine, ...a.rest];
+  return { missing: false, mine, onCount: mine.filter((m) => m.on).length, cap: SKILL_CAPS.perAgent, lib, waiting: suggestionCards(waiting.filter((w) => w.agent_id === agentId), all, names, tz) };
 }

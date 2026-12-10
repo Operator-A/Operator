@@ -55,6 +55,9 @@ export interface AgentActions {
   deskFileRemove: ((id: string) => Promise<Result>) | null;
   /** Skills (docs/skills.md, skills library slice 1): switch one of the library's skills on or off for it, owner only. */
   skillOn: ((skillId: string, on: boolean) => Promise<Result>) | null;
+  skillKeep: ((id: string) => Promise<Result>) | null;
+  lessonToSkill: ((lessonId: string, skillId: string) => Promise<Result>) | null;
+  skillDiscard: ((id: string) => Promise<Result>) | null;
   /** Run length and Stop on a long run (agent desk slice 3), owner only. Null for anyone else. */
   runLength: ((length: string, capUsd: number, confirmed: boolean) => Promise<Result>) | null;
   stopRun: ((runId: string) => Promise<Result>) | null;
@@ -491,10 +494,11 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
 
       {tab === "desk" && (
         <Desk agentId={d.id} desk={d.desk} name={d.name} deptName={d.deptName} rated={d.rated} tz={tz} now={now} busy={busy} run={go}
+          toSkill={act.lessonToSkill && d.skills && !d.skills.missing && d.skills.mine.length ? { skills: d.skills.mine.map((m) => ({ id: m.id, title: m.title })), add: act.lessonToSkill } : null}
           act={{ forget: act.forget, keep: act.keep, discard: act.discard, owner: act.owner, since: act.since, add: act.deskAdd, leftOff: act.deskLeftOff, fileStart: act.deskFileStart, fileDone: act.deskFileDone, fileRemove: act.deskFileRemove, rate: act.rate ? (runId: string) => rateOf(runId)! : null }} />
       )}
 
-      {tab === "skills" && <AgentSkills v={d.skills} name={d.name} owner={act.owner} on={act.skillOn} busy={busy} run={(fn) => go(fn)} />}
+      {tab === "skills" && <AgentSkills v={d.skills} name={d.name} owner={act.owner} on={act.skillOn} keep={act.skillKeep} discard={act.skillDiscard} busy={busy} run={(fn) => go(fn)} />}
 
       {tab === "score" && (
         <div role="tabpanel" id="panel-score" aria-labelledby="tab-score">

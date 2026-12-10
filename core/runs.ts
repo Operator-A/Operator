@@ -14,6 +14,7 @@ import { billingNow } from "@/integrations/anthropic";
 import type { Billing } from "@/core/cost-rules";
 import { afterLoad, loadMemory, loadSummary, saveLeftOff, saveLesson, saveWorking, type MemoryLoad } from "@/core/memory";
 import { isWorkTrigger } from "@/core/learning-rules";
+import { suggestSkill } from "@/core/skills";
 
 /** Vercel Cron sends `Authorization: Bearer $CRON_SECRET`; manual runs use the same header. */
 export const cronAuthorized = (req: Request) => !!env.cronSecret && req.headers.get("authorization") === `Bearer ${env.cronSecret}`;
@@ -36,6 +37,8 @@ export interface RunResult {
   leftOff?: string;
   /** A lesson the run suggests (docs/learning.md, slice 2): withRun checks it against the evidence the run was handed and saves it waiting for Keep. */
   lesson?: unknown;
+  /** A skill the run suggests (docs/skills.md, slice 2): withRun checks it and saves it waiting for the owner's Keep. */
+  skill?: unknown;
   /** The run read something written outside the business (web, email, another company's server, another agent): its notes say so. */
   outside?: boolean;
   /** For an agent that keeps no working memory: the model read its memory, so next-run notes count down. */
@@ -166,6 +169,7 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
         if (res.remember !== undefined) memoryNote += await saveWorking(agentId, run.id, res.remember, res.outside ?? true);
         if (res.leftOff !== undefined) memoryNote += await saveLeftOff(agentId, run.id, res.leftOff, res.outside ?? true);
         if (res.lesson !== undefined) memoryNote += await saveLesson(agentId, run.id, res.lesson, memory.evidence, res.outside ?? true);
+        if (res.skill !== undefined) memoryNote += await suggestSkill(agentId, run.id, res.skill, res.outside ?? true);
       } catch (e) { memoryNote += ` Memory not updated: ${(e instanceof Error ? e.message : String(e)).slice(0, 100)}.`; }
     }
     await finish({

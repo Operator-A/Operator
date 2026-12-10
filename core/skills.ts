@@ -4,7 +4,7 @@ import "server-only";
 // here grants a tool or an action, and the gateway and integrations never import this file (lint).
 import { db } from "@/core/db";
 import { TOOL_LIST } from "@/core/tools/catalog";
-import { SKILL_CAPS, SKILL_TOOL, agentRoom, changeNote, cleanSkill, countUses, libraryRoom, sameWords, shortId, type RunSkill, type SkillSource, type SkillWords } from "@/core/skill-rules";
+import { SKILL_CAPS, SKILL_TOOL, agentRoom, changeNote, cleanSkill, cleanSuggestion, countUses, libraryRoom, sameWords, shortId, stepSkill, stepsWithLine, suggestionGone, suggestionRoom, type RunSkill, type SkillSource, type SkillWords } from "@/core/skill-rules";
 
 export interface SkillRow { id: string; title: string; live: number; source: SkillSource; source_ref: string | null; author: string | null; created_at: string; updated_at: string }
 export interface VersionRow { skill_id: string; version: number; title: string; use_when: string; steps: string; uses: string[]; how: string; note: string | null; made_by: string; created_at: string }
@@ -126,7 +126,7 @@ async function titleTaken(title: string, except?: string): Promise<boolean> {
 }
 
 /** A new skill of the owner's own, version 1. Returns its id. */
-export async function createSkill(raw: unknown, by: string): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
+export async function createSkill(raw: unknown, by: string, how: "owner" | "agent" = "owner", note?: string): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
   const c = cleanSkill(raw, usableTools());
   if ("problem" in c) return { ok: false, text: c.problem };
   const room = libraryRoom(await liveCount());
@@ -136,13 +136,13 @@ export async function createSkill(raw: unknown, by: string): Promise<{ ok: true;
   if (error || !data) throw new Error(error?.message ?? "The skill wasn’t saved.");
   const id = String(data.id);
   const w = c.skill;
-  const ins = await db().from("skill_versions").insert({ skill_id: id, version: 1, title: w.title, use_when: w.when, steps: w.steps, uses: w.uses, how: "owner", note: changeNote(null, w), made_by: by });
+  const ins = await db().from("skill_versions").insert({ skill_id: id, version: 1, title: w.title, use_when: w.when, steps: w.steps, uses: w.uses, how, note: note ?? changeNote(null, w), made_by: by });
   if (ins.error) { await db().from("skills").delete().eq("id", id); throw new Error(ins.error.message); }
   return { ok: true, id };
 }
 
 /** The owner's edit: a new version that agents use from their next run. No change makes no version. */
-export async function editSkill(id: string, raw: unknown, by: string): Promise<{ ok: true; version: number | null } | { ok: false; text: string }> {
+export async function editSkill(id: string, raw: unknown, by: string, how: "owner" | "agent" = "owner"): Promise<{ ok: true; version: number | null } | { ok: false; text: string }> {
   const d = await readSkill(id);
   if (d === "missing") return { ok: false, text: "Skills aren’t set up yet." };
   if (!d) return { ok: false, text: "That skill is gone." };
@@ -153,7 +153,7 @@ export async function editSkill(id: string, raw: unknown, by: string): Promise<{
   const version = Math.max(0, ...d.versions.map((v) => v.version)) + 1;
   const w = c.skill;
   const note = changeNote(d.skill.words, w, typeof (raw as { note?: unknown })?.note === "string" ? (raw as { note: string }).note : "");
-  const ins = await db().from("skill_versions").insert({ skill_id: id, version, title: w.title, use_when: w.when, steps: w.steps, uses: w.uses, how: "owner", note, made_by: by });
+  const ins = await db().from("skill_versions").insert({ skill_id: id, version, title: w.title, use_when: w.when, steps: w.steps, uses: w.uses, how, note, made_by: by });
   if (ins.error) throw new Error(ins.error.message);
   const up = await db().from("skills").update({ live: version, title: w.title, updated_at: new Date().toISOString() }).eq("id", id);
   if (up.error) throw new Error(up.error.message);
@@ -193,4 +193,114 @@ export async function setAgentSkill(agentId: string, skillId: string, turnOn: bo
     : turnOn ? await db().from("agent_skills").insert({ agent_id: agentId, skill_id: skillId, enabled: true, added_by: by }) : { error: null };
   if (res.error) throw new Error(res.error.message);
   return { ok: true };
+}
+
+// ---- Suggestions (slice 2): a model's words, stored as data, waiting for the owner's Keep. Nothing here loads into a run.
+
+export interface SuggestionRow { id: string; agent_id: string | null; run_id: string | null; skill_id: string | null; base_version: number | null; title: string; use_when: string; steps: string; why: string | null; source: "run" | "routine" | "mcp"; made_by: string; outside: boolean; created_at: string }
+const SUGGESTION_COLS = "id, agent_id, run_id, skill_id, base_version, title, use_when, steps, why, source, made_by, outside, created_at";
+const suggestionsMissing = (e: { code?: string; message?: string } | null) => !!e && (e.code === "42P01" || e.code === "PGRST205" || /skill_suggestions/.test(e.message ?? ""));
+
+/** The suggestions waiting for the owner, newest first; any past 14 days are marked expired first. Empty before the migration. */
+export async function readWaiting(now = Date.now()): Promise<SuggestionRow[]> {
+  const { data, error } = await db().from("skill_suggestions").select(SUGGESTION_COLS).eq("state", "proposed").order("created_at", { ascending: false }).limit(SKILL_CAPS.waitingPerBusiness * 3);
+  if (suggestionsMissing(error)) return [];
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as SuggestionRow[];
+  const gone = rows.filter((r) => suggestionGone(r.created_at, now)).map((r) => r.id);
+  if (gone.length) await db().from("skill_suggestions").update({ state: "expired", decided_at: new Date(now).toISOString() }).in("id", gone).eq("state", "proposed");
+  return rows.filter((r) => !gone.includes(r.id));
+}
+
+/** Short ids of the skills a run opened, from its own skill_read steps (every hop of a long run). */
+export async function openedIn(runId: string): Promise<Set<string>> {
+  const { data } = await db().from("run_steps").select("input").eq("run_id", runId).eq("tool", SKILL_TOOL).limit(200);
+  return new Set(((data ?? []) as { input: unknown }[]).map((r) => stepSkill(r.input)).filter((k): k is string => !!k));
+}
+
+export interface SuggestFrom { agentId: string | null; runId: string | null; source: "run" | "routine" | "mcp"; by: string; outside: boolean;
+  /** Short ids a change may name: the skills the run opened, the skills a routine's note carried, or (null) the whole library. */
+  opened: ReadonlySet<string> | null }
+
+/** Saves one suggestion waiting for Keep, within the caps. Returns the run summary's words (or the refusal). */
+export async function saveSkillSuggestion(raw: unknown, from: SuggestFrom, now = Date.now()): Promise<{ ok: true; id: string; text: string } | { ok: false; text: string }> {
+  const lib = await readLibrary(now);
+  if (!lib) return { ok: false, text: "Skills aren’t set up yet." };
+  const live: Record<string, SkillWords> = {}, byShort: Record<string, Skill> = {};
+  for (const k of lib.skills) { live[k.short] = k.words; byShort[k.short] = k; }
+  const c = cleanSuggestion(raw, from.opened ?? new Set(Object.keys(live)), live);
+  if ("problem" in c) return { ok: false, text: c.problem };
+  const waiting = await readWaiting(now);
+  const room = suggestionRoom(from.agentId ? waiting.filter((w) => w.agent_id === from.agentId).length : 0, waiting.length);
+  if ("problem" in room) return { ok: false, text: room.problem };
+  const s = c.ok;
+  if (s.kind === "new" && lib.skills.some((k) => k.words.title.toLowerCase() === s.words.title.toLowerCase())) return { ok: false, text: `There is already a skill called “${s.words.title}”.` };
+  const base = s.kind === "change" ? byShort[s.short] : null;
+  const { data, error } = await db().from("skill_suggestions").insert({
+    agent_id: from.agentId, run_id: from.runId, skill_id: base?.id ?? null, base_version: base?.live ?? null,
+    title: s.words.title, use_when: s.words.when, steps: s.words.steps, why: s.kind === "change" ? s.why : null,
+    source: from.source, made_by: from.by, outside: from.outside,
+  }).select("id").single();
+  if (error || !data) { if (suggestionsMissing(error)) return { ok: false, text: "Skill suggestions aren’t set up yet." }; throw new Error(error?.message ?? "Not saved."); }
+  return { ok: true, id: String(data.id), text: s.kind === "change" ? `a change to “${s.words.title}”` : `a new skill, “${s.words.title}”` };
+}
+
+async function oneWaiting(id: string): Promise<SuggestionRow | null> {
+  const { data, error } = await db().from("skill_suggestions").select(SUGGESTION_COLS).eq("id", id).eq("state", "proposed").maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as SuggestionRow | null) ?? null;
+}
+
+const decide = (id: string, state: "kept" | "discarded", by: string) =>
+  db().from("skill_suggestions").update({ state, decided_by: by, decided_at: new Date().toISOString() }).eq("id", id).eq("state", "proposed");
+
+/** The owner's Keep: a new skill (switched on for the agent that suggested it, room allowing) or a new version of the steps. */
+export async function keepSuggestion(id: string, by: string, now = Date.now()): Promise<{ ok: true; skillId: string; title: string; version: number; text: string; agentId: string | null } | { ok: false; text: string }> {
+  const s = await oneWaiting(id);
+  if (!s || suggestionGone(s.created_at, now)) return { ok: false, text: "That suggestion is gone." };
+  const who = s.agent_id ? `${s.agent_id}’s suggestion` : "A suggestion from your AI";
+  if (!s.skill_id) {
+    const r = await createSkill({ title: s.title, when: s.use_when, steps: s.steps, uses: [] }, by, "agent", who.slice(0, SKILL_CAPS.note));
+    if (!r.ok) return r;
+    let on = "";
+    if (s.agent_id) { const o = await setAgentSkill(s.agent_id, r.id, true, by); on = o.ok ? ", on for the agent that suggested it" : `. ${o.text}`; }
+    const d = await decide(id, "kept", by); if (d.error) throw new Error(d.error.message);
+    return { ok: true, skillId: r.id, title: s.title, version: 1, agentId: s.agent_id, text: `Kept “${s.title}” in your library${on}.` };
+  }
+  const cur = await readSkill(s.skill_id, now);
+  if (cur === "missing" || !cur) return { ok: false, text: "That skill is gone." };
+  if (s.base_version !== null && cur.skill.live !== s.base_version) return { ok: false, text: `“${cur.skill.words.title}” changed since this was suggested. Discard it, or edit the skill yourself.` };
+  const note = `${who}${s.why ? `: ${s.why}` : ""}`.slice(0, SKILL_CAPS.note);
+  const r = await editSkill(s.skill_id, { ...cur.skill.words, steps: s.steps, note }, by, "agent");
+  if (!r.ok) return r;
+  const d = await decide(id, "kept", by); if (d.error) throw new Error(d.error.message);
+  const version = r.version ?? cur.skill.live;
+  return { ok: true, skillId: s.skill_id, title: cur.skill.words.title, version, agentId: s.agent_id, text: `Kept as v${version}. Agents with it use it from their next run.` };
+}
+
+/** The owner's Discard: nothing changes, the suggestion is kept as discarded for the record. */
+export async function discardSuggestion(id: string, by: string): Promise<{ ok: true; title: string; agentId: string | null; skillId: string | null } | { ok: false; text: string }> {
+  const s = await oneWaiting(id);
+  if (!s) return { ok: false, text: "That suggestion is gone." };
+  const d = await decide(id, "discarded", by); if (d.error) throw new Error(d.error.message);
+  return { ok: true, title: s.title, agentId: s.agent_id, skillId: s.skill_id };
+}
+
+/** A kept lesson added to a skill's steps (the lesson's Keep picker): a new version, owner only. */
+export async function addLineToSkill(skillId: string, line: string, by: string): Promise<{ ok: true; title: string; version: number } | { ok: false; text: string }> {
+  const cur = await readSkill(skillId);
+  if (cur === "missing" || !cur) return { ok: false, text: "That skill is gone." };
+  const steps = stepsWithLine(cur.skill.words.steps, line);
+  if (!steps) return { ok: false, text: `That would make the steps longer than ${SKILL_CAPS.steps.toLocaleString("en-US")} characters.` };
+  const r = await editSkill(skillId, { ...cur.skill.words, steps, note: "Added a kept lesson" }, by);
+  if (!r.ok) return r;
+  return { ok: true, title: cur.skill.words.title, version: r.version ?? cur.skill.live };
+}
+
+/** withRun's step after a finished work run: the run's one suggestion, a change only to a skill it opened. Returns words for the run's summary. */
+export async function suggestSkill(agentId: string, runId: string, raw: unknown, outside: boolean): Promise<string> {
+  try {
+    const r = await saveSkillSuggestion(raw, { agentId, runId, source: "run", by: agentId, outside, opened: await openedIn(runId) });
+    return r.ok ? ` Suggested ${r.text}; it waits for the owner’s Keep.` : ` Skill suggestion not kept: ${r.text}`;
+  } catch (e) { return ` Skill suggestion not saved: ${(e instanceof Error ? e.message : String(e)).slice(0, 100)}.`; }
 }

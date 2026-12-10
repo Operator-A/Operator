@@ -167,7 +167,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   make drafts or proposals through the builder's and proposals' own code (an agent made there starts off
   duty with no actions), except `finish_run`, which only saves a Claude session's result onto the run of an
   agent that runs in Claude that started it, once, labelled as the session's words, with the pull request it names only when
-  GitHub shows it comes from that run's own branch, and the left-off note it names only onto that agent's own desk, as data, and the one lesson it names only as a lesson waiting for a person's Keep, checked against the evidence that run's note carried. `draft_brand` only saves a brand book section as a draft,
+  GitHub shows it comes from that run's own branch, and the left-off note it names only onto that agent's own desk, as data, and the one lesson it names only as a lesson waiting for a person's Keep, checked against the evidence that run's note carried, and the one skill it names only as a suggestion waiting for the owner's Keep. `draft_skill` only saves a skill suggestion, which changes nothing until the owner keeps it in OPERATOR. `draft_brand` only saves a brand book section as a draft,
   which changes nothing until the owner keeps it in OPERATOR. `draft_project` only keeps the one project draft, which makes no project until
   the owner creates it in OPERATOR. `draft_chain` only keeps a draft
   of a new or changed chain (a new one off, a changed one on or off as saved), which changes nothing until the owner
@@ -244,7 +244,10 @@ only customer emails any action causes are Shopify's own shipping and refund con
   in code (`SKILL_CAPS` in `core/skill-rules.ts`: 100 per business, 12 on per agent, steps 4,000 characters); code refuses a
   skill holding an address, phone number or link. A run is told its switched-on skills by title and when to use them and opens
   one's steps with `skill_read`, which comes with the desk and never through Can do or a playbook. Its Uses are hints, never
-  grants. The gateway and integrations never read skills (lint).
+  grants. An agent may suggest one new skill or better steps for one it opened, only at the end of a work run that finished
+  (an agent in Claude through `finish_run`, a member's Claude through `draft_skill`); it is stored as data in
+  `skill_suggestions` (2 waiting per agent, 10 per business, 14 days), changes nothing, and becomes a skill or a version only
+  through the owner's Keep. The gateway and integrations never read skills (lint).
 - Every run goes through `withRun` so it is logged in `agent_runs` and respects
   `agents.enabled` and `agents.daily_budget_usd`.
 - Tenancy: every table has `org_id` (an org is a business; none is special, and work that names no business is refused). Every query

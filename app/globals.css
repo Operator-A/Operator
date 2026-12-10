@@ -4672,3 +4672,30 @@ a.sk-tile:hover { text-decoration: none; color: var(--ink); box-shadow: 0 12px 3
   .sk-gap { flex-direction: column; align-items: flex-start; gap: 6px; }
   .sk-two { width: 100%; } .sk-two .sk-btn { flex: 1; height: 44px; } .sk-head.top > .sk-btn { width: 100%; height: 44px; }
 }
+/* Skills slice 2: suggestions waiting for the owner's Keep (mockup: Suggested by your team, Suggested by Kit) */
+.sk, .sk-tab { --sk-sug-bd: #E8DDF8; --sk-new: #EFE9FB; --sk-new-ink: #5B3FA8; --sk-chg: #FFF1E0; --sk-chg-ink: #8A4A0F; --sk-del: #B42328; --sk-add: #1F6B47; --sk-diff: #F6F6F8; }
+:root[data-theme="dark"] .sk, :root[data-theme="dark"] .sk-tab { --sk-sug-bd: #3A3150; --sk-new: #2C2540; --sk-new-ink: #C7B6F2; --sk-chg: #3A2A18; --sk-chg-ink: #F0C08A; --sk-del: #F08A8E; --sk-add: #8BD3AE; --sk-diff: #222228; }
+.sk-sugs { padding: 22px 26px; gap: 16px; }
+.sk-sug-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.sk-sug { border: 1px solid var(--sk-sug-bd); border-radius: 18px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sk-sug-one { border: 1px solid var(--sk-sug-bd); }
+.sk-sug-one > .sk-sug { border: 0; padding: 0; border-radius: 0; }
+.sk-sug-top { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--mut); }
+.sk-sug-chip { font-size: 11px; font-weight: 700; border-radius: 99px; padding: 2px 8px; }
+.sk-sug-chip.new { background: var(--sk-new); color: var(--sk-new-ink); }
+.sk-sug-chip.change { background: var(--sk-chg); color: var(--sk-chg-ink); }
+.sk-sug-out { font-size: 11px; font-weight: 700; border-radius: 99px; padding: 2px 8px; background: var(--sk-hint, #FFF6EB); color: var(--sk-hint-ink, #6A3A0B); }
+.sk-sug-t { font-size: 15px; }
+.sk-sug-p { font-size: 13px; color: var(--ink2); line-height: 1.5; }
+.sk-diff { display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.45; background: var(--sk-diff); border-radius: 12px; padding: 10px 12px; }
+.sk-diff .del { color: var(--sk-del); text-decoration: line-through; }
+.sk-diff .add { color: var(--sk-add); }
+.sk-sug-act { display: flex; gap: 8px; justify-content: flex-end; padding-top: 4px; }
+.sk-sug-act .sk-btn { height: 40px; font-size: 13px; }
+@media (max-width: 760px) {
+  .sk-sugs { padding: 14px; } .sk-sug-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .sk-sug { padding: 14px; } .sk-sug-act .sk-btn { flex: 1; height: 44px; }
+}
+/* Skills slice 2: the lesson Keep picker's "Add to a skill" picks the skill */
+.ls-skill { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--mut); }
+.ls-skill select { height: 42px; border-radius: 12px; border: 1px solid var(--bd); background: var(--card); color: var(--ink); padding: 0 12px; font: inherit; font-size: 14px; }

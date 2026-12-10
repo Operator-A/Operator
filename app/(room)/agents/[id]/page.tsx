@@ -5,7 +5,7 @@ import { getTz, requireSession } from "@/dashboard/data";
 import { orgPlaceAgent } from "@/dashboard/orgActions";
 import { setHandOut } from "@/dashboard/handoffActions";
 import { setAskYou } from "@/dashboard/questionActions";
-import { setSkillOn } from "@/dashboard/skillActions";
+import { discardSkillSuggestion, keepSkillSuggestion, lessonToSkill, setSkillOn } from "@/dashboard/skillActions";
 import { controlsOn } from "@/dashboard/session";
 import { atLeast } from "@/core/roles";
 import { deptHue, exportHref as exportPageHref, tabHref } from "@/dashboard/dept-rules";
@@ -39,7 +39,7 @@ export default async function Agent({ params, searchParams }: { params: Promise<
         save: saveSpec.bind(null, id), tryIt: tryBuilt.bind(null, id), goLive: goLive.bind(null, id), forget: forgetMemoryLine, keep: atLeast(me.role, "approver") ? keepLessonAt : null, discard: atLeast(me.role, "approver") ? discardLessonLine : null, owner: me.role === "owner", since: deskSince.bind(null, id),
         deskAdd: me.role === "owner" ? addDeskLine.bind(null, id) : null, deskLeftOff: me.role === "owner" ? editLeftOff.bind(null, id) : null,
         deskFileStart: me.role === "owner" ? deskUploadStart.bind(null, id) : null, deskFileDone: me.role === "owner" ? deskUploadDone.bind(null, id) : null, deskFileRemove: me.role === "owner" ? deskFileRemove.bind(null, id) : null,
-        skillOn: me.role === "owner" ? setSkillOn.bind(null, id) : null, goBack: goBack.bind(null, id),
+        skillOn: me.role === "owner" ? setSkillOn.bind(null, id) : null, skillKeep: me.role === "owner" ? keepSkillSuggestion : null, lessonToSkill: me.role === "owner" ? lessonToSkill : null, skillDiscard: me.role === "owner" ? discardSkillSuggestion : null, goBack: goBack.bind(null, id),
         runLength: me.role === "owner" ? setRunLength.bind(null, id) : null, stopRun: me.role === "owner" ? stopLongRun.bind(null, id) : null,
         routineSave: routineSave.bind(null, id), routineRemove: routineRemove.bind(null, id), code: atLeast(me.role, "approver") ? setCodeWork.bind(null, id) : null, runsOn: setRunsOn.bind(null, id), place: orgPlaceAgent.bind(null, id), follow: followAgent.bind(null, id),
         playbook: atLeast(me.role, "approver") ? approvePlaybookNow.bind(null, id) : null,
