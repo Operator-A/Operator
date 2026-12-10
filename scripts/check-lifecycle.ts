@@ -41,7 +41,7 @@ assert.match(allowLockedWhy("Sam", "new"), /put it on duty/);
 {
   const runs = [run("a", 2), run("b", 3), run("c", 4), run("d", 5), run("e", 6)];
   const s = streak(runs, { a: "good", b: "good", c: "not", d: "good", e: "good" }, new Set(), since);
-  assert.equal(s.good, 2, "a Not quite ends the streak, so only the two after it count");
+  assert.equal(s.good, 2, "a Not this ends the streak, so only the two after it count");
   assert.equal(s.ask, null, "every run is rated");
   assert.deepEqual(s.runs.map((r) => r.id), ["e", "d", "c", "b", "a"], "newest first");
 }
@@ -300,6 +300,16 @@ assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
   assert.match(mcp, /showRetired \|\| stages\?\.\[a\.id\]\?\.stage !== "retired"/);
   assert.match(src("core/operator-mcp-rules.ts"), /include_retired: \{ type: "string", enum: \["yes", "no"\]/);
   assert.ok(!/\.update\(|\.insert\(/.test(src("core/lifecycle.ts").slice(src("core/lifecycle.ts").indexOf("export async function stagesFor"))), "stagesFor only reads");
+}
+
+// the learning loop (docs/learning.md, slice 1): training is rated with the shared Rate row, Good / Not this, on every run
+{
+  const life = src("dashboard/components/agentLife.tsx");
+  assert.match(life, /Rate each run Good or Not this under Its work\./);
+  assert.ok(!/RateBox|VERDICT_WORDS|Not quite/.test(life), "the training card's own buttons are gone");
+  const ap = src("dashboard/agentPage.ts");
+  assert.ok(!/\bverdicts: /.test(ap) && !/ask: finished\(/.test(ap), "the page no longer picks one run to ask about");
+  assert.match(ap, /rated: ratedRuns\(reacted\.data \?\? \[\]\)/, "every run's rating, from the reactions the page already reads");
 }
 
 console.log("check:lifecycle ok");

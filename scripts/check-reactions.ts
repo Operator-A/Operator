@@ -1,6 +1,7 @@
 // Checks the teach-by-reacting rules (core/reaction-rules.ts): no database, no network.
 // Run: npm run check:reactions
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { MAX_REACTION, canReplace, planReaction, savedWords, tally, tallyWords } from "../core/reaction-rules";
 
@@ -62,5 +63,16 @@ assert.equal(tallyWords({ good: 0, not: 0, said: [] }), null);
 assert.match(savedWords(p, "Rowan", "Sales"), /Rowan follows it from the next run/);
 assert.match(savedWords(d, "Rowan", "Sales"), /Everyone in Sales follows it/);
 assert.match(savedWords({ verdict: "good", text: null, rule: null }, "Rowan", null), /scorecard/);
+
+// the Rate row (docs/learning.md, slice 1) saves through the same react action: Good / Not this, the words and who follows them
+{
+  const rr = readFileSync(new URL("../dashboard/components/rateRow.tsx", import.meta.url), "utf8");
+  assert.match(rr, /save\(verdict, verdict === "good" \? "" : text, scope\)/, "Good sends no words; Not this sends the words and who follows them");
+  assert.match(rr, /\["agent", name\], \.\.\.\(deptName \? \[\["department", deptName\]/, "who follows it: the agent, its department when it has one, everyone");
+  assert.match(rr, /\["crew", "Everyone"\]/);
+  const actions = readFileSync(new URL("../dashboard/actions.ts", import.meta.url), "utf8");
+  assert.match(actions, /export async function react\(agentId: string, runId: string, itemId: string \| null, verdict: string, text = "", scope = "agent"/);
+  assert.match(actions, /saveReaction\(agentId, who\.name, \{ runId, itemId, itemLabel \}, \{ verdict, text, scope, keep, replaces \}\)/, "one reaction per run, through saveReaction");
+}
 
 console.log("reaction rules: ok");

@@ -37,6 +37,7 @@ import { fmt, goalShape, measureOf, type MeasureShape } from "@/core/goal-rules"
 import { TOOLS as ACTIONS } from "@/core/gateway/policy";
 import { isLevel, type Level } from "@/core/trust-rules";
 import { finished, readStage, retireHint, stepLines, streak, turnedDownOf, verdictsOf, type Stage } from "@/core/lifecycle-rules";
+import { ratedRuns, type Rated } from "@/core/learning-rules";
 import { canGroups, chainsOf, headRows, upTo, type CanChoice, type CanGroup, type HandChain, type HeadRow, type UpTo } from "@/dashboard/handoff-rules";
 
 export interface SheetChoice { id: string; label: string; on: boolean; ready: boolean; why?: string;
@@ -126,6 +127,8 @@ export interface AgentPageData {
   glance: Glance;
   /** Its stage and training count (docs/lifecycle.md); null before the stage migration (no strip, nothing locked). */
   life: LifeView | null;
+  /** Each run's Good or Not this (docs/learning.md, slice 1), by run id: the Rate row on Its work and Past work. */
+  rated: Record<string, Rated>;
   /** Retired (hire, train and retire slice 2): since when, in the business's time zone; null for any other stage. */
   retired: { since: string } | null;
   /** OPERATOR's retire suggestion in words (slice 3), or null; it only suggests, and Keep snoozes it 30 days. */
@@ -150,10 +153,6 @@ export interface LifeView {
   /** When it last moved, as words ("Dec 3"). */
   since: string;
   good: number;
-  /** The run the page asks Good or Not quite about (training only), or null. */
-  ask: string | null;
-  /** How each run since training began counts, by run id. */
-  verdicts: Record<string, "good" | "not" | "failed" | "turned_down" | null>;
   /** Training is done: the owner may let it run on its own. */
   finished: boolean;
   lines: { new: string; training: string; own: string };
@@ -224,7 +223,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     levelsP,
     // its number (null before the scoreboard migration: the page shows Not picked yet)
     db().from("agents").select("score").eq("id", id).maybeSingle(),
-    db().from("reactions").select("verdict, created_at, run_id, item_id").eq("agent_id", id).gte("created_at", month).limit(1000),
+    db().from("reactions").select("verdict, created_at, updated_at, run_id, item_id, text").eq("agent_id", id).gte("created_at", month).limit(1000),
     db().from("agent_actions").select("tool, executed_at").eq("agent_id", id).eq("status", "applied").gte("executed_at", month).limit(2000),
     // its department's goals and their last 30 days of daily readings, for the number picker and a goal number
     // (active and paused: a paused goal that is its number still shows, as Paused; only active ones are offered)
@@ -328,6 +327,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     handOut: await handP,
     askYou: await askP,
     id, name: a.name, role: a.role, deptId: dept?.id ?? null, deptName: dept?.name ?? null,
+    rated: ratedRuns(reacted.data ?? []),
     enabled: b?.enabled ?? !!roster.agents[id]?.enabled, next: next ? when(next, tz) : null,
     model: menu.models.find((m) => m.id === spec?.model)?.label ?? null,
     runs: runs.reverse().map((r) => (longIds.has(r.id) ? { ...r, long: true } : r)),
@@ -405,8 +405,7 @@ function lifeView(stage: Stage | null, at: string, runs: Parameters<typeof strea
   const s = stage === "training" ? streak(runs, verdictsOf(rated), turnedDownOf(down), since) : { good: 0, ask: null, runs: [] };
   const day = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: tz }).format(new Date(since));
   return {
-    stage, since: day, good: s.good, ask: finished(stage, s.good) ? null : s.ask,
-    verdicts: Object.fromEntries(s.runs.map((r) => [r.id, r.verdict])),
+    stage, since: day, good: s.good,
     finished: finished(stage, s.good), lines: stepLines(stage, s.good, day),
   };
 }

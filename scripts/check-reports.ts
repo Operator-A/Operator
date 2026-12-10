@@ -114,7 +114,7 @@ assert.equal(v.sub, "Written Thu 11:00 AM from 3 runs · 1 model call, under $0.
 const sec = (r: typeof v, t: string) => r.sections.find((x) => x.title === t)!.lines;
 assert.deepEqual(v.sections.map((x) => x.title), ["What happened", "Worth a look"]);
 assert.equal(sec(v, "What happened").length, 2);
-assert.deepEqual(sec(v, "Worth a look")[0].chips[0], { label: `Morgan · ${new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(today[0].run.started_at))}, failed`, href: `/runs/${today[0].run.id}`, failed: true });
+assert.deepEqual(sec(v, "Worth a look")[0].chips[0], { label: `Morgan · ${new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(today[0].run.started_at))}, failed`, href: `/runs/${today[0].run.id}`, failed: true, runId: today[0].run.id }, "the chip opens its run's Rate popover (docs/learning.md)");
 assert.deepEqual(v.coming.map((c) => c.text), ["Morgan runs Thu 3:00 PM."], "only what runs soon");
 assert.equal(v.allLabel, "All 3 runs");
 assert.equal(reportView(rep, { ...opts, week: true }).heading, "Last 7 days in Finance");

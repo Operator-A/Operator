@@ -49,7 +49,9 @@ corrects what it learned on the Memory tab, so he teaches an agent once instead 
    the run summary names it. Pages are the owner's own workspace, so they are notes, framed as
    reference that never beats the rules. The Memory tab reads them the same way to show each
    page's title, size and any problem.
-3. The job hands `memory.block` to the model as its own system block after the instructions.
+3. The job hands `memory.block` to the model as its own system block after the instructions. A work run's block ends with
+   "Since your last run" (docs/learning.md): what happened to its work since its previous work run, written in code,
+   capped at 8 items and 1,200 characters and fenced as data. It sits outside the budget's trimming because its cap is in code.
 4. If the model read its memory (the job returns `remember`, even empty), withRun counts down
    next-run notes, retires 30-day notes past their date and replaces working memory. A rules
    fallback or a failed run leaves memory as it was.

@@ -24,6 +24,7 @@
     "check:header": "npx --yes tsx scripts/check-header.ts",
     "check:roster": "npx --yes tsx scripts/check-roster.ts",
     "check:reactions": "npx --yes tsx scripts/check-reactions.ts",
+    "check:learning": "npx --yes tsx scripts/check-learning.ts",
     "check:goals": "npx --yes tsx scripts/check-goals.ts",
     "check:proposals": "npx --yes tsx --conditions=react-server scripts/check-proposals.ts",
     "check:plans": "npx --yes tsx --conditions=react-server scripts/check-plans.ts",

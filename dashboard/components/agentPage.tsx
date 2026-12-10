@@ -20,7 +20,8 @@ import { RoutineFields, RunsOnPicker } from "./runsOn";
 import { ChipMark, Mark } from "./mark";
 import { CodeWork } from "./codeWork";
 import { AgentScoreboard, ScoreTiles } from "./agentScoreboard";
-import { FinishedCard, RateBox, RetireDialog, RetireHint, RetiredBar, StageStrip, TrainingCard, VERDICT_WORDS } from "./agentLife";
+import { FinishedCard, RetireDialog, RetireHint, RetiredBar, StageStrip, TrainingCard } from "./agentLife";
+import { RateRow, type RateSave } from "./rateRow";
 import { allowLocked } from "@/core/lifecycle-rules";
 import { HandOut } from "./handOut";
 import { AskYou } from "./askYou";
@@ -75,8 +76,8 @@ export interface AgentActions {
   askYou?: ((use: "off" | "allow", confirmed: boolean) => Promise<Result>) | null;
   /** Its number on the Scoreboard (scoreboard slice 1): owner only, checked on the server. Null for anyone else. */
   number: ((input: ScoreInput | null) => Promise<Result>) | null;
-  /** Good or Not quite on one of its runs (react, docs/lifecycle.md). Null when the member isn't an approver. */
-  rate: ((runId: string, itemId: null, verdict: string, text: string) => Promise<Result>) | null;
+  /** Good or Not this on one of its runs (react, docs/lifecycle.md). Null when the member isn't an approver. */
+  rate: ((runId: string, itemId: null, verdict: string, text: string, scope: string) => Promise<Result>) | null;
   /** Let it run on its own, and Skip training: owner only. Null for anyone else. */
   graduate: (() => Promise<Result>) | null;
   skip: ((confirmed: boolean) => Promise<Result>) | null;
@@ -352,9 +353,10 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
   const runWord = busy && doing === "run" ? "Starting…" : "Run now";
   // hire, train and retire (docs/lifecycle.md): a rating, the owner's Let it run on its own and Skip training
   const locked = allowLocked(d.life?.stage ?? null);
-  const rateRun = act.rate ? (runId: string) => (verdict: "good" | "not", text: string) => go(() => act.rate!(runId, null, verdict, text), "rate") : null;
+  // the Rate row (docs/learning.md, slice 1) on every finished run; it keeps its own busy state, so the page never waits on it
+  const rateOf = (runId: string): RateSave | null => (act.rate ? (verdict, text, scope) => act.rate!(runId, null, verdict, text, scope) : null);
+  const done = (status: string) => status === "ok" || status === "failed";
   const skipNow = () => { if (!act.skip) return; go(async () => { const r = await act.skip!(false); if (asksConfirm(r) && window.confirm(r.text)) return act.skip!(true); return r; }, "skip"); };
-  const verdictOf = (id: string) => d.life?.stage === "training" ? d.life.verdicts[id] ?? null : null;
   // retire and rehire (slice 2): the confirm reads what changes when it opens
   const [retiring, setRetiring] = useState(false);
   const retirePreview = act.retirePreview;
@@ -482,8 +484,8 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
       </div>
 
       {tab === "desk" && (
-        <Desk agentId={d.id} desk={d.desk} name={d.name} tz={tz} now={now} busy={busy} run={go}
-          act={{ forget: act.forget, keep: act.keep, discard: act.discard, add: act.deskAdd, leftOff: act.deskLeftOff, fileStart: act.deskFileStart, fileDone: act.deskFileDone, fileRemove: act.deskFileRemove, howtoAdd: act.howtoAdd, howtoDecide: act.howtoDecide, howtoForget: act.howtoForget }} />
+        <Desk agentId={d.id} desk={d.desk} name={d.name} deptName={d.deptName} rated={d.rated} tz={tz} now={now} busy={busy} run={go}
+          act={{ forget: act.forget, keep: act.keep, discard: act.discard, add: act.deskAdd, leftOff: act.deskLeftOff, fileStart: act.deskFileStart, fileDone: act.deskFileDone, fileRemove: act.deskFileRemove, howtoAdd: act.howtoAdd, howtoDecide: act.howtoDecide, howtoForget: act.howtoForget, rate: act.rate ? (runId: string) => rateOf(runId)! : null }} />
       )}
 
       {tab === "score" && (
@@ -505,8 +507,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
                 <div className="apg-run1-h"><b>{dayLabel(latest.at, tz, now)} {clock(latest.at, tz)}</b><span>{runTitle(latest.trigger)} · {latest.long ? "Long · " : ""}{runFoot(latest.steps, latest.at, latest.endedAt, latest.costUsd)}{s.look !== "ok" ? ` · ${s.word}` : ""}</span>
                   {latest.session ? <a href={latest.session} target="_blank" rel="noopener noreferrer">Open in Claude</a> : <Link href={`/runs/${latest.id}`}>How it thought</Link>}</div>
                 {latest.result && <p className={s.look === "bad" ? "bad" : undefined}>{latest.result}</p>}
-                {d.life?.ask === latest.id && <RateBox name={d.name} busy={busy && doing === "rate"} rate={rateRun ? rateRun(latest.id) : null} />}
-                {d.life?.ask !== latest.id && verdictOf(latest.id) && <div className="lf-rate"><span className={`lf-v ${verdictOf(latest.id)}`}>{VERDICT_WORDS[verdictOf(latest.id)!]}</span></div>}
+                {done(latest.status) && !latest.inClaude && <div className="rt-host"><span className="rt-q">How did {d.name} do?</span><RateRow name={d.name} deptName={d.deptName} rated={d.rated[latest.id] ?? null} save={rateOf(latest.id)} /></div>}
                 {latest.lines.length > 0 && (s.look === "live" || openRun === latest.id) && <ul className="dp-steps">{latest.lines.map((l, i) => <li key={i} className={l.state}><span className="ck" /><span>{l.label}</span></li>)}</ul>}
                 {latest.lines.length > 0 && s.look !== "live" && <button type="button" className="apg-steps" aria-expanded={openRun === latest.id} onClick={() => setOpenRun(openRun === latest.id ? null : latest.id)}>{openRun === latest.id ? "Hide its steps" : "Its steps"}</button>}
                 {mine.length > 0 && (
@@ -526,8 +527,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
                   <div key={r.id} id={`run-${r.id}`} className="apg-line-i">
                     <span className="m">{dayLabel(r.at, tz, now)} {clock(r.at, tz)}{r.trigger === "manual" ? " · Run by hand" : r.trigger === "event" ? " · Started by an event" : ""} · {mine.length ? `${mine.length} need${mine.length === 1 ? "s" : ""} you` : s.word}</span>
                     {r.result && <p className={s.look === "bad" ? "bad" : undefined}>{r.result}</p>}
-                    {d.life?.ask === r.id && <RateBox name={d.name} busy={busy && doing === "rate"} rate={rateRun ? rateRun(r.id) : null} />}
-                    {d.life?.ask !== r.id && verdictOf(r.id) && <span className={`lf-v ${verdictOf(r.id)}`}>{VERDICT_WORDS[verdictOf(r.id)!]}</span>}
+                    {done(r.status) && !r.inClaude && <div className="rt-host"><RateRow name={d.name} deptName={d.deptName} rated={d.rated[r.id] ?? null} save={rateOf(r.id)} /></div>}
                     <span className="lk">{mine.length > 0 && <Link href={reviewHref}>Review</Link>}{r.session ? <a href={r.session} target="_blank" rel="noopener noreferrer">Open in Claude</a> : <Link href={`/runs/${r.id}`}>How it thought</Link>}</span>
                   </div>
                 );

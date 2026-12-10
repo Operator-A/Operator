@@ -43,7 +43,7 @@ export interface Streak {
 
 /**
  * Good runs in a row since training began (`since`, the stage's stage_at), counted from the newest run back. A work run
- * (not a chat, try, approval, interview or setup run) that failed, that the owner rated Not quite, or that had a draft
+ * (not a chat, try, approval, interview or setup run) that failed, that the owner rated Not this, or that had a draft
  * turned down ends the streak. An unrated finished run neither counts nor breaks it; a skipped or running one is left
  * out. Ratings are the owner's reactions on the run itself; drafts are its turned-down approvals.
  */

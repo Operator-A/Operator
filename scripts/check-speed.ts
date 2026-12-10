@@ -16,6 +16,7 @@ import { liveKey, runOfPath, shouldRefresh } from "../dashboard/live-rules";
 
 // actions that change nothing the page shows: they answer with text only
 const READ_ONLY = new Set([
+  "dashboard/actions.ts:runGlance",
   "dashboard/actions.ts:dryRun", "dashboard/actions.ts:previewChain",
   // what retiring would do, read for the confirm (hire, train and retire slice 2): changes nothing
   "dashboard/actions.ts:retirePreview",
@@ -271,6 +272,18 @@ if (/from "node:crypto"|from "crypto"/.test(read("core/mcp-rules.ts"))) problems
   if (!/= await Promise\.all\(\[/.test(rest) || (rest.match(/\bawait\b/g) ?? []).length !== 2 || /\.map\(async|for \(const [^)]*\) \{[^}]*await /.test(rest)) problems.push("core/scoreboard.ts: read every agent's rows in one Promise.all round, never a read per agent (rule 15).");
   if (!/if \(\(data \?\? \[\]\)\.length < BOARD_PAGE\) return/.test(sb)) problems.push("core/scoreboard.ts: read another page of runs only while a page comes back full (rule 15).");
   if (/scoreRows\(/.test(home.split("async function OverviewPane")[1]?.split("\nasync function ")[0] ?? "")) problems.push("app/(room)/page.tsx: the Overview's shell shouldn't await the Scoreboard's reads; read them inside its own streamed component (rule 15).");
+}
+
+// 16. The learning loop (docs/learning.md, slice 1): a work run's evidence is read beside loadMemory in one round, never on a
+//     page load; a report's run chip reads its run only when tapped; the Rate row keeps its own busy state (no refresh).
+for (const f of ["app", "dashboard"].filter(existsSync).flatMap(walk).filter((x) => /\.(ts|tsx)$/.test(x))) {
+  if (/from "@\/core\/learning"/.test(readFileSync(f, "utf8"))) problems.push(`${f}: the evidence read (core/learning.ts) runs with a work run, never on a page load (rule 16).`);
+}
+{
+  const rr = read("dashboard/components/rateRow.tsx");
+  if (/router\.refresh\(/.test(rr)) problems.push("dashboard/components/rateRow.tsx: a rating revalidates on the server; no router.refresh() (rule 16).");
+  if (!/useTransition\(\)/.test(rr) || !/setNow\(said\)/.test(rr)) problems.push("dashboard/components/rateRow.tsx: a rating should show at once and save in a transition (rule 16).");
+  if (!/if \(!g\) glance\(runId\)/.test(rr)) problems.push("dashboard/components/rateRow.tsx: a run chip reads its run on the tap, once (rule 16).");
 }
 
 if (problems.length) { console.error(problems.join("\n")); process.exit(1); }

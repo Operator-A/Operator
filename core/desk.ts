@@ -3,6 +3,7 @@ import "server-only";
 // runs, for its Desk tab. Lines and the left-off note live in agent_memory (core/memory.ts writes them);
 // past work is its recent runs. Notes, never authority: the gateway and integrations never import this
 // file (lint), and nothing here chooses a recipient, URL, product or category.
+import { WORK_TRIGGERS } from "@/core/learning-rules";
 import { db } from "@/core/db";
 import { orgId } from "@/core/tenancy";
 import { actor } from "@/core/actor";
@@ -40,7 +41,7 @@ export async function deskView(agentId: string, agentName: string): Promise<Desk
       .in("grp", ["standing_order", "note", "lesson", "working", "left_off", "howto"]).in("state", ["kept", "proposed"])
       .order("created_at", { ascending: false }).limit(200),
     db().from("agent_runs").select("id, started_at, trigger, status, summary").eq("agent_id", agentId)
-      .in("trigger", ["cron", "manual", "chain", "event"]).in("status", ["ok", "failed"])
+      .in("trigger", [...WORK_TRIGGERS]).in("status", ["ok", "failed"])
       .order("started_at", { ascending: false }).limit(20),
     db().from("desk_files").select(FILE_COLS).eq("agent_id", agentId).is("removed_at", null).order("created_at", { ascending: false }).limit(DESK_CAPS.files + 10),
   ]);
