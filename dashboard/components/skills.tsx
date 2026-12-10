@@ -9,7 +9,8 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Toast } from "./client";
 import { SKILL_CAPS, type SkillFilter } from "@/core/skill-rules";
-import type { AgentSkillsView, LibraryView, SkillView, SuggestionCard, ToolChoice } from "@/dashboard/skills";
+import { leftWords, parseSkillMd, type MdImport } from "@/core/skill-md-rules";
+import type { AgentSkillsView, BrowseCard, BrowseView, LibraryView, SkillView, SuggestionCard, ToolChoice } from "@/dashboard/skills";
 
 type Result = { ok: boolean; text: string; href?: string };
 type Words = { title: string; when: string; steps: string; uses: string[] };
@@ -67,6 +68,7 @@ export function SkillsLibrary({ v, filter: f0, owner, act }: { v: LibraryView; f
       <header className="sk-head">
         <span className="sk-hl"><h1>Skills</h1><span>How your agents do a task. Switch a skill on for the agents that should use it.</span></span>
         <span className="sk-sp" />
+        {!v.missing && <Link href="/skills/browse" className="sk-btn sk-browse">Browse more</Link>}
         {owner && !v.missing && <Link href="/skills/new" className="sk-btn dark">+ New skill</Link>}
       </header>
 
@@ -97,7 +99,7 @@ export function SkillsLibrary({ v, filter: f0, owner, act }: { v: LibraryView; f
             <div className="sk-grid">
               {shown.map((s) => (
                 <Link key={s.id} href={`/skills/${s.id}`} className="sk-tile">
-                  <span className="sk-tile-top"><span className={`sk-src ${s.src}`}>{s.srcWord}</span><span className="sk-v">v{s.v}</span></span>
+                  <span className="sk-tile-top"><span className={`sk-src ${s.src}`}>{s.srcWord}</span><span className="sk-v">v{s.v}</span>{s.next && <span className="sk-src builtin sk-out">v{s.next} out</span>}</span>
                   <b className="sk-tile-t">{s.title}</b>
                   <span className="sk-tile-w">{s.when}</span>
                   <span className="sk-tile-foot">
@@ -107,6 +109,92 @@ export function SkillsLibrary({ v, filter: f0, owner, act }: { v: LibraryView; f
                     <span className="sk-uses">{s.uses}</span>
                   </span>
                 </Link>
+              ))}
+            </div>
+          )}
+          <Link href="/skills/browse" className="sk-browse-link">Browse built-in and community ›</Link>
+        </>
+      )}
+      {toastEl}
+    </div>
+  );
+}
+
+// ---- Browse more (slice 3): built-in and community skills, and Import a SKILL.md; each lands on for no one
+
+const TABS: ["built" | "comm", string][] = [["built", "Built-in"], ["comm", "Community"]];
+
+export function SkillsBrowse({ v, owner, act }: { v: BrowseView; owner: boolean; act: { add: (from: "builtin" | "community", id: string) => Promise<Result>; imp: (text: string) => Promise<Result> } | null }) {
+  const { busy, go, toastEl } = useTaps();
+  const [tab, setTab] = useState<"built" | "comm">("built");
+  const [imp, setImp] = useState<{ name: string; size: string; text: string; read: { ok: MdImport } | { problem: string } } | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const cards: BrowseCard[] = tab === "built" ? v.built : v.comm;
+  const pickFile = (f: File | undefined) => {
+    if (!f) return;
+    f.text().then((text) => setImp({ name: f.name, size: f.size < 1024 ? `${f.size} B` : `${(f.size / 1024).toFixed(1)} KB`, text, read: parseSkillMd(text) }), () => setImp(null));
+  };
+  const line = tab === "built"
+    ? "Starter skills that ship with OPERATOR. A newer version is offered on the skill, never applied by itself."
+    : "Shared by people on OPERATOR through Operator-A/packs. Each one passed OPERATOR’s checks and a maintainer’s read before it shows here.";
+  return (
+    <div className="dp sk">
+      <Link href="/skills" className="sk-back">‹ Skills</Link>
+      <header className="sk-head">
+        <span className="sk-hl"><h1>Browse more</h1><span>Adding puts a skill in your library, on for no one. You pick the agents.</span></span>
+        {owner && act && !v.missing && <button type="button" className="sk-btn" onClick={() => setImporting(true)}>Import a SKILL.md</button>}
+      </header>
+      {v.missing ? <section className="sk-card sk-empty">Skills aren’t set up yet: the database needs its skills tables.</section> : (
+        <>
+          {importing && owner && act && (
+            <section className="sk-card sk-imp" aria-label="Import a SKILL.md">
+              <div className="sk-imp-l">
+                <b>Import a SKILL.md</b>
+                <span className="sk-mut">From Claude or another agent tool. OPERATOR keeps the words only: its name becomes the title, its description the when-to-use line, and the body the steps. Scripts, attached files and links are left out.</span>
+                <label className="sk-drop">
+                  <input type="file" accept=".md,text/markdown,text/plain" onChange={(e) => pickFile(e.target.files?.[0])} />
+                  {imp ? <><b>{imp.name}</b><span>{imp.size} · read</span></> : <><b>Choose a SKILL.md</b><span>One file, up to 40 KB</span></>}
+                </label>
+              </div>
+              <div className="sk-imp-r">
+                <span className="sk-imp-h">It will look like this</span>
+                {!imp ? <span className="sk-mut">Pick a file to see it here first.</span> : "problem" in imp.read ? <span className="sk-imp-left bad">{imp.read.problem}</span> : (
+                  <>
+                    <b className="sk-imp-t">{imp.read.ok.title}</b>
+                    <span className="sk-imp-w">{imp.read.ok.when}</span>
+                    {leftWords(imp.read.ok.left) && <span className="sk-imp-left">{leftWords(imp.read.ok.left)}</span>}
+                  </>
+                )}
+                <span className="sk-imp-act">
+                  <button type="button" className="sk-btn" disabled={busy} onClick={() => { setImporting(false); setImp(null); }}>Cancel</button>
+                  <button type="button" className="sk-btn dark" disabled={busy || !imp || "problem" in imp.read} onClick={() => imp && go(() => act.imp(imp.text))}>Add to library</button>
+                </span>
+              </div>
+            </section>
+          )}
+          <div className="sk-tabs" role="tablist" aria-label="Where from">
+            {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>{label}</button>)}
+          </div>
+          <span className="sk-tabline">{line}</span>
+          {cards.length === 0 ? (
+            <section className="sk-card sk-empty">{tab === "built" ? "No built-in skills." : v.commState === "off" ? "Community skills are turned off on this OPERATOR." : v.commState === "down" ? "Community skills couldn’t be read just now. Try again in a few minutes." : "No community skills yet. Share one: open a skill, choose Export, and send the file to Operator-A/packs as a pull request."}</section>
+          ) : (
+            <div className="sk-grid">
+              {cards.map((c) => (
+                <div key={c.id} className="sk-tile sk-bcard">
+                  <span className="sk-tile-top"><span className={`sk-src ${tab === "built" ? "builtin" : "community"}`}>{tab === "built" ? "Built-in" : "Community"}</span><span className="sk-v">v{c.v} · {c.by}</span></span>
+                  <b className="sk-tile-t">{c.title}</b>
+                  <span className="sk-tile-w">{c.when}</span>
+                  {open === c.id && <span className="sk-bsteps">{c.steps}</span>}
+                  <span className="sk-tile-foot">
+                    <span className="sk-uses">{c.line}</span>
+                    <button type="button" className="sk-link" onClick={() => setOpen(open === c.id ? null : c.id)}>{open === c.id ? "Hide steps" : "Steps"}</button>
+                    <span className="sk-sp" />
+                    {c.have ? <span className="sk-have">In your library</span>
+                      : owner && act ? <button type="button" className="sk-btn dark sm" disabled={busy || !v.room} title={v.room ? undefined : "Your library is full."} onClick={() => go(() => act.add(tab === "built" ? "builtin" : "community", c.id))}>Add to library</button> : null}
+                  </span>
+                </div>
               ))}
             </div>
           )}
@@ -170,7 +258,15 @@ export function NewSkill({ choices, owner, create }: { choices: ToolChoice[]; ow
   );
 }
 
-export function SkillPage({ v, owner, act }: { v: SkillView; owner: boolean; act: { save: (w: Words) => Promise<Result>; back: (n: number) => Promise<Result>; on: (agentId: string, skillId: string, on: boolean) => Promise<Result> } | null }) {
+/** Export: the skill as a skill file, downloaded in the browser; nothing is sent anywhere. */
+function download(name: string, body: string) {
+  const url = URL.createObjectURL(new Blob([body], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function SkillPage({ v, owner, act }: { v: SkillView; owner: boolean; act: { save: (w: Words) => Promise<Result>; back: (n: number) => Promise<Result>; on: (agentId: string, skillId: string, on: boolean) => Promise<Result>; take: () => Promise<Result> } | null }) {
   const { busy, go, toastEl } = useTaps();
   const start = (): Words => ({ title: v.title, when: v.when, steps: v.steps, uses: v.uses.map((u) => u.id) });
   const [edit, setEdit] = useState(false);
@@ -190,8 +286,18 @@ export function SkillPage({ v, owner, act }: { v: SkillView; owner: boolean; act
         </span>
         {owner && act && (edit
           ? <span className="sk-two"><button type="button" className="sk-btn" disabled={busy} onClick={() => { setEdit(false); setW(start()); }}>Cancel</button><button type="button" className="sk-btn dark" disabled={busy} onClick={() => go(() => act.save(w), (r) => { if (r.ok) setEdit(false); })}>Save as v{v.nextV}</button></span>
-          : <button type="button" className="sk-btn dark" onClick={() => setEdit(true)}>Edit</button>)}
+          : <span className="sk-two"><button type="button" className="sk-btn" title="A .json file to share by pull request to Operator-A/packs" onClick={() => download(v.file.name, v.file.body)}>Export</button><button type="button" className="sk-btn dark" onClick={() => setEdit(true)}>Edit</button></span>)}
+        {!(owner && act) && <button type="button" className="sk-btn" onClick={() => download(v.file.name, v.file.body)}>Export</button>}
       </header>
+
+      {v.update && !edit && (
+        <section className="sk-card sk-upd" aria-label={`Version ${v.update.v} is out`}>
+          <span className="sk-ch"><b>v{v.update.v} is out</b><span>From {v.update.author === "OPERATOR" ? "Built-in" : v.update.author} · nothing changes until you take it</span></span>
+          {v.update.diff.length > 0 && <span className="sk-diff">{v.update.diff.map((l, i) => <span key={i} className={l.kind}>{l.text}</span>)}</span>}
+          {v.update.other.map((o) => <span key={o} className="sk-mut">{o}</span>)}
+          {owner && act && <span className="sk-sug-act"><button type="button" className="sk-btn dark" disabled={busy} onClick={() => go(() => act.take())}>Take v{v.update.v}</button></span>}
+        </section>
+      )}
 
       <div className="sk-cols">
         <div className="sk-col">

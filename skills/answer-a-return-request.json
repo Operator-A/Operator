@@ -1,0 +1,14 @@
+{
+  "id": "answer-a-return-request",
+  "kind": "skill",
+  "version": 1,
+  "author": "OPERATOR",
+  "license": "AGPL-3.0-only",
+  "needs_operator": "0.1.0",
+  "title": "Answer a return request",
+  "when": "A customer asks to return or exchange an item. Check the window, offer the next step, never promise a refund.",
+  "steps": "1. Find the order by its number. Note the date it shipped and what was in it.\n2. Check the return window in the Handbook's Policies. If it has passed, say so kindly and offer what the policy allows instead.\n3. If it is inside the window, say how the return works in two or three short sentences, in the business's voice.\n4. Never promise a refund, an amount or a date. Say the team will confirm once the item is back.\n5. If the customer is upset, thank them for saying so before anything else.\n6. Keep it under 120 words. End with one clear next step for the customer.",
+  "uses": [
+    "shopify_recent_orders"
+  ]
+}

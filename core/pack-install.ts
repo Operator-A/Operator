@@ -8,13 +8,14 @@ import { loadCrew } from "@/agents/registry";
 import { loadFlow, saveFlowVersion, type Flow } from "@/core/flow";
 import { loadOrg, setHolder } from "@/core/org";
 import { liveRows, livePlan, seatFlow, seatPlan, setupSteps, startWords, type LiveOrg, type SetupStep } from "@/core/pack-install-rules";
-import { findPack, keepCommunityCopy } from "@/core/org-packs";
+import { findPack, keepCommunityCopy, orgPackById } from "@/core/org-packs";
+import { installPackSkills } from "@/core/skills";
 import type { InstallRows } from "@/core/install-rules";
 import { readSpec, saveSpecVersion } from "@/core/agent-spec";
 import { packUpdate, readTag, type LiveAgent, type PackUpdate } from "@/core/pack-update-rules";
 import type { AgentPack, DepartmentPack } from "@/core/pack-rules";
 import { randomUUID } from "node:crypto";
-import { AGENT_PACKS } from "@/core/packs";
+import { AGENT_PACKS, packById } from "@/core/packs";
 import { DEPT_SHELLS, taskById } from "@/core/tasks";
 import { taskPlan } from "@/core/task-install-rules";
 import type { Layout } from "@/core/widget-rules";
@@ -125,6 +126,12 @@ async function fillSeat(pack: AgentPack, seat: { id: string; holder: string; tit
     throw new Error(`The ${pack.name} pack wasn’t installed, and nothing it added was kept: ${e instanceof Error ? e.message : String(e)}`);
   }
   await keepCommunityCopy(pack, by).catch(() => undefined);
+  // the skills it brings (skills slice 3): words in the library, on for this agent; never a tool or action, never failing the install
+  if (pack.skills?.length) {
+    const own = packById(pack.id, "agent") ? null : await orgPackById(pack.id, "agent").catch(() => null);
+    const source = packById(pack.id, "agent") ? "builtin" : own && own.source !== "community" ? "own" : "community";
+    await installPackSkills(pack.skills, plan.agentId, { source, packId: pack.id, author: pack.author }, by).catch(() => 0);
+  }
   return { agentId: plan.agentId, name: String(plan.agent.name) };
 }
 

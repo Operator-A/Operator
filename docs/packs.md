@@ -329,6 +329,12 @@ Only the owner uploads, removes or exports, and each is in the audit log (`uploa
 `export_pack`). `check:pack-upload` holds all of it. The Export page also asks for the author name the file shows
 (it starts as "An OPERATOR user", never the business).
 
+## Skills in packs and the packs repo
+
+An agent pack may carry up to 4 skills (`skills`: title, when and steps, words only), added to the library and switched
+on for the agent it installs. The packs repo also holds community skills in `skills/`, listed under `skills` in its
+`index.json`; see `docs/skills.md`.
+
 ## Community packs
 
 Packs people share with everyone on OPERATOR (slice 7, decided 2026-11-29) live as JSON files in the public repo

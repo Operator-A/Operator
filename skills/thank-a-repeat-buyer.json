@@ -1,0 +1,14 @@
+{
+  "id": "thank-a-repeat-buyer",
+  "kind": "skill",
+  "version": 1,
+  "author": "OPERATOR",
+  "license": "AGPL-3.0-only",
+  "needs_operator": "0.1.0",
+  "title": "Thank a repeat buyer",
+  "when": "A customer places their third order or more. Draft a short thank-you, no discount unless the owner set one.",
+  "steps": "1. Check the customer's order count. Only write when it is three or more.\n2. Thank them for coming back, naming how many orders it is.\n3. Mention what they ordered this time in a few words.\n4. Offer no discount or gift unless the Handbook names one for repeat buyers.\n5. Keep it to three sentences in the business's voice.\n6. It is a draft. It goes out only after the owner approves it.",
+  "uses": [
+    "shopify_recent_orders"
+  ]
+}

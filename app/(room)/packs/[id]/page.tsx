@@ -93,6 +93,9 @@ export default async function PackPage({ params, searchParams }: { params: Promi
             {p.suggests.length > 0 && <><span className="pk-h6">Can ask for (all start off)</span><div className="pk-list">{p.suggests.map((x) => (
               <div key={x.id} className="pk-li"><span className="t"><b>{x.label}</b><small>You turn it on when you add it, or later on its page. Each one is a draft for your OK.</small></span></div>
             ))}</div></>}
+            {p.skills.length > 0 && <><span className="pk-h6">Skills it brings</span><div className="pk-list">{p.skills.map((x) => (
+              <div key={x.title} className="pk-li"><span className="t"><b>{x.title}</b><small>{x.when} Added to your library, on for this agent. A skill is words: it gives no tool or action.</small></span></div>
+            ))}</div></>}
             <Conns conns={p.conns} />
           </>}
         </div>

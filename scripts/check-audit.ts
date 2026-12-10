@@ -45,7 +45,7 @@ const AUDITED = [
   // the skills library (docs/skills.md, skills library slice 1): what agents follow when a task fits
   "newSkill", "saveSkill", "goBackSkillAt", "setSkillOn",
   // slice 2: the owner keeps or discards a suggestion, and adds a kept lesson to a skill
-  "keepSkillSuggestion", "discardSkillSuggestion", "lessonToSkill",
+  "keepSkillSuggestion", "discardSkillSuggestion", "lessonToSkill", "addCatalogSkill", "importSkillMd", "takeSkillUpdate",
 ];
 
 // not audited: they change nothing an agent may do, spend or reach, or keep their own history

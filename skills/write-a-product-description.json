@@ -1,0 +1,14 @@
+{
+  "id": "write-a-product-description",
+  "kind": "skill",
+  "version": 1,
+  "author": "OPERATOR",
+  "license": "AGPL-3.0-only",
+  "needs_operator": "0.1.0",
+  "title": "Write a product description",
+  "when": "New or refreshed product copy. Facts only from the product record, three short paragraphs.",
+  "steps": "1. Read the product's current title, type, tags and description.\n2. Use only facts that are in the product record. If a fact you want is missing, leave it out and say so in your notes.\n3. Paragraph one: what it is and who it is for, in one or two sentences.\n4. Paragraph two: what makes it different, with one concrete detail.\n5. Paragraph three: how to use it or care for it.\n6. Match the Voice chapter of the Handbook. No claims about origins or certifications unless the record states them.\n7. Write a search title under 60 characters and a search description under 155.",
+  "uses": [
+    "shopify_product_copy"
+  ]
+}

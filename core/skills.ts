@@ -4,6 +4,7 @@ import "server-only";
 // here grants a tool or an action, and the gateway and integrations never import this file (lint).
 import { db } from "@/core/db";
 import { TOOL_LIST } from "@/core/tools/catalog";
+import { fileWords, readRef, refOf, type SkillFile } from "@/core/skill-catalog-rules";
 import { SKILL_CAPS, SKILL_TOOL, agentRoom, changeNote, cleanSkill, cleanSuggestion, countUses, libraryRoom, sameWords, shortId, stepSkill, stepsWithLine, suggestionGone, suggestionRoom, type RunSkill, type SkillSource, type SkillWords } from "@/core/skill-rules";
 
 export interface SkillRow { id: string; title: string; live: number; source: SkillSource; source_ref: string | null; author: string | null; created_at: string; updated_at: string }
@@ -125,14 +126,17 @@ async function titleTaken(title: string, except?: string): Promise<boolean> {
   return ((data ?? []) as { id: string; title: string }[]).some((r) => r.id !== except && r.title.toLowerCase() === title.toLowerCase());
 }
 
-/** A new skill of the owner's own, version 1. Returns its id. */
-export async function createSkill(raw: unknown, by: string, how: "owner" | "agent" = "owner", note?: string): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
+/** Where a skill came from when it isn't the owner's own (slice 3): built-in or community, its file and version, its author. */
+export interface Origin { source: SkillSource; ref: string | null; author: string | null }
+
+/** A new skill, version 1 (the owner's own unless an origin says otherwise). Returns its id. */
+export async function createSkill(raw: unknown, by: string, how: "owner" | "agent" | "import" = "owner", note?: string, origin?: Origin): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
   const c = cleanSkill(raw, usableTools());
   if ("problem" in c) return { ok: false, text: c.problem };
   const room = libraryRoom(await liveCount());
   if ("problem" in room) return { ok: false, text: room.problem };
   if (await titleTaken(c.skill.title)) return { ok: false, text: `There is already a skill called “${c.skill.title}”.` };
-  const { data, error } = await db().from("skills").insert({ title: c.skill.title, created_by: by }).select("id").single();
+  const { data, error } = await db().from("skills").insert({ title: c.skill.title, created_by: by, ...(origin ? { source: origin.source, source_ref: origin.ref, author: origin.author?.slice(0, 80) ?? null } : {}) }).select("id").single();
   if (error || !data) throw new Error(error?.message ?? "The skill wasn’t saved.");
   const id = String(data.id);
   const w = c.skill;
@@ -142,7 +146,7 @@ export async function createSkill(raw: unknown, by: string, how: "owner" | "agen
 }
 
 /** The owner's edit: a new version that agents use from their next run. No change makes no version. */
-export async function editSkill(id: string, raw: unknown, by: string, how: "owner" | "agent" = "owner"): Promise<{ ok: true; version: number | null } | { ok: false; text: string }> {
+export async function editSkill(id: string, raw: unknown, by: string, how: "owner" | "agent" | "update" = "owner"): Promise<{ ok: true; version: number | null } | { ok: false; text: string }> {
   const d = await readSkill(id);
   if (d === "missing") return { ok: false, text: "Skills aren’t set up yet." };
   if (!d) return { ok: false, text: "That skill is gone." };
@@ -303,4 +307,55 @@ export async function suggestSkill(agentId: string, runId: string, raw: unknown,
     const r = await saveSkillSuggestion(raw, { agentId, runId, source: "run", by: agentId, outside, opened: await openedIn(runId) });
     return r.ok ? ` Suggested ${r.text}; it waits for the owner’s Keep.` : ` Skill suggestion not kept: ${r.text}`;
   } catch (e) { return ` Skill suggestion not saved: ${(e instanceof Error ? e.message : String(e)).slice(0, 100)}.`; }
+}
+
+// ---- Built-in, community and imported skills (slice 3): each lands in the library on for no one, through createSkill
+
+/** The library skill that came from this built-in or community file, if any. */
+async function fromFile(source: "builtin" | "community", fileId: string): Promise<{ id: string; title: string } | null> {
+  const { data, error } = await db().from("skills").select("id, title, source_ref").eq("source", source).is("removed_at", null).like("source_ref", `${fileId}@%`);
+  if (error) throw new Error(error.message);
+  const r = ((data ?? []) as { id: string; title: string; source_ref: string | null }[]).find((x) => readRef(x.source_ref)?.id === fileId);
+  return r ? { id: r.id, title: r.title } : null;
+}
+
+/** Add to library: a built-in or community skill, on for no one. Refused when the library has it already. */
+export async function addFromFile(f: SkillFile, source: "builtin" | "community", by: string): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
+  const had = await fromFile(source, f.id);
+  if (had) return { ok: false, text: `“${had.title}” is in your library already.` };
+  return createSkill(fileWords(f), by, "import", `Added from ${source === "builtin" ? "Built-in" : `Community, by ${f.author}`.slice(0, 100)}`, { source, ref: refOf(f.id, f.version), author: source === "builtin" ? null : f.author });
+}
+
+/** Import a SKILL.md: its words, checked again by cleanSkill, as the owner's own skill on for no one. */
+export async function importSkill(words: { title: string; when: string; steps: string }, by: string) {
+  return createSkill({ ...words, uses: [] }, by, "import", "Imported from a SKILL.md");
+}
+
+/** Take a newer built-in or community version: a new version of the words, live from agents' next run, Go back as ever. */
+export async function takeUpdate(skillId: string, f: SkillFile, by: string): Promise<{ ok: true; version: number | null; title: string } | { ok: false; text: string }> {
+  const r = await editSkill(skillId, { ...fileWords(f), note: `Took v${f.version} from ${f.author === "OPERATOR" ? "Built-in" : f.author}`.slice(0, SKILL_CAPS.note) }, by, "update");
+  if (!r.ok) return r;
+  const up = await db().from("skills").update({ source_ref: refOf(f.id, f.version), updated_at: new Date().toISOString() }).eq("id", skillId).is("removed_at", null);
+  if (up.error) throw new Error(up.error.message);
+  return { ok: true, version: r.version, title: f.title };
+}
+
+/**
+ * The skills an agent pack brings, for the agent it just installed: each added to the library (or the one already there by
+ * that title) and switched on for that agent, room allowing. Words only; a skill never grants anything. Skipped before the
+ * migration; a skill that can't be added is left out, never failing the install.
+ */
+export async function installPackSkills(skills: readonly { title: string; when: string; steps: string }[], agentId: string, o: { source: SkillSource; packId: string; author: string }, by: string): Promise<number> {
+  if (!skills.length) return 0;
+  const lib = await readLibrary();
+  if (!lib) return 0;
+  let n = 0;
+  for (const k of skills) {
+    const same = lib.skills.find((s) => s.words.title.toLowerCase() === k.title.trim().toLowerCase());
+    const id = same ? same.id : await createSkill({ ...k, uses: [] }, by, "import", `From the ${o.packId} pack`.slice(0, SKILL_CAPS.note), { source: o.source, ref: null, author: o.source === "builtin" ? null : o.author }).then((r) => (r.ok ? r.id : null), () => null);
+    if (!id) continue;
+    const on = await setAgentSkill(agentId, id, true, by).catch(() => ({ ok: false }));
+    if (on.ok) n++;
+  }
+  return n;
 }

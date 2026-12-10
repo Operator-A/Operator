@@ -1,0 +1,12 @@
+{
+  "id": "summarize-the-weeks-numbers",
+  "kind": "skill",
+  "version": 1,
+  "author": "OPERATOR",
+  "license": "AGPL-3.0-only",
+  "needs_operator": "0.1.0",
+  "title": "Summarize the week’s numbers",
+  "when": "Monday reports. Lead with the number that moved most, then the reasons the data shows.",
+  "steps": "1. Pull last week's numbers and the week before, using the tools you have.\n2. Find the one number that moved most, up or down, compared with the week before.\n3. Open with that number, how much it moved, and one sentence on why if the data shows it. If it doesn't, say the reason isn't clear yet.\n4. Then list up to four other numbers in one line each: the number, the change, nothing else.\n5. Never work out a total or a percentage in your head. Use the numbers the tools give you.\n6. End with one thing worth looking at this week.",
+  "uses": []
+}
