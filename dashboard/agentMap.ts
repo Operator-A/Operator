@@ -93,7 +93,7 @@ export function mapOf(x: MapInput): AgentMapModel {
   const reads: MapNode[] = [{
     id: "memory", kicker: "Memory", title: "Standing orders",
     sub: run?.memory ? `${run.memory.lines} line${run.memory.lines === 1 ? "" : "s"} · ${run.memory.tokens.toLocaleString("en-US")} tokens` : isTry ? "Loaded as on a live run" : run ? "Loaded none this run" : "Loaded at the start of each run",
-    href: `/agents/${x.agentId}?tab=memory`, look: "plain", state: null,
+    href: `/agents/${x.agentId}?tab=desk`, look: "plain", state: null,
   }];
   for (const t of tools.filter((t) => t.kind === "read" || t.kind === "calculate")) {
     if (t.id === "agent_output") {

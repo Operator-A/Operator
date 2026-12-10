@@ -202,7 +202,8 @@ export const ratedOf = (r: { verdict?: unknown; text?: unknown } | null | undefi
 // address, phone number or link, or over the caps; it is stored as data with the cited items in code's words, so a card
 // never has to trust the model's account of what happened. A lesson loads only after a person keeps it.
 
-/** Caps in code (decided 2026-12-10): 1 per run, 3 waiting per agent, 20 waiting per business, 14 days undecided. */
+/** Caps in code (decided 2026-12-10): 1 per run (finish takes one lesson object), 3 waiting per agent, 20 waiting per
+ *  business, 14 days undecided. */
 export const LESSON_CAPS = { perRun: 1, waitingPerAgent: 3, waitingPerBusiness: 20, days: 14, text: 200, because: 3 } as const;
 
 /** A cited item as stored on the lesson (agent_memory.evidence): code's words, the link and when. */
@@ -238,8 +239,10 @@ export function cleanLesson(raw: unknown, given: readonly Evidence[]): { text: s
   const text = String(o.text ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
   if (!text) return null;
   if (text.length > LESSON_CAPS.text) return { problem: `a lesson is at most ${LESSON_CAPS.text} characters (this was ${text.length})` };
-  if (holdsPointer(scrubSecrets(text)) || scrubSecrets(text) !== text) return { problem: "a lesson can't hold an address, a phone number or a link" };
+  if (scrubSecrets(text) !== text || holdsPointer(text)) return { problem: "a lesson can't hold an address, a phone number or a link" };
   const ids = Array.isArray(o.because) ? [...new Set(o.because.map((x) => String(x).trim().toLowerCase()))] : [];
+  // an id is only ever e1 to e8: anything else is refused without echoing the model's words into the summary
+  if (ids.some((id) => !/^e[1-8]$/.test(id))) return { problem: "a lesson can only cite what this run was handed (ids like e2)" };
   if (!ids.length) return { problem: "a lesson must name the evidence it rests on" };
   if (ids.length > LESSON_CAPS.because) return { problem: `a lesson rests on at most ${LESSON_CAPS.because} items` };
   const items: LessonItem[] = [];
@@ -263,6 +266,8 @@ export function lessonRoom(agentWaiting: number, businessWaiting: number): { ok:
  * note is a model's words but it is the head's, not the agent's), and the sent-back draft as its one item. null with no note.
  */
 export function sendBackLesson(head: string, title: string, note: string, approvalId: string, at: string): { text: string; items: LessonItem[] } | null {
+  // the same refusal as an agent's own lesson: a note holding an address, phone number, link or secret makes none
+  if (scrubSecrets(note) !== note || holdsPointer(note)) return null;
   const why = clip(note, LESSON_CAPS.text);
   if (!why) return null;
   const t = clip(title, EVIDENCE_CAPS.title) || "a draft";

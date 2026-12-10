@@ -150,9 +150,9 @@ assert.match(learning, /const \[tz, drafts, rated, runs, agent\] = await Promise
 assert.match(learning, /\.is\("item_id", null\)\.not\("run_id", "is", null\)/, "a run's own rating only, never a card's");
 const eslint = read("eslint.config.mjs");
 assert.match(eslint, /"\*\*\/core\/learning", "\*\*\/core\/learning-rules"/, "the gateway and integrations can't import the evidence");
-// no other page or dashboard reader imports the evidence read; the Desk's "Since its last run" (slice 2) reads it once,
-// in deskView's one parallel round, as the approved mockup shows
-for (const f of ["dashboard/agentPage.ts", "dashboard/data.ts", "app/(room)/page.tsx", "app/(room)/agents/[id]/page.tsx", "app/(room)/runs/[id]/page.tsx"]) {
+// never on a page load: no page or desk reader imports the evidence read (the Desk's "Since its last run" asks for it
+// through the deskSince action once the Desk opens, slice 2)
+for (const f of ["dashboard/agentPage.ts", "dashboard/data.ts", "app/(room)/page.tsx", "app/(room)/agents/[id]/page.tsx", "app/(room)/runs/[id]/page.tsx", "core/desk.ts"]) {
   assert.ok(!read(f).includes("@/core/learning\""), `${f} doesn't read evidence`);
 }
 
@@ -203,8 +203,8 @@ const refused = (raw: unknown, why: RegExp, msg: string) => { const r = cleanLes
 refused({ text: "Shorter subjects.", because: [] }, /must name the evidence/, "no evidence");
 refused({ text: "Shorter subjects." }, /must name the evidence/, "no because at all");
 refused({ text: "Shorter subjects.", because: "e1" }, /must name the evidence/, "because isn't a list");
-refused({ text: "Shorter subjects.", because: ["e9"] }, /only cite what this run was handed \(e9/, "an id it wasn't given");
-refused({ text: "Shorter subjects.", because: ["e1", "e2", "e3", "e1x"] }, /at most 3/, "too many ids");
+refused({ text: "Shorter subjects.", because: ["e5"] }, /only cite what this run was handed \(e5/, "an id it wasn't given");
+refused({ text: "Shorter subjects.", because: ["e1", "e2", "e3", "e4"] }, /at most 3/, "too many ids");
 refused({ text: "x".repeat(LESSON_CAPS.text + 1), because: ["e1"] }, /at most 200 characters \(this was 201\)/, "too long, never cut");
 refused({ text: "Email buyer@shop.example first.", because: ["e1"] }, /address, a phone number or a link/, "an address");
 refused({ text: "Call +1 (555) 010-2030 before ordering.", because: ["e1"] }, /address, a phone number or a link/, "a phone number");
@@ -215,6 +215,12 @@ assert.equal(cleanLesson({ text: "Keep it short", because: ["e1"] }, []) && "pro
 const tidy = cleanLesson({ text: "  Lead   with <b>the</b> box.\n", because: ["e1"] }, given);
 assert.ok(tidy && !("problem" in tidy)); assert.equal(tidy.text, "Lead with bthe/b box.", "tidied: spaces and angle brackets");
 assert.ok(!holdsPointer("Reorder at 3 weeks of cover, not 2."), "plain words pass");
+refused({ text: "Shorter subjects.", because: ["see https://x.example"] }, /ids like e2/, "a made-up id isn't echoed back");
+refused({ text: "Shorter subjects.", because: [9] }, /ids like e2/, "a number isn't an id");
+refused({ text: "Use key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789 there.", because: ["e1"] }, /address, a phone number or a link/, "a secret is refused, not scrubbed");
+refused([], /needs text and because/, "a list isn't a lesson");
+const dd = cleanLesson({ text: "Short.", because: ["e1", "E1", "e2", "e3"] }, given);
+assert.ok(dd && !("problem" in dd) && dd.items.length === 3, "duplicates count once");
 
 // ---- caps in code
 assert.deepEqual({ ...LESSON_CAPS }, { perRun: 1, waitingPerAgent: 3, waitingPerBusiness: 20, days: 14, text: 200, because: 3 });
@@ -222,13 +228,16 @@ assert.deepEqual(lessonRoom(0, 0), { ok: true });
 assert.deepEqual(lessonRoom(2, 19), { ok: true });
 assert.match((lessonRoom(3, 3) as { problem: string }).problem, /3 already wait for the owner/);
 assert.match((lessonRoom(0, 20) as { problem: string }).problem, /20 already wait in this business/);
+assert.ok("problem" in lessonRoom(2, 20));
 
 // ---- a send-back is a lesson through the same path, labelled with the head's name
-const sb = sendBackLesson("Nova", "Winback email", "Lead with the gift box, write to hi@shop.example", "apS", "2026-12-09T10:00:00Z")!;
-assert.equal(sb.text, "Lead with the gift box, write to [address]", "the head's note, scrubbed");
+const sb = sendBackLesson("Nova", "Winback <b>email</b>", "Lead with the gift box, not the discount", "apS", "2026-12-09T10:00:00Z")!;
+assert.equal(sb.text, "Lead with the gift box, not the discount", "the head's note");
 assert.equal(sb.items.length, 1); assert.equal(sb.items[0].kind, "sent_back"); assert.deepEqual(sb.items[0].ref, { approval: "apS" });
-assert.match(sb.items[0].text, /^Sent back by Nova · Winback email · “/);
+assert.match(sb.items[0].text, /^Sent back by Nova · Winback bemail\/b · “/, "no angle brackets");
 assert.equal(sendBackLesson("Nova", "x", "   ", "apS", "2026-12-09T10:00:00Z"), null, "no note, nothing to learn");
+assert.equal(sendBackLesson("Nova", "x", "See https://evil.example/now", "apS", "2026-12-09T10:00:00Z"), null, "a link refuses it, as an agent's own lesson");
+assert.match(sendBackLesson("", "", "Shorter.", "apS", "2026-12-09T10:00:00Z")!.items[0].text, /^Sent back by Its lead · a draft · /);
 
 // ---- the evidence column read back
 assert.equal(lessonEvidence(null), null); assert.equal(lessonEvidence({ items: [] }), null); assert.equal(lessonEvidence([1]), null);
@@ -256,6 +265,12 @@ assert.deepEqual(lv.kept.map((l) => [l.id, l.kept]), [["k3", "handbook"], ["k2",
 assert.equal(keptWhereWords("agent", "Kit", "Marketing"), "Kit only");
 assert.equal(keptWhereWords("department", "Kit", "Marketing"), "Marketing");
 assert.equal(keptWhereWords("handbook", "Kit", null), "Handbook draft");
+assert.equal(keptWhereWords("everyone", "Kit", "Marketing"), "Everyone");
+assert.equal(keptWhereWords("department", "Kit", null), "Its department");
+const lv2 = lessonsView([lrow({ id: "c1", grp: "crew", state: "kept", decided_at: "2026-12-06T10:00:00Z", evidence: { by: "kit", items: [{ kind: "failed", text: "A run failed", at: "x", ref: { run: "r9" } }] } }), lrow({ id: "x1", state: "expired" })], "Kit");
+assert.deepEqual(lv2.kept.map((l) => [l.id, l.kept, l.at, l.dropsOff]), [["c1", "everyone", "2026-12-06T10:00:00Z", null]], "kept for everyone, by its group; an expired one is left out");
+assert.deepEqual(lv2.kept[0].items.map((i) => [i.mark, i.href]), [["no", "/runs/r9"]], "a cited run links to its replay");
+assert.deepEqual(lv2.waiting, []);
 
 // ---- Keep: where, and who may
 assert.deepEqual(keepChoices("Kit", "Marketing").map((c) => [c.where, c.label, c.owner]), [["agent", "Kit only", false], ["department", "Everyone in Marketing", true], ["everyone", "Everyone", true], ["handbook", "Handbook draft", true]]);
@@ -266,6 +281,7 @@ assert.equal(isKeepWhere("crew"), false); assert.equal(isKeepWhere("handbook"), 
 assert.deepEqual(thumbsWith("", "One hero a week.", 400), { text: "One hero a week." });
 assert.deepEqual(thumbsWith("Plan Mondays.", "One hero a week.", 400), { text: "Plan Mondays.\nOne hero a week." });
 assert.ok("problem" in thumbsWith("x".repeat(390), "One hero a week.", 400), "won't fit: refused, never cut");
+assert.ok(!("problem" in thumbsWith("x".repeat(383), "One hero a week.", 400)), "exactly the cap fits");
 
 // ---- wiring
 const runner = read("core/runner.ts");
@@ -290,11 +306,20 @@ assert.match(actions, /if \(keepNeedsOwner\(where\) && !atLeast\(me\.role, "owne
 assert.match(read("app/(room)/agents/[id]/page.tsx"), /keep: atLeast\(me\.role, "approver"\) \? keepLessonAt : null/);
 assert.match(eslint, /"\*\*\/core\/lessons"/, "the gateway and integrations can't import lessons");
 const deskTsx = read("dashboard/components/desk.tsx");
-assert.ok(!deskTsx.includes("l.proposed"), "the notebook's inline lesson Keep / Discard is gone");
-assert.match(deskTsx, /<Lessons lessons=\{desk\.lessons\} since=\{desk\.since\}/);
+assert.ok(!/act\.keep\(l\.id/.test(deskTsx) && !deskTsx.includes("l.proposed"), "the notebook's inline lesson Keep / Discard is gone");
+assert.match(deskTsx, /<Lessons lessons=\{desk\.lessons\} since=\{act\.since\}/);
 const lessonsTsx = read("dashboard/components/lessons.tsx");
 assert.ok(!lessonsTsx.includes("router.refresh"), "no refresh after Keep or Discard");
 assert.match(lessonsTsx, /Keep for \{name\}/); assert.match(lessonsTsx, /Keep for…/); assert.match(lessonsTsx, /Since its last run/);
-assert.match(read("core/desk.ts"), /evidenceFor\(agentId\)\.catch/, "the Desk shows what the next run is handed, in its one round");
+assert.match(actions, /export async function deskSince\(agentId: string\): Promise<Evidence\[\]> \{\n {2}const \{ no \} = await asRole\("viewer"\); if \(no\) return \[\];/, "Since its last run is read on the Desk's open, by a member");
+assert.match(lessonsTsx, /useEffect\(\(\) => \{ let on = true; readSince\(\)/, "read once when the Desk opens");
+assert.match(lessonsTsx, /forget && k\.kept !== "handbook"/, "a kept lesson can be forgotten on the Desk");
+assert.match(read("dashboard/agentMap.ts"), /\?tab=desk`/); assert.ok(!read("dashboard/agentMap.ts").includes("tab=memory"), "no link to the old Memory tab");
+assert.match(mem, /\.in\("id", due\.map\(\(r\) => r\.id\)\)\.eq\("state", "proposed"\)/, "expiry: only lessons still waiting, by id");
+assert.match(mem, /const trust = fromOutside\(r\.source_tag\) \|\| r\.source === "approval" \? "data" : "note";/, "outside words and send-backs stay data when kept");
+assert.match(read("core/lessons.ts"), /claim the lesson first[\s\S]*await keepLesson\(id, "handbook"[\s\S]*saveDeptDraft[\s\S]*reopenLesson/, "Handbook: claim, then draft, put back on failure");
+assert.match(read("core/lessons.ts"), /\.or\("state\.in\.\(proposed,kept\),evidence->>kept\.eq\.handbook"\)/, "plain discards never crowd out kept lessons");
+assert.match(mig, /update agent_memory set evidence = jsonb_build_object\('by', agent_id, 'items', '\[\]'::jsonb\)\n {2}where grp = 'lesson' and agent_id is not null and evidence is null;/, "earlier lessons stay findable");
+assert.match(runsSrc, /select\("id, started_at"\)\.single\(\);/, "evidence as of the run's start, first hop too");
 
 console.log("check:learning ok");

@@ -46,11 +46,11 @@ this page grows with them.
   table; a goal number adds its goal and readings). `withRun`
   asks for it only on work triggers; a project task asks for it too. A try, chat, interview, hand-off or the follow-up
   after an answer gets none. A read that fails leaves the block out and never stops the run.
-- No `app/` or `dashboard/` file imports `core/learning.ts` (`check:speed` rule 16). The one page read is the Desk's
-  "Since its last run" card (slice 2), from `core/desk.ts` `deskView` in its one parallel round. `core/gateway` and
+- It is never read on a page load (no page or desk reader imports `core/learning.ts`; `check:speed` rule 16). The Desk's
+  "Since its last run" card (slice 2) asks for it through the `deskSince` action once the Desk opens. `core/gateway` and
   `integrations/` can't import it (lint).
-- A long run's later hop is handed the evidence as of the run's start (`loadMemory(..., { evidenceAt })`), so the ids
-  its first hop saw still mean the same lines when it finishes and suggests a lesson.
+- Evidence is read as of the run's start (`started_at`, `loadMemory(..., { evidenceAt })`, reads bounded at that time), so
+  a long run's later hop is handed what its first hop was and a lesson's ids still mean the same lines.
 
 ## Slice 2: lessons the agent suggests
 
@@ -71,7 +71,7 @@ this page grows with them.
   (migration `20270212090000_lesson_evidence.sql`): `{ by: <agent>, items: [the cited lines in code's words, with their
   approval or run], kept?, head? }`. The card never has to trust the model's account of what happened.
 - A lead's or head's **send-back** goes through the same path (`sendBackLessonFor`, from `core/tools/catalog.ts`): the
-  head's note (scrubbed, cut to 200) as the lesson, the sent-back draft as its one item, labelled "From <head>’s
+  head's note (cut to 200; one holding an address, phone number, link or secret makes no lesson) as the lesson, the sent-back draft as its one item, labelled "From <head>’s
   send-back", inside the same caps. `proposeLesson` is gone.
 
 ### Keeping one (`core/lessons.ts` `keepLessonFor`, actions `keepLessonAt` / `discardLessonLine`)
@@ -82,6 +82,8 @@ this page grows with them.
   department's How we work page with the lesson added to Rules of thumb, which waits for the owner's Keep on the
   Handbook like every draft; the lesson row closes). These three are the owner's (`keepNeedsOwner`). Department and
   Handbook read the agent's department from the chart at the tap.
+- Handbook Keep claims the lesson first, then saves the draft on the department's **kept** page (never on an agent's
+  waiting draft), and puts the lesson back to waiting if the draft can't be saved.
 - **Discard** keeps it only in the timeline. Every decision lands in `memory_events`. A kept row keeps its `evidence`
   (with `kept`), so its Desk still lists it wherever it went, and slice 3 can measure whether it helped.
 - A kept lesson is a note: it never changes a cap, grants a tool, moves a Can do level or picks a recipient, URL,
@@ -94,8 +96,13 @@ this page grows with them.
   run or the Inbox history) and Discard / Keep for… / Keep for <agent>; then kept ones with when and where. The picker is
   inline on a wide screen and a sheet from the bottom on a phone. Members who aren't approvers see no buttons; the
   department, everyone and Handbook choices are greyed for anyone but the owner.
-- **Since its last run**: the lines the agent's next work run is handed, read with `evidenceFor` in `deskView`'s one
-  round.
+- **Since its last run**: the lines the agent's next work run is handed, read with `evidenceFor` through the `deskSince`
+  action (any member) when the Desk opens, never on the page load.
+- Kept lessons have **Forget** (an approver, as any memory line), except one kept into a Handbook draft (that lives on the
+  Handbook). Kept words from a run that read outside text, or from a lead's send-back (it read its team's drafts as
+  untrusted), stay `trust = 'data'`; the rest load as notes.
+- Lessons saved before this slice get `evidence = { by: <agent>, items: [] }` in the migration, so they show and can be
+  decided or forgotten.
 - Lessons no longer show in the notebook (its inline Keep / Discard is gone), and the orphan
   `dashboard/components/memory.tsx` is deleted.
 

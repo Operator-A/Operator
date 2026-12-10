@@ -11,7 +11,7 @@ import { agentNames, liveAgentIds, loadOrg } from "@/core/org";
 import { AGENT, memoryReach, ownFilter, sharedIds, sharedLabel, type Reach } from "@/core/memory-rules";
 import { notionPageId, notionPageText } from "@/integrations/notion";
 import { OUTSIDE_POINTER } from "@/core/pointer";
-import { NOTEBOOK_LINES, MAX_NOTE, cleanHowto, cleanLeftOff, howtoRoom, ownerHowto, ownerLeftOff, runTag, splitHowto } from "@/core/desk-rules";
+import { NOTEBOOK_LINES, MAX_NOTE, fromOutside, cleanHowto, cleanLeftOff, howtoRoom, ownerHowto, ownerLeftOff, runTag, splitHowto } from "@/core/desk-rules";
 import { evidenceFor } from "@/core/learning";
 import { LESSON_CAPS, cleanLesson, evidenceBlock, lessonEvidence, lessonRoom, sendBackLesson, type Evidence, type KeepWhere, type LessonEvidence } from "@/core/learning-rules";
 
@@ -609,10 +609,16 @@ export async function saveLesson(agentId: string, runId: string, raw: unknown, g
   const l = cleanLesson(raw, given);
   if (!l) return "";
   if ("problem" in l) return ` Lesson not saved: ${l.problem}.`;
-  const w = await lessonsWaiting(agentId);
-  const room = lessonRoom(w.agent, w.business);
-  if ("problem" in room) return ` Lesson not saved: ${room.problem}.`;
-  await insertLesson(agentId, l.text, { by: agentId, items: l.items }, "agent", runTag(runId, outside), `run ${runId}`);
+  try {
+    const w = await lessonsWaiting(agentId);
+    const room = lessonRoom(w.agent, w.business);
+    if ("problem" in room) return ` Lesson not saved: ${room.problem}.`;
+    await insertLesson(agentId, l.text, { by: agentId, items: l.items }, "agent", runTag(runId, outside), `run ${runId}`);
+  } catch (e) {
+    const m = e instanceof Error ? e.message : String(e);
+    // before migration 20270212090000_lesson_evidence.sql there is no evidence column
+    return ` Lesson not saved: ${/evidence/.test(m) ? "lessons aren't set up yet (their migration hasn't been applied)" : m.slice(0, 100)}.`;
+  }
   return " Suggested a lesson; it waits for your Keep on its Desk.";
 }
 
@@ -643,15 +649,18 @@ export async function lessonRow(id: string) {
  * Handbook draft (the row is closed here; the draft waits for the owner's Keep on the Handbook). A kept line is the
  * person's choice of words, so it loads as a note; it never changes a cap or what an agent may do.
  */
-export async function keepLesson(id: string, where: KeepWhere, deptId: string | null, what?: string): Promise<void> {
-  const r = await lessonRow(id);
+export async function keepLesson(id: string, where: KeepWhere, deptId: string | null, what?: string, row?: MemoryRow): Promise<void> {
+  const r = row ?? await lessonRow(id);
   if (r.state !== "proposed") throw new Error("Only a waiting lesson can be kept.");
   const ev = lessonEvidence(r.evidence) ?? { by: r.agent_id ?? "", items: [] };
   const now = new Date().toISOString();
   const evidence = { ...ev, kept: where };
-  const patch = where === "agent" ? { state: "kept", trust: "note", evidence }
-    : where === "department" ? { state: "kept", trust: "note", grp: "department", agent_id: null, department_id: deptId, evidence }
-    : where === "everyone" ? { state: "kept", trust: "note", grp: "crew", agent_id: null, evidence }
+  // words from a run that read outside text, or a lead's note on a team draft (which it read as untrusted), stay data
+  // when kept (docs/desk.md: lines from the web or email stay marked as data); the rest are the person's chosen words
+  const trust = fromOutside(r.source_tag) || r.source === "approval" ? "data" : "note";
+  const patch = where === "agent" ? { state: "kept", trust, evidence }
+    : where === "department" ? { state: "kept", trust, grp: "department", agent_id: null, department_id: deptId, evidence }
+    : where === "everyone" ? { state: "kept", trust, grp: "crew", agent_id: null, evidence }
     : { state: "discarded", evidence };
   if (where === "department" && !deptId) throw new Error("That agent isn't in a department.");
   const { data, error } = await db().from("agent_memory").update({ ...patch, decided_at: now, updated_at: now }).eq("id", id).eq("state", "proposed").select("id");
@@ -659,6 +668,11 @@ export async function keepLesson(id: string, where: KeepWhere, deptId: string | 
   if (!data?.length) throw new Error("Someone decided that lesson already.");
   const to = where === "agent" ? "" : where === "handbook" ? `, into ${what ?? "a Handbook draft"}` : where === "department" ? ", for its department" : ", for everyone";
   await logEvent({ memory_id: id, agent_id: where === "agent" ? r.agent_id : null, ...(where === "department" ? { department_id: deptId } : {}), kind: "kept", before: null, after: r.text, by: `${actor()}${to}` });
+}
+
+/** Puts a lesson claimed for a Handbook draft back to waiting when the draft couldn't be saved. */
+export async function reopenLesson(id: string, evidence: unknown): Promise<void> {
+  await db().from("agent_memory").update({ state: "proposed", decided_at: null, updated_at: new Date().toISOString(), evidence }).eq("id", id).eq("state", "discarded");
 }
 
 export async function discardLesson(id: string) {
@@ -674,10 +688,15 @@ export async function discardLesson(id: string) {
 /** Lessons nobody decided in LESSON_CAPS.days drop off (the scheduler, every round). Returns how many; 0 before the migration. */
 export async function expireLessons(now = Date.now()): Promise<number> {
   const before = new Date(now - LESSON_CAPS.days * 864e5).toISOString();
-  const { data, error } = await db().from("agent_memory").update({ state: "expired", updated_at: new Date(now).toISOString() })
-    .eq("grp", "lesson").eq("state", "proposed").lte("created_at", before).select("id, agent_id, text").limit(200);
-  if (error) return 0;
-  for (const r of data ?? []) await logEvent({ memory_id: r.id, agent_id: r.agent_id, kind: "expired", before: r.text, after: null, by: `nobody decided it in ${LESSON_CAPS.days} days` });
+  const { data: due, error } = await db().from("agent_memory").select("id").eq("grp", "lesson").eq("state", "proposed").lte("created_at", before).order("created_at").limit(200);
+  if (error) { console.error("[lessons] expire", error.message); return 0; }
+  if (!due?.length) return 0;
+  // only while still waiting: a Keep that just landed wins
+  const { data, error: e2 } = await db().from("agent_memory").update({ state: "expired", updated_at: new Date(now).toISOString() })
+    .in("id", due.map((r) => r.id)).eq("state", "proposed").select("id, agent_id, text");
+  if (e2) { console.error("[lessons] expire", e2.message); return 0; }
+  const by = `nobody decided it in ${LESSON_CAPS.days} days`;
+  if (data?.length) await db().from("memory_events").insert(data.map((r) => ({ memory_id: r.id, agent_id: r.agent_id, kind: "expired", before: r.text, after: null, by })));
   return data?.length ?? 0;
 }
 

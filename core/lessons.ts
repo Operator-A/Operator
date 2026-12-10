@@ -6,9 +6,9 @@ import "server-only";
 import { db } from "@/core/db";
 import { actor } from "@/core/actor";
 import { agentDepartment, agentNames } from "@/core/org";
-import { forgetHandbook, loadDeptDrafts, loadDeptPages, saveDeptDraft } from "@/core/handbook";
+import { forgetHandbook, loadDeptPages, saveDeptDraft } from "@/core/handbook";
 import { DEPT_FIELDS, type Fields } from "@/core/handbook-rules";
-import { keepLesson, lessonRow } from "@/core/memory";
+import { keepLesson, lessonRow, reopenLesson } from "@/core/memory";
 import { lessonEvidence, lessonsView, thumbsWith, type KeepWhere, type LessonRow, type LessonView } from "@/core/learning-rules";
 
 const THUMBS_MAX = (DEPT_FIELDS.find((f) => f.key === "thumbs") as { max?: number } | undefined)?.max ?? 400;
@@ -22,22 +22,23 @@ export async function keepLessonFor(id: string, where: KeepWhere): Promise<strin
   const r = await lessonRow(id);
   if (r.state !== "proposed") throw new Error("Only a waiting lesson can be kept.");
   const agentId = lessonEvidence(r.evidence)?.by ?? r.agent_id ?? "";
-  const name = (await agentNames([agentId]))[agentId] ?? "It";
-  if (where === "agent") { await keepLesson(id, "agent", null); return `Kept. ${name} follows it from its next run.`; }
-  if (where === "everyone") { await keepLesson(id, "everyone", null); return "Kept for every agent, from their next runs."; }
-  const d = (await agentDepartment(agentId))?.dept ?? null;
+  const [names, seat] = await Promise.all([agentNames([agentId]), where === "department" || where === "handbook" ? agentDepartment(agentId) : Promise.resolve(null)]);
+  const name = names[agentId] ?? "It";
+  if (where === "agent") { await keepLesson(id, "agent", null, undefined, r); return `Kept. ${name} follows it from its next run.`; }
+  if (where === "everyone") { await keepLesson(id, "everyone", null, undefined, r); return "Kept for every agent, from their next runs."; }
+  const d = seat?.dept ?? null;
   if (!d) throw new Error(`${name} isn’t in a department.`);
-  if (where === "department") { await keepLesson(id, "department", d.id); return `Kept for everyone in ${d.name}. It’s on its Handbook page.`; }
-  // a Handbook draft of the department's How we work page, with the lesson added to Rules of thumb; it waits for the
-  // owner's Keep on the Handbook like every draft, and agents read it only once kept
-  const [pages, drafts] = await Promise.all([loadDeptPages(), loadDeptDrafts()]);
-  const base = (drafts[d.id]?.fields as Fields | undefined) ?? pages[d.id]?.fields;
+  if (where === "department") { await keepLesson(id, "department", d.id, undefined, r); return `Kept for everyone in ${d.name}. It’s on its Handbook page.`; }
+  // a Handbook draft of the department's kept How we work page (never on top of an agent's waiting draft), with the lesson
+  // added to Rules of thumb; it waits for the owner's Keep on the Handbook like every draft, and agents read it only once kept
+  const base = (await loadDeptPages())[d.id]?.fields as Fields | undefined;
   if (!base) throw new Error(`Write ${d.name}’s How we work page on the Handbook first, then keep this there.`);
   const thumbs = thumbsWith(typeof base.thumbs === "string" ? base.thumbs : "", r.text, THUMBS_MAX);
   if ("problem" in thumbs) throw new Error(thumbs.problem);
-  const got = await saveDeptDraft(d.id, { ...base, thumbs: thumbs.text }, `${actor()}, a lesson from ${name}`, null);
-  if ("problem" in got) throw new Error(got.problem);
-  await keepLesson(id, "handbook", d.id, `${d.name}’s How we work draft v${got.version}`);
+  // claim the lesson first, so a Discard or expiry in between can't leave a stray draft behind
+  await keepLesson(id, "handbook", d.id, `${d.name}’s How we work draft`, r);
+  const got = await saveDeptDraft(d.id, { ...base, thumbs: thumbs.text }, `${actor()}, a lesson from ${name}`, null).catch((e) => ({ problem: e instanceof Error ? e.message : String(e) }));
+  if ("problem" in got) { await reopenLesson(id, r.evidence).catch(() => undefined); throw new Error(got.problem); }
   await forgetHandbook().catch(() => undefined);
   return `Added to a draft of ${d.name}’s How we work. Keep it on the Handbook to make it count.`;
 }
@@ -45,7 +46,8 @@ export async function keepLessonFor(id: string, where: KeepWhere): Promise<strin
 /** An agent's lessons for its Desk: waiting first, then kept ones. null before the migration (no evidence column). */
 export async function lessonsFor(agentId: string, agentName: string): Promise<{ waiting: LessonView[]; kept: LessonView[] } | null> {
   const { data, error } = await db().from("agent_memory").select("id, grp, text, source, source_tag, state, created_at, decided_at, evidence")
-    .eq("evidence->>by", agentId).in("state", ["proposed", "kept", "discarded"]).order("created_at", { ascending: false }).limit(40);
+    // waiting and kept ones, and the ones kept into a Handbook draft (their row is closed); never plain discards
+    .eq("evidence->>by", agentId).or("state.in.(proposed,kept),evidence->>kept.eq.handbook").order("created_at", { ascending: false }).limit(40);
   if (error) return null;
   return lessonsView((data ?? []) as LessonRow[], agentName);
 }

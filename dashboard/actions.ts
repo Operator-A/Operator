@@ -50,7 +50,8 @@ import { TOOLS as CATALOG } from "@/core/tools/catalog";
 import { agentDepartment, agentNames, loadOrg as loadOrgChart, placeAgent, seatTitleFor } from "@/core/org";
 import { orgTz } from "@/core/tz";
 import { atLeast } from "@/core/roles";
-import { isKeepWhere, keepNeedsOwner, ratedOf, type Rated } from "@/core/learning-rules";
+import { isKeepWhere, keepNeedsOwner, ratedOf, type Evidence, type Rated } from "@/core/learning-rules";
+import { evidenceFor } from "@/core/learning";
 import { firstLine as deskFirstLine } from "@/core/desk-rules";
 import { scrubSecrets } from "@/core/mcp-rules";
 import { closedActions, createdWords, newSpecDraft, readNewAgent } from "./new-agent-rules";
@@ -651,6 +652,16 @@ export async function forgetMemoryLine(memoryId: string): Promise<ActionResult> 
 
 // ---- Lessons (docs/learning.md, slice 2). The agent's own Keep is an approver's; its department, everyone or a Handbook
 // draft reach other agents, so they are the owner's (decided 2026-12-10). A kept lesson is a note, never authority.
+
+/** "Since its last run" on the Desk: what the agent's next work run is handed, read when the Desk opens (never on the
+ *  page load), as the run would read it now. Any member. */
+export async function deskSince(agentId: string): Promise<Evidence[]> {
+  const { no } = await asRole("viewer"); if (no) return [];
+  if (!/^[a-z0-9_]{1,60}$/.test(agentId)) return [];
+  const { data } = await db().from("agents").select("id").eq("id", agentId).maybeSingle();
+  if (!data) return [];
+  return evidenceFor(agentId).catch((): Evidence[] => []);
+}
 
 /** Keeps a waiting lesson where the person picked. */
 export async function keepLessonAt(memoryId: string, where: string): Promise<ActionResult> {

@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import type { DeskView } from "@/core/desk";
 import type { Rated } from "@/core/learning-rules";
-import type { KeepWhere } from "@/core/learning-rules";
+import type { Evidence, KeepWhere } from "@/core/learning-rules";
 import { RateRow, type RateSave } from "./rateRow";
 import { Lessons } from "./lessons";
 import { MAX_LEFT_OFF, MAX_HOWTO, MAX_HOWTO_TITLE, DESK_CAPS, FILE_KINDS, extOf, sizeWords, usedWords, type DeskFile } from "@/core/desk-rules";
@@ -22,6 +22,8 @@ export interface DeskActions {
   discard: ((memoryId: string) => Promise<Result>) | null;
   /** The member is the owner: Keep for a department, everyone or the Handbook is theirs. */
   owner: boolean;
+  /** What its next work run is handed, read when the Desk opens (docs/learning.md). */
+  since: () => Promise<Evidence[]>;
   /** The owner's own line and words for where it left off; null when the member isn't the owner. */
   add: ((text: string) => Promise<Result>) | null;
   leftOff: ((text: string) => Promise<Result>) | null;
@@ -138,7 +140,7 @@ export function Desk({ agentId, desk, name, deptName, rated, tz, now, act, busy,
 
       <div className="dk-grid" data-part={part}>
         <div className="dk-col">
-        <Lessons lessons={desk.lessons} since={desk.since} name={name} deptName={deptName} tz={tz} owner={act.owner} keep={act.keep} discard={act.discard} busy={busy} run={run} />
+        <Lessons lessons={desk.lessons} since={act.since} name={name} deptName={deptName} tz={tz} owner={act.owner} keep={act.keep} discard={act.discard} forget={act.keep ? act.forget : null} busy={busy} run={run} />
         <section className="dk-card dk-notes" aria-labelledby="dk-nb">
           <span className="dk-h"><h2 id="dk-nb">Notebook</h2><span className="dk-sub">{desk.agentCount} of {desk.cap} lines</span></span>
           {desk.lines.length === 0 && <span className="dk-line"><span className="dk-sub">Empty so far. {name} adds facts worth keeping as it works.</span></span>}

@@ -220,7 +220,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
   const [b, custom, keys, runs, spend, desk, where, shopify, pending, decided, levels, scoreRow, reacted, applied, goalsRead, standings, stageRow, lengthRow, longLive] = await Promise.all([
     bP, customMenuFor(), builderModelKeys(), deptRuns([id], roster.byId, since, 20),
     db().from("agent_runs").select("id, cost_usd, started_at, trigger, status, metrics").eq("agent_id", id).gte("started_at", month).order("started_at", { ascending: false }).limit(RUN_CAP),
-    deskView(id, a.name).catch((): DeskView => ({ leftOff: null, lines: [], agentCount: 0, cap: 30, howtos: [], howtoCap: 8, past: [], files: null, usedBytes: 0, lessons: null, since: [] })),
+    deskView(id, a.name).catch((): DeskView => ({ leftOff: null, lines: [], agentCount: 0, cap: 30, howtos: [], howtoCap: 8, past: [], files: null, usedBytes: 0, lessons: null })),
     runsOn(id), shopifyAppGrant().catch(() => null),
     db().from("approvals").select("id, title, created_at, agent_actions(tool, run_id)", { count: "exact" }).eq("agent_id", id).eq("status", "pending").order("created_at", { ascending: false }).limit(20),
     // its drafts decided in the last 30 days, for Approvals

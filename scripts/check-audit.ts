@@ -61,6 +61,7 @@ const NOT_AUDITED: Record<string, string> = {
   react: "feedback on a run, kept as a reaction",
   retirePreview: "reads what retiring would do; changes nothing",
   runGlance: "reads one run for a report chip's Rate popover; changes nothing",
+  deskSince: "reads what an agent's next run is handed for the Desk; changes nothing",
   retireAgent: "core/lifecycle.ts retireNow writes its retire_agent row as the member (the Retired list reads it), for this tap and a retire proposal alike",
   editMemoryLine: "memory keeps its own timeline with the actor",
   forgetMemoryLine: "memory keeps its own timeline with the actor",

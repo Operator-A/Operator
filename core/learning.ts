@@ -44,9 +44,9 @@ export async function evidenceFor(agentId: string, now = Date.now()): Promise<Ev
   const month = new Date(now - 31 * 864e5).toISOString();
   const [tz, drafts, rated, runs, agent] = await Promise.all([
     orgTz(),
-    db().from("approvals").select("id, title, status, reject_reason, decided_at").eq("agent_id", agentId).in("status", ["approved", "edited", "rejected", "expired"]).gte("decided_at", floor).order("decided_at", { ascending: false }).limit(40),
+    db().from("approvals").select("id, title, status, reject_reason, decided_at").eq("agent_id", agentId).in("status", ["approved", "edited", "rejected", "expired"]).gte("decided_at", floor).lte("decided_at", new Date(now).toISOString()).order("decided_at", { ascending: false }).limit(40),
     // a run's own rating only: a Reject with words is a reaction on the card (no run), already counted as the turned-down draft
-    db().from("reactions").select("run_id, verdict, text, updated_at").eq("agent_id", agentId).is("item_id", null).not("run_id", "is", null).gte("updated_at", floor).order("updated_at", { ascending: false }).limit(40),
+    db().from("reactions").select("run_id, verdict, text, updated_at").eq("agent_id", agentId).is("item_id", null).not("run_id", "is", null).gte("updated_at", floor).lte("updated_at", new Date(now).toISOString()).order("updated_at", { ascending: false }).limit(40),
     // mem: whether the run loaded memory, which only the agent doing its job does (never a chain's Ask a model step)
     db().from("agent_runs").select("id, trigger, status, started_at, error, cost_usd, metrics, mem:memory_json->>budget").eq("agent_id", agentId).gte("started_at", month).order("started_at", { ascending: false }).limit(RUN_CAP),
     db().from("agents").select("score").eq("id", agentId).maybeSingle(),

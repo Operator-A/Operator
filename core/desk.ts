@@ -7,8 +7,7 @@ import { db } from "@/core/db";
 import { orgId } from "@/core/tenancy";
 import { actor } from "@/core/actor";
 import { lessonsFor } from "@/core/lessons";
-import { evidenceFor } from "@/core/learning";
-import type { Evidence, LessonView } from "@/core/learning-rules";
+import type { LessonView } from "@/core/learning-rules";
 import {
   agentLines, cleanFileName, cutText, deskFiles, deskPath, howtos, isTextKind, leftOffOf, notebook, pastKeep, pastWork, roomFor, sheetText, sniff, sizeWords,
   DESK_CAPS, FILE_KINDS, WORK_TRIGGERS, HOWTO_CAP, NOTEBOOK_LINES, type DeskFile, type HowTo, type DeskFileRow, type DeskRow, type LeftOff, type NoteLine, type PastRun,
@@ -33,8 +32,6 @@ export interface DeskView {
   usedBytes: number;
   /** Lessons (docs/learning.md, slice 2): waiting for Keep, then kept ones; null before the migration. */
   lessons: { waiting: LessonView[]; kept: LessonView[] } | null;
-  /** What its next work run is handed as "Since your last run", as of now; [] when nothing happened or it can't be read. */
-  since: Evidence[];
 }
 
 const safeId = (id: string) => { if (!/^[a-z0-9_]{1,60}$/.test(id)) throw new Error("Not an agent id"); return id; };
@@ -42,7 +39,7 @@ const safeId = (id: string) => { if (!/^[a-z0-9_]{1,60}$/.test(id)) throw new Er
 /** One agent's desk, read in one round (its queries in parallel). */
 export async function deskView(agentId: string, agentName: string): Promise<DeskView> {
   safeId(agentId);
-  const [mem, runs, files, lessons, since] = await Promise.all([
+  const [mem, runs, files, lessons] = await Promise.all([
     db().from("agent_memory").select("id, grp, text, source, source_tag, trust, state, created_at").eq("agent_id", agentId)
       .in("grp", ["standing_order", "note", "working", "left_off", "howto"]).in("state", ["kept", "proposed"])
       .order("created_at", { ascending: false }).limit(200),
@@ -51,8 +48,6 @@ export async function deskView(agentId: string, agentName: string): Promise<Desk
       .order("started_at", { ascending: false }).limit(20),
     db().from("desk_files").select(FILE_COLS).eq("agent_id", agentId).is("removed_at", null).order("created_at", { ascending: false }).limit(DESK_CAPS.files + 10),
     lessonsFor(agentId, agentName).catch(() => null),
-    // the same read a work run makes before it starts, so the owner sees what the next run is handed
-    evidenceFor(agentId).catch((): Evidence[] => []),
   ]);
   const live = files.error ? null : deskFiles((files.data ?? []) as DeskFileRow[]);
   const rows = (mem.data ?? []) as DeskRow[];
@@ -60,7 +55,7 @@ export async function deskView(agentId: string, agentName: string): Promise<Desk
   return {
     leftOff: leftOffOf(rows), lines, agentCount: agentLines(lines), cap: NOTEBOOK_LINES, howtos: howtos(rows, agentName), howtoCap: HOWTO_CAP,
     past: pastWork((runs.data ?? []) as { id: string; started_at: string; trigger: string; status: string; summary: string | null }[]),
-    files: live, usedBytes: (live ?? []).reduce((n, f) => n + f.bytes, 0), lessons, since,
+    files: live, usedBytes: (live ?? []).reduce((n, f) => n + f.bytes, 0), lessons,
   };
 }
 
@@ -72,7 +67,7 @@ export async function deskSummary(agentId: string): Promise<{ leftOff: LeftOff |
   safeId(agentId);
   const [mem, files] = await Promise.all([
     db().from("agent_memory").select("id, grp, text, source, source_tag, trust, state, created_at").eq("agent_id", agentId)
-      .in("grp", ["standing_order", "note", "lesson", "working", "left_off", "howto"]).in("state", ["kept", "proposed"]).limit(200),
+      .in("grp", ["standing_order", "note", "working", "left_off", "howto"]).in("state", ["kept", "proposed"]).limit(200),
     db().from("desk_files").select(FILE_COLS).eq("agent_id", agentId).is("removed_at", null).order("created_at", { ascending: false }).limit(DESK_CAPS.files + 10),
   ]);
   if (mem.error) throw new Error(mem.error.message);

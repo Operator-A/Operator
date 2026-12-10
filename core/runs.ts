@@ -126,7 +126,7 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
   // the next hop of a long run (docs/desk.md) goes on in the run row it started with; every check below runs again
   const { data: run, error } = opts.resume
     ? await db().from("agent_runs").select("id, started_at").eq("id", opts.resume).eq("agent_id", agentId).eq("status", "running").is("ended_at", null).single()
-    : await db().from("agent_runs").insert({ agent_id: agentId, trigger, ...chainCols, ...parentCols }).select("id").single();
+    : await db().from("agent_runs").insert({ agent_id: agentId, trigger, ...chainCols, ...parentCols }).select("id, started_at").single();
   if (error || !run) throw new Error(`Could not ${opts.resume ? "pick up the run" : "start run"}: ${error?.message}`);
   started(run.id);
   const finish = (patch: Record<string, unknown>) => db().from("agent_runs").update({ ended_at: new Date().toISOString(), ...patch }).eq("id", run.id);
@@ -142,8 +142,9 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
     // and a Preview reads memory itself without counting anything down
     if (agentRun) {
       // a work run also reads what happened since its previous one (docs/learning.md); a follow-up after an answer doesn't
-      // a long run's later hop is handed what its first hop was (as of the run's start), so a lesson's ids still mean the same lines
-      const startedAt = opts.resume ? Date.parse(String((run as { started_at?: string }).started_at ?? "")) : NaN;
+      // evidence as of the run's start (the database's clock): a long run's later hop is handed what its first hop was,
+      // so a lesson's ids still mean the same lines
+      const startedAt = Date.parse(String((run as { started_at?: string }).started_at ?? ""));
       try { memory = await loadMemory(agentId, Date.now(), { evidence: isWorkTrigger(trigger), ...(Number.isFinite(startedAt) ? { evidenceAt: startedAt } : {}) }); }
       catch (e) { memoryNote += ` (memory not loaded: ${(e instanceof Error ? e.message : String(e)).slice(0, 100)})`; }
     }

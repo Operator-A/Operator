@@ -4,7 +4,7 @@
 // Keep for… with the picker (the agent only, its department, everyone, a Handbook draft). Kept ones list below. Then
 // "Since its last run": what its next work run is handed. A lesson is a note: nothing here sends, buys or grants anything.
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { EVIDENCE_CAPS, keepChoices, keptWhereWords, type Evidence, type KeepWhere, type LessonView } from "@/core/learning-rules";
 
 type Result = { ok: boolean; text: string };
@@ -77,13 +77,18 @@ function Waiting({ l, name, deptName, tz, owner, keep, discard, busy, run }: {
   );
 }
 
-export function Lessons({ lessons, since, name, deptName, tz, owner, keep, discard, busy, run }: {
-  lessons: { waiting: LessonView[]; kept: LessonView[] } | null; since: Evidence[]; name: string; deptName: string | null; tz: string;
+export function Lessons({ lessons, since: readSince, name, deptName, tz, owner, keep, discard, forget, busy, run }: {
+  lessons: { waiting: LessonView[]; kept: LessonView[] } | null; since: () => Promise<Evidence[]>; name: string; deptName: string | null; tz: string;
   /** The member is the owner: the department, everyone and Handbook choices are theirs. */
   owner: boolean;
   keep: ((id: string, where: KeepWhere) => Promise<Result>) | null; discard: ((id: string) => Promise<Result>) | null;
+  /** Forget on a kept lesson (an approver, as on any memory line). */
+  forget: ((id: string) => Promise<Result>) | null;
   busy: boolean; run: (fn: () => Promise<Result>, key?: string) => void;
 }) {
+  // read once when the Desk opens, never on the page load (docs/speed.md rule 16)
+  const [since, setSince] = useState<Evidence[] | null>(null);
+  useEffect(() => { let on = true; readSince().then((e) => { if (on) setSince(e); }, () => { if (on) setSince([]); }); return () => { on = false; }; }, [readSince]);
   const waiting = lessons?.waiting ?? [], kept = lessons?.kept ?? [];
   const waitWords = waiting.length ? `${waiting.length} wait${waiting.length === 1 ? "s" : ""} for you` : "None waiting";
   return (
@@ -95,15 +100,16 @@ export function Lessons({ lessons, since, name, deptName, tz, owner, keep, disca
         {kept.map((k) => (
           <div key={k.id} className="ls-kept">
             <span className="ls-kt">{k.text}</span>
-            <span className="dk-sub">Kept {day(k.at, tz)} · {keptWhereWords(k.kept!, name, deptName)}</span>
+            <span className="ls-km"><span className="dk-sub">Kept {day(k.at, tz)} · {keptWhereWords(k.kept!, name, deptName)}</span>
+              {forget && k.kept !== "handbook" && <button type="button" className="dk-ghost" disabled={busy} aria-label={`Forget: ${k.text}`} onClick={() => run(() => forget(k.id), `ls-${k.id}`)}>Forget</button>}</span>
           </div>
         ))}
       </section>
 
       <section className="ls-since" aria-labelledby="ls-sh">
         <span className="dk-h"><h2 id="ls-sh">Since its last run</h2><span className="dk-sub">What {name}’s next run is handed, as information</span></span>
-        {since.length
-          ? <span className="ls-lines">{since.map((e) => <span key={e.id}>{e.text}</span>)}</span>
+        {since === null ? <span className="dk-sub">Reading…</span>
+          : since.length ? <span className="ls-lines">{since.map((e) => <span key={e.id}>{e.text}</span>)}</span>
           : <span className="dk-sub">Nothing new since its last run.</span>}
         <span className="ls-foot">At most {EVIDENCE_CAPS.items} lines. A lesson {name} suggests must point to one of these.</span>
       </section>
