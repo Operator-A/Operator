@@ -230,6 +230,13 @@ only customer emails any action causes are Shopify's own shipping and refund con
   the chief of staff's chat or `draft_project`) makes no project and starts nothing until the owner creates it. Tasks, plans,
   notes and results are a model's words and data: they never pick a recipient, URL, product or category, never change a cap, and are never an approval; the
   gateway and integrations never read them (lint).
+- Learning (`docs/learning.md`): an agent may suggest a lesson only at the end of a work run that finished, at most one,
+  citing evidence code handed it (its drafts' outcomes, the owner's ratings, its number, failed runs); code refuses one with
+  no evidence or holding an address, phone number or link, and stores it as data. Caps in code (`LESSON_CAPS` in
+  `core/learning-rules.ts`: 3 waiting per agent, 20 per business, 14 days). A lesson loads only after a person keeps it (the
+  agent's own: an approver; a department, everyone or the Handbook: the owner), and then it is a note that never changes a
+  cap or what an agent may do. Before → after numbers are worked out in code; OPERATOR never keeps or forgets a lesson by
+  itself. The gateway and integrations never read lessons or evidence (lint).
 - Every run goes through `withRun` so it is logged in `agent_runs` and respects
   `agents.enabled` and `agents.daily_budget_usd`.
 - Tenancy: every table has `org_id` (an org is a business; none is special, and work that names no business is refused). Every query

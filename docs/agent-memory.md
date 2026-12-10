@@ -20,7 +20,7 @@ corrects what it learned on the Memory tab, so he teaches an agent once instead 
 - Facts an agent may claim and "don't repeat" are worked out from Shopify and its own tables
   each run, never stored.
 - The owner's own words (a reaction, a Reject reason, a rule in builder step 1) are kept straight away.
-  Lessons proposed by a lead's or head's send-back wait for the owner's Keep. Nothing is deleted: Forget, Discard and expiry
+  Lessons an agent suggests from its evidence, or a lead's send-back, wait for a person's Keep (docs/learning.md, slice 2). Nothing is deleted: Forget, Discard and expiry
   change `state`, and every change lands in `memory_events`.
 
 ## Storage (migration `20261112120000_agent_memory.sql`)
@@ -84,8 +84,9 @@ Memory follows the org chart, worked out in code on every run (`memoryReach` in
 
 1. Store, Avery, Memory tab with Teach, Edit, Forget, context meter, timeline. (PR #14; the Teach
    form was replaced by reactions in company mode slice 1.)
-2. Lessons (since company mode slice 1, a Reject reason saves a kept rule instead; lessons now come
-   from a lead's send-back). Originally: Reject on an approval asks "why not?" (optional). A reason became a proposed lesson
+2. Lessons (since learning loop slice 2, docs/learning.md: an agent suggests one from its evidence, or a lead's
+   send-back makes one, through `saveLesson` / `sendBackLessonFor`, kept or discarded on the Desk's Lessons card; since
+   company mode slice 1, a Reject reason saves a kept rule instead). Originally: Reject on an approval asks "why not?" (optional). A reason became a proposed lesson
    (`proposeLesson`, the owner's words, no model call), shown on the agent's Memory tab with Keep,
    Keep for crew, Edit and Discard, and in Needs you. Proposed lessons are never loaded.
    Edits to an approval (`edit_diff`) will propose lessons too once Edit exists on approvals.

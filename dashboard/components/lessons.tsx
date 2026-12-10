@@ -1,0 +1,112 @@
+"use client";
+// Lessons on an agent's Desk (docs/learning.md, slice 2), ported from the approved mockup: a lesson the agent suggested (or
+// a lead's send-back) waits with the evidence it rests on, in code's words, each linked; Discard, Keep for <agent>, or
+// Keep for… with the picker (the agent only, its department, everyone, a Handbook draft). Kept ones list below. Then
+// "Since its last run": what its next work run is handed. A lesson is a note: nothing here sends, buys or grants anything.
+import Link from "next/link";
+import { useState } from "react";
+import { EVIDENCE_CAPS, keepChoices, keptWhereWords, type Evidence, type KeepWhere, type LessonView } from "@/core/learning-rules";
+
+type Result = { ok: boolean; text: string };
+
+/** "Dec 9" in the business's time zone. */
+const day = (at: string, tz: string) => { try { return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: tz }).format(new Date(at)); } catch { return ""; } };
+
+const MARKS = { ok: "✓", no: "✕", num: "●" } as const;
+
+/** The Keep picker: inline under the lesson on a wide screen, a sheet from the bottom on a phone. */
+export function KeepPicker({ agentName, deptName, owner, busy, onKeep, onClose }: {
+  agentName: string; deptName: string | null; owner: boolean; busy: boolean; onKeep: (w: KeepWhere) => void; onClose: () => void;
+}) {
+  const [pick, setPick] = useState<KeepWhere>("agent");
+  const choices = keepChoices(agentName, deptName);
+  return (
+    <>
+      <div className="ls-scrim" onClick={onClose} aria-hidden="true" />
+      <div className="ls-sheet" role="dialog" aria-label={`Keep ${agentName}’s lesson for…`} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
+        <b className="ls-sheet-h">Keep {agentName}’s lesson for…</b>
+        <div className="ls-opts" role="radiogroup">
+          {choices.map((c) => {
+            const off = c.owner && !owner;
+            return (
+              <button key={c.where} type="button" role="radio" aria-checked={pick === c.where} className={pick === c.where ? "on" : ""} disabled={off} onClick={() => setPick(c.where)}>
+                <b>{c.label}</b><span>{off ? `${c.sub.replace(/ · owner$/, "")} · only the owner` : c.sub}</span>
+              </button>
+            );
+          })}
+        </div>
+        <span className="ls-row">
+          <button type="button" className="ls-btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="ls-btn dark" disabled={busy || (choices.find((c) => c.where === pick)?.owner && !owner)} onClick={() => onKeep(pick)}>{busy ? "Keeping…" : "Keep"}</button>
+        </span>
+      </div>
+    </>
+  );
+}
+
+/** One waiting lesson, as on the Desk mockup. */
+function Waiting({ l, name, deptName, tz, owner, keep, discard, busy, run }: {
+  l: LessonView; name: string; deptName: string | null; tz: string; owner: boolean; busy: boolean;
+  keep: ((id: string, where: KeepWhere) => Promise<Result>) | null; discard: ((id: string) => Promise<Result>) | null;
+  run: (fn: () => Promise<Result>, key?: string) => void;
+}) {
+  const [picking, setPicking] = useState(false);
+  return (
+    <div className="ls-wait">
+      <span className="ls-meta"><span className="ls-chip">Waits for Keep</span><span>{l.tag} · {day(l.at, tz)}{l.dropsOff ? ` · drops off ${day(l.dropsOff, tz)}` : ""}</span></span>
+      <b className="ls-text">{l.text}</b>
+      {l.items.length > 0 && (
+        <span className="ls-ev">
+          {l.items.map((e, i) => (
+            <span key={i}><b className={`ls-m ${e.mark}`}>{MARKS[e.mark]}</b> {e.text}{e.href && <> <Link href={e.href}>{e.href.startsWith("/runs/") ? "Run ›" : "Card ›"}</Link></>}</span>
+          ))}
+        </span>
+      )}
+      {keep && discard && (
+        <span className="ls-row">
+          <button type="button" className="ls-btn" disabled={busy} onClick={() => run(() => discard(l.id), `ls-${l.id}`)}>Discard</button>
+          <button type="button" className="ls-btn" disabled={busy} aria-expanded={picking} onClick={() => setPicking(true)}>Keep for…</button>
+          <button type="button" className="ls-btn dark" disabled={busy} onClick={() => run(() => keep(l.id, "agent"), `ls-${l.id}`)}>Keep for {name}</button>
+        </span>
+      )}
+      {picking && keep && (
+        <KeepPicker agentName={name} deptName={deptName} owner={owner} busy={busy} onClose={() => setPicking(false)}
+          onKeep={(w) => run(async () => { const r = await keep(l.id, w); if (r.ok) setPicking(false); return r; }, `ls-${l.id}`)} />
+      )}
+    </div>
+  );
+}
+
+export function Lessons({ lessons, since, name, deptName, tz, owner, keep, discard, busy, run }: {
+  lessons: { waiting: LessonView[]; kept: LessonView[] } | null; since: Evidence[]; name: string; deptName: string | null; tz: string;
+  /** The member is the owner: the department, everyone and Handbook choices are theirs. */
+  owner: boolean;
+  keep: ((id: string, where: KeepWhere) => Promise<Result>) | null; discard: ((id: string) => Promise<Result>) | null;
+  busy: boolean; run: (fn: () => Promise<Result>, key?: string) => void;
+}) {
+  const waiting = lessons?.waiting ?? [], kept = lessons?.kept ?? [];
+  const waitWords = waiting.length ? `${waiting.length} wait${waiting.length === 1 ? "s" : ""} for you` : "None waiting";
+  return (
+    <>
+      <section className="dk-card ls" aria-labelledby="ls-h" id="lessons">
+        <span className="dk-h"><h2 id="ls-h">Lessons</h2><span className="dk-sub">{lessons ? `${waitWords} · ${kept.length} kept` : "Not set up yet"}</span></span>
+        {lessons && !waiting.length && !kept.length && <span className="dk-sub">None yet. After a run, {name} may suggest one lesson from what happened to its work; it waits here for your Keep.</span>}
+        {waiting.map((l) => <Waiting key={l.id} l={l} name={name} deptName={deptName} tz={tz} owner={owner} keep={keep} discard={discard} busy={busy} run={run} />)}
+        {kept.map((k) => (
+          <div key={k.id} className="ls-kept">
+            <span className="ls-kt">{k.text}</span>
+            <span className="dk-sub">Kept {day(k.at, tz)} · {keptWhereWords(k.kept!, name, deptName)}</span>
+          </div>
+        ))}
+      </section>
+
+      <section className="ls-since" aria-labelledby="ls-sh">
+        <span className="dk-h"><h2 id="ls-sh">Since its last run</h2><span className="dk-sub">What {name}’s next run is handed, as information</span></span>
+        {since.length
+          ? <span className="ls-lines">{since.map((e) => <span key={e.id}>{e.text}</span>)}</span>
+          : <span className="dk-sub">Nothing new since its last run.</span>}
+        <span className="ls-foot">At most {EVIDENCE_CAPS.items} lines. A lesson {name} suggests must point to one of these.</span>
+      </section>
+    </>
+  );
+}

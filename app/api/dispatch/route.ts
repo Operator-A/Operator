@@ -5,6 +5,7 @@ import { pruneDeskFiles } from "@/core/desk";
 import { failLostRuns } from "@/core/long-run";
 import { endLostAsks } from "@/core/handoffs";
 import { expireQuestions } from "@/core/questions";
+import { expireLessons } from "@/core/memory";
 import { expirePlans, queueMorningCheckins } from "@/core/projects";
 import { pruneChainDrafts } from "@/core/chain-drafts";
 import { orgTz } from "@/core/tz";
@@ -95,6 +96,8 @@ async function schedule(origin: string, now: number) {
   const asksEnded = await endLostAsks(now).catch((e) => { console.error("[dispatch] asks", e instanceof Error ? e.message : e); return 0; });
   // questions past their wait take their default and start their follow-up run (docs/inbox.md, slice 2); never stops the scheduler
   const questionsExpired = await expireQuestions(now).catch((e) => { console.error("[dispatch] questions", e instanceof Error ? e.message : e); return 0; });
+  // lessons nobody kept or discarded in 14 days drop off (docs/learning.md, slice 2); never stops the scheduler
+  const lessonsExpired = await expireLessons(now).catch((e) => { console.error("[dispatch] lessons", e instanceof Error ? e.message : e); return 0; });
   // projects (docs/projects.md, slice 2): Ask me plans nobody answered in a day close, and each project at Ask me or Go
   // gets its owner agent's morning check-in from 8 AM (only while the org and real runs are on); never stops the scheduler
   const plansExpired = await expirePlans(now).catch((e) => { console.error("[dispatch] project plans", e instanceof Error ? e.message : e); return 0; });
@@ -122,5 +125,5 @@ async function schedule(origin: string, now: number) {
   // card 284: setup check findings skipped 3 weeks ago come back once as a head's proposal (code, no model), only while the org is on
   const rechecks = on ? await returnSkipped(now).catch((e) => { console.error("[dispatch] setup re-checks", e instanceof Error ? e.message : e); return []; }) : [];
   const alerted = await sendStatusAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
-  return { on, started, caughtUp, reports, goalReading, shopify, billing, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, asksEnded, questionsExpired, plansExpired, checkins, draftsGone, stale, missed, trusted, brain, rechecks, alerted, problems: flow.problems };
+  return { on, started, caughtUp, reports, goalReading, shopify, billing, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, asksEnded, questionsExpired, lessonsExpired, plansExpired, checkins, draftsGone, stale, missed, trusted, brain, rechecks, alerted, problems: flow.problems };
 }

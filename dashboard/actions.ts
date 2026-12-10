@@ -12,7 +12,8 @@ import { after } from "next/server";
 import { jobOf, loadCrew } from "@/agents/registry";
 import { db } from "@/core/db";
 import { withRun } from "@/core/runs";
-import { addHowto, discardHowto, discardLesson, editMemory, forgetMemory, keepHowto, keepLesson, setLeftOff, teach } from "@/core/memory";
+import { addHowto, discardHowto, discardLesson, editMemory, forgetMemory, keepHowto, setLeftOff, teach } from "@/core/memory";
+import { keepLessonFor } from "@/core/lessons";
 import { saveReaction } from "@/core/reactions";
 import { applyApproved, cancelScheduled, decide, decideWithTrust, loadCaps, retry } from "@/core/gateway";
 import { acceptOffer, declineOffer, demote, levelOf, setLevel } from "@/core/trust";
@@ -49,7 +50,7 @@ import { TOOLS as CATALOG } from "@/core/tools/catalog";
 import { agentDepartment, agentNames, loadOrg as loadOrgChart, placeAgent, seatTitleFor } from "@/core/org";
 import { orgTz } from "@/core/tz";
 import { atLeast } from "@/core/roles";
-import { ratedOf, type Rated } from "@/core/learning-rules";
+import { isKeepWhere, keepNeedsOwner, ratedOf, type Rated } from "@/core/learning-rules";
 import { firstLine as deskFirstLine } from "@/core/desk-rules";
 import { scrubSecrets } from "@/core/mcp-rules";
 import { closedActions, createdWords, newSpecDraft, readNewAgent } from "./new-agent-rules";
@@ -648,16 +649,21 @@ export async function forgetMemoryLine(memoryId: string): Promise<ActionResult> 
   try { await withActor(me.email, () => forgetMemory(memoryId)); revalidatePath("/", "layout"); return { ok: true, text: "Forgotten. It won’t be loaded from the next run." }; } catch (e) { return fail(e); }
 }
 
-export async function keepLessonLine(memoryId: string, forCrew: boolean): Promise<ActionResult> {
+// ---- Lessons (docs/learning.md, slice 2). The agent's own Keep is an approver's; its department, everyone or a Handbook
+// draft reach other agents, so they are the owner's (decided 2026-12-10). A kept lesson is a note, never authority.
+
+/** Keeps a waiting lesson where the person picked. */
+export async function keepLessonAt(memoryId: string, where: string): Promise<ActionResult> {
   const { me, no } = await asRole("approver"); if (no) return no;
-  if (!UUID.test(memoryId)) return { ok: false, text: "Unknown lesson." };
-  try { await withActor(me.email, () => keepLesson(memoryId, !!forCrew)); revalidatePath("/", "layout"); return { ok: true, text: forCrew ? "Kept for the whole crew." : "Kept. It’s loaded from the next run." }; } catch (e) { return fail(e); }
+  if (!UUID.test(memoryId) || !isKeepWhere(where)) return { ok: false, text: "Unknown lesson." };
+  if (keepNeedsOwner(where) && !atLeast(me.role, "owner")) return { ok: false, text: "Only the owner can keep a lesson for a department, everyone or the Handbook." };
+  try { const text = await withActor(me.email, () => keepLessonFor(memoryId, where)); revalidatePath("/", "layout"); return { ok: true, text }; } catch (e) { return fail(e); }
 }
 
 export async function discardLessonLine(memoryId: string): Promise<ActionResult> {
   const { me, no } = await asRole("approver"); if (no) return no;
   if (!UUID.test(memoryId)) return { ok: false, text: "Unknown lesson." };
-  try { await withActor(me.email, () => discardLesson(memoryId)); revalidatePath("/", "layout"); return { ok: true, text: "Discarded. The timeline keeps a record of it." }; } catch (e) { return fail(e); }
+  try { await withActor(me.email, () => discardLesson(memoryId)); revalidatePath("/", "layout"); return { ok: true, text: "Discarded. It stays in the timeline." }; } catch (e) { return fail(e); }
 }
 
 // ---- The Desk (docs/desk.md, agent desk slice 1): the owner's own lines in an agent's notebook and their words for

@@ -12,7 +12,7 @@ import { emailOwner, hasEmail } from "@/integrations/email";
 import { planBlock, runEnded } from "@/core/extensions";
 import { billingNow } from "@/integrations/anthropic";
 import type { Billing } from "@/core/cost-rules";
-import { afterLoad, loadMemory, loadSummary, saveHowto, saveLeftOff, saveWorking, type MemoryLoad } from "@/core/memory";
+import { afterLoad, loadMemory, loadSummary, saveHowto, saveLeftOff, saveLesson, saveWorking, type MemoryLoad } from "@/core/memory";
 import { isWorkTrigger } from "@/core/learning-rules";
 
 /** Vercel Cron sends `Authorization: Bearer $CRON_SECRET`; manual runs use the same header. */
@@ -36,6 +36,8 @@ export interface RunResult {
   leftOff?: string;
   /** A how-to the run suggests (agent desk slice 4): withRun saves it waiting for the owner's Keep. */
   howto?: unknown;
+  /** A lesson the run suggests (docs/learning.md, slice 2): withRun checks it against the evidence the run was handed and saves it waiting for Keep. */
+  lesson?: unknown;
   /** The run read something written outside the business (web, email, another company's server, another agent): its notes say so. */
   outside?: boolean;
   /** For an agent that keeps no working memory: the model read its memory, so next-run notes count down. */
@@ -123,7 +125,7 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
   const parentCols = !c && opts.parent ? { parent_run_id: opts.parent } : {};
   // the next hop of a long run (docs/desk.md) goes on in the run row it started with; every check below runs again
   const { data: run, error } = opts.resume
-    ? await db().from("agent_runs").select("id").eq("id", opts.resume).eq("agent_id", agentId).eq("status", "running").is("ended_at", null).single()
+    ? await db().from("agent_runs").select("id, started_at").eq("id", opts.resume).eq("agent_id", agentId).eq("status", "running").is("ended_at", null).single()
     : await db().from("agent_runs").insert({ agent_id: agentId, trigger, ...chainCols, ...parentCols }).select("id").single();
   if (error || !run) throw new Error(`Could not ${opts.resume ? "pick up the run" : "start run"}: ${error?.message}`);
   started(run.id);
@@ -140,7 +142,9 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
     // and a Preview reads memory itself without counting anything down
     if (agentRun) {
       // a work run also reads what happened since its previous one (docs/learning.md); a follow-up after an answer doesn't
-      try { memory = await loadMemory(agentId, Date.now(), { evidence: isWorkTrigger(trigger) }); }
+      // a long run's later hop is handed what its first hop was (as of the run's start), so a lesson's ids still mean the same lines
+      const startedAt = opts.resume ? Date.parse(String((run as { started_at?: string }).started_at ?? "")) : NaN;
+      try { memory = await loadMemory(agentId, Date.now(), { evidence: isWorkTrigger(trigger), ...(Number.isFinite(startedAt) ? { evidenceAt: startedAt } : {}) }); }
       catch (e) { memoryNote += ` (memory not loaded: ${(e instanceof Error ? e.message : String(e)).slice(0, 100)})`; }
     }
     // a long run stopped between hops (taken off duty, out of budget, retired) keeps what it did: its steps and spend
@@ -163,6 +167,7 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
         if (res.remember !== undefined) memoryNote += await saveWorking(agentId, run.id, res.remember, res.outside ?? true);
         if (res.leftOff !== undefined) memoryNote += await saveLeftOff(agentId, run.id, res.leftOff, res.outside ?? true);
         if (res.howto !== undefined) memoryNote += await saveHowto(agentId, run.id, res.howto, res.outside ?? true);
+        if (res.lesson !== undefined) memoryNote += await saveLesson(agentId, run.id, res.lesson, memory.evidence, res.outside ?? true);
       } catch (e) { memoryNote += ` Memory not updated: ${(e instanceof Error ? e.message : String(e)).slice(0, 100)}.`; }
     }
     await finish({

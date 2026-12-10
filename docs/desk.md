@@ -22,7 +22,7 @@ own files and how-tos (slice 4). The owner sees it on the agent page's **Desk** 
   handoff, web pages, a tool marked untrusted), its lines are tagged `run:<id>:outside` and the Desk labels them
   "From outside"; otherwise they carry the agent's name.
 - The owner's own words (+ Add a line, Edit on where it left off) are owner only, stored as notes, and logged in
-  `memory_events`. Forget, and Keep or Discard on a suggested lesson, are approver actions as before.
+  `memory_events`. Forget is an approver action as before. Lessons have their own card on the Desk (docs/learning.md, slice 2), with Keep where picked and Discard.
 
 ## Files (slice 2)
 
@@ -44,8 +44,8 @@ own files and how-tos (slice 4). The owner sees it on the agent page's **Desk** 
 
 ## Storage
 
-- `agent_memory` rows (docs/agent-memory.md): the notebook is the agent's own `standing_order`, `note`, `lesson`
-  and `working` rows; where it left off is `grp = 'left_off'` (migration `20270202090000_agent_desk.sql` adds the
+- `agent_memory` rows (docs/agent-memory.md): the notebook is the agent's own `standing_order`, `note` and `working` rows (lessons have
+  their own card, docs/learning.md); where it left off is `grp = 'left_off'` (migration `20270202090000_agent_desk.sql` adds the
   group and lets that one group hold 1,200 characters). A new note expires the old one; `memory_events` keeps both.
 - Past work is its last 10 work runs (`WORK_TRIGGERS` in `core/desk-rules.ts`) that finished or failed, from `agent_runs`, each
   with the Rate row (Good / Not this, docs/learning.md).

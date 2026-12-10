@@ -62,8 +62,8 @@ const rows: DeskRow[] = [
   r({ grp: "left_off", text: "Older note.", created_at: "2026-12-01T10:00:00Z" }),
 ];
 const nb = notebook(rows, "Ivy");
-assert.equal(nb[0].text, "Ask before a second email.", "a suggested lesson comes first");
-assert.equal(nb[0].tag, "Suggested"); assert.ok(nb[0].proposed);
+assert.ok(!nb.some((l) => l.text === "Ask before a second email."), "lessons have their own card (docs/learning.md), never a notebook line");
+assert.ok(!notebook([r({ grp: "lesson", state: "kept", text: "kept lesson" })], "Ivy").length, "a kept lesson isn't a notebook line either");
 assert.ok(!nb.some((l) => l.text === "old"), "expired lines are left out");
 assert.ok(!nb.some((l) => l.text === "everyone"), "rules for everyone aren't the agent's notebook");
 assert.ok(!nb.some((l) => l.text === "Plan drafted."), "the left-off note isn't a notebook line");
@@ -107,7 +107,7 @@ assert.match(runner, /opts\.desk \? FINISH_DESK : FINISH/, "only a desk run is o
 assert.match(runner, /opts\.desk \? \[\{ type: "text" as const, text: DESK_RULES \}\]/, "a desk run is told the desk rules");
 assert.match(runner, /if \(!t\.trusted\) outside = true;/, "an untrusted tool marks the run as reading outside");
 assert.match(runner, /outside = !!opts\.handoff/, "a handoff marks the run as reading outside");
-assert.match(runner, /opts\.desk && finished \? \{ leftOff, notes: deskNotes, howto: deskHowto \}/, "only a finished run leaves notes");
+assert.match(runner, /opts\.desk && finished \? \{ leftOff, notes: deskNotes, howto: deskHowto, lesson: deskLesson \}/, "only a finished run leaves notes");
 const built = read("core/built.ts");
 assert.match(built, /const desk = !!opts\.memory/, "built agents with memory loaded get a desk");
 const runsTs = read("core/runs.ts");
@@ -263,7 +263,7 @@ import("../core/desk-rules").then(async (r) => {
   assert.match(mem.slice(mem.indexOf("export async function keepHowto")).split("\nexport ")[0], /r\.agent_id !== agentId \|\| r\.grp !== "howto" \|\| r\.state !== "proposed"/, "Keep is for this agent's own suggested how-to only");
   assert.match(read("core/runs.ts"), /if \(res\.howto !== undefined\) memoryNote \+= await saveHowto\(agentId, run\.id, res\.howto, res\.outside \?\? true\)/, "withRun saves a finished run's suggestion");
   const runnerSrc = read("core/runner.ts");
-  assert.match(runnerSrc, /howto: \{ type: "object"/, "finish takes one how-to"); assert.match(runnerSrc, /\{ leftOff, notes: deskNotes, howto: deskHowto \}/, "only from a finished run with a desk");
+  assert.match(runnerSrc, /howto: \{ type: "object"/, "finish takes one how-to"); assert.match(runnerSrc, /\{ leftOff, notes: deskNotes, howto: deskHowto, lesson: deskLesson \}/, "only from a finished run with a desk");
   assert.match(DESK_RULES, /waits for the owner's Keep/);
   // owner only, and the migration
   for (const fn of ["addDeskHowto", "decideDeskHowto", "forgetDeskHowto"]) {

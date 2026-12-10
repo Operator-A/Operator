@@ -64,7 +64,7 @@ const NOT_AUDITED: Record<string, string> = {
   retireAgent: "core/lifecycle.ts retireNow writes its retire_agent row as the member (the Retired list reads it), for this tap and a retire proposal alike",
   editMemoryLine: "memory keeps its own timeline with the actor",
   forgetMemoryLine: "memory keeps its own timeline with the actor",
-  keepLessonLine: "memory keeps its own timeline with the actor",
+  keepLessonAt: "memory keeps its own timeline with the actor",
   deskUploadStart: "step 1 only hands back an upload address; step 2 (deskUploadDone) is audited",
   addDeskLine: "memory keeps its own timeline with the actor (the Desk, docs/desk.md)",
   editLeftOff: "memory keeps its own timeline with the actor (the Desk, docs/desk.md)",

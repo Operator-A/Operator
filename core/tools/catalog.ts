@@ -55,7 +55,7 @@ import { CAMPAIGN_LIMITS } from "@/core/klaviyo-draft-rules";
 import { READ_ROWS, ageOf, columnNumbers, staleNote } from "@/core/export-rules";
 import { listExports, readExport } from "@/core/exports";
 import { draftsToCheck, leadReview, propose } from "@/core/gateway";
-import { proposeLesson } from "@/core/memory";
+import { sendBackLessonFor } from "@/core/memory";
 import { reactionTally } from "@/core/reactions";
 import { domainOf } from "@/core/lead-rules";
 import { hasGmail } from "@/integrations/gmail";
@@ -1027,8 +1027,8 @@ const TOOLS_LIST: ToolDef[] = [
         const note = "problem" in c ? String(r.note).slice(0, 400) : c.note;
         const got = await leadReview(d.id, ctx.agentId, "problem" in c ? "note" : c.verdict, note);
         n[got.result]++;
-        // the reason reaches the agent that wrote it as a proposed lesson, only once the owner keeps it
-        if (got.result === "sent_back") await proposeLesson(got.agentId, d.id, got.title, note, o.agentName).catch(() => null);
+        // the reason reaches the agent that wrote it as a waiting lesson (docs/learning.md), only once a person keeps it
+        if (got.result === "sent_back") await sendBackLessonFor(got.agentId, d.id, got.title, note, o.agentName).catch(() => null);
       }
       return `${n.noted} noted, ${n.sent_back} sent back${n.gone ? `, ${n.gone} no longer waiting` : ""}`;
     },

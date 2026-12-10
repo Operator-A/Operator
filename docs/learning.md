@@ -1,8 +1,8 @@
 # The learning loop
 
 Agents get better from what happened to their work: the owner rates work with one tap, each work run starts with a
-short record of what happened since its last one, and (later slices) agents suggest lessons from that record that the
-owner keeps or discards once a week. Spec: "OPERATOR: Learning loop spec" (approved 2026-12-10). Built in three slices;
+short record of what happened since its last one, and agents suggest lessons from that record that a person keeps or
+discards (on the agent's Desk now; once a week in the Inbox from slice 3). Spec: "OPERATOR: Learning loop spec" (approved 2026-12-10). Built in three slices;
 this page grows with them.
 
 ## Slice 1: one tap on any run, and what happened last time
@@ -46,11 +46,63 @@ this page grows with them.
   table; a goal number adds its goal and readings). `withRun`
   asks for it only on work triggers; a project task asks for it too. A try, chat, interview, hand-off or the follow-up
   after an answer gets none. A read that fails leaves the block out and never stops the run.
-- It is never read on a page load (no `app/` or `dashboard/` file imports `core/learning.ts`; `check:speed` rule 16),
-  and `core/gateway` and `integrations/` can't import it (lint).
+- No `app/` or `dashboard/` file imports `core/learning.ts` (`check:speed` rule 16). The one page read is the Desk's
+  "Since its last run" card (slice 2), from `core/desk.ts` `deskView` in its one parallel round. `core/gateway` and
+  `integrations/` can't import it (lint).
+- A long run's later hop is handed the evidence as of the run's start (`loadMemory(..., { evidenceAt })`), so the ids
+  its first hop saw still mean the same lines when it finishes and suggests a lesson.
+
+## Slice 2: lessons the agent suggests
+
+### Suggesting one (`core/learning-rules.ts` `cleanLesson`, `core/memory.ts` `saveLesson`)
+
+- A built agent's `finish` (`FINISH_DESK` in `core/runner.ts`) takes an optional `lesson: { text, because }`: text at
+  most 200 characters, `because` 1 to 3 ids from that run's "Since your last run". Only a run handed evidence is told it
+  may (`LESSON_RULE`, added by `core/built.ts`); the model writes it in the same call as its result, so it costs nothing extra.
+- `withRun` saves it only from a run that finished, checked against the evidence **that run** was handed
+  (`memory.evidence`). `cleanLesson` refuses it whole, never cut: no `because`, an id the run wasn't given, more than 3
+  ids, over 200 characters, or an address, phone number, link or secret in it. A refusal is noted in the run's summary.
+- Caps in code (`LESSON_CAPS`, decided 2026-12-10): 1 per run, 3 waiting per agent, 20 waiting per business; at a cap
+  the summary says "no room for a lesson" and it is dropped. Lessons nobody decides drop off after 14 days
+  (`expireLessons` in `/api/dispatch`, state `expired`). The cap check is read then insert, so two runs ending in the same
+  instant could pass one over the cap.
+- Stored as an `agent_memory` row: `grp = 'lesson'`, `source = 'agent'`, `trust = 'data'`, `state = 'proposed'`,
+  `source_tag = run:<id>` (`:outside` when the run read outside text, so the card says "From outside"), and `evidence`
+  (migration `20270212090000_lesson_evidence.sql`): `{ by: <agent>, items: [the cited lines in code's words, with their
+  approval or run], kept?, head? }`. The card never has to trust the model's account of what happened.
+- A lead's or head's **send-back** goes through the same path (`sendBackLessonFor`, from `core/tools/catalog.ts`): the
+  head's note (scrubbed, cut to 200) as the lesson, the sent-back draft as its one item, labelled "From <head>’s
+  send-back", inside the same caps. `proposeLesson` is gone.
+
+### Keeping one (`core/lessons.ts` `keepLessonFor`, actions `keepLessonAt` / `discardLessonLine`)
+
+- **Keep for <agent>**: the row stays a `lesson`, now `kept` and loaded as a note in its Lessons group. An approver may.
+- **Keep for…** opens the picker: the agent only; **Everyone in <department>** (the row moves to a `department` line,
+  which its Handbook department page shows); **Everyone** (a `crew` line); **Handbook draft** (a new draft of the
+  department's How we work page with the lesson added to Rules of thumb, which waits for the owner's Keep on the
+  Handbook like every draft; the lesson row closes). These three are the owner's (`keepNeedsOwner`). Department and
+  Handbook read the agent's department from the chart at the tap.
+- **Discard** keeps it only in the timeline. Every decision lands in `memory_events`. A kept row keeps its `evidence`
+  (with `kept`), so its Desk still lists it wherever it went, and slice 3 can measure whether it helped.
+- A kept lesson is a note: it never changes a cap, grants a tool, moves a Can do level or picks a recipient, URL,
+  product or category. `core/lessons.ts` is in the lint list the gateway and integrations can't import.
+
+### The Desk (`dashboard/components/lessons.tsx`)
+
+- **Lessons** card at the top of the Desk's left column (the phone's first chip, "Lessons N"): each waiting lesson with
+  "Waits for Keep", whose words it is, when, when it drops off, the evidence underneath (✓, ✕ or ●, each linked to its
+  run or the Inbox history) and Discard / Keep for… / Keep for <agent>; then kept ones with when and where. The picker is
+  inline on a wide screen and a sheet from the bottom on a phone. Members who aren't approvers see no buttons; the
+  department, everyone and Handbook choices are greyed for anyone but the owner.
+- **Since its last run**: the lines the agent's next work run is handed, read with `evidenceFor` in `deskView`'s one
+  round.
+- Lessons no longer show in the notebook (its inline Keep / Discard is gone), and the orphan
+  `dashboard/components/memory.tsx` is deleted.
 
 ### Tests
 
-`npm run check:learning` (the triggers, look back, each kind's words, caps, scrubbing, the data fence, ratings and the
+`npm run check:learning` (slice 2: `cleanLesson`'s refusals, the caps, send-backs, the evidence column, the Lessons
+card, Keep's choices and roles, and the wiring), `check:desk` (lessons aren't notebook lines; finish carries the
+lesson). Slice 1: `npm run check:learning` (the triggers, look back, each kind's words, caps, scrubbing, the data fence, ratings and the
 wiring); `check:reactions` (the Rate row saves through `react` / `saveReaction`), `check:lifecycle` (training uses the
 Rate row, no "Not quite"), `check:speed` rule 16.
