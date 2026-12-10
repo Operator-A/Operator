@@ -375,7 +375,7 @@ export async function runProjectTask(taskId: string, origin = ""): Promise<{ fai
   try {
     const res = await withRun(task.agent_id, PROJECT_TRIGGER, async (runId, memory) => {
       await db().from("project_tasks").update({ run_id: runId }).eq("id", task.id);
-      const memoryBlock = [memory?.block ?? "", asking?.rules ?? "", memory?.evidence.length ? LESSON_RULE : "", needRule(menu.text)].filter(Boolean).join("\n\n");
+      const memoryBlock = [needRule(menu.text), memory?.block ?? "", asking?.rules ?? "", memory?.evidence.length ? LESSON_RULE : ""].filter(Boolean).join("\n\n");
       const r = await runExplore(runSpec, {
         agentId: task.agent_id, runId, memoryBlock, deliver: true, chat: true, desk: true, tools: { ...TOOLS, ...extra },
         prompt: projectPrompt({ project: p.title, doneWhen: p.done_when, task: task.title, taskDoneWhen: task.done_when, note: task.note, today: when, owner: names[p.owner_agent] ?? p.owner_agent, isOwner: task.agent_id === p.owner_agent, before }),

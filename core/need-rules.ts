@@ -68,7 +68,7 @@ export function readNeeds(v: unknown): Need[] {
 
 /** The rule that goes in a run's prompt, with the menu. */
 export const needRule = (menuText: string) =>
-  `If you can't finish because you don't have a tool, don't explain it in your result. Call ${NEED_TOOL} once per missing tool (at most ${NEED_CAPS.perRun}), naming it exactly from this list, with one line on what you would do with it, then finish with what you did get done. The owner can give it to you and run you again.\n${menuText}`;
+  `Missing tools: if you can't finish because you don't have a tool, call ${NEED_TOOL}. Writing that you lack a tool in your result reaches no one; only ${NEED_TOOL} shows the owner a button to give it to you. Call ${NEED_TOOL} once per missing tool (at most ${NEED_CAPS.perRun}), naming it exactly from this list, with one line on what you would do with it, then finish with what you did get done. The owner can give it to you and run you again.\n${menuText}`;
 
 /** What one need offers the owner on the strip. Worked out on the page from what is true now. */
 export type NeedState = "give" | "connect" | "locked" | "has" | "none" | "cando";
