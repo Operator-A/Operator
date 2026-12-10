@@ -47,7 +47,7 @@ own files and how-tos (slice 4). The owner sees it on the agent page's **Desk** 
 - `agent_memory` rows (docs/agent-memory.md): the notebook is the agent's own `standing_order`, `note`, `lesson`
   and `working` rows; where it left off is `grp = 'left_off'` (migration `20270202090000_agent_desk.sql` adds the
   group and lets that one group hold 1,200 characters). A new note expires the old one; `memory_events` keeps both.
-- Past work is its last 10 work runs (`cron`, `manual`, `chain`, `event`, `project`) that finished or failed, from `agent_runs`, each
+- Past work is its last 10 work runs (`WORK_TRIGGERS` in `core/desk-rules.ts`) that finished or failed, from `agent_runs`, each
   with the Rate row (Good / Not this, docs/learning.md).
 
 ## A run

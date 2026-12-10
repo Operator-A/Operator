@@ -50,7 +50,7 @@ export function RateRow({ name, deptName, rated, save, wide, onRated }: {
           ? <button type="button" className={`rt-chip ${now.verdict}`} aria-label={`Rated ${now.verdict === "good" ? "Good" : "Not this"}. Change rating`} disabled={busy} onClick={() => setChanging(true)}>{RATED_CHIP[now.verdict]}</button>
           : <span className={`rt-chip ${now.verdict}`}>{RATED_CHIP[now.verdict]}</span>
       ) : save ? (
-        <span className={`rt-btns${wide ? " wide" : ""}`}>
+        <span className={`rt-btns${wide ? " wide" : ""}`} onKeyDown={(e) => { if (e.key === "Escape" && now) { setChanging(false); setAsking(false); } }}>
           <button type="button" className="rt-b good" disabled={busy} onClick={() => go("good")}>Good</button>
           <button type="button" className="rt-b" aria-expanded={asking} disabled={busy} onClick={() => setAsking(!asking)}>{wide ? "Not this…" : "Not this"}</button>
         </span>
@@ -73,8 +73,8 @@ export function RateRow({ name, deptName, rated, save, wide, onRated }: {
 }
 
 /**
- * A report line's run chip (Today and department Overviews): the agent and when, and once rated a check or a cross.
- * A tap opens a small popover with the run's one-line result, read on the tap, and the Rate row.
+ * A report line's run chip (Today and department Overviews): the agent and when, and a check or a cross once its
+ * rating is read on a tap or given in this visit (the Overview reads no ratings, to stay fast). A tap opens a small popover with the run's one-line result, read on the tap, and the Rate row.
  */
 export function RunChip({ label, runId, failed, glance, rate }: {
   label: string; runId: string; failed: boolean;

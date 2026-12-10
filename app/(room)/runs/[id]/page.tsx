@@ -10,10 +10,11 @@ import { notFound } from "next/navigation";
 import { costUsd, MODELS } from "@/integrations/anthropic";
 import { MODEL_LIST } from "@/integrations/models";
 import { dryRun, react } from "@/dashboard/actions";
-import { getChainRuns, getFloor, getRun, getRunImage, getRunNumbers, getRunReactions, leadItemsOfRun } from "@/dashboard/data";
+import { getChainRuns, getFloor, getRun, requireSession, getRunImage, getRunNumbers, getRunReactions, leadItemsOfRun } from "@/dashboard/data";
 import { RateRow } from "@/dashboard/components/rateRow";
 import { agentDepartment } from "@/core/org";
 import { ratedOf } from "@/core/learning-rules";
+import { atLeast } from "@/core/roles";
 import { dur, m4, num, utcStr, when } from "@/dashboard/format";
 import { inClaude, runLook } from "@/dashboard/status";
 import { ClaudeLive } from "@/dashboard/components/claudeLive";
@@ -32,7 +33,7 @@ import { splitRows } from "@/core/chart-rules";
 export default async function Replay({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // the run and the floor together (card 302, docs/speed.md); getRun checks the login too
-  const [run, f, jar] = await Promise.all([getRun(id), getFloor(), cookies()]);
+  const [run, f, jar, me] = await Promise.all([getRun(id), getFloor(), cookies(), requireSession()]);
   if (!run) notFound();
   const a = f.byId[run.agent_id];
   if (!a) notFound();
@@ -40,6 +41,8 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
   const others = f.runs.filter((r) => r.agent_id === a.id && r.status !== "skipped" && r.id !== run.id).slice(0, 6);
   const has = (tool: string) => (f.grants[a.id] ?? []).includes(tool);
   const reactable = run.status === "ok" || run.status === "failed";
+  // only an approver rates (react refuses anyone else); a viewer sees the rating, not the buttons
+  const canRate = atLeast(me.role, "approver");
   const [items, mf, steps, said, deptName, custom, chain, asked, picture, numbers, hand] = await Promise.all([
     has("report_leads") ? leadItemsOfRun(run.id) : null, mapFor(a.id), mapSteps(run.id),
     reactable ? getRunReactions(run.id) : Promise.resolve({} as Awaited<ReturnType<typeof getRunReactions>>), reactable ? agentDepartment(a.id).then((x) => x?.dept.name ?? null, () => null) : null,
@@ -110,7 +113,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
 
       {reactable && (
         <div id="react" className="card" style={{ gap: 14, scrollMarginTop: 80 }}>
-          <div className="rt-host"><span className="rt-q">How did {a.name} do?</span><RateRow name={a.name} deptName={deptName} rated={ratedOf(said[""])} save={react.bind(null, a.id, run.id, null)} /></div>
+          <div className="rt-host"><span className="rt-q">How did {a.name} do?</span><RateRow name={a.name} deptName={deptName} rated={ratedOf(said[""])} save={canRate ? react.bind(null, a.id, run.id, null) : null} /></div>
           {items && items.length > 0 && (
             <div className="stack" style={{ gap: 0 }}>
               <span className="muted" style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".05em", paddingBottom: 4 }}>EACH LEAD IT FOUND</span>
@@ -120,7 +123,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
                     <span style={{ fontSize: 14, fontWeight: 600 }}>{l.business}</span>
                     <span className="muted" style={{ fontSize: 12.5, lineHeight: 1.4 }}>{[l.city, l.fit].filter(Boolean).join(" · ")}</span>
                   </div>
-                  <RateRow name={a.name} deptName={deptName} rated={ratedOf(said[l.id])} save={react.bind(null, a.id, run.id, l.id)} />
+                  <RateRow name={a.name} deptName={deptName} rated={ratedOf(said[l.id])} save={canRate ? react.bind(null, a.id, run.id, l.id) : null} />
                 </div>
               ))}
             </div>

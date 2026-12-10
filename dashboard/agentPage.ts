@@ -212,6 +212,11 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     const types = [...new Set((bb?.active?.spec.tools ?? []).map(typeOf).filter((x): x is string => !!x))];
     return types.length ? standingsOf(types.map((tool) => ({ agentId: id, tool })), (lv.data ?? []) as TrustRow[]) : [];
   }).catch(() => []);
+  // each shown run's Good or Not this (docs/learning.md): run-level ratings of the last 120 days, which cover Its work (60 days)
+  // and Past work (its last 10 runs) for any agent that runs at least every other week; read beside everything else
+  const ratedP = db().from("reactions").select("run_id, item_id, verdict, text, updated_at").eq("agent_id", id).is("item_id", null).not("run_id", "is", null)
+    .gte("updated_at", new Date(Date.now() - 120 * 864e5).toISOString()).order("updated_at", { ascending: false }).limit(500)
+    .then((x) => ratedRuns(x.data ?? []), () => ({} as Record<string, Rated>));
   const [b, custom, keys, runs, spend, desk, where, shopify, pending, decided, levels, scoreRow, reacted, applied, goalsRead, standings, stageRow, lengthRow, longLive] = await Promise.all([
     bP, customMenuFor(), builderModelKeys(), deptRuns([id], roster.byId, since, 20),
     db().from("agent_runs").select("id, cost_usd, started_at, trigger, status, metrics").eq("agent_id", id).gte("started_at", month).order("started_at", { ascending: false }).limit(RUN_CAP),
@@ -223,7 +228,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     levelsP,
     // its number (null before the scoreboard migration: the page shows Not picked yet)
     db().from("agents").select("score").eq("id", id).maybeSingle(),
-    db().from("reactions").select("verdict, created_at, updated_at, run_id, item_id, text").eq("agent_id", id).gte("created_at", month).limit(1000),
+    db().from("reactions").select("verdict, created_at, run_id, item_id").eq("agent_id", id).gte("created_at", month).limit(1000),
     db().from("agent_actions").select("tool, executed_at").eq("agent_id", id).eq("status", "applied").gte("executed_at", month).limit(2000),
     // its department's goals and their last 30 days of daily readings, for the number picker and a goal number
     // (active and paused: a paused goal that is its number still shows, as Paused; only active ones are offered)
@@ -327,7 +332,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     handOut: await handP,
     askYou: await askP,
     id, name: a.name, role: a.role, deptId: dept?.id ?? null, deptName: dept?.name ?? null,
-    rated: ratedRuns(reacted.data ?? []),
+    rated: await ratedP,
     enabled: b?.enabled ?? !!roster.agents[id]?.enabled, next: next ? when(next, tz) : null,
     model: menu.models.find((m) => m.id === spec?.model)?.label ?? null,
     runs: runs.reverse().map((r) => (longIds.has(r.id) ? { ...r, long: true } : r)),

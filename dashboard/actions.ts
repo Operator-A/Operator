@@ -49,7 +49,9 @@ import { TOOLS as CATALOG } from "@/core/tools/catalog";
 import { agentDepartment, agentNames, loadOrg as loadOrgChart, placeAgent, seatTitleFor } from "@/core/org";
 import { orgTz } from "@/core/tz";
 import { atLeast } from "@/core/roles";
-import { ratedRuns, type Rated } from "@/core/learning-rules";
+import { ratedOf, type Rated } from "@/core/learning-rules";
+import { firstLine as deskFirstLine } from "@/core/desk-rules";
+import { scrubSecrets } from "@/core/mcp-rules";
 import { closedActions, createdWords, newSpecDraft, readNewAgent } from "./new-agent-rules";
 import { readSummary, sameButSummary } from "./agent-page-rules";
 import { countedKeys, planScore, type Score, type ScoreInput } from "@/core/scoreboard-rules";
@@ -617,18 +619,19 @@ export async function runGlance(runId: string): Promise<RunGlance> {
   try {
     const [{ data: run }, { data: said }, tz] = await Promise.all([
       db().from("agent_runs").select("agent_id, started_at, status, summary, error").eq("id", runId).maybeSingle(),
-      db().from("reactions").select("run_id, item_id, verdict, text, updated_at, created_at").eq("run_id", runId).is("item_id", null).limit(5),
+      db().from("reactions").select("verdict, text").eq("run_id", runId).is("item_id", null).maybeSingle(),
       orgTz(),
     ]);
     if (!run) return { ok: false, text: "That run is gone." };
     const agentId = String(run.agent_id);
-    const [who, dept] = await Promise.all([crewAgent(agentId), agentDepartment(agentId).catch(() => null)]);
+    const [{ data: who }, dept] = await Promise.all([db().from("agents").select("name, hue").eq("id", agentId).maybeSingle(), agentDepartment(agentId).catch(() => null)]);
     const at = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(String(run.started_at)));
-    const text = String((run.status === "failed" ? run.error : run.summary) ?? "").split(/\r?\n/).find((l) => l.trim()) ?? "";
+    const status = String(run.status);
     return {
-      ok: true, agentId, name: who?.name ?? agentId, hue: who?.hue ?? null, at,
-      line: text.length > 240 ? `${text.slice(0, 239)}…` : text || (run.status === "failed" ? "The run failed." : "No result saved."),
-      rated: ratedRuns(said ?? [])[runId] ?? null, deptName: dept?.dept.name ?? null, canRate: atLeast(me.role, "approver") && (run.status === "ok" || run.status === "failed"),
+      ok: true, agentId, name: (who?.name as string | undefined) ?? agentId, hue: (who?.hue as string | null | undefined) ?? null, at,
+      // the error is shown scrubbed, as everywhere a run's error is shown
+      line: deskFirstLine(scrubSecrets(String((status === "failed" ? run.error : run.summary) ?? "")), status),
+      rated: ratedOf(said), deptName: dept?.dept.name ?? null, canRate: atLeast(me.role, "approver") && (status === "ok" || status === "failed"),
     };
   } catch (e) { return { ok: false, text: fail(e).text }; }
 }

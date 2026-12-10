@@ -309,7 +309,7 @@ assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
   assert.ok(!/RateBox|VERDICT_WORDS|Not quite/.test(life), "the training card's own buttons are gone");
   const ap = src("dashboard/agentPage.ts");
   assert.ok(!/\bverdicts: /.test(ap) && !/ask: finished\(/.test(ap), "the page no longer picks one run to ask about");
-  assert.match(ap, /rated: ratedRuns\(reacted\.data \?\? \[\]\)/, "every run's rating, from the reactions the page already reads");
+  assert.match(ap, /rated: await ratedP,/, "every shown run's rating, read beside everything else");
 }
 
 console.log("check:lifecycle ok");

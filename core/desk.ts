@@ -3,13 +3,12 @@ import "server-only";
 // runs, for its Desk tab. Lines and the left-off note live in agent_memory (core/memory.ts writes them);
 // past work is its recent runs. Notes, never authority: the gateway and integrations never import this
 // file (lint), and nothing here chooses a recipient, URL, product or category.
-import { WORK_TRIGGERS } from "@/core/learning-rules";
 import { db } from "@/core/db";
 import { orgId } from "@/core/tenancy";
 import { actor } from "@/core/actor";
 import {
   agentLines, cleanFileName, cutText, deskFiles, deskPath, howtos, isTextKind, leftOffOf, notebook, pastKeep, pastWork, roomFor, sheetText, sniff, sizeWords,
-  DESK_CAPS, FILE_KINDS, HOWTO_CAP, NOTEBOOK_LINES, type DeskFile, type HowTo, type DeskFileRow, type DeskRow, type LeftOff, type NoteLine, type PastRun,
+  DESK_CAPS, FILE_KINDS, WORK_TRIGGERS, HOWTO_CAP, NOTEBOOK_LINES, type DeskFile, type HowTo, type DeskFileRow, type DeskRow, type LeftOff, type NoteLine, type PastRun,
 } from "@/core/desk-rules";
 
 /** The private bucket desk files are kept in (migration 20270203090000_desk_files.sql). */

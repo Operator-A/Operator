@@ -3,9 +3,38 @@
 // written here in code's words from rows (a draft's outcome, a rating, its number, a failed run): the model never
 // writes one, and the draft's own text is never quoted back, only its short title and the approver's reason.
 
-/** The triggers that are the agent doing its job; a try, chat, interview, approval or hand-back gets no evidence. */
-export const WORK_TRIGGERS: ReadonlySet<string> = new Set(["cron", "manual", "chain", "event", "project"]);
-export const isWorkTrigger = (trigger: string) => WORK_TRIGGERS.has(trigger);
+import { scrubSecrets } from "@/core/mcp-rules";
+
+/** The triggers that are the agent doing its job; a try, chat, interview, approval or hand-back gets no evidence.
+ *  ("event" is listed for a run an event starts by itself; today an event starts a chain, whose runs are "chain".) */
+export const EVIDENCE_TRIGGERS: ReadonlySet<string> = new Set(["cron", "manual", "chain", "event", "project"]);
+export const isWorkTrigger = (trigger: string) => EVIDENCE_TRIGGERS.has(trigger);
+
+/** What the look back needs of a run row. `mem` is set when the run loaded memory (agent_runs.memory_json), which only
+ *  withRun's own work runs do: never a chain's Ask a model or Make an image step, which run billed to an agent. */
+export interface RunSeen { id: string; trigger: string; status: string; started_at: string; error: string | null; mem: unknown }
+
+/**
+ * The previous work run's start: the newest finished run (ok or failed) that loaded its memory as a scheduled, by-hand or
+ * chain run, before now. A project task or check-in doesn't count (it loads memory on its own), so what happened before
+ * one is told again at the next run rather than never.
+ */
+export function previousWorkRun(runs: readonly RunSeen[], now: number): string | null {
+  let best: number | null = null, at: string | null = null;
+  for (const r of runs) {
+    const t = Date.parse(r.started_at);
+    if (!Number.isFinite(t) || t >= now || r.mem == null || (r.status !== "ok" && r.status !== "failed") || !["cron", "manual", "chain", "event"].includes(r.trigger)) continue;
+    if (best == null || t > best) { best = t; at = r.started_at; }
+  }
+  return at;
+}
+
+/** Its failed work runs since then: ones that loaded memory, and project tasks; never a chain's model step it paid for. */
+export function failedWorkRuns(runs: readonly RunSeen[], since: string): { id: string; at: string; error: string | null }[] {
+  const from = Date.parse(since);
+  return runs.filter((r) => r.status === "failed" && EVIDENCE_TRIGGERS.has(r.trigger) && Date.parse(r.started_at) >= from && (r.mem != null || r.trigger === "project"))
+    .map((r) => ({ id: r.id, at: r.started_at, error: r.error }));
+}
 
 /** Caps in code: at most 8 items and 1,200 characters of lines, newest first. */
 export const EVIDENCE_CAPS = { items: 8, chars: 1200, reason: 160, title: 80, error: 120, words: 160 } as const;
@@ -37,7 +66,8 @@ export interface Evidence {
 }
 
 const EMAIL = /[^\s@<>()"']+@[^\s@<>()"']+\.[a-z]{2,}/gi;
-const LINK = /\bhttps?:\/\/\S+|\bwww\.\S+|\b[a-z0-9-]+\.(com|net|org|io|co|shop|us|biz|info|app|dev)\b\S*/gi;
+// any host-like word (name.tld), whatever its ending: a file name may go too, which is fine for a line of evidence
+const LINK = /\bhttps?:\/\/\S+|\bwww\.\S+|\b[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,24}\b\S*/gi;
 const PHONE = /\+?\(?\d[\d\s().-]{7,}\d/g;
 
 /** Strips anything that could carry a recipient, a number to call or a link; other text stays as it was. */
@@ -51,7 +81,8 @@ export function scrubEvidence(s: string): string {
 
 /** One line of text: tidied, scrubbed and cut to `max` with an ellipsis. */
 export function clip(s: string | null | undefined, max: number): string {
-  const t = scrubEvidence(String(s ?? "").replace(/\s+/g, " ").trim());
+  // no angle brackets (nothing can close the <data> fence) and no secret a tool's error echoed
+  const t = scrubEvidence(scrubSecrets(String(s ?? "")).replace(/[<>]/g, "").replace(/\s+/g, " ").trim());
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
@@ -97,9 +128,10 @@ function draftItem(d: EvidenceIn["drafts"][number], tz: string): Item | null {
 }
 
 function ratingItem(r: EvidenceIn["ratings"][number], tz: string): Item | null {
-  if (!Number.isFinite(Date.parse(r.at)) || (r.verdict !== "good" && r.verdict !== "not")) return null;
+  // a run's rating only: a reaction on an approval card is its turned-down draft, already told
+  if (!r.runId || !Number.isFinite(Date.parse(r.at)) || (r.verdict !== "good" && r.verdict !== "not")) return null;
   const words = clip(r.text, EVIDENCE_CAPS.words);
-  const ref = r.runId ? { run: r.runId } : {};
+  const ref = { run: r.runId };
   if (r.verdict === "good") return { kind: "good", text: `A run of yours was rated Good · ${dayTimeOf(r.at, tz)}${words ? ` · “${words}”` : ""}`, at: r.at, ref };
   return { kind: "not", text: `A run of yours was rated Not this · ${dayTimeOf(r.at, tz)}${words ? ` · “${words}”` : ""}`, at: r.at, ref };
 }
