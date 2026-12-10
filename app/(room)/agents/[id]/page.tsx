@@ -1,10 +1,11 @@
 import { notFound } from "next/navigation";
-import { addDeskLine, addDeskHowto, decideDeskHowto, forgetDeskHowto, deskFileRemove, setRunLength, stopLongRun, deskUploadDone, deskUploadStart, editLeftOff, graduateAgent, keepAgent, react, rehireAgent, retireAgent, retirePreview, sendBackToTraining, skipTraining, approvePlaybookNow, saveSummary, setAgentNumber, setAgentToolUse, discardLessonLine, deskSince, followAgent, forgetMemoryLine, keepLessonAt, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
+import { addDeskLine, deskFileRemove, setRunLength, stopLongRun, deskUploadDone, deskUploadStart, editLeftOff, graduateAgent, keepAgent, react, rehireAgent, retireAgent, retirePreview, sendBackToTraining, skipTraining, approvePlaybookNow, saveSummary, setAgentNumber, setAgentToolUse, discardLessonLine, deskSince, followAgent, forgetMemoryLine, keepLessonAt, goBack, goLive, realRun, routineRemove, routineSave, saveSpec, setCodeWork, setAgentTime, setBuiltBudget, setEnabled, setRunsOn, tryBuilt } from "@/dashboard/actions";
 import { agentPage } from "@/dashboard/agentPage";
 import { getTz, requireSession } from "@/dashboard/data";
 import { orgPlaceAgent } from "@/dashboard/orgActions";
 import { setHandOut } from "@/dashboard/handoffActions";
 import { setAskYou } from "@/dashboard/questionActions";
+import { setSkillOn } from "@/dashboard/skillActions";
 import { controlsOn } from "@/dashboard/session";
 import { atLeast } from "@/core/roles";
 import { deptHue, exportHref as exportPageHref, tabHref } from "@/dashboard/dept-rules";
@@ -18,7 +19,7 @@ import { AgentPage } from "@/dashboard/components/agentPage";
 // it sits, in place of the sheet that opened over a department or Company. It reads the agent in one round and binds
 // the same server actions the sheet used, so every check stays where it was. ?change=<part> opens one part of How it
 // works in place; ?at=&days= (a head's "Give it a time") opens When it runs with that schedule filled in. Old ?edit
-// links still land here. ?tab=score opens its Scoreboard (scoreboard slice 1), ?tab=desk its Desk (agent desk slice 1).
+// links still land here. ?tab=score opens its Scoreboard (scoreboard slice 1), ?tab=desk its Desk (agent desk slice 1), ?tab=skills its Skills (skills library slice 1).
 export default async function Agent({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ change?: string; at?: string; days?: string; tab?: string }> }) {
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!/^[a-z0-9_]{1,60}$/.test(id)) notFound();
@@ -38,7 +39,7 @@ export default async function Agent({ params, searchParams }: { params: Promise<
         save: saveSpec.bind(null, id), tryIt: tryBuilt.bind(null, id), goLive: goLive.bind(null, id), forget: forgetMemoryLine, keep: atLeast(me.role, "approver") ? keepLessonAt : null, discard: atLeast(me.role, "approver") ? discardLessonLine : null, owner: me.role === "owner", since: deskSince.bind(null, id),
         deskAdd: me.role === "owner" ? addDeskLine.bind(null, id) : null, deskLeftOff: me.role === "owner" ? editLeftOff.bind(null, id) : null,
         deskFileStart: me.role === "owner" ? deskUploadStart.bind(null, id) : null, deskFileDone: me.role === "owner" ? deskUploadDone.bind(null, id) : null, deskFileRemove: me.role === "owner" ? deskFileRemove.bind(null, id) : null,
-        howtoAdd: me.role === "owner" ? addDeskHowto.bind(null, id) : null, howtoDecide: me.role === "owner" ? decideDeskHowto.bind(null, id) : null, howtoForget: me.role === "owner" ? forgetDeskHowto.bind(null, id) : null, goBack: goBack.bind(null, id),
+        skillOn: me.role === "owner" ? setSkillOn.bind(null, id) : null, goBack: goBack.bind(null, id),
         runLength: me.role === "owner" ? setRunLength.bind(null, id) : null, stopRun: me.role === "owner" ? stopLongRun.bind(null, id) : null,
         routineSave: routineSave.bind(null, id), routineRemove: routineRemove.bind(null, id), code: atLeast(me.role, "approver") ? setCodeWork.bind(null, id) : null, runsOn: setRunsOn.bind(null, id), place: orgPlaceAgent.bind(null, id), follow: followAgent.bind(null, id),
         playbook: atLeast(me.role, "approver") ? approvePlaybookNow.bind(null, id) : null,

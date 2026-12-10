@@ -1,0 +1,92 @@
+import "server-only";
+// Skills library (docs/skills.md, skills library slice 1): what the Skills page, one skill's page and an agent's Skills tab
+// show, worked out on the server from one read round (core/skills.ts) and the floor already read. Counts come from code
+// (core/skill-rules.ts); the components only draw.
+import type { Roster } from "@/dashboard/data";
+import { whoOf, type Who } from "@/dashboard/projects";
+import { md } from "@/dashboard/format";
+import { CONNECTIONS, connOf } from "@/dashboard/connections";
+import { TOOLS } from "@/core/tools/catalog";
+import { deptOf } from "@/core/org-rules";
+import { usableTools, readAgentSkills, readLibrary, readSkill } from "@/core/skills";
+import { SKILL_CAPS, SOURCE_WORDS, agentLine, goodShare, missingUses, onForWords, stepLines, usesWords, type SkillSource } from "@/core/skill-rules";
+
+export type SkillFloor = Pick<Roster, "byId" | "chart" | "now" | "grants"> & { tz: string };
+
+export interface ToolChoice { id: string; label: string }
+/** A tool's name as a person reads it: its connection, then what it reads, like "Shopify: Orders". */
+export function toolLabel(id: string): string {
+  const t = TOOLS[id];
+  if (!t) return id;
+  const conn = CONNECTIONS.find((c) => c.id === connOf(t))?.name;
+  return conn && conn !== t.label ? `${conn}: ${t.label}` : t.label;
+}
+/** Every tool a skill may name under Uses, by name. */
+export const toolChoices = (): ToolChoice[] => [...usableTools()].map((id) => ({ id, label: toolLabel(id) })).sort((a, b) => a.label.localeCompare(b.label));
+
+export interface LibraryCard { id: string; title: string; when: string; src: SkillSource; srcWord: string; v: number; agents: Who[]; onWords: string; uses: string }
+export interface LibraryView { missing: boolean; skills: LibraryCard[]; cap: number }
+
+/** The Skills page: every skill with who has it on and its uses over 30 days. */
+export async function libraryView(f: SkillFloor): Promise<LibraryView> {
+  const lib = await readLibrary(f.now);
+  if (!lib) return { missing: true, skills: [], cap: SKILL_CAPS.library };
+  const skills = lib.skills.map((s): LibraryCard => {
+    const on = lib.on.filter((r) => r.skill_id === s.id && r.enabled && f.byId[r.agent_id]).map((r) => whoOf(f, r.agent_id));
+    const n = lib.uses[s.short] ?? 0;
+    return { id: s.id, title: s.words.title, when: s.words.when, src: s.source, srcWord: SOURCE_WORDS[s.source], v: s.live, agents: on, onWords: onForWords(on.map((a) => a.name)), uses: n ? `${usesWords(n)} · 30 days` : usesWords(0) };
+  });
+  return { missing: false, skills, cap: SKILL_CAPS.library };
+}
+
+export interface SkillAgent extends Who { line: string; on: boolean }
+export interface SkillVersionLine { n: number; what: string; who: string; live: boolean }
+export interface SkillView {
+  id: string; title: string; when: string; steps: string; shown: { ordered: boolean; lines: string[] }; src: SkillSource; srcWord: string; v: number; nextV: number; changed: string;
+  uses: ToolChoice[]; gaps: { agent: string; agentId: string; tools: string[] }[];
+  agents: SkillAgent[]; onCount: number; opened: number; good: { words: string; tone: "good" | "bad" | "none" };
+  versions: SkillVersionLine[]; choices: ToolChoice[];
+}
+
+/** Who made a version, as the page says it: the member who is looking is "You". */
+const madeBy = (by: string, how: string, me: string) => (how === "howto" ? "From a Desk how-to" : by === me ? "You" : by.split("@")[0] || "Someone");
+
+/** One skill's page. Null when it is gone; "missing" before the migration. */
+export async function skillView(f: SkillFloor, id: string, me: string): Promise<SkillView | null | "missing"> {
+  const d = await readSkill(id, f.now);
+  if (d === "missing" || !d) return d;
+  const w = d.skill.words;
+  const ids = Object.keys(f.byId);
+  const has = new Map(d.on.map((r) => [r.agent_id, r.enabled]));
+  // agents with it on first, then everyone else, by name
+  const agents = ids.map((aid): SkillAgent => {
+    const who = whoOf(f, aid);
+    const dept = f.chart ? deptOf(f.chart, aid)?.name ?? null : null;
+    return { ...who, line: agentLine(f.byId[aid]?.role ?? "", dept), on: has.get(aid) === true };
+  }).sort((a, b) => Number(b.on) - Number(a.on) || a.name.localeCompare(b.name));
+  const gaps = agents.filter((a) => a.on).flatMap((a) => { const miss = missingUses(w.uses, f.grants[a.id] ?? []); return miss.length ? [{ agent: a.name, agentId: a.id, tools: miss.map(toolLabel) }] : []; });
+  const g = goodShare(d.runs, d.rated);
+  return {
+    id, title: w.title, when: w.when, steps: w.steps, shown: stepLines(w.steps), src: d.skill.source, srcWord: SOURCE_WORDS[d.skill.source], v: d.skill.live,
+    nextV: Math.max(0, ...d.versions.map((v) => v.version)) + 1, changed: md(d.skill.updated_at, f.tz),
+    uses: w.uses.map((u) => ({ id: u, label: toolLabel(u) })), gaps, agents, onCount: agents.filter((a) => a.on).length, opened: d.uses,
+    good: { words: g.words, tone: g.tone },
+    versions: d.versions.map((v) => ({ n: v.version, what: v.note ?? (v.version === 1 ? "First version" : "Changed"), who: `${madeBy(v.made_by, v.how, me)} · ${md(v.created_at, f.tz)}`, live: v.version === d.skill.live })),
+    choices: toolChoices(),
+  };
+}
+
+export interface AgentSkillLine { id: string; title: string; when: string; uses: string; on: boolean; gap: string | null }
+export interface AgentSkillsView { missing: boolean; mine: AgentSkillLine[]; onCount: number; cap: number; lib: { id: string; title: string; meta: string }[] }
+
+/** An agent's Skills tab: its skills (on and off) with its own uses, and the rest of the library to add. */
+export async function agentSkillsView(agentId: string, tools: readonly string[], names: Readonly<Record<string, string>>, now = Date.now()): Promise<AgentSkillsView> {
+  const a = await readAgentSkills(agentId, now);
+  if (!a) return { missing: true, mine: [], onCount: 0, cap: SKILL_CAPS.perAgent, lib: [] };
+  const mine = a.mine.map((s): AgentSkillLine => {
+    const miss = missingUses(s.words.uses, tools);
+    return { id: s.id, title: s.words.title, when: s.words.when, uses: usesWords(s.uses), on: s.enabled, gap: s.enabled && miss.length ? miss.map(toolLabel).join(", ") : null };
+  });
+  const lib = a.rest.map((s) => ({ id: s.id, title: s.words.title, meta: `${SOURCE_WORDS[s.source]} · ${onForWords(s.onFor.map((id) => names[id]).filter((n): n is string => !!n)).replace(/^On for/, "on for")}` }));
+  return { missing: false, mine, onCount: mine.filter((m) => m.on).length, cap: SKILL_CAPS.perAgent, lib };
+}

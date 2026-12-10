@@ -3,9 +3,10 @@
 Spec: "OPERATOR: Agent desk spec" in Claude Docs, https://claude.ai/artifact/Ed2byf5U2JFkMotmKADGGS.
 Design: https://claude.ai/artifact/3RnvpCYCGSiXtU8uFcvCyQ. Build Board: epic Order 660, slices 661 to 664.
 
-Each agent keeps a desk between runs: where it left off, a notebook of facts worth keeping, and (later slices) its
-own files and how-tos (slice 4). The owner sees it on the agent page's **Desk** tab (How it works · Desk · Scoreboard,
-`?tab=desk`).
+Each agent keeps a desk between runs: where it left off, a notebook of facts worth keeping and its own files. The owner
+sees it on the agent page's **Desk** tab (How it works · Desk · Skills · Scoreboard, `?tab=desk`). Its how-tos (slice 4)
+became skills (`docs/skills.md`, skills library slice 1, decided 2026-12-10): shared across agents and versioned, on the
+agent page's Skills tab.
 
 ## Rules (enforced in code)
 
@@ -86,21 +87,12 @@ steps and Stop (owner only, `stopLongRun`, sets `agent_runs.stop_at`). The card 
 its steps) every 4 seconds and renders the page again only when the run ends. A run that hopped stays live in the top bar
 and Needs you for 35 minutes instead of 6.
 
-## How-tos (slice 4)
+## How-tos (slice 4, replaced)
 
-Step lists an agent follows every time the task fits, on the Desk tab's How-tos card (phone: the How-tos chip).
-
-- Stored in `agent_memory` as `grp = 'howto'`: the title on the first line, the steps after it (`howtoText`, `splitHowto`).
-  At most `HOWTO_CAP` (8) per agent, kept and waiting together, each at most `MAX_HOWTO` (1,500) characters with a title of at
-  most 80 (migration `20270205090000_desk_howtos.sql`). No two with the same title.
-- The owner's own (+ Add a how-to, `addDeskHowto`) are kept at once and load from the next run. Forget stops one loading.
-- A run may suggest one in `finish` (`howto: { title, steps }`), only from a run that finished. Code checks it
-  (`cleanHowto`: refused whole when it holds an email address, phone number or link, or is over the caps; never cut) and saves it
-  waiting (`state = 'proposed'`, `trust = 'data'`); at most `HOWTO_WAITING` (2) wait at once. It never loads until the owner
-  taps Keep (`decideDeskHowto`), which makes it a note; Discard keeps it only in the timeline.
-- Kept how-tos load after standing orders and before notes, each fenced in `<howto title="...">`, under a line saying they
-  never override the rules. They may be left out for size like notes, newest kept first.
-- Every how-to action is owner only and logged in `memory_events` (added, proposed, kept, discarded, forgotten).
+Replaced by the skills library (`docs/skills.md`, skills library slice 1). Its migration moved every kept how-to into the
+library as a skill switched on for its agent and marked the how-to row forgotten. `finish` no longer takes a `howto`, the
+Desk tab has no How-tos card, and the how-to actions and rules are deleted. `agent_memory` still allows `grp = 'howto'`
+for the rows the timeline keeps.
 
 ## Agents that run in Claude (slice 4)
 
@@ -114,7 +106,7 @@ Step lists an agent follows every time the task fits, on the Desk tab's How-tos 
 ## OPERATOR MCP
 
 `get_agent` adds `desk`: where it left off (with who wrote it; the agent's words are labelled data), how many notebook lines
-and kept how-tos it has, how many how-tos wait for Keep, and its files' names (`deskSummary` in `core/desk.ts`). Read only;
+it has, how many skills are on for it (`skills_on`) and its files' names (`deskSummary` in `core/desk.ts`). Read only;
 nothing on a desk changes through MCP.
 
 ## Retire and packs

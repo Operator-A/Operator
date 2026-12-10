@@ -26,6 +26,9 @@ import { beginLong, runLengthOf, saveHop, stopAsked, type Hop } from "@/core/lon
 import { limitsOf, mayRunLong, runLimits, type Limits } from "@/core/long-run-rules";
 import { db } from "@/core/db";
 import { LESSON_RULE } from "@/core/learning-rules";
+import { skillsForRun } from "@/core/skills";
+import { skillListBlock } from "@/core/skill-rules";
+import { skillReadTool } from "@/core/skill-tool";
 import type { LongOpts } from "@/core/runner";
 
 /** The active spec and approved playbook, or why the agent can't run on the runner. */
@@ -126,16 +129,21 @@ export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?:
   // Ask the owner (docs/inbox.md, inbox slice 2) comes with the desk too, for this run only, while its Can do row is Allow;
   // not in a follow-up that came from an expired default (askable false), so an agent can't keep starting itself.
   // A long run (docs/desk.md): its own limits, and its place saved between hops; a later hop keeps the desk the first one had.
-  const [worked, asking, long] = await Promise.all([
+  // Skills (docs/skills.md, skills library slice 1): the ones the owner switched on come with the desk, listed by title and
+  // when to use them, with skill_read to open the steps; for this run only, never on the spec. A failed read loads none.
+  const [worked, asking, long, skills] = await Promise.all([
     holds.length ? workedFor(holds).catch(() => null) : Promise.resolve(null),
     opts.memory && opts.askable !== false ? askTools(agentId) : Promise.resolve(null),
     longOf(agentId, r.spec.limits, opts),
+    opts.memory ? skillsForRun(agentId).catch(() => []) : Promise.resolve([]),
   ]);
-  const spec = opts.memory ? { ...r.spec, tools: [...new Set([...r.spec.tools, ...DESK_TOOL_IDS, ...(asking ? Object.keys(asking.tools) : [])])] } : r.spec;
+  const skillTool = skills.length ? skillReadTool(skills) : null;
+  const extra: Record<string, ToolDef> = { ...(asking?.tools ?? {}), ...(skillTool ? { [skillTool.id]: skillTool } : {}) };
+  const spec = opts.memory ? { ...r.spec, tools: [...new Set([...r.spec.tools, ...DESK_TOOL_IDS, ...Object.keys(extra)])] } : r.spec;
   const desk = !!opts.memory;
   // a run handed evidence may suggest one lesson from it (docs/learning.md, slice 2)
-  const memoryBlock = [opts.memory?.block ?? "", asking?.rules ?? "", opts.memory?.evidence.length ? LESSON_RULE : ""].filter(Boolean).join("\n\n");
-  const res = await runExplore(spec, { agentId, runId: opts.runId, memoryBlock, playbook: { version: r.playbook.version, steps: r.playbook.steps }, deliver: true, handoff: h, worked, desk, long, ...(asking ? { tools: { ...TOOLS, ...asking.tools } } : {}) });
+  const memoryBlock = [opts.memory?.block ?? "", skillListBlock(skills), asking?.rules ?? "", opts.memory?.evidence.length ? LESSON_RULE : ""].filter(Boolean).join("\n\n");
+  const res = await runExplore(spec, { agentId, runId: opts.runId, memoryBlock, playbook: { version: r.playbook.version, steps: r.playbook.steps }, deliver: true, handoff: h, worked, desk, long, ...(Object.keys(extra).length ? { tools: { ...TOOLS, ...extra } } : {}) });
   // saved its place: the next hop picks up through withRun, and only the last one updates the playbook and the desk
   if (res.hopped) return { status: "ok", summary: res.summary, tokensIn: res.tokensIn, tokensOut: res.tokensOut, costUsd: res.costUsd, outside: res.outside, hopped: true };
   let note = "";
@@ -148,7 +156,6 @@ export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?:
     // the desk (docs/desk.md): its notebook and where it left off, from a finished run only; withRun cleans and saves them
     ...(res.finished && res.notes ? { remember: res.notes } : {}),
     ...(res.finished && res.leftOff !== undefined ? { leftOff: res.leftOff } : {}),
-    ...(res.finished && res.howto !== undefined ? { howto: res.howto } : {}),
     ...(res.finished && res.lesson !== undefined ? { lesson: res.lesson } : {}),
     outside: res.outside,
   };

@@ -1,0 +1,279 @@
+"use client";
+// Skills library (docs/skills.md, skills library slice 1), ported from the approved mockup's boards: the Skills page (search,
+// the All · Yours · Built-in · Community chips and a roomy grid of skill cards; a list on the phone), one skill's page (its
+// steps with Edit, Uses with a hint when an agent with it can't use a tool, Agents with it switches, How it's going and
+// Versions with Go back) and an agent's Skills tab (its skills with switches, and Add a skill from the library). Every
+// change goes through dashboard/skillActions.ts, owner only; the server redraws the page, the client never refreshes it.
+import Link from "next/link";
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Toast } from "./client";
+import { SKILL_CAPS, type SkillFilter } from "@/core/skill-rules";
+import type { AgentSkillsView, LibraryView, SkillView, ToolChoice } from "@/dashboard/skills";
+
+type Result = { ok: boolean; text: string; href?: string };
+type Words = { title: string; when: string; steps: string; uses: string[] };
+
+const FILTERS: [SkillFilter, string][] = [["all", "All"], ["own", "Yours"], ["builtin", "Built-in"], ["community", "Community"]];
+const match = (q: string, ...texts: string[]) => !q.trim() || texts.some((t) => t.toLowerCase().includes(q.trim().toLowerCase()));
+
+function Switch({ on, label, busy, onFlip }: { on: boolean; label: string; busy: boolean; onFlip: (() => void) | null }) {
+  return (
+    <button type="button" role="switch" className={`sk-sw${on ? " on" : ""}`} aria-checked={on} aria-label={label} disabled={busy || !onFlip} onClick={onFlip ?? undefined}><span /></button>
+  );
+}
+
+/** Taps with a busy state and the shared toast; a result with an address opens it. */
+function useTaps() {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<Result | null>(null);
+  const router = useRouter();
+  const go = (fn: () => Promise<Result>, after?: (r: Result) => void) => start(async () => {
+    try { const r = await fn(); setToast(r); after?.(r); if (r.ok && r.href) router.push(r.href); } catch (e) { setToast({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
+  });
+  return { busy, go, toastEl: <Toast t={toast} onDone={() => setToast(null)} /> };
+}
+
+// ---- The Skills page
+
+export function SkillsLibrary({ v, filter: f0, owner }: { v: LibraryView; filter: SkillFilter; owner: boolean }) {
+  const [q, setQ] = useState("");
+  const [f, setF] = useState<SkillFilter>(f0);
+  const pick = (x: SkillFilter) => {
+    setF(x);
+    const l = window.location, p = new URLSearchParams(l.search);
+    if (x === "all") p.delete("show"); else p.set("show", x);
+    window.history.replaceState(window.history.state, "", `${l.pathname}${p.toString() ? `?${p}` : ""}`);
+  };
+  const shown = useMemo(() => v.skills.filter((s) => (f === "all" || s.src === f) && match(q, s.title, s.when)), [v.skills, f, q]);
+  return (
+    <div className="dp sk">
+      <header className="sk-head">
+        <span className="sk-hl"><h1>Skills</h1><span>How your agents do a task. Switch a skill on for the agents that should use it.</span></span>
+        <span className="sk-sp" />
+        {owner && !v.missing && <Link href="/skills/new" className="sk-btn dark">+ New skill</Link>}
+      </header>
+
+      {v.missing ? <section className="sk-card sk-empty">Skills aren’t set up yet: the database needs its skills tables. Nothing else changes until then.</section> : (
+        <>
+          <div className="sk-bar">
+            <label className="sk-search"><span className="sk-sr">Search skills</span><input type="search" placeholder="Search skills" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+            <div className="sk-filters" role="group" aria-label="Show">
+              {FILTERS.map(([id, label]) => <button key={id} type="button" aria-pressed={f === id} className={f === id ? "on" : ""} onClick={() => pick(id)}>{label}</button>)}
+            </div>
+            <span className="sk-sp" />
+            <span className="sk-count">{v.skills.length} skill{v.skills.length === 1 ? "" : "s"} · {v.cap} at most</span>
+          </div>
+
+          {v.skills.length === 0 ? (
+            <section className="sk-card sk-empty">
+              <b>No skills yet.</b>
+              <span>A skill is a written way to do a task: a title, when to use it and the steps. Write one, then switch it on for the agents that should follow it.</span>
+              {owner && <Link href="/skills/new" className="sk-btn dark">+ New skill</Link>}
+            </section>
+          ) : shown.length === 0 ? <section className="sk-card sk-empty">No skills match.</section> : (
+            <div className="sk-grid">
+              {shown.map((s) => (
+                <Link key={s.id} href={`/skills/${s.id}`} className="sk-tile">
+                  <span className="sk-tile-top"><span className={`sk-src ${s.src}`}>{s.srcWord}</span><span className="sk-v">v{s.v}</span></span>
+                  <b className="sk-tile-t">{s.title}</b>
+                  <span className="sk-tile-w">{s.when}</span>
+                  <span className="sk-tile-foot">
+                    <span className="sk-avs">{s.agents.slice(0, 4).map((a) => <span key={a.id} title={a.name} className={`pj-av s t${a.tint}`}>{a.init}</span>)}</span>
+                    <span className="sk-on">{s.onWords}</span>
+                    <span className="sk-sp" />
+                    <span className="sk-uses">{s.uses}</span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---- One skill: its page, and the same editor for a new one
+
+function UsesPicker({ uses, choices, onChange }: { uses: string[]; choices: ToolChoice[]; onChange: (u: string[]) => void }) {
+  const [adding, setAdding] = useState("");
+  const label = (id: string) => choices.find((c) => c.id === id)?.label ?? id;
+  return (
+    <span className="sk-uses-edit">
+      {uses.map((u) => <span key={u} className="sk-tool">{label(u)}<button type="button" aria-label={`Take out ${label(u)}`} onClick={() => onChange(uses.filter((x) => x !== u))}>×</button></span>)}
+      {uses.length < SKILL_CAPS.uses && (
+        <label className="sk-tool-add"><span className="sk-sr">Add a tool the steps expect</span>
+          <select value={adding} onChange={(e) => { const id = e.target.value; setAdding(""); if (id && !uses.includes(id)) onChange([...uses, id]); }}>
+            <option value="">+ Add a tool</option>
+            {choices.filter((c) => !uses.includes(c.id)).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+          </select>
+        </label>
+      )}
+    </span>
+  );
+}
+
+function Editor({ w, setW, choices, nextV }: { w: Words; setW: (w: Words) => void; choices: ToolChoice[]; nextV: number | null }) {
+  return (
+    <div className="sk-edit">
+      <label>Title<input value={w.title} maxLength={SKILL_CAPS.title} placeholder="Like “Write a subject line”" onChange={(e) => setW({ ...w, title: e.target.value })} /></label>
+      <label>When to use it<input value={w.when} maxLength={SKILL_CAPS.when} placeholder="One line: the task it fits" onChange={(e) => setW({ ...w, when: e.target.value })} /></label>
+      <label>{nextV ? "Edit the steps" : "Steps"}<textarea rows={9} value={w.steps} maxLength={SKILL_CAPS.steps} placeholder={"1. …\n2. …"} onChange={(e) => setW({ ...w, steps: e.target.value })} /></label>
+      <span className="sk-field">Uses <span className="sk-mut">tools the steps expect, at most {SKILL_CAPS.uses}. A skill never gives an agent a tool</span></span>
+      <UsesPicker uses={w.uses} choices={choices} onChange={(uses) => setW({ ...w, uses })} />
+    </div>
+  );
+}
+
+export function NewSkill({ choices, owner, create }: { choices: ToolChoice[]; owner: boolean; create: ((w: Words) => Promise<Result>) | null }) {
+  const { busy, go, toastEl } = useTaps();
+  const [w, setW] = useState<Words>({ title: "", when: "", steps: "", uses: [] });
+  const chars = w.steps.trim().length;
+  return (
+    <div className="dp sk">
+      <Link href="/skills" className="sk-back">‹ Skills</Link>
+      <header className="sk-head top">
+        <span className="sk-hl"><span className="sk-meta"><span className="sk-src own">Yours</span><span>New skill</span></span><h1>{w.title.trim() || "New skill"}</h1></span>
+        {owner && create && <button type="button" className="sk-btn dark" disabled={busy || !w.title.trim() || !w.when.trim() || !w.steps.trim()} onClick={() => go(() => create(w))}>Save</button>}
+      </header>
+      <section className="sk-card" aria-label="Steps">
+        <span className="sk-ch"><b>Steps</b><span>{chars.toLocaleString("en-US")} of {SKILL_CAPS.steps.toLocaleString("en-US")} characters · an agent opens these when the task fits</span></span>
+        {owner && create ? <Editor w={w} setW={setW} choices={choices} nextV={null} /> : <span className="sk-mut">Only the owner adds skills.</span>}
+        <span className="sk-mut">Saving makes v1, on for no one. Then switch it on for the agents that should use it.</span>
+      </section>
+      {toastEl}
+    </div>
+  );
+}
+
+export function SkillPage({ v, owner, act }: { v: SkillView; owner: boolean; act: { save: (w: Words) => Promise<Result>; back: (n: number) => Promise<Result>; on: (agentId: string, skillId: string, on: boolean) => Promise<Result> } | null }) {
+  const { busy, go, toastEl } = useTaps();
+  const start = (): Words => ({ title: v.title, when: v.when, steps: v.steps, uses: v.uses.map((u) => u.id) });
+  const [edit, setEdit] = useState(false);
+  const [w, setW] = useState<Words>(start);
+  const [drawn, setDrawn] = useState(v);
+  if (drawn !== v) { setDrawn(v); setW(start()); }
+  const withIt = v.agents.filter((a) => a.on).map((a) => a.name);
+  const onNames = withIt.length ? (withIt.length <= 2 ? withIt.join(" and ") : `${withIt.length} agents`) : "Agents you switch it on for";
+  return (
+    <div className="dp sk">
+      <Link href="/skills" className="sk-back">‹ Skills</Link>
+      <header className="sk-head top">
+        <span className="sk-hl">
+          <span className="sk-meta"><span className={`sk-src ${v.src}`}>{v.srcWord}</span><span>v{v.v} · changed {v.changed}</span></span>
+          <h1>{v.title}</h1>
+          <span className="sk-when"><b>When to use it:</b> {v.when}</span>
+        </span>
+        {owner && act && (edit
+          ? <span className="sk-two"><button type="button" className="sk-btn" disabled={busy} onClick={() => { setEdit(false); setW(start()); }}>Cancel</button><button type="button" className="sk-btn dark" disabled={busy} onClick={() => go(() => act.save(w), (r) => { if (r.ok) setEdit(false); })}>Save as v{v.nextV}</button></span>
+          : <button type="button" className="sk-btn dark" onClick={() => setEdit(true)}>Edit</button>)}
+      </header>
+
+      <div className="sk-cols">
+        <div className="sk-col">
+          <section className="sk-card" aria-label="Steps">
+            <span className="sk-ch"><b>Steps</b><span>{(edit ? w.steps.trim() : v.steps).length.toLocaleString("en-US")} of {SKILL_CAPS.steps.toLocaleString("en-US")} characters · an agent opens these when the task fits</span></span>
+            {edit ? (
+              <>
+                <Editor w={w} setW={setW} choices={v.choices} nextV={v.nextV} />
+                <span className="sk-mut">Saving makes v{v.nextV}. {onNames} use{withIt.length === 1 ? "s" : ""} it from {withIt.length === 1 ? "its" : "their"} next run. Go back is one tap.</span>
+              </>
+            ) : v.shown.ordered
+              ? <ol className="sk-steps">{v.shown.lines.map((l, i) => <li key={i}>{l}</li>)}</ol>
+              : <div className="sk-steps plain">{v.shown.lines.map((l, i) => <p key={i}>{l}</p>)}</div>}
+          </section>
+
+          {!edit && (
+            <section className="sk-card" aria-label="Uses">
+              <span className="sk-ch"><b>Uses</b><span>Tools the steps expect. A skill never gives an agent a tool</span></span>
+              {v.uses.length ? <span className="sk-tools">{v.uses.map((u) => <span key={u.id} className="sk-tool">{u.label}</span>)}</span> : <span className="sk-mut">No tools named.</span>}
+              {v.gaps.map((g) => (
+                <span key={g.agentId} className="sk-gap"><span>{g.agent} can’t use {g.tools.join(", ")}, so it will skip what needs {g.tools.length === 1 ? "it" : "them"}.</span><Link href={`/agents/${g.agentId}?change=can`}>Give it on Can do ›</Link></span>
+              ))}
+            </section>
+          )}
+        </div>
+
+        <div className="sk-col">
+          <section className="sk-card" aria-label="Agents with it">
+            <span className="sk-ch"><b>Agents with it</b><span>{v.onCount} on · {SKILL_CAPS.perAgent} skills per agent at most</span></span>
+            {v.agents.length === 0 && <span className="sk-mut">No agents yet.</span>}
+            {v.agents.map((a) => (
+              <div key={a.id} className="sk-agent">
+                <span className={`pj-av l t${a.tint}`}>{a.init}</span>
+                <span className="sk-agent-n"><Link href={`/agents/${a.id}?tab=skills`}>{a.name}</Link>{a.line && <span>{a.line}</span>}</span>
+                <Switch on={a.on} label={`${a.name} uses this skill`} busy={busy} onFlip={owner && act ? () => go(() => act.on(a.id, v.id, !a.on)) : null} />
+              </div>
+            ))}
+          </section>
+
+          <section className="sk-card sk-going" aria-label="How it’s going">
+            <b>How it’s going</b>
+            <span className="sk-stat"><b>{v.opened}</b><span>times opened, last 30 days</span></span>
+            <span className="sk-stat"><b className={v.good.tone}>{v.good.words}</b><span>{v.good.tone === "none" ? "rated runs that used it were Good (needs 3 rated)" : "rated runs that used it were Good"}</span></span>
+          </section>
+
+          <section className="sk-card" aria-label="Versions">
+            <b className="sk-vh">Versions</b>
+            {v.versions.map((x) => (
+              <div key={x.n} className="sk-ver">
+                <span className={`sk-vchip${x.live ? " live" : ""}`}>v{x.n}</span>
+                <span className="sk-ver-t"><span>{x.what}</span><span>{x.who}</span></span>
+                {x.live ? <span className="sk-inuse">In use</span> : owner && act ? <button type="button" className="sk-btn sm" disabled={busy} onClick={() => go(() => act.back(x.n))}>Go back to v{x.n}</button> : null}
+              </div>
+            ))}
+          </section>
+        </div>
+      </div>
+      {toastEl}
+    </div>
+  );
+}
+
+// ---- An agent's Skills tab (between Desk and Scoreboard)
+
+export function AgentSkills({ v, name, owner, on, busy, run }: { v: AgentSkillsView | null; name: string; owner: boolean; on: ((skillId: string, on: boolean) => Promise<Result>) | null; busy: boolean; run: (fn: () => Promise<Result>) => void }) {
+  const [q, setQ] = useState("");
+  if (!v || v.missing) return <div role="tabpanel" id="panel-skills" aria-labelledby="tab-skills"><section className="sk-card sk-empty">Skills aren’t set up yet: the database needs its skills tables.</section></div>;
+  const lib = v.lib.filter((l) => match(q, l.title, l.meta));
+  const full = v.onCount >= v.cap;
+  return (
+    <div className="sk-tab" role="tabpanel" id="panel-skills" aria-labelledby="tab-skills">
+      <div className="sk-col">
+        <section className="sk-card" aria-label={`${name}’s skills`}>
+          <span className="sk-ch"><b>{name}’s skills</b><span>{v.onCount} of {v.cap} on · {name} opens one when the task fits</span></span>
+          {v.mine.length === 0 && <span className="sk-mut">None yet. {owner ? "Add one from your library." : "The owner adds them."}</span>}
+          {v.mine.map((m) => (
+            <div key={m.id} className="sk-mine">
+              <div className="sk-mine-r">
+                <span className="sk-mine-t"><Link href={`/skills/${m.id}`}>{m.title}</Link><span>{m.when}</span></span>
+                <span className="sk-uses">{m.uses}</span>
+                <Switch on={m.on} label={`${name} uses ${m.title}`} busy={busy} onFlip={on && (m.on || !full) ? () => run(() => on(m.id, !m.on)) : null} />
+              </div>
+              {m.gap && <span className="sk-gap"><span>Uses {m.gap}, which {name} can’t use. It will skip what needs {m.gap.includes(",") ? "them" : "it"}.</span><Link href="?change=can">Give it on Can do ›</Link></span>}
+            </div>
+          ))}
+        </section>
+        <span className="sk-foot">A skill says how to do a task. What {name} may do, and whether it asks you first, stays on Can do.</span>
+      </div>
+
+      {owner && on && (
+        <section className="sk-add" aria-label="Add a skill">
+          <span className="sk-ch"><b>Add a skill</b><span>From your library</span></span>
+          <label className="sk-search"><span className="sk-sr">Search your skills</span><input type="search" placeholder="Search your skills" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+          {v.lib.length === 0 ? <span className="sk-mut">Every skill in your library is here already. <Link href="/skills/new">Write a new one ›</Link></span>
+            : lib.length === 0 ? <span className="sk-mut">No skills match.</span>
+            : lib.map((l) => (
+              <div key={l.id} className="sk-libr">
+                <span className="sk-libr-t"><b>{l.title}</b><span>{l.meta}</span></span>
+                <button type="button" className="sk-btn sm" disabled={busy || full} title={full ? `${name} has ${v.cap} skills on. Switch one off first.` : undefined} onClick={() => run(() => on(l.id, true))}>Add</button>
+              </div>
+            ))}
+          <Link href="/skills" className="sk-more">See your whole library ›</Link>
+        </section>
+      )}
+    </div>
+  );
+}
+

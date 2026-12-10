@@ -2,8 +2,8 @@
 // An agent's Desk tab (docs/desk.md, agent desk slice 1), ported from the approved mockup: where it left off
 // (the owner may edit it), its lessons and what its next run is handed (docs/learning.md, slice 2: dashboard/components/lessons.tsx),
 // its notebook (Forget, + Add a line) and its
-// past work (each run with the shared Rate row, docs/learning.md), its files (slice 2: the owner adds and removes, any member downloads) and its how-tos (slice 4: the owner's
-// load at once, one the agent suggests waits for Keep). Nothing here can send, buy or change anything outside.
+// past work (each run with the shared Rate row, docs/learning.md), its files (slice 2: the owner adds and removes, any member downloads). Its how-tos became skills (docs/skills.md, skills
+// library slice 1): the agent page's Skills tab. Nothing here can send, buy or change anything outside.
 import Link from "next/link";
 import { useRef, useState } from "react";
 import type { DeskView } from "@/core/desk";
@@ -11,7 +11,7 @@ import type { Rated } from "@/core/learning-rules";
 import type { DeskSince, KeepWhere } from "@/core/learning-rules";
 import { RateRow, type RateSave } from "./rateRow";
 import { Lessons } from "./lessons";
-import { MAX_LEFT_OFF, MAX_HOWTO, MAX_HOWTO_TITLE, DESK_CAPS, FILE_KINDS, extOf, sizeWords, usedWords, type DeskFile } from "@/core/desk-rules";
+import { MAX_LEFT_OFF, DESK_CAPS, FILE_KINDS, extOf, sizeWords, usedWords, type DeskFile } from "@/core/desk-rules";
 
 type Result = { ok: boolean; text: string };
 
@@ -31,10 +31,6 @@ export interface DeskActions {
   fileStart: ((name: string, bytes: number) => Promise<Result & { upload?: { id: string; name: string; url: string; type: string } }>) | null;
   fileDone: ((id: string, name: string) => Promise<Result>) | null;
   fileRemove: ((id: string) => Promise<Result>) | null;
-  /** How-tos (slice 4), owner only: their own, Keep or Discard on a suggestion, Forget. */
-  howtoAdd: ((title: string, steps: string) => Promise<Result>) | null;
-  howtoDecide: ((id: string, keep: boolean) => Promise<Result>) | null;
-  howtoForget: ((id: string) => Promise<Result>) | null;
   /** Good or Not this on a run of Past work (docs/learning.md, slice 1); null when the member isn't an approver. */
   rate: ((runId: string) => RateSave) | null;
 }
@@ -83,11 +79,7 @@ export function Desk({ agentId, desk, name, deptName, rated, tz, now, act, busy,
   const [line, setLine] = useState("");
   const pickRef = useRef<HTMLInputElement>(null);
   // the phone shows one part at a time, picked from chips, as in the mockup; a wider screen shows them all
-  const [part, setPart] = useState<"lessons" | "notes" | "how" | "files">("lessons");
-  const [open, setOpen] = useState<string | null>(null);
-  const [writing, setWriting] = useState(false);
-  const [hTitle, setHTitle] = useState("");
-  const [hSteps, setHSteps] = useState("");
+  const [part, setPart] = useState<"lessons" | "notes" | "files">("lessons");
   const [sending, setSending] = useState(false);
   /** Adds a file: checked here first, then a signed address from the server, the file put straight to storage, then kept. */
   const upload = (file: File) => {
@@ -107,7 +99,7 @@ export function Desk({ agentId, desk, name, deptName, rated, tz, now, act, busy,
   };
   // a fresh draw from the server (after a save) closes the editors
   const [drawn, setDrawn] = useState(desk);
-  if (drawn !== desk) { setDrawn(desk); setEditing(false); setAdding(false); setLine(""); setLeft(desk.leftOff?.text ?? ""); setWriting(false); setHTitle(""); setHSteps(""); }
+  if (drawn !== desk) { setDrawn(desk); setEditing(false); setAdding(false); setLine(""); setLeft(desk.leftOff?.text ?? ""); }
 
   return (
     <div className="dk" role="tabpanel" id="panel-desk" aria-labelledby="tab-desk">
@@ -133,7 +125,7 @@ export function Desk({ agentId, desk, name, deptName, rated, tz, now, act, busy,
       </section>
 
       <div className="dk-parts" role="tablist" aria-label="Desk parts">
-        {([["lessons", `Lessons${desk.lessons?.waiting.length ? ` ${desk.lessons.waiting.length}` : ""}`], ["notes", "Notebook"], ["how", "How-tos"], ["files", "Files"]] as const).map(([k, label]) => (
+        {([["lessons", `Lessons${desk.lessons?.waiting.length ? ` ${desk.lessons.waiting.length}` : ""}`], ["notes", "Notebook"], ["files", "Files"]] as const).map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={part === k} onClick={() => setPart(k)}>{label}</button>
         ))}
       </div>
@@ -162,47 +154,6 @@ export function Desk({ agentId, desk, name, deptName, rated, tz, now, act, busy,
             {act.add && !adding && <> <button type="button" className="dk-link" onClick={() => setAdding(true)}>+ Add a line</button></>}</span>
         </section>
 
-        <section className="dk-card dk-how" aria-labelledby="dk-ht">
-          <span className="dk-h"><h2 id="dk-ht">How-tos</h2><span className="dk-sub">Steps {name} follows every time</span></span>
-          {desk.howtos.length === 0 && !writing && <span className="dk-line"><span className="dk-sub">None yet. Write the steps for a task {name} does often, or Keep one it suggests.</span></span>}
-          {desk.howtos.map((h) => h.proposed ? (
-            <div key={h.id} className="dk-sugg">
-              <span className="dk-sugg-h"><span className="dk-sugg-l">{h.tag}</span><b>{h.title}</b></span>
-              <span className="dk-steps">{h.steps}</span>
-              {act.howtoDecide && <span className="dk-sugg-b">
-                <button type="button" className="dk-btn" disabled={busy} onClick={() => run(() => act.howtoDecide!(h.id, false))}>Discard</button>
-                <button type="button" className="dk-btn dark" disabled={busy} onClick={() => run(() => act.howtoDecide!(h.id, true))}>Keep</button>
-              </span>}
-            </div>
-          ) : (
-            <div key={h.id} className="dk-howto">
-              <span className="dk-line">
-                <b className="t">{h.title}</b>
-                <span className="dk-sub">{h.tag}</span>
-                <button type="button" className="dk-link" aria-expanded={open === h.id} onClick={() => setOpen(open === h.id ? null : h.id)}>{open === h.id ? "Close" : "Open"}</button>
-              </span>
-              {open === h.id && (
-                <span className="dk-how-open">
-                  <span className="dk-steps">{h.steps}</span>
-                  {act.howtoForget && <button type="button" className="dk-ghost" disabled={busy} aria-label={`Forget: ${h.title}`} onClick={() => run(() => act.howtoForget!(h.id))}>Forget</button>}
-                </span>
-              )}
-            </div>
-          ))}
-          {writing && act.howtoAdd && (
-            <span className="dk-how-new">
-              <input aria-label="How-to title" placeholder="What it’s for, like “How I size a reorder”" value={hTitle} maxLength={MAX_HOWTO_TITLE} autoFocus onChange={(e) => setHTitle(e.target.value)} />
-              <textarea className="dk-ta" aria-label="Steps" placeholder={"1. …\n2. …"} value={hSteps} rows={5} maxLength={MAX_HOWTO} onChange={(e) => setHSteps(e.target.value)} />
-              <span className="dk-row">
-                <span className="dk-sub">{(hTitle.trim().length + hSteps.trim().length).toLocaleString("en-US")} of {MAX_HOWTO.toLocaleString("en-US")} characters</span>
-                <button type="button" className="dk-btn" disabled={busy} onClick={() => { setWriting(false); setHTitle(""); setHSteps(""); }}>Cancel</button>
-                <button type="button" className="dk-btn dark" disabled={busy || !hTitle.trim() || !hSteps.trim()} onClick={() => run(() => act.howtoAdd!(hTitle, hSteps), "howto")}>Add</button>
-              </span>
-            </span>
-          )}
-          <span className="dk-foot">{desk.howtos.filter((h) => !h.proposed).length} of {desk.howtoCap} · {name} suggests new ones as it works; they wait for your Keep.
-            {act.howtoAdd && !writing && <> <button type="button" className="dk-link" onClick={() => setWriting(true)}>+ Add a how-to</button></>}</span>
-        </section>
         </div>
 
         <div className="dk-col">

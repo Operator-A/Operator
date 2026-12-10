@@ -1,7 +1,7 @@
 "use client";
 // An agent's own page (docs/department-pages.md, "Pages instead of drawers" slice 1), as in the approved mockup: a
 // hero with its job, then its four Scoreboard tiles and three tabs: How it works (its work on the left (results first, drafts waiting on you inline) and how it
-// works on the right, written as sentences), Desk (dashboard/components/desk.tsx, agent desk slice 1) and Scoreboard (dashboard/components/agentScoreboard.tsx). Each part has its own Change that opens in place, one at a time. Every
+// works on the right, written as sentences), Desk (dashboard/components/desk.tsx, agent desk slice 1), Skills (dashboard/components/skills.tsx, skills library slice 1) and Scoreboard (dashboard/components/agentScoreboard.tsx). Each part has its own Change that opens in place, one at a time. Every
 // change goes through the server actions the agent sheet used, with their checks: a new job, reads, can do, model
 // or where it saves its result makes a draft version, shown in the banner at the top until a clean try and Go live.
 import Link from "next/link";
@@ -14,6 +14,7 @@ import type { HeadState, UpTo } from "@/dashboard/handoff-rules";
 import { t12 } from "@/dashboard/format";
 import { switchKind, switchWords, type RunsOnChoice } from "@/dashboard/runs-on-rules";
 import { Desk } from "@/dashboard/components/desk";
+import { AgentSkills } from "@/dashboard/components/skills";
 import type { DeskSince, KeepWhere } from "@/core/learning-rules";
 import { LongRunCard, RunLengthEditor } from "./longRun";
 import { MAX_SUMMARY, TRUST_WORDS, draftWords, howSummary, playbookWords, readSummary, tabSearch, versionLine, waitingWords, type AgentPart, type AgentTab, type GlanceFact } from "@/dashboard/agent-page-rules";
@@ -52,10 +53,8 @@ export interface AgentActions {
   deskFileStart: ((name: string, bytes: number) => Promise<Result & { upload?: { id: string; name: string; url: string; type: string } }>) | null;
   deskFileDone: ((id: string, name: string) => Promise<Result>) | null;
   deskFileRemove: ((id: string) => Promise<Result>) | null;
-  /** How-tos (agent desk slice 4), owner only. */
-  howtoAdd: ((title: string, steps: string) => Promise<Result>) | null;
-  howtoDecide: ((id: string, keep: boolean) => Promise<Result>) | null;
-  howtoForget: ((id: string) => Promise<Result>) | null;
+  /** Skills (docs/skills.md, skills library slice 1): switch one of the library's skills on or off for it, owner only. */
+  skillOn: ((skillId: string, on: boolean) => Promise<Result>) | null;
   /** Run length and Stop on a long run (agent desk slice 3), owner only. Null for anyone else. */
   runLength: ((length: string, capUsd: number, confirmed: boolean) => Promise<Result>) | null;
   stopRun: ((runId: string) => Promise<Result>) | null;
@@ -486,13 +485,16 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
       <div className="asb-tabs" role="tablist" aria-label={`${d.name}’s page`}>
         <button type="button" role="tab" id="tab-how" aria-selected={tab === "how"} aria-controls="panel-how" onClick={() => showTab("how")}>How it works</button>
         <button type="button" role="tab" id="tab-desk" aria-selected={tab === "desk"} aria-controls="panel-desk" onClick={() => showTab("desk")}>Desk</button>
+        <button type="button" role="tab" id="tab-skills" aria-selected={tab === "skills"} aria-controls="panel-skills" onClick={() => showTab("skills")}>Skills</button>
         <button type="button" role="tab" id="tab-score" aria-selected={tab === "score"} aria-controls="panel-score" onClick={() => showTab("score")}>Scoreboard</button>
       </div>
 
       {tab === "desk" && (
         <Desk agentId={d.id} desk={d.desk} name={d.name} deptName={d.deptName} rated={d.rated} tz={tz} now={now} busy={busy} run={go}
-          act={{ forget: act.forget, keep: act.keep, discard: act.discard, owner: act.owner, since: act.since, add: act.deskAdd, leftOff: act.deskLeftOff, fileStart: act.deskFileStart, fileDone: act.deskFileDone, fileRemove: act.deskFileRemove, howtoAdd: act.howtoAdd, howtoDecide: act.howtoDecide, howtoForget: act.howtoForget, rate: act.rate ? (runId: string) => rateOf(runId)! : null }} />
+          act={{ forget: act.forget, keep: act.keep, discard: act.discard, owner: act.owner, since: act.since, add: act.deskAdd, leftOff: act.deskLeftOff, fileStart: act.deskFileStart, fileDone: act.deskFileDone, fileRemove: act.deskFileRemove, rate: act.rate ? (runId: string) => rateOf(runId)! : null }} />
       )}
+
+      {tab === "skills" && <AgentSkills v={d.skills} name={d.name} owner={act.owner} on={act.skillOn} busy={busy} run={(fn) => go(fn)} />}
 
       {tab === "score" && (
         <div role="tabpanel" id="panel-score" aria-labelledby="tab-score">

@@ -38,6 +38,7 @@ import { TOOLS as ACTIONS } from "@/core/gateway/policy";
 import { isLevel, type Level } from "@/core/trust-rules";
 import { finished, readStage, retireHint, stepLines, streak, turnedDownOf, verdictsOf, type Stage } from "@/core/lifecycle-rules";
 import { ratedRuns, type Rated } from "@/core/learning-rules";
+import { agentSkillsView, type AgentSkillsView } from "@/dashboard/skills";
 import { canGroups, chainsOf, headRows, upTo, type CanChoice, type CanGroup, type HandChain, type HeadRow, type UpTo } from "@/dashboard/handoff-rules";
 
 export interface SheetChoice { id: string; label: string; on: boolean; ready: boolean; why?: string;
@@ -58,6 +59,8 @@ export interface AgentPageData {
   handOut: HandOutView | null;
   /** Ask you questions; null before the questions migration. */
   askYou: AskYouView | null;
+  /** Its Skills tab (docs/skills.md, skills library slice 1); null when it can't be read. */
+  skills: AgentSkillsView | null;
   id: string; name: string; role: string; deptId: string | null; deptName: string | null;
   enabled: boolean; next: string | null; model: string | null;
   runs: FeedRun[];
@@ -205,6 +208,8 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     use, open: open.length,
     recent: recent.map((q) => ({ id: q.id, question: q.question, state: q.state, answer: q.choice != null ? q.options[q.choice] ?? null : null })),
   } : null)).catch(() => null);
+  // its Skills tab (skills library slice 1): its skills and the rest of the library, read beside everything else
+  const skillsP = agentSkillsView(id, roster.grants[id] ?? [], Object.fromEntries(Object.values(roster.byId).map((m) => [m.id, m.name])), roster.now).catch(() => null);
   const onP = agentsOnProjects().catch(() => ({} as Record<string, { id: string; title: string }>));
   const levelsP = db().from("trust_levels").select("agent_id, tool, level, changed_at, changed_by, reason, offer_level, offer_at, declined_at").eq("agent_id", id);
   // where each write it holds stands on the trust ladder, read by core/trust.ts itself once its live tools are known
@@ -220,7 +225,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
   const [b, custom, keys, runs, spend, desk, where, shopify, pending, decided, levels, scoreRow, reacted, applied, goalsRead, standings, stageRow, lengthRow, longLive] = await Promise.all([
     bP, customMenuFor(), builderModelKeys(), deptRuns([id], roster.byId, since, 20),
     db().from("agent_runs").select("id, cost_usd, started_at, trigger, status, metrics").eq("agent_id", id).gte("started_at", month).order("started_at", { ascending: false }).limit(RUN_CAP),
-    deskView(id, a.name).catch((): DeskView => ({ leftOff: null, lines: [], agentCount: 0, cap: 30, howtos: [], howtoCap: 8, past: [], files: null, usedBytes: 0, lessons: null })),
+    deskView(id, a.name).catch((): DeskView => ({ leftOff: null, lines: [], agentCount: 0, cap: 30, past: [], files: null, usedBytes: 0, lessons: null })),
     runsOn(id), shopifyAppGrant().catch(() => null),
     db().from("approvals").select("id, title, created_at, agent_actions(tool, run_id)", { count: "exact" }).eq("agent_id", id).eq("status", "pending").order("created_at", { ascending: false }).limit(20),
     // its drafts decided in the last 30 days, for Approvals
@@ -331,6 +336,7 @@ export async function agentPage(id: string): Promise<AgentPageData | null> {
     onProject: (await onP)[id] ?? null,
     handOut: await handP,
     askYou: await askP,
+    skills: await skillsP,
     id, name: a.name, role: a.role, deptId: dept?.id ?? null, deptName: dept?.name ?? null,
     rated: await ratedP,
     enabled: b?.enabled ?? !!roster.agents[id]?.enabled, next: next ? when(next, tz) : null,

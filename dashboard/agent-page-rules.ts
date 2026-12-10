@@ -6,11 +6,11 @@ import type { Level } from "@/core/trust-rules";
 /** The parts of "How it works", each with its own Change that opens in place. One is open at a time. */
 export const AGENT_PARTS = ["job", "length", "when", "reads", "can", "saves", "runs", "where"] as const;
 export type AgentPart = (typeof AGENT_PARTS)[number];
-/** The agent page's tabs in order (Desk: agent desk slice 1, between How it works and Scoreboard). */
-export const AGENT_TABS = ["how", "desk", "score"] as const;
-/** The agent page's tab named in the address (?tab=desk, ?tab=score), else How it works. */
+/** The agent page's tabs in order (Desk: agent desk slice 1; Skills: skills library slice 1, between Desk and Scoreboard). */
+export const AGENT_TABS = ["how", "desk", "skills", "score"] as const;
+/** The agent page's tab named in the address (?tab=desk, ?tab=skills, ?tab=score), else How it works. */
 export type AgentTab = (typeof AGENT_TABS)[number];
-export const readTab = (raw: unknown): AgentTab => (raw === "score" || raw === "desk" ? raw : "how");
+export const readTab = (raw: unknown): AgentTab => (raw === "score" || raw === "desk" || raw === "skills" ? raw : "how");
 /** The address for a tab, keeping any other query (a part to change, a filled-in schedule) and the hash. */
 export function tabSearch(search: string, tab: AgentTab): string {
   const q = new URLSearchParams(search);
@@ -35,6 +35,8 @@ export function agentHref(agentId: string, part: AgentPart | null = null, fill: 
 export const scoreHref = (agentId: string): string => `/agents/${encodeURIComponent(agentId)}?tab=score`;
 /** An agent's Desk tab (agent desk slice 1). */
 export const deskHref = (agentId: string): string => `/agents/${encodeURIComponent(agentId)}?tab=desk`;
+/** An agent's Skills tab (skills library slice 1). */
+export const skillsTabHref = (agentId: string): string => `/agents/${encodeURIComponent(agentId)}?tab=skills`;
 /** Where a new agent's page opens once it is made ("{id}" for its id), from a department or Company. */
 export const MADE_AGENT_HREF = "/agents/{id}";
 
