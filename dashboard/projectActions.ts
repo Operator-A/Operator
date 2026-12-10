@@ -7,7 +7,7 @@
 // never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
-import { addTask, createProject, decidePlan, discardDraft, getProject, markDone, reopenTask, sendBack, setBudget, setMode, setState, startTask } from "@/core/projects";
+import { addTask, createProject, decidePlan, discardDraft, getProject, markDone, reopenTask, sendBack, setBudget, setMode, setState, startTask, takeTask } from "@/core/projects";
 import { TEMPLATE_CAPS, budgetChange, cleanNote, modeChange } from "@/core/project-rules";
 import { asRole } from "./data";
 import { controlsOn } from "./session";
@@ -173,5 +173,17 @@ export async function discardProjectDraft(): Promise<Result> {
     await audit(me, "project_draft_discard", "draft", {});
     redraw();
     return { ok: true, text: "Draft discarded." };
+  } catch (e) { return fail(e); }
+}
+
+/** Do it myself on a task stuck on a tool nothing in OPERATOR has (docs/needs.md): to Check as the person's. An approver's tap. */
+export async function takeProjectTask(taskId: string, projectId: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  if (typeof taskId !== "string" || !UUID.test(taskId)) return { ok: false, text: "Unknown task." };
+  try {
+    const r = await takeTask(taskId, me.email);
+    if (r.ok) await audit(me, "project_task_take", taskId);
+    redraw(UUID.test(projectId) ? projectId : undefined);
+    return r;
   } catch (e) { return fail(e); }
 }

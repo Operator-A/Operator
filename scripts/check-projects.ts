@@ -372,7 +372,7 @@ const mcp = read("core/operator-mcp.ts");
 assert.match(mcp, /case "draft_project": return draftProjectMcp\(caller, origin, args\);/);
 assert.ok(!/createProject|startTask|decidePlan|setMode/.test(mcp), "the MCP never creates, starts, decides or switches a project");
 assert.match(mcp, /async function draftProjectMcp[\s\S]*?draftProjectOf\([\s\S]*?saveProjectDraft\(d\.draft\)[\s\S]*?audit\(caller\.member, "draft_project"/, "draft_project checks, keeps and audits");
-const fns3 = [...actions.matchAll(/export async function (\w+)\([^)]*\): Promise<Result> \{\n  const \{ me, no \} = await asRole\("(\w+)"\); if \(no\) return no;/g)].map((m) => [m[1], m[2]]).slice(11);
+const fns3 = [...actions.matchAll(/export async function (\w+)\([^)]*\): Promise<Result> \{\n  const \{ me, no \} = await asRole\("(\w+)"\); if \(no\) return no;/g)].map((m) => [m[1], m[2]]).slice(11, 12);
 assert.deepEqual(fns3, [["discardProjectDraft", "owner"]], "only the owner discards a draft");
 assert.match(actions, /export async function newTask[\s\S]*?asRole\("owner"\)[\s\S]*?chain: str\(input\?\.chain\)/, "only the owner adds a chain task");
 

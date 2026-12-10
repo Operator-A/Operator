@@ -15,7 +15,7 @@ const AUDITED = [
   // caps, vendors, suppressions
   "setCap", "addVendor", "suppressEmail",
   // the builder and the flow
-  "saveSpec", "saveSummary", "deskUploadDone", "deskFileRemove", "setRunLength", "stopLongRun", "setAgentNumber", "graduateAgent", "skipTraining", "sendBackToTraining", "rehireAgent", "keepAgent", "setRowUse", "setAgentToolUse", "goBack", "setBuiltBudget", "goLive", "approvePlaybookNow", "saveChain", "deleteChain", "discardChainDraft", "rollBackFlow",
+  "saveSpec", "saveSummary", "deskUploadDone", "deskFileRemove", "setRunLength", "stopLongRun", "setAgentNumber", "graduateAgent", "skipTraining", "sendBackToTraining", "rehireAgent", "keepAgent", "setRowUse", "setAgentToolUse", "giveNeededTool", "goBack", "setBuiltBudget", "goLive", "approvePlaybookNow", "saveChain", "deleteChain", "discardChainDraft", "rollBackFlow",
   // Connections
   "mcpDisconnect", "mcpSaveKey", "claudeSaveKey", "claudeRemoveKey", "claudeSetVia", "modelSaveKey", "modelRemoveKey", "hookSaveSecret", "hookRemove", "vaultReseal", "klaviyoPickList", "ga4PickProperty", "githubSetRepo", "setCodeWork", "metaSetTarget", "metaSetAccount", "customAdd", "customScopes", "customKey", "customToolOn", "customToolOff", "hostedToolUse", "customNumbers", "customPause", "customRemove",
   // goals steer what the agents plan around (goals from connector numbers slice 2)

@@ -627,7 +627,7 @@ async function applyCampaign(a: ActionRow, runId: string) {
   try {
     const args = a.args_json as unknown as CampaignArgs;
     // the allow-list and the list again, at execution time: a row may have been edited, a list deleted
-    const no = refuseProposal(a.agent_id, CAMPAIGN_DRAFT, a.target, args as unknown as Record<string, unknown>) ?? (await refuseList(a.target));
+    const no = refuseProposal(a.agent_id, CAMPAIGN_DRAFT, a.target, args as unknown as Record<string, unknown>, 200, await grantsOf(a.agent_id)) ?? (await refuseList(a.target));
     if (no) { await done({ status: "refused", reason: no }); return "refused" as const; }
     const out = (await callWriteTool("klaviyo_drafts", "klaviyo_create_draft", { listId: a.target, subject: args.subject, preview: args.preview, body: args.body })) as { campaignId?: unknown; templateId?: unknown; listName?: unknown };
     if (typeof out?.campaignId !== "string" || !out.campaignId) throw new Error("Klaviyo didn't return a campaign id");

@@ -213,3 +213,9 @@ owner agent's check-in picks the next task, and a failed task goes back to To do
 1. Watch by hand: the tables, the pages, Start, Check, the log and the light (`check:projects`).
 2. Ask me and Go: the owner agent's check-ins, plan cards in the Inbox and the shared plan card.
 3. Chains as tasks, pack templates, drafts from the Ask bar, and MCP `list_projects`, `get_project` and `draft_project`.
+
+
+## Needs a tool
+
+A task run that can't finish for want of a tool names it with `need_tool` and goes back to To do with a **Needs a tool**
+strip (Give it, Connect, Run again, Do it myself) instead of Check. It doesn't count as a failed run. See `docs/needs.md`.

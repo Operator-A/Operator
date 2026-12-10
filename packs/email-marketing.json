@@ -89,8 +89,7 @@
         "klaviyo_list_size",
         "klaviyo_campaigns",
         "klaviyo_flows",
-        "kpi_snapshots",
-        "klaviyo_campaign_draft"
+        "kpi_snapshots"
       ],
       "limits": {
         "maxSteps": 10,

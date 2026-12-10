@@ -99,7 +99,7 @@ async function longOf(agentId: string, spec: { maxSteps: number; maxCostUsd: num
 }
 
 /** The question tools for one run (docs/inbox.md, inbox slice 2), or null when Ask you questions is Off or not set up. */
-async function askTools(agentId: string): Promise<{ tools: Record<string, ToolDef>; rules: string } | null> {
+export async function askTools(agentId: string): Promise<{ tools: Record<string, ToolDef>; rules: string } | null> {
   const [use, open] = await Promise.all([askUse(agentId).catch(() => null), openQuestions(agentId)]);
   if (use !== "allow") return null;
   // withdraws are delivered first, so a run that withdraws one and asks a new one has room for it; both always come

@@ -47,6 +47,7 @@ import { checkCodeWork } from "@/core/code-work-rules";
 import { markLinked, moveIntoOperator as moveAgentIntoOperator, runsOn } from "@/core/claude-agents";
 import { readRunsOn, switchConfirm, switchKind } from "./runs-on-rules";
 import { TOOLS as CATALOG } from "@/core/tools/catalog";
+import { logGive, taskNeed } from "@/core/projects";
 import { agentDepartment, agentNames, loadOrg as loadOrgChart, placeAgent, seatTitleFor } from "@/core/org";
 import { orgTz } from "@/core/tz";
 import { atLeast } from "@/core/roles";
@@ -1431,6 +1432,29 @@ export async function setAgentToolUse(agentId: string, catalogId: string, use: s
   try {
     const { log, ...r } = await applyUse(me, agentId, { kind: "write", label: t.label, defs: [t] }, use, !!confirmed);
     if (log) await audit(me, "set_tool_use", agentId, log);
+    return r;
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * Give it, on a project task stuck on a tool (docs/needs.md, slice 1): the tool its run named, read again from the task and
+ * from code, given to that task's agent through the same code as Can do. A write tool lands at Ask me and needs the confirm;
+ * a read tool is simply on. Owner only, logged on Audit and in the project's log. It never starts the task again.
+ */
+export async function giveNeededTool(taskId: string, tool: string, confirmed: boolean): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (typeof taskId !== "string" || !UUID.test(taskId) || typeof tool !== "string") return { ok: false, text: "Unknown tool." };
+  const t = Object.prototype.hasOwnProperty.call(CATALOG, tool) ? CATALOG[tool] : null;
+  if (!t || !(t.kind === "action" || t.kind === "read" || t.kind === "calculate")) return { ok: false, text: "That isn’t a tool you can give." };
+  try {
+    const got = await taskNeed(taskId, tool);
+    if (!got) return { ok: false, text: "That task isn’t waiting on this tool any more." };
+    const { log, ...r } = await applyUse(me, got.agentId, { kind: t.kind === "action" ? "write" : "read", label: t.label, defs: [t] }, t.kind === "action" ? "ask" : "allow", !!confirmed);
+    if (log) {
+      await audit(me, "set_tool_use", got.agentId, { ...log, from: "needs", task: taskId });
+      await logGive(got.projectId, me.email, `Gave ${(await agentNames([got.agentId]))[got.agentId] ?? got.agentId} “${t.label}”${t.kind === "action" ? " at Ask me" : ""} for “${got.title}”.`);
+      revalidatePath(`/projects/${got.projectId}`);
+    }
     return r;
   } catch (e) { return fail(e); }
 }

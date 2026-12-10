@@ -126,7 +126,9 @@ export const TOOLS = {
     suggestsAllow: false,
   },
   [CAMPAIGN_DRAFT]: {
-    agents: ["campaign_writer"],
+    // any agent the owner gives it to, like Mailchimp drafts (decided 2026-12-10, docs/needs.md); it only ever makes a draft
+    agents: "granted",
+    grant: "klaviyo_campaign_draft",
     tier: "Draft" as Tier,
     fields: CAMPAIGN_FIELDS,
     // a draft to people who signed up to the list, never sent by the app: OPERATOR suggests Allow after 28 of 30 unedited

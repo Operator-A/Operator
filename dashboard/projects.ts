@@ -5,13 +5,20 @@ import "server-only";
 import type { Roster } from "@/dashboard/data";
 
 /** What these views read from the floor: names, the chart, the clock and the time zone (getRoster and getTz, card 304). */
-export type ProjectFloor = Pick<Roster, "byId" | "chart" | "now"> & { tz: string };
+export type ProjectFloor = Pick<Roster, "byId" | "chart" | "now"> & { tz: string; health?: Record<IntegrationId, boolean> };
 import { listProjects, getProject, lastCheckin, loadDraft, savedChains, waitingPlans, type CheckinRow, type LogRow, type ProjectRow, type TaskRow } from "@/core/projects";
 import { projectTemplates } from "@/core/packs";
 import { orgOn } from "@/core/org-switch";
 import { controlsOn } from "@/core/controls";
 import { listGoals } from "@/core/goals";
 import { localDate } from "@/core/time";
+import { loadSpec } from "@/core/agent-spec";
+import { TOOLS } from "@/core/tools/catalog";
+import { actionOpenTo } from "@/core/tools/types";
+import { canRunAgain, needState, NONE, type Need, type NeedState } from "@/core/need-rules";
+import { builderMenu } from "@/dashboard/builder";
+import { CONNECTIONS } from "@/dashboard/connections";
+import type { IntegrationId } from "@/dashboard/crew";
 import {
   AGENT_CHECK, LIGHT_WORDS, MODE_WORDS, PROJECT_CAPS, boardOf, budgetLeft, checkedWords, dueWords, healthOf, isLiveProject, ownerSeats, planTitle, shortDay, spendSeries, spendWords,
   taskReach, tasksWords, type Health, type Light, type Mode,
@@ -89,14 +96,19 @@ export async function projectsView(f: ProjectFloor): Promise<ProjectsView | null
 export const listWords = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 export interface TaskCard {
-  id: string; title: string; doneWhen: string | null; who: Who; state: string; chip: { text: string; tone: "plain" | "late" | "run" | "warn" } | null; result: string | null; runId: string | null; note: string | null;
+  id: string; title: string; doneWhen: string | null; who: Who; state: string; chip: { text: string; tone: "plain" | "late" | "run" | "warn" | "ok" } | null; result: string | null; runId: string | null; note: string | null;
   /** The owner agent checked it (Go): a person may Reopen it. */
   reopen: boolean;
   /** Added by the owner agent's plan, labelled. */
   byAgent: boolean;
   /** Slice 3: the saved chain it runs, by name, or null. */
   chain: string | null;
+  /** Needs a tool (docs/needs.md): what its last run named, each with what the owner can do now; empty when none. */
+  needs: NeedView[];
+  /** Every need is given (or is Ask you questions): Run again is offered. */
+  runAgain: boolean;
 }
+export interface NeedView { tool: string; label: string; why: string; state: NeedState; conn: { id: string; name: string } | null; who: string; write: boolean }
 export interface LogLine { id: string; when: string; who: string; what: string; cost: string; runId: string | null }
 export interface ProjectView {
   line: ProjectLine; health: Health; doneWhen: string; dueWord: string; left: number; series: number[]; ownerSeat: string;
@@ -136,10 +148,23 @@ export function stripOf(p: { mode: Mode; state: string }, owner: string, last: C
   return `Ask me: ${owner} checks the board each morning and when a task reaches Check, then proposes the next tasks for your Go.`;
 }
 
-function cardOf(f: ProjectFloor, t: TaskRow, today: string, names: Record<string, string>, chains: Record<string, string> = {}): TaskCard {
+/** What each of a stuck task's needs offers now: given since, locked by code, waiting on a connection, or Give it. */
+export function needViews(needs: readonly Need[], agentId: string, who: string, held: readonly string[], connected: ReadonlyMap<string, { conn: string; on: boolean }>): NeedView[] {
+  return needs.map((n) => {
+    const t = n.tool === NONE ? null : TOOLS[n.tool] ?? null;
+    const c = connected.get(n.tool);
+    const state = needState(n.tool, { known: !!t, held: held.includes(n.tool), open: !t || t.kind !== "action" || actionOpenTo(t, agentId), connected: !!c?.on });
+    const conn = c ? { id: c.conn, name: CONNECTIONS.find((x) => x.id === c.conn)?.name ?? c.conn } : null;
+    return { tool: n.tool, label: t?.label ?? (n.tool === NONE ? "a tool OPERATOR doesn’t have yet" : "Ask you questions"), why: n.why, state, conn, who, write: t?.kind === "action" };
+  });
+}
+
+function cardOf(f: ProjectFloor, t: TaskRow, today: string, names: Record<string, string>, chains: Record<string, string> = {}, needs: NeedView[] = []): TaskCard {
+  const stuck = t.state === "todo" && needs.length > 0;
   const late = t.state === "todo" && t.due_on && t.due_on < today;
   const chip: TaskCard["chip"] =
-    t.state === "doing" ? { text: "Running", tone: "run" }
+    stuck ? (canRunAgain(needs.map((n) => n.state)) ? { text: "Ready to run", tone: "ok" } : needs.every((n) => n.state === "none") ? { text: "No tool yet", tone: "plain" } : { text: "Needs a tool", tone: "warn" })
+    : t.state === "doing" ? { text: "Running", tone: "run" }
     : t.state === "check" ? { text: `$${t.cost_usd.toFixed(2)}`, tone: "plain" }
     : t.state === "done" ? { text: checkedWords(t.checked_by, names), tone: "plain" }
     : t.failed ? { text: "Run failed", tone: "late" }
@@ -148,7 +173,8 @@ function cardOf(f: ProjectFloor, t: TaskRow, today: string, names: Record<string
     : t.due_on ? { text: `Due ${shortDay(t.due_on)}`, tone: "plain" }
     : null;
   return { id: t.id, title: t.title, doneWhen: t.done_when, who: whoOf(f, t.agent_id), state: t.state, chip, result: t.state === "check" || (t.state === "todo" && t.failed) ? t.result : null, runId: t.run_id, note: t.state === "todo" ? t.note : null,
-    reopen: t.state === "done" && !!t.checked_by?.startsWith(AGENT_CHECK), byAgent: t.by_agent, chain: t.chain_key ? chains[t.chain_key] ?? t.chain_key : null };
+    reopen: t.state === "done" && !!t.checked_by?.startsWith(AGENT_CHECK), byAgent: t.by_agent, chain: t.chain_key ? chains[t.chain_key] ?? t.chain_key : null,
+    needs: stuck ? needs : [], runAgain: stuck && canRunAgain(needs.map((n) => n.state)) };
 }
 
 /** A project's page: its header, the board (or the log) and who a new task may go to. Null when it isn't there. */
@@ -165,7 +191,13 @@ export async function projectView(f: ProjectFloor, id: string, withLog: boolean)
   const team = taskReach(f.chart, p.owner_agent).slice(1).map((a) => whoOf(f, a).name);
   const b = boardOf(tasks);
   const chainNames = Object.fromEntries(saved.map((c) => [c.key, c.name]));
-  const card = (t: TaskRow) => cardOf(f, t, today, names, chainNames);
+  // stuck tasks only (docs/needs.md): their agents' live tools, side by side, to show what each need offers now
+  const stuck = tasks.filter((t) => t.state === "todo" && t.needs.length);
+  const stuckAgents = [...new Set(stuck.map((t) => t.agent_id))];
+  const specs = await Promise.all(stuckAgents.map((a) => loadSpec(a).catch(() => null)));
+  const heldBy = new Map(stuckAgents.map((a, i) => [a, specs[i]?.spec.tools ?? []]));
+  const connected = stuck.length ? new Map(builderMenu([], f.health).tools.map((b) => [b.id, { conn: String(b.conn), on: b.connected }])) : new Map<string, { conn: string; on: boolean }>();
+  const card = (t: TaskRow) => cardOf(f, t, today, names, chainNames, t.state === "todo" && t.needs.length ? needViews(t.needs, t.agent_id, whoOf(f, t.agent_id).name, heldBy.get(t.agent_id) ?? [], connected) : []);
   const seat = ownerSeats(f.chart).find((o) => o.agentId === p.owner_agent);
   const costs = tasks.filter((t) => t.cost_usd > 0 && t.ended_at).map((t) => ({ at: t.ended_at as string, usd: t.cost_usd }));
   const fmt = new Intl.DateTimeFormat("en-US", { timeZone: f.tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
