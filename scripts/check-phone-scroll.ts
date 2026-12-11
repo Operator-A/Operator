@@ -124,6 +124,32 @@ async function measure() {
     const wide = await walkAt(1280, 800, walk("here", true));
     assert.ok(!wide.bar && wide.old.length === 4 && wide.rail && !wide.keep && wide.walkScrolls, "a wide screen keeps the walk as it was (no bar, no Keep bar) and scrolls it as a whole");
 
+    // a project's board (decided 2026-12-11): the page (.pj) is the scroller, so the board grows with its cards. Held to
+    // the frame's height instead, the phone's column chips (a row that scrolls sideways, so a flexbox may squash it to
+    // nothing) shrank to a sliver and the first card sat over them.
+    const pjCards = (n: number) => Array.from({ length: n }, (_, i) => `<div class="pj-card s-todo"><b class="pj-ct">Task ${i} with a title long enough to wrap</b><span class="pj-cdw">Done when: a short note is posted</span><button class="pj-btn" style="height:44px">Start</button></div>`).join("");
+    const pjCol = (k: string, n: number) => `<section class="pj-col" data-col="${k}"><div class="pj-col-h"><b>${k}</b></div>${pjCards(n)}</section>`;
+    const board = `<div class="dp pj pj-one" id="pj"><section class="pj-top" style="height:300px">Project</section><div class="pj-bar-row" style="height:44px">Board</div><div class="pj-strip">Go: the owner starts the next tasks inside the budget. Next check-in when a task reaches Check, or tomorrow morning.</div>
+      <div class="pj-board" data-show="todo"><div class="pj-colpick" role="tablist"><button class="on">To do 9</button><button>Doing 0</button><button>Check 0</button><button>Done 2</button></div>${pjCol("todo", 9)}${pjCol("doing", 0)}${pjCol("check", 0)}${pjCol("done", 2)}</div></div>`;
+    const BOARD = `(() => {
+      const pick = document.querySelector(".pj-colpick"), b = pick.querySelector("button"), card = document.querySelector(".pj-col[data-col=todo] .pj-card");
+      const cols = [...document.querySelectorAll(".pj-col")].filter((e) => getComputedStyle(e).display !== "none").length;
+      const pj = document.getElementById("pj"), last = [...document.querySelectorAll(".pj-col[data-col=todo] .pj-card")].pop();
+      pj.scrollTo({ top: 99999, behavior: "instant" });
+      return { shown: getComputedStyle(pick).display !== "none", pickH: pick.getBoundingClientRect().height, btnH: b.getBoundingClientRect().height,
+        gap: card.getBoundingClientRect().top - pick.getBoundingClientRect().bottom, cols, lastBottom: last.getBoundingClientRect().bottom, pjBottom: pj.getBoundingClientRect().bottom };
+    })()`;
+    type B = { shown: boolean; pickH: number; btnH: number; gap: number; cols: number; lastBottom: number; pjBottom: number };
+    for (const [w, h] of [[375, 667], [390, 664], [430, 740], [1280, 800]] as const) {
+      const t = await browser.newPage({ viewport: { width: w, height: h } }); await t.setContent(frame(board)); const m = await t.evaluate(BOARD) as B; await t.close();
+      const where = `a project's board at ${w}x${h}`;
+      assert.ok(m.lastBottom <= m.pjBottom + 1, `${where}: the page scrolls down to the last card (${m.lastBottom} vs ${m.pjBottom})`);
+      if (w > 860) { assert.ok(!m.shown && m.cols === 4, `${where}: a wide screen shows all four columns, no chips`); continue; }
+      assert.ok(m.shown && m.cols === 1, `${where}: a phone shows the column chips and one column`);
+      assert.ok(m.pickH >= m.btnH && m.btnH >= 36, `${where}: the column chips show at full height (${m.pickH}px row, ${m.btnH}px chips)`);
+      assert.ok(m.gap >= 0, `${where}: the first card starts below the column chips, not over them (${m.gap.toFixed(0)}px)`);
+    }
+
     // pages that aren't .dp keep scrolling as a whole, with nothing extra at the bottom
     const tab = await browser.newPage({ viewport: { width: 390, height: 664 } });
     await tab.setContent(frame(`<h1>Settings</h1>${Array.from({ length: 20 }, () => '<div class="card" style="height:120px">row</div>').join("")}`));
