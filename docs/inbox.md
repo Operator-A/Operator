@@ -21,7 +21,8 @@ or Answer, counted from the floor's counts (`redOfFloor`), so no page reads more
 An approval card whose kind has words a person may change (`EDITABLE` in `core/edit-rules.ts`) shows **Edit** beside
 Reject and Approve, in the Inbox and on a department's cards (approval cards slice 1, decided 2026-12-11). Edit swaps the
 draft for boxes holding only those words, with a line saying what stays as it was, and optional Teach words; "Approve
-with my edits" approves it as edited. See `docs/trust.md` (Edit on the card).
+with my edits" approves it as edited. **Send back** (slice 2) closes it with one line for the agent, and its next revision comes
+back as a new card with Revision n of 3 and What changed. See `docs/trust.md` (Edit on the card, Send back for a revision).
 
 ## Approve all like this
 

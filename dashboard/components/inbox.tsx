@@ -13,6 +13,7 @@ import { ActionButton } from "@/dashboard/components/client";
 import { RejectButton } from "@/dashboard/components/react";
 import { CardEdit } from "@/dashboard/components/cardEdit";
 import { cardFields } from "@/core/edit-rules";
+import { cardExtras } from "@/core/revise-rules";
 import { AskCard } from "@/dashboard/components/askCard";
 import { DeptPick } from "@/dashboard/components/inboxPick";
 import { approve, approveLike, reject, acceptPromotion, declinePromotion, cancelAction, applyWaiting, retryAction, trustToDraft, keepLessonAt, discardLessonLine, forgetMemoryLine } from "@/dashboard/actions";
@@ -118,7 +119,7 @@ const Rows = ({ rows }: { rows: [string, React.ReactNode][] }) => (
 function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: { r: InboxRow; f: Floor; d: InboxData; now: number; approver: boolean; owner: boolean; rules: Record<string, ReactRules>; show: InboxShow; dept: string | null; discuss: { name: string; href: string } }) {
   const c = r.card;
   let body: React.ReactNode = null, note: React.ReactNode = null, buttons: React.ReactNode = null;
-  let editable: { id: string; agentId: string; edit: NonNullable<ReturnType<typeof cardFields>> } | null = null; // approval cards slice 1: Edit beside Reject
+  let editable: { id: string; agentId: string; edit: ReturnType<typeof cardFields>; extras: ReturnType<typeof cardExtras> } | null = null; // approval cards slice 1: Edit beside Reject
   if (r.members) {
     const items = r.members.map((m) => d.approvals[m.ref]).filter(Boolean);
     const n = r.members.length;
@@ -142,8 +143,8 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
           confirm={{ title: "Apply approved changes?", body: "Each one is checked again first. Each runs as its agent, so it’s skipped while that agent is off duty.", confirmLabel: "Apply now" }}>Apply now</ActionButton>}
     </>;
     else if (approver) {
-      const e = cardFields(i.tool, i.preview as Record<string, unknown>);
-      if (e) editable = { id: i.id, agentId: i.agent_id, edit: e };
+      const e = cardFields(i.tool, i.preview as Record<string, unknown>), x = cardExtras(i.tool, i.preview as Record<string, unknown>);
+      if (e || x.rev) editable = { id: i.id, agentId: i.agent_id, edit: e, extras: x };
       buttons = <>
       <RejectButton reject={reject.bind(null, i.id)} agentName={c.who} rules={rules[i.agent_id] ?? NO_RULES} label="Reject" className="ibx-btn" />
       <ActionButton className="ibx-btn dark" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>{i.tool === BROWSER_SUBMIT ? "Approve and send" : "Approve"}</ActionButton>
@@ -237,7 +238,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
   if (editable) return (
     <>
       {head}
-      <CardEdit key={c.id} kit="inbox" id={editable.id} agentName={c.who} deptName={(rules[editable.agentId] ?? NO_RULES).deptName} edit={editable.edit}
+      <CardEdit key={c.id} kit="inbox" id={editable.id} agentName={c.who} deptName={(rules[editable.agentId] ?? NO_RULES).deptName} edit={editable.edit} {...editable.extras}
         draft={<div className="ibx-dbody">{body}</div>} middle={<>{note && <span className="ibx-note">{note}</span>}<span className="ibx-sp" /></>}
         lead={<>{discussBtn}<span className="ibx-sp" /></>} tail={buttons} />
     </>

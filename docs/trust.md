@@ -62,5 +62,23 @@ counts toward the 28 of 30 for Allow. Optional words under Teach <agent> save st
 own words, like Not this, for the agent, its department or everyone. The edit reaches the agent's next "Since your last
 run" as one line (`editSummary`), as data.
 
+**Send back for a revision** (approval cards slice 2, decided 2026-12-11). On a card whose kind has words a person may
+edit (not a bookkeeping change), an approver may tap **Send back** with one line for the agent (at most 500 characters).
+The gateway (`sendBackForRevision`) closes the card as `sent_back` with the note on `approvals.owner_note` and nothing is
+written; it counts as not clean for Allow (`core/trust.ts`; a lead's send-back still doesn't count). A `revise` job
+(`core/revise.ts`) runs the agent that wrote it once through `withRun` (trigger `revise`): one model turn, no tools, at most
+$0.50, told its own draft as data, the note and earlier notes on the draft. Code applies only the words `EDITABLE` lists
+(`applyEdits`), so who it goes to, the list, the target and amounts stay exactly as they were, and proposes it through the
+gateway as a new card (always a card, whatever the level, with no lead check first) that links the one it revises
+(`approvals.revises`, `revision`). The card shows **Revision n of 3**, your note and **What changed** (a word diff worked out
+in code, `core/revise-rules.ts`). Caps in code (`REVISE_CAPS`): 3 revisions per draft, 20 send-backs a day per business,
+$0.50 a revision. A draft from a project charges its revision to the project's budget (and stops when it is spent) and notes
+it on the project log.
+
+**The lesson on the card.** The revise run may also suggest one lesson drawn from the note; it rests on the sent-back card
+and shows on the new card with **Keep for <agent>** (the agent's own Keep, an approver's) and **Not quite** (discards it).
+After an edit, a `learn` job runs the agent once (trigger `learn`, at most $0.05) on the before and after; its lesson waits
+on the agent's Desk. Both go through `LESSON_CAPS` and load only after a person keeps them.
+
 **Not built yet.** A per-tool undo window (one window for the business today), and an Undo button for an action
 already applied.

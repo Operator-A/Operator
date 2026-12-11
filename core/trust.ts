@@ -37,14 +37,21 @@ export async function levelOf(agentId: string, tool: ToolName): Promise<Level> {
 
 interface Dated extends Outcome { at: string }
 
+/**
+ * The approvals that count at Draft: approved (clean unless edited), rejected, and sent back for a revision by an approver
+ * (not clean, approval cards slice 2, decided 2026-12-11). A lead's send-back (decided_by "<id> (lead)") doesn't count.
+ */
+const DECIDED = ["approved", "edited", "rejected", "sent_back"];
+const byPerson = (r: { status: string; decided_by: string | null }) => r.status !== "sent_back" || !/\(lead\)$/.test(r.decided_by ?? "");
+
 /** Decided outcomes at this level since it last changed, newest first (core/trust-rules.ts Outcome). */
 async function outcomes(agentId: string, tool: string, level: Level, since: string | null): Promise<Dated[]> {
   if (level === "draft") {
-    let q = db().from("approvals").select("action_id, status, reject_kind, decided_at").eq("agent_id", agentId).in("status", ["approved", "edited", "rejected"]).order("decided_at", { ascending: false }).limit(120);
+    let q = db().from("approvals").select("action_id, status, reject_kind, decided_at, decided_by").eq("agent_id", agentId).in("status", DECIDED).order("decided_at", { ascending: false }).limit(120);
     if (since) q = q.gt("decided_at", since);
     const { data, error } = await q;
     if (error) throw new Error(missing(error.message));
-    const rows = (data ?? []) as { action_id: string; status: string; reject_kind: string | null; decided_at: string }[];
+    const rows = ((data ?? []) as { action_id: string; status: string; reject_kind: string | null; decided_at: string; decided_by: string | null }[]).filter(byPerson);
     if (!rows.length) return [];
     const { data: acts, error: e2 } = await db().from("agent_actions").select("id").eq("tool", tool).in("id", rows.map((r) => r.action_id));
     if (e2) throw new Error(e2.message);
@@ -77,15 +84,15 @@ export async function standingOf(agentId: string, tool: string, row?: TrustRow |
 export async function standingsOf(pairs: { agentId: string; tool: string }[], rows: TrustRow[]): Promise<{ agentId: string; tool: string; level: Level; standing: Standing; row: TrustRow | null; error?: string }[]> {
   const rowFor = (a: string, t: string) => rows.find((r) => r.agent_id === a && r.tool === t) ?? null;
   const items = pairs.map((p) => { const row = rowFor(p.agentId, p.tool); return { ...p, row, level: effectiveLevel(row?.level) }; });
-  type Decided = { action_id: string; status: string; reject_kind: string | null; decided_at: string; agent_actions: { tool: string } | { tool: string }[] | null };
+  type Decided = { action_id: string; status: string; reject_kind: string | null; decided_at: string; decided_by: string | null; agent_actions: { tool: string } | { tool: string }[] | null };
   const draftAgents = [...new Set(items.filter((i) => i.level === "draft").map((i) => i.agentId))];
   const byAgent = new Map<string, Decided[] | Error>(await Promise.all(draftAgents.map(async (a) => {
     const sinces = items.filter((i) => i.agentId === a && i.level === "draft").map((i) => i.row?.changed_at ?? null);
     const since = sinces.includes(null) ? null : (sinces as string[]).sort()[0];
-    let q = db().from("approvals").select("action_id, status, reject_kind, decided_at, agent_actions(tool)").eq("agent_id", a).in("status", ["approved", "edited", "rejected"]).order("decided_at", { ascending: false }).limit(120);
+    let q = db().from("approvals").select("action_id, status, reject_kind, decided_at, decided_by, agent_actions(tool)").eq("agent_id", a).in("status", DECIDED).order("decided_at", { ascending: false }).limit(120);
     if (since) q = q.gt("decided_at", since);
     const { data, error } = await q;
-    return [a, error ? new Error(missing(error.message)) : ((data ?? []) as Decided[])] as const;
+    return [a, error ? new Error(missing(error.message)) : ((data ?? []) as Decided[]).filter(byPerson)] as const;
   })));
   const toolOf = (d: Decided) => (Array.isArray(d.agent_actions) ? d.agent_actions[0]?.tool : d.agent_actions?.tool) ?? null;
   return Promise.all(items.map(async (i) => {
