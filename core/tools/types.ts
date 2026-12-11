@@ -130,6 +130,12 @@ export interface ToolDef {
    */
   server?: { type: "web_search_20260209" | "web_fetch_20260209"; maxUses: number; allowedDomains?: string[] };
   /**
+   * Read tools that are a client-side toolset on Claude's side (Look at web pages, docs/browser.md): the runner
+   * offers the toolset and answers each member call itself (core/tools/browser.ts), inside caps in code. A
+   * playbook can't hold one, and what it returns is the web, so it is never trusted.
+   */
+  toolset?: "browser";
+  /**
    * Report tools that save numbers code works out again itself and never use the model's words
    * (Morgan's snapshot). In a playbook run they are delivered as soon as every playbook step has
    * worked, so a model that can't be reached doesn't stop the numbers being saved.
@@ -263,3 +269,6 @@ export function inputSchema(params: readonly Param[]) {
   const required = params.filter((p) => (p.type === "enum" && p.default === undefined && !p.optional) || ((p.type === "pick" || p.type === "text" || p.type === "url" || p.type === "email" || p.type === "number" || p.type === "bool") && !p.optional)).map((p) => p.name);
   return { type: "object" as const, properties, required, additionalProperties: false };
 }
+
+/** A tool Claude's side runs or calls back for (web search, web fetch, the browser toolset): code never calls its `run`, a playbook can't hold it. */
+export const onClaudeSide = (t: { server?: ToolDef["server"]; toolset?: ToolDef["toolset"] } | undefined): boolean => !!t && (!!t.server || !!t.toolset);

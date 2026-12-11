@@ -21,22 +21,25 @@ const read = (p: string) => readFileSync(p, "utf8");
 const keys = new Set<string>(MARK_KEYS);
 
 // ---- every built-in server has a mark
+// (the hosted browser is the one with none: it is part of the Web connection, which keeps its globe)
+const NO_MARK = new Set<string>(["browser"]);
 for (const id of Object.keys(MCP_SERVERS) as McpId[]) {
-  assert.ok(keys.has(SERVER_MARK[id]), `server ${id} has a mark`);
+  if (NO_MARK.has(id)) { assert.equal(SERVER_MARK[id], null, `${id} keeps a line icon`); continue; }
+  assert.ok(keys.has(SERVER_MARK[id] as string), `server ${id} has a mark`);
   assert.ok(markOfServer(id), `markOfServer(${id})`);
 }
 assert.equal(markOfServer("nope"), null);
 
 // ---- every connection with a server shows a mark; the rest keep a line icon
 for (const c of CONNECTIONS) {
-  if (c.mcp) assert.ok(connMark(c), `connection ${c.id} shows a mark`);
+  if (c.mcp && !NO_MARK.has(c.mcp)) assert.ok(connMark(c), `connection ${c.id} shows a mark`);
   else assert.ok(c.icon, `connection ${c.id} with no server keeps its line icon`);
 }
 
 // ---- every tool whose needs name a server resolves
 for (const t of TOOL_LIST) {
   const needs = (t as { needs?: readonly string[] }).needs ?? [];
-  if (needs.some((n) => n in MCP_SERVERS)) assert.ok(markOfNeeds(needs), `tool ${t.id} has a mark`);
+  if (needs.some((n) => n in MCP_SERVERS && !NO_MARK.has(n))) assert.ok(markOfNeeds(needs), `tool ${t.id} has a mark`);
 }
 assert.equal(markOfNeeds([]), null);
 assert.equal(markOfNeeds(undefined), null);

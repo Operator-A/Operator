@@ -150,7 +150,9 @@ only customer emails any action causes are Shopify's own shipping and refund con
   read tool and one write that only moves an expense out of Uncategorized Expense, Square with fixed requests per
   read tool and one write that only makes a draft invoice, GitHub read only on the business's install of OPERATOR's
   GitHub App, each call minting a token narrowed to read and to the repos the owner turned on, keeping no person's
-  token; `docs/engineering.md`).
+  token; `docs/engineering.md`; a Browser that only looks at web pages for one run on the business's own Browserbase
+  key, answering Claude's browser toolset, every request but a plain read to a public host stopped inside it, no
+  password or card field filled; `docs/browser.md`).
   Each of our own servers is the only file that calls its service's API, and only
   `integrations/mcp.ts` reaches it (lint and `check:mcp` enforce both).
 - One tool path: agents read only through `callMcpTool` (read tools), or a turned-on custom tool

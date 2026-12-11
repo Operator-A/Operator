@@ -231,6 +231,33 @@ async function main() {
   assert.equal(r1.summary, "All fine.");
   assert.equal(r1.steps.find((s) => s.kind === "tool")?.ok, false);
 
+  // Look at web pages (docs/browser.md): the toolset is offered on Claude, each member call is answered by the
+  // Browser server with the toolset's name echoed, a refused member fails the rest of its turn, the browser closes
+  const looker = readSpec({ name: "b", directive: "Look at a page.", model: "claude-haiku-5-5", effort: "low", tools: ["browser_look"], limits: { maxSteps: 2, maxCostUsd: 0.5 } }).spec;
+  const bcalls: string[] = [];
+  let bsent: { tools: unknown[]; messages: unknown[] } | null = null;
+  const rb = await runExplore(looker, {
+    agentId: "scratch",
+    browserCall: async (_id, tool, args) => { bcalls.push(`${tool}${args.member ? `:${args.member}` : ""}`); return tool === "browser_act" ? { text: "Now on https://example.com/: Example", tabs: [], blocked: null, ms: 1200 } : tool === "browser_close" ? { closed: true, ms: 90_000 } : { opened: true }; },
+    client: fake((t, body) => {
+      if (t === 0) { assert.deepEqual(body.tools.map((x) => (x as { type?: string; name?: string }).type ?? x.name), ["browser_toolset_20260801", "finish"], "the toolset entry, then finish"); return reply([{ type: "tool_use", id: "n1", name: "navigate", toolset_name: "browser", input: { url: "example.com" } }, { type: "tool_use", id: "n2", name: "javascript_exec", toolset_name: "browser", input: { text: "1" } }, { type: "tool_use", id: "n3", name: "screenshot", toolset_name: "browser", input: {} }] as never); }
+      if (t === 1) { bsent = JSON.parse(JSON.stringify(body)); return reply([{ type: "tool_use", id: "n4", name: "read_page", toolset_name: "browser", input: {} }] as never); }
+      return reply([{ type: "tool_use", id: "f", name: "finish", input: { result: "Looked." } }]);
+    }),
+  });
+  assert.equal(rb.finished, true, "browser actions don't use up the 2-step limit");
+  assert.deepEqual(bcalls, ["browser_open", "browser_act:navigate", "browser_act:read_page", "browser_close"], "opened once, two actions, closed");
+  const res = ((bsent!.messages.at(-1) as { content: { tool_use_id: string; toolset_name?: string; is_error?: boolean; content: { text?: string }[] }[] }).content);
+  assert.ok(res.every((r) => r.toolset_name === "browser"), "each result echoes the toolset's name");
+  assert.ok(!res[0].is_error && res[0].content[0].text!.includes('trusted="no"'), "the page comes back as untrusted data");
+  assert.ok(res[1].is_error && /never allowed/.test(res[1].content[0].text!), "a never-allowed member is refused in code");
+  assert.ok(res[2].is_error && res[2].content[0].text === "Not executed: an earlier action in this turn failed.", "the rest of the turn isn't run");
+  assert.ok(rb.outside, "a run that browsed read outside text");
+  assert.ok((rb.costUsd ?? 0) >= 0.003, "browser time is in the run's cost");
+  assert.ok(rb.steps.some((s) => s.tool === "browser_look" && (s.input as { member?: string })?.member === "close" && s.costUsd === 0.003), "the close step carries the browser's cost");
+  const other = readSpec({ name: "b", directive: "x", model: "openai/gpt-6.1-sol", tools: ["browser_look"] }).spec;
+  void other; // the toolset is only offered where Claude's own tools are (checked statically in check:browser)
+
   // step limit: a model that keeps calling tools is stopped after maxSteps tool calls
   const r2 = await runExplore(spec, { agentId: "scratch", client: fake(() => reply([{ type: "tool_use", id: `c${n}`, name: "mercury_balances", input: {} }])) });
   assert.equal(r2.finished, false);

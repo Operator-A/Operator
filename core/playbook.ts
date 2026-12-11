@@ -11,7 +11,7 @@ import "server-only";
 import { actor } from "@/core/actor";
 import { db } from "@/core/db";
 import { TOOLS } from "@/core/tools/catalog";
-import type { ToolDef } from "@/core/tools/types";
+import { onClaudeSide, type ToolDef } from "@/core/tools/types";
 import type { PlaybookStep, RunMode, Step } from "@/core/runner";
 
 export type PlaybookStatus = "proposed" | "approved" | "rejected" | "replaced";
@@ -40,8 +40,8 @@ export function draftSteps(steps: Step[]): PlaybookStep[] {
  * A tool whose call can become a playbook step: a built-in read or calculate tool. Web search and fetch run on
  * Claude's side, so code can't repeat them, and tools on servers the owner added stay the model's to call.
  */
-export const isPlaybookTool = (t: Pick<ToolDef, "kind" | "server" | "group"> | undefined): boolean =>
-  !!t && (t.kind === "read" || t.kind === "calculate") && !t.server && t.group !== "custom" && t.group !== "desk";
+export const isPlaybookTool = (t: Pick<ToolDef, "kind" | "server" | "toolset" | "group"> | undefined): boolean =>
+  !!t && (t.kind === "read" || t.kind === "calculate") && !onClaudeSide(t) && t.group !== "custom" && t.group !== "desk";
 
 /** How many of a run's tool steps worked and could become playbook steps. A try with none leaves nothing to follow. */
 export const savedCalls = (steps: { kind: string; tool?: string | null; ok: boolean }[]): number =>

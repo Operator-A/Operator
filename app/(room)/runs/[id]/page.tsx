@@ -7,7 +7,8 @@ import { notFound } from "next/navigation";
 import { costUsd, MODELS } from "@/integrations/anthropic";
 import { MODEL_LIST } from "@/integrations/models";
 import { dryRun, react } from "@/dashboard/actions";
-import { getChainRuns, getFloor, getRun, requireSession, getRunImage, getRunNumbers, getRunReactions, leadItemsOfRun } from "@/dashboard/data";
+import { getBrowserSteps, getChainRuns, getFloor, getRun, requireSession, getRunImage, getRunNumbers, getRunReactions, leadItemsOfRun } from "@/dashboard/data";
+import { BrowserSteps } from "@/dashboard/components/browserSteps";
 import { RateRow } from "@/dashboard/components/rateRow";
 import { agentDepartment } from "@/core/org";
 import { ratedOf } from "@/core/learning-rules";
@@ -39,7 +40,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
   const reactable = run.status === "ok" || run.status === "failed";
   // only an approver rates (react refuses anyone else); a viewer sees the rating, not the buttons
   const canRate = atLeast(me.role, "approver");
-  const [items, mf, steps, said, deptName, custom, chain, asked, picture, numbers, hand] = await Promise.all([
+  const [items, mf, steps, said, deptName, custom, chain, asked, picture, numbers, hand, browsed] = await Promise.all([
     has("report_leads") ? leadItemsOfRun(run.id) : null, mapFor(a.id), mapSteps(run.id),
     reactable ? getRunReactions(run.id) : Promise.resolve({} as Awaited<ReturnType<typeof getRunReactions>>), reactable ? agentDepartment(a.id).then((x) => x?.dept.name ?? null, () => null) : null,
     customMenuFor(), run.trigger === "chain" ? getChainRuns(run.id, f.tz) : null, run.trigger === "chat" ? askedIn(run.id).catch(() => null) : null,
@@ -48,6 +49,8 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
     getRunNumbers(run.id).catch(() => []),
     // hand-offs (docs/handoffs.md, slice 2): who asked this run, and who it handed work to
     handoffsOfRun(run.id).catch(() => ({ askedBy: null, handedTo: [] })),
+    // the browser (docs/browser.md): what it did, step by step, with screenshots; null when it wasn't used
+    getBrowserSteps(run.id).catch(() => null),
   ]);
   const runPr = readRunPr(run.claude_pr);
   const fromSession = run.summary?.startsWith("[Claude, written by the session]") ?? false;
@@ -145,6 +148,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
           ))}
         </div>
       )}
+      {browsed && <BrowserSteps v={browsed} links={browsed.links} agent={a.name} />}
       {chain && <RunView name={chain.name} timeline={chain.timeline} images={chain.images} current={run.id} tz={f.tz} hue={(id) => f.byId[id]?.hue ?? null} />}
 
       {others.length > 0 && (

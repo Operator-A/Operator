@@ -48,6 +48,7 @@ import { looksLikeHubSpotKey } from "@/core/hubspot-rules";
 import { looksLikeWooKey } from "@/core/woo-rules";
 import { looksLikeMailchimpKey } from "@/core/mailchimp-rules";
 import { checkStripeDraftsKey, checkStripeReadKey, stripeServer } from "./stripe-server";
+import { browserServer, checkBrowserbaseKey } from "./browser-server";
 import { quickbooksCompany, quickbooksServer } from "./quickbooks-server";
 import { QBO_BASE, QBO_SANDBOX_BASE, realmOk } from "@/core/quickbooks-rules";
 import { squareServer, squareWho } from "./square-server";
@@ -989,6 +990,8 @@ const LOCAL: Partial<Record<McpId, { server: (key: string) => Handler; looksRigh
   // a secret key (sk_) passes looksRight so the check can say why it is refused
   stripe: { server: (k) => stripeServer("stripe", k), looksRight: (k) => looksLikeStripeKey(k) || /^sk_(live|test)_/.test(k), who: checkStripeReadKey },
   stripe_drafts: { server: (k) => stripeServer("stripe_drafts", k), looksRight: (k) => looksLikeStripeKey(k) || /^sk_(live|test)_/.test(k), who: checkStripeDraftsKey },
+  // the hosted browser agents look at pages with (docs/browser.md); it only reads
+  browser: { server: browserServer, looksRight: (k) => /^bb_(live|test)_[A-Za-z0-9_-]{8,}$/.test(k), who: checkBrowserbaseKey },
 };
 
 /** Whether a server we run is connected and not paused. False when the tables are missing. */
@@ -1257,7 +1260,7 @@ async function localCall(id: McpId, tool: string, args: Record<string, unknown>,
   if ("error" in out) {
     const msg = scrubSecrets(out.error, [s.key]);
     // 401 is a key the service no longer accepts; Notion's 403 and 404 are a page not shared with the integration
-    if (/^(Notion|Shopify|Mercury|Klaviyo|Stripe|Mailchimp|WooCommerce|HubSpot) 401\b/.test(msg)) { await pause(id, `${name} refused the key (401)`, "refused", [s.key]); throw new Error(`${name} refused the key. Paste a new one on Connections.`); }
+    if (/^(Notion|Shopify|Mercury|Klaviyo|Stripe|Mailchimp|WooCommerce|HubSpot|Browserbase) 401\b/.test(msg)) { await pause(id, `${name} refused the key (401)`, "refused", [s.key]); throw new Error(`${name} refused the key. Paste a new one on Connections.`); }
     throw new Error(`${name} ${tool}: ${msg}`);
   }
   return out.data;

@@ -8,7 +8,7 @@
 import { MAX_NUMBER, MAX_SEEN, FIELD, labelOfField, numberKey, readSeen, unitOfField, type NumberSource, type SeenNumber, type SeenTool } from "./goal-number-rules";
 import { MCP_SERVERS, type McpId } from "./mcp-rules";
 import { partsOfHostedId } from "./hosted-tool-rules";
-import type { Param, ToolDef } from "./tools/types";
+import { onClaudeSide, type Param, type ToolDef } from "./tools/types";
 
 /** The policies key the found numbers are kept under. */
 export const BUILTIN_KEY = "builtin_numbers";
@@ -36,7 +36,7 @@ const callableAlone = (params: readonly Param[]) => params.every((p) => p.type =
  * connection, free, called with defaults only, and not one that depends on the agent's seat, pages or other agents.
  */
 export function sampleable(t: ToolDef): boolean {
-  return (t.kind === "read" || t.kind === "calculate") && !!t.run && !t.server && !t.paramsFor && !t.seat && !t.codeOnly && t.costUsd === 0 && !!serverOfTool(t) && callableAlone(t.params);
+  return (t.kind === "read" || t.kind === "calculate") && !!t.run && !onClaudeSide(t) && !t.paramsFor && !t.seat && !t.codeOnly && t.costUsd === 0 && !!serverOfTool(t) && callableAlone(t.params);
 }
 
 /** The default input a sampled tool is called with: each int's default and each enum's default, nothing else. */
