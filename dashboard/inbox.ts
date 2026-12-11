@@ -2,7 +2,7 @@
 // trust offer, action going out on Allow, approved change not applied yet and FYI, as InboxCards
 // (dashboard/inbox-rules.ts), with the rows behind them so each detail can draw its own card. Read in one parallel
 // round; nothing here decides anything.
-import { readOpsOnce } from "@/core/ops";
+import { readOpsLight } from "@/core/ops";
 import { getApprovals, getChainOks, type ApprovalItem, type ApprovalsView, type Floor } from "./data";
 import { waitingAsks, type AskView } from "@/core/handoffs";
 import { listProposals, type Proposal } from "@/core/proposals";
@@ -61,7 +61,6 @@ export interface InboxData {
   /** A hire or department proposal's month, by proposal id. */
   propCost: Record<string, string>;
   /** The Ops check's counts, for Today's line; null when it can't be read. */
-  ops: { fix: number; look: number } | null;
   /** Proposals already decided, for History. */
   decidedProps: Proposal[];
   /** Each FYI that can be marked done, by card id: its key (dashboard/inbox-rules.ts doneKey). */
@@ -103,8 +102,9 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
       .then((x) => (x.data ?? []).map((d) => ({ date: String(d.date), merchant: String(d.merchant), amount_usd: Number(d.amount_usd) })), () => []) : Promise.resolve([]),
     // projects (slice 2): plans waiting for Go and tasks waiting in Check; none until those migrations are applied
     projectInbox().catch(() => [] as ProjectInboxItem[]),
-    // the Ops check (docs/ops.md, slice 2): one FYI per Fix-now row, read once per request with Activity and Today
-    readOpsOnce().catch(() => null),
+    // the Ops check (docs/ops.md, slice 2): one FYI per Fix-now row, from the light read (no spend or goals); Today's
+    // strip shows its own Ops check line instead, in its own frame
+    full ? readOpsLight().catch(() => null) : null,
   ]);
   const pendingAll = view ? [...view.pending, ...view.withLead] : [];
   const deptName = (id: string | null | undefined) => (id ? org?.departments.find((d) => d.id === id)?.name ?? null : null);
@@ -173,7 +173,7 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
   for (const x of ops?.findings ?? []) {
     if (x.level !== "fix") continue;
     const link = x.fix.kind === "link" ? x.fix : null;
-    cards.push(card({ id: `fy_ops_${x.key.replace(/[^A-Za-z0-9_.~:-]/g, "_").slice(0, 80)}`, kind: "fyi", source: "fyi", ref: x.key, agentId: null, who: "Ops check", deptId: null, dept: "Ops check", about: "ops", title: x.title, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: link ? link.href : "/activity#ops", linkLabel: link ? link.label : "Open the Ops check", line: x.why }));
+    cards.push(card({ id: `fy_ops_${x.key.replace(/[^A-Za-z0-9_.~:-]/g, "_").slice(0, 80)}`, kind: "fyi", source: "fyi", ref: x.key, agentId: null, who: "Ops check", deptId: null, dept: "Ops check", about: "ops", title: x.title, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: link ? link.href : "/activity#ops", linkLabel: link ? link.label : "Open the Ops check", line: x.why, sig: x.sig }));
   }
   // handbook edits waiting for the owner's Keep (handbook slice 4): one FYI, as the Today row was
   const hb = [...(hbRows ? waitingRows(draftsOf(hbRows)).map((w) => w.what.split(":")[0]) : []), ...Object.keys(deptDrafts).map((id) => deptName(id) ?? id)];
@@ -200,6 +200,5 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
     propCost: Object.fromEntries(pendingProps.flatMap((p) => { const c = costOf(p, bill); return c ? [[p.id, c]] : []; })),
     depts: (org?.departments ?? []).map((d) => ({ id: d.id, name: d.name })),
     decidedProps: (props ?? []).filter((p) => p.state !== "pending").slice(0, 20),
-    ops: ops ? { fix: ops.findings.filter((x) => x.level === "fix").length, look: ops.findings.filter((x) => x.level === "look").length } : null,
   };
 }

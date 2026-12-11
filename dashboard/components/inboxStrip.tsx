@@ -8,7 +8,9 @@ import { ActionButton } from "@/dashboard/components/client";
 import { approve } from "@/dashboard/actions";
 import { goPlan } from "@/dashboard/handoffActions";
 
-export function InboxStrip({ rows, now, approver, ops }: { rows: InboxRow[]; now: number; approver: boolean; ops?: { fix: number; look: number } | null }) {
+import type { ReactNode } from "react";
+
+export function InboxStrip({ rows, now, approver, ops }: { rows: InboxRow[]; now: number; approver: boolean; ops?: ReactNode }) {
   const s = strip(rows);
   return (
     <section className="ov-card ibs" aria-label="Inbox">
@@ -32,14 +34,18 @@ export function InboxStrip({ rows, now, approver, ops }: { rows: InboxRow[]; now
           })}
         </div>
       ) : <span className="ibs-none">All clear. New cards land in the Inbox.</span>}
-      {ops && (
-        // the Ops check in one line, always last (docs/ops.md, slice 2): opens it on Activity
-        <Link href="/activity#ops" className={`ibs-ops${ops.fix ? " fix" : ""}`}>
-          <i aria-hidden="true" /><b>{ops.fix ? `Ops check: ${ops.fix} to fix` : "Ops check: all clear"}</b>
-          {ops.look > 0 && <span>{ops.look} to look at ›</span>}
-        </Link>
-      )}
+      {ops}
     </section>
+  );
+}
+
+/** The Ops check in one line, always last in the strip (docs/ops.md, slice 2): opens it on Activity. */
+export function OpsLine({ fix, look }: { fix: number; look: number }) {
+  return (
+    <Link href="/activity#ops" className={`ibs-ops${fix ? " fix" : ""}`}>
+      <i aria-hidden="true" /><b>{fix ? `Ops check: ${fix} to fix` : "Ops check: all clear"}</b>
+      {look > 0 && <span>{look} to look at ›</span>}
+    </Link>
   );
 }
 

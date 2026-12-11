@@ -8,7 +8,8 @@ import { goalsByDept, type GoalView } from "@/dashboard/goals";
 import { GOALS_MISSING } from "@/core/goals";
 import { INBOX_HREF, arrange, redOfFloor } from "@/dashboard/inbox-rules";
 import { loadInbox } from "@/dashboard/inbox";
-import { InboxStrip, InboxStripSkel } from "@/dashboard/components/inboxStrip";
+import { InboxStrip, InboxStripSkel, OpsLine } from "@/dashboard/components/inboxStrip";
+import { readOpsOnce } from "@/core/ops";
 import { TodayProjectsRow, TodayProjectsSkel } from "@/dashboard/components/projects";
 import { todayProjects } from "@/dashboard/projects";
 import { kindLabel } from "@/dashboard/components/inbox";
@@ -228,7 +229,15 @@ async function OverviewPane({ f, chiefId, owner, approver, week, bizName }: P) {
 async function TodayInbox({ f, approver }: { f: Floor; approver: boolean }) {
   const d = await loadInbox(f, false).catch(() => null);
   if (!d) return <InboxStripSkel />;
-  return <InboxStrip rows={arrange(d.cards, null, kindLabel)} now={f.now} approver={approver} ops={d.ops} />;
+  // the Ops check line streams in its own frame, so the full check never holds up the cards
+  return <InboxStrip rows={arrange(d.cards, null, kindLabel)} now={f.now} approver={approver} ops={<Suspense fallback={null}><TodayOps /></Suspense>} />;
+}
+
+/** Today's Ops check line (docs/ops.md, slice 2): Fix-now and Worth-a-look counts from the full check. */
+async function TodayOps() {
+  const ops = await readOpsOnce().catch(() => null);
+  if (!ops) return null;
+  return <OpsLine fix={ops.findings.filter((x) => x.level === "fix").length} look={ops.findings.filter((x) => x.level === "look").length} />;
 }
 
 /** Each goal measured once per request, shared by the Goals tile and the department cards. */

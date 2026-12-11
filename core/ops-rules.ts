@@ -45,6 +45,8 @@ export interface OpsSpend {
   monthCents: number; lastMonthCents: number;
   /** "December", "November". */
   monthWord: string; lastMonthWord: string;
+  /** The first day of last month, "2026-11-01", in the business's time zone. */
+  lastMonthStart: string;
   dayOfMonth: number; daysInMonth: number;
   /** This month, by agent. */
   byAgent: Record<string, number>;
@@ -83,6 +85,8 @@ export interface OpsFacts {
   /** Not now taps of the last HIDE_DAYS (inbox_done keys starting `ops:`). */
   hidden: string[];
   unread: string[];
+  /** When the run list was cut short by its row cap: the oldest run read. Checks that need older runs wait. */
+  runsFrom?: number;
   /** Null when the usage ledger can't be read. */
   spend?: OpsSpend | null;
   /** Departments with a monthly budget, and what their agents spent this month. */
@@ -347,7 +351,9 @@ function driftFindings(f: OpsFacts, byId: Map<string, OpsAgent>, day: (iso: stri
 
   // spending faster than last month
   const sp = f.spend;
-  if (sp && sp.dayOfMonth > 0 && sp.lastMonthCents > 0) {
+  // (not before the 3rd, when one day's spend is the whole month, nor when last month wasn't lived in full)
+  const fullLast = !!sp && f.agents.some((a) => !!a.createdAt && dayKey(f.tz, Date.parse(a.createdAt)) <= sp.lastMonthStart);
+  if (sp && sp.dayOfMonth >= 3 && sp.lastMonthCents > 0 && fullLast) {
     const pace = (sp.monthCents / sp.dayOfMonth) * sp.daysInMonth / 100, last = sp.lastMonthCents / 100;
     if (pace >= last * OPS_RULES.PACE_RATIO && pace - last >= OPS_RULES.PACE_MIN_USD) {
       const top = Object.entries(sp.byAgent).sort((a, b) => b[1] - a[1])[0];
@@ -365,7 +371,7 @@ function driftFindings(f: OpsFacts, byId: Map<string, OpsAgent>, day: (iso: stri
   for (const a of f.agents.filter((x) => x.enabled)) {
     const paid = f.runs.filter((r) => r.agentId === a.id && r.trigger !== "preview" && (r.status === "ok" || r.status === "failed") && (r.costUsd ?? 0) > 0 && Date.parse(r.startedAt) >= monthAgo);
     const now = paid.filter((r) => Date.parse(r.startedAt) >= weekAgo), before = paid.filter((r) => Date.parse(r.startedAt) < weekAgo);
-    if (now.length < 2 || before.length < 3) continue;
+    if (now.length < 2 || before.length < 3 || (f.runsFrom && f.runsFrom > monthAgo)) continue;
     const avg = (rs: OpsRun[]) => rs.reduce((t, r) => t + Math.round((r.costUsd ?? 0) * 1e4), 0) / rs.length / 1e4;
     const a1 = avg(now), a0 = avg(before);
     if (a1 < OPS_RULES.RUN_COST_MIN_USD || a1 < a0 * OPS_RULES.RUN_COST_RATIO) continue;
@@ -395,7 +401,8 @@ function driftFindings(f: OpsFacts, byId: Map<string, OpsAgent>, day: (iso: stri
 
   // stopped by its daily budget on several days this week
   for (const a of f.agents.filter((x) => x.enabled)) {
-    const days = new Set(f.runs.filter((r) => r.agentId === a.id && r.status === "skipped" && /^Daily budget of /.test(r.summary ?? "") && Date.parse(r.startedAt) >= weekAgo).map((r) => dayKey(f.tz, Date.parse(r.startedAt))));
+    const days = new Set(f.runs.filter((r) => r.agentId === a.id && r.status === "skipped" && /^Daily budget of /.test(r.summary ?? "") && Date.parse(r.startedAt) >= weekAgo).map((r) => r.startedAt.slice(0, 10)));
+    // a daily budget resets at midnight UTC (core/runs.ts), so its days are UTC days
     if (days.size < OPS_RULES.BUDGET_STOP_DAYS) continue;
     out.push({
       key: `budget_stops:${keyPart(a.id)}`, level: "look", title: `${a.name} hit its daily budget on ${days.size} of the last 7 days`,
@@ -409,7 +416,7 @@ function driftFindings(f: OpsFacts, byId: Map<string, OpsAgent>, day: (iso: stri
   const ran = new Set(f.runs.filter((r) => r.trigger !== "preview" && r.status !== "skipped" && Date.parse(r.startedAt) >= idleSince).map((r) => r.agentId));
   const idle = f.agents.filter((a) => a.enabled && !a.started && !ran.has(a.id) && (!a.createdAt || Date.parse(a.createdAt) < idleSince));
   // without the saved chains nothing can be said about what starts an agent
-  if (idle.length && !f.unread.includes("chains")) {
+  if (idle.length && !f.unread.includes("chains") && !(f.runsFrom && f.runsFrom > idleSince)) {
     const lastRun = (id: string) => f.runs.find((r) => r.agentId === id && r.trigger !== "preview" && r.status !== "skipped");
     const names = idle.map((a) => a.name);
     out.push({
@@ -445,7 +452,7 @@ function driftFindings(f: OpsFacts, byId: Map<string, OpsAgent>, day: (iso: stri
       if (g.lastDay && g.lastDay > cutoff) continue;
       out.push({
         key: `goal:${keyPart(g.id).slice(0, 36)}`, level: "look", title: `${cut(g.title, 60)} stopped updating`,
-        why: g.lastDay ? `No reading since ${day(`${g.lastDay}T12:00:00Z`)}, so its chart and the morning brief show old numbers.` : "It has no reading yet, so its chart is empty.",
+        why: g.lastDay ? `No reading since ${day(`${g.lastDay}T12:00:00Z`)}, so its chart and the morning brief show old numbers.` : `No reading in 30 days or more, so its chart shows old numbers.`,
         fix: { kind: "link", label: "Open the goal", href: `/dept/${encodeURIComponent(g.deptId)}?tab=goals` }, sig: g.lastDay ?? "none",
       });
     }
@@ -471,6 +478,6 @@ export function spendOf(rows: readonly { agentId: string; cents: number; at: str
   }
   return {
     days: days.map((k) => ({ day: k, cents: perDay.get(k) ?? 0 })), monthCents, lastMonthCents,
-    monthWord: MONTHS[m - 1], lastMonthWord: MONTHS[(m + 10) % 12], dayOfMonth: d, daysInMonth: new Date(Date.UTC(y, m, 0)).getUTCDate(), byAgent,
+    lastMonthStart: `${lastMonth}-01`, monthWord: MONTHS[m - 1], lastMonthWord: MONTHS[(m + 10) % 12], dayOfMonth: d, daysInMonth: new Date(Date.UTC(y, m, 0)).getUTCDate(), byAgent,
   };
 }

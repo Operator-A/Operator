@@ -13,7 +13,7 @@ const now = Date.parse("2026-12-11T12:00:00Z");
 const ago = (h: number) => new Date(now - h * 3.6e6).toISOString();
 const clear: OpsFacts = {
   now, tz: "UTC",
-  agents: [{ id: "kit", name: "Kit", enabled: true, dailyBudgetUsd: 1, started: true }, { id: "nova", name: "Nova", enabled: true, dailyBudgetUsd: 1, started: true }, { id: "ava", name: "Ava", enabled: true, dailyBudgetUsd: 2, started: true }],
+  agents: [{ id: "kit", name: "Kit", enabled: true, dailyBudgetUsd: 1, started: true, createdAt: "2026-09-01T00:00:00Z" }, { id: "nova", name: "Nova", enabled: true, dailyBudgetUsd: 1, started: true, createdAt: "2026-09-01T00:00:00Z" }, { id: "ava", name: "Ava", enabled: true, dailyBudgetUsd: 2, started: true, createdAt: "2026-09-01T00:00:00Z" }],
   runs: [{ agentId: "kit", status: "ok", error: null, startedAt: ago(2), trigger: "schedule" }],
   failedJobs: [], overdueJobs: { count: 0, oldestDue: null }, paused: [], connections: 4, refused: { count: 0, latest: null },
   orgOn: true, orgSince: ago(100), scheduledChains: 2,
@@ -159,10 +159,14 @@ assert.equal(pace.fix.kind === "link" && pace.fix.href, "/activity?q=kit");
 assert.ok(!keys({ ...clear, spend: { ...spUtc, monthCents: 200, lastMonthCents: 100 } }).includes("pace"));
 assert.ok(!keys({ ...clear, spend: { ...spUtc, lastMonthCents: 0 } }).includes("pace"));
 assert.ok(opsFine({ ...clear, spend: { ...spUtc, lastMonthCents: 1300 } }, []).some((x) => x.k === "Spend"));
+assert.equal(spUtc.lastMonthStart, "2026-11-01");
+assert.ok(!keys({ ...clear, spend: { ...spUtc, dayOfMonth: 2 } }).includes("pace"), "not before the 3rd: one day is the whole month");
+assert.ok(!keys({ ...clear, agents: clear.agents.map((a) => ({ ...a, createdAt: "2026-11-20T00:00:00Z" })), spend: spUtc }).includes("pace"), "a business that started mid-month has no full month to compare");
 const cost = (h: number, usd: number) => ({ agentId: "kit", status: "ok" as const, error: null, startedAt: ago(h), trigger: "schedule", costUsd: usd });
 const dear = opsFindings({ ...clear, runs: [cost(5, 0.3), cost(30, 0.3), cost(24 * 10, 0.05), cost(24 * 12, 0.05), cost(24 * 15, 0.05)] }).find((x) => x.key === "run_cost:kit");
 assert.ok(dear && dear.title === "Kit’s runs cost 6 times more" && /\$0\.30 a run this week, up from \$0\.05/.test(dear.why));
 assert.ok(!keys({ ...clear, runs: [cost(5, 0.3), cost(24 * 10, 0.05), cost(24 * 12, 0.05), cost(24 * 15, 0.05)] }).includes("run_cost:kit"), "one dear run is not a trend");
+assert.ok(!keys({ ...clear, runsFrom: now - 10 * 864e5, runs: [cost(5, 0.3), cost(30, 0.3), cost(24 * 10, 0.05), cost(24 * 12, 0.05), cost(24 * 15, 0.05)] }).includes("run_cost:kit"), "no baseline from a cut list");
 assert.ok(!keys({ ...clear, runs: [cost(5, 0.04), cost(30, 0.04), cost(24 * 10, 0.01), cost(24 * 12, 0.01), cost(24 * 15, 0.01)] }).includes("run_cost:kit"), "pennies are not worth a look");
 
 // ---- department budgets: a look at 80% with a week left, a fix once used up
@@ -179,6 +183,9 @@ const stop = (h: number) => ({ agentId: "kit", status: "skipped" as const, error
 const stops = opsFindings({ ...clear, runs: [stop(2), stop(3), stop(26), stop(50)] }).find((x) => x.key === "budget_stops:kit");
 assert.ok(stops && stops.title === "Kit hit its daily budget on 3 of the last 7 days" && stops.fix.kind === "link" && stops.fix.href === "/agents/kit?change=runs");
 assert.ok(!keys({ ...clear, runs: [stop(2), stop(3), stop(26)] }).includes("budget_stops:kit"), "two days is not often");
+// a daily budget resets at midnight UTC: in Los Angeles, 5 PM and 9 AM the next morning are one budget day
+const la = (iso: string) => ({ ...stop(0), startedAt: iso });
+assert.ok(!keys({ ...clear, tz: "America/Los_Angeles", runs: [la("2026-12-10T01:00:00Z"), la("2026-12-10T17:00:00Z"), la("2026-12-09T01:00:00Z")] }).includes("budget_stops:kit"));
 assert.ok(!opsFine({ ...clear, runs: [stop(2), stop(26), stop(50)] }, opsFindings({ ...clear, runs: [stop(2), stop(26), stop(50)] })).some((x) => x.k === "Daily budgets"));
 
 // ---- on duty with nothing to do: one row for all of them, one confirm, every id
@@ -190,6 +197,8 @@ if (idle?.fix.kind === "duty") {
   assert.deepEqual(idle.fix.confirm.rows, [{ k: "Nova", v: "Last ran Nov 21" }, { k: "Ava", v: "No run in 14 days" }]);
 } else assert.fail("idle is fixed by taking them off duty");
 assert.ok(!keys({ ...idleF, unread: ["chains"] }).includes("idle"), "without the chains nothing is said about what starts an agent");
+assert.ok(!keys({ ...idleF, runsFrom: now - 5 * 864e5 }).includes("idle"), "a run list cut at 5 days can't say who hasn't run in 14");
+assert.ok(keys({ ...idleF, runsFrom: now - 20 * 864e5 }).includes("idle"));
 assert.ok(!keys({ ...idleF, agents: idleF.agents.map((a) => ({ ...a, createdAt: ago(24) })) }).includes("idle"), "a new agent isn't idle yet");
 assert.ok(!keys({ ...idleF, runs: [...idleF.runs, { agentId: "nova", status: "ok", error: null, startedAt: ago(24), trigger: "manual" }, { agentId: "ava", status: "ok", error: null, startedAt: ago(24), trigger: "manual" }] }).includes("idle"), "a manual run in 14 days counts as work");
 
@@ -204,6 +213,7 @@ const goalF = { ...clear, goals: [{ id: "g1", title: "Email signups", deptId: "m
 const goal = opsFindings(goalF).find((x) => x.key === "goal:g1");
 assert.ok(goal && goal.title === "Email signups stopped updating" && /since Dec 6/.test(goal.why) && goal.fix.kind === "link" && goal.fix.href === "/dept/marketing?tab=goals");
 assert.deepEqual(keys(goalF).filter((k) => k.startsWith("goal:")), ["goal:g1"], "a fresh reading or a new goal is fine");
+assert.match(opsFindings({ ...clear, goals: [{ ...goalF.goals[0], lastDay: null }] })[0].why, /No reading in 30 days or more/, "an old goal with no recent reading isn't called new");
 // every slice 2 key fits the alert table's key shape (fix rows are saved there)
 for (const k of ["stuck:kit", "dept_budget:marketing", "budget_stops:kit", "run_cost:kit", "silent:morning", "goal:g1", "pace", "idle"]) assert.match(k, /^[a-z][a-z0-9_]{1,30}(:[a-z0-9_]{1,40})?$/);
 
@@ -239,14 +249,19 @@ assert.equal((reports.match(/noPayer: out\.some/g) ?? []).length, 2);
 assert.equal((read("dashboard/actions.ts").match(/ok: res\.ok && !res\.noPayer/g) ?? []).length, 2, "Write it now still says a report with no payer wasn't written");
 // slice 2 wiring: one shared read per request, the Spend card, the Today line, the Inbox's Fix-now notes, the old FYIs gone
 const inboxSrc = read("dashboard/inbox.ts"), needsSrc = read("dashboard/needs.ts"), card = read("dashboard/components/spendCard.tsx");
-assert.ok(/export const readOpsOnce = cache\(/.test(src) && /readOpsOnce\(\)/.test(inboxSrc), "Activity, the Inbox and Today share one read");
+assert.ok(/export const readOpsOnce = cache\(/.test(src) && /readOpsOnce\(\)/.test(read("app/(room)/page.tsx")), "Activity and Today's line read once per request");
 assert.ok(/<SpendCard /.test(page) && /<ColumnChart /.test(card) && /spendColumns\(/.test(card), "the Spend card draws with the chart library");
-assert.ok(/about: "ops"/.test(inboxSrc) && /level === "fix"/.test(inboxSrc), "each Fix-now row is an Inbox FYI");
-assert.ok(/ops=\{d\.ops\}/.test(read("app/(room)/page.tsx")) && /Ops check: /.test(read("dashboard/components/inboxStrip.tsx")), "Today carries the Ops check line");
+assert.ok(/about: "ops"/.test(inboxSrc) && /level !== "fix"\) continue/.test(inboxSrc), "each Fix-now row is an Inbox FYI");
+assert.ok(/<OpsLine /.test(read("app/(room)/page.tsx")) && /Ops check: /.test(read("dashboard/components/inboxStrip.tsx")), "Today carries the Ops check line");
 assert.ok(!/run_failed|run_stuck|"budget"/.test(needsSrc) && !/run_failed|run_stuck/.test(read("dashboard/inbox-rules.ts")), "the old run and budget FYIs are gone");
 assert.ok(!existsSync("dashboard/seen.ts") && !/MarkSeen/.test(read("dashboard/components/client.tsx")), "the seen cookie only cleared those FYIs, so it went with them");
-assert.ok(/asRole\("approver"\)/.test(hideAct.slice(hideAct.indexOf("offDutyMany"))) && /agentIds && f\.fix\.agentIds\.length > 1|agentIds\.length > 1/.test(panel), "taking many off duty is an approver's, like one");
+assert.ok(/asRole\("approver"\)/.test(hideAct.slice(hideAct.indexOf("offDutyMany"))) && /agentIds\.length > 1/.test(panel), "taking many off duty is an approver's, like one");
 assert.ok(/usage_ledger/.test(src) && /chain_fires/.test(src) && /goal_readings/.test(src));
+assert.ok(/\.eq\("kind", "run"\)/.test(src) && /async function paged\(/.test(src) && !/\.limit\(50000\)|\.limit\(2000\)/.test(src), "the ledger and runs are paged past the API's row cap, run rows only");
+assert.ok(/readOps\(now, \{ light: true \}\)/.test(src.slice(src.indexOf("sendOpsAlerts"))) && /readOpsLight\(\)/.test(inboxSrc), "alerts and Inbox cards use the light read (no spend, so a used-up department isn't emailed twice: core/runs.ts already does)");
+assert.ok(/loadCrew\(\)\.then\(loadFlow\)/.test(src) && /flowSince/.test(src), "chains as the scheduler reads them; a chain saved after its due time isn't silent");
+assert.ok(/<Suspense fallback=\{null\}><TodayOps \/><\/Suspense>/.test(read("app/(room)/page.tsx")), "Today's Ops line streams on its own");
+assert.ok(/\.in\("id", known\)/.test(hideAct) && /getRoster\(\)/.test(hideAct), "many off duty at once is one update, only for agents in the crew");
 assert.ok(existsSync("docs/ops.md"));
 const sql = migration("20261209090000_status_alerts.sql"); // check:baseline checks every policy in the public repo
 if (sql) assert.match(sql, /create policy org_rows on status_alerts/);

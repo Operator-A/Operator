@@ -7,8 +7,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/core/db";
 import { audit } from "@/core/audit";
 import { isHideKey } from "@/core/ops-rules";
-import { asRole } from "./data";
-import { setEnabled } from "./actions";
+import { asRole, getRoster } from "./data";
 
 interface Result { ok: boolean; text: string }
 
@@ -27,11 +26,15 @@ export async function hideOpsRow(key: string, title: string): Promise<Result> {
  * and audits each. A stop, so an approver may. Returns what happened, in words.
  */
 export async function offDutyMany(ids: string[]): Promise<Result> {
-  const { no } = await asRole("approver"); if (no) return no;
+  // taking agents off duty is a stop, so approvers may (as setEnabled on one); one update, one audit line each
+  const { me, no } = await asRole("approver"); if (no) return no;
   if (!Array.isArray(ids) || !ids.length || ids.length > 50 || ids.some((x) => typeof x !== "string" || x.length > 80)) return { ok: false, text: "Unknown agents." };
-  let done = 0; const failed: string[] = [];
-  for (const id of [...new Set(ids)]) { const r = await setEnabled(id, false); if (r.ok) done++; else failed.push(r.text); }
-  if (!done) return { ok: false, text: failed[0] ?? "Nothing changed." };
-  revalidatePath("/activity");
-  return { ok: !failed.length, text: `${done} agent${done === 1 ? " is" : "s are"} off duty.${failed.length ? ` ${failed.length} couldn’t be: ${failed[0]}` : ""}` };
+  const crew = (await getRoster()).byId;
+  const known = [...new Set(ids)].filter((id) => crew[id]);
+  if (!known.length) return { ok: false, text: "Unknown agents." };
+  const { error } = await db().from("agents").update({ enabled: false }).in("id", known);
+  if (error) return { ok: false, text: error.message };
+  await Promise.all(known.map((id) => audit(me, "take_off_duty", id)));
+  revalidatePath("/", "layout");
+  return { ok: true, text: `${known.length === 1 ? `${crew[known[0]].name} is` : `${known.length} agents are`} off duty. Every run is skipped at $0.` };
 }
