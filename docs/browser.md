@@ -96,7 +96,38 @@ agent looks signed out at any public site.
 Use a separate, low-privilege account where a site allows it: Browserbase holds the saved session, and a picked agent
 can read anything that account can see.
 
-## Later slices
+## Fill and send a form (slice 3)
 
-Slice 3: fill and send a form as a gateway action that always asks first, on a site the owner marks Can send forms,
-which needs its own yes.
+Gateway action `browser.submit` (decided 2026-12-11), the only thing the Browser sends. The pieces:
+
+1. **The owner allows it twice.** On **Connections › Web › Sites**, open a site and tick **Can send forms**
+   (`siteCanSend`, owner only, on Audit; `browser_sites.can_send`). On the **Tools** tab, give an agent **Fill and send a
+   form** (`browser_submit`), which starts at Ask me. OPERATOR never suggests Allow for it (`suggestsAllow: false`); the
+   owner may still set it, and the floor holds at every level. It never comes from a proposal or `need_tool`.
+2. **The agent fills, code reads.** The agent fills the form with Look (typing stays in the page; pressing the button is
+   still stopped), then calls `browser_submit` with the send button's ref. The runner has the Browser server read the form
+   off the page (`browser_record`, `core/tools/browser.ts` `record`): each field by its label, its kind, its autocomplete
+   hint and the value now in it, the button's words, and a screenshot kept on the run. Checkboxes and radios count even
+   when a styled label hides them. The site is the listed site the page is on (`formSite`), never one a page names.
+3. **The floor, in code** (`core/browser-form-rules.ts`, checked when staged, when proposed and right before sending):
+   the site is listed with Can send forms on; the page and the form's own address are on that site; no password, code,
+   card, bank or payment field (by kind, autocomplete or label); no terms, consent or agree box; no value that passes the
+   Luhn check as a card number; a button that doesn't pay, buy, agree, sign in, remove or cancel; at most 30 fields and 500
+   characters a value; and at most `max_browser_forms_per_day` sent a day, all agents together (Settings › Limits, start
+   and ceiling 10). Over the cap, the action is refused and the agent's level goes back to Ask me (`onBreach`).
+4. **The card** (Inbox and Approvals, `Form` in `dashboard/components/approvalBits.tsx`): the screenshot of the filled
+   form, the site, the button it will press, every field and value, whether it was signed in, the code checks with today's
+   count, and **Approve and send**. Labels and the button are shown as the page's own words.
+5. **The send** (`applyBrowserForms` in `core/gateway/index.ts`, inside `withRun`): the grant, the floor, the site's Can
+   send forms and the day's count are read again; then `callWriteTool("browser", "browser_submit")`. A fresh browser that
+   may go only to the form's site (with the site's sign-in only if it was filled signed in and the agent is still picked)
+   opens the page, finds the form by its button, and refuses (`changed`, nothing sent) if any field was added, removed,
+   renamed or retyped, the button's words changed, or the form now sends elsewhere. It fills the approved values, lifts
+   the guard for exactly one request to that site, presses the button once, and keeps a screenshot of what came back and
+   the page's answer (`result_json`). If the button sent nothing, the action fails and nothing left.
+
+The approval card's sent and rejected states say what happened. A form that went out can't be undone from OPERATOR.
+
+## Later
+
+Other models (GPT, Gemini) get the browser as plain OPERATOR tools on the same server (card 769, Backlog).

@@ -1,12 +1,12 @@
 "use server";
 // Sites and sign-ins (docs/browser.md, agents browse the web slice 2): the owner's actions on Connections › Web ›
 // Sites. Each checks the role first (owner only) and is logged on Audit. Signing in happens in a live browser the
-// owner drives themselves; OPERATOR never sees the password. No action here lets an agent send anything: a signed-in
-// site is still read only under Look.
+// owner drives themselves; OPERATOR never sees the password. No action here sends anything: a signed-in site is still
+// read only under Look. Can send forms (slice 3) only lets a form agents fill there go to an approver as a card.
 import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
 import { REACH_SETTING, checkPicks, siteHost, type Reach } from "@/core/browser-site-rules";
-import { addSite, listSites, removeSite, setSitePicks } from "@/core/browser-sites";
+import { addSite, listSites, removeSite, setSiteCanSend, setSitePicks } from "@/core/browser-sites";
 import { cancelSiteSignIn, forgetSiteSignIn, saveMcpSetting, saveSiteSignIn, startSiteSignIn } from "@/integrations/mcp";
 import type { ActionResult } from "./actions";
 import { asRole, getCrewFloor } from "./data";
@@ -105,5 +105,17 @@ export async function siteReach(reach: Reach): Promise<ActionResult> {
     await saveMcpSetting("browser", REACH_SETTING, reach === "only" ? "only" : null);
     await audit(me, "browser_reach", "browser", { reach });
     return done(reach === "only" ? "Agents may look only at the listed sites." : "Agents may look at any public site.");
+  } catch (e) { return fail(e); }
+}
+
+/** Slice 3: marks a listed site Can send forms, or not. A form there still waits for an approver at Ask me. */
+export async function siteCanSend(raw: string, on: boolean): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  const host = await listed(raw).catch(() => null);
+  if (!host) return { ok: false, text: "That site isn't on the list." };
+  try {
+    await setSiteCanSend(host, on === true);
+    await audit(me, on === true ? "browser_site_can_send" : "browser_site_no_send", host);
+    return done(on === true ? `Agents you give Fill and send a form may stage forms on ${host}. Each one waits for your approval.` : `No form goes out on ${host} any more. Forms already waiting are refused when they'd be sent.`);
   } catch (e) { return fail(e); }
 }

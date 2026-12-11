@@ -17,12 +17,19 @@ import "server-only";
 // page change to anywhere else is stopped. With "Only these sites", a page change off the list is stopped too. The
 // owner's own sign-in browser (`startLiveSignIn`) has no guard: the owner drives it in the live view, and no agent
 // or code ever touches its pages; it is never recorded.
+//
+// Fill and send a form (slice 3): `browser_record` reads a form the agent filled in its run off the page (labels,
+// kinds, values, the button) and changes nothing. `browser_submit` is the one write tool, called only by core/gateway
+// through callWriteTool after approval: it opens a fresh browser that may go only to the form's site, fills the same
+// fields, refuses if any label, kind or the button changed, and lifts the guard for exactly one request to that site
+// when it presses the button. Everything else is still stopped.
 import type { Browser, BrowserContext, Page, Route } from "playwright-core";
 import { MCP_PROTOCOL, checkedTools } from "@/core/mcp-rules";
 import {
   BLOCKED_ADDRESS, BLOCKED_SEND, BROWSER_CAPS, VIEWPORT, checkMember, cutText, hostAllowed, requestAllowed, type Target,
 } from "@/core/browser-rules";
 import { LEFT_SITE, SITE_CAPS, navAllowed, onSite } from "@/core/browser-site-rules";
+import { FORM_LIMITS, buttonChanged, formChanged, refuseField, type FormField } from "@/core/browser-form-rules";
 
 export const BROWSERBASE_API = "https://api.browserbase.com/v1";
 /** How long Browserbase keeps a session if we never close it: the run's browser minutes plus a minute. */
@@ -31,7 +38,9 @@ const SESSION_SECONDS = BROWSER_CAPS.minutes * 60 + 60;
 const DESCRIPTIONS: Record<string, string> = {
   browser_open: "Starts a hosted browser for one run. It only reads: anything that would send is stopped.",
   browser_act: "Runs one checked browser action (open a page, click, scroll, read, screenshot) for a run.",
+  browser_record: "Reads the form a run filled (each field by its label, the value, the button), to stage it for approval. Changes nothing.",
   browser_close: "Ends a run's hosted browser.",
+  browser_submit: "Fills an approved form again in a fresh browser and presses its button once. Only the gateway calls it.",
 };
 
 interface Session {
@@ -53,6 +62,11 @@ interface Session {
   site: string | null;
   /** Hosts a page change may go to; null: any public host. */
   allow: string[] | null;
+  /** Slice 3, a gateway send only: requests to `liftSite` that may leave although they send (one, at the button press). */
+  lift: number;
+  liftSite: string | null;
+  /** Sends that left through the lift. */
+  lifted: number;
   startedAt: number;
 }
 /** Open browsers by run, in this process only. A run that moves to another job opens a new one. */
@@ -84,6 +98,12 @@ async function guard(s: Session, route: Route) {
     if (!navAllowed(host, s.allow)) { s.left++; return route.abort("blockedbyclient").catch(() => {}); }
   }
   if (ok.ok) return route.continue().catch(() => {});
+  // the one send an approved form makes, to its own site, right after its button is pressed (slice 3)
+  if (ok.why === "send" && s.lift > 0 && s.liftSite) {
+    let host = "";
+    try { host = new URL(req.url()).hostname; } catch { /* stopped below */ }
+    if (onSite(host, s.liftSite)) { s.lift--; s.lifted++; return route.continue().catch(() => {}); }
+  }
   if (ok.why === "send") { if (req.isNavigationRequest()) s.sends++; else s.quiet++; }
   else if (req.isNavigationRequest()) s.addresses++;
   return route.abort("blockedbyclient").catch(() => {});
@@ -112,6 +132,13 @@ async function open(run: string, org: string, key: string, w: OpenWith): Promise
     if (had.site === w.site) return { opened: false, startedAt: had.startedAt };
     throw new Error("That run's browser is open on another site. Close it first.");
   }
+  const s = await startSession(org, key, w);
+  sessions.set(run, s);
+  return { opened: true, startedAt: s.startedAt };
+}
+
+/** A fresh guarded browser at Browserbase: every request checked, the first page a tab. Never saved back. */
+async function startSession(org: string, key: string, w: OpenWith): Promise<Session> {
   const res = await bbFetch(key, "sessions", {
     method: "POST",
     body: JSON.stringify({
@@ -126,15 +153,14 @@ async function open(run: string, org: string, key: string, w: OpenWith): Promise
   const { chromium } = await import("playwright-core");
   const browser = await chromium.connectOverCDP(made.connectUrl, { timeout: 30_000 });
   const context = browser.contexts()[0] ?? (await browser.newContext({ viewport: VIEWPORT }));
-  const s: Session = { org, bbId: made.id, browser, context, tabs: new Map(), active: "", nextTab: 1, sends: 0, quiet: 0, addresses: 0, left: 0, site: w.site, allow: w.allow, startedAt: Date.now() };
+  const s: Session = { org, bbId: made.id, browser, context, tabs: new Map(), active: "", nextTab: 1, sends: 0, quiet: 0, addresses: 0, left: 0, site: w.site, allow: w.allow, lift: 0, liftSite: null, lifted: 0, startedAt: Date.now() };
   await context.route("**/*", (route) => guard(s, route));
   // a page a site opens by itself becomes a tab while there is room, else it is closed
   context.on("page", (p) => { if ([...s.tabs.values()].includes(p)) return; if (s.tabs.size >= BROWSER_CAPS.tabs) p.close().catch(() => {}); else addTab(s, p); });
   const first = context.pages()[0] ?? (await context.newPage());
   await first.setViewportSize(VIEWPORT).catch(() => {});
   s.active = addTab(s, first);
-  sessions.set(run, s);
-  return { opened: true, startedAt: s.startedAt };
+  return s;
 }
 
 /** Whether a signed-in page asks to sign in again (a password box showing): the saved sign-in has likely expired. */
@@ -156,10 +182,15 @@ async function close(run: string, org: string, key: string): Promise<unknown> {
   const s = mine(run, org);
   if (!s) return { closed: false, ms: 0 };
   sessions.delete(run);
+  return { closed: true, ms: await release(s, key) };
+}
+
+/** Disconnects and ends a browser at Browserbase; returns how long it was open. */
+async function release(s: Session, key: string): Promise<number> {
   const ms = Date.now() - s.startedAt;
   await s.browser.close().catch(() => {});
   await bbFetch(key, `sessions/${encodeURIComponent(s.bbId)}`, { method: "POST", body: JSON.stringify({ status: "REQUEST_RELEASE" }) }).catch(() => null);
-  return { closed: true, ms };
+  return ms;
 }
 
 /** Tabs as the toolset's browser_state block lists them. Titles and addresses are the pages' own words. */
@@ -385,6 +416,168 @@ async function act(run: string, org: string, member: string, raw: unknown): Prom
 }
 
 const HOST = /^[a-z0-9.-]{4,253}$/;
+
+// ---- Fill and send a form (slice 3)
+
+/**
+ * In the page: the form a button belongs to (by its ref from read_page or find, or by the button's words on replay)
+ * and its fields, each by its label, with the value in it now. Checkboxes and radios count even when hidden behind a
+ * styled label, so a terms box is never missed. Passwords and files are listed (code refuses them); hidden fields
+ * and buttons are not fields. Each field gets a ref so replay can fill it. Nothing it reads leaves except this.
+ */
+const FORM_READ = String.raw`function readForm(opts) {
+  const clean = (x) => String(x == null ? "" : x).replace(/\s+/g, " ").trim();
+  const doc = document;
+  const shown = (el) => { const r = el.getBoundingClientRect(); if (r.width === 0 && r.height === 0) return false; const cs = window.getComputedStyle(el); return cs.visibility !== "hidden" && cs.display !== "none"; };
+  const words = (el) => clean(el.getAttribute("aria-label") || el.innerText || el.value || el.getAttribute("title") || el.getAttribute("alt") || "");
+  const buttonsIn = (root) => Array.from(root.querySelectorAll('button, input[type="submit"], input[type="image"], [role="button"]')).filter(shown);
+  let seq = Number(doc.documentElement.getAttribute("data-op-seq") || "0");
+  const refOf = (el) => { let r = el.getAttribute("data-op-ref"); if (!r) { r = "ref_" + (++seq); el.setAttribute("data-op-ref", r); } return r; };
+  let btn = null, form = null;
+  if (opts.ref) {
+    btn = doc.querySelector('[data-op-ref="' + opts.ref + '"]');
+    if (!btn) return { problem: "That button isn't on the page any more. Read the page again." };
+    form = btn.form || btn.closest("form");
+  } else {
+    const want = clean(opts.button).toLowerCase();
+    for (const f of Array.from(doc.forms)) { const b = buttonsIn(f).find((x) => words(x).toLowerCase() === want); if (b) { btn = b; form = f; break; } }
+    if (!btn) return { problem: "No form on the page has the button that was approved." };
+  }
+  if (!form) return { problem: "That button isn't part of a form." };
+  const labelOf = (el) => {
+    const aria = el.getAttribute("aria-label");
+    if (aria) return clean(aria);
+    const by = el.getAttribute("aria-labelledby");
+    if (by) { const t = by.split(/\s+/).map((id) => { const x = doc.getElementById(id); return x ? x.innerText : ""; }).join(" "); if (clean(t)) return clean(t); }
+    if (el.labels && el.labels.length) { const t = clean(Array.from(el.labels).map((l) => l.innerText).join(" ")); if (t) return t; }
+    const wrap = el.closest("label");
+    if (wrap && clean(wrap.innerText)) return clean(wrap.innerText);
+    return clean(el.getAttribute("placeholder") || el.getAttribute("title") || el.getAttribute("name") || "");
+  };
+  const fields = [];
+  for (const el of Array.from(form.elements)) {
+    const tag = el.tagName.toLowerCase();
+    if (tag !== "input" && tag !== "select" && tag !== "textarea") continue;
+    const type = tag === "input" ? (el.getAttribute("type") || "text").toLowerCase() : tag;
+    if (["submit", "button", "image", "reset", "hidden"].includes(type)) continue;
+    const box = type === "checkbox" || type === "radio";
+    if (!box && !shown(el) && type !== "password" && type !== "file") continue;
+    if (el.disabled) continue;
+    let value;
+    if (box) value = !!el.checked;
+    else if (tag === "select") { const o = el.selectedOptions && el.selectedOptions[0]; value = o ? clean(o.label || o.text) : ""; }
+    else value = String(el.value == null ? "" : el.value);
+    fields.push({ label: labelOf(el).slice(0, 200), type, auto: clean(el.getAttribute("autocomplete") || "").toLowerCase().slice(0, 40), value, ref: refOf(el) });
+    if (fields.length > opts.max) break;
+  }
+  doc.documentElement.setAttribute("data-op-seq", String(seq));
+  let action = "";
+  try { action = new URL(form.getAttribute("action") || location.href, location.href).hostname; } catch (e) { action = ""; }
+  btn.scrollIntoView({ block: "center" });
+  return { button: words(btn).slice(0, 200), buttonRef: refOf(btn), fields, action };
+}`;
+
+interface ReadForm { problem?: string; button?: string; buttonRef?: string; fields?: (FormField & { ref: string })[]; action?: string }
+
+/** browser_record: the form the agent filled in its run, read off the page. Changes nothing and sends nothing. */
+async function record(run: string, org: string, raw: unknown): Promise<unknown> {
+  const s = mine(run, org);
+  if (!s) throw new Error("This run's browser isn't open. Open the form's page first.");
+  const i = (raw && typeof raw === "object" ? raw : {}) as { ref?: unknown; tab_id?: unknown };
+  const ref = typeof i.ref === "string" && /^ref_\d{1,5}$/.test(i.ref) ? i.ref : "";
+  if (!ref) return { error: "Give the form's button as a ref from read_page or find." };
+  const page = s.tabs.get(typeof i.tab_id === "string" ? i.tab_id : s.active);
+  if (!page) return { error: "There is no such tab. Use list_tabs." };
+  const r: ReadForm = await inPage<ReadForm>(page, FORM_READ, { ref, max: FORM_LIMITS.fields }).catch((e): ReadForm => ({ problem: `The form couldn't be read: ${String(e instanceof Error ? e.message : e).slice(0, 120)}` }));
+  if (r.problem) return { error: r.problem };
+  await page.waitForTimeout(300);
+  const image = await picture(page).catch(() => undefined);
+  return {
+    url: page.url().slice(0, 2000),
+    button: r.button ?? "",
+    action: r.action ?? "",
+    fields: (r.fields ?? []).map((f) => ({ label: f.label, type: f.type, auto: f.auto, value: f.value })),
+    ...(image ? { image } : {}),
+    site: s.site,
+  };
+}
+
+/** What the page says after a send: an alert, a heading or the title. The page's own words, cut short. */
+async function answerNow(page: Page): Promise<string> {
+  const said = await page.evaluate(() => {
+    const pick = document.querySelector('[role="alert"], [role="status"], .success, .alert, h1, h2');
+    return (pick as HTMLElement | null)?.innerText || document.title || "";
+  }).catch(() => "");
+  return String(said).replace(/\s+/g, " ").trim().slice(0, 300);
+}
+
+interface SubmitArgs { site: string; context: string | null; url: string; button: string; fields: FormField[] }
+
+/**
+ * browser_submit, the one write: called only by core/gateway after approval. A fresh browser that may go only to the
+ * form's site fills the approved fields, refuses if any label, kind or the button changed (`changed`, nothing sent),
+ * then lets exactly one request out to the site when it presses the button. Once the button is pressed it never
+ * throws: it says whether anything was sent.
+ */
+async function submit(org: string, key: string, a: SubmitArgs): Promise<unknown> {
+  const s = await startSession(org, key, { context: a.context, site: a.context ? a.site : null, allow: [a.site] });
+  let pressed = false;
+  try {
+    const page = s.tabs.get(s.active)!;
+    await page.goto(a.url, { waitUntil: "domcontentloaded", timeout: 25_000 });
+    await settle(page);
+    let host = "";
+    try { host = new URL(page.url()).hostname; } catch { /* checked below */ }
+    if (!onSite(host, a.site)) return { changed: `The form's page went to ${host || "another address"} instead of ${a.site}.` };
+    const live = await inPage<ReadForm>(page, FORM_READ, { button: a.button, max: FORM_LIMITS.fields });
+    if (live.problem) return { changed: live.problem };
+    const fields = live.fields ?? [];
+    const why = buttonChanged(a.button, live.button ?? "") ?? formChanged(a.fields, fields);
+    if (why) return { changed: why };
+    if (live.action && !onSite(live.action, a.site)) return { changed: `The form now sends to ${live.action}, not ${a.site}.` };
+    for (const f of fields) { const no = refuseField(f); if (no) return { changed: no }; }
+    for (let n = 0; n < fields.length; n++) {
+      const want = a.fields[n].value;
+      const loc = page.locator(`[data-op-ref="${fields[n].ref}"]`).first();
+      const t = fields[n].type;
+      if (t === "checkbox") await loc.setChecked(want === true, { timeout: 8_000, force: true });
+      else if (t === "radio") { if (want === true) await loc.setChecked(true, { timeout: 8_000, force: true }); }
+      else if (t === "select") await loc.selectOption({ label: String(want) }, { timeout: 8_000 }).catch(() => loc.selectOption(String(want), { timeout: 8_000 }));
+      else await loc.fill(String(want), { timeout: 8_000 });
+    }
+    s.lift = 1;
+    s.liftSite = a.site;
+    pressed = true;
+    await page.locator(`[data-op-ref="${live.buttonRef}"]`).first().click({ timeout: 8_000 });
+    await settle(page);
+    await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => {});
+    s.lift = 0;
+    const image = await picture(page).catch(() => undefined);
+    return { sent: s.lifted > 0, answer: await answerNow(page), now: whereNow(page), ...(image ? { image } : {}) };
+  } catch (e) {
+    if (!pressed) throw e;
+    // pressed: say what left, never "failed" when something may have gone
+    return { sent: s.lifted > 0, answer: "", now: "" };
+  } finally {
+    s.lift = 0;
+    await release(s, key);
+  }
+}
+
+/** browser_submit's arguments, checked: the site, its sign-in (opened by integrations/mcp.ts), the approved form. */
+function submitArgs(a: Record<string, unknown>): SubmitArgs | null {
+  const site = typeof a.site === "string" && HOST.test(a.site) ? a.site : null;
+  const context = site && typeof a.context === "string" && /^[\w-]{1,80}$/.test(a.context) ? a.context : null;
+  if (!site || typeof a.url !== "string" || typeof a.button !== "string" || !Array.isArray(a.fields)) return null;
+  let u: URL;
+  try { u = new URL(a.url); } catch { return null; }
+  if ((u.protocol !== "https:" && u.protocol !== "http:") || !onSite(u.hostname, site)) return null;
+  const fields = (a.fields as unknown[]).slice(0, FORM_LIMITS.fields).map((f) => f as FormField);
+  if (fields.some((f) => !f || typeof f.label !== "string" || typeof f.type !== "string" || (typeof f.value !== "string" && typeof f.value !== "boolean"))) return null;
+  return { site, context, url: u.toString(), button: a.button.slice(0, FORM_LIMITS.button), fields };
+}
+
+
 /** browser_open's site, sign-in and allowed hosts, checked: a context only with a site, the site always allowed. */
 function openWith(a: { context?: unknown; site?: unknown; allow?: unknown }): OpenWith {
   const site = typeof a.site === "string" && HOST.test(a.site) ? a.site : null;
@@ -460,7 +653,7 @@ export function browserServer(key: string) {
       case "initialize":
         return reply(id, { protocolVersion: MCP_PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: "operator-browser", version: "1" } });
       case "tools/list":
-        return reply(id, { tools: offered.map((name) => ({ name, description: DESCRIPTIONS[name], annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true } })) });
+        return reply(id, { tools: offered.map((name) => ({ name, description: DESCRIPTIONS[name], annotations: { readOnlyHint: name !== "browser_submit", destructiveHint: false, openWorldHint: true } })) });
       case "tools/call": {
         const name = typeof req.params?.name === "string" ? req.params.name : "";
         if (!offered.includes(name)) return toolError(id, `${name || "That"} isn't a tool this server serves.`);
@@ -472,6 +665,12 @@ export function browserServer(key: string) {
           let result: unknown;
           if (name === "browser_open") result = await open(run, org, key, openWith(a));
           else if (name === "browser_close") result = await close(run, org, key);
+          else if (name === "browser_record") result = await record(run, org, a.input);
+          else if (name === "browser_submit") {
+            const sa = submitArgs(a as Record<string, unknown>);
+            if (!sa) return toolError(id, "Input refused: the approved form isn't readable.");
+            result = await submit(org, key, sa);
+          }
           else result = await act(run, org, typeof a.member === "string" ? a.member : "", a.input);
           return reply(id, { structuredContent: { result }, content: [{ type: "text", text: "ok" }] });
         } catch (e) {

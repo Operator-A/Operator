@@ -62,8 +62,9 @@ function accountOf(s: McpStatus | null): string | null {
 
 /** Rows for a connection with no sign-in (built in, email, the web): its catalog tools, reads and what it hands you. */
 function catalogRows(c: Connection): ToolRowData[] {
-  const list = TOOL_LIST.filter((t) => connOf(t) === c.id && t.kind !== "action");
-  const kind = (t: ToolDef) => (t.kind === "report" ? "report" as const : "read" as const);
+  // a write (Fill and send a form, on Web) comes first, like a sign-in's write tools
+  const list = TOOL_LIST.filter((t) => connOf(t) === c.id).sort((a, b) => Number(b.kind === "action") - Number(a.kind === "action"));
+  const kind = (t: ToolDef) => (t.kind === "action" ? "write" as const : t.kind === "report" ? "report" as const : "read" as const);
   return list.map((t) => ({ server: null, tool: t.id, kind: kind(t), label: t.label, line: firstSentence(t.detail), by: [t.id] }));
 }
 

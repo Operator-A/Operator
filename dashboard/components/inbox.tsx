@@ -8,6 +8,7 @@ import type { Floor, ReactRules } from "@/dashboard/data";
 import type { InboxData } from "@/dashboard/inbox";
 import { FYI_LINK, KIND_WORD, avInitial, avTint, counts, headWhen, headline, inboxHref, whenLine, type InboxCard, type InboxRow, type InboxShow } from "@/dashboard/inbox-rules";
 import { Change, ChainOkCard, KIND_LABEL, LeadBits, Tag } from "@/dashboard/components/approvalBits";
+import { BROWSER_SUBMIT } from "@/core/browser-form-rules";
 import { ActionButton } from "@/dashboard/components/client";
 import { RejectButton } from "@/dashboard/components/react";
 import { AskCard } from "@/dashboard/components/askCard";
@@ -139,7 +140,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
     </>;
     else if (approver) buttons = <>
       <RejectButton reject={reject.bind(null, i.id)} agentName={c.who} rules={rules[i.agent_id] ?? NO_RULES} label="Reject" className="ibx-btn" />
-      <ActionButton className="ibx-btn dark" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>Approve</ActionButton>
+      <ActionButton className="ibx-btn dark" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>{i.tool === BROWSER_SUBMIT ? "Approve and send" : "Approve"}</ActionButton>
     </>;
   } else if (c.source === "plan") {
     const a = d.plans[c.ref];

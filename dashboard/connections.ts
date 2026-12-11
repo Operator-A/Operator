@@ -179,9 +179,9 @@ export const CONNECTIONS: Connection[] = [
   {
     // the hosted browser (docs/browser.md) signs in here with a Browserbase key; Look at web pages needs it, search and fetch don't
     id: "web", name: "Web", sub: "Search, read and look at pages", icon: "globe", builtIn: false, mcp: "browser", toolRows: "catalog", sites: true,
-    does: "Searches the web, reads pages and looks around them in a browser, as information only.",
+    does: "Searches the web, reads pages and looks around them in a browser, and sends a form only after you approve it.",
     never: ["Buy anything", "Type a password or card number", "Accept terms", "Run a page’s scripts", "Upload or download files", "Open private addresses", "Let a page pick a recipient, link, product or category"],
-    floor: { title: "Looking never sends", line: "The browser stops anything that would send before it leaves." },
+    floor: { title: "Looking never sends", line: "Looking stops anything that would send. A form goes only once you approve it." },
     checks: [{ key: "web", label: "Web", setup: "Runs through Claude: your own key or OPERATOR’s Claude (Connections > Claude)." }],
   },
   {

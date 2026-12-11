@@ -1298,6 +1298,18 @@ async function browserKey(): Promise<string> {
 async function browserArgs(tool: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
   const rest = { ...args };
   delete rest.context;
+  // an approved form (slice 3, only from core/gateway): its site stays the one place the browser may go; the sign-in
+  // is opened only when the form was filled signed in and the agent is still picked for the site
+  if (tool === "browser_submit") {
+    if (typeof rest.site !== "string") throw new Error("The form has no site.");
+    if (rest.signed_in !== true) return rest;
+    const r = await siteRow(rest.site);
+    const view = readSiteRow(r);
+    if (!view || signInFor(rest.site, [view], typeof rest.agent === "string" ? rest.agent : "") !== rest.site) throw new Error(`The form was filled signed in to ${rest.site}, and that sign-in isn't this agent's any more. Nothing was sent.`);
+    const context = await contextOf(r);
+    if (!context) throw new Error(`The saved sign-in for ${rest.site} can't be opened. Sign in again on Connections › Web › Sites. Nothing was sent.`);
+    return { ...rest, context };
+  }
   if (tool !== "browser_open" || typeof rest.site !== "string") return { ...rest, site: null };
   const r = await siteRow(rest.site);
   const view = readSiteRow(r);
