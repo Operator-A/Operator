@@ -1,7 +1,7 @@
 # Projects
 
 A project is long work toward one goal, spread across agents: a finish line ("Done when"), an owner agent, a due date, a
-budget, a board (To do, Doing, Check, Done), a log, and a health light worked out in code. Decided 2026-12-09.
+budget, a board (To do, Doing, Blocked, Check, Done), a log, and a health light worked out in code. Decided 2026-12-09.
 
 ## Who
 
@@ -94,12 +94,31 @@ tasks returned go in marked as data.
 What happens when the run ends:
 
 - **Finished:** the task moves to Check with its result and cost.
-- **Anything else:** the task goes back to To do, marked failed.
+- **Anything else:** the task goes back to To do, marked failed, and shows in Blocked (below).
 
 Either way the cost is added to the project's spend. A failure adds one to the project's failure streak; a success
 resets it.
 
 A person's Pause or Drop stops a running task at its next turn.
+
+## Blocked (decided 2026-12-11)
+
+A To do task that can't simply go ahead shows in its own **Blocked** column instead of in To do. Blocked is not a state
+in the database: the task is still `todo`, and the page works it out each time from what is true now (`blockOf` in
+`core/project-rules.ts`, `blockedTasks` in `core/projects.ts`). In order:
+
+- **Needs a tool:** its last run named a tool it needs (docs/needs.md); the need strip shows on the card. Once every need is
+  given, it is back in To do as Ready to run.
+- **Can't start:** its agent is retired, off duty, has no saved version or runs in Claude, it is no longer on the owner
+  agent's chart line, or its chain is gone (`taskRefusal`, the task's own half of `startRefusal`). The card says why and
+  links to the agent; there is no Start, since Start would be refused.
+- **Run failed:** its last run didn't finish. The card offers Try again (Start).
+
+A task sent back from Check with a note is ready for its next run and stays in To do. A paused project, a spent budget or
+3 tasks already in Doing hold every task alike and block no one task. The owner agent's check-in sees a blocked task as
+`blocked`, with why, and is told not to plan it again; MCP `get_project` says `Blocked` with `blocked_because`. On a phone
+the five column chips share one row, and the board opens on Blocked when anything is blocked, else Check, else To do.
+Tested by `check:projects` and `check:phone-scroll`.
 
 ## The light (`healthOf`)
 

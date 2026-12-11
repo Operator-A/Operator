@@ -223,10 +223,10 @@ export function BudgetMenu({ projectId, state, budget, left }: { projectId: stri
   );
 }
 
-/** The board's columns. On a phone one column shows at a time, picked with the chips above it; wide screens show all four. */
-export function BoardCols({ counts, stuck = 0, children }: { counts: { key: string; name: string; n: number }[]; stuck?: number; children: React.ReactNode }) {
-  // A task that needs a tool waits on the owner too (docs/needs.md): the phone opens on To do then.
-  const first = stuck > 0 ? "todo" : counts.find((c) => c.key === "check" && c.n > 0)?.key ?? "todo";
+/** The board's columns. On a phone one column shows at a time, picked with the chips above it; wide screens show all five. */
+export function BoardCols({ counts, children }: { counts: { key: string; name: string; n: number }[]; children: React.ReactNode }) {
+  // the phone opens where the owner is needed: Blocked (a tool, an agent, a failed run), then Check, else To do
+  const first = counts.find((c) => c.key === "blocked" && c.n > 0)?.key ?? counts.find((c) => c.key === "check" && c.n > 0)?.key ?? "todo";
   const [col, setCol] = useState(first);
   return (
     <div className="pj-board" data-show={col}>

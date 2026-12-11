@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import {
   PROJECT_CAPS, PROJECT_JOB, PROJECT_TRIGGER, boardOf, budgetChange, budgetLeft, checkProject, checkTask, cleanBudget, cleanDate, daysBetween, dueWords, healthOf,
-  ownerSeats, projectPrompt, spendSeries, startRefusal, taskCap, taskReach, type ProjectFacts, type StartFacts,
+  ownerSeats, projectPrompt, spendSeries, startRefusal, taskCap, taskReach, taskRefusal, blockOf, BOARD_COLS, type ProjectFacts, type StartFacts,
   CHECKIN_JOB, CHECK_TOOL, MODE_START, NOTE_TOOL, PLAN_TOOL, checkPlan, checkedWords, checkinCap, checkinPrompt, checkinRefusal, goDrop, modeChange, morningDue, planCap, planExpired, planTitle,
   DRAFT_DAYS, DRAFT_TOOL, TEMPLATE_CAPS, chainResult, cleanChainKey, draftOf, draftTaskLines, onProjects, placeTasks, readProjectDraft, readTemplates, templateProblems, type ProjectDraft,
 } from "../core/project-rules";
@@ -140,6 +140,37 @@ const rows = [
 ];
 const b = boardOf(rows);
 assert.deepEqual([b.todo.map((x) => x.id), b.doing.length, b.check.map((x) => x.id), b.done.map((x) => x.id)], [["2", "1"], 0, ["6"], ["4", "3"]], "To do by position, Done newest first, dropped left out");
+assert.deepEqual(b.blocked, [], "nothing is blocked unless said");
+
+// ---- Blocked (decided 2026-12-11): a To do task that can't go ahead shows in its own column, not back in To do
+assert.deepEqual([...BOARD_COLS], ["todo", "doing", "blocked", "check", "done"], "five columns, Blocked after Doing");
+const bb = boardOf(rows, (t) => t.id === "1");
+assert.deepEqual([bb.todo.map((x) => x.id), bb.blocked.map((x) => x.id)], [["2"], ["1"]], "a blocked To do task moves to Blocked");
+assert.deepEqual(boardOf(rows, (t) => t.id === "6").check.map((x) => x.id), ["6"], "only To do tasks can be blocked");
+const todo = { state: "todo", failed: false, needs: [] as unknown[] };
+assert.equal(blockOf(todo, null), null, "a plain To do task is not blocked");
+assert.equal(blockOf({ ...todo, note: "redo" } as typeof todo, null), null, "a task sent back with a note is ready for its next run");
+assert.equal(blockOf({ ...todo, needs: [{ tool: "x" }] }, null)?.kind, "tool", "a run that named a tool it needs");
+assert.equal(blockOf({ ...todo, failed: true }, null)?.kind, "failed", "a run that failed");
+assert.deepEqual(blockOf({ ...todo, failed: true }, "That agent is off duty. Put it on duty first."), { kind: "start", why: "That agent is off duty. Put it on duty first." }, "an agent that can't start says why, before a failed run");
+assert.equal(blockOf({ ...todo, state: "doing", failed: true }, "x"), null, "Doing, Check and Done are never blocked");
+assert.equal(taskRefusal(sf), null);
+assert.match(taskRefusal({ ...sf, agent: { ...sf.agent!, onDuty: false } })!, /off duty/, "taskRefusal is startRefusal's own-task half");
+assert.equal(taskRefusal({ ...sf, project: { ...sf.project, state: "paused" }, doing: 3 } as StartFacts), null, "a paused project or a full Doing column blocks no one task");
+for (const k of ["reach", "chain", "retired", "off duty", "Claude", "version"]) assert.ok(new RegExp(k === "reach" ? "chart" : k === "chain" ? "saved crew flow" : k).test(read("core/project-rules.ts").slice(read("core/project-rules.ts").indexOf("export function taskRefusal"))), `taskRefusal keeps the ${k} rule`);
+const bcp = checkinPrompt({ project: "P", doneWhen: "D", today: "T", mode: "ask", reason: "morning", dueWords: "none", left: 1, team: [{ name: "Nova", isOwner: true }],
+  board: [{ id: "abcdefgh-1", title: "Write it", who: "Kit", state: "todo", result: null, doneWhen: null, blocked: "That agent is off duty. Put it on duty first." }] });
+assert.match(bcp, /"state":"blocked","blocked":"That agent is off duty/, "the owner agent sees a blocked task as blocked, with why");
+assert.match(bcp, /don't plan it again/, "and is told not to plan it again");
+const store2 = read("core/projects.ts"), view = read("dashboard/projects.ts"), mcpSrc = read("core/operator-mcp.ts");
+assert.match(store2, /const blocked = await blockedTasks\(p, got\.tasks, \{ org \}\)/, "the check-in reads what is blocked");
+assert.match(view, /boardOf\(tasks, \(t\) => blocked\.has\(t\.id\)\)/, "the board puts blocked tasks in Blocked");
+assert.match(view, /canRunAgain\(n\.map\(\(x\) => x\.state\)\)\) blocked\.delete\(id\)/, "a task whose needs are all given is back in To do, ready for Run again");
+assert.match(mcpSrc, /blocked_because/, "get_project says a task is blocked and why");
+const cardSrc = read("dashboard/components/projects.tsx");
+assert.match(cardSrc, /held\?\.kind !== "start" && <ActionButton/, "no Start on a task whose agent can't start: it would be refused");
+assert.match(read("dashboard/components/projectsClient.tsx"), /c\.key === "blocked" && c\.n > 0/, "the phone opens on Blocked when something is blocked");
+
 assert.deepEqual(spendSeries([{ at: "2026-12-02T10:00:00Z", usd: 0.5 }, { at: "2026-12-03T10:00:00Z", usd: 0.25 }], "2026-12-01", "2026-12-04"), [0, 0.5, 0.75, 0.75]);
 assert.equal(spendSeries([], "2026-01-01", "2026-12-09").length, 60, "at most 60 points");
 assert.equal(spendSeries([{ at: "2026-01-02T10:00:00Z", usd: 1 }], "2026-01-01", "2026-12-09")[0], 1, "spend before the window is carried in");

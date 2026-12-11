@@ -93,6 +93,7 @@ export function ProjectPage({ v, tab, approver, owner, controls }: { v: ProjectV
   const id = l.id;
   const cols: { key: keyof ProjectView["board"]; name: string; hint: string }[] = [
     { key: "todo", name: "To do", hint: "" }, { key: "doing", name: "Doing", hint: "at most 3" },
+    { key: "blocked", name: "Blocked", hint: v.board.blocked.length ? "needs you" : "" },
     { key: "check", name: "Check", hint: v.board.check.length ? "waits on you" : "" }, { key: "done", name: "Done", hint: "" },
   ];
   return (
@@ -131,7 +132,7 @@ export function ProjectPage({ v, tab, approver, owner, controls }: { v: ProjectV
       {tab === "board" && !v.plan && <div className="pj-strip">{CLOCK}{v.strip}</div>}
 
       {tab === "board" ? (
-        <BoardCols counts={cols.map((c) => ({ key: c.key, name: c.name, n: v.board[c.key].length }))} stuck={v.board.todo.filter((t) => t.needs.length > 0).length}>
+        <BoardCols counts={cols.map((c) => ({ key: c.key, name: c.name, n: v.board[c.key].length }))}>
           {cols.map((c) => (
             <section key={c.key} className="pj-col" data-col={c.key} aria-label={c.name}>
               <div className="pj-col-h"><b>{c.name}</b><span className="n">{v.board[c.key].length}</span><span className="pj-sp" /><span className="hint">{c.hint}</span></div>
@@ -153,16 +154,20 @@ export function ProjectPage({ v, tab, approver, owner, controls }: { v: ProjectV
 
 function Card({ t, projectId, canAct, owner, controls }: { t: TaskCard; projectId: string; canAct: boolean; owner: boolean; controls: boolean }) {
   const stuck = t.needs.length > 0;
+  // Blocked (decided 2026-12-11): what holds it, unless the need strip below says so already
+  const held = t.block && t.block.kind !== "tool" ? t.block : null;
   return (
-    <div className={`pj-card s-${t.state}${stuck ? " stuck" : ""}`} data-dim-card>
+    <div className={`pj-card s-${t.state}${stuck ? " stuck" : ""}${t.block ? " blocked" : ""}`} data-dim-card>
       <b className="pj-ct">{t.title}</b>
       {t.chain && <span className="pj-cdw pj-chain">Runs the {t.chain} chain</span>}
       {t.doneWhen && t.state !== "done" && <span className="pj-cdw">Done when: {t.doneWhen}</span>}
       {t.note && <span className="pj-cdw">Your note: {t.note}</span>}
       {t.result && <span className="pj-res">{t.result}{t.runId && <> <Link href={`/runs/${t.runId}`}>Run ›</Link></>}</span>}
       <span className="pj-cw"><Av w={t.who} size="s" />{t.who.name}<span className="pj-sp" />{t.chip && <span className={`pj-chip c-${t.chip.tone}`}>{t.chip.text}</span>}</span>
+      {held && <span className="pj-blk">{held.why}</span>}
       {stuck && <NeedStrip t={t} projectId={projectId} owner={owner && canAct} controls={controls} />}
-      {canAct && t.state === "todo" && !stuck && <ActionButton className="pj-btn" busyLabel="Starting…" dim disabled={!controls} title={!controls ? "Real runs are off on this OPERATOR" : undefined} action={startProjectTask.bind(null, t.id, projectId)}>Start</ActionButton>}
+      {held?.kind === "start" && !t.chain && <Link className="pj-btn" href={`/agents/${t.who.id}`}>Open {t.who.name}</Link>}
+      {canAct && t.state === "todo" && !stuck && held?.kind !== "start" && <ActionButton className="pj-btn" busyLabel="Starting…" dim disabled={!controls} title={!controls ? "Real runs are off on this OPERATOR" : undefined} action={startProjectTask.bind(null, t.id, projectId)}>{held?.kind === "failed" ? "Try again" : "Start"}</ActionButton>}
       {canAct && stuck && (t.needs.some((n) => n.state === "none" || n.state === "locked")
         ? <ActionButton className="pj-btn" busyLabel="Moving…" dim action={takeProjectTask.bind(null, t.id, projectId)}>Do it myself</ActionButton>
         : <ActionButton className="pj-btn" busyLabel="Starting…" dim disabled={!controls || !t.runAgain} title={!controls ? "Real runs are off on this OPERATOR" : !t.runAgain ? "Give it what it needs first" : undefined} action={startProjectTask.bind(null, t.id, projectId)}>Run again</ActionButton>)}
