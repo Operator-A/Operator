@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
 import type { ActionResult } from "../actions";
-import { SEEN_COOKIE, parseSeen } from "../seen";
 import { Icon } from "./Icon";
 import { IntentLink } from "./intentLink";
 import { AUTO_RAIL_MAX_WIDTH, SIDE_COOKIE, SIDE_COOKIE_MAX_AGE, isRail, toggledSide, type SideMode } from "../compact-rules";
@@ -25,20 +24,6 @@ export function ThemeToggle({ initial, wide }: { initial: "light" | "dark"; wide
     </span>
   );
   return <button className="round" title="Switch theme" onClick={flip}><Icon name={theme === "dark" ? "sun" : "moon"} /></button>;
-}
-
-/** Rendered only while an agent has run alerts the owner hasn't looked at: notes the look, then refreshes so the badge clears. */
-export function MarkSeen({ agentId, at }: { agentId: string; at: number }) {
-  const router = useRouter();
-  useEffect(() => {
-    const raw = document.cookie.split("; ").find((c) => c.startsWith(SEEN_COOKIE + "="))?.slice(SEEN_COOKIE.length + 1);
-    const seen = parseSeen(raw);
-    if ((seen[agentId] ?? 0) >= at) return;
-    seen[agentId] = at;
-    document.cookie = `${SEEN_COOKIE}=${encodeURIComponent(JSON.stringify(seen))}; path=/; max-age=31536000; samesite=lax`;
-    router.refresh(); // refresh-ok: no server action ran; the badge reads the cookie just written
-  }, [agentId, at, router]);
-  return null;
 }
 
 /** Sidebar link, active when the path matches (a trailing * matches a prefix) and, if given, the tab matches. */

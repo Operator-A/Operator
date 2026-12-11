@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { getRoster, getTz, requireSession } from "@/dashboard/data";
 import { atLeast } from "@/core/roles";
-import { readOps } from "@/core/ops";
+import { readOpsOnce } from "@/core/ops";
 import { OPS_RULES } from "@/core/ops-rules";
 import { OpsCheck } from "@/dashboard/components/opsCheck";
+import { SpendCard } from "@/dashboard/components/spendCard";
 import { emailState } from "@/integrations/email";
 import { recentEvents } from "@/core/events";
 import { m4 } from "@/dashboard/format";
@@ -21,7 +22,7 @@ type Q = { dept?: string; status?: string; trigger?: string; q?: string };
 // needs fixing first, then every real run (each opens its replay at /runs/<id>), then live events, folded.
 export default async function Activity({ searchParams }: { searchParams: Promise<Q> }) {
   // one round (card 302): the crew and its runs, the time zone, the Ops check, the alert email, live events
-  const [sp, roster, tz, ops, mail, events, me] = await Promise.all([searchParams, getRoster(), getTz(), readOps(), emailState(), recentEvents(20), requireSession()]);
+  const [sp, roster, tz, ops, mail, events, me] = await Promise.all([searchParams, getRoster(), getTz(), readOpsOnce(), emailState(), recentEvents(20), requireSession()]);
   const org = roster.chart;
   const depts = (org?.departments ?? []).map((d, i) => ({ id: d.id, name: d.name, hue: deptHue(i) }));
   const q = activityQ(sp, depts.map((d) => d.id));
@@ -46,7 +47,10 @@ export default async function Activity({ searchParams }: { searchParams: Promise
         <span style={{ fontSize: 13.5 }} className="muted">What your agents did, and anything that’s broken</span>
       </div>
 
-      <OpsCheck findings={ops.findings} fine={ops.fine} checkedAt={`at ${clock(new Date(ops.facts.now).toISOString(), tz)}`} owner={atLeast(me.role, "owner")} approver={atLeast(me.role, "approver")} />
+      <div className={"ops-grid" + (ops.facts.spend ? "" : " solo")}>
+        <OpsCheck findings={ops.findings} fine={ops.fine} checkedAt={`at ${clock(new Date(ops.facts.now).toISOString(), tz)}`} owner={atLeast(me.role, "owner")} approver={atLeast(me.role, "approver")} />
+        {ops.facts.spend && <SpendCard spend={ops.facts.spend} hot={ops.findings.some((x) => x.key === "pace")} names={Object.fromEntries(ops.facts.agents.map((a) => [a.id, a.name]))} />}
+      </div>
 
       <section className="card act-runs" id="runs">
         <div className="row wrap" style={{ gap: 10 }}><span className="card-t">Runs</span><span className="sp" /><span className="muted" style={{ fontSize: 12 }}>Every real run, last 60 days. Tap one to replay it.</span></div>

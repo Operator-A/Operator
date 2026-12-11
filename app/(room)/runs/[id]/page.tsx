@@ -1,7 +1,4 @@
 import { zoneLabel } from "@/core/time";
-import { cookies } from "next/headers";
-import { needs } from "@/dashboard/needs";
-import { SEEN_COOKIE, parseSeen } from "@/dashboard/seen";
 import Link from "next/link";
 import { askedIn } from "@/core/avery-chat";
 import { handoffsOfRun } from "@/core/handoffs";
@@ -20,7 +17,7 @@ import { inClaude, runLook } from "@/dashboard/status";
 import { ClaudeLive } from "@/dashboard/components/claudeLive";
 import { RunPullRequest } from "@/dashboard/components/runPr";
 import { readRunPr } from "@/core/code-work-rules";
-import { DryRun, MarkSeen } from "@/dashboard/components/client";
+import { DryRun } from "@/dashboard/components/client";
 import { Icon } from "@/dashboard/components/Icon";
 import { AgentMap } from "@/dashboard/components/AgentMap";
 import { mapOf, mapRunOf } from "@/dashboard/agentMap";
@@ -33,11 +30,10 @@ import { splitRows } from "@/core/chart-rules";
 export default async function Replay({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   // the run and the floor together (card 302, docs/speed.md); getRun checks the login too
-  const [run, f, jar, me] = await Promise.all([getRun(id), getFloor(), cookies(), requireSession()]);
+  const [run, f, me] = await Promise.all([getRun(id), getFloor(), requireSession()]);
   if (!run) notFound();
   const a = f.byId[run.agent_id];
   if (!a) notFound();
-  const unseen = needs(f, f.now, parseSeen(jar.get(SEEN_COOKIE)?.value)).some((n) => n.run && n.agentId === a.id);
   const others = f.runs.filter((r) => r.agent_id === a.id && r.status !== "skipped" && r.id !== run.id).slice(0, 6);
   const has = (tool: string) => (f.grants[a.id] ?? []).includes(tool);
   const reactable = run.status === "ok" || run.status === "failed";
@@ -88,7 +84,6 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
 
   return (
     <>
-      {unseen && <MarkSeen agentId={a.id} at={f.now} />}
       <div className="card dark" style={{ borderRadius: 24, padding: 24, gap: 20 }}>
         <div className="row wrap" style={{ gap: 14 }}>
           <Avatar a={a} size={48} />

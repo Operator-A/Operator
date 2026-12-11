@@ -156,7 +156,7 @@ assert.ok(!/\bdb\(\)|callWriteTool|core\/gateway"/.test(view + stripSrc), "the I
 assert.ok(/Promise\.all\(\[/.test(loader) && !/for \(const [^)]+\) \{[^}]*await /.test(loader) && !/rulesFor/.test(loader), "the Inbox reads every source in one parallel round, no read per card (Reject's rules are read for the open card only)");
 assert.ok(/getApprovals\(full\)/.test(loader) && /full \? trustView\(\)/.test(loader) && /!full \? Promise\.resolve\(null\)/.test(loader), "Today's strip skips receipt links, trust standings and the write check");
 assert.ok(/listProposals\(\["pending"\], 60\)/.test(loader), "pending proposals are read on their own, so history never pushes one out");
-assert.ok(/<Suspense fallback=\{<InboxStripSkel \/>\}><TodayInbox /.test(read("app/(room)/page.tsx")) && /loadInbox\(f, seen, false\)/.test(read("app/(room)/page.tsx")), "Today's strip streams in its own frame with the light read");
+assert.ok(/<Suspense fallback=\{<InboxStripSkel \/>\}><TodayInbox /.test(read("app/(room)/page.tsx")) && /loadInbox\(f, false\)/.test(read("app/(room)/page.tsx")), "Today's strip streams in its own frame with the light read");
 assert.ok(/rulesFor\(\[ap\]\)/.test(read("app/(room)/inbox/page.tsx")), "only the open card's rules are read");
 assert.ok(/kind: "fyi", source: "approval"/.test(loader), "drafts still with their lead are FYIs, so they aren't in the red count");
 assert.ok(/alerting\(needs\(/.test(loader), "what was in Needs you and the bell are FYIs (never connect a tool, which is setup)");
@@ -184,20 +184,18 @@ assert.match(read("dashboard/data.ts"), /from\("questions"\)\.select\("id", \{ c
 
 // ---- Done on an FYI (decided 2026-12-09): hidden for everyone until its words change; never on a decision
 const fy: InboxCard = { id: "fy_photos__agents_bookkeeper", kind: "fyi", source: "fyi", ref: "/agents/bookkeeper", agentId: "bookkeeper", who: "Quinn", deptId: null, dept: "Finance", title: "1 charge needs a receipt photo", createdAt: ago(1), expiresAt: null, href: "/agents/bookkeeper", line: "The bookkeeper couldn’t find a receipt.", about: "photos" };
-const k1 = doneKey(fy, "2026-12-09");
+const k1 = doneKey(fy);
 assert.ok(isDoneKey(k1) && k1.startsWith(`${fy.id}|`), "a done key is the card id and a fingerprint, in the shape the action accepts");
-assert.equal(doneKey(fy, "2026-12-10"), k1, "most FYIs stay done across days");
-assert.notEqual(doneKey({ ...fy, title: "2 charges need a receipt photo" }, "2026-12-09"), k1, "new words make a new card: a second charge comes back");
-const budget: InboxCard = { ...fy, id: "fy_budget__agents_x", about: "budget", title: "Bram reached today’s budget" };
-assert.notEqual(doneKey(budget, "2026-12-09"), doneKey(budget, "2026-12-10"), "a budget reached is a new card each day");
+assert.equal(doneKey({ ...fy, createdAt: ago(30) }), k1, "an FYI stays done across days");
+assert.notEqual(doneKey({ ...fy, title: "2 charges need a receipt photo" }), k1, "new words make a new card: a second charge comes back");
 assert.ok(canMarkDone(fy));
 assert.ok(!canMarkDone({ ...fy, source: "scheduled" }) && !canMarkDone({ ...fy, source: "waiting" }), "going out on Allow keeps its Cancel, a failed change its Retry");
-assert.notEqual(doneKey({ ...fy, sig: "2026-12-01~A~10" }, "d"), doneKey({ ...fy, sig: "2026-12-02~B~10" }, "d"), "same count, other charges: a new card");
+assert.notEqual(doneKey({ ...fy, sig: "2026-12-01~A~10" }), doneKey({ ...fy, sig: "2026-12-02~B~10" }), "same count, other charges: a new card");
 assert.ok(!canMarkDone(qa) && !canMarkDone({ ...fy, kind: "approve" }), "Approve and Answer cards leave by being decided");
 assert.ok(!canMarkDone({ ...fy, source: "approval" }) && !canMarkDone({ ...fy, source: "offer" }) && !canMarkDone({ ...fy, source: "plan" }), "a draft with its lead, a suggested Allow and a team's plan aren't hidden by Done");
 assert.ok(!canMarkDone({ ...fy, about: "job", job: { planId: "p", n: 1, words: "" } }), "a job for you is ticked on its plan instead");
 for (const bad of ["", "x", "a|B", "a b|1", `${"a".repeat(151)}|1`, "a|123456789", null, 3]) assert.ok(!isDoneKey(bad), `refused key ${String(bad)}`);
-assert.equal(doneKey({ ...fy, id: "z".repeat(300) }, "d").split("|")[0].length, 150, "long ids are cut to fit the key");
+assert.equal(doneKey({ ...fy, id: "z".repeat(300) }).split("|")[0].length, 150, "long ids are cut to fit the key");
 assert.equal(DONE_DAYS, 30);
 assert.equal(headWhen(fy, now), "", "an FYI's long line stays out of the card header, which squeezed the title");
 assert.equal(headWhen(qa, now), "Takes “Wait” in 5 h");
