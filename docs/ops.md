@@ -114,10 +114,12 @@ panel without lighting the dot.
 | Kept Handbook pages past Still true? (90 days unlooked at), general and department pages | Worth a look | Open the Handbook |
 | Connections signed in for over 30 days, not paused, that no run's tool step or approval card used in 30 days, in one row | Worth a look | Open Connections |
 
-A connection counts as used when a run called one of its tools (`run_steps`, by each catalog tool's `needs`, or a custom
-server's own tool ids) or a card used one of its write tools (`agent_actions`, by action type). Servers whose use doesn't show
-that way are left out: those with report tools (written by code after a run) and GitHub (agents in Claude reach it through
-their routine). These reads are skipped by the light read, so they never email.
+A connection counts as used when a run called one of its tools (`run_steps`: each catalog tool's `needs`, its turned-on
+hosted tools `h_<server>__*`, or a custom server's own tool ids), a card used one of its write tools (`agent_actions`, by
+action type), or an active goal's number or a saved event chain names it. Left out (`unusedCandidates`): Shopify and Mercury
+(code reads them every day for the daily numbers and the brief), GitHub (agents in Claude reach it through their routine),
+servers with report tools, and sign-ins with no tools a run's steps would show. Each look at `run_steps` stops at the first
+step found. These reads are skipped by the light read, so they never email.
 
 **Morning brief.** Its fixed watch list no longer has its own failed-runs line: it lists the Ops check's Fix-now rows, each
 with its fix (`core/brief/rules.ts`, the light read).

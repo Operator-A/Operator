@@ -20,6 +20,7 @@ import { emailOwner, hasEmail } from "@/integrations/email";
 import { firingsBetween } from "@/core/flow-rules";
 import { loadFlow } from "@/core/flow";
 import { loadCrew } from "@/agents/registry";
+import { unusedCandidates } from "@/core/ops-rules";
 import { OPS_RULES, alertEmail, alertsDue, opsFindings, opsFine, spendOf, type Finding, type Fine, type OpsFacts } from "@/core/ops-rules";
 import { cache } from "react";
 
@@ -35,8 +36,7 @@ function serverTools(): Map<McpId, string[]> {
   for (const t of Object.values(TOOLS)) { const sv = serverOfTool(t); if (sv) m.set(sv, [...(m.get(sv) ?? []), t.id]); }
   return (toolsByServer = m);
 }
-/** Servers whose use doesn't show as a run's tool step: reports written by code after a run, and GitHub, which agents in Claude reach through their routine. */
-const USED_ELSEWHERE = new Set<string>(["github"]); // the API returns at most this many rows a request, whatever the limit asks
+ // the API returns at most this many rows a request, whatever the limit asks
 
 /** Reads up to `max` rows a page at a time (the query must be ordered), so nothing is cut at the API's row cap. */
 async function paged(make: (from: number, to: number) => PromiseLike<Res>, max: number): Promise<Res & { cut: boolean }> {
@@ -69,7 +69,7 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
   let runsFrom: number | undefined;
   const soon = (OPS_RULES.EXPIRE_SOON_DAYS) * DAY, sinceUnused = iso(now - OPS_RULES.UNUSED_DAYS * DAY);
   const count = (x: Res) => (x.error ? null : x.count ?? 0);
-  const [agents, runs, failedJobs, overdueJobs, conns, refused, sw, flowRaw, org, hidden, tz, ledger, fires, goals, readings, expired, expiryHours, lessonsSoon, skillsSoon, hbRows, hbDepts, acted] = await Promise.all([
+  const [agents, runs, failedJobs, overdueJobs, conns, refused, sw, flowRaw, org, hidden, tz, ledger, fires, goals, readings, expired, expiryHours, lessonsSoon, skillsSoon, hbRows, hbDepts, acted, customNames] = await Promise.all([
     read<OpsFacts["agents"]>("agents", db().from("agents").select("id, name, enabled, daily_budget_usd, stage, created_at"),
       (d) => (d as { id: string; name: string; enabled: boolean; daily_budget_usd: number; stage: string | null; created_at: string }[]).map((a) => ({ id: a.id, name: a.name, enabled: !!a.enabled, dailyBudgetUsd: Number(a.daily_budget_usd) || 0, retired: a.stage === "retired", createdAt: a.created_at })), []),
     read<OpsFacts["runs"]>("runs", paged((a, b) => db().from("agent_runs").select("id, agent_id, status, error, started_at, trigger, cost_usd, summary, hops").gte("started_at", iso(now - OPS_RULES.COST_DAYS * DAY)).order("started_at", { ascending: false }).range(a, b), light ? 2 * PAGE : 5 * PAGE)
@@ -94,16 +94,18 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     // spend from the usage ledger (the database writes it from agent_runs): this month and last, bucketed by day in code
     read<{ agent_id: string; cost_usd: number; at: string }[] | null>("spend", light ? skip(null) : paged((a, b) => db().from("usage_ledger").select("agent_id, cost_usd, at").eq("kind", "run").gte("at", iso(now - 63 * DAY)).order("at", { ascending: false }).range(a, b), 40 * PAGE), (d) => d as { agent_id: string; cost_usd: number; at: string }[], null),
     read<{ chain_key: string; fire_at: string }[]>("chains", light ? skip([]) : db().from("chain_fires").select("chain_key, fire_at").gte("fire_at", iso(now - (OPS_RULES.SILENT_HOURS + 2) * 3.6e6)).limit(PAGE), (d) => d as { chain_key: string; fire_at: string }[], []),
-    read<{ id: string; title: string; department_id: string; created_at: string }[] | null>("goals", light ? skip(null) : db().from("goals").select("id, title, department_id, created_at").eq("state", "active").limit(200), (d) => d as { id: string; title: string; department_id: string; created_at: string }[], null),
+    read<{ id: string; title: string; department_id: string; created_at: string; metric?: unknown }[] | null>("goals", light ? skip(null) : db().from("goals").select("id, title, department_id, created_at, metric").eq("state", "active").limit(200), (d) => d as { id: string; title: string; department_id: string; created_at: string; metric?: unknown }[], null),
     read<{ goal_id: string; day: string }[]>("goals", light ? skip([]) : db().from("goal_readings").select("goal_id, day").gte("day", new Date(now - 30 * DAY).toISOString().slice(0, 10)).order("day", { ascending: false }).limit(PAGE), (d) => d as { goal_id: string; day: string }[], []),
     // upkeep (slice 3), all skipped by the light read: cards that expired unanswered, suggestions about to, the Handbook, what each connection did
     light ? null : db().from("approvals").select("id", { count: "exact", head: true }).eq("status", "expired").eq("reject_reason", "stale").gte("decided_at", iso(now - 7 * DAY)).then(count, () => null),
     light ? null : db().from("policies").select("value_json").eq("key", "approval_expiry_hours").maybeSingle().then((x) => { const n = Number((x.data as { value_json?: unknown } | null)?.value_json); return Number.isFinite(n) && n > 0 ? n : 72; }, () => 72),
     light ? null : db().from("agent_memory").select("id", { count: "exact", head: true }).eq("grp", "lesson").eq("state", "proposed").lte("created_at", iso(now - LESSON_CAPS.days * DAY + soon)).gt("created_at", iso(now - LESSON_CAPS.days * DAY)).then(count, () => null),
     light ? null : db().from("skill_suggestions").select("id", { count: "exact", head: true }).eq("state", "proposed").lte("created_at", iso(now - SKILL_CAPS.suggestDays * DAY + soon)).gt("created_at", iso(now - SKILL_CAPS.suggestDays * DAY)).then(count, () => null),
-    light ? null : loadHandbookRows().catch(() => null),
+    // loadHandbookRows reads an error as no rows, so a head count tells "can't read" apart
+    light ? null : db().from("handbook_sections").select("id", { count: "exact", head: true }).eq("state", "kept").then((x) => (x.error ? null : loadHandbookRows()), () => null),
     light ? null : loadDeptPages().catch(() => null),
-    light ? null : db().from("agent_actions").select("action_type").gte("created_at", sinceUnused).limit(PAGE).then((x) => (x.error ? null : ((x.data ?? []) as { action_type: string }[]).map((r) => r.action_type)), () => null),
+    light ? null : db().from("agent_actions").select("action_type").gte("created_at", sinceUnused).order("created_at", { ascending: false }).limit(PAGE).then((x) => (x.error ? null : ((x.data ?? []) as { action_type: string }[]).map((r) => r.action_type)), () => null),
+    light ? ({} as Record<string, string>) : db().from("mcp_custom_servers").select("id, name").then((x) => Object.fromEntries(((x.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name])), () => ({} as Record<string, string>)),
   ]);
   const chains = (flowRaw?.flow.chains ?? []).filter((c) => c.on);
   const flowSince = flowRaw?.createdAt ? Date.parse(flowRaw.createdAt) : 0;
@@ -119,24 +121,21 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     for (const r of (c.data ?? []) as { id: string; name: string }[]) names[r.id] = r.name;
   }
   // connections signed in for over UNUSED_DAYS that no run's tool step or card used in that time (skipped by the light read)
-  let unused: { id: string; name: string }[] | undefined;
+  let unused: { id: string; name: string }[] | undefined, connChecked = 0;
   if (!light && acted) {
-    const actedOn = new Set(acted.map((t) => serverOfAction(t)).filter(Boolean));
     const byServer = serverTools();
-    const cands = conns.filter((c) => !c.paused_at && c.connected_at && Date.parse(c.connected_at) < now - OPS_RULES.UNUSED_DAYS * DAY && !USED_ELSEWHERE.has(c.id) && !actedOn.has(c.id as McpId))
-      .filter((c) => isCustomId(c.id) || (isMcpId(c.id) && !(MCP_SERVERS[c.id].reportTools as readonly string[]).length && (byServer.get(c.id)?.length ?? 0) > 0))
-      .slice(0, 20);
-    const used = await Promise.all(cands.map((c) => {
-      const q = db().from("run_steps").select("id", { count: "exact", head: true }).gte("at", sinceUnused);
-      return (isCustomId(c.id) ? q.like("tool", `${c.id}__%`) : q.in("tool", byServer.get(c.id as McpId) ?? [])).then((x) => (x.error ? true : (x.count ?? 0) > 0), () => true);
+    // a goal's number or a saved event chain that names a connection uses it, though no run's step shows it
+    const named = JSON.stringify([(goals ?? []).map((g) => g.metric ?? null), chains.map((c) => (c.start.type === "event" ? c.start : null))]);
+    const toolsOf = (id: string) => (isCustomId(id) ? [] : isMcpId(id) && !(MCP_SERVERS[id].reportTools as readonly string[]).length && byServer.get(id)?.length ? byServer.get(id)! : null);
+    const cands = unusedCandidates(conns, now, { toolsOf, actedOn: new Set(acted.map((t) => serverOfAction(t)).filter((x): x is McpId => !!x)), named });
+    connChecked = cands.length;
+    // one look per candidate, stopping at the first step found (a used connection costs one row)
+    const used = await Promise.all(cands.map((id) => {
+      const q = db().from("run_steps").select("id").gte("at", sinceUnused);
+      const f = isCustomId(id) ? q.like("tool", `${id}__%`) : q.or(`tool.in.(${toolsOf(id)!.join(",")}),tool.like.h_${id}__*`);
+      return f.limit(1).then((r) => (r.error ? true : (r.data ?? []).length > 0), () => true);
     }));
-    const idle = cands.filter((_, i) => !used[i]);
-    const customIdle = idle.filter((c) => isCustomId(c.id) && !names[c.id]).map((c) => c.id);
-    if (customIdle.length) {
-      const c = await db().from("mcp_custom_servers").select("id, name").in("id", customIdle);
-      for (const r of (c.data ?? []) as { id: string; name: string }[]) names[r.id] = r.name;
-    }
-    unused = idle.map((c) => ({ id: c.id, name: names[c.id] ?? (MCP_SERVERS as Record<string, { name: string }>)[c.id]?.name ?? c.id }));
+    unused = cands.filter((_, i) => !used[i]).map((id) => ({ id, name: customNames[id] ?? (MCP_SERVERS as Record<string, { name: string }>)[id]?.name ?? id }));
   }
   const stalePages = hbRows && hbDepts && org ? [
     ...Object.values(staleSections(hbRows, now)).map((x) => x!.days),
@@ -155,7 +154,7 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     expiredApprovals: expired == null || expiryHours == null ? undefined : { count: expired, hours: expiryHours },
     expiring: lessonsSoon == null && skillsSoon == null ? undefined : { lessons: lessonsSoon ?? 0, skills: skillsSoon ?? 0 },
     handbookStale: stalePages ? { count: stalePages.length, days: stalePages.length ? Math.max(...stalePages) : 0 } : undefined,
-    unused,
+    unused, connChecked,
     spend,
     budgets: org && spend ? org.departments.filter((d) => d.monthlyBudgetUsd != null).map((d) => ({ id: d.id, name: d.name, budgetUsd: d.monthlyBudgetUsd ?? 0, spentCents: agentsIn(org, d.id).reduce((t, id) => t + (spend.byAgent[id] ?? 0), 0) })) : undefined,
     schedules: light || !flowRaw ? undefined : chains.filter((c) => c.start.type === "schedule").map((c) => {

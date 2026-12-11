@@ -103,6 +103,8 @@ export interface OpsFacts {
   handbookStale?: { count: number; days: number };
   /** Connections signed in for over UNUSED_DAYS that no run or card used in that time. */
   unused?: { id: string; name: string }[];
+  /** How many connections the unused check could judge (0: the Connections line says nothing). */
+  connChecked?: number;
 }
 
 /** Thresholds, in one place (decided 2026-12-11). */
@@ -330,7 +332,7 @@ export function opsFine(f: OpsFacts, found: readonly Finding[]): Fine[] {
   if (f.expiredApprovals && !has("approvals_expired")) out.push({ k: "Approvals", v: f.expiredApprovals.count ? `${plural(f.expiredApprovals.count, "card")} expired this week` : "none expired this week" });
   if (f.expiring && !has("lessons_expiring") && !has("skills_expiring")) out.push({ k: "Suggestions", v: "no lesson or skill about to expire" });
   if (f.handbookStale && !has("handbook_stale")) out.push({ k: "Handbook", v: "every kept page looked at in 90 days" });
-  if (f.unused && !has("unused")) out.push({ k: "Connections", v: `each used in the last ${OPS_RULES.UNUSED_DAYS} days` });
+  if (f.unused && f.connChecked && !has("unused")) out.push({ k: "Connections", v: `each used in the last ${OPS_RULES.UNUSED_DAYS} days` });
   if (f.goals && f.orgOn && !has("goal")) out.push({ k: "Goals", v: f.goals.length ? `${plural(f.goals.length, "goal")}, each read in the last ${OPS_RULES.GOAL_DAYS} days` : "none active" });
   return out;
 }
@@ -518,6 +520,20 @@ function upkeepFindings(f: OpsFacts): Omit<Finding, "hideKey">[] {
     });
   }
   return out;
+}
+
+/** Read every day by code outside any run (daily numbers, the brief, goal readings), or by agents in Claude through their routine. */
+export const USED_ELSEWHERE: ReadonlySet<string> = new Set(["shopify", "mercury", "github"]);
+
+/**
+ * The connections the unused check asks about: signed in over UNUSED_DAYS ago, not paused, not read by code every day, no
+ * card used one of its write tools, no goal or saved event chain names it, and with tools a run's steps would show
+ * (`toolsOf` null: it can't tell, so it says nothing). The query for each is then one look at run_steps.
+ */
+export function unusedCandidates(conns: readonly { id: string; paused_at: string | null; connected_at: string | null }[], now: number,
+  x: { toolsOf: (id: string) => readonly string[] | null; actedOn: ReadonlySet<string>; named: string }): string[] {
+  return conns.filter((c) => !c.paused_at && !!c.connected_at && Date.parse(c.connected_at) < now - OPS_RULES.UNUSED_DAYS * 864e5
+    && !USED_ELSEWHERE.has(c.id) && !x.actedOn.has(c.id) && !x.named.includes(c.id) && x.toolsOf(c.id) != null).map((c) => c.id).slice(0, 20);
 }
 
 export function spendOf(rows: readonly { agentId: string; cents: number; at: string }[], now: number, tz: string): OpsSpend {

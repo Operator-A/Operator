@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { migration } from "./lib/schema";
-import { OPS_RULES, alertEmail, alertsDue, causeOf, hideKeyOf, isHideKey, opsCounts, opsFindings, opsFine, spendOf, type OpsFacts } from "../core/ops-rules";
+import { OPS_RULES, alertEmail, alertsDue, causeOf, hideKeyOf, isHideKey, opsCounts, opsFindings, opsFine, spendOf, unusedCandidates, type OpsFacts } from "../core/ops-rules";
 import { spendColumns } from "../core/chart-rules";
 import { isDoneKey } from "../dashboard/inbox-rules";
 import { activityQ, matchRuns } from "../dashboard/activity-rules";
@@ -242,7 +242,13 @@ assert.ok(opsFine({ ...clear, handbookStale: { count: 0, days: 0 } }, []).some((
 const un = opsFindings({ ...clear, unused: [{ id: "mailchimp", name: "Mailchimp" }, { id: "hubspot", name: "HubSpot" }] }).find((x) => x.key === "unused");
 assert.ok(un && un.title === "2 connections aren’t used" && /Mailchimp, HubSpot/.test(un.why) && un.fix.kind === "link" && un.fix.href === "/connections");
 assert.equal(opsFindings({ ...clear, unused: [{ id: "woo", name: "WooCommerce" }] }).find((x) => x.key === "unused")?.title, "WooCommerce isn’t used");
-assert.ok(opsFine({ ...clear, unused: [] }, []).some((x) => x.k === "Connections"));
+assert.ok(opsFine({ ...clear, unused: [], connChecked: 3 }, []).some((x) => x.k === "Connections"));
+// the unused check only asks about old, unpaused connections nobody reads another way, with tools a run's steps would show
+const old = "2026-10-01T00:00:00Z", conn = (id: string, o: Partial<{ paused_at: string; connected_at: string }> = {}) => ({ id, paused_at: o.paused_at ?? null, connected_at: o.connected_at ?? old });
+const toolsOf = (id: string) => (id === "notion" || id === "mercury_write" ? null : ["x"]);
+assert.deepEqual(unusedCandidates([conn("mailchimp"), conn("hubspot", { paused_at: old }), conn("woo", { connected_at: ago(24) }), conn("shopify"), conn("mercury"), conn("github"), conn("notion"), conn("mercury_write"), conn("stripe"), conn("meta"), conn("c_e53b071f")], now, { toolsOf, actedOn: new Set(["stripe"]), named: '[["c_e53b071f"],[{"type":"event","source":"meta"}]]' }), ["mailchimp"],
+  "paused, new, read by code every day, report-only, no tools to see, used by a card, named by a goal or an event chain: none is asked about");
+assert.ok(!opsFine({ ...clear, unused: [], connChecked: 0 }, []).some((x) => x.k === "Connections"), "nothing checked, nothing said");
 // before slice 3's reads (the light read), none of these rows or lines appear
 assert.ok(!opsFine(clear, []).some((x) => ["Approvals", "Suggestions", "Handbook", "Connections"].includes(x.k)));
 
@@ -284,7 +290,10 @@ assert.ok(/<Suspense fallback=\{null\}><TodayOps \/><\/Suspense>/.test(read("app
 assert.ok(/\.in\("id", known\)/.test(hideAct) && /getRoster\(\)/.test(hideAct), "many off duty at once is one update, only for agents in the crew");
 // slice 3 wiring: the light read skips upkeep; unused counts only old, unpaused connections, by their own tools; Claude can ask
 assert.ok(/light \? null : db\(\)\.from\("approvals"\)/.test(src) && /eq\("reject_reason", "stale"\)/.test(src), "expired cards are the gateway's stale ones");
-assert.ok(/!c\.paused_at && c\.connected_at/.test(src) && /USED_ELSEWHERE/.test(src) && /serverOfAction/.test(src), "a paused, new or card-used connection isn't called unused");
+assert.ok(/unusedCandidates\(conns, now/.test(src) && /serverOfAction/.test(src) && /tool\.like\.h_\$\{id\}__\*/.test(src) && /\.limit\(1\)/.test(src), "candidates come from the pure rule; hosted tools count; each look stops at the first step");
+for (const what of ["approvals", "agent_memory", "skill_suggestions", "handbook_sections", "agent_actions", "mcp_custom_servers"]) assert.match(src, new RegExp(`light \\? [^\n]{0,40}db\\(\\)\\.from\\("${what}"\\)`), `the light read skips ${what}`);
+const mcpSrc = read("core/operator-mcp.ts");
+assert.ok(/async function getOpsCheck[\s\S]{0,800}answerText\(body, `\$\{origin\}\/activity#ops`\)/.test(mcpSrc) && /quoted_text:/.test(mcpSrc), "get_ops_check answers through answerText (scrubbed), labels quoted words as data");
 assert.ok(/staleSections\(hbRows, now\)/.test(src), "Handbook pages past Still true? use the Handbook's own rule");
 const mcpRules = read("core/operator-mcp-rules.ts");
 assert.match(mcpRules, /name: "get_ops_check", title: "Ops check", kind: "read", min: "viewer"/, "your Claude can read the Ops check, never fix through it");
