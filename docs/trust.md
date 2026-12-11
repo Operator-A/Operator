@@ -80,5 +80,16 @@ and shows on the new card with **Keep for <agent>** (the agent's own Keep, an ap
 After an edit, a `learn` job runs the agent once (trigger `learn`, at most $0.05) on the before and after; its lesson waits
 on the agent's Desk. Both go through `LESSON_CAPS` and load only after a person keeps them.
 
+**Talk to the agent** (approval cards slice 3, decided 2026-12-11). Where a card offers Send back, it also offers **Talk to
+<agent>**: a short thread under the card (full screen on a phone) with the agent that wrote the draft, loaded only when it
+opens. Each message is one run of that agent through `withRun` (trigger `chat`, `core/talk.ts` through the shared
+`core/agent-chat.ts`, which a department head's chat also uses), told its draft as data and the talk so far, with its own
+read and calculate tools only: no write, report or chat tools, so it can't send, draft, save or change anything. Caps in
+code (`TALK_CAPS` in `core/talk-rules.ts`): 10 messages from people per card, $0.25 a message (less when the draft's project
+has less left; the project is charged), 6 tool steps. Both sides are kept in `approval_talk`; the agent's replies show as
+its words. An agent that runs in Claude can't talk here. **Revise with this** sends the card back (the same path as Send
+back) with the approver's own lines from the talk as the note, and the revision run reads the whole talk as data. Nothing
+said in a talk approves, sends or changes the draft, or picks a recipient, URL, product or category.
+
 **Not built yet.** A per-tool undo window (one window for the business today), and an Undo button for an action
 already applied.

@@ -138,7 +138,7 @@ assert.ok(!/approve\.bind/.test(page) && !/approve\.bind/.test(company), "Approv
 assert.ok(!existsSync("dashboard/components/OrgCanvas.tsx"), "the Crew canvas is gone: the chart is department boxes with hand-off lines (hand-offs slice 3)");
 
 const headChat = read("core/head-chat.ts"), actions = read("dashboard/chatActions.ts");
-assert.ok(/withRun\(headId, "chat"/.test(headChat), "every message to a head is one logged run through withRun");
+assert.ok(/chatRun\(\{\s*agentId: headId, trigger: "chat"/.test(headChat) && /withRun\(o\.agentId, o\.trigger/.test(read("core/agent-chat.ts")), "every message to a head is one logged run through withRun (the shared core/agent-chat.ts)");
 assert.ok(/crewNowTool\(org, deptId\)/.test(headChat) && /fileProposalTool\(reach, deptId\)/.test(headChat), "the head sees and files for its own department only");
 assert.ok(!/callWriteTool|core\/gateway/.test(headChat), "the head's chat never reaches the gateway");
 assert.ok(/export async function sendToHead[\s\S]*?asRole\("approver"\)[\s\S]*?controlsOn\(\)[\s\S]*?cleanMessage/.test(actions), "sendToHead checks the role, real runs and the message");

@@ -12,6 +12,7 @@ import { propose } from "@/core/gateway";
 import { EDITABLE, applyEdits, editSummary, editableFields, previewValue, readDiff } from "@/core/edit-rules";
 import { LEARN_JOB, LEARN_TRIGGER, REVISE_CAPS, REVISE_JOB, REVISE_TRIGGER, cardLessonItem, changedLabels, learnMessages, readLearn, readRevision, reviseMessages, wasOf } from "@/core/revise-rules";
 import { saveCardLesson } from "@/core/memory";
+import { readTalkRows, talkBlock, type TalkRow } from "@/core/talk-rules";
 import { chargeRevision, projectOfRun } from "@/core/projects";
 import { kindName } from "@/core/kind-labels";
 import { maxOutFor, tokensIn } from "@/core/ask-rules";
@@ -34,14 +35,43 @@ async function queue(kind: typeof REVISE_JOB | typeof LEARN_JOB, approvalId: str
 export const queueRevise = (approvalId: string, origin: string) => queue(REVISE_JOB, approvalId, origin);
 export const queueLearn = (approvalId: string, origin: string) => queue(LEARN_JOB, approvalId, origin);
 
-interface Card { id: string; agent_id: string; title: string; status: string; preview: Record<string, unknown> | null; revision: number; revises: string | null; owner_note: string | null; edit_diff: unknown; action_id: string; tool: string; target: string; action_type: string; args: Record<string, unknown>; run_id: string | null }
-async function card(id: string): Promise<Card | null> {
+export interface Card { id: string; agent_id: string; title: string; status: string; preview: Record<string, unknown> | null; revision: number; revises: string | null; owner_note: string | null; edit_diff: unknown; action_id: string; tool: string; target: string; action_type: string; args: Record<string, unknown>; run_id: string | null }
+/** A card with its action, as the revise, learn and talk runs need it. */
+export async function card(id: string): Promise<Card | null> {
   const { data, error } = await db().from("approvals").select("id, agent_id, title, status, preview, revision, revises, owner_note, edit_diff, action_id, agent_actions(tool, target, action_type, args_json, run_id)").eq("id", id).maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return null;
   const a = (Array.isArray(data.agent_actions) ? data.agent_actions[0] : data.agent_actions) as { tool: string; target: string; action_type: string; args_json: Record<string, unknown> | null; run_id: string | null } | null;
   if (!a) return null;
   return { id: data.id as string, agent_id: data.agent_id as string, title: String(data.title ?? ""), status: String(data.status), preview: (data.preview as Record<string, unknown> | null) ?? {}, revision: Number(data.revision ?? 1), revises: (data.revises as string | null) ?? null, owner_note: (data.owner_note as string | null) ?? null, edit_diff: data.edit_diff, action_id: data.action_id as string, tool: a.tool, target: a.target, action_type: a.action_type, args: a.args_json ?? {}, run_id: a.run_id };
+}
+
+/** The first card of a draft's revisions (its run says which project it came from) and the notes on the cards before. */
+export async function rootOf(c: Card): Promise<{ root: Card; earlier: string[] }> {
+  const earlier: string[] = [];
+  let root = c;
+  for (let i = 0; i < REVISE_CAPS.revisions && root.revises; i++) {
+    const up = await card(root.revises);
+    if (!up) break;
+    if (up.owner_note) earlier.unshift(up.owner_note);
+    root = up;
+  }
+  return { root, earlier };
+}
+
+/** The words on a card a person may edit, as the agent is shown them (its own words, given as data). */
+export function shownFields(c: Card): { key: string; label: string; value: string }[] {
+  return editableFields(c.tool, c.args).map((f) => ({
+    key: f.key, label: f.label,
+    value: f.kind === "tags" && Array.isArray(c.args[f.key]) ? (c.args[f.key] as unknown[]).join(", ") : typeof c.args[f.key] === "string" ? (c.args[f.key] as string) : previewValue(f, c.preview ?? {}),
+  }));
+}
+
+/** A card's talk (slice 3), oldest first; null when its table isn't there yet. */
+export async function loadTalk(approvalId: string): Promise<TalkRow[] | null> {
+  const { data, error } = await db().from("approval_talk").select("id, who, text, created_at, cost_usd").eq("approval_id", approvalId).order("created_at", { ascending: true }).limit(40);
+  if (error) return null;
+  return readTalkRows(data);
 }
 
 /** One model turn for a run: text back and its cost, worked out in code; null text when the cap leaves no room. */
@@ -69,25 +99,16 @@ export async function runReviseJob(p: { approvalId: string }): Promise<{ failed?
   const def = EDITABLE[c.tool];
   const fields = editableFields(c.tool, c.args);
   if (!def || !fields.length || c.revision >= REVISE_CAPS.revisions) return { outcome: "Nothing to revise on this card." };
-  // earlier notes on this draft, and the first card's run (the project it came from), walking back at most 3 cards
-  const earlier: string[] = [];
-  let root = c;
-  for (let i = 0; i < REVISE_CAPS.revisions && root.revises; i++) {
-    const up = await card(root.revises);
-    if (!up) break;
-    if (up.owner_note) earlier.unshift(up.owner_note);
-    root = up;
-  }
-  const [agent, project] = await Promise.all([agentOf(c.agent_id), projectOfRun(root.run_id)]);
+  const { root, earlier } = await rootOf(c);
+  const [agent, project, talk] = await Promise.all([agentOf(c.agent_id), projectOfRun(root.run_id), loadTalk(c.id)]);
   if (!agent) return { failed: true, outcome: "The agent isn’t there any more." };
   const cap = project ? Math.min(REVISE_CAPS.usd, project.left) : REVISE_CAPS.usd;
   if (project && cap < 0.01) return { outcome: "Its project’s budget has run out, so the revision wasn’t written. Raise the budget, then send it back again." };
-  const now = Object.fromEntries(fields.map((f) => [f.key, typeof c.args[f.key] === "string" ? (c.args[f.key] as string) : previewValue(f, c.preview ?? {})]));
-  const shown = fields.map((f) => ({ key: f.key, label: f.label, value: f.kind === "tags" && Array.isArray(c.args[f.key]) ? (c.args[f.key] as unknown[]).join(", ") : now[f.key] }));
+  const shown = shownFields(c);
   const n = c.revision + 1;
   try {
     const res = await withRun(c.agent_id, REVISE_TRIGGER, async (runId) => {
-      const { system, user } = reviseMessages({ agent: agent.name, title: c.title, kind: kindName(c.tool), fields: shown, note: c.owner_note!, earlier, locked: def.locked });
+      const { system, user } = reviseMessages({ agent: agent.name, title: c.title, kind: kindName(c.tool), fields: shown, note: c.owner_note!, earlier, locked: def.locked, talk: talk?.length ? talkBlock(talk, agent.name) : "" });
       const t = await turn(agent.model, system, user, cap, REVISE_CAPS.outMax);
       if (!t.text) return { ...t.base, status: "skipped", summary: `Revision not written: ${t.why ?? "the model answered with no text"}.` };
       const got = readRevision(t.text, fields.map((f) => f.key));

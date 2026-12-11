@@ -1,6 +1,6 @@
 "use server";
-// Approve with my edits, Send back for a revision and the lesson on the card (approval cards slices 1 and 2, docs/trust.md,
-// decided 2026-12-11). An approver
+// Approve with my edits, Send back for a revision, the lesson on the card and Talk to the agent (approval cards slices 1-3,
+// docs/trust.md, decided 2026-12-11). An approver
 // changes a draft's words and approves it in one tap; the gateway checks the new words as a fresh proposal and every
 // fresh check runs again right before the write. Optional words under Teach <agent> save straight away as a rule in the
 // approver's own words, like Not this. Checks the member's role first with asRole; the client never refreshes the page
@@ -13,6 +13,8 @@ import { controlsOn } from "@/core/controls";
 import { ANNOTATE, applyApproved, editAndApprove, sendBackForRevision } from "@/core/gateway";
 import { queueLearn, queueRevise } from "@/core/revise";
 import { cleanNote } from "@/core/revise-rules";
+import { loadTalk, talkToAgent } from "@/core/talk";
+import { TALK_MISSING, cleanTalk, talkNote, talkUse, type TalkRow } from "@/core/talk-rules";
 import { keepLessonFor } from "@/core/lessons";
 import { discardLesson } from "@/core/memory";
 import { db } from "@/core/db";
@@ -80,6 +82,41 @@ export async function sendBackCard(approvalId: string, note: string): Promise<Re
     const name = (await agentNames([d.agentId]))[d.agentId] ?? "The agent";
     return { ok: true, text: `Sent back. ${name} is writing the next revision; it comes back as a new card.${d.trust}`.trim() };
   } catch (e) { revalidatePath("/", "layout"); return { ok: false, text: e instanceof Error ? e.message : String(e) }; }
+}
+
+/** What the card's Talk panel shows: both sides (the agent's marked as its words) and how many messages are left. */
+export interface TalkView { ok: boolean; text?: string; rows: { id: string; who: "person" | "agent"; text: string }[]; used: number; left: number; spent: number }
+const talkView = (rows: readonly TalkRow[], text?: string, ok = true): TalkView => ({ ok, text, rows: rows.map((r) => ({ id: r.id, who: r.who, text: r.text })), ...talkUse(rows) });
+
+/** Opens a card's talk (approval cards slice 3): read only when the panel opens, never on a page load. */
+export async function openCardTalk(approvalId: string): Promise<TalkView> {
+  const { no } = await asRole("approver"); if (no) return talkView([], no.text, false);
+  if (!UUID.test(approvalId)) return talkView([], "Unknown approval.", false);
+  const rows = await loadTalk(approvalId);
+  return rows ? talkView(rows) : talkView([], TALK_MISSING, false);
+}
+
+/** One message to the agent that wrote the card's draft: a logged run with its read tools only (core/talk.ts). */
+export async function talkOnCard(approvalId: string, message: string): Promise<TalkView> {
+  const { me, no } = await asRole("approver"); if (no) return talkView([], no.text, false);
+  if (!UUID.test(approvalId)) return talkView([], "Unknown approval.", false);
+  const m = cleanTalk(message);
+  if ("problem" in m) return talkView((await loadTalk(approvalId)) ?? [], m.problem, false);
+  try {
+    const r = await talkToAgent(approvalId, m.text, UUID.test(me.id) ? me.id : null);
+    return r.ok ? talkView(r.rows) : talkView(r.rows ?? [], r.text, false);
+  } catch (e) { return talkView((await loadTalk(approvalId).catch(() => null)) ?? [], e instanceof Error ? e.message : String(e), false); }
+}
+
+/** Revise with this: sends the card back with the approver's own lines from the talk as the note (slice 2's path). */
+export async function reviseWithTalk(approvalId: string): Promise<Result> {
+  const { no } = await asRole("approver"); if (no) return no;
+  if (!UUID.test(approvalId)) return { ok: false, text: "Unknown approval." };
+  const rows = await loadTalk(approvalId);
+  if (!rows) return { ok: false, text: TALK_MISSING };
+  const note = talkNote(rows);
+  if (!note) return { ok: false, text: "Say what you want changed first, then tap Revise with this." };
+  return sendBackCard(approvalId, note);
 }
 
 /**

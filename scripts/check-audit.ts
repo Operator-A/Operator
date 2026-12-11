@@ -89,6 +89,9 @@ const NOT_AUDITED: Record<string, string> = {
   refreshGoalNumbers: "reads tools with their usual inputs to list numbers; changes nothing an agent may do",
   sendToAvery: "a chat message, kept in the chat",
   sendToHead: "a chat message to a department head, kept in the department chat",
+  talkOnCard: "a talk message to the agent on an approval card, kept in approval_talk",
+  openCardTalk: "only reads a card's talk",
+  reviseWithTalk: "sends the card back through sendBackCard, which audits",
 };
 
 const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/goalActions.ts", "dashboard/proposalActions.ts", "dashboard/chatActions.ts", "dashboard/peopleActions.ts", "dashboard/setupActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/packActions.ts", "dashboard/skillActions.ts", "dashboard/editActions.ts"];
