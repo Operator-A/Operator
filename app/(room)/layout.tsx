@@ -20,7 +20,7 @@ import { UNKNOWN_BUSINESS, initials } from "@/core/business-rules";
 import { ROLE_LABELS, atLeast } from "@/core/roles";
 import { liveRows, minsWord, workingWord } from "@/dashboard/header-rules";
 import { ACTIVITY_HREF } from "@/dashboard/activity-rules";
-import { alertCount } from "@/core/status";
+import { alertCount } from "@/core/ops";
 import { SIDE_COOKIE, parseSide } from "@/dashboard/compact-rules";
 import { CompactWatch } from "@/dashboard/components/compact";
 
@@ -60,7 +60,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
     // Skills (docs/skills.md, skills library slice 1): the business's written ways to do a task, switched on per agent
     { href: "/skills", match: ["/skills", "/skills/*"], icon: "sparkles", label: "Skills" },
   ];
-  // Activity is Runs and Status on one page (slice 12): a red dot only while something is broken
+  // Activity is the Ops check and Runs on one page (docs/ops.md): a red dot only while something cheap to count is broken (failed or late jobs, paused connections)
   const more = [
     { href: ACTIVITY_HREF, match: [ACTIVITY_HREF, "/runs*"], icon: "activity", label: "Activity", dot: broken ? `${broken} need${broken === 1 ? "s" : ""} a look` : undefined },
     // Packs (packs slice 4): every department and agent pack this business can add

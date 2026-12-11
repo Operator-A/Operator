@@ -62,7 +62,7 @@ a schema-only dump of a database with every migration applied (the steps are in 
 `npm run check:baseline` fails when a migration adds or drops a table it doesn't have. 
 In the public repo the baseline is the first file in `supabase/migrations`, and later migrations
 follow it. Checks that read one file of this repo's history (`check:jobs`, `check:mcp`,
-`check:audit`, `check:status`, the history part of `check:tenancy`) skip it there, and
+`check:audit`, `check:ops`, the history part of `check:tenancy`) skip it there, and
 `check:baseline` checks the same things in the baseline (`scripts/lib/schema.ts`).
 
 Tested 2026-11-18: a fresh Supabase database built from the baseline alone dumps byte for byte the

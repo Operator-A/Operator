@@ -1,0 +1,76 @@
+# The Ops check
+
+OPERATOR checking on itself for the owner (decided 2026-12-11). It sits at the top of Activity (`/activity#ops`) and
+answers one question: is anything stopping my agents from doing their work? It is code only: no model, no agent and
+no cost.
+
+- **Fix now** (red, and emailed): something is broken and work is not getting done.
+- **Worth a look** (amber, page only): something is drifting, but nothing is stopped.
+- **Checked and fine** (folded): every check that passed, with its number, so "all clear" is something you can see.
+
+Each row names one fix. A fix is either a link to where the problem is fixed, or the agent page's own duty action
+(`setEnabled`) behind a confirm that lists what changes. Nothing in the Ops check changes anything by itself, and it
+never moves an agent's Can do level, cap or budget.
+
+## Files
+
+- `core/ops-rules.ts`: pure rules (what counts as a problem, its words, its fix, Not now keys, alert timing, the email).
+- `core/ops.ts`: one parallel round of reads through `db()` for the current org (`readOpsFacts`, `readOps`), the red dot's
+  three counts (`alertCount`) and the scheduler's alerts (`sendOpsAlerts`).
+- `dashboard/components/opsCheck.tsx`: the panel. On a phone each row is one line that opens a sheet with its fix.
+- `scripts/check-ops.ts`: `npm run check:ops`.
+
+## What it checks (slice 1)
+
+| Row | Level | Fix |
+| --- | --- | --- |
+| A department with an agent on duty has its report unwritten: no agent on duty holds its head seat, nor the company seat | Fix now | Put the head on duty (confirm), or Seat a head (no head, or a retired one) |
+| The company report isn't written | Fix now | Put the company seat's agent on duty, or seat one |
+| The org switch is off while scheduled chains are on | Fix now | Open the switch (Settings > Schedule) |
+| A connection is paused (a sign-in stopped working, or a custom server changed a tool) | Fix now | Sign in again / Open it |
+| Jobs waiting more than 45 minutes past their time (the scheduler isn't running) | Fix now | See the runs |
+| Background jobs that failed in the last 3 days, one row per kind and cause | Fix now at 2 or more, else Worth a look | See the runs |
+| An agent on duty whose last 3 finished runs all failed | Fix now | By cause (Check the routine, Sign in again, See the runs), then Take off duty (confirm) |
+| An agent on duty failing the same way 2 or more times in 3 days | Fix now | By cause |
+| Single failed runs in 3 days, folded into one row | Worth a look | See the runs |
+| Gateway refusals in the last day | Worth a look | See what was refused |
+| A table that couldn't be read (a migration not applied) | Worth a look | |
+
+Failures group by cause: the first sentence of the error with numbers, ids and quoted text taken out. Error text is the
+run's own words: it is shown cut and quoted with links and addresses taken out, and never chooses a fix (the fix comes from a
+fixed list of causes in code). Dates are in the business's time zone. A missing org switch row reads as off, as the
+scheduler reads it.
+
+## Who sees what
+
+Everyone who can sign in sees the rows and their links. Put on duty shows to the owner, Take off duty to approvers and
+the owner (`setEnabled` checks again), and Not now to the owner only, since a hidden Fix-now row also stops the owner's
+email.
+
+A report with no payer on duty no longer fails its job every day (`core/reports.ts`): the job finishes with its "not
+written" note and the Ops check names it once, with the fix. Write it now still says it wasn't written (`noPayer`).
+
+## Not now
+
+Not now hides a row for 7 days, or until what it says changes. It saves `ops:<key>|<fingerprint of title and why>`
+through its own action (`hideOpsRow` in `dashboard/opsActions.ts`: owner, audited as `ops_not_now`, redraws only
+Activity) into `inbox_done`, which the Inbox's done list leaves out. New numbers bring the row back; late jobs are
+fingerprinted by their count, not the minutes. No migration.
+
+## Alerts
+
+After each round, the scheduler (`/api/dispatch`) emails the owner the Fix-now rows that are due, in one email, through
+`integrations/email.ts` (no recipient argument: the business's owner email on Settings). Each goes out once, then at
+most every 24 hours while it lasts (`status_alerts` holds when each was last sent, marked before the send). A row
+hidden with Not now doesn't email. Worth-a-look rows never email. An alert that can't be sent never stops the scheduler.
+
+The red dot on Activity in the menu stays three cheap counts (failed jobs in the last day, late jobs, paused
+connections) so every page's frame stays fast. It is a subset of Fix now: a row like an unwritten report shows on the
+panel without lighting the dot.
+
+## Later slices
+
+- Slice 2: spend (pace, per run, budgets at 80%), idle agents, silent schedules, stopped goals; a Spend card, a Today
+  line and an Inbox FYI.
+- Slice 3: approvals expiring, lessons and skills expiring, Handbook Still true?, unused connections, MCP
+  `get_ops_check`.

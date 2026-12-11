@@ -173,7 +173,7 @@ const asyncCheck = (async () => {
   fromCookie = "not-a-uuid";
   await assert.rejects(orgId(), /no business named/);
   // no file guesses the org synchronously
-  for (const f of ["core/jobs.ts", "core/business.ts", "core/trace.ts", "core/status.ts", "integrations/mcp.ts", "dashboard/actions.ts"]) {
+  for (const f of ["core/jobs.ts", "core/business.ts", "core/trace.ts", "core/ops.ts", "integrations/mcp.ts", "dashboard/actions.ts"]) {
     assert.ok(!/currentOrgId/.test(readFileSync(f, "utf8")), `${f} reads the org with await orgId()`);
   }
 })();

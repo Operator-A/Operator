@@ -1,7 +1,9 @@
 import Link from "next/link";
-import { getRoster, getTz } from "@/dashboard/data";
-import { readStatus } from "@/core/status";
-import { REALERT_HOURS } from "@/core/status-rules";
+import { getRoster, getTz, requireSession } from "@/dashboard/data";
+import { atLeast } from "@/core/roles";
+import { readOps } from "@/core/ops";
+import { OPS_RULES } from "@/core/ops-rules";
+import { OpsCheck } from "@/dashboard/components/opsCheck";
 import { emailState } from "@/integrations/email";
 import { recentEvents } from "@/core/events";
 import { m4 } from "@/dashboard/format";
@@ -10,24 +12,22 @@ import { inClaude, runLook } from "@/dashboard/status";
 import { deptHue } from "@/dashboard/dept-rules";
 import { IntentLink } from "@/dashboard/components/intentLink";
 import {
-  ACTIVITY_HREF, RESULTS, RESULT_LABEL, STARTS, START_LABEL, activityHref, activityQ, byDay, deptOfAgents, filtered, healthWord, matchRuns, totalsLine,
+  ACTIVITY_HREF, RESULTS, RESULT_LABEL, STARTS, START_LABEL, activityHref, activityQ, byDay, deptOfAgents, filtered, matchRuns, totalsLine,
 } from "@/dashboard/activity-rules";
 
 type Q = { dept?: string; status?: string; trigger?: string; q?: string };
 
-// Activity (docs/department-pages.md, slice 12; mockup v20): Runs and Status on one page. What needs a look
-// first, then every real run (each opens its replay at /runs/<id>), then live events, folded.
+// Activity (docs/department-pages.md, slice 12; mockup v20): Runs and the Ops check (docs/ops.md) on one page. What
+// needs fixing first, then every real run (each opens its replay at /runs/<id>), then live events, folded.
 export default async function Activity({ searchParams }: { searchParams: Promise<Q> }) {
-  // one round (card 302): the crew and its runs, the time zone, what is wrong, the alert email, live events
-  const [sp, roster, tz, status, mail, events] = await Promise.all([searchParams, getRoster(), getTz(), readStatus(), emailState(), recentEvents(20)]);
-  const { facts: f, problems } = status;
+  // one round (card 302): the crew and its runs, the time zone, the Ops check, the alert email, live events
+  const [sp, roster, tz, ops, mail, events, me] = await Promise.all([searchParams, getRoster(), getTz(), readOps(), emailState(), recentEvents(20), requireSession()]);
   const org = roster.chart;
   const depts = (org?.departments ?? []).map((d, i) => ({ id: d.id, name: d.name, hue: deptHue(i) }));
   const q = activityQ(sp, depts.map((d) => d.id));
   const deptOf = deptOfAgents(org, roster.crew.map((a) => a.id));
   const hueOf = Object.fromEntries(depts.map((d) => [d.id, d]));
   const rows = matchRuns(roster.runs, q, deptOf);
-  const health = healthWord(problems);
   const chip = (id: string, label: string, hue?: string) => (
     <IntentLink key={id} href={activityHref(q, { dept: id })} className={"act-chip" + (q.dept === id ? " on" : "")} style={hue ? ({ "--hue": hue } as React.CSSProperties) : undefined}>
       {hue && <i />}{label}
@@ -46,24 +46,7 @@ export default async function Activity({ searchParams }: { searchParams: Promise
         <span style={{ fontSize: 13.5 }} className="muted">What your agents did, and anything that’s broken</span>
       </div>
 
-      <section className={"card act-health" + (health.clear ? " clear" : health.red ? "" : " warn")} id="health">
-        <span className="card-t">{health.text}</span>
-        {health.clear ? <span className="sub">Nothing is stuck, paused or refused. Jobs run on time and every connection is signed in.</span>
-          : problems.map((p) => (
-            <div key={p.key} className="act-hrow">
-              <i className={p.level === "alert" ? "" : "warn"} />
-              <span className="act-ht">{p.title}<small>{p.detail}</small></span>
-              <Link href={p.href} className="btn ghost sm">Open</Link>
-            </div>
-          ))}
-        <div className="act-facts">
-          <span><b>{f.overdueJobs.count}</b> job{f.overdueJobs.count === 1 ? "" : "s"} late</span>
-          <span><b>{f.deadJobs.count}</b> job{f.deadJobs.count === 1 ? "" : "s"} failed today</span>
-          <span><b>{f.failedRuns.count}</b> run{f.failedRuns.count === 1 ? "" : "s"} failed today</span>
-          <span><b>{f.refused.count}</b> refused by the gateway</span>
-          <span><b>{f.paused.length}</b> connection{f.paused.length === 1 ? "" : "s"} paused</span>
-        </div>
-      </section>
+      <OpsCheck findings={ops.findings} fine={ops.fine} checkedAt={`at ${clock(new Date(ops.facts.now).toISOString(), tz)}`} owner={atLeast(me.role, "owner")} approver={atLeast(me.role, "approver")} />
 
       <section className="card act-runs" id="runs">
         <div className="row wrap" style={{ gap: 10 }}><span className="card-t">Runs</span><span className="sp" /><span className="muted" style={{ fontSize: 12 }}>Every real run, last 60 days. Tap one to replay it.</span></div>
@@ -117,7 +100,7 @@ export default async function Activity({ searchParams }: { searchParams: Promise
       </details>
 
       <span className="sub">
-        {mail.ok ? `Red items also email you, once when they start and then at most every ${REALERT_HOURS} hours while they last.` : `Red items show here. ${mail.text}`}
+        {mail.ok ? `Fix-now items also email you, once when they start and then at most every ${OPS_RULES.REALERT_HOURS} hours while they last.` : `Fix-now items show here. ${mail.text}`}
       </span>
     </div>
   );

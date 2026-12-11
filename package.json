@@ -59,7 +59,7 @@
     "check:install": "npx --yes tsx --conditions=react-server scripts/check-install.ts",
     "check:audit": "npx --yes tsx scripts/check-audit.ts",
     "check:traces": "npx --yes tsx scripts/check-traces.ts",
-    "check:status": "npx --yes tsx scripts/check-status.ts",
+    "check:ops": "npx --yes tsx scripts/check-ops.ts",
     "check:open-core": "npx --yes tsx scripts/check-open-core.ts",
     "check:business": "npx --yes tsx scripts/check-business.ts",
     "check:settings": "npx --yes tsx scripts/check-settings.ts",

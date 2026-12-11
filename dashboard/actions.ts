@@ -149,7 +149,7 @@ export async function writeReportNow(deptId: string): Promise<ActionResult> {
     const res = await writeReports(deptId);
     await audit(me, "write_report", deptId);
     revalidatePath(`/dept/${deptId}`);
-    return { ok: res.ok, text: res.text };
+    return { ok: res.ok && !res.noPayer, text: res.text };
   } catch (e) { return fail(e); }
 }
 
@@ -161,7 +161,7 @@ export async function writeCompanyReportNow(): Promise<ActionResult> {
     const res = await writeCompanyReport();
     await audit(me, "write_report", "company");
     revalidatePath("/");
-    return { ok: res.ok, text: res.text };
+    return { ok: res.ok && !res.noPayer, text: res.text };
   } catch (e) { return fail(e); }
 }
 

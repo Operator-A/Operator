@@ -381,10 +381,10 @@ Tests: `npm run check:dept` (the redirects, the menu, the switch, the Schedule s
 
 Mockup v20. Runs and Status become one page, Activity (`/activity`), under the departments in the menu with
 Connections. A red dot sits on it only while something is broken: failed or late jobs, or a paused connection
-(`alertCount` in `core/status.ts`, three counts read with the frame).
+(`alertCount`, now in `core/ops.ts`, three counts read with the frame).
 
-- **What needs a look**, first: each problem from `core/status-rules.ts` with its detail and Open; under it Status's five
-  counts (jobs late, jobs failed, runs failed, refused, paused) as one line. With nothing wrong it reads All clear.
+- **What needs a look**, first. Since 2026-12-11 this is the Ops check (`docs/ops.md`): Fix now, Worth a look and
+  Checked and fine, each row with one fix.
 - **Runs**: department chips (each department's colour, plus Company for agents in none), result, how it started, and
   search, all in the address (`dashboard/activity-rules.ts`; old `/runs?status=&trigger=&q=` links keep their filters).
   Grouped by day; each opens its replay at `/runs/<id>`. The footer keeps the totals and the cost.

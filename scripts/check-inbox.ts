@@ -168,7 +168,7 @@ assert.ok(/<h1>Today<\/h1>/.test(home) && /<InboxStrip /.test(home) && /redirect
 assert.ok(!existsSync("dashboard/needs-rules.ts") && !existsSync("scripts/check-interrupts.ts"), "the four-kind filter and its check are gone");
 const pkg = read("package.json");
 assert.ok(/"check:inbox"/.test(pkg) && !/"check:interrupts"/.test(pkg));
-for (const f of ["dashboard/needs.ts", "dashboard/header-rules.ts", "app/(room)/layout.tsx", "app/(room)/page.tsx", "core/operator-mcp.ts", "core/brief/email.ts", "core/status-rules.ts", "dashboard/components/setupCheck.tsx", "app/(room)/proposals/[id]/page.tsx"])
+for (const f of ["dashboard/needs.ts", "dashboard/header-rules.ts", "app/(room)/layout.tsx", "app/(room)/page.tsx", "core/operator-mcp.ts", "core/brief/email.ts", "core/ops-rules.ts", "dashboard/components/setupCheck.tsx", "app/(room)/proposals/[id]/page.tsx"])
   assert.ok(!/\?tab=approvals|companyHref\("approvals"\)|interruptKind|interruptCount|bellRows/.test(read(f)), `${f}: nothing points at Company › Approvals or the four kinds`);
 assert.ok(existsSync("app/(room)/inbox/page.tsx") && existsSync("app/(room)/inbox/loading.tsx"), "the Inbox has its page and its loading frame");
 assert.ok(/^\.ibx \{/m.test(read("app/globals.css")) && /\.ibx\[data-picked="1"\] \.ibx-list/.test(read("app/globals.css")), "styled, and on a phone the list and the open card are each a page");
