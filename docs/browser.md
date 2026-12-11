@@ -59,7 +59,44 @@ through short signed links, and only ever that run's own (`shotOfRun`).
    tap **Save**. OPERATOR checks it with Browserbase and shows "Set up".
 4. On the **Tools** tab, open **Look at web pages** and pick **Allow** for each agent that should browse.
 
+## Sites and sign-ins (slice 2)
+
+**Connections › Web › Sites** (decided 2026-12-11). The owner decides where agents may look and signs in to a site
+once, for the agents they pick.
+
+- **Where agents may look**: Any public site (the start: signed out, plus the listed sites) or Only these sites
+  (every other page is refused, before the browser sees it and again inside it). Kept on the Browser connection's
+  settings (`reach`), owner only.
+- **Sign in to a site**: OPERATOR adds the site to `browser_sites` and opens a live browser at Browserbase in a sheet
+  (`startSiteSignIn` in `integrations/mcp.ts`, `startLiveSignIn` in `integrations/browser-server.ts`). The owner signs in
+  themselves; OPERATOR never sees what they type, and the live browser is never recorded or logged. **Save sign-in**
+  ends it, and Browserbase saves the browser's session into a Context made for that site. Only the Context's id is kept,
+  sealed in the vault on the site's row (`context_sealed`), opened only by `integrations/mcp.ts`. Cancel deletes a
+  Context made for it. The live browser closes by itself after 10 minutes.
+- **Agents with the sign-in**: per site, the owner picks which agents (among those holding Look at web pages) open it
+  signed in. Everyone else opens it signed out.
+- **Forget** deletes the Context at Browserbase and clears the picks. **Remove site** takes a site that isn't signed
+  in off the list.
+- **Sign-in expired**: when a signed-in page shows a password box, the run marks the site's sign-in expired, carries on
+  signed out, and the row says Sign in again.
+
+How a run uses it (`planOpen` in `core/browser-site-rules.ts`, `core/tools/browser.ts`): before a page opens, code
+checks the reach, then whether this agent opens that site signed in. A signed-in browser stays on its site: a link or
+redirect anywhere else is stopped inside the browser, and opening another site's address closes the browser and opens
+a fresh one, signed out (or signed in to that site, for a picked agent), at most 6 times a run (`SITE_CAPS`).
+`integrations/mcp.ts` opens the sign-in only for a site that is signed in and lists the run's agent, checked again
+there by the same rule; a caller can't pass a sign-in in. Agents' browsers use a sign-in without saving anything back
+to it. Look's guard holds signed in: still nothing but plain reads leaves the browser, so a signed-in agent reads but
+never sends, buys or changes anything on the site.
+
+Caps in code (`SITE_CAPS`): 30 sites a business, 20 agents a site, 6 browser switches a run, 10 minutes for a live
+sign-in. Before the migration `20270217090000_browser_sites.sql` runs, the Sites tab says it isn't set up and every
+agent looks signed out at any public site.
+
+Use a separate, low-privilege account where a site allows it: Browserbase holds the saved session, and a picked agent
+can read anything that account can see.
+
 ## Later slices
 
-Slice 2: sites and owner sign-in through a live view, per-site agent picks (needs its own migration). Slice 3: fill
-and send a form as a gateway action that always asks first, which needs its own yes.
+Slice 3: fill and send a form as a gateway action that always asks first, on a site the owner marks Can send forms,
+which needs its own yes.

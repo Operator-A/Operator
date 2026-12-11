@@ -3223,6 +3223,46 @@ details > summary.bb-h3 { cursor: pointer; }
 .cx-add select { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--bd); background: var(--card); color: var(--ink); }
 .cx-btn { border: 1px solid var(--bd); background: var(--card); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 700; padding: 6px 11px; border-radius: 10px; cursor: pointer; }
 .cx-btn.dark { background: var(--ink); color: var(--card); border-color: var(--ink); }
+/* Connections › Web › Sites (docs/browser.md, agents browse the web slice 2), to the approved mockup's Sites board */
+.bs { background: var(--card); border-radius: 22px; box-shadow: var(--sh); padding: 16px 20px; display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 100%; box-sizing: border-box; }
+.bs-reach { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.bs-rl { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 2px; }
+.bs-rl b { font-size: 14px; } .bs-rl span { font-size: 12.5px; color: var(--ink2); }
+.bs-seg { display: flex; background: var(--track); border-radius: 999px; padding: 3px; }
+.bs-seg button { height: 32px; padding: 0 14px; border-radius: 999px; border: 0; font: inherit; font-size: 12.5px; font-weight: 700; background: transparent; color: var(--ink2); cursor: pointer; }
+.bs-seg button[aria-pressed="true"] { background: var(--ink); color: var(--card); }
+.bs-table { display: flex; flex-direction: column; }
+.bs-tr { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 130px; gap: 10px; align-items: center; font-size: 13px; padding: 10px 0; border-top: 1px solid var(--bd); list-style: none; cursor: pointer; }
+.bs-tr::-webkit-details-marker { display: none; }
+.bs-tr b { overflow-wrap: anywhere; } .bs-tr > span:last-child { text-align: right; }
+.bs-th { font-size: 12px; font-weight: 700; color: var(--mut); padding: 8px 0 4px; cursor: default; }
+.bs-signed { font-weight: 600; } .bs-signed.t-ok { color: var(--mint-ink); } .bs-signed.t-bad { color: var(--red-ink); } .bs-signed.t-plain { color: var(--mut); }
+.bs-open { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 2px 0 12px; }
+.bs-picks { display: flex; gap: 8px; flex-wrap: wrap; }
+.bs-picks button { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--bd); background: var(--card); color: var(--ink2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.bs-picks button[aria-pressed="true"] { background: var(--mint-ink); border-color: var(--mint-ink); color: #fff; }
+.bs-empty { font-size: 13px; color: var(--ink2); padding: 6px 0; border-top: 1px solid var(--bd); }
+.bs-foot { display: flex; gap: 10px; align-items: center; padding-top: 6px; flex-wrap: wrap; }
+.bs-foot span { font-size: 12.5px; color: var(--ink2); flex: 1; min-width: 200px; }
+.bs-go { flex: none; width: auto; display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 18px; border-radius: 999px; border: 0; background: var(--ink); color: var(--card); font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; }
+.bs-go:disabled, .bs-seg button:disabled, .bs-picks button:disabled { opacity: .55; cursor: default; }
+.bs-scrim { position: fixed; inset: 0; background: rgba(17, 17, 20, .28); display: grid; place-items: center; z-index: 60; padding: 16px; }
+.bs-sheet { width: min(520px, 100%); background: var(--card); border-radius: 22px; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 24px 60px rgba(17, 17, 26, .25); }
+.bs-sheet.wide { width: min(900px, 100%); }
+.bs-sheet h2 { margin: 0; font-size: 18px; flex: 1; overflow-wrap: anywhere; }
+.bs-sh { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bs-clock { font-size: 12px; color: var(--mut); }
+.bs-field { font-size: 12.5px; color: var(--ink2); display: flex; flex-direction: column; gap: 6px; }
+.bs-field input { height: 40px; border: 1px solid var(--bd); border-radius: 10px; padding: 0 12px; font: inherit; font-size: 16px; background: var(--card); color: var(--ink); }
+.bs-live { width: 100%; aspect-ratio: 16 / 10; border: 1px solid var(--bd); border-radius: 16px; background: var(--soft); }
+.bs-help { font-size: 12.5px; color: var(--ink2); line-height: 1.5; }
+.bs-btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 720px) {
+  .bs-tr { grid-template-columns: minmax(0, 1fr) auto; }
+  .bs-tr > span:nth-child(3) { grid-column: 1 / -1; color: var(--ink2); font-size: 12.5px; }
+  .bs-th { display: none; }
+  .bs-tr > span:last-child { grid-column: 2; grid-row: 1; }
+}
 .cx-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2); background: var(--soft); border-radius: 12px; padding: 10px 12px; }
 .cx-confirm span { flex: 1 1 260px; }
 .cx-note { font-size: 13px; color: var(--mint-ink); }

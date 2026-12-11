@@ -63,7 +63,7 @@ function Row({ r, f, conn, canSet }: { r: RowView; f: CrewFloor; conn: string; c
 const USE = { off: "Off", ask: "Ask me", allow_undo: "Allow, with undo", allow: "Allow" } as const;
 const names = (n: readonly string[]) => (n.length <= 2 ? n.join(", ") : `${n.slice(0, 2).join(", ")} +${n.length - 2}`);
 
-export function ConnectionPage({ d, f, tab, signIns, canSet, fromSetup = false, back = null }: { d: ConnPage; f: CrewFloor; tab: ConnTab; signIns: ReactNode; canSet: boolean; fromSetup?: boolean; back?: string | null }) {
+export function ConnectionPage({ d, f, tab, signIns, sites = null, siteCount = 0, canSet, fromSetup = false, back = null }: { d: ConnPage; f: CrewFloor; tab: ConnTab; signIns: ReactNode; sites?: ReactNode; siteCount?: number; canSet: boolean; fromSetup?: boolean; back?: string | null }) {
   const { c } = d;
   const showSignIns = !c.builtIn;
   return (
@@ -84,10 +84,11 @@ export function ConnectionPage({ d, f, tab, signIns, canSet, fromSetup = false, 
         </div>
         <nav aria-label={`${c.name} sections`} className="cx-tabs">
           <Link href={connHref(c.id)} aria-current={tab === "tools" ? "page" : undefined}>Tools</Link>
+          {c.sites && <Link href={connHref(c.id, "sites")} aria-current={tab === "sites" ? "page" : undefined}>Sites{siteCount ? ` · ${siteCount}` : ""}</Link>}
           {showSignIns && <Link href={connHref(c.id, "signins")} aria-current={tab === "signins" ? "page" : undefined}>Sign-ins{d.attention && <i aria-label="needs you">!</i>}</Link>}
         </nav>
       </section>
-      {tab === "signins" && showSignIns ? signIns : <>
+      {tab === "sites" && c.sites ? sites : tab === "signins" && showSignIns ? signIns : <>
         <span className="cx-intro">Every {c.name} tool. You choose, per tool and per agent: <b>Off</b>, <b>Ask me</b> (an approval card each time) or <b>Allow</b>.</span>
         {d.hosted.map((h) => <span key={h.name} className="cx-intro">{h.listed ? `${h.name}’s own server has ${h.listed} tools. OPERATOR calls only the ${h.named} below` : `${h.name}’s own server has more tools. OPERATOR calls only the ${h.named} named in its code`}{h.checkedAt ? `; checked ${when(h.checkedAt, f.tz)}` : ""}. A tool it adds later stays off.</span>)}
         {d.groups.map((g) => (

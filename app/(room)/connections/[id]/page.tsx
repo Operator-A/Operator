@@ -7,6 +7,8 @@ import { tabOf } from "@/core/connection-tools-rules";
 import { ConnectionPage } from "@/dashboard/components/connectionPage";
 import { SignIns } from "@/dashboard/components/connectionSignIns";
 import { SkelPane } from "@/dashboard/components/skeletons";
+import { SitesTab } from "@/dashboard/components/browserSites";
+import { listSites } from "@/core/browser-sites";
 import { atLeast } from "@/core/roles";
 import { isCustomId, serverOfToolId } from "@/core/custom-mcp-rules";
 import { getCustomServer, mcpLog, mcpStatus } from "@/integrations/mcp";
@@ -28,11 +30,12 @@ export default async function Connection({ params, searchParams }: { params: Pro
   if (!isConnId(id)) notFound();
   const c = CONN_BY_ID[id];
   const floor = getCrewFloor();
-  const [f, me, d] = await Promise.all([floor, requireSession(), connPage(c, floor)]);
+  const [f, me, d, sites] = await Promise.all([floor, requireSession(), connPage(c, floor), c.sites ? listSites().catch(() => null) : null]);
   const tab = tabOf(sp.tab);
   const note = sp.problem ? { ok: false, text: sp.problem.slice(0, 300) } : sp.connected ? { ok: true, text: `Connected. Pick what each agent may do on the Tools tab${c.mcp === "klaviyo" ? ", and pick the list Email list size counts below" : ""}.` } : null;
   return (
-    <ConnectionPage d={d} f={f} tab={tab} canSet={atLeast(me.role, "owner")} fromSetup={sp.from === "start"} back={safeBack(sp.back)}
+    <ConnectionPage d={d} f={f} tab={tab} canSet={atLeast(me.role, "owner")} fromSetup={sp.from === "start"} back={safeBack(sp.back)} siteCount={sites?.length ?? 0}
+      sites={c.sites ? <Suspense fallback={<SkelPane />}><SitesTab f={f} canSet={atLeast(me.role, "owner")} /></Suspense> : null}
       signIns={<Suspense fallback={<SkelPane />}><SignIns c={c} f={f} role={me.role} note={note} /></Suspense>} />
   );
 }
