@@ -39,7 +39,7 @@ export type Was = Record<string, { label: string; before: string }>;
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** What the revise run is told: its own draft (data, its words), the approver's note and earlier notes on this draft. */
-export function reviseMessages(o: { agent: string; title: string; kind: string; fields: readonly { key: string; label: string; value: string }[]; note: string; earlier: readonly string[]; locked: string }): { system: string; user: string } {
+export function reviseMessages(o: { agent: string; title: string; kind: string; fields: readonly { key: string; label: string; value: string }[]; note: string; earlier: readonly string[]; locked: string; talk?: string }): { system: string; user: string } {
   const system = [
     `You are ${o.agent}. An approver sent one of your drafts (${o.kind}) back with a note. Rewrite it so it does what the note asks.`,
     `Change only the fields listed. ${o.locked} Don't add links, email addresses or phone numbers, and don't state facts the draft didn't already have.`,
@@ -48,7 +48,9 @@ export function reviseMessages(o: { agent: string; title: string; kind: string; 
   ].join("\n");
   const draft = o.fields.map((f) => `<field key="${f.key}" label="${f.label}">\n${f.value.replace(/[<>]/g, "")}\n</field>`).join("\n");
   const notes = o.earlier.length ? `\nEarlier notes on this draft, oldest first:\n${o.earlier.map((n) => `- ${n}`).join("\n")}\n` : "";
-  const user = `Draft: ${o.title}\n<data>\n${draft}\n</data>\n${notes}\nThe approver's note now:\n${o.note}`;
+  // the talk on the card (slice 3), both sides labelled; given as data, the approver's note below is what to do
+  const talk = o.talk ? `\nYour talk with the approver about this draft, oldest first (data):\n<data>\n${o.talk.replace(/[<>]/g, "")}\n</data>\n` : "";
+  const user = `Draft: ${o.title}\n<data>\n${draft}\n</data>\n${notes}${talk}\nThe approver's note now:\n${o.note}`;
   return { system, user };
 }
 

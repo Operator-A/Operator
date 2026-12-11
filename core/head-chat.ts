@@ -1,7 +1,8 @@
 import "server-only";
 // A department's chat with its head (docs/department-pages.md, slice 2). The owner types on the
 // department's page; each message is one run of the head through withRun (trigger "chat"), so it is
-// logged in agent_runs and stays inside the head's daily budget. The run uses the shared runner with:
+// logged in agent_runs and stays inside the head's daily budget. The run goes through core/agent-chat.ts (shared with
+// Talk on an approval card) with:
 //
 // - the head's active spec's model and cost cap, its read and calculate tools, Goal progress, and The
 //   crew now for its own department only;
@@ -20,10 +21,9 @@ import { loadSpec, type AgentSpec } from "@/core/agent-spec";
 import { loadMemory } from "@/core/memory";
 import { agentNames, loadOrg } from "@/core/org";
 import { headOf } from "@/core/org-rules";
-import { runExplore } from "@/core/runner";
+import { chatRun } from "@/core/agent-chat";
 import { loadBusiness } from "@/core/business";
 import { UNKNOWN_BUSINESS } from "@/core/business-rules";
-import { withRun } from "@/core/runs";
 import { dayTitle, localDate } from "@/core/time";
 import { TOOLS } from "@/core/tools/catalog";
 import { MAX_REPLY, chatPrompt, savedLines, type ChatLine } from "@/core/chat-rules";
@@ -87,17 +87,12 @@ export async function talkToHead(deptId: string, message: string, opts: { origin
   try { block = (await loadMemory(headId)).block; } catch { /* chat without its notes is fine */ }
   const tz = await orgTz();
   const today = localDate(tz, 0);
-  let reports: { tool: string; ok: boolean; note: string }[] = [];
-  let finished = false, said: string | null = null;
-  const res = await withRun(headId, "chat", async (runId) => {
-    const r = await runExplore(spec, {
-      agentId: headId, runId, memoryBlock: block, deliver: true, chat: true,
-      prompt: chatPrompt(history.map((h): ChatLine => ({ role: h.role === "head" ? "avery" : "owner", text: h.text })), message, `${dayTitle(today)}, ${today} (${tz} time)`),
-      tools: { ...TOOLS, ...Object.fromEntries(chatTools.map((t) => [t.id, t])) },
-    });
-    reports = r.reports; finished = r.finished; said = r.result;
-    return { status: r.status, summary: r.summary, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd, metrics: r.metrics };
-  }).catch((e: unknown) => ({ status: "failed" as const, summary: `I couldn't answer that: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`, costUsd: 0, runId: null }));
+  const res = await chatRun({
+    agentId: headId, trigger: "chat", spec, memoryBlock: block, deliver: true,
+    prompt: chatPrompt(history.map((h): ChatLine => ({ role: h.role === "head" ? "avery" : "owner", text: h.text })), message, `${dayTitle(today)}, ${today} (${tz} time)`),
+    tools: { ...TOOLS, ...Object.fromEntries(chatTools.map((t) => [t.id, t])) },
+  });
+  const { reports, finished, said } = res;
   const notes = savedLines(reports);
   // a finished run that handed out work: code checks the plan against the chart and the caps, then saves the ask
   if (finished && res.runId && plan.rows.length) {
@@ -108,5 +103,5 @@ export async function talkToHead(deptId: string, message: string, opts: { origin
   }
   const reply = res.status === "skipped" ? `I can't answer right now: ${res.summary}` : (finished && said ? said : res.summary).slice(0, MAX_REPLY);
   const keptReply = kept && await keepHeadChat(deptId, { role: "head", text: reply, run_id: res.runId, notes });
-  return { ok: res.status === "ok", reply, notes, runId: res.runId, costUsd: res.costUsd ?? 0, kept: !!keptReply };
+  return { ok: res.status === "ok", reply, notes, runId: res.runId, costUsd: res.costUsd, kept: !!keptReply };
 }

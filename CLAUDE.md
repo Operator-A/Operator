@@ -247,14 +247,17 @@ only customer emails any action causes are Shopify's own shipping and refund con
   agent's own: an approver; a department, everyone or the Handbook: the owner), and then it is a note that never changes a
   cap or what an agent may do. Before → after numbers are worked out in code; OPERATOR never keeps or forgets a lesson by
   itself. The gateway and integrations never read lessons or evidence (lint).
-- Revisions (`docs/trust.md`, approval cards slices 1 and 2): an approver may edit a draft's words on its card or send it
-  back with a note; only the text fields `EDITABLE` lists per kind (`core/edit-rules.ts`) can change, never who it goes to,
+- Revisions (`docs/trust.md`, approval cards slices 1 to 3): an approver may edit a draft's words on its card, send it
+  back with a note, or talk to the agent that wrote it; only the text fields `EDITABLE` lists per kind (`core/edit-rules.ts`) can change, never who it goes to,
   a list, a target, an amount, stock, a refund, a discount, shipping, an ad pause, a category or a web form, and the
   gateway checks edited words again as a fresh proposal. A send-back's revision is one run of the agent that wrote it
   through `withRun`, with no tools, that changes only those words and comes back through the gateway as a new card at Ask
   me, within `REVISE_CAPS` (`core/revise-rules.ts`: 3 revisions per draft, 20 a day per business, $0.50 each; a project's
-  draft charges its project). An edited or sent-back draft is not clean for Allow. A lesson from an edit or a note waits
-  for a person's Keep like any other.
+  draft charges its project). A talk message is one run of that agent through `withRun` with its read tools only, no
+  write, report or chat tools, within `TALK_CAPS` (`core/talk-rules.ts`: 10 messages per card, $0.25 each); its replies are
+  the agent's words and data, and nothing in a talk approves, sends or changes the draft; Revise with this sends it back with
+  the approver's own lines as the note. An edited or sent-back draft is not clean for Allow. A lesson from an edit or a note
+  waits for a person's Keep like any other.
 - Skills (`docs/skills.md`): a skill is words (a title, when to use it and steps) the business keeps in its library,
   versioned; it never grants a tool or an action, never changes a cap or a level, and never picks a recipient, URL, product
   or category. Only the owner adds, edits, goes back on or switches on a skill for an agent (decided 2026-12-10), within caps
