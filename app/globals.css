@@ -4600,8 +4600,21 @@ a.pj-tr:hover { text-decoration: none; background: color-mix(in srgb, var(--soft
 .pj-cdw { font-size: 12px; color: var(--ink2); line-height: 1.4; }
 .pj-res { font-size: 12.5px; line-height: 1.45; background: var(--soft); border-radius: 12px; padding: 8px 10px; white-space: pre-line; }
 .pj-res a { font-weight: 600; color: var(--ink); }
-.pj-cw { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink2); }
-.pj-chip { font-size: 11px; font-weight: 700; border-radius: 99px; padding: 2px 8px; background: var(--pj-gr); color: var(--pj-gr-ink); white-space: nowrap; }
+/* nothing on a card runs past its edges (decided 2026-12-11): long words break, a long result folds to six lines, the
+   footer wraps with the chip at the right */
+.pj-col, .pj-card { min-width: 0; }
+.pj-ct, .pj-cdw, .pj-res, .pj-blk, .pj-nw { overflow-wrap: anywhere; }
+.pj-res.fold { display: flex; flex-direction: column; gap: 4px; }
+.pj-more-in { position: absolute; opacity: 0; pointer-events: none; }
+.pj-rt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; }
+.pj-more-in:checked ~ .pj-rt { display: block; -webkit-line-clamp: unset; line-clamp: none; }
+.pj-rl { display: flex; gap: 12px; align-items: center; white-space: normal; }
+.pj-more { font-weight: 600; color: var(--ink); cursor: pointer; }
+.pj-more::after { content: "Show all"; } .pj-more-in:checked ~ .pj-rl .pj-more::after { content: "Show less"; }
+.pj-more-in:focus-visible ~ .pj-rl .pj-more { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+.pj-cw { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; font-size: 12px; color: var(--ink2); }
+.pj-cn { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.pj-chip { font-size: 11px; font-weight: 700; border-radius: 99px; padding: 2px 8px; background: var(--pj-gr); color: var(--pj-gr-ink); white-space: nowrap; margin-left: auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .pj-chip.c-late { background: var(--pj-rd); color: var(--pj-off-ink); } .pj-chip.c-run { background: var(--pj-bl); color: var(--pj-bl-ink); } .pj-chip.c-warn { background: var(--pj-am); color: var(--pj-am-ink); }
 /* Needs a tool (docs/needs.md): the strip on a stuck task card, from the approved mockup */
 .pj-card.stuck, .pj-card.blocked { border: 1px solid var(--pj-need-line); }
