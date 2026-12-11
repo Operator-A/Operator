@@ -73,6 +73,7 @@
     "check:baseline": "npx --yes tsx scripts/check-baseline.ts",
     "check:daily-numbers": "npx --yes tsx scripts/check-daily-numbers.ts",
     "check:brief": "npx --yes tsx scripts/check-brief.ts",
+    "check:run-brief": "npx --yes tsx scripts/check-run-brief.ts",
     "check:setup": "npx --yes tsx --conditions=react-server scripts/check-setup.ts",
     "check:setup-check": "npx --yes tsx --conditions=react-server scripts/check-setup-check.ts",
     "check:cost": "npx --yes tsx --conditions=react-server scripts/check-cost.ts",

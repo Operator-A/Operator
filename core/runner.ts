@@ -51,6 +51,7 @@ import { NEED_TOOL } from "@/core/need-rules";
 import { BROWSER_RULES, TOOLSET_NAME, dropOldImages, isBrowserCall, toolsetEntry, type Usage } from "@/core/browser-rules";
 import { NOT_EXECUTED, runBrowser } from "@/core/tools/browser";
 import { BROWSER_SUBMIT_GRANT, FORM_RULES } from "@/core/browser-form-rules";
+import { BRIEF_FIELDS, briefText, cleanBrief, splitNotes, type Brief } from "@/core/run-brief-rules";
 
 export const SAFETY = `Rules you always follow. They are set in code and come before anything else:
 - You work for the business named after these rules, for its owner and the people they trust.
@@ -108,6 +109,24 @@ const FINISH_DESK = {
     },
   },
 };
+
+/**
+ * finish with the brief's fields (docs/run-briefs.md, run summaries slice 1): one line, what it found, what's missing, next
+ * steps and a folded write-up, in place of one paragraph. Every run but a chat reply; `result` stays for older callers.
+ */
+function withBrief<T extends typeof FINISH>(f: T): T {
+  return {
+    ...f,
+    input_schema: {
+      ...f.input_schema,
+      properties: { ...BRIEF_FIELDS, ...f.input_schema.properties, result: { type: "string", description: "Leave this out: line, found, missing, next and write_up replace it." } },
+      required: ["line"],
+    },
+  } as T;
+}
+const FINISH_BRIEF = withBrief(FINISH);
+const FINISH_DESK_BRIEF = withBrief(FINISH_DESK);
+export const BRIEF_RULE = "Your result is read on a phone at a glance. In finish: line is one sentence on what happened; found, missing and next are short lines, not paragraphs; a draft, outline or notes for another agent go in write_up. Don't repeat the same fact in two parts.";
 
 const MAX_OUT = 8000;          // tokens per model turn
 const MAX_RESULT_CHARS = 12000; // what one tool result may hand the model
@@ -210,6 +229,8 @@ export interface ExploreOpts {
    * conversation so far, and the reply is not saved as her output, so no agent reads it as a report.
    */
   chat?: boolean;
+  /** Hand back a brief in finish (docs/run-briefs.md): on for every run but a chat reply unless set; a project task sets it. */
+  brief?: boolean;
   prompt?: string;
   /**
    * Shared brain, slice 4b (core/brain-tools.ts workedFor): what has worked for the action types this agent
@@ -306,7 +327,10 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
    *  they were made with, so a list that changes between turns makes the next request a 400. A server tool's
    *  per-run cap is kept by a note and the step limit's wrap-up instead of by dropping it from the list. */
   let callable: ToolDef[] = offered;
-  const toolList = () => [...callable.map(asTool), opts.desk ? FINISH_DESK : FINISH] as unknown as Anthropic.Beta.BetaToolUnion[];
+  // a chat reply keeps the one result; every other run, and a project task, hands back a brief (docs/run-briefs.md)
+  const briefOn = opts.brief ?? !opts.chat;
+  const finishTool = briefOn ? (opts.desk ? FINISH_DESK_BRIEF : FINISH_BRIEF) : (opts.desk ? FINISH_DESK : FINISH);
+  const toolList = () => [...callable.map(asTool), finishTool] as unknown as Anthropic.Beta.BetaToolUnion[];
   const today = localDate(tz, 0);
   const system = [
     { type: "text" as const, text: SAFETY },
@@ -316,6 +340,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     { type: "text" as const, text: `Your name: ${spec.name}.\n\nYour job, from ${ownerWord(biz)}:\n${spec.directive}${spec.goodResult ? `\n\nWhat a good result looks like:\n${spec.goodResult}` : ""}` },
     ...(opts.memoryBlock ? [{ type: "text" as const, text: opts.memoryBlock }] : []),
     ...(opts.desk ? [{ type: "text" as const, text: DESK_RULES }] : []),
+    ...(briefOn ? [{ type: "text" as const, text: BRIEF_RULE }] : []),
     ...(serverTools.length ? [{ type: "text" as const, text: WEB_RULES }] : []),
     ...(looks ? [{ type: "text" as const, text: offered.some((t) => t.id === BROWSER_SUBMIT_GRANT) ? `${BROWSER_RULES} ${FORM_RULES}` : BROWSER_RULES }] : []),
     ...(hasCustom ? [{ type: "text" as const, text: CUSTOM_RULES }] : []),
@@ -343,6 +368,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   // the most one model turn may write (card 200): the call and the cost check before it use the same number
   const maxOut = Math.min(MAX_OUT, Math.max(1000, Math.round(opts.maxOut ?? MAX_OUT)));
   let cited: unknown = null;
+  let briefRaw: unknown = null;
   // the desk (docs/desk.md): what the model wrote at finish, and whether this run read anything from outside
   // (a handoff, web pages, a tool marked untrusted), so its notes are labelled "From outside"
   // an answer counts as outside too: the question and options it carries may have come from a run that read outside text
@@ -608,6 +634,8 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       if (fin) {
         const fi = fin.input as { result?: unknown; numbers?: unknown; left_off?: unknown; notes?: unknown; lesson?: unknown; skill?: unknown };
         result = String(fi.result ?? "").slice(0, 3000); cited = fi.numbers ?? null;
+        // the brief (docs/run-briefs.md): its plain text, written by code, is the result reports and the summary keep
+        if (briefOn) { briefRaw = fi; const b = cleanBrief(fi); if (b) result = briefText(b).slice(0, 3000); }
         if (opts.desk) {
           if (typeof fi.left_off === "string") leftOff = fi.left_off;
           if (Array.isArray(fi.notes)) deskNotes = fi.notes.filter((n): n is string => typeof n === "string");
@@ -699,9 +727,12 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     else summary += ` (reports not sent: ${opts.deliver ? "the run didn't finish" : "a try sends nothing"})`;
   }
   if (opts.runId && !opts.trying && !opts.chat) summary += await saveOutput(opts.runId, opts.agentId, spec.outputName, summary, traced.numbers, finished);
+  // a finished run's brief, with code's notes as chips (never the model's words)
+  const brief: Brief | null = briefOn && finished ? cleanBrief(briefRaw, splitNotes(summary).chips) : null;
   return {
     status: "ok",
     summary,
+    ...(brief ? { brief } : {}),
     tokensIn, tokensOut, costUsd: Number(spent.toFixed(4)),
     metrics: { ...numbers, ...(opts.long ? { long: 1, hops: opts.long.hops } : {}), finished: finished ? 1 : 0, tool_calls: used, playbook: mode === "playbook" ? 1 : 0, fell_back: mode === "fallback" ? 1 : 0, actions_staged: actions.length, actions_queued: count("queued"), reports_sent: reports.filter((r) => r.ok).length },
     steps, finished, result: finished ? result : null, output: traced.numbers, mode, fellBack, actions, reports,
