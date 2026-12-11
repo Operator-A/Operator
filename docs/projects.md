@@ -2,6 +2,38 @@
 
 A project is long work toward one goal, spread across agents: a finish line ("Done when"), an owner agent, a due date, a
 budget, a board (To do, Doing, Blocked, Check, Done), a log, and a health light worked out in code. Decided 2026-12-09.
+Since 2026-12-11 a project usually starts from one of the business's numbers instead of words (see Starting from a number).
+
+## Starting from a number
+
+Decided 2026-12-11 (epic "Projects start from a number", slice 1). New project is its own page, `/projects/new`, in the
+setup look, one step at a time (`dashboard/components/newProject.tsx`, owner only):
+
+1. **Number.** Every number the goal form can offer, for the whole business (`projectNumbers`, `core/goal-form.ts`):
+   built-in measures, built-in connector numbers and numbers from a server the owner added, grouped by connector, each
+   group saying which departments' agents read it. The owner picks one, then **Hit a number** (a target) or **Push it up**
+   / **Bring it down** (down for a number held under a line, like a cost), the date (`By`) and the budget. A pick with no
+   saved value is read live (`numberNow`, owner only, no model). Code writes the project's name, its Done when and the pace
+   line from the pick (`metricTitle`, `metricDoneWhen`, `metricPace`, `core/project-metric-rules.ts`). A monthly number
+   (orders this month) keeps the date inside the month. **No number fits?** describes the finish line in words instead
+   (Name and Done when), and a waiting draft opens here (`/projects/new?draft=1`).
+2. **Plan.** Who plans it (code starts with the head whose department reads the number, else the chief of staff; the owner
+   can change it), and the steps: each to that agent or one directly under it on the chart, typed, from a pack's template,
+   moved up or removed. The side card lists the agents on the plan and what each reads. (Slice 2: the head drafts the plan.)
+3. **Start.** Watch or Ask me, how it will run, and the totals. **Start project** (`newProject`) finds the number again,
+   reads where it stands now on the server (never from the page) and saves it on `projects.metric` with the day; the steps
+   land in To do, checked like Add task. At Ask me the first steps start at once, up to the Doing cap, each through
+   `startTask` (real runs on); at Watch none do. Never Go.
+
+Each morning, with the goal readings (`saveGoalReadings`), code reads every open project's number (`saveProjectReadings`,
+the same reads as goals, each number once) and keeps one row a day in `project_readings`. Where it stands
+(`metricState`): reached, on pace, behind (20+ points short of the time used, once a quarter of the time is gone; for up and
+down, gone the wrong way), missed (the date passed first) or not read. A missed number makes the light Off track and one
+behind pace At risk (`numberLight` into `healthOf`); a worse reason from the tasks comes first. The project's page shows the
+number under the light: now, the target or the aim, where it started, the status, the pace and its line.
+
+The number, its readings and the words code writes from them are data: they never pick an agent, a recipient, URL, product
+or category, never change a cap or what an agent may do, and no model reads or writes them.
 
 ## Who
 
@@ -158,6 +190,10 @@ The migration also adds `project_task` as a jobs kind. Slice 2's `20270210090000
 Slice 3's `20270211090000_project_chain_tasks.sql` adds `project_tasks.chain_key` and `chain_id` for chain tasks; apply it before
 the slice deploys.
 
+`20270222090000_project_metric.sql` (starting from a number) adds `projects.metric` (jsonb) and `project_readings` (one row per
+project per day, with `org_id`, row level security and `org_rows`). Until it is applied, projects are read without the column,
+a project made from a number can't be saved (made from words it can), and no readings are kept.
+
 The migration is additive. Until it is applied, the Projects page says projects aren't set up yet, and Today shows no
 Projects row.
 
@@ -198,7 +234,7 @@ picked owner on the chart now, else to the owner (`placeTasks`). Nothing starts 
 - **OPERATOR's MCP:** `draft_project` keeps the same draft.
 - A draft names an owner only when that agent may own a project, and a due date or budget only when it would pass at save.
   It is gone after 14 days, and a newer one replaces it. Projects shows a strip for it; **Open the draft** fills in New
-  project (`?new=draft`), where the owner can change anything, create it, or discard the draft. A draft makes no project and
+  project in words (`/projects/new?draft=1`), where the owner can change anything, create it, or discard the draft. A draft makes no project and
   starts nothing.
 
 ### Reading from Claude
@@ -218,10 +254,12 @@ owner agent's check-in picks the next task, and a failed task goes back to To do
 
 ## Screens
 
-- `/projects`: the list with Active and Done chips, and a strip when a draft waits. `?new=1` opens the New project panel
-  (Start from: blank or a template), `?new=draft` opens it filled in from the draft.
+- `/projects`: the list with Active and Done chips, and a strip when a draft waits. **New project** opens `/projects/new`
+  (the old `?new=1` and `?new=draft` addresses go there).
+- `/projects/new`: Number, Plan, Start (see Starting from a number).
 - `/projects/<id>`: the project's page.
-  - The header shows the light and why, the mode switch (Go asks a confirm), the owner, Done when, the due date, and spend with a visx sparkline.
+  - The header shows the light and why, the mode switch (Go asks a confirm), the number when it has one (now, target,
+    start, status, pace and a visx sparkline of its readings), the owner, Done when, the due date, and spend with a visx sparkline.
   - The owner agent's plan card, when one waits; otherwise one line on what the mode does now.
   - Board and Log views (`?tab=log` opens the Log).
   - On a phone the board shows one column at a time, picked with chips.
@@ -232,6 +270,13 @@ owner agent's check-in picks the next task, and a failed task goes back to To do
 1. Watch by hand: the tables, the pages, Start, Check, the log and the light (`check:projects`).
 2. Ask me and Go: the owner agent's check-ins, plan cards in the Inbox and the shared plan card.
 3. Chains as tasks, pack templates, drafts from the Ask bar, and MCP `list_projects`, `get_project` and `draft_project`.
+
+Starting from a number (decided 2026-12-11), its own three slices:
+
+1. The New project page, `projects.metric`, the daily reading into `project_readings` and the number's light
+   (`20270222090000_project_metric.sql`, `check:project-metric`).
+2. Code picks the head; the head's opening check-in drafts the plan with a why for each step.
+3. One suggested hire from the packs.
 
 
 ## Needs a tool

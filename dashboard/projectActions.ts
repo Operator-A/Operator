@@ -9,6 +9,11 @@ import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
 import { addTask, createProject, decidePlan, discardDraft, getProject, markDone, reopenTask, sendBack, setBudget, setMode, setState, startTask, takeTask } from "@/core/projects";
 import { TEMPLATE_CAPS, budgetChange, cleanNote, modeChange } from "@/core/project-rules";
+import { checkMetric, metricDoneWhen, metricTitle, startsAtOnce, type ProjectMetric } from "@/core/project-metric-rules";
+import { projectNumbers } from "@/core/goal-form";
+import { readMeasures } from "@/core/measures";
+import { orgTz } from "@/core/tz";
+import { localDate } from "@/core/time";
 import { asRole } from "./data";
 import { controlsOn } from "./session";
 import { selfOrigin } from "./aiConnect";
@@ -19,17 +24,69 @@ const fail = (e: unknown): Result => ({ ok: false, text: e instanceof Error ? e.
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const redraw = (id?: string) => { revalidatePath("/projects"); if (id) revalidatePath(`/projects/${id}`); revalidatePath("/"); revalidatePath("/inbox"); };
 
-/** New project: saved at Ask me (or Watch when picked; never Go); the page then opens it. Owner only. */
-export async function newProject(input: { title: string; doneWhen: string; owner: string; due: string; budget: string; goal: string; mode?: string; tasks?: { title: string; doneWhen: string | null; who: string | null }[]; fromDraft?: boolean; template?: string }): Promise<Result> {
+/** A value code reads now for New project's number step, when none is saved for the pick. Owner only; no model. */
+export async function numberNow(key: string): Promise<{ ok: boolean; value: number | null; text: string }> {
+  const { no } = await asRole("owner"); if (no) return { ...no, value: null };
+  if (typeof key !== "string" || !/^[a-z0-9_:.-]{1,80}$/i.test(key)) return { ok: false, value: null, text: "Unknown number." };
+  try {
+    const got = (await readMeasures([key]))[key]?.reading;
+    if (!got) return { ok: false, value: null, text: "Nothing counts that number." };
+    return "error" in got ? { ok: false, value: null, text: `Couldn’t read it: ${got.error}` } : { ok: true, value: got.value, text: "" };
+  } catch (e) { return { ...fail(e), value: null }; }
+}
+
+export interface NewProjectInput {
+  /** The number step; null when the owner describes the finish line in words instead. */
+  metric: { key: string; aim: string; target: string } | null;
+  title?: string; doneWhen?: string;
+  due: string; budget: string; owner: string; mode: string;
+  steps: { title: string; who: string }[];
+  template?: string; fromDraft?: boolean;
+}
+
+/**
+ * Start project (projects from a number, decided 2026-12-11): owner only. Code finds the picked number again, reads where
+ * it stands now and writes the name and Done when from it; the steps land in To do, checked like Add task. At Ask me the
+ * first steps start at once, up to the Doing cap, each through startTask (real runs on); at Watch none do. Never Go.
+ */
+export async function newProject(input: NewProjectInput): Promise<Result> {
   const { me, no } = await asRole("owner"); if (no) return no;
   try {
-    // tasks from a template or a draft (slice 3): words only; createProject checks each one like Add task
-    const tasks = (Array.isArray(input?.tasks) ? input.tasks : []).slice(0, TEMPLATE_CAPS.tasks).map((t) => ({ title: str(t?.title), doneWhen: str(t?.doneWhen) || null, who: str(t?.who) || null }));
-    const r = await createProject({ title: str(input?.title), doneWhen: str(input?.doneWhen), owner: str(input?.owner), due: str(input?.due), budget: str(input?.budget), goal: str(input?.goal), mode: str(input?.mode), tasks, fromDraft: input?.fromDraft === true }, me.email);
+    const tz = await orgTz();
+    const today = localDate(tz, 0);
+    let title = str(input?.title), doneWhen = str(input?.doneWhen), metric: ProjectMetric | null = null;
+    if (input?.metric) {
+      const key = str(input.metric.key);
+      const nums = await projectNumbers();
+      const g = nums?.groups.find((x) => x.rows.some((r) => r.key === key)) ?? null;
+      const row = g?.rows.find((r) => r.key === key) ?? null;
+      const pick = g && row ? { key: row.key, label: row.label, unit: row.unit, shape: row.shape, from: g.name, server: g.mark && "server" in g.mark ? g.mark.server : null } : null;
+      const read = pick ? (await readMeasures([pick.key]))[pick.key]?.reading : null;
+      const c = checkMetric({ key, aim: str(input.metric.aim), target: str(input.metric.target) }, pick, read && !("error" in read) ? read.value : null, today, str(input?.due));
+      if ("refuse" in c) return { ok: false, text: c.refuse };
+      metric = c.ok;
+      title = metricTitle(metric, str(input?.due));
+      doneWhen = metricDoneWhen(metric, str(input?.due));
+    }
+    const mode = input?.mode === "watch" ? "watch" : "ask";
+    const steps = (Array.isArray(input?.steps) ? input.steps : []).slice(0, TEMPLATE_CAPS.tasks).map((t) => ({ title: str(t?.title), doneWhen: null, who: str(t?.who) || null })).filter((t) => t.title.trim());
+    const r = await createProject({ title, doneWhen, owner: str(input?.owner), due: str(input?.due), budget: str(input?.budget), goal: "", mode, tasks: steps, fromDraft: input?.fromDraft === true, metric }, me.email);
     if (!r.ok) return r;
-    await audit(me, "project_create", r.id, { title: str(input?.title).slice(0, 60), tasks: tasks.length, ...(input?.fromDraft === true ? { from: "draft" } : str(input?.template) ? { template: str(input?.template).slice(0, 64) } : {}) });
-    redraw();
-    return { ok: true, text: "Project created.", href: `/projects/${r.id}` };
+    await audit(me, "project_create", r.id, { title: title.slice(0, 60), tasks: steps.length, mode, ...(metric ? { number: metric.key, aim: metric.aim } : {}), ...(input?.fromDraft === true ? { from: "draft" } : str(input?.template) ? { template: str(input?.template).slice(0, 64) } : {}) });
+    // Ask me starts the first steps now (decided 2026-12-11), each checked by startTask like a Start tap
+    const n = startsAtOnce(mode, steps.length);
+    let started = 0; const why: string[] = [];
+    if (n && controlsOn()) {
+      const got = await getProject(r.id, false);
+      const origin = await selfOrigin();
+      for (const t of (got?.tasks ?? []).filter((x) => x.state === "todo").slice(0, n)) {
+        const s = await startTask(t.id, me.email, origin);
+        if (s.ok) { started++; await audit(me, "project_task_start", t.id); } else why.push(s.text);
+      }
+    }
+    redraw(r.id);
+    const note = !n ? "" : !controlsOn() ? " Real runs are off, so the steps wait in To do." : started === n ? ` ${started} step${started === 1 ? "" : "s"} started.` : ` ${started} of ${n} steps started${why[0] ? `: ${why[0]}` : ""}.`;
+    return { ok: true, text: `Project created.${note}`, href: `/projects/${r.id}` };
   } catch (e) { return fail(e); }
 }
 

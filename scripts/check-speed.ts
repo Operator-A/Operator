@@ -16,6 +16,8 @@ import { liveKey, runOfPath, shouldRefresh } from "../dashboard/live-rules";
 
 // actions that change nothing the page shows: they answer with text only
 const READ_ONLY = new Set([
+  // New project (decided 2026-12-11): a live read of the picked number, shown by the page itself; it saves nothing
+  "dashboard/projectActions.ts:numberNow",
   // Settings › Channels: Connect only hands back a one-time link (the card shows it itself); the status poll only reads
   "dashboard/channelActions.ts:channelConnect", "dashboard/channelActions.ts:channelStatus",
   // Talk on an approval card (approval cards slice 3): the panel shows the thread it gets back; Revise with this refreshes

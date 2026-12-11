@@ -37,6 +37,9 @@ import { checkTaskTool, heldCheckin, noteTool, planTaskTool } from "@/core/proje
 import { loadCrew } from "@/agents/registry";
 import { loadFlow } from "@/core/flow";
 import { startStep } from "@/core/chain";
+import { readMetric, type ProjectMetric } from "@/core/project-metric-rules";
+import { fmt } from "@/core/goal-rules";
+import { readMeasures } from "@/core/measures";
 import {
   AGENT_CHECK, CHECKIN_JOB, MODE_START, MODE_WORDS, PROJECTS_MISSING, PROJECT_CAPS, PROJECT_JOB, PROJECT_TRIGGER, budgetLeft, checkPlan, checkProject, checkTask,
   checkinCap, checkinPrompt, checkinRefusal, chainResult, dueWords, goDrop, isLiveProject, isOpenTask, morningDue, onProjects, ownerSeats, placeTasks, planCap, planExpired, projectPrompt,
@@ -44,7 +47,8 @@ import {
   type TaskInput, type TemplateTask,
 } from "@/core/project-rules";
 
-const missing = (m: string) => (/chain_key|chain_id/.test(m) ? CHAIN_TASKS_MISSING : /projects|project_tasks|project_log|project_checkins|schema cache|jobs_kind_check/.test(m) ? PROJECTS_MISSING : m);
+const missing = (m: string) => (/metric|project_readings/.test(m) ? METRIC_MISSING : /chain_key|chain_id/.test(m) ? CHAIN_TASKS_MISSING : /projects|project_tasks|project_log|project_checkins|schema cache|jobs_kind_check/.test(m) ? PROJECTS_MISSING : m);
+const METRIC_MISSING = "Projects from a number aren’t set up yet: apply the migration 20270222090000_project_metric.sql, or describe the finish line in words.";
 const CHAIN_TASKS_MISSING = "Chain tasks aren’t set up yet: apply the migration 20270211090000_project_chain_tasks.sql.";
 const num = (v: unknown) => Number(v ?? 0) || 0;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,6 +56,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export interface ProjectRow {
   id: string; title: string; done_when: string; owner_agent: string; department_id: string | null; due_on: string | null; budget_usd: number;
   mode: Mode; state: string; goal_id: string | null; spent_usd: number; fail_streak: number; created_by: string; created_at: string; updated_at: string; finished_at: string | null;
+  /** The number it moves (decided 2026-12-11), or null for a project made from words or before the migration. */
+  metric: ProjectMetric | null;
 }
 export interface TaskRow {
   id: string; project_id: string; title: string; done_when: string | null; agent_id: string; state: string; due_on: string | null; added_by: string; by_agent: boolean;
@@ -66,7 +72,10 @@ export interface LogRow { id: string; at: string; who: string; kind: "owner" | "
 
 const P_COLS = "id, title, done_when, owner_agent, department_id, due_on, budget_usd, mode, state, goal_id, spent_usd, fail_streak, created_by, created_at, updated_at, finished_at";
 const T_COLS = "id, project_id, title, done_when, agent_id, state, due_on, added_by, by_agent, run_id, result, outside, cost_usd, failed, note, checked_by, position, created_at, started_at, ended_at, done_at, chain_key, chain_id, needs";
-const asP = (r: Record<string, unknown>) => ({ ...r, budget_usd: num(r.budget_usd), spent_usd: num(r.spent_usd), fail_streak: num(r.fail_streak) }) as ProjectRow;
+const asP = (r: Record<string, unknown>) => ({ ...r, budget_usd: num(r.budget_usd), spent_usd: num(r.spent_usd), fail_streak: num(r.fail_streak), metric: readMetric(r.metric) }) as ProjectRow;
+// projects.metric comes with the migration 20270222090000_project_metric.sql: until it is applied, read without it
+const P_COLS_M = `${P_COLS}, metric`;
+const noMetricCol = (e: { message: string } | null) => !!e && /metric/.test(e.message);
 const asT = (r: Record<string, unknown>) => ({ ...r, cost_usd: num(r.cost_usd), needs: readNeeds(r.needs) }) as TaskRow;
 const asL = (r: Record<string, unknown>) => ({ ...r, cost_usd: r.cost_usd == null ? null : num(r.cost_usd) }) as LogRow;
 
@@ -74,10 +83,11 @@ const asL = (r: Record<string, unknown>) => ({ ...r, cost_usd: r.cost_usd == nul
 
 /** Every project with its tasks, newest first; null when the tables aren't there yet. Two reads, side by side. */
 export async function listProjects(): Promise<{ projects: ProjectRow[]; tasks: TaskRow[] } | null> {
-  const [p, t] = await Promise.all([
-    db().from("projects").select(P_COLS).order("created_at", { ascending: false }).limit(100),
+  const [p0, t] = await Promise.all([
+    db().from("projects").select(P_COLS_M).order("created_at", { ascending: false }).limit(100),
     db().from("project_tasks").select(T_COLS).order("position").limit(3000),
   ]);
+  const p = noMetricCol(p0.error) ? await db().from("projects").select(P_COLS).order("created_at", { ascending: false }).limit(100) : p0;
   if (p.error || t.error) return null;
   return { projects: (p.data ?? []).map((r) => asP(r as Record<string, unknown>)), tasks: (t.data ?? []).map((r) => asT(r as Record<string, unknown>)) };
 }
@@ -85,11 +95,12 @@ export async function listProjects(): Promise<{ projects: ProjectRow[]; tasks: T
 /** One project, its tasks and (when asked) its log, in one round. Null when it isn't there or the tables aren't. */
 export async function getProject(id: string, withLog: boolean): Promise<{ project: ProjectRow; tasks: TaskRow[]; log: LogRow[] } | null> {
   if (!UUID.test(id)) return null;
-  const [p, t, l] = await Promise.all([
-    db().from("projects").select(P_COLS).eq("id", id).maybeSingle(),
+  const [p0, t, l] = await Promise.all([
+    db().from("projects").select(P_COLS_M).eq("id", id).maybeSingle(),
     db().from("project_tasks").select(T_COLS).eq("project_id", id).order("position").limit(500),
     withLog ? db().from("project_log").select("id, at, who, kind, what, run_id, cost_usd").eq("project_id", id).order("at", { ascending: false }).limit(200) : Promise.resolve({ data: [], error: null }),
   ]);
+  const p = noMetricCol(p0.error) ? await db().from("projects").select(P_COLS).eq("id", id).maybeSingle() : p0;
   if (p.error || !p.data || t.error) return null;
   return { project: asP(p.data as Record<string, unknown>), tasks: (t.data ?? []).map((r) => asT(r as Record<string, unknown>)), log: (l.data ?? []).map((r) => asL(r as Record<string, unknown>)) };
 }
@@ -108,7 +119,7 @@ const person = (email: string) => email.split("@")[0].slice(0, 60) || "Someone";
  * `tasks` (slice 3: from a pack's template or a draft) land in To do, each checked like Add task; one that goes to an
  * agent no longer in reach goes to the owner agent. `fromDraft` clears the waiting draft once it's saved.
  */
-export async function createProject(input: ProjectInput & { mode?: unknown; tasks?: readonly TemplateTask[]; fromDraft?: boolean }, by: string): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
+export async function createProject(input: ProjectInput & { mode?: unknown; tasks?: readonly TemplateTask[]; fromDraft?: boolean; metric?: ProjectMetric | null }, by: string): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
   const org = await loadOrg();
   const owners = ownerSeats(org);
   const tz = await orgTz();
@@ -121,11 +132,12 @@ export async function createProject(input: ProjectInput & { mode?: unknown; task
   const mode: Mode = input.mode === "watch" ? "watch" : MODE_START;
   const { data, error } = await db().from("projects").insert({
     title: c.title, done_when: c.doneWhen, owner_agent: c.owner, department_id: seat.deptId, due_on: c.dueOn, budget_usd: c.budgetUsd, goal_id: c.goalId,
-    mode, state: "active", created_by: by.slice(0, 200),
+    mode, state: "active", created_by: by.slice(0, 200), ...(input.metric ? { metric: input.metric } : {}),
   }).select("id").single();
   if (error || !data) return { ok: false, text: missing(error?.message ?? "The project wasn’t saved.") };
   const names = await agentNames([c.owner]);
-  await log(data.id as string, person(by), "owner", `Created the project at ${MODE_WORDS[mode]}, owner ${names[c.owner] ?? c.owner}${c.dueOn ? `, due ${c.dueOn}` : ""}, budget $${c.budgetUsd.toFixed(2)}.`);
+  if (input.metric) await saveReading(data.id as string, input.metric.startDay, input.metric.start);
+  await log(data.id as string, person(by), "owner", `Created the project${input.metric ? ` to move ${input.metric.label.toLowerCase()} (${fmt(input.metric.start, input.metric.unit)} today)` : ""} at ${MODE_WORDS[mode]}, owner ${names[c.owner] ?? c.owner}${c.dueOn ? `, due ${c.dueOn}` : ""}, budget $${c.budgetUsd.toFixed(2)}.`);
   const start = (input.tasks ?? []).slice(0, TEMPLATE_CAPS.tasks);
   if (start.length) {
     const reach = taskReach(org, c.owner);
@@ -808,5 +820,51 @@ export async function projectInbox(): Promise<ProjectInboxItem[]> {
     const x = by.get(task.project_id);
     if (x) out.push({ kind: "check", id: task.id, projectId: x.id, project: x.title, ownerAgent: x.owner_agent, deptId: x.department_id, mode: x.mode, createdAt: task.ended_at ?? task.created_at, task });
   }
+  return out;
+}
+
+// ---- The number (projects from a number, decided 2026-12-11)
+
+/** Saves one day's reading of a project's number. Quiet when the table isn't there yet. */
+async function saveReading(projectId: string, day: string, value: number, at = new Date().toISOString()) {
+  await db().from("project_readings").upsert({ project_id: projectId, day, value, read_at: at }, { onConflict: "org_id,project_id,day" })
+    .then(({ error }) => { if (error && !/project_readings|schema cache/.test(error.message)) console.error(`[projects] reading ${projectId}`, error.message); });
+}
+
+/**
+ * Reads the number of every open project that has one, in code (the same reads as goals, each number once), and saves
+ * today's reading. Run with the daily goal readings. Returns what happened, in words.
+ */
+export async function saveProjectReadings(day: string, now = Date.now()): Promise<string> {
+  const { data, error } = await db().from("projects").select("id, metric").in("state", ["active", "paused"]).not("metric", "is", null).limit(PROJECT_CAPS.active * 2);
+  if (error) return "";
+  const open = (data ?? []).map((r) => ({ id: r.id as string, m: readMetric(r.metric) })).filter((r): r is { id: string; m: ProjectMetric } => !!r.m);
+  if (!open.length) return "";
+  const read = await readMeasures(open.map((r) => r.m.key), new Date(now));
+  let saved = 0;
+  for (const r of open) {
+    const got = read[r.m.key]?.reading;
+    if (!got || "error" in got) continue;
+    await saveReading(r.id, day, got.value, new Date(now).toISOString());
+    saved++;
+  }
+  return ` Saved ${saved} project number${saved === 1 ? "" : "s"}${saved < open.length ? `; ${open.length - saved} gave no number` : ""}.`;
+}
+
+/** A project's saved readings from `fromDay` on, oldest first. Empty when none or the table isn't there. */
+export async function projectReadings(projectId: string, fromDay: string): Promise<{ day: string; value: number }[]> {
+  if (!UUID.test(projectId)) return [];
+  const { data, error } = await db().from("project_readings").select("day, value").eq("project_id", projectId).gte("day", fromDay).order("day").limit(120);
+  if (error) return [];
+  return (data ?? []).map((r) => ({ day: String(r.day), value: Number(r.value) }));
+}
+
+/** The latest reading of each of these projects, for the Projects list's lights. */
+export async function latestReadings(projectIds: readonly string[]): Promise<Record<string, { day: string; value: number }>> {
+  if (!projectIds.length) return {};
+  const { data, error } = await db().from("project_readings").select("project_id, day, value").in("project_id", [...projectIds]).order("day", { ascending: false }).limit(projectIds.length * 3);
+  if (error) return {};
+  const out: Record<string, { day: string; value: number }> = {};
+  for (const r of data ?? []) { const id = String(r.project_id); if (!(id in out)) out[id] = { day: String(r.day), value: Number(r.value) }; }
   return out;
 }

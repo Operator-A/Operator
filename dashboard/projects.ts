@@ -6,11 +6,16 @@ import type { Roster } from "@/dashboard/data";
 
 /** What these views read from the floor: names, the chart, the clock and the time zone (getRoster and getTz, card 304). */
 export type ProjectFloor = Pick<Roster, "byId" | "chart" | "now"> & { tz: string; health?: Record<IntegrationId, boolean> };
-import { blockedTasks, listProjects, getProject, lastCheckin, loadDraft, savedChains, waitingPlans, type CheckinRow, type LogRow, type ProjectRow, type TaskRow } from "@/core/projects";
+import { blockedTasks, listProjects, getProject, lastCheckin, latestReadings, loadDraft, projectReadings, savedChains, waitingPlans, type CheckinRow, type LogRow, type ProjectRow, type TaskRow } from "@/core/projects";
+import { projectNumbers } from "@/core/goal-form";
+import { AIM_NAMES, metricPace, metricState, numberLight, optimizeAim, startDue, startTargetFor, type ProjectMetric } from "@/core/project-metric-rules";
+import { fmt, type MeasureShape, type Unit } from "@/core/goal-rules";
+import { NEED_SERVER } from "@/core/builtin-number-rules";
+import { MCP_SERVERS, isMcpId } from "@/core/mcp-rules";
+import { markOfCustom, markOfServer, type MarkData } from "@/core/connection-marks";
 import { projectTemplates } from "@/core/packs";
 import { orgOn } from "@/core/org-switch";
 import { controlsOn } from "@/core/controls";
-import { listGoals } from "@/core/goals";
 import { localDate } from "@/core/time";
 import { loadSpec } from "@/core/agent-spec";
 import { TOOLS } from "@/core/tools/catalog";
@@ -41,8 +46,10 @@ export interface ProjectLine {
 
 const deptName = (f: ProjectFloor, id: string | null) => (id ? f.chart?.departments.find((d) => d.id === id)?.name ?? null : null);
 
-function lineOf(f: ProjectFloor, p: ProjectRow, tasks: readonly TaskRow[], today: string, plan: CheckinRow | null = null): ProjectLine & { health: Health } {
-  const health = healthOf(p, tasks, today, f.now, plan?.created_at ?? null);
+function lineOf(f: ProjectFloor, p: ProjectRow, tasks: readonly TaskRow[], today: string, plan: CheckinRow | null = null, reading: { value: number } | null = null): ProjectLine & { health: Health } {
+  // a project that starts from a number (decided 2026-12-11): its latest reading moves the light
+  const num = p.metric ? numberLight(metricState(p.metric, reading?.value ?? null, today, p.due_on)) : null;
+  const health = healthOf(p, tasks, today, f.now, plan?.created_at ?? null, num);
   const ended = p.state === "done" || p.state === "dropped";
   const planWaits = !!plan && !ended;
   const owner = whoOf(f, p.owner_agent).name;
@@ -60,36 +67,42 @@ export interface OwnerChoice { id: string; label: string; reach: string; reachId
 /** A template or a draft as New project fills it in (slice 3). `who` is an agent id; the form names it, or the owner when it isn't in reach. */
 export interface Starter { id: string; label: string; title: string; doneWhen: string; owner: string | null; due: string | null; budget: number | null; tasks: { title: string; doneWhen: string | null; who: string | null }[] }
 export interface ProjectsView {
-  lines: ProjectLine[]; active: number; atRisk: number; offTrack: number; owners: OwnerChoice[]; goals: { id: string; label: string }[]; budgetStart: number;
-  /** Project templates from packs, and the waiting draft from Ask your team or the MCP (slice 3). */
-  templates: Starter[]; draft: (Starter & { from: string }) | null; names: Record<string, string>;
+  lines: ProjectLine[]; active: number; atRisk: number; offTrack: number;
+  /** The waiting draft from Ask your team or the MCP (slice 3), opened on New project. */
+  draft: { title: string; tasks: number; from: string } | null;
 }
 
-/** The Projects page: every project as a line, and the New project form's choices. Null when the tables aren't there. */
-export async function projectsView(f: ProjectFloor): Promise<ProjectsView | null> {
-  const [d, goals, plans, draft] = await Promise.all([listProjects(), listGoals().catch(() => null), waitingPlans(), loadDraft().catch(() => null)]);
-  if (!d) return null;
-  const today = localDate(f.tz, 0, new Date(f.now));
-  const by = new Map<string, TaskRow[]>();
-  for (const t of d.tasks) by.set(t.project_id, [...(by.get(t.project_id) ?? []), t]);
-  const planOf = new Map(plans.map((c) => [c.project_id, c]));
-  const lines = d.projects.map((p) => lineOf(f, p, by.get(p.id) ?? [], today, planOf.get(p.id) ?? null));
-  const live = lines.filter((l) => isLiveProject(l.state));
+/** Who may own a project, with who each hands tasks to; the packs' templates; the waiting draft. For New project. */
+export interface ProjectChoices { owners: OwnerChoice[]; templates: Starter[]; draft: (Starter & { from: string }) | null; names: Record<string, string> }
+async function projectChoices(f: ProjectFloor): Promise<ProjectChoices> {
+  const draft = await loadDraft().catch(() => null);
   const owners = ownerSeats(f.chart).map((o) => {
     const reach = taskReach(f.chart, o.agentId).slice(1).map((id) => whoOf(f, id).name);
     const name = whoOf(f, o.agentId).name;
-    return { id: o.agentId, label: `${name} · ${o.dept ? `head of ${o.dept}` : "chief of staff"}`, reach: reach.length ? `${name} hands tasks to ${listWords(reach)}, the agents under ${name} on the chart.` : `Only ${name} takes tasks: nobody sits under ${name} on the chart yet.`, reachIds: taskReach(f.chart, o.agentId) };
+    return { id: o.agentId, label: `${name} · ${o.dept ? `head of ${o.dept}` : "chief of staff"}`, reach: reach.length ? `${name} hands steps to ${listWords(reach)}, the agents under ${name} on the chart.` : `Only ${name} takes steps: nobody sits under ${name} on the chart yet.`, reachIds: taskReach(f.chart, o.agentId) };
   });
   const names: Record<string, string> = {};
   for (const o of owners) for (const id of o.reachIds) names[id] = whoOf(f, id).name;
   const ownerIds = owners.map((o) => o.id);
   return {
-    lines, active: live.length, atRisk: live.filter((l) => l.light === "risk").length, offTrack: live.filter((l) => l.light === "off").length, owners,
-    goals: (goals ?? []).filter((g) => g.state === "active").map((g) => ({ id: g.id, label: `${deptName(f, g.department_id) ?? "Company"} · ${g.title}` })), budgetStart: PROJECT_CAPS.budgetStart,
+    owners, names,
     templates: projectTemplates().map((t) => ({ id: t.id, label: `${t.title} · ${t.pack}`, title: t.title, doneWhen: t.doneWhen, owner: t.owner && ownerIds.includes(t.owner) ? t.owner : null, due: null, budget: t.budgetUsd, tasks: t.tasks })),
     draft: draft ? { id: "draft", label: "Draft", title: draft.title, doneWhen: draft.doneWhen, owner: draft.owner && ownerIds.includes(draft.owner) ? draft.owner : null, due: draft.dueOn, budget: draft.budgetUsd, tasks: draft.tasks, from: draft.from } : null,
-    names,
   };
+}
+
+/** The Projects page: every project as a line, and the waiting draft. Null when the tables aren't there. */
+export async function projectsView(f: ProjectFloor): Promise<ProjectsView | null> {
+  const [d, plans, draft] = await Promise.all([listProjects(), waitingPlans(), loadDraft().catch(() => null)]);
+  if (!d) return null;
+  const readings = await latestReadings(d.projects.filter((p) => p.metric && isLiveProject(p.state)).map((p) => p.id));
+  const today = localDate(f.tz, 0, new Date(f.now));
+  const by = new Map<string, TaskRow[]>();
+  for (const t of d.tasks) by.set(t.project_id, [...(by.get(t.project_id) ?? []), t]);
+  const planOf = new Map(plans.map((c) => [c.project_id, c]));
+  const lines = d.projects.map((p) => lineOf(f, p, by.get(p.id) ?? [], today, planOf.get(p.id) ?? null, readings[p.id] ?? null));
+  const live = lines.filter((l) => isLiveProject(l.state));
+  return { lines, active: live.length, atRisk: live.filter((l) => l.light === "risk").length, offTrack: live.filter((l) => l.light === "off").length, draft: draft ? { title: draft.title, tasks: draft.tasks.length, from: draft.from } : null };
 }
 
 /** "Kit", "Kit and Ivy", "Kit, Ivy and Ada". */
@@ -123,6 +136,29 @@ export interface ProjectView {
   goFacts: { reach: string; left: string; caps: string };
   /** Slice 3: the business's saved chains, for Add task's "Run a saved chain". */
   chains: { key: string; name: string }[];
+  /** The number it moves (decided 2026-12-11), or null for a project made from words. */
+  number: NumberView | null;
+}
+export interface NumberView {
+  label: string; from: string; mark: MarkData | null; now: string; start: string; target: string | null; aim: string;
+  line: string; pace: string; status: string; tone: "ok" | "warn" | "bad" | "plain"; pct: number | null;
+  /** The saved readings, oldest first, for the line; the target as its own line when there is one. */
+  series: number[]; days: string[]; targetValue: number | null;
+}
+const STATUS_WORDS = { reached: "Reached", on: "On pace", behind: "Behind", missed: "Missed", ended: "Date passed", unread: "Not read yet" } as const;
+
+/** The number on a project's page: where it stands, against where it started and the target, with its line. */
+export function numberView(m: ProjectMetric, readings: readonly { day: string; value: number }[], today: string, due: string | null): NumberView {
+  const last = readings[readings.length - 1] ?? null;
+  const s = metricState(m, last?.value ?? null, today, due);
+  return {
+    label: m.label, from: m.from, mark: m.server ? markOfServer(m.server) : null,
+    now: last ? fmt(last.value, m.unit) : "—", start: fmt(m.start, m.unit), target: m.target == null ? null : fmt(m.target, m.unit),
+    aim: m.aim === "reach" ? AIM_NAMES.reach : AIM_NAMES[m.aim], line: s.line,
+    pace: due && today <= due ? metricPace({ ...m, start: last?.value ?? m.start }, today, due) : s.why ?? "",
+    status: STATUS_WORDS[s.status], tone: s.status === "reached" ? "ok" : s.status === "behind" ? "warn" : s.status === "missed" ? "bad" : "plain", pct: s.pct,
+    series: readings.map((r) => r.value), days: readings.map((r) => r.day), targetValue: m.target,
+  };
 }
 export interface PlanView { id: string; title: string; when: string; cap: string; rows: { id: string; who: Who; title: string; doneWhen: string | null }[]; dropped: string[] }
 
@@ -182,12 +218,12 @@ function cardOf(f: ProjectFloor, t: TaskRow, today: string, names: Record<string
 
 /** A project's page: its header, the board (or the log) and who a new task may go to. Null when it isn't there. */
 export async function projectView(f: ProjectFloor, id: string, withLog: boolean): Promise<ProjectView | null> {
-  const [got, plans, last, on, saved] = await Promise.all([getProject(id, withLog), waitingPlans(id), lastCheckin(id), orgOn().catch(() => false), savedChains()]);
+  const [got, plans, last, on, saved, readings] = await Promise.all([getProject(id, withLog), waitingPlans(id), lastCheckin(id), orgOn().catch(() => false), savedChains(), projectReadings(id, "2000-01-01")]);
   if (!got) return null;
   const { project: p, tasks } = got;
   const today = localDate(f.tz, 0, new Date(f.now));
   const plan = plans[0] ?? null;
-  const line = lineOf(f, p, tasks, today, plan);
+  const line = lineOf(f, p, tasks, today, plan, readings[readings.length - 1] ?? null);
   const ownerName = whoOf(f, p.owner_agent).name;
   const names: Record<string, string> = { [p.owner_agent]: ownerName };
   const tfmt = new Intl.DateTimeFormat("en-US", { timeZone: f.tz, hour: "numeric", minute: "2-digit" });
@@ -219,6 +255,7 @@ export async function projectView(f: ProjectFloor, id: string, withLog: boolean)
     plan: plan && isLiveProject(p.state) ? planViewOf(f, plan, p.owner_agent) : null,
     strip: stripOf(p, ownerName, last, on && controlsOn(), (a) => whoOf(f, a).name, (iso) => tfmt.format(new Date(iso)).toLowerCase()),
     chains: saved.map((c) => ({ key: c.key, name: c.name })),
+    number: p.metric ? numberView(p.metric, readings, today, p.due_on) : null,
     goFacts: { reach: team.length ? `${listWords(team)} (under ${ownerName})` : `Only ${ownerName}`, left: `$${budgetLeft(p).toFixed(2)} of $${p.budget_usd.toFixed(2)}`, caps: `${PROJECT_CAPS.perCheckin} tasks a check-in · ${PROJECT_CAPS.doing} at once` },
   };
 }
@@ -227,12 +264,56 @@ export async function projectView(f: ProjectFloor, id: string, withLog: boolean)
 export async function todayProjects(f: ProjectFloor): Promise<{ lines: ProjectLine[]; active: number } | null> {
   const [d, plans] = await Promise.all([listProjects(), waitingPlans()]);
   if (!d) return null;
+  const readings = await latestReadings(d.projects.filter((p) => p.metric && isLiveProject(p.state)).map((p) => p.id));
   const today = localDate(f.tz, 0, new Date(f.now));
   const by = new Map<string, TaskRow[]>();
   for (const t of d.tasks) by.set(t.project_id, [...(by.get(t.project_id) ?? []), t]);
   const planOf = new Map(plans.map((c) => [c.project_id, c]));
   const rank: Record<string, number> = { off: 0, risk: 1, on: 2, paused: 3 };
-  const lines = d.projects.filter((p) => isLiveProject(p.state)).map((p) => lineOf(f, p, by.get(p.id) ?? [], today, planOf.get(p.id) ?? null))
+  const lines = d.projects.filter((p) => isLiveProject(p.state)).map((p) => lineOf(f, p, by.get(p.id) ?? [], today, planOf.get(p.id) ?? null, readings[p.id] ?? null))
     .sort((a, b) => (rank[a.light] ?? 9) - (rank[b.light] ?? 9) || b.checks + Number(b.planWaits) - a.checks - Number(a.planWaits));
   return lines.length ? { lines: lines.slice(0, 4), active: lines.length } : null;
+}
+
+// ---- New project (projects from a number, decided 2026-12-11)
+
+export interface PickRow { key: string; label: string; sub: string; unit: Unit; shape: MeasureShape; value: number | null; valueText: string; aim: "up" | "down"; target: number | null; due: string; month: boolean }
+export interface PickGroup { id: string; name: string; note: string; mark: MarkData | null; init: string; from: string; server: string | null; rows: PickRow[]; owner: string | null }
+export interface PlanAgent { id: string; name: string; init: string; tint: number; reads: string }
+export interface NewProjectView {
+  groups: PickGroup[]; owners: OwnerChoice[]; agents: Record<string, PlanAgent>; templates: Starter[]; draft: (Starter & { from: string }) | null;
+  budgetStart: number; today: string; budgetMin: number; budgetMax: number;
+}
+
+/** What the agent reads, in words, from its tools' needs: "Shopify, Klaviyo". */
+function readsOf(tools: readonly string[]): string {
+  const ids = [...new Set(tools.flatMap((t) => ((TOOLS[t]?.needs ?? []) as readonly string[]).map((n) => NEED_SERVER[n] as string | undefined).filter((x): x is string => !!x)))];
+  const names = ids.map((id) => (isMcpId(id) ? MCP_SERVERS[id].name : id));
+  return names.length ? listWords(names.slice(0, 4)) : "no connected tools yet";
+}
+
+/**
+ * New project's page: every number to pick (each with where it starts, its date and its first target), who may plan it
+ * (code picks the head whose department reads the number, else the chief of staff), the agents each could hand steps to,
+ * templates and the waiting draft. One read round beside the Projects list's.
+ */
+export async function newProjectView(f: ProjectFloor): Promise<NewProjectView | null> {
+  const [v, nums] = await Promise.all([projectChoices(f), projectNumbers().catch(() => null)]);
+  const today = localDate(f.tz, 0, new Date(f.now));
+  const seats = ownerSeats(f.chart);
+  const chief = seats.find((s) => !s.deptId)?.agentId ?? seats[0]?.agentId ?? null;
+  const groups: PickGroup[] = (nums?.groups ?? []).map((g) => {
+    const mark = !g.mark ? null : "server" in g.mark ? markOfServer(g.mark.server) : markOfCustom(g.mark.custom, g.mark.url);
+    const owner = seats.find((s) => s.deptId && (nums?.readBy[g.id] ?? []).includes(s.deptId))?.agentId ?? chief;
+    return {
+      id: g.id, name: g.name, note: g.note, mark, init: (g.name.trim()[0] ?? "?").toUpperCase(), from: g.name, server: g.mark && "server" in g.mark ? g.mark.server : null, owner,
+      rows: g.rows.map((r) => {
+        const aim = optimizeAim(r.shape), month = r.shape === "month";
+        return { key: r.key, label: r.label, sub: r.sub === "Built in" ? `Built in · from ${g.name}` : r.sub, unit: r.unit, shape: r.shape, value: r.value, valueText: r.value == null ? "—" : fmt(r.value, r.unit), aim, target: startTargetFor(r.unit, r.value, aim), due: startDue(today, month), month };
+      }),
+    };
+  });
+  const agents: Record<string, PlanAgent> = {};
+  for (const o of v.owners) for (const id of o.reachIds) { const w = whoOf(f, id); agents[id] = { id, name: w.name, init: w.init, tint: w.tint, reads: readsOf(nums?.toolsOf[id] ?? []) }; }
+  return { groups, owners: v.owners, agents, templates: v.templates, draft: v.draft, budgetStart: PROJECT_CAPS.budgetStart, today, budgetMin: PROJECT_CAPS.budgetMin, budgetMax: PROJECT_CAPS.budgetMax };
 }

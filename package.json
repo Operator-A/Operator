@@ -130,6 +130,7 @@
     "check:skills": "npx --yes tsx --conditions=react-server scripts/check-skills.ts",
     "check:long-runs": "npx --yes tsx --conditions=react-server scripts/check-long-runs.ts",
     "check:handoffs": "npx --yes tsx scripts/check-handoffs.ts",
+    "check:project-metric": "npx --yes tsx scripts/check-project-metric.ts",
     "check:projects": "npx --yes tsx scripts/check-projects.ts",
     "check:ask-page": "npx --yes tsx --conditions=react-server scripts/check-ask-page.ts",
     "check:dept-settings": "npx --yes tsx --conditions=react-server scripts/check-dept-settings.ts",
