@@ -6,6 +6,7 @@
 // The owner's own lines on the desk are notes. Nothing on a desk chooses a recipient, URL, product or
 // category, and the gateway and integrations never read it (lint).
 import { OUTSIDE_POINTER } from "@/core/pointer";
+import { runLine } from "@/core/run-brief-rules";
 
 /** The most a "where I left off" note may hold, in characters. */
 export const MAX_LEFT_OFF = 1200;
@@ -93,12 +94,9 @@ export function pastWork(runs: readonly { id: string; started_at: string; trigge
     .map((r) => ({ id: r.id, at: r.started_at, status: r.status, line: firstLine(r.summary ?? "", r.status) }));
 }
 
-/** The first sentence of a run's summary, without the runner's "[runner, spec vN]" prefix, at most 90 characters. */
+/** A run's one line (the brief's line leads its summary; an older one is laid out by code; docs/run-briefs.md), at most 90 characters. */
 export function firstLine(summary: string, status: string): string {
-  const s = summary.replace(/^\[[^\]]*\]\s*/, "").replace(/\s+/g, " ").trim();
-  if (!s) return status === "failed" ? "Didn’t finish" : "Finished";
-  const one = s.split(/(?<=[.!?])\s/)[0];
-  return one.length > 90 ? `${one.slice(0, 89)}…` : one;
+  return runLine({ summary }, 90) || (status === "failed" ? "Didn’t finish" : "Finished");
 }
 
 /** What the runner tells the model about its desk when it may leave notes (core/runner.ts, finish's desk fields). */

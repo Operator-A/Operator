@@ -24,6 +24,7 @@ import { canRunAgain, needState, NONE, type Need, type NeedState } from "@/core/
 import { builderMenu } from "@/dashboard/builder";
 import { CONNECTIONS } from "@/dashboard/connections";
 import type { IntegrationId } from "@/dashboard/crew";
+import { runLine } from "@/core/run-brief-rules";
 import {
   AGENT_CHECK, LIGHT_WORDS, MODE_WORDS, PROJECT_CAPS, boardOf, budgetLeft, checkedWords, dueWords, healthOf, isLiveProject, ownerSeats, planTitle, shortDay, spendSeries, spendWords,
   taskReach, tasksWords, type Block, type BoardCol, type Health, type Light, type Mode,
@@ -211,7 +212,7 @@ function cardOf(f: ProjectFloor, t: TaskRow, today: string, names: Record<string
     : t.note ? { text: "Sent back", tone: "warn" }
     : t.due_on ? { text: `Due ${shortDay(t.due_on)}`, tone: "plain" }
     : null;
-  return { id: t.id, title: t.title, doneWhen: t.done_when, who: whoOf(f, t.agent_id), state: t.state, chip, result: t.state === "check" || (t.state === "todo" && t.failed) ? t.result : null, runId: t.run_id, note: t.state === "todo" ? t.note : null,
+  return { id: t.id, title: t.title, doneWhen: t.done_when, who: whoOf(f, t.agent_id), state: t.state, chip, result: t.state === "check" || (t.state === "todo" && t.failed) ? runLine({ summary: t.result }) || null : null, runId: t.run_id, note: t.state === "todo" ? t.note : null,
     reopen: t.state === "done" && !!t.checked_by?.startsWith(AGENT_CHECK), byAgent: t.by_agent, chain: t.chain_key ? chains[t.chain_key] ?? t.chain_key : null,
     needs: stuck ? needs : [], runAgain: stuck && canRunAgain(needs.map((n) => n.state)), block };
 }

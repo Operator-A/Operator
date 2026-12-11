@@ -76,6 +76,7 @@ import { MAX_DAYS as QBO_MAX_DAYS, MAX_ROWS as QBO_MAX_ROWS, QBO_PERIODS, type Q
 import { snapshot } from "@/core/daily-numbers";
 import { shift, weekNumbers, weekOverWeek, type DayRow } from "@/core/weekly-numbers-rules";
 import { deliverBrief } from "@/core/brief";
+import { reportParts } from "@/core/run-brief-rules";
 import { openCounts } from "@/core/brief/rules";
 import { openOrders, recentOrders } from "@/integrations/shopify/orders";
 import { stockLevels, variantStock } from "@/integrations/shopify/stock";
@@ -1145,7 +1146,8 @@ const TOOLS_LIST: ToolDef[] = [
     kind: "report", group: "notion", params: [], trusted: true, needs: NOTION, costUsd: 0,
     deliver: async (o, ctx) => {
       if (!ctx.reportPage) throw new Error("No Notion page is picked to write under.");
-      const blocks = [...o.summary.split(/\n{2,}/).filter((x) => x.trim()).slice(0, 40).map((x) => para(x)), ...o.numbers.map((n) => li(`${n.label}: ${n.value}`))];
+      // the run's brief laid out by code arrives as heads and "- " lines (docs/run-briefs.md, slice 2)
+      const blocks = [...reportParts(o.summary).map((x) => (x.kind === "head" ? h3(x.text) : x.kind === "item" ? li(x.text) : para(x.text))), ...o.numbers.map((n) => li(`${n.label}: ${n.value}`))];
       const url = await notionPage(reportTitle(o).slice(0, 150), blocks, ctx.reportPage.id);
       return `Notion page ${url}`;
     },

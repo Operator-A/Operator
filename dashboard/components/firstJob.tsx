@@ -8,11 +8,11 @@ import { startFirstJob } from "@/dashboard/actions";
 import { usd } from "@/core/cost-rules";
 import { hm } from "@/dashboard/format";
 import { zoneLabel } from "@/core/time";
-import { firstSentence } from "@/dashboard/desk";
 import { INBOX_HREF } from "@/dashboard/inbox-rules";
 import { TILE_BY_ID } from "@/core/tools-step-rules";
 import type { FirstJobView, FirstRunView } from "@/dashboard/firstJob";
 import { packsHref } from "@/core/pack-market-view";
+import { runLine } from "@/core/run-brief-rules";
 
 const waitWords = (r: FirstRunView) => `waits on ${r.waitsOn.map((t) => TILE_BY_ID[t].name).join(" and ")}`;
 
@@ -77,7 +77,7 @@ export function FirstJobCard({ v, owner, look = "card" }: { v: FirstJobView; own
         <span className="ink2" style={{ fontSize: 14 }}>{r ? `Started at ${hm(r.started_at, v.tz)} ${zoneLabel(v.tz, r.started_at)}. ` : "Starting. "}A run usually takes a minute or two; this card updates when it ends.</span>
       ) : r ? (
         <>
-          <span className="ink2" style={{ fontSize: 14, textWrap: "pretty" }}>{r.status === "ok" ? firstSentence(r.summary ?? "Done.", 300) : `It didn’t finish: ${firstSentence(r.error ?? r.summary ?? "see the run", 240)}`}</span>
+          <span className="ink2" style={{ fontSize: 14, textWrap: "pretty" }}>{r.status === "ok" ? runLine(r, 300) || "Done." : `It didn’t finish: ${runLine({ ...r, status: "failed" }, 240) || "see the run"}`}</span>
           <span className="muted" style={{ fontSize: 12.5 }}>Ended at {hm(r.ended_at ?? r.started_at, v.tz)} {zoneLabel(v.tz, r.ended_at ?? r.started_at)} · {usd(r.cost_usd)}{v.approvalsPending ? ` · ${v.approvalsPending} approval${v.approvalsPending === 1 ? "" : "s"} waiting for you` : ""}</span>
         </>
       ) : null}

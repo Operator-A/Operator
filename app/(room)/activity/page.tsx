@@ -12,6 +12,7 @@ import { CLAUDE_WAITING, clock, dayLabel } from "@/dashboard/dept-feed";
 import { inClaude, runLook } from "@/dashboard/status";
 import { deptHue } from "@/dashboard/dept-rules";
 import { IntentLink } from "@/dashboard/components/intentLink";
+import { runLine } from "@/core/run-brief-rules";
 import {
   ACTIVITY_HREF, RESULTS, RESULT_LABEL, STARTS, START_LABEL, activityHref, activityQ, byDay, deptOfAgents, filtered, matchRuns, totalsLine,
 } from "@/dashboard/activity-rules";
@@ -76,7 +77,7 @@ export default async function Activity({ searchParams }: { searchParams: Promise
                   <span className="act-tm">{clock(r.started_at, tz)}</span>
                   <span className="act-mid">
                     <span className="act-who" style={{ "--hue": d?.hue ?? "var(--mut)" } as React.CSSProperties}><i />{a?.name ?? r.agent_id}<span className="muted">· {d?.name ?? "Company"}</span></span>
-                    <span className="act-sum">{inClaude(r, roster.now) ? CLAUDE_WAITING : r.error ? `Error: ${r.error}` : r.summary ?? (r.status === "running" ? "Working now." : "Ran.")}</span>
+                    <span className="act-sum">{inClaude(r, roster.now) ? CLAUDE_WAITING : r.status === "running" ? "Working now." : r.error ? `Error: ${runLine({ error: r.error, status: "failed" })}` : runLine(r) || "Ran."}</span>
                   </span>
                   <span className="act-rt"><span className="act-st" style={{ background: look.bg, color: look.fg }}>{look.label}</span>{r.status === "skipped" ? "—" : m4(r.cost_usd)}</span>
                 </Link>
