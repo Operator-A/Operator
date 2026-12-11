@@ -206,7 +206,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
       ? <Rows rows={[...d.photos.slice(0, 8).map((p): [string, string] => [`${p.merchant} · ${p.date}`, usd(p.amount_usd)]), ...((f.photosWaiting ?? 0) > 8 ? [["More", `and ${(f.photosWaiting ?? 0) - 8} more`] as [string, string]] : [])]} />
       : c.line ? <p className="ibx-body">{c.line}</p> : null;
     if (c.about === "photos") note = "Forward each receipt to the business’s Gmail and the bookkeeper finds it on its next run. With no receipt, mark this done: after a while the bank record stands in for it.";
-    buttons = c.href ? <Link href={c.href} className={"ibx-btn" + (d.doneKeys[c.id] && approver ? "" : " dark")}>{c.about ? FYI_LINK[c.about] : "Open"}</Link> : null;
+    buttons = c.href ? <Link href={c.href} className={"ibx-btn" + (d.doneKeys[c.id] && approver ? "" : " dark")}>{c.linkLabel ?? (c.about ? FYI_LINK[c.about] : "Open")}</Link> : null;
   }
   // Done hides an FYI for everyone until what it says changes (decided 2026-12-09); Approve and Answer cards leave by being decided
   const doneK = approver ? d.doneKeys[c.id] : undefined;

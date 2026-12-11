@@ -9,7 +9,7 @@ Company page is called **Today** and shows the first three Inbox cards on top; t
 |---|---|---|
 | **Approve** | approval cards (`approvals` pending), hand-off plans waiting for Go (`asks` waiting_ok), chains at a Wait for my OK step (`chain_oks`), proposals (`proposals` pending) | yes |
 | **Answer** | questions an agent asked you (`questions` open, slice 2) | yes |
-| **FYI** | drafts still with their lead, OPERATOR suggests Allow, actions going out on Allow in their undo window, approved changes not applied yet, failed or stuck runs, budgets reached, jobs, lessons, receipt photos, chain drafts, handbook edits to keep | no |
+| **FYI** | drafts still with their lead, OPERATOR suggests Allow, actions going out on Allow in their undo window, approved changes not applied yet, the Ops check's Fix-now rows (`docs/ops.md`), jobs, lessons, receipt photos, chain drafts, handbook edits to keep | no |
 
 "Connect a tool" is setup, not an FYI: it stays on Connections.
 
@@ -66,8 +66,8 @@ receipt and how to clear one (forward the receipt to the business's Gmail; with 
 
 **Done** (an approver, `dashboard/inboxActions.ts`) hides an FYI for everyone in the business until what it says changes:
 the key saved in `inbox_done` is the card's id plus a short fingerprint of its title and line (`doneKey`), so a different
-charge needing a photo (the charges are in the fingerprint), or a new failed run, comes back as a new card; a budget reached is a new card each day. Nothing
-else changes: a failed run stays failed. Approve and Answer cards are never marked done (deciding them is how they
+charge needing a photo (the charges are in the fingerprint), or an Ops check row with new numbers, comes back as a new card. Nothing
+else changes: Done on an Ops check row fixes nothing. Approve and Answer cards are never marked done (deciding them is how they
 leave), nor a draft still with its lead, a suggested Allow, a team's plan, an action going out on Allow or an approved change
 not applied yet, which keep their own Cancel or Retry: only alerts (`canMarkDone`). History and levels lists
 what was marked done in the last 30 days, with Undo. Until the `inbox_done` migration is applied, every FYI shows and Done

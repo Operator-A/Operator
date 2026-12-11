@@ -3,17 +3,16 @@ import { packsHref } from "@/core/pack-market-view";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense, cache } from "react";
-import { SEEN_COOKIE, parseSeen } from "@/dashboard/seen";
 import { getFloor, requireSession, type Floor } from "@/dashboard/data";
 import { goalsByDept, type GoalView } from "@/dashboard/goals";
 import { GOALS_MISSING } from "@/core/goals";
 import { INBOX_HREF, arrange, redOfFloor } from "@/dashboard/inbox-rules";
 import { loadInbox } from "@/dashboard/inbox";
-import { InboxStrip, InboxStripSkel } from "@/dashboard/components/inboxStrip";
+import { InboxStrip, InboxStripSkel, OpsLine } from "@/dashboard/components/inboxStrip";
+import { readOpsOnce } from "@/core/ops";
 import { TodayProjectsRow, TodayProjectsSkel } from "@/dashboard/components/projects";
 import { todayProjects } from "@/dashboard/projects";
 import { kindLabel } from "@/dashboard/components/inbox";
-import type { Seen } from "@/dashboard/seen";
 import { firstSentence } from "@/dashboard/desk";
 import { companySeat, deptOf, deptSpent, headOf, latestOutputs, monthSpendByAgent } from "@/core/org";
 import { usd } from "@/core/cost-rules";
@@ -76,7 +75,7 @@ export const maxDuration = 300;
 
 
 export default async function Company({ searchParams }: { searchParams: Promise<{ tab?: string; say?: string; ask?: string; agent?: string; edit?: string; view?: string; at?: string; days?: string; report?: string; add?: string }> }) {
-  const jar = await cookies(); // per request only, so nothing here is read at build time (no database)
+  await cookies(); // per request only, so nothing here is read at build time (no database)
   const [f, setup, me, sp, biz] = await Promise.all([getFloor(), settingUp(), requireSession(), searchParams, loadBusiness().catch(() => UNKNOWN_BUSINESS)]);
   // an agent has its own page now ("Pages instead of drawers" slice 1): an old ?agent= link goes there
   if (typeof sp.agent === "string" && sp.agent !== NEW_AGENT && /^[a-z0-9_]{1,60}$/.test(sp.agent)) redirect(agentHref(sp.agent, null, readFill(sp.at, sp.days)));
@@ -97,7 +96,6 @@ export default async function Company({ searchParams }: { searchParams: Promise<
   const week = sp.report === "week";
   const paneKey = `${tab}:${dview}:${week ? "w" : "d"}`; // a new view streams in afresh
   const org = f.chart;
-  const seen = parseSeen(jar.get(SEEN_COOKIE)?.value);
   // the same red count as the bell and the menu's Inbox (inbox slice 1)
   const waiting = redOfFloor(f);
   const seat = org ? companySeat(org) : null;
@@ -136,7 +134,7 @@ export default async function Company({ searchParams }: { searchParams: Promise<
         }))} />
         <div className="dp-pane" key={tab}>
           {/* each tab's own reads (goal numbers come from the tools) stream in under the title and tabs (card 303) */}
-          <Suspense key={paneKey} fallback={<PaneSkel />}><Pane tab={tab} dview={dview} f={f} chiefId={chiefId} chief={chief} spend={spend} owner={atLeast(me.role, "owner")} approver={atLeast(me.role, "approver")} seen={seen} week={week} bizName={biz.name} /></Suspense>
+          <Suspense key={paneKey} fallback={<PaneSkel />}><Pane tab={tab} dview={dview} f={f} chiefId={chiefId} chief={chief} spend={spend} owner={atLeast(me.role, "owner")} approver={atLeast(me.role, "approver")} week={week} bizName={biz.name} /></Suspense>
         </div>
       </div>
     </div>
@@ -146,7 +144,7 @@ export default async function Company({ searchParams }: { searchParams: Promise<
 const PaneSkel = () => <div className="dp-scroll"><div className="dp-panel"><SkelLine width="45%" /><SkelLine width="70%" /></div></div>;
 
 type P = {
-  dview: DeptView; f: Floor; chiefId: string | null; chief: string; spend: Record<string, number>; owner: boolean; approver: boolean; seen: Seen;
+  dview: DeptView; f: Floor; chiefId: string | null; chief: string; spend: Record<string, number>; owner: boolean; approver: boolean;
   week: boolean; bizName: string;
 };
 
@@ -161,7 +159,7 @@ async function Pane({ tab, ...p }: P & { tab: CompanyTab }) {
  * drafted, the Inbox strip (inbox slice 1), the Scoreboard (scoreboard slice 2), the company report, four tiles and
  * revenue per day. Every number is worked out in code (dashboard/company-overview-rules.ts).
  */
-async function OverviewPane({ f, chiefId, owner, approver, week, bizName, seen }: P) {
+async function OverviewPane({ f, chiefId, owner, approver, week, bizName }: P) {
   const org = f.chart;
   const now = f.now, tz = f.tz;
   const today = todayIn(tz, now);
@@ -221,17 +219,25 @@ async function OverviewPane({ f, chiefId, owner, approver, week, bizName, seen }
   // the Scoreboard (scoreboard slice 2): every agent on duty, its own reads streamed in their own frame
   const board = <Suspense fallback={<ScoreboardSkel />}><CompanyScoreboard f={f} agentDept={(aid) => { const id = agentDept(aid); return id ? deptName(id) : null; }} /></Suspense>;
   // the Inbox strip (inbox slice 1): the Inbox's own cards and order, read in its own frame so the rest draws first
-  const inbox = <Suspense fallback={<InboxStripSkel />}><TodayInbox f={f} seen={seen} approver={approver} /></Suspense>;
+  const inbox = <Suspense fallback={<InboxStripSkel />}><TodayInbox f={f} approver={approver} /></Suspense>;
   // Projects (docs/projects.md, slice 1): up to four active projects under the Scoreboard; it streams in its own frame
   const projects = <Suspense fallback={<TodayProjectsSkel />}><TodayProjects f={f} /></Suspense>;
   return <CompanyOverview d={d} write={write} before={before} after={addTask} goalTile={goalTile} board={board} inbox={inbox} projects={projects} />;
 }
 
 /** The Inbox strip's read: the same loader as the Inbox, without History. */
-async function TodayInbox({ f, seen, approver }: { f: Floor; seen: Seen; approver: boolean }) {
-  const d = await loadInbox(f, seen, false).catch(() => null);
+async function TodayInbox({ f, approver }: { f: Floor; approver: boolean }) {
+  const d = await loadInbox(f, false).catch(() => null);
   if (!d) return <InboxStripSkel />;
-  return <InboxStrip rows={arrange(d.cards, null, kindLabel)} now={f.now} approver={approver} />;
+  // the Ops check line streams in its own frame, so the full check never holds up the cards
+  return <InboxStrip rows={arrange(d.cards, null, kindLabel)} now={f.now} approver={approver} ops={<Suspense fallback={null}><TodayOps /></Suspense>} />;
+}
+
+/** Today's Ops check line (docs/ops.md, slice 2): Fix-now and Worth-a-look counts from the full check. */
+async function TodayOps() {
+  const ops = await readOpsOnce().catch(() => null);
+  if (!ops) return null;
+  return <OpsLine fix={ops.findings.filter((x) => x.level === "fix").length} look={ops.findings.filter((x) => x.level === "look").length} />;
 }
 
 /** Each goal measured once per request, shared by the Goals tile and the department cards. */

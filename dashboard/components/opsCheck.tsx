@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import type { ActionResult } from "../actions";
 import { setEnabled } from "../actions";
-import { hideOpsRow } from "../opsActions";
+import { hideOpsRow, offDutyMany } from "../opsActions";
 import type { Finding, Fine, OpsFix } from "@/core/ops-rules";
 import { Modal, Toast, type Confirm } from "./client";
 
@@ -44,7 +44,7 @@ export function OpsCheck({ findings, fine, checkedAt, owner, approver }: { findi
     if (!ask) return;
     const { row, fix: f } = ask;
     start(async () => {
-      const res = await setEnabled(f.agentId, f.on).catch(() => ({ ok: false, text: "Something went wrong." }));
+      const res = await (f.agentIds && f.agentIds.length > 1 ? offDutyMany(f.agentIds) : setEnabled(f.agentId, f.on)).catch(() => ({ ok: false, text: "Something went wrong." }));
       setAsk(null); setToast(res);
       if (res.ok) hide(row);
     });

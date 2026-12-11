@@ -55,7 +55,7 @@ assert.equal(ACTIVITY_HREF, "/activity");
 for (const p of ["app/(room)/runs/page.tsx", "app/(room)/status/page.tsx"]) assert.match(read(p), /redirect\(/, `${p} only sends old links to Activity`);
 assert.ok(existsSync("app/(room)/runs/[id]/page.tsx"), "a run's replay stays at /runs/<id>");
 assert.ok(!existsSync("dashboard/components/RunTable.tsx"), "the Runs table is gone");
-for (const bit of ["readOps()", "<OpsCheck ", "recentEvents(", "matchRuns(", "byDay(", "`/runs/${r.id}`", 'id="live-events"', "<details"])
+for (const bit of ["readOpsOnce()", "<OpsCheck ", "recentEvents(", "matchRuns(", "byDay(", "`/runs/${r.id}`", 'id="live-events"', "<details"])
   assert.ok(page.includes(bit), `Activity has what Runs and Status had: ${bit}`);
 assert.ok(!/getFloor\(\)/.test(page), "Activity reads only its pieces, not the whole floor (card 304)");
 assert.ok(/label: "Activity", dot: broken/.test(layout) && /alertCount\(\)/.test(layout), "Activity in the menu carries a red dot while something is broken");

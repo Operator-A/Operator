@@ -38,6 +38,8 @@ export interface InboxCard {
   href?: string;
   /** The line under the title when nothing expires ("Goes out in 7 min", "Today 6:02 am"). */
   line?: string;
+  /** The words on an FYI's link, when the card names its own (an Ops check row's fix). */
+  linkLabel?: string;
   /** An Answer card's default: the option it takes when it expires (inbox slice 2). */
   takes?: string;
   /** What an FYI is about (a failed run, a receipt photo, a job for you...), so its card can show what to do. */
@@ -49,11 +51,11 @@ export interface InboxCard {
 }
 
 /** What an FYI is about. Each draws its own detail and names its own link (never a bare "Open"). */
-export type FyiAbout = "run_failed" | "run_stuck" | "budget" | "database" | "photos" | "job" | "chain_draft" | "handbook" | "draft_with_lead" | "plan" | "offer" | "scheduled" | "waiting";
+export type FyiAbout = "ops" | "database" | "photos" | "job" | "chain_draft" | "handbook" | "draft_with_lead" | "plan" | "offer" | "scheduled" | "waiting";
 
 /** The link an FYI's detail offers, in words that say where it goes. */
 export const FYI_LINK: Record<FyiAbout, string> = {
-  run_failed: "See the run", run_stuck: "See the run", budget: "Change the budget", database: "Check connections",
+  ops: "Open the Ops check", database: "Check connections",
   photos: "See the bookkeeper", job: "See the plan", chain_draft: "Open the chains", handbook: "Open the Handbook", draft_with_lead: "See the draft",
   plan: "See the plan", offer: "See the agent", scheduled: "See the action", waiting: "See the change",
 };
@@ -61,7 +63,7 @@ export const FYI_LINK: Record<FyiAbout, string> = {
 /**
  * Marking an FYI done (decided 2026-12-09) hides it for everyone in the business until what it says changes: the key is
  * the card's id plus a short fingerprint of its title and line, so "2 charges need a receipt photo" comes back as a new
- * card when a third charge needs one. A budget reached is a new card each day. Approve and Answer cards are never marked
+ * card when a third charge needs one. Approve and Answer cards are never marked
  * done: deciding them is how they leave. Nor is a draft still with its lead (the owner may decide it), a suggested Allow
  * (it has Not yet), a team's plan, an action going out on Allow (its Cancel is the undo) or an approved change not
  * applied yet (its Retry): only alerts. A job for you is ticked on its plan instead.
@@ -70,8 +72,8 @@ export const DONE_DAYS = 30;
 export function canMarkDone(c: InboxCard): boolean {
   return c.kind === "fyi" && c.source === "fyi" && !c.job;
 }
-export function doneKey(c: InboxCard, day: string): string {
-  const text = `${c.title}\n${c.line ?? ""}${c.sig ? `\n${c.sig}` : ""}${c.about === "budget" ? `\n${day}` : ""}`;
+export function doneKey(c: InboxCard): string {
+  const text = `${c.title}\n${c.line ?? ""}${c.sig ? `\n${c.sig}` : ""}`;
   let h = 5381;
   for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
   return `${c.id.slice(0, 150)}|${h.toString(36)}`;

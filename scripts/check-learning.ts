@@ -469,7 +469,7 @@ assert.equal(LEARNED_HREF, "/inbox?show=learned");
   assert.match(inbox, /learnedCard\(f\.lessonsWaiting, f\.now, f\.tz\)/);
   assert.match(inbox, /kind: "fyi", source: "learned"/, "an FYI: nothing waits on it");
   assert.match(page, /show === "learned" \? loadLearned\(f\)/, "the card's rows are read only when its chip is picked");
-  assert.match(page, /loadInbox\(f, parseSeen\(jar\.get\(SEEN_COOKIE\)\?\.value\), show !== "learned"\)/, "under the chip the Inbox skips what it doesn't draw");
+  assert.match(page, /loadInbox\(f, show !== "learned"\)/, "under the chip the Inbox skips what it doesn't draw");
   assert.match(page, /raw\?\.startsWith\("ln_"\) \? "learned"/, "a link to the card opens its chip");
   assert.match(inboxUi, /keep=\{approver \? keepLessonAt : null\}/, "Keep through the same action as the Desk, approver and up");
   assert.match(learnedUi, /<KeepPicker /, "the same picker as the Desk");

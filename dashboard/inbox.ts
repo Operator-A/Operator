@@ -2,6 +2,7 @@
 // trust offer, action going out on Allow, approved change not applied yet and FYI, as InboxCards
 // (dashboard/inbox-rules.ts), with the rows behind them so each detail can draw its own card. Read in one parallel
 // round; nothing here decides anything.
+import { readOpsLight } from "@/core/ops";
 import { getApprovals, getChainOks, type ApprovalItem, type ApprovalsView, type Floor } from "./data";
 import { waitingAsks, type AskView } from "@/core/handoffs";
 import { listProposals, type Proposal } from "@/core/proposals";
@@ -9,7 +10,6 @@ import { trustView, type TrustView } from "./trust";
 import { writeBlocker } from "@/core/gateway";
 import { controlsOn } from "./session";
 import { alerting, needs } from "./needs";
-import type { Seen } from "./seen";
 import { deptOf } from "@/core/org-rules";
 import { companySeat } from "@/core/org";
 import { loadDeptDrafts, loadHandbookRows } from "@/core/handbook";
@@ -60,6 +60,7 @@ export interface InboxData {
   depts: { id: string; name: string }[];
   /** A hire or department proposal's month, by proposal id. */
   propCost: Record<string, string>;
+  /** The Ops check's counts, for Today's line; null when it can't be read. */
   /** Proposals already decided, for History. */
   decidedProps: Proposal[];
   /** Each FYI that can be marked done, by card id: its key (dashboard/inbox-rules.ts doneKey). */
@@ -78,10 +79,10 @@ const NO_TRUST = (e: unknown): TrustView => ({ offers: [], scheduled: [], lines:
  * Everything in the Inbox. `full` is the Inbox page: History and levels, receipt links, trust offers and what goes out on
  * Allow, why approving can't write yet, and costs. Today's strip reads only the cards that can reach its top three.
  */
-export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<InboxData> {
+export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
   const org = f.chart;
   const controls = controlsOn();
-  const [view, oks, plans, props, trust, blocker, hbRows, deptDrafts, bill, asked, doneRows, photos, proj] = await Promise.all([
+  const [view, oks, plans, props, trust, blocker, hbRows, deptDrafts, bill, asked, doneRows, photos, proj, ops] = await Promise.all([
     getApprovals(full).catch(() => null),
     getChainOks().then((x) => x ?? []).catch(() => [] as OkCard[]),
     waitingAsks().catch(() => [] as AskView[]),
@@ -101,6 +102,9 @@ export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<Inbo
       .then((x) => (x.data ?? []).map((d) => ({ date: String(d.date), merchant: String(d.merchant), amount_usd: Number(d.amount_usd) })), () => []) : Promise.resolve([]),
     // projects (slice 2): plans waiting for Go and tasks waiting in Check; none until those migrations are applied
     projectInbox().catch(() => [] as ProjectInboxItem[]),
+    // the Ops check (docs/ops.md, slice 2): one FYI per Fix-now row, from the light read (no spend or goals); Today's
+    // strip shows its own Ops check line instead, in its own frame
+    full ? readOpsLight().catch(() => null) : null,
   ]);
   const pendingAll = view ? [...view.pending, ...view.withLead] : [];
   const deptName = (id: string | null | undefined) => (id ? org?.departments.find((d) => d.id === id)?.name ?? null : null);
@@ -159,12 +163,18 @@ export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<Inbo
   // what used to sit in Needs you and the bell: failed and stuck runs, budgets, jobs, lessons and so on (not "connect a tool", which is setup)
   // ids from where each alert opens, so a link to one still opens it after another clears
   const used = new Set<string>();
-  alerting(needs(f, f.now, seen)).forEach((n) => {
+  alerting(needs(f)).forEach((n) => {
     let id = `fy_${n.source.from}_${n.href.replace(/[^A-Za-z0-9_.~:-]/g, "_").slice(0, 90)}`;
     for (let k = 2; used.has(id); k++) id = `${id.replace(/~\d+$/, "")}~${k}`;
     used.add(id);
     cards.push(card({ id, kind: "fyi", source: "fyi", ref: n.href, agentId: n.agentId ?? null, who: n.agentId ? nameOf(n.agentId) : "OPERATOR", deptId: agentDept(n.agentId ?? null), title: n.title, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: n.href, line: n.sub, about: n.source.from as FyiAbout, ...(n.job ? { job: n.job } : {}), ...(n.source.from === "photos" ? { sig: photos.map((p) => `${p.date}~${p.merchant}~${p.amount_usd}`).join(",") } : {}) }));
   });
+  // the Ops check's Fix-now rows (slice 2): one card per cause, replacing the failed run, stuck run and budget cards
+  for (const x of ops?.findings ?? []) {
+    if (x.level !== "fix") continue;
+    const link = x.fix.kind === "link" ? x.fix : null;
+    cards.push(card({ id: `fy_ops_${x.key.replace(/[^A-Za-z0-9_.~:-]/g, "_").slice(0, 80)}`, kind: "fyi", source: "fyi", ref: x.key, agentId: null, who: "Ops check", deptId: null, dept: "Ops check", about: "ops", title: x.title, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: link ? link.href : "/activity#ops", linkLabel: link ? link.label : "Open the Ops check", line: x.why, sig: x.sig }));
+  }
   // handbook edits waiting for the owner's Keep (handbook slice 4): one FYI, as the Today row was
   const hb = [...(hbRows ? waitingRows(draftsOf(hbRows)).map((w) => w.what.split(":")[0]) : []), ...Object.keys(deptDrafts).map((id) => deptName(id) ?? id)];
   const hbLine = handbookNeedLine(hb.length);
@@ -176,10 +186,9 @@ export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<Inbo
   if (ln) cards.push(card({ id: ln.id, kind: "fyi", source: "learned", ref: ln.id, agentId: null, who: "Your team", deptId: null, dept: "Lessons", title: lessonsToLook(ln.onCard.length), createdAt: new Date(ln.start).toISOString(), expiresAt: null, href: LEARNED_HREF, line: whoLine(ln.onCard.map((l) => nameOf(l.agentId))) }));
 
   // FYIs someone marked done stay hidden until what they say changes (the key carries a fingerprint of the words)
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone: f.tz || "UTC" }).format(new Date(f.now));
   const doneSet = new Set(doneRows.map((r) => r.card_key));
   const doneKeys: Record<string, string> = {};
-  for (const c of cards) if (canMarkDone(c)) doneKeys[c.id] = doneKey(c, day);
+  for (const c of cards) if (canMarkDone(c)) doneKeys[c.id] = doneKey(c);
   const shownCards = cards.filter((c) => !(c.id in doneKeys && doneSet.has(doneKeys[c.id])));
 
   const by = <T,>(xs: readonly T[], id: (x: T) => string) => Object.fromEntries(xs.map((x) => [id(x), x]));

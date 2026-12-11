@@ -337,3 +337,17 @@ export function draftsHead(d: { asWritten: number; total: number }, before: { as
     change: pts == null ? null : { text: `Last week ${was}% as written${pts === 0 ? ", the same" : `. ${pts > 0 ? "↑" : "↓"} ${Math.abs(pts)} point${Math.abs(pts) === 1 ? "" : "s"}`}`, tone: pts > 0 ? "good" : pts < 0 ? "bad" : null },
   };
 }
+
+// ---- the Ops check's Spend card (docs/ops.md, slice 2, decided 2026-12-11)
+
+/**
+ * Spend per day over the last 30 days, oldest first: grey columns, the last 7 in amber while spend runs ahead of last
+ * month (`hot`), and the 30-day daily average as a line. Cents in, worked out in code.
+ */
+export function spendColumns(days: readonly { day: string; cents: number }[], x: { hot: boolean; dayWord: (day: string) => string }): ColView {
+  const n = days.length;
+  const cols: Col[] = days.map((d, i) => ({ key: d.day, day: x.dayWord(d.day), parts: [{ v: d.cents / 100, cls: x.hot && i >= n - 7 ? "hot" : "ok" }], today: i === n - 1, value: usd2w(d.cents / 100), note: i === n - 1 ? "Today so far" : null }));
+  const avg = n ? days.reduce((t, d) => t + d.cents, 0) / n / 100 : 0;
+  const refs: ColRef[] = avg > 0 ? [{ v: avg, word: `${usd2w(avg)} a day`, cls: "avg", from: 0 }] : [];
+  return { cols, hi: topOf(cols, refs, []), refs, refOff: null, avg: [], xTicks: n ? [{ i: 0, label: cols[0].day }, { i: n - 1, label: cols[n - 1].day }] : [], money: true };
+}

@@ -18,6 +18,10 @@ never moves an agent's Can do level, cap or budget.
 - `core/ops.ts`: one parallel round of reads through `db()` for the current org (`readOpsFacts`, `readOps`), the red dot's
   three counts (`alertCount`) and the scheduler's alerts (`sendOpsAlerts`).
 - `dashboard/components/opsCheck.tsx`: the panel. On a phone each row is one line that opens a sheet with its fix.
+- `dashboard/components/spendCard.tsx`: the Spend card beside the panel (`spendColumns` in `core/chart-rules.ts`, drawn
+  with the chart library).
+- `dashboard/opsActions.ts`: Not now (`hideOpsRow`) and taking several idle agents off duty at once (`offDutyMany`,
+  approvers, each through `setEnabled`).
 - `scripts/check-ops.ts`: `npm run check:ops`.
 
 ## What it checks (slice 1)
@@ -40,6 +44,38 @@ Failures group by cause: the first sentence of the error with numbers, ids and q
 run's own words: it is shown cut and quoted with links and addresses taken out, and never chooses a fix (the fix comes from a
 fixed list of causes in code). Dates are in the business's time zone. A missing org switch row reads as off, as the
 scheduler reads it.
+
+## What it checks (slice 2)
+
+| Row | Level | Fix |
+| --- | --- | --- |
+| A run still "running" past its own time limit (6 minutes, or a long run's 35), up to 7 days old; one row per agent | Fix now | See the run |
+| Spending this month on pace for 1.5 times last month and at least $5 more (from the 3rd, once a full month is behind it) | Worth a look | See the biggest spender's runs |
+| An agent's runs this week cost 2 times or more what they did the 3 weeks before (at least 2 runs and 5 cents a run) | Worth a look | Open its page |
+| A department at 80% of its monthly budget with a week or more left | Worth a look | Change the budget |
+| A department that used up its monthly budget | Fix now | Change the budget |
+| An agent stopped by its daily budget on 3 or more of the last 7 days (UTC days, as the budget resets) | Worth a look | Change the budget |
+| Agents on duty that nothing starts (no chain that is on) and that haven't run in 14 days, in one row | Worth a look | Take them off duty (one confirm listing each, with its last run) |
+| A scheduled chain that is on, due in the last 48 hours (since the org switch went on and the chains were last saved) with no run started | Worth a look | Open the chains |
+| An active goal more than 3 days old with no reading in 3 days | Worth a look | Open the goal |
+
+Spend is `usage_ledger` run rows, read a page at a time past the API's row cap and bucketed by the business's own day
+and month; the money words are worked out in code. When the run list hits its own cap, idle agents and cost per run wait
+rather than guess from a cut list. The chains are read as the scheduler reads them (`loadFlow`). Silent
+schedules and stopped goals are checked only while the org switch is on (the switch row covers off). Idle agents aren't
+judged while the saved chains can't be read.
+
+**Spend card.** Beside the panel on desktop: this month's spend, its pace against last month, the last 30 days as
+columns (the last 7 amber when the pace row shows) with the 30-day average line, and the top 3 agents this month. On a
+phone it shrinks to one line.
+
+**Today and the Inbox.** Today's Inbox strip ends with one line, "Ops check: N to fix" or "Ops check: all clear", and
+how many are worth a look, linking to `/activity#ops`; it streams in its own frame so the Inbox cards never wait on it.
+Each Fix-now row is also an Inbox FYI (source `ops`) whose link is the row's fix. Activity and Today's line share one full
+read per request (`readOpsOnce`); the Inbox cards and the scheduler's alerts use the light read (`readOpsLight`, no spend,
+fires or goals), so a used-up department budget isn't emailed twice: `core/runs.ts` already emails it once a month. The Inbox's own
+failed run, stuck run and budget reached FYIs are gone, and so is the seen cookie that cleared them: the Ops check says it
+once, grouped by cause. A single day's budget stop is no longer a card; 3 days in 7 is.
 
 ## Who sees what
 
@@ -70,7 +106,5 @@ panel without lighting the dot.
 
 ## Later slices
 
-- Slice 2: spend (pace, per run, budgets at 80%), idle agents, silent schedules, stopped goals; a Spend card, a Today
-  line and an Inbox FYI.
 - Slice 3: approvals expiring, lessons and skills expiring, Handbook Still true?, unused connections, MCP
   `get_ops_check`.
