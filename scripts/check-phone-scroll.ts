@@ -153,6 +153,24 @@ async function measure() {
       assert.ok(m.gap >= 0, `${where}: the first card starts below the column chips, not over them (${m.gap.toFixed(0)}px)`);
     }
 
+    // a board card holds its content (decided 2026-12-11): on a desktop with five narrow columns, a long chip, a long name,
+    // a long word and a long result all stay inside the card, and a long result folds to a few lines with Show all
+    const long = "Klaviyo shows 0 campaigns sent in the last 90 days (0 clicks, 0 orders), and the only flow in the last 90 days is one SMS message with 7 recipients. ".repeat(4);
+    const fullCard = `<div class="pj-card s-done" id="fc"><b class="pj-ct">Verify the builder page loads and https://example.com/a-very-long-unbroken-address-for-the-test</b>
+      <span class="pj-res fold"><input type="checkbox" id="m1" class="pj-more-in"><span class="pj-rt">${long}</span><span class="pj-rl"><label for="m1" class="pj-more"></label><a href="#">Run ›</a></span></span>
+      <span class="pj-cw"><span class="av s">C</span><span class="pj-cn">Conversion analyst</span><span class="pj-chip c-plain">Checked by Sloane the head of marketing</span></span></div>`;
+    const five = ["todo", "doing", "blocked", "check", "done"].map((k) => `<section class="pj-col" data-col="${k}"><div class="pj-col-h"><b>${k}</b></div>${k === "done" ? fullCard : ""}</section>`).join("");
+    const wideBoard = `<div class="dp pj pj-one"><div class="pj-board">${five}</div></div>`;
+    for (const w of [1024, 1280, 1440]) {
+      const t = await browser.newPage({ viewport: { width: w, height: 900 } }); await t.setContent(frame(wideBoard));
+      const m = await t.evaluate(`(() => { const c = document.getElementById("fc"), r = c.getBoundingClientRect();
+        const out = [...c.querySelectorAll("*")].filter((e) => getComputedStyle(e).display !== "none" && e.getBoundingClientRect().width > 0 && (e.getBoundingClientRect().right > r.right + 0.5 || e.getBoundingClientRect().left < r.left - 0.5)).map((e) => e.className || e.tagName);
+        const rt = c.querySelector(".pj-rt"); return { out, folded: rt.scrollHeight > rt.clientHeight + 4, h: rt.clientHeight }; })()`) as { out: string[]; folded: boolean; h: number };
+      await t.close();
+      assert.deepEqual(m.out, [], `a board card at ${w}px holds its content (spilling: ${m.out.join(", ")})`);
+      assert.ok(m.folded && m.h < 140, `a long result folds to a few lines at ${w}px (${m.h}px tall)`);
+    }
+
     // pages that aren't .dp keep scrolling as a whole, with nothing extra at the bottom
     const tab = await browser.newPage({ viewport: { width: 390, height: 664 } });
     await tab.setContent(frame(`<h1>Settings</h1>${Array.from({ length: 20 }, () => '<div class="card" style="height:120px">row</div>').join("")}`));

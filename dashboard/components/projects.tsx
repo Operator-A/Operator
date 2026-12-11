@@ -162,8 +162,8 @@ function Card({ t, projectId, canAct, owner, controls }: { t: TaskCard; projectI
       {t.chain && <span className="pj-cdw pj-chain">Runs the {t.chain} chain</span>}
       {t.doneWhen && t.state !== "done" && <span className="pj-cdw">Done when: {t.doneWhen}</span>}
       {t.note && <span className="pj-cdw">Your note: {t.note}</span>}
-      {t.result && <span className="pj-res">{t.result}{t.runId && <> <Link href={`/runs/${t.runId}`}>Run ›</Link></>}</span>}
-      <span className="pj-cw"><Av w={t.who} size="s" />{t.who.name}<span className="pj-sp" />{t.chip && <span className={`pj-chip c-${t.chip.tone}`}>{t.chip.text}</span>}</span>
+      {t.result && <Result id={t.id} text={t.result} runId={t.runId} />}
+      <span className="pj-cw"><Av w={t.who} size="s" /><span className="pj-cn">{t.who.name}</span>{t.chip && <span className={`pj-chip c-${t.chip.tone}`} title={t.chip.text}>{t.chip.text}</span>}</span>
       {held && <span className="pj-blk">{held.why}</span>}
       {stuck && <NeedStrip t={t} projectId={projectId} owner={owner && canAct} controls={controls} />}
       {held?.kind === "start" && !t.chain && <Link className="pj-btn" href={`/agents/${t.who.id}`}>Open {t.who.name}</Link>}
@@ -174,6 +174,20 @@ function Card({ t, projectId, canAct, owner, controls }: { t: TaskCard; projectI
       {canAct && t.reopen && <ActionButton className="pj-btn" busyLabel="Reopening…" dim action={reopenProjectTask.bind(null, t.id, projectId)}>Reopen</ActionButton>}
       {canAct && t.state === "check" && <span className="pj-two"><SendBack taskId={t.id} projectId={projectId} /><ActionButton className="pj-btn dark" busyLabel="Saving…" dim action={doneProjectTask.bind(null, t.id, projectId)}>Done</ActionButton></span>}
     </div>
+  );
+}
+
+/** A result stays inside its card (decided 2026-12-11): a long one shows its first lines, with Show all to open it in place. */
+const RESULT_FOLD = 280;
+function Result({ id, text, runId }: { id: string; text: string; runId: string | null }) {
+  const run = runId && <Link href={`/runs/${runId}`}>Run ›</Link>;
+  if (text.length <= RESULT_FOLD) return <span className="pj-res">{text}{run && <> {run}</>}</span>;
+  return (
+    <span className="pj-res fold">
+      <input type="checkbox" id={`pj-more-${id}`} className="pj-more-in" />
+      <span className="pj-rt">{text}</span>
+      <span className="pj-rl"><label htmlFor={`pj-more-${id}`} className="pj-more" />{run}</span>
+    </span>
   );
 }
 
