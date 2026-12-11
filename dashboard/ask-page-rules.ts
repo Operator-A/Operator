@@ -2,7 +2,7 @@
 // the "What <head> can see" panel shows beside the chat. The addresses are askHref (dept-rules.ts) and companyAskHref
 // (company-rules.ts). Pure: no database, no network, so `npm run check:ask-page` can test it.
 import { clock, dayLabel, inFeed } from "./dept-feed";
-import { firstSentence } from "./desk";
+import { runLine } from "@/core/run-brief-rules";
 
 /** Words a link types into the box (?say=), cut to what the box takes. */
 export const readSay = (raw: unknown): string => (typeof raw === "string" ? raw.slice(0, 300) : "");
@@ -21,7 +21,7 @@ export function latestByAgent(
   for (const a of agents) {
     const r = runs.filter((x) => x.agent_id === a.id && inFeed(x.trigger)).sort((x, y) => y.started_at.localeCompare(x.started_at))[0];
     if (!r) continue;
-    const line = r.status === "running" ? "Running now" : r.status === "failed" ? `Didn’t finish${r.error ? `: ${firstSentence(r.error, 80)}` : ""}` : firstSentence(r.summary, 90) || "Done, with nothing to report";
+    const line = r.status === "running" ? "Running now" : r.status === "failed" ? `Didn’t finish${r.error ? `: ${runLine(r, 80)}` : ""}` : runLine(r, 90) || "Done, with nothing to report";
     const day = dayLabel(r.started_at, tz, now);
     out.push({ agentId: a.id, name: a.name, when: `${day === "Today" || day === "Yesterday" ? day.toLowerCase() : day} ${clock(r.started_at, tz)}`, line, runId: r.id, at: r.started_at });
   }

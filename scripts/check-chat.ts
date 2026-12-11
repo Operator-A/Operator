@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 
 import { HISTORY_TURNS, MAX_MESSAGE, chatPrompt, cleanMessage, deptNamed, inOwnWords, resolveRuleWho, savedLines } from "../core/chat-rules";
-import { firstSentence } from "../dashboard/desk";
+import { runLine } from "../core/run-brief-rules";
 
 // what the person typed: tidied, never empty, never too long
 assert.deepEqual(cleanMessage("  Rowan's leads were too generic.\r\n\r\n\r\nSkip chains.  "), { text: "Rowan's leads were too generic.\n\nSkip chains." });
@@ -44,7 +44,8 @@ assert.deepEqual(savedLines([{ tool: "save_rule", ok: true, note: "Saved for Row
   ["Saved for Rowan in your words: “Skip chains.”", "Not saved (“x”): nope."]);
 
 // the Desk's summary line, counted in code
-assert.equal(firstSentence("[runner, spec v2] Leads come in, but nobody follows up after day 4. I asked to hire."), "Leads come in, but nobody follows up after day 4.");
-assert.equal(firstSentence("x".repeat(300), 20).length, 20);
+// a run's line on a tile is its one line (docs/run-briefs.md, slice 2): an old tagged summary is laid out by code
+assert.equal(runLine({ summary: "[runner, spec v2] Leads come in, but nobody follows up after day 4. I asked to hire." }), "Leads come in, but nobody follows up after day 4.");
+assert.ok(runLine({ summary: "x".repeat(300) }, 20).length <= 20);
 
 console.log("chat: ok");

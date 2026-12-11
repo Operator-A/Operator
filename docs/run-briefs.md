@@ -34,6 +34,21 @@ step typed in; nothing sends until the person sends it, and a hand-off still fol
 Needs you links only to addresses built in code: the agent's Can do (Give it, owner only), the Inbox (cards, questions,
 lessons).
 
+## The one line everywhere, reports and MCP (run summaries slice 2)
+
+- Every list that shows a run shows its **one line** (`runLine`): Activity, the department feed, the desk's Past work,
+  the Ask page's latest runs, agent tiles on the Company and department pages, project task cards, the Inbox's project
+  Check card, the first job card and setup's first run. The summary column leads with the line (`briefText`), so lists
+  read it from the summary with no new query; an older summary is laid out by code; a failed run shows its error's first
+  sentence. The old tag stripping (`firstSentence` in `dashboard/desk.ts`, `resultText` in `dashboard/dept-feed.ts`, the
+  desk's own) is deleted.
+- Report tools get the brief laid out by code (`briefReport`): the one line, then Found, Missing and Next steps as `- `
+  lines, then the write-up. The Notion page turns a head over `- ` lines into a heading and a list (`reportParts`); the
+  email keeps the lines. A job that asks for a line in a set shape (the morning brief's `Focus:`) is told to put it in
+  `write_up` on its own line, and Found lines read as its watch lines.
+- OPERATOR's MCP: `get_run` returns `brief` (line, found, missing, next, write_up, code_notes, and whether code laid it
+  out from an older summary); `list_runs` returns each run's `line`. Both are labelled as the agent's words.
+
 ## Rules
 
 - The brief is a model's words and data: it never picks a recipient, URL, product or category, never changes a cap or a

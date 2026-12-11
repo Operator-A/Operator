@@ -68,12 +68,64 @@ export function readBrief(v: unknown): Brief | null {
 export function briefText(b: Brief): string {
   const part = (head: string, xs: string[]) => (xs.length ? `${head}: ${xs.map((x) => x.replace(/[.\s]+$/, "")).join("; ")}.` : "");
   return [
-    b.line,
+    /[.!?…]$/.test(b.line) ? b.line : `${b.line}.`,
     part("Found", b.found),
     part("Missing", b.missing),
     b.next.length ? `Next: ${b.next.map((n) => `${n.for === "agent" ? "(next run) " : ""}${n.text.replace(/[.\s]+$/, "")}`).join("; ")}.` : "",
     b.writeUp ? `\n\n${b.writeUp}` : "",
   ].filter(Boolean).join(" ").replace(/ \n\n/g, "\n\n").trim();
+}
+
+/**
+ * The brief laid out by code for a report (Notion, the owner's email): the one line, then Found, Missing and Next steps
+ * as "- " lines under their heads, then the write-up. Chips stay off it: a report carries its own numbers.
+ */
+export function briefReport(b: Brief): string {
+  const block = (head: string, xs: string[]) => (xs.length ? `${head}\n${xs.map((x) => `- ${x}`).join("\n")}` : "");
+  return [
+    b.line,
+    block("Found", b.found),
+    block("Missing", b.missing),
+    block("Next steps", b.next.map((n) => `${n.for === "agent" ? "(next run) " : ""}${n.text}`)),
+    b.writeUp,
+  ].filter(Boolean).join("\n\n");
+}
+
+/**
+ * A report's text in blocks for a page (Notion): a paragraph of "- " lines is a list, and one short line over such a list
+ * is its heading (briefReport's Found, Missing, Next steps); anything else stays a paragraph. Any text works.
+ */
+export type ReportPart = { kind: "head" | "item" | "text"; text: string };
+export function reportParts(text: string, max = 40): ReportPart[] {
+  const out: ReportPart[] = [];
+  for (const para of text.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean)) {
+    const ls = para.split("\n").map((l) => l.trim()).filter(Boolean);
+    const items = (xs: string[]) => xs.every((l) => /^[-•*]\s+/.test(l));
+    if (items(ls)) out.push(...ls.map((l) => ({ kind: "item" as const, text: l.replace(/^[-•*]\s+/, "") })));
+    else if (ls.length > 1 && ls[0].length <= 40 && items(ls.slice(1))) out.push({ kind: "head", text: ls[0] }, ...ls.slice(1).map((l) => ({ kind: "item" as const, text: l.replace(/^[-•*]\s+/, "") })));
+    else out.push({ kind: "text", text: para });
+  }
+  return out.slice(0, max);
+}
+
+/**
+ * The one line every list shows for a run (Activity, department feed, desk, project cards, Ask page): the saved brief's
+ * line, else an older summary laid out by code; a failed run shows its error's first sentence. Cut to `max`.
+ */
+export function runLine(r: { brief?: unknown; summary?: string | null; error?: string | null; status?: string }, max: number = BRIEF_CAPS.line): string {
+  if (r.status === "failed" && r.error) return cut(sentences(stripTag(r.error).text)[0] ?? "", max);
+  const line = readBrief(r.brief)?.line || briefFromText(r.summary).line;
+  return line ? cut(line, max) : "";
+}
+
+/**
+ * The brief as OPERATOR's MCP get_run returns it (docs/operator-mcp.md): the parts by name, the agent's words; an older
+ * run's is laid out by code and says so. Chips are code's notes.
+ */
+export function briefForMcp(saved: unknown, summary: string | null | undefined) {
+  const b = briefOf(saved, summary);
+  if (!b.line) return null;
+  return { line: b.line, found: b.found, missing: b.missing, next: b.next.map((n) => ({ text: n.text, for: n.for })), write_up: b.writeUp || null, code_notes: b.chips, laid_out_by_code: b.laidOut };
 }
 
 /** The runner's old tag at the start of a summary ("[runner, spec v5]") and the version it names. */

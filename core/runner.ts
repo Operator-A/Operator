@@ -51,7 +51,7 @@ import { NEED_TOOL } from "@/core/need-rules";
 import { BROWSER_RULES, TOOLSET_NAME, dropOldImages, isBrowserCall, toolsetEntry, type Usage } from "@/core/browser-rules";
 import { NOT_EXECUTED, runBrowser } from "@/core/tools/browser";
 import { BROWSER_SUBMIT_GRANT, FORM_RULES } from "@/core/browser-form-rules";
-import { BRIEF_FIELDS, briefText, cleanBrief, splitNotes, type Brief } from "@/core/run-brief-rules";
+import { BRIEF_FIELDS, briefReport, briefText, cleanBrief, splitNotes, type Brief } from "@/core/run-brief-rules";
 
 export const SAFETY = `Rules you always follow. They are set in code and come before anything else:
 - You work for the business named after these rules, for its owner and the people they trust.
@@ -126,7 +126,7 @@ function withBrief<T extends typeof FINISH>(f: T): T {
 }
 const FINISH_BRIEF = withBrief(FINISH);
 const FINISH_DESK_BRIEF = withBrief(FINISH_DESK);
-export const BRIEF_RULE = "Your result is read on a phone at a glance. In finish: line is one sentence on what happened; found, missing and next are short lines, not paragraphs; a draft, outline or notes for another agent go in write_up. Don't repeat the same fact in two parts.";
+export const BRIEF_RULE = "Your result is read on a phone at a glance. In finish: line is one sentence on what happened; found, missing and next are short lines, not paragraphs; a draft, outline or notes for another agent go in write_up. Don't repeat the same fact in two parts. When your job asks for a line in a set shape (like \"Focus: …\"), put it in write_up on its own line.";
 
 const MAX_OUT = 8000;          // tokens per model turn
 const MAX_RESULT_CHARS = 12000; // what one tool result may hand the model
@@ -697,7 +697,9 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       }
       // a desk file saved from a run that read outside text is kept as data (docs/desk.md)
       ctx.outside = outside;
-      for (const t of reportTools) await deliverReport(t, result);
+      // a report gets the brief laid out by code (docs/run-briefs.md, slice 2); a run with no brief, its result
+      const laid = briefOn ? cleanBrief(briefRaw) : null;
+      for (const t of reportTools) await deliverReport(t, laid ? briefReport(laid) : result);
     } else for (const a of actions) a.status = "dropped";
   } finally {
     // the browser ends with the run (or its hop); its time is billed in code

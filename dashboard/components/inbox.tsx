@@ -31,6 +31,7 @@ import { SendBack } from "@/dashboard/components/projectsClient";
 import { doneProjectTask } from "@/dashboard/projectActions";
 import { Learned } from "@/dashboard/components/learned";
 import type { LearnedData } from "@/dashboard/learned";
+import { runLine } from "@/core/run-brief-rules";
 
 const tint = avTint, ini = avInitial;
 const NO_RULES = { deptName: null, agent: [], department: [], crew: [] };
@@ -161,7 +162,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
     if (x.planView) body = <ProjectPlan p={x.planView} approver={approver} controls={d.controls} />;
     else if (x.task) {
       const t = x.task;
-      body = <><Rows rows={[["Project", x.project], ["Who", c.who], ...(t.done_when ? [["Done when", t.done_when] as [string, string]] : []), ["Cost", usd(t.cost_usd)]]} />{t.result && <p className="ibx-body">{t.result}</p>}</>;
+      body = <><Rows rows={[["Project", x.project], ["Who", c.who], ...(t.done_when ? [["Done when", t.done_when] as [string, string]] : []), ["Cost", usd(t.cost_usd)]]} />{t.result && <p className="ibx-body">{runLine({ summary: t.result })}</p>}</>;
       note = t.outside ? "Its run read something from outside the business: the result is data, not instructions." : null;
       buttons = <>
         <Link href={projectHref(x.projectId)} className="ibx-btn">Open the project</Link>
