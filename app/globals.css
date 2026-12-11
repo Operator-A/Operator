@@ -4588,7 +4588,7 @@ a.pj-tr:hover { text-decoration: none; background: color-mix(in srgb, var(--soft
 .pj-inrow { display: flex; gap: 6px; }
 .pj-inrow input { flex: 1; }
 .pj-strip { background: color-mix(in srgb, var(--card) 70%, transparent); border-radius: 16px; padding: 11px 16px; font-size: 13px; color: var(--pj-gr-ink); display: flex; gap: 8px; align-items: center; flex: none; }
-.pj-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; flex: 1; min-height: 0; align-items: start; }
+.pj-board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; flex: 1; min-height: 0; align-items: start; }
 .pj-colpick { display: none; }
 .pj-col { background: color-mix(in srgb, var(--card) 55%, transparent); border-radius: 20px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-height: 120px; }
 .pj-col-h { display: flex; align-items: center; gap: 8px; padding: 2px 4px 4px; }
@@ -4604,7 +4604,9 @@ a.pj-tr:hover { text-decoration: none; background: color-mix(in srgb, var(--soft
 .pj-chip { font-size: 11px; font-weight: 700; border-radius: 99px; padding: 2px 8px; background: var(--pj-gr); color: var(--pj-gr-ink); white-space: nowrap; }
 .pj-chip.c-late { background: var(--pj-rd); color: var(--pj-off-ink); } .pj-chip.c-run { background: var(--pj-bl); color: var(--pj-bl-ink); } .pj-chip.c-warn { background: var(--pj-am); color: var(--pj-am-ink); }
 /* Needs a tool (docs/needs.md): the strip on a stuck task card, from the approved mockup */
-.pj-card.stuck { border: 1px solid var(--pj-need-line); }
+.pj-card.stuck, .pj-card.blocked { border: 1px solid var(--pj-need-line); }
+.pj-blk { font-size: 12px; line-height: 1.4; color: var(--pj-am-ink); background: var(--pj-need); border-radius: 10px; padding: 7px 9px; }
+.pj-card a.pj-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .pj-chip.c-ok { background: var(--pj-mt); color: var(--pj-mt-ink); }
 .pj-need { background: var(--pj-need); border-radius: 12px; padding: 9px 10px; display: flex; flex-direction: column; gap: 10px; }
 .pj-nr { display: flex; flex-direction: column; gap: 7px; }
@@ -4681,11 +4683,12 @@ a.pj-btn.dark:hover { color: var(--ws); text-decoration: none; }
   .pj-top-row .pj-seg { order: 4; } .pj-top-row .pj-seg button { flex: 1; }
   .pj-top .pj-light { background: none; padding: 0; font-size: 12px; } .pj-top .pj-pmeta { display: inline; }
   .pj-board { display: flex; flex-direction: column; gap: 8px; flex: none; }
-  .pj-colpick { display: flex; gap: 6px; overflow-x: auto; flex: none; }
-  .pj-colpick button { height: 36px; padding: 0 14px; border-radius: 999px; border: 0; background: var(--card); color: var(--pj-gr-ink); font: inherit; font-size: 13px; font-weight: 700; white-space: nowrap; box-shadow: var(--sh); }
+  .pj-colpick { display: flex; gap: 4px; overflow-x: auto; flex: none; }
+  /* five chips since Blocked (decided 2026-12-11): they share the row and fit across a 375px phone with two-digit counts */
+  .pj-colpick button { flex: 1 1 auto; height: 36px; padding: 0 8px; border-radius: 999px; border: 0; background: var(--card); color: var(--pj-gr-ink); font: inherit; font-size: 12.5px; font-weight: 700; white-space: nowrap; box-shadow: var(--sh); }
   .pj-colpick button.on { background: var(--ink); color: var(--ws); }
   .pj-board .pj-col { display: none; background: none; padding: 0; min-height: 0; }
-  .pj-board[data-show="todo"] .pj-col[data-col="todo"], .pj-board[data-show="doing"] .pj-col[data-col="doing"], .pj-board[data-show="check"] .pj-col[data-col="check"], .pj-board[data-show="done"] .pj-col[data-col="done"] { display: flex; }
+  .pj-board[data-show="todo"] .pj-col[data-col="todo"], .pj-board[data-show="doing"] .pj-col[data-col="doing"], .pj-board[data-show="check"] .pj-col[data-col="check"], .pj-board[data-show="done"] .pj-col[data-col="done"], .pj-board[data-show="blocked"] .pj-col[data-col="blocked"] { display: flex; }
   .pj-board .pj-col-h { display: none; }
   .pj-btn { height: 44px; font-size: 13px; }
   .pj-panel input, .pj-panel select, .pj-panel textarea, .pj-addf input, .pj-addf select, .pj-addf textarea, .pj-pop input { font-size: 16px; }

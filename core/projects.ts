@@ -17,7 +17,7 @@ import "server-only";
 import { db } from "@/core/db";
 import { loadSpec, type AgentSpec } from "@/core/agent-spec";
 import { loadMemory } from "@/core/memory";
-import { agentNames, loadOrg } from "@/core/org";
+import { agentNames, loadOrg, type Org } from "@/core/org";
 import { runExplore } from "@/core/runner";
 import { withRun } from "@/core/runs";
 import { enqueue, kick } from "@/core/jobs";
@@ -40,7 +40,7 @@ import { startStep } from "@/core/chain";
 import {
   AGENT_CHECK, CHECKIN_JOB, MODE_START, MODE_WORDS, PROJECTS_MISSING, PROJECT_CAPS, PROJECT_JOB, PROJECT_TRIGGER, budgetLeft, checkPlan, checkProject, checkTask,
   checkinCap, checkinPrompt, checkinRefusal, chainResult, dueWords, goDrop, isLiveProject, isOpenTask, morningDue, onProjects, ownerSeats, placeTasks, planCap, planExpired, projectPrompt,
-  PROJECT_DRAFT_KEY, readProjectDraft, startRefusal, taskCap, taskReach, TEMPLATE_CAPS, type CheckinReason, type Mode, type PlannedTask, type ProjectDraft, type ProjectInput,
+  PROJECT_DRAFT_KEY, readProjectDraft, startRefusal, taskCap, taskReach, taskRefusal, blockOf, TEMPLATE_CAPS, type Block, type CheckinReason, type Mode, type PlannedTask, type ProjectDraft, type ProjectInput,
   type TaskInput, type TemplateTask,
 } from "@/core/project-rules";
 
@@ -200,6 +200,29 @@ async function agentFacts(id: string) {
   ]);
   const r = row.data;
   return r ? { onDuty: !!r.enabled, retired: r.stage === "retired", claude: r.runs_on === "claude", hasSpec: !!spec.data } : null;
+}
+
+/**
+ * Blocked (docs/projects.md, decided 2026-12-11): why each To do task can't simply go ahead, read again now from the chart,
+ * its agent and its chain (blockOf). Tasks that aren't blocked are left out. `had` passes the chart and chains already read.
+ */
+export async function blockedTasks(p: { owner_agent: string }, tasks: readonly TaskRow[], had: { org?: Org | null; chains?: readonly { key: string }[] } = {}): Promise<Map<string, Block>> {
+  const todo = tasks.filter((t) => t.state === "todo");
+  if (!todo.length) return new Map();
+  const ids = [...new Set(todo.filter((t) => !t.chain_key).map((t) => t.agent_id))];
+  const [org, facts, chains] = await Promise.all([
+    had.org !== undefined ? Promise.resolve(had.org) : loadOrg(),
+    Promise.all(ids.map((id) => agentFacts(id).catch(() => null))),
+    had.chains ? Promise.resolve(had.chains) : todo.some((t) => t.chain_key) ? savedChains() : Promise.resolve([]),
+  ]);
+  const agent = new Map(ids.map((id, i) => [id, facts[i]]));
+  const reach = taskReach(org, p.owner_agent);
+  const out = new Map<string, Block>();
+  for (const t of todo) {
+    const b = blockOf(t, taskRefusal({ task: t, reach, agent: agent.get(t.agent_id) ?? null, chainSaved: chains.some((c) => c.key === t.chain_key) }));
+    if (b) out.set(t.id, b);
+  }
+  return out;
 }
 
 /** Start on a To do card: checks in code, moves it to Doing and queues its run. `who` names an owner agent's start (Go). */
@@ -639,7 +662,8 @@ export async function runProjectCheckin(checkinId: string, origin = ""): Promise
   const spec: AgentSpec = { ...base, tools: tools.map((t) => t.id), limits: { maxSteps: Math.min(base.limits.maxSteps, 12), maxCostUsd: checkinCap(p, base.limits.maxCostUsd) }, outputName: "project check-in" };
   const tz = await orgTz();
   const todayDay = localDate(tz, 0);
-  const board = got.tasks.filter((t) => t.state !== "dropped").map((t) => ({ id: t.id, title: t.title, who: names[t.agent_id] ?? t.agent_id, state: t.state, result: t.result, doneWhen: t.done_when }));
+  const blocked = await blockedTasks(p, got.tasks, { org });
+  const board = got.tasks.filter((t) => t.state !== "dropped").map((t) => ({ id: t.id, title: t.title, who: names[t.agent_id] ?? t.agent_id, state: t.state, result: t.result, doneWhen: t.done_when, blocked: blocked.get(t.id)?.why ?? null }));
   const [block, when] = await Promise.all([loadMemory(owner).then((m) => m.block, () => ""), today()]);
   let finished = false;
   try {

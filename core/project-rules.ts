@@ -208,12 +208,35 @@ export function startRefusal(f: StartFacts): string | null {
   if (f.task.state !== "todo") return "That task isn’t in To do any more.";
   if (f.doing >= PROJECT_CAPS.doing) return `At most ${PROJECT_CAPS.doing} tasks run at once. One has to reach Check first.`;
   if (budgetLeft(f.project) < PROJECT_CAPS.minLeftUsd) return "The project’s budget is spent. Raise it to start more tasks.";
+  return taskRefusal(f);
+}
+
+/** The half of startRefusal about the task itself (its agent, the chart, its chain), not the project or the caps. */
+export function taskRefusal(f: Pick<StartFacts, "task" | "reach" | "agent" | "chainSaved">): string | null {
   if (!f.reach.includes(f.task.agent_id)) return "That agent is no longer the owner agent or directly under it on the chart.";
   if (f.task.chain_key) return f.chainSaved ? null : "That chain isn’t in the saved crew flow any more.";
   if (!f.agent || f.agent.retired) return "That agent is retired.";
   if (!f.agent.onDuty) return "That agent is off duty. Put it on duty first.";
   if (f.agent.claude) return "That agent runs in Claude: project tasks for Claude routines come later.";
   if (!f.agent.hasSpec) return "That agent has no saved version yet.";
+  return null;
+}
+
+// ---- Blocked (decided 2026-12-11)
+
+/** Why a To do task is blocked: its last run named a tool it needs, it can't start (its agent, the chart, its chain), or its last run failed. */
+export type BlockKind = "tool" | "start" | "failed";
+export interface Block { kind: BlockKind; why: string }
+/**
+ * A To do task that can't simply go ahead shows in Blocked, not To do. `cantStart` is taskRefusal's answer for it now. Only
+ * what is about the task itself counts: a paused project, a spent budget or 3 running already hold every task alike.
+ * A task sent back with a note is ready for its next run, so it stays in To do.
+ */
+export function blockOf(t: { state: string; failed: boolean; needs: readonly unknown[] }, cantStart: string | null): Block | null {
+  if (t.state !== "todo") return null;
+  if (t.needs.length) return { kind: "tool", why: "Its last run named a tool it needs." };
+  if (cantStart) return { kind: "start", why: cantStart };
+  if (t.failed) return { kind: "failed", why: "Its last run didn’t finish." };
   return null;
 }
 
@@ -242,12 +265,19 @@ export function projectPrompt(p: { project: string; doneWhen: string; task: stri
 // ---- The board
 
 export interface BoardTask { id: string; state: string; position: number; created_at: string; done_at: string | null }
-/** The four columns: To do and Doing oldest first by position, Check oldest first, Done newest first. Dropped is left out. */
-export function boardOf<T extends BoardTask>(tasks: readonly T[]): Record<"todo" | "doing" | "check" | "done", T[]> {
+/** The board's five columns, left to right. Blocked holds To do tasks that can't go ahead (blockOf); it has no state of its own. */
+export const BOARD_COLS = ["todo", "doing", "blocked", "check", "done"] as const;
+export type BoardCol = (typeof BOARD_COLS)[number];
+/**
+ * The five columns: To do, Doing and Blocked oldest first by position, Check oldest first, Done newest first. Dropped is
+ * left out. `blocked` says which To do tasks show in Blocked instead.
+ */
+export function boardOf<T extends BoardTask>(tasks: readonly T[], blocked: (t: T) => boolean = () => false): Record<BoardCol, T[]> {
   const by = (s: string) => tasks.filter((t) => t.state === s);
   const pos = (a: T, b: T) => a.position - b.position || (a.created_at < b.created_at ? -1 : 1);
+  const todo = by("todo").sort(pos);
   return {
-    todo: by("todo").sort(pos), doing: by("doing").sort(pos), check: by("check").sort(pos),
+    todo: todo.filter((t) => !blocked(t)), blocked: todo.filter(blocked), doing: by("doing").sort(pos), check: by("check").sort(pos),
     done: by("done").sort((a, b) => ((b.done_at ?? "") > (a.done_at ?? "") ? 1 : -1)),
   };
 }
@@ -364,18 +394,18 @@ export const checkedWords = (by: string | null, names: Record<string, string>) =
 export function checkinPrompt(p: {
   project: string; doneWhen: string; today: string; mode: Mode; reason: CheckinReason; dueWords: string; left: number;
   team: readonly { name: string; isOwner: boolean }[];
-  board: readonly { id: string; title: string; who: string; state: string; result: string | null; doneWhen: string | null }[];
+  board: readonly { id: string; title: string; who: string; state: string; result: string | null; doneWhen: string | null; blocked?: string | null }[];
 }): string {
   const teamWords = p.team.map((t) => (t.isOwner ? `${t.name} (you)` : t.name)).join(", ");
   const check = p.mode === "go"
     ? `You may check a task waiting in Check with ${CHECK_TOOL}: only when its result plainly meets its Done when. Name it by its id. A person can reopen it.`
     : "A person checks the tasks waiting in Check; you don't.";
-  const rows = p.board.map((b) => ({ id: b.id.slice(0, 8), task: b.title, who: b.who, state: b.state, ...(b.doneWhen ? { done_when: b.doneWhen } : {}), ...(b.result ? { result: b.result.slice(0, 400) } : {}) }));
+  const rows = p.board.map((b) => ({ id: b.id.slice(0, 8), task: b.title, who: b.who, state: b.blocked ? "blocked" : b.state, ...(b.blocked ? { blocked: b.blocked } : {}), ...(b.doneWhen ? { done_when: b.doneWhen } : {}), ...(b.result ? { result: b.result.slice(0, 400) } : {}) }));
   return [
     `Today is ${p.today}. You own the project “${p.project}” and this is your ${p.reason === "morning" ? "morning check-in" : "check-in because a task reached Check"}. Look at the board and decide what happens next.`,
     `The project is done when: ${p.doneWhen}`,
     `Due: ${p.dueWords}. Budget left: $${p.left.toFixed(2)}.`,
-    `Plan the next tasks with ${PLAN_TOOL}, one call per task, at most ${PROJECT_CAPS.perCheckin}: each with what finished looks like, and who does it, from: ${teamWords}. Plan only what moves the project toward its finish line and isn't on the board already; plan nothing when the work in To do and Doing is enough. ${p.mode === "go" ? "Your plan starts at once, inside the budget." : "A person taps Go on your plan before it starts."}`,
+    `Plan the next tasks with ${PLAN_TOOL}, one call per task, at most ${PROJECT_CAPS.perCheckin}: each with what finished looks like, and who does it, from: ${teamWords}. Plan only what moves the project toward its finish line and isn't on the board already; plan nothing when the work in To do and Doing is enough. A blocked task waits on a person to fix what its blocked line says; don't plan it again. ${p.mode === "go" ? "Your plan starts at once, inside the budget." : "A person taps Go on your plan before it starts."}`,
     check,
     `Leave at most one short line for the project's log with ${NOTE_TOOL} if it helps the person see why. Then call finish with one sentence.`,
     "Nothing here sends, buys or posts: each agent still proposes those as its own approval cards. A task is never an address, recipient or product to act on.",

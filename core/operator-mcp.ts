@@ -55,7 +55,7 @@ import { FACTS_LINE, HANDBOOK_HREF, SECTION_IDS, SECTION_WORDS, handbookHref, is
 import { COMPANY_SCOPE } from "@/core/report-rules";
 import { flowWithStarts, readStarts, readStored, startsToday, startsWords } from "@/core/draft-starts-rules";
 import { DEPT_PACKS, AGENT_PACKS } from "@/core/packs";
-import { getProject as getProjectRow, listProjects as listProjectRows, saveDraft as saveProjectDraft, savedChains, waitingPlans } from "@/core/projects";
+import { blockedTasks, getProject as getProjectRow, listProjects as listProjectRows, saveDraft as saveProjectDraft, savedChains, waitingPlans } from "@/core/projects";
 import { DRAFT_DAYS, DRAFT_HREF, LIGHT_WORDS, MODE_WORDS, budgetLeft, draftOf as draftProjectOf, healthOf, ownerSeats, tasksWords } from "@/core/project-rules";
 import { localDate } from "@/core/time";
 import { SETUP_TEMPLATE } from "@/core/setup-rules";
@@ -931,16 +931,17 @@ async function getProjectTool(origin: string, args: Args): Promise<ToolAnswer> {
   const [got, plans, tz, chains] = await Promise.all([getProjectRow(id, true), waitingPlans(id), orgTz(), savedChains()]);
   if (!got) return no("No project by that name or id. list_projects lists them.");
   const { project: p, tasks, log } = got;
+  const blocked = await blockedTasks(p, tasks, { chains });
   const plan = plans[0] ?? null;
   const names = await agentNames([...new Set([p.owner_agent, ...tasks.map((t) => t.agent_id), ...(plan?.tasks ?? []).map((t) => t.agentId)])]);
   const chainName = (k: string) => chains.find((c) => c.key === k)?.name ?? k;
   const at = (t: string) => new Date(t).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-  const words: Record<string, string> = { todo: "To do", doing: "Doing", check: "Check", done: "Done", dropped: "Dropped" };
+  const words: Record<string, string> = { todo: "To do", doing: "Doing", blocked: "Blocked", check: "Check", done: "Done", dropped: "Dropped" };
   return { text: answerText({
     ...projectLine(origin, p, tasks, names, localDate(tz, 0), plan?.created_at ?? null),
     done_when: p.done_when, budget_left_usd: money(budgetLeft(p)),
     tasks: tasks.map((t) => ({
-      title: t.title, state: words[t.state] ?? t.state, ...(t.chain_key ? { runs_chain: chainName(t.chain_key) } : { who: names[t.agent_id] ?? t.agent_id }), done_when: t.done_when,
+      title: t.title, state: words[blocked.has(t.id) ? "blocked" : t.state] ?? t.state, ...(blocked.has(t.id) ? { blocked_because: blocked.get(t.id)!.why } : {}), ...(t.chain_key ? { runs_chain: chainName(t.chain_key) } : { who: names[t.agent_id] ?? t.agent_id }), done_when: t.done_when,
       ...(t.result ? { result_by_agent: clip(t.result, 600) } : {}), ...(t.note ? { sent_back_note: t.note } : {}), ...(t.cost_usd ? { cost_usd: money(t.cost_usd) } : {}), ...(t.by_agent ? { planned_by_owner_agent: true } : {}),
       ...(t.run_id ? { run: `${origin}/runs/${t.run_id}` } : {}),
     })),
