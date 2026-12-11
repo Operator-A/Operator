@@ -3232,7 +3232,7 @@ details > summary.bb-h3 { cursor: pointer; }
 .bs-seg button { height: 32px; padding: 0 14px; border-radius: 999px; border: 0; font: inherit; font-size: 12.5px; font-weight: 700; background: transparent; color: var(--ink2); cursor: pointer; }
 .bs-seg button[aria-pressed="true"] { background: var(--ink); color: var(--card); }
 .bs-table { display: flex; flex-direction: column; }
-.bs-tr { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 130px; gap: 10px; align-items: center; font-size: 13px; padding: 10px 0; border-top: 1px solid var(--bd); list-style: none; cursor: pointer; }
+.bs-tr { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 120px; gap: 10px; align-items: center; font-size: 13px; padding: 10px 0; border-top: 1px solid var(--bd); list-style: none; cursor: pointer; }
 .bs-tr::-webkit-details-marker { display: none; }
 .bs-tr b { overflow-wrap: anywhere; } .bs-tr > span:last-child { text-align: right; }
 .bs-th { font-size: 12px; font-weight: 700; color: var(--mut); padding: 8px 0 4px; cursor: default; }
@@ -3257,9 +3257,25 @@ details > summary.bb-h3 { cursor: pointer; }
 .bs-live { width: 100%; aspect-ratio: 16 / 10; border: 1px solid var(--bd); border-radius: 16px; background: var(--soft); }
 .bs-help { font-size: 12.5px; color: var(--ink2); line-height: 1.5; }
 .bs-btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+/* slice 3: Can send forms, and a form's approval card (the mockup's Card board) */
+.bs-yes { color: var(--mint-ink); font-weight: 600; }
+.bs-send { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; color: var(--ink2); line-height: 1.5; max-width: 640px; cursor: pointer; }
+.bs-send input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--mint-ink); }
+.bs-send b { color: var(--ink); margin-right: 4px; }
+.bs-form { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 18px; align-items: start; }
+.bs-form-shot { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.bs-form-k { font-size: 12px; font-weight: 700; color: var(--mut); }
+.bs-form-frame { border: 1px solid var(--bd); border-radius: 14px; overflow: hidden; background: var(--soft); }
+.bs-form-bar { height: 28px; display: flex; align-items: center; padding: 0 10px; font-size: 11px; color: var(--ink2); background: var(--track); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bs-form-sketch { padding: 16px 20px; display: flex; flex-direction: column; gap: 8px; }
+.bs-form-f { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; }
+.bs-form-f span:first-child { font-size: 10.5px; color: var(--mut); }
+.bs-form-f span:last-child { border: 1px solid var(--bd); border-radius: 6px; padding: 5px 8px; background: var(--card); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bs-form-btn { align-self: flex-start; margin-top: 4px; background: var(--ink); color: var(--card); border-radius: 6px; padding: 6px 12px; font-size: 11.5px; font-weight: 700; outline: 3px solid #F2B661; }
 @media (max-width: 720px) {
   .bs-tr { grid-template-columns: minmax(0, 1fr) auto; }
-  .bs-tr > span:nth-child(3) { grid-column: 1 / -1; color: var(--ink2); font-size: 12.5px; }
+  .bs-tr > span:nth-child(3), .bs-tr > span:nth-child(4) { grid-column: 1 / -1; color: var(--ink2); font-size: 12.5px; }
+  .bs-tr > span:nth-child(4)::before { content: "Can send forms: "; }
   .bs-th { display: none; }
   .bs-tr > span:last-child { grid-column: 2; grid-row: 1; }
 }

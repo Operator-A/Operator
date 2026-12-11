@@ -14,7 +14,7 @@ They hold for every business on OPERATOR. "The owner" is the business's owner; "
 the owner gave the approver role (`core/roles.ts`). A cap's start value is where every
 org begins and the most it can be set to (`CAPS` in `core/gateway/policy.ts`).
 
-The tool gateway (`core/gateway`) has eighteen action types so far, each starting at Ask me (Draft) for an agent it is given to: receipt, category
+The tool gateway (`core/gateway`) has nineteen action types so far, each starting at Ask me (Draft) for an agent it is given to: receipt, category
 and memo on an existing Mercury transaction (Bookkeeper and CFO), a Gmail draft to a lead
 on the leads list (the prospecting lead finder; the owner sends it from Gmail), the same plain email to a lead
 sent from the business's Gmail (any agent the owner gives it to; OPERATOR never suggests Allow; the email floor
@@ -42,8 +42,11 @@ it to; no budget is changed and nothing is started), moving one QuickBooks expen
 Uncategorized Expense into one of the business's own expense accounts (any agent an approver gives it to; never
 an amount, and nothing is created or deleted), and a draft invoice to one of the business's existing Square
 customers at one of its active locations (any agent an approver gives it to; the owner publishes and sends it
-from Square). The
-only action type that sends a message a model wrote is Gmail send, to the address on a lead's row; none pays or
+from Square), and one web form an agent filled in the Browser, sent on a site the owner marked Can send forms (any
+agent the owner gives it to; OPERATOR never suggests Allow; never a card, payment, password or terms field, at most
+`max_browser_forms_per_day`, start 10; `docs/browser.md`). The
+only action types that send words a model wrote are Gmail send, to the address on a lead's row, and a web form, to a
+site on the owner's Can send forms list, filled again and checked field by field right before it goes; none pays or
 publishes a post, and the only money any action moves is a capped Shopify refund to the original payment; the
 only customer emails any action causes are Shopify's own shipping and refund confirmations.
 
@@ -154,7 +157,9 @@ only customer emails any action causes are Shopify's own shipping and refund con
   key, answering Claude's browser toolset, every request but a plain read to a public host stopped inside it, no
   password or card field filled, on a site's saved sign-in only for an agent the owner picked for that site (the owner
   signs in themselves in a live view; only the saved session's id is kept, in the vault), staying on that site, and
-  only on the listed sites when the owner chose Only these sites; `docs/browser.md`).
+  only on the listed sites when the owner chose Only these sites; its one write tool, called only by the gateway after
+  approval, fills an approved form again in a fresh browser, refuses if a label, kind or the button changed, and lets
+  exactly one request out to that form's site when it presses the button; `docs/browser.md`).
   Each of our own servers is the only file that calls its service's API, and only
   `integrations/mcp.ts` reaches it (lint and `check:mcp` enforce both).
 - One tool path: agents read only through `callMcpTool` (read tools), or a turned-on custom tool

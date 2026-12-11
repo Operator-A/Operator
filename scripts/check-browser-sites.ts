@@ -31,10 +31,10 @@ for (const bad of ["", "localhost", "10.0.0.1", "http://192.168.1.1", "https://u
 
 // ---- On a site, the most specific site, and who opens it signed in
 const sites: SiteRow[] = [
-  { host: "supplier.com", agents: ["kit"], status: "signed_in", signedInAt: "2026-12-09T10:00:00Z" },
-  { host: "orders.supplier.com", agents: ["nova"], status: "signed_in", signedInAt: null },
-  { host: "market.example.org", agents: ["kit", "nova"], status: "expired", signedInAt: null },
-  { host: "directory.org", agents: [], status: "none", signedInAt: null },
+  { host: "supplier.com", agents: ["kit"], status: "signed_in", signedInAt: "2026-12-09T10:00:00Z", canSend: true },
+  { host: "orders.supplier.com", agents: ["nova"], status: "signed_in", signedInAt: null, canSend: false },
+  { host: "market.example.org", agents: ["kit", "nova"], status: "expired", signedInAt: null, canSend: false },
+  { host: "directory.org", agents: [], status: "none", signedInAt: null, canSend: false },
 ];
 ok(onSite("supplier.com", "supplier.com") && onSite("www.supplier.com", "supplier.com") && onSite("a.b.supplier.com", "supplier.com"), "a site and names under it");
 ok(!onSite("evilsupplier.com", "supplier.com") && !onSite("supplier.com.evil.io", "supplier.com"), "a look-alike isn't on the site");
@@ -77,13 +77,13 @@ ok(roomForSite(SITE_CAPS.sites - 1) && !roomForSite(SITE_CAPS.sites), "sites cap
 
 // ---- The Sites tab's words
 const names = { kit: "Kit", nova: "Nova" };
-eq(siteView(sites[0], names), { host: "supplier.com", signed: "Signed in Dec 9", tone: "ok", agents: "Kit", act: "Forget", picks: ["kit"] }, "signed-in row");
+eq(siteView(sites[0], names), { host: "supplier.com", signed: "Signed in Dec 9", tone: "ok", agents: "Kit", act: "Forget", picks: ["kit"], forms: "Yes", canSend: true }, "signed-in row");
 eq(siteView(sites[2], names).act, "Sign in again", "expired row asks to sign in again");
 eq(siteView(sites[2], names).signed, "Sign-in expired", "expired words");
-eq(siteView(sites[3], names), { host: "directory.org", signed: "Not signed in", tone: "plain", agents: "—", act: "Sign in", picks: [] }, "listed, not signed in");
+eq(siteView(sites[3], names), { host: "directory.org", signed: "Not signed in", tone: "plain", agents: "—", act: "Sign in", picks: [], forms: "No", canSend: false }, "listed, not signed in");
 eq(siteView({ ...sites[0], agents: [] }, names).agents, "No one yet", "signed in, no picks");
 ok(/Only the 4 sites below/.test(reachLine("only", 4)) && /Any public site/.test(reachLine("any", 4)), "reach lines");
-eq(readSiteRow({ host: "supplier.com", agents: ["kit", "BAD!"], status: "signed_in", signed_in_at: null }), { host: "supplier.com", agents: ["kit"], status: "signed_in", signedInAt: null }, "row read, bad agent ids dropped");
+eq(readSiteRow({ host: "supplier.com", agents: ["kit", "BAD!"], status: "signed_in", signed_in_at: null }), { host: "supplier.com", agents: ["kit"], status: "signed_in", signedInAt: null, canSend: false }, "row read, bad agent ids dropped");
 eq(readSiteRow({ host: "Bad Host", agents: [], status: "none" }), null, "a bad host row is skipped");
 eq(readSiteRow({ host: "x.com", agents: [], status: "weird" })?.status, "none", "unknown status reads as none");
 
@@ -182,7 +182,7 @@ ok(/unique \(org_id, host\)/.test(mig) && /cardinality\(agents\) <= 20/.test(mig
 ok((TENANT_TABLES as readonly string[]).includes("browser_sites"), "browser_sites in TENANT_TABLES");
 const acts = read("dashboard/browserSiteActions.ts");
 const exported = acts.split("export async function ").slice(1).map((body) => [body, body.slice(0, body.indexOf("(")), body.split("\n")[1] ?? ""] as const);
-ok(exported.length === 7, "seven actions");
+ok(exported.length === 8, "eight actions (slice 3 adds Can send forms)");
 for (const m of exported) {
   ok(/await asRole\("owner"\)/.test(m[2]), `${m[1]} is owner only`);
   ok(new RegExp(`export async function ${m[1]}[\\s\\S]*?await audit\\(me,`).test(acts), `${m[1]} is logged on Audit`);

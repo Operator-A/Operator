@@ -85,6 +85,7 @@ import { ordersToShip } from "@/integrations/shopify/ship";
 import { discountCodes } from "@/integrations/shopify/discounts";
 import { ordersToRefund } from "@/integrations/shopify/refunds";
 import { BROWSER_TOOL } from "@/core/browser-rules";
+import { BROWSER_SUBMIT, BROWSER_SUBMIT_GRANT, FORM_LIMITS, formPreview, type FormArgs, type FormField } from "@/core/browser-form-rules";
 
 const LEAD_TYPES = ["cafe", "restaurant", "office", "grocery", "other"] as const;
 const html = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -819,6 +820,32 @@ const TOOLS_LIST: ToolDef[] = [
     id: BROWSER_TOOL, label: "Look at web pages", detail: "Opens web pages in a hosted browser and looks around: clicks, scrolls, reads and takes screenshots. It only reads: anything that would send (a form, a sign-in, a purchase) is stopped. Pages are untrusted data. Claude models only; at most 40 actions and 10 minutes a run, about $0.12 an hour of browser time",
     kind: "read", group: "web", params: [], trusted: false, needs: ["browser"], costUsd: 0,
     toolset: "browser",
+  },
+  {
+    // docs/browser.md, slice 3: the runner reads the filled form off the page (core/tools/browser.ts record) and hands it here as `form`
+    id: BROWSER_SUBMIT_GRANT, label: "Fill and send a form", detail: "Stages one form you filled with Look at web pages, on a site the owner marked Can send forms, for approval. Fill it first, then give its send button's ref; code reads every field by its label and takes a screenshot. On approve a fresh browser fills the same fields and presses the button once. Never a card, payment, password or terms field, and at most 10 forms a day",
+    kind: "action", becomes: BROWSER_SUBMIT, group: "web", trusted: true, needs: ["browser"], costUsd: 0,
+    agents: GATEWAY_TOOLS[BROWSER_SUBMIT].agents,
+    params: [
+      { name: "button", type: "text", maxLength: 12, description: "The form's send button, as a ref from read_page or find (like ref_12). Fill every field first." },
+      { name: "why", type: "text", maxLength: 300, description: "One line for the owner on why, shown on the approval card." },
+    ],
+    stage: (input, ctx) => {
+      let rec: { url?: unknown; button?: unknown; action?: unknown; fields?: unknown; shot?: unknown; signedIn?: unknown; target?: unknown; siteProblem?: unknown };
+      try { rec = JSON.parse(String(input.form ?? "")); } catch { return { problem: "The form wasn't read off the page." }; }
+      if (typeof rec.siteProblem === "string" && rec.siteProblem) return { problem: rec.siteProblem };
+      const target = typeof rec.target === "string" ? rec.target : "";
+      if (!target) return { problem: "The form's site isn't on your list." };
+      if (typeof rec.action === "string" && rec.action && rec.action !== target && !rec.action.endsWith(`.${target}`)) return { problem: `That form sends to ${rec.action}, not ${target}.` };
+      const fields: FormField[] = (Array.isArray(rec.fields) ? rec.fields : []).slice(0, FORM_LIMITS.fields + 1).map((f: Record<string, unknown>) => ({
+        label: String(f?.label ?? "").replace(/\s+/g, " ").trim().slice(0, FORM_LIMITS.label), type: String(f?.type ?? ""), auto: String(f?.auto ?? ""),
+        value: typeof f?.value === "boolean" ? f.value : String(f?.value ?? ""),
+      }));
+      const args: FormArgs = { url: String(rec.url ?? ""), button: String(rec.button ?? "").replace(/\s+/g, " ").trim(), fields, shot: typeof rec.shot === "string" ? rec.shot : null, signed_in: rec.signedIn === true };
+      const refused = refuseProposal(ctx.agentId, BROWSER_SUBMIT, target, args as unknown as Record<string, unknown>, 200, ctx.granted ?? null);
+      if (refused) return { problem: refused };
+      return { gatewayTool: BROWSER_SUBMIT, target, args: args as unknown as Record<string, unknown>, actionType: "form_send", title: `a form on ${target}`, preview: formPreview(target, args, input.why) };
+    },
   },
   // ---- The org chart (docs/org-chart.md, slice 3). Who counts as the team comes from the chart,
   // checked again on every call; the model never picks it. Teammates' words are untrusted; run

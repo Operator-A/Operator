@@ -15,6 +15,7 @@ import { DESK_BUCKET } from "@/core/desk";
 import { BROWSER_TOOL, NO_USAGE, browserCost, checkMember, overCap, stepWords, takesPicture, type Usage } from "@/core/browser-rules";
 import { SIGNED_OUT_NOTE, allowedHosts, planOpen, type Reach, type SiteRow } from "@/core/browser-site-rules";
 import { markSignInExpired, sitesForRun } from "@/core/browser-sites";
+import { formSite, refuseFormSite } from "@/core/browser-form-rules";
 
 /** Said to the model for every later call in a turn once one browser call failed (the toolset's own rule). */
 export const NOT_EXECUTED = "Not executed: an earlier action in this turn failed.";
@@ -150,6 +151,33 @@ export function runBrowser(o: {
     return { ok: true, content };
   }
 
+  /**
+   * Fill and send a form (slice 3): reads the form whose button is `ref` off the open page, with a screenshot kept on
+   * the run, so it can be staged for approval. Nothing is sent: the browser still stops the form. Never throws.
+   */
+  async function record(ref: string): Promise<{ problem: string } | { url: string; button: string; action: string; fields: unknown[]; shot: string | null; signedIn: boolean; target: string | null; siteProblem: string | null }> {
+    const no = (problem: string) => { o.step({ tool: BROWSER_TOOL, input: { member: "record", words: "Read the filled form" }, output: problem, ok: false, ms: 0 }); return { problem }; };
+    if (!open()) return no("No page is open. Open the form's page and fill it first.");
+    const cap = overCap(usage, "screenshot");
+    if (cap) return no(cap);
+    usage.steps++;
+    usage.screenshots++;
+    const t0 = Date.now();
+    let r: { error?: string; url?: unknown; button?: unknown; action?: unknown; fields?: unknown; image?: unknown };
+    try { r = (await call("browser", "browser_record", args({ input: { ref } }))) as typeof r; } catch (e) { return no((e instanceof Error ? e.message : String(e)).slice(0, 300)); }
+    if (r?.error) return no(r.error);
+    if (typeof r?.url !== "string" || typeof r.button !== "string" || !Array.isArray(r.fields)) return no("The form couldn't be read.");
+    const shot = typeof r.image === "string" ? await keep(r.image) : null;
+    o.step({ tool: BROWSER_TOOL, input: { member: "record", words: "Read the filled form", ...(shot ? { shot } : {}), ...(current ? { site: current } : {}) }, output: `Read a form with ${r.fields.length} field${r.fields.length === 1 ? "" : "s"} on ${r.url.slice(0, 200)}.`, ok: true, ms: Date.now() - t0 });
+    // the site it goes to comes from the owner's list, never from the page
+    const w = await sitesNow();
+    let host = "";
+    try { host = new URL(r.url).hostname; } catch { /* refused below */ }
+    const target = formSite(host, w.sites);
+    const siteProblem = target ? refuseFormSite(target, w.sites) : `${host || "That page"} isn't on your sites list (Connections › Web › Sites), so a form there can't be sent.`;
+    return { url: r.url, button: r.button, action: typeof r.action === "string" ? r.action : "", fields: r.fields, shot, signedIn: typeof current === "string", target, siteProblem };
+  }
+
   /** Ends the browser; its time is the run's browser cost, worked out in code. Returns that cost. */
   async function close(): Promise<number> {
     if (!open() && doneMs === 0) return 0;
@@ -162,5 +190,5 @@ export function runBrowser(o: {
     return cost;
   }
 
-  return { act, close, usage, get used() { return open() || usage.steps > 0; } };
+  return { act, record, close, usage, get used() { return open() || usage.steps > 0; } };
 }

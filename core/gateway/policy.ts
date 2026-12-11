@@ -6,6 +6,7 @@
 import { CAMPAIGN_FIELDS, listIdOk, refuseCampaign } from "@/core/klaviyo-draft-rules";
 import { CUSTOMER_ID, INVOICE_FIELDS, refuseInvoice } from "@/core/stripe-rules";
 import { CATEGORIZE_FIELDS, QBO_CATEGORIZE, expenseTarget, refuseCategorize } from "@/core/quickbooks-rules";
+import { BROWSER_SUBMIT, BROWSER_SUBMIT_GRANT, FORM_FIELDS, FORM_LIMITS, refuseForm } from "@/core/browser-form-rules";
 import { SQUARE_INVOICE, SQUARE_INVOICE_FIELDS, SQUARE_INVOICE_GRANT, refuseSquareInvoice, squareTarget } from "@/core/square-rules";
 import { SHOPIFY_REFUND, SHOPIFY_REFUND_GRANT, REFUND_LIMITS, refuseRefund, SHOPIFY_DISCOUNT, SHOPIFY_DISCOUNT_GRANT, DISCOUNT_LIMITS, discountTarget, refuseDiscount, SHOPIFY_COPY, SHOPIFY_COPY_GRANT, SHOPIFY_SHIP, SHOPIFY_SHIP_GRANT, refuseShip, SHOPIFY_STOCK, SHOPIFY_STOCK_GRANT, SHOPIFY_TAGS, SHOPIFY_TAGS_GRANT, productTarget, refuseCopy, refuseStock, refuseTags, shopifyTarget, stockTarget } from "@/core/shopify-actions";
 import { HOLD_FIELDS, isoMs, refuseHold } from "@/core/calendar-rules";
@@ -90,6 +91,12 @@ export const HUBSPOT_MOVE = "hubspot.deal_stage";
  * the ad's numbers again right before the pause; no longer over target is refused. Granted.
  */
 export const META_PAUSE = "meta.pause_ad";
+/**
+ * Fill and send a form (docs/browser.md, agents browse the web slice 3): one form an agent filled on a site the owner
+ * marked Can send forms, pressed in a fresh browser after approval. The target is the site, from the owner's list.
+ * Code checks the floor when it is staged and again right before it is sent (core/browser-form-rules.ts). Granted.
+ */
+export { BROWSER_SUBMIT };
 
 /**
  * Who may propose an action type. A list names the only agents, by id (today's three action types;
@@ -253,8 +260,15 @@ export const TOOLS = {
     // money back to a customer, with no undo: never suggested; only the owner sets Allow, and the caps hold at every level (decided 2026-11-22, 2026-12-05)
     suggestsAllow: false,
   },
-
-
+  [BROWSER_SUBMIT]: {
+    // any agent the owner gives "Fill and send a form" (decided 2026-12-11); never a proposal or need_tool
+    agents: "granted",
+    grant: BROWSER_SUBMIT_GRANT,
+    tier: "Draft" as Tier,
+    fields: FORM_FIELDS,
+    // sends a model's words to a site: never suggested; only the owner sets Allow, and the floor holds at every level (decided 2026-12-11)
+    suggestsAllow: false,
+  },
 } as const satisfies Record<string, ActionDef>;
 export type ToolName = keyof typeof TOOLS;
 
@@ -343,6 +357,7 @@ export function refuseProposal(agentId: string, tool: string, target: string, ar
   if (tool === SHOPIFY_DISCOUNT) return discountTarget(target) ? refuseDiscount(args) : "The target is not a discount code.";
   if (tool === SHOPIFY_SHIP) return shopifyTarget(target)?.kind === "Order" ? refuseShip(args) : "The target is not a Shopify order id.";
   if (tool === SHOPIFY_COPY) return productTarget(target) ? refuseCopy(args) : "The target is not a Shopify product id.";
+  if (tool === BROWSER_SUBMIT) return refuseForm(target, args);
   if (tool === CALENDAR_HOLD) return target === `${args.start}/${args.end}` && isoMs(args.start) !== null ? refuseHold(args, now) : "The target is not the hold's own start and end.";
   if (!UUID.test(target)) return "The target is not a Mercury transaction id.";
   const extra = Object.keys(args).filter((k) => !(def.fields as readonly string[]).includes(k));
@@ -412,7 +427,7 @@ export const planIsEmpty = (p: Plan) => !p.attach && !p.categoryId && !p.note;
 // a limit in code that no row can pass. "looser" says which way is riskier: a bigger purchase
 // cap, more emails, or a shorter undo window. Tightening is always allowed.
 
-export type CapKey = "max_purchase_usd" | "max_monthly_spend_usd" | "max_emails_per_day" | "undo_window_minutes" | "max_discount_percent" | "max_discount_uses" | "max_discount_days" | "max_refund_usd" | "max_monthly_refunds_usd";
+export type CapKey = "max_purchase_usd" | "max_monthly_spend_usd" | "max_emails_per_day" | "undo_window_minutes" | "max_discount_percent" | "max_discount_uses" | "max_discount_days" | "max_refund_usd" | "max_monthly_refunds_usd" | "max_browser_forms_per_day";
 export interface CapDef {
   label: string;
   /** The owner's starting value (Nov 11), used when the row is missing or unreadable. */
@@ -436,6 +451,7 @@ export const CAPS: Record<CapKey, CapDef> = {
   max_discount_days: { label: "Discount code: days", start: DISCOUNT_LIMITS.days, looser: "up", limit: DISCOUNT_LIMITS.days, safest: 0, unit: "count", about: "The longest an agent-made code can run, start to end. Every code has an end date." },
   max_refund_usd: { label: "Refund: per refund", start: REFUND_LIMITS.perRefund, looser: "up", limit: REFUND_LIMITS.perRefund, safest: 0, unit: "usd", about: "The most one Shopify refund can be, worked out by Shopify. Every refund waits for you." },
   max_monthly_refunds_usd: { label: "Refunds: per calendar month", start: REFUND_LIMITS.monthly, looser: "up", limit: REFUND_LIMITS.monthly, safest: 0, unit: "usd", about: "All refunds agents made this calendar month together, counted from applied refunds." },
+  max_browser_forms_per_day: { label: "Forms per day", start: FORM_LIMITS.perDay, looser: "up", limit: FORM_LIMITS.perDay, safest: 0, unit: "count", about: "Web forms agents send from all agents together, in the business's day. Only on sites you marked Can send forms." },
 };
 export const CAP_KEYS = Object.keys(CAPS) as CapKey[];
 

@@ -482,18 +482,21 @@ export const MCP_SERVERS = {
   browser: {
     id: "browser",
     name: "Browser",
-    job: "Agents you pick open and read web pages with it. It never sends anything.",
-    scopeWords: "looks only; anything that would send is stopped",
+    job: "Agents you pick open and read web pages, and send a form only after you approve it.",
+    scopeWords: "looks; a form goes only after your approval",
     // Our own server (integrations/browser-server.ts, docs/browser.md, agents browse the web slice 1). It
     // drives a hosted Browserbase browser for one run at a time with the business's own key. Every request the
     // page makes is checked first (core/browser-rules.ts requestAllowed): only plain reads to public hosts
-    // leave, so no form, sign-in, purchase or post is ever sent. No write tool, no gateway action type.
+    // leave, so no form, sign-in, purchase or post is ever sent while an agent looks. `browser_record` only reads a
+    // filled form off the page. The one write tool, `browser_submit` (slice 3), is gateway action browser.submit: called
+    // only by core/gateway after approval, it fills the approved form again in a fresh browser, checks every label,
+    // and lets exactly one request out to the site when it presses the button.
     auth: "token",
     url: "https://api.browserbase.com/v1",
-    readTools: ["browser_open", "browser_act", "browser_close"],
+    readTools: ["browser_open", "browser_act", "browser_record", "browser_close"],
     reportTools: [],
-    scopes: ["a Browserbase API key (it starts browsers in your Browserbase project; OPERATOR's browser only reads pages)"],
-    writeTools: [],
+    scopes: ["a Browserbase API key (it starts browsers in your Browserbase project; agents only look, and a form goes only after your approval)"],
+    writeTools: [{ tool: "browser_submit", actionType: "browser.submit" }],
     signInHint: "In Browserbase: Settings, API Keys, copy your API key. Paste it here (bb_live_…). Browser time is billed by Browserbase to your account.",
   },
   github: {

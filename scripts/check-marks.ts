@@ -49,13 +49,18 @@ for (const [id, s] of Object.entries(MCP_SERVERS)) {
   for (const w of s.writeTools as readonly { actionType: string }[]) {
     // One action type may span two sign-ins of the same service (a Mercury receipt and its memo): same mark either way.
     assert.ok(serverOfAction(w.actionType), `action ${w.actionType} has a server`);
+    if (NO_MARK.has(id)) { assert.equal(markOfAction(w.actionType), null, `action ${w.actionType} keeps ${id}'s line icon`); continue; }
     assert.equal(markOfAction(w.actionType)?.name, markOfServer(id)!.name, `action ${w.actionType} shows ${id}'s mark`);
   }
 }
 assert.equal(serverOfAction("not_an_action"), null);
 assert.equal(serverOfAction("nope.thing"), null);
 // every approval card's gateway action type (core/gateway TOOLS) shows a mark in its kind pill
-for (const t of Object.keys(GATEWAY_TOOLS)) assert.ok(markOfAction(t), `approval card ${t} has a mark`);
+for (const t of Object.keys(GATEWAY_TOOLS)) {
+  const srv = serverOfAction(t);
+  if (srv && NO_MARK.has(srv)) continue; // a web form keeps the Web line icon
+  assert.ok(markOfAction(t), `approval card ${t} has a mark`);
+}
 assert.equal(markOfAction("mercury.annotate_transaction")?.name, "Mercury");
 
 // ---- live event sources, known servers, model makers
@@ -110,7 +115,11 @@ import("../dashboard/marks").then(({ connMarks, makerMarks, markOfConn, startMar
   assert.deepEqual(Object.keys(connMarks(["shopify", "email", "shopify"])), ["shopify"], "only connections with a product, once each");
   const sm = startMarks(Object.keys(GATEWAY_TOOLS));
   for (const e of EVENTS) assert.ok(sm[`event:${e.type}`], `chain start ${e.type} has a mark`);
-  for (const t of Object.keys(GATEWAY_TOOLS)) assert.ok(sm[`approval:${t}`], `chain start on approving ${t} has a mark`);
+  for (const t of Object.keys(GATEWAY_TOOLS)) {
+    const srv = serverOfAction(t);
+    if (srv && NO_MARK.has(srv)) { assert.equal(sm[`approval:${t}`], undefined, `chain start on approving ${t} keeps its line icon`); continue; }
+    assert.ok(sm[`approval:${t}`], `chain start on approving ${t} has a mark`);
+  }
   assert.equal(startKey({ type: "event", event: "shopify.order_created" } as never), "event:shopify.order_created");
   assert.equal(startKey({ type: "button" } as never), "", "a Run button start keeps its line icon");
 

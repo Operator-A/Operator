@@ -25,7 +25,11 @@ export const REACH_SETTING = "reach";
 export const readReach = (v: unknown): Reach => (v === "only" ? "only" : "any");
 
 /** A site row as code reads it: never the sealed sign-in. */
-export interface SiteRow { host: string; agents: string[]; status: SiteStatus; signedInAt: string | null }
+export interface SiteRow {
+  host: string; agents: string[]; status: SiteStatus; signedInAt: string | null;
+  /** Slice 3: the owner marked it Can send forms, so a form agents fill there may go to an approver (docs/browser.md). */
+  canSend: boolean;
+}
 
 const AGENT_ID = /^[a-z0-9_]{1,60}$/;
 
@@ -110,7 +114,7 @@ export function checkPicks(raw: unknown, known: readonly string[]): string[] | {
 export const roomForSite = (count: number) => count < SITE_CAPS.sites;
 
 /** A site row for the Sites tab, in plain words. */
-export interface SiteView { host: string; signed: string; tone: "ok" | "bad" | "plain"; agents: string; act: "Sign in" | "Sign in again" | "Forget"; picks: string[] }
+export interface SiteView { host: string; signed: string; tone: "ok" | "bad" | "plain"; agents: string; act: "Sign in" | "Sign in again" | "Forget"; picks: string[]; forms: "Yes" | "No"; canSend: boolean }
 
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -124,6 +128,8 @@ export function siteView(s: SiteRow, names: Record<string, string>): SiteView {
     agents: s.status === "none" ? "—" : who.length ? who.join(", ") : "No one yet",
     act: s.status === "signed_in" ? "Forget" : s.status === "expired" ? "Sign in again" : "Sign in",
     picks: s.agents,
+    forms: s.canSend ? "Yes" : "No",
+    canSend: s.canSend,
   };
 }
 
@@ -135,10 +141,10 @@ export function reachLine(reach: Reach, count: number): string {
 }
 
 /** A site row read from the database, checked, never with its sealed sign-in. */
-export function readSiteRow(r: { host?: unknown; agents?: unknown; status?: unknown; signed_in_at?: unknown }): SiteRow | null {
+export function readSiteRow(r: { host?: unknown; agents?: unknown; status?: unknown; signed_in_at?: unknown; can_send?: unknown }): SiteRow | null {
   const h = siteHost(r.host);
   if ("problem" in h || h.host !== r.host) return null;
   const status = (SITE_STATUSES as readonly unknown[]).includes(r.status) ? (r.status as SiteStatus) : "none";
   const agents = Array.isArray(r.agents) ? r.agents.map(String).filter((a) => AGENT_ID.test(a)) : [];
-  return { host: h.host, agents, status, signedInAt: typeof r.signed_in_at === "string" ? r.signed_in_at : null };
+  return { host: h.host, agents, status, signedInAt: typeof r.signed_in_at === "string" ? r.signed_in_at : null, canSend: r.can_send === true };
 }

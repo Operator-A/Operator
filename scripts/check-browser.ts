@@ -102,9 +102,10 @@ const t = TOOLS[BROWSER_TOOL];
 ok(t && t.kind === "read" && t.group === "web" && t.trusted === false && t.toolset === "browser" && !t.run, "Look is an untrusted read tool on the Web, answered by the runner");
 ok(onClaudeSide(t) && !isPlaybookTool(t), "never a playbook step");
 const p = MCP_SERVERS.browser;
-ok(p.auth === "token" && p.writeTools.length === 0 && p.reportTools.length === 0, "the Browser profile has no write or report tool");
-assert.deepEqual([...p.readTools].sort(), ["browser_act", "browser_close", "browser_open"]); n++;
-ok(Object.keys(SERVER_TOOL_TEXT.browser).length === 3, "each server tool has words on the Tools tab");
+// slice 3 adds one write tool, browser_submit (gateway action browser.submit), and a read that only reads a filled form
+ok(p.auth === "token" && p.reportTools.length === 0 && p.writeTools.length === 1 && p.writeTools[0].tool === "browser_submit" && p.writeTools[0].actionType === "browser.submit", "the Browser profile's one write tool is the form send (slice 3)");
+assert.deepEqual([...p.readTools].sort(), ["browser_act", "browser_close", "browser_open", "browser_record"]); n++;
+ok(Object.keys(SERVER_TOOL_TEXT.browser).length === 5, "each server tool has words on the Tools tab");
 const web = CONNECTIONS.find((c) => c.id === "web")!;
 ok(web.name === "Web" && web.mcp === "browser" && web.toolRows === "catalog", "The web became Web, signed in with the browser key, listing its catalog tools");
 
