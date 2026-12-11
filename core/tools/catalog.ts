@@ -430,13 +430,13 @@ const TOOLS_LIST: ToolDef[] = [
   {
     // the Brand book (docs/handbook.md, slice 4): what agents wrote for customers that an approver decided lately,
     // for a voice review against the kept book. Only the words (wordsOf), never a recipient, list, record or amount.
-    id: "decided_drafts", label: "Decided drafts", detail: "Words agents wrote for customers that an approver decided in the last days (email and campaign drafts, product copy): who wrote each, approved or rejected with the reason, and the words only. At most 20, newest first, with counts worked out in code. Written by agents, so untrusted",
+    id: "decided_drafts", label: "Decided drafts", detail: "Words agents wrote for customers that an approver decided in the last days (email and campaign drafts, product copy): who wrote each, approved, approved after an approver edited the words (the words shown are the edited ones) or rejected with the reason, and the words only. At most 20, newest first, with counts worked out in code. Written by agents, so untrusted",
     kind: "read", group: "supabase", trusted: false, needs: SUPABASE, costUsd: 0,
     params: [daysParam(REVIEW_DAYS.start, REVIEW_DAYS.max, "How many days back.")],
     run: async ({ days }): Promise<ToolResult> => {
       const since = new Date(Date.now() - Math.min(REVIEW_DAYS.max, Math.max(1, Number(days) || REVIEW_DAYS.start)) * 864e5).toISOString();
       const { data, error } = await db().from("approvals").select("agent_id, preview, status, reject_reason, decided_at, agent_actions(tool)")
-        .in("status", ["approved", "rejected"]).gte("decided_at", since).order("decided_at", { ascending: false }).limit(200);
+        .in("status", ["approved", "edited", "rejected"]).gte("decided_at", since).order("decided_at", { ascending: false }).limit(200);
       if (error) throw new Error(error.message);
       const WORD_TOOLS: readonly string[] = [DRAFT_EMAIL, CAMPAIGN_DRAFT, MAILCHIMP_DRAFT, SHOPIFY_COPY];
       const KIND: Record<string, string> = { [DRAFT_EMAIL]: "email to a lead", [CAMPAIGN_DRAFT]: "Klaviyo campaign", [MAILCHIMP_DRAFT]: "Mailchimp campaign", [SHOPIFY_COPY]: "product copy" };
@@ -446,7 +446,7 @@ const TOOLS_LIST: ToolDef[] = [
       const names = await agentNames([...new Set(shown.map((r) => String(r.agent_id)))]);
       return {
         data: { drafts: shown.map((r) => ({ from: names[String(r.agent_id)] ?? "an agent", kind: KIND[r.tool], decided: String(r.decided_at).slice(0, 10), status: r.status, ...(r.status === "rejected" && r.reject_reason ? { reason: String(r.reject_reason).slice(0, 200) } : {}), words: wordsOf(r.preview) })), ...(rows.length > shown.length ? { note: `${rows.length - shown.length} older ones not shown.` } : {}) },
-        numbers: { drafts_decided: rows.length, drafts_approved: rows.filter((r) => r.status === "approved").length, drafts_rejected: rows.filter((r) => r.status === "rejected").length },
+        numbers: { drafts_decided: rows.length, drafts_approved: rows.filter((r) => r.status === "approved").length, drafts_edited: rows.filter((r) => r.status === "edited").length, drafts_rejected: rows.filter((r) => r.status === "rejected").length },
       };
     },
   },

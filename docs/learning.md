@@ -32,8 +32,9 @@ this page grows with them.
   to that agent's work since its previous work run (`previousWorkRun`: the newest finished scheduled, by-hand or chain run
   that loaded its memory, so a chain's Ask a model step it paid for or a project check-in doesn't hide what came before;
   at most 14 days back, a week when there is none):
-  - a draft approved as it was, approved after edits, turned down (with the approver's reason, cut to 160) or left to
-    expire, by its short title (the draft's own text is never quoted back);
+  - a draft approved as it was, approved after edits (with which fields the approver changed and the start of their
+    words, cut to 160: `editSummary` in `core/edit-rules.ts`, approval cards slice 1), turned down (with the approver's
+    reason, cut to 160) or left to expire, by its short title (the draft's own text is never quoted back);
   - a rating of one of its runs, with the words (a Reject's words are the turned-down draft's reason, told once);
   - its number's latest reading against its target, with the light (worked out by `core/scoreboard-rules.ts`);
   - a failed run, with the first line of the error.

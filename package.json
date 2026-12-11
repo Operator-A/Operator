@@ -81,6 +81,7 @@
     "check:memory-reach": "npx --yes tsx --conditions=react-server scripts/check-memory-reach.ts",
     "check:inbox": "npx --yes tsx --conditions=react-server scripts/check-inbox.ts",
     "check:questions": "npx --yes tsx --conditions=react-server scripts/check-questions.ts",
+    "check:edits": "npx --yes tsx --conditions=react-server scripts/check-edits.ts",
     "check:needs": "npx --yes tsx --conditions=react-server scripts/check-needs.ts",
     "check:weekly-numbers": "npx --yes tsx scripts/check-weekly-numbers.ts",
     "check:exports": "npx --yes tsx --conditions=react-server scripts/check-exports.ts",

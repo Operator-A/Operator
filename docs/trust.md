@@ -50,5 +50,17 @@ moved, with the open suggestion card. No row means Ask me. Holding the tool is t
 picked for its writes (`planUse`, with `setLevel` and `acceptOffer` as backstops); the owner's Let it run on its own
 or Skip training opens it. A cap breach also sends an agent on its own back to training, with every Allow back to Ask me.
 
-**Not built yet.** A per-tool undo window (one window for the business today), editing an approval before approving it
-(until then every approval counts as unedited), and an Undo button for an action already applied.
+**Edit on the card** (approval cards slice 1, decided 2026-12-11). An approver may change a draft's words on its card
+and approve it in one tap ("Approve with my edits", `approveEdited` in `dashboard/editActions.ts`). Only the text fields
+`EDITABLE` lists per kind can change (`core/edit-rules.ts`: subject, preview text and body of an email or campaign, a
+note, a memo, a hold's title, Shopify tags and product copy); who it goes to, the list, the target, amounts, stock,
+refunds, discounts, shipping, ad pauses, categories and web forms never can (`NEVER_EDITABLE`, `check:edits`). The
+gateway (`editAndApprove`) applies the edit, runs the kind's own propose-time checks again on the new words, sets the
+card to `edited` with what changed in `approvals.edit_diff` (each field before and after, cut at 2,000 characters), and
+then every fresh check runs right before the write as for any approval. An edited approval is not clean, so it never
+counts toward the 28 of 30 for Allow. Optional words under Teach <agent> save straight away as a rule in the approver's
+own words, like Not this, for the agent, its department or everyone. The edit reaches the agent's next "Since your last
+run" as one line (`editSummary`), as data.
+
+**Not built yet.** A per-tool undo window (one window for the business today), and an Undo button for an action
+already applied.
