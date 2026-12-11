@@ -78,7 +78,7 @@ export function rowDefs(c: Connection, server: string | null, tool: string, extr
     const d = hostedDefs(server, extras).find((x) => x.id === hostedToolId(server, tool));
     if (d) return { kind: "read", label: d.label, defs: [d] };
   }
-  const raw = signIns.length ? serverRows(signIns, TOOL_LIST) : catalogRows(c);
+  const raw = signIns.length && c.toolRows !== "catalog" ? serverRows(signIns, TOOL_LIST) : catalogRows(c);
   const r = raw.find((x) => (x.server ?? null) === server && x.tool === tool);
   if (!r) return null;
   return { kind: r.kind, label: r.label, defs: r.by.map((id) => CATALOG.get(id)).filter((t): t is ToolDef => !!t) };
@@ -103,7 +103,7 @@ export async function connPage(c: Connection, floor: Promise<CrewFloor>): Promis
   const agents = Object.keys(f.grants);
   const nameOf = (id: string) => f.byId[id]?.name ?? id;
   const raw: ToolRowData[] = [
-    ...(signIns.length ? serverRows(signIns, TOOL_LIST) : catalogRows(c)),
+    ...(signIns.length && c.toolRows !== "catalog" ? serverRows(signIns, TOOL_LIST) : catalogRows(c)),
     ...[...extras].flatMap(([id, x]) => (x ? Object.keys(x.on).flatMap((name): ToolRowData[] => {
       const d = extraDefs.get(hostedToolId(id, name) ?? "");
       return d ? [{ server: id, tool: name, kind: "read", label: d.label, line: x.on[name].line, by: [d.id] }] : [];

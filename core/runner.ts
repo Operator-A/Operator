@@ -36,7 +36,7 @@ import { modelDef } from "@/integrations/models";
 import { TOOLS } from "@/core/tools/catalog";
 import { isPlaybookTool } from "@/core/playbook";
 import { callTool, hostFor } from "@/core/tools/call";
-import { actionOpenTo, checkInput, inputSchema, paramsOf, type Pick, type PickRef, type Staged, type ToolCtx, type ToolDef } from "@/core/tools/types";
+import { actionOpenTo, checkInput, inputSchema, onClaudeSide, paramsOf, type Pick, type PickRef, type Staged, type ToolCtx, type ToolDef } from "@/core/tools/types";
 import { MAX_ROWS } from "@/core/tools/limits";
 import { loadCustomTools } from "@/core/tools/custom";
 import { MAX_CUSTOM_CALLS } from "@/core/custom-mcp-rules";
@@ -48,6 +48,8 @@ import { LESSON_CAPS, LESSON_FIELD_WORDS } from "@/core/learning-rules";
 import { SKILL_FIELD_WORDS } from "@/core/skill-rules";
 import { WRAP_NOTE, hopCheck, wrapWords, type Limits } from "@/core/long-run-rules";
 import { NEED_TOOL } from "@/core/need-rules";
+import { BROWSER_RULES, TOOLSET_NAME, dropOldImages, isBrowserCall, toolsetEntry, type Usage } from "@/core/browser-rules";
+import { NOT_EXECUTED, runBrowser } from "@/core/tools/browser";
 
 export const SAFETY = `Rules you always follow. They are set in code and come before anything else:
 - You work for the business named after these rules, for its owner and the people they trust.
@@ -235,6 +237,8 @@ export interface ExploreOpts {
   desk?: boolean;
   /** A long run (docs/desk.md, "Long runs"): its limits in place of the spec's, and how it saves its place between hops. */
   long?: LongOpts | null;
+  /** Tests only (scripts/check-runner.ts): a stand-in for the Browser server's calls (core/tools/browser.ts). */
+  browserCall?: (id: "browser", tool: string, args: Record<string, unknown>) => Promise<unknown>;
   /** A hand-off (docs/handoffs.md): whether a person pressed Stop on its ask. Read before each turn; the run stops there. */
   halt?: () => Promise<boolean>;
 }
@@ -282,17 +286,19 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   const granted = spec.tools.map((id) => cat[id]).filter((t) => !!t);
   // web search and fetch run on Claude's side, so a model on another provider is never offered them
   const searches = modelDef(spec.model)?.caps.includes("anthropic-web-search") ?? false;
-  const offered = granted.filter((t) => offeredTo(t, opts.agentId) && (!t.server || searches));
+  // so is the browser toolset (docs/browser.md): Claude's own browser actions, answered by our Browser server
+  const offered = granted.filter((t) => offeredTo(t, opts.agentId) && (!onClaudeSide(t) || searches));
   const actionTools = offered.filter((t) => t.kind === "action");
   const collectTools = offered.filter((t) => t.kind === "report" && t.collect);
   const serverTools = offered.filter((t) => t.server);
+  const looks = offered.some((t) => t.toolset === "browser");
   const reportTools = granted.filter((t) => t.kind === "report");
   // the desk's own save (docs/desk.md) is told in the desk rules, not as a report for the owner
   const outReports = reportTools.filter((t) => t.group !== "desk");
   const outCollect = collectTools.filter((t) => t.group !== "desk");
   const serverUsed: Record<string, number> = {};
   const tz = await orgTz();
-  const asTool = (t: ToolDef) => (t.server
+  const asTool = (t: ToolDef) => (t.toolset ? toolsetEntry() : t.server
     ? { type: t.server.type, name: t.id, max_uses: t.server.maxUses, ...(t.server.type === "web_search_20260209" ? { user_location: { type: "approximate", country: "US", timezone: tz } } : {}), ...(t.server.allowedDomains ? { allowed_domains: t.server.allowedDomains } : {}) }
     : { name: t.id, description: `${t.label}. ${t.detail}.`, input_schema: inputSchema(paramsOf(t, ctx)) });
   /** What the model may call. Fixed once the model loop starts: thinking blocks are bound to the exact tool list
@@ -310,6 +316,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     ...(opts.memoryBlock ? [{ type: "text" as const, text: opts.memoryBlock }] : []),
     ...(opts.desk ? [{ type: "text" as const, text: DESK_RULES }] : []),
     ...(serverTools.length ? [{ type: "text" as const, text: WEB_RULES }] : []),
+    ...(looks ? [{ type: "text" as const, text: BROWSER_RULES }] : []),
     ...(hasCustom ? [{ type: "text" as const, text: CUSTOM_RULES }] : []),
     ...(actionTools.length && opts.worked ? [{ type: "text" as const, text: opts.worked.block }] : []),
     ...(outReports.length || actionTools.length ? [{ type: "text" as const, text: [
@@ -371,6 +378,8 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     callable = offered.filter((t) => ids.includes(t.id));
     if (callable.length !== ids.length) { stopped = "a tool it was using is no longer turned on"; }
   }
+  // the run's browser (docs/browser.md): opened on its first action, its caps carried across a long run's hops
+  const browser = looks ? runBrowser({ runId: opts.runId ?? null, usage: (resume as { browser?: Usage } | null)?.browser, step: (b) => step({ kind: "tool", ...b }), ...(opts.browserCall ? { call: opts.browserCall as never, org: async () => "test-org" } : {}) }) : null;
 
   /** Runs one granted tool with checked input and records the step. The content is what goes back to the model. */
   const runTool = async (name: string, rawInput: unknown): Promise<{ ok: boolean; content: string }> => {
@@ -393,7 +402,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       step({ kind: "tool", tool: name, input: rawInput, output: "Not a tool the model may call for this agent.", ok: false, ms: 0 });
       return { ok: false, content: "You can't call that tool." };
     }
-    if (t.server) {
+    if (onClaudeSide(t)) {
       step({ kind: "tool", tool: name, input: rawInput, output: "Runs on Claude's side, so code can't call it (not a playbook step).", ok: false, ms: 0 });
       return { ok: false, content: `${t.label} can't be a playbook step.` };
     }
@@ -503,7 +512,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       } else {
         // the gathered data is in; the model may still stage, hand rows and search the web, but not re-read
         // tools from servers the owner added are never playbook steps, so they stay callable here
-        callable = offered.filter((t) => t.kind === "action" || t.kind === "report" || t.server || t.group === "custom");
+        callable = offered.filter((t) => t.kind === "action" || t.kind === "report" || onClaudeSide(t) || t.group === "custom");
         const data = gathered.join("\n\n");
         lastIn = 3000 + Math.ceil(data.length / 3.5);
         if (opts.deliver) for (const t of reportTools.filter((x) => x.codeOnly)) await deliverReport(t);
@@ -513,7 +522,8 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     }
 
     const tools = toolList();
-    for (let turn = startTurn; !stopped && turn < lim.maxSteps + 4; turn++) {
+    // browser actions have their own cap (BROWSER_CAPS), so they add turns instead of using up the step limit
+    for (let turn = startTurn; !stopped && turn < lim.maxSteps + 4 + (browser?.usage.steps ?? 0); turn++) {
       // a hand-off whose ask was stopped (docs/handoffs.md): it stops before its next turn, keeping what it did
       if (opts.halt && !opts.long && turn > startTurn && await opts.halt().catch(() => false)) { stopped = "Stop, pressed by a person"; break; }
       // a long run (docs/desk.md): before each turn, keep going, save the place for the next hop, or wrap up
@@ -524,7 +534,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
         if (next === "stop") { stopped = wrapWords("time"); break; }
         if (next === "wrap") wrap = clock() - L.runStart >= L.limits.maxMs ? "time" : (await L.stopAsked().catch(() => false)) ? "stop" : "hops";
         if (next === "hop") {
-          const place = { v: 1, lim: L.limits, turn: turn - 1, system, messages, callable: callable.map((t) => t.id), steps: steps.map((x) => ({ ...x, input: undefined, output: undefined })), numbers, picks: [...picks], actions, held, reports, serverUsed, capNoted: [...capNoted], tokensIn, tokensOut, spent, toolCalls, customCalls, lastIn, lastOut, lastAdded, lastCached, outside, mode, fellBack, nudged, readNudged, capStop };
+          const place = { v: 1, lim: L.limits, turn: turn - 1, system, messages, callable: callable.map((t) => t.id), ...(browser ? { browser: browser.usage } : {}), steps: steps.map((x) => ({ ...x, input: undefined, output: undefined })), numbers, picks: [...picks], actions, held, reports, serverUsed, capNoted: [...capNoted], tokensIn, tokensOut, spent, toolCalls, customCalls, lastIn, lastOut, lastAdded, lastCached, outside, mode, fellBack, nudged, readNudged, capStop };
           const problem = await L.hop(place, { tokensIn, tokensOut, costUsd: Number(spent.toFixed(4)) }).catch((e) => (e instanceof Error ? e.message : String(e)).slice(0, 120));
           if (!problem) { hopped = true; break; }
           wrap = "size";
@@ -610,7 +620,17 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       }
 
       const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
+      let browserFailed = false;
       for (const call of calls) {
+        // a browser action (docs/browser.md): checked and capped in core/tools/browser.ts; after one fails, the rest
+        // of the turn's browser actions aren't run (the toolset's rule). The page is untrusted data.
+        if (browser && isBrowserCall(call as { toolset_name?: unknown })) {
+          outside = true;
+          const r = browserFailed ? { ok: false, content: [{ type: "text" as const, text: NOT_EXECUTED }] } : await browser.act(call.name, call.input);
+          if (!r.ok) browserFailed = true;
+          results.push({ type: "tool_result", tool_use_id: call.id, toolset_name: TOOLSET_NAME, content: r.content as Anthropic.Beta.BetaToolResultBlockParam["content"], ...(r.ok ? {} : { is_error: true }) });
+          continue;
+        }
         if (toolCalls >= lim.maxSteps) {
           wrapUp = true;
           results.push({ type: "tool_result", tool_use_id: call.id, is_error: true, content: "Step limit reached. Call finish now with what you have." });
@@ -621,10 +641,13 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
         results.push({ type: "tool_result", tool_use_id: call.id, content: r.content, ...(r.ok ? {} : { is_error: true }) });
       }
       capped.forEach((id) => capNoted.add(id));
-      lastAdded = Math.ceil(JSON.stringify(results).length / 3.5);
+      // a screenshot is about 1,600 tokens however long its base64 is; only the newest few stay in the conversation
+      lastAdded = Math.ceil(JSON.stringify(results).replace(/"data":"[^"]{200,}"/g, () => `"data":"${"x".repeat(5600)}"`).length / 3.5);
       messages.push({ role: "user", content: capNotes.length ? [...results, { type: "text" as const, text: capNotes.join("\n") }] : results });
+      if (browser) dropOldImages(messages as { role: string; content: unknown }[]);
     }
     // a long run that saved its place: nothing is delivered or summed up until its last hop
+    if (hopped && browser) spent += await browser.close().catch(() => 0);
     if (hopped) return { status: "ok", summary: "Still working: it picks up in its next hop.", tokensIn, tokensOut, costUsd: Number(spent.toFixed(4)), steps, finished: false, result: null, output: [], mode, fellBack, actions: [], reports: [], outside, hopped: true };
     if (result == null && !stopped) stopped = "the turn limit";
 
@@ -641,6 +664,8 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       for (const t of reportTools) await deliverReport(t, result);
     } else for (const a of actions) a.status = "dropped";
   } finally {
+    // the browser ends with the run (or its hop); its time is billed in code
+    if (browser) spent += await browser.close().catch(() => 0);
     if (stopped) step({ kind: "stop", output: `Stopped at ${stopped}.`, ok: false, ms: 0 });
     await saving;
     const note = opts.runId ? await saveSteps(opts.runId, steps.slice(saved)) : "";

@@ -65,6 +65,7 @@ import { packHref } from "@/core/pack-market-rules";
 import { fillSeatHref } from "@/core/pack-market-view";
 import { TOOL_TILES, type ToolTileId } from "@/core/tools-step-rules";
 import { LIMITS, OLD_BRAND_NAMES_UNTIL, answerText, draftActions, draftTools, hashesMatch, newToken, nextWindow, readAccess, refreshProblem, signAccess, staleRead, tokenParts, toolList, type OpTool, type ToolAnswer } from "@/core/operator-mcp-rules";
+import { onClaudeSide } from "@/core/tools/types";
 
 // ---- Grants
 
@@ -508,7 +509,7 @@ async function getOpsCheck(origin: string): Promise<ToolAnswer> {
 type Args = Record<string, string | number>;
 const no = (text: string): ToolAnswer => ({ text, isError: true });
 /** A tool's kind as Claude may pick it: "custom" for a server the owner added, undefined when it isn't on the list. */
-const kindOf = (id: string) => (isAddedToolId(id) ? "custom" : TOOLS[id] && !TOOLS[id].codeOnly && !TOOLS[id].server ? TOOLS[id].kind : undefined);
+const kindOf = (id: string) => (isAddedToolId(id) ? "custom" : TOOLS[id] && !TOOLS[id].codeOnly && !onClaudeSide(TOOLS[id]) ? TOOLS[id].kind : undefined);
 /** Who saved a version: the member, through the app they connected. */
 const byOf = (c: Caller) => `${c.member.email} (via ${c.client})`.slice(0, 200);
 

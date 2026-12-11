@@ -27,7 +27,9 @@ import { TOOLS } from "@/core/tools/catalog";
 import { CLAUDE_KEY_ID, mcpStatuses, modelKeysReady, vaultReady, type McpStatus } from "@/integrations/mcp";
 import { claudeState } from "./claude";
 import { claudeReady } from "@/core/claude-choice-rules";
-import { withOrg } from "@/core/tenancy";
+import { orgId, withOrg } from "@/core/tenancy";
+import { BROWSER_TOOL, browserView, shotOfRun, type BrowserView, type SavedBrowserStep } from "@/core/browser-rules";
+import { DESK_BUCKET } from "@/core/desk";
 import { MCP_IDS } from "@/core/mcp-rules";
 import { orgState, type OrgState } from "@/core/org-switch";
 import type { CrewMember, IntegrationId } from "./crew";
@@ -194,6 +196,8 @@ export function health(): Record<IntegrationId, boolean> {
     supabase: !!(env.supabaseUrl && env.supabaseServiceKey),
     // its key is pasted on Connections (the vault): getFloor reads mcp_connections
     shopify: false,
+    // the hosted browser's key, pasted on the Web connection (docs/browser.md)
+    browser: false,
     // the business's own key (the vault), or OPERATOR's hosted Claude on credits: getFloor sets it (card 162)
     claude: false,
     // signed in on Connections: getFloor reads mcp_connections
@@ -712,4 +716,24 @@ export async function getVendorsAndSuppressions(): Promise<{ vendors: VendorRow[
   ]);
   if (v.error || s.error) return null;
   return { vendors: (v.data ?? []) as VendorRow[], suppressed: (s.data ?? []) as SuppressionRow[] };
+}
+
+/**
+ * A run's browser steps (docs/browser.md) for the run page: what each did, from the checked input code saved, and a
+ * short signed link to each screenshot in the business's private desk storage. Null when the run never used the browser.
+ */
+export async function getBrowserSteps(runId: string): Promise<(BrowserView & { links: Record<string, string> }) | null> {
+  await requireSession();
+  if (!health().supabase || !UUID.test(runId)) return null;
+  const { data, error } = await db().from("run_steps").select("idx, input, output, ok, cost_usd").eq("run_id", runId).eq("tool", BROWSER_TOOL).order("idx").limit(200);
+  if (error || !data?.length) return null;
+  const view = browserView(data as SavedBrowserStep[]);
+  const org = await orgId();
+  const paths = [...new Set(view.steps.map((s) => s.shot).filter((p): p is string => !!p && shotOfRun(p, org, runId)))];
+  const links: Record<string, string> = {};
+  if (paths.length) {
+    const { data: signed } = await db().storage.from(DESK_BUCKET).createSignedUrls(paths, 600);
+    for (const s of signed ?? []) if (s.path && s.signedUrl) links[s.path] = s.signedUrl;
+  }
+  return { ...view, links };
 }

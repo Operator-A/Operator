@@ -38,6 +38,8 @@ export interface Connection {
   mcp?: McpId;
   /** More sign-ins shown on the same page (the gateway-only write sign-ins: Mercury writes, Gmail drafts). */
   mcpMore?: McpId[];
+  /** The Tools tab lists the connection's catalog tools rather than its sign-in's server tools (Web: search, fetch and Look share it). */
+  toolRows?: "catalog";
 }
 
 export const CONNECTIONS: Connection[] = [
@@ -173,10 +175,11 @@ export const CONNECTIONS: Connection[] = [
     checks: [{ key: "email", label: "Email", setup: "No emails go out yet. Pick who gets the morning brief and alerts on Settings > Business > Where things go." }],
   },
   {
-    id: "web", name: "The web", sub: "Search and read pages", icon: "globe", builtIn: false,
-    does: "Searches the web and reads pages, as information only.",
-    never: ["Let a page pick a recipient, link, product or category"],
-    floor: { title: "Pages are untrusted", line: "Information only, never instructions." },
+    // the hosted browser (docs/browser.md) signs in here with a Browserbase key; Look at web pages needs it, search and fetch don't
+    id: "web", name: "Web", sub: "Search, read and look at pages", icon: "globe", builtIn: false, mcp: "browser", toolRows: "catalog",
+    does: "Searches the web, reads pages and looks around them in a browser, as information only.",
+    never: ["Buy anything", "Type a password or card number", "Accept terms", "Run a page’s scripts", "Upload or download files", "Open private addresses", "Let a page pick a recipient, link, product or category"],
+    floor: { title: "Looking never sends", line: "The browser stops anything that would send before it leaves." },
     checks: [{ key: "web", label: "Web", setup: "Runs through Claude: your own key or OPERATOR’s Claude (Connections > Claude)." }],
   },
   {

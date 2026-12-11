@@ -30,6 +30,9 @@ screen does. No walls of text.
 - **States** (read only in slice 1): a read tool is Allow for the agents whose saved setup has a tool in `by`; a write
   tool shows each agent's level as the gateway runs it today (Draft is Ask me, Act with undo is Allow with undo, Act is
   Allow; a type never promoted always asks); a report is After a run; OPERATOR's own tools say OPERATOR only.
+- **Catalog rows** (`Connection.toolRows: "catalog"`, decided 2026-12-11): Web signs in with the Browser key
+  (`docs/browser.md`) but its Tools tab lists its catalog tools (Look at web pages, Read a web page, Web search), since
+  search and fetch run on Claude's side and the Browser server's three tools all serve Look.
 - **Hosted servers** (Klaviyo, Mercury; slice 4b, decided 2026-12-05, `core/hosted-tool-rules.ts`): the tool check
   (`toolCheck`, on every sign-in and at most every 6 hours) saves the server's whole list (`mcp_connections.tools_listed`).
   The Tools tab lists every tool the profile doesn't name under **Off**, five shown and "Show all N", read-only ones
