@@ -18,7 +18,7 @@ import { atLeast, isRole } from "@/core/roles";
 import { orgId, withOrg } from "@/core/tenancy";
 import { orgTz } from "@/core/tz";
 import {
-  BOT_WORDS, CHANNEL_CAPS, DEFAULT_QUIET, TAP_HOURS, TAP_WORDS, approvalOutcome, cardKey, closedText, codeLive, draftOf, isHour, isTapAct,
+  BOT_WORDS, CHANNEL_CAPS, DEFAULT_QUIET, TAP_HOURS, TAP_WORDS, approvalOutcome, cardKey, cleanAgentText, closedText, codeLive, splitSends, draftOf, isHour, isTapAct,
   linkUrl, messageFor, openPath, planSend, questionOutcome, readWants, startPayload, tapData, tapLive, tapsFor, underDailyCap,
   type ChannelCard, type ChannelKind, type Outcome, type SendRow, type TgButton, type WantKey, type Wants,
 } from "@/core/channel-rules";
@@ -216,11 +216,10 @@ async function recentCards(now: number): Promise<ChannelCard[]> {
   for (const q of qus) {
     // the question's own list, in its order: a button's choice is the index into it
     const options = Array.isArray(q.options) ? q.options.map((o: unknown) => String(o ?? "")) : [];
-    const raw = options;
     const d = org ? deptOf(org, String(q.agent_id)) : null;
     cards.push({
       key: cardKey("question", String(q.id)), kind: "answer", who: names[String(q.agent_id)] ?? "An agent", dept: d?.name ?? null, title: String(q.question ?? ""),
-      options, takes: raw[Number(q.default_choice)] || null, createdAt: Date.parse(String(q.created_at)), expiresAt: Date.parse(String(q.expires_at)), open: openPath("question", String(q.id)),
+      options, takes: options[Number(q.default_choice)] || null, createdAt: Date.parse(String(q.created_at)), expiresAt: Date.parse(String(q.expires_at)), open: openPath("question", String(q.id)),
     });
   }
   return cards;
@@ -271,7 +270,7 @@ export async function sendChannelCards(origin: string, now = Date.now()): Promis
     const keys = claimed.map((c) => c.key);
     try {
       const id = await sendOrForget(memberId, String(l.chat_id), msg.text, msg.buttons);
-      const { error } = await db().from("channel_sends").update({ message_id: id }).eq("member_id", memberId).eq("kind", KIND).in("card_key", keys);
+      const { error } = await db().from("channel_sends").update({ message_id: id, ...(keys.length > 1 ? { bundle: true } : {}) }).eq("member_id", memberId).eq("kind", KIND).in("card_key", keys);
       if (error) console.error("[channels] record", error.message);
       sent++;
     } catch (e) {
@@ -305,64 +304,68 @@ async function mintTaps(card: ChannelCard, memberId: string, now: number): Promi
 
 const idOf = (key: string, source: "approval" | "question") => (key.startsWith(`${source}:`) ? key.slice(source.length + 1) : null);
 
-/** A card's words and how it ended, read again from its own row; null while it still waits. */
-async function cardEnd(key: string, viewer: string): Promise<{ card: Pick<ChannelCard, "kind" | "who" | "title">; outcome: Outcome } | null> {
-  const apId = idOf(key, "approval"), quId = idOf(key, "question");
-  if (apId) {
-    const { data } = await db().from("approvals").select("agent_id, title, status, reject_kind, decided_by, decided_at").eq("id", apId).maybeSingle();
-    if (!data) return { card: { kind: "approve", who: "", title: "" }, outcome: { state: "gone", byYou: false, at: null } };
-    const o = approvalOutcome(data as { status: string }, viewer);
-    if (!o) return null;
-    const who = (await agentNames([String(data.agent_id)]).catch(() => ({} as Record<string, string>)))[String(data.agent_id)];
-    return { card: { kind: "approve", who: who && who !== data.agent_id ? who : "An agent", title: String(data.title ?? "") }, outcome: o };
+type CardEnd = { card: Pick<ChannelCard, "kind" | "who" | "title">; outcome: Outcome };
+
+/**
+ * How each of these cards ended, read again from their own rows in one round (one read per table, one for names), for
+ * one viewer each. A card still waiting, or one whose row couldn't be read, is left out (tried again next round); only a
+ * row that is gone counts as gone.
+ */
+async function cardEnds(rows: readonly { key: string; viewer: string }[]): Promise<Map<string, CardEnd>> {
+  const apIds = [...new Set(rows.map((r) => idOf(r.key, "approval")).filter((x): x is string => !!x))];
+  const quIds = [...new Set(rows.map((r) => idOf(r.key, "question")).filter((x): x is string => !!x))];
+  const [ap, qu] = await Promise.all([
+    apIds.length ? db().from("approvals").select("id, agent_id, title, status, reject_kind, decided_by, decided_at").in("id", apIds) : null,
+    quIds.length ? db().from("questions").select("id, agent_id, question, state, choice, options, answered_by, ended_at").in("id", quIds) : null,
+  ]);
+  const apRows = ap && !ap.error ? new Map((ap.data ?? []).map((r) => [String(r.id), r])) : null;
+  const quRows = qu && !qu.error ? new Map((qu.data ?? []).map((r) => [String(r.id), r])) : null;
+  const agents = [...new Set([...(apRows?.values() ?? []), ...(quRows?.values() ?? [])].map((r) => String(r.agent_id)))];
+  const named = agents.length ? await agentNames(agents).catch(() => ({} as Record<string, string>)) : {};
+  const nameOf = (id: string) => (named[id] && named[id] !== id ? named[id] : "An agent");
+  const out = new Map<string, CardEnd>();
+  for (const { key, viewer } of rows) {
+    const apId = idOf(key, "approval"), quId = idOf(key, "question");
+    if (apId && apRows) {
+      const r = apRows.get(apId);
+      const o = r ? approvalOutcome(r as { status: string }, viewer) : { state: "gone" as const, byYou: false, at: null };
+      if (o) out.set(`${viewer}|${key}`, { card: { kind: "approve", who: r ? nameOf(String(r.agent_id)) : "", title: String(r?.title ?? "") }, outcome: o });
+    } else if (quId && quRows) {
+      const r = quRows.get(quId);
+      const o = r ? questionOutcome(r as { state: string }, viewer) : { state: "gone" as const, byYou: false, at: null };
+      if (o) out.set(`${viewer}|${key}`, { card: { kind: "answer", who: r ? nameOf(String(r.agent_id)) : "", title: String(r?.question ?? "") }, outcome: o });
+    }
   }
-  if (quId) {
-    const { data } = await db().from("questions").select("agent_id, question, state, choice, options, answered_by, ended_at").eq("id", quId).maybeSingle();
-    if (!data) return { card: { kind: "answer", who: "", title: "" }, outcome: { state: "gone", byYou: false, at: null } };
-    const o = questionOutcome(data as { state: string }, viewer);
-    if (!o) return null;
-    const who = (await agentNames([String(data.agent_id)]).catch(() => ({} as Record<string, string>)))[String(data.agent_id)];
-    return { card: { kind: "answer", who: who && who !== data.agent_id ? who : "An agent", title: String(data.question ?? "") }, outcome: o };
-  }
-  return null;
+  return out;
 }
 
+/** Telegram refused the edit for good (the message is gone or can't be edited): stop trying. A 429 or 5xx is tried again. */
+const editGone = (e: unknown) => e instanceof TelegramError && (e.status === 403 || (e.status === 400 && /not found|can't be edited|cannot be edited|MESSAGE_ID_INVALID/i.test(e.message)));
+
 /** Edits one sent card's message to how it ended and marks it closed; a failed edit is tried again next round. */
-async function closeOne(memberId: string, chatId: string, key: string, messageId: number, viewer: string, tz: string): Promise<boolean> {
-  const end = await cardEnd(key, viewer);
-  if (!end) return false;
+async function closeOne(memberId: string, chatId: string, key: string, messageId: number, end: CardEnd, tz: string, now: number): Promise<void> {
   try { await editMessage(chatId, messageId, closedText(end.card, end.outcome, tz)); }
-  catch (e) {
-    // a message Telegram can't find or edit any more stays as it is; stop trying
-    if (!(e instanceof TelegramError) || e.status === 0 || e.status >= 500) throw e;
-  }
-  await db().from("channel_sends").update({ closed_at: new Date().toISOString() }).eq("member_id", memberId).eq("kind", KIND).eq("card_key", key);
-  return true;
+  catch (e) { if (!editGone(e)) throw e; }
+  await db().from("channel_sends").update({ closed_at: new Date(now).toISOString() }).eq("member_id", memberId).eq("kind", KIND).eq("card_key", key);
 }
 
 /**
  * The scheduler, as each business: a card sent on its own and decided since, anywhere (the web, another approver,
  * Telegram, or expired), gets its message changed to how it ended, with its buttons taken away. A bundle only ever
- * opens the Inbox, so it is left as it is. At most 20 edits a round, inside the round's time budget.
+ * opens the Inbox, so it is left as it is. At most 20 edits a round, of cards that ended, inside the round's time budget.
  */
 export async function closeChannelCards(now = Date.now()): Promise<number> {
   if (!hasTelegram()) return 0;
-  const { data, error } = await db().from("channel_sends").select("member_id, card_key, message_id").eq("kind", KIND).is("closed_at", null)
-    .not("message_id", "is", null).gte("sent_at", new Date(now - 5 * DAY).toISOString()).limit(500);
+  const { data, error } = await db().from("channel_sends").select("member_id, card_key, message_id, bundle").eq("kind", KIND).is("closed_at", null)
+    .not("message_id", "is", null).gte("sent_at", new Date(now - 5 * DAY).toISOString()).order("sent_at", { ascending: false }).limit(500);
   if (error || !data?.length) return 0;
-  // a message that carried one card only: a bundle shares its message id with other cards
-  const perMessage = new Map<string, number>();
-  for (const r of data) perMessage.set(`${r.member_id}:${r.message_id}`, (perMessage.get(`${r.member_id}:${r.message_id}`) ?? 0) + 1);
-  const single = data.filter((r) => !String(r.card_key).startsWith("test:") && perMessage.get(`${r.member_id}:${r.message_id}`) === 1);
-  const bundled = data.filter((r) => !single.includes(r));
-  if (bundled.length) {
-    for (const m of new Set(bundled.map((r) => String(r.member_id)))) {
-      await db().from("channel_sends").update({ closed_at: new Date(now).toISOString() }).eq("member_id", m).eq("kind", KIND)
-        .in("card_key", bundled.filter((r) => String(r.member_id) === m).map((r) => String(r.card_key))).is("closed_at", null);
-    }
-  }
+  const { single, bundled } = splitSends(data.map((r) => ({ memberId: String(r.member_id), cardKey: String(r.card_key), messageId: String(r.message_id), bundle: r.bundle === true })));
+  // a bundle's rows are closed without an edit, so they aren't read again
+  const byMember = new Map<string, string[]>();
+  for (const r of bundled) byMember.set(r.memberId, [...(byMember.get(r.memberId) ?? []), r.cardKey]);
+  await Promise.all([...byMember].map(([m, keys]) => db().from("channel_sends").update({ closed_at: new Date(now).toISOString() }).eq("member_id", m).eq("kind", KIND).in("card_key", keys).is("closed_at", null)));
   if (!single.length) return 0;
-  const ids = [...new Set(single.map((r) => String(r.member_id)))];
+  const ids = [...new Set(single.map((r) => r.memberId))];
   const [links, members, tz] = await Promise.all([
     db().from("member_channels").select("member_id, chat_id").eq("kind", KIND).in("member_id", ids),
     db().from("members").select("id, email").in("id", ids),
@@ -370,16 +373,17 @@ export async function closeChannelCards(now = Date.now()): Promise<number> {
   ]);
   const chat = new Map((links.data ?? []).map((l) => [String(l.member_id), String(l.chat_id)]));
   const email = new Map((members.data ?? []).map((m) => [String(m.id), String(m.email)]));
+  const linked = single.filter((r) => chat.has(r.memberId)); // unlinked: nothing to edit
+  const ends = await cardEnds(linked.map((r) => ({ key: r.cardKey, viewer: email.get(r.memberId) ?? "" })));
+  const ended = linked.filter((r) => ends.has(`${email.get(r.memberId) ?? ""}|${r.cardKey}`)).slice(0, 20);
   const started = Date.now();
   let edited = 0;
-  for (const r of single.slice(0, 20)) {
+  for (const r of ended) {
     if (Date.now() - started > SEND_BUDGET_MS) break;
-    const m = String(r.member_id), c = chat.get(m);
-    if (!c) continue; // unlinked: nothing to edit
-    try { if (await closeOne(m, c, String(r.card_key), Number(r.message_id), email.get(m) ?? "", tz)) edited++; }
+    try { await closeOne(r.memberId, chat.get(r.memberId)!, r.cardKey, Number(r.messageId), ends.get(`${email.get(r.memberId) ?? ""}|${r.cardKey}`)!, tz, now); edited++; }
     catch (e) {
       console.error("[channels] close", e instanceof Error ? e.message : e);
-      if (e instanceof TelegramError && e.status === 0) break;
+      if (e instanceof TelegramError && (e.status === 0 || e.status === 429)) break;
     }
   }
   return edited;
@@ -390,48 +394,60 @@ export async function closeChannelCards(now = Date.now()): Promise<number> {
  * live and unused; the chat pressing it is the one its member linked; that member is still an approver; real runs are
  * on; for an approval, it is still a kind that folds and not with its lead. Then the token is spent (once, while live),
  * along with the card's other buttons for that member, and the same decide code the web uses decides it, reading the
- * card again and refusing one no longer pending. The message changes to how it ended. Returns the words for the tap.
+ * card again and refusing one no longer pending. `answer` gets the words for the tap as soon as it is decided; then the
+ * message changes to how the card ended, and the work the web leaves for after its answer (chains, an answer's desk line
+ * and follow-up job) runs and is waited for.
  */
-export async function tapFromTelegram(token: string, chatId: string, messageId: number, origin: string, now = Date.now()): Promise<string> {
+export async function tapFromTelegram(token: string, chatId: string, messageId: number, origin: string, answer: (text: string) => Promise<unknown>, now = Date.now()): Promise<void> {
   const h = hash(token);
   const found = await db().from("channel_taps").select("member_id, card_key, act, choice, expires_at, used_at").eq("tap_hash", h).eq("kind", KIND).maybeSingle();
-  if (found.error || !found.data) return TAP_WORDS.expired;
+  if (found.error || !found.data) { await answer(TAP_WORDS.expired); return; }
   const t = found.data;
-  if (!tapLive(Date.parse(String(t.expires_at)), t.used_at ? Date.parse(String(t.used_at)) : null, now) || !isTapAct(t.act)) return TAP_WORDS.expired;
+  if (!tapLive(Date.parse(String(t.expires_at)), t.used_at ? Date.parse(String(t.used_at)) : null, now) || !isTapAct(t.act)) { await answer(TAP_WORDS.expired); return; }
   const memberId = String(t.member_id), key = String(t.card_key);
-  const [link, member] = await Promise.all([
+  const [link, member, tz] = await Promise.all([
     db().from("member_channels").select("member_id").eq("member_id", memberId).eq("kind", KIND).eq("chat_id", chatId).maybeSingle(),
     db().from("members").select("id, email, role").eq("id", memberId).maybeSingle(),
+    orgTz(),
   ]);
-  if (link.error || !link.data) return TAP_WORDS.notYours;
-  if (member.error || !member.data || !isRole(member.data.role) || !atLeast(member.data.role, "approver")) return TAP_WORDS.role;
-  if (!controlsOn()) return TAP_WORDS.runsOff;
+  if (link.error || !link.data) { await answer(TAP_WORDS.notYours); return; }
+  if (member.error || !member.data || !isRole(member.data.role) || !atLeast(member.data.role, "approver")) { await answer(TAP_WORDS.role); return; }
+  if (!controlsOn()) { await answer(TAP_WORDS.runsOff); return; }
   const apId = idOf(key, "approval"), quId = idOf(key, "question");
-  if (t.act === "answer" ? !quId : !apId) return TAP_WORDS.expired;
+  if (t.act === "answer" ? !quId : !apId) { await answer(TAP_WORDS.expired); return; }
   if (apId) {
     // read again at the tap: a kind that needs its own look, or a draft still with its lead, only opens OPERATOR
     const ap = await db().from("approvals").select("review_status, agent_actions(tool)").eq("id", apId).maybeSingle();
     const act = (Array.isArray(ap.data?.agent_actions) ? ap.data?.agent_actions[0] : ap.data?.agent_actions) as { tool?: string } | null | undefined;
-    if (ap.error || !ap.data) return TAP_WORDS.expired;
-    if (!canFold(act?.tool)) return TAP_WORDS.needsLook;
-    if (ap.data.review_status === "waiting") return TAP_WORDS.withLead;
+    if (ap.error || !ap.data) { await answer(TAP_WORDS.expired); return; }
+    if (!canFold(act?.tool)) { await answer(TAP_WORDS.needsLook); return; }
+    if (ap.data.review_status === "waiting") { await answer(TAP_WORDS.withLead); return; }
   }
   // the one-use gate: this token, only while unused and live; then the card's other buttons for this member go too
   const at = new Date(now).toISOString();
   const spent = await db().from("channel_taps").update({ used_at: at }).eq("tap_hash", h).is("used_at", null).gt("expires_at", at).select("card_key");
-  if (spent.error || !spent.data?.length) return TAP_WORDS.expired;
+  if (spent.error || !spent.data?.length) { await answer(TAP_WORDS.expired); return; }
   await db().from("channel_taps").update({ used_at: at }).eq("member_id", memberId).eq("kind", KIND).eq("card_key", key).is("used_at", null);
   const me = { email: String(member.data.email) };
-  // the hook already answers Telegram first, so work that would come after the answer runs here and is waited for
-  const pending: Promise<unknown>[] = [];
-  const later = (fn: () => Promise<unknown>) => { pending.push(fn().catch((e) => console.error("[channels] after tap", e instanceof Error ? e.message : e))); };
-  const r = t.act === "approve" ? await approveCard(me, apId!, origin, later, "telegram")
-    : t.act === "not_now" ? await rejectCard(me, apId!, { kind: "not_now" }, origin, later, "telegram")
-    : await answerCard(me, quId!, Number(t.choice), origin, later, "telegram");
+  // the hook already answered Telegram's request, so work the web leaves for after its answer runs here, waited for
+  const pending: (() => Promise<unknown>)[] = [];
+  const later = (fn: () => Promise<unknown>) => { pending.push(fn); };
+  let r: { text: string; decided: boolean };
+  try {
+    r = t.act === "approve" ? await approveCard(me, apId!, origin, later, "telegram")
+      : t.act === "not_now" ? await rejectCard(me, apId!, { kind: "not_now" }, origin, later, "telegram")
+      : await answerCard(me, quId!, Number(t.choice), origin, later, "telegram");
+  } catch (e) {
+    // nothing was decided: give this member's buttons for the card back, so a press can try again
+    await db().from("channel_taps").update({ used_at: null }).eq("member_id", memberId).eq("kind", KIND).eq("card_key", key).eq("used_at", at);
+    throw e;
+  }
+  // the reply quotes an option an agent wrote, so it is cleaned like every other agent word in a chat
+  await answer(cleanAgentText(r.text, 200));
   // the message shows how the card ended, whoever decided it
-  await closeOne(memberId, chatId, key, messageId, me.email, await orgTz()).catch((e) => console.error("[channels] close tap", e instanceof Error ? e.message : e));
-  await Promise.all(pending);
-  return r.text.slice(0, 200);
+  const end = (await cardEnds([{ key, viewer: me.email }])).get(`${me.email}|${key}`);
+  if (end) await closeOne(memberId, chatId, key, messageId, end, tz, now).catch((e) => console.error("[channels] close tap", e instanceof Error ? e.message : e));
+  for (const fn of pending) await fn().catch((e) => console.error("[channels] after tap", e instanceof Error ? e.message : e));
 }
 
 /** Answers a button press (its spinner stops). */

@@ -30,7 +30,7 @@ export type Via = "telegram";
 const viaOf = (via?: Via) => (via ? { via } : {});
 
 /** Chains that start when an approval is decided (core/flow.ts), after the answer, as this org. */
-async function fireApprovalChains(origin: string, decision: "approve" | "reject", later: Later) {
+export async function fireApprovalChains(origin: string, decision: "approve" | "reject", later: Later) {
   if (!origin) return;
   const org = await orgId();
   later(() => withOrg(org, async () => {
@@ -43,7 +43,7 @@ async function fireApprovalChains(origin: string, decision: "approve" | "reject"
 }
 
 /** Applies what was approved now, unless real runs are off on this OPERATOR. */
-async function applyNow(ids: string[]): Promise<{ ok: boolean; text: string }> {
+export async function applyNow(ids?: string[]): Promise<{ ok: boolean; text: string }> {
   if (!controlsOn()) return { ok: true, text: "Approved, not applied yet: real runs are switched off on this OPERATOR." };
   return applyApproved(ids);
 }
@@ -81,7 +81,7 @@ export async function rejectCard(
   // an agent on a playbook that proposed this goes back to needing approval for its next playbook
   try { if (ap && await holdAfterRejection(ap.agent_id, ap.title)) more += " Its next playbook will wait for your approval."; } catch { /* no playbook tables yet */ }
   await audit(me, "reject", approvalId, { ...(why ? { reason: why } : {}), kind: o.kind, ...viaOf(via) });
-  return { ok: true, text: `${o.kind === "not_now" && !why ? "Not now." : "Rejected."}${more}${d.trust}`, decided: true };
+  return { ok: true, text: `${via && o.kind === "not_now" && !why ? "Not now." : "Rejected."}${more}${d.trust}`, decided: true };
 }
 
 /** Answers a question; the desk line and the one follow-up run come after the answer. Needs real runs on. */

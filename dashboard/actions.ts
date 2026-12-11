@@ -15,8 +15,8 @@ import { withRun } from "@/core/runs";
 import { discardLesson, editMemory, forgetMemory, setLeftOff, teach } from "@/core/memory";
 import { keepLessonFor, keptEffects } from "@/core/lessons";
 import { saveReaction } from "@/core/reactions";
-import { approveCard, rejectCard } from "@/core/decide";
-import { applyApproved, cancelScheduled, decide, loadCaps, retry } from "@/core/gateway";
+import { applyNow, approveCard, fireApprovalChains, rejectCard } from "@/core/decide";
+import { cancelScheduled, decide, loadCaps, retry } from "@/core/gateway";
 import { acceptOffer, declineOffer, demote, levelOf, setLevel } from "@/core/trust";
 import { backToTraining, moveStage, rehireNow, retireFacts, retireNow, stageOf, startTraining, trainingOf } from "@/core/lifecycle";
 import { planMove, RETIRE_SNOOZE_DAYS, retireLines } from "@/core/lifecycle-rules";
@@ -28,11 +28,10 @@ import { TOOLS as WRITE_TOOLS, type ToolName } from "@/core/gateway/policy";
 import { CAPS, capChange, fmtCap, type CapKey } from "@/core/gateway/policy";
 import { env } from "@/core/env";
 import { MAX_FOLD, likeIds, type LikeRow } from "./inbox-rules";
-import { approvalDecided, continueChain, startStep } from "@/core/chain";
+import { continueChain, startStep } from "@/core/chain";
 import { decideOk } from "@/core/chain-ok";
 import { orgId, withOrg } from "@/core/tenancy";
 import { activateFlow, flowLooser, flowProblems, listFlowVersions, loadFlow, saveFlowVersion, withAgentTime, withAgentAfter, dayWords, type AgentTime, type Chain, type Flow, type Step } from "@/core/flow";
-import { ANNOTATE } from "@/core/gateway";
 import { flowWithStarts, readStored, startsWords } from "@/core/draft-starts-rules";
 import { LONG, LOST_MS, QUICK_LIVE_MS, checkRunLength, lengthLooser } from "@/core/long-run-rules";
 import { askStop, runLengthOf, saveRunLength } from "@/core/long-run";
@@ -450,34 +449,11 @@ export async function turnOffOrg(): Promise<ActionResult> {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Why approved actions can't be applied from here at all right now, or null. Each kind's own blocker (Mercury token, Gmail) is the gateway's to say. */
-const applyBlocker = () => (!controlsOn() ? "Approved, not applied yet: real runs are switched off on this OPERATOR." : null);
-
 /** This deployment's own address, for a chain step's request to /api/agents. */
 async function selfOrigin() {
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
   return host ? `${h.get("x-forwarded-proto") ?? "https"}://${host}` : env.dashboardUrl ?? "";
-}
-
-/** Chains that start when an approval is decided (core/flow.ts). Runs after the answer, never blocks it, as this org. */
-async function fireApprovalChains(decision: "approve" | "reject") {
-  const origin = await selfOrigin();
-  if (!origin) return;
-  const org = await orgId();
-  after(() => withOrg(org, async () => {
-    try {
-      const flow = await loadFlow(await loadCrew());
-      const started = await approvalDecided(origin, flow.flow, ANNOTATE, decision);
-      if (started.length) console.log(`[chains] approval ${decision} started ${started.join(", ")}`);
-    } catch (e) { console.error("[chains] approval", e); }
-  }));
-}
-
-async function applyNow(ids?: string[]): Promise<ActionResult> {
-  const blocked = applyBlocker();
-  if (blocked) return { ok: true, text: blocked.startsWith("Approved") ? blocked : `Approved, not applied yet: ${blocked}` };
-  return applyApproved(ids);
 }
 
 export async function approve(approvalId: string): Promise<ActionResult> {
@@ -546,7 +522,7 @@ export async function approveLike(approvalIds: string[]): Promise<ActionResult> 
     const actionIds: string[] = [];
     for (const id of like.ids) { const a = await decide(id, "approve", me.email); if (a) actionIds.push(a); }
     const res = actionIds.length ? await applyNow(actionIds) : { ok: false, text: "Nothing left to approve." };
-    if (actionIds.length) await fireApprovalChains("approve");
+    if (actionIds.length) await fireApprovalChains(await selfOrigin(), "approve", after);
     revalidatePath("/", "layout");
     if (actionIds.length) await audit(me, "approve_like", null, { approved: actionIds.length, tool: rows[0]?.tool ?? null });
     return actionIds.length ? { ok: res.ok, text: `Approved ${actionIds.length}. ${res.text}` } : res;

@@ -351,6 +351,23 @@ export function readTapUpdate(raw: unknown): TapUpdate | null {
   return { callbackId: q.id, chatId: String(chat.id), messageId: m.message_id, data: q.data.slice(0, 64) };
 }
 
+/** A sent row the scheduler may edit: one card's own message, or part of a bundle (which only opens the Inbox). */
+export interface SentRow { memberId: string; cardKey: string; messageId: string; bundle: boolean }
+/**
+ * Which sent rows are a card's own message: not a test, not marked a bundle, and the only row with its message id (a
+ * row from before the bundle mark, or one whose bundle mates were cut off by a limit, can only be told by the mark).
+ */
+export function splitSends(rows: readonly SentRow[]): { single: SentRow[]; bundled: SentRow[] } {
+  const n = new Map<string, number>();
+  for (const r of rows) n.set(`${r.memberId}:${r.messageId}`, (n.get(`${r.memberId}:${r.messageId}`) ?? 0) + 1);
+  const single: SentRow[] = [], bundled: SentRow[] = [];
+  for (const r of rows) {
+    if (r.cardKey.startsWith("test:")) continue;
+    (r.bundle || (n.get(`${r.memberId}:${r.messageId}`) ?? 0) > 1 ? bundled : single).push(r);
+  }
+  return { single, bundled };
+}
+
 /** How a card ended, as the edited message says it. */
 export interface Outcome {
   state: "approved" | "rejected" | "not_now" | "expired" | "answered" | "defaulted" | "gone";

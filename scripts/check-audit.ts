@@ -95,7 +95,7 @@ const NOT_AUDITED: Record<string, string> = {
 // 2), so a Telegram tap writes the same row: the action must call it, and it must audit as the member it was given
 const DECIDED_IN_CORE: Record<string, string> = { approve: "approveCard", reject: "rejectCard" };
 const decideSrc = readFileSync("core/decide.ts", "utf8");
-for (const fn of Object.values(DECIDED_IN_CORE)) {
+for (const fn of [...Object.values(DECIDED_IN_CORE), "answerCard"]) {
   const body = decideSrc.slice(decideSrc.indexOf(`export async function ${fn}(`)).split(/\nexport /)[0];
   assert.match(body, /await audit\(me, "[a-z_]+"/, `core/decide.ts: ${fn} adds an audit row`);
 }

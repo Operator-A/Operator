@@ -44,14 +44,18 @@ export async function POST(req: Request) {
   try { body = JSON.parse(raw); } catch { return NextResponse.json({ ok: true, ignored: "not json" }); }
   const tap = readTapUpdate(body);
   if (tap) {
-    if (!chatAllowed(tap.chatId, "tap")) return NextResponse.json({ ok: true, ignored: "too many" });
+    // every press gets an answer, so its spinner stops; a chat pressing too fast gets a short one and nothing else
+    if (!chatAllowed(tap.chatId, "tap")) { after(() => tapAnswer(tap.callbackId, TAP_WORDS.busy)); return NextResponse.json({ ok: true, ignored: "too many" }); }
     const data = readTapData(tap.data);
-    const origin = new URL(req.url).origin;
+    if (!data) { after(() => tapAnswer(tap.callbackId, TAP_WORDS.expired)); return NextResponse.json({ ok: true, ignored: "not a tap" }); }
+    // the app's own address for the work a decision starts, not the request's Host
+    const origin = env.dashboardUrl || new URL(req.url).origin;
     after(async () => {
-      let words: string = TAP_WORDS.expired;
-      try { if (data) words = await withOrg(data.org, () => tapFromTelegram(data.token, tap.chatId, tap.messageId, origin)); }
-      catch (e) { words = TAP_WORDS.busy; console.error("[telegram] tap", e instanceof Error ? e.message : e); }
-      await tapAnswer(tap.callbackId, words);
+      let answered = false;
+      const answer = async (text: string) => { if (answered) return; answered = true; await tapAnswer(tap.callbackId, text); };
+      try { await withOrg(data.org, () => tapFromTelegram(data.token, tap.chatId, tap.messageId, origin, answer)); }
+      catch (e) { console.error("[telegram] tap", e instanceof Error ? e.message : e); }
+      await answer(TAP_WORDS.busy);
     });
     return NextResponse.json({ ok: true });
   }

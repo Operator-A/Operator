@@ -4,6 +4,7 @@
 --   channel_taps: one row per button: only a sha256 of its random token, the card, the member it was made for, what it
 --     does, 24 hours, used once (the card's other buttons for that member are spent with it).
 --   channel_sends.closed_at: when a card's message was changed to how it ended (its buttons taken away).
+--   channel_sends.bundle: the row's message carried several cards (a bundle only opens the Inbox and is never edited).
 
 create table channel_taps (
   org_id uuid not null references orgs(id),
@@ -24,3 +25,4 @@ alter table channel_taps enable row level security;
 create policy org_rows on channel_taps for all to authenticated using (org_id = (select public.jwt_org_id())) with check (org_id = (select public.jwt_org_id()));
 
 alter table channel_sends add column closed_at timestamptz;
+alter table channel_sends add column bundle boolean not null default false;

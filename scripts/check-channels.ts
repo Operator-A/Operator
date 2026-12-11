@@ -12,7 +12,7 @@ import {
   BOT_WORDS, CHANNEL_CAPS, DEFAULT_WANTS, WANT_KEYS, WANT_WORDS, bundleText, cardKey, cardText, cleanAgentText, codeLive, commandOf, draftOf, hourWords,
   DEFAULT_QUIET, inQuiet, leftWords, planSend, type SendRow, linkUrl, localHour, messageFor, openPath, pickCards, readStart, readUpdate, readWants, secretOk, secretShapeOk, siteBase,
   startPayload, underDailyCap, type ChannelCard,
-  TAP_HOURS, approvalOutcome, closedText, outcomeLine, questionOutcome, readTapData, readTapUpdate, tapData, tapLive, tapsFor,
+  TAP_HOURS, splitSends, approvalOutcome, closedText, outcomeLine, questionOutcome, readTapData, readTapUpdate, tapData, tapLive, tapsFor,
 } from "../core/channel-rules";
 import { canFold, NEVER_FOLD } from "../dashboard/inbox-rules";
 import { TOOLS } from "../core/gateway/policy";
@@ -213,10 +213,15 @@ assert.ok(/from "@\/core\/decide"/.test(core), "a tap uses the web's own decide 
 // the tap's order in code: token, chat, role, real runs, card read again, spend once, then decide
 const tapFn = core.slice(core.indexOf("export async function tapFromTelegram"));
 const at = (re: RegExp) => { const i = tapFn.search(re); assert.ok(i >= 0, `tapFromTelegram has ${re}`); return i; };
-const order = [/tapLive\(/, /eq\("chat_id", chatId\)/, /atLeast\(member\.data\.role, "approver"\)/, /controlsOn\(\)/, /canFold\(act\?\.tool\)/, /review_status === "waiting"/, /is\("used_at", null\)\.gt\("expires_at"/, /approveCard\(/];
+const order = [/tapLive\(/, /eq\("chat_id", chatId\)/, /atLeast\(member\.data\.role, "approver"\)/, /controlsOn\(\)/, /t\.act === "answer" \? !quId : !apId/, /canFold\(act\?\.tool\)/, /review_status === "waiting"/, /is\("used_at", null\)\.gt\("expires_at"/, /approveCard\(/];
 const idx = order.map(at);
 assert.deepEqual([...idx].sort((a, b) => a - b), idx, "tap checks run in order: token, chat, role, runs on, card, spend, decide");
 assert.ok(/rejectCard\(me, apId!, \{ kind: "not_now" \}/.test(tapFn), "Not now is a reject with kind not now, and no words");
+assert.ok(/eq\("tap_hash", h\)\.eq\("kind", KIND\)/.test(tapFn) && /tap_hash: hash\(token\)/.test(core) && !/token: token|token,\s*member_id/.test(core), "only a token's hash is stored and looked up");
+assert.ok(/update\(\{ used_at: null \}\)[^\n]*eq\("used_at", at\)/.test(tapFn), "a decide that throws gives the buttons back");
+assert.ok(/answer\(cleanAgentText\(r\.text, 200\)\)/.test(tapFn), "the tap's reply is cleaned like an agent's words");
+assert.ok(/tapAnswer\(tap\.callbackId, TAP_WORDS\.busy\)/.test(hook) && /tapAnswer\(tap\.callbackId, TAP_WORDS\.expired\)/.test(hook), "every press is answered, even refused ones");
+assert.ok(/env\.dashboardUrl \|\|/.test(hook), "a tap's work uses the app's own address");
 const decide = read("core/decide.ts");
 assert.ok(/decideWithTrust\(approvalId, "approve", me\.email\)/.test(decide) && /answerQuestion\(questionId, choice, me\.email\)/.test(decide), "core/decide.ts decides through the gateway and the questions code");
 assert.ok(!/asRole\(|cookies\(|headers\(/.test(decide), "the decide core takes a member already checked; it reads no session");
@@ -313,5 +318,25 @@ assert.equal(questionOutcome({ state: "expired", choice: 0, options: ["Yes"] }, 
   assert.ok(/act in \('approve', 'not_now', 'answer'\)/.test(t), "a tap does one of three things");
   assert.ok(/add column closed_at/.test(t) && !/\b(drop|truncate)\b|delete from/i.test(t), "additive only");
 }
+
+// ---- review fixes: bundles vs a card's own message; more edge cases
+{
+  const r = (memberId: string, cardKey: string, messageId: string, bundle = false) => ({ memberId, cardKey, messageId, bundle });
+  const { single, bundled } = splitSends([r("m1", "approval:a", "1"), r("m1", "approval:b", "2"), r("m1", "approval:c", "2"), r("m2", "approval:d", "2"), r("m1", "approval:e", "3", true), r("m1", "test:1", "4")]);
+  assert.deepEqual(single.map((x) => x.cardKey), ["approval:a", "approval:d"], "own messages only; message ids are per member");
+  assert.deepEqual(bundled.map((x) => x.cardKey), ["approval:b", "approval:c", "approval:e"], "a bundle mark wins even when its mates were cut off");
+}
+assert.equal(tapsFor({ ...qu, options: ["1", "2", "3", "4", "5", "6"] }).length, 0, "more than 5 options: Open only");
+assert.equal(tapsFor({ ...qu, options: ["", " "] }).length, 0);
+assert.ok(cardText(qu, now, true).includes("If nobody answers: No, in 5 h."), "the default line stays with buttons");
+assert.equal(readTapUpdate(press({ id: "x".repeat(101) })), null);
+assert.equal(readTapUpdate(press({ from: undefined })), null);
+assert.equal(readTapUpdate(press({ from: { id: "42" } })), null);
+assert.equal(readTapData(readTapUpdate(press({ data: `${data}${"x".repeat(20)}` }))!.data), null, "long data is cut, then refused");
+assert.equal(outcomeLine({ state: "not_now", byYou: false, at: null }, tz), "Not now, by another approver.");
+assert.equal(outcomeLine({ state: "gone", byYou: false, at: null }, tz), "This card isn’t waiting any more.");
+assert.equal(outcomeLine({ state: "defaulted", byYou: false, at: null }, tz), "Nobody answered, so it took its default.");
+assert.deepEqual(approvalOutcome({ status: "approved", decided_by: null, decided_at: "nope" }, "a@b.co"), { state: "approved", byYou: false, at: null });
+assert.equal(questionOutcome({ state: "answered", choice: 9, options: ["Yes"] }, "a@b.co")?.choice, null);
 
 console.log("check:channels ok");
