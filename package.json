@@ -82,6 +82,8 @@
     "check:inbox": "npx --yes tsx --conditions=react-server scripts/check-inbox.ts",
     "check:questions": "npx --yes tsx --conditions=react-server scripts/check-questions.ts",
     "check:edits": "npx --yes tsx --conditions=react-server scripts/check-edits.ts",
+    "check:revise": "npx --yes tsx --conditions=react-server scripts/check-revise.ts",
+    "check:talk": "npx --yes tsx --conditions=react-server scripts/check-talk.ts",
     "check:needs": "npx --yes tsx --conditions=react-server scripts/check-needs.ts",
     "check:weekly-numbers": "npx --yes tsx scripts/check-weekly-numbers.ts",
     "check:exports": "npx --yes tsx --conditions=react-server scripts/check-exports.ts",

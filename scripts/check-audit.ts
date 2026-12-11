@@ -9,7 +9,7 @@ const AUDITED = [
   // uploaded exports (card 160)
   "exportUpload", "exportRemove",
   // approvals and the gateway
-  "approve", "approveEdited", "reject", "approveLike", "decideChainOk", "retryAction", "acceptPromotion", "declinePromotion", "trustToDraft", "cancelAction",
+  "approve", "approveEdited", "sendBackCard", "settleCardLesson", "reject", "approveLike", "decideChainOk", "retryAction", "acceptPromotion", "declinePromotion", "trustToDraft", "cancelAction",
   // the org switch, duty, schedules and real runs (they spend money)
   "turnOrgBackOn", "startFirstJob", "turnOffOrg", "setEnabled", "setAgentTime", "followAgent", "createAgentByHand", "realRun", "writeReportNow", "writeCompanyReportNow", "runChainNow", "tryBuilt",
   // caps, vendors, suppressions
@@ -89,6 +89,9 @@ const NOT_AUDITED: Record<string, string> = {
   refreshGoalNumbers: "reads tools with their usual inputs to list numbers; changes nothing an agent may do",
   sendToAvery: "a chat message, kept in the chat",
   sendToHead: "a chat message to a department head, kept in the department chat",
+  talkOnCard: "a talk message to the agent on an approval card, kept in approval_talk",
+  openCardTalk: "only reads a card's talk",
+  reviseWithTalk: "sends the card back through sendBackCard, which audits",
 };
 
 // actions whose audit row is written by the shared decide code they call after asRole (core/decide.ts, channels slice

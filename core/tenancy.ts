@@ -20,7 +20,7 @@ export const HOME_ORG_ID = "0e1a7c4e-0001-4000-8000-000000000001";
  */
 export const TENANT_TABLES = [
   "agent_actions", "agent_defs", "agent_skills", "agent_memory", "agent_outputs", "agent_playbook_holds", "agent_playbooks",
-  "agent_runs", "agents", "approvals", "asks", "audit_log", "avery_chat", "brain_snapshots", "brand_chat", "browser_sites", "channel_codes", "channel_sends", "channel_taps", "business_facts", "campaign_results", "chain_drafts", "chain_fires", "chain_images", "chain_oks", "desk_files", "connector_requests",
+  "agent_runs", "agents", "approval_talk", "approvals", "asks", "audit_log", "avery_chat", "brain_snapshots", "brand_chat", "browser_sites", "channel_codes", "channel_sends", "channel_taps", "business_facts", "campaign_results", "chain_drafts", "chain_fires", "chain_images", "chain_oks", "desk_files", "connector_requests",
   "crew_flow", "departments", "dept_chat", "ee_credit_ledger", "ee_playbook_lessons", "ee_signup_codes", "ee_subscriptions", "email_suppressions", "expense_docs", "file_sources", "goal_readings", "goals", "handbook_sections", "handoffs", "home_office", "inbound_events", "inbox_done", "jobs", "kpi_snapshots",
   "mcp_connection_events", "mcp_connections", "mcp_custom_servers", "mcp_grants", "member_channels", "members", "memory_events", "org_keys", "org_packs", "plans", "policies",
   "policy_log", "project_checkins", "project_log", "project_tasks", "projects", "proposals", "questions", "reactions", "reports", "run_steps", "seats", "setup_checks", "skill_suggestions", "skill_versions", "skills", "status_alerts", "tax_packets", "trips", "trust_levels", "usage_ledger", "vendors", "wholesale_leads",

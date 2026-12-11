@@ -8,6 +8,7 @@ import { saveGoalReadings } from "@/core/goal-readings";
 import { readReadingPayload } from "@/core/goal-reading-rules";
 import { claimJob, finishJob, type Job } from "@/core/jobs";
 import { readHandoffPayload, runHandoffJob } from "@/core/handoffs";
+import { readCardPayload, runLearnJob, runReviseJob } from "@/core/revise";
 import { runAnswerJob } from "@/core/answer-run";
 import { readCheckinPayload, readProjectPayload, runProjectCheckin, runProjectTask } from "@/core/projects";
 import { readAnswerPayload } from "@/core/question-rules";
@@ -93,6 +94,14 @@ async function doJob(origin: string, job: Job): Promise<void> {
       const p = readAnswerPayload(job.payload);
       if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad answer payload." });
       const res = await runAnswerJob(p, origin);
+      return await finishJob(job.id, { failed: !!res.failed, outcome: res.outcome, runId: res.runId });
+    }
+    if (job.kind === "revise" || job.kind === "learn") {
+      // approval cards slice 2 (docs/trust.md): a revision after an approver's send-back, or a lesson after an edit, each
+      // one run of the agent that wrote the draft through withRun
+      const p = readCardPayload(job.payload);
+      if (!p) return await finishJob(job.id, { failed: true, outcome: `Bad ${job.kind} payload.` });
+      const res = job.kind === "revise" ? await runReviseJob(p) : await runLearnJob(p);
       return await finishJob(job.id, { failed: !!res.failed, outcome: res.outcome, runId: res.runId });
     }
     if (job.kind === "project_task") {

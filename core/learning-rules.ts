@@ -133,7 +133,7 @@ export function evidenceSince(previousWorkRunAt: string | null, now: number): st
 
 type Item = Omit<Evidence, "id">;
 
-/** One draft's outcome in code's words, or null for a status that isn't an outcome (pending, sent back). */
+/** One draft's outcome in code's words, or null for a status that isn't an outcome (pending). */
 function draftItem(d: EvidenceIn["drafts"][number], tz: string): Item | null {
   if (!d.at || !Number.isFinite(Date.parse(d.at))) return null;
   const title = clip(d.title, EVIDENCE_CAPS.title) || "a draft";
@@ -149,6 +149,12 @@ function draftItem(d: EvidenceIn["drafts"][number], tz: string): Item | null {
     return { kind: "turned_down", text: `Draft turned down · ${title} · ${why ? `the approver's reason: “${why}”` : "no reason given"} · ${day}`, at: d.at, ref };
   }
   if (d.status === "expired") return { kind: "expired", text: `Draft left to expire, nobody decided · ${title} · ${day}`, at: d.at, ref };
+  // an approver's send-back for a revision (approval cards slice 2): their note, cut; the revision itself comes as a new card
+  // (with no note it teaches nothing, so it isn't an item)
+  if (d.status === "sent_back") {
+    const why = clip(d.reason, EVIDENCE_CAPS.reason);
+    return why ? { kind: "turned_down", text: `Draft sent back for a revision · ${title} · the note: “${why}” · ${day}`, at: d.at, ref } : null;
+  }
   return null;
 }
 

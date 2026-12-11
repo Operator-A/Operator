@@ -18,6 +18,9 @@ import { liveKey, runOfPath, shouldRefresh } from "../dashboard/live-rules";
 const READ_ONLY = new Set([
   // Settings › Channels: Connect only hands back a one-time link (the card shows it itself); the status poll only reads
   "dashboard/channelActions.ts:channelConnect", "dashboard/channelActions.ts:channelStatus",
+  // Talk on an approval card (approval cards slice 3): the panel shows the thread it gets back; Revise with this refreshes
+  // through sendBackCard, which it returns
+  "dashboard/editActions.ts:openCardTalk", "dashboard/editActions.ts:talkOnCard", "dashboard/editActions.ts:reviseWithTalk",
   "dashboard/actions.ts:runGlance",
   "dashboard/actions.ts:deskSince",
   "dashboard/actions.ts:dryRun", "dashboard/actions.ts:previewChain",

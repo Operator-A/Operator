@@ -11,6 +11,7 @@ import { ActionButton } from "@/dashboard/components/client";
 import { RejectButton } from "@/dashboard/components/react";
 import { CardEdit, CrossIcon } from "@/dashboard/components/cardEdit";
 import { cardFields } from "@/core/edit-rules";
+import { cardExtras } from "@/core/revise-rules";
 import { Avatar } from "@/dashboard/components/ui";
 import { Mark } from "@/dashboard/components/mark";
 import { markOfAction } from "@/core/connection-marks";
@@ -313,7 +314,7 @@ export function ApprovalCard({ i, view, byId, tz, rules, look = "page", chatHref
   const r = rules[i.agent_id] ?? NO_RULES;
   // the draft and its buttons, with Edit beside them where the kind allows it (approval cards slice 1)
   const buttons = (
-    <CardEdit id={i.id} agentName={name} deptName={r.deptName} edit={cardFields(i.tool, i.preview as Record<string, unknown>)} draft={<div className="dp-draft"><Change i={i} /></div>}
+    <CardEdit id={i.id} agentName={name} deptName={r.deptName} edit={cardFields(i.tool, i.preview as Record<string, unknown>)} {...cardExtras(i.tool, i.preview as Record<string, unknown>)} draft={<div className="dp-draft"><Change i={i} /></div>}
       lead={<ActionButton className="dp-btn go ce-approve" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>Approve</ActionButton>}
       tail={<RejectButton reject={reject.bind(null, i.id)} agentName={name} rules={r} label={<><CrossIcon />Not this</>} className="dp-btn ce-chip" />} />
   );

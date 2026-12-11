@@ -38,6 +38,7 @@ import { SHOT_BUCKET } from "@/core/browser-rules";
 import { listSites } from "@/core/browser-sites";
 import { orgId } from "@/core/tenancy";
 import { applyEdits, editDiff, type FieldChange } from "@/core/edit-rules";
+import { sendBackRefusal } from "@/core/revise-rules";
 import { ANNOTATE, CALENDAR_HOLD, CAMPAIGN_DRAFT, CAP_KEYS, DRAFT_EMAIL, SEND_EMAIL, checkEmail, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, INVOICE_DRAFT, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, QBO_CATEGORIZE, SQUARE_INVOICE, TOOLS, refuseAgent, refuseCampaignTo, type ActionDef, MAX_RECEIPT_BYTES, RECEIPT_TYPES, effectiveCap, planIsEmpty, planWrite, receiptPathOk, refuseDraftTo, refuseProposal, type AnnotateArgs, type CapKey, type DraftArgs, type ToolName } from "./policy";
 
 export { ANNOTATE, CALENDAR_HOLD, CAMPAIGN_DRAFT, DRAFT_EMAIL, SEND_EMAIL, INVOICE_DRAFT, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, QBO_CATEGORIZE, SQUARE_INVOICE } from "./policy";
@@ -54,6 +55,8 @@ export interface Proposal {
   preview?: Record<string, unknown>;
   /** Shared brain, slice 4b: what the agent was shown before it drafted, in code's words (workedNote). */
   brainNote?: string | null;
+  /** A revision an approver asked for (approval cards slice 2): always a card, whatever the level, never a lead's check first. */
+  draftOnly?: boolean;
 }
 
 async function numPolicy(key: string, d: number) {
@@ -80,7 +83,7 @@ export async function propose(p: Proposal): Promise<{ status: "queued" | "schedu
   const { data: action, error } = await db().from("agent_actions").insert({ ...base, status: "proposed" }).select("id").single();
   if (error?.code === "23505") return { status: "duplicate" };
   if (error || !action) throw new Error(`Gateway: could not record the action: ${error?.message}`);
-  const set = await levelOf(p.agentId, p.tool);
+  const set = p.draftOnly ? "draft" : await levelOf(p.agentId, p.tool);
   if (set !== "draft") {
     const undo = (await loadCaps()).undo_window_minutes.value;
     // Allow with a 0-minute undo window runs on the next round, like Act (core/trust-rules.ts runLevel)
@@ -96,7 +99,7 @@ export async function propose(p: Proposal): Promise<{ status: "queued" | "schedu
   // Draft: always an approval. Tagged with the agent's department; when that department has
   // "Lead checks drafts first" on, it waits for the agent above it for up to LEAD_REVIEW_HOURS.
   {
-    const [departmentId, checker] = await Promise.all([draftDepartment(p.agentId), draftChecker(p.agentId)]);
+    const [departmentId, checker] = await Promise.all([draftDepartment(p.agentId), p.draftOnly ? null : draftChecker(p.agentId)]);
     const review = checker ? { reviewer_agent_id: checker.reviewer, review_status: "waiting", review_due: new Date(Date.now() + LEAD_REVIEW_HOURS * 36e5).toISOString() } : {};
     const card = { action_id: action.id, agent_id: p.agentId, title: p.title, reasoning: p.reasoning ?? null, preview: p.preview ?? {} };
     const note = p.brainNote ? { brain_note: p.brainNote.slice(0, 600) } : {};
@@ -349,6 +352,36 @@ export async function editAndApprove(approvalId: string, edits: Record<string, u
   await db().from("expense_docs").update({ proposal_status: "approved" }).eq("proposal_action_id", ap.action_id);
   const trust = await afterDecision(ap.agent_id as string, act.tool, null, by);
   return { actionId: ap.action_id as string, agentId: ap.agent_id as string, title: ap.title as string, trust, changes: ed.changes };
+}
+
+/**
+ * An approver sends a draft back for a revision (approval cards slice 2, docs/trust.md): the card closes as sent_back with
+ * their note, nothing is written, and the caller queues one revise run. Only a kind with words a person may edit, at most
+ * REVISE_CAPS.revisions per draft and REVISE_CAPS.perDay a day. Counts as not clean for Allow (core/trust.ts). Returns null
+ * when the card was already decided.
+ */
+export async function sendBackForRevision(approvalId: string, note: string, by: string): Promise<{ actionId: string; agentId: string; title: string; trust: string } | { refused: string } | null> {
+  const { data: ap, error } = await db().from("approvals").select("id, action_id, agent_id, title, revision, agent_actions(tool, args_json, status)").eq("id", approvalId).eq("status", "pending").maybeSingle();
+  if (error) {
+    if (/revision|owner_note/.test(error.message)) return { refused: "Send back isn’t set up yet: its migration hasn’t been applied." };
+    throw new Error(error.message);
+  }
+  if (!ap) return null;
+  const act = (Array.isArray(ap.agent_actions) ? ap.agent_actions[0] : ap.agent_actions) as { tool: string; args_json: Record<string, unknown> | null; status: string } | null;
+  if (!act || act.status !== "proposed") return null;
+  const day = new Date(); day.setUTCHours(0, 0, 0, 0);
+  const { count, error: e0 } = await db().from("approvals").select("id", { count: "exact", head: true }).eq("status", "sent_back").not("owner_note", "is", null).gte("decided_at", day.toISOString());
+  if (e0) throw new Error(e0.message);
+  const no = sendBackRefusal(act.tool, act.args_json, Number(ap.revision ?? 1), count ?? 0);
+  if (no) return { refused: no };
+  const now = new Date().toISOString();
+  const { data: claimed, error: e1 } = await db().from("approvals").update({ status: "sent_back", decided_at: now, decided_by: by, reject_reason: note.slice(0, 400), owner_note: note })
+    .eq("id", approvalId).eq("status", "pending").select("id").maybeSingle();
+  if (e1) throw new Error(e1.message);
+  if (!claimed) return null;
+  await db().from("agent_actions").update({ status: "sent_back", decided_at: now, reason: `Sent back for a revision by ${by.slice(0, 120)}.` }).eq("id", ap.action_id).eq("status", "proposed");
+  const trust = await afterDecision(ap.agent_id as string, act.tool, null, by);
+  return { actionId: ap.action_id as string, agentId: ap.agent_id as string, title: ap.title as string, trust };
 }
 
 /**
