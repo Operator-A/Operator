@@ -121,7 +121,7 @@ for (const id of ids) assert.ok(connOfId(id), `sign-in ${id} belongs to a connec
 // ---- wiring: the page exists and reads in one round; the old pane and prose are gone
 const page = read("app/(room)/connections/[id]/page.tsx");
 assert.ok(existsSync("app/(room)/connections/[id]/loading.tsx"), "the connection page has a loading frame");
-assert.ok(/Promise\.all\(\[floor, requireSession\(\), connPage\(c, floor\)\]\)/.test(page), "the page reads the floor, member and tools in one round");
+assert.ok(/Promise\.all\(\[floor, requireSession\(\), connPage\(c, floor\)(, c\.sites \? listSites\(\)\.catch\(\(\) => null\) : null)?\]\)/.test(page), "the page reads the floor, member and tools in one round");
 assert.ok(/<Suspense/.test(page), "sign-ins stream in behind a skeleton");
 assert.ok(/Promise\.all\(\[\s*floor,\s*listTrust\(\)/.test(read("dashboard/connection-page.ts")), "connPage reads floor, trust and statuses together");
 const grid = read("app/(room)/connections/page.tsx");

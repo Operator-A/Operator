@@ -40,6 +40,8 @@ export interface Connection {
   mcpMore?: McpId[];
   /** The Tools tab lists the connection's catalog tools rather than its sign-in's server tools (Web: search, fetch and Look share it). */
   toolRows?: "catalog";
+  /** The Browser's Sites tab (docs/browser.md, slice 2): where agents may look and the owner's site sign-ins. */
+  sites?: true;
 }
 
 export const CONNECTIONS: Connection[] = [
@@ -176,7 +178,7 @@ export const CONNECTIONS: Connection[] = [
   },
   {
     // the hosted browser (docs/browser.md) signs in here with a Browserbase key; Look at web pages needs it, search and fetch don't
-    id: "web", name: "Web", sub: "Search, read and look at pages", icon: "globe", builtIn: false, mcp: "browser", toolRows: "catalog",
+    id: "web", name: "Web", sub: "Search, read and look at pages", icon: "globe", builtIn: false, mcp: "browser", toolRows: "catalog", sites: true,
     does: "Searches the web, reads pages and looks around them in a browser, as information only.",
     never: ["Buy anything", "Type a password or card number", "Accept terms", "Run a page’s scripts", "Upload or download files", "Open private addresses", "Let a page pick a recipient, link, product or category"],
     floor: { title: "Looking never sends", line: "The browser stops anything that would send before it leaves." },
@@ -209,7 +211,7 @@ export const CONN_BY_ID = Object.fromEntries(CONNECTIONS.map((c) => [c.id, c])) 
 export const isConnId = (s: string): s is ConnId => Object.hasOwn(CONN_BY_ID, s);
 
 /** A connection's own page (connections at a glance slice 1). */
-export const connHref = (id: ConnId, tab?: "signins") => `/connections/${id}${tab ? `?tab=${tab}` : ""}`;
+export const connHref = (id: ConnId, tab?: "signins" | "sites") => `/connections/${id}${tab ? `?tab=${tab}` : ""}`;
 
 /** The connection an id names: a connection's own id, or one of its sign-ins (`signIn` then says so). Null for anything else. */
 export function connOfId(id: string): { id: ConnId; signIn: boolean } | null {

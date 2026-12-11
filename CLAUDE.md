@@ -152,7 +152,9 @@ only customer emails any action causes are Shopify's own shipping and refund con
   GitHub App, each call minting a token narrowed to read and to the repos the owner turned on, keeping no person's
   token; `docs/engineering.md`; a Browser that only looks at web pages for one run on the business's own Browserbase
   key, answering Claude's browser toolset, every request but a plain read to a public host stopped inside it, no
-  password or card field filled; `docs/browser.md`).
+  password or card field filled, on a site's saved sign-in only for an agent the owner picked for that site (the owner
+  signs in themselves in a live view; only the saved session's id is kept, in the vault), staying on that site, and
+  only on the listed sites when the owner chose Only these sites; `docs/browser.md`).
   Each of our own servers is the only file that calls its service's API, and only
   `integrations/mcp.ts` reaches it (lint and `check:mcp` enforce both).
 - One tool path: agents read only through `callMcpTool` (read tools), or a turned-on custom tool

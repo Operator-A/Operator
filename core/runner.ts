@@ -379,7 +379,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     if (callable.length !== ids.length) { stopped = "a tool it was using is no longer turned on"; }
   }
   // the run's browser (docs/browser.md): opened on its first action, its caps carried across a long run's hops
-  const browser = looks ? runBrowser({ runId: opts.runId ?? null, usage: (resume as { browser?: Usage } | null)?.browser, step: (b) => step({ kind: "tool", ...b }), ...(opts.browserCall ? { call: opts.browserCall as never, org: async () => "test-org" } : {}) }) : null;
+  const browser = looks ? runBrowser({ runId: opts.runId ?? null, agentId: opts.agentId, usage: (resume as { browser?: Usage } | null)?.browser, step: (b) => step({ kind: "tool", ...b }), ...(opts.browserCall ? { call: opts.browserCall as never, org: async () => "test-org", sites: async () => ({ reach: "any" as const, sites: [] }) } : {}) }) : null;
 
   /** Runs one granted tool with checked input and records the step. The content is what goes back to the model. */
   const runTool = async (name: string, rawInput: unknown): Promise<{ ok: boolean; content: string }> => {

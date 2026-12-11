@@ -244,8 +244,8 @@ export function namesLine(names: readonly string[], max = 2): string {
 export const signInsOf = (c: { mcp?: McpId; mcpMore?: readonly McpId[] }): McpId[] => (c.mcp ? [c.mcp, ...(c.mcpMore ?? [])] : []);
 
 /** The tab a connection page shows. */
-export type ConnTab = "tools" | "signins";
-export const tabOf = (v: string | undefined): ConnTab => (v === "signins" ? "signins" : "tools");
+export type ConnTab = "tools" | "signins" | "sites";
+export const tabOf = (v: string | undefined): ConnTab => (v === "signins" ? "signins" : v === "sites" ? "sites" : "tools");
 
 // ---- The Sign-ins tab (connections at a glance slice 3, to the approved mockup's Gmail Sign-ins board)
 

@@ -104,6 +104,7 @@
     "check:brain": "npx --yes tsx scripts/check-brain.ts",
     "check:stripe": "npx --yes tsx --conditions=react-server scripts/check-stripe.ts",
     "check:browser": "npx --yes tsx --conditions=react-server scripts/check-browser.ts",
+    "check:browser-sites": "npx --yes tsx --conditions=react-server scripts/check-browser-sites.ts",
     "check:quickbooks": "npx --yes tsx --conditions=react-server scripts/check-quickbooks.ts",
     "check:square": "npx --yes tsx --conditions=react-server scripts/check-square.ts",
     "check:shopify-oauth": "npx --yes tsx scripts/check-shopify-oauth.ts",

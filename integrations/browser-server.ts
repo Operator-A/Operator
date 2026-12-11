@@ -11,11 +11,18 @@ import "server-only";
 //
 // A browser lives for one run, in this process: `browser_open` starts it, `browser_act` runs one member of
 // Claude's browser toolset on it, `browser_close` ends it (and Browserbase ends it by itself at its timeout).
+//
+// Sites and sign-ins (slice 2): a run's browser may open with one site's saved sign-in (a Browserbase Context the
+// vault opened in integrations/mcp.ts, read-only here: it is never saved back), and then it stays on that site: a
+// page change to anywhere else is stopped. With "Only these sites", a page change off the list is stopped too. The
+// owner's own sign-in browser (`startLiveSignIn`) has no guard: the owner drives it in the live view, and no agent
+// or code ever touches its pages; it is never recorded.
 import type { Browser, BrowserContext, Page, Route } from "playwright-core";
 import { MCP_PROTOCOL, checkedTools } from "@/core/mcp-rules";
 import {
   BLOCKED_ADDRESS, BLOCKED_SEND, BROWSER_CAPS, VIEWPORT, checkMember, cutText, hostAllowed, requestAllowed, type Target,
 } from "@/core/browser-rules";
+import { LEFT_SITE, SITE_CAPS, navAllowed, onSite } from "@/core/browser-site-rules";
 
 export const BROWSERBASE_API = "https://api.browserbase.com/v1";
 /** How long Browserbase keeps a session if we never close it: the run's browser minutes plus a minute. */
@@ -40,6 +47,12 @@ interface Session {
   /** Sends stopped in the background (a script's beacon or fetch): told only after a click, key or field. */
   quiet: number;
   addresses: number;
+  /** Page changes stopped because they left the signed-in site or the listed sites. */
+  left: number;
+  /** The site this browser is signed in to, or null. */
+  site: string | null;
+  /** Hosts a page change may go to; null: any public host. */
+  allow: string[] | null;
   startedAt: number;
 }
 /** Open browsers by run, in this process only. A run that moves to another job opens a new one. */
@@ -65,6 +78,11 @@ export async function checkBrowserbaseKey(key: string): Promise<{ name: string; 
 async function guard(s: Session, route: Route) {
   const req = route.request();
   const ok = requestAllowed(req.method(), req.url());
+  if (ok.ok && req.isNavigationRequest() && req.frame() === req.frame().page().mainFrame() && s.allow) {
+    let host = "";
+    try { host = new URL(req.url()).hostname; } catch { /* refused below */ }
+    if (!navAllowed(host, s.allow)) { s.left++; return route.abort("blockedbyclient").catch(() => {}); }
+  }
   if (ok.ok) return route.continue().catch(() => {});
   if (ok.why === "send") { if (req.isNavigationRequest()) s.sends++; else s.quiet++; }
   else if (req.isNavigationRequest()) s.addresses++;
@@ -84,12 +102,23 @@ function addTab(s: Session, page: Page): string {
   return id;
 }
 
-async function open(run: string, org: string, key: string): Promise<unknown> {
+/** How a run's browser opens: with one site's saved sign-in (never saved back), and where its pages may go. */
+export interface OpenWith { context: string | null; site: string | null; allow: string[] | null }
+
+async function open(run: string, org: string, key: string, w: OpenWith): Promise<unknown> {
   const had = sessions.get(run);
-  if (had) { if (had.org !== org) throw new Error("That run's browser belongs to another business."); return { opened: false, startedAt: had.startedAt }; }
+  if (had) {
+    if (had.org !== org) throw new Error("That run's browser belongs to another business.");
+    if (had.site === w.site) return { opened: false, startedAt: had.startedAt };
+    throw new Error("That run's browser is open on another site. Close it first.");
+  }
   const res = await bbFetch(key, "sessions", {
     method: "POST",
-    body: JSON.stringify({ timeout: SESSION_SECONDS, browserSettings: { viewport: VIEWPORT, blockAds: true } }),
+    body: JSON.stringify({
+      timeout: SESSION_SECONDS,
+      recordSession: false,
+      browserSettings: { viewport: VIEWPORT, blockAds: true, ...(w.context ? { context: { id: w.context, persist: false } } : {}) },
+    }),
   });
   if (!res.ok) throw new Error(`Browserbase ${res.status} on start a browser`);
   const made = (await res.json()) as { id?: unknown; connectUrl?: unknown };
@@ -97,7 +126,7 @@ async function open(run: string, org: string, key: string): Promise<unknown> {
   const { chromium } = await import("playwright-core");
   const browser = await chromium.connectOverCDP(made.connectUrl, { timeout: 30_000 });
   const context = browser.contexts()[0] ?? (await browser.newContext({ viewport: VIEWPORT }));
-  const s: Session = { org, bbId: made.id, browser, context, tabs: new Map(), active: "", nextTab: 1, sends: 0, quiet: 0, addresses: 0, startedAt: Date.now() };
+  const s: Session = { org, bbId: made.id, browser, context, tabs: new Map(), active: "", nextTab: 1, sends: 0, quiet: 0, addresses: 0, left: 0, site: w.site, allow: w.allow, startedAt: Date.now() };
   await context.route("**/*", (route) => guard(s, route));
   // a page a site opens by itself becomes a tab while there is room, else it is closed
   context.on("page", (p) => { if ([...s.tabs.values()].includes(p)) return; if (s.tabs.size >= BROWSER_CAPS.tabs) p.close().catch(() => {}); else addTab(s, p); });
@@ -106,6 +135,15 @@ async function open(run: string, org: string, key: string): Promise<unknown> {
   s.active = addTab(s, first);
   sessions.set(run, s);
   return { opened: true, startedAt: s.startedAt };
+}
+
+/** Whether a signed-in page asks to sign in again (a password box showing): the saved sign-in has likely expired. */
+async function asksToSignIn(s: Session, page: Page): Promise<boolean> {
+  if (!s.site) return false;
+  let host = "";
+  try { host = new URL(page.url()).hostname; } catch { return false; }
+  if (!onSite(host, s.site)) return false;
+  return (await page.locator('input[type="password"]:visible').count().catch(() => 0)) > 0;
 }
 
 /** A run's browser, only for the business that opened it. */
@@ -245,7 +283,8 @@ async function act(run: string, org: string, member: string, raw: unknown): Prom
   const page = s.tabs.get(tabId);
   const tabsOnly = ["new_tab", "list_tabs", "switch_tab", "close_tab"].includes(c.member);
   if (!page && !(c.member === "new_tab" || c.member === "list_tabs")) return { error: `There is no tab ${tabId}. Use list_tabs.` };
-  const sends = s.sends, quiet = s.quiet, addresses = s.addresses;
+  const sends = s.sends, quiet = s.quiet, addresses = s.addresses, left = s.left;
+  let signedOut = false;
   let text = "";
   let label = "";
   let image: string | undefined;
@@ -256,6 +295,7 @@ async function act(run: string, org: string, member: string, raw: unknown): Prom
       else if (i.history === "reload") await page!.reload({ timeout: 20_000 }).catch(() => null);
       else await page!.goto(String(i.url), { waitUntil: "domcontentloaded", timeout: 25_000 }).catch(() => null);
       text = `Now on ${whereNow(page!)}: ${(await page!.title().catch(() => "")).slice(0, 200)}`;
+      signedOut = await asksToSignIn(s, page!);
       break;
     }
     case "screenshot": image = await picture(page!); text = `Screenshot of ${page!.url().slice(0, 300)} (${VIEWPORT.width}×${VIEWPORT.height}).`; break;
@@ -335,11 +375,76 @@ async function act(run: string, org: string, member: string, raw: unknown): Prom
     let host = "";
     try { const u = new URL(now.url()); host = u.protocol === "about:" ? "ok" : u.hostname; } catch { host = ""; }
     if (host !== "ok" && !hostAllowed(host)) { await now.goto("about:blank").catch(() => {}); s.addresses++; }
+    else if (host !== "ok" && host && !navAllowed(host, s.allow)) { await now.goto("about:blank").catch(() => {}); s.left++; }
   }
   const acted = ["left_click", "double_click", "key", "form_input"].includes(c.member);
-  const blocked = s.sends > sends || (acted && s.quiet > quiet) ? "send" : s.addresses > addresses ? "address" : null;
-  if (blocked) text = `${blocked === "send" ? BLOCKED_SEND : BLOCKED_ADDRESS}${text ? ` ${text}` : ""}`;
-  return { ...(tabsOnly ? {} : { text }), ...(label ? { label } : {}), ...(image ? { image } : {}), tabs: await tabList(s), blocked, ms: Date.now() - s.startedAt };
+  const blocked = s.sends > sends || (acted && s.quiet > quiet) ? "send" : s.addresses > addresses || s.left > left ? "address" : null;
+  const why = blocked === "send" ? BLOCKED_SEND : s.left > left && s.addresses === addresses ? (s.site ? LEFT_SITE : BLOCKED_ADDRESS) : BLOCKED_ADDRESS;
+  if (blocked) text = `${why}${text ? ` ${text}` : ""}`;
+  return { ...(tabsOnly ? {} : { text }), ...(label ? { label } : {}), ...(image ? { image } : {}), tabs: await tabList(s), blocked, ...(signedOut ? { signedOut } : {}), site: s.site, ms: Date.now() - s.startedAt };
+}
+
+const HOST = /^[a-z0-9.-]{4,253}$/;
+/** browser_open's site, sign-in and allowed hosts, checked: a context only with a site, the site always allowed. */
+function openWith(a: { context?: unknown; site?: unknown; allow?: unknown }): OpenWith {
+  const site = typeof a.site === "string" && HOST.test(a.site) ? a.site : null;
+  const context = site && typeof a.context === "string" && /^[\w-]{1,80}$/.test(a.context) ? a.context : null;
+  const list = Array.isArray(a.allow) ? a.allow.filter((h): h is string => typeof h === "string" && HOST.test(h)).slice(0, SITE_CAPS.sites) : null;
+  return { context, site, allow: site ? [site] : list };
+}
+
+// ---- The owner's sign-in browser (slice 2): Browserbase keeps the session in a Context; the vault keeps its id.
+
+/**
+ * Starts a live browser the owner signs in with, on a Context made now (or the one kept for the site), saved back
+ * when it ends. Never recorded or logged; no code drives its pages. Returns the session, its Context and the live
+ * view address shown to the owner in a frame.
+ */
+export async function startLiveSignIn(key: string, o: { context: string | null; url: string }): Promise<{ session: string; context: string; live: string; made: boolean }> {
+  let context = o.context, made = false;
+  if (!context) {
+    const res = await bbFetch(key, "contexts", { method: "POST", body: "{}" });
+    if (!res.ok) throw new Error(`Browserbase ${res.status} on make a saved sign-in`);
+    const c = (await res.json()) as { id?: unknown };
+    if (typeof c.id !== "string" || !/^[\w-]{1,80}$/.test(c.id)) throw new Error("Browserbase didn't return a saved sign-in");
+    context = c.id; made = true;
+  }
+  const body = (keepAlive: boolean) => JSON.stringify({ timeout: SITE_CAPS.signInMinutes * 60, keepAlive, recordSession: false, logSession: false, browserSettings: { viewport: VIEWPORT, context: { id: context, persist: true } } });
+  let keepAlive = true;
+  let res = await bbFetch(key, "sessions", { method: "POST", body: body(true) });
+  // keepAlive isn't on every plan; without it the session lasts until its timeout or release, but ends if we disconnect
+  if (res.status === 400 || res.status === 402 || res.status === 403) { keepAlive = false; res = await bbFetch(key, "sessions", { method: "POST", body: body(false) }); }
+  if (!res.ok) { if (made) await forgetContext(key, context).catch(() => {}); throw new Error(`Browserbase ${res.status} on start a sign-in browser`); }
+  const sess = (await res.json()) as { id?: unknown; connectUrl?: unknown };
+  if (typeof sess.id !== "string" || !/^[\w-]{1,80}$/.test(sess.id)) throw new Error("Browserbase didn't return a browser");
+  // open the site's page once, then let go: the owner drives it from here (only when letting go leaves it running)
+  if (keepAlive && typeof sess.connectUrl === "string" && /^wss:\/\//.test(sess.connectUrl)) {
+    try {
+      const { chromium } = await import("playwright-core");
+      const b = await chromium.connectOverCDP(sess.connectUrl, { timeout: 20_000 });
+      const page = b.contexts()[0]?.pages()[0] ?? (await (b.contexts()[0] ?? (await b.newContext())).newPage());
+      await page.goto(o.url, { waitUntil: "domcontentloaded", timeout: 20_000 }).catch(() => {});
+      // a browser reached over CDP only disconnects on close; with keepAlive it stays for the owner
+      await b.close().catch(() => {});
+    } catch { /* the owner can type the address in the live view */ }
+  }
+  const dbg = await bbFetch(key, `sessions/${encodeURIComponent(sess.id)}/debug`);
+  if (!dbg.ok) { await endSession(key, sess.id); if (made) await forgetContext(key, context).catch(() => {}); throw new Error(`Browserbase ${dbg.status} on open the live view`); }
+  const d = (await dbg.json()) as { debuggerFullscreenUrl?: unknown };
+  const live = typeof d.debuggerFullscreenUrl === "string" ? d.debuggerFullscreenUrl : "";
+  if (!/^https:\/\/(?:[a-z0-9-]+\.)*browserbase\.com\//.test(live)) { await endSession(key, sess.id); if (made) await forgetContext(key, context).catch(() => {}); throw new Error("Browserbase didn't return a live view"); }
+  return { session: sess.id, context, live: `${live}${live.includes("?") ? "&" : "?"}navbar=false`, made };
+}
+
+/** Ends a browser at Browserbase; with persist on, its Context is saved as it ends. */
+export async function endSession(key: string, session: string): Promise<void> {
+  await bbFetch(key, `sessions/${encodeURIComponent(session)}`, { method: "POST", body: JSON.stringify({ status: "REQUEST_RELEASE" }) }).catch(() => null);
+}
+
+/** Deletes a saved sign-in at Browserbase, for good. A Context already gone counts as forgotten. */
+export async function forgetContext(key: string, context: string): Promise<void> {
+  const res = await bbFetch(key, `contexts/${encodeURIComponent(context)}`, { method: "DELETE" });
+  if (!res.ok && res.status !== 404) throw new Error(`Browserbase ${res.status} on forget the saved sign-in`);
 }
 
 /** A JSON-RPC handler for one call, with the key the vault opened. */
@@ -359,13 +464,13 @@ export function browserServer(key: string) {
       case "tools/call": {
         const name = typeof req.params?.name === "string" ? req.params.name : "";
         if (!offered.includes(name)) return toolError(id, `${name || "That"} isn't a tool this server serves.`);
-        const a = (req.params?.arguments && typeof req.params.arguments === "object" ? req.params.arguments : {}) as { run?: unknown; org?: unknown; member?: unknown; input?: unknown };
+        const a = (req.params?.arguments && typeof req.params.arguments === "object" ? req.params.arguments : {}) as { run?: unknown; org?: unknown; member?: unknown; input?: unknown; context?: unknown; site?: unknown; allow?: unknown };
         const run = typeof a.run === "string" && /^[\w-]{1,80}$/.test(a.run) ? a.run : "";
         const org = typeof a.org === "string" && /^[\w-]{1,80}$/.test(a.org) ? a.org : "";
         if (!run || !org) return toolError(id, "Input refused: run or business is missing.");
         try {
           let result: unknown;
-          if (name === "browser_open") result = await open(run, org, key);
+          if (name === "browser_open") result = await open(run, org, key, openWith(a));
           else if (name === "browser_close") result = await close(run, org, key);
           else result = await act(run, org, typeof a.member === "string" ? a.member : "", a.input);
           return reply(id, { structuredContent: { result }, content: [{ type: "text", text: "ok" }] });

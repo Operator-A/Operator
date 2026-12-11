@@ -48,7 +48,8 @@ import { looksLikeHubSpotKey } from "@/core/hubspot-rules";
 import { looksLikeWooKey } from "@/core/woo-rules";
 import { looksLikeMailchimpKey } from "@/core/mailchimp-rules";
 import { checkStripeDraftsKey, checkStripeReadKey, stripeServer } from "./stripe-server";
-import { browserServer, checkBrowserbaseKey } from "./browser-server";
+import { browserServer, checkBrowserbaseKey, endSession, forgetContext, startLiveSignIn } from "./browser-server";
+import { SITE_CAPS, readSiteRow, signInFor } from "@/core/browser-site-rules";
 import { quickbooksCompany, quickbooksServer } from "./quickbooks-server";
 import { QBO_BASE, QBO_SANDBOX_BASE, realmOk } from "@/core/quickbooks-rules";
 import { squareServer, squareWho } from "./square-server";
@@ -1253,7 +1254,9 @@ async function localCall(id: McpId, tool: string, args: Record<string, unknown>,
   const s: KeySecret | null = opened && "app" in opened && id === "shopify" ? { key: await shopifyKeyFor(opened) } : opened && "key" in opened ? opened : null;
   if (!s?.key) throw new Error(r?.secret ? `${name}'s key can't be unlocked with MCP_SECRET_KEY or MCP_SECRET_KEY_OLD. Paste it again on Connections.` : `${name} isn't connected. Paste its key on Connections.`);
   const n = ++localSeq;
-  const request = JSON.stringify({ jsonrpc: "2.0", id: n, method: "tools/call", params: { name: tool, arguments: args } });
+  // the browser: a site's saved sign-in is opened here, for an agent the owner picked, never passed in by a caller
+  const callArgs = id === "browser" ? await browserArgs(tool, args) : args;
+  const request = JSON.stringify({ jsonrpc: "2.0", id: n, method: "tools/call", params: { name: tool, arguments: callArgs } });
   const body = JSON.stringify(await l.server(s.key)(JSON.parse(request)));
   const rep = parseRpc("application/json", body, n);
   const out = "error" in rep ? { error: rep.error } : toolPayload(rep.result);
@@ -1264,6 +1267,99 @@ async function localCall(id: McpId, tool: string, args: Record<string, unknown>,
     throw new Error(`${name} ${tool}: ${msg}`);
   }
   return out.data;
+}
+
+// ---- Sites and sign-ins for the Browser (docs/browser.md, slice 2). Browserbase keeps a site's saved sign-in (a
+// Context); the vault keeps only its id, sealed on the site's row and opened here. The owner signs in in a live view.
+
+interface SiteSecretRow { host: string; agents: string[] | null; status: string; context_sealed: string | null; pending_session: string | null; signed_in_at: string | null }
+const SITE_COLS = "host, agents, status, context_sealed, pending_session, signed_in_at";
+
+async function siteRow(host: string): Promise<SiteSecretRow> {
+  const { data, error } = await db().from("browser_sites").select(SITE_COLS).eq("host", host).maybeSingle();
+  if (error) throw new Error(missing(error.message) ? "The browser_sites table isn't set up yet: apply 20270217090000_browser_sites.sql." : error.message);
+  if (!data) throw new Error("That site isn't on the list.");
+  return data as SiteSecretRow;
+}
+const contextOf = async (r: SiteSecretRow) => (r.context_sealed ? (await openSecret<{ context: string }>(r.context_sealed))?.context ?? null : null);
+
+async function browserKey(): Promise<string> {
+  const r = await row("browser");
+  if (r?.paused_at) throw new Error(`Browser is paused: ${r.last_error ?? "its key stopped working"}. Paste a new key on Connections.`);
+  const s = r ? await readSecret<KeySecret>("browser", r) : null;
+  if (!s?.key) throw new Error("Browser isn't connected. Paste your Browserbase key on Connections › Web › Sign-ins.");
+  return s.key;
+}
+
+/**
+ * browser_open's arguments as the server gets them: a caller's own `context` is dropped, and a site's saved sign-in
+ * is added only when the site's row is signed in and lists the run's agent (checked again here, by the same rule).
+ */
+async function browserArgs(tool: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const rest = { ...args };
+  delete rest.context;
+  if (tool !== "browser_open" || typeof rest.site !== "string") return { ...rest, site: null };
+  const r = await siteRow(rest.site);
+  const view = readSiteRow(r);
+  const agent = typeof rest.agent === "string" ? rest.agent : "";
+  if (!view || signInFor(rest.site, [view], agent) !== rest.site) throw new Error("That agent can't use this site's sign-in.");
+  const context = await contextOf(r);
+  if (!context) throw new Error(`The saved sign-in for ${rest.site} can't be opened. Sign in again on Connections › Web › Sites.`);
+  return { ...rest, context };
+}
+
+/** Opens a live browser for the owner to sign in to a listed site. Returns the live view address, shown once. */
+export async function startSiteSignIn(host: string): Promise<{ live: string; minutes: number }> {
+  const key = await browserKey();
+  const r = await siteRow(host);
+  if (r.pending_session) await endSession(key, r.pending_session);
+  const had = await contextOf(r);
+  const started = await startLiveSignIn(key, { context: had, url: `https://${host}/` });
+  const now = new Date().toISOString();
+  const patch: Record<string, unknown> = { pending_session: started.session, pending_at: now, updated_at: now };
+  if (started.made) patch.context_sealed = await sealSecret({ context: started.context });
+  const { error } = await db().from("browser_sites").update(patch).eq("host", host);
+  if (error) { await endSession(key, started.session); if (started.made) await forgetContext(key, started.context).catch(() => {}); throw new Error(error.message); }
+  return { live: started.live, minutes: SITE_CAPS.signInMinutes };
+}
+
+/** The owner tapped Save sign-in: the live browser ends, and Browserbase saves its session into the site's Context. */
+export async function saveSiteSignIn(host: string): Promise<void> {
+  const key = await browserKey();
+  const r = await siteRow(host);
+  if (!r.pending_session || !r.context_sealed) throw new Error("No sign-in browser is open for that site. Tap Sign in first.");
+  await endSession(key, r.pending_session);
+  const now = new Date().toISOString();
+  const { error } = await db().from("browser_sites").update({ status: "signed_in", signed_in_at: now, pending_session: null, pending_at: null, updated_at: now }).eq("host", host);
+  if (error) throw new Error(error.message);
+}
+
+/** The owner closed the sheet without saving: the live browser ends; a Context made for it is deleted. */
+export async function cancelSiteSignIn(host: string): Promise<void> {
+  const key = await browserKey();
+  const r = await siteRow(host);
+  if (r.pending_session) await endSession(key, r.pending_session);
+  const patch: Record<string, unknown> = { pending_session: null, pending_at: null, updated_at: new Date().toISOString() };
+  if (r.status === "none" && r.context_sealed) {
+    const c = await contextOf(r);
+    if (c) await forgetContext(key, c).catch(() => {});
+    patch.context_sealed = null;
+  }
+  const { error } = await db().from("browser_sites").update(patch).eq("host", host);
+  if (error) throw new Error(error.message);
+}
+
+/** Forget: the saved sign-in is deleted at Browserbase, and no agent opens the site signed in any more. */
+export async function forgetSiteSignIn(host: string): Promise<void> {
+  const r = await siteRow(host);
+  const c = await contextOf(r);
+  if (c || r.pending_session) {
+    const key = await browserKey();
+    if (r.pending_session) await endSession(key, r.pending_session);
+    if (c) await forgetContext(key, c);
+  }
+  const { error } = await db().from("browser_sites").update({ status: "none", agents: [], context_sealed: null, pending_session: null, pending_at: null, signed_in_at: null, updated_at: new Date().toISOString() }).eq("host", host);
+  if (error) throw new Error(error.message);
 }
 
 // ---- GitHub (engineering isolation slice 1, docs/engineering.md): our own read-only server on the
