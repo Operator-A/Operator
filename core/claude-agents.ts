@@ -18,6 +18,7 @@ import { saveLeftOff, saveLesson } from "@/core/memory";
 import { evidenceBlock, readEvidence, type Evidence } from "@/core/learning-rules";
 import { fireFits, fireNote, fireStart, finishable, FINISH, NO_RESULT, ROUTINE_CAPS, type RunsOn } from "@/core/routine-rules";
 import { readChainPayload, type ChainCtx } from "@/core/job-rules";
+import { SESSION_TAG, type Brief } from "@/core/run-brief-rules";
 import type { RunResult } from "@/core/runs";
 import type { Handoff } from "@/core/chain";
 
@@ -120,7 +121,7 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
  * Takes a Claude session's result onto its run (finish_run). Only a run of a linked agent that started a
  * session, once, within FINISH.withinHours. The result is the session's words: data, labelled as such.
  */
-export async function finishRun(runId: string, status: "ok" | "failed", result: string, numbers: Record<string, number> = {}, pr: RunPr | null = null, leftOff: string | null = null, lesson?: unknown, skill?: unknown): Promise<{ agentId: string; chain: ChainCtx | null; leftOffNote: string; lessonNote: string; lessonSaved: boolean; skillNote: string } | { problem: string }> {
+export async function finishRun(runId: string, status: "ok" | "failed", result: string, numbers: Record<string, number> = {}, pr: RunPr | null = null, leftOff: string | null = null, lesson?: unknown, skill?: unknown, brief?: Brief): Promise<{ agentId: string; chain: ChainCtx | null; leftOffNote: string; lessonNote: string; lessonSaved: boolean; skillNote: string } | { problem: string }> {
   const { data, error } = await db().from("agent_runs").select("id, agent_id, claude_session, metrics").eq("id", runId).maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return { problem: "There is no run with that id in this business." };
@@ -131,10 +132,14 @@ export async function finishRun(runId: string, status: "ok" | "failed", result: 
   if (why) return { problem: why };
   const at = new Date().toISOString();
   const next: ClaudeSession = { ...s!, finished_at: at, result, status, ...(pr ? { pr } : {}) };
-  const { data: done, error: e2 } = await db().from("agent_runs").update({
-    claude_session: next, status, summary: `[Claude, written by the session] ${result}`, ...(status === "failed" ? { error: result.slice(0, 500) } : {}),
+  const row = {
+    claude_session: next, status, summary: `${SESSION_TAG} ${result}`, ...(status === "failed" ? { error: result.slice(0, 500) } : {}),
     ...(metrics ? { metrics } : {}),
-  }).eq("id", runId).is("claude_session->>finished_at", null).select("id");
+  };
+  const save = (r: Record<string, unknown>) => db().from("agent_runs").update(r).eq("id", runId).is("claude_session->>finished_at", null).select("id");
+  // the session's brief (docs/run-briefs.md, slice 3), labelled as its words on the run page; before the migration, without it
+  let { data: done, error: e2 } = await save(brief ? { ...row, brief } : row);
+  if (e2 && brief) ({ data: done, error: e2 } = await save(row));
   if (e2) throw new Error(e2.message);
   if (!done?.length) return { problem: "That run already has its result." };
   // where it left off (agent desk slice 4): the session's words, saved on its own desk as data (it read its connectors), checked like a runner's note

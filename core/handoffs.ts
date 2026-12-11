@@ -350,7 +350,7 @@ export async function runHandoff(handoffId: string, origin = ""): Promise<{ fail
     const res = await withRun(h.to_agent, "handoff", async (runId) => {
       await db().from("handoffs").update({ to_run: runId }).eq("id", h.id);
       const r = await runExplore(spec, {
-        agentId: h.to_agent, runId, memoryBlock: block, deliver: true, chat: true,
+        agentId: h.to_agent, runId, memoryBlock: block, deliver: true, chat: true, brief: true,
         prompt: taskPrompt({ from, fromRole: fromSeat?.departmentId == null ? "the chief of staff" : `${fromSeat.title}, the seat above yours`, task: h.task, question: ask.question, today: when, team: handing ? team.map((t) => t.name) : [] }),
         ...(tool ? { tools: { ...TOOLS, [tool.id]: tool } } : {}),
         halt: () => stoppedRow(h.id),
@@ -358,7 +358,8 @@ export async function runHandoff(handoffId: string, origin = ""): Promise<{ fail
       result = r.finished && r.result ? r.result : r.summary;
       outside = r.outside ?? true;
       finished = r.finished;
-      return { status: r.status, summary: r.summary, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd, metrics: r.metrics };
+      // the brief (docs/run-briefs.md, slice 3): the run page shows it; the asker gets its plain text, as data
+      return { status: r.status, summary: r.summary, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd, metrics: r.metrics, ...(r.brief ? { brief: r.brief } : {}) };
     }, { parent });
     const ok = res.status === "ok";
     const patch = { to_run: res.runId, result: String(result ?? res.summary).slice(0, HANDOFF_CAPS.resultChars), outside, cost_usd: res.costUsd ?? 0 };
