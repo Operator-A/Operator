@@ -8,6 +8,7 @@ import { enqueue } from "@/core/jobs";
 import { orgOn } from "@/core/org-switch";
 import { orgTz } from "@/core/tz";
 import { goalsNow, listGoals } from "@/core/goals";
+import { saveProjectReadings } from "@/core/projects";
 import { refreshOwnNumbers } from "@/core/tools/custom";
 import { sampleBuiltinNumbers } from "@/core/builtin-numbers";
 import { todayIn } from "@/core/report-rules";
@@ -31,16 +32,18 @@ export async function saveGoalReadings(now = Date.now()): Promise<{ ok: boolean;
   // the goal picker lists what code last found in each tool's reply: find it again once a day (no model)
   // and in built-in connectors' tools agents hold (slice 3), when the last look is over 20 hours old
   await Promise.all([refreshOwnNumbers(now).catch(() => undefined), sampleBuiltinNumbers(false, now).catch(() => undefined)]);
-  const active = goals.filter((g) => g.state === "active");
-  if (!active.length) return { ok: true, text: "No active goals, so nothing to read." };
   const day = todayIn(await orgTz(), now);
+  // projects that start from a number (decided 2026-12-11) are read the same morning, in code
+  const projects = await saveProjectReadings(day, now).catch((e) => ` Project numbers weren’t read: ${String(e instanceof Error ? e.message : e).slice(0, 120)}`);
+  const active = goals.filter((g) => g.state === "active");
+  if (!active.length) return { ok: true, text: `No active goals, so nothing to read.${projects}` };
   const rows = readingRows(await goalsNow(active, new Date(now)), day);
   if (rows.length) {
     const { error } = await db().from("goal_readings").upsert(rows.map((r) => ({ ...r, read_at: new Date(now).toISOString() })), { onConflict: "org_id,goal_id,day" });
     if (error) return { ok: false, text: `Readings couldn’t be saved: ${error.message.slice(0, 120)}` };
   }
   const missed = active.length - rows.length;
-  return { ok: true, text: `Saved ${rows.length} goal reading${rows.length === 1 ? "" : "s"} for ${day}${missed ? `; ${missed} goal${missed === 1 ? "" : "s"} gave no number` : ""}.` };
+  return { ok: true, text: `Saved ${rows.length} goal reading${rows.length === 1 ? "" : "s"} for ${day}${missed ? `; ${missed} goal${missed === 1 ? "" : "s"} gave no number` : ""}.${projects}` };
 }
 
 /** The saved readings of these goals from `fromDay` on, oldest first, by goal, each with the goal's status that day. */

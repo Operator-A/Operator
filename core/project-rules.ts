@@ -173,7 +173,19 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
  * failed in a row. At risk: a task past its due date, the done share 20+ points behind the time share once a quarter of
  * the time is gone, 80% of the budget spent, or a task waiting in Check more than a day. On track otherwise.
  */
-export function healthOf(p: ProjectFacts, tasks: readonly TaskFacts[], today: string, now: number, planSince: string | null = null): Health {
+export function healthOf(p: ProjectFacts, tasks: readonly TaskFacts[], today: string, now: number, planSince: string | null = null, num: NumberLight | null = null): Health {
+  const h = taskHealth(p, tasks, today, now, planSince);
+  // a project that starts from a number (decided 2026-12-11): a missed number is Off track, one behind pace At risk, and
+  // a reached one says so while nothing else is wrong. The tasks' own reasons come first when they are worse.
+  if (!num || h.light === "paused" || h.light === "done" || h.light === "dropped" || h.light === "off") return h;
+  if (num.light === "off") return { ...h, light: "off", why: num.why };
+  if (h.light === "risk") return h;
+  return { ...h, light: num.light, why: num.why };
+}
+/** What a project's number does to its light (core/project-metric-rules.ts numberLight). */
+export interface NumberLight { light: "off" | "risk" | "on"; why: string }
+
+function taskHealth(p: ProjectFacts, tasks: readonly TaskFacts[], today: string, now: number, planSince: string | null): Health {
   const live = tasks.filter((t) => t.state !== "dropped");
   const done = live.filter((t) => t.state === "done").length, total = live.length, open = total - done;
   const start = p.created_at.slice(0, 10);
@@ -495,7 +507,9 @@ export const PROJECT_DRAFT_KEY = "project_draft";
 export const DRAFT_TOOL = "draft_project";
 /** How the chat's note under a reply starts when a draft was kept; the chat links it to the draft. */
 export const DRAFT_SAVED = "Project draft saved";
-export const DRAFT_HREF = "/projects?new=draft";
+export const DRAFT_HREF = "/projects/new?draft=1";
+/** New project's own page (decided 2026-12-11): Number, Plan, Start, in the setup look. */
+export const NEW_PROJECT_HREF = "/projects/new";
 /** How long a draft waits for the owner before it's gone. */
 export const DRAFT_DAYS = 14;
 export interface ProjectDraft { title: string; doneWhen: string; owner: string | null; dueOn: string | null; budgetUsd: number | null; tasks: TemplateTask[]; from: string; at: string }

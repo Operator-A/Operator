@@ -5,13 +5,14 @@
 import Link from "next/link";
 import type { ProjectLine, ProjectView, ProjectsView, TaskCard, Who } from "@/dashboard/projects";
 import { SplitBar, Sparkline } from "@/dashboard/components/charts";
+import { Mark } from "@/dashboard/components/mark";
 import { ActionButton } from "@/dashboard/components/client";
 import { SkelLine } from "@/dashboard/components/skeletons";
-import { AddTask, BoardCols, BudgetMenu, ModeSwitch, NewProjectPanel, SendBack } from "@/dashboard/components/projectsClient";
+import { AddTask, BoardCols, BudgetMenu, ModeSwitch, SendBack } from "@/dashboard/components/projectsClient";
 import { PlanCard } from "@/dashboard/components/planCard";
 import { doneProjectTask, goProjectPlan, reopenProjectTask, skipProjectPlan, startProjectTask, takeProjectTask } from "@/dashboard/projectActions";
 import { giveNeededTool } from "@/dashboard/actions";
-import { PROJECTS_MISSING } from "@/core/project-rules";
+import { DRAFT_HREF, NEW_PROJECT_HREF, PROJECTS_MISSING } from "@/core/project-rules";
 import type { PlanView } from "@/dashboard/projects";
 
 export const PROJECTS_HREF = "/projects";
@@ -28,7 +29,7 @@ const doneShare = (l: Pick<ProjectLine, "done" | "total">) => (l.total ? l.done 
 
 // ---- The Projects page
 
-export function ProjectsPage({ v, show, newOpen, owner, useDraft }: { v: ProjectsView | null; show: "active" | "done"; newOpen: boolean; owner: boolean; useDraft?: boolean }) {
+export function ProjectsPage({ v, show, owner }: { v: ProjectsView | null; show: "active" | "done"; owner: boolean }) {
   if (!v) return <div className="dp pj"><div className="pj-head"><h1>Projects</h1></div><div className="pj-empty">{PROJECTS_MISSING}</div></div>;
   const lines = v.lines.filter((l) => (show === "done" ? l.state === "done" || l.state === "dropped" : l.state === "active" || l.state === "paused"));
   const nDone = v.lines.length - v.active;
@@ -43,10 +44,10 @@ export function ProjectsPage({ v, show, newOpen, owner, useDraft }: { v: Project
           <Link href={PROJECTS_HREF} className={show === "active" ? "on" : undefined} aria-current={show === "active" ? "true" : undefined}>Active <span>{v.active}</span></Link>
           <Link href={`${PROJECTS_HREF}?show=done`} className={show === "done" ? "on" : undefined} aria-current={show === "done" ? "true" : undefined}>Done <span>{nDone}</span></Link>
         </nav>
-        {owner && <Link href={`${PROJECTS_HREF}?new=1`} className="pj-new">{PLUS}<span className="wide-only">New project</span><span className="phone-only">New</span></Link>}
+        {owner && <Link href={NEW_PROJECT_HREF} className="pj-new">{PLUS}<span className="wide-only">New project</span><span className="phone-only">New</span></Link>}
       </div>
-      {owner && v.draft && !newOpen && (
-        <div className="pj-strip pj-draft">{PLUS}<span>A project draft from {v.draft.from} waits: <b>{v.draft.title}</b>{v.draft.tasks.length ? ` · ${v.draft.tasks.length} task${v.draft.tasks.length === 1 ? "" : "s"}` : ""}. Nothing starts until you create it.</span><span className="pj-sp" /><Link href={`${PROJECTS_HREF}?new=draft`} className="pj-btn dark">Open the draft</Link></div>
+      {owner && v.draft && (
+        <div className="pj-strip pj-draft">{PLUS}<span>A project draft from {v.draft.from} waits: <b>{v.draft.title}</b>{v.draft.tasks ? ` · ${v.draft.tasks} task${v.draft.tasks === 1 ? "" : "s"}` : ""}. Nothing starts until you create it.</span><span className="pj-sp" /><Link href={DRAFT_HREF} className="pj-btn dark">Open the draft</Link></div>
       )}
       <section className="pj-table" aria-label="Projects">
         <div className="pj-tr pj-th"><span /><span>Project</span><span>Owner</span><span>Mode</span><span>Tasks</span><span>Due</span><span>Spent</span></div>
@@ -67,7 +68,6 @@ export function ProjectsPage({ v, show, newOpen, owner, useDraft }: { v: Project
         {lines.map((l) => <ProjectTile key={l.id} l={l} />)}
         {!lines.length && <div className="pj-empty">{show === "done" ? "No finished projects yet." : "No projects yet."}</div>}
       </section>
-      {owner && newOpen && <NewProjectPanel key={useDraft ? "draft" : "blank"} owners={v.owners} goals={v.goals} budget={v.budgetStart} closeHref={PROJECTS_HREF} templates={v.templates} draft={useDraft ? v.draft : null} names={v.names} />}
     </div>
   );
 }
@@ -88,6 +88,19 @@ function ProjectTile({ l, today }: { l: ProjectLine; today?: boolean }) {
 
 // ---- A project's page
 
+/** The number a project moves (decided 2026-12-11): now, where it started, the target, its status, the pace and its line. */
+function NumberStrip({ n }: { n: NonNullable<ProjectView["number"]> }) {
+  return (
+    <div className="pj-numrow" aria-label={`${n.label}: ${n.line}`}>
+      {n.mark ? <Mark m={n.mark} size="m" /> : <span aria-hidden="true" className="pj-nmk">#</span>}
+      <span className="pj-nt"><span className="k">{n.label} · from {n.from}</span><span className="pj-nv"><b>{n.now}</b><span>{n.target ? `target ${n.target}` : n.aim.toLowerCase()} · started at {n.start}</span></span></span>
+      <span className={`pj-nst t-${n.tone}`}>{n.status}{n.pct != null ? ` · ${n.pct}%` : ""}</span>
+      <span className="pj-np">{n.pace}</span>
+      {n.series.length > 1 && <Sparkline vals={n.series} height={38} className="pj-nline" label={`${n.label} each morning, now ${n.now}`} />}
+    </div>
+  );
+}
+
 export function ProjectPage({ v, tab, approver, owner, controls }: { v: ProjectView; tab: "board" | "log"; approver: boolean; owner: boolean; controls: boolean }) {
   const l = v.line;
   const id = l.id;
@@ -107,6 +120,7 @@ export function ProjectPage({ v, tab, approver, owner, controls }: { v: ProjectV
           <ModeSwitch projectId={id} mode={l.mode} owner={l.owner.name} canChange={owner && v.live} controls={controls} facts={v.goFacts} />
         </div>
         <span className={`pj-why big l-${l.light}`}>{v.health.why}</span>
+        {v.number && <NumberStrip n={v.number} />}
         <div className="pj-facts">
           <span className="pj-fact own"><Av w={l.owner} size="l" /><span><span className="k">Owner</span><b>{l.owner.name} · {v.ownerSeat}</b></span></span>
           <span className="pj-fact dw"><span className="k">Done when</span><span className="v">{v.doneWhen}</span></span>
