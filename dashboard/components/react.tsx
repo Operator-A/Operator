@@ -70,7 +70,7 @@ export function RulePicker({ name, rules, draft, set, disabled, placeholder }: {
  * Reject on an approval card. Words are optional; when given they save as a rule in the owner's words,
  * straight away, for whoever he picks (the same picker as Not this on a run).
  */
-export function RejectButton({ reject, agentName, rules, label = "Reject", className = "btn ghost" }: { reject: (reason: string, scope: Scope, keep: ReactKeep, replaces: string | null, kind: RejectKind) => Promise<ActionResult>; agentName: string; rules: ReactRulesView; label?: string; className?: string }) {
+export function RejectButton({ reject, agentName, rules, label = "Reject", className = "btn ghost" }: { reject: (reason: string, scope: Scope, keep: ReactKeep, replaces: string | null, kind: RejectKind) => Promise<ActionResult>; agentName: string; rules: ReactRulesView; label?: React.ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<RuleDraft>(blank);
   const [kind, setKind] = useState<RejectKind | null>(null);

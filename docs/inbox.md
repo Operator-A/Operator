@@ -16,6 +16,13 @@ Company page is called **Today** and shows the first three Inbox cards on top; t
 The red number (the menu's Inbox, the bell's pip, Today's pill, the chief of staff's page) is everything to Approve
 or Answer, counted from the floor's counts (`redOfFloor`), so no page reads more for it.
 
+## Edit on the card
+
+An approval card whose kind has words a person may change (`EDITABLE` in `core/edit-rules.ts`) shows **Edit** beside
+Reject and Approve, in the Inbox and on a department's cards (approval cards slice 1, decided 2026-12-11). Edit swaps the
+draft for boxes holding only those words, with a line saying what stays as it was, and optional Teach words; "Approve
+with my edits" approves it as edited. See `docs/trust.md` (Edit on the card).
+
 ## Approve all like this
 
 Pending approval cards from **one agent** with **one kind of action** fold into one row, at most `MAX_FOLD` (20).

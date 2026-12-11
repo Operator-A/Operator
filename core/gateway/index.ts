@@ -37,6 +37,7 @@ import { BROWSER_SUBMIT, refuseFormCount, refuseFormSite, answerOf, type FormArg
 import { SHOT_BUCKET } from "@/core/browser-rules";
 import { listSites } from "@/core/browser-sites";
 import { orgId } from "@/core/tenancy";
+import { applyEdits, editDiff, type FieldChange } from "@/core/edit-rules";
 import { ANNOTATE, CALENDAR_HOLD, CAMPAIGN_DRAFT, CAP_KEYS, DRAFT_EMAIL, SEND_EMAIL, checkEmail, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, INVOICE_DRAFT, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, QBO_CATEGORIZE, SQUARE_INVOICE, TOOLS, refuseAgent, refuseCampaignTo, type ActionDef, MAX_RECEIPT_BYTES, RECEIPT_TYPES, effectiveCap, planIsEmpty, planWrite, receiptPathOk, refuseDraftTo, refuseProposal, type AnnotateArgs, type CapKey, type DraftArgs, type ToolName } from "./policy";
 
 export { ANNOTATE, CALENDAR_HOLD, CAMPAIGN_DRAFT, DRAFT_EMAIL, SEND_EMAIL, INVOICE_DRAFT, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, QBO_CATEGORIZE, SQUARE_INVOICE } from "./policy";
@@ -309,6 +310,45 @@ export async function decideWithTrust(approvalId: string, decision: "approve" | 
   const { data: act } = await db().from("agent_actions").select("tool").eq("id", ap.action_id).maybeSingle();
   const trust = act?.tool ? await afterDecision(ap.agent_id as string, act.tool as string, decision === "reject" ? (rk ?? "other") : null, by) : "";
   return { actionId: ap.action_id as string, trust };
+}
+
+/**
+ * An approver changes a draft's words and approves it in one tap (approval cards slice 1, decided 2026-12-11). Only the
+ * kind's editable text fields (core/edit-rules.ts EDITABLE) can change: never who it goes to, the list, the target or
+ * an amount. The edited words are checked again exactly as a fresh proposal (refuseProposal, with the agent's grants
+ * read again), then the card is claimed while still pending (status `edited`, before and after on `edit_diff`) and the
+ * action approved with the new words. Every fresh check right before the write runs as for any approved draft. An
+ * edited approval is not clean for OPERATOR's suggestion (core/trust-rules.ts). Returns null when the card was already
+ * decided, or the refusal in words.
+ */
+export async function editAndApprove(approvalId: string, edits: Record<string, unknown>, by: string): Promise<{ actionId: string; agentId: string; title: string; trust: string; changes: FieldChange[] } | { refused: string } | null> {
+  const { data: ap, error } = await db().from("approvals").select("id, action_id, agent_id, title, preview, agent_actions(tool, target, args_json, status)").eq("id", approvalId).eq("status", "pending").maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!ap) return null;
+  const act = (Array.isArray(ap.agent_actions) ? ap.agent_actions[0] : ap.agent_actions) as { tool: string; target: string; args_json: Record<string, unknown> | null; status: string } | null;
+  if (!act || act.status !== "proposed") return null;
+  const ed = applyEdits(act.tool, act.args_json ?? {}, (ap.preview as Record<string, unknown> | null) ?? {}, edits);
+  if (!ed.ok) return { refused: ed.reason };
+  const memoMax = await numPolicy("mercury_memo_max_chars", 200);
+  const grants = isGranted(act.tool) ? await grantsOf(ap.agent_id as string) : null;
+  const no = refuseProposal(ap.agent_id as string, act.tool, act.target, ed.args, memoMax, grants);
+  if (no) return { refused: `Not saved: ${no}` };
+  const now = new Date().toISOString();
+  // the card first, while still pending: a second tap or a Telegram tap finds it decided
+  const { data: claimed, error: e1 } = await db().from("approvals").update({ status: "edited", decided_at: now, decided_by: by, reject_reason: null, preview: ed.preview, edit_diff: editDiff(ed.changes, by, now) })
+    .eq("id", approvalId).eq("status", "pending").select("id").maybeSingle();
+  if (e1) throw new Error(e1.message);
+  if (!claimed) return null;
+  const { data: moved, error: e2 } = await db().from("agent_actions").update({ status: "approved", decided_at: now, args_json: ed.args }).eq("id", ap.action_id).eq("status", "proposed").select("id").maybeSingle();
+  if (e2 || !moved) {
+    // the action moved under us (expired in the same instant): put the card back as it was, nothing approved
+    await db().from("approvals").update({ status: "pending", decided_at: null, decided_by: null, preview: ap.preview, edit_diff: null }).eq("id", approvalId).eq("status", "edited");
+    if (e2) throw new Error(e2.message);
+    return null;
+  }
+  await db().from("expense_docs").update({ proposal_status: "approved" }).eq("proposal_action_id", ap.action_id);
+  const trust = await afterDecision(ap.agent_id as string, act.tool, null, by);
+  return { actionId: ap.action_id as string, agentId: ap.agent_id as string, title: ap.title as string, trust, changes: ed.changes };
 }
 
 /**

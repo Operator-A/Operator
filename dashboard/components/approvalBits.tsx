@@ -9,6 +9,8 @@ import type { CrewMember } from "@/dashboard/crew";
 import { m2, md, when } from "@/dashboard/format";
 import { ActionButton } from "@/dashboard/components/client";
 import { RejectButton } from "@/dashboard/components/react";
+import { CardEdit, CrossIcon } from "@/dashboard/components/cardEdit";
+import { cardFields } from "@/core/edit-rules";
 import { Avatar } from "@/dashboard/components/ui";
 import { Mark } from "@/dashboard/components/mark";
 import { markOfAction } from "@/core/connection-marks";
@@ -308,11 +310,12 @@ const NO_RULES: ReactRules = { deptName: null, agent: [], department: [], crew: 
 export function ApprovalCard({ i, view, byId, tz, rules, look = "page", chatHref }: { i: ApprovalItem; view: ApprovalsView | null; byId: Record<string, CrewMember>; tz: string; rules: Record<string, ReactRules>; look?: "page" | "chat" | "tab"; chatHref?: string }) {
   const a = byId[i.agent_id];
   const name = a?.name ?? view?.names[i.agent_id] ?? i.agent_id;
+  const r = rules[i.agent_id] ?? NO_RULES;
+  // the draft and its buttons, with Edit beside them where the kind allows it (approval cards slice 1)
   const buttons = (
-    <div className="dp-btns">
-      <ActionButton className="dp-btn go" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>Approve</ActionButton>
-      <RejectButton reject={reject.bind(null, i.id)} agentName={name} rules={rules[i.agent_id] ?? NO_RULES} label="Not this" className="dp-btn" />
-    </div>
+    <CardEdit id={i.id} agentName={name} deptName={r.deptName} edit={cardFields(i.tool, i.preview as Record<string, unknown>)} draft={<div className="dp-draft"><Change i={i} /></div>}
+      lead={<ActionButton className="dp-btn go ce-approve" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>Approve</ActionButton>}
+      tail={<RejectButton reject={reject.bind(null, i.id)} agentName={name} rules={r} label={<><CrossIcon />Not this</>} className="dp-btn ce-chip" />} />
   );
   const notes = (
     <>
@@ -324,7 +327,6 @@ export function ApprovalCard({ i, view, byId, tz, rules, look = "page", chatHref
     <div className="dp-glass dp-card" data-dim-card>
       <span className="dp-card-k amber">● Waiting for your OK</span>
       <h4>{i.title}</h4>
-      <div className="dp-draft"><Change i={i} /></div>
       {buttons}
       {i.reasoning && <span className="dp-note">{i.reasoning}</span>}
       {notes}
@@ -334,7 +336,6 @@ export function ApprovalCard({ i, view, byId, tz, rules, look = "page", chatHref
     <div className="dp-ap" data-dim-card>
       <div className="dp-ap-h"><b>{name}</b>{a?.role ? `${a.role} · ` : ""}{when(i.created_at, tz)}<KindPill tool={i.tool} /></div>
       <h4>{i.title}</h4>
-      <div className="dp-draft"><Change i={i} /></div>
       {buttons}
       <span className="dp-note">{i.reasoning}{chatHref && <>{i.reasoning ? " " : ""}<Link href={chatHref} style={{ fontWeight: 600, color: "var(--ink2)", textDecoration: "underline" }}>See it in the chat</Link></>}</span>
       {notes}

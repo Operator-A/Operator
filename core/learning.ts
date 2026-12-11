@@ -11,6 +11,7 @@ import { readingsFor } from "@/core/goal-readings";
 import { measureOf } from "@/core/goal-rules";
 import { goalNumberView, readScore, runNumberView, type RunRow } from "@/core/scoreboard-rules";
 import { MAX_LOOK_DAYS, evidenceSince, failedWorkRuns, gatherEvidence, previousWorkRun, type Evidence, type EvidenceIn, type RunSeen } from "@/core/learning-rules";
+import { editSummary, readDiff } from "@/core/edit-rules";
 
 /** Runs read at most, as the agent page reads for its number (dashboard/agentPage.ts). */
 const RUN_CAP = 1000;
@@ -44,7 +45,7 @@ export async function evidenceFor(agentId: string, now = Date.now()): Promise<Ev
   const month = new Date(now - 31 * 864e5).toISOString();
   const [tz, drafts, rated, runs, agent] = await Promise.all([
     orgTz(),
-    db().from("approvals").select("id, title, status, reject_reason, decided_at").eq("agent_id", agentId).in("status", ["approved", "edited", "rejected", "expired"]).gte("decided_at", floor).lte("decided_at", new Date(now).toISOString()).order("decided_at", { ascending: false }).limit(40),
+    db().from("approvals").select("id, title, status, reject_reason, decided_at, edit_diff").eq("agent_id", agentId).in("status", ["approved", "edited", "rejected", "expired"]).gte("decided_at", floor).lte("decided_at", new Date(now).toISOString()).order("decided_at", { ascending: false }).limit(40),
     // a run's own rating only: a Reject with words is a reaction on the card (no run), already counted as the turned-down draft
     db().from("reactions").select("run_id, verdict, text, updated_at").eq("agent_id", agentId).is("item_id", null).not("run_id", "is", null).gte("updated_at", floor).lte("updated_at", new Date(now).toISOString()).order("updated_at", { ascending: false }).limit(40),
     // mem: whether the run loaded memory, which only the agent doing its job does (never a chain's Ask a model step)
@@ -60,7 +61,7 @@ export async function evidenceFor(agentId: string, now = Date.now()): Promise<Ev
   const after = (at: string | null) => !!at && Date.parse(at) >= from;
   return gatherEvidence({
     now, tz,
-    drafts: (drafts.data ?? []).filter((d) => after(d.decided_at as string | null)).map((d) => ({ id: String(d.id), title: (d.title as string | null) ?? null, status: String(d.status), reason: (d.reject_reason as string | null) ?? null, at: (d.decided_at as string | null) ?? null })),
+    drafts: (drafts.data ?? []).filter((d) => after(d.decided_at as string | null)).map((d) => ({ id: String(d.id), title: (d.title as string | null) ?? null, status: String(d.status), reason: (d.reject_reason as string | null) ?? null, at: (d.decided_at as string | null) ?? null, edit: d.status === "edited" ? editSummary(readDiff(d.edit_diff)) || null : null })),
     ratings: (rated.data ?? []).filter((r) => after(r.updated_at as string)).map((r) => ({ runId: (r.run_id as string | null) ?? null, verdict: String(r.verdict), text: (r.text as string | null) ?? null, at: String(r.updated_at) })),
     // its number's latest reading shows even when it is older than the previous run: it is where the number stands now
     number,
