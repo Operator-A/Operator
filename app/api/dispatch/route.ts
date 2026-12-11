@@ -19,6 +19,7 @@ import { orgOn } from "@/core/org-switch";
 import { cronAuthorized } from "@/core/runs";
 import { withOrg } from "@/core/tenancy";
 import { sendOpsAlerts } from "@/core/ops";
+import { sendChannelCards } from "@/core/channels";
 import { applyTrusted } from "@/core/gateway";
 import { controlsOn } from "@/dashboard/session";
 import { afterSchedule, billingDue, edition } from "@/core/extensions";
@@ -125,5 +126,7 @@ async function schedule(origin: string, now: number) {
   // card 284: setup check findings skipped 3 weeks ago come back once as a head's proposal (code, no model), only while the org is on
   const rechecks = on ? await returnSkipped(now).catch((e) => { console.error("[dispatch] setup re-checks", e instanceof Error ? e.message : e); return []; }) : [];
   const alerted = await sendOpsAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
-  return { on, started, caughtUp, reports, goalReading, shopify, billing, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, asksEnded, questionsExpired, lessonsExpired, plansExpired, checkins, draftsGone, stale, missed, trusted, brain, rechecks, alerted, problems: flow.problems };
+  // channels (docs/channels.md): each linked approver's new cards, one message a round, outside their quiet hours
+  const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
+  return { on, started, caughtUp, reports, goalReading, shopify, billing, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, asksEnded, questionsExpired, lessonsExpired, plansExpired, checkins, draftsGone, stale, missed, trusted, brain, rechecks, alerted, channelled, problems: flow.problems };
 }

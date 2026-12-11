@@ -60,6 +60,7 @@
     "check:audit": "npx --yes tsx scripts/check-audit.ts",
     "check:traces": "npx --yes tsx scripts/check-traces.ts",
     "check:ops": "npx --yes tsx scripts/check-ops.ts",
+    "check:channels": "npx --yes tsx scripts/check-channels.ts",
     "check:open-core": "npx --yes tsx scripts/check-open-core.ts",
     "check:business": "npx --yes tsx scripts/check-business.ts",
     "check:settings": "npx --yes tsx scripts/check-settings.ts",
@@ -148,6 +149,7 @@
     "lucide-react": "^0.460.0",
     "next": "16.3.6",
     "playwright-core": "^1.66.0",
+    "qrcode": "^1.5.4",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "read-excel-file": "9.3.20",
@@ -157,6 +159,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "0.5.15",
     "@types/node": "^20",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",

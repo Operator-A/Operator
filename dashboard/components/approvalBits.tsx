@@ -13,6 +13,7 @@ import { Avatar } from "@/dashboard/components/ui";
 import { Mark } from "@/dashboard/components/mark";
 import { markOfAction } from "@/core/connection-marks";
 import { STOP_LINE } from "@/core/gmail-rules";
+import { KIND_LABEL } from "@/core/kind-labels";
 import { CALENDAR_HOLD, CAMPAIGN_DRAFT, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, DRAFT_EMAIL, SEND_EMAIL, INVOICE_DRAFT, QBO_CATEGORIZE, SQUARE_INVOICE, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS } from "@/core/gateway";
 
 export const ACTION_LOOK: Record<string, [string, string]> = {
@@ -136,7 +137,7 @@ function Tags({ i }: { i: ApprovalItem }) {
   );
 }
 
-export const KIND_LABEL: Record<string, string> = { [DRAFT_EMAIL]: "Gmail draft", [SEND_EMAIL]: "Gmail email", [CAMPAIGN_DRAFT]: "Klaviyo campaign draft", [CALENDAR_HOLD]: "Calendar hold", [SHOPIFY_TAGS]: "Shopify tags", [SHOPIFY_STOCK]: "Shopify stock", [SHOPIFY_COPY]: "Shopify product copy", [SHOPIFY_SHIP]: "Shopify shipped", [SHOPIFY_DISCOUNT]: "Shopify discount code", [SHOPIFY_REFUND]: "Shopify refund", [INVOICE_DRAFT]: "Stripe invoice draft", [SQUARE_INVOICE]: "Square invoice draft", [MAILCHIMP_DRAFT]: "Mailchimp campaign draft", [WOO_NOTE]: "WooCommerce order note", [HUBSPOT_MOVE]: "HubSpot deal move", [META_PAUSE]: "Meta ad pause", [QBO_CATEGORIZE]: "QuickBooks category" };
+export { KIND_LABEL };
 
 /** Where an approved card lands, by its action type's server (connection icons slice 2): its mark, small, before the kind. */
 const KindMark = ({ tool }: { tool: string }) => { const m = markOfAction(tool); return m ? <Mark m={m} size="s" /> : null; };
