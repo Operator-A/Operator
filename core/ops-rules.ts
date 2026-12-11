@@ -95,6 +95,16 @@ export interface OpsFacts {
   schedules?: { key: string; name: string; due: number; fired: number; lastDue: number | null }[];
   /** Active goals and the day of their newest reading. */
   goals?: { id: string; title: string; deptId: string; lastDay: string | null; createdAt: string }[];
+  /** Approval cards that expired unanswered in the last 7 days, and the hours a card waits before it does. */
+  expiredApprovals?: { count: number; hours: number };
+  /** Lessons and skill suggestions that expire within EXPIRE_SOON_DAYS. */
+  expiring?: { lessons: number; skills: number };
+  /** Kept Handbook pages past Still true? (90 days unlooked at), and the most days of them. */
+  handbookStale?: { count: number; days: number };
+  /** Connections signed in for over UNUSED_DAYS that no run or card used in that time. */
+  unused?: { id: string; name: string }[];
+  /** How many connections the unused check could judge (0: the Connections line says nothing). */
+  connChecked?: number;
 }
 
 /** Thresholds, in one place (decided 2026-12-11). */
@@ -123,6 +133,12 @@ export const OPS_RULES = {
   BUDGET_SHARE: 0.8, BUDGET_DAYS_LEFT: 7,
   /** An agent stopped by its daily budget on this many of the last 7 days. */
   BUDGET_STOP_DAYS: 3,
+  /** Approvals that expired unanswered in a week before it's worth a look ("your Inbox is the bottleneck"). */
+  EXPIRED_MIN: 3,
+  /** Lessons and skill suggestions this close to expiring. */
+  EXPIRE_SOON_DAYS: 2,
+  /** A connection no run or card used in this many days. */
+  UNUSED_DAYS: 30,
   /** On duty, nothing starts it, no run in this many days (and on the crew at least as long). */
   IDLE_DAYS: 14,
   /** A scheduled chain due in the last this many hours that never started. */
@@ -279,6 +295,7 @@ export function opsFindings(f: OpsFacts): Finding[] {
   }
 
   out.push(...driftFindings(f, byId, day));
+  out.push(...upkeepFindings(f));
 
   if (f.refused.count) out.push({ key: "refused", level: "look", title: `${plural(f.refused.count, "action")} refused by the gateway in the last day`, why: f.refused.latest ? `Latest: ${quoted(f.refused.latest)}` : "Over a cap, or to someone agents may not contact or pay.", fix: { kind: "link", label: "See what was refused", href: "/inbox#history" } });
   for (const u of f.unread) out.push({ key: `unread:${keyPart(u)}`, level: "look", title: `Couldn’t check ${u}`, why: "Its migration may not be applied yet.", fix: { kind: "link", label: "See the runs", href: "/activity" } });
@@ -312,6 +329,10 @@ export function opsFine(f: OpsFacts, found: readonly Finding[]): Fine[] {
   if (f.budgets && !has("dept_budget")) out.push({ k: "Budgets", v: f.budgets.length ? "no department near its budget" : "no department budgets set" });
   if (!has("budget_stops") && read("runs")) out.push({ k: "Daily budgets", v: "no agent stopped often this week" });
   if (f.schedules && f.orgOn && !has("silent")) out.push({ k: "Schedules", v: `${plural(f.schedules.length, "scheduled chain")}, each started on time` });
+  if (f.expiredApprovals && !has("approvals_expired")) out.push({ k: "Approvals", v: f.expiredApprovals.count ? `${plural(f.expiredApprovals.count, "card")} expired this week` : "none expired this week" });
+  if (f.expiring && !has("lessons_expiring") && !has("skills_expiring")) out.push({ k: "Suggestions", v: "no lesson or skill about to expire" });
+  if (f.handbookStale && !has("handbook_stale")) out.push({ k: "Handbook", v: "every kept page looked at in 90 days" });
+  if (f.unused && f.connChecked && !has("unused")) out.push({ k: "Connections", v: `each used in the last ${OPS_RULES.UNUSED_DAYS} days` });
   if (f.goals && f.orgOn && !has("goal")) out.push({ k: "Goals", v: f.goals.length ? `${plural(f.goals.length, "goal")}, each read in the last ${OPS_RULES.GOAL_DAYS} days` : "none active" });
   return out;
 }
@@ -463,6 +484,58 @@ function driftFindings(f: OpsFacts, byId: Map<string, OpsAgent>, day: (iso: stri
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /** The Spend card's numbers from ledger rows (cents, worked out in code): the last 30 days, this month and last, by agent. */
+/** Upkeep (Worth a look): things that quietly go stale unless a person looks. */
+function upkeepFindings(f: OpsFacts): Omit<Finding, "hideKey">[] {
+  const out: Omit<Finding, "hideKey">[] = [];
+  const ex = f.expiredApprovals;
+  if (ex && ex.count >= OPS_RULES.EXPIRED_MIN) out.push({
+    key: "approvals_expired", level: "look", title: `${plural(ex.count, "approval")} expired unanswered this week`,
+    why: `Nobody decided ${ex.count === 1 ? "it" : "them"} within ${ex.hours} hours, so that work was dropped. Your Inbox is the bottleneck: approving from your phone helps.`,
+    fix: { kind: "link", label: "Open the Inbox", href: "/inbox" }, sig: `${ex.count}`,
+  });
+  const soon = f.expiring;
+  if (soon?.lessons) out.push({
+    key: "lessons_expiring", level: "look", title: `${plural(soon.lessons, "lesson")} expire${soon.lessons === 1 ? "s" : ""} in ${OPS_RULES.EXPIRE_SOON_DAYS} days`,
+    why: `What your agents suggested they learned goes away unless someone keeps it.`,
+    fix: { kind: "link", label: "See the lessons", href: "/inbox?show=learned" }, sig: `${soon.lessons}`,
+  });
+  if (soon?.skills) out.push({
+    key: "skills_expiring", level: "look", title: `${plural(soon.skills, "skill suggestion")} expire${soon.skills === 1 ? "s" : ""} in ${OPS_RULES.EXPIRE_SOON_DAYS} days`,
+    why: `Steps your agents suggested go away unless you keep them.`,
+    fix: { kind: "link", label: "See the skills", href: "/skills" }, sig: `${soon.skills}`,
+  });
+  const hb = f.handbookStale;
+  if (hb?.count) out.push({
+    key: "handbook_stale", level: "look", title: `${plural(hb.count, "Handbook page")} to recheck`,
+    why: `${hb.count === 1 ? "It hasn’t" : "They haven’t"} been looked at in 90 days or more (the oldest ${hb.days}). Agents still read ${hb.count === 1 ? "it" : "them"} as true.`,
+    fix: { kind: "link", label: "Open the Handbook", href: "/handbook#waiting" }, sig: `${hb.count}`,
+  });
+  const un = f.unused ?? [];
+  if (un.length) {
+    const names = un.map((c) => c.name);
+    out.push({
+      key: "unused", level: "look", title: un.length === 1 ? `${un[0].name} isn’t used` : `${un.length} connections aren’t used`,
+      why: `No agent used ${un.length === 1 ? "it" : "them"} in ${OPS_RULES.UNUSED_DAYS} days: ${names.slice(0, 6).join(", ")}${names.length > 6 ? ` and ${names.length - 6} more` : ""}. Give ${un.length === 1 ? "it" : "them"} to an agent, or disconnect what you don’t need.`,
+      fix: { kind: "link", label: "Open Connections", href: "/connections" }, sig: un.map((c) => c.id).sort().join(","),
+    });
+  }
+  return out;
+}
+
+/** Read every day by code outside any run (daily numbers, the brief, goal readings), or by agents in Claude through their routine. */
+export const USED_ELSEWHERE: ReadonlySet<string> = new Set(["shopify", "mercury", "github"]);
+
+/**
+ * The connections the unused check asks about: signed in over UNUSED_DAYS ago, not paused, not read by code every day, no
+ * card used one of its write tools, no goal or saved event chain names it, and with tools a run's steps would show
+ * (`toolsOf` null: it can't tell, so it says nothing). The query for each is then one look at run_steps.
+ */
+export function unusedCandidates(conns: readonly { id: string; paused_at: string | null; connected_at: string | null }[], now: number,
+  x: { toolsOf: (id: string) => readonly string[] | null; actedOn: ReadonlySet<string>; named: string }): string[] {
+  return conns.filter((c) => !c.paused_at && !!c.connected_at && Date.parse(c.connected_at) < now - OPS_RULES.UNUSED_DAYS * 864e5
+    && !USED_ELSEWHERE.has(c.id) && !x.actedOn.has(c.id) && !x.named.includes(c.id) && x.toolsOf(c.id) != null).map((c) => c.id).slice(0, 20);
+}
+
 export function spendOf(rows: readonly { agentId: string; cents: number; at: string }[], now: number, tz: string): OpsSpend {
   const today = dayKey(tz, now);
   const [y, m, d] = today.split("-").map(Number);

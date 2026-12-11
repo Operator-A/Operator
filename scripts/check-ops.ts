@@ -1,10 +1,10 @@
-// The Ops check (docs/ops.md, slices 1-2): what is broken, what is drifting and what is fine, each with one fix; Not now;
+// The Ops check (docs/ops.md, slices 1-3): what is broken, what is drifting and what is fine, each with one fix; Not now;
 // the alert email's timing; and the wiring (Activity, the menu's red dot, the scheduler, reports without a payer).
 // Pure: no database, no email. Run: npm run check:ops
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { migration } from "./lib/schema";
-import { OPS_RULES, alertEmail, alertsDue, causeOf, hideKeyOf, isHideKey, opsCounts, opsFindings, opsFine, spendOf, type OpsFacts } from "../core/ops-rules";
+import { OPS_RULES, alertEmail, alertsDue, causeOf, hideKeyOf, isHideKey, opsCounts, opsFindings, opsFine, spendOf, unusedCandidates, type OpsFacts } from "../core/ops-rules";
 import { spendColumns } from "../core/chart-rules";
 import { isDoneKey } from "../dashboard/inbox-rules";
 import { activityQ, matchRuns } from "../dashboard/activity-rules";
@@ -226,6 +226,32 @@ assert.equal(cv.xTicks.length, 2);
 assert.ok(spendColumns(spUtc.days, { hot: false, dayWord: (d) => d }).cols.every((c) => c.parts[0].cls === "ok"));
 assert.deepEqual(spendColumns(spUtc.days.map((d) => ({ ...d, cents: 0 })), { hot: false, dayWord: (d) => d }).refs, [], "no line for a month with no spend");
 
+// ---- slice 3: upkeep. Approvals expiring unanswered (3 in a week), suggestions about to expire, the Handbook, unused connections
+const ap = (count: number) => opsFindings({ ...clear, expiredApprovals: { count, hours: 72 } }).find((x) => x.key === "approvals_expired");
+assert.ok(ap(3) && ap(3)!.level === "look" && ap(3)!.title === "3 approvals expired unanswered this week" && /within 72 hours/.test(ap(3)!.why) && /Inbox is the bottleneck/.test(ap(3)!.why));
+const apFix = ap(3)!.fix;
+assert.equal(apFix.kind === "link" && apFix.href, "/inbox");
+assert.equal(ap(2), undefined, "two in a week is not a pattern");
+assert.equal(opsFine({ ...clear, expiredApprovals: { count: 2, hours: 72 } }, []).find((x) => x.k === "Approvals")?.v, "2 cards expired this week");
+const ex = opsFindings({ ...clear, expiring: { lessons: 1, skills: 2 } });
+assert.deepEqual(ex.filter((x) => x.key.endsWith("_expiring")).map((x) => [x.key, x.title, x.fix.kind === "link" && x.fix.href]), [["lessons_expiring", "1 lesson expires in 2 days", "/inbox?show=learned"], ["skills_expiring", "2 skill suggestions expire in 2 days", "/skills"]]);
+assert.ok(opsFine({ ...clear, expiring: { lessons: 0, skills: 0 } }, []).some((x) => x.k === "Suggestions"));
+const hb = opsFindings({ ...clear, handbookStale: { count: 2, days: 120 } }).find((x) => x.key === "handbook_stale");
+assert.ok(hb && hb.title === "2 Handbook pages to recheck" && /the oldest 120/.test(hb.why) && hb.fix.kind === "link" && hb.fix.href === "/handbook#waiting");
+assert.ok(opsFine({ ...clear, handbookStale: { count: 0, days: 0 } }, []).some((x) => x.k === "Handbook"));
+const un = opsFindings({ ...clear, unused: [{ id: "mailchimp", name: "Mailchimp" }, { id: "hubspot", name: "HubSpot" }] }).find((x) => x.key === "unused");
+assert.ok(un && un.title === "2 connections aren’t used" && /Mailchimp, HubSpot/.test(un.why) && un.fix.kind === "link" && un.fix.href === "/connections");
+assert.equal(opsFindings({ ...clear, unused: [{ id: "woo", name: "WooCommerce" }] }).find((x) => x.key === "unused")?.title, "WooCommerce isn’t used");
+assert.ok(opsFine({ ...clear, unused: [], connChecked: 3 }, []).some((x) => x.k === "Connections"));
+// the unused check only asks about old, unpaused connections nobody reads another way, with tools a run's steps would show
+const old = "2026-10-01T00:00:00Z", conn = (id: string, o: Partial<{ paused_at: string; connected_at: string }> = {}) => ({ id, paused_at: o.paused_at ?? null, connected_at: o.connected_at ?? old });
+const toolsOf = (id: string) => (id === "notion" || id === "mercury_write" ? null : ["x"]);
+assert.deepEqual(unusedCandidates([conn("mailchimp"), conn("hubspot", { paused_at: old }), conn("woo", { connected_at: ago(24) }), conn("shopify"), conn("mercury"), conn("github"), conn("notion"), conn("mercury_write"), conn("stripe"), conn("meta"), conn("c_e53b071f")], now, { toolsOf, actedOn: new Set(["stripe"]), named: '[["c_e53b071f"],[{"type":"event","source":"meta"}]]' }), ["mailchimp"],
+  "paused, new, read by code every day, report-only, no tools to see, used by a card, named by a goal or an event chain: none is asked about");
+assert.ok(!opsFine({ ...clear, unused: [], connChecked: 0 }, []).some((x) => x.k === "Connections"), "nothing checked, nothing said");
+// before slice 3's reads (the light read), none of these rows or lines appear
+assert.ok(!opsFine(clear, []).some((x) => ["Approvals", "Suggestions", "Handbook", "Connections"].includes(x.k)));
+
 // ---- wiring
 const read = (f: string) => readFileSync(f, "utf8");
 const src = read("core/ops.ts"), panel = read("dashboard/components/opsCheck.tsx"), page = read("app/(room)/activity/page.tsx");
@@ -262,6 +288,17 @@ assert.ok(/readOps\(now, \{ light: true \}\)/.test(src.slice(src.indexOf("sendOp
 assert.ok(/loadCrew\(\)\.then\(loadFlow\)/.test(src) && /flowSince/.test(src), "chains as the scheduler reads them; a chain saved after its due time isn't silent");
 assert.ok(/<Suspense fallback=\{null\}><TodayOps \/><\/Suspense>/.test(read("app/(room)/page.tsx")), "Today's Ops line streams on its own");
 assert.ok(/\.in\("id", known\)/.test(hideAct) && /getRoster\(\)/.test(hideAct), "many off duty at once is one update, only for agents in the crew");
+// slice 3 wiring: the light read skips upkeep; unused counts only old, unpaused connections, by their own tools; Claude can ask
+assert.ok(/light \? null : db\(\)\.from\("approvals"\)/.test(src) && /eq\("reject_reason", "stale"\)/.test(src), "expired cards are the gateway's stale ones");
+assert.ok(/unusedCandidates\(conns, now/.test(src) && /serverOfAction/.test(src) && /tool\.like\.h_\$\{id\}__\*/.test(src) && /\.limit\(1\)/.test(src), "candidates come from the pure rule; hosted tools count; each look stops at the first step");
+for (const what of ["approvals", "agent_memory", "skill_suggestions", "handbook_sections", "agent_actions", "mcp_custom_servers"]) assert.match(src, new RegExp(`light \\? [^\n]{0,40}db\\(\\)\\.from\\("${what}"\\)`), `the light read skips ${what}`);
+const mcpSrc = read("core/operator-mcp.ts");
+assert.ok(/async function getOpsCheck[\s\S]{0,800}answerText\(body, `\$\{origin\}\/activity#ops`\)/.test(mcpSrc) && /quoted_text:/.test(mcpSrc), "get_ops_check answers through answerText (scrubbed), labels quoted words as data");
+assert.ok(/staleSections\(hbRows, now\)/.test(src), "Handbook pages past Still true? use the Handbook's own rule");
+const mcpRules = read("core/operator-mcp-rules.ts");
+assert.match(mcpRules, /name: "get_ops_check", title: "Ops check", kind: "read", min: "viewer"/, "your Claude can read the Ops check, never fix through it");
+assert.match(read("core/operator-mcp.ts"), /case "get_ops_check": return getOpsCheck\(origin\);/);
+assert.match(read("CLAUDE.md"), /Ops check \(`docs\/ops\.md`\)/, "a hard-rule line says what the Ops check may do");
 assert.ok(existsSync("docs/ops.md"));
 const sql = migration("20261209090000_status_alerts.sql"); // check:baseline checks every policy in the public repo
 if (sql) assert.match(sql, /create policy org_rows on status_alerts/);

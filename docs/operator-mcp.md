@@ -89,6 +89,7 @@ carries `WWW-Authenticate` with the resource metadata address, so Claude can sig
 | `get_agent` | One agent's live version and waiting draft in full, with version numbers, its stage and training count, and its scoreboard line (read only) | `/agents/<id>` |
 | `list_runs` | Recent runs (not tries or chats), with cost, summary and link | `/runs/<id>` |
 | `list_waiting` | Pending approval cards and proposals, in words | `/inbox`, `/proposals/<id>` |
+| `get_ops_check` | OPERATOR's own health: Fix now, Worth a look and Checked and fine, each with its fix (`docs/ops.md`) | `/activity#ops` |
 | `list_tools` | Tools an agent can be given and whether each service is connected; actions apart, marked approver-only | `/connections` |
 | `list_brains` | Models an agent can run on, with prices | |
 | `get_run` (slice 3) | One run in full, tries included: status, cost, summary, each step | `/runs/<id>` |

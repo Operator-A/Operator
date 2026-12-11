@@ -251,6 +251,11 @@ only customer emails any action causes are Shopify's own shipping and refund con
   sha256 and checked again in code) land in the library on for no one, as does an imported SKILL.md (words only); a newer
   built-in or community version is offered, never applied by itself; an agent pack may carry skills, words only. The gateway
   and integrations never read skills (lint).
+- Ops check (`docs/ops.md`): OPERATOR checking on itself for the owner is code only (no model, no agent, no run): fixed
+  rules over the business's own rows, read through `db()`, every number worked out in code. It changes nothing by itself:
+  each fix is a link or an existing action behind its own confirm and role check (`setEnabled`), and it never grants a tool,
+  raises a budget or cap, moves a Can do level or turns the org on. Error text it quotes is the run's words and never picks a
+  fix. Only Fix-now rows email, through `integrations/email.ts`, once then at most every 24 hours; `get_ops_check` only reads.
 - Every run goes through `withRun` so it is logged in `agent_runs` and respects
   `agents.enabled` and `agents.daily_budget_usd`.
 - Tenancy: every table has `org_id` (an org is a business; none is special, and work that names no business is refused). Every query

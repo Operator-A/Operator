@@ -17,6 +17,7 @@ import { agentNames, agentsIn, companySeat, loadOrg, seatOf } from "@/core/org";
 import { goalsNow, listGoals, type GoalNow } from "@/core/goals";
 import { STATUS_WORDS } from "@/core/goal-rules";
 import { SECTIONS, briefEmail, deptLine, openLine, rateLine, NO_SNAPSHOT, type BriefDept, type BriefView, type Kpi } from "./email";
+import { readOps } from "@/core/ops";
 import { openCounts, parseJudgment, rulesJudgment, type GoalBehind, type Judgment } from "./rules";
 
 const usd = (n: number | null | undefined) => (n == null ? "n/a" : `$${Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 })}`);
@@ -51,7 +52,7 @@ async function departmentRuns(runs: { agent_id: string; status: string; cost_usd
 async function facts() {
   const dayAgo = new Date(Date.now() - 864e5).toISOString();
   const since = await orgDate(OPEN_ORDER_DAYS);
-  const [{ data: kpis }, { data: runs }, { data: pending }, { count: newDrafts }, orders, goals] = await Promise.all([
+  const [{ data: kpis }, { data: runs }, { data: pending }, { count: newDrafts }, orders, goals, opsFix] = await Promise.all([
     db().from("kpi_snapshots").select("*").order("date", { ascending: false }).limit(KPI_DAYS),
     // a try from the builder is not a run the brief reports on
     db().from("agent_runs").select("id, agent_id, status, summary, error, started_at, cost_usd").gte("started_at", dayAgo).not("trigger", "in", "(preview,chat,interview)").order("started_at"),
@@ -60,6 +61,8 @@ async function facts() {
     // Shopify not connected, or not readable: the brief leaves open orders out
     openOrders(since).then(openCounts, () => null),
     listGoals().then((g) => (g ? goalsNow(g) : [])).catch(() => [] as GoalNow[]),
+    // what's broken, from the Ops check's Fix-now rows (docs/ops.md), grouped by cause with its fix; the light read
+    readOps(Date.now(), { light: true }).then((o) => o.findings.filter((x) => x.level === "fix").map((x) => ({ title: x.title, fix: x.fix.label })), () => [] as { title: string; fix: string }[]),
   ]);
   const { departments, chief } = await departmentRuns(runs ?? [], goals);
   const behind: GoalBehind[] = goals.filter((g) => g.progress.status === "behind" || g.progress.status === "missed")
@@ -71,6 +74,7 @@ async function facts() {
     openOrders: orders,
     behind,
     agentRuns: runs ?? [],
+    opsFix,
     departments,
     chief,
     approvals: { pending: pending?.length ?? 0, oldestHours: pending?.length ? (Date.now() - Date.parse(pending[0].created_at)) / 36e5 : null },
