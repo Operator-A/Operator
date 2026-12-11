@@ -315,6 +315,31 @@ html:has(.dp) { overscroll-behavior: none; }
 .ce-go { border: 0; background: #111114; color: #fff; }
 .ce-cancel { border: 1px solid #E2E2E6; background: #fff; color: #111114; font-weight: 600; padding: 0 18px; }
 .ce-go:disabled, .ce-cancel:disabled { opacity: .5; cursor: default; }
+/* Send back, Revision n of 3, What changed and the lesson on the card (approval cards slice 2), from the mockup */
+.ce-rev { display: flex; flex-direction: column; gap: 8px; }
+.ce-rev-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink2); }
+.ce-pill { font-size: 12px; font-weight: 700; border-radius: 99px; padding: 3px 10px; background: #E6EEFB; color: #2D5BB0; }
+.ce-mini { height: 32px; border-radius: 99px; border: 1px solid #DADADF; background: #fff; color: #111114; padding: 0 12px; font: inherit; font-weight: 600; font-size: 12.5px; cursor: pointer; }
+.ce-diff { border-radius: 14px; background: var(--soft); padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; }
+.ce-diff-k { font-size: 12px; color: var(--ink2); }
+.ce-diff p { margin: 0; font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ce-add { background: #DDF1E5; color: #14532D; border-radius: 3px; }
+.ce-del { color: #9A3B3B; text-decoration: line-through; }
+.ce-learned { background: var(--card, #fff); border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; border: 1.5px solid #CFE6D8; }
+.ce-learned-k { font-size: 12px; font-weight: 700; color: #1F6B47; }
+.ce-learned-t { font-size: 14px; line-height: 1.45; font-weight: 600; }
+.ce-learned-b { display: flex; gap: 8px; }
+.ce-learned-b > button { flex: 1; }
+.ce-learned-done { font-size: 12.5px; font-weight: 600; color: var(--ink2); }
+.modal.ce-sheet { gap: 10px; }
+.ce-grab { display: none; width: 40px; height: 4px; border-radius: 99px; background: #DADADF; align-self: center; }
+.ce-sheet-h { font-size: 17px; }
+.ce-sheet-p { font-size: 13px; color: var(--ink2); line-height: 1.45; }
+.ce-sheet textarea { border-radius: 14px; border: 1.5px solid #111114; background: #fff; color: #111114; padding: 10px 12px; font: inherit; font-size: 16px; font-weight: 400; line-height: 1.45; resize: none; }
+.ce-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ce-chips .ce-mini { border: 0; background: var(--soft); font-weight: 500; font-size: 12px; height: 30px; }
+.ce-sheet-b { display: flex; gap: 8px; padding-top: 4px; }
+.ce-sheet-b .ce-cancel { flex: 1; } .ce-sheet-b .ce-go { flex: 2; }
 @media (max-width: 760px) {
   .ce-bar { gap: 6px; }
   .ce-bar .ce-chip { flex: 1 1 0; height: 54px; border-radius: 16px; border: 0; background: var(--soft); flex-direction: column; justify-content: center; gap: 3px; font-size: 11.5px; font-weight: 600; padding: 0 4px; }
@@ -328,6 +353,11 @@ html:has(.dp) { overscroll-behavior: none; }
   .ibx-foot.ce-ibx-acts { flex-direction: row-reverse; }
   .ce-ibx-acts .ibx-btn:first-child { flex: 2; }
   .ibx-foot .ibx-btn .ce-ic { display: block; width: 16px; height: 16px; }
+  .ibx-foot .ibx-btn:has(.ce-ic) { flex-direction: column; gap: 2px; font-size: 11px; padding: 0 4px; }
+  .modal-bg.ce-sheet-bg { place-items: end stretch; padding: 0; }
+  .modal.ce-sheet { width: 100%; max-height: 90dvh; max-width: none; border-radius: 24px 24px 0 0; padding: 16px 16px calc(28px + env(safe-area-inset-bottom, 0px)); }
+  .ce-grab { display: block; }
+  .ce-sheet-b button { height: 48px; }
 }
 /* the hire card (slice 5), as in the mockup */
 .dp-hire h4 { font-size: 16px; letter-spacing: -.02em; }

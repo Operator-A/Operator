@@ -13,7 +13,7 @@ import { notionPageId, notionPageText } from "@/integrations/notion";
 import { OUTSIDE_POINTER } from "@/core/pointer";
 import { NOTEBOOK_LINES, MAX_NOTE, fromOutside, cleanLeftOff, ownerLeftOff, runTag } from "@/core/desk-rules";
 import { evidenceFor } from "@/core/learning";
-import { LESSON_CAPS, cleanLesson, evidenceBlock, lessonEvidence, lessonRoom, sendBackLesson, type Evidence, type KeepWhere, type LessonEvidence } from "@/core/learning-rules";
+import { LESSON_CAPS, cleanLesson, evidenceBlock, lessonEvidence, lessonRoom, sendBackLesson, type Evidence, type KeepWhere, type LessonEvidence, type LessonItem } from "@/core/learning-rules";
 
 export type MemoryGroup = "crew" | "department" | "standing_order" | "focus" | "left_off" | "lesson" | "note" | "working";
 export type Keep = "next_run" | "days_7" | "days_30" | "always";
@@ -550,6 +550,18 @@ export async function saveLesson(agentId: string, runId: string, raw: unknown, g
     return ` Lesson not saved: ${/evidence/.test(m) ? "lessons aren't set up yet (their migration hasn't been applied)" : m.slice(0, 100)}.`;
   }
   return " Suggested a lesson; it waits for your Keep on its Desk.";
+}
+
+/**
+ * A lesson from an approval card (approval cards slice 2): the one a revise run drew from the approver's note, or a learn
+ * run from their edit, resting on that card in code's words (core/revise-rules.ts cardLessonItem). Same caps as any lesson;
+ * it waits for a person's Keep. Returns its id, or null when nothing was saved.
+ */
+export async function saveCardLesson(agentId: string, approvalId: string, text: string, item: LessonItem): Promise<string | null> {
+  safeId(agentId);
+  const w = await lessonsWaiting(agentId);
+  if ("problem" in lessonRoom(w.agent, w.business)) return null;
+  return insertLesson(agentId, text, { by: agentId, items: [item] }, "approval", `approval:${approvalId}`, `approval ${approvalId}`);
 }
 
 /**

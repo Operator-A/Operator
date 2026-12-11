@@ -324,6 +324,25 @@ async function addSpend(projectId: string, cost: number, run: "ok" | "failed" | 
   if (why) await log(projectId, "OPERATOR", "code", `Back to Ask me from Go: ${why}. The owner agent proposes and you tap Go.`);
 }
 
+/**
+ * The project a draft came from (approval cards slice 2, decision 7): the active project whose task run made it, with what
+ * its budget has left. Null when the draft didn't come from a project task.
+ */
+export async function projectOfRun(runId: string | null | undefined): Promise<{ id: string; left: number } | null> {
+  if (!runId) return null;
+  const { data: t } = await db().from("project_tasks").select("project_id").eq("run_id", runId).maybeSingle();
+  if (!t?.project_id) return null;
+  const { data: p } = await db().from("projects").select("id, state, budget_usd, spent_usd").eq("id", t.project_id).maybeSingle();
+  if (!p || p.state !== "active") return null;
+  return { id: p.id as string, left: Math.max(0, num(p.budget_usd) - num(p.spent_usd)) };
+}
+
+/** A revision of a project's draft is charged to the project's budget and noted on its log. */
+export async function chargeRevision(projectId: string, who: string, cost: number, line: string, runId: string | null): Promise<void> {
+  await addSpend(projectId, cost, "checkin");
+  await log(projectId, who, "agent", line, { run_id: runId, cost_usd: cost });
+}
+
 /** The `project_task` job (app/api/jobs): one run of the task's agent through withRun. */
 export async function runProjectTask(taskId: string, origin = ""): Promise<{ failed?: boolean; outcome: string; runId?: string }> {
   const { data: t, error } = await db().from("project_tasks").select(T_COLS).eq("id", taskId).maybeSingle();

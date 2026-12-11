@@ -9,7 +9,7 @@ const AUDITED = [
   // uploaded exports (card 160)
   "exportUpload", "exportRemove",
   // approvals and the gateway
-  "approve", "approveEdited", "reject", "approveLike", "decideChainOk", "retryAction", "acceptPromotion", "declinePromotion", "trustToDraft", "cancelAction",
+  "approve", "approveEdited", "sendBackCard", "settleCardLesson", "reject", "approveLike", "decideChainOk", "retryAction", "acceptPromotion", "declinePromotion", "trustToDraft", "cancelAction",
   // the org switch, duty, schedules and real runs (they spend money)
   "turnOrgBackOn", "startFirstJob", "turnOffOrg", "setEnabled", "setAgentTime", "followAgent", "createAgentByHand", "realRun", "writeReportNow", "writeCompanyReportNow", "runChainNow", "tryBuilt",
   // caps, vendors, suppressions
