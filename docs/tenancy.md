@@ -248,6 +248,10 @@ request that runs it as the job's org. One scheduler serves every org.
   Slice 5a: the two billing webhooks come to the same route and the same lookup; the cloud edition's Shopify Billing
   then runs as that org and writes only its own `ee_subscriptions` row and ledger. Its `shopify_billing` job is queued
   by the scheduler as each org and run as the job's org.
+- **Telegram's /stop** (channels, `docs/channels.md`): the bot has one webhook for every business, so `/stop` asks
+  `member_for_chat(kind, chat)` (`membersForChat` in `core/db.ts`, service role only), which returns only (org id,
+  member id) pairs, and each unlink runs as that org through `withOrg`. Linking needs no lookup: the t.me link carries
+  the business's id, and the code is checked as that org.
 - **Unchanged**: the Run button and Try still run inline; chains still never turn an agent on; the
   agent route now refuses `trigger=chain`, so steps run only as jobs.
 - **`npm run check:jobs`** checks the payload rules (only a chain's own fields survive), the dedupe

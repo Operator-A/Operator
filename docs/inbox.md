@@ -84,6 +84,12 @@ width at `/inbox?show=learned`, with Keep and Discard for each lesson and Did it
 An approval card expires `approval_expiry_hours` (start 72) after it was made (`expireStale`); a plan after a day;
 a chain OK at its own due time; a question at its own wait, taking its default ("Takes “Wait for January” in 6 h"). Every card shows when, worked out in code (`whenLine`).
 
+## On your phone (channels)
+
+Texts (SMS) for phone approvals were put on hold (decided 2026-12-09) and replaced by channels (decided 2026-12-11,
+`docs/channels.md`): each approver links their own Telegram chat on Settings › Channels and their new Approve and Answer
+cards come there with an Open in OPERATOR button. The Inbox stays where cards are decided.
+
 ## Where it lives
 
 - `dashboard/inbox-rules.ts` (pure): kinds, folding, order (Approve, Answer, FYI, soonest first), counts, filters,

@@ -16,6 +16,8 @@ import { liveKey, runOfPath, shouldRefresh } from "../dashboard/live-rules";
 
 // actions that change nothing the page shows: they answer with text only
 const READ_ONLY = new Set([
+  // Settings › Channels: Connect only hands back a one-time link (the card shows it itself); the status poll only reads
+  "dashboard/channelActions.ts:channelConnect", "dashboard/channelActions.ts:channelStatus",
   "dashboard/actions.ts:runGlance",
   "dashboard/actions.ts:deskSince",
   "dashboard/actions.ts:dryRun", "dashboard/actions.ts:previewChain",

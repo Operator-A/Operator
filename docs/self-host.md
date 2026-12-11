@@ -34,6 +34,9 @@ Supabase itself is either its official self-host stack on your machine
    - for the morning brief and alerts by email, `RESEND_API_KEY` and `BRIEF_FROM` (a sender on a
      domain verified in Resend). Owners never see these names: Connections > Email to you only says
      whether emails go out and to whom.
+   - for cards in Telegram (Settings > Channels, `docs/channels.md`), your own bot made with @BotFather:
+     `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and `TELEGRAM_WEBHOOK_SECRET` (a random string of letters,
+     digits, `_` and `-`), with the bot's webhook set to `APP_URL/api/hooks/telegram` and that secret;
    Each integration's sign-in is made on Connections later (the token vault), with your own OAuth
    apps where one is needed (Google's client id and secret in `.env`).
 3. **Run** `docker compose up -d --build`. The first run applies every migration; later runs apply
