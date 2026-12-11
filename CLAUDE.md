@@ -260,6 +260,15 @@ only customer emails any action causes are Shopify's own shipping and refund con
   each fix is a link or an existing action behind its own confirm and role check (`setEnabled`), and it never grants a tool,
   raises a budget or cap, moves a Can do level or turns the org on. Error text it quotes is the run's words and never picks a
   fix. Only Fix-now rows email, through `integrations/email.ts`, once then at most every 24 hours; `get_ops_check` only reads.
+- Channels (`docs/channels.md`): an approver's own Telegram chat, linked only by that person with a one-time code (only its
+  hash kept, 10 minutes, once), gets their own new cards. Code writes every message; a card's title and draft are labelled
+  as the agent's words, with links, email addresses and phone numbers taken out, in plain text, and never carry a lead's
+  email or street address. The only button is a link back to OPERATOR (Approve buttons, when built, only for kinds the
+  Inbox can approve all at once, through the same decide code, never money, refunds, discounts, stock, shipping, first
+  emails or a new payee). Nothing typed in a chat approves, rejects or answers anything, and nothing in one picks a
+  recipient, URL, product or category. At most one message every 15 minutes and `CHANNEL_CAPS` (20) a day per person,
+  none in their quiet hours. Only `integrations/telegram.ts` calls Telegram, only `core/channels.ts` and the bot's webhook
+  (Telegram's secret header first) reach it, and channels never reach the gateway (`check:channels`).
 - Every run goes through `withRun` so it is logged in `agent_runs` and respects
   `agents.enabled` and `agents.daily_budget_usd`.
 - Tenancy: every table has `org_id` (an org is a business; none is special, and work that names no business is refused). Every query
@@ -272,7 +281,8 @@ only customer emails any action causes are Shopify's own shipping and refund con
   its own is a job (`core/jobs.ts`), run by a worker (`/api/jobs`) as the job's org; only the
   scheduler reads across orgs, and only their ids (`allOrgIds`); OPERATOR's Shopify app webhooks and its page inside
   Shopify admin, each after Shopify's signature, look a store's
-  business up (billing webhooks included) through one database function that returns only an org id (`org_for_shop`, `docs/shopify-connect.md`).
+  business up (billing webhooks included) through one database function that returns only an org id (`org_for_shop`, `docs/shopify-connect.md`),
+  and the Telegram bot's `/stop` finds a chat's links through one that returns only org and member ids (`member_for_chat`, `docs/channels.md`).
   The one other exception is the shared brain
   (`ee/brain.ts`, cloud edition): it reads counts across businesses through one database function
   (`brain_patterns`) that returns a total only when at least 5 businesses that allow it share a pattern,

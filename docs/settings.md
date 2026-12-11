@@ -13,6 +13,7 @@ sections".)
 | `/settings` | General | time zone, theme, who is signed in and sign out; then "How it runs": the org switch, real runs (Controls), the database lock |
 | `/settings/business` | Business | The business, Where things go, Daily numbers (what agents may say about the products moved to Handbook › Products and prices) |
 | `/settings/people` | People | everyone who can sign in and their role |
+| `/settings/channels` | Channels | each approver links their own Telegram chat for their cards (`docs/channels.md`) |
 | `/settings/limits` | Limits | money and email caps, vendors, addresses that get no email |
 | `/settings/system` | System | the agents’ database and the token vault, read only (moved from Connections, decided 2026-12-05) |
 | `/settings/billing` | Billing (cloud edition) | plan, Claude credits, sign-up codes (admin business) |

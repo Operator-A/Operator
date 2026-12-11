@@ -110,6 +110,22 @@ export async function orgForShop(shop: string): Promise<string | null> {
 }
 
 /**
+ * Who a Telegram chat is linked to (channels, docs/channels.md): member_for_chat() returns only (org id, member id)
+ * pairs, at most 20, and no other column. Only the Telegram hook calls it, for /stop, which unlinks that chat
+ * everywhere (check:channels). Like orgForShop, it reads no row of any business.
+ */
+export async function membersForChat(kind: string, chat: string): Promise<{ org: string; member: string }[]> {
+  if (!env.supabaseUrl || !env.supabaseServiceKey) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set");
+  client ??= createClient(env.supabaseUrl, env.supabaseServiceKey, { auth: { persistSession: false } });
+  const { data, error } = await client.rpc("member_for_chat", { p_kind: kind, p_chat: chat });
+  if (error) throw new Error(error.message);
+  const ID = /^[0-9a-f-]{36}$/;
+  return ((data ?? []) as { org_id: unknown; member_id: unknown }[])
+    .filter((r) => typeof r.org_id === "string" && ID.test(r.org_id) && typeof r.member_id === "string" && ID.test(r.member_id))
+    .map((r) => ({ org: r.org_id as string, member: r.member_id as string }));
+}
+
+/**
  * Shopify's privacy requests (slice 2): the current business's records that mention a customer or their orders,
  * counted per table, and with `apply` those ids replaced by "[redacted]". Always the org the job runs as, never one
  * a caller names; shopify_redact() touches only that org's rows. Only core/shopify-privacy.ts calls it.

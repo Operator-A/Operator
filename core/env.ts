@@ -78,6 +78,13 @@ export const env = {
   metaConfigRead: v("META_CONFIG_READ"),
   metaConfigPauses: v("META_CONFIG_PAUSES"),
 
+  // OPERATOR's own Telegram bot (channels, docs/channels.md): one bot for every business on this deployment. The token
+  // calls Telegram's Bot API (only integrations/telegram.ts reads it); the secret is the one Telegram sends back on every
+  // update (setWebhook's secret_token), checked in constant time. The username is not secret: it builds t.me links.
+  telegramToken: v("TELEGRAM_BOT_TOKEN"),
+  telegramSecret: v("TELEGRAM_WEBHOOK_SECRET"),
+  telegramBot: v("TELEGRAM_BOT_USERNAME"),
+
   // Email to the owner only (morning brief, alerts) through Resend. Each business picks its owner
   // email on Settings (core/settings.ts).
   // BRIEF_FROM is a sender on a domain verified in Resend. Blank = no email.
