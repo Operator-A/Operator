@@ -27,7 +27,7 @@ export async function sendMessage(chatId: string, text: string, button?: { label
       body: JSON.stringify(body),
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(4_000),
     });
   } catch (e) {
     // a fetch error can name the address, which holds the token: say only what kind of failure it was

@@ -95,7 +95,7 @@ export function Channels({ initial, zone, chief, acts }: { initial: ChannelState
             <div role="img" aria-label="QR code to open the bot on your phone" className="chn-qr" dangerouslySetInnerHTML={{ __html: wait.qr }} />
             <span className="chn-wait-t">
               <b>Waiting for you in Telegram…</b>
-              <span>Telegram opened in a new tab. On your phone, scan the code instead. Tap <b>Start</b> in the chat with <b>OPERATOR</b>. This link works once, for {CHANNEL_CAPS.codeMinutes} minutes.</span>
+              <span>Telegram should open in a new tab; if it didn’t, press Open Telegram. On your phone, scan the code instead. Tap <b>Start</b> in the chat with <b>OPERATOR</b>. This link works once, for {CHANNEL_CAPS.codeMinutes} minutes.</span>
               <span className="chn-row">
                 <a className="chn-btn dark sm" href={wait.url} target="_blank" rel="noopener noreferrer">Open Telegram</a>
                 <button type="button" className="chn-btn sm" onClick={() => setWait(null)}>Cancel</button>

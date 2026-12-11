@@ -2,12 +2,12 @@
 // Answer cards come there with an Open in OPERATOR button. One read round: the member, their link, the zone and the chart.
 import { atLeast } from "@/core/roles";
 import { channelState } from "@/core/channels";
-import { agentNames, loadOrg } from "@/core/org";
+import { agentNames } from "@/core/org";
 import { companySeat } from "@/core/org-rules";
 import { Channels } from "@/dashboard/components/channels";
 import { SectionHead } from "@/dashboard/components/settingsHead";
 import { channelConnect, channelQuiet, channelStatus, channelTest, channelUnlink, channelWant } from "@/dashboard/channelActions";
-import { getTz, requireSession } from "@/dashboard/data";
+import { getTz, orgChartOnce, requireSession } from "@/dashboard/data";
 
 const ACTS = { connect: channelConnect, status: channelStatus, unlink: channelUnlink, want: channelWant, quiet: channelQuiet, test: channelTest };
 
@@ -20,7 +20,7 @@ function zoneWords(tz: string): string {
 }
 
 async function chiefName(): Promise<string> {
-  const org = await loadOrg().catch(() => null);
+  const org = await orgChartOnce().catch(() => null);
   const seat = org ? companySeat(org) : null;
   if (seat?.holder !== "agent" || !seat.agentId) return "your chief of staff";
   return (await agentNames([seat.agentId]).catch(() => ({} as Record<string, string>)))[seat.agentId] ?? "your chief of staff";
@@ -29,7 +29,7 @@ async function chiefName(): Promise<string> {
 export default async function ChannelsPage() {
   const me = await requireSession();
   const approver = atLeast(me.role, "approver");
-  const [tz, state, chief] = await Promise.all([getTz(), approver ? channelState(me.id).catch(() => null) : null, chiefName()]);
+  const [tz, state, chief] = approver ? await Promise.all([getTz(), channelState(me.id).catch(() => null), chiefName()]) : ["UTC", null, ""];
   return (
     <>
       <SectionHead title="Channels" sub="Your cards to approve and your agents’ questions, where you are. Each person links their own chat." />

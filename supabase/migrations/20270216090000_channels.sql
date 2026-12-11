@@ -54,7 +54,7 @@ create policy org_rows on channel_sends for all to authenticated using (org_id =
 
 create or replace function member_for_chat(p_kind text, p_chat text)
 returns table (org_id uuid, member_id uuid)
-language sql stable security definer set search_path = public
+language sql stable security definer set search_path = public, pg_temp
 as $$
   select c.org_id, c.member_id from member_channels c
   where p_kind = 'telegram' and p_chat ~ '^-?[0-9]{1,20}$' and c.kind = p_kind and c.chat_id = p_chat

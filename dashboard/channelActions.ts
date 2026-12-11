@@ -2,7 +2,6 @@
 // Settings › Channels (docs/channels.md, slice 1): each approver links their own Telegram chat and sets what comes to
 // it. Every action checks the role again (approver: the people who decide cards) and touches only the signed-in
 // member's own link; each change is logged on Audit.
-import QRCode from "qrcode";
 import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
 import { channelState, sendTest, setQuiet, setWant, startLink, unlink, type ChannelState } from "@/core/channels";
@@ -19,6 +18,8 @@ export async function channelConnect(): Promise<ActionResult & { url?: string; q
   const { me, no } = await asRole("approver"); if (no) return no;
   try {
     const { url, expiresAt } = await startLink(me.id, await orgId());
+    // loaded only on Connect, so the page itself starts without it
+    const QRCode = (await import("qrcode")).default;
     const qr = await QRCode.toString(url, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#111114", light: "#ffffff" } });
     await audit(me, "channel_link_started", "telegram");
     return { ok: true, text: "Waiting for you in Telegram…", url, qr, expiresAt };

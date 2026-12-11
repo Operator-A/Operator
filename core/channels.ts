@@ -8,6 +8,7 @@ import "server-only";
 // Nothing here decides a card, sends anything outside the business, or lets a message pick a recipient, URL, product
 // or category: the only recipient is the chat the member linked to themselves, and the only link is back to OPERATOR.
 import { createHash, randomBytes } from "node:crypto";
+import { audit } from "@/core/audit";
 import { db, membersForChat } from "@/core/db";
 import { env } from "@/core/env";
 import { loadBusiness } from "@/core/business";
@@ -17,8 +18,8 @@ import { atLeast, isRole } from "@/core/roles";
 import { withOrg } from "@/core/tenancy";
 import { orgTz } from "@/core/tz";
 import {
-  BOT_WORDS, CHANNEL_CAPS, DEFAULT_QUIET, cardKey, codeLive, draftOf, inQuiet, isHour, linkUrl, localHour, messageFor, openPath,
-  pickCards, readWants, startPayload, underDailyCap, type ChannelCard, type ChannelKind, type WantKey, type Wants,
+  BOT_WORDS, CHANNEL_CAPS, DEFAULT_QUIET, cardKey, codeLive, draftOf, isHour, linkUrl, messageFor, openPath,
+  planSend, readWants, startPayload, underDailyCap, type ChannelCard, type ChannelKind, type SendRow, type WantKey, type Wants,
 } from "@/core/channel-rules";
 import { hasTelegram, sendMessage, TelegramError } from "@/integrations/telegram";
 
@@ -27,6 +28,8 @@ const missing = (m: string) => (/member_channels|channel_codes|channel_sends|sch
 const KIND: ChannelKind = "telegram";
 const hash = (code: string) => createHash("sha256").update(code).digest("hex");
 const DAY = 864e5;
+/** How long one business's round may spend sending. */
+const SEND_BUDGET_MS = 15_000;
 
 export interface ChannelLink { handle: string | null; wants: Wants; quietFrom: number; quietTo: number; linkedAt: string }
 export interface ChannelState {
@@ -51,7 +54,7 @@ async function sentSince(memberId: string, now: number): Promise<{ count: number
   const { data, error } = await db().from("channel_sends").select("message_id").eq("member_id", memberId).eq("kind", KIND)
     .gte("sent_at", new Date(now - DAY).toISOString()).limit(500);
   if (error) throw new Error(missing(error.message));
-  const ids = new Set((data ?? []).map((r) => String(r.message_id)));
+  const ids = new Set((data ?? []).filter((r) => r.message_id != null).map((r) => String(r.message_id)));
   return { count: ids.size };
 }
 
@@ -89,25 +92,32 @@ export async function startLink(memberId: string, org: string, now = Date.now())
  * The bot's Start with a code, run as the business the link named (withOrg in the hook). The code is used once:
  * marked used only while still unused, then the chat is linked to the member who made it.
  */
-export async function linkFromStart(code: string, chatId: string, handle: string | null, now = Date.now()): Promise<"linked" | "bad" | "taken"> {
+export async function linkFromStart(code: string, chatId: string, handle: string | null, now = Date.now()): Promise<{ res: "linked" | "bad" | "taken"; email?: string }> {
   const h = hash(code);
   const found = await db().from("channel_codes").select("member_id, expires_at, used_at").eq("code_hash", h).eq("kind", KIND).maybeSingle();
-  if (found.error || !found.data) return "bad";
-  if (!codeLive(Date.parse(String(found.data.expires_at)), found.data.used_at ? Date.parse(String(found.data.used_at)) : null, now)) return "bad";
-  const used = await db().from("channel_codes").update({ used_at: new Date(now).toISOString() }).eq("code_hash", h).is("used_at", null).select("member_id");
-  if (used.error || !used.data?.length) return "bad";
+  if (found.error || !found.data) return { res: "bad" };
+  if (!codeLive(Date.parse(String(found.data.expires_at)), found.data.used_at ? Date.parse(String(found.data.used_at)) : null, now)) return { res: "bad" };
   const memberId = String(found.data.member_id);
-  const member = await db().from("members").select("id, role").eq("id", memberId).maybeSingle();
-  if (member.error || !member.data || !isRole(member.data.role) || !atLeast(member.data.role, "approver")) return "bad";
-  const other = await db().from("member_channels").select("member_id").eq("kind", KIND).eq("chat_id", chatId).neq("member_id", memberId).limit(1);
-  if (other.error) return "bad";
-  if (other.data?.length) return "taken";
+  // the checks that can be fixed come before the code is spent, so fixing them doesn't need a new code
+  const [member, other] = await Promise.all([
+    db().from("members").select("id, email, role").eq("id", memberId).maybeSingle(),
+    db().from("member_channels").select("member_id").eq("kind", KIND).eq("chat_id", chatId).neq("member_id", memberId).limit(1),
+  ]);
+  if (member.error || !member.data || !isRole(member.data.role) || !atLeast(member.data.role, "approver")) return { res: "bad" };
+  if (other.error) return { res: "bad" };
+  if (other.data?.length) return { res: "taken" };
+  // the one-time gate: spent only while still unused and live
+  const used = await db().from("channel_codes").update({ used_at: new Date(now).toISOString() }).eq("code_hash", h).is("used_at", null)
+    .gt("expires_at", new Date(now).toISOString()).select("member_id");
+  if (used.error || !used.data?.length) return { res: "bad" };
   const { error } = await db().from("member_channels").upsert(
     { member_id: memberId, kind: KIND, chat_id: chatId, handle, linked_at: new Date(now).toISOString() },
     { onConflict: "member_id,kind" },
   );
-  if (error) { console.error("[channels] link", missing(error.message)); return "bad"; }
-  return "linked";
+  if (error) { console.error("[channels] link", missing(error.message)); return { res: "bad" }; }
+  // who linked which chat, on Audit: a link code is a bearer token for 10 minutes
+  await audit({ email: String(member.data.email) }, "channel_linked", "telegram", { handle, chat: `…${chatId.slice(-4)}` }).catch(() => {});
+  return { res: "linked", email: String(member.data.email) };
 }
 
 /** The business's name for the bot's replies. */
@@ -152,7 +162,8 @@ export async function sendTest(memberId: string, now = Date.now()): Promise<stri
   if (!row.data) throw new Error("Link Telegram first.");
   if (!underDailyCap((await sentSince(memberId, now)).count)) throw new Error(`That’s ${CHANNEL_CAPS.perDay} messages today. Try again tomorrow.`);
   const id = await sendOrForget(memberId, String(row.data.chat_id), BOT_WORDS.test(await businessName()), null);
-  await db().from("channel_sends").insert({ member_id: memberId, kind: KIND, card_key: `test:${now}`, message_id: id, sent_at: new Date(now).toISOString() });
+  const kept = await db().from("channel_sends").insert({ member_id: memberId, kind: KIND, card_key: `test:${now}`, message_id: id, sent_at: new Date(now).toISOString() });
+  if (kept.error) console.error("[channels] record test", kept.error.message);
   return row.data.handle ? String(row.data.handle) : null;
 }
 
@@ -171,20 +182,24 @@ async function sendOrForget(memberId: string, chatId: string, text: string, butt
 async function recentCards(now: number): Promise<ChannelCard[]> {
   const since = new Date(now - CHANNEL_CAPS.lookbackHours * 36e5).toISOString();
   const [ap, qu, pol, deps] = await Promise.all([
-    db().from("approvals").select("id, agent_id, title, preview, department_id, review_status, created_at, agent_actions(tool)").eq("status", "pending").gte("created_at", since).order("created_at").limit(100),
-    db().from("questions").select("id, agent_id, question, options, default_choice, expires_at, created_at").eq("state", "open").gte("created_at", since).order("created_at").limit(60),
+    // drafts still with their lead aren't the approver's yet (the Inbox shows them as an FYI); newest first, so a busy day
+    // never pushes new cards past the limit
+    db().from("approvals").select("id, agent_id, title, preview, department_id, created_at, agent_actions(tool)").eq("status", "pending").gte("created_at", since)
+      .or("review_status.is.null,review_status.neq.waiting").order("created_at", { ascending: false }).limit(100),
+    db().from("questions").select("id, agent_id, question, options, default_choice, expires_at, created_at").eq("state", "open").gte("created_at", since).order("created_at", { ascending: false }).limit(60),
     db().from("policies").select("value_json").eq("key", "approval_expiry_hours").maybeSingle(),
     db().from("departments").select("id, name"),
   ]);
   if (ap.error) console.error("[channels] approvals", ap.error.message);
-  const hours = Number(pol.data?.value_json) || 72;
+  const hours = Math.max(1, Number(pol.data?.value_json) || 72);
   const deptName = new Map((deps.data ?? []).map((d) => [String(d.id), String(d.name)]));
-  // drafts still with their lead aren't the approver's yet (the Inbox shows them as an FYI)
-  const aps = (ap.data ?? []).filter((r) => r.review_status !== "waiting");
+  const aps = ap.data ?? [];
   const qus = qu.error ? [] : (qu.data ?? []);
   if (!aps.length && !qus.length) return [];
   const ids = [...new Set([...aps, ...qus].map((r) => String(r.agent_id)).filter(Boolean))];
-  const [names, org] = await Promise.all([agentNames(ids).catch(() => ({} as Record<string, string>)), qus.length ? loadOrg().catch(() => null) : null]);
+  const [named, org] = await Promise.all([agentNames(ids).catch(() => ({} as Record<string, string>)), qus.length ? loadOrg().catch(() => null) : null]);
+  // agentNames falls back to the id; a message says "An agent" instead
+  const names: Record<string, string> = Object.fromEntries(Object.entries(named).filter(([id, n]) => n && n !== id));
   const cards: ChannelCard[] = [];
   for (const r of aps) {
     const act = (Array.isArray(r.agent_actions) ? r.agent_actions[0] : r.agent_actions) as { tool?: string } | null;
@@ -195,11 +210,12 @@ async function recentCards(now: number): Promise<ChannelCard[]> {
     });
   }
   for (const q of qus) {
-    const options = Array.isArray(q.options) ? q.options.map((o: unknown) => String(o ?? "")).filter(Boolean) : [];
+    const raw = Array.isArray(q.options) ? q.options.map((o: unknown) => String(o ?? "")) : [];
+    const options = raw.filter(Boolean);
     const d = org ? deptOf(org, String(q.agent_id)) : null;
     cards.push({
       key: cardKey("question", String(q.id)), kind: "answer", who: names[String(q.agent_id)] ?? "An agent", dept: d?.name ?? null, title: String(q.question ?? ""),
-      options, takes: options[Number(q.default_choice)] ?? null, createdAt: Date.parse(String(q.created_at)), expiresAt: Date.parse(String(q.expires_at)), open: openPath("question", String(q.id)),
+      options, takes: raw[Number(q.default_choice)] || null, createdAt: Date.parse(String(q.created_at)), expiresAt: Date.parse(String(q.expires_at)), open: openPath("question", String(q.id)),
     });
   }
   return cards;
@@ -214,39 +230,49 @@ export async function sendChannelCards(origin: string, now = Date.now()): Promis
   if (!hasTelegram()) return 0;
   const links = await db().from("member_channels").select("member_id, chat_id, wants, quiet_from, quiet_to, linked_at").eq("kind", KIND);
   if (links.error || !links.data?.length) return 0;
-  const cards = await recentCards(now);
-  if (!cards.length) return 0;
-  const [members, sends, tz] = await Promise.all([
-    db().from("members").select("id, role").in("id", links.data.map((l) => String(l.member_id))),
-    db().from("channel_sends").select("member_id, card_key, message_id, sent_at").eq("kind", KIND).gte("sent_at", new Date(now - DAY).toISOString()).limit(5000),
+  const ids = links.data.map((l) => String(l.member_id));
+  const [cards, members, sends, tz] = await Promise.all([
+    recentCards(now),
+    db().from("members").select("id, role").in("id", ids),
+    db().from("channel_sends").select("member_id, card_key, message_id, sent_at").eq("kind", KIND).in("member_id", ids)
+      .gte("sent_at", new Date(now - DAY).toISOString()).order("sent_at", { ascending: false }).limit(5000),
     orgTz(),
   ]);
+  if (!cards.length) return 0;
   if (members.error || sends.error) throw new Error(missing((members.error ?? sends.error)!.message));
   const approver = new Set((members.data ?? []).filter((m) => isRole(m.role) && atLeast(m.role, "approver")).map((m) => String(m.id)));
-  const hour = localHour(now, tz);
+  const started = Date.now();
   let sent = 0;
   for (const l of links.data) {
+    // a slow Telegram never holds up the scheduler's other work: a time budget for the round
+    if (Date.now() - started > SEND_BUDGET_MS) break;
     const memberId = String(l.member_id);
-    if (!approver.has(memberId)) continue;
     const link = linkOf(l as Record<string, unknown>);
-    if (inQuiet(hour, link.quietFrom, link.quietTo)) continue;
-    const mine = (sends.data ?? []).filter((s) => String(s.member_id) === memberId);
-    const messages = new Set(mine.map((s) => String(s.message_id))).size;
-    const last = mine.reduce((m, s) => Math.max(m, Date.parse(String(s.sent_at)) || 0), 0);
-    // one message a round: a scheduler run started early (or by hand) doesn't send twice in 15 minutes
-    if (!underDailyCap(messages) || now - last < CHANNEL_CAPS.gapMinutes * 6e4) continue;
-    const picked = pickCards(cards, { wants: link.wants, linkedAt: Date.parse(link.linkedAt), sent: new Set(mine.map((s) => String(s.card_key))), now });
-    if (!picked.length) continue;
-    const quietEnded = picked.some((c) => inQuiet(localHour(c.createdAt, tz), link.quietFrom, link.quietTo));
-    const msg = messageFor(picked, origin, now, quietEnded);
+    const mine: SendRow[] = (sends.data ?? []).filter((x) => String(x.member_id) === memberId)
+      .map((x) => ({ cardKey: String(x.card_key), messageId: x.message_id == null ? null : String(x.message_id), sentAt: Date.parse(String(x.sent_at)) }));
+    const plan = planSend({ approver: approver.has(memberId), wants: link.wants, linkedAt: Date.parse(link.linkedAt), quietFrom: link.quietFrom, quietTo: link.quietTo, tz, now, sends: mine, cards });
+    if (!plan.cards.length) continue;
+    // claim the cards first, so two scheduler runs that overlap never send the same card twice
+    const at = new Date(now).toISOString();
+    const claim = await db().from("channel_sends").upsert(plan.cards.map((c) => ({ member_id: memberId, kind: KIND, card_key: c.key, message_id: null, sent_at: at })),
+      { onConflict: "member_id,kind,card_key", ignoreDuplicates: true }).select("card_key");
+    if (claim.error) { console.error("[channels] claim", claim.error.message); continue; }
+    const mineNow = new Set((claim.data ?? []).map((r) => String(r.card_key)));
+    const claimed = plan.cards.filter((c) => mineNow.has(c.key));
+    const msg = messageFor(claimed, origin, now, plan.quietEnded);
     if (!msg) continue;
+    const keys = claimed.map((c) => c.key);
     try {
       const id = await sendOrForget(memberId, String(l.chat_id), msg.text, msg.button);
-      const at = new Date(now).toISOString();
-      const { error } = await db().from("channel_sends").insert(picked.map((c) => ({ member_id: memberId, kind: KIND, card_key: c.key, message_id: id, sent_at: at })));
+      const { error } = await db().from("channel_sends").update({ message_id: id }).eq("member_id", memberId).eq("kind", KIND).in("card_key", keys);
       if (error) console.error("[channels] record", error.message);
       sent++;
-    } catch (e) { console.error("[channels] send", e instanceof Error ? e.message : e); }
+    } catch (e) {
+      // not sent: let the cards go again next round
+      await db().from("channel_sends").delete().eq("member_id", memberId).eq("kind", KIND).in("card_key", keys).is("message_id", null);
+      console.error("[channels] send", e instanceof Error ? e.message : e);
+      if (e instanceof TelegramError && e.status === 0) break; // Telegram is unreachable: stop for this round
+    }
   }
   return sent;
 }

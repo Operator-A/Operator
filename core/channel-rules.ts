@@ -5,7 +5,7 @@
 // The words a message carries are written by code. A card's title and draft are an agent's words: they are labelled
 // as such, stripped of links, email addresses and phone numbers, and cut short. Nothing typed in Telegram is ever an
 // approval, and nothing in a message picks a recipient, URL, product or category.
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { kindName } from "@/core/kind-labels";
 import { CHANNEL_CAPS, DEFAULT_WANTS, WANT_KEYS, isHour, type Wants } from "@/core/channel-words";
 
@@ -33,10 +33,14 @@ export function localHour(now: number, tz: string): number {
 
 // --- An agent's words, made safe to show ---------------------------------------------------------------------
 
-const URL_RE = /\b(?:https?:\/\/|www\.)\S+/gi;
-const DOMAIN_RE = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|co|app|shop|store|us|uk|ca|ai|dev|info|biz|me|xyz)\b(?:\/\S*)?/gi;
+// Telegram turns any domain, @name or scheme into a tappable link even in plain text, so every link-like token goes,
+// whatever its ending (a list of endings would let bit.ly or a new one through)
+const URL_RE = /\b[a-z][a-z0-9+.-]*:\/\/\S*/gi;
+const DOMAIN_RE = /(?<![\p{L}\p{N}_-])[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*\.[\p{L}][\p{L}\p{N}-]{1,62}(?![\p{L}\p{N}_-])(?:[/?#]\S*)?/giu;
 const EMAIL_RE = /[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+/g;
+const MENTION_RE = /(^|[^\p{L}\p{N}_])@([A-Za-z0-9_]{3,})/gu;
 const PHONE_RE = /(?:\+?\d[\d ().-]{7,}\d)/g;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}/;
 
 /** Text an agent wrote, with links, email addresses and phone numbers taken out, whitespace folded, cut to `max`. */
 export function cleanAgentText(raw: unknown, max: number): string {
@@ -44,7 +48,8 @@ export function cleanAgentText(raw: unknown, max: number): string {
     .replace(EMAIL_RE, "[address]")
     .replace(URL_RE, "[link]")
     .replace(DOMAIN_RE, "[link]")
-    .replace(PHONE_RE, (m) => (m.replace(/\D/g, "").length >= 9 ? "[number]" : m))
+    .replace(MENTION_RE, "$1[name]")
+    .replace(PHONE_RE, (m) => (m.replace(/\D/g, "").length >= 9 && !DATE_RE.test(m.trim()) ? "[number]" : m))
     .replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, "")
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
@@ -91,7 +96,7 @@ export const cardKey = (source: "approval" | "question", id: string) => `${sourc
 
 /** "in 71 h", "in 25 min", or "soon", worked out in code. */
 export function leftWords(expiresAt: number | null, now: number): string | null {
-  if (expiresAt == null) return null;
+  if (expiresAt == null || !Number.isFinite(expiresAt)) return null;
   const ms = expiresAt - now;
   if (ms <= 0) return "soon";
   const h = Math.floor(ms / 36e5);
@@ -173,10 +178,34 @@ export function pickCards(cards: readonly ChannelCard[], o: { wants: Wants; link
 /** Whether a member may get one more message: under the day's cap. */
 export const underDailyCap = (messagesToday: number) => messagesToday < CHANNEL_CAPS.perDay;
 
+/** A row of channel_sends as the scheduler reads it: what went to one member in the last day. */
+export interface SendRow { cardKey: string; messageId: string | null; sentAt: number }
+const isTest = (key: string) => key.startsWith("test:");
+
+/**
+ * What one linked member gets this round, worked out in code: nothing for a viewer, in quiet hours, past the day's
+ * cap or within 14 minutes of their last card message (a test doesn't hold cards back, but counts toward the cap);
+ * else the cards they want that weren't sent, and whether some waited for quiet hours to end.
+ */
+export function planSend(o: {
+  approver: boolean; wants: Wants; linkedAt: number; quietFrom: number; quietTo: number; tz: string; now: number;
+  sends: readonly SendRow[]; cards: readonly ChannelCard[];
+}): { cards: ChannelCard[]; quietEnded: boolean; why?: "viewer" | "quiet" | "cap" | "gap" | "none" } {
+  if (!o.approver) return { cards: [], quietEnded: false, why: "viewer" };
+  if (inQuiet(localHour(o.now, o.tz), o.quietFrom, o.quietTo)) return { cards: [], quietEnded: false, why: "quiet" };
+  const messages = new Set(o.sends.filter((s) => s.messageId != null).map((s) => s.messageId)).size;
+  if (!underDailyCap(messages)) return { cards: [], quietEnded: false, why: "cap" };
+  const last = o.sends.filter((s) => !isTest(s.cardKey)).reduce((m, s) => Math.max(m, s.sentAt || 0), 0);
+  if (o.now - last < CHANNEL_CAPS.gapMinutes * 6e4) return { cards: [], quietEnded: false, why: "gap" };
+  const cards = pickCards(o.cards, { wants: o.wants, linkedAt: o.linkedAt, sent: new Set(o.sends.map((s) => s.cardKey)), now: o.now });
+  if (!cards.length) return { cards, quietEnded: false, why: "none" };
+  return { cards, quietEnded: cards.some((c) => inQuiet(localHour(c.createdAt, o.tz), o.quietFrom, o.quietTo)) };
+}
+
 // --- Linking ---------------------------------------------------------------------------------------------------
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export const CODE_RE = /^[A-Za-z0-9_-]{24}$/;
+const CODE_RE = /^[A-Za-z0-9_-]{24}$/;
 
 /**
  * What the t.me link carries to the bot's Start: the business's id (no dashes) and the one-time code, 56 characters
@@ -208,9 +237,10 @@ export const codeLive = (expiresAt: number, usedAt: number | null, now: number) 
 
 /** Telegram's secret header against ours, in constant time; false when ours isn't set. */
 export function secretOk(got: string | null | undefined, want: string | null | undefined): boolean {
-  if (!want || !got) return false;
-  const a = Buffer.from(got), b = Buffer.from(want);
-  return a.length === b.length && timingSafeEqual(a, b);
+  // a weak secret counts as none: a guessable one would let anyone send the hook a /start or /stop for any chat
+  if (!want || !got || !secretShapeOk(want)) return false;
+  const a = createHash("sha256").update(got).digest(), b = createHash("sha256").update(want).digest();
+  return timingSafeEqual(a, b);
 }
 
 /** A webhook secret Telegram accepts: 1 to 256 letters, digits, _ and -. */
@@ -251,6 +281,7 @@ export const BOT_WORDS = {
   linked: (business: string) => `Linked to ${cleanAgentText(business, 60) || "your business"}. New cards to approve and questions from your agents will come here. To decide one, open it in OPERATOR.\n\nSend /stop to unlink.`,
   badCode: "That link didn’t work. It works once, for 10 minutes. Open Settings › Channels in OPERATOR and press Connect Telegram again.",
   taken: "This chat is already linked to someone else in that business. Each person links their own chat.",
+  stopFailed: "Couldn’t unlink right now. Try /stop again in a minute, or press Unlink on Settings › Channels.",
   stopped: "Unlinked. Nothing more comes to this chat. You can link again from Settings › Channels.",
   help: "This chat gets your cards from OPERATOR. Open a card to decide it there. Send /stop to unlink.",
   notLinked: "This chat isn’t linked to OPERATOR. Open Settings › Channels and press Connect Telegram.",

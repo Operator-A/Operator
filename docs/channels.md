@@ -29,7 +29,8 @@ next send.
 ## What a message says
 
 Code writes every message (`core/channel-rules.ts`). A card's title and draft are an agent's words, so they come under
-"<agent> wrote:", with links, email addresses and phone numbers taken out, at most 1,000 characters, in plain text (no
+"<agent> wrote:", with every link-like token (any domain, `@name` or `scheme://`, since Telegram links those by
+itself even in plain text), email addresses and phone numbers taken out, at most 1,000 characters, in plain text (no
 formatting, so nothing can become a link). The only button is a link back to this OPERATOR, over https. A lead's email
 or street address is never in a message. An approval's draft comes only from its known text fields (subject, caption,
 body, text, description, note).
@@ -46,6 +47,12 @@ message a round: the card itself, or a bundle ("3 new cards came in") that opens
   message when quiet hours end.
 - At most 20 messages a day (`CHANNEL_CAPS`), a test included; past it, cards wait in the Inbox.
 - Drafts still with their lead (the Inbox's FYI) aren't sent. Viewers get nothing.
+- Cards are claimed in `channel_sends` before the message goes, so two scheduler runs that overlap never send a card
+  twice; a send that fails gives the claim back for the next round. A round spends at most 15 seconds sending, and stops
+  when Telegram can't be reached.
+
+Who links which chat (the handle and the chat's last 4 digits) is on Audit. The webhook answers a chat at most 6 times a
+minute, and plain typing once an hour.
 
 ## Rules
 
@@ -54,7 +61,7 @@ message a round: the card itself, or a bundle ("3 new cards came in") that opens
   only recipient is the chat a member linked to themselves.
 - The bot's token is the app's own (`TELEGRAM_BOT_TOKEN`); only `integrations/telegram.ts` calls Telegram's API, and only
   `core/channels.ts` and the hook import it (`check:channels`). The webhook secret (`TELEGRAM_WEBHOOK_SECRET`) is checked
-  in constant time before the body is read. A self-hosted OPERATOR makes its own bot.
+  in constant time before the body is read; one shorter than 16 characters counts as none. A self-hosted OPERATOR makes its own bot.
 
 ## Files
 

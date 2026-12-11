@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   BOT_WORDS, CHANNEL_CAPS, DEFAULT_WANTS, WANT_KEYS, WANT_WORDS, bundleText, cardKey, cardText, cleanAgentText, codeLive, commandOf, draftOf, hourWords,
-  inQuiet, leftWords, linkUrl, localHour, messageFor, openPath, pickCards, readStart, readUpdate, readWants, secretOk, secretShapeOk, siteBase,
+  DEFAULT_QUIET, inQuiet, leftWords, planSend, type SendRow, linkUrl, localHour, messageFor, openPath, pickCards, readStart, readUpdate, readWants, secretOk, secretShapeOk, siteBase,
   startPayload, underDailyCap, type ChannelCard,
 } from "../core/channel-rules";
 import { TENANT_TABLES } from "../core/tenancy";
@@ -48,6 +48,12 @@ assert.ok(clean.includes("Order 1234"), "short numbers stay");
 assert.equal(cleanAgentText("a".repeat(50), 10).length, 10);
 assert.ok(cleanAgentText("a".repeat(50), 10).endsWith("…"));
 assert.equal(cleanAgentText("x\u0000\u0007y", 10), "xy", "control characters go");
+// Telegram links any domain, @name or scheme by itself, so none survive, whatever the ending
+for (const bad of ["verify at bit.ly/xyz now", "see evil.ru", "go to pay.support", "open tg://resolve?domain=x", "message @operator_billing", "visit café.shop", "x.de/login"]) {
+  const out = cleanAgentText(bad, 200);
+  assert.ok(!/\b[\p{L}\p{N}-]+\.[\p{L}]{2,}|@\w{3}|:\/\//u.test(out), `${bad} -> ${out}`);
+}
+assert.equal(cleanAgentText("Hold 2026-12-14 14:00, 3.5 kg, v2.0, e.g. this", 200), "Hold 2026-12-14 14:00, 3.5 kg, v2.0, e.g. this", "dates, decimals and abbreviations stay");
 assert.equal(draftOf({ subject: "Spring sale", body: "Hi all, see example.com", to: "a@b.co", url: "https://x.y" }), "Subject: Spring sale\nHi all, see [link]");
 assert.equal(draftOf({ amount: 40 }), "", "only known text fields are words");
 assert.equal(draftOf("nope"), "");
@@ -66,6 +72,8 @@ assert.ok(quText.includes("· Yes\n· No") && quText.includes("If nobody answers
 assert.equal(leftWords(now + 30 * 6e4, now), "in 30 min");
 assert.equal(leftWords(now - 1, now), "soon");
 assert.equal(leftWords(null, now), null);
+assert.equal(leftWords(Number.NaN, now), null, "no expiry read means no expiry words");
+assert.ok(cardText({ ...qu, takes: null }, now).endsWith("Open it in OPERATOR to answer."));
 assert.equal(cardText({ ...ap, tool: null }, now).split("\n")[1], "Kit wants to make a change: Mercury change");
 assert.ok(cardText({ ...ap, title: "x".repeat(9000), draft: "y".repeat(9000) }, now).length <= CHANNEL_CAPS.messageMax);
 
@@ -94,6 +102,21 @@ assert.deepEqual(pickCards([{ ...ap, createdAt: now - 25 * h }], { wants: DEFAUL
 assert.equal(underDailyCap(19), true);
 assert.equal(underDailyCap(20), false);
 assert.equal(CHANNEL_CAPS.perDay, 20);
+
+// ---- one member's round (planSend): viewers, quiet hours, the cap, the gap, a test, waiting for quiet hours
+const base = { approver: true, wants: DEFAULT_WANTS, linkedAt: 0, quietFrom: 21, quietTo: 8, tz: "UTC", now, sends: [] as SendRow[], cards: [ap, qu] };
+assert.equal(planSend(base).cards.length, 2);
+assert.equal(planSend({ ...base, approver: false }).why, "viewer", "viewers get nothing");
+assert.equal(planSend({ ...base, now: Date.parse("2026-12-11T23:00:00Z") }).why, "quiet");
+const day = Array.from({ length: 20 }, (_, i) => ({ cardKey: `approval:x${i}`, messageId: String(i), sentAt: now - (i + 1) * h }));
+assert.equal(planSend({ ...base, sends: day }).why, "cap", "20 messages a day");
+assert.equal(planSend({ ...base, sends: day.map((d) => ({ ...d, messageId: "1" })) }).cards.length, 2, "the cap counts messages, not cards");
+assert.equal(planSend({ ...base, sends: [...day.slice(0, 5).map((d): SendRow => ({ ...d, messageId: null })), ...day.slice(5)] }).cards.length, 2, "an unsent claim isn't a message");
+assert.equal(planSend({ ...base, sends: [{ cardKey: "approval:old", messageId: "9", sentAt: now - 5 * 6e4 }] }).why, "gap", "one message a round");
+assert.equal(planSend({ ...base, sends: [{ cardKey: `test:${now}`, messageId: "9", sentAt: now - 5 * 6e4 }] }).cards.length, 2, "a test doesn't hold cards back");
+assert.equal(planSend({ ...base, sends: [{ cardKey: "approval:a1", messageId: "9", sentAt: now - h }] }).cards.map((c) => c.key).join(), "question:q1");
+assert.equal(planSend({ ...base, cards: [{ ...ap, createdAt: Date.parse("2026-12-11T06:00:00Z") }] }).quietEnded, true, "a card from quiet hours says it waited");
+assert.equal(planSend(base).quietEnded, false);
 assert.ok(CHANNEL_CAPS.gapMinutes >= 14 && CHANNEL_CAPS.gapMinutes < 15, "one message a scheduler round");
 
 // ---- linking: the business and a one-time code in Telegram's 64 characters; nothing else reads as a link
@@ -115,10 +138,12 @@ assert.equal(codeLive(now + 1, now - 5, now), false, "used once, then dead");
 assert.equal(CHANNEL_CAPS.codeMinutes, 10);
 
 // ---- Telegram's side: the secret header, and only a private chat's text is read
-assert.equal(secretOk("abc", "abc"), true);
-assert.equal(secretOk("abd", "abc"), false);
+const sec = "s3cret_value_for_the_hook_0123456";
+assert.equal(secretOk(sec, sec), true);
+assert.equal(secretOk(sec + "x", sec), false);
+assert.equal(secretOk("abc", "abc"), false, "a weak secret counts as none");
 assert.equal(secretOk("abc", undefined), false, "no secret set refuses everything");
-assert.equal(secretOk(null, "abc"), false);
+assert.equal(secretOk(null, sec), false);
 assert.equal(secretShapeOk("short"), false);
 assert.equal(secretShapeOk("a".repeat(32)), true);
 const msg = (chat: Record<string, unknown>, text: unknown = "hi") => ({ update_id: 1, message: { chat, text, from: { username: "mara_jp", first_name: "Mara" } } });
@@ -169,7 +194,8 @@ assert.deepEqual(rpcCallers, ["core/channels.ts"], "member_for_chat is used only
 
 // the hook: Telegram's secret first; /start runs as the business the link names; typing decides nothing
 const hook = read("app/api/hooks/telegram/route.ts");
-assert.ok(hook.indexOf("secretOk(") < hook.indexOf("req.text()"), "the secret is checked before the body is read");
+assert.ok(hook.indexOf("secretOk(") >= 0 && hook.indexOf("req.text()") > hook.indexOf("secretOk("), "the secret is checked before the body is read");
+assert.ok(/chatAllowed\(/.test(hook), "a chat that floods the bot gets no replies");
 assert.ok(/withOrg\(start\.org/.test(hook), "a link runs as its business");
 assert.ok(!/decide|approve\(|answerQuestion|decideWithTrust/.test(hook), "the hook decides no card");
 const core = read("core/channels.ts");
@@ -177,12 +203,19 @@ assert.ok(!/decideWithTrust|answerQuestion|callWriteTool|core\/gateway/.test(cor
 
 // actions: approver first, each one; the page is a Settings section
 const acts = read("dashboard/channelActions.ts");
-const fns = acts.match(/export async function \w+/g) ?? [];
-assert.ok(fns.length >= 6);
+const fns = (acts.match(/export async function \w+/g) ?? []).map((f) => f.split(" ").pop()).sort();
+assert.deepEqual(fns, ["channelConnect", "channelQuiet", "channelStatus", "channelTest", "channelUnlink", "channelWant"]);
+assert.ok(/await import\("qrcode"\)/.test(acts) && !/^import .*qrcode/m.test(acts), "qrcode loads only on Connect");
 for (const f of acts.split(/export async function /).slice(1)) assert.ok(/^\w+\([^)]*\)[^\n]*\{\n\s+const \{ me, no \} = await asRole\("approver"\)/.test(f), `asRole first in ${f.slice(0, 30)}`);
 assert.ok(CORE_SECTIONS.some((s) => s.slug === "channels"), "Settings has a Channels section");
 assert.ok(/sendChannelCards\(origin, now\)/.test(read("app/api/dispatch/route.ts")), "the scheduler sends each business's new cards");
 assert.ok(!/router\.refresh\(\)/.test(read("dashboard/components/channels.tsx")), "no refresh after an action");
-assert.ok(!/@\/core\/channel-rules|node:/.test(read("dashboard/components/channels.tsx")), "the page's client code takes only the words file");
+const clientImports = [...read("dashboard/components/channels.tsx").matchAll(/^import (type )?.* from "([^"]+)";/gm)].filter((m) => !m[1]).map((m) => m[2]).sort();
+assert.deepEqual(clientImports, ["./client", "@/core/channel-words", "react"], "the page's client code takes only the words file");
+// the defaults in code are the migration's
+assert.ok(/"approve":\s*true,\s*"answer":\s*true,\s*"fix":\s*false,\s*"brief":\s*false/.test(sql), "wants default matches");
+assert.ok(new RegExp(`quiet_from smallint[^,]*default ${DEFAULT_QUIET.from}`).test(sql) && new RegExp(`quiet_to smallint[^,]*default ${DEFAULT_QUIET.to}`).test(sql), "quiet hours default matches");
+assert.ok(/review_status\.neq\.waiting/.test(core) && /eq\("status", "pending"\)/.test(core), "drafts with their lead aren't sent");
+assert.ok(/ignoreDuplicates: true/.test(core), "cards are claimed before a send, so overlapping rounds don't send twice");
 
 console.log("check:channels ok");
