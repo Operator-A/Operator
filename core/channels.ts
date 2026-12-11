@@ -315,7 +315,9 @@ async function cardEnds(rows: readonly { key: string; viewer: string }[]): Promi
   const apIds = [...new Set(rows.map((r) => idOf(r.key, "approval")).filter((x): x is string => !!x))];
   const quIds = [...new Set(rows.map((r) => idOf(r.key, "question")).filter((x): x is string => !!x))];
   const [ap, qu] = await Promise.all([
-    apIds.length ? db().from("approvals").select("id, agent_id, title, status, reject_kind, decided_by, decided_at").in("id", apIds) : null,
+    // with an approver's send-back note (approval cards slice 2), or the older shape until that migration is applied
+    apIds.length ? db().from("approvals").select("id, agent_id, title, status, reject_kind, decided_by, decided_at, owner_note").in("id", apIds)
+      .then((r) => (r.error ? db().from("approvals").select("id, agent_id, title, status, reject_kind, decided_by, decided_at").in("id", apIds) : r)) : null,
     quIds.length ? db().from("questions").select("id, agent_id, question, state, choice, options, answered_by, ended_at").in("id", quIds) : null,
   ]);
   const apRows = ap && !ap.error ? new Map((ap.data ?? []).map((r) => [String(r.id), r])) : null;

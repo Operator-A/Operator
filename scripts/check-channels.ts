@@ -305,7 +305,9 @@ assert.equal(approvalOutcome({ status: "pending" }, "a@b.co"), null, "a waiting 
 assert.deepEqual(approvalOutcome({ status: "rejected", reject_kind: "not_now", decided_by: "A@B.co", decided_at: "2026-12-11T20:14:00Z" }, "a@b.co"), { state: "not_now", byYou: true, at: noon });
 assert.equal(approvalOutcome({ status: "edited", decided_by: "x@y.co" }, "a@b.co")?.state, "approved");
 assert.equal(approvalOutcome({ status: "expired" }, "a@b.co")?.state, "expired");
-assert.equal(approvalOutcome({ status: "sent_back" }, "a@b.co")?.state, "gone");
+assert.equal(approvalOutcome({ status: "sent_back" }, "a@b.co")?.state, "gone", "a lead's send-back keeps the plain words");
+assert.equal(approvalOutcome({ status: "sent_back", owner_note: "shorter please", decided_by: "a@b.co" }, "a@b.co")?.state, "sent_back");
+assert.equal(outcomeLine({ state: "sent_back", byYou: true, at: noon }, tz), "↩ Sent back for a revision by you at 2:14 PM. The new version comes as its own card.");
 assert.equal(questionOutcome({ state: "open" }, "a@b.co"), null);
 assert.deepEqual(questionOutcome({ state: "answered", choice: 1, options: ["Yes", "No"], answered_by: "a@b.co", ended_at: "2026-12-11T20:14:00Z" }, "a@b.co"), { state: "answered", choice: "No", byYou: true, at: noon });
 assert.equal(questionOutcome({ state: "expired", choice: 0, options: ["Yes"] }, "a@b.co")?.state, "defaulted");

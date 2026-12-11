@@ -370,7 +370,7 @@ export function splitSends(rows: readonly SentRow[]): { single: SentRow[]; bundl
 
 /** How a card ended, as the edited message says it. */
 export interface Outcome {
-  state: "approved" | "rejected" | "not_now" | "expired" | "answered" | "defaulted" | "gone";
+  state: "approved" | "rejected" | "not_now" | "expired" | "answered" | "defaulted" | "sent_back" | "gone";
   /** The option picked or taken, for a question (an agent's words). */
   choice?: string | null;
   byYou: boolean;
@@ -394,6 +394,7 @@ export function outcomeLine(o: Outcome, tz: string): string {
     case "not_now": return `Not now${by.replace(" by", ", by")}${at}.`;
     case "answered": return `✓ Answered${pick ? ` “${pick}”` : ""}${by}${at}.`;
     case "defaulted": return `Nobody answered, so it took${pick ? ` “${pick}”` : " its default"}.`;
+    case "sent_back": return `↩ Sent back for a revision${by}${at}. The new version comes as its own card.`;
     case "expired": return "This card expired.";
     default: return "This card isn’t waiting any more.";
   }
@@ -406,12 +407,14 @@ export function closedText(c: Pick<ChannelCard, "kind" | "who" | "title">, o: Ou
 }
 
 /** How an approval row ended, from its own status and who decided it. */
-export function approvalOutcome(r: { status: string; reject_kind?: string | null; decided_by?: string | null; decided_at?: string | null }, viewer: string): Outcome | null {
+export function approvalOutcome(r: { status: string; reject_kind?: string | null; decided_by?: string | null; decided_at?: string | null; owner_note?: string | null }, viewer: string): Outcome | null {
   if (r.status === "pending") return null;
   const byYou = !!r.decided_by && r.decided_by.toLowerCase() === viewer.toLowerCase();
   const at = r.decided_at ? Date.parse(r.decided_at) : null;
   const state: Outcome["state"] = r.status === "approved" || r.status === "edited" ? "approved" : r.status === "expired" ? "expired"
-    : r.status === "rejected" ? (r.reject_kind === "not_now" ? "not_now" : "rejected") : "gone";
+    : r.status === "rejected" ? (r.reject_kind === "not_now" ? "not_now" : "rejected")
+    // an approver's send-back carries their note (approval cards slice 2); a lead's send-back keeps the plain words
+    : r.status === "sent_back" && r.owner_note ? "sent_back" : "gone";
   return { state, byYou, at: Number.isFinite(at) ? at : null };
 }
 
