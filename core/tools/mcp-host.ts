@@ -11,7 +11,7 @@
 // numbers out. What a tool returns is the same ToolResult as before: data, numbers worked out in
 // code, and picks.
 import { MCP_PROTOCOL, parseRpc, toolPayload } from "@/core/mcp-rules";
-import { checkInput, inputSchema, paramsOf, type ToolCtx, type ToolDef, type ToolResult } from "./types";
+import { checkInput, inputSchema, onClaudeSide, paramsOf, type ToolCtx, type ToolDef, type ToolResult } from "./types";
 
 export const HOST_NAME = "operator-tools";
 /** Where the caller's context rides on a request (MCP's `_meta`): who is calling, and what the spec allows. */
@@ -22,7 +22,7 @@ type Json = Record<string, unknown>;
 const obj = (x: unknown): Json => (x && typeof x === "object" && !Array.isArray(x) ? (x as Json) : {});
 
 /** A tool this server serves: code runs it, it writes nothing, and it isn't one of Claude's own server tools. */
-export const served = (t: ToolDef | undefined): t is ToolDef => !!t && (t.kind === "read" || t.kind === "calculate") && !!t.run && !t.server;
+export const served = (t: ToolDef | undefined): t is ToolDef => !!t && (t.kind === "read" || t.kind === "calculate") && !!t.run && !onClaudeSide(t);
 
 const EMPTY_CTX: ToolCtx = { agentId: "", notionPages: [], outputSources: [] };
 function ctxOf(params: Json): ToolCtx {

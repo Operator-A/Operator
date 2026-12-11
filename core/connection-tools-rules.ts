@@ -168,6 +168,11 @@ export const SERVER_TOOL_TEXT: Record<McpId, Texts> = {
     github_open_issues: { label: "Read issues", line: "Open issues in the repos you picked", by: ["github_open_issues"] },
     github_checks: { label: "Read checks", line: "Passing and failing checks per branch", by: ["github_checks"] },
   },
+  browser: {
+    browser_open: { label: "Start a browser", line: "A hosted browser for one run, that only reads", by: ["browser_look"] },
+    browser_act: { label: "Look at web pages", line: "Open, click, scroll, read and take screenshots", by: ["browser_look"] },
+    browser_close: { label: "End the browser", line: "Closes the run's browser when it's done", by: ["browser_look"] },
+  },
 };
 
 export type ToolKindHere = "write" | "report" | "read";

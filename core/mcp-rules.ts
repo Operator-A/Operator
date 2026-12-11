@@ -479,6 +479,23 @@ export const MCP_SERVERS = {
     writeTools: [{ tool: "meta_pause_ad", actionType: "meta.pause_ad" }],
     signInHint: "Sign in with the same Facebook account and allow OPERATOR to manage your ads. Only the gateway uses this sign-in, to pause an ad you approved; it can’t change a budget or start anything.",
   },
+  browser: {
+    id: "browser",
+    name: "Browser",
+    job: "Agents you pick open and read web pages with it. It never sends anything.",
+    scopeWords: "looks only; anything that would send is stopped",
+    // Our own server (integrations/browser-server.ts, docs/browser.md, agents browse the web slice 1). It
+    // drives a hosted Browserbase browser for one run at a time with the business's own key. Every request the
+    // page makes is checked first (core/browser-rules.ts requestAllowed): only plain reads to public hosts
+    // leave, so no form, sign-in, purchase or post is ever sent. No write tool, no gateway action type.
+    auth: "token",
+    url: "https://api.browserbase.com/v1",
+    readTools: ["browser_open", "browser_act", "browser_close"],
+    reportTools: [],
+    scopes: ["a Browserbase API key (it starts browsers in your Browserbase project; OPERATOR's browser only reads pages)"],
+    writeTools: [],
+    signInHint: "In Browserbase: Settings, API Keys, copy your API key. Paste it here (bb_live_…). Browser time is billed by Browserbase to your account.",
+  },
   github: {
     id: "github",
     name: "GitHub",

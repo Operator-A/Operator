@@ -27,7 +27,7 @@ import { UNKNOWN_BUSINESS, type Business } from "@/core/business-rules";
 import { withRun } from "@/core/runs";
 import { dayTitle, localDate } from "@/core/time";
 import { TOOLS } from "@/core/tools/catalog";
-import type { ToolDef } from "@/core/tools/types";
+import { onClaudeSide, type ToolDef } from "@/core/tools/types";
 import { handOutTool } from "@/core/hand-out-tool";
 import { draftProjectTool } from "@/core/project-tools";
 import { DRAFT_SAVED, draftOf, ownerSeats } from "@/core/project-rules";
@@ -236,7 +236,7 @@ function departmentMenuTool(): ToolDef {
       ]);
       const [d, own, servers, ctx] = await Promise.all([loadDraft(), ownMeasureDefs().catch(() => []), listCustomServers().catch(() => []), draftCtx()]);
       const measures = [...MEASURES, ...own].filter((m) => m.available).map((m) => ({ key: m.key, label: m.label, unit: m.unit, kind: m.shape }));
-      const tools = Object.values(TOOLS).filter((t) => (t.kind === "read" || t.kind === "calculate") && !t.server && !t.codeOnly).map((t) => ({ id: t.id, label: t.label, reads: t.detail.slice(0, 140) }));
+      const tools = Object.values(TOOLS).filter((t) => (t.kind === "read" || t.kind === "calculate") && !onClaudeSide(t) && !t.codeOnly).map((t) => ({ id: t.id, label: t.label, reads: t.detail.slice(0, 140) }));
       return {
         data: {
           measures, readTools: tools,
@@ -325,7 +325,7 @@ export async function askAvery(message: string, opts: { origin?: string; askedBy
     return `${DRAFT_SAVED}: ${d.draft.title}${d.draft.tasks.length ? ` (${d.draft.tasks.length} task${d.draft.tasks.length === 1 ? "" : "s"})` : ""}. Open it on Projects to check and create it.`;
   });
   const chatTools = [crewNowTool(org), saveRuleTool(message, reach, agentId), fileProposalTool(reach), departmentMenuTool(), departmentDraftTool(), draftTool, ...(handing ? [handOutTool(plan, under)] : []), ...(similar ? [similar] : [])];
-  const reads = base.tools.filter((id) => (TOOLS[id]?.kind === "read" || TOOLS[id]?.kind === "calculate") && !TOOLS[id]?.server);
+  const reads = base.tools.filter((id) => (TOOLS[id]?.kind === "read" || TOOLS[id]?.kind === "calculate") && !onClaudeSide(TOOLS[id]));
   const spec: AgentSpec = {
     ...base,
     directive: directive(base.name, await loadBusiness().catch(() => UNKNOWN_BUSINESS), handLine(base.name, use, under)),

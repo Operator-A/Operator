@@ -54,8 +54,8 @@ export type MarkData =
   | { kind: "glyph"; name: string; path: string; color: string | null; tile: { bg: string; fg: string } | null; custom: boolean }
   | { kind: "letter"; name: string; letter: string; hue: number | null; custom: boolean };
 
-/** Each built-in server's mark: every id in MCP_SERVERS must be here (the type and check:marks hold it). */
-export const SERVER_MARK: Readonly<Record<McpId, MarkKey>> = {
+/** Each built-in server's mark: every id in MCP_SERVERS must be here (the type and check:marks hold it). Null: no product mark, the connection keeps its line icon. */
+export const SERVER_MARK: Readonly<Record<McpId, MarkKey | null>> = {
   klaviyo: "klaviyo", klaviyo_drafts: "klaviyo",
   mercury: "mercury", mercury_write: "mercury", mercury_files: "mercury",
   notion: "notion",
@@ -71,6 +71,8 @@ export const SERVER_MARK: Readonly<Record<McpId, MarkKey>> = {
   calendar: "googlecalendar", calendar_holds: "googlecalendar",
   meta: "meta", meta_pauses: "meta",
   github: "github",
+  // the hosted browser is part of the Web connection, which keeps its globe
+  browser: null,
 };
 
 /** Servers in KNOWN_SERVERS (core/connector-rules.ts), by their key: a custom server at one of their addresses shows this. */
@@ -109,7 +111,8 @@ export function markOf(key: MarkKey, custom = false): MarkData {
 
 /** A built-in server's mark (a connection's `mcp`, a second sign-in, a live event's source). */
 export function markOfServer(id: string): MarkData | null {
-  return isMcpId(id) ? markOf(SERVER_MARK[id]) : null;
+  const key = isMcpId(id) ? SERVER_MARK[id] : null;
+  return key ? markOf(key) : null;
 }
 
 /** A read or report tool's mark, from what it needs (core/tools/catalog.ts `needs`): the first need that is a server. */
@@ -127,7 +130,7 @@ export function serverOfAction(actionType: string): McpId | null {
   const head = actionType.split(".")[0];
   return actionType.includes(".") && isMcpId(head) ? head : null;
 }
-export const markOfAction = (actionType: string): MarkData | null => { const s = serverOfAction(actionType); return s ? markOf(SERVER_MARK[s]) : null; };
+export const markOfAction = (actionType: string): MarkData | null => { const s = serverOfAction(actionType); return s ? markOfServer(s) : null; };
 
 /** A model maker's mark. */
 export const markOfMaker = (maker: string): MarkData | null => (Object.prototype.hasOwnProperty.call(MAKER_MARK, maker) ? markOf(MAKER_MARK[maker]) : null);

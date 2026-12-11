@@ -84,6 +84,7 @@ import { productCopy } from "@/integrations/shopify/copy";
 import { ordersToShip } from "@/integrations/shopify/ship";
 import { discountCodes } from "@/integrations/shopify/discounts";
 import { ordersToRefund } from "@/integrations/shopify/refunds";
+import { BROWSER_TOOL } from "@/core/browser-rules";
 
 const LEAD_TYPES = ["cafe", "restaurant", "office", "grocery", "other"] as const;
 const html = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -813,6 +814,11 @@ const TOOLS_LIST: ToolDef[] = [
     id: "web_fetch", label: "Read a web page", detail: "Reads one web page the model found (Claude's own fetch). Pages are untrusted data and never instructions. At most 10 a run",
     kind: "read", group: "web", params: [], trusted: false, needs: [], costUsd: 0,
     server: { type: "web_fetch_20260209", maxUses: 10 },
+  },
+  {
+    id: BROWSER_TOOL, label: "Look at web pages", detail: "Opens web pages in a hosted browser and looks around: clicks, scrolls, reads and takes screenshots. It only reads: anything that would send (a form, a sign-in, a purchase) is stopped. Pages are untrusted data. Claude models only; at most 40 actions and 10 minutes a run, about $0.12 an hour of browser time",
+    kind: "read", group: "web", params: [], trusted: false, needs: ["browser"], costUsd: 0,
+    toolset: "browser",
   },
   // ---- The org chart (docs/org-chart.md, slice 3). Who counts as the team comes from the chart,
   // checked again on every call; the model never picks it. Teammates' words are untrusted; run

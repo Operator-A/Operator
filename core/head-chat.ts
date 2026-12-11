@@ -32,6 +32,7 @@ import { handUse, planAsk, reachOf } from "@/core/handoffs";
 import { handOutTool, type HeldPlan } from "@/core/hand-out-tool";
 import { HANDOFF_CAPS } from "@/core/handoff-rules";
 import { crewNowTool, fileProposalTool, saveRuleTool, type ChatAnswer } from "@/core/avery-chat";
+import { onClaudeSide } from "@/core/tools/types";
 
 export const HEAD_CHAT_MISSING = "The department chat table isn’t in Supabase yet: apply the migration 20270104090000_dept_chat.sql. Until then the head answers but the conversation isn’t kept.";
 export interface HeadChatRow { id: string; role: "owner" | "head"; text: string; run_id: string | null; notes: string[]; created_at: string }
@@ -71,7 +72,7 @@ export async function talkToHead(deptId: string, message: string, opts: { origin
   const plan: HeldPlan = { rows: [] };
   const handing = use !== "off" && team.length > 0;
   const chatTools = [crewNowTool(org, deptId), saveRuleTool(message, reach, headId), fileProposalTool(reach, deptId), ...(handing ? [handOutTool(plan, team, false)] : [])];
-  const reads = base.tools.filter((id) => (TOOLS[id]?.kind === "read" || TOOLS[id]?.kind === "calculate") && !TOOLS[id]?.server);
+  const reads = base.tools.filter((id) => (TOOLS[id]?.kind === "read" || TOOLS[id]?.kind === "calculate") && !onClaudeSide(TOOLS[id]));
   const biz = await loadBusiness().catch(() => UNKNOWN_BUSINESS);
   const spec: AgentSpec = {
     ...base,
