@@ -104,7 +104,25 @@ The red dot on Activity in the menu stays three cheap counts (failed jobs in the
 connections) so every page's frame stays fast. It is a subset of Fix now: a row like an unwritten report shows on the
 panel without lighting the dot.
 
-## Later slices
+## What it checks (slice 3)
 
-- Slice 3: approvals expiring, lessons and skills expiring, Handbook Still true?, unused connections, MCP
-  `get_ops_check`.
+| Row | Level | Fix |
+| --- | --- | --- |
+| 3 or more approval cards expired unanswered in 7 days (the gateway's stale ones, after `approval_expiry_hours`) | Worth a look | Open the Inbox |
+| Lessons waiting for a Keep that expire within 2 days | Worth a look | See the lessons |
+| Skill suggestions that expire within 2 days | Worth a look | See the skills |
+| Kept Handbook pages past Still true? (90 days unlooked at), general and department pages | Worth a look | Open the Handbook |
+| Connections signed in for over 30 days, not paused, that no run's tool step or approval card used in 30 days, in one row | Worth a look | Open Connections |
+
+A connection counts as used when a run called one of its tools (`run_steps`, by each catalog tool's `needs`, or a custom
+server's own tool ids) or a card used one of its write tools (`agent_actions`, by action type). Servers whose use doesn't show
+that way are left out: those with report tools (written by code after a run) and GitHub (agents in Claude reach it through
+their routine). These reads are skipped by the light read, so they never email.
+
+**Morning brief.** Its fixed watch list no longer has its own failed-runs line: it lists the Ops check's Fix-now rows, each
+with its fix (`core/brief/rules.ts`, the light read).
+
+**Your Claude.** `get_ops_check` on OPERATOR's MCP server (`docs/operator-mcp.md`) returns the rows as Activity shows them
+(Fix now, Worth a look, Checked and fine), each fix as a link into OPERATOR. It is read only, for any member.
+
+**Phone.** Since slice 1, each row is one line that opens a sheet with its why and its fix, per the mockup's phone board.

@@ -105,6 +105,9 @@ export const OP_TOOLS: readonly OpTool[] = [
     inputSchema: { type: "object", properties: { agent: AGENT_ARG, limit: { type: "integer", minimum: 1, maximum: 20, description: "How many runs (default 10)." } }, additionalProperties: false } },
   { name: "list_waiting", title: "Waiting for you", kind: "read", min: "viewer",
     description: "Approval cards, proposals, Ask me plans (ask_me_plans: an ask whose hand-offs wait for Go, with each task and who it goes to) questions agents asked (questions: each with its options and the one it takes if nobody answers) and skill suggestions (skills) waiting for a person, in words, each with its link. Deciding and answering happen in OPERATOR, never here.", inputSchema: none },
+  // the Ops check (docs/ops.md, slice 3): read only; every fix happens in OPERATOR, by a person
+  { name: "get_ops_check", title: "Ops check", kind: "read", min: "viewer",
+    description: "OPERATOR's own health for this business: what is broken (fix_now), what is drifting (worth_a_look) and what was checked and is fine, each with its one fix and link. Worked out in code. A row quoting a run's error quotes the run's words. Fixing happens in OPERATOR, never here.", inputSchema: none },
   { name: "list_tools", title: "Tools an agent can have", kind: "read", min: "viewer",
     description: "The tools an agent can be given (reads, calculations, reports) and whether each one's service is connected. Actions are listed apart: only an approver grants those, in OPERATOR.", inputSchema: none },
   { name: "list_brains", title: "Models", kind: "read", min: "viewer",

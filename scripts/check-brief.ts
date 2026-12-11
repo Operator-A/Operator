@@ -13,20 +13,21 @@ assert.deepEqual(parseJudgment("Focus: Ship it. Now.\n- one\nFinance: Cash is fi
 assert.equal(parseJudgment("focus: x\n- 1\n- 2\n- 3\n- 4\n- 5\n- 6")?.watch.length, 5);
 
 // ---- the fixed rules
-const none = rulesJudgment({ behind: [], openOrders: null, agentRuns: [] });
+const none = rulesJudgment({ behind: [], openOrders: null, opsFix: [] });
 assert.equal(none.focus.action, "Pick one thing that grows the business");
 assert.deepEqual(none.watch, []);
-const ship = rulesJudgment({ behind: [], openOrders: { unfulfilled: 2, partial: 1, onHold: ["#1001"] }, agentRuns: [] });
+const ship = rulesJudgment({ behind: [], openOrders: { unfulfilled: 2, partial: 1, onHold: ["#1001"] }, opsFix: [] });
 assert.equal(ship.focus.action, "Ship the 3 open orders");
 assert.deepEqual(ship.watch, ["1 order on hold: #1001."]);
 const goals = rulesJudgment({
   behind: [{ title: "Land 5 accounts", line: "1 of 5 won", status: "behind" }, { title: "Runway above 12 months", line: "9.1 months", status: "missed" }],
   openOrders: { unfulfilled: 4, partial: 0, onHold: [] },
-  agentRuns: [{ agent_id: "a1", status: "failed", error: "Shopify said no" }, { agent_id: "a2", status: "ok", error: null }],
-  names: { a1: "Finn" },
+  opsFix: [{ title: "Finn’s last 3 runs failed", fix: "Sign in again" }],
 });
 assert.equal(goals.focus.action, "Get Runway above 12 months back on track", "a missed date comes first");
-assert.deepEqual(goals.watch, ["Runway above 12 months is past its date: 9.1 months.", "Land 5 accounts is behind: 1 of 5 won.", "Finn's run failed: Shopify said no."]);
+assert.deepEqual(goals.watch, ["Runway above 12 months is past its date: 9.1 months.", "Land 5 accounts is behind: 1 of 5 won.", "Finn’s last 3 runs failed. Fix: Sign in again."], "what's broken comes from the Ops check, grouped, with its fix");
+assert.ok(!/status === "failed"\)\.map/.test(readFileSync("core/brief/rules.ts", "utf8")), "the brief's own failed-runs rule is gone");
+assert.match(readFileSync("core/brief/index.ts", "utf8"), /readOps\(Date\.now\(\), \{ light: true \}\)/, "the brief reads the Ops check's Fix-now rows");
 
 // ---- open orders by Shopify's own status
 const oc = openCounts([

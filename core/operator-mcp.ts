@@ -45,6 +45,7 @@ import { chainRunView, modelLabel } from "@/core/chain-view";
 import { STATE_LOOK } from "@/core/run-view-rules";
 import { orgTz } from "@/core/tz";
 import { latestReports } from "@/core/reports";
+import { readOps } from "@/core/ops";
 import { scoreRows, type BoardRoster } from "@/core/scoreboard";
 import { stagesFor } from "@/core/lifecycle";
 import { stageForClaude } from "@/core/lifecycle-rules";
@@ -492,6 +493,14 @@ async function listPacks(origin: string): Promise<ToolAnswer> {
 async function listBrains(): Promise<ToolAnswer> {
   const body = { models: MODEL_LIST.filter((m) => specModelOk(m.id)).map((m) => ({ id: m.id, label: m.label, provider: m.provider, usd_per_million_in: money(m.in * 1e6), usd_per_million_out: money(m.out * 1e6) })) };
   return { text: answerText(body, null) };
+}
+
+/** The Ops check (docs/ops.md, slice 3), read only: the rows as Activity shows them, each fix as a link into OPERATOR. */
+async function getOpsCheck(origin: string): Promise<ToolAnswer> {
+  const { findings, fine } = await readOps();
+  const row = (x: (typeof findings)[number]) => ({ title: clip(x.title, 200), why: clip(x.why, 400), fix: x.fix.label, link: `${origin}${x.fix.kind === "link" ? x.fix.href : "/activity#ops"}` });
+  const body = { fix_now: findings.filter((x) => x.level === "fix").map(row), worth_a_look: findings.filter((x) => x.level === "look").map(row), checked_and_fine: fine.map((f) => `${f.k}: ${f.v}`) };
+  return { text: answerText(body, `${origin}/activity#ops`) };
 }
 
 // ---- Draft tools (slice 2, owner only)
@@ -1021,6 +1030,7 @@ export function runTool(caller: Caller, origin: string, tool: OpTool, args: Reco
       case "list_waiting": return listWaiting(origin);
       case "list_tools": return listTools(origin);
       case "list_brains": return listBrains();
+      case "get_ops_check": return getOpsCheck(origin);
       case "create_agent": return createAgent(caller, origin, args);
       case "update_agent": return updateAgent(caller, origin, args);
       case "propose": return propose(caller, origin, args);

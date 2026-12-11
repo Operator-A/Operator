@@ -8,12 +8,12 @@ export interface Judgment { watch: string[]; focus: { action: string; reason: st
 /** A goal that's behind or missed its date, as the brief's facts carry it. */
 export interface GoalBehind { title: string; line: string; status: "behind" | "missed" }
 
-/** What the fixed rules look at: goals that are behind, open orders, failed runs. */
+/** What the fixed rules look at: goals that are behind, open orders, and the Ops check's Fix-now rows (docs/ops.md). */
 export interface RuleFacts {
   behind: GoalBehind[];
   openOrders: OpenCounts | null;
-  agentRuns: { agent_id: string; status: string; error: string | null }[];
-  names?: Record<string, string>;
+  /** What's broken, grouped by cause, each with its fix (worked out in code by core/ops-rules.ts). */
+  opsFix: { title: string; fix: string }[];
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -26,7 +26,7 @@ export function rulesJudgment(f: RuleFacts): Judgment {
   const watch = [
     ...goals.map((g) => `${g.title} is ${g.status === "missed" ? "past its date" : "behind"}: ${g.line}.`),
     ...(o?.onHold.length ? [`${plural(o.onHold.length, "order")} on hold: ${o.onHold.join(", ")}.`] : []),
-    ...f.agentRuns.filter((r) => r.status === "failed").map((r) => `${f.names?.[r.agent_id] ?? r.agent_id}'s run failed: ${r.error ?? "no error recorded"}.`),
+    ...f.opsFix.map((x) => `${x.title}. Fix: ${x.fix}.`),
   ].slice(0, 5);
   const waiting = (o?.unfulfilled ?? 0) + (o?.partial ?? 0);
   const focus = goals.length
