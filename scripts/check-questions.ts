@@ -210,7 +210,10 @@ for (const f of ["core/questions.ts", "core/question-rules.ts", "core/question-t
   assert.doesNotMatch(src, /core\/vault|integrations\//, `${f}: no vault, no integration`);
 }
 const actions = read("dashboard/questionActions.ts");
-assert.match(actions, /export async function answerAsked[\s\S]*?asRole\("approver"\)[\s\S]*?controlsOn\(\)[\s\S]*?after\(\(\) => withOrg\(org, \(\) => settleAnswer/, "an approver answers, with real runs on; the desk line and job come after the tap");
+// the action checks the role and calls the shared decide code (core/decide.ts, channels slice 2), which needs real runs
+// on and leaves the desk line and job for after the tap
+assert.match(actions, /export async function answerAsked[\s\S]*?asRole\("approver"\)[\s\S]*?answerCard\(me, questionId, choice, await selfOrigin\(\), after\)/, "an approver answers through the shared decide code");
+assert.match(read("core/decide.ts"), /export async function answerCard[\s\S]*?controlsOn\(\)[\s\S]*?answerQuestion\([\s\S]*?later\(\(\) => withOrg\(org, \(\) => settleAnswer/, "an answer needs real runs on; the desk line and job come after the tap");
 assert.match(actions, /export async function setAskYou[\s\S]*?asRole\("owner"\)[\s\S]*?askNeedsConfirm[\s\S]*?audit\(me, "set_ask_you"/, "only the owner sets the row, with a confirm, logged on Audit");
 assert.doesNotMatch(actions + read("dashboard/components/answerCard.tsx") + read("dashboard/components/askYou.tsx"), /router\.refresh\(\)/, "no router.refresh() after actions");
 const dispatch = read("app/api/dispatch/route.ts");

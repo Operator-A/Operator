@@ -91,6 +91,15 @@ const NOT_AUDITED: Record<string, string> = {
   sendToHead: "a chat message to a department head, kept in the department chat",
 };
 
+// actions whose audit row is written by the shared decide code they call after asRole (core/decide.ts, channels slice
+// 2), so a Telegram tap writes the same row: the action must call it, and it must audit as the member it was given
+const DECIDED_IN_CORE: Record<string, string> = { approve: "approveCard", reject: "rejectCard" };
+const decideSrc = readFileSync("core/decide.ts", "utf8");
+for (const fn of Object.values(DECIDED_IN_CORE)) {
+  const body = decideSrc.slice(decideSrc.indexOf(`export async function ${fn}(`)).split(/\nexport /)[0];
+  assert.match(body, /await audit\(me, "[a-z_]+"/, `core/decide.ts: ${fn} adds an audit row`);
+}
+
 const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/goalActions.ts", "dashboard/proposalActions.ts", "dashboard/chatActions.ts", "dashboard/peopleActions.ts", "dashboard/setupActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/packActions.ts", "dashboard/skillActions.ts"];
 const seen = new Set<string>();
 for (const f of files) {
@@ -100,7 +109,10 @@ for (const f of files) {
     const name = p.match(/^(\w+)/)![1];
     const body = p.split(/\n(?:export |\/\*\*|\/\/ ----)/)[0];
     seen.add(name);
-    if (AUDITED.includes(name)) {
+    if (name in DECIDED_IN_CORE && AUDITED.includes(name)) {
+      assert.ok(body.includes(`${DECIDED_IN_CORE[name]}(me,`), `${f}: ${name} calls ${DECIDED_IN_CORE[name]}, which audits`);
+      assert.match(body, /const \{ me, no \} = await asRole\(/, `${f}: ${name} audits as the signed-in member`);
+    } else if (AUDITED.includes(name)) {
       assert.match(body, /await audit\(me, (?:"[a-z][a-z0-9_]{1,40}"|\w+ \? "[a-z][a-z0-9_]{1,40}" : "[a-z][a-z0-9_]{1,40}")/, `${f}: ${name} adds an audit row`);
       assert.match(body, /const \{ me, no \} = await asRole\(/, `${f}: ${name} audits as the signed-in member`);
       if (!/^import \{ audit \} from "@\/core\/audit";$/m.test(src)) assert.fail(`${f} imports audit`);

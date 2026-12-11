@@ -15,16 +15,20 @@ import { loadBusiness } from "@/core/business";
 import { loadOrg, agentNames } from "@/core/org";
 import { deptOf } from "@/core/org-rules";
 import { atLeast, isRole } from "@/core/roles";
-import { withOrg } from "@/core/tenancy";
+import { orgId, withOrg } from "@/core/tenancy";
 import { orgTz } from "@/core/tz";
 import {
-  BOT_WORDS, CHANNEL_CAPS, DEFAULT_QUIET, cardKey, codeLive, draftOf, isHour, linkUrl, messageFor, openPath,
-  planSend, readWants, startPayload, underDailyCap, type ChannelCard, type ChannelKind, type SendRow, type WantKey, type Wants,
+  BOT_WORDS, CHANNEL_CAPS, DEFAULT_QUIET, TAP_HOURS, TAP_WORDS, approvalOutcome, cardKey, closedText, codeLive, draftOf, isHour, isTapAct,
+  linkUrl, messageFor, openPath, planSend, questionOutcome, readWants, startPayload, tapData, tapLive, tapsFor, underDailyCap,
+  type ChannelCard, type ChannelKind, type Outcome, type SendRow, type TgButton, type WantKey, type Wants,
 } from "@/core/channel-rules";
-import { hasTelegram, sendMessage, TelegramError } from "@/integrations/telegram";
+import { canFold } from "@/dashboard/inbox-rules";
+import { controlsOn } from "@/core/controls";
+import { answerCard, approveCard, rejectCard } from "@/core/decide";
+import { answerTap, editMessage, hasTelegram, sendMessage, TelegramError } from "@/integrations/telegram";
 
 export const CHANNELS_MISSING = "Channels aren’t set up yet: apply the migration 20270216090000_channels.sql.";
-const missing = (m: string) => (/member_channels|channel_codes|channel_sends|schema cache|does not exist/.test(m) ? CHANNELS_MISSING : m);
+const missing = (m: string) => (/member_channels|channel_codes|channel_sends|channel_taps|closed_at|schema cache|does not exist/.test(m) ? CHANNELS_MISSING : m);
 const KIND: ChannelKind = "telegram";
 const hash = (code: string) => createHash("sha256").update(code).digest("hex");
 const DAY = 864e5;
@@ -161,15 +165,15 @@ export async function sendTest(memberId: string, now = Date.now()): Promise<stri
   if (row.error) throw new Error(missing(row.error.message));
   if (!row.data) throw new Error("Link Telegram first.");
   if (!underDailyCap((await sentSince(memberId, now)).count)) throw new Error(`That’s ${CHANNEL_CAPS.perDay} messages today. Try again tomorrow.`);
-  const id = await sendOrForget(memberId, String(row.data.chat_id), BOT_WORDS.test(await businessName()), null);
+  const id = await sendOrForget(memberId, String(row.data.chat_id), BOT_WORDS.test(await businessName()), []);
   const kept = await db().from("channel_sends").insert({ member_id: memberId, kind: KIND, card_key: `test:${now}`, message_id: id, sent_at: new Date(now).toISOString() });
   if (kept.error) console.error("[channels] record test", kept.error.message);
   return row.data.handle ? String(row.data.handle) : null;
 }
 
 /** Sends one message; a chat that blocked the bot or is gone is unlinked. */
-async function sendOrForget(memberId: string, chatId: string, text: string, button: { label: string; url: string } | null): Promise<number> {
-  try { return await sendMessage(chatId, text, button); } catch (e) {
+async function sendOrForget(memberId: string, chatId: string, text: string, buttons: TgButton[][]): Promise<number> {
+  try { return await sendMessage(chatId, text, buttons); } catch (e) {
     if (e instanceof TelegramError && e.gone) {
       await db().from("member_channels").delete().eq("member_id", memberId).eq("kind", KIND).eq("chat_id", chatId);
       throw new Error("Telegram says that chat is gone, so it’s unlinked. Connect again from Settings › Channels.");
@@ -210,8 +214,9 @@ async function recentCards(now: number): Promise<ChannelCard[]> {
     });
   }
   for (const q of qus) {
-    const raw = Array.isArray(q.options) ? q.options.map((o: unknown) => String(o ?? "")) : [];
-    const options = raw.filter(Boolean);
+    // the question's own list, in its order: a button's choice is the index into it
+    const options = Array.isArray(q.options) ? q.options.map((o: unknown) => String(o ?? "")) : [];
+    const raw = options;
     const d = org ? deptOf(org, String(q.agent_id)) : null;
     cards.push({
       key: cardKey("question", String(q.id)), kind: "answer", who: names[String(q.agent_id)] ?? "An agent", dept: d?.name ?? null, title: String(q.question ?? ""),
@@ -259,11 +264,13 @@ export async function sendChannelCards(origin: string, now = Date.now()): Promis
     if (claim.error) { console.error("[channels] claim", claim.error.message); continue; }
     const mineNow = new Set((claim.data ?? []).map((r) => String(r.card_key)));
     const claimed = plan.cards.filter((c) => mineNow.has(c.key));
-    const msg = messageFor(claimed, origin, now, plan.quietEnded);
+    // one card on its own gets its decide buttons (slice 2), each a one-use token for this member and this card
+    const taps = claimed.length === 1 ? await mintTaps(claimed[0], memberId, now) : [];
+    const msg = messageFor(claimed, origin, now, plan.quietEnded, taps);
     if (!msg) continue;
     const keys = claimed.map((c) => c.key);
     try {
-      const id = await sendOrForget(memberId, String(l.chat_id), msg.text, msg.button);
+      const id = await sendOrForget(memberId, String(l.chat_id), msg.text, msg.buttons);
       const { error } = await db().from("channel_sends").update({ message_id: id }).eq("member_id", memberId).eq("kind", KIND).in("card_key", keys);
       if (error) console.error("[channels] record", error.message);
       sent++;
@@ -276,3 +283,156 @@ export async function sendChannelCards(origin: string, now = Date.now()): Promis
   }
   return sent;
 }
+
+// --- Deciding from a chat (slice 2, decided 2026-12-11) -------------------------------------------------------------
+
+/**
+ * The decide buttons for one card to one member: a random token per button, only its hash kept in channel_taps with
+ * the card, the member, what it does and when it expires (24 hours). None before the migration: the card keeps Open.
+ */
+async function mintTaps(card: ChannelCard, memberId: string, now: number): Promise<TgButton[]> {
+  const plans = tapsFor(card);
+  if (!plans.length) return [];
+  const org = await orgId();
+  const made = plans.map((p) => ({ p, token: randomBytes(16).toString("base64url") }));
+  const expires = new Date(now + TAP_HOURS * 36e5).toISOString();
+  const { error } = await db().from("channel_taps").insert(made.map(({ p, token }) => ({
+    tap_hash: hash(token), member_id: memberId, kind: KIND, card_key: card.key, act: p.act, choice: p.choice, expires_at: expires,
+  })));
+  if (error) { console.error("[channels] taps", missing(error.message)); return []; }
+  return made.map(({ p, token }) => ({ label: p.label, data: tapData(org, token) }));
+}
+
+const idOf = (key: string, source: "approval" | "question") => (key.startsWith(`${source}:`) ? key.slice(source.length + 1) : null);
+
+/** A card's words and how it ended, read again from its own row; null while it still waits. */
+async function cardEnd(key: string, viewer: string): Promise<{ card: Pick<ChannelCard, "kind" | "who" | "title">; outcome: Outcome } | null> {
+  const apId = idOf(key, "approval"), quId = idOf(key, "question");
+  if (apId) {
+    const { data } = await db().from("approvals").select("agent_id, title, status, reject_kind, decided_by, decided_at").eq("id", apId).maybeSingle();
+    if (!data) return { card: { kind: "approve", who: "", title: "" }, outcome: { state: "gone", byYou: false, at: null } };
+    const o = approvalOutcome(data as { status: string }, viewer);
+    if (!o) return null;
+    const who = (await agentNames([String(data.agent_id)]).catch(() => ({} as Record<string, string>)))[String(data.agent_id)];
+    return { card: { kind: "approve", who: who && who !== data.agent_id ? who : "An agent", title: String(data.title ?? "") }, outcome: o };
+  }
+  if (quId) {
+    const { data } = await db().from("questions").select("agent_id, question, state, choice, options, answered_by, ended_at").eq("id", quId).maybeSingle();
+    if (!data) return { card: { kind: "answer", who: "", title: "" }, outcome: { state: "gone", byYou: false, at: null } };
+    const o = questionOutcome(data as { state: string }, viewer);
+    if (!o) return null;
+    const who = (await agentNames([String(data.agent_id)]).catch(() => ({} as Record<string, string>)))[String(data.agent_id)];
+    return { card: { kind: "answer", who: who && who !== data.agent_id ? who : "An agent", title: String(data.question ?? "") }, outcome: o };
+  }
+  return null;
+}
+
+/** Edits one sent card's message to how it ended and marks it closed; a failed edit is tried again next round. */
+async function closeOne(memberId: string, chatId: string, key: string, messageId: number, viewer: string, tz: string): Promise<boolean> {
+  const end = await cardEnd(key, viewer);
+  if (!end) return false;
+  try { await editMessage(chatId, messageId, closedText(end.card, end.outcome, tz)); }
+  catch (e) {
+    // a message Telegram can't find or edit any more stays as it is; stop trying
+    if (!(e instanceof TelegramError) || e.status === 0 || e.status >= 500) throw e;
+  }
+  await db().from("channel_sends").update({ closed_at: new Date().toISOString() }).eq("member_id", memberId).eq("kind", KIND).eq("card_key", key);
+  return true;
+}
+
+/**
+ * The scheduler, as each business: a card sent on its own and decided since, anywhere (the web, another approver,
+ * Telegram, or expired), gets its message changed to how it ended, with its buttons taken away. A bundle only ever
+ * opens the Inbox, so it is left as it is. At most 20 edits a round, inside the round's time budget.
+ */
+export async function closeChannelCards(now = Date.now()): Promise<number> {
+  if (!hasTelegram()) return 0;
+  const { data, error } = await db().from("channel_sends").select("member_id, card_key, message_id").eq("kind", KIND).is("closed_at", null)
+    .not("message_id", "is", null).gte("sent_at", new Date(now - 5 * DAY).toISOString()).limit(500);
+  if (error || !data?.length) return 0;
+  // a message that carried one card only: a bundle shares its message id with other cards
+  const perMessage = new Map<string, number>();
+  for (const r of data) perMessage.set(`${r.member_id}:${r.message_id}`, (perMessage.get(`${r.member_id}:${r.message_id}`) ?? 0) + 1);
+  const single = data.filter((r) => !String(r.card_key).startsWith("test:") && perMessage.get(`${r.member_id}:${r.message_id}`) === 1);
+  const bundled = data.filter((r) => !single.includes(r));
+  if (bundled.length) {
+    for (const m of new Set(bundled.map((r) => String(r.member_id)))) {
+      await db().from("channel_sends").update({ closed_at: new Date(now).toISOString() }).eq("member_id", m).eq("kind", KIND)
+        .in("card_key", bundled.filter((r) => String(r.member_id) === m).map((r) => String(r.card_key))).is("closed_at", null);
+    }
+  }
+  if (!single.length) return 0;
+  const ids = [...new Set(single.map((r) => String(r.member_id)))];
+  const [links, members, tz] = await Promise.all([
+    db().from("member_channels").select("member_id, chat_id").eq("kind", KIND).in("member_id", ids),
+    db().from("members").select("id, email").in("id", ids),
+    orgTz(),
+  ]);
+  const chat = new Map((links.data ?? []).map((l) => [String(l.member_id), String(l.chat_id)]));
+  const email = new Map((members.data ?? []).map((m) => [String(m.id), String(m.email)]));
+  const started = Date.now();
+  let edited = 0;
+  for (const r of single.slice(0, 20)) {
+    if (Date.now() - started > SEND_BUDGET_MS) break;
+    const m = String(r.member_id), c = chat.get(m);
+    if (!c) continue; // unlinked: nothing to edit
+    try { if (await closeOne(m, c, String(r.card_key), Number(r.message_id), email.get(m) ?? "", tz)) edited++; }
+    catch (e) {
+      console.error("[channels] close", e instanceof Error ? e.message : e);
+      if (e instanceof TelegramError && e.status === 0) break;
+    }
+  }
+  return edited;
+}
+
+/**
+ * A decide button pressed in Telegram, run as the business its data names (withOrg in the hook). In order: the token is
+ * live and unused; the chat pressing it is the one its member linked; that member is still an approver; real runs are
+ * on; for an approval, it is still a kind that folds and not with its lead. Then the token is spent (once, while live),
+ * along with the card's other buttons for that member, and the same decide code the web uses decides it, reading the
+ * card again and refusing one no longer pending. The message changes to how it ended. Returns the words for the tap.
+ */
+export async function tapFromTelegram(token: string, chatId: string, messageId: number, origin: string, now = Date.now()): Promise<string> {
+  const h = hash(token);
+  const found = await db().from("channel_taps").select("member_id, card_key, act, choice, expires_at, used_at").eq("tap_hash", h).eq("kind", KIND).maybeSingle();
+  if (found.error || !found.data) return TAP_WORDS.expired;
+  const t = found.data;
+  if (!tapLive(Date.parse(String(t.expires_at)), t.used_at ? Date.parse(String(t.used_at)) : null, now) || !isTapAct(t.act)) return TAP_WORDS.expired;
+  const memberId = String(t.member_id), key = String(t.card_key);
+  const [link, member] = await Promise.all([
+    db().from("member_channels").select("member_id").eq("member_id", memberId).eq("kind", KIND).eq("chat_id", chatId).maybeSingle(),
+    db().from("members").select("id, email, role").eq("id", memberId).maybeSingle(),
+  ]);
+  if (link.error || !link.data) return TAP_WORDS.notYours;
+  if (member.error || !member.data || !isRole(member.data.role) || !atLeast(member.data.role, "approver")) return TAP_WORDS.role;
+  if (!controlsOn()) return TAP_WORDS.runsOff;
+  const apId = idOf(key, "approval"), quId = idOf(key, "question");
+  if (t.act === "answer" ? !quId : !apId) return TAP_WORDS.expired;
+  if (apId) {
+    // read again at the tap: a kind that needs its own look, or a draft still with its lead, only opens OPERATOR
+    const ap = await db().from("approvals").select("review_status, agent_actions(tool)").eq("id", apId).maybeSingle();
+    const act = (Array.isArray(ap.data?.agent_actions) ? ap.data?.agent_actions[0] : ap.data?.agent_actions) as { tool?: string } | null | undefined;
+    if (ap.error || !ap.data) return TAP_WORDS.expired;
+    if (!canFold(act?.tool)) return TAP_WORDS.needsLook;
+    if (ap.data.review_status === "waiting") return TAP_WORDS.withLead;
+  }
+  // the one-use gate: this token, only while unused and live; then the card's other buttons for this member go too
+  const at = new Date(now).toISOString();
+  const spent = await db().from("channel_taps").update({ used_at: at }).eq("tap_hash", h).is("used_at", null).gt("expires_at", at).select("card_key");
+  if (spent.error || !spent.data?.length) return TAP_WORDS.expired;
+  await db().from("channel_taps").update({ used_at: at }).eq("member_id", memberId).eq("kind", KIND).eq("card_key", key).is("used_at", null);
+  const me = { email: String(member.data.email) };
+  // the hook already answers Telegram first, so work that would come after the answer runs here and is waited for
+  const pending: Promise<unknown>[] = [];
+  const later = (fn: () => Promise<unknown>) => { pending.push(fn().catch((e) => console.error("[channels] after tap", e instanceof Error ? e.message : e))); };
+  const r = t.act === "approve" ? await approveCard(me, apId!, origin, later, "telegram")
+    : t.act === "not_now" ? await rejectCard(me, apId!, { kind: "not_now" }, origin, later, "telegram")
+    : await answerCard(me, quId!, Number(t.choice), origin, later, "telegram");
+  // the message shows how the card ended, whoever decided it
+  await closeOne(memberId, chatId, key, messageId, me.email, await orgTz()).catch((e) => console.error("[channels] close tap", e instanceof Error ? e.message : e));
+  await Promise.all(pending);
+  return r.text.slice(0, 200);
+}
+
+/** Answers a button press (its spinner stops). */
+export const tapAnswer = (callbackId: string, text: string) => answerTap(callbackId, text).catch((e) => console.error("[telegram] tap answer", e instanceof Error ? e.message : e));

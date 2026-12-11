@@ -19,7 +19,7 @@ import { orgOn } from "@/core/org-switch";
 import { cronAuthorized } from "@/core/runs";
 import { withOrg } from "@/core/tenancy";
 import { sendOpsAlerts } from "@/core/ops";
-import { sendChannelCards } from "@/core/channels";
+import { closeChannelCards, sendChannelCards } from "@/core/channels";
 import { applyTrusted } from "@/core/gateway";
 import { controlsOn } from "@/dashboard/session";
 import { afterSchedule, billingDue, edition } from "@/core/extensions";
@@ -128,5 +128,7 @@ async function schedule(origin: string, now: number) {
   const alerted = await sendOpsAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
   // channels (docs/channels.md): each linked approver's new cards, one message a round, outside their quiet hours
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
-  return { on, started, caughtUp, reports, goalReading, shopify, billing, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, asksEnded, questionsExpired, lessonsExpired, plansExpired, checkins, draftsGone, stale, missed, trusted, brain, rechecks, alerted, channelled, problems: flow.problems };
+  // and a card decided anywhere since gets its Telegram message changed to how it ended, its buttons gone (slice 2)
+  const channelClosed = await closeChannelCards(now).catch((e) => { console.error("[dispatch] channel edits", e instanceof Error ? e.message : e); return 0; });
+  return { on, started, caughtUp, reports, goalReading, shopify, billing, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, asksEnded, questionsExpired, lessonsExpired, plansExpired, checkins, draftsGone, stale, missed, trusted, brain, rechecks, alerted, channelled, channelClosed, problems: flow.problems };
 }

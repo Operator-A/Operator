@@ -1,7 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { env } from "@/core/env";
-import { BOT_WORDS, readStart, readUpdate, secretOk } from "@/core/channel-rules";
-import { businessName, linkFromStart, unlinkChat } from "@/core/channels";
+import { BOT_WORDS, TAP_WORDS, readStart, readTapData, readTapUpdate, readUpdate, secretOk } from "@/core/channel-rules";
+import { businessName, linkFromStart, tapAnswer, tapFromTelegram, unlinkChat } from "@/core/channels";
 import { withOrg } from "@/core/tenancy";
 import { sendMessage } from "@/integrations/telegram";
 
@@ -15,6 +15,9 @@ export const maxDuration = 30;
 //   the code, once, within 10 minutes. A wrong or used code links nothing.
 // - /stop: unlinks the chat everywhere (member_for_chat returns ids only).
 // - anything else typed gets a fixed reply: typing never approves or answers a card.
+// - a decide button (slice 2): its data names the business and a one-use token; it runs as that business (withOrg) and
+//   core/channels.ts tapFromTelegram checks the chat, the member's role and the card again before the same decide code
+//   the web uses decides it.
 const MAX_BODY = 64_000;
 
 // per chat, on this server: at most 6 updates a minute, and one reply an hour to plain typing (best effort; Telegram's
@@ -39,6 +42,19 @@ export async function POST(req: Request) {
   if (raw.length > MAX_BODY) return NextResponse.json({ error: "Too large" }, { status: 413 });
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return NextResponse.json({ ok: true, ignored: "not json" }); }
+  const tap = readTapUpdate(body);
+  if (tap) {
+    if (!chatAllowed(tap.chatId, "tap")) return NextResponse.json({ ok: true, ignored: "too many" });
+    const data = readTapData(tap.data);
+    const origin = new URL(req.url).origin;
+    after(async () => {
+      let words: string = TAP_WORDS.expired;
+      try { if (data) words = await withOrg(data.org, () => tapFromTelegram(data.token, tap.chatId, tap.messageId, origin)); }
+      catch (e) { words = TAP_WORDS.busy; console.error("[telegram] tap", e instanceof Error ? e.message : e); }
+      await tapAnswer(tap.callbackId, words);
+    });
+    return NextResponse.json({ ok: true });
+  }
   const m = readUpdate(body);
   if ("ignore" in m) return NextResponse.json({ ok: true, ignored: m.ignore });
   // a chat that floods the bot gets no more replies for a while, so it can't spend the bot's sending for everyone

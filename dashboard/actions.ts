@@ -15,7 +15,8 @@ import { withRun } from "@/core/runs";
 import { discardLesson, editMemory, forgetMemory, setLeftOff, teach } from "@/core/memory";
 import { keepLessonFor, keptEffects } from "@/core/lessons";
 import { saveReaction } from "@/core/reactions";
-import { applyApproved, cancelScheduled, decide, decideWithTrust, loadCaps, retry } from "@/core/gateway";
+import { approveCard, rejectCard } from "@/core/decide";
+import { applyApproved, cancelScheduled, decide, loadCaps, retry } from "@/core/gateway";
 import { acceptOffer, declineOffer, demote, levelOf, setLevel } from "@/core/trust";
 import { backToTraining, moveStage, rehireNow, retireFacts, retireNow, stageOf, startTraining, trainingOf } from "@/core/lifecycle";
 import { planMove, RETIRE_SNOOZE_DAYS, retireLines } from "@/core/lifecycle-rules";
@@ -65,7 +66,7 @@ import { isAddedToolId, isExtraServer } from "@/core/hosted-tool-rules";
 import { writeCompanyReport, writeReports } from "@/core/reports";
 import { lastTry } from "./builder";
 import { NOTHING_READ } from "./hire-rules";
-import { activePlaybook, approvePlaybook, holdAfterRejection, listPlaybooks, pendingPlaybook } from "@/core/playbook";
+import { activePlaybook, approvePlaybook, listPlaybooks, pendingPlaybook } from "@/core/playbook";
 import { startTry as startTryRun, tryOnce, tryTarget } from "@/core/agent-try";
 import { getFloor, getRoster, asRole } from "./data";
 import { currentRows, needsOf } from "./firstJob";
@@ -483,13 +484,9 @@ export async function approve(approvalId: string): Promise<ActionResult> {
   const { me, no } = await asRole("approver"); if (no) return no;
   if (!UUID.test(approvalId)) return { ok: false, text: "Unknown approval." };
   try {
-    const d = await decideWithTrust(approvalId, "approve", me.email);
-    if (!d) { revalidatePath("/", "layout"); return { ok: false, text: "That item was already decided or has expired." }; }
-    const res = await applyNow([d.actionId]);
-    await fireApprovalChains("approve");
+    const r = await approveCard(me, approvalId, await selfOrigin(), after);
     revalidatePath("/", "layout");
-    await audit(me, "approve", approvalId);
-    return { ...res, text: `${res.text}${d.trust}` };
+    return { ok: r.ok, text: r.text };
   } catch (e) { revalidatePath("/", "layout"); return fail(e); }
 }
 
@@ -501,22 +498,10 @@ export async function reject(approvalId: string, reason?: string, scope?: string
   const { me, no } = await asRole("approver"); if (no) return no;
   if (!UUID.test(approvalId)) return { ok: false, text: "Unknown approval." };
   if (!isRejectKind(kind)) return { ok: false, text: "Say why: it got this wrong, against the rules, not now, or something else." };
-  const why = String(reason ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
   try {
-    const d = await decideWithTrust(approvalId, "reject", me.email, why || undefined, kind);
-    if (!d) { revalidatePath("/", "layout"); return { ok: false, text: "That item was already decided or has expired." }; }
-    await fireApprovalChains("reject");
-    let more = "";
-    const { data: ap } = await db().from("approvals").select("agent_id, title").eq("id", approvalId).single();
-    if (why && ap) {
-      try { more = ` ${await withActor(me.email, async () => saveReaction(ap.agent_id, await nameOf(ap.agent_id), { approvalId }, { verdict: "not", text: why, scope, keep, replaces }))}`; }
-      catch (e) { more = ` Your words couldn’t be saved as a rule: ${e instanceof Error ? e.message : String(e)}`; }
-    }
-    // an agent on a playbook that proposed this goes back to needing approval for its next playbook
-    try { if (ap && await holdAfterRejection(ap.agent_id, ap.title)) more += " Its next playbook will wait for your approval."; } catch { /* no playbook tables yet */ }
+    const r = await rejectCard(me, approvalId, { reason, scope, keep, replaces, kind }, await selfOrigin(), after);
     revalidatePath("/", "layout");
-    await audit(me, "reject", approvalId, why ? { reason: why, kind } : { kind });
-    return { ok: true, text: `Rejected.${more}${d.trust}` };
+    return { ok: r.ok, text: r.text };
   } catch (e) { return fail(e); }
 }
 

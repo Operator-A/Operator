@@ -5,9 +5,9 @@
 // itself: revalidatePath redraws the Inbox.
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import { orgId, withOrg } from "@/core/tenancy";
 import { audit } from "@/core/audit";
-import { answerQuestion, askUse, setAskUse, settleAnswer } from "@/core/questions";
+import { askUse, setAskUse } from "@/core/questions";
+import { answerCard } from "@/core/decide";
 import { db } from "@/core/db";
 import { askNeedsConfirm, isAskUse } from "@/core/question-rules";
 import { asRole } from "./data";
@@ -22,15 +22,9 @@ const fail = (e: unknown): Result => ({ ok: false, text: e instanceof Error ? e.
 export async function answerAsked(questionId: string, choice: number): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
   if (typeof questionId !== "string" || !UUID.test(questionId) || typeof choice !== "number") return { ok: false, text: "Unknown question." };
-  if (!controlsOn()) return { ok: false, text: "Real runs are switched off on this OPERATOR, and an answer starts a run. Whoever runs it can turn them on." };
   try {
-    const r = await answerQuestion(questionId, choice, me.email);
-    if (r.ok && r.q && r.choice != null) {
-      await audit(me, "answer_question", questionId, { choice });
-      // the desk line and the follow-up job outlive this request: the tap is answered first, carrying the org with it
-      const org = await orgId(), origin = await selfOrigin(), q = r.q, c = r.choice;
-      after(() => withOrg(org, () => settleAnswer(q, c, true, origin)));
-    }
+    // the desk line and the follow-up job outlive this request: the tap is answered first (core/decide.ts)
+    const r = await answerCard(me, questionId, choice, await selfOrigin(), after);
     revalidatePath("/", "layout");
     return { ok: r.ok, text: r.text };
   } catch (e) { return fail(e); }

@@ -7,6 +7,7 @@
 // approval, and nothing in a message picks a recipient, URL, product or category.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { kindName } from "@/core/kind-labels";
+import { canFold } from "@/dashboard/inbox-rules";
 import { CHANNEL_CAPS, DEFAULT_WANTS, WANT_KEYS, isHour, type Wants } from "@/core/channel-words";
 
 export * from "@/core/channel-words";
@@ -104,7 +105,7 @@ export function leftWords(expiresAt: number | null, now: number): string | null 
 }
 
 /** The text of one card's message: a heading line, the agent's words labelled as theirs, and when it expires. */
-export function cardText(c: ChannelCard, now: number): string {
+export function cardText(c: ChannelCard, now: number, taps = false): string {
   const head = `${c.kind === "approve" ? "TO APPROVE" : "QUESTION"}${c.dept ? ` · ${cleanAgentText(c.dept, 40)}` : ""}`;
   const who = cleanAgentText(c.who, 40) || "An agent";
   const left = leftWords(c.expiresAt, now);
@@ -112,13 +113,14 @@ export function cardText(c: ChannelCard, now: number): string {
   if (c.kind === "approve") {
     lines.push(`${who} wants to make a change: ${kindName(c.tool)}`, "", `${who} wrote:`, cleanAgentText(c.title, 200));
     if (c.draft) lines.push("", c.draft);
-    lines.push("", left ? `Expires ${left}. Open it in OPERATOR to decide.` : "Open it in OPERATOR to decide.");
+    const how = taps ? "Tap Approve or Not now, or open it in OPERATOR to look closer." : "Open it in OPERATOR to decide.";
+    lines.push("", left ? `Expires ${left}. ${how}` : how);
   } else {
     lines.push(`${who} asks:`, cleanAgentText(c.title, 200));
     const opts = (c.options ?? []).map((o) => cleanAgentText(o, 40)).filter(Boolean);
     if (opts.length) lines.push("", ...opts.map((o) => `· ${o}`));
     const takes = c.takes ? cleanAgentText(c.takes, 40) : "";
-    lines.push("", takes && left ? `If nobody answers: ${takes}, ${left}.` : "Open it in OPERATOR to answer.");
+    lines.push("", takes && left ? `If nobody answers: ${takes}, ${left}.` : taps ? "Tap an answer, or open it in OPERATOR." : "Open it in OPERATOR to answer.");
   }
   return lines.join("\n").slice(0, CHANNEL_CAPS.messageMax);
 }
@@ -136,20 +138,25 @@ export function bundleText(cards: readonly ChannelCard[], quietEnded: boolean): 
   return lines.join("\n").slice(0, CHANNEL_CAPS.messageMax);
 }
 
-export interface ChannelMessage { text: string; button: { label: string; url: string } | null }
+/** A button under a message: a link back to this site, or a tap that comes back to the hook (slice 2). */
+export type TgButton = { label: string; url: string } | { label: string; data: string };
+export interface ChannelMessage { text: string; buttons: TgButton[][] }
 
 /**
  * The one message a member gets this round: the card itself when there is one, else a bundle that opens the Inbox.
- * The button is a link to this site only, and only over https (Telegram refuses other buttons).
+ * A link button goes to this site only, and only over https (Telegram refuses other buttons). `taps` are the decide
+ * buttons code minted for a one-card message (tapsFor), above its Open button; a bundle never has any.
  */
-export function messageFor(cards: readonly ChannelCard[], base: string | null | undefined, now: number, quietEnded = false): ChannelMessage | null {
+export function messageFor(cards: readonly ChannelCard[], base: string | null | undefined, now: number, quietEnded = false, taps: readonly TgButton[] = []): ChannelMessage | null {
   if (!cards.length) return null;
   const site = siteBase(base);
   if (cards.length === 1) {
     const c = cards[0];
-    return { text: cardText(c, now), button: site && safePath(c.open) ? { label: "Open in OPERATOR", url: `${site}${c.open}` } : null };
+    const open: TgButton[] = site && safePath(c.open) ? [{ label: "Open in OPERATOR", url: `${site}${c.open}` }] : [];
+    const tapRows: TgButton[][] = c.kind === "approve" ? (taps.length ? [taps.slice(0, 2)] : []) : taps.map((t) => [t]);
+    return { text: cardText(c, now, taps.length > 0), buttons: [...tapRows, ...(open.length ? [open] : [])] };
   }
-  return { text: bundleText(cards, quietEnded), button: site ? { label: "Open the Inbox", url: `${site}/inbox` } : null };
+  return { text: bundleText(cards, quietEnded), buttons: site ? [[{ label: "Open the Inbox", url: `${site}/inbox` }]] : [] };
 }
 
 /** The site's address for buttons: an https origin with no path, or null. */
@@ -252,7 +259,7 @@ export interface ChatMessage { chatId: string; text: string; handle: string | nu
 
 /**
  * The named fields of a Telegram update: a text message in a private chat. Groups, channels, edits, files and
- * button presses (slice 2) are ignored, and nothing else of the update is kept.
+ * button presses (readTapUpdate) are left out, and nothing else of the update is kept.
  */
 export function readUpdate(raw: unknown): ChatMessage | { ignore: string } {
   const u = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
@@ -288,4 +295,127 @@ export const BOT_WORDS = {
   // typing is never an approval (decision 8); talking to your team from here comes in slice 3
   text: "Typing doesn’t approve or answer anything. Open the card in OPERATOR to decide it.",
   test: (business: string) => `Test from ${cleanAgentText(business, 60) || "OPERATOR"}. Your cards will look like this.`,
+} as const;
+
+// --- Deciding from a chat (slice 2, decided 2026-12-11) -------------------------------------------------------------
+
+/** What one tap does: approve or Not now on an approval, or one option of a question. */
+export type TapAct = "approve" | "not_now" | "answer";
+export const TAP_ACTS: readonly TapAct[] = ["approve", "not_now", "answer"];
+export const isTapAct = (v: unknown): v is TapAct => (TAP_ACTS as readonly unknown[]).includes(v);
+export interface TapPlan { label: string; act: TapAct; choice: number | null }
+
+/**
+ * The decide buttons a card gets, in code: Approve and Not now only for an approval of a kind the Inbox approves all at
+ * once (canFold: never money, first emails, stock, shipping, discounts, refunds or anything the gateway doesn't know);
+ * one button per option on a question (its index in the question's own list). Anything else only opens OPERATOR.
+ */
+export function tapsFor(c: ChannelCard): TapPlan[] {
+  if (c.kind === "approve") return canFold(c.tool ?? undefined) ? [{ label: "Approve", act: "approve", choice: null }, { label: "Not now", act: "not_now", choice: null }] : [];
+  const opts = c.options ?? [];
+  if (opts.length < 2 || opts.length > 5) return [];
+  return opts.flatMap((o, i) => { const label = cleanAgentText(o, 40); return label ? [{ label, act: "answer" as const, choice: i }] : []; });
+}
+
+const TAP_TOKEN = /^[A-Za-z0-9_-]{22}$/;
+/** A tap's callback data: "t", the business's id (no dashes) and the one-use token, 55 characters (Telegram allows 64). */
+export function tapData(orgId: string, token: string): string {
+  if (!UUID.test(orgId) || !TAP_TOKEN.test(token)) throw new Error("Bad tap");
+  return `t${orgId.replace(/-/g, "")}${token}`;
+}
+export function readTapData(data: string): { org: string; token: string } | null {
+  const m = /^t([0-9a-f]{32})([A-Za-z0-9_-]{22})$/.exec(data);
+  if (!m) return null;
+  const h = m[1];
+  return { org: `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`, token: m[2] };
+}
+/** A tap token is good once, for 24 hours, and only for the member it was made for. */
+export const TAP_HOURS = 24;
+export const tapLive = (expiresAt: number, usedAt: number | null, now: number) => usedAt == null && now < expiresAt;
+
+export interface TapUpdate { callbackId: string; chatId: string; messageId: number; data: string }
+/**
+ * The named fields of a button press: only in a private chat, pressed by that chat's own person (in a private chat the
+ * chat's id is the person's id), on a message with an id. Nothing else of the update is kept.
+ */
+export function readTapUpdate(raw: unknown): TapUpdate | null {
+  const u = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  const q = u?.callback_query && typeof u.callback_query === "object" ? (u.callback_query as Record<string, unknown>) : null;
+  if (!q || typeof q.id !== "string" || !q.id || q.id.length > 100 || typeof q.data !== "string") return null;
+  const m = q.message && typeof q.message === "object" ? (q.message as Record<string, unknown>) : null;
+  const chat = m?.chat && typeof m.chat === "object" ? (m.chat as Record<string, unknown>) : null;
+  const from = q.from && typeof q.from === "object" ? (q.from as Record<string, unknown>) : null;
+  if (!m || !chat || chat.type !== "private" || typeof chat.id !== "number" || !Number.isSafeInteger(chat.id)) return null;
+  if (!from || from.id !== chat.id) return null;
+  if (typeof m.message_id !== "number" || !Number.isSafeInteger(m.message_id)) return null;
+  return { callbackId: q.id, chatId: String(chat.id), messageId: m.message_id, data: q.data.slice(0, 64) };
+}
+
+/** How a card ended, as the edited message says it. */
+export interface Outcome {
+  state: "approved" | "rejected" | "not_now" | "expired" | "answered" | "defaulted" | "gone";
+  /** The option picked or taken, for a question (an agent's words). */
+  choice?: string | null;
+  byYou: boolean;
+  at: number | null;
+}
+
+/** "2:14 PM" in the business's time zone, worked out in code. */
+export function clockWords(at: number, tz: string): string {
+  try { return new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(at)); }
+  catch { return new Date(at).toISOString().slice(11, 16); }
+}
+
+/** The outcome line a decided card's message changes to, wherever it was decided; no email address, only "you" or not. */
+export function outcomeLine(o: Outcome, tz: string): string {
+  const by = o.byYou ? " by you" : " by another approver";
+  const at = o.at != null && Number.isFinite(o.at) ? ` at ${clockWords(o.at, tz)}` : "";
+  const pick = o.choice ? cleanAgentText(o.choice, 40) : "";
+  switch (o.state) {
+    case "approved": return `✓ Approved${by}${at}.`;
+    case "rejected": return `✗ Rejected${by}${at}.`;
+    case "not_now": return `Not now${by.replace(" by", ", by")}${at}.`;
+    case "answered": return `✓ Answered${pick ? ` “${pick}”` : ""}${by}${at}.`;
+    case "defaulted": return `Nobody answered, so it took${pick ? ` “${pick}”` : " its default"}.`;
+    case "expired": return "This card expired.";
+    default: return "This card isn’t waiting any more.";
+  }
+}
+
+/** The edited message: the outcome first, then the card's own heading and the agent's words, no buttons. */
+export function closedText(c: Pick<ChannelCard, "kind" | "who" | "title">, o: Outcome, tz: string): string {
+  const who = cleanAgentText(c.who, 40) || "An agent";
+  return [outcomeLine(o, tz), "", `${c.kind === "approve" ? "TO APPROVE" : "QUESTION"} · ${who} wrote:`, cleanAgentText(c.title, 200)].join("\n").slice(0, CHANNEL_CAPS.messageMax);
+}
+
+/** How an approval row ended, from its own status and who decided it. */
+export function approvalOutcome(r: { status: string; reject_kind?: string | null; decided_by?: string | null; decided_at?: string | null }, viewer: string): Outcome | null {
+  if (r.status === "pending") return null;
+  const byYou = !!r.decided_by && r.decided_by.toLowerCase() === viewer.toLowerCase();
+  const at = r.decided_at ? Date.parse(r.decided_at) : null;
+  const state: Outcome["state"] = r.status === "approved" || r.status === "edited" ? "approved" : r.status === "expired" ? "expired"
+    : r.status === "rejected" ? (r.reject_kind === "not_now" ? "not_now" : "rejected") : "gone";
+  return { state, byYou, at: Number.isFinite(at) ? at : null };
+}
+
+/** How a question ended, from its own state, pick and who answered. */
+export function questionOutcome(r: { state: string; choice?: number | null; options?: unknown; answered_by?: string | null; ended_at?: string | null }, viewer: string): Outcome | null {
+  if (r.state === "open") return null;
+  const opts = Array.isArray(r.options) ? r.options.map((o) => String(o ?? "")) : [];
+  const choice = typeof r.choice === "number" ? opts[r.choice] ?? null : null;
+  const at = r.ended_at ? Date.parse(r.ended_at) : null;
+  const byYou = !!r.answered_by && r.answered_by.toLowerCase() === viewer.toLowerCase();
+  const state: Outcome["state"] = r.state === "answered" ? "answered" : r.state === "expired" ? "defaulted" : "gone";
+  return { state, choice, byYou, at: Number.isFinite(at) ? at : null };
+}
+
+/** The bot's short answers to a tap (Telegram shows them for a moment over the chat). */
+export const TAP_WORDS = {
+  expired: "That button has expired or was used. Open the card in OPERATOR.",
+  notYours: "This chat isn’t linked to that card’s approver. Open OPERATOR to decide it.",
+  role: "Only an approver can decide cards.",
+  runsOff: "Real runs are switched off on this OPERATOR. Open it in OPERATOR.",
+  needsLook: "This kind of card needs its own look. Open it in OPERATOR.",
+  withLead: "This one is still with its lead. Open it in OPERATOR.",
+  busy: "Couldn’t do that right now. Open it in OPERATOR.",
 } as const;
