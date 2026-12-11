@@ -12,6 +12,7 @@ import { emailOwner, hasEmail } from "@/integrations/email";
 import { planBlock, runEnded } from "@/core/extensions";
 import { billingNow } from "@/integrations/anthropic";
 import type { Billing } from "@/core/cost-rules";
+import type { Brief } from "@/core/run-brief-rules";
 import { afterLoad, loadMemory, loadSummary, saveLeftOff, saveLesson, saveWorking, type MemoryLoad } from "@/core/memory";
 import { isWorkTrigger } from "@/core/learning-rules";
 import { suggestSkill } from "@/core/skills";
@@ -47,6 +48,8 @@ export interface RunResult {
   metrics?: Record<string, number>;
   /** A long run saved its place and queued its next hop (docs/desk.md): the run row stays running, nothing is saved yet. */
   hopped?: boolean;
+  /** The run's brief (docs/run-briefs.md): one line, found, missing, next steps, write-up; withRun saves it on the run. */
+  brief?: Brief;
 }
 
 /** Which chain a run belongs to (core/chain.ts). */
@@ -172,14 +175,17 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
         if (res.skill !== undefined) memoryNote += await suggestSkill(agentId, run.id, res.skill, res.outside ?? true);
       } catch (e) { memoryNote += ` Memory not updated: ${(e instanceof Error ? e.message : String(e)).slice(0, 100)}.`; }
     }
-    await finish({
+    const ended = {
       status: res.status, summary: `${res.summary}${memoryNote}`, tokens_in: res.tokensIn ?? 0, tokens_out: res.tokensOut ?? 0, cost_usd: res.costUsd ?? 0,
       ...(memory ? { memory_json: loadSummary(memory) } : {}),
       // every run's metrics are kept: a try's spec_version and finished flag are what unlock Go live
       ...(res.metrics ? { metrics: res.metrics } : {}),
       // a long run's saved place is cleared once it ends
       ...(wasLong ? { state: null } : {}),
-    });
+    };
+    // the brief (docs/run-briefs.md) needs run summaries slice 1's migration; until it is applied the run ends without it
+    const saved = res.brief ? await finish({ ...ended, brief: res.brief }) : null;
+    if (!saved || saved.error) await finish(ended);
     if (res.costUsd) await runEnded({ runId: run.id, costUsd: res.costUsd, billing });
     return { ...res, summary: `${res.summary}${memoryNote}`, runId: run.id };
   } catch (e) {

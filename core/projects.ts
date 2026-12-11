@@ -396,7 +396,7 @@ export async function runProjectTask(taskId: string, origin = ""): Promise<{ fai
       await db().from("project_tasks").update({ run_id: runId }).eq("id", task.id);
       const memoryBlock = [needRule(menu.text), memory?.block ?? "", asking?.rules ?? "", memory?.evidence.length ? LESSON_RULE : ""].filter(Boolean).join("\n\n");
       const r = await runExplore(runSpec, {
-        agentId: task.agent_id, runId, memoryBlock, deliver: true, chat: true, desk: true, tools: { ...TOOLS, ...extra },
+        agentId: task.agent_id, runId, memoryBlock, deliver: true, chat: true, brief: true, desk: true, tools: { ...TOOLS, ...extra },
         prompt: projectPrompt({ project: p.title, doneWhen: p.done_when, task: task.title, taskDoneWhen: task.done_when, note: task.note, today: when, owner: names[p.owner_agent] ?? p.owner_agent, isOwner: task.agent_id === p.owner_agent, before }),
         // a person's Pause or Drop stops the run at its next turn
         halt: async () => { const { data } = await db().from("projects").select("state").eq("id", p.id).maybeSingle(); return data?.state !== "active"; },
@@ -406,6 +406,7 @@ export async function runProjectTask(taskId: string, origin = ""): Promise<{ fai
       finished = r.finished;
       return {
         status: r.status, summary: r.summary, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd, metrics: r.metrics,
+        ...(r.brief ? { brief: r.brief } : {}),
         // the desk (docs/desk.md): its notebook and where it left off, from a finished run only; withRun cleans and saves them
         readMemory: !!memory && r.finished,
         ...(r.finished && r.notes ? { remember: r.notes } : {}),

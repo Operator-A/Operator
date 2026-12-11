@@ -1,0 +1,44 @@
+# Run briefs: summaries you can read and act on
+
+This is run summaries slice 1 (decided 2026-12-11: "actionable and readable; the wall of text is jarring"). A run used to hand
+back one paragraph, with the runner's tag in front ("[runner, spec v5]") and code's notes glued on the end. Now it hands
+back a **brief** in fixed parts, and the run page shows it first.
+
+## The parts
+
+| Part | Who writes it | Cap (`BRIEF_CAPS`, `core/run-brief-rules.ts`) |
+|---|---|---|
+| One line: what happened | the agent | 140 characters |
+| What it found | the agent | 5 lines of 160 |
+| What's missing | the agent | 3 lines of 160 |
+| Next steps, each *for you* or *for the agent's next run* | the agent | 3 lines of 140 |
+| Full write-up (drafts, outlines), folded | the agent | 3,000 characters |
+| Chips (cards queued, reports delivered, numbers left out) | code | 6 of 120 |
+| Needs you (cards waiting, tools asked for, questions, lessons) | code | from rows code owns |
+
+- `finish` (`core/runner.ts`) takes `line`, `found`, `missing`, `next` and `write_up` on every run but a chat reply; a
+  project task sets `brief: true`. `cleanBrief` cuts them to the caps. The summary column keeps a plain text version
+  written by code (`briefText`), so search, reports, MCP and email keep working.
+- `withRun` saves it in `agent_runs.brief` (migration `20270221090000_run_briefs.sql`). Before the migration a run ends
+  without it.
+- The spec version is `metrics.spec_version` on the run, shown as **Playbook vN** in the run header; the tag is gone.
+- An older run's paragraph is laid out by code (`briefFromText`, no model): the tag goes, code's notes become chips, the
+  first sentence is the one line, sentences labelled Missing and Next go to their parts, the rest is the write-up.
+
+## On the run page
+
+`dashboard/components/runBrief.tsx`, right under the run header (ported from the approved mockup):
+one line, Needs you, found and missing beside next steps, chips and the numbers worked out in code, then the folded
+write-up. **Ask {agent}** on a step for you opens the agent's department Ask page (or the chief of staff's) with the
+step typed in; nothing sends until the person sends it, and a hand-off still follows `docs/handoffs.md`.
+Needs you links only to addresses built in code: the agent's Can do (Give it, owner only), the Inbox (cards, questions,
+lessons).
+
+## Rules
+
+- The brief is a model's words and data: it never picks a recipient, URL, product or category, never changes a cap or a
+  level, and is never an approval. The gateway and integrations never read it (`check:run-brief`).
+- Buttons come only from rows code owns; a next step's words never become a button that acts by itself.
+- Numbers in the brief are only as tools gave them; the numbers code vouches for are the chips beside it.
+
+Run: `npm run check:run-brief`.

@@ -44,7 +44,7 @@ export async function tryOnce(agentId: string, target: TryTarget, fresh: boolean
     rid = runId; started();
     const r = await runExplore(target.spec, { agentId, runId, memoryBlock: block, playbook, trying: true });
     got = r;
-    return { status: r.status, summary: r.summary, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd, metrics: { ...r.metrics, spec_version: target.version } };
+    return { status: r.status, summary: r.summary, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd, metrics: { ...r.metrics, spec_version: target.version }, ...(r.brief ? { brief: r.brief } : {}) };
   });
   let note = "";
   if (got) { try { note = ` ${await afterRun(agentId, rid, got)}`; } catch (e) { note = ` (Routine not updated: ${e instanceof Error ? e.message : String(e)})`; } }
