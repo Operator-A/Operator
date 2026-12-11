@@ -93,8 +93,8 @@ export async function loadInbox(f: Floor, seen: Seen, full = true): Promise<Inbo
     loadDeptDrafts().catch(() => ({} as Awaited<ReturnType<typeof loadDeptDrafts>>)),
     full ? billing().catch(() => null) : Promise.resolve(null),
     allOpenQuestions().catch(() => [] as QuestionRow[]),
-    // FYIs marked done (decided 2026-12-09); none until that migration is applied
-    db().from("inbox_done").select("card_key, title, done_at").gt("done_at", new Date(f.now - DONE_DAYS * 864e5).toISOString()).order("done_at", { ascending: false }).limit(300)
+    // FYIs marked done (decided 2026-12-09); none until that migration is applied. The Ops check's Not now rows (`ops:`) stay out
+    db().from("inbox_done").select("card_key, title, done_at").not("card_key", "like", "ops:%").gt("done_at", new Date(f.now - DONE_DAYS * 864e5).toISOString()).order("done_at", { ascending: false }).limit(300)
       .then((x) => (x.error ? [] : (x.data ?? []) as { card_key: string; title: string; done_at: string }[]), () => []),
     // read for the Today strip too, so a receipt FYI marked done has the same key on both
     f.photosWaiting ? db().from("expense_docs").select("date, merchant, amount_usd").eq("status", "needs_photo").order("date", { ascending: false }).limit(20)

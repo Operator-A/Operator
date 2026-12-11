@@ -18,7 +18,7 @@ import { dueJobs, failMissed, failStale, kick } from "@/core/jobs";
 import { orgOn } from "@/core/org-switch";
 import { cronAuthorized } from "@/core/runs";
 import { withOrg } from "@/core/tenancy";
-import { sendStatusAlerts } from "@/core/status";
+import { sendOpsAlerts } from "@/core/ops";
 import { applyTrusted } from "@/core/gateway";
 import { controlsOn } from "@/dashboard/session";
 import { afterSchedule, billingDue, edition } from "@/core/extensions";
@@ -39,7 +39,7 @@ export const maxDuration = 60;
 // is off (core/org-switch.ts, docs/org-schedule.md) no chain of it starts on its own; the worker
 // lets only steps of a chain the owner started with Run chain go on. Once a day per department, after its morning
 // runs or at noon, it queues that department's reports (core/reports.ts, overview slice 2). Last, it emails the owner any new
-// alert from the Status page (core/status.ts). In between, with DASHBOARD_CONTROLS on, it applies
+// Fix-now finding of the Ops check (core/ops.ts, docs/ops.md). In between, with DASHBOARD_CONTROLS on, it applies
 // what earned trust let through (core/gateway applyTrusted, card 7): actions whose undo window has
 // passed, and actions at Act, each re-checked and run as its agent. On the cloud edition it also takes the
 // business's shared-brain snapshot once a day (core/brain.ts, docs/shared-brain.md): counts from the
@@ -124,6 +124,6 @@ async function schedule(origin: string, now: number) {
   const brain = edition() === "cloud" ? await takeSnapshot().catch((e) => { console.error("[dispatch] brain", e instanceof Error ? e.message : e); return "failed"; }) : null;
   // card 284: setup check findings skipped 3 weeks ago come back once as a head's proposal (code, no model), only while the org is on
   const rechecks = on ? await returnSkipped(now).catch((e) => { console.error("[dispatch] setup re-checks", e instanceof Error ? e.message : e); return []; }) : [];
-  const alerted = await sendStatusAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
+  const alerted = await sendOpsAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
   return { on, started, caughtUp, reports, goalReading, shopify, billing, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, asksEnded, questionsExpired, lessonsExpired, plansExpired, checkins, draftsGone, stale, missed, trusted, brain, rechecks, alerted, problems: flow.problems };
 }

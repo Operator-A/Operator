@@ -69,27 +69,12 @@ https://claude.ai/artifact/8ec8poMoGrDtE3XY1axWrj, phase 6. With many orgs and q
 - Tracing never changes or stops the work: a span that can't be made or tagged is skipped.
 - `npm run check:traces` tests the filtering and cleaning, and that the four kinds of work are wrapped.
 
-## Status and alerts (`core/status.ts`, `core/status-rules.ts`, the top of `/activity`, `supabase/migrations/20261209090000_status_alerts.sql`)
+## The Ops check and its alerts (`docs/ops.md`)
 
-Since department pages slice 12 the Status page is the top of Activity, and `/status` redirects there.
-
-- **One page, Status** (sidebar, above Settings), for everyone who can sign in. It lists what needs
-  a look, worst first, each with a link to where it's fixed, and tiles for the counts.
-- **Alerts** (red): jobs that failed in the last day; jobs still waiting more than 45 minutes past
-  their time (the scheduler runs every 15 minutes, up to 15 late, so this means it isn't running);
-  each paused connection (a sign-in that stopped working, or a custom server that changed a tool).
-- **Warnings** (grey, page only): runs that failed in the last day, gateway proposals refused in
-  the last day (over a cap, an unknown payee, a suppressed address), and facts that couldn't be
-  read (a migration not applied).
-- **Alert emails.** The scheduler (`/api/dispatch`), after each round's work, emails the owner the
-  alerts that are new, in one email, through `integrations/email.ts` (no recipient argument: the
-  business's owner email on Settings). Each problem goes out once, then at most every 24 hours while it lasts:
-  `status_alerts` holds when each was last sent, marked before the send so two rounds can't both
-  send. An alert that can't be sent never stops the scheduler.
-- **Every org.** Each business's alerts go to its own owner email (Settings > Where things go,
-  docs/tenancy.md slice 8.1b). An org with no owner email sees its problems on its Status page only.
-- Cap breaches show as refused proposals; circuit breakers aren't built yet (core/gateway/README.md).
-- `npm run check:status` tests which facts are problems, the alert timing and the email.
+Since 2026-12-11 the Ops check replaces Status at the top of Activity: what is broken (Fix now, emailed), what is
+drifting (Worth a look, page only) and what was checked and is fine, each with one fix. Its alerts use the same
+`status_alerts` table and timing (once, then at most every 24 hours while it lasts). See `docs/ops.md`;
+`npm run check:ops` tests it.
 
 ## What an agent costs (card 155, `core/cost-rules.ts`)
 

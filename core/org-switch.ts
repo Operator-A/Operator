@@ -5,11 +5,11 @@ import "server-only";
 // or unreadable row counts as off, so nothing runs by mistake.
 import { db } from "@/core/db";
 
-export interface OrgState { on: boolean; at: string | null; by: string | null; /** False when the row can't be read (before the migration, or an error). */ known: boolean }
+export interface OrgState { on: boolean; at: string | null; by: string | null; /** False when the row can't be read (before the migration, or an error). */ known: boolean; /** True only when the read itself failed (no row yet is simply off). */ failed?: boolean }
 
 export async function orgState(): Promise<OrgState> {
   const { data, error } = await db().from("policies").select("value_json").eq("key", "org").maybeSingle();
-  if (error || !data) return { on: false, at: null, by: null, known: false };
+  if (error || !data) return { on: false, at: null, by: null, known: false, failed: !!error };
   const v = (data.value_json ?? {}) as { on?: unknown; at?: unknown; by?: unknown };
   return { on: v.on === true, at: typeof v.at === "string" ? v.at : null, by: typeof v.by === "string" ? v.by : null, known: true };
 }

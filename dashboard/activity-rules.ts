@@ -55,7 +55,7 @@ export function matchRuns<R extends RunIn>(runs: readonly R[], q: ActivityQ, dep
     (q.dept === "all" || (deptOf[r.agent_id] ?? "company") === q.dept)
     && (q.result === "all" || r.status === q.result)
     && (q.start === "all" || (q.start === "handoff" ? HANDOFF_TRIGGERS.has(r.trigger) : r.trigger === q.start))
-    && (!needle || `${r.summary ?? ""} ${r.error ?? ""}`.toLowerCase().includes(needle)));
+    && (!needle || `${r.agent_id} ${r.summary ?? ""} ${r.error ?? ""}`.toLowerCase().includes(needle)));
 }
 
 /** Runs grouped under Today, Yesterday or the date, newest first, keeping the order they came in. */
@@ -73,12 +73,4 @@ export function byDay<R extends RunIn>(runs: readonly R[], tz: string, now: numb
 export function totalsLine(runs: readonly RunIn[]): string {
   const n = (s: string) => runs.filter((r) => r.status === s).length;
   return `${runs.length} run${runs.length === 1 ? "" : "s"} · ${n("ok")} OK · ${n("failed")} failed · ${n("skipped")} skipped`;
-}
-
-/** The health strip's title: "All clear", "1 needs a look", or "2 to know" when only warnings remain. */
-export function healthWord(problems: readonly { level: "alert" | "warn" }[]): { text: string; clear: boolean; red: boolean } {
-  const alerts = problems.filter((p) => p.level === "alert").length;
-  if (!problems.length) return { text: "All clear", clear: true, red: false };
-  if (alerts) return { text: `${alerts} need${alerts === 1 ? "s" : ""} a look`, clear: false, red: true };
-  return { text: `${problems.length} to know`, clear: false, red: false };
 }

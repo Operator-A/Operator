@@ -38,7 +38,7 @@ export async function latestReports(deptId: string): Promise<Record<ReportPeriod
 }
 
 /** Writes today's day and week reports for a department. Returns what happened, in words. */
-export async function writeReports(deptId: string, now = Date.now(), client?: ModelClient): Promise<{ ok: boolean; text: string; runId?: string }> {
+export async function writeReports(deptId: string, now = Date.now(), client?: ModelClient): Promise<{ ok: boolean; noPayer?: boolean; text: string; runId?: string }> {
   const org = await loadOrg();
   const dept = org?.departments.find((d) => d.id === deptId);
   if (!org || !dept) return { ok: false, text: "That department isn’t on the org chart." };
@@ -89,7 +89,8 @@ export async function writeReports(deptId: string, now = Date.now(), client?: Mo
     await save({ ...base, lines, dropped, cost_usd: res.costUsd ?? 0, writer_run: res.runId ?? null });
     out.push(`${label(p.period)}: ${lines.length} line${lines.length === 1 ? "" : "s"}${dropped ? `, ${dropped} dropped` : ""}.`);
   }
-  return { ok: !out.some((x) => / (not written|skipped|failed)\./.test(x)), text: out.join(" "), runId };
+  // a report with no payer on duty is not a failure (docs/ops.md, decided 2026-12-11): the Ops check names it once
+  return { ok: !out.some((x) => / (skipped|failed)\./.test(x)), noPayer: out.some((x) => / not written\./.test(x)), text: out.join(" "), runId };
 }
 const label = (p: ReportPeriod) => (p === "day" ? "Today" : "Last 7 days");
 
@@ -139,7 +140,7 @@ export async function queueReports(now: number, chains: readonly Chain[]): Promi
  * small-model call per period, through withRun, paid by the company seat. A line is kept only when it cites
  * department lines and carries only numbers they give (core/report-rules.ts checkCompany).
  */
-export async function writeCompanyReport(now = Date.now(), client?: ModelClient): Promise<{ ok: boolean; text: string; runId?: string }> {
+export async function writeCompanyReport(now = Date.now(), client?: ModelClient): Promise<{ ok: boolean; noPayer?: boolean; text: string; runId?: string }> {
   const org = await loadOrg();
   if (!org) return { ok: false, text: "The org chart can’t be read." };
   const tz = await orgTz();
@@ -183,5 +184,6 @@ export async function writeCompanyReport(now = Date.now(), client?: ModelClient)
     await save({ ...base, lines, dropped, cost_usd: res.costUsd ?? 0, writer_run: res.runId ?? null });
     out.push(`${label(period)}: ${lines.length} line${lines.length === 1 ? "" : "s"}${dropped ? `, ${dropped} dropped` : ""}.`);
   }
-  return { ok: !out.some((x) => / (not written|skipped|failed)\./.test(x)), text: out.join(" "), runId };
+  // a report with no payer on duty is not a failure (docs/ops.md, decided 2026-12-11): the Ops check names it once
+  return { ok: !out.some((x) => / (skipped|failed)\./.test(x)), noPayer: out.some((x) => / not written\./.test(x)), text: out.join(" "), runId };
 }

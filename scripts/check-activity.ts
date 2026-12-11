@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import type { Org } from "../core/org-rules";
-import { ACTIVITY_HREF, activityHref, activityQ, byDay, deptOfAgents, filtered, healthWord, matchRuns, totalsLine, type RunIn } from "../dashboard/activity-rules";
+import { ACTIVITY_HREF, activityHref, activityQ, byDay, deptOfAgents, filtered, matchRuns, totalsLine, type RunIn } from "../dashboard/activity-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
@@ -49,24 +49,19 @@ assert.deepEqual(byDay(runs, "America/Chicago", now).map((g) => [g.day, g.runs.m
 assert.equal(totalsLine(runs), "5 runs · 3 OK · 1 failed · 1 skipped");
 assert.equal(totalsLine([runs[1]]), "1 run · 1 OK · 0 failed · 0 skipped");
 
-// ---- the health strip
-assert.deepEqual(healthWord([]), { text: "All clear", clear: true, red: false });
-assert.deepEqual(healthWord([{ level: "alert" }, { level: "warn" }]), { text: "1 needs a look", clear: false, red: true });
-assert.deepEqual(healthWord([{ level: "alert" }, { level: "alert" }]).text, "2 need a look");
-assert.deepEqual(healthWord([{ level: "warn" }]), { text: "1 to know", clear: false, red: false });
-
 // ---- files
 const page = read("app/(room)/activity/page.tsx"), layout = read("app/(room)/layout.tsx");
 assert.equal(ACTIVITY_HREF, "/activity");
 for (const p of ["app/(room)/runs/page.tsx", "app/(room)/status/page.tsx"]) assert.match(read(p), /redirect\(/, `${p} only sends old links to Activity`);
 assert.ok(existsSync("app/(room)/runs/[id]/page.tsx"), "a run's replay stays at /runs/<id>");
 assert.ok(!existsSync("dashboard/components/RunTable.tsx"), "the Runs table is gone");
-for (const bit of ["readStatus()", "problems.map", "f.overdueJobs.count", "f.deadJobs.count", "f.failedRuns.count", "f.refused.count", "f.paused.length", "recentEvents(", "matchRuns(", "byDay(", "`/runs/${r.id}`", 'id="live-events"', "<details"])
+for (const bit of ["readOps()", "<OpsCheck ", "recentEvents(", "matchRuns(", "byDay(", "`/runs/${r.id}`", 'id="live-events"', "<details"])
   assert.ok(page.includes(bit), `Activity has what Runs and Status had: ${bit}`);
 assert.ok(!/getFloor\(\)/.test(page), "Activity reads only its pieces, not the whole floor (card 304)");
 assert.ok(/label: "Activity", dot: broken/.test(layout) && /alertCount\(\)/.test(layout), "Activity in the menu carries a red dot while something is broken");
 assert.ok(!/label: "Runs"|label="Status"|href="\/status"/.test(layout), "Runs and Status left the menu");
-const statusRules = read("core/status-rules.ts");
-assert.ok(!/href: "\/(runs|status)"/.test(statusRules), "what Status lists opens Activity");
+const opsRules = read("core/ops-rules.ts");
+assert.ok(!/href: "\/(runs|status)/.test(opsRules), "what the Ops check lists opens Activity, never the old pages");
+assert.ok(!/healthWord|act-health/.test(page + read("dashboard/activity-rules.ts") + read("app/globals.css")), "the old health strip is gone");
 
 console.log("check:activity ok");
