@@ -171,7 +171,9 @@ export const SERVER_TOOL_TEXT: Record<McpId, Texts> = {
   browser: {
     browser_open: { label: "Start a browser", line: "A hosted browser for one run, that only reads", by: ["browser_look"] },
     browser_act: { label: "Look at web pages", line: "Open, click, scroll, read and take screenshots", by: ["browser_look"] },
+    browser_record: { label: "Read a filled form", line: "Reads a form's fields and button, to ask you first", by: ["browser_submit"] },
     browser_close: { label: "End the browser", line: "Closes the run's browser when it's done", by: ["browser_look"] },
+    browser_submit: { label: "Fill and send a form", line: "Sends one form you approved, on a site you listed" },
   },
 };
 

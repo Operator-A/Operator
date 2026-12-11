@@ -33,6 +33,11 @@ import { orderIdOk, refuseNote } from "@/core/woo-rules";
 import { dealIdOk, refuseMove } from "@/core/hubspot-rules";
 import { adIdOk, refusePause, RESULT_LABEL, type MetaResult } from "@/core/meta-rules";
 import { metaTargets } from "@/core/meta-targets";
+import { BROWSER_SUBMIT, refuseFormCount, refuseFormSite, answerOf, type FormArgs } from "@/core/browser-form-rules";
+import { SHOT_BUCKET } from "@/core/browser-rules";
+import { listSites } from "@/core/browser-sites";
+import { orgId } from "@/core/tenancy";
+import { applyEdits, editDiff, type FieldChange } from "@/core/edit-rules";
 import { ANNOTATE, CALENDAR_HOLD, CAMPAIGN_DRAFT, CAP_KEYS, DRAFT_EMAIL, SEND_EMAIL, checkEmail, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, INVOICE_DRAFT, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, QBO_CATEGORIZE, SQUARE_INVOICE, TOOLS, refuseAgent, refuseCampaignTo, type ActionDef, MAX_RECEIPT_BYTES, RECEIPT_TYPES, effectiveCap, planIsEmpty, planWrite, receiptPathOk, refuseDraftTo, refuseProposal, type AnnotateArgs, type CapKey, type DraftArgs, type ToolName } from "./policy";
 
 export { ANNOTATE, CALENDAR_HOLD, CAMPAIGN_DRAFT, DRAFT_EMAIL, SEND_EMAIL, INVOICE_DRAFT, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, QBO_CATEGORIZE, SQUARE_INVOICE } from "./policy";
@@ -308,6 +313,45 @@ export async function decideWithTrust(approvalId: string, decision: "approve" | 
 }
 
 /**
+ * An approver changes a draft's words and approves it in one tap (approval cards slice 1, decided 2026-12-11). Only the
+ * kind's editable text fields (core/edit-rules.ts EDITABLE) can change: never who it goes to, the list, the target or
+ * an amount. The edited words are checked again exactly as a fresh proposal (refuseProposal, with the agent's grants
+ * read again), then the card is claimed while still pending (status `edited`, before and after on `edit_diff`) and the
+ * action approved with the new words. Every fresh check right before the write runs as for any approved draft. An
+ * edited approval is not clean for OPERATOR's suggestion (core/trust-rules.ts). Returns null when the card was already
+ * decided, or the refusal in words.
+ */
+export async function editAndApprove(approvalId: string, edits: Record<string, unknown>, by: string): Promise<{ actionId: string; agentId: string; title: string; trust: string; changes: FieldChange[] } | { refused: string } | null> {
+  const { data: ap, error } = await db().from("approvals").select("id, action_id, agent_id, title, preview, agent_actions(tool, target, args_json, status)").eq("id", approvalId).eq("status", "pending").maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!ap) return null;
+  const act = (Array.isArray(ap.agent_actions) ? ap.agent_actions[0] : ap.agent_actions) as { tool: string; target: string; args_json: Record<string, unknown> | null; status: string } | null;
+  if (!act || act.status !== "proposed") return null;
+  const ed = applyEdits(act.tool, act.args_json ?? {}, (ap.preview as Record<string, unknown> | null) ?? {}, edits);
+  if (!ed.ok) return { refused: ed.reason };
+  const memoMax = await numPolicy("mercury_memo_max_chars", 200);
+  const grants = isGranted(act.tool) ? await grantsOf(ap.agent_id as string) : null;
+  const no = refuseProposal(ap.agent_id as string, act.tool, act.target, ed.args, memoMax, grants);
+  if (no) return { refused: `Not saved: ${no}` };
+  const now = new Date().toISOString();
+  // the card first, while still pending: a second tap or a Telegram tap finds it decided
+  const { data: claimed, error: e1 } = await db().from("approvals").update({ status: "edited", decided_at: now, decided_by: by, reject_reason: null, preview: ed.preview, edit_diff: editDiff(ed.changes, by, now) })
+    .eq("id", approvalId).eq("status", "pending").select("id").maybeSingle();
+  if (e1) throw new Error(e1.message);
+  if (!claimed) return null;
+  const { data: moved, error: e2 } = await db().from("agent_actions").update({ status: "approved", decided_at: now, args_json: ed.args }).eq("id", ap.action_id).eq("status", "proposed").select("id").maybeSingle();
+  if (e2 || !moved) {
+    // the action moved under us (expired in the same instant): put the card back as it was, nothing approved
+    await db().from("approvals").update({ status: "pending", decided_at: null, decided_by: null, preview: ap.preview, edit_diff: null }).eq("id", approvalId).eq("status", "edited");
+    if (e2) throw new Error(e2.message);
+    return null;
+  }
+  await db().from("expense_docs").update({ proposal_status: "approved" }).eq("proposal_action_id", ap.action_id);
+  const trust = await afterDecision(ap.agent_id as string, act.tool, null, by);
+  return { actionId: ap.action_id as string, agentId: ap.agent_id as string, title: ap.title as string, trust, changes: ed.changes };
+}
+
+/**
  * An approver cancels an action waiting in its undo window. Nothing was written. "Wrong" or "against
  * the rules" drops that agent's tool back to Draft. Returns what happened, or null when it already went.
  */
@@ -356,7 +400,7 @@ export async function writeBlocker(): Promise<string | null> {
 }
 
 /** A gateway sign-in is connected and not paused. */
-async function ready(id: "mercury_write" | "mercury_files" | "klaviyo_drafts" | "calendar_holds" | "shopify" | "stripe_drafts" | "mailchimp_drafts" | "woo_notes" | "hubspot_deals" | "meta_pauses" | "quickbooks" | "square"): Promise<boolean> {
+async function ready(id: "browser" | "mercury_write" | "mercury_files" | "klaviyo_drafts" | "calendar_holds" | "shopify" | "stripe_drafts" | "mailchimp_drafts" | "woo_notes" | "hubspot_deals" | "meta_pauses" | "quickbooks" | "square"): Promise<boolean> {
   const s = await mcpStatus(id);
   return !!s?.connected && !s.paused;
 }
@@ -452,7 +496,7 @@ export async function applyApproved(ids?: string[]) {
   await db().from("agent_actions").update({ status: "failed", reason: "Interrupted while applying. Retry checks again first." })
     .eq("status", "executing").lt("claimed_at", new Date(Date.now() - 10 * 6e4).toISOString());
   await refuseUngranted(ids);
-  const done = (await Promise.all([applyMercury(ids), applyDrafts(ids), applySends(ids), applyCampaigns(ids), applyHolds(ids), applyShopifyTags(ids), applyShopifyStock(ids), applyShopifyCopy(ids), applyShopifyShip(ids), applyShopifyDiscounts(ids), applyShopifyRefunds(ids), applyInvoices(ids), applyMailchimp(ids), applyWooNotes(ids), applyHubSpotMoves(ids), applyMetaPauses(ids), applyCategorize(ids), applySquareInvoices(ids)])).filter((r): r is { ok: boolean; text: string } => !!r);
+  const done = (await Promise.all([applyMercury(ids), applyDrafts(ids), applySends(ids), applyCampaigns(ids), applyHolds(ids), applyShopifyTags(ids), applyShopifyStock(ids), applyShopifyCopy(ids), applyShopifyShip(ids), applyShopifyDiscounts(ids), applyShopifyRefunds(ids), applyInvoices(ids), applyMailchimp(ids), applyWooNotes(ids), applyHubSpotMoves(ids), applyMetaPauses(ids), applyCategorize(ids), applySquareInvoices(ids), applyBrowserForms(ids)])).filter((r): r is { ok: boolean; text: string } => !!r);
   if (!done.length) return { ok: true, text: "Nothing approved is waiting." };
   return { ok: done.every((r) => r.ok), text: done.map((r) => r.text).join(" ") };
 }
@@ -1375,6 +1419,13 @@ export async function emailsSentToday(now = new Date()): Promise<number> {
   return count ?? 0;
 }
 
+/** Web forms sent today (in the business's time zone), from applied form actions (docs/browser.md, slice 3). */
+export async function formsSentToday(now = new Date()): Promise<number> {
+  const { count, error } = await db().from("agent_actions").select("id", { count: "exact", head: true }).eq("tool", BROWSER_SUBMIT).in("status", ["applied", "executing"]).gte("executed_at", startOf("day", await orgTz(), now));
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
 /** Vendors that have been paid before, so a first payment always waits for the owner. */
 export async function paidVendorIds(): Promise<Set<string>> {
   const { data } = await db().from("agent_actions").select("target").eq("tool", PAY_TOOL).eq("status", "applied");
@@ -1438,6 +1489,65 @@ async function applyMetaPause(a: ActionRow, runId: string, targets: Record<MetaR
     // no longer over target, or no longer running, is a fresh check refusing it, not a failure
     if (/no longer over its target|isn't running/.test(msg)) { await done({ status: "refused", reason: msg.replace(/^.*?meta_pause_ad: /, "").slice(0, 300) }); return "refused" as const; }
     await done({ status: "failed", reason: msg.slice(0, 300) });
+    return "failed" as const;
+  }
+}
+
+// ---- Web forms (docs/browser.md, agents browse the web slice 3): one form pressed in a fresh browser, the floor fresh before each
+
+/** Approved forms: each filled again in a fresh browser on the business's Browserbase key and sent once, at most the day's cap. */
+async function applyBrowserForms(ids?: string[]) {
+  const rows = await approvedOf(BROWSER_SUBMIT, ids);
+  if (!rows.length) return null;
+  if (!(await ready("browser"))) return { ok: true, text: "Approved, not sent yet: the Browser's Browserbase key isn't connected (Connections, Web)." };
+  const byAgent = new Map<string, ActionRow[]>();
+  for (const r of rows) byAgent.set(r.agent_id, [...(byAgent.get(r.agent_id) ?? []), r]);
+  const texts: string[] = [];
+  let ok = true;
+  for (const [agentId, list] of byAgent) {
+    const res = await withRun(agentId, "approval", async (runId) => {
+      const n = { applied: 0, refused: 0, failed: 0 };
+      for (const a of list) { const r = await applyBrowserForm(a, runId); if (r !== "skipped") n[r]++; }
+      return { status: "ok", summary: `Gateway sent ${n.applied} approved web form${n.applied === 1 ? "" : "s"}${n.refused ? `, refused ${n.refused} on a fresh check` : ""}${n.failed ? `, ${n.failed} failed` : ""}.` };
+    });
+    if (res.status === "skipped") ok = false;
+    texts.push(res.status === "skipped" ? `${agentId}: not sent (${res.summary}) Approved forms are kept.` : res.summary);
+  }
+  return { ok, text: texts.join(" ") };
+}
+
+async function applyBrowserForm(a: ActionRow, runId: string) {
+  const { data: claimed } = await db().from("agent_actions").update({ status: "executing", exec_run_id: runId, claimed_at: new Date().toISOString() }).eq("id", a.id).eq("status", "approved").select("id").maybeSingle();
+  if (!claimed) return "skipped" as const;
+  const done = (patch: Record<string, unknown>) => db().from("agent_actions").update({ executed_at: new Date().toISOString(), ...patch }).eq("id", a.id);
+  try {
+    const args = a.args_json as unknown as FormArgs;
+    // the allow-list and the floor again, right before the send (refuseUngranted already re-read the grant)
+    const sites = (await listSites()) ?? [];
+    const no = refuseProposal(a.agent_id, BROWSER_SUBMIT, a.target, args as unknown as Record<string, unknown>, 200, await grantsOf(a.agent_id)) ?? refuseFormSite(a.target, sites);
+    if (no) { await done({ status: "refused", reason: no }); return "refused" as const; }
+    const [caps, today] = await Promise.all([loadCaps(), formsSentToday()]);
+    const over = refuseFormCount(today, caps.max_browser_forms_per_day.value);
+    if (over) {
+      await done({ status: "refused", reason: over });
+      await onBreach({ agentId: a.agent_id, tool: BROWSER_SUBMIT, target: a.target, reason: over, runId });
+      return "refused" as const;
+    }
+    const org = await orgId();
+    const out = (await callWriteTool("browser", "browser_submit", { run: runId, org, agent: a.agent_id, site: a.target, signed_in: args.signed_in, url: args.url, button: args.button, fields: args.fields })) as { sent?: unknown; changed?: unknown; answer?: unknown; now?: unknown; image?: unknown };
+    // the page changed since it was approved, or the button sent nothing: refused, and nothing left the browser
+    if (typeof out?.changed === "string") { await done({ status: "refused", reason: `Not sent: ${out.changed.slice(0, 260)}` }); return "refused" as const; }
+    if (out?.sent !== true) throw new Error("The button didn't send anything, so nothing was sent.");
+    let after: string | null = null;
+    if (typeof out.image === "string" && out.image) {
+      const path = `${org}/browser-shots/${runId}/1.jpg`;
+      const { error } = await db().storage.from(SHOT_BUCKET).upload(path, Buffer.from(out.image, "base64"), { contentType: "image/jpeg", upsert: true });
+      if (!error) after = path;
+    }
+    await done({ status: "applied", result_json: { sent: true, answer: answerOf(out.answer), now: typeof out.now === "string" ? out.now.slice(0, 300) : null, after_shot: after } });
+    return "applied" as const;
+  } catch (e) {
+    await done({ status: "failed", reason: (e instanceof Error ? e.message : String(e)).slice(0, 300) });
     return "failed" as const;
   }
 }

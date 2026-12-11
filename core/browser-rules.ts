@@ -268,6 +268,7 @@ export function stepWords(member: string, input: Record<string, unknown>, label?
     case "list_tabs": return "Listed tabs";
     case "switch_tab": return "Switched tab";
     case "close_tab": return "Closed a tab";
+    case "record": return "Read the filled form";
     case "open": return "Opened the browser";
     case "close": return "Closed the browser";
     default: return member;
@@ -300,7 +301,7 @@ export interface BrowserStepView { n: number; act: string; what: string; page: s
 export interface BrowserView { steps: BrowserStepView[]; actions: number; minutes: number; usd: number; blocked: BrowserStepView[] }
 
 const ACT: Record<string, string> = {
-  open: "Start", close: "Done", navigate: "Open", screenshot: "Screenshot", zoom: "Zoom", left_click: "Click", double_click: "Click", hover: "Point",
+  open: "Start", close: "Done", record: "Form", navigate: "Open", screenshot: "Screenshot", zoom: "Zoom", left_click: "Click", double_click: "Click", hover: "Point",
   scroll: "Scroll", scroll_to: "Scroll", type: "Type", key: "Key", wait: "Wait", read_page: "Read", find: "Find", get_page_text: "Read",
   form_input: "Fill", new_tab: "Tab", list_tabs: "Tab", switch_tab: "Tab", close_tab: "Tab",
 };
@@ -331,6 +332,13 @@ export function browserView(rows: readonly SavedBrowserStep[]): BrowserView {
   }
   return { steps, actions, minutes: Math.round(ms / 6000) / 10, usd: Number(usd.toFixed(4)), blocked: steps.filter((s) => s.tone === "blocked") };
 }
+
+/**
+ * Where screenshots are kept: the business's private desk storage (core/desk.ts DESK_BUCKET), under its own
+ * `<org>/browser-shots/<run>/` folder. Named here too so the gateway, which never reads the desk, can keep a form's
+ * after screenshot (check:browser-submit checks the two names match).
+ */
+export const SHOT_BUCKET = "desk";
 
 /** A screenshot path code saved is only ever one of this run's, in this business's own folder. */
 export const shotOfRun = (path: string, org: string, runId: string) => new RegExp(`^${org.replace(/[^\w-]/g, "")}/browser-shots/${runId.replace(/[^\w-]/g, "")}/\\d{1,3}\\.jpg$`).test(path);

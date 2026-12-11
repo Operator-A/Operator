@@ -23,16 +23,18 @@ hold (`agents` on its catalog entry) can't be given to another. A store action s
 run when the action is proposed, and the live re-checks run again right before the write, inside `withRun` (so only
 while the agent is on duty) and only with `DASHBOARD_CONTROLS=on`. Money stays inside its caps and vendors; emails stay
 inside the daily cap and never reach someone who unsubscribed or replied stop (Gmail send checks Gmail for a stop
-reply right before each email, and code adds a stop line under it); untrusted text never picks a recipient, URL, product or
-category; numbers are computed in code.
+reply right before each email, and code adds a stop line under it); a web form (`browser.submit`, `docs/browser.md`) goes
+only on a site the owner marked Can send forms, never with a card, payment, password or terms field, at most
+`max_browser_forms_per_day` (start 10) a day, and only after a fresh browser finds every field and the button unchanged;
+untrusted text never picks a recipient, URL, product or category; numbers are computed in code.
 
 **OPERATOR's suggestion.** Counted in code (`core/trust-rules.ts`) from the record since the level last changed: at Ask
 me, decided approvals (approved unedited is clean; edited or rejected is not; expired and sent back don't count); at
 Allow with undo, scheduled actions (applied is clean, cancelled is not). With at least 30 decided, 28 of the last 30
 clean and no "wrong" or "against the rules" among them, a "Switch to Allow?" card appears on Approvals. Only the
 owner's tap moves the level (`acceptOffer`, which checks the record again). "Not yet" suggests it again after 10 more
-decisions. For kinds marked `suggestsAllow: false` in `core/gateway/policy.ts` (first emails to leads, stock counts,
-shipping, discount codes, refunds) OPERATOR never suggests Allow; the owner may still set it.
+decisions. For kinds marked `suggestsAllow: false` in `core/gateway/policy.ts` (first emails to leads, Gmail sends, stock counts,
+shipping, discount codes, refunds, web forms) OPERATOR never suggests Allow; the owner may still set it.
 
 **Back to Ask me, at once.** A cap breach (`onBreach`) or a breaker, the owner's Off or Ask me, or anyone who approves
 pressing "Back to Ask me" on Approvals (a safety stop). Anything still in its undo window for that agent and tool is
@@ -48,5 +50,17 @@ moved, with the open suggestion card. No row means Ask me. Holding the tool is t
 picked for its writes (`planUse`, with `setLevel` and `acceptOffer` as backstops); the owner's Let it run on its own
 or Skip training opens it. A cap breach also sends an agent on its own back to training, with every Allow back to Ask me.
 
-**Not built yet.** A per-tool undo window (one window for the business today), editing an approval before approving it
-(until then every approval counts as unedited), and an Undo button for an action already applied.
+**Edit on the card** (approval cards slice 1, decided 2026-12-11). An approver may change a draft's words on its card
+and approve it in one tap ("Approve with my edits", `approveEdited` in `dashboard/editActions.ts`). Only the text fields
+`EDITABLE` lists per kind can change (`core/edit-rules.ts`: subject, preview text and body of an email or campaign, a
+note, a memo, a hold's title, Shopify tags and product copy); who it goes to, the list, the target, amounts, stock,
+refunds, discounts, shipping, ad pauses, categories and web forms never can (`NEVER_EDITABLE`, `check:edits`). The
+gateway (`editAndApprove`) applies the edit, runs the kind's own propose-time checks again on the new words, sets the
+card to `edited` with what changed in `approvals.edit_diff` (each field before and after, cut at 2,000 characters), and
+then every fresh check runs right before the write as for any approval. An edited approval is not clean, so it never
+counts toward the 28 of 30 for Allow. Optional words under Teach <agent> save straight away as a rule in the approver's
+own words, like Not this, for the agent, its department or everyone. The edit reaches the agent's next "Since your last
+run" as one line (`editSummary`), as data.
+
+**Not built yet.** A per-tool undo window (one window for the business today), and an Undo button for an action
+already applied.

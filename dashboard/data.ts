@@ -30,6 +30,8 @@ import { claudeReady } from "@/core/claude-choice-rules";
 import { orgId, withOrg } from "@/core/tenancy";
 import { BROWSER_TOOL, browserView, shotOfRun, type BrowserView, type SavedBrowserStep } from "@/core/browser-rules";
 import { DESK_BUCKET } from "@/core/desk";
+import { formsSentToday, loadCaps } from "@/core/gateway";
+import { BROWSER_SUBMIT, FORM_LIMITS } from "@/core/browser-form-rules";
 import { MCP_IDS } from "@/core/mcp-rules";
 import { orgState, type OrgState } from "@/core/org-switch";
 import type { CrewMember, IntegrationId } from "./crew";
@@ -527,13 +529,16 @@ export interface ApprovalItem {
   status: string;
   created_at: string;
   decided_at: string | null;
-  preview: { date?: string; merchant?: string; amount_usd?: number; receipt_path?: string | null; category?: string | null; note?: string | null; charge?: string; to?: string; subject?: string; body?: string; list?: string; preview_text?: string; title?: string; slot?: string; minutes?: number; record?: string; tags?: string[]; from?: number; available?: number; change?: number; reason?: string; copy?: { field: string; before: string; after: string }[]; items?: number | null; carrier?: string; tracking?: string; notify?: boolean; percent?: number; uses?: number; whole?: boolean; refund_items?: string[] | null; amount?: string; refunded_before?: string; starts?: string; ends?: string; order?: string; deal?: string; stage?: string; ad?: string; result?: string; period?: string; why?: string; customer?: string; location?: string; currency?: string; lines?: { description: string; amount: number }[]; total?: string; days_until_due?: number; memo?: string | null };
+  preview: { date?: string; merchant?: string; amount_usd?: number; receipt_path?: string | null; category?: string | null; note?: string | null; charge?: string; to?: string; subject?: string; body?: string; list?: string; preview_text?: string; title?: string; slot?: string; minutes?: number; record?: string; tags?: string[]; from?: number; available?: number; change?: number; reason?: string; copy?: { field: string; before: string; after: string }[]; items?: number | null; carrier?: string; tracking?: string; notify?: boolean; percent?: number; uses?: number; whole?: boolean; refund_items?: string[] | null; amount?: string; refunded_before?: string; starts?: string; ends?: string; order?: string; deal?: string; stage?: string; ad?: string; result?: string; period?: string; why?: string; customer?: string; location?: string; currency?: string; lines?: { description: string; amount: number }[]; total?: string; days_until_due?: number; memo?: string | null; site?: string; url?: string; button?: string; fields?: { k: string; v: string }[]; shot?: string | null; signed_in?: boolean };
   /** The gateway tool: a Mercury change or a Gmail draft. */
   tool: string;
   /** The run that staged it, so a department's chat shows the card under that run (slice 3). */
   run_id: string | null;
   /** A 10-minute signed link to the receipt file, so the owner can check it before approving. */
   receipt_url: string | null;
+  /** A form (docs/browser.md, slice 3): a 10-minute signed link to the filled form's screenshot, and today's forms against the cap. */
+  shot_url?: string | null;
+  forms?: { today: number | null; max: number };
   action_status: string;
   action_reason: string | null;
   /** The department the agent sat in when it drafted this (slice 4); null off the chart or before the migration. */
@@ -585,9 +590,21 @@ export async function getApprovals(signed = true): Promise<ApprovalsView | null>
       const { data } = await db().storage.from("receipts").createSignedUrl(preview.receipt_path, 600);
       receipt_url = data?.signedUrl ?? null;
     }
-    return { id: r.id, action_id: r.action_id, agent_id: r.agent_id, title: r.title, reasoning: r.reasoning, status: r.status, created_at: r.created_at, decided_at: r.decided_at, preview, receipt_url, action_status: act?.status ?? "?", action_reason: act?.reason ?? null, tool: act?.tool ?? "", run_id: act?.run_id ?? null,
+    // a form's screenshot is only ever one its own run saved, in this business's folder
+    let shot_url: string | null = null;
+    if (signed && act?.tool === BROWSER_SUBMIT && preview.shot && act.run_id && shotOfRun(preview.shot, await orgId(), act.run_id)) {
+      const { data } = await db().storage.from(DESK_BUCKET).createSignedUrl(preview.shot, 600);
+      shot_url = data?.signedUrl ?? null;
+    }
+    return { id: r.id, action_id: r.action_id, agent_id: r.agent_id, title: r.title, reasoning: r.reasoning, status: r.status, created_at: r.created_at, decided_at: r.decided_at, preview, receipt_url, shot_url, action_status: act?.status ?? "?", action_reason: act?.reason ?? null, tool: act?.tool ?? "", run_id: act?.run_id ?? null,
       department_id: r.department_id ?? null, reviewer_agent_id: r.reviewer_agent_id ?? null, review_status: r.review_status ?? null, review_note: r.review_note ?? null, review_due: r.review_due ?? null, brain_note: r.brain_note ?? null };
   }));
+  // forms waiting: today's count against the cap, read once for every form card
+  if (items.some((i) => i.tool === BROWSER_SUBMIT && i.status === "pending")) {
+    const [today, caps] = await Promise.all([formsSentToday().catch(() => null), loadCaps().catch(() => null)]);
+    const forms = { today, max: caps?.max_browser_forms_per_day.value ?? FORM_LIMITS.perDay };
+    for (const i of items) if (i.tool === BROWSER_SUBMIT) i.forms = forms;
+  }
   return {
     pending: items.filter((i) => i.status === "pending" && i.review_status !== "waiting").reverse(), // oldest first
     withLead: items.filter((i) => i.status === "pending" && i.review_status === "waiting").reverse(),

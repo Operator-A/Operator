@@ -69,7 +69,8 @@ export function readEvidence(v: unknown): Evidence[] {
 export interface EvidenceIn {
   now: number;
   tz: string;
-  drafts: readonly { id: string; title: string | null; status: string; reason: string | null; at: string | null }[];
+  /** `edit`: for an edited draft, what the approver changed in one line (core/edit-rules.ts editSummary). */
+  drafts: readonly { id: string; title: string | null; status: string; reason: string | null; at: string | null; edit?: string | null }[];
   ratings: readonly { runId: string | null; verdict: string; text: string | null; at: string }[];
   /** Its number's latest reading, already worked out in code (core/scoreboard-rules.ts), or null with no number. */
   number: { label: string; value: string; word: string; at: string } | null;
@@ -139,7 +140,10 @@ function draftItem(d: EvidenceIn["drafts"][number], tz: string): Item | null {
   const day = dayOf(d.at, tz);
   const ref = { approval: d.id };
   if (d.status === "approved") return { kind: "approved", text: `Draft approved as it was · ${title} · ${day}`, at: d.at, ref };
-  if (d.status === "edited") return { kind: "edited", text: `Draft approved after the approver edited it · ${title} · ${day}`, at: d.at, ref };
+  if (d.status === "edited") {
+    const what = clip(d.edit, EVIDENCE_CAPS.reason);
+    return { kind: "edited", text: `Draft approved after the approver edited it · ${title} · ${what ? `${what} · ` : ""}${day}`, at: d.at, ref };
+  }
   if (d.status === "rejected") {
     const why = clip(d.reason, EVIDENCE_CAPS.reason);
     return { kind: "turned_down", text: `Draft turned down · ${title} · ${why ? `the approver's reason: “${why}”` : "no reason given"} · ${day}`, at: d.at, ref };

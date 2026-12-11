@@ -50,6 +50,7 @@ import { WRAP_NOTE, hopCheck, wrapWords, type Limits } from "@/core/long-run-rul
 import { NEED_TOOL } from "@/core/need-rules";
 import { BROWSER_RULES, TOOLSET_NAME, dropOldImages, isBrowserCall, toolsetEntry, type Usage } from "@/core/browser-rules";
 import { NOT_EXECUTED, runBrowser } from "@/core/tools/browser";
+import { BROWSER_SUBMIT_GRANT, FORM_RULES } from "@/core/browser-form-rules";
 
 export const SAFETY = `Rules you always follow. They are set in code and come before anything else:
 - You work for the business named after these rules, for its owner and the people they trust.
@@ -316,7 +317,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     ...(opts.memoryBlock ? [{ type: "text" as const, text: opts.memoryBlock }] : []),
     ...(opts.desk ? [{ type: "text" as const, text: DESK_RULES }] : []),
     ...(serverTools.length ? [{ type: "text" as const, text: WEB_RULES }] : []),
-    ...(looks ? [{ type: "text" as const, text: BROWSER_RULES }] : []),
+    ...(looks ? [{ type: "text" as const, text: offered.some((t) => t.id === BROWSER_SUBMIT_GRANT) ? `${BROWSER_RULES} ${FORM_RULES}` : BROWSER_RULES }] : []),
     ...(hasCustom ? [{ type: "text" as const, text: CUSTOM_RULES }] : []),
     ...(actionTools.length && opts.worked ? [{ type: "text" as const, text: opts.worked.block }] : []),
     ...(outReports.length || actionTools.length ? [{ type: "text" as const, text: [
@@ -435,6 +436,13 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
         if (!row) return refuse(`${prm.name}: step ${ref.step} has no row ${ref.pick}`);
         if (row.kind !== prm.kind) return refuse(`${prm.name} must be a ${prm.kind}, and ${ref.pick} is a ${row.kind}`);
         input[prm.name] = row;
+      }
+      // Fill and send a form (docs/browser.md, slice 3): code reads the filled form off the run's page first
+      if (t.id === BROWSER_SUBMIT_GRANT) {
+        if (!browser) return refuse("Fill and send a form needs Look at web pages too, to open and fill the form first");
+        const rec = await browser.record(String(input.button ?? ""));
+        if ("problem" in rec) return refuse(rec.problem);
+        input.form = JSON.stringify(rec);
       }
       const staged = t.stage!(input, ctx);
       if ("problem" in staged) return refuse(staged.problem);

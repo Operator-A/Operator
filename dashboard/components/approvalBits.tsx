@@ -9,11 +9,14 @@ import type { CrewMember } from "@/dashboard/crew";
 import { m2, md, when } from "@/dashboard/format";
 import { ActionButton } from "@/dashboard/components/client";
 import { RejectButton } from "@/dashboard/components/react";
+import { CardEdit, CrossIcon } from "@/dashboard/components/cardEdit";
+import { cardFields } from "@/core/edit-rules";
 import { Avatar } from "@/dashboard/components/ui";
 import { Mark } from "@/dashboard/components/mark";
 import { markOfAction } from "@/core/connection-marks";
 import { STOP_LINE } from "@/core/gmail-rules";
 import { KIND_LABEL } from "@/core/kind-labels";
+import { BROWSER_SUBMIT, checkedLine } from "@/core/browser-form-rules";
 import { CALENDAR_HOLD, CAMPAIGN_DRAFT, MAILCHIMP_DRAFT, WOO_NOTE, HUBSPOT_MOVE, META_PAUSE, DRAFT_EMAIL, SEND_EMAIL, INVOICE_DRAFT, QBO_CATEGORIZE, SQUARE_INVOICE, SHOPIFY_COPY, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS } from "@/core/gateway";
 
 export const ACTION_LOOK: Record<string, [string, string]> = {
@@ -209,8 +212,46 @@ function Refund({ i }: { i: ApprovalItem }) {
   );
 }
 
+/**
+ * A web form (docs/browser.md, slice 3): the screenshot of the filled form, the site from the owner's list, the button it
+ * will press and every field as code read it. Labels and the button are the page's own words, shown as data.
+ */
+function Form({ i }: { i: ApprovalItem }) {
+  const p = i.preview;
+  const fields = p.fields ?? [];
+  const button = p.button ?? "?";
+  const [checks, replay] = checkedLine({ button, today: i.forms?.today ?? null, max: i.forms?.max ?? 10 });
+  const rows: [string, string][] = [["Site", `${p.site ?? "?"} (on your list)`], ["Button it will press", button], ...fields.map((f): [string, string] => [f.k, f.v]), ["Signed in", p.signed_in ? "Yes" : "No"]];
+  return (
+    <div className="bs-form">
+      <div className="bs-form-shot">
+        <span className="bs-form-k">The filled form, as the agent left it</span>
+        <div className="bs-form-frame">
+          <div className="bs-form-bar">{(p.url ?? "").replace(/^https?:\/\//, "").slice(0, 80)}</div>
+          {i.shot_url
+            // eslint-disable-next-line @next/next/no-img-element -- a short signed link to a private screenshot, not a static asset
+            ? <a href={i.shot_url} target="_blank" rel="noreferrer"><img src={i.shot_url} alt="Screenshot of the filled form" loading="lazy" style={{ display: "block", width: "100%" }} /></a>
+            : <div className="bs-form-sketch">{fields.slice(0, 6).map((f, n) => <span key={n} className="bs-form-f"><span>{f.k}</span><span>{f.v}</span></span>)}<span className="bs-form-btn">{button}</span></div>}
+        </div>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
+        <div style={{ borderRadius: 16, background: "var(--soft)", padding: "4px 16px" }}>
+          {rows.map(([k, v], n) => <div key={n} className={"row" + (n ? " rule" : "")} style={{ justifyContent: "space-between", gap: 16, padding: "9px 0", fontSize: 13 }}><span className="muted" style={{ flex: "none", maxWidth: "45%", overflowWrap: "anywhere" }}>{k}</span><b style={{ fontWeight: 600, textAlign: "right", minWidth: 0, overflowWrap: "anywhere" }}>{v}</b></div>)}
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: "var(--mint-ink, #1F6B47)" }}>Checked in code</span>
+          <span style={{ fontSize: 12.5, lineHeight: 1.6 }} className="ink2">{checks}</span>
+          <span style={{ fontSize: 12.5, lineHeight: 1.6 }} className="ink2">{replay}</span>
+          <span className="muted" style={{ fontSize: 12 }}>Labels and the button are the page’s own words. OPERATOR won’t suggest Allow for forms.</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Change({ i }: { i: ApprovalItem }) {
   const p = i.preview;
+  if (i.tool === BROWSER_SUBMIT) return <Form i={i} />;
   if (i.tool === DRAFT_EMAIL) return <Draft i={i} />;
   if (i.tool === SEND_EMAIL) return <Draft i={i} send />;
   if (i.tool === CAMPAIGN_DRAFT || i.tool === MAILCHIMP_DRAFT) return <Campaign i={i} />;
@@ -269,11 +310,12 @@ const NO_RULES: ReactRules = { deptName: null, agent: [], department: [], crew: 
 export function ApprovalCard({ i, view, byId, tz, rules, look = "page", chatHref }: { i: ApprovalItem; view: ApprovalsView | null; byId: Record<string, CrewMember>; tz: string; rules: Record<string, ReactRules>; look?: "page" | "chat" | "tab"; chatHref?: string }) {
   const a = byId[i.agent_id];
   const name = a?.name ?? view?.names[i.agent_id] ?? i.agent_id;
+  const r = rules[i.agent_id] ?? NO_RULES;
+  // the draft and its buttons, with Edit beside them where the kind allows it (approval cards slice 1)
   const buttons = (
-    <div className="dp-btns">
-      <ActionButton className="dp-btn go" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>Approve</ActionButton>
-      <RejectButton reject={reject.bind(null, i.id)} agentName={name} rules={rules[i.agent_id] ?? NO_RULES} label="Not this" className="dp-btn" />
-    </div>
+    <CardEdit id={i.id} agentName={name} deptName={r.deptName} edit={cardFields(i.tool, i.preview as Record<string, unknown>)} draft={<div className="dp-draft"><Change i={i} /></div>}
+      lead={<ActionButton className="dp-btn go ce-approve" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>Approve</ActionButton>}
+      tail={<RejectButton reject={reject.bind(null, i.id)} agentName={name} rules={r} label={<><CrossIcon />Not this</>} className="dp-btn ce-chip" />} />
   );
   const notes = (
     <>
@@ -285,7 +327,6 @@ export function ApprovalCard({ i, view, byId, tz, rules, look = "page", chatHref
     <div className="dp-glass dp-card" data-dim-card>
       <span className="dp-card-k amber">● Waiting for your OK</span>
       <h4>{i.title}</h4>
-      <div className="dp-draft"><Change i={i} /></div>
       {buttons}
       {i.reasoning && <span className="dp-note">{i.reasoning}</span>}
       {notes}
@@ -295,7 +336,6 @@ export function ApprovalCard({ i, view, byId, tz, rules, look = "page", chatHref
     <div className="dp-ap" data-dim-card>
       <div className="dp-ap-h"><b>{name}</b>{a?.role ? `${a.role} · ` : ""}{when(i.created_at, tz)}<KindPill tool={i.tool} /></div>
       <h4>{i.title}</h4>
-      <div className="dp-draft"><Change i={i} /></div>
       {buttons}
       <span className="dp-note">{i.reasoning}{chatHref && <>{i.reasoning ? " " : ""}<Link href={chatHref} style={{ fontWeight: 600, color: "var(--ink2)", textDecoration: "underline" }}>See it in the chat</Link></>}</span>
       {notes}
@@ -310,7 +350,7 @@ export function ApprovalCard({ i, view, byId, tz, rules, look = "page", chatHref
         {view && <LeadBits i={i} view={view} tz={tz} />}
         {i.brain_note && <span className="sub">{i.brain_note}</span>}
         <div className="row" style={{ gap: 8, marginTop: 6 }}>
-          <ActionButton className="btn primary" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>Approve</ActionButton>
+          <ActionButton className="btn primary" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>{i.tool === BROWSER_SUBMIT ? "Approve and send" : "Approve"}</ActionButton>
           <RejectButton reject={reject.bind(null, i.id)} agentName={name} rules={rules[i.agent_id] ?? NO_RULES} />
         </div>
       </div>

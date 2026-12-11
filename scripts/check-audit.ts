@@ -9,7 +9,7 @@ const AUDITED = [
   // uploaded exports (card 160)
   "exportUpload", "exportRemove",
   // approvals and the gateway
-  "approve", "reject", "approveLike", "decideChainOk", "retryAction", "acceptPromotion", "declinePromotion", "trustToDraft", "cancelAction",
+  "approve", "approveEdited", "reject", "approveLike", "decideChainOk", "retryAction", "acceptPromotion", "declinePromotion", "trustToDraft", "cancelAction",
   // the org switch, duty, schedules and real runs (they spend money)
   "turnOrgBackOn", "startFirstJob", "turnOffOrg", "setEnabled", "setAgentTime", "followAgent", "createAgentByHand", "realRun", "writeReportNow", "writeCompanyReportNow", "runChainNow", "tryBuilt",
   // caps, vendors, suppressions
@@ -100,7 +100,7 @@ for (const fn of [...Object.values(DECIDED_IN_CORE), "answerCard"]) {
   assert.match(body, /await audit\(me, "[a-z_]+"/, `core/decide.ts: ${fn} adds an audit row`);
 }
 
-const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/goalActions.ts", "dashboard/proposalActions.ts", "dashboard/chatActions.ts", "dashboard/peopleActions.ts", "dashboard/setupActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/packActions.ts", "dashboard/skillActions.ts"];
+const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/goalActions.ts", "dashboard/proposalActions.ts", "dashboard/chatActions.ts", "dashboard/peopleActions.ts", "dashboard/setupActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/packActions.ts", "dashboard/skillActions.ts", "dashboard/editActions.ts"];
 const seen = new Set<string>();
 for (const f of files) {
   const src = readFileSync(f, "utf8");

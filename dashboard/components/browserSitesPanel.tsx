@@ -3,10 +3,10 @@
 // sign-in sheet. A tap shows at once and the server action revalidates (docs/speed.md). The sign-in sheet frames the
 // live browser Browserbase serves; the owner signs in there themselves, and OPERATOR never sees what they type.
 import { useEffect, useOptimistic, useState, useTransition } from "react";
-import { siteAdd, siteForget, sitePicks, siteReach, siteSignInCancel, siteSignInSave, siteSignInStart } from "@/dashboard/browserSiteActions";
+import { siteAdd, siteCanSend, siteForget, sitePicks, siteReach, siteSignInCancel, siteSignInSave, siteSignInStart } from "@/dashboard/browserSiteActions";
 
 type Reach = "any" | "only";
-export interface SiteRowView { host: string; signed: string; tone: "ok" | "bad" | "plain"; agents: string; act: "Sign in" | "Sign in again" | "Forget"; picks: string[] }
+export interface SiteRowView { host: string; signed: string; tone: "ok" | "bad" | "plain"; agents: string; act: "Sign in" | "Sign in again" | "Forget"; picks: string[]; forms: "Yes" | "No"; canSend: boolean }
 type Note = { ok: boolean; text: string } | null;
 type Sheet = null | { step: "ask"; host: string } | { step: "live"; host: string; live: string; until: number };
 
@@ -41,7 +41,7 @@ export function SitesPanel({ reach, lines, rows, looks, canSet, connected }: { r
       </div>
       {rows.length > 0 && (
         <div className="bs-table" role="table" aria-label="Sites">
-          <div className="bs-tr bs-th" role="row"><span role="columnheader">Site</span><span role="columnheader">Signed in</span><span role="columnheader">Agents with the sign-in</span><span role="columnheader" aria-label="Action" /></div>
+          <div className="bs-tr bs-th" role="row"><span role="columnheader">Site</span><span role="columnheader">Signed in</span><span role="columnheader">Agents with the sign-in</span><span role="columnheader">Can send forms</span><span role="columnheader" aria-label="Action" /></div>
           {rows.map((s) => (
             <SiteRow key={s.host} s={s} looks={looks} canSet={canSet && connected} busy={busy}
               onAct={() => (s.act === "Forget" ? setForget(s.host) : signIn(s.host, false))}
@@ -95,17 +95,20 @@ export function SitesPanel({ reach, lines, rows, looks, canSet, connected }: { r
 function SiteRow({ s, looks, canSet, busy, onAct, onRemove, onForget, onNote }: { s: SiteRowView; looks: { id: string; name: string }[]; canSet: boolean; busy: boolean; onAct: () => void; onRemove: () => void; onForget: () => void; onNote: (n: Note) => void }) {
   const [pending, start] = useTransition();
   const [picks, setPicksNow] = useOptimistic(s.picks, (_: string[], p: string[]) => p);
+  const [canSend, setCanSendNow] = useOptimistic(s.canSend, (_: boolean, v: boolean) => v);
   const toggle = (id: string) => start(async () => {
     const next = picks.includes(id) ? picks.filter((x) => x !== id) : [...picks, id];
     setPicksNow(next);
     onNote(await sitePicks(s.host, next));
   });
+  const flipSend = () => start(async () => { const v = !canSend; setCanSendNow(v); onNote(await siteCanSend(s.host, v)); });
   return (
     <details className="bs-row" role="row">
       <summary className="bs-tr">
         <b role="cell">{s.host}</b>
         <span role="cell" className={`bs-signed t-${s.tone}`}>{s.signed}</span>
         <span role="cell">{s.agents}</span>
+        <span role="cell" className={canSend ? "bs-yes" : undefined}>{canSend ? "Yes" : "No"}</span>
         <span role="cell">{canSet && <button type="button" className="cx-btn" disabled={busy || pending} onClick={(e) => { e.preventDefault(); onAct(); }}>{s.act}</button>}</span>
       </summary>
       <div className="bs-open">
@@ -118,6 +121,11 @@ function SiteRow({ s, looks, canSet, busy, onAct, onRemove, onForget, onNote }: 
           ) : <span className="cx-detail">No agent has Look at web pages yet. Give it on the Tools tab first.</span>}
           <span className="cx-detail">Everyone else opens {s.host} signed out. Signed in, the browser still only reads, and stays on this site.</span>
         </> : <span className="cx-detail">Not signed in: agents open it signed out. With Only these sites, it is one of the sites they may look at.</span>}
+        <span className="cx-k">Forms</span>
+        <label className="bs-send">
+          <input type="checkbox" role="switch" checked={canSend} disabled={!canSet || pending} onChange={flipSend} />
+          <span><b>Can send forms</b> Agents you give Fill and send a form may stage a form on {s.host}. Each one waits for your approval, at most 10 a day, never a card, payment, password or terms field.</span>
+        </label>
         {canSet && s.tone === "plain" && <button type="button" className="cx-btn" disabled={busy || pending} onClick={onRemove}>Remove site</button>}
         {canSet && s.tone === "bad" && <button type="button" className="cx-btn" disabled={busy || pending} onClick={onForget}>Forget the sign-in</button>}
       </div>
