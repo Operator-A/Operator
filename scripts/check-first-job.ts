@@ -123,7 +123,6 @@ assert.equal(tookWords("nope", "2026-11-30T20:00:00Z"), null);
   assert.ok(fn.indexOf("markFirstJob") < fn.indexOf("startRun("), "marked before the run, so setupRunBlock lets it through");
   assert.match(fn, /startRun\(tap\.agentId, who\.name, "setup"\)/, "through Run now's path (withRun, the daily budget), as a setup run");
   assert.doesNotMatch(fn, /startTry|isTry/, "no first try: every pick has a playbook from its pack");
-  assert.match(read("app/(room)/page.tsx"), /FirstJobCard/, "the Company page offers it to a founder who skipped First run");
   assert.match(read("app/start/page.tsx"), /<FirstRunPicker [^>]*run=\{startFirstJob\}/, "First run on /start");
   assert.match(read("dashboard/firstJob.ts"), /firstRunRows\(st\.picked,/, "the rows are the founder's picks");
 }

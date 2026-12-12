@@ -54,8 +54,7 @@ eq(packsHead("department", "Site and conversion").title, "Fill Site and conversi
 
 // ---- the wiring
 const market = read("dashboard/components/packMarket.tsx"), packs = read("app/(room)/packs/page.tsx"), page = read("app/(room)/packs/[id]/page.tsx");
-const company = read("app/(room)/page.tsx"), dept = read("app/(room)/dept/[id]/page.tsx"), acts = read("dashboard/packActions.ts");
-ok(/if \(sp\.add === "dept"\) redirect\(addDeptHref\(\)\)/.test(company), "an old /?add=dept link opens Add a department");
+const dept = read("app/(room)/dept/[id]/page.tsx"), acts = read("dashboard/packActions.ts");
 ok(/const fillSeat = readSeat\(sp\.fill\);\s*if \(fillSeat\) redirect\(fillSeatHref\(fillSeat,/.test(dept), "an old ?fill= link opens the seat's page, with its pack when it named one");
 ok(/if \(sp\.upload != null\) redirect\("\/packs"\)/.test(packs), "an old ?upload link opens the Packs page");
 ok(/marketData\(readSeat\(sp\.seat\)\)/.test(packs) && /const seat = owner && data\.seat \?/.test(packs), "only the owner fills a seat, and only an open one (worked out with the cards, in one round)");

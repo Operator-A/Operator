@@ -69,11 +69,10 @@ const chats = read("dashboard/components/askChats.tsx");
 assert.ok(chats.includes('import "server-only"'));
 assert.ok(chats.includes("sendToHead.bind(null, id)") && chats.includes("send={sendToAvery}"), "the same send actions as the sheet");
 assert.ok(read("dashboard/chatActions.ts").includes('revalidatePath(`/dept/${id}`, "layout")'), "a send refreshes the Ask page under the department");
-const deptPage = read("app/(room)/dept/[id]/page.tsx"), home = read("app/(room)/page.tsx");
+const deptPage = read("app/(room)/dept/[id]/page.tsx");
 assert.ok(/if \(asksOpen\(sp\)\) redirect\(askHref\(/.test(deptPage), "old ?ask= links on a department land on its Ask page");
-assert.ok(/if \(asksOpen\(sp\)\) redirect\(companyAskHref\(/.test(home), "old ?ask= links on Company land on its Ask page");
-for (const f of [deptPage, home, read("dashboard/components/askPage.tsx")]) {
-  assert.ok(!f.includes("AskSheet") && !f.includes("<HeadChat"), "no Ask sheet or chat room left on the department and Company pages");
+for (const f of [deptPage, read("dashboard/components/askPage.tsx")]) {
+  assert.ok(!f.includes("AskSheet") && !f.includes("<HeadChat"), "no Ask sheet or chat room left on the department pages");
   assert.ok(!f.includes("router.refresh()"));
 }
 assert.ok(!read("app/globals.css").includes(".ask-body"), "the sheet's CSS is gone");

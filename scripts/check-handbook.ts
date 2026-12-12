@@ -368,12 +368,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.equal(lookOnly.kept, 0, "How you look doesn't count toward the six");
   assert.equal(brandDue({ returns: { x: 1 } } as Parameters<typeof brandDue>[0], {})!.kept, 0, "nor does a policy");
 
-  // the wiring: the card on the Company page's Overview, the step in setup, the interview while off duty
-  const room = read("app/(room)/page.tsx");
-  assert.match(room, /loadHandbookRows\(\)\.catch\(\(\) => null\),\n  \]\);/, "the Overview reads the book in its one round");
-  assert.match(room, /brandDue\(keptOf\(brandRows\), draftsOf\(brandRows\)\)/);
-  assert.match(room, /\{due && <BrandDueCard d=\{due\} \/>\}/, "the card sits first in the Overview's setup cards");
-  assert.doesNotMatch(read("dashboard/components/brandDue.tsx"), /onClick|<button/, "it can't be dismissed");
+  // the wiring: the step in setup, the interview while off duty (the Company page's card went with the page, jobs slice 2 part 3)
   const runs = read("core/runs.ts");
   assert.match(runs, /!agent\.enabled && trigger !== "preview" && trigger !== INTERVIEW_TRIGGER\) return "Agent is disabled\."/, "an interview message runs while the company seat is off duty");
   assert.match(runs, /if \(spent >= Number\(agent\.daily_budget_usd\)\)/, "and still needs budget");
@@ -586,7 +581,6 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   const cfg = read("next.config.ts");
   assert.match(cfg, /source: "\/brand\/:path\*", destination: "\/handbook\/:path\*", permanent: false/, "old /brand links keep working");
   if (new Date().toISOString().slice(0, 10) > "2027-01-06") assert.fail("the /brand redirects were for 30 days: remove them from next.config.ts (handbook slice 1)");
-  assert.match(read("app/(room)/page.tsx"), /if \(sp\.tab === "brand"\) redirect\(HANDBOOK_HREF\);/, "the old Company > Brand address opens the Handbook");
   assert.match(read("app/(room)/layout.tsx"), /href: "\/handbook", match: \["\/handbook", "\/handbook\/\*"\], icon: "book-open", label: "Handbook"/, "the Handbook is in the menu");
   assert.match(read("core/setup-rules.ts"), /brand: "Your handbook"/, "setup's step is Your handbook");
   for (const f of ["core/gateway/index.ts", "integrations/mcp.ts"]) assert.doesNotMatch(read(f), /core\/handbook/, `${f} never reads the handbook`);

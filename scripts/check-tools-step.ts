@@ -130,7 +130,6 @@ assert.match(read("app/(room)/connections/[id]/callback/route.ts"), /req\.cookie
   assert.deepEqual(followUps({}, new Set(), new Set()), []);
   const acts = read("dashboard/setupActions.ts");
   assert.match(acts, /export async function setupPlanClear[\s\S]{0,140}asRole\("approver"\)[\s\S]{0,80}isCategory\(cat\)/, "taking a plan back checks the role, then the category");
-  assert.match(read("app/(room)/page.tsx"), /<FollowUpsCard items=\{finish\} owner=\{owner\} \/>/, "the Company page shows what setup left to finish");
 }
 
 console.log("check:tools-step ok");

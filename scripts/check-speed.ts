@@ -124,7 +124,6 @@ const NAV: [string, RegExp][] = [
   ["dashboard/components/client.tsx", /export function SideLink\b[\s\S]*?\n\}/g],
   ["dashboard/components/deptTabs.tsx", /export function DeptTabs\b[\s\S]*?\n\}/g],
   ["dashboard/components/settingsNav.tsx", /export function SettingsNav\b[\s\S]*?\n\}/g],
-  ["app/(room)/page.tsx", /<nav className="co-vseg" aria-label="Departments view">[\s\S]*?<\/nav>/g],
 ];
 for (const [f, part] of NAV) {
   const parts = [...read(f).matchAll(part)].map((m) => m[0]);
@@ -163,7 +162,7 @@ const dataSrc = read("dashboard/data.ts");
 for (const [piece, tz] of [["getTz", true], ["getRoster", false], ["getCounts", false], ["getOrgSwitch", false]] as const) {
   for (const p of floorRounds(dataSrc, piece, tz)) problems.push(`dashboard/data.ts: ${piece} ${p}. Send them with its other reads in one round (card 302).`);
 }
-for (const f of ["app/(room)/layout.tsx", "app/(room)/page.tsx", "dashboard/components/orgChartPane.tsx", "app/(room)/agents/[id]/page.tsx"]) {
+for (const f of ["app/(room)/layout.tsx", "app/(room)/agents/[id]/page.tsx"]) {
   if (/\bloadOrg\(/.test(read(f))) problems.push(`${f}: reads the org chart again; use the floor's (f.chart), read in the same round (card 302).`);
 }
 for (const f of ["app"].filter(existsSync).flatMap(walk).filter((x) => x.startsWith(join("app", "(room)")))) {
@@ -174,8 +173,6 @@ for (const f of ["app"].filter(existsSync).flatMap(walk).filter((x) => x.startsW
 const SUSPENDED = (inner: string) => new RegExp(`<Suspense(?: key=\\{[\\w.]+\\})? fallback=\\{<\\w+[^}]*\\}>${inner}`);
 assert.ok(SUSPENDED("<Pane\\b").test(`<Suspense key={tab} fallback={<PaneSkel />}><Pane tab={tab} />`));
 assert.ok(!SUSPENDED("<Pane\\b").test(`<section><Pane tab={tab} />`));
-const home = read("app/(room)/page.tsx");
-if (!SUSPENDED("<Pane\\b").test(home) || !SUSPENDED("<GoalsTileOf\\b").test(home) || /export default async function Company[\s\S]*?await goalsByDept\([\s\S]*?\n\}\n/.test(home.split("\ntype P = ")[0])) problems.push("app/(room)/page.tsx: the Company page's tabs and its Goals tile (goal numbers read from the tools) should stream in behind <Suspense> (Pane, GoalsTileOf), not hold up the title and tabs (card 303).");
 const conn = read("app/(room)/connections/page.tsx");
 // the AI models row reads its services (connections at a glance slice 5), and so does each AI page's card
 const aiPage = read("app/(room)/connections/ai/[kind]/page.tsx");
@@ -183,7 +180,6 @@ if (!/<Suspense fallback=\{[\s\S]{0,600}\}>\s*<AiRow \/>/.test(conn) || !SUSPEND
 // a connection's own page (connections at a glance slice 1): its sign-ins call their services, so they stream in behind a skeleton
 const connOne = read("app/(room)/connections/[id]/page.tsx");
 if (!SUSPENDED("<SignIns\\b").test(connOne) || !existsSync("app/(room)/connections/[id]/loading.tsx")) problems.push("app/(room)/connections/[id]/page.tsx: a connection's sign-ins call services; they should sit in <Suspense>, and the page needs a loading frame.");
-if (!/<Pane tab=\{tab\} dview=\{dview\}/.test(home) || !/dview !== "cards"\) return [\s\S]{0,120}<OrgChartPane\b/.test(home)) problems.push("app/(room)/page.tsx: the org chart (goal numbers from the tools) should stream in inside the suspended Pane under the title and views (card 303).");
 
 // 9. Each page reads only what it shows (card 304): the floor is pieces (the crew and its runs, what waits on the owner,
 //    which tools are set up, the time zone, the org switch), each read once per request. Only the pages that show all of
@@ -192,7 +188,7 @@ if (!/<Pane tab=\{tab\} dview=\{dview\}/.test(home) || !/dview !== "cards"\) ret
 assert.ok(floorIsPieces(`export const getFloor = cache(async (): Promise<Floor> => {\n  const [a, b, c, d, e] = await Promise.all([getRoster(), getCounts(), getHealth(), getTz(), getOrgSwitch()]);\n  return x;\n});`));
 assert.ok(!floorIsPieces(`export const getFloor = cache(async (): Promise<Floor> => {\n  const [a, b] = await Promise.all([getRoster(), db().from("x").select("y")]);\n  return x;\n});`));
 if (!floorIsPieces(dataSrc)) problems.push("dashboard/data.ts: getFloor should be its pieces (getRoster, getCounts, getHealth, getTz, getOrgSwitch) in one round, reading nothing itself (card 304).");
-const WHOLE_FLOOR = new Set(["app/(room)/layout.tsx", "app/(room)/page.tsx", "app/(room)/ask/page.tsx", "app/(room)/inbox/page.tsx", "app/(room)/agents/[id]/page.tsx", "app/(room)/runs/[id]/page.tsx", "app/(room)/settings/schedule/page.tsx", "dashboard/actions.ts", "dashboard/data.ts"].map((x) => join(...x.split("/"))));
+const WHOLE_FLOOR = new Set(["app/(room)/layout.tsx", "app/(room)/ask/page.tsx", "app/(room)/inbox/page.tsx", "app/(room)/agents/[id]/page.tsx", "app/(room)/runs/[id]/page.tsx", "app/(room)/settings/schedule/page.tsx", "dashboard/actions.ts", "dashboard/data.ts"].map((x) => join(...x.split("/"))));
 for (const f of ["app", "dashboard"].filter(existsSync).flatMap(walk).filter((x) => /\.tsx?$/.test(x) && !WHOLE_FLOOR.has(x))) {
   if (/\bgetFloor\(\)/.test(readFileSync(f, "utf8"))) problems.push(`${f}: reads the whole floor; ask for only the pieces this page shows (getRoster, getCrewFloor, getTz, getCounts, getHealth, getOrgSwitch; card 304).`);
 }
@@ -275,12 +271,10 @@ if (/from "node:crypto"|from "crypto"/.test(read("core/mcp-rules.ts"))) problems
 //     every agent's rows in one parallel round (one query per table, never one per agent), so the shell never waits on it.
 {
   const sb = read("core/scoreboard.ts");
-  if (!SUSPENDED("<CompanyScoreboard\\b").test(home)) problems.push("app/(room)/page.tsx: the Company Scoreboard should stream in behind <Suspense> (rule 15).");
   if (!SUSPENDED("<DeptScoreboard\\b").test(dept)) problems.push("app/(room)/dept/[id]/page.tsx: a department's Scoreboard should stream in behind <Suspense> (rule 15).");
   const rest = sb.replace(/async function runsOf[\s\S]*?\n\}\n/, "");
   if (!/= await Promise\.all\(\[/.test(rest) || (rest.match(/\bawait\b/g) ?? []).length !== 2 || /\.map\(async|for \(const [^)]*\) \{[^}]*await /.test(rest)) problems.push("core/scoreboard.ts: read every agent's rows in one Promise.all round, never a read per agent (rule 15).");
   if (!/if \(\(data \?\? \[\]\)\.length < BOARD_PAGE\) return/.test(sb)) problems.push("core/scoreboard.ts: read another page of runs only while a page comes back full (rule 15).");
-  if (/scoreRows\(/.test(home.split("async function OverviewPane")[1]?.split("\nasync function ")[0] ?? "")) problems.push("app/(room)/page.tsx: the Overview's shell shouldn't await the Scoreboard's reads; read them inside its own streamed component (rule 15).");
 }
 
 // 16. The learning loop (docs/learning.md, slice 1): a work run's evidence is read beside loadMemory in one round, never on a

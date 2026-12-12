@@ -160,8 +160,6 @@ import("../dashboard/marks").then(({ connMarks, makerMarks, markOfConn, startMar
     assert.match(setup, /<span className="btn-mk sm"><Mark m=\{marks\[tool\]\} size="s" \/><\/span>\}Connect \{tool\}/, "each More task's Connect shows its tool's mark");
     assert.match(setup, /tools\.map\(\(n\) => marks\[n\] \? <Mark key=\{n\} m=\{marks\[n\]\}/, "the connected tools' marks beside Suggested for your tools");
     assert.match(read("app/start/page.tsx"), /tileMarksByName\(/, "Start passes marks by tool name");
-    assert.match(read("dashboard/components/firstJob.tsx"), /<TileMark /, "first-run Connect buttons show the tool's mark");
-    assert.match(read("dashboard/components/followUps.tsx"), /<TileMark /, "follow-ups show the tool's mark");
     assert.match(read("dashboard/components/packMarket.tsx"), /pm-uses/, "pack cards show a Uses row");
     assert.doesNotMatch(read("dashboard/components/packMarket.tsx").replace(/import type[^\n]*\n/g, ""), /connection-marks"/, "packMarket takes marks as data");
     assert.match(read("core/pack-card-rules.ts"), /mark: t\.mcp \? markOfServer\(t\.mcp\) : null/, "a pack's tools carry their marks");

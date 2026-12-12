@@ -150,10 +150,6 @@ assert.match(readFileSync("core/tasks.ts", "utf8"), /catalogProblems\(CATALOG, A
   assert.match(readFileSync("dashboard/components/packMarket.tsx", "utf8"), /\{ id: "task", label: "Tasks" \}/, "a Tasks filter");
   const shelfUi = readFileSync("dashboard/components/taskShelf.tsx", "utf8");
   assert.doesNotMatch(shelfUi, /router\.refresh/, "no refresh after an action (check:speed)");
-  const company = readFileSync("app/(room)/page.tsx", "utf8");
-  assert.match(company, /const ADD_TASK = packsHref\("task"\)/);
-  assert.equal(company.match(/<Link href=\{ADD_TASK\}/g)?.length, 2, "Add a task on the Overview and the Departments tab");
-  assert.match(readFileSync("dashboard/components/firstJob.tsx", "utf8"), /v\.phase === "offer" && !v\.rows\.length[\s\S]*packsHref\("task"\)/, "the first-run card with no pick offers the task list");
 }
 
 console.log("check:tasks ok");

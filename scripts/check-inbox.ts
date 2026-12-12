@@ -146,26 +146,24 @@ assert.ok(/asRole\("approver"\)/.test(like) && /likeIds\(ids, rows\)/.test(like)
   "approveLike checks the role, reads the cards again, decides each one as approving alone does, and is audited");
 assert.ok(!/export async function approveAll\b/.test(actions), "Approve all of every draft is gone: only alike cards go in one tap");
 assert.ok(!/callWriteTool|applySend/.test(like), "Approve all writes nothing itself: the gateway applies each card");
-const view = read("dashboard/components/inbox.tsx"), loader = read("dashboard/inbox.ts"), stripSrc = read("dashboard/components/inboxStrip.tsx");
+const view = read("dashboard/components/inbox.tsx"), loader = read("dashboard/inbox.ts");
 for (const bit of ["approve.bind(null, i.id)", "reject.bind(null, i.id)", "approveLike.bind", "<ChainOkCard", "/proposals/${p.id}", "acceptPromotion.bind", "cancelAction.bind", "retryAction.bind", 'id="history"'])
   assert.ok(view.includes(bit), `the Inbox decides through the source's own action: ${bit}`);
-assert.ok(!/\bdb\(\)|callWriteTool|core\/gateway"/.test(view + stripSrc), "the Inbox only draws; reads are in dashboard/inbox.ts");
+assert.ok(!/\bdb\(\)|callWriteTool|core\/gateway"/.test(view), "the Inbox only draws; reads are in dashboard/inbox.ts");
 assert.ok(/Promise\.all\(\[/.test(loader) && !/for \(const [^)]+\) \{[^}]*await /.test(loader) && !/rulesFor/.test(loader), "the Inbox reads every source in one parallel round, no read per card (Reject's rules are read for the open card only)");
-assert.ok(/getApprovals\(full\)/.test(loader) && /full \? trustView\(\)/.test(loader) && /!full \? Promise\.resolve\(null\)/.test(loader), "Today's strip skips receipt links, trust standings and the write check");
+assert.ok(/getApprovals\(full\)/.test(loader) && /full \? trustView\(\)/.test(loader) && /!full \? Promise\.resolve\(null\)/.test(loader), "the light read skips receipt links, trust standings and the write check");
 assert.ok(/listProposals\(\["pending"\], 60\)/.test(loader), "pending proposals are read on their own, so history never pushes one out");
-assert.ok(/<Suspense fallback=\{<InboxStripSkel \/>\}><TodayInbox /.test(read("app/(room)/page.tsx")) && /loadInbox\(f, false\)/.test(read("app/(room)/page.tsx")), "Today's strip streams in its own frame with the light read");
 assert.ok(/rulesFor\(\[ap\]\)/.test(read("app/(room)/inbox/page.tsx")), "only the open card's rules are read");
 assert.ok(/kind: "fyi", source: "approval"/.test(loader), "drafts still with their lead are FYIs, so they aren't in the red count");
 assert.ok(/alerting\(needs\(/.test(loader), "what was in Needs you and the bell are FYIs (never connect a tool, which is setup)");
-const layout = read("app/(room)/layout.tsx"), home = read("app/(room)/page.tsx"), ask = read("app/(room)/ask/page.tsx");
+const layout = read("app/(room)/layout.tsx"), ask = read("app/(room)/ask/page.tsx");
 assert.ok(/const waiting = redOfFloor\(floor\);/.test(layout) && /label: "Inbox", count: waiting/.test(layout) && /<Link href=\{INBOX_HREF\} className="round hp-bell"/.test(layout), "the menu's Inbox and the bell show one red count, from the floor");
-assert.ok(/label: "Today"/.test(layout) && !/label: "Company"/.test(layout), "Company is called Today (decided 2026-12-09)");
-assert.ok(/const waiting = redOfFloor\(f\);/.test(home) && /const waiting = redOfFloor\(f\);/.test(ask), "Today and the chief of staff's page count the same");
-assert.ok(/<h1>Today<\/h1>/.test(home) && /<InboxStrip /.test(home) && /redirect\(INBOX_HREF\)/.test(home), "Today has the Inbox strip, and an old Approvals link opens the Inbox");
+assert.ok(/label: "Jobs"/.test(layout) && !/label: "(Company|Today)"/.test(layout), "Today left the menu: home is Jobs (jobs slice 2 part 3)");
+assert.ok(/const waiting = redOfFloor\(f\);/.test(ask), "the chief of staff's page counts the same as the menu");
 assert.ok(!existsSync("dashboard/needs-rules.ts") && !existsSync("scripts/check-interrupts.ts"), "the four-kind filter and its check are gone");
 const pkg = read("package.json");
 assert.ok(/"check:inbox"/.test(pkg) && !/"check:interrupts"/.test(pkg));
-for (const f of ["dashboard/needs.ts", "dashboard/header-rules.ts", "app/(room)/layout.tsx", "app/(room)/page.tsx", "core/operator-mcp.ts", "core/brief/email.ts", "core/ops-rules.ts", "dashboard/components/setupCheck.tsx", "app/(room)/proposals/[id]/page.tsx"])
+for (const f of ["dashboard/needs.ts", "dashboard/header-rules.ts", "app/(room)/layout.tsx", "core/operator-mcp.ts", "core/brief/email.ts", "core/ops-rules.ts", "dashboard/components/setupCheck.tsx", "app/(room)/proposals/[id]/page.tsx"])
   assert.ok(!/\?tab=approvals|companyHref\("approvals"\)|interruptKind|interruptCount|bellRows/.test(read(f)), `${f}: nothing points at Company › Approvals or the four kinds`);
 assert.ok(existsSync("app/(room)/inbox/page.tsx") && existsSync("app/(room)/inbox/loading.tsx"), "the Inbox has its page and its loading frame");
 assert.ok(/^\.ibx \{/m.test(read("app/globals.css")) && /\.ibx\[data-picked="1"\] \.ibx-list/.test(read("app/globals.css")), "styled, and on a phone the list and the open card are each a page");

@@ -54,7 +54,7 @@ const NOT_AUDITED: Record<string, string> = {
   setupCheckState: "reads the check's row while the card polls; changes nothing",
   setupGo: "which step of setup is on screen; changes nothing else",
   setupPlanClear: "takes back a setup part's plan; connects nothing",
-  setupToCompany: "leaves First run for the Company page; changes nothing else",
+  setupToCompany: "leaves First run for Jobs (home); changes nothing else",
   setupBrandStart: "opens the next brand book section; changes nothing else",
   setupBrandDone: "moves setup from its Brand book step to Pick your tasks; changes nothing else",
   setupUses: "the tools ticked in setup, kept before a sign-in; connects nothing",
