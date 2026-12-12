@@ -244,6 +244,9 @@ only customer emails any action causes are Shopify's own shipping and refund con
   its light; the number never picks an agent, recipient, URL, product or category, and no model writes it. Until Start project the
   project is in Planning: it starts nothing and is dropped after 7 days; an opening check-in while it is in Planning holds only Plan a task and Note,
   run by the head code picks (the one whose department reads the number, else the chief of staff), and its plan waits on the owner's edit and Start.
+  A head's opening check-in may also suggest one hire from a menu built in code (built-in agent packs on a connected tool, never a fixed
+  agent); the suggestion hires no one, the owner's Add to plan files the normal hire card, and a step for the hire never starts before
+  an approver hires it and it is on duty.
 - Learning (`docs/learning.md`): an agent may suggest a lesson only at the end of a work run that finished, at most one,
   citing evidence code handed it (its drafts' outcomes, the owner's ratings, its number, failed runs); code refuses one with
   no evidence or holding an address, phone number or link, and stores it as data. Caps in code (`LESSON_CAPS` in

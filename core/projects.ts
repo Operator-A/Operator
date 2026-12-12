@@ -33,7 +33,11 @@ import { needTool, type HeldNeeds } from "@/core/need-tool";
 import { ASK_NEED, NONE, needMenu, needRule, needsFromText, readNeeds, type Need } from "@/core/need-rules";
 import { orgOn } from "@/core/org-switch";
 import { controlsOn } from "@/core/controls";
-import { checkTaskTool, heldCheckin, noteTool, planTaskTool } from "@/core/project-tools";
+import { checkTaskTool, heldCheckin, noteTool, planTaskTool, suggestHireTool } from "@/core/project-tools";
+import { HIRE_WHO, hireAsk, hireInput, hireWait, menuSection, readHire, type KeptHire } from "@/core/project-hire-rules";
+import { AGENT_PACKS } from "@/core/packs";
+import { fileProposal } from "@/core/proposals";
+import { hireMenuNow } from "@/core/project-hires";
 import { loadCrew } from "@/agents/registry";
 import { loadFlow } from "@/core/flow";
 import { startStep } from "@/core/chain";
@@ -72,16 +76,18 @@ export interface TaskRow {
   chain_key: string | null; chain_id: string | null;
   /** Needs a tool (docs/needs.md): what its last run named as missing, cleared when it starts again. */
   needs: Need[];
+  /** Projects from a number slice 3: the hire card this step waits for, until an approver hires its agent. */
+  hire_id: string | null;
 }
 export interface LogRow { id: string; at: string; who: string; kind: "owner" | "agent" | "code"; what: string; run_id: string | null; cost_usd: number | null }
 
 const P_COLS = "id, title, done_when, owner_agent, department_id, due_on, budget_usd, mode, state, goal_id, spent_usd, fail_streak, created_by, created_at, updated_at, finished_at";
-const T_COLS = "id, project_id, title, done_when, agent_id, state, due_on, added_by, by_agent, run_id, result, outside, cost_usd, failed, note, checked_by, position, created_at, started_at, ended_at, done_at, chain_key, chain_id, needs";
+const T_COLS = "id, project_id, title, done_when, agent_id, state, due_on, added_by, by_agent, run_id, result, outside, cost_usd, failed, note, checked_by, position, created_at, started_at, ended_at, done_at, chain_key, chain_id, needs, hire_id";
 const asP = (r: Record<string, unknown>) => ({ ...r, budget_usd: num(r.budget_usd), spent_usd: num(r.spent_usd), fail_streak: num(r.fail_streak), metric: readMetric(r.metric) }) as ProjectRow;
 // projects.metric comes with the migration 20270222090000_project_metric.sql: until it is applied, read without it
 const P_COLS_M = `${P_COLS}, metric`;
 const noMetricCol = (e: { message: string } | null) => !!e && /metric/.test(e.message);
-const asT = (r: Record<string, unknown>) => ({ ...r, cost_usd: num(r.cost_usd), needs: readNeeds(r.needs) }) as TaskRow;
+const asT = (r: Record<string, unknown>) => ({ ...r, cost_usd: num(r.cost_usd), needs: readNeeds(r.needs), hire_id: typeof r.hire_id === "string" ? r.hire_id : null }) as TaskRow;
 const asL = (r: Record<string, unknown>) => ({ ...r, cost_usd: r.cost_usd == null ? null : num(r.cost_usd) }) as LogRow;
 
 // ---- Reading
@@ -223,9 +229,11 @@ async function agentFacts(id: string) {
  * Blocked (docs/projects.md, decided 2026-12-11): why each To do task can't simply go ahead, read again now from the chart,
  * its agent and its chain (blockOf). Tasks that aren't blocked are left out. `had` passes the chart and chains already read.
  */
-export async function blockedTasks(p: { owner_agent: string }, tasks: readonly TaskRow[], had: { org?: Org | null; chains?: readonly { key: string }[] } = {}): Promise<Map<string, Block>> {
+export async function blockedTasks(p: { owner_agent: string }, tasks: readonly TaskRow[], had: { org?: Org | null; chains?: readonly { key: string }[]; hires?: Map<string, { name: string; why: string | null }> } = {}): Promise<Map<string, Block>> {
   const todo = tasks.filter((t) => t.state === "todo");
   if (!todo.length) return new Map();
+  // a step waiting on a hire card (slice 3) is blocked until that agent is hired; settled ones move to it here
+  const hires = had.hires ?? await settleHires(todo);
   const ids = [...new Set(todo.filter((t) => !t.chain_key).map((t) => t.agent_id))];
   const [org, facts, chains] = await Promise.all([
     had.org !== undefined ? Promise.resolve(had.org) : loadOrg(),
@@ -236,6 +244,8 @@ export async function blockedTasks(p: { owner_agent: string }, tasks: readonly T
   const reach = taskReach(org, p.owner_agent);
   const out = new Map<string, Block>();
   for (const t of todo) {
+    const waits = hires.get(t.id)?.why;
+    if (waits) { out.set(t.id, { kind: "start", why: waits }); continue; }
     const b = blockOf(t, taskRefusal({ task: t, reach, agent: agent.get(t.agent_id) ?? null, chainSaved: chains.some((c) => c.key === t.chain_key) }));
     if (b) out.set(t.id, b);
   }
@@ -250,6 +260,11 @@ export async function startTask(taskId: string, by: string, origin: string, who?
   const task = asT(t as Record<string, unknown>);
   const got = await getProject(task.project_id, false);
   if (!got) return { ok: false, text: "That project isn’t there." };
+  // a step for a hire never starts before that agent is hired; once it is, the step is the new agent's (checked as usual below)
+  if (task.hire_id) {
+    const waits = (await settleHires([task])).get(task.id)?.why;
+    if (waits) return { ok: false, text: waits };
+  }
   const [org, agent, names, chains] = await Promise.all([loadOrg(), agentFacts(task.agent_id), agentNames([task.agent_id]), task.chain_key ? savedChains() : Promise.resolve([])]);
   const why = startRefusal({ project: got.project, task, doing: got.tasks.filter((x) => x.state === "doing").length, reach: taskReach(org, got.project.owner_agent), agent, chainSaved: chains.some((x) => x.key === task.chain_key) });
   if (why) return { ok: false, text: why };
@@ -679,7 +694,10 @@ export async function runProjectCheckin(checkinId: string, origin = ""): Promise
   const waiting = got.tasks.filter((t) => t.state === "check");
   const held = heldCheckin();
   // an opening check-in holds only Plan a task and Note: there is nothing to check yet, and nothing starts from it
-  const tools = [planTaskTool(held, team), ...(p.mode === "go" && !opening ? [checkTaskTool(held, waiting)] : []), noteTool(held)];
+  // slice 3: an opening plan by a head may suggest one hire from the menu code builds; the chief of staff's may not, since a
+  // hire lands under a head's seat and would be out of its reach
+  const menu = opening && ownerSeats(org).some((o) => o.agentId === owner && o.deptId) ? await hireMenuNow(org).catch(() => []) : [];
+  const tools = [planTaskTool(held, team), ...(menu.length ? [suggestHireTool(held, menu, team)] : []), ...(p.mode === "go" && !opening ? [checkTaskTool(held, waiting)] : []), noteTool(held)];
   const base = loaded.spec;
   // the check-in lends nothing and reads nothing: only its three tools, inside the check-in cap and what is left of the budget
   const spec: AgentSpec = { ...base, tools: tools.map((t) => t.id), limits: { maxSteps: Math.min(base.limits.maxSteps, 12), maxCostUsd: checkinCap(p, base.limits.maxCostUsd) }, outputName: "project check-in" };
@@ -695,7 +713,7 @@ export async function runProjectCheckin(checkinId: string, origin = ""): Promise
   // the number, worked out in code from its readings: data for the head, which never writes it
   const nb = p.metric ? numberBlock(p.metric, readings, todayDay, p.due_on) : null;
   const prompt = opening
-    ? openingPrompt({ project: p.title, doneWhen: p.done_when, today: when, dueWords: dueWords(p.due_on, todayDay), left: budgetLeft(p), team: facts, number: nb })
+    ? openingPrompt({ project: p.title, doneWhen: p.done_when, today: when, dueWords: dueWords(p.due_on, todayDay), left: budgetLeft(p), team: facts, number: nb, hire: menu.length ? { ask: hireAsk(), menu: menuSection(menu) } : null })
     : checkinPrompt({ project: p.title, doneWhen: p.done_when, today: when, mode: p.mode, reason: c.reason, dueWords: dueWords(p.due_on, todayDay), left: budgetLeft(p), team, board, number: nb ? numberSection(nb) : null });
   let finished = false;
   try {
@@ -723,8 +741,10 @@ export async function runProjectCheckin(checkinId: string, origin = ""): Promise
     if (opening) {
       // the opening plan is checked like any plan and kept for New project's Plan step; it starts nothing and is no card
       const checked = checkPlan({ lines: held.plan, reach: team, open: [] });
-      await end(checked.tasks.length ? "waiting" : "empty", { cost_usd: cost, tasks: checked.tasks, dropped: checked.dropped, note: held.note });
-      await log(p.id, ownerName, "agent", checked.tasks.length ? `Drafted the opening plan: ${checked.tasks.length} step${checked.tasks.length === 1 ? "" : "s"}.` : "Drafted no steps.", { run_id: res.runId, cost_usd: cost });
+      // a suggested hire is kept with the plan, as data; it hires no one (the owner's Add to plan files the hire card)
+      const hire = held.hire ? { ...held.hire, proposalId: null } : null;
+      await end(checked.tasks.length || hire ? "waiting" : "empty", { cost_usd: cost, tasks: checked.tasks, dropped: checked.dropped, note: held.note, ...(hire ? { hire } : {}) });
+      await log(p.id, ownerName, "agent", `${checked.tasks.length ? `Drafted the opening plan: ${checked.tasks.length} step${checked.tasks.length === 1 ? "" : "s"}.` : "Drafted no steps."}${hire ? ` Suggests hiring ${hire.name}.` : ""}`, { run_id: res.runId, cost_usd: cost });
       return { outcome: `Drafted ${checked.tasks.length} steps.`, runId: res.runId };
     }
     // checks (Go only): a task still in Check, read again now
@@ -934,9 +954,13 @@ export async function queueOpening(projectId: string, origin: string): Promise<s
   return null;
 }
 
+/** The head's suggested hire as New project shows it (slice 3): the menu line, and the hire card once added. */
+export interface HireView extends KeptHire { title: string; packName: string; about: string; reads: string[] }
+
 export interface OpeningStatus {
   state: "none" | "queued" | "running" | "ready" | "empty" | "failed";
   tasks: PlannedTask[]; dropped: { title: string; why: string }[]; note: string | null; cost: number; owner: string; made: number;
+  hire: HireView | null;
 }
 
 /** Where the head's opening plan stands, for New project's Plan step (polled while it drafts). */
@@ -947,7 +971,81 @@ export async function openingOf(projectId: string): Promise<OpeningStatus | null
   const list = error ? [] : (data ?? []).map((r) => asC(r as Record<string, unknown>));
   const c = list[0] ?? null;
   const state: OpeningStatus["state"] = !c ? "none" : c.state === "queued" ? "queued" : c.state === "running" ? "running" : c.state === "waiting" || c.state === "started" ? "ready" : c.state === "empty" ? "empty" : c.state === "skipped" ? "none" : "failed";
-  return { state, tasks: c?.tasks ?? [], dropped: c?.dropped ?? [], note: c?.note ?? null, cost: c?.cost_usd ?? 0, owner: got.project.owner_agent, made: list.length };
+  const hire = c && state === "ready" ? await hireViewOf(c.id) : null;
+  return { state, tasks: c?.tasks ?? [], dropped: c?.dropped ?? [], note: c?.note ?? null, cost: c?.cost_usd ?? 0, owner: got.project.owner_agent, made: list.length, hire };
+}
+
+// ---- A suggested hire (projects from a number slice 3, decided 2026-12-11)
+
+/** An opening plan's kept hire, read on its own so a business without the slice 3 migration still plans. */
+async function keptHire(checkinId: string): Promise<KeptHire | null> {
+  const { data, error } = await db().from("project_checkins").select("hire").eq("id", checkinId).maybeSingle();
+  return error || !data ? null : readHire((data as { hire: unknown }).hire);
+}
+
+async function hireViewOf(checkinId: string): Promise<HireView | null> {
+  const h = await keptHire(checkinId);
+  if (!h) return null;
+  const pack = AGENT_PACKS.find((x) => x.id === h.pack);
+  const line = h.proposalId ? null : (await hireMenuNow(await loadOrg()).catch(() => [])).find((m) => m.pack === h.pack) ?? null;
+  // a suggestion whose pack no longer fits (a tool disconnected, the seat filled since) is left out until it is added
+  if (!pack || (!h.proposalId && !line)) return null;
+  return { ...h, title: pack.seat.title, packName: pack.name, about: line?.about ?? pack.about.slice(0, 160), reads: line?.reads ?? [] };
+}
+
+/**
+ * Add to plan on a suggested hire: files the normal hire card from the head (built in code from the pack), once, and keeps
+ * its id on the opening plan. Owner only (the caller checks). It hires no one: an approver's tap on that card does.
+ */
+export async function addPlanHire(projectId: string, by: string): Promise<{ ok: true; text: string; proposalId: string } | { ok: false; text: string }> {
+  const got = await getProject(projectId, false);
+  if (!got || got.project.state !== "planning") return { ok: false, text: "That project isn’t being planned any more." };
+  const { data } = await db().from("project_checkins").select("id, run_id, state").eq("project_id", projectId).eq("reason", "opening").eq("state", "waiting").order("created_at", { ascending: false }).limit(1);
+  const c = (data ?? [])[0] as { id: string; run_id: string | null } | undefined;
+  const h = c ? await keptHire(c.id) : null;
+  if (!c || !h) return { ok: false, text: "There is no suggested hire on this plan." };
+  if (h.proposalId) return { ok: true, text: `${h.name}’s hire card is already waiting.`, proposalId: h.proposalId };
+  const org = await loadOrg();
+  const line = (await hireMenuNow(org)).find((m) => m.pack === h.pack);
+  if (!line) return { ok: false, text: `${h.name} no longer fits: its tools aren’t connected, or that seat is filled. Give its steps to someone on the team.` };
+  const owner = got.project.owner_agent;
+  let proposalId: string;
+  try {
+    proposalId = await fileProposal(hireInput(line, h), { agentId: owner, runId: c.run_id, source: "agent", deptId: got.project.department_id ?? null });
+  } catch (e) {
+    return { ok: false, text: e instanceof Error ? e.message : "The hire card wasn’t filed." };
+  }
+  await db().from("project_checkins").update({ hire: { ...h, proposalId } }).eq("id", c.id);
+  await log(projectId, person(by), "owner", `Added ${h.name} (${line.title}) to the plan. Its hire card waits for an approver; its steps wait until ${h.name} is on duty.`);
+  return { ok: true, text: `${h.name}’s hire card is in your Inbox.`, proposalId };
+}
+
+/**
+ * Steps waiting on a hire card, read again now: once an approver hired the agent, each moves to it and stops waiting
+ * (logged once). Returns why each step that still waits can't start, and the hire's name for its card.
+ */
+export async function settleHires(tasks: readonly TaskRow[]): Promise<Map<string, { name: string; why: string | null }>> {
+  const ids = [...new Set(tasks.filter((t) => t.hire_id && isOpenTask(t.state)).map((t) => t.hire_id as string))];
+  const out = new Map<string, { name: string; why: string | null }>();
+  if (!ids.length) return out;
+  const { data } = await db().from("proposals").select("id, state, payload, result_ref").in("id", ids);
+  const cards = new Map(((data ?? []) as { id: string; state: string; payload: { name?: string } | null; result_ref: string | null }[]).map((r) => [r.id, r]));
+  for (const t of tasks.filter((x) => x.hire_id && isOpenTask(x.state))) {
+    const r = cards.get(t.hire_id as string) ?? null;
+    const name = String(r?.payload?.name ?? "The new agent");
+    const why = hireWait(r ? { state: r.state, name } : null);
+    if (!why && r?.result_ref) {
+      const { data: moved } = await db().from("project_tasks").update({ agent_id: r.result_ref, hire_id: null }).eq("id", t.id).eq("hire_id", r.id).select("id");
+      if (moved?.length) {
+        (t as { agent_id: string; hire_id: string | null }).agent_id = r.result_ref;
+        (t as { hire_id: string | null }).hire_id = null;
+        await log(t.project_id, "OPERATOR", "code", `${name} is hired, so “${t.title}” is now ${name}’s.`);
+      }
+      continue;
+    }
+    out.set(t.id, { name, why });
+  }
+  return out;
 }
 
 /**
@@ -956,6 +1054,10 @@ export async function openingOf(projectId: string): Promise<OpeningStatus | null
  * active at Ask me or Watch. The caller starts the first steps.
  */
 export async function finishPlanning(id: string, input: PlanningInput & { mode: Mode; steps: readonly TemplateTask[]; byAgent: boolean }, by: string): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
+  // a step for the suggested hire needs its hire card first (Add to plan), else the owner gives it to someone on the team
+  const steps = input.steps.slice(0, TEMPLATE_CAPS.tasks);
+  const hireCard = steps.some((t) => t.who === HIRE_WHO) ? await openingHireCard(id) : null;
+  if (steps.some((t) => t.who === HIRE_WHO) && !hireCard) return { ok: false, text: "Add the suggested hire to the plan first, or give its steps to someone on the team." };
   const saved = await savePlanning({ ...input, id }, by);
   if (!saved.ok) return saved;
   const mode: Mode = input.mode === "watch" ? "watch" : MODE_START;
@@ -964,14 +1066,24 @@ export async function finishPlanning(id: string, input: PlanningInput & { mode: 
   if (!data?.length) return { ok: false, text: "That project isn’t being planned any more." };
   const owner = (data[0] as { owner_agent: string }).owner_agent;
   const reach = taskReach(await loadOrg(), owner);
-  const rows = placeTasks(input.steps.slice(0, TEMPLATE_CAPS.tasks), reach, owner).map((t, i) => checkTask({ title: t.title, doneWhen: t.doneWhen, agent: t.agent, due: "" }, reach, i))
-    .flatMap((x, i) => ("ok" in x ? [{ project_id: id, title: x.ok.title, done_when: x.ok.doneWhen, agent_id: x.ok.agentId, added_by: by.slice(0, 200), position: i + 1, by_agent: input.byAgent }] : []));
+  // a step for the suggested hire waits on its hire card: it goes in under the owner agent with the card's id, and moves
+  // to the new agent once an approver hires it (settleHires)
+  const rows = placeTasks(steps, reach, owner).map((t, i) => checkTask({ title: t.title, doneWhen: t.doneWhen, agent: t.agent, due: "" }, reach, i))
+    .flatMap((x, i) => ("ok" in x ? [{ project_id: id, title: x.ok.title, done_when: x.ok.doneWhen, agent_id: x.ok.agentId, added_by: by.slice(0, 200), position: i + 1, by_agent: input.byAgent, ...(hireCard && steps[i].who === HIRE_WHO ? { hire_id: hireCard } : {}) }] : []));
   const { error: te } = rows.length ? await db().from("project_tasks").insert(rows) : { error: null };
   if (te) console.error("[projects] plan steps", te.message);
   await db().from("project_checkins").update({ state: "started", decided_by: by.slice(0, 200), decided_at: new Date().toISOString() }).eq("project_id", id).eq("reason", "opening").eq("state", "waiting");
   const names = await agentNames([owner]);
   await log(id, person(by), "owner", `Started the project at ${MODE_WORDS[mode]}, owner ${names[owner] ?? owner}, with ${rows.length} step${rows.length === 1 ? "" : "s"}${input.byAgent ? ` from ${names[owner] ?? owner}’s plan` : ""}.`);
   return { ok: true, id };
+}
+
+/** The hire card filed from this project's opening plan, if the owner added it. */
+async function openingHireCard(projectId: string): Promise<string | null> {
+  const { data } = await db().from("project_checkins").select("id").eq("project_id", projectId).eq("reason", "opening").eq("state", "waiting").order("created_at", { ascending: false }).limit(1);
+  const c = (data ?? [])[0] as { id: string } | undefined;
+  const h = c ? await keptHire(c.id) : null;
+  return h?.proposalId && UUID.test(h.proposalId) ? h.proposalId : null;
 }
 
 /** Projects left in Planning past their days are dropped, with their drafts. Returns how many. */
