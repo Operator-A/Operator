@@ -10,10 +10,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ACTION_DONE, JOBMAP_CAPS, PULSE_MS, calc, inWords, outWords, pulseKey, pulseLine, holdOf, isDoerId, keyFor, preflight, previewOf, readAnswer, readDone, readMap, runStateOf, startable, stepCap, stepPrompt, waitsWords,
+  ACTION_DONE, BY_HAND, JOBMAP_CAPS, claimable, jobDaysOf, readStart, startWords, startsBetween, PULSE_MS, calc, inWords, outWords, pulseKey, pulseLine, holdOf, isDoerId, keyFor, preflight, previewOf, readAnswer, readDone, readMap, runStateOf, startable, stepCap, stepPrompt, waitsWords,
   type Catalog, type JobMap, type RunStepRow, type YouStep,
 } from "../core/jobmap-rules";
+import { chainToMap, toMove, type OldAgent } from "../core/jobmap-move-rules";
 
+const read_ = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const cat: Catalog = {
   tools: {
@@ -220,6 +222,53 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.match(read("dashboard/jobmaps.ts"), /NOT_IN_JOBS/, "tools that make no sense in a job stay out of the editor");
   const css = read("app/globals.css");
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.jb \*, \.jb \*::after \{ animation: none !important; transition: none !important; \}/, "no motion for people who ask for none");
+}
+
+// when a job starts (slice 2, part 2): by hand or on days and a time in the business's own zone, each start claimed once,
+// and a saved chain moved into a job by code, turned off only by the owner's save of that job
+{
+  assert.deepEqual(readStart(undefined), { start: BY_HAND, problems: [] }, "a job starts by hand unless told otherwise");
+  assert.deepEqual(readStart({ type: "schedule", days: "weekdays", time: "07:30" }).start, { type: "schedule", days: "weekdays", time: "07:30" });
+  assert.match(readStart({ type: "schedule", days: "weekdays", time: "7:30" }).problems.join(" "), /time/, "a time is HH:MM");
+  assert.match(readStart({ type: "schedule", days: "on:31", time: "07:30" }).problems.join(" "), /days/, "days are in order");
+  assert.equal(readMap({ ...raw, start: { type: "schedule", days: "daily", time: "25:00" } }, cat).problems.some((p) => /time/.test(p)), true, "a map with a bad start isn't saved");
+  assert.equal(jobDaysOf([1, 2, 3, 4, 5]), "weekdays"); assert.equal(jobDaysOf([5, 1]), "on:15"); assert.equal(jobDaysOf([]), null);
+  assert.equal(startWords(BY_HAND), "By hand");
+  assert.equal(startWords({ type: "schedule", days: "weekdays", time: "07:30" }), "Weekdays at 7:30 AM");
+  assert.equal(startWords({ type: "schedule", days: "on:15", time: "18:05" }), "Mondays and Fridays at 6:05 PM");
+  const tz = "America/Chicago";
+  // Friday 2026-12-11 07:30 Chicago is 13:30 UTC
+  const at = Date.parse("2026-12-11T13:30:00Z");
+  const wk = { type: "schedule", days: "weekdays", time: "07:30" } as const;
+  assert.deepEqual(startsBetween(wk, at - 36e5, at + 60e3, tz), [at], "a weekday start falls in the hour");
+  assert.deepEqual(startsBetween(wk, at, at + 36e5, tz), [], "the end of the last window isn't counted twice");
+  assert.deepEqual(startsBetween({ type: "schedule", days: "mondays", time: "07:30" }, at - 36e5, at + 60e3, tz), [], "not on other days");
+  assert.deepEqual(startsBetween(BY_HAND, 0, Date.now(), tz), [], "a job by hand never starts on its own");
+  assert.equal(claimable(at, null), true); assert.equal(claimable(at, new Date(at).toISOString()), false, "a start is claimed once"); assert.equal(claimable(at, new Date(at - 864e5).toISOString()), true);
+
+  const agents = new Map<string, OldAgent>([["cos", { id: "cos", name: "Chief of staff", model: "claude-sonnet-5-5", directive: "Write the morning brief.", tools: ["shopify_products", "shopify_copy", "notion_report"], goodResult: "A brief" }]]);
+  const chain = { key: "morning", name: "Morning", on: true, start: { type: "schedule", days: "weekdays", time: "07:30" }, steps: [{ agent: "cos" }, { ok: { note: "Check the brief" } }, { ask: { model: "old-model", prompt: "Three ideas" } }, { image: {} }] };
+  const { map: moved, notes } = chainToMap(chain, agents, cat, "claude-sonnet-5-5");
+  const read = readMap(moved, cat);
+  assert.deepEqual(read.problems, [], "a moved chain is a map that saves");
+  assert.deepEqual(read.map.start, { type: "schedule", days: "weekdays", time: "07:30" }, "it keeps the chain's schedule");
+  assert.deepEqual(read.map.steps.map((x) => x.kind), ["model", "you", "model"], "agent, OK and Ask a model come across; the picture doesn't");
+  const first = read.map.steps[0];
+  assert.ok(first.kind === "model" && first.instructions === "Write the morning brief." && first.tools.join() === "shopify_products", "an agent step keeps its model, instructions and read tools only");
+  assert.deepEqual(read.map.steps[1].waitsOn, [first.key], "each step waits on the one before, as in the chain");
+  assert.ok(read.map.steps[2].kind === "model" && read.map.steps[2].model === "claude-sonnet-5-5", "a model not on the list falls back");
+  assert.ok(notes.some((n) => /Product copy/.test(n)), "writes the agent held are named, never carried over");
+  assert.ok(notes.some((n) => /image/.test(n)) && notes.some((n) => /isn't on the list/.test(n)));
+  assert.equal(chainToMap({ ...chain, start: { type: "event" } }, agents, cat, "claude-sonnet-5-5").map.start && (chainToMap({ ...chain, start: { type: "event" } }, agents, cat, "claude-sonnet-5-5").map.start as { type: string }).type, "button", "other starts become By hand");
+  assert.deepEqual(toMove([chain, { ...chain, key: "x" }, { ...chain, key: "empty", steps: [] }], new Set(["morning"])).map((c) => c.key), ["x"], "moved and empty chains aren't offered");
+
+  const eng = read_("core/jobmaps.ts");
+  assert.match(eng, /if \(fromChain\) await chainOff\(fromChain, me\)/, "only the owner's save of the moved job turns its chain off");
+  assert.match(eng, /claimable\(t, j\.last_fired_at\)/, "each scheduled start is claimed once");
+  assert.match(read_("dashboard/jobmaps.ts"), /startRun\(j\.id, false, facts/, "a scheduled start runs preflight like a start by hand, as a real run");
+  assert.match(read_("app/api/dispatch/route.ts"), /const jobStarts = on \? await startScheduledJobs/, "scheduled jobs start only while the business is on");
+  const mig = read_("supabase/migrations/20270227090000_job_starts.sql");
+  assert.ok(!/drop |delete /i.test(mig), "the starts migration only adds");
 }
 
 // phone and dark mode (decided 2026-12-12: every page works on a phone): the Jobs pages clear the floating phone header,

@@ -1,19 +1,20 @@
 import "server-only";
 // Jobs (docs/job-maps.md, slice 1): what the Jobs pages show, built on the server from core/jobmaps.ts. The pages read
 // in one round each (docs/speed.md): the jobs with their latest runs and steps, or one job with its runs and one run's steps.
-import { getHealth } from "./data";
+import { getHealth, healthNow } from "./data";
 import { builderMenu, builderModelKeys } from "./builder";
 import { controlsOn } from "./session";
 import { orgOn } from "@/core/org-switch";
 import { modelReady } from "@/core/agent-spec";
 import { MODEL_LIST } from "@/integrations/models";
 import type { PreflightFacts } from "@/core/jobmap-rules";
+import { claimDueStarts, noteStart, startRun } from "@/core/jobmaps";
 import { CONN_BY_ID, connHref, connMark, type ConnId } from "./connections";
 import type { MarkData } from "@/core/connection-marks";
 
 /** What preflight checks against, read now: models with a key, tools whose connection is set up, and real runs on. */
-export async function preflightFacts(): Promise<PreflightFacts> {
-  const [h, keys, on] = await Promise.all([getHealth(), builderModelKeys(), orgOn().catch(() => false)]);
+export async function preflightFacts(signedIn = true): Promise<PreflightFacts> {
+  const [h, keys, on] = await Promise.all([signedIn ? getHealth() : healthNow(), builderModelKeys(), orgOn().catch(() => false)]);
   const menu = builderMenu([], h, { tools: [], conns: [] }, keys);
   return {
     modelsReady: new Set(MODEL_LIST.filter((m) => modelReady(m.id, keys)).map((m) => m.id)),
@@ -63,4 +64,24 @@ export async function editorMenu(): Promise<EditorMenu> {
     actions: acts.map(tool),
     groups: [...groups.values()].sort((a, b) => Number(b.connected) - Number(a.connected)),
   };
+}
+
+/**
+ * The scheduler's job starts (slice 2, part 2): each job whose schedule came due starts once, as a real run, through the
+ * same preflight as a start by hand; only while the business is on (the caller checks). A start that preflight stops is
+ * noted on the job's page with its first fix, and nothing runs.
+ */
+export async function startScheduledJobs(origin: string, now: number, tz: string): Promise<string[]> {
+  const due = await claimDueStarts(now, tz);
+  if (!due.length) return [];
+  const facts = await preflightFacts(false);
+  const out: string[] = [];
+  for (const j of due) {
+    const res = await startRun(j.id, false, facts, { email: "schedule" }, origin).catch((e) => ({ ok: false as const, text: e instanceof Error ? e.message : String(e), problems: undefined }));
+    if (res.ok) { await noteStart(j.id, null); out.push(j.title); continue; }
+    const first = res.problems?.[0];
+    const when = new Date(j.at).toLocaleString("en-US", { timeZone: tz, weekday: "short", hour: "numeric", minute: "2-digit" });
+    await noteStart(j.id, `The ${when} start didn't go. ${first ? `Step ${first.step}, ${first.title}: ${first.why}` : res.text}`);
+  }
+  return out;
 }
