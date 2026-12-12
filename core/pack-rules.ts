@@ -4,7 +4,6 @@
 // can test it. A pack picks only from code (readSpec, the tool list), so it can make an agent smaller, never
 // give it a new ability; core/install-rules.ts checks a pack's contents before anything is written.
 import type { Chain } from "@/core/flow-rules";
-import { templateProblems } from "@/core/project-rules";
 import { cleanSkill } from "@/core/skill-rules";
 
 /** A starting crew, as data: one or more department packs merged (mergePacks), installed by core/install.ts. */
@@ -54,11 +53,6 @@ export interface DepartmentPack extends PackHead, Omit<Crew, "flow"> {
   kind: "department";
   /** Its chains. A chain with the same key in another picked pack merges into one, in pack order. */
   chains: unknown[];
-  /**
-   * Project templates (docs/projects.md, slice 3): a name, a Done when, a budget, an owner and tasks with Done when, each
-   * `who` one of this pack's agents. Offered on New project; installing a pack makes no project and a template grants nothing.
-   */
-  projects?: unknown[];
 }
 
 /** An agent pack: one agent for one seat (installed by a later slice, card 503). */
@@ -148,8 +142,6 @@ export function packProblems(p: unknown, appVersion: string): string[] {
   if (p.kind === "department") {
     for (const k of ["departments", "agents", "seats", "chains", "goals"]) if (!Array.isArray(p[k])) out.push(`${k}: a list`);
     for (const k of ["specs", "playbooks"]) if (!isObj(p[k])) out.push(`${k}: an object`);
-    const agents = Array.isArray(p.agents) ? p.agents.map((a) => String((a as { id?: unknown })?.id ?? "")) : [];
-    out.push(...templateProblems(p.projects, agents));
   }
   if (p.kind === "agent") {
     const s = p.seat, a = p.agent;

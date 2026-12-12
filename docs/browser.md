@@ -103,7 +103,7 @@ Gateway action `browser.submit` (decided 2026-12-11), the only thing the Browser
 1. **The owner allows it twice.** On **Connections › Web › Sites**, open a site and tick **Can send forms**
    (`siteCanSend`, owner only, on Audit; `browser_sites.can_send`). On the **Tools** tab, give an agent **Fill and send a
    form** (`browser_submit`), which starts at Ask me. OPERATOR never suggests Allow for it (`suggestsAllow: false`); the
-   owner may still set it, and the floor holds at every level. It never comes from a proposal or `need_tool`.
+   owner may still set it, and the floor holds at every level. It never comes from a proposal.
 2. **The agent fills, code reads.** The agent fills the form with Look (typing stays in the page; pressing the button is
    still stopped), then calls `browser_submit` with the send button's ref. The runner has the Browser server read the form
    off the page (`browser_record`, `core/tools/browser.ts` `record`): each field by its label, its kind, its autocomplete

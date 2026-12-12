@@ -176,34 +176,5 @@
       "measure": "email_list_size",
       "target": 1000
     }
-  ],
-  "projects": [
-    {
-      "id": "holiday-drop",
-      "title": "Holiday drop",
-      "done_when": "The holiday offer and its emails are drafted, checked and waiting for the owner to send, with a send date for each.",
-      "budget_usd": 5,
-      "owner": "marketing_head",
-      "tasks": [
-        {
-          "title": "Pick the holiday offer and dates",
-          "done_when": "The products, the offer and the dates, with why they were picked."
-        },
-        {
-          "title": "Plan the email schedule",
-          "done_when": "Each email's date, audience and one-line purpose, from announcement to last call."
-        },
-        {
-          "title": "Draft the announcement email",
-          "done_when": "A campaign draft waits in the email tool for the owner.",
-          "who": "campaign_writer"
-        },
-        {
-          "title": "Draft the last-call email",
-          "done_when": "A last-call campaign draft waits in the email tool for the owner.",
-          "who": "campaign_writer"
-        }
-      ]
-    }
   ]
 }

@@ -19,6 +19,15 @@ const laterMade = later.flatMap(({ file, sql: s }) => [...s.replace(/--.*$/gm, "
 // a later rename (handbook slice 1) keeps the table under its new name: both names count as made later
 const renames = later.flatMap(({ sql: s }) => [...s.matchAll(/^alter table ([a-z_]+) rename to ([a-z_]+);/gm)].map((m) => ({ from: m[1], to: m[2] })));
 const renamedAway = new Set(renames.map((r) => r.from));
+// a later migration may drop a table only when an earlier later migration made it (jobs slice 2 removed projects and
+// hand-offs, decided 2026-12-12); the starting tables are never dropped
+const droppedLater = later.flatMap(({ file, sql: s }) => [...s.replace(/--.*$/gm, "").matchAll(/^drop table (?:if exists )?([a-z_]+);/gm)].map((m) => ({ file, name: m[1] })));
+for (const d of droppedLater) {
+  const made = laterMade.find((t) => t.name === d.name);
+  assert.ok(made && made.file < d.file, `${d.file}: drops ${d.name}, which no earlier later migration made`);
+  assert.ok(!(TENANT_TABLES as readonly string[]).includes(d.name), `${d.name} is dropped, so it leaves TENANT_TABLES`);
+}
+const gone = new Set(droppedLater.map((d) => d.name));
 const laterNames = new Set([...laterMade.map((t) => t.name), ...renames.map((r) => r.to)]);
 // ee_* tables are the paid layer's: the baseline has core's, ee_tables.sql the ones from before card
 // 151, and a later migration the rest (card 128 slice 4's credit ledger), held to the same rules
@@ -71,13 +80,14 @@ for (const re of brandWords()) assert.doesNotMatch(ee, re, "ee_tables.sql names 
 // later migrations: every table they make is a tenant table held to its org, and they never drop one
 for (const r of renames) assert.ok((TENANT_TABLES as readonly string[]).includes(r.to), `${r.to} (renamed from ${r.from}) must be in TENANT_TABLES`);
 for (const t of laterMade) {
+  if (gone.has(t.name)) continue;
   assert.ok(renamedAway.has(t.name) || (TENANT_TABLES as readonly string[]).includes(t.name), `${t.file}: ${t.name} must be in TENANT_TABLES`);
   assert.match(t.body, /^\s+org_id uuid not null references orgs\(id\)/m, `${t.file}: ${t.name}.org_id uuid not null references orgs(id)`);
   assert.match(t.sql, new RegExp(`^alter table ${t.name} enable row level security;`, "m"), `${t.file}: ${t.name} row level security`);
   assert.match(t.sql, new RegExp(`^create policy org_rows on ${t.name} for all to authenticated using \\(org_id = \\(select public\\.jwt_org_id\\(\\)\\)\\)`, "m"), `${t.file}: ${t.name} the org_rows policy`);
 }
 for (const { file, sql: s } of later) {
-  assert.doesNotMatch(s, /^\s*drop table /im, `${file}: a later migration doesn't drop a table`);
+  for (const m of s.replace(/--.*$/gm, "").matchAll(/^[ \t]*drop table .*$/gim)) assert.match(m[0].trim(), /^drop table (?:if exists )?[a-z_]+;$/, `${file}: one table per drop, checked above`);
   for (const re of brandWords()) assert.doesNotMatch(s, re, `${file} names no business`);
 }
 

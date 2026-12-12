@@ -30,7 +30,7 @@ back a **brief** in fixed parts, and the run page shows it first.
 `dashboard/components/runBrief.tsx`, right under the run header (ported from the approved mockup):
 one line, Needs you, found and missing beside next steps, chips and the numbers worked out in code, then the folded
 write-up. **Ask {agent}** on a step for you opens the agent's department Ask page (or the chief of staff's) with the
-step typed in; nothing sends until the person sends it, and a hand-off still follows `docs/handoffs.md`.
+step typed in; nothing sends until the person sends it.
 Needs you links only to addresses built in code: the agent's Can do (Give it, owner only), the Inbox (cards, questions,
 lessons).
 

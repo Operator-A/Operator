@@ -3,7 +3,6 @@ import "server-only";
 // show, worked out on the server from one read round (core/skills.ts) and the floor already read. Counts come from code
 // (core/skill-rules.ts); the components only draw.
 import type { Roster } from "@/dashboard/data";
-import { whoOf, type Who } from "@/dashboard/projects";
 import { md } from "@/dashboard/format";
 import { CONNECTIONS, connOf } from "@/dashboard/connections";
 import { TOOLS } from "@/core/tools/catalog";
@@ -13,6 +12,16 @@ import { builtInSkills, communitySkills, type SkillCatalogState } from "@/core/s
 import { mergedLine, readRef, skillFileFor, updateFor, type SkillFile } from "@/core/skill-catalog-rules";
 import { OPERATOR_VERSION } from "@/core/version";
 import { SKILL_CAPS, SOURCE_WORDS, agentLine, changedLines, diffLines, goodShare, missingUses, onForWords, stepLines, usesWords, type DiffLine, type SkillSource } from "@/core/skill-rules";
+
+
+/** An agent as a chip: its name, first letter and one of six tints (moved here from the removed Projects page). */
+export interface Who { id: string; name: string; init: string; tint: number }
+const TINTS = 6;
+const tintOf = (s: string) => [...s].reduce((t, c) => t + c.charCodeAt(0), 0) % TINTS;
+export const whoOf = (f: { byId: Record<string, { name: string } | undefined> }, id: string): Who => {
+  const name = f.byId[id]?.name ?? id;
+  return { id, name, init: (name.trim()[0] ?? "?").toUpperCase(), tint: tintOf(id) };
+};
 
 export type SkillFloor = Pick<Roster, "byId" | "chart" | "now" | "grants"> & { tz: string };
 
