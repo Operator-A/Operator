@@ -1,3 +1,4 @@
+import { localAt, localDate, nextDay } from "@/core/time";
 // Jobs (docs/job-maps.md, slice 1, decided 2026-12-12): a job is a map of steps the business would otherwise do by hand,
 // and OPERATOR runs it. Pure rules, so `npm run check:jobmaps` can test them without a database: what a map may hold, which
 // steps may start, how done is checked in code, the code steps' calculations, preflight, and the prompt a model step gets.
@@ -28,6 +29,9 @@ export const PRACTICE_TRIGGER = "preview";
 export const DOER_PREFIX = "s_";
 export const isDoerId = (id: string) => id.startsWith(DOER_PREFIX);
 
+/** An action step is done when every card it proposed is applied (the step holds until then). */
+export const ACTION_DONE = "Every card it proposes is applied";
+
 export const DOER_KINDS = ["model", "action", "code", "you"] as const;
 export type DoerKind = (typeof DOER_KINDS)[number];
 export const ASKS = ["done", "pick", "number", "text"] as const;
@@ -38,8 +42,12 @@ export const CALC_WORDS: Readonly<Record<CalcOp, string>> = { add: "plus", subtr
 export type Operand = { step: string } | { value: number };
 
 interface Base { key: string; title: string; goesIn: string; comesOut: string; doneWhen: string; waitsOn: string[] }
+/** What a model step hands on: words, or one item per line that the next step works through. */
+export const SHAPES = ["text", "list"] as const;
+export type Shape = (typeof SHAPES)[number];
+export const SHAPE_WORDS: Readonly<Record<Shape, string>> = { text: "Text", list: "One per item" };
 /** A model writes or finds something, with read tools only. `doer` is its hidden agent, set by code when the map is saved. */
-export interface ModelStep extends Base { kind: "model"; model: string; instructions: string; tools: string[]; doer?: string }
+export interface ModelStep extends Base { kind: "model"; model: string; instructions: string; tools: string[]; shape: Shape; doer?: string }
 /** A model proposes one gateway action (an approval card at Ask me); the step holds until it is applied. */
 export interface ActionStep extends Base { kind: "action"; model: string; instructions: string; tools: string[]; action: string; doer?: string }
 /** A calculation from a menu in code over earlier numbers; no model. */
@@ -47,7 +55,64 @@ export interface CodeStep extends Base { kind: "code"; op: CalcOp; a: Operand; b
 /** The owner does it: ticks done, picks one, types a number or a short text. */
 export interface YouStep extends Base { kind: "you"; ask: Ask; options: string[]; unit: string }
 export type JobStep = ModelStep | ActionStep | CodeStep | YouStep;
-export interface JobMap { title: string; why: string; budgetUsd: number; steps: JobStep[] }
+export interface JobMap { title: string; why: string; budgetUsd: number; steps: JobStep[]; start?: JobStart }
+
+// ---- When a job starts (jobs slice 2, part 2): by hand, or on a schedule in the business's own time zone
+
+/** Named days, or a set of weekdays ("on:135" is Monday, Wednesday and Friday; 0 is Sunday). */
+export type JobDays = "daily" | "weekdays" | "mondays" | `on:${string}`;
+export const JOB_DAYS: readonly JobDays[] = ["daily", "weekdays", "mondays"];
+export type JobStart = { type: "button" } | { type: "schedule"; days: JobDays; time: string };
+export const BY_HAND: JobStart = { type: "button" };
+const DAY_SET = /^on:[0-6]{1,7}$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+export function jobDaySet(d: JobDays): number[] {
+  if (d === "daily") return [0, 1, 2, 3, 4, 5, 6];
+  if (d === "weekdays") return [1, 2, 3, 4, 5];
+  if (d === "mondays") return [1];
+  return [...new Set(d.slice(3).split("").map(Number))].sort((a, b) => a - b);
+}
+/** A set of weekdays as days: the named one when it matches, else "on:..."; null for none. */
+export function jobDaysOf(set: readonly number[]): JobDays | null {
+  const u = [...new Set(set.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b);
+  if (!u.length) return null;
+  const k = u.join("");
+  return k === "0123456" ? "daily" : k === "12345" ? "weekdays" : k === "1" ? "mondays" : (`on:${k}` as JobDays);
+}
+const isJobDays = (d: unknown): d is JobDays => typeof d === "string" && (JOB_DAYS.includes(d as JobDays) || (DAY_SET.test(d) && d.slice(3) === [...new Set(d.slice(3))].sort().join("")));
+/** Reads a start from the editor or a saved row; anything it can't read is By hand, with a problem when it was meant as a schedule. */
+export function readStart(raw: unknown): { start: JobStart; problems: string[] } {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  if (r.type !== "schedule") return { start: BY_HAND, problems: [] };
+  const problems: string[] = [];
+  if (!isJobDays(r.days)) problems.push("Pick the days it runs on.");
+  if (typeof r.time !== "string" || !TIME.test(r.time)) problems.push("Pick the time it starts.");
+  if (problems.length) return { start: BY_HAND, problems };
+  return { start: { type: "schedule", days: r.days as JobDays, time: r.time as string }, problems };
+}
+const DAY_NAMES = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
+const clock = (t: string) => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+/** How the page says when a job starts: "By hand", "Weekdays at 7:30 AM", "Mondays and Fridays at 6:15 AM". */
+export function startWords(s: JobStart | undefined): string {
+  if (!s || s.type !== "schedule") return "By hand";
+  const d = s.days === "daily" ? "Every day" : s.days === "weekdays" ? "Weekdays" : (() => { const n = jobDaySet(s.days).map((i) => DAY_NAMES[i]); return n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n.at(-1)}` : n[0]; })();
+  return `${d} at ${clock(s.time)}`;
+}
+const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
+/** The scheduled starts of a job in (from, to], in the business's time zone. The scheduler asks about the last hour. */
+export function startsBetween(s: JobStart | undefined, from: number, to: number, tz: string): number[] {
+  if (!s || s.type !== "schedule") return [];
+  const out: number[] = [];
+  let d = localDate(tz, 0, new Date(from));
+  for (let i = 0; i < 3; i++, d = nextDay(d)) {
+    if (!jobDaySet(s.days).includes(weekdayOf(d))) continue;
+    const t = localAt(d, s.time, tz);
+    if (t > from && t <= to) out.push(t);
+  }
+  return out;
+}
+/** A scheduled start is claimed once: only when it is later than the last start the job recorded. */
+export const claimable = (at: number, last: string | null) => !last || Date.parse(last) < at;
 
 /** What the map checker needs to know about the catalog: each tool's kind, each model id. */
 export interface Catalog { tools: Readonly<Record<string, { kind: string; label: string }>>; models: ReadonlySet<string> }
@@ -112,7 +177,8 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
       const model = str(s.model, 80);
       if (!cat.models.has(model)) problems.push(`Step ${n}: pick a model from the list.`);
       const instructions = long(s.instructions, LIMITS.instructions);
-      if (!instructions) problems.push(`Step ${n}: say how the step is done.`);
+      if (!instructions) problems.push(`Step ${n}: tell the model what to do.`);
+      if (kind === "action" && !base.doneWhen) base.doneWhen = ACTION_DONE;
       if (!base.doneWhen) problems.push(`Step ${n}: say when it's done.`);
       const tools = [...new Set((Array.isArray(s.tools) ? s.tools : []).filter((t): t is string => typeof t === "string"))];
       for (const t of tools) {
@@ -121,7 +187,7 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
       }
       const doer = typeof s.doer === "string" && isDoerId(s.doer) && /^[a-z0-9_]{3,60}$/.test(s.doer) ? s.doer : undefined;
       const readTools = tools.filter((t) => ["read", "calculate"].includes(cat.tools[t]?.kind ?? ""));
-      if (kind === "model") { steps.push({ ...base, kind, model, instructions, tools: readTools, ...(doer ? { doer } : {}) }); return; }
+      if (kind === "model") { steps.push({ ...base, kind, model, instructions, tools: readTools, shape: SHAPES.includes(s.shape as Shape) ? (s.shape as Shape) : "text", ...(doer ? { doer } : {}) }); return; }
       const action = str(s.action, 80);
       if (cat.tools[action]?.kind !== "action") problems.push(`Step ${n}: pick the one action it proposes.`);
       steps.push({ ...base, kind, model, instructions, tools: readTools, action, ...(doer ? { doer } : {}) });
@@ -147,7 +213,9 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
     if (ask === "pick" && options.length < 2) problems.push(`Step ${n}: give at least 2 choices to pick from.`);
     steps.push({ ...base, kind, ask, options: ask === "pick" ? options : [], unit: ask === "number" ? str(s.unit, LIMITS.unit) : "" });
   });
-  return { map: { title, why: str(r.why, 400), budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : JOBMAP_CAPS.budgetUsd.start, steps }, problems: [...new Set(problems)] };
+  const st = readStart(r.start);
+  problems.push(...st.problems);
+  return { map: { title, why: str(r.why, 400), budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : JOBMAP_CAPS.budgetUsd.start, steps, start: st.start }, problems: [...new Set(problems)] };
 }
 
 // ---- Preflight: every step checked before a run starts, with one fix each
@@ -297,7 +365,7 @@ export function stepPrompt(p: { job: string; step: ModelStep | ActionStep; n: nu
     `Today is ${p.today}. You do one step of the job “${p.job}”: step ${p.n} of ${p.of}, “${s.title}”. Do only this step, with the tools you have, then call finish.`,
     `How it's done:\n${s.instructions}`,
     ...(s.goesIn ? [`What goes in: ${s.goesIn}`] : []),
-    ...(s.comesOut ? [`What comes out: ${s.comesOut}`] : []),
+    ...(s.kind === "model" && s.shape === "list" ? ["What comes out: a list the next step works through, one item per line, each line starting with \"- \" and holding everything the next step needs about that item."] : s.comesOut ? [`What comes out: ${s.comesOut}`] : []),
     `It's done when: ${s.doneWhen}`,
     s.kind === "action"
       ? `This step proposes with ${s.action}: stage it as your tools describe. It becomes an approval card; nothing is sent until a person approves it.${p.practice ? " This is a practice run, so it only shows as a preview." : ""}`
@@ -331,3 +399,36 @@ export function stepCap(budget: number, spent: number): number | null {
   const left = Math.round((budget - spent) * 10000) / 10000;
   return left >= 0.01 ? Math.min(JOBMAP_CAPS.stepUsd, left) : null;
 }
+
+// ---- Goes in and comes out, in words worked out from the map (jobs step editor, decided 2026-12-12)
+
+/** What goes into a step: the earlier steps it waits on and the reads it holds, by label. */
+export function inWords(map: JobMap, s: JobStep, labels: Readonly<Record<string, string>>): string[] {
+  const from = s.waitsOn.flatMap((k) => { const i = map.steps.findIndex((x) => x.key === k); return i >= 0 ? [`Step ${i + 1}: ${map.steps[i].title}`] : []; });
+  const reads = s.kind === "model" || s.kind === "action" ? s.tools.map((t) => labels[t] ?? t) : [];
+  return [...from, ...reads];
+}
+
+/** What comes out of a step, from what it is: never a model's guess and never a blank box. */
+export function outWords(s: JobStep, labels: Readonly<Record<string, string>>): string {
+  if (s.kind === "model") return s.shape === "list" ? "One per item: a list the next step works through" : "Text for the next step";
+  if (s.kind === "action") return `An approval card for each: ${labels[s.action] ?? s.action}`;
+  if (s.kind === "code") return `A number${s.unit ? ` (${s.unit})` : ""}, worked out in code`;
+  return s.ask === "number" ? `Your number${s.unit ? ` (${s.unit})` : ""}` : s.ask === "pick" ? "Your pick" : s.ask === "text" ? "Your words" : "Your tick";
+}
+
+// ---- Movement on a running job (jobs step editor slice): what a working step is doing now, from its run's own steps
+
+export interface PulseStep { kind: string; tool: string | null }
+/** The line under a working step: its latest tool call, by label, or that the model is writing. Code writes it. */
+export function pulseLine(steps: readonly PulseStep[], labels: Readonly<Record<string, string>>, acts: ReadonlySet<string> = new Set()): string {
+  const last = [...steps].reverse().find((x) => x.kind === "tool" && x.tool);
+  if (!last?.tool) return steps.length ? "Writing" : "Starting";
+  if (last.tool === "finish") return "Wrapping up";
+  if (acts.has(last.tool)) return `Staging a card: ${labels[last.tool] ?? last.tool.replace(/_/g, " ")}`;
+  return `Reading ${labels[last.tool] ?? last.tool.replace(/_/g, " ")}`;
+}
+/** The states of a run's steps in one string: when it changes, the page is drawn again. */
+export const pulseKey = (rows: readonly { key: string; state: string }[]) => rows.map((r) => `${r.key}:${r.state}`).join(",");
+/** How often a running job's page asks what its working steps are doing. */
+export const PULSE_MS = 3000;

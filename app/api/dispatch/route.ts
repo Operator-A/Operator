@@ -9,6 +9,7 @@ import { pruneChainDrafts } from "@/core/chain-drafts";
 import { orgTz } from "@/core/tz";
 import { loadCrew } from "@/agents/registry";
 import { claimFiring, resumeChain, startStep } from "@/core/chain";
+import { startScheduledJobs } from "@/dashboard/jobmaps";
 import { expireWaits } from "@/core/claude-agents";
 import { allOrgIds } from "@/core/db";
 import { firingsBetween, loadFlow } from "@/core/flow";
@@ -107,6 +108,8 @@ async function schedule(origin: string, now: number) {
   // the hosted edition's own Shopify Billing (Shopify connect slice 5a): a job when the install's read or the month's seat charge is due; never stops the scheduler
   const billing = await billingDue(now);
   // jobs (docs/job-maps.md): each running job moves on, so a step holding on a card settles once the card is applied; never stops the scheduler
+  // jobs on a schedule (slice 2, part 2): each due one starts once, through preflight, only while the business is on; never stops the scheduler
+  const jobStarts = on ? await startScheduledJobs(origin, now, tz).catch((e) => { console.error("[dispatch] job starts", e instanceof Error ? e.message : e); return []; }) : [];
   const jobRuns = await tickJobRuns(origin).catch((e) => { console.error("[dispatch] job runs", e instanceof Error ? e.message : e); return 0; });
   const stale = await failStale(now);
   // a step whose kicks kept failing is skipped once it is hours late, not run at the wrong time of day
@@ -125,5 +128,5 @@ async function schedule(origin: string, now: number) {
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
   // and a card decided anywhere since gets its Telegram message changed to how it ended, its buttons gone (slice 2)
   const channelClosed = await closeChannelCards(now).catch((e) => { console.error("[dispatch] channel edits", e instanceof Error ? e.message : e); return 0; });
-  return { on, started, caughtUp, reports, goalReading, shopify, billing, jobRuns, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, questionsExpired, lessonsExpired, draftsGone, stale, missed, trusted, brain, rechecks, alerted, channelled, channelClosed, problems: flow.problems };
+  return { on, started, jobStarts, caughtUp, reports, goalReading, shopify, billing, jobRuns, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, questionsExpired, lessonsExpired, draftsGone, stale, missed, trusted, brain, rechecks, alerted, channelled, channelClosed, problems: flow.problems };
 }

@@ -18,10 +18,13 @@ import { dayTitle, localDate } from "@/core/time";
 import { TOOLS, TOOL_LIST } from "@/core/tools/catalog";
 import { MODEL_LIST } from "@/integrations/models";
 import { audit } from "@/core/audit";
+import { loadCrew } from "@/agents/registry";
+import { loadFlow, saveFlowVersion } from "@/core/flow";
+import { chainToMap, toMove, type OldAgent, type OldChain } from "@/core/jobmap-move-rules";
 import {
-  DOER_DAILY_USD, DOER_PREFIX, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone,
-  readMap, runStateOf, startable, stepCap, stepPrompt, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type PreflightFacts,
-  type Preview, type Problem, type RunState, type RunStepRow, type StepState,
+  BY_HAND, DOER_DAILY_USD, DOER_PREFIX, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone,
+  claimable, pulseKey, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type PreflightFacts,
+  type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
 } from "@/core/jobmap-rules";
 
 /** The catalog a map is checked against: every tool's kind (an action only when any agent may be given it) and the models. */
@@ -34,17 +37,18 @@ const MISSING = "Jobs need the migration 20270225090000_job_maps.sql applied fir
 const missing = (m: string) => (/job_map|relation .* does not exist|shown/i.test(m) ? MISSING : m);
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 
-export interface JobRow { id: string; title: string; why: string | null; steps: JobStep[]; version: number; budget_usd: number; updated_at: string }
+export interface JobRow { id: string; title: string; why: string | null; steps: JobStep[]; version: number; budget_usd: number; updated_at: string; start: JobStart; last_fired_at: string | null; start_note: string | null; from_chain: string | null }
 export interface RunRow { id: string; job_id: string; version: number; practice: boolean; state: "running" | "done" | "stopped"; steps: JobStep[]; budget_usd: number; spent_usd: number; started_by: string; started_at: string; ended_at: string | null }
 export interface StepRow { id: string; run_id: string; key: string; idx: number; state: StepState; output: string | null; value: number | null; previews: Preview[] | null; action_ids: string[]; agent_run_id: string | null; attempts: number; why: string | null; cost_usd: number; answered_by: string | null; started_at: string | null; ended_at: string | null }
 
-const J_COLS = "id, title, why, steps, version, budget_usd, updated_at";
+// every column, so the pages keep working before 20270227090000_job_starts.sql adds start, last_fired_at, start_note, from_chain
+const J_COLS = "*";
 const R_COLS = "id, job_id, version, practice, state, steps, budget_usd, spent_usd, started_by, started_at, ended_at";
 const S_COLS = "id, run_id, key, idx, state, output, value, previews, action_ids, agent_run_id, attempts, why, cost_usd, answered_by, started_at, ended_at";
-const asJob = (r: Record<string, unknown>): JobRow => ({ ...(r as unknown as JobRow), steps: (r.steps as JobStep[]) ?? [], budget_usd: num(r.budget_usd) });
+const asJob = (r: Record<string, unknown>): JobRow => ({ ...(r as unknown as JobRow), steps: (r.steps as JobStep[]) ?? [], budget_usd: num(r.budget_usd), start: readStart(r.start).start, last_fired_at: (r.last_fired_at as string) ?? null, start_note: (r.start_note as string) ?? null, from_chain: (r.from_chain as string) ?? null });
 const asRun = (r: Record<string, unknown>): RunRow => ({ ...(r as unknown as RunRow), steps: (r.steps as JobStep[]) ?? [], budget_usd: num(r.budget_usd), spent_usd: num(r.spent_usd) });
 const asStep = (r: Record<string, unknown>): StepRow => ({ ...(r as unknown as StepRow), value: r.value == null ? null : num(r.value), cost_usd: num(r.cost_usd), action_ids: (r.action_ids as string[]) ?? [] });
-const mapOf = (r: { title: string; why: string | null; budget_usd: number; steps: JobStep[] }): JobMap => ({ title: r.title, why: r.why ?? "", budgetUsd: r.budget_usd, steps: r.steps });
+const mapOf = (r: { title: string; why: string | null; budget_usd: number; steps: JobStep[]; start?: JobStart }): JobMap => ({ title: r.title, why: r.why ?? "", budgetUsd: r.budget_usd, steps: r.steps, start: r.start });
 
 // ---- Reading
 
@@ -79,6 +83,28 @@ export async function getJob(id: string, runId?: string | null): Promise<{ job: 
   const { data: s, error } = run ? await db().from("job_map_steps").select(S_COLS).eq("run_id", run.id).order("idx") : { data: [], error: null };
   if (error) return { missing: missing(error.message) };
   return { job: asJob(j.data as Record<string, unknown>), runs, run, steps: (s ?? []).map((x) => asStep(x as Record<string, unknown>)) };
+}
+/** What a running job is doing right now, for the page's movement (step editor slice): every step's state, and for each
+ *  working step a line from its run's own steps (its latest tool call, by label). Reads only; code writes every line. */
+export async function jobPulse(runId: string): Promise<{ sig: string; going: boolean; lines: Record<string, string> } | null> {
+  if (!isUuid(runId)) return null;
+  const [r, s] = await Promise.all([
+    db().from("job_map_runs").select("state, steps").eq("id", runId).maybeSingle(),
+    db().from("job_map_steps").select("key, state, agent_run_id").eq("run_id", runId).order("idx"),
+  ]);
+  if (r.error || s.error || !r.data) return null;
+  const rows = (s.data ?? []) as { key: string; state: string; agent_run_id: string | null }[];
+  const working = rows.filter((x) => (x.state === "doing" || x.state === "queued") && x.agent_run_id);
+  const ids = working.map((x) => x.agent_run_id as string);
+  const { data: rs } = ids.length ? await db().from("run_steps").select("run_id, kind, tool").in("run_id", ids).order("idx").limit(400) : { data: [] };
+  const byRun = new Map<string, PulseStep[]>();
+  for (const x of (rs ?? []) as { run_id: string; kind: string; tool: string | null }[]) byRun.set(x.run_id, [...(byRun.get(x.run_id) ?? []), { kind: x.kind, tool: x.tool }]);
+  const map = ((r.data as { steps: JobStep[] }).steps ?? []);
+  const acts = new Set(map.flatMap((x) => (x.kind === "action" ? [x.action] : [])));
+  const labels = Object.fromEntries(TOOL_LIST.map((t) => [t.id, t.label]));
+  const lines: Record<string, string> = {};
+  for (const x of rows) if (x.state === "queued") lines[x.key] = "Queued"; else if (x.state === "doing") lines[x.key] = pulseLine(x.agent_run_id ? byRun.get(x.agent_run_id) ?? [] : [], labels, acts);
+  return { sig: pulseKey(rows), going: (r.data as { state: string }).state === "running", lines };
 }
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 
@@ -120,7 +146,7 @@ async function settleDoers(steps: JobStep[], by: string): Promise<JobStep[]> {
 }
 
 /** Saves a new map or a new version of one (owner only; the caller checks). Problems come back in plain words. */
-export async function saveJob(id: string | null, raw: unknown, me: { email: string }): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
+export async function saveJob(id: string | null, raw: unknown, me: { email: string }, fromChain: string | null = null): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
   const { map, problems } = readMap(raw, jobCatalog());
   if (problems.length) return { ok: false, text: problems.slice(0, 6).join(" ") };
   try {
@@ -135,16 +161,18 @@ export async function saveJob(id: string | null, raw: unknown, me: { email: stri
     // a step keeps its doer only when the same step had it before (never one named in the request)
     const had = new Map((before?.steps ?? []).flatMap((s) => ("doer" in s && s.doer ? [[s.key, s.doer] as const] : [])));
     const steps = await settleDoers(map.steps.map((s) => (s.kind === "model" || s.kind === "action" ? { ...s, doer: had.get(s.key) } : s)), me.email);
-    const row = { title: map.title, why: map.why || null, steps, budget_usd: map.budgetUsd, updated_at: new Date().toISOString() };
+    const row = { title: map.title, why: map.why || null, steps, budget_usd: map.budgetUsd, updated_at: new Date().toISOString(), start: map.start ?? BY_HAND };
     if (before) {
       const { error } = await db().from("job_maps").update({ ...row, version: before.version + 1 }).eq("id", before.id).eq("version", before.version);
       if (error) return { ok: false, text: missing(error.message) };
+      if (fromChain && before.from_chain === fromChain) await chainOff(fromChain, me);
       await audit(me, "save_job", before.id, { title: map.title, steps: steps.length, version: before.version + 1 });
       return { ok: true, id: before.id };
     }
-    const { data, error } = await db().from("job_maps").insert({ ...row, created_by: me.email }).select("id").single();
+    const { data, error } = await db().from("job_maps").insert({ ...row, created_by: me.email, ...(fromChain ? { from_chain: fromChain } : {}) }).select("id").single();
     if (error || !data) return { ok: false, text: missing(error?.message ?? "Not saved.") };
-    await audit(me, "save_job", data.id as string, { title: map.title, steps: steps.length, version: 1 });
+    await audit(me, "save_job", data.id as string, { title: map.title, steps: steps.length, version: 1, ...(fromChain ? { from_chain: fromChain } : {}) });
+    if (fromChain) await chainOff(fromChain, me);
     return { ok: true, id: data.id as string };
   } catch (e) {
     return { ok: false, text: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
@@ -158,6 +186,66 @@ export async function archiveJob(id: string, me: { email: string }): Promise<{ o
   if (error) return { ok: false, text: missing(error.message) };
   await audit(me, "archive_job", id, {});
   return { ok: true, text: "Archived." };
+}
+
+// ---- Moving chains in (slice 2, part 2): the owner's save of a moved chain's job turns the chain off, so it never runs twice
+
+/** Turns a chain off in the saved flow, as a new flow version; nothing when it is already off or gone. */
+async function chainOff(key: string, me: { email: string }): Promise<void> {
+  const flow = await loadFlow(await loadCrew());
+  const c = flow.flow.chains.find((x) => x.key === key);
+  if (!c || !c.on) return;
+  await saveFlowVersion({ chains: flow.flow.chains.map((x) => (x.key === key ? { ...x, on: false } : x)) }, `Moved to jobs: ${c.name}`.slice(0, 200), me.email, flow.version);
+  await audit(me, "move_chain_to_job", key, { chain: c.name });
+}
+
+/** The saved chains no job came from yet, each as the job it becomes (built in code), for the Jobs page. */
+export async function chainsToMove(fallbackModel: string): Promise<{ key: string; name: string; on: boolean; map: Record<string, unknown>; notes: string[] }[]> {
+  const [flow, moved] = await Promise.all([loadFlow(await loadCrew()), db().from("job_maps").select("from_chain").not("from_chain", "is", null)]);
+  const done = new Set(((moved.data ?? []) as { from_chain: string }[]).map((r) => r.from_chain));
+  const chains = toMove(flow.flow.chains as unknown as OldChain[], done);
+  const ids = [...new Set(chains.flatMap((c) => c.steps.flatMap((s) => (s.agent ? [s.agent] : []))))];
+  const agents = new Map<string, OldAgent>();
+  if (ids.length) {
+    const [a, d] = await Promise.all([
+      db().from("agents").select("id, name, model").in("id", ids),
+      db().from("agent_defs").select("agent_id, spec").in("agent_id", ids).eq("active", true),
+    ]);
+    const specs = new Map(((d.data ?? []) as { agent_id: string; spec: Record<string, unknown> }[]).map((r) => [r.agent_id, r.spec]));
+    for (const r of (a.data ?? []) as { id: string; name: string; model: string }[]) {
+      const sp = specs.get(r.id) ?? {};
+      agents.set(r.id, { id: r.id, name: r.name, model: (sp.model as string) || r.model, directive: (sp.directive as string) ?? "", tools: Array.isArray(sp.tools) ? (sp.tools as string[]) : [], goodResult: (sp.goodResult as string) ?? "" });
+    }
+  }
+  const cat = jobCatalog();
+  return chains.map((c) => ({ key: c.key, name: c.name, on: c.on, ...chainToMap(c, agents, cat, fallbackModel) }));
+}
+
+// ---- Scheduled starts (slice 2, part 2)
+
+/**
+ * Claims each job whose schedule came due in the last hour, once (only when later than its last claimed start), and
+ * returns them. The caller starts each through startRun, which runs preflight like a start by hand.
+ */
+export async function claimDueStarts(now: number, tz: string): Promise<{ id: string; title: string; at: number }[]> {
+  const { data, error } = await db().from("job_maps").select("id, title, start, last_fired_at").eq("state", "ready").eq("start->>type", "schedule").limit(100);
+  if (error) return []; // before the migration there are no scheduled jobs
+  const out: { id: string; title: string; at: number }[] = [];
+  for (const j of (data ?? []) as { id: string; title: string; start: unknown; last_fired_at: string | null }[]) {
+    const at = startsBetween(readStart(j.start).start, now - 60 * 6e4, now, tz).filter((t) => claimable(t, j.last_fired_at)).at(-1);
+    if (!at) continue;
+    const iso = new Date(at).toISOString();
+    let q = db().from("job_maps").update({ last_fired_at: iso }).eq("id", j.id);
+    q = j.last_fired_at ? q.eq("last_fired_at", j.last_fired_at) : q.is("last_fired_at", null);
+    const { data: got } = await q.select("id");
+    if (got?.length) out.push({ id: j.id, title: j.title, at });
+  }
+  return out;
+}
+
+/** Saves why a scheduled start didn't go (or clears it), for the job's page. */
+export async function noteStart(jobId: string, note: string | null): Promise<void> {
+  await db().from("job_maps").update({ start_note: note ? note.slice(0, 600) : null }).eq("id", jobId);
 }
 
 // ---- Starting and moving a run

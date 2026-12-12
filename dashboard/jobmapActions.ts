@@ -5,7 +5,7 @@
 // Audit (in core/jobmaps.ts). A real run makes real model calls and proposals, so preflight also needs real runs on. The
 // client never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
-import { answerStep, archiveJob, retryStep, saveJob, startRun, stopRun } from "@/core/jobmaps";
+import { answerStep, archiveJob, jobPulse, retryStep, saveJob, startRun, stopRun } from "@/core/jobmaps";
 import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
 import { preflightFacts } from "./jobmaps";
@@ -17,10 +17,12 @@ const redraw = (id?: string) => { revalidatePath("/jobs"); if (id) revalidatePat
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Saves a job's map, new (id null) or a new version. Owner only. */
-export async function saveJobMap(id: string | null, map: unknown): Promise<Result> {
+export async function saveJobMap(id: string | null, map: unknown, fromChain: string | null = null): Promise<Result> {
   const { me, no } = await asRole("owner"); if (no) return no;
   try {
-    const res = await saveJob(id && UUID.test(id) ? id : null, map, me);
+    // a moved chain is named by its key in the saved flow; the save turns that chain off (core/jobmaps.ts chainOff)
+    const chain = typeof fromChain === "string" && /^[A-Za-z0-9_-]{1,60}$/.test(fromChain) ? fromChain : null;
+    const res = await saveJob(id && UUID.test(id) ? id : null, map, me, chain);
     if (!res.ok) return res;
     redraw(res.id);
     return { ok: true, text: "Saved.", href: `/jobs/${res.id}` };
@@ -61,4 +63,11 @@ export async function retryJobStep(jobId: string, stepId: string): Promise<Resul
 export async function stopJobRun(jobId: string, runId: string): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
   try { const res = await stopRun(runId, me); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+
+/** What a running job's working steps are doing now, polled by its page for movement (step editor slice). Reads only:
+ *  any member may look; the page draws itself again only when a step's state changed. */
+export async function pulseOf(runId: string): Promise<{ sig: string; going: boolean; lines: Record<string, string> } | null> {
+  const { no } = await asRole("viewer"); if (no) return null;
+  try { return await jobPulse(runId); } catch { return null; }
 }

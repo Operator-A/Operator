@@ -223,7 +223,10 @@ only customer emails any action causes are Shopify's own shipping and refund con
   only the step's read tools and its one action any agent may be given, which starts at Ask me like any new write tool. Every
   step is a run of its doer through `withRun`; a tool step only proposes through the gateway and holds until its card is
   applied. Preflight checks every step before a run starts. A practice run delivers nothing (staged actions are only
-  previews) and never reaches `callWriteTool`. Done is checked in code, numbers come only from code steps or the owner, and
+  previews) and never reaches `callWriteTool`. A job starts by hand or on the owner's saved schedule (days and a time in the
+  business's zone); a scheduled start is claimed once, starts only while the business is on, and goes through the same
+  preflight as Start. A saved chain becomes a job only through the owner's save of the map code built from it, which turns
+  that chain off. Done is checked in code, numbers come only from code steps or the owner, and
   outputs, previews and answers are words and data: they never pick a recipient, URL, product or category, never change a
   cap, are never an approval, and the gateway and integrations never read them (lint).
 - Learning (`docs/learning.md`): an agent may suggest a lesson only at the end of a work run that finished, at most one,

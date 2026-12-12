@@ -4943,6 +4943,54 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .jb-tools { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; } .jb-tools legend { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 .jb-form .jb-tick { flex-direction: row; align-items: center; gap: 6px; font-weight: 500; }
 .jb-pre { max-width: 560px; display: flex; flex-direction: column; gap: 10px; } .jb-pre h3 { margin: 0; }
+/* Jobs step editor + movement (step editor slice, ported from the approved mockup "Step editor and live job"): reads grouped
+   by tool, one write, Comes out from the write; a working step lifts, its dot rings and a bar sweeps; done dots pop and the
+   line fills; a step waiting on you glows. All motion is off under prefers-reduced-motion. */
+.jb-lab2 { font-size: 12px; font-weight: 600; color: var(--jb-mut); margin-top: 4px; }
+.jb-grps { display: flex; flex-direction: column; gap: 8px; }
+.jb-grp { border: 1px solid var(--jb-line); border-radius: 14px; overflow: hidden; background: var(--jb-solid); }
+.jb-grp summary { display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer; list-style: none; font-size: 14px; min-height: 44px; box-sizing: border-box; }
+.jb-grp summary::-webkit-details-marker { display: none; }
+.jb-grp-ic { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--jb-grey); color: var(--jb-ink2); font-size: 12px; font-weight: 700; flex: none; }
+.jb-grp-n { margin-left: auto; font-size: 12px; color: var(--jb-mut); font-weight: 500; white-space: nowrap; }
+.jb-form label.jb-opt { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 9px 12px; border-top: 1px solid var(--jb-line); font-weight: 400; cursor: pointer; }
+.jb-opt input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: #7C8CF8; }
+.jb-opt b { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .jb-opt b .jb-chip { font-size: 11px; padding: 2px 7px; }
+.jb-opt > span > span { display: block; font-size: 12.5px; color: var(--jb-mut); }
+.jb-opt.on { background: var(--jb-blue); }
+.jb-more { padding: 10px 12px; border: 1px dashed var(--jb-line); border-radius: 14px; font-size: 13px; color: var(--jb-mut); }
+.jb-more a { color: var(--jb-blue-ink) !important; font-weight: 600; text-decoration: none; }
+.jb-seg { display: flex; border: 1px solid var(--jb-line); border-radius: 10px; overflow: hidden; width: max-content; max-width: 100%; }
+.jb-seg button { border: 0; background: var(--jb-solid); color: var(--ink); padding: 0 14px; min-height: 40px; font: 500 13px Inter, system-ui, sans-serif; cursor: pointer; }
+.jb-seg button.on { background: var(--jb-dark); color: var(--jb-on-dark); }
+.jb-outbox { border-radius: 12px; padding: 10px 12px; background: var(--jb-green); color: var(--jb-green-ink); font-size: 13.5px; }
+.jb-start { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.jb-days { display: flex; gap: 4px; flex-wrap: wrap; }
+.jb-days button { min-width: 44px; min-height: 40px; border-radius: 10px; border: 1px solid var(--jb-line); background: var(--jb-solid); color: var(--ink); font: 600 13px Inter, system-ui, sans-serif; cursor: pointer; }
+.jb-days button.on { background: var(--jb-dark); color: var(--jb-on-dark); border-color: var(--jb-dark); }
+.jb-notes { margin: 6px 0 0; padding-left: 18px; font-size: 13px; } .jb-notes li { margin: 2px 0; }
+.jb-pulse { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--jb-blue-ink); min-height: 19px; animation: jb-in .35s ease; }
+.jb-pulse i { width: 7px; height: 7px; border-radius: 99px; background: #7C8CF8; animation: jb-blink 1.2s ease-in-out infinite; }
+.jb-n { position: relative; }
+.jb-line { position: relative; overflow: hidden; }
+.jb-line::after { content: ""; position: absolute; left: 0; top: 0; width: 100%; height: 0; background: var(--jb-green-ink); transition: height .8s ease; }
+.jb-line.done::after { height: 100%; }
+.jb-n.done { animation: jb-pop .45s cubic-bezier(.3, 1.6, .5, 1); }
+.jb-card { position: relative; overflow: hidden; transition: transform .35s ease, box-shadow .35s ease, border-color .35s; }
+.jb-steps.live .jb-card.now { border-color: #7C8CF8; box-shadow: 0 6px 24px -10px #7C8CF8; transform: translateY(-1px); }
+.jb-steps.live .jb-card.now::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, transparent, #7C8CF8, transparent) no-repeat; background-size: 50% 100%; animation: jb-sweep 1.4s linear infinite; }
+.jb-steps.live .jb-n.now::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; border: 2px solid #7C8CF8; opacity: .6; animation: jb-ring 1.6s ease-out infinite; }
+.jb-steps.live .jb-card.you { animation: jb-glow 2s ease-in-out infinite; }
+@keyframes jb-sweep { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+@keyframes jb-ring { from { transform: scale(.8); opacity: .7; } to { transform: scale(1.35); opacity: 0; } }
+@keyframes jb-pop { 0% { transform: scale(.6); } 100% { transform: scale(1); } }
+@keyframes jb-glow { 50% { box-shadow: 0 0 0 4px rgba(242, 107, 78, .22); } }
+@keyframes jb-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes jb-blink { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) {
+  .jb *, .jb *::after { animation: none !important; transition: none !important; }
+  .jb-steps.live .jb-card.now { transform: none; }
+}
 :root[data-theme="dark"] .jb-glass { background: rgba(30, 30, 44, .7); border-color: rgba(255, 255, 255, .08); }
 @media (max-width: 860px) {
   /* clear the floating phone header (menu, live and bell buttons), as every phone page does */
@@ -4960,4 +5008,6 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .jb-name, .jb-handed { width: auto; }
   .jb-io { grid-template-columns: 1fr; }
   .jb-head .jb-btn { flex: 1; }
+  .jb-seg { width: 100%; } .jb-seg button { flex: 1; }
+  .jb-grp summary { padding: 10px; }
 }
