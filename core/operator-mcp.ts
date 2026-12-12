@@ -9,6 +9,7 @@ import "server-only";
 // fileProposal (a person decides it). try_agent (slice 3) runs the builder's own try (core/agent-try.ts):
 // a logged preview run that sends nothing. Nothing here goes live or puts an agent on duty: an action Claude
 // adds (update_agent's add_actions) waits in the draft until the owner's Go live lists it and they confirm.
+import { isDoerId } from "@/core/jobmap-rules";
 import { handoffsOfRun, routineDone, waitingAsks } from "@/core/handoffs";
 import { allOpenQuestions } from "@/core/questions";
 import { db } from "@/core/db";
@@ -227,7 +228,8 @@ interface AgentRow { id: string; name: string; model: string; enabled: boolean; 
 async function agentRows(): Promise<AgentRow[]> {
   const { data, error } = await db().from("agents").select("id, name, model, enabled, daily_budget_usd, runs_on").order("id");
   if (error) throw new Error(error.message);
-  return (data ?? []) as AgentRow[];
+  // a job step's hidden doer (docs/job-maps.md) is not one of the business's agents
+  return ((data ?? []) as AgentRow[]).filter((a) => !isDoerId(a.id));
 }
 
 /** An agent named by id or by name (case-insensitive), or why not. */

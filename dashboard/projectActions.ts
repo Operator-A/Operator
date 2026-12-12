@@ -7,7 +7,7 @@
 // never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
-import { addTask, createProject, decidePlan, discardDraft, finishPlanning, getProject, markDone, openingOf, queueOpening, reopenTask, savePlanning, sendBack, setBudget, setMode, setState, startTask, takeTask } from "@/core/projects";
+import { addPlanHire, addTask, createProject, decidePlan, discardDraft, finishPlanning, getProject, markDone, openingOf, queueOpening, reopenTask, savePlanning, sendBack, setBudget, setMode, setState, startTask, takeTask, type HireView } from "@/core/projects";
 import { TEMPLATE_CAPS, budgetChange, cleanNote, modeChange } from "@/core/project-rules";
 import { checkMetric, metricDoneWhen, metricTitle, startsAtOnce, type ProjectMetric } from "@/core/project-metric-rules";
 import { projectNumbers } from "@/core/goal-form";
@@ -90,13 +90,29 @@ export async function planProject(input: NewProjectInput & { draft?: boolean }):
 }
 
 /** Where the head's opening plan stands, polled by New project's Plan step while it drafts. Owner only; changes nothing. */
-export async function planStatus(projectId: string): Promise<{ ok: boolean; text: string; state?: string; tasks?: { title: string; doneWhen: string | null; agentId: string; why: string | null }[]; dropped?: number; note?: string | null; cost?: number; made?: number }> {
+export async function planStatus(projectId: string): Promise<{ ok: boolean; text: string; state?: string; tasks?: { title: string; doneWhen: string | null; agentId: string; why: string | null }[]; dropped?: number; note?: string | null; cost?: number; made?: number; hire?: HireView | null }> {
   const { no } = await asRole("owner"); if (no) return no;
   if (typeof projectId !== "string" || !UUID.test(projectId)) return { ok: false, text: "Unknown project." };
   try {
     const s = await openingOf(projectId);
     if (!s) return { ok: false, text: "That project isn’t there." };
-    return { ok: true, text: "", state: s.state, tasks: s.tasks.map((t) => ({ title: t.title, doneWhen: t.doneWhen, agentId: t.agentId, why: t.why ?? null })), dropped: s.dropped.length, note: s.note, cost: s.cost, made: s.made };
+    return { ok: true, text: "", state: s.state, tasks: s.tasks.map((t) => ({ title: t.title, doneWhen: t.doneWhen, agentId: t.agentId, why: t.why ?? null })), dropped: s.dropped.length, note: s.note, cost: s.cost, made: s.made, hire: s.hire };
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * Add to plan on the head's suggested hire (slice 3): owner only. Files the normal hire card, once; it hires no one. The
+ * card waits in the Inbox for an approver, and the hire's steps wait on the board until that agent is on duty.
+ */
+export async function addHireToPlan(projectId: string): Promise<{ ok: boolean; text: string; href?: string }> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (typeof projectId !== "string" || !UUID.test(projectId)) return { ok: false, text: "Unknown project." };
+  try {
+    const r = await addPlanHire(projectId, me.email);
+    if (!r.ok) return r;
+    await audit(me, "project_hire", projectId, { proposal: r.proposalId });
+    revalidatePath("/inbox");
+    return { ok: true, text: r.text, href: `/proposals/${r.proposalId}` };
   } catch (e) { return fail(e); }
 }
 
@@ -130,7 +146,8 @@ export async function newProject(input: NewProjectInput): Promise<Result> {
     if (n && controlsOn()) {
       const got = await getProject(r.id, false);
       const origin = await selfOrigin();
-      for (const t of (got?.tasks ?? []).filter((x) => x.state === "todo").slice(0, n)) {
+      // a step waiting on its hire card never starts here (slice 3)
+      for (const t of (got?.tasks ?? []).filter((x) => x.state === "todo" && !x.hire_id).slice(0, n)) {
         const s = await startTask(t.id, me.email, origin);
         if (s.ok) { started++; await audit(me, "project_task_start", t.id); } else why.push(s.text);
       }

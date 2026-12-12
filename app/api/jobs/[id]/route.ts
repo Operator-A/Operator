@@ -12,6 +12,7 @@ import { readCardPayload, runLearnJob, runReviseJob } from "@/core/revise";
 import { runAnswerJob } from "@/core/answer-run";
 import { readCheckinPayload, readProjectPayload, runProjectCheckin, runProjectTask } from "@/core/projects";
 import { readAnswerPayload } from "@/core/question-rules";
+import { readStepPayload, runJobStep } from "@/core/jobmaps";
 import { readPrivacyPayload } from "@/core/shopify-webhook-rules";
 import { runPrivacy } from "@/core/shopify-privacy";
 import { shopifyBillingJob } from "@/core/extensions";
@@ -103,6 +104,13 @@ async function doJob(origin: string, job: Job): Promise<void> {
       if (!p) return await finishJob(job.id, { failed: true, outcome: `Bad ${job.kind} payload.` });
       const res = job.kind === "revise" ? await runReviseJob(p) : await runLearnJob(p);
       return await finishJob(job.id, { failed: !!res.failed, outcome: res.outcome, runId: res.runId });
+    }
+    if (job.kind === "jobmap_step") {
+      // one model or tool step of a job (docs/job-maps.md): a run of the step's hidden doer through withRun
+      const p = readStepPayload(job.payload);
+      if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad jobmap_step payload." });
+      const res = await runJobStep(p.stepId, origin);
+      return await finishJob(job.id, res);
     }
     if (job.kind === "project_task") {
       // projects (docs/projects.md, slice 1): one task a person started, a run of its agent through withRun

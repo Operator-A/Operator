@@ -1,0 +1,192 @@
+// Jobs (docs/job-maps.md, slice 1): the Jobs home and a job's live map, ported from the approved mockup
+// (Jobs mockup, boards "Jobs home", "A job's live map" and "Practice run"). Server components; the taps are in jobsClient.tsx.
+import Link from "next/link";
+import type { JobRow, RunRow, StepRow } from "@/core/jobmaps";
+import { ASK_WORDS, CALC_WORDS, RUN_WORDS, STATE_WORDS, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
+import { AnswerStep, RetryStep, StartRun, StopRun } from "./jobsClient";
+
+const money = (n: number) => `$${n.toFixed(2)}`;
+const when = (iso: string, tz: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+/** The state a run shows: its own row's (done, stopped), else worked out from its steps. */
+export function runShows(run: RunRow | null, steps: readonly StepRow[]): RunState | "new" {
+  if (!run) return "new";
+  if (run.state === "stopped") return "stopped";
+  if (run.state === "done") return "done";
+  return runStateOf({ title: "", why: "", budgetUsd: run.budget_usd, steps: run.steps }, steps.map((s) => ({ key: s.key, idx: s.idx, state: s.state, value: s.value })));
+}
+const CHIP: Readonly<Record<RunState | "new", { label: string; cls: string }>> = {
+  new: { label: "Not started", cls: "grey" }, running: { label: RUN_WORDS.running, cls: "blue" }, yours: { label: RUN_WORDS.yours, cls: "you" },
+  blocked: { label: RUN_WORDS.blocked, cls: "red" }, done: { label: RUN_WORDS.done, cls: "green" }, stopped: { label: RUN_WORDS.stopped, cls: "grey" },
+};
+const DOT: Readonly<Record<StepState, string>> = { waiting: "todo", queued: "now", doing: "now", holding: "you", yours: "you", blocked: "block", done: "done" };
+
+export function JobsHome({ jobs, runs, steps, tz, owner, missing }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string }) {
+  const waits = jobs.flatMap((j) => {
+    const run = runs.get(j.id);
+    if (!run || run.state !== "running") return [];
+    return (steps.get(run.id) ?? []).filter((s) => s.state === "yours" || s.state === "blocked" || s.state === "holding").map((s) => {
+      const st = run.steps.find((x) => x.key === s.key);
+      const kind = s.state === "blocked" ? "Fix" : s.state === "holding" ? "You approve" : st?.kind === "you" ? ASK_WORDS[st.ask] : "You decide";
+      return { id: s.id, what: st?.title ?? s.key, where: `${j.title}${run.practice ? " · practice run" : ""} · step ${s.idx + 1} of ${run.steps.length}`, kind, go: s.state === "blocked" ? "Fix" : s.state === "holding" ? "Review" : "Open", href: `/jobs/${j.id}?run=${run.id}`, red: s.state === "blocked" };
+    });
+  });
+  return (
+    <div className="dp jb">
+      <div className="jb-head">
+        <div className="jb-title"><h1>Jobs</h1><p>Every job you’ve mapped, the step it’s on, and what’s waiting on you.</p></div>
+        {owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}
+      </div>
+      {missing && <p className="jb-note">{missing}</p>}
+      {waits.length > 0 && (
+        <section className="jb-glass jb-waits" aria-label="Waiting on you">
+          <div className="jb-row"><b>Waiting on you</b><span className="jb-chip you">{waits.length}</span><span className="jb-sub">Each one holds a job until you do it.</span></div>
+          {waits.map((w) => (
+            <div key={w.id} className="jb-wait">
+              <span className="jb-dot" style={{ background: w.red ? "#E5484D" : "#F26B4E" }} />
+              <div className="jb-grow"><b>{w.what}</b><span>{w.where}</span></div>
+              <span className="jb-chip grey">{w.kind}</span>
+              <Link href={w.href} className="jb-btn">{w.go}</Link>
+            </div>
+          ))}
+        </section>
+      )}
+      <section aria-label="All jobs" className="jb-list">
+        <div className="jb-row"><b>All jobs</b><span className="jb-sub">Each dot is a step. Filled means done, ringed means it’s yours.</span></div>
+        {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
+        {jobs.map((j) => {
+          const run = runs.get(j.id) ?? null;
+          const rows = run ? steps.get(run.id) ?? [] : [];
+          const shows = runShows(run, rows);
+          const at = rows.find((r) => r.state === "yours" || r.state === "blocked" || r.state === "doing" || r.state === "queued" || r.state === "holding");
+          const atStep = at && run ? run.steps.find((s) => s.key === at.key) : null;
+          const now = !run ? "Map ready · try a practice run first"
+            : shows === "done" ? `Done ${run.ended_at ? when(run.ended_at, tz) : ""}`
+            : shows === "stopped" ? "Stopped"
+            : at && atStep ? `${run.practice ? "Practice run · " : ""}Step ${at.idx + 1} of ${run.steps.length}: ${atStep.title} · ${STATE_WORDS[at.state].toLowerCase()}` : "Running";
+          const chip = run?.practice && shows !== "done" && shows !== "stopped" ? { label: "Practice", cls: "blue" } : CHIP[shows];
+          return (
+            <Link key={j.id} href={`/jobs/${j.id}`} className="jb-glass jb-job">
+              <div className="jb-name"><b>{j.title}</b><span>{run ? `${run.practice ? "Practice run" : "Run"} started ${when(run.started_at, tz)}` : `${j.steps.length} steps · not run yet`}</span></div>
+              <div className="jb-grow jb-col">
+                <div className="jb-dots">{(run ? run.steps : j.steps).map((s) => { const r = rows.find((x) => x.key === s.key); return <i key={s.key} className={`jb-d ${r ? DOT[r.state] : "todo"}`} />; })}</div>
+                <span className="jb-now">{now}</span>
+              </div>
+              <span className="jb-handed">{j.steps.filter((s) => s.kind === "you").length} of {j.steps.length} steps are yours</span>
+              <span className={`jb-chip ${chip.cls}`}>{chip.label}</span>
+            </Link>
+          );
+        })}
+      </section>
+    </div>
+  );
+}
+
+const DOER_CHIP: Readonly<Record<JobStep["kind"], string>> = { model: "blue", action: "green", code: "grey", you: "you" };
+function doerWords(s: JobStep, models: Readonly<Record<string, string>>, tools: Readonly<Record<string, string>>): string {
+  if (s.kind === "model") return `Model · ${models[s.model] ?? s.model}`;
+  if (s.kind === "action") return tools[s.action] ?? s.action;
+  if (s.kind === "code") return "Code";
+  return ASK_WORDS[s.ask];
+}
+const levelWords = (s: JobStep) => (s.kind === "you" ? "Yours" : s.kind === "action" ? "Ask me" : s.kind === "code" ? "Code" : "Allow");
+function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<string, string>) {
+  const side = (o: typeof s.a) => ("value" in o ? String(o.value) : `“${titles.get(o.step) ?? o.step}”`);
+  return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
+}
+
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing }: {
+  job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; tz: string; canAct: boolean; owner: boolean;
+  models: Readonly<Record<string, string>>; tools: Readonly<Record<string, string>>; missing?: string;
+}) {
+  const map = run ? run.steps : job.steps;
+  const titles = new Map(map.map((s) => [s.key, s.title]));
+  const shows = runShows(run, steps);
+  const going = run?.state === "running";
+  const chip = run?.practice && going ? { label: "Practice run", cls: "blue" } : CHIP[shows];
+  const mapForWords = { title: job.title, why: job.why ?? "", budgetUsd: job.budget_usd, steps: map };
+  return (
+    <div className="dp jb">
+      <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/jobs">Jobs</Link> / {job.title}</nav>
+      <div className="jb-head">
+        <div className="jb-title">
+          <h1>{job.title}</h1>
+          <div className="jb-row"><span className={`jb-chip ${chip.cls}`}>{chip.label}</span>
+            <span className="jb-meta">{run ? `${run.practice ? "Practice run" : "Run"} · started ${when(run.started_at, tz)} · ${money(run.spent_usd)} of ${money(run.budget_usd)} · ${map.length} steps` : `${map.length} steps · budget ${money(job.budget_usd)} a run`}</span></div>
+          {job.why && <p className="jb-sub">{job.why}</p>}
+        </div>
+        {canAct && !going && <StartRun jobId={job.id} practice />}
+        {canAct && !going && <StartRun jobId={job.id} practice={false} />}
+        {canAct && going && run && <StopRun jobId={job.id} runId={run.id} />}
+        {owner && <Link href={`/jobs/${job.id}/edit`} className="jb-btn tall">Edit map</Link>}
+      </div>
+      {missing && <p className="jb-note">{missing}</p>}
+      {run?.practice && (
+        <div className="jb-banner"><b>Practice run.</b> Real data and real models, but every send or write only shows as a preview, and your steps are answered here. Nothing leaves the business.</div>
+      )}
+      {run && run.version !== job.version && <p className="jb-note">This run uses the map as it was when it started (version {run.version}); the map has changed since.</p>}
+      <div className="jb-split">
+        <section aria-label="Steps" className="jb-steps">
+          {map.map((s, i) => {
+            const r = steps.find((x) => x.key === s.key) ?? null;
+            const st: StepState | null = r?.state ?? null;
+            const mine = st === "yours";
+            const cls = st === "done" ? "done" : mine || st === "holding" ? "you" : st === "blocked" ? "block" : st === "doing" || st === "queued" ? "now" : "wait";
+            return (
+              <div key={s.key} className="jb-step">
+                <div className="jb-rail"><span className={`jb-n ${cls}`}>{i + 1}</span>{i < map.length - 1 && <span className="jb-line" />}</div>
+                <div className={`jb-glass jb-card ${cls}`}>
+                  <div className="jb-row wrap">
+                    <b className="jb-st">{s.title}</b>
+                    <span className={`jb-chip ${DOER_CHIP[s.kind]}`}>{doerWords(s, models, tools)}</span>
+                    {s.kind !== "code" && <span className="jb-chip grey">{levelWords(s)}</span>}
+                    <span className="jb-grow" />
+                    <span className={`jb-state ${cls}`}>{st ? (st === "waiting" ? waitsWords(mapForWords, s) : STATE_WORDS[st]) : waitsWords(mapForWords, s)}</span>
+                  </div>
+                  <div className="jb-io">
+                    <span><span className="jb-sub">Goes in · </span>{s.kind === "code" ? calcWords(s, titles) : s.goesIn || "—"}</span>
+                    <span><span className="jb-sub">Comes out · </span>{s.comesOut || "—"}</span>
+                  </div>
+                  <span className={`jb-done ${st === "done" ? "ok" : ""}`}>{st === "done" ? "✓ " : ""}Done when: {s.doneWhen || (s.kind === "you" ? "you mark it" : s.kind === "code" ? "the number is worked out (in code)" : "—")}</span>
+                  {r?.output && st !== "yours" && (
+                    <details className="jb-out" open={st === "done" && r.output.length < 600}>
+                      <summary>{s.kind === "model" || s.kind === "action" ? "What it handed on (the model’s words)" : "Result"}</summary>
+                      <p>{r.output}</p>
+                    </details>
+                  )}
+                  {r?.previews?.length ? (
+                    <div className="jb-inner">
+                      <span className="jb-lab">Preview · would have been {r.previews.length === 1 ? "1 card" : `${r.previews.length} cards`}, nothing was sent</span>
+                      {r.previews.map((p, k) => <div key={k} className="jb-prev"><b>{p.title}</b>{p.lines.map((l, m) => <span key={m}>{l}</span>)}</div>)}
+                    </div>
+                  ) : null}
+                  {st === "holding" && <div className="jb-inner"><span>Its approval card is in your Inbox. The job moves on once it’s approved and applied.</span><Link href="/inbox" className="jb-btn">Open the Inbox</Link></div>}
+                  {st === "blocked" && r && (
+                    <div className="jb-inner block"><span>{r.why ?? "Blocked."}</span>{canAct && going && <RetryStep jobId={job.id} stepId={r.id} />}</div>
+                  )}
+                  {mine && r && s.kind === "you" && (canAct ? <AnswerStep jobId={job.id} stepId={r.id} ask={s.ask} options={s.options} unit={s.unit} /> : <span className="jb-sub">Waiting on an approver.</span>)}
+                  {r && r.cost_usd > 0 && <span className="jb-sub">{money(r.cost_usd)}{r.agent_run_id ? <> · <Link href={`/runs/${r.agent_run_id}`}>the run</Link></> : null}</span>}
+                </div>
+              </div>
+            );
+          })}
+        </section>
+        <aside className="jb-side">
+          <div className="jb-glass jb-box">
+            <span className="jb-lab">Runs</span>
+            {!runs.length && <span className="jb-sub">Not run yet. A practice run sends nothing: start there.</span>}
+            {runs.map((x) => (
+              <Link key={x.id} href={`/jobs/${job.id}?run=${x.id}`} className={`jb-runrow ${run?.id === x.id ? "on" : ""}`}>
+                <span>{x.practice ? "Practice" : "Run"} · {when(x.started_at, tz)}</span><span className="jb-sub">{x.state === "running" ? "going" : x.state} · {money(x.spent_usd)}</span>
+              </Link>
+            ))}
+          </div>
+          <div className="jb-glass jb-box">
+            <span className="jb-lab">How this job runs</span>
+            <span className="jb-sub">A step starts once the steps it waits on are done. Done is checked in code; a step that can’t finish goes to Blocked with one fix. A card holds its step until it’s applied. Each model step runs on its own, inside this job’s budget.</span>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

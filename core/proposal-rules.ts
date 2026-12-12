@@ -100,7 +100,7 @@ export function hireWhen(days: unknown, time: unknown): { days: Days | null; tim
 
 const one = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 const many = (v: unknown, max: number) => String(v ?? "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, max);
-const NAME = /^[A-Z][a-zA-Z'-]{1,29}$/;
+export const NAME = /^[A-Z][a-zA-Z'-]{1,29}$/;
 const LINK = /https?:\/\/|www\./i;
 
 /** Splits "a, b c" into tool ids, in order, without repeats. */

@@ -28,6 +28,7 @@ import { returnSkipped } from "@/core/setup-check";
 import { catchUpHeld, pruneEvents } from "@/core/events";
 import { queueReports } from "@/core/reports";
 import { queueGoalReadings } from "@/core/goal-readings";
+import { tickJobRuns } from "@/core/jobmaps";
 import { refreshDormantShopify } from "@/integrations/mcp";
 
 export const maxDuration = 60;
@@ -115,6 +116,8 @@ async function schedule(origin: string, now: number) {
   const shopify = await refreshDormantShopify(now).catch((e) => { console.error("[dispatch] shopify refresh", e instanceof Error ? e.message : e); return "failed"; });
   // the hosted edition's own Shopify Billing (Shopify connect slice 5a): a job when the install's read or the month's seat charge is due; never stops the scheduler
   const billing = await billingDue(now);
+  // jobs (docs/job-maps.md): each running job moves on, so a step holding on a card settles once the card is applied; never stops the scheduler
+  const jobRuns = await tickJobRuns(origin).catch((e) => { console.error("[dispatch] job runs", e instanceof Error ? e.message : e); return 0; });
   const stale = await failStale(now);
   // a step whose kicks kept failing is skipped once it is hours late, not run at the wrong time of day
   const missed = await failMissed(now);
@@ -132,5 +135,5 @@ async function schedule(origin: string, now: number) {
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
   // and a card decided anywhere since gets its Telegram message changed to how it ended, its buttons gone (slice 2)
   const channelClosed = await closeChannelCards(now).catch((e) => { console.error("[dispatch] channel edits", e instanceof Error ? e.message : e); return 0; });
-  return { on, started, caughtUp, reports, goalReading, shopify, billing, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, asksEnded, questionsExpired, lessonsExpired, plansExpired, planningDropped, checkins, draftsGone, stale, missed, trusted, brain, rechecks, alerted, channelled, channelClosed, problems: flow.problems };
+  return { on, started, caughtUp, reports, goalReading, shopify, billing, jobRuns, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, asksEnded, questionsExpired, lessonsExpired, plansExpired, planningDropped, checkins, draftsGone, stale, missed, trusted, brain, rechecks, alerted, channelled, channelClosed, problems: flow.problems };
 }

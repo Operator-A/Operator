@@ -1,0 +1,212 @@
+"use client";
+// Jobs (docs/job-maps.md, slice 1): the parts that need the browser. Start a run (practice or real) with preflight's
+// fixes, stop it, answer your own step, run a blocked step again, and the map editor. Each tap is one server action; the
+// page is redrawn by revalidatePath, never by a refresh from here.
+import { useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Toast } from "@/dashboard/components/client";
+import type { ActionResult } from "@/dashboard/actions";
+import { answerJobStep, archiveJobMap, retryJobStep, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
+import type { EditorMenu } from "@/dashboard/jobmaps";
+import { ASKS, ASK_WORDS, CALC_OPS, CALC_WORDS, JOBMAP_CAPS, type Ask, type CalcOp, type JobStep, type Problem } from "@/core/jobmap-rules";
+
+type Res = { ok: boolean; text: string; href?: string; problems?: Problem[] };
+const run = async (f: () => Promise<Res>): Promise<Res> => { try { return await f(); } catch (e) { return { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; } };
+
+export function StartRun({ jobId, practice }: { jobId: string; practice: boolean }) {
+  const router = useRouter();
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const [problems, setProblems] = useState<Problem[] | null>(null);
+  const go = () => start(async () => {
+    const r = await run(() => startJobRun(jobId, practice));
+    if (r.problems?.length) { setProblems(r.problems); return; }
+    setToast(r);
+    if (r.ok && r.href) router.push(r.href);
+  });
+  return (
+    <>
+      <button type="button" className={`jb-btn tall ${practice ? "" : "dark"}`} onClick={go} disabled={busy}>{busy ? "Starting…" : practice ? "Practice run" : "Run it"}</button>
+      {problems && (
+        <div className="modal-bg" onClick={() => setProblems(null)}>
+          <div className="modal jb-pre" role="dialog" aria-modal="true" aria-label="Before it can start" onClick={(e) => e.stopPropagation()}>
+            <span className="jb-lab">Preflight</span>
+            <h3>Before it can start</h3>
+            <span className="jb-sub">Every step was checked before anything ran. Fix these and start again; nothing has run yet.</span>
+            {problems.map((p, i) => (
+              <div key={i} className="jb-wait">
+                <span className="jb-dot" style={{ background: "#E5484D" }} />
+                <div className="jb-grow"><b>{p.step ? `Step ${p.step}: ${p.title}` : p.title}</b><span>{p.why}</span></div>
+                {p.fix.href.startsWith("?") ? <Link className="jb-btn" href={`/jobs/${jobId}`} onClick={() => setProblems(null)}>Close</Link> : <Link className="jb-btn" href={p.fix.href}>{p.fix.label}</Link>}
+              </div>
+            ))}
+            <button type="button" className="jb-btn" onClick={() => setProblems(null)}>Close</button>
+          </div>
+        </div>
+      )}
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </>
+  );
+}
+
+export function StopRun({ jobId, runId }: { jobId: string; runId: string }) {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const [sure, setSure] = useState(false);
+  return (
+    <>
+      {sure
+        ? <span className="jb-row"><span className="jb-sub">Nothing more starts. Cards already made stay in your Inbox.</span><button type="button" className="jb-btn" disabled={busy} onClick={() => start(async () => { setToast(await run(() => stopJobRun(jobId, runId))); setSure(false); })}>{busy ? "Stopping…" : "Stop it"}</button><button type="button" className="jb-btn ghost" onClick={() => setSure(false)}>Keep going</button></span>
+        : <button type="button" className="jb-btn tall" onClick={() => setSure(true)}>Stop run</button>}
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </>
+  );
+}
+
+export function RetryStep({ jobId, stepId }: { jobId: string; stepId: string }) {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  return (
+    <>
+      <button type="button" className="jb-btn" disabled={busy} onClick={() => start(async () => setToast(await run(() => retryJobStep(jobId, stepId))))}>{busy ? "Starting…" : "Run again"}</button>
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </>
+  );
+}
+
+export function AnswerStep({ jobId, stepId, ask, options, unit }: { jobId: string; stepId: string; ask: Ask; options: string[]; unit: string }) {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const send = (v: string) => start(async () => setToast(await run(() => answerJobStep(jobId, stepId, v))));
+  const submit = (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); send(String(new FormData(e.currentTarget).get("v") ?? "")); };
+  return (
+    <div className="jb-inner you">
+      {ask === "done" && <div className="jb-row"><span>Mark it done once you’ve done it.</span><button type="button" className="jb-btn dark" disabled={busy} onClick={() => send("done")}>{busy ? "Saving…" : "Done"}</button></div>}
+      {ask === "pick" && <div className="jb-row wrap">{options.map((o) => <button key={o} type="button" className="jb-btn" disabled={busy} onClick={() => send(o)}>{o}</button>)}</div>}
+      {(ask === "number" || ask === "text") && (
+        <form className="jb-row wrap" onSubmit={submit}>
+          {ask === "number" ? <input name="v" inputMode="decimal" required placeholder={unit ? `How many ${unit}` : "A number"} className="jb-in" /> : <textarea name="v" required maxLength={2000} rows={3} className="jb-in" placeholder="Write it here" />}
+          <button type="submit" className="jb-btn dark" disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+        </form>
+      )}
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </div>
+  );
+}
+
+// ---- The map editor
+
+type Draft = {
+  key?: string; title: string; kind: JobStep["kind"]; goesIn: string; comesOut: string; doneWhen: string; waitsOn: string[];
+  model: string; instructions: string; tools: string[]; action: string; doer?: string;
+  op: CalcOp; a: string; b: string; unit: string; ask: Ask; options: string;
+};
+const blank = (model: string): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "" });
+function toDraft(s: JobStep, model: string): Draft {
+  const d = { ...blank(model), key: s.key, title: s.title, kind: s.kind, goesIn: s.goesIn, comesOut: s.comesOut, doneWhen: s.doneWhen, waitsOn: [...s.waitsOn] };
+  if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, ...(s.kind === "action" ? { action: s.action } : {}) });
+  if (s.kind === "code") Object.assign(d, { op: s.op, unit: s.unit, a: "step" in s.a ? `@${s.a.step}` : String(s.a.value), b: "step" in s.b ? `@${s.b.step}` : String(s.b.value) });
+  if (s.kind === "you") Object.assign(d, { ask: s.ask, options: s.options.join("\n"), unit: s.unit });
+  return d;
+}
+const side = (v: string) => (v.startsWith("@") ? { step: v.slice(1) } : { value: Number(v) });
+function fromDraft(d: Draft): Record<string, unknown> {
+  const base = { key: d.key, title: d.title, kind: d.kind, goesIn: d.goesIn, comesOut: d.comesOut, doneWhen: d.doneWhen, waitsOn: d.waitsOn };
+  if (d.kind === "model") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, doer: d.doer };
+  if (d.kind === "action") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, action: d.action, doer: d.doer };
+  if (d.kind === "code") return { ...base, op: d.op, a: side(d.a), b: side(d.b), unit: d.unit };
+  return { ...base, ask: d.ask, options: d.options.split("\n"), unit: d.unit };
+}
+const KIND_WORDS: Readonly<Record<JobStep["kind"], string>> = { model: "A model", action: "A tool action (a card)", code: "Code (a calculation)", you: "You" };
+
+export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu }: { id: string | null; title: string; why: string; budget: number; steps: JobStep[]; menu: EditorMenu }) {
+  const router = useRouter();
+  const firstModel = menu.models.find((m) => m.ready)?.id ?? menu.models[0]?.id ?? "";
+  const [title, setTitle] = useState(t0);
+  const [why, setWhy] = useState(w0);
+  const [budget, setBudget] = useState(String(b0));
+  const [steps, setSteps] = useState<Draft[]>(s0.length ? s0.map((s) => toDraft(s, firstModel)) : [blank(firstModel)]);
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const put = (i: number, patch: Partial<Draft>) => setSteps((xs) => xs.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+  const keyOf = (d: Draft, i: number) => d.key ?? `new_${i}`;
+  const move = (i: number, by: number) => setSteps((xs) => { const j = i + by; if (j < 0 || j >= xs.length) return xs; const c = [...xs]; [c[i], c[j]] = [c[j], c[i]]; return c; });
+  const save = () => start(async () => {
+    // new steps get their keys from code; "waits on" names steps above by their place until then
+    const withKeys = steps.map((d, i) => ({ ...d, key: d.key ?? undefined, _k: keyOf(d, i) }));
+    const keyMap = new Map(withKeys.map((d, i) => [d._k, d.key ?? `s${i + 1}`]));
+    const mapped = withKeys.map((d, i) => ({ ...d, key: d.key ?? `s${i + 1}`, waitsOn: d.waitsOn.map((w) => keyMap.get(w) ?? w), a: d.a.startsWith("@") ? `@${keyMap.get(d.a.slice(1)) ?? d.a.slice(1)}` : d.a, b: d.b.startsWith("@") ? `@${keyMap.get(d.b.slice(1)) ?? d.b.slice(1)}` : d.b }));
+    const r = await run(() => saveJobMap(id, { title, why, budgetUsd: Number(budget), steps: mapped.map(fromDraft) }));
+    setToast(r);
+    if (r.ok && r.href) router.push(r.href);
+  });
+  const archive = () => start(async () => { if (!id) return; const r = await run(() => archiveJobMap(id)); setToast(r); if (r.ok && r.href) router.push(r.href); });
+  const numberSteps = (i: number) => steps.slice(0, i).map((d, k) => ({ d, k })).filter(({ d }) => d.kind === "code" || (d.kind === "you" && d.ask === "number"));
+  return (
+    <div className="dp jb">
+      <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/jobs">Jobs</Link> / {id ? "Edit map" : "New job"}</nav>
+      <div className="jb-head"><div className="jb-title"><h1>{id ? `Edit ${t0}` : "Map a job"}</h1><p>Each step: what goes in, who does it, what comes out, and when it’s done. Steps wait only on steps above them.</p></div></div>
+      <section className="jb-glass jb-box jb-form">
+        <label>Name<input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Launch product pages" /></label>
+        <label>Why (optional)<input value={why} maxLength={400} onChange={(e) => setWhy(e.target.value)} placeholder="Every product needs copy before launch" /></label>
+        <label>Budget a run ($, at most {JOBMAP_CAPS.budgetUsd.max})<input value={budget} inputMode="decimal" onChange={(e) => setBudget(e.target.value)} /></label>
+      </section>
+      <section className="jb-steps">
+        {steps.map((d, i) => {
+          const above = steps.slice(0, i).map((x, k) => ({ key: keyOf(x, k), n: k + 1, title: x.title || `Step ${k + 1}` }));
+          const nums = numberSteps(i);
+          return (
+            <div key={i} className="jb-step">
+              <div className="jb-rail"><span className="jb-n wait">{i + 1}</span>{i < steps.length - 1 && <span className="jb-line" />}</div>
+              <div className="jb-glass jb-card jb-form">
+                <div className="jb-row wrap">
+                  <input className="jb-in grow" value={d.title} maxLength={80} placeholder="Step name" onChange={(e) => put(i, { title: e.target.value })} aria-label={`Step ${i + 1} name`} />
+                  <select value={d.kind} onChange={(e) => put(i, { kind: e.target.value as JobStep["kind"] })} aria-label="Who does it">{(Object.keys(KIND_WORDS) as JobStep["kind"][]).map((k) => <option key={k} value={k}>{KIND_WORDS[k]}</option>)}</select>
+                  <button type="button" className="jb-btn ghost" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up">↑</button>
+                  <button type="button" className="jb-btn ghost" onClick={() => move(i, 1)} disabled={i === steps.length - 1} aria-label="Move down">↓</button>
+                  <button type="button" className="jb-btn ghost" onClick={() => setSteps((xs) => xs.filter((_, k) => k !== i))} disabled={steps.length === 1}>Remove</button>
+                </div>
+                <div className="jb-io">
+                  <label>Goes in<input value={d.goesIn} maxLength={300} onChange={(e) => put(i, { goesIn: e.target.value })} /></label>
+                  <label>Comes out<input value={d.comesOut} maxLength={300} onChange={(e) => put(i, { comesOut: e.target.value })} /></label>
+                </div>
+                <label>Done when<input value={d.doneWhen} maxLength={300} onChange={(e) => put(i, { doneWhen: e.target.value })} placeholder="Every product has a draft of 60 to 90 words" /></label>
+                {(d.kind === "model" || d.kind === "action") && <>
+                  <label>Model<select value={d.model} onChange={(e) => put(i, { model: e.target.value })}>{menu.models.map((m) => <option key={m.id} value={m.id}>{m.label}{m.ready ? "" : " (no key yet)"}</option>)}</select></label>
+                  <label>How it’s done<textarea value={d.instructions} rows={4} maxLength={4000} onChange={(e) => put(i, { instructions: e.target.value })} placeholder="Write each product’s description in the brand voice, from its fact sheet. 60 to 90 words. No claim that isn’t on the fact sheet." /></label>
+                  <fieldset className="jb-tools"><legend>Tools it may read</legend>{menu.reads.map((t) => <label key={t.id} className="jb-tick"><input type="checkbox" checked={d.tools.includes(t.id)} onChange={(e) => put(i, { tools: e.target.checked ? [...d.tools, t.id] : d.tools.filter((x) => x !== t.id) })} />{t.label}{t.connected ? "" : " (not connected)"}</label>)}</fieldset>
+                  {d.kind === "action" && <label>The action it proposes (an approval card)<select value={d.action} onChange={(e) => put(i, { action: e.target.value })}><option value="">Pick one</option>{menu.actions.map((t) => <option key={t.id} value={t.id}>{t.label}{t.connected ? "" : " (not connected)"}</option>)}</select></label>}
+                </>}
+                {d.kind === "code" && (() => {
+                  const opts = <>{nums.map(({ d: x, k }) => <option key={k} value={`@${keyOf(x, k)}`}>Step {k + 1}: {x.title || "untitled"}</option>)}</>;
+                  const pick = (v: string, set: (s: string) => void, label: string) => (
+                    <span className="jb-row"><select value={v.startsWith("@") ? v : ""} onChange={(e) => set(e.target.value)} aria-label={label}><option value="">A number I type</option>{opts}</select>{!v.startsWith("@") && <input className="jb-in small" value={v} inputMode="decimal" onChange={(e) => set(e.target.value)} aria-label={`${label} number`} />}</span>
+                  );
+                  return <div className="jb-row wrap">{pick(d.a, (a) => put(i, { a, waitsOn: [...new Set([...d.waitsOn, ...(a.startsWith("@") ? [a.slice(1)] : [])])] }), "First")}
+                    <select value={d.op} onChange={(e) => put(i, { op: e.target.value as CalcOp })} aria-label="Calculation">{CALC_OPS.map((o) => <option key={o} value={o}>{CALC_WORDS[o]}</option>)}</select>
+                    {pick(d.b, (b) => put(i, { b, waitsOn: [...new Set([...d.waitsOn, ...(b.startsWith("@") ? [b.slice(1)] : [])])] }), "Second")}
+                    <input className="jb-in small" value={d.unit} maxLength={20} placeholder="unit" onChange={(e) => put(i, { unit: e.target.value })} aria-label="Unit" /></div>;
+                })()}
+                {d.kind === "you" && <>
+                  <label>You<select value={d.ask} onChange={(e) => put(i, { ask: e.target.value as Ask })}>{ASKS.map((a) => <option key={a} value={a}>{ASK_WORDS[a]}{a === "done" ? " (tick done)" : a === "pick" ? " (pick one)" : a === "number" ? " (type a number)" : " (write a short text)"}</option>)}</select></label>
+                  {d.ask === "pick" && <label>Choices, one a line<textarea value={d.options} rows={3} onChange={(e) => put(i, { options: e.target.value })} /></label>}
+                  {d.ask === "number" && <label>Unit<input value={d.unit} maxLength={20} onChange={(e) => put(i, { unit: e.target.value })} placeholder="bags" /></label>}
+                </>}
+                {above.length > 0 && <fieldset className="jb-tools"><legend>Waits on</legend>{above.map((x) => <label key={x.key} className="jb-tick"><input type="checkbox" checked={d.waitsOn.includes(x.key)} onChange={(e) => put(i, { waitsOn: e.target.checked ? [...d.waitsOn, x.key] : d.waitsOn.filter((w) => w !== x.key) })} />{x.n}. {x.title}</label>)}</fieldset>}
+              </div>
+            </div>
+          );
+        })}
+      </section>
+      <div className="jb-row wrap">
+        <button type="button" className="jb-btn" onClick={() => setSteps((xs) => [...xs, { ...blank(firstModel), waitsOn: xs.length ? [keyOf(xs[xs.length - 1], xs.length - 1)] : [] }])} disabled={steps.length >= JOBMAP_CAPS.steps}>+ Add a step</button>
+        <span className="jb-grow" />
+        {id && <button type="button" className="jb-btn ghost" onClick={archive} disabled={busy}>Archive job</button>}
+        <button type="button" className="jb-btn dark tall" onClick={save} disabled={busy}>{busy ? "Saving…" : "Save map"}</button>
+      </div>
+      <p className="jb-sub">Saving gives each model and tool step its own doer with only the tools you ticked. A tool action always starts at Ask me: an approval card you tap.</p>
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </div>
+  );
+}

@@ -66,6 +66,27 @@ Morning and Check check-ins of a project with a number get the same number block
 Before the migration `20270223090000_project_planning.sql`, Next keeps the plan by hand and Start project makes the project
 as in slice 1.
 
+## The head suggests a hire
+
+Decided 2026-12-11 (slice 3). When the head planning is a department head (not the chief of staff, since a hire lands under a
+head's seat), its opening check-in also holds **Suggest a hire** (`project_suggest_hire`, `core/project-tools.ts`), but only
+when the menu has a line. The menu is built in code (`hireMenu`, `core/project-hire-rules.ts`; read by `hireMenuNow`,
+`core/project-hires.ts`): OPERATOR's built-in agent packs with at least one read tool on a tool the business has connected,
+not one that names a fixed agent the gateway knows (the bookkeeper, the campaign writer, the lead finder), and not a seat
+title the chart already fills; at most 6. The head sees each line's pack id, seat, about and what it reads, as data. It may
+pick one (`checkSuggestion`: from the menu, a first name nobody on the team has, and a why), then give it steps with Plan a
+task by that name. The suggestion is kept on the opening plan (`project_checkins.hire`) and hires no one.
+
+The Plan step shows it as a dashed card: "<head> suggests a hire", the name and seat, its pack and what it reads, the why and
+which steps would wait. **Not now** gives its steps to the owner agent. **Add to plan** (`addHireToPlan`, owner only) files
+the normal hire card from the head (`fileProposal`, built in code from the pack: its seat, job, each run, good result, only
+its tools on connected tools and only actions an approver may give any agent, as off toggles), once; it waits in the Inbox
+for an approver. Start project refuses a step for the hire until it is added. Each such step goes in To do with the card's id
+(`project_tasks.hire_id`) and shows in Blocked as "Waits for <name>: approve the hire card, try <name>, then put it on duty"
+(`hireWait`). Start and Start project's at-once never start it. Once an approver hires the agent (off duty, as every hire),
+code moves the step to it (`settleHires`) and from then on it is checked like any step: on duty, in reach. A card turned
+down leaves the step Blocked for the owner to drop or give to someone on the team.
+
 ## Who
 
 - **Owner agent:** the agent in the chief of staff's seat or a department head's seat (`ownerSeats` in
@@ -308,7 +329,8 @@ Starting from a number (decided 2026-12-11), its own three slices:
    (`20270222090000_project_metric.sql`, `check:project-metric`).
 2. Code picks the head; the head's opening check-in drafts the plan with a why for each step; Planning, Finish setting up,
    the number in every check-in (`20270223090000_project_planning.sql`, `check:projects`).
-3. One suggested hire from the packs.
+3. One suggested hire from a menu built in code from the packs; Add to plan files the normal hire card; its steps wait until
+   it is on duty (`20270224090000_project_hires.sql`, `check:projects`).
 
 
 ## Needs a tool
