@@ -7,7 +7,7 @@
 // never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
-import { addTask, createProject, decidePlan, discardDraft, getProject, markDone, reopenTask, sendBack, setBudget, setMode, setState, startTask, takeTask } from "@/core/projects";
+import { addTask, createProject, decidePlan, discardDraft, finishPlanning, getProject, markDone, openingOf, queueOpening, reopenTask, savePlanning, sendBack, setBudget, setMode, setState, startTask, takeTask } from "@/core/projects";
 import { TEMPLATE_CAPS, budgetChange, cleanNote, modeChange } from "@/core/project-rules";
 import { checkMetric, metricDoneWhen, metricTitle, startsAtOnce, type ProjectMetric } from "@/core/project-metric-rules";
 import { projectNumbers } from "@/core/goal-form";
@@ -36,43 +36,94 @@ export async function numberNow(key: string): Promise<{ ok: boolean; value: numb
 }
 
 export interface NewProjectInput {
+  /** The project saved in Planning when the owner left the Number step (decided 2026-12-11, slice 2); absent before the migration. */
+  projectId?: string;
   /** The number step; null when the owner describes the finish line in words instead. */
   metric: { key: string; aim: string; target: string } | null;
   title?: string; doneWhen?: string;
   due: string; budget: string; owner: string; mode: string;
   steps: { title: string; who: string }[];
   template?: string; fromDraft?: boolean;
+  /** The steps are the head's plan (edited or not), so they land labelled as the agent's. */
+  byAgent?: boolean;
+}
+
+/** The pick found again on the server, read now, checked, and the name and Done when code writes from it. */
+async function fieldsOf(input: Pick<NewProjectInput, "metric" | "title" | "doneWhen" | "due">, today: string): Promise<{ refuse: string } | { title: string; doneWhen: string; metric: ProjectMetric | null }> {
+  if (!input?.metric) return { title: str(input?.title), doneWhen: str(input?.doneWhen), metric: null };
+  const key = str(input.metric.key);
+  const nums = await projectNumbers();
+  const g = nums?.groups.find((x) => x.rows.some((r) => r.key === key)) ?? null;
+  const row = g?.rows.find((r) => r.key === key) ?? null;
+  const pick = g && row ? { key: row.key, label: row.label, unit: row.unit, shape: row.shape, from: g.name, server: g.mark && "server" in g.mark ? g.mark.server : null } : null;
+  const read = pick ? (await readMeasures([pick.key]))[pick.key]?.reading : null;
+  const c = checkMetric({ key, aim: str(input.metric.aim), target: str(input.metric.target) }, pick, read && !("error" in read) ? read.value : null, today, str(input?.due));
+  if ("refuse" in c) return c;
+  return { title: metricTitle(c.ok, str(input?.due)), doneWhen: metricDoneWhen(c.ok, str(input?.due)), metric: c.ok };
+}
+
+export interface PlanResult { ok: boolean; text: string; projectId?: string; drafting?: boolean; why?: string; missing?: boolean }
+
+/**
+ * Next on New project's Number step (decided 2026-12-11, slice 2): owner only. Saves the project in Planning (new, or the
+ * same one again) and, when no plan was drafted for it yet or the head changed (Ask another head), queues that head's
+ * opening plan: one run through withRun holding only Plan a task and Note. `draft: false` (a draft or template already
+ * has its steps) saves without drafting. Nothing starts.
+ */
+export async function planProject(input: NewProjectInput & { draft?: boolean }): Promise<PlanResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  try {
+    const today = localDate(await orgTz(), 0);
+    const f = await fieldsOf(input, today);
+    if ("refuse" in f) return { ok: false, text: f.refuse };
+    const id = typeof input?.projectId === "string" && UUID.test(input.projectId) ? input.projectId : null;
+    const saved = await savePlanning({ id, title: f.title, doneWhen: f.doneWhen, owner: str(input?.owner), due: str(input?.due), budget: str(input?.budget), metric: f.metric }, me.email);
+    if (!saved.ok) return saved.missing ? { ok: true, text: saved.text, missing: true } : { ok: false, text: saved.text };
+    if (!id) await audit(me, "project_planning", saved.id, { title: f.title.slice(0, 60), ...(f.metric ? { number: f.metric.key, aim: f.metric.aim } : {}) });
+    const before = id ? await openingOf(saved.id) : null;
+    const want = input?.draft !== false && (!before || before.state === "none" || saved.ownerChanged);
+    const why = want ? await queueOpening(saved.id, await selfOrigin()) : null;
+    if (want && !why) await audit(me, "project_opening", saved.id, { owner: str(input?.owner) });
+    redraw();
+    return { ok: true, text: "", projectId: saved.id, drafting: want && !why, ...(why ? { why } : {}) };
+  } catch (e) { return fail(e); }
+}
+
+/** Where the head's opening plan stands, polled by New project's Plan step while it drafts. Owner only; changes nothing. */
+export async function planStatus(projectId: string): Promise<{ ok: boolean; text: string; state?: string; tasks?: { title: string; doneWhen: string | null; agentId: string; why: string | null }[]; dropped?: number; note?: string | null; cost?: number; made?: number }> {
+  const { no } = await asRole("owner"); if (no) return no;
+  if (typeof projectId !== "string" || !UUID.test(projectId)) return { ok: false, text: "Unknown project." };
+  try {
+    const s = await openingOf(projectId);
+    if (!s) return { ok: false, text: "That project isn’t there." };
+    return { ok: true, text: "", state: s.state, tasks: s.tasks.map((t) => ({ title: t.title, doneWhen: t.doneWhen, agentId: t.agentId, why: t.why ?? null })), dropped: s.dropped.length, note: s.note, cost: s.cost, made: s.made };
+  } catch (e) { return fail(e); }
 }
 
 /**
  * Start project (projects from a number, decided 2026-12-11): owner only. Code finds the picked number again, reads where
- * it stands now and writes the name and Done when from it; the steps land in To do, checked like Add task. At Ask me the
- * first steps start at once, up to the Doing cap, each through startTask (real runs on); at Watch none do. Never Go.
+ * it stands now and writes the name and Done when from it; the steps land in To do, checked like Add task. A project
+ * saved in Planning becomes active; before the planning migration a new one is made. At Ask me the first steps start at
+ * once, up to the Doing cap, each through startTask (real runs on); at Watch none do. Never Go.
  */
 export async function newProject(input: NewProjectInput): Promise<Result> {
   const { me, no } = await asRole("owner"); if (no) return no;
   try {
     const tz = await orgTz();
     const today = localDate(tz, 0);
-    let title = str(input?.title), doneWhen = str(input?.doneWhen), metric: ProjectMetric | null = null;
-    if (input?.metric) {
-      const key = str(input.metric.key);
-      const nums = await projectNumbers();
-      const g = nums?.groups.find((x) => x.rows.some((r) => r.key === key)) ?? null;
-      const row = g?.rows.find((r) => r.key === key) ?? null;
-      const pick = g && row ? { key: row.key, label: row.label, unit: row.unit, shape: row.shape, from: g.name, server: g.mark && "server" in g.mark ? g.mark.server : null } : null;
-      const read = pick ? (await readMeasures([pick.key]))[pick.key]?.reading : null;
-      const c = checkMetric({ key, aim: str(input.metric.aim), target: str(input.metric.target) }, pick, read && !("error" in read) ? read.value : null, today, str(input?.due));
-      if ("refuse" in c) return { ok: false, text: c.refuse };
-      metric = c.ok;
-      title = metricTitle(metric, str(input?.due));
-      doneWhen = metricDoneWhen(metric, str(input?.due));
-    }
+    const f = await fieldsOf(input, today);
+    if ("refuse" in f) return { ok: false, text: f.refuse };
+    const { title, doneWhen, metric } = f;
     const mode = input?.mode === "watch" ? "watch" : "ask";
     const steps = (Array.isArray(input?.steps) ? input.steps : []).slice(0, TEMPLATE_CAPS.tasks).map((t) => ({ title: str(t?.title), doneWhen: null, who: str(t?.who) || null })).filter((t) => t.title.trim());
-    const r = await createProject({ title, doneWhen, owner: str(input?.owner), due: str(input?.due), budget: str(input?.budget), goal: "", mode, tasks: steps, fromDraft: input?.fromDraft === true, metric }, me.email);
+    const id = typeof input?.projectId === "string" && UUID.test(input.projectId) ? input.projectId : null;
+    const fields = { title, doneWhen, owner: str(input?.owner), due: str(input?.due), budget: str(input?.budget), metric };
+    const r = id
+      ? await finishPlanning(id, { ...fields, mode, steps, byAgent: input?.byAgent === true }, me.email)
+      : await createProject({ ...fields, goal: "", mode, tasks: steps, fromDraft: input?.fromDraft === true }, me.email);
     if (!r.ok) return r;
-    await audit(me, "project_create", r.id, { title: title.slice(0, 60), tasks: steps.length, mode, ...(metric ? { number: metric.key, aim: metric.aim } : {}), ...(input?.fromDraft === true ? { from: "draft" } : str(input?.template) ? { template: str(input?.template).slice(0, 64) } : {}) });
+    if (id && input?.fromDraft === true) await discardDraft();
+    await audit(me, "project_create", r.id, { title: title.slice(0, 60), tasks: steps.length, mode, ...(metric ? { number: metric.key, aim: metric.aim } : {}), ...(input?.byAgent === true ? { from: "plan" } : input?.fromDraft === true ? { from: "draft" } : str(input?.template) ? { template: str(input?.template).slice(0, 64) } : {}) });
     // Ask me starts the first steps now (decided 2026-12-11), each checked by startTask like a Start tap
     const n = startsAtOnce(mode, steps.length);
     let started = 0; const why: string[] = [];

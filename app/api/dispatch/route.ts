@@ -6,7 +6,7 @@ import { failLostRuns } from "@/core/long-run";
 import { endLostAsks } from "@/core/handoffs";
 import { expireQuestions } from "@/core/questions";
 import { expireLessons } from "@/core/memory";
-import { expirePlans, queueMorningCheckins } from "@/core/projects";
+import { dropStalePlanning, expirePlans, queueMorningCheckins } from "@/core/projects";
 import { pruneChainDrafts } from "@/core/chain-drafts";
 import { orgTz } from "@/core/tz";
 import { loadCrew } from "@/agents/registry";
@@ -102,6 +102,8 @@ async function schedule(origin: string, now: number) {
   // projects (docs/projects.md, slice 2): Ask me plans nobody answered in a day close, and each project at Ask me or Go
   // gets its owner agent's morning check-in from 8 AM (only while the org and real runs are on); never stops the scheduler
   const plansExpired = await expirePlans(now).catch((e) => { console.error("[dispatch] project plans", e instanceof Error ? e.message : e); return 0; });
+  // a project left in Planning (New project's head drafting, decided 2026-12-11) 7 days is dropped; never stops the scheduler
+  const planningDropped = await dropStalePlanning(now).catch((e) => { console.error("[dispatch] planning projects", e instanceof Error ? e.message : e); return 0; });
   const checkins = on ? await queueMorningCheckins(now, origin).catch((e) => { console.error("[dispatch] project check-ins", e instanceof Error ? e.message : e); return 0; }) : 0;
   // chain drafts from Claude nobody used in 14 days are deleted (card 435); never stops the scheduler
   const draftsGone = await pruneChainDrafts(now).catch((e) => { console.error("[dispatch] chain drafts", e instanceof Error ? e.message : e); return 0; });
@@ -128,5 +130,5 @@ async function schedule(origin: string, now: number) {
   const alerted = await sendOpsAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
   // channels (docs/channels.md): each linked approver's new cards, one message a round, outside their quiet hours
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
-  return { on, started, caughtUp, reports, goalReading, shopify, billing, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, asksEnded, questionsExpired, lessonsExpired, plansExpired, checkins, draftsGone, stale, missed, trusted, brain, rechecks, alerted, channelled, problems: flow.problems };
+  return { on, started, caughtUp, reports, goalReading, shopify, billing, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, asksEnded, questionsExpired, lessonsExpired, plansExpired, planningDropped, checkins, draftsGone, stale, missed, trusted, brain, rechecks, alerted, channelled, problems: flow.problems };
 }
