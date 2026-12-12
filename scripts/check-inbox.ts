@@ -6,8 +6,8 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import {
-  INBOX_HREF, INBOX_HISTORY_HREF, MAX_FOLD, NEVER_FOLD, PLAN_WAIT_MS, approvalExpiry, arrange, canFold, cleanParam, counts, filterRows, headline, inWords, inboxHref,
-  inboxShow, likeIds, pickRow, planExpiry, plural, quickOf, redOf, redOfFloor, strip, whenLine, type InboxCard,
+  INBOX_HREF, INBOX_HISTORY_HREF, MAX_FOLD, NEVER_FOLD, approvalExpiry, arrange, canFold, cleanParam, counts, filterRows, headline, inWords, inboxHref,
+  inboxShow, likeIds, pickRow, plural, quickOf, redOf, redOfFloor, strip, whenLine, type InboxCard,
   DONE_DAYS, FYI_LINK, canMarkDone, doneKey, headWhen, isDoneKey,
 } from "../dashboard/inbox-rules";
 import { CAMPAIGN_DRAFT, DRAFT_EMAIL, SEND_EMAIL, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, TOOLS } from "../core/gateway/policy";
@@ -77,9 +77,9 @@ assert.equal(plural("Shopify tags"), "Shopify tags"); assert.equal(plural("Quick
 // ---- counts and the red number: everything to Approve or Answer; a group counts each card
 const c = counts(rows);
 assert.deepEqual([c.approve, c.answer, c.fyi, c.all, c.red], [8, 0, 1, 9, 8]);
-assert.equal(redOf({ approvals: 3, chainOks: 1, proposals: 2, plans: 1 }), 7);
-assert.equal(redOf({ approvals: 0, chainOks: 0, proposals: 0, plans: 0, questions: 2 }), 2, "slice 2's questions count too");
-assert.equal(redOfFloor({ approvalTools: ["a", "b"], chainOks: 1, proposalKinds: ["hire"], plansWaiting: 1 }), 5);
+assert.equal(redOf({ approvals: 3, chainOks: 1, proposals: 2 }), 6);
+assert.equal(redOf({ approvals: 0, chainOks: 0, proposals: 0, questions: 2 }), 2, "slice 2's questions count too");
+assert.equal(redOfFloor({ approvalTools: ["a", "b"], chainOks: 1, proposalKinds: ["hire"] }), 4);
 
 // ---- chips and the department picker
 assert.equal(inboxShow("fyi"), "fyi"); assert.equal(inboxShow("approvals"), "all"); assert.equal(inboxShow(undefined), "all");
@@ -89,10 +89,9 @@ assert.equal(filterRows(rows, "all", "mkt").length, rows.length - 1, "the FYI ha
 assert.deepEqual(filterRows(rows, "all", "none").map((r) => r.id), [f1.id], "none picks cards in no department");
 assert.equal(filterRows(rows, "answer", null).length, 0);
 
-// ---- expiry: approvals after approval_expiry_hours (start 72), plans after a day, words worked out in code
+// ---- expiry: approvals after approval_expiry_hours (start 72), words worked out in code
 assert.equal(approvalExpiry(ago(0), 72), now + 72 * 36e5);
 assert.equal(approvalExpiry(ago(0), 0), now + 36e5, "an expiry of zero hours still shows an hour");
-assert.equal(planExpiry(ago(0)), now + PLAN_WAIT_MS);
 assert.equal(inWords(now + 30e3, now), "any minute");
 assert.equal(inWords(now + 20 * 6e4, now), "in 20 min");
 assert.equal(inWords(now + 5 * 36e5, now), "in 5 h");
@@ -101,7 +100,6 @@ assert.equal(inWords(now + 50 * 36e5, now), "in 2 days");
 assert.equal(whenLine(c3, now), "Expires in 2 days");
 assert.equal(whenLine(g!.card, now, true), "Oldest expires in 22 h");
 assert.equal(whenLine(f1, now), "It failed.");
-assert.equal(whenLine({ ...c3, source: "plan" }, now), "Stops by itself in 2 days");
 assert.equal(headline(rows, now), "8 wait for you · the soonest expires in 22 h");
 assert.equal(headline([], now), "Nothing waits for you");
 assert.equal(headline(arrange([f1]), now), "Nothing waits for you · 1 to look at");
@@ -116,7 +114,6 @@ for (const t of [SHOPIFY_REFUND, SEND_EMAIL, DRAFT_EMAIL, SHOPIFY_STOCK, SHOPIFY
   const one = ap("bram", t);
   assert.equal(quickOf({ id: one.id, card: one, members: null }), "open", `${t} needs its own look, so Today only opens it`);
 }
-assert.equal(quickOf({ id: "pl_1", card: { ...lone, source: "plan" }, members: null }), "go");
 assert.equal(quickOf({ id: f1.id, card: f1, members: null }), "open");
 
 // ---- the address
@@ -150,7 +147,7 @@ assert.ok(/asRole\("approver"\)/.test(like) && /likeIds\(ids, rows\)/.test(like)
 assert.ok(!/export async function approveAll\b/.test(actions), "Approve all of every draft is gone: only alike cards go in one tap");
 assert.ok(!/callWriteTool|applySend/.test(like), "Approve all writes nothing itself: the gateway applies each card");
 const view = read("dashboard/components/inbox.tsx"), loader = read("dashboard/inbox.ts"), stripSrc = read("dashboard/components/inboxStrip.tsx");
-for (const bit of ["approve.bind(null, i.id)", "reject.bind(null, i.id)", "approveLike.bind", "<AskCard", "<ChainOkCard", "/proposals/${p.id}", "acceptPromotion.bind", "cancelAction.bind", "retryAction.bind", 'id="history"'])
+for (const bit of ["approve.bind(null, i.id)", "reject.bind(null, i.id)", "approveLike.bind", "<ChainOkCard", "/proposals/${p.id}", "acceptPromotion.bind", "cancelAction.bind", "retryAction.bind", 'id="history"'])
   assert.ok(view.includes(bit), `the Inbox decides through the source's own action: ${bit}`);
 assert.ok(!/\bdb\(\)|callWriteTool|core\/gateway"/.test(view + stripSrc), "the Inbox only draws; reads are in dashboard/inbox.ts");
 assert.ok(/Promise\.all\(\[/.test(loader) && !/for \(const [^)]+\) \{[^}]*await /.test(loader) && !/rulesFor/.test(loader), "the Inbox reads every source in one parallel round, no read per card (Reject's rules are read for the open card only)");
@@ -192,7 +189,7 @@ assert.ok(canMarkDone(fy));
 assert.ok(!canMarkDone({ ...fy, source: "scheduled" }) && !canMarkDone({ ...fy, source: "waiting" }), "going out on Allow keeps its Cancel, a failed change its Retry");
 assert.notEqual(doneKey({ ...fy, sig: "2026-12-01~A~10" }), doneKey({ ...fy, sig: "2026-12-02~B~10" }), "same count, other charges: a new card");
 assert.ok(!canMarkDone(qa) && !canMarkDone({ ...fy, kind: "approve" }), "Approve and Answer cards leave by being decided");
-assert.ok(!canMarkDone({ ...fy, source: "approval" }) && !canMarkDone({ ...fy, source: "offer" }) && !canMarkDone({ ...fy, source: "plan" }), "a draft with its lead, a suggested Allow and a team's plan aren't hidden by Done");
+assert.ok(!canMarkDone({ ...fy, source: "approval" }) && !canMarkDone({ ...fy, source: "offer" }), "a draft with its lead and a suggested Allow aren't hidden by Done");
 assert.ok(!canMarkDone({ ...fy, about: "job", job: { planId: "p", n: 1, words: "" } }), "a job for you is ticked on its plan instead");
 for (const bad of ["", "x", "a|B", "a b|1", `${"a".repeat(151)}|1`, "a|123456789", null, 3]) assert.ok(!isDoneKey(bad), `refused key ${String(bad)}`);
 assert.equal(doneKey({ ...fy, id: "z".repeat(300) }).split("|")[0].length, 150, "long ids are cut to fit the key");

@@ -70,8 +70,8 @@ export function ConnectionPage({ d, f, tab, signIns, sites = null, siteCount = 0
     <div className="cx">
       {/* from setup's Your tools (decided 2026-12-06): back to setup, a fixed path */}
       {fromSetup ? <Link href="/start" className="cx-back"><Svg d="M15 18l-6-6 6-6" w={2.4} />Back to setup</Link>
-        // from a stuck task's Connect (docs/needs.md): back to that project, a checked path (core/need-rules.ts safeBack)
-        : back ? <Link href={back} className="cx-back"><Svg d="M15 18l-6-6 6-6" w={2.4} />Back to the project</Link>
+        // from a job's preflight fix (docs/job-maps.md): back to that job, a checked path (core/need-rules.ts safeBack)
+        : back ? <Link href={back} className="cx-back"><Svg d="M15 18l-6-6 6-6" w={2.4} />Back to the job</Link>
         : <Link href="/connections" className="cx-back"><Svg d="M15 18l-6-6 6-6" w={2.4} />Connections</Link>}
       <section className="cx-head">
         <div className="cx-top">

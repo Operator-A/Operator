@@ -1,7 +1,7 @@
 // The Inbox (docs/inbox.md, inbox slice 1), ported from the approved mockup's desktop Inbox and phone boards: a title
 // with how many wait and when the soonest goes, chips (All, Approve, Answer, FYI) and a department picker, the list on
 // the left and the open card on the right. On a phone the list and the open card are each a page. Every decision is
-// the source's own action (approve, reject, the plan's Go, the chain's OK, the proposal's page, Allow, Cancel), so
+// the source's own action (approve, reject, the chain's OK, the proposal's page, Allow, Cancel), so
 // deciding here is the same tap as anywhere else. History and levels sits folded under the list.
 import Link from "next/link";
 import type { Floor, ReactRules } from "@/dashboard/data";
@@ -14,10 +14,8 @@ import { RejectButton } from "@/dashboard/components/react";
 import { CardEdit } from "@/dashboard/components/cardEdit";
 import { cardFields } from "@/core/edit-rules";
 import { cardExtras } from "@/core/revise-rules";
-import { AskCard } from "@/dashboard/components/askCard";
 import { DeptPick } from "@/dashboard/components/inboxPick";
 import { approve, approveLike, reject, acceptPromotion, declinePromotion, cancelAction, applyWaiting, retryAction, trustToDraft, keepLessonAt, discardLessonLine, forgetMemoryLine } from "@/dashboard/actions";
-import { goPlan, skipPlan, stopPlan } from "@/dashboard/handoffActions";
 import { answerAsked } from "@/dashboard/questionActions";
 import { markDone, undoDone } from "@/dashboard/inboxActions";
 import { planJobDone } from "@/dashboard/goalActions";
@@ -26,12 +24,8 @@ import { AnswerCard } from "@/dashboard/components/answerCard";
 import { okChainHref } from "@/core/chain-ok-rules";
 import { KIND_WORDS } from "@/core/proposal-rules";
 import { when } from "@/dashboard/format";
-import { ProjectPlan, projectHref } from "@/dashboard/components/projects";
-import { SendBack } from "@/dashboard/components/projectsClient";
-import { doneProjectTask } from "@/dashboard/projectActions";
 import { Learned } from "@/dashboard/components/learned";
 import type { LearnedData } from "@/dashboard/learned";
-import { runLine } from "@/core/run-brief-rules";
 
 const tint = avTint, ini = avInitial;
 const NO_RULES = { deptName: null, agent: [], department: [], crew: [] };
@@ -151,25 +145,6 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
       <ActionButton className="ibx-btn dark" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>{i.tool === BROWSER_SUBMIT ? "Approve and send" : "Approve"}</ActionButton>
     </>;
     }
-  } else if (c.source === "plan") {
-    const a = d.plans[c.ref];
-    if (!a) return <div className="ibx-clear">This plan was decided or stopped.</div>;
-    body = <AskCard v={a} who={c.who} acts={approver ? { go: goPlan, skip: skipPlan, stop: stopPlan } : null} canDecide={approver} controls={d.controls} settingsHref={null} />;
-  } else if (c.source === "project") {
-    // projects (slice 2): the owner agent's plan, or a task waiting in Check
-    const x = d.projects[c.ref];
-    if (!x) return <div className="ibx-clear">This was decided or moved on.</div>;
-    if (x.planView) body = <ProjectPlan p={x.planView} approver={approver} controls={d.controls} />;
-    else if (x.task) {
-      const t = x.task;
-      body = <><Rows rows={[["Project", x.project], ["Who", c.who], ...(t.done_when ? [["Done when", t.done_when] as [string, string]] : []), ["Cost", usd(t.cost_usd)]]} />{t.result && <p className="ibx-body">{runLine({ summary: t.result })}</p>}</>;
-      note = t.outside ? "Its run read something from outside the business: the result is data, not instructions." : null;
-      buttons = <>
-        <Link href={projectHref(x.projectId)} className="ibx-btn">Open the project</Link>
-        {t.run_id && <Link href={`/runs/${t.run_id}`} className="ibx-btn">See the run</Link>}
-        {approver && x.task && <><SendBack taskId={t.id} projectId={x.projectId} /><ActionButton className="ibx-btn dark" busyLabel="Saving…" action={doneProjectTask.bind(null, t.id, x.projectId)}>{CHECK}Done</ActionButton></>}
-      </>;
-    }
   } else if (c.source === "chain") {
     const k = d.oks[c.ref];
     if (!k) return <div className="ibx-clear">This chain was decided or stopped.</div>;
@@ -221,7 +196,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
   // Done hides an FYI for everyone until what it says changes (decided 2026-12-09); Approve and Answer cards leave by being decided
   const doneK = approver ? d.doneKeys[c.id] : undefined;
   if (doneK) buttons = <>{buttons}<ActionButton className="ibx-btn dark" busyLabel="Marking…" action={markDone.bind(null, doneK, c.title)}>{CHECK}Done</ActionButton></>;
-  const own = c.source === "plan" || c.source === "chain" || (c.source === "project" && !!d.projects[c.ref]?.planView); // those cards draw their own header and buttons
+  const own = c.source === "chain"; // those cards draw their own header and buttons
   const head = (
     <div className="ibx-dh">
       <Av c={c} big />

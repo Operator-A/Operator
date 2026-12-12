@@ -141,14 +141,12 @@ assert.equal(ratedOf(undefined), null);
 assert.deepEqual(RATED_CHIP, { good: "✓ Good", not: "✕ Not this" });
 
 // ---- wiring, as docs/learning.md says
-const memory = read("core/memory.ts"), runs = read("core/runs.ts"), projects = read("core/projects.ts"), learning = read("core/learning.ts");
+const memory = read("core/memory.ts"), runs = read("core/runs.ts"), learning = read("core/learning.ts");
 assert.match(memory, /opts\.evidence \? evidenceFor\(agentId, opts\.evidenceAt \?\? now\)\.catch/, "loadMemory reads evidence only when asked, and a failed read never stops the run");
 assert.match(memory, /evidenceP,\n {2}\]\);/, "the evidence read runs beside the memory read, in one round");
 assert.match(memory, /\[memoryBlock\(rows, pages, shared\), told\]/, "the evidence comes after the notebook");
 assert.match(runs, /loadMemory\(agentId, Date\.now\(\), \{ evidence: isWorkTrigger\(trigger\), \.\.\./, "withRun asks for evidence on work runs only");
-assert.ok(EVIDENCE_TRIGGERS.has("project") && /withRun\(task\.agent_id, PROJECT_TRIGGER, async \(runId, memory\)/.test(projects), "a project task is work: withRun hands it the memory with evidence");
-for (const f of ["core/agent-try.ts", "core/head-chat.ts", "core/avery-chat.ts", "core/handoffs.ts"]) assert.ok(!/evidence:/.test(read(f)), `${f}: a try, chat or hand-off gets none`);
-assert.ok(!/evidence: true/.test(projects) && /loadMemory\(owner\)\.then/.test(projects), "only a project task gets it (from withRun), never the owner's check-in, which loads its own memory without it");
+for (const f of ["core/agent-try.ts", "core/head-chat.ts", "core/avery-chat.ts"]) assert.ok(!/evidence:/.test(read(f)), `${f}: a try, chat or hand-off gets none`);
 assert.match(learning, /^import "server-only";/);
 assert.ok(!/\.(insert|update|upsert|delete)\(/.test(learning), "the evidence read only reads");
 for (const t of ["approvals", "reactions", "agent_runs", "agents"]) assert.equal((learning.match(new RegExp(`db\\(\\)\\.from\\("${t}"\\)`, "g")) ?? []).length, 1, `one query on ${t}`);
@@ -493,7 +491,6 @@ assert.equal(LEARNED_HREF, "/inbox?show=learned");
   // a routine: the fire carries the evidence; finish_run's lesson is checked against it, read again as of the run's start
   const ca = read("core/claude-agents.ts"), rr = read("core/routine-rules.ts"), built = read("core/built.ts");
   assert.match(built, /fireLinked\(agentId, opts\.runId, opts\.handoff, undefined, opts\.chain, opts\.memory\?\.evidence \?\? \[\]\)/);
-  assert.ok(!/fireLinked\([^)]*evidence/.test(read("core/handoffs.ts")), "a hand-off isn't a work run: no evidence");
   assert.match(ca, /evidence: evidence\.length \? evidenceBlock\(evidence\) : null/, "the fire note carries the block, fenced as data");
   assert.match(ca, /\.\.\.\(evidence\.length \? \{ evidence: \[\.\.\.evidence\] \} : \{\}\)/, "the run keeps the exact lines its fire carried");
   assert.match(ca, /const given = readEvidence\(s!\.evidence\);[\s\S]{0,120}if \(status !== "ok"\)[\s\S]{0,200}else if \(!given\.length\)/, "only an ok run whose fire carried evidence, checked against those lines");

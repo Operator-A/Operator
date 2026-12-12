@@ -5,7 +5,6 @@
 // count to see them. Read only: it calls no action. The numbers come from dashboard/org-board-rules.ts.
 import Link from "next/link";
 import type { Floor } from "@/dashboard/data";
-import type { HandoffRow } from "@/core/handoffs";
 import type { OrgView, SeatAgent, SeatView } from "@/dashboard/org";
 import { deptHue, hireHref } from "@/dashboard/dept-rules";
 import { rel } from "@/dashboard/format";
@@ -14,9 +13,8 @@ import { boardLines, busiest, chipOf, dayBars, deptLabel, deptSub, okTone, spent
 import { ColumnChart, SplitBar } from "./charts";
 import { BoardRoot, FromChief, Join, LinePanel, RangeToggle, Wires } from "./orgBoardClient";
 
-interface Ctx { f: Floor; spend: Record<string, number>; working: Record<string, string>; runs: BarRun[]; on: Record<string, { id: string; title: string }> }
+interface Ctx { f: Floor; spend: Record<string, number>; working: Record<string, string>; runs: BarRun[] }
 /** "On: <project>" under a card's chip (docs/projects.md, slice 3). Plain text: the card itself is the agent's link. */
-const OnProject = ({ id, c }: { id: string; c: Ctx }) => (c.on[id] ? <span className="obd-chip plain">On: {c.on[id].title}</span> : null);
 
 const flat = (s: SeatView, parent: SeatView | null): { seat: SeatView; parent: SeatView | null }[] => [{ seat: s, parent }, ...s.kids.flatMap((k) => flat(k, s))];
 
@@ -41,7 +39,6 @@ function AgentCard({ a, c }: { a: SeatAgent; c: Ctx }) {
     <Link href={a.href} className={"obd-card" + (s.dot === "working" ? " live" : "")}>
       <span className="obd-who"><Avatar a={a} /><span className="obd-nm"><b>{a.name}</b><span>{a.role}</span></span><i className={`obd-dot ${s.dot}`} role="img" aria-label={DOT_WORD[s.dot]} /></span>
       <span className={`obd-chip ${s.tone}`}>{s.chip}</span>
-      <OnProject id={a.id} c={c} />
       <ColumnChart mini height={22} className="obd-bars" label={`${a.name}: runs per day, last 14 days: ${bars.map((d) => `${d.day} ${d.ok} done${d.failed ? `, ${d.failed} didn’t finish` : ""}`).join("; ")}`} padding={0.18}
         view={{ cols: bars.map((d) => (d.ok + d.failed ? { key: d.day, day: d.day, parts: [{ v: d.ok, cls: "ok" }, { v: d.failed, cls: "bad" }], value: `${d.ok + d.failed}`, note: null } : { key: d.day, day: d.day, kind: "blank" as const, parts: [], value: "0", note: null })),
           hi: Math.max(0, ...bars.map((d) => d.ok + d.failed)), refs: [], refOff: null, avg: [], xTicks: [], money: false }} />
@@ -55,26 +52,24 @@ function OpenSeat({ s, href }: { s: SeatView; href: string | null }) {
   return href ? <Link href={href} className="obd-open">{body}</Link> : <div className="obd-open">{body}</div>;
 }
 
-export function OrgBoard({ f, v, rows, asksBy, spend, on = {} }: { f: Floor; v: OrgView; rows: HandoffRow[]; asksBy: Record<string, number>; spend: Record<string, number>; on?: Record<string, { id: string; title: string }> }) {
+export function OrgBoard({ f, v, spend }: { f: Floor; v: OrgView; spend: Record<string, number> }) {
   const names: Record<string, string> = {};
   for (const a of f.crew) names[a.id] = a.name;
-  const lines = boardLines(rows, names, f.tz, f.now);
-  const working: Record<string, string> = {};
-  for (const r of rows) if (r.state === "working" && !working[r.to_agent]) working[r.to_agent] = r.task;
-  const c: Ctx = { f, spend, working, runs: f.runs, on };
+  const lines = boardLines([], names, f.tz, f.now); // hand-offs were removed (jobs slice 2); the lines show reports-to only
+  const c: Ctx = { f, spend, working: {}, runs: f.runs };
   const chief = v.company?.agent ?? null;
   const chiefName = chief?.name ?? "Avery";
   const heads = v.departments.map((d) => ({ id: d.head.agent?.id ?? null, name: d.head.agent?.name ?? null }));
 
   return (
     <BoardRoot lines={lines} first={busiest(lines)} tz={f.tz} now={f.now}>
-      <div className="obd-top"><span className="obd-cap">Who handed work to whom</span><RangeToggle /></div>
+      <div className="obd-top"><span className="obd-cap">Who reports to whom</span><RangeToggle /></div>
       <div className="ob">
         <section className="obd-chart" aria-label="Org chart by department">
           <div className="obd-inner" style={{ "--cols": v.departments.length || 1 } as React.CSSProperties}>
             <div className="obd-lead">
               <span className="obd-lab">LEADERSHIP · {chief ? 1 : 0} AGENT{chief ? "" : "S"}</span>
-              {chief ? <ChiefCard a={chief} c={c} asks={asksBy[chief.id] ?? 0} /> : <div className="obd-open"><b>No chief of staff yet</b><span>Seat an agent in the company seat on Edit, so it can hand work to the heads.</span></div>}
+              {chief ? <ChiefCard a={chief} c={c} /> : <div className="obd-open"><b>No chief of staff yet</b><span>Seat an agent in the company seat on Edit, so it can hand work to the heads.</span></div>}
             </div>
             <Wires chief={chief?.id ?? null} heads={heads} />
             <div className="obd-depts">
@@ -113,14 +108,14 @@ export function OrgBoard({ f, v, rows, asksBy, spend, on = {} }: { f: Floor; v: 
   );
 }
 
-function ChiefCard({ a, c, asks }: { a: SeatAgent; c: Ctx; asks: number }) {
+function ChiefCard({ a, c }: { a: SeatAgent; c: Ctx }) {
   const s = stateOf(a, c);
   const ok = successPct(c.runs, a.id, c.f.now);
   const week = spentSince(c.runs, a.id, c.f.now);
   return (
     <Link href={a.href} className="obd-card obd-chief">
       <span className="obd-who"><Avatar a={a} size={34} /><span className="obd-nm"><b>{a.name}</b><span>Chief of staff</span></span><span className={`obd-st ${s.dot}`}>{DOT_WORD[s.dot]}<i className={`obd-dot ${s.dot}`} aria-hidden="true" /></span></span>
-      <span className="obd-chips"><span className={`obd-chip ${s.tone}`}>{s.chip}</span><span className="obd-chip plain">{asks} ask{asks === 1 ? "" : "s"} this week</span><OnProject id={a.id} c={c} /></span>
+      <span className="obd-chips"><span className={`obd-chip ${s.tone}`}>{s.chip}</span></span>
       <span className="obd-foot"><span className="obd-k">SUCCESS</span>
         <SplitBar height={5} className="obd-ok" label={ok == null ? "No work runs in 14 days" : `${ok}% of work runs finished`} parts={ok == null ? [{ value: 1, cls: "none" }] : [{ value: ok, cls: "g" }, { value: 100 - ok, cls: "rest" }]} />
         <b className={`tone-${okTone(ok)}`}>{ok == null ? "–" : `${ok}%`}</b><span>${week.toFixed(2)} this week</span></span>

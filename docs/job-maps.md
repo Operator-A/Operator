@@ -59,8 +59,15 @@ are answered on the page. Model costs count against the job's budget. Practice r
 - Tables carry `org_id`, sit in `TENANT_TABLES` with an `org_rows` policy; every action checks the role first (save and
   archive: owner; start, answer, Run again, stop: approver) and is logged on Audit.
 
+## Projects and hand-offs removed (slice 2, part 1)
+
+Projects (their tasks, check-ins, plans, numbers and hires), hand-offs and asks, the Needs a tool strip and `need_tool`, the
+project MCP tools (`list_projects`, `get_project`, `draft_project`) and project templates in packs are gone; a job is the
+one way to run work in order. Their tables are dropped by `20270226090000_drop_projects_handoffs.sql`, which also narrows
+`jobs.kind` and deletes the Hand out work rows on Can do. Old runs keep their history (trigger and any needs they named).
+
 ## Not yet (later slices)
 
-Your steps in the Inbox and on Telegram, Home becoming Jobs, projects and chains moved in and deleted, and existing agents
+Your steps in the Inbox and on Telegram, Home becoming Jobs, chains moved in and deleted, and existing agents
 hidden with their history kept (slice 2); Ask me / Allow per step and agents born from steps (slice 3); mapping a job from a
 conversation and the job library (slice 4); files, uploads, media and compare steps (slice 5).

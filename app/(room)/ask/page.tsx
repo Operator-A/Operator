@@ -6,7 +6,7 @@ import { INBOX_HREF, redOfFloor } from "@/dashboard/inbox-rules";
 import { COMPANY_HUE, companyHref, companyTab } from "@/dashboard/company-rules";
 import { readSay } from "@/dashboard/ask-page-rules";
 import { AskPage } from "@/dashboard/components/askPage";
-import { CompanyChat, HandPanel, Sees, seenRuns } from "@/dashboard/components/askChats";
+import { CompanyChat, Sees, seenRuns } from "@/dashboard/components/askChats";
 import { SkelPane } from "@/dashboard/components/skeletons";
 
 // The chief of staff's Ask page (docs/department-pages.md, "Pages instead of drawers" slice 3), in place of the sheet
@@ -29,6 +29,6 @@ export default async function CompanyAsk({ searchParams }: { searchParams: Promi
     <AskPage who={chief} hue={COMPANY_HUE} back={{ label: "Today", href: companyHref(from) }}
       sub="Chief of staff · answers from reports, or hands work to the heads" short="Chief of staff"
       chat={<Suspense fallback={<SkelPane />}><CompanyChat roster={f} tz={f.tz} chiefId={chiefId} chief={chief} say={readSay(sp.say)} autoSend={sp.send === "1"} focus={sp.focus === "1"} /></Suspense>}
-      sees={<><Suspense fallback={null}><HandPanel chart={org} chiefId={chiefId} chief={chief} /></Suspense><Sees who={chief} chart={org} deptId={null} latest={seenRuns(f, heads, f.tz)} waiting={waiting} approvalsHref={INBOX_HREF} latestLabel="Latest from each head" /></>} />
+      sees={<><Sees who={chief} chart={org} deptId={null} latest={seenRuns(f, heads, f.tz)} waiting={waiting} approvalsHref={INBOX_HREF} latestLabel="Latest from each head" /></>} />
   );
 }

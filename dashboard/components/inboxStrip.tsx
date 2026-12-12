@@ -6,7 +6,6 @@ import type { InboxRow } from "@/dashboard/inbox-rules";
 import { INBOX_HREF, KIND_WORD, headline, inboxHref, quickOf, strip, whenLine } from "@/dashboard/inbox-rules";
 import { ActionButton } from "@/dashboard/components/client";
 import { approve } from "@/dashboard/actions";
-import { goPlan } from "@/dashboard/handoffActions";
 
 import type { ReactNode } from "react";
 
@@ -27,7 +26,6 @@ export function InboxStrip({ rows, now, approver, ops }: { rows: InboxRow[]; now
                 <span className="ibs-btns">
                   {c.source === "learned" ? <Link href={inboxHref({ show: "learned" })} className="ibx-btn">Look</Link> : <Link href={inboxHref({ open: r.id })} className="ibx-btn">Open</Link>}
                   {q === "approve" && <ActionButton className="ibx-btn dark" busyLabel="Approving…" action={approve.bind(null, c.ref)}>Approve</ActionButton>}
-                  {q === "go" && <ActionButton className="ibx-btn dark" action={goPlan.bind(null, c.ref)}>Go</ActionButton>}
                 </span>
               </div>
             );
