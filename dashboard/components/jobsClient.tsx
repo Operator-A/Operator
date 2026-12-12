@@ -2,14 +2,15 @@
 // Jobs (docs/job-maps.md, slice 1): the parts that need the browser. Start a run (practice or real) with preflight's
 // fixes, stop it, answer your own step, run a blocked step again, and the map editor. Each tap is one server action; the
 // page is redrawn by revalidatePath, never by a refresh from here.
-import { useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
-import { answerJobStep, archiveJobMap, retryJobStep, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
-import type { EditorMenu } from "@/dashboard/jobmaps";
-import { ASKS, ASK_WORDS, CALC_OPS, CALC_WORDS, JOBMAP_CAPS, type Ask, type CalcOp, type JobStep, type Problem } from "@/core/jobmap-rules";
+import { answerJobStep, archiveJobMap, pulseOf, retryJobStep, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
+import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
+import { Mark } from "@/dashboard/components/mark";
+import { ACTION_DONE, ASKS, ASK_WORDS, CALC_OPS, CALC_WORDS, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, outWords, type Ask, type CalcOp, type JobStep, type Problem, type Shape } from "@/core/jobmap-rules";
 
 type Res = { ok: boolean; text: string; href?: string; problems?: Problem[] };
 const run = async (f: () => Promise<Res>): Promise<Res> => { try { return await f(); } catch (e) { return { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; } };
@@ -99,13 +100,13 @@ export function AnswerStep({ jobId, stepId, ask, options, unit }: { jobId: strin
 
 type Draft = {
   key?: string; title: string; kind: JobStep["kind"]; goesIn: string; comesOut: string; doneWhen: string; waitsOn: string[];
-  model: string; instructions: string; tools: string[]; action: string; doer?: string;
+  model: string; instructions: string; tools: string[]; action: string; shape: Shape; doer?: string;
   op: CalcOp; a: string; b: string; unit: string; ask: Ask; options: string;
 };
-const blank = (model: string): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "" });
+const blank = (model: string): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "" });
 function toDraft(s: JobStep, model: string): Draft {
   const d = { ...blank(model), key: s.key, title: s.title, kind: s.kind, goesIn: s.goesIn, comesOut: s.comesOut, doneWhen: s.doneWhen, waitsOn: [...s.waitsOn] };
-  if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, ...(s.kind === "action" ? { action: s.action } : {}) });
+  if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, ...(s.kind === "action" ? { action: s.action } : { shape: s.shape }) });
   if (s.kind === "code") Object.assign(d, { op: s.op, unit: s.unit, a: "step" in s.a ? `@${s.a.step}` : String(s.a.value), b: "step" in s.b ? `@${s.b.step}` : String(s.b.value) });
   if (s.kind === "you") Object.assign(d, { ask: s.ask, options: s.options.join("\n"), unit: s.unit });
   return d;
@@ -113,12 +114,43 @@ function toDraft(s: JobStep, model: string): Draft {
 const side = (v: string) => (v.startsWith("@") ? { step: v.slice(1) } : { value: Number(v) });
 function fromDraft(d: Draft): Record<string, unknown> {
   const base = { key: d.key, title: d.title, kind: d.kind, goesIn: d.goesIn, comesOut: d.comesOut, doneWhen: d.doneWhen, waitsOn: d.waitsOn };
-  if (d.kind === "model") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, doer: d.doer };
+  if (d.kind === "model") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, shape: d.shape, doer: d.doer };
   if (d.kind === "action") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, action: d.action, doer: d.doer };
   if (d.kind === "code") return { ...base, op: d.op, a: side(d.a), b: side(d.b), unit: d.unit };
   return { ...base, ask: d.ask, options: d.options.split("\n"), unit: d.unit };
 }
-const KIND_WORDS: Readonly<Record<JobStep["kind"], string>> = { model: "A model", action: "A tool action (a card)", code: "Code (a calculation)", you: "You" };
+const KIND_WORDS: Readonly<Record<JobStep["kind"], string>> = { model: "A model writes", action: "A tool acts (a card)", code: "Code works it out", you: "You" };
+
+/** A connected tool's box: its mark, its name and what it can read (ticks) or write (pick one), each with its one line. */
+function ToolBox({ g, list, picked, one, onPick, open }: { g: ToolGroupView; list: "reads" | "writes"; picked: readonly string[]; one?: boolean; onPick: (id: string, on: boolean) => void; open: boolean }) {
+  const items = g[list];
+  const n = items.filter((t) => picked.includes(t.id)).length;
+  return (
+    <details className="jb-grp" open={open}>
+      <summary>{g.mark ? <Mark m={g.mark} size="m" /> : <span className="jb-grp-ic">{g.name.slice(0, 1)}</span>}<b>{g.name}</b><span className="jb-grp-n">{n ? `${n} picked` : one ? `${items.length} it can do` : `${items.length} it can read`}</span></summary>
+      {items.map((t) => (
+        <label key={t.id} className={`jb-opt${picked.includes(t.id) ? " on" : ""}`}>
+          <input type={one ? "radio" : "checkbox"} checked={picked.includes(t.id)} onChange={(e) => onPick(t.id, e.target.checked)} />
+          <span><b>{t.label}{one ? <span className="jb-chip you">write</span> : null}</b><span>{t.detail}</span></span>
+        </label>
+      ))}
+    </details>
+  );
+}
+
+/** The tools a step can use, grouped by connection: connected ones as boxes, the rest in one line with Connect. */
+function ToolPicker({ groups, list, picked, one, onPick }: { groups: readonly ToolGroupView[]; list: "reads" | "writes"; picked: readonly string[]; one?: boolean; onPick: (id: string, on: boolean) => void }) {
+  const has = groups.filter((g) => g[list].length);
+  const shown = has.filter((g) => g.connected || g[list].some((t) => picked.includes(t.id)));
+  const off = has.filter((g) => !shown.includes(g));
+  return (
+    <div className="jb-grps">
+      {shown.map((g, k) => <ToolBox key={g.id} g={g} list={list} picked={picked} one={one} onPick={onPick} open={g[list].some((t) => picked.includes(t.id)) || (k === 0 && !picked.length)} />)}
+      {!shown.length && <span className="jb-sub">No tool you’ve connected can {list === "reads" ? "read" : "do"} this yet.</span>}
+      {off.length > 0 && <span className="jb-more">Not connected: {off.map((g) => g.name).join(", ")}. <Link href="/connections">Connect a tool</Link></span>}
+    </div>
+  );
+}
 
 export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu }: { id: string | null; title: string; why: string; budget: number; steps: JobStep[]; menu: EditorMenu }) {
   const router = useRouter();
@@ -142,11 +174,12 @@ export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu 
     if (r.ok && r.href) router.push(r.href);
   });
   const archive = () => start(async () => { if (!id) return; const r = await run(() => archiveJobMap(id)); setToast(r); if (r.ok && r.href) router.push(r.href); });
+  const labels = Object.fromEntries([...menu.reads, ...menu.actions].map((t) => [t.id, t.label]));
   const numberSteps = (i: number) => steps.slice(0, i).map((d, k) => ({ d, k })).filter(({ d }) => d.kind === "code" || (d.kind === "you" && d.ask === "number"));
   return (
     <div className="dp jb">
       <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/jobs">Jobs</Link> / {id ? "Edit map" : "New job"}</nav>
-      <div className="jb-head"><div className="jb-title"><h1>{id ? `Edit ${t0}` : "Map a job"}</h1><p>Each step: what goes in, who does it, what comes out, and when it’s done. Steps wait only on steps above them.</p></div></div>
+      <div className="jb-head"><div className="jb-title"><h1>{id ? `Edit ${t0}` : "Map a job"}</h1><p>Each step: what goes in, who does it with which tool, what comes out, and when it’s done. A step only uses steps above it.</p></div></div>
       <section className="jb-glass jb-box jb-form">
         <label>Name<input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Launch product pages" /></label>
         <label>Why (optional)<input value={why} maxLength={400} onChange={(e) => setWhy(e.target.value)} placeholder="Every product needs copy before launch" /></label>
@@ -167,16 +200,16 @@ export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu 
                   <button type="button" className="jb-btn ghost" onClick={() => move(i, 1)} disabled={i === steps.length - 1} aria-label="Move down">↓</button>
                   <button type="button" className="jb-btn ghost" onClick={() => setSteps((xs) => xs.filter((_, k) => k !== i))} disabled={steps.length === 1}>Remove</button>
                 </div>
-                <div className="jb-io">
-                  <label>Goes in<input value={d.goesIn} maxLength={300} onChange={(e) => put(i, { goesIn: e.target.value })} /></label>
-                  <label>Comes out<input value={d.comesOut} maxLength={300} onChange={(e) => put(i, { comesOut: e.target.value })} /></label>
-                </div>
-                <label>Done when<input value={d.doneWhen} maxLength={300} onChange={(e) => put(i, { doneWhen: e.target.value })} placeholder="Every product has a draft of 60 to 90 words" /></label>
+                {above.length > 0 && <fieldset className="jb-tools"><legend>Goes in: earlier steps it uses</legend>{above.map((x) => <label key={x.key} className="jb-tick"><input type="checkbox" checked={d.waitsOn.includes(x.key)} onChange={(e) => put(i, { waitsOn: e.target.checked ? [...d.waitsOn, x.key] : d.waitsOn.filter((w) => w !== x.key) })} />{x.n}. {x.title}</label>)}</fieldset>}
                 {(d.kind === "model" || d.kind === "action") && <>
+                  <div className="jb-lab2">What it reads, by tool</div>
+                  <ToolPicker groups={menu.groups} list="reads" picked={d.tools} onPick={(id, on) => put(i, { tools: on ? [...new Set([...d.tools, id])] : d.tools.filter((x) => x !== id) })} />
                   <label>Model<select value={d.model} onChange={(e) => put(i, { model: e.target.value })}>{menu.models.map((m) => <option key={m.id} value={m.id}>{m.label}{m.ready ? "" : " (no key yet)"}</option>)}</select></label>
-                  <label>How it’s done<textarea value={d.instructions} rows={4} maxLength={4000} onChange={(e) => put(i, { instructions: e.target.value })} placeholder="Write each product’s description in the brand voice, from its fact sheet. 60 to 90 words. No claim that isn’t on the fact sheet." /></label>
-                  <fieldset className="jb-tools"><legend>Tools it may read</legend>{menu.reads.map((t) => <label key={t.id} className="jb-tick"><input type="checkbox" checked={d.tools.includes(t.id)} onChange={(e) => put(i, { tools: e.target.checked ? [...d.tools, t.id] : d.tools.filter((x) => x !== t.id) })} />{t.label}{t.connected ? "" : " (not connected)"}</label>)}</fieldset>
-                  {d.kind === "action" && <label>The action it proposes (an approval card)<select value={d.action} onChange={(e) => put(i, { action: e.target.value })}><option value="">Pick one</option>{menu.actions.map((t) => <option key={t.id} value={t.id}>{t.label}{t.connected ? "" : " (not connected)"}</option>)}</select></label>}
+                  <label>Tell the model<textarea value={d.instructions} rows={4} maxLength={4000} onChange={(e) => put(i, { instructions: e.target.value })} placeholder="Write each product’s description in the brand voice, from its facts. 60 to 90 words. No claim that isn’t in the facts." /></label>
+                </>}
+                {d.kind === "action" && <>
+                  <div className="jb-lab2">What it does (one write, an approval card)</div>
+                  <ToolPicker groups={menu.groups} list="writes" one picked={d.action ? [d.action] : []} onPick={(id) => put(i, { action: id })} />
                 </>}
                 {d.kind === "code" && (() => {
                   const opts = <>{nums.map(({ d: x, k }) => <option key={k} value={`@${keyOf(x, k)}`}>Step {k + 1}: {x.title || "untitled"}</option>)}</>;
@@ -193,7 +226,12 @@ export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu 
                   {d.ask === "pick" && <label>Choices, one a line<textarea value={d.options} rows={3} onChange={(e) => put(i, { options: e.target.value })} /></label>}
                   {d.ask === "number" && <label>Unit<input value={d.unit} maxLength={20} onChange={(e) => put(i, { unit: e.target.value })} placeholder="bags" /></label>}
                 </>}
-                {above.length > 0 && <fieldset className="jb-tools"><legend>Waits on</legend>{above.map((x) => <label key={x.key} className="jb-tick"><input type="checkbox" checked={d.waitsOn.includes(x.key)} onChange={(e) => put(i, { waitsOn: e.target.checked ? [...d.waitsOn, x.key] : d.waitsOn.filter((w) => w !== x.key) })} />{x.n}. {x.title}</label>)}</fieldset>}
+                <div className="jb-lab2">Comes out</div>
+                {d.kind === "model"
+                  ? <div className="jb-seg" role="radiogroup" aria-label="Comes out">{SHAPES.map((x) => <button key={x} type="button" role="radio" aria-checked={d.shape === x} className={d.shape === x ? "on" : ""} onClick={() => put(i, { shape: x })}>{SHAPE_WORDS[x]}</button>)}</div>
+                  : null}
+                <div className="jb-outbox">{outWords(fromDraft(d) as unknown as JobStep, labels)}</div>
+                {d.kind !== "code" && <label>Done when{d.kind === "action" ? " (optional)" : ""}<input value={d.doneWhen} maxLength={300} onChange={(e) => put(i, { doneWhen: e.target.value })} placeholder={d.kind === "action" ? ACTION_DONE : d.kind === "you" ? "You’ve ticked it" : "Every product has a draft of 60 to 90 words"} /></label>}
               </div>
             </div>
           );
@@ -209,4 +247,37 @@ export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu 
       <Toast t={toast} onDone={() => setToast(null)} />
     </div>
   );
+}
+
+// ---- Movement on a running job (step editor slice): while a run goes and the page is visible, ask every PULSE_MS what its
+// working steps are doing. The lines show under those steps; the page is drawn again only when a step's state changed.
+const PulseCtx = createContext<Record<string, string>>({});
+export function JobPulse({ runId, sig, children }: { runId: string; sig: string; children: ReactNode }) {
+  const router = useRouter();
+  const [lines, setLines] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let dead = false, busy = false;
+    const tick = async () => {
+      if (dead || busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const p = await pulseOf(runId);
+        if (dead || !p) return;
+        setLines(p.lines);
+        if (p.sig !== sig || !p.going) {
+          dead = true;
+          router.refresh(); // refresh-ok: a job step changed state, seen by the pulse poll
+        }
+      } catch { /* offline or signed out: try again on the next tick */ } finally { busy = false; }
+    };
+    void tick();
+    const h = setInterval(tick, PULSE_MS);
+    return () => { dead = true; clearInterval(h); };
+  }, [runId, sig, router]);
+  return <PulseCtx.Provider value={lines}>{children}</PulseCtx.Provider>;
+}
+/** The live line under a working step: what it is doing now, in code's words. */
+export function PulseLine({ stepKey }: { stepKey: string }) {
+  const line = useContext(PulseCtx)[stepKey];
+  return <span className="jb-pulse" aria-live="polite"><i aria-hidden="true" />{line ?? "Working"}</span>;
 }

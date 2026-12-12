@@ -41,6 +41,8 @@ const READ_ONLY = new Set([
   // the brand book step's Start: reads the book and returns where the walk opens; with the book done it hands on to setupBrandDone, which revalidates
   "dashboard/setupActions.ts:setupBrandStart",
   "dashboard/packActions.ts:askTask",
+  // a running job's movement (jobs step editor slice): reads what its working steps are doing; the page redraws only on a state change
+  "dashboard/jobmapActions.ts:pulseOf",
 ]);
 
 /** Exported server actions in one "use server" file that neither refresh nor redirect. */

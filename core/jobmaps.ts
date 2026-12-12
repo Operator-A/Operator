@@ -20,8 +20,8 @@ import { MODEL_LIST } from "@/integrations/models";
 import { audit } from "@/core/audit";
 import {
   DOER_DAILY_USD, DOER_PREFIX, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone,
-  readMap, runStateOf, startable, stepCap, stepPrompt, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type PreflightFacts,
-  type Preview, type Problem, type RunState, type RunStepRow, type StepState,
+  pulseKey, pulseLine, readMap, runStateOf, startable, stepCap, stepPrompt, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type PreflightFacts,
+  type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
 } from "@/core/jobmap-rules";
 
 /** The catalog a map is checked against: every tool's kind (an action only when any agent may be given it) and the models. */
@@ -79,6 +79,28 @@ export async function getJob(id: string, runId?: string | null): Promise<{ job: 
   const { data: s, error } = run ? await db().from("job_map_steps").select(S_COLS).eq("run_id", run.id).order("idx") : { data: [], error: null };
   if (error) return { missing: missing(error.message) };
   return { job: asJob(j.data as Record<string, unknown>), runs, run, steps: (s ?? []).map((x) => asStep(x as Record<string, unknown>)) };
+}
+/** What a running job is doing right now, for the page's movement (step editor slice): every step's state, and for each
+ *  working step a line from its run's own steps (its latest tool call, by label). Reads only; code writes every line. */
+export async function jobPulse(runId: string): Promise<{ sig: string; going: boolean; lines: Record<string, string> } | null> {
+  if (!isUuid(runId)) return null;
+  const [r, s] = await Promise.all([
+    db().from("job_map_runs").select("state, steps").eq("id", runId).maybeSingle(),
+    db().from("job_map_steps").select("key, state, agent_run_id").eq("run_id", runId).order("idx"),
+  ]);
+  if (r.error || s.error || !r.data) return null;
+  const rows = (s.data ?? []) as { key: string; state: string; agent_run_id: string | null }[];
+  const working = rows.filter((x) => (x.state === "doing" || x.state === "queued") && x.agent_run_id);
+  const ids = working.map((x) => x.agent_run_id as string);
+  const { data: rs } = ids.length ? await db().from("run_steps").select("run_id, kind, tool").in("run_id", ids).order("idx").limit(400) : { data: [] };
+  const byRun = new Map<string, PulseStep[]>();
+  for (const x of (rs ?? []) as { run_id: string; kind: string; tool: string | null }[]) byRun.set(x.run_id, [...(byRun.get(x.run_id) ?? []), { kind: x.kind, tool: x.tool }]);
+  const map = ((r.data as { steps: JobStep[] }).steps ?? []);
+  const acts = new Set(map.flatMap((x) => (x.kind === "action" ? [x.action] : [])));
+  const labels = Object.fromEntries(TOOL_LIST.map((t) => [t.id, t.label]));
+  const lines: Record<string, string> = {};
+  for (const x of rows) if (x.state === "queued") lines[x.key] = "Queued"; else if (x.state === "doing") lines[x.key] = pulseLine(x.agent_run_id ? byRun.get(x.agent_run_id) ?? [] : [], labels, acts);
+  return { sig: pulseKey(rows), going: (r.data as { state: string }).state === "running", lines };
 }
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 

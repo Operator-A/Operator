@@ -28,6 +28,9 @@ export const PRACTICE_TRIGGER = "preview";
 export const DOER_PREFIX = "s_";
 export const isDoerId = (id: string) => id.startsWith(DOER_PREFIX);
 
+/** An action step is done when every card it proposed is applied (the step holds until then). */
+export const ACTION_DONE = "Every card it proposes is applied";
+
 export const DOER_KINDS = ["model", "action", "code", "you"] as const;
 export type DoerKind = (typeof DOER_KINDS)[number];
 export const ASKS = ["done", "pick", "number", "text"] as const;
@@ -38,8 +41,12 @@ export const CALC_WORDS: Readonly<Record<CalcOp, string>> = { add: "plus", subtr
 export type Operand = { step: string } | { value: number };
 
 interface Base { key: string; title: string; goesIn: string; comesOut: string; doneWhen: string; waitsOn: string[] }
+/** What a model step hands on: words, or one item per line that the next step works through. */
+export const SHAPES = ["text", "list"] as const;
+export type Shape = (typeof SHAPES)[number];
+export const SHAPE_WORDS: Readonly<Record<Shape, string>> = { text: "Text", list: "One per item" };
 /** A model writes or finds something, with read tools only. `doer` is its hidden agent, set by code when the map is saved. */
-export interface ModelStep extends Base { kind: "model"; model: string; instructions: string; tools: string[]; doer?: string }
+export interface ModelStep extends Base { kind: "model"; model: string; instructions: string; tools: string[]; shape: Shape; doer?: string }
 /** A model proposes one gateway action (an approval card at Ask me); the step holds until it is applied. */
 export interface ActionStep extends Base { kind: "action"; model: string; instructions: string; tools: string[]; action: string; doer?: string }
 /** A calculation from a menu in code over earlier numbers; no model. */
@@ -112,7 +119,8 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
       const model = str(s.model, 80);
       if (!cat.models.has(model)) problems.push(`Step ${n}: pick a model from the list.`);
       const instructions = long(s.instructions, LIMITS.instructions);
-      if (!instructions) problems.push(`Step ${n}: say how the step is done.`);
+      if (!instructions) problems.push(`Step ${n}: tell the model what to do.`);
+      if (kind === "action" && !base.doneWhen) base.doneWhen = ACTION_DONE;
       if (!base.doneWhen) problems.push(`Step ${n}: say when it's done.`);
       const tools = [...new Set((Array.isArray(s.tools) ? s.tools : []).filter((t): t is string => typeof t === "string"))];
       for (const t of tools) {
@@ -121,7 +129,7 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
       }
       const doer = typeof s.doer === "string" && isDoerId(s.doer) && /^[a-z0-9_]{3,60}$/.test(s.doer) ? s.doer : undefined;
       const readTools = tools.filter((t) => ["read", "calculate"].includes(cat.tools[t]?.kind ?? ""));
-      if (kind === "model") { steps.push({ ...base, kind, model, instructions, tools: readTools, ...(doer ? { doer } : {}) }); return; }
+      if (kind === "model") { steps.push({ ...base, kind, model, instructions, tools: readTools, shape: SHAPES.includes(s.shape as Shape) ? (s.shape as Shape) : "text", ...(doer ? { doer } : {}) }); return; }
       const action = str(s.action, 80);
       if (cat.tools[action]?.kind !== "action") problems.push(`Step ${n}: pick the one action it proposes.`);
       steps.push({ ...base, kind, model, instructions, tools: readTools, action, ...(doer ? { doer } : {}) });
@@ -297,7 +305,7 @@ export function stepPrompt(p: { job: string; step: ModelStep | ActionStep; n: nu
     `Today is ${p.today}. You do one step of the job “${p.job}”: step ${p.n} of ${p.of}, “${s.title}”. Do only this step, with the tools you have, then call finish.`,
     `How it's done:\n${s.instructions}`,
     ...(s.goesIn ? [`What goes in: ${s.goesIn}`] : []),
-    ...(s.comesOut ? [`What comes out: ${s.comesOut}`] : []),
+    ...(s.kind === "model" && s.shape === "list" ? ["What comes out: a list the next step works through, one item per line, each line starting with \"- \" and holding everything the next step needs about that item."] : s.comesOut ? [`What comes out: ${s.comesOut}`] : []),
     `It's done when: ${s.doneWhen}`,
     s.kind === "action"
       ? `This step proposes with ${s.action}: stage it as your tools describe. It becomes an approval card; nothing is sent until a person approves it.${p.practice ? " This is a practice run, so it only shows as a preview." : ""}`
@@ -331,3 +339,36 @@ export function stepCap(budget: number, spent: number): number | null {
   const left = Math.round((budget - spent) * 10000) / 10000;
   return left >= 0.01 ? Math.min(JOBMAP_CAPS.stepUsd, left) : null;
 }
+
+// ---- Goes in and comes out, in words worked out from the map (jobs step editor, decided 2026-12-12)
+
+/** What goes into a step: the earlier steps it waits on and the reads it holds, by label. */
+export function inWords(map: JobMap, s: JobStep, labels: Readonly<Record<string, string>>): string[] {
+  const from = s.waitsOn.flatMap((k) => { const i = map.steps.findIndex((x) => x.key === k); return i >= 0 ? [`Step ${i + 1}: ${map.steps[i].title}`] : []; });
+  const reads = s.kind === "model" || s.kind === "action" ? s.tools.map((t) => labels[t] ?? t) : [];
+  return [...from, ...reads];
+}
+
+/** What comes out of a step, from what it is: never a model's guess and never a blank box. */
+export function outWords(s: JobStep, labels: Readonly<Record<string, string>>): string {
+  if (s.kind === "model") return s.shape === "list" ? "One per item: a list the next step works through" : "Text for the next step";
+  if (s.kind === "action") return `An approval card for each: ${labels[s.action] ?? s.action}`;
+  if (s.kind === "code") return `A number${s.unit ? ` (${s.unit})` : ""}, worked out in code`;
+  return s.ask === "number" ? `Your number${s.unit ? ` (${s.unit})` : ""}` : s.ask === "pick" ? "Your pick" : s.ask === "text" ? "Your words" : "Your tick";
+}
+
+// ---- Movement on a running job (jobs step editor slice): what a working step is doing now, from its run's own steps
+
+export interface PulseStep { kind: string; tool: string | null }
+/** The line under a working step: its latest tool call, by label, or that the model is writing. Code writes it. */
+export function pulseLine(steps: readonly PulseStep[], labels: Readonly<Record<string, string>>, acts: ReadonlySet<string> = new Set()): string {
+  const last = [...steps].reverse().find((x) => x.kind === "tool" && x.tool);
+  if (!last?.tool) return steps.length ? "Writing" : "Starting";
+  if (last.tool === "finish") return "Wrapping up";
+  if (acts.has(last.tool)) return `Staging a card: ${labels[last.tool] ?? last.tool.replace(/_/g, " ")}`;
+  return `Reading ${labels[last.tool] ?? last.tool.replace(/_/g, " ")}`;
+}
+/** The states of a run's steps in one string: when it changes, the page is drawn again. */
+export const pulseKey = (rows: readonly { key: string; state: string }[]) => rows.map((r) => `${r.key}:${r.state}`).join(",");
+/** How often a running job's page asks what its working steps are doing. */
+export const PULSE_MS = 3000;
