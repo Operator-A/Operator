@@ -6,12 +6,11 @@ import type { Roster } from "@/dashboard/data";
 
 /** What these views read from the floor: names, the chart, the clock and the time zone (getRoster and getTz, card 304). */
 export type ProjectFloor = Pick<Roster, "byId" | "chart" | "now"> & { tz: string; health?: Record<IntegrationId, boolean> };
-import { blockedTasks, listProjects, getProject, lastCheckin, latestReadings, loadDraft, projectReadings, savedChains, waitingPlans, type CheckinRow, type LogRow, type ProjectRow, type TaskRow } from "@/core/projects";
+import { blockedTasks, listProjects, getProject, lastCheckin, latestReadings, loadDraft, openingOf, projectReadings, readsWords, savedChains, waitingPlans, type CheckinRow, type LogRow, type ProjectRow, type TaskRow } from "@/core/projects";
 import { projectNumbers } from "@/core/goal-form";
 import { AIM_NAMES, metricPace, metricState, numberLight, optimizeAim, startDue, startTargetFor, type ProjectMetric } from "@/core/project-metric-rules";
 import { fmt, type MeasureShape, type Unit } from "@/core/goal-rules";
-import { NEED_SERVER } from "@/core/builtin-number-rules";
-import { MCP_SERVERS, isMcpId } from "@/core/mcp-rules";
+import { PLANNING, planningHref, planningSince, proposerFor, stepAct } from "@/core/project-plan-rules";
 import { markOfCustom, markOfServer, type MarkData } from "@/core/connection-marks";
 import { projectTemplates } from "@/core/packs";
 import { orgOn } from "@/core/org-switch";
@@ -71,6 +70,8 @@ export interface ProjectsView {
   lines: ProjectLine[]; active: number; atRisk: number; offTrack: number;
   /** The waiting draft from Ask your team or the MCP (slice 3), opened on New project. */
   draft: { title: string; tasks: number; from: string } | null;
+  /** Projects saved in Planning on New project and not started yet (decided 2026-12-11): the Finish setting up strip. */
+  planning: { id: string; title: string; since: string; href: string }[];
 }
 
 /** Who may own a project, with who each hands tasks to; the packs' templates; the waiting draft. For New project. */
@@ -103,7 +104,8 @@ export async function projectsView(f: ProjectFloor): Promise<ProjectsView | null
   const planOf = new Map(plans.map((c) => [c.project_id, c]));
   const lines = d.projects.map((p) => lineOf(f, p, by.get(p.id) ?? [], today, planOf.get(p.id) ?? null, readings[p.id] ?? null));
   const live = lines.filter((l) => isLiveProject(l.state));
-  return { lines, active: live.length, atRisk: live.filter((l) => l.light === "risk").length, offTrack: live.filter((l) => l.light === "off").length, draft: draft ? { title: draft.title, tasks: draft.tasks.length, from: draft.from } : null };
+  const planning = d.projects.filter((p) => p.state === "planning").map((p) => ({ id: p.id, title: p.title, since: planningSince(p.created_at), href: planningHref(p.id) }));
+  return { lines, active: live.length, atRisk: live.filter((l) => l.light === "risk").length, offTrack: live.filter((l) => l.light === "off").length, draft: draft ? { title: draft.title, tasks: draft.tasks.length, from: draft.from } : null, planning };
 }
 
 /** "Kit", "Kit and Ivy", "Kit, Ivy and Ada". */
@@ -279,18 +281,22 @@ export async function todayProjects(f: ProjectFloor): Promise<{ lines: ProjectLi
 // ---- New project (projects from a number, decided 2026-12-11)
 
 export interface PickRow { key: string; label: string; sub: string; unit: Unit; shape: MeasureShape; value: number | null; valueText: string; aim: "up" | "down"; target: number | null; due: string; month: boolean }
-export interface PickGroup { id: string; name: string; note: string; mark: MarkData | null; init: string; from: string; server: string | null; rows: PickRow[]; owner: string | null }
-export interface PlanAgent { id: string; name: string; init: string; tint: number; reads: string }
+export interface PickGroup { id: string; name: string; note: string; mark: MarkData | null; init: string; from: string; server: string | null; rows: PickRow[]; owner: string | null; ownerWhy: string }
+export interface PlanAgent { id: string; name: string; init: string; tint: number; reads: string; role: string; act: { text: string; tone: "read" | "card" }; can: string; cost: string }
+/** A project saved in Planning, opened again from Finish setting up (decided 2026-12-11). */
+export interface PlanningResume {
+  id: string; title: string; doneWhen: string; owner: string; due: string; budget: number;
+  metric: { key: string; aim: "reach" | "opt"; target: string } | null;
+  status: { state: string; tasks: { title: string; doneWhen: string | null; agentId: string; why: string | null }[]; cost: number; made: number } | null;
+}
 export interface NewProjectView {
   groups: PickGroup[]; owners: OwnerChoice[]; agents: Record<string, PlanAgent>; templates: Starter[]; draft: (Starter & { from: string }) | null;
   budgetStart: number; today: string; budgetMin: number; budgetMax: number;
-}
-
-/** What the agent reads, in words, from its tools' needs: "Shopify, Klaviyo". */
-function readsOf(tools: readonly string[]): string {
-  const ids = [...new Set(tools.flatMap((t) => ((TOOLS[t]?.needs ?? []) as readonly string[]).map((n) => NEED_SERVER[n] as string | undefined).filter((x): x is string => !!x)))];
-  const names = ids.map((id) => (isMcpId(id) ? MCP_SERVERS[id].name : id));
-  return names.length ? listWords(names.slice(0, 4)) : "no connected tools yet";
+  /** Who plans a project in words, and why (the chief of staff). */
+  wordsOwner: string | null; wordsWhy: string;
+  resume: PlanningResume | null;
+  /** The most plans a head drafts per project, and how long Planning lasts. */
+  openings: number; planningDays: number;
 }
 
 /**
@@ -298,16 +304,21 @@ function readsOf(tools: readonly string[]): string {
  * (code picks the head whose department reads the number, else the chief of staff), the agents each could hand steps to,
  * templates and the waiting draft. One read round beside the Projects list's.
  */
-export async function newProjectView(f: ProjectFloor): Promise<NewProjectView | null> {
-  const [v, nums] = await Promise.all([projectChoices(f), projectNumbers().catch(() => null)]);
+export async function newProjectView(f: ProjectFloor, resumeId: string | null = null): Promise<NewProjectView | null> {
+  const [v, nums, got, opening] = await Promise.all([
+    projectChoices(f), projectNumbers().catch(() => null),
+    resumeId ? getProject(resumeId, false) : Promise.resolve(null),
+    resumeId ? openingOf(resumeId).catch(() => null) : Promise.resolve(null),
+  ]);
   const today = localDate(f.tz, 0, new Date(f.now));
   const seats = ownerSeats(f.chart);
-  const chief = seats.find((s) => !s.deptId)?.agentId ?? seats[0]?.agentId ?? null;
+  const words = proposerFor(seats, null, null);
   const groups: PickGroup[] = (nums?.groups ?? []).map((g) => {
     const mark = !g.mark ? null : "server" in g.mark ? markOfServer(g.mark.server) : markOfCustom(g.mark.custom, g.mark.url);
-    const owner = seats.find((s) => s.deptId && (nums?.readBy[g.id] ?? []).includes(s.deptId))?.agentId ?? chief;
+    // who plans it (decision 3): the head whose department reads the number's tool, else the chief of staff
+    const who = proposerFor(seats, nums?.readBy[g.id] ?? [], g.name);
     return {
-      id: g.id, name: g.name, note: g.note, mark, init: (g.name.trim()[0] ?? "?").toUpperCase(), from: g.name, server: g.mark && "server" in g.mark ? g.mark.server : null, owner,
+      id: g.id, name: g.name, note: g.note, mark, init: (g.name.trim()[0] ?? "?").toUpperCase(), from: g.name, server: g.mark && "server" in g.mark ? g.mark.server : null, owner: who?.agentId ?? null, ownerWhy: who?.why ?? "",
       rows: g.rows.map((r) => {
         const aim = optimizeAim(r.shape), month = r.shape === "month";
         return { key: r.key, label: r.label, sub: r.sub === "Built in" ? `Built in · from ${g.name}` : r.sub, unit: r.unit, shape: r.shape, value: r.value, valueText: r.value == null ? "—" : fmt(r.value, r.unit), aim, target: startTargetFor(r.unit, r.value, aim), due: startDue(today, month), month };
@@ -315,6 +326,19 @@ export async function newProjectView(f: ProjectFloor): Promise<NewProjectView | 
     };
   });
   const agents: Record<string, PlanAgent> = {};
-  for (const o of v.owners) for (const id of o.reachIds) { const w = whoOf(f, id); agents[id] = { id, name: w.name, init: w.init, tint: w.tint, reads: readsOf(nums?.toolsOf[id] ?? []) }; }
-  return { groups, owners: v.owners, agents, templates: v.templates, draft: v.draft, budgetStart: PROJECT_CAPS.budgetStart, today, budgetMin: PROJECT_CAPS.budgetMin, budgetMax: PROJECT_CAPS.budgetMax };
+  for (const o of v.owners) for (const id of o.reachIds) {
+    const w = whoOf(f, id), m = f.byId[id];
+    const act = stepAct(m?.tier, m?.writes);
+    agents[id] = { id, name: w.name, init: w.init, tint: w.tint, reads: readsWords(nums?.toolsOf[id] ?? []), role: m?.role ?? "", act, can: act.tone === "read" ? "Reads only" : act.text.replace(/ · .*$/, ""), cost: m?.perRun == null ? "cost not known yet" : `$${m.perRun.toFixed(2)} a run` };
+  }
+  const p = got?.project.state === "planning" ? got.project : null;
+  const resume: PlanningResume | null = p ? {
+    id: p.id, title: p.title, doneWhen: p.done_when, owner: p.owner_agent, due: p.due_on ?? "", budget: p.budget_usd,
+    metric: p.metric ? { key: p.metric.key, aim: p.metric.aim === "reach" ? "reach" : "opt", target: p.metric.target == null ? "" : String(p.metric.target) } : null,
+    status: opening ? { state: opening.state, tasks: opening.tasks.map((t) => ({ title: t.title, doneWhen: t.doneWhen, agentId: t.agentId, why: t.why ?? null })), cost: opening.cost, made: opening.made } : null,
+  } : null;
+  return {
+    groups, owners: v.owners, agents, templates: v.templates, draft: v.draft, budgetStart: PROJECT_CAPS.budgetStart, today, budgetMin: PROJECT_CAPS.budgetMin, budgetMax: PROJECT_CAPS.budgetMax,
+    wordsOwner: words?.agentId ?? null, wordsWhy: words?.why ?? "", resume, openings: PLANNING.openings, planningDays: PLANNING.days,
+  };
 }

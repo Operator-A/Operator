@@ -5172,7 +5172,6 @@ a.sk-tile:hover { text-decoration: none; color: var(--ink); box-shadow: 0 12px 3
 .np-note { font-size: 12.5px; color: #5F5F6B; }
 .np-plan { width: 1080px; max-width: 100%; display: flex; gap: 24px; align-items: flex-start; }
 .np-steps { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-.np-sel-l { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #4A4A55; }
 .np-sel { font: inherit; font-size: 13px; font-weight: 600; border: 1px solid rgba(20, 20, 26, .15); background: #fff; border-radius: 999px; padding: 5px 12px; color: #14141A; max-width: 100%; }
 .np-step { display: flex; gap: 14px; align-items: stretch; }
 .np-rail { display: flex; flex-direction: column; align-items: center; width: 30px; flex: none; }
@@ -5183,6 +5182,14 @@ a.sk-tile:hover { text-decoration: none; color: var(--ink); box-shadow: 0 12px 3
 .np-av { width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center; font-weight: 700; font-size: 11px; flex: none; }
 .np-chip { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
 .np-chip.go { color: #1F7A54; background: #E3F5EC; } .np-chip.wait { color: #5F5F6B; background: rgba(20, 20, 26, .06); }
+.np-chip.np-by { color: #5B3FA8; background: #EFE9FB; }
+.np-act.read { color: #1F7A54; background: #E3F5EC; } .np-act.card { color: #8A5A00; background: #FFF1DC; }
+.np-why { font-size: 13px; color: #4A4A55; } .np-why > span { color: #5F5F6B; }
+.np-can { color: #4A4A55; }
+.np-ask { font-size: 13px; }
+.np-drafting { width: 640px; max-width: 100%; padding: 40px; align-items: center; gap: 14px; text-align: center; }
+.np-drafting b { font-size: 17px; } .np-drafting .np-note { font-size: 13px; max-width: 440px; }
+.np-dav { width: 44px; height: 44px; border-radius: 14px; font-size: 16px; }
 .np-ib { all: unset; cursor: pointer; width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; color: #5F5F6B; }
 .np-ib:hover { background: rgba(20, 20, 26, .06); } .np-ib:disabled { opacity: .35; cursor: default; }
 .np-stitle { all: unset; box-sizing: border-box; width: 100%; font-size: 15px; font-weight: 700; line-height: 1.35; color: #14141A; padding: 2px 0; border-bottom: 1px dashed transparent; resize: none; field-sizing: content; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -5235,7 +5242,9 @@ a.sk-tile:hover { text-decoration: none; color: var(--ink); box-shadow: 0 12px 3
   .np-title { border-radius: 14px; padding: 10px 12px; } .np-title b { font-size: 14px; } .np-title span { font-size: 12.5px; }
   .np-aside { width: 100%; order: -1; }
   .np-team { flex-direction: row; flex-wrap: wrap; gap: 6px; padding: 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .np-team .np-lab, .np-mt > span:last-child, .np-mr > span { display: none; }
+  .np-team .np-lab, .np-mt > span:not(.np-mr), .np-mr > span { display: none; }
+  .np-drafting { padding: 30px 20px; border-radius: 22px; gap: 12px; } .np-drafting b { font-size: 16px; } .np-dav { width: 40px; height: 40px; border-radius: 13px; }
+  .np-proposed .np-ask { margin-left: auto; }
   .np-mate, .np-mate.bt { align-items: center; gap: 6px; background: #fff; border: 1px solid rgba(20, 20, 26, .08); border-radius: 999px; padding: 4px 10px 4px 4px; }
   .np-mate .np-av { width: 22px; height: 22px; border-radius: 99px; font-size: 10.5px; } .np-mr b { font-size: 12.5px; }
   .np-step { gap: 10px; } .np-rail { width: 26px; } .np-railsp { width: 26px; } .np-n { width: 26px; height: 26px; font-size: 12px; margin-top: 10px; } .np-l { display: none; }

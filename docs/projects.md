@@ -17,9 +17,9 @@ setup look, one step at a time (`dashboard/components/newProject.tsx`, owner onl
    line from the pick (`metricTitle`, `metricDoneWhen`, `metricPace`, `core/project-metric-rules.ts`). A monthly number
    (orders this month) keeps the date inside the month. **No number fits?** describes the finish line in words instead
    (Name and Done when), and a waiting draft opens here (`/projects/new?draft=1`).
-2. **Plan.** Who plans it (code starts with the head whose department reads the number, else the chief of staff; the owner
-   can change it), and the steps: each to that agent or one directly under it on the chart, typed, from a pack's template,
-   moved up or removed. The side card lists the agents on the plan and what each reads. (Slice 2: the head drafts the plan.)
+2. **Plan.** The head code picked drafts the steps (slice 2, below); the owner changes who does each, edits, reorders,
+   removes or adds steps, each to that agent or one directly under it on the chart, or starts from a pack's template. The
+   side card lists the agents on the plan, what each reads, may do and costs a run.
 3. **Start.** Watch or Ask me, how it will run, and the totals. **Start project** (`newProject`) finds the number again,
    reads where it stands now on the server (never from the page) and saves it on `projects.metric` with the day; the steps
    land in To do, checked like Add task. At Ask me the first steps start at once, up to the Doing cap, each through
@@ -33,7 +33,38 @@ behind pace At risk (`numberLight` into `healthOf`); a worse reason from the tas
 number under the light: now, the target or the aim, where it started, the status, the pace and its line.
 
 The number, its readings and the words code writes from them are data: they never pick an agent, a recipient, URL, product
-or category, never change a cap or what an agent may do, and no model reads or writes them.
+or category, never change a cap or what an agent may do, and no model writes them. Check-ins read them as data.
+
+## The head proposes the plan
+
+Decided 2026-12-11 (slice 2). **Next** on the Number step (`planProject`, owner only) saves the project in **Planning**
+(`savePlanning`, `core/projects.ts`): it counts toward the 10 open projects, has no light, no morning check-in and no
+board, starts nothing, and is dropped after 7 days by the scheduler (`dropStalePlanning`). Coming back to the Number step
+saves the same project again. Projects shows a **Finish setting up** strip for each one, and its page opens New project
+again (`/projects/new?p=<id>`).
+
+**Who plans it** (`proposerFor`, `core/project-plan-rules.ts`): the head of the one department whose agents read the
+number's tool; the chief of staff when none or several do, or the project is in words. **Ask another head** on the Plan
+step saves the project with that head and drafts again.
+
+**The opening check-in** (`queueOpening`, reason `opening`): one run of that head through `withRun` (trigger `project`),
+inside the $0.25 check-in cap and what is left of the budget, holding only **Plan a task** (with a one-line why) and
+**Note**: no Check tool, no read tools. Its prompt (`openingPrompt`) gives, as data worked out in code, the number (start,
+now, target, pace and the last 30 days of readings, `numberBlock`) and each team member's reads, what they may propose and
+their cap a run. It is refused (`openingRefusal`) unless the project is Planning, real runs and the business are on, none is
+running, fewer than 2 were made for the project, and the head is on duty, has a saved version and doesn't run in Claude.
+Every refusal leaves **Add a step**. Its plan is checked by `checkPlan` like any plan (each why cut, with links, addresses
+and phone numbers taken out, `cleanWhy`) and kept on the check-in as `waiting`; it is no Inbox card and never expires as one.
+The Plan step shows "<head> is planning" and polls `planStatus` (owner only, changes nothing) every 2 seconds, then the
+steps with each one's why, the agent's "Reads only" or "<what it writes> · your card" chip, and **Proposed by <head> · $cost**.
+
+**Start project** on a Planning project (`finishPlanning`) saves its fields again, checks the steps as the owner left them
+against the chart now like Add task, puts them in To do (labelled as the agent's when they came from its plan), closes the
+draft and makes the project active at Ask me or Watch; the first steps start as in slice 1.
+
+Morning and Check check-ins of a project with a number get the same number block after the board (`numberSection`).
+Before the migration `20270223090000_project_planning.sql`, Next keeps the plan by hand and Start project makes the project
+as in slice 1.
 
 ## Who
 
@@ -275,7 +306,8 @@ Starting from a number (decided 2026-12-11), its own three slices:
 
 1. The New project page, `projects.metric`, the daily reading into `project_readings` and the number's light
    (`20270222090000_project_metric.sql`, `check:project-metric`).
-2. Code picks the head; the head's opening check-in drafts the plan with a why for each step.
+2. Code picks the head; the head's opening check-in drafts the plan with a why for each step; Planning, Finish setting up,
+   the number in every check-in (`20270223090000_project_planning.sql`, `check:projects`).
 3. One suggested hire from the packs.
 
 

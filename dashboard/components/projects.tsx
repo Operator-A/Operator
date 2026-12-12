@@ -46,6 +46,9 @@ export function ProjectsPage({ v, show, owner }: { v: ProjectsView | null; show:
         </nav>
         {owner && <Link href={NEW_PROJECT_HREF} className="pj-new">{PLUS}<span className="wide-only">New project</span><span className="phone-only">New</span></Link>}
       </div>
+      {owner && v.planning.map((p) => (
+        <div key={p.id} className="pj-strip pj-draft">{PLUS}<span>Finish setting up <b>{p.title}</b> · since {p.since}. Nothing runs until you start it.</span><span className="pj-sp" /><Link href={p.href} className="pj-btn dark">Finish setting up</Link></div>
+      ))}
       {owner && v.draft && (
         <div className="pj-strip pj-draft">{PLUS}<span>A project draft from {v.draft.from} waits: <b>{v.draft.title}</b>{v.draft.tasks ? ` · ${v.draft.tasks} task${v.draft.tasks === 1 ? "" : "s"}` : ""}. Nothing starts until you create it.</span><span className="pj-sp" /><Link href={DRAFT_HREF} className="pj-btn dark">Open the draft</Link></div>
       )}

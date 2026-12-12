@@ -14,7 +14,10 @@
 // only its tools, the Inbox cards and red count, the shared plan card). Slice 3: chain tasks (the chain named from the saved
 // flow, owned by the owner agent, Start's check, the chain run carrying the task and its end moving it once), pack templates
 // (only words, the pack's own agents, placed on today's chart), drafts (checked in code, no project until the owner creates
-// it, gone after 14 days), "On: <project>", the chat tool and the MCP tools. No database, no network.
+// it, gone after 14 days), "On: <project>", the chat tool and the MCP tools. Projects from a number, slice 2: who plans it
+// (the one department reading the tool, else the chief of staff), the opening check-in's refusals, Planning's 7 days, each
+// step's why cleaned, the number block worked out in code, the opening prompt (no Check tool, nothing starts), and the wiring.
+// No database, no network.
 // Run: npm run check:projects
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -25,6 +28,7 @@ import {
   DRAFT_DAYS, DRAFT_TOOL, TEMPLATE_CAPS, chainResult, cleanChainKey, draftOf, draftTaskLines, onProjects, placeTasks, readProjectDraft, readTemplates, templateProblems, type ProjectDraft,
 } from "../core/project-rules";
 import { checkTaskTool, draftProjectTool, heldCheckin, noteTool, planTaskTool } from "../core/project-tools";
+import { PLANNING, cleanWhy, numberBlock, numberSection, openingPrompt, openingRefusal, planningHref, planningStale, proposedWords, proposerFor, stepAct } from "../core/project-plan-rules";
 import type { Org } from "../core/org-rules";
 import { TENANT_TABLES } from "../core/tenancy";
 import { JOB_KINDS } from "../core/job-rules";
@@ -417,5 +421,109 @@ assert.match(read("dashboard/components/orgBoard.tsx"), /<OnProject id=\{a\.id\}
 assert.match(read("dashboard/components/agentPage.tsx"), /d\.onProject && <Link href=\{`\/projects\/\$\{d\.onProject\.id\}`\}/, "so does the agent page");
 assert.match(read("docs/projects.md"), /## Projects everywhere \(slice 3\)/);
 assert.match(read("CLAUDE.md"), /A task may run one of the business's saved chains/);
+
+// ---- projects from a number, slice 2 (decided 2026-12-11): the head proposes the plan
+{
+  const seats = ownerSeats(org);
+  // who plans it: the one department whose agents read the tool, else the chief of staff
+  const one = proposerFor(seats, ["mkt"], "Klaviyo");
+  assert.equal(one?.agentId, "nova"); assert.match(one!.why, /Marketing’s agents read Klaviyo/);
+  assert.equal(proposerFor(seats, ["mkt", "care"], "Shopify")?.agentId, "avery", "several departments: the chief of staff");
+  assert.match(proposerFor(seats, ["mkt", "care"], "Shopify")!.why, /2 departments read Shopify/);
+  assert.equal(proposerFor(seats, [], "Mercury")?.agentId, "avery", "none: the chief of staff");
+  assert.equal(proposerFor(seats, ["money"], "Mercury")?.agentId, "avery", "an open head seat isn't a proposer");
+  assert.equal(proposerFor(seats, null, null)?.agentId, "avery", "words: the chief of staff");
+  assert.equal(proposerFor(seats.filter((s) => s.deptId), [], "x")?.agentId, "nova", "no chief: the first head");
+  assert.equal(proposerFor([], ["mkt"], "x"), null);
+
+  // the opening check-in's refusals: only while Planning, runs and the business on, one at a time, at most 2, a head that can run
+  const okAgent = { onDuty: true, retired: false, claude: false, hasSpec: true };
+  const base = { state: "planning", made: 0, busy: false, controls: true, orgOn: true, agent: okAgent, name: "Nova" };
+  assert.equal(openingRefusal(base), null);
+  assert.match(openingRefusal({ ...base, state: "active" })!, /isn’t being planned/);
+  assert.match(openingRefusal({ ...base, busy: true })!, /already planning/);
+  assert.match(openingRefusal({ ...base, controls: false })!, /Real runs are off/);
+  assert.match(openingRefusal({ ...base, orgOn: false })!, /business is off/);
+  assert.match(openingRefusal({ ...base, made: PLANNING.openings })!, /At most 2/);
+  assert.equal(PLANNING.openings, 2);
+  assert.match(openingRefusal({ ...base, agent: { ...okAgent, onDuty: false } })!, /off duty/);
+  assert.match(openingRefusal({ ...base, agent: { ...okAgent, claude: true } })!, /runs in Claude/);
+  assert.match(openingRefusal({ ...base, agent: { ...okAgent, hasSpec: false } })!, /no saved version/);
+  assert.match(openingRefusal({ ...base, agent: null })!, /isn’t on the team/);
+  for (const why of [openingRefusal({ ...base, controls: false }), openingRefusal({ ...base, agent: null })]) assert.match(why!, /yourself/, "every refusal leaves adding steps by hand");
+
+  // Planning lasts 7 days
+  const t0 = Date.parse("2026-12-11T12:00:00Z");
+  assert.equal(planningStale("2026-12-11T12:00:00Z", t0 + 6 * 864e5), false);
+  assert.equal(planningStale("2026-12-11T12:00:00Z", t0 + 7 * 864e5 + 1), true);
+  assert.equal(PLANNING.days, 7);
+  assert.equal(planningHref("abc"), "/projects/new?p=abc");
+
+  // each step's why: the head's words, cut, links, addresses and phone numbers out; carried through the plan check
+  assert.equal(cleanWhy("See https://x.example/a or mail a@b.co or call +1 (555) 123-4567 now"), "See or mail or call now");
+  assert.equal(cleanWhy("   "), null);
+  assert.equal(cleanWhy("x".repeat(400))!.length, PROJECT_CAPS.whyChars);
+  const plan = checkPlan({ lines: [{ title: "Pick 3 products", doneWhen: "", who: "Nova", why: "Best sellers made most orders." }, { title: "Write email", doneWhen: "", who: "Kit" }], reach: [{ id: "nova", name: "Nova" }, { id: "kit", name: "Kit" }], open: [] });
+  assert.deepEqual(plan.tasks.map((t) => t.why ?? null), ["Best sellers made most orders.", null]);
+
+  // the number block: all worked out in code from the readings
+  const m = { key: "orders_month", label: "Orders this month", unit: "count" as const, from: "Shopify", server: "shopify", aim: "reach" as const, target: 300, start: 212, startDay: "2026-12-11", month: true };
+  const nb = numberBlock(m, [{ day: "2026-12-11", value: 212 }, { day: "2026-12-12", value: 220 }], "2026-12-12", "2026-12-20");
+  assert.equal(nb.start, "212"); assert.equal(nb.now, "220"); assert.equal(nb.target, "300");
+  assert.match(nb.pace, /^80 more in 8 days/, "the pace from today's reading");
+  assert.deepEqual(nb.readings, [{ day: "2026-12-11", value: "212" }, { day: "2026-12-12", value: "220" }]);
+  assert.equal(numberBlock(m, [], "2026-12-21", "2026-12-20").pace, "The date has passed.");
+  const old = Array.from({ length: 40 }, (_, i) => ({ day: new Date(Date.parse("2026-11-01T12:00:00Z") + i * 864e5).toISOString().slice(0, 10), value: i }));
+  assert.ok(numberBlock(m, old, "2026-12-10", "2026-12-20").readings.length <= PLANNING.readingDays, "at most 30 days of readings");
+
+  // the opening prompt: only Plan a task and Note, the number and team as data, nothing starts
+  const op = openingPrompt({ project: "Orders this month to 300 by Dec 20", doneWhen: "Orders reach 300", today: "Friday", dueWords: "Dec 20 · 9 days", left: 5, team: [{ name: "Nova", isOwner: true, reads: "Shopify", can: "reads and reports only", cost: "at most $0.20" }], number: nb });
+  assert.match(op, new RegExp(PLAN_TOOL)); assert.match(op, new RegExp(NOTE_TOOL));
+  assert.match(op, /no project_check_task/, "it is told there is no Check tool");
+  assert.match(op, /<tool_data tool="project_number" trusted="yes">/); assert.match(op, /<tool_data tool="project_team" trusted="yes">/);
+  assert.match(op, /nothing starts until the owner edits your plan and taps Start/);
+  assert.match(op, /never invent one/);
+  // morning check-ins see the number too
+  assert.match(checkinPrompt({ project: "p", doneWhen: "d", today: "t", mode: "ask", reason: "morning", dueWords: "x", left: 1, team: [{ name: "Nova", isOwner: true }], board: [], number: numberSection(nb) }), /The number this project moves, read by code/);
+  assert.ok(!/project_number/.test(checkinPrompt({ project: "p", doneWhen: "d", today: "t", mode: "ask", reason: "morning", dueWords: "x", left: 1, team: [{ name: "Nova", isOwner: true }], board: [] })));
+
+  // what a step's agent may do, from its tier
+  assert.deepEqual(stepAct("Report", "A report"), { text: "Reads only", tone: "read" });
+  assert.deepEqual(stepAct("Draft", "Klaviyo draft"), { text: "Klaviyo draft · your card", tone: "card" });
+  assert.equal(stepAct("Act", "x".repeat(40)).text, "Drafts · may act");
+  assert.equal(proposedWords("Nova", 0.07), "Proposed by Nova · $0.07");
+
+  // the plan tool takes an optional why
+  const ht = heldCheckin();
+  const pt = planTaskTool(ht, [{ name: "Nova" }]);
+  assert.ok(pt.params.some((x) => x.name === "why" && "optional" in x && x.optional), "why is optional");
+
+  // wiring
+  const mig = read("supabase/migrations/20270223090000_project_planning.sql");
+  assert.match(mig, /check \(state in \('planning', 'active', 'paused', 'done', 'dropped'\)\)/);
+  assert.match(mig, /check \(reason in \('morning', 'check', 'opening'\)\)/);
+  const st = read("core/projects.ts");
+  assert.match(st, /const tools = \[planTaskTool\(held, team\), \.\.\.\(p\.mode === "go" && !opening \? \[checkTaskTool/, "no Check tool in an opening check-in");
+  assert.match(st, /if \(opening \? p\.state !== "planning" : p\.state !== "active"/, "an opening plan is drafted only while Planning");
+  assert.match(st, /if \(opening\) \{\n      \/\/ the opening plan is checked like any plan[\s\S]*?checkPlan\(\{ lines: held\.plan, reach: team/, "the opening plan is checked in code and starts nothing");
+  assert.ok(!/if \(opening\) \{[\s\S]{0,600}applyPlan/.test(st), "an opening plan never applies itself");
+  assert.match(st, /\.eq\("state", "waiting"\)\.neq\("reason", "opening"\)/, "an opening plan is no Inbox card and never expires as one");
+  assert.match(st, /const OPEN_STATES = \["planning", "active", "paused"\]/, "Planning counts toward the 10");
+  assert.match(st, /export async function finishPlanning[\s\S]*?placeTasks\(input\.steps[\s\S]*?checkTask\(/, "Start rechecks the edited steps against the chart");
+  assert.match(st, /export async function queueOpening[\s\S]*?openingRefusal\(\{/);
+  assert.match(st, /number: nb \? numberSection\(nb\) : null/, "morning and Check check-ins get the number");
+  assert.match(read("app/api/dispatch/route.ts"), /dropStalePlanning\(now\)/, "the scheduler drops stale Planning projects");
+  const acts = read("dashboard/projectActions.ts");
+  assert.match(acts, /export async function planProject\([^)]*\): Promise<PlanResult> \{\n  const \{ me, no \} = await asRole\("owner"\); if \(no\) return no;/, "only the owner plans a project");
+  assert.match(acts, /export async function planStatus\([^)]*\): Promise<[\s\S]*?\{\n  const \{ no \} = await asRole\("owner"\); if \(no\) return no;/, "only the owner reads the plan's status");
+  assert.match(read("scripts/check-speed.ts"), /"dashboard\/projectActions\.ts:planStatus"/, "the poll changes nothing");
+  const ui = read("dashboard/components/newProject.tsx");
+  assert.ok(!/Planned by/.test(ui), "the owner agent picker is gone from the Plan step");
+  assert.match(ui, /setTimeout\(tick, POLL_MS\)/); assert.ok(!/router\.refresh/.test(ui));
+  assert.match(read("app/(room)/projects/[id]/page.tsx"), /v\.line\.state === "planning"/, "a Planning project opens New project");
+  assert.match(read("dashboard/components/projects.tsx"), /Finish setting up/);
+  assert.match(read("docs/projects.md"), /## The head proposes the plan/);
+  assert.match(read("CLAUDE.md"), /an opening check-in while it is in Planning holds only Plan a task and Note/);
+}
 
 console.log("check:projects ok");
