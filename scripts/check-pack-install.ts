@@ -207,8 +207,7 @@ ok(/NEWER_AGENT_COLS = \["pack", "score"\]/.test(inst) && /error && table === "a
 
 // ---- the screens ("Pages instead of drawers" slice 5): Add a department is the Packs page, the chief of staff first;
 // open seats offer Fill from a pack to the owner, on the Packs page and the pack's page
-const company = read("app/(room)/page.tsx"), deptPage = read("app/(room)/dept/[id]/page.tsx"), market = read("dashboard/components/packMarket.tsx");
-ok(/if \(sp\.add === "dept"\) redirect\(addDeptHref\(\)\)/.test(company), "an old Add a department link opens the Packs page");
+const deptPage = read("app/(room)/dept/[id]/page.tsx"), market = read("dashboard/components/packMarket.tsx");
 ok(market.indexOf("Design one with your chief of staff</b>") < market.indexOf("{shown.map("), "the chief of staff stays the first choice");
 ok(/const LISTED = DEPT_PACKS\.filter\(\(p\) => p\.id !== SETUP_TEMPLATE\)/.test(read("dashboard/packMarket.ts")), "the Chief of Staff setup installs isn't offered");
 ok(/owner && agentPacks\.some\(\(p\) => seatFits\(p, x\)\)/.test(deptPage) && /fillSeatHref\(x\.id\)/.test(deptPage), "Fill from a pack shows only to the owner, on a seat a pack fits (built in or its own)");
@@ -311,11 +310,9 @@ ok(/async function listPacks/.test(mcp) && !/installDepartmentPack|installAgentP
 
 // ---- slice 4 wiring: a menu item, links from the sheets and Claude to pack pages, Add is the owner-only action
 {
-  const layout = read("app/(room)/layout.tsx");
-  ok(/href: "\/packs"/.test(layout), "Packs is in the menu");
+  ok(!/href: "\/packs"/.test(read("app/(room)/layout.tsx")), "Packs left the menu (jobs slice 2 part 3; agent packs go with the agents)");
   const page = read("app/(room)/packs/[id]/page.tsx");
   ok(/installDeptPack/.test(page) && /atLeast\(me\.role, "owner"\)/.test(page), "a pack's page adds through the owner-only action, and shows Add to the owner only");
-  ok(/addDeptHref\(\)/.test(read("app/(room)/layout.tsx")), "the menu's Add a department opens the Packs page");
   ok(!/add=dept&pack/.test(read("core/operator-mcp.ts")) && /packHref\(p\.id\)/.test(read("core/operator-mcp.ts")), "list_packs links open a pack's page");
   ok(!/sp\.pack/.test(read("app/(room)/page.tsx")), "the sheet's old deep link is gone");
 }

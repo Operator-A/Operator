@@ -289,7 +289,6 @@ assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
   assert.match(card, /lf-chip/);
   assert.ok(!/asb-off|offChip|Off duty/.test(card + src("app/(room)/dept/[id]/page.tsx")), "the Off duty chip is gone");
   assert.ok(!/\.asb-off\b/.test(src("app/globals.css")));
-  assert.match(src("app/(room)/page.tsx"), /<TeamNeeds rows=\{rows\} tz=\{f\.tz\} \/>/);
   assert.match(src("app/(room)/dept/[id]/page.tsx"), /<TeamNeeds rows=\{rows\} tz=\{tz\} \/>/);
   assert.match(src("dashboard/components/agentPage.tsx"), /d\.hint && !d\.retired && <RetireHint/);
   // OPERATOR never retires on its own: the hint is only words, and nothing outside the owner's actions calls retireNow

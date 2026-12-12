@@ -173,7 +173,7 @@ export async function setupPlanClear(cat: string): Promise<ActionResult> {
   try {
     await planCategory(cat, null);
     revalidatePath("/");
-    return { ok: true, text: "Removed from your Company page. You can connect it any time on Connections." };
+    return { ok: true, text: "Removed. You can connect it any time on Connections." };
   } catch (e) { return fail(e); }
 }
 
@@ -210,7 +210,7 @@ export async function setupBrandDone(): Promise<ActionResult & { href?: string }
   } catch (e) { return fail(e); }
 }
 
-/** Go to your Company page: ends First run. Changes nothing else. */
+/** Go to your jobs (home): ends First run. Changes nothing else. */
 export async function setupToCompany(): Promise<ActionResult & { href?: string }> {
   const { no } = await asRole("approver"); if (no) return no;
   try {

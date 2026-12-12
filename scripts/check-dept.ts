@@ -130,12 +130,11 @@ assert.deepEqual(feed.map((f) => f.id), ["r1", "t1", "r2"], "time order, oldest 
 assert.equal(feed[0].kind === "run" && feed[0].status, "ok", "a run seen twice keeps its newest copy");
 
 const read = (p: string) => readFileSync(p, "utf8");
-const layout = read("app/(room)/layout.tsx"), page = read("app/(room)/dept/[id]/page.tsx"), company = read("app/(room)/page.tsx");
-assert.ok(/needsByDept\(/.test(layout) && /href: `\/dept\/\$\{d\.id\}`/.test(layout), "the side menu lists each department with its red count");
+const layout = read("app/(room)/layout.tsx"), page = read("app/(room)/dept/[id]/page.tsx");
 assert.ok(!existsSync("app/(room)/everyone/page.tsx") && !/\/everyone/.test(layout), "Everyone is gone (slice 9): the bell is a drop-down");
-assert.ok(/needsByDept\(/.test(page) && /needsByDept\(/.test(company), "the department page and Today count with needsByDept");
+assert.ok(/needsByDept\(/.test(page), "the department page counts with needsByDept");
 assert.ok(/<ApprovalCard /.test(page), "a department's Approvals tab draws the shared card");
-assert.ok(!/approve\.bind/.test(page) && !/approve\.bind/.test(company), "Approve is bound only by the shared cards (ApprovalCard, the Inbox, Today's strip), so approving is one action");
+assert.ok(!/approve\.bind/.test(page), "Approve is bound only by the shared cards (ApprovalCard, the Inbox, Today's strip), so approving is one action");
 assert.ok(!existsSync("dashboard/components/OrgCanvas.tsx"), "the Crew canvas is gone: the chart is department boxes with hand-off lines (hand-offs slice 3)");
 
 const headChat = read("core/head-chat.ts"), actions = read("dashboard/chatActions.ts");
@@ -179,7 +178,7 @@ assert.ok(!/activateSpecVersion|agent_defs|db\(\)/.test(sheet + sheetFor), "the 
 assert.ok(/export async function saveSpec[\s\S]*?asRole\("owner"\)[\s\S]*?saveSpecVersion/.test(actionsSrc), "a changed job, model, reads or can do (grants) saves a draft, and only the owner can");
 assert.ok(/export async function goLive[\s\S]*?lastTry[\s\S]*?if \(!t\.clean\)/.test(actionsSrc), "a draft goes live only after a clean try");
 assert.ok(/disabled=\{busy \|\| !controls \|\| !d\.tried\?\.clean\}/.test(sheet), "Go live stays locked on the page until the try is clean");
-for (const p of [page, company]) assert.ok(/redirect\(agentHref\(sp\.agent, null, readFill\(sp\.at, sp\.days\)\)\)/.test(p), "an old ?agent= link on a department or Company goes to the agent's page");
+assert.ok(/redirect\(agentHref\(sp\.agent, null, readFill\(sp\.at, sp\.days\)\)\)/.test(page), "an old ?agent= link on a department goes to the agent's page");
 
 // hiring in the chat (slice 5): the head suggests, code counts, only the owner's taps grant, a new agent starts off duty
 const tools = toolInfoOf({
@@ -303,8 +302,6 @@ assert.ok(/deptEmailChange\(d\.maxEmailsPerDay, next, company\)/.test(orgActs), 
 assert.ok(/asksConfirm\(r\) && \(row === "budget" \|\| row === "emails"\)\) \{ setConfirm\(/.test(ds) && /saveNum\(row, true\)/.test(ds), "the page stops for that confirm in the row and saves again only on a second tap");
 assert.ok(!/db\(\)|agent_memory|departments/.test(ds.replace(/^\s*(\/\/|\*).*$/gm, "")), "the page never writes the database itself");
 assert.ok(/<Link href=\{settingsHref\(id, tab\)\} className="dp-gear"/.test(page), "the gear on the header opens the settings page");
-const chartSrc = read("dashboard/components/OrgChart.tsx");
-assert.ok(!/DeptEditor|LimitForm|setBudget|setLeadChecks|addRule/.test(chartSrc) && /settingsHref\(d\.id\)/.test(chartSrc), "Crew's department editor is gone; its Settings opens the department's settings page");
 assert.ok(!/orgEditDeptRule/.test(orgActs), "the rule editor went with it");
 
 // slice 8: Avery's Company page, home in place of the Desk and the floating Avery panel
@@ -320,15 +317,13 @@ assert.ok(!/orgEditDeptRule/.test(orgActs), "the rule editor went with it");
   const chats = read("dashboard/components/askChats.tsx");
   assert.ok(/<HeadChat [\s\S]*?send=\{sendToAvery\}/.test(chats) && /chatHistory\(/.test(chats), "the Company chat is Avery's chat: the same table and the same server action");
   assert.ok(/<CompanyChat /.test(read("app/(room)/ask/page.tsx")) && !/pinned=/.test(chats), "her chat is the Ask page, with nothing pinned in it (pages instead of drawers slice 3)");
-  assert.ok(!/className=\{`dp co\$\{/.test(home) && !/\.dp\.chat /.test(read("app/globals.css")), "the page has no chat mode any more");
   assert.ok(!existsSync("dashboard/components/askAvery.tsx") && /<Link href=\{companyAskHref\("overview", fillAsk/.test(read("dashboard/components/department.tsx")), "a card's Ask Avery is a plain link to her Ask page with the words typed in (hand-offs slice 3)");
   assert.ok(/deptRuns\(\[chiefId\]/.test(chats), "Avery's runs post in her chat");
-  assert.ok(/const waiting = redOfFloor\(f\);/.test(home) && /const waiting = redOfFloor\(floor\);/.test(frame), "Today counts the same red number as the menu's Inbox and the bell (inbox slice 1)");
-  assert.ok(/redirect\(INBOX_HREF\)/.test(home) && !/async function Approvals\(/.test(home), "Company > Approvals is gone; an old link to it opens the Inbox");
-  assert.ok(/<GoalTiles /.test(home) && /<GoalTiles /.test(page), "the Company and department Goals tabs draw the same tiles");
-  assert.ok(/redirect\("\/start"\)/.test(home), "a business in setup still starts at setup");
+  assert.ok(/const waiting = redOfFloor\(floor\);/.test(frame), "the menu's Inbox counts the red number (inbox slice 1)");
+  assert.ok(/redirect\("\/start"\)/.test(home) && /<Jobs \/>/.test(home), "a business in setup still starts at setup; home is Jobs (jobs slice 2 part 3)");
+  assert.ok(!existsSync("dashboard/components/companyOverview.tsx") && !existsSync("dashboard/components/orgChartPane.tsx"), "the Company page and its Departments chart are gone (jobs slice 2 part 3)");
   assert.ok(!/AveryChat|chatHistory|sendToAvery/.test(frame), "the frame no longer draws the floating Avery panel");
-  assert.ok(/label: "Today"/.test(frame) && /label: "Inbox"/.test(frame) && !/label: "(Desk|Company)"/.test(frame) && /addDeptHref\(\)/.test(frame), "the menu says Today and Inbox (inbox slice 1), and Add a department opens the Packs page");
+  assert.ok(/label: "Jobs"/.test(frame) && /label: "Inbox"/.test(frame) && !/label: "(Desk|Company|Today)"/.test(frame), "the menu says Jobs and Inbox (jobs slice 2 part 3)");
   const sendAvery = read("dashboard/chatActions.ts");
   assert.ok(/export async function sendToAvery[\s\S]*?asRole\("approver"\)[\s\S]*?controlsOn\(\)[\s\S]*?cleanMessage/.test(sendAvery), "Avery's chat keeps its checks");
   assert.ok(!/callWriteTool|core\/gateway/.test(read("core/avery-chat.ts")), "Avery's chat never reaches the gateway");
@@ -347,9 +342,6 @@ const cards = read("dashboard/changeCards.ts");
 assert.ok(/"move_agent"/.test(cards) && /kind: "move"/.test(cards), "moves into a department show as its change cards");
 assert.ok(/c\.kind !== "move"/.test(read("dashboard/components/changeCard.tsx")), "a move card has no Change something (a head can't file a move)");
 assert.ok(/pr\.kind !== "move_agent"/.test(read("dashboard/proposalActions.ts")), "Approve on a move card goes through changeInChat");
-const crew = read("dashboard/components/orgChartPane.tsx");
-assert.ok(/<NotInDepartment agents=\{v\.offChart\}/.test(crew) && /orgPlaceAgent/.test(crew), "the Departments chart adds an agent in no department to one");
-assert.ok(!/step 1/.test(crew) && !/step 1/.test(chartSrc), "no pointer to the builder's deleted seat picker");
 assert.ok(/asRole\("owner"\)/.test(orgActs.slice(orgActs.indexOf("export async function orgPlaceAgent"))), "adding to a department is the owner's");
 // card 385: moving a placed agent from its sheet, and the empty old seat closing on every move
 {
@@ -359,7 +351,7 @@ assert.ok(/asRole\("owner"\)/.test(orgActs.slice(orgActs.indexOf("export async f
   assert.ok(/placeSpots\(chart, x\.id\)\.filter\(\(p\) => x\.id !== dept\?\.id \|\| p\.seatId\)/.test(sheetData), "in its own department only open seats are offered");
   assert.ok(/seat\.departmentId == null/.test(sheetData.slice(sheetData.indexOf("places:"))), "no Move for the company seat's agent");
   const pa = orgSrc.slice(orgSrc.indexOf("export async function placeAgent"));
-  assert.ok(/seatToClose\(o, agentId/.test(pa) && /removeSeat\(leaving\.id\)/.test(pa), "placeAgent closes the empty old seat, for Crew, the sheet and move cards alike");
+  assert.ok(/seatToClose\(o, agentId/.test(pa) && /removeSeat\(leaving\.id\)/.test(pa), "placeAgent closes the empty old seat, for the sheet and move cards alike");
   assert.ok(/placedWords\(/.test(orgActs) && /placedWords\(/.test(read("core/proposals.ts")), "the reply says when the old seat closed");
 }
 
@@ -373,7 +365,7 @@ console.log("check:dept ok");
   assert.ok(!/href: "\/approvals"/.test(layout) && /label: "Inbox", count: waiting/.test(layout), "the Inbox carries the red count in the menu");
   for (const bit of ["acceptPromotion.bind", "declinePromotion.bind", "approveLike.bind", "cancelAction.bind", "action={applyWaiting}", "retryAction.bind", "trustToDraft.bind", "view?.log.map", "view?.decided.map", 'id="history"'])
     assert.ok(inbox.includes(bit), `the Inbox has what Company > Approvals had: ${bit}`);
-  assert.match(read("app/(room)/page.tsx"), /export const maxDuration = 300/, "Today keeps the same time as every page");
+  assert.match(read("app/(room)/page.tsx"), /export const maxDuration = 300/, "home keeps the same time as every page");
   assert.ok(!/Quinn/.test(inbox) && !/Quinn/.test(needsSrc) && !/queueQuinn/.test(actions), "no agent of one business is named in the shared app");
   assert.ok(!/href: "\/(approvals|proposals)"/.test(needsSrc) && !/companyHref\("approvals"\)/.test(needsSrc), "FYIs never link to the old pages");
 }
@@ -387,11 +379,9 @@ const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = 
   assert.equal(deptViewHref("cards"), "/?tab=departments");
   assert.equal(deptViewHref("chart"), "/?tab=departments&view=chart");
   assert.equal(SCHEDULE_HREF, "/settings/schedule");
-  const crewPage = read("app/(room)/crew/page.tsx"), layout = read("app/(room)/layout.tsx"), company = read("app/(room)/page.tsx");
+  const crewPage = read("app/(room)/crew/page.tsx"), layout = read("app/(room)/layout.tsx");
   assert.ok(/redirect\(/.test(crewPage) && /SCHEDULE_HREF/.test(crewPage) && !/OrgCanvas|OrgDay|<nav/.test(crewPage), "/crew only sends old links on");
-  assert.ok(!/href: "\/crew"/.test(layout) && /label: "Today"/.test(layout), "Crew left the menu");
-  assert.ok(/<OrgChartPane f=\{f\} edit=\{dview === "edit"\}/.test(company) && /aria-label="Departments view"/.test(company), "Company > Departments has the Cards / Chart switch and the chart");
-  assert.ok(/SCHEDULE_HREF\} className="dp-pill co-org"/.test(company) && /!f\.org\.on &&/.test(company), "an org that is off shows the Turn on pill");
+  assert.ok(!/href: "\/crew"/.test(layout) && /label: "Jobs"/.test(layout), "Crew left the menu; Jobs is home");
   const sched = read("app/(room)/settings/schedule/page.tsx");
   for (const bit of ["<OrgSwitch", "<OrgDay", "<ChainsBoard"]) assert.ok(sched.includes(bit), `Settings > Schedule has ${bit}`);
   assert.ok(/slug: "schedule"/.test(read("dashboard/settings-sections.ts")), "Schedule is a Settings section");
@@ -414,6 +404,6 @@ const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = 
 {
   const css = read("app/globals.css");
   assert.ok(/\.dp-nm b \{[^}]*display: block/.test(css), "an agent card's name is its own line");
-  for (const f of ["app/(room)/dept/[id]/page.tsx", "app/(room)/page.tsx"])
+  for (const f of ["app/(room)/dept/[id]/page.tsx"])
     assert.ok(/className="dp-nm"><b>\{a\.name\}<\/b><span>/.test(read(f)), `${f}: name in <b>, title in the <span> after it`);
 }

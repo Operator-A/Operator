@@ -10,11 +10,6 @@ import { SignOutButton } from "@/dashboard/components/signOut";
 import { BusinessFace, BusinessRows, DrawerBusinesses, NewBusinessRow } from "@/dashboard/components/businessMenu";
 import { switchBusiness } from "@/dashboard/businessActions";
 import { myBusinesses } from "@/dashboard/signin";
-import { companySeat, headOf } from "@/core/org";
-import { AskBar, AskFab } from "@/dashboard/components/askBar";
-import { deptHue, headAgentId, needsByDept } from "@/dashboard/dept-rules";
-import { SideDept } from "@/dashboard/components/deptTabs";
-import { addDeptHref } from "@/dashboard/company-rules";
 import { loadBusiness } from "@/core/business";
 import { UNKNOWN_BUSINESS, initials } from "@/core/business-rules";
 import { ROLE_LABELS, atLeast } from "@/core/roles";
@@ -47,43 +42,22 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
     .map((r) => ({ id: r.id, name: floor.byId[r.agent_id]?.name ?? r.agent_id, status: r.status, live: isLive(r, floor.now) }));
   // the red count: everything to Approve or Answer in the Inbox (decided 2026-12-09), from the floor's counts, no extra read
   const waiting = redOfFloor(floor);
-  // Today and the Inbox first; Activity and Connections under the departments; Settings sits apart at the bottom of the sidebar
+  // Jobs is home (docs/job-maps.md, slice 2 part 3, decided 2026-12-12), then the Inbox; Settings sits apart at the bottom
   const nav = [
-    // Today is the old Company page with the Inbox strip on top (inbox slice 1)
-    { href: "/", match: ["/", "/agents/*"], icon: "layout-dashboard", label: "Today" },
-    // the Inbox carries the red count: what the Company › Approvals tab held, and what the bell listed
+    { href: "/", match: ["/", "/jobs", "/jobs/*"], icon: "workflow", label: "Jobs" },
+    // the Inbox carries the red count: everything to Approve or Answer
     { href: INBOX_HREF, match: [INBOX_HREF, "/proposals*"], icon: "inbox", label: "Inbox", count: waiting ? String(waiting) : undefined, red: true },
-    // Jobs (docs/job-maps.md, slice 1): maps of steps OPERATOR runs; slice 2 makes it the home page
-    { href: "/jobs", match: ["/jobs", "/jobs/*"], icon: "workflow", label: "Jobs" },
-    // Projects (docs/projects.md, slice 1): goals with a finish line, a board of tasks and an owner agent
-    { href: "/projects", match: ["/projects", "/projects/*"], icon: "clipboard-list", label: "Projects" },
-    // the Handbook (handbook slice 1): what every agent reads, which was Company > Brand
+    // the Handbook (handbook slice 1): what every step's model reads
     { href: "/handbook", match: ["/handbook", "/handbook/*"], icon: "book-open", label: "Handbook" },
-    // Skills (docs/skills.md, skills library slice 1): the business's written ways to do a task, switched on per agent
+    // Skills (docs/skills.md): the business's written ways to do a task
     { href: "/skills", match: ["/skills", "/skills/*"], icon: "sparkles", label: "Skills" },
   ];
   // Activity is the Ops check and Runs on one page (docs/ops.md): a red dot only while something cheap to count is broken (failed or late jobs, paused connections)
   const more = [
     { href: ACTIVITY_HREF, match: [ACTIVITY_HREF, "/runs*"], icon: "activity", label: "Activity", dot: broken ? `${broken} need${broken === 1 ? "s" : ""} a look` : undefined },
-    // Packs (packs slice 4): every department and agent pack this business can add
-    { href: "/packs", match: ["/packs", "/packs/*"], icon: "package", label: "Packs" },
     { href: "/connections", match: "/connections", icon: "plug", label: "Connections", note: toConnect(floor.health, floor.grants), noteColor: "var(--ink2)" },
   ];
   const moreList = <><span className="side-h6">More</span>{more.map((it) => <SideLink key={it.label} {...it} />)}</>;
-  // each department under its own name, with its head and a red count of what waits on you there (docs/department-pages.md)
-  const deptNeeds = org ? needsByDept(org.departments.map((d) => d.id), floor.approvalOwners.map((o) => o.dept)).byDept : {};
-  const depts = (org?.departments ?? []).map((d, i) => {
-    const head = headAgentId(org!, d.id), seat = headOf(org!, d.id);
-    const who = head ? floor.byId[head]?.name : seat?.holder === "owner" ? "You" : null;
-    return { href: `/dept/${d.id}`, name: d.name, sub: who ? `${who} · ${seat?.title ?? "Head"}` : "No head yet", hue: deptHue(i), count: deptNeeds[d.id] ?? 0 };
-  });
-  // Add a department opens its sheet on the Company page: Avery's interview first, then department packs (packs slice 3)
-  const deptList = <><span className="side-h6">Departments</span>{depts.map((it) => <SideDept key={it.href} {...it} />)}<SideLink href={addDeptHref()} match={[]} icon="plus" label="Add a department" /></>;
-  const deptGroup = deptList && <div className="side-group">{deptList}</div>;
-  // the Ask your team bar (docs/handoffs.md, slice 3): the chief of staff's name from the chart already read, no fetch
-  const seat = org ? companySeat(org) : null;
-  const chief = (seat?.holder === "agent" && seat.agentId && floor.byId[seat.agentId]?.name) || "Avery";
-
   return (
     <div className="page">
       <div className="ws">
@@ -133,7 +107,6 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
               <div className="side-group">
                 {nav.map((it) => <SideLink key={it.label} {...it} />)}
               </div>
-              {deptGroup}
               <div className="side-group">{moreList}</div>
             </div>
             <SideLink href="/settings" match="/settings*" icon="settings" label="Settings" />
@@ -144,7 +117,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
               <SignOutButton />
             </div>
           </SideMenu>
-          <main className="main"><AskBar chief={chief} /><CompactWatch />{children}<AskFab chief={chief} /></main>
+          <main className="main"><CompactWatch />{children}</main>
           <LiveRefresher runs={recent} />
         </div>
         </MenuRoot>

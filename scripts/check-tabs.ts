@@ -22,12 +22,10 @@ import { followInk } from "../dashboard/components/tabInk";
 const css = readFileSync("app/globals.css", "utf8");
 const tabs = readFileSync("dashboard/components/deptTabs.tsx", "utf8");
 const dept = readFileSync("app/(room)/dept/[id]/page.tsx", "utf8");
-const company = readFileSync("app/(room)/page.tsx", "utf8");
 
 assert.match(tabs, /icon: TabIcon/, "every tab has an icon (TabLink.icon is required)");
 for (const k of ["overview", "chat", "agents", "goals", "chains", "approvals", "departments"]) assert.match(tabs, new RegExp(`^\\s*${k}: <`, "m"), `the ${k} tab has an icon drawn`);
 assert.match(dept, /href: tabHref\(id, t\), icon: t,/, "the department page passes each tab's icon");
-assert.match(company, /href: companyHref\(t\), icon: t,/, "the Company page passes each tab's icon");
 assert.match(tabs, /"--n": tabs\.length/, "the bar tells the CSS how many tabs it has");
 assert.match(css, /grid-template-columns: repeat\(var\(--n, 5\), minmax\(0, 1fr\)\)/, "the phone bar has one equal column per tab");
 assert.ok(!/grid-template-columns: \.8fr 1fr \.95fr 1\.3fr/.test(css) && !/\.dp\.co \.dp-tabs \{ grid-template-columns/.test(css), "the old four-column rules are gone");

@@ -1,7 +1,7 @@
 // Checks a department's Overview tab (overview slice 1): the counts, sums and bars worked out in code, and that
 // the page draws them without a model. No database, no network. Run: npm run check:overview
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { companyTiles, goalsTile, lastDays, revenueDays, type Snap } from "../dashboard/company-overview-rules";
 import { chainLast, dayKey, draftOutcomes, isWork, lastWeek, money, recentFailures, runsPerDay, type OvRun } from "../dashboard/overview-rules";
 
@@ -96,13 +96,7 @@ assert.deepEqual(goalsTile([{ title: "List size", status: "behind" }, { title: "
 assert.deepEqual(goalsTile([]), { ok: 0, total: 0, sub: "No goals yet" });
 assert.equal(goalsTile([{ title: "A", status: "reached" }, { title: "B", status: "no_measure" }]).sub, "1 not measured yet");
 
-// the Company page: Overview first, drawn from code, Avery's chat behind Ask, the report from core/reports
-const home = readFileSync("app/(room)/page.tsx", "utf8"), coView = readFileSync("dashboard/components/companyOverview.tsx", "utf8"), coRules = readFileSync("dashboard/company-overview-rules.ts", "utf8");
-for (const [name, src] of [["company page", home], ["company overview", coView], ["company rules", coRules]] as const) {
-  assert.ok(!/integrations\/llm|callModel|anthropic/i.test(src), `the ${name} calls no model`);
-}
-assert.ok(!/Date\.now\(\)/.test(coView) && !/Date\.now\(\)/.test(coRules), "drawn with the floor's time");
-assert.ok(/return <OverviewPane \{\.\.\.p\} \/>;/.test(home), "Overview is the Company page's default tab");
-assert.ok(/latestReports\(COMPANY_SCOPE\)/.test(home) && /company: true/.test(home), "the company report is the saved one, drawn as the company's");
+// the Company page is gone (jobs slice 2 part 3: Home is Jobs)
+assert.ok(!existsSync("dashboard/components/companyOverview.tsx"), "the Company overview is deleted with the Company page");
 assert.ok(/from\("kpi_snapshots"\)\.select\("date, revenue, orders, cash_usd"\)/.test(srv), "revenue, orders and cash come from the saved daily numbers");
 console.log("check:overview ok");

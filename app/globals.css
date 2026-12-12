@@ -185,7 +185,7 @@ html:has(.dp) { overscroll-behavior: none; }
 .seg a.on { background: var(--ink); color: var(--ws); }
 
 /* Crew (builder flow slice 5): a card per agent */
-.crew-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+
 /* department pages (docs/department-pages.md): header, tabs with a red count, agent cards */
 /* A department's page (docs/department-pages.md), ported from the approved mockup: a short header, glass tabs
    floating over the content, and the chat as a glass room over lavender and peach light. Everything is dp-. */
@@ -456,9 +456,7 @@ html:has(.dp) { overscroll-behavior: none; }
 .dp-act { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .dp-need { font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: var(--yel-soft); color: var(--yel-ink); white-space: nowrap; }
 .dp-need:hover { text-decoration: none; }
-.dp-newline { display: flex; gap: 10px; align-items: center; padding: 12px; border-radius: 16px; border: 1.5px dashed var(--bd); color: var(--mut); font-size: 13px; background: none; text-align: left; }
-.dp-newline b { color: var(--ink); }
-.dp-newline:hover { text-decoration: none; }
+
 .dp-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .dp-goal { background: var(--card); border: 1px solid var(--bd); border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 10px; color: var(--ink); animation: dpPop .5s both; }
 .dp-goal:hover { text-decoration: none; box-shadow: var(--gsh); }
@@ -662,24 +660,7 @@ a.ag-act, a.dp-tog { text-decoration: none; }
 /* department settings (slice 7): the gear on the header, and the sheet's own bits */
 .dp-gear { width: 30px; height: 30px; border-radius: 99px; border: 1px solid var(--bd); background: var(--card); color: var(--ink2); display: grid; place-items: center; }
 /* The Company page (docs/department-pages.md, slice 8): department cards, goals by department, Needs you pinned in Avery's chat */
-.co-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
-.co-card { background: var(--card); border: 1px solid var(--bd); border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 10px; color: var(--ink); text-decoration: none; transition: transform .25s, box-shadow .25s; }
-.co-card:hover { transform: translateY(-2px); box-shadow: var(--gsh); text-decoration: none; }
-.co-card-h { display: flex; align-items: center; gap: 10px; }
-.co-card-h i { width: 12px; height: 12px; border-radius: 99px; background: var(--hue); box-shadow: 0 0 0 5px color-mix(in srgb, var(--hue) 25%, transparent); flex: none; }
-.co-card-h b { font-size: 16px; letter-spacing: -.02em; }
-.co-chip { margin-left: auto; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
-.co-chip.warn { background: var(--yel-soft); color: var(--yel-ink); }
-.co-chip.ok { background: var(--mint-soft); color: var(--mint-ink); }
-.co-led { font-size: 12.5px; color: var(--mut); }
-.co-goal { font-size: 13px; color: var(--ink2); line-height: 1.45; }
-.co-goal b { color: var(--ink); }
-.co-spend { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--mut); }
-.co-word { font-size: 12.5px; color: var(--ink2); line-height: 1.45; border-top: 1px solid var(--bd); padding-top: 10px; }
-.co-gsec { display: flex; flex-direction: column; gap: 10px; }
-.co-gsec > header { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
-.co-gsec > header i { width: 9px; height: 9px; border-radius: 99px; background: var(--hue); }
-.co-gsec > header .dp-btn { margin-left: auto; }
+
 /* Company > Approvals holds everything the Approvals page did (slice 10, mockup v18) */
 .dp-btn.sm { height: 30px; padding: 0 10px; font-size: 12.5px; border-radius: 10px; }
 .co-full { flex-basis: 100%; }
@@ -701,14 +682,12 @@ a.co-row:hover { text-decoration: none; background: var(--soft); }
 .co-hist h5 { margin: 16px 0 2px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--mut); }
 .co-link { display: inline-block; margin-top: 12px; text-decoration: underline; }
 /* Company > Departments: cards or the living chart (slice 11, mockup v19) */
-.co-dtools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
-.co-dtools .sp { flex: 1; }
+
 .co-vseg { display: inline-flex; background: var(--soft); border-radius: 99px; padding: 3px; gap: 2px; }
 .co-vseg a { padding: 6px 14px; border-radius: 99px; font-size: 12.5px; font-weight: 700; color: var(--mut); }
 .co-vseg a:hover { text-decoration: none; color: var(--ink); }
 .co-vseg a.on { background: var(--card); color: var(--ink); box-shadow: var(--sh); }
-.co-linkbtn { font-size: 12.5px; font-weight: 700; color: var(--ink2); text-decoration: underline; padding: 4px; }
-.dp-pill.co-org { background: var(--yel-soft); color: var(--yel-ink); border-color: transparent; }
+
 .dp-gear:hover { color: var(--ink); text-decoration: none; }
 .apg input[type=text] { font: inherit; font-size: 14px; color: var(--ink); background: var(--card); border: 1px solid var(--bd); border-radius: 12px; padding: 10px 12px; }
 .ds-meter { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--mut) 18%, transparent); overflow: hidden; }
@@ -836,15 +815,9 @@ a.co-row:hover { text-decoration: none; background: var(--soft); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .side-label { padding: 14px 12px 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); }
 .count.red { background: var(--red); color: #fff; }
-.crew-card { gap: 12px; color: var(--ink); text-decoration: none; transition: transform .15s, box-shadow .15s; }
-.crew-card:hover { text-decoration: none; transform: translateY(-2px); box-shadow: 0 10px 26px rgba(17,17,26,.08); }
-@media (prefers-reduced-motion: reduce) { .crew-card, .crew-card:hover { transition: none; transform: none; } }
+
 /* card 370: an agent in no department, with Add to a department */
-.place-card:hover { transform: none; box-shadow: none; }
-.place-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; }
-.place-row .input { min-width: 0; padding: 0 12px; }
-.place-row .btn { grid-column: 1 / -1; justify-self: start; }
-@media (max-width: 520px) { .place-row { grid-template-columns: 1fr; } }
+
 .input { height: 42px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--soft); color: var(--ink); font-size: 13.5px; min-width: 0; }
 
 .switch { position: relative; width: 40px; height: 24px; border-radius: 999px; border: 0; background: var(--track); cursor: pointer; flex: none; transition: background .2s; }
@@ -1047,10 +1020,7 @@ a.rv-st:hover { text-decoration: none; border-color: var(--mut); }
 .bf-n { font-size: 13px; font-weight: 600; color: var(--acc-ink); }
 .bf-q { margin: 0; font-size: 36px; line-height: 1.12; letter-spacing: -.02em; }
 .bf-sub { margin: 0; font-size: 15.5px; line-height: 1.55; color: var(--ink2); max-width: 640px; }
-.bf-stack { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
-.bf-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
-.bf-field select.input { width: 100%; }
-.bf-k { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--mut); text-transform: uppercase; letter-spacing: .07em; }
+
 .bf-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .bf-chips.sm { gap: 6px; }
 .bf-chip { height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--bd); background: var(--card); color: var(--ink); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: transform .15s, border-color .15s; }
@@ -1217,45 +1187,13 @@ label.tc-rstep { cursor: pointer; }
 
 /* Crew > Org chart (docs/org-chart.md) */
 .org { display: flex; flex-direction: column; gap: 16px; }
-.org-top { display: flex; flex-direction: column; align-items: center; }
-.org-stem { width: 2px; height: 18px; background: var(--mut2); }
-.org-depts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; align-items: start; }
-.org-dept { gap: 10px; }
-.org-dept-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.org-dept-n { font-size: 16.5px; font-weight: 700; letter-spacing: -.01em; }
-.org-node { display: flex; flex-direction: column; gap: 8px; }
-.org-kids { display: flex; flex-direction: column; gap: 8px; padding-left: 14px; margin-left: 15px; border-left: 2px solid var(--bd); }
-.org-seat { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 52px; padding: 9px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--bd); color: var(--ink); text-align: left; font: inherit; text-decoration: none; }
-button.org-seat:hover { border-color: var(--mut2); }
-button.org-seat { cursor: pointer; }
-.org-seat.wide { width: min(100%, 380px); box-shadow: 0 6px 18px rgba(17,17,26,.06); }
-.org-top > .org-seat.you { width: min(100%, 300px); }
-.org-seat.open { background: transparent; border: 1.5px dashed var(--mut2); }
-.org-seat.you { background: var(--acc-soft); border-color: transparent; }
-.org-plus { background: var(--soft); color: var(--ink2); }
-.org-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.org-who b { font-size: 14px; font-weight: 600; line-height: 1.25; }
-.org-who > span { font-size: 12px; color: var(--ink2); line-height: 1.35; overflow-wrap: anywhere; }
-.org-who .org-last { color: var(--mut); font-size: 11.5px; }
+
 /* a seat's editor in its own place on the chart ("Pages instead of drawers" slice 6) */
-.org-edit { width: 100%; min-width: 0; background: var(--card); border: 2px solid var(--gdark, var(--ink)); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
-.org-top > .org-edit { width: min(100%, 380px); }
-.org-edit-h { display: flex; align-items: center; gap: 8px; }
-.org-edit-h b { font-size: 15px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.org-form { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--bd); }
-.org-form .btn { align-self: flex-start; }
-.org-dept.wide { grid-column: 1 / -1; }
-.org-kids.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; padding-left: 0; margin-left: 0; border-left: 0; padding-top: 4px; }
+
 .org-rules { font-size: 12.5px; }
 .org-rules summary { cursor: pointer; color: var(--ink2); }
 .org-rules ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; line-height: 1.45; }
 /* Edit chart on a phone */
-@media (max-width: 760px) {
-  .org-dept { padding: 14px; }
-  .org-seat { min-height: 48px; padding: 7px 10px; }
-  .org-who .org-last { display: none; }
-  .org-kids { padding-left: 10px; margin-left: 12px; }
-}
 
 /* Goals (docs/company-mode.md, slice 2) */
 .goal-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 10px; }
@@ -1469,16 +1407,7 @@ a.goal-add:hover { text-decoration: none; color: var(--ink); }
   .bs-go { width: 100%; margin-top: auto; } .bs-go .ob-btn { height: 50px; }
 }
 /* Company page "Finish your brand book" card (brand book onboarding slice 1), ported from the approved mockup. */
-.bd-due { display: flex; align-items: center; gap: 22px; padding: 20px 22px; }
-.bd-ring { width: 52px; height: 52px; flex: none; border-radius: 99px; display: grid; place-items: center; }
-.bd-ring span { width: 40px; height: 40px; border-radius: 99px; background: var(--card-solid, var(--ws, #fff)); display: grid; place-items: center; font-size: 13px; font-weight: 700; color: var(--ink); }
-.bd-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.bd-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .bd-top b { font-size: 17px; }
-.bd-tag { font-size: 12px; font-weight: 600; color: #3B4BD8; background: rgba(124, 140, 248, .16); border-radius: 999px; padding: 3px 10px; }
-.bd-line { font-size: 14px; color: var(--ink2); }
-.bd-go { display: grid; place-items: center; height: 44px; padding: 0 22px; border-radius: 999px; background: var(--ink); color: var(--pg, #fff); font-weight: 600; font-size: 14px; text-decoration: none; white-space: nowrap; }
-.bd-go:hover { text-decoration: none; color: var(--pg, #fff); opacity: .9; }
-@media (max-width: 720px) { .bd-due { flex-wrap: wrap; gap: 14px; padding: 16px; } .bd-go { width: 100%; } }
+
 /* Brand book walk (brand book onboarding slice 2), ported from the approved mockup's "Do it here: the walk" */
 .bs-claude { width: 860px; max-width: 100%; display: flex; flex-direction: column; gap: 10px; font-size: 14px; color: #4A4A55; }
 .bs-claude b { color: #14141A; }
@@ -1774,11 +1703,7 @@ textarea.input { height: auto; min-height: 84px; padding: 12px 16px; border-radi
 .ops-fine-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; padding: 0 2px 4px 18px; }
 .ops-fine-grid span { font-size: 12.5px; color: #3A3A42; line-height: 1.45; }
 .ops-sheet-bg { display: none; }
-.ibs-ops { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; background: var(--track, #F4F4F6); text-decoration: none; color: var(--mut); font-size: 13px; margin-top: 4px; }
-.ibs-ops i { width: 8px; height: 8px; border-radius: 99px; background: var(--mut2); flex: none; }
-.ibs-ops b { flex: 1; font-weight: 600; } .ibs-ops span { color: #4A4A52; font-weight: 600; }
-.ibs-ops.fix { background: #FDF6F4; color: var(--ink); } .ibs-ops.fix i { background: #C8341E; } .ibs-ops.fix b { font-weight: 700; }
-:root[data-theme="dark"] .ibs-ops.fix { background: rgba(200, 52, 30, .12); } :root[data-theme="dark"] .ibs-ops span { color: var(--ink2); }
+
 .ops-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
 .ops-grid.solo { grid-template-columns: minmax(0, 1fr); }
 .ops-spend { background: var(--card); border-radius: 22px; box-shadow: 0 8px 24px rgba(17, 17, 26, .06); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
@@ -2265,9 +2190,7 @@ a.ov-tile:hover { text-decoration: none; border-color: var(--mut2); }
 .ov-kind.mint { background: var(--mint-soft); color: var(--mint-ink); }
 .ov-line.todo { padding-left: 22px; position: relative; }
 .ov-line.todo::before { content: ""; position: absolute; left: 0; top: 4px; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--mut2); box-sizing: border-box; }
-.co-unit { font-size: 15px; color: var(--mut); font-weight: 600; letter-spacing: 0; }
-.co-charts { grid-template-columns: minmax(0, 1fr); }
-.co-ov > .card { max-width: 720px; }
+
 /* the Ask button in the header (it opens the Ask page) */
 .dp-ask { height: 30px; padding: 0 12px; border-radius: 99px; border: 1px solid var(--bd); background: var(--card); color: var(--ink); font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .dp-ask:hover { text-decoration: none; border-color: var(--mut2); }
@@ -4137,34 +4060,23 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
 @media (max-width: 860px) { .ho-can-row { grid-template-columns: 1fr; } }
 /* the Ask your team bar (docs/handoffs.md, slice 3, the approved mockup): one line at the top of every page on a wide
    screen; on a phone a dark Ask pill in the floating header opens the chief of staff's Ask page instead */
-.askbar { flex: none; display: flex; align-items: center; gap: 10px; background: color-mix(in srgb, var(--card) 75%, transparent); border-radius: 999px; padding: 6px 6px 6px 18px; box-shadow: 0 8px 24px rgba(17, 17, 26, .06); border: 1px solid var(--bd); }
-.askbar-ic { display: grid; place-items: center; color: var(--acc); flex: none; }
-.askbar input { flex: 1; min-width: 0; text-overflow: ellipsis; border: 0; background: none; font: inherit; font-size: 14px; outline: none; color: var(--ink); }
-.askbar input::placeholder { color: var(--mut); }
-.askbar:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 25%, transparent), 0 8px 24px rgba(17, 17, 26, .06); }
-.askbar button { font: inherit; height: 36px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--ink); color: var(--ws); font-weight: 600; font-size: 13px; cursor: pointer; flex: none; }
-.askbar button:disabled { opacity: .5; cursor: default; }
+
 /* More room on a wide screen (decided 2026-12-09, the approved mockup; docs/control-room.md, "More room"). On the
    Company and department pages the Ask bar floats at the top of the frame; once the pane scrolls (CompactWatch sets
    data-tight) it slides into the header row on the right, the title drops to one line and the subtitle hides. */
 @media (min-width: 861px) {
   .main:has(> .dp) { position: relative; --ask-w: clamp(240px, 28vw, 380px); }
-  .main:has(> .dp) > .askbar { position: absolute; z-index: 6; top: 24px; left: 24px; right: 24px; height: 50px; margin: 0;
-    transition: left .35s cubic-bezier(.22,.8,.2,1), height .35s cubic-bezier(.22,.8,.2,1), padding .35s cubic-bezier(.22,.8,.2,1); }
-  .main:has(> .dp) > .askbar button { transition: height .35s cubic-bezier(.22,.8,.2,1); }
-  .main:has(> .askbar) > .dp { padding-top: 64px; transition: padding-top .35s cubic-bezier(.22,.8,.2,1), gap .35s; }
+
   .dp-led { max-height: 3em; overflow: hidden; transition: max-height .35s cubic-bezier(.22,.8,.2,1), opacity .25s; }
   .dp-stat { transition: margin-right .35s cubic-bezier(.22,.8,.2,1); }
   .dp-head > :nth-child(2) { min-width: 0; }
-  .main[data-tight]:has(> .dp) > .askbar { left: calc(100% - 24px - var(--ask-w)); height: 40px; padding: 3px 3px 3px 14px; }
-  .main[data-tight]:has(> .dp) > .askbar button { height: 32px; }
+
   .main[data-tight] > .dp { padding-top: 0; gap: 4px; }
   .main[data-tight] .dp-head { gap: 10px; min-height: 40px; }
   .main[data-tight] .dp-icon { width: 32px; height: 32px; border-radius: 11px; }
   .main[data-tight] .dp-icon i { width: 10px; height: 10px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--hue) 25%, transparent); }
   .main[data-tight] .dp-head h1 { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .main[data-tight] .dp-led { max-height: 0; max-width: 0; white-space: nowrap; opacity: 0; }
-  .main[data-tight]:has(> .askbar) .dp-stat { margin-right: calc(var(--ask-w) + 12px); }
 
   /* the sidebar folds into a rail of icons and department dots; names show on hover and stay for screen readers */
   .side { transition: width .35s cubic-bezier(.22,.8,.2,1), padding .35s cubic-bezier(.22,.8,.2,1); }
@@ -4198,18 +4110,18 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
   .side.side-auto .side-h6 { font-size: 0; height: 1px; margin: 10px 8px; background: var(--bd); }
 }
 @media (max-width: 860px) { .side-fold { display: none; } }
-@media (prefers-reduced-motion: reduce) { .main > .askbar, .main > .askbar button, .side, .dp-led, .dp-stat { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .side, .dp-led, .dp-stat { transition: none !important; } }
 /* The phone's Ask pill (decided 2026-12-09, the approved mockup): the one way to ask on a phone, bottom right. A
    department page's pill asks its head and the team pill steps aside there; above a page's own bottom bar (an agent's
    Run now, an Inbox card's buttons, New agent's bar) it sits higher; a chat with its own box hides it (check:phone-ask) */
 .ask-fab { display: none; }
 @media (max-width: 860px) {
-  .askbar { display: none; }
+
   .ask-fab { --fab-lift: 0px; display: flex; align-items: center; gap: 8px; position: fixed; z-index: 45; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px + var(--fab-lift));
     height: 48px; padding: 0 18px 0 15px; border-radius: 99px; background: var(--gdark, var(--ink)); color: var(--on-gdark, var(--ws)); font-size: 14.5px; font-weight: 600; box-shadow: 0 12px 28px -10px rgba(20,20,40,.55); }
   .ask-fab:hover { text-decoration: none; }
   .ask-fab svg { width: 18px; height: 18px; flex: none; }
-  .ws:has(.ask-fab-dept) .ask-fab-team, .ws:has(.bbi-compose) .ask-fab { display: none; }
+  .ws:has(.bbi-compose) .ask-fab { display: none; }
   .ws:has(.ibx[data-picked="1"] .ibx-foot) .ask-fab { --fab-lift: 64px; }
 }
 @media (max-width: 820px) {
@@ -4218,110 +4130,25 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
 }
 /* The org chart board on Company > Departments (docs/handoffs.md, slice 3, the approved mockup's chart board): a
    Leadership box, curved wires with counts, a dashed tinted box per department, agent cards with 14-day bars */
-.obd-top { display: flex; align-items: center; gap: 12px; }
-.obd-top .obd-cap { flex: 1; }
-.obd-cap { font-size: 12px; font-weight: 700; color: var(--mut); letter-spacing: .05em; text-transform: uppercase; }
-.obd-range { display: inline-flex; gap: 4px; background: var(--soft); border-radius: 999px; padding: 3px; }
-.obd-range button { font: inherit; border: 0; background: none; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; color: var(--ink2); cursor: pointer; }
-.obd-range button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 700; box-shadow: 0 2px 8px rgba(17, 17, 26, .06); }
-.ob { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
-.obd-chart { overflow-x: auto; padding-bottom: 6px; }
-.obd-inner { min-width: calc(var(--cols) * 210px); display: flex; flex-direction: column; }
-.obd-lab { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11px; font-weight: 600; letter-spacing: .14em; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.obd-lab a { color: inherit; } .obd-lab a:hover { text-decoration: none; opacity: .8; }
-.obd-lead { align-self: center; width: min(400px, 100%); border-radius: 24px; border: 1.5px dashed #B9A3E6; background: rgba(239, 233, 251, .55); padding: 14px 22px 16px; display: flex; flex-direction: column; gap: 12px; }
-.obd-lead > .obd-lab { color: #5B3FA8; font-size: 12px; letter-spacing: .18em; }
-.obd-card { border-radius: 16px; background: var(--card); box-shadow: 0 6px 18px rgba(17, 17, 26, .07); padding: 10px 11px; display: flex; flex-direction: column; gap: 7px; border: 1.5px solid var(--bd); color: var(--ink); min-width: 0; }
-.obd-card:hover { text-decoration: none; border-color: var(--mut2); }
-.obd-card.live { border-color: #B9D0C2; }
-.obd-chief { border-radius: 18px; padding: 12px 14px; gap: 8px; }
-.obd-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.obd-av { border-radius: 99px; display: grid; place-items: center; font-weight: 700; font-size: 12px; flex: none; background: var(--acc-soft); color: #2A2A33; }
-.obd-chief .obd-av { box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px #B9A3E6; font-size: 14px; }
-.obd-nm { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.obd-nm b { font-size: 13px; } .obd-chief .obd-nm b { font-size: 14px; }
-.obd-nm span { font-size: 11px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.obd-dot { width: 8px; height: 8px; border-radius: 99px; flex: none; display: inline-block; background: var(--mut2); }
-.obd-dot.working { background: #2C8259; animation: obd-pulse 1.4s infinite; }
-.obd-dot.waiting { background: #E5A000; }
-.obd-dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--mut2); }
+
 @keyframes obd-pulse { 0% { box-shadow: 0 0 0 0 rgba(44, 130, 89, .5); } 100% { box-shadow: 0 0 0 7px rgba(44, 130, 89, 0); } }
-.obd-st { font-size: 11.5px; font-weight: 700; display: flex; align-items: center; gap: 5px; color: var(--ink2); }
-.obd-st.working { color: #1F6B47; } .obd-st.waiting { color: #8A5A00; }
-.obd-chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.obd-chip { font-size: 11px; font-weight: 600; border-radius: 8px; padding: 3px 7px; align-self: flex-start; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--soft); color: var(--ink2); }
-.obd-chip.work { background: #E3F5EC; color: #1F6B47; }
-.obd-chip.wait { background: #FFF1DC; color: #8A5A00; }
-.obd-bars { display: block; width: 100%; }
-.obd-bars .ok { fill: #7C8FD6; } .obd-bars .bad { fill: var(--red); } .obd-bars .tcc-stub { fill: var(--soft); }
-.obd-foot { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--ink2); }
-.obd-chief .obd-foot { font-size: 11.5px; gap: 10px; }
-.obd-k { letter-spacing: .08em; font-weight: 700; }
-.obd-meta { flex: 1; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.obd-ok { flex: 1; min-width: 40px; border-radius: 99px; overflow: hidden; }
-.obd-ok .g { fill: #2C8259; } .obd-ok .rest, .obd-ok .none { fill: var(--soft); }
+
 .tone-good { color: #1F6B47; } .tone-warn { color: #8A5A00; } .tone-bad { color: var(--red-ink); } .tone-none { color: var(--mut); }
-.obd-wires { position: relative; }
-.obd-wires svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
 .obd-wire { fill: none; stroke: var(--mut2); stroke-width: 2; stroke-dasharray: 5 5; stroke-linecap: round; }
 .obd-wire.on { stroke: #B4531C; stroke-width: 3; stroke-dasharray: none; opacity: .55; }
 .obd-wire.on.lit { stroke-width: 4; opacity: 1; }
-.obd-count { position: absolute; top: 40px; transform: translateX(-50%); height: 24px; min-width: 30px; padding: 0 9px; border-radius: 99px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
-  background: var(--card); color: #8A3D12; border: 1.5px solid #E7C3A8; }
-.obd-count.sel { background: #B4531C; color: #fff; border-color: #B4531C; }
-.obd-count.sm { position: static; transform: none; height: 22px; min-width: 28px; font-size: 11.5px; padding: 0 8px; }
-.obd-from { display: none; }
-.obd-depts { display: grid; grid-template-columns: repeat(var(--cols), minmax(190px, 1fr)); gap: 16px; align-items: start; }
-.obd-dept { --tint: color-mix(in srgb, var(--hue) 22%, transparent); border-radius: 22px; border: 1.5px dashed color-mix(in srgb, var(--hue) 75%, var(--ink) 10%); background: var(--tint); padding: 12px 10px; display: flex; flex-direction: column; min-width: 0; }
-.obd-dept > .obd-lab { color: color-mix(in srgb, var(--hue) 45%, var(--ink)); padding: 2px 4px 0; }
-.obd-dsub { font-size: 11.5px; color: var(--ink2); padding: 4px 4px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.obd-seat { display: flex; flex-direction: column; }
+
 .obd-join { position: relative; height: 22px; display: flex; align-items: center; padding-left: 104px; }
 .obd-join i { position: absolute; left: 90px; top: 0; width: 2px; height: 22px; border-radius: 2px; background: var(--mut2); }
 .obd-join.on i { width: 4px; background: rgba(180, 83, 28, .55); }
 .obd-join.lit i { background: #B4531C; }
-.obd-open { border-radius: 16px; border: 1.5px dashed var(--mut2); padding: 14px 12px; display: flex; flex-direction: column; gap: 4px; color: var(--ink2); }
-.obd-open:hover { text-decoration: none; border-color: var(--mut); }
-.obd-open b { font-size: 13px; } .obd-open span { font-size: 11.5px; color: var(--mut); }
-.obd-open em { font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--acc-ink); }
-.obd-open.you { border-style: solid; background: var(--card); }
-.obd-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; position: sticky; top: 12px; }
-.obd-panel { background: var(--card); border-radius: 22px; box-shadow: 0 8px 24px rgba(17, 17, 26, .06); border: 1px solid var(--bd); padding: 16px 18px; display: flex; flex-direction: column; gap: 9px; }
-.obd-panel h2 { margin: 0; font-size: 17px; }
-.obd-sub { font-size: 12.5px; color: var(--ink2); }
-.obd-it { display: flex; flex-direction: column; gap: 3px; border-top: 1px solid var(--bd); padding: 9px 0 0; color: var(--ink); }
-a.obd-it:hover { text-decoration: none; } a.obd-it:hover .obd-task { color: var(--acc-ink); }
-.obd-it-top { display: flex; gap: 8px; align-items: center; } .obd-it-top b { font-size: 13px; flex: 1; }
-.obd-state { font-size: 11.5px; font-weight: 700; border-radius: 99px; padding: 2px 8px; background: var(--soft); color: var(--ink2); }
-.obd-state.s-working, .obd-state.s-queued { background: #E3F5EC; color: #1F6B47; }
-.obd-state.s-waiting_ok { background: #FFF1DC; color: #8A5A00; }
-.obd-state.s-failed, .obd-state.s-stopped { background: var(--red-soft); color: var(--red-ink); }
-.obd-task { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
-.obd-res { font-size: 12px; color: var(--ink2); overflow-wrap: anywhere; }
-.obd-legend { background: color-mix(in srgb, var(--card) 70%, transparent); border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; color: var(--ink2); }
-.obd-legend > span { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.obd-legend .lg-on { width: 22px; height: 3px; border-radius: 2px; background: #B4531C; }
-.obd-legend .lg-off { width: 22px; height: 0; border-top: 2px dashed var(--mut2); }
-:root[data-theme="dark"] .obd-lead { background: rgba(91, 63, 168, .16); }
-:root[data-theme="dark"] .obd-lead > .obd-lab { color: #C9B6FF; }
-:root[data-theme="dark"] .obd-chip.work, :root[data-theme="dark"] .obd-state.s-working { background: rgba(44, 130, 89, .22); color: #8FE0B5; }
-:root[data-theme="dark"] .obd-chip.wait, :root[data-theme="dark"] .obd-state.s-waiting_ok { background: rgba(229, 160, 0, .18); color: #F5C860; }
-@media (max-width: 1100px) { .ob { grid-template-columns: 1fr; } .obd-side { position: static; } }
-@media (max-width: 760px) {
-  .obd-inner { min-width: 0; }
-  .obd-lead { width: 100%; }
-  .obd-wires { display: none; }
-  .obd-depts { grid-template-columns: 1fr; margin-top: 14px; }
-  .obd-from { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-family: "Plus Jakarta Sans", system-ui, sans-serif; letter-spacing: 0; font-weight: 600; }
-  .obd-card, .obd-open { min-height: 44px; }
-}
-@media (prefers-reduced-motion: reduce) { .obd-dot.working { animation: none; } }
 
 /* The Inbox (docs/inbox.md, inbox slice 1), ported from the approved mockup's desktop Inbox, Today and phone boards.
    Kind chips: Approve amber, Answer blue, FYI grey; the red count is the menu's. Everything is ibx- (ibs- for Today's strip). */
 .ibx { --ibx-am: #FFF1DC; --ibx-am-ink: #8A5A00; --ibx-bl: #E6EEFB; --ibx-bl-ink: #234E99; --ibx-gr: #F0F0F2; --ibx-gr-ink: #3A3A42; gap: 14px; }
-:root[data-theme="dark"] .ibx, :root[data-theme="dark"] .ibs { --ibx-am: #3A2E14; --ibx-am-ink: #F5C46B; --ibx-bl: #1C2740; --ibx-bl-ink: #9DBBF2; --ibx-gr: #26262C; --ibx-gr-ink: #C3C3CB; }
-.ibs { --ibx-am: #FFF1DC; --ibx-am-ink: #8A5A00; --ibx-bl: #E6EEFB; --ibx-bl-ink: #234E99; --ibx-gr: #F0F0F2; --ibx-gr-ink: #3A3A42; }
+:root[data-theme="dark"] .ibx { --ibx-am: #3A2E14; --ibx-am-ink: #F5C46B; --ibx-bl: #1C2740; --ibx-bl-ink: #9DBBF2; --ibx-gr: #26262C; --ibx-gr-ink: #C3C3CB; }
+
 .ibx-sr { position: absolute; left: -9999px; }
 .ibx-sp { flex: 1; }
 .ibx-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -4389,17 +4216,7 @@ a.obd-it:hover { text-decoration: none; } a.obd-it:hover .obd-task { color: var(
 .ibx-hist summary::-webkit-details-marker { display: none; }
 .ibx-hist h5 { margin: 12px 0 2px; font-size: 13px; }
 /* Today's Inbox strip */
-.ibs { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
-.ibs-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.ibs-h h2 { margin: 0; font-size: 16px; }
-.ibs-h > span:not(.ibx-sp) { font-size: 13px; color: var(--ink2); }
-.ibs-h a { font-size: 13px; font-weight: 600; color: var(--ink); }
-.ibs-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.ibs-card { border: 1px solid var(--bd); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.ibs-card b { font-size: 14.5px; line-height: 1.35; min-height: 40px; overflow-wrap: anywhere; }
-.ibs-btns { display: flex; gap: 6px; margin-top: auto; }
-.ibs-btns .ibx-btn { height: 36px; padding: 0 14px; font-size: 13px; }
-.ibs-none { font-size: 13.5px; color: var(--ink2); }
+
 @media (max-width: 1100px) { .ibx-grid { grid-template-columns: 340px minmax(0, 1fr); } }
 @media (max-width: 860px) {
   .ibx { padding: calc(env(safe-area-inset-top, 0px) + 64px) 16px 16px; overflow-y: auto; overscroll-behavior-y: contain; }
@@ -4427,7 +4244,7 @@ a.obd-it:hover { text-decoration: none; } a.obd-it:hover .obd-task { color: var(
   .ibx-foot .ibx-sp { display: none; }
   .ibx-foot .ibx-btn { height: 46px; flex: 1; justify-content: center; }
   .ibx-foot .ibx-btn.soft { flex: none; width: 46px; padding: 0; font-size: 0; gap: 0; }
-  .ibs-grid { grid-template-columns: minmax(0, 1fr); }
+
 }
 
 /* ---- Projects (docs/projects.md, projects slice 1), ported from the approved mockup's boards */

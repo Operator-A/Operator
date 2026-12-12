@@ -87,8 +87,9 @@ export function SetupCheckCard({ tile, name, mark, initial, owner, approver, aut
     return () => clearInterval(t);
   }, [running, tile]);
 
-  const shown = (c?.findings ?? []).map((f, i) => ({ f, i })).filter(({ f }) => f.state !== "skipped");
-  const skipped = (c?.findings.length ?? 0) - shown.length;
+  // skipped findings stay on the card, last, with Open again (the Company page that held them is gone, jobs slice 2 part 3)
+  const all = (c?.findings ?? []).map((f, i) => ({ f, i }));
+  const shown = [...all.filter(({ f }) => f.state !== "skipped"), ...all.filter(({ f }) => f.state === "skipped")];
   return (
     <div className="stack rule" style={{ gap: 10, paddingTop: 12 }} aria-live="polite">
       <span className="row wrap" style={{ gap: 8, justifyContent: "space-between", alignItems: "baseline" }}>
@@ -105,7 +106,6 @@ export function SetupCheckCard({ tile, name, mark, initial, owner, approver, aut
         <>
           {c.summary && <span style={{ fontSize: 14 }}>{c.summary}</span>}
           {shown.length > 0 && <ul className="stack" style={{ gap: 0, margin: 0, padding: 0 }}>{shown.map(({ f, i }) => <FindingRow key={i} f={f} i={i} tile={tile} canEdit={approver} owner={owner} onChange={setC} />)}</ul>}
-          {skipped > 0 && <span className="ink2" style={{ fontSize: 12.5 }}>{skipped} skipped. They wait on your Company page.</span>}
           <span className="ink2" style={{ fontSize: 12.5 }}>The check changed nothing in {name}{c.findings.some((f) => f.fix) ? "; Fix it for me only stages changes for you to approve" : ""}. This check cost {usd(c.costUsd)}.</span>
         </>
       )}

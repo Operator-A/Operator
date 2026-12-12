@@ -296,7 +296,7 @@ assert.deepEqual(boardCounts([row("r", "red"), row("a", "amber"), row("g", "gree
 assert.deepEqual(boardCounts([]), { behind: 0, close: 0, onTrack: 0 });
 
 // wiring: one round for every agent, streamed, rows open the Scoreboard tab, the old Overview parts gone
-const sbLoad = read("core/scoreboard.ts"), card = read("dashboard/components/scoreboardCard.tsx"), home = read("app/(room)/page.tsx"), deptPage = read("app/(room)/dept/[id]/page.tsx");
+const sbLoad = read("core/scoreboard.ts"), card = read("dashboard/components/scoreboardCard.tsx"), deptPage = read("app/(room)/dept/[id]/page.tsx");
 assert.match(sbLoad, /^import "server-only";/);
 assert.match(sbLoad, /from\("agent_runs"\)[^\n]*\.in\("agent_id", \[\.\.\.list\]\)/, "one runs query for every agent, never one per agent");
 assert.match(sbLoad, /return \{ rows, capped: true \}/, "past the cap, it says so");
@@ -306,13 +306,8 @@ assert.ok(!/callMcpTool|integrations\/|fetch\(/.test(sbLoad), "saved rows only")
 assert.match(card, /href=\{scoreHref\(r\.id\)\}/, "a row opens the agent's Scoreboard tab");
 assert.match(read("dashboard/agent-page-rules.ts"), /scoreHref = \(agentId: string\): string => `\/agents\/\$\{encodeURIComponent\(agentId\)\}\?tab=score`/);
 assert.ok(!/"use client"|useState|db\(\)/.test(card), "the card only draws, on the server");
-assert.match(home, /companyRows\(rows\)/, "Company: on-duty agents, behind first");
-assert.match(home, /f\.crew\.filter\(\(a\) => f\.agents\[a\.id\]\?\.enabled\)/);
 assert.match(deptPage, /<ScoreboardCard rows=\{sortRows\(rows\)\} empty=/, "a department: all of its agents, each with its stage chip (hire, train and retire slice 3)");
 assert.match(card, /r\.chip && <span className=\{`lf-chip \$\{r\.chip\.tone\}`\}>/, "the stage chip replaced the off-duty chip");
-const co2 = read("dashboard/components/companyOverview.tsx");
-assert.ok(co2.indexOf("{inbox}") > 0 && co2.indexOf("{inbox}") < co2.indexOf("{board}") && co2.indexOf("{board}") < co2.indexOf("ov-top"), "the card sits right under the Inbox strip (inbox slice 1), before the report");
-assert.ok(!/Runs per day by department|co-ov-depts|CoDept|CoStack/.test(co2 + home), "runs per day by department and the department cards are gone");
 assert.ok(!/SpendChart|spendRows|OvSpend/.test(read("dashboard/components/overview.tsx") + deptPage + read("dashboard/components/widgetGrid.tsx") + read("dashboard/overview-rules.ts")), "AI spend by agent is gone");
 assert.ok(!/\.co-ov-dcard|\.co-stack|\.ov-spend|\.ov-track/.test(read("app/globals.css")), "its styles went with it");
 const ov = read("dashboard/components/overview.tsx");

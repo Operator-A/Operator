@@ -133,7 +133,7 @@ assert.match(sum, /\{ \.\.\.live\.spec, mandate: text \}/, "only the summary cha
 assert.match(sum, /\{ \.\.\.draft\.spec, mandate: text \}/, "an open draft keeps its changes and stays the draft");
 
 // ---- old links land on it, and the drawer is gone
-for (const f of ["app/(room)/dept/[id]/page.tsx", "app/(room)/page.tsx"]) {
+for (const f of ["app/(room)/dept/[id]/page.tsx"]) {
   const src = read(f);
   assert.match(src, /sp\.agent !== NEW_AGENT && \/\^\[a-z0-9_\]\{1,60\}\$\/\.test\(sp\.agent\)\) redirect\(agentHref\(sp\.agent, null, readFill\(sp\.at, sp\.days\)\)\)/, `${f}: an old ?agent= link goes to the agent's page`);
   assert.ok(!/\bAgentSheetFor\b/.test(src), `${f}: no agent sheet over the page`);
@@ -150,7 +150,7 @@ assert.match(nui, /className="apg apn dp-tok"/, "built on the agent page's frame
 assert.match(nui, /router\.replace\(agentHref\(r\.agentId\)\)/, "once made, the address becomes the agent's own page");
 assert.ok(!/ag-bg|router\.refresh\(|db\(\)/.test(nui), "no drawer, no refresh after the action, no database from the page");
 assert.match(nui, /disabled=\{!c\.ready\}/, "an action that isn't ready can't be turned on");
-for (const f of ["app/(room)/dept/[id]/page.tsx", "app/(room)/page.tsx"]) {
+for (const f of ["app/(room)/dept/[id]/page.tsx"]) {
   const src = read(f);
   assert.match(src, /if \(sp\.agent === NEW_AGENT\) redirect\(newAgentHref\((id)?\)\)/, `${f}: an old ?agent=new link goes to the New agent page`);
   assert.ok(!/NewAgentSheet/.test(src), `${f}: no new-agent sheet over the page`);
