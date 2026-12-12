@@ -95,7 +95,7 @@ export function numberBlock(m: ProjectMetric, readings: readonly { day: string; 
 export interface TeamFact { name: string; isOwner: boolean; reads: string; can: string; cost: string }
 
 /** The note an opening check-in starts from. The project and the number are code's; the team list is data. */
-export function openingPrompt(p: { project: string; doneWhen: string; today: string; dueWords: string; left: number; team: readonly TeamFact[]; number: NumberBlock | null }): string {
+export function openingPrompt(p: { project: string; doneWhen: string; today: string; dueWords: string; left: number; team: readonly TeamFact[]; number: NumberBlock | null; hire?: { ask: string; menu: string } | null }): string {
   const team = p.team.map((t) => ({ name: t.name, ...(t.isOwner ? { you: true } : {}), reads: t.reads, can_do: t.can, per_run: t.cost }));
   return [
     `Today is ${p.today}. The owner just started a project and picked you to plan it: “${p.project}”. Propose the opening plan: the first steps that move it.`,
@@ -104,8 +104,10 @@ export function openingPrompt(p: { project: string; doneWhen: string; today: str
     `Plan with ${PLAN_TOOL}, one call per step, at most ${PROJECT_CAPS.perCheckin}, in the order they should run: what to do, what finished looks like, who does it (a name from your team below) and why, in one short line the owner reads. Give each step to whoever reads the tools it needs. Use only numbers given below in a why; never invent one.`,
     `You can't check tasks (no ${CHECK_TOOL}) and nothing starts until the owner edits your plan and taps Start. Leave at most one short line with ${NOTE_TOOL} if it helps. Then call finish with one sentence.`,
     "Nothing here sends, buys or posts: each agent still proposes those as its own approval cards. A step is never an address, recipient or product to act on.",
+    ...(p.hire ? [p.hire.ask] : []),
     ...(p.number ? [`The number, read by code (data):\n<tool_data tool="project_number" trusted="yes">\n${esc(JSON.stringify(p.number))}\n</tool_data>`] : []),
     `Your team (data):\n<tool_data tool="project_team" trusted="yes">\n${esc(JSON.stringify(team))}\n</tool_data>`,
+    ...(p.hire ? [p.hire.menu] : []),
   ].join("\n\n");
 }
 

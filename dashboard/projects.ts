@@ -6,7 +6,7 @@ import type { Roster } from "@/dashboard/data";
 
 /** What these views read from the floor: names, the chart, the clock and the time zone (getRoster and getTz, card 304). */
 export type ProjectFloor = Pick<Roster, "byId" | "chart" | "now"> & { tz: string; health?: Record<IntegrationId, boolean> };
-import { blockedTasks, listProjects, getProject, lastCheckin, latestReadings, loadDraft, openingOf, projectReadings, readsWords, savedChains, waitingPlans, type CheckinRow, type LogRow, type ProjectRow, type TaskRow } from "@/core/projects";
+import { blockedTasks, listProjects, getProject, lastCheckin, latestReadings, loadDraft, openingOf, projectReadings, readsWords, savedChains, settleHires, waitingPlans, type CheckinRow, type HireView, type LogRow, type ProjectRow, type TaskRow } from "@/core/projects";
 import { projectNumbers } from "@/core/goal-form";
 import { AIM_NAMES, metricPace, metricState, numberLight, optimizeAim, startDue, startTargetFor, type ProjectMetric } from "@/core/project-metric-rules";
 import { fmt, type MeasureShape, type Unit } from "@/core/goal-rules";
@@ -200,7 +200,7 @@ export function needViews(needs: readonly Need[], agentId: string, who: string, 
   });
 }
 
-function cardOf(f: ProjectFloor, t: TaskRow, today: string, names: Record<string, string>, chains: Record<string, string> = {}, needs: NeedView[] = [], block: Block | null = null): TaskCard {
+function cardOf(f: ProjectFloor, t: TaskRow, today: string, names: Record<string, string>, chains: Record<string, string> = {}, needs: NeedView[] = [], block: Block | null = null, hire: string | null = null): TaskCard {
   const stuck = t.state === "todo" && needs.length > 0;
   const late = t.state === "todo" && t.due_on && t.due_on < today;
   const chip: TaskCard["chip"] =
@@ -214,7 +214,9 @@ function cardOf(f: ProjectFloor, t: TaskRow, today: string, names: Record<string
     : t.note ? { text: "Sent back", tone: "warn" }
     : t.due_on ? { text: `Due ${shortDay(t.due_on)}`, tone: "plain" }
     : null;
-  return { id: t.id, title: t.title, doneWhen: t.done_when, who: whoOf(f, t.agent_id), state: t.state, chip, result: t.state === "check" || (t.state === "todo" && t.failed) ? runLine({ summary: t.result }) || null : null, runId: t.run_id, note: t.state === "todo" ? t.note : null,
+  // a step waiting on its hire card (slice 3) shows the hire's name, not the head's it sits under until then
+  const who = hire ? { id: "hire", name: hire, init: (hire[0] ?? "?").toUpperCase(), tint: 4 } : whoOf(f, t.agent_id);
+  return { id: t.id, title: t.title, doneWhen: t.done_when, who, state: t.state, chip, result: t.state === "check" || (t.state === "todo" && t.failed) ? runLine({ summary: t.result }) || null : null, runId: t.run_id, note: t.state === "todo" ? t.note : null,
     reopen: t.state === "done" && !!t.checked_by?.startsWith(AGENT_CHECK), byAgent: t.by_agent, chain: t.chain_key ? chains[t.chain_key] ?? t.chain_key : null,
     needs: stuck ? needs : [], runAgain: stuck && canRunAgain(needs.map((n) => n.state)), block };
 }
@@ -241,10 +243,12 @@ export async function projectView(f: ProjectFloor, id: string, withLog: boolean)
   const needsOf = new Map(stuck.map((t) => [t.id, needViews(t.needs, t.agent_id, whoOf(f, t.agent_id).name, heldBy.get(t.agent_id) ?? [], connected)]));
   // Blocked (decided 2026-12-11): a To do task that can't go ahead. One whose every need is given since is ready for Run
   // again, so it is back in To do.
-  const blocked = await blockedTasks(p, tasks, { org: f.chart, chains: saved });
+  // slice 3: steps waiting on a hire card; once the agent is hired they move to it here (settleHires)
+  const hires = await settleHires(tasks);
+  const blocked = await blockedTasks(p, tasks, { org: f.chart, chains: saved, hires });
   for (const [id, n] of needsOf) if (canRunAgain(n.map((x) => x.state))) blocked.delete(id);
   const b = boardOf(tasks, (t) => blocked.has(t.id));
-  const card = (t: TaskRow) => cardOf(f, t, today, names, chainNames, needsOf.get(t.id) ?? [], blocked.get(t.id) ?? null);
+  const card = (t: TaskRow) => cardOf(f, t, today, names, chainNames, needsOf.get(t.id) ?? [], blocked.get(t.id) ?? null, hires.get(t.id)?.name ?? null);
   const seat = ownerSeats(f.chart).find((o) => o.agentId === p.owner_agent);
   const costs = tasks.filter((t) => t.cost_usd > 0 && t.ended_at).map((t) => ({ at: t.ended_at as string, usd: t.cost_usd }));
   const fmt = new Intl.DateTimeFormat("en-US", { timeZone: f.tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -287,7 +291,7 @@ export interface PlanAgent { id: string; name: string; init: string; tint: numbe
 export interface PlanningResume {
   id: string; title: string; doneWhen: string; owner: string; due: string; budget: number;
   metric: { key: string; aim: "reach" | "opt"; target: string } | null;
-  status: { state: string; tasks: { title: string; doneWhen: string | null; agentId: string; why: string | null }[]; cost: number; made: number } | null;
+  status: { state: string; tasks: { title: string; doneWhen: string | null; agentId: string; why: string | null }[]; cost: number; made: number; hire: HireView | null } | null;
 }
 export interface NewProjectView {
   groups: PickGroup[]; owners: OwnerChoice[]; agents: Record<string, PlanAgent>; templates: Starter[]; draft: (Starter & { from: string }) | null;
@@ -335,7 +339,7 @@ export async function newProjectView(f: ProjectFloor, resumeId: string | null = 
   const resume: PlanningResume | null = p ? {
     id: p.id, title: p.title, doneWhen: p.done_when, owner: p.owner_agent, due: p.due_on ?? "", budget: p.budget_usd,
     metric: p.metric ? { key: p.metric.key, aim: p.metric.aim === "reach" ? "reach" : "opt", target: p.metric.target == null ? "" : String(p.metric.target) } : null,
-    status: opening ? { state: opening.state, tasks: opening.tasks.map((t) => ({ title: t.title, doneWhen: t.doneWhen, agentId: t.agentId, why: t.why ?? null })), cost: opening.cost, made: opening.made } : null,
+    status: opening ? { state: opening.state, tasks: opening.tasks.map((t) => ({ title: t.title, doneWhen: t.doneWhen, agentId: t.agentId, why: t.why ?? null })), cost: opening.cost, made: opening.made, hire: opening.hire } : null,
   } : null;
   return {
     groups, owners: v.owners, agents, templates: v.templates, draft: v.draft, budgetStart: PROJECT_CAPS.budgetStart, today, budgetMin: PROJECT_CAPS.budgetMin, budgetMax: PROJECT_CAPS.budgetMax,

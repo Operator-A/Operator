@@ -17,6 +17,9 @@
 // it, gone after 14 days), "On: <project>", the chat tool and the MCP tools. Projects from a number, slice 2: who plans it
 // (the one department reading the tool, else the chief of staff), the opening check-in's refusals, Planning's 7 days, each
 // step's why cleaned, the number block worked out in code, the opening prompt (no Check tool, nothing starts), and the wiring.
+// Slice 3: the hire menu (only built-in packs on a connected tool, not a fixed agent, not a seat already filled; only usable
+// tools and grantable actions), the head's pick checked in code (from the menu, a free first name, a why), the hire card's
+// input passing the normal hire check, a suggestion that hires no one, and steps that can't start before the hire is on duty.
 // No database, no network.
 // Run: npm run check:projects
 import assert from "node:assert/strict";
@@ -28,6 +31,9 @@ import {
   DRAFT_DAYS, DRAFT_TOOL, TEMPLATE_CAPS, chainResult, cleanChainKey, draftOf, draftTaskLines, onProjects, placeTasks, readProjectDraft, readTemplates, templateProblems, type ProjectDraft,
 } from "../core/project-rules";
 import { checkTaskTool, draftProjectTool, heldCheckin, noteTool, planTaskTool } from "../core/project-tools";
+import { HIRE, HIRE_TOOL, HIRE_WHO, checkSuggestion, hireInput, hireMenu, hireNote, hireWait, menuSection, readHire, type MenuPack, type MenuTool } from "../core/project-hire-rules";
+import { planProposal, toolInfoOf } from "../core/proposal-rules";
+import { suggestHireTool } from "../core/project-tools";
 import { PLANNING, cleanWhy, numberBlock, numberSection, openingPrompt, openingRefusal, planningHref, planningStale, proposedWords, proposerFor, stepAct } from "../core/project-plan-rules";
 import type { Org } from "../core/org-rules";
 import { TENANT_TABLES } from "../core/tenancy";
@@ -503,13 +509,13 @@ assert.match(read("CLAUDE.md"), /A task may run one of the business's saved chai
   assert.match(mig, /check \(state in \('planning', 'active', 'paused', 'done', 'dropped'\)\)/);
   assert.match(mig, /check \(reason in \('morning', 'check', 'opening'\)\)/);
   const st = read("core/projects.ts");
-  assert.match(st, /const tools = \[planTaskTool\(held, team\), \.\.\.\(p\.mode === "go" && !opening \? \[checkTaskTool/, "no Check tool in an opening check-in");
+  assert.match(st, /const tools = \[planTaskTool\(held, team\), \.\.\.\(menu\.length \? \[suggestHireTool\(held, menu, team\)\] : \[\]\), \.\.\.\(p\.mode === "go" && !opening \? \[checkTaskTool/, "no Check tool in an opening check-in");
   assert.match(st, /if \(opening \? p\.state !== "planning" : p\.state !== "active"/, "an opening plan is drafted only while Planning");
   assert.match(st, /if \(opening\) \{\n      \/\/ the opening plan is checked like any plan[\s\S]*?checkPlan\(\{ lines: held\.plan, reach: team/, "the opening plan is checked in code and starts nothing");
   assert.ok(!/if \(opening\) \{[\s\S]{0,600}applyPlan/.test(st), "an opening plan never applies itself");
   assert.match(st, /\.eq\("state", "waiting"\)\.neq\("reason", "opening"\)/, "an opening plan is no Inbox card and never expires as one");
   assert.match(st, /const OPEN_STATES = \["planning", "active", "paused"\]/, "Planning counts toward the 10");
-  assert.match(st, /export async function finishPlanning[\s\S]*?placeTasks\(input\.steps[\s\S]*?checkTask\(/, "Start rechecks the edited steps against the chart");
+  assert.match(st, /export async function finishPlanning[\s\S]*?placeTasks\(steps[\s\S]*?checkTask\(/, "Start rechecks the edited steps against the chart");
   assert.match(st, /export async function queueOpening[\s\S]*?openingRefusal\(\{/);
   assert.match(st, /number: nb \? numberSection\(nb\) : null/, "morning and Check check-ins get the number");
   assert.match(read("app/api/dispatch/route.ts"), /dropStalePlanning\(now\)/, "the scheduler drops stale Planning projects");
@@ -524,6 +530,107 @@ assert.match(read("CLAUDE.md"), /A task may run one of the business's saved chai
   assert.match(read("dashboard/components/projects.tsx"), /Finish setting up/);
   assert.match(read("docs/projects.md"), /## The head proposes the plan/);
   assert.match(read("CLAUDE.md"), /an opening check-in while it is in Planning holds only Plan a task and Note/);
+}
+
+// ---- Projects from a number, slice 3: the head suggests a hire
+{
+  const tools: Record<string, MenuTool & { id: string; label: string }> = {
+    shop_read: { id: "shop_read", label: "Recent orders", kind: "read", needs: ["SHOPIFY_CONNECTED"] },
+    klav_read: { id: "klav_read", label: "Email setup", kind: "read", needs: ["KLAVIYO_CONNECTED"] },
+    mc_read: { id: "mc_read", label: "Mailchimp setup", kind: "read", needs: ["MAILCHIMP_CONNECTED"] },
+    calc: { id: "calc", label: "Week over week", kind: "calculate", needs: [] },
+    propose: { id: "propose", label: "Propose", kind: "report", needs: [] },
+    tag: { id: "tag", label: "Tag customers", kind: "action", needs: ["SHOPIFY_CONNECTED"], agents: "granted" },
+    fixed: { id: "fixed", label: "Gmail draft", kind: "action", needs: [], agents: ["lead_finder"] },
+  };
+  const spec = (ts: string[]) => ({ tools: ts, mandate: "Retention lead: second orders from first-time buyers", directive: "Each run, read the email setup and recent orders, then write one campaign to bring first-time buyers back.", goodResult: "Four short lines with the flows, the repeat rate and one change.", model: "claude-sonnet-5-5" });
+  const pack = (id: string, title: string, ts: string[], extra: Partial<MenuPack> = {}): MenuPack => ({ id, name: `${title} pack`, about: "x".repeat(300), seat: { title }, agent: {}, suggests: ["tag", "fixed", "nope"], spec: spec(ts), ...extra });
+  const packs = [
+    pack("repeat", "Retention lead", ["shop_read", "klav_read", "mc_read", "calc", "propose", "tag"]),
+    pack("ads", "Ad watcher", ["mc_read"]),
+    pack("books", "Bookkeeper", ["shop_read"], { agent: { id: "bookkeeper" } }),
+    pack("stock", "Stock watcher", ["shop_read"]),
+    pack("thin", "Thin", ["shop_read"], { spec: { tools: ["shop_read"], mandate: "short", directive: "", goodResult: "" } }),
+  ];
+  const conn = new Set(["shopify", "klaviyo"]);
+  const name = (id: string) => ({ shopify: "Shopify", klaviyo: "Klaviyo", mailchimp: "Mailchimp" })[id] ?? id;
+  const menu = hireMenu(packs, tools, conn, name, ["Stock watcher"]);
+  assert.deepEqual(menu.map((m) => m.pack), ["repeat"], "only a pack on a connected tool, not a fixed agent, not a filled seat, not a thin spec");
+  const m0 = menu[0];
+  assert.deepEqual(m0.tools, ["shop_read", "klav_read", "calc"], "only read and calculate tools whose tool is connected");
+  assert.deepEqual(m0.reads, ["Shopify", "Klaviyo"]);
+  assert.deepEqual(m0.can, ["tag"], "only actions an approver may give any agent; never one the pack can't name");
+  assert.equal(m0.brain, "thinking"); assert.equal(m0.about.length, HIRE.aboutChars);
+  assert.equal(hireMenu(packs, tools, new Set(), name, []).length, 0, "nothing connected, nothing to suggest");
+  assert.ok(hireMenu(Array.from({ length: 10 }, (_, i) => pack(`p${i}`, `Seat ${i}`, ["shop_read"])), tools, conn, name, []).length <= HIRE.menu);
+  assert.match(menuSection(menu), /<tool_data tool="project_hire_menu" trusted="yes">/);
+  assert.ok(!menuSection(menu).includes("directive"), "the head sees the menu line, not the pack's spec");
+
+  // the head's pick, checked in code
+  const team = [{ name: "Nova" }, { name: "Kit" }];
+  assert.ok("problem" in checkSuggestion({ pack: "ads", name: "Remy", why: "Nobody writes to lapsed buyers." }, menu, team), "only from the menu");
+  assert.ok("problem" in checkSuggestion({ pack: "repeat", name: "remy two", why: "Nobody writes to lapsed buyers." }, menu, team), "a first name");
+  assert.ok("problem" in checkSuggestion({ pack: "repeat", name: "Kit", why: "Nobody writes to lapsed buyers." }, menu, team), "not a name on the team");
+  assert.ok("problem" in checkSuggestion({ pack: "repeat", name: "Remy", why: "short" }, menu, team), "a why");
+  const ok = checkSuggestion({ pack: "repeat", name: "Remy", why: "Nobody writes to lapsed buyers, see https://x.co" }, menu, team);
+  assert.ok("ok" in ok && !ok.ok.why.includes("http"), "the why is cleaned");
+  if (!("ok" in ok)) throw new Error("unreachable");
+
+  // the hire card is the normal one, built in code, and passes the normal hire check
+  const card = planProposal(hireInput(m0, ok.ok), toolInfoOf(tools));
+  assert.ok("plan" in card, `hire card input: ${"problem" in card ? card.problem : ""}`);
+  if ("plan" in card) {
+    assert.equal(card.plan.kind, "hire");
+    if (card.plan.kind === "hire") { assert.equal(card.plan.name, "Remy"); assert.equal(card.plan.seat, "Retention lead"); assert.deepEqual(card.plan.tools, m0.tools); assert.deepEqual(card.plan.can, ["tag"]); }
+  }
+
+  // the tool: one a plan, its name joins the team for Plan a task, and nothing is filed
+  const held = heldCheckin();
+  const crew = [{ id: "nova", name: "Nova", isOwner: true }, { id: "kit", name: "Kit", isOwner: false }];
+  const ht2 = suggestHireTool(held, menu, crew);
+  assert.equal(ht2.id, HIRE_TOOL); assert.equal(ht2.kind, "report"); assert.ok(!ht2.run, "no code runs during the run");
+  const got1 = ht2.collect!({ pack: "repeat", name: "Remy", why: "Nobody writes to lapsed buyers." }, []);
+  assert.ok("row" in got1);
+  assert.ok("problem" in ht2.collect!({ pack: "repeat", name: "Tess", why: "Nobody writes to lapsed buyers." }, [got1 && "row" in got1 ? got1.row : {}]), "at most one hire a plan");
+  assert.ok(crew.some((c) => c.id === HIRE_WHO && c.name === "Remy"), "the hire's name joins the team for this run");
+  const plan = planTaskTool(held, crew);
+  assert.ok("row" in plan.collect!({ task: "Write the win-back campaign", done_when: "A draft is ready", who: "Remy" }, []), "Plan a task may give the hire a step");
+  const checked = checkPlan({ lines: [{ title: "Write the win-back campaign", doneWhen: "A draft is ready", who: "Remy" }], reach: crew, open: [] });
+  assert.equal(checked.tasks[0]?.agentId, HIRE_WHO, "the step carries the stand-in until Start");
+  assert.ok(!checkPlan({ lines: [{ title: "x task", doneWhen: "y", who: "Remy" }], reach: crew.filter((c) => c.id !== HIRE_WHO), open: [] }).tasks.length, "no hire, no step for it");
+
+  // kept and read back, and the steps' waits
+  assert.deepEqual(readHire({ pack: "repeat", name: "Remy", why: "Because.", proposalId: null }), { pack: "repeat", name: "Remy", why: "Because.", proposalId: null });
+  assert.equal(readHire({ pack: "repeat", name: "remy" }), null); assert.equal(readHire(null), null);
+  assert.match(hireWait({ state: "pending", name: "Remy" })!, /^Waits for Remy: approve the hire card/);
+  assert.equal(hireWait({ state: "accepted", name: "Remy" }), null, "hired: the step is the new agent's, checked as usual (on duty)");
+  assert.match(hireWait({ state: "declined", name: "Remy" })!, /turned down/);
+  assert.match(hireWait(null)!, /isn’t there/);
+  assert.equal(hireNote("Nobody writes to lapsed buyers.", [4]), "Nobody writes to lapsed buyers. Hiring opens its own hire card; step 4 waits until it’s on duty.");
+  assert.equal(hireNote("", [2, 4]), "Hiring opens its own hire card; steps 2 and 4 wait until it’s on duty.");
+  assert.equal(hireNote("Why", []), "Why. Hiring opens its own hire card.");
+
+  // wiring: a suggestion never hires, and a step never starts before its agent is on duty
+  const mig3 = read("supabase/migrations/20270224090000_project_hires.sql");
+  assert.match(mig3, /add column if not exists hire jsonb/); assert.match(mig3, /add column if not exists hire_id uuid/);
+  assert.ok(!/drop |delete |update /i.test(mig3.replace(/^--.*$/gm, "")), "additive only");
+  const hr = read("core/project-hire-rules.ts");
+  assert.ok(!/@\/core\/db|server-only|fileProposal|acceptProposal/.test(hr), "the rules are pure and file nothing");
+  const st3 = read("core/projects.ts");
+  assert.ok(!/acceptProposal|installAgentPack/.test(st3), "projects never hire or install an agent");
+  assert.match(st3, /const menu = opening && ownerSeats\(org\)\.some\(\(o\) => o\.agentId === owner && o\.deptId\)/, "only an opening plan by a head offers the hire tool");
+  assert.match(st3, /export async function addPlanHire[\s\S]*?fileProposal\(hireInput\(line, h\), \{ agentId: owner/, "Add to plan files the normal hire card from the head");
+  assert.match(st3, /export async function startTask[\s\S]*?if \(task\.hire_id\) \{\n    const waits = \(await settleHires\(\[task\]\)\)[\s\S]*?if \(waits\) return \{ ok: false, text: waits \};[\s\S]*?startRefusal\(/, "a step for a hire never starts before it is hired, then is checked as usual");
+  assert.match(st3, /const waits = hires\.get\(t\.id\)\?\.why;\n    if \(waits\) \{ out\.set\(t\.id, \{ kind: "start", why: waits \}\)/, "a waiting step shows in Blocked");
+  assert.match(st3, /if \(steps\.some\(\(t\) => t\.who === HIRE_WHO\) && !hireCard\) return \{ ok: false/, "Start refuses a hire step with no hire card");
+  assert.match(st3, /update\(\{ agent_id: r\.result_ref, hire_id: null \}\)\.eq\("id", t\.id\)\.eq\("hire_id", r\.id\)/, "only a hired card moves the step, once");
+  const acts3 = read("dashboard/projectActions.ts");
+  assert.match(acts3, /export async function addHireToPlan\([^)]*\): Promise<[^>]*>\s*\{\n  const \{ me, no \} = await asRole\("owner"\); if \(no\) return no;/, "only the owner adds a hire to the plan");
+  assert.match(acts3, /filter\(\(x\) => x\.state === "todo" && !x\.hire_id\)/, "Start's at-once skips steps waiting on a hire");
+  const ui3 = read("dashboard/components/newProject.tsx");
+  assert.match(ui3, /suggests a hire/); assert.match(ui3, /Add to plan/); assert.match(ui3, /Not now/); assert.ok(!/router\.refresh/.test(ui3));
+  assert.match(read("docs/projects.md"), /## The head suggests a hire/);
+  assert.match(read("CLAUDE.md"), /may also suggest one hire from a menu built in code/);
 }
 
 console.log("check:projects ok");

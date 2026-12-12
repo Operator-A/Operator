@@ -15,11 +15,13 @@ import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
 import { Mark } from "@/dashboard/components/mark";
 import type { NewProjectView, PickGroup, PickRow } from "@/dashboard/projects";
-import { discardProjectDraft, newProject, numberNow, planProject, planStatus } from "@/dashboard/projectActions";
+import { addHireToPlan, discardProjectDraft, newProject, numberNow, planProject, planStatus } from "@/dashboard/projectActions";
+import type { HireView } from "@/core/projects";
 import { AIM_NAMES, AIM_WHAT, flowLines, lateRate, metricPace, metricTitle, startTargetFor, startsAtOnce, type Aim } from "@/core/project-metric-rules";
 import { fmt } from "@/core/goal-rules";
 import { NEW_PROJECT_HREF, PROJECT_CAPS, TEMPLATE_CAPS, daysBetween, shortDay } from "@/core/project-rules";
 import { proposedWords } from "@/core/project-plan-rules";
+import { HIRE_WHO, hireNote } from "@/core/project-hire-rules";
 
 type Step = 1 | 2 | 3;
 type Res = { ok: boolean; text: string; href?: string };
@@ -77,6 +79,8 @@ export function NewProject({ v, useDraft }: { v: NewProjectView; useDraft: boole
   const [projectId, setProjectId] = useState<string | null>(re?.id ?? null);
   const [drafting, setDrafting] = useState<Drafting>(() => draftingOf(re?.status, v.agents[startOwner]?.name ?? "The head"));
   const [byAgent, setByAgent] = useState(re?.status?.state === "ready");
+  // slice 3: the head's suggested hire, shown as a dashed card until Add to plan (its hire card) or Not now
+  const [hire, setHire] = useState<HireView | null>(re?.status?.hire ?? null);
   const [asking, setAsking] = useState(false);
   const [template, setTemplate] = useState("");
   const [mode, setMode] = useState<"watch" | "ask">("ask");
@@ -98,7 +102,8 @@ export function NewProject({ v, useDraft }: { v: NewProjectView; useDraft: boole
   const ownerRole = v.owners.find((o) => o.id === owner)?.label.split(" · ")[1] ?? "";
   const reach = reachOf(owner);
   const team = reach.map((id) => v.agents[id]).filter(Boolean);
-  const atOnce = startsAtOnce(mode, steps.filter((s) => s.title.trim()).length);
+  // a step for the suggested hire never starts at once: it waits until the hire is on duty
+  const atOnce = startsAtOnce(mode, steps.filter((s) => s.title.trim() && s.who !== HIRE_WHO).length);
   const days = due ? Math.max(0, daysBetween(v.today, due)) : null;
 
   const pick = (k: string) => {
@@ -157,7 +162,7 @@ export function NewProject({ v, useDraft }: { v: NewProjectView; useDraft: boole
       if (gone) return;
       const d = st?.ok ? draftingOf({ state: st.state ?? "", tasks: st.tasks ?? [], cost: st.cost ?? 0 }, ownerName) : { state: "idle" as const };
       if (d.state === "drafting" && ++tries < POLL_MAX) { t = setTimeout(tick, POLL_MS); return; }
-      if (d.state === "ready" && st?.tasks) setSteps(stepsOf(st.tasks));
+      if (d.state === "ready" && st?.tasks) { setSteps(stepsOf(st.tasks)); setHire(st.hire ?? null); }
       setDrafting(d.state === "drafting" || d.state === "idle" ? { state: "manual", why: `${ownerName} is taking longer than usual. Add the steps yourself, or come back from Projects.` } : d);
     };
     t = setTimeout(tick, POLL_MS);
@@ -175,6 +180,34 @@ export function NewProject({ v, useDraft }: { v: NewProjectView; useDraft: boole
     if (res.ok && res.href) { router.push(res.href); return; }
     setToast({ ok: res.ok, text: res.text });
   });
+  // Add to plan files the normal hire card (it hires no one); Not now gives its steps to the owner agent
+  const addHire = () => projectId && startBusy(async () => {
+    const res = await addHireToPlan(projectId);
+    setToast({ ok: res.ok, text: res.text });
+    const id = res.ok && res.href ? res.href.split("/").pop() ?? null : null;
+    if (id) setHire((h) => (h ? { ...h, proposalId: id } : h));
+  });
+  const notNow = () => {
+    setSteps((ss) => ss.map((s) => (s.who === HIRE_WHO ? { ...s, who: owner } : s)));
+    setHire(null);
+  };
+  const hireSteps = steps.flatMap((s, i) => (s.who === HIRE_WHO ? [i + 1] : []));
+  const hireCard = (cls: string) => hire && (
+    <div className={`np-hire ${cls}`}>
+      <span className="np-lab">{ownerName} suggests a hire</span>
+      <span className="np-hr">
+        <span className="np-av np-wide" style={{ background: TINTS[4][0], color: TINTS[4][1] }}>+</span>
+        <span className="np-mt"><b>{hire.name}, {hire.title}</b><span className="np-wide">From the {hire.packName} pack{hire.reads.length ? ` · reads ${hire.reads.join(", ")}` : ""}</span></span>
+      </span>
+      <span className="np-hn">{hireNote(hire.why, hireSteps)}</span>
+      <span className="np-row">
+        {hire.proposalId
+          ? <Link className="np-sel np-hb" href={`/proposals/${hire.proposalId}`}>Open the hire card</Link>
+          : <button type="button" className="np-sel np-hb" disabled={busy || !projectId} onClick={addHire}>Add to plan</button>}
+        {!hire.proposalId && <button type="button" className="ob-link np-ask" disabled={busy} onClick={notNow}>Not now</button>}
+      </span>
+    </div>
+  );
   const discard = () => startBusy(async () => { const res = await discardProjectDraft(); if (res.ok) router.push(NEW_PROJECT_HREF); else setToast(res); });
 
   const planning = step === 2 && drafting.state === "drafting";
@@ -317,21 +350,23 @@ export function NewProject({ v, useDraft }: { v: NewProjectView; useDraft: boole
                       </div>
                     )}
                     {steps.map((s, i) => {
-                      const a = v.agents[s.who];
-                      const [bg, fg] = TINTS[(a?.tint ?? 0) % TINTS.length];
-                      const now = mode === "ask" && i < atOnce;
+                      const forHire = s.who === HIRE_WHO && !!hire;
+                      const a = forHire ? null : v.agents[s.who];
+                      const [bg, fg] = TINTS[forHire ? 4 : (a?.tint ?? 0) % TINTS.length];
+                      const now = mode === "ask" && !forHire && steps.slice(0, i).filter((x) => x.who !== HIRE_WHO).length < atOnce;
                       return (
                         <div key={s.id} className="np-step">
                           <div className="np-rail"><span className="np-n">{i + 1}</span><span className="np-l" style={{ opacity: i === steps.length - 1 ? 0 : 1 }} /></div>
                           <div className="np-sc">
                             <div className="np-row">
-                              <span className="np-av" style={{ background: bg, color: fg }}>{a?.init ?? "?"}</span>
+                              <span className="np-av" style={{ background: bg, color: fg }}>{forHire ? hire.name[0] : a?.init ?? "?"}</span>
                               <select className="np-sel" value={s.who} onChange={(e) => edit(i, { who: e.target.value })} aria-label={`Who does step ${i + 1}`}>
                                 {reach.map((id) => <option key={id} value={id}>{v.agents[id]?.name ?? id}</option>)}
+                                {hire && <option value={HIRE_WHO}>{hire.name} (new hire)</option>}
                               </select>
                               <span className="np-sp" />
                               {a && <span className={`np-chip np-act ${a.act.tone} np-wide`}>{a.act.text}</span>}
-                              <span className={`np-chip ${now ? "go" : "wait"}`}>{now ? "Starts at once" : "Waits"}</span>
+                              <span className={`np-chip ${now ? "go" : "wait"}`}>{now ? "Starts at once" : forHire ? "Waits for the hire" : "Waits"}</span>
                               <button type="button" className="np-ib np-wide" aria-label={`Move step ${i + 1} up`} disabled={i === 0} onClick={() => moveUp(i)}><Up /></button>
                               <button type="button" className="np-ib" aria-label={`Remove step ${i + 1}`} onClick={() => drop(i)}><X /></button>
                             </div>
@@ -343,6 +378,7 @@ export function NewProject({ v, useDraft }: { v: NewProjectView; useDraft: boole
                       );
                     })}
                     {!steps.length && <span className="np-empty">No steps yet. Add the first one{v.templates.length ? ", or start from a template" : ""}. You can also add steps later from the board.</span>}
+                    {hireCard("np-phone")}
                     <div className="np-row"><span className="np-railsp" /><button type="button" className="np-add" disabled={steps.length >= TEMPLATE_CAPS.tasks} onClick={addStep}>+ Add a step</button></div>
                   </div>
                   <aside className="np-aside">
@@ -359,6 +395,7 @@ export function NewProject({ v, useDraft }: { v: NewProjectView; useDraft: boole
                         );
                       })}
                     </div>
+                    {hireCard("np-wide")}
                   </aside>
                 </div>
                 <div className="np-foot np-wide">

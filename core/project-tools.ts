@@ -5,13 +5,16 @@
 // anything outside the business. Their names and inputs never change between runs.
 import type { ToolDef } from "@/core/tools/types";
 import { CHECK_TOOL, DRAFT_TOOL, NOTE_TOOL, PLAN_TOOL, PROJECT_CAPS, TEMPLATE_CAPS } from "@/core/project-rules";
+import { HIRE, HIRE_TOOL, HIRE_WHO, checkSuggestion, type HireOption, type Suggestion } from "@/core/project-hire-rules";
 
 export interface HeldCheckin {
   plan: { title: string; doneWhen: string; who: string; why: string }[];
   checks: { task: string; why: string }[];
   note: string | null;
+  /** Slice 3: the one hire the head suggested in an opening plan. It hires no one. */
+  hire: Suggestion | null;
 }
-export const heldCheckin = (): HeldCheckin => ({ plan: [], checks: [], note: null });
+export const heldCheckin = (): HeldCheckin => ({ plan: [], checks: [], note: null, hire: null });
 
 const base = { kind: "report" as const, group: "desk" as const, trusted: true, needs: [] as string[], costUsd: 0 };
 
@@ -52,6 +55,31 @@ export function checkTaskTool(held: HeldCheckin, waiting: readonly { id: string 
       return { row: { task: id, why: String(input.why ?? "") } };
     },
     deliver: async (o) => { held.checks = o.rows.map((r) => ({ task: String(r.task), why: String(r.why ?? "") })); return ""; },
+  };
+}
+
+/**
+ * Suggest a hire (projects from a number slice 3): an opening check-in only, at most one, picked from the menu code built.
+ * The suggested first name joins `team` for this run, so Plan a task can give it a step; checkPlan reads that same list.
+ * Nothing is filed during the run: the owner's Add to plan files the normal hire card.
+ */
+export function suggestHireTool(held: HeldCheckin, menu: readonly HireOption[], team: { id: string; name: string; isOwner: boolean }[]): ToolDef {
+  return {
+    ...base, id: HIRE_TOOL, label: "Suggest a hire",
+    detail: "Suggests one new agent from the hire menu for a step nobody on the team can do. It hires no one: the owner decides on a hire card",
+    params: [
+      { name: "pack", type: "enum", options: menu.map((m) => m.pack), description: "The pack's id from the hire menu." },
+      { name: "name", type: "text", maxLength: 30, description: "A first name for the new agent, starting with a capital, that nobody on the team has." },
+      { name: "why", type: "text", maxLength: PROJECT_CAPS.whyChars, description: "Why the plan needs it, in one short line the owner reads." },
+    ],
+    collect: (input, h) => {
+      if (h.length >= HIRE.perPlan) return { problem: `at most ${HIRE.perPlan} hire a plan` };
+      const c = checkSuggestion(input, menu, team);
+      if ("problem" in c) return c;
+      team.push({ id: HIRE_WHO, name: c.ok.name, isOwner: false });
+      return { row: { ...c.ok } };
+    },
+    deliver: async (o) => { const r = o.rows[0]; held.hire = r ? { pack: String(r.pack), name: String(r.name), why: String(r.why) } : null; return ""; },
   };
 }
 
