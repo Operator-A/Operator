@@ -268,7 +268,7 @@ export function JobPulse({ runId, sig, children }: { runId: string; sig: string;
           dead = true;
           router.refresh(); // refresh-ok: a job step changed state, seen by the pulse poll
         }
-      } finally { busy = false; }
+      } catch { /* offline or signed out: try again on the next tick */ } finally { busy = false; }
     };
     void tick();
     const h = setInterval(tick, PULSE_MS);
