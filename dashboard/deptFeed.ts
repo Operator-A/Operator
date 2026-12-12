@@ -4,7 +4,8 @@ import "server-only";
 import { db } from "@/core/db";
 import { TOOLS } from "@/core/tools/catalog";
 import type { CrewMember } from "@/dashboard/crew";
-import { CLAUDE_WAITING, checklist, inFeed, resultText, sessionUrl, type FeedRun, type RunStatus } from "@/dashboard/dept-feed";
+import { CLAUDE_WAITING, checklist, inFeed, sessionUrl, type FeedRun, type RunStatus } from "@/dashboard/dept-feed";
+import { runLine } from "@/core/run-brief-rules";
 import { tryInFeed } from "@/dashboard/hire-rules";
 import { claudeRunning } from "@/core/routine-rules";
 
@@ -39,7 +40,7 @@ export async function deptRuns(agentIds: string[], byId: Record<string, CrewMemb
     return {
       id: r.id, agentId: r.agent_id, name: a?.name ?? r.agent_id, role: a?.role ?? "", at: r.started_at, endedAt: r.ended_at ?? null, trigger: String(r.trigger), status, version: Number((r.metrics ?? {}).spec_version) || null,
       lines: checklist(own, label, status === "running"), steps: own.filter((s) => s.kind === "tool").length, costUsd: Number(r.cost_usd ?? 0),
-      result: status === "running" ? "" : inClaude ? CLAUDE_WAITING : resultText(r.summary ?? null, r.error ?? null, status), drafts: drafts.get(r.id) ?? [],
+      result: status === "running" ? "" : inClaude ? CLAUDE_WAITING : runLine({ summary: r.summary ?? null, error: r.error ?? null, status }) || "Done, with nothing to report.", drafts: drafts.get(r.id) ?? [],
       session: sessionUrl(r.claude_session), inClaude,
     };
   });

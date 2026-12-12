@@ -15,7 +15,7 @@ import { hireWhen, planProposal, toolInfoOf } from "../core/proposal-rules";
 import { changeRows, changeStage, goalRows, goalTitle, keepDecided, moveRows, savedVersionOf } from "../dashboard/change-rules";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { checklist, dayLabel, goalNumber, inFeed, mergeFeed, resultText, runFoot, runState, runTitle, type FeedRun } from "../dashboard/dept-feed";
+import { checklist, dayLabel, goalNumber, inFeed, mergeFeed, runFoot, runState, runTitle, type FeedRun } from "../dashboard/dept-feed";
 
 const org: Org = {
   departments: [
@@ -114,8 +114,9 @@ assert.deepEqual(runState("failed"), { word: "Failed", look: "bad" });
 assert.equal(runFoot(4, "2026-11-23T13:00:00Z", "2026-11-23T13:00:38Z", 0.041), "4 steps · 38 seconds · $0.04");
 assert.equal(runFoot(1, "2026-11-23T13:00:00Z", "2026-11-23T13:03:10Z", 0), "1 step · 3 min · $0.00");
 assert.equal(runFoot(2, "2026-11-23T13:00:00Z", null, 0.01), "2 steps · $0.01");
-assert.equal(resultText("[runner, spec v2] Books are current.", null, "ok"), "Books are current.");
-assert.equal(resultText("half done", "Mercury refused the sign-in", "failed"), "Mercury refused the sign-in");
+// the feed shows a run's one line (docs/run-briefs.md, slice 2): resultText and its tag stripping are gone
+assert.ok(!readFileSync("dashboard/dept-feed.ts", "utf8").includes("resultText"), "the feed's own tag stripping is deleted");
+assert.ok(readFileSync("dashboard/deptFeed.ts", "utf8").includes("runLine({ summary: r.summary"), "the feed's result is the run's one line");
 assert.deepEqual(goalNumber("212 of 226 this month"), { big: "212", small: "of 226 this month" });
 assert.deepEqual(goalNumber("$21,480 revenue"), { big: "$21,480", small: "revenue" });
 assert.deepEqual(goalNumber("on track"), { big: "on track", small: "" });

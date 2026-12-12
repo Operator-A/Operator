@@ -149,8 +149,10 @@ export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?:
   let note = "";
   try { note = ` ${await afterRun(agentId, opts.runId ?? null, res)}`; } catch (e) { note = ` (Playbook not updated: ${e instanceof Error ? e.message : String(e)})`; }
   return {
-    status: res.status, summary: `[runner, spec v${r.version}] ${res.summary}${note}`.trim(),
-    tokensIn: res.tokensIn, tokensOut: res.tokensOut, costUsd: res.costUsd, metrics: res.metrics,
+    // the spec version is a number on the run (shown as Playbook vN), no longer a tag in front of the summary (docs/run-briefs.md)
+    status: res.status, summary: `${res.summary}${note}`.trim(),
+    tokensIn: res.tokensIn, tokensOut: res.tokensOut, costUsd: res.costUsd, metrics: { ...res.metrics, spec_version: r.version },
+    ...(res.brief ? { brief: res.brief } : {}),
     // the model read the memory block, so next-run notes count down
     readMemory: !!opts.memory && res.finished,
     // the desk (docs/desk.md): its notebook and where it left off, from a finished run only; withRun cleans and saves them

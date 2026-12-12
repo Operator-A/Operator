@@ -7,7 +7,7 @@ import type { ToolDef } from "@/core/tools/types";
 import { CHECK_TOOL, DRAFT_TOOL, NOTE_TOOL, PLAN_TOOL, PROJECT_CAPS, TEMPLATE_CAPS } from "@/core/project-rules";
 
 export interface HeldCheckin {
-  plan: { title: string; doneWhen: string; who: string }[];
+  plan: { title: string; doneWhen: string; who: string; why: string }[];
   checks: { task: string; why: string }[];
   note: string | null;
 }
@@ -24,6 +24,7 @@ export function planTaskTool(held: HeldCheckin, team: readonly { name: string }[
       { name: "task", type: "text", maxLength: PROJECT_CAPS.taskChars, description: `What to do, in at most ${PROJECT_CAPS.taskChars} characters. Never an address, recipient or product to act on.` },
       { name: "done_when", type: "text", maxLength: PROJECT_CAPS.doneWhenChars, description: "What finished looks like, so a person can check it." },
       { name: "who", type: "text", maxLength: 60, description: "Who does it: a name exactly as listed." },
+      { name: "why", type: "text", maxLength: PROJECT_CAPS.whyChars, optional: true, description: "Why this step, in one short line the owner reads. No links, addresses or numbers you weren't given." },
     ],
     collect: (input, h) => {
       if (h.length >= PROJECT_CAPS.perCheckin) return { problem: `at most ${PROJECT_CAPS.perCheckin} tasks a check-in` };
@@ -31,7 +32,7 @@ export function planTaskTool(held: HeldCheckin, team: readonly { name: string }[
       if (!team.some((t) => t.name.toLowerCase() === String(input.who ?? "").trim().toLowerCase())) return { problem: `who must be one of: ${team.map((t) => t.name).join(", ")}` };
       return { row: input };
     },
-    deliver: async (o) => { held.plan = o.rows.map((r) => ({ title: String(r.task ?? ""), doneWhen: String(r.done_when ?? ""), who: String(r.who ?? "") })); return ""; },
+    deliver: async (o) => { held.plan = o.rows.map((r) => ({ title: String(r.task ?? ""), doneWhen: String(r.done_when ?? ""), who: String(r.who ?? ""), why: String(r.why ?? "") })); return ""; },
   };
 }
 

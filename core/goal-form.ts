@@ -58,24 +58,15 @@ async function coreValues(): Promise<Record<string, number>> {
   return out;
 }
 
-/** The form for a new goal (`goalId` null) or an edit, filled from a head's proposal when `from` names one. Null when the department isn't there. */
-export async function goalForm(deptId: string | null, goalId: string | null, from: string | null): Promise<GoalForm | null> {
-  const [org, goal] = await Promise.all([loadOrg(), goalId ? getGoal(goalId) : Promise.resolve(null)]);
-  if (!org || (goalId && (!goal || goal.state === "dropped"))) return null;
-  const dept = org.departments.find((d) => d.id === (goal?.department_id ?? deptId));
-  if (!dept) return null;
-  const h = headOf(org, dept.id);
-  const headId = h?.holder === "agent" ? h.agentId ?? null : null;
-  const [tools, servers, statuses, values, open, proposal, names, builtin] = await Promise.all([
-    deptTools(agentsIn(org, dept.id)),
-    listCustomServers().catch(() => []),
-    mcpStatuses().catch(() => ({} as Awaited<ReturnType<typeof mcpStatuses>>)),
-    coreValues().catch(() => ({} as Record<string, number>)),
-    listGoals([dept.id]),
-    from ? getProposal(from).catch(() => null) : Promise.resolve(null),
-    headId ? agentNames([headId]).catch(() => ({} as Record<string, string>)) : Promise.resolve({} as Record<string, string>),
-    builtinNumberSources().catch(() => []),
-  ]);
+type Servers = Awaited<ReturnType<typeof listCustomServers>>;
+type Statuses = Awaited<ReturnType<typeof mcpStatuses>>;
+type Builtin = Awaited<ReturnType<typeof builtinNumberSources>>;
+
+/**
+ * Every number a goal or a project can track, grouped by connector, each marked scoped when one of `tools` reads it. Own
+ * numbers carry the value the tool check saved, built-in connector numbers theirs, core measures `values`. No reads here.
+ */
+export function numberGroups(tools: ReadonlySet<string>, servers: Servers, statuses: Statuses, values: Record<string, number>, builtin: Builtin): FormGroup[] {
   // the connectors this department's agents read, from each held tool's needs
   const needs = new Set([...tools].flatMap((t) => ((TOOLS[t]?.needs ?? []) as readonly string[]).map((n) => NEED_SERVER[n] as string | undefined).filter((x): x is string => !!x)));
 
@@ -108,6 +99,29 @@ export async function goalForm(deptId: string | null, goalId: string | null, fro
     if (!g) groups.push(g = { id, name: src && isMcpId(src) ? MCP_SERVERS[src].name : "Leads list", note: "", mark: src ? { server: src } : null, rows: [] });
     g.rows.push({ key: m.key, label: m.label, sub: "Built in", unit: m.unit, shape: m.shape, shapes: shapesFor(m), value: values[m.key] ?? null, scoped: src ? needs.has(src) : LEAD_TOOLS.some((t) => tools.has(t)) });
   }
+
+  return groups;
+}
+
+/** The form for a new goal (`goalId` null) or an edit, filled from a head's proposal when `from` names one. Null when the department isn't there. */
+export async function goalForm(deptId: string | null, goalId: string | null, from: string | null): Promise<GoalForm | null> {
+  const [org, goal] = await Promise.all([loadOrg(), goalId ? getGoal(goalId) : Promise.resolve(null)]);
+  if (!org || (goalId && (!goal || goal.state === "dropped"))) return null;
+  const dept = org.departments.find((d) => d.id === (goal?.department_id ?? deptId));
+  if (!dept) return null;
+  const h = headOf(org, dept.id);
+  const headId = h?.holder === "agent" ? h.agentId ?? null : null;
+  const [tools, servers, statuses, values, open, proposal, names, builtin] = await Promise.all([
+    deptTools(agentsIn(org, dept.id)),
+    listCustomServers().catch(() => []),
+    mcpStatuses().catch(() => ({} as Awaited<ReturnType<typeof mcpStatuses>>)),
+    coreValues().catch(() => ({} as Record<string, number>)),
+    listGoals([dept.id]),
+    from ? getProposal(from).catch(() => null) : Promise.resolve(null),
+    headId ? agentNames([headId]).catch(() => ({} as Record<string, string>)) : Promise.resolve({} as Record<string, string>),
+    builtinNumberSources().catch(() => []),
+  ]);
+  const groups = numberGroups(tools, servers, statuses, values, builtin);
 
   // a goal on a number its tool no longer lists keeps it as a row, so an edit doesn't lose it
   const m = goal?.metric;
@@ -142,3 +156,45 @@ function startOf(goal: Goal | null, pr: Prop | null, deptId: string): FormStart 
 }
 
 export type { MeasureShape };
+
+/** New project's numbers, and each agent's tools. */
+export interface ProjectNumbers {
+  groups: FormGroup[];
+  /** Each agent's live tools, so the plan step can say what each one reads. */
+  toolsOf: Record<string, string[]>;
+  /** The departments whose agents read each group, by group id, so code can pick who plans it. */
+  readBy: Record<string, string[]>;
+}
+
+/**
+ * What New project's number step shows (projects from a number, decided 2026-12-11): every number the goal form could
+ * offer, for the whole business. A row is scoped when any agent reads it, and each group says which departments read it.
+ * Nothing here calls a connector; the page asks for a live value only for a pick with none saved.
+ */
+export async function projectNumbers(): Promise<ProjectNumbers | null> {
+  const org = await loadOrg();
+  if (!org) return null;
+  const [defs, servers, statuses, values, builtin] = await Promise.all([
+    db().from("agent_defs").select("agent_id, spec").eq("active", true).limit(300),
+    listCustomServers().catch(() => []),
+    mcpStatuses().catch(() => ({} as Awaited<ReturnType<typeof mcpStatuses>>)),
+    coreValues().catch(() => ({} as Record<string, number>)),
+    builtinNumberSources().catch(() => []),
+  ]);
+  const toolsOf: Record<string, string[]> = {};
+  for (const r of (defs.data ?? []) as { agent_id: string; spec: unknown }[]) toolsOf[r.agent_id] = readSpec(r.spec, r.agent_id).spec.tools;
+  const all = new Set(Object.values(toolsOf).flat());
+  const groups = numberGroups(all, servers, statuses, values, builtin);
+  // which departments read each group: the ones whose agents' tools mark a row in it scoped
+  const readers = new Map<string, string[]>(), readBy: Record<string, string[]> = {};
+  for (const d of org.departments) {
+    const tools = new Set(agentsIn(org, d.id).flatMap((a) => toolsOf[a] ?? []));
+    if (!tools.size) continue;
+    for (const g of numberGroups(tools, servers, statuses, values, builtin)) if (g.rows.some((r) => r.scoped)) { readers.set(g.id, [...(readers.get(g.id) ?? []), d.name]); (readBy[g.id] ??= []).push(d.id); }
+  }
+  for (const g of groups) {
+    const who = readers.get(g.id) ?? [];
+    g.note = who.length ? `read by ${who.length < 2 ? who[0] : `${who.slice(0, -1).join(", ")} and ${who[who.length - 1]}`}` : g.rows.some((r) => r.scoped) ? "read by your agents" : "no agent reads it yet";
+  }
+  return { groups: groups.filter((g) => g.rows.length), toolsOf, readBy };
+}

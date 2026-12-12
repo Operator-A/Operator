@@ -13,7 +13,6 @@ import { readOpsOnce } from "@/core/ops";
 import { TodayProjectsRow, TodayProjectsSkel } from "@/dashboard/components/projects";
 import { todayProjects } from "@/dashboard/projects";
 import { kindLabel } from "@/dashboard/components/inbox";
-import { firstSentence } from "@/dashboard/desk";
 import { companySeat, deptOf, deptSpent, headOf, latestOutputs, monthSpendByAgent } from "@/core/org";
 import { usd } from "@/core/cost-rules";
 import { agentNames } from "@/core/org";
@@ -58,6 +57,7 @@ import { loadHandbookRows } from "@/core/handbook";
 import { HANDBOOK_HREF, draftsOf, keptOf } from "@/core/handbook-rules";
 import { BrandDueCard } from "@/dashboard/components/brandDue";
 import { brandDue } from "@/core/brand-onboarding-rules";
+import { runLine } from "@/core/run-brief-rules";
 
 // The Company page (docs/department-pages.md, slice 8): home, in place of the Desk and the floating Avery
 // panel. The same shape as a department's page: a short header, glass tabs (Overview, the default, built to the
@@ -300,7 +300,7 @@ async function Departments({ f, spend, dview, owner }: P) {
           const mine = goals?.[d.id] ?? [];
           const used = deptSpent(org, d.id, spend);
           const pct = d.monthlyBudgetUsd ? Math.min(100, (used / d.monthlyBudgetUsd) * 100) : null;
-          const word = headId && outs[headId] ? firstSentence(outs[headId].summary) : null;
+          const word = headId && outs[headId] ? runLine({ summary: outs[headId].summary }) : null;
           return (
             <Link key={d.id} href={tabHref(d.id, "overview")} className="co-card" style={{ "--hue": deptHue(i) } as React.CSSProperties}>
               <div className="co-card-h"><i /><b>{d.name}</b>{need > 0 ? <span className="co-chip warn">{need} need{need === 1 ? "s" : ""} you</span> : <span className="co-chip ok">All clear</span>}</div>
@@ -337,7 +337,7 @@ function Unplaced({ f }: { f: Floor }) {
           <div key={aid} className="dp-agent">
             <span className={`dp-dot ${dot}`} title={stateLook(st, f.org.on).label} />
             <Link href={agentHref(aid)} className="dp-hit" aria-label={`Open ${a.name}`} /><div className="dp-nm"><b>{a.name}</b><span>{a.role}</span></div>
-            <div className="dp-last"><small>{last ? when(last.started_at, f.tz) : "Never run"}</small>{last ? firstSentence(last.summary ?? (last.status === "failed" ? last.error ?? "The run failed." : "Working now."), 200) : a.job}</div>
+            <div className="dp-last"><small>{last ? when(last.started_at, f.tz) : "Never run"}</small>{last ? (last.status === "running" ? "Working now." : runLine(last, 200) || (last.status === "failed" ? "The run failed." : "Done.")) : a.job}</div>
           </div>
         );
       })}
@@ -357,7 +357,7 @@ async function Goals({ f }: P) {
     <div className="dp-scroll">
       {shown.map(({ d, i, mine }) => {
         const headId = headAgentId(org, d.id);
-        const word = headId && outs[headId] ? { who: f.byId[headId]?.name ?? headId, text: firstSentence(outs[headId].summary) } : null;
+        const word = headId && outs[headId] ? { who: f.byId[headId]?.name ?? headId, text: runLine({ summary: outs[headId].summary }) } : null;
         return (
           <section key={d.id} className="co-gsec" style={{ "--hue": deptHue(i) } as React.CSSProperties}>
             <header><i />{d.name}<Link href={tabHref(d.id, "goals")} className="dp-btn">Open</Link></header>

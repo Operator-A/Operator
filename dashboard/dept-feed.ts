@@ -50,12 +50,6 @@ export function runFoot(steps: number, startedAt: string, endedAt: string | null
   return [`${steps} step${steps === 1 ? "" : "s"}`, time, `$${costUsd.toFixed(2)}`].filter(Boolean).join(" · ");
 }
 
-/** A result for the chat: the run's summary without the runner's leading tag ("[runner, spec v2]"). */
-export function resultText(summary: string | null, error: string | null, status: string): string {
-  const raw = (status === "failed" ? error ?? summary : summary ?? error) ?? "";
-  return raw.replace(/^\s*\[[^\]]{0,80}\]\s*/, "").trim().slice(0, 1500);
-}
-
 /** Two initials for an avatar. */
 export const initialsOf = (name: string) => name.replace(/[^A-Za-z ]/g, "").trim().slice(0, 2).toUpperCase() || "··";
 

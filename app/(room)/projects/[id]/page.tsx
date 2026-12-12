@@ -1,4 +1,5 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { planningHref } from "@/core/project-plan-rules";
 import { getHealth, getRoster, getTz, requireSession } from "@/dashboard/data";
 import { projectView } from "@/dashboard/projects";
 import { ProjectPage } from "@/dashboard/components/projects";
@@ -13,5 +14,7 @@ export default async function Project({ params, searchParams }: { params: Promis
   const tab = sp.tab === "log" ? "log" : "board";
   const v = await projectView({ byId: r.byId, chart: r.chart, now: r.now, tz, health }, id, tab === "log");
   if (!v) notFound();
+  // a project still in Planning (decided 2026-12-11) is finished on New project, by the owner
+  if (v.line.state === "planning") redirect(atLeast(me.role, "owner") ? planningHref(id) : "/projects");
   return <ProjectPage v={v} tab={tab} approver={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} controls={controlsOn()} />;
 }

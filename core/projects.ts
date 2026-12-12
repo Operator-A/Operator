@@ -17,7 +17,7 @@ import "server-only";
 import { db } from "@/core/db";
 import { loadSpec, type AgentSpec } from "@/core/agent-spec";
 import { loadMemory } from "@/core/memory";
-import { agentNames, loadOrg } from "@/core/org";
+import { agentNames, loadOrg, type Org } from "@/core/org";
 import { runExplore } from "@/core/runner";
 import { withRun } from "@/core/runs";
 import { enqueue, kick } from "@/core/jobs";
@@ -37,21 +37,32 @@ import { checkTaskTool, heldCheckin, noteTool, planTaskTool } from "@/core/proje
 import { loadCrew } from "@/agents/registry";
 import { loadFlow } from "@/core/flow";
 import { startStep } from "@/core/chain";
+import { readMetric, type ProjectMetric } from "@/core/project-metric-rules";
+import { fmt } from "@/core/goal-rules";
+import { readMeasures } from "@/core/measures";
+import { NEED_SERVER } from "@/core/builtin-number-rules";
+import { MCP_SERVERS, isMcpId } from "@/core/mcp-rules";
+import { PLANNING, PLANNING_MISSING, numberBlock, numberSection, openingPrompt, openingRefusal, perRunWords, planningStale, type TeamFact } from "@/core/project-plan-rules";
 import {
   AGENT_CHECK, CHECKIN_JOB, MODE_START, MODE_WORDS, PROJECTS_MISSING, PROJECT_CAPS, PROJECT_JOB, PROJECT_TRIGGER, budgetLeft, checkPlan, checkProject, checkTask,
   checkinCap, checkinPrompt, checkinRefusal, chainResult, dueWords, goDrop, isLiveProject, isOpenTask, morningDue, onProjects, ownerSeats, placeTasks, planCap, planExpired, projectPrompt,
-  PROJECT_DRAFT_KEY, readProjectDraft, startRefusal, taskCap, taskReach, TEMPLATE_CAPS, type CheckinReason, type Mode, type PlannedTask, type ProjectDraft, type ProjectInput,
+  PROJECT_DRAFT_KEY, readProjectDraft, startRefusal, taskCap, taskReach, taskRefusal, blockOf, TEMPLATE_CAPS, type Block, type CheckinReason, type Mode, type PlannedTask, type ProjectDraft, type ProjectInput,
   type TaskInput, type TemplateTask,
 } from "@/core/project-rules";
 
-const missing = (m: string) => (/chain_key|chain_id/.test(m) ? CHAIN_TASKS_MISSING : /projects|project_tasks|project_log|project_checkins|schema cache|jobs_kind_check/.test(m) ? PROJECTS_MISSING : m);
+const missing = (m: string) => (/metric|project_readings/.test(m) ? METRIC_MISSING : /chain_key|chain_id/.test(m) ? CHAIN_TASKS_MISSING : /projects|project_tasks|project_log|project_checkins|schema cache|jobs_kind_check/.test(m) ? PROJECTS_MISSING : m);
+const METRIC_MISSING = "Projects from a number aren’t set up yet: apply the migration 20270222090000_project_metric.sql, or describe the finish line in words.";
 const CHAIN_TASKS_MISSING = "Chain tasks aren’t set up yet: apply the migration 20270211090000_project_chain_tasks.sql.";
 const num = (v: unknown) => Number(v ?? 0) || 0;
+/** The states that count toward the open-project cap: Planning ones too (decided 2026-12-11). */
+const OPEN_STATES = ["planning", "active", "paused"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface ProjectRow {
   id: string; title: string; done_when: string; owner_agent: string; department_id: string | null; due_on: string | null; budget_usd: number;
   mode: Mode; state: string; goal_id: string | null; spent_usd: number; fail_streak: number; created_by: string; created_at: string; updated_at: string; finished_at: string | null;
+  /** The number it moves (decided 2026-12-11), or null for a project made from words or before the migration. */
+  metric: ProjectMetric | null;
 }
 export interface TaskRow {
   id: string; project_id: string; title: string; done_when: string | null; agent_id: string; state: string; due_on: string | null; added_by: string; by_agent: boolean;
@@ -66,7 +77,10 @@ export interface LogRow { id: string; at: string; who: string; kind: "owner" | "
 
 const P_COLS = "id, title, done_when, owner_agent, department_id, due_on, budget_usd, mode, state, goal_id, spent_usd, fail_streak, created_by, created_at, updated_at, finished_at";
 const T_COLS = "id, project_id, title, done_when, agent_id, state, due_on, added_by, by_agent, run_id, result, outside, cost_usd, failed, note, checked_by, position, created_at, started_at, ended_at, done_at, chain_key, chain_id, needs";
-const asP = (r: Record<string, unknown>) => ({ ...r, budget_usd: num(r.budget_usd), spent_usd: num(r.spent_usd), fail_streak: num(r.fail_streak) }) as ProjectRow;
+const asP = (r: Record<string, unknown>) => ({ ...r, budget_usd: num(r.budget_usd), spent_usd: num(r.spent_usd), fail_streak: num(r.fail_streak), metric: readMetric(r.metric) }) as ProjectRow;
+// projects.metric comes with the migration 20270222090000_project_metric.sql: until it is applied, read without it
+const P_COLS_M = `${P_COLS}, metric`;
+const noMetricCol = (e: { message: string } | null) => !!e && /metric/.test(e.message);
 const asT = (r: Record<string, unknown>) => ({ ...r, cost_usd: num(r.cost_usd), needs: readNeeds(r.needs) }) as TaskRow;
 const asL = (r: Record<string, unknown>) => ({ ...r, cost_usd: r.cost_usd == null ? null : num(r.cost_usd) }) as LogRow;
 
@@ -74,10 +88,11 @@ const asL = (r: Record<string, unknown>) => ({ ...r, cost_usd: r.cost_usd == nul
 
 /** Every project with its tasks, newest first; null when the tables aren't there yet. Two reads, side by side. */
 export async function listProjects(): Promise<{ projects: ProjectRow[]; tasks: TaskRow[] } | null> {
-  const [p, t] = await Promise.all([
-    db().from("projects").select(P_COLS).order("created_at", { ascending: false }).limit(100),
+  const [p0, t] = await Promise.all([
+    db().from("projects").select(P_COLS_M).order("created_at", { ascending: false }).limit(100),
     db().from("project_tasks").select(T_COLS).order("position").limit(3000),
   ]);
+  const p = noMetricCol(p0.error) ? await db().from("projects").select(P_COLS).order("created_at", { ascending: false }).limit(100) : p0;
   if (p.error || t.error) return null;
   return { projects: (p.data ?? []).map((r) => asP(r as Record<string, unknown>)), tasks: (t.data ?? []).map((r) => asT(r as Record<string, unknown>)) };
 }
@@ -85,11 +100,12 @@ export async function listProjects(): Promise<{ projects: ProjectRow[]; tasks: T
 /** One project, its tasks and (when asked) its log, in one round. Null when it isn't there or the tables aren't. */
 export async function getProject(id: string, withLog: boolean): Promise<{ project: ProjectRow; tasks: TaskRow[]; log: LogRow[] } | null> {
   if (!UUID.test(id)) return null;
-  const [p, t, l] = await Promise.all([
-    db().from("projects").select(P_COLS).eq("id", id).maybeSingle(),
+  const [p0, t, l] = await Promise.all([
+    db().from("projects").select(P_COLS_M).eq("id", id).maybeSingle(),
     db().from("project_tasks").select(T_COLS).eq("project_id", id).order("position").limit(500),
     withLog ? db().from("project_log").select("id, at, who, kind, what, run_id, cost_usd").eq("project_id", id).order("at", { ascending: false }).limit(200) : Promise.resolve({ data: [], error: null }),
   ]);
+  const p = noMetricCol(p0.error) ? await db().from("projects").select(P_COLS).eq("id", id).maybeSingle() : p0;
   if (p.error || !p.data || t.error) return null;
   return { project: asP(p.data as Record<string, unknown>), tasks: (t.data ?? []).map((r) => asT(r as Record<string, unknown>)), log: (l.data ?? []).map((r) => asL(r as Record<string, unknown>)) };
 }
@@ -108,11 +124,11 @@ const person = (email: string) => email.split("@")[0].slice(0, 60) || "Someone";
  * `tasks` (slice 3: from a pack's template or a draft) land in To do, each checked like Add task; one that goes to an
  * agent no longer in reach goes to the owner agent. `fromDraft` clears the waiting draft once it's saved.
  */
-export async function createProject(input: ProjectInput & { mode?: unknown; tasks?: readonly TemplateTask[]; fromDraft?: boolean }, by: string): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
+export async function createProject(input: ProjectInput & { mode?: unknown; tasks?: readonly TemplateTask[]; fromDraft?: boolean; metric?: ProjectMetric | null }, by: string): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
   const org = await loadOrg();
   const owners = ownerSeats(org);
   const tz = await orgTz();
-  const { count, error: ce } = await db().from("projects").select("id", { count: "exact", head: true }).in("state", ["active", "paused"]);
+  const { count, error: ce } = await db().from("projects").select("id", { count: "exact", head: true }).in("state", OPEN_STATES);
   if (ce) return { ok: false, text: missing(ce.message) };
   const checked = checkProject(input, owners.map((o) => o.agentId), localDate(tz, 0), count ?? 0);
   if ("refuse" in checked) return { ok: false, text: checked.refuse };
@@ -121,11 +137,12 @@ export async function createProject(input: ProjectInput & { mode?: unknown; task
   const mode: Mode = input.mode === "watch" ? "watch" : MODE_START;
   const { data, error } = await db().from("projects").insert({
     title: c.title, done_when: c.doneWhen, owner_agent: c.owner, department_id: seat.deptId, due_on: c.dueOn, budget_usd: c.budgetUsd, goal_id: c.goalId,
-    mode, state: "active", created_by: by.slice(0, 200),
+    mode, state: "active", created_by: by.slice(0, 200), ...(input.metric ? { metric: input.metric } : {}),
   }).select("id").single();
   if (error || !data) return { ok: false, text: missing(error?.message ?? "The project wasn’t saved.") };
   const names = await agentNames([c.owner]);
-  await log(data.id as string, person(by), "owner", `Created the project at ${MODE_WORDS[mode]}, owner ${names[c.owner] ?? c.owner}${c.dueOn ? `, due ${c.dueOn}` : ""}, budget $${c.budgetUsd.toFixed(2)}.`);
+  if (input.metric) await saveReading(data.id as string, input.metric.startDay, input.metric.start);
+  await log(data.id as string, person(by), "owner", `Created the project${input.metric ? ` to move ${input.metric.label.toLowerCase()} (${fmt(input.metric.start, input.metric.unit)} today)` : ""} at ${MODE_WORDS[mode]}, owner ${names[c.owner] ?? c.owner}${c.dueOn ? `, due ${c.dueOn}` : ""}, budget $${c.budgetUsd.toFixed(2)}.`);
   const start = (input.tasks ?? []).slice(0, TEMPLATE_CAPS.tasks);
   if (start.length) {
     const reach = taskReach(org, c.owner);
@@ -200,6 +217,29 @@ async function agentFacts(id: string) {
   ]);
   const r = row.data;
   return r ? { onDuty: !!r.enabled, retired: r.stage === "retired", claude: r.runs_on === "claude", hasSpec: !!spec.data } : null;
+}
+
+/**
+ * Blocked (docs/projects.md, decided 2026-12-11): why each To do task can't simply go ahead, read again now from the chart,
+ * its agent and its chain (blockOf). Tasks that aren't blocked are left out. `had` passes the chart and chains already read.
+ */
+export async function blockedTasks(p: { owner_agent: string }, tasks: readonly TaskRow[], had: { org?: Org | null; chains?: readonly { key: string }[] } = {}): Promise<Map<string, Block>> {
+  const todo = tasks.filter((t) => t.state === "todo");
+  if (!todo.length) return new Map();
+  const ids = [...new Set(todo.filter((t) => !t.chain_key).map((t) => t.agent_id))];
+  const [org, facts, chains] = await Promise.all([
+    had.org !== undefined ? Promise.resolve(had.org) : loadOrg(),
+    Promise.all(ids.map((id) => agentFacts(id).catch(() => null))),
+    had.chains ? Promise.resolve(had.chains) : todo.some((t) => t.chain_key) ? savedChains() : Promise.resolve([]),
+  ]);
+  const agent = new Map(ids.map((id, i) => [id, facts[i]]));
+  const reach = taskReach(org, p.owner_agent);
+  const out = new Map<string, Block>();
+  for (const t of todo) {
+    const b = blockOf(t, taskRefusal({ task: t, reach, agent: agent.get(t.agent_id) ?? null, chainSaved: chains.some((c) => c.key === t.chain_key) }));
+    if (b) out.set(t.id, b);
+  }
+  return out;
 }
 
 /** Start on a To do card: checks in code, moves it to Doing and queues its run. `who` names an owner agent's start (Go). */
@@ -396,7 +436,7 @@ export async function runProjectTask(taskId: string, origin = ""): Promise<{ fai
       await db().from("project_tasks").update({ run_id: runId }).eq("id", task.id);
       const memoryBlock = [needRule(menu.text), memory?.block ?? "", asking?.rules ?? "", memory?.evidence.length ? LESSON_RULE : ""].filter(Boolean).join("\n\n");
       const r = await runExplore(runSpec, {
-        agentId: task.agent_id, runId, memoryBlock, deliver: true, chat: true, desk: true, tools: { ...TOOLS, ...extra },
+        agentId: task.agent_id, runId, memoryBlock, deliver: true, chat: true, brief: true, desk: true, tools: { ...TOOLS, ...extra },
         prompt: projectPrompt({ project: p.title, doneWhen: p.done_when, task: task.title, taskDoneWhen: task.done_when, note: task.note, today: when, owner: names[p.owner_agent] ?? p.owner_agent, isOwner: task.agent_id === p.owner_agent, before }),
         // a person's Pause or Drop stops the run at its next turn
         halt: async () => { const { data } = await db().from("projects").select("state").eq("id", p.id).maybeSingle(); return data?.state !== "active"; },
@@ -406,6 +446,7 @@ export async function runProjectTask(taskId: string, origin = ""): Promise<{ fai
       finished = r.finished;
       return {
         status: r.status, summary: r.summary, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd, metrics: r.metrics,
+        ...(r.brief ? { brief: r.brief } : {}),
         // the desk (docs/desk.md): its notebook and where it left off, from a finished run only; withRun cleans and saves them
         readMemory: !!memory && r.finished,
         ...(r.finished && r.notes ? { remember: r.notes } : {}),
@@ -534,7 +575,8 @@ const asC = (r: Record<string, unknown>) => ({ ...r, tasks: Array.isArray(r.task
 
 /** Plans waiting for Go, newest first, for the Inbox and the project pages. Empty before the migration. */
 export async function waitingPlans(projectId?: string): Promise<CheckinRow[]> {
-  let q = db().from("project_checkins").select(C_COLS).eq("state", "waiting");
+  // an opening plan is New project's draft, not a card: it waits on Start project, not on Go
+  let q = db().from("project_checkins").select(C_COLS).eq("state", "waiting").neq("reason", "opening");
   if (projectId) q = q.eq("project_id", projectId);
   const { data, error } = await q.order("created_at", { ascending: false }).limit(50);
   return error ? [] : (data ?? []).map((r) => asC(r as Record<string, unknown>));
@@ -618,8 +660,11 @@ export async function runProjectCheckin(checkinId: string, origin = ""): Promise
   const got = await getProject(c.project_id, false);
   if (!got) { await end("failed"); return { failed: true, outcome: "The project isn’t there." }; }
   const p = got.project;
-  // read again at the run: the mode, the state and the budget may have changed since it was queued
-  if (p.state !== "active" || p.mode === "watch" || budgetLeft(p) < PROJECT_CAPS.minLeftUsd) { await end("skipped"); return { outcome: "The project isn’t at Ask me or Go, or its budget is spent." }; }
+  const opening = c.reason === "opening";
+  // read again at the run: the mode, the state and the budget may have changed since it was queued. An opening plan is
+  // drafted only while the project is Planning (decided 2026-12-11); every other check-in only while it is active.
+  if (opening ? p.state !== "planning" : p.state !== "active" || p.mode === "watch") { await end("skipped"); return { outcome: opening ? "The project isn’t being planned any more." : "The project isn’t at Ask me or Go." }; }
+  if (budgetLeft(p) < PROJECT_CAPS.minLeftUsd) { await end("skipped"); return { outcome: "The project’s budget is spent." }; }
   const [org, agent, loaded] = await Promise.all([loadOrg(), agentFacts(p.owner_agent), loadSpec(p.owner_agent).catch(() => null)]);
   const owner = p.owner_agent;
   if (!agent || agent.retired || !agent.onDuty || agent.claude || !loaded || !ownerSeats(org).some((o) => o.agentId === owner)) {
@@ -633,23 +678,34 @@ export async function runProjectCheckin(checkinId: string, origin = ""): Promise
   const team = reach.map((id) => ({ id, name: names[id] ?? id, isOwner: id === owner }));
   const waiting = got.tasks.filter((t) => t.state === "check");
   const held = heldCheckin();
-  const tools = [planTaskTool(held, team), ...(p.mode === "go" ? [checkTaskTool(held, waiting)] : []), noteTool(held)];
+  // an opening check-in holds only Plan a task and Note: there is nothing to check yet, and nothing starts from it
+  const tools = [planTaskTool(held, team), ...(p.mode === "go" && !opening ? [checkTaskTool(held, waiting)] : []), noteTool(held)];
   const base = loaded.spec;
   // the check-in lends nothing and reads nothing: only its three tools, inside the check-in cap and what is left of the budget
   const spec: AgentSpec = { ...base, tools: tools.map((t) => t.id), limits: { maxSteps: Math.min(base.limits.maxSteps, 12), maxCostUsd: checkinCap(p, base.limits.maxCostUsd) }, outputName: "project check-in" };
   const tz = await orgTz();
   const todayDay = localDate(tz, 0);
-  const board = got.tasks.filter((t) => t.state !== "dropped").map((t) => ({ id: t.id, title: t.title, who: names[t.agent_id] ?? t.agent_id, state: t.state, result: t.result, doneWhen: t.done_when }));
-  const [block, when] = await Promise.all([loadMemory(owner).then((m) => m.block, () => ""), today()]);
+  const blocked = await blockedTasks(p, got.tasks, { org });
+  const board = got.tasks.filter((t) => t.state !== "dropped").map((t) => ({ id: t.id, title: t.title, who: names[t.agent_id] ?? t.agent_id, state: t.state, result: t.result, doneWhen: t.done_when, blocked: blocked.get(t.id)?.why ?? null }));
+  const [block, when, readings, facts] = await Promise.all([
+    loadMemory(owner).then((m) => m.block, () => ""), today(),
+    p.metric ? projectReadings(p.id, "2000-01-01") : Promise.resolve([]),
+    opening ? teamFacts(team) : Promise.resolve([]),
+  ]);
+  // the number, worked out in code from its readings: data for the head, which never writes it
+  const nb = p.metric ? numberBlock(p.metric, readings, todayDay, p.due_on) : null;
+  const prompt = opening
+    ? openingPrompt({ project: p.title, doneWhen: p.done_when, today: when, dueWords: dueWords(p.due_on, todayDay), left: budgetLeft(p), team: facts, number: nb })
+    : checkinPrompt({ project: p.title, doneWhen: p.done_when, today: when, mode: p.mode, reason: c.reason, dueWords: dueWords(p.due_on, todayDay), left: budgetLeft(p), team, board, number: nb ? numberSection(nb) : null });
   let finished = false;
   try {
     const res = await withRun(owner, PROJECT_TRIGGER, async (runId) => {
       await db().from("project_checkins").update({ run_id: runId }).eq("id", c.id);
       const r = await runExplore(spec, {
         agentId: owner, runId, memoryBlock: block, deliver: true, chat: true,
-        prompt: checkinPrompt({ project: p.title, doneWhen: p.done_when, today: when, mode: p.mode, reason: c.reason, dueWords: dueWords(p.due_on, todayDay), left: budgetLeft(p), team, board }),
+        prompt,
         tools: { ...TOOLS, ...Object.fromEntries(tools.map((t) => [t.id, t])) },
-        halt: async () => { const { data } = await db().from("projects").select("state, mode").eq("id", p.id).maybeSingle(); return data?.state !== "active" || data?.mode === "watch"; },
+        halt: async () => { const { data } = await db().from("projects").select("state, mode").eq("id", p.id).maybeSingle(); return opening ? data?.state !== "planning" : data?.state !== "active" || data?.mode === "watch"; },
       });
       finished = r.finished;
       return { status: r.status, summary: r.summary, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd, metrics: r.metrics };
@@ -664,6 +720,13 @@ export async function runProjectCheckin(checkinId: string, origin = ""): Promise
     }
     // the note: one line, the agent's words
     if (held.note) await log(p.id, ownerName, "agent", `“${held.note.slice(0, PROJECT_CAPS.noteChars)}” (${ownerName}’s words)`);
+    if (opening) {
+      // the opening plan is checked like any plan and kept for New project's Plan step; it starts nothing and is no card
+      const checked = checkPlan({ lines: held.plan, reach: team, open: [] });
+      await end(checked.tasks.length ? "waiting" : "empty", { cost_usd: cost, tasks: checked.tasks, dropped: checked.dropped, note: held.note });
+      await log(p.id, ownerName, "agent", checked.tasks.length ? `Drafted the opening plan: ${checked.tasks.length} step${checked.tasks.length === 1 ? "" : "s"}.` : "Drafted no steps.", { run_id: res.runId, cost_usd: cost });
+      return { outcome: `Drafted ${checked.tasks.length} steps.`, runId: res.runId };
+    }
     // checks (Go only): a task still in Check, read again now
     const now0 = await getProject(p.id, false);
     if (now0?.project.mode === "go") {
@@ -783,5 +846,197 @@ export async function projectInbox(): Promise<ProjectInboxItem[]> {
     const x = by.get(task.project_id);
     if (x) out.push({ kind: "check", id: task.id, projectId: x.id, project: x.title, ownerAgent: x.owner_agent, deptId: x.department_id, mode: x.mode, createdAt: task.ended_at ?? task.created_at, task });
   }
+  return out;
+}
+
+// ---- Planning (projects from a number, slice 2, decided 2026-12-11)
+
+/** "Shopify and Klaviyo": the services an agent's tools read, from their needs, in words. */
+export function readsWords(tools: readonly string[]): string {
+  const ids = [...new Set(tools.flatMap((t) => ((TOOLS[t]?.needs ?? []) as readonly string[]).map((n) => NEED_SERVER[n] as string | undefined).filter((x): x is string => !!x)))];
+  const names = ids.map((id) => (isMcpId(id) ? MCP_SERVERS[id].name : id)).slice(0, 4);
+  return names.length ? (names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`) : "no connected tools yet";
+}
+
+/** What an opening plan's head is told about each team member, read from their live versions in code. */
+async function teamFacts(team: readonly { id: string; name: string; isOwner: boolean }[]): Promise<TeamFact[]> {
+  const specs = await Promise.all(team.map((t) => loadSpec(t.id).then((x) => x?.spec ?? null, () => null)));
+  return team.map((t, i) => {
+    const sp = specs[i];
+    const acts = (sp?.tools ?? []).filter((id) => TOOLS[id]?.kind === "action").map((id) => TOOLS[id]?.label ?? id).slice(0, 4);
+    return { name: t.name, isOwner: t.isOwner, reads: readsWords(sp?.tools ?? []), can: acts.length ? `proposes ${acts.join(", ")} (each an approval card)` : "reads and reports only", cost: `at most ${perRunWords(sp?.limits.maxCostUsd ?? null)}` };
+  });
+}
+
+export interface PlanningInput { id?: string | null; title: string; doneWhen: string; owner: string; due: string; budget: string; metric: ProjectMetric | null }
+
+/**
+ * Saves New project's Number step as a project in Planning (decided 2026-12-11): new, or the same one again when the owner
+ * comes back to it. Owner only. It counts toward the open-project cap and starts nothing. `missing` when the migration
+ * isn't applied: the page then plans by hand and Start project makes the project as in slice 1.
+ */
+export async function savePlanning(input: PlanningInput, by: string): Promise<{ ok: true; id: string; ownerChanged: boolean } | { ok: false; text: string; missing?: boolean }> {
+  const org = await loadOrg();
+  const owners = ownerSeats(org);
+  const tz = await orgTz();
+  const id = input.id && UUID.test(input.id) ? input.id : null;
+  let q = db().from("projects").select("id", { count: "exact", head: true }).in("state", OPEN_STATES);
+  if (id) q = q.neq("id", id);
+  const { count, error: ce } = await q;
+  if (ce) return { ok: false, text: missing(ce.message) };
+  const checked = checkProject({ title: input.title, doneWhen: input.doneWhen, owner: input.owner, due: input.due, budget: input.budget }, owners.map((o) => o.agentId), localDate(tz, 0), count ?? 0);
+  if ("refuse" in checked) return { ok: false, text: checked.refuse };
+  const c = checked.ok;
+  const seat = owners.find((o) => o.agentId === c.owner)!;
+  const row = { title: c.title, done_when: c.doneWhen, owner_agent: c.owner, department_id: seat.deptId, due_on: c.dueOn, budget_usd: c.budgetUsd, metric: input.metric, updated_at: new Date().toISOString() };
+  if (id) {
+    const { data: was } = await db().from("projects").select("owner_agent, state").eq("id", id).maybeSingle();
+    if (!was || was.state !== "planning") return { ok: false, text: "That project isn’t being planned any more." };
+    const { error } = await db().from("projects").update(row).eq("id", id).eq("state", "planning");
+    if (error) return { ok: false, text: missing(error.message) };
+    if (input.metric) await saveReading(id, input.metric.startDay, input.metric.start);
+    return { ok: true, id, ownerChanged: was.owner_agent !== c.owner };
+  }
+  const { data, error } = await db().from("projects").insert({ ...row, mode: MODE_START, state: "planning", created_by: by.slice(0, 200) }).select("id").single();
+  if (error || !data) {
+    const m = error?.message ?? "";
+    return /projects_state_check|check constraint/.test(m) ? { ok: false, text: PLANNING_MISSING, missing: true } : { ok: false, text: missing(m || "The project wasn’t saved.") };
+  }
+  if (input.metric) await saveReading(data.id as string, input.metric.startDay, input.metric.start);
+  const names = await agentNames([c.owner]);
+  await log(data.id as string, person(by), "owner", `Started setting up the project; ${names[c.owner] ?? c.owner} plans it.`);
+  return { ok: true, id: data.id as string, ownerChanged: false };
+}
+
+/** Queues the head's opening plan for a project in Planning, when it may draft one (openingRefusal). Null when queued. */
+export async function queueOpening(projectId: string, origin: string): Promise<string | null> {
+  const got = await getProject(projectId, false);
+  if (!got) return "That project isn’t there.";
+  const p = got.project;
+  const [rows, on, agent, names] = await Promise.all([
+    db().from("project_checkins").select("id, state").eq("project_id", projectId).eq("reason", "opening"),
+    orgOn().catch(() => false), agentFacts(p.owner_agent).catch(() => null), agentNames([p.owner_agent]),
+  ]);
+  if (rows.error) return /reason/.test(rows.error.message) ? PLANNING_MISSING : missing(rows.error.message);
+  const list = (rows.data ?? []) as { id: string; state: string }[];
+  const why = openingRefusal({ state: p.state, made: list.length, busy: list.some((r) => r.state === "queued" || r.state === "running"), controls: controlsOn(), orgOn: on, agent, name: names[p.owner_agent] ?? p.owner_agent });
+  if (why) return why;
+  if (budgetLeft(p) < PROJECT_CAPS.minLeftUsd) return "The project’s budget is spent.";
+  // an earlier draft that waits is closed: the new head's plan takes its place
+  await db().from("project_checkins").update({ state: "skipped", ended_at: new Date().toISOString() }).eq("project_id", projectId).eq("reason", "opening").eq("state", "waiting");
+  const day = localDate(await orgTz(), 0);
+  const { data: made, error } = await db().from("project_checkins").insert({ project_id: projectId, reason: "opening", day }).select("id").single();
+  if (error || !made) return /reason/.test(error?.message ?? "") ? PLANNING_MISSING : missing(error?.message ?? "The plan wasn’t queued.");
+  const job = await enqueue(CHECKIN_JOB, { checkinId: made.id }, `project-checkin:${made.id}`).catch(() => null);
+  if (!job) { await db().from("project_checkins").update({ state: "failed", ended_at: new Date().toISOString() }).eq("id", made.id); return PROJECTS_MISSING; }
+  const where = origin || env.dashboardUrl || "";
+  if (where) await kick(where, job);
+  return null;
+}
+
+export interface OpeningStatus {
+  state: "none" | "queued" | "running" | "ready" | "empty" | "failed";
+  tasks: PlannedTask[]; dropped: { title: string; why: string }[]; note: string | null; cost: number; owner: string; made: number;
+}
+
+/** Where the head's opening plan stands, for New project's Plan step (polled while it drafts). */
+export async function openingOf(projectId: string): Promise<OpeningStatus | null> {
+  const got = await getProject(projectId, false);
+  if (!got) return null;
+  const { data, error } = await db().from("project_checkins").select(C_COLS).eq("project_id", projectId).eq("reason", "opening").order("created_at", { ascending: false }).limit(PLANNING.openings + 2);
+  const list = error ? [] : (data ?? []).map((r) => asC(r as Record<string, unknown>));
+  const c = list[0] ?? null;
+  const state: OpeningStatus["state"] = !c ? "none" : c.state === "queued" ? "queued" : c.state === "running" ? "running" : c.state === "waiting" || c.state === "started" ? "ready" : c.state === "empty" ? "empty" : c.state === "skipped" ? "none" : "failed";
+  return { state, tasks: c?.tasks ?? [], dropped: c?.dropped ?? [], note: c?.note ?? null, cost: c?.cost_usd ?? 0, owner: got.project.owner_agent, made: list.length };
+}
+
+/**
+ * Start project on a project in Planning: its fields saved again, its steps (the head's plan as the owner edited it, or
+ * their own) checked against the chart now like Add task and put in To do, the head's draft closed, and the project made
+ * active at Ask me or Watch. The caller starts the first steps.
+ */
+export async function finishPlanning(id: string, input: PlanningInput & { mode: Mode; steps: readonly TemplateTask[]; byAgent: boolean }, by: string): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
+  const saved = await savePlanning({ ...input, id }, by);
+  if (!saved.ok) return saved;
+  const mode: Mode = input.mode === "watch" ? "watch" : MODE_START;
+  const { data, error } = await db().from("projects").update({ state: "active", mode, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", id).eq("state", "planning").select("id, owner_agent");
+  if (error) return { ok: false, text: missing(error.message) };
+  if (!data?.length) return { ok: false, text: "That project isn’t being planned any more." };
+  const owner = (data[0] as { owner_agent: string }).owner_agent;
+  const reach = taskReach(await loadOrg(), owner);
+  const rows = placeTasks(input.steps.slice(0, TEMPLATE_CAPS.tasks), reach, owner).map((t, i) => checkTask({ title: t.title, doneWhen: t.doneWhen, agent: t.agent, due: "" }, reach, i))
+    .flatMap((x, i) => ("ok" in x ? [{ project_id: id, title: x.ok.title, done_when: x.ok.doneWhen, agent_id: x.ok.agentId, added_by: by.slice(0, 200), position: i + 1, by_agent: input.byAgent }] : []));
+  const { error: te } = rows.length ? await db().from("project_tasks").insert(rows) : { error: null };
+  if (te) console.error("[projects] plan steps", te.message);
+  await db().from("project_checkins").update({ state: "started", decided_by: by.slice(0, 200), decided_at: new Date().toISOString() }).eq("project_id", id).eq("reason", "opening").eq("state", "waiting");
+  const names = await agentNames([owner]);
+  await log(id, person(by), "owner", `Started the project at ${MODE_WORDS[mode]}, owner ${names[owner] ?? owner}, with ${rows.length} step${rows.length === 1 ? "" : "s"}${input.byAgent ? ` from ${names[owner] ?? owner}’s plan` : ""}.`);
+  return { ok: true, id };
+}
+
+/** Projects left in Planning past their days are dropped, with their drafts. Returns how many. */
+export async function dropStalePlanning(now: number): Promise<number> {
+  const { data, error } = await db().from("projects").select("id, created_at").eq("state", "planning").limit(50);
+  if (error || !data?.length) return 0;
+  let n = 0;
+  for (const p of (data as { id: string; created_at: string }[]).filter((x) => planningStale(x.created_at, now))) {
+    const { data: d } = await db().from("projects").update({ state: "dropped", finished_at: new Date(now).toISOString() }).eq("id", p.id).eq("state", "planning").select("id");
+    if (!d?.length) continue;
+    n++;
+    await db().from("project_checkins").update({ state: "expired", decided_at: new Date(now).toISOString() }).eq("project_id", p.id).in("state", ["queued", "waiting"]);
+    await log(p.id, "OPERATOR", "code", `Left in setup for ${PLANNING.days} days, so it was dropped. Nothing ran.`);
+  }
+  return n;
+}
+
+/** Projects in Planning, newest first, for the Finish setting up strip. */
+export async function planningProjects(): Promise<{ id: string; title: string; created_at: string }[]> {
+  const { data, error } = await db().from("projects").select("id, title, created_at").eq("state", "planning").order("created_at", { ascending: false }).limit(10);
+  return error ? [] : (data ?? []) as { id: string; title: string; created_at: string }[];
+}
+
+// ---- The number (projects from a number, decided 2026-12-11)
+
+/** Saves one day's reading of a project's number. Quiet when the table isn't there yet. */
+async function saveReading(projectId: string, day: string, value: number, at = new Date().toISOString()) {
+  await db().from("project_readings").upsert({ project_id: projectId, day, value, read_at: at }, { onConflict: "org_id,project_id,day" })
+    .then(({ error }) => { if (error && !/project_readings|schema cache/.test(error.message)) console.error(`[projects] reading ${projectId}`, error.message); });
+}
+
+/**
+ * Reads the number of every open project that has one, in code (the same reads as goals, each number once), and saves
+ * today's reading. Run with the daily goal readings. Returns what happened, in words.
+ */
+export async function saveProjectReadings(day: string, now = Date.now()): Promise<string> {
+  const { data, error } = await db().from("projects").select("id, metric").in("state", ["active", "paused"]).not("metric", "is", null).limit(PROJECT_CAPS.active * 2);
+  if (error) return "";
+  const open = (data ?? []).map((r) => ({ id: r.id as string, m: readMetric(r.metric) })).filter((r): r is { id: string; m: ProjectMetric } => !!r.m);
+  if (!open.length) return "";
+  const read = await readMeasures(open.map((r) => r.m.key), new Date(now));
+  let saved = 0;
+  for (const r of open) {
+    const got = read[r.m.key]?.reading;
+    if (!got || "error" in got) continue;
+    await saveReading(r.id, day, got.value, new Date(now).toISOString());
+    saved++;
+  }
+  return ` Saved ${saved} project number${saved === 1 ? "" : "s"}${saved < open.length ? `; ${open.length - saved} gave no number` : ""}.`;
+}
+
+/** A project's saved readings from `fromDay` on, oldest first. Empty when none or the table isn't there. */
+export async function projectReadings(projectId: string, fromDay: string): Promise<{ day: string; value: number }[]> {
+  if (!UUID.test(projectId)) return [];
+  const { data, error } = await db().from("project_readings").select("day, value").eq("project_id", projectId).gte("day", fromDay).order("day").limit(120);
+  if (error) return [];
+  return (data ?? []).map((r) => ({ day: String(r.day), value: Number(r.value) }));
+}
+
+/** The latest reading of each of these projects, for the Projects list's lights. */
+export async function latestReadings(projectIds: readonly string[]): Promise<Record<string, { day: string; value: number }>> {
+  if (!projectIds.length) return {};
+  const { data, error } = await db().from("project_readings").select("project_id, day, value").in("project_id", [...projectIds]).order("day", { ascending: false }).limit(projectIds.length * 3);
+  if (error) return {};
+  const out: Record<string, { day: string; value: number }> = {};
+  for (const r of data ?? []) { const id = String(r.project_id); if (!(id in out)) out[id] = { day: String(r.day), value: Number(r.value) }; }
   return out;
 }

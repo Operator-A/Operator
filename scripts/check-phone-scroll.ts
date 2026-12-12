@@ -130,24 +130,45 @@ async function measure() {
     const pjCards = (n: number) => Array.from({ length: n }, (_, i) => `<div class="pj-card s-todo"><b class="pj-ct">Task ${i} with a title long enough to wrap</b><span class="pj-cdw">Done when: a short note is posted</span><button class="pj-btn" style="height:44px">Start</button></div>`).join("");
     const pjCol = (k: string, n: number) => `<section class="pj-col" data-col="${k}"><div class="pj-col-h"><b>${k}</b></div>${pjCards(n)}</section>`;
     const board = `<div class="dp pj pj-one" id="pj"><section class="pj-top" style="height:300px">Project</section><div class="pj-bar-row" style="height:44px">Board</div><div class="pj-strip">Go: the owner starts the next tasks inside the budget. Next check-in when a task reaches Check, or tomorrow morning.</div>
-      <div class="pj-board" data-show="todo"><div class="pj-colpick" role="tablist"><button class="on">To do 9</button><button>Doing 0</button><button>Check 0</button><button>Done 2</button></div>${pjCol("todo", 9)}${pjCol("doing", 0)}${pjCol("check", 0)}${pjCol("done", 2)}</div></div>`;
+      <div class="pj-board" data-show="todo"><div class="pj-colpick" role="tablist"><button class="on">To do 9</button><button>Doing 3</button><button>Blocked 12</button><button>Check 10</button><button>Done 24</button></div>${pjCol("todo", 9)}${pjCol("doing", 0)}${pjCol("blocked", 0)}${pjCol("check", 0)}${pjCol("done", 2)}</div></div>`;
     const BOARD = `(() => {
       const pick = document.querySelector(".pj-colpick"), b = pick.querySelector("button"), card = document.querySelector(".pj-col[data-col=todo] .pj-card");
       const cols = [...document.querySelectorAll(".pj-col")].filter((e) => getComputedStyle(e).display !== "none").length;
       const pj = document.getElementById("pj"), last = [...document.querySelectorAll(".pj-col[data-col=todo] .pj-card")].pop();
       pj.scrollTo({ top: 99999, behavior: "instant" });
       return { shown: getComputedStyle(pick).display !== "none", pickH: pick.getBoundingClientRect().height, btnH: b.getBoundingClientRect().height,
-        gap: card.getBoundingClientRect().top - pick.getBoundingClientRect().bottom, cols, lastBottom: last.getBoundingClientRect().bottom, pjBottom: pj.getBoundingClientRect().bottom };
+        gap: card.getBoundingClientRect().top - pick.getBoundingClientRect().bottom, cols, lastBottom: last.getBoundingClientRect().bottom, pjBottom: pj.getBoundingClientRect().bottom,
+        chips: pick.querySelectorAll("button").length, fits: pick.scrollWidth <= pick.clientWidth + 1, lastChip: pick.querySelector("button:last-child").getBoundingClientRect().right, pickRight: Math.min(pick.getBoundingClientRect().right, innerWidth) };
     })()`;
-    type B = { shown: boolean; pickH: number; btnH: number; gap: number; cols: number; lastBottom: number; pjBottom: number };
+    type B = { shown: boolean; pickH: number; btnH: number; gap: number; cols: number; lastBottom: number; pjBottom: number; chips: number; fits: boolean; lastChip: number; pickRight: number };
     for (const [w, h] of [[375, 667], [390, 664], [430, 740], [1280, 800]] as const) {
       const t = await browser.newPage({ viewport: { width: w, height: h } }); await t.setContent(frame(board)); const m = await t.evaluate(BOARD) as B; await t.close();
       const where = `a project's board at ${w}x${h}`;
       assert.ok(m.lastBottom <= m.pjBottom + 1, `${where}: the page scrolls down to the last card (${m.lastBottom} vs ${m.pjBottom})`);
-      if (w > 860) { assert.ok(!m.shown && m.cols === 4, `${where}: a wide screen shows all four columns, no chips`); continue; }
+      if (w > 860) { assert.ok(!m.shown && m.cols === 5, `${where}: a wide screen shows all five columns, no chips`); continue; }
+      // five columns since Blocked (decided 2026-12-11): all five chips fit across the narrowest phone, with two-digit counts
+      assert.ok(m.chips === 5 && m.fits && m.lastChip <= m.pickRight + 1, `${where}: all five column chips fit across without scrolling sideways (last chip ends at ${m.lastChip.toFixed(0)}, row at ${m.pickRight.toFixed(0)})`);
       assert.ok(m.shown && m.cols === 1, `${where}: a phone shows the column chips and one column`);
       assert.ok(m.pickH >= m.btnH && m.btnH >= 36, `${where}: the column chips show at full height (${m.pickH}px row, ${m.btnH}px chips)`);
       assert.ok(m.gap >= 0, `${where}: the first card starts below the column chips, not over them (${m.gap.toFixed(0)}px)`);
+    }
+
+    // a board card holds its content (decided 2026-12-11): on a desktop with five narrow columns, a long chip, a long name,
+    // a long word and a long result all stay inside the card, and a long result folds to a few lines with Show all
+    const long = "Klaviyo shows 0 campaigns sent in the last 90 days (0 clicks, 0 orders), and the only flow in the last 90 days is one SMS message with 7 recipients. ".repeat(4);
+    const fullCard = `<div class="pj-card s-done" id="fc"><b class="pj-ct">Verify the builder page loads and https://example.com/a-very-long-unbroken-address-for-the-test</b>
+      <span class="pj-res fold"><input type="checkbox" id="m1" class="pj-more-in"><span class="pj-rt">${long}</span><span class="pj-rl"><label for="m1" class="pj-more"></label><a href="#">Run ›</a></span></span>
+      <span class="pj-cw"><span class="av s">C</span><span class="pj-cn">Conversion analyst</span><span class="pj-chip c-plain">Checked by Sloane the head of marketing</span></span></div>`;
+    const five = ["todo", "doing", "blocked", "check", "done"].map((k) => `<section class="pj-col" data-col="${k}"><div class="pj-col-h"><b>${k}</b></div>${k === "done" ? fullCard : ""}</section>`).join("");
+    const wideBoard = `<div class="dp pj pj-one"><div class="pj-board">${five}</div></div>`;
+    for (const w of [1024, 1280, 1440]) {
+      const t = await browser.newPage({ viewport: { width: w, height: 900 } }); await t.setContent(frame(wideBoard));
+      const m = await t.evaluate(`(() => { const c = document.getElementById("fc"), r = c.getBoundingClientRect();
+        const out = [...c.querySelectorAll("*")].filter((e) => getComputedStyle(e).display !== "none" && e.getBoundingClientRect().width > 0 && (e.getBoundingClientRect().right > r.right + 0.5 || e.getBoundingClientRect().left < r.left - 0.5)).map((e) => e.className || e.tagName);
+        const rt = c.querySelector(".pj-rt"); return { out, folded: rt.scrollHeight > rt.clientHeight + 4, h: rt.clientHeight }; })()`) as { out: string[]; folded: boolean; h: number };
+      await t.close();
+      assert.deepEqual(m.out, [], `a board card at ${w}px holds its content (spilling: ${m.out.join(", ")})`);
+      assert.ok(m.folded && m.h < 140, `a long result folds to a few lines at ${w}px (${m.h}px tall)`);
     }
 
     // pages that aren't .dp keep scrolling as a whole, with nothing extra at the bottom

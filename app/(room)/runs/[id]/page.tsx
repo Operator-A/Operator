@@ -7,7 +7,7 @@ import { notFound } from "next/navigation";
 import { costUsd, MODELS } from "@/integrations/anthropic";
 import { MODEL_LIST } from "@/integrations/models";
 import { dryRun, react } from "@/dashboard/actions";
-import { getBrowserSteps, getChainRuns, getFloor, getRun, requireSession, getRunImage, getRunNumbers, getRunReactions, leadItemsOfRun } from "@/dashboard/data";
+import { getBrowserSteps, getChainRuns, getFloor, getRun, requireSession, getRunImage, getRunBrief, getRunReactions, leadItemsOfRun } from "@/dashboard/data";
 import { BrowserSteps } from "@/dashboard/components/browserSteps";
 import { RateRow } from "@/dashboard/components/rateRow";
 import { agentDepartment } from "@/core/org";
@@ -23,7 +23,14 @@ import { Icon } from "@/dashboard/components/Icon";
 import { AgentMap } from "@/dashboard/components/AgentMap";
 import { mapOf, mapRunOf } from "@/dashboard/agentMap";
 import { builderMenu, customMenuFor, mapFor, mapSteps } from "@/dashboard/builder";
-import { Avatar, Summary } from "@/dashboard/components/ui";
+import { Avatar } from "@/dashboard/components/ui";
+import { RunBrief } from "@/dashboard/components/runBrief";
+import { SESSION_TAG, briefOf, needsYou } from "@/core/run-brief-rules";
+import { readNeeds } from "@/core/need-rules";
+import { deptOf } from "@/core/org-rules";
+import { askHref } from "@/dashboard/dept-rules";
+import { companyAskHref } from "@/dashboard/company-rules";
+import { TOOLS as CATALOG } from "@/core/tools/catalog";
 import { RunView } from "@/dashboard/components/runView";
 import { SplitBar } from "@/dashboard/components/charts";
 import { splitRows } from "@/core/chart-rules";
@@ -40,20 +47,33 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
   const reactable = run.status === "ok" || run.status === "failed";
   // only an approver rates (react refuses anyone else); a viewer sees the rating, not the buttons
   const canRate = atLeast(me.role, "approver");
-  const [items, mf, steps, said, deptName, custom, chain, asked, picture, numbers, hand, browsed] = await Promise.all([
+  const [items, mf, steps, said, deptName, custom, chain, asked, picture, rb, hand, browsed] = await Promise.all([
     has("report_leads") ? leadItemsOfRun(run.id) : null, mapFor(a.id), mapSteps(run.id),
     reactable ? getRunReactions(run.id) : Promise.resolve({} as Awaited<ReturnType<typeof getRunReactions>>), reactable ? agentDepartment(a.id).then((x) => x?.dept.name ?? null, () => null) : null,
     customMenuFor(), run.trigger === "chain" ? getChainRuns(run.id, f.tz) : null, run.trigger === "chat" ? askedIn(run.id).catch(() => null) : null,
     // a Make an image step's picture (chains slice 4), through a short signed link
     run.trigger === "chain" ? getRunImage(run.id) : null,
-    getRunNumbers(run.id).catch(() => []),
+    // the brief and its Needs you counts (docs/run-briefs.md, run summaries slice 1), in the same round
+    getRunBrief(run.id).catch(() => ({ brief: null, version: null, numbers: [], needs: null, cards: 0, questions: 0, lessons: 0 })),
     // hand-offs (docs/handoffs.md, slice 2): who asked this run, and who it handed work to
     handoffsOfRun(run.id).catch(() => ({ askedBy: null, handedTo: [] })),
     // the browser (docs/browser.md): what it did, step by step, with screenshots; null when it wasn't used
     getBrowserSteps(run.id).catch(() => null),
   ]);
   const runPr = readRunPr(run.claude_pr);
-  const fromSession = run.summary?.startsWith("[Claude, written by the session]") ?? false;
+  const fromSession = run.summary?.startsWith(SESSION_TAG) ?? false;
+  const numbers = rb.numbers;
+  // the brief: the saved one, else the summary laid out by code (an older run); the spec version is a number on the run
+  const laid = briefOf(rb.brief, run.summary);
+  const brief = { ...laid, line: laid.line || (run.status === "running" ? "Working now…" : "No summary.") };
+  const version = rb.version ?? brief.version;
+  const needs = needsYou({
+    agentId: a.id, agent: a.name, owner: me.role === "owner", cards: rb.cards, questions: rb.questions, lessons: rb.lessons,
+    needs: readNeeds(rb.needs).map((n) => ({ tool: n.tool, label: CATALOG[n.tool]?.label ?? n.tool.replace(/_/g, " "), why: n.why })),
+  });
+  // Ask {agent}: the department's Ask page (its head hands the work down), or the chief of staff's; the words are typed in
+  const dept = f.chart ? deptOf(f.chart, a.id) : null;
+  const askFor = (say: string) => (dept ? askHref(dept.id, "overview", say) : companyAskHref("overview", say));
   const leads = items ? items.length : null;
   const map = mf && mapOf({ agentId: a.id, spec: mf.spec, menu: builderMenu(f.crew, f.health, custom), schedule: null, chain: null, usedBy: mf.usedBy, run: mapRunOf(run, steps, f.tz) });
   // a run in Claude shows as running until its session posts a result (2026-11-27)
@@ -81,6 +101,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
     ["Started", `${when(run.started_at, f.tz)} ${zoneLabel(f.tz, run.started_at)}`, utcStr(run.started_at)],
     ["Duration", live ? "Still running in Claude" : run.claude_fired_at && run.claude_finished_at ? dur(run.claude_fired_at, run.claude_finished_at) : dur(run.started_at, run.ended_at), run.claude_fired_at ? "From the routine starting to the session’s result" : ""],
     ["Cost", m4(run.cost_usd), ""],
+    ...(version ? [["Playbook", `v${version}`, "The version of the agent's playbook this run followed"]] : []),
     ["Tokens", `${num(run.tokens_in)} in · ${num(run.tokens_out)} out`, ""],
     ["Trigger", run.trigger === "cron" ? "Vercel Schedule" : run.trigger === "manual" ? "Someone pressed Run" : run.trigger === "approval" ? "An approver approved changes (gateway)" : run.trigger === "chain" ? `Chain${chain ? `: ${chain.name}` : ""}` : run.trigger === "preview" ? "A try from the builder: nothing sent or saved" : run.trigger === "chat" ? `The owner’s message in the chat${asked ? `: “${asked.slice(0, 200)}”` : ""}` : run.trigger === "interview" ? "A message on a brand interview page" : run.trigger === "handoff" ? `A hand-off from ${hand.askedBy?.name ?? "the agent above it"}` : run.trigger === "rollup" ? "Its team’s work came back" : run.trigger === "answer" ? "Its question to you was answered, or took its default" : run.trigger === "project" ? "A person started its task on a project" : run.trigger, ""],
   ];
@@ -108,6 +129,18 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
           <span style={{ fontSize: 12.5, color: "#B9B9C2", whiteSpace: "nowrap" }}>Steps need transcripts</span>
         </div>
       </div>
+
+      <RunBrief b={brief} agent={a.name} needs={needs} numbers={numbers} numbersWord={fromSession ? "Numbers the Claude session gave" : "Numbers worked out in code"} askHref={askFor} bySession={fromSession}
+        live={live && run.claude_fired_at ? <ClaudeLive runId={run.id} firedAt={run.claude_fired_at} url={run.claude_url ?? null} /> : undefined}>
+        {runPr && <RunPullRequest pr={runPr} agentId={a.id} runId={run.id} />}
+        {/* eslint-disable-next-line @next/next/no-img-element -- a short signed link to a private picture, not a static asset */}
+        {picture && <a href={picture} target="_blank" rel="noreferrer"><img src={picture} alt="The picture this step made" style={{ width: "100%", maxWidth: 520, borderRadius: 14, border: "1px solid var(--bd)" }} /></a>}
+        {run.error && <div style={{ padding: "12px 14px", borderRadius: 14, background: "var(--red-soft)", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12.5, color: "var(--red-ink)", overflowWrap: "anywhere" }}>{run.error}</div>}
+        <div className="row wrap" style={{ gap: 6 }}>
+          {leads != null && <span className="pill sm" style={{ background: "var(--soft)", fontWeight: 500 }}>{leads} leads on the leads list</span>}
+          <DryRun action={dryRun.bind(null, a.id)} />
+        </div>
+      </RunBrief>
 
       {reactable && (
         <div id="react" className="card" style={{ gap: 14, scrollMarginTop: 80 }}>
@@ -178,31 +211,6 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
         </div>
       )}
 
-      <div className="grid2">
-        <div className="card" style={{ gap: 12 }}>
-          <span className="card-t">Summary</span>
-          {live && run.claude_fired_at
-            ? <ClaudeLive runId={run.id} firedAt={run.claude_fired_at} url={run.claude_url ?? null} />
-            : <span style={{ fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }}><Summary text={run.summary ?? (run.status === "running" ? "Working now…" : "No summary.")} /></span>}
-          {runPr && <RunPullRequest pr={runPr} agentId={a.id} runId={run.id} />}
-          {/* eslint-disable-next-line @next/next/no-img-element -- a short signed link to a private picture, not a static asset */}
-          {picture && <a href={picture} target="_blank" rel="noreferrer"><img src={picture} alt="The picture this step made" style={{ width: "100%", maxWidth: 520, borderRadius: 14, border: "1px solid var(--bd)" }} /></a>}
-          {run.error && <div style={{ padding: "12px 14px", borderRadius: 14, background: "var(--red-soft)", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12.5, color: "var(--red-ink)", overflowWrap: "anywhere" }}>{run.error}</div>}
-          {numbers.length > 0 && (
-            <div className="stack" style={{ gap: 6 }}>
-              <span className="muted" style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: ".05em" }}>{fromSession ? "NUMBERS THE CLAUDE SESSION GAVE" : "NUMBERS WORKED OUT IN CODE"}</span>
-              <div className="row wrap" style={{ gap: 6 }}>{numbers.map((n) => <span key={n.name} className="pill sm" style={{ background: "var(--soft)", fontWeight: 500 }}>{n.name} <b>{n.value.toLocaleString("en-US")}</b></span>)}</div>
-            </div>
-          )}
-          {leads != null && <div className="row wrap" style={{ gap: 6 }}><span className="pill sm" style={{ background: "var(--soft)", fontWeight: 500 }}>{leads} leads on the leads list</span></div>}
-          <div className="row wrap"><DryRun action={dryRun.bind(null, a.id)} /></div>
-        </div>
-        <div className="card dashed" style={{ padding: "40px 28px", alignItems: "center", textAlign: "center", gap: 8 }}>
-          <span style={{ width: 40, height: 40, borderRadius: 999, background: "var(--soft)", display: "grid", placeItems: "center" }}><Icon name="history" /></span>
-          <span style={{ fontSize: 15, fontWeight: 600 }}>Steps need run transcripts</span>
-          <span style={{ fontSize: 13, maxWidth: 340 }} className="ink2">Coming later. Each tool call and gateway decision will appear here for every run, with a scrubber to play it back.</span>
-        </div>
-      </div>
     </>
   );
 }

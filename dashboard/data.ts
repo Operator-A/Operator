@@ -24,6 +24,7 @@ import { reactionTally, reactionsOf, reactionsOnRun, type Reaction } from "@/cor
 import type { Tally } from "@/core/reaction-rules";
 import { APPROVAL_LABELS, APPROVAL_TOOLS, MAX_CHAINS, MAX_STEPS, METRICS, listFlowVersions, loadFlow, nextFirings, readFlow, type Chain, type Crew } from "@/core/flow";
 import { TOOLS } from "@/core/tools/catalog";
+import { BOOKKEEPING } from "@/core/scoreboard-rules";
 import { CLAUDE_KEY_ID, mcpStatuses, modelKeysReady, vaultReady, type McpStatus } from "@/integrations/mcp";
 import { claudeState } from "./claude";
 import { claudeReady } from "@/core/claude-choice-rules";
@@ -416,6 +417,36 @@ export async function getRunNumbers(id: string): Promise<{ name: string; value: 
   return Object.entries((data?.metrics as Record<string, unknown> | null) ?? {})
     .filter((e): e is [string, number] => /^[a-z][a-z0-9_]{0,39}$/.test(e[0]) && typeof e[1] === "number" && Number.isFinite(e[1])).slice(0, 12)
     .map(([name, value]) => ({ name: name.replace(/_/g, " "), value }));
+}
+
+/**
+ * What the run page's brief card shows beside the brief itself (docs/run-briefs.md, run summaries slice 1), in one parallel
+ * round: the saved brief (null before the migration, or for an older run), the spec version, the numbers worked out in
+ * code (bookkeeping left out), and the Needs you counts, read only from rows code owns: this run's cards still waiting,
+ * what it asked for with need_tool, its open questions and its lessons waiting for Keep.
+ */
+export async function getRunBrief(id: string): Promise<{ brief: unknown; version: number | null; numbers: { name: string; value: number }[]; needs: unknown; cards: number; questions: number; lessons: number }> {
+  await requireSession();
+  const none = { brief: null, version: null, numbers: [], needs: null, cards: 0, questions: 0, lessons: 0 };
+  if (!UUID.test(id) || !health().supabase) return none;
+  const row = db().from("agent_runs").select("brief, needs, metrics").eq("id", id).maybeSingle()
+    .then((x) => (x.error ? db().from("agent_runs").select("needs, metrics").eq("id", id).maybeSingle() : x)) as PromiseLike<{ data: { brief?: unknown; needs?: unknown; metrics?: Record<string, unknown> | null } | null }>;
+  const cards = db().from("agent_actions").select("id").eq("run_id", id).limit(20)
+    .then(async ({ data }) => {
+      const ids = (data ?? []).map((a) => a.id as string);
+      if (!ids.length) return 0;
+      const { count } = await db().from("approvals").select("id", { count: "exact", head: true }).in("action_id", ids).eq("status", "pending");
+      return count ?? 0;
+    }, () => 0);
+  const questions = db().from("questions").select("id", { count: "exact", head: true }).eq("run_id", id).eq("state", "open").then((x) => x.count ?? 0, () => 0);
+  const lessons = db().from("agent_memory").select("id", { count: "exact", head: true }).eq("grp", "lesson").eq("state", "proposed").like("source_tag", `run:${id}%`).then((x) => x.count ?? 0, () => 0);
+  const [r, c, q, l] = await Promise.all([row, cards, questions, lessons]);
+  const metrics = (r.data?.metrics ?? {}) as Record<string, unknown>;
+  const version = Number(metrics.spec_version) || null;
+  const numbers = Object.entries(metrics)
+    .filter((e): e is [string, number] => /^[a-z][a-z0-9_]{0,39}$/.test(e[0]) && !BOOKKEEPING.has(e[0]) && e[0] !== "long" && e[0] !== "hops" && typeof e[1] === "number" && Number.isFinite(e[1])).slice(0, 12)
+    .map(([name, value]) => ({ name: name.replace(/_/g, " "), value }));
+  return { brief: r.data?.brief ?? null, version, numbers, needs: r.data?.needs ?? null, cards: c, questions: q, lessons: l };
 }
 
 export async function getRun(id: string): Promise<Run | null> {

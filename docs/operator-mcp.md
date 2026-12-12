@@ -144,7 +144,7 @@ writes through the code the Control Room already uses, so nothing new can go liv
 | `draft_handbook` (`draft_brand` until handbook slice 1; the old name answers until 2026-12-31) | `saveDraft` (`checkSection`: the section's shape and caps, links refused) | A **draft version** of the section, source `mcp`, on its page in OPERATOR. Agents don't read it until the owner keeps it; the owner may discard it. | `/handbook/<section>` |
 | `draft_skill` (docs/skills.md, slice 2) | `saveSkillSuggestion` (`cleanSuggestion`: a new skill or new steps for one, no address, phone or link; 2 waiting per agent, 10 per business) | A **suggestion** on the Skills page that waits for the owner's Keep; it changes no skill and switches nothing on. | `/skills` |
 | `draft_chain` (card 435) | `chainInFlow` (the Chains tab's Save checks), then `saveChainDraft` | A **chain draft** under Drafts from Claude on the Chains tab. A new chain is drafted off; a changed one keeps on or off as saved. Nothing changes until the owner uses it through the tab's own Save and its confirm, or discards it. One per chain (a newer one replaces it), at most 10 waiting, deleted after 14 days. | `/settings/schedule?chain=<key>#chains` |
-| `draft_project` (projects slice 3) | `draftOf` (`core/project-rules.ts`), then `saveDraft` | The one waiting **project draft** (policies key `project_draft`): a name, Done when, and only an owner, due date and budget that would pass at save, with up to 8 tasks. It makes no project and starts nothing: the owner opens it in New project, can change anything, creates it or discards it. A newer draft replaces it; gone after 14 days. | `/projects?new=draft` |
+| `draft_project` (projects slice 3) | `draftOf` (`core/project-rules.ts`), then `saveDraft` | The one waiting **project draft** (policies key `project_draft`): a name, Done when, and only an owner, due date and budget that would pass at save, with up to 8 tasks. It makes no project and starts nothing: the owner opens it in New project, can change anything, creates it or discards it. A newer draft replaces it; gone after 14 days. | `/projects/new?draft=1` |
 | `propose` | `fileProposal` (source `claude`) | A **proposal** on Proposals, decided by a person. Same checks as a head's proposal: no actions. | `/proposals/<id>` |
 
 Rules, in code:
@@ -214,7 +214,8 @@ No migration and no new settings. Merge; an owner's Claude sees `try_agent` and 
 `create_agent` takes `runs_on: "claude"` for an agent whose connectors only the owner's Claude account has
 (they are set in the routine on claude.ai, never named in OPERATOR; `claude_tools` was dropped 2026-11-24): it lands off duty with no OPERATOR tools, and the answer carries the line to paste into
 the routine's prompt. `finish_run` (owner only, kind `finish`) lets the routine's session post its result
-onto the run OPERATOR started: once per run, within 24 hours, and only on a run that fired a session. It may also give up to 12
+onto the run OPERATOR started: once per run, within 24 hours, and only on a run that fired a session. It posts a brief
+(`line`, `found`, `missing`, `next`, `write_up`, the runner's caps; `docs/run-briefs.md`, slice 3) or a plain `result`. It may also give up to 12
 named numbers (`numbers`, like `orders: 12; cash_usd: 8,420`), read in code and saved to the run's metrics as the
 session's numbers (overview slice 4, `docs/department-pages.md`), and one lesson (`lesson: { text, because }`) when
 OPERATOR's note listed "Since your last run": checked like a built agent's and waiting for a person's Keep

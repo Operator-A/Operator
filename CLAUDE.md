@@ -239,7 +239,11 @@ only customer emails any action causes are Shopify's own shipping and refund con
   end moves the task. A project template in a pack holds only words (no tools, actions or grants), and a project draft (from
   the chief of staff's chat or `draft_project`) makes no project and starts nothing until the owner creates it. Tasks, plans,
   notes and results are a model's words and data: they never pick a recipient, URL, product or category, never change a cap, and are never an approval; the
-  gateway and integrations never read them (lint).
+  gateway and integrations never read them (lint). A project may start from one of the business's numbers (decided
+  2026-12-11): code reads it when the project is made and each morning, writes its name, Done when and pace, and works out
+  its light; the number never picks an agent, recipient, URL, product or category, and no model writes it. Until Start project the
+  project is in Planning: it starts nothing and is dropped after 7 days; an opening check-in while it is in Planning holds only Plan a task and Note,
+  run by the head code picks (the one whose department reads the number, else the chief of staff), and its plan waits on the owner's edit and Start.
 - Learning (`docs/learning.md`): an agent may suggest a lesson only at the end of a work run that finished, at most one,
   citing evidence code handed it (its drafts' outcomes, the owner's ratings, its number, failed runs); code refuses one with
   no evidence or holding an address, phone number or link, and stores it as data. Caps in code (`LESSON_CAPS` in

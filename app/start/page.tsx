@@ -19,7 +19,6 @@ import { ActionButton, LiveRefresher } from "@/dashboard/components/client";
 import { ClaudeChoice } from "@/dashboard/components/claudeChoice";
 import { toolsStep, connectedTiles } from "@/dashboard/toolsStep";
 import { firstJobView, jobFloor, type FirstRunView } from "@/dashboard/firstJob";
-import { firstSentence } from "@/dashboard/desk";
 import { claudeState } from "@/dashboard/claude";
 import { claudeReady, inUse, pickedChoice } from "@/core/claude-choice-rules";
 import { extensions } from "@/core/extensions";
@@ -38,6 +37,7 @@ import { aiBrandPrompt, bookMinutes, walkNext } from "@/core/brand-onboarding-ru
 import { agentNames, loadOrg } from "@/core/org";
 import { companySeat } from "@/core/org-rules";
 import { agentsWord } from "@/core/crew-rules";
+import { runLine } from "@/core/run-brief-rules";
 
 // First-run setup (docs/setup.md, task-first onboarding decided 2026-11-30, reordered around the founder's tools decided
 // 2026-12-06): a new business lands here instead of the Company page. Your tools (name, website, every tool to tick and
@@ -176,7 +176,7 @@ async function FirstRun({ owner, health, query }: { owner: boolean; health: Awai
             <div className={`ob-done${r.status === "ok" ? "" : " bad"}`}>{r.status === "ok" ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg> : null}{r.status === "ok" ? "Done" : "It didn’t finish"}{took ? ` in ${took}` : ""} · {usd(r.cost_usd)}, free during setup</div>
             <div className="ob-run-t">{view.name}’s first run</div>
             {numbers.length > 0 && <div className="ob-stats">{numbers.map((n) => <div key={n.name}><b>{n.value.toLocaleString("en-US")}</b><span>{n.name}</span></div>)}</div>}
-            <p className="ob-sum">{r.status === "ok" ? firstSentence(r.summary ?? "Done.", 420) : firstSentence(r.error ?? r.summary ?? "See the run for why.", 300)}</p>
+            <p className="ob-sum">{r.status === "ok" ? runLine(r, 420) || "Done." : runLine({ ...r, status: "failed" }, 300) || "See the run for why."}</p>
             <div className="ob-cost">{view.name} is now on duty and runs on its schedule. Avery adds a summary of the whole crew each morning.{view.approvalsPending ? ` ${view.approvalsPending} approval${view.approvalsPending === 1 ? "" : "s"} wait${view.approvalsPending === 1 ? "s" : ""} for you on your Company page.` : ""}</div>
             <a className="ob-link" href={`/runs/${r.id}`}>See the whole run</a>
             {Hosted && <div className="ob-credits"><Hosted back="start" owner={owner} query={query} compact /></div>}

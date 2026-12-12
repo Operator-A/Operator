@@ -5,13 +5,14 @@
 import Link from "next/link";
 import type { ProjectLine, ProjectView, ProjectsView, TaskCard, Who } from "@/dashboard/projects";
 import { SplitBar, Sparkline } from "@/dashboard/components/charts";
+import { Mark } from "@/dashboard/components/mark";
 import { ActionButton } from "@/dashboard/components/client";
 import { SkelLine } from "@/dashboard/components/skeletons";
-import { AddTask, BoardCols, BudgetMenu, ModeSwitch, NewProjectPanel, SendBack } from "@/dashboard/components/projectsClient";
+import { AddTask, BoardCols, BudgetMenu, ModeSwitch, SendBack } from "@/dashboard/components/projectsClient";
 import { PlanCard } from "@/dashboard/components/planCard";
 import { doneProjectTask, goProjectPlan, reopenProjectTask, skipProjectPlan, startProjectTask, takeProjectTask } from "@/dashboard/projectActions";
 import { giveNeededTool } from "@/dashboard/actions";
-import { PROJECTS_MISSING } from "@/core/project-rules";
+import { DRAFT_HREF, NEW_PROJECT_HREF, PROJECTS_MISSING } from "@/core/project-rules";
 import type { PlanView } from "@/dashboard/projects";
 
 export const PROJECTS_HREF = "/projects";
@@ -28,7 +29,7 @@ const doneShare = (l: Pick<ProjectLine, "done" | "total">) => (l.total ? l.done 
 
 // ---- The Projects page
 
-export function ProjectsPage({ v, show, newOpen, owner, useDraft }: { v: ProjectsView | null; show: "active" | "done"; newOpen: boolean; owner: boolean; useDraft?: boolean }) {
+export function ProjectsPage({ v, show, owner }: { v: ProjectsView | null; show: "active" | "done"; owner: boolean }) {
   if (!v) return <div className="dp pj"><div className="pj-head"><h1>Projects</h1></div><div className="pj-empty">{PROJECTS_MISSING}</div></div>;
   const lines = v.lines.filter((l) => (show === "done" ? l.state === "done" || l.state === "dropped" : l.state === "active" || l.state === "paused"));
   const nDone = v.lines.length - v.active;
@@ -43,10 +44,13 @@ export function ProjectsPage({ v, show, newOpen, owner, useDraft }: { v: Project
           <Link href={PROJECTS_HREF} className={show === "active" ? "on" : undefined} aria-current={show === "active" ? "true" : undefined}>Active <span>{v.active}</span></Link>
           <Link href={`${PROJECTS_HREF}?show=done`} className={show === "done" ? "on" : undefined} aria-current={show === "done" ? "true" : undefined}>Done <span>{nDone}</span></Link>
         </nav>
-        {owner && <Link href={`${PROJECTS_HREF}?new=1`} className="pj-new">{PLUS}<span className="wide-only">New project</span><span className="phone-only">New</span></Link>}
+        {owner && <Link href={NEW_PROJECT_HREF} className="pj-new">{PLUS}<span className="wide-only">New project</span><span className="phone-only">New</span></Link>}
       </div>
-      {owner && v.draft && !newOpen && (
-        <div className="pj-strip pj-draft">{PLUS}<span>A project draft from {v.draft.from} waits: <b>{v.draft.title}</b>{v.draft.tasks.length ? ` · ${v.draft.tasks.length} task${v.draft.tasks.length === 1 ? "" : "s"}` : ""}. Nothing starts until you create it.</span><span className="pj-sp" /><Link href={`${PROJECTS_HREF}?new=draft`} className="pj-btn dark">Open the draft</Link></div>
+      {owner && v.planning.map((p) => (
+        <div key={p.id} className="pj-strip pj-draft">{PLUS}<span>Finish setting up <b>{p.title}</b> · since {p.since}. Nothing runs until you start it.</span><span className="pj-sp" /><Link href={p.href} className="pj-btn dark">Finish setting up</Link></div>
+      ))}
+      {owner && v.draft && (
+        <div className="pj-strip pj-draft">{PLUS}<span>A project draft from {v.draft.from} waits: <b>{v.draft.title}</b>{v.draft.tasks ? ` · ${v.draft.tasks} task${v.draft.tasks === 1 ? "" : "s"}` : ""}. Nothing starts until you create it.</span><span className="pj-sp" /><Link href={DRAFT_HREF} className="pj-btn dark">Open the draft</Link></div>
       )}
       <section className="pj-table" aria-label="Projects">
         <div className="pj-tr pj-th"><span /><span>Project</span><span>Owner</span><span>Mode</span><span>Tasks</span><span>Due</span><span>Spent</span></div>
@@ -67,7 +71,6 @@ export function ProjectsPage({ v, show, newOpen, owner, useDraft }: { v: Project
         {lines.map((l) => <ProjectTile key={l.id} l={l} />)}
         {!lines.length && <div className="pj-empty">{show === "done" ? "No finished projects yet." : "No projects yet."}</div>}
       </section>
-      {owner && newOpen && <NewProjectPanel key={useDraft ? "draft" : "blank"} owners={v.owners} goals={v.goals} budget={v.budgetStart} closeHref={PROJECTS_HREF} templates={v.templates} draft={useDraft ? v.draft : null} names={v.names} />}
     </div>
   );
 }
@@ -88,11 +91,25 @@ function ProjectTile({ l, today }: { l: ProjectLine; today?: boolean }) {
 
 // ---- A project's page
 
+/** The number a project moves (decided 2026-12-11): now, where it started, the target, its status, the pace and its line. */
+function NumberStrip({ n }: { n: NonNullable<ProjectView["number"]> }) {
+  return (
+    <div className="pj-numrow" aria-label={`${n.label}: ${n.line}`}>
+      {n.mark ? <Mark m={n.mark} size="m" /> : <span aria-hidden="true" className="pj-nmk">#</span>}
+      <span className="pj-nt"><span className="k">{n.label} · from {n.from}</span><span className="pj-nv"><b>{n.now}</b><span>{n.target ? `target ${n.target}` : n.aim.toLowerCase()} · started at {n.start}</span></span></span>
+      <span className={`pj-nst t-${n.tone}`}>{n.status}{n.pct != null ? ` · ${n.pct}%` : ""}</span>
+      <span className="pj-np">{n.pace}</span>
+      {n.series.length > 1 && <Sparkline vals={n.series} height={38} className="pj-nline" label={`${n.label} each morning, now ${n.now}`} />}
+    </div>
+  );
+}
+
 export function ProjectPage({ v, tab, approver, owner, controls }: { v: ProjectView; tab: "board" | "log"; approver: boolean; owner: boolean; controls: boolean }) {
   const l = v.line;
   const id = l.id;
   const cols: { key: keyof ProjectView["board"]; name: string; hint: string }[] = [
     { key: "todo", name: "To do", hint: "" }, { key: "doing", name: "Doing", hint: "at most 3" },
+    { key: "blocked", name: "Blocked", hint: v.board.blocked.length ? "needs you" : "" },
     { key: "check", name: "Check", hint: v.board.check.length ? "waits on you" : "" }, { key: "done", name: "Done", hint: "" },
   ];
   return (
@@ -106,6 +123,7 @@ export function ProjectPage({ v, tab, approver, owner, controls }: { v: ProjectV
           <ModeSwitch projectId={id} mode={l.mode} owner={l.owner.name} canChange={owner && v.live} controls={controls} facts={v.goFacts} />
         </div>
         <span className={`pj-why big l-${l.light}`}>{v.health.why}</span>
+        {v.number && <NumberStrip n={v.number} />}
         <div className="pj-facts">
           <span className="pj-fact own"><Av w={l.owner} size="l" /><span><span className="k">Owner</span><b>{l.owner.name} · {v.ownerSeat}</b></span></span>
           <span className="pj-fact dw"><span className="k">Done when</span><span className="v">{v.doneWhen}</span></span>
@@ -131,7 +149,7 @@ export function ProjectPage({ v, tab, approver, owner, controls }: { v: ProjectV
       {tab === "board" && !v.plan && <div className="pj-strip">{CLOCK}{v.strip}</div>}
 
       {tab === "board" ? (
-        <BoardCols counts={cols.map((c) => ({ key: c.key, name: c.name, n: v.board[c.key].length }))} stuck={v.board.todo.filter((t) => t.needs.length > 0).length}>
+        <BoardCols counts={cols.map((c) => ({ key: c.key, name: c.name, n: v.board[c.key].length }))}>
           {cols.map((c) => (
             <section key={c.key} className="pj-col" data-col={c.key} aria-label={c.name}>
               <div className="pj-col-h"><b>{c.name}</b><span className="n">{v.board[c.key].length}</span><span className="pj-sp" /><span className="hint">{c.hint}</span></div>
@@ -153,22 +171,40 @@ export function ProjectPage({ v, tab, approver, owner, controls }: { v: ProjectV
 
 function Card({ t, projectId, canAct, owner, controls }: { t: TaskCard; projectId: string; canAct: boolean; owner: boolean; controls: boolean }) {
   const stuck = t.needs.length > 0;
+  // Blocked (decided 2026-12-11): what holds it, unless the need strip below says so already
+  const held = t.block && t.block.kind !== "tool" ? t.block : null;
   return (
-    <div className={`pj-card s-${t.state}${stuck ? " stuck" : ""}`} data-dim-card>
+    <div className={`pj-card s-${t.state}${stuck ? " stuck" : ""}${t.block ? " blocked" : ""}`} data-dim-card>
       <b className="pj-ct">{t.title}</b>
       {t.chain && <span className="pj-cdw pj-chain">Runs the {t.chain} chain</span>}
       {t.doneWhen && t.state !== "done" && <span className="pj-cdw">Done when: {t.doneWhen}</span>}
       {t.note && <span className="pj-cdw">Your note: {t.note}</span>}
-      {t.result && <span className="pj-res">{t.result}{t.runId && <> <Link href={`/runs/${t.runId}`}>Run ›</Link></>}</span>}
-      <span className="pj-cw"><Av w={t.who} size="s" />{t.who.name}<span className="pj-sp" />{t.chip && <span className={`pj-chip c-${t.chip.tone}`}>{t.chip.text}</span>}</span>
+      {t.result && <Result id={t.id} text={t.result} runId={t.runId} />}
+      <span className="pj-cw"><Av w={t.who} size="s" /><span className="pj-cn">{t.who.name}</span>{t.chip && <span className={`pj-chip c-${t.chip.tone}`} title={t.chip.text}>{t.chip.text}</span>}</span>
+      {held && <span className="pj-blk">{held.why}</span>}
       {stuck && <NeedStrip t={t} projectId={projectId} owner={owner && canAct} controls={controls} />}
-      {canAct && t.state === "todo" && !stuck && <ActionButton className="pj-btn" busyLabel="Starting…" dim disabled={!controls} title={!controls ? "Real runs are off on this OPERATOR" : undefined} action={startProjectTask.bind(null, t.id, projectId)}>Start</ActionButton>}
+      {held?.kind === "start" && !t.chain && <Link className="pj-btn" href={`/agents/${t.who.id}`}>Open {t.who.name}</Link>}
+      {canAct && t.state === "todo" && !stuck && held?.kind !== "start" && <ActionButton className="pj-btn" busyLabel="Starting…" dim disabled={!controls} title={!controls ? "Real runs are off on this OPERATOR" : undefined} action={startProjectTask.bind(null, t.id, projectId)}>{held?.kind === "failed" ? "Try again" : "Start"}</ActionButton>}
       {canAct && stuck && (t.needs.some((n) => n.state === "none" || n.state === "locked")
         ? <ActionButton className="pj-btn" busyLabel="Moving…" dim action={takeProjectTask.bind(null, t.id, projectId)}>Do it myself</ActionButton>
         : <ActionButton className="pj-btn" busyLabel="Starting…" dim disabled={!controls || !t.runAgain} title={!controls ? "Real runs are off on this OPERATOR" : !t.runAgain ? "Give it what it needs first" : undefined} action={startProjectTask.bind(null, t.id, projectId)}>Run again</ActionButton>)}
       {canAct && t.reopen && <ActionButton className="pj-btn" busyLabel="Reopening…" dim action={reopenProjectTask.bind(null, t.id, projectId)}>Reopen</ActionButton>}
       {canAct && t.state === "check" && <span className="pj-two"><SendBack taskId={t.id} projectId={projectId} /><ActionButton className="pj-btn dark" busyLabel="Saving…" dim action={doneProjectTask.bind(null, t.id, projectId)}>Done</ActionButton></span>}
     </div>
+  );
+}
+
+/** A result stays inside its card (decided 2026-12-11): a long one shows its first lines, with Show all to open it in place. */
+const RESULT_FOLD = 280;
+function Result({ id, text, runId }: { id: string; text: string; runId: string | null }) {
+  const run = runId && <Link href={`/runs/${runId}`}>Run ›</Link>;
+  if (text.length <= RESULT_FOLD) return <span className="pj-res">{text}{run && <> {run}</>}</span>;
+  return (
+    <span className="pj-res fold">
+      <input type="checkbox" id={`pj-more-${id}`} className="pj-more-in" />
+      <span className="pj-rt">{text}</span>
+      <span className="pj-rl"><label htmlFor={`pj-more-${id}`} className="pj-more" />{run}</span>
+    </span>
   );
 }
 

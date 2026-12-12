@@ -21,7 +21,6 @@ import { goalsByDept, type GoalView } from "@/dashboard/goals";
 import { GOALS_MISSING } from "@/core/goals";
 import { headOf, below, deptSpent, latestOutputs, monthSpendByAgent } from "@/core/org";
 import { usd } from "@/core/cost-rules";
-import { firstSentence } from "@/dashboard/desk";
 import { nextRuns, schedWords } from "@/dashboard/schedule";
 import { stateLook, stateOf } from "@/dashboard/status";
 import { when } from "@/dashboard/format";
@@ -55,6 +54,7 @@ import { packResetLayout } from "@/core/pack-install";
 import { widgetNeeds, type Layout } from "@/core/widget-rules";
 import { AGENT_PACKS, PACKS } from "@/core/packs";
 import { agentPacksHere } from "@/dashboard/packMarket";
+import { runLine } from "@/core/run-brief-rules";
 
 // Try it on the Chains tab dry-runs up to eight agents in a row.
 export const maxDuration = 300;
@@ -185,7 +185,7 @@ async function OverviewPane({ id, name, roster, tz, orgOn, waiting = 0, owner, w
     name, report,
     needs: [
       ...(waiting > 0 ? [{ kind: "approve" as const, title: `${waiting} draft${waiting === 1 ? "" : "s"} waiting for your OK.`, sub: `Everything ${name}’s agents drafted, in one place.`, href: tabHref(id, "approvals"), btn: "Review" }] : []),
-      ...failures.map((r) => ({ kind: "failed" as const, title: `${names[r.agent_id] ?? r.agent_id}’s run on ${when(r.started_at, tz)} stopped.`, sub: firstSentence(r.error ?? r.summary ?? "It failed.", 140), href: `/runs/${r.id}`, btn: "Open run" })),
+      ...failures.map((r) => ({ kind: "failed" as const, title: `${names[r.agent_id] ?? r.agent_id}’s run on ${when(r.started_at, tz)} stopped.`, sub: runLine({ ...r, status: "failed" }, 140) || "It failed.", href: `/runs/${r.id}`, btn: "Open run" })),
     ],
     week, waiting,
     waitingSub: waiting === 0 ? "Nothing waiting" : oldest ? `Oldest from ${dayKey(oldest, tz) === dayKey(now, tz) ? "today" : when(oldest, tz)}` : "Drafts and chain OKs",
@@ -202,7 +202,7 @@ async function OverviewPane({ id, name, roster, tz, orgOn, waiting = 0, owner, w
         id: aid, name: a.name, initial: (a.name.trim()[0] ?? "?").toUpperCase(), hue: a.hue ?? "#C9C9D0",
         where: claude.has(aid) ? "runs in Claude" : model ?? "in OPERATOR",
         next: next ? `Next: ${when(next, tz)}` : schedWords(a.schedule) === "Manual only" ? "By hand" : schedWords(a.schedule),
-        last: last ? firstSentence(last.summary ?? (last.status === "failed" ? last.error ?? "The run failed." : "Working now."), 160) : a.job,
+        last: last ? (last.status === "running" ? "Working now." : runLine(last, 160) || (last.status === "failed" ? "The run failed." : "Done.")) : a.job,
         state: !last ? "Never run" : last.status === "running" ? "Running now" : `${last.status === "failed" ? "Failed" : "Finished"} ${when(last.started_at, tz)}`,
         bad: last?.status === "failed", href: agentHref(aid),
       };
@@ -335,7 +335,7 @@ async function Agents({ id, name, roster, counts, tz, orgOn, owner }: P) {
               <div key={aid} className="dp-agent">
                 <span className={`dp-dot ${dot}`} title={stateLook(st, orgOn).label} />
                 <Link href={agentHref(aid)} className="dp-hit" aria-label={`Open ${a.name}`} /><div className="dp-nm"><b>{a.name}</b><span>{a.role}{head?.agentId === aid ? ` · head of ${name}` : ""}</span>{model && <><br /><span className="dp-where">Runs on {model}</span></>}</div>
-                <div className="dp-last"><small>{last ? when(last.started_at, tz) : "Never run"}</small>{last ? firstSentence(last.summary ?? (last.status === "failed" ? last.error ?? "The run failed." : "Working now."), 200) : a.job}</div>
+                <div className="dp-last"><small>{last ? when(last.started_at, tz) : "Never run"}</small>{last ? (last.status === "running" ? "Working now." : runLine(last, 200) || (last.status === "failed" ? "The run failed." : "Done.")) : a.job}</div>
                 <div className="dp-act">
                   {need > 0 && <Link href={tabHref(id, "approvals")} className="dp-need">{need} need{need === 1 ? "s" : ""} you</Link>}
                   <span className="dp-note">{next ? `Next: ${when(next, tz)}` : schedWords(a.schedule) === "Manual only" ? "By hand" : schedWords(a.schedule)}</span>
@@ -377,7 +377,7 @@ async function Goals({ id, name, roster, goals, canEdit = false }: P) {
   const head = headOf(roster.chart!, id);
   const headId = head?.holder === "agent" ? head.agentId : null;
   const outs = headId ? await latestOutputs([headId]).catch(() => ({} as Awaited<ReturnType<typeof latestOutputs>>)) : {};
-  const word = headId && outs[headId] ? { who: roster.byId[headId]?.name ?? headId, text: firstSentence(outs[headId].summary) } : null;
+  const word = headId && outs[headId] ? { who: roster.byId[headId]?.name ?? headId, text: runLine({ summary: outs[headId].summary }) } : null;
   // goals from connector numbers slice 2: New goal opens the goal form, in place of asking the head in the chat
   return (
     <div className="dp-scroll">
