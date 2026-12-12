@@ -25,7 +25,6 @@ import { AgentScoreboard, ScoreTiles } from "./agentScoreboard";
 import { FinishedCard, RetireDialog, RetireHint, RetiredBar, StageStrip, TrainingCard } from "./agentLife";
 import { RateRow, type RateSave } from "./rateRow";
 import { allowLocked } from "@/core/lifecycle-rules";
-import { HandOut } from "./handOut";
 import { AskYou } from "./askYou";
 import type { ScoreInput } from "@/core/scoreboard-rules";
 
@@ -79,8 +78,6 @@ export interface AgentActions {
   summary: ((text: string) => Promise<Result>) | null;
   /** Off / Ask me / Allow for one action (connections at a glance slice 2): live at once, owner only. Null for anyone else. */
   use: ((catalogId: string, use: "off" | "ask" | "allow", confirmed: boolean) => Promise<Result>) | null;
-  /** Hand out work (docs/handoffs.md): the owner's Off / Ask me / Allow for the company seat's agent. */
-  handOut?: ((use: "off" | "ask" | "allow", confirmed: boolean) => Promise<Result>) | null;
   askYou?: ((use: "off" | "allow", confirmed: boolean) => Promise<Result>) | null;
   /** Its number on the Scoreboard (scoreboard slice 1): owner only, checked on the server. Null for anyone else. */
   number: ((input: ScoreInput | null) => Promise<Result>) | null;
@@ -455,7 +452,7 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
         <div className="apg-id">
           <div className="apg-av">{initialsOf(d.name)}</div>
           <div className="apg-nm">
-            <div className="apg-nm1"><h1>{d.name}</h1><span>{d.role}{d.boss ? ` · reports to ${d.boss}` : ""}</span>{d.onProject && <Link href={`/projects/${d.onProject.id}`} className="apg-on">On: {d.onProject.title}</Link>}</div>
+            <div className="apg-nm1"><h1>{d.name}</h1><span>{d.role}{d.boss ? ` · reports to ${d.boss}` : ""}</span></div>
             {summary ? <p>{summary}</p> : act.summary && d.spec && <p className="apg-nosum">No summary yet. <button type="button" className="lnk" onClick={() => change("job")}>Say what it does in one line</button></p>}
           </div>
           <div className="apg-acts">
@@ -717,7 +714,6 @@ export function AgentPage({ d, tz, now, controls, act, part = null, fill = null,
                 </div>} />
               )}
 
-              {operator && d.handOut && <HandOut v={d.handOut} name={d.name} set={act.handOut ?? null} />}
               {operator && d.askYou && <AskYou v={d.askYou} name={d.name} set={act.askYou ?? null} />}
 
               {operator && (

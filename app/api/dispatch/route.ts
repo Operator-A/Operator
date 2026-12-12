@@ -3,10 +3,8 @@ import { expireOks } from "@/core/chain-ok";
 import { pruneImages } from "@/core/image-step";
 import { pruneDeskFiles } from "@/core/desk";
 import { failLostRuns } from "@/core/long-run";
-import { endLostAsks } from "@/core/handoffs";
 import { expireQuestions } from "@/core/questions";
 import { expireLessons } from "@/core/memory";
-import { dropStalePlanning, expirePlans, queueMorningCheckins } from "@/core/projects";
 import { pruneChainDrafts } from "@/core/chain-drafts";
 import { orgTz } from "@/core/tz";
 import { loadCrew } from "@/agents/registry";
@@ -94,18 +92,10 @@ async function schedule(origin: string, now: number) {
   const deskGone = await pruneDeskFiles(now).catch((e) => { console.error("[dispatch] desk files", e instanceof Error ? e.message : e); return 0; });
   // a long run whose next hop never ran is marked failed (docs/desk.md, "Long runs"); never stops the scheduler
   const lostRuns = await failLostRuns(now).catch((e) => { console.error("[dispatch] long runs", e instanceof Error ? e.message : e); return 0; });
-  // an ask past its 30 minutes stops and answers with what came back (docs/handoffs.md); never stops the scheduler
-  const asksEnded = await endLostAsks(now).catch((e) => { console.error("[dispatch] asks", e instanceof Error ? e.message : e); return 0; });
   // questions past their wait take their default and start their follow-up run (docs/inbox.md, slice 2); never stops the scheduler
   const questionsExpired = await expireQuestions(now).catch((e) => { console.error("[dispatch] questions", e instanceof Error ? e.message : e); return 0; });
   // lessons nobody kept or discarded in 14 days drop off (docs/learning.md, slice 2); never stops the scheduler
   const lessonsExpired = await expireLessons(now).catch((e) => { console.error("[dispatch] lessons", e instanceof Error ? e.message : e); return 0; });
-  // projects (docs/projects.md, slice 2): Ask me plans nobody answered in a day close, and each project at Ask me or Go
-  // gets its owner agent's morning check-in from 8 AM (only while the org and real runs are on); never stops the scheduler
-  const plansExpired = await expirePlans(now).catch((e) => { console.error("[dispatch] project plans", e instanceof Error ? e.message : e); return 0; });
-  // a project left in Planning (New project's head drafting, decided 2026-12-11) 7 days is dropped; never stops the scheduler
-  const planningDropped = await dropStalePlanning(now).catch((e) => { console.error("[dispatch] planning projects", e instanceof Error ? e.message : e); return 0; });
-  const checkins = on ? await queueMorningCheckins(now, origin).catch((e) => { console.error("[dispatch] project check-ins", e instanceof Error ? e.message : e); return 0; }) : 0;
   // chain drafts from Claude nobody used in 14 days are deleted (card 435); never stops the scheduler
   const draftsGone = await pruneChainDrafts(now).catch((e) => { console.error("[dispatch] chain drafts", e instanceof Error ? e.message : e); return 0; });
   // each department's daily reports (overview slice 2): queued once a day after its morning runs, or at noon; never stops the scheduler
@@ -135,5 +125,5 @@ async function schedule(origin: string, now: number) {
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
   // and a card decided anywhere since gets its Telegram message changed to how it ended, its buttons gone (slice 2)
   const channelClosed = await closeChannelCards(now).catch((e) => { console.error("[dispatch] channel edits", e instanceof Error ? e.message : e); return 0; });
-  return { on, started, caughtUp, reports, goalReading, shopify, billing, jobRuns, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, asksEnded, questionsExpired, lessonsExpired, plansExpired, planningDropped, checkins, draftsGone, stale, missed, trusted, brain, rechecks, alerted, channelled, channelClosed, problems: flow.problems };
+  return { on, started, caughtUp, reports, goalReading, shopify, billing, jobRuns, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, questionsExpired, lessonsExpired, draftsGone, stale, missed, trusted, brain, rechecks, alerted, channelled, channelClosed, problems: flow.problems };
 }

@@ -3,7 +3,6 @@ import { addDeskLine, deskFileRemove, setRunLength, stopLongRun, deskUploadDone,
 import { agentPage } from "@/dashboard/agentPage";
 import { getTz, requireSession } from "@/dashboard/data";
 import { orgPlaceAgent } from "@/dashboard/orgActions";
-import { setHandOut } from "@/dashboard/handoffActions";
 import { setAskYou } from "@/dashboard/questionActions";
 import { discardSkillSuggestion, keepSkillSuggestion, lessonToSkill, setSkillOn } from "@/dashboard/skillActions";
 import { controlsOn } from "@/dashboard/session";
@@ -45,7 +44,6 @@ export default async function Agent({ params, searchParams }: { params: Promise<
         playbook: atLeast(me.role, "approver") ? approvePlaybookNow.bind(null, id) : null,
         summary: me.role === "owner" ? saveSummary.bind(null, id) : null,
         use: me.role === "owner" ? setAgentToolUse.bind(null, id) : null,
-        handOut: me.role === "owner" ? setHandOut.bind(null, id) : null,
         askYou: me.role === "owner" ? setAskYou.bind(null, id) : null,
         number: me.role === "owner" ? setAgentNumber.bind(null, id) : null,
         rate: atLeast(me.role, "approver") ? react.bind(null, id) : null,

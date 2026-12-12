@@ -9,7 +9,6 @@ import { talkToHead } from "@/core/head-chat";
 import { asRole } from "./data";
 import { withActor } from "@/core/actor";
 import { controlsOn } from "./session";
-import { selfOrigin } from "./aiConnect";
 
 export async function sendToAvery(raw: string): Promise<ChatAnswer> {
   const none = (reply: string): ChatAnswer => ({ ok: false, reply, notes: [], runId: null, costUsd: 0, kept: false });
@@ -19,8 +18,7 @@ export async function sendToAvery(raw: string): Promise<ChatAnswer> {
   const m = cleanMessage(raw);
   if ("problem" in m) return none(m.problem);
   try {
-    const origin = await selfOrigin();
-    const a = await withActor(me.email, () => askAvery(m.text, { origin, askedBy: me.email }));
+    const a = await withActor(me.email, () => askAvery(m.text));
     revalidatePath("/", "layout");
     return a;
   } catch (e) { return none(`Something went wrong: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`); }
@@ -36,8 +34,7 @@ export async function sendToHead(deptId: string, raw: string): Promise<ChatAnswe
   if ("problem" in m) return none(m.problem);
   const id = String(deptId ?? "").slice(0, 60);
   try {
-    const origin = await selfOrigin();
-    const a = await withActor(me.email, () => talkToHead(id, m.text, { origin, askedBy: me.email }));
+    const a = await withActor(me.email, () => talkToHead(id, m.text));
     revalidatePath(`/dept/${id}`, "layout");
     return a;
   } catch (e) { return none(`Something went wrong: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`); }

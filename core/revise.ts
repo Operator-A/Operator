@@ -1,7 +1,7 @@
 import "server-only";
 // Send back for a revision and the lesson on the card (docs/trust.md, approval cards slice 2, decided 2026-12-11). The
 // `revise` job is one run of the agent that wrote the draft, through withRun (trigger "revise"): one model turn, no tools,
-// at most REVISE_CAPS.usd (less when its project has less left), told its own draft as data and the approver's note. Code
+// at most REVISE_CAPS.usd, told its own draft as data and the approver's note. Code
 // applies only the words the card lets a person edit (applyEdits), so the target, list, recipient and amounts stay as they
 // were, then proposes the result as a new card through the gateway (always a card). The `learn` job after an edit is one
 // smaller run (at most REVISE_CAPS.learnUsd) that may suggest one lesson. Every lesson waits for a person's Keep.
@@ -13,7 +13,6 @@ import { EDITABLE, applyEdits, editSummary, editableFields, previewValue, readDi
 import { LEARN_JOB, LEARN_TRIGGER, REVISE_CAPS, REVISE_JOB, REVISE_TRIGGER, cardLessonItem, changedLabels, learnMessages, readLearn, readRevision, reviseMessages, wasOf } from "@/core/revise-rules";
 import { saveCardLesson } from "@/core/memory";
 import { readTalkRows, talkBlock, type TalkRow } from "@/core/talk-rules";
-import { chargeRevision, projectOfRun } from "@/core/projects";
 import { kindName } from "@/core/kind-labels";
 import { maxOutFor, tokensIn } from "@/core/ask-rules";
 import { costUsd } from "@/integrations/anthropic";
@@ -46,7 +45,7 @@ export async function card(id: string): Promise<Card | null> {
   return { id: data.id as string, agent_id: data.agent_id as string, title: String(data.title ?? ""), status: String(data.status), preview: (data.preview as Record<string, unknown> | null) ?? {}, revision: Number(data.revision ?? 1), revises: (data.revises as string | null) ?? null, owner_note: (data.owner_note as string | null) ?? null, edit_diff: data.edit_diff, action_id: data.action_id as string, tool: a.tool, target: a.target, action_type: a.action_type, args: a.args_json ?? {}, run_id: a.run_id };
 }
 
-/** The first card of a draft's revisions (its run says which project it came from) and the notes on the cards before. */
+/** The first card of a draft's revisions and the notes on the cards before. */
 export async function rootOf(c: Card): Promise<{ root: Card; earlier: string[] }> {
   const earlier: string[] = [];
   let root = c;
@@ -99,11 +98,10 @@ export async function runReviseJob(p: { approvalId: string }): Promise<{ failed?
   const def = EDITABLE[c.tool];
   const fields = editableFields(c.tool, c.args);
   if (!def || !fields.length || c.revision >= REVISE_CAPS.revisions) return { outcome: "Nothing to revise on this card." };
-  const { root, earlier } = await rootOf(c);
-  const [agent, project, talk] = await Promise.all([agentOf(c.agent_id), projectOfRun(root.run_id), loadTalk(c.id)]);
+  const { earlier } = await rootOf(c);
+  const [agent, talk] = await Promise.all([agentOf(c.agent_id), loadTalk(c.id)]);
   if (!agent) return { failed: true, outcome: "The agent isn’t there any more." };
-  const cap = project ? Math.min(REVISE_CAPS.usd, project.left) : REVISE_CAPS.usd;
-  if (project && cap < 0.01) return { outcome: "Its project’s budget has run out, so the revision wasn’t written. Raise the budget, then send it back again." };
+  const cap = REVISE_CAPS.usd;
   const shown = shownFields(c);
   const n = c.revision + 1;
   try {
@@ -129,7 +127,6 @@ export async function runReviseJob(p: { approvalId: string }): Promise<{ failed?
       }
       return { ...t.base, status: "ok", summary: `Wrote revision ${n} of “${c.title.slice(0, 80)}” (${changedLabels(ed.changes)}). It waits on a new card.` };
     });
-    if (project && res.costUsd) await chargeRevision(project.id, agent.name, res.costUsd, `Revision ${n} of “${c.title.slice(0, 80)}” after a send-back.`, res.runId).catch(() => undefined);
     return { failed: res.status !== "ok", outcome: res.summary.slice(0, 900), runId: res.runId };
   } catch (e) {
     return { failed: true, outcome: (e instanceof Error ? e.message : String(e)).slice(0, 900) };

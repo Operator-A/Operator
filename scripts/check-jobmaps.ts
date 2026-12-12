@@ -180,4 +180,16 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.match(read("app/api/dispatch/route.ts"), /tickJobRuns\(origin\)\.catch/, "the scheduler moves running jobs on, never stopping");
   for (const f of ["dashboard/data.ts", "core/operator-mcp.ts", "core/ops.ts"]) assert.match(read(f), /!isDoerId\(/, `${f} leaves hidden doers out`);
 }
+// phone and dark mode (decided 2026-12-12: every page works on a phone): the Jobs pages clear the floating phone header,
+// scroll inside their own pane, and take their colours from tokens that the dark theme sets
+{
+  const css = read("app/globals.css");
+  const jb = css.slice(css.indexOf("/* Jobs (docs/job-maps.md"));
+  assert.match(jb, /\.jb \{[^}]*overflow-y: auto/, "the Jobs pane scrolls");
+  assert.match(jb, /:root\[data-theme="dark"\] \.jb \{/, "dark mode sets the Jobs tokens");
+  assert.match(jb, /@media \(max-width: 860px\) \{\s*(\/\*[^*]*\*\/\s*)?\.jb \{ padding: calc\(env\(safe-area-inset-top/, "on a phone the page starts below the floating header");
+  const rules = jb.split("\n").filter((l) => /^\.jb/.test(l) && !/^\.jb \{/.test(l));
+  for (const l of rules) assert.ok(!/(color: #(14141A|4A4A55|5F5F6B)|background: #(14141A|fff)\b)/i.test(l), `a Jobs colour comes from a token: ${l.slice(0, 80)}`);
+}
+
 console.log("check:jobmaps ok");

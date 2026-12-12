@@ -47,7 +47,6 @@ import { DESK_RULES, MAX_LEFT_OFF, MAX_NOTE, NOTEBOOK_LINES } from "@/core/desk-
 import { LESSON_CAPS, LESSON_FIELD_WORDS } from "@/core/learning-rules";
 import { SKILL_FIELD_WORDS } from "@/core/skill-rules";
 import { WRAP_NOTE, hopCheck, wrapWords, type Limits } from "@/core/long-run-rules";
-import { NEED_TOOL } from "@/core/need-rules";
 import { BROWSER_RULES, TOOLSET_NAME, dropOldImages, isBrowserCall, toolsetEntry, type Usage } from "@/core/browser-rules";
 import { NOT_EXECUTED, runBrowser } from "@/core/tools/browser";
 import { BROWSER_SUBMIT_GRANT, FORM_RULES } from "@/core/browser-form-rules";
@@ -413,17 +412,8 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     const t = cat[name];
     const t1 = Date.now();
     if (!t || !spec.tools.includes(name)) {
-      // Needs a tool (docs/needs.md): a call to a tool it lacks counts as naming it, when need_tool is offered and the
-      // tool is on its menu (need_tool's own check decides; anything else is only refused)
-      const nt = cat[NEED_TOOL];
-      const got = nt?.collect && spec.tools.includes(NEED_TOOL) ? nt.collect({ tool: name, why: "Tried to use it in this run." }, (held[NEED_TOOL] ??= [])) : null;
-      if (got && "row" in got) {
-        held[NEED_TOOL].push(got.row);
-        step({ kind: "tool", tool: name, input: rawInput, output: "Not a tool this agent has; named as a need for the owner.", ok: false, ms: 0 });
-        return { ok: false, content: `You don't have ${name}. Code named it as a need for the owner, who can give it to you and run you again. Finish with what you can do now.` };
-      }
       step({ kind: "tool", tool: name, input: rawInput, output: "Not a tool this agent has.", ok: false, ms: 0 });
-      return { ok: false, content: spec.tools.includes(NEED_TOOL) ? `You don't have that tool. If you need one, name it with ${NEED_TOOL}.` : "You don't have that tool." };
+      return { ok: false, content: "You don't have that tool." };
     }
     if (!offeredTo(t, opts.agentId)) {
       step({ kind: "tool", tool: name, input: rawInput, output: "Not a tool the model may call for this agent.", ok: false, ms: 0 });

@@ -1,6 +1,6 @@
 # The living Crew canvas
 
-> **Replaced 2026-12-09** (hand-offs slice 3, `docs/handoffs.md`): Company › Departments › Chart is now a board of department boxes with the hand-off lines and their counts (`dashboard/components/orgBoard.tsx`). The canvas, `dashboard/org-canvas.ts` and `check:org-canvas` are gone. What follows is kept as history.
+> **Replaced 2026-12-09** (hand-offs slice 3; hand-offs were removed in jobs slice 2): Company › Departments › Chart is now a board of department boxes with the hand-off lines and their counts (`dashboard/components/orgBoard.tsx`). The canvas, `dashboard/org-canvas.ts` and `check:org-canvas` are gone. What follows is kept as history.
 
 Since department pages slice 11 the canvas is Company > Departments > Chart (`/?tab=departments&view=chart`); the Crew page, its chips and its view switch are gone, and Schedule is a Settings section.
 

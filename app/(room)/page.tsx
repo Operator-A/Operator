@@ -10,8 +10,6 @@ import { INBOX_HREF, arrange, redOfFloor } from "@/dashboard/inbox-rules";
 import { loadInbox } from "@/dashboard/inbox";
 import { InboxStrip, InboxStripSkel, OpsLine } from "@/dashboard/components/inboxStrip";
 import { readOpsOnce } from "@/core/ops";
-import { TodayProjectsRow, TodayProjectsSkel } from "@/dashboard/components/projects";
-import { todayProjects } from "@/dashboard/projects";
 import { kindLabel } from "@/dashboard/components/inbox";
 import { companySeat, deptOf, deptSpent, headOf, latestOutputs, monthSpendByAgent } from "@/core/org";
 import { usd } from "@/core/cost-rules";
@@ -220,9 +218,7 @@ async function OverviewPane({ f, chiefId, owner, approver, week, bizName }: P) {
   const board = <Suspense fallback={<ScoreboardSkel />}><CompanyScoreboard f={f} agentDept={(aid) => { const id = agentDept(aid); return id ? deptName(id) : null; }} /></Suspense>;
   // the Inbox strip (inbox slice 1): the Inbox's own cards and order, read in its own frame so the rest draws first
   const inbox = <Suspense fallback={<InboxStripSkel />}><TodayInbox f={f} approver={approver} /></Suspense>;
-  // Projects (docs/projects.md, slice 1): up to four active projects under the Scoreboard; it streams in its own frame
-  const projects = <Suspense fallback={<TodayProjectsSkel />}><TodayProjects f={f} /></Suspense>;
-  return <CompanyOverview d={d} write={write} before={before} after={addTask} goalTile={goalTile} board={board} inbox={inbox} projects={projects} />;
+  return <CompanyOverview d={d} write={write} before={before} after={addTask} goalTile={goalTile} board={board} inbox={inbox} />;
 }
 
 /** The Inbox strip's read: the same loader as the Inbox, without History. */
@@ -369,9 +365,4 @@ async function Goals({ f }: P) {
       {shown.length > 0 && <span className="dp-note">Every number is measured in code. To set or change a goal, tell that department’s head in its chat: a goal steers its agents, so it comes back as a card for your OK.</span>}
     </div>
   );
-}
-
-/** Today's Projects row (projects slice 1): nothing when there are none, or before the migration. */
-async function TodayProjects({ f }: { f: Floor }) {
-  return <TodayProjectsRow d={await todayProjects(f).catch(() => null)} />;
 }

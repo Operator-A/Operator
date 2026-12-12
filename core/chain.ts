@@ -40,13 +40,11 @@ export async function startStep(origin: string, c: Chain, ctx: ChainCtx, runAfte
 export async function continueChain(origin: string, c: Chain, ctx: ChainCtx, runId: string, ended: Ended, flow?: Flow): Promise<string> {
   const next = afterStep(c, ctx.step, ended, await orgTz());
   if (!next.go) {
-    // a chain a project task started (docs/projects.md, slice 3): its end moves the task to Check, or back to To do
-    if (ctx.task) await chainTaskEnded(ctx, c, runId, ended.status === "ok" && !c.steps[ctx.step + 1], next.why);
     // the chain's last step ended: start the chains saved to start after it (chains slice 1)
     if (!c.steps[ctx.step + 1] && flow) { const more = await startFollowers(origin, flow, c, ctx, runId, ended.status); if (more) return `${next.why} ${more}`; }
     return next.why;
   }
-  const nctx: ChainCtx = { chainId: ctx.chainId, key: ctx.key, step: next.step, parent: runId, manual: ctx.manual, ...(ctx.hops ? { hops: ctx.hops } : {}), ...(ctx.task ? { task: ctx.task } : {}) };
+  const nctx: ChainCtx = { chainId: ctx.chainId, key: ctx.key, step: next.step, parent: runId, manual: ctx.manual, ...(ctx.hops ? { hops: ctx.hops } : {}) };
   await startStep(origin, c, nctx, next.at ?? undefined);
   return next.at ? `Step ${next.step + 1} waits until ${new Date(next.at).toISOString()}.` : `Step ${next.step + 1} started.`;
 }
@@ -72,16 +70,7 @@ async function startFollowers(origin: string, flow: Flow, c: Chain, ctx: ChainCt
  * the Run chain button. Returns what happened, and the run when there was one.
  */
 export async function runChainStep(origin: string, ctx: ChainCtx): Promise<{ outcome: string; runId?: string; failed?: boolean }> {
-  const res = await runStep(origin, ctx);
-  // a project task's chain that stopped before a run (a step skipped) ends the task here; Wait for my OK holds it in Doing
-  if (ctx.task && !res.runId && !res.waits) await chainTaskEnded(ctx, null, null, false, res.outcome);
-  return res;
-}
-
-/** Ends a project task whose chain ended (core/projects.ts endChainTask). Never stops the chain's own work. */
-async function chainTaskEnded(ctx: ChainCtx, c: Chain | null, runId: string | null, ok: boolean, why: string): Promise<void> {
-  const { endChainTask } = await import("@/core/projects");
-  await endChainTask({ taskId: ctx.task!, chainId: ctx.chainId, chain: c?.name ?? ctx.key, runId, ok, why }).catch((e) => console.error(`[chain ${ctx.key}] project task`, e instanceof Error ? e.message : e));
+  return runStep(origin, ctx);
 }
 
 async function runStep(origin: string, ctx: ChainCtx): Promise<{ outcome: string; runId?: string; failed?: boolean; waits?: boolean }> {
@@ -187,7 +176,7 @@ export async function eventHandoff(id: string, held: number): Promise<Handoff | 
 }
 
 /** What one step hands the next, or (kind "event") what started the chain. Data, never instructions. */
-export interface Handoff { from: string; status: string; summary: string; metrics: Record<string, number>; endedAt: string | null; kind?: "event" | "handoff" }
+export interface Handoff { from: string; status: string; summary: string; metrics: Record<string, number>; endedAt: string | null; kind?: "event" }
 
 export async function handoffFrom(parent: string | undefined): Promise<Handoff | null> {
   if (!parent) return null;

@@ -3,8 +3,6 @@
 // seats and who sits where (docs/org-chart.md).
 import type { Floor } from "@/dashboard/data";
 import { deptExtras, orgView, placeDepts } from "@/dashboard/org";
-import { chartHandoffs } from "@/core/handoffs";
-import { agentsOnProjects } from "@/core/projects";
 import { listProposals, proposalsBySeat } from "@/core/proposals";
 import { orgAddDepartment, orgAddSeat, orgEditSeat, orgPlaceAgent, orgRemoveSeat, orgSetHolder } from "@/dashboard/orgActions";
 import { NotInDepartment } from "./placeAgent";
@@ -16,9 +14,7 @@ const NO_ORG = "The org chart tables aren’t up to date: apply the org chart mi
 export async function OrgChartPane({ f, edit }: { f: Floor; edit: boolean }) {
   const org = f.chart; // read once with the floor (card 302)
   if (!org) return <div className="card"><span className="sub">{NO_ORG}</span></div>;
-  // the chart's lines are the hand-offs of the last 7 days, read in the same round (none before the migration)
-  // "On: <project>" on each card (docs/projects.md, slice 3), in the same round
-  const [extras, pending, ho, on] = await Promise.all([deptExtras(org), listProposals(["pending"]).catch(() => null), edit ? null : chartHandoffs().catch(() => null), edit ? {} : agentsOnProjects().catch(() => ({}))]);
+  const [extras, pending] = await Promise.all([deptExtras(org), listProposals(["pending"]).catch(() => null)]);
   const v = orgView(f, org, extras, pending ? proposalsBySeat(org, pending) : {});
   if (edit) return (
     <OrgChart
@@ -32,7 +28,7 @@ export async function OrgChartPane({ f, edit }: { f: Floor; edit: boolean }) {
   return (
     <>
       {v.problems.length > 0 && <div className="card" style={{ borderLeft: "4px solid var(--red)", gap: 4 }}>{v.problems.map((p) => <span key={p} style={{ fontSize: 13 }}>{p}</span>)}</div>}
-      <OrgBoard f={f} v={v} rows={ho?.rows ?? []} asksBy={ho?.asksBy ?? {}} spend={extras.spend} on={on} />
+      <OrgBoard f={f} v={v} spend={extras.spend} />
       <NotInDepartment agents={v.offChart} depts={placeDepts(org)} place={orgPlaceAgent} />
     </>
   );

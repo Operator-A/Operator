@@ -1,8 +1,6 @@
 import { zoneLabel } from "@/core/time";
 import Link from "next/link";
 import { askedIn } from "@/core/avery-chat";
-import { handoffsOfRun } from "@/core/handoffs";
-import { STATE_WORDS, type HandoffState } from "@/core/handoff-rules";
 import { notFound } from "next/navigation";
 import { costUsd, MODELS } from "@/integrations/anthropic";
 import { MODEL_LIST } from "@/integrations/models";
@@ -47,7 +45,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
   const reactable = run.status === "ok" || run.status === "failed";
   // only an approver rates (react refuses anyone else); a viewer sees the rating, not the buttons
   const canRate = atLeast(me.role, "approver");
-  const [items, mf, steps, said, deptName, custom, chain, asked, picture, rb, hand, browsed] = await Promise.all([
+  const [items, mf, steps, said, deptName, custom, chain, asked, picture, rb, browsed] = await Promise.all([
     has("report_leads") ? leadItemsOfRun(run.id) : null, mapFor(a.id), mapSteps(run.id),
     reactable ? getRunReactions(run.id) : Promise.resolve({} as Awaited<ReturnType<typeof getRunReactions>>), reactable ? agentDepartment(a.id).then((x) => x?.dept.name ?? null, () => null) : null,
     customMenuFor(), run.trigger === "chain" ? getChainRuns(run.id, f.tz) : null, run.trigger === "chat" ? askedIn(run.id).catch(() => null) : null,
@@ -55,8 +53,6 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
     run.trigger === "chain" ? getRunImage(run.id) : null,
     // the brief and its Needs you counts (docs/run-briefs.md, run summaries slice 1), in the same round
     getRunBrief(run.id).catch(() => ({ brief: null, version: null, numbers: [], needs: null, cards: 0, questions: 0, lessons: 0 })),
-    // hand-offs (docs/handoffs.md, slice 2): who asked this run, and who it handed work to
-    handoffsOfRun(run.id).catch(() => ({ askedBy: null, handedTo: [] })),
     // the browser (docs/browser.md): what it did, step by step, with screenshots; null when it wasn't used
     getBrowserSteps(run.id).catch(() => null),
   ]);
@@ -103,7 +99,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
     ["Cost", m4(run.cost_usd), ""],
     ...(version ? [["Playbook", `v${version}`, "The version of the agent's playbook this run followed"]] : []),
     ["Tokens", `${num(run.tokens_in)} in · ${num(run.tokens_out)} out`, ""],
-    ["Trigger", run.trigger === "cron" ? "Vercel Schedule" : run.trigger === "manual" ? "Someone pressed Run" : run.trigger === "approval" ? "An approver approved changes (gateway)" : run.trigger === "chain" ? `Chain${chain ? `: ${chain.name}` : ""}` : run.trigger === "preview" ? "A try from the builder: nothing sent or saved" : run.trigger === "chat" ? `The owner’s message in the chat${asked ? `: “${asked.slice(0, 200)}”` : ""}` : run.trigger === "interview" ? "A message on a brand interview page" : run.trigger === "handoff" ? `A hand-off from ${hand.askedBy?.name ?? "the agent above it"}` : run.trigger === "rollup" ? "Its team’s work came back" : run.trigger === "answer" ? "Its question to you was answered, or took its default" : run.trigger === "project" ? "A person started its task on a project" : run.trigger, ""],
+    ["Trigger", run.trigger === "cron" ? "Vercel Schedule" : run.trigger === "manual" ? "Someone pressed Run" : run.trigger === "approval" ? "An approver approved changes (gateway)" : run.trigger === "chain" ? `Chain${chain ? `: ${chain.name}` : ""}` : run.trigger === "preview" ? "A try from the builder: nothing sent or saved" : run.trigger === "chat" ? `The owner’s message in the chat${asked ? `: “${asked.slice(0, 200)}”` : ""}` : run.trigger === "interview" ? "A message on a brand interview page" : run.trigger === "handoff" ? "A hand-off from the agent above it" : run.trigger === "rollup" ? "Its team’s work came back" : run.trigger === "answer" ? "Its question to you was answered, or took its default" : run.trigger === "project" ? "A person started its task on a project" : run.trigger, ""],
   ];
 
   return (
@@ -159,26 +155,6 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
               ))}
             </div>
           )}
-        </div>
-      )}
-      {(hand.askedBy || hand.handedTo.length > 0) && (
-        <div className="card" style={{ gap: 10 }}>
-          <div className="card-h"><span className="card-t">Hand-offs</span><span className="muted" style={{ fontSize: 12 }}>Along the org chart, one level down</span></div>
-          {hand.askedBy && (
-            <div className="row wrap" style={{ gap: 8, fontSize: 13.5 }}>
-              <span className="muted" style={{ width: 84 }}>Asked by</span>
-              <b>{hand.askedBy.runId ? <Link href={`/runs/${hand.askedBy.runId}`}>{hand.askedBy.name}</Link> : hand.askedBy.name}</b>
-              <span className="ink2" style={{ flex: 1, minWidth: 200 }}>{hand.askedBy.task}</span>
-            </div>
-          )}
-          {hand.handedTo.map((h, i) => (
-            <div key={i} className="row wrap rule" style={{ gap: 8, fontSize: 13.5, paddingTop: 8 }}>
-              <span className="muted" style={{ width: 84 }}>{i === 0 ? "Handed to" : ""}</span>
-              <b>{h.runId ? <Link href={`/runs/${h.runId}`}>{h.name}</Link> : h.name}</b>
-              <span className="ink2" style={{ flex: 1, minWidth: 200 }}>{h.task}</span>
-              <span className="muted">{STATE_WORDS[h.state as HandoffState] ?? h.state}</span>
-            </div>
-          ))}
         </div>
       )}
       {browsed && <BrowserSteps v={browsed} links={browsed.links} agent={a.name} />}

@@ -3,7 +3,7 @@
 // and what code keeps from its reply (only listed fields, a clean lesson), the target lock (applyEdits keeps the recipient,
 // list and target), the word diff, the card's revision bits, the lesson's evidence, trust (an approver's send-back is not
 // clean, a lead's doesn't count), the evidence line, and the wiring: migration, jobs, withRun triggers, a revision is always
-// a card, a project's draft charges its project, server actions check the role first and are audited.
+// a card, server actions check the role first and are audited.
 // Run: npm run check:revise
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -108,8 +108,8 @@ assert.match(rv, /tools: \[\]/, "one turn, no tools");
 assert.match(rv, /applyEdits\(c\.tool, c\.args/, "only the editable words change");
 assert.match(rv, /target: c\.target/, "the same target");
 assert.match(rv, /draftOnly: true/);
-assert.match(rv, /projectOfRun\(root\.run_id\)/);
-assert.match(rv, /chargeRevision\(/, "a project's draft charges its project");
+assert.match(rv, /const cap = REVISE_CAPS\.usd;/, "each revision is capped at REVISE_CAPS.usd");
+assert.doesNotMatch(rv, /projectOfRun|chargeRevision/, "projects are gone (jobs slice 2)");
 assert.doesNotMatch(rv, /callWriteTool/);
 const trust = read("core/trust.ts");
 assert.match(trust, /const DECIDED = \["approved", "edited", "rejected", "sent_back"\]/, "an approver's send-back counts");

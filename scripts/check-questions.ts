@@ -167,8 +167,8 @@ assert.deepEqual(rows.map((r) => r.id), ["ap_1", "qu_2", "qu_6"], "Approve first
 assert.ok(rows.every((r) => !r.members), "Answer cards never fold");
 assert.equal(counts(rows).answer, 2); assert.equal(counts(rows).red, 3, "Answer cards are red");
 assert.equal(quickOf(rows[1]), "open", "Today opens an Answer card; no one-tap answer");
-assert.equal(redOf({ approvals: 1, chainOks: 0, proposals: 0, plans: 0, questions: 2 }), 3);
-assert.equal(redOfFloor({ approvalTools: ["a"], chainOks: 0, proposalKinds: [], plansWaiting: 0, questionsOpen: 2 }), 3, "the menu's count holds open questions");
+assert.equal(redOf({ approvals: 1, chainOks: 0, proposals: 0, questions: 2 }), 3);
+assert.equal(redOfFloor({ approvalTools: ["a"], chainOks: 0, proposalKinds: [], questionsOpen: 2 }), 3, "the menu's count holds open questions");
 
 // ---- wiring
 const migration = read("supabase/migrations/20270207090000_questions.sql");

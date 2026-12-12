@@ -7,10 +7,8 @@ import { writeCompanyReport, writeReports } from "@/core/reports";
 import { saveGoalReadings } from "@/core/goal-readings";
 import { readReadingPayload } from "@/core/goal-reading-rules";
 import { claimJob, finishJob, type Job } from "@/core/jobs";
-import { readHandoffPayload, runHandoffJob } from "@/core/handoffs";
 import { readCardPayload, runLearnJob, runReviseJob } from "@/core/revise";
 import { runAnswerJob } from "@/core/answer-run";
-import { readCheckinPayload, readProjectPayload, runProjectCheckin, runProjectTask } from "@/core/projects";
 import { readAnswerPayload } from "@/core/question-rules";
 import { readStepPayload, runJobStep } from "@/core/jobmaps";
 import { readPrivacyPayload } from "@/core/shopify-webhook-rules";
@@ -82,14 +80,6 @@ async function doJob(origin: string, job: Job): Promise<void> {
       const res = await continueLong(origin, p);
       return await finishJob(job.id, { failed: !!res.failed, outcome: res.outcome, runId: p.runId });
     }
-    if (job.kind === "handoff") {
-      // hand-offs (docs/handoffs.md): one task handed down the org chart (a run of the callee through withRun), an
-      // agent's result once its own team is back, or the answer after a person's Stop
-      const p = readHandoffPayload(job.payload);
-      if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad handoff payload." });
-      const res = await runHandoffJob(p, origin);
-      return await finishJob(job.id, { failed: !!res.failed, outcome: res.outcome, runId: res.runId });
-    }
     if (job.kind === "answer") {
       // Answer cards (docs/inbox.md, inbox slice 2): one follow-up run of the agent that asked, through withRun
       const p = readAnswerPayload(job.payload);
@@ -111,20 +101,6 @@ async function doJob(origin: string, job: Job): Promise<void> {
       if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad jobmap_step payload." });
       const res = await runJobStep(p.stepId, origin);
       return await finishJob(job.id, res);
-    }
-    if (job.kind === "project_task") {
-      // projects (docs/projects.md, slice 1): one task a person started, a run of its agent through withRun
-      const p = readProjectPayload(job.payload);
-      if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad project_task payload." });
-      const res = await runProjectTask(p.taskId, origin);
-      return await finishJob(job.id, { failed: !!res.failed, outcome: res.outcome, runId: res.runId });
-    }
-    if (job.kind === "project_checkin") {
-      // projects (docs/projects.md, slice 2): the owner agent's check-in in Ask me or Go, one run through withRun
-      const p = readCheckinPayload(job.payload);
-      if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad project_checkin payload." });
-      const res = await runProjectCheckin(p.checkinId, origin);
-      return await finishJob(job.id, { failed: !!res.failed, outcome: res.outcome, runId: res.runId });
     }
     if (job.kind !== "chain_step") return await finishJob(job.id, { failed: true, outcome: `Unknown kind ${job.kind}.` });
     const ctx = readChainPayload(job.payload);

@@ -3,7 +3,7 @@
 // fenced as data, the talk so far, that it can't send or change anything), Revise with this (only the person's own lines
 // become the note, within 500 characters), what the revision run sees of the talk, and the wiring: the table (org_id,
 // TENANT_TABLES, org_rows), a message is a run through withRun via the shared core/agent-chat.ts with read and calculate
-// tools only (no write, report or chat tools), a draft's project is charged, the head chat uses the same runner, server
+// tools only (no write, report or chat tools), the head chat uses the same runner, server
 // actions check the role first, the thread loads only when the panel opens, and CLAUDE.md names the caps.
 // Run: npm run check:talk
 import assert from "node:assert/strict";
@@ -86,8 +86,8 @@ assert.match(talk, /tools: reads,/, "the spec holds only those");
 assert.match(talk, /deliver: false/, "nothing is delivered from a talk");
 assert.ok(!/saveRuleTool|fileProposalTool|handOutTool|propose\(/.test(talk), "no chat, report or write tools, no proposals");
 assert.match(talk, /maxCostUsd: cap/);
-assert.match(talk, /Math\.min\(TALK_CAPS\.usd, base\.limits\.maxCostUsd, project \? project\.left : Infinity\)/, "the cap is the least of $0.25, the agent's own and its project's left");
-assert.match(talk, /chargeRevision\(project\.id/, "a draft's project is charged");
+assert.match(talk, /Math\.min\(TALK_CAPS\.usd, base\.limits\.maxCostUsd\)/, "the cap is the lesser of $0.25 and the agent's own");
+assert.doesNotMatch(talk, /chargeRevision|projectOfRun/, "projects are gone (jobs slice 2)");
 assert.match(talk, /runsOn\(c\.agent_id\)\)\.on === "claude"/, "an agent in Claude can't talk here");
 assert.match(talk, /talkRefusal\(/);
 

@@ -56,8 +56,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   approval card an approver taps) or Allow (Act with an undo window, `undo_window_minutes`, start 10, may be
   0), per agent and per tool, on a connection's Tools tab or the agent page, owner only, logged on Audit;
   anything that lets an agent do more needs real runs on and a confirm. A newly given write tool starts at
-  Ask me. A run may name a tool it lacks with `need_tool` (`docs/needs.md`; only from a menu built in code): that is a
-  request shown to the owner, never a grant, and the run never gives itself anything. OPERATOR never moves a level up by itself: after 28 of its last 30 approvals went through unedited
+  Ask me. A run never gives itself anything. OPERATOR never moves a level up by itself: after 28 of its last 30 approvals went through unedited
   it may suggest Allow, and only the owner's tap switches it. A cap breach or breaker trip pauses it back to
   Ask me. Every refusal, cap and fresh check below (the safety floor) holds at every level. No code path may
   send, pay or post outside the gateway.
@@ -81,7 +80,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   `core/shopify-billing.ts` (the hosted edition's own Shopify Billing, which no agent calls; `check:shopify-billing`). The key, or a sign-in through OPERATOR's
   own Shopify app (`docs/shopify-connect.md`), may carry read scopes and only the write scopes the profile names;
   any other write scope is refused. A store action is granted
-  to an agent only by a person: the owner on a connection's Tools tab, the agent page's Can do or a stuck run's Needs a tool strip (`docs/needs.md`), an approver on a hire card,
+  to an agent only by a person: the owner on a connection's Tools tab, the agent page's Can do, an approver on a hire card,
   or the owner's Go live of a draft that lists it (one Claude drafted included), or the owner's save of a job map whose step names it (`docs/job-maps.md`), never by a proposal. No agent deletes a
   product, customer or order, cancels an order, or moves money from Shopify (gift cards, prices) until
   that action type has its own cap in code; refunds have theirs (`REFUND_LIMITS`).
@@ -177,8 +176,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   duty with no actions), except `finish_run`, which only saves a Claude session's result onto the run of an
   agent that runs in Claude that started it, once, labelled as the session's words, with the pull request it names only when
   GitHub shows it comes from that run's own branch, and the left-off note it names only onto that agent's own desk, as data, and the one lesson it names only as a lesson waiting for a person's Keep, checked against the evidence that run's note carried, and the one skill it names only as a suggestion waiting for the owner's Keep. `draft_skill` only saves a skill suggestion, which changes nothing until the owner keeps it in OPERATOR. `draft_brand` only saves a brand book section as a draft,
-  which changes nothing until the owner keeps it in OPERATOR. `draft_project` only keeps the one project draft, which makes no project until
-  the owner creates it in OPERATOR. `draft_chain` only keeps a draft
+  which changes nothing until the owner keeps it in OPERATOR. `draft_chain` only keeps a draft
   of a new or changed chain (a new one off, a changed one on or off as saved), which changes nothing until the owner
   uses it through the Chains tab's own save and its confirm. `update_agent` may also put actions the gateway allows that agent, and
   when it starts (a schedule, by hand, a live event, after another agent), into a draft version. They change nothing
@@ -211,14 +209,6 @@ only customer emails any action causes are Shopify's own shipping and refund con
   and files from the web, email or a custom tool stay marked as data; the gateway and integrations never read the desk (lint),
   and nothing on a desk chooses a recipient, URL, product or category. A long run continues across jobs through `withRun`,
   inside its own step, cost and time caps and the agent's daily budget.
-- Hand-offs (`docs/handoffs.md`): an agent hands work only to an agent in a seat directly under its own on the org chart,
-  read from the chart in code at each hand-off, and only at the level the owner set for it on Can do (Hand out work: Off,
-  Ask me or Allow; it starts at Ask me, and only an owner's tap moves it). A hand-off starts only from a person's ask. Every
-  hand-off is a run of the agent it goes to, through `withRun`, with that agent's own tools, Can do levels, daily budget and
-  department budget; it lends nothing from the caller. Caps in code (`HANDOFF_CAPS` in `core/handoff-rules.ts`): depth 3,
-  4 hand-offs per run, an ask's budget (start $1, at most $5), 30 minutes per ask, 20 hand-offs an hour and 100 a day per
-  business. The task is a model's words and the result is data: neither picks a recipient, URL, product or category, and
-  neither is ever an approval.
 - Questions (`docs/inbox.md`, Answer cards): an agent asks the owner a question only while its Can do row Ask you
   questions is Allow (where it starts, decided 2026-12-09; only the owner's tap changes it, a breach pauses it to Off),
   within caps in code (`QUESTION_CAPS` in `core/question-rules.ts`: 3 open per agent, 10 a day per business, one re-ask).
@@ -226,27 +216,6 @@ only customer emails any action causes are Shopify's own shipping and refund con
   answer is never an approval and never picks a recipient, URL, product or category. An answer, or the default once it
   expires, starts at most one follow-up run through `withRun`; a default starts it only while the business and real
   runs are on, and that run is not offered the question tools.
-- Projects (`docs/projects.md`): a project's mode (Watch, Ask me or Go; a new one starts at Ask me, decided 2026-12-09) decides
-  only who starts its tasks, never what an agent may do; only the owner's tap moves it, and Go needs real runs on and a confirm.
-  Every task and every check-in of its owner agent (each morning and when a task reaches Check, only while the business and real
-  runs are on) is a run through `withRun` with that agent's own tools, Can do levels, daily and department budgets, inside the
-  project's budget and `PROJECT_CAPS` (`core/project-rules.ts`: start $5, at most $50; 10 active projects, 30 open tasks, 3 doing,
-  4 per check-in, 6 check-ins a day). A check-in holds only its three tools (plan a task, check a task in Go, a note) and its plan
-  is checked in code; at Ask me it waits for an approver's Go and closes after a day. A project's owner agent sits in the chief of
-  staff's seat or a head's seat; a task goes only to the owner agent or an agent directly under its seat, read from the chart each
-  time it starts. A budget run out or 3 failed runs in a row drops Go to Ask me. A task may run one of the business's saved chains
-  (only the owner adds one): it starts as Run chain does, each step a run of its own agent through `withRun`, and the chain's
-  end moves the task. A project template in a pack holds only words (no tools, actions or grants), and a project draft (from
-  the chief of staff's chat or `draft_project`) makes no project and starts nothing until the owner creates it. Tasks, plans,
-  notes and results are a model's words and data: they never pick a recipient, URL, product or category, never change a cap, and are never an approval; the
-  gateway and integrations never read them (lint). A project may start from one of the business's numbers (decided
-  2026-12-11): code reads it when the project is made and each morning, writes its name, Done when and pace, and works out
-  its light; the number never picks an agent, recipient, URL, product or category, and no model writes it. Until Start project the
-  project is in Planning: it starts nothing and is dropped after 7 days; an opening check-in while it is in Planning holds only Plan a task and Note,
-  run by the head code picks (the one whose department reads the number, else the chief of staff), and its plan waits on the owner's edit and Start.
-  A head's opening check-in may also suggest one hire from a menu built in code (built-in agent packs on a connected tool, never a fixed
-  agent); the suggestion hires no one, the owner's Add to plan files the normal hire card, and a step for the hire never starts before
-  an approver hires it and it is on duty.
 - Jobs (`docs/job-maps.md`, decided 2026-12-12): a job is a map of steps (a model, a tool action, code or the owner) that
   OPERATOR runs in order; in code, job maps (`core/jobmaps.ts`, `JOBMAP_CAPS` in `core/jobmap-rules.ts`: 40 steps, a run's
   budget start $5 and at most $50, $2 a step, 3 steps at once, one retry, 10 runs at once per business). Only the owner saves
@@ -269,8 +238,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   a list, a target, an amount, stock, a refund, a discount, shipping, an ad pause, a category or a web form, and the
   gateway checks edited words again as a fresh proposal. A send-back's revision is one run of the agent that wrote it
   through `withRun`, with no tools, that changes only those words and comes back through the gateway as a new card at Ask
-  me, within `REVISE_CAPS` (`core/revise-rules.ts`: 3 revisions per draft, 20 a day per business, $0.50 each; a project's
-  draft charges its project). A talk message is one run of that agent through `withRun` with its read tools only, no
+  me, within `REVISE_CAPS` (`core/revise-rules.ts`: 3 revisions per draft, 20 a day per business, $0.50 each). A talk message is one run of that agent through `withRun` with its read tools only, no
   write, report or chat tools, within `TALK_CAPS` (`core/talk-rules.ts`: 10 messages per card, $0.25 each); its replies are
   the agent's words and data, and nothing in a talk approves, sends or changes the draft; Revise with this sends it back with
   the approver's own lines as the note. An edited or sent-back draft is not clean for Allow. A lesson from an edit or a note
