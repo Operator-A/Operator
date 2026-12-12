@@ -49,6 +49,19 @@ lessons).
 - OPERATOR's MCP: `get_run` returns `brief` (line, found, missing, next, write_up, code_notes, and whether code laid it
   out from an older summary); `list_runs` returns each run's `line`. Both are labelled as the agent's words.
 
+## Claude routines and hand-offs (run summaries slice 3)
+
+- `finish_run` (OPERATOR's MCP) takes the same parts as the runner's finish: `line`, `found`, `missing`, `next`, `write_up`,
+  read by `sessionBrief` into the same caps. `result` is optional once `line` is sent; then the result is the brief's plain
+  text, written by code. A call with neither is refused. A session that sends only `result` still works; the run page lays
+  it out by code.
+- The fire note asks for it (`FIRE_BRIEF` in `core/routine-rules.ts`). The run keeps the session's label in its summary
+  (`SESSION_TAG`), never in a line, and the run page says the brief is the agent's words, written by its Claude session.
+  `finishRun` saves `agent_runs.brief`, and still saves the result without it before the migration.
+- A hand-off run (`core/handoffs.ts`) offers the brief like any work run and saves it; the asking agent gets its plain text,
+  still as data. A follow-up run after an answer already went through the runner's finish (slice 1). A revision run only
+  rewrites a draft's words and an asker's one answer is a reply to a person, so neither hands back a brief.
+
 ## Rules
 
 - The brief is a model's words and data: it never picks a recipient, URL, product or category, never changes a cap or a

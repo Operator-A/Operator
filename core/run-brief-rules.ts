@@ -130,9 +130,14 @@ export function briefForMcp(saved: unknown, summary: string | null | undefined) 
 
 /** The runner's old tag at the start of a summary ("[runner, spec v5]") and the version it names. */
 const TAG = /^\s*\[runner, spec v(\d+)\]\s*/;
+/** The label code puts on a Claude session's words ("[Claude, written by the session]", "[Claude]"): kept in the summary, not shown in a line. */
+export const SESSION_TAG = "[Claude, written by the session]";
+const CLAUDE_TAG = /^\s*\[Claude(?:, written by the session)?\]\s*/;
 export function stripTag(text: string): { text: string; version: number | null } {
   const m = TAG.exec(text);
-  return m ? { text: text.slice(m[0].length), version: Number(m[1]) } : { text, version: null };
+  if (m) return { text: text.slice(m[0].length), version: Number(m[1]) };
+  const c = CLAUDE_TAG.exec(text);
+  return { text: c ? text.slice(c[0].length) : text, version: null };
 }
 
 /**
@@ -199,6 +204,12 @@ export function briefOf(saved: unknown, summary: string | null | undefined): Bri
   if (b) return { ...b, version: stripTag(String(summary ?? "")).version, laidOut: false };
   return { ...briefFromText(summary), laidOut: true };
 }
+
+/**
+ * A Claude session's brief from finish_run (slice 3): the same fields and caps as the runner's finish, read from the
+ * tool's input. Null when it sent no line; then its result is laid out by code like an older summary.
+ */
+export const sessionBrief = (args: Record<string, unknown>): Brief | null => cleanBrief({ line: args.line, found: args.found, missing: args.missing, next: args.next, write_up: args.write_up });
 
 /** The words Ask {agent} types into the ask box for a next step: the step itself, never a link. */
 export const askWords = (agent: string, step: string) => cut(`For ${agent}: ${flat(step)}`.replace(/https?:\/\/\S+/g, ""), 300);

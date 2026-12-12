@@ -9,11 +9,16 @@
 // Slice 2: the one line every list shows (runLine: the brief's line, an old summary laid out by code, a failed run's
 // error), the report layout (briefReport, reportParts for Notion; the morning brief still finds its Focus and watch
 // lines), get_run's brief and list_runs' line, and the old tag stripping deleted from the desk, feed and tiles.
+// Slice 3: finish_run takes the same brief from a Claude session (cut to the same caps, its plain text the result when it
+// sent none, a call with neither refused), the fire note asks for it, the session's label stays in the summary but not in
+// a line, the run page says whose words they are, and a hand-off run hands back a brief.
 // Run: npm run check:run-brief
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { BRIEF_CAPS, BRIEF_FIELDS, askWords, briefForMcp, briefFromText, briefOf, briefReport, briefText, cleanBrief, cut, needsYou, readBrief, reportParts, runLine, sentences, splitNotes, stripTag } from "../core/run-brief-rules";
 import { parseJudgment } from "../core/brief/rules";
+import { FIRE_BRIEF, fireNote, readFinish } from "../core/routine-rules";
+import { SESSION_TAG, sessionBrief } from "../core/run-brief-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
@@ -167,5 +172,30 @@ assert.ok(!read("dashboard/dept-feed.ts").includes("resultText"), "the feed's ow
 assert.ok(!/replace\(\/\^\\\[/.test(read("core/desk-rules.ts")), "the desk's own tag stripping is deleted");
 for (const f of ["core/desk-rules.ts", "dashboard/deptFeed.ts", "dashboard/ask-page-rules.ts", "dashboard/projects.ts", "app/(room)/activity/page.tsx", "app/(room)/page.tsx", "app/(room)/dept/[id]/page.tsx", "app/start/page.tsx", "dashboard/components/firstJob.tsx", "dashboard/components/inbox.tsx"]) assert.ok(read(f).includes("runLine("), `${f} shows a run's one line`);
 assert.ok(read("docs/run-briefs.md").includes("run summaries slice 2"));
+
+// ---- slice 3: Claude routines and hand-offs
+const RUN = "11111111-2222-4333-8444-555555555555";
+const sess = readFinish({ run: RUN, status: "ok", line: "Matched 4 receipts", found: ["2 still missing"], next: [{ text: "Upload the Dec 3 receipt", for: "you" }], write_up: "x".repeat(5000) });
+assert.ok(!("problem" in sess));
+if (!("problem" in sess)) {
+  assert.equal(sess.brief!.line, "Matched 4 receipts");
+  assert.equal(sess.brief!.writeUp.length, BRIEF_CAPS.writeUp, "the session's write-up is cut to the same cap");
+  assert.ok(sess.result.startsWith("Matched 4 receipts. Found: 2 still missing."), "no result of its own: the brief's plain text, written by code");
+}
+const both = readFinish({ run: RUN, status: "ok", line: "Done", result: "Its own words." });
+assert.ok(!("problem" in both) && both.result === "Its own words." && both.brief!.line === "Done", "a result sent with a line is kept");
+assert.match((readFinish({ run: RUN, status: "ok" }) as { problem: string }).problem, /line \(or result\)/, "neither a line nor a result is refused");
+assert.ok(!("brief" in (readFinish({ run: RUN, status: "ok", result: "Plain." }) as object)), "a plain result stays a result; the page lays it out");
+assert.equal(sessionBrief({ line: "  " }), null);
+assert.ok(fireNote({ agentName: "Ivy", agentId: "ivy", runId: RUN, start: "hand", job: "Match receipts", origin: "" }).includes(FIRE_BRIEF), "the fire note asks for the brief");
+assert.equal(runLine({ summary: `${SESSION_TAG} Matched 4 receipts. Found: 2.` }), "Matched 4 receipts.", "the session's label stays out of a line");
+assert.equal(runLine({ summary: "[Claude] No result from the Claude session within 24 hours." }), "No result from the Claude session within 24 hours.");
+const ca = read("core/claude-agents.ts");
+assert.ok(ca.includes("summary: `${SESSION_TAG} ${result}`"), "the summary keeps the session's label");
+assert.ok(/save\(brief \? \{ \.\.\.row, brief \} : row\);\s*if \(e2 && brief\)/.test(ca), "finish_run saves the brief, and works before the migration");
+assert.ok(page.includes("bySession={fromSession}") && read("dashboard/components/runBrief.tsx").includes("written by its Claude session"), "the run page says whose words they are");
+const ho = read("core/handoffs.ts");
+assert.ok(ho.includes("deliver: true, chat: true, brief: true,") && ho.includes("...(r.brief ? { brief: r.brief } : {})"), "a hand-off run hands back a brief");
+assert.ok(read("docs/run-briefs.md").includes("run summaries slice 3"));
 
 console.log("check:run-brief ok");

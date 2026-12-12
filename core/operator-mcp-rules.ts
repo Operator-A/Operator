@@ -11,6 +11,7 @@ import { atLeast, type Role } from "@/core/roles";
 import { scrubSecrets } from "@/core/mcp-rules";
 import { EVENT_CHOICES } from "@/core/draft-starts-rules";
 import { SECTION_IDS } from "@/core/handbook-rules";
+import { BRIEF_CAPS as BC } from "@/core/run-brief-rules";
 
 /** Where Claude reaches the server, and what the sign-in calls it. */
 export const MCP_PATH = "/api/mcp";
@@ -223,11 +224,19 @@ export const OP_TOOLS: readonly OpTool[] = [
       due_on: text(10, "goal: the date to reach it by, like 2027-03-31."),
     }, additionalProperties: false, required: ["kind", "why"] } },
   { name: "finish_run", title: "Finish a run", kind: "finish", min: "owner",
-    description: "For an agent that runs in Claude: posts this session's result onto the run OPERATOR started (the run id is in OPERATOR's note), and optionally where it left off, saved on the agent's desk for its next run, and one lesson resting on the note's \"Since your last run\", which waits for a person's Keep, and one skill (new, or better steps for one the note carried), which waits for the owner's Keep. Once per run, within 24 hours. It changes nothing else; anything outward goes through propose.",
+    description: "For an agent that runs in Claude: posts this session's result onto the run OPERATOR started (the run id is in OPERATOR's note), as a brief (line, found, missing, next, write_up) or a short result, and optionally where it left off, saved on the agent's desk for its next run, and one lesson resting on the note's \"Since your last run\", which waits for a person's Keep, and one skill (new, or better steps for one the note carried), which waits for the owner's Keep. Once per run, within 24 hours. It changes nothing else; anything outward goes through propose.",
     inputSchema: { type: "object", properties: {
       run: { type: "string", maxLength: 40, description: "The run id from OPERATOR's note." },
       status: { type: "string", enum: ["ok", "failed"], description: "How the run went." },
-      result: text(4000, "What the session did and found, in a few sentences."),
+      // the brief (docs/run-briefs.md, slice 3): the same parts and caps as a run in OPERATOR, shown at a glance on the run page
+      line: text(BC.line * 2, `One sentence, at most ${BC.line} characters: what happened. Lead with the outcome.`),
+      found: { type: "array", maxItems: BC.found, items: { type: "string", maxLength: BC.foundChars * 2 }, description: `What you found, up to ${BC.found} short lines. Numbers only as your connectors gave them.` },
+      missing: { type: "array", maxItems: BC.missing, items: { type: "string", maxLength: BC.missingChars * 2 }, description: `What stopped you or what you couldn't see, up to ${BC.missing} short lines.` },
+      next: { type: "array", maxItems: BC.next, description: `Next steps, up to ${BC.next}, each a short line that starts with a verb.`, items: { type: "object", properties: {
+        text: { type: "string", maxLength: BC.nextChars * 2 }, for: { type: "string", enum: ["you", "agent"], description: "you: the owner does it; agent: you do it in your next run." },
+      }, additionalProperties: false, required: ["text", "for"] } },
+      write_up: text(BC.writeUp, "Optional: anything longer, like a draft, an outline or notes for another agent. Shown folded."),
+      result: text(4000, "Optional when you send line: what the session did and found, in a few sentences."),
       pr: { type: "integer", minimum: 1, maximum: 999999999, description: "Optional: the number of the pull request this run opened, from the branch named in OPERATOR's note. Refused if it comes from any other branch." },
       left_off: text(1200, "Optional: where this run left off and what to do first next time, in a few plain sentences, with no email addresses, phone numbers or links. Saved on the agent's desk in OPERATOR and sent with its next run."),
       lesson: { type: "object", description: "Optional: one lesson for this agent's future runs, only when OPERATOR's note listed \"Since your last run\". It waits for a person's Keep in OPERATOR; refused whole without evidence or with an address, phone number or link.", properties: {
@@ -240,7 +249,7 @@ export const OP_TOOLS: readonly OpTool[] = [
         steps: text(4000, "The steps."), why: text(200, "Only for a change: why it is better."),
       }, additionalProperties: false, required: ["steps"] },
       numbers: text(600, "Optional: up to 12 numbers the session read or counted, as name: value pairs, one per line or split by semicolons, e.g. \"orders: 12; cash_usd: 8,420\". They go on OPERATOR's charts and reports, labelled as the session's numbers."),
-    }, additionalProperties: false, required: ["run", "status", "result"] } },
+    }, additionalProperties: false, required: ["run", "status"] } },
   { name: "try_agent", title: "Try an agent", kind: "try", min: "owner",
     description: "Tries an agent once on today's data: its draft, or its live version when there is no draft. It reads and thinks like a real run but sends nothing, queues no approval card and saves nothing for other agents. It is logged as a try, costs model time against the agent's daily budget, and works while the agent is off duty. It answers once the try starts; read the result with get_run. Going live stays a tap in OPERATOR.",
     inputSchema: { type: "object", properties: {

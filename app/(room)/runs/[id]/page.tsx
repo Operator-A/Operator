@@ -25,7 +25,7 @@ import { mapOf, mapRunOf } from "@/dashboard/agentMap";
 import { builderMenu, customMenuFor, mapFor, mapSteps } from "@/dashboard/builder";
 import { Avatar } from "@/dashboard/components/ui";
 import { RunBrief } from "@/dashboard/components/runBrief";
-import { briefOf, needsYou } from "@/core/run-brief-rules";
+import { SESSION_TAG, briefOf, needsYou } from "@/core/run-brief-rules";
 import { readNeeds } from "@/core/need-rules";
 import { deptOf } from "@/core/org-rules";
 import { askHref } from "@/dashboard/dept-rules";
@@ -61,7 +61,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
     getBrowserSteps(run.id).catch(() => null),
   ]);
   const runPr = readRunPr(run.claude_pr);
-  const fromSession = run.summary?.startsWith("[Claude, written by the session]") ?? false;
+  const fromSession = run.summary?.startsWith(SESSION_TAG) ?? false;
   const numbers = rb.numbers;
   // the brief: the saved one, else the summary laid out by code (an older run); the spec version is a number on the run
   const laid = briefOf(rb.brief, run.summary);
@@ -130,7 +130,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
         </div>
       </div>
 
-      <RunBrief b={brief} agent={a.name} needs={needs} numbers={numbers} numbersWord={fromSession ? "Numbers the Claude session gave" : "Numbers worked out in code"} askHref={askFor}
+      <RunBrief b={brief} agent={a.name} needs={needs} numbers={numbers} numbersWord={fromSession ? "Numbers the Claude session gave" : "Numbers worked out in code"} askHref={askFor} bySession={fromSession}
         live={live && run.claude_fired_at ? <ClaudeLive runId={run.id} firedAt={run.claude_fired_at} url={run.claude_url ?? null} /> : undefined}>
         {runPr && <RunPullRequest pr={runPr} agentId={a.id} runId={run.id} />}
         {/* eslint-disable-next-line @next/next/no-img-element -- a short signed link to a private picture, not a static asset */}

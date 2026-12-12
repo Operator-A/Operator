@@ -10,9 +10,11 @@ import { Summary } from "@/dashboard/components/ui";
  * `askHref` turns a next step's words into the agent's department Ask page with them typed in; nothing sends until the
  * person sends it. `children` is what the run carries beside the brief (a pull request, a picture, an error, Dry run).
  */
-export function RunBrief({ b, agent, needs, numbers, numbersWord, askHref, live, children }: {
+export function RunBrief({ b, agent, needs, numbers, numbersWord, askHref, live, bySession = false, children }: {
   b: Brief & { laidOut: boolean }; agent: string; needs: NeedsYouRow[]; numbers: { name: string; value: number }[]; numbersWord: string;
-  askHref: (say: string) => string; live?: React.ReactNode; children?: React.ReactNode;
+  askHref: (say: string) => string; live?: React.ReactNode;
+  /** An agent in Claude: the brief is its session's words (finish_run). */
+  bySession?: boolean; children?: React.ReactNode;
 }) {
   const youNext = b.next.filter((n) => n.for === "you"), agentNext = b.next.filter((n) => n.for === "agent");
   const left = b.found.length > 0 || b.missing.length > 0;
@@ -83,7 +85,7 @@ export function RunBrief({ b, agent, needs, numbers, numbersWord, askHref, live,
         <details className="rb-fold">
           <summary><span>Full write-up</span><span className="rb-sh" /></summary>
           <span className="rb-wu"><Summary text={b.writeUp} /></span>
-          <span className="rb-own">{agent}’s words{b.laidOut ? ", laid out by code from an older summary" : ""}. Numbers only as its tools gave them.</span>
+          <span className="rb-own">{agent}’s words{bySession ? ", written by its Claude session" : ""}{b.laidOut ? `, laid out by code from ${bySession ? "its result" : "an older summary"}` : ""}. Numbers only as its tools gave them.</span>
         </details>
       )}
     </section>

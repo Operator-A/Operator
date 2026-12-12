@@ -1014,7 +1014,7 @@ async function finishRunTool(caller: Caller, origin: string, args: Args): Promis
       pr = { repo: code.repo!, number: f.pr, title: head!.title };
     }
   }
-  const got = await finishRun(f.runId, f.status, f.result, f.numbers, pr, f.leftOff, f.lesson, f.skill);
+  const got = await finishRun(f.runId, f.status, f.result, f.numbers, pr, f.leftOff, f.lesson, f.skill, f.brief);
   if ("problem" in got) return no(got.problem);
   await audit(caller.member, "finish_run", f.runId, { agent: got.agentId, status: f.status, numbers: Object.keys(f.numbers).length, ...(pr ? { pr: pr.number } : {}), ...(f.lesson !== undefined ? { lesson: got.lessonSaved ? "waiting for Keep" : "not saved" } : {}), ...(f.skill !== undefined ? { skill: /^Saved/.test(got.skillNote) ? "waiting for Keep" : "not saved" } : {}), via: caller.client });
   // a chain step in Claude (card 405): the chain goes on now, with this result handed to the next step
