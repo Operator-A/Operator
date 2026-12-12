@@ -15,7 +15,8 @@ import { withRun } from "@/core/runs";
 import { discardLesson, editMemory, forgetMemory, setLeftOff, teach } from "@/core/memory";
 import { keepLessonFor, keptEffects } from "@/core/lessons";
 import { saveReaction } from "@/core/reactions";
-import { applyApproved, cancelScheduled, decide, decideWithTrust, loadCaps, retry } from "@/core/gateway";
+import { applyNow, approveCard, fireApprovalChains, rejectCard } from "@/core/decide";
+import { cancelScheduled, decide, loadCaps, retry } from "@/core/gateway";
 import { acceptOffer, declineOffer, demote, levelOf, setLevel } from "@/core/trust";
 import { backToTraining, moveStage, rehireNow, retireFacts, retireNow, stageOf, startTraining, trainingOf } from "@/core/lifecycle";
 import { planMove, RETIRE_SNOOZE_DAYS, retireLines } from "@/core/lifecycle-rules";
@@ -27,11 +28,10 @@ import { TOOLS as WRITE_TOOLS, type ToolName } from "@/core/gateway/policy";
 import { CAPS, capChange, fmtCap, type CapKey } from "@/core/gateway/policy";
 import { env } from "@/core/env";
 import { MAX_FOLD, likeIds, type LikeRow } from "./inbox-rules";
-import { approvalDecided, continueChain, startStep } from "@/core/chain";
+import { continueChain, startStep } from "@/core/chain";
 import { decideOk } from "@/core/chain-ok";
 import { orgId, withOrg } from "@/core/tenancy";
 import { activateFlow, flowLooser, flowProblems, listFlowVersions, loadFlow, saveFlowVersion, withAgentTime, withAgentAfter, dayWords, type AgentTime, type Chain, type Flow, type Step } from "@/core/flow";
-import { ANNOTATE } from "@/core/gateway";
 import { flowWithStarts, readStored, startsWords } from "@/core/draft-starts-rules";
 import { LONG, LOST_MS, QUICK_LIVE_MS, checkRunLength, lengthLooser } from "@/core/long-run-rules";
 import { askStop, runLengthOf, saveRunLength } from "@/core/long-run";
@@ -65,7 +65,7 @@ import { isAddedToolId, isExtraServer } from "@/core/hosted-tool-rules";
 import { writeCompanyReport, writeReports } from "@/core/reports";
 import { lastTry } from "./builder";
 import { NOTHING_READ } from "./hire-rules";
-import { activePlaybook, approvePlaybook, holdAfterRejection, listPlaybooks, pendingPlaybook } from "@/core/playbook";
+import { activePlaybook, approvePlaybook, listPlaybooks, pendingPlaybook } from "@/core/playbook";
 import { startTry as startTryRun, tryOnce, tryTarget } from "@/core/agent-try";
 import { getFloor, getRoster, asRole } from "./data";
 import { currentRows, needsOf } from "./firstJob";
@@ -449,9 +449,6 @@ export async function turnOffOrg(): Promise<ActionResult> {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Why approved actions can't be applied from here at all right now, or null. Each kind's own blocker (Mercury token, Gmail) is the gateway's to say. */
-const applyBlocker = () => (!controlsOn() ? "Approved, not applied yet: real runs are switched off on this OPERATOR." : null);
-
 /** This deployment's own address, for a chain step's request to /api/agents. */
 async function selfOrigin() {
   const h = await headers();
@@ -459,37 +456,13 @@ async function selfOrigin() {
   return host ? `${h.get("x-forwarded-proto") ?? "https"}://${host}` : env.dashboardUrl ?? "";
 }
 
-/** Chains that start when an approval is decided (core/flow.ts). Runs after the answer, never blocks it, as this org. */
-async function fireApprovalChains(decision: "approve" | "reject") {
-  const origin = await selfOrigin();
-  if (!origin) return;
-  const org = await orgId();
-  after(() => withOrg(org, async () => {
-    try {
-      const flow = await loadFlow(await loadCrew());
-      const started = await approvalDecided(origin, flow.flow, ANNOTATE, decision);
-      if (started.length) console.log(`[chains] approval ${decision} started ${started.join(", ")}`);
-    } catch (e) { console.error("[chains] approval", e); }
-  }));
-}
-
-async function applyNow(ids?: string[]): Promise<ActionResult> {
-  const blocked = applyBlocker();
-  if (blocked) return { ok: true, text: blocked.startsWith("Approved") ? blocked : `Approved, not applied yet: ${blocked}` };
-  return applyApproved(ids);
-}
-
 export async function approve(approvalId: string): Promise<ActionResult> {
   const { me, no } = await asRole("approver"); if (no) return no;
   if (!UUID.test(approvalId)) return { ok: false, text: "Unknown approval." };
   try {
-    const d = await decideWithTrust(approvalId, "approve", me.email);
-    if (!d) { revalidatePath("/", "layout"); return { ok: false, text: "That item was already decided or has expired." }; }
-    const res = await applyNow([d.actionId]);
-    await fireApprovalChains("approve");
+    const r = await approveCard(me, approvalId, await selfOrigin(), after);
     revalidatePath("/", "layout");
-    await audit(me, "approve", approvalId);
-    return { ...res, text: `${res.text}${d.trust}` };
+    return { ok: r.ok, text: r.text };
   } catch (e) { revalidatePath("/", "layout"); return fail(e); }
 }
 
@@ -501,22 +474,10 @@ export async function reject(approvalId: string, reason?: string, scope?: string
   const { me, no } = await asRole("approver"); if (no) return no;
   if (!UUID.test(approvalId)) return { ok: false, text: "Unknown approval." };
   if (!isRejectKind(kind)) return { ok: false, text: "Say why: it got this wrong, against the rules, not now, or something else." };
-  const why = String(reason ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
   try {
-    const d = await decideWithTrust(approvalId, "reject", me.email, why || undefined, kind);
-    if (!d) { revalidatePath("/", "layout"); return { ok: false, text: "That item was already decided or has expired." }; }
-    await fireApprovalChains("reject");
-    let more = "";
-    const { data: ap } = await db().from("approvals").select("agent_id, title").eq("id", approvalId).single();
-    if (why && ap) {
-      try { more = ` ${await withActor(me.email, async () => saveReaction(ap.agent_id, await nameOf(ap.agent_id), { approvalId }, { verdict: "not", text: why, scope, keep, replaces }))}`; }
-      catch (e) { more = ` Your words couldn’t be saved as a rule: ${e instanceof Error ? e.message : String(e)}`; }
-    }
-    // an agent on a playbook that proposed this goes back to needing approval for its next playbook
-    try { if (ap && await holdAfterRejection(ap.agent_id, ap.title)) more += " Its next playbook will wait for your approval."; } catch { /* no playbook tables yet */ }
+    const r = await rejectCard(me, approvalId, { reason, scope, keep, replaces, kind }, await selfOrigin(), after);
     revalidatePath("/", "layout");
-    await audit(me, "reject", approvalId, why ? { reason: why, kind } : { kind });
-    return { ok: true, text: `Rejected.${more}${d.trust}` };
+    return { ok: r.ok, text: r.text };
   } catch (e) { return fail(e); }
 }
 
@@ -561,7 +522,7 @@ export async function approveLike(approvalIds: string[]): Promise<ActionResult> 
     const actionIds: string[] = [];
     for (const id of like.ids) { const a = await decide(id, "approve", me.email); if (a) actionIds.push(a); }
     const res = actionIds.length ? await applyNow(actionIds) : { ok: false, text: "Nothing left to approve." };
-    if (actionIds.length) await fireApprovalChains("approve");
+    if (actionIds.length) await fireApprovalChains(await selfOrigin(), "approve", after);
     revalidatePath("/", "layout");
     if (actionIds.length) await audit(me, "approve_like", null, { approved: actionIds.length, tool: rows[0]?.tool ?? null });
     return actionIds.length ? { ok: res.ok, text: `Approved ${actionIds.length}. ${res.text}` } : res;

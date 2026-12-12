@@ -283,12 +283,15 @@ only customer emails any action causes are Shopify's own shipping and refund con
 - Channels (`docs/channels.md`): an approver's own Telegram chat, linked only by that person with a one-time code (only its
   hash kept, 10 minutes, once), gets their own new cards. Code writes every message; a card's title and draft are labelled
   as the agent's words, with links, email addresses and phone numbers taken out, in plain text, and never carry a lead's
-  email or street address. The only button is a link back to OPERATOR (Approve buttons, when built, only for kinds the
-  Inbox can approve all at once, through the same decide code, never money, refunds, discounts, stock, shipping, first
-  emails or a new payee). Nothing typed in a chat approves, rejects or answers anything, and nothing in one picks a
-  recipient, URL, product or category. At most one message every 15 minutes and `CHANNEL_CAPS` (20) a day per person,
-  none in their quiet hours. Only `integrations/telegram.ts` calls Telegram, only `core/channels.ts` and the bot's webhook
-  (Telegram's secret header first) reach it, and channels never reach the gateway (`check:channels`).
+  email or street address. Link buttons go back to OPERATOR only. Approve and Not now buttons come only on a card of a kind the
+  Inbox can approve all at once (never money, refunds, discounts, stock, shipping, first emails or a new payee), and
+  option buttons on a question; each is a one-use token (only its hash kept, 24 hours, for one member and one card). A press
+  reads the token, the linked chat, the member's role, real runs and the card again, then decides only through
+  `core/decide.ts`, the same decide code the Inbox's actions call after `asRole`. Nothing typed in a chat approves,
+  rejects or answers anything, and nothing in one picks a recipient, URL, product or category. At most one message every
+  15 minutes and `CHANNEL_CAPS` (20) a day per person, none in their quiet hours. Only `integrations/telegram.ts` calls
+  Telegram, only `core/channels.ts` and the bot's webhook (Telegram's secret header first) reach it, and channels reach
+  the gateway only through `core/decide.ts` (`check:channels`).
 - Every run goes through `withRun` so it is logged in `agent_runs` and respects
   `agents.enabled` and `agents.daily_budget_usd`.
 - Tenancy: every table has `org_id` (an org is a business; none is special, and work that names no business is refused). Every query
