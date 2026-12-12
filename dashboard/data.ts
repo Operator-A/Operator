@@ -257,6 +257,10 @@ export function health(): Record<IntegrationId, boolean> {
  */
 export const getHealth = cache(async (): Promise<Record<IntegrationId, boolean>> => {
   await requireSession();
+  return healthNow();
+});
+/** The same, with no sign-in: for the scheduler's job starts, which run as the business (withOrg), never as a person. */
+export async function healthNow(): Promise<Record<IntegrationId, boolean>> {
   const h = health();
   if (!h.supabase) return h;
   const [mcp, s] = await Promise.all([mcpStatuses().catch(() => ({} as Record<string, McpStatus>)), settings()]);
@@ -268,7 +272,7 @@ export const getHealth = cache(async (): Promise<Record<IntegrationId, boolean>>
   const extra: Partial<Record<string, boolean>> = { shopify: !!s.shopifyDomain, notion: !!s.notionBriefParent, mercury: s.mercuryAccountIds.length > 0, ga4: !!mcp.ga4?.settings.propertyId, github: !!mcp.github?.settings.repos };
   for (const id of MCP_IDS) { const st = mcp[id]; if (st?.connected && !st.paused && extra[id] !== false) h[id] = true; }
   return h;
-});
+}
 
 /** The business's time zone, after the sign-in check, read once per request (card 304). */
 export const getTz = cache(async (): Promise<string> => {

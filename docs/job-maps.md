@@ -79,6 +79,23 @@ now (Starting, Reading Products, Staging a card: Product copy, Writing, Wrapping
 `pulseOf` every 3 seconds (`PULSE_MS`) while it is visible; it only reads, and the page is drawn again only when a step's
 state changed. All motion is off under prefers-reduced-motion.
 
+## When a job starts, and chains moved in (slice 2, part 2)
+
+A job starts **by hand** (Start on its page) or **on a schedule**: days of the week and a time in the business's own time
+zone (`JobStart`, `readStart`, `startWords`, `startsBetween` in `core/jobmap-rules.ts`). Every 15 minutes the scheduler
+(`/api/dispatch`) asks which scheduled starts fell in the last hour; each is claimed once on `job_maps.last_fired_at`
+(`claimDueStarts`), and only while the business is on. It starts as a real run through `startRun`, so preflight checks
+every step first; a start preflight stops runs nothing and its first fix shows on the job's page (`start_note`).
+
+Saved chains move into jobs. The Jobs page lists each saved chain no job came from yet (`chainsToMove`); Review and move
+opens the editor on the job code built from it (`chainToMap` in `core/jobmap-move-rules.ts`): an agent step becomes a
+model step with that agent's model, instructions and read tools; Ask a model a model step; Wait for my OK your tick; each
+step waits on the one before; the chain's schedule comes across. Writes an agent held, pictures, and starts on an event or
+after another chain don't come across, and the editor names each. Nothing runs until the owner saves: that save is the
+grant like any other, it records the chain on the job (`from_chain`), and it turns the chain off in the saved flow, so
+the work runs once. Migration `20270227090000_job_starts.sql` (additive): `start`, `last_fired_at`, `start_note`,
+`from_chain` on `job_maps`.
+
 ## Projects and hand-offs removed (slice 2, part 1)
 
 Projects (their tasks, check-ins, plans, numbers and hires), hand-offs and asks, the Needs a tool strip and `need_tool`, the
@@ -88,6 +105,6 @@ one way to run work in order. Their tables are dropped by `20270226090000_drop_p
 
 ## Not yet (later slices)
 
-Your steps in the Inbox and on Telegram, Home becoming Jobs, chains moved in and deleted, and existing agents
-hidden with their history kept (slice 2); Ask me / Allow per step and agents born from steps (slice 3); mapping a job from a
+Your steps in the Inbox and on Telegram, Home becoming Jobs, the chains code deleted, and existing agents
+hidden with their history kept (slice 2, part 3); Ask me / Allow per step and agents born from steps (slice 3); mapping a job from a
 conversation and the job library (slice 4); files, uploads, media and compare steps (slice 5).

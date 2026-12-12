@@ -10,7 +10,7 @@ import type { ActionResult } from "@/dashboard/actions";
 import { answerJobStep, archiveJobMap, pulseOf, retryJobStep, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
 import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
 import { Mark } from "@/dashboard/components/mark";
-import { ACTION_DONE, ASKS, ASK_WORDS, CALC_OPS, CALC_WORDS, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, outWords, type Ask, type CalcOp, type JobStep, type Problem, type Shape } from "@/core/jobmap-rules";
+import { ACTION_DONE, ASKS, ASK_WORDS, CALC_OPS, CALC_WORDS, BY_HAND, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, startWords, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 
 type Res = { ok: boolean; text: string; href?: string; problems?: Problem[] };
 const run = async (f: () => Promise<Res>): Promise<Res> => { try { return await f(); } catch (e) { return { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; } };
@@ -152,12 +152,37 @@ function ToolPicker({ groups, list, picked, one, onPick }: { groups: readonly To
   );
 }
 
-export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu }: { id: string | null; title: string; why: string; budget: number; steps: JobStep[]; menu: EditorMenu }) {
+/** When a job starts: by hand, or on chosen days at a time (the business's time zone). */
+const WEEK = [["Mon", 1], ["Tue", 2], ["Wed", 3], ["Thu", 4], ["Fri", 5], ["Sat", 6], ["Sun", 0]] as const;
+function StartPicker({ value, onChange }: { value: JobStart; onChange: (s: JobStart) => void }) {
+  const sched = value.type === "schedule" ? value : null;
+  const days = sched ? jobDaySet(sched.days) : [1, 2, 3, 4, 5];
+  const time = sched?.time ?? "07:30";
+  const set = (d: number[], t: string) => { const jd = jobDaysOf(d); onChange(jd ? { type: "schedule", days: jd, time: t } : BY_HAND); };
+  return (
+    <div className="jb-start">
+      <div className="jb-seg" role="radiogroup" aria-label="When it starts">
+        <button type="button" role="radio" aria-checked={!sched} className={!sched ? "on" : ""} onClick={() => onChange(BY_HAND)}>By hand</button>
+        <button type="button" role="radio" aria-checked={!!sched} className={sched ? "on" : ""} onClick={() => set(days, time)}>On a schedule</button>
+      </div>
+      {sched && (
+        <div className="jb-row wrap">
+          <div className="jb-days" role="group" aria-label="Days">{WEEK.map(([n, d]) => <button key={d} type="button" aria-pressed={days.includes(d)} className={days.includes(d) ? "on" : ""} onClick={() => set(days.includes(d) ? days.filter((x) => x !== d) : [...days, d], time)}>{n}</button>)}</div>
+          <input type="time" className="jb-in small" value={time} onChange={(e) => e.target.value && set(days, e.target.value)} aria-label="Time" />
+        </div>
+      )}
+      <span className="jb-sub">{startWords(value)}{sched ? ", your time zone. It runs for real, through the same checks as Start, only while the business is on." : ". Start it from its page."}</span>
+    </div>
+  );
+}
+
+export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu, start: st0 = BY_HAND, fromChain = null, notes = [] }: { id: string | null; title: string; why: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; fromChain?: string | null; notes?: string[] }) {
   const router = useRouter();
   const firstModel = menu.models.find((m) => m.ready)?.id ?? menu.models[0]?.id ?? "";
   const [title, setTitle] = useState(t0);
   const [why, setWhy] = useState(w0);
   const [budget, setBudget] = useState(String(b0));
+  const [when, setWhen] = useState<JobStart>(st0);
   const [steps, setSteps] = useState<Draft[]>(s0.length ? s0.map((s) => toDraft(s, firstModel)) : [blank(firstModel)]);
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
@@ -169,7 +194,7 @@ export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu 
     const withKeys = steps.map((d, i) => ({ ...d, key: d.key ?? undefined, _k: keyOf(d, i) }));
     const keyMap = new Map(withKeys.map((d, i) => [d._k, d.key ?? `s${i + 1}`]));
     const mapped = withKeys.map((d, i) => ({ ...d, key: d.key ?? `s${i + 1}`, waitsOn: d.waitsOn.map((w) => keyMap.get(w) ?? w), a: d.a.startsWith("@") ? `@${keyMap.get(d.a.slice(1)) ?? d.a.slice(1)}` : d.a, b: d.b.startsWith("@") ? `@${keyMap.get(d.b.slice(1)) ?? d.b.slice(1)}` : d.b }));
-    const r = await run(() => saveJobMap(id, { title, why, budgetUsd: Number(budget), steps: mapped.map(fromDraft) }));
+    const r = await run(() => saveJobMap(id, { title, why, budgetUsd: Number(budget), start: when, steps: mapped.map(fromDraft) }, fromChain));
     setToast(r);
     if (r.ok && r.href) router.push(r.href);
   });
@@ -184,7 +209,12 @@ export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu 
         <label>Name<input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Launch product pages" /></label>
         <label>Why (optional)<input value={why} maxLength={400} onChange={(e) => setWhy(e.target.value)} placeholder="Every product needs copy before launch" /></label>
         <label>Budget a run ($, at most {JOBMAP_CAPS.budgetUsd.max})<input value={budget} inputMode="decimal" onChange={(e) => setBudget(e.target.value)} /></label>
+        <div className="jb-lab2">When it starts</div>
+        <StartPicker value={when} onChange={setWhen} />
       </section>
+      {fromChain && (
+        <div className="jb-banner"><b>Moving a chain.</b> Code built this job from your chain. Check each step, then save: saving turns the chain off, so the work runs once, as this job.{notes.length ? <ul className="jb-notes">{notes.map((n, k) => <li key={k}>{n}</li>)}</ul> : null}</div>
+      )}
       <section className="jb-steps">
         {steps.map((d, i) => {
           const above = steps.slice(0, i).map((x, k) => ({ key: keyOf(x, k), n: k + 1, title: x.title || `Step ${k + 1}` }));

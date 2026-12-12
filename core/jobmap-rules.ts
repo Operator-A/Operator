@@ -1,3 +1,4 @@
+import { localAt, localDate, nextDay } from "@/core/time";
 // Jobs (docs/job-maps.md, slice 1, decided 2026-12-12): a job is a map of steps the business would otherwise do by hand,
 // and OPERATOR runs it. Pure rules, so `npm run check:jobmaps` can test them without a database: what a map may hold, which
 // steps may start, how done is checked in code, the code steps' calculations, preflight, and the prompt a model step gets.
@@ -54,7 +55,64 @@ export interface CodeStep extends Base { kind: "code"; op: CalcOp; a: Operand; b
 /** The owner does it: ticks done, picks one, types a number or a short text. */
 export interface YouStep extends Base { kind: "you"; ask: Ask; options: string[]; unit: string }
 export type JobStep = ModelStep | ActionStep | CodeStep | YouStep;
-export interface JobMap { title: string; why: string; budgetUsd: number; steps: JobStep[] }
+export interface JobMap { title: string; why: string; budgetUsd: number; steps: JobStep[]; start?: JobStart }
+
+// ---- When a job starts (jobs slice 2, part 2): by hand, or on a schedule in the business's own time zone
+
+/** Named days, or a set of weekdays ("on:135" is Monday, Wednesday and Friday; 0 is Sunday). */
+export type JobDays = "daily" | "weekdays" | "mondays" | `on:${string}`;
+export const JOB_DAYS: readonly JobDays[] = ["daily", "weekdays", "mondays"];
+export type JobStart = { type: "button" } | { type: "schedule"; days: JobDays; time: string };
+export const BY_HAND: JobStart = { type: "button" };
+const DAY_SET = /^on:[0-6]{1,7}$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+export function jobDaySet(d: JobDays): number[] {
+  if (d === "daily") return [0, 1, 2, 3, 4, 5, 6];
+  if (d === "weekdays") return [1, 2, 3, 4, 5];
+  if (d === "mondays") return [1];
+  return [...new Set(d.slice(3).split("").map(Number))].sort((a, b) => a - b);
+}
+/** A set of weekdays as days: the named one when it matches, else "on:..."; null for none. */
+export function jobDaysOf(set: readonly number[]): JobDays | null {
+  const u = [...new Set(set.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b);
+  if (!u.length) return null;
+  const k = u.join("");
+  return k === "0123456" ? "daily" : k === "12345" ? "weekdays" : k === "1" ? "mondays" : (`on:${k}` as JobDays);
+}
+const isJobDays = (d: unknown): d is JobDays => typeof d === "string" && (JOB_DAYS.includes(d as JobDays) || (DAY_SET.test(d) && d.slice(3) === [...new Set(d.slice(3))].sort().join("")));
+/** Reads a start from the editor or a saved row; anything it can't read is By hand, with a problem when it was meant as a schedule. */
+export function readStart(raw: unknown): { start: JobStart; problems: string[] } {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  if (r.type !== "schedule") return { start: BY_HAND, problems: [] };
+  const problems: string[] = [];
+  if (!isJobDays(r.days)) problems.push("Pick the days it runs on.");
+  if (typeof r.time !== "string" || !TIME.test(r.time)) problems.push("Pick the time it starts.");
+  if (problems.length) return { start: BY_HAND, problems };
+  return { start: { type: "schedule", days: r.days as JobDays, time: r.time as string }, problems };
+}
+const DAY_NAMES = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
+const clock = (t: string) => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
+/** How the page says when a job starts: "By hand", "Weekdays at 7:30 AM", "Mondays and Fridays at 6:15 AM". */
+export function startWords(s: JobStart | undefined): string {
+  if (!s || s.type !== "schedule") return "By hand";
+  const d = s.days === "daily" ? "Every day" : s.days === "weekdays" ? "Weekdays" : (() => { const n = jobDaySet(s.days).map((i) => DAY_NAMES[i]); return n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n.at(-1)}` : n[0]; })();
+  return `${d} at ${clock(s.time)}`;
+}
+const weekdayOf = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
+/** The scheduled starts of a job in (from, to], in the business's time zone. The scheduler asks about the last hour. */
+export function startsBetween(s: JobStart | undefined, from: number, to: number, tz: string): number[] {
+  if (!s || s.type !== "schedule") return [];
+  const out: number[] = [];
+  let d = localDate(tz, 0, new Date(from));
+  for (let i = 0; i < 3; i++, d = nextDay(d)) {
+    if (!jobDaySet(s.days).includes(weekdayOf(d))) continue;
+    const t = localAt(d, s.time, tz);
+    if (t > from && t <= to) out.push(t);
+  }
+  return out;
+}
+/** A scheduled start is claimed once: only when it is later than the last start the job recorded. */
+export const claimable = (at: number, last: string | null) => !last || Date.parse(last) < at;
 
 /** What the map checker needs to know about the catalog: each tool's kind, each model id. */
 export interface Catalog { tools: Readonly<Record<string, { kind: string; label: string }>>; models: ReadonlySet<string> }
@@ -155,7 +213,9 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
     if (ask === "pick" && options.length < 2) problems.push(`Step ${n}: give at least 2 choices to pick from.`);
     steps.push({ ...base, kind, ask, options: ask === "pick" ? options : [], unit: ask === "number" ? str(s.unit, LIMITS.unit) : "" });
   });
-  return { map: { title, why: str(r.why, 400), budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : JOBMAP_CAPS.budgetUsd.start, steps }, problems: [...new Set(problems)] };
+  const st = readStart(r.start);
+  problems.push(...st.problems);
+  return { map: { title, why: str(r.why, 400), budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : JOBMAP_CAPS.budgetUsd.start, steps, start: st.start }, problems: [...new Set(problems)] };
 }
 
 // ---- Preflight: every step checked before a run starts, with one fix each
