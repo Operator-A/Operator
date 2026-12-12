@@ -1,6 +1,7 @@
 import "server-only";
 // Everything the Control Room reads. Server only: the service-role client never reaches
 // the browser, and every function checks the login first.
+import { isDoerId } from "@/core/jobmap-rules";
 import { imageLink } from "@/core/image-step";
 import { when } from "@/dashboard/format";
 import { chainRunImages, chainRunView, type ChainRunView } from "@/core/chain-view";
@@ -315,7 +316,8 @@ export const getRoster = cache(async (): Promise<Roster> => {
     orgChartOnce().catch(() => null),
   ]);
   if (a.error || r.error) return { ...empty, problem: `Supabase: ${(a.error ?? r.error)?.message}` };
-  const rows = (a.data ?? []) as (AgentRow & RosterRow)[];
+  // a job step's hidden doer (docs/job-maps.md) is not one of the business's agents: never listed here
+  const rows = ((a.data ?? []) as (AgentRow & RosterRow)[]).filter((x) => !isDoerId(x.id));
   const agents = Object.fromEntries(rows.map((x) => [x.id, { id: x.id, name: x.name, model: x.model, enabled: x.enabled, daily_budget_usd: Number(x.daily_budget_usd), stage: x.stage ?? null } as AgentRow]));
   const all = (r.data ?? []).map(toRun);
   // a Preview is not a run of the agent: it stays out of the floor, the run log

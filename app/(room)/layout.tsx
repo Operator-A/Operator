@@ -53,6 +53,8 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
     { href: "/", match: ["/", "/agents/*"], icon: "layout-dashboard", label: "Today" },
     // the Inbox carries the red count: what the Company › Approvals tab held, and what the bell listed
     { href: INBOX_HREF, match: [INBOX_HREF, "/proposals*"], icon: "inbox", label: "Inbox", count: waiting ? String(waiting) : undefined, red: true },
+    // Jobs (docs/job-maps.md, slice 1): maps of steps OPERATOR runs; slice 2 makes it the home page
+    { href: "/jobs", match: ["/jobs", "/jobs/*"], icon: "workflow", label: "Jobs" },
     // Projects (docs/projects.md, slice 1): goals with a finish line, a board of tasks and an owner agent
     { href: "/projects", match: ["/projects", "/projects/*"], icon: "clipboard-list", label: "Projects" },
     // the Handbook (handbook slice 1): what every agent reads, which was Company > Brand

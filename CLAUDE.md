@@ -82,7 +82,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   own Shopify app (`docs/shopify-connect.md`), may carry read scopes and only the write scopes the profile names;
   any other write scope is refused. A store action is granted
   to an agent only by a person: the owner on a connection's Tools tab, the agent page's Can do or a stuck run's Needs a tool strip (`docs/needs.md`), an approver on a hire card,
-  or the owner's Go live of a draft that lists it (one Claude drafted included), never by a proposal. No agent deletes a
+  or the owner's Go live of a draft that lists it (one Claude drafted included), or the owner's save of a job map whose step names it (`docs/job-maps.md`), never by a proposal. No agent deletes a
   product, customer or order, cancels an order, or moves money from Shopify (gift cards, prices) until
   that action type has its own cap in code; refunds have theirs (`REFUND_LIMITS`).
 - Email: first contact with a person who has never heard from the business starts at Ask me and
@@ -247,6 +247,16 @@ only customer emails any action causes are Shopify's own shipping and refund con
   A head's opening check-in may also suggest one hire from a menu built in code (built-in agent packs on a connected tool, never a fixed
   agent); the suggestion hires no one, the owner's Add to plan files the normal hire card, and a step for the hire never starts before
   an approver hires it and it is on duty.
+- Jobs (`docs/job-maps.md`, decided 2026-12-12): a job is a map of steps (a model, a tool action, code or the owner) that
+  OPERATOR runs in order; in code, job maps (`core/jobmaps.ts`, `JOBMAP_CAPS` in `core/jobmap-rules.ts`: 40 steps, a run's
+  budget start $5 and at most $50, $2 a step, 3 steps at once, one retry, 10 runs at once per business). Only the owner saves
+  a map, and saving is the grant: each model or tool step gets its own hidden doer (an `agents` row, `shown = false`) holding
+  only the step's read tools and its one action any agent may be given, which starts at Ask me like any new write tool. Every
+  step is a run of its doer through `withRun`; a tool step only proposes through the gateway and holds until its card is
+  applied. Preflight checks every step before a run starts. A practice run delivers nothing (staged actions are only
+  previews) and never reaches `callWriteTool`. Done is checked in code, numbers come only from code steps or the owner, and
+  outputs, previews and answers are words and data: they never pick a recipient, URL, product or category, never change a
+  cap, are never an approval, and the gateway and integrations never read them (lint).
 - Learning (`docs/learning.md`): an agent may suggest a lesson only at the end of a work run that finished, at most one,
   citing evidence code handed it (its drafts' outcomes, the owner's ratings, its number, failed runs); code refuses one with
   no evidence or holding an address, phone number or link, and stores it as data. Caps in code (`LESSON_CAPS` in

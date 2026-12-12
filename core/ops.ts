@@ -2,6 +2,7 @@ import "server-only";
 // The Ops check (docs/ops.md): reads what core/ops-rules.ts judges, for the top of Activity and for the scheduler's
 // alert emails. One parallel round of small reads, all through db() for the current org. Alerts go only through
 // integrations/email.ts, to the org's own owner email (Settings); an org without one sees its findings on Activity only.
+import { isDoerId } from "@/core/jobmap-rules";
 import { db } from "@/core/db";
 import { MCP_SERVERS, isMcpId, type McpId } from "@/core/mcp-rules";
 import { TOOLS } from "@/core/tools/catalog";
@@ -71,7 +72,7 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
   const count = (x: Res) => (x.error ? null : x.count ?? 0);
   const [agents, runs, failedJobs, overdueJobs, conns, refused, sw, flowRaw, org, hidden, tz, ledger, fires, goals, readings, expired, expiryHours, lessonsSoon, skillsSoon, hbRows, hbDepts, acted, customNames] = await Promise.all([
     read<OpsFacts["agents"]>("agents", db().from("agents").select("id, name, enabled, daily_budget_usd, stage, created_at"),
-      (d) => (d as { id: string; name: string; enabled: boolean; daily_budget_usd: number; stage: string | null; created_at: string }[]).map((a) => ({ id: a.id, name: a.name, enabled: !!a.enabled, dailyBudgetUsd: Number(a.daily_budget_usd) || 0, retired: a.stage === "retired", createdAt: a.created_at })), []),
+      (d) => (d as { id: string; name: string; enabled: boolean; daily_budget_usd: number; stage: string | null; created_at: string }[]).filter((a) => !isDoerId(a.id)).map((a) => ({ id: a.id, name: a.name, enabled: !!a.enabled, dailyBudgetUsd: Number(a.daily_budget_usd) || 0, retired: a.stage === "retired", createdAt: a.created_at })), []),
     read<OpsFacts["runs"]>("runs", paged((a, b) => db().from("agent_runs").select("id, agent_id, status, error, started_at, trigger, cost_usd, summary, hops").gte("started_at", iso(now - OPS_RULES.COST_DAYS * DAY)).order("started_at", { ascending: false }).range(a, b), light ? 2 * PAGE : 5 * PAGE)
       .then((x) => { const d = (x.data ?? []) as { started_at: string }[]; if (x.cut && d.length) runsFrom = Date.parse(d[d.length - 1].started_at); return x; }),
       (d) => (d as { id: string; agent_id: string; status: string; error: string | null; started_at: string; trigger: string; cost_usd: number | null; summary: string | null; hops: number | null }[])
