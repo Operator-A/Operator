@@ -2,8 +2,9 @@
 // (Jobs mockup, boards "Jobs home", "A job's live map" and "Practice run"). Server components; the taps are in jobsClient.tsx.
 import Link from "next/link";
 import type { JobRow, RunRow, StepRow } from "@/core/jobmaps";
-import { ASK_WORDS, CALC_WORDS, RUN_WORDS, STATE_WORDS, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
-import { AnswerStep, RetryStep, StartRun, StopRun } from "./jobsClient";
+import { ASK_WORDS, CALC_WORDS, RUN_WORDS, STATE_WORDS, inWords, outWords, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
+import { AnswerStep, JobPulse, PulseLine, RetryStep, StartRun, StopRun } from "./jobsClient";
+import { pulseKey } from "@/core/jobmap-rules";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 const when = (iso: string, tz: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -105,28 +106,8 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   const going = run?.state === "running";
   const chip = run?.practice && going ? { label: "Practice run", cls: "blue" } : CHIP[shows];
   const mapForWords = { title: job.title, why: job.why ?? "", budgetUsd: job.budget_usd, steps: map };
-  return (
-    <div className="dp jb">
-      <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/jobs">Jobs</Link> / {job.title}</nav>
-      <div className="jb-head">
-        <div className="jb-title">
-          <h1>{job.title}</h1>
-          <div className="jb-row"><span className={`jb-chip ${chip.cls}`}>{chip.label}</span>
-            <span className="jb-meta">{run ? `${run.practice ? "Practice run" : "Run"} · started ${when(run.started_at, tz)} · ${money(run.spent_usd)} of ${money(run.budget_usd)} · ${map.length} steps` : `${map.length} steps · budget ${money(job.budget_usd)} a run`}</span></div>
-          {job.why && <p className="jb-sub">{job.why}</p>}
-        </div>
-        {canAct && !going && <StartRun jobId={job.id} practice />}
-        {canAct && !going && <StartRun jobId={job.id} practice={false} />}
-        {canAct && going && run && <StopRun jobId={job.id} runId={run.id} />}
-        {owner && <Link href={`/jobs/${job.id}/edit`} className="jb-btn tall">Edit map</Link>}
-      </div>
-      {missing && <p className="jb-note">{missing}</p>}
-      {run?.practice && (
-        <div className="jb-banner"><b>Practice run.</b> Real data and real models, but every send or write only shows as a preview, and your steps are answered here. Nothing leaves the business.</div>
-      )}
-      {run && run.version !== job.version && <p className="jb-note">This run uses the map as it was when it started (version {run.version}); the map has changed since.</p>}
-      <div className="jb-split">
-        <section aria-label="Steps" className="jb-steps">
+  const stepsList = (
+        <section aria-label="Steps" className={`jb-steps${going ? " live" : ""}`}>
           {map.map((s, i) => {
             const r = steps.find((x) => x.key === s.key) ?? null;
             const st: StepState | null = r?.state ?? null;
@@ -134,7 +115,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
             const cls = st === "done" ? "done" : mine || st === "holding" ? "you" : st === "blocked" ? "block" : st === "doing" || st === "queued" ? "now" : "wait";
             return (
               <div key={s.key} className="jb-step">
-                <div className="jb-rail"><span className={`jb-n ${cls}`}>{i + 1}</span>{i < map.length - 1 && <span className="jb-line" />}</div>
+                <div className="jb-rail"><span className={`jb-n ${cls}`}>{i + 1}</span>{i < map.length - 1 && <span className={`jb-line${st === "done" ? " done" : ""}`} />}</div>
                 <div className={`jb-glass jb-card ${cls}`}>
                   <div className="jb-row wrap">
                     <b className="jb-st">{s.title}</b>
@@ -144,9 +125,10 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                     <span className={`jb-state ${cls}`}>{st ? (st === "waiting" ? waitsWords(mapForWords, s) : STATE_WORDS[st]) : waitsWords(mapForWords, s)}</span>
                   </div>
                   <div className="jb-io">
-                    <span><span className="jb-sub">Goes in · </span>{s.kind === "code" ? calcWords(s, titles) : s.goesIn || "—"}</span>
-                    <span><span className="jb-sub">Comes out · </span>{s.comesOut || "—"}</span>
+                    <span><span className="jb-sub">Goes in · </span>{s.kind === "code" ? calcWords(s, titles) : inWords(mapForWords, s, tools).join(" · ") || s.goesIn || "Nothing: it starts the job"}</span>
+                    <span><span className="jb-sub">Comes out · </span>{outWords(s, tools)}</span>
                   </div>
+                  {going && (st === "doing" || st === "queued") && <PulseLine stepKey={s.key} />}
                   <span className={`jb-done ${st === "done" ? "ok" : ""}`}>{st === "done" ? "✓ " : ""}Done when: {s.doneWhen || (s.kind === "you" ? "you mark it" : s.kind === "code" ? "the number is worked out (in code)" : "—")}</span>
                   {r?.output && st !== "yours" && (
                     <details className="jb-out" open={st === "done" && r.output.length < 600}>
@@ -171,6 +153,29 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
             );
           })}
         </section>
+  );
+  return (
+    <div className="dp jb">
+      <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/jobs">Jobs</Link> / {job.title}</nav>
+      <div className="jb-head">
+        <div className="jb-title">
+          <h1>{job.title}</h1>
+          <div className="jb-row"><span className={`jb-chip ${chip.cls}`}>{chip.label}</span>
+            <span className="jb-meta">{run ? `${run.practice ? "Practice run" : "Run"} · started ${when(run.started_at, tz)} · ${money(run.spent_usd)} of ${money(run.budget_usd)} · ${map.length} steps` : `${map.length} steps · budget ${money(job.budget_usd)} a run`}</span></div>
+          {job.why && <p className="jb-sub">{job.why}</p>}
+        </div>
+        {canAct && !going && <StartRun jobId={job.id} practice />}
+        {canAct && !going && <StartRun jobId={job.id} practice={false} />}
+        {canAct && going && run && <StopRun jobId={job.id} runId={run.id} />}
+        {owner && <Link href={`/jobs/${job.id}/edit`} className="jb-btn tall">Edit map</Link>}
+      </div>
+      {missing && <p className="jb-note">{missing}</p>}
+      {run?.practice && (
+        <div className="jb-banner"><b>Practice run.</b> Real data and real models, but every send or write only shows as a preview, and your steps are answered here. Nothing leaves the business.</div>
+      )}
+      {run && run.version !== job.version && <p className="jb-note">This run uses the map as it was when it started (version {run.version}); the map has changed since.</p>}
+      <div className="jb-split">
+        {going && run ? <JobPulse runId={run.id} sig={pulseKey(steps)}>{stepsList}</JobPulse> : stepsList}
         <aside className="jb-side">
           <div className="jb-glass jb-box">
             <span className="jb-lab">Runs</span>

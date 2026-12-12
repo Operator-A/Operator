@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  JOBMAP_CAPS, calc, holdOf, isDoerId, keyFor, preflight, previewOf, readAnswer, readDone, readMap, runStateOf, startable, stepCap, stepPrompt, waitsWords,
+  ACTION_DONE, JOBMAP_CAPS, PULSE_MS, calc, inWords, outWords, pulseKey, pulseLine, holdOf, isDoerId, keyFor, preflight, previewOf, readAnswer, readDone, readMap, runStateOf, startable, stepCap, stepPrompt, waitsWords,
   type Catalog, type JobMap, type RunStepRow, type YouStep,
 } from "../core/jobmap-rules";
 
@@ -87,7 +87,7 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.deepEqual(startable(map, rows({ count_bags: "done" })), ["read_the_catalog", "green_needed", "pick_the_lot"]);
   assert.deepEqual(startable(map, rows({ read_the_catalog: "done", count_bags: "yours", pick_the_lot: "yours" })), ["write_descriptions"]);
   assert.deepEqual(startable(map, rows({ read_the_catalog: "blocked" })), ["count_bags", "pick_the_lot"], "a blocked step holds the steps after it");
-  const wide: JobMap = { title: "w", why: "", budgetUsd: 5, steps: Array.from({ length: 5 }, (_, i) => ({ key: `m${i}`, title: `m${i}`, kind: "model" as const, model: "gpt-6.2-sol", instructions: "x", tools: [], goesIn: "", comesOut: "", doneWhen: "x", waitsOn: [] })) };
+  const wide: JobMap = { title: "w", why: "", budgetUsd: 5, steps: Array.from({ length: 5 }, (_, i) => ({ key: `m${i}`, title: `m${i}`, kind: "model" as const, model: "gpt-6.2-sol", instructions: "x", tools: [], shape: "text" as const, goesIn: "", comesOut: "", doneWhen: "x", waitsOn: [] })) };
   const wr = (busy: number): RunStepRow[] => wide.steps.map((s, idx) => ({ key: s.key, idx, state: idx < busy ? "doing" : "waiting", value: null }));
   assert.equal(startable(wide, wr(0)).length, JOBMAP_CAPS.running, "at most 3 model steps at once");
   assert.equal(startable(wide, wr(2)).length, 1);
@@ -180,6 +180,48 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.match(read("app/api/dispatch/route.ts"), /tickJobRuns\(origin\)\.catch/, "the scheduler moves running jobs on, never stopping");
   for (const f of ["dashboard/data.ts", "core/operator-mcp.ts", "core/ops.ts"]) assert.match(read(f), /!isDoerId\(/, `${f} leaves hidden doers out`);
 }
+// the step editor (decided 2026-12-12): Comes out is worked out from what a step is, a tool step's Done when defaults to its
+// cards being applied, Goes in names earlier steps and reads by label, and the live line says what a working step does now
+{
+  const sh = (x: object) => readMap({ title: "t", budgetUsd: 5, steps: [x] }, cat);
+  const m1 = sh({ title: "Write", kind: "model", model: "gpt-6.2-sol", instructions: "Write.", tools: [], doneWhen: "ok", shape: "list" });
+  assert.equal(m1.problems.length, 0);
+  assert.equal(m1.map!.steps[0].kind === "model" && m1.map!.steps[0].shape, "list", "a model step keeps its shape");
+  const m2 = sh({ title: "Write", kind: "model", model: "gpt-6.2-sol", instructions: "Write.", tools: [], doneWhen: "ok", shape: "nonsense" });
+  assert.equal(m2.map!.steps[0].kind === "model" && m2.map!.steps[0].shape, "text", "an unknown shape is Text");
+  const a1 = sh({ title: "Save", kind: "action", model: "gpt-6.2-sol", instructions: "Stage.", tools: [], action: "shopify_copy" });
+  assert.equal(a1.problems.length, 0, "a tool step needs no Done when");
+  assert.equal(a1.map!.steps[0].doneWhen, ACTION_DONE, "a tool step is done when its cards are applied");
+  assert.match(stepPrompt({ job: "t", step: m1.map!.steps[0] as never, n: 1, of: 1, today: "Dec 12", inputs: [], practice: false }), /one item per line/, "a list step is told to write one item per line");
+  const { map } = readMap(raw, cat);
+  const labels = { shopify_products: "Products", shopify_copy: "Product copy" };
+  const save = map!.steps[5];
+  assert.deepEqual(inWords(map!, save, labels), ["Step 5: Write descriptions", "Products"], "Goes in names the earlier step and the reads by label");
+  assert.deepEqual(inWords(map!, map!.steps[0], labels), ["Products"]);
+  assert.equal(outWords(save, labels), "An approval card for each: Product copy", "a tool step's output comes from its write");
+  assert.equal(outWords(map!.steps[2], labels), "A number (lb), worked out in code");
+  assert.equal(outWords(map!.steps[1], labels), "Your number (bags)");
+  assert.equal(outWords(map!.steps[6], labels), "Your pick");
+  assert.equal(pulseLine([], labels), "Starting");
+  assert.equal(pulseLine([{ kind: "model", tool: null }], labels), "Writing");
+  assert.equal(pulseLine([{ kind: "tool", tool: "shopify_products" }, { kind: "model", tool: null }], labels), "Reading Products", "the latest tool call, by label");
+  assert.equal(pulseLine([{ kind: "tool", tool: "shopify_copy" }], labels, new Set(["shopify_copy"])), "Staging a card: Product copy");
+  assert.equal(pulseLine([{ kind: "tool", tool: "finish" }], labels), "Wrapping up");
+  assert.equal(pulseLine([{ kind: "tool", tool: "odd_tool" }], {}), "Reading odd tool", "an unknown tool still reads as words");
+  assert.equal(pulseKey([{ key: "a", state: "done" }, { key: "b", state: "doing" }]), "a:done,b:doing");
+  assert.ok(PULSE_MS >= 2000, "the page asks no more than every 2 seconds");
+  const acts = read("dashboard/jobmapActions.ts");
+  assert.match(acts, /export async function pulseOf\([^)]*\)[^\n]*\n\s*const \{ no \} = await asRole\("viewer"\)/, "the pulse checks the role first");
+  assert.match(read("scripts/check-speed.ts"), /"dashboard\/jobmapActions\.ts:pulseOf"/, "the pulse only reads");
+  const cl = read("dashboard/components/jobsClient.tsx");
+  assert.match(cl, /visibilityState !== "visible"/, "the pulse rests while the page is hidden");
+  assert.match(cl, /p\.sig !== sig[\s\S]{0,80}router\.refresh\(\); \/\/ refresh-ok/, "the page is drawn again only when a step changed");
+  assert.match(cl, /type=\{one \? "radio" : "checkbox"\}/, "a tool step picks one write; reads are ticks");
+  assert.match(read("dashboard/jobmaps.ts"), /NOT_IN_JOBS/, "tools that make no sense in a job stay out of the editor");
+  const css = read("app/globals.css");
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.jb \*, \.jb \*::after \{ animation: none !important; transition: none !important; \}/, "no motion for people who ask for none");
+}
+
 // phone and dark mode (decided 2026-12-12: every page works on a phone): the Jobs pages clear the floating phone header,
 // scroll inside their own pane, and take their colours from tokens that the dark theme sets
 {
