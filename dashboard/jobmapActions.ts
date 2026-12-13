@@ -5,7 +5,7 @@
 // Audit (in core/jobmaps.ts). A real run makes real model calls and proposals, so preflight also needs real runs on. The
 // client never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
-import { answerStep, answerStepOffer as takeOffer, archiveJob, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, saveJob, setStepLevel, startRun, stopRun } from "@/core/jobmaps";
+import { answerStep, answerStepOffer as takeOffer, archiveJob, keepWinner, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, saveJob, setStepLevel, startRun, stopRun } from "@/core/jobmaps";
 import { controlsOn } from "./session";
 import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
@@ -40,6 +40,19 @@ export async function draftJob(words: string): Promise<Result> {
   try {
     const res = await draftFromWords({ words, ...(await draftInputs()), by: me.email });
     return res.ok ? { ok: true, text: "Drafted.", href: `/jobs/new?draft=${res.id}` } : res;
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * The compare score card's "Use X only" (jobs slice 5b): the step becomes a plain writing step on the model that won,
+ * worked out in code from the picks, through the same save as Edit map (the save is the grant). Owner only.
+ */
+export async function keepCompareWinner(jobId: string, key: string): Promise<Result> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  try {
+    const res = await keepWinner(jobId, typeof key === "string" ? key.slice(0, 30) : "", me);
+    if (res.ok) redraw(jobId);
+    return res;
   } catch (e) { return fail(e); }
 }
 

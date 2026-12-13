@@ -13,6 +13,10 @@ import type { IntegrationId } from "./crew";
 import { controlsOn } from "./session";
 import { orgOn } from "@/core/org-switch";
 import { modelReady } from "@/core/agent-spec";
+import { PROVIDER_BY_ID } from "@/core/model-key-rules";
+
+/** "Needs an OpenAI key", "Needs the AI Gateway key": the words under a model with no key yet. */
+const keyNeeds = (name: string) => (name === "AI Gateway" ? "Needs the AI Gateway key" : `Needs ${/^[AEIOUX]/i.test(name) ? "an" : "a"} ${name.replace(/\s*\(.*\)$/, "")} key`);
 import { MODEL_LIST } from "@/integrations/models";
 import { IMAGE_MODELS } from "@/core/image-rules";
 import type { ModelKeys } from "@/core/agent-spec";
@@ -62,7 +66,8 @@ export interface MenuTool { id: string; label: string; detail: string; connected
 /** One connected tool (Shopify, Klaviyo…) and what it can really read and write, from the catalog in code. */
 export interface ToolGroupView { id: string; name: string; mark: MarkData | null; connected: boolean; href: string; reads: MenuTool[]; writes: MenuTool[] }
 export interface EditorMenu {
-  models: { id: string; label: string; ready: boolean }[];
+  /** needs: which key a model with none saved is waiting on, e.g. "Needs an OpenAI key" (jobs slice 5b) */
+  models: { id: string; label: string; ready: boolean; needs?: string }[];
   reads: MenuTool[];
   actions: MenuTool[];
   /** reads and writes grouped by the connection they belong to; connected ones first */
@@ -107,7 +112,7 @@ export async function editorMenu(): Promise<EditorMenu> {
   for (const t of readsAll) add(t, "reads");
   for (const t of acts) add(t, "writes");
   return {
-    models: MODEL_LIST.map((m) => ({ id: m.id, label: m.label, ready: modelReady(m.id, keys) })),
+    models: MODEL_LIST.map((m) => ({ id: m.id, label: m.label, ready: modelReady(m.id, keys), ...(m.provider !== "anthropic" && PROVIDER_BY_ID[m.provider] ? { needs: keyNeeds(PROVIDER_BY_ID[m.provider].name) } : {}) })),
     reads: readsAll.map(tool),
     actions: acts.map(tool),
     groups: [...groups.values()].sort((a, b) => Number(b.connected) - Number(a.connected)),

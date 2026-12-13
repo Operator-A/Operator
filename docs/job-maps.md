@@ -322,7 +322,27 @@ Approved mockup "Media, files and compare steps". A step may now hand on files a
 - A file is data: it never picks a recipient, URL, product or category, and the gateway and integrations never read job files
   (lint). Migration `20270306090000_job_files.sql` (additive).
 
+## Compare two models (slice 5b, decided 2026-12-13)
+
+Same approved mockup. **Compare two models** (`kind: "compare"`, `model` and `modelB`, two different models from the list)
+sends the same words to both and the owner picks the better draft; the next step gets the pick.
+
+- Each side is its own hidden doer (`doer` for A, `doerB` for B), granted nothing (no tools), made and kept only by the
+  owner's save like any doer. Each draft is one run of its doer through `withRun`, one model turn with no tools, inside half
+  of what the step may spend (`maxOutFor`, at most `COMPARE_CAPS.maxOut` tokens; `core/compare-rules.ts`). Earlier steps'
+  words go in as data. Preflight checks both models' keys. Nothing is proposed or sent, in a practice run or a real one.
+- Both drafts wait on the step's row (`previews`, shaped `compare:a` / `compare:b`) until a person picks: **Use A**, **Use
+  B**, or **Neither**, which sends both back with a note (both write again; the note is the person's words, as data). The
+  picked words are read from the row, never the request; the row keeps the pick as `value` 1 or 2, which no step reads as a
+  number. Answered on the job page or in the Inbox ("Pick the better one"), and Telegram links to it.
+- **Score**: from every pick a person made on that step in this job's runs, practice and real, between the same two models
+  (either side), worked out in code (`scoreOf`). After `COMPARE_CAPS.picks` (5) picks a card says which model won most of the
+  last 5 and about what the other costs a run. **Keep comparing** hides it in that browser until the next pick; **Use X
+  only** (owner only) turns the step into a plain writing step on the winner, worked out again on the server, through the
+  same save as Edit map. A pick is never an approval and never picks a recipient, URL, product or category; the gateway and
+  integrations never read compare rules (lint). No migration.
+
 ## Not yet (later slices)
 
-Community jobs from the packs repo; compare two models on one step (slice 5b); make a video on the business's own Runway key
-(slice 5c); a model step that reads an uploaded PDF or looks at a picture.
+Community jobs from the packs repo; make a video on the business's own Runway key (slice 5c); a model step that reads an
+uploaded PDF or looks at a picture; reads (tools) on a compare step.
