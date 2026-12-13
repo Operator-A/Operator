@@ -133,5 +133,11 @@ const mig = read("supabase/migrations/20270304090000_handoff_days.sql");
 assert.ok(/org_id uuid not null/.test(mig) && /create policy org_rows on handoff_days/.test(mig) && /unique \(org_id, day\)/.test(mig), "one row per business per day, org_rows policy");
 assert.ok(/import \{ SplitBar \} from "@\/dashboard\/components\/charts"/.test(view), "the bars are visx (shared SplitBar), not hand-made");
 assert.ok(/owner \? <StepOffer/.test(view) && /export async function answerStepOffer[^{]*\{\s*const \{ me, no \} = await asRole\("owner"\)/.test(acts), "only the owner hands a step off");
+// phone header (decided 2026-12-13, "Plus by the title"): one filled control, the step sheet only after a tap
+const css = read("app/globals.css");
+assert.ok(/className="ov-plus" aria-label="New job"/.test(jobsView) && /viewSwitch=\{<ViewSwitch view="map" where="bar" \/>\}/.test(jobsView), "New job is the round +; Map / List joins the lens row");
+assert.ok(/\.ov-page\.map \.jb-title p, \.ov-page \.ov-new, \.ov-page\.map \.ov-view-head \{ display: none; \}/.test(css), "on a phone the subtitle, the word button and the head's switch go");
+assert.ok(/\.ov-step \{ display: none; \}\s*\.ov-step\.picked \{ display: flex; position: fixed;/.test(css) && /ov-step\$\{sel \? " picked" : ""\}/.test(view) && /onClick=\{\(\) => setSel\(null\)\}/.test(view), "the step sheet shows only after a tap and closes");
+assert.ok(!/^\.ov-bar \{ display: flex; flex-direction: column/m.test(css), "the day bars have their own class, not the toolbar's");
 assert.ok(existsSync("docs/overview.md"), "docs/overview.md says how the map works");
 console.log("check:overview ok");

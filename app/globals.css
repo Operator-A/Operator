@@ -3434,15 +3434,18 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 :root[data-theme="dark"] .tm-blue { color: #A9B2FF; }
 /* The Overview map (docs/overview.md, decided 2026-12-13): ported from the approved mockup (boards "Overview, desktop" and
    "Overview, phone"). ov- classes only, inside .jb; squares coloured by who does a step (w-) or where it stands (n-). */
-.jb, .lb-pick { --ov-ai: #6E7CF0; --ov-ai-ink: #fff; --ov-check: #C7CEFF; --ov-check-ink: #3B4CC0; --ov-you: #F6DDCF; --ov-you-ink: #B4361C; --ov-code: #DCDFE7; --ov-code-ink: #4A4A55;
+.jb, .lb-pick { --ov-track: rgba(20, 20, 26, .06); --ov-ai: #6E7CF0; --ov-ai-ink: #fff; --ov-check: #C7CEFF; --ov-check-ink: #3B4CC0; --ov-you: #F6DDCF; --ov-you-ink: #B4361C; --ov-code: #DCDFE7; --ov-code-ink: #4A4A55;
   --ov-todo: #ECECF2; --ov-todo-ink: #5F5F6B; --ov-grid: rgba(20, 20, 26, .045); --ov-paper: rgba(255, 255, 255, .55); }
-:root[data-theme="dark"] .jb { --ov-ai: #7C8CF8; --ov-ai-ink: #0E0E18; --ov-check: #2E3566; --ov-check-ink: #C7CEFF; --ov-you: #4A2B1E; --ov-you-ink: #F5B595; --ov-code: #34343E; --ov-code-ink: #C9C9D4;
+:root[data-theme="dark"] .jb { --ov-track: rgba(255, 255, 255, .08); --ov-ai: #7C8CF8; --ov-ai-ink: #0E0E18; --ov-check: #2E3566; --ov-check-ink: #C7CEFF; --ov-you: #4A2B1E; --ov-you-ink: #F5B595; --ov-code: #34343E; --ov-code-ink: #C9C9D4;
   --ov-todo: #2A2A32; --ov-todo-ink: #A0A0AE; --ov-grid: rgba(255, 255, 255, .05); --ov-paper: rgba(20, 20, 30, .4); }
 .ov-view { display: flex; padding: 4px; border-radius: 999px; gap: 2px; }
 .ov-view a { height: 36px; padding: 0 16px; border-radius: 999px; display: grid; place-items: center; font-size: 13px; font-weight: 600; color: var(--jb-ink2) !important; text-decoration: none; }
 .ov-view a.on { background: var(--jb-dark); color: var(--jb-on-dark) !important; }
 .ov { display: flex; flex-direction: column; gap: 18px; }
 .ov-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ov-tools { display: flex; align-items: center; gap: 8px; }
+/* phone-only parts of the header (decided 2026-12-13, "Plus by the title"): hidden on desktop */
+.ov-view-bar, .ov-plus, .ov-vic, .ov-close { display: none; }
 .ov-lens { display: flex; gap: 6px; }
 .ov-lens button { display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--jb-line); background: var(--jb-solid); color: var(--ink); font: 600 13px Inter, system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
 .ov-lens button.on { background: var(--jb-dark); color: var(--jb-on-dark); border-color: var(--jb-dark); }
@@ -3477,10 +3480,10 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .ov-card p { margin: 0; line-height: 1.5; }
 .ov-ct { font-size: 16px; }
 .ov-small { font-size: 12px; }
-.ov-bar { display: flex; flex-direction: column; gap: 5px; text-align: left; }
-.ov-bar > .jb-sub { font-size: 12px; align-self: flex-start; text-align: left; }
-.ov-bar .ch-split { display: block; border-radius: 99px; overflow: hidden; }
-.ov-bar-none { display: block; height: 14px; border-radius: 99px; background: var(--ov-todo); }
+.ov-day { display: flex; flex-direction: column; gap: 5px; text-align: left; }
+.ov-day > .jb-sub { font-size: 12px; align-self: flex-start; text-align: left; }
+.ov-day .ch-split { display: block; border-radius: 99px; overflow: hidden; }
+.ov-day-none { display: block; height: 14px; border-radius: 99px; background: var(--ov-todo); }
 .ov-ready { background: var(--jb-solid); border: 1px solid var(--jb-line); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .ov-ready-t { display: flex; flex-direction: column; gap: 2px; }
 .ov-ready-t b { font-size: 14px; }
@@ -3550,7 +3553,23 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   /* the Overview map on a phone (mockup board "Overview, phone"): panels stacked, squares without names, the tapped step
      as a sheet held at the bottom of the scroller */
   .jb-head .ov-view { flex: 0 0 auto; }
-  .ov-lens { width: 100%; } .ov-lens button { flex: 1; justify-content: center; height: 44px; }
+  /* one filled control at the top (decided 2026-12-13, "Plus by the title"): New job is the round + by the title, the
+     subtitle goes, Map / List (icons) and the lens share one light row, the legend is one row of chips */
+  .ov-page .jb-head { position: relative; }
+  .ov-page .jb-title h1 { padding-right: 56px; }
+  .ov-page.map .jb-title p, .ov-page .ov-new, .ov-page.map .ov-view-head { display: none; }
+  .ov-plus { display: grid; place-items: center; position: absolute; top: 50%; transform: translateY(-50%); right: 0; width: 44px; height: 44px; border-radius: 999px; background: var(--jb-dark); color: var(--jb-on-dark) !important; }
+  .ov-bar { flex-direction: column; align-items: stretch; gap: 10px; }
+  .ov-tools { width: 100%; }
+  .ov-view-bar { display: flex; flex: 0 0 auto; }
+  .ov-view-bar, .ov-lens { padding: 3px; gap: 2px; border-radius: 999px; background: var(--ov-track); border: 0; box-shadow: none; backdrop-filter: none; }
+  .ov-view-bar a { height: 38px; padding: 0 12px; color: var(--jb-ink2) !important; }
+  .ov-view-bar a.on, .ov-lens button.on { background: var(--jb-solid); color: var(--ink) !important; border-color: transparent; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+  .ov-view-bar .ov-vic { display: block; } .ov-view-bar .ov-vtx { display: none; }
+  .ov-lens { flex: 1; } .ov-lens button { flex: 1; justify-content: center; height: 38px; border: 0; background: transparent; color: var(--jb-ink2); }
+  .ov-legend { flex-wrap: nowrap; overflow-x: auto; gap: 6px; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+  .ov-legend::-webkit-scrollbar { display: none; }
+  .ov-legend span { flex: 0 0 auto; gap: 5px; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--jb-line); background: var(--jb-solid); white-space: nowrap; }
   .ov-grid { grid-template-columns: minmax(0, 1fr); flex-basis: 100%; gap: 12px; }
   .ov-dept { padding: 14px; border-radius: 20px; gap: 10px; }
   .ov-job { padding: 10px 12px 12px; gap: 8px; }
@@ -3558,7 +3577,11 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   /* the side's parts join the page: the tapped step stays held at the bottom, the over-time and hand-off cards follow it */
   .ov-side { display: contents; }
   .ov-side > * { flex-basis: 100%; min-width: 0; }
-  .ov-step { position: sticky; bottom: 10px; z-index: 2; }
+  /* the tapped step: a sheet from the bottom, only after a tap, closed with × */
+  .ov-step { display: none; }
+  .ov-step.picked { display: flex; position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 40; box-shadow: 0 10px 30px rgba(0, 0, 0, .18); }
+  .ov-close { display: grid; place-items: center; position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; border-radius: 999px; border: 0; background: transparent; color: var(--jb-ink2); cursor: pointer; }
+  .ov-step .jb-lab { padding-right: 36px; }
   .ov-card { padding: 14px 16px 16px; border-radius: 20px; }
   .ov-step { padding: 14px 16px 16px; gap: 7px; background: rgba(255, 255, 255, .92); }
   :root[data-theme="dark"] .ov-step { background: rgba(30, 30, 44, .94); }
