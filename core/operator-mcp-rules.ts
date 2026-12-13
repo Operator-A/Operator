@@ -113,6 +113,16 @@ export const OP_TOOLS: readonly OpTool[] = [
       steps: text(4000, "The steps: numbered lines, what good looks like, examples."),
       why: text(200, "Only for a change: why the new steps are better, one line."),
     }, additionalProperties: false, required: ["steps"] } },
+  // jobs slice 4b (docs/job-maps.md, decided 2026-12-13): a job drafted with the owner opens in OPERATOR's editor; only
+  // the owner's Save map there makes it a job and grants its steps anything
+  { name: "draft_job", title: "Draft a job", kind: "draft", min: "owner",
+    description: "Drafts a job, after you work it through with the owner: a chore they do by hand, written as steps OPERATOR runs in order. It lands as a draft that opens in OPERATOR's job editor; nothing runs, no step gets a tool and nothing is sent until the owner checks it and taps Save map there. Use tool ids from list_tools and model ids from list_brains. A tool OPERATOR doesn't have, or an action it can't do, becomes the owner's own step and is listed as left out. No email addresses, phone numbers or links.",
+    inputSchema: { type: "object", properties: {
+      title: text(80, "The job's name, like \"Weekly restock list\"."),
+      why: text(400, "One or two sentences: why the owner does it."),
+      department: text(40, "A one-word label, like Store, Marketing or Money."),
+      steps: text(12000, "The steps, as a JSON array, in order. Each: {\"key\": \"short_key\", \"title\": \"...\", \"kind\": \"model\" | \"action\" | \"you\", \"waitsOn\": [keys of steps above]}. A model step adds \"model\", \"tools\" (read tool ids), \"instructions\", \"doneWhen\" and \"shape\" (\"text\" or \"list\"). An action step adds \"model\", \"tools\", \"action\" (one action id) and \"instructions\"; it only proposes, as an approval card. A you step adds \"ask\": \"done\", or \"pick\" with \"options\" (2 to 4). No model works out a number."),
+    }, additionalProperties: false, required: ["title", "steps"] } },
   { name: "finish_run", title: "Finish a run", kind: "finish", min: "owner",
     description: "For an agent that runs in Claude: posts this session's result onto the run OPERATOR started (the run id is in OPERATOR's note), as a brief (line, found, missing, next, write_up) or a short result, and optionally where it left off, saved on the agent's desk for its next run, and one lesson resting on the note's \"Since your last run\", which waits for a person's Keep, and one skill (new, or better steps for one the note carried), which waits for the owner's Keep. Once per run, within 24 hours. It changes nothing else; anything outward is a next step for the owner, decided in OPERATOR.",
     inputSchema: { type: "object", properties: {

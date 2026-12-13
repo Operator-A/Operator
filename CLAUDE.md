@@ -172,7 +172,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   make drafts that wait for a person (no tool makes, changes, tries or reads an agent, and none files a proposal, since
   jobs slice 2, decided 2026-12-13), except `finish_run`, which only saves a Claude session's result onto the run of an
   agent that runs in Claude that started it, once, labelled as the session's words, with the pull request it names only when
-  GitHub shows it comes from that run's own branch, and the left-off note it names only onto that agent's own desk, as data, and the one lesson it names only as a lesson waiting for a person's Keep, checked against the evidence that run's note carried, and the one skill it names only as a suggestion waiting for the owner's Keep. `draft_skill` only saves a skill suggestion, which changes nothing until the owner keeps it in OPERATOR. `draft_brand` only saves a brand book section as a draft,
+  GitHub shows it comes from that run's own branch, and the left-off note it names only onto that agent's own desk, as data, and the one lesson it names only as a lesson waiting for a person's Keep, checked against the evidence that run's note carried, and the one skill it names only as a suggestion waiting for the owner's Keep. `draft_skill` only saves a skill suggestion, which changes nothing until the owner keeps it in OPERATOR. `draft_job` only saves a job draft, which grants nothing and opens in the job editor until the owner's Save map. `draft_brand` only saves a brand book section as a draft,
   which changes nothing until the owner keeps it in OPERATOR. No tool approves or rejects a card,
   makes a draft live, puts an agent on duty, turns the org on, grants a custom tool, raises a budget or cap, or changes
   a vendor, connection or member.
@@ -220,7 +220,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   saved map, never the request. A model step with Check it first (off by default) holds its words for an approver's Looks good
   or Send back. A teammate (`core/teammates.ts`) is a step's own doer the owner named after 10 clean runs in a row, only by the
   owner's tap; it is granted nothing, its how is copied over another job's step from the teammate in code, never the request,
-  and only the owner edits it. A job from the job library (`core/job-library.ts`) is words: using one opens the editor and grants nothing until the owner's save. Preflight checks every step before a run starts. A practice run delivers nothing (staged actions are only
+  and only the owner edits it. A job from the job library (`core/job-library.ts`) is words: using one opens the editor and grants nothing until the owner's save. So is a draft (`core/job-drafts.ts`): from the owner's words, one run of the business's hidden Job drafter through `withRun`, one model turn with no tools inside `JOB_DRAFT_CAPS` (`core/job-draft-rules.ts`: $0.10, 20 a day), or from `draft_job`; code cleans it to catalog tools the business has and actions any agent may be given, with no doers, starting by hand, and it is data until the owner's save. Preflight checks every step before a run starts. A practice run delivers nothing (staged actions are only
   previews) and never reaches `callWriteTool`. A job starts by hand or on the owner's saved schedule (days and a time in the
   business's zone); a scheduled start is claimed once, starts only while the business is on, and goes through the same
   preflight as Start. Done is checked in code, numbers come only from code steps or the owner, and

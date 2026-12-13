@@ -269,7 +269,27 @@ Setup's last step is now Pick your first job: up to three library jobs that fit 
 (`firstPicks`), each finishing setup and opening that job in the editor (`setupFirstJob("lib:<id>")`, the id checked
 against the library in code), or Pick from all jobs. Tested by `check:job-library`.
 
+## Drafting a job from your words (slice 4b, decided 2026-12-13)
+
+New job opens with Describe it in your own words. Draft the steps is one run of the business's Job drafter, a hidden
+agent made the first time it is needed (`agents` row, id `jd_…`, `shown = false`, no tools, no actions), through
+`withRun` (trigger `job_draft`): one model turn with no tools, Sonnet if its key is ready (else the first ready model),
+at most `JOB_DRAFT_CAPS.usd` ($0.10) and `JOB_DRAFT_CAPS.perDay` (20) drafts a day per business
+(`core/job-draft-rules.ts`). Its prompt lists only the read tools and actions this business has connected; the owner's
+words are marked as data.
+
+Whatever comes back is cleaned in code (`cleanDraft`) before anyone sees it: at most 12 steps; a step keeps only read
+tools in the catalog that are connected; a step whose action isn't one any agent may be given, or isn't connected,
+becomes the owner's own step; doers, teammates, Check it first and schedules are dropped; links, addresses and phone
+numbers are taken out; it starts by hand. Each change is listed under Left out of the draft. The draft is kept in
+`job_drafts` (migration `20270305090000_job_drafts.sql`) and opens in the editor (`/jobs/new?draft=<id>`, offered for
+14 days) with the banner Drafted from your words and What you wrote. Like a library job it is words: only the owner's
+Save map, read again through `readMap`, makes it a job and grants anything.
+
+A member's Claude can draft one too, with `draft_job` (owner only; `docs/operator-mcp.md`): it sends the steps it worked
+out with the owner, there is no model call in OPERATOR, the same `cleanDraft` runs (against the catalog), and the answer
+is the draft's link, what was left out, and anything to fix before saving. Tested by `check:job-drafts`.
+
 ## Not yet (later slices)
 
-Mapping a job from your own words, and `draft_job` for your Claude (slice 4b); community jobs from the packs repo;
-files, uploads, media and compare steps (slice 5).
+Community jobs from the packs repo; files, uploads, media and compare steps (slice 5).

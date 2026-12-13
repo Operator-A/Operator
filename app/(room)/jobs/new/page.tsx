@@ -9,13 +9,22 @@ import { JOBMAP_CAPS, readMap } from "@/core/jobmap-rules";
 import { jobCatalog } from "@/core/jobmaps";
 import { libraryJob, libraryMap } from "@/core/job-library";
 import { readLibraryId } from "@/core/job-library-rules";
+import { loadDraft } from "@/core/job-drafts";
+import { SOURCE_WORDS } from "@/core/job-draft-rules";
 
-// New job (docs/job-maps.md, slices 1 and 4a). Owner only. The library, or a blank map, or a library job in the editor as
-// a new job (`?from=<id>`): the map is the library's words read through readMap, and nothing is granted until Save map.
-// One read round.
-export default async function NewJob({ searchParams }: { searchParams: Promise<{ from?: string; blank?: string; show?: string }> }) {
-  const [me, menu, q] = await Promise.all([requireSession(), editorMenu(), searchParams]);
+// New job (docs/job-maps.md, slices 1, 4a and 4b). Owner only. The describe box and the library, or a blank map, or a
+// library job in the editor as a new job (`?from=<id>`), or a draft from the owner's words or their Claude (`?draft=<id>`):
+// either map is words read through readMap, and nothing is granted until Save map. One read round.
+export default async function NewJob({ searchParams }: { searchParams: Promise<{ from?: string; blank?: string; show?: string; draft?: string }> }) {
+  const q = await searchParams;
+  const [me, menu, draft] = await Promise.all([requireSession(), editorMenu(), q.draft ? loadDraft(q.draft) : null]);
   if (!atLeast(me.role, "owner")) redirect("/");
+  if (draft) {
+    const m = readMap(draft.map, jobCatalog()).map;
+    const n = m.steps.length;
+    return <JobEditor id={null} title={m.title} why={m.why} department={m.department} budget={m.budgetUsd} steps={m.steps} start={m.start} menu={menu}
+      banner={{ label: SOURCE_WORDS[draft.source], text: `A model wrote ${n === 1 ? "this step" : `these ${n} steps`}${draft.source === "words" ? " from what you said" : ""}. Check each one: open a step to change who does it, what it reads and what it hands on. Nothing runs and no step gets a tool until you Save map.`, words: draft.words || undefined, left: draft.left }} />;
+  }
   const from = readLibraryId(q.from);
   const lib = from ? libraryJob(from) : undefined;
   if (lib) {

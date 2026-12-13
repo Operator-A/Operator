@@ -11,6 +11,8 @@ import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
 import { preflightFacts } from "./jobmaps";
 import { selfOrigin } from "./aiConnect";
+import { draftFromWords } from "@/core/job-drafts";
+import { draftInputs } from "./jobmaps";
 
 interface Result { ok: boolean; text: string; href?: string; problems?: Problem[] }
 const fail = (e: unknown): Result => ({ ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) });
@@ -26,6 +28,18 @@ export async function saveJobMap(id: string | null, map: unknown): Promise<Resul
     if (!res.ok) return res;
     redraw(res.id);
     return { ok: true, text: "Saved.", href: `/jobs/${res.id}` };
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * Drafts a job from the owner's words (slice 4b): one model call, at most $0.10, cleaned in code against the tools this
+ * business has connected, kept as a draft that opens in the editor. Grants nothing: only the owner's Save map does. Owner only.
+ */
+export async function draftJob(words: string): Promise<Result> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  try {
+    const res = await draftFromWords({ words, ...(await draftInputs()), by: me.email });
+    return res.ok ? { ok: true, text: "Drafted.", href: `/jobs/new?draft=${res.id}` } : res;
   } catch (e) { return fail(e); }
 }
 

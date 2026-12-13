@@ -18,6 +18,7 @@ import type { PreflightFacts, ToolFix } from "@/core/jobmap-rules";
 import { claimDueStarts, deptNames, noteStart, startRun } from "@/core/jobmaps";
 import { CONN_BY_ID, connHref, connMark, connOf, connOfId, type ConnId } from "./connections";
 import type { MarkData } from "@/core/connection-marks";
+import { DRAFT_MODELS, type DraftTool } from "@/core/job-draft-rules";
 
 /** What preflight checks against, read now: models with a key, tools whose connection is set up, and real runs on. */
 export async function preflightFacts(signedIn = true): Promise<PreflightFacts> {
@@ -101,6 +102,18 @@ export async function editorMenu(): Promise<EditorMenu> {
     departments,
     teammates,
   };
+}
+
+/** What drafting a job from words may use: this business's connected tools and its ready models, best first (slice 4b). */
+export async function draftInputs(): Promise<{ tools: DraftTool[]; models: string[]; avail: Set<string> }> {
+  const menu = await editorMenu();
+  const tools: DraftTool[] = [
+    ...menu.reads.filter((t) => t.connected).map((t) => ({ id: t.id, label: t.label, detail: t.detail, kind: "read" as const })),
+    ...menu.actions.filter((t) => t.connected).map((t) => ({ id: t.id, label: t.label, detail: t.detail, kind: "action" as const })),
+  ];
+  const ready = menu.models.filter((m) => m.ready).map((m) => m.id);
+  const models = [...DRAFT_MODELS.filter((m) => ready.includes(m)), ...ready.filter((m) => !DRAFT_MODELS.includes(m))];
+  return { tools, models, avail: new Set(tools.map((t) => t.id)) };
 }
 
 /**
