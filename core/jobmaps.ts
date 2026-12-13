@@ -350,7 +350,9 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     const res = await withRun(s.doer, run.practice ? PRACTICE_TRIGGER : JOBMAP_TRIGGER, async (runId) => {
       await db().from("job_map_steps").update({ agent_run_id: runId }).eq("id", stepId);
       // a practice run delivers nothing (its actions stay staged, shown as previews); a real one proposes at the gateway
-      const r = await runExplore(spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: true });
+      const r = await runExplore(spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: false });
+      // no brief here: a brief rewrites finish's result into one summary line, so the DONE line and the list the next
+      // step needs would be lost (found in the first real practice run, 2026-12-13)
       out = r;
       return { status: r.status, summary: r.summary, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd, metrics: r.metrics, ...(r.brief ? { brief: r.brief } : {}) };
     });

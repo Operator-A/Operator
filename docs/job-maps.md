@@ -195,6 +195,19 @@ rows open the runs, a live run in the header opens the run, and the Ask and Disc
 with the Ask pages. The agent page's leftover Desk tab, greeting and helpers were deleted. `check:links` fails on any
 address in `app/`, `dashboard/` or `core/` whose first part isn't a folder under `app/`.
 
+## Fixes from the first real practice run (2026-12-13)
+
+The first practice run of a real job (Write product pages, in a pre-launch store) found three things, fixed together:
+
+- A step's model finishes with a plain result, not a run brief: a brief rewrote the result into one summary line, so the
+  `DONE` line and the list the next step needs were lost and every model step read as not done.
+- `readDone` takes `DONE: what it did` on one line as done, and `DONE (partial): why` or `Partly done` as not done with its
+  own words as why.
+- Product copy can ask for one product type (`product_type`) and shows the first 600 characters of each description with its
+  full length counted in code, so a store's whole list reaches the model instead of being cut off part way.
+
+The page also no longer breaks on a step saved without `waitsOn`.
+
 ## Not yet (later slices)
 
 Your steps in the Inbox and on Telegram; Ask me / Allow
