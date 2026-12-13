@@ -5,182 +5,18 @@
 // loosening needs DASHBOARD_CONTROLS=on and a confirm.
 import { audit } from "@/core/audit";
 import { revalidatePath } from "next/cache";
-import { withActor } from "@/core/actor";
-import { db } from "@/core/db";
-import { loadCaps } from "@/core/gateway";
-import { addDepartmentRule, forgetMemory } from "@/core/memory";
-import { addDepartment, addSeat, deptBudgetChange, deptEmailChange, editSeat, loadOrg, removeDepartment, placeAgent, placedWords, removeSeat, renameDepartment, seatTitleFor, setDeptBudget, setDeptEmailCap, setHolder, setLeadChecks } from "@/core/org";
 import type { ActionResult } from "./actions";
-import { getRoster, asRole } from "./data";
-import { controlsOn } from "./session";
+import { asRole } from "./data";
 import { saveBusiness } from "@/core/business";
 import { saveSettingsFields } from "@/core/settings";
 import { OFFER_TERMS_MAX, type SettingsEdit } from "@/core/settings-rules";
 import { businessProblem } from "@/core/business-rules";
 import { ownMeasureDefs } from "@/core/goals";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail = (e: unknown): ActionResult => ({ ok: false, text: e instanceof Error ? e.message : String(e) });
 const done = (text: string): ActionResult => { revalidatePath("/", "layout"); return { ok: true, text }; };
 
-/** An agent in the agents table. */
-async function knownAgent(id: string): Promise<boolean> {
-  if (!/^[a-z][a-z0-9_]{1,62}$/.test(id)) return false;
-  const { data } = await db().from("agents").select("id").eq("id", id).maybeSingle();
-  return !!data;
-}
-
-export async function orgAddDepartment(name: string): Promise<ActionResult> {
-  const { no } = await asRole("owner"); if (no) return no;
-  try { await addDepartment(String(name ?? "")); return done(`${String(name).trim()} is on the chart, with an open head seat.`); } catch (e) { return fail(e); }
-}
-
-export async function orgRenameDepartment(id: string, name: string): Promise<ActionResult> {
-  const { no } = await asRole("owner"); if (no) return no;
-  try { await renameDepartment(String(id), String(name ?? "")); return done("Renamed."); } catch (e) { return fail(e); }
-}
-
-export async function orgRemoveDepartment(id: string): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  try { await withActor(me.email, () => removeDepartment(String(id))); return done("Department removed."); } catch (e) { return fail(e); }
-}
-
-export async function orgAddSeat(parentId: string, title: string, sub: string): Promise<ActionResult> {
-  const { no } = await asRole("owner"); if (no) return no;
-  if (!UUID.test(String(parentId))) return { ok: false, text: "Unknown seat." };
-  try { await addSeat(parentId, String(title ?? ""), String(sub ?? "")); return done("Seat added. It’s open until you build an agent for it."); } catch (e) { return fail(e); }
-}
-
-export async function orgEditSeat(id: string, title: string, sub: string): Promise<ActionResult> {
-  const { no } = await asRole("owner"); if (no) return no;
-  if (!UUID.test(String(id))) return { ok: false, text: "Unknown seat." };
-  try { await editSeat(id, String(title ?? ""), String(sub ?? "")); return done("Seat saved."); } catch (e) { return fail(e); }
-}
-
-export async function orgRemoveSeat(id: string): Promise<ActionResult> {
-  const { no } = await asRole("owner"); if (no) return no;
-  if (!UUID.test(String(id))) return { ok: false, text: "Unknown seat." };
-  try { await removeSeat(id); return done("Seat removed."); } catch (e) { return fail(e); }
-}
-
-/** Who sits in a seat: "open", "owner" or "agent:<id>". An agent moves from any seat it had. */
-export async function orgSetHolder(seatId: string, who: string): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  if (!UUID.test(String(seatId))) return { ok: false, text: "Unknown seat." };
-  const w = String(who ?? "");
-  try {
-    if (w === "open" || w === "owner") { await setHolder(seatId, w, null); await audit(me, "set_seat_holder", seatId, { who }); return done(w === "open" ? "The seat is open." : "That seat is yours."); }
-    const id = w.startsWith("agent:") ? w.slice(6) : "";
-    if (!(await knownAgent(id))) return { ok: false, text: "Unknown agent." };
-    await setHolder(seatId, "agent", id);
-    await audit(me, "set_seat_holder", seatId, { who });
-    return done(`${(await getRoster()).byId[id]?.name ?? "The agent"} sits there now. Its old seat, if it had one, is open.`);
-  } catch (e) { return fail(e); }
-}
-
-/**
- * Card 370: adds an agent to a department from Crew or its sheet (card 385, moving a placed agent), owner only: into
- * the open seat picked, or (seatId empty) a new seat under the head named after the agent's role. Its old seat closes
- * when nothing sits under it and it isn't a head, else it opens. Gives it nothing else.
- */
-export async function orgPlaceAgent(agentId: string, deptId: string, seatId: string | null): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  const id = String(agentId ?? ""), d = String(deptId ?? ""), s = seatId ? String(seatId) : null;
-  if (!SLUG.test(d)) return { ok: false, text: "Unknown department." };
-  if (s && !UUID.test(s)) return { ok: false, text: "Unknown seat." };
-  if (!(await knownAgent(id))) return { ok: false, text: "Unknown agent." };
-  try {
-    const a = (await getRoster()).byId[id];
-    const name = a?.name ?? id;
-    const r = await withActor(me.email, () => placeAgent(id, d, { seatId: s, title: seatTitleFor({ name, role: a?.role }), sub: a?.job && a.job !== "No job line yet" ? a.job : "" }));
-    await audit(me, "place_agent", id, { department: d, seat: r.seatId, closed: r.closed });
-    return done(placedWords(name, r));
-  } catch (e) { return fail(e); }
-}
-
 // ---- Department limits and rules (slice 2)
-
-const CONTROLS_OFF = "Real runs are switched off on this OPERATOR. Whoever runs it can turn them on.";
-const SLUG = /^[a-z][a-z0-9_]{1,39}$/;
-
-/** A blank box means no department limit. */
-const limitOf = (v: unknown): number | null => (v === null || v === undefined || String(v).trim() === "" ? null : Number(v));
-
-async function dept(id: string) {
-  if (!SLUG.test(id)) throw new Error("Unknown department.");
-  const o = await loadOrg();
-  const d = o?.departments.find((x) => x.id === id);
-  if (!d) throw new Error("That department isn’t on the chart any more.");
-  return d;
-}
-
-/** A department's monthly AI budget. Raising or removing it needs Controls on and a confirm. */
-export async function orgSetDeptBudget(id: string, value: number | string | null, confirmed = false): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  try {
-    const d = await dept(String(id));
-    const next = limitOf(value);
-    const ch = deptBudgetChange(d.monthlyBudgetUsd, next);
-    if ("refuse" in ch) return { ok: false, text: ch.refuse };
-    if (ch.looser && !controlsOn()) return { ok: false, text: CONTROLS_OFF };
-    const from = d.monthlyBudgetUsd == null ? "no budget" : `$${d.monthlyBudgetUsd.toFixed(2)}`;
-    const to = next == null ? "no budget" : `$${next.toFixed(2)} a month`;
-    if (ch.looser && !confirmed) return { ok: false, text: `Confirm first: ${d.name} from ${from} to ${to}.` };
-    await setDeptBudget(d.id, next);
-    await audit(me, "set_department_budget", id, { value: next });
-    return done(next == null ? `${d.name} has no department budget now. Each agent’s daily budget still applies.` : `${d.name}: ${to}. Its agents check it before every run.`);
-  } catch (e) { return fail(e); }
-}
-
-/** A department's email cap, never above the company cap. Raising or removing it needs Controls on and a confirm. */
-export async function orgSetDeptEmails(id: string, value: number | string | null, confirmed = false): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  try {
-    const d = await dept(String(id));
-    const next = limitOf(value);
-    const company = (await loadCaps()).max_emails_per_day.value;
-    const ch = deptEmailChange(d.maxEmailsPerDay, next, company);
-    if ("refuse" in ch) return { ok: false, text: ch.refuse };
-    if (ch.looser && !controlsOn()) return { ok: false, text: CONTROLS_OFF };
-    const to = next == null ? `the company cap (${company})` : `${next} a day`;
-    if (ch.looser && !confirmed) return { ok: false, text: `Confirm first: ${d.name}’s emails up to ${to}.` };
-    await setDeptEmailCap(d.id, next, company);
-    await audit(me, "set_department_emails", id, { value: to });
-    return done(`${d.name}’s emails: ${to}.`);
-  } catch (e) { return fail(e); }
-}
-
-export async function orgAddDeptRule(id: string, text: string): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  try {
-    const d = await dept(String(id));
-    await withActor(me.email, () => addDepartmentRule(d.id, String(text ?? "")));
-    return done(`Every agent in ${d.name} follows it from its next run.`);
-  } catch (e) { return fail(e); }
-}
-
-/** Only a department rule: other memory lines are edited on each agent's Memory tab. */
-async function deptRule(ruleId: string) {
-  if (!UUID.test(ruleId)) throw new Error("Unknown rule.");
-  const { data } = await db().from("agent_memory").select("grp").eq("id", ruleId).maybeSingle();
-  if (data?.grp !== "department") throw new Error("That isn’t a department rule.");
-}
-
-export async function orgForgetDeptRule(ruleId: string): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  try { await deptRule(String(ruleId)); await withActor(me.email, () => forgetMemory(ruleId)); return done("Forgotten. It stays on each agent’s memory timeline."); } catch (e) { return fail(e); }
-}
-
-/** "Lead checks drafts first" on or off. Neither way loosens a cap: The owner's tap stays the only approval. */
-export async function orgSetLeadChecks(id: string, on: boolean): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  try {
-    const d = await dept(String(id));
-    await setLeadChecks(d.id, !!on);
-    await audit(me, "set_lead_checks", d.id, { on: !!on });
-    return done(on ? `${d.name}: drafts go to the agent above them first, for up to a day.` : `${d.name}: drafts come straight to you.`);
-  } catch (e) { return fail(e); }
-}
 
 /** The business's own words (Settings): its name, a line about it and the owner's name, which every agent is told. */
 export async function saveBusinessProfile(f: { name: string; about: string; ownerName: string }): Promise<ActionResult> {
