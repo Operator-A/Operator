@@ -180,6 +180,19 @@ job is ticked from the Inbox (`dashboard/inboxActions.ts` `planJobDone`). Migrat
 queued goal readings and narrows `jobs.kind` (run on the owner's go); the `goals` and `goal_readings` tables stay for
 history, unread.
 
+## Fixes from the first real practice run (2026-12-13)
+
+The first practice run of a real job (Write product pages, One Two) found three things, fixed together:
+
+- A step's model finishes with a plain result, not a run brief: a brief rewrote the result into one summary line, so the
+  `DONE` line and the list the next step needs were lost and every model step read as not done.
+- `readDone` takes `DONE: what it did` on one line as done, and `DONE (partial): why` or `Partly done` as not done with its
+  own words as why.
+- Product copy can ask for one product type (`product_type`) and shows the first 600 characters of each description with its
+  full length counted in code, so a store's whole list reaches the model instead of being cut off part way.
+
+The page also no longer breaks on a step saved without `waitsOn`.
+
 ## Not yet (later slices)
 
 Your steps in the Inbox and on Telegram; Ask me / Allow

@@ -321,10 +321,16 @@ export function readDone(result: string | null | undefined): { done: boolean; wh
   const [first = "", ...rest] = text.split("\n");
   const line = first.replace(/[*_`#>]/g, "").trim();
   const body = rest.join("\n").trim();
-  if (/^done\b[.:!]?\s*$/i.test(line)) {
-    if (body.length < 2) return { done: false, why: "It said done but handed back nothing.", output: body };
-    if (COULD_NOT.test(body.slice(0, 200))) return { done: false, why: body.slice(0, 200), output: body };
-    return { done: true, why: "", output: body };
+  // "DONE (partial): …" or "Partly done" is not done; its own words say why
+  const part = /^(?:done\s*\(?\s*(?:partial(?:ly)?|partly|mostly)\b\)?|(?:partly|partially|mostly)\s+done\b)[.:!)\s-]*(.*)$/i.exec(line);
+  if (part) return { done: false, why: (part[1] || body || "It said it was only partly done.").slice(0, 300), output: text };
+  // "DONE" alone, or "DONE: what it did" with the rest on the same line
+  const yes = /^done\b[.:!]?\s*(.*)$/i.exec(line);
+  if (yes) {
+    const out = [yes[1].trim(), body].filter(Boolean).join("\n").trim();
+    if (out.length < 2) return { done: false, why: "It said done but handed back nothing.", output: out };
+    if (COULD_NOT.test(out.slice(0, 200))) return { done: false, why: out.slice(0, 200), output: out };
+    return { done: true, why: "", output: out };
   }
   const not = /^not\s+done\b[.:!-]?\s*(.*)$/i.exec(line);
   if (not) return { done: false, why: (not[1] || body || "It didn't say why.").slice(0, 300), output: body };
@@ -417,7 +423,7 @@ export const ASK_WORDS: Readonly<Record<Ask, string>> = { done: "You do it", pic
 
 /** "Waits on step 2" or "Waits on steps 2 and 4", for a step that hasn't started. */
 export function waitsWords(map: JobMap, s: JobStep): string {
-  const ns = s.waitsOn.map((k) => map.steps.findIndex((x) => x.key === k) + 1).filter((n) => n > 0);
+  const ns = (s.waitsOn ?? []).map((k) => map.steps.findIndex((x) => x.key === k) + 1).filter((n) => n > 0);
   if (!ns.length) return "Starts first";
   return ns.length === 1 ? `Waits on step ${ns[0]}` : `Waits on steps ${ns.slice(0, -1).join(", ")} and ${ns[ns.length - 1]}`;
 }
@@ -434,8 +440,8 @@ export function stepCap(budget: number, spent: number): number | null {
 
 /** What goes into a step: the earlier steps it waits on and the reads it holds, by label. */
 export function inWords(map: JobMap, s: JobStep, labels: Readonly<Record<string, string>>): string[] {
-  const from = s.waitsOn.flatMap((k) => { const i = map.steps.findIndex((x) => x.key === k); return i >= 0 ? [`Step ${i + 1}: ${map.steps[i].title}`] : []; });
-  const reads = s.kind === "model" || s.kind === "action" ? s.tools.map((t) => labels[t] ?? t) : [];
+  const from = (s.waitsOn ?? []).flatMap((k) => { const i = map.steps.findIndex((x) => x.key === k); return i >= 0 ? [`Step ${i + 1}: ${map.steps[i].title}`] : []; });
+  const reads = s.kind === "model" || s.kind === "action" ? (s.tools ?? []).map((t) => labels[t] ?? t) : [];
   return [...from, ...reads];
 }
 
