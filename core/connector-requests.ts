@@ -53,12 +53,12 @@ async function newCard(name: string, ask: Ask): Promise<{ url: string } | { prob
  * One ask for a service: a new request with its card, or one more on the request already there (a
  * closed one opens again). The words are the owner's own, checked in code. Returns what happened.
  */
-export async function askFor(input: { name: string; what: string; by: string; proposalId?: string | null }): Promise<string> {
+export async function askFor(input: { name: string; what: string; by: string }): Promise<string> {
   const n = checkServiceName(input.name);
   if ("problem" in n) throw new Error(n.problem);
   const w = checkWhat(input.what);
   if ("problem" in w) throw new Error(w.problem);
-  const ask: Ask = { by: input.by.slice(0, 60), what: w.what, at: new Date().toISOString(), proposal: input.proposalId && UUID.test(input.proposalId) ? input.proposalId : null };
+  const ask: Ask = { by: input.by.slice(0, 60), what: w.what, at: new Date().toISOString() };
   const now = ask.at;
   const had = await byKey(n.key);
   if (!had) {

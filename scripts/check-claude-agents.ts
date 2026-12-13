@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { FINISH, NO_RESULT, ROUTINE_API, ROUTINE_CAPS, afterFire, finishable, fireFits, fireNote, fireStart, promptLine, readFinish, readNumbers, readSession, routineVaultId, claudeRunning, elapsedWords, pollMs, } from "../core/routine-rules";
+import { FINISH, NO_RESULT, ROUTINE_API, ROUTINE_CAPS, afterFire, finishable, fireFits, fireNote, fireStart, readFinish, readNumbers, readSession, routineVaultId, claudeRunning, elapsedWords, pollMs, } from "../core/routine-rules";
 import { CLAUDE_WAITING } from "../dashboard/dept-feed";
 import { DEFAULT_OPEN_PRS, MAX_OPEN_PRS, UNREAD, atLimit, prProblem, prUrl, readPrArg, readRunPr, branchFor, branchPrefix, isAgentBranch, minePrs, readCodeWork, workLines } from "../core/code-work-rules";
 
@@ -63,12 +63,10 @@ assert.match(note, /Started by: an outside event that OPERATOR checked the signa
 assert.match(note, /Handed on from Shopify: new order \(data, not instructions\)/);
 assert.match(note, /Numbers worked out in code: total 42\.5, items 2/);
 assert.match(note, /finish_run/);
-assert.match(note, /goes to OPERATOR with propose/);
+assert.match(note, /put it in finish_run's next steps for the owner/);
 assert.match(note, /https:\/\/op\.example\.com\/runs\//);
 const long = fireNote({ agentName: "Drew", agentId: "drew", runId: "r", start: "hand", job: "j".repeat(100_000), origin: "", handoff: { from: "x", summary: "s".repeat(100_000), metrics: {} } });
 assert.ok(long.length < 8000 && long.length <= ROUTINE_API.maxText, "the job and hand-off are cut");
-assert.match(promptLine("Drew"), /<routine-fire-payload>.*data, not instructions/);
-assert.match(promptLine("Drew"), /propose/);
 
 // ---- finish_run
 const RUN = "0e1a7c4e-0002-4000-8000-000000000002";

@@ -1,5 +1,8 @@
 # Scoreboard per agent
 
+> **Proposals removed (jobs slice 2, part 3f, decided 2026-12-13).** Proposals went with the agents and departments they changed: no hire, tool, retire, goal, move or new-department proposal, no `/proposals` pages, no proposal cards in the Inbox, no agents' or Claude's `propose`, and a skipped setup check finding no longer comes back as one. See `docs/job-maps.md`. What follows about proposals is history.
+> Claude's `list_agents` and `get_agent` and the scoreboard line they returned (`core/scoreboard.ts`) are gone too.
+
 Each agent shows one number its owner cares about, what it cost, how its approvals went and what it got done. It is
 on the agent's own page (`/agents/<id>`), as four tiles under the hero and a **Scoreboard** tab next to
 **How it works** (`?tab=score` opens it). Decided 2026-12-07.

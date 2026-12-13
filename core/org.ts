@@ -7,7 +7,7 @@ import { spendByAgent } from "@/core/usage";
 import { localDate, startOf } from "@/core/time";
 import { orgTz } from "@/core/tz";
 import {
-  MAX_DEPARTMENTS, MAX_DEPTH, checkerOf, MAX_SEATS, agentsIn, childrenOf, planPlacement, seatToClose, cleanSub, cleanTitle, depthOf, deptOf, deptSlug, headOf,
+  checkerOf, agentsIn, deptOf,
   type Department, type Holder, type Org, type Seat,
 } from "@/core/org-rules";
 
@@ -29,115 +29,6 @@ export async function loadOrg(): Promise<Org | null> {
   ]);
   if (d.error || s.error) return null;
   return { departments: ((d.data ?? []) as DeptRow[]).map(toDept), seats: ((s.data ?? []) as SeatRow[]).map(toSeat) };
-}
-
-async function mustLoad(): Promise<Org> {
-  const o = await loadOrg();
-  if (!o) throw new Error("The org chart tables aren’t up to date: apply the org chart migrations (20261115090000_org_chart.sql, 20261116090000_department_budgets.sql).");
-  return o;
-}
-
-const mustSeat = (o: Org, id: string) => {
-  const s = o.seats.find((x) => x.id === id);
-  if (!s) throw new Error("That seat isn’t on the chart any more.");
-  return s;
-};
-
-/** A new department with an open head seat. Returns its id. */
-export async function addDepartment(name: string): Promise<string> {
-  const o = await mustLoad();
-  const n = cleanTitle(name);
-  if (!n) throw new Error("Give the department a name.");
-  if (o.departments.length >= MAX_DEPARTMENTS) throw new Error(`A chart holds ${MAX_DEPARTMENTS} departments at most.`);
-  if (o.seats.length >= MAX_SEATS) throw new Error(`A chart holds ${MAX_SEATS} seats at most.`);
-  if (o.departments.some((d) => d.name.toLowerCase() === n.toLowerCase())) throw new Error(`There is already a ${n} department.`);
-  let id = deptSlug(n);
-  for (let i = 2; o.departments.some((d) => d.id === id); i++) id = `${deptSlug(n).slice(0, 36)}_${i}`;
-  const sort = Math.max(0, ...o.departments.map((d) => d.sort)) + 1;
-  const a = await db().from("departments").insert({ id, name: n, sort });
-  if (a.error) throw new Error(a.error.message);
-  const b = await db().from("seats").insert({ department_id: id, parent_id: null, title: `Head of ${n.toLowerCase()}`.slice(0, 60), sub: "", holder: "open", sort: 0 });
-  if (b.error) { await db().from("departments").delete().eq("id", id); throw new Error(b.error.message); }
-  return id;
-}
-
-/** A new open seat under another seat in a department. Returns its id. */
-export async function addSeat(parentId: string, title: string, sub: string): Promise<string> {
-  const o = await mustLoad();
-  const parent = mustSeat(o, parentId);
-  if (parent.departmentId == null) throw new Error("Seats go inside a department. Add a department for a new head.");
-  const t = cleanTitle(title);
-  if (!t) throw new Error("Give the seat a name.");
-  if (o.seats.length >= MAX_SEATS) throw new Error(`A chart holds ${MAX_SEATS} seats at most.`);
-  if (depthOf(o, parent) + 1 > MAX_DEPTH) throw new Error(`A department goes ${MAX_DEPTH} levels deep at most.`);
-  const sort = Math.max(0, ...childrenOf(o, parentId).map((s) => s.sort)) + 1;
-  const { data, error } = await db().from("seats").insert({ department_id: parent.departmentId, parent_id: parentId, title: t, sub: cleanSub(sub), holder: "open", sort }).select("id").single();
-  if (error) throw new Error(error.message);
-  return data.id as string;
-}
-
-export async function editSeat(id: string, title: string, sub: string) {
-  const o = await mustLoad();
-  mustSeat(o, id);
-  const t = cleanTitle(title);
-  if (!t) throw new Error("Give the seat a name.");
-  const { error } = await db().from("seats").update({ title: t, sub: cleanSub(sub), updated_at: new Date().toISOString() }).eq("id", id);
-  if (error) throw new Error(error.message);
-}
-
-/** Only an open seat with nothing under it. A head goes with its department. */
-export async function removeSeat(id: string) {
-  const o = await mustLoad();
-  const s = mustSeat(o, id);
-  if (s.departmentId == null) throw new Error("The company seat stays.");
-  if (headOf(o, s.departmentId)?.id === id) throw new Error("A department keeps its head seat. Remove the department instead.");
-  if (s.holder !== "open") throw new Error("Move whoever sits there out first.");
-  if (childrenOf(o, id).length) throw new Error("Remove the seats under it first.");
-  const { error } = await db().from("seats").delete().eq("id", id);
-  if (error) throw new Error(error.message);
-}
-
-/**
- * Who sits in a seat. An agent moves: its old seat opens. The caller has checked the agent id is
- * one the Control Room knows.
- */
-export async function setHolder(seatId: string, holder: Holder, agentId: string | null) {
-  const o = await mustLoad();
-  const s = mustSeat(o, seatId);
-  if (holder === "agent" && !agentId) throw new Error("Pick an agent.");
-  const now = new Date().toISOString();
-  if (holder === "agent") {
-    const was = o.seats.find((x) => x.agentId === agentId && x.id !== seatId);
-    if (was) {
-      const { error } = await db().from("seats").update({ holder: "open", agent_id: null, updated_at: now }).eq("id", was.id);
-      if (error) throw new Error(error.message);
-    }
-  }
-  const { error } = await db().from("seats").update({ holder, agent_id: holder === "agent" ? agentId : null, updated_at: now }).eq("id", s.id);
-  if (error) throw new Error(error.message);
-}
-
-/**
- * Adds an agent to a department (card 370): into the open seat named, or a new seat under the head called
- * `title`. Its old seat, if it had one, opens (setHolder), and closes when nothing sits under it and it isn't a
- * head (card 385, seatToClose). Returns where it sits now, in words. The caller has checked the agent id is one
- * the Control Room knows.
- */
-export async function placeAgent(agentId: string, deptId: string, opts: { seatId?: string | null; title: string; sub?: string }): Promise<{ seatId: string; words: string; closed: string | null }> {
-  const o = await mustLoad();
-  const plan = planPlacement(o, agentId, deptId, opts.seatId ?? null, opts.title);
-  if ("problem" in plan) throw new Error(plan.problem);
-  const dept = o.departments.find((d) => d.id === deptId)!;
-  const leaving = seatToClose(o, agentId, "seatId" in plan ? plan.seatId : null);
-  // a seat closes only if it is still open and empty once the agent has left it; if not, it simply stays open
-  const close = async () => (leaving ? removeSeat(leaving.id).then(() => leaving.title, () => null) : null);
-  if ("seatId" in plan) {
-    await setHolder(plan.seatId, "agent", agentId);
-    return { seatId: plan.seatId, words: `the ${o.seats.find((s) => s.id === plan.seatId)!.title} seat in ${dept.name}`, closed: await close() };
-  }
-  const seatId = await addSeat(plan.parentId, plan.title, opts.sub ?? "");
-  try { await setHolder(seatId, "agent", agentId); } catch (e) { await removeSeat(seatId).catch(() => undefined); throw e; }
-  return { seatId, words: `a new ${plan.title} seat in ${dept.name}`, closed: await close() };
 }
 
 /** Takes an agent off the chart: its seat opens. */

@@ -16,8 +16,7 @@ import { GA4_SETUP_KEYS } from "@/core/ga4-rules";
 import { META_SETUP_KEYS } from "@/core/meta-rules";
 import { MAILCHIMP_SETUP_KEYS } from "@/core/mailchimp-rules";
 import type { FlowRow } from "@/core/mcp-rules";
-import { NEED_TILE, type ToolTileId } from "@/core/tools-step-rules";
-import { companySeat, headOf, type Org } from "@/core/org-rules";
+import { type ToolTileId } from "@/core/tools-step-rules";
 
 export const SEVERITIES = ["broken", "worth_fixing", "good"] as const;
 export type Severity = (typeof SEVERITIES)[number];
@@ -205,44 +204,6 @@ export function readFindings(raw: unknown): Finding[] {
 }
 
 const isoOrNull = (v: unknown) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : null);
-
-/**
- * Re-checks (card 284, decided 2026-11-22 in the spec): a skipped finding comes back once, RECHECK_DAYS
- * after it was skipped, as a proposal from the department head who owns that tool. Code files it; no model
- * runs. A finding skipped before skipped_at existed counts from the check's last change.
- */
-export const RECHECK_DAYS = 21;
-export const MAX_RETURNS_A_ROUND = 3;
-export function dueReturns(checks: readonly { tile: CheckTile; status: string; findings: readonly Finding[]; updatedAt: string }[], nowMs: number): { tile: CheckTile; index: number; finding: Finding }[] {
-  const cutoff = nowMs - RECHECK_DAYS * 86_400_000;
-  return checks.filter((c) => c.status === "done").flatMap((c) => c.findings.flatMap((f, index) => {
-    const since = Date.parse(f.skipped_at ?? c.updatedAt);
-    return f.state === "skipped" && !f.returned_at && f.severity !== "good" && Number.isFinite(since) && since <= cutoff ? [{ tile: c.tile, index, finding: f }] : [];
-  })).slice(0, MAX_RETURNS_A_ROUND);
-}
-
-/** Does this catalog tool read the check's tool (one of its needs is that tool's connection)? */
-export const toolOfTile = (needs: readonly string[] | undefined, tile: CheckTile) => (needs ?? []).some((n) => NEED_TILE[n] === tile);
-
-/**
- * Who files the re-check: the head of the department of the first agent (by id) holding a tool that reads
- * this tool, that agent itself when it is the head; with none, whoever holds the company seat. Null when
- * no agent sits in either, so the finding waits on the Company page.
- */
-export function recheckFrom(tile: CheckTile, grants: Readonly<Record<string, readonly string[]>>, needsOf: (tool: string) => readonly string[] | undefined, org: Org): { agentId: string; deptId: string | null } | null {
-  const owners = Object.keys(grants).filter((a) => grants[a].some((t) => toolOfTile(needsOf(t), tile))).sort();
-  for (const a of owners) {
-    const seat = org.seats.find((s) => s.holder === "agent" && s.agentId === a);
-    if (!seat?.departmentId) continue;
-    const head = headOf(org, seat.departmentId);
-    if (head?.holder === "agent" && head.agentId) return { agentId: head.agentId, deptId: seat.departmentId };
-  }
-  const co = companySeat(org);
-  return co?.holder === "agent" && co.agentId ? { agentId: co.agentId, deptId: null } : null;
-}
-
-/** Where a tool's setup check shows on Connections. */
-export const checkHref = (tile: CheckTile) => `/connections?c=${tile}`;
 
 /**
  * Card 285: setup how-tos OPERATOR staff reviewed and published to the playbook (decided 2026-11-23: staff

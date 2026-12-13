@@ -7,7 +7,7 @@
 // Run: npm run check:scoreboard
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BOOKKEEPING, numberRed30, approvalsView, costView, dayWord, goalLight, goalNumberView, light, monthStart, readScore, workRun, resultsView, runNumberView, unitOfKey, type RunRow, boardRow, lowerFirst, type BoardInput, type ScoreRow, SCORE_NOTE, packNumber, scoreLine, } from "../core/scoreboard-rules";
+import { BOOKKEEPING, numberRed30, dayWord, goalLight, goalNumberView, light, monthStart, readScore, workRun, runNumberView, unitOfKey, type RunRow, packNumber, } from "../core/scoreboard-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 const tz = "America/Chicago";
@@ -110,53 +110,12 @@ assert.equal(gv.head.gap?.text, "88 short of the target of 300");
 assert.equal(gv.head.badge, null, "read yesterday: not quiet");
 assert.match(goalNumberView({ source: "goal", goalId: gid, label: "Orders" }, null, [], tz, now).word, /Pick another/, "a closed goal asks for another number");
 
-// ---- cost this calendar month, in the business's time zone
-const costRuns = [
-  run(day(0), null, { costUsd: 0.105 }), run(day(0), null, { costUsd: 0.1 }), run(day(3), null, { costUsd: 0.05 }),
-  run("2026-12-01T05:00:00Z", null, { costUsd: 9 }), // 11 PM Nov 30 in Chicago: last month
-];
-const c = costView(costRuns, { budget: 0.5, claude: false, tz, now });
-assert.equal(c.value, "$0.26", "summed in cents, this month only");
-assert.equal(c.sub, "$0.09 a run · budget $0.50 a day");
-const cv = c.chart!.view;
-assert.equal(cv.cols.length, 31, "one column a day for the month");
-assert.equal(cv.cols[7].kind, "blank", "days still to come are stubs");
-assert.ok(cv.cols[6].today && cv.cols[6].parts[0].v === 0.21 && cv.cols[6].parts[0].cls === "now", "today in dollars, brighter");
-assert.equal(cv.cols[6].value, "$0.21");
-assert.deepEqual(cv.refs.map((r) => r.word), ["$0.50 daily budget"], "the daily budget is a line when it fits");
-assert.deepEqual(cv.xTicks.map((t) => t.label), ["Dec 1", "Today", "Dec 31"]);
-assert.deepEqual([c.chart!.head.big, c.chart!.head.sub, c.chart!.head.extra], ["$0.26", "so far in December", "on pace for $1.15 · budget $0.50 a day"], "spent, pace to month end, budget");
-assert.equal(c.line, "3 runs · $0.09 a run · priciest day $0.21");
-const cc = costView(costRuns, { budget: 0.5, claude: true, tz, now });
-assert.ok(cc.value === "Claude plan" && cc.sub === "3 runs this month" && cc.chart === null, "a Claude routine's runs bill to the Claude plan");
-assert.equal(costView([], { budget: 1, claude: false, tz, now }).sub, "No runs yet · budget $1 a day");
-
-// ---- approvals over 30 days
-const ap = approvalsView([...Array(14)].map(() => ({ status: "approved", at: day(1) })).concat([{ status: "edited", at: day(2) }, { status: "rejected", at: day(45) }]), now, true);
-assert.ok(ap.value === "14 of 15" && ap.sub === "went through as-is · 1 edited", "older than 30 days doesn't count");
-assert.equal(approvalsView([], now, false).sub, "It only reads for now");
-assert.equal(approvalsView([], now, true).value, "No approvals yet");
-
 // ---- the trust ladder's words
-
-// ---- results this month
-const r = resultsView({
-  runs: [run(day(0), { reports_sent: 1 }), run(day(1), null, { status: "failed" }), run(day(1), null, { trigger: "chat" }), run(day(2), null, { trigger: "preview" }), run("2026-11-20T15:00:00Z", null)],
-  applied: [{ label: "Mark shipped in Shopify", at: day(0) }, { label: "Mark shipped in Shopify", at: day(1) }, { label: "Old", at: "2026-11-02T15:00:00Z" }],
-  ratings: [{ verdict: "good", at: day(0) }, { verdict: "not", at: day(1) }], tz, now,
-});
-assert.ok(r.value === "1 run" && r.sub === "2 done · 1 failed", "chats and tries aren't runs; last month doesn't count");
-assert.deepEqual(r.rows, [
-  { label: "Runs done", value: "1" }, { label: "Failed", value: "1" }, { label: "Mark shipped in Shopify", value: "2" },
-  { label: "Reports sent", value: "1" }, { label: "Your ratings", value: "1 useful · 1 not this" },
-]);
-assert.equal(resultsView({ runs: [run(day(0), { reports_sent: 3 })], applied: [], ratings: [], tz, now }).sub, "3 reports sent · 0 failed");
 
 // ---- review fixes: tries, chats and interviews never move its number or count as its work
 const withTry = [...runs, run(day(0, 14), { open_orders: 0 }, { trigger: "preview" }), run(day(0, 14), { chat_key: 3 }, { trigger: "chat" }), run(day(0, 14), { bad_run: 1 }, { status: "failed" })];
 assert.equal(runNumberView({ source: "run", key: "open_orders", label: "Open", unit: "count", better: "down", target: 5 }, withTry, tz, now).value, "9", "a try's 0 doesn't become today's number");
 assert.ok(!workRun({ trigger: "interview", status: "ok" }) && !workRun({ trigger: "setup", status: "ok" }) && workRun({ trigger: "manual", status: "ok" }));
-assert.equal(resultsView({ runs: [run(day(0), null, { trigger: "interview" }), run(day(0), null, { trigger: "setup" }), run(day(0), null)], applied: [], ratings: [], tz, now }).value, "1 run", "handbook interview messages aren't runs");
 // a week ago means 5 to 9 days back, and only when the latest is from this week
 const old = runNumberView({ source: "run", key: "x", label: "X", unit: "count", better: "up", target: null }, [run(day(25), { x: 2 }), run(day(10), { x: 3 })], tz, now);
 assert.equal(old.change, null, "no 'a week ago' from readings weeks old");
@@ -167,83 +126,21 @@ assert.equal(light(32, 40, "up"), "amber"); assert.equal(light(6, 5, "down"), "a
 // a paused goal still shows, without a light
 const pg = goalNumberView({ source: "goal", goalId: gid, label: "Orders" }, { title: "Orders", target: 300, unit: "count", paused: true }, [{ day: "2026-12-07", value: 212, status: "paused" }], tz, now);
 assert.ok(pg.value === "212" && pg.light === null && pg.word === "Paused · target 300");
-// a busier agent's cost says it is counted from its newest runs
-assert.match(costView(costRuns, { budget: 0.5, claude: false, tz, now, capped: true }).line, /newest runs only/);
-// the 1st of the month: one bar so far, nothing from last month
-const first = Date.parse("2026-12-01T15:00:00Z");
-const c1 = costView([run("2026-12-01T14:00:00Z", null, { costUsd: 0.2 }), run("2026-11-30T20:00:00Z", null, { costUsd: 5 })], { budget: 1, claude: false, tz, now: first });
-assert.ok(c1.value === "$0.20" && c1.chart!.view.cols[0].parts[0].v === 0.2 && c1.chart!.view.cols[1].kind === "blank");
 assert.equal((readScore({ source: "run", key: "open_orders", label: "A", target: "nope" }) as { target: unknown }).target, null, "a target that isn't a number reads as none");
 
 // ---- wiring
 assert.match(read("supabase/migrations/20270128090000_agent_score.sql"), /add column if not exists score jsonb/);
 assert.ok(read("package.json").includes('"check:scoreboard"'));
 
-// ---- slice 2: the Scoreboard card
-const base: BoardInput = {
-  id: "sam", name: "Sam", role: "Orders clerk", hue: "#E0752F", dept: "Orders and stock", onDuty: true, claude: false, budget: 1, holdsWrites: true,
-  picked: { source: "run", key: "open_orders", label: "Orders waiting to ship", unit: "count", better: "down", target: 5 },
-  runs: [run(day(0, 13), { open_orders: 9 }), run(day(1), { open_orders: 6 }, { costUsd: 0.1 }), run(day(2), null, { status: "failed", costUsd: 0.02 })],
-  goal: null, readings: [], decided: [{ status: "approved", at: day(1) }, { status: "approved", at: day(2) }, { status: "edited", at: day(3) }],
-  applied: [{ label: "Mark shipped", at: day(1) }], ratings: [], tz, now,
-};
-const sam = boardRow(base);
-assert.equal(sam.initial, "S");
-assert.equal(sam.job, "Orders clerk · Orders and stock");
-assert.equal(sam.light, "red");
-assert.equal(sam.value, "9");
-assert.equal(sam.what, "orders waiting to ship", "the label reads on after the value");
-assert.equal(sam.sub, runNumberView(base.picked as Extract<BoardInput["picked"], { source: "run" }>, base.runs, tz, now).word, "the same words as the agent page's tile");
-assert.equal(sam.cost, "$0.20");
-assert.equal(sam.costSub, "$0.07 a run", "per run, without the tile's budget part");
-assert.equal(sam.appr, "2 of 3 as-is");
-assert.equal(sam.apprSub, "1 edited");
-assert.equal(sam.res, "2 runs");
-assert.equal(sam.resSub, "1 done · 1 failed");
-const ivy = boardRow({ ...base, id: "ivy", name: "ivy", claude: true, holdsWrites: false, decided: [], applied: [] });
-assert.equal(ivy.initial, "I");
-assert.equal(ivy.job, "Orders clerk · runs in Claude");
-assert.equal(ivy.cost, "Claude plan");
-assert.equal(ivy.costSub, "3 runs this month");
-assert.deepEqual([ivy.appr, ivy.apprSub], ["No approvals", "Reads only"]);
-assert.equal(boardRow({ ...base, decided: [] }).apprSub, "Nothing decided in 30 days", "it holds writes but nothing was decided");
-assert.equal(boardRow({ ...base, decided: [{ status: "approved", at: day(1) }] }).apprSub, "None edited");
-assert.equal(boardRow({ ...base, decided: [{ status: "rejected", at: day(1) }, { status: "edited", at: day(2) }] }).apprSub, "1 edited, 1 turned down");
-assert.equal(boardRow({ ...base, runs: [] }).costSub, "No runs yet");
-const unpicked = boardRow({ ...base, picked: null });
-assert.deepEqual([unpicked.value, unpicked.what, unpicked.sub, unpicked.light], [null, "No number yet", "Not picked yet", null], "no number picked yet");
-const quiet = boardRow({ ...base, runs: [run(day(40), { open_orders: 3 })] });
-assert.equal(quiet.value, null, "nothing counted in 30 days shows no value");
-const noTarget = boardRow({ ...base, picked: { ...base.picked, target: null } as BoardInput["picked"] });
-assert.equal(noTarget.light, null);
-const goal = boardRow({ ...base, picked: { source: "goal", goalId: gid, label: "Months of runway" }, goal: { title: "Runway", target: 6, unit: "count", paused: false }, readings: [{ day: "2026-12-06", value: 7, status: "on_track" }] });
-assert.equal(goal.light, "green");
-assert.equal(boardRow({ ...base, picked: { source: "goal", goalId: gid, label: "Runway" }, goal: { title: "Runway", target: 6, unit: "count", paused: true }, readings: [{ day: "2026-12-06", value: 7, status: "behind" }] }).light, null, "a paused goal has no light");
-assert.equal(boardRow({ ...base, capped: true }).costSub, "$0.07 a run · newest runs only", "past the read cap, cost says so");
-assert.equal(boardRow({ ...base, capped: true, claude: true }).costSub, "3 runs this month");
-const unread = boardRow({ ...base, picked: { source: "goal", goalId: gid, label: "Runway" }, goal: null, goalUnread: true });
-assert.deepEqual([unread.value, unread.sub, unread.light], [null, "Its goal can’t be read right now", null], "goals that can't be read never read as a closed goal");
-assert.equal(boardRow({ ...base, picked: { source: "goal", goalId: gid, label: "Runway" }, goal: null }).sub, "Its goal was closed. Pick another number.");
-assert.equal(lowerFirst("Orders waiting"), "orders waiting");
-assert.equal(lowerFirst("SEO pages"), "SEO pages", "capitals that mean something stay");
-assert.equal(lowerFirst("A"), "A");
-
 // wiring: one round for every agent, streamed, rows open the Scoreboard tab, the old Overview parts gone
 assert.ok(!/\.co-ov-dcard|\.co-stack|\.ov-spend|\.ov-track/.test(read("app/globals.css")), "its styles went with it");
 
-// ---- slice 3: a pack's number, an export's number, and OPERATOR's MCP line
+// ---- slice 3: a pack's number and an export's number (OPERATOR's MCP line left with list_agents, jobs slice 2 part 3f)
 {
-  const line = scoreLine({ id: "a", name: "Ada", initial: "A", hue: "#000", job: "Orders clerk", onDuty: true, claude: false, light: "red", value: "9", what: "orders waiting to ship", sub: "Behind · target 5 or fewer", cost: "$0.42", costSub: "$0.03 a run", appr: "4 of 5 as-is", apprSub: "1 edited", res: "12 runs", resSub: "All finished", chip: null, ask: null, ready: false, hint: null });
-  assert.deepEqual(line, { number: "9 orders waiting to ship", light: "behind", how: "Behind · target 5 or fewer", counted_from: "its runs' tool results, counted in code", cost_this_month: "$0.42 ($0.03 a run)", approvals: "4 of 5 as-is (1 edited)", results: "12 runs (All finished)" });
-  assert.equal(scoreLine({ ...({} as ScoreRow), value: null, what: "No number yet", light: null, sub: "Not picked yet", cost: "$0", costSub: "No runs yet", appr: "No approvals", apprSub: "Reads only", res: "0", resSub: "" }).number, "No number yet");
-  assert.match(SCORE_NOTE, /Only a person picks or changes an agent's number/);
-  // an agent that runs in Claude: its number is the session's own report, and the line says so
-  assert.equal(scoreLine({ ...({} as ScoreRow), claude: true, value: "0", what: "orders waiting", light: "green" }).counted_from, "what its Claude session reported");
   // saved under slice 1's old reading (a _pct key as a share): read back as the percent it is
   assert.deepEqual(readScore({ source: "run", key: "open_rate_pct", label: "Open rate", unit: "pct", better: "up", target: 0.4 }), { source: "run", key: "open_rate_pct", label: "Open rate", unit: "rate", better: "up", target: 40 });
   // labels hold no link of any kind
   for (const bad of ["see //evil.example", "[Open](x)", "<b>x</b>", "www.x.example"]) assert.ok(packNumber({ key: "to_ship", label: bad, better: "down" }).problems.length, `refused: ${bad}`);
-  assert.match(SCORE_NOTE, /never changes what an agent may do/);
   const p = packNumber({ key: "open_rate_pct", label: "Open rate (%)", unit: "rate", better: "up", target: 30 });
   assert.deepEqual(readScore(p.score), p.score);
   assert.deepEqual(packNumber({ key: "to_ship", label: "x".repeat(41), better: "down" }).problems, ["number.label must be a name of at most 40 characters, with no links"]);

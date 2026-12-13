@@ -7,15 +7,14 @@ import { Toast } from "./client";
 
 const input = { width: "100%", minWidth: 0, background: "var(--card)", border: "1px solid var(--bd)", fontSize: 14 } as const;
 
-/** `proposalId` ties the ask to the new-tool proposal it came from (checked again on the server). */
-export function AskForm({ ask, what: startWhat, proposalId }: { ask: (name: string, what: string, proposalId: string | null) => Promise<ActionResult>; what?: string; proposalId: string | null }) {
+export function AskForm({ ask }: { ask: (name: string, what: string) => Promise<ActionResult> }) {
   const [name, setName] = useState("");
-  const [what, setWhat] = useState(startWhat ?? "");
+  const [what, setWhat] = useState("");
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [busy, start] = useTransition();
   const go = () => start(async () => {
     let r: ActionResult;
-    try { r = await ask(name, what, proposalId); } catch (e) { r = { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; }
+    try { r = await ask(name, what); } catch (e) { r = { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; }
     setToast(r);
     if (r.ok) setName("");
   });

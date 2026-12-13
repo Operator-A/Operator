@@ -4,7 +4,7 @@
 // The number an owner picks never changes what an agent may do; it is only what the page shows first.
 import { fmt, STATUS_WORDS, type GoalStatus, type Unit } from "@/core/goal-rules";
 import { METRIC_UNITS, metricWord, type MetricUnit } from "@/core/widget-rules";
-import { costColumns, decimalsOf, lineHead, lineView, type ColHead, type ColView, type LineHead, type LineView, type QuietWhy } from "@/core/chart-rules";
+import { decimalsOf, lineHead, lineView, type ColHead, type ColView, type LineHead, type LineView, type QuietWhy } from "@/core/chart-rules";
 
 /** Keys every run writes for OPERATOR's own bookkeeping (core/runner.ts): never an agent's number. */
 export const BOOKKEEPING: ReadonlySet<string> = new Set(["finished", "tool_calls", "playbook", "fell_back", "actions_staged", "actions_queued", "reports_sent", "spec_version"]);
@@ -105,7 +105,6 @@ export function dayWord(ms: number, tz: string, now: number): string {
 }
 /** The first day of this calendar month in the business's time zone, as YYYY-MM-01. */
 export const monthStart = (now: number, tz: string) => `${ymd(now, tz).slice(0, 7)}-01`;
-const inMonth = (at: string, now: number, tz: string, start = monthStart(now, tz)) => { const t = Date.parse(at); return t <= now && ymd(t, tz) >= start; };
 
 export interface RunRow { at: string; trigger: string; status: string; costUsd: number; metrics: unknown }
 /** Runs that aren't its work: chats, tries, approval runs, handbook interview messages and setup runs. */
@@ -231,76 +230,12 @@ function weekAgoOf(series: readonly { t: number; v: number }[], lastT: number, n
 export interface CostView { value: string; sub: string;
   /** One column a day for the whole month (days still to come as stubs), its daily budget and its headline (core/chart-rules.ts costColumns). */
   chart: { view: ColView; head: ColHead } | null; line: string; claude: boolean }
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const usd = (n: number) => `$${(Math.round(n * 100) / 100).toFixed(2)}`;
-const budgetWord = (b: number) => `$${b % 1 ? b.toFixed(2) : b.toFixed(0)}`;
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-/** What its runs cost this calendar month: total, per run, against its daily budget, and one bar a day. */
-export function costView(runs: readonly RunRow[], x: { budget: number; claude: boolean; tz: string; now: number; capped?: boolean }): CostView {
-  const start = monthStart(x.now, x.tz);
-  const mine = runs.filter((r) => inMonth(r.at, x.now, x.tz, start));
-  const n = mine.length;
-  const day = Number(ymd(x.now, x.tz).slice(8));
-  if (x.claude) return { value: "Claude plan", sub: `${plural(n, "run")} this month`, chart: null, line: `${plural(n, "run")} this month. Its runs bill to your Claude plan, so OPERATOR shows no cost.`, claude: true };
-  const cents = mine.reduce((s, r) => s + Math.round((Number(r.costUsd) || 0) * 100), 0);
-  const total = cents / 100;
-  const perDay = Array.from({ length: day }, () => 0);
-  for (const r of mine) { const d = Number(ymd(Date.parse(r.at), x.tz).slice(8)); if (d >= 1 && d <= day) perDay[d - 1] += Math.round((Number(r.costUsd) || 0) * 100); }
-  const top = Math.max(...perDay, 0);
-  const [y, m] = ymd(x.now, x.tz).split("-").map(Number);
-  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const per = n ? usd(total / n) : null;
-  return {
-    value: usd(total),
-    sub: [per ? `${per} a run` : "No runs yet", `budget ${budgetWord(x.budget)} a day`].join(" · "),
-    chart: costColumns(Array.from({ length: days }, (_, i) => (i < day ? perDay[i] : null)), {
-      budget: x.budget, monthWord: MONTHS[m - 1], dayWord: (d) => `${MONTHS[m - 1].slice(0, 3)} ${d}`,
-    }),
-    line: [plural(n, "run"), ...(per ? [`${per} a run`] : []), ...(top ? [`priciest day ${usd(top / 100)}`] : [])].join(" · ") + (x.capped ? ". Counted from its newest runs only: it ran more than the page reads." : ""),
-    claude: false,
-  };
-}
 
 // ---- approvals
 export interface ApprovalsView { value: string; sub: string; asIs: number; edited: number; turnedDown: number; total: number }
-/** Its drafts an approver decided in the last 30 days: as-is, edited, turned down. */
-export function approvalsView(decided: readonly { status: string; at: string }[], now: number, holdsWrites: boolean): ApprovalsView {
-  const from = now - 30 * 864e5;
-  const last = decided.filter((d) => { const t = Date.parse(d.at); return t >= from && t <= now; });
-  const asIs = last.filter((d) => d.status === "approved").length, edited = last.filter((d) => d.status === "edited").length, turnedDown = last.filter((d) => d.status === "rejected").length;
-  const total = asIs + edited + turnedDown;
-  if (!total) return { value: "No approvals yet", sub: holdsWrites ? "Nothing decided in 30 days" : "It only reads for now", asIs, edited, turnedDown, total };
-  return { value: `${asIs} of ${total}`, sub: ["went through as-is", ...(edited ? [`${edited} edited`] : []), ...(turnedDown ? [`${turnedDown} turned down`] : [])].join(" · "), asIs, edited, turnedDown, total };
-}
 
 // ---- results
 export interface ResultsView { value: string; sub: string; done: number; failed: number; rows: { label: string; value: string }[] }
-/** What it got done this month: runs finished and failed, actions applied, reports sent, and your ratings. */
-export function resultsView(x: { runs: readonly RunRow[]; applied: readonly { label: string; at: string }[]; ratings: readonly { verdict: string; at: string }[]; tz: string; now: number }): ResultsView {
-  const start = monthStart(x.now, x.tz);
-  const runs = x.runs.filter((r) => inMonth(r.at, x.now, x.tz, start) && !NOT_WORK.has(r.trigger));
-  const done = runs.filter((r) => r.status === "ok").length, failed = runs.filter((r) => r.status === "failed").length;
-  const reports = runs.reduce((n, r) => n + (val(r.metrics, "reports_sent") ?? 0), 0);
-  const byLabel = new Map<string, number>();
-  for (const a of x.applied) if (inMonth(a.at, x.now, x.tz, start)) byLabel.set(a.label, (byLabel.get(a.label) ?? 0) + 1);
-  const acted = [...byLabel.entries()].sort((a, b) => b[1] - a[1]);
-  const actions = acted.reduce((n, [, c]) => n + c, 0);
-  const rated = x.ratings.filter((r) => inMonth(r.at, x.now, x.tz, start));
-  const good = rated.filter((r) => r.verdict === "good").length, not = rated.length - good;
-  const lead = actions ? `${actions} done` : reports ? `${plural(reports, "report")} sent` : null;
-  return {
-    value: plural(done, "run"),
-    sub: [...(lead ? [lead] : []), `${failed} failed`].join(" · "),
-    done, failed,
-    rows: [
-      { label: "Runs done", value: String(done) },
-      { label: "Failed", value: String(failed) },
-      ...acted.slice(0, 4).map(([label, c]) => ({ label, value: String(c) })),
-      ...(reports ? [{ label: "Reports sent", value: String(reports) }] : []),
-      { label: "Your ratings", value: rated.length ? `${good} useful · ${not} not this` : "None yet" },
-    ],
-  };
-}
 
 /**
  * A retire hint (hire, train and retire slice 3): its number was red at every reading of the last 30 days, with a reading
@@ -351,69 +286,4 @@ export interface ScoreRow {
   hint: string | null;
 }
 
-export interface BoardInput {
-  id: string; name: string; role: string; hue: string; dept: string | null; onDuty: boolean; claude: boolean; budget: number; holdsWrites: boolean;
-  picked: Score | null; runs: readonly RunRow[]; capped?: boolean;
-  /** Its number is a goal and the goals couldn't be read this time (never shown as a closed goal). */
-  goalUnread?: boolean;
-  /** The goal its number names, if it names one (null when that goal is gone). */
-  goal: { title: string; target: number | null; unit: Unit; paused: boolean } | null;
-  readings: readonly { day: string; value: number; status: string }[];
-  decided: readonly { status: string; at: string }[];
-  applied: readonly { label: string; at: string }[];
-  ratings: readonly { verdict: string; at: string }[];
-  tz: string; now: number;
-  /** Hire, train and retire slice 3, worked out in core/scoreboard.ts with core/lifecycle-rules.ts. */
-  life?: { chip: ScoreRow["chip"]; ask: ScoreRow["ask"]; ready: boolean; hint: string | null };
-}
-
-/** "Orders waiting to ship" after a value reads "orders waiting to ship"; "SEO pages" keeps its capitals. */
-export const lowerFirst = (s: string) => (s.length > 1 && s[1] === s[1].toLowerCase() ? s[0].toLowerCase() + s.slice(1) : s);
-
 /** A Scoreboard row from rows already read, with the same views (and words) as the agent page's tiles. */
-/** One agent's scoreboard line as OPERATOR's MCP returns it (list_agents, get_agent; slice 3): the row's own words, read only. */
-export interface ScoreLine { number: string; light: "on track" | "close" | "behind" | null; how: string; counted_from: string; cost_this_month: string; approvals: string; results: string }
-const LIGHT_MCP = { green: "on track", amber: "close", red: "behind" } as const;
-export function scoreLine(r: ScoreRow): ScoreLine {
-  return {
-    number: r.value != null ? `${r.value} ${r.what}` : r.what,
-    light: r.light ? LIGHT_MCP[r.light] : null,
-    how: r.sub,
-    // an agent that runs in Claude: its numbers are what its session reported with finish_run, not counted by OPERATOR
-    counted_from: r.claude ? "what its Claude session reported" : "its runs' tool results, counted in code",
-    cost_this_month: `${r.cost} (${r.costSub})`,
-    approvals: `${r.appr} (${r.apprSub})`,
-    results: `${r.res} (${r.resSub})`,
-  };
-}
-/** What list_agents and get_agent say beside the line: only a person picks the number, in OPERATOR. */
-export const SCORE_NOTE = "The scoreboard is worked out in code from saved runs (counted_from says where an agent's number came from). Only a person picks or changes an agent's number, on its page in OPERATOR; no tool can, and the number never changes what an agent may do.";
-
-export function boardRow(x: BoardInput): ScoreRow {
-  const base = {
-    id: x.id, name: x.name, initial: (x.name.trim()[0] ?? "?").toUpperCase(), hue: x.hue, onDuty: x.onDuty, claude: x.claude,
-    job: [x.role, x.claude ? "runs in Claude" : x.dept].filter(Boolean).join(" · "),
-  };
-  let n: NumberView | null = null;
-  if (x.picked?.source === "run") n = runNumberView(x.picked, x.runs, x.tz, x.now);
-  else if (x.picked?.source === "goal" && x.goalUnread) n = { label: x.picked.label, value: null, light: null, word: "Its goal can’t be read right now", about: "Goal", change: null, head: NO_HEAD, chart: null, source: "" };
-  else if (x.picked?.source === "goal") n = goalNumberView(x.picked, x.goal, x.readings, x.tz, x.now);
-  const cost = costView(x.runs, { budget: x.budget, claude: x.claude, tz: x.tz, now: x.now, capped: x.capped });
-  const ap = approvalsView(x.decided, x.now, x.holdsWrites);
-  const res = resultsView({ runs: x.runs, applied: x.applied, ratings: x.ratings, tz: x.tz, now: x.now });
-  return {
-    ...base,
-    light: n?.light ?? null,
-    value: n?.value ?? null,
-    what: n ? lowerFirst(n.label) : "No number yet",
-    sub: n ? n.word : "Not picked yet",
-    cost: cost.value,
-    // "$0.08 a run" or "No runs yet" (the tile's budget part stays on the agent page); "12 runs this month" in Claude
-    // past the read cap it says the cost is counted from its newest runs only
-    costSub: (cost.claude ? cost.sub : cost.sub.split(" · ")[0]) + (x.capped && !cost.claude ? " · newest runs only" : ""),
-    appr: ap.total ? `${ap.asIs} of ${ap.total} as-is` : "No approvals",
-    apprSub: ap.total ? ([ap.edited ? `${ap.edited} edited` : "", ap.turnedDown ? `${ap.turnedDown} turned down` : ""].filter(Boolean).join(", ") || "None edited") : x.holdsWrites ? "Nothing decided in 30 days" : "Reads only",
-    res: res.value, resSub: res.sub,
-    chip: x.life?.chip ?? null, ask: x.life?.ask ?? null, ready: x.life?.ready ?? false, hint: x.life?.hint ?? null,
-  };
-}

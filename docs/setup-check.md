@@ -1,5 +1,7 @@
 # Setup check
 
+> **Proposals removed (jobs slice 2, part 3f, decided 2026-12-13).** Proposals went with the agents and departments they changed: no hire, tool, retire, goal, move or new-department proposal, no `/proposals` pages, no proposal cards in the Inbox, no agents' or Claude's `propose`, and a skipped setup check finding no longer comes back as one. See `docs/job-maps.md`. What follows about proposals is history.
+
 Card 281 (epic 280), decided 2026-11-22. Right after a business connects a tool, a setup agent reads how
 that tool is set up and lists what is missing for this business, each with click-by-click steps from the
 tool's own help site. It changes nothing in the tool. Slice 1 checks Google Analytics.

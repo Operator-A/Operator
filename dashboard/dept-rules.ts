@@ -19,11 +19,6 @@ export const askHref = (deptId: string, t: DeptTab = "overview", say?: string | 
   const q = [t === "overview" ? null : `from=${t}`, say ? `say=${encodeURIComponent(say)}` : null].filter(Boolean);
   return `/dept/${encodeURIComponent(deptId)}/ask${q.length ? `?${q.join("&")}` : ""}`;
 };
-/**
- * The goal form (goals from connector numbers slice 2), in place of asking in the chat: a new goal for the department, or
- * an edit of one. `from` is a head's goal proposal the form opens filled in.
- */
-export const newGoalHref = (deptId: string, from?: string | null) => `/dept/${encodeURIComponent(deptId)}/goals/new${from ? `?from=${encodeURIComponent(from)}` : ""}`;
 export const editGoalHref = (goalId: string, from?: string | null) => `/goals/${encodeURIComponent(goalId)}/edit${from ? `?from=${encodeURIComponent(from)}` : ""}`;
 /** A goal's own page. */
 export const goalPageHref = (goalId: string) => `/goals/${encodeURIComponent(goalId)}`;

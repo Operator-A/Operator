@@ -8,7 +8,7 @@ import {
   CHECKS, CHECK_TILES, HELP_USES, MAX_FINDINGS, MAX_STEPS, RUNNING_STALE_MS, SALES_GAP_KEYS, SETUP_CHECK_LIMITS, SETUP_CHECK_MODEL, STEP_MAX, TITLE_MAX,
   FIXES, FIX_LIMITS, MAX_FIX_CARDS, QBO_SETUP_KEYS, SHOPIFY_SETUP_KEYS, THIN_DESCRIPTION, CHECK_OF_MCP, fixAgents, fixDirective, readFixRun, shopifySetupNumbers,
   MAX_HOWTOS, readHowTo, snapshotGaps,
-  KLAVIYO_SETUP_KEYS, MAX_RETURNS_A_ROUND, RECHECK_DAYS, checkHref, dueReturns, klaviyoSetupNumbers, recheckFrom,
+  KLAVIYO_SETUP_KEYS, klaviyoSetupNumbers,
   checkDirective, checkHelpUrl, countLine, hasCheck, helpDomains, isStale, keepFindings, readFinding, readFindings, salesGap, wasFetched, type Finding,
 } from "../core/setup-check-rules";
 import { GA4_SETUP_KEYS } from "../core/ga4-rules";
@@ -16,8 +16,6 @@ import { TOOLS } from "../core/tools/catalog";
 import { TOOLS as GATEWAY } from "../core/gateway/policy";
 import { MCP_SERVERS, flowRows } from "../core/mcp-rules";
 import * as Mc from "../core/mailchimp-rules";
-import { PROPOSAL_KINDS, proposalTitle } from "../core/proposal-rules";
-import type { Org } from "../core/org-rules";
 import * as Me from "../core/meta-rules";
 import { TENANT_TABLES } from "../core/tenancy";
 import { modelDef } from "../integrations/models";
@@ -281,37 +279,10 @@ assert.deepEqual(mcs.totals, { audiences: 2, members: 150, audiences_double_opti
 assert.deepEqual(mcs.unread, ["stores"], "a part Mailchimp refused is unread, not zero");
 assert.deepEqual(Mc.readMcSetup(null, null, { stores: [{ is_syncing: false, automations: { abandoned_cart: { status: "sending" }, abandoned_browse: { status: "paused" } } }] }).totals, { stores: 1, stores_syncing: 0, store_abandoned_cart_on: 1, store_abandoned_browse_on: 0 });
 for (const key of Object.keys(mcs.totals)) assert.ok((Mc.MAILCHIMP_SETUP_KEYS as readonly string[]).includes(key), `${key} is an evidence key`);
-// skipped findings come back once, from the head who owns the tool, filed by code
-const day = 86_400_000, at = Date.parse("2026-12-30T12:00:00Z");
-const sk = (title: string, skipped_at: string | null, extra: Partial<Finding> = {}): Finding => ({ ...f("worth_fixing", "https://help.klaviyo.com/a"), title, state: "skipped", skipped_at, ...extra });
-const rows = [{ tile: "klaviyo" as const, status: "done", updatedAt: "2026-12-25T00:00:00Z", findings: [
-  sk("old enough", new Date(at - RECHECK_DAYS * day).toISOString()), sk("too new", new Date(at - 3 * day).toISOString()), sk("back already", "2026-11-01T00:00:00Z", { returned_at: "2026-12-01T00:00:00Z" }),
-  sk("before skipped_at existed", null), { ...sk("open", "2026-11-01T00:00:00Z"), state: "open" as const }, { ...sk("good", "2026-11-01T00:00:00Z"), severity: "good" as const },
-] }];
-assert.deepEqual(dueReturns(rows, at).map((d) => d.finding.title), ["old enough"], "once, 3 weeks after the skip; the row's last change stands in for an old skip");
-assert.deepEqual(dueReturns([{ ...rows[0], updatedAt: "2026-11-01T00:00:00Z" }], at).map((d) => d.index), [0, 3]);
-assert.equal(dueReturns([{ ...rows[0], findings: Array.from({ length: 6 }, (_, i) => sk(`x${i}`, "2026-11-01T00:00:00Z")) }], at).length, MAX_RETURNS_A_ROUND);
-assert.deepEqual(readFindings([{ ...sk("t", "2026-12-01T00:00:00Z"), returned_at: "nope" }])[0].returned_at, null);
-const org: Org = { departments: [], seats: [
-  { id: "co", departmentId: null, parentId: null, title: "Chief of staff", sub: "", holder: "agent", agentId: "avery", sort: 0 },
-  { id: "mh", departmentId: "mkt", parentId: null, title: "Head of marketing", sub: "", holder: "agent", agentId: "sloane", sort: 1 },
-  { id: "m1", departmentId: "mkt", parentId: "mh", title: "Email", sub: "", holder: "agent", agentId: "cam", sort: 2 },
-] };
-const needsOf = (t: string) => TOOLS[t]?.needs;
-assert.deepEqual(recheckFrom("klaviyo", { cam: ["klaviyo_lists"], quinn: ["shopify_orders"] }, needsOf, org), { agentId: "sloane", deptId: "mkt" }, "the head of the agent who reads Klaviyo");
-assert.deepEqual(recheckFrom("klaviyo", {}, needsOf, org), { agentId: "avery", deptId: null }, "no one reads it: the company seat");
-assert.equal(recheckFrom("klaviyo", {}, needsOf, { departments: [], seats: [] }), null, "no one to file it: it waits on the Desk");
-assert.equal(checkHref("mailchimp"), "/connections?c=mailchimp");
-// the proposal: its own kind, filed only by code, a yes only opens the finding again
-assert.ok(!(PROPOSAL_KINDS as readonly string[]).includes("setup_finding"), "a head's propose tool can't file it");
-assert.equal(proposalTitle({ kind: "setup_finding", tile: "klaviyo", index: 0, title: "No welcome flow" }), "Finish setup: No welcome flow");
-const props = read("core/proposals.ts");
-assert.match(props.slice(props.indexOf('p.kind === "setup_finding") {'), props.indexOf('p.kind === "new_tool") {')), /setFindingState\(now\.tile, p\.index, "open"\)/);
-const sc = read("core/setup-check.ts");
-const ret = sc.slice(sc.indexOf("export async function returnSkipped"), sc.indexOf("\n}\n", sc.indexOf("export async function returnSkipped")));
-assert.doesNotMatch(ret, /runExplore|withRun|callWriteTool/, "no model runs and nothing in the tool changes");
-assert.ok(ret.indexOf("returned_at:") < ret.indexOf("fileSetupFinding("), "marked returned before the proposal is filed: never twice");
-assert.match(read("app/api/dispatch/route.ts"), /on \? await returnSkipped\(now\)/, "only while the org is on");
+// skipped findings stay skipped on the tool's card: nothing comes back as a proposal (jobs slice 2 part 3f)
+assert.deepEqual(readFindings([{ ...f("worth_fixing", "https://help.klaviyo.com/a"), title: "t", state: "skipped", skipped_at: "2026-12-01T00:00:00Z", returned_at: "nope" }])[0].returned_at, null);
+assert.doesNotMatch(read("core/setup-check.ts"), /returnSkipped|fileSetupFinding/);
+assert.doesNotMatch(read("app/api/dispatch/route.ts"), /returnSkipped/);
 const sql4 = read("supabase/migrations/20270101090000_setup_checks_email.sql");
 assert.ok(sql4.includes("check (tool in ('analytics', 'shopify', 'quickbooks', 'meta', 'klaviyo', 'mailchimp'))") && sql4.includes("'goal', 'setup_finding'))"));
 

@@ -1,5 +1,5 @@
 // Find a tool and connector requests (docs/custom-servers.md, slice 3). Pure: no database, no
-// network, so `npm run check:proposals` can test it.
+// network, so `npm run check:find-tool` can test it.
 //
 // When an agent needs something no connection has, the owner can use one that's connected, add a
 // server by its address, or ask for a built-in connector. Asks are counted per service, one Build
@@ -61,7 +61,7 @@ export function knownByAddress(url: string): KnownServer | null {
 }
 export const knownServer = (key: string | null | undefined): KnownServer | null => (key ? KNOWN_SERVERS.find((k) => k.key === serviceKey(key)) ?? null : null);
 
-/** One ask, kept on the request: who, what for, when, and the proposal it came from. */
+/** One ask, kept on the request: who, what for and when (older asks may also name the proposal they came from). */
 export interface Ask { by: string; what: string; at: string; proposal?: string | null }
 export const MAX_ASKS_KEPT = 20;
 /** The newest asks first, at most MAX_ASKS_KEPT. */

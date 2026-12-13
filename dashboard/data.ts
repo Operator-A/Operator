@@ -131,11 +131,8 @@ export interface Counts {
   photosWaiting: number | null;
   /** Approvals waiting on the owner; null when the approvals table isn't there yet. */
   approvalsPending: number | null;
-  /** Proposals from heads waiting on the owner (company mode slice 3); null when the proposals table isn't there yet. */
-  proposalsPending: number | null;
-  /** Card 158: the gateway tool of each approval waiting on the owner, and the kind of each pending proposal (the Inbox, docs/inbox.md). */
+  /** Card 158: the gateway tool of each approval waiting on the owner (the Inbox, docs/inbox.md). */
   approvalTools: string[];
-  proposalKinds: string[];
   /** Who made each approval waiting on the owner and its department (null: not in one), for the red counts on each department and agent (docs/department-pages.md). */
   approvalOwners: { agent: string; dept: string | null }[];
   /** Questions agents asked that wait for an answer (inbox slice 2); 0 before that migration. */
@@ -323,22 +320,21 @@ export const getRoster = cache(async (): Promise<Roster> => {
 /** What waits on the owner (card 304): the counts behind the Company page's list and the Approvals badge. One round. */
 export const getCounts = cache(async (): Promise<Counts> => {
   await cookies();
-  const none: Counts = { photosWaiting: null, approvalsPending: null, proposalsPending: null, approvalTools: [], proposalKinds: [], approvalOwners: [], questionsOpen: 0, jobsForYou: [], lessonsWaiting: [] };
+  const none: Counts = { photosWaiting: null, approvalsPending: null, approvalTools: [], approvalOwners: [], questionsOpen: 0, jobsForYou: [], lessonsWaiting: [] };
   if (!health().supabase) { await requireSession(); return none; }
-  const [, ph, ap, pp, jobsForYou, lessonsWaiting, qu] = await Promise.all([
+  const [, ph, ap, jobsForYou, lessonsWaiting, qu] = await Promise.all([
     requireSession(),
     db().from("expense_docs").select("id", { count: "exact", head: true }).eq("status", "needs_photo"),
     // drafts still with their lead (slice 4) aren't waiting on the owner yet; the older shape until that migration is applied
     db().from("approvals").select("id, agent_id, department_id, agent_actions(tool)", { count: "exact" }).eq("status", "pending").or("review_status.is.null,review_status.neq.waiting").limit(500)
       .then((x) => (x.error ? db().from("approvals").select("id, agent_id, department_id, agent_actions(tool)", { count: "exact" }).eq("status", "pending").limit(500) : x)),
-    db().from("proposals").select("kind", { count: "exact" }).eq("state", "pending").limit(500),
     openJobsThisWeek().catch(() => []),
     proposedLessons(),
     // questions agents asked (inbox slice 2); none until that migration is applied
     db().from("questions").select("id", { count: "exact", head: true }).eq("state", "open"),
   ]);
-  return { photosWaiting: ph.error ? null : ph.count ?? 0, approvalsPending: ap.error ? null : ap.count ?? 0, questionsOpen: qu.error ? 0 : qu.count ?? 0, proposalsPending: pp.error ? null : pp.count ?? 0,
-    approvalTools: ap.error ? [] : (ap.data ?? []).map((x) => toolOfCard(x.agent_actions)), proposalKinds: pp.error ? [] : (pp.data ?? []).map((x) => String(x.kind)),
+  return { photosWaiting: ph.error ? null : ph.count ?? 0, approvalsPending: ap.error ? null : ap.count ?? 0, questionsOpen: qu.error ? 0 : qu.count ?? 0,
+    approvalTools: ap.error ? [] : (ap.data ?? []).map((x) => toolOfCard(x.agent_actions)),
     approvalOwners: [...(ap.error ? [] : (ap.data ?? []).map((x) => { const o = x as { agent_id?: string; department_id?: string | null }; return { agent: o.agent_id ?? "", dept: o.department_id ?? null }; }))],
     jobsForYou, lessonsWaiting };
 });

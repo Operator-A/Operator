@@ -1,7 +1,7 @@
 // The Inbox (docs/inbox.md, inbox slice 1), ported from the approved mockup's desktop Inbox and phone boards: a title
 // with how many wait and when the soonest goes, chips (All, Approve, Answer, FYI) and a department picker, the list on
 // the left and the open card on the right. On a phone the list and the open card are each a page. Every decision is
-// the source's own action (approve, reject, the proposal's page, Allow, Cancel), so
+// the source's own action (approve, reject, Allow, Cancel), so
 // deciding here is the same tap as anywhere else. History and levels sits folded under the list.
 import Link from "next/link";
 import type { Floor, ReactRules } from "@/dashboard/data";
@@ -21,7 +21,6 @@ import { markDone, undoDone } from "@/dashboard/inboxActions";
 import { planJobDone } from "@/dashboard/goalActions";
 import { usd } from "@/core/cost-rules";
 import { AnswerCard } from "@/dashboard/components/answerCard";
-import { KIND_WORDS } from "@/core/proposal-rules";
 import { when } from "@/dashboard/format";
 import { Learned } from "@/dashboard/components/learned";
 import type { LearnedData } from "@/dashboard/learned";
@@ -144,12 +143,6 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
       <ActionButton className="ibx-btn dark" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>{i.tool === BROWSER_SUBMIT ? "Approve and send" : "Approve"}</ActionButton>
     </>;
     }
-  } else if (c.source === "proposal") {
-    const p = d.proposals[c.ref];
-    if (!p) return <div className="ibx-clear">This proposal was decided.</div>;
-    body = <><Rows rows={[["Kind", KIND_WORDS[p.kind] ?? p.kind], ["From", c.who], ["Department", c.dept], ...(d.propCost[p.id] ? [["Costs", d.propCost[p.id]] as [string, string]] : []), ["Filed", when(p.created_at, f.tz)]]} />{p.why && <p className="ibx-body">{p.why}</p>}</>;
-    note = "Nothing happens until you say yes on its page, where you see exactly what it changes.";
-    buttons = <Link href={`/proposals/${p.id}`} className="ibx-btn dark">Open the proposal</Link>;
   } else if (c.source === "offer") {
     const o = d.trust.offers.find((x) => `${x.agentId}~${x.tool}` === c.ref);
     if (!o) return <div className="ibx-clear">This suggestion was answered.</div>;
@@ -257,12 +250,9 @@ function History({ f, d, approver }: { f: Floor; d: InboxData; approver: boolean
       </div>
       <h5>Decided</h5>
       <div className="co-rows">
-        {!view?.decided.length && !d.decidedProps.length && <span className="dp-note">Nothing decided yet.</span>}
+        {!view?.decided.length && <span className="dp-note">Nothing decided yet.</span>}
         {view?.decided.map((i) => (
           <div key={i.id} className="co-row"><span>{i.title}{i.action_reason && <small> · {i.action_reason}</small>}</span><small>{i.decided_at ? when(i.decided_at, f.tz) : ""}</small><Tag s={i.status === "expired" ? "expired" : i.action_status} /></div>
-        ))}
-        {d.decidedProps.map((p) => (
-          <Link key={p.id} href={`/proposals/${p.id}`} className="co-row"><span>{p.title}<small> · {KIND_WORDS[p.kind]}</small></span><small>{when(p.created_at, f.tz)}</small><Tag s={p.state} /></Link>
         ))}
       </div>
       <h5>Gateway log</h5>
@@ -275,7 +265,7 @@ function History({ f, d, approver }: { f: Floor; d: InboxData; approver: boolean
           </div>
         ))}
       </div>
-      <Link href="/connections/find#requests" className="dp-note co-link">Tools your heads asked for, and how many times, are on Find a tool ›</Link>
+      <Link href="/connections/find#requests" className="dp-note co-link">Tools you asked for, and how many times, are on Find a tool ›</Link>
     </details>
   );
 }

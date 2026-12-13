@@ -12,14 +12,14 @@ export type InboxShow = "all" | InboxKind | "learned";
 export const INBOX_HREF = "/inbox";
 
 /** Where a card comes from. Each opens its own detail; every decision goes through that source's own action. */
-export type InboxSource = "approval" | "proposal" | "offer" | "scheduled" | "waiting" | "question" | "learned" | "fyi";
+export type InboxSource = "approval" | "offer" | "scheduled" | "waiting" | "question" | "learned" | "fyi";
 
 export interface InboxCard {
   /** Prefixed with its source (ap_, pr_, of_, sc_, wt_, qu_, ln_ for the Monday lessons card, fy_), so ids of different tables never meet. */
   id: string;
   kind: InboxKind;
   source: InboxSource;
-  /** The row behind it: an approval, ask, chain OK, proposal, action, project check-in or project task id. */
+  /** The row behind it: an approval, question, action or offer. */
   ref: string;
   agentId: string | null;
   who: string;
@@ -29,7 +29,7 @@ export interface InboxCard {
   createdAt: string;
   /** When it stops by itself (ms), or null when it waits. */
   expiresAt: number | null;
-  /** The gateway tool of an approval (what folds), or the kind of a proposal. */
+  /** The gateway tool of an approval (what folds). */
   tool?: string;
   /** Where an FYI opens. */
   href?: string;
@@ -137,12 +137,12 @@ export function counts(rows: readonly InboxRow[]): Record<InboxKind, number> & {
 }
 
 /** The red count from card counts alone, for the menu and the bell (no grouping needed). */
-export const redOf = (c: { approvals: number; proposals: number; questions?: number }) =>
-  c.approvals + c.proposals + (c.questions ?? 0);
+export const redOf = (c: { approvals: number; questions?: number }) =>
+  c.approvals + (c.questions ?? 0);
 
 /** The red count from the floor's counts (the menu's Inbox, the bell, Today's pill), read with the floor in one round. */
-export const redOfFloor = (f: { approvalTools: readonly string[]; proposalKinds: readonly string[]; questionsOpen?: number }) =>
-  redOf({ approvals: f.approvalTools.length, proposals: f.proposalKinds.length, questions: f.questionsOpen ?? 0 });
+export const redOfFloor = (f: { approvalTools: readonly string[]; questionsOpen?: number }) =>
+  redOf({ approvals: f.approvalTools.length, questions: f.questionsOpen ?? 0 });
 
 /** The rows a chip and the department picker leave. */
 export function filterRows(rows: readonly InboxRow[], show: InboxShow, dept: string | null): InboxRow[] {

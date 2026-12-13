@@ -22,12 +22,11 @@ import { listDeskFiles, readDeskFile, saveDeskFile } from "@/core/desk";
 import { cleanFileName, sizeWords, DESK_CAPS } from "@/core/desk-rules";
 
 import {
-  agentNames, agentsIn, companyBlock, deptSpent, headBlock, draftCode, headOf, latestOutputs, leadCheck, liveAgentIds, loadOrg, monthSpendByAgent, runStats, seatOf, seatPath, teamBlock, teamOf,
+  agentNames, agentsIn, companyBlock, deptSpent, draftCode, headOf, latestOutputs, leadCheck, liveAgentIds, loadOrg, monthSpendByAgent, runStats, seatOf, seatPath, teamBlock, teamOf,
   type RunStats,
 } from "@/core/org";
 import { burnRate } from "@/core/money";
 import { goalProgress } from "@/core/goals";
-import { planProposal, proposalTitle, toolInfoOf } from "@/core/proposal-rules";
 import { MAX_PLAN_LINES, checkLine } from "@/core/plan-rules";
 import { saveReview, savePlan, weekView } from "@/core/plans";
 import { syncBooks } from "@/core/books/sync";
@@ -962,61 +961,6 @@ const TOOLS_LIST: ToolDef[] = [
     deliver: async (o, ctx) => o.rows.length
       ? savePlan(ctx.agentId, ctx.runId ?? null, o.summary, o.rows.map((r) => ({ title: String(r.title), who: String(r.who), words: String(r.words) })))
       : saveReview(ctx.agentId, ctx.runId ?? null, o.summary),
-  },
-  // Company mode slice 3 (docs/company-mode.md): a head hands the owner proposals at the end of a run.
-  // Checked here like any report row, saved only after a run that finishes, checked again against
-  // the chart when saved and again at the owner's tap. A proposal does nothing until they say yes, and can
-  // never hand out an action.
-  {
-    id: "propose", label: "Propose to the owner", detail: "Hands the owner a proposal to decide: hire an agent for a seat in its department, give a teammate a read tool, build a new tool, retire an agent or close a seat, change a teammate (when it runs, budget, job, good result, reads, cost cap), or set, change, pause, finish or drop one of its department's goals. Saved after a run that finishes; nothing happens until the owner says yes, and it can't hand out actions",
-    kind: "report", group: "agents", trusted: false, needs: SUPABASE, costUsd: 0, seat: "head",
-    params: [
-      { name: "kind", type: "enum", options: ["hire", "grant_tool", "new_tool", "retire", "goal", "change_agent"], description: "hire: a new agent for a seat. grant_tool: one read tool for a teammate. new_tool: something no tool reads yet. retire: take a teammate off duty, or close an empty seat. goal: a new department goal, or a change to one (your own working targets aren't goals; put them in your summary). change_agent: change a teammate in your department; give only what changes." },
-      { name: "why", type: "text", maxLength: 600, description: "Why, in a sentence or two, with the numbers your tools gave you." },
-      { name: "name", type: "text", maxLength: 30, optional: true, description: "hire: a short first name for the new agent, starting with a capital." },
-      { name: "seat", type: "text", maxLength: 60, optional: true, description: "hire: the open seat it fills, or a new seat's name (it goes under you). retire: the empty seat to close." },
-      { name: "agent", type: "text", maxLength: 40, optional: true, description: "grant_tool, retire or change_agent: the teammate's name." },
-      { name: "job", type: "text", maxLength: 200, optional: true, description: "hire: what it does, in one sentence." },
-      { name: "each_run", type: "text", maxLength: 1500, optional: true, multiline: true, description: "hire: what it does on each run, step by step. change_agent: its whole new job, in the owner's words." },
-      { name: "good_result", type: "text", maxLength: 400, optional: true, description: "hire or change_agent: what a good result looks like." },
-      { name: "tools", type: "text", maxLength: 300, optional: true, description: "hire: the read tool ids it needs, comma separated (at most 8). grant_tool: the one tool id. change_agent: read tool ids to add." },
-      { name: "drop", type: "text", maxLength: 300, optional: true, description: "change_agent: read tool ids to take away, comma separated." },
-      { name: "budget", type: "text", maxLength: 8, optional: true, description: "change_agent: a new daily AI budget in dollars, like 0.50." },
-      { name: "cost_cap", type: "text", maxLength: 8, optional: true, description: "change_agent: a new cost cap a run in dollars, like 0.25 (at most 2)." },
-      { name: "brain", type: "enum", options: ["quick", "thinking"], default: "quick", description: "hire: quick (Haiku) for most jobs; thinking (Sonnet) only when the job needs judgment." },
-      { name: "days", type: "text", maxLength: 40, optional: true, description: "hire or change_agent: when it runs: daily, weekdays, day names like mon, wed, fri, or only when asked (a hire's default; leave it out of a change that keeps the schedule)." },
-      { name: "time", type: "text", maxLength: 5, optional: true, description: "hire or change_agent, with days: the time it runs, 24-hour, like 08:00, in the business's time zone." },
-      { name: "can", type: "text", maxLength: 200, optional: true, description: "hire: action tool ids it would need to do the job, comma separated (at most 4), as suggestions. They start off on the hire card; only a person turns one on." },
-      { name: "what", type: "text", maxLength: 300, optional: true, description: "new_tool: what it needs to read, and from where." },
-      { name: "change", type: "enum", options: ["new", "change", "drop", "pause", "resume", "done"], default: "new", description: "goal: new, change, drop, pause, resume (turn a paused goal back on) or done." },
-      { name: "goal", type: "text", maxLength: 120, optional: true, description: "goal (anything but new): the goal's title as goal_progress gives it." },
-      { name: "title", type: "text", maxLength: 120, optional: true, description: "goal (new, or a new wording): what the goal is, in a few words." },
-      { name: "measure", type: "text", maxLength: 60, optional: true, description: "goal: a measure key from goal_progress's list, or none for a goal in words only. Code counts it." },
-      { name: "target", type: "text", maxLength: 30, optional: true, description: "goal: the number to reach, with a measure." },
-      { name: "due_on", type: "text", maxLength: 10, optional: true, description: "goal: the date to reach it by, like 2027-03-31." },
-    ],
-    collect: (input, held) => {
-      if (held.length >= 3) return { problem: "at most 3 proposals in one run" };
-      const got = planProposal(input, toolInfoOf(TOOLS));
-      if ("problem" in got) return got;
-      const title = proposalTitle(got.plan);
-      if (held.some((r) => r.title === title)) return { problem: `${title} is already proposed in this run` };
-      return { row: { ...input, title } };
-    },
-    deliver: async (o, ctx) => {
-      if (!o.rows.length) return "no proposals";
-      const org = await loadOrg();
-      const no = org ? headBlock(org, ctx.agentId) : "The org chart isn't set up.";
-      if (no) return `not filed: ${no}`;
-      // loaded here: the store reads this tool list
-      const { fileProposal } = await import("@/core/proposals");
-      const notes: string[] = [];
-      for (const r of o.rows) {
-        try { await fileProposal(r, { agentId: ctx.agentId, runId: ctx.runId ?? null, source: "agent" }); notes.push(`filed ${r.title}`); }
-        catch (e) { notes.push(`not filed ${r.title}: ${e instanceof Error ? e.message : e}`); }
-      }
-      return notes.join("; ");
-    },
   },
   // Slice 4 (docs/org-chart.md): a lead checks its team's drafts before the owner sees them, where the
   // department has "Lead checks drafts first" on. Only drafts the gateway assigned to this agent

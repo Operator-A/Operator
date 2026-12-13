@@ -119,8 +119,8 @@ only customer emails any action causes are Shopify's own shipping and refund con
   is retried, once; a refused token pauses the routine. It goes on duty only with its routine connected. OPERATOR
   asks only for the routine's trigger id and key and grants it nothing; the routine's connectors are set in Claude
   and OPERATOR doesn't list them. What the session does with them is outside
-  OPERATOR's gateway, and the agent's sheet says so; the session is asked to send anything outward through
-  `propose`. An approver may give such an agent one repo turned on for GitHub (`docs/engineering.md`): each run is
+  OPERATOR's gateway, and the agent's sheet says so; the session is asked to put anything outward in
+  `finish_run`'s next steps for the owner. An approver may give such an agent one repo turned on for GitHub (`docs/engineering.md`): each run is
   told its own branch (`operator/<agent id>/<run>`), at most one pull request and never to push to the default branch,
   merge or force push; at its open pull request limit (`max_open_prs`, start 1, at most 3) a run doesn't start.
   OPERATOR itself pushes, opens and merges nothing; branch protection in GitHub is the lock.
@@ -169,13 +169,11 @@ only customer emails any action causes are Shopify's own shipping and refund con
   not named there does nothing. A connection is one member in one business, signed in with OPERATOR's own
   OAuth (PKCE, only token hashes stored, Settings > Connected apps to disconnect); every call runs in that
   business through `withOrg` and reads the member and their role again. Tools that change anything only
-  make drafts or proposals through the builder's and proposals' own code (an agent made there starts off
-  duty with no actions), except `finish_run`, which only saves a Claude session's result onto the run of an
+  make drafts that wait for a person (no tool makes, changes, tries or reads an agent, and none files a proposal, since
+  jobs slice 2, decided 2026-12-13), except `finish_run`, which only saves a Claude session's result onto the run of an
   agent that runs in Claude that started it, once, labelled as the session's words, with the pull request it names only when
   GitHub shows it comes from that run's own branch, and the left-off note it names only onto that agent's own desk, as data, and the one lesson it names only as a lesson waiting for a person's Keep, checked against the evidence that run's note carried, and the one skill it names only as a suggestion waiting for the owner's Keep. `draft_skill` only saves a skill suggestion, which changes nothing until the owner keeps it in OPERATOR. `draft_brand` only saves a brand book section as a draft,
-  which changes nothing until the owner keeps it in OPERATOR. `update_agent` may also put actions the gateway allows that agent
-  into a draft version (agents start only as steps of jobs or by hand; chains were removed, jobs slice 2). They change nothing
-  until the owner's Go live, after a clean try, on a confirm that lists each one. No tool approves or rejects a card,
+  which changes nothing until the owner keeps it in OPERATOR. No tool approves or rejects a card,
   makes a draft live, puts an agent on duty, turns the org on, grants a custom tool, raises a budget or cap, or changes
   a vendor, connection or member.
   What a tool returns is scrubbed (`scrubSecrets`) and agent-written text in it is labelled as such.
