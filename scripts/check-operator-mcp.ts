@@ -2,11 +2,11 @@
 // database. Tests the tool list, the JSON-RPC answers, the sign-in rules (registration, PKCE, tokens) and
 // reads the source for the rules that keep the server to reads and to one business.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   CONSENT_NEVER, LIMITS, MCP_PATH, OP_TOOLS, PROTOCOL_VERSIONS, answerText, authServerMetadata, bearerOf, challenge, checkArgs, clientIdOf, clientOf, dispatch,
   hashSecret, hashesMatch, isResponse, newToken, readAccess, refreshProblem, signAccess, nextWindow, originOf, pickProtocol, pkceOk, readAuthorize, readRegistration, readRpc, redirectAllowed, redirectOk,
-  resourceMetadata, toolsFor, tokenParts, TOOL_BY_NAME, MAX_DRAFT_TOOLS, MAX_DRAFT_ACTIONS, MOVE_PROMPT, draftActions, CONSENT_OWNER_LINES, draftTools, staleRead, toolList, type RpcRequest,
+  resourceMetadata, toolsFor, tokenParts, TOOL_BY_NAME, CONSENT_OWNER_LINES, type RpcRequest,
 } from "../core/operator-mcp-rules";
 import { TENANT_TABLES } from "../core/tenancy";
 import { aiBrandPrompt } from "../core/brand-onboarding-rules";
@@ -18,8 +18,8 @@ const ORG = "0e1a7c4e-0002-4000-8000-000000000002", GRANT = "0e1a7c4e-00aa-4000-
 
 const run = async () => {
   // ---- the tool list: reads for every member, draft writes for owners only
-  const READS = ["get_company", "list_agents", "get_agent", "list_runs", "list_waiting", "get_ops_check", "list_tools", "list_brains", "get_run", "get_handbook", "get_brand", "list_skills", "get_skill", "get_report"], DRAFTS = ["create_agent", "update_agent", "draft_handbook", "draft_brand", "draft_skill", "propose"], FINISHES = ["finish_run"], TRIES = ["try_agent"];
-  assert.deepEqual(OP_TOOLS.map((t) => t.name), [...READS, ...DRAFTS, ...FINISHES, ...TRIES]);
+  const READS = ["get_company", "list_agents", "get_agent", "list_runs", "list_waiting", "get_ops_check", "list_tools", "list_brains", "get_run", "get_handbook", "get_brand", "list_skills", "get_skill", "get_report"], DRAFTS = ["draft_handbook", "draft_brand", "draft_skill", "propose"], FINISHES = ["finish_run"];
+  assert.deepEqual(OP_TOOLS.map((t) => t.name), [...READS, ...DRAFTS, ...FINISHES]);
   // overview slice 3: the written reports, read only, for every member
   assert.ok(TOOL_BY_NAME.get_report.kind === "read" && TOOL_BY_NAME.get_report.min === "viewer");
   assert.deepEqual(Object.keys(TOOL_BY_NAME.get_report.inputSchema.properties), ["department", "period"]);
@@ -38,10 +38,9 @@ const run = async () => {
   assert.equal(numbersProp.maxLength, 600);
   assert.match(numbersProp.description, /up to 12 numbers/);
   assert.match(mcpSrc, /finishRun\(f\.runId, f\.status, f\.result, f\.numbers, pr, f\.leftOff, f\.lesson, f\.skill, f\.brief\)/, "finish_run saves the numbers it read");
-  assert.deepEqual(TOOL_BY_NAME.create_agent.inputSchema.properties.runs_on, { type: "string", enum: ["operator", "claude"], description: (TOOL_BY_NAME.create_agent.inputSchema.properties.runs_on as { description: string }).description });
-  assert.ok(OP_TOOLS.filter((t) => TRIES.includes(t.name)).every((t) => t.kind === "try" && t.min === "owner"), "a try is for owners only");
-  assert.deepEqual(TOOL_BY_NAME.try_agent.inputSchema.required, ["agent", "based_on_version"], "a try names the version it was read at");
-  assert.match(TOOL_BY_NAME.try_agent.description, /sends nothing/);
+  // creating, changing and trying agents left with the agents (jobs slice 2 part 3e, decided 2026-12-13)
+  for (const t of ["create_agent", "update_agent", "try_agent"]) assert.ok(!(t in TOOL_BY_NAME), `${t} is gone`);
+  assert.ok(!(OP_TOOLS as readonly { kind: string }[]).some((t) => t.kind === "try"), "no tool runs an agent");
   assert.ok(OP_TOOLS.filter((t) => READS.includes(t.name)).every((t) => t.kind === "read" && t.min === "viewer"), "read tools, any member");
   assert.ok(OP_TOOLS.filter((t) => DRAFTS.includes(t.name)).every((t) => t.kind === "draft" && t.min === "owner"), "draft tools, owners only");
   assert.deepEqual(toolsFor("viewer").map((t) => t.name), READS);
@@ -61,70 +60,16 @@ const run = async () => {
   assert.match((checkArgs(runs, { limit: 50 }) as { problem: string }).problem, /from 1 to 20/);
   assert.deepEqual(checkArgs(runs, { limit: 3 }), { args: { limit: 3 } });
   assert.match((checkArgs(runs, ["x"]) as { problem: string }).problem, /must be an object/);
-  const create = TOOL_BY_NAME.create_agent, update = TOOL_BY_NAME.update_agent, prop = TOOL_BY_NAME.propose;
-  assert.match((checkArgs(create, { name: "Pat", job: "j", directive: "d", good_result: "g", tools: "x", effort: "max" }) as { problem: string }).problem, /effort must be one of low, medium, high/);
-  assert.match((checkArgs(create, { name: "Pat", job: "j", directive: "d", good_result: "g", tools: "x", enabled: true }) as { problem: string }).problem, /no argument "enabled"/, "create_agent can't put an agent on duty");
-  for (const k of ["enabled", "on_duty", "daily_budget_usd", "schedule", "limits", "maxCostUsd", "actions", "readsFrom", "reportPage"]) assert.ok(!(k in create.inputSchema.properties) && !(k in update.inputSchema.properties), `drafts never take ${k}`);
-  const dir = checkArgs(create, { name: "Pat", job: "j", directive: "1. read\n2. sum", good_result: "g", tools: "a, b" }) as { args: Record<string, string> };
-  assert.equal(dir.args.directive, "1. read\n2. sum", "a directive keeps its line breaks");
-  assert.match((checkArgs(update, { agent: "pat" }) as { problem: string }).problem, /needs based_on_version/, "a change names the version it was based on");
+  const prop = TOOL_BY_NAME.propose;
   assert.match((checkArgs(prop, { kind: "promote", why: "because it is good" }) as { problem: string }).problem, /kind must be one of/);
 
-  // ---- the move guide: every step is a tool on this server, and it stops before duty and actions
-  for (const t of ["get_company", "list_tools", "list_brains", "create_agent", "try_agent", "get_run"]) assert.ok(MOVE_PROMPT.includes(t), `the move guide uses ${t}`);
-  assert.match(MOVE_PROMPT, /wait for my OK/);
-  assert.match(MOVE_PROMPT, /Stop there\. I put it on duty, give it actions and set its schedule in OPERATOR\./);
-  assert.ok(CONSENT_OWNER_LINES.some((l) => /Try an agent once: it sends nothing/.test(l)), "the consent page says what a try is");
-
-  // ---- what a draft from Claude may put on an agent: reads and calculations; everything else carries over
-  const kinds: Record<string, string> = { r1: "read", r2: "read", c1: "calculate", rep: "report", act: "action", "srv__t": "custom" };
-  const k = (id: string) => kinds[id];
-  assert.deepEqual(toolList(" r1, r2  r1,"), ["r1", "r2"]);
-  assert.deepEqual(draftTools(["r1", "c1"], [], k), { tools: ["r1", "c1"] });
-  assert.match((draftTools(["act"], [], k) as { problem: string }).problem, /only an approver grants actions/);
-  assert.match((draftTools(["rep"], [], k) as { problem: string }).problem, /report tool/);
-  assert.match((draftTools(["srv__t"], [], k) as { problem: string }).problem, /owner added/);
-  assert.match((draftTools(["nope"], [], k) as { problem: string }).problem, /isn't on the tool list/);
-  assert.match((draftTools(Array.from({ length: MAX_DRAFT_TOOLS + 1 }, (_, i) => `r${i}`), [], k) as { problem: string }).problem, /at most 8/);
-  assert.deepEqual(draftTools(["r2"], ["r1", "act", "rep", "srv__t"], k), { tools: ["r2", "act", "rep", "srv__t"] }, "dropping a read is fine; actions, reports and added-server tools stay as they were");
-  assert.deepEqual(draftTools([], ["r1", "act"], k), { tools: ["act"] });
-  assert.deepEqual(draftTools(null, ["r1", "act"], k), { tools: ["r1", "act"] }, "no tools argument leaves them as they are");
-  // ---- actions in a draft (decided 2026-11-23): only granted, connected actions; they wait for Go live
-  const acts: Record<string, { kind: string; label: string; granted: boolean; connected: boolean }> = {
-    tag: { kind: "action", label: "Tag an order", granted: true, connected: true },
-    off: { kind: "action", label: "Hold on the calendar", granted: true, connected: false },
-    fixed: { kind: "action", label: "Pay a vendor", granted: false, connected: true },
-    r1: { kind: "read", label: "Read orders", granted: false, connected: true },
-  };
-  const ai = (id: string) => acts[id];
-  assert.deepEqual(draftActions(["r1"], ["tag"], [], ai), { tools: ["r1", "tag"], added: ["tag"], dropped: [] });
-  assert.deepEqual(draftActions(["r1", "tag"], ["tag"], [], ai), { tools: ["r1", "tag"], added: [], dropped: [] }, "an action it has already isn't added again");
-  assert.deepEqual(draftActions(["r1", "tag", "fixed"], [], ["tag"], ai), { tools: ["r1", "fixed"], added: [], dropped: ["tag"] }, "taking an action away keeps the rest");
-  assert.match((draftActions([], ["off"], [], ai) as { problem: string }).problem, /isn't connected/);
-  assert.match((draftActions([], ["fixed"], [], ai) as { problem: string }).problem, /code names the agents/);
-  assert.match((draftActions([], ["r1"], [], ai) as { problem: string }).problem, /isn't an action/);
-  assert.match((draftActions([], ["nope"], [], ai) as { problem: string }).problem, /isn't on the tool list/);
-  assert.match((draftActions(["tag"], ["tag"], ["tag"], ai) as { problem: string }).problem, /both add_actions and drop_actions/);
-  assert.match((draftActions(["r1"], [], ["r1"], ai) as { problem: string }).problem, /isn't one of its actions/);
-  const many = Object.fromEntries(Array.from({ length: MAX_DRAFT_ACTIONS + 1 }, (_, i) => [`a${i}`, { kind: "action", label: `A${i}`, granted: true, connected: true }]));
-  assert.match((draftActions(Object.keys(many).slice(0, MAX_DRAFT_ACTIONS), [`a${MAX_DRAFT_ACTIONS}`], [], (id) => many[id]) as { problem: string }).problem, /at most 8 actions/);
-  for (const k of ["add_actions", "drop_actions"]) assert.ok(k in update.inputSchema.properties && !(k in create.inputSchema.properties), `only update_agent takes ${k}; a new agent has no actions`);
-  assert.match(update.description, /Go live lists every action the draft adds/);
+  assert.ok(CONSENT_OWNER_LINES.every((l) => !/Create new agents|Try an agent/.test(l)), "the consent page no longer offers agent drafts or tries");
   assert.match(CONSENT_NEVER, /put a draft live/);
-  const upd = read("core/operator-mcp.ts");
-  assert.match(upd, /specLooser\(base\.spec, \{ \.\.\.got\.spec, tools: got\.spec\.tools\.filter\(\(x\) => !a\.added\.includes\(x\)\) \}\)/, "only the actions Claude named are let past specLooser; reports, custom tools and higher limits still refuse the draft");
-  assert.match(upd, /saveSpecVersion\(id, got\.spec,/, "an action lands in a draft version, never the live one");
-  assert.ok(!/activateSpecVersion|goLive|setAgentTime|setEnabled/.test(upd), "the server never makes a draft live, sets a schedule or puts an agent on duty");
-  assert.match(read("CLAUDE.md"), /They change nothing\n  until the owner's Go live, after a clean try, on a confirm that lists each one\./, "the hard rule says drafted actions wait for Go live");
-
-  // ---- agents no longer start on their own (chains removed, jobs slice 2): update_agent takes no start fields
-  for (const k of ["days", "time", "by_hand", "start_on_event", "min_total", "run_after", "after_result"]) assert.ok(!(k in update.inputSchema.properties), `update_agent no longer takes ${k}`);
+  // ---- agents no longer start on their own (chains removed, jobs slice 2)
   const srv = read("core/operator-mcp.ts");
   assert.ok(!/saveFlowVersion|activateFlow|manual_only|resumeChain/.test(srv), "the server never changes a schedule or by-hand");
   for (const t of ["list_chains", "get_chain_run", "draft_chain"]) assert.ok(!(t in TOOL_BY_NAME), `${t} is gone with chains`);
 
-  assert.equal(staleRead(3, 3), null);
-  assert.match(staleRead(2, 3)!, /changed since you read it \(you read v2, the newest is v3\)/);
 
   // ---- answers are scrubbed and cut
   const leaked = answerText({ note: "key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789 here" }, `${ORIGIN}/crew`);
@@ -149,7 +94,7 @@ const run = async () => {
   assert.ok((list!.result as { tools: { annotations: { readOnlyHint: boolean } }[] }).tools.every((t) => t.annotations.readOnlyHint), "a viewer is offered reads only");
   const ownerList = (await dispatch(req("tools/list"), "owner", call))!.result as { tools: { name: string; annotations: { readOnlyHint: boolean; destructiveHint: boolean } }[] };
   assert.ok(ownerList.tools.filter((t) => DRAFTS.includes(t.name)).every((t) => !t.annotations.readOnlyHint && !t.annotations.destructiveHint));
-  const refused = await dispatch(req("tools/call", { name: "create_agent", arguments: { name: "Pat", job: "j", directive: "d", good_result: "g", tools: "r1" } }), "approver", call);
+  const refused = await dispatch(req("tools/call", { name: "propose", arguments: { kind: "new_tool", why: "w", what: "x" } }), "approver", call);
   assert.match(JSON.stringify(refused), /needs the owner role/);
   assert.equal(calls.length, 0, "a draft tool never runs for a role below owner");
   const got = await dispatch(req("tools/call", { name: "get_agent", arguments: { agent: "cfo" } }), "viewer", call);
@@ -279,22 +224,10 @@ const run = async () => {
   // ---- the source: one business per call, drafts only through the builder's and proposals' code
   const store = read("core/operator-mcp.ts");
   for (const w of ["activateSpecVersion", "acceptProposal", "declineProposal", "callWriteTool", "@/core/gateway", "withRun", "setEnabled", "enabled: true", "@/dashboard/"]) assert.ok(!store.includes(w), `core/operator-mcp.ts never uses ${w}: no going live, deciding, acting, duty or budgets`);
-  assert.match(store, /await createBuiltAgent\(got\.spec, byOf\(caller\), linked \? "Created from Claude, runs in Claude" : "Created from Claude"\)/, "a new agent is made by the builder's own code (off duty)");
-  assert.match(store, /if \(toolList\(args\.tools\)\.length\) return no\("Not created: an agent that runs in Claude has no OPERATOR tools/, "an agent that runs in Claude gets no OPERATOR tools");
   assert.match(read("core/claude-agents.ts"), /\.is\("claude_session->>finished_at", null\)/, "a run takes its result once");
-  assert.match(store, /await saveSpecVersion\(id, got\.spec,/, "a change is saved as a draft version");
   assert.match(store, /fileProposal\(input, \{ agentId: null, source: "claude", deptId \}\)/, "a proposal is filed as from Claude");
-  assert.match(store, /const stale = staleRead\(Number\(args\.based_on_version\), newest\.version\);/, "a change made since the read is refused");
-  const tryFn = store.slice(store.indexOf("async function tryAgent"), store.indexOf("/** Runs a tool for a caller"));
-  assert.match(tryFn, /^async function tryAgent[\s\S]*if \(!controlsOn\(\)\) return no\(/, "a try is refused when real runs are switched off");
-  assert.match(tryFn, /const stale = staleRead\(Number\(args\.based_on_version\), newest\);/, "a try runs the version Claude read");
-  assert.match(tryFn, /await startTry\(id, target, args\.fresh === "yes"\)/, "a try is the builder's own try");
-  const tries = read("core/agent-try.ts");
-  assert.match(tries, /withRun\(agentId, "preview",/, "a try goes through withRun as a preview");
-  assert.match(tries, /trying: true/, "the runner knows it is a try: nothing is sent or queued");
-  assert.ok(!/callWriteTool|@\/core\/gateway|activateSpecVersion|enabled: true/.test(tries), "a try never acts, goes live or puts an agent on duty");
-  assert.match(read("app/api/mcp/route.ts"), /export const maxDuration = 300;/, "a try has time to finish after its answer");
-  assert.match(read("core/agent-spec.ts"), /insert\(\{ id, name: spec\.name, model: spec\.model, enabled: false,/, "createBuiltAgent makes agents off duty");
+  assert.ok(!/createBuiltAgent|saveSpecVersion|startTry|agent-try/.test(store), "the server makes, changes and tries no agent");
+  assert.ok(!existsSync("core/agent-try.ts"), "the try code is gone");
   const writes = [...store.matchAll(/from\("(\w+)"\)\.(insert|update|upsert|delete)\(/g)].map((m) => m[1]);
   assert.ok(writes.length >= 4 && writes.every((t) => t === "mcp_grants"), `the server writes only its own grants (saw ${writes.join(", ")})`);
   for (const t of OP_TOOLS) assert.match(store, new RegExp(`case "${t.name}":`), `runTool runs ${t.name}`);
@@ -365,6 +298,6 @@ const run = async () => {
     assert.doesNotMatch(ans, /sk-ant-api03-abcdefghij/, "the line goes out scrubbed like every answer");
   }
 
-  console.log(`check:operator-mcp ok (${READS.length} read tools, ${DRAFTS.length} draft tools, ${TRIES.length} try tool)`);
+  console.log(`check:operator-mcp ok (${READS.length} read tools, ${DRAFTS.length} draft tools)`);
 };
 run().catch((e) => { console.error(e); process.exit(1); });

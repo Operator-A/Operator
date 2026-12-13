@@ -148,8 +148,15 @@ uploads and the `list_packs` MCP tool. A new business starts empty with its owne
 Staff, installed off duty for the store snapshot and the brand interview (`docs/packs.md`). Community skills stay
 (`docs/skills.md`). No migration.
 
+## The agent tools gone from Claude's connection (slice 2, part 3e, decided 2026-12-13)
+
+OPERATOR's MCP server no longer makes, changes or tries agents: `create_agent`, `update_agent`, `try_agent`, the try code
+(`core/agent-try.ts`) and Settings > Connected apps' Move an agent from a Claude project guide are deleted. A member's Claude
+still reads OPERATOR, files proposals, drafts handbook sections and skills, and finishes runs of agents that run in Claude.
+No migration.
+
 ## Not yet (later slices)
 
-Your steps in the Inbox and on Telegram; the agent MCP tools (`create_agent`, `update_agent`, `try_agent`); Ask me / Allow
+Your steps in the Inbox and on Telegram; Ask me / Allow
 per step and agents born from steps (slice 3); mapping a job from a conversation and the job library with ready-made jobs
 (slice 4); files, uploads, media and compare steps (slice 5).

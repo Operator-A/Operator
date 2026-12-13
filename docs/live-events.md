@@ -66,7 +66,7 @@ owner's Claude routines and link to the Claude session. It can also be run by ha
 
 ### Making one
 
-- `create_agent` takes `runs_on: "claude"`. It gets no OPERATOR tools, and OPERATOR doesn't list the routine's
+- (History: `create_agent` was removed with the agents, 2026-12-13.) `create_agent` took `runs_on: "claude"`. It gets no OPERATOR tools, and OPERATOR doesn't list the routine's
   connectors: they are set in Claude (decided 2026-11-24; the old `claude_tools` labels are gone). It lands off duty like every agent made from Claude, and the answer
   carries the line to paste into the routine's prompt.
 - The owner makes a routine on claude.ai with the connectors its job needs and that line, adds an API trigger,

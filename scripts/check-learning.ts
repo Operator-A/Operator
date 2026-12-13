@@ -146,7 +146,7 @@ assert.match(memory, /opts\.evidence \? evidenceFor\(agentId, opts\.evidenceAt \
 assert.match(memory, /evidenceP,\n {2}\]\);/, "the evidence read runs beside the memory read, in one round");
 assert.match(memory, /\[memoryBlock\(rows, pages, shared\), told\]/, "the evidence comes after the notebook");
 assert.match(runs, /loadMemory\(agentId, Date\.now\(\), \{ evidence: isWorkTrigger\(trigger\), \.\.\./, "withRun asks for evidence on work runs only");
-for (const f of ["core/agent-try.ts", "core/avery-chat.ts"]) assert.ok(!/evidence:/.test(read(f)), `${f}: a try, chat or hand-off gets none`);
+for (const f of ["core/avery-chat.ts"]) assert.ok(!/evidence:/.test(read(f)), `${f}: a chat gets none`);
 assert.match(learning, /^import "server-only";/);
 assert.ok(!/\.(insert|update|upsert|delete)\(/.test(learning), "the evidence read only reads");
 for (const t of ["approvals", "reactions", "agent_runs", "agents"]) assert.equal((learning.match(new RegExp(`db\\(\\)\\.from\\("${t}"\\)`, "g")) ?? []).length, 1, `one query on ${t}`);
