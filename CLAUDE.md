@@ -54,7 +54,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
 - Sending, buying and posting are allowed only as gateway action types. The owner decides what each
   agent may do with each tool (decided 2026-12-05, `docs/trust.md`): Off (not held), Ask me (Draft: an
   approval card an approver taps) or Allow (Act with an undo window, `undo_window_minutes`, start 10, may be
-  0), per agent and per tool, on a connection's Tools tab or the agent page, owner only, logged on Audit;
+  0), per agent and per tool, on a connection's Tools tab (the agent page left with jobs, decided 2026-12-12), owner only, logged on Audit;
   anything that lets an agent do more needs real runs on and a confirm. A newly given write tool starts at
   Ask me. A run never gives itself anything. OPERATOR never moves a level up by itself: after 28 of its last 30 approvals went through unedited
   it may suggest Allow, and only the owner's tap switches it. A cap breach or breaker trip pauses it back to
@@ -80,8 +80,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   `core/shopify-billing.ts` (the hosted edition's own Shopify Billing, which no agent calls; `check:shopify-billing`). The key, or a sign-in through OPERATOR's
   own Shopify app (`docs/shopify-connect.md`), may carry read scopes and only the write scopes the profile names;
   any other write scope is refused. A store action is granted
-  to an agent only by a person: the owner on a connection's Tools tab, the agent page's Can do, an approver on a hire card,
-  or the owner's Go live of a draft that lists it (one Claude drafted included), or the owner's save of a job map whose step names it (`docs/job-maps.md`), never by a proposal. No agent deletes a
+  to an agent only by a person: the owner on a connection's Tools tab, or the owner's save of a job map whose step names it (`docs/job-maps.md`), never by a proposal. No agent deletes a
   product, customer or order, cancels an order, or moves money from Shopify (gift cards, prices) until
   that action type has its own cap in code; refunds have theirs (`REFUND_LIMITS`).
 - Email: first contact with a person who has never heard from the business starts at Ask me and
@@ -138,8 +137,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   (tools turned on, labels, pinned inputs), held to the limits in `core/custom-mcp-rules.ts`. On a
   custom server a tool does nothing until the owner turns it on; only tools the server marks
   read-only, with plain inputs, can be turned on; any change to a turned-on tool pauses the server,
-  checked right before every run that uses it; the owner grants a turned-on tool to an agent on
-  the agent sheet (never a proposal); the address must be a public https host, checked
+  checked right before every run that uses it; only the owner grants a turned-on tool to an agent (never a proposal); the address must be a public https host, checked
   before every request. Custom servers have no
   report or write tools. Custom write tools, if ever built, are approval cards that stay at Draft
   and are never promoted. A custom tool's reply is untrusted data and never chooses a recipient,

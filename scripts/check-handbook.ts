@@ -14,14 +14,14 @@
 // get_handbook and draft_handbook replace the brand names (old MCP names answer until 2026-12-31); /brand redirects.
 // Pure: no database, no network. Run: npm run check:handbook
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {execSync} from "node:child_process";
+import { readFileSync } from "node:fs";
+import { execSync } from "node:child_process";
 import * as H from "../core/handbook-rules";
-import {ABOUT, CARD_BUDGET, CHAPTERS, HANDBOOK_HREF, POLICY_IDS, VOICE_IDS, capsNote, chapterHref, chapterLink, chapterState, fieldRows, sectionOf, sectionsIn, waitingRows, CARD_MAX, FACTS_LINE, FIRE_LINE, SECTIONS, SECTION_IDS, handbookCard, brandCards, handbookEditHref, handbookHref, cardLinesFor, checkSection, pasteTemplate, sectionPrompt, draftsOf, keptOf, keptRowsOf, nextUp, nextVersion, opensFor, preview, sectionText, shapeFor, waitsOn, type BrandRow, type SectionId, WORDS_CUT, wordsOf,} from "../core/handbook-rules";
-import {fireNote} from "../core/routine-rules";
-import {FLOOR_OUT_PER_TOKEN, INTERVIEW_CAP_USD, INTERVIEW_FLOOR_MODEL, cleanPaste, interviewDirective, interviewEffort, interviewModel, interviewPrompt, MAX_REPLY, railOf, readDraft, readPasted, readStep, splitNotice, stepOf, storyChoices, withLine,} from "../core/brand-interview-rules";
+import { ABOUT, CARD_BUDGET, CHAPTERS, HANDBOOK_HREF, POLICY_IDS, VOICE_IDS, capsNote, chapterHref, chapterLink, chapterState, fieldRows, sectionOf, sectionsIn, waitingRows, CARD_MAX, FACTS_LINE, FIRE_LINE, SECTIONS, SECTION_IDS, handbookCard, brandCards, handbookEditHref, handbookHref, cardLinesFor, checkSection, pasteTemplate, sectionPrompt, draftsOf, keptOf, keptRowsOf, nextUp, nextVersion, opensFor, preview, sectionText, shapeFor, waitsOn, type BrandRow, type SectionId, WORDS_CUT, wordsOf, } from "../core/handbook-rules";
+import { fireNote } from "../core/routine-rules";
+import { FLOOR_OUT_PER_TOKEN, INTERVIEW_CAP_USD, INTERVIEW_FLOOR_MODEL, cleanPaste, interviewDirective, interviewEffort, interviewModel, interviewPrompt, MAX_REPLY, railOf, readDraft, readPasted, readStep, splitNotice, stepOf, storyChoices, withLine, } from "../core/brand-interview-rules";
 
-import {BRAND_WAYS, TALK_SECTIONS, WALK_IDS, bookMinutes, brandDue, brandWalkHref, dueLine, isBrandWay, minutesFor, startFor, walkNext, walkSteps} from "../core/brand-onboarding-rules";
+import { BRAND_WAYS, TALK_SECTIONS, WALK_IDS, bookMinutes, brandDue, brandWalkHref, dueLine, isBrandWay, minutesFor, startFor, walkNext, walkSteps } from "../core/brand-onboarding-rules";
 
 const ABOUT_HAS = (id: SectionId) => typeof ABOUT[id] === "string" && ABOUT[id].length > 0;
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");

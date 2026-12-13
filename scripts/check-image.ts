@@ -2,10 +2,10 @@
 // (core/image-rules.ts, flow-rules imageProblems), one picture through the image client against a stand-in provider
 // (no key, no network), and reads source for the table, the runner, the expiry and where pictures show. No database.
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {flowLooser, flowProblems, quickCap, stepName, type Chain, type Step} from "../core/flow-rules";
-import {IMAGE, IMAGE_KEEP_DAYS, IMAGE_MODELS, costOf, imageCost, imageExpires, imageKind, imageMaxUsd, imageModel, imagePath, imagePrompt, imageProblems, madeWords, takesQuality, type Img} from "../core/image-rules";
-import {imageClient} from "../integrations/llm";
+import { readFileSync } from "node:fs";
+import { flowLooser, flowProblems, quickCap, stepName, type Chain, type Step } from "../core/flow-rules";
+import { IMAGE, IMAGE_KEEP_DAYS, IMAGE_MODELS, costOf, imageCost, imageExpires, imageKind, imageMaxUsd, imageModel, imagePath, imagePrompt, imageProblems, madeWords, takesQuality, type Img } from "../core/image-rules";
+import { imageClient } from "../integrations/llm";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const crew = { ids: ["sloane", "rowan"], manualOnly: new Set<string>(), models: ["claude-haiku-5-5"] };

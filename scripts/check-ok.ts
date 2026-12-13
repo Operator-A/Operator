@@ -1,9 +1,9 @@
 // Wait for my OK, a quick chain step (chains slice 3, docs/chains.md): `npm run check:ok`. Tests the rules
 // table, the runner, the decision, the expiry and the cards. No database.
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {OK, afterStep, flowLooser, flowProblems, okProblems, readFlow, stepName, withAgentTime, type Chain, type Step} from "../core/flow-rules";
-import {keepFacts, leftWords, okCard, okChainHref, okDept, okDoneWords, okDue, okStillHolds} from "../core/chain-ok-rules";
+import { readFileSync } from "node:fs";
+import { OK, afterStep, flowLooser, flowProblems, okProblems, readFlow, stepName, withAgentTime, type Chain, type Step } from "../core/flow-rules";
+import { keepFacts, leftWords, okCard, okChainHref, okDept, okDoneWords, okDue, okStillHolds } from "../core/chain-ok-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const crew = { ids: ["sloane", "sage", "rowan"], manualOnly: new Set<string>(), models: ["claude-haiku-5-5"] };

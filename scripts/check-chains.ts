@@ -2,10 +2,10 @@
 // on each chain, up to 8 steps, "after another chain finishes") and dashboard/chain-rules.ts (which chains each place
 // lists, the lane's words, editing steps), and reads source. No database, no network.
 import assert from "node:assert/strict";
-import {existsSync, readFileSync} from "node:fs";
-import {MAX_HOPS, MAX_STEPS, chainOwner, flowProblems, followersOf, readFlow, withAgentTime, type Chain, type Flow} from "../core/flow-rules";
-import {chainHref, linkWords, placeOf, roomFor, startWords} from "../dashboard/chain-rules";
-import {chainPayload, readChainPayload} from "../core/job-rules";
+import { existsSync, readFileSync } from "node:fs";
+import { MAX_HOPS, MAX_STEPS, chainOwner, flowProblems, followersOf, readFlow, withAgentTime, type Chain, type Flow } from "../core/flow-rules";
+import { chainHref, linkWords, placeOf, roomFor, startWords } from "../dashboard/chain-rules";
+import { chainPayload, readChainPayload } from "../core/job-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const crew = { ids: ["sloane", "sage", "rowan", "morgan", "avery", "a1", "a2", "a3", "a4", "a5", "a6"], manualOnly: new Set<string>() };
@@ -96,6 +96,7 @@ assert.doesNotMatch(actions, /export async function saveCrewFlow/, "one chain at
 assert.ok(!existsSync("dashboard/components/CrewCanvas.tsx"), "the Settings canvas editor is gone");
 const schedPage = read("app/(room)/settings/schedule/page.tsx");
 assert.doesNotMatch(schedPage, /CrewCanvas/);
+assert.match(read("dashboard/dept-rules.ts"), /\["overview", "agents", "goals", "chains", "approvals"\]/);
 assert.doesNotMatch(read("package.json"), /@xyflow/, "the canvas library went with the canvas");
 
 console.log("check:chains ok");

@@ -3,15 +3,15 @@
 // measures, installs switched off on its own and with any other pick, never grants an action, names no
 // business, and the compiled pack mechanism card 134 removed stays gone.
 import assert from "node:assert/strict";
-import {readFileSync, readdirSync, statSync} from "node:fs";
-import {join} from "node:path";
-import {mergePacks, packProblems, versionAtLeast, PACK_MAX_BYTES, type AgentPack, type DepartmentPack, type Pack} from "../core/pack-rules";
-import {agentPackProblems, crewProblems, installRows} from "../core/install-rules";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { mergePacks, packProblems, versionAtLeast, PACK_MAX_BYTES, type AgentPack, type DepartmentPack, type Pack } from "../core/pack-rules";
+import { agentPackProblems, crewProblems, installRows } from "../core/install-rules";
 import { seatPlan} from "../core/pack-install-rules";
-import {BOOKKEEPING, packNumber, readScore} from "../core/scoreboard-rules";
-import {TOOLS} from "../core/tools/catalog";
-import {OPERATOR_VERSION} from "../core/version";
-import {brandWords} from "./lib/brand.mjs";
+import { BOOKKEEPING, packNumber, readScore } from "../core/scoreboard-rules";
+import { TOOLS } from "../core/tools/catalog";
+import { OPERATOR_VERSION } from "../core/version";
+import { brandWords } from "./lib/brand.mjs";
 
 const exists = (f: string) => { try { statSync(f); return true; } catch { return false; } };
 

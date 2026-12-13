@@ -3,14 +3,14 @@
 // Pure: reads source, no database, no network.
 // Run: npm run check:skills
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {SKILL_CAPS, SKILL_TOOL, agentRoom, changeNote, cleanSkill, countUses, goodShare, libraryRoom, missingUses, onForWords, readFilter, sameWords, shortId, skillListBlock, stepLines, stepSkill, tidySteps, usesWords, cleanSuggestion, suggestionRoom, suggestionGone, diffLines, changedLines, fireSkillsBlock,} from "../core/skill-rules";
-import {skillReadTool} from "../core/skill-tool";
-import {checkSkillFile, checkSkillEntry, readSkillIndex, readRef, refOf, updateFor, skillFileFor, idFromTitle, mergedLine, sha256, skillCatalogFile, type SkillFile} from "../core/skill-catalog-rules";
-import {parseSkillMd, leftWords} from "../core/skill-md-rules";
-import {packProblems, packSkillProblems, PACK_SKILLS} from "../core/pack-rules";
-import {readdirSync} from "node:fs";
-import {brandWords} from "./lib/brand.mjs";
+import { readFileSync } from "node:fs";
+import { SKILL_CAPS, SKILL_TOOL, agentRoom, changeNote, cleanSkill, countUses, goodShare, libraryRoom, missingUses, onForWords, readFilter, sameWords, shortId, skillListBlock, stepLines, stepSkill, tidySteps, usesWords, cleanSuggestion, suggestionRoom, suggestionGone, diffLines, changedLines, fireSkillsBlock, } from "../core/skill-rules";
+import { skillReadTool } from "../core/skill-tool";
+import { checkSkillFile, checkSkillEntry, readSkillIndex, readRef, refOf, updateFor, skillFileFor, idFromTitle, mergedLine, sha256, skillCatalogFile, type SkillFile } from "../core/skill-catalog-rules";
+import { parseSkillMd, leftWords } from "../core/skill-md-rules";
+import { packProblems, packSkillProblems, PACK_SKILLS } from "../core/pack-rules";
+import { readdirSync } from "node:fs";
+import { brandWords } from "./lib/brand.mjs";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const known = new Set(["shopify_products", "klaviyo_lists"]);

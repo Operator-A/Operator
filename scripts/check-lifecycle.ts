@@ -4,10 +4,10 @@
 // migration is additive and back-fills working agents as On its own. No database, no network.
 // Run: npm run check:lifecycle
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {RETIRE_WHY_MAX, TRAINING_RUNS, allowLocked, allowLockedWhy, breachStage, chainsOff, chainsUsing, finished, onDutyStage, planMove, readStage, retiredRows, retireWhy, stepLines, streak, turnedDownOf, verdictsOf, retireHint, stageChip, stageForClaude, type HintInput,} from "../core/lifecycle-rules";
-import type {Chain} from "../core/flow-rules";
-import {planUse} from "../core/tool-use-rules";
+import { readFileSync } from "node:fs";
+import { RETIRE_WHY_MAX, TRAINING_RUNS, allowLocked, allowLockedWhy, breachStage, chainsOff, chainsUsing, finished, onDutyStage, planMove, readStage, retiredRows, retireWhy, stepLines, streak, turnedDownOf, verdictsOf, retireHint, stageChip, stageForClaude, type HintInput, } from "../core/lifecycle-rules";
+import type { Chain } from "../core/flow-rules";
+import { planUse } from "../core/tool-use-rules";
 
 const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const since = "2026-12-01T00:00:00Z";
@@ -225,7 +225,5 @@ assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
 }
 
 // the learning loop (docs/learning.md, slice 1): training is rated with the shared Rate row, Good / Not this, on every run
-{
-}
 
 console.log("check:lifecycle ok");

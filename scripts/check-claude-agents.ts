@@ -1,11 +1,11 @@
 // Agents that run in Claude (docs/live-events.md, slice 2): `npm run check:claude-agents`. Pure: tests the
 // rules in core/routine-rules.ts and reads source, no database, no network.
 import assert from "node:assert/strict";
-import {readFileSync, readdirSync, statSync} from "node:fs";
-import {join} from "node:path";
-import {FINISH, NO_RESULT, ROUTINE_API, ROUTINE_CAPS, afterFire, finishable, fireFits, fireNote, fireStart, promptLine, readFinish, readNumbers, readSession, routineVaultId, claudeRunning, elapsedWords, pollMs,} from "../core/routine-rules";
-import {CLAUDE_WAITING} from "../dashboard/dept-feed";
-import {DEFAULT_OPEN_PRS, MAX_OPEN_PRS, UNREAD, atLimit, prProblem, prUrl, readPrArg, readRunPr, branchFor, branchPrefix, isAgentBranch, minePrs, readCodeWork, workLines} from "../core/code-work-rules";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { FINISH, NO_RESULT, ROUTINE_API, ROUTINE_CAPS, afterFire, finishable, fireFits, fireNote, fireStart, promptLine, readFinish, readNumbers, readSession, routineVaultId, claudeRunning, elapsedWords, pollMs, } from "../core/routine-rules";
+import { CLAUDE_WAITING } from "../dashboard/dept-feed";
+import { DEFAULT_OPEN_PRS, MAX_OPEN_PRS, UNREAD, atLimit, prProblem, prUrl, readPrArg, readRunPr, branchFor, branchPrefix, isAgentBranch, minePrs, readCodeWork, workLines } from "../core/code-work-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 

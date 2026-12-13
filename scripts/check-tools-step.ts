@@ -1,13 +1,13 @@
 // The tool tiles, the parts of a business and the store snapshot (docs/setup.md): what Connections, the Company page's
 // follow-ups and setup's snapshot read. No database. Run: npm run check:tools-step
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {MCP_SERVERS} from "../core/mcp-rules";
-import {DEPT_PACKS} from "../core/packs";
-import {TOOLS} from "../core/tools/catalog";
-import {readSetupState, FACT_TOPICS} from "../core/setup-rules";
-import {SNAPSHOT_MAX, SNAPSHOT_TILES, bankFacts, capSnapshot, emailFacts, hasSnapshot, siteFacts, storeFacts} from "../core/snapshot-rules";
-import {CATEGORY_IDS, NEED_TILE, SCOPE_WORDS, TOOL_CATEGORIES, TOOL_TILES, MAX_LISTED, backTarget, readPlans, readSkipped, type neededBy, permissionsOf, tilesFor, type TemplateTools} from "../core/tools-step-rules";
+import { readFileSync } from "node:fs";
+import { MCP_SERVERS } from "../core/mcp-rules";
+import { DEPT_PACKS } from "../core/packs";
+import { TOOLS } from "../core/tools/catalog";
+import { readSetupState, FACT_TOPICS } from "../core/setup-rules";
+import { SNAPSHOT_MAX, SNAPSHOT_TILES, bankFacts, capSnapshot, emailFacts, hasSnapshot, siteFacts, storeFacts } from "../core/snapshot-rules";
+import { CATEGORY_IDS, NEED_TILE, SCOPE_WORDS, TOOL_CATEGORIES, TOOL_TILES, MAX_LISTED, backTarget, readPlans, readSkipped, neededBy, permissionsOf, tilesFor, type TemplateTools } from "../core/tools-step-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 const needsOf = (id: string): readonly string[] => (TOOLS as Record<string, { needs?: readonly string[] }>)[id]?.needs ?? [];

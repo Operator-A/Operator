@@ -3,14 +3,14 @@
 // (owner-only edits, the Desk tab, lint, migrations, finish_run and get_agent). Pure: no database.
 // Run: npm run check:desk
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {MAX_LEFT_OFF, MAX_NOTE, NOTEBOOK_LINES, PAST_WORK, agentLines, cleanLeftOff, firstLine, fromOutside, leftOffOf, notebook, pastWork, runTag, whoWrote, DESK_RULES, type DeskRow,} from "../core/desk-rules";
-import {cleanWorking, memoryBlock, type MemoryRow} from "../core/memory";
-import {AGENT_PARTS} from "../dashboard/agent-page-rules";
-import {DESK_CAPS, DESK_TOOL_IDS, FILE_KINDS, SAVE_KINDS, cleanFileName, cutText, deskFiles, deskPath, extOf, fileWho, pastKeep, roomFor, sheetText, sizeWords, sniff, usedWords, type DeskFileRow,} from "../core/desk-rules";
-import {TOOLS} from "../core/tools/catalog";
-import {isPlaybookTool} from "../core/playbook";
-import {TENANT_TABLES} from "../core/tenancy";
+import { readFileSync } from "node:fs";
+import { MAX_LEFT_OFF, MAX_NOTE, NOTEBOOK_LINES, PAST_WORK, agentLines, cleanLeftOff, firstLine, fromOutside, leftOffOf, notebook, pastWork, runTag, whoWrote, DESK_RULES, type DeskRow, } from "../core/desk-rules";
+import { cleanWorking, memoryBlock, type MemoryRow } from "../core/memory";
+import { AGENT_PARTS } from "../dashboard/agent-page-rules";
+import { DESK_CAPS, DESK_TOOL_IDS, FILE_KINDS, SAVE_KINDS, cleanFileName, cutText, deskFiles, deskPath, extOf, fileWho, pastKeep, roomFor, sheetText, sizeWords, sniff, usedWords, type DeskFileRow, } from "../core/desk-rules";
+import { TOOLS } from "../core/tools/catalog";
+import { isPlaybookTool } from "../core/playbook";
+import { TENANT_TABLES } from "../core/tenancy";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
@@ -178,8 +178,6 @@ const mig2 = read("supabase/migrations/20270203090000_desk_files.sql");
 assert.match(mig2, /values \('desk', 'desk', false\)/, "the bucket is private");
 assert.match(mig2, /org_id uuid not null references orgs\(id\)/); assert.match(mig2, /create policy org_rows on desk_files/);
 assert.match(read("app/api/dispatch/route.ts"), /pruneDeskFiles\(now\)/, "the scheduler deletes removed files after 30 days");
-for (const fn of ["deskUploadStart", "deskUploadDone", "deskFileRemove"]) {
-}
 
 console.log("check:desk passed");
 

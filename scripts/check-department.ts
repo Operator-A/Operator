@@ -1,12 +1,12 @@
 // A department by talking to Avery (card 156): `npm run check:department`. Pure: reads files, no database.
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {TOOLS} from "../core/tools/catalog";
-import {MEASURES} from "../core/goal-rules";
-import {isCustomToolId} from "../core/custom-mcp-rules";
-import {KNOWN_SERVERS, serviceKey} from "../core/connector-rules";
-import {EMPTY_DRAFT, HEAD_START_TOOLS, MAX_AGENTS, MAX_DEPT_GOALS, MAX_SOURCES, applyPart, departmentTitle, draftGaps, fillAsk, gapSentence, lines, peopleOf, readDraft, sourceState, type DeptDraft, type DraftCtx,} from "../core/department-rules";
-import {KIND_WORDS, planProposal, proposalTitle, toolInfoOf} from "../core/proposal-rules";
+import { readFileSync } from "node:fs";
+import { TOOLS } from "../core/tools/catalog";
+import { MEASURES } from "../core/goal-rules";
+import { isCustomToolId } from "../core/custom-mcp-rules";
+import { KNOWN_SERVERS, serviceKey } from "../core/connector-rules";
+import { EMPTY_DRAFT, HEAD_START_TOOLS, MAX_AGENTS, MAX_DEPT_GOALS, MAX_SOURCES, applyPart, departmentTitle, draftGaps, fillAsk, gapSentence, lines, peopleOf, readDraft, sourceState, type DeptDraft, type DraftCtx, } from "../core/department-rules";
+import { KIND_WORDS, planProposal, proposalTitle, toolInfoOf } from "../core/proposal-rules";
 
 const ctx: DraftCtx = {
   tools: Object.fromEntries(Object.values(TOOLS).map((t) => [t.id, { kind: t.kind, label: t.label }])),

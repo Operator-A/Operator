@@ -5,19 +5,17 @@
 // A pack with a fixed-agent action names that id itself (agent.id, built-in packs only) and installs under it.
 // Run: npm run check:tasks
 import assert from "node:assert/strict";
-import {readFileSync, readdirSync, statSync} from "node:fs";
-import {join} from "node:path";
-import {catalogProblems, fixedAgents, ready, taskTiles, BACK_MAX, TITLE_MAX, type Task, type TaskCatalog} from "../core/task-rules";
-import type {AgentPack} from "../core/pack-rules";
-import {agentPackProblems} from "../core/install-rules";
-import {checkPack} from "../core/pack-upload-rules";
-import {seatPlan} from "../core/pack-install-rules";
-import {TOOLS} from "../core/tools/catalog";
-import {brandWords} from "./lib/brand.mjs";
-import {taskList} from "../core/start-rules";
-import {markOfServer} from "../core/connection-marks";
-import {readFilter} from "../core/pack-market-rules";
-import type {ToolTileId} from "../core/tools-step-rules";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { catalogProblems, fixedAgents, ready, taskTiles, BACK_MAX, TITLE_MAX, type Task, type TaskCatalog } from "../core/task-rules";
+import type { AgentPack } from "../core/pack-rules";
+import { agentPackProblems } from "../core/install-rules";
+import { checkPack } from "../core/pack-upload-rules";
+import { seatPlan } from "../core/pack-install-rules";
+import { TOOLS } from "../core/tools/catalog";
+import { brandWords } from "./lib/brand.mjs";
+import { markOfServer } from "../core/connection-marks";
+import { readFilter } from "../core/pack-market-rules";
 
 const catalog = JSON.parse(readFileSync("tasks/catalog.json", "utf8")) as TaskCatalog;
 const packs = readdirSync("packs").map((f) => JSON.parse(readFileSync(join("packs", f), "utf8"))).filter((p): p is AgentPack => p.kind === "agent");

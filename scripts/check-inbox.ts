@@ -4,9 +4,9 @@
 // source's own action, and nothing outward happens outside the gateway.
 // Run: npm run check:inbox
 import assert from "node:assert/strict";
-import {existsSync, readFileSync} from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { MAX_FOLD, NEVER_FOLD, approvalExpiry, arrange, canFold, cleanParam, counts, filterRows, headline, inWords, inboxHref, inboxShow, likeIds, pickRow, plural, redOf, redOfFloor, strip, whenLine, type InboxCard, DONE_DAYS, FYI_LINK, canMarkDone, doneKey, headWhen, isDoneKey,} from "../dashboard/inbox-rules";
-import {CAMPAIGN_DRAFT, DRAFT_EMAIL, SEND_EMAIL, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, TOOLS} from "../core/gateway/policy";
+import { CAMPAIGN_DRAFT, DRAFT_EMAIL, SEND_EMAIL, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, TOOLS } from "../core/gateway/policy";
 
 const now = Date.parse("2026-12-09T18:00:00Z");
 const ago = (h: number) => new Date(now - h * 36e5).toISOString();
@@ -103,8 +103,6 @@ assert.equal(headline(arrange([lone]), now), "1 waits for you · the soonest exp
 // ---- Today's strip and its quick buttons
 const st = strip(rows);
 assert.equal(st.rows.length, 3); assert.equal(st.total, 9);
-for (const t of [SHOPIFY_REFUND, SEND_EMAIL, DRAFT_EMAIL, SHOPIFY_STOCK, SHOPIFY_SHIP, SHOPIFY_DISCOUNT]) {
-}
 
 // ---- the address
 assert.equal(inboxHref(), "/inbox");
@@ -140,6 +138,7 @@ for (const bit of ["approve.bind(null, i.id)", "reject.bind(null, i.id)", "appro
   assert.ok(view.includes(bit), `the Inbox decides through the source's own action: ${bit}`);
 assert.ok(!/\bdb\(\)|callWriteTool|core\/gateway"/.test(view), "the Inbox only draws; reads are in dashboard/inbox.ts");
 assert.ok(/Promise\.all\(\[/.test(loader) && !/for \(const [^)]+\) \{[^}]*await /.test(loader) && !/rulesFor/.test(loader), "the Inbox reads every source in one parallel round, no read per card (Reject's rules are read for the open card only)");
+assert.ok(/getApprovals\(full\)/.test(loader) && /full \? trustView\(\)/.test(loader) && /!full \? Promise\.resolve\(null\)/.test(loader), "Today's strip skips receipt links, trust standings and the write check");
 assert.ok(/getApprovals\(full\)/.test(loader) && /full \? trustView\(\)/.test(loader) && /!full \? Promise\.resolve\(null\)/.test(loader), "the light read skips receipt links, trust standings and the write check");
 assert.ok(/listProposals\(\["pending"\], 60\)/.test(loader), "pending proposals are read on their own, so history never pushes one out");
 assert.ok(/rulesFor\(\[ap\]\)/.test(read("app/(room)/inbox/page.tsx")), "only the open card's rules are read");

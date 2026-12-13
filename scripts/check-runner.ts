@@ -1,19 +1,19 @@
 // Checks the runner's limits and refusals with a stand-in model: no network, no database, no cost.
 // Run: npm run check:runner
 import assert from "node:assert/strict";
-import {withOrg} from "../core/tenancy";
-import {TEST_ORG} from "./lib/test-org";
-import {actionOpenTo, checkInput} from "../core/tools/types";
-import {NO_MODEL_KEYS, modelReady, readSpec, specLooser} from "../core/agent-spec";
-import {draftSteps, isPlaybookTool, sameSteps, stepChanges} from "../core/playbook";
-import {READ_FIRST, runExplore, traceNumbers, type Step} from "../core/runner";
-import {TOOLS} from "../core/tools/catalog";
-import {claudeClient, modelClient, providerClient, type ClaudeDeps, type ClaudeMessages, type ProviderDeps} from "../integrations/llm";
-import {gatewayClaudeId, isClaudeVia, readClaudeVia} from "../core/model-key-rules";
-import {fromChat, fromResponses, toChat, toResponses} from "../core/llm-wire";
-import {costUsd} from "../integrations/anthropic";
-import {MODEL_LIST} from "../integrations/models";
-import type {ToolDef} from "../core/tools/types";
+import { withOrg } from "../core/tenancy";
+import { TEST_ORG } from "./lib/test-org";
+import { actionOpenTo, checkInput } from "../core/tools/types";
+import { NO_MODEL_KEYS, modelReady, readSpec, specLooser } from "../core/agent-spec";
+import { draftSteps, isPlaybookTool, sameSteps, stepChanges } from "../core/playbook";
+import { READ_FIRST, runExplore, traceNumbers, type Step } from "../core/runner";
+import { TOOLS } from "../core/tools/catalog";
+import { claudeClient, modelClient, providerClient, type ClaudeDeps, type ClaudeMessages, type ProviderDeps } from "../integrations/llm";
+import { gatewayClaudeId, isClaudeVia, readClaudeVia } from "../core/model-key-rules";
+import { fromChat, fromResponses, toChat, toResponses } from "../core/llm-wire";
+import { costUsd } from "../integrations/anthropic";
+import { MODEL_LIST } from "../integrations/models";
+import type { ToolDef } from "../core/tools/types";
 
 type Block = { type: "text"; text: string } | { type: "tool_use"; id: string; name: string; input: unknown };
 let n = 0;

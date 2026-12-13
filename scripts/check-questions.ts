@@ -6,13 +6,13 @@
 // never reaches the gateway, the owner-only row, the approver's answer, the scheduler's expiry and MCP read only.
 // Run: npm run check:questions
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {ANSWER_JOB, ANSWER_TRIGGER, ASK_TOOL, QUESTION_CAPS, WITHDRAW_TOOL, answerNote, answerRefusal, askLevelFor, askRules, askUseOf, asQuestion, cleanQuestion, deskLine, expiresAt, followUpGate, readAnswerPayload, roomFor, sameText, shortId, validChoice, type AskedRow,} from "../core/question-rules";
-import {askOwnerTool, questionRow, withdrawTool} from "../core/question-tool";
-import {arrange, counts, redOf, redOfFloor, whenLine, type InboxCard} from "../dashboard/inbox-rules";
-import {TENANT_TABLES} from "../core/tenancy";
-import {JOB_KINDS} from "../core/job-rules";
-import {WORK_TRIGGERS} from "../core/desk-rules";
+import { readFileSync } from "node:fs";
+import { ANSWER_JOB, ANSWER_TRIGGER, ASK_TOOL, QUESTION_CAPS, WITHDRAW_TOOL, answerNote, answerRefusal, askLevelFor, askRules, askUseOf, asQuestion, cleanQuestion, deskLine, expiresAt, followUpGate, readAnswerPayload, roomFor, sameText, shortId, validChoice, type AskedRow, } from "../core/question-rules";
+import { askOwnerTool, questionRow, withdrawTool } from "../core/question-tool";
+import { arrange, counts, redOf, redOfFloor, whenLine, type InboxCard } from "../dashboard/inbox-rules";
+import { TENANT_TABLES } from "../core/tenancy";
+import { JOB_KINDS } from "../core/job-rules";
+import { WORK_TRIGGERS } from "../core/desk-rules";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const now = Date.parse("2026-12-09T18:00:00Z");

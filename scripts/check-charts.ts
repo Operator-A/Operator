@@ -4,12 +4,12 @@
 //    (no hooks, so a server component adds no client JavaScript for it).
 // 3. No hand-made chart is left: no <polyline>, and no chart made of sized <i>/<div> bars, outside charts.tsx.
 import assert from "node:assert/strict";
-import {readFileSync, readdirSync, statSync} from "node:fs";
-import {join} from "node:path";
-import {createElement} from "react";
-import {renderToStaticMarkup} from "react-dom/server";
-import {ColumnChart} from "../dashboard/components/charts";
-import {costColumns, flowColumns, sharesOf, splitRows, fitRange, gapWords, lineHead, lineView, moveTone, quiet, runsColumns, weekChange, decimalsOf} from "../core/chart-rules";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ColumnChart } from "../dashboard/components/charts";
+import { costColumns, flowColumns, sharesOf, splitRows, fitRange, gapWords, lineHead, lineView, moveTone, quiet, runsColumns, weekChange, decimalsOf } from "../core/chart-rules";
 
 // ---- useful charts slice 2 (decided 2026-12-09): column charts, worked out in code
 const dw = (k: string) => k.slice(5);
@@ -54,18 +54,19 @@ const cols = renderToStaticMarkup(createElement(ColumnChart, { view: rc.view, he
 assert.match(cols, /^<div class="tc tcc"/);
 assert.match(cols, /<svg[^>]*role="img"[^>]*aria-label="Runs"/, "an image with its words");
 assert.match(cols, /class="tcc-col faded"/, "the week before is faded");
+assert.match(cols, /<g class="bad"><rect[^>]*rx="[\d.]+"/, "the top part has a rounded top");
 assert.match(cols, /x="[\d.]+%"/, "positions are shares of the width, so the chart fills any card");
 assert.match(cols, /class="tc-yax"[^>]*><span[^>]*>0<\/span>/, "a value axis from 0");
 assert.match(cols, /tcc-ref avg/); assert.match(cols, /class="tcc-ref-w avg"[^>]*>avg 4.1\/day</);
 assert.match(cols, /class="last"[^>]*>Today</, "the last date sits at the right edge");
 const fcols = renderToStaticMarkup(createElement(ColumnChart, { view: fc.view, height: 176, label: "Revenue" }));
 assert.match(fcols, /class="visx-bar tcc-gap"/, "a gap is a dashed stub");
+assert.match(fcols, /class="visx-linepath tcc-avg"/, "the 7-day average is a line");
 assert.match(fcols, /<span[^>]*>\$\d/, "a money axis");
 const ccols = renderToStaticMarkup(createElement(ColumnChart, { view: cc.view, height: 132, label: "Cost" }));
 assert.match(ccols, /class="visx-bar tcc-stub"/, "days still to come are stubs"); assert.match(ccols, /class="tc-off above">Budget \$1.00 a day ↑/);
 const mini = renderToStaticMarkup(createElement(ColumnChart, { view: rc.view, height: 22, label: "Mini", mini: true }));
 assert.ok(mini.includes('class="tc tcc mini"') && !mini.includes("tc-yax") && !mini.includes("tc-xax") && !mini.includes("tc-grid-b"), "a mini chart is columns only");
-
 
 assert.deepEqual(sharesOf([1, 1, 1]), [34, 33, 33], "whole percents that add to 100");
 assert.equal(sharesOf([15, 3, 1, 1]).reduce((a, b) => a + b, 0), 100);

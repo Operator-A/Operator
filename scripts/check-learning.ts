@@ -167,6 +167,7 @@ assert.ok(!rateRow.includes("router.refresh"), "no refresh after a rating");
 assert.match(rateRow, /What should \{name\} do differently\? \(optional\)/);
 assert.match(rateRow, /Who follows it/);
 assert.match(read("dashboard/components/desk.tsx"), /<RateRow name=\{name\} deptName=\{deptName\} rated=\{rated\[r\.id\]/, "Desk Past work");
+assert.match(read("app/(room)/runs/[id]/page.tsx"), /<RateRow name=\{a\.name\}/, "the run replay");
 assert.ok(!read("dashboard/components/react.tsx").includes("export function ReactBar"), "the replay-only reaction box is gone");
 const actions = read("dashboard/actions.ts");
 assert.ok(existsSync(new URL("../docs/learning.md", import.meta.url)), "docs/learning.md");
@@ -422,6 +423,7 @@ assert.equal(LEARNED_HREF, "/inbox?show=learned");
 // ---- slice 3 wiring
 {
   const learnedUi = read("dashboard/components/learned.tsx"), inboxUi = read("dashboard/components/inbox.tsx"), needs = read("dashboard/needs.ts"), memory = read("core/memory.ts");
+  assert.match(read("core/operator-mcp.ts"), /lessonsFor\(row\.id, names\[row\.id\] \?\? row\.name, \{ effects: 3 \}\)/, "get_agent weighs the 3 it shows");
   const actions = read("dashboard/actions.ts");
   assert.match(actions, /export async function forgetMemoryLine[\s\S]{0,400}if \(!atLeast\(me\.role, "owner"\)\)[\s\S]{0,400}keepNeedsOwner/, "a lesson kept for a department or everyone is the owner's to forget");
   assert.match(read("dashboard/components/lessons.tsx"), /\(owner \|\| !keepNeedsOwner\(k\.kept \?\? "agent"\)\)/);

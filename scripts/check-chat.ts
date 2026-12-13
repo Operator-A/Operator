@@ -3,8 +3,8 @@
 // Run: npm run check:chat
 import assert from "node:assert/strict";
 
-import {MAX_MESSAGE, cleanMessage, savedLines} from "../core/chat-rules";
-import {runLine} from "../core/run-brief-rules";
+import { MAX_MESSAGE, cleanMessage, savedLines } from "../core/chat-rules";
+import { runLine } from "../core/run-brief-rules";
 
 // what the person typed: tidied, never empty, never too long
 assert.deepEqual(cleanMessage("  Rowan's leads were too generic.\r\n\r\n\r\nSkip chains.  "), { text: "Rowan's leads were too generic.\n\nSkip chains." });

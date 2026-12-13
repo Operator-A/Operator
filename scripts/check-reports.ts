@@ -2,8 +2,8 @@
 // model, and the checker that keeps a line only when every run it cites is the department's, in the window, and
 // carries every number the line gives. No database, no network, no model. Run: npm run check:reports
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {AFTER_MS, RUN_MAX, SECTION_MAX, checkLines, factsFor, numbersIn, readReportPayload, reportDedupe, reportDue, reportMessages, reportPayer, reported, todayIn, windowOf, type RepRun, COMPANY_SCOPE, checkCompany, reportPayload, companyDue, companyMessages, deptFacts, type Line,} from "../core/report-rules";
+import { readFileSync } from "node:fs";
+import { AFTER_MS, RUN_MAX, SECTION_MAX, checkLines, factsFor, numbersIn, readReportPayload, reportDedupe, reportDue, reportMessages, reportPayer, reported, todayIn, windowOf, type RepRun, COMPANY_SCOPE, checkCompany, reportPayload, companyDue, companyMessages, deptFacts, type Line, } from "../core/report-rules";
 
 const tz = "America/Chicago";
 const now = Date.parse("2026-11-26T17:00:00Z"); // 11 AM in Chicago, Thursday

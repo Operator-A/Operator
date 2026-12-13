@@ -7,11 +7,11 @@
 // Slice 4: the claim page's states, the page inside Shopify admin (escaped, framed only by that store's admin, no
 // numbers), no token kept for an install with nobody signed in, and /shopify/ open to the signed-out.
 import assert from "node:assert/strict";
-import {createHmac} from "node:crypto";
-import {readFileSync} from "node:fs";
-import {APP_READ_SCOPES, INSTALL_MAX_AGE_S, appKey, appNeedsRefresh, appTokensOf, authorizeUrl, checkShopifySigned, grantProblem, hmacOk, parseAppKey, refreshDueSoon, signedMessage, validShop, TOOL_SCOPES, CLAIM_MINUTES, claimView, embeddedFrameAncestors, embeddedHtml, grantedWrites, missingWrites, safeBack, scopeGapWords, scopeGaps, scopesToAsk,} from "../core/shopify-oauth-rules";
-import {shopifyKeyKind} from "../core/shopify-rules";
-import {SHOPIFY_WRITE_SCOPES} from "../core/shopify-actions";
+import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { APP_READ_SCOPES, INSTALL_MAX_AGE_S, appKey, appNeedsRefresh, appTokensOf, authorizeUrl, checkShopifySigned, grantProblem, hmacOk, parseAppKey, refreshDueSoon, signedMessage, validShop, TOOL_SCOPES, CLAIM_MINUTES, claimView, embeddedFrameAncestors, embeddedHtml, grantedWrites, missingWrites, safeBack, scopeGapWords, scopeGaps, scopesToAsk, } from "../core/shopify-oauth-rules";
+import { shopifyKeyKind } from "../core/shopify-rules";
+import { SHOPIFY_WRITE_SCOPES } from "../core/shopify-actions";
 
 const SECRET = "test_app_secret_0123456789";
 const sign = (q: URLSearchParams) => createHmac("sha256", SECRET).update(signedMessage(q.entries())).digest("hex");

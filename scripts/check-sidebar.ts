@@ -25,6 +25,8 @@ assert.ok(scroll > 0, "the sidebar wraps its scrolling part in .side-scroll");
 assert.ok(side.indexOf("nav.map") > scroll && !side.includes("{deptGroup}"), "the top places are inside the scrolling part; the departments left the menu (jobs slice 2 part 3)");
 const pinned = side.indexOf('label="Settings"');
 assert.ok(!side.includes('label="Status"') && !layout.includes('href="/status"'), "Status left the menu: it is the top of Activity (slice 12)");
+assert.ok(side.indexOf("{moreList}") > side.indexOf("{deptGroup}") && side.indexOf("{moreList}") < pinned, "Activity and Connections sit under the departments, inside the scrolling part");
+assert.ok(pinned > side.indexOf("{deptGroup}"), "Settings comes after the departments");
 assert.ok(side.indexOf("{moreList}") > side.indexOf("nav.map") && side.indexOf("{moreList}") < pinned, "Activity and Connections sit under the top places, inside the scrolling part");
 assert.ok(pinned > side.indexOf("{moreList}"), "Settings comes after them");
 const phoneFoot = side.indexOf('<div className="side-me phone-only">');

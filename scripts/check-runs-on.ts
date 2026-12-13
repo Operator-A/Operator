@@ -1,9 +1,9 @@
 // Where an agent runs (card 405, the Runs on picker): `npm run check:runs-on`. Pure: tests dashboard/runs-on-rules.ts
 // and reads source, no database, no network.
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {MAKERS, makerOf, readRunsOn, switchConfirm, switchKind, type PickModel,} from "../dashboard/runs-on-rules";
-import {MODEL_LIST} from "../integrations/models";
+import { readFileSync } from "node:fs";
+import { MAKERS, makerOf, readRunsOn, switchConfirm, switchKind, type PickModel, } from "../dashboard/runs-on-rules";
+import { MODEL_LIST } from "../integrations/models";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const problem = (r: unknown) => (r as { problem: string }).problem;
@@ -40,6 +40,7 @@ assert.equal(switchKind(op, { on: "claude" }), "to_claude");
 const cl = { on: "claude" as const, model: "claude-sonnet-5-5" };
 assert.equal(switchKind(cl, { on: "operator", model: "claude-sonnet-5-5" }), "to_operator", "back into OPERATOR on the model it had");
 assert.equal(switchKind(cl, { on: "claude" }), "same");
+assert.match(switchConfirm("to_claude", "Morgan")!, /^Confirm first: Morgan goes off duty/, "the sheet's confirm pattern");
 assert.match(switchConfirm("to_operator", "Sage")!, /^Confirm first: Sage goes off duty/);
 assert.equal(switchConfirm("model", "Morgan"), null);
 

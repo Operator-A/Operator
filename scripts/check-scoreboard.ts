@@ -6,8 +6,8 @@
 // card streamed with one read round for every agent.
 // Run: npm run check:scoreboard
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {BOOKKEEPING, numberRed30, approvalsView, costView, dayWord, goalLight, goalNumberView, light, monthStart, readScore, workRun, resultsView, runNumberView, unitOfKey, type RunRow, boardRow, lowerFirst, type BoardInput, type ScoreRow, SCORE_NOTE, packNumber, scoreLine,} from "../core/scoreboard-rules";
+import { readFileSync } from "node:fs";
+import { BOOKKEEPING, numberRed30, approvalsView, costView, dayWord, goalLight, goalNumberView, light, monthStart, readScore, workRun, resultsView, runNumberView, unitOfKey, type RunRow, boardRow, lowerFirst, type BoardInput, type ScoreRow, SCORE_NOTE, packNumber, scoreLine, } from "../core/scoreboard-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 const tz = "America/Chicago";
@@ -193,6 +193,7 @@ assert.equal(sam.job, "Orders clerk · Orders and stock");
 assert.equal(sam.light, "red");
 assert.equal(sam.value, "9");
 assert.equal(sam.what, "orders waiting to ship", "the label reads on after the value");
+assert.equal(sam.sub, runNumberView(base.picked as Extract<BoardInput["picked"], { source: "run" }>, base.runs, tz, now).word, "the same words as the agent page's tile");
 assert.equal(sam.cost, "$0.20");
 assert.equal(sam.costSub, "$0.07 a run", "per run, without the tile's budget part");
 assert.equal(sam.appr, "2 of 3 as-is");

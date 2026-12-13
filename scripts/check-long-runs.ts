@@ -3,14 +3,14 @@
 // the Job part no longer edits steps or cost. No network, no database.
 // Run: npm run check:long-runs
 import assert from "node:assert/strict";
-import {readFileSync, existsSync} from "node:fs";
-import {withOrg} from "../core/tenancy";
-import {TEST_ORG} from "./lib/test-org";
-import {readSpec} from "../core/agent-spec";
-import {runExplore} from "../core/runner";
-import {claudeClient} from "../integrations/llm";
-import {JOB_KINDS} from "../core/job-rules";
-import {DEFAULT_LENGTH, HOP_MS, LONG, LONG_LIVE_MS, MAX_HOPS, QUICK_LIVE_MS, WRAP_NOTE, continueKey, hopCheck, isLiveRun, limitsOf, mayRunLong, readContinuePayload, readRunLength, runLimits,} from "../core/long-run-rules";
+import { readFileSync, existsSync } from "node:fs";
+import { withOrg } from "../core/tenancy";
+import { TEST_ORG } from "./lib/test-org";
+import { readSpec } from "../core/agent-spec";
+import { runExplore } from "../core/runner";
+import { claudeClient } from "../integrations/llm";
+import { JOB_KINDS } from "../core/job-rules";
+import { DEFAULT_LENGTH, HOP_MS, LONG, LONG_LIVE_MS, MAX_HOPS, QUICK_LIVE_MS, WRAP_NOTE, continueKey, hopCheck, isLiveRun, limitsOf, mayRunLong, readContinuePayload, readRunLength, runLimits, } from "../core/long-run-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 

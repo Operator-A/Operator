@@ -3,15 +3,14 @@
 // custom-server addresses, model makers), the marks are plain bundled paths (nothing fetched, nothing a server sent), and
 // a custom server gets a known mark only when its address matches a known one. No database, no network.
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import { readFileSync } from "node:fs";
 import { SERVER_MARK, hueOf, letterOf, markOf, markOfCustom, markOfMaker, markOfServer, serverOfAction} from "../core/connection-marks";
-import {MCP_SERVERS, type McpId} from "../core/mcp-rules";
+import { MCP_SERVERS, type McpId } from "../core/mcp-rules";
 import { SOURCES} from "../core/event-rules";
-import {TOOL_LIST} from "../core/tools/catalog";
-import {TOOLS as GATEWAY_TOOLS} from "../core/gateway/policy";
-import {CONNECTIONS, connMark} from "../dashboard/connections";
-import {TOOL_TILES} from "../core/tools-step-rules";
-import {MEASURES} from "../core/goal-rules";
+import { TOOLS as GATEWAY_TOOLS } from "../core/gateway/policy";
+import { CONNECTIONS, connMark } from "../dashboard/connections";
+import { TOOL_TILES } from "../core/tools-step-rules";
+import { MEASURES } from "../core/goal-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
@@ -22,6 +21,7 @@ for (const id of Object.keys(MCP_SERVERS) as McpId[]) {
   if (NO_MARK.has(id)) { assert.equal(SERVER_MARK[id], null, `${id} keeps a line icon`); continue; }
   assert.ok(markOfServer(id), `markOfServer(${id})`);
 }
+  assert.doesNotMatch(read("dashboard/runs-on-rules.ts"), /mark:/, "the picker's text glyphs are gone");
 assert.equal(markOfServer("nope"), null);
 
 // ---- every connection with a server shows a mark; the rest keep a line icon
@@ -30,12 +30,8 @@ for (const c of CONNECTIONS) {
   else assert.ok(c.icon, `connection ${c.id} with no server keeps its line icon`);
 }
 
-// ---- every tool whose needs name a server resolves
-for (const t of TOOL_LIST) {
-}
-
 // ---- every write tool's action type resolves to its own server
-for (const [id, s] of Object.entries(MCP_SERVERS)) {
+for (const [, s] of Object.entries(MCP_SERVERS)) {
   for (const w of s.writeTools as readonly { actionType: string }[]) {
     // One action type may span two sign-ins of the same service (a Mercury receipt and its memo): same mark either way.
     assert.ok(serverOfAction(w.actionType), `action ${w.actionType} has a server`);

@@ -3,12 +3,11 @@
 // it wrote; only the owner installs, and every install is audited.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import {agentIdFor, seatFits, seatPlan, type LiveOrg} from "../core/pack-install-rules";
-import { DEPT_PACKS, packById} from "../core/packs";
-import type {DepartmentPack} from "../core/pack-rules";
-import { deptCard} from "../core/pack-card-rules";
-import {agentCost as noMatchWords, readFilter, type CostOf} from "../core/pack-market-rules";
-import type {ToolTileId} from "../core/tools-step-rules";
+import { agentIdFor, seatFits, seatPlan } from "../core/pack-install-rules";
+import { packById } from "../core/packs";
+import { deptCard } from "../core/pack-card-rules";
+import { noMatchWords, readFilter } from "../core/pack-market-rules";
+import type { ToolTileId } from "../core/tools-step-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 let n = 0;
@@ -23,20 +22,11 @@ eq(agentIdFor("Iris", new Set(["b_iris", "b_iris_2"])), "b_iris_3", "and the nex
 ok(agentIdFor("A".repeat(80), new Set()).length <= 40, "ids stay short");
 
 {
-}
-{
   // installed twice: the second is "Store analytics 2", with its own agent and chain
-}
-{
 }
 // the chart's limits
 // every built-in department pack installs into an empty business, and beside itself unless an action the gateway
 // gives only to named agents (the bookkeeper and CFO, the lead finder) would end up with another id: then it is refused, never half-made
-for (const pk of DEPT_PACKS) {
-}
-
-{
-}
 
 // ---- an agent pack fits only an open seat, off duty, with only the actions it suggests that the owner turned on
 const conv = packById("conversion-analyst", "agent")!;
@@ -56,9 +46,6 @@ ok(seatFits(conv, { title: "Site and conversion", sub: "" }), "it fits the store
   eq(seatPlan(conv, open, new Set(), [], "  Cora  ").agent.name, "Cora", "the owner may rename it");
   assert.throws(() => seatPlan(conv, { ...open, holder: "agent" }, new Set(), []), /isn't open/); n++;
   assert.throws(() => seatPlan({ ...conv, suggests: ["analytics_overview"] }, open, new Set(), []), /can't be installed/); n++;
-}
-
-{
 }
 
 // ---- what's left to turn on, in words
@@ -84,12 +71,8 @@ ok(/add column if not exists pack text/.test(read("supabase/migrations/202701150
   eq(c.problems, [], "no problems");
 }
 
-
-{
-}
 const mcp = read("core/operator-mcp.ts");
 ok(/async function listPacks/.test(mcp) && !/installDepartmentPack|installAgentPack|savePackUpdate/.test(mcp), "Claude lists packs and links to the sheets; it never installs");
-
 
 {
   // search and filters

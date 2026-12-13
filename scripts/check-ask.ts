@@ -2,12 +2,12 @@
 // (core/flow-rules.ts askProblems, core/ask-rules.ts), runs one step against a stand-in model (no key, no network),
 // and reads source for the runner, the server actions and the lane. No database.
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {ASK, afterStep, askProblems, chainOwner, flowLooser, flowProblems, readFlow, stepName, type Chain, type Step} from "../core/flow-rules";
-import {askMessages, billedBy, keepText, maxOutFor, payerOf, payers, tokensIn} from "../core/ask-rules";
-import {runAsk} from "../core/ask-step";
-import type {ModelClient, TurnRequest} from "../integrations/llm";
-import type {Org} from "../core/org-rules";
+import { readFileSync } from "node:fs";
+import { ASK, afterStep, askProblems, chainOwner, flowLooser, flowProblems, readFlow, stepName, type Chain, type Step } from "../core/flow-rules";
+import { askMessages, billedBy, keepText, maxOutFor, payerOf, payers, tokensIn } from "../core/ask-rules";
+import { runAsk } from "../core/ask-step";
+import type { ModelClient, TurnRequest } from "../integrations/llm";
+import type { Org } from "../core/org-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const models = ["claude-haiku-5-5", "gpt-6.2-sol"];
@@ -17,6 +17,7 @@ const chain = (steps: Step[], more: Partial<Chain> = {}): Chain => ({ key: "post
 
 // ---- what a chain may hold
 assert.deepEqual(flowProblems({ chains: [chain([{ agent: "sloane" }, { ask, when: "ok", passAlong: true }, { agent: "rowan", passAlong: true }])] }, crew), []);
+assert.deepEqual(flowProblems({ chains: [chain([{ ask }, { ask: { ...ask, model: "gpt-6.2-sol" }, passAlong: true }])] }, crew), [], "a chain can start with Ask a model, and hold two");
 const why = (st: Step) => flowProblems({ chains: [chain([{ agent: "sloane" }, st])] }, crew).join(" ");
 assert.match(why({ ask: { ...ask, model: "gpt-9" } }), /pick a model OPERATOR runs/);
 assert.match(why({ ask: { ...ask, prompt: "  " } }), /say what to ask/);
@@ -71,6 +72,7 @@ assert.match(msg.user, /Numbers: orders 4/);
 assert.equal(askMessages(ask, null).user, "Write three captions.");
 assert.equal(tokensIn("abcdef"), 2);
 assert.equal(maxOutFor({ in: 0.1e-6, out: 0.5e-6 }, 1000, 0.1, ASK.outMax), 4000, "a cheap model is held to outMax");
+assert.equal(maxOutFor({ in: 2e-6, out: 10e-6 }, 1000, 0.01, ASK.outMax), 800, "input first, the rest for the answer");
 assert.equal(maxOutFor({ in: 2e-6, out: 10e-6 }, 10_000, 0.01, ASK.outMax), 0, "input alone reaches the cap");
 assert.equal(keepText("x".repeat(5000)).length, 4000);
 
