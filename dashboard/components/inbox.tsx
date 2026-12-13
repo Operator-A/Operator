@@ -1,13 +1,13 @@
 // The Inbox (docs/inbox.md, inbox slice 1), ported from the approved mockup's desktop Inbox and phone boards: a title
 // with how many wait and when the soonest goes, chips (All, Approve, Answer, FYI) and a department picker, the list on
 // the left and the open card on the right. On a phone the list and the open card are each a page. Every decision is
-// the source's own action (approve, reject, the chain's OK, the proposal's page, Allow, Cancel), so
+// the source's own action (approve, reject, the proposal's page, Allow, Cancel), so
 // deciding here is the same tap as anywhere else. History and levels sits folded under the list.
 import Link from "next/link";
 import type { Floor, ReactRules } from "@/dashboard/data";
 import type { InboxData } from "@/dashboard/inbox";
 import { FYI_LINK, KIND_WORD, avInitial, avTint, counts, headWhen, headline, inboxHref, whenLine, type InboxCard, type InboxRow, type InboxShow } from "@/dashboard/inbox-rules";
-import { Change, ChainOkCard, KIND_LABEL, LeadBits, Tag } from "@/dashboard/components/approvalBits";
+import { Change, KIND_LABEL, LeadBits, Tag } from "@/dashboard/components/approvalBits";
 import { BROWSER_SUBMIT } from "@/core/browser-form-rules";
 import { ActionButton } from "@/dashboard/components/client";
 import { RejectButton } from "@/dashboard/components/react";
@@ -21,7 +21,6 @@ import { markDone, undoDone } from "@/dashboard/inboxActions";
 import { planJobDone } from "@/dashboard/goalActions";
 import { usd } from "@/core/cost-rules";
 import { AnswerCard } from "@/dashboard/components/answerCard";
-import { okChainHref } from "@/core/chain-ok-rules";
 import { KIND_WORDS } from "@/core/proposal-rules";
 import { when } from "@/dashboard/format";
 import { Learned } from "@/dashboard/components/learned";
@@ -145,10 +144,6 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
       <ActionButton className="ibx-btn dark" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>{i.tool === BROWSER_SUBMIT ? "Approve and send" : "Approve"}</ActionButton>
     </>;
     }
-  } else if (c.source === "chain") {
-    const k = d.oks[c.ref];
-    if (!k) return <div className="ibx-clear">This chain was decided or stopped.</div>;
-    body = <ChainOkCard c={k} tz={f.tz} chainHref={okChainHref(k)} />;
   } else if (c.source === "proposal") {
     const p = d.proposals[c.ref];
     if (!p) return <div className="ibx-clear">This proposal was decided.</div>;
@@ -196,7 +191,6 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
   // Done hides an FYI for everyone until what it says changes (decided 2026-12-09); Approve and Answer cards leave by being decided
   const doneK = approver ? d.doneKeys[c.id] : undefined;
   if (doneK) buttons = <>{buttons}<ActionButton className="ibx-btn dark" busyLabel="Marking…" action={markDone.bind(null, doneK, c.title)}>{CHECK}Done</ActionButton></>;
-  const own = c.source === "chain"; // those cards draw their own header and buttons
   const head = (
     <div className="ibx-dh">
       <Av c={c} big />
@@ -222,7 +216,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
   return (
     <>
       {head}
-      <div className={"ibx-dbody" + (own ? " own" : "")}>{body}</div>
+      <div className="ibx-dbody">{body}</div>
       {note && <span className="ibx-note">{note}</span>}
       <span className="ibx-sp" />
       <div className="ibx-foot">

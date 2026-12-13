@@ -1,5 +1,5 @@
 import "server-only";
-// Runs an agent on the shared engine outside the builder: on a schedule, in a chain, or by hand
+// Runs an agent on the shared engine outside the builder: as a job step, a follow-up or by hand
 // through /api/agents/<id> (agents/registry.ts). Every agent runs this way since builder flow
 // slice 6 retired the agents' own code.
 //
@@ -19,9 +19,7 @@ import { askOwnerTool, withdrawTool } from "@/core/question-tool";
 import { askRules } from "@/core/question-rules";
 import type { MemoryLoad } from "@/core/memory";
 import type { RunResult } from "@/core/runs";
-import type { Handoff } from "@/core/chain";
 import { fireLinked, runsOn } from "@/core/claude-agents";
-import { chainPayload, type ChainCtx } from "@/core/job-rules";
 import { beginLong, runLengthOf, saveHop, stopAsked, type Hop } from "@/core/long-run";
 import { limitsOf, mayRunLong, runLimits, type Limits } from "@/core/long-run-rules";
 import { db } from "@/core/db";
@@ -75,10 +73,10 @@ export async function dryRunPlaybook(agentId: string): Promise<RunResult & { lin
 
 /** One run on the runner, following the approved playbook, delivering what it produces. Call inside withRun. */
 /**
- * A long run's wiring (docs/desk.md, "Long runs"): only a real run of the agent doing its job (on a schedule, by hand or in
- * a chain) whose run length is Long, or the next hop of one. Null for every other run, which keeps the spec's limits.
+ * A long run's wiring (docs/desk.md, "Long runs"): only a real run of the agent doing its job (by hand or as
+ * a job step) whose run length is Long, or the next hop of one. Null for every other run, which keeps the spec's limits.
  */
-async function longOf(agentId: string, spec: { maxSteps: number; maxCostUsd: number }, opts: { runId?: string; resume?: Hop | null; chain?: ChainCtx | null; origin?: string }): Promise<LongOpts | null> {
+async function longOf(agentId: string, spec: { maxSteps: number; maxCostUsd: number }, opts: { runId?: string; resume?: Hop | null; origin?: string }): Promise<LongOpts | null> {
   const runId = opts.runId;
   if (!runId) return null;
   let limits: Limits, runStart: number, hops = 0;
@@ -97,7 +95,7 @@ async function longOf(agentId: string, spec: { maxSteps: number; maxCostUsd: num
     limits, runStart, hops, resume: opts.resume?.state ?? null,
     begin: () => beginLong(runId, { maxSteps: limits.maxSteps, maxCostUsd: limits.maxCostUsd, maxMs: limits.maxMs }),
     stopAsked: () => stopAsked(runId),
-    hop: (state, t) => saveHop({ runId, agentId, hops, state, ...t, chain: opts.chain ? chainPayload(opts.chain) : null, origin: opts.origin }),
+    hop: (state, t) => saveHop({ runId, agentId, hops, state, ...t, origin: opts.origin }),
   };
 }
 
@@ -111,18 +109,17 @@ export async function askTools(agentId: string): Promise<{ tools: Record<string,
   return { tools: { [withdraw.id]: withdraw, [ask.id]: ask }, rules: askRules(open) };
 }
 
-export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?: boolean; memory?: MemoryLoad | null; handoff?: Handoff | null; chain?: ChainCtx | null; resume?: Hop | null; origin?: string; answer?: { from: string; note: string } | null; askable?: boolean }): Promise<RunResult> {
+export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?: boolean; memory?: MemoryLoad | null; resume?: Hop | null; origin?: string; answer?: { from: string; note: string } | null; askable?: boolean }): Promise<RunResult> {
   // a linked agent runs in the owner's Claude routine (docs/live-events.md, slice 2): fire it instead of the runner
   if ((await runsOn(agentId)).on === "claude") {
     if (opts.dryRun) return { status: "skipped", summary: "It runs in Claude, so there is nothing to dry run here." };
-    return fireLinked(agentId, opts.runId, opts.handoff, undefined, opts.chain, opts.memory?.evidence ?? []);
+    return fireLinked(agentId, opts.runId, null, undefined, opts.memory?.evidence ?? []);
   }
   if (opts.dryRun) { const d = await dryRunPlaybook(agentId); return { status: d.status, summary: `${d.summary} ${d.lines.join(" · ")}`, metrics: d.metrics }; }
   const r = await ready(agentId);
   if ("problem" in r) return { status: "skipped", summary: `Not run on the runner: ${r.problem}.` };
   // the follow-up run after a question (docs/inbox.md, inbox slice 2) starts from the answer, written by code
-  const h = opts.answer ? { from: opts.answer.from, summary: opts.answer.note, metrics: {}, kind: "answer" as const }
-    : opts.handoff ? { from: opts.handoff.from, summary: opts.handoff.summary ?? "", metrics: opts.handoff.metrics ?? {} } : null;
+  const h = opts.answer ? { from: opts.answer.from, summary: opts.answer.note, metrics: {}, kind: "answer" as const } : null;
   // shared brain, slice 4b: what has worked for the action types it holds (cloud edition), never stops the run
   const holds = r.spec.tools.map((id) => TOOLS[id]).filter((t) => t?.kind === "action" && t.becomes).map((t) => t!.becomes!);
   // the desk's own tools (docs/desk.md, slice 2) come with the desk, for this run only, never saved on the spec.

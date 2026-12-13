@@ -1,5 +1,8 @@
 # The Ops check
 
+> **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
+
+
 OPERATOR checking on itself for the owner (decided 2026-12-11). It sits at the top of Activity (`/activity#ops`) and
 answers one question: is anything stopping my agents from doing their work? It is code only: no model, no agent and
 no cost.
@@ -30,7 +33,7 @@ never moves an agent's Can do level, cap or budget.
 | --- | --- | --- |
 | A department with an agent on duty has its report unwritten: no agent on duty holds its head seat, nor the company seat | Fix now | Put the head on duty (confirm), or Seat a head (no head, or a retired one) |
 | The company report isn't written | Fix now | Put the company seat's agent on duty, or seat one |
-| The org switch is off while scheduled chains are on | Fix now | Open the switch (Settings > Schedule) |
+| The org switch is off while jobs have a saved schedule | Fix now | Open the switch (Settings > Schedule) |
 | A connection is paused (a sign-in stopped working, or a custom server changed a tool) | Fix now | Sign in again / Open it |
 | Jobs waiting more than 45 minutes past their time (the scheduler isn't running) | Fix now | See the runs |
 | Background jobs that failed in the last 3 days, one row per kind and cause | Fix now at 2 or more, else Worth a look | See the runs |
@@ -55,15 +58,12 @@ scheduler reads it.
 | A department at 80% of its monthly budget with a week or more left | Worth a look | Change the budget |
 | A department that used up its monthly budget | Fix now | Change the budget |
 | An agent stopped by its daily budget on 3 or more of the last 7 days (UTC days, as the budget resets) | Worth a look | Change the budget |
-| Agents on duty that nothing starts (no chain that is on) and that haven't run in 14 days, in one row | Worth a look | Take them off duty (one confirm listing each, with its last run) |
-| A scheduled chain that is on, due in the last 48 hours (since the org switch went on and the chains were last saved) with no run started | Worth a look | Open the chains |
 | An active goal more than 3 days old with no reading in 3 days | Worth a look | Open the goal |
 
 Spend is `usage_ledger` run rows, read a page at a time past the API's row cap and bucketed by the business's own day
-and month; the money words are worked out in code. When the run list hits its own cap, idle agents and cost per run wait
-rather than guess from a cut list. The chains are read as the scheduler reads them (`loadFlow`). Silent
-schedules and stopped goals are checked only while the org switch is on (the switch row covers off). Idle agents aren't
-judged while the saved chains can't be read.
+and month; the money words are worked out in code. When the run list hits its own cap, cost per run waits
+rather than guess from a cut list. Stopped goals are checked only while the org switch is on (the switch row covers off).
+Scheduled jobs are counted from `job_maps` with a schedule start.
 
 **Spend card.** Beside the panel on desktop: this month's spend, its pace against last month, the last 30 days as
 columns (the last 7 amber when the pace row shows) with the 30-day average line, and the top 3 agents this month. On a
@@ -116,7 +116,7 @@ panel without lighting the dot.
 
 A connection counts as used when a run called one of its tools (`run_steps`: each catalog tool's `needs`, its turned-on
 hosted tools `h_<server>__*`, or a custom server's own tool ids), a card used one of its write tools (`agent_actions`, by
-action type), or an active goal's number or a saved event chain names it. Left out (`unusedCandidates`): Shopify and Mercury
+action type), or an active goal's number names it. Left out (`unusedCandidates`): Shopify and Mercury
 (code reads them every day for the daily numbers and the brief), GitHub (agents in Claude reach it through their routine),
 servers with report tools, and sign-ins with no tools a run's steps would show. Each look at `run_steps` stops at the first
 step found. These reads are skipped by the light read, so they never email.

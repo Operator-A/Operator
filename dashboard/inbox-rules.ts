@@ -12,10 +12,10 @@ export type InboxShow = "all" | InboxKind | "learned";
 export const INBOX_HREF = "/inbox";
 
 /** Where a card comes from. Each opens its own detail; every decision goes through that source's own action. */
-export type InboxSource = "approval" | "chain" | "proposal" | "offer" | "scheduled" | "waiting" | "question" | "learned" | "fyi";
+export type InboxSource = "approval" | "proposal" | "offer" | "scheduled" | "waiting" | "question" | "learned" | "fyi";
 
 export interface InboxCard {
-  /** Prefixed with its source (ap_, ok_, pr_, of_, sc_, wt_, qu_, ln_ for the Monday lessons card, fy_), so ids of different tables never meet. */
+  /** Prefixed with its source (ap_, pr_, of_, sc_, wt_, qu_, ln_ for the Monday lessons card, fy_), so ids of different tables never meet. */
   id: string;
   kind: InboxKind;
   source: InboxSource;
@@ -48,12 +48,12 @@ export interface InboxCard {
 }
 
 /** What an FYI is about. Each draws its own detail and names its own link (never a bare "Open"). */
-export type FyiAbout = "ops" | "database" | "photos" | "job" | "chain_draft" | "handbook" | "draft_with_lead" | "offer" | "scheduled" | "waiting";
+export type FyiAbout = "ops" | "database" | "photos" | "job" | "handbook" | "draft_with_lead" | "offer" | "scheduled" | "waiting";
 
 /** The link an FYI's detail offers, in words that say where it goes. */
 export const FYI_LINK: Record<FyiAbout, string> = {
   ops: "Open the Ops check", database: "Check connections",
-  photos: "See the bookkeeper", job: "See the plan", chain_draft: "Open the chains", handbook: "Open the Handbook", draft_with_lead: "See the draft",
+  photos: "See the bookkeeper", job: "See the plan", handbook: "Open the Handbook", draft_with_lead: "See the draft",
   offer: "See the agent", scheduled: "See the action", waiting: "See the change",
 };
 
@@ -137,12 +137,12 @@ export function counts(rows: readonly InboxRow[]): Record<InboxKind, number> & {
 }
 
 /** The red count from card counts alone, for the menu and the bell (no grouping needed). */
-export const redOf = (c: { approvals: number; chainOks: number; proposals: number; questions?: number }) =>
-  c.approvals + c.chainOks + c.proposals + (c.questions ?? 0);
+export const redOf = (c: { approvals: number; proposals: number; questions?: number }) =>
+  c.approvals + c.proposals + (c.questions ?? 0);
 
 /** The red count from the floor's counts (the menu's Inbox, the bell, Today's pill), read with the floor in one round. */
-export const redOfFloor = (f: { approvalTools: readonly string[]; chainOks: number; proposalKinds: readonly string[]; questionsOpen?: number }) =>
-  redOf({ approvals: f.approvalTools.length, chainOks: f.chainOks, proposals: f.proposalKinds.length, questions: f.questionsOpen ?? 0 });
+export const redOfFloor = (f: { approvalTools: readonly string[]; proposalKinds: readonly string[]; questionsOpen?: number }) =>
+  redOf({ approvals: f.approvalTools.length, proposals: f.proposalKinds.length, questions: f.questionsOpen ?? 0 });
 
 /** The rows a chip and the department picker leave. */
 export function filterRows(rows: readonly InboxRow[], show: InboxShow, dept: string | null): InboxRow[] {
@@ -186,7 +186,7 @@ export function inWords(at: number, now: number): string {
 export const whenLine = (c: InboxCard, now: number, group = false) =>
   c.expiresAt == null ? c.line ?? ""
     : c.source === "question" && c.takes != null ? `Takes “${c.takes}” ${inWords(c.expiresAt, now)}`
-    : `${group ? "Oldest expires" : c.source === "chain" ? "Stops by itself" : "Expires"} ${inWords(c.expiresAt, now)}`;
+    : `${group ? "Oldest expires" : "Expires"} ${inWords(c.expiresAt, now)}`;
 
 /** The line next to the page's title: how many wait, and when the soonest goes. */
 export function headline(rows: readonly InboxRow[], now: number): string {

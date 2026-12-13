@@ -5,7 +5,7 @@
 // department (when it runs, budget, job, good result, reads, cost cap) or a goal change. It is words until
 // the owner's Approve. A change that makes a new version then shows Try it and, after a clean try, Go live,
 // like the agent sheet.
-import type { Days } from "@/core/flow-rules";
+import type { Days } from "@/core/days-rules";
 import type { ProposalPlan } from "@/core/proposal-rules";
 import { hireWhenWords } from "@/dashboard/hire-rules";
 

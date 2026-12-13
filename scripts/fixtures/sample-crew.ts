@@ -33,7 +33,6 @@ export const SAMPLE_CREW: Crew = {
     { key: "scout", parent: "sales_head", department: "sales", title: "Scout", sub: "", holder: "agent", agent: "scout", sort: 1 },
     { key: "follow_ups", parent: "sales_head", department: "sales", title: "Follow-ups", sub: "", holder: "open", agent: null, sort: 2 },
   ],
-  flow: { chains: [{ on: true, key: "morning", name: "Morning", start: { days: "daily", time: "07:00", type: "schedule" }, steps: [{ agent: "cfo" }, { agent: "chief", passAlong: true }] }] },
   goals: [
     { department: "finance", title: "Grow months of runway to 1 year", measure: "runway_months", target: 12 },
     { department: "sales", title: "More orders", measure: "orders_month", target: 100 },

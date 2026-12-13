@@ -1,9 +1,9 @@
-// The Inbox's one read round (docs/inbox.md, inbox slice 1): every approval card, chain OK, proposal,
+// The Inbox's one read round (docs/inbox.md, inbox slice 1): every approval card, proposal,
 // trust offer, action going out on Allow, approved change not applied yet and FYI, as InboxCards
 // (dashboard/inbox-rules.ts), with the rows behind them so each detail can draw its own card. Read in one parallel
 // round; nothing here decides anything.
 import { readOpsLight } from "@/core/ops";
-import { getApprovals, getChainOks, type ApprovalItem, type ApprovalsView, type Floor } from "./data";
+import { getApprovals, type ApprovalItem, type ApprovalsView, type Floor } from "./data";
 import { listProposals, type Proposal } from "@/core/proposals";
 import { trustView, type TrustView } from "./trust";
 import { writeBlocker } from "@/core/gateway";
@@ -14,7 +14,6 @@ import { companySeat } from "@/core/org";
 import { loadDeptDrafts, loadHandbookRows } from "@/core/handbook";
 import { HANDBOOK_HREF, draftsOf, handbookNeedLine, waitingRows } from "@/core/handbook-rules";
 import { KIND_WORDS } from "@/core/proposal-rules";
-import type { OkCard } from "@/core/chain-ok-rules";
 import { DONE_DAYS, approvalExpiry, canMarkDone, doneKey, type FyiAbout, type InboxCard } from "./inbox-rules";
 import { db } from "@/core/db";
 import { allOpenQuestions } from "@/core/questions";
@@ -40,7 +39,6 @@ export interface InboxData {
   cards: InboxCard[];
   view: ApprovalsView | null;
   approvals: Record<string, ApprovalItem>;
-  oks: Record<string, OkCard>;
   proposals: Record<string, Proposal>;
   /** Questions agents asked (inbox slice 2), by id. */
   questions: Record<string, QuestionRow>;
@@ -75,9 +73,8 @@ const NO_TRUST = (e: unknown): TrustView => ({ offers: [], scheduled: [], lines:
 export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
   const org = f.chart;
   const controls = controlsOn();
-  const [view, oks, props, trust, blocker, hbRows, deptDrafts, bill, asked, doneRows, photos, ops] = await Promise.all([
+  const [view, props, trust, blocker, hbRows, deptDrafts, bill, asked, doneRows, photos, ops] = await Promise.all([
     getApprovals(full).catch(() => null),
-    getChainOks().then((x) => x ?? []).catch(() => [] as OkCard[]),
     // pending ones on their own, so a busy history never pushes a waiting one out
     Promise.all([listProposals(["pending"], 60), full ? listProposals(["accepted", "declined", "built", "failed"], 20) : Promise.resolve([])]).then(([p, d]) => (p ? [...p, ...(d ?? [])] : null)).catch(() => null),
     full ? trustView().catch(NO_TRUST) : Promise.resolve(NO_TRUST(null)),
@@ -117,9 +114,6 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
   // questions agents asked (inbox slice 2): Answer cards, red until answered or they take their default
   for (const q of asked) {
     cards.push(card({ id: `qu_${q.id}`, kind: "answer", source: "question", ref: q.id, agentId: q.agent_id, who: nameOf(q.agent_id), deptId: agentDept(q.agent_id), title: q.question, createdAt: q.created_at, expiresAt: Date.parse(q.expires_at), takes: q.options[q.default_choice] }));
-  }
-  for (const c of oks) {
-    cards.push(card({ id: `ok_${c.id}`, kind: "approve", source: "chain", ref: c.id, agentId: null, who: c.chainName, deptId: c.dept, title: c.note ?? `Approve ${c.fromName}’s result to go on`, createdAt: c.createdAt, expiresAt: Date.parse(c.dueAt) }));
   }
   const pendingProps = (props ?? []).filter((p) => p.state === "pending");
   for (const p of pendingProps) {
@@ -171,7 +165,7 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
     cards: shownCards, doneKeys, photos, learnedOn: ln?.onCard.length ?? 0,
     done: doneRows.slice(0, 20).map((r) => ({ key: r.card_key, title: r.title, at: r.done_at })), view, blocker, controls, chief, trust,
     approvals: by([...pendingAll, ...(view?.waiting ?? [])], (i) => i.id),
-    oks: by(oks, (c) => c.id), proposals: by(pendingProps, (p) => p.id), questions: by(asked, (q) => q.id),
+    proposals: by(pendingProps, (p) => p.id), questions: by(asked, (q) => q.id),
     propCost: Object.fromEntries(pendingProps.flatMap((p) => { const c = costOf(p, bill); return c ? [[p.id, c]] : []; })),
     depts: (org?.departments ?? []).map((d) => ({ id: d.id, name: d.name })),
     decidedProps: (props ?? []).filter((p) => p.state !== "pending").slice(0, 20),

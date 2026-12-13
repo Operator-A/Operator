@@ -14,7 +14,6 @@ const rows = installRows("sample", crew, () => `00000000-0000-4000-8000-${String
 assert.equal(rows.agents.length, crew.agents.length);
 assert.ok(rows.agents.every((a) => a.enabled === false), "every agent installs off duty");
 assert.ok(rows.agent_playbooks.every((p) => p.status === "proposed" && p.auto === false), "every playbook waits for the owner");
-assert.ok((rows.crew_flow[0].flow as { chains: { on: boolean }[] }).chains.every((c) => c.on === false), "every chain installs off");
 assert.ok(rows.goals.every((g) => g.due_on === null && g.state === "active"), "goals install with no due date");
 assert.ok(rows.agent_defs.every((d) => d.version === 1 && d.active === true && d.created_by === "pack:sample"));
 // a spec installs exactly as the template wrote it: readSpec dropped nothing
@@ -24,7 +23,7 @@ const seen = new Set<unknown>();
 for (const s of rows.seats) { assert.ok(s.parent_id === null || seen.has(s.parent_id), `${String(s.title)} comes after its parent`); seen.add(s.id); }
 assert.equal(rows.seats.length, crew.seats.length);
 // no policies, memory, vendors or connections: those start at code defaults or empty
-assert.deepEqual(Object.keys(rows).sort(), ["agent_defs", "agent_playbooks", "agents", "crew_flow", "departments", "goals", "seats"]);
+assert.deepEqual(Object.keys(rows).sort(), ["agent_defs", "agent_playbooks", "agents", "departments", "goals", "seats"], "no chains install (jobs slice 2)");
 
 // a broken crew is refused, not half installed
 const broken = (f: (c: Crew) => void) => { const c = structuredClone(crew) as Crew; f(c); return c; };
@@ -38,6 +37,5 @@ refuses(broken((c) => { c.goals[0].department = "nowhere"; }), /no department/);
 refuses(broken((c) => { (c.specs.cfo as { tools: string[] }).tools.push("calendar_hold"); }), /only by an approver/);
 refuses(broken((c) => { c.goals[0].measure = "made_up"; }), /no measure/);
 refuses(broken((c) => { c.agents[0].daily_budget_usd = 500; }), /daily budget/);
-refuses(broken((c) => { (c.flow as { chains: { steps: { agent: string }[] }[] }).chains[0].steps[0].agent = "ghost"; }), /flow/);
 
 console.log(`check:install ok (${crew.agents.length} agents, ${crew.seats.length} seats, ${Object.keys(crew.playbooks).length} playbooks)`);

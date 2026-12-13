@@ -3,7 +3,7 @@ import "server-only";
 // price list and the business's billing. Every screen that shows a cost reads it from here.
 import { estimateRun, monthCost, runCost, type Billing, type Effort, type MonthCost, type RealCost, type RunCost } from "@/core/cost-rules";
 import { modelDef } from "@/integrations/models";
-import { DAY_RUNS } from "@/core/flow-rules";
+import { DAY_RUNS } from "@/core/days-rules";
 import { BRAINS, HIRE_STEPS, type Brain } from "@/core/proposal-rules";
 import { billingNow } from "@/integrations/anthropic";
 

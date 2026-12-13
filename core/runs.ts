@@ -44,16 +44,13 @@ export interface RunResult {
   outside?: boolean;
   /** For an agent that keeps no working memory: the model read its memory, so next-run notes count down. */
   readMemory?: boolean;
-  /** Numbers computed in code (core/flow.ts METRICS), for chain checks and hand-offs. */
+  /** Numbers computed in code. */
   metrics?: Record<string, number>;
   /** A long run saved its place and queued its next hop (docs/desk.md): the run row stays running, nothing is saved yet. */
   hopped?: boolean;
   /** The run's brief (docs/run-briefs.md): one line, found, missing, next steps, write-up; withRun saves it on the run. */
   brief?: Brief;
 }
-
-/** Which chain a run belongs to (core/chain.ts). */
-export interface RunChain { chainId: string; key: string; step: number; parent?: string }
 
 /**
  * Why the agent may not run now (disabled, over today's budget, its department over this
@@ -113,24 +110,21 @@ async function deptBlocked(agentId: string): Promise<string | null> {
  * Trigger "preview" (a try from the builder) loads none: the job reads memory itself without
  * changing it.
  */
-export async function withRun(agentId: string, trigger: string, job: (runId: string, memory: MemoryLoad | null) => Promise<RunResult>, opts: { chain?: RunChain; quick?: boolean; onStart?: (runId: string) => void; resume?: string; parent?: string } = {}): Promise<RunResult & { runId: string }> {
-  return traced("run", { "operator.agent": agentId, "operator.trigger": trigger, "operator.chain": opts.chain?.key }, async (set) => {
+export async function withRun(agentId: string, trigger: string, job: (runId: string, memory: MemoryLoad | null) => Promise<RunResult>, opts: { quick?: boolean; onStart?: (runId: string) => void; resume?: string; parent?: string } = {}): Promise<RunResult & { runId: string }> {
+  return traced("run", { "operator.agent": agentId, "operator.trigger": trigger }, async (set) => {
     const out = await loggedRun(agentId, trigger, job, opts, (runId) => { set({ "operator.run": runId }); opts.onStart?.(runId); });
     set({ "operator.status": out.status, "operator.tokens_in": out.tokensIn ?? 0, "operator.tokens_out": out.tokensOut ?? 0, "operator.cost_usd": out.costUsd ?? 0 });
     return out;
   });
 }
 
-async function loggedRun(agentId: string, trigger: string, job: (runId: string, memory: MemoryLoad | null) => Promise<RunResult>, opts: { chain?: RunChain; quick?: boolean; resume?: string; parent?: string }, started: (runId: string) => void): Promise<RunResult & { runId: string }> {
-  // chain columns arrive with the crew_flow migration; only a chain run names them
-  const c = opts.chain;
-  const chainCols = c ? { chain_id: c.chainId, chain_key: c.key, chain_step: c.step, ...(c.parent ? { parent_run_id: c.parent } : {}) } : {};
+async function loggedRun(agentId: string, trigger: string, job: (runId: string, memory: MemoryLoad | null) => Promise<RunResult>, opts: { quick?: boolean; resume?: string; parent?: string }, started: (runId: string) => void): Promise<RunResult & { runId: string }> {
   // a hand-off (docs/handoffs.md) names the run that asked for it, and an ask's answer the chat run that planned it
-  const parentCols = !c && opts.parent ? { parent_run_id: opts.parent } : {};
+  const parentCols = opts.parent ? { parent_run_id: opts.parent } : {};
   // the next hop of a long run (docs/desk.md) goes on in the run row it started with; every check below runs again
   const { data: run, error } = opts.resume
     ? await db().from("agent_runs").select("id, started_at").eq("id", opts.resume).eq("agent_id", agentId).eq("status", "running").is("ended_at", null).single()
-    : await db().from("agent_runs").insert({ agent_id: agentId, trigger, ...chainCols, ...parentCols }).select("id, started_at").single();
+    : await db().from("agent_runs").insert({ agent_id: agentId, trigger, ...parentCols }).select("id, started_at").single();
   if (error || !run) throw new Error(`Could not ${opts.resume ? "pick up the run" : "start run"}: ${error?.message}`);
   started(run.id);
   const finish = (patch: Record<string, unknown>) => db().from("agent_runs").update({ ended_at: new Date().toISOString(), ...patch }).eq("id", run.id);
@@ -139,9 +133,9 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
   const billing: Billing = await billingNow().catch(() => "own_key" as const);
   try {
     const blocked = await blockedReason(agentId, trigger, billing);
-    // an Ask a model chain step (opts.quick) is not the agent thinking either: it only pays for it
+    // a report run (opts.quick) is not the agent thinking either: it only pays for it
     // the follow-up run after a question's answer (trigger "answer", docs/inbox.md) is the agent doing its job too
-    const agentRun = !blocked && !opts.quick && (trigger === "cron" || trigger === "manual" || trigger === "chain" || trigger === "answer");
+    const agentRun = !blocked && !opts.quick && (trigger === "cron" || trigger === "manual" || trigger === "answer");
     // only agent runs load memory; a gateway apply run (trigger "approval") is not the agent thinking,
     // and a Preview reads memory itself without counting anything down
     if (agentRun) {

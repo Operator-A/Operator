@@ -95,16 +95,6 @@ export function firstJobPhase<R extends JobRun>(s: { offer: boolean; firstJob: {
   return now - ended < DONE_FOR_MS ? { phase: "done", run } : null;
 }
 
-/**
- * The chains the first run turns on: every chain with a step for one of `ids` (the first agent and Avery). Steps of
- * agents still off duty are skipped at $0 by withRun, so a shared chain like the morning one still reaches Avery when
- * its step runs on "any". A chain with none of them stays as it is.
- */
-export function firstJobChains<C extends { key: string; on: boolean; steps: readonly { agent?: string }[] }>(chains: readonly C[], ids: readonly string[]): { chains: C[]; on: string[] } {
-  const next = chains.map((c) => (c.on || !c.steps.some((s) => !!s.agent && ids.includes(s.agent)) ? c : { ...c, on: true }));
-  return { chains: next, on: next.filter((c, i) => c.on && !chains[i].on).map((c) => c.key) };
-}
-
 /** "11 seconds", "2 minutes": how long the first run took, from its start and end. */
 export function tookWords(startedAt: string, endedAt: string | null): string | null {
   if (!endedAt) return null;

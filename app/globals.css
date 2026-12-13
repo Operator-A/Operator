@@ -3388,7 +3388,6 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .jb-days { display: flex; gap: 4px; flex-wrap: wrap; }
 .jb-days button { min-width: 44px; min-height: 40px; border-radius: 10px; border: 1px solid var(--jb-line); background: var(--jb-solid); color: var(--ink); font: 600 13px Inter, system-ui, sans-serif; cursor: pointer; }
 .jb-days button.on { background: var(--jb-dark); color: var(--jb-on-dark); border-color: var(--jb-dark); }
-.jb-notes { margin: 6px 0 0; padding-left: 18px; font-size: 13px; } .jb-notes li { margin: 2px 0; }
 .jb-pulse { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--jb-blue-ink); min-height: 19px; animation: jb-in .35s ease; }
 .jb-pulse i { width: 7px; height: 7px; border-radius: 99px; background: #7C8CF8; animation: jb-blink 1.2s ease-in-out infinite; }
 .jb-n { position: relative; }

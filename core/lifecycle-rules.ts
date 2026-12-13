@@ -6,7 +6,6 @@
 // down (a cap breach sends it back to training) or suggests. A stage never grants a tool or raises a level: while an
 // agent is a new hire or in training its writes stay at Ask me, and the safety floor holds at every stage.
 import { NOT_WORK, workRun } from "@/core/scoreboard-rules";
-import type { Chain } from "@/core/flow-rules";
 
 export type Stage = "new" | "training" | "own" | "retired";
 export const STAGES: readonly Stage[] = ["new", "training", "own", "retired"];
@@ -105,17 +104,11 @@ export function planMove(move: LifeMove, s: Stage | null, good: number, name: st
 export const RETIRE_WHY_MAX = 200;
 export const retireWhy = (x: unknown): string => (typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, RETIRE_WHY_MAX) : "");
 
-/** The chains that are on and have a step this agent runs: retiring turns them off (decided 2026-12-07), never skips the step. */
-export const chainsUsing = (chains: readonly Chain[], agentId: string): Chain[] => chains.filter((c) => c.on && c.steps.some((s) => s.agent === agentId));
-/** The flow with those chains turned off; every other chain as it was. */
-export const chainsOff = (chains: readonly Chain[], keys: readonly string[]): Chain[] => chains.map((c) => (keys.includes(c.key) ? { ...c, on: false } : c));
-
 /** What retiring does, read fresh when the confirm opens: the confirm lists it with real names. */
 export interface RetireFacts {
   name: string;
   /** Its seat and who it reports to, or null when it sits in no seat. */
   seat: { title: string; dept: string; boss: string | null } | null;
-  chains: string[];
   /** What its drafts waiting on an approver are about (their card titles), newest first. */
   drafts: string[];
   /** How many of its writes are on Allow. */

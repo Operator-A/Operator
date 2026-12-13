@@ -4,7 +4,7 @@
 // existing owner action behind its own confirm, or a link to where it is fixed: nothing here changes anything.
 // Error text and job outcomes are untrusted: they are shown cut, and never choose a fix (the fix comes from the
 // fixed cause list below; an unknown cause gets See the runs). Slice 2 adds drift (Worth a look): spend pace, cost per
-// run, department budgets, daily budget stops, idle agents, silent schedules and goals that stopped updating, and the
+// run, department budgets, daily budget stops, and goals that stopped updating, and the
 // Spend card's numbers. Money is added up in cents, in code.
 import { liveFor } from "@/core/long-run-rules";
 
@@ -34,7 +34,6 @@ export interface Fine { k: string; v: string }
 export interface OpsAgent {
   id: string; name: string; enabled: boolean; dailyBudgetUsd: number;
   /** Retired agents can't go on duty until rehired. */ retired?: boolean;
-  /** A chain that is on starts it (a schedule, a live event, after another agent). */ started?: boolean;
   createdAt?: string;
 }
 export interface OpsRun { id?: string; agentId: string; status: string; error: string | null; startedAt: string; trigger: string; costUsd?: number; summary?: string | null; hops?: number | null }
@@ -77,8 +76,8 @@ export interface OpsFacts {
   /** Null when the switch can't be read (no row yet is off, as the scheduler reads it). */
   orgOn: boolean | null;
   orgSince: string | null;
-  /** Scheduled chains that are on (they start only while the org switch is on). */
-  scheduledChains: number;
+  /** Jobs that start on a schedule (they start only while the org switch is on). */
+  scheduledJobs: number;
   /** Null before the org chart migration. */
   depts: OpsDept[] | null;
   companyAgent: string | null;
@@ -91,8 +90,6 @@ export interface OpsFacts {
   spend?: OpsSpend | null;
   /** Departments with a monthly budget, and what their agents spent this month. */
   budgets?: { id: string; name: string; budgetUsd: number; spentCents: number }[];
-  /** Scheduled chains that are on, with the firings due in the last SILENT_HOURS (bar the last half hour) and how many started. */
-  schedules?: { key: string; name: string; due: number; fired: number; lastDue: number | null }[];
   /** Active goals and the day of their newest reading. */
   goals?: { id: string; title: string; deptId: string; lastDay: string | null; createdAt: string }[];
   /** Approval cards that expired unanswered in the last 7 days, and the hours a card waits before it does. */
@@ -139,17 +136,13 @@ export const OPS_RULES = {
   EXPIRE_SOON_DAYS: 2,
   /** A connection no run or card used in this many days. */
   UNUSED_DAYS: 30,
-  /** On duty, nothing starts it, no run in this many days (and on the crew at least as long). */
-  IDLE_DAYS: 14,
-  /** A scheduled chain due in the last this many hours that never started. */
-  SILENT_HOURS: 48,
   /** A goal with no reading for this many days, while the org is on. */
   GOAL_DAYS: 3,
 } as const;
 
 /** What a background job is, in words; an unknown kind reads as a background job. */
 export const JOB_LABEL: Record<string, string> = {
-  report: "A daily report", chain_step: "A chain step", handoff: "A hand-off", run_continue: "A long run’s next part",
+  report: "A daily report", handoff: "A hand-off", run_continue: "A long run’s next part",
   answer: "A follow-up to your answer", shopify_privacy: "A Shopify privacy request",
 };
 
@@ -226,8 +219,8 @@ export function opsFindings(f: OpsFacts): Finding[] {
   }
 
   // the org switch is off, so nothing scheduled starts
-  if (f.orgOn === false && f.scheduledChains > 0) {
-    out.push({ key: "org_off", level: "fix", title: "Nothing scheduled is running", why: `The org switch is off${f.orgSince ? ` since ${day(f.orgSince)}` : ""}, so ${plural(f.scheduledChains, "scheduled chain")} don’t start.`, fix: { kind: "link", label: "Open the switch", href: "/settings/schedule" } });
+  if (f.orgOn === false && f.scheduledJobs > 0) {
+    out.push({ key: "org_off", level: "fix", title: "Nothing scheduled is running", why: `The org switch is off${f.orgSince ? ` since ${day(f.orgSince)}` : ""}, so ${plural(f.scheduledJobs, "scheduled job")} don’t start.`, fix: { kind: "link", label: "Open the switch", href: "/settings/schedule" } });
   }
 
   for (const p of f.paused) {
@@ -328,7 +321,6 @@ export function opsFine(f: OpsFacts, found: readonly Finding[]): Fine[] {
   if (f.spend && !has("pace") && !has("run_cost")) out.push({ k: "Spend", v: `${usd(f.spend.monthCents / 100)} so far in ${f.spend.monthWord}, on a steady pace` });
   if (f.budgets && !has("dept_budget")) out.push({ k: "Budgets", v: f.budgets.length ? "no department near its budget" : "no department budgets set" });
   if (!has("budget_stops") && read("runs")) out.push({ k: "Daily budgets", v: "no agent stopped often this week" });
-  if (f.schedules && f.orgOn && !has("silent")) out.push({ k: "Schedules", v: `${plural(f.schedules.length, "scheduled chain")}, each started on time` });
   if (f.expiredApprovals && !has("approvals_expired")) out.push({ k: "Approvals", v: f.expiredApprovals.count ? `${plural(f.expiredApprovals.count, "card")} expired this week` : "none expired this week" });
   if (f.expiring && !has("lessons_expiring") && !has("skills_expiring")) out.push({ k: "Suggestions", v: "no lesson or skill about to expire" });
   if (f.handbookStale && !has("handbook_stale")) out.push({ k: "Handbook", v: "every kept page looked at in 90 days" });
@@ -432,40 +424,7 @@ function driftFindings(f: OpsFacts, byId: Map<string, OpsAgent>, day: (iso: stri
     });
   }
 
-  // on duty with nothing to do: no chain starts it and it hasn't run in IDLE_DAYS
-  const idleSince = f.now - OPS_RULES.IDLE_DAYS * 864e5;
-  const ran = new Set(f.runs.filter((r) => r.trigger !== "preview" && r.status !== "skipped" && Date.parse(r.startedAt) >= idleSince).map((r) => r.agentId));
-  const idle = f.agents.filter((a) => a.enabled && !a.started && !ran.has(a.id) && (!a.createdAt || Date.parse(a.createdAt) < idleSince));
-  // without the saved chains nothing can be said about what starts an agent
-  if (idle.length && !f.unread.includes("chains") && !(f.runsFrom && f.runsFrom > idleSince)) {
-    const lastRun = (id: string) => f.runs.find((r) => r.agentId === id && r.trigger !== "preview" && r.status !== "skipped");
-    const names = idle.map((a) => a.name);
-    out.push({
-      key: "idle", level: "look", title: idle.length === 1 ? `${idle[0].name} is on duty with nothing to do` : `${idle.length} agents on duty with nothing to do`,
-      why: `Nothing starts ${idle.length === 1 ? "it" : "them"} and ${idle.length === 1 ? "it hasn’t" : "none has"} run in ${OPS_RULES.IDLE_DAYS} days: ${names.slice(0, 8).join(", ")}${names.length > 8 ? ` and ${names.length - 8} more` : ""}.`,
-      fix: {
-        kind: "duty", label: idle.length === 1 ? "Take off duty" : "Take them off duty", agentId: idle[0].id, on: false, agentIds: idle.map((a) => a.id),
-        confirm: {
-          title: idle.length === 1 ? `Take ${idle[0].name} off duty?` : `Take ${idle.length} agents off duty?`,
-          rows: idle.slice(0, 12).map((a) => { const r = lastRun(a.id); return { k: a.name, v: r ? `Last ran ${day(r.startedAt)}` : `No run in ${OPS_RULES.IDLE_DAYS} days` }; }),
-          note: "No schedule, chain or live event starts these agents. They keep everything; put any back on duty from its page.",
-          go: idle.length === 1 ? "Take off duty" : `Take ${idle.length} off duty`,
-        },
-      },
-      sig: idle.map((a) => a.id).sort().join(","),
-    });
-  }
-
-  // a scheduled chain that was due and never started (only while the org is on: the switch row covers off)
   if (f.orgOn) {
-    for (const c of f.schedules ?? []) {
-      if (c.due < 1 || c.fired > 0) continue;
-      out.push({
-        key: `silent:${keyPart(c.key)}`, level: "look", title: `${c.name} didn’t start on schedule`,
-        why: `It was due ${c.due === 1 ? "once" : `${c.due} times`} in the last ${OPS_RULES.SILENT_HOURS} hours${c.lastDue ? `, last on ${day(new Date(c.lastDue).toISOString())}` : ""}, and no run started.`,
-        fix: { kind: "link", label: "Open the chains", href: "/settings/schedule#chains" }, sig: `${c.lastDue ?? ""}`,
-      });
-    }
     // a goal that stopped updating
     const cutoff = dayKey(f.tz, f.now - OPS_RULES.GOAL_DAYS * 864e5);
     for (const g of f.goals ?? []) {
@@ -527,7 +486,7 @@ export const USED_ELSEWHERE: ReadonlySet<string> = new Set(["shopify", "mercury"
 
 /**
  * The connections the unused check asks about: signed in over UNUSED_DAYS ago, not paused, not read by code every day, no
- * card used one of its write tools, no goal or saved event chain names it, and with tools a run's steps would show
+ * card used one of its write tools, no goal names it, and with tools a run's steps would show
  * (`toolsOf` null: it can't tell, so it says nothing). The query for each is then one look at run_steps.
  */
 export function unusedCandidates(conns: readonly { id: string; paused_at: string | null; connected_at: string | null }[], now: number,

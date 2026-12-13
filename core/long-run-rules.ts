@@ -51,8 +51,8 @@ export function runLimits(spec: { maxSteps: number; maxCostUsd: number }, rl: Ru
   return { maxSteps: spec.maxSteps, maxCostUsd: spec.maxCostUsd, maxMs: QUICK_MINUTES * 60_000, long: false };
 }
 
-/** Only these runs may be long: the agent doing its job (on a schedule, by hand or in a chain). A try or a chat stays Quick. */
-export const mayRunLong = (trigger: string) => trigger === "cron" || trigger === "manual" || trigger === "chain";
+/** Only these runs may be long: the agent doing its job (on a schedule or by hand). A try or a chat stays Quick. */
+export const mayRunLong = (trigger: string) => trigger === "cron" || trigger === "manual";
 
 // ---- Where a run is: what a hop decides before each model turn.
 
@@ -82,14 +82,13 @@ export const WRAP_NOTE = "Time to wrap up. Call finish now with what you have, a
 /** One run_continue job per hop of a run: kicking the same hop twice does nothing. */
 export const continueKey = (runId: string, hop: number) => `run:${runId}:${hop}`;
 
-/** A run_continue job's payload: the run and the agent, nothing else (plus the chain the run is a step of, if any). */
-export function readContinuePayload(p: unknown): { runId: string; agentId: string; chain: Record<string, unknown> | null } | null {
+/** A run_continue job's payload: the run and the agent, nothing else. */
+export function readContinuePayload(p: unknown): { runId: string; agentId: string } | null {
   if (!p || typeof p !== "object" || Array.isArray(p)) return null;
-  const { runId, agentId, chain } = p as Record<string, unknown>;
+  const { runId, agentId } = p as Record<string, unknown>;
   if (typeof runId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(runId)) return null;
   if (typeof agentId !== "string" || !/^[a-z0-9_]{1,60}$/.test(agentId)) return null;
-  if (chain !== undefined && chain !== null && (typeof chain !== "object" || Array.isArray(chain))) return null;
-  return { runId, agentId, chain: (chain as Record<string, unknown> | undefined) ?? null };
+  return { runId, agentId };
 }
 
 /** A run that took a hop stays live longer than a quick one. */

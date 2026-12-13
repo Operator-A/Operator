@@ -3,13 +3,8 @@
 // Pure: reads files, no database. Run: npm run check:first-job
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEPT_PACKS } from "../core/packs";
 import { TOOLS } from "../core/tools/catalog";
-import { SETUP_AGENT } from "../core/setup-rules";
-import { DONE_FOR_MS, firstJobChains, firstJobPhase, firstReady, firstRunRows, missingTiles, readFirstJobTap, runnableSteps, tookWords, type FirstRunRow, type JobRun } from "../core/first-job-rules";
-import { mergePacks } from "../core/pack-rules";
-import { planOrgOn } from "../dashboard/orgPlan";
-import type { Chain } from "../core/flow-rules";
+import { DONE_FOR_MS, firstJobPhase, firstReady, firstRunRows, missingTiles, readFirstJobTap, runnableSteps, tookWords, type FirstRunRow, type JobRun } from "../core/first-job-rules";
 import type { ToolTileId } from "../core/tools-step-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
@@ -89,28 +84,10 @@ assert.equal(tookWords("2026-11-30T20:00:00Z", "2026-11-30T20:02:10Z"), "2 minut
 assert.equal(tookWords("2026-11-30T20:00:10Z", "2026-11-30T20:00:00Z"), "0 seconds", "a clock skew never reads negative");
 assert.equal(tookWords("nope", "2026-11-30T20:00:00Z"), null);
 
-// ---- the chains the tap turns on: every chain with the first agent or Avery in it, nothing else
-{
-  const chains = (mergePacks([...DEPT_PACKS]).flow.chains as Chain[]).map((c) => ({ ...c, on: false }));
-  const ids = ["bookkeeper", SETUP_AGENT];
-  const turned = firstJobChains(chains, ids);
-  assert.deepEqual(turned.on.sort(), chains.filter((c) => c.steps.some((s) => !!s.agent && ids.includes(s.agent))).map((c) => c.key).sort());
-  assert.ok(turned.on.includes("morning"), "the morning chain (Avery's summary)");
-  const morning = turned.chains.find((c) => c.key === "morning")!;
-  const avStep = morning.steps.findIndex((s) => s.agent === SETUP_AGENT);
-  assert.ok(avStep === 0 || morning.steps[avStep].when === "any", "a step skipped while off duty still hands on to Avery");
-  assert.deepEqual(firstJobChains(turned.chains, ids).on, [], "turning on twice changes nothing");
-  assert.deepEqual(firstJobChains(chains, ["nobody"]).on, []);
-  const allAgents = DEPT_PACKS.flatMap((t) => t.agents.map((a) => a.id));
-  const plan = planOrgOn(allAgents.map((id) => ({ id, name: id, inOrg: ids.includes(id), perRun: 0.01 })), turned.chains, T, "America/Chicago");
-  assert.deepEqual(plan.wake.map((w) => w.id).sort(), [...ids].sort(), "only the two wake");
-  assert.ok(plan.wake.find((w) => w.id === SETUP_AGENT)?.firstRun, "Avery's morning summary is scheduled");
-}
-
 // ---- the action re-checks in code; /start and the Company page draw it
 {
   const actions = read("dashboard/actions.ts");
-  const fn = actions.slice(actions.indexOf("export async function startFirstJob"), actions.indexOf("function firstJobPlan"));
+  const fn = actions.slice(actions.indexOf("export async function startFirstJob"), actions.indexOf("export async function turnOrgBackOn"));
   assert.match(fn, /^export async function startFirstJob\(agentId: string\): Promise<ActionResult> \{\n  const \{ me, no \} = await asRole\("owner"\)/, "the owner's, checked first");
   assert.match(fn, /controlsOn\(\)/);
   assert.match(fn, /readFirstJobTap\(agentId, st, cur\.rows\)/, "the tap is checked against the rows now");
@@ -118,8 +95,8 @@ assert.equal(tookWords("nope", "2026-11-30T20:00:00Z"), null);
   assert.ok(fn.indexOf("planBlock") < fn.indexOf("approvePlaybook"), "the plan check comes before anything changes");
   assert.match(fn, /runnableSteps\(p\.steps\.map\(\(s\) => s\.tool\), needsOf, cur\.connected\)/, "each first playbook is approved with only the steps that can run");
   assert.doesNotMatch(fn, /approvePlaybook\(id, p\.id, p\.steps\.map\(\(_, i\) => i\)\)/, "never every step blindly");
-  assert.match(fn, /firstJobChains/);
-  assert.ok(fn.indexOf("setOrg(true") > fn.indexOf("saveFlowVersion"), "the switch last, after the chains");
+  assert.doesNotMatch(fn, /firstJobChains|saveFlowVersion/, "no chains: they were removed (jobs slice 2)");
+  assert.ok(fn.indexOf("setOrg(true") > fn.indexOf("startTraining"), "the switch last, after duty");
   assert.ok(fn.indexOf("markFirstJob") < fn.indexOf("startRun("), "marked before the run, so setupRunBlock lets it through");
   assert.match(fn, /startRun\(tap\.agentId, who\.name, "setup"\)/, "through Run now's path (withRun, the daily budget), as a setup run");
   assert.doesNotMatch(fn, /startTry|isTry/, "no first try: every pick has a playbook from its pack");

@@ -11,8 +11,6 @@ import { companySeat, deptAgentIds, headOf, type Org } from "@/core/org-rules";
 import { orgTz } from "@/core/tz";
 import { orgOn } from "@/core/org-switch";
 import { enqueue } from "@/core/jobs";
-import { firingsBetween } from "@/core/flow-rules";
-import type { Chain } from "@/core/flow-rules";
 import { costUsd } from "@/integrations/anthropic";
 import { modelClient, type ModelClient } from "@/integrations/llm";
 import {
@@ -109,22 +107,20 @@ async function payerFor(org: Org, deptId: string): Promise<string | null> {
 }
 
 /**
- * For the scheduler, while the org is on: queues today's report job for each department whose reports are due (after
- * its morning firings, or at noon). One job per department per day (its dedupe key), so a report is written once.
+ * For the scheduler, while the org is on: queues today's report job for each department whose reports are due (at noon,
+ * or once its runs are done). One job per department per day (its dedupe key), so a report is written once.
  */
-export async function queueReports(now: number, chains: readonly Chain[]): Promise<string[]> {
+export async function queueReports(now: number): Promise<string[]> {
   if (!(await orgOn())) return [];
   const [org, tz] = await Promise.all([loadOrg(), orgTz()]);
   if (!org) return [];
   const day = todayIn(tz, now);
-  const from = Date.parse(`${day}T00:00:00Z`) - 864e5, to = from + 3 * 864e5;
   const queued: string[] = [];
   for (const d of org.departments) {
     const ids = new Set(deptAgentIds(org, d.id));
     if (!ids.size) continue;
-    const firings = chains.filter((c) => c.on && c.steps.some((s) => !!s.agent && ids.has(s.agent))).flatMap((c) => firingsBetween(c, from, to, tz));
     const { data: going } = await db().from("agent_runs").select("id").in("agent_id", [...ids]).eq("status", "running").gte("started_at", new Date(now - 6 * 6e4).toISOString()).limit(1);
-    if (!reportDue(now, tz, firings, !!going?.length)) continue;
+    if (!reportDue(now, tz, [], !!going?.length)) continue;
     if (await enqueue("report", reportPayload(d.id, day), reportDedupe(d.id, day))) queued.push(d.name);
   }
   // the company report, once every department with agents has today's report, or at 1 PM at the latest

@@ -2,12 +2,7 @@ import "server-only";
 // Everything the Control Room reads. Server only: the service-role client never reaches
 // the browser, and every function checks the login first.
 import { isDoerId } from "@/core/jobmap-rules";
-import { imageLink } from "@/core/image-step";
-import { when } from "@/dashboard/format";
-import { chainRunImages, chainRunView, type ChainRunView } from "@/core/chain-view";
 import { PROVIDER_BY_ID } from "@/core/model-key-rules";
-import { pendingOks } from "@/core/chain-ok";
-import type { OkCard } from "@/core/chain-ok-rules";
 import { orgTz } from "@/core/tz";
 import { DEFAULT_TZ } from "@/core/time";
 import { cache } from "react";
@@ -22,7 +17,6 @@ import type { Reach } from "@/core/memory-rules";
 import { agentDepartment, agentNames, loadOrg, type Org } from "@/core/org";
 import { reactionTally, reactionsOf, reactionsOnRun, type Reaction } from "@/core/reactions";
 import type { Tally } from "@/core/reaction-rules";
-import { readFlow, type Chain, type Crew } from "@/core/flow";
 import { TOOLS } from "@/core/tools/catalog";
 import { BOOKKEEPING } from "@/core/scoreboard-rules";
 import { CLAUDE_KEY_ID, mcpStatuses, vaultReady, type McpStatus } from "@/integrations/mcp";
@@ -39,7 +33,6 @@ import type { CrewMember, IntegrationId } from "./crew";
 import { buildCrew, memberOf, type RosterRow, type RosterSpec } from "./roster";
 import { runCostOf, type CostSpec } from "./cost";
 import { realCost } from "@/core/cost-rules";
-import { MODEL_LIST } from "@/integrations/models";
 import { SESSION_COOKIE, sessionOf } from "./session";
 import { memberById } from "@/core/members";
 import { atLeast, refusal, type Member, type Role } from "@/core/roles";
@@ -130,10 +123,6 @@ export interface Roster {
   /** Every agent with a live version, oldest first (dashboard/roster.ts). */
   crew: CrewMember[];
   byId: Record<string, CrewMember>;
-  /** The agents a chain may pick, for Crew > Schedule and the chain actions. */
-  palette: Crew;
-  /** The active flow's chains (read once here), for the agent sheet's hand-offs (card 400). */
-  chains: Chain[];
 }
 
 /** What waits on the owner (card 304): getCounts. */
@@ -149,10 +138,6 @@ export interface Counts {
   proposalKinds: string[];
   /** Who made each approval waiting on the owner and its department (null: not in one), for the red counts on each department and agent (docs/department-pages.md). */
   approvalOwners: { agent: string; dept: string | null }[];
-  /** Chains held at a Wait for my OK step (chains slice 3); also counted in approvalsPending and approvalOwners (agent ""). */
-  chainOks: number;
-  /** Chains drafted from Claude waiting to be used or discarded (card 435); 0 until that migration is applied. */
-  chainDrafts: number;
   /** Questions agents asked that wait for an answer (inbox slice 2); 0 before that migration. */
   questionsOpen: number;
   /** Person's jobs from this week's head plans that the owner hasn't marked done (slice 4). */
@@ -283,19 +268,19 @@ export const getOrgSwitch = cache(async (): Promise<OrgState> => {
 });
 
 /**
- * The crew (card 304): agents, their live saved setups, the schedule's chains, the org chart, and the
+ * The crew (card 304): agents, their live saved setups, the org chart, and the
  * last 60 days of runs (newest first, at most 1000), which say what a run costs and what is live.
  * One round, after the sign-in check like every piece.
  */
 export const getRoster = cache(async (): Promise<Roster> => {
   await cookies();
   const now = Date.now();
-  const empty: Roster = { ok: false, now, agents: {}, runs: [], spentToday: {}, grants: {}, liveVersion: {}, ...buildCrew([]), palette: { ids: [], manualOnly: new Set() }, chains: [], chart: null };
+  const empty: Roster = { ok: false, now, agents: {}, runs: [], spentToday: {}, grants: {}, liveVersion: {}, ...buildCrew([]), chart: null };
   if (!health().supabase) { await requireSession(); return { ...empty, problem: "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are not set, so there is nothing to show yet." }; }
   const since = new Date(now - 60 * 864e5).toISOString();
   // one round (card 302): the org comes from the signed session cookie, so the reads need not wait for the check;
   // if the check fails it redirects before anything is drawn, and what was read is thrown away
-  const [, a, r, defs, flowRow, org] = await Promise.all([
+  const [, a, r, defs, org] = await Promise.all([
     requireSession(),
     // in_org comes with the org switch migration, role, icon, hue, manual_only and created_at with the roster one; older shapes until then
     // stage with hire, train and retire (slice 1's migration)
@@ -306,7 +291,6 @@ export const getRoster = cache(async (): Promise<Roster> => {
     db().from("agent_runs").select(ROSTER_RUN_COLS_HOPS).gte("started_at", since).order("started_at", { ascending: false }).limit(1000)
       .then((x) => (x.error ? db().from("agent_runs").select(ROSTER_RUN_COLS).gte("started_at", since).order("started_at", { ascending: false }).limit(1000) : x)),
     db().from("agent_defs").select("agent_id, version, spec").eq("active", true),
-    db().from("crew_flow").select("flow").eq("active", true).maybeSingle(),
     orgChartOnce().catch(() => null),
   ]);
   if (a.error || r.error) return { ...empty, problem: `Supabase: ${(a.error ?? r.error)?.message}` };
@@ -330,20 +314,18 @@ export const getRoster = cache(async (): Promise<Roster> => {
   }
   // the roster (docs/agent-roster.md): every agent with a live version, the same whether it started in code or the app
   const live = rows.filter((x) => specs[x.id]).sort((x, y) => (x.created_at ?? "").localeCompare(y.created_at ?? "") || x.id.localeCompare(y.id));
-  const palette: Crew = { ids: live.map((x) => x.id).sort(), manualOnly: new Set(live.filter((x) => x.manual_only !== false).map((x) => x.id)), models: MODEL_LIST.map((m) => m.id) };
-  const chains: Chain[] = flowRow.error || !flowRow.data ? [] : readFlow(flowRow.data.flow, palette).flow.chains;
   const tools = Object.fromEntries(Object.values(TOOLS).map((t) => [t.id, { label: t.label, kind: t.kind }]));
   const seatTitle = (id: string) => org?.seats.find((x) => x.holder === "agent" && x.agentId === id)?.title ?? null;
-  const roster = buildCrew(live.map((x) => memberOf(x, specs[x.id], { tools, cost: runCostOf(costSpecs[x.id], realCost(runs, x.id)), seatTitle: seatTitle(x.id), chains })));
-  return { ok: true, now, agents, runs, spentToday, grants, liveVersion, ...roster, palette, chains, chart: org };
+  const roster = buildCrew(live.map((x) => memberOf(x, specs[x.id], { tools, cost: runCostOf(costSpecs[x.id], realCost(runs, x.id)), seatTitle: seatTitle(x.id) })));
+  return { ok: true, now, agents, runs, spentToday, grants, liveVersion, ...roster, chart: org };
 });
 
 /** What waits on the owner (card 304): the counts behind the Company page's list and the Approvals badge. One round. */
 export const getCounts = cache(async (): Promise<Counts> => {
   await cookies();
-  const none: Counts = { photosWaiting: null, approvalsPending: null, proposalsPending: null, approvalTools: [], proposalKinds: [], approvalOwners: [], chainOks: 0, chainDrafts: 0, questionsOpen: 0, jobsForYou: [], lessonsWaiting: [] };
+  const none: Counts = { photosWaiting: null, approvalsPending: null, proposalsPending: null, approvalTools: [], proposalKinds: [], approvalOwners: [], questionsOpen: 0, jobsForYou: [], lessonsWaiting: [] };
   if (!health().supabase) { await requireSession(); return none; }
-  const [, ph, ap, pp, jobsForYou, lessonsWaiting, ok, cd, qu] = await Promise.all([
+  const [, ph, ap, pp, jobsForYou, lessonsWaiting, qu] = await Promise.all([
     requireSession(),
     db().from("expense_docs").select("id", { count: "exact", head: true }).eq("status", "needs_photo"),
     // drafts still with their lead (slice 4) aren't waiting on the owner yet; the older shape until that migration is applied
@@ -352,33 +334,13 @@ export const getCounts = cache(async (): Promise<Counts> => {
     db().from("proposals").select("kind", { count: "exact" }).eq("state", "pending").limit(500),
     openJobsThisWeek().catch(() => []),
     proposedLessons(),
-    // chains waiting at a Wait for my OK step; none until that migration is applied
-    db().from("chain_oks").select("department_id").eq("status", "pending").gt("due_at", new Date().toISOString()).limit(500),
-    // chains drafted from Claude (card 435); none until that migration is applied
-    db().from("chain_drafts").select("id", { count: "exact", head: true }).gt("expires_at", new Date().toISOString()),
     // questions agents asked (inbox slice 2); none until that migration is applied
     db().from("questions").select("id", { count: "exact", head: true }).eq("state", "open"),
   ]);
-  const oks = ok.error ? [] : (ok.data ?? []).map((x) => ({ agent: "", dept: (x as { department_id: string | null }).department_id ?? null }));
-  return { photosWaiting: ph.error ? null : ph.count ?? 0, approvalsPending: ap.error ? (oks.length || null) : (ap.count ?? 0) + oks.length, chainOks: oks.length, chainDrafts: cd.error ? 0 : cd.count ?? 0, questionsOpen: qu.error ? 0 : qu.count ?? 0, proposalsPending: pp.error ? null : pp.count ?? 0,
+  return { photosWaiting: ph.error ? null : ph.count ?? 0, approvalsPending: ap.error ? null : ap.count ?? 0, questionsOpen: qu.error ? 0 : qu.count ?? 0, proposalsPending: pp.error ? null : pp.count ?? 0,
     approvalTools: ap.error ? [] : (ap.data ?? []).map((x) => toolOfCard(x.agent_actions)), proposalKinds: pp.error ? [] : (pp.data ?? []).map((x) => String(x.kind)),
-    approvalOwners: [...(ap.error ? [] : (ap.data ?? []).map((x) => { const o = x as { agent_id?: string; department_id?: string | null }; return { agent: o.agent_id ?? "", dept: o.department_id ?? null }; })), ...oks],
+    approvalOwners: [...(ap.error ? [] : (ap.data ?? []).map((x) => { const o = x as { agent_id?: string; department_id?: string | null }; return { agent: o.agent_id ?? "", dept: o.department_id ?? null }; }))],
     jobsForYou, lessonsWaiting };
-});
-
-/** The picture a Make an image step made in this run (chains slice 4), as a 10-minute signed link; null when none. */
-export async function getRunImage(runId: string): Promise<string | null> {
-  await requireSession();
-  if (!health().supabase || !UUID.test(runId)) return null;
-  return imageLink(runId).catch(() => null);
-}
-
-/** Chains held at a Wait for my OK step, as cards (chains slice 3); null when that table isn't there yet. */
-export const getChainOks = cache(async (): Promise<OkCard[] | null> => {
-  await requireSession();
-  if (!health().supabase) return null;
-  const r = await getRoster();
-  return pendingOks((id) => r.byId[id]?.name ?? id).catch(() => null);
 });
 
 /** The crew with what is set up and the time zone (card 304): for pages that show agents and tools but nothing waiting on the owner. */
@@ -658,16 +620,6 @@ export async function getMemory(agentId: string): Promise<{ tab: MemoryTab | nul
     const msg = e instanceof Error ? e.message : String(e);
     return { tab: null, problem: /agent_memory|memory_events|schema cache|does not exist/i.test(msg) ? "The memory tables aren’t in Supabase yet. Apply the agent memory migration (see the PR) and this tab fills in." : msg };
   }
-}
-/**
- * The run view of the chain run this run belongs to (chains slice 5): its steps as a timeline, plus a short signed
- * link to each picture it made. Null when the run isn't in a chain (or the columns aren't there yet).
- */
-export async function getChainRuns(runId: string, tz: string): Promise<(ChainRunView & { images: Record<string, string> }) | null> {
-  await requireSession();
-  if (!UUID.test(runId) || !health().supabase) return null;
-  const v = await chainRunView(runId, (iso) => when(iso, tz));
-  return v && { ...v, images: await chainRunImages(v.timeline) };
 }
 
 // ---- Vendors and suppressed addresses (Settings). Null when the caps migration isn't applied yet.

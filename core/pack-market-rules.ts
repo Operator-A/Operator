@@ -5,9 +5,8 @@
 import type { AgentPack} from "@/core/pack-rules";
 import { agentCard, type Conn} from "@/core/pack-card-rules";
 import { seatFits} from "@/core/pack-install-rules";
-import { dayRuns, isDays, type Days } from "@/core/flow-rules";
 import { TOOLS } from "@/core/tools/catalog";
-import { modelLabel } from "@/core/chain-view";
+import { modelLabel } from "@/integrations/models";
 import type { ToolTileId } from "@/core/tools-step-rules";
 import { usd } from "@/core/cost-rules";
 import { mineTag, type MarketCard, type MarketFilter, type PackCost } from "@/core/pack-market-view";
@@ -30,10 +29,6 @@ export type CostOf = (a: CostAgent, runsPerMonth: number) => { perRun: number | 
 const s = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 type PackSpec = { model?: string; effort?: string; tools?: string[]; limits?: { maxSteps?: number; maxCostUsd?: number } };
 const costAgent = (sp: PackSpec, model: string): CostAgent => ({ model: sp.model ?? model, effort: sp.effort, tools: sp.tools ?? [], maxSteps: sp.limits?.maxSteps, maxCostUsd: sp.limits?.maxCostUsd });
-const runsOf = (start: unknown) => {
-  const st = (start ?? {}) as { type?: string; days?: unknown };
-  return st.type === "schedule" && isDays(st.days) ? dayRuns(st.days as Days) : 0;
-};
 /** Sums a pack's agents: each at the runs a month its scheduled chains give it. */
 function sum(items: { a: CostAgent; runs: number }[], cost: CostOf): PackCost {
   const xs = items.map((i) => cost(i.a, i.runs));
@@ -46,9 +41,9 @@ function sum(items: { a: CostAgent; runs: number }[], cost: CostOf): PackCost {
   };
 }
 
-/** An agent pack's month on the schedule it suggests (by hand when it suggests none). */
+/** An agent pack's month: by hand, since a pack's schedule is no longer installed (chains removed, jobs slice 2). */
 export const agentCost = (p: AgentPack, cost: CostOf): PackCost =>
-  sum([{ a: costAgent((p.spec ?? {}) as PackSpec, p.agent.model), runs: p.starts ? runsOf({ type: "schedule", ...p.starts }) : 0 }], cost);
+  sum([{ a: costAgent((p.spec ?? {}) as PackSpec, p.agent.model), runs: 0 }], cost);
 
 /** The line under it on a pack's page. */
 export function costNote(c: PackCost, who: string): string {

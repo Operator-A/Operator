@@ -3,21 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { migration } from "./lib/schema";
 import { join } from "node:path";
-import { JOB_KINDS, MISSED_MS, STALE_MS, chainDedupe, chainPayload, fetchFailure, isUuid, kickHeaders, outcomeText, readChainPayload } from "../core/job-rules";
+import { JOB_KINDS, MISSED_MS, STALE_MS, fetchFailure, isUuid, kickHeaders, outcomeText } from "../core/job-rules";
 
-const C = "0e1a7c4e-0001-4000-8000-0000000000aa", R = "0e1a7c4e-0001-4000-8000-0000000000bb";
+const C = "0e1a7c4e-0001-4000-8000-0000000000aa";
 
-// a payload round-trips, and only the chain's own fields survive
-assert.deepEqual(readChainPayload(chainPayload({ chainId: C, key: "morning", step: 1, parent: R, manual: true })), { chainId: C, key: "morning", step: 1, parent: R, manual: true });
-assert.deepEqual(readChainPayload({ chainId: C, key: "morning", step: 0, agent: "cfo", to: "x@example.com" }), { chainId: C, key: "morning", step: 0 });
-assert.deepEqual(chainPayload({ chainId: C, key: "k", step: 0, manual: false }), { chainId: C, key: "k", step: 0 });
-// malformed payloads are refused
-for (const bad of [null, [], "x", { chainId: "nope", key: "k", step: 0 }, { chainId: C, key: "K Y", step: 0 }, { chainId: C, key: "k", step: 10 },
-  { chainId: C, key: "k", step: 1.5 }, { chainId: C, key: "k", step: "1" }, { chainId: C, key: "k", step: 0, parent: "x" }, { chainId: C, key: "k", step: 0, manual: "1" }])
-  assert.equal(readChainPayload(bad), null, JSON.stringify(bad));
-// one job per step of a chain
-assert.equal(chainDedupe({ chainId: C, step: 2 }), `chain:${C}:2`);
-assert.ok(chainDedupe({ chainId: C, step: 2 }).length <= 200);
+assert.ok(!(JOB_KINDS as readonly string[]).includes("chain_step"), "chains were removed (jobs slice 2): no chain step jobs");
 assert.ok(isUuid(C) && !isUuid("x") && !isUuid(undefined));
 assert.equal(outcomeText("x".repeat(2000)).length, 1000);
 // a claimed job is only called stale after a worker's limit (300 s) has surely passed
@@ -53,9 +43,8 @@ if (sql) {
   assert.match(sql, /create policy org_rows on jobs/);
 }
 
-// chain steps reach agents only as jobs: the agent route refuses trigger=chain, and nothing calls it for a step
+// the agent route still refuses trigger=chain
 const agentRoute = readFileSync(join(process.cwd(), "app/api/agents/[agent]/route.ts"), "utf8");
 assert.match(agentRoute, /asked === "chain"\) return NextResponse\.json\(\{ error/);
-assert.doesNotMatch(readFileSync(join(process.cwd(), "core/chain.ts"), "utf8"), /\/api\/agents/);
 
 console.log(`check:jobs ok (${JOB_KINDS.length} kind)`);

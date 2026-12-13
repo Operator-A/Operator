@@ -17,12 +17,10 @@ const redraw = (id?: string) => { revalidatePath("/"); revalidatePath("/jobs"); 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Saves a job's map, new (id null) or a new version. Owner only. */
-export async function saveJobMap(id: string | null, map: unknown, fromChain: string | null = null): Promise<Result> {
+export async function saveJobMap(id: string | null, map: unknown): Promise<Result> {
   const { me, no } = await asRole("owner"); if (no) return no;
   try {
-    // a moved chain is named by its key in the saved flow; the save turns that chain off (core/jobmaps.ts chainOff)
-    const chain = typeof fromChain === "string" && /^[A-Za-z0-9_-]{1,60}$/.test(fromChain) ? fromChain : null;
-    const res = await saveJob(id && UUID.test(id) ? id : null, map, me, chain);
+    const res = await saveJob(id && UUID.test(id) ? id : null, map, me);
     if (!res.ok) return res;
     redraw(res.id);
     return { ok: true, text: "Saved.", href: `/jobs/${res.id}` };

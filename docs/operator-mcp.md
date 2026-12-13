@@ -1,5 +1,8 @@
 # OPERATOR's own MCP server: Claude as a front door
 
+> **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
+
+
 Spec (approved Nov 23 2026): "Operator MCP for Claude: spec" (Claude Doc), Build Board card 310. This
 file covers all three slices.
 
@@ -29,7 +32,7 @@ the place people decide.
 4. **Actions and starts in a draft** (built, below): `update_agent` puts actions and when the agent starts into a
    draft that applies only at the owner's Go live.
 5. **Chains** (card 435, built): `list_chains` and `get_chain_run` read chains; `draft_chain` drafts a new or changed
-   chain that the owner uses or discards on the Chains tab (`docs/chains.md`).
+   chain that the owner uses or discards on the Chains tab. All three were removed with chains (jobs slice 2).
 
 ## Slice 1: connect and read
 

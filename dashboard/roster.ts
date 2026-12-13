@@ -3,8 +3,7 @@
 // its recent runs (what a run costs), its seat on the org chart (its role when the row has none) and
 // Crew > Schedule (when it runs). No agent is written in code; a seat with no agent yet is an open
 // seat on the org chart. Pure: no database, so `npm run check:roster` can test it.
-import type { CrewMember, Schedule, Tier } from "./crew";
-import type { Chain } from "@/core/flow-rules";
+import type { CrewMember, Tier } from "./crew";
 import { usd, type RunCost } from "@/core/cost-rules";
 
 export interface RosterRow { id: string; name: string; role?: string | null; icon?: string | null; hue?: string | null; manual_only?: boolean | null; in_org?: boolean | null; created_at?: string | null }
@@ -30,20 +29,11 @@ export function sinceLabel(at: string | null | undefined): string | undefined {
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
 }
 
-/** When an agent runs on its own: the first chain with a schedule it is a step of (one that is on first). */
-export function scheduleOf(id: string, chains: readonly Chain[]): Schedule {
-  const withIt = chains.filter((c) => c.start.type === "schedule" && c.steps.some((s) => s.agent === id));
-  const c = withIt.find((x) => x.on) ?? withIt[0];
-  if (!c || c.start.type !== "schedule") return { kind: "manual" };
-  const step = c.steps.find((s) => s.agent === id)!;
-  return { kind: step.days ?? c.start.days, time: step.notBefore ?? c.start.time, chain: c.name };
-}
-
 /**
  * One agent as the Control Room shows it. `role` falls back to its seat's title, then to "Built in
  * the app"; the tier is Draft when its live version has an action (an approval card), else Report.
  */
-export function memberOf(row: RosterRow, spec: RosterSpec | null, o: { tools: Record<string, RosterTool>; cost: RunCost; seatTitle: string | null; chains: readonly Chain[] }): CrewMember {
+export function memberOf(row: RosterRow, spec: RosterSpec | null, o: { tools: Record<string, RosterTool>; cost: RunCost; seatTitle: string | null }): CrewMember {
   const tools = (spec?.tools ?? []).map((t) => o.tools[t]).filter(Boolean);
   const tier: Tier = tools.some((t) => t.kind === "action") ? "Draft" : "Report";
   const hands = tools.filter((t) => t.kind === "report").map((t) => t.label);
@@ -58,7 +48,8 @@ export function memberOf(row: RosterRow, spec: RosterSpec | null, o: { tools: Re
     since: sinceLabel(row.created_at),
     estCostLabel: costLabel(o.cost, spec?.maxCostUsd),
     writes: hands.length ? hands.join(", ") : "its result, saved for other agents to read",
-    schedule: scheduleOf(row.id, o.chains),
+    // agents no longer run on their own (chains removed, jobs slice 2): only as job steps or by hand
+    schedule: { kind: "manual" },
     manualOnly: row.manual_only !== false,
     inOrg: row.in_org !== false,
     perRun: o.cost.perRun,

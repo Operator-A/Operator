@@ -1,9 +1,8 @@
 // Packs as data (docs/packs.md): each file in packs/ is one department or one agent a business can install.
-// A department pack holds its department, head and agents, their specs and playbooks, its seats, its chains
+// A department pack holds its department, head and agents, their specs and playbooks, its seats
 // and its starting goal; an agent pack holds one agent for one seat. Pure, so check:packs and check:install
 // can test it. A pack picks only from code (readSpec, the tool list), so it can make an agent smaller, never
 // give it a new ability; core/install-rules.ts checks a pack's contents before anything is written.
-import type { Chain } from "@/core/flow-rules";
 import { cleanSkill } from "@/core/skill-rules";
 
 /** A starting crew, as data: one or more department packs merged (mergePacks), installed by core/install.ts. */
@@ -21,8 +20,6 @@ export interface Crew {
   playbooks: Record<string, { tool: string; input: Record<string, unknown> }[]>;
   /** The org chart. `key` and `parent` are names inside this list; new ids are made at install. */
   seats: { key: string; parent: string | null; department: string | null; title: string; sub: string; holder: "open" | "owner" | "agent"; agent: string | null; sort: number }[];
-  /** The chains (core/flow-rules.ts), installed with every chain off. */
-  flow: { chains: unknown[] };
   /** Starting goals, installed active with no due date for the owner to set. */
   goals: { department: string; title: string; measure: string | null; target: number | null }[];
 }
@@ -48,10 +45,10 @@ export interface PackHead {
   needs_operator: string;
 }
 
-/** A department pack: one department with its head, agents, seats, chains and goals. */
-export interface DepartmentPack extends PackHead, Omit<Crew, "flow"> {
+/** A department pack: one department with its head, agents, seats and goals. */
+export interface DepartmentPack extends PackHead, Crew {
   kind: "department";
-  /** Its chains. A chain with the same key in another picked pack merges into one, in pack order. */
+  /** Its chains, from before chains were removed (jobs slice 2): still a list in the pack's file, never installed. */
   chains: unknown[];
 }
 
@@ -158,16 +155,12 @@ export function packProblems(p: unknown, appVersion: string): string[] {
   return out;
 }
 
-const stepAgent = (s: unknown) => (s && typeof s === "object" ? (s as { agent?: unknown }).agent : undefined);
-
 /**
- * The picked department packs as one crew. Lists are joined in pack order; a chain whose key another pack
- * already used adds its steps to that chain; a step whose agent isn't being installed is dropped, and so is a
- * chain left with no steps. Ids that clash are left for crewProblems to refuse.
+ * The picked department packs as one crew. Lists are joined in pack order; a pack's chains are left out (chains
+ * were removed, jobs slice 2). Ids that clash are left for crewProblems to refuse.
  */
 export function mergePacks(picked: readonly DepartmentPack[]): Crew {
-  const crew: Crew = { departments: [], agents: [], specs: {}, playbooks: {}, seats: [], flow: { chains: [] }, goals: [] };
-  const chains = new Map<string, Chain>();
+  const crew: Crew = { departments: [], agents: [], specs: {}, playbooks: {}, seats: [], goals: [] };
   for (const t of picked) {
     crew.departments.push(...t.departments.map((d) => ({ ...d, pack: `${t.id}@${t.version}` })));
     crew.agents.push(...t.agents);
@@ -175,14 +168,6 @@ export function mergePacks(picked: readonly DepartmentPack[]): Crew {
     Object.assign(crew.playbooks, t.playbooks);
     crew.seats.push(...t.seats);
     crew.goals.push(...t.goals);
-    for (const raw of t.chains) {
-      const c = raw as Chain;
-      const had = chains.get(c.key);
-      if (had) had.steps = [...had.steps, ...c.steps];
-      else chains.set(c.key, { ...c, steps: [...c.steps] });
-    }
   }
-  const ids = new Set(crew.agents.map((a) => a.id));
-  crew.flow.chains = [...chains.values()].map((c) => ({ ...c, steps: c.steps.filter((s) => ids.has(String(stepAgent(s)))) })).filter((c) => c.steps.length);
   return crew;
 }

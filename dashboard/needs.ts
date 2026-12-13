@@ -5,17 +5,14 @@ import { CONNECTIONS, connHref, usersOfCheck } from "./connections";
 import type { Floor } from "./data";
 
 export type Priority = "High" | "Medium" | "Low";
-const s = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Where a line comes from. */
-export type Source = { from: "database" | "connection" | "photos" | "job" | "chain_draft" };
+export type Source = { from: "database" | "connection" | "photos" | "job" };
 export interface Need { pri: Priority; title: string; sub: string; href: string; agentId?: string; source: Source; job?: { planId: string; n: number; words: string } }
 
 /** Everything worth the owner's look, most urgent first. */
 export function needs(f: Floor): Need[] {
   const out: Need[] = [];
   if (!f.ok) out.push({ pri: "High", title: "Can’t read the agent database", sub: f.problem ?? "", href: "/connections", source: { from: "database" } });
-  // chains drafted from Claude (card 435): they change nothing until used, so they are an FYI
-  if (f.chainDrafts) out.push({ pri: "Medium", title: `${s(f.chainDrafts, "chain draft")} from Claude`, sub: "New or changed chains Claude drafted. Open one on the Chains tab to use or discard it; nothing changes until you save it.", href: "/settings/schedule#chains", source: { from: "chain_draft" } });
   for (const j of f.jobsForYou) {
     const head = j.head ? f.byId[j.head]?.name ?? j.head : "A head";
     out.push({ pri: "Low", title: j.title, sub: `A job for you in ${head}’s plan this week.`, href: j.href, ...(j.head ? { agentId: j.head } : {}), source: { from: "job" }, job: { planId: j.planId, n: j.n, words: j.words } });

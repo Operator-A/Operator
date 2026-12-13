@@ -6,7 +6,7 @@ import { audit } from "@/core/audit";
 import { revalidatePath } from "next/cache";
 import { withActor } from "@/core/actor";
 import { acceptProposal, declineProposal, getProposal, type Proposal } from "@/core/proposals";
-import { setAgentTime, setBuiltBudget, type ActionResult } from "./actions";
+import { setBuiltBudget, type ActionResult } from "./actions";
 import { asRole } from "./data";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,17 +26,15 @@ export async function proposalAccept(id: string): Promise<ActionResult & { href?
 }
 
 /**
- * The schedule and budget part of an approved agent change (slice 6), after acceptProposal saved any version:
+ * The budget part of an approved agent change (slice 6), after acceptProposal saved any version:
  * through the sheet's own actions, so their checks (and the Controls rule for a raise) hold. Returns words to add.
  */
 async function applyChange(pr: Proposal): Promise<string> {
   const p = pr.payload;
   if (p.kind !== "change_agent" || !p.agentId) return "";
   const out: string[] = [];
-  if (p.when) {
-    const t = await setAgentTime(p.agentId, p.when.days && p.when.time ? { days: p.when.days, time: p.when.time } : null, true);
-    out.push(t.ok ? t.text : `Its schedule wasn’t set: ${t.text}`);
-  }
+  // agents no longer run on a schedule of their own (chains removed, jobs slice 2): a schedule change is dropped
+  if (p.when) out.push("Its schedule wasn’t set: agents now run only as steps of jobs.");
   if (p.budget != null) {
     const b = await setBuiltBudget(p.agentId, p.budget);
     out.push(b.ok ? b.text : `Its budget wasn’t set: ${b.text}`);

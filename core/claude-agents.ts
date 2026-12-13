@@ -17,15 +17,11 @@ import { fireSkillsBlock, type RunSkill } from "@/core/skill-rules";
 import { saveLeftOff, saveLesson } from "@/core/memory";
 import { evidenceBlock, readEvidence, type Evidence } from "@/core/learning-rules";
 import { fireFits, fireNote, fireStart, finishable, FINISH, NO_RESULT, ROUTINE_CAPS, type RunsOn } from "@/core/routine-rules";
-import { readChainPayload, type ChainCtx } from "@/core/job-rules";
 import { SESSION_TAG, type Brief } from "@/core/run-brief-rules";
 import type { RunResult } from "@/core/runs";
-import type { Handoff } from "@/core/chain";
 
 export interface ClaudeSession {
   id: string; url: string; fired_at: string; finished_at?: string | null; result?: string | null; status?: "ok" | "failed" | null;
-  /** The chain step this run is (card 405): the chain waits for the session's result, then goes on from here. */
-  chain?: ChainCtx | null;
   /** The pull request the session opened (engineering isolation slice 3), checked against the run's branch at finish_run. */
   pr?: RunPr | null;
   /** The "Since your last run" lines the fire carried (docs/learning.md, slice 3): finish_run may then take one lesson,
@@ -66,7 +62,7 @@ async function firesLastHour(agentId: string): Promise<{ agent: number; org: num
  * One run of a linked agent, inside withRun: fires its routine and saves the session on the run. The run ends
  * "ok" once the session started; its result arrives when the session calls finish_run.
  */
-export async function fireLinked(agentId: string, runId: string | undefined, handoff: Handoff | null | undefined, origin = env.dashboardUrl ?? "", chain: ChainCtx | null = null, evidence: readonly Evidence[] = []): Promise<RunResult> {
+export async function fireLinked(agentId: string, runId: string | undefined, handoff: { from: string; summary: string; metrics: Record<string, number>; kind?: "event" } | null | undefined, origin = env.dashboardUrl ?? "", evidence: readonly Evidence[] = []): Promise<RunResult> {
   if (!runId) return { status: "skipped", summary: "A linked agent runs only as a logged run." };
   const n = await firesLastHour(agentId);
   if (!fireFits(n.agent, n.org)) return { status: "skipped", summary: `Not fired: OPERATOR fires Claude routines at most ${ROUTINE_CAPS.perAgentHour} times an hour per agent and ${ROUTINE_CAPS.perOrgHour} per business.` };
@@ -111,21 +107,21 @@ export async function fireLinked(agentId: string, runId: string | undefined, han
     if (got.mayHaveStarted) return { status: "ok", summary: `[Claude] ${got.problem}` };
     throw new Error(got.problem);
   }
-  const session: ClaudeSession = { id: got.session.id, url: got.session.url, fired_at: new Date().toISOString(), finished_at: null, result: null, status: null, ...(chain ? { chain } : {}), ...(evidence.length ? { evidence: [...evidence] } : {}), ...(skills.length ? { skills: skills.map((k) => k.short) } : {}) };
+  const session: ClaudeSession = { id: got.session.id, url: got.session.url, fired_at: new Date().toISOString(), finished_at: null, result: null, status: null, ...(evidence.length ? { evidence: [...evidence] } : {}), ...(skills.length ? { skills: skills.map((k) => k.short) } : {}) };
   const { error } = await db().from("agent_runs").update({ claude_session: session }).eq("id", runId);
   if (error) console.error("[claude-agents] session", error.message);
-  return { status: "ok", summary: `[Claude] Started in Claude: ${got.session.url}. Its result shows here when the session calls finish_run.${chain ? " The chain goes on once it does." : ""}${unread ? ` ${UNREAD}` : ""}` };
+  return { status: "ok", summary: `[Claude] Started in Claude: ${got.session.url}. Its result shows here when the session calls finish_run.${unread ? ` ${UNREAD}` : ""}` };
 }
 
 /**
  * Takes a Claude session's result onto its run (finish_run). Only a run of a linked agent that started a
  * session, once, within FINISH.withinHours. The result is the session's words: data, labelled as such.
  */
-export async function finishRun(runId: string, status: "ok" | "failed", result: string, numbers: Record<string, number> = {}, pr: RunPr | null = null, leftOff: string | null = null, lesson?: unknown, skill?: unknown, brief?: Brief): Promise<{ agentId: string; chain: ChainCtx | null; leftOffNote: string; lessonNote: string; lessonSaved: boolean; skillNote: string } | { problem: string }> {
+export async function finishRun(runId: string, status: "ok" | "failed", result: string, numbers: Record<string, number> = {}, pr: RunPr | null = null, leftOff: string | null = null, lesson?: unknown, skill?: unknown, brief?: Brief): Promise<{ agentId: string; leftOffNote: string; lessonNote: string; lessonSaved: boolean; skillNote: string } | { problem: string }> {
   const { data, error } = await db().from("agent_runs").select("id, agent_id, claude_session, metrics").eq("id", runId).maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) return { problem: "There is no run with that id in this business." };
-  // the session's own numbers (overview slice 4) join the run's metrics, so charts, reports and the next chain step see them
+  // the session's own numbers (overview slice 4) join the run's metrics, so charts and reports see them
   const metrics = Object.keys(numbers).length ? { ...((data.metrics as Record<string, unknown> | null) ?? {}), ...numbers } : null;
   const s = data.claude_session as ClaudeSession | null;
   const why = finishable(s);
@@ -169,28 +165,26 @@ export async function finishRun(runId: string, status: "ok" | "failed", result: 
       skillNote = r.ok ? `Saved ${r.text}; it waits for the owner’s Keep in OPERATOR.` : `Skill not saved: ${r.text}`;
     }
   }
-  return { agentId: data.agent_id as string, chain: readChainPayload(s!.chain), leftOffNote, lessonNote, lessonSaved, skillNote };
+  return { agentId: data.agent_id as string, leftOffNote, lessonNote, lessonSaved, skillNote };
 }
 
 /**
  * Runs in Claude whose session posted nothing within FINISH.withinHours: each is finished as failed, once, so it
- * stops showing as running (2026-11-27; until then only chain steps were). Chain steps (card 405) are returned so
- * the scheduler can go on with their chain. At most `limit` a call.
+ * stops showing as running (2026-11-27). Returns how many it finished. At most `limit` a call.
  */
-export async function expireWaits(now = Date.now(), limit = 20): Promise<{ runId: string; chain: ChainCtx }[]> {
+export async function expireWaits(now = Date.now(), limit = 20): Promise<number> {
   const before = new Date(now - FINISH.withinHours * 3600_000).toISOString();
   const { data, error } = await db().from("agent_runs").select("id, claude_session")
     .not("claude_session->>fired_at", "is", null).is("claude_session->>finished_at", null).lt("started_at", before).limit(limit);
   if (error) throw new Error(error.message);
-  const out: { runId: string; chain: ChainCtx }[] = [];
+  let out = 0;
   for (const r of data ?? []) {
     const s = r.claude_session as ClaudeSession;
-    const chain = readChainPayload(s.chain);
     const next: ClaudeSession = { ...s, finished_at: new Date(now).toISOString(), status: "failed", result: null };
     const { data: done, error: e2 } = await db().from("agent_runs").update({ claude_session: next, status: "failed", error: NO_RESULT, summary: `[Claude] ${NO_RESULT}` })
       .eq("id", r.id).is("claude_session->>finished_at", null).select("id");
     if (e2) throw new Error(e2.message);
-    if (done?.length && chain) out.push({ runId: r.id as string, chain });
+    if (done?.length) out++;
   }
   return out;
 }
@@ -199,12 +193,6 @@ export async function expireWaits(now = Date.now(), limit = 20): Promise<{ runId
 export async function runAgentId(runId: string): Promise<string | null> {
   const { data } = await db().from("agent_runs").select("agent_id").eq("id", runId).maybeSingle();
   return (data?.agent_id as string | undefined) ?? null;
-}
-
-/** Whether this run is a chain step in Claude still waiting on its session (the chain goes on from finish_run). */
-export async function waitsOnClaude(runId: string): Promise<boolean> {
-  const { data } = await db().from("agent_runs").select("claude_session").eq("id", runId).maybeSingle();
-  return !!(data?.claude_session as ClaudeSession | null)?.chain;
 }
 
 /**

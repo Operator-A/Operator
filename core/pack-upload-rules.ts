@@ -48,7 +48,6 @@ function summary(p: Pack): string[] {
   const holds = [s(p.agents.length, "agent")];
   const open = p.seats.filter((x) => x.holder === "open").length;
   if (open) holds.push(s(open, "open seat"));
-  if (p.chains.length) holds.push(`${s(p.chains.length, "chain")} (start${p.chains.length === 1 ? "s" : ""} off)`);
   if (p.goals.length) holds.push(s(p.goals.length, "goal"));
   if (readLayout(p.departments[0]?.overview)) holds.push("an Overview layout");
   return [head, holds.join(", "), known, "Asks for no actions, and every agent starts off duty"];

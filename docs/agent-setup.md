@@ -1,5 +1,8 @@
 # Agent setup
 
+> **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
+
+
 > **Nov 13, builder flow slice 2:** the Setup tab, its canvas and its four editors are gone (docs/builder-flow.md). Each of the four agents keeps its last saved setup until it goes live on the runner; its saved spec is edited in the builder flow, and the money and email caps on Settings. What follows is kept as history.
 >
 > **Nov 13, builder flow slice 6:** the setup store is retired too: every agent runs its live version on the shared engine, and `core/setup.ts`, the menus and `agent_setup` are gone.
@@ -204,7 +207,7 @@ are in `core/flow-rules.ts` (no database, so the browser checks a draft too), th
 `core/flow.ts` (table `crew_flow`, versioned like `agent_setup`), running in `core/chain.ts`, the
 dispatcher in `app/api/dispatch`. Migration `20261112200000_crew_flow.sql`.
 
-- A flow is up to 30 chains. A chain has a name, an on switch, an owner, one start and one to eight steps, each an agent or an Ask a model step (docs/chains.md).
+- A flow is up to 30 chains. A chain has a name, an on switch, an owner, one start and one to eight steps, each an agent or an Ask a model step (the old chains doc, removed with chains).
 - Starts: a schedule (every day, weekdays or Mondays, in the business's time zone, on a quarter hour), the Run chain
   button, or an approval being decided (approve, reject or either; at most once a minute per chain).
 - Each step after the first can: run after the step before worked, failed, or either way; only go
