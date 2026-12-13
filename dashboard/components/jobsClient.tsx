@@ -10,6 +10,7 @@ import type { ActionResult } from "@/dashboard/actions";
 import { answerJobStep, archiveJobMap, pulseOf, retryJobStep, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
 import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
 import { Mark } from "@/dashboard/components/mark";
+import { Select, type SelectOption } from "@/dashboard/components/select";
 import { ACTION_DONE, ASKS, ASK_WORDS, CALC_OPS, CALC_WORDS, BY_HAND, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, startWords, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 
 type Res = { ok: boolean; text: string; href?: string; problems?: Problem[] };
@@ -119,7 +120,13 @@ function fromDraft(d: Draft): Record<string, unknown> {
   if (d.kind === "code") return { ...base, op: d.op, a: side(d.a), b: side(d.b), unit: d.unit };
   return { ...base, ask: d.ask, options: d.options.split("\n"), unit: d.unit };
 }
-const KIND_WORDS: Readonly<Record<JobStep["kind"], string>> = { model: "A model writes", action: "A tool acts (a card)", code: "Code works it out", you: "You" };
+const DOERS: SelectOption[] = [
+  { value: "model", label: "A model writes", hint: "Claude or another model drafts text", icon: "sparkles", tone: "blue" },
+  { value: "action", label: "A tool acts", hint: "One write in a connected tool, on an approval card", icon: "wrench", tone: "acc" },
+  { value: "code", label: "Code works it out", hint: "A sum from earlier numbers, never a guess", icon: "code", tone: "mint" },
+  { value: "you", label: "You", hint: "You tick, pick, type a number or write", icon: "user", tone: "yel" },
+];
+const ASK_HINTS: Readonly<Record<Ask, string>> = { done: "Tick it done", pick: "Pick one of your choices", number: "Type a number", text: "Write a short text" };
 
 /** A connected tool's box: its mark, its name and what it can read (ticks) or write (pick one), each with its one line. */
 function ToolBox({ g, list, picked, one, onPick, open }: { g: ToolGroupView; list: "reads" | "writes"; picked: readonly string[]; one?: boolean; onPick: (id: string, on: boolean) => void; open: boolean }) {
@@ -225,7 +232,7 @@ export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu,
               <div className="jb-glass jb-card jb-form">
                 <div className="jb-row wrap">
                   <input className="jb-in grow" value={d.title} maxLength={80} placeholder="Step name" onChange={(e) => put(i, { title: e.target.value })} aria-label={`Step ${i + 1} name`} />
-                  <select value={d.kind} onChange={(e) => put(i, { kind: e.target.value as JobStep["kind"] })} aria-label="Who does it">{(Object.keys(KIND_WORDS) as JobStep["kind"][]).map((k) => <option key={k} value={k}>{KIND_WORDS[k]}</option>)}</select>
+                  <Select label="Who does it" style={{ width: 236 }} value={d.kind} onChange={(v) => put(i, { kind: v as JobStep["kind"] })} options={DOERS} />
                   <button type="button" className="jb-btn ghost" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up">↑</button>
                   <button type="button" className="jb-btn ghost" onClick={() => move(i, 1)} disabled={i === steps.length - 1} aria-label="Move down">↓</button>
                   <button type="button" className="jb-btn ghost" onClick={() => setSteps((xs) => xs.filter((_, k) => k !== i))} disabled={steps.length === 1}>Remove</button>
@@ -234,7 +241,7 @@ export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu,
                 {(d.kind === "model" || d.kind === "action") && <>
                   <div className="jb-lab2">What it reads, by tool</div>
                   <ToolPicker groups={menu.groups} list="reads" picked={d.tools} onPick={(id, on) => put(i, { tools: on ? [...new Set([...d.tools, id])] : d.tools.filter((x) => x !== id) })} />
-                  <label>Model<select value={d.model} onChange={(e) => put(i, { model: e.target.value })}>{menu.models.map((m) => <option key={m.id} value={m.id}>{m.label}{m.ready ? "" : " (no key yet)"}</option>)}</select></label>
+                  <div className="jb-fld"><span>Model</span><Select label="Model" value={d.model} onChange={(model) => put(i, { model })} options={menu.models.map((m) => ({ value: m.id, label: m.label, hint: m.ready ? undefined : "No key yet" }))} /></div>
                   <label>Tell the model<textarea value={d.instructions} rows={4} maxLength={4000} onChange={(e) => put(i, { instructions: e.target.value })} placeholder="Write each product’s description in the brand voice, from its facts. 60 to 90 words. No claim that isn’t in the facts." /></label>
                 </>}
                 {d.kind === "action" && <>
@@ -242,17 +249,17 @@ export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu,
                   <ToolPicker groups={menu.groups} list="writes" one picked={d.action ? [d.action] : []} onPick={(id) => put(i, { action: id })} />
                 </>}
                 {d.kind === "code" && (() => {
-                  const opts = <>{nums.map(({ d: x, k }) => <option key={k} value={`@${keyOf(x, k)}`}>Step {k + 1}: {x.title || "untitled"}</option>)}</>;
+                  const opts: SelectOption[] = [{ value: "", label: "A number I type", icon: "pencil" }, ...nums.map(({ d: x, k }) => ({ value: `@${keyOf(x, k)}`, label: `Step ${k + 1}: ${x.title || "untitled"}`, icon: "calculator" }))];
                   const pick = (v: string, set: (s: string) => void, label: string) => (
-                    <span className="jb-row"><select value={v.startsWith("@") ? v : ""} onChange={(e) => set(e.target.value)} aria-label={label}><option value="">A number I type</option>{opts}</select>{!v.startsWith("@") && <input className="jb-in small" value={v} inputMode="decimal" onChange={(e) => set(e.target.value)} aria-label={`${label} number`} />}</span>
+                    <span className="jb-row"><Select label={label} value={v.startsWith("@") ? v : ""} onChange={set} options={opts} />{!v.startsWith("@") && <input className="jb-in small" value={v} inputMode="decimal" onChange={(e) => set(e.target.value)} aria-label={`${label} number`} />}</span>
                   );
                   return <div className="jb-row wrap">{pick(d.a, (a) => put(i, { a, waitsOn: [...new Set([...d.waitsOn, ...(a.startsWith("@") ? [a.slice(1)] : [])])] }), "First")}
-                    <select value={d.op} onChange={(e) => put(i, { op: e.target.value as CalcOp })} aria-label="Calculation">{CALC_OPS.map((o) => <option key={o} value={o}>{CALC_WORDS[o]}</option>)}</select>
+                    <Select label="Calculation" value={d.op} onChange={(v) => put(i, { op: v as CalcOp })} options={CALC_OPS.map((o) => ({ value: o, label: CALC_WORDS[o] }))} />
                     {pick(d.b, (b) => put(i, { b, waitsOn: [...new Set([...d.waitsOn, ...(b.startsWith("@") ? [b.slice(1)] : [])])] }), "Second")}
                     <input className="jb-in small" value={d.unit} maxLength={20} placeholder="unit" onChange={(e) => put(i, { unit: e.target.value })} aria-label="Unit" /></div>;
                 })()}
                 {d.kind === "you" && <>
-                  <label>You<select value={d.ask} onChange={(e) => put(i, { ask: e.target.value as Ask })}>{ASKS.map((a) => <option key={a} value={a}>{ASK_WORDS[a]}{a === "done" ? " (tick done)" : a === "pick" ? " (pick one)" : a === "number" ? " (type a number)" : " (write a short text)"}</option>)}</select></label>
+                  <div className="jb-fld"><span>You</span><Select label="What you do" value={d.ask} onChange={(v) => put(i, { ask: v as Ask })} options={ASKS.map((a) => ({ value: a, label: ASK_WORDS[a], hint: ASK_HINTS[a] }))} /></div>
                   {d.ask === "pick" && <label>Choices, one a line<textarea value={d.options} rows={3} onChange={(e) => put(i, { options: e.target.value })} /></label>}
                   {d.ask === "number" && <label>Unit<input value={d.unit} maxLength={20} onChange={(e) => put(i, { unit: e.target.value })} placeholder="bags" /></label>}
                 </>}

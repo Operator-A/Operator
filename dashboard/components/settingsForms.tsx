@@ -8,6 +8,7 @@ import type { ActionResult } from "@/dashboard/actions";
 import type { CapDef } from "@/core/gateway/policy";
 import type { CapLine } from "@/dashboard/guardrails";
 import { Modal, Toast, type Confirm } from "./client";
+import { Select } from "@/dashboard/components/select";
 
 function useAct() {
   const [toast, setToast] = useState<ActionResult | null>(null);
@@ -27,7 +28,7 @@ export function VendorForm({ add, controls }: { add: (f: { name: string; kind: s
     <div className="stack" style={{ gap: 8 }}>
       <div className="row wrap" style={{ gap: 8 }}>
         <input className="input" style={{ flex: 2, minWidth: 160 }} placeholder="Name" value={f.name} maxLength={120} onChange={(e) => setF({ ...f, name: e.target.value })} />
-        <select className="input" style={{ flex: 1, minWidth: 120 }} value={f.kind} aria-label="Kind" onChange={(e) => setF({ ...f, kind: e.target.value })}><option value="importer">Importer</option><option value="packaging">Packaging</option><option value="other">Other</option></select>
+        <Select style={{ flex: 1, minWidth: 120 }} value={f.kind} label="Kind" onChange={(kind) => setF({ ...f, kind })} options={[{ value: "importer", label: "Importer" }, { value: "packaging", label: "Packaging" }, { value: "other", label: "Other" }]} />
       </div>
       <div className="row wrap" style={{ gap: 8 }}>
         <input className="input" style={{ flex: 2, minWidth: 200 }} placeholder="Mercury recipient id (optional for now)" value={f.mercuryRecipientId} onChange={(e) => setF({ ...f, mercuryRecipientId: e.target.value })} />
@@ -116,9 +117,7 @@ export function TimeZoneForm({ initial, canEdit, save }: { initial: string; canE
   const list = zones.includes(initial) ? zones : [initial, ...zones];
   return (
     <div className="row" style={{ gap: 8 }}>
-      <select className="input" style={{ maxWidth: 240 }} aria-label="Time zone" value={tz} disabled={!canEdit || busy} onChange={(e) => setTz(e.target.value)}>
-        {list.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
-      </select>
+      <Select style={{ width: 240 }} label="Time zone" value={tz} disabled={!canEdit || busy} onChange={setTz} options={list.map((z) => ({ value: z, label: z.replace(/_/g, " ") }))} />
       {tz !== initial && <button className="btn dark sm" disabled={busy || !canEdit} onClick={() => run(() => save(tz))}>{busy ? "Saving…" : "Save"}</button>}
       {toast}
     </div>
@@ -151,10 +150,7 @@ export function WhereForm({ initial, owners, canEdit, save }: { initial: Record<
   return (
     <div className="stack" style={{ gap: 10 }}>
       {field("ownerEmail", "Owner email", "The morning brief and alerts go here. Always one of this business’s owners.",
-        <select className="input" aria-label="Owner email" value={f.ownerEmail} disabled={!canEdit} onChange={(e) => setF({ ...f, ownerEmail: e.target.value })}>
-          <option value="">Nobody: no emails</option>
-          {owners.map((o) => <option key={o} value={o}>{o}</option>)}
-        </select>)}
+        <Select label="Owner email" value={f.ownerEmail} disabled={!canEdit} onChange={(ownerEmail) => setF({ ...f, ownerEmail })} options={[{ value: "", label: "Nobody: no emails" }, ...owners.map((o) => ({ value: o, label: o, icon: "mail" }))]} />)}
       {WHERE_FIELDS.map(({ k, label, hint }) => field(k, label, hint,
         <input className="input" aria-label={label} value={f[k]} maxLength={300} disabled={!canEdit} onChange={(e) => setF({ ...f, [k]: e.target.value })} />))}
       <div className="row" style={{ gap: 8, justifyContent: "flex-end" }}>
@@ -179,11 +175,11 @@ export function DailyNumbersForm({ initial, numbers, canEdit, save }: { initial:
     <div className="stack" style={{ gap: 10 }}>
       <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 13 }} className="ink2">
         Cost of goods comes from
-        <select className="input" aria-label="Cost of goods comes from" value={f.costSource} disabled={!canEdit} onChange={(e) => setF({ ...f, costSource: e.target.value })}>
-          <option value="none">Nowhere: leave cost and margin out</option>
-          <option value="shopify">Shopify’s unit cost on each product</option>
-          <option value="own" disabled={!numbers.length}>A number from your own tool{numbers.length ? "" : " (none in dollars yet)"}</option>
-        </select>
+        <Select label="Cost of goods comes from" value={f.costSource} disabled={!canEdit} onChange={(costSource) => setF({ ...f, costSource })} options={[
+          { value: "none", label: "Nowhere", hint: "Leave cost and margin out" },
+          { value: "shopify", label: "Shopify", hint: "The unit cost on each product", icon: "shopping-bag", tone: "mint" },
+          { value: "own", label: "A number from your own tool", hint: numbers.length ? undefined : "None in dollars yet", icon: "database", tone: "blue", disabled: !numbers.length },
+        ]} />
         <span className="muted" style={{ fontSize: 12 }}>{f.costSource === "shopify"
           ? "Each line’s quantity times the cost on its product in Shopify today, not on the day of the order. The read-only app needs to be able to read inventory."
           : f.costSource === "own"
@@ -193,10 +189,7 @@ export function DailyNumbersForm({ initial, numbers, canEdit, save }: { initial:
       {f.costSource === "own" && (
         <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 13 }} className="ink2">
           The number
-          <select className="input" aria-label="The number" value={f.costNumber} disabled={!canEdit} onChange={(e) => setF({ ...f, costNumber: e.target.value })}>
-            <option value="">Pick one</option>
-            {numbers.map((n) => <option key={n.key} value={n.key}>{n.label}</option>)}
-          </select>
+          <Select label="The number" placeholder="Pick one" value={f.costNumber} disabled={!canEdit} onChange={(costNumber) => setF({ ...f, costNumber })} options={numbers.map((n) => ({ value: n.key, label: n.label }))} />
         </label>
       )}
       <div className="row" style={{ gap: 8, justifyContent: "flex-end" }}>

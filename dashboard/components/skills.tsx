@@ -11,6 +11,7 @@ import { Toast } from "./client";
 import { SKILL_CAPS, type SkillFilter } from "@/core/skill-rules";
 import { leftWords, parseSkillMd, type MdImport } from "@/core/skill-md-rules";
 import type { AgentSkillsView, BrowseCard, BrowseView, LibraryView, SkillView, SuggestionCard, ToolChoice } from "@/dashboard/skills";
+import { Select } from "@/dashboard/components/select";
 
 type Result = { ok: boolean; text: string; href?: string };
 type Words = { title: string; when: string; steps: string; uses: string[] };
@@ -214,12 +215,9 @@ function UsesPicker({ uses, choices, onChange }: { uses: string[]; choices: Tool
     <span className="sk-uses-edit">
       {uses.map((u) => <span key={u} className="sk-tool">{label(u)}<button type="button" aria-label={`Take out ${label(u)}`} onClick={() => onChange(uses.filter((x) => x !== u))}>×</button></span>)}
       {uses.length < SKILL_CAPS.uses && (
-        <label className="sk-tool-add"><span className="sk-sr">Add a tool the steps expect</span>
-          <select value={adding} onChange={(e) => { const id = e.target.value; setAdding(""); if (id && !uses.includes(id)) onChange([...uses, id]); }}>
-            <option value="">+ Add a tool</option>
-            {choices.filter((c) => !uses.includes(c.id)).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-          </select>
-        </label>
+        <span className="sk-tool-add">
+          <Select size="sm" label="Add a tool the steps expect" title="Add a tool" placeholder="+ Add a tool" value={adding} onChange={(id) => { setAdding(""); if (id && !uses.includes(id)) onChange([...uses, id]); }} options={choices.filter((c) => !uses.includes(c.id)).map((c) => ({ value: c.id, label: c.label, icon: "plug" }))} />
+        </span>
       )}
     </span>
   );

@@ -10,6 +10,7 @@ import { recurringGaps } from "./brain";
 import { CHECKS, CHECK_TILES, MAX_STEPS, type CheckTile } from "@/core/setup-check-rules";
 import { BODY_MAX, TITLE_MAX } from "./playbook-rules";
 import { playbookRemove, playbookSave } from "./playbook-actions";
+import { Select } from "@/dashboard/components/select";
 
 const DONE: Record<string, string> = { saved: "Saved.", published: "Published.", unpublished: "Taken back to a draft.", removed: "Deleted." };
 
@@ -34,10 +35,7 @@ function LessonForm({ l, gap }: { l?: LessonRow; gap?: { tile: CheckTile; topic:
         <div className="stack" style={{ gap: 10, paddingTop: 8 }}>
           <div className="row wrap" style={{ gap: 12 }}>
             <label className="set-field">Tool
-              <select className="input" id={`pb-tile-${key}`} name="setup_tile" defaultValue={how?.tile ?? ""} style={{ minWidth: 180 }}>
-                <option value="">Not a how-to</option>
-                {CHECK_TILES.map((t) => <option key={t} value={t}>{CHECKS[t].name}</option>)}
-              </select>
+              <Select id={`pb-tile-${key}`} name="setup_tile" label="Tool" defaultValue={how?.tile ?? ""} style={{ minWidth: 180 }} options={[{ value: "", label: "Not a how-to" }, ...CHECK_TILES.map((t) => ({ value: t, label: CHECKS[t].name }))]} />
             </label>
             <label className="set-field">Topic
               <input className="input" id={`pb-topic-${key}`} name="setup_topic" defaultValue={how?.topic ?? ""} maxLength={48} placeholder="Like: ga4.data_retention" />
@@ -55,10 +53,7 @@ function LessonForm({ l, gap }: { l?: LessonRow; gap?: { tile: CheckTile; topic:
       </details>
       <div className="row wrap" style={{ justifyContent: "space-between", alignItems: "flex-end", gap: 12 }}>
         <label className="set-field">Who it’s for
-          <select className="input" id={`pb-kind-${key}`} name="kind" defaultValue={l?.kind ?? ""} style={{ minWidth: 200 }}>
-            <option value="">Every business</option>
-            {BUSINESS_KINDS.map((k) => <option key={k} value={k}>{KIND_WORDS[k]}</option>)}
-          </select>
+          <Select id={`pb-kind-${key}`} name="kind" label="Who it’s for" defaultValue={l?.kind ?? ""} style={{ minWidth: 200 }} options={[{ value: "", label: "Every business" }, ...BUSINESS_KINDS.map((k) => ({ value: k, label: KIND_WORDS[k] }))]} />
         </label>
         <span className="row wrap" style={{ gap: 8 }}>
           {l && <button className="btn sm" formAction={playbookRemove} formNoValidate style={{ background: "transparent", color: "var(--red-ink)" }}>Delete</button>}

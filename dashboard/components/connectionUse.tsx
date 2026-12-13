@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { useOptimistic, useState, useTransition } from "react";
 import { setRowUse } from "@/dashboard/actions";
+import { Select } from "@/dashboard/components/select";
 
 type Pick = "off" | "ask" | "allow";
 export interface UseAgent { id: string; name: string; use: "off" | "ask" | "allow_undo" | "allow" }
@@ -52,10 +53,7 @@ export function UsePicker({ conn, server, tool, kind, uses, addable, canSet }: {
       {addable.length > 0 && (
         <div className="cx-add">
           <label htmlFor={`cx-add-${server}-${tool}`}>Give it to</label>
-          <select id={`cx-add-${server}-${tool}`} value={add} disabled={busy} onChange={(e) => setAdd(e.target.value)}>
-            <option value="">Pick an agent</option>
-            {addable.filter((a) => !shown.some((u) => u.id === a.id)).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
+          <Select id={`cx-add-${server}-${tool}`} size="sm" title="Give it to" placeholder="Pick an agent" value={add} disabled={busy} onChange={setAdd} options={addable.filter((a) => !shown.some((u) => u.id === a.id)).map((a) => ({ value: a.id, label: a.name, icon: "bot" }))} />
           {add && opts.filter((o) => o !== "off").map((o) => {
             const a = addable.find((x) => x.id === add)!;
             return <button key={o} type="button" className="cx-btn" disabled={busy} onClick={() => pick(a.id, a.name, o)}>{WORD[o]}</button>;
