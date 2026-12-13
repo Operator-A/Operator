@@ -329,6 +329,10 @@ html:has(.dp) { overscroll-behavior: none; }
   .ce-ibx-acts .ibx-btn:first-child { flex: 2; }
   .ibx-foot .ibx-btn .ce-ic { display: block; width: 16px; height: 16px; }
   .ibx-foot .ibx-btn:has(.ce-ic) { flex-direction: column; gap: 2px; font-size: 11px; padding: 0 4px; }
+  /* phone: Talk without the agent's or step's name (a step name like "Propose the new copy" pushed Approve off screen) */
+  .ce-talk-who { display: none; }
+  .ce-bar .ce-chip { min-width: 0; }
+  .ce-bar .ce-chip > span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .modal-bg.ce-sheet-bg { place-items: end stretch; padding: 0; }
   .modal.ce-sheet { width: 100%; max-height: 90dvh; max-width: none; border-radius: 24px 24px 0 0; padding: 16px 16px calc(28px + env(safe-area-inset-bottom, 0px)); }
   .ce-grab { display: block; }
@@ -2802,6 +2806,14 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
   .ibx-foot .ibx-sp { display: none; }
   .ibx-foot .ibx-btn { height: 46px; flex: 1; justify-content: center; }
   .ibx-foot .ibx-btn.soft { flex: none; width: 46px; padding: 0; font-size: 0; gap: 0; }
+  /* an open approval card (Edit, Send back, Talk): those three and Reject in one row, Approve on its own row under them,
+     and Talk without the agent's or step's name, so a long name never pushes Approve off the screen */
+  .ibx-foot.ce-ibx-bar { flex-wrap: wrap; row-gap: 8px; }
+  .ibx-foot.ce-ibx-bar .ibx-btn { flex: 1 1 0; min-width: 0; padding: 0 4px; }
+  .ibx-foot.ce-ibx-bar .ibx-btn > span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .ibx-foot.ce-ibx-bar .ibx-btn.dark { order: 9; flex: 1 1 100%; }
+  .ce-ibx-bar .ce-talk-who { display: none; }
+  .ibx[data-picked="1"] .ibx-open:has(.ce-ibx-bar) { padding-bottom: calc(138px + env(safe-area-inset-bottom, 0px)); }
 
 }
 
