@@ -19,9 +19,6 @@ export const askHref = (deptId: string, t: DeptTab = "overview", say?: string | 
   const q = [t === "overview" ? null : `from=${t}`, say ? `say=${encodeURIComponent(say)}` : null].filter(Boolean);
   return `/dept/${encodeURIComponent(deptId)}/ask${q.length ? `?${q.join("&")}` : ""}`;
 };
-export const editGoalHref = (goalId: string, from?: string | null) => `/goals/${encodeURIComponent(goalId)}/edit${from ? `?from=${encodeURIComponent(from)}` : ""}`;
-/** A goal's own page. */
-export const goalPageHref = (goalId: string) => `/goals/${encodeURIComponent(goalId)}`;
 
 /** Agents seated in a department, its head first, then down the chart (core/org-rules.ts). */
 export { deptAgentIds };

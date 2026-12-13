@@ -1,12 +1,14 @@
-// Goal numbers from your own tools (core/goal-number-rules.ts, docs/custom-servers.md; goals from connector numbers
-// slice 1). Pure: no database, no network. Code calls each turned-on tool with its pins only, finds every plain finite
-// number in its reply, and offers each as a goal measure; a number marked by hand before keeps its key and label.
+// Numbers from your own tools (core/goal-number-rules.ts, docs/custom-servers.md). Pure: no database, no network. Code
+// calls each turned-on tool with its pins only, finds every plain finite number in its reply, and offers each as a number
+// (Settings' cost of goods picks one); a number marked by hand before keeps its key and label. Also checks that goals are
+// gone (jobs slice 2, decided 2026-12-13).
 // Run: npm run check:goal-numbers
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { FIELD, MAX_SEEN, findNumbers, isNumberKey, keptDefs, labelOfField, metricOf, numberDefs, numberFrom, numberKey, numberSources, readMetric, readSeen, unitOfField, unpinned } from "../core/goal-number-rules";
+import { existsSync, readFileSync } from "node:fs";
+import { FIELD, MAX_SEEN, findNumbers, labelOfField, numberDefs, numberFrom, numberKey, numberSources, readSeen, unitOfField, unpinned } from "../core/goal-number-rules";
 import { acceptTools, type CustomServer, type CustomTool, type ToolOn } from "../core/custom-mcp-rules";
-import { measureOf, planGoal, progress } from "../core/goal-rules";
+import { measureOf } from "../core/goal-rules";
+import { JOB_KINDS } from "../core/job-rules";
 
 const tool = (inputs: CustomTool["inputs"] = []): CustomTool => ({ name: "green_cover", title: "Days of green cover", about: "", readOnly: true, inputs, fingerprint: "fp1" });
 const on = (p: Partial<ToolOn> = {}): ToolOn => ({ label: "Days of green cover", line: "Days each lot lasts.", pins: {}, fingerprint: "fp1", ...p });
@@ -56,15 +58,14 @@ assert.match((numberFrom("not json", "x") as { error: string }).error, /isn't JS
 assert.match((numberFrom({ x: 1 }, "constructor") as { error: string }).error, /no constructor/, "inherited properties aren't fields");
 assert.match((numberFrom({ a: { b: 5 } }, "a.b.c") as { error: string }).error, /no a\.b\.c/);
 
-// ---- keys: stable across renames, distinct per server, tool and field, and fit the goals table's check
+// ---- keys: stable across renames, distinct per server, tool and field
 const k = numberKey("c_ab12cd34", "green_cover", good.field);
-assert.ok(isNumberKey(k) && /^[a-z][a-z0-9_]{1,40}$/.test(k), k);
+assert.ok(/^n_[0-9a-f]{12}$/.test(k), k);
 assert.equal(k, numberKey("c_ab12cd34", "green_cover", good.field));
 assert.notEqual(k, numberKey("c_ab12cd35", "green_cover", good.field));
 assert.notEqual(k, numberKey("c_ab12cd34", "green_cover", "numbers.lots_under_21_days"));
-assert.ok(!isNumberKey("lowest_cover_days") && !isNumberKey("n_xyz"));
 
-// ---- the picker and the goal: every found number becomes a measure, only for the business whose server it is
+// ---- the picker: every found number becomes a measure, only for the business whose server it is
 const marked = { field: good.field, label: good.label, unit: "days" as const, shape: "floor" as const };
 const at = "2026-12-07T15:00:00Z";
 const server: CustomServer = { id: "c_ab12cd34", name: "Roastery stock", url: "https://example.com/api/agents-mcp", auth: "key", scopes: [], scopesOffered: [], tools: [tool()],
@@ -74,7 +75,7 @@ const src = numberSources([server]);
 assert.deepEqual(src.map((x) => [x.tool, x.number.field, x.number.label, x.value]), [
   ["green_cover", good.field, good.label, 18], ["green_cover", "numbers.lots_under_21_days", "Lots under 21 days", 2], ["green_lots", "numbers.lots", "Lots", 9],
 ], "a hand-marked number keeps its label; every other found number is listed; a tool that isn't on gives none");
-assert.equal(src[0].key, k, "the key a hand-marked number had is unchanged, so goals on it keep working");
+assert.equal(src[0].key, k, "the key a hand-marked number had is unchanged, so a cost of goods picked on it keeps working");
 assert.deepEqual(numberSources([{ ...server, seen: {} }]).map((x) => x.key), [k], "before code has called the tools, only the hand-marked number");
 assert.equal(new Set(src.map((x) => x.key)).size, src.length);
 const defs = numberDefs(src);
@@ -83,26 +84,8 @@ assert.deepEqual([defs[2].label, defs[2].unit, defs[2].shape], ["Lots", "count",
 assert.match(defs[0].how, /numbers\.lowest_days_of_cover.*Roastery stock/);
 assert.equal(measureOf(k), null, "not a measure without the business's own list");
 assert.equal(measureOf(k, defs)?.label, good.label);
-const today = "2026-11-19";
-assert.match((planGoal({ title: "Keep green stocked", measure: k, target: "45" }, today) as { error: string }).error, /Pick a measure/);
-const plan = planGoal({ title: "Keep green stocked", measure: k, target: "45" }, today, defs);
-assert.ok("plan" in plan && plan.plan.measure === k && plan.plan.target === 45);
-const row = { measure: k, target: 45, start_value: null, due_on: null, state: "active" as const, paced_from: "2026-11-01T18:00:00Z" };
-assert.equal(progress(row, { value: 50 }, today, defs).status, "on_track");
-assert.equal(progress(row, { value: 30 }, today, defs).status, "behind");
-assert.equal(progress(row, { error: "Roastery stock is paused" }, today, defs).status, "unreadable");
-// a goal keeps its number's metric, so it still has a name when the tool stops listing it
-const lotsKey = src[2].key, m = metricOf(src[2]);
-assert.deepEqual(readMetric(m), m);
-assert.deepEqual(readMetric(JSON.parse(JSON.stringify(m))), m);
-for (const bad of [null, [], { ...m, unit: "kg" }, { ...m, shape: "month" }, { ...m, field: "a b" }, { ...m, label: "" }, { ...m, label: "x".repeat(61) }]) assert.equal(readMetric(bad), null);
-assert.deepEqual(keptDefs([{ measure: lotsKey, metric: m }], defs), [], "listed now: nothing kept");
-const kept = keptDefs([{ measure: lotsKey, metric: m }, { measure: lotsKey, metric: m }, { measure: "orders_month", metric: null }, { measure: numberKey("c_x", "t", "f"), metric: null }], []);
-assert.deepEqual(kept.map((d) => [d.key, d.label, d.available]), [[lotsKey, "Lots", true]]);
-assert.match(kept[0].how, /no longer finds it/);
-assert.equal(progress({ ...row, measure: lotsKey, target: 6 }, { error: "that number isn’t in the tool’s reply any more" }, today, kept).status, "unreadable", "Couldn't read, not No measure yet");
 
-// accepting a changed tool keeps the goal number (the tool check pauses the server until then)
+// accepting a changed tool keeps the hand-marked number (the tool check pauses the server until then)
 assert.deepEqual(acceptTools(server.toolsOn, [{ ...tool(), fingerprint: "fp2" }]).on.green_cover.number, server.toolsOn.green_cover.number);
 
 // ---- wiring: only core/tools/custom.ts calls the tool, through the same tool check as a run
@@ -115,11 +98,20 @@ const mcp = readFileSync("integrations/mcp.ts", "utf8");
 assert.match(mcp, /export async function sampleCustomNumbers[\s\S]*!unpinned\(t, on\)\.length[\s\S]*findNumbers\(await callCustomToolData\(id, tool, \{\}\)\)[\s\S]*updateCustom\(id, \{ seen \}\)/);
 assert.match(mcp, /await sampleCustomNumbers\(id, \[tool\]\)/, "turning a tool on finds its numbers");
 assert.ok(!/setCustomNumber|checkGoalNumber/.test(mcp), "numbers are no longer marked by hand");
-assert.match(readFileSync("core/goal-readings.ts", "utf8"), /refreshOwnNumbers\(now\)/, "the daily goal reading finds them again");
 assert.ok(!/GoalNumberForm/.test(readFileSync("dashboard/components/customClient.tsx", "utf8")), "the hand-marking form is gone");
 assert.match(readFileSync("supabase/migrations/20270201090000_connector_numbers.sql", "utf8"), /add column if not exists seen jsonb[\s\S]*alter table goals add column if not exists metric jsonb/);
 
-// ---- the morning brief no longer lists marked numbers: each goal's line already shows its number
+// ---- the morning brief no longer lists marked numbers
 assert.ok(!/ownNumber/.test(readFileSync("core/brief/index.ts", "utf8")));
+
+// ---- goals are gone (jobs slice 2, decided 2026-12-13): pages, store, daily readings, the head tool and the brief's lines
+for (const f of ["app/(room)/goals", "core/goals.ts", "core/goal-form.ts", "core/goal-readings.ts", "core/goal-reading-rules.ts", "dashboard/goalActions.ts", "dashboard/components/goalForm.tsx", "core/builtin-numbers.ts", "core/builtin-number-rules.ts"]) assert.ok(!existsSync(f), `${f} is gone`);
+assert.ok(!(JOB_KINDS as readonly string[]).includes("goal_reading"), "no daily goal reading job");
+assert.ok(!/goal_progress/.test(readFileSync("core/tools/catalog.ts", "utf8")), "no Goal progress tool");
+assert.ok(!/goal/i.test(readFileSync("core/brief/rules.ts", "utf8")), "the brief's fixed rules don't look at goals");
+assert.ok(!/goal/i.test(readFileSync("app/api/dispatch/route.ts", "utf8")), "the scheduler queues no goal reading");
+const noGoals = readFileSync("supabase/migrations/20270303090000_no_goals.sql", "utf8");
+assert.match(noGoals, /delete from jobs where kind = 'goal_reading';[\s\S]*add constraint jobs_kind_check check \(kind in \('report', 'shopify_privacy'/);
+assert.ok(!/drop table/.test(noGoals), "the goal tables stay for history");
 
 console.log("check:goal-numbers ok");

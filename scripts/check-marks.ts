@@ -99,7 +99,6 @@ import("../dashboard/marks").then(() => {
     assert.match(setup, /x\.mark \? <Mark m=\{x\.mark\}/, "each tool on Your tools shows its mark");
     assert.match(read("app/start/page.tsx"), /mark: marks\[t\.tile\.id\] \?\? null/, "Your tools gets each tile's mark from the server");
     assert.doesNotMatch(setup, /M6 7h12l-1 13H7L6 7z/, "the shopping bag glyph is gone");
-    for (const f of ["app/(room)/goals/[id]/page.tsx"]) assert.match(read(f), /<Mark m=\{[gv]\.source\}/, `${f}: a goal shows where its number comes from`);
     assert.match(read("dashboard/components/setupCheck.tsx"), /<Mark m=\{mark\}/, "the setup check card shows its tool's mark");
     assert.doesNotMatch(read("dashboard/components/setupCheck.tsx").replace(/import type[^\n]*\n/g, ""), /connection-marks"/, "setupCheck takes its mark as data");
     console.log("check:marks ok");

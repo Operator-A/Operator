@@ -5,12 +5,8 @@ import type { OpenCounts } from "./email";
 
 export interface Judgment { watch: string[]; focus: { action: string; reason: string } }
 
-/** A goal that's behind or missed its date, as the brief's facts carry it. */
-export interface GoalBehind { title: string; line: string; status: "behind" | "missed" }
-
-/** What the fixed rules look at: goals that are behind, open orders, and the Ops check's Fix-now rows (docs/ops.md). */
+/** What the fixed rules look at: open orders and the Ops check's Fix-now rows (docs/ops.md). */
 export interface RuleFacts {
-  behind: GoalBehind[];
   openOrders: OpenCounts | null;
   /** What's broken, grouped by cause, each with its fix (worked out in code by core/ops-rules.ts). */
   opsFix: { title: string; fix: string }[];
@@ -18,22 +14,17 @@ export interface RuleFacts {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** The focus and watch list from fixed rules: the goal furthest behind first, then orders waiting to ship. */
+/** The focus and watch list from fixed rules: orders on hold and what's broken, then orders waiting to ship. */
 export function rulesJudgment(f: RuleFacts): Judgment {
-  // a missed date first, then goals behind, in the order the owner set them
-  const goals = [...f.behind].sort((a, b) => (a.status === b.status ? 0 : a.status === "missed" ? -1 : 1));
   const o = f.openOrders;
   const watch = [
-    ...goals.map((g) => `${g.title} is ${g.status === "missed" ? "past its date" : "behind"}: ${g.line}.`),
     ...(o?.onHold.length ? [`${plural(o.onHold.length, "order")} on hold: ${o.onHold.join(", ")}.`] : []),
     ...f.opsFix.map((x) => `${x.title}. Fix: ${x.fix}.`),
   ].slice(0, 5);
   const waiting = (o?.unfulfilled ?? 0) + (o?.partial ?? 0);
-  const focus = goals.length
-    ? { action: `Get ${goals[0].title} back on track`, reason: `${goals[0].line}.` }
-    : waiting
-      ? { action: `Ship the ${plural(waiting, "open order")}`, reason: "They're waiting to go out." }
-      : { action: "Pick one thing that grows the business", reason: "No goal is behind and no order is waiting." };
+  const focus = waiting
+    ? { action: `Ship the ${plural(waiting, "open order")}`, reason: "They're waiting to go out." }
+    : { action: "Pick one thing that grows the business", reason: "No order is waiting." };
   return { watch, focus };
 }
 

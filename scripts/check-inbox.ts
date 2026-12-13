@@ -185,7 +185,7 @@ for (const [k, v] of Object.entries(FYI_LINK)) assert.ok(v && v !== "Open", `${k
 const inbox = read("dashboard/inbox.ts"), ibxView = read("dashboard/components/inbox.tsx"), acts = read("dashboard/inboxActions.ts");
 assert.match(inbox, /from\("inbox_done"\)[\s\S]*?x\.error \? \[\]/, "done rows are read in the same round, and none hide until the migration is applied");
 assert.match(inbox, /canMarkDone\(c\)/, "only cards that can be marked done are hidden");
-assert.ok(/^"use server";/.test(acts) && (acts.match(/await asRole\("approver"\)/g) ?? []).length === 2, "Done and Undo check the role first");
+assert.ok(/^"use server";/.test(acts) && (acts.match(/await asRole\("approver"\)/g) ?? []).length === 3, "Done, Undo and ticking a plan job check the role first");
 assert.match(acts, /isDoneKey\(key\)/, "a key from the browser is checked before it is saved");
 assert.ok(!/router\.refresh/.test(acts + ibxView), "no client refresh after Done");
 assert.match(ibxView, /markDone\.bind\(null, doneK, c\.title\)/, "the open FYI has Done");

@@ -14,11 +14,9 @@ import { emailOwner, hasEmail } from "@/integrations/email";
 import { h2, li, notionArchive, notionPage, notionRow, notionConnected, notionRowOn, notionUpdateRow, p, prop, type Block, type Props } from "@/integrations/notion";
 import { openOrders } from "@/integrations/shopify/orders";
 import { agentNames, agentsIn, companySeat, loadOrg, seatOf } from "@/core/org";
-import { goalsNow, listGoals, type GoalNow } from "@/core/goals";
-import { STATUS_WORDS } from "@/core/goal-rules";
 import { SECTIONS, briefEmail, deptLine, openLine, rateLine, NO_SNAPSHOT, type BriefDept, type BriefView, type Kpi } from "./email";
 import { readOps } from "@/core/ops";
-import { openCounts, parseJudgment, rulesJudgment, type GoalBehind, type Judgment } from "./rules";
+import { openCounts, parseJudgment, rulesJudgment, type Judgment } from "./rules";
 
 const usd = (n: number | null | undefined) => (n == null ? "n/a" : `$${Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 })}`);
 
@@ -28,22 +26,20 @@ const KPI_DAYS = 8, OPEN_ORDER_DAYS = 90;
 const NO_DEPT = "Not in a department";
 
 /**
- * Each department on the org chart (docs/org-chart.md): its goals' status and the last day's runs, all
+ * Each department on the org chart (docs/org-chart.md): the last day's runs, all
  * counted in code, then the agents not in a department. The company seat's own runs are left out.
  * Empty when the org chart isn't there.
  */
-async function departmentRuns(runs: { agent_id: string; status: string; cost_usd: number | string | null }[], goals: GoalNow[]): Promise<{ departments: BriefDept[]; chief: string | null }> {
+async function departmentRuns(runs: { agent_id: string; status: string; cost_usd: number | string | null }[]): Promise<{ departments: BriefDept[]; chief: string | null }> {
   const o = await loadOrg().catch(() => null);
   if (!o) return { departments: [], chief: null };
   const top = companySeat(o)?.agentId;
-  const goalLines = (deptId: string) => goals.filter((x) => x.goal.department_id === deptId)
-    .map(({ goal, progress }) => `${goal.title}: ${progress.line}, ${STATUS_WORDS[progress.status].toLowerCase()}`);
-  const tally = (ids: (id: string) => boolean, name: string, deptGoals: string[]): BriefDept => {
+  const tally = (ids: (id: string) => boolean, name: string): BriefDept => {
     const mine = runs.filter((r) => r.agent_id !== top && ids(r.agent_id));
-    return { name, goals: deptGoals, runs: mine.length, failed: mine.filter((r) => r.status === "failed").length, costUsd: mine.reduce((s, r) => s + Math.round(Number(r.cost_usd ?? 0) * 100), 0) / 100 };
+    return { name, runs: mine.length, failed: mine.filter((r) => r.status === "failed").length, costUsd: mine.reduce((s, r) => s + Math.round(Number(r.cost_usd ?? 0) * 100), 0) / 100 };
   };
-  const out = o.departments.map((d) => { const ids = new Set(agentsIn(o, d.id)); return tally((id) => ids.has(id), d.name, goalLines(d.id)); });
-  const loose = tally((id) => !seatOf(o, id), NO_DEPT, []);
+  const out = o.departments.map((d) => { const ids = new Set(agentsIn(o, d.id)); return tally((id) => ids.has(id), d.name); });
+  const loose = tally((id) => !seatOf(o, id), NO_DEPT);
   const chief = top ? (await agentNames([top]).catch(() => ({} as Record<string, string>)))[top] ?? null : null;
   return { departments: loose.runs ? [...out, loose] : out, chief };
 }
@@ -52,7 +48,7 @@ async function departmentRuns(runs: { agent_id: string; status: string; cost_usd
 async function facts() {
   const dayAgo = new Date(Date.now() - 864e5).toISOString();
   const since = await orgDate(OPEN_ORDER_DAYS);
-  const [{ data: kpis }, { data: runs }, { data: pending }, { count: newDrafts }, orders, goals, opsFix] = await Promise.all([
+  const [{ data: kpis }, { data: runs }, { data: pending }, { count: newDrafts }, orders, opsFix] = await Promise.all([
     db().from("kpi_snapshots").select("*").order("date", { ascending: false }).limit(KPI_DAYS),
     // a try from the builder is not a run the brief reports on
     db().from("agent_runs").select("id, agent_id, status, summary, error, started_at, cost_usd").gte("started_at", dayAgo).not("trigger", "in", "(preview,chat,interview)").order("started_at"),
@@ -60,19 +56,15 @@ async function facts() {
     db().from("wholesale_leads").select("id", { count: "exact", head: true }).not("gmail_draft_id", "is", null).gte("created_at", dayAgo),
     // Shopify not connected, or not readable: the brief leaves open orders out
     openOrders(since).then(openCounts, () => null),
-    listGoals().then((g) => (g ? goalsNow(g) : [])).catch(() => [] as GoalNow[]),
     // what's broken, from the Ops check's Fix-now rows (docs/ops.md), grouped by cause with its fix; the light read
     readOps(Date.now(), { light: true }).then((o) => o.findings.filter((x) => x.level === "fix").map((x) => ({ title: x.title, fix: x.fix.label })), () => [] as { title: string; fix: string }[]),
   ]);
-  const { departments, chief } = await departmentRuns(runs ?? [], goals);
-  const behind: GoalBehind[] = goals.filter((g) => g.progress.status === "behind" || g.progress.status === "missed")
-    .map((g) => ({ title: g.goal.title, line: g.progress.line, status: g.progress.status as GoalBehind["status"] }));
+  const { departments, chief } = await departmentRuns(runs ?? []);
   return {
     today: (await orgDate(0)),
     yesterday: (kpis?.[0] as Kpi | undefined) ?? null,
     lastWeek: (kpis ?? []).slice(1) as Kpi[],
     openOrders: orders,
-    behind,
     agentRuns: runs ?? [],
     opsFix,
     departments,

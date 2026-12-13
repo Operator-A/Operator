@@ -19,7 +19,6 @@ import { afterSchedule, billingDue, edition } from "@/core/extensions";
 import { takeSnapshot } from "@/core/brain";
 import { pruneEvents } from "@/core/events";
 import { queueReports } from "@/core/reports";
-import { queueGoalReadings } from "@/core/goal-readings";
 import { tickJobRuns } from "@/core/jobmaps";
 import { refreshDormantShopify } from "@/integrations/mcp";
 
@@ -70,8 +69,6 @@ async function schedule(origin: string, now: number) {
   const lessonsExpired = await expireLessons(now).catch((e) => { console.error("[dispatch] lessons", e instanceof Error ? e.message : e); return 0; });
   // each department's daily reports (overview slice 2): queued once a day at noon; never stops the scheduler
   const reports = on ? await queueReports(now).catch((e) => { console.error("[dispatch] reports", e instanceof Error ? e.message : e); return []; }) : [];
-  // one reading of every goal a day, from 9 AM (overview slice 4), so each goal gets a line over time; never stops the scheduler
-  const goalReading = on ? await queueGoalReadings(now).catch((e) => { console.error("[dispatch] goal readings", e instanceof Error ? e.message : e); return null; }) : null;
   // a store connected through OPERATOR's Shopify app that nobody used: its refresh token is renewed before its 90 days run out (Shopify connect slice 2); never stops the scheduler
   const shopify = await refreshDormantShopify(now).catch((e) => { console.error("[dispatch] shopify refresh", e instanceof Error ? e.message : e); return "failed"; });
   // the hosted edition's own Shopify Billing (Shopify connect slice 5a): a job when the install's read or the month's seat charge is due; never stops the scheduler
@@ -95,5 +92,5 @@ async function schedule(origin: string, now: number) {
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
   // and a card decided anywhere since gets its Telegram message changed to how it ended, its buttons gone (slice 2)
   const channelClosed = await closeChannelCards(now).catch((e) => { console.error("[dispatch] channel edits", e instanceof Error ? e.message : e); return 0; });
-  return { on, jobStarts, reports, goalReading, shopify, billing, jobRuns, kicked: due.length, expired, deskGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled, channelClosed };
+  return { on, jobStarts, reports, shopify, billing, jobRuns, kicked: due.length, expired, deskGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled, channelClosed };
 }

@@ -11,7 +11,7 @@ import { saveBusiness } from "@/core/business";
 import { saveSettingsFields } from "@/core/settings";
 import { OFFER_TERMS_MAX, type SettingsEdit } from "@/core/settings-rules";
 import { businessProblem } from "@/core/business-rules";
-import { ownMeasureDefs } from "@/core/goals";
+import { ownMeasureDefs } from "@/core/measures";
 
 const fail = (e: unknown): ActionResult => ({ ok: false, text: e instanceof Error ? e.message : String(e) });
 const done = (text: string): ActionResult => { revalidatePath("/", "layout"); return { ok: true, text }; };

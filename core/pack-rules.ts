@@ -20,8 +20,6 @@ export interface Crew {
   playbooks: Record<string, { tool: string; input: Record<string, unknown> }[]>;
   /** The org chart. `key` and `parent` are names inside this list; new ids are made at install. */
   seats: { key: string; parent: string | null; department: string | null; title: string; sub: string; holder: "open" | "owner" | "agent"; agent: string | null; sort: number }[];
-  /** Starting goals, installed active with no due date for the owner to set. */
-  goals: { department: string; title: string; measure: string | null; target: number | null }[];
 }
 
 export const PACK_KINDS = ["department", "agent"] as const;
@@ -45,11 +43,13 @@ export interface PackHead {
   needs_operator: string;
 }
 
-/** A department pack: one department with its head, agents, seats and goals. */
+/** A department pack: one department with its head, agents and seats. */
 export interface DepartmentPack extends PackHead, Crew {
   kind: "department";
   /** Its chains, from before chains were removed (jobs slice 2): still a list in the pack's file, never installed. */
   chains: unknown[];
+  /** Its starting goals, from before goals were removed (jobs slice 2, decided 2026-12-13): still a list in the pack's file, never installed. */
+  goals: unknown[];
 }
 
 /** An agent pack: one agent for one seat (installed by a later slice, card 503). */

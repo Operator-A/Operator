@@ -18,14 +18,14 @@ const AUDITED = [
   "graduateAgent", "skipTraining", "sendBackToTraining", "rehireAgent", "setRowUse", "goBack",
   // Connections
   "mcpDisconnect", "mcpSaveKey", "claudeSaveKey", "claudeRemoveKey", "claudeSetVia", "modelSaveKey", "modelRemoveKey", "hookSaveSecret", "hookRemove", "vaultReseal", "klaviyoPickList", "ga4PickProperty", "githubSetRepo", "metaSetTarget", "metaSetAccount", "customAdd", "customScopes", "customKey", "customToolOn", "customToolOff", "hostedToolUse", "customNumbers", "customPause", "customRemove",
-  // goals steer what the agents plan around (goals from connector numbers slice 2)
-  "saveGoal", "setGoal",
   // people and roles
   "peopleAdd", "peopleSetRole", "peopleRemove",
   // the business's own words, which every agent is told
   "saveBusinessProfile", "saveWhereThingsGo", "saveProductFacts", "saveDailyNumbers", "saveTimeZone",
   // first-run setup: the business name and website, the store snapshot, and finishing setup
   "setupTools", "setupShopifyConnect", "setupSnapshot", "setupFirstJob",
+  // an Inbox FYI hidden for everyone, or brought back
+  "markDone", "undoDone",
   // the setup check (card 281): a model run, and the founder skipping or reopening a finding
   "startSetupCheck", "skipFinding", "reopenFinding", "fixFinding",
   // the org chart: budgets, email caps, who holds a seat, drafts routing
@@ -64,7 +64,6 @@ const NOT_AUDITED: Record<string, string> = {
   connectorAsk: "a request for a connector, no access",
   connectorClose: "closes a request, no access",
   planJobDone: "a to-do ticked",
-  refreshGoalNumbers: "reads tools with their usual inputs to list numbers; changes nothing an agent may do",
   talkOnCard: "a talk message to the agent on an approval card, kept in approval_talk",
   openCardTalk: "only reads a card's talk",
   reviseWithTalk: "sends the card back through sendBackCard, which audits",
@@ -79,7 +78,7 @@ for (const fn of [...Object.values(DECIDED_IN_CORE), "answerCard"]) {
   assert.match(body, /await audit\(me, "[a-z_]+"/, `core/decide.ts: ${fn} adds an audit row`);
 }
 
-const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/goalActions.ts", "dashboard/peopleActions.ts", "dashboard/setupActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/skillActions.ts", "dashboard/editActions.ts"];
+const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/peopleActions.ts", "dashboard/setupActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/skillActions.ts", "dashboard/editActions.ts", "dashboard/inboxActions.ts"];
 const seen = new Set<string>();
 for (const f of files) {
   const src = readFileSync(f, "utf8");
