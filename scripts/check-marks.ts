@@ -82,13 +82,12 @@ assert.equal(markOfCustom("x", "not a url").kind, "letter");
 import("../dashboard/marks").then(() => {
   // slice 2 (the sheets' and chains' marks) went with the agent pages and the chains editor (jobs slice 2 part 3)
 
-  // ---- slice 3: Start, packs, follow-ups and goals
-  return import("../dashboard/marks").then(({ tileMarks, tileMarksByName }) => {
-    const tm = tileMarks(), tn = tileMarksByName();
+  // ---- slice 3: Start, follow-ups and goals
+  return import("../dashboard/marks").then(({ tileMarks }) => {
+    const tm = tileMarks();
     for (const t of TOOL_TILES) {
       if (!t.mcp) continue;
       assert.equal(tm[t.id]?.name, markOfServer(t.mcp)?.name, `tool tile ${t.id} has its server's mark`);
-      assert.equal(tn[t.name]?.name, markOfServer(t.mcp)?.name, `tool tile ${t.name} has a mark by name`);
     }
     assert.deepEqual(Object.keys(tileMarks(["shopify", "shopify", "nope"])), ["shopify"], "only the tiles asked for, once each");
     assert.ok(!("icon" in TOOL_TILES[0]), "the unused tile glyph is gone");
@@ -100,10 +99,6 @@ import("../dashboard/marks").then(() => {
     assert.match(setup, /x\.mark \? <Mark m=\{x\.mark\}/, "each tool on Your tools shows its mark");
     assert.match(read("app/start/page.tsx"), /mark: marks\[t\.tile\.id\] \?\? null/, "Your tools gets each tile's mark from the server");
     assert.doesNotMatch(setup, /M6 7h12l-1 13H7L6 7z/, "the shopping bag glyph is gone");
-    assert.match(setup, /<span className="btn-mk sm"><Mark m=\{marks\[tool\]\} size="s" \/><\/span>\}Connect \{tool\}/, "each More task's Connect shows its tool's mark");
-    assert.match(setup, /tools\.map\(\(n\) => marks\[n\] \? <Mark key=\{n\} m=\{marks\[n\]\}/, "the connected tools' marks beside Suggested for your tools");
-    assert.match(read("app/start/page.tsx"), /tileMarksByName\(/, "Start passes marks by tool name");
-    assert.match(read("core/pack-card-rules.ts"), /mark: t\.mcp \? markOfServer\(t\.mcp\) : null/, "a pack's tools carry their marks");
     for (const f of ["app/(room)/goals/[id]/page.tsx"]) assert.match(read(f), /<Mark m=\{[gv]\.source\}/, `${f}: a goal shows where its number comes from`);
     assert.match(read("dashboard/components/setupCheck.tsx"), /<Mark m=\{mark\}/, "the setup check card shows its tool's mark");
     assert.doesNotMatch(read("dashboard/components/setupCheck.tsx").replace(/import type[^\n]*\n/g, ""), /connection-marks"/, "setupCheck takes its mark as data");

@@ -25,9 +25,3 @@ export async function askedIn(runId: string): Promise<string | null> {
   const { data } = await db().from("dept_chat").select("text").eq("department_id", head.department_id).eq("role", "owner").lt("created_at", head.created_at).order("created_at", { ascending: false }).limit(1).maybeSingle();
   return (data?.text as string | undefined) ?? null;
 }
-
-/** Saves one side of the conversation (also used by setup, core/setup.ts). */
-export async function keepChat(row: { role: "owner" | "avery"; text: string; run_id?: string | null; notes?: string[] }): Promise<boolean> {
-  const { error } = await db().from("avery_chat").insert({ role: row.role, text: row.text.slice(0, 4000), run_id: row.run_id ?? null, notes: row.notes ?? [] });
-  return !error;
-}

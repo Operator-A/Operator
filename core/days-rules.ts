@@ -4,7 +4,6 @@
 export type Days = "daily" | "weekdays" | "mondays" | `on:${string}`;
 /** The named choices, in the order the dashboard offers them. Heads plan on Mondays. */
 export const DAYS: readonly Days[] = ["daily", "weekdays", "mondays"];
-const SET = /^on:[0-6]{1,7}$/;
 /** The weekdays a choice runs on, 0 (Sunday) to 6, in order. */
 export function daySet(d: Days): number[] {
   if (d === "daily") return [0, 1, 2, 3, 4, 5, 6];
@@ -19,7 +18,6 @@ export function daysOf(set: readonly number[]): Days | null {
   if (!u.length) return null;
   return k === "0123456" ? "daily" : k === "12345" ? "weekdays" : k === "1" ? "mondays" : (`on:${k}` as Days);
 }
-export const isDays = (d: unknown): d is Days => typeof d === "string" && (DAYS.includes(d as Days) || (SET.test(d) && new Set(d.slice(3)).size === d.length - 3 && d.slice(3) === [...d.slice(3)].sort().join("")));
 const DAY_NAME = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
 /** How a sentence says the days: "every day", "on weekdays", "on Mondays", "on Mondays, Wednesdays and Fridays". */
 export function dayWords(d: Days): string {

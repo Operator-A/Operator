@@ -129,7 +129,6 @@ assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
   assert.match(fn("skipTraining"), /if \(!confirmed\)/, "Skip training asks for a confirm");
   assert.match(fn("sendBackToTraining"), /asRole\("approver"\)/, "sending back only restricts, so an approver may");
   assert.match(fn("setEnabled"), /startTraining\(\[agentId\]\)/, "putting a new hire on duty starts its training");
-  assert.match(fn("startFirstJob"), /startTraining\(ids\)/);
   assert.match(actions, /planUse\(\{[^}]*stage: st\?\.stage/, "Can do and Connections pass the stage to planUse");
   for (const f of ["graduateAgent", "skipTraining", "sendBackToTraining"]) assert.match(fn(f), /audit\(me, "/, `${f} is on Audit`);
   const trust = src("core/trust.ts");

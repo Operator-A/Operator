@@ -44,13 +44,6 @@ import { SCORE_NOTE, scoreLine, type ScoreLine } from "@/core/scoreboard-rules";
 import { loadBook, saveDraft } from "@/core/handbook";
 import { FACTS_LINE, HANDBOOK_HREF, SECTION_IDS, SECTION_WORDS, handbookHref, isSectionId, sectionOf, sectionText, shapeFor } from "@/core/handbook-rules";
 import { COMPANY_SCOPE } from "@/core/report-rules";
-import { DEPT_PACKS, AGENT_PACKS } from "@/core/packs";
-import { SETUP_TEMPLATE } from "@/core/setup-rules";
-import { seatFits } from "@/core/pack-install-rules";
-import { agentCard, deptCard } from "@/core/pack-card-rules";
-import { packHref } from "@/core/pack-market-rules";
-import { fillSeatHref } from "@/core/pack-market-view";
-import { TOOL_TILES, type ToolTileId } from "@/core/tools-step-rules";
 import { LIMITS, OLD_BRAND_NAMES_UNTIL, answerText, draftActions, draftTools, hashesMatch, newToken, nextWindow, readAccess, refreshProblem, signAccess, staleRead, tokenParts, toolList, type OpTool, type ToolAnswer } from "@/core/operator-mcp-rules";
 import { onClaudeSide } from "@/core/tools/types";
 import { briefForMcp, runLine } from "@/core/run-brief-rules";
@@ -448,29 +441,6 @@ async function listTools(origin: string): Promise<ToolAnswer> {
   return { text: answerText(body, `${origin}/connections`) };
 }
 
-/** The built-in packs, with what each adds and links into OPERATOR's own install sheets (packs slice 3b). */
-async function listPacks(origin: string): Promise<ToolAnswer> {
-  const [org, st] = await Promise.all([loadOrg(), mcpStatuses().catch(() => ({} as Awaited<ReturnType<typeof mcpStatuses>>))]);
-  const connected = new Set<ToolTileId>(TOOL_TILES.filter((t) => t.mcp && st[t.mcp]?.connected && !st[t.mcp]?.paused).map((t) => t.id));
-  const have = (org?.departments ?? []).map((d) => d.name);
-  const open = (org?.seats ?? []).filter((x) => x.holder === "open" && x.departmentId != null);
-  const deptName = (id: string | null) => org?.departments.find((d) => d.id === id)?.name ?? id;
-  const body = {
-    department_packs: DEPT_PACKS.filter((p) => p.id !== SETUP_TEMPLATE).map((p) => {
-      const c = deptCard(p, connected, have);
-      return { id: p.id, name: p.name, version: p.version, about: p.about, adds: c.adds.map((r) => `${r.title}${r.rest}: ${r.sub}`), connections: c.conns.map((x) => ({ name: x.name, connected: x.connected, needed: x.needed })),
-        already_have: have.some((n) => n.toLowerCase() === p.name.toLowerCase()), problems: c.problems, link: `${origin}${packHref(p.id)}` };
-    }),
-    agent_packs: AGENT_PACKS.map((p) => {
-      const c = agentCard(p, connected);
-      return { id: p.id, name: p.name, version: p.version, about: p.about, tags: c.tags.map((t) => t.text), can_do_after_your_ok: c.suggests.map((x) => x.label), runs: c.starts ?? "by hand", problems: c.problems, link: `${origin}${packHref(p.id)}`,
-        seats: open.filter((x) => seatFits(p, x)).map((x) => ({ seat: x.title, department: deptName(x.departmentId), link: `${origin}${fillSeatHref(x.id, p.id)}` })) };
-    }),
-    note: "Each link opens the pack's page in OPERATOR, which shows everything it adds. Only the owner installs, there. Agents start off duty, playbooks wait for an OK, chains start off, and no action is granted unless the owner turns it on there.",
-  };
-  return { text: answerText(body, null) };
-}
-
 async function listBrains(): Promise<ToolAnswer> {
   const body = { models: MODEL_LIST.filter((m) => specModelOk(m.id)).map((m) => ({ id: m.id, label: m.label, provider: m.provider, usd_per_million_in: money(m.in * 1e6), usd_per_million_out: money(m.out * 1e6) })) };
   return { text: answerText(body, null) };
@@ -828,7 +798,6 @@ export function runTool(caller: Caller, origin: string, tool: OpTool, args: Reco
       case "list_skills": return listSkills(origin);
       case "get_skill": return getSkill(origin, args);
       case "get_run": return getRun(origin, args);
-      case "list_packs": return listPacks(origin);
       case "get_report": return getReport(origin, args);
       case "get_brand": if (pastOldNames()) return Promise.resolve(no("get_brand is now get_handbook.")); return getHandbook(origin, args);
       case "get_handbook": return getHandbook(origin, args);

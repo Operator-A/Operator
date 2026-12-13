@@ -154,20 +154,3 @@ export function packProblems(p: unknown, appVersion: string): string[] {
   }
   return out;
 }
-
-/**
- * The picked department packs as one crew. Lists are joined in pack order; a pack's chains are left out (chains
- * were removed, jobs slice 2). Ids that clash are left for crewProblems to refuse.
- */
-export function mergePacks(picked: readonly DepartmentPack[]): Crew {
-  const crew: Crew = { departments: [], agents: [], specs: {}, playbooks: {}, seats: [], goals: [] };
-  for (const t of picked) {
-    crew.departments.push(...t.departments.map((d) => ({ ...d, pack: `${t.id}@${t.version}` })));
-    crew.agents.push(...t.agents);
-    Object.assign(crew.specs, t.specs);
-    Object.assign(crew.playbooks, t.playbooks);
-    crew.seats.push(...t.seats);
-    crew.goals.push(...t.goals);
-  }
-  return crew;
-}

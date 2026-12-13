@@ -84,13 +84,6 @@ assert.deepEqual(daysOfStock([], new Map()), { rows: [], counted: 0, selling: 0 
   assert.match(fn, /ordersBetween\(await orgDate\(STOCK_WINDOW_DAYS\), await orgDate\(0\)\)/, "the last 30 whole days");
   assert.match(fn, /daysOfStock\(stock, sold, \{ low \}\)/, "the numbers come from stock-rules");
   assert.match(read("integrations/shopify/stock.ts"), /callMcpTool\("shopify", "shopify_variant_stock"/, "read through the one tool path");
-  const pack = JSON.parse(read("packs/stock-watcher.json"));
-  assert.deepEqual(pack.playbook, [{ tool: "calc_days_of_stock", input: {} }]);
-  assert.deepEqual(pack.spec.tools, ["calc_days_of_stock", "propose"], "reads only; no store action");
-  assert.equal(pack.starts.days, "mondays", "each Monday, as the task says");
-  assert.match(read("core/packs.ts"), /stockWatcher\]/, "a built-in pack");
-  const task = JSON.parse(read("tasks/catalog.json")).tasks.find((t: { id: string }) => t.id === "sell-out-warning");
-  assert.equal(task.pack, "stock-watcher", "the sell-out warning is live");
 }
 
 console.log("check:stock ok");

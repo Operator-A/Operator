@@ -310,23 +310,3 @@ export async function takeUpdate(skillId: string, f: SkillFile, by: string): Pro
   if (up.error) throw new Error(up.error.message);
   return { ok: true, version: r.version, title: f.title };
 }
-
-/**
- * The skills an agent pack brings, for the agent it just installed: each added to the library (or the one already there by
- * that title) and switched on for that agent, room allowing. Words only; a skill never grants anything. Skipped before the
- * migration; a skill that can't be added is left out, never failing the install.
- */
-export async function installPackSkills(skills: readonly { title: string; when: string; steps: string }[], agentId: string, o: { source: SkillSource; packId: string; author: string }, by: string): Promise<number> {
-  if (!skills.length) return 0;
-  const lib = await readLibrary();
-  if (!lib) return 0;
-  let n = 0;
-  for (const k of skills) {
-    const same = lib.skills.find((s) => s.words.title.toLowerCase() === k.title.trim().toLowerCase());
-    const id = same ? same.id : await createSkill({ ...k, uses: [] }, by, "import", `From the ${o.packId} pack`.slice(0, SKILL_CAPS.note), { source: o.source, ref: null, author: o.source === "builtin" ? null : o.author }).then((r) => (r.ok ? r.id : null), () => null);
-    if (!id) continue;
-    const on = await setAgentSkill(agentId, id, true, by).catch(() => ({ ok: false }));
-    if (on.ok) n++;
-  }
-  return n;
-}

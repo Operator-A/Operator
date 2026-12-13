@@ -2,7 +2,7 @@
 // numbers from it and saves them as facts every agent reads, and the counts behind Pick your tasks' hints. Pure, so check:tools-step can
 // test it. Every number is worked out in code from the tool's own data; no text from the tool (a product,
 // merchant or page name) ever goes into a fact, so nothing untrusted reaches the directive this way.
-import type { FactTopic, StoreNumbers } from "@/core/setup-rules";
+import type { FactTopic } from "@/core/setup-rules";
 import type { ToolTileId } from "@/core/tools-step-rules";
 
 export interface SnapshotFact { topic: FactTopic; text: string }
@@ -22,12 +22,6 @@ const whole = (n: number) => Math.round(n).toLocaleString("en-US");
 const money = (n: number) => `$${whole(n)}`;
 const pct = (part: number, all: number) => (all > 0 ? Math.round((part / all) * 100) : 0);
 const plural = (n: number, one: string, many = `${one}s`) => `${whole(n)} ${n === 1 ? one : many}`;
-
-/** Shopify's counts for Pick your tasks (task-first onboarding slice 3): orders, what waits to ship, the repeat share. */
-export function storeNumbers(orders: readonly { total: number; repeat: boolean }[], toShip: number | null): StoreNumbers {
-  const valid = orders.filter((o) => ok(o.total) && o.total >= 0);
-  return { orders: valid.length, toShip: ok(toShip) && toShip >= 0 ? Math.round(toShip) : null, repeatPct: pct(valid.filter((o) => o.repeat).length, valid.length) };
-}
 
 /** Shopify: the last 30 days of orders (code's own totals and repeat flags) and what waits to ship. */
 export function storeFacts(orders: readonly { total: number; repeat: boolean }[], toShip: number | null): SnapshotFact[] {

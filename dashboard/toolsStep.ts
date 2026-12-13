@@ -1,8 +1,6 @@
 import "server-only";
 // First-run setup, step 2 (card 152, docs/setup.md): each tool tile's state and which picked
 // departments need it. The rules are in core/tools-step-rules.ts; this reads the business's state.
-import { DEPT_PACKS } from "@/core/packs";
-import { TOOLS } from "@/core/tools/catalog";
 import { mcpStatuses, shopifyAppShown, type McpStatus } from "@/integrations/mcp";
 import { orgId } from "@/core/tenancy";
 import { mercuryOrgName } from "@/integrations/mercury";
@@ -10,7 +8,7 @@ import { ga4PropertyList } from "@/integrations/ga4";
 import { PICKED_SETTING, readPicked } from "@/core/meta-rules";
 import { settings } from "@/core/settings";
 import type { IntegrationId } from "./crew";
-import { TOOL_TILES, neededBy, permissionsOf, type TemplateTools, type ToolTile, type ToolTileId } from "@/core/tools-step-rules";
+import { TOOL_TILES, permissionsOf, type ToolTile, type ToolTileId } from "@/core/tools-step-rules";
 
 export interface TileView {
   tile: ToolTile;
@@ -18,7 +16,6 @@ export interface TileView {
   /** Why it paused, in the service's words (scrubbed by integrations/mcp). */
   problem: string | null;
   /** Departments the founder picked, or Avery leans toward, that need it. */
-  neededBy: string[];
   permissions: { scope: string; words: string }[];
   /** Who it is signed in as, when code can tell (Mercury's org). */
   who: string | null;
@@ -28,11 +25,6 @@ export interface TileView {
   also: { connected: boolean } | null;
 }
 
-const toolsOfTemplate = (id: string): TemplateTools | null => {
-  const t = DEPT_PACKS.find((x) => x.id === id);
-  return t ? { id: t.id, name: t.name, tools: Object.values((t.specs ?? {}) as Record<string, { tools?: string[] }>).flatMap((s) => s.tools ?? []) } : null;
-};
-const needsOf = (toolId: string): readonly string[] => (TOOLS as Record<string, { needs?: readonly string[] }>)[toolId]?.needs ?? [];
 
 /** Every connection's status in one query (card 202, docs/speed.md), not one per tile. */
 const statuses = async (): Promise<(id: string) => McpStatus | null> => { const all = await mcpStatuses().catch(() => ({} as Record<string, McpStatus>)); return (id) => all[id] ?? null; };
@@ -52,14 +44,11 @@ async function mercuryName(): Promise<string | null> {
 /** What the Connect Shopify form starts with: the saved store and client id, and whether the one-click button shows yet. */
 export interface ShopifyFormView { store: string; clientId: string; oneClick: boolean }
 
-export async function toolsStep(picked: readonly string[], health: Record<IntegrationId, boolean>, extra: readonly TemplateTools[] = []): Promise<{ tiles: TileView[]; shopify: ShopifyFormView; connected: Set<ToolTileId> }> {
-  // the kits Avery sketched, and her bespoke departments' tools (card 193), ask for the same tiles
-  const chosen = [...picked.map(toolsOfTemplate).filter((t): t is TemplateTools => !!t), ...extra];
-  const need = neededBy(chosen, needsOf);
+export async function toolsStep(health: Record<IntegrationId, boolean>): Promise<{ tiles: TileView[]; shopify: ShopifyFormView; connected: Set<ToolTileId> }> {
   const [s, mcpStatus] = await Promise.all([settings(), statuses()]);
   const tiles = await Promise.all(TOOL_TILES.map(async (tile): Promise<TileView> => {
     const alsoSt = tile.also ? mcpStatus(tile.also.mcp) : null;
-    const base = { tile, neededBy: need[tile.id] ?? [], permissions: permissionsOf(tile), problem: null, who: null, pick: null, also: tile.also ? { connected: !!alsoSt?.connected && !alsoSt.paused } : null };
+    const base = { tile, permissions: permissionsOf(tile), problem: null, who: null, pick: null, also: tile.also ? { connected: !!alsoSt?.connected && !alsoSt.paused } : null };
     if (!tile.mcp) return { ...base, state: "coming" };
     const st = mcpStatus(tile.mcp);
     if (st?.paused) return { ...base, state: "paused", problem: st.lastError };
@@ -75,7 +64,7 @@ export async function toolsStep(picked: readonly string[], health: Record<Integr
 /** Meta Ads at setup: how many ad accounts are turned on, or where to turn them on (decided 2026-12-05). */
 const metaWho = (settings: Record<string, string> | undefined) => { const n = readPicked(settings?.[PICKED_SETTING]).length; return n ? `${n} ad account${n === 1 ? "" : "s"} turned on` : "Turn on ad accounts under Connections, Meta Ads"; };
 
-/** The tiles connected now, without the who and the property list (the Company page's first job, card 154). */
+/** The tiles connected now, without the who and the property list (the store snapshot and the setup check). */
 export async function connectedTiles(health: Record<IntegrationId, boolean>): Promise<Set<ToolTileId>> {
   const mcpStatus = await statuses();
   const on = TOOL_TILES.map((tile) => {

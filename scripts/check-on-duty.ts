@@ -22,12 +22,11 @@ for (const f of ["app", "dashboard", "core", "ee", "agents", "integrations"].fla
     hits.push(`${f}:${fn}`);
   }
 }
-assert.deepEqual(hits.sort(), ["dashboard/actions.ts:setEnabled", "dashboard/actions.ts:startFirstJob"].sort(), "a new path turns agents on duty: it must check onDutyProblem");
+assert.deepEqual(hits.sort(), ["dashboard/actions.ts:setEnabled"], "a new path turns agents on duty: it must check onDutyProblem");
 const actions = readFileSync("dashboard/actions.ts", "utf8");
 const setEnabled = actions.slice(actions.indexOf("export async function setEnabled"), actions.indexOf("\n}\n", actions.indexOf("export async function setEnabled")));
 assert.match(setEnabled, /onDutyProblem\(/, "setEnabled checks the playbook before putting an agent on duty");
-const first = actions.slice(actions.indexOf("export async function startFirstJob"), actions.indexOf("\n}\n", actions.indexOf("export async function startFirstJob")));
-assert.ok(first.indexOf("approvePlaybook(") > 0 && first.indexOf("approvePlaybook(") < first.indexOf("enabled: true"), "the first job approves the playbook before the agent goes on duty");
+assert.doesNotMatch(actions, /export async function startFirstJob/, "setup's first run left with the agents (decided 2026-12-13)");
 assert.doesNotMatch(actions, /export async function turnOnOrg/, "the bulk turn-on is gone");
 // live events slice 2: an agent that runs in Claude goes on duty only with its routine connected and not paused
 assert.equal(linkedOnDutyProblem("Drew", { connected: true, paused: null }), null);

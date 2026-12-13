@@ -26,8 +26,6 @@ const READ_ONLY = new Set([
   "dashboard/connectionActions.ts:customScopes", "dashboard/authActions.ts:signIn",
   // the setup check card (card 281) keeps its own state: starting answers at once and the card polls the row
   "dashboard/setupCheckActions.ts:startSetupCheck", "dashboard/setupCheckActions.ts:setupCheckState", "dashboard/setupCheckActions.ts:fixFinding",
-  // a task coming soon, asked for in setup: a line on the build list, nothing on screen changes but the button's note
-  "dashboard/setupActions.ts:setupAskTask",
   // the tools ticked in setup, kept right before a Connect leaves /start for a sign-in: the page is left, nothing to redraw
   "dashboard/setupActions.ts:setupUses",
   // Your AI's status, polled while the step waits for the sign-in: reads only
@@ -216,7 +214,6 @@ const approves = [...ab.matchAll(/<ActionButton\b[^>]*action=\{approve\.bind/g)]
 if (!approves.length || approves.some((a) => !/\bdim\b/.test(a))) problems.push("dashboard/components/inbox.tsx: every Approve button should fade its card at once (ActionButton dim) (rule 11).");
 if (!/dimCard\(btn\.current\)/.test(read("dashboard/components/react.tsx"))) problems.push("dashboard/components/react.tsx: Reject should fade its card at once (dimCard) (rule 11).");
 if (/busy && !confirm/.test(read("dashboard/components/client.tsx"))) problems.push("dashboard/components/client.tsx: ActionButton should say it is working after a confirm too (rule 11).");
-if (!/onStart: markStarted/.test(read("dashboard/actions.ts"))) problems.push("dashboard/actions.ts: Run now should answer once the run is logged (withRun onStart) (rule 11).");
 
 // 12. The department page's queries stay few (slice 3 of the click-speed fix). The trust lines read in two rounds whatever
 //     the number of agents (dashboard/trust.ts: specs in one query, every pair's standing at once through standingsOf),

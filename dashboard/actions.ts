@@ -3,13 +3,10 @@
 // or wake an agent also needs DASHBOARD_CONTROLS=on; stopping things never does.
 import { linkedOnDutyProblem, onDutyProblem } from "@/core/on-duty-rules";
 import { audit } from "@/core/audit";
-import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { withActor } from "@/core/actor";
-import { after } from "next/server";
 import { jobOf} from "@/agents/registry";
 import { db } from "@/core/db";
-import { withRun } from "@/core/runs";
 import { discardLesson, forgetMemory} from "@/core/memory";
 import { keepLessonFor} from "@/core/lessons";
 import { saveReaction } from "@/core/reactions";
@@ -24,10 +21,7 @@ import { rowDefs } from "./connection-page";
 import { CONN_BY_ID, isConnId } from "./connections";
 import { TOOLS as WRITE_TOOLS, type ToolName } from "@/core/gateway/policy";
 import { CAPS, capChange, fmtCap, type CapKey } from "@/core/gateway/policy";
-import { env } from "@/core/env";
 import { MAX_FOLD, likeIds, type LikeRow } from "./inbox-rules";
-import { orgId, withOrg } from "@/core/tenancy";
-import { LOST_MS, QUICK_LIVE_MS} from "@/core/long-run-rules";
 import { BUDGET_CEILING, NO_MODEL_KEYS, activateSpecVersion, versionStarts, draftOf, listSpecVersions, loadSpec, modelReady, readSpec, saveSpecVersion, specLooser, type AgentSpec } from "@/core/agent-spec";
 import { MODEL_LIST, modelDef } from "@/integrations/models";
 import { hostedExtras, modelKeysReady, routineState, shopifyScopeProblem } from "@/integrations/mcp";
@@ -39,12 +33,8 @@ import { atLeast } from "@/core/roles";
 import { isKeepWhere, keepNeedsOwner, lessonEvidence} from "@/core/learning-rules";
 import { customMenu, hostedMenu } from "@/core/tools/custom";
 import { isAddedToolId, isExtraServer } from "@/core/hosted-tool-rules";
-import { approvePlaybook, listPlaybooks, pendingPlaybook } from "@/core/playbook";
-import { getFloor, getRoster, asRole } from "./data";
-import { currentRows, needsOf } from "./firstJob";
-import { markFirstJob, setupState } from "@/core/setup";
-import { SETUP_AGENT } from "@/core/setup-rules";
-import { readFirstJobTap, runnableSteps } from "@/core/first-job-rules";
+import { listPlaybooks } from "@/core/playbook";
+import { getRoster, asRole } from "./data";
 import { setOrg } from "@/core/org-switch";
 import { planBlock } from "@/core/extensions";
 import { controlsOn } from "./session";
@@ -64,30 +54,6 @@ export async function dryRun(agentId: string): Promise<ActionResult> {
     const res = await jobOf(agentId)({ dryRun: true });
     return { ok: true, text: res.summary };
   } catch (e) { return fail(e); }
-}
-
-/** Starts a real run in the background (Run now, and the first job's tap). The caller checked the role and Controls. */
-async function startRun(agentId: string, name: string, trigger: "manual" | "setup" = "manual"): Promise<ActionResult> {
-  // one at a time: a row still "running" inside the 6 minute window means a run is going
-  // a long run (docs/desk.md) that hopped is still going up to its own limit; without its migration, only the 6 minutes
-  const since = (ms: number) => new Date(Date.now() - ms).toISOString();
-  const { data: going } = await db().from("agent_runs").select("id").eq("agent_id", agentId).eq("status", "running").or(`started_at.gte.${since(QUICK_LIVE_MS)},and(hops.gt.0,started_at.gte.${since(LOST_MS)})`).limit(1)
-    .then((x) => (x.error ? db().from("agent_runs").select("id").eq("agent_id", agentId).eq("status", "running").gte("started_at", since(QUICK_LIVE_MS)).limit(1) : x));
-  if (going?.length) return { ok: false, text: `${name} is already working. Wait for that run to finish.` };
-
-  let markStarted: () => void = () => {};
-  const started = new Promise<null>((resolve) => { markStarted = () => resolve(null); });
-  // the run outlives this request, so it carries the org itself rather than reading the cookie later
-  const org = await orgId();
-  const origin = await selfOrigin();
-  const run = withOrg(org, () => withRun(agentId, trigger, (runId, memory) => jobOf(agentId)({ runId, memory, origin }), { onStart: markStarted }))
-    .then((res) => ({ res }), (err: unknown) => { console.error(`[control-room] ${agentId} run failed`, err); return { err }; });
-  after(run);
-  const first = await Promise.race([started, run]);
-  revalidatePath("/", "layout");
-  if (first === null) return { ok: true, text: `${name} is working. Keep using the app; ${name} pulses until the run is done.` };
-  if ("err" in first) return fail(first.err);
-  return { ok: first.res.status === "ok", text: `${name}: ${first.res.status === "skipped" ? "skipped, " : ""}${first.res.summary}` };
 }
 
 export async function setEnabled(agentId: string, on: boolean): Promise<ActionResult> {
@@ -201,42 +167,6 @@ export async function rehireAgent(agentId: string): Promise<ActionResult> {
 // ---- The org switch (docs/org-schedule.md). Turning on is launch: Controls on and a confirm.
 // Turning off always works, since it only stops things.
 
-/**
- * The first run (docs/setup.md, task-first onboarding slice 3): the founder's tap on one of their picks approves its
- * first playbook and Avery's, puts both on duty, turns the org on, and runs it now. The run's
- * trigger is "setup", so the free setup allowance pays for it (core/runs.ts lets it through only for this agent).
- */
-export async function startFirstJob(agentId: string): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  if (!controlsOn()) return { ok: false, text: `${CONTROLS_OFF} The first run puts an agent on duty.` };
-  try {
-    const f = await getFloor();
-    const [st, cur] = await Promise.all([setupState(), currentRows(f)]);
-    const tap = readFirstJobTap(agentId, st, cur.rows);
-    if ("problem" in tap) return { ok: false, text: tap.problem };
-    const who = f.byId[tap.agentId];
-    if (!who) return { ok: false, text: "Unknown agent." };
-    // card 188: never on duty without an approved playbook; Avery wakes with it for her morning summary
-    const ids = [tap.agentId, ...(f.agents[SETUP_AGENT] ? [SETUP_AGENT] : [])];
-    const block = await planBlock({ kind: "agent_on", agentIds: ids }); if (block) return { ok: false, text: block };
-    // each first playbook, as the founder, with only the steps that can run now (card 189)
-    for (const id of ids) {
-      const p = pendingPlaybook(await listPlaybooks(id));
-      const keep = p ? runnableSteps(p.steps.map((s) => s.tool), needsOf, cur.connected) : [];
-      if (p && keep.length) await withActor(me.email, () => approvePlaybook(id, p.id, keep));
-    }
-    const { error } = await db().from("agents").update({ enabled: true }).in("id", ids);
-    if (error) return fail(error.message);
-    await startTraining(ids);
-    await setOrg(true, me.email);
-    await markFirstJob(tap.agentId);
-    await audit(me, "start_first_job", tap.agentId, { onDuty: ids });
-    const run = await startRun(tap.agentId, who.name, "setup");
-    revalidatePath("/", "layout");
-    return run;
-  } catch (e) { return fail(e); }
-}
-
 /** The org switch back on (Settings > Schedule): saved job schedules start on their own again (docs/job-maps.md). */
 export async function turnOrgBackOn(): Promise<ActionResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
@@ -265,13 +195,6 @@ export async function turnOffOrg(): Promise<ActionResult> {
 // also needs DASHBOARD_CONTROLS=on, the gateway's Mercury sign-ins, and the agent on duty (withRun).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** This deployment's own address. */
-async function selfOrigin() {
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host");
-  return host ? `${h.get("x-forwarded-proto") ?? "https"}://${host}` : env.dashboardUrl ?? "";
-}
 
 export async function approve(approvalId: string): Promise<ActionResult> {
   const { me, no } = await asRole("approver"); if (no) return no;

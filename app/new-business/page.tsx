@@ -53,7 +53,7 @@ export default async function NewBusiness({ searchParams }: { searchParams: Prom
               <h2>What happens next</h2>
               <ol>
                 <li>You&rsquo;re its owner, and the app opens on it.</li>
-                <li>Setup: name and website, pick your tasks, first run.</li>
+                <li>Setup: name and website, your tools, your brand book, then your first job.</li>
                 <li><span className="wide-only">Switch back any time from the business name at the top left.</span><span className="phone-only">Switch back any time from the top of the menu.</span></li>
               </ol>
             </div>

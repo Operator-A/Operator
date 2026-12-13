@@ -20,13 +20,6 @@ export const ALIASES: Readonly<Record<string, WidgetKind>> = { spend: "scoreboar
 export const SPEND_ALIAS_UNTIL = "2027-01-07";
 export type WidgetKind = (typeof WIDGETS)[number];
 
-/** What each widget is called on the page and in a pack's checks. */
-export const WIDGET_LABEL: Record<WidgetKind, string> = {
-  needs: "What needs you", report: "The written report", week_tile: "Runs, last 7 days", waiting_tile: "Waiting on you", spend_tile: "AI spend, last 7 days",
-  goal_tile: "Goal", runs_chart: "Runs per day", drafts: "Drafts, last 7 days", scoreboard: "Scoreboard", goal_chart: "Goal over time", agents: "Agents",
-  chains: "Chains", measure_tile: "Number tile", series_chart: "Daily chart", run_metric: "Agent number",
-};
-
 /** The widgets that take settings; every other widget shows once at most. */
 const MANY: ReadonlySet<WidgetKind> = new Set(["measure_tile", "series_chart", "run_metric"]);
 /** How many of the 3 columns a widget takes when the layout doesn't say. */
@@ -41,7 +34,6 @@ const FIELDS: Record<WidgetKind, readonly string[]> = {
 export const SERIES_FIELDS = ["revenue", "orders", "cash_usd"] as const;
 export type SeriesField = (typeof SERIES_FIELDS)[number];
 export const SERIES_DAYS = [14, 30, 90] as const;
-export const SERIES_LABEL: Record<SeriesField, string> = { revenue: "Revenue per day", orders: "Orders per day", cash_usd: "Cash in the bank" };
 /** How an agent's number reads: a count, dollars, a share (0.024 is 2.4%) or a plain rate. */
 export const METRIC_UNITS = ["count", "usd", "pct", "rate"] as const;
 export type MetricUnit = (typeof METRIC_UNITS)[number];
@@ -65,9 +57,6 @@ export type Layout = Widget[][];
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const label = (x: unknown) => typeof x === "string" && !!x.trim() && x.length <= 40;
-
-/** How many columns a widget takes. */
-export const spanOf = (x: Widget): 1 | 2 | 3 => x.span ?? SPAN[x.w] ?? 1;
 
 /**
  * What's wrong with a layout. `agents` is the department's agents, when known (a pack's own agents): an agent
@@ -128,12 +117,6 @@ export function unalias(raw: unknown): unknown {
     const kept = row.filter((x) => !(old(x) && has.has(ALIASES[x.w]))).map((x) => (old(x) ? { ...x, w: ALIASES[x.w], span: x.span ?? 1 } : x));
     return row.length && !kept.length ? [] : [kept];
   });
-}
-
-/** A saved layout, or null (the default Overview) when there's none or it doesn't pass its checks. */
-export function readLayout(raw: unknown): Layout | null {
-  if (raw == null || layoutProblems(raw).length) return null;
-  return unalias(raw) as Layout;
 }
 
 /** What the page reads for the widgets a layout shows. Null (the default Overview) reads everything it always did. */

@@ -226,22 +226,6 @@ export const NEED_TILE: Record<string, ToolTileId> = {
   SHOPIFY_CONNECTED: "shopify", MERCURY_CONNECTED: "mercury", KLAVIYO_CONNECTED: "klaviyo", GMAIL_CONNECTED: "gmail", ANALYTICS_CONNECTED: "analytics", CALENDAR_CONNECTED: "calendar", CALENDAR_HOLDS_CONNECTED: "calendar", MAILCHIMP_CONNECTED: "mailchimp", MAILCHIMP_DRAFTS_CONNECTED: "mailchimp", WOO_CONNECTED: "woo", WOO_NOTES_CONNECTED: "woo", HUBSPOT_CONNECTED: "hubspot", HUBSPOT_DEALS_CONNECTED: "hubspot", META_CONNECTED: "meta", META_PAUSES_CONNECTED: "meta", STRIPE_CONNECTED: "stripe", QUICKBOOKS_CONNECTED: "quickbooks", SQUARE_CONNECTED: "square", GITHUB_CONNECTED: "github",
 };
 
-/** A template's tools, from every agent's spec in it. */
-export interface TemplateTools { id: string; name: string; tools: readonly string[] }
-
-/** The tiles a template's tools need, in tile order. `needsOf` gives a tool's `needs` (core/tools/catalog.ts). */
-export function tilesFor(t: TemplateTools, needsOf: (toolId: string) => readonly string[]): ToolTileId[] {
-  const want = new Set(t.tools.flatMap((id) => needsOf(id).map((n) => NEED_TILE[n]).filter(Boolean)));
-  return TOOL_TILES.map((x) => x.id).filter((id) => want.has(id));
-}
-
-/** For each tile, the names of the picked templates that need it. */
-export function neededBy(picked: readonly TemplateTools[], needsOf: (toolId: string) => readonly string[]): Partial<Record<ToolTileId, string[]>> {
-  const out: Partial<Record<ToolTileId, string[]>> = {};
-  for (const t of picked) for (const id of tilesFor(t, needsOf)) (out[id] ??= []).push(t.name);
-  return out;
-}
-
 /**
  * The parts of a business a tool runs (card 195, docs/setup.md). Avery asks about one inside her
  * interview by naming its id only; code draws the card from this list: the common tools for the part,
