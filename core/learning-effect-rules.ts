@@ -1,7 +1,6 @@
 // Did it help, the pure part of its reads (docs/learning.md, slice 3): which kept lessons are weighed, the window read for
 // them, and each agent's number as points. No database, no network: core/learning-effects.ts reads, this decides.
-import { fmt, goalShape, measureOf, type GoalRow } from "@/core/goal-rules";
-import { goalLight, light, workRun, type Score } from "@/core/scoreboard-rules";
+import { light, workRun, type Score } from "@/core/scoreboard-rules";
 import { metricWord } from "@/core/widget-rules";
 import { EFFECT, type EffectIn } from "@/core/learning-rules";
 
@@ -28,22 +27,14 @@ export function ratingsAt(rows: readonly { agent_id: string; verdict: string; ru
 }
 
 type RunRow = { agent_id: string; started_at: string; trigger: string; status: string; metrics: unknown };
-type GoalIn = GoalRow & { id: string };
 
-/** An agent's number as points to weigh: its runs' counted number (only real numbers are readings), or its goal's daily readings. */
-export function numberFor(score: Score | null, ctx: { agentId: string; runs: readonly RunRow[]; goal: GoalIn | null; readings: readonly { day: string; value: number; status: string }[] }): EffectIn["number"] {
+/** An agent's number as points to weigh: its runs' counted number (only real numbers are readings). */
+export function numberFor(score: Score | null, ctx: { agentId: string; runs: readonly RunRow[] }): EffectIn["number"] {
   if (!score) return null;
-  if (score.source === "run") {
-    const points = ctx.runs.filter((r) => r.agent_id === ctx.agentId && workRun(r) && !!r.metrics && typeof r.metrics === "object")
-      .flatMap((r) => {
-        const v = (r.metrics as Record<string, unknown>)[score.key];
-        return typeof v === "number" && Number.isFinite(v) ? [{ t: Date.parse(r.started_at), v, light: score.target != null ? light(v, score.target, score.better) : null }] : [];
-      });
-    return { label: score.label, better: score.better, word: (v) => metricWord(v, score.unit), points };
-  }
-  const g = ctx.goal, m = g ? measureOf(g.measure) : null;
-  if (!g || !m || g.id !== score.goalId) return null;
-  const better = goalShape(g, m) === "ceiling" ? "down" : "up";
-  const points = ctx.readings.flatMap((r) => (Number.isFinite(r.value) ? [{ t: Date.parse(`${r.day}T12:00:00Z`), v: r.value, light: goalLight(r.status) }] : []));
-  return { label: score.label, better, word: (v) => fmt(v, m.unit), points };
+  const points = ctx.runs.filter((r) => r.agent_id === ctx.agentId && workRun(r) && !!r.metrics && typeof r.metrics === "object")
+    .flatMap((r) => {
+      const v = (r.metrics as Record<string, unknown>)[score.key];
+      return typeof v === "number" && Number.isFinite(v) ? [{ t: Date.parse(r.started_at), v, light: score.target != null ? light(v, score.target, score.better) : null }] : [];
+    });
+  return { label: score.label, better: score.better, word: (v) => metricWord(v, score.unit), points };
 }

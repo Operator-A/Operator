@@ -1,5 +1,7 @@
 # Daily numbers
 
+> **Goals removed (jobs slice 2, decided 2026-12-13).** Goal pages, the daily goal reading, the Goal progress tool, goal lines in the morning brief and the Ops check's goal row are gone; the `goals` tables stay for history, unread. See `docs/job-maps.md`. What follows about goals is history.
+
 Each morning code works out yesterday's numbers for the business and saves them in `kpi_snapshots`,
 for the morning brief (`docs/morning-brief.md`) and goals. No model touches them. Core since card
 133.5: `core/daily-numbers.ts`, with the math in `core/daily-numbers-rules.ts`.

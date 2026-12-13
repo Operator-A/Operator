@@ -11,11 +11,11 @@ import "server-only";
 // - Its reply is untrusted data, cut to 20,000 characters, with no numbers worked out in code and
 //   no rows an action could name, so it can never choose a recipient, URL, product or category.
 // - At most 20 custom calls a run (core/runner.ts counts them).
-import { callCustomTool, callCustomToolData, callHostedTool, hostedExtras, listCustomServers, mcpStatus, readyCustomServers, sampleCustomNumbers, type HostedExtras } from "@/integrations/mcp";
+import { callCustomTool, callCustomToolData, callHostedTool, hostedExtras, listCustomServers, mcpStatus, readyCustomServers, type HostedExtras } from "@/integrations/mcp";
 import { EXTRA_SERVERS, hostedToolId, partsOfHostedId } from "@/core/hosted-tool-rules";
 import { MCP_SERVERS, type McpId } from "@/core/mcp-rules";
 import { cantTurnOn, customParams, customToolId, serverOfToolId, type CustomServer } from "@/core/custom-mcp-rules";
-import { findNumbers, numberFrom, numberSources, unpinned, type NumberSource, type SeenNumber } from "@/core/goal-number-rules";
+import { numberFrom, numberSources, unpinned, type NumberSource} from "@/core/goal-number-rules";
 import type { Reading } from "@/core/goal-rules";
 import type { ToolDef } from "./types";
 
@@ -113,32 +113,17 @@ export async function hostedMenu(): Promise<{ server: McpId; setUp: boolean; why
   return rows.filter((r): r is NonNullable<typeof r> => !!r);
 }
 
-// ---- Goal numbers (card 133, core/goal-number-rules.ts): every number code found in a turned-on tool's reply.
+// ---- Own numbers (card 133, core/goal-number-rules.ts): every number code found in a turned-on tool's reply.
 
-/** How old the numbers found in a tool's reply may get before the daily goal reading finds them again. */
-export const SEEN_MAX_AGE_MS = 20 * 3600_000;
-
-/**
- * Finds the numbers for goals again on each server whose turned-on tools haven't been called within SEEN_MAX_AGE_MS
- * (the daily goal reading runs it, core/goal-readings.ts). A server that can't be reached keeps what it had.
- */
-export async function refreshOwnNumbers(now = Date.now()): Promise<void> {
-  const servers = await listCustomServers();
-  await Promise.all(servers.filter((c) => Object.keys(c.toolsOn).some((t) => {
-    const at = c.seen?.[t]?.at;
-    return !at || now - Date.parse(at) > SEEN_MAX_AGE_MS;
-  })).map((c) => sampleCustomNumbers(c.id).catch(() => undefined)));
-}
-
-/** Every goal number on the business's servers. No network: the rows only. */
+/** Every own number on the business's servers. No network: the rows only. */
 export async function ownNumberSources(): Promise<NumberSource[]> {
   return numberSources(await listCustomServers());
 }
 
 /**
- * Reads one goal number: the server must be connected, not paused and pass its tool check now; the
+ * Reads one own number (Settings' cost of goods): the server must be connected, not paused and pass its tool check now; the
  * tool is called with its pins only (no model, no other input); code reads the field. Anything else
- * reads as an error the goal page shows.
+ * reads as an error the day's numbers note.
  */
 export async function readOwnNumber(s: NumberSource): Promise<Reading> {
   const [r] = await readyCustomServers([s.serverId]);
@@ -150,35 +135,3 @@ export async function readOwnNumber(s: NumberSource): Promise<Reading> {
   return numberFrom(await callCustomToolData(r.server.id, s.tool, {}), s.number.field);
 }
 
-// ---- Hosted extra tools as goal numbers (goals from connector numbers slice 3, core/builtin-numbers.ts keeps them).
-
-/**
- * The hosted extra tools code may call on its own, by grant id, with their labels: turned on, unchanged, read-only, on a
- * connected and unpaused read sign-in, with every required input pinned. No network: the saved rows only.
- */
-export async function hostedCallable(): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
-  await Promise.all(EXTRA_SERVERS.map(async (server) => {
-    const [st, x] = await Promise.all([mcpStatus(server).catch(() => null), hostedExtras(server).catch(() => null)]);
-    if (!st?.connected || st.paused || !x) return;
-    for (const [name, on] of Object.entries(x.on)) {
-      const t = x.listed.find((l) => l.name === name), id = hostedToolId(server, name);
-      if (id && t && !cantTurnOn(t) && t.fingerprint === on.fingerprint && !unpinned(t, on).length) out[id] = on.label;
-    }
-  }));
-  return out;
-}
-
-/** Calls one hosted extra tool with its pins only (no model) and finds the numbers in its reply. */
-export async function sampleHostedTool(id: string): Promise<SeenNumber[]> {
-  const h = partsOfHostedId(id);
-  if (!h) return [];
-  return findNumbers(await callHostedTool(h.server, h.name, {}));
-}
-
-/** Reads one hosted extra tool's goal number now, the same way. */
-export async function readHostedNumber(s: NumberSource): Promise<Reading> {
-  const h = partsOfHostedId(s.tool);
-  if (!h) return { error: "that isn't one of a hosted server's tools" };
-  return numberFrom(await callHostedTool(h.server, h.name, {}), s.number.field);
-}

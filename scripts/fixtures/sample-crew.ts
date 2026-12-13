@@ -18,12 +18,12 @@ export const SAMPLE_CREW: Crew = {
     { id: "scout", name: "Cy", role: "Scout", model: "claude-haiku-5-5", icon: null, hue: null, daily_budget_usd: 0.5, manual_only: true },
   ],
   specs: {
-    chief: spec("Ada", ["goal_progress", "team_report"], "Read each department and say what matters today."),
-    cfo: spec("Bo", ["mercury_balances", "goal_progress"], "Say how much cash there is, using only the tool's numbers."),
-    scout: spec("Cy", ["web_search", "goal_progress"], "Find three businesses that might buy from us."),
+    chief: spec("Ada", ["mercury_balances", "team_report"], "Read each department and say what matters today."),
+    cfo: spec("Bo", ["mercury_balances", "calc_burn_rate"], "Say how much cash there is, using only the tool's numbers."),
+    scout: spec("Cy", ["web_search"], "Find three businesses that might buy from us."),
   },
   playbooks: {
-    chief: [{ tool: "goal_progress", input: {} }],
+    chief: [{ tool: "mercury_balances", input: {} }],
     cfo: [{ tool: "mercury_balances", input: {} }],
   },
   seats: [
@@ -32,9 +32,5 @@ export const SAMPLE_CREW: Crew = {
     { key: "sales_head", parent: null, department: "sales", title: "Head of sales", sub: "", holder: "owner", agent: null, sort: 0 },
     { key: "scout", parent: "sales_head", department: "sales", title: "Scout", sub: "", holder: "agent", agent: "scout", sort: 1 },
     { key: "follow_ups", parent: "sales_head", department: "sales", title: "Follow-ups", sub: "", holder: "open", agent: null, sort: 2 },
-  ],
-  goals: [
-    { department: "finance", title: "Grow months of runway to 1 year", measure: "runway_months", target: 12 },
-    { department: "sales", title: "More orders", measure: "orders_month", target: 100 },
   ],
 };

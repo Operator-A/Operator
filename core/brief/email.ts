@@ -4,9 +4,8 @@
 
 export interface Kpi { date: string; revenue: number | string; orders: number; aov: number | string | null; repeat_rate: number | string | null; margin: number | string | null; cash_usd: number | string | null }
 export interface BriefRun { id: string; agent_id: string; status: string; summary: string | null; error: string | null }
-/** One department on the org chart (docs/org-chart.md): its goals and run counts, all worked out in code. */
-/** goals: each goal's status, counted in code ("Land 5 accounts: 1 of 5 won, behind"). */
-export interface BriefDept { name: string; goals: string[]; runs: number; failed: number; costUsd: number }
+/** One department on the org chart (docs/org-chart.md): its run counts, worked out in code. */
+export interface BriefDept { name: string; runs: number; failed: number; costUsd: number }
 export interface BriefView {
   /** Chicago date the brief is for, "2026-11-12" */
   today: string;
@@ -109,11 +108,10 @@ export function openLine(o: OpenCounts | null): string | null {
 /** "Repeat rate 30%, margin 61%": margin only when cost of goods was worked out. */
 export const rateLine = (y: Kpi, sep = ", ") => `Repeat rate ${pct(y.repeat_rate)}${num(y.margin) == null ? "" : `${sep}margin ${pct(y.margin)}`}`;
 
-/** "Finance: Runway above 12 months: 14.3 months, at least 12 months, on track. 3 runs, all OK, $0.12, in the last 24 hours." Every part is code's: goal status and run counts. */
+/** "Finance: 3 runs, all OK, $0.12, in the last 24 hours." Every part is code's. */
 export function deptLine(d: BriefDept) {
   const runs = !d.runs ? "No runs" : `${plural(d.runs, "run")}, ${d.failed ? `${d.failed} failed` : "all OK"}, $${d.costUsd.toFixed(2)},`;
-  const goals = d.goals.length ? `${d.goals.map((g) => oneLine(g).replace(/[.\s]*$/, "")).join("; ")}. ` : "No goal set. ";
-  return `${d.name}: ${goals}${runs} in the last 24 hours.`;
+  return `${d.name}: ${runs} in the last 24 hours.`;
 }
 const NO_DEPTS = "No departments on the org chart yet.";
 export const NO_SNAPSHOT = "No daily numbers yet. They're worked out each morning once an agent has Save yesterday's numbers.";
@@ -184,7 +182,7 @@ export function briefEmail(v: BriefView): { subject: string; html: string; text:
     `<p style="margin:0;font:13px/18px ${FONT};color:${C.mut}">Morning brief &middot; ${esc(longDay(v.today))}</p>` +
     order.map((id) => html[id]()).join("") +
     // footer
-    `<p style="margin:32px 0 0;padding-top:16px;border-top:1px solid ${C.line};font:12px/18px ${FONT};color:${C.mut}">Sent by ${esc(chief === "your Chief of Staff" ? "your Chief of Staff agent" : `${chief}, your Chief of Staff agent`)}, to this one fixed address. Numbers are computed in code; goal status is counted in code too; the focus and watch list are written by the model from those numbers.` +
+    `<p style="margin:32px 0 0;padding-top:16px;border-top:1px solid ${C.line};font:12px/18px ${FONT};color:${C.mut}">Sent by ${esc(chief === "your Chief of Staff" ? "your Chief of Staff agent" : `${chief}, your Chief of Staff agent`)}, to this one fixed address. Numbers are computed in code; the focus and watch list are written by the model from those numbers.` +
     (v.notionUrl ? ` <a href="${esc(v.notionUrl)}" style="color:${C.mut}">Notion copy</a>.` : "") +
     `</p></td></tr></table></td></tr></table></body></html>`;
 

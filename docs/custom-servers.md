@@ -1,5 +1,7 @@
 # Custom servers: add your own MCP server
 
+> **Goals removed (jobs slice 2, decided 2026-12-13).** Goal pages, the daily goal reading, the Goal progress tool, goal lines in the morning brief and the Ops check's goal row are gone; the `goals` tables stay for history, unread. See `docs/job-maps.md`. What follows about goals is history.
+
 Design: https://claude.ai/artifact/WG5cPBcJmAPv4bMZ3upQRr (approved by the owner, Nov 17 2026, with every
 recommendation). Build Board: Orders 110 (design) to 114.
 

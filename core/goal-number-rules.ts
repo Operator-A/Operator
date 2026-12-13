@@ -1,9 +1,9 @@
-// Goal numbers from your own tools (docs/custom-servers.md, card 133; goals from connector numbers slice 1). Every
-// plain number in the reply of a turned-on custom tool can back a goal: code calls the tool with its pins only (no
-// model), finds the numbers in the reply (`findNumbers`), keeps them on the server's row as `seen`, and offers each as a
-// measure in the goal picker. Nobody marks a number by hand any more; a number marked before (decided 2026-12-07) keeps
-// its key, label and shape. A goal decides nothing an agent may do, so an outside number can only move its goal's own
-// line. Pure, so check:goal-numbers can test it.
+// Numbers from your own tools (docs/custom-servers.md, card 133). Every plain number in the reply of a turned-on custom
+// tool is offered as a number: code calls the tool with its pins only (no model), finds the numbers in the reply
+// (`findNumbers`) and keeps them on the server's row as `seen`. Settings' cost of goods picks one (goals, which used them
+// first, were removed in jobs slice 2, decided 2026-12-13). Nobody marks a number by hand any more; a number marked before
+// (decided 2026-12-07) keeps its key, label and shape. A number decides nothing an agent may do. Pure, so
+// check:goal-numbers can test it.
 import { createHash } from "node:crypto";
 import type { CustomServer, CustomTool, ToolOn } from "./custom-mcp-rules";
 import type { MeasureDef, MeasureShape, Unit } from "./goal-rules";
@@ -16,7 +16,7 @@ export const FIELD = /^[A-Za-z_][A-Za-z0-9_]{0,63}(\.[A-Za-z_][A-Za-z0-9_]{0,63}
 export const MAX_NUMBER = 1e9;
 /** At most this many numbers are kept from one tool's reply. */
 export const MAX_SEEN = 12;
-/** Every goal number's measure key starts with this, then a short hash. */
+/** Every own number's key starts with this, then a short hash. */
 export const NUMBER_PREFIX = "n_";
 
 /** One number found in a tool's reply, with its value when code last called the tool. */
@@ -89,7 +89,6 @@ export function unitOfField(field: string): Unit {
 export function numberKey(serverId: string, tool: string, field: string): string {
   return NUMBER_PREFIX + createHash("sha256").update(`${serverId}\n${tool}\n${field}`).digest("hex").slice(0, 12);
 }
-export const isNumberKey = (k: string | null | undefined): boolean => !!k && new RegExp(`^${NUMBER_PREFIX}[0-9a-f]{12}$`).test(k);
 
 /** The number at a field of a tool's reply, or why there isn't one. Only a plain finite number counts. */
 export function numberFrom(data: unknown, field: string): { value: number } | { error: string } {
@@ -105,18 +104,16 @@ export function numberFrom(data: unknown, field: string): { value: number } | { 
   return { value: v };
 }
 
-/** One goal number, with where it comes from and, when code has called the tool, its last value. */
+/** One own number, with where it comes from and, when code has called the tool, its last value. */
 export interface NumberSource {
   key: string; serverId: string; server: string; tool: string; toolLabel: string; number: GoalNumber; value?: number; at?: string;
-  /** A built-in connector's tool (core/builtin-number-rules.ts, slice 3): `serverId` is the server's id, `tool` the catalog tool. */
-  builtin?: true;
 }
 
 /** The parts of a server the sources need: its turned-on tools and what code found in their replies. */
 type ServerLite = Pick<CustomServer, "id" | "name" | "toolsOn"> & { seen?: Record<string, SeenTool> };
 
 /**
- * Every goal number on the business's servers: each number found in a turned-on tool's reply, plus any number marked
+ * Every own number on the business's servers: each number found in a turned-on tool's reply, plus any number marked
  * by hand before (its label and shape win). One per server, tool and field.
  */
 export function numberSources(servers: readonly ServerLite[]): NumberSource[] {
@@ -138,50 +135,10 @@ export function numberSources(servers: readonly ServerLite[]): NumberSource[] {
   return [...out.values()];
 }
 
-/** Goal numbers as measures for the goal picker and the goal page. */
+/** Own numbers as measures, for Settings' cost of goods picker. */
 export function numberDefs(sources: readonly NumberSource[]): MeasureDef[] {
   return sources.map((s) => ({
     key: s.key, label: s.number.label, unit: s.number.unit, shape: s.number.shape, available: true, hint: "own", tool: s.toolLabel, server: s.server,
-    ...(s.builtin ? { source: s.serverId } : {}),
-    how: s.builtin
-      ? `${s.number.field} from ${s.toolLabel} (${s.server}). Code calls the tool with its usual inputs and works the number out itself.`
-      : `${s.number.field} in the reply of ${s.toolLabel} on ${s.server}, a server you added. Code calls it with its pinned inputs and reads that field; the server works out the number.`,
+    how: `${s.number.field} in the reply of ${s.toolLabel} on ${s.server}, a server you added. Code calls it with its pinned inputs and reads that field; the server works out the number.`,
   }));
-}
-
-/** What a goal on an own number keeps about it (goals.metric), so it still knows its number if the tool stops listing it. */
-export interface GoalMetric { serverId: string; server: string; tool: string; toolLabel: string; field: string; label: string; unit: Unit; shape: GoalNumber["shape"]; builtin?: true }
-
-export function metricOf(s: NumberSource): GoalMetric {
-  return { serverId: s.serverId, server: s.server, tool: s.tool, toolLabel: s.toolLabel, field: s.number.field, label: s.number.label, unit: s.number.unit, shape: s.number.shape, ...(s.builtin ? { builtin: true as const } : {}) };
-}
-
-/** Reads a saved goals.metric: null unless every part is there and plain. */
-export function readMetric(raw: unknown): GoalMetric | null {
-  const o = raw as Record<string, unknown> | null;
-  if (!o || typeof o !== "object" || Array.isArray(o)) return null;
-  const str = (k: string, max: number) => (typeof o[k] === "string" && (o[k] as string).length > 0 && (o[k] as string).length <= max ? (o[k] as string) : null);
-  const [serverId, server, tool, toolLabel, field, label] = [str("serverId", 40), str("server", 80), str("tool", 120), str("toolLabel", 80), str("field", 200), str("label", 60)];
-  const unit = o.unit as Unit, shape = o.shape as GoalNumber["shape"];
-  if (!serverId || !server || !tool || !toolLabel || !field || !FIELD.test(field) || !label) return null;
-  if (!["count", "usd", "days", "months"].includes(unit) || !["total", "floor", "ceiling"].includes(shape)) return null;
-  return { serverId, server, tool, toolLabel, field, label, unit, shape, ...(o.builtin === true ? { builtin: true as const } : {}) };
-}
-
-/**
- * Measures for goals whose own number isn't listed now (the tool was turned off or its reply changed): built from what
- * the goal kept, so the goal shows its name and "Couldn't read" instead of "No measure yet".
- */
-export function keptDefs(goals: readonly { measure: string | null; metric?: GoalMetric | null }[], listed: readonly MeasureDef[]): MeasureDef[] {
-  const have = new Set(listed.map((d) => d.key));
-  const out: MeasureDef[] = [];
-  for (const g of goals) {
-    if (!g.measure || !isNumberKey(g.measure) || !g.metric || have.has(g.measure)) continue;
-    have.add(g.measure);
-    const m = g.metric;
-    out.push({ key: g.measure, label: m.label, unit: m.unit, shape: m.shape, available: true, hint: "own", tool: m.toolLabel, server: m.server,
-      ...(m.builtin ? { source: m.serverId } : {}),
-      how: m.builtin ? `${m.field} from ${m.toolLabel} (${m.server}). Code no longer finds it there.` : `${m.field} in the reply of ${m.toolLabel} on ${m.server}, a server you added. Code no longer finds it there.` });
-  }
-  return out;
 }

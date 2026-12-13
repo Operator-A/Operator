@@ -331,7 +331,7 @@ async function main() {
   assert.match(stepChanges(pb, [pb[0]]), /^Removed: /);
   assert.match(stepChanges(null, pb), /First playbook: 2 steps/);
   // what a try saved: reads that worked count; a model step, a failed read and an unknown tool don't
-  assert.ok(isPlaybookTool(TOOLS.goal_progress) && !isPlaybookTool(undefined));
+  assert.ok(isPlaybookTool(TOOLS.mercury_balances) && !isPlaybookTool(undefined));
   assert.ok(Object.values(TOOLS).filter((t) => t.server || t.kind === "action" || t.kind === "report").every((t) => !isPlaybookTool(t)));
 
   // following a playbook: code makes the calls, the model is offered only finish

@@ -6,7 +6,7 @@ import { isDoerId } from "@/core/jobmap-rules";
 import { db } from "@/core/db";
 import { MCP_SERVERS, isMcpId, type McpId } from "@/core/mcp-rules";
 import { TOOLS } from "@/core/tools/catalog";
-import { serverOfTool } from "@/core/builtin-number-rules";
+import { serverOfTool } from "@/core/tool-server-rules";
 import { serverOfAction } from "@/core/connection-marks";
 import { LESSON_CAPS } from "@/core/learning-rules";
 import { SKILL_CAPS } from "@/core/skill-rules";
@@ -51,7 +51,7 @@ async function paged(make: (from: number, to: number) => PromiseLike<Res>, max: 
 
 /**
  * Everything the Ops check needs, in one round. A table it can't read is named in `unread`, never counted as fine.
- * `light` skips what only Worth-a-look rows use (spend, goals): the scheduler's alerts and the Inbox's
+ * `light` skips what only Worth-a-look rows use (spend): the scheduler's alerts and the Inbox's
  * Fix-now cards need none of it.
  */
 export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } = {}): Promise<OpsFacts> {
@@ -67,7 +67,7 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
   let runsFrom: number | undefined;
   const soon = (OPS_RULES.EXPIRE_SOON_DAYS) * DAY, sinceUnused = iso(now - OPS_RULES.UNUSED_DAYS * DAY);
   const count = (x: Res) => (x.error ? null : x.count ?? 0);
-  const [agents, runs, failedJobs, overdueJobs, conns, refused, sw, scheduledJobs, org, hidden, tz, ledger, goals, readings, expired, expiryHours, lessonsSoon, skillsSoon, hbRows, hbDepts, acted, customNames] = await Promise.all([
+  const [agents, runs, failedJobs, overdueJobs, conns, refused, sw, scheduledJobs, org, hidden, tz, ledger, expired, expiryHours, lessonsSoon, skillsSoon, hbRows, hbDepts, acted, customNames] = await Promise.all([
     read<OpsFacts["agents"]>("agents", db().from("agents").select("id, name, enabled, daily_budget_usd, stage, created_at"),
       (d) => (d as { id: string; name: string; enabled: boolean; daily_budget_usd: number; stage: string | null; created_at: string }[]).filter((a) => !isDoerId(a.id)).map((a) => ({ id: a.id, name: a.name, enabled: !!a.enabled, dailyBudgetUsd: Number(a.daily_budget_usd) || 0, retired: a.stage === "retired", createdAt: a.created_at })), []),
     read<OpsFacts["runs"]>("runs", paged((a, b) => db().from("agent_runs").select("id, agent_id, status, error, started_at, trigger, cost_usd, summary, hops").gte("started_at", iso(now - OPS_RULES.COST_DAYS * DAY)).order("started_at", { ascending: false }).range(a, b), light ? 2 * PAGE : 5 * PAGE)
@@ -91,8 +91,6 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     orgTz().catch(() => "UTC"),
     // spend from the usage ledger (the database writes it from agent_runs): this month and last, bucketed by day in code
     read<{ agent_id: string; cost_usd: number; at: string }[] | null>("spend", light ? skip(null) : paged((a, b) => db().from("usage_ledger").select("agent_id, cost_usd, at").eq("kind", "run").gte("at", iso(now - 63 * DAY)).order("at", { ascending: false }).range(a, b), 40 * PAGE), (d) => d as { agent_id: string; cost_usd: number; at: string }[], null),
-    read<{ id: string; title: string; department_id: string; created_at: string; metric?: unknown }[] | null>("goals", light ? skip(null) : db().from("goals").select("id, title, department_id, created_at, metric").eq("state", "active").limit(200), (d) => d as { id: string; title: string; department_id: string; created_at: string; metric?: unknown }[], null),
-    read<{ goal_id: string; day: string }[]>("goals", light ? skip([]) : db().from("goal_readings").select("goal_id, day").gte("day", new Date(now - 30 * DAY).toISOString().slice(0, 10)).order("day", { ascending: false }).limit(PAGE), (d) => d as { goal_id: string; day: string }[], []),
     // upkeep (slice 3), all skipped by the light read: cards that expired unanswered, suggestions about to, the Handbook, what each connection did
     light ? null : db().from("approvals").select("id", { count: "exact", head: true }).eq("status", "expired").eq("reject_reason", "stale").gte("decided_at", iso(now - 7 * DAY)).then(count, () => null),
     light ? null : db().from("policies").select("value_json").eq("key", "approval_expiry_hours").maybeSingle().then((x) => { const n = Number((x.data as { value_json?: unknown } | null)?.value_json); return Number.isFinite(n) && n > 0 ? n : 72; }, () => 72),
@@ -116,10 +114,8 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
   let unused: { id: string; name: string }[] | undefined, connChecked = 0;
   if (!light && acted) {
     const byServer = serverTools();
-    // a goal's number that names a connection uses it, though no run's step shows it
-    const named = JSON.stringify([(goals ?? []).map((g) => g.metric ?? null)]);
     const toolsOf = (id: string) => (isCustomId(id) ? [] : isMcpId(id) && !(MCP_SERVERS[id].reportTools as readonly string[]).length && byServer.get(id)?.length ? byServer.get(id)! : null);
-    const cands = unusedCandidates(conns, now, { toolsOf, actedOn: new Set(acted.map((t) => serverOfAction(t)).filter((x): x is McpId => !!x)), named });
+    const cands = unusedCandidates(conns, now, { toolsOf, actedOn: new Set(acted.map((t) => serverOfAction(t)).filter((x): x is McpId => !!x)) });
     connChecked = cands.length;
     // one look per candidate, stopping at the first step found (a used connection costs one row)
     const used = await Promise.all(cands.map((id) => {
@@ -149,7 +145,6 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     unused, connChecked,
     spend,
     budgets: org && spend ? org.departments.filter((d) => d.monthlyBudgetUsd != null).map((d) => ({ id: d.id, name: d.name, budgetUsd: d.monthlyBudgetUsd ?? 0, spentCents: agentsIn(org, d.id).reduce((t, id) => t + (spend.byAgent[id] ?? 0), 0) })) : undefined,
-    goals: goals ? goals.map((g) => ({ id: g.id, title: g.title, deptId: g.department_id, createdAt: g.created_at, lastDay: readings.find((x) => x.goal_id === g.id)?.day ?? null })) : undefined,
   };
 }
 

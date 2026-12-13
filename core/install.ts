@@ -11,7 +11,7 @@ import { installRows, type InstallRows } from "@/core/install-rules";
 import { SETUP_PACK } from "@/core/packs";
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,40}$/;
-const ORDER: (keyof InstallRows)[] = ["departments", "agents", "agent_defs", "agent_playbooks", "seats", "goals"];
+const ORDER: (keyof InstallRows)[] = ["departments", "agents", "agent_defs", "agent_playbooks", "seats"];
 
 /** Installs setup's Chief of Staff into the current org. Only into a business with no agents yet. */
 export async function installSetupAgent(): Promise<{ counts: Record<string, number> }> {

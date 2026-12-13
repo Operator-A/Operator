@@ -1,12 +1,11 @@
 // What installing picked department packs into an org writes (core/install.ts, docs/packs.md),
 // worked out in code with no database, so check:install can test it. Always switched off: every
-// agent off duty, every playbook proposed for the owner to approve, goals with no
-// due date. Specs pick only from code (readSpec), so a template can never give an agent a new ability.
+// agent off duty, every playbook proposed for the owner to approve (a pack's goals and chains are no longer installed).
+// Specs pick only from code (readSpec), so a template can never give an agent a new ability.
 import { layoutProblems } from "@/core/widget-rules";
 import { randomUUID } from "node:crypto";
 import { BUDGET_CEILING, readSpec, type AgentSpec } from "@/core/agent-spec";
 import { isAddedToolId } from "@/core/hosted-tool-rules";
-import { measureOf } from "@/core/goal-rules";
 import { TOOLS } from "@/core/tools/catalog";
 import type { Crew } from "@/core/pack-rules";
 import { packNumber } from "@/core/scoreboard-rules";
@@ -78,12 +77,6 @@ export function crewProblems(crew: Crew): string[] {
     while (at !== null && at !== undefined && hops++ <= crew.seats.length) at = parent.get(at) ?? null;
     if (hops > crew.seats.length) out.push(`seat ${s.key}: its parents loop`);
   }
-  for (const g of crew.goals) {
-    if (!depts.has(g.department)) out.push(`goal ${g.title}: no department ${g.department}`);
-    if (g.title.trim().length < 3 || g.title.length > 120) out.push(`goal ${g.title}: title must be 3 to 120 characters`);
-    if (g.measure !== null && !measureOf(g.measure)) out.push(`goal ${g.title}: no measure ${g.measure}`);
-    if (g.target !== null && !(g.target > 0)) out.push(`goal ${g.title}: target must be above 0`);
-  }
   return out;
 }
 
@@ -99,7 +92,6 @@ export interface InstallRows {
   agent_playbooks: Record<string, unknown>[];
   /** Parents before children, so each insert's parent is already there. */
   seats: Record<string, unknown>[];
-  goals: Record<string, unknown>[];
 }
 
 /** The rows an install writes, in the order it writes them. Throws on a crew with problems. */
@@ -122,6 +114,5 @@ export function installRows(from: string, crew: Crew, makeId: () => string = ran
     agent_defs: crew.agents.map((a) => ({ agent_id: a.id, version: 1, spec: readSpec(crew.specs[a.id], a.id).spec, note: `From the ${from} pack`, created_by: by, active: true })),
     agent_playbooks: Object.entries(crew.playbooks).map(([agentId, steps]) => ({ agent_id: agentId, version: 1, steps, status: "proposed", changes: `From the ${from} pack`, auto: false })),
     seats,
-    goals: crew.goals.map((g) => ({ department_id: g.department, title: g.title, measure: g.measure, target: g.target, start_value: null, due_on: null, state: "active" })),
   };
 }
