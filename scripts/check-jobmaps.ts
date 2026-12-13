@@ -174,6 +174,8 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
 {
   const eng = read("core/jobmaps.ts");
   assert.match(eng, /deliver: !run\.practice, trying: run\.practice/, "a practice run delivers nothing");
+  assert.ok(eng.includes('a.status === "staged" || a.status === "dropped"'), "a practice run's previews are the actions the runner dropped (it delivers nothing), else every tool step blocks");
+  assert.ok(read("core/runner.ts").includes('else for (const a of actions) a.status = "dropped"'), "the runner marks undelivered actions dropped");
   assert.match(eng, /withRun\(s\.doer, run\.practice \? PRACTICE_TRIGGER : JOBMAP_TRIGGER/, "each step is a run of its own hidden doer through withRun");
   assert.ok(!/callWriteTool|from "@\/core\/gateway"|propose\(/.test(eng), "the engine never calls the gateway's writes itself; a step proposes only through runExplore");
   assert.match(eng, /shown: false/, "a hidden doer is made with shown = false");
