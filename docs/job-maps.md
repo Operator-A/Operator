@@ -208,6 +208,14 @@ The first practice run of a real job (Write product pages, in a pre-launch store
 
 The page also no longer breaks on a step saved without `waitsOn`.
 
+## Why a step is blocked (2026-12-13)
+
+A blocked step says who has to act and what to do, read in code from the reason the engine wrote (`blockOf` in
+`core/jobmap-rules.ts`): a chip (Needs you, Not your fault or Safety rule), What happened in plain words (with the model's own
+words quoted when it said why), What you can do, at most two buttons (Save the map, Raise the budget, Edit what you told it,
+Open the card or Run again; map changes stay owner only) and Details, which folds the engine's own reason. A red bar under the
+job's title jumps to the first blocked step. `check:jobmaps` fails on any reason the engine writes that `blockOf` doesn't know.
+
 ## Hand off a step (slice 3a, decided 2026-12-13)
 
 - **Ask me / Allow on a tool step.** A step that sends or saves shows its level on the job page. The level is the step's own

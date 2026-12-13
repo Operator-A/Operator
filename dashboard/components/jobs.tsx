@@ -5,7 +5,7 @@ import type { JobRow, RunRow, StepHandoff, StepRow } from "@/core/jobmaps";
 import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
 import { ASK_WORDS, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { AnswerStep, CheckStep, JobPulse, PulseLine, RetryStep, StartRun, StepLevel, StepOffer, StopRun } from "./jobsClient";
-import { CHECK_CLEAN, SENT_BACK, pulseKey, type checkClean } from "@/core/jobmap-rules";
+import { BLOCK_WHO, CHECK_CLEAN, FIX_WORDS, SENT_BACK, blockOf, pulseKey, type BlockFix, type checkClean } from "@/core/jobmap-rules";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 const when = (iso: string, tz: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -118,6 +118,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   const shows = runShows(run, steps);
   const going = run?.state === "running";
   const chip = run?.practice && going ? { label: "Practice run", cls: "blue" } : CHIP[shows];
+  const firstBlock = going ? steps.find((x) => x.state === "blocked") ?? null : null;
   const mapForWords = { title: job.title, why: job.why ?? "", budgetUsd: job.budget_usd, steps: map };
   // OPERATOR's suggestions (slice 3): only words and a button; nothing moves until a person taps
   const offers = job.steps.filter((s) => s.kind === "action" && handoffs[s.key]?.offer);
@@ -130,7 +131,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
             const mine = st === "yours";
             const cls = st === "done" ? "done" : mine || st === "holding" ? "you" : st === "blocked" ? "block" : st === "doing" || st === "queued" ? "now" : "wait";
             return (
-              <div key={s.key} className="jb-step">
+              <div key={s.key} className="jb-step" id={`step-${s.key}`}>
                 <div className="jb-rail"><span className={`jb-n ${cls}`}>{i + 1}</span>{i < map.length - 1 && <span className={`jb-line${st === "done" ? " done" : ""}`} />}</div>
                 <div className={`jb-glass jb-card ${cls}`}>
                   <div className="jb-row wrap">
@@ -162,9 +163,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                     </div>
                   ) : null}
                   {st === "holding" && <div className="jb-inner"><span>Its approval card is in your Inbox. The job moves on once it’s approved and applied.</span><Link href="/inbox" className="jb-btn">Open the Inbox</Link></div>}
-                  {st === "blocked" && r && (
-                    <div className="jb-inner block"><span>{r.why ?? "Blocked."}</span>{canAct && going && <RetryStep jobId={job.id} stepId={r.id} />}</div>
-                  )}
+                  {st === "blocked" && r && <BlockBox jobId={job.id} stepId={r.id} why={r.why} kind={s.kind} canAct={canAct && going} owner={owner} />}
                   {mine && r && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
                   {mine && r && s.kind === "you" && (canAct ? <AnswerStep jobId={job.id} stepId={r.id} ask={s.ask} options={s.options} unit={s.unit} /> : <span className="jb-sub">Waiting on an approver.</span>)}
                   {r && r.cost_usd > 0 && <span className="jb-sub">{money(r.cost_usd)}{r.agent_run_id ? <> · <Link href={`/runs/${r.agent_run_id}`}>the run</Link></> : null}</span>}
@@ -191,6 +190,12 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
       </div>
       {missing && <p className="jb-note">{missing}</p>}
       {job.start_note && <p className="jb-note">{job.start_note}</p>}
+      {firstBlock && (
+        <a className="jb-jump" href={`#step-${firstBlock.key}`}>
+          <span>Blocked at step {firstBlock.idx + 1}, {titles.get(firstBlock.key) ?? firstBlock.key}. {BLOCK_WHO[blockOf(firstBlock.why, map[firstBlock.idx]?.kind ?? "model").who]}.</span>
+          <b>Go to step {firstBlock.idx + 1}</b>
+        </a>
+      )}
       {run?.practice && (
         <div className="jb-banner"><b>Practice run.</b> Real data and real models, but every send or write only shows as a preview, and your steps are answered here. Nothing leaves the business.</div>
       )}
@@ -229,6 +234,30 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
           </div>
         </aside>
       </div>
+    </div>
+  );
+}
+
+/** A blocked step, in words a person can act on (decided 2026-12-13): who acts, what happened, what to do, one fix. */
+function BlockBox({ jobId, stepId, why, kind, canAct, owner }: { jobId: string; stepId: string; why: string | null; kind: JobStep["kind"]; canAct: boolean; owner: boolean }) {
+  const b = blockOf(why, kind);
+  const edit = `/jobs/${jobId}/edit`;
+  const btn = (f: BlockFix, dark: boolean) => {
+    const cls = `jb-btn tall${dark ? " dark" : ""}`;
+    if (f === "retry") return canAct ? <RetryStep key={f} jobId={jobId} stepId={stepId} dark={dark} /> : null;
+    if (f === "card") return <Link key={f} href="/inbox" className={cls}>{FIX_WORDS.card}</Link>;
+    return owner ? <Link key={f} href={edit} className={cls}>{FIX_WORDS[f]}</Link> : null;
+  };
+  const btns = [b.fix && btn(b.fix, true), b.alt && btn(b.alt, false)].filter(Boolean);
+  return (
+    <div className="jb-inner block jb-blk">
+      <span className={`jb-chip ${b.who === "you" ? "you" : "grey"}`}>{BLOCK_WHO[b.who]}</span>
+      <span className="jb-lab">What happened</span>
+      <p>{b.what}{b.quote && <> In its words: <q>{b.quote}</q></>}</p>
+      <span className="jb-lab">What you can do</span>
+      <p>{b.todo}{!owner && (b.fix === "save" || b.fix === "budget" || b.fix === "edit") ? " Only the owner can change the map." : ""}</p>
+      {btns.length > 0 && <div className="jb-row wrap">{btns}</div>}
+      {why && <details className="jb-why"><summary>Details</summary><code>{why}</code></details>}
     </div>
   );
 }
