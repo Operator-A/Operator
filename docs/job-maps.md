@@ -30,7 +30,9 @@ roster, OPERATOR's MCP `list_agents`, the Ops check).
 ## A run
 
 Start runs **preflight** first: every model step's provider has a key, every tool is connected, and (for a real run) real
-runs are on. Each problem comes back with one fix link, and nothing starts until all are fixed.
+runs are on. Every model, tool, picture, compare or video step must have its doer, which only the owner's save gives
+(`unsetSteps`): a map that was never saved is one row, "Steps 1 and 3 aren't set up yet", with Save the map. Each problem
+comes back with one fix link, and nothing starts until all are fixed. A cost under a cent reads "under $0.01" (`moneyWords`).
 
 "Connected" is one answer for the menus and preflight (`core/tool-gap-rules.ts` `toolGaps`): every sign-in or setting a
 tool needs (the Browser's own key for Look at web pages), and for an action the gateway's write sign-in that applies it

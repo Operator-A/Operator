@@ -407,6 +407,9 @@ export function preflight(map: JobMap, facts: PreflightFacts, practice: boolean,
       out.push({ ...at, why: `${cat.tools[s.action]?.label ?? "Sending a form"} only sends on a site you marked Can send forms, and none is.`, fix: { label: "Pick a site", href: FORM_SITES_HREF } });
     }
   });
+  // a step with no doer would block "This step has no doer" part way: say so before anything runs, in one row
+  const unset = unsetSteps(map);
+  if (unset.length) out.unshift({ step: 0, title: `${unset.length > 1 ? "Steps" : "Step"} ${listWords(unset.map(String))} ${unset.length > 1 ? "aren't" : "isn't"} set up yet`, why: "A step gets its model and tools when you save the map. Open the map and save it once.", fix: { label: "Save the map", href: EDIT_MAP_HREF } });
   if (!practice && !facts.realRunsOn) out.unshift({ step: 0, title: "This business", why: "Real runs are off for this business, so nothing would start.", fix: { label: "Try a practice run instead", href: "?practice=1" } });
   return out;
 }
@@ -417,6 +420,23 @@ const keyWords = (key: string) => (key === "AI Gateway" ? "the AI Gateway key" :
 function keyFix(facts: PreflightFacts, model: string): Pick<Problem, "fix" | "key" | "model"> {
   const k = facts.keyOf?.[model];
   return k ? { fix: { label: `Add ${k.key} key`, href: MODEL_KEYS_HREF }, key: k.key, model: k.label } : { fix: { label: "Add the key", href: MODEL_KEYS_HREF } };
+}
+
+/** Where a preflight fix opens the job's own map editor; the box turns it into /jobs/<id>/edit (withBack). */
+export const EDIT_MAP_HREF = "edit";
+/** Steps the engine can't run yet: a model, tool, picture, compare or video step with no doer, so the owner's save never set it up. */
+export function unsetSteps(map: JobMap): number[] {
+  const out: number[] = [];
+  map.steps.forEach((s, i) => {
+    if ((s.kind === "model" || s.kind === "action" || s.kind === "picture" || s.kind === "video") && !s.doer) out.push(i + 1);
+    else if (s.kind === "compare" && (!s.doer || !s.doerB)) out.push(i + 1);
+  });
+  return out;
+}
+/** Money on a job page: two decimals, but a cost above zero and under a cent reads "under $0.01", never "$0.00". */
+export function moneyWords(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return "$0.00";
+  return n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`;
 }
 
 /** One row of the preflight box: problems on the same missing key are one row with one button (jobs slice 5c). */
@@ -443,6 +463,7 @@ export function preflightRows(problems: readonly Problem[]): PreflightRow[] {
 const listWords = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 /** A fix link on Connections that comes back to the job afterwards (the connection page's "Back to the job"). */
 export function withBack(href: string, jobId: string): string {
+  if (href === EDIT_MAP_HREF) return /^[0-9a-f-]{36}$/.test(jobId) ? `/jobs/${jobId}/edit` : "/";
   if (!href.startsWith("/connections") || !/^[0-9a-f-]{36}$/.test(jobId)) return href;
   return `${href}${href.includes("?") ? "&" : "?"}back=${encodeURIComponent(`/jobs/${jobId}`)}`;
 }

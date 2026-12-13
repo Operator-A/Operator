@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { JobRow, RunRow, StepHandoff, StepRow } from "@/core/jobmaps";
 import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
-import { ASK_WORDS, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
+import { ASK_WORDS, moneyWords, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { jobFileFor } from "@/core/job-catalog-rules";
 import { OPERATOR_VERSION } from "@/core/version";
 import { AnswerStep, CheckStep, ComparePick, CompareCard, ExportJob, JobPulse, PulseLine, RetryStep, StartRun, StepLevel, StepOffer, StopRun } from "./jobsClient";
@@ -16,7 +16,7 @@ import { sizeWords } from "@/core/job-file-rules";
 import { videoModel } from "@/core/video-rules";
 import { draftsOf, scoreWords, shortName, type Score } from "@/core/compare-rules";
 
-const money = (n: number) => `$${n.toFixed(2)}`;
+const money = moneyWords;
 const when = (iso: string, tz: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** The state a run shows: its own row's (done, stopped), else worked out from its steps. */
