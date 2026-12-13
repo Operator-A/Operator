@@ -1,13 +1,12 @@
 "use server";
 // Goal actions (docs/company-mode.md). Each checks the login again. Since goals from connector numbers slice 2 the owner
 // and approvers set and change goals on the goal form, and pause, finish or remove one on its page, in place of asking
-// in the department's chat. A head's goal proposal opens the same form filled in, and saving it closes the proposal.
+// in the department's chat.
 // Ticking a job from a head's plan stays here too. Nothing here runs, sends or spends; numbers are counted in code.
 import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
 import { setJobDone } from "@/core/plans";
 import { createGoal, editGoal, getGoal, setGoalState } from "@/core/goals";
-import { closeGoalProposal } from "@/core/proposals";
 import { sampleBuiltinNumbers } from "@/core/builtin-numbers";
 import { refreshOwnNumbers } from "@/core/tools/custom";
 import type { GoalState } from "@/core/goal-rules";
@@ -23,13 +22,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export interface GoalFormInput { measure: string | null; shape: string | null; target: string | number | null; dueOn: string | null; title: string }
 
 /**
- * Save on the goal form, owner or approver: a new goal for `deptId`, or a change to `goalId`. `from` is the head's goal
- * proposal the form was opened from; it closes as accepted once the goal is saved. Returns the goal's page.
+ * Save on the goal form, owner or approver: a new goal for `deptId`, or a change to `goalId`. Returns the goal's page.
  */
-export async function saveGoal(deptId: string | null, goalId: string | null, input: GoalFormInput, from: string | null): Promise<ActionResult & { href?: string }> {
+export async function saveGoal(deptId: string | null, goalId: string | null, input: GoalFormInput): Promise<ActionResult & { href?: string }> {
   const { me, no } = await asRole("approver"); if (no) return no;
   if (goalId != null && !UUID.test(String(goalId))) return { ok: false, text: "Unknown goal." };
-  if (from != null && !UUID.test(String(from))) return { ok: false, text: "Unknown proposal." };
   const i = { measure: input?.measure ?? null, shape: input?.shape ?? null, target: input?.target ?? null, dueOn: input?.dueOn ?? null, title: String(input?.title ?? "") };
   try {
     let id: string, dept: string;
@@ -42,8 +39,7 @@ export async function saveGoal(deptId: string | null, goalId: string | null, inp
       dept = String(deptId ?? "");
       id = await createGoal(dept, i);
     }
-    if (from) await closeGoalProposal(from, dept, id, i.title.trim());
-    await audit(me, "save_goal", id, { dept, measure: i.measure, shape: i.shape, target: i.target, due: i.dueOn, ...(from ? { proposal: from } : {}) });
+    await audit(me, "save_goal", id, { dept, measure: i.measure, shape: i.shape, target: i.target, due: i.dueOn });
     return { ...done(goalId ? "Goal saved." : "Goal set. Its head plans around it from the next run."), href: `/goals/${id}` };
   } catch (e) { return fail(e); }
 }

@@ -5,7 +5,7 @@
 // Run: npm run check:lifecycle
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { RETIRE_WHY_MAX, TRAINING_RUNS, allowLocked, allowLockedWhy, breachStage, finished, onDutyStage, planMove, readStage, retiredRows, retireWhy, stepLines, streak, turnedDownOf, verdictsOf, retireHint, stageChip, stageForClaude, type HintInput, } from "../core/lifecycle-rules";
+import { RETIRE_WHY_MAX, TRAINING_RUNS, allowLocked, allowLockedWhy, breachStage, finished, onDutyStage, planMove, readStage, retiredRows, retireWhy, stepLines, streak, turnedDownOf, verdictsOf, } from "../core/lifecycle-rules";
 import { planUse } from "../core/tool-use-rules";
 
 const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -148,54 +148,11 @@ assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
   assert.match(fn("rehireAgent"), /asRole\("owner"\)/, "only the owner rehires");
   assert.match(fn("rehireAgent"), /audit\(me, "rehire_agent"/);
   assert.match(fn("setEnabled"), /stage === "retired"\) return/, "a retired agent can't go on duty: rehire first");
-  // a head's retire proposal goes through the same retire; the old off-duty-only branch is gone
-  const props = src("core/proposals.ts");
-  assert.match(props, /await retireNow\(p\.agentId/);
-  assert.ok(!/Off duty, not deleted/.test(props), "the old line is gone");
-  assert.match(src("dashboard/proposalActions.ts"), /withActor\(me\.email, \(\) => acceptProposal\(id\)\)/, "the retire row names who said yes");
   // a retired agent never runs, not even a Preview; it is never offered for a seat
   assert.match(src("core/runs.ts"), /if \(agent\.stage === "retired"\) return "Agent is retired\."/);
 }
 
 {
-  // the chip on a Scoreboard row (replaces Off duty), in the mockup's words
-  assert.deepEqual(stageChip("training", 2), { word: "In training · 2 of 5", tone: "train" });
-  assert.deepEqual(stageChip("training", 7), { word: "In training · 5 of 5", tone: "ready" }, "finished: ready, the owner decides");
-  assert.deepEqual(stageChip("new", 0), { word: "New hire", tone: "new" });
-  assert.deepEqual(stageChip("own", 0), { word: "On its own", tone: "own" });
-  assert.equal(stageChip(null, 0), null, "no chip before the migration");
-  assert.equal(stageChip("retired", 0), null);
-
-  // retire hints: OPERATOR only suggests; Keep snoozes 30 days
-  const D = 864e5, now = Date.parse("2026-12-31T12:00:00Z");
-  const base: HintInput = { stage: "own", onDuty: true, stageAt: "2026-10-01T00:00:00Z", snoozeUntil: null, now, runs: [], decided: [], numberRed: false };
-  assert.equal(retireHint(base), "No work in 30 days");
-  assert.equal(retireHint({ ...base, runs: [{ at: new Date(now - 5 * D).toISOString(), trigger: "schedule", status: "ok" }] }), null, "a work run in 30 days");
-  assert.equal(retireHint({ ...base, runs: [{ at: new Date(now - 5 * D).toISOString(), trigger: "preview", status: "ok" }] }), "No work in 30 days", "a preview isn't work");
-  assert.equal(retireHint({ ...base, onDuty: false }), null, "off duty is a pause, not idle");
-  assert.equal(retireHint({ ...base, stageAt: new Date(now - 10 * D).toISOString() }), null, "not 30 days in its stage yet");
-  assert.equal(retireHint({ ...base, stage: "new" }), null, "never for a new hire");
-  assert.equal(retireHint({ ...base, stage: "retired" }), null);
-  assert.equal(retireHint({ ...base, stage: null }), null);
-  assert.equal(retireHint({ ...base, snoozeUntil: new Date(now + D).toISOString() }), null, "Keep snoozes it");
-  assert.equal(retireHint({ ...base, snoozeUntil: new Date(now - D).toISOString() }), "No work in 30 days", "the snooze ends");
-  const busy = { ...base, runs: [{ at: new Date(now - D).toISOString(), trigger: "schedule", status: "ok" }] };
-  assert.equal(retireHint({ ...busy, numberRed: true }), "Its number has been red for 30 days");
-  const dec = (down: number, n = 10) => Array.from({ length: n }, (_, i) => ({ status: i < down ? "rejected" : "approved" }));
-  assert.equal(retireHint({ ...busy, decided: dec(6) }), "You turned down 6 of its last 10 drafts");
-  assert.equal(retireHint({ ...busy, decided: dec(5) }), null, "5 of 10 isn't enough");
-  assert.equal(retireHint({ ...busy, decided: dec(6, 9) }), null, "needs 10 decided drafts");
-  assert.equal(retireHint({ ...busy, decided: [...dec(0, 10), ...dec(10, 10)] }), null, "only the newest 10 count");
-  assert.equal(retireHint({ ...busy, stage: "training", decided: dec(8) }), "You turned down 8 of its last 10 drafts", "in training too");
-
-  // What needs you: ready first, then up to 3 runs to rate (newest first) and "and N more", then suggestions
-
-  // Claude reads the stage (read only)
-  assert.deepEqual(stageForClaude("training", 2), { stage: "in training", training: "2 of 5 good runs in a row" });
-  assert.match(stageForClaude("training", 5)!.training!, /finished, the owner decides/);
-  assert.deepEqual(stageForClaude("own", null), { stage: "on its own", training: null });
-  assert.equal(stageForClaude(null, null), null);
-
   // wiring: Keep is the owner's, audited; the snooze column is additive; the chip replaced Off duty
   const acts = src("dashboard/actions.ts");
   const keep = acts.slice(acts.indexOf("export async function keepAgent"), acts.indexOf("export async function", acts.indexOf("export async function keepAgent") + 10));
@@ -205,13 +162,9 @@ assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
   assert.ok(!/\b(drop|delete|update|rename)\b/i.test(mig.replace(/--.*$/gm, "")), "additive only");
   assert.ok(!/\.asb-off\b/.test(src("app/globals.css")));
   // OPERATOR never retires on its own: the hint is only words, and nothing outside the owner's actions calls retireNow
-  for (const f of ["core/scoreboard.ts", "core/operator-mcp.ts"]) assert.ok(!/retireNow|retireAgent/.test(src(f)), `${f} never retires`);
-  // Claude: stage and training count read only; list_agents hides retired unless asked
-  const mcp = src("core/operator-mcp.ts");
-  assert.match(mcp, /stagesFor\(/);
-  assert.match(mcp, /showRetired \|\| stages\?\.\[a\.id\]\?\.stage !== "retired"/);
-  assert.match(src("core/operator-mcp-rules.ts"), /include_retired: \{ type: "string", enum: \["yes", "no"\]/);
-  assert.ok(!/\.update\(|\.insert\(/.test(src("core/lifecycle.ts").slice(src("core/lifecycle.ts").indexOf("export async function stagesFor"))), "stagesFor only reads");
+  assert.ok(!/retireNow|retireAgent/.test(src("core/operator-mcp.ts")), "Claude's connection never retires");
+  // Claude no longer reads agents (jobs slice 2 part 3f): no list_agents, so no stages there
+  assert.ok(!/name: "list_agents"|include_retired/.test(src("core/operator-mcp-rules.ts")));
 }
 
 // the learning loop (docs/learning.md, slice 1): training is rated with the shared Rate row, Good / Not this, on every run

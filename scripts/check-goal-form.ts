@@ -74,12 +74,9 @@ for (const fn of ["saveGoal", "setGoal"]) {
   assert.match(body, /asRole\("approver"\)/, `${fn} is for the owner and approvers`);
   assert.match(body, /audit\(me, /, `${fn} is audited`);
 }
-assert.match(actions, /closeGoalProposal\(from, dept, id/, "saving from a head's card closes that proposal");
+assert.ok(!/closeGoalProposal|from: string \| null/.test(actions), "no proposal opens the goal form since part 3f");
 const goals = read("core/goals.ts");
 assert.match(goals, /open\.length >= MAX_GOALS_PER_DEPT/, "a department holds at most 3 goals");
-const props = read("core/proposals.ts");
-assert.match(props, /p\.change === "new" \|\| p\.change === "change"\) throw new Error\("Open it in the goal form/, "a head's new or changed goal isn't applied on Approve: it opens the form");
-assert.match(props.split("export async function closeGoalProposal")[1].split("\n}\n")[0], /pr\.payload\.goalId !== goalId/, "a change closes only for the goal it names");
 
 // pages and links
 for (const f of ["app/(room)/goals/[id]/edit/page.tsx", "app/(room)/goals/[id]/edit/loading.tsx"]) assert.ok(existsSync(f), f);

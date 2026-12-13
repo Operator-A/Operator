@@ -1,5 +1,7 @@
 # Departments and the org chart
 
+> **Proposals removed (jobs slice 2, part 3f, decided 2026-12-13).** Proposals went with the agents and departments they changed: no hire, tool, retire, goal, move or new-department proposal, no `/proposals` pages, no proposal cards in the Inbox, no agents' or Claude's `propose`, and a skipped setup check finding no longer comes back as one. See `docs/job-maps.md`. What follows about proposals is history.
+
 The owner, Nov 13: agents organised like a company, with departments, heads, leads and specialists, each agent doing one job (the reference: a marketing chart with a head, 4 leads and 12 specialists). Concept canvas: https://claude.ai/artifact/6u8XWvzfmYKsa1NWDWAxE2. Status lives on the Build Board, epic "Departments and org chart" (cards Order 60-64).
 
 **Rule for every slice: it deletes what it replaces in the same PR.**

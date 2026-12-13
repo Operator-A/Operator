@@ -5,6 +5,10 @@
 > jobs are made in OPERATOR's job editor, and each step's hidden doer comes from saving the job. The draft tools left are
 > `propose`, `draft_handbook` (and its old name `draft_brand`) and `draft_skill`; `finish_run` stays for agents that run in
 > Claude. What follows about the agent tools is history.
+>
+> **Proposals and agent reads removed (part 3f, decided 2026-12-13).** `propose`, `list_agents`, `get_agent` and
+> `get_company` are gone too: the draft tools are `draft_handbook` (and `draft_brand`) and `draft_skill`, and the reads
+> are runs, what waits, the Ops check, tools, models, the handbook, skills and reports. What follows about them is history.
 
 > **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
 

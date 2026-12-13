@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_TZ, localAt, localDate, startOf, validTz, zoneLabel } from "../core/time";
 import { startsBetween } from "../core/jobmap-rules";
-import { daySet, daysOf, onDay } from "../core/days-rules";
+import { daySet, onDay } from "../core/days-rules";
 import { createdBetween } from "../core/shopify-rules";
 import { checkSettingsEdit, editOf, NO_SETTINGS, readSettings } from "../core/settings-rules";
 import { deskGreeting } from "../dashboard/desk";
@@ -39,7 +39,6 @@ assert.deepEqual(startsBetween(morning, Date.parse("2026-11-20T14:30:00Z"), Date
 assert.deepEqual(startsBetween(morning, Date.parse("2026-11-20T14:30:00Z"), Date.parse("2026-11-20T15:30:00Z"), CT), [], "7 AM Chicago was an hour before");
 // day sets (core/days-rules.ts, moved from the chains' rules): a calendar date's weekday, no zone involved
 assert.deepEqual(daySet("weekdays"), [1, 2, 3, 4, 5]);
-assert.equal(daysOf([1, 2, 3, 4, 5]), "weekdays");
 assert.equal(onDay("weekdays", "2026-11-21"), false, "Saturday");
 assert.equal(onDay("weekdays", "2026-11-20"), true, "Friday");
 assert.equal(onDay(undefined, "2026-11-21"), true, "no days set: every day");

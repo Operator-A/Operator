@@ -1,5 +1,4 @@
 // MCP connection rules (docs/company-mode.md, slice 6): `npm run check:mcp`. Pure: no network.
-import { BRAINS } from "../core/proposal-rules";
 import { createHash } from "node:crypto";
 import { base64url, sha256 } from "../core/sha256";
 import assert from "node:assert/strict";
@@ -1112,8 +1111,6 @@ hostChecks.then(() => console.log("mcp: ok"), (e) => { console.error(e); process
   const acts2 = readFileSync("dashboard/actions.ts", "utf8");
   assert.match(acts2, /\.\.\.\(await customGone\(spec\)\), \.\.\.\(await modelGone\(spec\)\)\]/, "saving a draft refuses a model whose provider has no key");
   assert.equal((acts2.match(/await modelGone\(spec\)/g) ?? []).length, 1, "the edit path checks the key (new agents are hired in the chat, slice 5)");
-  // a hire's model comes from code (BRAINS: Claude models), never from the head, so it needs no other provider's key
-  assert.ok(Object.values(BRAINS).every((b) => b.model.startsWith("claude-")), "a hire runs on a Claude model picked in code");
   assert.equal(P.google.turns.wire, "chat");
   assert.ok(R.keyRefused(401) && R.keyRefused(403) && !R.keyRefused(429) && !R.keyRefused(500));
   const acts = readFileSync("dashboard/connectionActions.ts", "utf8");

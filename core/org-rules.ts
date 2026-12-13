@@ -6,7 +6,6 @@
 // is held by an agent, by the owner, or nobody yet. Where an agent sits gives it nothing: what it can
 // read or do is still its saved setup, checked in code.
 
-export const MAX_DEPARTMENTS = 12;
 export const MAX_SEATS = 80;
 /** A head is depth 1, a seat under it 2, and so on. */
 export const MAX_DEPTH = 4;
@@ -45,18 +44,6 @@ export const headOf = (o: Org, deptId: string) => o.seats.find((s) => s.departme
 export const childrenOf = (o: Org, seatId: string) => o.seats.filter((s) => s.parentId === seatId).sort(bySort);
 export const seatOf = (o: Org, agentId: string) => o.seats.find((s) => s.holder === "agent" && s.agentId === agentId) ?? null;
 
-/** How deep a seat sits: a head is 1. The company seat is 0. */
-export function depthOf(o: Org, seat: Seat): number {
-  if (seat.departmentId == null) return 0;
-  let d = 1, cur = seat;
-  for (let i = 0; i < MAX_SEATS && cur.parentId; i++) {
-    const up = o.seats.find((s) => s.id === cur.parentId);
-    if (!up) break;
-    cur = up; d++;
-  }
-  return d;
-}
-
 /** Every seat under this one, at any depth. */
 export function below(o: Org, seatId: string): Seat[] {
   const out: Seat[] = [];
@@ -81,15 +68,6 @@ export function seatPath(o: Org, seat: Seat): string {
   for (let i = 0; i < MAX_SEATS && cur; i++) { chain.unshift(cur.title); cur = cur.parentId ? o.seats.find((s) => s.id === cur!.parentId) : undefined; }
   return [dept, ...chain].join(" › ");
 }
-
-/** A department id from its name: "Customer care" → "customer_care". */
-export function deptSlug(name: string): string {
-  const s = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
-  return /^[a-z]/.test(s) && s.length >= 2 ? s : `d_${s}`.slice(0, 40);
-}
-
-export const cleanTitle = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
-export const cleanSub = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
 
 // ---- Department limits (slice 2). A department can only be stricter than the company: its budget
 // sits on top of each agent's daily budget, and its email cap is held at or under the company's.
@@ -164,7 +142,7 @@ export function seatTeam(o: Org, seat: Seat, live: ReadonlySet<string>): { seat:
 
 const OFF_CHART_TEAM = "Only for an agent in a seat with agents under it. Put it on the org chart first (step 1).";
 const NOT_COMPANY = "Only for the agent in the company seat (Avery’s), which reports to you.";
-const NOT_HEAD = "Only for a department head (or the company seat): heads hand you proposals.";
+const NOT_HEAD = "Only for a department head (or the company seat).";
 
 export interface SeatBlocks { team: string | null; company: string | null; head: string | null }
 
@@ -184,11 +162,6 @@ export function seatToolBlocks(o: Org, seatId: string | null, live: ReadonlySet<
 /** Why an agent can't have the Team connection now, or null. */
 export function teamBlock(o: Org, agentId: string | null, live: ReadonlySet<string>): string | null {
   return seatToolBlocks(o, agentId ? seatOf(o, agentId)?.id ?? null : null, live).team;
-}
-
-/** Why an agent can't file proposals, or null: only a department head or the company seat does. */
-export function headBlock(o: Org, agentId: string | null): string | null {
-  return seatToolBlocks(o, agentId ? seatOf(o, agentId)?.id ?? null : null, new Set()).head;
 }
 
 /** Why an agent can't have Department reports, or null: only the company seat reads every department. */
@@ -243,50 +216,3 @@ export function deptAgentIds(org: Org, deptId: string): string[] {
 
 // ---- Adding an agent to a department (card 370). From Crew's "Not in a department yet" or a move card
 // the owner approves (a move_agent proposal). Where an agent sits still gives it nothing by itself.
-
-/** What a new seat for an agent is called: its role, or its name when it has no role of its own. */
-export const seatTitleFor = (a: { name: string; role?: string | null }) => cleanTitle(a.role && a.role !== "Built in the app" ? a.role : a.name) || "Agent";
-
-/**
- * The seat an agent leaves behind when it moves into seat `to`, if that seat should close (card 385): it is in a
- * department, isn't the head seat, and nothing sits under it. Null when it stays (or the agent had no seat).
- */
-export function seatToClose(o: Org, agentId: string, to: string | null): Seat | null {
-  const was = seatOf(o, agentId);
-  if (!was || was.id === to || was.departmentId == null) return null;
-  if (headOf(o, was.departmentId)?.id === was.id) return null;
-  if (childrenOf(o, was.id).length) return null;
-  return was;
-}
-
-/** What the owner is told after a move: where the agent sits now, and the old seat that closed, if one did. */
-export const placedWords = (name: string, at: { words: string; closed: string | null }) =>
-  `${name} is in ${at.words} now.${at.closed ? ` Its old ${at.closed} seat is closed.` : ""} Nothing else about it changed.`;
-
-export type Placement = { seatId: string } | { parentId: string; title: string };
-
-/**
- * Where an agent goes when it is added to a department: the open seat named, or a new seat under the head.
- * Refuses the company seat's agent, a seat that isn't open or isn't in that department, and an agent already in
- * that department without a seat named (moving inside a department is Edit chart's job).
- */
-export function planPlacement(o: Org, agentId: string, deptId: string, seatId: string | null, title: string): Placement | { problem: string } {
-  const dept = o.departments.find((d) => d.id === deptId);
-  if (!dept) return { problem: "That department isn’t on the chart any more." };
-  const now = seatOf(o, agentId);
-  if (now && now.departmentId == null) return { problem: "The company seat’s agent stays above every department." };
-  if (seatId) {
-    const s = o.seats.find((x) => x.id === seatId);
-    if (!s || s.departmentId !== deptId) return { problem: `That seat isn’t in ${dept.name}.` };
-    if (s.holder !== "open") return { problem: `The ${s.title} seat isn’t open any more.` };
-    return { seatId };
-  }
-  if (now?.departmentId === deptId) return { problem: `Already in ${dept.name}. To change its seat there, use Edit chart.` };
-  const head = headOf(o, deptId);
-  if (!head) return { problem: `${dept.name} has no head seat.` };
-  if (o.seats.length >= MAX_SEATS) return { problem: `A chart holds ${MAX_SEATS} seats at most.` };
-  if (depthOf(o, head) + 1 > MAX_DEPTH) return { problem: `A department goes ${MAX_DEPTH} levels deep at most.` };
-  const t = cleanTitle(title);
-  if (!t) return { problem: "Give the seat a name." };
-  return { parentId: head.id, title: t };
-}

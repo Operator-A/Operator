@@ -11,13 +11,6 @@ export function daySet(d: Days): number[] {
   if (d === "mondays") return [1];
   return [...new Set(d.slice(3).split("").map(Number))].sort((a, b) => a - b);
 }
-/** A set of weekdays as a choice: the named one when it matches, else "on:..."; null for no days. */
-export function daysOf(set: readonly number[]): Days | null {
-  const u = [...new Set(set.filter((n) => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b);
-  const k = u.join("");
-  if (!u.length) return null;
-  return k === "0123456" ? "daily" : k === "12345" ? "weekdays" : k === "1" ? "mondays" : (`on:${k}` as Days);
-}
 const DAY_NAME = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
 /** How a sentence says the days: "every day", "on weekdays", "on Mondays", "on Mondays, Wednesdays and Fridays". */
 export function dayWords(d: Days): string {
@@ -26,8 +19,6 @@ export function dayWords(d: Days): string {
   const n = daySet(d).map((i) => DAY_NAME[i]);
   return `on ${n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n.at(-1)}` : n[0]}`;
 }
-/** Kept for the named choices' callers. */
-export const DAY_RUNS = { daily: 30, weekdays: 22, mondays: 4 } as const;
 
 const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 /** Whether a local date (YYYY-MM-DD) falls on the days; true when no days are given. */

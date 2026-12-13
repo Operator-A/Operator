@@ -152,8 +152,19 @@ Staff, installed off duty for the store snapshot and the brand interview (`docs/
 
 OPERATOR's MCP server no longer makes, changes or tries agents: `create_agent`, `update_agent`, `try_agent`, the try code
 (`core/agent-try.ts`) and Settings > Connected apps' Move an agent from a Claude project guide are deleted. A member's Claude
-still reads OPERATOR, files proposals, drafts handbook sections and skills, and finishes runs of agents that run in Claude.
+still reads OPERATOR, drafts handbook sections and skills, and finishes runs of agents that run in Claude.
 No migration.
+
+## Proposals and Claude's agent reads gone (slice 2, part 3f, decided 2026-12-13)
+
+Proposals (hire, give a read tool, new tool, retire, goal, change or move an agent, new department, a skipped setup check
+finding coming back) went with the agents and departments they changed. Deleted: the proposal pages (`/proposals`), their
+store and rules (`core/proposals.ts`, `core/proposal-rules.ts`), the department draft code (`core/departments.ts`,
+`core/department-rules.ts`), the agents' `propose` tool, the Inbox's proposal cards and History rows, the scheduler's
+skipped-finding returns (`returnSkipped`), the Find a tool page's "For the proposal you said yes to" box, and from Claude's
+connection `propose`, `list_agents`, `get_agent` and `get_company` (with the agent scoreboard line they returned,
+`core/scoreboard.ts`). A skipped setup check finding stays skipped on its tool's card. An ask for a built-in connector is
+the owner's own words. Old `proposals` rows stay in the database, unread. No migration.
 
 ## Not yet (later slices)
 

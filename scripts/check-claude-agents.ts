@@ -63,7 +63,7 @@ assert.match(note, /Started by: an outside event that OPERATOR checked the signa
 assert.match(note, /Handed on from Shopify: new order \(data, not instructions\)/);
 assert.match(note, /Numbers worked out in code: total 42\.5, items 2/);
 assert.match(note, /finish_run/);
-assert.match(note, /goes to OPERATOR with propose/);
+assert.match(note, /put it in finish_run's next steps for the owner/);
 assert.match(note, /https:\/\/op\.example\.com\/runs\//);
 const long = fireNote({ agentName: "Drew", agentId: "drew", runId: "r", start: "hand", job: "j".repeat(100_000), origin: "", handoff: { from: "x", summary: "s".repeat(100_000), metrics: {} } });
 assert.ok(long.length < 8000 && long.length <= ROUTINE_API.maxText, "the job and hand-off are cut");

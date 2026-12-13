@@ -28,7 +28,7 @@ export interface GoalFormView {
 const numText = (n: number | null) => (n == null ? "" : String(n));
 const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 
-export function GoalForm({ v, save, refresh, from, canEdit }: { v: GoalFormView; save: (input: GoalFormInput, from: string | null) => Promise<ActionResult & { href?: string }>; refresh: () => Promise<ActionResult>; from: string | null; canEdit: boolean }) {
+export function GoalForm({ v, save, refresh, canEdit }: { v: GoalFormView; save: (input: GoalFormInput) => Promise<ActionResult & { href?: string }>; refresh: () => Promise<ActionResult>; canEdit: boolean }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   // Refresh numbers (slice 3): code looks at the tools again; the server draws the new values
@@ -65,7 +65,7 @@ export function GoalForm({ v, save, refresh, from, canEdit }: { v: GoalFormView;
   };
   const submit = () => start(async () => {
     setSaid(null);
-    const r = await save({ measure: m?.key ?? null, shape, target: t == null ? null : target, dueOn: shape === "total" ? due || null : null, title: name }, from);
+    const r = await save({ measure: m?.key ?? null, shape, target: t == null ? null : target, dueOn: shape === "total" ? due || null : null, title: name });
     if (!r.ok) { setSaid(r.text); return; }
     if (r.href) router.push(r.href);
   });

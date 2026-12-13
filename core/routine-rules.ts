@@ -206,7 +206,7 @@ export function fireNote(n: FireNote): string {
     "When you are done, call finish_run on the OPERATOR connector with this run id, ok or failed, and a short result. Call it even when the job failed: until you do, the run shows as running in OPERATOR.",
     FIRE_BRIEF,
     `If the OPERATOR connector is missing or refuses you, end your reply with: "The result didn't reach OPERATOR: reconnect OPERATOR in Claude's Settings > Connectors." OPERATOR can't see this session otherwise.`,
-    "Anything that sends, buys, posts or changes something for the business goes to OPERATOR with propose, so a person decides it there.",
+    "Don't send, buy, post or change anything for the business: put it in finish_run's next steps for the owner, so a person decides it in OPERATOR.",
   );
   return lines.join("\n").slice(0, ROUTINE_API.maxText);
 }

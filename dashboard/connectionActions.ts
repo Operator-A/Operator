@@ -338,13 +338,10 @@ export async function customRemove(id: string): Promise<ActionResult> {
 // ---- Find a tool (docs/custom-servers.md, slice 3). Asking for a connector and closing a request
 // change no agent and reach no service but the business's own Build Board, so neither needs Controls on.
 
-const PROPOSAL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** One ask for a built-in connector, in the owner's own words. */
-export async function connectorAsk(name: string, what: string, proposalId: string | null): Promise<ActionResult> {
+export async function connectorAsk(name: string, what: string): Promise<ActionResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
-  const pid = typeof proposalId === "string" && PROPOSAL_ID.test(proposalId) ? proposalId : null;
-  try { return done(await askFor({ name: String(name ?? ""), what: String(what ?? ""), by: me.email, proposalId: pid })); } catch (e) { return fail(e); }
+  try { return done(await askFor({ name: String(name ?? ""), what: String(what ?? ""), by: me.email })); } catch (e) { return fail(e); }
 }
 
 /** Closes a request: a built-in connector is ready, or it isn't needed. */

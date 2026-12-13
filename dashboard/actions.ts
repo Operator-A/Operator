@@ -21,7 +21,7 @@ import { CONN_BY_ID, isConnId } from "./connections";
 import { TOOLS as WRITE_TOOLS, type ToolName } from "@/core/gateway/policy";
 import { CAPS, capChange, fmtCap, type CapKey } from "@/core/gateway/policy";
 import { MAX_FOLD, likeIds, type LikeRow } from "./inbox-rules";
-import { BUDGET_CEILING, NO_MODEL_KEYS, activateSpecVersion, versionStarts, draftOf, listSpecVersions, loadSpec, modelReady, readSpec, saveSpecVersion, specLooser, type AgentSpec } from "@/core/agent-spec";
+import { NO_MODEL_KEYS, activateSpecVersion, versionStarts, draftOf, listSpecVersions, loadSpec, modelReady, readSpec, saveSpecVersion, specLooser, type AgentSpec } from "@/core/agent-spec";
 import { MODEL_LIST, modelDef } from "@/integrations/models";
 import { hostedExtras, modelKeysReady, routineState, shopifyScopeProblem } from "@/integrations/mcp";
 import { markLinked, moveIntoOperator as moveAgentIntoOperator, runsOn } from "@/core/claude-agents";
@@ -470,24 +470,6 @@ export async function goBack(agentId: string, version: number, confirmed: boolea
     revalidatePath("/", "layout");
     await audit(me, "go_back", agentId, { version });
     return { ok: true, text: `Back on v${version}. The next run uses it.` };
-  } catch (e) { return fail(e); }
-}
-
-/** A built agent's daily budget. Lowering is always allowed; raising needs DASHBOARD_CONTROLS=on. */
-export async function setBuiltBudget(agentId: string, value: number): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  if (!(Number.isFinite(value) && value >= 0 && value <= BUDGET_CEILING)) return { ok: false, text: `Pick a budget between $0 and $${BUDGET_CEILING} a day. $${BUDGET_CEILING} is the ceiling in code.` };
-  try {
-    await builtAgent(agentId);
-    const { data: cur, error: e1 } = await db().from("agents").select("daily_budget_usd").eq("id", agentId).single();
-    if (e1) return fail(e1.message);
-    if (value > Number(cur.daily_budget_usd) && !controlsOn()) return { ok: false, text: CONTROLS_OFF };
-    const v = Math.round(value * 100) / 100;
-    const { error } = await db().from("agents").update({ daily_budget_usd: v }).eq("id", agentId);
-    if (error) return fail(error.message);
-    revalidatePath("/", "layout");
-    await audit(me, "set_agent_budget", agentId, { usd: v });
-    return { ok: true, text: `Budget saved: $${v.toFixed(2)} a day.` };
   } catch (e) { return fail(e); }
 }
 
