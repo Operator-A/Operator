@@ -57,7 +57,7 @@ export const skillCatalogFile = (id: string) => `skills/${id}.json`;
 /** One line of index.json's skills list. */
 export interface SkillEntry { id: string; version: number; sha256: string; merged: string | null; pr: number | null }
 
-/** index.json's `skills` list read into entries (the `packs` list is core/pack-catalog-rules.ts's); a bad line is left out with its reason. */
+/** index.json's `skills` list read into entries (its `packs` list is no longer read, decided 2026-12-13); a bad line is left out with its reason. */
 export function readSkillIndex(text: string, maxBytes: number): { entries: SkillEntry[]; problems: string[] } {
   if (typeof text !== "string" || new TextEncoder().encode(text).length > maxBytes) return { entries: [], problems: [`index.json is at most ${maxBytes / 1000} KB`] };
   let raw: unknown;

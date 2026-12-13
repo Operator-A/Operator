@@ -30,12 +30,9 @@ item even when the rows are cut.
 
 `integrations/shopify/stock.ts` (`variantStock`) pages the first one through `callMcpTool`, up to 1,000 items.
 
-## The tool and the pack
+## The tool
 
 **Days of stock left** (`calc_days_of_stock`, `core/tools/catalog.ts`) is a calculate tool: it reads both, works the
-rows out and saves nothing. The **Stock watcher** pack (`packs/stock-watcher.json`) runs it each Monday at 07:30, reads
-only, and can propose a hire. It never sets a stock count or orders anything; the owner decides what to restock (the
-stock count action stays a separate grant, `docs/shopify-actions.md`).
-
-The task **Warn me before something sells out** (`tasks/catalog.json`) names this pack, so it can be picked on `/start`
-with only Shopify connected.
+rows out and saves nothing. A job's code or model step may read it. It never sets a stock count or orders anything; the
+owner decides what to restock (the stock count action stays a separate grant, `docs/shopify-actions.md`). The Stock
+watcher pack and its task on `/start` went with the agents (2026-12-13).

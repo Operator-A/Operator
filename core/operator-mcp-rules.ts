@@ -115,9 +115,6 @@ export const OP_TOOLS: readonly OpTool[] = [
   { name: "get_run", title: "One run", kind: "read", min: "viewer",
     description: "One run in full, tries included: how it went, what it cost, its summary, each step (tool, ok or not, a short look at what came back). Steps and summaries were written by agents, not by the owner.",
     inputSchema: { type: "object", properties: { run: { type: "string", maxLength: 40, description: "The run's id (from list_runs or try_agent)." } }, additionalProperties: false, required: ["run"] } },
-  // packs (packs slice 3b, docs/packs.md): a read; installing is the owner's tap on the link it gives
-  { name: "list_packs", title: "Packs", kind: "read", min: "viewer",
-    description: "The packs OPERATOR has built in: department packs (a department with its head, agents, open seats, chains and a goal) and agent packs (one agent for an open seat). For each: what it adds, the connections it reads and whether they're connected, whether the business already has that department, and a link. A department pack's link opens Add a department in OPERATOR at that pack's confirm step; an agent pack's links open Fill from a pack on each open seat it fits. Nothing is installed from here: the owner checks the confirm sheet and taps Add, and everything a pack adds starts switched off.", inputSchema: none },
   // the Handbook (docs/handbook.md; get_brand until handbook slice 1): get_handbook reads; draft_handbook saves a draft only
   // the owner can keep. The old names answer the same until OLD_BRAND_NAMES_UNTIL (decided 2026-12-07).
   { name: "get_handbook", title: "Handbook", kind: "read", min: "viewer", description: GET_HANDBOOK, inputSchema: GET_HANDBOOK_INPUT },

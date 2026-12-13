@@ -81,7 +81,7 @@ where it came from). The owner then picks the agents, as for any skill.
 - **Built-in**: the files in `skills/` that ship with OPERATOR, listed in `core/skills-catalog.ts` (`BUILTIN_SKILL_FILES`).
   Adding one is a pull request with a file and a line there.
 - **Community**: files in `skills/` of the public repo Operator-A/packs, listed in its `index.json` under `skills` with
-  their sha256, merged only after `pack-check` and a maintainer's read (the same path as community packs, `docs/packs.md`).
+  their sha256, merged only after `pack-check` and a maintainer's read (community packs went with the agents, 2026-12-13).
   OPERATOR reads them from the same catalog address (`PACK_CATALOG_URL`; off when empty) at most once an hour, GET only, no
   redirects, a size cap per file, and offers one only while its file matches its hash and passes the checks.
 - Every file is checked by `checkSkillFile` (`core/skill-catalog-rules.ts`): id, `kind: "skill"`, version, author, license,
@@ -99,9 +99,7 @@ where it came from). The owner then picks the agents, as for any skill.
   preview says so), and the body the steps. Code blocks, attached files, links, addresses and phone numbers are left out and
   named before it's added; nothing it points at is fetched. Steps over 4,000 characters are refused, never cut. The server
   parses it again and checks it with `cleanSkill`; it lands on for no one (`skill_add` from `import`).
-- **Packs carry skills**: an agent pack may list up to 4 `skills` (title, when, steps; no Uses), checked by `packProblems`.
-  Installing the agent adds each to the library (or uses the one there by that title) and switches it on for that agent,
-  room allowing; a skill that can't be added never fails the install. The pack's page lists them under **Skills it brings**.
+- Agent packs carried skills until they went with the agents (2026-12-13); nothing installs skills from a pack now.
 
 The gateway and integrations never import `core/skills-catalog.ts`, `core/skill-catalog-rules.ts` or
 `core/skill-md-rules.ts` (lint).

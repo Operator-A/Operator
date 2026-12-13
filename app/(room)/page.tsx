@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { settingUp } from "@/core/setup";
+import { inSetup } from "@/core/setup";
 import Jobs from "./jobs/page";
 
 // Home is Jobs (docs/job-maps.md, slice 2 part 3, decided 2026-12-12): every job, the step it's on and what's waiting on
@@ -8,6 +8,6 @@ import Jobs from "./jobs/page";
 export const maxDuration = 300;
 
 export default async function Home() {
-  if (await settingUp()) redirect("/start");
+  if (await inSetup()) redirect("/start");
   return <Jobs />;
 }

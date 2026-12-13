@@ -1,5 +1,6 @@
 // First-run setup (docs/setup.md, task-first onboarding decided 2026-11-30, reordered around the tools a founder uses
-// decided 2026-12-06): Your tools, Your AI, Brand book, Pick your tasks, First run, then the Company page. The step, the picks and the store's numbers live in the setup row of policies. Pure, so
+// decided 2026-12-06; ends on Make your first job, decided 2026-12-13): Your tools, Your AI, Brand book, Your first job, then the
+// job editor. The step and the ticked tools live in the setup row of policies. Pure, so
 // check:setup can test it.
 
 import { TOOL_TILES, readPlans, readSkipped, type CategoryId, type Plans, type ToolTileId } from "@/core/tools-step-rules";
@@ -64,21 +65,20 @@ export function cleanSite(raw: unknown): string | null | { problem: string } {
 
 /**
  * One step on screen at a time, in this order (decided 2026-12-06: the tools first, then the founder's own AI connected to
- * OPERATOR, so the brand book and the task list can build on them); the step is kept in the setup row, so a refresh or a sign-in's way back lands on it.
+ * OPERATOR, so the brand book builds on them; decided 2026-12-13: setup ends on Your first job, which opens the job editor,
+ * now that agents are gone). The step is kept in the setup row, so a refresh or a sign-in's way back lands on it.
  */
-export const STAGES = ["tools", "ai", "brand", "tasks", "first"] as const;
+export const STAGES = ["tools", "ai", "brand", "job"] as const;
 export type Stage = (typeof STAGES)[number];
-export const STAGE_WORDS: Record<Stage, string> = { tools: "Your tools", ai: "Your AI", brand: "Your handbook", tasks: "Pick your tasks", first: "First run" };
+export const STAGE_WORDS: Record<Stage, string> = { tools: "Your tools", ai: "Your AI", brand: "Your handbook", job: "Your first job" };
 export const isStage = (s: unknown): s is Stage => typeof s === "string" && (STAGES as readonly string[]).includes(s);
-/** The stored step, or Your tools when it is missing, the old Welcome, or from the old interview (business, company). */
-export const readStage = (raw: unknown): Stage => (isStage(raw) ? raw : "tools");
+/** The stored step, or Your tools when it is missing or from the old interview; the old Pick your tasks and First run read as Your first job. */
+export const readStage = (raw: unknown): Stage => (isStage(raw) ? raw : raw === "tasks" || raw === "first" ? "job" : "tools");
 /** How far along the progress line is, in percent. */
-export const stageProgress = (s: Stage): number => ({ tools: 10, ai: 30, brand: 50, tasks: 70, first: 90 })[s];
-/** "3 of 5": where a step sits, for the brand book walk's top line while setup is open. */
+export const stageProgress = (s: Stage): number => ({ tools: 12, ai: 37, brand: 62, job: 87 })[s];
+/** "3 of 4": where a step sits, for the brand book walk's top line while setup is open. */
 export const stageOf = (s: Stage): string => `${STAGES.indexOf(s) + 1} of ${STAGES.length}`;
-/** The step /start shows: First run once the picks are installed (wrapUp), and never before. */
-export const shownStage = (s: Pick<SetupState, "stage" | "wrapUp">): Stage => (s.wrapUp ? "first" : s.stage === "first" ? "tasks" : s.stage);
-/** Setup's Brand book step is open: the walk's Finish later and last keep go on to Pick your tasks. */
+/** Setup's Brand book step is open: the walk's Finish later and last keep go on to Your first job. */
 export const brandStepOpen = (s: Pick<SetupState, "done" | "stage">): boolean => !s.done && s.stage === "brand";
 
 /** The tools the founder ticked on Your tools, known tiles only, each once, in tile order. */
@@ -88,84 +88,37 @@ export function readUses(raw: unknown): ToolTileId[] {
   return TOOL_TILES.map((t) => t.id).filter((id) => want.has(id));
 }
 
-/** The store's numbers from the Shopify snapshot, counted in code: the hints beside tasks (they no longer pre-check, decided 2026-12-06). */
-export interface StoreNumbers { orders: number; toShip: number | null; repeatPct: number }
-const count = (n: unknown): number | null => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.round(n) : null);
-export function readStore(raw: unknown): StoreNumbers | null {
-  const r = (raw && typeof raw === "object" ? raw : null) as { orders?: unknown; toShip?: unknown; repeatPct?: unknown } | null;
-  const orders = count(r?.orders), repeatPct = count(r?.repeatPct);
-  if (orders === null || repeatPct === null || repeatPct > 100) return null;
-  return { orders, toShip: count(r?.toShip), repeatPct };
-}
-
-/** A picked task and the agent it installed. */
-export interface Picked { task: string; agent: string }
-const AGENT_ID = /^[a-z][a-z0-9_]{1,59}$/;
-const TASK_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
-export function readPicked(raw: unknown): Picked[] {
-  if (!Array.isArray(raw)) return [];
-  const out: Picked[] = [];
-  for (const p of raw) {
-    const r = (p && typeof p === "object" ? p : {}) as { task?: unknown; agent?: unknown };
-    if (typeof r.task === "string" && TASK_ID.test(r.task) && typeof r.agent === "string" && AGENT_ID.test(r.agent) && !out.some((x) => x.task === r.task)) out.push({ task: r.task, agent: r.agent });
-  }
-  return out;
-}
-
 /**
- * The setup row in policies (key "setup"). `picked`: the tasks installed and their agents. `offer`: setup installed
- * agents, so the Company page offers a first run; `firstJob`: which agent ran first and when. `wrapUp`: the picks are installed
- * and /start still shows First run until Go to your Company page. `uses`: the tools ticked on Your tools. `skipped` and `plans`: tools left for later, which the Company page's
- * follow-ups read.
+ * The setup row in policies (key "setup"). `uses`: the tools ticked on Your tools. `skipped` and `plans`: tools left for
+ * later, which the shared brain reads. Older rows' picks, store counts and first run are ignored (decided 2026-12-13).
  */
-export interface SetupState {
-  done: boolean; stage: Stage; skipped: CategoryId[]; plans: Plans; picked: Picked[]; store: StoreNumbers | null; uses: ToolTileId[];
-  offer: boolean; firstJob: { agentId: string; at: string } | null; wrapUp: boolean;
-}
-export const NO_SETUP: SetupState = { done: false, stage: "tools", skipped: [], plans: {}, picked: [], store: null, uses: [], offer: false, firstJob: null, wrapUp: false };
+export interface SetupState { done: boolean; stage: Stage; skipped: CategoryId[]; plans: Plans; uses: ToolTileId[] }
+export const NO_SETUP: SetupState = { done: false, stage: "tools", skipped: [], plans: {}, uses: [] };
 
 export function readSetupState(raw: unknown): SetupState {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const fj = (r.firstJob && typeof r.firstJob === "object" ? r.firstJob : {}) as { agentId?: unknown; at?: unknown };
-  const firstJob = typeof fj.agentId === "string" && AGENT_ID.test(fj.agentId) && typeof fj.at === "string" && !Number.isNaN(Date.parse(fj.at)) ? { agentId: fj.agentId, at: fj.at } : null;
-  const done = r.done === true, offer = r.offer === true;
-  return { done, stage: readStage(r.stage), skipped: readSkipped(r.skipped), plans: readPlans(r.plans), picked: readPicked(r.picked), store: readStore(r.store), uses: readUses(r.uses), offer, firstJob,
-    // the old flow's Brand book step came after First run (stage "brand" with wrapUp): that business is past First run
-    wrapUp: r.wrapUp === true && done && offer && r.stage !== "brand" };
+  return { done: r.done === true, stage: readStage(r.stage), skipped: readSkipped(r.skipped), plans: readPlans(r.plans), uses: readUses(r.uses) };
 }
 
 /**
- * Whether a business goes to setup instead of the Company page: it hasn't finished setup, has no departments, and its only
- * agent (if any) is the Chief of Staff setup installed. A business with a crew never does.
+ * Whether a business goes to setup instead of Jobs: it hasn't finished setup, has no departments, and its only agents
+ * (if any) are the Chief of Staff setup installed and job steps' hidden doers (`s_*`). A business with a crew never does.
  */
 export function needsSetup(p: { done: boolean; departments: number; agentIds: readonly string[] }): boolean {
   if (p.done || p.departments > 0) return false;
-  return p.agentIds.every((id) => id === SETUP_AGENT);
+  return p.agentIds.every((id) => id === SETUP_AGENT || id.startsWith("s_"));
 }
 
 /** The template setup installs first, and the agent it brings: Avery in the company seat, for the morning summary. */
 export const SETUP_TEMPLATE = "chief-of-staff";
 export const SETUP_AGENT = "chief_of_staff";
 
-/** How long after the first run starts it still counts as setup, for the free allowance, if the founder leaves First run early. */
-export const FIRST_RUN_FREE_MS = 3600e3;
-
-/** Whether runs still count as setup for the free allowance (ee/credits.ts): until Go to your Company page, or an hour after the first run started. */
-export function freeSetupOpen(s: Pick<SetupState, "done" | "wrapUp" | "firstJob">, now: number): boolean {
-  if (!s.done || s.wrapUp) return true;
-  return !!s.firstJob && now - Date.parse(s.firstJob.at) < FIRST_RUN_FREE_MS;
-}
-
 /**
- * Why a run with the trigger "setup" may not start (core/runs.ts), or null. Two kinds: the snapshot's run under
- * the Chief of Staff before the business has departments, and the first run, only for the agent the founder
- * picked, once it is on duty and while First run is open. Every other run uses its own trigger.
+ * Why a run with the trigger "setup" may not start (core/runs.ts), or null: only the store snapshot's run under the Chief
+ * of Staff before the business has departments. Every other run uses its own trigger.
  */
-export function setupRunBlock(p: { agentId: string; enabled: boolean; departments: number; state: Pick<SetupState, "wrapUp" | "firstJob"> }): string | null {
+export function setupRunBlock(p: { agentId: string; departments: number }): string | null {
   if (p.agentId === SETUP_AGENT && p.departments === 0) return null;
-  if (p.state.wrapUp && p.state.firstJob?.agentId === p.agentId && p.enabled) return null;
-  return "Setup runs are only the store snapshot and the first run the founder picked.";
+  return "Setup runs are only the store snapshot.";
 }
 
-/** Avery's last message of setup, written by code: the Company page's chat opens on it. */
-export const SETUP_HANDOFF = "Setup is done and your first agents are in place. Each morning I send a summary of the day. Ask me what needs you, or tell me another chore to hand off.";

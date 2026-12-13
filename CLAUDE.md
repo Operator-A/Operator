@@ -251,7 +251,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   `skill_suggestions` (2 waiting per agent, 10 per business, 14 days), changes nothing, and becomes a skill or a version only
   through the owner's Keep. Built-in skills (`skills/`) and community skills (Operator-A/packs `skills/`, matched to their
   sha256 and checked again in code) land in the library on for no one, as does an imported SKILL.md (words only); a newer
-  built-in or community version is offered, never applied by itself; an agent pack may carry skills, words only. The gateway
+  built-in or community version is offered, never applied by itself. The gateway
   and integrations never read skills (lint).
 - Ops check (`docs/ops.md`): OPERATOR checking on itself for the owner is code only (no model, no agent, no run): fixed
   rules over the business's own rows, read through `db()`, every number worked out in code. It changes nothing by itself:

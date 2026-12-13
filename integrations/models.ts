@@ -54,6 +54,3 @@ export const modelDef = (id: string): ModelDef | null => MODEL_BY_ID[id] ?? null
 
 /** Model ids that can do everything a step needs, in list order. */
 export const modelsFor = (needs: readonly Cap[]): string[] => LIST.filter((m) => needs.every((c) => m.caps.includes(c))).map((m) => m.id);
-
-/** A model's label for people ("Claude Sonnet 5.5"), or its id when it isn't in the list. */
-export const modelLabel = (id: string) => MODEL_LIST.find((m) => m.id === id)?.label ?? id;

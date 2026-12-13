@@ -139,8 +139,17 @@ have none last; with no labels at all it stays one list. The editor offers the o
 on jobs as quick picks (`deptNames`). A department is words only: no head, seat, budget, chat or org chart, and it never
 changes preflight, a cap or what a step may do. Migration `20270301090000_job_departments.sql` adds the column.
 
+## Setup ends on your first job (slice 2, part 3d, decided 2026-12-13)
+
+Setup is Your tools, Your AI, the Brand book, then **Your first job**: one line on what a job is, then **Make your first
+job** (finishes setup and opens `/jobs/new`) or **Not now, go to Jobs** (`setupFirstJob`, `docs/setup.md`). Pick your tasks,
+First run, the task catalog and installing department and agent packs are deleted, with the packs pages, the market,
+uploads and the `list_packs` MCP tool. A new business starts empty with its owner; the only pack left is setup's Chief of
+Staff, installed off duty for the store snapshot and the brand interview (`docs/packs.md`). Community skills stay
+(`docs/skills.md`). No migration.
+
 ## Not yet (later slices)
 
-Your steps in the Inbox and on Telegram; `/start` installing agents and the packs
-code (part 3d); Ask me / Allow per step and agents born from steps (slice 3); mapping a job from a
-conversation and the job library (slice 4); files, uploads, media and compare steps (slice 5).
+Your steps in the Inbox and on Telegram; the agent MCP tools (`create_agent`, `update_agent`, `try_agent`); Ask me / Allow
+per step and agents born from steps (slice 3); mapping a job from a conversation and the job library with ready-made jobs
+(slice 4); files, uploads, media and compare steps (slice 5).

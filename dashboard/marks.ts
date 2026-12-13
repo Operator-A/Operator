@@ -17,15 +17,3 @@ export function tileMarks(ids?: Iterable<string>): Record<string, MarkData> {
   }
   return out;
 }
-
-/** The same, by the tile's name: what a task's Needs chip and a waiting run say ("Needs Shopify and Gmail"). */
-export function tileMarksByName(names?: Iterable<string>): Record<string, MarkData> {
-  const want = names ? new Set(names) : null;
-  const out: Record<string, MarkData> = {};
-  for (const t of TOOL_TILES) {
-    if (want && !want.has(t.name)) continue;
-    const m = t.mcp ? markOfServer(t.mcp) : null;
-    if (m) out[t.name] = m;
-  }
-  return out;
-}

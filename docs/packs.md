@@ -1,5 +1,12 @@
 # Packs
 
+> **Department and agent packs removed (jobs slice 2, part 3d, decided 2026-12-13).** The only pack OPERATOR still has is
+> setup's Chief of Staff (`packs/chief-of-staff.json`, read by `core/packs.ts` as `SETUP_PACK`), which `installSetupAgent`
+> (`core/install.ts`) puts into a new business, off duty, for the store snapshot and the brand interview. The packs pages,
+> installing, updates, uploads, export, the market, agent packs and the `list_packs` MCP tool are gone; `npm run check:packs`
+> keeps them gone. The community catalog (Operator-A/packs) is read only for its skills (`docs/skills.md`); its `packs/`
+> folder is no longer read. Ready-made jobs come with the job library (jobs slice 4). What follows is history.
+
 > **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
 
 

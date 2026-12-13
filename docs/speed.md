@@ -86,9 +86,8 @@ sheets with no loading frame. Slices: 1 the live poll, 2 saves that answer fast,
 
 11. **A tap shows at once** (checked, slice 2). An approval card fades and stops taking taps the moment Approve or
     Reject is pressed (`ActionButton dim`, `RejectButton`, `dimCard` in dashboard/components/client.tsx) and comes
-    back if the action refuses. The agent sheet's duty switch flips at once (`useOptimistic`), and Run now says
-    "Starting…" and answers as soon as the run's row is logged (`withRun`'s `onStart`), not after the agent's checks
-    and memory load. A button with a confirm says it is working after the confirm too. Approve still waits for the
+    back if the action refuses. A start that runs in the background answers as soon as its row is
+    logged, not after the work. A button with a confirm says it is working after the confirm too. Approve still waits for the
     gateway's own call (Gmail, Shopify, Stripe…) before it answers, so its result, or its failure, shows right there.
 
 12. **The department page's queries stay few** (checked, slice 3). The trust line read each agent's spec with its own

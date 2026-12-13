@@ -45,9 +45,8 @@ assert.match(CHOICE_WORDS.hosted.line, /plus 20%/, "the price says the margin fr
 
 // the screens: setup and Connections read readiness from the rules, not only the own key
 const start = readFileSync("app/start/page.tsx", "utf8");
-assert.match(start, /!claudeReady\(claude\) \? <ClaudeChoice state=\{claude\}/, "First run waits on the Claude choice only when neither option is ready, and offers both");
+assert.match(start, /!claudeReady\(claude\) \? <ClaudeChoice state=\{claude\}/, "the Brand book interview waits on the Claude choice only when neither option is ready, and offers both");
 assert.doesNotMatch(start, /First, Avery needs a Claude key/, "setup never demands a key");
-assert.match(start, /inUse\(claude\) === "hosted" \? extensions\.HostedClaude : null/, "on OPERATOR's Claude, the first run's result says what's free and what needs credits");
 assert.match(readFileSync("dashboard/data.ts", "utf8"), /h\.claude = h\.web = claudeReady\(await claudeState\(/, "health counts hosted Claude");
 const choice = readFileSync("dashboard/components/claudeChoice.tsx", "utf8");
 assert.match(choice, /extensions\.HostedClaude/, "the hosted option comes only from the slot");
