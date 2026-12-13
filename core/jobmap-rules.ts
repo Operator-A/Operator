@@ -530,3 +530,44 @@ export function pulseLine(steps: readonly PulseStep[], labels: Readonly<Record<s
 export const pulseKey = (rows: readonly { key: string; state: string }[]) => rows.map((r) => `${r.key}:${r.state}`).join(",");
 /** How often a running job's page asks what its working steps are doing. */
 export const PULSE_MS = 3000;
+
+// ---- A blocked step, in words a person can act on (decided 2026-12-13, mockup "Blocked step box")
+
+/** Who has to act: the person, OPERATOR itself (not their fault), or a safety rule that refused a card. */
+export type BlockWho = "you" | "us" | "rule";
+/** The one fix a blocked step offers: save the map, raise the budget, edit the map, open the card, run it again, or none. */
+export type BlockFix = "save" | "budget" | "edit" | "card" | "retry";
+export interface Block { who: BlockWho; what: string; todo: string; fix: BlockFix | null; alt: BlockFix | null; quote: string | null }
+export const BLOCK_WHO: Readonly<Record<BlockWho, string>> = { you: "Needs you", us: "Not your fault", rule: "Safety rule" };
+export const FIX_WORDS: Readonly<Record<BlockFix, string>> = { save: "Save the map", budget: "Raise the budget", edit: "Edit what you told it", card: "Open the card", retry: "Run again" };
+
+/**
+ * What a blocked step's reason means for the person: who acts, what happened, what to do and the one button. Every reason
+ * is written by code (core/jobmaps.ts), so each is matched by its own opening; a model's own words come back only as
+ * `quote`, shown as theirs. Anything not matched still gets a plain box with Run again.
+ */
+export function blockOf(why: string | null | undefined, kind: DoerKind): Block {
+  const w = (why ?? "").trim();
+  const b = (who: BlockWho, what: string, todo: string, fix: BlockFix | null, alt: BlockFix | null = null, quote: string | null = null): Block => ({ who, what, todo, fix, alt, quote });
+  if (w.startsWith("This step has no doer")) return b("you", "This step isn't set up yet. A step gets its model and tools when you save the map.", "Save the map once, then run the step again.", "save", "retry");
+  const budget = /^The job's \$([\d.,]+) budget is spent/.exec(w);
+  if (budget) return b("you", `This run has used its whole $${budget[1]} budget, so the step couldn't start.`, `Raise the job's budget (up to $${JOBMAP_CAPS.budgetUsd.max}), then run the step again.`, "budget", "retry");
+  if (w.startsWith("Not done:")) {
+    const q = w.slice(9).trim();
+    return b("you", "The model tried twice and said it couldn't finish.", "If the step needs different directions, change what you told it. If not, run it again as it is.", "edit", "retry", q && !/^It (didn't|said)/.test(q) ? q : null);
+  }
+  if (w.startsWith("It didn't stage anything")) return b("you", "The model finished without making a card. This step only finishes once it proposes its card.", "Make the directions say which item to change and that it must stage the card. Then run it again.", "edit", "retry");
+  if (w === STOP_WORDS.rejected) return b("you", "You turned down its card, so this step stopped there.", "Run it again for a new draft, or edit what you told it first so the next one lands better.", "retry", "edit");
+  if (w === STOP_WORDS.expired) return b("you", "Its card expired before anyone decided.", "Run the step again for a fresh card, then approve it in the Inbox.", "retry");
+  if (w === STOP_WORDS.sent_back) return b("you", "You sent its card back with a note. The revised card is a new card, so this step won't pick it up.", "Run the step again.", "retry", "card");
+  if (w === STOP_WORDS.refused) return b("rule", "OPERATOR's safety rules refused its card.", "Open the card to see why, then run the step again.", "card", "retry");
+  if (w === STOP_WORDS.failed) return b("you", "The change couldn't be applied after it was approved, often because the record changed since the card was made.", "Run the step again so it starts from what's there now.", "retry", "card");
+  if (w === STOP_WORDS.cancelled) return b("you", "Its card was undone in its undo window.", "Run the step again if you still want it.", "retry");
+  if (w === "No card was made.") return b("us", "The step finished but OPERATOR found no card to wait on.", "Run the step again.", "retry");
+  if (w.startsWith("The run didn't finish")) return b("us", "The model stopped before it finished, usually at its limit of tool calls.", "Run it again. If it keeps stopping, split the step in two in the map.", "retry", "edit", null);
+  if (w.startsWith("The run was skipped")) return b("you", `The step couldn't start: ${w.replace(/^The run was skipped:\s*/, "").slice(0, 200)}`, "Fix that, then run the step again.", "retry");
+  if (w.startsWith("The run failed")) return b("us", "Something went wrong inside OPERATOR while the step ran.", "Run the step again.", "retry");
+  if (w.startsWith("An earlier number is missing")) return b("you", "This calculation is missing a number from an earlier step, or it would divide by 0.", kind === "code" ? "Change the calculation in the map, or answer the earlier step with a number." : "Edit the map.", "edit");
+  if (w === "The run was stopped." || w === "The run stopped.") return b("you", "The run was stopped before this step finished.", "Start a new run when you're ready.", null);
+  return b("us", w || "This step stopped.", "Run the step again.", "retry");
+}
