@@ -11,6 +11,8 @@ import { AutoSnapshot, ToolsForm, type ToolRow } from "@/dashboard/components/se
 import { WelcomeShopify } from "@/dashboard/components/welcomeShopify";
 import { SignOutButton } from "@/dashboard/components/signOut";
 import { FirstJob } from "@/dashboard/components/firstJobStep";
+import { libraryCards } from "@/dashboard/library";
+import { firstPicks } from "@/core/job-library-rules";
 import { ClaudeChoice } from "@/dashboard/components/claudeChoice";
 import { toolsStep } from "@/dashboard/toolsStep";
 import { claudeState } from "@/dashboard/claude";
@@ -32,7 +34,7 @@ import { companySeat } from "@/core/org-rules";
 // 2026-12-06): a new business lands here instead of the Company page. Your tools (name, website, every tool to tick and
 // connect), Your AI (OPERATOR's MCP server in Claude or ChatGPT), Brand book (why first, then here, in their connected AI or
 // with a copied prompt, or Skip), then Your first job (decided 2026-12-13: it finishes setup and opens the job editor;
-// Pick your tasks and First run left with the agents).
+// Pick your tasks and First run left with the agents; jobs slice 4a offers library jobs that fit the tools connected).
 // Ported from the approved mockups; one step on screen at a time, the step kept in the setup row.
 export const maxDuration = 300;
 
@@ -70,10 +72,17 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
         {stage === "tools" && <Tools owner={owner} name={biz.name === UNKNOWN_BUSINESS.name ? "" : biz.name} health={health} uses={state.uses} />}
         {stage === "ai" && <Ai owner={owner} name={name} me={me} />}
         {stage === "brand" && <Brand owner={owner} name={name} query={sp} me={me} />}
-        {stage === "job" && <FirstJob owner={owner} make={setupFirstJob.bind(null, "new")} later={setupFirstJob.bind(null, "jobs")} back={setupGo.bind(null, "brand")} />}
+        {stage === "job" && <Job owner={owner} />}
       </main>
     </div>
   );
+}
+
+/** Your first job (jobs slice 4a): up to 3 library jobs that fit the tools just connected, or the New job page. */
+async function Job({ owner }: { owner: boolean }) {
+  const { cards } = await libraryCards();
+  const picks = firstPicks(cards).map((c) => ({ id: c.id, title: c.title, line: `${c.needs.map((n) => n.name).join(", ") || "OPERATOR"} · ${c.blurb}`, squares: c.squares, pick: setupFirstJob.bind(null, `lib:${c.id}`) }));
+  return <FirstJob owner={owner} picks={picks} make={setupFirstJob.bind(null, "new")} later={setupFirstJob.bind(null, "jobs")} back={setupGo.bind(null, "brand")} />;
 }
 
 /** Your tools: every tile that is built, its state and where its Connect goes; Shopify's key form; the snapshot once it's in. */
