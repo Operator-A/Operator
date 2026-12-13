@@ -74,6 +74,8 @@ const c = counts(rows);
 assert.deepEqual([c.approve, c.answer, c.fyi, c.all, c.red], [8, 0, 1, 9, 8]);
 assert.equal(redOf({ approvals: 3 }), 3);
 assert.equal(redOf({ approvals: 0, questions: 2 }), 2, "slice 2's questions count too");
+assert.equal(redOf({ approvals: 1, questions: 1, steps: 2 }), 4, "job steps waiting on a person count (jobs slice 3)");
+assert.equal(redOfFloor({ approvalTools: ["a"], stepsOpen: 2 }), 3, "the floor counts steps too");
 assert.equal(redOfFloor({ approvalTools: ["a", "b"] }), 2, "proposals left with the agents (part 3f): only cards and questions count");
 
 // ---- chips and the department picker

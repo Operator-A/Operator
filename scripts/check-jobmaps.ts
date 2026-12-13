@@ -13,6 +13,7 @@ import {
   ACTION_DONE, BY_HAND, JOBMAP_CAPS, claimable, jobDaysOf, readStart, startWords, startsBetween, PULSE_MS, calc, inWords, outWords, pulseKey, pulseLine, holdOf, isDoerId, keyFor, preflight, previewOf, readAnswer, readDone, readMap, runStateOf, startable, stepCap, stepPrompt, waitsWords,
   type Catalog, type JobMap, type JobStep, type RunStepRow, type YouStep,
   DEPT_MAX, byDept, deptChoices, readDept,
+  CHECK_CLEAN, CHECK_NOTE, SENT_BACK, checkClean, readCheck, sentBackWhy,
 } from "../core/jobmap-rules";
 
 const read_ = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -297,6 +298,70 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.match(read("supabase/migrations/20270301090000_job_departments.sql"), /add column if not exists department text/);
   assert.doesNotMatch(read("supabase/migrations/20270301090000_job_departments.sql"), /drop table|drop column|delete from/i, "additive");
   assert.match(read("dashboard/components/jobs.tsx"), /byDept\(jobs\)/, "the Jobs page groups by department");
+}
+
+// Slice 3a (decided 2026-12-13): a tool step's Ask me / Allow is its own hidden doer's level for its one action, and a
+// model step may have Check it first (off by default): its words wait for a person's Looks good or Send back.
+{
+  // Check it first is kept only when set to true; off is the default
+  const m = (check: unknown) => readMap({ title: "T", steps: [{ title: "Write", kind: "model", model: "claude-sonnet-5-5", instructions: "Write it.", tools: [], doneWhen: "Written", check }] }, cat).map.steps[0];
+  assert.equal((m(true) as { check?: boolean }).check, true, "on when ticked");
+  for (const v of [undefined, false, "yes", 1]) assert.equal((m(v) as { check?: boolean }).check, undefined, `off unless exactly true: ${String(v)}`);
+  // a person's answer
+  assert.deepEqual(readCheck("ok"), { ok: true });
+  assert.equal(readCheck(""), "Say what to change.");
+  assert.equal(readCheck("   "), "Say what to change.");
+  assert.equal(readCheck(null), "Say what to change.");
+  assert.deepEqual(readCheck(" Shorter, please \u0007"), { ok: false, note: "Shorter, please" });
+  const long = readCheck("x".repeat(5000)) as { note: string };
+  assert.equal(long.note.length, CHECK_NOTE, "a note is cut");
+  assert.ok(sentBackWhy("Shorter").startsWith(SENT_BACK) && sentBackWhy("Shorter").endsWith("Their note: Shorter"));
+  // turning the check off is only suggested after 28 of the last 30 went through
+  assert.deepEqual(checkClean([]), { suggest: false, clean: 0, decided: 0 });
+  assert.equal(checkClean(Array(29).fill(true)).suggest, false, "not before 30 checks");
+  assert.equal(checkClean(Array(30).fill(true)).suggest, true);
+  assert.equal(checkClean([false, false, ...Array(28).fill(true)]).suggest, true, "28 of 30");
+  assert.equal(checkClean([false, false, false, ...Array(27).fill(true)]).suggest, false, "27 of 30 is not enough");
+  assert.equal(checkClean([...Array(30).fill(true), false, false, false]).clean, 30, "only the last 30 count");
+  assert.deepEqual([CHECK_CLEAN.window, CHECK_CLEAN.needed], [30, 28]);
+
+  const core = read("core/jobmaps.ts");
+  const run = core.slice(core.indexOf("export async function runJobStep"), core.indexOf("\nexport", core.indexOf("export async function runJobStep") + 10));
+  assert.match(run, /check/, "a checked model step is held for a person");
+  const ans = core.slice(core.indexOf("export async function answerStep"), core.indexOf("\nexport", core.indexOf("export async function answerStep") + 10));
+  assert.match(ans, /readCheck\(/, "the answer is read in code");
+  assert.match(ans, /sentBackWhy\(/, "a send-back runs the step again with the person's note");
+  assert.match(ans, /audit\(/, "a check is audited");
+  // the level belongs to the saved job's doer and tool, never to anything the request names
+  const saved = core.slice(core.indexOf("async function savedAction"), core.indexOf("\n}", core.indexOf("async function savedAction")));
+  assert.match(saved, /from\("job_maps"\)/, "reads the saved map");
+  assert.match(saved, /doer/, "uses the saved step's doer");
+  const lvl = core.slice(core.indexOf("export async function setStepLevel"), core.indexOf("\nexport", core.indexOf("export async function setStepLevel") + 10));
+  assert.match(lvl, /savedAction\(/);
+  assert.match(lvl, /setLevel\(/, "through core/trust, like a connection's Tools tab");
+  assert.doesNotMatch(lvl, /"act"[^_]/, "Allow is Act with an undo window, never plain Act");
+  const offer = core.slice(core.indexOf("export async function answerStepOffer"), core.indexOf("\nexport", core.indexOf("export async function answerStepOffer") + 10));
+  assert.match(offer, /savedAction\(/);
+  assert.match(offer, /acceptOffer\(/);
+  assert.match(offer, /declineOffer\(/);
+  // who may do what
+  const acts = read("dashboard/jobmapActions.ts");
+  const setA = acts.slice(acts.indexOf("export async function setJobStepLevel"), acts.indexOf("\n}", acts.indexOf("export async function setJobStepLevel")));
+  assert.match(setA, /asRole\(use === "allow" \? "owner" : "approver"\)/, "Allow is owner only, Ask me any approver");
+  assert.match(setA, /controlsOn\(\)/, "Allow needs real runs on");
+  assert.match(setA, /confirmed !== true/, "and a confirm");
+  const offA = acts.slice(acts.indexOf("export async function answerStepOffer"), acts.indexOf("\n}", acts.indexOf("export async function answerStepOffer")));
+  assert.match(offA, /asRole\("owner"\)/, "only the owner takes an Allow suggestion");
+  assert.match(offA, /controlsOn\(\)/);
+  assert.doesNotMatch(acts, /router\.refresh/);
+  // the page and the Inbox
+  const page = read("dashboard/components/jobs.tsx");
+  assert.match(page, /<StepLevel /, "a tool step shows its level");
+  assert.match(page, /<CheckStep /, "a checked step waits on the job page");
+  assert.match(page, /Hand off a step/, "the Hand off a step box");
+  assert.match(read("dashboard/components/jobsClient.tsx"), /Check it first/, "the editor's switch");
+  assert.match(read("dashboard/inbox.ts"), /yourSteps\(/, "steps waiting on a person are Inbox cards");
+  assert.match(read("core/channels.ts"), /yourSteps\(/, "and Telegram cards");
 }
 
 console.log("check:jobmaps ok");

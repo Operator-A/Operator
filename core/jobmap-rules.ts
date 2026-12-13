@@ -46,7 +46,6 @@ interface Base { key: string; title: string; goesIn: string; comesOut: string; d
 export const SHAPES = ["text", "list"] as const;
 export type Shape = (typeof SHAPES)[number];
 export const SHAPE_WORDS: Readonly<Record<Shape, string>> = { text: "Text", list: "One per item" };
-/** A model writes or finds something, with read tools only. `doer` is its hidden agent, set by code when the map is saved. */
 /**
  * A model writes or finds something, with read tools only. `doer` is its hidden agent, set by code when the map is saved.
  * `check` (slice 3, decided 2026-12-13, off unless the owner turns it on): its words wait for a person's OK or send-back

@@ -35,6 +35,9 @@ formatting, so nothing can become a link). The only button is a link back to thi
 or street address is never in a message. An approval's draft comes only from its known text fields (subject, caption,
 body, text, description, note).
 
+A job's step waiting on a person (jobs slice 3) comes as YOUR STEP: the job's title, the step's title and, for a model step
+with Check it first, the model's words labelled as a model's. It goes to members who want questions and opens its Inbox card.
+
 ## When it comes
 
 The scheduler (every 15 minutes) runs `sendChannelCards` as each business. Each linked approver gets at most one
