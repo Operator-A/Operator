@@ -118,6 +118,21 @@ async function measure() {
     const wide = await walkAt(1280, 800, walk("here", true));
     assert.ok(!wide.bar && wide.old.length === 4 && wide.rail && !wide.keep && wide.walkScrolls, "a wide screen keeps the walk as it was (no bar, no Keep bar) and scrolls it as a whole");
 
+    // the Overview's phone header (decided 2026-12-13): its chip row scrolls inside the page and never widens it
+    const chips = ["Working 0", "Waiting on you 0", "Blocked 0", "Done 12", "Not yet 8"].map((t) => `<span><i class="ov-sw n-todo"></i>${t}</span>`).join("");
+    const ovHtml = `<div class="dp jb ov-page map" id="pane"><div class="jb-head"><div class="jb-title"><h1>Overview</h1><p>sub</p></div><a class="ov-plus">+</a></div>
+      <div class="ov"><div class="ov-bar"><div class="ov-tools"><nav class="jb-glass ov-view ov-view-bar"><a class="on">M</a><a>L</a></nav><div class="ov-lens"><button class="on">Who does it</button><button>Right now</button></div></div><div class="ov-legend">${chips}</div></div>
+      <div class="ov-split"><div class="ov-grid"><section class="jb-glass ov-dept"><div class="ov-job"><div class="ov-steps">${'<div class="ov-cell"><button class="ov-sq"></button></div>'.repeat(8)}</div></div></section></div></div></div></div>`;
+    for (const w of [320, 375, 390]) {
+      const t = await browser.newPage({ viewport: { width: w, height: 760 } });
+      await t.setContent(frame(ovHtml));
+      const o = await t.evaluate(`(() => { const l = document.querySelector(".ov-legend"); return { doc: document.scrollingElement.scrollWidth, win: innerWidth, right: Math.max(...[...document.querySelectorAll(".dp *")].filter((e) => !l.contains(e)).map((e) => e.getBoundingClientRect().right)), legend: l.scrollWidth > l.clientWidth }; })()`) as { doc: number; win: number; right: number; legend: boolean };
+      await t.close();
+      assert.ok(o.doc <= o.win, `Overview at ${w}px: the page doesn't scroll sideways (${o.doc} > ${o.win})`);
+      assert.ok(o.right <= o.win + 0.5, `Overview at ${w}px: nothing but the chip row reaches past the screen (${o.right.toFixed(0)})`);
+      assert.ok(o.legend, `Overview at ${w}px: the chip row scrolls on its own`);
+    }
+
     // pages that aren't .dp keep scrolling as a whole, with nothing extra at the bottom
     const tab = await browser.newPage({ viewport: { width: 390, height: 664 } });
     await tab.setContent(frame(`<h1>Settings</h1>${Array.from({ length: 20 }, () => '<div class="card" style="height:120px">row</div>').join("")}`));

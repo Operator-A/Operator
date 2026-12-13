@@ -3567,7 +3567,9 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .ov-view-bar a.on, .ov-lens button.on { background: var(--jb-solid); color: var(--ink) !important; border-color: transparent; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
   .ov-view-bar .ov-vic { display: block; } .ov-view-bar .ov-vtx { display: none; }
   .ov-lens { flex: 1; } .ov-lens button { flex: 1; justify-content: center; height: 38px; border: 0; background: transparent; color: var(--jb-ink2); }
-  .ov-legend { flex-wrap: nowrap; overflow-x: auto; gap: 6px; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+  /* the chip row scrolls inside the page; nothing in the toolbar may widen it (min-width: 0 all the way down) */
+  .ov, .ov-bar, .ov-tools { min-width: 0; max-width: 100%; }
+  .ov-legend { flex-wrap: nowrap; overflow-x: auto; gap: 6px; scrollbar-width: none; min-width: 0; max-width: 100%; }
   .ov-legend::-webkit-scrollbar { display: none; }
   .ov-legend span { flex: 0 0 auto; gap: 5px; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--jb-line); background: var(--jb-solid); white-space: nowrap; }
   .ov-grid { grid-template-columns: minmax(0, 1fr); flex-basis: 100%; gap: 12px; }
