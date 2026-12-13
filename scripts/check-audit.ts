@@ -15,7 +15,7 @@ const AUDITED = [
   // caps, vendors, suppressions
   "setCap", "addVendor", "suppressEmail",
   // the builder and the flow
-  "graduateAgent", "skipTraining", "sendBackToTraining", "rehireAgent", "setRowUse", "goBack", "setBuiltBudget",
+  "graduateAgent", "skipTraining", "sendBackToTraining", "rehireAgent", "setRowUse", "goBack",
   // Connections
   "mcpDisconnect", "mcpSaveKey", "claudeSaveKey", "claudeRemoveKey", "claudeSetVia", "modelSaveKey", "modelRemoveKey", "hookSaveSecret", "hookRemove", "vaultReseal", "klaviyoPickList", "ga4PickProperty", "githubSetRepo", "metaSetTarget", "metaSetAccount", "customAdd", "customScopes", "customKey", "customToolOn", "customToolOff", "hostedToolUse", "customNumbers", "customPause", "customRemove",
   // goals steer what the agents plan around (goals from connector numbers slice 2)
@@ -30,10 +30,6 @@ const AUDITED = [
   "startSetupCheck", "skipFinding", "reopenFinding", "fixFinding",
   // the org chart: budgets, email caps, who holds a seat, drafts routing
   
-  // proposals change an agent's spec or routine
-  "proposalAccept", "proposalDecline",
-  // a new department: the owner files it from Avery's draft, or throws the draft away
-  "proposeDepartment", "discardDepartmentDraft",
   // packs installed into a running business: a department, or an agent into an open seat with the actions turned on
   
   // a business's own packs (packs slice 6): an upload or export kept, and one removed
@@ -74,7 +70,7 @@ const NOT_AUDITED: Record<string, string> = {
   reviseWithTalk: "sends the card back through sendBackCard, which audits",
 };
 
-const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/goalActions.ts", "dashboard/proposalActions.ts", "dashboard/peopleActions.ts", "dashboard/setupActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/skillActions.ts", "dashboard/editActions.ts"];
+const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/goalActions.ts", "dashboard/peopleActions.ts", "dashboard/setupActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/skillActions.ts", "dashboard/editActions.ts"];
 const seen = new Set<string>();
 for (const f of files) {
   const src = readFileSync(f, "utf8");

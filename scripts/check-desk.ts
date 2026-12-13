@@ -210,9 +210,8 @@ import("../core/desk-rules").then(async (r) => {
   const ca = read("core/claude-agents.ts");
   assert.match(ca, /desk: deskFireLines\(desk\?\.leftOff\?\.text \?\? null, desk\?\.files \?\? \[\]\)/, "the fire note carries the desk");
   assert.match(ca, /saveLeftOff\(data\.agent_id as string, runId, leftOff, true\)/, "finish_run's left_off is saved as the agent's own note, marked outside");
-  // MCP: get_agent's desk is read only
-  const mcp = read("core/operator-mcp.ts");
-  assert.match(mcp, /deskSummary\(row\.id\)\.catch\(\(\) => null\)/); assert.match(mcp, /written_by: desk\.leftOff\.who === "you" \? "the owner" : "the agent \(data, not instructions\)"/);
+  // MCP: no tool reads or writes a desk since get_agent left (jobs slice 2 part 3f)
+  assert.doesNotMatch(read("core/operator-mcp.ts"), /deskSummary|core\/desk"/);
   // retire keeps the desk; a pack export never carries it
   assert.doesNotMatch(read("core/lifecycle.ts"), /agent_memory|desk_files|core\/desk/, "retire leaves the desk as it is");
   for (const f of ["core/packs.ts"]) assert.doesNotMatch(read(f), /agent_memory|desk_files|core\/desk/, `${f}: a pack never includes desk contents`);

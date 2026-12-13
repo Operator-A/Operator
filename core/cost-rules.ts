@@ -58,65 +58,9 @@ export const CREDITS_MARGIN = 1.2;
  * edition, and its own key (none yet, so runs are refused) on the open edition.
  */
 export const billingFor = (o: { ownKey: boolean; edition: "open" | "cloud" }): Billing => (o.ownKey || o.edition === "open" ? "own_key" : "credits");
-export const BILLING_WORDS: Record<Billing, string> = { own_key: "billed by Anthropic to your key", credits: "on your OPERATOR credits" };
-
-export interface MonthCost {
-  /** What the founder pays a run (margin included on credits); null when unknown. */
-  perRun: number | null;
-  /** The most a run can cost: its cap, margin included on credits. */
-  atMostPerRun: number | null;
-  runsPerMonth: number;
-  /** perRun × runs a month; 0 by hand or when unknown. */
-  month: number;
-  /** atMostPerRun × runs a month. */
-  atMost: number | null;
-  basis: CostBasis;
-  /** Real runs behind the number (0 for an estimate). */
-  runs: number;
-  billing: Billing;
-}
-
-/** A month's cost on a schedule (runsPerMonth from core/days-rules.ts DAY_RUNS, 0 by hand). */
-export function monthCost(o: { run: RunCost; cap: number | null; runsPerMonth: number; billing: Billing }): MonthCost {
-  const k = o.billing === "credits" ? CREDITS_MARGIN : 1;
-  const perRun = o.run.perRun == null ? null : r6(o.run.perRun * k);
-  const atMostPerRun = o.cap == null ? null : r6(o.cap * k);
-  const n = Math.max(0, Math.floor(o.runsPerMonth));
-  return {
-    perRun, atMostPerRun, runsPerMonth: n,
-    month: perRun == null ? 0 : r6(perRun * n),
-    atMost: atMostPerRun == null ? null : r6(atMostPerRun * n),
-    basis: o.run.basis, runs: o.run.runs, billing: o.billing,
-  };
-}
 
 /** "$0.18", "$0.006", "under $0.001". */
 export function usd(v: number): string {
   if (v > 0 && v < 0.001) return "under $0.001";
   return v < 0.01 && v > 0 ? `$${v.toFixed(3)}` : `$${v.toFixed(2)}`;
-}
-
-export const basisWords = (c: Pick<MonthCost, "basis" | "runs">): string =>
-  c.basis === "real" ? `from ${c.runs} real runs` : c.basis === "estimate" ? "estimate, no runs yet" : "its model has no price";
-
-/** The headline: "About $0.18 a month" or "$0 a month: by hand, about $0.92 each time". */
-export function monthWords(c: MonthCost): string {
-  if (c.perRun == null) return "Cost unknown";
-  if (!c.runsPerMonth) return `$0 a month: runs only when you press Run, about ${usd(c.perRun)} each time`;
-  return `About ${usd(c.month)} a month`;
-}
-
-/** The detail under it: "at most $22.50 · from 6 real runs · billed by Anthropic to your key". */
-export function costDetail(c: MonthCost): string {
-  const most = c.runsPerMonth ? c.atMost : c.atMostPerRun;
-  return [most != null ? `at most ${usd(most)}${c.runsPerMonth ? "" : " a run"}` : null, basisWords(c), BILLING_WORDS[c.billing]].filter(Boolean).join(" · ");
-}
-
-/** Sums for a chart or a plan: the month, the most, and who has no known cost. */
-export function totalCost(items: readonly { name: string; cost: MonthCost }[]): { month: number; atMost: number; unknown: string[] } {
-  return {
-    month: r6(items.reduce((s, i) => s + i.cost.month, 0)),
-    atMost: r6(items.reduce((s, i) => s + (i.cost.atMost ?? 0), 0)),
-    unknown: items.filter((i) => i.cost.perRun == null && i.cost.runsPerMonth > 0).map((i) => i.name),
-  };
 }

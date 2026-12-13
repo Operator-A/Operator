@@ -1,10 +1,9 @@
-// The Inbox's one read round (docs/inbox.md, inbox slice 1): every approval card, proposal,
+// The Inbox's one read round (docs/inbox.md, inbox slice 1): every approval card,
 // trust offer, action going out on Allow, approved change not applied yet and FYI, as InboxCards
 // (dashboard/inbox-rules.ts), with the rows behind them so each detail can draw its own card. Read in one parallel
 // round; nothing here decides anything.
 import { readOpsLight } from "@/core/ops";
 import { getApprovals, type ApprovalItem, type ApprovalsView, type Floor } from "./data";
-import { listProposals, type Proposal } from "@/core/proposals";
 import { trustView, type TrustView } from "./trust";
 import { writeBlocker } from "@/core/gateway";
 import { controlsOn } from "./session";
@@ -13,33 +12,17 @@ import { deptOf } from "@/core/org-rules";
 import { companySeat } from "@/core/org";
 import { loadDeptDrafts, loadHandbookRows } from "@/core/handbook";
 import { HANDBOOK_HREF, draftsOf, handbookNeedLine, waitingRows } from "@/core/handbook-rules";
-import { KIND_WORDS } from "@/core/proposal-rules";
 import { DONE_DAYS, approvalExpiry, canMarkDone, doneKey, type FyiAbout, type InboxCard } from "./inbox-rules";
 import { db } from "@/core/db";
 import { allOpenQuestions } from "@/core/questions";
 import type { QuestionRow } from "@/core/question-rules";
 import { when } from "./format";
-import { billing, hireCost } from "./cost";
-import { monthWords, usd, type Billing } from "@/core/cost-rules";
-import { peopleOf } from "@/core/department-rules";
 import { LEARNED_HREF, learnedCard, lessonsToLook, whoLine } from "@/core/learning-rules";
-
-/** What a hire or a new department would cost a month, worked out in code for its card (card 156). */
-function costOf(p: Proposal, bill: Billing | null): string | null {
-  if (!bill) return null;
-  if (p.payload.kind === "hire") return monthWords(hireCost(p.payload, bill).byHand);
-  if (p.payload.kind === "department") {
-    const people = peopleOf(p.payload.draft);
-    return `${usd(people.reduce((t, x) => t + hireCost(x, bill).daily.month, 0))} a month if each of ${people.length} runs daily`;
-  }
-  return null;
-}
 
 export interface InboxData {
   cards: InboxCard[];
   view: ApprovalsView | null;
   approvals: Record<string, ApprovalItem>;
-  proposals: Record<string, Proposal>;
   /** Questions agents asked (inbox slice 2), by id. */
   questions: Record<string, QuestionRow>;
   trust: TrustView;
@@ -49,11 +32,7 @@ export interface InboxData {
   chief: string;
   /** Departments on the chart, for the picker. */
   depts: { id: string; name: string }[];
-  /** A hire or department proposal's month, by proposal id. */
-  propCost: Record<string, string>;
   /** The Ops check's counts, for Today's line; null when it can't be read. */
-  /** Proposals already decided, for History. */
-  decidedProps: Proposal[];
   /** Each FYI that can be marked done, by card id: its key (dashboard/inbox-rules.ts doneKey). */
   doneKeys: Record<string, string>;
   /** FYIs marked done in the last 30 days, newest first, for History's Undo. */
@@ -73,15 +52,12 @@ const NO_TRUST = (e: unknown): TrustView => ({ offers: [], scheduled: [], lines:
 export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
   const org = f.chart;
   const controls = controlsOn();
-  const [view, props, trust, blocker, hbRows, deptDrafts, bill, asked, doneRows, photos, ops] = await Promise.all([
+  const [view, trust, blocker, hbRows, deptDrafts, asked, doneRows, photos, ops] = await Promise.all([
     getApprovals(full).catch(() => null),
-    // pending ones on their own, so a busy history never pushes a waiting one out
-    Promise.all([listProposals(["pending"], 60), full ? listProposals(["accepted", "declined", "built", "failed"], 20) : Promise.resolve([])]).then(([p, d]) => (p ? [...p, ...(d ?? [])] : null)).catch(() => null),
     full ? trustView().catch(NO_TRUST) : Promise.resolve(NO_TRUST(null)),
     !full ? Promise.resolve(null) : !controls ? Promise.resolve("Real runs are off on this OPERATOR") : writeBlocker().catch(() => null),
     loadHandbookRows().catch(() => null),
     loadDeptDrafts().catch(() => ({} as Awaited<ReturnType<typeof loadDeptDrafts>>)),
-    full ? billing().catch(() => null) : Promise.resolve(null),
     allOpenQuestions().catch(() => [] as QuestionRow[]),
     // FYIs marked done (decided 2026-12-09); none until that migration is applied. The Ops check's Not now rows (`ops:`) stay out
     db().from("inbox_done").select("card_key, title, done_at").not("card_key", "like", "ops:%").gt("done_at", new Date(f.now - DONE_DAYS * 864e5).toISOString()).order("done_at", { ascending: false }).limit(300)
@@ -114,11 +90,6 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
   // questions agents asked (inbox slice 2): Answer cards, red until answered or they take their default
   for (const q of asked) {
     cards.push(card({ id: `qu_${q.id}`, kind: "answer", source: "question", ref: q.id, agentId: q.agent_id, who: nameOf(q.agent_id), deptId: agentDept(q.agent_id), title: q.question, createdAt: q.created_at, expiresAt: Date.parse(q.expires_at), takes: q.options[q.default_choice] }));
-  }
-  const pendingProps = (props ?? []).filter((p) => p.state === "pending");
-  for (const p of pendingProps) {
-    const who = p.from_agent ? nameOf(p.from_agent) : p.source === "claude" ? "Claude" : "You";
-    cards.push(card({ id: `pr_${p.id}`, kind: "approve", source: "proposal", ref: p.id, agentId: p.from_agent, who, deptId: p.department_id, title: p.title, createdAt: p.created_at, expiresAt: null, tool: p.kind, line: `${KIND_WORDS[p.kind] ?? "Proposal"} · ${when(p.created_at, f.tz)}` }));
   }
   for (const o of trust.offers) {
     cards.push(card({ id: `of_${o.agentId}~${o.tool}`, kind: "fyi", source: "offer", ref: `${o.agentId}~${o.tool}`, agentId: o.agentId, who: nameOf(o.agentId), deptId: agentDept(o.agentId), title: "OPERATOR suggests Allow", createdAt: new Date(f.now).toISOString(), expiresAt: null, tool: o.tool, about: "offer", line: "28 of the last 30 went through unedited" }));
@@ -165,9 +136,7 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
     cards: shownCards, doneKeys, photos, learnedOn: ln?.onCard.length ?? 0,
     done: doneRows.slice(0, 20).map((r) => ({ key: r.card_key, title: r.title, at: r.done_at })), view, blocker, controls, chief, trust,
     approvals: by([...pendingAll, ...(view?.waiting ?? [])], (i) => i.id),
-    proposals: by(pendingProps, (p) => p.id), questions: by(asked, (q) => q.id),
-    propCost: Object.fromEntries(pendingProps.flatMap((p) => { const c = costOf(p, bill); return c ? [[p.id, c]] : []; })),
+    questions: by(asked, (q) => q.id),
     depts: (org?.departments ?? []).map((d) => ({ id: d.id, name: d.name })),
-    decidedProps: (props ?? []).filter((p) => p.state !== "pending").slice(0, 20),
   };
 }

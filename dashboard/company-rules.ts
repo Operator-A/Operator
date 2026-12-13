@@ -11,8 +11,3 @@ export const companyAskHref = (t: CompanyTab = "overview", say?: string) => {
   const q = [t === "overview" ? null : `from=${t}`, say ? `say=${encodeURIComponent(say)}` : null].filter(Boolean);
   return `/ask${q.length ? `?${q.join("&")}` : ""}`;
 };
-
-/** Company > Departments shows cards (the default) or the living org chart, and the chart's editor (slice 11). */
-export const DEPT_VIEWS = ["cards", "chart", "edit"] as const;
-export type DeptView = (typeof DEPT_VIEWS)[number];
-export const deptView = (raw: unknown): DeptView => (DEPT_VIEWS as readonly string[]).includes(String(raw)) ? (raw as DeptView) : "cards";

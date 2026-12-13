@@ -16,7 +16,6 @@ import { builtinNumberSources } from "@/core/builtin-numbers";
 import { MCP_SERVERS, isMcpId } from "@/core/mcp-rules";
 import { listCustomServers, mcpStatuses } from "@/integrations/mcp";
 import { getGoal, listGoals, type Goal } from "@/core/goals";
-import { getProposal } from "@/core/proposals";
 import type { FormGroup, FormMetric, FormStart } from "@/core/goal-form-rules";
 
 /** Tools that work the leads list, so a department that holds one tracks Accounts won. */
@@ -30,8 +29,6 @@ export interface GoalForm {
   start: FormStart;
   /** Goals the department has now, for the cap. */
   open: number;
-  /** The proposal this form came from, when a head's card opened it. */
-  fromProposal: string | null;
 }
 
 /** The tools this department's agents hold now (their live versions), in one read. */
@@ -103,21 +100,20 @@ export function numberGroups(tools: ReadonlySet<string>, servers: Servers, statu
   return groups;
 }
 
-/** The form for a new goal (`goalId` null) or an edit, filled from a head's proposal when `from` names one. Null when the department isn't there. */
-export async function goalForm(deptId: string | null, goalId: string | null, from: string | null): Promise<GoalForm | null> {
+/** The form for a new goal (`goalId` null) or an edit. Null when the department isn't there. */
+export async function goalForm(deptId: string | null, goalId: string | null): Promise<GoalForm | null> {
   const [org, goal] = await Promise.all([loadOrg(), goalId ? getGoal(goalId) : Promise.resolve(null)]);
   if (!org || (goalId && (!goal || goal.state === "dropped"))) return null;
   const dept = org.departments.find((d) => d.id === (goal?.department_id ?? deptId));
   if (!dept) return null;
   const h = headOf(org, dept.id);
   const headId = h?.holder === "agent" ? h.agentId ?? null : null;
-  const [tools, servers, statuses, values, open, proposal, names, builtin] = await Promise.all([
+  const [tools, servers, statuses, values, open, names, builtin] = await Promise.all([
     deptTools(agentsIn(org, dept.id)),
     listCustomServers().catch(() => []),
     mcpStatuses().catch(() => ({} as Awaited<ReturnType<typeof mcpStatuses>>)),
     coreValues().catch(() => ({} as Record<string, number>)),
     listGoals([dept.id]),
-    from ? getProposal(from).catch(() => null) : Promise.resolve(null),
     headId ? agentNames([headId]).catch(() => ({} as Record<string, string>)) : Promise.resolve({} as Record<string, string>),
     builtinNumberSources().catch(() => []),
   ]);
@@ -131,28 +127,13 @@ export async function goalForm(deptId: string | null, goalId: string | null, fro
     if (g) g.rows.push(row); else groups.push({ id: m.serverId, name: m.server, note: "a server you added", mark: null, rows: [row] });
   }
 
-  return { deptId: dept.id, deptName: dept.name, head: headId ? names[headId] ?? null : null, groups, start: startOf(goal, proposal, dept.id), open: open?.length ?? 0, fromProposal: proposal && startFromProposal(proposal, dept.id, goal) ? proposal.id : null };
+  return { deptId: dept.id, deptName: dept.name, head: headId ? names[headId] ?? null : null, groups, start: startOf(goal), open: open?.length ?? 0 };
 }
 
-type Prop = NonNullable<Awaited<ReturnType<typeof getProposal>>>;
-/** A head's pending goal proposal for this department, new or a change, as the form's start. */
-function startFromProposal(pr: Prop, deptId: string, goal: Goal | null): FormStart | null {
-  const p = pr.payload;
-  if (pr.state !== "pending" || p.kind !== "goal" || (p.deptId ?? pr.department_id) !== deptId) return null;
-  // a new goal opens the new-goal form; a change opens the edit form of the goal it changes
-  if (!(p.change === "new" ? !goal : p.change === "change" && !!goal && p.goalId === goal.id)) return null;
-  const n = p.target == null ? null : Number(String(p.target).replace(/[$,\s]/g, ""));
-  return { measure: p.measure && p.measure !== "none" ? p.measure : null, shape: null, target: n != null && Number.isFinite(n) ? n : null, dueOn: p.dueOn ?? null, title: p.title ?? null };
-}
-
-function startOf(goal: Goal | null, pr: Prop | null, deptId: string): FormStart {
-  const base: FormStart = goal
+function startOf(goal: Goal | null): FormStart {
+  return goal
     ? { measure: goal.measure, shape: goal.shape ?? null, target: goal.target, dueOn: goal.due_on, title: goal.title }
     : { measure: null, shape: null, target: null, dueOn: null, title: null };
-  const p = pr ? startFromProposal(pr, deptId, goal) : null;
-  if (!p) return base;
-  // a change keeps what it doesn't name
-  return { measure: p.measure ?? base.measure, shape: p.measure && p.measure !== base.measure ? null : base.shape, target: p.target ?? base.target, dueOn: p.dueOn ?? base.dueOn, title: p.title ?? base.title };
 }
 
 export type { MeasureShape };

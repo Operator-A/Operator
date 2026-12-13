@@ -18,7 +18,7 @@ const ORG = "0e1a7c4e-0002-4000-8000-000000000002", GRANT = "0e1a7c4e-00aa-4000-
 
 const run = async () => {
   // ---- the tool list: reads for every member, draft writes for owners only
-  const READS = ["get_company", "list_agents", "get_agent", "list_runs", "list_waiting", "get_ops_check", "list_tools", "list_brains", "get_run", "get_handbook", "get_brand", "list_skills", "get_skill", "get_report"], DRAFTS = ["draft_handbook", "draft_brand", "draft_skill", "propose"], FINISHES = ["finish_run"];
+  const READS = ["list_runs", "list_waiting", "get_ops_check", "list_tools", "list_brains", "get_run", "get_handbook", "get_brand", "list_skills", "get_skill", "get_report"], DRAFTS = ["draft_handbook", "draft_brand", "draft_skill"], FINISHES = ["finish_run"];
   assert.deepEqual(OP_TOOLS.map((t) => t.name), [...READS, ...DRAFTS, ...FINISHES]);
   // overview slice 3: the written reports, read only, for every member
   assert.ok(TOOL_BY_NAME.get_report.kind === "read" && TOOL_BY_NAME.get_report.min === "viewer");
@@ -38,7 +38,8 @@ const run = async () => {
   assert.equal(numbersProp.maxLength, 600);
   assert.match(numbersProp.description, /up to 12 numbers/);
   assert.match(mcpSrc, /finishRun\(f\.runId, f\.status, f\.result, f\.numbers, pr, f\.leftOff, f\.lesson, f\.skill, f\.brief\)/, "finish_run saves the numbers it read");
-  // creating, changing and trying agents left with the agents (jobs slice 2 part 3e, decided 2026-12-13)
+  // creating, changing and trying agents (part 3e), and reading agents, the company and proposals (part 3f), left with the agents
+  for (const t of ["get_company", "list_agents", "get_agent", "propose"]) assert.ok(!(t in TOOL_BY_NAME), `${t} is gone`);
   for (const t of ["create_agent", "update_agent", "try_agent"]) assert.ok(!(t in TOOL_BY_NAME), `${t} is gone`);
   assert.ok(!(OP_TOOLS as readonly { kind: string }[]).some((t) => t.kind === "try"), "no tool runs an agent");
   assert.ok(OP_TOOLS.filter((t) => READS.includes(t.name)).every((t) => t.kind === "read" && t.min === "viewer"), "read tools, any member");
@@ -51,17 +52,16 @@ const run = async () => {
   assert.ok(OP_TOOLS.every((t) => !banned.test(t.name)), "no tool approves, puts on duty, grants, changes caps or deletes");
 
   // ---- arguments: known keys only, capped
-  const agent = TOOL_BY_NAME.get_agent, runs = TOOL_BY_NAME.list_runs;
-  assert.deepEqual(checkArgs(agent, { agent: "  Morgan  " }), { args: { agent: "Morgan" } });
-  assert.match((checkArgs(agent, {}) as { problem: string }).problem, /needs agent/);
-  assert.match((checkArgs(agent, { agent: "x", sql: "drop" }) as { problem: string }).problem, /no argument "sql"/);
-  assert.match((checkArgs(agent, { agent: "x".repeat(81) }) as { problem: string }).problem, /longer than 80/);
-  assert.match((checkArgs(agent, { agent: 5 }) as { problem: string }).problem, /must be text/);
+  const runs = TOOL_BY_NAME.list_runs, oneRun = TOOL_BY_NAME.get_run;
+  assert.deepEqual(checkArgs(runs, { agent: "  Morgan  " }), { args: { agent: "Morgan" } });
+  assert.match((checkArgs(oneRun, {}) as { problem: string }).problem, /needs run/);
+  assert.match((checkArgs(runs, { agent: "x", sql: "drop" }) as { problem: string }).problem, /no argument "sql"/);
+  assert.match((checkArgs(runs, { agent: "x".repeat(81) }) as { problem: string }).problem, /longer than 80/);
+  assert.match((checkArgs(runs, { agent: 5 }) as { problem: string }).problem, /must be text/);
   assert.match((checkArgs(runs, { limit: 50 }) as { problem: string }).problem, /from 1 to 20/);
   assert.deepEqual(checkArgs(runs, { limit: 3 }), { args: { limit: 3 } });
   assert.match((checkArgs(runs, ["x"]) as { problem: string }).problem, /must be an object/);
-  const prop = TOOL_BY_NAME.propose;
-  assert.match((checkArgs(prop, { kind: "promote", why: "because it is good" }) as { problem: string }).problem, /kind must be one of/);
+  assert.match((checkArgs(TOOL_BY_NAME.get_report, { period: "year" }) as { problem: string }).problem, /period must be one of/);
 
   assert.ok(CONSENT_OWNER_LINES.every((l) => !/Create new agents|Try an agent/.test(l)), "the consent page no longer offers agent drafts or tries");
   assert.match(CONSENT_NEVER, /put a draft live/);
@@ -94,13 +94,13 @@ const run = async () => {
   assert.ok((list!.result as { tools: { annotations: { readOnlyHint: boolean } }[] }).tools.every((t) => t.annotations.readOnlyHint), "a viewer is offered reads only");
   const ownerList = (await dispatch(req("tools/list"), "owner", call))!.result as { tools: { name: string; annotations: { readOnlyHint: boolean; destructiveHint: boolean } }[] };
   assert.ok(ownerList.tools.filter((t) => DRAFTS.includes(t.name)).every((t) => !t.annotations.readOnlyHint && !t.annotations.destructiveHint));
-  const refused = await dispatch(req("tools/call", { name: "propose", arguments: { kind: "new_tool", why: "w", what: "x" } }), "approver", call);
+  const refused = await dispatch(req("tools/call", { name: "draft_skill", arguments: { steps: "1. Do it" } }), "approver", call);
   assert.match(JSON.stringify(refused), /needs the owner role/);
   assert.equal(calls.length, 0, "a draft tool never runs for a role below owner");
-  const got = await dispatch(req("tools/call", { name: "get_agent", arguments: { agent: "cfo" } }), "viewer", call);
+  const got = await dispatch(req("tools/call", { name: "get_run", arguments: { run: "r1" } }), "viewer", call);
   assert.deepEqual(got!.result, { isError: false, content: [{ type: "text", text: "ok" }] });
-  assert.deepEqual(calls, ['get_agent:{"agent":"cfo"}']);
-  const bad = await dispatch(req("tools/call", { name: "get_agent", arguments: {} }), "viewer", call);
+  assert.deepEqual(calls, ['get_run:{"run":"r1"}']);
+  const bad = await dispatch(req("tools/call", { name: "get_run", arguments: {} }), "viewer", call);
   assert.equal((bad!.result as { isError: boolean }).isError, true);
   assert.equal(calls.length, 1, "a call with bad arguments never reaches the tool");
   assert.equal((await dispatch(req("tools/call", { name: "approve_card" }), "owner", call))!.error!.code, -32602, "a tool not on the list does nothing");
@@ -221,11 +221,11 @@ const run = async () => {
   assert.equal(originOf("https://op.example.com/x", null, null), ORIGIN);
   assert.match(CONSENT_NEVER, /can't approve cards, put a draft live .*put an agent on duty/);
 
-  // ---- the source: one business per call, drafts only through the builder's and proposals' code
+  // ---- the source: one business per call, drafts only through their own code
   const store = read("core/operator-mcp.ts");
   for (const w of ["activateSpecVersion", "acceptProposal", "declineProposal", "callWriteTool", "@/core/gateway", "withRun", "setEnabled", "enabled: true", "@/dashboard/"]) assert.ok(!store.includes(w), `core/operator-mcp.ts never uses ${w}: no going live, deciding, acting, duty or budgets`);
   assert.match(read("core/claude-agents.ts"), /\.is\("claude_session->>finished_at", null\)/, "a run takes its result once");
-  assert.match(store, /fileProposal\(input, \{ agentId: null, source: "claude", deptId \}\)/, "a proposal is filed as from Claude");
+  assert.ok(!/fileProposal|listProposals/.test(store), "no proposals since part 3f");
   assert.ok(!/createBuiltAgent|saveSpecVersion|startTry|agent-try/.test(store), "the server makes, changes and tries no agent");
   assert.ok(!existsSync("core/agent-try.ts"), "the try code is gone");
   const writes = [...store.matchAll(/from\("(\w+)"\)\.(insert|update|upsert|delete)\(/g)].map((m) => m[1]);
@@ -265,37 +265,16 @@ const run = async () => {
     assert.ok("client" in gpt && gpt.client.name === "ChatGPT", "ChatGPT can register");
   }
 
-  // ---- the scoreboard line (scoreboard slice 3): list_agents and get_agent return it, read only; no tool sets a number
+  // ---- no tool is about an agent's number (its scoreboard line left with list_agents, part 3f)
   {
     const srv = read("core/operator-mcp.ts");
-    const lines = srv.slice(srv.indexOf("async function scoreLines"), srv.indexOf("const deptOf ="));
-    assert.match(lines, /scoreRows\(rows\.map\(\(r\) => r\.id\), roster/, "the line comes from the Scoreboard card's own rows and code");
-    assert.match(srv, /scoreLines\(rows\.filter\(\(r\) => inDept\(r\.id\)\), org\),\n[\s\S]{0,200}?stagesFor\(rows\.filter\(\(r\) => inDept\(r\.id\)\)[^\n]*\n  \]\);/, "list_agents reads lines and stages in its one round, for only the agents it lists");
-    // the rows' reader writes nothing and starts nothing
-    const board = read("core/scoreboard.ts");
-    for (const w of [".insert(", ".update(", ".upsert(", ".delete(", "enqueue", "withRun", "setEnabled", "callWriteTool"]) assert.ok(!board.includes(w), `core/scoreboard.ts never uses ${w}`);
-    assert.match(lines, /catch \{\n    return null;/, "a line that can't be read never fails the list");
-    assert.doesNotMatch(lines, /\.(insert|update|upsert|delete)\(/, "reading the line writes nothing");
-    const list = srv.slice(srv.indexOf("async function listAgents"), srv.indexOf("const specView"));
-    assert.match(list, /scoreboard: lines \? lines\[r\.id\] \?\? null : "can't be read right now"/, "list_agents returns each agent's line");
-    assert.match(list, /answerText\(\{ agents: body, note: SCORE_NOTE \}/, "through answerText (scrubbed), with the note that only a person picks it");
-    const one = srv.slice(srv.indexOf("async function getAgent"), srv.indexOf("async function listRuns"));
-    assert.match(one, /scoreboard: lines \? lines\[row\.id\] \?\? null/, "get_agent returns it too");
-    assert.match(one, /\$\{SCORE_NOTE\}`/, "and says no tool can change it");
-    assert.match(TOOL_BY_NAME.list_agents.description, /scoreboard line .*read only/);
-    assert.match(TOOL_BY_NAME.get_agent.description, /scoreboard line \(read only\)/);
-    // no tool writes agents.score, names a number in its inputs or sets one
-    // no MCP path writes a number: no write call here names score, and only the agent page's action and pack installs do
     assert.doesNotMatch(srv, /\.(update|upsert|insert)\([^;]*\bscore\b/, "no MCP path writes a number");
-    for (const f of ["core/agent-spec.ts", "core/proposals.ts", "core/claude-agents.ts"]) assert.doesNotMatch(read(f), /\.(update|upsert|insert)\([^;]*\bscore\b/, `${f} (called by MCP tools) writes no number`);
     for (const t of OP_TOOLS) {
       assert.doesNotMatch(t.name, /score|number|scoreboard/, `${t.name}: no tool is about setting a number`);
       const props = Object.keys((t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {});
-      // (propose's target and finish_run's numbers are a proposal's and a run's own, never the agent's number)
+      // (finish_run's numbers are a run's own, never the agent's number)
       assert.ok(!props.some((p) => /score|^number$|scoreboard/.test(p)), `${t.name}: no input picks or changes a number`);
     }
-    const ans = answerText({ scoreboard: { number: "3 orders waiting", note: "key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789" } }, null);
-    assert.doesNotMatch(ans, /sk-ant-api03-abcdefghij/, "the line goes out scrubbed like every answer");
   }
 
   console.log(`check:operator-mcp ok (${READS.length} read tools, ${DRAFTS.length} draft tools)`);

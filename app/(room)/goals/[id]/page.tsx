@@ -16,7 +16,6 @@ import { agentNames, agentsIn, deptSpent, loadOrg, monthSpendByAgent } from "@/c
 import { FUNNEL } from "@/core/measures";
 import { recentPlans, type Plan } from "@/core/plans";
 import { addDays, shortDay, weekOf } from "@/core/plan-rules";
-import { listProposals, proposalsBySeat } from "@/core/proposals";
 import { listSpecVersions } from "@/core/agent-spec";
 import { modelDef } from "@/integrations/models";
 import { TOOLS } from "@/core/tools/catalog";
@@ -41,12 +40,11 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
   if (!g || g.state === "dropped" || !org) notFound();
   const owner = ownerOf(org, g.department_id);
   const members = agentsIn(org, g.department_id);
-  const [[now], names, spend, plans, pending, headSpec, own] = await Promise.all([
+  const [[now], names, spend, plans, headSpec, own] = await Promise.all([
     goalsNow([g]),
     agentNames([...members, ...(owner.agentId ? [owner.agentId] : [])]).catch(() => ({} as Record<string, string>)),
     monthSpendByAgent(members).catch(() => ({} as Record<string, number>)),
     recentPlans(g.department_id, 2).catch(() => null),
-    listProposals(["pending"]).catch(() => null),
     owner.agentId ? listSpecVersions(owner.agentId).then((v) => v.find((x) => x.active)?.spec ?? null).catch(() => null) : Promise.resolve(null),
     ownMeasureDefs(),
   ]);
@@ -55,7 +53,6 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
   const week = weekOf(localDate(tz, 0));
   const plan = plans?.find((p) => p.week_of === week) ?? null;
   const reviewed = plans?.find((p) => p.review) ?? null;
-  const bySeat = pending ? proposalsBySeat(org, pending) : {};
   const headName = owner.agentId ? names[owner.agentId] ?? "The head" : null;
   const v = goalView(now, org, names, [...own, ...keptDefs([g], own)]);
   const dept = org.departments.find((d) => d.id === g.department_id);
@@ -97,7 +94,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
       </div>
 
       <div className="home-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))", alignItems: "start" }}>
-        <PlanCard day={day} plan={plan} plans={plans} week={week} headName={headName} bySeat={bySeat} />
+        <PlanCard day={day} plan={plan} plans={plans} week={week} headName={headName} />
         <div className="stack" style={{ gap: 16 }}>
           <div className="card" style={{ gap: 10 }}>
             <span className="card-t">{headName ? `${headName}’s review` : "The head’s review"}{reviewed && reviewed.week_of !== week ? ` of the week of ${shortDay(reviewed.week_of)}` : ""}</span>
@@ -124,7 +121,7 @@ export default async function GoalPage({ params }: { params: Promise<{ id: strin
 type Spec = NonNullable<Awaited<ReturnType<typeof listSpecVersions>>[number]["spec"]>;
 
 /** The head's plan for this week: its words and lines (a teammate's focus, a seat nobody holds yet, a job for the owner). */
-function PlanCard({ plan, plans, week, headName, bySeat, day }: { day: (iso: string) => string; plan: Plan | null; plans: Plan[] | null; week: string; headName: string | null; bySeat: Record<string, { id: string; text: string }[]> }) {
+function PlanCard({ plan, plans, week, headName, day }: { day: (iso: string) => string; plan: Plan | null; plans: Plan[] | null; week: string; headName: string | null }) {
   if (plans == null) return <div className="card"><span className="sub">The plans table isn’t in Supabase yet: apply the migration 20261123090000_plans.sql.</span></div>;
   const who = headName ?? "The head";
   if (!plan) return (
@@ -145,7 +142,6 @@ function PlanCard({ plan, plans, week, headName, bySeat, day }: { day: (iso: str
           <div className="row wrap" style={{ gap: 8 }}>
             <b style={{ fontSize: 14.5, fontWeight: 600, flex: 1, minWidth: 0 }}>{it.n}. {it.title}</b>
             {it.kind === "owner" && <ActionButton className="btn outline xs" action={planJobDone.bind(null, plan.id, it.n, !it.doneAt)}>{it.doneAt ? "Done · undo" : "Mark done"}</ActionButton>}
-            {it.kind === "seat" && it.seatId && bySeat[it.seatId]?.[0] && <Link className="btn outline xs" href={`/proposals/${bySeat[it.seatId][0].id}`}>Hire proposal waiting</Link>}
           </div>
           <span className="sub">{it.kind === "agent" ? <>Focus for <b>{it.who}</b> for 7 days · a note, never authority</> : it.kind === "owner" ? <>A job for <b>you</b> · {who} only suggests</> : <>Nobody holds the <b>{it.who}</b> seat yet</>}</span>
           <span style={{ fontSize: 13.5, lineHeight: 1.5 }} className="ink2">“{it.words}”</span>

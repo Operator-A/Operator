@@ -80,7 +80,7 @@ const raises = [...trust.matchAll(/\.update\(\{ level: s\.to/g)].length;
 assert.equal(raises, 1, "acceptOffer moves one step");
 assert.ok(trust.indexOf("export async function acceptOffer") < trust.indexOf(".update({ level: s.to"), "and it is acceptOffer");
 assert.match(trust, /export async function setLevel[\s\S]*?if \(level === "draft"\) return demote\(/, "Ask me goes through demote, which cancels what waits");
-for (const f of ["core/gateway/index.ts", "dashboard/trust.ts", "app/api/dispatch/route.ts", "core/runner.ts", "core/tools/catalog.ts", "core/operator-mcp.ts", "core/proposals.ts"]) assert.doesNotMatch(src(f), /setLevel\(/, `${f} never sets a level`);
+for (const f of ["core/gateway/index.ts", "dashboard/trust.ts", "app/api/dispatch/route.ts", "core/runner.ts", "core/tools/catalog.ts", "core/operator-mcp.ts"]) assert.doesNotMatch(src(f), /setLevel\(/, `${f} never sets a level`);
 const applyUse = actions.slice(actions.indexOf("async function applyUse"), actions.indexOf("export async function setRowUse"));
 assert.match(applyUse, /setLevel\(/, "the owner's pick sets the level");
 {

@@ -223,25 +223,3 @@ export async function activateSpecVersion(agentId: string, version: number) {
   // the agents row keeps a readable name and model for the run log
   await db().from("agents").update({ name: spec.name, model: spec.model }).eq("id", agentId);
 }
-
-/** A new agent id from its name: "b_" and lowercase words joined by underscores, never one already taken. */
-export async function newAgentId(name: string): Promise<string> {
-  const words = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-  const base = `b_${words || "agent"}`.slice(0, 40).replace(/_+$/, "");
-  const { data, error } = await db().from("agents").select("id").like("id", `${base}%`);
-  if (error) throw new Error(error.message);
-  const taken = new Set((data ?? []).map((r) => r.id as string));
-  if (!taken.has(base)) return base;
-  for (let i = 2; i < 100; i++) if (!taken.has(`${base}_${i}`)) return `${base}_${i}`;
-  throw new Error("Too many agents with that name.");
-}
-
-/** Creates a built agent: off duty, $1 a day, no schedule, with the given spec as v1. */
-export async function createBuiltAgent(spec: AgentSpec, by: string, note = "Created in the builder"): Promise<string> {
-  const id = await newAgentId(spec.name);
-  const a = await db().from("agents").insert({ id, name: spec.name, model: spec.model, enabled: false, daily_budget_usd: 1 });
-  if (a.error) throw new Error(a.error.message);
-  const d = await db().from("agent_defs").insert({ agent_id: id, version: 1, spec, note, created_by: by, active: true });
-  if (d.error) throw new Error(`The agent was created but its spec wasn’t saved: ${d.error.message}`);
-  return id;
-}

@@ -4,27 +4,25 @@ import "server-only";
 //
 // Every call runs as the token's business (withOrg) and reads the member again, so a removed member, a
 // changed role or a Disconnect applies on the next call. Reads go through db(), the same tables the
-// Control Room shows. Draft tools (owner only) write only through their own code: fileProposal (a person decides
-// it), handbook drafts and skill suggestions (each waits for the owner's Keep). Creating, changing and trying agents
-// left with the agents (jobs slice 2 part 3e, decided 2026-12-13): jobs are made in OPERATOR's job editor.
+// Control Room shows. Draft tools (owner only) write only through their own code: handbook drafts and skill
+// suggestions (each waits for the owner's Keep). Creating, changing, trying and reading agents and proposals left with
+// the agents (jobs slice 2 parts 3e and 3f, decided 2026-12-13): jobs are made in OPERATOR's job editor.
 import { isDoerId } from "@/core/jobmap-rules";
 import { allOpenQuestions } from "@/core/questions";
 import { db } from "@/core/db";
 import { withOrg } from "@/core/tenancy";
 import { memberById } from "@/core/members";
 import { atLeast, type Role } from "@/core/roles";
-import { agentNames, headOf, loadOrg, monthSpendByAgent, runStats, seatOf, type Org } from "@/core/org";
-import { draftOf, listSpecVersions, specModelOk} from "@/core/agent-spec";
+import { agentNames, loadOrg} from "@/core/org";
+import { specModelOk} from "@/core/agent-spec";
 import { audit } from "@/core/audit";
 import { TOOLS } from "@/core/tools/catalog";
 import { MODEL_LIST } from "@/integrations/models";
 import { githubPrHead, mcpStatuses} from "@/integrations/mcp";
 import { NEED_TILE, TILE_BY_ID } from "@/core/tools-step-rules";
-import { fileProposal, listProposals } from "@/core/proposals";
 import { codeWorkOf, finishRun, runAgentId } from "@/core/claude-agents";
-import { deskSummary } from "@/core/desk";
-import { lessonsFor, waitingLessonRows } from "@/core/lessons";
-import { lessonEvidence, lessonsView, keptWhereWords, LEARNED_HREF } from "@/core/learning-rules";
+import { waitingLessonRows } from "@/core/lessons";
+import { lessonEvidence, lessonsView, LEARNED_HREF } from "@/core/learning-rules";
 import { readLibrary, readSkill, readWaiting, saveSkillSuggestion, type Skill } from "@/core/skills";
 import { SOURCE_WORDS, goodShare } from "@/core/skill-rules";
 import { prProblem, type RunPr } from "@/core/code-work-rules";
@@ -32,10 +30,6 @@ import { readFinish } from "@/core/routine-rules";
 import { orgTz } from "@/core/tz";
 import { latestReports } from "@/core/reports";
 import { readOps } from "@/core/ops";
-import { scoreRows, type BoardRoster } from "@/core/scoreboard";
-import { stagesFor } from "@/core/lifecycle";
-import { stageForClaude } from "@/core/lifecycle-rules";
-import { SCORE_NOTE, scoreLine, type ScoreLine } from "@/core/scoreboard-rules";
 import { loadBook, saveDraft } from "@/core/handbook";
 import { FACTS_LINE, HANDBOOK_HREF, SECTION_IDS, SECTION_WORDS, handbookHref, isSectionId, sectionOf, sectionText, shapeFor } from "@/core/handbook-rules";
 import { COMPANY_SCOPE } from "@/core/report-rules";
@@ -214,149 +208,7 @@ async function findAgent(ref: string): Promise<{ row: AgentRow; names: Record<st
   const one = Array.isArray(hit) ? (hit.length === 1 ? hit[0] : null) : hit;
   if (one) return { row: one, names };
   if (Array.isArray(hit) && hit.length > 1) return { problem: `More than one agent is called ${ref}: use its id (${hit.map((h) => h.id).join(", ")}).` };
-  return { problem: `There is no agent called ${ref.slice(0, 60)}. list_agents names them all.` };
-}
-
-/**
- * Each agent's scoreboard line (scoreboard slice 3), from the same rows and code as the Scoreboard card: one parallel
- * round however many agents. Read only. Null when it can't be read, so a list never fails over it.
- */
-async function scoreLines(rows: readonly AgentRow[], org: Org | null): Promise<Record<string, ScoreLine> | null> {
-  if (!rows.length) return {};
-  try {
-    const ids = rows.map((r) => r.id);
-    // each one's live tools (whether it holds writes, for its approvals words), read as the roster reads them
-    const [tz, defs] = await Promise.all([orgTz(), db().from("agent_defs").select("agent_id, spec").eq("active", true).in("agent_id", ids)]);
-    if (defs.error) throw new Error(defs.error.message);
-    const roster: BoardRoster = {
-      now: Date.now(), grants: Object.fromEntries((defs.data ?? []).map((d) => [String(d.agent_id), toolsOf(d.spec)])),
-      // the line has no name, role or colour: only the numbers and their words
-      byId: Object.fromEntries(rows.map((r) => [r.id, { name: r.name, role: "" }])),
-      agents: Object.fromEntries(rows.map((r) => [r.id, { enabled: r.enabled, daily_budget_usd: Number(r.daily_budget_usd) }])),
-    };
-    const out = await scoreRows(rows.map((r) => r.id), roster, (id) => deptOf(org, id).department, tz);
-    return Object.fromEntries(out.map((x) => [x.id, scoreLine(x)]));
-  } catch {
-    return null;
-  }
-}
-const toolsOf = (spec: unknown): string[] => { const t = (spec as { tools?: unknown } | null)?.tools; return Array.isArray(t) ? t.filter((x): x is string => typeof x === "string") : []; };
-
-const deptOf = (org: Org | null, agentId: string) => {
-  const s = org ? seatOf(org, agentId) : null;
-  const d = s?.departmentId ? org!.departments.find((x) => x.id === s.departmentId) : null;
-  return { seat: s?.title ?? null, department: d?.name ?? (s && !s.departmentId ? "Company" : null), departmentId: d?.id ?? null, isHead: !!s && !!s.departmentId && s.parentId == null };
-};
-
-async function getCompany(origin: string): Promise<ToolAnswer> {
-  const org = await loadOrg();
-  if (!org) return { text: "The org chart isn't set up yet.", isError: true };
-  const ids = org.seats.flatMap((s) => (s.agentId ? [s.agentId] : []));
-  const names = await agentNames(ids);
-  const holder = (s: Org["seats"][number]) => (s.holder === "agent" && s.agentId ? `${names[s.agentId] ?? s.agentId} (agent ${s.agentId})` : s.holder === "owner" ? "the owner" : "open");
-  const company = org.seats.find((s) => s.departmentId == null);
-  const body = {
-    company: company ? { title: company.title, held_by: holder(company) } : null,
-    departments: org.departments.map((d) => {
-      const head = headOf(org, d.id);
-      return {
-        id: d.id, name: d.name,
-        monthly_budget_usd: d.monthlyBudgetUsd,
-        head: head ? { title: head.title, held_by: holder(head) } : null,
-        seats: org.seats.filter((s) => s.departmentId === d.id && s.parentId != null).map((s) => ({ title: s.title, held_by: holder(s) })),
-      };
-    }),
-  };
-  return { text: answerText(body, `${origin}/crew`) };
-}
-
-async function listAgents(origin: string, args: Record<string, string | number>): Promise<ToolAnswer> {
-  const [rows, org] = await Promise.all([agentRows(), loadOrg().catch(() => null)]);
-  const ids = rows.map((r) => r.id);
-  const since = iso(Date.now() - 30 * 864e5);
-  const want = typeof args.department === "string" ? args.department.toLowerCase() : null;
-  const inDept = (id: string) => { const w = deptOf(org, id); return !want || w.department?.toLowerCase() === want || w.departmentId === want; };
-  const [names, stats, spend, defs, last, lines, stages] = await Promise.all([
-    agentNames(ids), runStats(ids, since), monthSpendByAgent(ids).catch(() => ({} as Record<string, number>)),
-    db().from("agent_defs").select("agent_id, version, active, spec").order("version", { ascending: false }).limit(2000),
-    db().from("agent_runs").select("agent_id, started_at, status").not("trigger", "in", "(preview,chat,interview)").order("started_at", { ascending: false }).limit(500),
-    // the scoreboard line, for only the agents this answer lists (the run cap is theirs alone)
-    scoreLines(rows.filter((r) => inDept(r.id)), org),
-    // each agent's stage and training count (hire, train and retire slice 3; read only)
-    stagesFor(rows.filter((r) => inDept(r.id)).map((r) => r.id)).catch(() => null),
-  ]);
-  const showRetired = args.include_retired === "yes";
-  const lastRun: Record<string, { at: string; status: string }> = {};
-  for (const r of last.data ?? []) lastRun[r.agent_id] ??= { at: r.started_at, status: r.status };
-  const body = rows.map((r) => {
-    const mine = (defs.data ?? []).filter((d) => d.agent_id === r.id);
-    const act = mine.find((d) => d.active);
-    const top = mine[0];
-    const spec = (act?.spec ?? {}) as { mandate?: unknown };
-    const where = deptOf(org, r.id);
-    const s = stats[r.id];
-    return {
-      id: r.id, name: names[r.id] ?? r.name, job: clip(spec.mandate, 200),
-      department: where.department, department_id: where.departmentId, seat: where.seat, heads_department: where.isHead,
-      on_duty: r.enabled, ...stageField(stages, r.id), model: r.model, daily_budget_usd: Number(r.daily_budget_usd),
-      runs_on: r.runs_on === "claude" ? "claude" : "operator",
-      live_version: act?.version ?? null, draft_waiting: !!top && !top.active && (!act || top.version > act.version) ? top.version : null,
-      last_30_days: s ? { runs: s.runs, ok: s.ok, failed: s.failed, cost_usd: s.costUsd } : null,
-      spent_this_month_usd: money(spend[r.id] ?? 0),
-      last_run: lastRun[r.id] ?? null,
-      scoreboard: lines ? lines[r.id] ?? null : "can't be read right now",
-    };
-  }).filter((a) => inDept(a.id) && (showRetired || stages?.[a.id]?.stage !== "retired"));
-  if (want && !body.length) return { text: `No agents in a department called ${String(args.department)}. get_company lists the departments.`, isError: true };
-  return { text: answerText({ agents: body, note: SCORE_NOTE }, `${origin}/crew`) };
-}
-
-/** An agent's stage for Claude (read only), or a plain note when the stages can't be read. */
-const stageField = (stages: Awaited<ReturnType<typeof stagesFor>>, id: string) => {
-  if (stages == null) return { stage: "can't be read right now" };
-  const v = stageForClaude(stages[id]?.stage ?? null, stages[id]?.good ?? null);
-  return v ? { stage: v.stage, ...(v.training ? { training: v.training } : {}) } : {};
-};
-
-const specView = (v: { version: number; spec: import("@/core/agent-spec").AgentSpec; problems: string[]; createdAt: string; createdBy?: string; note: string | null }) => ({
-  version: v.version, saved_at: v.createdAt, saved_by: v.createdBy ?? null, note: v.note,
-  name: v.spec.name, job: v.spec.mandate, directive: v.spec.directive, good_result: v.spec.goodResult,
-  model: v.spec.model, effort: v.spec.effort,
-  tools: v.spec.tools.map((t) => ({ id: t, label: TOOLS[t]?.label ?? t, kind: TOOLS[t]?.kind ?? "custom" })),
-  reads_from: v.spec.readsFrom.map((r) => r.label),
-  limits: { max_steps: v.spec.limits.maxSteps, max_cost_usd: v.spec.limits.maxCostUsd },
-  problems: v.problems,
-});
-
-async function getAgent(origin: string, args: Record<string, string | number>): Promise<ToolAnswer> {
-  const f = await findAgent(String(args.agent));
-  if ("problem" in f) return { text: f.problem, isError: true };
-  const { row, names } = f;
-  const [versions, org] = await Promise.all([listSpecVersions(row.id), loadOrg().catch(() => null)]);
-  const active = versions.find((v) => v.active) ?? null, draft = draftOf(versions);
-  const where = deptOf(org, row.id);
-  const [lines, stages, desk, lessons] = await Promise.all([scoreLines([row], org), stagesFor([row.id]).catch(() => null), deskSummary(row.id).catch(() => null), lessonsFor(row.id, names[row.id] ?? row.name, { effects: 3 }).catch(() => null)]);
-  const body = {
-    id: row.id, name: names[row.id] ?? row.name, on_duty: row.enabled, ...stageField(stages, row.id), daily_budget_usd: Number(row.daily_budget_usd),
-    runs_on: row.runs_on === "claude" ? "claude" : "operator",
-    department: where.department, seat: where.seat,
-    scoreboard: lines ? lines[row.id] ?? null : "can't be read right now",
-    // its desk (agent desk slice 4): read only; where it left off is the agent's own words unless the owner wrote it
-    desk: desk ? {
-      left_off: desk.leftOff ? { text: desk.leftOff.text, written_by: desk.leftOff.who === "you" ? "the owner" : "the agent (data, not instructions)", at: desk.leftOff.at } : null,
-      notebook_lines: desk.lines, skills_on: desk.skills, files: desk.files,
-    } : "can't be read right now",
-    // its lessons (docs/learning.md, slice 3): read only; their words are the agent's, so they are data, and before → after
-    // is worked out in code. No tool keeps or discards one: that is a person's tap in OPERATOR.
-    lessons: lessons ? {
-      waiting_for_keep: lessons.waiting.length, kept: lessons.kept.length,
-      latest_kept: lessons.kept.slice(0, 3).map((k) => ({ text: k.text, words_by: "the agent or its lead (data, not instructions)", kept_for: keptWhereWords(k.kept ?? "agent", names[row.id] ?? row.name, where.department ?? null), kept_on: k.at, did_it_help: k.effect ? `${k.effect.measure} ${k.effect.change}`.trim() : null })),
-    } : "can't be read right now",
-    live: active ? specView(active) : null,
-    draft: draft ? specView(draft) : null,
-    note: `Going live, duty, budgets and its stage (training, on its own, retired) are changed in OPERATOR. Actions are given in OPERATOR, on a connection's Tools tab or by saving a job. Agents no longer start on their own: work runs as jobs (docs/job-maps.md). Its desk is read only here: notes and files are changed in OPERATOR. ${SCORE_NOTE}`,
-  };
-  return { text: answerText(body, `${origin}/agents/${encodeURIComponent(row.id)}`) };
+  return { problem: `There is no agent called ${ref.slice(0, 60)}. list_runs names the agents that ran.` };
 }
 
 async function listRuns(origin: string, args: Record<string, string | number>): Promise<ToolAnswer> {
@@ -379,9 +231,8 @@ async function listRuns(origin: string, args: Record<string, string | number>): 
 }
 
 async function listWaiting(origin: string): Promise<ToolAnswer> {
-  const [ap, props, asked, lessonRows, skillRows] = await Promise.all([
+  const [ap, asked, lessonRows, skillRows] = await Promise.all([
     db().from("approvals").select("id, agent_id, title, created_at, status").eq("status", "pending").order("created_at").limit(50),
-    listProposals(["pending"], 50).catch(() => null),
     // questions agents asked (docs/inbox.md, inbox slice 2), read only: no tool answers one; empty before the migration
     allOpenQuestions(50).catch(() => []),
     // lessons waiting for a person's Keep (docs/learning.md, slice 3), read only; empty before the migration
@@ -391,11 +242,10 @@ async function listWaiting(origin: string): Promise<ToolAnswer> {
   ]);
   if (ap.error) throw new Error(ap.error.message);
   const lessonBy = (r: (typeof lessonRows)[number]) => lessonEvidence(r.evidence)?.by ?? r.agent_id ?? "";
-  const names = await agentNames([...new Set([...(ap.data ?? []).map((a) => a.agent_id as string), ...(props ?? []).flatMap((p) => (p.from_agent ? [p.from_agent] : [])), ...asked.map((q) => q.agent_id), ...lessonRows.map(lessonBy).filter(Boolean), ...skillRows.flatMap((r) => (r.agent_id ? [r.agent_id] : []))])]);
+  const names = await agentNames([...new Set([...(ap.data ?? []).map((a) => a.agent_id as string), ...asked.map((q) => q.agent_id), ...lessonRows.map(lessonBy).filter(Boolean), ...skillRows.flatMap((r) => (r.agent_id ? [r.agent_id] : []))])]);
   const body = {
     approval_cards: (ap.data ?? []).map((a) => ({ title: clip(a.title, 200), from: names[a.agent_id] ?? a.agent_id, since: a.created_at })),
     approvals_link: `${origin}/inbox`,
-    proposals: (props ?? []).map((p) => ({ title: clip(p.title, 200), kind: p.kind, from: p.from_agent ? names[p.from_agent] ?? p.from_agent : p.source === "claude" ? "Claude" : "the owner", why: clip(p.why, 240), since: p.created_at, link: `${origin}/proposals/${p.id}` })),
     questions: asked.map((q) => ({
       question: clip(q.question, 200), from: names[q.agent_id] ?? q.agent_id, options: q.options.map((o) => clip(o, 40)), takes_if_unanswered: q.options[q.default_choice] ?? "",
       expires: q.expires_at, link: `${origin}/inbox?open=qu_${q.id}`,
@@ -455,25 +305,6 @@ const no = (text: string): ToolAnswer => ({ text, isError: true });
 /** Who saved a version: the member, through the app they connected. */
 const byOf = (c: Caller) => `${c.member.email} (via ${c.client})`.slice(0, 200);
 
-async function propose(caller: Caller, origin: string, args: Args): Promise<ToolAnswer> {
-  let deptId: string | null = null;
-  if (args.department) {
-    const org = await loadOrg();
-    const want = String(args.department).toLowerCase();
-    const d = (org?.departments ?? []).find((x) => x.id === args.department || x.name.toLowerCase() === want);
-    if (!d) return no(`There is no department called ${String(args.department).slice(0, 60)}. get_company lists them.`);
-    deptId = d.id;
-  }
-  const { department: _d, ...input } = args;
-  void _d;
-  let pid: string;
-  try { pid = await fileProposal(input, { agentId: null, source: "claude", deptId }); } catch (e) { return no(`Not filed: ${e instanceof Error ? e.message : e}`); }
-  await audit(caller.member, "file_proposal", pid, { kind: args.kind, via: caller.client });
-  return { text: answerText({ proposal: pid, note: "Filed. Nothing happens until a person decides it in OPERATOR." }, `${origin}/proposals/${pid}`) };
-}
-
-// ---- Try it (slice 3)
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function getRun(origin: string, args: Args): Promise<ToolAnswer> {
@@ -507,7 +338,7 @@ async function getReport(origin: string, args: Args): Promise<ToolAnswer> {
   const want = typeof args.department === "string" ? args.department.trim().slice(0, 80) : "";
   const org = await loadOrg();
   const dept = want ? org?.departments.find((d) => d.id === want || d.name.toLowerCase() === want.toLowerCase()) : null;
-  if (want && !dept) return no("No department by that name or id. get_company lists them.");
+  if (want && !dept) return no("No department by that name or id.");
   const scope = dept ? dept.id : COMPANY_SCOPE;
   const [reports, tz] = await Promise.all([latestReports(scope), orgTz()]);
   const r = reports[period];
@@ -644,7 +475,7 @@ async function finishRunTool(caller: Caller, origin: string, args: Args): Promis
   const got = await finishRun(f.runId, f.status, f.result, f.numbers, pr, f.leftOff, f.lesson, f.skill, f.brief);
   if ("problem" in got) return no(got.problem);
   await audit(caller.member, "finish_run", f.runId, { agent: got.agentId, status: f.status, numbers: Object.keys(f.numbers).length, ...(pr ? { pr: pr.number } : {}), ...(f.lesson !== undefined ? { lesson: got.lessonSaved ? "waiting for Keep" : "not saved" } : {}), ...(f.skill !== undefined ? { skill: /^Saved/.test(got.skillNote) ? "waiting for Keep" : "not saved" } : {}), via: caller.client });
-  return { text: answerText({ run: f.runId, status: f.status, ...(Object.keys(f.numbers).length ? { numbers_saved: f.numbers } : {}), ...(pr ? { pull_request_saved: pr.number } : {}), ...(f.leftOff ? { left_off: got.leftOffNote || "Saved on its desk; the next run starts from it." } : {}), ...(f.lesson !== undefined ? { lesson: got.lessonNote || "Not saved." } : {}), ...(f.skill !== undefined ? { skill: got.skillNote || "Not saved." } : {}), note: prNote ?? "Saved on the run in OPERATOR. Anything outward still goes through propose." }, `${origin}/runs/${f.runId}`) };
+  return { text: answerText({ run: f.runId, status: f.status, ...(Object.keys(f.numbers).length ? { numbers_saved: f.numbers } : {}), ...(pr ? { pull_request_saved: pr.number } : {}), ...(f.leftOff ? { left_off: got.leftOffNote || "Saved on its desk; the next run starts from it." } : {}), ...(f.lesson !== undefined ? { lesson: got.lessonNote || "Not saved." } : {}), ...(f.skill !== undefined ? { skill: got.skillNote || "Not saved." } : {}), note: prNote ?? "Saved on the run in OPERATOR. Anything outward is a next step for the owner, decided in OPERATOR." }, `${origin}/runs/${f.runId}`) };
 }
 
 /** Runs a tool for a caller, inside their org, after checking their role again. */
@@ -652,15 +483,11 @@ export function runTool(caller: Caller, origin: string, tool: OpTool, args: Reco
   if (!atLeast(caller.member.role, tool.min)) return Promise.resolve({ text: `${tool.title} needs the ${tool.min} role.`, isError: true });
   return withOrg(caller.orgId, () => {
     switch (tool.name) {
-      case "get_company": return getCompany(origin);
-      case "list_agents": return listAgents(origin, args);
-      case "get_agent": return getAgent(origin, args);
       case "list_runs": return listRuns(origin, args);
       case "list_waiting": return listWaiting(origin);
       case "list_tools": return listTools(origin);
       case "list_brains": return listBrains();
       case "get_ops_check": return getOpsCheck(origin);
-      case "propose": return propose(caller, origin, args);
       // the brand book's old names answer like the new ones until OLD_BRAND_NAMES_UNTIL (core/operator-mcp-rules.ts)
       case "draft_brand": if (pastOldNames()) return Promise.resolve(no("draft_brand is now draft_handbook.")); return draftHandbook(caller, origin, args);
       case "draft_handbook": return draftHandbook(caller, origin, args);

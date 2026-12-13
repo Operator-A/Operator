@@ -46,7 +46,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
   const nav = [
     { href: "/", match: ["/", "/jobs", "/jobs/*"], icon: "workflow", label: "Jobs" },
     // the Inbox carries the red count: everything to Approve or Answer
-    { href: INBOX_HREF, match: [INBOX_HREF, "/proposals*"], icon: "inbox", label: "Inbox", count: waiting ? String(waiting) : undefined, red: true },
+    { href: INBOX_HREF, match: [INBOX_HREF], icon: "inbox", label: "Inbox", count: waiting ? String(waiting) : undefined, red: true },
     // the Handbook (handbook slice 1): what every step's model reads
     { href: "/handbook", match: ["/handbook", "/handbook/*"], icon: "book-open", label: "Handbook" },
     // Skills (docs/skills.md): the business's written ways to do a task

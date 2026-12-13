@@ -2,7 +2,7 @@
 // Run: npm run check:org
 import assert from "node:assert/strict";
 
-import { placedWords, planPlacement, seatToClose, seatTitleFor, MAX_SEATS, LEAD_MIN_TEAM, LEAD_REVIEW_HOURS, checkerOf, draftCode, leadCheck, agentsIn, below, companyBlock, headBlock, seatToolBlocks, teamBlock, teamOf, deptBudgetBlock, deptBudgetChange, deptEmailCap, deptEmailChange, deptOf, deptSpent, depthOf, deptSlug, headOf, reportsTo, seatOf, seatPath, type Org } from "../core/org-rules";
+import { LEAD_MIN_TEAM, LEAD_REVIEW_HOURS, checkerOf, draftCode, leadCheck, agentsIn, below, companyBlock, seatToolBlocks, teamBlock, teamOf, deptBudgetBlock, deptBudgetChange, deptEmailCap, deptEmailChange, deptOf, deptSpent, headOf, reportsTo, seatOf, seatPath, type Org } from "../core/org-rules";
 
 const org: Org = {
   departments: [{ id: "marketing", name: "Marketing", sort: 1, monthlyBudgetUsd: 20, maxEmailsPerDay: null, leadChecksDrafts: false }],
@@ -16,15 +16,11 @@ const org: Org = {
 
 assert.equal(headOf(org, "marketing")?.id, "h");
 assert.equal(seatOf(org, "b_sub")?.id, "s");
-assert.equal(depthOf(org, org.seats[3]), 3);
-assert.equal(depthOf(org, org.seats[0]), 0);
 assert.equal(reportsTo(org, org.seats[1])?.id, "c", "a head reports to the company seat");
 assert.equal(reportsTo(org, org.seats[3])?.id, "l");
 assert.equal(reportsTo(org, org.seats[0]), null, "the company seat reports to the owner");
 assert.equal(seatPath(org, org.seats[3]), "Marketing › Head of marketing › Retention lead › Subscriptions");
 assert.deepEqual(below(org, "h").map((s) => s.id), ["l", "s"]);
-assert.equal(deptSlug("Customer care"), "customer_care");
-assert.equal(deptSlug("1 thing"), "d_1_thing");
 
 const broken: Org = { departments: [...org.departments, { id: "coffee", name: "Coffee", sort: 2, monthlyBudgetUsd: null, maxEmailsPerDay: 5, leadChecksDrafts: false }], seats: [...org.seats, { id: "x", departmentId: "coffee", parentId: "l", title: "Stray", sub: "", holder: "open", agentId: null, sort: 0 }] };
 
@@ -84,12 +80,7 @@ assert.ok(teamBlock(team, null, live)?.includes("org chart"), "a new agent with 
 assert.equal(companyBlock(team, "chief_of_staff"), null);
 assert.ok(companyBlock(team, "b_head"));
 assert.ok(companyBlock(team, null));
-assert.deepEqual(seatToolBlocks(team, "l", live), { team: null, company: companyBlock(team, "b_head"), head: headBlock(team, "b_lead") }, "a new agent picking the lead seat gets the same answer");
-// company mode slice 3: only heads and the company seat file proposals
-assert.equal(headBlock(team, "b_head"), null);
-assert.equal(headBlock(team, "chief_of_staff"), null);
-assert.ok(headBlock(team, "b_lead"), "a lead doesn't propose");
-assert.ok(headBlock(team, null), "nor an agent off the chart");
+assert.deepEqual(seatToolBlocks(team, "l", live), { team: null, company: companyBlock(team, "b_head"), head: "Only for a department head (or the company seat)." }, "a new agent picking the lead seat gets the same answer");
 assert.equal(seatToolBlocks(team, "nope", live).team, teamBlock(team, null, live));
 
 
@@ -113,30 +104,5 @@ assert.ok("problem" in leadCheck("note", "see https://x.co", true), "no links");
 assert.ok("problem" in leadCheck("note", " ", true));
 assert.equal(draftCode("3F2A9C1B-0000-4000-8000-000000000000"), "3f2a9c1b");
 
-
-// Card 370: adding an agent to a department, from Crew or a move card
-assert.deepEqual(planPlacement(org, "b_tess", "marketing", null, "Tess"), { parentId: "h", title: "Tess" }, "no seat named: a new seat under the head");
-assert.deepEqual(planPlacement(org, "b_tess", "marketing", "l", "Tess"), { seatId: "l" }, "an open seat in that department");
-assert.match((planPlacement(org, "b_tess", "marketing", "s", "Tess") as { problem: string }).problem, /isn’t open/, "a held seat is refused");
-assert.match((planPlacement(org, "b_tess", "marketing", "c", "Tess") as { problem: string }).problem, /isn’t in Marketing/, "the company seat isn't a department seat");
-assert.match((planPlacement(org, "chief_of_staff", "marketing", null, "Avery") as { problem: string }).problem, /company seat/, "the company seat's agent stays above every department");
-assert.match((planPlacement(org, "b_sub", "marketing", null, "Subs") as { problem: string }).problem, /Already in Marketing/, "already there: moving inside a department is Edit chart's job");
-assert.deepEqual(planPlacement(org, "b_sub", "marketing", "l", "Subs"), { seatId: "l" }, "but an open seat in its own department is fine");
-assert.match((planPlacement(org, "b_tess", "coffee", null, "Tess") as { problem: string }).problem, /isn’t on the chart/);
-assert.match((planPlacement(org, "b_tess", "marketing", null, "  ") as { problem: string }).problem, /name/);
-// Card 385: a move closes the old seat when it is a department seat, not a head, and nothing sits under it
-assert.equal(seatToClose(org, "b_sub", null)?.id, "s", "moving out leaves nothing under Subscriptions: it closes");
-assert.equal(seatToClose(org, "b_sub", "s"), null, "staying put closes nothing");
-assert.equal(seatToClose(org, "b_tess", null), null, "an agent in no seat leaves nothing behind");
-assert.equal(seatToClose(org, "chief_of_staff", null), null, "the company seat stays");
-const headed: Org = { ...org, seats: org.seats.map((x) => (x.id === "h" ? { ...x, holder: "agent" as const, agentId: "b_head" } : x.id === "l" ? { ...x, holder: "agent" as const, agentId: "b_lead" } : x)) };
-assert.equal(seatToClose(headed, "b_head", null), null, "a head seat stays open");
-assert.equal(seatToClose(headed, "b_lead", null), null, "a seat with seats under it stays open");
-assert.equal(placedWords("Wren", { words: "a new Researcher seat in Product", closed: "Analyst" }), "Wren is in a new Researcher seat in Product now. Its old Analyst seat is closed. Nothing else about it changed.");
-assert.equal(placedWords("Tess", { words: "the Lead seat in Sales", closed: null }), "Tess is in the Lead seat in Sales now. Nothing else about it changed.");
-const full: Org = { ...org, seats: [...org.seats, ...Array.from({ length: MAX_SEATS - org.seats.length }, (_, i) => ({ id: `f${i}`, departmentId: "marketing", parentId: "h", title: `F${i}`, sub: "", holder: "owner" as const, agentId: null, sort: 9 + i }))] };
-assert.match((planPlacement(full, "b_tess", "marketing", null, "Tess") as { problem: string }).problem, /at most/);
-assert.equal(seatTitleFor({ name: "Tess", role: "Built in the app" }), "Tess", "no role of its own: its name");
-assert.equal(seatTitleFor({ name: "Tess", role: "Paid social" }), "Paid social");
 
 console.log("check-org: all passed");
