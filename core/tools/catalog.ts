@@ -86,6 +86,8 @@ import { BROWSER_SUBMIT, BROWSER_SUBMIT_GRANT, FORM_LIMITS, formPreview, type Fo
 
 const LEAD_TYPES = ["cafe", "restaurant", "office", "grocery", "other"] as const;
 const html = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** How much of a product's description Product copy shows the model (its full length is counted in code). */
+const COPY_SHOWN = 600;
 const reportTitle = (o: ReportInput) => `${o.agentName}: ${o.outputName} · ${o.date}`;
 
 const TOOLS_LIST: ToolDef[] = [
@@ -219,19 +221,25 @@ const TOOLS_LIST: ToolDef[] = [
     },
   },
   {
-    id: "shopify_product_copy", label: "Product copy", detail: "Active products (up to 50): title, type, vendor, tags, description and SEO title and description. No customer data. Each product has a pick code a copy change can name",
-    kind: "read", group: "shopify", params: [], trusted: true, needs: SHOPIFY, costUsd: 0,
-    run: async () => {
-      const list = await productCopy();
+    id: "shopify_product_copy", label: "Product copy", detail: `Active products (up to 50), or only those of one product type: title, type, vendor, tags, description (its first ${COPY_SHOWN} characters, with its full length counted in code) and SEO title and description. No customer data. Each product has a pick code a copy change can name`,
+    kind: "read", group: "shopify", trusted: true, needs: SHOPIFY, costUsd: 0,
+    params: [{ name: "product_type", type: "text", maxLength: 60, optional: true, description: "Only products of this exact type, like Shirts (any case). Leave it out for every product." }],
+    run: async (input) => {
+      // one type keeps the reply short enough to reach the model whole: 35 products with long descriptions were cut off at
+      // 17 in the first practice run of a product pages job (2026-12-13)
+      const type = typeof input.product_type === "string" ? input.product_type.trim().toLowerCase() : "";
+      const all = await productCopy();
+      const list = type ? all.filter((x) => (x.type ?? "").trim().toLowerCase() === type) : all;
       const picks: Record<string, Pick> = {};
       const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
       const rows = list.map((p, i) => {
         // the pick carries the copy's fingerprint, the copy as it stands (for the card) and the facts the
         // product's own data allows, so the model never supplies any of them
         picks[`pc${i + 1}`] = { kind: "product", label: p.title, id: JSON.stringify({ p: p.id, f: p.print, n: p.facts.numbers, c: p.facts.claims, d: clip(p.description, 2000), st: p.seoTitle, sd: p.seoDescription }) };
-        return { pick: `pc${i + 1}`, title: p.title, type: p.type, vendor: p.vendor, tags: p.tags, description: clip(p.description, 1500), seo_title: p.seoTitle, seo_description: p.seoDescription };
+        return { pick: `pc${i + 1}`, title: p.title, type: p.type, vendor: p.vendor, tags: p.tags, description: clip(p.description, COPY_SHOWN), description_chars: p.description.length, seo_title: p.seoTitle, seo_description: p.seoDescription };
       });
-      return { data: { products: rows, note: "A new text may state only numbers and certification words already in that product's data here." }, numbers: { products: rows.length }, picks };
+      const types = type && !rows.length ? [...new Set(all.map((x) => x.type).filter(Boolean))].slice(0, 20) : null;
+      return { data: { products: rows, ...(types ? { types } : {}), note: "A new text may state only numbers and certification words already in that product's data here." }, numbers: { products: rows.length }, picks };
     },
   },
   {

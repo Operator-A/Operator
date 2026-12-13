@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   ACTION_DONE, BY_HAND, JOBMAP_CAPS, claimable, jobDaysOf, readStart, startWords, startsBetween, PULSE_MS, calc, inWords, outWords, pulseKey, pulseLine, holdOf, isDoerId, keyFor, preflight, previewOf, readAnswer, readDone, readMap, runStateOf, startable, stepCap, stepPrompt, waitsWords,
-  type Catalog, type JobMap, type RunStepRow, type YouStep,
+  type Catalog, type JobMap, type JobStep, type RunStepRow, type YouStep,
   DEPT_MAX, byDept, deptChoices, readDept,
 } from "../core/jobmap-rules";
 
@@ -115,6 +115,14 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.equal(nd.done, false); assert.match(nd.why, /Shopify isn't connected/);
   assert.equal(readDone("Here are the drafts").done, false, "no first-line verdict counts as not done");
   assert.equal(readDone(null).done, false);
+  // the first real practice run (2026-12-13): a model hedged with "DONE (partial)"; it isn't done, and its own words say why
+  const part = readDone("DONE (partial): 18 of 35 products were never visible.\n- Bright Blend: short");
+  assert.equal(part.done, false); assert.match(part.why, /18 of 35/);
+  assert.equal(readDone("Partly done: only 2 read").done, false);
+  assert.deepEqual(readDone("DONE: 2 pages need work\n- Bright Blend"), { done: true, why: "", output: "2 pages need work\n- Bright Blend" });
+  // a step saved without waitsOn (a hand-made row) doesn't break the page
+  const loose = { key: "a", title: "A", goesIn: "", comesOut: "", doneWhen: "", kind: "you", ask: "done", options: [], unit: "" } as unknown as JobStep;
+  assert.equal(waitsWords({ title: "", why: "", budgetUsd: 5, steps: [loose] }, loose), "Starts first");
 }
 // calculations
 {
