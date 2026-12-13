@@ -7,7 +7,7 @@ import {DEPT_PACKS} from "../core/packs";
 import {TOOLS} from "../core/tools/catalog";
 import {readSetupState, FACT_TOPICS} from "../core/setup-rules";
 import {SNAPSHOT_MAX, SNAPSHOT_TILES, bankFacts, capSnapshot, emailFacts, hasSnapshot, siteFacts, storeFacts} from "../core/snapshot-rules";
-import {CATEGORY_IDS, NEED_TILE, SCOPE_WORDS, TOOL_CATEGORIES, TOOL_TILES, MAX_LISTED, backTarget, readPlans, readSkipped, type Plans, neededBy, permissionsOf, tilesFor, type TemplateTools} from "../core/tools-step-rules";
+import {CATEGORY_IDS, NEED_TILE, SCOPE_WORDS, TOOL_CATEGORIES, TOOL_TILES, MAX_LISTED, backTarget, readPlans, readSkipped, type neededBy, permissionsOf, tilesFor, type TemplateTools} from "../core/tools-step-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 const needsOf = (id: string): readonly string[] => (TOOLS as Record<string, { needs?: readonly string[] }>)[id]?.needs ?? [];
@@ -65,7 +65,6 @@ assert.match(read("app/(room)/connections/[id]/callback/route.ts"), /req\.cookie
   assert.deepEqual(readSkipped(["inbox", "nope", "inbox", "store", 3]), ["store", "inbox"]);
   assert.deepEqual(readSkipped("store"), []);
   assert.deepEqual(readSetupState({ skipped: ["site", "x"] }).skipped, ["site"]);
-  const pay = TOOL_CATEGORIES.find((c) => c.id === "payments")!;
 }
 
 // the snapshot once a tool connects (card 195 slice B): numbers in code, never the tool's own text
@@ -120,9 +119,6 @@ assert.match(read("app/(room)/connections/[id]/callback/route.ts"), /req\.cookie
   assert.deepEqual(readPlans(["list"]), {});
   assert.deepEqual(readPlans(null), {});
   assert.deepEqual(readSetupState({ plans: { list: { kind: "guide" }, x: 1 } }).plans, { list: { kind: "guide" } }, "the saved state keeps its plans");
-  const plans: Plans = { list: { kind: "guide" }, money: { kind: "export", tool: "Chase" } };
-  const acts = read("dashboard/setupActions.ts");
-  assert.match(acts, /export async function setupPlanClear[\s\S]{0,140}asRole\("approver"\)[\s\S]{0,80}isCategory\(cat\)/, "taking a plan back checks the role, then the category");
 }
 
 console.log("check:tools-step ok");

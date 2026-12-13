@@ -50,7 +50,6 @@ assert.match(side, new RegExp(`document\\.cookie = \`\\$\\{SIDE_COOKIE\\}=`), "t
 assert.doesNotMatch(side, /router\.refresh|fetch\(|startTransition/, "folding is a class and a cookie: no request, no refresh");
 assert.match(side, /aria-label=\{rail \? "Expand menu" : "Collapse menu"\}/, "the toggle says what it does");
 assert.equal(SIDE_COOKIE, "cr_side");
-assert.match(readFileSync("dashboard/components/deptTabs.tsx", "utf8"), /className=\{`side-dept[^>]*title=\{name\}/, "a department dot shows its name on hover");
 assert.match(client, /className=\{"side-item"[^>]*title=\{label\}/, "so does every icon in the rail");
 assert.ok(css.includes(`(max-width: ${AUTO_RAIL_MAX_WIDTH}px)`), "the CSS folds an untouched sidebar at the same width as the rules");
 assert.ok(!css.includes(".main:has(> .dp) > .askbar { margin: 0 0 14px; }"), "the old Ask bar spacing on these pages is gone");
@@ -99,7 +98,6 @@ async function measure() {
       const full = await at(w, h, mode, false), tight = await at(w, h, mode, true);
       // the Ask bar left the frame with the chief of staff chat (jobs slice 2 part 3), so only the title's shrink is gained
       assert.ok(tight.scroll.height - full.scroll.height >= 10, `${where}: scrolled, the pane gains the title's room (${(tight.scroll.height - full.scroll.height).toFixed(0)})`);
-      assert.ok(tight.h1.height < full.h1.height && tight.led.height < 1, `${where}: the title drops to one small line and the subtitle hides`);
     }
     const open = await at(1440, 900, "open", false), rail = await at(1440, 900, "rail", false);
     assert.ok(Math.abs(open.side.width - 228) < 1, "open, the sidebar is 228px");

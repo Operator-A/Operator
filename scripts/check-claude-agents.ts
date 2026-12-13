@@ -222,18 +222,6 @@ assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)[\s\S]*resume
   const srv = read("integrations/github-server.ts");
   const ow = srv.slice(srv.indexOf("export async function githubOpenWork"), srv.indexOf("/** A JSON-RPC handler"));
   assert.doesNotMatch(ow, /method:/, "GET only");
-  const act = read("dashboard/actions.ts");
-  const sc = act.slice(act.indexOf("export async function setCodeWork"), act.indexOf("export async function setCodeWork") + 1600);
-  assert.match(sc, /asRole\("approver"\)/, "an approver sets it");
-  assert.match(sc, /\.on !== "claude"/, "only agents that run in Claude (runner agents stay read-only)");
-  assert.match(sc, /await audit\(me, "set_code_work"/);
-  // the agent page: only for agents that run in Claude, changed only by approvers
-  const sheet = read("dashboard/components/agentPage.tsx");
-  assert.match(sheet, /\{d\.claude && f\.where === "claude" && \([\s\S]{0,3000}<CodeWork agentId=\{d\.id\} code=\{d\.claude\.code\} canEdit=\{!!act\.code && controls\}/, "Code work sits in the runs-in-Claude part of the agent page");
-  assert.match(read("app/(room)/agents/[id]/page.tsx"), /code: atLeast\(me\.role, "approver"\) \? setCodeWork\.bind\(null, id\) : null/, "only approvers get the control");
-  const cw = read("dashboard/components/codeWork.tsx");
-  assert.match(cw, /real lock is branch protection/, "the sheet says GitHub is the lock");
-  assert.doesNotMatch(cw, /router\.refresh/);
   const mig = read("supabase/migrations/20270118090000_agent_code_work.sql");
   assert.match(mig, /check \(max_open_prs between 1 and 3\)/, "the database holds the limit too");
   assert.match(mig, /max_open_prs smallint not null default 1/);

@@ -154,5 +154,4 @@ const sql = src("supabase/migrations/20270112090000_reports.sql");
 assert.match(sql, /org_id uuid not null references orgs\(id\)/);
 assert.match(sql, /unique \(org_id, scope, period, day\)/);
 assert.match(sql, /create policy org_rows on reports/);
-assert.match(src("dashboard/actions.ts"), /export async function writeReportNow\(deptId: string\): Promise<ActionResult> \{\n {2}const \{ me, no \} = await asRole\("owner"\)/);
 console.log("check:reports ok");

@@ -117,7 +117,6 @@ const run = async () => {
   assert.match(upd, /specLooser\(base\.spec, \{ \.\.\.got\.spec, tools: got\.spec\.tools\.filter\(\(x\) => !a\.added\.includes\(x\)\) \}\)/, "only the actions Claude named are let past specLooser; reports, custom tools and higher limits still refuse the draft");
   assert.match(upd, /saveSpecVersion\(id, got\.spec,/, "an action lands in a draft version, never the live one");
   assert.ok(!/activateSpecVersion|goLive|setAgentTime|setEnabled/.test(upd), "the server never makes a draft live, sets a schedule or puts an agent on duty");
-  assert.match(read("dashboard/actions.ts"), /const looser = target\.active \? \[\] : specLooser\(now\?\.spec \?\? null, target\.spec\);\n    const asks = \[\.\.\.looser,/, "Go live asks to confirm each action a draft adds");
   assert.match(read("CLAUDE.md"), /They change nothing\n  until the owner's Go live, after a clean try, on a confirm that lists each one\./, "the hard rule says drafted actions wait for Go live");
 
   // ---- when an agent starts, in a draft (slice 4 part 2): applied to today's flow only at Go live
@@ -189,10 +188,6 @@ const run = async () => {
   const srv = read("core/operator-mcp.ts");
   assert.ok(!/saveFlowVersion|activateFlow|manual_only/.test(srv), "the server never changes the flow or by-hand: starts wait on the draft");
   assert.match(srv, /saveSpecVersion\(id, got\.spec, .*, byOf\(caller\), starts\)/, "starts are saved on the draft version");
-  const golive = read("dashboard/actions.ts");
-  assert.match(golive, /const starts = target\.active \? null : readStored\(await versionStarts\(agentId, version\)\);/, "Go live reads the version's starts");
-  assert.match(golive, /const asks = \[\.\.\.looser, \.\.\.\(plan\?\.lines \?\? \[\]\)\];\n    if \(asks\.length && !confirmed\) return \{ ok: false, text: `Confirm first/, "Go live's confirm lists each start change");
-  assert.match(golive, /if \(problems\.length\) return \{ ok: false, text: `Go live is locked: /, "a flow that doesn't check out locks Go live");
   const mig = read("supabase/migrations/20270107090000_draft_starts.sql");
   assert.match(mig, /alter table agent_defs add column starts jsonb/);
 

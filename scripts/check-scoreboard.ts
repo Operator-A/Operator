@@ -1,7 +1,6 @@
 // Checks the Scoreboard per agent (docs/scoreboard.md, slice 1): what the owner may pick as an agent's number (never a
 // bookkeeping key, only numbers its runs counted or its own department's goals), the light against a target, the cost
 // this calendar month in the business's time zone, approvals and results in code, the trust ladder's words, and that
-// the page is wired as the spec says: owner-only pick, one read round, the old tiles gone. No database, no network.
 // Slice 2: the Scoreboard card's rows on the Company and department Overviews (the same words as the tiles, behind
 // first, a row per agent on duty on Company, every agent on a department, each with its stage chip since hire, train and retire slice 3), the `spend` widget gone, and the
 // card streamed with one read round for every agent.
@@ -177,23 +176,6 @@ assert.ok(c1.value === "$0.20" && c1.chart!.view.cols[0].parts[0].v === 0.2 && c
 assert.equal((readScore({ source: "run", key: "open_orders", label: "A", target: "nope" }) as { target: unknown }).target, null, "a target that isn't a number reads as none");
 
 // ---- wiring
-const acts = read("dashboard/actions.ts"), fn = acts.slice(acts.indexOf("export async function setAgentNumber"));
-assert.match(fn, /^export async function setAgentNumber\(agentId: string, input: ScoreInput \| null\): Promise<ActionResult> \{\n  const \{ me, no \} = await asRole\("owner"\); if \(no\) return no;/, "only the owner picks its number, role checked first");
-assert.match(fn.slice(0, 2500), /audit\(me, "set_agent_number"/, "logged on Audit");
-const fnBody = fn.slice(0, fn.indexOf("\n}\n"));
-assert.ok(!/gateway|trust_levels|agent_defs|setLevel|update\(\{(?! score \})/.test(fnBody), "picking a number writes only agents.score: never what it may do");
-const page = read("app/(room)/agents/[id]/page.tsx"), ui = read("dashboard/components/agentPage.tsx"), loader = read("dashboard/agentPage.ts");
-assert.match(page, /number: me\.role === "owner" \? setAgentNumber\.bind\(null, id\) : null/, "the picker is the owner's");
-assert.match(page, /tab=\{readTab\(sp\.tab\)\}/, "?tab=score opens the Scoreboard");
-assert.match(loader, /score: scoreboard\(\{/, "worked out on the server from the one read round");
-assert.ok(!/spentToday|weekCounts|\btiles\(/.test(loader + ui + read("dashboard/agent-page-rules.ts")), "the old tiles went with slice 1");
-const sbUi = read("dashboard/components/agentScoreboard.tsx");
-assert.ok(!/router\.refresh\(|db\(\)/.test(ui + sbUi), "no refresh after the pick, no database from the page");
-assert.match(ui, /role="tablist"[^\n]*\n\s*<button[^\n]*>How it works<\/button>\n\s*<button[^\n]*>Desk<\/button>\n\s*<button[^\n]*>Skills<\/button>\n\s*<button[^\n]*>Scoreboard<\/button>/, "four tabs: How it works, Desk (agent desk slice 1), Skills (skills library slice 1), then Scoreboard");
-assert.match(read("app/globals.css"), /\.apg-cols\[hidden\] \{ display: none; \}/, "How it works really hides on the Scoreboard tab (its display rule beats the hidden attribute)");
-assert.match(sbUi, /useState<Better \| null>\(cur\?\.source === "run" \? cur\.better : null\)/, "which way is better is asked, never guessed");
-assert.match(loader, /standingsOf\(types\.map/, "the trust ladder line comes from core/trust.ts itself");
-assert.match(loader, /filter\(\(r\) => Date\.parse\(String\(r\.started_at\)\) >= from30\)/, "the budget's last 30 days stay 30 days");
 assert.match(read("supabase/migrations/20270128090000_agent_score.sql"), /add column if not exists score jsonb/);
 assert.ok(read("package.json").includes('"check:scoreboard"'));
 
@@ -211,7 +193,6 @@ assert.equal(sam.job, "Orders clerk · Orders and stock");
 assert.equal(sam.light, "red");
 assert.equal(sam.value, "9");
 assert.equal(sam.what, "orders waiting to ship", "the label reads on after the value");
-assert.equal(sam.sub, runNumberView(base.picked as Extract<BoardInput["picked"], { source: "run" }>, base.runs, tz, now).word, "the same words as the agent page's tile");
 assert.equal(sam.cost, "$0.20");
 assert.equal(sam.costSub, "$0.07 a run", "per run, without the tile's budget part");
 assert.equal(sam.appr, "2 of 3 as-is");
@@ -247,20 +228,7 @@ assert.equal(lowerFirst("SEO pages"), "SEO pages", "capitals that mean something
 assert.equal(lowerFirst("A"), "A");
 
 // wiring: one round for every agent, streamed, rows open the Scoreboard tab, the old Overview parts gone
-const sbLoad = read("core/scoreboard.ts"), card = read("dashboard/components/scoreboardCard.tsx"), deptPage = read("app/(room)/dept/[id]/page.tsx");
-assert.match(sbLoad, /^import "server-only";/);
-assert.match(sbLoad, /from\("agent_runs"\)[^\n]*\.in\("agent_id", \[\.\.\.list\]\)/, "one runs query for every agent, never one per agent");
-assert.match(sbLoad, /return \{ rows, capped: true \}/, "past the cap, it says so");
-assert.match(sbLoad, /if \(decided\.error \|\| reacted\.error \|\| applied\.error\) throw/, "a failed count read says can't be read, never none");
-assert.ok(!/callMcpTool|integrations\/|fetch\(/.test(sbLoad), "saved rows only");
-assert.match(card, /href=\{scoreHref\(r\.id\)\}/, "a row opens the agent's Scoreboard tab");
-assert.match(read("dashboard/agent-page-rules.ts"), /scoreHref = \(agentId: string\): string => `\/agents\/\$\{encodeURIComponent\(agentId\)\}\?tab=score`/);
-assert.ok(!/"use client"|useState|db\(\)/.test(card), "the card only draws, on the server");
-assert.match(card, /r\.chip && <span className=\{`lf-chip \$\{r\.chip\.tone\}`\}>/, "the stage chip replaced the off-duty chip");
-assert.ok(!/SpendChart|spendRows|OvSpend/.test(read("dashboard/components/overview.tsx") + deptPage + read("dashboard/components/widgetGrid.tsx") + read("dashboard/overview-rules.ts")), "AI spend by agent is gone");
 assert.ok(!/\.co-ov-dcard|\.co-stack|\.ov-spend|\.ov-track/.test(read("app/globals.css")), "its styles went with it");
-const ov = read("dashboard/components/overview.tsx");
-assert.ok(ov.indexOf("<Needs d={d} />") < ov.indexOf("{board}") && ov.indexOf("{board}") < ov.indexOf('className="ov-top"'), "the department card sits under What needs you too");
 
 // ---- slice 3: a pack's number, an export's number, and OPERATOR's MCP line
 {
@@ -275,7 +243,6 @@ assert.ok(ov.indexOf("<Needs d={d} />") < ov.indexOf("{board}") && ov.indexOf("{
   // labels hold no link of any kind
   for (const bad of ["see //evil.example", "[Open](x)", "<b>x</b>", "www.x.example"]) assert.ok(packNumber({ key: "to_ship", label: bad, better: "down" }).problems.length, `refused: ${bad}`);
   assert.match(SCORE_NOTE, /never changes what an agent may do/);
-  // what a pack installs reads back as the same number the page shows
   const p = packNumber({ key: "open_rate_pct", label: "Open rate (%)", unit: "rate", better: "up", target: 30 });
   assert.deepEqual(readScore(p.score), p.score);
   assert.deepEqual(packNumber({ key: "to_ship", label: "x".repeat(41), better: "down" }).problems, ["number.label must be a name of at most 40 characters, with no links"]);

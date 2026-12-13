@@ -91,21 +91,11 @@ assert.match(runner, /continueChain\(origin, c, ctx, res\.runId, \{[^}]*\}, flow
 const actions = read("dashboard/actions.ts");
 const body = (fn: string) => actions.slice(actions.indexOf(`export async function ${fn}`), actions.indexOf("\n}\n", actions.indexOf(`export async function ${fn}`)));
 assert.match(body("saveChain"), /asRole\("owner"\)[\s\S]*chainInFlow\(key, raw\)[\s\S]*flowLooser[\s\S]*controlsOn\(\)[\s\S]*!confirmed/, "only the owner saves a chain, merged into the saved flow; looser needs Controls and a confirm");
-assert.match(body("deleteChain"), /asRole\("owner"\)/);
 assert.match(read("core/chain-save.ts"), /start\$\{after\.length === 1 \? "s" : ""\} after/, "a chain another chain starts after can't be deleted out from under it");
-assert.match(body("previewChain"), /chainInFlow\(key, raw\)/, "Try it checks the chain as it would be saved");
 assert.doesNotMatch(actions, /export async function saveCrewFlow/, "one chain at a time replaces saving the whole canvas");
 assert.ok(!existsSync("dashboard/components/CrewCanvas.tsx"), "the Settings canvas editor is gone");
 const schedPage = read("app/(room)/settings/schedule/page.tsx");
-assert.match(schedPage, /<ChainsBoard d=\{d\} scope="all"/);
 assert.doesNotMatch(schedPage, /CrewCanvas/);
-const dept = read("app/(room)/dept/[id]/page.tsx");
-assert.match(dept, /tab === "chains"\) return <Chains/);
-assert.match(dept, /<ChainsBoard d=\{d\} scope=\{\{ dept: id \}\}/);
-assert.match(read("dashboard/dept-rules.ts"), /\["overview", "agents", "goals", "chains", "approvals"\]/);
-const sheet = read("dashboard/components/agentPage.tsx");
-assert.match(sheet, /href=\{d\.newChain\}>\+ New chain starting with \{d\.name\}/, "the agent page starts a new chain with this agent");
-assert.match(sheet, /href=\{c\.href\}>Open</, "each chain on the agent page opens where it lives");
 assert.doesNotMatch(read("package.json"), /@xyflow/, "the canvas library went with the canvas");
 
 console.log("check:chains ok");

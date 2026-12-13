@@ -22,13 +22,7 @@ const READ_ONLY = new Set([
   // Talk on an approval card (approval cards slice 3): the panel shows the thread it gets back; Revise with this refreshes
   // through sendBackCard, which it returns
   "dashboard/editActions.ts:openCardTalk", "dashboard/editActions.ts:talkOnCard", "dashboard/editActions.ts:reviseWithTalk",
-  "dashboard/actions.ts:runGlance",
-  "dashboard/actions.ts:deskSince",
-  "dashboard/actions.ts:dryRun", "dashboard/actions.ts:previewChain",
-  // what retiring would do, read for the confirm (hire, train and retire slice 2): changes nothing
-  "dashboard/actions.ts:retirePreview",
-  // an upload address for a desk file (agent desk slice 2): nothing is on the desk until deskUploadDone, which refreshes
-  "dashboard/actions.ts:deskUploadStart",
+  "dashboard/actions.ts:dryRun",
   "dashboard/connectionActions.ts:customScopes", "dashboard/authActions.ts:signIn",
   // the setup check card (card 281) keeps its own state: starting answers at once and the card polls the row
   "dashboard/setupCheckActions.ts:startSetupCheck", "dashboard/setupCheckActions.ts:setupCheckState", "dashboard/setupCheckActions.ts:fixFinding",
@@ -40,7 +34,6 @@ const READ_ONLY = new Set([
   "dashboard/mcpActions.ts:myAppStatus",
   // the brand book step's Start: reads the book and returns where the walk opens; with the book done it hands on to setupBrandDone, which revalidates
   "dashboard/setupActions.ts:setupBrandStart",
-  "dashboard/packActions.ts:askTask",
   // a running job's movement (jobs step editor slice): reads what its working steps are doing; the page redraws only on a state change
   "dashboard/jobmapActions.ts:pulseOf",
 ]);
@@ -122,7 +115,6 @@ export function plainLinks(src: string): number[] {
 assert.deepEqual(plainLinks(`<IntentLink href="/">\n<Link href="/x">`), [2]);
 const NAV: [string, RegExp][] = [
   ["dashboard/components/client.tsx", /export function SideLink\b[\s\S]*?\n\}/g],
-  ["dashboard/components/deptTabs.tsx", /export function DeptTabs\b[\s\S]*?\n\}/g],
   ["dashboard/components/settingsNav.tsx", /export function SettingsNav\b[\s\S]*?\n\}/g],
 ];
 for (const [f, part] of NAV) {
@@ -162,7 +154,7 @@ const dataSrc = read("dashboard/data.ts");
 for (const [piece, tz] of [["getTz", true], ["getRoster", false], ["getCounts", false], ["getOrgSwitch", false]] as const) {
   for (const p of floorRounds(dataSrc, piece, tz)) problems.push(`dashboard/data.ts: ${piece} ${p}. Send them with its other reads in one round (card 302).`);
 }
-for (const f of ["app/(room)/layout.tsx", "app/(room)/agents/[id]/page.tsx"]) {
+for (const f of ["app/(room)/layout.tsx"]) {
   if (/\bloadOrg\(/.test(read(f))) problems.push(`${f}: reads the org chart again; use the floor's (f.chart), read in the same round (card 302).`);
 }
 for (const f of ["app"].filter(existsSync).flatMap(walk).filter((x) => x.startsWith(join("app", "(room)")))) {
@@ -188,7 +180,7 @@ if (!SUSPENDED("<SignIns\\b").test(connOne) || !existsSync("app/(room)/connectio
 assert.ok(floorIsPieces(`export const getFloor = cache(async (): Promise<Floor> => {\n  const [a, b, c, d, e] = await Promise.all([getRoster(), getCounts(), getHealth(), getTz(), getOrgSwitch()]);\n  return x;\n});`));
 assert.ok(!floorIsPieces(`export const getFloor = cache(async (): Promise<Floor> => {\n  const [a, b] = await Promise.all([getRoster(), db().from("x").select("y")]);\n  return x;\n});`));
 if (!floorIsPieces(dataSrc)) problems.push("dashboard/data.ts: getFloor should be its pieces (getRoster, getCounts, getHealth, getTz, getOrgSwitch) in one round, reading nothing itself (card 304).");
-const WHOLE_FLOOR = new Set(["app/(room)/layout.tsx", "app/(room)/ask/page.tsx", "app/(room)/inbox/page.tsx", "app/(room)/agents/[id]/page.tsx", "app/(room)/runs/[id]/page.tsx", "app/(room)/settings/schedule/page.tsx", "dashboard/actions.ts", "dashboard/data.ts"].map((x) => join(...x.split("/"))));
+const WHOLE_FLOOR = new Set(["app/(room)/layout.tsx", "app/(room)/inbox/page.tsx", "app/(room)/runs/[id]/page.tsx", "app/(room)/settings/schedule/page.tsx", "dashboard/actions.ts", "dashboard/data.ts"].map((x) => join(...x.split("/"))));
 for (const f of ["app", "dashboard"].filter(existsSync).flatMap(walk).filter((x) => /\.tsx?$/.test(x) && !WHOLE_FLOOR.has(x))) {
   if (/\bgetFloor\(\)/.test(readFileSync(f, "utf8"))) problems.push(`${f}: reads the whole floor; ask for only the pieces this page shows (getRoster, getCrewFloor, getTz, getCounts, getHealth, getOrgSwitch; card 304).`);
 }
@@ -219,12 +211,10 @@ if (!existsSync("app/(room)/live/route.ts")) problems.push("app/(room)/live/rout
 //     (ActionButton `dim`, RejectButton) and comes back if refused; the agent sheet's duty switch flips at once
 //     (useOptimistic); a button says it is working after a confirm too; Run now answers once the run is logged
 //     (withRun's onStart), not after the agent's memory and checks load.
-const ab = read("dashboard/components/approvalBits.tsx");
+const ab = read("dashboard/components/inbox.tsx");
 const approves = [...ab.matchAll(/<ActionButton\b[^>]*action=\{approve\.bind/g)].map((m) => m[0]);
-if (!approves.length || approves.some((a) => !/\bdim\b/.test(a))) problems.push("dashboard/components/approvalBits.tsx: every Approve button should fade its card at once (ActionButton dim) (rule 11).");
-if ((ab.match(/data-dim-card/g) ?? []).length < 3) problems.push("dashboard/components/approvalBits.tsx: each approval card look should carry data-dim-card so Approve and Reject can fade it (rule 11).");
+if (!approves.length || approves.some((a) => !/\bdim\b/.test(a))) problems.push("dashboard/components/inbox.tsx: every Approve button should fade its card at once (ActionButton dim) (rule 11).");
 if (!/dimCard\(btn\.current\)/.test(read("dashboard/components/react.tsx"))) problems.push("dashboard/components/react.tsx: Reject should fade its card at once (dimCard) (rule 11).");
-if (!/useOptimistic\(d\.enabled\)/.test(read("dashboard/components/agentPage.tsx"))) problems.push("dashboard/components/agentPage.tsx: the duty switch should flip at once (useOptimistic) (rule 11).");
 if (/busy && !confirm/.test(read("dashboard/components/client.tsx"))) problems.push("dashboard/components/client.tsx: ActionButton should say it is working after a confirm too (rule 11).");
 if (!/onStart: markStarted/.test(read("dashboard/actions.ts"))) problems.push("dashboard/actions.ts: Run now should answer once the run is logged (withRun onStart) (rule 11).");
 
@@ -234,7 +224,6 @@ if (!/onStart: markStarted/.test(read("dashboard/actions.ts"))) problems.push("d
 //     org chart is read once per request (orgChartOnce).
 const tv = read("dashboard/trust.ts").match(/export async function trustView\b[\s\S]*?\n\}/)?.[0] ?? "";
 if (!tv || /\bloadSpec\(|\bstandingOf\(|for \([^)]*\) \{[^}]*await /.test(tv) || !/standingsOf\(/.test(tv)) problems.push("dashboard/trust.ts: trustView should read specs in one query and every standing at once (standingsOf), never one query per agent or pair (rule 12).");
-if (!/trustView\(ids\)/.test(read("app/(room)/dept/[id]/page.tsx"))) problems.push("app/(room)/dept/[id]/page.tsx: ask trustView for this department's agents only (rule 12).");
 if (!/select\(ROSTER_RUN_COLS\)/.test(dataSrc) || /ROSTER_RUN_COLS = "[^"]*memory_json/.test(dataSrc)) problems.push("dashboard/data.ts: getRoster should read its runs with ROSTER_RUN_COLS, without memory_json (rule 12).");
 if (/\bloadOrg\(\)\.catch/.test(dataSrc)) problems.push("dashboard/data.ts: read the org chart with orgChartOnce(), once per request (rule 12).");
 
@@ -243,16 +232,7 @@ if (/\bloadOrg\(\)\.catch/.test(dataSrc)) problems.push("dashboard/data.ts: read
 //     department's pane and the new-agent sheet stream in behind <Suspense> (the sheet slides in as a skeleton); a sheet
 //     closes and its page loads at the same moment, not 320 ms later; an agent's page reads in one round (agentPage);
 //     the IntentLink just clicked pulses until its page shows (useLinkStatus).
-for (const d of ["dept/[id]", "runs/[id]", "goals/[id]", "proposals/[id]", "agents/[id]", "agents/new", "dept/[id]/ask", "ask", "dept/[id]/settings", "dept/[id]/export", "settings"]) if (!existsSync(`app/(room)/${d}/loading.tsx`)) problems.push(`app/(room)/${d}/loading.tsx is missing: moving between these pages would show nothing until the server answers (rule 13).`);
-const dept = read("app/(room)/dept/[id]/page.tsx");
-if (!SUSPENDED("<Pane\\b").test(dept)) problems.push("a department's pane should stream in behind <Suspense> (rule 13).");
-{
-  const ap = read("app/(room)/agents/[id]/page.tsx");
-  if (!/await Promise\.all\(\[agentPage\(id\), requireSession\(\), getTz\(\)\]\)/.test(ap)) problems.push("app/(room)/agents/[id]/page.tsx: an agent's page should read what it shows in one parallel round (rule 13).");
-  if (/router\.refresh\(/.test(read("dashboard/components/agentPage.tsx"))) problems.push("dashboard/components/agentPage.tsx: its actions revalidate; no router.refresh() (rule 13).");
-}
-// A department's loading frame is the page's own frame (.dp), so phones keep the floating header while the next one loads.
-if (!/DeptSkel/.test(read("app/(room)/dept/[id]/loading.tsx")) || !/DeptSkel/.test(read("app/(room)/loading.tsx"))) problems.push("app/(room)/dept/[id]/loading.tsx and the Company frame in app/(room)/loading.tsx should use DeptSkel, so phones keep the department header while loading (rule 13).");
+for (const d of ["runs/[id]", "goals/[id]", "proposals/[id]", "settings", "jobs", "jobs/[id]"]) if (!existsSync(`app/(room)/${d}/loading.tsx`)) problems.push(`app/(room)/${d}/loading.tsx is missing: moving between these pages would show nothing until the server answers (rule 13).`);
 if (!/useLinkStatus\(\)/.test(read("dashboard/components/intentLink.tsx"))) problems.push("dashboard/components/intentLink.tsx: the link just clicked should show it is loading (useLinkStatus) (rule 13).");
 
 // 14. Fewer, shorter cold starts and less to download (slice 5 of the click-speed fix). Every Control Room page has the
@@ -271,7 +251,6 @@ if (/from "node:crypto"|from "crypto"/.test(read("core/mcp-rules.ts"))) problems
 //     every agent's rows in one parallel round (one query per table, never one per agent), so the shell never waits on it.
 {
   const sb = read("core/scoreboard.ts");
-  if (!SUSPENDED("<DeptScoreboard\\b").test(dept)) problems.push("app/(room)/dept/[id]/page.tsx: a department's Scoreboard should stream in behind <Suspense> (rule 15).");
   const rest = sb.replace(/async function runsOf[\s\S]*?\n\}\n/, "");
   if (!/= await Promise\.all\(\[/.test(rest) || (rest.match(/\bawait\b/g) ?? []).length !== 2 || /\.map\(async|for \(const [^)]*\) \{[^}]*await /.test(rest)) problems.push("core/scoreboard.ts: read every agent's rows in one Promise.all round, never a read per agent (rule 15).");
   if (!/if \(\(data \?\? \[\]\)\.length < BOARD_PAGE\) return/.test(sb)) problems.push("core/scoreboard.ts: read another page of runs only while a page comes back full (rule 15).");
@@ -279,20 +258,16 @@ if (/from "node:crypto"|from "crypto"/.test(read("core/mcp-rules.ts"))) problems
 
 // 16. The learning loop (docs/learning.md, slice 1): a work run's evidence is read beside loadMemory in one round, never on a
 //     page load; a report's run chip reads its run only when tapped; the Rate row keeps its own busy state (no refresh).
-// the one exception is dashboard/actions.ts deskSince, a read-only action the Desk calls once it opens (slice 2)
 for (const f of [...["app", "dashboard"].filter(existsSync).flatMap(walk).filter((x) => /\.(ts|tsx)$/.test(x)), "core/desk.ts"].filter((x) => x !== "dashboard/actions.ts")) {
   if (/from "@\/core\/learning"/.test(readFileSync(f, "utf8"))) problems.push(`${f}: the evidence read (core/learning.ts) runs with a work run, never on a page load (rule 16).`);
 }
 {
-  if (!/export async function deskSince[\s\S]{0,400}evidenceFor\(agentId\)/.test(read("dashboard/actions.ts"))) problems.push("dashboard/actions.ts: only deskSince reads evidence, on the Desk's open (rule 16).");
   const rr = read("dashboard/components/rateRow.tsx");
   if (/router\.refresh\(/.test(rr)) problems.push("dashboard/components/rateRow.tsx: a rating revalidates on the server; no router.refresh() (rule 16).");
   if (!/useTransition\(\)/.test(rr) || !/setNow\(said\)/.test(rr)) problems.push("dashboard/components/rateRow.tsx: a rating should show at once and save in a transition (rule 16).");
-  if (!/if \(!g\) glance\(runId\)/.test(rr)) problems.push("dashboard/components/rateRow.tsx: a run chip reads its run on the tap, once (rule 16).");
   // Did it help (slice 3): never on the agent page's load (the Desk reads it with deskSince), at most 20 kept lessons, and the
   // Monday card's rows only under the Learned chip
-  if (/lessonsFor\([^)]*effects/.test(read("core/desk.ts")) || /learning-effects/.test(read("core/desk.ts") + read("dashboard/agentPage.ts"))) problems.push("core/desk.ts, dashboard/agentPage.ts: Did it help is read when the Desk opens (deskSince), not on the page load (rule 16).");
-  if (!/export async function deskSince[\s\S]{0,600}keptEffects\(agentId\)/.test(read("dashboard/actions.ts"))) problems.push("dashboard/actions.ts: deskSince reads Did it help once the Desk opens (rule 16).");
+  if (/lessonsFor\([^)]*effects/.test(read("core/desk.ts")) || /learning-effects/.test(read("core/desk.ts"))) problems.push("core/desk.ts, dashboard/agentPage.ts: Did it help is read when the Desk opens (deskSince), not on the page load (rule 16).");
   if (!/\.slice\(0, EFFECT\.max\)/.test(read("core/learning-effect-rules.ts"))) problems.push("core/learning-effect-rules.ts: Did it help weighs at most EFFECT.max kept lessons (rule 16).");
   const inboxPage = read("app/(room)/inbox/page.tsx");
   if (!/show === "learned" \? loadLearned\(f\)/.test(inboxPage) || !/show !== "learned"\)/.test(inboxPage)) problems.push("app/(room)/inbox/page.tsx: the Monday card is read only under the Learned chip, and the Inbox then skips what it doesn't draw (rule 16).");

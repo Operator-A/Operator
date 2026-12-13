@@ -169,7 +169,7 @@ assert.ok(read("core/tools/catalog.ts").includes("reportParts(o.summary)"), "the
 assert.ok(!read("dashboard/desk.ts").includes("firstSentence"), "the tiles' own tag stripping is deleted");
 assert.ok(!read("dashboard/dept-feed.ts").includes("resultText"), "the feed's own tag stripping is deleted");
 assert.ok(!/replace\(\/\^\\\[/.test(read("core/desk-rules.ts")), "the desk's own tag stripping is deleted");
-for (const f of ["core/desk-rules.ts", "dashboard/deptFeed.ts", "dashboard/ask-page-rules.ts", "app/(room)/activity/page.tsx", "app/(room)/dept/[id]/page.tsx", "app/start/page.tsx"]) assert.ok(read(f).includes("runLine("), `${f} shows a run's one line`);
+for (const f of ["core/desk-rules.ts", "app/(room)/activity/page.tsx", "app/start/page.tsx"]) assert.ok(read(f).includes("runLine("), `${f} shows a run's one line`);
 assert.ok(read("docs/run-briefs.md").includes("run summaries slice 2"));
 
 // ---- slice 3: Claude routines and hand-offs

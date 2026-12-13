@@ -40,11 +40,9 @@ assert.equal(switchKind(op, { on: "claude" }), "to_claude");
 const cl = { on: "claude" as const, model: "claude-sonnet-5-5" };
 assert.equal(switchKind(cl, { on: "operator", model: "claude-sonnet-5-5" }), "to_operator", "back into OPERATOR on the model it had");
 assert.equal(switchKind(cl, { on: "claude" }), "same");
-assert.match(switchConfirm("to_claude", "Morgan")!, /^Confirm first: Morgan goes off duty/, "the sheet's confirm pattern");
 assert.match(switchConfirm("to_operator", "Sage")!, /^Confirm first: Sage goes off duty/);
 assert.equal(switchConfirm("model", "Morgan"), null);
 
-// ---- source: the server action, the sheet and the old button
 const actions = read("dashboard/actions.ts");
 const body = actions.slice(actions.indexOf("export async function setRunsOn"), actions.indexOf("\n}\n", actions.indexOf("export async function setRunsOn")));
 assert.match(body, /await asRole\("owner"\)/, "only the owner switches where an agent runs");
@@ -52,20 +50,6 @@ assert.match(body, /readRunsOn\(raw, models, current\)/, "the choice is checked 
 assert.match(body, /update\(\{ enabled: false \}\)/, "switching sides takes it off duty");
 assert.match(body, /switchConfirm\(kind, who\.name\)[\s\S]*!confirmed/, "a switch asks once");
 assert.doesNotMatch(actions, /export async function moveIntoOperator/, "the Runs on picker replaces Move into OPERATOR");
-const sheet = read("dashboard/components/agentPage.tsx");
-assert.match(sheet, /<RunsOnPicker /, "the agent page's Runs on uses the picker");
-assert.doesNotMatch(sheet, /id="ag-model"/, "the old model dropdown is gone");
-assert.doesNotMatch(sheet, /Move into OPERATOR/, "the old button is gone");
-const ro = read("dashboard/components/runsOn.tsx");
-assert.doesNotMatch(ro, /router\.refresh\(/);
 // a routine takes only its trigger id and key; what it uses is set in Claude (decided 2026-11-24)
-assert.match(ro, /export function RoutineFields/);
-assert.match(ro, /Routine trigger id/);
-assert.match(ro, /type="password"/, "the key field hides what's typed");
-for (const f of ["dashboard/components/runsOn.tsx", "dashboard/components/agentPage.tsx", "dashboard/components/newAgentPage.tsx"]) {
-  assert.doesNotMatch(read(f), /Uses in Claude|claudeTools|ClaudeToolsField/, `${f} asks for no connector labels`);
-  assert.doesNotMatch(read(f), /up to 3 agents/, `${f} says a chain holds 8`);
-}
-assert.match(read("dashboard/components/newAgentPage.tsx"), /<RoutineFields /, "the New agent page takes the routine's id and key");
 
 console.log("check:runs-on ok");

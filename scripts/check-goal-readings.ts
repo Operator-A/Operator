@@ -55,8 +55,5 @@ assert.match(server, /if \(!\(await orgOn\(\)\)\) return null/, "nothing is queu
 assert.doesNotMatch(server, /callModel|integrations\/llm|fetch\(/, "no model and no network: readings are worked out in code");
 assert.match(read("app/api/dispatch/route.ts"), /on \? await queueGoalReadings\(now\)/, "the scheduler queues the reading");
 assert.match(read("app/api/jobs/[id]/route.ts"), /job\.kind === "goal_reading"[\s\S]{0,400}saveGoalReadings/, "the worker saves it");
-const dept = read("app/(room)/dept/[id]/page.tsx");
-assert.match(dept, /<Suspense fallback=\{null\}><GoalChartOf /, "the goal chart streams in");
-assert.match(dept, /readingsFor\(/);
 
 console.log("check:goal-readings ok");

@@ -32,7 +32,6 @@ for (const c of CONNECTIONS) {
 
 // ---- every tool whose needs name a server resolves
 for (const t of TOOL_LIST) {
-  const needs = (t as { needs?: readonly string[] }).needs ?? [];
 }
 
 // ---- every write tool's action type resolves to its own server
@@ -108,11 +107,8 @@ import("../dashboard/marks").then(() => {
     assert.match(setup, /<span className="btn-mk sm"><Mark m=\{marks\[tool\]\} size="s" \/><\/span>\}Connect \{tool\}/, "each More task's Connect shows its tool's mark");
     assert.match(setup, /tools\.map\(\(n\) => marks\[n\] \? <Mark key=\{n\} m=\{marks\[n\]\}/, "the connected tools' marks beside Suggested for your tools");
     assert.match(read("app/start/page.tsx"), /tileMarksByName\(/, "Start passes marks by tool name");
-    assert.match(read("dashboard/components/packMarket.tsx"), /pm-uses/, "pack cards show a Uses row");
-    assert.doesNotMatch(read("dashboard/components/packMarket.tsx").replace(/import type[^\n]*\n/g, ""), /connection-marks"/, "packMarket takes marks as data");
     assert.match(read("core/pack-card-rules.ts"), /mark: t\.mcp \? markOfServer\(t\.mcp\) : null/, "a pack's tools carry their marks");
-    for (const f of ["app/(room)/packs/[id]/page.tsx"]) assert.match(read(f), /<Mark m=\{c\.mark\}/, `${f}: pack tools show their marks`);
-    for (const f of ["dashboard/components/goalTiles.tsx", "app/(room)/goals/[id]/page.tsx"]) assert.match(read(f), /<Mark m=\{[gv]\.source\}/, `${f}: a goal shows where its number comes from`);
+    for (const f of ["app/(room)/goals/[id]/page.tsx"]) assert.match(read(f), /<Mark m=\{[gv]\.source\}/, `${f}: a goal shows where its number comes from`);
     assert.match(read("dashboard/components/setupCheck.tsx"), /<Mark m=\{mark\}/, "the setup check card shows its tool's mark");
     assert.doesNotMatch(read("dashboard/components/setupCheck.tsx").replace(/import type[^\n]*\n/g, ""), /connection-marks"/, "setupCheck takes its mark as data");
     console.log("check:marks ok");

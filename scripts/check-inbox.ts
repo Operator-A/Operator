@@ -104,7 +104,6 @@ assert.equal(headline(arrange([lone]), now), "1 waits for you · the soonest exp
 const st = strip(rows);
 assert.equal(st.rows.length, 3); assert.equal(st.total, 9);
 for (const t of [SHOPIFY_REFUND, SEND_EMAIL, DRAFT_EMAIL, SHOPIFY_STOCK, SHOPIFY_SHIP, SHOPIFY_DISCOUNT]) {
-  const one = ap("bram", t);
 }
 
 // ---- the address

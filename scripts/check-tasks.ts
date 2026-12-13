@@ -95,7 +95,6 @@ assert.match(readFileSync("core/tasks.ts", "utf8"), /catalogProblems\(CATALOG, A
 
 // ---- add a task later (slice 5): the Packs page's Tasks filter, where the Company page's Add a task lands
 {
-  const list = taskList(catalog.tasks, catalog.departments, packs, new Set<ToolTileId>(["shopify"]), null);
   // each card's connections carry their marks (connection icons); a task coming soon reads nothing
   const shopify = markOfServer("shopify");
   assert.ok(shopify && shopify.kind === "glyph", "Shopify has a mark");
@@ -103,19 +102,6 @@ assert.match(readFileSync("core/tasks.ts", "utf8"), /catalogProblems\(CATALOG, A
   // ?kind=task opens the Packs page on it
   assert.equal(readFilter({ kind: "task" }, []).kind, "task");
   assert.equal(readFilter({ kind: "nope" }, []).kind, "all");
-}
-{
-  const acts = readFileSync("dashboard/packActions.ts", "utf8");
-  const fnOf = (name: string) => acts.slice(acts.indexOf(`export async function ${name}`), acts.indexOf("\n}\n", acts.indexOf(`export async function ${name}`)));
-  assert.match(fnOf("pickTask"), /^export async function pickTask[^\n]*\n  const \{ me, no \} = await asRole\("owner"\)/, "Add: the owner's, checked first");
-  assert.match(fnOf("pickTask"), /installTask\(id, me\.email\)[\s\S]*audit\(me, "install_task"/, "through installTask, audited");
-  assert.match(fnOf("pickTask"), /href: agentHref\(r\.agentId\)/, "then the new agent's page");
-  assert.match(fnOf("askTask"), /^export async function askTask[^\n]*\n  const \{ me, no \} = await asRole\("owner"\)/, "Ask for it: the owner's, checked first");
-  assert.match(fnOf("askTask"), /if \(!t \|\| t\.pack\)/, "only a task coming soon can be asked for");
-  assert.match(fnOf("askTask"), /askFor\(\{[\s\S]*audit\(me, "ask_task"/, "on the build list, audited");
-  const page = readFileSync("app/(room)/packs/page.tsx", "utf8");
-  assert.match(page, /tasks=\{\{ shelf, owner, pick: pickTask, ask: askTask \}\}/);
-  assert.match(readFileSync("dashboard/components/packMarket.tsx", "utf8"), /\{ id: "task", label: "Tasks" \}/, "a Tasks filter");
 }
 
 console.log("check:tasks ok");

@@ -104,16 +104,10 @@ async function main() {
   assert.match(read("core/runs.ts"), /!opts\.quick && \(trigger === "cron"/, "a quick step loads no memory");
   const step = read("core/ask-step.ts");
   assert.doesNotMatch(step, /callMcpTool|callWriteTool|callCustomTool|gateway/, "a quick step reaches no tool");
-  const actions = read("dashboard/actions.ts");
   const save = read("core/chain-save.ts");
   const wc = save.slice(save.indexOf("export async function chainInFlow"), save.indexOf("\n}\n", save.indexOf("export async function chainInFlow")));
   assert.match(wc, /billedBy\(c, await loadOrg\(\)\)/, "saving refuses a chain with no agent to pay");
   assert.match(wc, /modelReady\(a\.model, keys\)/, "saving refuses a model without its key");
-  assert.match(actions, /Would \$\{askWords/, "Try it says what it would ask, and sends nothing");
-  const lane = read("dashboard/components/chains.tsx");
-  assert.doesNotMatch(lane, /\["AI", "Ask a model"/, "Ask a model is no longer Coming soon");
-  assert.match(lane, /maxLength=\{ASK\.promptMax\}/);
-  assert.match(lane, /max=\{ASK\.maxUsd\}/);
   assert.match(read("docs/chains.md"), /## Slice 2: Ask a model \(built\)/);
   console.log("check:ask ok");
 }

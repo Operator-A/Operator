@@ -5,16 +5,15 @@
 // wins over a community pack with its id; the catalog is read at most once an hour with no redirects and a size cap;
 // adding one keeps a copy in the business's packs; and OPERATOR never writes to GitHub.
 import assert from "node:assert/strict";
-import {mkdtempSync, mkdirSync, readFileSync, writeFileSync} from "node:fs";
-import {tmpdir} from "node:os";
-import {join} from "node:path";
-import {execFileSync} from "node:child_process";
-import {PACKS, packById} from "../core/packs";
-import {OPERATOR_VERSION} from "../core/version";
-import {CATALOG_CAPS, CATALOG_URL, catalogBase, catalogFile, catalogFileHref, checkEntry, mergedWords, readIndex, sha256, type CommunityPack} from "../core/pack-catalog-rules";
-import { noMatchWords} from "../core/pack-market-view";
-import {agentPage, commPage, readFilter} from "../core/pack-market-rules";
-import type {AgentPack, Pack} from "../core/pack-rules";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { PACKS, packById } from "../core/packs";
+import { OPERATOR_VERSION } from "../core/version";
+import { CATALOG_CAPS, CATALOG_URL, catalogBase, catalogFile, catalogFileHref, checkEntry, mergedWords, readIndex, sha256 } from "../core/pack-catalog-rules";
+import { agentPage, commPage } from "../core/pack-market-rules";
+import type { AgentPack, Pack } from "../core/pack-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 let n = 0;
@@ -86,21 +85,6 @@ eq(catalogFileHref("review-replies"), "https://github.com/Operator-A/packs/blob/
   eq([mergedWords({ merged: null, pr: 3 }), mergedWords({ merged: null, pr: null })], ["Pull request #3", null], "or what's known of it");
 }
 
-// ---- what a business sees: built in and its own uploads win; the newer of the catalog's and its kept copy
-{
-  const c = (p: Pack, pr: number | null = null): CommunityPack => ({ pack: p, merged: "2026-11-20", pr });
-  const rr3 = as(analyst, "review-replies", 3), rr2 = as(analyst, "review-replies", 2), inv = as(store, "inventory-watch"), gone = as(store, "left-the-repo");
-}
-
-// ---- the Packs page: Community beside Built in and Yours
-{
-  const cost = () => ({ perRun: 0.01, month: 1, atMost: 2 });
-  const comm = as(analyst, "review-replies", 3), own = as(store, "my-copy");
-  const f = { q: "", kind: "all" as const, tile: null, from: "community" as const };
-  eq(readFilter({ from: "community" }, []).from, "community", "From is read from the address");
-  ok(/among community packs/.test(noMatchWords({ ...f, q: "zzz" }, null)), "nothing matches, in words");
-}
-
 // ---- a community pack's page
 {
   const comm = as(analyst, "review-replies", 3);
@@ -128,31 +112,14 @@ eq(catalogFileHref("review-replies"), "https://github.com/Operator-A/packs/blob/
   ok(missing.code === 1 && /missing\.json, which isn’t there/.test(missing.out) && !/✕[^\n]*stray/.test(missing.out), "a listed file that isn't there fails");
 }
 
-// ---- the reader and where it's used
+// ---- where it's used (the catalog reader and the Packs page left with jobs slice 2 part 3)
 {
-  const r = read("core/pack-catalog.ts");
-  ok(/import "server-only"/.test(r), "the reader runs on the server only");
-  ok(/redirect: "error"/.test(r) && /method: "GET"/.test(r) && /AbortSignal\.timeout\(/.test(r), "GET only, no redirects, a timeout");
-  ok(/content-length/.test(r) && /> cap\) throw/.test(r), "a size cap on every file");
-  ok(/kept\.ttl/.test(r) && /CATALOG_CAPS\.everyMs/.test(r) && /CATALOG_CAPS\.retryMs/.test(r), "at most once an hour, a few minutes after a failure");
-  ok(/catalogBase\(process\.env\.PACK_CATALOG_URL\)/.test(r), "one address, which a self-hoster may change");
-  ok(/checkEntry\(e, t, OPERATOR_VERSION, BUILT_IN\)/.test(r), "every pack checked again before it's offered");
   eq(CATALOG_CAPS.everyMs, 3_600_000, "hourly");
-  const all = ["core/pack-catalog.ts", "core/pack-catalog-rules.ts", "dashboard/packMarket.ts", "core/org-packs.ts"].map(read).join("\n");
+  const all = ["core/pack-catalog-rules.ts", "core/org-packs.ts"].map(read).join("\n");
   ok(!/method: "(POST|PUT|PATCH|DELETE)"|api\.github\.com|GITHUB_TOKEN/.test(all), "OPERATOR never writes to GitHub");
   const org = read("core/org-packs.ts");
-  ok(/export async function keepCommunityCopy[\s\S]*?if \(packById\(p\.id, p\.kind\)\) return;[\s\S]*?h\.source !== "community"[\s\S]*?checkPack\(p/.test(org), "a kept copy never replaces a built-in or an own upload, and is checked first");
-  const inst = read("core/pack-install.ts");
-  eq((inst.match(/await keepCommunityCopy\(/g) ?? []).length, 3, "adding a department, filling a seat, or taking a newer version keeps a copy");
+  ok(/export async function keepCommunityCopy[\s\S]*?if \(packById\(p\.id, p\.kind\)\) return;[\s\S]*?h\.source !== "community"[\s\S]*?checkPack\(p/.test(org), "a kept copy never replaces a built-in or an upload, and is checked again");
   ok(/source in \('upload', 'export', 'community'\)/.test(read("supabase/migrations/20270117090000_org_packs_community.sql")), "org_packs keeps community copies");
-  const mk = read("dashboard/packMarket.ts");
-  ok(/export async function agentPacksHere/.test(mk) && /\.\.\.commP\.filter\(isAgent\)\]\.filter\(\(p\) => seatFits\(p, open\)\)/.test(mk) && /agentPacksHere\(\)/.test(read("app/(room)/dept/[id]/page.tsx")), "a seat can be filled from a community agent pack");
-  const pg = read("app/(room)/packs/page.tsx") + read("dashboard/components/packMarket.tsx");
-  ok(/down=\{data\.catalog === "down"\}/.test(pg) && /couldn’t be read from GitHub just now/.test(pg), "an unreachable catalog is one line; the rest still shows");
-  const sheet = read("dashboard/components/exportPage.tsx");
-  ok(/Share it with everyone on OPERATOR/.test(sheet) && /href=\{CATALOG_REPO\}/.test(sheet) && /Add file → Upload files/.test(sheet), "the Export page says how to share one by pull request");
-  ok(/id="xpg-author"/.test(sheet), "the owner may name the author on export");
-  ok(/rel="noopener noreferrer"/.test(read("app/(room)/packs/[id]/page.tsx")), "the GitHub link opens apart from OPERATOR");
 }
 
 console.log(`check:pack-catalog ok (${n} checks)`);

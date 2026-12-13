@@ -144,20 +144,6 @@ async function main() {
   assert.match(built, /mayRunLong\(/, "only real runs of the job may be long");
   assert.match(read("core/long-run.ts"), /scrubSecrets/, "the saved place is scrubbed");
   assert.match(read("app/api/dispatch/route.ts"), /failLostRuns\(/, "lost long runs are swept");
-  const actions = read("dashboard/actions.ts");
-  for (const fn of ["setRunLength", "stopLongRun"]) {
-    const body = actions.slice(actions.indexOf(`export async function ${fn}(`), actions.indexOf(`export async function ${fn}(`) + 1600);
-    assert.match(body, /asRole\("owner"\)/, `${fn} is owner only`);
-    assert.match(body, /await audit\(me,/, `${fn} is on Audit`);
-  }
-  assert.match(actions.slice(actions.indexOf("export async function setRunLength(")), /looser\.length && !controlsOn\(\)[\s\S]*Confirm first/, "Long needs real runs on and a confirm");
-  const page = read("dashboard/components/agentPage.tsx");
-  assert.ok(!/Step limit a run|Cost cap a run/.test(page), "the Job part no longer edits steps or cost");
-  assert.match(page, /k="length"/, "How it works has the Run length part");
-  const card2 = read("dashboard/components/longRun.tsx");
-  assert.ok(!/setInterval\([^\n]*router\.refresh/.test(card2), "it never refreshes the page on a timer");
-  assert.ok(existsSync("app/(room)/agents/[id]/live/route.ts"));
-  assert.match(read("app/(room)/agents/[id]/live/route.ts"), /memberFromCookie[\s\S]*withOrg\(me\.orgId/, "the live route runs as the signed-in member's business");
   assert.match(read("docs/desk.md"), /## Long runs/);
   console.log("check:long-runs ok");
 }

@@ -85,12 +85,15 @@ const D = 864e5, T0 = Date.parse("2026-12-09T13:00:00Z");
 // the range fits the readings; 0 when it's close; a far target is named, a near one drawn
 const far = fitRange([0.9, 2.3, 1.3, 1], 12);
 assert.equal(far.lo, 0, "small positive readings start at 0, so 1 isn't read as a big swing");
+assert.ok(far.hi > 2.3 && far.hi < 3, "the line fills the chart");
 assert.equal(far.targetOff, "above", "a target more than twice the readings' range away is named, not drawn");
 assert.ok(far.all && far.all.hi >= 12, "Show the target has a range that fits it in");
 const near = fitRange([4, 5, 7], 6);
 assert.equal(near.targetOff, null, "a target among the readings is drawn");
 assert.ok(near.lo <= 4 && near.hi >= 7);
 assert.equal(fitRange([100, 104], 50).targetOff, "below", "far below is named too");
+const flatR = fitRange([5, 5], null);
+assert.ok(flatR.lo < 5 && flatR.hi > 5, "a flat line sits inside the range");
 assert.ok(fitRange([200, 210], null).lo > 100, "readings far from 0 don't start at 0");
 // gaps: readings more than 2 days apart get a dotted join
 // quiet: more than 2 days without a reading, and why
