@@ -7,7 +7,8 @@ import { NewJobHome } from "@/dashboard/components/library";
 import { atLeast } from "@/core/roles";
 import { JOBMAP_CAPS, readMap } from "@/core/jobmap-rules";
 import { jobCatalog } from "@/core/jobmaps";
-import { libraryJob, libraryMap } from "@/core/job-library";
+import { libraryMap } from "@/core/job-library";
+import { findLibraryJob } from "@/core/jobs-catalog";
 import { readLibraryId } from "@/core/job-library-rules";
 import { loadDraft } from "@/core/job-drafts";
 import { SOURCE_WORDS } from "@/core/job-draft-rules";
@@ -26,11 +27,11 @@ export default async function NewJob({ searchParams }: { searchParams: Promise<{
       banner={{ label: SOURCE_WORDS[draft.source], text: `A model wrote ${n === 1 ? "this step" : `these ${n} steps`}${draft.source === "words" ? " from what you said" : ""}. Check each one: open a step to change who does it, what it reads and what it hands on. Nothing runs and no step gets a tool until you Save map.`, words: draft.words || undefined, left: draft.left }} />;
   }
   const from = readLibraryId(q.from);
-  const lib = from ? libraryJob(from) : undefined;
+  const lib = from ? await findLibraryJob(from) : undefined;
   if (lib) {
     const m = readMap(libraryMap(lib), jobCatalog()).map;
     return <JobEditor id={null} title={m.title} why={m.why} department={m.department} budget={m.budgetUsd} steps={m.steps} start={m.start} menu={menu}
-      banner={{ label: "From the library", text: `“${lib.title}” as a new job. Check each step: open one to change who does it, what it reads and what it hands on. Nothing runs and no step gets a tool until you Save map.` }} />;
+      banner={{ label: "from" in lib ? "From the community library" : "From the library", text: `“${lib.title}” as a new job. Check each step: open one to change who does it, what it reads and what it hands on. Nothing runs and no step gets a tool until you Save map.` }} />;
   }
   if (q.blank === "1") return <JobEditor id={null} title="" why="" budget={JOBMAP_CAPS.budgetUsd.start} steps={[]} menu={menu} />;
   const { cards } = await libraryCards(menu);

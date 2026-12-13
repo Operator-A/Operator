@@ -25,7 +25,7 @@ export const fits = (needs: readonly Need[]) => needs.every((n) => n.connected);
 /** Who does each step, in order: the squares on a library card. Every tool step starts at Ask me, so it reads as a check. */
 export const squaresOf = (map: JobMap): Who[] => map.steps.map((s) => whoOf(s, false));
 
-export interface LibraryCard { id: string; title: string; blurb: string; department: string; squares: Who[]; needs: Need[]; fits: boolean; steps: number }
+export interface LibraryCard { id: string; title: string; blurb: string; department: string; squares: Who[]; needs: Need[]; fits: boolean; steps: number; /** a community job: who shared it and when it was merged */ shared?: string }
 /** Cards grouped by department, A to Z, with the jobs that fit first inside each. */
 export function byDepartment(cards: readonly LibraryCard[]): { name: string; cards: LibraryCard[] }[] {
   const groups = new Map<string, LibraryCard[]>();
@@ -39,4 +39,5 @@ export function firstPicks(cards: readonly LibraryCard[], n = 3): LibraryCard[] 
   return [...cards].sort((a, b) => a.needs.filter((x) => !x.connected).length - b.needs.filter((x) => !x.connected).length).slice(0, n);
 }
 /** A library id from a link: only known shapes, so a page never trusts the address. */
-export const readLibraryId = (v: unknown) => (typeof v === "string" && /^[a-z0-9_]{1,40}$/.test(v) ? v : null);
+/** Built-in ids use underscores, community ids dashes (core/job-catalog-rules.ts). */
+export const readLibraryId = (v: unknown) => (typeof v === "string" && /^[a-z0-9][a-z0-9_-]{0,40}$/.test(v) ? v : null);

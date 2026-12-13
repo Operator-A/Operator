@@ -64,6 +64,17 @@ export function PreflightBox({ jobId, problems, onClose }: { jobId: string; prob
   );
 }
 
+/** Export (community jobs): the job as a job file, downloaded in the browser; nothing is sent anywhere. */
+export function ExportJob({ name, body }: { name: string; body: string }) {
+  const save = () => {
+    const url = URL.createObjectURL(new Blob([body], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return <button type="button" className="jb-btn" onClick={save}>Export</button>;
+}
+
 export function StopRun({ jobId, runId }: { jobId: string; runId: string }) {
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);

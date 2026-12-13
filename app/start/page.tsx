@@ -80,7 +80,8 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
 
 /** Your first job (jobs slice 4a): up to 3 library jobs that fit the tools just connected, or the New job page. */
 async function Job({ owner }: { owner: boolean }) {
-  const { cards } = await libraryCards();
+  // built-in jobs only: setup's pick is checked against the built-in library in code (setupFirstJob)
+  const { cards } = await libraryCards(undefined, false);
   const picks = firstPicks(cards).map((c) => ({ id: c.id, title: c.title, line: `${c.needs.map((n) => n.name).join(", ") || "OPERATOR"} · ${c.blurb}`, squares: c.squares, pick: setupFirstJob.bind(null, `lib:${c.id}`) }));
   return <FirstJob owner={owner} picks={picks} make={setupFirstJob.bind(null, "new")} later={setupFirstJob.bind(null, "jobs")} back={setupGo.bind(null, "brand")} />;
 }
