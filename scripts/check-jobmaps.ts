@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import {
   ACTION_DONE, BY_HAND, JOBMAP_CAPS, claimable, jobDaysOf, readStart, startWords, startsBetween, PULSE_MS, calc, inWords, outWords, pulseKey, pulseLine, holdOf, isDoerId, keyFor, preflight, previewOf, readAnswer, readDone, readMap, runStateOf, startable, stepCap, stepPrompt, waitsWords,
   type Catalog, type JobMap, type JobStep, type RunStepRow, type YouStep,
-  DEPT_MAX, byDept, deptChoices, readDept,
+  DEPT_MAX, byDept, deptChoices, readDept, blockOf,
   CHECK_CLEAN, CHECK_NOTE, SENT_BACK, checkClean, readCheck, sentBackWhy,
 } from "../core/jobmap-rules";
 
@@ -124,6 +124,33 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   // a step saved without waitsOn (a hand-made row) doesn't break the page
   const loose = { key: "a", title: "A", goesIn: "", comesOut: "", doneWhen: "", kind: "you", ask: "done", options: [], unit: "" } as unknown as JobStep;
   assert.equal(waitsWords({ title: "", why: "", budgetUsd: 5, steps: [loose] }, loose), "Starts first");
+}
+
+// a blocked step in words a person can act on (decided 2026-12-13): every reason code writes gets its own box and fix
+{
+  const fix = (why: string, kind: "model" | "action" | "code" = "action") => { const b = blockOf(why, kind); return `${b.who}:${b.fix}`; };
+  assert.equal(fix("This step has no doer. Save the job's map again."), "you:save");
+  assert.equal(fix("The job's $5.00 budget is spent. Raise it on Edit map, then run the step again."), "you:budget");
+  assert.match(blockOf("The job's $5.00 budget is spent.", "model").what, /\$5\.00/);
+  const nd = blockOf("Not done: 18 of 35 products were never visible.", "model");
+  assert.equal(`${nd.who}:${nd.fix}:${nd.alt}`, "you:edit:retry"); assert.equal(nd.quote, "18 of 35 products were never visible.", "the model's own words come back as a quote");
+  assert.equal(blockOf("Not done: It didn't say whether the step is done.", "model").quote, null, "code's own words are never quoted as the model's");
+  assert.equal(fix("It didn't stage anything to propose."), "you:edit");
+  assert.equal(fix("A card was turned down."), "you:retry");
+  assert.equal(fix("A card expired before anyone decided."), "you:retry");
+  assert.equal(fix("A card was sent back for a revision."), "you:retry");
+  assert.equal(fix("The gateway refused a card."), "rule:card");
+  assert.equal(fix("A card couldn't be applied."), "you:retry");
+  assert.equal(fix("The run didn't finish: Stopped at the turn limit."), "us:retry");
+  assert.equal(fix("The run failed: fetch failed"), "us:retry");
+  assert.equal(fix("An earlier number is missing, or it would divide by 0.", "code"), "you:edit");
+  assert.equal(fix("The run was stopped."), "you:null");
+  assert.equal(fix("Something new"), "us:retry", "an unknown reason still gets Run again");
+  // every reason the engine writes is one the box knows (none falls through to the plain box)
+  const eng = read("core/jobmaps.ts");
+  const said = [...eng.matchAll(/block\("([^"$`]+)"/g)].map((m) => m[1]);
+  assert.ok(said.length >= 2, "found the engine's block reasons");
+  for (const w of said) assert.notEqual(blockOf(w, "action").what, w, `the box knows "${w}"`);
 }
 // calculations
 {
