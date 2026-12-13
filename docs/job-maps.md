@@ -197,7 +197,7 @@ address in `app/`, `dashboard/` or `core/` whose first part isn't a folder under
 
 ## Fixes from the first real practice run (2026-12-13)
 
-The first practice run of a real job (Write product pages, One Two) found three things, fixed together:
+The first practice run of a real job (Write product pages, in a pre-launch store) found three things, fixed together:
 
 - A step's model finishes with a plain result, not a run brief: a brief rewrote the result into one summary line, so the
   `DONE` line and the list the next step needs were lost and every model step read as not done.

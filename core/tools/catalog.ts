@@ -223,7 +223,7 @@ const TOOLS_LIST: ToolDef[] = [
   {
     id: "shopify_product_copy", label: "Product copy", detail: `Active products (up to 50), or only those of one product type: title, type, vendor, tags, description (its first ${COPY_SHOWN} characters, with its full length counted in code) and SEO title and description. No customer data. Each product has a pick code a copy change can name`,
     kind: "read", group: "shopify", trusted: true, needs: SHOPIFY, costUsd: 0,
-    params: [{ name: "product_type", type: "text", maxLength: 60, optional: true, description: "Only products of this exact type, like Coffee (any case). Leave it out for every product." }],
+    params: [{ name: "product_type", type: "text", maxLength: 60, optional: true, description: "Only products of this exact type, like Shirts (any case). Leave it out for every product." }],
     run: async (input) => {
       // one type keeps the reply short enough to reach the model whole: 35 products with long descriptions were cut off at
       // 17 in the first practice run of a product pages job (2026-12-13)
