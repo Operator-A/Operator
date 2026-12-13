@@ -489,6 +489,21 @@ export async function stopRun(runId: string, me: { email: string }): Promise<{ o
   return { ok: true, text: "Stopped." };
 }
 
+/**
+ * A card was decided (approved and applied, turned down, cancelled or retried): the runs whose steps hold on it move on
+ * now, not at the scheduler's next round. Reads the cards' own status again (settleHolding); the decision itself is never
+ * taken from the caller. Returns how many runs it moved.
+ */
+export async function wakeHoldingRuns(actionIds: readonly string[], origin: string): Promise<number> {
+  const ids = [...new Set(actionIds)].filter(Boolean).slice(0, 50);
+  if (!ids.length) return 0;
+  const { data, error } = await db().from("job_map_steps").select("run_id").eq("state", "holding").overlaps("action_ids", ids);
+  if (error) return 0;
+  let n = 0;
+  for (const runId of new Set((data ?? []).map((r) => r.run_id as string))) { if ((await advance(runId, origin)) !== null) n++; }
+  return n;
+}
+
 /** The scheduler's round (app/api/dispatch): every running run moves on, so steps holding on cards settle. Returns how many moved. */
 export async function tickJobRuns(origin: string): Promise<number> {
   const { data, error } = await db().from("job_map_runs").select("id").eq("state", "running").limit(JOBMAP_CAPS.activeRuns * 2);

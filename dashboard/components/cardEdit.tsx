@@ -185,7 +185,7 @@ function TalkPanel({ id, agentName, onClose }: { id: string; agentName: string; 
 /** Class names for the two places a card is drawn: a department card (`card`) and the Inbox's open card (`inbox`). */
 const KIT = {
   card: { bar: "dp-btns ce-bar", edit: "dp-btn ce-chip", back: "dp-btn ce-chip", talk: "dp-btn ce-chip", go: "ce-go", cancel: "ce-cancel", acts: "ce-acts", box: "ce-box" },
-  inbox: { bar: "ibx-foot", edit: "ibx-btn", back: "ibx-btn", talk: "ibx-btn", go: "ibx-btn dark", cancel: "ibx-btn", acts: "ibx-foot ce-ibx-acts", box: "ce-box ce-ibx-box" },
+  inbox: { bar: "ibx-foot ce-ibx-bar", edit: "ibx-btn", back: "ibx-btn", talk: "ibx-btn", go: "ibx-btn dark", cancel: "ibx-btn", acts: "ibx-foot ce-ibx-acts", box: "ce-box ce-ibx-box" },
 } as const;
 
 /**
@@ -227,7 +227,7 @@ export function CardEdit({ id, agentName, deptName, edit, draft, middle, lead, t
         {lead}
         {edit && <button type="button" className={k.edit} onClick={open}><PencilIcon />Edit</button>}
         {sendBack && <SendBack id={id} agentName={agentName} next={(rev?.n ?? 1) + 1} max={rev?.of ?? 3} className={k.back} />}
-        {sendBack && <button type="button" className={`${k.talk} ce-talk-b`} aria-pressed={talking} onClick={() => setTalking(!talking)}><TalkIcon />Talk to {agentName}</button>}
+        {sendBack && <button type="button" className={`${k.talk} ce-talk-b`} aria-pressed={talking} aria-label={`Talk to ${agentName}`} onClick={() => setTalking(!talking)}><TalkIcon /><span>Talk<span className="ce-talk-who"> to {agentName}</span></span></button>}
         {tail}
       </div>
       {talking && <TalkPanel id={id} agentName={agentName} onClose={(done) => { setTalking(false); if (done) setToast(done); }} />}

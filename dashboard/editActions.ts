@@ -23,6 +23,7 @@ import { agentNames } from "@/core/org";
 import { orgId, withOrg } from "@/core/tenancy";
 import { selfOrigin } from "./aiConnect";
 import { asRole } from "./data";
+import { wakeJobs } from "./jobWake";
 
 interface Result { ok: boolean; text: string }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,6 +38,7 @@ export async function approveEdited(approvalId: string, edits: Record<string, st
     if (!d) { revalidatePath("/", "layout"); return { ok: false, text: "That item was already decided or has expired." }; }
     if ("refused" in d) return { ok: false, text: d.refused };
     const res = controlsOn() ? await applyApproved([d.actionId]) : { ok: true, text: "Approved, not applied yet: real runs are switched off on this OPERATOR." };
+    await wakeJobs([d.actionId]);
     // the agent's learn run (slice 2) suggests a lesson
     const origin = await selfOrigin(), org = await orgId();
     after(() => withOrg(org, async () => {
@@ -71,6 +73,7 @@ export async function sendBackCard(approvalId: string, note: string): Promise<Re
     const d = await sendBackForRevision(approvalId, words, me.email);
     if (!d) { revalidatePath("/", "layout"); return { ok: false, text: "That item was already decided or has expired." }; }
     if ("refused" in d) return { ok: false, text: d.refused };
+    await wakeJobs([d.actionId]);
     const origin = await selfOrigin(), org = await orgId();
     after(() => withOrg(org, async () => { try { await queueRevise(approvalId, origin ?? ""); } catch (e) { console.error("[revise] queue", e); } }));
     revalidatePath("/", "layout");

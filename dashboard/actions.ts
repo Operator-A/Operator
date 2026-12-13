@@ -37,6 +37,7 @@ import { getRoster, asRole } from "./data";
 import { setOrg } from "@/core/org-switch";
 import { planBlock } from "@/core/extensions";
 import { controlsOn } from "./session";
+import { wakeJobs } from "./jobWake";
 
 export interface ActionResult { ok: boolean; text: string }
 
@@ -213,6 +214,7 @@ export async function approve(approvalId: string): Promise<ActionResult> {
     const d = await decideWithTrust(approvalId, "approve", me.email);
     if (!d) { revalidatePath("/", "layout"); return { ok: false, text: "That item was already decided or has expired." }; }
     const res = await applyNow([d.actionId]);
+    await wakeJobs([d.actionId]);
     revalidatePath("/", "layout");
     await audit(me, "approve", approvalId);
     return { ...res, text: `${res.text}${d.trust}` };
@@ -231,6 +233,7 @@ export async function reject(approvalId: string, reason?: string, scope?: string
   try {
     const d = await decideWithTrust(approvalId, "reject", me.email, why || undefined, kind);
     if (!d) { revalidatePath("/", "layout"); return { ok: false, text: "That item was already decided or has expired." }; }
+    await wakeJobs([d.actionId]);
     let more = "";
     const { data: ap } = await db().from("approvals").select("agent_id, title").eq("id", approvalId).single();
     if (why && ap) {
@@ -268,6 +271,7 @@ export async function approveLike(approvalIds: string[]): Promise<ActionResult> 
     const actionIds: string[] = [];
     for (const id of like.ids) { const a = await decide(id, "approve", me.email); if (a) actionIds.push(a); }
     const res = actionIds.length ? await applyNow(actionIds) : { ok: false, text: "Nothing left to approve." };
+    await wakeJobs(actionIds);
     revalidatePath("/", "layout");
     if (actionIds.length) await audit(me, "approve_like", null, { approved: actionIds.length, tool: rows[0]?.tool ?? null });
     return actionIds.length ? { ok: res.ok, text: `Approved ${actionIds.length}. ${res.text}` } : res;
@@ -287,6 +291,7 @@ export async function retryAction(actionId: string): Promise<ActionResult> {
     const back = await retry(actionId);
     if (!back) return { ok: false, text: "Only a failed change can be retried." };
     const res = await applyNow([actionId]);
+    await wakeJobs([actionId]);
     revalidatePath("/", "layout");
     await audit(me, "retry_action", actionId);
     return res;
@@ -582,6 +587,7 @@ export async function cancelAction(actionId: string, kind: string): Promise<Acti
     const text = await cancelScheduled(actionId, kind, me.email);
     revalidatePath("/", "layout");
     if (!text) return { ok: false, text: "Too late: its undo window already ended, or it was cancelled." };
+    await wakeJobs([actionId]);
     await audit(me, "cancel_action", actionId, { kind });
     return { ok: true, text };
   } catch (e) { return fail(e); }
