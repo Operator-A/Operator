@@ -9,7 +9,7 @@ import "server-only";
 // Outputs, previews and answers are a model's or a person's words and data: they never pick a recipient, URL, product or
 // category, and the gateway and integrations never read them (lint).
 import { db } from "@/core/db";
-import { overviewSig } from "./overview-rules";
+import { overviewSig, stepId, whoCounts, type DayRow } from "./overview-rules";
 import { saveSpecVersion, activateSpecVersion, RUN_LIMITS, type AgentSpec } from "@/core/agent-spec";
 import { runExplore } from "@/core/runner";
 import { withRun } from "@/core/runs";
@@ -501,22 +501,62 @@ export interface StepHandoff { level: Level; offer: { to: Level; clean: number }
 
 /** Each tool step's hand-off by step key, worked out from its doer's record in one round. */
 export async function stepHandoffs(steps: readonly JobStep[]): Promise<Record<string, StepHandoff>> {
-  const acts = steps.filter((s): s is ActionStep & { doer: string } => s.kind === "action" && !!s.doer && !!gatewayOf(s.action));
-  if (!acts.length) return {};
+  return Object.fromEntries(await handoffsOf(steps.map((s) => ({ id: s.key, step: s }))));
+}
+
+/** The same for every saved job at once (the Overview), keyed by stepId(job, key): one trust read for all of them. */
+export async function jobHandoffs(jobs: readonly { id: string; steps: readonly JobStep[] }[]): Promise<Map<string, StepHandoff>> {
+  return new Map(await handoffsOf(jobs.flatMap((j) => j.steps.map((s) => ({ id: stepId(j.id, s.key), step: s })))));
+}
+
+/** The steps on Allow (with or without undo), keyed by stepId, from the doers' own levels. */
+export const allowedOf = (h: ReadonlyMap<string, StepHandoff>): Set<string> => new Set([...h].filter(([, x]) => x.level !== "draft").map(([k]) => k));
+
+async function handoffsOf(items: readonly { id: string; step: JobStep }[]): Promise<[string, StepHandoff][]> {
+  const acts = items.filter((x): x is { id: string; step: ActionStep & { doer: string } } => x.step.kind === "action" && !!x.step.doer && !!gatewayOf(x.step.action));
+  if (!acts.length) return [];
   const rows = await listTrust();
-  const got = await standingsOf(acts.map((s) => ({ agentId: s.doer, tool: gatewayOf(s.action)! })), rows);
-  const out: Record<string, StepHandoff> = {};
-  for (const s of acts) {
+  const pairs = [...new Map(acts.map(({ step: s }) => [`${s.doer}:${s.action}`, { agentId: s.doer, tool: gatewayOf(s.action)! }])).values()];
+  const got = await standingsOf(pairs, rows);
+  const out: [string, StepHandoff][] = [];
+  for (const { id, step: s } of acts) {
     const g = got.find((x) => x.agentId === s.doer && x.tool === gatewayOf(s.action));
     if (!g) continue;
     const st = g.standing;
     const open = !!g.row?.offer_level && st.kind === "offer" && st.to === g.row.offer_level;
-    out[s.key] = {
+    out.push([id, {
       level: g.level, suggests: st.kind !== "owner", offer: open && st.kind === "offer" ? { to: st.to, clean: st.clean } : null,
       clean: st.kind === "offer" ? st.clean : st.kind === "progress" ? st.clean : 0, decided: st.kind === "progress" ? st.decided : st.kind === "offer" ? TRUST.window : 0,
-    };
+    }]);
   }
   return out;
+}
+
+// ---- Who does each step, day by day (overview map slice 2)
+
+/**
+ * Today's row of who does each step of the saved maps, written once a day by the scheduler (the first tick of the
+ * business's day). Counts only, worked out in code; nothing here changes a level. Returns whether it wrote one.
+ */
+export async function snapHandoffDay(now: number, tz: string): Promise<boolean> {
+  const day = localDate(tz, 0, new Date(now));
+  const have = await db().from("handoff_days").select("day").eq("day", day).maybeSingle();
+  if (have.error) { if (/handoff_days/.test(have.error.message)) return false; throw new Error(have.error.message); }
+  if (have.data) return false;
+  const { data, error } = await db().from("job_maps").select("id, steps").eq("state", "ready").limit(100);
+  if (error) throw new Error(error.message);
+  const jobs = (data ?? []).map((r) => ({ id: (r as { id: string }).id, steps: ((r as { steps: JobStep[] | null }).steps ?? []) }));
+  const c = whoCounts(jobs, allowedOf(await jobHandoffs(jobs)));
+  const { error: e2 } = await db().from("handoff_days").upsert({ day, by_ai: c.ai, by_check: c.check, by_you: c.you, by_code: c.code }, { onConflict: "org_id,day", ignoreDuplicates: true });
+  if (e2) throw new Error(e2.message);
+  return true;
+}
+
+/** The last few weeks of daily rows, for the then bar. Empty until the table exists or the first day is counted. */
+export async function handoffHistory(): Promise<DayRow[]> {
+  const { data, error } = await db().from("handoff_days").select("day, by_ai, by_check, by_you, by_code").order("day", { ascending: false }).limit(60);
+  if (error) return [];
+  return (data ?? []).map((r) => { const x = r as Record<string, unknown>; return { day: String(x.day), ai: num(x.by_ai), check: num(x.by_check), you: num(x.by_you), code: num(x.by_code) }; });
 }
 
 /** The saved job's tool step and its doer: never a doer or tool named in a request. */

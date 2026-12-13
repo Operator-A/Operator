@@ -6,7 +6,7 @@ import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
 import { ASK_WORDS, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { AnswerStep, CheckStep, JobPulse, PulseLine, RetryStep, StartRun, StepLevel, StepOffer, StopRun } from "./jobsClient";
 import { CHECK_CLEAN, SENT_BACK, pulseKey, type checkClean } from "@/core/jobmap-rules";
-import { overviewOf } from "@/core/overview-rules";
+import { overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
 import { OverviewMap } from "./overview";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -25,7 +25,7 @@ const CHIP: Readonly<Record<RunState | "new", { label: string; cls: string }>> =
 };
 const DOT: Readonly<Record<StepState, string>> = { waiting: "todo", queued: "now", doing: "now", holding: "you", yours: "you", blocked: "block", done: "done" };
 
-export function JobsHome({ jobs, runs, steps, tz, owner, missing, view }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string; view: "map" | "list" }) {
+export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string; view: "map" | "list"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] } }) {
   const waits = jobs.flatMap((j) => {
     const run = runs.get(j.id);
     if (!run || run.state !== "running") return [];
@@ -48,7 +48,7 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view }: { jobs
       </div>
       {missing && <p className="jb-note">{missing}</p>}
       {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
-      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps)} />}
+      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} />}
       {view === "list" && waits.length > 0 && (
         <section className="jb-glass jb-waits" aria-label="Waiting on you">
           <div className="jb-row"><b>Waiting on you</b><span className="jb-chip you">{waits.length}</span><span className="jb-sub">Each one holds a job until you do it.</span></div>

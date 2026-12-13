@@ -8,7 +8,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { overviewPulseOf } from "@/dashboard/jobmapActions";
 import { PULSE_MS } from "@/core/jobmap-rules";
-import { CHIP_WORDS, LENS_KEY, NOW_ORDER, NOW_WORDS, WHO_LONG, WHO_ORDER, WHO_WORDS, readLens, type JobChip, type Lens, type Now, type Overview, type OvStep, type Who } from "@/core/overview-rules";
+import { TRUST } from "@/core/trust-rules";
+import { SplitBar } from "@/dashboard/components/charts";
+import { StepOffer } from "@/dashboard/components/jobsClient";
+import { CHIP_WORDS, LENS_KEY, NOW_ORDER, NOW_WORDS, WHO_LONG, WHO_ORDER, WHO_WORDS, readLens, type JobChip, type ReadyStep, type ThenNow, type TimeBar, type Lens, type Now, type Overview, type OvStep, type Who } from "@/core/overview-rules";
 
 const CHIP_CLS: Readonly<Record<JobChip, string>> = { running: "blue", practice: "blue", yours: "you", blocked: "red", done: "green", stopped: "grey", new: "grey" };
 
@@ -46,7 +49,7 @@ let picked: Lens | null = null;
 const lensNow = (): Lens => { try { return readLens(localStorage.getItem(LENS_KEY) ?? picked); } catch { return readLens(picked); } };
 const onLens = (cb: () => void) => { window.addEventListener(LENS_KEY, cb); window.addEventListener("storage", cb); return () => { window.removeEventListener(LENS_KEY, cb); window.removeEventListener("storage", cb); }; };
 
-export function OverviewMap({ ov }: { ov: Overview }) {
+export function OverviewMap({ ov, time, ready, owner }: { ov: Overview; time: ThenNow | null; ready: readonly ReadyStep[]; owner: boolean }) {
   const lens = useSyncExternalStore(onLens, lensNow, () => readLens(null));
   const [sel, setSel] = useState<string | null>(null);
   const pick = (l: Lens) => { try { localStorage.setItem(LENS_KEY, l); } catch { /* private mode: not kept */ } window.dispatchEvent(new Event(LENS_KEY)); picked = l; };
@@ -122,8 +125,51 @@ export function OverviewMap({ ov }: { ov: Overview }) {
               <><span className="jb-lab">No step picked</span><b className="ov-sname">Tap a square</b><span className="jb-sub">See who does the step and where it stands.</span></>
             )}
           </section>
+          {time && <OverTime t={time} />}
+          <Ready list={ready} owner={owner} />
         </aside>
       </div>
     </div>
+  );
+}
+
+/** One day's bar, split by who does each step (visx, through the shared SplitBar). */
+function DayBar({ b }: { b: TimeBar }) {
+  const parts = WHO_ORDER.map((w) => ({ value: b.counts[w], fill: `var(--ov-${w})`, tip: `${WHO_WORDS[w]}: ${b.counts[w]}` }));
+  return (
+    <div className="ov-bar">
+      <span className="jb-sub">{b.label}</span>
+      {b.total > 0 ? <SplitBar parts={parts} height={14} label={`${b.label}: ${WHO_ORDER.map((w) => `${WHO_WORDS[w]} ${b.counts[w]}`).join(", ")}`} className="ov-split-bar" /> : <span className="ov-bar-none" />}
+    </div>
+  );
+}
+
+/** "Jobs change over time": today's bar beside the one from 4 weeks ago, counted daily in code. */
+function OverTime({ t }: { t: ThenNow }) {
+  return (
+    <section className="jb-glass ov-card" aria-label="Steps move to AI">
+      <b className="ov-ct">Jobs change over time</b>
+      <p className="jb-sub">A step moves from you to AI once it proves itself, and only when you hand it off. New steps join as you map more of the work.</p>
+      {t.then && <DayBar b={t.then} />}
+      <DayBar b={t.now} />
+      <span className="jb-sub ov-small">{t.line}</span>
+    </section>
+  );
+}
+
+/** Tool steps OPERATOR suggests handing off. Only the owner's tap moves one. */
+function Ready({ list, owner }: { list: readonly ReadyStep[]; owner: boolean }) {
+  return (
+    <section className="jb-glass ov-card" aria-label="Ready to hand off">
+      <b className="ov-ct">Ready to hand off</b>
+      {list.length === 0 && <span className="jb-sub">Nothing yet. A step that sends or saves is suggested once {TRUST.needed} of its last {TRUST.window} cards went through unedited.</span>}
+      {list.map((r) => (
+        <div key={`${r.jobId}/${r.key}`} className="ov-ready">
+          <div className="ov-ready-t"><b>{r.title}</b><span className="jb-sub">{r.job} · {r.clean} of its last {r.of} went through unedited</span></div>
+          {owner ? <StepOffer jobId={r.jobId} stepKey={r.key} words={["Hand off", "Not now"]} light /> : <span className="jb-sub ov-small">The owner can hand it off.</span>}
+        </div>
+      ))}
+      <span className="jb-sub ov-small">Only you move a step. Money, refunds, stock and first emails are never suggested.</span>
+    </section>
   );
 }

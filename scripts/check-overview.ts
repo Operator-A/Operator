@@ -3,10 +3,11 @@
 // runs too), the job's chip, the legend counts, departments A to Z with No department last, the poll's signature, the
 // remembered lens, and the wiring: Home is the map with a List view, /jobs opens the list, the menu says Overview, the
 // poll only reads (viewer, READ_ONLY) and redraws only on a change, the rules ask no model, and the page reads in one round.
+// Slice 2: Allow levels per job, the daily who-does-it counts, then/now bars and Ready to hand off (owner only).
 // Run: npm run check:overview
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { FIRST_LENS, NOW_WORDS, WHO_WORDS, nowOf, overviewOf, overviewSig, readLens, whoOf } from "../core/overview-rules";
+import { FIRST_LENS, NOW_WORDS, THEN_DAYS, WHO_WORDS, minusDays, nowOf, overviewOf, overviewSig, readLens, readyOf, stepId, thenNow, whoCounts, whoOf } from "../core/overview-rules";
 import type { JobStep } from "../core/jobmap-rules";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -20,7 +21,7 @@ const you = (key: string): JobStep => ({ ...base, key, title: `Y ${key}`, kind: 
 assert.equal(whoOf(model("a")), "ai");
 assert.equal(whoOf(model("a", { check: true })), "check", "a model step with Check it first is checked by you");
 assert.equal(whoOf(action("b")), "check", "a tool step starts at Ask me");
-assert.equal(whoOf(action("b"), new Set(["b"])), "ai", "a tool step at Allow is AI does it");
+assert.equal(whoOf(action("b"), true), "ai", "a tool step at Allow is AI does it");
 assert.equal(whoOf(code("c")), "code");
 assert.equal(whoOf(you("d")), "you");
 
@@ -73,6 +74,36 @@ assert.equal(blocked.working, false, "nothing working: no poll");
 assert.equal(overviewOf([], new Map(), new Map()).depts.length, 0, "no jobs: no panels");
 assert.equal(overviewSig([{ run_id: "b", key: "x", state: "done" }, { run_id: "a", key: "y", state: "doing" }]), "a/y:doing,b/x:done", "order doesn't change the signature");
 
+// Allow is per job: the same key in another job stays Ask me
+const al = overviewOf(jobs, runs, steps, new Set([stepId("j1", "c")]));
+assert.equal(al.depts[0].jobs[0].steps[2].who, "ai", "j1's tool step on Allow"); assert.equal(al.depts[0].jobs[1].steps[1].who, "check", "j4's tool step still Ask me");
+assert.deepEqual(al.who, { ai: 5, check: 1, you: 2, code: 1 });
+
+// who does it, day by day (slice 2)
+assert.deepEqual(whoCounts(jobs), { ai: 4, check: 2, you: 2, code: 1 }, "the day's counts match the map's");
+assert.deepEqual(whoCounts(jobs, new Set([stepId("j4", "b")])), { ai: 5, check: 1, you: 2, code: 1 });
+assert.equal(minusDays("2027-03-01", 1), "2027-02-28"); assert.equal(minusDays("2027-01-10", -THEN_DAYS), "2027-02-07");
+const today = { ai: 6, check: 2, you: 3, code: 1 };
+const fresh = thenNow([], today, "2027-01-10");
+assert.equal(fresh.then, null, "no history yet: only today's bar"); assert.equal(fresh.now.total, 12); assert.match(fresh.line, /from Feb 7/);
+const young = thenNow([{ day: "2027-01-05", ai: 1, check: 1, you: 1, code: 1 }], today, "2027-01-10");
+assert.equal(young.then, null, "a row from 5 days ago is not 4 weeks ago"); assert.match(young.line, /from Feb 2/);
+const rows = [{ day: "2026-12-01", ai: 1, check: 1, you: 9, code: 1 }, { day: "2026-12-12", ai: 2, check: 2, you: 6, code: 1 }, { day: "2026-12-20", ai: 9, check: 0, you: 0, code: 0 }];
+const tn = thenNow(rows, today, "2027-01-10");
+assert.deepEqual(tn.then?.counts, { ai: 2, check: 2, you: 6, code: 1 }, "the latest row at least 4 weeks back");
+assert.equal(tn.then?.label, "4 weeks ago, 11 steps"); assert.equal(tn.now.label, "Today, 12 steps");
+assert.equal(tn.line, "AI does 4 more steps than 4 weeks ago.");
+assert.equal(thenNow([{ day: "2026-12-01", ai: 8, check: 1, you: 0, code: 0 }], today, "2027-01-10").line, "AI does 1 fewer step than 4 weeks ago.");
+assert.equal(thenNow([{ day: "2026-12-01", ai: 7, check: 1, you: 0, code: 0 }], today, "2027-01-10").line, "AI does as many steps as 4 weeks ago.");
+assert.equal(thenNow([{ day: "junk", ai: 7, check: 1, you: 0, code: 0 }], today, "2027-01-10").then, null, "a bad day is skipped");
+
+// Ready to hand off: only tool steps with an open suggestion, most clean first, at most 5
+const offers = new Map([[stepId("j1", "c"), { offer: { clean: 28 } }], [stepId("j4", "b"), { offer: { clean: 30 } }], [stepId("j1", "a"), { offer: { clean: 30 } }], [stepId("j2", "a"), { offer: null }]]);
+const ready = readyOf(jobs, offers, 30);
+assert.deepEqual(ready.map((r) => `${r.jobId}/${r.key}:${r.clean}`), ["j4/b:30", "j1/c:28"], "a model step is never offered; no offer, no row");
+assert.equal(ready[0].job, "Email"); assert.equal(ready[0].of, 30);
+assert.equal(readyOf(jobs, new Map(), 30).length, 0);
+
 // the lens
 assert.equal(FIRST_LENS, "now"); assert.equal(readLens(null), "now"); assert.equal(readLens("who"), "who"); assert.equal(readLens("x"), "now");
 
@@ -80,11 +111,12 @@ assert.equal(FIRST_LENS, "now"); assert.equal(readLens(null), "now"); assert.equ
 const rules = read("core/overview-rules.ts");
 assert.ok(!/import[^;]+from "[^"]*(llm|runner|gateway|db|jobmaps)"/.test(rules), "the map's rules ask no model and read nothing");
 const home = read("app/(room)/page.tsx");
-assert.ok(/Promise\.all\(\[searchParams, requireSession\(\), getTz\(\), listJobs\(\)\]\)/.test(home), "Home reads in one parallel round");
+assert.ok(/Promise\.all\(\[searchParams, requireSession\(\), getTz\(\), listJobs\(\), handoffHistory\(\)\]\)/.test(home), "Home reads in one parallel round");
+assert.ok(/await jobHandoffs\(got\.jobs\)\.catch\(\(\) => new Map\(\)\)/.test(home), "one trust read for every tool step; unreadable reads as Ask me");
 assert.ok(/view === "list" \? "list" : "map"|v === "list" \? "list" : "map"/.test(home), "Map is the default view");
 assert.ok(/redirect\("\/\?view=list"\)/.test(read("app/(room)/jobs/page.tsx")), "/jobs opens Home's List view");
 const jobsView = read("dashboard/components/jobs.tsx");
-assert.ok(/<OverviewMap ov=\{overviewOf\(jobs, runs, steps\)\} \/>/.test(jobsView) && /href="\/\?view=list"/.test(jobsView), "Home draws the map and links the List");
+assert.ok(/<OverviewMap ov=\{overviewOf\(jobs, runs, steps, more\?\.allow\)\}/.test(jobsView) && /href="\/\?view=list"/.test(jobsView), "Home draws the map and links the List");
 assert.ok(/label: "Overview"/.test(read("app/(room)/layout.tsx")), "the menu says Overview");
 const acts = read("dashboard/jobmapActions.ts");
 assert.ok(/export async function overviewPulseOf\(\)[^{]*\{\s*const \{ no \} = await asRole\("viewer"\)/.test(acts), "the poll checks the member first");
@@ -93,5 +125,13 @@ const view = read("dashboard/components/overview.tsx");
 assert.ok(/if \(!working\) return;/.test(view) && /s !== sig\) \{ dead = true; router\.refresh\(\); \} \/\/ refresh-ok/.test(view), "it polls only while a step works and redraws only on a change");
 assert.ok(/document\.visibilityState !== "visible"/.test(view) && /PULSE_MS/.test(view), "no polling in a hidden tab");
 assert.ok(/prefers-reduced-motion[\s\S]*\.jb \*/.test(read("app/globals.css")) && /\.ov-sq\.n-now \{ animation: ov-pulse/.test(read("app/globals.css")), "the pulse stops under reduced motion");
+const core = read("core/jobmaps.ts");
+assert.ok(/export const allowedOf[^\n]*x\.level !== "draft"/.test(core), "a step is AI does it only off Ask me, from its doer's level");
+assert.ok(/snapHandoffDay\(now, tz\)\.catch/.test(read("app/api/dispatch/route.ts")), "the scheduler counts the day and never stops on it");
+assert.ok(/"handoff_days"/.test(read("core/tenancy.ts")), "handoff_days is a tenant table");
+const mig = read("supabase/migrations/20270304090000_handoff_days.sql");
+assert.ok(/org_id uuid not null/.test(mig) && /create policy org_rows on handoff_days/.test(mig) && /unique \(org_id, day\)/.test(mig), "one row per business per day, org_rows policy");
+assert.ok(/import \{ SplitBar \} from "@\/dashboard\/components\/charts"/.test(view), "the bars are visx (shared SplitBar), not hand-made");
+assert.ok(/owner \? <StepOffer/.test(view) && /export async function answerStepOffer[^{]*\{\s*const \{ me, no \} = await asRole\("owner"\)/.test(acts), "only the owner hands a step off");
 assert.ok(existsSync("docs/overview.md"), "docs/overview.md says how the map works");
 console.log("check:overview ok");
