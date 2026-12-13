@@ -1,4 +1,5 @@
 import { localAt, localDate, nextDay } from "@/core/time";
+import { readBrief } from "@/core/teammate-rules";
 // Jobs (docs/job-maps.md, slice 1, decided 2026-12-12): a job is a map of steps the business would otherwise do by hand,
 // and OPERATOR runs it. Pure rules, so `npm run check:jobmaps` can test them without a database: what a map may hold, which
 // steps may start, how done is checked in code, the code steps' calculations, preflight, and the prompt a model step gets.
@@ -51,9 +52,13 @@ export const SHAPE_WORDS: Readonly<Record<Shape, string>> = { text: "Text", list
  * `check` (slice 3, decided 2026-12-13, off unless the owner turns it on): its words wait for a person's OK or send-back
  * before the job goes on.
  */
-export interface ModelStep extends Base { kind: "model"; model: string; instructions: string; tools: string[]; shape: Shape; check?: boolean; doer?: string }
+export interface ModelStep extends Base { kind: "model"; model: string; instructions: string; tools: string[]; shape: Shape; check?: boolean; doer?: string; teammate?: string; brief?: string }
 /** A model proposes one gateway action (an approval card at Ask me); the step holds until it is applied. */
-export interface ActionStep extends Base { kind: "action"; model: string; instructions: string; tools: string[]; action: string; doer?: string }
+/**
+ * `teammate` (slice 3b): the step is done by a teammate (its doer id); its how, model, reads and action are the teammate's,
+ * copied in by code when the owner saves, never taken from the request. `brief` is the owner's own words for this job.
+ */
+export interface ActionStep extends Base { kind: "action"; model: string; instructions: string; tools: string[]; action: string; doer?: string; teammate?: string; brief?: string }
 /** A calculation from a menu in code over earlier numbers; no model. */
 export interface CodeStep extends Base { kind: "code"; op: CalcOp; a: Operand; b: Operand; unit: string }
 /** The owner does it: ticks done, picks one, types a number or a short text. */
@@ -220,11 +225,15 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
         if (k !== "read" && k !== "calculate") problems.push(`Step ${n}: ${cat.tools[t]?.label ?? t} isn't a tool that only reads.`);
       }
       const doer = typeof s.doer === "string" && isDoerId(s.doer) && /^[a-z0-9_]{3,60}$/.test(s.doer) ? s.doer : undefined;
+      // a teammate's id is only a pick: saveJob checks it is a teammate here and copies its how over these fields
+      const teammate = typeof s.teammate === "string" && isDoerId(s.teammate) && /^[a-z0-9_]{3,60}$/.test(s.teammate) ? s.teammate : undefined;
+      const brief = teammate ? readBrief(s.brief) : "";
+      const tm = { ...(teammate ? { teammate } : {}), ...(brief ? { brief } : {}) };
       const readTools = tools.filter((t) => ["read", "calculate"].includes(cat.tools[t]?.kind ?? ""));
-      if (kind === "model") { steps.push({ ...base, kind, model, instructions, tools: readTools, shape: SHAPES.includes(s.shape as Shape) ? (s.shape as Shape) : "text", ...(s.check === true ? { check: true } : {}), ...(doer ? { doer } : {}) }); return; }
+      if (kind === "model") { steps.push({ ...base, kind, model, instructions, tools: readTools, shape: SHAPES.includes(s.shape as Shape) ? (s.shape as Shape) : "text", ...(s.check === true ? { check: true } : {}), ...(doer ? { doer } : {}), ...tm }); return; }
       const action = str(s.action, 80);
       if (cat.tools[action]?.kind !== "action") problems.push(`Step ${n}: pick the one action it proposes.`);
-      steps.push({ ...base, kind, model, instructions, tools: readTools, action, ...(doer ? { doer } : {}) });
+      steps.push({ ...base, kind, model, instructions, tools: readTools, action, ...(doer ? { doer } : {}), ...tm });
       return;
     }
     if (kind === "code") {
@@ -462,6 +471,7 @@ export function stepPrompt(p: { job: string; step: ModelStep | ActionStep; n: nu
   return [
     `Today is ${p.today}. You do one step of the job “${p.job}”: step ${p.n} of ${p.of}, “${s.title}”. Do only this step, with the tools you have, then call finish.`,
     `How it's done:\n${s.instructions}`,
+    ...(s.teammate && s.brief ? [`In this job: ${s.brief}`] : []),
     ...(s.goesIn ? [`What goes in: ${s.goesIn}`] : []),
     ...(s.kind === "model" && s.shape === "list" ? ["What comes out: a list the next step works through, one item per line, each line starting with \"- \" and holding everything the next step needs about that item."] : s.comesOut ? [`What comes out: ${s.comesOut}`] : []),
     `It's done when: ${s.doneWhen}`,

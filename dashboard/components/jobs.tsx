@@ -104,7 +104,7 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10 }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {} }: {
   job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; tz: string; canAct: boolean; owner: boolean;
   models: Readonly<Record<string, string>>; tools: Readonly<Record<string, string>>; missing?: string;
   /** Each tool step's level and OPERATOR's suggestion, by step key (slice 3). */
@@ -112,6 +112,8 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   /** Each checked writing step's record of Looks good, by step key (slice 3). */
   checks?: Readonly<Record<string, ReturnType<typeof checkClean>>>;
   undoMinutes?: number;
+  /** Teammate names by doer id (slice 3b), for the "by Copywriter" chip. */
+  mates?: Readonly<Record<string, string>>;
 }) {
   const map = run ? run.steps : job.steps;
   const titles = new Map(map.map((s) => [s.key, s.title]));
@@ -136,6 +138,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                   <div className="jb-row wrap">
                     <b className="jb-st">{s.title}</b>
                     <span className={`jb-chip ${DOER_CHIP[s.kind]}`}>{doerWords(s, models, tools)}</span>
+                    {(s.kind === "model" || s.kind === "action") && s.teammate && mates[s.teammate] && <Link href={`/team/${s.teammate}`} className="jb-chip mate">by {mates[s.teammate]}</Link>}
                     {s.kind === "action" && handoffs[s.key]
                       ? <StepLevel jobId={job.id} stepKey={s.key} allow={handoffs[s.key].level !== "draft"} owner={owner} canAct={canAct} undoMinutes={undoMinutes} />
                       : s.kind === "action" ? <span className="jb-chip grey">Ask me</span>

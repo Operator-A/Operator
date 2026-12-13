@@ -218,7 +218,9 @@ only customer emails any action causes are Shopify's own shipping and refund con
   applied. A tool step's Ask me / Allow is its doer's
   level for that action, set like any other (Allow: owner only, real runs on, a confirm, with an undo window), read from the
   saved map, never the request. A model step with Check it first (off by default) holds its words for an approver's Looks good
-  or Send back. Preflight checks every step before a run starts. A practice run delivers nothing (staged actions are only
+  or Send back. A teammate (`core/teammates.ts`) is a step's own doer the owner named after 10 clean runs in a row, only by the
+  owner's tap; it is granted nothing, its how is copied over another job's step from the teammate in code, never the request,
+  and only the owner edits it. Preflight checks every step before a run starts. A practice run delivers nothing (staged actions are only
   previews) and never reaches `callWriteTool`. A job starts by hand or on the owner's saved schedule (days and a time in the
   business's zone); a scheduled start is claimed once, starts only while the business is on, and goes through the same
   preflight as Start. Done is checked in code, numbers come only from code steps or the owner, and

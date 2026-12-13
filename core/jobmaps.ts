@@ -18,6 +18,7 @@ import { dayTitle, localDate } from "@/core/time";
 import { TOOLS, TOOL_LIST } from "@/core/tools/catalog";
 import { MODEL_LIST } from "@/integrations/models";
 import { audit } from "@/core/audit";
+import { resolveTeammates } from "@/core/teammates";
 import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/core/trust";
 import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core/trust-rules";
 import type { ToolName } from "@/core/gateway/policy";
@@ -122,10 +123,12 @@ function doerSpec(s: ModelStep | ActionStep): AgentSpec {
 const randomDoer = () => `${DOER_PREFIX}${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
 
 /** Makes or updates each model and tool step's hidden doer; returns the steps with their doer ids. */
-async function settleDoers(steps: JobStep[], by: string): Promise<JobStep[]> {
+async function settleDoers(steps: JobStep[], by: string, mates: ReadonlySet<string> = new Set()): Promise<JobStep[]> {
   const out: JobStep[] = [];
   for (const s of steps) {
     if (s.kind !== "model" && s.kind !== "action") { out.push(s); continue; }
+    // a teammate's how is changed only on its own page, never by one job's save
+    if (s.teammate && s.doer && mates.has(s.doer)) { out.push(s); continue; }
     const spec = doerSpec(s);
     const known = s.doer ? (await db().from("agents").select("id").eq("id", s.doer).maybeSingle()).data : null;
     if (known && s.doer) {
@@ -165,9 +168,14 @@ export async function saveJob(id: string | null, raw: unknown, me: { email: stri
       if (!data) return { ok: false, text: "That job isn't here." };
       before = asJob(data as Record<string, unknown>);
     }
-    // a step keeps its doer only when the same step had it before (never one named in the request)
-    const had = new Map((before?.steps ?? []).flatMap((s) => ("doer" in s && s.doer ? [[s.key, s.doer] as const] : [])));
-    const steps = await settleDoers(map.steps.map((s) => (s.kind === "model" || s.kind === "action" ? { ...s, doer: had.get(s.key) } : s)), me.email);
+    // a step keeps its doer only when the same step had it before (never one named in the request), and a step done by a
+    // teammate (slice 3b) takes the teammate's doer and how, checked in code; a teammate's doer never goes to a plain step
+    const tm = await resolveTeammates(map.steps);
+    if (tm.problems.length) return { ok: false, text: tm.problems.slice(0, 6).join(" ") };
+    const mates = new Set(tm.steps.flatMap((s) => ((s.kind === "model" || s.kind === "action") && s.teammate ? [s.teammate] : [])));
+    const wasMate = new Set((before?.steps ?? []).flatMap((s) => ((s.kind === "model" || s.kind === "action") && s.teammate ? [s.teammate] : [])));
+    const had = new Map((before?.steps ?? []).flatMap((s) => ("doer" in s && s.doer && !wasMate.has(s.doer) ? [[s.key, s.doer] as const] : [])));
+    const steps = await settleDoers(tm.steps.map((s) => (s.kind === "model" || s.kind === "action" ? (s.teammate ? s : { ...s, doer: had.get(s.key) }) : s)), me.email, mates);
     const row = { title: map.title, why: map.why || null, ...(map.department || before?.department ? { department: map.department || null } : {}), steps, budget_usd: map.budgetUsd, updated_at: new Date().toISOString(), start: map.start ?? BY_HAND };
     if (before) {
       const { error } = await db().from("job_maps").update({ ...row, version: before.version + 1 }).eq("id", before.id).eq("version", before.version);

@@ -2,6 +2,7 @@
 // trust offer, action going out on Allow, approved change not applied yet and FYI, as InboxCards
 // (dashboard/inbox-rules.ts), with the rows behind them so each detail can draw its own card. Read in one parallel
 // round; nothing here decides anything.
+import { teamView, type TeamOffer } from "@/core/teammates";
 import { readOpsLight } from "@/core/ops";
 import { getApprovals, type ApprovalItem, type ApprovalsView, type Floor } from "./data";
 import { trustView, type TrustView } from "./trust";
@@ -27,6 +28,8 @@ export interface InboxData {
   questions: Record<string, QuestionRow>;
   /** Job steps waiting on you (jobs slice 3), by step id. */
   steps: Record<string, YourStep>;
+  /** Steps ready to become teammates (jobs slice 3b), by doer id. */
+  teammates: Record<string, TeamOffer>;
   trust: TrustView;
   /** Why approving records a decision but writes nothing yet (real runs off, a sign-in missing), or null. */
   blocker: string | null;
@@ -53,7 +56,7 @@ const NO_TRUST = (e: unknown): TrustView => ({ offers: [], scheduled: [], lines:
 export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
   const org = f.chart;
   const controls = controlsOn();
-  const [view, trust, blocker, hbRows, deptDrafts, asked, doneRows, photos, ops, mine] = await Promise.all([
+  const [view, trust, blocker, hbRows, deptDrafts, asked, doneRows, photos, ops, mine, team] = await Promise.all([
     getApprovals(full).catch(() => null),
     full ? trustView().catch(NO_TRUST) : Promise.resolve(NO_TRUST(null)),
     !full ? Promise.resolve(null) : !controls ? Promise.resolve("Real runs are off on this OPERATOR") : writeBlocker().catch(() => null),
@@ -71,7 +74,10 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
     full ? readOpsLight().catch(() => null) : null,
     // job steps waiting on you (jobs slice 3): your own steps and writing steps you check first
     yourSteps().catch(() => [] as YourStep[]),
+    // steps ready to become teammates (jobs slice 3b): an FYI for the owner, never red
+    full ? teamView().catch(() => null) : Promise.resolve(null),
   ]);
+  const mateOffers = team && !("missing" in team) ? team.offers : [];
   const pendingAll = view ? [...view.pending, ...view.withLead] : [];
   const deptName = (id: string | null | undefined) => (id ? org?.departments.find((d) => d.id === id)?.name ?? null : null);
   const agentDept = (aid: string | null) => (aid && org ? deptOf(org, aid)?.id ?? null : null);
@@ -94,6 +100,9 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
   }
   for (const st of mine) {
     cards.push(card({ id: `js_${st.stepId}`, kind: "answer", source: "step", ref: st.stepId, agentId: null, who: st.job, deptId: null, dept: "Jobs", title: st.kind === "check" ? `Check: ${st.title}` : st.title, createdAt: st.at, expiresAt: null, href: `/jobs/${st.jobId}?run=${st.runId}`, line: `${st.practice ? "Practice run · " : ""}${st.job} · step ${st.n} of ${st.of}` }));
+  }
+  for (const o of mateOffers) {
+    cards.push(card({ id: `tm_${o.doer}`, kind: "fyi", source: "teammate", ref: o.doer, agentId: null, who: o.job, deptId: null, dept: "Jobs", title: `“${o.step}” came back clean ${o.streak} runs in a row. Make it a teammate?`, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: "/team", about: "teammate", line: "It keeps its record and lessons, and you can put it on a step in other jobs" }));
   }
   for (const o of trust.offers) {
     cards.push(card({ id: `of_${o.agentId}~${o.tool}`, kind: "fyi", source: "offer", ref: `${o.agentId}~${o.tool}`, agentId: o.agentId, who: nameOf(o.agentId), deptId: agentDept(o.agentId), title: "OPERATOR suggests Allow", createdAt: new Date(f.now).toISOString(), expiresAt: null, tool: o.tool, about: "offer", line: "28 of the last 30 went through unedited" }));
@@ -142,6 +151,7 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
     approvals: by([...pendingAll, ...(view?.waiting ?? [])], (i) => i.id),
     questions: by(asked, (q) => q.id),
     steps: by(mine, (x) => x.stepId),
+    teammates: by(mateOffers, (o) => o.doer),
     depts: (org?.departments ?? []).map((d) => ({ id: d.id, name: d.name })),
   };
 }

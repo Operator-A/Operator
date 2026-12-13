@@ -4,6 +4,7 @@
 // the source's own action (approve, reject, Allow, Cancel), so
 // deciding here is the same tap as anywhere else. History and levels sits folded under the list.
 import Link from "next/link";
+import { TeammateOffer } from "@/dashboard/components/teamClient";
 import { AnswerStep, CheckStep } from "@/dashboard/components/jobsClient";
 import type { Floor, ReactRules } from "@/dashboard/data";
 import type { InboxData } from "@/dashboard/inbox";
@@ -191,6 +192,13 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
       ? <CheckStep key={c.id} jobId={st.jobId} stepId={st.stepId} output={st.output ?? ""} note={st.note} />
       : <AnswerStep key={c.id} jobId={st.jobId} stepId={st.stepId} ask={st.ask ?? "done"} options={st.options} unit={st.unit} />}
       <div className="ibx-foot"><span className="ibx-sp" />{open}</div></>;
+  }
+  if (c.source === "teammate") {
+    const o = d.teammates[c.ref];
+    if (!o) return <div className="ibx-clear">This was answered.</div>;
+    return <>{head}<p className="ibx-body">In {o.job} · {o.model}{o.reads.length ? ` · reads ${o.reads.join(", ")}` : ""}</p>
+      {owner ? <TeammateOffer key={c.id} doer={o.doer} suggest={o.suggest} /> : <p className="ibx-body">The owner names it.</p>}
+      <div className="ibx-foot"><span className="ibx-sp" /><Link href="/team" className="ibx-btn soft">Open Team</Link></div></>;
   }
   if (c.source === "question") {
     const q = d.questions[c.ref];
