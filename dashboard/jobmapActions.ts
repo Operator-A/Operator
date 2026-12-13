@@ -5,7 +5,7 @@
 // Audit (in core/jobmaps.ts). A real run makes real model calls and proposals, so preflight also needs real runs on. The
 // client never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
-import { answerStep, answerStepOffer as takeOffer, archiveJob, jobPulse, overviewPulse, retryStep, saveJob, setStepLevel, startRun, stopRun } from "@/core/jobmaps";
+import { answerStep, answerStepOffer as takeOffer, archiveJob, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, saveJob, setStepLevel, startRun, stopRun } from "@/core/jobmaps";
 import { controlsOn } from "./session";
 import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
@@ -65,6 +65,27 @@ export async function startJobRun(id: string, practice: boolean): Promise<Result
 export async function answerJobStep(jobId: string, stepId: string, answer: string): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
   try { const res = await answerStep(stepId, answer, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+
+/**
+ * Your upload step (jobs slice 5a): where to send the file. Checked first (size, kind, the run's room); the path is picked
+ * by code, and the file is checked again from its own bytes when it arrives. Approver, like any answer to a step.
+ */
+export async function startJobUpload(stepId: string, size: number, type: string): Promise<{ ok: true; id: string; url: string } | { ok: false; text: string }> {
+  const { no } = await asRole("approver"); if (no) return { ok: false, text: no.text };
+  try { return await startUpload(stepId, size, type); } catch (e) { return { ok: false, text: fail(e).text }; }
+}
+
+/** The upload arrived: it is read and checked, kept, and the step is done. Approver. */
+export async function finishJobUpload(jobId: string, stepId: string, fileId: string, type: string, name: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try { const res = await finishUpload(stepId, fileId, type, name, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+
+/** Your pick of one of an earlier step's pictures (jobs slice 5a). Approver. */
+export async function chooseJobPicture(jobId: string, stepId: string, fileId: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try { const res = await choosePicture(stepId, fileId, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
 }
 
 /**

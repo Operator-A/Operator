@@ -297,6 +297,32 @@ A member's Claude can draft one too, with `draft_job` (owner only; `docs/operato
 out with the owner, there is no model call in OPERATOR, the same `cleanDraft` runs (against the catalog), and the answer
 is the draft's link, what was left out, and anything to fix before saving. Tested by `check:job-drafts`.
 
+## Pictures, uploads and files between steps (slice 5a, decided 2026-12-13)
+
+Approved mockup "Media, files and compare steps". A step may now hand on files as well as words.
+
+- **A model makes a picture** (`kind: "picture"`): one picture model from `core/image-rules.ts` (the AI Gateway's models, or
+  GPT Image on the business's own OpenAI key), the owner's words, a shape (square, wide, tall) and how many (1 to 4). Its
+  cost is worked out in code before it runs (`pictureCost` in `core/job-file-rules.ts`, at medium quality, inside the step's
+  $2 cap and the run's budget) and again from the provider's own counts after. Earlier steps' words go in as notes, marked
+  as not instructions; earlier pictures go in only to a model that looks at them (GPT Image on the business's own OpenAI key,
+  through OpenAI's edits endpoint); any other model gets their names. It runs as its own hidden doer through `withRun`, a
+  doer granted nothing (no tools). A practice run still makes real pictures (they cost money); nothing is posted or sent in
+  either. Preflight checks the picture model's key.
+- **You upload a file** (`ask: "file"`): a JPG, PNG, WebP or PDF up to 20 MB. The browser sends it straight to the private
+  `job-files` bucket on a one-time link the server made for that run (the path is code's: the business, the run, a new id);
+  then the server reads it back, tells its kind from its bytes (never its name) and checks its size before the step is done.
+  Anything else is deleted. Answered on the job page or in the Inbox.
+- **You pick a picture** (`ask: "choose"`, `from`): one of an earlier step's pictures in the same run, checked on the server.
+  The pick is handed on as that step's file.
+- **Files between steps**: kept in `job_files` (one row per file a step hands on; a pick is a second row for the same kept
+  file), read only through short signed links (60 minutes), and deleted by the scheduler 90 days on (`pruneJobFiles`). A
+  model step gets each earlier file's line (its name and kind), never the file. Your own step shows what the steps before it
+  handed on, ready to download.
+- A file is data: it never picks a recipient, URL, product or category, and the gateway and integrations never read job files
+  (lint). Migration `20270306090000_job_files.sql` (additive).
+
 ## Not yet (later slices)
 
-Community jobs from the packs repo; files, uploads, media and compare steps (slice 5).
+Community jobs from the packs repo; compare two models on one step (slice 5b); make a video on the business's own Runway key
+(slice 5c); a model step that reads an uploaded PDF or looks at a picture.

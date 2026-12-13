@@ -8,6 +8,9 @@ import { AnswerStep, CheckStep, JobPulse, PulseLine, RetryStep, StartRun, StepLe
 import { BLOCK_WHO, CHECK_CLEAN, FIX_WORDS, SENT_BACK, blockOf, pulseKey, type BlockFix, type checkClean } from "@/core/jobmap-rules";
 import { overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
 import { OverviewMap } from "./overview";
+import type { FileView } from "@/core/job-files";
+import { imageModel } from "@/core/image-rules";
+import { sizeWords } from "@/core/job-file-rules";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 const when = (iso: string, tz: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -97,11 +100,12 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: 
   );
 }
 
-const DOER_CHIP: Readonly<Record<JobStep["kind"], string>> = { model: "blue", action: "green", code: "grey", you: "you" };
+const DOER_CHIP: Readonly<Record<JobStep["kind"], string>> = { model: "blue", action: "green", code: "grey", you: "you", picture: "blue" };
 function doerWords(s: JobStep, models: Readonly<Record<string, string>>, tools: Readonly<Record<string, string>>): string {
   if (s.kind === "model") return `Model · ${models[s.model] ?? s.model}`;
   if (s.kind === "action") return tools[s.action] ?? s.action;
   if (s.kind === "code") return "Code";
+  if (s.kind === "picture") return `Pictures · ${imageModel(s.model)?.label ?? s.model}`;
   return ASK_WORDS[s.ask];
 }
 /** Who decides a step that isn't a tool step (slice 3): yours, checked first, or on its own. */
@@ -111,7 +115,7 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {} }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {} }: {
   job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; tz: string; canAct: boolean; owner: boolean;
   models: Readonly<Record<string, string>>; tools: Readonly<Record<string, string>>; missing?: string;
   /** Each tool step's level and OPERATOR's suggestion, by step key (slice 3). */
@@ -121,6 +125,8 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   undoMinutes?: number;
   /** Teammate names by doer id (slice 3b), for the "by Copywriter" chip. */
   mates?: Readonly<Record<string, string>>;
+  /** The run's pictures and files by step key, with short signed links (jobs slice 5a). */
+  files?: Readonly<Record<string, readonly FileView[]>>;
 }) {
   const map = run ? run.steps : job.steps;
   const titles = new Map(map.map((s) => [s.key, s.title]));
@@ -159,13 +165,19 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                     <span><span className="jb-sub">Comes out · </span>{outWords(s, tools)}</span>
                   </div>
                   {going && (st === "doing" || st === "queued") && <PulseLine stepKey={s.key} />}
-                  <span className={`jb-done ${st === "done" ? "ok" : ""}`}>{st === "done" ? "✓ " : ""}Done when: {s.doneWhen || (s.kind === "you" ? "you mark it" : s.kind === "code" ? "the number is worked out (in code)" : "—")}</span>
+                  <span className={`jb-done ${st === "done" ? "ok" : ""}`}>{st === "done" ? "✓ " : ""}Done when: {s.doneWhen || (s.kind === "you" ? (s.ask === "file" ? "your file is uploaded and checked" : s.ask === "choose" ? "you pick one" : "you mark it") : s.kind === "code" ? "the number is worked out (in code)" : "—")}</span>
                   {r?.output && st !== "yours" && (
                     <details className="jb-out" open={st === "done" && r.output.length < 600}>
                       <summary>{s.kind === "model" || s.kind === "action" ? "What it handed on (the model’s words)" : "Result"}</summary>
                       <p>{r.output}</p>
                     </details>
                   )}
+                  {files[s.key]?.length ? <StepFiles files={files[s.key]} /> : null}
+                  {mine && s.kind === "you" && s.ask !== "choose" && (() => {
+                    // your step gets what the steps before handed on, ready to download (mockup: "picture and caption ready")
+                    const ins = s.waitsOn.flatMap((k) => files[k] ?? []);
+                    return ins.length ? <div className="jb-inner"><span className="jb-lab">Ready to download</span><StepFiles files={ins} /></div> : null;
+                  })()}
                   {r?.previews?.length ? (
                     <div className="jb-inner">
                       <span className="jb-lab">Preview · would have been {r.previews.length === 1 ? "1 card" : `${r.previews.length} cards`}, nothing was sent</span>
@@ -175,7 +187,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                   {st === "holding" && <div className="jb-inner"><span>Its approval card is in your Inbox. The job moves on once it’s approved and applied.</span><Link href="/inbox" className="jb-btn">Open the Inbox</Link></div>}
                   {st === "blocked" && r && <BlockBox jobId={job.id} stepId={r.id} why={r.why} kind={s.kind} canAct={canAct && going} owner={owner} />}
                   {mine && r && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
-                  {mine && r && s.kind === "you" && (canAct ? <AnswerStep jobId={job.id} stepId={r.id} ask={s.ask} options={s.options} unit={s.unit} /> : <span className="jb-sub">Waiting on an approver.</span>)}
+                  {mine && r && s.kind === "you" && (canAct ? <AnswerStep jobId={job.id} stepId={r.id} ask={s.ask} options={s.options} unit={s.unit} title={s.title} pictures={s.ask === "choose" && s.from ? (files[s.from] ?? []).filter((f) => f.kind === "picture").map((f) => ({ id: f.id, name: f.name, url: f.url })) : []} /> : <span className="jb-sub">Waiting on an approver.</span>)}
                   {r && r.cost_usd > 0 && <span className="jb-sub">{money(r.cost_usd)}{r.agent_run_id ? <> · <Link href={`/runs/${r.agent_run_id}`}>the run</Link></> : null}</span>}
                 </div>
               </div>
@@ -244,6 +256,18 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
           </div>
         </aside>
       </div>
+    </div>
+  );
+}
+
+/** A step's pictures and files (jobs slice 5a): pictures as a grid, any file as a download, each on a short signed link. */
+function StepFiles({ files }: { files: readonly FileView[] }) {
+  return (
+    <div className="jb-pics">
+      {files.map((f, i) => f.kind === "picture"
+        ? <a key={f.id} className="jb-pic" href={f.url ?? undefined} download={f.name} target="_blank" rel="noopener noreferrer">{/* eslint-disable-next-line @next/next/no-img-element -- a short signed link to a private picture, not a static asset */}
+{f.url ? <img src={f.url} alt={f.name} loading="lazy" /> : <span className="jb-pic-ph">Picture {i + 1}</span>}<span className="jb-pic-name">{f.name}</span></a>
+        : <a key={f.id} className="jb-file" href={f.url ?? undefined} download={f.name} target="_blank" rel="noopener noreferrer"><b>{f.name}</b><span>PDF · {sizeWords(f.bytes)}</span></a>)}
     </div>
   );
 }

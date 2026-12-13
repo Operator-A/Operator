@@ -14,6 +14,8 @@ import { controlsOn } from "./session";
 import { orgOn } from "@/core/org-switch";
 import { modelReady } from "@/core/agent-spec";
 import { MODEL_LIST } from "@/integrations/models";
+import { IMAGE_MODELS } from "@/core/image-rules";
+import type { ModelKeys } from "@/core/agent-spec";
 import type { PreflightFacts, ToolFix } from "@/core/jobmap-rules";
 import { claimDueStarts, deptNames, noteStart, startRun } from "@/core/jobmaps";
 import { CONN_BY_ID, connHref, connMark, connOf, connOfId, type ConnId } from "./connections";
@@ -26,6 +28,7 @@ export async function preflightFacts(signedIn = true): Promise<PreflightFacts> {
   const menu = builderMenu([], h, { tools: [], conns: [] }, keys);
   return {
     modelsReady: new Set(MODEL_LIST.filter((m) => modelReady(m.id, keys)).map((m) => m.id)),
+    picturesReady: new Set(IMAGE_MODELS.filter((m) => keys[m.provider]).map((m) => m.id)),
     connected: new Set(menu.tools.filter((t) => t.connected).map((t) => t.id)),
     realRunsOn: on && controlsOn(),
     fixes: toolFixes(h),
@@ -68,6 +71,15 @@ export interface EditorMenu {
   departments: string[];
   /** Teammates the owner may put on a step (jobs slice 3b), each with its how as it holds it now */
   teammates: TeammateChoice[];
+  /** Picture models a picture step may pick (jobs slice 5a): ready once their provider's key is saved */
+  pictures: PictureChoice[];
+}
+export interface PictureChoice { id: string; label: string; maker: string; ready: boolean; needs: string }
+
+/** The picture models, those with a key saved first: each says which key it needs. From code only. */
+export function pictureChoices(keys: ModelKeys): PictureChoice[] {
+  const all = IMAGE_MODELS.map((m) => ({ id: m.id, label: m.provider === "openai" ? `${m.label} (your OpenAI key)` : m.label, maker: m.maker, ready: !!keys[m.provider], needs: m.provider === "openai" ? "Needs an OpenAI key" : "Needs the AI Gateway key" }));
+  return [...all.filter((m) => m.ready), ...all.filter((m) => !m.ready)];
 }
 
 /** A calculation belongs to the connection it reads (calc_burn_rate is Mercury's), not to "Math". */
@@ -101,6 +113,7 @@ export async function editorMenu(): Promise<EditorMenu> {
     groups: [...groups.values()].sort((a, b) => Number(b.connected) - Number(a.connected)),
     departments,
     teammates,
+    pictures: pictureChoices(keys),
   };
 }
 

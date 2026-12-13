@@ -20,6 +20,8 @@ const READ_ONLY = new Set([
   "dashboard/jobmapActions.ts:overviewPulseOf",
   // New job's Draft the steps (jobs slice 4b): it saves a draft row nothing on screen shows; the client then opens it
   "dashboard/jobmapActions.ts:draftJob",
+  // where to send an upload (jobs slice 5a): a one-time link only; the step changes in finishJobUpload, which redraws
+  "dashboard/jobmapActions.ts:startJobUpload",
   // New project (decided 2026-12-11): a live read of the picked number, shown by the page itself; it saves nothing
   // Settings › Channels: Connect only hands back a one-time link (the card shows it itself); the status poll only reads
   "dashboard/channelActions.ts:channelConnect", "dashboard/channelActions.ts:channelStatus",
