@@ -27,6 +27,12 @@ which are still yours, and where every job stands right now. Spec: "OPERATOR: Ov
 
 `/?view=list` is the jobs list with the step each is on and the Waiting on you strip. `/jobs` opens it.
 
+## On a phone (decided 2026-12-13)
+
+One filled control at the top: New job is a round + beside the title. The subtitle is dropped, Map / List (as icons)
+and the lens share one light row, and the legend is one row of chips that scrolls sideways. The tapped step is a sheet
+from the bottom that shows only after a tap and closes with ×; nothing covers the map until then. Desktop is unchanged.
+
 ## Moving
 
 While a step works, the map asks `overviewPulseOf` every `PULSE_MS` (3 s) with the tab visible. It only reads: the

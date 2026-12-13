@@ -3,7 +3,7 @@
 // "Overview, phone"): each department's jobs as a bundle of squares, one per step, coloured by who does it or where it
 // stands now; tap a square to see the step. Code worked out every square and count (core/overview-rules.ts). The only
 // reads from here are the poll while a step works, which draws the page again only when a step's state changed.
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { overviewPulseOf } from "@/dashboard/jobmapActions";
@@ -49,7 +49,7 @@ let picked: Lens | null = null;
 const lensNow = (): Lens => { try { return readLens(localStorage.getItem(LENS_KEY) ?? picked); } catch { return readLens(picked); } };
 const onLens = (cb: () => void) => { window.addEventListener(LENS_KEY, cb); window.addEventListener("storage", cb); return () => { window.removeEventListener(LENS_KEY, cb); window.removeEventListener("storage", cb); }; };
 
-export function OverviewMap({ ov, time, ready, owner }: { ov: Overview; time: ThenNow | null; ready: readonly ReadyStep[]; owner: boolean }) {
+export function OverviewMap({ ov, time, ready, owner, viewSwitch }: { ov: Overview; time: ThenNow | null; ready: readonly ReadyStep[]; owner: boolean; viewSwitch?: ReactNode }) {
   const lens = useSyncExternalStore(onLens, lensNow, () => readLens(null));
   const [sel, setSel] = useState<string | null>(null);
   const pick = (l: Lens) => { try { localStorage.setItem(LENS_KEY, l); } catch { /* private mode: not kept */ } window.dispatchEvent(new Event(LENS_KEY)); picked = l; };
@@ -69,9 +69,13 @@ export function OverviewMap({ ov, time, ready, owner }: { ov: Overview; time: Th
   return (
     <div className="ov">
       <div className="ov-bar">
+        {/* phone: Map / List and the lens share one light row */}
+        <div className="ov-tools">
+        {viewSwitch}
         <div role="group" aria-label="Colour the squares by" className="ov-lens">
           <button type="button" aria-pressed={lens === "who"} className={lens === "who" ? "on" : ""} onClick={() => pick("who")}>Who does it</button>
           <button type="button" aria-pressed={lens === "now"} className={lens === "now" ? "on" : ""} onClick={() => pick("now")}>Right now</button>
+        </div>
         </div>
         <div className="ov-legend">
           {legend.map((l) => <span key={l.k}><Swatch cls={l.cls} />{l.label} <b>{l.n}</b></span>)}
@@ -108,9 +112,11 @@ export function OverviewMap({ ov, time, ready, owner }: { ov: Overview; time: Th
           ))}
         </div>
         <aside className="ov-side">
-          <section className="jb-glass ov-step" aria-label="Step" aria-live="polite">
+          {/* phone: a sheet that shows only after a tap, closed with × (decided 2026-12-13) */}
+          <section className={`jb-glass ov-step${sel ? " picked" : ""}`} aria-label="Step" aria-live="polite">
             {chosen ? (
               <>
+                <button type="button" className="ov-close" aria-label="Close" onClick={() => setSel(null)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
                 <span className="jb-lab">{chosen.d} · {chosen.j.title}</span>
                 <b className="ov-sname">{chosen.s.title}</b>
                 <div className="ov-fact"><Swatch cls={`w-${chosen.s.who}`} />{WHO_LONG[chosen.s.who]}</div>
@@ -137,9 +143,9 @@ export function OverviewMap({ ov, time, ready, owner }: { ov: Overview; time: Th
 function DayBar({ b }: { b: TimeBar }) {
   const parts = WHO_ORDER.map((w) => ({ value: b.counts[w], fill: `var(--ov-${w})`, tip: `${WHO_WORDS[w]}: ${b.counts[w]}` }));
   return (
-    <div className="ov-bar">
+    <div className="ov-day">
       <span className="jb-sub">{b.label}</span>
-      {b.total > 0 ? <SplitBar parts={parts} height={14} label={`${b.label}: ${WHO_ORDER.map((w) => `${WHO_WORDS[w]} ${b.counts[w]}`).join(", ")}`} className="ov-split-bar" /> : <span className="ov-bar-none" />}
+      {b.total > 0 ? <SplitBar parts={parts} height={14} label={`${b.label}: ${WHO_ORDER.map((w) => `${WHO_WORDS[w]} ${b.counts[w]}`).join(", ")}`} className="ov-split-bar" /> : <span className="ov-day-none" />}
     </div>
   );
 }
