@@ -1,0 +1,97 @@
+// The Overview map (docs/overview.md, decided 2026-12-13): who does each step (AI, AI drafts and you check, you, code) for
+// every doer kind and hand-off level, where each step stands from its row in the job's latest run (stopped and practice
+// runs too), the job's chip, the legend counts, departments A to Z with No department last, the poll's signature, the
+// remembered lens, and the wiring: Home is the map with a List view, /jobs opens the list, the menu says Overview, the
+// poll only reads (viewer, READ_ONLY) and redraws only on a change, the rules ask no model, and the page reads in one round.
+// Run: npm run check:overview
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { FIRST_LENS, NOW_WORDS, WHO_WORDS, nowOf, overviewOf, overviewSig, readLens, whoOf } from "../core/overview-rules";
+import type { JobStep } from "../core/jobmap-rules";
+
+const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+const base = { goesIn: "", comesOut: "", doneWhen: "", waitsOn: [] as string[] };
+const model = (key: string, extra: object = {}): JobStep => ({ ...base, key, title: `M ${key}`, kind: "model", model: "m", instructions: "", tools: [], shape: "text", ...extra }) as JobStep;
+const action = (key: string): JobStep => ({ ...base, key, title: `A ${key}`, kind: "action", model: "m", instructions: "", tools: [], action: "shopify_copy" }) as JobStep;
+const code = (key: string): JobStep => ({ ...base, key, title: `C ${key}`, kind: "code", op: "add", a: { value: 1 }, b: { value: 2 }, unit: "" }) as JobStep;
+const you = (key: string): JobStep => ({ ...base, key, title: `Y ${key}`, kind: "you", ask: "done", options: [], unit: "" }) as JobStep;
+
+// who does it
+assert.equal(whoOf(model("a")), "ai");
+assert.equal(whoOf(model("a", { check: true })), "check", "a model step with Check it first is checked by you");
+assert.equal(whoOf(action("b")), "check", "a tool step starts at Ask me");
+assert.equal(whoOf(action("b"), new Set(["b"])), "ai", "a tool step at Allow is AI does it");
+assert.equal(whoOf(code("c")), "code");
+assert.equal(whoOf(you("d")), "you");
+
+// where it stands
+assert.equal(nowOf(undefined), "todo");
+assert.equal(nowOf("waiting"), "todo");
+assert.equal(nowOf("queued"), "now"); assert.equal(nowOf("doing"), "now");
+assert.equal(nowOf("yours"), "you"); assert.equal(nowOf("holding"), "you", "a card waiting is waiting on you");
+assert.equal(nowOf("blocked"), "block");
+assert.equal(nowOf("done"), "done"); assert.equal(nowOf("done", true), "done");
+assert.equal(nowOf("doing", true), "todo", "a stopped run's unfinished step is not yet");
+assert.equal(Object.keys(WHO_WORDS).length, 4); assert.equal(Object.keys(NOW_WORDS).length, 5);
+
+// a business: two departments and one job with none
+const jobs = [
+  { id: "j1", title: "Write pages", department: "Marketing", steps: [model("a"), you("b"), action("c")] },
+  { id: "j2", title: "Restock", department: "Operations", steps: [model("a"), code("b"), you("c")] },
+  { id: "j3", title: "Loose", department: null, steps: [model("a")] },
+  { id: "j4", title: "Email", department: "marketing", steps: [model("a"), action("b")] },
+];
+const runs = new Map([
+  ["j1", { id: "r1", job_id: "j1", practice: false, state: "running" as const, steps: jobs[0].steps }],
+  ["j2", { id: "r2", job_id: "j2", practice: true, state: "running" as const, steps: jobs[1].steps }],
+  ["j4", { id: "r4", job_id: "j4", practice: false, state: "stopped" as const, steps: jobs[3].steps }],
+]);
+const steps = new Map([
+  ["r1", [{ run_id: "r1", key: "a", state: "done" as const, why: null }, { run_id: "r1", key: "b", state: "done" as const, why: null }, { run_id: "r1", key: "c", state: "holding" as const, why: null }]],
+  ["r2", [{ run_id: "r2", key: "a", state: "doing" as const, why: null }, { run_id: "r2", key: "b", state: "waiting" as const, why: null }]],
+  ["r4", [{ run_id: "r4", key: "a", state: "blocked" as const, why: "Sign-in   expired\nfor the store" }]],
+]);
+const ov = overviewOf(jobs, runs, steps);
+assert.deepEqual(ov.depts.map((d) => d.name), ["Marketing", "Operations", "No department"], "A to Z, labels matched without case, No department last");
+assert.deepEqual(ov.depts[0].jobs.map((j) => j.title), ["Write pages", "Email"]);
+const [pages, email] = ov.depts[0].jobs, restock = ov.depts[1].jobs[0], loose = ov.depts[2].jobs[0];
+assert.equal(pages.chip, "yours"); assert.equal(pages.steps[2].now, "you"); assert.equal(pages.steps[2].inbox, true, "a held step opens the Inbox");
+assert.equal(pages.href, "/jobs/j1?run=r1");
+assert.equal(restock.chip, "practice"); assert.equal(restock.steps[0].now, "now"); assert.equal(restock.steps[2].now, "todo", "a step with no row yet is not yet");
+assert.equal(email.chip, "stopped"); assert.equal(email.steps[0].now, "todo", "a stopped run's blocked step reads as not yet");
+assert.equal(loose.chip, "new"); assert.equal(loose.href, "/jobs/j3"); assert.equal(loose.when, "By hand");
+assert.deepEqual(ov.who, { ai: 4, check: 2, you: 2, code: 1 }, "every step counted once by who");
+assert.equal(Object.values(ov.now).reduce((a, b) => a + b, 0), 9);
+assert.deepEqual(ov.now, { now: 1, you: 1, block: 0, done: 2, todo: 5 });
+assert.equal(ov.depts[0].byAi, 4); assert.equal(ov.depts[0].total, 5);
+assert.equal(ov.working, true, "a working step turns the poll on");
+assert.equal(ov.sig, overviewSig([...steps.get("r1")!, ...steps.get("r2")!]), "the signature covers running runs only");
+const blocked = overviewOf([{ id: "x", title: "X", steps: [model("a")] }], new Map([["x", { id: "rx", job_id: "x", practice: false, state: "running" as const, steps: [model("a")] }]]),
+  new Map([["rx", [{ run_id: "rx", key: "a", state: "blocked" as const, why: "Sign-in   expired\nfor the store" }]]]));
+assert.equal(blocked.depts[0].jobs[0].chip, "blocked"); assert.equal(blocked.depts[0].jobs[0].steps[0].note, "Sign-in expired for the store", "why in one line");
+assert.equal(blocked.working, false, "nothing working: no poll");
+assert.equal(overviewOf([], new Map(), new Map()).depts.length, 0, "no jobs: no panels");
+assert.equal(overviewSig([{ run_id: "b", key: "x", state: "done" }, { run_id: "a", key: "y", state: "doing" }]), "a/y:doing,b/x:done", "order doesn't change the signature");
+
+// the lens
+assert.equal(FIRST_LENS, "now"); assert.equal(readLens(null), "now"); assert.equal(readLens("who"), "who"); assert.equal(readLens("x"), "now");
+
+// wiring
+const rules = read("core/overview-rules.ts");
+assert.ok(!/import[^;]+from "[^"]*(llm|runner|gateway|db|jobmaps)"/.test(rules), "the map's rules ask no model and read nothing");
+const home = read("app/(room)/page.tsx");
+assert.ok(/Promise\.all\(\[searchParams, requireSession\(\), getTz\(\), listJobs\(\)\]\)/.test(home), "Home reads in one parallel round");
+assert.ok(/view === "list" \? "list" : "map"|v === "list" \? "list" : "map"/.test(home), "Map is the default view");
+assert.ok(/redirect\("\/\?view=list"\)/.test(read("app/(room)/jobs/page.tsx")), "/jobs opens Home's List view");
+const jobsView = read("dashboard/components/jobs.tsx");
+assert.ok(/<OverviewMap ov=\{overviewOf\(jobs, runs, steps\)\} \/>/.test(jobsView) && /href="\/\?view=list"/.test(jobsView), "Home draws the map and links the List");
+assert.ok(/label: "Overview"/.test(read("app/(room)/layout.tsx")), "the menu says Overview");
+const acts = read("dashboard/jobmapActions.ts");
+assert.ok(/export async function overviewPulseOf\(\)[^{]*\{\s*const \{ no \} = await asRole\("viewer"\)/.test(acts), "the poll checks the member first");
+assert.ok(/"dashboard\/jobmapActions\.ts:overviewPulseOf"/.test(read("scripts/check-speed.ts")), "the poll only reads");
+const view = read("dashboard/components/overview.tsx");
+assert.ok(/if \(!working\) return;/.test(view) && /s !== sig\) \{ dead = true; router\.refresh\(\); \} \/\/ refresh-ok/.test(view), "it polls only while a step works and redraws only on a change");
+assert.ok(/document\.visibilityState !== "visible"/.test(view) && /PULSE_MS/.test(view), "no polling in a hidden tab");
+assert.ok(/prefers-reduced-motion[\s\S]*\.jb \*/.test(read("app/globals.css")) && /\.ov-sq\.n-now \{ animation: ov-pulse/.test(read("app/globals.css")), "the pulse stops under reduced motion");
+assert.ok(existsSync("docs/overview.md"), "docs/overview.md says how the map works");
+console.log("check:overview ok");

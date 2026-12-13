@@ -16,6 +16,8 @@ import { liveKey, runOfPath, shouldRefresh } from "../dashboard/live-rules";
 
 // actions that change nothing the page shows: they answer with text only
 const READ_ONLY = new Set([
+  // the Overview map's poll (docs/overview.md): it only reads what is moving
+  "dashboard/jobmapActions.ts:overviewPulseOf",
   // New project (decided 2026-12-11): a live read of the picked number, shown by the page itself; it saves nothing
   // Settings › Channels: Connect only hands back a one-time link (the card shows it itself); the status poll only reads
   "dashboard/channelActions.ts:channelConnect", "dashboard/channelActions.ts:channelStatus",

@@ -1,0 +1,129 @@
+"use client";
+// The Overview map (docs/overview.md, decided 2026-12-13), ported from the approved mockup (boards "Overview, desktop" and
+// "Overview, phone"): each department's jobs as a bundle of squares, one per step, coloured by who does it or where it
+// stands now; tap a square to see the step. Code worked out every square and count (core/overview-rules.ts). The only
+// reads from here are the poll while a step works, which draws the page again only when a step's state changed.
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { overviewPulseOf } from "@/dashboard/jobmapActions";
+import { PULSE_MS } from "@/core/jobmap-rules";
+import { CHIP_WORDS, LENS_KEY, NOW_ORDER, NOW_WORDS, WHO_LONG, WHO_ORDER, WHO_WORDS, readLens, type JobChip, type Lens, type Now, type Overview, type OvStep, type Who } from "@/core/overview-rules";
+
+const CHIP_CLS: Readonly<Record<JobChip, string>> = { running: "blue", practice: "blue", yours: "you", blocked: "red", done: "green", stopped: "grey", new: "grey" };
+
+/** The doer's mark inside a square, so who does a step reads without colour too. */
+function DoerIcon({ who }: { who: Who }) {
+  const p = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+  if (who === "you") return <svg {...p}><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg>;
+  if (who === "check") return <svg {...p}><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>;
+  if (who === "code") return <svg {...p}><path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16" /></svg>;
+  return <svg {...p}><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z" /></svg>;
+}
+const Swatch = ({ cls }: { cls: string }) => <i className={`ov-sw ${cls}`} aria-hidden="true" />;
+
+/** Polls while a step works; draws the page again only when a running step's state changed. */
+function useMovement(working: boolean, sig: string) {
+  const router = useRouter();
+  useEffect(() => {
+    if (!working) return;
+    let dead = false, busy = false;
+    const tick = async () => {
+      if (dead || busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const s = await overviewPulseOf();
+        if (!dead && s !== null && s !== sig) { dead = true; router.refresh(); } // refresh-ok: a running step changed state, seen by the map's poll
+      } catch { /* offline or signed out: try again on the next tick */ } finally { busy = false; }
+    };
+    const h = setInterval(tick, PULSE_MS);
+    return () => { dead = true; clearInterval(h); };
+  }, [working, sig, router]);
+}
+
+// the lens the person last picked, kept on their browser (first visit: Right now)
+let picked: Lens | null = null;
+const lensNow = (): Lens => { try { return readLens(localStorage.getItem(LENS_KEY) ?? picked); } catch { return readLens(picked); } };
+const onLens = (cb: () => void) => { window.addEventListener(LENS_KEY, cb); window.addEventListener("storage", cb); return () => { window.removeEventListener(LENS_KEY, cb); window.removeEventListener("storage", cb); }; };
+
+export function OverviewMap({ ov }: { ov: Overview }) {
+  const lens = useSyncExternalStore(onLens, lensNow, () => readLens(null));
+  const [sel, setSel] = useState<string | null>(null);
+  const pick = (l: Lens) => { try { localStorage.setItem(LENS_KEY, l); } catch { /* private mode: not kept */ } window.dispatchEvent(new Event(LENS_KEY)); picked = l; };
+  useMovement(ov.working, ov.sig);
+
+  // the tapped step, else the first one waiting on you, else none
+  const all = useMemo(() => ov.depts.flatMap((d) => d.jobs.flatMap((j) => j.steps.map((s) => ({ s, j, d: d.name })))), [ov]);
+  const id = (jobId: string, key: string) => `${jobId}/${key}`;
+  const chosen = all.find((x) => id(x.j.id, x.s.key) === sel) ?? all.find((x) => x.s.now === "you") ?? null;
+
+  const legend = lens === "who"
+    ? WHO_ORDER.map((k) => ({ k, label: WHO_WORDS[k], n: ov.who[k], cls: `w-${k}` }))
+    : NOW_ORDER.map((k) => ({ k, label: NOW_WORDS[k], n: ov.now[k], cls: `n-${k}` }));
+  const sqCls = (s: OvStep) => `ov-sq ${lens === "who" ? `w-${s.who}` : `n-${s.now}`}`;
+
+  if (!all.length) return null;
+  return (
+    <div className="ov">
+      <div className="ov-bar">
+        <div role="group" aria-label="Colour the squares by" className="ov-lens">
+          <button type="button" aria-pressed={lens === "who"} className={lens === "who" ? "on" : ""} onClick={() => pick("who")}>Who does it</button>
+          <button type="button" aria-pressed={lens === "now"} className={lens === "now" ? "on" : ""} onClick={() => pick("now")}>Right now</button>
+        </div>
+        <div className="ov-legend">
+          {legend.map((l) => <span key={l.k}><Swatch cls={l.cls} />{l.label} <b>{l.n}</b></span>)}
+        </div>
+      </div>
+      <div className="ov-split">
+        <div className="ov-grid">
+          {ov.depts.map((d) => (
+            <section key={d.name} className="jb-glass ov-dept" aria-label={d.name}>
+              <div className="ov-dhead"><b>{d.name}</b><span>{d.jobs.length} {d.jobs.length === 1 ? "job" : "jobs"} · {d.byAi} of {d.total} steps by AI</span></div>
+              {d.jobs.map((j) => (
+                <div key={j.id} className="ov-job">
+                  <div className="ov-jhead">
+                    <Link href={j.href} className="ov-jname">{j.title} <span>· {j.when}</span></Link>
+                    <span className={`jb-chip ${CHIP_CLS[j.chip]}`}>{CHIP_WORDS[j.chip]}</span>
+                  </div>
+                  <div className="ov-steps">
+                    {j.steps.map((s) => {
+                      const on = chosen && chosen.j.id === j.id && chosen.s.key === s.key;
+                      return (
+                        <div key={s.key} className="ov-cell">
+                          <button type="button" className={`${sqCls(s)}${on ? " sel" : ""}`} onClick={() => setSel(id(j.id, s.key))}
+                            aria-label={`${s.title}, ${WHO_WORDS[s.who]}, ${NOW_WORDS[s.now]}`} aria-pressed={!!on}>
+                            <DoerIcon who={s.who} />
+                          </button>
+                          <span className="ov-lbl">{s.title}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </section>
+          ))}
+        </div>
+        <aside className="ov-side">
+          <section className="jb-glass ov-step" aria-label="Step" aria-live="polite">
+            {chosen ? (
+              <>
+                <span className="jb-lab">{chosen.d} · {chosen.j.title}</span>
+                <b className="ov-sname">{chosen.s.title}</b>
+                <div className="ov-fact"><Swatch cls={`w-${chosen.s.who}`} />{WHO_LONG[chosen.s.who]}</div>
+                <div className="ov-fact"><Swatch cls={`n-${chosen.s.now}`} />{NOW_WORDS[chosen.s.now as Now]}{chosen.s.note && chosen.s.note !== NOW_WORDS[chosen.s.now] ? `: ${chosen.s.note}` : ""}</div>
+                <div className="ov-acts">
+                  {chosen.s.inbox && <Link href="/inbox" className="jb-btn dark">Open in Inbox</Link>}
+                  {chosen.s.now === "you" && !chosen.s.inbox && <Link href={chosen.j.href} className="jb-btn dark">Do it</Link>}
+                  <Link href={chosen.j.href} className="jb-btn tall">Open job</Link>
+                </div>
+              </>
+            ) : (
+              <><span className="jb-lab">No step picked</span><b className="ov-sname">Tap a square</b><span className="jb-sub">See who does the step and where it stands.</span></>
+            )}
+          </section>
+        </aside>
+      </div>
+    </div>
+  );
+}

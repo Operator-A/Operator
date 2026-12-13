@@ -6,6 +6,8 @@ import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
 import { ASK_WORDS, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { AnswerStep, CheckStep, JobPulse, PulseLine, RetryStep, StartRun, StepLevel, StepOffer, StopRun } from "./jobsClient";
 import { CHECK_CLEAN, SENT_BACK, pulseKey, type checkClean } from "@/core/jobmap-rules";
+import { overviewOf } from "@/core/overview-rules";
+import { OverviewMap } from "./overview";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 const when = (iso: string, tz: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -23,7 +25,7 @@ const CHIP: Readonly<Record<RunState | "new", { label: string; cls: string }>> =
 };
 const DOT: Readonly<Record<StepState, string>> = { waiting: "todo", queued: "now", doing: "now", holding: "you", yours: "you", blocked: "block", done: "done" };
 
-export function JobsHome({ jobs, runs, steps, tz, owner, missing }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string }) {
+export function JobsHome({ jobs, runs, steps, tz, owner, missing, view }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string; view: "map" | "list" }) {
   const waits = jobs.flatMap((j) => {
     const run = runs.get(j.id);
     if (!run || run.state !== "running") return [];
@@ -37,11 +39,17 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing }: { jobs: JobR
   return (
     <div className="dp jb">
       <div className="jb-head">
-        <div className="jb-title"><h1>Jobs</h1><p>Every job you’ve mapped, the step it’s on, and what’s waiting on you.</p></div>
+        <div className="jb-title"><h1>Overview</h1><p>{view === "map" ? "Every job is a bundle of steps. Each square is one step, grouped by department." : "Every job you’ve mapped, the step it’s on, and what’s waiting on you."}</p></div>
+        <nav aria-label="View" className="jb-glass ov-view">
+          <Link href="/" aria-current={view === "map" ? "page" : undefined} className={view === "map" ? "on" : ""}>Map</Link>
+          <Link href="/?view=list" aria-current={view === "list" ? "page" : undefined} className={view === "list" ? "on" : ""}>List</Link>
+        </nav>
         {owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}
       </div>
       {missing && <p className="jb-note">{missing}</p>}
-      {waits.length > 0 && (
+      {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
+      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps)} />}
+      {view === "list" && waits.length > 0 && (
         <section className="jb-glass jb-waits" aria-label="Waiting on you">
           <div className="jb-row"><b>Waiting on you</b><span className="jb-chip you">{waits.length}</span><span className="jb-sub">Each one holds a job until you do it.</span></div>
           {waits.map((w) => (
@@ -54,9 +62,8 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing }: { jobs: JobR
           ))}
         </section>
       )}
-      <section aria-label="All jobs" className="jb-list">
+      {view === "list" && jobs.length > 0 && <section aria-label="All jobs" className="jb-list">
         <div className="jb-row"><b>All jobs</b><span className="jb-sub">Each dot is a step. Filled means done, ringed means it’s yours.</span></div>
-        {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
         {groups.map((g) => (
           <div key={g.name ?? ""} className="jb-group" role="group" aria-label={g.name ?? "Jobs"}>
             {g.name !== null || groups.length > 1 ? <h2 className="jb-dept">{g.name ?? "No department"}<span>{g.jobs.length}</span></h2> : null}
@@ -85,7 +92,7 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing }: { jobs: JobR
         })}
           </div>
         ))}
-      </section>
+      </section>}
     </div>
   );
 }
@@ -179,7 +186,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   );
   return (
     <div className="dp jb">
-      <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/jobs">Jobs</Link> / {job.title}</nav>
+      <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/?view=list">Jobs</Link> / {job.title}</nav>
       <div className="jb-head">
         <div className="jb-title">
           <h1>{job.title}</h1>
