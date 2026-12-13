@@ -7,7 +7,7 @@ import { md } from "@/dashboard/format";
 import { CONNECTIONS, connOf } from "@/dashboard/connections";
 import { TOOLS } from "@/core/tools/catalog";
 import { deptOf } from "@/core/org-rules";
-import { usableTools, readAgentSkills, readLibrary, readSkill, readWaiting, type Skill, type SuggestionRow } from "@/core/skills";
+import { usableTools, readLibrary, readSkill, readWaiting, type Skill, type SuggestionRow } from "@/core/skills";
 import { builtInSkills, communitySkills, type SkillCatalogState } from "@/core/skills-catalog";
 import { mergedLine, readRef, skillFileFor, updateFor, type SkillFile } from "@/core/skill-catalog-rules";
 import { OPERATOR_VERSION } from "@/core/version";
@@ -152,16 +152,3 @@ export async function browseView(now = Date.now()): Promise<BrowseView> {
 
 export interface AgentSkillLine { id: string; title: string; when: string; uses: string; on: boolean; gap: string | null }
 export interface AgentSkillsView { missing: boolean; mine: AgentSkillLine[]; onCount: number; cap: number; lib: { id: string; title: string; meta: string }[]; waiting: SuggestionCard[] }
-
-/** An agent's Skills tab: its skills (on and off) with its own uses, and the rest of the library to add. */
-export async function agentSkillsView(agentId: string, tools: readonly string[], names: Readonly<Record<string, string>>, now = Date.now(), tz = "UTC"): Promise<AgentSkillsView> {
-  const [a, waiting] = await Promise.all([readAgentSkills(agentId, now), readWaiting(now).catch(() => [] as SuggestionRow[])]);
-  if (!a) return { missing: true, mine: [], onCount: 0, cap: SKILL_CAPS.perAgent, lib: [], waiting: [] };
-  const mine = a.mine.map((s): AgentSkillLine => {
-    const miss = missingUses(s.words.uses, tools);
-    return { id: s.id, title: s.words.title, when: s.words.when, uses: usesWords(s.uses), on: s.enabled, gap: s.enabled && miss.length ? miss.map(toolLabel).join(", ") : null };
-  });
-  const lib = a.rest.map((s) => ({ id: s.id, title: s.words.title, meta: `${SOURCE_WORDS[s.source]} · ${onForWords(s.onFor.map((id) => names[id]).filter((n): n is string => !!n)).replace(/^On for/, "on for")}` }));
-  const all = [...a.mine, ...a.rest];
-  return { missing: false, mine, onCount: mine.filter((m) => m.on).length, cap: SKILL_CAPS.perAgent, lib, waiting: suggestionCards(waiting.filter((w) => w.agent_id === agentId), all, names, tz) };
-}

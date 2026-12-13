@@ -11,7 +11,7 @@ import { loadCrew } from "@/agents/registry";
 import { loadFlow, saveFlowVersion } from "@/core/flow";
 import { agentNames, loadOrg, reportsTo, seatOf, unseat } from "@/core/org";
 import {
-  breachStage, chainsOff, chainsUsing, onDutyStage, planMove, readStage, retiredRows, retireWhy, streak, turnedDownOf, verdictsOf,
+  breachStage, chainsOff, chainsUsing, onDutyStage, planMove, readStage, retireWhy, streak, turnedDownOf, verdictsOf,
   type RetireFacts, type Stage, type Streak,
 } from "@/core/lifecycle-rules";
 
@@ -126,18 +126,6 @@ export async function rehireNow(agentId: string): Promise<string> {
   if ("problem" in plan) throw new Error(plan.problem);
   if (!(await moveStage(agentId, "retired", plan.to))) throw new Error(`${name} changed just now. Open its page again.`);
   return `${name} is back as a new hire, off duty. Try it, then put it on duty.`;
-}
-
-/** The department's retired agents, newest first: from the retire audit rows that name it, only agents still retired. */
-export async function retiredIn(deptId: string): Promise<{ id: string; name: string; at: string; why: string }[]> {
-  const { data, error } = await db().from("audit_log").select("at, target, detail").eq("action", "retire_agent").eq("detail->>dept", deptId).order("at", { ascending: false }).limit(100);
-  if (error || !data?.length) return [];
-  const ids = [...new Set(data.map((r) => String(r.target)))];
-  const { data: rows } = await db().from("agents").select("id, stage").in("id", ids);
-  const still = new Set((rows ?? []).filter((r) => r.stage === "retired").map((r) => r.id as string));
-  const list = retiredRows(data, still);
-  const names = await agentNames(list.map((r) => r.id));
-  return list.map((r) => ({ ...r, name: names[r.id] ?? r.id }));
 }
 
 /**

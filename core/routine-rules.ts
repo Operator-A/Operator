@@ -14,7 +14,6 @@ import { briefText, sessionBrief, type Brief } from "@/core/run-brief-rules";
 /** Where agents run. */
 export const RUNS_ON = ["operator", "claude"] as const;
 export type RunsOn = (typeof RUNS_ON)[number];
-export const isRunsOn = (v: unknown): v is RunsOn => typeof v === "string" && (RUNS_ON as readonly string[]).includes(v);
 
 /** Anthropic's routine fire endpoint (checked 2026-11-23 against the fire endpoint reference). */
 export const ROUTINE_API = {
@@ -25,11 +24,6 @@ export const ROUTINE_API = {
   maxText: 65_536,
   timeoutMs: 20_000,
 } as const;
-
-/** A routine's id, from its API trigger (Edit > Trigger > API on claude.ai). */
-export const ROUTINE_ID = /^trig_[A-Za-z0-9]{10,64}$/;
-/** A routine's API token: made once on claude.ai, it can only fire that one routine. */
-export const ROUTINE_TOKEN = /^sk-ant-oat01-[A-Za-z0-9_-]{20,300}$/;
 
 /**
  * OPERATOR's own limits, under Anthropic's (30 fires an hour per routine, 100 API fires an hour per account):
@@ -71,9 +65,6 @@ export function readNumbers(raw: unknown): { numbers: Record<string, number> } |
  */
 export const NO_RESULT = `No result from the Claude session within ${FINISH.withinHours} hours.`;
 
-/** Whether a chain waits on this session: it started from a chain step and has no result yet. */
-export const chainWaits = (s: { chain?: unknown; finished_at?: string | null } | null | undefined) => !!s?.chain && !s.finished_at;
-
 /**
  * Whether a run is still running in Claude (2026-11-27): its routine started a session that hasn't posted a result,
  * within FINISH.withinHours. The run row itself ended "ok" when the routine started; OPERATOR shows it as running
@@ -97,28 +88,12 @@ export function elapsedWords(ms: number): string {
 /** How often the run page asks whether the session posted its result: every 10 s for 10 minutes, then every 30 s. */
 export const pollMs = (elapsedMs: number) => (elapsedMs < 10 * 60_000 ? 10_000 : 30_000);
 
-/** Whether a waiting session is past FINISH.withinHours, so its step counts as failed. */
-export function waitExpired(s: { chain?: unknown; finished_at?: string | null; fired_at?: string | null } | null | undefined, now = Date.now()): boolean {
-  if (!chainWaits(s) || !s?.fired_at) return false;
-  const at = Date.parse(s.fired_at);
-  return Number.isFinite(at) && now - at > FINISH.withinHours * 3600_000;
-}
-
 /** The connection row a linked agent's routine is sealed on (mcp_connections.id, `^[a-z][a-z0-9_]{1,30}$`). */
 export function routineVaultId(agentId: string): string {
   // FNV-1a, 64 bits: short and stable; the row also keeps the agent id, checked on every read
   let h = 0xcbf29ce484222325n;
   for (const ch of agentId) { h ^= BigInt(ch.codePointAt(0)!); h = (h * 0x100000001b3n) & 0xffffffffffffffffn; }
   return `cr_${h.toString(16).padStart(16, "0")}`;
-}
-
-/** The pasted routine id and token, trimmed, or why they are refused before Anthropic is asked. */
-export function readRoutine(routine: unknown, token: unknown): { routine: string; token: string } | { problem: string } {
-  const r = typeof routine === "string" ? routine.trim() : "";
-  const t = typeof token === "string" ? token.trim() : "";
-  if (!ROUTINE_ID.test(r)) return { problem: "That isn’t a routine id: it starts with trig_ (on claude.ai, open the routine, then Edit > Trigger > API)." };
-  if (!ROUTINE_TOKEN.test(t)) return { problem: "That isn’t a routine token: it starts with sk-ant-oat01- and is shown once, when you generate it." };
-  return { routine: r, token: t };
 }
 
 /** Whether another fire fits under OPERATOR's caps, given the fires in the last hour. */

@@ -7,7 +7,6 @@ import type { Brain } from "@/core/proposal-rules";
 import { checkServiceName } from "@/core/connector-rules";
 
 export const MAX_TRACKS = 6, MAX_DEPT_GOALS = 3, MAX_SOURCES = 5, MAX_AGENTS = 2, MAX_PERSON_TOOLS = 8;
-export const MAX_DRAFT_PARTS = 12;
 /**
  * Card 440: what a head starts with when nothing on the tool list reads its department's source yet
  * (GitHub with no connection, say). Without it a head could never be added and the draft stayed stuck.
@@ -235,11 +234,6 @@ export function gapSentence(gaps: readonly string[]): string {
 /** Card 440: what Ask Avery to fill these in sends her. */
 export function fillAsk(gaps: readonly string[]): string {
   return gaps.length ? `Suggest ${joined(gaps)} for the department draft and put them in the draft.` : "";
-}
-
-/** Card 440: the line code adds under a reply about a draft that still has gaps. */
-export function gapNote(gaps: readonly string[]): string {
-  return gaps.length ? `The department draft still needs ${joined(gaps)}. Ask me to suggest them, or tell me what you want.` : "";
 }
 
 export type SourceState =

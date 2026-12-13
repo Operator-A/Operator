@@ -7,8 +7,6 @@ export type Better = "up" | "down";
 export interface Reading { t: number; v: number }
 
 const DAY = 864e5;
-/** Readings further apart than this are joined by a dotted line: the days between had none. */
-export const GAP_DAYS = 2;
 /** No reading for more than this many days and the stretch up to today is shaded as quiet. */
 export const QUIET_DAYS = 2;
 
@@ -33,19 +31,6 @@ export function fitRange(values: readonly number[], target: number | null): { lo
   const withT = { lo: Math.min(lo, target), hi: Math.max(hi, target * (target > hi ? 1.05 : 1)) };
   if (withT.hi - withT.lo <= 2 * (hi - lo)) return { lo: withT.lo, hi: withT.hi, targetOff: null, all: null };
   return { lo, hi, targetOff: target > hi ? "above" : "below", all: withT };
-}
-
-/** The readings split where days are missing: solid runs of readings, and the pairs a dotted line joins across a gap. */
-export function splitGaps<T extends Reading>(pts: readonly T[], gapDays = GAP_DAYS): { runs: T[][]; gaps: [T, T][] } {
-  const runs: T[][] = [], gaps: [T, T][] = [];
-  let cur: T[] = [];
-  pts.forEach((p, i) => {
-    const prev = pts[i - 1];
-    if (prev && p.t - prev.t > gapDays * DAY) { runs.push(cur); gaps.push([prev, p]); cur = []; }
-    cur.push(p);
-  });
-  if (cur.length) runs.push(cur);
-  return { runs, gaps };
 }
 
 /** Why a number has gone quiet, from what code knows. */
@@ -324,17 +309,6 @@ export function splitRows(parts: readonly { key: string; label: string; short?: 
       const w = x.word(p.v);
       return { key: p.key, label: p.label, v: p.v, cls: p.cls, fill: p.fill, word: w, pct: pct[i], onBar: share >= NAME_SHARE && p.short ? `${w} ${p.short}` : share >= LABEL_SHARE ? w : null };
     }),
-  };
-}
-
-/** The headline over a department's drafts: the share approved as written, and the change on the week before in points. */
-export function draftsHead(d: { asWritten: number; total: number }, before: { asWritten: number; total: number } | null): { big: string; sub: string; change: { text: string; tone: "good" | "bad" | null } | null } {
-  const pct = d.total ? Math.round((d.asWritten / d.total) * 100) : 0;
-  const was = before && before.total ? Math.round((before.asWritten / before.total) * 100) : null;
-  const pts = was == null ? null : pct - was;
-  return {
-    big: `${pct}%`, sub: `approved as written · ${d.total} draft${d.total === 1 ? "" : "s"}`,
-    change: pts == null ? null : { text: `Last week ${was}% as written${pts === 0 ? ", the same" : `. ${pts > 0 ? "↑" : "↓"} ${Math.abs(pts)} point${Math.abs(pts) === 1 ? "" : "s"}`}`, tone: pts > 0 ? "good" : pts < 0 ? "bad" : null },
   };
 }
 

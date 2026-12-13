@@ -2,19 +2,11 @@
 // lead's note, the department tag, and the whole card. The Approvals page and a department's Approvals
 // tab draw the same card, so approving in either place is the same tap.
 import Link from "next/link";
-import { approve, decideChainOk, reject } from "@/dashboard/actions";
+import { decideChainOk} from "@/dashboard/actions";
 import { leftWords, type OkCard } from "@/core/chain-ok-rules";
-import type { ApprovalItem, ApprovalsView, ReactRules } from "@/dashboard/data";
-import type { CrewMember } from "@/dashboard/crew";
+import type { ApprovalItem, ApprovalsView} from "@/dashboard/data";
 import { m2, md, when } from "@/dashboard/format";
 import { ActionButton } from "@/dashboard/components/client";
-import { RejectButton } from "@/dashboard/components/react";
-import { CardEdit, CrossIcon } from "@/dashboard/components/cardEdit";
-import { cardFields } from "@/core/edit-rules";
-import { cardExtras } from "@/core/revise-rules";
-import { Avatar } from "@/dashboard/components/ui";
-import { Mark } from "@/dashboard/components/mark";
-import { markOfAction } from "@/core/connection-marks";
 import { STOP_LINE } from "@/core/gmail-rules";
 import { KIND_LABEL } from "@/core/kind-labels";
 import { BROWSER_SUBMIT, checkedLine } from "@/core/browser-form-rules";
@@ -142,10 +134,6 @@ function Tags({ i }: { i: ApprovalItem }) {
 }
 
 export { KIND_LABEL };
-
-/** Where an approved card lands, by its action type's server (connection icons slice 2): its mark, small, before the kind. */
-const KindMark = ({ tool }: { tool: string }) => { const m = markOfAction(tool); return m ? <Mark m={m} size="s" /> : null; };
-const KindPill = ({ tool }: { tool: string }) => <span className="kind"><KindMark tool={tool} />{KIND_LABEL[tool] ?? "Mercury change"}</span>;
 
 /** A Shopify stock change: the item at its location, the count before and after, and Shopify's reason. */
 function Stock({ i }: { i: ApprovalItem }) {
@@ -294,70 +282,6 @@ export function LeadBits({ i, view, tz }: { i: ApprovalItem; view: ApprovalsView
     </div>
   );
   return null;
-}
-
-export function DeptTag({ i, view }: { i: ApprovalItem; view: ApprovalsView }) {
-  const d = view.departments.find((x) => x.id === i.department_id);
-  return d ? <span className="pill sm" style={{ background: "var(--soft)", color: "var(--ink2)" }}>{d.name}</span> : null;
-}
-
-const NO_RULES: ReactRules = { deptName: null, agent: [], department: [], crew: [] };
-
-/**
- * One card waiting on an approver: who made it, what it changes, Approve and Reject. The department page
- * draws it in the approved mockup's look: `chat` under the run that staged it, `tab` on its Approvals tab.
- * Every look binds the same approve and reject actions, so approving anywhere is one path.
- */
-export function ApprovalCard({ i, view, byId, tz, rules, look = "page", chatHref }: { i: ApprovalItem; view: ApprovalsView | null; byId: Record<string, CrewMember>; tz: string; rules: Record<string, ReactRules>; look?: "page" | "chat" | "tab"; chatHref?: string }) {
-  const a = byId[i.agent_id];
-  const name = a?.name ?? view?.names[i.agent_id] ?? i.agent_id;
-  const r = rules[i.agent_id] ?? NO_RULES;
-  // the draft and its buttons, with Edit beside them where the kind allows it (approval cards slice 1)
-  const buttons = (
-    <CardEdit id={i.id} agentName={name} deptName={r.deptName} edit={cardFields(i.tool, i.preview as Record<string, unknown>)} {...cardExtras(i.tool, i.preview as Record<string, unknown>)} draft={<div className="dp-draft"><Change i={i} /></div>}
-      lead={<ActionButton className="dp-btn go ce-approve" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>Approve</ActionButton>}
-      tail={<RejectButton reject={reject.bind(null, i.id)} agentName={name} rules={r} label={<><CrossIcon />Not this</>} className="dp-btn ce-chip" />} />
-  );
-  const notes = (
-    <>
-      {view && <LeadBits i={i} view={view} tz={tz} />}
-      {i.brain_note && <span className="dp-note">{i.brain_note}</span>}
-    </>
-  );
-  if (look === "chat") return (
-    <div className="dp-glass dp-card" data-dim-card>
-      <span className="dp-card-k amber">● Waiting for your OK</span>
-      <h4>{i.title}</h4>
-      {buttons}
-      {i.reasoning && <span className="dp-note">{i.reasoning}</span>}
-      {notes}
-    </div>
-  );
-  if (look === "tab") return (
-    <div className="dp-ap" data-dim-card>
-      <div className="dp-ap-h"><b>{name}</b>{a?.role ? `${a.role} · ` : ""}{when(i.created_at, tz)}<KindPill tool={i.tool} /></div>
-      <h4>{i.title}</h4>
-      {buttons}
-      <span className="dp-note">{i.reasoning}{chatHref && <>{i.reasoning ? " " : ""}<Link href={chatHref} style={{ fontWeight: 600, color: "var(--ink2)", textDecoration: "underline" }}>See it in the chat</Link></>}</span>
-      {notes}
-    </div>
-  );
-  return (
-    <div className="card" data-dim-card style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 22, padding: 22 }}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="row wrap">{a && <Avatar a={a} size={32} />}<span style={{ fontSize: 13.5, fontWeight: 600, flex: 1, display: "inline-flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>{name} ·<KindMark tool={i.tool} />{KIND_LABEL[i.tool] ?? "Mercury change"}</span>{view && <DeptTag i={i} view={view} />}<span className="muted" style={{ fontSize: 12 }}>{when(i.created_at, tz)}</span></div>
-        <span style={{ fontSize: 17, fontWeight: 600 }}>{i.title}</span>
-        {i.reasoning && <span style={{ fontSize: 13, lineHeight: 1.5 }} className="ink2">{i.reasoning}</span>}
-        {view && <LeadBits i={i} view={view} tz={tz} />}
-        {i.brain_note && <span className="sub">{i.brain_note}</span>}
-        <div className="row" style={{ gap: 8, marginTop: 6 }}>
-          <ActionButton className="btn primary" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>{i.tool === BROWSER_SUBMIT ? "Approve and send" : "Approve"}</ActionButton>
-          <RejectButton reject={reject.bind(null, i.id)} agentName={name} rules={rules[i.agent_id] ?? NO_RULES} />
-        </div>
-      </div>
-      <Change i={i} />
-    </div>
-  );
 }
 
 /**

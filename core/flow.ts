@@ -17,12 +17,6 @@ export async function loadFlow(crew: Crew): Promise<FlowVersion> {
   return { version: data.version, active: true, note: data.note, createdBy: data.created_by, createdAt: data.created_at, flow, problems };
 }
 
-export async function listFlowVersions(crew: Crew): Promise<FlowVersion[]> {
-  const { data, error } = await db().from("crew_flow").select("version, flow, note, created_by, created_at, active").order("version", { ascending: false }).limit(50);
-  if (error) throw new Error(error.message);
-  return (data ?? []).map((r) => { const { flow, problems } = readFlow(r.flow, crew); return { version: r.version, active: r.active, note: r.note, createdBy: r.created_by, createdAt: r.created_at, flow, problems }; });
-}
-
 /** Saves the flow as the next version and makes it active. The caller has checked the login, controls and confirm. */
 export async function saveFlowVersion(flow: Flow, note: string, by: string, previous: number): Promise<number> {
   const { data: top, error: e1 } = await db().from("crew_flow").select("version").order("version", { ascending: false }).limit(1).maybeSingle();

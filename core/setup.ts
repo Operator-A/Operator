@@ -10,7 +10,7 @@ import { withRun } from "@/core/runs";
 import { forgetBusiness, loadBusiness, saveBusiness } from "@/core/business";
 import { installPacks } from "@/core/install";
 import { installTask } from "@/core/pack-install";
-import { TILE_BY_ID, readPlans, type CategoryId, type CategoryPlan } from "@/core/tools-step-rules";
+import { TILE_BY_ID} from "@/core/tools-step-rules";
 import { SNAPSHOT_DAYS, bankFacts, capSnapshot, emailFacts, siteFacts, snapshotPrefix, storeFacts, storeNumbers, type SnapshotFact, type SnapshotTile } from "@/core/snapshot-rules";
 import { keepChat } from "@/core/avery-chat";
 import {
@@ -121,14 +121,6 @@ export async function finishSetup(offer = false): Promise<void> {
 /** Go to your Company page: First run ends, and /start sends the founder to the Company page from now on. */
 export async function endWrapUp(): Promise<void> {
   await saveSetupState({ ...(await setupState()), wrapUp: false });
-}
-
-/** What the founder chose for a tool they can't connect today (card 183); null takes the choice back. A plan replaces a skip. */
-export async function planCategory(cat: CategoryId, plan: CategoryPlan | null): Promise<void> {
-  const s = await setupState();
-  const plans = { ...s.plans };
-  if (plan) plans[cat] = plan; else delete plans[cat];
-  await saveSetupState({ ...s, plans: readPlans(plans), skipped: plan ? s.skipped.filter((c) => c !== cat) : s.skipped });
 }
 
 /**

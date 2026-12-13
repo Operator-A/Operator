@@ -35,9 +35,6 @@ export type AskUse = "off" | "allow";
 export const askUseOf = (level: string | null | undefined): AskUse => (level == null || level === "act" ? "allow" : "off");
 /** The level stored for the owner's pick. */
 export const askLevelFor = (use: AskUse): "off" | "act" => (use === "off" ? "off" : "act");
-export const isAskUse = (v: unknown): v is AskUse => v === "off" || v === "allow";
-/** Turning it back on lets the agent do more, so it asks a confirm first (CLAUDE.md). */
-export const askNeedsConfirm = (now: AskUse, next: AskUse) => now === "off" && next === "allow";
 
 export type QuestionState = "open" | "answered" | "expired" | "withdrawn";
 

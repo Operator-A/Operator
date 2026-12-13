@@ -7,20 +7,13 @@ import { db } from "@/core/db";
 import { env } from "@/core/env";
 import { enqueue, kick } from "@/core/jobs";
 import { scrubSecrets } from "@/core/mcp-rules";
-import { TOOLS } from "@/core/tools/catalog";
-import { DEFAULT_LENGTH, LOST_MS, MAX_STATE_BYTES, continueKey, limitsOf, liveCard, readRunLength, type LiveCard, type LiveStep, type RunLengthSetting } from "@/core/long-run-rules";
+import { DEFAULT_LENGTH, LOST_MS, MAX_STATE_BYTES, continueKey, readRunLength, type RunLengthSetting } from "@/core/long-run-rules";
 
 /** The agent's run length (agents.run_length); Quick when it was never set or the column isn't there yet. */
 export async function runLengthOf(agentId: string): Promise<RunLengthSetting> {
   const { data, error } = await db().from("agents").select("run_length").eq("id", agentId).maybeSingle();
   if (error || !data) return DEFAULT_LENGTH;
   return readRunLength((data as { run_length?: unknown }).run_length);
-}
-
-/** Saves the owner's pick. Throws when the table can't be written (the migration names itself in the message). */
-export async function saveRunLength(agentId: string, rl: RunLengthSetting): Promise<void> {
-  const { error } = await db().from("agents").update({ run_length: rl }).eq("id", agentId);
-  if (error) throw new Error(/run_length/.test(error.message) ? "Long runs aren’t in Supabase yet: apply the migration 20270204090000_long_runs.sql." : error.message);
 }
 
 /** Thinking blocks are signed by the model, so they are carried exactly as they came; everything else is scrubbed. */
@@ -74,14 +67,6 @@ export async function stopAsked(runId: string): Promise<boolean> {
   return !!(data as { stop_at?: string | null } | null)?.stop_at;
 }
 
-/** Stop on the live card: the run wraps up at its next turn (one more model turn to write where it left off). */
-export async function askStop(agentId: string, runId: string): Promise<boolean> {
-  const { data, error } = await db().from("agent_runs").update({ stop_at: new Date().toISOString() })
-    .eq("id", runId).eq("agent_id", agentId).eq("status", "running").is("ended_at", null).is("stop_at", null).select("id");
-  if (error) throw new Error(/stop_at/.test(error.message) ? "Long runs aren’t in Supabase yet: apply the migration 20270204090000_long_runs.sql." : error.message);
-  return (data ?? []).length > 0;
-}
-
 /** Long runs that lost their place (a hop never ran): marked failed by the scheduler. Returns how many. */
 export async function failLostRuns(now = Date.now()): Promise<number> {
   const { data, error } = await db().from("agent_runs")
@@ -89,17 +74,4 @@ export async function failLostRuns(now = Date.now()): Promise<number> {
     .eq("status", "running").not("state", "is", null).lt("started_at", new Date(now - LOST_MS).toISOString()).select("id");
   if (error) { if (/state/.test(error.message)) return 0; throw new Error(error.message); }
   return data?.length ?? 0;
-}
-
-/** The agent's long run going now, for the live card on Its work; null when none is. One run row and its steps. */
-export async function liveLong(agentId: string, now = Date.now()): Promise<LiveCard | null> {
-  const { data, error } = await db().from("agent_runs").select("id, started_at, stop_at, lim:state->lim")
-    .eq("agent_id", agentId).eq("status", "running").not("state", "is", null).gte("started_at", new Date(now - LOST_MS).toISOString())
-    .order("started_at", { ascending: false }).limit(1).maybeSingle();
-  if (error || !data) return null;
-  const lim = limitsOf((data as { lim?: unknown }).lim);
-  if (!lim) return null;
-  const { data: steps } = await db().from("run_steps").select("tool, kind, ok, cost_usd").eq("run_id", data.id).order("idx").limit(400);
-  const rows: LiveStep[] = (steps ?? []).map((s) => ({ tool: (s.tool as string | null) ?? null, kind: String(s.kind), ok: !!s.ok, costUsd: Number(s.cost_usd ?? 0) }));
-  return liveCard({ runId: String(data.id), startedAt: String(data.started_at), now, limits: lim, steps: rows, stopAt: (data.stop_at as string | null) ?? null, label: (t) => TOOLS[t]?.label ?? (t.startsWith("web_") ? "Searched the web" : "A tool from a server you added") });
 }

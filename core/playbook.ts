@@ -43,10 +43,6 @@ export function draftSteps(steps: Step[]): PlaybookStep[] {
 export const isPlaybookTool = (t: Pick<ToolDef, "kind" | "server" | "toolset" | "group"> | undefined): boolean =>
   !!t && (t.kind === "read" || t.kind === "calculate") && !onClaudeSide(t) && t.group !== "custom" && t.group !== "desk";
 
-/** How many of a run's tool steps worked and could become playbook steps. A try with none leaves nothing to follow. */
-export const savedCalls = (steps: { kind: string; tool?: string | null; ok: boolean }[]): number =>
-  steps.filter((s) => s.kind === "tool" && s.ok && !!s.tool && isPlaybookTool(TOOLS[s.tool])).length;
-
 const stepKey = (s: PlaybookStep) => `${s.tool}(${Object.keys(s.input).sort().map((k) => `${k}=${s.input[k]}`).join(",")})`;
 
 /** "Cash balance", or "Burn rate and runway (days 90)". */

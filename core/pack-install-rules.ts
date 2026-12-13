@@ -4,9 +4,8 @@
 // department, agent, seat and chain gets an id that's free in this business, so installing the same pack twice
 // gives two separate departments. Everything starts switched off, as at first-run setup (core/install-rules.ts).
 import { readSpec, type AgentSpec } from "@/core/agent-spec";
-import { installRows, crewProblems, agentPackProblems, scoreOf, type InstallRows } from "@/core/install-rules";
-import { mergePacks, type AgentPack, type Crew, type DepartmentPack } from "@/core/pack-rules";
-import { MAX_DEPARTMENTS, MAX_SEATS } from "@/core/org-rules";
+import { installRows, agentPackProblems, scoreOf, type InstallRows } from "@/core/install-rules";
+import { type AgentPack, type Crew, type DepartmentPack } from "@/core/pack-rules";
 import { TOOLS } from "@/core/tools/catalog";
 import { daySet, isDays, withAgentTime, type Days, type Flow } from "@/core/flow-rules";
 
@@ -25,81 +24,12 @@ export function agentIdFor(name: string, taken: ReadonlySet<string>): string {
   throw new Error("Too many agents with that name.");
 }
 
-const remapAgent = (x: unknown, ids: ReadonlyMap<string, string>): unknown => {
-  if (!x || typeof x !== "object" || Array.isArray(x)) return x;
-  const o = x as Record<string, unknown>;
-  return typeof o.agent === "string" && ids.has(o.agent) ? { ...o, agent: ids.get(o.agent) } : o;
-};
-
 export interface LivePlan {
   crew: Crew;
   /** The pack's names to this business's ids. */
   depts: Record<string, string>; agents: Record<string, string>; chains: Record<string, string>;
   /** "Store analytics", or "Store analytics 2" when the name is taken. */
   names: Record<string, string>;
-}
-
-/**
- * The pack's crew with every id free in this business. Department ids and names get the same number when either
- * is taken ("store_analytics_2", "Store analytics 2"); an agent keeps its id when free, else gets a builder id from its
- * name; chains get a number
- * on their key. Throws on a pack with problems, or one that wouldn't fit the chart's limits.
- */
-export function livePlan(pack: DepartmentPack, org: LiveOrg): LivePlan {
-  const base = mergePacks([pack]);
-  const problems = crewProblems(base);
-  if (problems.length) throw new Error(`This pack can't be installed: ${problems.join("; ")}`);
-  if (org.deptIds.length + base.departments.length > MAX_DEPARTMENTS) throw new Error(`A chart holds ${MAX_DEPARTMENTS} departments at most.`);
-  if (org.seats + base.seats.length > MAX_SEATS) throw new Error(`A chart holds ${MAX_SEATS} seats at most.`);
-  const takenIds = new Set(org.deptIds), takenNames = new Set(org.deptNames.map((n) => n.toLowerCase()));
-  const clash = (n: number) => base.departments.some((d) => takenIds.has(n === 1 ? d.id : `${d.id.slice(0, 36)}_${n}`) || takenNames.has((n === 1 ? d.name : `${d.name.slice(0, 56)} ${n}`).toLowerCase()));
-  let n = 1;
-  while (clash(n)) n++;
-  const depts = Object.fromEntries(base.departments.map((d) => [d.id, n === 1 ? d.id : `${d.id.slice(0, 36)}_${n}`]));
-  const names = Object.fromEntries(base.departments.map((d) => [d.id, n === 1 ? d.name : `${d.name.slice(0, 56)} ${n}`]));
-  const takenAgents = new Set(org.agentIds);
-  const agents: Record<string, string> = {};
-  // an agent keeps the pack's id when it's free (the gateway names some actions' agents by id, core/gateway); a taken
-  // one gets a builder id from its name
-  for (const a of base.agents) { const id = takenAgents.has(a.id) ? agentIdFor(a.name, takenAgents) : a.id; agents[a.id] = id; takenAgents.add(id); }
-  const takenChains = new Set(org.chainKeys);
-  const chains: Record<string, string> = {};
-  for (const raw of base.flow.chains) {
-    const key = String((raw as { key: string }).key);
-    let k = key;
-    for (let i = 2; takenChains.has(k); i++) k = `${key.slice(0, 36)}-${i}`;
-    chains[key] = k; takenChains.add(k);
-  }
-  const am = new Map(Object.entries(agents)), dm = (id: string | null) => (id == null ? null : depts[id] ?? id);
-  const crew: Crew = {
-    departments: base.departments.map((d, i) => ({
-      ...d, id: depts[d.id], name: names[d.id], sort: org.topSort + 1 + i,
-      overview: Array.isArray(d.overview) ? d.overview.map((row) => (Array.isArray(row) ? row.map((w) => remapAgent(w, am)) : row)) : d.overview,
-    })),
-    agents: base.agents.map((a) => ({ ...a, id: agents[a.id] })),
-    specs: Object.fromEntries(Object.entries(base.specs).map(([id, s]) => {
-      const spec = s as { readsFrom?: { agentId: string; label: string }[] };
-      return [agents[id], { ...spec, ...(spec.readsFrom ? { readsFrom: spec.readsFrom.map((r) => ({ ...r, agentId: agents[r.agentId] ?? r.agentId })) } : {}) }];
-    })),
-    playbooks: Object.fromEntries(Object.entries(base.playbooks).map(([id, p]) => [agents[id], p])),
-    seats: base.seats.map((s) => ({ ...s, department: dm(s.department), agent: s.agent ? agents[s.agent] : null })),
-    flow: {
-      chains: base.flow.chains.map((raw) => {
-        const c = raw as { key: string; steps: unknown[]; owner?: Record<string, string> };
-        // a chain with no owner in a one-department pack belongs to that department, so it's on the department's
-        // Chains tab where its setup step points, not filed as a company chain (a one-agent solo- chain stays the agent's)
-        const solo = c.key.startsWith("solo-") && c.steps.length === 1;
-        const own = c.owner ?? (!solo && base.departments.length === 1 ? { dept: base.departments[0].id } : undefined);
-        const owner = own && "dept" in own ? { dept: dm(own.dept) } : own && "agent" in own ? { agent: agents[own.agent] ?? own.agent } : own;
-        return { ...c, key: chains[c.key], steps: c.steps.map((s) => remapAgent(s, am)), on: false, ...(owner ? { owner } : {}) };
-      }),
-    },
-    goals: base.goals.map((g) => ({ ...g, department: depts[g.department] ?? g.department })),
-  };
-  // the same checks again with this business's ids: an action the gateway gives only to named agents refuses a new id
-  const again = crewProblems(crew);
-  if (again.length) throw new Error(`This pack can't be installed here: ${again.join("; ")}`);
-  return { crew, depts, agents, chains, names };
 }
 
 /**
@@ -182,12 +112,3 @@ export function startWords(start: unknown): string {
 
 /** What's left to turn on a department installed from a pack, worked out from its rows, never stored. */
 export interface SetupState { playbooksWaiting: string[]; offDuty: string[]; chainsOff: string[] }
-export interface SetupStep { key: "playbook" | "duty" | "chain"; text: string }
-export function setupSteps(s: SetupState): SetupStep[] {
-  const list = (xs: readonly string[]) => (xs.length <= 2 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
-  const out: SetupStep[] = [];
-  if (s.playbooksWaiting.length) out.push({ key: "playbook", text: `Approve ${list(s.playbooksWaiting.map((n) => `${n}’s`))} playbook${s.playbooksWaiting.length === 1 ? "" : "s"}.` });
-  if (s.offDuty.length) out.push({ key: "duty", text: `Try ${list(s.offDuty)} once, then put ${s.offDuty.length === 1 ? "them" : "each"} on duty.` });
-  if (s.chainsOff.length) out.push({ key: "chain", text: `Turn on ${list(s.chainsOff)}.` });
-  return out;
-}

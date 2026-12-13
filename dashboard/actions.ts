@@ -43,11 +43,10 @@ import { readRunsOn, switchConfirm, switchKind } from "./runs-on-rules";
 import { TOOLS as CATALOG } from "@/core/tools/catalog";
 import { agentNames } from "@/core/org";
 import { atLeast } from "@/core/roles";
-import { isKeepWhere, keepNeedsOwner, lessonEvidence, type Rated } from "@/core/learning-rules";
+import { isKeepWhere, keepNeedsOwner, lessonEvidence} from "@/core/learning-rules";
 import { customMenu, hostedMenu } from "@/core/tools/custom";
 import { isAddedToolId, isExtraServer } from "@/core/hosted-tool-rules";
 import { approvePlaybook, holdAfterRejection, listPlaybooks, pendingPlaybook } from "@/core/playbook";
-import { tryOnce, tryTarget } from "@/core/agent-try";
 import { getFloor, getRoster, asRole } from "./data";
 import { currentRows, needsOf } from "./firstJob";
 import { markFirstJob, setupState } from "@/core/setup";
@@ -491,9 +490,6 @@ export async function react(agentId: string, runId: string, itemId: string | nul
   } catch (e) { return fail(e); }
 }
 
-/** What a report's run chip opens (docs/learning.md, slice 1): who ran it, when, its one-line result and its rating, read on the tap. */
-export type RunGlance = { ok: true; agentId: string; name: string; hue: string | null; at: string; line: string; rated: Rated | null; deptName: string | null; canRate: boolean } | { ok: false; text: string };
-
 export async function forgetMemoryLine(memoryId: string): Promise<ActionResult> {
   const { me, no } = await asRole("approver"); if (no) return no;
   if (!UUID.test(memoryId)) return { ok: false, text: "Unknown memory line." };
@@ -557,8 +553,6 @@ export async function saveChain(raw: unknown, place: string, confirmed: boolean,
     return { ok: true, text: c.on ? `${c.name} saved. It starts on its own while the org is on; an agent that is off duty is skipped and the chain stops there.` : `${c.name} saved. It’s off, so it runs only when you press Run chain.` };
   } catch (e) { return fail(e); }
 }
-
-export interface ChainPreviewStep { agent: string; name: string; summary: string; next: string }
 
 // ---- Caps, vendors and suppressed addresses (Settings). Agents never call
 // these: only a signed-in the owner. Tightening is always allowed; loosening needs a confirm and
@@ -694,26 +688,6 @@ export async function setBuiltBudget(agentId: string, value: number): Promise<Ac
     await audit(me, "set_agent_budget", agentId, { usd: v });
     return { ok: true, text: `Budget saved: $${v.toFixed(2)} a day.` };
   } catch (e) { return fail(e); }
-}
-
-/**
- * Try it (step 5): one real run of the draft (or the live version when there is no draft) on
- * today's data, logged with trigger "preview" and its spec version, its steps saved as they happen
- * so the map can play it. It sends nothing, queues nothing and saves no output for other agents.
- * It follows the approved routine unless `fresh` asks the model to pick its own calls; afterwards
- * code drafts or updates the routine (core/playbook.ts), which Go live approves.
- */
-export async function tryBuilt(agentId: string, fresh = false): Promise<ActionResult & { runId?: string }> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  if (!controlsOn()) return { ok: false, text: `${CONTROLS_OFF} A try makes real model calls.` };
-  try {
-    const t = await tryTarget(agentId);
-    if (typeof t === "string") return { ok: false, text: t };
-    const { res, note, rid, version } = await tryOnce(agentId, t, fresh);
-    revalidatePath("/", "layout");
-    await audit(me, "try_agent", agentId, { version, cost_usd: res.costUsd ?? 0 });
-    return { ok: res.status === "ok", text: `Try of v${version} done ($${(res.costUsd ?? 0).toFixed(4)}).${note}`, runId: rid ?? undefined };
-  } catch (e) { revalidatePath("/", "layout"); return fail(e); }
 }
 
 
