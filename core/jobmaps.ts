@@ -9,6 +9,7 @@ import "server-only";
 // Outputs, previews and answers are a model's or a person's words and data: they never pick a recipient, URL, product or
 // category, and the gateway and integrations never read them (lint).
 import { db } from "@/core/db";
+import { overviewSig } from "./overview-rules";
 import { saveSpecVersion, activateSpecVersion, RUN_LIMITS, type AgentSpec } from "@/core/agent-spec";
 import { runExplore } from "@/core/runner";
 import { withRun } from "@/core/runs";
@@ -81,6 +82,17 @@ export async function getJob(id: string, runId?: string | null): Promise<{ job: 
   if (error) return { missing: missing(error.message) };
   return { job: asJob(j.data as Record<string, unknown>), runs, run, steps: (s ?? []).map((x) => asStep(x as Record<string, unknown>)) };
 }
+/** The Overview map's poll (docs/overview.md): the steps of every running run, as one signature, so the map is drawn again
+ *  only when a step changed. Reads only. */
+export async function overviewPulse(): Promise<string | null> {
+  const { data: r, error } = await db().from("job_map_runs").select("id").eq("state", "running").limit(100);
+  if (error) return null;
+  const ids = (r ?? []).map((x) => (x as { id: string }).id);
+  if (!ids.length) return overviewSig([]);
+  const { data: s, error: e2 } = await db().from("job_map_steps").select("run_id, key, state").in("run_id", ids);
+  return e2 ? null : overviewSig((s ?? []) as { run_id: string; key: string; state: string }[]);
+}
+
 /** What a running job is doing right now, for the page's movement (step editor slice): every step's state, and for each
  *  working step a line from its run's own steps (its latest tool call, by label). Reads only; code writes every line. */
 export async function jobPulse(runId: string): Promise<{ sig: string; going: boolean; lines: Record<string, string> } | null> {

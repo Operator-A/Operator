@@ -106,7 +106,7 @@ one way to run work in order. Their tables are dropped by `20270226090000_drop_p
 
 ## Home is Jobs, and the old agents hidden (slice 2, part 3a)
 
-Home (`/`) is the Jobs page; a business still setting up goes to `/start` first. The Company page (Today) is deleted with
+Home (`/`) is the Jobs page; a business still setting up goes to `/start` first. Since the Overview map (docs/overview.md, decided 2026-12-13) Home shows the jobs as a map by department, and this list is its List view (`/?view=list`; `/jobs` opens it). The Company page (Today) is deleted with
 its Overview, Inbox strip, follow-ups, brand book card, Scoreboard card and the Departments chart; a skipped setup-check
 finding now stays on its tool's card, last, with Open again. The menu is Jobs, Inbox, Handbook and Skills, then Activity
 and Connections; the departments, Packs and the team's Ask bar and pill left it. Old links to the Company page's tabs

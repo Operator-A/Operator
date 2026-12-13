@@ -5,7 +5,7 @@
 // Audit (in core/jobmaps.ts). A real run makes real model calls and proposals, so preflight also needs real runs on. The
 // client never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
-import { answerStep, archiveJob, jobPulse, retryStep, saveJob, startRun, stopRun } from "@/core/jobmaps";
+import { answerStep, archiveJob, jobPulse, overviewPulse, retryStep, saveJob, startRun, stopRun } from "@/core/jobmaps";
 import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
 import { preflightFacts } from "./jobmaps";
@@ -13,7 +13,7 @@ import { selfOrigin } from "./aiConnect";
 
 interface Result { ok: boolean; text: string; href?: string; problems?: Problem[] }
 const fail = (e: unknown): Result => ({ ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) });
-const redraw = (id?: string) => { revalidatePath("/"); revalidatePath("/jobs"); if (id) revalidatePath(`/jobs/${id}`); };
+const redraw = (id?: string) => { revalidatePath("/"); if (id) revalidatePath(`/jobs/${id}`); };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Saves a job's map, new (id null) or a new version. Owner only. */
@@ -30,7 +30,7 @@ export async function saveJobMap(id: string | null, map: unknown): Promise<Resul
 /** Takes a job off the list. Owner only. */
 export async function archiveJobMap(id: string): Promise<Result> {
   const { me, no } = await asRole("owner"); if (no) return no;
-  try { const res = await archiveJob(id, me); if (res.ok) redraw(); return res.ok ? { ...res, href: "/jobs" } : res; } catch (e) { return fail(e); }
+  try { const res = await archiveJob(id, me); if (res.ok) redraw(); return res.ok ? { ...res, href: "/?view=list" } : res; } catch (e) { return fail(e); }
 }
 
 /** Starts a run after preflight: practice (nothing is sent or written) or real. Approver. */
@@ -68,4 +68,11 @@ export async function stopJobRun(jobId: string, runId: string): Promise<Result> 
 export async function pulseOf(runId: string): Promise<{ sig: string; going: boolean; lines: Record<string, string> } | null> {
   const { no } = await asRole("viewer"); if (no) return null;
   try { return await jobPulse(runId); } catch { return null; }
+}
+
+/** What is moving on the Overview map, polled while a step works (docs/overview.md). Reads only: any member may look; the
+ *  map is drawn again only when a running step's state changed. */
+export async function overviewPulseOf(): Promise<string | null> {
+  const { no } = await asRole("viewer"); if (no) return null;
+  try { return await overviewPulse(); } catch { return null; }
 }
