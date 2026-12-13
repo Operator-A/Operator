@@ -29,7 +29,7 @@ export function whoOf(s: JobStep, onAllow = false): Who {
   if (s.kind === "you") return "you";
   if (s.kind === "code") return "code";
   if (s.kind === "action") return onAllow ? "ai" : "check";
-  if (s.kind === "picture") return "ai";
+  if (s.kind === "picture" || s.kind === "video") return "ai";
   // two models draft and the person picks one: AI drafts, you check (jobs slice 5b)
   if (s.kind === "compare") return "check";
   return s.check === true ? "check" : "ai";

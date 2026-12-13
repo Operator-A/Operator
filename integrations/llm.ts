@@ -8,7 +8,7 @@ import "server-only";
 import { Anthropic, claude, inputTokens, ownClaude } from "./anthropic";
 import { modelDef } from "./models";
 import { modelKey, pauseModelKey } from "./mcp";
-import { GATEWAY_URL, PROVIDER_BY_ID, budgetGone, gatewayClaudeId, keyPlace, keyRefused, type ClaudeVia, type ModelProvider } from "@/core/model-key-rules";
+import { GATEWAY_URL, PROVIDER_BY_ID, budgetGone, errorSaid, gatewayClaudeId, keyPlace, keyRefused, type ClaudeVia, type ModelProvider } from "@/core/model-key-rules";
 import { claudeVia } from "@/core/claude-via";
 import { fromChat, fromResponses, toChat, toResponses, type ChatResponse, type ClaudeTurn, type ResponsesResponse } from "@/core/llm-wire";
 import { scrubSecrets } from "@/core/mcp-rules";
@@ -161,12 +161,14 @@ export const providerClient = (provider: ModelProvider, deps: ProviderDeps = LIV
   async turn(req) {
     const p = PROVIDER_BY_ID[provider];
     const key = await deps.key(provider);
+    if (!p.turns) throw new Error(`${p.name} runs no agent turns.`);
+    const turns = p.turns;
     if (!key) throw new Error(`No ${p.name} key on ${keyPlace(p)}, or it is paused. Paste one there to run this agent on ${req.model}.`);
     const t = req as unknown as ClaudeTurn;
-    const body = p.turns.wire === "responses" ? toResponses(t) : toChat(t);
+    const body = turns.wire === "responses" ? toResponses(t) : toChat(t);
     let res: Response;
     try {
-      res = await deps.fetch(p.turns.url, {
+      res = await deps.fetch(turns.url, {
         method: "POST", headers: { [p.check.header]: `${p.check.prefix}${key}`, "content-type": "application/json" },
         body: JSON.stringify(body), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(300_000),
       });
@@ -180,7 +182,7 @@ export const providerClient = (provider: ModelProvider, deps: ProviderDeps = LIV
       throw new Error(`${p.name} answered ${res.status}: ${said}`);
     }
     const json = await res.json() as unknown;
-    const reply = p.turns.wire === "responses" ? fromResponses(json as ResponsesResponse) : fromChat(json as ChatResponse);
+    const reply = turns.wire === "responses" ? fromResponses(json as ResponsesResponse) : fromChat(json as ChatResponse);
     // billed by the model the run asked for: providers answer with a dated snapshot name that has no price here
     return { content: reply.content as Anthropic.Beta.BetaContentBlock[], stopReason: reply.stopReason, model: req.model, usage: reply.usage };
   },
@@ -257,5 +259,69 @@ export const imageClient = (provider: ModelProvider, deps: ProviderDeps = LIVE):
     if (!b64) throw new Error(`${p.name} sent no picture back.`);
     const u = json.usage ?? {};
     return { bytes: new Uint8Array(Buffer.from(b64, "base64")), usage: { textIn: u.input_tokens_details?.text_tokens ?? u.input_tokens ?? 0, imageOut: u.output_tokens ?? 0, ...(u.input_tokens_details?.image_tokens ? { imageIn: u.input_tokens_details.image_tokens } : {}) } };
+  },
+});
+
+// ---- Video (jobs slice 5c): Runway, only on the business's own Runway key (core/model-key-rules.ts), opened for each request
+
+/** Runway's API: start a clip from one picture, then read the task until it is done. */
+const RUNWAY_URL = "https://api.dev.runwayml.com/v1";
+export interface VideoRequest { model: string; picture: string; prompt: string; ratio: string; seconds: number }
+export interface VideoClient { make(req: VideoRequest, wait: { ms: number; poll: number; sleep?: (ms: number) => Promise<void> }): Promise<{ bytes: Uint8Array; task: string }> }
+
+/**
+ * A clip on Runway, like imageClient: the key never follows a redirect and never reaches an error, and a refused key is
+ * paused. `picture` is the earlier step's picture as a data address or a short signed link to it. The finished clip is
+ * fetched from the address Runway answers with, which carries no key, and is cut off past `maxBytes`.
+ */
+export const videoClient = (deps: ProviderDeps = LIVE, maxBytes = 20 * 1024 * 1024): VideoClient => ({
+  async make(req, wait) {
+    const p = PROVIDER_BY_ID.runway;
+    const key = await deps.key("runway");
+    if (!key) throw new Error(`No Runway key on ${keyPlace(p)}, or it is paused. Paste one there to make videos.`);
+    const headers = { ...p.check.also, [p.check.header]: `${p.check.prefix}${key}` };
+    const call = async (path: string, body?: unknown) => {
+      let res: Response;
+      try {
+        res = await deps.fetch(`${RUNWAY_URL}${path}`, { method: body ? "POST" : "GET", headers: body ? { ...headers, "content-type": "application/json" } : headers, ...(body ? { body: JSON.stringify(body) } : {}), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30_000) });
+      } catch (e) { throw new Error(`Runway couldn't be reached: ${scrubSecrets(e instanceof Error ? e.message : String(e), [key]).slice(0, 160)}`); }
+      if (!res.ok) {
+        const said = scrubSecrets(errorSaid(await res.json().catch(() => null)), [key]).slice(0, 200);
+        if (keyRefused(res.status)) {
+          await deps.pause("runway", `Runway refused the key (${res.status}) making a video`, key);
+          throw new Error(`Runway refused the key (${res.status}), so it is paused. Paste a working key on ${keyPlace(p)}.`);
+        }
+        throw new Error(`Runway answered ${res.status}${said ? `: ${said}` : ""}`);
+      }
+      return await res.json() as Record<string, unknown>;
+    };
+    const started = await call("/image_to_video", { model: req.model, promptImage: req.picture, promptText: req.prompt, ratio: req.ratio, duration: req.seconds });
+    const task = typeof started.id === "string" && /^[A-Za-z0-9-]{8,80}$/.test(started.id) ? started.id : null;
+    if (!task) throw new Error("Runway didn't say which task it started.");
+    const sleep = wait.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+    const until = Date.now() + wait.ms;
+    let out: string | null = null;
+    while (!out) {
+      if (Date.now() > until) throw new Error(`Runway hadn't finished the clip after ${Math.round(wait.ms / 1000)} seconds (task ${task}).`);
+      await sleep(wait.poll);
+      const t = await call(`/tasks/${task}`);
+      const status = String(t.status ?? "");
+      if (status === "SUCCEEDED") {
+        const first = Array.isArray(t.output) ? t.output[0] : null;
+        if (typeof first !== "string" || !/^https:\/\//.test(first)) throw new Error("Runway finished but sent no clip address.");
+        out = first;
+      } else if (status === "FAILED" || status === "CANCELLED") {
+        throw new Error(`Runway ${status === "FAILED" ? "couldn't make the clip" : "cancelled the clip"}${typeof t.failure === "string" ? `: ${t.failure.slice(0, 200)}` : ""}.`);
+      }
+    }
+    // the clip's address is Runway's own short-lived link and carries no key
+    let res: Response;
+    try { res = await deps.fetch(out, { cache: "no-store", signal: AbortSignal.timeout(60_000) }); } catch (e) { throw new Error(`The clip couldn't be fetched: ${(e instanceof Error ? e.message : String(e)).slice(0, 160)}`); }
+    if (!res.ok) throw new Error(`The clip couldn't be fetched (${res.status}).`);
+    const size = Number(res.headers.get("content-length") ?? 0);
+    if (size > maxBytes) throw new Error(`The clip is over ${maxBytes / 1024 / 1024} MB.`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    if (bytes.length > maxBytes) throw new Error(`The clip is over ${maxBytes / 1024 / 1024} MB.`);
+    return { bytes, task };
   },
 });

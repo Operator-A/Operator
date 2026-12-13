@@ -27,7 +27,8 @@ export const FILE_CAPS = {
 /** Where job files are kept: a private bucket, read only through short signed links made on the server. */
 export const JOB_FILES_BUCKET = "job-files";
 
-export type FileKind = "picture" | "file";
+/** A video is only ever made by a video step (jobs slice 5c), never uploaded: UPLOAD_TYPES has no video. */
+export type FileKind = "picture" | "file" | "video";
 /** What an upload may be, told from its first bytes (never from its name or the browser's word for it). */
 export interface Sniffed { kind: FileKind; type: string; ext: string }
 export const UPLOAD_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
@@ -36,6 +37,8 @@ export const UPLOAD_WORDS = "JPG, PNG, WebP or PDF";
 export function sniff(b: Uint8Array): Sniffed | null {
   const img = imageKind(b);
   if (img) return { kind: "picture", type: img.type, ext: img.ext };
+  // an MP4: its first box is "ftyp" (bytes 4 to 7); only a video step's own clip is kept this way
+  if (b.length > 12 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) return { kind: "video", type: "video/mp4", ext: "mp4" };
   if (b.length > 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46 && b[4] === 0x2d) return { kind: "file", type: "application/pdf", ext: "pdf" };
   return null;
 }
@@ -70,7 +73,7 @@ export interface JobFile { id: string; stepKey: string; name: string; kind: File
 
 /** The line a model step is handed for a file: words about it, never the file. Code writes it. */
 export function fileLine(f: Pick<JobFile, "name" | "kind" | "bytes" | "madeBy">): string {
-  return `${f.kind === "picture" ? "Picture" : "File"} “${f.name}” (${f.madeBy === "you" ? "uploaded by a person" : "made by a picture model"}, ${sizeWords(f.bytes)}). Kept in OPERATOR; you see its name only.`;
+  return `${f.kind === "picture" ? "Picture" : f.kind === "video" ? "Video" : "File"} “${f.name}” (${f.madeBy === "you" ? "uploaded by a person" : f.kind === "video" ? "made by a video model" : "made by a picture model"}, ${sizeWords(f.bytes)}). Kept in OPERATOR; you see its name only.`;
 }
 
 // ---- A picture step (A model makes a picture)

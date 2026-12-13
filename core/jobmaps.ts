@@ -18,10 +18,11 @@ import { orgTz } from "@/core/tz";
 import { dayTitle, localDate } from "@/core/time";
 import { TOOLS, TOOL_LIST } from "@/core/tools/catalog";
 import { MODEL_LIST } from "@/integrations/models";
-import { imageClient } from "@/integrations/llm";
+import { imageClient, videoClient } from "@/integrations/llm";
 import { IMAGE_MODELS, costOf, imageModel } from "@/core/image-rules";
 import { FILE_CAPS, PICTURE_QUALITY, fileLine, fileName, madePictures, picturePrompt, pictureCost, sniff, takesPictures, uploadProblem, type JobFile, type Sniffed } from "@/core/job-file-rules";
-import { FILES_MISSING, fileBytes, filesInRun, keepFile, oneFile, pickFile, runFiles, stepFiles, takeUpload, uploadSlot, type FileView } from "@/core/job-files";
+import { VIDEO_CAPS, madeVideo, pictureSize, ratioFor, videoCost, videoModel, videoPrompt } from "@/core/video-rules";
+import { FILES_MISSING, fileBytes, fileLink, filesInRun, keepFile, oneFile, pickFile, runFiles, stepFiles, takeUpload, uploadSlot, type FileView } from "@/core/job-files";
 import { audit } from "@/core/audit";
 import { modelClient } from "@/integrations/llm";
 import { modelDef } from "@/integrations/models";
@@ -35,7 +36,7 @@ import type { ToolName } from "@/core/gateway/policy";
 import {
   BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone,
   claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type YouStep, type PreflightFacts,
-  givesPictures, type PictureStep, type CompareStep, type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
+  givesPictures, type PictureStep, type CompareStep, type VideoStep, type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
 } from "@/core/jobmap-rules";
 
 /** The catalog a map is checked against: every tool's kind (an action only when any agent may be given it) and the models. */
@@ -133,7 +134,9 @@ const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{
 // ---- Saving a map
 
 /** The hidden doer's spec: the step's own how. Only the owner's save writes it (the save is the grant). */
-function doerSpec(s: ModelStep | ActionStep | PictureStep | CompareStep, side: Side = "a"): AgentSpec {
+function doerSpec(s: ModelStep | ActionStep | PictureStep | CompareStep | VideoStep, side: Side = "a"): AgentSpec {
+  // a video step's doer holds no tools: it only makes one clip on the business's own Runway key (jobs slice 5c)
+  if (s.kind === "video") return { name: s.title, mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: s.model, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: VIDEO_CAPS.usd }, outputName: s.title.slice(0, 80), readsFrom: [], reportPage: null };
   // a compare step's two doers hold no tools: each only writes one draft (jobs slice 5b)
   if (s.kind === "compare") return { name: `${s.title} (${side === "a" ? "A" : "B"})`.slice(0, 80), mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: side === "a" ? s.model : s.modelB, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: JOBMAP_CAPS.stepUsd }, outputName: s.title.slice(0, 80), readsFrom: [], reportPage: null };
   // a picture step's doer holds no tools: it only makes pictures, kept in OPERATOR (jobs slice 5a)
@@ -156,15 +159,15 @@ async function settleDoers(steps: JobStep[], by: string, mates: ReadonlySet<stri
       out.push({ ...s, doer: await settleOne(s.doer, doerSpec(s, "a"), by), doerB: await settleOne(s.doerB, doerSpec(s, "b"), by) });
       continue;
     }
-    if (s.kind !== "model" && s.kind !== "action" && s.kind !== "picture") { out.push(s); continue; }
+    if (s.kind !== "model" && s.kind !== "action" && s.kind !== "picture" && s.kind !== "video") { out.push(s); continue; }
     // a teammate's how is changed only on its own page, never by one job's save
-    if (s.kind !== "picture" && s.teammate && s.doer && mates.has(s.doer)) { out.push(s); continue; }
+    if ((s.kind === "model" || s.kind === "action") && s.teammate && s.doer && mates.has(s.doer)) { out.push(s); continue; }
     const spec = doerSpec(s);
     const known = s.doer ? (await db().from("agents").select("id").eq("id", s.doer).maybeSingle()).data : null;
     if (known && s.doer) {
       await db().from("agents").update({ name: spec.name, model: spec.model }).eq("id", s.doer);
-      // a picture doer's model is a picture model, which an agent spec doesn't list: its row keeps the name and model
-      if (s.kind === "picture") { out.push(s); continue; }
+      // a picture or video doer's model isn't a chat model, which an agent spec doesn't list: its row keeps the name and model
+      if (s.kind === "picture" || s.kind === "video") { out.push(s); continue; }
       const v = await saveSpecVersion(s.doer, spec, "Saved with its job's map", by);
       await activateSpecVersion(s.doer, v);
       out.push(s);
@@ -224,7 +227,7 @@ export async function saveJob(id: string | null, raw: unknown, me: { email: stri
     const wasMate = new Set((before?.steps ?? []).flatMap((s) => ((s.kind === "model" || s.kind === "action") && s.teammate ? [s.teammate] : [])));
     const had = new Map((before?.steps ?? []).flatMap((s) => ("doer" in s && s.doer && !wasMate.has(s.doer) ? [[s.key, s.doer] as const] : [])));
     const hadB = new Map((before?.steps ?? []).flatMap((s) => (s.kind === "compare" && s.doerB ? [[s.key, s.doerB] as const] : [])));
-    const steps = await settleDoers(tm.steps.map((s) => (s.kind === "model" || s.kind === "action" ? (s.teammate ? s : { ...s, doer: had.get(s.key) }) : s.kind === "picture" ? { ...s, doer: had.get(s.key) } : s.kind === "compare" ? { ...s, doer: had.get(s.key), doerB: hadB.get(s.key) } : s)), me.email, mates);
+    const steps = await settleDoers(tm.steps.map((s) => (s.kind === "model" || s.kind === "action" ? (s.teammate ? s : { ...s, doer: had.get(s.key) }) : s.kind === "picture" || s.kind === "video" ? { ...s, doer: had.get(s.key) } : s.kind === "compare" ? { ...s, doer: had.get(s.key), doerB: hadB.get(s.key) } : s)), me.email, mates);
     const row = { title: map.title, why: map.why || null, ...(map.department || before?.department ? { department: map.department || null } : {}), steps, budget_usd: map.budgetUsd, updated_at: new Date().toISOString(), start: map.start ?? BY_HAND };
     if (before) {
       const { error } = await db().from("job_maps").update({ ...row, version: before.version + 1 }).eq("id", before.id).eq("version", before.version);
@@ -393,7 +396,7 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     await advance(run.id, origin);
     return { failed: true, outcome: why.slice(0, 300) };
   };
-  if (!s || (s.kind !== "model" && s.kind !== "action" && s.kind !== "picture" && s.kind !== "compare") || !s.doer || (s.kind === "compare" && !s.doerB)) return block("This step has no doer. Save the job's map again.");
+  if (!s || (s.kind !== "model" && s.kind !== "action" && s.kind !== "picture" && s.kind !== "compare" && s.kind !== "video") || !s.doer || (s.kind === "compare" && !s.doerB)) return block("This step has no doer. Save the job's map again.");
   const cap = stepCap(run.budget_usd, run.spent_usd);
   if (cap === null) return block(`The job's $${run.budget_usd.toFixed(2)} budget is spent. Raise it on Edit map, then run the step again.`);
   const titles = new Map(run.steps.map((x) => [x.key, x.title]));
@@ -401,6 +404,7 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   const files = await stepFiles(run.id, s.waitsOn.filter((k) => { const x = run.steps.find((y) => y.key === k); return !!x && givesPictures(x); }));
   const linesOf = (k: string) => files.filter((f) => f.stepKey === k).map(fileLine).join("\n");
   const inputs = s.waitsOn.map((k) => rows.find((r) => r.key === k)).filter((r): r is StepRow => !!r && r.state === "done" && !!(r.output || linesOf(r.key))).map((r) => ({ title: titles.get(r.key) ?? r.key, output: [r.output ?? "", linesOf(r.key)].filter(Boolean).join("\n") }));
+  if (s.kind === "video") return runVideoStep(run, row, s as VideoStep & { doer: string }, attempts, cap, inputs, files, block, origin);
   if (s.kind === "picture") return runPictureStep(run, row, s as PictureStep & { doer: string }, attempts, cap, inputs, files, block, origin);
   const tz = await orgTz();
   const d = localDate(tz, 0);
@@ -506,6 +510,53 @@ async function runPictureStep(run: RunRow, row: StepRow, s: PictureStep & { doer
     // pictures already kept stay with the step, and what they cost counts against the run
     if (spent > 0) await addSpend(run.id, spent);
     return block(`Making a picture failed: ${(e instanceof Error ? e.message : String(e)).slice(0, 240)}`, { cost_usd: row.cost_usd + spent });
+  }
+}
+
+/** A picture this size or smaller goes to Runway inside the request; a larger one as a short signed link to it. */
+const VIDEO_PICTURE_INLINE = 3 * 1024 * 1024;
+
+/**
+ * A video step (jobs slice 5c): one run of its hidden doer through withRun, which makes one clip on the business's own Runway
+ * key from the last picture the step it starts from kept in this run, and keeps the clip in OPERATOR. The cost is worked out
+ * in code before it runs, inside the step's cap and VIDEO_CAPS. Nothing is posted or sent, in a practice run or a real one.
+ */
+async function runVideoStep(run: RunRow, row: StepRow, s: VideoStep & { doer: string }, attempts: number, cap: number, inputs: { title: string; output: string }[], files: (JobFile & { path: string })[], block: (why: string, patch?: Record<string, unknown>) => Promise<{ failed?: boolean; outcome: string; runId?: string }>, origin: string): Promise<{ failed?: boolean; outcome: string; runId?: string }> {
+  const m = videoModel(s.model);
+  if (!m) return block("Making the video failed: its video model isn't offered any more. Pick another on Edit map.");
+  const usd = videoCost(s.model, s.seconds) ?? Infinity;
+  const most = Math.min(cap, VIDEO_CAPS.usd);
+  if (usd > most) return block(`The clip would cost about $${usd.toFixed(2)}, more than the $${most.toFixed(2)} this step may spend.`);
+  const have = await filesInRun(run.id);
+  if (typeof have === "string") return block(`Making the video failed: ${have === FILES_MISSING ? FILES_MISSING : have}`);
+  if (have + 1 > FILE_CAPS.perRun) return block(`Making the video failed: a run keeps at most ${FILE_CAPS.perRun} files.`);
+  const pic = files.filter((f) => f.stepKey === s.from && f.kind === "picture").at(-1);
+  const bytes = pic ? await fileBytes(pic.path) : null;
+  if (!pic || !bytes) return block("The earlier step has no picture to start from. Run that step again, or pick another on Edit map.");
+  const picture = bytes.length <= VIDEO_PICTURE_INLINE ? `data:${pic.type};base64,${Buffer.from(bytes).toString("base64")}` : await fileLink(pic.path, 10 * 60);
+  if (!picture) return block("Making the video failed: the picture couldn't be handed to Runway. Run the step again.");
+  const prompt = videoPrompt(s.instructions, inputs);
+  let made = false;
+  try {
+    const res = await withRun(s.doer, run.practice ? PRACTICE_TRIGGER : JOBMAP_TRIGGER, async (runId) => {
+      await db().from("job_map_steps").update({ agent_run_id: runId }).eq("id", row.id);
+      const got = await videoClient().make({ model: m.id, picture, prompt, ratio: ratioFor(pictureSize(bytes)), seconds: s.seconds }, { ms: VIDEO_CAPS.waitSeconds * 1000, poll: VIDEO_CAPS.pollMs });
+      made = true;
+      const kind: Sniffed | null = sniff(got.bytes);
+      if (!kind || kind.kind !== "video") throw new Error(`${m.label} sent back something that isn't a video.`);
+      const f = await keepFile(run.id, s.key, got.bytes, kind, { name: `${s.title.slice(0, 80)}.${kind.ext}`, madeBy: "model", model: m.id, costUsd: usd });
+      if (typeof f === "string") throw new Error(f);
+      return { status: "ok" as const, summary: madeVideo(m.label, s.seconds), costUsd: usd };
+    });
+    await addSpend(run.id, res.costUsd ?? usd);
+    if (res.status !== "ok") return block(`The run ${res.status === "skipped" ? "was skipped" : "didn't finish"}: ${res.summary.slice(0, 240)}`, { cost_usd: row.cost_usd + (res.costUsd ?? 0), agent_run_id: res.runId });
+    await db().from("job_map_steps").update({ state: "done", output: madeVideo(m.label, s.seconds), attempts, why: null, cost_usd: row.cost_usd + usd, ended_at: now() }).eq("id", row.id).eq("state", "doing");
+    await advance(run.id, origin);
+    return { outcome: res.summary, runId: res.runId };
+  } catch (e) {
+    // a clip Runway made is paid for, kept or not
+    if (made) await addSpend(run.id, usd);
+    return block(`Making the video failed: ${(e instanceof Error ? e.message : String(e)).slice(0, 240)}`, { cost_usd: row.cost_usd + (made ? usd : 0) });
   }
 }
 

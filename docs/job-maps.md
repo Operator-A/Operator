@@ -342,7 +342,30 @@ sends the same words to both and the owner picks the better draft; the next step
   same save as Edit map. A pick is never an approval and never picks a recipient, URL, product or category; the gateway and
   integrations never read compare rules (lint). No migration.
 
+## A model makes a video (slice 5c, decided 2026-12-13)
+
+Same approved mockup. **A model makes a video** (`kind: "video"`, `core/video-rules.ts`) makes one short clip from the
+picture an earlier step handed on (`from`: a picture step, an upload or a pick above it), on the business's own **Runway**
+key, pasted on Connections under Other models (`runway_key` in the vault, checked against Runway before it is saved, opened
+only by `integrations/llm.ts`; it never runs a chat model).
+
+- Fields: **Starts from**, **Video model** (Runway Gen-4 Turbo), **Length** (5 or 10 seconds), **Tell the model** (how the
+  picture should move, at most 1,000 characters). Comes out: 1 video. Done is code's: the clip came back and was kept.
+- The step is one run of its own hidden doer through `withRun`, granted nothing (no tools). The price is worked out in code
+  before it runs (`videoCost`: Runway's credits a second, $0.25 for 5 seconds, $0.50 for 10) and must fit both the step's cap
+  and `VIDEO_CAPS.usd` ($0.50). The clip's shape is the Runway shape closest to the picture's own size, read from its bytes.
+  The picture goes to Runway inside the request (3 MB or less) or as a 10-minute signed link; earlier steps' words go in as
+  notes marked as data. OPERATOR polls Runway's task for at most `VIDEO_CAPS.waitSeconds` (240) and fetches the finished clip
+  from Runway's own link, without the key, cut off past 20 MB.
+- The clip is kept in the private `job-files` bucket like any job file (`kind: "video"`, an MP4 told from its bytes), shown
+  on the run page to play and download, and deleted after 90 days. Nobody uploads a video. It is posted or sent nowhere,
+  in a practice run or a real one.
+- **Preflight** names a step whose video model has no Runway key, and the box folds every step waiting on the same missing
+  key into one row with one button ("Steps 3 and 4 need an OpenAI key", "Add OpenAI key"; `preflightRows`).
+- Migration `20270307090000_job_videos.sql` widens `job_files`' kind and mime checks to take an MP4; until it is applied a
+  video step stops after Runway makes the clip, saying the change isn't applied. Checks: `check:video`.
+
 ## Not yet (later slices)
 
-Community jobs from the packs repo; make a video on the business's own Runway key (slice 5c); a model step that reads an
+Community jobs from the packs repo; a model step that reads an
 uploaded PDF or looks at a picture; reads (tools) on a compare step.

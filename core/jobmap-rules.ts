@@ -2,6 +2,7 @@ import { localAt, localDate, nextDay } from "@/core/time";
 import { readBrief } from "@/core/teammate-rules";
 import { IMAGE_SIZES, imageModel, type ImageSize } from "@/core/image-rules";
 import { FILE_CAPS, pictureCost } from "@/core/job-file-rules";
+import { VIDEO_CAPS, VIDEO_DONE, VIDEO_SECONDS, videoCost, videoModel, type VideoSeconds } from "@/core/video-rules";
 // Jobs (docs/job-maps.md, slice 1, decided 2026-12-12): a job is a map of steps the business would otherwise do by hand,
 // and OPERATOR runs it. Pure rules, so `npm run check:jobmaps` can test them without a database: what a map may hold, which
 // steps may start, how done is checked in code, the code steps' calculations, preflight, and the prompt a model step gets.
@@ -35,7 +36,7 @@ export const isDoerId = (id: string) => id.startsWith(DOER_PREFIX);
 /** An action step is done when every card it proposed is applied (the step holds until then). */
 export const ACTION_DONE = "Every card it proposes is applied";
 
-export const DOER_KINDS = ["model", "action", "code", "you", "picture", "compare"] as const;
+export const DOER_KINDS = ["model", "action", "code", "you", "picture", "compare", "video"] as const;
 export type DoerKind = (typeof DOER_KINDS)[number];
 /** file: the owner uploads a file; choose: the owner picks one of an earlier step's pictures (jobs slice 5a). */
 export const ASKS = ["done", "pick", "number", "text", "file", "choose"] as const;
@@ -77,9 +78,14 @@ export interface PictureStep extends Base { kind: "picture"; model: string; inst
  * for model A, `doerB` for B); the owner picks the better draft and the next step gets the pick.
  */
 export interface CompareStep extends Base { kind: "compare"; model: string; modelB: string; instructions: string; doer?: string; doerB?: string }
-export type JobStep = ModelStep | ActionStep | CodeStep | YouStep | PictureStep | CompareStep;
+/**
+ * A model makes a video (jobs slice 5c): one short clip from one picture the step `from` handed on (a picture step, an
+ * upload, or a pick), on the business's own Runway key; a run of its own hidden doer, granted nothing.
+ */
+export interface VideoStep extends Base { kind: "video"; model: string; from: string; seconds: VideoSeconds; instructions: string; doer?: string }
+export type JobStep = ModelStep | ActionStep | CodeStep | YouStep | PictureStep | CompareStep | VideoStep;
 /** Whether a step hands on files (pictures or uploads) as well as words. */
-export const givesFiles = (s: JobStep) => s.kind === "picture" || (s.kind === "you" && (s.ask === "file" || s.ask === "choose"));
+export const givesFiles = (s: JobStep) => s.kind === "picture" || s.kind === "video" || (s.kind === "you" && (s.ask === "file" || s.ask === "choose"));
 /** Whether a step hands on pictures a later step can pick from or look at (an upload may be a picture too). */
 export const givesPictures = (s: JobStep) => s.kind === "picture" || (s.kind === "you" && (s.ask === "file" || s.ask === "choose"));
 /** Steps run by a hidden doer through withRun: a model, a tool or a picture model. */
@@ -273,6 +279,21 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
       steps.push({ ...base, doneWhen: base.doneWhen || PICTURE_DONE, kind, model, instructions, size, count, ...(doer ? { doer } : {}) });
       return;
     }
+    if (kind === "video") {
+      const model = str(s.model, 40);
+      if (!videoModel(model)) problems.push(`Step ${n}: pick a video model from the list.`);
+      const from = typeof s.from === "string" ? s.from : "";
+      const src = steps.find((x) => x.key === from);
+      if (!src || !givesPictures(src)) problems.push(`Step ${n}: pick the earlier step whose picture it starts from.`);
+      const seconds = (VIDEO_SECONDS as readonly number[]).includes(Number(s.seconds)) ? (Number(s.seconds) as VideoSeconds) : 5;
+      const cost = videoCost(model, seconds);
+      if (cost !== null && cost > Math.min(VIDEO_CAPS.usd, JOBMAP_CAPS.stepUsd)) problems.push(`Step ${n}: that clip costs more than $${VIDEO_CAPS.usd.toFixed(2)}.`);
+      const instructions = long(s.instructions, VIDEO_CAPS.promptChars);
+      if (!instructions) problems.push(`Step ${n}: say how the picture should move.`);
+      const doer = typeof s.doer === "string" && isDoerId(s.doer) && /^[a-z0-9_]{3,60}$/.test(s.doer) ? s.doer : undefined;
+      steps.push({ ...base, ...(above.has(from) ? { waitsOn: [...new Set([...base.waitsOn, from])] } : {}), doneWhen: VIDEO_DONE, kind, model, from: above.has(from) ? from : "", seconds, instructions, ...(doer ? { doer } : {}) });
+      return;
+    }
     if (kind === "compare") {
       const model = str(s.model, 80), modelB = str(s.modelB, 80);
       if (!cat.models.has(model) || !cat.models.has(modelB)) problems.push(`Step ${n}: pick two models from the list.`);
@@ -324,6 +345,10 @@ export interface PreflightFacts {
   connected: ReadonlySet<string>;
   /** Picture model ids this business can run now (their provider's key is saved): jobs slice 5a. */
   picturesReady?: ReadonlySet<string>;
+  /** Video model ids this business can run now (a Runway key is saved): jobs slice 5c. */
+  videosReady?: ReadonlySet<string>;
+  /** For a model that needs a key of its own: which provider's key and the model's name (jobs slice 5c), from code. */
+  keyOf?: Readonly<Record<string, { key: string; label: string }>>;
   /** Whether real runs may start (the business's switch is on). Practice runs don't need it. */
   realRunsOn: boolean;
   /**
@@ -338,7 +363,8 @@ export interface PreflightFacts {
 }
 /** What stops one tool, and where to fix it: `what` finishes "… isn't connected" style sentences, e.g. "Web's Browser key". */
 export interface ToolFix { conn: string; what: string; href: string }
-export interface Problem { step: number; title: string; why: string; fix: { label: string; href: string } }
+/** `key`: the provider whose key is missing (jobs slice 5c), so the preflight box lists every step that needs one key in one row. */
+export interface Problem { step: number; title: string; why: string; fix: { label: string; href: string }; key?: string; model?: string }
 export const MODEL_KEYS_HREF = "/connections";
 export const CONNECTIONS_HREF = "/connections";
 
@@ -348,15 +374,21 @@ export function preflight(map: JobMap, facts: PreflightFacts, practice: boolean,
   map.steps.forEach((s, i) => {
     const at = { step: i + 1, title: s.title };
     if (s.kind === "picture") {
-      if (!facts.picturesReady?.has(s.model)) out.push({ ...at, why: `Its picture model needs ${imageModel(s.model)?.provider === "openai" ? "an OpenAI key" : "the AI Gateway key"}, and none is saved.`, fix: { label: "Add the key", href: MODEL_KEYS_HREF } });
+      const im = imageModel(s.model);
+      const key = im?.provider === "openai" ? "OpenAI" : "AI Gateway";
+      if (!facts.picturesReady?.has(s.model)) out.push({ ...at, why: `Its picture model needs ${keyWords(key)}, and none is saved.`, fix: { label: `Add ${key} key`, href: MODEL_KEYS_HREF }, key, model: im?.label ?? s.model });
+      return;
+    }
+    if (s.kind === "video") {
+      if (!facts.videosReady?.has(s.model)) out.push({ ...at, why: "It needs a Runway key. Make one in your Runway account (Settings, API keys) and paste it on Connections. It's sealed with your other keys and used only for video steps.", fix: { label: "Add Runway key", href: MODEL_KEYS_HREF }, key: "Runway", model: videoModel(s.model)?.label ?? s.model });
       return;
     }
     if (s.kind === "compare") {
-      for (const [side, m] of [["A", s.model], ["B", s.modelB]] as const) if (!facts.modelsReady.has(m)) out.push({ ...at, why: `Model ${side}'s provider has no key saved.`, fix: { label: "Add the key", href: MODEL_KEYS_HREF } });
+      for (const [side, m] of [["A", s.model], ["B", s.modelB]] as const) if (!facts.modelsReady.has(m)) out.push({ ...at, why: `Model ${side}'s provider has no key saved.`, ...keyFix(facts, m) });
       return;
     }
     if (s.kind !== "model" && s.kind !== "action") return;
-    if (!facts.modelsReady.has(s.model)) out.push({ ...at, why: "Its model's provider has no key saved.", fix: { label: "Add the key", href: MODEL_KEYS_HREF } });
+    if (!facts.modelsReady.has(s.model)) out.push({ ...at, why: "Its model's provider has no key saved.", ...keyFix(facts, s.model) });
     // one row per thing to fix: two tools behind the same missing sign-in are one problem, with one button
     const byFix = new Map<string, { labels: string[]; fix?: ToolFix }>();
     for (const t of s.kind === "action" ? [...s.tools, s.action] : s.tools) {
@@ -380,6 +412,34 @@ export function preflight(map: JobMap, facts: PreflightFacts, practice: boolean,
 }
 /** Where the owner marks a site Can send forms (docs/browser.md slice 3). */
 export const FORM_SITES_HREF = "/connections/web?tab=sites";
+const keyWords = (key: string) => (key === "AI Gateway" ? "the AI Gateway key" : `${/^[AEIOUX]/i.test(key) ? "an" : "a"} ${key} key`);
+/** The fix for a model with no key: its provider's own button when code knows it, so steps on one key fold into one row. */
+function keyFix(facts: PreflightFacts, model: string): Pick<Problem, "fix" | "key" | "model"> {
+  const k = facts.keyOf?.[model];
+  return k ? { fix: { label: `Add ${k.key} key`, href: MODEL_KEYS_HREF }, key: k.key, model: k.label } : { fix: { label: "Add the key", href: MODEL_KEYS_HREF } };
+}
+
+/** One row of the preflight box: problems on the same missing key are one row with one button (jobs slice 5c). */
+export interface PreflightRow { steps: number[]; title: string; why: string; fix: { label: string; href: string } }
+export function preflightRows(problems: readonly Problem[]): PreflightRow[] {
+  const rows: PreflightRow[] = [];
+  const byKey = new Map<string, { steps: number[]; models: string[]; first: Problem; at: number }>();
+  for (const p of problems) {
+    if (!p.key) { rows.push({ steps: p.step ? [p.step] : [], title: p.step ? `Step ${p.step}: ${p.title}` : p.title, why: p.why, fix: p.fix }); continue; }
+    const g = byKey.get(p.key) ?? { steps: [], models: [], first: p, at: rows.length };
+    if (p.step && !g.steps.includes(p.step)) g.steps.push(p.step);
+    if (p.model && !g.models.includes(p.model)) g.models.push(p.model);
+    if (!byKey.has(p.key)) { byKey.set(p.key, g); rows.push({ steps: [], title: "", why: "", fix: p.fix }); }
+  }
+  for (const [key, g] of byKey) {
+    const n = g.steps.length;
+    const title = `${n > 1 ? "Steps" : "Step"} ${listWords(g.steps.map(String))} ${n > 1 ? "need" : "needs"} ${keyWords(key)}`;
+    const why = key === "Runway" ? g.first.why.replace(/^It needs a Runway key\. /, "") : `For ${listWords(g.models)}. Paste the key on Connections; it's sealed with your other keys.`;
+    rows[g.at] = { steps: g.steps, title, why, fix: g.first.fix };
+  }
+  return rows;
+}
+
 const listWords = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 /** A fix link on Connections that comes back to the job afterwards (the connection page's "Back to the job"). */
 export function withBack(href: string, jobId: string): string {
@@ -405,12 +465,12 @@ export function startable(map: JobMap, rows: readonly RunStepRow[]): string[] {
     const row = by.get(s.key);
     if (!row || row.state !== "waiting") continue;
     if (!s.waitsOn.every((w) => by.get(w)?.state === "done")) continue;
-    if (s.kind === "model" || s.kind === "action" || s.kind === "compare") { if (busy >= JOBMAP_CAPS.running) continue; busy++; }
+    if (s.kind === "model" || s.kind === "action" || s.kind === "compare" || s.kind === "video") { if (busy >= JOBMAP_CAPS.running) continue; busy++; }
     out.push(s.key);
   }
   return out;
 }
-const isWork = (map: JobMap, key: string) => { const k = map.steps.find((s) => s.key === key)?.kind; return k === "model" || k === "action" || k === "compare"; };
+const isWork = (map: JobMap, key: string) => { const k = map.steps.find((s) => s.key === key)?.kind; return k === "model" || k === "action" || k === "compare" || k === "video"; };
 
 export type RunState = "running" | "yours" | "blocked" | "done" | "stopped";
 /** What a run is doing, from its steps: done when every step is, blocked when a step is and nothing else can move. */
@@ -591,6 +651,7 @@ export function outWords(s: JobStep, labels: Readonly<Record<string, string>>): 
   if (s.kind === "code") return `A number${s.unit ? ` (${s.unit})` : ""}, worked out in code`;
   if (s.kind === "picture") return `${s.count} ${s.count === 1 ? "picture" : "pictures"}, kept in OPERATOR`;
   if (s.kind === "compare") return "The draft you pick, for the next step";
+  if (s.kind === "video") return `1 video, ${s.seconds} seconds, kept in OPERATOR`;
   if (s.ask === "file") return "Your file: a picture or a PDF";
   if (s.ask === "choose") return "The picture you pick";
   return s.ask === "number" ? `Your number${s.unit ? ` (${s.unit})` : ""}` : s.ask === "pick" ? "Your pick" : s.ask === "text" ? "Your words" : "Your tick";
@@ -662,6 +723,14 @@ export function blockOf(why: string | null | undefined, kind: DoerKind): Block {
   }
   const both = /^The two drafts would cost about \$([\d.]+)/.exec(w);
   if (both) return b("you", `Writing both drafts would cost about $${both[1]}, more than this run has left.`, "Raise the job's budget, then run the step again.", "budget", "retry");
+  const clip = /^The clip would cost about \$([\d.]+)/.exec(w);
+  if (clip) return b("you", `This clip would cost about $${clip[1]}, more than this run has left.`, "Raise the job's budget, then run the step again.", "budget", "retry");
+  if (w.startsWith("Making the video failed:")) {
+    const q = w.slice(24).trim();
+    const key = /key/i.test(q);
+    return b(key ? "you" : "us", key ? "Runway couldn't be used with the key you saved." : "Runway didn't send a clip back.", key ? "Check the Runway key on Connections, then run the step again." : "Run the step again.", "retry", null, q || null);
+  }
+  if (w.startsWith("The earlier step has no picture to start from")) return b("you", "The step this video starts from has no picture in this run.", "Run the earlier step again, or pick another step to start from in the map.", "retry", "edit");
   if (w.startsWith("The run failed")) return b("us", "Something went wrong inside OPERATOR while the step ran.", "Run the step again.", "retry");
   if (w.startsWith("An earlier number is missing")) return b("you", "This calculation is missing a number from an earlier step, or it would divide by 0.", kind === "code" ? "Change the calculation in the map, or answer the earlier step with a number." : "Edit the map.", "edit");
   if (w === "The run was stopped." || w === "The run stopped.") return b("you", "The run was stopped before this step finished.", "Start a new run when you're ready.", null);
