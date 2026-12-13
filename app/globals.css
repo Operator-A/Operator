@@ -3461,6 +3461,17 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .ov-sw.n-you { box-shadow: inset 0 0 0 2px #F26B4E; }
 .ov-sq.n-now { animation: ov-pulse 1.6s ease-in-out infinite; }
 @keyframes ov-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(124, 140, 248, .55); } 50% { box-shadow: 0 0 0 7px rgba(124, 140, 248, 0); } }
+.ov-card { border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.ov-card p { margin: 0; line-height: 1.5; }
+.ov-ct { font-size: 16px; }
+.ov-small { font-size: 12px; }
+.ov-bar { display: flex; flex-direction: column; gap: 5px; text-align: left; }
+.ov-bar > .jb-sub { font-size: 12px; align-self: flex-start; text-align: left; }
+.ov-bar .ch-split { display: block; border-radius: 99px; overflow: hidden; }
+.ov-bar-none { display: block; height: 14px; border-radius: 99px; background: var(--ov-todo); }
+.ov-ready { background: var(--jb-solid); border: 1px solid var(--jb-line); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.ov-ready-t { display: flex; flex-direction: column; gap: 2px; }
+.ov-ready-t b { font-size: 14px; }
 .ov-side { flex: 1 1 300px; max-width: 360px; min-width: 280px; display: flex; flex-direction: column; gap: 16px; }
 .ov-step { border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .ov-sname { font-size: 18px; letter-spacing: -.01em; }
@@ -3494,7 +3505,11 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .ov-dept { padding: 14px; border-radius: 20px; gap: 10px; }
   .ov-job { padding: 10px 12px 12px; gap: 8px; }
   .ov-steps { gap: 6px; } .ov-cell { width: auto; } .ov-lbl { display: none; }
-  .ov-side { position: sticky; bottom: 10px; max-width: none; min-width: 0; flex-basis: 100%; z-index: 2; }
+  /* the side's parts join the page: the tapped step stays held at the bottom, the over-time and hand-off cards follow it */
+  .ov-side { display: contents; }
+  .ov-side > * { flex-basis: 100%; min-width: 0; }
+  .ov-step { position: sticky; bottom: 10px; z-index: 2; }
+  .ov-card { padding: 14px 16px 16px; border-radius: 20px; }
   .ov-step { padding: 14px 16px 16px; gap: 7px; background: rgba(255, 255, 255, .92); }
   :root[data-theme="dark"] .ov-step { background: rgba(30, 30, 44, .94); }
   .ov-sname { font-size: 16px; }

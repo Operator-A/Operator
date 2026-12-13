@@ -152,14 +152,14 @@ export function StepLevel({ jobId, stepKey, allow, owner, canAct, undoMinutes }:
 }
 
 /** OPERATOR's suggestion: a tool step came back clean 28 of its last 30 cards. Only the owner's tap moves it. */
-export function StepOffer({ jobId, stepKey }: { jobId: string; stepKey: string }) {
+export function StepOffer({ jobId, stepKey, words = ["Allow it", "Keep asking"], light = false }: { jobId: string; stepKey: string; words?: readonly [string, string]; light?: boolean }) {
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
   const go = (take: boolean) => start(async () => setToast(await run(() => answerStepOffer(jobId, stepKey, take))));
   return (
     <div className="jb-row wrap">
-      <button type="button" className="jb-btn dark" disabled={busy} onClick={() => go(true)}>{busy ? "Saving…" : "Allow it"}</button>
-      <button type="button" className="jb-btn ghost" disabled={busy} onClick={() => go(false)}>Keep asking</button>
+      <button type="button" className={light ? "jb-btn" : "jb-btn dark"} disabled={busy} onClick={() => go(true)}>{busy ? "Saving…" : words[0]}</button>
+      <button type="button" className="jb-btn ghost" disabled={busy} onClick={() => go(false)}>{words[1]}</button>
       <Toast t={toast} onDone={() => setToast(null)} />
     </div>
   );
