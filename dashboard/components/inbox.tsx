@@ -4,6 +4,7 @@
 // the source's own action (approve, reject, Allow, Cancel), so
 // deciding here is the same tap as anywhere else. History and levels sits folded under the list.
 import Link from "next/link";
+import { AnswerStep, CheckStep } from "@/dashboard/components/jobsClient";
 import type { Floor, ReactRules } from "@/dashboard/data";
 import type { InboxData } from "@/dashboard/inbox";
 import { FYI_LINK, KIND_WORD, avInitial, avTint, counts, headWhen, headline, inboxHref, whenLine, type InboxCard, type InboxRow, type InboxShow } from "@/dashboard/inbox-rules";
@@ -180,6 +181,17 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
     </div>
   );
   // an Answer card (inbox slice 2) draws its options and Send answer itself, so the pick and the button share one state
+  // a job step waiting on you (jobs slice 3): answered here exactly as on the job page, through the same action
+  if (c.source === "step") {
+    const st = d.steps[c.ref];
+    if (!st) return <div className="ibx-clear">This step was answered or its run stopped.</div>;
+    const open = <Link href={c.href ?? "/jobs"} className="ibx-btn soft">Open the job</Link>;
+    if (!approver) return <>{head}<p className="ibx-body">Waiting on an approver.</p><div className="ibx-foot">{open}</div></>;
+    return <>{head}{st.kind === "check"
+      ? <CheckStep key={c.id} jobId={st.jobId} stepId={st.stepId} output={st.output ?? ""} note={st.note} />
+      : <AnswerStep key={c.id} jobId={st.jobId} stepId={st.stepId} ask={st.ask ?? "done"} options={st.options} unit={st.unit} />}
+      <div className="ibx-foot"><span className="ibx-sp" />{open}</div></>;
+  }
   if (c.source === "question") {
     const q = d.questions[c.ref];
     if (!q) return <div className="ibx-clear">This question was answered or expired.</div>;

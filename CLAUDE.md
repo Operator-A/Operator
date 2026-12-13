@@ -215,7 +215,10 @@ only customer emails any action causes are Shopify's own shipping and refund con
   a map, and saving is the grant: each model or tool step gets its own hidden doer (an `agents` row, `shown = false`) holding
   only the step's read tools and its one action any agent may be given, which starts at Ask me like any new write tool. Every
   step is a run of its doer through `withRun`; a tool step only proposes through the gateway and holds until its card is
-  applied. Preflight checks every step before a run starts. A practice run delivers nothing (staged actions are only
+  applied. A tool step's Ask me / Allow is its doer's
+  level for that action, set like any other (Allow: owner only, real runs on, a confirm, with an undo window), read from the
+  saved map, never the request. A model step with Check it first (off by default) holds its words for an approver's Looks good
+  or Send back. Preflight checks every step before a run starts. A practice run delivers nothing (staged actions are only
   previews) and never reaches `callWriteTool`. A job starts by hand or on the owner's saved schedule (days and a time in the
   business's zone); a scheduled start is claimed once, starts only while the business is on, and goes through the same
   preflight as Start. Done is checked in code, numbers come only from code steps or the owner, and

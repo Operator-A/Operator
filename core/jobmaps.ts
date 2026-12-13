@@ -18,9 +18,12 @@ import { dayTitle, localDate } from "@/core/time";
 import { TOOLS, TOOL_LIST } from "@/core/tools/catalog";
 import { MODEL_LIST } from "@/integrations/models";
 import { audit } from "@/core/audit";
+import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/core/trust";
+import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core/trust-rules";
+import type { ToolName } from "@/core/gateway/policy";
 import {
-  BY_HAND, DOER_DAILY_USD, DOER_PREFIX, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone,
-  claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type PreflightFacts,
+  BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone,
+  claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type YouStep, type PreflightFacts,
   type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
 } from "@/core/jobmap-rules";
 
@@ -341,7 +344,7 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   const tz = await orgTz();
   const d = localDate(tz, 0);
   const spec: AgentSpec = { ...doerSpec(s), limits: { maxSteps: RUN_LIMITS.maxSteps.default, maxCostUsd: cap } };
-  const prompt = stepPrompt({ job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts ? row.why : null });
+  const prompt = stepPrompt({ job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null });
   let out: Awaited<ReturnType<typeof runExplore>> | null = null;
   try {
     const res = await withRun(s.doer, run.practice ? PRACTICE_TRIGGER : JOBMAP_TRIGGER, async (runId) => {
@@ -382,6 +385,9 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
         if (h.state === "blocked") return block(h.why, { output, action_ids: ids, cost_usd: row.cost_usd + cost });
         await db().from("job_map_steps").update({ state: h.state === "done" ? "done" : "holding", output, action_ids: ids, attempts, why: null, cost_usd: row.cost_usd + cost, ...(h.state === "done" ? { ended_at: now() } : {}) }).eq("id", stepId).eq("state", "doing");
       }
+    } else if (s.kind === "model" && s.check) {
+      // Check it first: the words wait for a person's OK or send-back (a send-back's note stays in why until the OK)
+      await db().from("job_map_steps").update({ state: "yours", output, attempts, why: row.why?.startsWith(SENT_BACK) ? row.why : null, cost_usd: row.cost_usd + cost }).eq("id", stepId).eq("state", "doing");
     } else {
       await db().from("job_map_steps").update({ state: "done", output, attempts, why: null, cost_usd: row.cost_usd + cost, ended_at: now() }).eq("id", stepId).eq("state", "doing");
     }
@@ -415,7 +421,23 @@ export async function answerStep(stepId: string, raw: unknown, me: { email: stri
   if (row.state !== "yours") return { ok: false, text: "That step isn't waiting on you any more." };
   const got = await loadRun(row.run_id);
   const s = got?.run.steps.find((x) => x.key === row.key);
-  if (!got || got.run.state !== "running" || !s || s.kind !== "you") return { ok: false, text: "That run isn't going any more." };
+  if (!got || got.run.state !== "running" || !s || (s.kind !== "you" && !(s.kind === "model" && s.check))) return { ok: false, text: "That run isn't going any more." };
+  if (s.kind === "model") {
+    // a checked writing step: Looks good moves the job on; a send-back runs it again with the person's note as data
+    const c = readCheck(raw);
+    if (typeof c === "string") return { ok: false, text: c };
+    if (c.ok) {
+      if (!(await move(row.id, "yours", { state: "done", answered_by: me.email, ended_at: now() }))) return { ok: false, text: "That step isn't waiting on you any more." };
+      await audit(me, "check_job_step", got.run.job_id, { step: s.title, run: got.run.id, ok: true });
+      await advance(got.run.id, origin);
+      return { ok: true, text: "Looks good. The job moved on." };
+    }
+    if (!(await move(row.id, "yours", { state: "queued", why: sentBackWhy(c.note), attempts: 0, answered_by: null }))) return { ok: false, text: "That step isn't waiting on you any more." };
+    await audit(me, "check_job_step", got.run.job_id, { step: s.title, run: got.run.id, ok: false });
+    const q = await enqueue("jobmap_step", { stepId: row.id }, `jobmap:${row.id}:${Date.now()}`);
+    if (q) await kick(origin, q);
+    return { ok: true, text: "Sent back. It runs again with your note." };
+  }
   const a = readAnswer(s, raw);
   if (typeof a === "string") return { ok: false, text: a };
   if (!(await move(row.id, "yours", { state: "done", output: a.output, value: a.value, answered_by: me.email, ended_at: now() }))) return { ok: false, text: "That step isn't waiting on you any more." };
@@ -452,4 +474,122 @@ export async function tickJobRuns(origin: string): Promise<number> {
   let n = 0;
   for (const r of data ?? []) { if ((await advance(r.id as string, origin)) !== null) n++; }
   return n;
+}
+
+// ---- Handing off a step (slice 3, decided 2026-12-13): a tool step's level is its hidden doer's Can do level for its one
+// action (trust_levels), so the 28-of-30 suggestion, the safety floor and a cap breach dropping it back to Ask me all work
+// as written. Only the owner moves a step up; an approver may put it back to Ask me. Nothing here moves a level by itself.
+
+/** The gateway action type a catalog action becomes: trust levels are kept per doer and action type. */
+const gatewayOf = (action: string): ToolName | null => ((TOOLS as Record<string, { becomes?: string }>)[action]?.becomes as ToolName | undefined) ?? null;
+
+export interface StepHandoff { level: Level; offer: { to: Level; clean: number } | null; suggests: boolean; clean: number; decided: number }
+
+/** Each tool step's hand-off by step key, worked out from its doer's record in one round. */
+export async function stepHandoffs(steps: readonly JobStep[]): Promise<Record<string, StepHandoff>> {
+  const acts = steps.filter((s): s is ActionStep & { doer: string } => s.kind === "action" && !!s.doer && !!gatewayOf(s.action));
+  if (!acts.length) return {};
+  const rows = await listTrust();
+  const got = await standingsOf(acts.map((s) => ({ agentId: s.doer, tool: gatewayOf(s.action)! })), rows);
+  const out: Record<string, StepHandoff> = {};
+  for (const s of acts) {
+    const g = got.find((x) => x.agentId === s.doer && x.tool === gatewayOf(s.action));
+    if (!g) continue;
+    const st = g.standing;
+    const open = !!g.row?.offer_level && st.kind === "offer" && st.to === g.row.offer_level;
+    out[s.key] = {
+      level: g.level, suggests: st.kind !== "owner", offer: open && st.kind === "offer" ? { to: st.to, clean: st.clean } : null,
+      clean: st.kind === "offer" ? st.clean : st.kind === "progress" ? st.clean : 0, decided: st.kind === "progress" ? st.decided : st.kind === "offer" ? TRUST.window : 0,
+    };
+  }
+  return out;
+}
+
+/** The saved job's tool step and its doer: never a doer or tool named in a request. */
+async function savedAction(jobId: string, key: string): Promise<{ job: JobRow; step: ActionStep & { doer: string }; tool: ToolName } | string> {
+  if (!isUuid(jobId) || typeof key !== "string" || key.length > 80) return "That step isn't here.";
+  const { data, error } = await db().from("job_maps").select(J_COLS).eq("id", jobId).maybeSingle();
+  if (error) return missing(error.message);
+  if (!data) return "That job isn't here.";
+  const job = asJob(data as Record<string, unknown>);
+  const step = job.steps.find((s) => s.key === key);
+  const tool = step?.kind === "action" ? gatewayOf(step.action) : null;
+  if (!step || step.kind !== "action" || !step.doer || !tool) return "Only a step that sends or saves has Ask me or Allow.";
+  return { job, step: step as ActionStep & { doer: string }, tool };
+}
+
+/**
+ * The owner's pick for a tool step: Ask me or Allow. Allow is the doer's Allow, with undo (its undo window), and needs the
+ * caller's confirm and real runs on; Ask me cancels whatever waits in its undo window. Logged on Audit.
+ */
+export async function setStepLevel(jobId: string, key: string, use: "ask" | "allow", me: { email: string }): Promise<{ ok: boolean; text: string }> {
+  const got = await savedAction(jobId, key);
+  if (typeof got === "string") return { ok: false, text: got };
+  const { step, job, tool } = got;
+  const now = (await listTrust()).find((r) => r.agent_id === step.doer && r.tool === tool)?.level;
+  const to = levelFor(use, effectiveLevel(now));
+  const moved = await setLevel(step.doer, tool, to, me.email);
+  await audit(me, "step_level", job.id, { step: step.title, to });
+  if (use === "ask") return { ok: true, text: moved ? `“${step.title}” is back to Ask me: each card waits for you again.` : "It was already at Ask me." };
+  return { ok: true, text: moved ? `“${step.title}” is on Allow: its cards go ahead after the undo window unless you stop them.` : "It was already on Allow." };
+}
+
+/** OPERATOR's suggestion for a tool step, taken (owner) or put off ("Keep asking": offered again after more decisions). */
+export async function answerStepOffer(jobId: string, key: string, take: boolean, me: { email: string }): Promise<{ ok: boolean; text: string }> {
+  const got = await savedAction(jobId, key);
+  if (typeof got === "string") return { ok: false, text: got };
+  const { step, job, tool } = got;
+  if (!take) {
+    await declineOffer(step.doer, tool);
+    await audit(me, "decline_promotion", `${step.doer}:${tool}`, { job: job.id, step: step.title });
+    return { ok: true, text: `Still Ask me. It's suggested again after ${TRUST.cooldown} more decisions.` };
+  }
+  const to = await acceptOffer(step.doer, tool, me.email);
+  await audit(me, "accept_promotion", `${step.doer}:${tool}`, { job: job.id, step: step.title, to });
+  return { ok: true, text: `“${step.title}” is on ${LEVEL_WORDS[to]}. Put it back to Ask me any time on this page.` };
+}
+
+
+/**
+ * Each checked writing step's record in this job's real runs, newest first: true when the person said Looks good without
+ * sending it back. From code only; a suggestion to turn the check off is only words, and only the owner's save changes it.
+ */
+export async function checkRecords(jobId: string, keys: readonly string[]): Promise<Record<string, ReturnType<typeof checkClean>>> {
+  if (!keys.length || !isUuid(jobId)) return {};
+  const runs = await db().from("job_map_runs").select("id").eq("job_id", jobId).eq("practice", false).order("started_at", { ascending: false }).limit(60);
+  const ids = (runs.data ?? []).map((r) => r.id as string);
+  if (!ids.length) return Object.fromEntries(keys.map((k) => [k, checkClean([])]));
+  const { data } = await db().from("job_map_steps").select("key, why, answered_by, ended_at").in("run_id", ids).in("key", [...keys]).eq("state", "done").not("answered_by", "is", null).order("ended_at", { ascending: false }).limit(keys.length * 60);
+  const rows = (data ?? []) as { key: string; why: string | null }[];
+  return Object.fromEntries(keys.map((k) => [k, checkClean(rows.filter((r) => r.key === k).map((r) => !r.why))]));
+}
+
+/** A step waiting on a person in a running job (slice 3): their own step, or a writing step they check first. For the Inbox and Telegram. */
+export interface YourStep { stepId: string; jobId: string; job: string; runId: string; practice: boolean; n: number; of: number; title: string; kind: "you" | "check"; ask: YouStep["ask"] | null; options: string[]; unit: string; output: string | null; note: string | null; at: string }
+
+/** Every step waiting on a person, newest first, in two reads (the steps, then their runs and jobs side by side). */
+export async function yourSteps(limit = 50): Promise<YourStep[]> {
+  const { data, error } = await db().from("job_map_steps").select("id, run_id, key, idx, output, why, started_at, ended_at").eq("state", "yours").order("started_at", { ascending: false }).limit(limit);
+  if (error || !data?.length) return [];
+  const runIds = [...new Set(data.map((r) => r.run_id as string))];
+  const runs = await db().from("job_map_runs").select("id, job_id, practice, state, steps").in("id", runIds).eq("state", "running");
+  const jobIds = [...new Set((runs.data ?? []).map((r) => r.job_id as string))];
+  const jobs = jobIds.length ? await db().from("job_maps").select("id, title").in("id", jobIds) : { data: [] };
+  const titleOf = new Map((jobs.data ?? []).map((j) => [j.id as string, j.title as string]));
+  const out: YourStep[] = [];
+  for (const r of data) {
+    const run = (runs.data ?? []).find((x) => x.id === r.run_id);
+    if (!run) continue;
+    const steps = (run.steps as JobStep[]) ?? [];
+    const s = steps.find((x) => x.key === r.key);
+    if (!s || (s.kind !== "you" && !(s.kind === "model" && s.check))) continue;
+    const why = (r.why as string | null) ?? null;
+    out.push({
+      stepId: r.id as string, jobId: run.job_id as string, job: titleOf.get(run.job_id as string) ?? "A job", runId: run.id as string, practice: !!run.practice,
+      n: num(r.idx) + 1, of: steps.length, title: s.title, kind: s.kind === "you" ? "you" : "check", ask: s.kind === "you" ? s.ask : null,
+      options: s.kind === "you" ? s.options : [], unit: s.kind === "you" ? s.unit : "", output: s.kind === "model" ? ((r.output as string | null) ?? "") : null,
+      note: why?.startsWith(SENT_BACK) ? why.slice(why.indexOf("Their note: ") + 12) : null, at: String(r.started_at ?? r.ended_at ?? new Date().toISOString()),
+    });
+  }
+  return out;
 }

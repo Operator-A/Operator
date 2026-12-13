@@ -18,9 +18,10 @@ import { atLeast, isRole } from "@/core/roles";
 import { withOrg } from "@/core/tenancy";
 import { orgTz } from "@/core/tz";
 import {
-  BOT_WORDS, CHANNEL_CAPS, DEFAULT_QUIET, cardKey, codeLive, draftOf, isHour, linkUrl, messageFor, openPath,
+  BOT_WORDS, CHANNEL_CAPS, DEFAULT_QUIET, cardKey, cleanAgentText, codeLive, draftOf, isHour, linkUrl, messageFor, openPath,
   planSend, readWants, startPayload, underDailyCap, type ChannelCard, type ChannelKind, type SendRow, type WantKey, type Wants,
 } from "@/core/channel-rules";
+import { yourSteps, type YourStep } from "@/core/jobmaps";
 import { hasTelegram, sendMessage, TelegramError } from "@/integrations/telegram";
 
 export const CHANNELS_MISSING = "Channels aren’t set up yet: apply the migration 20270216090000_channels.sql.";
@@ -190,12 +191,15 @@ async function recentCards(now: number): Promise<ChannelCard[]> {
     db().from("policies").select("value_json").eq("key", "approval_expiry_hours").maybeSingle(),
     db().from("departments").select("id, name"),
   ]);
+  // job steps waiting on a person (jobs slice 3): the owner's own step words and, for Check it first, the model's draft
+  const steps = await yourSteps(40).catch(() => [] as YourStep[]);
   if (ap.error) console.error("[channels] approvals", ap.error.message);
   const hours = Math.max(1, Number(pol.data?.value_json) || 72);
   const deptName = new Map((deps.data ?? []).map((d) => [String(d.id), String(d.name)]));
   const aps = ap.data ?? [];
   const qus = qu.error ? [] : (qu.data ?? []);
-  if (!aps.length && !qus.length) return [];
+  const fresh = steps.filter((s) => Date.parse(s.at) >= Date.parse(since));
+  if (!aps.length && !qus.length && !fresh.length) return [];
   const ids = [...new Set([...aps, ...qus].map((r) => String(r.agent_id)).filter(Boolean))];
   const [named, org] = await Promise.all([agentNames(ids).catch(() => ({} as Record<string, string>)), qus.length ? loadOrg().catch(() => null) : null]);
   // agentNames falls back to the id; a message says "An agent" instead
@@ -216,6 +220,12 @@ async function recentCards(now: number): Promise<ChannelCard[]> {
     cards.push({
       key: cardKey("question", String(q.id)), kind: "answer", who: names[String(q.agent_id)] ?? "An agent", dept: d?.name ?? null, title: String(q.question ?? ""),
       options, takes: raw[Number(q.default_choice)] || null, createdAt: Date.parse(String(q.created_at)), expiresAt: Date.parse(String(q.expires_at)), open: openPath("question", String(q.id)),
+    });
+  }
+  for (const s of fresh) {
+    cards.push({
+      key: cardKey("step", s.stepId), kind: "step", who: s.job, dept: null, title: s.kind === "check" ? `Check: ${s.title}` : s.title,
+      draft: s.output ? cleanAgentText(s.output, CHANNEL_CAPS.agentText) : undefined, createdAt: Date.parse(s.at), expiresAt: null, open: openPath("step", s.stepId),
     });
   }
   return cards;

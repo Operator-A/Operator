@@ -91,6 +91,17 @@ assert.equal(messageFor([{ ...ap, open: "//evil.example" }], "https://x.co", now
 const lots = Array.from({ length: 9 }, (_, i) => ({ ...ap, key: `approval:${i}`, title: `Card ${i}` }));
 assert.ok(bundleText(lots, false).endsWith("· and 3 more"));
 assert.equal(openPath("question", "q 1"), "/inbox?open=qu_q%201");
+// jobs slice 3: a job's step waiting on a person goes to those who want questions, opening its Inbox card
+{
+  const st: ChannelCard = { key: cardKey("step", "s1"), kind: "step", who: "Write product pages", dept: null, title: "Check: Write the copy", draft: "New words", createdAt: now - h, expiresAt: null, open: openPath("step", "s1") };
+  assert.equal(st.open, "/inbox?open=js_s1");
+  assert.equal(st.key, "step:s1");
+  const t = cardText(st, now);
+  assert.ok(t.startsWith("YOUR STEP") && t.includes("A model wrote:") && t.endsWith("Open it in OPERATOR to go on."), t);
+  assert.ok(bundleText([st, ap], false).includes("1 job step for you"));
+  const picks = (answer: boolean) => pickCards([st], { wants: { ...DEFAULT_WANTS, answer }, linkedAt: 0, sent: new Set(), now }).length;
+  assert.deepEqual([picks(true), picks(false)], [1, 0], "steps follow the questions switch");
+}
 
 // ---- which cards go: wanted kinds, after linking, in the last day, not sent before, oldest first
 const sent = new Set<string>();
