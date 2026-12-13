@@ -8,7 +8,7 @@ import { orgOn } from "@/core/org-switch";
 import { modelReady } from "@/core/agent-spec";
 import { MODEL_LIST } from "@/integrations/models";
 import type { PreflightFacts } from "@/core/jobmap-rules";
-import { claimDueStarts, noteStart, startRun } from "@/core/jobmaps";
+import { claimDueStarts, deptNames, noteStart, startRun } from "@/core/jobmaps";
 import { CONN_BY_ID, connHref, connMark, type ConnId } from "./connections";
 import type { MarkData } from "@/core/connection-marks";
 
@@ -32,6 +32,8 @@ export interface EditorMenu {
   actions: MenuTool[];
   /** reads and writes grouped by the connection they belong to; connected ones first */
   groups: ToolGroupView[];
+  /** department names to offer: the old departments' and the labels already on jobs */
+  departments: string[];
 }
 
 /** A calculation belongs to the connection it reads (calc_burn_rate is Mercury's), not to "Math". */
@@ -41,7 +43,7 @@ const NOT_IN_JOBS = new Set(["agents"]);
 
 /** The pick-lists the map editor offers, all from code: models, tools that only read, and actions any agent may be given. */
 export async function editorMenu(): Promise<EditorMenu> {
-  const [h, keys] = await Promise.all([getHealth(), builderModelKeys()]);
+  const [h, keys, departments] = await Promise.all([getHealth(), builderModelKeys(), deptNames().catch(() => [] as string[])]);
   const menu = builderMenu([], h, { tools: [], conns: [] }, keys);
   const tool = (t: (typeof menu.tools)[number]) => ({ id: t.id, label: t.label, detail: t.detail, connected: t.connected });
   const readsAll = menu.tools.filter((t) => (t.kind === "read" || t.kind === "calculate") && t.group !== "custom" && !NOT_IN_JOBS.has(t.group));
@@ -63,6 +65,7 @@ export async function editorMenu(): Promise<EditorMenu> {
     reads: readsAll.map(tool),
     actions: acts.map(tool),
     groups: [...groups.values()].sort((a, b) => Number(b.connected) - Number(a.connected)),
+    departments,
   };
 }
 

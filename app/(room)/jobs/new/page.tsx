@@ -17,7 +17,7 @@ export default async function NewJob({ searchParams }: { searchParams: Promise<{
   if (chain && !m) redirect("/jobs");
   if (m) {
     const { map } = readMap(m.map, jobCatalog());
-    return <JobEditor id={null} title={map.title} why={map.why} budget={map.budgetUsd} steps={map.steps} start={map.start} menu={menu} fromChain={m.key} notes={m.notes} />;
+    return <JobEditor id={null} title={map.title} why={map.why} department={map.department} budget={map.budgetUsd} steps={map.steps} start={map.start} menu={menu} fromChain={m.key} notes={m.notes} />;
   }
   return <JobEditor id={null} title="" why="" budget={JOBMAP_CAPS.budgetUsd.start} steps={[]} menu={menu} />;
 }
