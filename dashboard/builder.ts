@@ -17,6 +17,7 @@ import { markOfCustom, type MarkData } from "@/core/connection-marks";
 import { CUSTOM_WARNING } from "@/core/custom-mcp-rules";
 import { health } from "@/dashboard/data";
 import type { IntegrationId } from "@/dashboard/crew";
+import { toolGaps } from "@/core/tool-gap-rules";
 
 export interface BuildTool { id: string; label: string; detail: string; kind: string; group: string; conn: ConnId | CustomConnId; trusted: boolean; connected: boolean; needs: string[]; grantable: boolean; agents: string[] | "granted" | null; seat: "team" | "company" | "head" | null }
 /** A connection as the flow shows it: plain data, set up or not (no values of keys). */
@@ -29,7 +30,7 @@ export interface CustomMenu { tools: BuildTool[]; conns: FlowConn[] }
 export interface BuildModel { id: string; label: string; in: number; out: number; provider: string; providerName: string; ready: boolean; web: boolean }
 
 // a tool is Connected when every setting it needs is present (values are never shown)
-const SETTINGS: Record<string, unknown> = {
+export const SETTINGS: Record<string, unknown> = {
   SUPABASE_URL: env.supabaseUrl, SUPABASE_SERVICE_ROLE_KEY: env.supabaseServiceKey,
   RESEND_API_KEY: env.resendKey, BRIEF_FROM: env.briefFrom,
 };
@@ -60,10 +61,9 @@ export async function customMenuFor(): Promise<CustomMenu> {
 /** The pick-lists the builder offers, all from code, plus the tools turned on on servers the owner added (`custom`). */
 /** What the builder offers. `crew` names the agents (the Floor's roster) where a rule names one by id. */
 export function builderMenu(crew: readonly { id: string; name: string }[] = [], h: Record<IntegrationId, boolean> = health(), custom: CustomMenu = { tools: [], conns: [] }, keys: ModelKeys = NO_MODEL_KEYS) {
-  const SETTING: Record<string, unknown> = { ...SETTINGS, OWNER_EMAIL: h.email, SHOPIFY_CONNECTED: h.shopify, KLAVIYO_CONNECTED: h.klaviyo, NOTION_CONNECTED: h.notion, MERCURY_CONNECTED: h.mercury, GMAIL_CONNECTED: h.gmail, ANALYTICS_CONNECTED: h.ga4, CALENDAR_CONNECTED: h.calendar, CALENDAR_HOLDS_CONNECTED: h.calendar_holds, STRIPE_CONNECTED: h.stripe, MAILCHIMP_CONNECTED: h.mailchimp, MAILCHIMP_DRAFTS_CONNECTED: h.mailchimp_drafts, WOO_CONNECTED: h.woo, WOO_NOTES_CONNECTED: h.woo_notes, HUBSPOT_CONNECTED: h.hubspot, HUBSPOT_DEALS_CONNECTED: h.hubspot_deals, META_CONNECTED: h.meta, META_PAUSES_CONNECTED: h.meta_pauses, QUICKBOOKS_CONNECTED: h.quickbooks, SQUARE_CONNECTED: h.square, GITHUB_CONNECTED: h.github };
   return {
     // the desk's own tools come with the desk (docs/desk.md), never offered on Can do
-    tools: [...TOOL_LIST.filter((t) => t.group !== "desk").map((t): BuildTool => ({ id: t.id, label: t.label, detail: t.detail, kind: t.kind, group: t.group, conn: connOf(t), trusted: t.trusted, needs: [...t.needs], connected: t.needs.every((k) => !!SETTING[k]), grantable: GRANTABLE.has(t.kind), agents: t.agents === "granted" ? "granted" : t.agents ? [...t.agents] : null, seat: t.seat ?? null })), ...custom.tools],
+    tools: [...TOOL_LIST.filter((t) => t.group !== "desk").map((t): BuildTool => ({ id: t.id, label: t.label, detail: t.detail, kind: t.kind, group: t.group, conn: connOf(t), trusted: t.trusted, needs: [...t.needs], connected: toolGaps(t, h, SETTINGS).length === 0, grantable: GRANTABLE.has(t.kind), agents: t.agents === "granted" ? "granted" : t.agents ? [...t.agents] : null, seat: t.seat ?? null })), ...custom.tools],
     agentNames: Object.fromEntries(crew.map((a) => [a.id, `${a.name} (${a.id})`])) as Record<string, string>,
     models: MODEL_LIST.map((m): BuildModel => ({
       id: m.id, label: m.label, in: m.in, out: m.out, provider: m.provider, providerName: m.provider === "anthropic" ? "Claude" : PROVIDER_BY_ID[m.provider].name,
