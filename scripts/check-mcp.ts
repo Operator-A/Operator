@@ -1048,7 +1048,11 @@ hostChecks.then(() => console.log("mcp: ok"), (e) => { console.error(e); process
 // ---- The business's own keys for other model providers (docs/agent-setup.md, "Models across providers")
 {
   const R = ModelKeyRules;
-  assert.deepEqual(R.MODEL_PROVIDERS.map((p) => p.id), ["openai", "xai", "google", "gateway"]);
+  assert.deepEqual(R.MODEL_PROVIDERS.map((p) => p.id), ["openai", "xai", "google", "gateway", "runway"]);
+  // Runway (jobs slice 5c): video only, no agent turns; its check only reads the credit balance, with its API version
+  assert.equal(R.PROVIDER_BY_ID.runway.turns, undefined);
+  assert.equal(R.PROVIDER_BY_ID.runway.check.url, "https://api.dev.runwayml.com/v1/organization");
+  assert.equal(R.PROVIDER_BY_ID.runway.check.also?.["x-runway-version"], "2024-11-06");
   // the AI Gateway (conductor ticket 1): its own card, a key checked on a call that needs it (its model list doesn't)
   assert.equal(R.PROVIDER_BY_ID.gateway.check.url, "https://ai-gateway.vercel.sh/v1/credits");
   assert.ok(R.PROVIDER_BY_ID.gateway.ownCard && R.MODEL_PROVIDERS.filter((p) => p.ownCard).length === 1);
@@ -1102,16 +1106,17 @@ hostChecks.then(() => console.log("mcp: ok"), (e) => { console.error(e); process
   }
   // agent turns go only to the provider's own https host, in a shape core/llm-wire.ts speaks
   for (const p of R.MODEL_PROVIDERS) {
+    if (!p.turns) continue;
     assert.equal(new URL(p.turns.url).protocol, "https:");
     assert.equal(new URL(p.turns.url).host, new URL(p.check.url).host, `${p.id}: turns go to the same host the key was checked with`);
   }
-  assert.equal(P.openai.turns.wire, "responses", "OpenAI function tools need the Responses API");
+  assert.equal(P.openai.turns?.wire, "responses", "OpenAI function tools need the Responses API");
   const ready = mcpSrc.slice(mcpSrc.indexOf("export async function modelKeysReady"));
   assert.ok(ready.includes("await mcpStatuses()") && !/readSecret|openSecret/.test(ready.slice(0, 400)), "the builder learns which keys are saved without opening any");
   const acts2 = readFileSync("dashboard/actions.ts", "utf8");
   assert.match(acts2, /\.\.\.\(await customGone\(spec\)\), \.\.\.\(await modelGone\(spec\)\)\]/, "saving a draft refuses a model whose provider has no key");
   assert.equal((acts2.match(/await modelGone\(spec\)/g) ?? []).length, 1, "the edit path checks the key (new agents are hired in the chat, slice 5)");
-  assert.equal(P.google.turns.wire, "chat");
+  assert.equal(P.google.turns?.wire, "chat");
   assert.ok(R.keyRefused(401) && R.keyRefused(403) && !R.keyRefused(429) && !R.keyRefused(500));
   const acts = readFileSync("dashboard/connectionActions.ts", "utf8");
   for (const fn of ["modelSaveKey", "modelRemoveKey"]) {

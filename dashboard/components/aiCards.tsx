@@ -160,7 +160,7 @@ export async function ModelKeysCard({ owner }: { owner: boolean }) {
   return (
     <div className="card" id="models" style={{ gap: 10 }}>
       <span className="row" style={{ gap: 8, fontSize: 15, fontWeight: 600 }}><Icon name="cpu" size={15} />Other models</span>
-      <span className="ink2" style={{ fontSize: 12.5 }}>Your own key for another AI provider, billed by that provider. With a key saved, its models show under Runs on in an agent’s sheet. Picking another model sends that agent’s job, facts and memory to the provider, and web search stays Claude-only.</span>
+      <span className="ink2" style={{ fontSize: 12.5 }}>Your own key for another AI provider, billed by that provider. With a key saved, its models show where a job step picks a model. Picking another model sends that step’s words and what earlier steps handed it to the provider, and web search stays Claude-only. A Runway key is used only for a job’s video steps.</span>
       {list.map((p, i) => {
         const st = states[i], on = !!st?.connected, paused = on && !!st?.paused;
         return (

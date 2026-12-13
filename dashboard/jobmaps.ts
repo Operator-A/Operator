@@ -16,9 +16,11 @@ import { modelReady } from "@/core/agent-spec";
 import { PROVIDER_BY_ID } from "@/core/model-key-rules";
 
 /** "Needs an OpenAI key", "Needs the AI Gateway key": the words under a model with no key yet. */
+const keyName = (name: string) => name.replace(/\s*\(.*\)$/, "");
 const keyNeeds = (name: string) => (name === "AI Gateway" ? "Needs the AI Gateway key" : `Needs ${/^[AEIOUX]/i.test(name) ? "an" : "a"} ${name.replace(/\s*\(.*\)$/, "")} key`);
 import { MODEL_LIST } from "@/integrations/models";
 import { IMAGE_MODELS } from "@/core/image-rules";
+import { VIDEO_MODELS, videoCost } from "@/core/video-rules";
 import type { ModelKeys } from "@/core/agent-spec";
 import type { PreflightFacts, ToolFix } from "@/core/jobmap-rules";
 import { claimDueStarts, deptNames, noteStart, startRun } from "@/core/jobmaps";
@@ -33,6 +35,8 @@ export async function preflightFacts(signedIn = true): Promise<PreflightFacts> {
   return {
     modelsReady: new Set(MODEL_LIST.filter((m) => modelReady(m.id, keys)).map((m) => m.id)),
     picturesReady: new Set(IMAGE_MODELS.filter((m) => keys[m.provider]).map((m) => m.id)),
+    videosReady: new Set(VIDEO_MODELS.filter((m) => keys[m.provider]).map((m) => m.id)),
+    keyOf: Object.fromEntries(MODEL_LIST.flatMap((m) => (m.provider !== "anthropic" && PROVIDER_BY_ID[m.provider] ? [[m.id, { key: keyName(PROVIDER_BY_ID[m.provider].name), label: m.label }] as const] : []))),
     connected: new Set(menu.tools.filter((t) => t.connected).map((t) => t.id)),
     realRunsOn: on && controlsOn(),
     fixes: toolFixes(h),
@@ -78,7 +82,13 @@ export interface EditorMenu {
   teammates: TeammateChoice[];
   /** Picture models a picture step may pick (jobs slice 5a): ready once their provider's key is saved */
   pictures: PictureChoice[];
+  /** Video models a video step may pick (jobs slice 5c): ready once a Runway key is saved */
+  videos: VideoChoice[];
 }
+export interface VideoChoice { id: string; label: string; ready: boolean; needs: string; usd5: number }
+
+/** The video models, each with what a 5-second clip costs and the key it needs. From code only. */
+export const videoChoices = (keys: ModelKeys): VideoChoice[] => VIDEO_MODELS.map((m) => ({ id: m.id, label: m.label, ready: !!keys[m.provider], needs: "Needs a Runway key", usd5: videoCost(m.id, 5) ?? 0 }));
 export interface PictureChoice { id: string; label: string; maker: string; ready: boolean; needs: string }
 
 /** The picture models, those with a key saved first: each says which key it needs. From code only. */
@@ -119,6 +129,7 @@ export async function editorMenu(): Promise<EditorMenu> {
     departments,
     teammates,
     pictures: pictureChoices(keys),
+    videos: videoChoices(keys),
   };
 }
 

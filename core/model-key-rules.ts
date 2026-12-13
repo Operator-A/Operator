@@ -9,7 +9,9 @@
 // card on Connections (`ownCard`), and its picture models are listed in core/image-rules.ts. Its key reaches
 // only models; it can't change the Vercel account, and its budget is set on the key in Vercel.
 
-export type ModelProvider = "openai" | "xai" | "google" | "gateway";
+// Runway (jobs slice 5c, decided 2026-12-13) is a key of the same kind for video only: it runs no agent turns (no
+// `turns`), only a job's video step (core/video-rules.ts), and its check reads the account's credit balance.
+export type ModelProvider = "openai" | "xai" | "google" | "gateway" | "runway";
 
 export interface ModelProviderDef {
   id: ModelProvider;
@@ -22,10 +24,10 @@ export interface ModelProviderDef {
   /** A rough shape check before the provider is asked, so a pasted secret from somewhere else is refused. */
   shape: RegExp;
   /** One read-only call that only succeeds with a working key. Never follows a redirect. */
-  check: { url: string; header: string; prefix: string };
+  check: { url: string; header: string; prefix: string; /** headers every call to it also sends (Runway's API version) */ also?: Readonly<Record<string, string>> };
   /** Where agent turns go, and in which shape (core/llm-wire.ts): the Responses API, or OpenAI-style chat
    *  completions. Same header as the check. Never follows a redirect. */
-  turns: { url: string; wire: "responses" | "chat" };
+  turns?: { url: string; wire: "responses" | "chat" };
   /** How a key from this provider starts, said when a pasted key doesn't fit; none when its keys have no fixed start. */
   starts?: string;
   /** Shown on a card of its own on Connections, not in the Other models list. */
@@ -63,6 +65,13 @@ export const MODEL_PROVIDERS: readonly ModelProviderDef[] = [
     // the model list answers without a key, so the key is checked on the credits call, which needs one and changes nothing
     check: { url: "https://ai-gateway.vercel.sh/v1/credits", header: "authorization", prefix: "Bearer " },
     turns: { url: "https://ai-gateway.vercel.sh/v1/chat/completions", wire: "chat" },
+  },
+  {
+    id: "runway", name: "Runway", vaultId: "runway_key",
+    where: "dev.runwayml.com > your organization > API Keys > Create new key",
+    placeholder: "Paste the key", shape: /^[A-Za-z0-9_-]{20,300}$/,
+    // the organization call only reads the credit balance; every call names the API version Runway asks for
+    check: { url: "https://api.dev.runwayml.com/v1/organization", header: "authorization", prefix: "Bearer ", also: { "x-runway-version": "2024-11-06" } },
   },
 ];
 

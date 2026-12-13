@@ -8,7 +8,8 @@ import { orgId } from "@/core/tenancy";
 import { FILE_CAPS, JOB_FILES_BUCKET, fileExpires, filePath, type FileKind, type JobFile, type Sniffed } from "@/core/job-file-rules";
 
 export const FILES_MISSING = "Pictures and uploads need the migration 20270306090000_job_files.sql applied first.";
-const missing = (m: string) => (/job_files|relation .* does not exist|bucket/i.test(m) ? FILES_MISSING : m);
+// a clip refused by the old kind or mime check means the job_videos change (jobs slice 5c) isn't applied yet
+const missing = (m: string) => (/job_files_(kind|mime)_check/.test(m) ? "videos can't be kept yet: the job_videos change isn't applied." : /job_files|relation .* does not exist|bucket/i.test(m) ? FILES_MISSING : m);
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 
 const COLS = "id, run_id, step_key, path, name, kind, mime, bytes, made_by, model, cost_usd";
@@ -48,6 +49,12 @@ export async function oneFile(runId: string, id: string): Promise<(JobFile & { p
 export async function filesInRun(runId: string): Promise<number | string> {
   const { count, error } = await db().from("job_files").select("id", { head: true, count: "exact" }).eq("run_id", runId);
   return error ? missing(error.message) : count ?? 0;
+}
+
+/** A short signed link to one kept file (a large picture handed to Runway, jobs slice 5c); null when it can't be made. */
+export async function fileLink(path: string, seconds: number): Promise<string | null> {
+  const { data, error } = await db().storage.from(JOB_FILES_BUCKET).createSignedUrl(path, Math.min(seconds, FILE_CAPS.linkMinutes * 60));
+  return error || !data?.signedUrl ? null : data.signedUrl;
 }
 
 /** The bytes of a kept file (an earlier picture a picture model looks at). */

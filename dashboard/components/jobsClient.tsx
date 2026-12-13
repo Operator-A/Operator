@@ -16,7 +16,8 @@ import { TEAMMATE, initials as initialsOf } from "@/core/teammate-rules";
 import { FILE_CAPS, UPLOAD_TYPES, UPLOAD_WORDS, PICTURE_SIZES, SIZE_LABEL, pictureCostWords, takesPictures } from "@/core/job-file-rules";
 import { imageModel, type ImageSize } from "@/core/image-rules";
 import { COMPARE_CAPS } from "@/core/compare-rules";
-import { ACTION_DONE, ASKS, ASK_WORDS, PICTURE_DONE, givesPictures, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
+import { VIDEO_SECONDS, videoCostWords, type VideoSeconds } from "@/core/video-rules";
+import { ACTION_DONE, ASKS, ASK_WORDS, PICTURE_DONE, givesPictures, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, preflightRows, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 
 type Res = { ok: boolean; text: string; href?: string; problems?: Problem[] };
 const run = async (f: () => Promise<Res>): Promise<Res> => { try { return await f(); } catch (e) { return { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; } };
@@ -35,25 +36,31 @@ export function StartRun({ jobId, practice }: { jobId: string; practice: boolean
   return (
     <>
       <button type="button" className={`jb-btn tall ${practice ? "" : "dark"}`} onClick={go} disabled={busy}>{busy ? "Starting…" : practice ? "Practice run" : "Run it"}</button>
-      {problems && (
-        <div className="modal-bg" onClick={() => setProblems(null)}>
-          <div className="modal jb-pre" role="dialog" aria-modal="true" aria-label="Before it can start" onClick={(e) => e.stopPropagation()}>
-            <span className="jb-lab">Preflight</span>
-            <h3>Before it can start</h3>
-            <span className="jb-sub">Every step was checked before anything ran. Fix these and start again; nothing has run yet.</span>
-            {problems.map((p, i) => (
-              <div key={i} className="jb-wait">
-                <span className="jb-dot" style={{ background: "#E5484D" }} />
-                <div className="jb-grow"><b>{p.step ? `Step ${p.step}: ${p.title}` : p.title}</b><span>{p.why}</span></div>
-                {p.fix.href.startsWith("?") ? <Link className="jb-btn" href={`/jobs/${jobId}`} onClick={() => setProblems(null)}>Close</Link> : <Link className="jb-btn" href={withBack(p.fix.href, jobId)}>{p.fix.label}</Link>}
-              </div>
-            ))}
-            <button type="button" className="jb-btn" onClick={() => setProblems(null)}>Close</button>
-          </div>
-        </div>
-      )}
+      {problems && <PreflightBox jobId={jobId} problems={problems} onClose={() => setProblems(null)} />}
       <Toast t={toast} onDone={() => setToast(null)} />
     </>
+  );
+}
+
+/** Preflight's box (jobs slice 5c mockup): every problem before a run starts, steps on one missing key folded into one row. */
+export function PreflightBox({ jobId, problems, onClose }: { jobId: string; problems: readonly Problem[]; onClose: () => void }) {
+  return (
+    <div className="modal-bg" onClick={() => onClose()}>
+      <div className="modal jb-pre" role="dialog" aria-modal="true" aria-label="Before it can start" onClick={(e) => e.stopPropagation()}>
+            <span className="jb-lab">Preflight</span>
+            <h3>Before you can run this job</h3>
+            <span className="jb-sub">Every step was checked before anything ran. Fix these and start again; nothing has run yet.</span>
+            {preflightRows(problems).map((p, i) => (
+              <div key={i} className="jb-wait">
+                <span className="jb-dot" style={{ background: "#E5484D" }} />
+                <div className="jb-grow"><b>{p.title}</b><span>{p.why}</span></div>
+                {p.fix.href.startsWith("?") ? <Link className="jb-btn" href={`/jobs/${jobId}`} onClick={() => onClose()}>Close</Link> : <Link className="jb-btn" href={withBack(p.fix.href, jobId)}>{p.fix.label}</Link>}
+              </div>
+            ))}
+            <span className="jb-sub">Preflight lists every missing key before a run starts, with one button each.</span>
+            <button type="button" className="jb-btn" onClick={() => onClose()}>Close</button>
+          </div>
+        </div>
   );
 }
 
@@ -285,15 +292,18 @@ type Draft = {
   picModel: string; size: ImageSize; count: number; from: string;
   /** a compare step (jobs slice 5b): model B (model A is `model`) and B's own doer */
   modelB: string; doerB?: string;
+  /** a video step (jobs slice 5c): its video model and length; `from` is the picture step it starts from */
+  vidModel: string; seconds: VideoSeconds;
 };
-const blank = (model: string, picModel = ""): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, brief: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "", picModel, size: "1024x1024", count: 1, from: "", modelB: "" });
-function toDraft(s: JobStep, model: string, picModel = ""): Draft {
-  const d = { ...blank(model, picModel), key: s.key, title: s.title, kind: s.kind, goesIn: s.goesIn, comesOut: s.comesOut, doneWhen: s.doneWhen, waitsOn: [...s.waitsOn] };
+const blank = (model: string, picModel = "", vidModel = ""): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, brief: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "", picModel, size: "1024x1024", count: 1, from: "", modelB: "", vidModel, seconds: 5 });
+function toDraft(s: JobStep, model: string, picModel = "", vidModel = ""): Draft {
+  const d = { ...blank(model, picModel, vidModel), key: s.key, title: s.title, kind: s.kind, goesIn: s.goesIn, comesOut: s.comesOut, doneWhen: s.doneWhen, waitsOn: [...s.waitsOn] };
   if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, teammate: s.teammate, brief: s.brief ?? "", ...(s.kind === "action" ? { action: s.action } : { shape: s.shape, check: !!s.check }) });
   if (s.kind === "code") Object.assign(d, { op: s.op, unit: s.unit, a: "step" in s.a ? `@${s.a.step}` : String(s.a.value), b: "step" in s.b ? `@${s.b.step}` : String(s.b.value) });
   if (s.kind === "you") Object.assign(d, { ask: s.ask, options: s.options.join("\n"), unit: s.unit, from: s.from ?? "" });
   if (s.kind === "compare") Object.assign(d, { model: s.model, modelB: s.modelB, instructions: s.instructions, doer: s.doer, doerB: s.doerB, doneWhen: "" });
   if (s.kind === "picture") Object.assign(d, { picModel: s.model, instructions: s.instructions, size: s.size, count: s.count, doer: s.doer, doneWhen: s.doneWhen === PICTURE_DONE ? "" : s.doneWhen });
+  if (s.kind === "video") Object.assign(d, { vidModel: s.model, from: s.from, seconds: s.seconds, instructions: s.instructions, doer: s.doer, doneWhen: "" });
   return d;
 }
 const side = (v: string) => (v.startsWith("@") ? { step: v.slice(1) } : { value: Number(v) });
@@ -305,11 +315,13 @@ function fromDraft(d: Draft): Record<string, unknown> {
   if (d.kind === "code") return { ...base, op: d.op, a: side(d.a), b: side(d.b), unit: d.unit };
   if (d.kind === "compare") return { ...base, model: d.model, modelB: d.modelB, instructions: d.instructions, doer: d.doer, doerB: d.doerB };
   if (d.kind === "picture") return { ...base, model: d.picModel, instructions: d.instructions, size: d.size, count: d.count, doer: d.doer };
+  if (d.kind === "video") return { ...base, model: d.vidModel, from: d.from, seconds: d.seconds, instructions: d.instructions, doer: d.doer };
   return { ...base, ask: d.ask, options: d.options.split("\n"), unit: d.unit, ...(d.ask === "choose" ? { from: d.from } : {}) };
 }
 const DOERS: SelectOption[] = [
   { value: "model", label: "A model writes", hint: "Claude or another model drafts text", icon: "sparkles", tone: "blue" },
   { value: "picture", label: "A model makes a picture", hint: "From words and earlier pictures, on your key", icon: "image", tone: "blue" },
+  { value: "video", label: "A model makes a video", hint: "A short clip from an earlier picture, on your Runway key", icon: "clapperboard", tone: "blue" },
   { value: "compare", label: "Compare two models", hint: "Same words to two models, you pick the better", icon: "git-compare", tone: "blue" },
   { value: "action", label: "A tool acts", hint: "One write in a connected tool, on an approval card", icon: "wrench", tone: "acc" },
   { value: "code", label: "Code works it out", hint: "A sum from earlier numbers, never a guess", icon: "code", tone: "mint" },
@@ -379,12 +391,13 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   const router = useRouter();
   const firstModel = menu.models.find((m) => m.ready)?.id ?? menu.models[0]?.id ?? "";
   const firstPic = menu.pictures.find((m) => m.ready)?.id ?? menu.pictures[0]?.id ?? "";
+  const firstVid = menu.videos.find((m) => m.ready)?.id ?? menu.videos[0]?.id ?? "";
   const [title, setTitle] = useState(t0);
   const [why, setWhy] = useState(w0);
   const [dept, setDept] = useState(d0);
   const [budget, setBudget] = useState(String(b0));
   const [when, setWhen] = useState<JobStart>(st0);
-  const [steps, setSteps] = useState<Draft[]>(s0.length ? s0.map((s) => toDraft(s, firstModel, firstPic)) : [blank(firstModel, firstPic)]);
+  const [steps, setSteps] = useState<Draft[]>(s0.length ? s0.map((s) => toDraft(s, firstModel, firstPic, firstVid)) : [blank(firstModel, firstPic, firstVid)]);
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
   const put = (i: number, patch: Partial<Draft>) => setSteps((xs) => xs.map((x, k) => (k === i ? { ...x, ...patch } : x)));
@@ -436,7 +449,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                   <button type="button" className="jb-btn ghost" onClick={() => move(i, 1)} disabled={i === steps.length - 1} aria-label="Move down">↓</button>
                   <button type="button" className="jb-btn ghost" onClick={() => setSteps((xs) => xs.filter((_, k) => k !== i))} disabled={steps.length === 1}>Remove</button>
                 </div>
-                {above.length > 0 && <fieldset className="jb-tools"><legend>Goes in: earlier steps it uses</legend>{above.map((x) => <label key={x.key} className="jb-tick"><input type="checkbox" checked={d.waitsOn.includes(x.key)} onChange={(e) => put(i, { waitsOn: e.target.checked ? [...d.waitsOn, x.key] : d.waitsOn.filter((w) => w !== x.key) })} />{x.n}. {x.title}<span className={`jb-chip ${x.pics ? "pic" : "grey"}`}>{x.pics ? "picture" : "text"}</span></label>)}</fieldset>}
+                {above.length > 0 && d.kind !== "video" && <fieldset className="jb-tools"><legend>Goes in: earlier steps it uses</legend>{above.map((x) => <label key={x.key} className="jb-tick"><input type="checkbox" checked={d.waitsOn.includes(x.key)} onChange={(e) => put(i, { waitsOn: e.target.checked ? [...d.waitsOn, x.key] : d.waitsOn.filter((w) => w !== x.key) })} />{x.n}. {x.title}<span className={`jb-chip ${x.pics ? "pic" : "grey"}`}>{x.pics ? "picture" : "text"}</span></label>)}</fieldset>}
                 {d.teammate && (() => {
                   const t = mates.find((x) => x.id === d.teammate);
                   return <>
@@ -485,6 +498,20 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                     <label>Tell the model<textarea value={d.instructions} rows={3} maxLength={1500} onChange={(e) => put(i, { instructions: e.target.value })} placeholder="Put the product from step 1 on a kitchen counter in morning light. No words in the picture." /></label>
                   </>;
                 })()}
+                {d.kind === "video" && (() => {
+                  const vm = menu.videos.find((m) => m.id === d.vidModel);
+                  const pics = above.filter((x) => x.pics);
+                  return <>
+                    <div className="jb-fld"><span>Starts from</span><Select label="Starts from" value={d.from} onChange={(from) => put(i, { from, waitsOn: from ? [from] : [] })} options={[{ value: "", label: "An earlier step with a picture" }, ...pics.map((x) => ({ value: x.key, label: `${x.n}. ${x.title}`, hint: "picture" }))]} /></div>
+                    {!pics.length && <span className="jb-sub">Add a step above that makes or takes a picture first: a picture model, an upload, or a pick.</span>}
+                    <div className="jb-vgrid">
+                      <div className="jb-fld"><span>Video model</span><Select label="Video model" value={d.vidModel} onChange={(vidModel) => put(i, { vidModel })} options={menu.videos.map((m) => ({ value: m.id, label: m.label, hint: m.ready ? undefined : m.needs }))} /></div>
+                      <div className="jb-fld"><span>Length</span><Select label="Length" value={String(d.seconds)} onChange={(v) => put(i, { seconds: Number(v) as VideoSeconds })} options={VIDEO_SECONDS.map((n) => ({ value: String(n), label: `${n} seconds` }))} /></div>
+                    </div>
+                    {vm && !vm.ready && <span className="jb-chip warn">{vm.needs}</span>}
+                    <label>Tell the model<textarea value={d.instructions} rows={2} maxLength={1000} onChange={(e) => put(i, { instructions: e.target.value })} placeholder="Slow push in on the product, steam rising from the cup beside it." /></label>
+                  </>;
+                })()}
                 {d.kind === "code" && (() => {
                   const opts: SelectOption[] = [{ value: "", label: "A number I type", icon: "pencil" }, ...nums.map(({ d: x, k }) => ({ value: `@${keyOf(x, k)}`, label: `Step ${k + 1}: ${x.title || "untitled"}`, icon: "calculator" }))];
                   const pick = (v: string, set: (s: string) => void, label: string) => (
@@ -507,12 +534,14 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                   : null}
                 {d.kind === "picture"
                   ? <div className="jb-row wrap"><span className="jb-chip ink">{d.count} {d.count === 1 ? "picture" : "pictures"}</span><span className="jb-sub">{pictureCostWords(d.picModel, d.size, d.count)}</span></div>
+                  : d.kind === "video"
+                  ? <div className="jb-row wrap"><span className="jb-chip ink">1 video</span><span className="jb-sub">{videoCostWords(d.vidModel, d.seconds)}</span></div>
                   : <div className="jb-outbox">{outWords(fromDraft(d) as unknown as JobStep, labels)}</div>}
                 {d.kind === "model" && (
                   <label className="jb-check"><input type="checkbox" checked={d.check} onChange={(e) => put(i, { check: e.target.checked })} />
                     <span><b>Check it first</b><span className="jb-sub">Its words wait for your OK before the next step uses them. Off: it runs on its own.</span></span></label>
                 )}
-                {d.kind !== "code" && d.kind !== "picture" && d.kind !== "compare" && !(d.kind === "you" && (d.ask === "file" || d.ask === "choose")) && <label>Done when{d.kind === "action" ? " (optional)" : ""}<input value={d.doneWhen} maxLength={300} onChange={(e) => put(i, { doneWhen: e.target.value })} placeholder={d.kind === "action" ? ACTION_DONE : d.kind === "you" ? "You’ve ticked it" : "Every product has a draft of 60 to 90 words"} /></label>}
+                {d.kind !== "code" && d.kind !== "picture" && d.kind !== "video" && d.kind !== "compare" && !(d.kind === "you" && (d.ask === "file" || d.ask === "choose")) && <label>Done when{d.kind === "action" ? " (optional)" : ""}<input value={d.doneWhen} maxLength={300} onChange={(e) => put(i, { doneWhen: e.target.value })} placeholder={d.kind === "action" ? ACTION_DONE : d.kind === "you" ? "You’ve ticked it" : "Every product has a draft of 60 to 90 words"} /></label>}
               </div>
             </div>
           );

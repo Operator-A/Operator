@@ -1831,7 +1831,7 @@ export async function saveModelKey(provider: ModelProvider, pasted: string): Pro
   const { key } = read;
   let res: Response;
   try {
-    res = await fetch(p.check.url, { headers: { [p.check.header]: `${p.check.prefix}${key}` }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15_000) });
+    res = await fetch(p.check.url, { headers: { ...p.check.also, [p.check.header]: `${p.check.prefix}${key}` }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15_000) });
   } catch (e) { throw new Error(`${p.name} couldn't be reached to check the key: ${scrubSecrets(e instanceof Error ? e.message : String(e), [key]).slice(0, 120)}`); }
   // the provider's own reason, scrubbed of the key, so a refusal says why (no credits, wrong kind of key)
   const said = res.ok ? "" : scrubSecrets(errorSaid(await res.json().catch(() => null)), [key]).slice(0, 200);

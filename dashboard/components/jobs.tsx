@@ -11,6 +11,7 @@ import { OverviewMap } from "./overview";
 import type { FileView } from "@/core/job-files";
 import { imageModel } from "@/core/image-rules";
 import { sizeWords } from "@/core/job-file-rules";
+import { videoModel } from "@/core/video-rules";
 import { draftsOf, scoreWords, shortName, type Score } from "@/core/compare-rules";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -100,12 +101,13 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: 
   );
 }
 
-const DOER_CHIP: Readonly<Record<JobStep["kind"], string>> = { model: "blue", action: "green", code: "grey", you: "you", picture: "blue", compare: "blue" };
+const DOER_CHIP: Readonly<Record<JobStep["kind"], string>> = { model: "blue", action: "green", code: "grey", you: "you", picture: "blue", compare: "blue", video: "blue" };
 function doerWords(s: JobStep, models: Readonly<Record<string, string>>, tools: Readonly<Record<string, string>>): string {
   if (s.kind === "model") return `Model · ${models[s.model] ?? s.model}`;
   if (s.kind === "action") return tools[s.action] ?? s.action;
   if (s.kind === "code") return "Code";
   if (s.kind === "picture") return `Pictures · ${imageModel(s.model)?.label ?? s.model}`;
+  if (s.kind === "video") return `Video · ${videoModel(s.model)?.label ?? s.model}`;
   if (s.kind === "compare") return `Compare · ${shortName(models[s.model] ?? s.model)} and ${shortName(models[s.modelB] ?? s.modelB)}`;
   return ASK_WORDS[s.ask];
 }
@@ -272,11 +274,13 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   );
 }
 
-/** A step's pictures and files (jobs slice 5a): pictures as a grid, any file as a download, each on a short signed link. */
+/** A step's pictures, videos and files (jobs slices 5a, 5c): pictures as a grid, a video to play, any file as a download, each on a short signed link. */
 function StepFiles({ files }: { files: readonly FileView[] }) {
   return (
     <div className="jb-pics">
-      {files.map((f, i) => f.kind === "picture"
+      {files.map((f, i) => f.kind === "video"
+        ? <div key={f.id} className="jb-vid">{f.url ? <video src={f.url} controls playsInline preload="metadata" aria-label={f.name} /> : <span className="jb-pic-ph">Video {i + 1}</span>}<a className="jb-pic-name" href={f.url ?? undefined} download={f.name} target="_blank" rel="noopener noreferrer">{f.name} · {sizeWords(f.bytes)} · Download</a></div>
+        : f.kind === "picture"
         ? <a key={f.id} className="jb-pic" href={f.url ?? undefined} download={f.name} target="_blank" rel="noopener noreferrer">{/* eslint-disable-next-line @next/next/no-img-element -- a short signed link to a private picture, not a static asset */}
 {f.url ? <img src={f.url} alt={f.name} loading="lazy" /> : <span className="jb-pic-ph">Picture {i + 1}</span>}<span className="jb-pic-name">{f.name}</span></a>
         : <a key={f.id} className="jb-file" href={f.url ?? undefined} download={f.name} target="_blank" rel="noopener noreferrer"><b>{f.name}</b><span>PDF · {sizeWords(f.bytes)}</span></a>)}
