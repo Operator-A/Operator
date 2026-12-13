@@ -31,7 +31,8 @@ export interface SkillCatalog { state: SkillCatalogState; skills: CommunitySkill
 let kept: { at: number; ttl: number; value: SkillCatalog } | null = null;
 let reading: Promise<SkillCatalog> | null = null;
 
-async function text(url: string, cap: number): Promise<string> {
+/** One catalog file: GET only, no redirects, a size cap, five seconds. Community jobs read the same way (core/jobs-catalog.ts). */
+export async function catalogText(url: string, cap: number): Promise<string> {
   const res = await fetch(url, { method: "GET", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(5000) });
   if (!res.ok) throw new Error(`${res.status}`);
   if (Number(res.headers.get("content-length") ?? 0) > cap) throw new Error("too big");
@@ -44,9 +45,9 @@ async function read(): Promise<SkillCatalog> {
   const base = catalogBase(process.env.PACK_CATALOG_URL);
   if (!base) return { state: "off", skills: [] };
   let idx: string;
-  try { idx = await text(`${base}index.json`, CATALOG_CAPS.indexBytes); } catch { return { state: "down", skills: [] }; }
+  try { idx = await catalogText(`${base}index.json`, CATALOG_CAPS.indexBytes); } catch { return { state: "down", skills: [] }; }
   const { entries } = readSkillIndex(idx, CATALOG_CAPS.indexBytes);
-  const files = await Promise.all(entries.map((e) => text(`${base}${skillCatalogFile(e.id)}`, SKILL_FILE_CAPS.fileBytes).then((t) => t, () => null)));
+  const files = await Promise.all(entries.map((e) => catalogText(`${base}${skillCatalogFile(e.id)}`, SKILL_FILE_CAPS.fileBytes).then((t) => t, () => null)));
   const ids = builtInSkills().map((s) => s.id);
   const skills: CommunitySkill[] = [];
   entries.forEach((e, i) => {

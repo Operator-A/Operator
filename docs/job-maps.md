@@ -365,7 +365,24 @@ only by `integrations/llm.ts`; it never runs a chat model).
 - Migration `20270307090000_job_videos.sql` widens `job_files`' kind and mime checks to take an MP4; until it is applied a
   video step stops after Runway makes the clip, saying the change isn't applied. Checks: `check:video`.
 
+## Community jobs (decided 2026-12-13)
+
+The library also lists **community jobs**: job files people share with everyone on OPERATOR, kept in the public repo
+Operator-A/packs under `jobs/` and merged only after a review, the same trust path as community skills.
+
+- `index.json`'s `jobs` list names each file with its sha256. OPERATOR reads it like community skills
+  (`core/jobs-catalog.ts`: GET only, no redirects, a size cap, at most once an hour, off when `PACK_CATALOG_URL` is empty)
+  and offers a job only when its file matches its hash and passes `checkJobFile` (`core/job-catalog-rules.ts`): its steps
+  read through `readMap` against this OPERATOR's catalog with no problems and none dropped (only tools in the catalog, only
+  actions any agent may be given), no doer, teammate or schedule, no address, phone number or link anywhere, words within
+  caps (refused, never cut), and never a built-in id. The packs repo's own check (`npm run packs:community`) runs the same code.
+- A community job shows in the library with a **Community** chip and who shared it. Using one opens the editor like a
+  built-in job ("From the community library") and grants nothing until the owner's Save map. Setup's first-job pick stays
+  built-in only.
+- **Share this job** (job page, owner only): **Export** downloads the job as a job file without its doers, teammates or
+  schedule, to send to Operator-A/packs as a pull request. OPERATOR never writes to GitHub. Checks: `check:job-catalog`.
+
 ## Not yet (later slices)
 
-Community jobs from the packs repo; a model step that reads an
+A model step that reads an
 uploaded PDF or looks at a picture; reads (tools) on a compare step.

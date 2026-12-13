@@ -3503,6 +3503,9 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .lb-card { border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; text-decoration: none !important; color: var(--ink) !important; transition: transform .15s; }
 .lb-card:hover { transform: translateY(-2px); }
 .lb-card b { font-size: 15.5px; }
+/* a community job (shared through Operator-A/packs): a chip by its title and who shared it under the card */
+.lb-shared { margin-left: 8px; vertical-align: 2px; font-size: 11.5px; }
+.lb-by { font-size: 12px; color: var(--jb-mut, var(--mut)); }
 .lb-sqs { display: flex; gap: 4px; flex-wrap: wrap; }
 .lb-sq { display: inline-block; width: 18px; height: 18px; border-radius: 5px; flex: none; }
 .lb-sqs.big .lb-sq { width: 22px; height: 22px; }

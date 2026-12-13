@@ -9,6 +9,7 @@ import type { LibraryPage } from "@/dashboard/library";
 import type { JobStep } from "@/core/jobmap-rules";
 import { JOB_DRAFT_CAPS } from "@/core/job-draft-rules";
 import { DescribeJob } from "./jobsClient";
+import { sharedLine } from "@/core/job-catalog-rules";
 
 const Squares = ({ who, big = false }: { who: readonly Who[]; big?: boolean }) => (
   <span className={`lb-sqs${big ? " big" : ""}`} role="img" aria-label={who.map((w, i) => `Step ${i + 1}: ${WHO_WORDS[w]}`).join(", ")}>
@@ -43,16 +44,17 @@ export function NewJobHome({ groups, total, fitting, filter }: { groups: { name:
           <div className="lb-grid">
             {g.cards.map((c) => (
               <Link key={c.id} href={`/jobs/library/${c.id}`} className="jb-glass lb-card">
-                <b>{c.title}</b>
+                <b>{c.title}{c.shared && <span className="jb-chip blue lb-shared">Community</span>}</b>
                 <span className="jb-sub">{c.blurb}</span>
                 <Squares who={c.squares} />
                 <Needs c={c} />
+                {c.shared && <span className="lb-by">{c.shared}</span>}
               </Link>
             ))}
           </div>
         </section>
       ))}
-      <p className="jb-sub">Library jobs are written for any shop. Every tool step starts at Ask me.</p>
+      <p className="jb-sub">Library jobs are written for any shop. Community jobs are shared by other OPERATOR users and reviewed before they’re listed. Every tool step starts at Ask me.</p>
     </div>
   );
 }
@@ -102,7 +104,8 @@ export function LibraryJobView({ p, owner }: { p: LibraryPage; owner: boolean })
             <span className="jb-lab">Make it yours</span>
             <span className="jb-sub">Opens in the editor as a new job. Change any step, then Save map. Saving is what gives each step its tools, as with any job.</span>
             {owner ? <Link href={`/jobs/new?from=${job.id}`} className="jb-btn dark">Use this job</Link> : <span className="jb-sub">The owner makes jobs.</span>}
-            <span className="jb-sub">Built in · version {job.version}</span>
+            <span className="jb-sub">{p.from ? `${sharedLine(p.from)} · version ${job.version}` : `Built in · version ${job.version}`}</span>
+            {p.from && <span className="jb-sub">A community job is words someone shared. Read each step before you save it.</span>}
           </section>
         </aside>
       </div>

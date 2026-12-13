@@ -4,7 +4,9 @@ import Link from "next/link";
 import type { JobRow, RunRow, StepHandoff, StepRow } from "@/core/jobmaps";
 import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
 import { ASK_WORDS, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
-import { AnswerStep, CheckStep, ComparePick, CompareCard, JobPulse, PulseLine, RetryStep, StartRun, StepLevel, StepOffer, StopRun } from "./jobsClient";
+import { jobFileFor } from "@/core/job-catalog-rules";
+import { OPERATOR_VERSION } from "@/core/version";
+import { AnswerStep, CheckStep, ComparePick, CompareCard, ExportJob, JobPulse, PulseLine, RetryStep, StartRun, StepLevel, StepOffer, StopRun } from "./jobsClient";
 import { BLOCK_WHO, CHECK_CLEAN, FIX_WORDS, SENT_BACK, blockOf, pulseKey, type BlockFix, type checkClean } from "@/core/jobmap-rules";
 import { overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
 import { OverviewMap } from "./overview";
@@ -268,6 +270,16 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
             <span className="jb-lab">How this job runs</span>
             <span className="jb-sub">A step starts once the steps it waits on are done. Done is checked in code; a step that can’t finish goes to Blocked with one fix. A card holds its step until it’s applied, unless you set that step to Allow. Each model step runs on its own, inside this job’s budget, unless you turned on Check it first.</span>
           </div>
+          {owner && (() => {
+            const file = jobFileFor({ title: job.title, why: job.why ?? "", department: job.department ?? "", budgetUsd: job.budget_usd, steps: job.steps as unknown as Record<string, unknown>[] }, { appVersion: OPERATOR_VERSION });
+            return (
+              <div className="jb-glass jb-box">
+                <span className="jb-lab">Share this job</span>
+                <span className="jb-sub">Export it as a file and send it to Operator-A/packs as a pull request. It leaves out who does each step and the schedule. Set your name and take out anything that names your business first.</span>
+                <ExportJob name={`${String(file.id)}.json`} body={`${JSON.stringify(file, null, 2)}\n`} />
+              </div>
+            );
+          })()}
         </aside>
       </div>
     </div>
