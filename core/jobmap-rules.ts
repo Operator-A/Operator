@@ -1,5 +1,7 @@
 import { localAt, localDate, nextDay } from "@/core/time";
 import { readBrief } from "@/core/teammate-rules";
+import { IMAGE_SIZES, imageModel, type ImageSize } from "@/core/image-rules";
+import { FILE_CAPS, pictureCost } from "@/core/job-file-rules";
 // Jobs (docs/job-maps.md, slice 1, decided 2026-12-12): a job is a map of steps the business would otherwise do by hand,
 // and OPERATOR runs it. Pure rules, so `npm run check:jobmaps` can test them without a database: what a map may hold, which
 // steps may start, how done is checked in code, the code steps' calculations, preflight, and the prompt a model step gets.
@@ -33,9 +35,10 @@ export const isDoerId = (id: string) => id.startsWith(DOER_PREFIX);
 /** An action step is done when every card it proposed is applied (the step holds until then). */
 export const ACTION_DONE = "Every card it proposes is applied";
 
-export const DOER_KINDS = ["model", "action", "code", "you"] as const;
+export const DOER_KINDS = ["model", "action", "code", "you", "picture"] as const;
 export type DoerKind = (typeof DOER_KINDS)[number];
-export const ASKS = ["done", "pick", "number", "text"] as const;
+/** file: the owner uploads a file; choose: the owner picks one of an earlier step's pictures (jobs slice 5a). */
+export const ASKS = ["done", "pick", "number", "text", "file", "choose"] as const;
 export type Ask = (typeof ASKS)[number];
 export const CALC_OPS = ["add", "subtract", "multiply", "divide", "divide_up"] as const;
 export type CalcOp = (typeof CALC_OPS)[number];
@@ -61,9 +64,23 @@ export interface ModelStep extends Base { kind: "model"; model: string; instruct
 export interface ActionStep extends Base { kind: "action"; model: string; instructions: string; tools: string[]; action: string; doer?: string; teammate?: string; brief?: string }
 /** A calculation from a menu in code over earlier numbers; no model. */
 export interface CodeStep extends Base { kind: "code"; op: CalcOp; a: Operand; b: Operand; unit: string }
-/** The owner does it: ticks done, picks one, types a number or a short text. */
-export interface YouStep extends Base { kind: "you"; ask: Ask; options: string[]; unit: string }
-export type JobStep = ModelStep | ActionStep | CodeStep | YouStep;
+/** The owner does it: ticks done, picks one, types a number or a short text, uploads a file, or picks one of `from`'s pictures. */
+export interface YouStep extends Base { kind: "you"; ask: Ask; options: string[]; unit: string; from?: string }
+/**
+ * A model makes pictures (jobs slice 5a): one picture model, the owner's words, a shape and how many (1 to
+ * FILE_CAPS.pictures). Earlier steps' words go in as notes; earlier pictures go in only to a model that looks at them. Its
+ * hidden doer is granted nothing: the pictures are kept in OPERATOR and sent nowhere.
+ */
+export interface PictureStep extends Base { kind: "picture"; model: string; instructions: string; size: ImageSize; count: number; doer?: string }
+export type JobStep = ModelStep | ActionStep | CodeStep | YouStep | PictureStep;
+/** Whether a step hands on files (pictures or uploads) as well as words. */
+export const givesFiles = (s: JobStep) => s.kind === "picture" || (s.kind === "you" && (s.ask === "file" || s.ask === "choose"));
+/** Whether a step hands on pictures a later step can pick from or look at (an upload may be a picture too). */
+export const givesPictures = (s: JobStep) => s.kind === "picture" || (s.kind === "you" && (s.ask === "file" || s.ask === "choose"));
+/** Steps run by a hidden doer through withRun: a model, a tool or a picture model. */
+export const hasDoer = (s: JobStep): s is ModelStep | ActionStep | PictureStep => s.kind === "model" || s.kind === "action" || s.kind === "picture";
+/** Done when, for a picture step: code checks every picture came back. */
+export const PICTURE_DONE = "Every picture is made";
 export interface JobMap { title: string; why: string; budgetUsd: number; steps: JobStep[]; start?: JobStart; department?: string }
 
 // ---- Departments (decided 2026-12-13): a plain label that groups jobs on the Jobs page. It is words only: no head, seat,
@@ -154,7 +171,7 @@ export function startsBetween(s: JobStart | undefined, from: number, to: number,
 export const claimable = (at: number, last: string | null) => !last || Date.parse(last) < at;
 
 /** What the map checker needs to know about the catalog: each tool's kind, each model id. */
-export interface Catalog { tools: Readonly<Record<string, { kind: string; label: string }>>; models: ReadonlySet<string> }
+export interface Catalog { tools: Readonly<Record<string, { kind: string; label: string }>>; models: ReadonlySet<string>; /** picture models a step may pick (jobs slice 5a) */ images?: ReadonlySet<string> }
 
 const KEY = /^[a-z0-9_]{1,30}$/;
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -236,6 +253,20 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
       steps.push({ ...base, kind, model, instructions, tools: readTools, action, ...(doer ? { doer } : {}), ...tm });
       return;
     }
+    if (kind === "picture") {
+      const model = str(s.model, 80);
+      if (!imageModel(model) || (cat.images && !cat.images.has(model))) problems.push(`Step ${n}: pick a picture model from the list.`);
+      const instructions = long(s.instructions, 1500);
+      if (!instructions) problems.push(`Step ${n}: say what picture to make.`);
+      const size = IMAGE_SIZES.includes(s.size as ImageSize) ? (s.size as ImageSize) : "1024x1024";
+      const c = Math.round(Number(s.count ?? 1));
+      const count = Number.isFinite(c) ? Math.min(Math.max(c, 1), FILE_CAPS.pictures) : 1;
+      if (Number(s.count ?? 1) > FILE_CAPS.pictures) problems.push(`Step ${n} makes at most ${FILE_CAPS.pictures} pictures.`);
+      if (imageModel(model) && pictureCost(model, size, count, FILE_CAPS.refs) > JOBMAP_CAPS.stepUsd) problems.push(`Step ${n}: that many pictures cost more than the $${JOBMAP_CAPS.stepUsd} a step may spend. Make fewer.`);
+      const doer = typeof s.doer === "string" && isDoerId(s.doer) && /^[a-z0-9_]{3,60}$/.test(s.doer) ? s.doer : undefined;
+      steps.push({ ...base, doneWhen: base.doneWhen || PICTURE_DONE, kind, model, instructions, size, count, ...(doer ? { doer } : {}) });
+      return;
+    }
     if (kind === "code") {
       const op = CALC_OPS.includes(s.op as CalcOp) ? (s.op as CalcOp) : null;
       const a = operand(s.a), b = operand(s.b);
@@ -254,7 +285,13 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
     const ask = ASKS.includes(s.ask as Ask) ? (s.ask as Ask) : "done";
     const options = [...new Set((Array.isArray(s.options) ? s.options : []).map((o) => str(o, LIMITS.option)).filter(Boolean))].slice(0, LIMITS.options);
     if (ask === "pick" && options.length < 2) problems.push(`Step ${n}: give at least 2 choices to pick from.`);
-    steps.push({ ...base, kind, ask, options: ask === "pick" ? options : [], unit: ask === "number" ? str(s.unit, LIMITS.unit) : "" });
+    // pick a picture: from one step above that hands on pictures; the step waits on it
+    const from = ask === "choose" && typeof s.from === "string" ? s.from : "";
+    if (ask === "choose") {
+      const src = steps.find((x) => x.key === from);
+      if (!src || !givesPictures(src)) problems.push(`Step ${n}: pick the earlier step whose pictures you choose from.`);
+    }
+    steps.push({ ...base, ...(ask === "choose" && above.has(from) ? { waitsOn: [...new Set([...base.waitsOn, from])], from } : {}), kind, ask, options: ask === "pick" ? options : [], unit: ask === "number" ? str(s.unit, LIMITS.unit) : "" });
   });
   const st = readStart(r.start);
   problems.push(...st.problems);
@@ -268,6 +305,8 @@ export interface PreflightFacts {
   modelsReady: ReadonlySet<string>;
   /** Tool ids whose connection is set up. */
   connected: ReadonlySet<string>;
+  /** Picture model ids this business can run now (their provider's key is saved): jobs slice 5a. */
+  picturesReady?: ReadonlySet<string>;
   /** Whether real runs may start (the business's switch is on). Practice runs don't need it. */
   realRunsOn: boolean;
   /**
@@ -291,6 +330,10 @@ export function preflight(map: JobMap, facts: PreflightFacts, practice: boolean,
   const out: Problem[] = [];
   map.steps.forEach((s, i) => {
     const at = { step: i + 1, title: s.title };
+    if (s.kind === "picture") {
+      if (!facts.picturesReady?.has(s.model)) out.push({ ...at, why: `Its picture model needs ${imageModel(s.model)?.provider === "openai" ? "an OpenAI key" : "the AI Gateway key"}, and none is saved.`, fix: { label: "Add the key", href: MODEL_KEYS_HREF } });
+      return;
+    }
     if (s.kind !== "model" && s.kind !== "action") return;
     if (!facts.modelsReady.has(s.model)) out.push({ ...at, why: "Its model's provider has no key saved.", fix: { label: "Add the key", href: MODEL_KEYS_HREF } });
     // one row per thing to fix: two tools behind the same missing sign-in are one problem, with one button
@@ -402,6 +445,9 @@ export const operandValue = (o: Operand, values: ReadonlyMap<string, number | nu
 export function readAnswer(step: YouStep, raw: unknown): { output: string; value: number | null } | string {
   const v = typeof raw === "string" ? raw.trim() : typeof raw === "number" ? String(raw) : "";
   if (step.ask === "done") return { output: "Done.", value: null };
+  // an upload or a picked picture is checked against the run's own files (core/job-files.ts), never here
+  if (step.ask === "file") return "Upload the file first.";
+  if (step.ask === "choose") return "Pick one of the pictures.";
   if (step.ask === "pick") return step.options.includes(v) ? { output: v, value: null } : "Pick one of the choices.";
   if (step.ask === "number") {
     const n = Number(v.replace(/[, ]/g, ""));
@@ -491,7 +537,7 @@ export const STATE_WORDS: Readonly<Record<StepState, string>> = {
   waiting: "Waiting", queued: "Starting", doing: "Working", holding: "Waiting on a card", yours: "Waiting on you", blocked: "Blocked", done: "Done",
 };
 export const RUN_WORDS: Readonly<Record<RunState, string>> = { running: "Running", yours: "Waiting on you", blocked: "Blocked", done: "Done", stopped: "Stopped" };
-export const ASK_WORDS: Readonly<Record<Ask, string>> = { done: "You do it", pick: "You decide", number: "You count", text: "You write" };
+export const ASK_WORDS: Readonly<Record<Ask, string>> = { done: "You do it", pick: "You decide", number: "You count", text: "You write", file: "You upload", choose: "You pick a picture" };
 
 /** "Waits on step 2" or "Waits on steps 2 and 4", for a step that hasn't started. */
 export function waitsWords(map: JobMap, s: JobStep): string {
@@ -522,6 +568,9 @@ export function outWords(s: JobStep, labels: Readonly<Record<string, string>>): 
   if (s.kind === "model") return s.shape === "list" ? "One per item: a list the next step works through" : "Text for the next step";
   if (s.kind === "action") return `An approval card for each: ${labels[s.action] ?? s.action}`;
   if (s.kind === "code") return `A number${s.unit ? ` (${s.unit})` : ""}, worked out in code`;
+  if (s.kind === "picture") return `${s.count} ${s.count === 1 ? "picture" : "pictures"}, kept in OPERATOR`;
+  if (s.ask === "file") return "Your file: a picture or a PDF";
+  if (s.ask === "choose") return "The picture you pick";
   return s.ask === "number" ? `Your number${s.unit ? ` (${s.unit})` : ""}` : s.ask === "pick" ? "Your pick" : s.ask === "text" ? "Your words" : "Your tick";
 }
 
@@ -576,6 +625,14 @@ export function blockOf(why: string | null | undefined, kind: DoerKind): Block {
   if (w === "No card was made.") return b("us", "The step finished but OPERATOR found no card to wait on.", "Run the step again.", "retry");
   if (w.startsWith("The run didn't finish")) return b("us", "The model stopped before it finished, usually at its limit of tool calls.", "Run it again. If it keeps stopping, split the step in two in the map.", "retry", "edit", null);
   if (w.startsWith("The run was skipped")) return b("you", `The step couldn't start: ${w.replace(/^The run was skipped:\s*/, "").slice(0, 200)}`, "Fix that, then run the step again.", "retry");
+  const pic = /^The pictures would cost about \$([\d.]+)/.exec(w);
+  if (pic) return b("you", `Making these pictures would cost about $${pic[1]}, more than this run has left or a step may spend.`, "Raise the job's budget or make fewer pictures, then run the step again.", "budget", "retry");
+  if (w.startsWith("Making a picture failed:")) {
+    const q = w.slice(24).trim();
+    const key = /key/i.test(q);
+    return b(key ? "you" : "us", key ? "The picture model couldn't be used with the key you saved." : "The picture model didn't send a picture back.", key ? "Check the key on Connections, then run the step again." : "Run the step again.", "retry", null, q || null);
+  }
+  if (w.startsWith("The earlier step has no pictures")) return b("you", w, "Run the earlier step again, then pick.", "retry");
   if (w.startsWith("The run failed")) return b("us", "Something went wrong inside OPERATOR while the step ran.", "Run the step again.", "retry");
   if (w.startsWith("An earlier number is missing")) return b("you", "This calculation is missing a number from an earlier step, or it would divide by 0.", kind === "code" ? "Change the calculation in the map, or answer the earlier step with a number." : "Edit the map.", "edit");
   if (w === "The run was stopped." || w === "The run stopped.") return b("you", "The run was stopped before this step finished.", "Start a new run when you're ready.", null);

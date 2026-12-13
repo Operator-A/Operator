@@ -194,12 +194,26 @@ export function modelClient(model: string): ModelClient {
 }
 
 /** One picture back from an image model (chains slice 4): its bytes and the provider's own counts, for the cost in code. */
-export interface ImageResult { bytes: Uint8Array; usage: { textIn: number; imageOut: number } }
-/** A quality is sent only to a model that takes one (core/image-rules.ts takesQuality). */
-export interface ImageClient { make(req: { model: string; prompt: string; size: string; quality?: string }): Promise<ImageResult> }
+export interface ImageResult { bytes: Uint8Array; usage: { textIn: number; imageOut: number; imageIn?: number } }
+/**
+ * A quality is sent only to a model that takes one (core/image-rules.ts takesQuality). `pictures` (jobs slice 5a): earlier
+ * pictures the model looks at, sent only on OpenAI's own edits endpoint (core/job-file-rules.ts takesPictures).
+ */
+export interface ImageClient { make(req: { model: string; prompt: string; size: string; quality?: string; pictures?: readonly { bytes: Uint8Array; type: string; name: string }[] }): Promise<ImageResult> }
 
 /** Where each provider makes pictures: OpenAI's own endpoint on the business's OpenAI key, or the AI Gateway's (conductor ticket 1). */
 const IMAGE_URL: Partial<Record<ModelProvider, string>> = { openai: "https://api.openai.com/v1/images/generations", gateway: `${GATEWAY_URL}/v1/images/generations` };
+/** OpenAI's edits endpoint: the same picture models, also looking at earlier pictures. */
+const EDIT_URL = "https://api.openai.com/v1/images/edits";
+
+/** The multipart form for an edit: the model's fields, then each earlier picture as image[]. */
+function editForm(req: Parameters<ImageClient["make"]>[0]): FormData {
+  const f = new FormData();
+  f.append("model", req.model); f.append("prompt", req.prompt); f.append("size", req.size); f.append("n", "1"); f.append("output_format", "png");
+  if (req.quality) f.append("quality", req.quality);
+  for (const p of req.pictures ?? []) f.append("image[]", new Blob([new Uint8Array(p.bytes)], { type: p.type }), p.name);
+  return f;
+}
 
 /** The request body for each provider: OpenAI's own fields, or the gateway's OpenAI-compatible ones (a base64 picture back). */
 const imageBody = (provider: ModelProvider, req: Parameters<ImageClient["make"]>[0]) =>
@@ -214,15 +228,17 @@ const imageBody = (provider: ModelProvider, req: Parameters<ImageClient["make"]>
  */
 export const imageClient = (provider: ModelProvider, deps: ProviderDeps = LIVE): ImageClient => ({
   async make(req) {
-    const p = PROVIDER_BY_ID[provider], url = IMAGE_URL[provider];
+    const p = PROVIDER_BY_ID[provider];
+    const edit = provider === "openai" && !!req.pictures?.length;
+    const url = edit ? EDIT_URL : IMAGE_URL[provider];
     if (!url) throw new Error(`OPERATOR doesn’t make pictures on ${p.name} yet.`);
     const key = await deps.key(provider);
     if (!key) throw new Error(`No ${p.name} key on ${keyPlace(p)}, or it is paused. Paste one there to make pictures on ${req.model}.`);
     let res: Response;
     try {
       res = await deps.fetch(url, {
-        method: "POST", headers: { [p.check.header]: `${p.check.prefix}${key}`, "content-type": "application/json" },
-        body: JSON.stringify(imageBody(provider, req)),
+        method: "POST", headers: { [p.check.header]: `${p.check.prefix}${key}`, ...(edit ? {} : { "content-type": "application/json" }) },
+        body: edit ? editForm(req) : JSON.stringify(imageBody(provider, { ...req, pictures: undefined })),
         cache: "no-store", redirect: "error", signal: AbortSignal.timeout(240_000),
       });
     } catch (e) { throw new Error(`${p.name} couldn't be reached: ${scrubSecrets(e instanceof Error ? e.message : String(e), [key]).slice(0, 160)}`); }
@@ -235,11 +251,11 @@ export const imageClient = (provider: ModelProvider, deps: ProviderDeps = LIVE):
       if (provider === "gateway" && budgetGone(res.status)) throw new Error("The AI Gateway key’s budget in Vercel is used up, so no picture was made. Raise it in Vercel under AI Gateway > API Keys, or add credits.");
       throw new Error(`${p.name} answered ${res.status}: ${said}`);
     }
-    const json = await res.json() as { data?: { b64_json?: string }[]; usage?: { output_tokens?: number; input_tokens?: number; input_tokens_details?: { text_tokens?: number } } };
+    const json = await res.json() as { data?: { b64_json?: string }[]; usage?: { output_tokens?: number; input_tokens?: number; input_tokens_details?: { text_tokens?: number; image_tokens?: number } } };
     // some answers carry a data address (data:image/png;base64,…) rather than bare base64
     const b64 = json.data?.[0]?.b64_json?.replace(/^data:image\/[a-z]+;base64,/, "");
     if (!b64) throw new Error(`${p.name} sent no picture back.`);
     const u = json.usage ?? {};
-    return { bytes: new Uint8Array(Buffer.from(b64, "base64")), usage: { textIn: u.input_tokens_details?.text_tokens ?? u.input_tokens ?? 0, imageOut: u.output_tokens ?? 0 } };
+    return { bytes: new Uint8Array(Buffer.from(b64, "base64")), usage: { textIn: u.input_tokens_details?.text_tokens ?? u.input_tokens ?? 0, imageOut: u.output_tokens ?? 0, ...(u.input_tokens_details?.image_tokens ? { imageIn: u.input_tokens_details.image_tokens } : {}) } };
   },
 });

@@ -1,3 +1,4 @@
+import { pruneJobFiles } from "@/core/job-files";
 import { NextResponse } from "next/server";
 import { pruneDeskFiles } from "@/core/desk";
 import { failLostRuns } from "@/core/long-run";
@@ -61,6 +62,8 @@ async function schedule(origin: string, now: number) {
   const expired = await expireWaits(now).catch((e) => { console.error("[dispatch] claude waits", e instanceof Error ? e.message : e); return 0; });
   // desk files removed more than 30 days ago are deleted for good (agent desk slice 2); never stops the scheduler
   const deskGone = await pruneDeskFiles(now).catch((e) => { console.error("[dispatch] desk files", e instanceof Error ? e.message : e); return 0; });
+  // job pictures and uploads past their 90 days are deleted (jobs slice 5a); never stops the scheduler
+  const jobFilesGone = await pruneJobFiles(now).catch((e) => { console.error("[dispatch] job files", e instanceof Error ? e.message : e); return 0; });
   // a long run whose next hop never ran is marked failed (docs/desk.md, "Long runs"); never stops the scheduler
   const lostRuns = await failLostRuns(now).catch((e) => { console.error("[dispatch] long runs", e instanceof Error ? e.message : e); return 0; });
   // questions past their wait take their default and start their follow-up run (docs/inbox.md, slice 2); never stops the scheduler
@@ -93,5 +96,5 @@ async function schedule(origin: string, now: number) {
   const alerted = await sendOpsAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
   // channels (docs/channels.md): each linked approver's new cards, one message a round, outside their quiet hours
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
-  return { on, jobStarts, reports, shopify, billing, jobRuns, handoffDay, kicked: due.length, expired, deskGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
+  return { on, jobStarts, reports, shopify, billing, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
 }

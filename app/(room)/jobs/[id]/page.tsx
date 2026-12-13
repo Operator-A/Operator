@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { getTz, requireSession } from "@/dashboard/data";
-import { checkRecords, getJob, stepHandoffs } from "@/core/jobmaps";
+import { checkRecords, filesOfRun, getJob, stepHandoffs } from "@/core/jobmaps";
 import { loadCaps } from "@/core/gateway";
 import { teammateNames } from "@/core/teammates";
 import { JobPage } from "@/dashboard/components/jobs";
@@ -18,10 +18,11 @@ export default async function Job({ params, searchParams }: { params: Promise<{ 
   const [me, tz, got] = await Promise.all([requireSession(), getTz(), getJob(id, sp.run ?? null)]);
   if (!got) notFound();
   if ("missing" in got) return <div className="dp jb"><p className="jb-note">{got.missing}</p></div>;
-  // who decides each step (slice 3): tool steps' levels and suggestions, checked steps' records, the undo window: one round
+  // who decides each step (slice 3): tool steps' levels and suggestions, checked steps' records, the undo window, and the
+  // run's pictures and files with short signed links (slice 5a): one round
   const checked = got.job.steps.filter((s) => s.kind === "model" && s.check).map((s) => s.key);
   const mateIds = got.job.steps.flatMap((s) => ((s.kind === "model" || s.kind === "action") && s.teammate ? [s.teammate] : []));
-  const [handoffs, checks, caps, mates] = await Promise.all([stepHandoffs(got.job.steps).catch(() => ({})), checkRecords(got.job.id, checked).catch(() => ({})), loadCaps().catch(() => null), mateIds.length ? teammateNames(mateIds) : Promise.resolve({})]);
+  const [handoffs, checks, caps, mates, files] = await Promise.all([stepHandoffs(got.job.steps).catch(() => ({})), checkRecords(got.job.id, checked).catch(() => ({})), loadCaps().catch(() => null), mateIds.length ? teammateNames(mateIds) : Promise.resolve({}), got.run ? filesOfRun(got.run.id) : Promise.resolve({})]);
   return <JobPage job={got.job} runs={got.runs} run={got.run} steps={got.steps} tz={tz} canAct={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} models={MODELS} tools={TOOLS}
-    handoffs={handoffs} checks={checks} mates={mates} undoMinutes={caps?.undo_window_minutes.value ?? 10} />;
+    handoffs={handoffs} checks={checks} mates={mates} files={files} undoMinutes={caps?.undo_window_minutes.value ?? 10} />;
 }

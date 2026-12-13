@@ -78,7 +78,7 @@ const edit = core.slice(core.indexOf("export async function editTeammate"), core
 assert.match(edit, /\.\.\.sp, name, directive: instructions, model/, "an edit keeps its tools: reads and action never change here");
 const jm = read("core/jobmaps.ts");
 assert.match(jm, /resolveTeammates\(map\.steps\)/, "saveJob checks teammates");
-assert.match(jm, /if \(s\.teammate && s\.doer && mates\.has\(s\.doer\)\) \{ out\.push\(s\); continue; \}/, "one job's save never rewrites a teammate");
+assert.match(jm, /if \((s\.kind !== "picture" && )?s\.teammate && s\.doer && mates\.has\(s\.doer\)\) \{ out\.push\(s\); continue; \}/, "one job's save never rewrites a teammate");
 assert.match(jm, /!wasMate\.has\(s\.doer\)/, "a teammate's doer never goes to a plain step");
 const acts = read("dashboard/teamActions.ts");
 for (const f of ["makeTeammateNow", "skipTeammateOffer", "editTeammateNow", "unTeammateNow"]) {

@@ -190,7 +190,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
     if (!approver) return <>{head}<p className="ibx-body">Waiting on an approver.</p><div className="ibx-foot">{open}</div></>;
     return <>{head}{st.kind === "check"
       ? <CheckStep key={c.id} jobId={st.jobId} stepId={st.stepId} output={st.output ?? ""} note={st.note} />
-      : <AnswerStep key={c.id} jobId={st.jobId} stepId={st.stepId} ask={st.ask ?? "done"} options={st.options} unit={st.unit} />}
+      : <AnswerStep key={c.id} jobId={st.jobId} stepId={st.stepId} ask={st.ask ?? "done"} options={st.options} unit={st.unit} title={st.title} pictures={st.pictures ?? []} />}
       <div className="ibx-foot"><span className="ibx-sp" />{open}</div></>;
   }
   if (c.source === "teammate") {

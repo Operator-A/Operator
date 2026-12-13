@@ -60,6 +60,7 @@ export function NewJobHome({ groups, total, fitting, filter }: { groups: { name:
 function stepLine(s: JobStep, labels: Record<string, string>, models: Record<string, string>): string {
   if (s.kind === "you") return s.ask === "pick" ? `You · pick: ${s.options.join(" or ")}` : s.ask === "done" ? "You · tick done" : "You";
   if (s.kind === "code") return "Code · a calculation over earlier steps";
+  if (s.kind === "picture") return `A model makes ${s.count} ${s.count === 1 ? "picture" : "pictures"}`;
   const reads = s.tools.map((t) => labels[t] ?? t);
   const bits = [s.kind === "action" ? `A model proposes: ${labels[s.action] ?? s.action} (Ask me)` : "A model", models[s.model] ?? s.model, reads.length ? `reads ${reads.join(", ")}` : ""];
   return bits.filter(Boolean).join(" · ");

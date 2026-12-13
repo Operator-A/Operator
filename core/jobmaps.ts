@@ -18,6 +18,10 @@ import { orgTz } from "@/core/tz";
 import { dayTitle, localDate } from "@/core/time";
 import { TOOLS, TOOL_LIST } from "@/core/tools/catalog";
 import { MODEL_LIST } from "@/integrations/models";
+import { imageClient } from "@/integrations/llm";
+import { IMAGE_MODELS, costOf, imageModel } from "@/core/image-rules";
+import { FILE_CAPS, PICTURE_QUALITY, fileLine, fileName, madePictures, picturePrompt, pictureCost, sniff, takesPictures, uploadProblem, type JobFile, type Sniffed } from "@/core/job-file-rules";
+import { FILES_MISSING, fileBytes, filesInRun, keepFile, oneFile, pickFile, runFiles, stepFiles, takeUpload, uploadSlot, type FileView } from "@/core/job-files";
 import { audit } from "@/core/audit";
 import { resolveTeammates } from "@/core/teammates";
 import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/core/trust";
@@ -26,13 +30,13 @@ import type { ToolName } from "@/core/gateway/policy";
 import {
   BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone,
   claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type YouStep, type PreflightFacts,
-  type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
+  givesPictures, type PictureStep, type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
 } from "@/core/jobmap-rules";
 
 /** The catalog a map is checked against: every tool's kind (an action only when any agent may be given it) and the models. */
 export function jobCatalog(): Catalog {
   const tools = Object.fromEntries(TOOL_LIST.filter((t) => t.group !== "desk").map((t) => [t.id, { kind: t.kind === "action" && t.agents !== "granted" ? "action_fixed" : t.kind, label: t.label }]));
-  return { tools, models: new Set(MODEL_LIST.map((m) => m.id)) };
+  return { tools, models: new Set(MODEL_LIST.map((m) => m.id)), images: new Set(IMAGE_MODELS.map((m) => m.id)) };
 }
 
 const MISSING = "Jobs need the migration 20270225090000_job_maps.sql applied first.";
@@ -124,7 +128,9 @@ const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{
 // ---- Saving a map
 
 /** The hidden doer's spec: the step's own how. Only the owner's save writes it (the save is the grant). */
-function doerSpec(s: ModelStep | ActionStep): AgentSpec {
+function doerSpec(s: ModelStep | ActionStep | PictureStep): AgentSpec {
+  // a picture step's doer holds no tools: it only makes pictures, kept in OPERATOR (jobs slice 5a)
+  if (s.kind === "picture") return { name: s.title, mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: s.model, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: JOBMAP_CAPS.stepUsd }, outputName: s.title.slice(0, 80), readsFrom: [], reportPage: null };
   return {
     name: s.title, mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: s.model, effort: "medium",
     tools: s.kind === "action" ? [...s.tools, s.action] : [...s.tools], notionPages: [], limits: { maxSteps: RUN_LIMITS.maxSteps.default, maxCostUsd: JOBMAP_CAPS.stepUsd },
@@ -138,13 +144,15 @@ const randomDoer = () => `${DOER_PREFIX}${crypto.randomUUID().replace(/-/g, "").
 async function settleDoers(steps: JobStep[], by: string, mates: ReadonlySet<string> = new Set()): Promise<JobStep[]> {
   const out: JobStep[] = [];
   for (const s of steps) {
-    if (s.kind !== "model" && s.kind !== "action") { out.push(s); continue; }
+    if (s.kind !== "model" && s.kind !== "action" && s.kind !== "picture") { out.push(s); continue; }
     // a teammate's how is changed only on its own page, never by one job's save
-    if (s.teammate && s.doer && mates.has(s.doer)) { out.push(s); continue; }
+    if (s.kind !== "picture" && s.teammate && s.doer && mates.has(s.doer)) { out.push(s); continue; }
     const spec = doerSpec(s);
     const known = s.doer ? (await db().from("agents").select("id").eq("id", s.doer).maybeSingle()).data : null;
     if (known && s.doer) {
       await db().from("agents").update({ name: spec.name, model: spec.model }).eq("id", s.doer);
+      // a picture doer's model is a picture model, which an agent spec doesn't list: its row keeps the name and model
+      if (s.kind === "picture") { out.push(s); continue; }
       const v = await saveSpecVersion(s.doer, spec, "Saved with its job's map", by);
       await activateSpecVersion(s.doer, v);
       out.push(s);
@@ -187,7 +195,7 @@ export async function saveJob(id: string | null, raw: unknown, me: { email: stri
     const mates = new Set(tm.steps.flatMap((s) => ((s.kind === "model" || s.kind === "action") && s.teammate ? [s.teammate] : [])));
     const wasMate = new Set((before?.steps ?? []).flatMap((s) => ((s.kind === "model" || s.kind === "action") && s.teammate ? [s.teammate] : [])));
     const had = new Map((before?.steps ?? []).flatMap((s) => ("doer" in s && s.doer && !wasMate.has(s.doer) ? [[s.key, s.doer] as const] : [])));
-    const steps = await settleDoers(tm.steps.map((s) => (s.kind === "model" || s.kind === "action" ? (s.teammate ? s : { ...s, doer: had.get(s.key) }) : s)), me.email, mates);
+    const steps = await settleDoers(tm.steps.map((s) => (s.kind === "model" || s.kind === "action" ? (s.teammate ? s : { ...s, doer: had.get(s.key) }) : s.kind === "picture" ? { ...s, doer: had.get(s.key) } : s)), me.email, mates);
     const row = { title: map.title, why: map.why || null, ...(map.department || before?.department ? { department: map.department || null } : {}), steps, budget_usd: map.budgetUsd, updated_at: new Date().toISOString(), start: map.start ?? BY_HAND };
     if (before) {
       const { error } = await db().from("job_maps").update({ ...row, version: before.version + 1 }).eq("id", before.id).eq("version", before.version);
@@ -356,11 +364,15 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     await advance(run.id, origin);
     return { failed: true, outcome: why.slice(0, 300) };
   };
-  if (!s || (s.kind !== "model" && s.kind !== "action") || !s.doer) return block("This step has no doer. Save the job's map again.");
+  if (!s || (s.kind !== "model" && s.kind !== "action" && s.kind !== "picture") || !s.doer) return block("This step has no doer. Save the job's map again.");
   const cap = stepCap(run.budget_usd, run.spent_usd);
   if (cap === null) return block(`The job's $${run.budget_usd.toFixed(2)} budget is spent. Raise it on Edit map, then run the step again.`);
   const titles = new Map(run.steps.map((x) => [x.key, x.title]));
-  const inputs = s.waitsOn.map((k) => rows.find((r) => r.key === k)).filter((r): r is StepRow => !!r && r.state === "done" && !!r.output).map((r) => ({ title: titles.get(r.key) ?? r.key, output: r.output as string }));
+  // files the steps it waits on handed on (jobs slice 5a): a model step gets each one's line, never the file
+  const files = await stepFiles(run.id, s.waitsOn.filter((k) => { const x = run.steps.find((y) => y.key === k); return !!x && givesPictures(x); }));
+  const linesOf = (k: string) => files.filter((f) => f.stepKey === k).map(fileLine).join("\n");
+  const inputs = s.waitsOn.map((k) => rows.find((r) => r.key === k)).filter((r): r is StepRow => !!r && r.state === "done" && !!(r.output || linesOf(r.key))).map((r) => ({ title: titles.get(r.key) ?? r.key, output: [r.output ?? "", linesOf(r.key)].filter(Boolean).join("\n") }));
+  if (s.kind === "picture") return runPictureStep(run, row, s as PictureStep & { doer: string }, attempts, cap, inputs, files, block, origin);
   const tz = await orgTz();
   const d = localDate(tz, 0);
   const spec: AgentSpec = { ...doerSpec(s), limits: { maxSteps: RUN_LIMITS.maxSteps.default, maxCostUsd: cap } };
@@ -419,6 +431,119 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     return block(`The run failed: ${(e instanceof Error ? e.message : String(e)).slice(0, 240)}`);
   }
 }
+
+/**
+ * A picture step (jobs slice 5a): one run of its hidden doer through withRun, which makes each picture on the business's own
+ * key for the model's provider and keeps it in OPERATOR. Earlier steps' words go in as notes; earlier pictures go in only to
+ * a model that looks at them. The cost is worked out in code before (inside the step's cap) and after (from the provider's
+ * own counts). Nothing is posted or sent, in a practice run or a real one.
+ */
+async function runPictureStep(run: RunRow, row: StepRow, s: PictureStep & { doer: string }, attempts: number, cap: number, inputs: { title: string; output: string }[], files: (JobFile & { path: string })[], block: (why: string, patch?: Record<string, unknown>) => Promise<{ failed?: boolean; outcome: string; runId?: string }>, origin: string): Promise<{ failed?: boolean; outcome: string; runId?: string }> {
+  const m = imageModel(s.model);
+  if (!m) return block("Making a picture failed: its picture model isn't offered any more. Pick another on Edit map.");
+  const have = await filesInRun(run.id);
+  if (typeof have === "string") return block(`Making a picture failed: ${have === FILES_MISSING ? FILES_MISSING : have}`);
+  if (have + s.count > FILE_CAPS.perRun) return block(`Making a picture failed: a run keeps at most ${FILE_CAPS.perRun} files.`);
+  const refs = takesPictures(m) ? files.filter((f) => f.kind === "picture").slice(-FILE_CAPS.refs) : [];
+  const prompt = picturePrompt(s.instructions, inputs);
+  const most = pictureCost(s.model, s.size, s.count, refs.length, prompt.length);
+  if (most > cap) return block(`The pictures would cost about $${most.toFixed(2)}, more than the $${cap.toFixed(2)} this step may spend.`);
+  const pictures = (await Promise.all(refs.map(async (f) => { const b = await fileBytes(f.path); return b ? { bytes: b, type: f.type, name: f.name } : null; }))).filter((x): x is { bytes: Uint8Array; type: string; name: string } => !!x);
+  const made: JobFile[] = [];
+  let spent = 0;
+  try {
+    const res = await withRun(s.doer, run.practice ? PRACTICE_TRIGGER : JOBMAP_TRIGGER, async (runId) => {
+      await db().from("job_map_steps").update({ agent_run_id: runId }).eq("id", row.id);
+      const client = imageClient(m.provider);
+      for (let i = 0; i < s.count; i++) {
+        const got = await client.make({ model: m.id, prompt, size: s.size, ...(m.outTokens ? { quality: PICTURE_QUALITY } : {}), ...(pictures.length ? { pictures } : {}) });
+        const kind: Sniffed | null = sniff(got.bytes);
+        if (!kind || kind.kind !== "picture") throw new Error(`${m.label} sent back something that isn't a picture.`);
+        const usd = costOf(m, got.usage, { quality: PICTURE_QUALITY, size: s.size }) + (got.usage.imageIn ?? 0) * (m.imageOut ?? 0);
+        spent += usd;
+        const f = await keepFile(run.id, s.key, got.bytes, kind, { name: `${s.title.slice(0, 80)} ${i + 1}.${kind.ext}`, madeBy: "model", model: m.id, costUsd: Math.round(usd * 1e4) / 1e4 });
+        if (typeof f === "string") throw new Error(f);
+        made.push(f);
+      }
+      return { status: "ok" as const, summary: madePictures(made.length, m.label, s.size), costUsd: Math.round(spent * 1e4) / 1e4 };
+    });
+    await addSpend(run.id, res.costUsd ?? spent);
+    if (res.status !== "ok") return block(`The run ${res.status === "skipped" ? "was skipped" : "didn't finish"}: ${res.summary.slice(0, 240)}`, { cost_usd: row.cost_usd + (res.costUsd ?? 0), agent_run_id: res.runId });
+    await db().from("job_map_steps").update({ state: "done", output: madePictures(made.length, m.label, s.size), attempts, why: null, cost_usd: row.cost_usd + (res.costUsd ?? spent), ended_at: now() }).eq("id", row.id).eq("state", "doing");
+    await advance(run.id, origin);
+    return { outcome: res.summary, runId: res.runId };
+  } catch (e) {
+    // pictures already kept stay with the step, and what they cost counts against the run
+    if (spent > 0) await addSpend(run.id, spent);
+    return block(`Making a picture failed: ${(e instanceof Error ? e.message : String(e)).slice(0, 240)}`, { cost_usd: row.cost_usd + spent });
+  }
+}
+
+// ---- Your file steps (jobs slice 5a): an upload, or a pick of an earlier step's picture
+
+/** The owner's own step that waits on them in a running run, read again; never one named only by the request. */
+async function yourStep(stepId: string): Promise<{ row: StepRow; run: RunRow; s: YouStep } | string> {
+  if (!isUuid(stepId)) return "That step isn't here.";
+  const { data } = await db().from("job_map_steps").select(S_COLS).eq("id", stepId).maybeSingle();
+  if (!data) return "That step isn't here.";
+  const row = asStep(data as Record<string, unknown>);
+  if (row.state !== "yours") return "That step isn't waiting on you any more.";
+  const got = await loadRun(row.run_id);
+  const s = got?.run.steps.find((x) => x.key === row.key);
+  if (!got || got.run.state !== "running" || !s || s.kind !== "you") return "That run isn't going any more.";
+  return { row, run: got.run, s };
+}
+
+/** Where to send an upload: checked first (size, kind, the run's room), then a one-time link code made for this run. */
+export async function startUpload(stepId: string, size: unknown, type: unknown): Promise<{ ok: true; id: string; url: string } | { ok: false; text: string }> {
+  const got = await yourStep(stepId);
+  if (typeof got === "string") return { ok: false, text: got };
+  if (got.s.ask !== "file") return { ok: false, text: "This step doesn't take a file." };
+  const bad = uploadProblem(size, type);
+  if (bad) return { ok: false, text: bad };
+  const have = await filesInRun(got.run.id);
+  if (typeof have === "string") return { ok: false, text: have };
+  if (have >= FILE_CAPS.perRun) return { ok: false, text: `A run keeps at most ${FILE_CAPS.perRun} files.` };
+  const slot = await uploadSlot(got.run.id, extOfType(String(type)));
+  return typeof slot === "string" ? { ok: false, text: slot } : { ok: true, ...slot };
+}
+const extOfType = (t: string) => (t === "image/jpeg" ? "jpg" : t === "image/png" ? "png" : t === "image/webp" ? "webp" : "pdf");
+
+/** After the upload arrived: its bytes are read and checked (kind told from the bytes, size), then the step is done. */
+export async function finishUpload(stepId: string, fileId: string, type: unknown, rawName: unknown, me: { email: string }, origin: string): Promise<{ ok: boolean; text: string }> {
+  const got = await yourStep(stepId);
+  if (typeof got === "string") return { ok: false, text: got };
+  if (got.s.ask !== "file" || !isUuid(fileId)) return { ok: false, text: "This step doesn't take a file." };
+  const ext = extOfType(String(type));
+  const f = await takeUpload(got.run.id, got.s.key, fileId, ext, fileName(rawName, ext), (b) => {
+    const k = sniff(b);
+    if (!k || k.ext !== ext) return "That isn't the picture or PDF it said it was. Try another file.";
+    return b.length > FILE_CAPS.bytes ? `That file is over ${FILE_CAPS.bytes / 1024 / 1024} MB.` : k;
+  });
+  if (typeof f === "string") return { ok: false, text: f };
+  if (!(await move(got.row.id, "yours", { state: "done", output: `You uploaded “${f.name}”.`, answered_by: me.email, ended_at: now() }))) return { ok: false, text: "That step isn't waiting on you any more." };
+  await audit(me, "upload_job_file", got.run.job_id, { step: got.s.title, run: got.run.id, bytes: f.bytes });
+  await advance(got.run.id, origin);
+  return { ok: true, text: "Uploaded. The job moved on." };
+}
+
+/** The owner's pick of one of an earlier step's pictures: only a picture that step made or took in this run. */
+export async function choosePicture(stepId: string, fileId: string, me: { email: string }, origin: string): Promise<{ ok: boolean; text: string }> {
+  const got = await yourStep(stepId);
+  if (typeof got === "string") return { ok: false, text: got };
+  if (got.s.ask !== "choose" || !got.s.from || !isUuid(fileId)) return { ok: false, text: "Pick one of the pictures." };
+  const f = await oneFile(got.run.id, fileId);
+  if (!f || f.stepKey !== got.s.from || f.kind !== "picture") return { ok: false, text: "Pick one of the pictures." };
+  const kept = await pickFile(got.run.id, got.s.key, f);
+  if (typeof kept === "string") return { ok: false, text: kept };
+  if (!(await move(got.row.id, "yours", { state: "done", output: `You picked “${f.name}”.`, answered_by: me.email, ended_at: now() }))) return { ok: false, text: "That step isn't waiting on you any more." };
+  await audit(me, "pick_job_picture", got.run.job_id, { step: got.s.title, run: got.run.id });
+  await advance(got.run.id, origin);
+  return { ok: true, text: "Picked. The job moved on." };
+}
+
+/** A run's files with signed links, by step key, for the job page (empty before the migration). */
+export const filesOfRun = (runId: string): Promise<Record<string, FileView[]>> => (isUuid(runId) ? runFiles(runId).catch(() => ({})) : Promise.resolve({}));
 
 async function jobTitle(jobId: string): Promise<string | null> {
   const { data } = await db().from("job_maps").select("title").eq("id", jobId).maybeSingle();
@@ -642,7 +767,9 @@ export async function checkRecords(jobId: string, keys: readonly string[]): Prom
 }
 
 /** A step waiting on a person in a running job (slice 3): their own step, or a writing step they check first. For the Inbox and Telegram. */
-export interface YourStep { stepId: string; jobId: string; job: string; runId: string; practice: boolean; n: number; of: number; title: string; kind: "you" | "check"; ask: YouStep["ask"] | null; options: string[]; unit: string; output: string | null; note: string | null; at: string }
+export interface YourStep { stepId: string; jobId: string; job: string; runId: string; practice: boolean; n: number; of: number; title: string; kind: "you" | "check"; ask: YouStep["ask"] | null; options: string[]; unit: string; output: string | null; note: string | null; at: string;
+  /** A pick-a-picture step's pictures, with short signed links (jobs slice 5a); empty otherwise. */
+  pictures: { id: string; name: string; url: string | null }[] }
 
 /** Every step waiting on a person, newest first, in two reads (the steps, then their runs and jobs side by side). */
 export async function yourSteps(limit = 50): Promise<YourStep[]> {
@@ -653,6 +780,9 @@ export async function yourSteps(limit = 50): Promise<YourStep[]> {
   const jobIds = [...new Set((runs.data ?? []).map((r) => r.job_id as string))];
   const jobs = jobIds.length ? await db().from("job_maps").select("id, title").in("id", jobIds) : { data: [] };
   const titleOf = new Map((jobs.data ?? []).map((j) => [j.id as string, j.title as string]));
+  // pick-a-picture steps (slice 5a): their runs' pictures with signed links, one read per such run
+  const chooseRuns = [...new Set(data.filter((r) => { const run = (runs.data ?? []).find((x) => x.id === r.run_id); const s = ((run?.steps as JobStep[]) ?? []).find((x) => x.key === r.key); return s?.kind === "you" && s.ask === "choose"; }).map((r) => r.run_id as string))];
+  const pics = new Map(await Promise.all(chooseRuns.map(async (id) => [id, await runFiles(id).catch(() => ({}))] as const)));
   const out: YourStep[] = [];
   for (const r of data) {
     const run = (runs.data ?? []).find((x) => x.id === r.run_id);
@@ -666,6 +796,7 @@ export async function yourSteps(limit = 50): Promise<YourStep[]> {
       n: num(r.idx) + 1, of: steps.length, title: s.title, kind: s.kind === "you" ? "you" : "check", ask: s.kind === "you" ? s.ask : null,
       options: s.kind === "you" ? s.options : [], unit: s.kind === "you" ? s.unit : "", output: s.kind === "model" ? ((r.output as string | null) ?? "") : null,
       note: why?.startsWith(SENT_BACK) ? why.slice(why.indexOf("Their note: ") + 12) : null, at: String(r.started_at ?? r.ended_at ?? new Date().toISOString()),
+      pictures: s.kind === "you" && s.ask === "choose" && s.from ? ((pics.get(run.id as string) as Record<string, FileView[]> | undefined)?.[s.from] ?? []).filter((f) => f.kind === "picture").map((f) => ({ id: f.id, name: f.name, url: f.url })) : [],
     });
   }
   return out;
