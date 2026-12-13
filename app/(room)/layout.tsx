@@ -42,9 +42,9 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
     .map((r) => ({ id: r.id, name: floor.byId[r.agent_id]?.name ?? r.agent_id, status: r.status, live: isLive(r, floor.now) }));
   // the red count: everything to Approve or Answer in the Inbox (decided 2026-12-09), from the floor's counts, no extra read
   const waiting = redOfFloor(floor);
-  // Jobs is home (docs/job-maps.md, slice 2 part 3, decided 2026-12-12), then the Inbox; Settings sits apart at the bottom
+  // the Overview is home (docs/overview.md, decided 2026-12-13): the jobs map, or the list, then the Inbox; Settings sits apart at the bottom
   const nav = [
-    { href: "/", match: ["/", "/jobs", "/jobs/*"], icon: "workflow", label: "Jobs" },
+    { href: "/", match: ["/", "/jobs", "/jobs/*"], icon: "layout-grid", label: "Overview" },
     // the Inbox carries the red count: everything to Approve or Answer
     { href: INBOX_HREF, match: [INBOX_HREF], icon: "inbox", label: "Inbox", count: waiting ? String(waiting) : undefined, red: true },
     // the Handbook (handbook slice 1): what every step's model reads

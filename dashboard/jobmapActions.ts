@@ -5,7 +5,7 @@
 // Audit (in core/jobmaps.ts). A real run makes real model calls and proposals, so preflight also needs real runs on. The
 // client never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
-import { answerStep, answerStepOffer as takeOffer, archiveJob, jobPulse, retryStep, saveJob, setStepLevel, startRun, stopRun } from "@/core/jobmaps";
+import { answerStep, answerStepOffer as takeOffer, archiveJob, jobPulse, overviewPulse, retryStep, saveJob, setStepLevel, startRun, stopRun } from "@/core/jobmaps";
 import { controlsOn } from "./session";
 import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
@@ -32,7 +32,7 @@ export async function saveJobMap(id: string | null, map: unknown): Promise<Resul
 /** Takes a job off the list. Owner only. */
 export async function archiveJobMap(id: string): Promise<Result> {
   const { me, no } = await asRole("owner"); if (no) return no;
-  try { const res = await archiveJob(id, me); if (res.ok) redraw(); return res.ok ? { ...res, href: "/jobs" } : res; } catch (e) { return fail(e); }
+  try { const res = await archiveJob(id, me); if (res.ok) redraw(); return res.ok ? { ...res, href: "/?view=list" } : res; } catch (e) { return fail(e); }
 }
 
 /** Starts a run after preflight: practice (nothing is sent or written) or real. Approver. */
@@ -91,4 +91,11 @@ export async function stopJobRun(jobId: string, runId: string): Promise<Result> 
 export async function pulseOf(runId: string): Promise<{ sig: string; going: boolean; lines: Record<string, string> } | null> {
   const { no } = await asRole("viewer"); if (no) return null;
   try { return await jobPulse(runId); } catch { return null; }
+}
+
+/** What is moving on the Overview map, polled while a step works (docs/overview.md). Reads only: any member may look; the
+ *  map is drawn again only when a running step's state changed. */
+export async function overviewPulseOf(): Promise<string | null> {
+  const { no } = await asRole("viewer"); if (no) return null;
+  try { return await overviewPulse(); } catch { return null; }
 }
