@@ -22,11 +22,13 @@ const side = layout.slice(layout.indexOf("<SideMenu"), layout.indexOf("</SideMen
 assert.ok(side.length > 0, "the layout still has the desktop sidebar");
 const scroll = side.indexOf('<div className="side-scroll">');
 assert.ok(scroll > 0, "the sidebar wraps its scrolling part in .side-scroll");
-assert.ok(side.indexOf("nav.map") > scroll && side.indexOf("{deptGroup}") > scroll, "the top places and departments are inside the scrolling part");
+assert.ok(side.indexOf("nav.map") > scroll && !side.includes("{deptGroup}"), "the top places are inside the scrolling part; the departments left the menu (jobs slice 2 part 3)");
 const pinned = side.indexOf('label="Settings"');
 assert.ok(!side.includes('label="Status"') && !layout.includes('href="/status"'), "Status left the menu: it is the top of Activity (slice 12)");
 assert.ok(side.indexOf("{moreList}") > side.indexOf("{deptGroup}") && side.indexOf("{moreList}") < pinned, "Activity and Connections sit under the departments, inside the scrolling part");
 assert.ok(pinned > side.indexOf("{deptGroup}"), "Settings comes after the departments");
+assert.ok(side.indexOf("{moreList}") > side.indexOf("nav.map") && side.indexOf("{moreList}") < pinned, "Activity and Connections sit under the top places, inside the scrolling part");
+assert.ok(pinned > side.indexOf("{moreList}"), "Settings comes after them");
 const phoneFoot = side.indexOf('<div className="side-me phone-only">');
 assert.ok(phoneFoot > pinned, "the phone-only foot (who you are, light or dark, Sign out) comes after Settings");
 assert.ok(!side.slice(0, phoneFoot).includes("<SignOutButton"), "on wide screens Sign out is in your initial's menu in the top bar (slice 9)");
@@ -55,7 +57,8 @@ try { chromium = createRequire(`${process.cwd()}/package.json`)("playwright").ch
 async function measure() {
   if (!chromium) { console.log("check:sidebar: Playwright not installed, layout part skipped"); return; }
   const item = (label: string) => `<a class="side-item"><svg width="17" height="17"></svg><span style="flex:1;min-width:0;white-space:nowrap">${label}</span></a>`;
-  const depts = Array.from({ length: 12 }, (_, i) => `<a class="side-dept" style="--hue:#9AA4FF"><i class="hue"></i><span class="t">Department ${i + 1}<span class="sub">Lead · Head of it</span></span></a>`).join("");
+  // a long menu (the departments list left with jobs slice 2 part 3; 16 rows stand in for any long list)
+  const depts = Array.from({ length: 16 }, (_, i) => item(`Place ${i + 1}`)).join("");
   const sidebar = `<aside class="side">
       <div class="side-scroll">
         <div class="side-group">${["Company"].map(item).join("")}</div>
@@ -87,7 +90,7 @@ async function measure() {
         if (full) {
           assert.ok(m.docH <= m.winH + 1, `${where}: the page itself doesn't scroll (the header stays in view)`);
           assert.ok(m.out.bottom <= m.winH, `${where}: Settings is on screen`);
-          if (height <= 800) assert.ok(m.scrolls, `${where}: the department list scrolls instead`);
+          if (height <= 800) assert.ok(m.scrolls, `${where}: the long list scrolls instead`);
         }
         await tab.close();
       }

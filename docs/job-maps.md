@@ -103,8 +103,31 @@ project MCP tools (`list_projects`, `get_project`, `draft_project`) and project 
 one way to run work in order. Their tables are dropped by `20270226090000_drop_projects_handoffs.sql`, which also narrows
 `jobs.kind` and deletes the Hand out work rows on Can do. Old runs keep their history (trigger and any needs they named).
 
+## Home is Jobs, and the old agents hidden (slice 2, part 3a)
+
+Home (`/`) is the Jobs page; a business still setting up goes to `/start` first. The Company page (Today) is deleted with
+its Overview, Inbox strip, follow-ups, brand book card, Scoreboard card and the Departments chart; a skipped setup-check
+finding now stays on its tool's card, last, with Open again. The menu is Jobs, Inbox, Handbook and Skills, then Activity
+and Connections; the departments, Packs and the team's Ask bar and pill left it. Old links to the Company page's tabs
+(`?tab=`, `?agent=`, `?ask=`, `?add=dept`) now just open Jobs.
+
+Migration `20270228090000_hide_agents.sql` hides every agent that isn't a job step's doer (`s_*`): it keeps
+`enabled` in `was_enabled`, turns the agent off duty, sets `shown = false` and stamps `hidden_at`. Nothing is deleted:
+runs, results, lessons and approvals stay, and putting `enabled = was_enabled, shown = true` back undoes it. Chains still
+on use those agents, so move them into jobs first (Jobs > Move your chains into jobs).
+
+## The old pages gone (slice 2, part 3b)
+
+Saved chains were cleared on 2026-12-13 (a new empty flow version per business; old versions kept). The pages for agents
+(and new agent), departments (with their settings, export, Ask and handbook pages), Packs, the chief of staff's Ask page and
+the crew are deleted, with the code and CSS only they used: the Can do grid, desk editing and uploads, long-run settings,
+Scoreboard picks, hire, train and retire buttons, code work, Go live of a draft version, pack install, upload and export,
+department and seat editing, and the chains board. Settings > Schedule is now only the switch that lets jobs start on their
+own. Turning the business off no longer takes every agent off duty, so a job's step doers stay ready for a job started by
+hand. Write tools are given only on a connection's Tools tab or by saving a job map.
+
 ## Not yet (later slices)
 
-Your steps in the Inbox and on Telegram, Home becoming Jobs, the chains code deleted, and existing agents
-hidden with their history kept (slice 2, part 3); Ask me / Allow per step and agents born from steps (slice 3); mapping a job from a
+Your steps in the Inbox and on Telegram; the chains engine (slice 2, part 3c); `/start` installing agents and the packs
+code (part 3d); departments as a simple label on jobs (decided 2026-12-13); Ask me / Allow per step and agents born from steps (slice 3); mapping a job from a
 conversation and the job library (slice 4); files, uploads, media and compare steps (slice 5).

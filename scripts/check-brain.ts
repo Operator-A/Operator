@@ -252,17 +252,6 @@ assert.equal(similarNote({ counts: [], playbook: [] }), null, "nothing came back
 const many = { counts: Array.from({ length: 5 }, (_, i) => ({ statement: `Count ${i}.`, cohort: "all", pattern: `dept:x${i}`, orgs: 9, hits: 6 })), playbook: [{ title: "Lesson", lesson: "Body", for: "every business" }] };
 assert.equal(similarNote(many), "Businesses like yours: Count 0. Count 1. Count 2.", `at most ${NOTE_LINES} lines`);
 assert.equal(similarNote({ counts: [], playbook: [{ title: "Connect the bank first", lesson: "x", for: "every business" }] }), "Businesses like yours: OPERATOR's playbook: Connect the bank first.");
-// the tool: offered only on the cloud edition, a topic is the only input, and the note is code's
-{
-  const t = readFileSync("core/brain-tools.ts", "utf8");
-  assert.match(t, /export function similarTool[\s\S]{0,200}if \(edition\(\) !== "cloud"\) return null;/, "Businesses like yours is cloud only");
-  assert.match(t, /params: \[\{\s*name: "topic", type: "enum", options: \[\.\.\.BRAIN_TOPICS\]/, "the only input is a topic from the list");
-  for (const f of ["core/avery-chat.ts"]) {
-    const src = readFileSync(f, "utf8");
-    assert.match(src, /similarTool\(heldSimilar\)/, `${f} offers Businesses like yours`);
-    assert.match(src, /similarNote\(heldSimilar\.got\.at\(-1\) \?\? null\)/, `${f}: the note is code's`);
-  }
-}
 
 // ---- 5. slice 4b (card 234): campaign results as bands, and what an agent is shown
 {
@@ -315,7 +304,7 @@ assert.equal(similarNote({ counts: [], playbook: [{ title: "Connect the bank fir
   assert.match(runner, /brainNote: opts\.worked\?\.note \?\? null/, "each staged card carries code's note");
   const gw = readFileSync("core/gateway/index.ts", "utf8");
   assert.equal((gw.match(/await recordCampaign\(a\.id, (CAMPAIGN_DRAFT|MAILCHIMP_DRAFT), out\.campaignId/g) ?? []).length, 2, "both campaign drafts are recorded on apply");
-  assert.match(readFileSync("dashboard/components/approvalBits.tsx", "utf8"), /i\.brain_note && /); // the card both approvals views draw
+  assert.match(readFileSync("dashboard/components/inbox.tsx", "utf8"), /i\.brain_note && /); // the card the Inbox draws
 }
 
 sql().then(() => console.log("check:brain ok"), (e) => { console.error(e); process.exit(1); });

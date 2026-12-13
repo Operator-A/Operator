@@ -133,7 +133,7 @@ async function Tasks({ owner, health, state }: { owner: boolean; health: Awaited
 
 async function FirstRun({ owner, health, query }: { owner: boolean; health: Awaited<ReturnType<typeof getHealth>>; query: { claude?: string } }) {
   const [view, claude] = await Promise.all([jobFloor(health).then(firstJobView).catch(() => null), claudeState()]);
-  const desk = <ActionButton className="ob-btn wide" action={setupToCompany} follow>Go to your Company page</ActionButton>;
+  const desk = <ActionButton className="ob-btn wide" action={setupToCompany} follow>Go to your jobs</ActionButton>;
   if (!view) return <section className="wg-glass ob-welcome wg-enter"><h1 className="ob-h2">Your agents are set up.</h1>{desk}</section>;
 
   if (view.phase === "offer") {
@@ -146,7 +146,7 @@ async function FirstRun({ owner, health, query }: { owner: boolean; health: Awai
     return (
       <>
         <FirstRunPicker rows={rows} initial={firstReady(view.rows)} owner={owner} blocked={blocked} run={startFirstJob} />
-        <div className="ob-later"><ActionButton className="ob-link" action={setupToCompany} follow>Skip this and go to your Company page</ActionButton></div>
+        <div className="ob-later"><ActionButton className="ob-link" action={setupToCompany} follow>Skip this and go to your jobs</ActionButton></div>
       </>
     );
   }
@@ -160,7 +160,7 @@ async function FirstRun({ owner, health, query }: { owner: boolean; health: Awai
     <div className="ob-tasks">
       <section className="ob-list" style={{ gap: 16 }}>
         <h1 className="ob-h2">{going ? `${view.name} is on its first run.` : `${view.name}’s first run is done.`}</h1>
-        <p className="ob-sub">{others.length ? "The others are ready and start with one tap from your Company page. Any that wait on a tool start once it’s connected." : "Anything it wants to change comes to you as an approval card."}</p>
+        <p className="ob-sub">{others.length ? "The others are ready and start with one tap from Inbox. Any that wait on a tool start once it’s connected." : "Anything it wants to change comes to you as an approval card."}</p>
         <RunRows rows={view.rows.map((x) => ({ ...runRow(x), ready: x.ready || x.agentId === view.agentId }))} sel={view.agentId} />
       </section>
       <aside className="wg-glass ob-run" aria-label="First run" aria-live="polite">
@@ -177,7 +177,7 @@ async function FirstRun({ owner, health, query }: { owner: boolean; health: Awai
             <div className="ob-run-t">{view.name}’s first run</div>
             {numbers.length > 0 && <div className="ob-stats">{numbers.map((n) => <div key={n.name}><b>{n.value.toLocaleString("en-US")}</b><span>{n.name}</span></div>)}</div>}
             <p className="ob-sum">{r.status === "ok" ? runLine(r, 420) || "Done." : runLine({ ...r, status: "failed" }, 300) || "See the run for why."}</p>
-            <div className="ob-cost">{view.name} is now on duty and runs on its schedule. Avery adds a summary of the whole crew each morning.{view.approvalsPending ? ` ${view.approvalsPending} approval${view.approvalsPending === 1 ? "" : "s"} wait${view.approvalsPending === 1 ? "s" : ""} for you on your Company page.` : ""}</div>
+            <div className="ob-cost">{view.name} is now on duty and runs on its schedule. Avery adds a summary of the whole crew each morning.{view.approvalsPending ? ` ${view.approvalsPending} approval${view.approvalsPending === 1 ? "" : "s"} wait${view.approvalsPending === 1 ? "s" : ""} for you in your Inbox.` : ""}</div>
             <a className="ob-link" href={`/runs/${r.id}`}>See the whole run</a>
             {Hosted && <div className="ob-credits"><Hosted back="start" owner={owner} query={query} compact /></div>}
             {desk}
@@ -188,7 +188,7 @@ async function FirstRun({ owner, health, query }: { owner: boolean; health: Awai
   );
 }
 
-/** First run when every pick waits on a tool (brand book onboarding slice 1): the picks with Connect, then the Company page. */
+/** First run when every pick waits on a tool (brand book onboarding slice 1): the picks with Connect, then Jobs. */
 function WaitingRun({ rows, owner }: { rows: RunRow[]; owner: boolean }) {
   return (
     <div className="ob-tasks">
@@ -199,9 +199,9 @@ function WaitingRun({ rows, owner }: { rows: RunRow[]; owner: boolean }) {
       </section>
       <aside className="wg-glass ob-run" aria-label="Next">
         <div className="wg-eyebrow">Next</div>
-        <div className="ob-run-t">Your Company page shows each agent and what it waits on.</div>
+        <div className="ob-run-t">Each one starts once its tool is connected.</div>
         <p className="ob-sum">Approvals and runs live there, and your handbook is in the menu.</p>
-        {owner ? <ActionButton className="ob-btn wide" action={setupToCompany} follow>Go to your Company page</ActionButton> : <span className="sub">An owner of this business finishes setup.</span>}
+        {owner ? <ActionButton className="ob-btn wide" action={setupToCompany} follow>Go to your jobs</ActionButton> : <span className="sub">An owner of this business finishes setup.</span>}
       </aside>
     </div>
   );

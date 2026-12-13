@@ -3,12 +3,7 @@
 // carries every number the line gives. No database, no network, no model. Run: npm run check:reports
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
-  AFTER_MS, RUN_MAX, SECTION_MAX, checkLines, factsFor, numbersIn, readReportPayload, reportDedupe, reportDue, reportMessages,
-  reportPayer, reported, todayIn, windowOf, type RepRun,
-  COMPANY_SCOPE, checkCompany, reportPayload, companyDue, companyMessages, deptFacts, type Line,
-} from "../core/report-rules";
-import { isWork, reportView, type RepIn } from "../dashboard/overview-rules";
+import { AFTER_MS, RUN_MAX, SECTION_MAX, checkLines, factsFor, numbersIn, readReportPayload, reportDedupe, reportDue, reportMessages, reportPayer, reported, todayIn, windowOf, type RepRun, COMPANY_SCOPE, checkCompany, reportPayload, companyDue, companyMessages, deptFacts, type Line, } from "../core/report-rules";
 
 const tz = "America/Chicago";
 const now = Date.parse("2026-11-26T17:00:00Z"); // 11 AM in Chicago, Thursday
@@ -103,25 +98,6 @@ assert.equal(reportPayer("cfo", "avery", new Set(["avery"])), "avery", "the head
 assert.equal(reportPayer(null, null, new Set()), null);
 
 // report writing runs aren't the department's work on the charts
-assert.equal(isWork({ trigger: "report", status: "ok" }), false);
-
-// the card
-const rep: RepIn = { day: "2026-11-26", runCount: 3, dropped: 1, costUsd: 0.004, writtenAt: new Date(now).toISOString(), writerRun: "w1", lines: ok.lines };
-const opts = { week: false, name: "Finance", today: "2026-11-26", tz, coming: [{ agent: "Morgan", at: at("15:00") }, { agent: "Morgan", at: at("15:00") + 9 * 864e5 }], agentsHref: "/dept/f?tab=agents", dayHref: "/dept/f", weekHref: "/dept/f?report=week", allHref: "/activity?dept=f" };
-const v = reportView(rep, opts);
-assert.equal(v.heading, "Today in Finance");
-assert.equal(v.sub, "Written Thu 11:00 AM from 3 runs · 1 model call, under $0.01 · 1 line left out");
-const sec = (r: typeof v, t: string) => r.sections.find((x) => x.title === t)!.lines;
-assert.deepEqual(v.sections.map((x) => x.title), ["What happened", "Worth a look"]);
-assert.equal(sec(v, "What happened").length, 2);
-assert.deepEqual(sec(v, "Worth a look")[0].chips[0], { label: `Morgan · ${new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(new Date(today[0].run.started_at))}, failed`, failed: true, runId: today[0].run.id }, "the chip opens its run's Rate popover (docs/learning.md)");
-assert.deepEqual(v.coming.map((c) => c.text), ["Morgan runs Thu 3:00 PM."], "only what runs soon");
-assert.equal(v.allLabel, "All 3 runs");
-assert.equal(reportView(rep, { ...opts, week: true }).heading, "Last 7 days in Finance");
-assert.equal(reportView({ ...rep, day: "2026-11-25" }, opts).heading, "Wednesday, Nov 25 in Finance", "an earlier day's report says which day");
-assert.match(reportView(null, opts).empty ?? "", /^No report yet\. .*by noon at the latest\.$/);
-assert.match(reportView({ ...rep, runCount: 0, lines: [], writerRun: null }, opts).empty ?? "", /No runs in Finance yet today/);
-assert.match(reportView({ ...rep, lines: [] }, opts).empty ?? "", /none are shown/);
 
 // the company report (slice 3): written from the departments' own report lines, each line citing at least one
 // department line, which carries the chip on to its run
@@ -159,14 +135,6 @@ assert.equal(companyDue(at("10:00"), tz, 0, 0), false, "no staffed department: w
 assert.deepEqual(readReportPayload(reportPayload(COMPANY_SCOPE, "2026-11-26")), { dept: COMPANY_SCOPE, day: "2026-11-26" });
 
 // the company card
-const coRep: RepIn = { ...rep, runCount: 2, dropped: 0, lines: good.lines };
-const cv = reportView(coRep, { ...opts, company: true, name: "Acme", allHref: null });
-assert.equal(cv.heading, "Today at the company");
-assert.match(cv.sub ?? "", /from 2 department reports/);
-assert.deepEqual(cv.sections.map((x) => [x.title, x.lines.length, !!x.todo]), [["The short version", 2, false], ["Action items", 1, true]]);
-assert.equal(sec(cv, "Action items")[0].chips[0].label, "Finance · Morgan Thu, failed");
-assert.equal(cv.allHref, null);
-assert.match(reportView(null, { ...opts, company: true }).empty ?? "", /by 1 PM at the latest/);
 
 // the writer: one model call per period inside withRun (logged, budgeted), no runs means no call; the job and the
 // scheduler; the table held to its org; Write it now is the owner's
@@ -186,5 +154,4 @@ const sql = src("supabase/migrations/20270112090000_reports.sql");
 assert.match(sql, /org_id uuid not null references orgs\(id\)/);
 assert.match(sql, /unique \(org_id, scope, period, day\)/);
 assert.match(sql, /create policy org_rows on reports/);
-assert.match(src("dashboard/actions.ts"), /export async function writeReportNow\(deptId: string\): Promise<ActionResult> \{\n {2}const \{ me, no \} = await asRole\("owner"\)/);
 console.log("check:reports ok");

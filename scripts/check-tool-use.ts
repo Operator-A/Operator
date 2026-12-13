@@ -99,7 +99,5 @@ assert.match(picker, /useOptimistic/, "a tap shows at once");
 assert.doesNotMatch(picker, /router\.refresh/);
 const page = src("app/(room)/connections/[id]/page.tsx");
 assert.match(page, /canSet=\{atLeast\(me\.role, "owner"\)\}/, "only the owner sees the pickers");
-const agentPage = src("app/(room)/agents/[id]/page.tsx");
-assert.match(agentPage, /use: me\.role === "owner" \? setAgentToolUse\.bind\(null, id\) : null/, "the agent page uses the same setting, owner only");
 
 console.log("check:tool-use ok");

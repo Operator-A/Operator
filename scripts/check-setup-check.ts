@@ -124,7 +124,7 @@ assert.doesNotMatch(run, /callWriteTool|\bpropose\(/, "a check never writes to t
 const acts = read("dashboard/setupCheckActions.ts");
 assert.match(acts, /export async function startSetupCheck[\s\S]*?asRole\("owner"\)[\s\S]*?controlsOn\(\)[\s\S]*?connected\.has\(tile\)[\s\S]*?claimCheck[\s\S]*?after\(\(\) => withOrg\(org,/, "owner, controls, connected, one at a time, then in the background as the org");
 assert.match(read("dashboard/components/connectionSignIns.tsx"), /<SetupCheckCard tile=\{checkView\.tile\}/, "a connection's Sign-ins tab shows its setup check");
-assert.match(read("app/(room)/page.tsx"), /<SkippedFindingsCard /);
+assert.match(read("dashboard/components/setupCheck.tsx"), /all\.filter\(\(\{ f \}\) => f\.state === "skipped"\)/, "skipped findings stay on the card, last, with Open again");
 
 // ---- the table: one row per business and tool, tenant scoped
 const sql = read("supabase/migrations/20261229090000_setup_checks.sql");

@@ -12,7 +12,7 @@ import { db } from "@/core/db";
 import { enqueue, kick } from "@/core/jobs";
 import { saveAnswerLine } from "@/core/memory";
 import {
-  ANSWER_JOB, ASK_TOOL, QUESTION_CAPS, answerRefusal, askLevelFor, askUseOf, asQuestion, cleanQuestion, deskLine, expiresAt, roomFor, shortId,
+  ANSWER_JOB, ASK_TOOL, QUESTION_CAPS, answerRefusal, askUseOf, asQuestion, cleanQuestion, deskLine, expiresAt, roomFor, shortId,
   type AskUse, type AskedRow, type QuestionRow,
 } from "@/core/question-rules";
 
@@ -32,15 +32,6 @@ export async function askUse(agentId: string): Promise<AskUse | null> {
   // fails closed: a level that can't be read is not offered, so an Off is never read as Allow
   if (tbl.error || lv.error) return null;
   return askUseOf((lv.data as { level?: string } | null)?.level);
-}
-
-/** Saves the owner's pick. Only an owner-only server action calls this (dashboard/questionActions.ts). */
-export async function setAskUse(agentId: string, use: AskUse, by: string): Promise<void> {
-  const { error } = await db().from("trust_levels").upsert({
-    agent_id: agentId, tool: ASK_TOOL, level: askLevelFor(use), changed_at: new Date().toISOString(), changed_by: by.slice(0, 120),
-    reason: `Ask you questions set to ${use === "off" ? "Off" : "Allow"} by ${by}.`.slice(0, 300), offer_level: null, offer_at: null,
-  }, { onConflict: "org_id,agent_id,tool" });
-  if (error) throw new Error(missing(error.message));
 }
 
 // ---- Reading
@@ -64,13 +55,6 @@ export async function questionById(id: string): Promise<QuestionRow | null> {
   const { data, error } = await db().from("questions").select(COLS).eq("id", id).maybeSingle();
   if (error) throw new Error(missing(error.message));
   return data ? asQuestion(data as Record<string, unknown>) : null;
-}
-
-/** An agent's latest questions, whatever their state, for its page. */
-export async function recentQuestions(agentId: string, limit = 3): Promise<QuestionRow[]> {
-  const { data, error } = await db().from("questions").select(COLS).eq("agent_id", agentId).order("created_at", { ascending: false }).limit(limit);
-  if (error) return [];
-  return rows(data);
 }
 
 // ---- Asking (after a run that finished)

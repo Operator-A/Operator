@@ -106,27 +106,6 @@ export async function confirmKept(id: string): Promise<{ section: string; depart
   return { section: String(data.section), departmentId: (data.department_id as string | null) ?? null };
 }
 
-/**
- * Saves a department's How we work page in the owner's own words: checked (shape, caps, no links), kept straight
- * away as a new version, the old one marked replaced. The caller has checked the member is an owner (asRole).
- */
-export async function saveDeptPage(deptId: string, raw: unknown, by: string): Promise<{ version: number } | { problem: string }> {
-  const ok = checkDeptPage(raw);
-  if ("problem" in ok) return ok;
-  const { data: had, error: e1 } = await db().from("handbook_sections").select("version").eq("section", DEPT_SECTION).eq("department_id", deptId);
-  if (e1) return { problem: "Department pages aren't set up yet (their migration hasn't been applied)." };
-  const version = Math.max(0, ...((had ?? []) as { version: number }[]).map((r) => r.version)) + 1;
-  const old = await db().from("handbook_sections").update({ state: "replaced" }).eq("section", DEPT_SECTION).eq("department_id", deptId).eq("state", "kept");
-  if (old.error) return { problem: `Not saved: ${old.error.message}` };
-  const now = new Date().toISOString();
-  const { error } = await db().from("handbook_sections").insert({ section: DEPT_SECTION, department_id: deptId, version, state: "kept", fields: ok.fields, source: "edit", made_by: by.slice(0, 320), kept_by: by.slice(0, 320), kept_at: now });
-  if (error) return { problem: `Not saved: ${error.message}` };
-  // a waiting draft is now behind what the owner wrote
-  await db().from("handbook_sections").update({ state: "discarded" }).eq("section", DEPT_SECTION).eq("department_id", deptId).eq("state", "draft").lt("version", version);
-  await forgetHandbook();
-  return { version };
-}
-
 /** The time a page works Still true? out against (read once per request, in the page's read round). */
 export async function handbookNow(): Promise<number> { return Date.now(); }
 

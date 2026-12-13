@@ -241,7 +241,7 @@ assert.ok(CORE_SECTIONS.some((s) => s.slug === "channels"), "Settings has a Chan
 assert.ok(/sendChannelCards\(origin, now\)/.test(read("app/api/dispatch/route.ts")), "the scheduler sends each business's new cards");
 assert.ok(!/router\.refresh\(\)/.test(read("dashboard/components/channels.tsx")), "no refresh after an action");
 const clientImports = [...read("dashboard/components/channels.tsx").matchAll(/^import (type )?.* from "([^"]+)";/gm)].filter((m) => !m[1]).map((m) => m[2]).sort();
-assert.deepEqual(clientImports, ["./client", "@/core/channel-words", "react"], "the page's client code takes only the words file");
+assert.deepEqual(clientImports, ["./client", "@/core/channel-words", "@/dashboard/components/select", "react"], "the page's client code takes only the words file (and the shared dropdown)");
 // the defaults in code are the migration's
 assert.ok(/"approve":\s*true,\s*"answer":\s*true,\s*"fix":\s*false,\s*"brief":\s*false/.test(sql), "wants default matches");
 assert.ok(new RegExp(`quiet_from smallint[^,]*default ${DEFAULT_QUIET.from}`).test(sql) && new RegExp(`quiet_to smallint[^,]*default ${DEFAULT_QUIET.to}`).test(sql), "quiet hours default matches");

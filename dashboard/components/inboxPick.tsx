@@ -3,6 +3,7 @@
 // Navigation only, no server action, so nothing is refreshed.
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { Select } from "@/dashboard/components/select";
 
 export function DeptPick({ value, options, hrefs }: { value: string; options: { id: string; name: string }[]; hrefs: Record<string, string> }) {
   const router = useRouter();
@@ -10,10 +11,7 @@ export function DeptPick({ value, options, hrefs }: { value: string; options: { 
   return (
     <>
       <label htmlFor="ibx-dept" className="ibx-sr">Department</label>
-      <select id="ibx-dept" className="ibx-dept" value={value} disabled={busy} onChange={(e) => { const h = hrefs[e.target.value]; if (h) start(() => router.push(h)); }}>
-        <option value="">All departments</option>
-        {options.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-      </select>
+      <Select id="ibx-dept" size="sm" title="Department" className="ibx-dept" value={value} disabled={busy} onChange={(v) => { const h = hrefs[v]; if (h) start(() => router.push(h)); }} options={[{ value: "", label: "All departments" }, ...options.map((o) => ({ value: o.id, label: o.name }))]} />
     </>
   );
 }

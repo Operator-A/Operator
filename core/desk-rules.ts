@@ -34,14 +34,6 @@ export function cleanLeftOff(raw: unknown): { text: string | null; refused: bool
   return { text: t.length > MAX_LEFT_OFF ? `${t.slice(0, MAX_LEFT_OFF - 1)}…` : t, refused: false };
 }
 
-/** The owner's own words for the note: the same length cap, but theirs, so only empty is refused. */
-export function ownerLeftOff(raw: unknown): { text: string } | { problem: string } {
-  const t = String(raw ?? "").replace(/\s+/g, " ").trim();
-  if (!t) return { problem: "Write where it left off, or leave it as it is." };
-  if (t.length > MAX_LEFT_OFF) return { problem: `Keep it to ${MAX_LEFT_OFF.toLocaleString("en-US")} characters (this is ${t.length.toLocaleString("en-US")}).` };
-  return { text: t };
-}
-
 /** Who wrote a notebook line, as the Desk tab labels it. */
 export type Who = "you" | "agent" | "outside";
 

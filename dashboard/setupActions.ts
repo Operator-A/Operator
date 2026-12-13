@@ -3,7 +3,7 @@
 // None makes a model call; the first run itself starts with startFirstJob (dashboard/actions.ts).
 import { HANDBOOK_HREF } from "@/core/handbook-rules";
 import { revalidatePath } from "next/cache";
-import { endWrapUp, ensureAvery, inSetup, pickTasks, settingUp, planCategory, saveNameSite, saveUses, setStage, setupState, takeSnapshot } from "@/core/setup";
+import { endWrapUp, ensureAvery, inSetup, pickTasks, settingUp, saveNameSite, saveUses, setStage, setupState, takeSnapshot } from "@/core/setup";
 import { brandStepOpen, cleanName, cleanSite, isStage, readUses } from "@/core/setup-rules";
 import { readPicks, taskList } from "@/core/start-rules";
 import { AGENT_PACKS } from "@/core/packs";
@@ -12,7 +12,6 @@ import { audit } from "@/core/audit";
 import { saveSettingsFields, settings } from "@/core/settings";
 import { validTz } from "@/core/time";
 import { askFor } from "@/core/connector-requests";
-import { isCategory } from "@/core/tools-step-rules";
 import { shopifyConnectInput } from "@/core/shopify-rules";
 import { saveMcpKey } from "@/integrations/mcp";
 import { hasSnapshot } from "@/core/snapshot-rules";
@@ -166,17 +165,6 @@ export async function setupAskTask(taskId: string): Promise<ActionResult> {
   } catch (e) { return fail(e); }
 }
 
-/** Takes back a tool plan (card 183): "Not now" on the Company page's follow-ups. */
-export async function setupPlanClear(cat: string): Promise<ActionResult> {
-  const { no } = await asRole("approver"); if (no) return no;
-  if (!isCategory(cat)) return { ok: false, text: "Unknown part of the company." };
-  try {
-    await planCategory(cat, null);
-    revalidatePath("/");
-    return { ok: true, text: "Removed from your Company page. You can connect it any time on Connections." };
-  } catch (e) { return fail(e); }
-}
-
 /**
  * The brand book step's Start (brand book onboarding slices 1 to 3): opens the walk at the next open section, with the
  * interview (here) or the whole prompt to copy (own). Setup stays open, so the interview stays free; Finish later or
@@ -210,7 +198,7 @@ export async function setupBrandDone(): Promise<ActionResult & { href?: string }
   } catch (e) { return fail(e); }
 }
 
-/** Go to your Company page: ends First run. Changes nothing else. */
+/** Go to your jobs (home): ends First run. Changes nothing else. */
 export async function setupToCompany(): Promise<ActionResult & { href?: string }> {
   const { no } = await asRole("approver"); if (no) return no;
   try {

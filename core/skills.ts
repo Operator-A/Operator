@@ -5,7 +5,7 @@ import "server-only";
 import { db } from "@/core/db";
 import { TOOL_LIST } from "@/core/tools/catalog";
 import { fileWords, readRef, refOf, type SkillFile } from "@/core/skill-catalog-rules";
-import { SKILL_CAPS, SKILL_TOOL, agentRoom, changeNote, cleanSkill, cleanSuggestion, countUses, libraryRoom, sameWords, shortId, stepSkill, stepsWithLine, suggestionGone, suggestionRoom, type RunSkill, type SkillSource, type SkillWords } from "@/core/skill-rules";
+import { SKILL_CAPS, SKILL_TOOL, agentRoom, changeNote, cleanSkill, cleanSuggestion, countUses, libraryRoom, sameWords, shortId, stepSkill, suggestionGone, suggestionRoom, type RunSkill, type SkillSource, type SkillWords } from "@/core/skill-rules";
 
 export interface SkillRow { id: string; title: string; live: number; source: SkillSource; source_ref: string | null; author: string | null; created_at: string; updated_at: string }
 export interface VersionRow { skill_id: string; version: number; title: string; use_when: string; steps: string; uses: string[]; how: string; note: string | null; made_by: string; created_at: string }
@@ -75,24 +75,6 @@ export async function readSkill(id: string, now = Date.now()): Promise<SkillDeta
 }
 
 export interface AgentSkills { mine: (Skill & { enabled: boolean; uses: number })[]; rest: (Skill & { onFor: string[] })[] }
-
-/** One agent's skills (on and off) with its own uses, and the rest of the library to add. Null before the migration. */
-export async function readAgentSkills(agentId: string, now = Date.now()): Promise<AgentSkills | null> {
-  const since = new Date(now - SKILL_CAPS.usesDays * 864e5).toISOString();
-  const [lib, runs] = await Promise.all([
-    readLibrary(now),
-    db().from("agent_runs").select("id").eq("agent_id", agentId).gte("started_at", since).limit(2000),
-  ]);
-  if (!lib) return null;
-  const ids = new Set(((runs.data ?? []) as { id: string }[]).map((r) => r.id));
-  const { data: st } = ids.size ? await db().from("run_steps").select("run_id, input").eq("tool", SKILL_TOOL).gte("at", since).limit(5000) : { data: [] };
-  const own = countUses(((st ?? []) as { run_id: string; input: unknown }[]).filter((r) => ids.has(r.run_id))).bySkill;
-  const mineRows = lib.on.filter((r) => r.agent_id === agentId);
-  const mine = mineRows.flatMap((r) => { const s = lib.skills.find((x) => x.id === r.skill_id); return s ? [{ ...s, enabled: r.enabled, uses: own[s.short] ?? 0 }] : []; });
-  const held = new Set(mineRows.map((r) => r.skill_id));
-  const rest = lib.skills.filter((s) => !held.has(s.id)).map((s) => ({ ...s, onFor: lib.on.filter((r) => r.skill_id === s.id && r.enabled).map((r) => r.agent_id) }));
-  return { mine, rest };
-}
 
 /** The skills a run of this agent loads: its switched-on skills' live words, at most SKILL_CAPS.perAgent. Empty before the migration. */
 export async function skillsForRun(agentId: string): Promise<RunSkill[]> {
@@ -288,17 +270,6 @@ export async function discardSuggestion(id: string, by: string): Promise<{ ok: t
   if (!s) return { ok: false, text: "That suggestion is gone." };
   const d = await decide(id, "discarded", by); if (d.error) throw new Error(d.error.message);
   return { ok: true, title: s.title, agentId: s.agent_id, skillId: s.skill_id };
-}
-
-/** A kept lesson added to a skill's steps (the lesson's Keep picker): a new version, owner only. */
-export async function addLineToSkill(skillId: string, line: string, by: string): Promise<{ ok: true; title: string; version: number } | { ok: false; text: string }> {
-  const cur = await readSkill(skillId);
-  if (cur === "missing" || !cur) return { ok: false, text: "That skill is gone." };
-  const steps = stepsWithLine(cur.skill.words.steps, line);
-  if (!steps) return { ok: false, text: `That would make the steps longer than ${SKILL_CAPS.steps.toLocaleString("en-US")} characters.` };
-  const r = await editSkill(skillId, { ...cur.skill.words, steps, note: "Added a kept lesson" }, by);
-  if (!r.ok) return r;
-  return { ok: true, title: cur.skill.words.title, version: r.version ?? cur.skill.live };
 }
 
 /** withRun's step after a finished work run: the run's one suggestion, a change only to a skill it opened. Returns words for the run's summary. */

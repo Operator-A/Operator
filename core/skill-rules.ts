@@ -39,9 +39,6 @@ export const SKILL_CAPS = {
 /** The run's tool that opens one skill's steps (core/skill-tool.ts). */
 export const SKILL_TOOL = "skill_read";
 
-/** Until the migration runs, the Skills page says so and runs load no skills. */
-export const SKILLS_MISSING = "Skills aren’t set up yet: the database needs its skills tables (migration 20270214090000_skills.sql).";
-
 export type SkillSource = "own" | "builtin" | "community";
 export const SOURCE_WORDS: Record<SkillSource, string> = { own: "Yours", builtin: "Built-in", community: "Community" };
 
@@ -247,15 +244,6 @@ export function diffLines(before: string, after: string): DiffLine[] {
 
 /** Only the changed lines, for a card: removed then added, in order. */
 export const changedLines = (d: readonly DiffLine[]) => d.filter((l) => l.kind !== "same");
-
-/** A kept lesson added to a skill: one more line at the end of its steps, numbered when the steps are. Null when it won't fit. */
-export function stepsWithLine(steps: string, line: string): string | null {
-  const t = tidyLine(line);
-  if (!t) return null;
-  const s = stepLines(steps);
-  const next = s.ordered ? `${steps.trim()}\n${s.lines.length + 1}. ${t}` : `${steps.trim()}\n${t}`;
-  return next.length > SKILL_CAPS.steps ? null : next;
-}
 
 /** An agent that runs in Claude gets its skills whole in the fire note (it can't call skill_read), at most SKILL_CAPS.fireChars. */
 export function fireSkillsBlock(skills: readonly Pick<RunSkill, "short" | "title" | "when" | "steps">[]): string {

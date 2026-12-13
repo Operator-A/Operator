@@ -5,11 +5,7 @@
 // Run: npm run check:inbox
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import {
-  INBOX_HREF, INBOX_HISTORY_HREF, MAX_FOLD, NEVER_FOLD, approvalExpiry, arrange, canFold, cleanParam, counts, filterRows, headline, inWords, inboxHref,
-  inboxShow, likeIds, pickRow, plural, quickOf, redOf, redOfFloor, strip, whenLine, type InboxCard,
-  DONE_DAYS, FYI_LINK, canMarkDone, doneKey, headWhen, isDoneKey,
-} from "../dashboard/inbox-rules";
+import { MAX_FOLD, NEVER_FOLD, approvalExpiry, arrange, canFold, cleanParam, counts, filterRows, headline, inWords, inboxHref, inboxShow, likeIds, pickRow, plural, redOf, redOfFloor, strip, whenLine, type InboxCard, DONE_DAYS, FYI_LINK, canMarkDone, doneKey, headWhen, isDoneKey,} from "../dashboard/inbox-rules";
 import { CAMPAIGN_DRAFT, DRAFT_EMAIL, SEND_EMAIL, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, TOOLS } from "../core/gateway/policy";
 
 const now = Date.parse("2026-12-09T18:00:00Z");
@@ -71,7 +67,6 @@ const lead = ap("nova", CAMPAIGN_DRAFT, 3, { kind: "fyi" });
 const withLead = arrange([c1, lead], null, label);
 assert.ok(!withLead.some((r) => r.members), "a lead's draft doesn't join a group of one");
 assert.equal(counts(withLead).red, 1, "the page's red count matches the menu's: lead drafts aren't red");
-assert.equal(quickOf({ id: lead.id, card: lead, members: null }), "open");
 assert.equal(plural("Shopify tags"), "Shopify tags"); assert.equal(plural("QuickBooks category"), "QuickBooks categories"); assert.equal(plural("Calendar hold"), "Calendar holds");
 
 // ---- counts and the red number: everything to Approve or Answer; a group counts each card
@@ -108,16 +103,8 @@ assert.equal(headline(arrange([lone]), now), "1 waits for you · the soonest exp
 // ---- Today's strip and its quick buttons
 const st = strip(rows);
 assert.equal(st.rows.length, 3); assert.equal(st.total, 9);
-assert.equal(quickOf(g!), "open", "a group needs its confirm, so Today only opens it");
-assert.equal(quickOf({ id: lone.id, card: lone, members: null }), "approve");
-for (const t of [SHOPIFY_REFUND, SEND_EMAIL, DRAFT_EMAIL, SHOPIFY_STOCK, SHOPIFY_SHIP, SHOPIFY_DISCOUNT]) {
-  const one = ap("bram", t);
-  assert.equal(quickOf({ id: one.id, card: one, members: null }), "open", `${t} needs its own look, so Today only opens it`);
-}
-assert.equal(quickOf({ id: f1.id, card: f1, members: null }), "open");
 
 // ---- the address
-assert.equal(INBOX_HREF, "/inbox"); assert.equal(INBOX_HISTORY_HREF, "/inbox#history");
 assert.equal(inboxHref(), "/inbox");
 assert.equal(inboxHref({ open: "ap_x", show: "approve", dept: "mkt" }), "/inbox?show=approve&dept=mkt&open=ap_x");
 assert.equal(inboxHref({ show: "all" }), "/inbox");
@@ -146,26 +133,24 @@ assert.ok(/asRole\("approver"\)/.test(like) && /likeIds\(ids, rows\)/.test(like)
   "approveLike checks the role, reads the cards again, decides each one as approving alone does, and is audited");
 assert.ok(!/export async function approveAll\b/.test(actions), "Approve all of every draft is gone: only alike cards go in one tap");
 assert.ok(!/callWriteTool|applySend/.test(like), "Approve all writes nothing itself: the gateway applies each card");
-const view = read("dashboard/components/inbox.tsx"), loader = read("dashboard/inbox.ts"), stripSrc = read("dashboard/components/inboxStrip.tsx");
+const view = read("dashboard/components/inbox.tsx"), loader = read("dashboard/inbox.ts");
 for (const bit of ["approve.bind(null, i.id)", "reject.bind(null, i.id)", "approveLike.bind", "<ChainOkCard", "/proposals/${p.id}", "acceptPromotion.bind", "cancelAction.bind", "retryAction.bind", 'id="history"'])
   assert.ok(view.includes(bit), `the Inbox decides through the source's own action: ${bit}`);
-assert.ok(!/\bdb\(\)|callWriteTool|core\/gateway"/.test(view + stripSrc), "the Inbox only draws; reads are in dashboard/inbox.ts");
+assert.ok(!/\bdb\(\)|callWriteTool|core\/gateway"/.test(view), "the Inbox only draws; reads are in dashboard/inbox.ts");
 assert.ok(/Promise\.all\(\[/.test(loader) && !/for \(const [^)]+\) \{[^}]*await /.test(loader) && !/rulesFor/.test(loader), "the Inbox reads every source in one parallel round, no read per card (Reject's rules are read for the open card only)");
 assert.ok(/getApprovals\(full\)/.test(loader) && /full \? trustView\(\)/.test(loader) && /!full \? Promise\.resolve\(null\)/.test(loader), "Today's strip skips receipt links, trust standings and the write check");
+assert.ok(/getApprovals\(full\)/.test(loader) && /full \? trustView\(\)/.test(loader) && /!full \? Promise\.resolve\(null\)/.test(loader), "the light read skips receipt links, trust standings and the write check");
 assert.ok(/listProposals\(\["pending"\], 60\)/.test(loader), "pending proposals are read on their own, so history never pushes one out");
-assert.ok(/<Suspense fallback=\{<InboxStripSkel \/>\}><TodayInbox /.test(read("app/(room)/page.tsx")) && /loadInbox\(f, false\)/.test(read("app/(room)/page.tsx")), "Today's strip streams in its own frame with the light read");
 assert.ok(/rulesFor\(\[ap\]\)/.test(read("app/(room)/inbox/page.tsx")), "only the open card's rules are read");
 assert.ok(/kind: "fyi", source: "approval"/.test(loader), "drafts still with their lead are FYIs, so they aren't in the red count");
 assert.ok(/alerting\(needs\(/.test(loader), "what was in Needs you and the bell are FYIs (never connect a tool, which is setup)");
-const layout = read("app/(room)/layout.tsx"), home = read("app/(room)/page.tsx"), ask = read("app/(room)/ask/page.tsx");
+const layout = read("app/(room)/layout.tsx");
 assert.ok(/const waiting = redOfFloor\(floor\);/.test(layout) && /label: "Inbox", count: waiting/.test(layout) && /<Link href=\{INBOX_HREF\} className="round hp-bell"/.test(layout), "the menu's Inbox and the bell show one red count, from the floor");
-assert.ok(/label: "Today"/.test(layout) && !/label: "Company"/.test(layout), "Company is called Today (decided 2026-12-09)");
-assert.ok(/const waiting = redOfFloor\(f\);/.test(home) && /const waiting = redOfFloor\(f\);/.test(ask), "Today and the chief of staff's page count the same");
-assert.ok(/<h1>Today<\/h1>/.test(home) && /<InboxStrip /.test(home) && /redirect\(INBOX_HREF\)/.test(home), "Today has the Inbox strip, and an old Approvals link opens the Inbox");
+assert.ok(/label: "Jobs"/.test(layout) && !/label: "(Company|Today)"/.test(layout), "Today left the menu: home is Jobs (jobs slice 2 part 3)");
 assert.ok(!existsSync("dashboard/needs-rules.ts") && !existsSync("scripts/check-interrupts.ts"), "the four-kind filter and its check are gone");
 const pkg = read("package.json");
 assert.ok(/"check:inbox"/.test(pkg) && !/"check:interrupts"/.test(pkg));
-for (const f of ["dashboard/needs.ts", "dashboard/header-rules.ts", "app/(room)/layout.tsx", "app/(room)/page.tsx", "core/operator-mcp.ts", "core/brief/email.ts", "core/ops-rules.ts", "dashboard/components/setupCheck.tsx", "app/(room)/proposals/[id]/page.tsx"])
+for (const f of ["dashboard/needs.ts", "dashboard/header-rules.ts", "app/(room)/layout.tsx", "core/operator-mcp.ts", "core/brief/email.ts", "core/ops-rules.ts", "dashboard/components/setupCheck.tsx", "app/(room)/proposals/[id]/page.tsx"])
   assert.ok(!/\?tab=approvals|companyHref\("approvals"\)|interruptKind|interruptCount|bellRows/.test(read(f)), `${f}: nothing points at Company › Approvals or the four kinds`);
 assert.ok(existsSync("app/(room)/inbox/page.tsx") && existsSync("app/(room)/inbox/loading.tsx"), "the Inbox has its page and its loading frame");
 assert.ok(/^\.ibx \{/m.test(read("app/globals.css")) && /\.ibx\[data-picked="1"\] \.ibx-list/.test(read("app/globals.css")), "styled, and on a phone the list and the open card are each a page");
@@ -221,7 +206,6 @@ assert.match(read("app/globals.css"), /\.ibx-dh > \.ibx-when \{ flex-basis: 100%
   assert.equal(canMarkDone(ln), false, "it leaves when its lessons are decided, not by Done");
   assert.equal(inboxShow("learned"), "learned");
   assert.deepEqual(filterRows(rows, "learned", null), [], "the Learned chip shows the card full width, not the list");
-  assert.equal(quickOf(rows.find((r) => r.id === ln.id)!), "open");
   assert.ok(!("lesson" in FYI_LINK), "the old per-agent lesson FYI is gone");
 }
 

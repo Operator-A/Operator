@@ -1,5 +1,5 @@
 // One scroller on a phone (decided 2026-12-09): `npm run check:phone-scroll`.
-// The Company and department pages, the agent chats (Ask) and every other page drawn as `.dp` hold the frame at the
+// The Handbook, its interview and every other page drawn as `.dp` hold the frame at the
 // height of the screen and scroll one pane inside it (`.dp-log` for a chat, `.dp-scroll` for a tab). On iPhone Safari
 // `100vh` is the screen with the toolbars hidden, so `.page { min-height: 100vh }` made the document taller than the
 // frame: a blank band under the chat box, and two things that scrolled, the page and the pane, fighting under one
@@ -41,9 +41,6 @@ const asIphone = (s: string) => s.replace(/\b(\d+(?:\.\d+)?)l?vh\b/g, (_, n) => 
 
 const topbar = `<header class="topbar"><button class="menu-btn">M</button><a class="brand phone-only"><span class="brand-mark">B</span><span>Business</span></a>
   <div class="top-right"><a class="round hp-bell">B</a></div></header>`;
-const msgs = Array.from({ length: 30 }, (_, i) => `<div class="dp-msg"><div class="dp-bub"><div class="dp-glass dp-headtext dp-text">Message ${i} with a few words in it.</div></div></div>`).join("");
-const chat = `<div class="dp-room"><div class="dp-log" id="pane">${msgs}</div>
-  <div class="dp-composer" id="composer"><form class="dp-inbox dp-glass"><textarea rows="1"></textarea><button>Go</button></form></div></div>`;
 const cards = Array.from({ length: 14 }, (_, i) => `<div class="dp-panel" style="height:160px;flex:none">Card ${i}</div>`).join("");
 const tabs = `<div class="dp-tabs" style="--n:3"><a class="on">Overview</a><a>Departments</a><a>Goals</a></div>`;
 // the Handbook interview (the walk, decided 2026-12-09): the section bar, a long chat and its answer box
@@ -56,9 +53,6 @@ const walk = (way: "here" | "own", keeping = false) => `<div class="dp bw ${way}
   <aside class="bw-rail${way === "own" ? " own" : ""}" id="rail"><div class="bw-panel" style="height:420px">The questions</div><div class="bw-panel solid" style="height:300px">When the draft is ready</div></aside></div></div>`;
 const PAGES: Record<string, string> = {
   "the Handbook interview (the chat scrolls)": walk("here"),
-  "a department chat": `<div class="dp" style="--hue:#F2C94C"><div class="dp-ttl"><b>Sales</b></div><div class="dp-stage">${tabs}<div class="dp-pane">${chat}</div></div></div>`,
-  "an agent chat (Ask)": `<div class="dp askp" style="--hue:#F2C94C"><div class="askp-grid"><section class="askp-chat"><header class="askp-h"><div class="askp-id"><a class="askp-back">&lt;</a><div class="askp-nm"><h1>Agent</h1></div></div>
-    <div class="askp-tabs"><button aria-selected="true">Chat</button><button>What it sees</button></div></header>${chat}</section><aside class="askp-sees">Sees</aside></div></div>`,
   "the Handbook (the page scrolls itself)": `<div class="dp hb" id="pane">${cards}</div>`,
   "the Today overview": `<div class="dp" style="--hue:#F2C94C"><div class="dp-ttl"><b>Business</b></div><div class="dp-stage">${tabs}<div class="dp-pane"><div class="dp-scroll" id="pane">${cards}</div></div></div></div>`,
 };

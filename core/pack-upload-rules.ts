@@ -13,8 +13,6 @@ import { readLayout } from "@/core/widget-rules";
 const s = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const TLD = "com|net|org|io|co|app|dev|shop|store|xyz|ai|us|uk|ca|biz|info|me";
 const LINK = new RegExp(`\\bhttps?:\\/\\/|\\bwww\\.|\\b[a-z0-9-]+\\.(?:${TLD})\\b`, "i");
-/** Every link or web address in a piece of text, for an export to list as words to replace. */
-export const LINKS = new RegExp(`\\bhttps?:\\/\\/[^\\s"'<>()]+|\\bwww\\.[^\\s"'<>()]+|\\b[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.(?:${TLD})\\b[^\\s"'<>()]*`, "gi");
 
 /** The text in a file, as JSON: refused over the size cap or when it isn't JSON. */
 export function parsePackText(text: string): { raw: unknown } | { problem: string } {
@@ -97,14 +95,6 @@ export function toldIn(p: Pack): Told[] {
     const { spec } = readSpec(p.specs[a.id], a.id);
     return { who: `${a.name}, ${a.role}`, job: spec.directive, good: spec.goodResult, playbook: (p.playbooks[a.id] ?? []).map(stepWords) };
   });
-}
-
-/** Whether saving `next` over a saved pack with the same id is allowed: the same kind, and a higher version. */
-export function replaceProblem(saved: { kind: string; version: number } | null, next: Pack): string | null {
-  if (!saved) return null;
-  if (saved.kind !== next.kind) return `You already have a ${saved.kind} pack with the id “${next.id}”. Give this one another id`;
-  if (next.version <= saved.version) return `You already have “${next.id}” at version ${saved.version}. Raise the version to replace it`;
-  return null;
 }
 
 /** "9 KB" for a pack's file. */

@@ -5,10 +5,9 @@ import { markOfCustom, markOfServer, type MarkData } from "@/core/connection-mar
 import { MAX_GOALS_PER_DEPT } from "@/core/goal-rules";
 import type { GoalForm } from "@/core/goal-form";
 import type { GoalFormView } from "@/dashboard/components/goalForm";
-import { agentNames, type Org } from "@/core/org";
+import { type Org } from "@/core/org";
 import { goalShape, measureOf, STATUS_WORDS, type GoalStatus, type MeasureDef } from "@/core/goal-rules";
-import { goalsNow, listGoals, ownMeasureDefs, ownerOf, type GoalNow } from "@/core/goals";
-import { keptDefs } from "@/core/goal-number-rules";
+import { ownerOf, type GoalNow } from "@/core/goals";
 import type { Detail } from "@/core/measures";
 
 export interface GoalView {
@@ -37,22 +36,6 @@ export function goalView(n: GoalNow, org: Org, names: Record<string, string>, ow
     owner: o.agentId ? `${names[o.agentId] ?? o.agentId}, ${o.label}` : o.label, setOn: g.created_at,
     detail: n.detail,
   };
-}
-
-/** Every active and paused goal with where it stands, by department id. Null when the goals table isn't there. */
-export async function goalsByDept(org: Org | null): Promise<Record<string, GoalView[]> | null> {
-  if (!org) return {};
-  // two rounds, not four (card 302, docs/speed.md): the goals, the measures and the heads' names together, then where each goal stands
-  const heads = org.departments.map((d) => ownerOf(org, d.id).agentId).filter((x): x is string => !!x);
-  const ownP = ownMeasureDefs();
-  ownP.catch(() => {}); // awaited below only when there are goals, as before
-  const [goals, names] = await Promise.all([listGoals(), agentNames(heads).catch(() => ({} as Record<string, string>))]);
-  if (goals == null) return null;
-  const [now, own] = await Promise.all([goalsNow(goals), ownP]);
-  const out: Record<string, GoalView[]> = {};
-  const defs = [...own, ...keptDefs(goals, own)];
-  for (const n of now) (out[n.goal.department_id] ??= []).push(goalView(n, org, names, defs));
-  return out;
 }
 
 /** The goal form's data as its client component draws it: marks worked out here, the cap said in words. */

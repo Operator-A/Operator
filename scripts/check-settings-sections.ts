@@ -46,16 +46,7 @@ for (const p of code) {
   assert.doesNotMatch(src, /revalidatePath\("\/settings"\)/, `${p} revalidates only /settings, not its sections`);
 }
 
-// one look for every dropdown: our chevron and room for it
-const css = read("app/globals.css");
-const rule = css.slice(css.indexOf("select.input:not([multiple]) {"));
-assert.match(rule, /appearance: none/, "dropdowns drop the browser's arrow");
-const pad = Number(rule.match(/padding-right: (\d+)px/)?.[1] ?? 0);
-assert.ok(pad >= 36, "dropdowns leave room for the chevron");
-assert.match(css, /:root\[data-theme="dark"\] select\.input:not\(\[multiple\]\)/, "the chevron has a dark version");
-for (const p of [...walk(ROOT), ...walk("ee"), "dashboard/components/settingsForms.tsx", "dashboard/components/people.tsx"].filter((p) => p.endsWith(".tsx"))) {
-  for (const m of read(p).matchAll(/<select\b[^>]*>/g)) assert.match(m[0], /className="input/, `${p}: every select uses the input look`);
-}
+// every dropdown is the shared Select now (check:dropdowns)
 
 // the playbook editor saves before it publishes
 const card = read("ee/playbook-card.tsx");

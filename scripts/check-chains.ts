@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { MAX_HOPS, MAX_STEPS, chainOwner, flowProblems, followersOf, readFlow, withAgentTime, type Chain, type Flow } from "../core/flow-rules";
-import { afterChoices, boardGroups, chainHref, linkWords, moveStep, newChain, newChainHref, newKey, placeOf, roomFor, startWords, withStep, withoutStep } from "../dashboard/chain-rules";
+import { chainHref, linkWords, placeOf, roomFor, startWords } from "../dashboard/chain-rules";
 import { chainPayload, readChainPayload } from "../core/job-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
@@ -64,18 +64,11 @@ const flow: Flow = { chains: [
   chain("morning", { steps: [{ agent: "avery" }, { agent: "morgan" }] }),
   chain("gone", { owner: { dept: "old" } }),
 ] };
-const depts = [{ id: "marketing", name: "Marketing" }, { id: "finance", name: "Finance" }];
 assert.deepEqual(placeOf(flow.chains[1], deptOf), { kind: "dept", dept: "marketing", via: "agent", agent: "sloane" });
 assert.deepEqual(placeOf(flow.chains[3], deptOf), { kind: "company" });
 assert.deepEqual(placeOf(chain("avery-own", { owner: { agent: "avery" } }), deptOf), { kind: "company" }, "an agent in no department: the company's");
-const mk = boardGroups(flow, { dept: "marketing" }, deptOf, depts);
-assert.deepEqual(mk.map((g) => [g.title, g.chains.map((c) => c.key)]), [["This department’s chains", ["weekly-post"]], ["Its agents’ chains", ["solo-sloane"]]]);
-assert.deepEqual(boardGroups({ chains: [] }, { dept: "marketing" }, deptOf, depts).map((g) => g.id), ["dept"], "the department's own list always shows");
-assert.deepEqual(boardGroups(flow, "all", deptOf, depts).map((g) => [g.id, g.chains.map((c) => c.key)]), [["company", ["morning", "gone"]], ["marketing", ["weekly-post", "solo-sloane"]], ["finance", ["morgan-close"]]], "Settings: the company's (and any whose department is gone), then each department in the chart's order");
 assert.equal(chainHref(flow.chains[0], deptOf), "/dept/marketing?tab=chains&chain=weekly-post");
 assert.equal(chainHref(flow.chains[3], deptOf), "/settings/schedule?chain=morning#chains");
-assert.equal(newChainHref("sloane", "marketing"), "/dept/marketing?tab=chains&new=sloane");
-assert.equal(newChainHref("avery", null), "/settings/schedule?new=avery#chains");
 
 // ---- the lane's words
 const names = { chain: (k: string) => (k === "post" ? "Weekly post" : k), tool: (t: string) => t };
@@ -89,20 +82,6 @@ assert.equal(linkWords({ agent: "sage", when: "any" }), "then");
 assert.equal(linkWords({ agent: "sage", when: "failed", notBefore: "09:00" }), "then if it failed · not before 9:00 AM");
 
 // ---- making and editing a chain
-assert.equal(newKey(flow, "Weekly post!"), "weekly-post-2", "never a key the flow has");
-const made = newChain(flow, { dept: "marketing" }, "sloane", "  ");
-assert.deepEqual(made, { key: "new-chain", name: "New chain", on: false, start: { type: "button" }, steps: [{ agent: "sloane" }], owner: { dept: "marketing" } }, "a new chain is off and starts with Run chain");
-assert.equal(newChain(flow, null, "avery", "Company thing").owner, undefined);
-const two = withStep(made, 1, "sage");
-assert.deepEqual(two.steps, [{ agent: "sloane" }, { agent: "sage", when: "ok", passAlong: true }], "a step added after another waits for it to work and gets its result");
-const front = withStep(two, 0, "rowan");
-assert.deepEqual(front.steps.map((s) => s.agent), ["rowan", "sloane", "sage"]);
-assert.deepEqual(front.steps[1], { agent: "sloane", when: "ok", passAlong: true }, "the step it pushed down now waits for it");
-assert.deepEqual(withoutStep({ ...two, steps: [{ agent: "a1" }, { agent: "sage", when: "any", notBefore: "09:00", passAlong: true }] }, 0).steps, [{ agent: "sage", passAlong: true }], "the new first step drops what only applies after a step");
-assert.deepEqual(moveStep(two, 1, -1).steps, [{ agent: "sage", passAlong: true }, { agent: "sloane" }]);
-assert.deepEqual(moveStep(two, 0, -1), two, "nothing above the first step");
-assert.deepEqual(flowProblems({ chains: [front] }, crew), []);
-assert.deepEqual(afterChoices({ chains: [post, thanks, any, chain("other")] }, "post").map((c) => c.key), ["other"], "a chain can't start after one that starts after it");
 
 // ---- source: the runner, the server actions and the places
 const runner = read("core/chain.ts");
@@ -112,21 +91,12 @@ assert.match(runner, /continueChain\(origin, c, ctx, res\.runId, \{[^}]*\}, flow
 const actions = read("dashboard/actions.ts");
 const body = (fn: string) => actions.slice(actions.indexOf(`export async function ${fn}`), actions.indexOf("\n}\n", actions.indexOf(`export async function ${fn}`)));
 assert.match(body("saveChain"), /asRole\("owner"\)[\s\S]*chainInFlow\(key, raw\)[\s\S]*flowLooser[\s\S]*controlsOn\(\)[\s\S]*!confirmed/, "only the owner saves a chain, merged into the saved flow; looser needs Controls and a confirm");
-assert.match(body("deleteChain"), /asRole\("owner"\)/);
 assert.match(read("core/chain-save.ts"), /start\$\{after\.length === 1 \? "s" : ""\} after/, "a chain another chain starts after can't be deleted out from under it");
-assert.match(body("previewChain"), /chainInFlow\(key, raw\)/, "Try it checks the chain as it would be saved");
 assert.doesNotMatch(actions, /export async function saveCrewFlow/, "one chain at a time replaces saving the whole canvas");
 assert.ok(!existsSync("dashboard/components/CrewCanvas.tsx"), "the Settings canvas editor is gone");
 const schedPage = read("app/(room)/settings/schedule/page.tsx");
-assert.match(schedPage, /<ChainsBoard d=\{d\} scope="all"/);
 assert.doesNotMatch(schedPage, /CrewCanvas/);
-const dept = read("app/(room)/dept/[id]/page.tsx");
-assert.match(dept, /tab === "chains"\) return <Chains/);
-assert.match(dept, /<ChainsBoard d=\{d\} scope=\{\{ dept: id \}\}/);
 assert.match(read("dashboard/dept-rules.ts"), /\["overview", "agents", "goals", "chains", "approvals"\]/);
-const sheet = read("dashboard/components/agentPage.tsx");
-assert.match(sheet, /href=\{d\.newChain\}>\+ New chain starting with \{d\.name\}/, "the agent page starts a new chain with this agent");
-assert.match(sheet, /href=\{c\.href\}>Open</, "each chain on the agent page opens where it lives");
 assert.doesNotMatch(read("package.json"), /@xyflow/, "the canvas library went with the canvas");
 
 console.log("check:chains ok");

@@ -5,10 +5,7 @@ import { TOOLS } from "../core/tools/catalog";
 import { MEASURES } from "../core/goal-rules";
 import { isCustomToolId } from "../core/custom-mcp-rules";
 import { KNOWN_SERVERS, serviceKey } from "../core/connector-rules";
-import {
-  EMPTY_DRAFT, HEAD_START_TOOLS, MAX_AGENTS, MAX_DEPT_GOALS, MAX_SOURCES, applyPart, departmentTitle, draftGaps, fillAsk, gapNote, gapSentence, lines, peopleOf, readDraft, sourceState,
-  type DeptDraft, type DraftCtx,
-} from "../core/department-rules";
+import { EMPTY_DRAFT, HEAD_START_TOOLS, MAX_AGENTS, MAX_DEPT_GOALS, MAX_SOURCES, applyPart, departmentTitle, draftGaps, fillAsk, gapSentence, lines, peopleOf, readDraft, sourceState, type DeptDraft, type DraftCtx, } from "../core/department-rules";
 import { KIND_WORDS, planProposal, proposalTitle, toolInfoOf } from "../core/proposal-rules";
 
 const ctx: DraftCtx = {
@@ -128,17 +125,11 @@ assert.deepEqual(draftGaps(ok(d, { part: "remove", name: "Tess" }).draft), ["a h
   assert.equal(gapSentence(["a name", "what it is for", "a head"]), "Still needs a name, what it is for and a head before you can propose it.");
   assert.equal(gapSentence([]), "");
   assert.equal(fillAsk(["a head", "at least one goal"]), "Suggest a head and at least one goal for the department draft and put them in the draft.");
-  assert.match(gapNote(["a head"]), /^The department draft still needs a head\. Ask me to suggest them/);
-  assert.equal(gapNote([]), "");
 }
 const card = readFileSync("dashboard/components/department.tsx", "utf8");
 assert.match(card, /gapSentence\(v\.gaps\)/, "the card says in a sentence what is missing");
 assert.match(card, /<Link href=\{companyAskHref\("overview", fillAsk\(v\.gaps\)\)\}/, "and offers a button that opens Avery's chat with the words typed in, to fill it");
 assert.doesNotMatch(card, /disabled=\{v\.gaps/, "never a greyed-out Propose with no way forward");
-const averyChat = readFileSync("core/avery-chat.ts", "utf8");
-assert.match(averyChat, /fill in the whole draft yourself/, "Avery fills the whole draft with suggestions, then asks to confirm");
-assert.match(averyChat, /never say a part is in the draft unless you called Update the department draft/, "and never claims a part she didn't save");
-assert.match(averyChat, /const gap = await draftGapLine\(/, "code adds what the draft still needs under her reply");
 
 // stored and read back: only well-shaped parts survive
 const back = readDraft(JSON.parse(JSON.stringify(d)));
@@ -169,10 +160,6 @@ assert.ok("problem" in filed, "a head (or the propose tool) can't file a departm
 // the wiring: the migration, the chat tools, the owner-only actions and the accept path
 const migration = readFileSync("supabase/migrations/20261221090000_department_proposals.sql", "utf8");
 assert.match(migration, /add constraint proposals_kind_check check \(kind in \('hire', 'grant_tool', 'new_tool', 'retire', 'department'\)\)/);
-const chat = readFileSync("core/avery-chat.ts", "utf8");
-assert.match(chat, /id: "department_menu"/);
-assert.match(chat, /id: "update_department_draft"/);
-assert.match(chat, /first decide whether it needs one new agent or a new department/, "Avery weighs one agent against a department before suggesting either");
 const actions = readFileSync("dashboard/proposalActions.ts", "utf8");
 for (const a of ["proposeDepartment", "discardDepartmentDraft"]) {
   assert.match(actions, new RegExp(`export async function ${a}\\(\\)[^\\n]*\\n\\s*const \\{ me, no \\} = await asRole\\("owner"\\)`), `${a} is the owner's`);

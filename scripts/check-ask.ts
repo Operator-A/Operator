@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ASK, afterStep, askProblems, chainOwner, flowLooser, flowProblems, readFlow, stepName, type Chain, type Step } from "../core/flow-rules";
 import { askMessages, billedBy, keepText, maxOutFor, payerOf, payers, tokensIn } from "../core/ask-rules";
-import { askModel, linkWords, moveStep, newAsk, withStep, withoutStep } from "../dashboard/chain-rules";
 import { runAsk } from "../core/ask-step";
 import type { ModelClient, TurnRequest } from "../integrations/llm";
 import type { Org } from "../core/org-rules";
@@ -38,16 +37,6 @@ assert.equal(chainOwner(chain([{ ask }], { key: "solo-x" })), null, "a one-step 
 assert.match(afterStep(chain([{ agent: "sloane" }, { ask, when: "ok" }]), 0, { status: "failed" }, "America/Chicago").go === false ? "Ask a model only runs when the step before worked." : "", /Ask a model only runs/);
 const stop = afterStep(chain([{ agent: "sloane" }, { ask, when: "ok" }]), 0, { status: "failed" }, "America/Chicago");
 assert.ok(!stop.go && /Ask a model only runs when the step before worked/.test(stop.why));
-assert.equal(askModel([{ id: "a", ready: true, out: 10 }, { id: "b", ready: true, out: 1 }, { id: "c", ready: false, out: 0.1 }]), "b", "the cheapest model that can run here");
-assert.equal(askModel([{ id: "c", ready: false, out: 1 }]), null);
-assert.deepEqual(newAsk("claude-haiku-5-5"), { model: "claude-haiku-5-5", prompt: "", maxUsd: 0.1 });
-const one = chain([{ agent: "sloane" }]);
-const two = withStep(one, 1, newAsk("claude-haiku-5-5"));
-assert.deepEqual(two.steps[1], { ask: { model: "claude-haiku-5-5", prompt: "", maxUsd: 0.1 }, when: "ok", passAlong: true }, "a new Ask a model step waits for the step before and gets its result");
-assert.equal(linkWords(two.steps[1]), "passes its result if it worked");
-const first = moveStep({ ...two, steps: [two.steps[0], { ...two.steps[1], ask }] }, 1, -1);
-assert.deepEqual(first.steps[0], { ask, passAlong: true }, "moved first, it drops what only applies after a step");
-assert.deepEqual(withoutStep(two, 0).steps[0], { ask: two.steps[1].ask, passAlong: true });
 
 // ---- who pays: the owner agent, a department's head, or the company seat; only an agent
 const org: Org = {
@@ -117,17 +106,10 @@ async function main() {
   assert.match(read("core/runs.ts"), /!opts\.quick && \(trigger === "cron"/, "a quick step loads no memory");
   const step = read("core/ask-step.ts");
   assert.doesNotMatch(step, /callMcpTool|callWriteTool|callCustomTool|gateway/, "a quick step reaches no tool");
-  const actions = read("dashboard/actions.ts");
   const save = read("core/chain-save.ts");
   const wc = save.slice(save.indexOf("export async function chainInFlow"), save.indexOf("\n}\n", save.indexOf("export async function chainInFlow")));
   assert.match(wc, /billedBy\(c, await loadOrg\(\)\)/, "saving refuses a chain with no agent to pay");
   assert.match(wc, /modelReady\(a\.model, keys\)/, "saving refuses a model without its key");
-  assert.match(actions, /Would \$\{askWords/, "Try it says what it would ask, and sends nothing");
-  const lane = read("dashboard/components/chains.tsx");
-  assert.match(lane, /withStep\(draft, k, newAsk\(firstModel\)\)/, "the picker adds Ask a model");
-  assert.doesNotMatch(lane, /\["AI", "Ask a model"/, "Ask a model is no longer Coming soon");
-  assert.match(lane, /maxLength=\{ASK\.promptMax\}/);
-  assert.match(lane, /max=\{ASK\.maxUsd\}/);
   assert.match(read("docs/chains.md"), /## Slice 2: Ask a model \(built\)/);
   console.log("check:ask ok");
 }

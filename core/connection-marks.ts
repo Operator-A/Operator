@@ -47,7 +47,6 @@ const LETTERS = { mercury: "Mercury", klaviyo: "Klaviyo", openai: "OpenAI", xai:
 
 export type GlyphKey = keyof typeof GLYPHS;
 export type MarkKey = GlyphKey | keyof typeof LETTERS;
-export const MARK_KEYS = [...Object.keys(GLYPHS), ...Object.keys(LETTERS)] as MarkKey[];
 
 /** What dashboard/components/mark.tsx draws. Plain data, so a server page can hand it to a client component. */
 export type MarkData =
@@ -115,12 +114,6 @@ export function markOfServer(id: string): MarkData | null {
   return key ? markOf(key) : null;
 }
 
-/** A read or report tool's mark, from what it needs (core/tools/catalog.ts `needs`): the first need that is a server. */
-export function markOfNeeds(needs: readonly string[] | undefined): MarkData | null {
-  for (const n of needs ?? []) { const m = markOfServer(n); if (m) return m; }
-  return null;
-}
-
 /** The server whose write tool becomes this gateway action type (an approval card's tool), from the profiles. */
 export function serverOfAction(actionType: string): McpId | null {
   for (const [id, s] of Object.entries(MCP_SERVERS) as [McpId, (typeof MCP_SERVERS)[McpId]][]) {
@@ -130,7 +123,6 @@ export function serverOfAction(actionType: string): McpId | null {
   const head = actionType.split(".")[0];
   return actionType.includes(".") && isMcpId(head) ? head : null;
 }
-export const markOfAction = (actionType: string): MarkData | null => { const s = serverOfAction(actionType); return s ? markOfServer(s) : null; };
 
 /** A model maker's mark. */
 export const markOfMaker = (maker: string): MarkData | null => (Object.prototype.hasOwnProperty.call(MAKER_MARK, maker) ? markOf(MAKER_MARK[maker]) : null);

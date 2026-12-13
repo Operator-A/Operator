@@ -281,11 +281,11 @@ for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl
   assert.match(runs, /if \(trigger === "setup"\) \{[\s\S]{0,600}setupRunBlock\(\{ agentId, enabled: !!agent\.enabled, departments: depts\.count \?\? 0,/, "a setup run is held to setupRunBlock");
   assert.match(credits, /setupFreeOpen\(\)/, "the free allowance asks setupFreeOpen");
   assert.match(setup, /export async function setupFreeOpen[\s\S]{0,200}freeSetupOpen\(/);
-  assert.match(room, /Promise\.all\(\[getFloor\(\), settingUp\(\)[\s\S]*?if \(setup\) redirect\("\/start"\);/, "the Company page sends a business mid-setup to /start, a part-installed pick included");
+  assert.match(room, /if \(await settingUp\(\)\) redirect\("\/start"\);/, "home (Jobs) sends a business mid-setup to /start, a part-installed pick included");
   assert.match(setup, /export async function settingUp[\s\S]{0,300}picked\.length > 0/);
   assert.match(page, /if \(!setting && !state\.wrapUp\) redirect\("\/"\)/, "/start keeps the founder through First run");
   assert.match(page, /jobFloor\(health\)\.then\(firstJobView\)/, "First run reads a small floor, not getFloor");
-  assert.match(page, /action=\{setupToCompany\} follow>Go to your Company page/, "First run ends on the Company page");
+  assert.match(page, /action=\{setupToCompany\} follow>Go to your jobs/, "First run ends on Jobs (home)");
   assert.match(page, /if \(!rows\.some\(\(r\) => r\.ready\)\) return <WaitingRun/, "with nothing ready, First run says each waits on a tool and moves on (no dead end)");
   assert.doesNotMatch(page, /setupToBrand|Next: your brand book/, "the brand book is no longer after First run");
   {

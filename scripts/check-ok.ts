@@ -1,11 +1,9 @@
 // Wait for my OK, a quick chain step (chains slice 3, docs/chains.md): `npm run check:ok`. Tests the rules
-// (core/flow-rules.ts okProblems, core/chain-ok-rules.ts, dashboard/chain-rules.ts okFits) and reads source for the
 // table, the runner, the decision, the expiry and the cards. No database.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { OK, afterStep, flowLooser, flowProblems, okProblems, readFlow, stepName, withAgentTime, type Chain, type Step } from "../core/flow-rules";
 import { keepFacts, leftWords, okCard, okChainHref, okDept, okDoneWords, okDue, okStillHolds } from "../core/chain-ok-rules";
-import { okFits, withStep } from "../dashboard/chain-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const crew = { ids: ["sloane", "sage", "rowan"], manualOnly: new Set<string>(), models: ["claude-haiku-5-5"] };
@@ -42,13 +40,6 @@ const mid = withAgentTime({ chains: [chain([{ agent: "sloane" }, ok, { agent: "s
 assert.ok("flow" in mid && mid.flow.chains[0].steps.filter((s) => s.ok).length === 1, "two OKs in a row become one");
 
 // ---- the lane's picker
-assert.equal(okFits(c, 0), false, "not first");
-assert.equal(okFits(c, 1), false, "not next to another OK");
-assert.equal(okFits(c, 2), false);
-assert.equal(okFits(c, 3), true, "after the last step");
-const added = withStep(chain([{ agent: "sloane" }, { agent: "rowan", when: "ok", passAlong: true }]), 1, { ok: {} });
-assert.deepEqual(added.steps[1], { ok: {}, when: "ok" }, "an added OK waits for the step before to work, and passes nothing itself");
-assert.deepEqual(flowProblems({ chains: [added] }, crew), []);
 
 // ---- the card
 const now = Date.parse("2026-11-24T16:00:00Z");
@@ -98,8 +89,5 @@ assert.match(act, /continueChain\(origin, c, ctx, parent, \{ status: "ok" \}, fl
 assert.match(act, /audit\(me, approved \? "chain_ok_approve" : "chain_ok_reject"/);
 assert.match(read("app/api/dispatch/route.ts"), /expireOks\(now\)/);
 assert.match(read("dashboard/components/inbox.tsx"), /<ChainOkCard c=\{k\}/, "a chain's OK card opens in the Inbox (inbox slice 1)");
-assert.match(read("app/(room)/dept/[id]/page.tsx"), /oks = \(allOks \?\? \[\]\)\.filter\(\(c\) => c\.dept === id\)/);
-assert.match(read("dashboard/components/chains.tsx"), /withStep\(draft, k, \{ ok: \{\} \}\)/, "the picker offers Wait for my OK");
-assert.doesNotMatch(read("dashboard/components/chains.tsx"), /"Wait for my OK", "An approval card/, "no longer Coming soon");
 
 console.log("check:ok passed");

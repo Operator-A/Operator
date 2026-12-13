@@ -38,8 +38,6 @@ export interface Seat {
 }
 export interface Org { departments: Department[]; seats: Seat[] }
 
-export const EMPTY_ORG: Org = { departments: [], seats: [] };
-
 const bySort = <T extends { sort: number }>(a: T, b: T) => a.sort - b.sort;
 
 export const companySeat = (o: Org) => o.seats.find((s) => s.departmentId == null) ?? null;
@@ -92,20 +90,6 @@ export function deptSlug(name: string): string {
 
 export const cleanTitle = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
 export const cleanSub = (s: unknown) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
-
-/** Anything wrong with a chart as read from the database, in words. The chart still shows. */
-export function orgProblems(o: Org): string[] {
-  const out: string[] = [];
-  const ids = new Set(o.seats.map((s) => s.id));
-  for (const s of o.seats) {
-    if (s.parentId && !ids.has(s.parentId)) out.push(`“${s.title}” sits under a seat that isn’t there.`);
-    const p = s.parentId ? o.seats.find((x) => x.id === s.parentId) : null;
-    if (p && p.departmentId !== s.departmentId) out.push(`“${s.title}” sits under a seat in another department.`);
-    if (depthOf(o, s) > MAX_DEPTH) out.push(`“${s.title}” sits deeper than ${MAX_DEPTH} levels.`);
-  }
-  for (const d of o.departments) if (!headOf(o, d.id)) out.push(`${d.name} has no head seat.`);
-  return out;
-}
 
 // ---- Department limits (slice 2). A department can only be stricter than the company: its budget
 // sits on top of each agent's daily budget, and its email cap is held at or under the company's.
@@ -260,22 +244,6 @@ export function deptAgentIds(org: Org, deptId: string): string[] {
 // ---- Adding an agent to a department (card 370). From Crew's "Not in a department yet" or a move card
 // the owner approves (a move_agent proposal). Where an agent sits still gives it nothing by itself.
 
-/** One place an agent can go in a department: an open seat, or (seatId null) a new seat under the head. */
-export interface PlaceSpot { seatId: string | null; label: string }
-
-/** Where an agent can go in a department: a new seat under the head first, then its open seats, head seat first, in chart order. */
-export function placeSpots(o: Org, deptId: string): PlaceSpot[] {
-  const head = headOf(o, deptId);
-  if (!head) return [];
-  const open = [head, ...below(o, head.id)].filter((s) => s.holder === "open");
-  const roomForNew = o.seats.length < MAX_SEATS && depthOf(o, head) + 1 <= MAX_DEPTH;
-  const under = head.holder === "agent" ? "the head" : head.title;
-  return [
-    ...(roomForNew ? [{ seatId: null, label: `New seat under ${under}` }] : []),
-    ...open.map((s) => ({ seatId: s.id, label: s.parentId == null ? `${s.title} (open head seat)` : `${s.title} (open)` })),
-  ];
-}
-
 /** What a new seat for an agent is called: its role, or its name when it has no role of its own. */
 export const seatTitleFor = (a: { name: string; role?: string | null }) => cleanTitle(a.role && a.role !== "Built in the app" ? a.role : a.name) || "Agent";
 
@@ -321,10 +289,4 @@ export function planPlacement(o: Org, agentId: string, deptId: string, seatId: s
   const t = cleanTitle(title);
   if (!t) return { problem: "Give the seat a name." };
   return { parentId: head.id, title: t };
-}
-
-/** Who an open seat sits under, by name ("you" for the owner): an agent pack joins under them. */
-export function seatParentName(chart: Pick<Org, "seats">, seatId: string, nameOf: (agentId: string) => string | null | undefined): string | null {
-  const up = chart.seats.find((x) => x.id === chart.seats.find((s) => s.id === seatId)?.parentId);
-  return up?.holder === "agent" && up.agentId ? nameOf(up.agentId) ?? null : up?.holder === "owner" ? "you" : null;
 }

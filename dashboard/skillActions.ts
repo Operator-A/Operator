@@ -5,14 +5,11 @@
 // client never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
-import { addFromFile, addLineToSkill, createSkill, discardSuggestion, editSkill, goBackSkill, importSkill, keepSuggestion, readSkill, setAgentSkill, takeUpdate } from "@/core/skills";
+import { addFromFile, createSkill, discardSuggestion, editSkill, goBackSkill, importSkill, keepSuggestion, readSkill, setAgentSkill, takeUpdate } from "@/core/skills";
 import { builtInSkills, communitySkills } from "@/core/skills-catalog";
 import { SKILL_FILE_ID, updateFor } from "@/core/skill-catalog-rules";
 import { parseSkillMd } from "@/core/skill-md-rules";
 import { asRole } from "./data";
-import { db } from "@/core/db";
-import { withActor } from "@/core/actor";
-import { discardLesson } from "@/core/memory";
 
 interface Result { ok: boolean; text: string; href?: string }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -104,25 +101,6 @@ export async function discardSkillSuggestion(id: string): Promise<Result> {
     await audit(me, "skill_discard", r.skillId ?? id, { title: r.title.slice(0, 60), agent: r.agentId });
     redraw(r.skillId ?? undefined, r.agentId ?? undefined);
     return { ok: true, text: "Discarded. Nothing changed." };
-  } catch (e) { return fail(e); }
-}
-
-/** "Add to a skill" on a waiting lesson's Keep picker: the lesson becomes the last step of one skill (a new version), and the
- * lesson itself is discarded so it doesn't also load as a note. Owner only. */
-export async function lessonToSkill(lessonId: string, skillId: string): Promise<Result> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  if (typeof lessonId !== "string" || !UUID.test(lessonId) || typeof skillId !== "string" || !UUID.test(skillId)) return { ok: false, text: "Unknown lesson or skill." };
-  try {
-    const { data: l, error } = await db().from("agent_memory").select("text").eq("id", lessonId).eq("grp", "lesson").eq("state", "proposed").maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!l) return { ok: false, text: "That lesson is gone." };
-    const r = await addLineToSkill(skillId, String(l.text), me.email);
-    if (!r.ok) return r;
-    await withActor(me.email, () => discardLesson(lessonId));
-    await audit(me, "skill_edit", skillId, { title: r.title.slice(0, 60), version: r.version, from: "lesson" });
-    redraw(skillId);
-    revalidatePath("/", "layout");
-    return { ok: true, text: `Added to “${r.title}” as v${r.version}.` };
   } catch (e) { return fail(e); }
 }
 

@@ -5,7 +5,6 @@ import { isDoerId } from "@/core/jobmap-rules";
 import { imageLink } from "@/core/image-step";
 import { when } from "@/dashboard/format";
 import { chainRunImages, chainRunView, type ChainRunView } from "@/core/chain-view";
-import { IMAGE_MODELS, takesQuality } from "@/core/image-rules";
 import { PROVIDER_BY_ID } from "@/core/model-key-rules";
 import { pendingOks } from "@/core/chain-ok";
 import type { OkCard } from "@/core/chain-ok-rules";
@@ -20,13 +19,13 @@ import { settings } from "@/core/settings";
 import { openJobsThisWeek } from "@/core/plans";
 import { DEFAULT_BUDGET, loadMemory, memoryView, proposedLessons, readPages, type MemoryEvent, type MemoryLoad, type MemoryRow, type PageLoad, type SharedLine } from "@/core/memory";
 import type { Reach } from "@/core/memory-rules";
-import { agentDepartment, agentNames, loadOrg, seatOf, type Org } from "@/core/org";
+import { agentDepartment, agentNames, loadOrg, type Org } from "@/core/org";
 import { reactionTally, reactionsOf, reactionsOnRun, type Reaction } from "@/core/reactions";
 import type { Tally } from "@/core/reaction-rules";
-import { APPROVAL_LABELS, APPROVAL_TOOLS, MAX_CHAINS, MAX_STEPS, METRICS, listFlowVersions, loadFlow, nextFirings, readFlow, type Chain, type Crew } from "@/core/flow";
+import { readFlow, type Chain, type Crew } from "@/core/flow";
 import { TOOLS } from "@/core/tools/catalog";
 import { BOOKKEEPING } from "@/core/scoreboard-rules";
-import { CLAUDE_KEY_ID, mcpStatuses, modelKeysReady, vaultReady, type McpStatus } from "@/integrations/mcp";
+import { CLAUDE_KEY_ID, mcpStatuses, vaultReady, type McpStatus } from "@/integrations/mcp";
 import { claudeState } from "./claude";
 import { claudeReady } from "@/core/claude-choice-rules";
 import { orgId, withOrg } from "@/core/tenancy";
@@ -40,17 +39,10 @@ import type { CrewMember, IntegrationId } from "./crew";
 import { buildCrew, memberOf, type RosterRow, type RosterSpec } from "./roster";
 import { runCostOf, type CostSpec } from "./cost";
 import { realCost } from "@/core/cost-rules";
-import type { ChainAgent, ChainDraftView, ChainImageModel, ChainModel, ChainsData } from "./components/chains";
-import { listChainDrafts } from "@/core/chain-drafts";
-import { draftChanges, draftStale } from "@/core/chain-draft-rules";
-import type { ChainNames } from "@/core/chain-view-rules";
-import { payers } from "@/core/ask-rules";
-import { NO_MODEL_KEYS, modelReady } from "@/core/agent-spec";
 import { MODEL_LIST } from "@/integrations/models";
-import { SESSION_COOKIE, controlsOn, sessionOf } from "./session";
+import { SESSION_COOKIE, sessionOf } from "./session";
 import { memberById } from "@/core/members";
 import { atLeast, refusal, type Member, type Role } from "@/core/roles";
-import { startMarks } from "@/dashboard/marks";
 
 /** A signed-in member: who they are, the org this session is in, and the auth user their sign-in is tied to. */
 export type SessionMember = Member & { orgId: string; userId: string | null };
@@ -667,77 +659,6 @@ export async function getMemory(agentId: string): Promise<{ tab: MemoryTab | nul
     return { tab: null, problem: /agent_memory|memory_events|schema cache|does not exist/i.test(msg) ? "The memory tables aren’t in Supabase yet. Apply the agent memory migration (see the PR) and this tab fills in." : msg };
   }
 }
-
-// ---- Chains (chains slice 1, card 430): a department's Chains tab and Settings > Schedule
-
-/**
- * The saved chains and what their editor needs: every agent a step can pick (where it runs, its department, what a
- * run costs from real runs), the departments, and, for Settings, the flow's versions. A problem in place of the
- * chains when the crew_flow table isn't there yet.
- */
-export async function getChains(r: Roster, tz: string, versions = false): Promise<ChainsData> {
-  await requireSession();
-  const chart = r.chart;
-  const deptOf: Record<string, string | null> = Object.fromEntries(r.palette.ids.map((id) => [id, chart ? seatOf(chart, id)?.departmentId ?? null : null]));
-  const where = new Map<string, string>();
-  const retired = new Set<string>();
-  if (health().supabase) {
-    // stage comes with hire, train and retire (slice 1's migration); the older shape until then
-    const { data } = await db().from("agents").select("id, runs_on, stage").then((x) => (x.error ? db().from("agents").select("id, runs_on") : x));
-    for (const a of (data ?? []) as { id: string; runs_on: string | null; stage?: string | null }[]) { where.set(a.id, a.runs_on ?? "operator"); if (a.stage === "retired") retired.add(a.id); }
-  }
-  const palette: ChainAgent[] = r.palette.ids.map((id) => {
-    const a = r.byId[id];
-    const model = a?.model ?? r.agents[id]?.model;
-    return {
-      id, name: a?.name ?? id, role: a?.role ?? "", job: a?.job ?? "", hue: a?.hue ?? "#999",
-      enabled: !!r.agents[id]?.enabled, buttonOnly: r.palette.manualOnly.has(id), dept: deptOf[id],
-      claude: where.get(id) === "claude", model: MODEL_LIST.find((m) => m.id === model)?.label ?? model ?? null,
-      metrics: METRICS[id] ?? [], perRun: a?.perRun ?? null, estimated: a?.costBasis === "estimate", retired: retired.has(id),
-    };
-  });
-  // Ask a model steps (chains slice 2): the models and whether each can run here, and who pays for a chain's steps
-  const keys = await modelKeysReady().catch(() => NO_MODEL_KEYS);
-  const models: ChainModel[] = MODEL_LIST.map((m) => ({ id: m.id, label: m.label, ready: modelReady(m.id, keys), in: m.in, out: m.out }));
-  // Make an image steps (slice 4): the image models and whether each can run here (its provider's key is saved)
-  const imageModels: ChainImageModel[] = IMAGE_MODELS.map((m) => ({
-    id: m.id, label: m.label, ready: !!keys[m.provider], maker: m.maker, quality: takesQuality(m),
-    needs: m.provider === "gateway" ? "the AI Gateway key on Connections" : `a ${PROVIDER_BY_ID[m.provider].name} key on Connections > Other models`,
-  }));
-  const base = {
-    palette, deptOf, depts: (chart?.departments ?? []).map((d) => ({ id: d.id, name: d.name })), models, imageModels, payers: payers(chart),
-    approvalTools: APPROVAL_TOOLS.map((t) => ({ id: t, label: APPROVAL_LABELS[t] ?? t })),
-    startMarks: startMarks(APPROVAL_TOOLS),
-    controls: controlsOn(), maxSteps: MAX_STEPS, maxChains: MAX_CHAINS, now: r.now, tz,
-  };
-  const empty = { version: 0, flow: { chains: [] }, problems: [], versions: [], next: {}, drafts: [] };
-  if (!health().supabase) return { ...base, ...empty, problem: "Supabase isn’t set up, so there are no chains to show." };
-  try {
-    const [active, all, waiting] = await Promise.all([
-      loadFlow(r.palette), versions ? listFlowVersions(r.palette) : Promise.resolve([]),
-      // chains drafted from Claude (card 435); none until that migration is applied
-      listChainDrafts().catch(() => []),
-    ]);
-    const next = Object.fromEntries(active.flow.chains.map((c) => [c.key, nextFirings(c, r.now, 3, tz).map((t) => new Date(t).toISOString())]));
-    const n: ChainNames = {
-      agent: (id) => palette.find((a) => a.id === id)?.name ?? id, dept: (id) => chart?.departments.find((d) => d.id === id)?.name ?? id,
-      chain: (key) => active.flow.chains.find((c) => c.key === key)?.name ?? key, tool: (id) => APPROVAL_LABELS[id] ?? id,
-      model: (id) => MODEL_LIST.find((m) => m.id === id)?.label ?? id, claude: (id) => !!palette.find((a) => a.id === id)?.claude,
-    };
-    const drafts: ChainDraftView[] = waiting.map((w) => {
-      const now = active.flow.chains.find((c) => c.key === w.key) ?? null;
-      return { id: w.id, key: w.key, chain: w.chain, isNew: !w.base, changes: draftChanges(w.base, w.chain, n), note: w.note, by: w.by, at: w.at, stale: draftStale(w.base, now) };
-    });
-    return {
-      ...base, version: active.version, flow: active.flow, problems: active.problems, next, drafts,
-      versions: all.map((v) => ({ version: v.version, active: v.active, note: v.note, createdBy: v.createdBy, createdAt: v.createdAt, chains: v.flow.chains.length, on: v.flow.chains.filter((c) => c.on).map((c) => c.name) })),
-    };
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    return { ...base, ...empty, problem: /crew_flow/.test(msg) ? "The crew_flow table isn’t in Supabase yet: apply the migration 20261112200000_crew_flow.sql." : `Supabase: ${msg}` };
-  }
-}
-
 /**
  * The run view of the chain run this run belongs to (chains slice 5): its steps as a timeline, plus a short signed
  * link to each picture it made. Null when the run isn't in a chain (or the columns aren't there yet).

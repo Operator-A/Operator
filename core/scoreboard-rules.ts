@@ -4,7 +4,6 @@
 // The number an owner picks never changes what an agent may do; it is only what the page shows first.
 import { fmt, STATUS_WORDS, type GoalStatus, type Unit } from "@/core/goal-rules";
 import { METRIC_UNITS, metricWord, type MetricUnit } from "@/core/widget-rules";
-import { LEVEL_WORDS, TRUST, type Level, type Standing } from "@/core/trust-rules";
 import { costColumns, decimalsOf, lineHead, lineView, type ColHead, type ColView, type LineHead, type LineView, type QuietWhy } from "@/core/chart-rules";
 
 /** Keys every run writes for OPERATOR's own bookkeeping (core/runner.ts): never an agent's number. */
@@ -68,18 +67,6 @@ export function packNumber(raw: unknown): { score: Score | null; problems: strin
   return { score: readScore({ source: "run", key, label, unit: raw.unit ?? unitOfKey(key), better: raw.better, target: t }), problems: [] };
 }
 
-/** The number an export writes into a pack: a run number as saved; a goal number or none writes nothing. */
-export function toPackNumber(raw: unknown): PackNumber | undefined {
-  const s = readScore(raw);
-  if (!s || s.source !== "run") return undefined;
-  return { key: s.key, label: s.label, unit: s.unit, better: s.better, ...(s.target != null ? { target: s.target } : {}) };
-}
-
-/** A metric key in words: "open_orders" → "Open orders". */
-export const keyLabel = (key: string): string => {
-  const w = key.replace(/_+/g, " ").trim().replace(/\b(usd|pct)\b/g, "").replace(/\s+/g, " ").trim();
-  return (w.charAt(0).toUpperCase() + w.slice(1)).slice(0, MAX_SCORE_LABEL) || key.slice(0, MAX_SCORE_LABEL);
-};
 /**
  * How a key's value reads, from its name and a value it took: money, a share, a count, or a plain rate. A key ending
  * in _pct is already a percent everywhere in OPERATOR (open_rate_pct is 43.48), so it reads as a plain number; a
@@ -90,38 +77,6 @@ export function unitOfKey(key: string, sample: number | null = null): MetricUnit
   if (/(^|_)(pct|percent)$/.test(key)) return "rate";
   if (/(^|_)(share|repeat_rate|margin)$/.test(key)) return "pct";
   return sample != null && !Number.isInteger(sample) ? "rate" : "count";
-}
-
-export interface ScoreInput { source?: unknown; key?: unknown; goalId?: unknown; label?: unknown; better?: unknown; target?: unknown }
-/**
- * What the owner's pick saves, or why it can't. A run number must be one its runs counted in the last 30 days and
- * not a bookkeeping key; a goal must be one of its own department's. The label is short and has no links.
- */
-export function planScore(i: ScoreInput, ctx: { keys: readonly { key: string; sample: number }[]; goals: readonly { id: string; title: string }[] }): { score: Score } | { error: string } {
-  if (i.source === "goal") {
-    const g = ctx.goals.find((x) => x.id === i.goalId);
-    if (!g) return { error: "Pick one of its department’s goals." };
-    const label = tidy(i.label) || tidy(g.title).slice(0, MAX_SCORE_LABEL);
-    if (!okLabel(label)) return { error: `Give it a name of at most ${MAX_SCORE_LABEL} characters, with no links.` };
-    return { score: { source: "goal", goalId: g.id, label } };
-  }
-  if (i.source !== "run") return { error: "Pick a number." };
-  const key = String(i.key ?? "");
-  if (!KEY.test(key)) return { error: "Pick a number its runs counted in the last 30 days." };
-  if (BOOKKEEPING.has(key)) return { error: "That one is OPERATOR’s own bookkeeping. Pick a number its work counts." };
-  const k = ctx.keys.find((x) => x.key === key);
-  if (!k) return { error: "Pick a number its runs counted in the last 30 days." };
-  const label = tidy(i.label) || keyLabel(key);
-  if (!okLabel(label)) return { error: `Give it a name of at most ${MAX_SCORE_LABEL} characters, with no links.` };
-  if (i.better !== "up" && i.better !== "down") return { error: "Say whether higher or lower is better." };
-  const raw = tidy(i.target).replace(/[$,%\s]/g, "");
-  let target: number | null = null;
-  if (raw) {
-    target = Number(raw);
-    if (!Number.isFinite(target) || Math.abs(target) > MAX_TARGET) return { error: "The target is a number, like 5." };
-    if (unitOfKey(key, k.sample) === "pct") target = target / 100; // a share typed as 40 for 40%
-  }
-  return { score: { source: "run", key, label, unit: unitOfKey(key, k.sample), better: i.better, target } };
 }
 
 // ---- dates in the business's time zone
@@ -158,38 +113,6 @@ export const NOT_WORK: ReadonlySet<string> = new Set(["chat", "preview", "approv
 /** A finished run of its own work: what its number and Results count (a try's numbers never move its number). */
 export const workRun = (r: { trigger: string; status: string }) => !NOT_WORK.has(r.trigger) && r.status === "ok";
 const val = (m: unknown, key: string): number | null => { const v = isObj(m) ? m[key] : undefined; return typeof v === "number" && Number.isFinite(v) ? v : null; };
-
-/** Each number its work runs counted in the last 30 days and a value it took: what planScore may accept. */
-export function countedKeys(runs: readonly RunRow[], now: number): { key: string; sample: number }[] {
-  const from = now - 30 * 864e5, out = new Map<string, number>();
-  for (const r of runs) {
-    if (Date.parse(r.at) < from || !workRun(r) || !isObj(r.metrics)) continue;
-    for (const [k, v] of Object.entries(r.metrics)) if (KEY.test(k) && !BOOKKEEPING.has(k) && typeof v === "number" && Number.isFinite(v) && !out.has(k)) out.set(k, v);
-  }
-  return [...out].map(([key, sample]) => ({ key, sample }));
-}
-
-export interface Choice { id: string; source: "run" | "goal"; key?: string; goalId?: string; label: string; now: string; unit?: MetricUnit; sample?: number }
-/** What the owner can pick: each number its runs counted in the last 30 days (latest value), then its department's goals. */
-export function numberChoices(runs: readonly RunRow[], goals: readonly { id: string; title: string; latest: string | null }[], tz: string, now: number, keep: string | null = null): Choice[] {
-  const from = now - 30 * 864e5;
-  const seen = new Map<string, { v: number; at: number }>();
-  for (const r of runs) {
-    const t = Date.parse(r.at);
-    if (t < from || !workRun(r) || !isObj(r.metrics)) continue;
-    for (const [k, v] of Object.entries(r.metrics)) {
-      if (BOOKKEEPING.has(k) || !KEY.test(k) || typeof v !== "number" || !Number.isFinite(v)) continue;
-      const had = seen.get(k);
-      if (!had || t > had.at) seen.set(k, { v, at: t });
-    }
-  }
-  // most recently counted first; the current pick always stays on the list
-  const runChoices: Choice[] = [...seen.entries()].sort((a, b) => b[1].at - a[1].at || a[0].localeCompare(b[0])).filter(([k], i) => i < 12 || k === keep).map(([k, x]) => {
-    const unit = unitOfKey(k, x.v);
-    return { id: `run:${k}`, source: "run", key: k, label: keyLabel(k), now: `${metricWord(x.v, unit)} ${dayWord(x.at, tz, now)}`, unit, sample: x.v };
-  });
-  return [...runChoices, ...goals.map((g) => ({ id: `goal:${g.id}`, source: "goal" as const, goalId: g.id, label: `Goal: ${tidy(g.title).slice(0, 60)}`, now: g.latest ?? "Not read yet" }))];
-}
 
 // ---- its number
 export type Light = "green" | "amber" | "red";
@@ -350,16 +273,6 @@ export function approvalsView(decided: readonly { status: string; at: string }[]
   return { value: `${asIs} of ${total}`, sub: ["went through as-is", ...(edited ? [`${edited} edited`] : []), ...(turnedDown ? [`${turnedDown} turned down`] : [])].join(" · "), asIs, edited, turnedDown, total };
 }
 
-/** Where one action it holds stands on the trust ladder, in words. OPERATOR never moves it by itself. */
-export function trustLine(level: Level, s: Standing): string {
-  if (level !== "draft") return `${LEVEL_WORDS[level]}: it goes ahead without asking first.`;
-  if (s.kind === "owner") return "Only you move this one up.";
-  if (s.kind === "top") return "It’s as far as it goes.";
-  if (s.kind === "offer") return `${s.clean} of its last ${TRUST.window} clean. OPERATOR suggests Allow.`;
-  const base = s.decided >= TRUST.window ? `${s.clean} of its last ${TRUST.window} clean.` : `${s.clean} of ${s.decided} clean so far.`;
-  return `${base} OPERATOR can suggest Allow at ${TRUST.needed} of ${TRUST.window}.${s.blocked ? " A wrong or against-policy turn-down holds it back." : ""}`;
-}
-
 // ---- results
 export interface ResultsView { value: string; sub: string; done: number; failed: number; rows: { label: string; value: string }[] }
 /** What it got done this month: runs finished and failed, actions applied, reports sent, and your ratings. */
@@ -503,26 +416,4 @@ export function boardRow(x: BoardInput): ScoreRow {
     res: res.value, resSub: res.sub,
     chip: x.life?.chip ?? null, ask: x.life?.ask ?? null, ready: x.life?.ready ?? false, hint: x.life?.hint ?? null,
   };
-}
-
-/** Behind first, then close, then no light (no target, or no number yet), then on track. */
-const RANK: Record<Light | "none", number> = { red: 0, amber: 1, none: 2, green: 3 };
-/**
- * The card's order: on duty before off duty, then behind, close, no target, on track; within each, a row with a
- * value before one without, then by name.
- */
-export function sortRows(rows: readonly ScoreRow[]): ScoreRow[] {
-  return [...rows].sort((a, b) =>
-    Number(!a.onDuty) - Number(!b.onDuty)
-    || RANK[a.light ?? "none"] - RANK[b.light ?? "none"]
-    || Number(a.value == null) - Number(b.value == null)
-    || a.name.localeCompare(b.name));
-}
-
-/** The Company card shows only agents on duty (decided 2026-12-07); a department's shows all of its own. */
-export const companyRows = (rows: readonly ScoreRow[]): ScoreRow[] => sortRows(rows.filter((r) => r.onDuty));
-
-/** The header's counts: behind, close, on track. */
-export function boardCounts(rows: readonly ScoreRow[]): { behind: number; close: number; onTrack: number } {
-  return { behind: rows.filter((r) => r.light === "red").length, close: rows.filter((r) => r.light === "amber").length, onTrack: rows.filter((r) => r.light === "green").length };
 }

@@ -7,8 +7,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { mergePacks, packProblems, versionAtLeast, PACK_MAX_BYTES, type AgentPack, type DepartmentPack, type Pack } from "../core/pack-rules";
 import { agentPackProblems, crewProblems, installRows } from "../core/install-rules";
-import { livePlan, liveRows, seatPlan } from "../core/pack-install-rules";
-import { agentDraft, deptDraft } from "../core/pack-export-rules";
+import { seatPlan} from "../core/pack-install-rules";
 import { BOOKKEEPING, packNumber, readScore } from "../core/scoreboard-rules";
 import { TOOLS } from "../core/tools/catalog";
 import { OPERATOR_VERSION } from "../core/version";
@@ -151,8 +150,6 @@ for (const t of all) for (const a of t.kind === "agent" ? [t.agent] : t.agents) 
 }
 for (const r of rows.agents) assert.ok(readScore(r.score)?.source === "run", `${String(r.id)}: installing sets its number`);
 // a department into a business that already runs carries its numbers too
-const live1 = liveRows(by("finance"), livePlan(by("finance"), { deptIds: [], deptNames: [], agentIds: [], chainKeys: [], seats: 0, topSort: 0 }), []);
-assert.ok(live1.rows.agents.every((a) => readScore(a.score)?.source === "run"), "a live department install sets each agent's number");
 assert.deepEqual(readScore(rows.agents.find((a) => a.id === "cfo")!.score), { source: "run", key: "runway_months", label: "Months of runway", unit: "rate", better: "up", target: null });
 // a pack without a number still installs, and its agent says Not picked yet (no score column written at all)
 const bare = structuredClone(by("finance"));
@@ -177,20 +174,11 @@ withNumber.agent.number = { key: "no_seo_title", label: "Products with no search
 const open = { holder: "open", title: "Search and SEO", sub: "" };
 assert.deepEqual(seatPlan(withNumber, open, new Set(), []).agent.score, { source: "run", key: "no_seo_title", label: "Products with no search title", unit: "count", better: "down", target: 0 });
 assert.ok(!("score" in seatPlan(agentPack, open, new Set(), []).agent), "an agent pack with no number installs without one");
-// export writes a run number into the pack; a goal number (its id is this business's alone) never
-const live = { id: "b_otto", name: "Otto", role: "Search and SEO", model: agentPack.agent.model, icon: null, hue: null, daily_budget_usd: 1, manual_only: false, spec: agentPack.spec, playbook: agentPack.playbook };
-const ex = (score: unknown) => (agentDraft({ agent: { ...live, score }, seat: { title: "Search and SEO", sub: "" }, chains: [] }, { name: "Search and SEO", about: "Search titles.", appVersion: OPERATOR_VERSION }).pack as AgentPack).agent.number;
-assert.deepEqual(ex({ source: "run", key: "no_seo_title", label: "No search title", unit: "count", better: "down", target: 3 }), { key: "no_seo_title", label: "No search title", unit: "count", better: "down", target: 3 });
-assert.equal(ex({ source: "goal", goalId: "6f9619ff-8b86-4011-b42d-00c04fc964ff", label: "Orders" }), undefined, "a goal number stays home");
-assert.equal(ex(null), undefined, "no number, none written");
-const dd = deptDraft({ dept: { id: "finance", name: "Finance", leadChecksDrafts: true, overview: null }, seats: [{ id: "s1", parentId: null, title: "Head of money", sub: "", holder: "agent", agentId: "b_otto", sort: 0 }], agents: [{ ...live, id: "b_otto", score: { source: "run", key: "runway_months", label: "Runway", unit: "rate", better: "up", target: 6 } }], chains: [], goals: [] }, { name: "Money", about: "The money side.", appVersion: OPERATOR_VERSION });
-assert.deepEqual((dd.pack as DepartmentPack).agents[0].number, { key: "runway_months", label: "Runway", unit: "rate", better: "up", target: 6 }, "a department export writes each agent's number");
 // the install retries leave out only the columns an older database lacks, in either order
 const pi = readFileSync("core/pack-install.ts", "utf8");
 assert.match(pi, /NEWER_AGENT_COLS = \["pack", "score"\]/);
 assert.match(pi, /const col = NEWER_AGENT_COLS\.find\(\(c\) => error!\.message\.includes\(c\) && left\.some\(\(r\) => c in r\)\);/, "each missing column is left out in turn");
 assert.match(readFileSync("core/install.ts", "utf8"), /t === "agents" && \/score\/\.test\(error\.message\)[\s\S]*?k !== "score"/, "setup installs without numbers before the scoreboard migration");
-assert.match(readFileSync("dashboard/packExport.ts", "utf8"), /x\.error && \/score\/\.test\(x\.error\.message\) \?/, "export reads without score only when that column is missing");
 
 // ---- project templates went with projects (jobs slice 2): a pack's `projects` field is refused
 assert.ok(!depts.some((t) => "projects" in (t as object)), "no department pack carries project templates");

@@ -41,7 +41,7 @@ const watch = readFileSync("dashboard/components/compact.tsx", "utf8");
 const css = readFileSync("app/globals.css", "utf8");
 assert.match(layout, /parseSide\(jar\.get\(SIDE_COOKIE\)\?\.value\)/, "the layout reads the sidebar cookie in its one round");
 assert.match(layout, /<SideMenu mode=\{sideMode\}>/, "and hands it to the sidebar, so the first paint is right");
-assert.match(layout, /<main className="main"><AskBar chief=\{chief\} \/><CompactWatch \/>/, "the watcher sits in the frame beside the Ask bar");
+assert.match(layout, /<main className="main"><CompactWatch \/>/, "the watcher sits in the frame");
 assert.match(watch, /passive: true/, "the scroll listener is passive");
 assert.doesNotMatch(watch, /useState|router|fetch\(/, "a scroll sets an attribute: no React state, no request");
 assert.match(watch, /toggleAttribute\("data-tight"/, "the watcher marks the frame data-tight");
@@ -50,7 +50,6 @@ assert.match(side, new RegExp(`document\\.cookie = \`\\$\\{SIDE_COOKIE\\}=`), "t
 assert.doesNotMatch(side, /router\.refresh|fetch\(|startTransition/, "folding is a class and a cookie: no request, no refresh");
 assert.match(side, /aria-label=\{rail \? "Expand menu" : "Collapse menu"\}/, "the toggle says what it does");
 assert.equal(SIDE_COOKIE, "cr_side");
-assert.match(readFileSync("dashboard/components/deptTabs.tsx", "utf8"), /className=\{`side-dept[^>]*title=\{name\}/, "a department dot shows its name on hover");
 assert.match(client, /className=\{"side-item"[^>]*title=\{label\}/, "so does every icon in the rail");
 assert.ok(css.includes(`(max-width: ${AUTO_RAIL_MAX_WIDTH}px)`), "the CSS folds an untouched sidebar at the same width as the rules");
 assert.ok(!css.includes(".main:has(> .dp) > .askbar { margin: 0 0 14px; }"), "the old Ask bar spacing on these pages is gone");
@@ -69,19 +68,18 @@ const sidebar = (mode: string) => `<aside class="side side-${mode}"><button clas
 const cards = Array.from({ length: 12 }, () => '<div class="dp-panel" style="height:220px">A card</div>').join("");
 const page = (mode: string, tight: boolean) => `<!doctype html><html><head><style>${css}</style><style>*{transition:none!important;animation:none!important}</style></head><body>
   <div class="page"><div class="ws"><header class="topbar" style="height:80px"></header><div class="body">${sidebar(mode)}
-  <main class="main"${tight ? " data-tight" : ""}><form class="askbar"><span class="askbar-ic"></span><input placeholder="Ask your team anything"><button>Ask</button></form>
-    <div class="dp" style="--hue:#F2C94C"><div class="dp-head"><div class="dp-icon"><i></i></div><div><h1>Good morning</h1><div class="dp-led">9 departments · 3 agents on duty · Avery, chief of staff</div></div>
+  <main class="main"${tight ? " data-tight" : ""}><div class="dp" style="--hue:#F2C94C"><div class="dp-head"><div class="dp-icon"><i></i></div><div><h1>Good morning</h1><div class="dp-led">9 departments · 3 agents on duty · Avery, chief of staff</div></div>
       <div class="dp-stat"><span class="dp-pill">AI spend $0.68 of $40.00</span><a class="dp-gear">G</a></div></div>
       <div class="dp-stage"><div class="dp-tabs"><a>Overview</a><a>Departments</a></div><div class="dp-pane"><div class="dp-scroll">${cards}</div></div></div></div>
   </main></div></div></div></body></html>`;
 const READ = `(() => {
   const r = (s) => document.querySelector(s).getBoundingClientRect().toJSON();
   const named = [...document.querySelectorAll(".side a")].every((a) => a.textContent.trim().length > 0 && a.title);
-  return { side: r(".side"), ask: r(".askbar"), head: r(".dp-head"), stat: r(".dp-stat"), h1: r(".dp-head h1"), scroll: r(".dp-scroll"), led: r(".dp-led"),
-    askShown: getComputedStyle(document.querySelector(".askbar")).display !== "none", named,
+  return { side: r(".side"), head: r(".dp-head"), stat: r(".dp-stat"), h1: r(".dp-head h1"), scroll: r(".dp-scroll"), led: r(".dp-led"),
+    named,
     label: r(".side .side-t"), close: getComputedStyle(document.querySelector(".fold-close")).display, open: getComputedStyle(document.querySelector(".fold-open")).display };
 })()`;
-type M = { side: DOMRect; ask: DOMRect; head: DOMRect; stat: DOMRect; h1: DOMRect; scroll: DOMRect; led: DOMRect; askShown: boolean; named: boolean; label: DOMRect; close: string; open: string };
+type M = { side: DOMRect; head: DOMRect; stat: DOMRect; h1: DOMRect; scroll: DOMRect; led: DOMRect; named: boolean; label: DOMRect; close: string; open: string };
 
 async function measure() {
   if (!chromium) { console.log("check:compact: Playwright not installed, layout part skipped"); return; }
@@ -98,11 +96,8 @@ async function measure() {
     for (const [w, h, mode] of [[1440, 900, "open"], [1000, 800, "auto"]] as const) {
       const where = `${w}x${h}`;
       const full = await at(w, h, mode, false), tight = await at(w, h, mode, true);
-      assert.ok(full.ask.bottom <= full.head.top + 0.5, `${where}: at the top, the Ask bar sits above the header`);
-      assert.ok(tight.scroll.height - full.scroll.height >= 70, `${where}: scrolled, the pane gains at least 70px (${(tight.scroll.height - full.scroll.height).toFixed(0)})`);
-      assert.ok(Math.abs(tight.ask.top - tight.head.top) < 8 && tight.ask.height <= 40.5, `${where}: scrolled, the Ask bar is in the header row`);
-      assert.ok(tight.stat.right <= tight.ask.left + 0.5, `${where}: the Ask bar doesn't cover the header pills (${tight.stat.right} > ${tight.ask.left})`);
-      assert.ok(tight.h1.height < full.h1.height && tight.led.height < 1, `${where}: the title drops to one small line and the subtitle hides`);
+      // the Ask bar left the frame with the chief of staff chat (jobs slice 2 part 3), so only the title's shrink is gained
+      assert.ok(tight.scroll.height - full.scroll.height >= 10, `${where}: scrolled, the pane gains the title's room (${(tight.scroll.height - full.scroll.height).toFixed(0)})`);
     }
     const open = await at(1440, 900, "open", false), rail = await at(1440, 900, "rail", false);
     assert.ok(Math.abs(open.side.width - 228) < 1, "open, the sidebar is 228px");
@@ -114,7 +109,6 @@ async function measure() {
     assert.ok(Math.abs((await at(1440, 900, "auto", false)).side.width - 228) < 1, "untouched, it stays open on a wide screen");
     assert.ok(Math.abs((await at(1000, 800, "open", false)).side.width - 228) < 1, "opened by the person, it stays open on a narrow laptop");
     const phone = await at(390, 844, "rail", true);
-    assert.ok(!phone.askShown, "phone: no Ask bar (the header's Ask button stays)");
     assert.ok(phone.side.right <= 0, "phone: the sidebar is still the closed drawer, whatever the cookie says");
   } finally { await browser.close(); }
 }

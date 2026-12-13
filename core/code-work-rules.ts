@@ -37,16 +37,6 @@ export function readCodeWork(row: { repo?: unknown; max_open_prs?: unknown } | n
   return { repo, maxOpen: openPrsOk(n) ? n : DEFAULT_OPEN_PRS };
 }
 
-/** What an approver sets on the sheet, checked: the repo must be one turned on for GitHub right now. */
-export function checkCodeWork(repo: unknown, maxOpen: unknown, turnedOn: readonly string[]): { repo: string | null; maxOpen: number } | { problem: string } {
-  if (!openPrsOk(maxOpen)) return { problem: `Open pull requests at a time is 1 to ${MAX_OPEN_PRS}.` };
-  if (repo === null || repo === "") return { repo: null, maxOpen };
-  if (!repoOk(repo)) return { problem: "That isn't a repo name (owner/name)." };
-  const hit = turnedOn.find((r) => r.toLowerCase() === repo.toLowerCase());
-  if (!hit) return { problem: `${repo} isn't turned on for GitHub on Connections.` };
-  return { repo: hit, maxOpen };
-}
-
 /** One open pull request as the fire needs it. Branch and paths are untrusted. */
 export interface OpenPr { pr: number; branch: string; paths: string[] }
 

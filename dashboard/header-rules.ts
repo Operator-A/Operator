@@ -1,6 +1,6 @@
 // The top bar (docs/department-pages.md, slice 9): one working pill in place of an icon per agent, the
 // bell (a link to the Inbox since inbox slice 1), and your initial's menu. Which runs are live and where each opens. Pure: no database, no network, so `npm run check:header` can test it.
-import { QUICK_LIVE_MS, isLiveRun } from "../core/long-run-rules";
+import { isLiveRun } from "../core/long-run-rules";
 import { seatOf, type Org } from "@/core/org-rules";
 import { deptHue, tabHref } from "./dept-rules";
 import { agentHref } from "./agent-page-rules";
@@ -11,9 +11,6 @@ export const workingWord = (n: number) => (n > 0 ? `${n} working` : "All quiet")
 /** A run as the top bar needs it (the floor's Run has more). */
 export interface LiveRunIn { id: string; agent_id: string; status: string; started_at: string; hops?: number | null }
 export interface LiveRow { id: string; name: string; role: string; dept: string | null; hue: string | null; mins: number; href: string }
-
-/** A run counts as working while it says running and started under 6 minutes ago, or 35 for a long run that hopped (the same rule as isLive). */
-export const LIVE_MS = QUICK_LIVE_MS;
 
 /**
  * Each live run, newest first: who, their department and its colour, how many minutes in, and where it

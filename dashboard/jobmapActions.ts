@@ -13,7 +13,7 @@ import { selfOrigin } from "./aiConnect";
 
 interface Result { ok: boolean; text: string; href?: string; problems?: Problem[] }
 const fail = (e: unknown): Result => ({ ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) });
-const redraw = (id?: string) => { revalidatePath("/jobs"); if (id) revalidatePath(`/jobs/${id}`); };
+const redraw = (id?: string) => { revalidatePath("/"); revalidatePath("/jobs"); if (id) revalidatePath(`/jobs/${id}`); };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Saves a job's map, new (id null) or a new version. Owner only. */

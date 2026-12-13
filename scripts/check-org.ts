@@ -2,7 +2,7 @@
 // Run: npm run check:org
 import assert from "node:assert/strict";
 
-import { placeSpots, placedWords, planPlacement, seatToClose, seatTitleFor, MAX_SEATS, LEAD_MIN_TEAM, LEAD_REVIEW_HOURS, checkerOf, draftCode, leadCheck, agentsIn, below, companyBlock, headBlock, seatToolBlocks, teamBlock, teamOf, deptBudgetBlock, deptBudgetChange, deptEmailCap, deptEmailChange, deptOf, deptSpent, depthOf, deptSlug, headOf, orgProblems, reportsTo, seatOf, seatPath, type Org } from "../core/org-rules";
+import { placedWords, planPlacement, seatToClose, seatTitleFor, MAX_SEATS, LEAD_MIN_TEAM, LEAD_REVIEW_HOURS, checkerOf, draftCode, leadCheck, agentsIn, below, companyBlock, headBlock, seatToolBlocks, teamBlock, teamOf, deptBudgetBlock, deptBudgetChange, deptEmailCap, deptEmailChange, deptOf, deptSpent, depthOf, deptSlug, headOf, reportsTo, seatOf, seatPath, type Org } from "../core/org-rules";
 
 const org: Org = {
   departments: [{ id: "marketing", name: "Marketing", sort: 1, monthlyBudgetUsd: 20, maxEmailsPerDay: null, leadChecksDrafts: false }],
@@ -14,7 +14,6 @@ const org: Org = {
   ],
 };
 
-assert.deepEqual(orgProblems(org), []);
 assert.equal(headOf(org, "marketing")?.id, "h");
 assert.equal(seatOf(org, "b_sub")?.id, "s");
 assert.equal(depthOf(org, org.seats[3]), 3);
@@ -28,9 +27,6 @@ assert.equal(deptSlug("Customer care"), "customer_care");
 assert.equal(deptSlug("1 thing"), "d_1_thing");
 
 const broken: Org = { departments: [...org.departments, { id: "coffee", name: "Coffee", sort: 2, monthlyBudgetUsd: null, maxEmailsPerDay: 5, leadChecksDrafts: false }], seats: [...org.seats, { id: "x", departmentId: "coffee", parentId: "l", title: "Stray", sub: "", holder: "open", agentId: null, sort: 0 }] };
-const p = orgProblems(broken);
-assert.ok(p.some((t) => t.includes("another department")));
-assert.ok(p.some((t) => t.includes("Coffee has no head")));
 
 // Slice 2: department budgets and email caps
 const mk = org.departments[0];
@@ -119,12 +115,6 @@ assert.equal(draftCode("3F2A9C1B-0000-4000-8000-000000000000"), "3f2a9c1b");
 
 
 // Card 370: adding an agent to a department, from Crew or a move card
-assert.deepEqual(placeSpots(org, "marketing"), [
-  { seatId: null, label: "New seat under Head of marketing" },
-  { seatId: "h", label: "Head of marketing (open head seat)" },
-  { seatId: "l", label: "Retention lead (open)" },
-], "a new seat under the head first, then the open seats, head first");
-assert.deepEqual(placeSpots(org, "nope"), [], "no department, nowhere to go");
 assert.deepEqual(planPlacement(org, "b_tess", "marketing", null, "Tess"), { parentId: "h", title: "Tess" }, "no seat named: a new seat under the head");
 assert.deepEqual(planPlacement(org, "b_tess", "marketing", "l", "Tess"), { seatId: "l" }, "an open seat in that department");
 assert.match((planPlacement(org, "b_tess", "marketing", "s", "Tess") as { problem: string }).problem, /isn’t open/, "a held seat is refused");
@@ -145,7 +135,6 @@ assert.equal(seatToClose(headed, "b_lead", null), null, "a seat with seats under
 assert.equal(placedWords("Wren", { words: "a new Researcher seat in Product", closed: "Analyst" }), "Wren is in a new Researcher seat in Product now. Its old Analyst seat is closed. Nothing else about it changed.");
 assert.equal(placedWords("Tess", { words: "the Lead seat in Sales", closed: null }), "Tess is in the Lead seat in Sales now. Nothing else about it changed.");
 const full: Org = { ...org, seats: [...org.seats, ...Array.from({ length: MAX_SEATS - org.seats.length }, (_, i) => ({ id: `f${i}`, departmentId: "marketing", parentId: "h", title: `F${i}`, sub: "", holder: "owner" as const, agentId: null, sort: 9 + i }))] };
-assert.ok(!placeSpots(full, "marketing").some((x) => x.seatId === null), "a full chart offers no new seat");
 assert.match((planPlacement(full, "b_tess", "marketing", null, "Tess") as { problem: string }).problem, /at most/);
 assert.equal(seatTitleFor({ name: "Tess", role: "Built in the app" }), "Tess", "no role of its own: its name");
 assert.equal(seatTitleFor({ name: "Tess", role: "Paid social" }), "Paid social");

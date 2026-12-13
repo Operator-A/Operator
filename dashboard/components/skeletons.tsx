@@ -7,14 +7,6 @@ export function SkelLine({ width = "60%" }: { width?: string }) {
   return <span className="skel skel-line" style={{ display: "block", width }} role="status" aria-label="Loading" />;
 }
 
-export function SkelTiles({ n = 3 }: { n?: number }) {
-  return (
-    <div className="skel-grid" role="status" aria-label="Loading">
-      {Array.from({ length: n }, (_, i) => <div key={i} className="skel skel-card" />)}
-    </div>
-  );
-}
-
 export function SkelPane() {
   return (
     <div className="stack" role="status" aria-label="Loading" style={{ gap: 14 }}>
@@ -46,44 +38,6 @@ export function DeptSkel() {
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-/** An agent's page while it loads ("Pages instead of drawers" slice 1): its hero, its four Scoreboard tiles, then its work and how it works. */
-export function AgentSkel() {
-  return (
-    <div className="apg dp-tok apg-skel" role="status" aria-live="polite" aria-label="Loading">
-      <span className="skel skel-line" style={{ width: 160 }} />
-      <div className="apg-hero">
-        <div className="apg-id"><div className="skel" style={{ width: 72, height: 72, borderRadius: 24 }} /><div className="apg-nm"><div className="skel skel-title" /><span className="skel skel-line" style={{ width: "70%" }} /></div></div>
-      </div>
-      <div className="asb-tiles">{[0, 1, 2, 3].map((i) => <div key={i} className="skel" style={{ height: 84, borderRadius: 20 }} />)}</div>
-      <div className="apg-cols"><div className="skel skel-card tall" /><div className="skel skel-card tall" /></div>
-    </div>
-  );
-}
-
-/** An Ask page while it loads ("Pages instead of drawers" slice 3): the chat room and the panel beside it. */
-export function AskSkel() {
-  return (
-    <div className="dp askp" role="status" aria-live="polite" aria-label="Loading">
-      <div className="askp-grid">
-        <div className="skel" style={{ borderRadius: 26, minHeight: 320 }} />
-        <div className="askp-sees"><div className="skel skel-title" /><div className="skel skel-card" /><div className="skel skel-card" /></div>
-      </div>
-    </div>
-  );
-}
-
-/** A department's settings or Export page while it reads ("Pages instead of drawers" slice 4): title, then sections. */
-export function SettingsSkel() {
-  return (
-    <div className="apg dsp dp-tok" role="status" aria-live="polite" aria-label="Loading">
-      <span className="skel skel-line" style={{ width: 140 }} />
-      <div className="skel skel-title" style={{ width: 240 }} />
-      <div className="dsp-grid"><div className="dsp-nav">{[0, 1, 2, 3, 4].map((i) => <span key={i} className="skel skel-line" style={{ width: 110 }} />)}</div>
-        <div className="dsp-secs">{[0, 1, 2].map((i) => <div key={i} className="skel skel-card" style={{ height: 120 }} />)}</div></div>
     </div>
   );
 }

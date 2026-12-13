@@ -4,11 +4,7 @@
 // Run: npm run check:skills
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
-  SKILL_CAPS, SKILL_TOOL, agentRoom, changeNote, cleanSkill, countUses, goodShare, libraryRoom, missingUses, onForWords, readFilter, sameWords, shortId,
-  skillListBlock, stepLines, stepSkill, tidySteps, usesWords,
-  cleanSuggestion, suggestionRoom, suggestionGone, diffLines, changedLines, stepsWithLine, fireSkillsBlock,
-} from "../core/skill-rules";
+import { SKILL_CAPS, SKILL_TOOL, agentRoom, changeNote, cleanSkill, countUses, goodShare, libraryRoom, missingUses, onForWords, readFilter, sameWords, shortId, skillListBlock, stepLines, stepSkill, tidySteps, usesWords, cleanSuggestion, suggestionRoom, suggestionGone, diffLines, changedLines, fireSkillsBlock, } from "../core/skill-rules";
 import { skillReadTool } from "../core/skill-tool";
 import { checkSkillFile, checkSkillEntry, readSkillIndex, readRef, refOf, updateFor, skillFileFor, idFromTitle, mergedLine, sha256, skillCatalogFile, type SkillFile } from "../core/skill-catalog-rules";
 import { parseSkillMd, leftWords } from "../core/skill-md-rules";
@@ -122,10 +118,6 @@ assert.match(read("core/playbook.ts"), /t\.group !== "desk"/, "desk-group tools 
 const lint = read("eslint.config.mjs");
 for (const m of ["**/core/skills", "**/core/skill-rules", "**/core/skill-tool", "**/core/skills-catalog", "**/core/skill-catalog-rules", "**/core/skill-md-rules"]) assert.ok(lint.includes(`"${m}"`), `the gateway and integrations never import ${m}`);
 
-const rules = read("dashboard/agent-page-rules.ts");
-assert.match(rules, /AGENT_TABS = \["how", "desk", "skills", "score"\]/, "the Skills tab sits between Desk and Scoreboard");
-const route = read("app/(room)/agents/[id]/page.tsx");
-assert.match(route, /skillOn: me\.role === "owner" \? setSkillOn\.bind\(null, id\) : null/, "only the owner switches skills on the agent page");
 const page = read("app/(room)/skills/[id]/page.tsx");
 assert.match(page, /act=\{owner \?/, "only the owner gets the skill page's taps");
 assert.match(read("app/(room)/layout.tsx"), /href: "\/skills"[^\n]*label: "Skills"/, "Skills in the sidebar");
@@ -157,9 +149,6 @@ const d = diffLines("1. A\n2. B\n3. C", "1. A\n2. B2\n3. C");
 assert.deepEqual(changedLines(d), [{ kind: "del", text: "2. B" }, { kind: "add", text: "2. B2" }]);
 assert.deepEqual(diffLines("", "x"), [{ kind: "add", text: "x" }]);
 // a kept lesson as the last step: numbered when the steps are, refused past the cap
-assert.equal(stepsWithLine("1. A\n2. B", " Keep it short. "), "1. A\n2. B\n3. Keep it short.");
-assert.equal(stepsWithLine("Do A.", "Then B."), "Do A.\nThen B.");
-assert.equal(stepsWithLine("x".repeat(3995), "too long"), null);
 // an agent that runs in Claude: its skills whole, fenced, within 12,000 characters
 const fb = fireSkillsBlock([{ short: "a1b2c3d4", title: "T", when: "W", steps: "1. <b>x</b>" }]);
 assert.match(fb, /<skill id="a1b2c3d4" title="T" when="W">\n1\. bx\/b\n<\/skill>/, "steps can't open or close a tag");
@@ -181,7 +170,7 @@ assert.match(sk2, /suggestionRoom\(/); assert.match(sk2, /suggestionGone\(/);
 assert.match(sk2, /export async function keepSuggestion[\s\S]*?createSkill\([^)]*"agent"/, "Keep makes the skill through the owner's own path");
 assert.doesNotMatch(sk2.split("export async function saveSkillSuggestion")[1].split("export async function")[0], /skill_versions|agent_skills|setAgentSkill/, "saving a suggestion changes no skill and switches nothing on");
 const acts2 = read("dashboard/skillActions.ts");
-for (const f of ["keepSkillSuggestion", "discardSkillSuggestion", "lessonToSkill"]) assert.match(acts2, new RegExp(`export async function ${f}\\([^)]*\\)[^{]*\\{\\n  const \\{ me, no \\} = await asRole\\("owner"\\)`), `${f} is the owner's`);
+for (const f of ["keepSkillSuggestion", "discardSkillSuggestion"]) assert.match(acts2, new RegExp(`export async function ${f}\\([^)]*\\)[^{]*\\{\\n  const \\{ me, no \\} = await asRole\\("owner"\\)`), `${f} is the owner's`);
 const ca2 = read("core/claude-agents.ts");
 assert.match(ca2, /skills: fireSkillsBlock\(skills\) \|\| null/, "the fire note carries its skills");
 assert.match(ca2, /opened: new Set\(s\?\.skills \?\? \[\]\)/, "finish_run changes only a skill its note carried");

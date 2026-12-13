@@ -119,7 +119,6 @@ assert.match(act, /export async function approveEdited[\s\S]{0,200}asRole\("appr
 assert.match(act, /audit\(me, "approve_edited"/, "logged on Audit");
 assert.match(act, /editAndApprove\(/);
 assert.doesNotMatch(act, /callWriteTool|router\.refresh/);
-assert.match(read("dashboard/components/approvalBits.tsx"), /<CardEdit /, "department cards offer Edit");
 assert.match(read("dashboard/components/inbox.tsx"), /<CardEdit [^>]*kit="inbox"/, "the Inbox offers Edit");
 assert.doesNotMatch(read("dashboard/components/cardEdit.tsx"), /router\.refresh/);
 assert.match(read("core/learning.ts"), /edit_diff/, "the evidence read takes the edit");

@@ -83,9 +83,9 @@ assert.match(trust, /export async function setLevel[\s\S]*?if \(level === "draft
 for (const f of ["core/gateway/index.ts", "dashboard/trust.ts", "app/api/dispatch/route.ts", "core/runner.ts", "core/tools/catalog.ts", "core/operator-mcp.ts", "core/proposals.ts"]) assert.doesNotMatch(src(f), /setLevel\(/, `${f} never sets a level`);
 const applyUse = actions.slice(actions.indexOf("async function applyUse"), actions.indexOf("export async function setRowUse"));
 assert.match(applyUse, /setLevel\(/, "the owner's pick sets the level");
-for (const fn of ["setRowUse", "setAgentToolUse"]) {
-  const body = actions.slice(actions.indexOf(`export async function ${fn}`), actions.indexOf(`export async function ${fn}`) + 400);
-  assert.match(body, /await asRole\("owner"\)/, `${fn} is owner only (decided 2026-12-05)`);
+{
+  const body = actions.slice(actions.indexOf("export async function setRowUse"), actions.indexOf("export async function setRowUse") + 400);
+  assert.match(body, /await asRole\("owner"\)/, "setRowUse is owner only (decided 2026-12-05)");
 }
 assert.match(applyUse, /plan\.looser\.length && !controlsOn\(\)/, "doing more needs real runs on");
 assert.match(applyUse, /plan\.looser\.length && !confirmed/, "and a confirm");
