@@ -1,28 +1,21 @@
-// Make an image, a quick chain step (chains slice 4, docs/chains.md): `npm run check:image`. Tests the rules
-// (core/image-rules.ts, flow-rules imageProblems), one picture through the image client against a stand-in provider
+// Pictures (core/image-rules.ts; the Make an image chain step was removed with chains, jobs slice 2): `npm run check:image`.
+// Tests the rules, one picture through the image client against a stand-in provider
 // (no key, no network), and reads source for the table, the runner, the expiry and where pictures show. No database.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { flowLooser, flowProblems, quickCap, stepName, type Chain, type Step } from "../core/flow-rules";
 import { IMAGE, IMAGE_KEEP_DAYS, IMAGE_MODELS, costOf, imageCost, imageExpires, imageKind, imageMaxUsd, imageModel, imagePath, imagePrompt, imageProblems, madeWords, takesQuality, type Img } from "../core/image-rules";
 import { imageClient } from "../integrations/llm";
 
 const read = (p: string) => readFileSync(p, "utf8");
-const crew = { ids: ["sloane", "rowan"], manualOnly: new Set<string>(), models: ["claude-haiku-5-5"] };
 const img: Img = { model: "gpt-image-2.5-flare", prompt: "Three new products on a wood counter, morning light.", quality: "medium", size: "1024x1024" };
-const chain = (steps: Step[]): Chain => ({ key: "post", name: "Weekly post", on: true, start: { type: "schedule", days: "mondays", time: "07:00" }, steps });
 
 // ---- what a step may hold
-assert.deepEqual(flowProblems({ chains: [chain([{ agent: "sloane" }, { image: img, when: "ok", passAlong: true }, { ok: {}, when: "ok" }, { agent: "rowan" }])] }, crew), []);
-assert.deepEqual(flowProblems({ chains: [chain([{ image: img }])] }, crew), [], "a chain may start with a picture");
 assert.match(imageProblems({ ...img, model: "dall-e-9" }).join(" "), /pick an image model OPERATOR offers/);
 assert.match(imageProblems({ ...img, prompt: " " }).join(" "), /say what picture to make/);
 assert.match(imageProblems({ ...img, prompt: "x".repeat(IMAGE.promptMax + 1) }).join(" "), /at most 1500 characters/);
 assert.match(imageProblems({ ...img, quality: "max" }).join(" "), /low, medium or high/, "the costly qualities aren't offered");
 assert.match(imageProblems({ ...img, size: "4096x4096" }).join(" "), /square, wide or tall/);
 assert.match(imageProblems({ ...img, publish: true }).join(" "), /only \(not publish\)/, "nothing rides along");
-assert.match(flowProblems({ chains: [chain([{ agent: "sloane" }, { image: img, agent: "rowan" } as never])] }, crew).join(" "), /a step is one thing/);
-assert.equal(stepName({ image: img }), "Make an image");
 
 // ---- money, in code
 const m = imageModel(img.model)!;
@@ -31,10 +24,8 @@ assert.ok(Math.abs(imageCost(m, "medium", "1024x1024", 0) - 439 * 30e-6) < 1e-12
 assert.ok(Math.abs(imageCost(m, "high", "1536x1024", 0) - 1372 * 30e-6) < 1e-12);
 assert.ok(imageMaxUsd({ ...img, quality: "high" }) < 0.07, "the dearest picture on offer is a few cents");
 assert.ok(imageMaxUsd(img) > imageCost(m, "medium", "1024x1024", 0), "the price shown counts the longest prompt too");
-assert.equal(quickCap({ image: img }), imageMaxUsd(img));
 assert.ok(Math.abs(costOf(m, { textIn: 30, imageOut: 439 }, img) - (30 * 5e-6 + 439 * 30e-6)) < 1e-12, "the run's cost is the provider's own counts at our prices");
 assert.equal(costOf(m, { textIn: 0, imageOut: 0 }, img), imageMaxUsd(img), "an answer with no counts is billed at the most it could cost");
-assert.match(flowLooser({ chains: [chain([{ agent: "sloane" }])] }, { chains: [chain([{ agent: "sloane" }, { image: img }])] }).join(" "), /may now spend up to \$0\.\d\d a run on quick steps/, "a new picture on a chain that is on needs a confirm");
 for (const x of IMAGE_MODELS) {
   assert.ok(x.perPicture ? x.perPicture.square > 0 && x.perPicture.oblong >= x.perPicture.square : (x.textIn ?? 0) > 0 && (x.imageOut ?? 0) > 0 && !!x.outTokens, `${x.id} has a price`);
   assert.ok(!(x.perPicture && x.outTokens), `${x.id} is priced one way`);
@@ -120,27 +111,16 @@ assert.match(madeWords(img, m, true), /^Made one square picture \(medium quality
   await assert.rejects(grefused.make({ model: seed.model, prompt: "x", size: seed.size }), /paused\. Paste a working key on Connections > AI Gateway/);
   assert.ok(gpaused, "a refused gateway key is paused");
   await assert.rejects(imageClient("gateway", { key: async () => null, pause: async () => undefined, fetch: (async () => { throw new Error("no call"); }) as unknown as typeof fetch }).make({ model: seed.model, prompt: "x", size: seed.size }), /No AI Gateway key on Connections > AI Gateway/);
-  const stepSrc = read("core/image-step.ts");
-  assert.match(stepSrc, /\.\.\.\(takesQuality\(m\) \? \{ quality: i\.quality \} : \{\}\)/, "a quality is sent only to a model that takes one");
-  assert.match(stepSrc, /const kind = imageKind\(pic\.bytes\);\n\s+if \(!kind\) return/, "bytes that aren't a picture are never kept");
-  assert.match(stepSrc, /contentType: kind\.type/);
   assert.match(read("app/(room)/connections/ai/[kind]/page.tsx"), /<GatewayCard owner=\{owner\} \/>/, "the gateway has its own page under Connections › AI models");
   assert.match(read("dashboard/components/aiCards.tsx"), /MODEL_PROVIDERS\.filter\(\(p\) => !p\.ownCard\)/, "and isn't listed again under Other models");
 
   await assert.rejects(imageClient("xai", { key: async () => "k", pause: async () => undefined, fetch: (async () => { throw new Error("no call"); }) as unknown as typeof fetch }).make({ model: "x", prompt: "x", size: img.size, quality: "low" }), /doesn’t make pictures on xAI/);
 
-  // ---- source: the table, the runner, the expiry, where pictures show
+  // ---- source: the old table stays private to its business
   const mig = read("supabase/migrations/20270109090000_chain_images.sql");
   assert.match(mig, /values \('chain-images', 'chain-images', false\)/, "the bucket is private");
   assert.match(mig, /create policy org_rows on chain_images/);
   assert.match(read("core/tenancy.ts"), /"chain_images"/);
-  assert.match(read("core/chain.ts"), /if \(step\.image\) \{[\s\S]*?billedBy\(c, await loadOrg\(\)\)[\s\S]*?withRun\(payer\.agent, "chain", \(runId\) => runImage\(img, facts, runId, c\.key\), \{ chain: runChain, quick: true \}\)/, "billed to the paying agent through withRun");
-  const step = read("core/image-step.ts");
-  assert.match(step, /imagePath\(org, runId, kind\.ext\)/);
-  assert.match(step, /createSignedUrl\(data\.path as string, seconds\)/, "pictures are read through short signed links");
-  assert.doesNotMatch(step, /getPublicUrl/);
-  assert.match(read("app/api/dispatch/route.ts"), /pruneImages\(now\)/);
-  assert.match(read("app/(room)/runs/[id]/page.tsx"), /getRunImage\(run\.id\)/);
-  assert.match(read("core/chain-ok.ts"), /steps\[card\.step - 1\]\?\.image \? \{ \.\.\.card, image: await imageLink\(parent\)/, "an OK card after a picture shows it");
+  assert.doesNotMatch(read("core/image-step.ts"), /getPublicUrl|runImage/, "no picture step runs any more");
   console.log("check:image ok");
 })().catch((e) => { console.error(e); process.exit(1); });

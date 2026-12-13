@@ -66,8 +66,8 @@ ok(/add column if not exists pack text/.test(read("supabase/migrations/202701150
 {
   const c = deptCard(store, new Set<ToolTileId>(), []);
   eq(c.adds[0].sub, "Its Overview shows the report, revenue, orders, sessions and key events per 100 sessions", "its Overview in words, from its layout");
-  ok(c.adds.filter((r) => r.off).length === 2, "the agent and the chain say they start off");
-  ok(/off duty[\s\S]*waits for your OK[\s\S]*chain is off/.test(c.offNote), "everything starts off, in words");
+  ok(c.adds.filter((r) => r.off).length === 1, "the agent says it starts off (packs install no chains, jobs slice 2)");
+  ok(/off duty[\s\S]*waits for your OK/.test(c.offNote) && !/chain/.test(c.offNote), "everything starts off, in words");
   eq(c.problems, [], "no problems");
 }
 

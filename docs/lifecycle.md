@@ -1,5 +1,8 @@
 # Hire, train and retire
 
+> **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
+
+
 Every agent has a stage the owner reads at a glance: **New hire**, **In training**, **On its own**, and **Retired**. Off duty stays what it was: a pause, not a stage. Decided 2026-12-07.
 
 Only the owner's tap moves an agent up a stage. OPERATOR only moves it down (a cap breach) or suggests. A stage never

@@ -2,7 +2,7 @@
 // (Jobs mockup, boards "Jobs home", "A job's live map" and "Practice run"). Server components; the taps are in jobsClient.tsx.
 import Link from "next/link";
 import type { JobRow, RunRow, StepRow } from "@/core/jobmaps";
-import { ASK_WORDS, CALC_WORDS, RUN_WORDS, STATE_WORDS, inWords, startWords, outWords, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
+import { ASK_WORDS, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { AnswerStep, JobPulse, PulseLine, RetryStep, StartRun, StopRun } from "./jobsClient";
 import { pulseKey } from "@/core/jobmap-rules";
 
@@ -22,7 +22,7 @@ const CHIP: Readonly<Record<RunState | "new", { label: string; cls: string }>> =
 };
 const DOT: Readonly<Record<StepState, string>> = { waiting: "todo", queued: "now", doing: "now", holding: "you", yours: "you", blocked: "block", done: "done" };
 
-export function JobsHome({ jobs, runs, steps, tz, owner, missing, toMove = [] }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string; toMove?: { key: string; name: string; on: boolean; steps: number }[] }) {
+export function JobsHome({ jobs, runs, steps, tz, owner, missing }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string }) {
   const waits = jobs.flatMap((j) => {
     const run = runs.get(j.id);
     if (!run || run.state !== "running") return [];
@@ -32,6 +32,7 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, toMove = [] }:
       return { id: s.id, what: st?.title ?? s.key, where: `${j.title}${run.practice ? " · practice run" : ""} · step ${s.idx + 1} of ${run.steps.length}`, kind, go: s.state === "blocked" ? "Fix" : s.state === "holding" ? "Review" : "Open", href: `/jobs/${j.id}?run=${run.id}`, red: s.state === "blocked" };
     });
   });
+  const groups = byDept(jobs);
   return (
     <div className="dp jb">
       <div className="jb-head">
@@ -52,22 +53,13 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, toMove = [] }:
           ))}
         </section>
       )}
-      {toMove.length > 0 && (
-        <section className="jb-glass jb-waits" aria-label="Chains to move">
-          <div className="jb-row"><b>Move your chains into jobs</b><span className="jb-chip blue">{toMove.length}</span><span className="jb-sub">Code builds each one as a job with the same steps and start. Check it and save: saving turns the chain off.</span></div>
-          {toMove.map((c) => (
-            <div key={c.key} className="jb-wait">
-              <span className="jb-dot" style={{ background: c.on ? "#7C8CF8" : "var(--jb-empty-dot)" }} />
-              <div className="jb-grow"><b>{c.name}</b><span>{c.steps} {c.steps === 1 ? "step" : "steps"} · {c.on ? "the chain is on" : "the chain is off"}</span></div>
-              <Link href={`/jobs/new?chain=${encodeURIComponent(c.key)}`} className="jb-btn">Review and move</Link>
-            </div>
-          ))}
-        </section>
-      )}
       <section aria-label="All jobs" className="jb-list">
         <div className="jb-row"><b>All jobs</b><span className="jb-sub">Each dot is a step. Filled means done, ringed means it’s yours.</span></div>
         {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
-        {jobs.map((j) => {
+        {groups.map((g) => (
+          <div key={g.name ?? ""} className="jb-group" role="group" aria-label={g.name ?? "Jobs"}>
+            {g.name !== null || groups.length > 1 ? <h2 className="jb-dept">{g.name ?? "No department"}<span>{g.jobs.length}</span></h2> : null}
+        {g.jobs.map((j) => {
           const run = runs.get(j.id) ?? null;
           const rows = run ? steps.get(run.id) ?? [] : [];
           const shows = runShows(run, rows);
@@ -90,6 +82,8 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, toMove = [] }:
             </Link>
           );
         })}
+          </div>
+        ))}
       </section>
     </div>
   );

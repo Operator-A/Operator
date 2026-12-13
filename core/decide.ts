@@ -7,14 +7,11 @@ import "server-only";
 //
 // `later` runs work that may outlive the answer: next/server's after() from an action, or straight away from the hook,
 // which is already answering in after(). `via` marks the audit line ("telegram"); nothing else changes with it.
-import { applyApproved, ANNOTATE, decideWithTrust } from "@/core/gateway";
+import { applyApproved, decideWithTrust } from "@/core/gateway";
 import { audit } from "@/core/audit";
 import { withActor } from "@/core/actor";
 import { saveReaction } from "@/core/reactions";
 import { holdAfterRejection } from "@/core/playbook";
-import { approvalDecided } from "@/core/chain";
-import { loadFlow } from "@/core/flow";
-import { loadCrew } from "@/agents/registry";
 import { agentNames } from "@/core/org";
 import { controlsOn } from "@/core/controls";
 import { db } from "@/core/db";
@@ -29,19 +26,6 @@ export type Via = "telegram";
 
 const viaOf = (via?: Via) => (via ? { via } : {});
 
-/** Chains that start when an approval is decided (core/flow.ts), after the answer, as this org. */
-export async function fireApprovalChains(origin: string, decision: "approve" | "reject", later: Later) {
-  if (!origin) return;
-  const org = await orgId();
-  later(() => withOrg(org, async () => {
-    try {
-      const flow = await loadFlow(await loadCrew());
-      const started = await approvalDecided(origin, flow.flow, ANNOTATE, decision);
-      if (started.length) console.log(`[chains] approval ${decision} started ${started.join(", ")}`);
-    } catch (e) { console.error("[chains] approval", e); }
-  }));
-}
-
 /** Applies what was approved now, unless real runs are off on this OPERATOR. */
 export async function applyNow(ids?: string[]): Promise<{ ok: boolean; text: string }> {
   if (!controlsOn()) return { ok: true, text: "Approved, not applied yet: real runs are switched off on this OPERATOR." };
@@ -49,11 +33,10 @@ export async function applyNow(ids?: string[]): Promise<{ ok: boolean; text: str
 }
 
 /** Approves one card and applies it. */
-export async function approveCard(me: Decider, approvalId: string, origin: string, later: Later, via?: Via): Promise<Decided> {
+export async function approveCard(me: Decider, approvalId: string, via?: Via): Promise<Decided> {
   const d = await decideWithTrust(approvalId, "approve", me.email);
   if (!d) return { ok: false, text: "That item was already decided or has expired.", decided: false };
   const res = await applyNow([d.actionId]);
-  await fireApprovalChains(origin, "approve", later);
   await audit(me, "approve", approvalId, via ? viaOf(via) : undefined);
   return { ok: res.ok, text: `${res.text}${d.trust}`, decided: true };
 }
@@ -64,12 +47,11 @@ export async function approveCard(me: Decider, approvalId: string, origin: strin
  */
 export async function rejectCard(
   me: Decider, approvalId: string, o: { reason?: string; scope?: string; keep?: string; replaces?: string | null; kind: RejectKind },
-  origin: string, later: Later, via?: Via,
+  via?: Via,
 ): Promise<Decided> {
   const why = String(o.reason ?? "").replace(/\s+/g, " ").trim().slice(0, 400);
   const d = await decideWithTrust(approvalId, "reject", me.email, why || undefined, o.kind);
   if (!d) return { ok: false, text: "That item was already decided or has expired.", decided: false };
-  await fireApprovalChains(origin, "reject", later);
   let more = "";
   const { data: ap } = await db().from("approvals").select("agent_id, title").eq("id", approvalId).single();
   if (why && ap) {

@@ -13,14 +13,12 @@ import { Select } from "../dashboard/components/select";
 const read = (p: string) => readFileSync(p, "utf8");
 const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? walk(p) : /\.tsx$/.test(f) ? [p] : []; });
 const HOME = join("dashboard", "components", "select.tsx");
-// Pages the job maps rebuild deletes (decided 2026-12-12); each entry goes when its file goes, and none may be added.
-const GOING = new Set(["chains", "agentPage", "newAgentPage", "OrgDay", "layoutEditor", "codeWork", "runsOn"].map((f) => join("dashboard", "components", `${f}.tsx`)));
 const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 
 // ---- 1. one dropdown
 const found: string[] = [];
 for (const p of ["app", "dashboard", "ee"].flatMap(walk)) {
-  if (p === HOME || GOING.has(p)) continue;
+  if (p === HOME) continue;
   const src = stripComments(read(p));
   if (/<select\b/.test(src)) found.push(`${p}: a native <select>`);
   if (/role="listbox"|role=\{?"option"/.test(src)) found.push(`${p}: a hand-made listbox`);

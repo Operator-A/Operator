@@ -397,7 +397,7 @@ export async function closeChannelCards(now = Date.now()): Promise<number> {
  * on; for an approval, it is still a kind that folds and not with its lead. Then the token is spent (once, while live),
  * along with the card's other buttons for that member, and the same decide code the web uses decides it, reading the
  * card again and refusing one no longer pending. `answer` gets the words for the tap as soon as it is decided; then the
- * message changes to how the card ended, and the work the web leaves for after its answer (chains, an answer's desk line
+ * message changes to how the card ended, and the work the web leaves for after its answer (an answer's desk line
  * and follow-up job) runs and is waited for.
  */
 export async function tapFromTelegram(token: string, chatId: string, messageId: number, origin: string, answer: (text: string) => Promise<unknown>, now = Date.now()): Promise<void> {
@@ -436,8 +436,8 @@ export async function tapFromTelegram(token: string, chatId: string, messageId: 
   const later = (fn: () => Promise<unknown>) => { pending.push(fn); };
   let r: { text: string; decided: boolean };
   try {
-    r = t.act === "approve" ? await approveCard(me, apId!, origin, later, "telegram")
-      : t.act === "not_now" ? await rejectCard(me, apId!, { kind: "not_now" }, origin, later, "telegram")
+    r = t.act === "approve" ? await approveCard(me, apId!, "telegram")
+      : t.act === "not_now" ? await rejectCard(me, apId!, { kind: "not_now" }, "telegram")
       : await answerCard(me, quId!, Number(t.choice), origin, later, "telegram");
   } catch (e) {
     // nothing was decided: give this member's buttons for the card back, so a press can try again

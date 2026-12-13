@@ -1,5 +1,8 @@
 # Every agent from data (Build Board card 57)
 
+> **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
+
+
 The owner, Nov 14: an agent built in the app should behave exactly like the four that started in code, and
 nothing about an agent should be hard-coded. New integrations get added over time as shared tools
 any agent can use (`core/tools/catalog.ts`), never as code for one agent.

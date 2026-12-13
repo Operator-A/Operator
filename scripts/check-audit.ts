@@ -9,13 +9,13 @@ const AUDITED = [
   // uploaded exports (card 160)
   "exportUpload", "exportRemove",
   // approvals and the gateway
-  "approve", "approveEdited", "sendBackCard", "settleCardLesson", "reject", "approveLike", "decideChainOk", "retryAction", "acceptPromotion", "declinePromotion", "trustToDraft", "cancelAction",
+  "approve", "approveEdited", "sendBackCard", "settleCardLesson", "reject", "approveLike", "retryAction", "acceptPromotion", "declinePromotion", "trustToDraft", "cancelAction",
   // the org switch, duty, schedules and real runs (they spend money)
-  "turnOrgBackOn", "startFirstJob", "turnOffOrg", "setEnabled", "setAgentTime",
+  "turnOrgBackOn", "startFirstJob", "turnOffOrg", "setEnabled",
   // caps, vendors, suppressions
   "setCap", "addVendor", "suppressEmail",
   // the builder and the flow
-  "graduateAgent", "skipTraining", "sendBackToTraining", "rehireAgent", "setRowUse", "goBack", "setBuiltBudget", "saveChain",
+  "graduateAgent", "skipTraining", "sendBackToTraining", "rehireAgent", "setRowUse", "goBack", "setBuiltBudget",
   // Connections
   "mcpDisconnect", "mcpSaveKey", "claudeSaveKey", "claudeRemoveKey", "claudeSetVia", "modelSaveKey", "modelRemoveKey", "hookSaveSecret", "hookRemove", "vaultReseal", "klaviyoPickList", "ga4PickProperty", "githubSetRepo", "metaSetTarget", "metaSetAccount", "customAdd", "customScopes", "customKey", "customToolOn", "customToolOff", "hostedToolUse", "customNumbers", "customPause", "customRemove",
   // goals steer what the agents plan around (goals from connector numbers slice 2)

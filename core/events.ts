@@ -3,94 +3,25 @@ import "server-only";
 // sent to (the hook route wraps everything here in withOrg). The rules are in core/event-rules.ts; the
 // signature is checked in integrations/mcp.ts before anything here runs.
 //
-// An event only starts chains the owner saved with that event as their start, and only while the org
-// and the chain are on; each start is a job like any other (core/chain.ts startStep), so the run goes
-// through withRun. A chain starts on events at most EVENT_CAPS times an hour and a day; events past
-// that are held, and the scheduler starts one catch-up run for them.
-import { loadCrew } from "@/agents/registry";
-import { claimFiring, startStep } from "@/core/chain";
+// Since chains were removed (jobs slice 2, decided 2026-12-12) an event starts nothing: it is kept, with its outcome
+// saying so, until jobs can start on events. It never picks an agent, recipient, URL, product or category.
 import { db } from "@/core/db";
-import { loadFlow, type Chain } from "@/core/flow";
-import { EVENT_BY_TYPE, KEEP_DAYS, outcomeLine, startTakes, underCap, type EventFacts, type EventSource, type EventStart, type EventType } from "@/core/event-rules";
-import { orgOn } from "@/core/org-switch";
+import { EVENT_BY_TYPE, KEEP_DAYS, NOTHING_STARTS, type EventFacts, type EventSource, type EventType } from "@/core/event-rules";
 
-const HOUR = 3600_000, DAY = 24 * HOUR;
+const DAY = 24 * 3600_000;
 
-/** Keeps a signed event. Null when the service already sent it (a retry): it never starts a chain twice. */
+/** Keeps a signed event. Null when the service already sent it (a retry): it is never kept twice. */
 export async function keepEvent(source: EventSource, providerId: string, facts: EventFacts): Promise<string | null> {
   const { data, error } = await db().from("inbound_events").insert({ source, event_type: facts.type, provider_id: providerId, facts }).select("id").single();
   if (error) { if (error.code === "23505") return null; throw new Error(error.message); }
   return data.id as string;
 }
 
-const isEventChain = (c: Chain): c is Chain & { start: EventStart } => c.start.type === "event";
-
-/** How often a chain started in the last hour and day. Event chains have no schedule, so every chain_fires row of one is an event start. */
-async function fireCounts(key: string, now: number): Promise<{ hour: number; day: number }> {
-  const count = async (since: number) => {
-    const { count: n, error } = await db().from("chain_fires").select("chain_key", { count: "exact", head: true }).eq("chain_key", key).gte("fire_at", new Date(since).toISOString());
-    if (error) throw new Error(error.message);
-    return n ?? 0;
-  };
-  const [hour, day] = await Promise.all([count(now - HOUR), count(now - DAY)]);
-  return { hour, day };
-}
-
-/** Claims an event start in chain_fires (one row per start, so the caps can count them). */
-async function claimStart(key: string, at: number, chainId: string): Promise<boolean> {
-  // two events in the same millisecond each get their own row
-  for (let i = 0; i < 5; i++) if (await claimFiring(key, at + i, chainId)) return true;
-  return false;
-}
-
-/**
- * Starts the chains a kept event matches, holds it for those at their cap, or (org off) only says what
- * would have started. Writes what happened on the event's row. Runs after the service has its answer.
- */
-export async function startForEvent(origin: string, id: string, facts: EventFacts, now = Date.now()): Promise<string> {
-  const flow = await loadFlow(await loadCrew());
-  const on = await orgOn();
-  const started: string[] = [], held: string[] = [], heldKeys: string[] = [], wouldStart: string[] = [];
-  for (const c of flow.flow.chains) {
-    if (!c.on || !isEventChain(c) || !startTakes(c.start, facts)) continue;
-    // while the org is off nothing starts on its own, an event start included
-    if (!on) { wouldStart.push(c.name); continue; }
-    const n = await fireCounts(c.key, now);
-    if (!underCap(n.hour, n.day)) { held.push(c.name); heldKeys.push(c.key); continue; }
-    const chainId = crypto.randomUUID();
-    if (!(await claimStart(c.key, now, chainId))) continue;
-    await startStep(origin, c, { chainId, key: c.key, step: 0, event: id });
-    started.push(c.name);
-  }
-  const outcome = outcomeLine({ started, held, wouldStart });
-  const { error } = await db().from("inbound_events").update({ outcome, held: heldKeys }).eq("id", id);
+/** Writes on a kept event's row that nothing started from it (no job starts on events yet). Runs after the service has its answer. */
+export async function startForEvent(_origin: string, id: string): Promise<string> {
+  const { error } = await db().from("inbound_events").update({ outcome: NOTHING_STARTS }).eq("id", id);
   if (error) console.error("[events] outcome", error.message);
-  return outcome;
-}
-
-/**
- * The scheduler's part: for each event chain with held events from the last day and room under its cap,
- * one catch-up run handed the newest of them and how many more came in. Returns the chains started.
- */
-export async function catchUpHeld(origin: string, now = Date.now()): Promise<string[]> {
-  if (!(await orgOn())) return [];
-  const flow = await loadFlow(await loadCrew());
-  const out: string[] = [];
-  for (const c of flow.flow.chains) {
-    if (!c.on || !isEventChain(c)) continue;
-    const { data, error } = await db().from("inbound_events").select("id, held").contains("held", [c.key]).gte("received_at", new Date(now - DAY).toISOString()).order("received_at", { ascending: false }).limit(200);
-    if (error) throw new Error(error.message);
-    const rows = (data ?? []) as { id: string; held: string[] }[];
-    if (!rows.length) continue;
-    const n = await fireCounts(c.key, now);
-    if (!underCap(n.hour, n.day)) continue;
-    const chainId = crypto.randomUUID();
-    if (!(await claimStart(c.key, now, chainId))) continue;
-    await startStep(origin, c, { chainId, key: c.key, step: 0, event: rows[0].id, held: rows.length - 1 });
-    for (const r of rows) await db().from("inbound_events").update({ held: r.held.filter((k) => k !== c.key) }).eq("id", r.id);
-    out.push(`${c.name} (catch-up for ${rows.length} event${rows.length === 1 ? "" : "s"})`);
-  }
-  return out;
+  return NOTHING_STARTS;
 }
 
 /** Drops event rows older than KEEP_DAYS. Returns how many. */

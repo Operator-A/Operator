@@ -10,7 +10,7 @@ import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
 import { withActor } from "@/core/actor";
 import { controlsOn } from "@/core/controls";
-import { ANNOTATE, applyApproved, editAndApprove, sendBackForRevision } from "@/core/gateway";
+import { applyApproved, editAndApprove, sendBackForRevision } from "@/core/gateway";
 import { queueLearn, queueRevise } from "@/core/revise";
 import { cleanNote } from "@/core/revise-rules";
 import { loadTalk, talkToAgent } from "@/core/talk";
@@ -19,9 +19,6 @@ import { keepLessonFor } from "@/core/lessons";
 import { discardLesson } from "@/core/memory";
 import { db } from "@/core/db";
 import { saveReaction } from "@/core/reactions";
-import { approvalDecided } from "@/core/chain";
-import { loadFlow } from "@/core/flow";
-import { loadCrew } from "@/agents/registry";
 import { agentNames } from "@/core/org";
 import { orgId, withOrg } from "@/core/tenancy";
 import { selfOrigin } from "./aiConnect";
@@ -40,11 +37,10 @@ export async function approveEdited(approvalId: string, edits: Record<string, st
     if (!d) { revalidatePath("/", "layout"); return { ok: false, text: "That item was already decided or has expired." }; }
     if ("refused" in d) return { ok: false, text: d.refused };
     const res = controlsOn() ? await applyApproved([d.actionId]) : { ok: true, text: "Approved, not applied yet: real runs are switched off on this OPERATOR." };
-    // chains that start on an approval start on an approval with edits too; the agent's learn run (slice 2) suggests a lesson
+    // the agent's learn run (slice 2) suggests a lesson
     const origin = await selfOrigin(), org = await orgId();
     after(() => withOrg(org, async () => {
       try { await queueLearn(approvalId, origin ?? ""); } catch (e) { console.error("[learn] queue", e); }
-      if (origin) try { await approvalDecided(origin, (await loadFlow(await loadCrew())).flow, ANNOTATE, "approve"); } catch (e) { console.error("[chains] approval", e); }
     }));
     let more = "";
     const words = String(teach?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 280);

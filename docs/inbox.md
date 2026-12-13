@@ -1,5 +1,8 @@
 # The Inbox
 
+> **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
+
+
 One page for everything that waits on a person, from every department (inbox slice 1, decided 2026-12-09). The
 Company page is called **Today** and shows the first three Inbox cards on top; the bell opens the Inbox.
 

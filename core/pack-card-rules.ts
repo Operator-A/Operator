@@ -9,11 +9,10 @@ import { TOOLS } from "@/core/tools/catalog";
 import { NEED_TILE, TOOL_TILES, type ToolTileId } from "@/core/tools-step-rules";
 import { measureOf, fmt } from "@/core/goal-rules";
 import { SERIES_LABEL, readLayout, type SeriesField } from "@/core/widget-rules";
-import { modelLabel } from "@/core/chain-view";
-import { startWords } from "@/core/pack-install-rules";
+import { modelLabel } from "@/integrations/models";
 
 export interface Tag { text: string; tone: "" | "ok" | "warn" | "acc" }
-/** A line of what a pack adds: "**Iris**, Head of store analytics", "**Week in numbers** chain". */
+/** A line of what a pack adds: "**Iris**, Head of store analytics". */
 export interface Row { title: string; rest: string; sub: string; off?: string }
 export interface Conn { tile: ToolTileId; name: string; gives: string; connected: boolean; needed: boolean; sub: string;
   /** The tool's mark (connection icons slice 3), from the server it stands for; null for a tool not built yet. */
@@ -68,7 +67,6 @@ export function deptCard(p: DepartmentPack, connected: ReadonlySet<ToolTileId>, 
   const crew = mergePacks([p]);
   const problems = crewProblems(crew);
   const head = crew.agents[0];
-  const name = (id: string | null) => crew.agents.find((a) => a.id === id)?.name ?? "an agent";
   const specs = crew.specs as Record<string, { tools?: string[] }>;
   const tools = Object.values(specs).flatMap((x) => x.tools ?? []);
   const firstSteps = Object.values(crew.playbooks).flatMap((steps) => steps.map((x) => x.tool));
@@ -88,15 +86,13 @@ export function deptCard(p: DepartmentPack, connected: ReadonlySet<ToolTileId>, 
       return { title: a.name, rest: `, ${a.role}`, sub: `${modelLabel(a.model)} · at most ${usd(a.daily_budget_usd)} a day · ${s(t.filter((x) => TOOLS[x]?.kind !== "action").length, "read tool")}, no actions`, off: "Off duty" };
     }),
     ...open.map((x) => ({ title: x.title, rest: ", open seat", sub: "Hire for it later, or fill it from an agent pack" })),
-    ...(crew.flow.chains as { name: string; start: unknown; steps: { agent?: string }[] }[]).map((c) => ({ title: c.name, rest: " chain", sub: `${startWords(c.start)}: ${list(c.steps.map((x) => name(x.agent ?? null)))}`, off: "Off" })),
     ...crew.goals.map((g) => { const m = measureOf(g.measure); return { title: g.title, rest: " goal", sub: g.target == null ? "No target or due date until you set them" : `Target ${m ? fmt(g.target, m.unit) : g.target}, no due date until you set one` }; }),
   ];
   const names = list(crew.agents.map((a) => a.name));
-  const chainsOff = crew.flow.chains.length ? `, and ${crew.flow.chains.length === 1 ? "the chain is" : "the chains are"} off` : "";
   return {
     id: p.id, name: p.name, about: p.about, letter: p.name[0]?.toUpperCase() ?? "?", hue: head?.hue ?? "#C9C9D0", tags,
     by: `From the ${p.name} pack, version ${p.version}, by ${p.author}`, adds, conns: cs,
-    offNote: `${names} ${crew.agents.length === 1 ? "is" : "are"} off duty, ${crew.agents.length === 1 ? "the" : "each"} playbook waits for your OK${chainsOff}. Nothing runs or costs anything until you turn it on.`,
+    offNote: `${names} ${crew.agents.length === 1 ? "is" : "are"} off duty, ${crew.agents.length === 1 ? "the" : "each"} playbook waits for your OK. Nothing runs or costs anything until you turn it on.`,
     problems,
   };
 }
@@ -110,7 +106,8 @@ export function agentCard(p: AgentPack, connected: ReadonlySet<ToolTileId>): Age
     id: p.id, name: p.name, about: p.about, letter: p.agent.name[0]?.toUpperCase() ?? "?", hue: p.agent.hue ?? "#C9C9D0",
     tags: [{ text: `${modelLabel(p.agent.model)} · ${usd(p.agent.daily_budget_usd)} a day`, tone: "" }, ...connTags(cs, "needed"), { text: `${p.author} · v${p.version}`, tone: "" }],
     suggests: p.suggests.map((id) => ({ id, label: TOOLS[id]?.label ?? id })),
-    starts: p.starts ? startWords({ type: "schedule", ...p.starts }) : null,
+    // a pack's schedule is no longer installed (chains removed, jobs slice 2): every agent runs by hand
+    starts: null,
     problems, conns: cs,
   };
 }

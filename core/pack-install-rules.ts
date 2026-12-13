@@ -4,16 +4,16 @@
 // department, agent, seat and chain gets an id that's free in this business, so installing the same pack twice
 // gives two separate departments. Everything starts switched off, as at first-run setup (core/install-rules.ts).
 import { readSpec, type AgentSpec } from "@/core/agent-spec";
-import { installRows, agentPackProblems, scoreOf, type InstallRows } from "@/core/install-rules";
-import { type AgentPack, type Crew, type DepartmentPack } from "@/core/pack-rules";
+import { agentPackProblems, scoreOf} from "@/core/install-rules";
+import { type AgentPack} from "@/core/pack-rules";
 import { TOOLS } from "@/core/tools/catalog";
-import { daySet, isDays, withAgentTime, type Days, type Flow } from "@/core/flow-rules";
+import { daySet, isDays} from "@/core/days-rules";
 
 const SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const t12 = (s: string) => { const [h, m] = s.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`; };
 
 /** What's in the business already, as far as ids and names go. `topSort` is the last department's place on the chart. */
-export interface LiveOrg { deptIds: readonly string[]; deptNames: readonly string[]; agentIds: readonly string[]; chainKeys: readonly string[]; seats: number; topSort: number }
+export interface LiveOrg { deptIds: readonly string[]; deptNames: readonly string[]; agentIds: readonly string[]; seats: number; topSort: number }
 
 /** An agent id from its name, as the builder makes them (core/agent-spec.ts newAgentId): "b_" and words, never one taken. */
 export function agentIdFor(name: string, taken: ReadonlySet<string>): string {
@@ -22,28 +22,6 @@ export function agentIdFor(name: string, taken: ReadonlySet<string>): string {
   if (!taken.has(base)) return base;
   for (let i = 2; i < 100; i++) if (!taken.has(`${base}_${i}`)) return `${base}_${i}`;
   throw new Error("Too many agents with that name.");
-}
-
-export interface LivePlan {
-  crew: Crew;
-  /** The pack's names to this business's ids. */
-  depts: Record<string, string>; agents: Record<string, string>; chains: Record<string, string>;
-  /** "Store analytics", or "Store analytics 2" when the name is taken. */
-  names: Record<string, string>;
-}
-
-/**
- * The rows a live install writes: the crew's rows as at setup (installRows, every agent off duty, every playbook
- * proposed), each agent tagged with the pack it came from, and the active flow with the pack's chains added, off.
- * `flow` is the active flow's chains as saved; the result's `flow` is the next version.
- */
-export function liveRows(pack: DepartmentPack, plan: LivePlan, flow: readonly unknown[], makeId?: () => string): { rows: InstallRows; flow: unknown[] } {
-  const rows = installRows(pack.id, plan.crew, makeId);
-  const tag = `${pack.id}@${pack.version}`;
-  return {
-    rows: { ...rows, agents: rows.agents.map((a) => ({ ...a, pack: tag })), crew_flow: [] },
-    flow: [...flow, ...plan.crew.flow.chains],
-  };
 }
 
 /** Does an agent pack fit an open seat? One of its words is in the seat's title or line. */
@@ -80,22 +58,10 @@ export function seatPlan(pack: AgentPack, seat: { holder: string; title: string;
   const a = pack.agent;
   return {
     agentId, spec, grants: ok, starts: pack.starts,
-    agent: { id: agentId, name: clean, role: a.role, model: a.model, icon: a.icon, hue: a.hue, daily_budget_usd: a.daily_budget_usd, manual_only: pack.starts === null, enabled: false, in_org: true, pack: `${pack.id}@${pack.version}`, ...scoreOf(a.number) },
+    agent: { id: agentId, name: clean, role: a.role, model: a.model, icon: a.icon, hue: a.hue, daily_budget_usd: a.daily_budget_usd, manual_only: true, enabled: false, in_org: true, pack: `${pack.id}@${pack.version}`, ...scoreOf(a.number) },
     def: { agent_id: agentId, version: 1, spec, note: `From the ${pack.id} pack`, created_by: `pack:${pack.id}`, active: true },
     playbook: pack.playbook.length ? { agent_id: agentId, version: 1, steps: pack.playbook, status: "proposed", changes: `From the ${pack.id} pack`, auto: false } : null,
   };
-}
-
-/**
- * The flow with an agent pack's schedule added as its own chain, switched off (the pack's `starts`). Null when
- * the pack runs only by hand; a refusal when the time isn't one the schedule takes.
- */
-export function seatFlow(flow: Flow, agentId: string, name: string, starts: SeatPlan["starts"]): { flow: Flow } | { refuse: string } | null {
-  if (!starts) return null;
-  const r = withAgentTime(flow, agentId, name, { days: starts.days as Days, time: starts.time });
-  if ("refuse" in r) return r;
-  const before = new Set(flow.chains.map((c) => c.key));
-  return { flow: { chains: r.flow.chains.map((c) => (before.has(c.key) ? c : { ...c, on: false })) } };
 }
 
 /** "Mondays at 8:00 AM", "Every day at 7:00 AM", or what starts it. */
@@ -109,6 +75,3 @@ export function startWords(start: unknown): string {
   if (st.type === "after") return "After another chain";
   return "By hand";
 }
-
-/** What's left to turn on a department installed from a pack, worked out from its rows, never stored. */
-export interface SetupState { playbooksWaiting: string[]; offDuty: string[]; chainsOff: string[] }

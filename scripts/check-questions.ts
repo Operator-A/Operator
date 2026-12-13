@@ -161,8 +161,8 @@ const rows = arrange([qc(6), qc(2), apCard]);
 assert.deepEqual(rows.map((r) => r.id), ["ap_1", "qu_2", "qu_6"], "Approve first, then Answer, soonest first");
 assert.ok(rows.every((r) => !r.members), "Answer cards never fold");
 assert.equal(counts(rows).answer, 2); assert.equal(counts(rows).red, 3, "Answer cards are red");
-assert.equal(redOf({ approvals: 1, chainOks: 0, proposals: 0, questions: 2 }), 3);
-assert.equal(redOfFloor({ approvalTools: ["a"], chainOks: 0, proposalKinds: [], questionsOpen: 2 }), 3, "the menu's count holds open questions");
+assert.equal(redOf({ approvals: 1, proposals: 0, questions: 2 }), 3);
+assert.equal(redOfFloor({ approvalTools: ["a"], proposalKinds: [], questionsOpen: 2 }), 3, "the menu's count holds open questions");
 
 // ---- wiring
 const migration = read("supabase/migrations/20270207090000_questions.sql");
@@ -190,7 +190,7 @@ assert.match(read("dashboard/components/inbox.tsx"), /<AnswerCard key=\{c\.id\}/
 const disp = read("app/api/dispatch/route.ts");
 assert.ok(disp.indexOf("expireQuestions(now)") > 0 && disp.indexOf("expireQuestions(now)") < disp.indexOf("dueJobs(now)"), "defaults are queued before the round's due jobs are kicked");
 const runs = read("core/runs.ts");
-assert.match(runs, /trigger === "chain" \|\| trigger === "answer"\)/, "a follow-up run loads its desk");
+assert.match(runs, /trigger === "manual" \|\| trigger === "answer"\)/, "a follow-up run loads its desk");
 const answerRun = read("core/answer-run.ts");
 assert.match(answerRun, /withRun\(q\.agent_id, ANSWER_TRIGGER/, "the follow-up run goes through withRun");
 assert.match(answerRun, /\.is\("follow_run", null\)/, "at most one follow-up run per question");

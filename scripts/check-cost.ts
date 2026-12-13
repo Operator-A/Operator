@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CREDITS_MARGIN, MIN_REAL_RUNS, REAL_RUNS, costDetail, estimateRun, monthCost, monthWords, realCost, runCost, totalCost, usd } from "../core/cost-rules";
-import { DAY_RUNS } from "../core/flow-rules";
+import { DAY_RUNS } from "@/core/days-rules";
 import { DEPT_PACKS } from "../core/packs";
 import { modelDef } from "../integrations/models";
 
@@ -64,7 +64,6 @@ assert.equal(usd(5.375), "$5.38");
 const read = (f: string) => readFileSync(f, "utf8");
 assert.match(read("dashboard/agentMap.ts"), /estimateRun\(/, "the agent map's estimate comes from core/cost-rules.ts");
 assert.doesNotMatch(read("dashboard/roster.ts"), /avgCostOf/, "the roster's average comes from realCost");
-for (const f of ["dashboard/orgPlan.ts"]) assert.doesNotMatch(read(f), /capPerRun \?\?/, `${f} doesn't plan with the cap as a run's cost`);
 assert.match(read("app/(room)/proposals/[id]/page.tsx"), /hireCost\(p, bill\)/, "a hire proposal shows its month, for the business's billing");
 assert.match(read("dashboard/inbox.ts"), /hireCost\(p\.payload, bill\)/, "a hire proposal's Inbox card shows its month, for the business's billing (inbox slice 1)");
 assert.match(read("dashboard/cost.ts"), /export const billing = \(\): Promise<Billing> => billingNow\(\)/, "who pays is the business's own: its key, or credits (card 128 slice 4)");

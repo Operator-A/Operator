@@ -2,7 +2,7 @@
 // (dashboard/roster.ts: its agents row, live saved version, runs, seat and schedule), whether it
 // started from a template or was built in the app (docs/agent-roster.md).
 
-import type { Days } from "@/core/flow-rules";
+import type { Days } from "@/core/days-rules";
 
 export type Tier = "Report" | "Draft" | "Act";
 export type IntegrationId = "shopify" | "mercury" | "notion" | "email" | "gmail" | "gmail_read" | "claude" | "web" | "supabase" | "github" | "klaviyo" | "mercury_write" | "mercury_files" | "klaviyo_drafts" | "vault" | "ga4" | "calendar" | "calendar_holds" | "stripe" | "stripe_drafts" | "mailchimp" | "mailchimp_drafts" | "woo" | "woo_notes" | "hubspot" | "hubspot_deals" | "meta" | "meta_pauses" | "quickbooks" | "square" | "browser";

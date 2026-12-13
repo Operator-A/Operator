@@ -4,10 +4,8 @@ import "server-only";
 // fails, so a half-installed department is never left behind. Everything starts switched off: agents off duty,
 // playbooks proposed, chains off, no action granted unless the owner turned it on on the confirm sheet.
 import { db } from "@/core/db";
-import { loadCrew } from "@/agents/registry";
-import { loadFlow, saveFlowVersion, type Flow } from "@/core/flow";
 import { loadOrg, setHolder } from "@/core/org";
-import { seatFlow, seatPlan, type LiveOrg} from "@/core/pack-install-rules";
+import { seatPlan, type LiveOrg } from "@/core/pack-install-rules";
 import { keepCommunityCopy, orgPackById } from "@/core/org-packs";
 import { installPackSkills } from "@/core/skills";
 import type { InstallRows } from "@/core/install-rules";
@@ -38,18 +36,17 @@ async function insert(table: keyof InstallRows, rows: Record<string, unknown>[])
 }
 
 /** What's in the business now, as the plan needs it. */
-async function liveOrg(): Promise<{ org: LiveOrg; chart: NonNullable<Awaited<ReturnType<typeof loadOrg>>>; flow: Flow; flowVersion: number }> {
-  const [o, a, crew] = await Promise.all([loadOrg(), db().from("agents").select("id"), loadCrew()]);
+async function liveOrg(): Promise<{ org: LiveOrg; chart: NonNullable<Awaited<ReturnType<typeof loadOrg>>> }> {
+  const [o, a] = await Promise.all([loadOrg(), db().from("agents").select("id")]);
   if (!o) throw new Error("The org chart tables aren’t up to date.");
   if (a.error) throw new Error(a.error.message);
-  const f = await loadFlow(crew);
   return {
     org: {
       deptIds: o.departments.map((d) => d.id), deptNames: o.departments.map((d) => d.name),
-      agentIds: (a.data ?? []).map((r) => String(r.id)), chainKeys: f.flow.chains.map((c) => c.key),
+      agentIds: (a.data ?? []).map((r) => String(r.id)),
       seats: o.seats.length, topSort: Math.max(0, ...o.departments.map((d) => d.sort)),
     },
-    chart: o, flow: f.flow, flowVersion: f.version,
+    chart: o,
   };
 }
 
@@ -63,19 +60,16 @@ async function rollBack(depts: string[], agents: string[]) {
 }
 
 /**
- * The agent into the seat, the playbook and schedule with it; on a failed write, `undo` takes back what the caller
+ * The agent into the seat, the playbook with it; on a failed write, `undo` takes back what the caller
  * made first (a task's department and seats), after the agent's own rows.
  */
 async function fillSeat(pack: AgentPack, seat: { id: string; holder: string; title: string; sub: string }, live: Awaited<ReturnType<typeof liveOrg>>, grants: readonly string[], name: string | undefined, by: string, undo: () => Promise<void>): Promise<{ agentId: string; name: string }> {
   const plan = seatPlan(pack, seat, new Set(live.org.agentIds), grants, name);
-  const sched = seatFlow(live.flow, plan.agentId, String(plan.agent.name), plan.starts);
-  if (sched && "refuse" in sched) { await undo(); throw new Error(sched.refuse); }
   try {
     await insert("agents", [plan.agent]);
     await insert("agent_defs", [plan.def]);
     if (plan.playbook) await insert("agent_playbooks", [plan.playbook]);
     await setHolder(seat.id, "agent", plan.agentId);
-    if (sched) await saveFlowVersion(sched.flow, `${plan.agent.name}: from the ${pack.id} pack`, by, live.flowVersion);
   } catch (e) {
     await db().from("seats").update({ holder: "open", agent_id: null }).eq("agent_id", plan.agentId).then(() => undefined, () => undefined);
     await rollBack([], [plan.agentId]);
@@ -95,7 +89,7 @@ async function fillSeat(pack: AgentPack, seat: { id: string; holder: string; tit
 /**
  * A task from the task list (docs/tasks.md, task-first onboarding slice 2): its department if the business doesn't
  * have it (the department and an open head seat only), a seat for the task, then its one agent, off duty with its
- * playbook proposed, no action granted, its schedule as a chain that starts off. All or nothing. The caller has
+ * playbook proposed, no action granted. A pack's schedule is no longer installed (chains removed, jobs slice 2): it runs by hand. All or nothing. The caller has
  * checked the member is the owner.
  */
 export async function installTask(taskId: string, by: string): Promise<{ agentId: string; name: string; deptId: string; deptName: string; newDept: boolean }> {

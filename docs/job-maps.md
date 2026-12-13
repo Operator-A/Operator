@@ -87,14 +87,9 @@ zone (`JobStart`, `readStart`, `startWords`, `startsBetween` in `core/jobmap-rul
 (`claimDueStarts`), and only while the business is on. It starts as a real run through `startRun`, so preflight checks
 every step first; a start preflight stops runs nothing and its first fix shows on the job's page (`start_note`).
 
-Saved chains move into jobs. The Jobs page lists each saved chain no job came from yet (`chainsToMove`); Review and move
-opens the editor on the job code built from it (`chainToMap` in `core/jobmap-move-rules.ts`): an agent step becomes a
-model step with that agent's model, instructions and read tools; Ask a model a model step; Wait for my OK your tick; each
-step waits on the one before; the chain's schedule comes across. Writes an agent held, pictures, and starts on an event or
-after another chain don't come across, and the editor names each. Nothing runs until the owner saves: that save is the
-grant like any other, it records the chain on the job (`from_chain`), and it turns the chain off in the saved flow, so
-the work runs once. Migration `20270227090000_job_starts.sql` (additive): `start`, `last_fired_at`, `start_note`,
-`from_chain` on `job_maps`.
+Migration `20270227090000_job_starts.sql` (additive): `start`, `last_fired_at`, `start_note`, `from_chain` on `job_maps`.
+Saved chains could be moved into jobs here until the chains engine was removed (part 3c, below); `from_chain` stays as
+history.
 
 ## Projects and hand-offs removed (slice 2, part 1)
 
@@ -113,8 +108,7 @@ and Connections; the departments, Packs and the team's Ask bar and pill left it.
 
 Migration `20270228090000_hide_agents.sql` hides every agent that isn't a job step's doer (`s_*`): it keeps
 `enabled` in `was_enabled`, turns the agent off duty, sets `shown = false` and stamps `hidden_at`. Nothing is deleted:
-runs, results, lessons and approvals stay, and putting `enabled = was_enabled, shown = true` back undoes it. Chains still
-on use those agents, so move them into jobs first (Jobs > Move your chains into jobs).
+runs, results, lessons and approvals stay, and putting `enabled = was_enabled, shown = true` back undoes it.
 
 ## The old pages gone (slice 2, part 3b)
 
@@ -126,8 +120,27 @@ department and seat editing, and the chains board. Settings > Schedule is now on
 own. Turning the business off no longer takes every agent off duty, so a job's step doers stay ready for a job started by
 hand. Write tools are given only on a connection's Tools tab or by saving a job map.
 
+## The chains engine gone (slice 2, part 3c)
+
+The chains engine and everything only it needed is deleted: chain steps and their queue kind (`chain_step`), agent
+schedules (an agent runs only as a job's step or by hand), Wait for my OK cards, Ask a model and Make an image steps,
+chain drafts and the `list_chains`, `get_chain_run` and `draft_chain` MCP tools (`update_agent` no longer takes starts),
+starting on an approval, the Jobs page's Move your chains into jobs, pack chains and schedules, and the Ops check's
+silent-schedule and idle-agent rows. A live event is still checked and kept, but starts nothing
+(`NOTHING_STARTS`). A long run's next hop moved to `core/long-hop.ts`, and the day sets to `core/days-rules.ts`.
+Migration `20270302090000_no_chain_steps.sql` deletes queued chain steps and narrows `jobs.kind`. The old tables
+(`crew_flow`, `chain_fires`, `chain_oks`, `chain_images`, `chain_drafts`) stay for history; nothing reads or writes them.
+
+## Departments as a label (decided 2026-12-13)
+
+A job may carry a department, a plain label such as Marketing or Ops (`job_maps.department`, at most 40 characters, one
+line, no links or addresses; `readDept` in `core/jobmap-rules.ts`). The Jobs page groups jobs by it, A to Z, with jobs that
+have none last; with no labels at all it stays one list. The editor offers the old departments' names and the labels already
+on jobs as quick picks (`deptNames`). A department is words only: no head, seat, budget, chat or org chart, and it never
+changes preflight, a cap or what a step may do. Migration `20270301090000_job_departments.sql` adds the column.
+
 ## Not yet (later slices)
 
-Your steps in the Inbox and on Telegram; the chains engine (slice 2, part 3c); `/start` installing agents and the packs
-code (part 3d); departments as a simple label on jobs (decided 2026-12-13); Ask me / Allow per step and agents born from steps (slice 3); mapping a job from a
+Your steps in the Inbox and on Telegram; `/start` installing agents and the packs
+code (part 3d); Ask me / Allow per step and agents born from steps (slice 3); mapping a job from a
 conversation and the job library (slice 4); files, uploads, media and compare steps (slice 5).

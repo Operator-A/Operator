@@ -1,5 +1,8 @@
 # Agent desk
 
+> **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
+
+
 Spec: "OPERATOR: Agent desk spec" in Claude Docs, https://claude.ai/artifact/Ed2byf5U2JFkMotmKADGGS.
 Design: https://claude.ai/artifact/3RnvpCYCGSiXtU8uFcvCyQ. Build Board: epic Order 660, slices 661 to 664.
 

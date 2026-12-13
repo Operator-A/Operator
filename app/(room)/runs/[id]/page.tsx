@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { costUsd, MODELS } from "@/integrations/anthropic";
 import { MODEL_LIST } from "@/integrations/models";
 import { dryRun, react } from "@/dashboard/actions";
-import { getBrowserSteps, getChainRuns, getFloor, getRun, requireSession, getRunImage, getRunBrief, getRunReactions, leadItemsOfRun } from "@/dashboard/data";
+import { getBrowserSteps, getFloor, getRun, requireSession, getRunBrief, getRunReactions, leadItemsOfRun } from "@/dashboard/data";
 import { BrowserSteps } from "@/dashboard/components/browserSteps";
 import { RateRow } from "@/dashboard/components/rateRow";
 import { agentDepartment } from "@/core/org";
@@ -29,7 +29,6 @@ import { deptOf } from "@/core/org-rules";
 import { askHref } from "@/dashboard/dept-rules";
 import { companyAskHref } from "@/dashboard/company-rules";
 import { TOOLS as CATALOG } from "@/core/tools/catalog";
-import { RunView } from "@/dashboard/components/runView";
 import { SplitBar } from "@/dashboard/components/charts";
 import { splitRows } from "@/core/chart-rules";
 
@@ -45,12 +44,10 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
   const reactable = run.status === "ok" || run.status === "failed";
   // only an approver rates (react refuses anyone else); a viewer sees the rating, not the buttons
   const canRate = atLeast(me.role, "approver");
-  const [items, mf, steps, said, deptName, custom, chain, asked, picture, rb, browsed] = await Promise.all([
+  const [items, mf, steps, said, deptName, custom, asked, rb, browsed] = await Promise.all([
     has("report_leads") ? leadItemsOfRun(run.id) : null, mapFor(a.id), mapSteps(run.id),
     reactable ? getRunReactions(run.id) : Promise.resolve({} as Awaited<ReturnType<typeof getRunReactions>>), reactable ? agentDepartment(a.id).then((x) => x?.dept.name ?? null, () => null) : null,
-    customMenuFor(), run.trigger === "chain" ? getChainRuns(run.id, f.tz) : null, run.trigger === "chat" ? askedIn(run.id).catch(() => null) : null,
-    // a Make an image step's picture (chains slice 4), through a short signed link
-    run.trigger === "chain" ? getRunImage(run.id) : null,
+    customMenuFor(), run.trigger === "chat" ? askedIn(run.id).catch(() => null) : null,
     // the brief and its Needs you counts (docs/run-briefs.md, run summaries slice 1), in the same round
     getRunBrief(run.id).catch(() => ({ brief: null, version: null, numbers: [], needs: null, cards: 0, questions: 0, lessons: 0 })),
     // the browser (docs/browser.md): what it did, step by step, with screenshots; null when it wasn't used
@@ -99,7 +96,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
     ["Cost", m4(run.cost_usd), ""],
     ...(version ? [["Playbook", `v${version}`, "The version of the agent's playbook this run followed"]] : []),
     ["Tokens", `${num(run.tokens_in)} in · ${num(run.tokens_out)} out`, ""],
-    ["Trigger", run.trigger === "cron" ? "Vercel Schedule" : run.trigger === "manual" ? "Someone pressed Run" : run.trigger === "approval" ? "An approver approved changes (gateway)" : run.trigger === "chain" ? `Chain${chain ? `: ${chain.name}` : ""}` : run.trigger === "preview" ? "A try from the builder: nothing sent or saved" : run.trigger === "chat" ? `The owner’s message in the chat${asked ? `: “${asked.slice(0, 200)}”` : ""}` : run.trigger === "interview" ? "A message on a brand interview page" : run.trigger === "handoff" ? "A hand-off from the agent above it" : run.trigger === "rollup" ? "Its team’s work came back" : run.trigger === "answer" ? "Its question to you was answered, or took its default" : run.trigger === "project" ? "A person started its task on a project" : run.trigger, ""],
+    ["Trigger", run.trigger === "cron" ? "Vercel Schedule" : run.trigger === "manual" ? "Someone pressed Run" : run.trigger === "approval" ? "An approver approved changes (gateway)" : run.trigger === "chain" ? "A step of a chain (chains were removed)" : run.trigger === "preview" ? "A try from the builder: nothing sent or saved" : run.trigger === "chat" ? `The owner’s message in the chat${asked ? `: “${asked.slice(0, 200)}”` : ""}` : run.trigger === "interview" ? "A message on a brand interview page" : run.trigger === "handoff" ? "A hand-off from the agent above it" : run.trigger === "rollup" ? "Its team’s work came back" : run.trigger === "answer" ? "Its question to you was answered, or took its default" : run.trigger === "project" ? "A person started its task on a project" : run.trigger, ""],
   ];
 
   return (
@@ -129,8 +126,6 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
       <RunBrief b={brief} agent={a.name} needs={needs} numbers={numbers} numbersWord={fromSession ? "Numbers the Claude session gave" : "Numbers worked out in code"} askHref={askFor} bySession={fromSession}
         live={live && run.claude_fired_at ? <ClaudeLive runId={run.id} firedAt={run.claude_fired_at} url={run.claude_url ?? null} /> : undefined}>
         {runPr && <RunPullRequest pr={runPr} agentId={a.id} runId={run.id} />}
-        {/* eslint-disable-next-line @next/next/no-img-element -- a short signed link to a private picture, not a static asset */}
-        {picture && <a href={picture} target="_blank" rel="noreferrer"><img src={picture} alt="The picture this step made" style={{ width: "100%", maxWidth: 520, borderRadius: 14, border: "1px solid var(--bd)" }} /></a>}
         {run.error && <div style={{ padding: "12px 14px", borderRadius: 14, background: "var(--red-soft)", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12.5, color: "var(--red-ink)", overflowWrap: "anywhere" }}>{run.error}</div>}
         <div className="row wrap" style={{ gap: 6 }}>
           {leads != null && <span className="pill sm" style={{ background: "var(--soft)", fontWeight: 500 }}>{leads} leads on the leads list</span>}
@@ -158,7 +153,6 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
         </div>
       )}
       {browsed && <BrowserSteps v={browsed} links={browsed.links} agent={a.name} />}
-      {chain && <RunView name={chain.name} timeline={chain.timeline} images={chain.images} current={run.id} tz={f.tz} hue={(id) => f.byId[id]?.hue ?? null} />}
 
       {others.length > 0 && (
         <div className="row wrap" style={{ gap: 6 }}>

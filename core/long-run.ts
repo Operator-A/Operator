@@ -38,14 +38,14 @@ export async function beginLong(runId: string, lim: { maxSteps: number; maxCostU
  * the run row also gets what it has spent so far, so the daily budget at the next hop counts it. Returns a problem
  * when the place can't be carried (the runner then wraps up instead).
  */
-export async function saveHop(o: { runId: string; agentId: string; hops: number; state: Record<string, unknown>; tokensIn: number; tokensOut: number; costUsd: number; chain: Record<string, unknown> | null; origin?: string }): Promise<string | null> {
+export async function saveHop(o: { runId: string; agentId: string; hops: number; state: Record<string, unknown>; tokensIn: number; tokensOut: number; costUsd: number; origin?: string }): Promise<string | null> {
   const state = scrubDeep(o.state) as Record<string, unknown>;
   const size = JSON.stringify(state).length;
   if (size > MAX_STATE_BYTES) return "size";
   const hop = o.hops + 1;
   const { error } = await db().from("agent_runs").update({ state, hops: hop, tokens_in: o.tokensIn, tokens_out: o.tokensOut, cost_usd: o.costUsd }).eq("id", o.runId).is("ended_at", null);
   if (error) return /state|hops/.test(error.message) ? "Long runs aren’t in Supabase yet" : error.message.slice(0, 120);
-  const id = await enqueue("run_continue", { runId: o.runId, agentId: o.agentId, ...(o.chain ? { chain: o.chain } : {}) }, continueKey(o.runId, hop));
+  const id = await enqueue("run_continue", { runId: o.runId, agentId: o.agentId }, continueKey(o.runId, hop));
   const origin = o.origin || env.dashboardUrl || "";
   // without an address to kick, the scheduler starts it within 15 minutes; the run's own time limit still holds
   if (id && origin) await kick(origin, id);

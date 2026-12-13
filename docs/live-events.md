@@ -1,5 +1,8 @@
 # Live events
 
+> **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
+
+
 A service tells OPERATOR the moment something happens, and a chain on the Crew canvas starts within
 seconds instead of at its next scheduled time (the scheduler runs every 15 minutes). Slice 1, decided
 2026-11-23. Slice 2 (agents that run in Claude, fired through a routine's API trigger) builds on it.

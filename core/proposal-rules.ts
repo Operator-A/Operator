@@ -6,7 +6,7 @@
 // with no actions; a tool becomes a draft version that still needs Try it and Go live).
 
 import type { DeptDraft } from "@/core/department-rules";
-import { daysOf, type Days } from "@/core/flow-rules";
+import { daysOf, type Days } from "@/core/days-rules";
 
 /** What a head (or Avery's File a proposal) may file. */
 export const PROPOSAL_KINDS = ["hire", "grant_tool", "new_tool", "retire", "goal", "change_agent", "move_agent"] as const;

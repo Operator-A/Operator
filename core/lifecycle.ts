@@ -7,11 +7,9 @@ import { db } from "@/core/db";
 import { demote } from "@/core/trust";
 import { audit } from "@/core/audit";
 import { actor } from "@/core/actor";
-import { loadCrew } from "@/agents/registry";
-import { loadFlow, saveFlowVersion } from "@/core/flow";
 import { agentNames, loadOrg, reportsTo, seatOf, unseat } from "@/core/org";
 import {
-  breachStage, chainsOff, chainsUsing, onDutyStage, planMove, readStage, retireWhy, streak, turnedDownOf, verdictsOf,
+  breachStage, onDutyStage, planMove, readStage, retireWhy, streak, turnedDownOf, verdictsOf,
   type RetireFacts, type Stage, type Streak,
 } from "@/core/lifecycle-rules";
 
@@ -61,12 +59,11 @@ async function dropAllows(agentId: string, why: string, by: string): Promise<num
 // ---- Retire and rehire (slice 2). Owner only (dashboard/actions.ts retireAgent, rehireAgent), or a head's retire
 // proposal the owner said yes to (core/proposals.ts). Nothing is deleted.
 
-/** What retiring would do, read fresh for the confirm: its seat, the chains it turns off, its waiting drafts, its Allows. */
+/** What retiring would do, read fresh for the confirm: its seat, its waiting drafts, its Allows. */
 export async function retireFacts(agentId: string): Promise<RetireFacts> {
-  const [names, org, flow, drafts, allows, row] = await Promise.all([
+  const [names, org, drafts, allows, row] = await Promise.all([
     agentNames([agentId]),
     loadOrg().catch(() => null),
-    loadCrew().then(loadFlow),
     db().from("approvals").select("title").eq("agent_id", agentId).eq("status", "pending").order("created_at", { ascending: false }).limit(50),
     // writes on Allow only: the Can do rows that aren't gateway actions (Hand out work, Ask you questions) aren't counted
     db().from("trust_levels").select("tool", { count: "exact", head: true }).eq("agent_id", agentId).neq("level", "draft").neq("level", "off").not("tool", "in", "(hand_out_work,ask_owner)"),
@@ -79,7 +76,6 @@ export async function retireFacts(agentId: string): Promise<RetireFacts> {
   return {
     name: names[agentId] ?? agentId,
     seat: org && seat ? { title: seat.title, dept: org.departments.find((d) => d.id === seat.departmentId)?.name ?? "the company", boss: bossName } : null,
-    chains: chainsUsing(flow.flow.chains, agentId).map((c) => c.name),
     drafts: (drafts.data ?? []).map((d) => String(d.title ?? "A draft").slice(0, 80)),
     allow: allows.count ?? 0,
     onDuty: !!row.data?.enabled,
@@ -87,7 +83,7 @@ export async function retireFacts(agentId: string): Promise<RetireFacts> {
 }
 
 /**
- * Retires an agent: off duty, stage Retired, its seat opens, chains with a step it runs turn off, its drafts waiting on an
+ * Retires an agent: off duty, stage Retired, its seat opens, its drafts waiting on an
  * approver expire (reason "retired"), every Allow goes back to Ask me. Writes its own audit row (the department's Retired
  * list reads it), as the member doing it. Returns the words for the owner.
  */
@@ -102,19 +98,15 @@ export async function retireNow(agentId: string, whyIn: unknown, by = actor()): 
   if (off.error) throw new Error(off.error.message);
   if (!(await moveStage(agentId, st!.stage, plan.to))) throw new Error(`${facts.name} changed just now. Open its page again.`);
   await unseat(agentId);
-  const crew = await loadCrew();
-  const flow = await loadFlow(crew);
-  const using = chainsUsing(flow.flow.chains, agentId);
-  if (using.length) await saveFlowVersion({ chains: chainsOff(flow.flow.chains, using.map((c) => c.key)) }, `${facts.name} retired: ${using.map((c) => c.name).join(", ")} off`.slice(0, 300), by, flow.version);
   const now = new Date().toISOString();
   const gone = await db().from("approvals").update({ status: "expired", decided_at: now, reject_reason: "retired" }).eq("agent_id", agentId).eq("status", "pending").select("action_id");
   const ids = (gone.data ?? []).map((a) => a.action_id as string).filter(Boolean);
   if (ids.length) await db().from("agent_actions").update({ status: "expired", reason: "retired", decided_at: now }).in("id", ids).eq("status", "proposed");
   const allow = await dropAllows(agentId, `${facts.name} was retired.`, by);
   await audit({ email: by }, "retire_agent", agentId, {
-    dept: seat?.departmentId ?? null, seat: seat?.title ?? null, why: why || null, chains: using.map((c) => c.key), drafts: ids.length, allow,
+    dept: seat?.departmentId ?? null, seat: seat?.title ?? null, why: why || null, drafts: ids.length, allow,
   });
-  const parts = [seat ? "its seat is open" : "", using.length ? `${using.length} chain${using.length === 1 ? "" : "s"} off` : "", ids.length ? `${ids.length} draft${ids.length === 1 ? "" : "s"} dropped` : ""].filter(Boolean);
+  const parts = [seat ? "its seat is open" : "", ids.length ? `${ids.length} draft${ids.length === 1 ? "" : "s"} dropped` : ""].filter(Boolean);
   return `${facts.name} is retired${parts.length ? `: ${parts.join(", ")}` : ""}. Nothing was deleted.`;
 }
 

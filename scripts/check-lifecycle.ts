@@ -5,8 +5,7 @@
 // Run: npm run check:lifecycle
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { RETIRE_WHY_MAX, TRAINING_RUNS, allowLocked, allowLockedWhy, breachStage, chainsOff, chainsUsing, finished, onDutyStage, planMove, readStage, retiredRows, retireWhy, stepLines, streak, turnedDownOf, verdictsOf, retireHint, stageChip, stageForClaude, type HintInput, } from "../core/lifecycle-rules";
-import type { Chain } from "../core/flow-rules";
+import { RETIRE_WHY_MAX, TRAINING_RUNS, allowLocked, allowLockedWhy, breachStage, finished, onDutyStage, planMove, readStage, retiredRows, retireWhy, stepLines, streak, turnedDownOf, verdictsOf, retireHint, stageChip, stageForClaude, type HintInput, } from "../core/lifecycle-rules";
 import { planUse } from "../core/tool-use-rules";
 
 const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -95,14 +94,6 @@ assert.equal(retireWhy("  Wholesale  is on hold\n until spring. "), "Wholesale i
 assert.equal(retireWhy("x".repeat(500)).length, RETIRE_WHY_MAX);
 assert.equal(retireWhy(42), "");
 
-// chains it runs in turn off (decided 2026-12-07); chains already off, or without it, stay as they are
-const ch = (key: string, on: boolean, agents: string[]): Chain => ({ key, name: key, on, start: { type: "button" }, steps: agents.map((agent) => ({ agent })) });
-const flow = [ch("monday", true, ["ada", "rico"]), ch("off", false, ["ada"]), ch("other", true, ["rico"]), { ...ch("ask", true, []), steps: [{ ask: { model: "m", prompt: "p", maxUsd: 0.1 } }] } as Chain];
-assert.deepEqual(chainsUsing(flow, "ada").map((c) => c.key), ["monday"], "only chains that are on and have its step");
-const after = chainsOff(flow, ["monday"]);
-assert.deepEqual(after.map((c) => [c.key, c.on]), [["monday", false], ["off", false], ["other", true], ["ask", true]]);
-assert.equal(after[0].steps.length, 2, "the step is kept, not skipped: the chain is off instead");
-
 // the Retired list: newest retirement per agent, only agents still retired, the reason cleaned
 const rows = [
   { target: "hal", at: "2027-01-04T10:00:00Z", detail: { dept: "d", why: "Season is over" } },
@@ -163,7 +154,7 @@ assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
   assert.match(props, /await retireNow\(p\.agentId/);
   assert.ok(!/Off duty, not deleted/.test(props), "the old line is gone");
   assert.match(src("dashboard/proposalActions.ts"), /withActor\(me\.email, \(\) => acceptProposal\(id\)\)/, "the retire row names who said yes");
-  // a retired agent never runs, not even a Preview; it is never offered for a chain step, a seat or After another agent
+  // a retired agent never runs, not even a Preview; it is never offered for a seat
   assert.match(src("core/runs.ts"), /if \(agent\.stage === "retired"\) return "Agent is retired\."/);
 }
 

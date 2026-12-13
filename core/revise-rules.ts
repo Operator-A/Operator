@@ -160,3 +160,16 @@ export function cardExtras(tool: string, preview: Record<string, unknown> | null
   const rev = cardRevision(preview, Object.fromEntries((f?.fields ?? []).map((x) => [x.key, x.value])));
   return { sendBack: !!f && tool !== ANNOTATE && (rev?.n ?? 1) < REVISE_CAPS.revisions, rev };
 }
+
+/** Rough tokens in a text, on the high side (about 3 characters a token), so the cap is never under-counted. */
+export const tokensIn = (text: string) => Math.ceil(text.length / 3);
+
+/**
+ * How many tokens the answer may use so input plus output stays under the cap, at most `outMax`; 0 when the
+ * input alone would reach it. Prices are $ per token (integrations/models.ts).
+ */
+export function maxOutFor(price: { in: number; out: number }, inTokens: number, maxUsd: number, outMax: number): number {
+  const left = maxUsd - inTokens * price.in;
+  if (left <= 0 || price.out <= 0) return 0;
+  return Math.max(0, Math.min(outMax, Math.floor(left / price.out)));
+}

@@ -12,7 +12,7 @@ export const maxDuration = 60;
 // through withOrg and no read crosses businesses; the hook id must match the one saved on Connections,
 // and the signature must check out under the business's signing secret (integrations/mcp.ts checkHook).
 // A bad one gets an error and nothing is kept. A good one is kept (a retry is a duplicate), answered
-// at once, and only then matched to the saved chains (core/events.ts), so the service never waits on a run.
+// at once, and only then marked (core/events.ts: since jobs slice 2 nothing starts on an event).
 const HEADERS = ["x-shopify-hmac-sha256", "x-shopify-topic", "x-shopify-event-id", "x-shopify-webhook-id", "stripe-signature"] as const;
 
 export async function POST(req: Request, { params }: { params: Promise<{ source: string; org: string; hook: string }> }) {
@@ -36,8 +36,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ source:
     try { id = await keepEvent(source, read.event.providerId, read.event.facts); }
     catch (e) { console.error("[hooks] keep", e instanceof Error ? e.message : e); return NextResponse.json({ error: "Not kept" }, { status: 500 }); }
     if (!id) return NextResponse.json({ received: true, duplicate: true });
-    const kept = id, facts = read.event.facts;
-    after(() => withOrg(org, () => startForEvent(origin, kept, facts).catch((e) => console.error("[hooks] start", e instanceof Error ? e.message : e))));
+    const kept = id;
+    after(() => withOrg(org, () => startForEvent(origin, kept).catch((e) => console.error("[hooks] start", e instanceof Error ? e.message : e))));
     return NextResponse.json({ received: true });
   });
 }

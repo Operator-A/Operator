@@ -12,5 +12,5 @@ export default async function EditJob({ params }: { params: Promise<{ id: string
   if (!atLeast(me.role, "owner")) redirect(`/jobs/${id}`);
   if (!got) notFound();
   if ("missing" in got) return <div className="dp jb"><p className="jb-note">{got.missing}</p></div>;
-  return <JobEditor id={got.job.id} title={got.job.title} why={got.job.why ?? ""} budget={got.job.budget_usd} steps={got.job.steps} start={got.job.start} menu={menu} />;
+  return <JobEditor id={got.job.id} title={got.job.title} why={got.job.why ?? ""} department={got.job.department ?? ""} budget={got.job.budget_usd} steps={got.job.steps} start={got.job.start} menu={menu} />;
 }

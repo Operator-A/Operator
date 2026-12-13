@@ -2,19 +2,18 @@
 // Control Room actions. Each one checks the signed-in member's role first (asRole, docs/tenancy.md). Anything that can spend money
 // or wake an agent also needs DASHBOARD_CONTROLS=on; stopping things never does.
 import { linkedOnDutyProblem, onDutyProblem } from "@/core/on-duty-rules";
-import { zoneLabel } from "@/core/time";
 import { audit } from "@/core/audit";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { withActor } from "@/core/actor";
 import { after } from "next/server";
-import { jobOf, loadCrew } from "@/agents/registry";
+import { jobOf} from "@/agents/registry";
 import { db } from "@/core/db";
 import { withRun } from "@/core/runs";
 import { discardLesson, forgetMemory} from "@/core/memory";
 import { keepLessonFor} from "@/core/lessons";
 import { saveReaction } from "@/core/reactions";
-import { applyNow, approveCard, fireApprovalChains, rejectCard } from "@/core/decide";
+import { applyNow, approveCard, rejectCard } from "@/core/decide";
 import { cancelScheduled, decide, loadCaps, retry } from "@/core/gateway";
 import { acceptOffer, declineOffer, demote, levelOf, setLevel } from "@/core/trust";
 import { backToTraining, moveStage, rehireNow, retireNow, stageOf, startTraining, trainingOf } from "@/core/lifecycle";
@@ -27,16 +26,10 @@ import { TOOLS as WRITE_TOOLS, type ToolName } from "@/core/gateway/policy";
 import { CAPS, capChange, fmtCap, type CapKey } from "@/core/gateway/policy";
 import { env } from "@/core/env";
 import { MAX_FOLD, likeIds, type LikeRow } from "./inbox-rules";
-import { continueChain } from "@/core/chain";
-import { decideOk } from "@/core/chain-ok";
 import { orgId, withOrg } from "@/core/tenancy";
-import { flowLooser, flowProblems, loadFlow, saveFlowVersion, withAgentTime, type AgentTime, type Chain} from "@/core/flow";
 import { LOST_MS, QUICK_LIVE_MS} from "@/core/long-run-rules";
 import { BUDGET_CEILING, NO_MODEL_KEYS, activateSpecVersion, versionStarts, draftOf, listSpecVersions, loadSpec, modelReady, readSpec, saveSpecVersion, specLooser, type AgentSpec } from "@/core/agent-spec";
 import { MODEL_LIST, modelDef } from "@/integrations/models";
-import { chainInFlow } from "@/core/chain-save";
-import { dropChainDraft, getChainDraft } from "@/core/chain-drafts";
-import { draftStale } from "@/core/chain-draft-rules";
 import { hostedExtras, modelKeysReady, routineState, shopifyScopeProblem } from "@/integrations/mcp";
 import { markLinked, moveIntoOperator as moveAgentIntoOperator, runsOn } from "@/core/claude-agents";
 import { readRunsOn, switchConfirm, switchKind } from "./runs-on-rules";
@@ -51,10 +44,7 @@ import { getFloor, getRoster, asRole } from "./data";
 import { currentRows, needsOf } from "./firstJob";
 import { markFirstJob, setupState } from "@/core/setup";
 import { SETUP_AGENT } from "@/core/setup-rules";
-import { firstJobChains, readFirstJobTap, runnableSteps } from "@/core/first-job-rules";
-import { planOrgOn } from "./orgPlan";
-import { when } from "./format";
-import { schedWords } from "./schedule";
+import { readFirstJobTap, runnableSteps } from "@/core/first-job-rules";
 import { setOrg } from "@/core/org-switch";
 import { planBlock } from "@/core/extensions";
 import { controlsOn } from "./session";
@@ -180,14 +170,14 @@ export async function sendBackToTraining(agentId: string): Promise<ActionResult>
 }
 
 /**
- * Retire (owner only, after the confirm): off duty, seat open, its chains off, its waiting drafts dropped, Allow back to
+ * Retire (owner only, after the confirm): off duty, seat open, its waiting drafts dropped, Allow back to
  * Ask me; nothing deleted (core/lifecycle.ts retireNow, which writes the audit row the Retired list reads).
  */
 export async function retireAgent(agentId: string, why: string, confirmed = false): Promise<ActionResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
   const who = await crewAgent(agentId);
   if (!who) return { ok: false, text: "Unknown agent." };
-  if (!confirmed) return { ok: false, text: `Confirm first: ${who.name} goes off duty, its seat opens, and the chains it runs in turn off.` };
+  if (!confirmed) return { ok: false, text: `Confirm first: ${who.name} goes off duty and its seat opens.` };
   try {
     const text = await retireNow(agentId, why, me.email);
     revalidatePath("/", "layout");
@@ -208,48 +198,12 @@ export async function rehireAgent(agentId: string): Promise<ActionResult> {
   } catch (e) { return fail(e); }
 }
 
-/**
- * When one agent runs (Crew > Schedule, docs/org-schedule.md): `t` days and a time, or null for by
- * hand. An edit of the flow (core/flow-rules.ts withAgentTime) saved as a new version, plus
- * agents.manual_only to match. By hand always works; letting an agent run on a schedule, or moving a
- * schedule that is on, needs Controls on and a confirm. It still runs only while the org is on and
- * the agent is on duty.
- */
-export async function setAgentTime(agentId: string, t: AgentTime | null, confirmed = false): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  const who = await crewAgent(agentId);
-  if (!who) return { ok: false, text: "Unknown agent." };
-  try {
-    const crew = await loadCrew();
-    const flow = await loadFlow(crew);
-    const r = withAgentTime(flow.flow, agentId, who.name, t);
-    if ("refuse" in r) return { ok: false, text: r.refuse };
-    // the crew as it will be: the agent by hand or not
-    const manualOnly = new Set(crew.manualOnly);
-    if (t) manualOnly.delete(agentId); else manualOnly.add(agentId);
-    const problems = flowProblems(r.flow, { ids: crew.ids, manualOnly });
-    if (problems.length) return { ok: false, text: problems.join(" ") };
-    const looser = flowLooser(flow.flow, r.flow);
-    if (t && (looser.length || crew.manualOnly.has(agentId))) {
-      if (!controlsOn()) return { ok: false, text: `${CONTROLS_OFF} ${who.name} would run on a schedule.` };
-      if (!confirmed) return { ok: false, text: `Confirm first: ${who.name} would run ${schedWords({ kind: t.days, time: t.time })}.` };
-    }
-    // schedule: allow schedules first, then the flow; by hand: the flow first, then mark it by hand
-    if (t) { const { error } = await db().from("agents").update({ manual_only: false }).eq("id", agentId); if (error) return fail(error.message); }
-    if (JSON.stringify(r.flow) !== JSON.stringify(flow.flow)) await saveFlowVersion(r.flow, t ? `${who.name}: ${schedWords({ kind: t.days, time: t.time })}` : `${who.name}: by hand`, me.email, flow.version);
-    if (!t) { const { error } = await db().from("agents").update({ manual_only: true }).eq("id", agentId); if (error) return fail(error.message); }
-    revalidatePath("/", "layout");
-    await audit(me, "set_agent_time", agentId, { when: t ? schedWords({ kind: t.days, time: t.time }) : "by hand" });
-    return { ok: true, text: t ? `${who.name} runs ${schedWords({ kind: t.days, time: t.time })}, while the org is on.` : `${who.name} runs only when you press Run now.` };
-  } catch (e) { return fail(e); }
-}
-
 // ---- The org switch (docs/org-schedule.md). Turning on is launch: Controls on and a confirm.
 // Turning off always works, since it only stops things.
 
 /**
  * The first run (docs/setup.md, task-first onboarding slice 3): the founder's tap on one of their picks approves its
- * first playbook and Avery's, puts both on duty, turns on their chains and the org, and runs it now. The run's
+ * first playbook and Avery's, puts both on duty, turns the org on, and runs it now. The run's
  * trigger is "setup", so the free setup allowance pays for it (core/runs.ts lets it through only for this agent).
  */
 export async function startFirstJob(agentId: string): Promise<ActionResult> {
@@ -274,24 +228,13 @@ export async function startFirstJob(agentId: string): Promise<ActionResult> {
     const { error } = await db().from("agents").update({ enabled: true }).in("id", ids);
     if (error) return fail(error.message);
     await startTraining(ids);
-    // only these two wake: their chains come on, every other agent's stay off
-    const flow = await loadFlow(f.palette);
-    const turned = firstJobChains(flow.flow.chains, ids);
-    if (turned.on.length) await saveFlowVersion({ chains: turned.chains }, `First run: ${turned.on.join(", ")} on`, me.email, flow.version);
-    const plan = firstJobPlan(f, ids, turned.chains);
     await setOrg(true, me.email);
     await markFirstJob(tap.agentId);
     await audit(me, "start_first_job", tap.agentId, { onDuty: ids });
     const run = await startRun(tap.agentId, who.name, "setup");
     revalidatePath("/", "layout");
-    const avery = plan.wake.find((w) => w.id === SETUP_AGENT);
-    return { ...run, text: `${run.text}${avery?.firstRun ? ` Avery’s first summary comes at ${when(avery.firstRun, f.tz)} ${zoneLabel(f.tz, avery.firstRun)}.` : ""}` };
+    return run;
   } catch (e) { return fail(e); }
-}
-
-/** Who wakes and when, for the first job's reply: only `ids` count as in the org. */
-function firstJobPlan(f: Awaited<ReturnType<typeof getFloor>>, ids: readonly string[], chains: Parameters<typeof planOrgOn>[1]) {
-  return planOrgOn(f.crew.map((a) => ({ id: a.id, name: a.name, inOrg: ids.includes(a.id), perRun: a.perRun ?? null })), chains, Date.now(), f.tz);
 }
 
 /** The org switch back on (Settings > Schedule): saved job schedules start on their own again (docs/job-maps.md). */
@@ -323,7 +266,7 @@ export async function turnOffOrg(): Promise<ActionResult> {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** This deployment's own address, for a chain step's request to /api/agents. */
+/** This deployment's own address. */
 async function selfOrigin() {
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
@@ -334,7 +277,7 @@ export async function approve(approvalId: string): Promise<ActionResult> {
   const { me, no } = await asRole("approver"); if (no) return no;
   if (!UUID.test(approvalId)) return { ok: false, text: "Unknown approval." };
   try {
-    const r = await approveCard(me, approvalId, await selfOrigin(), after);
+    const r = await approveCard(me, approvalId);
     revalidatePath("/", "layout");
     return { ok: r.ok, text: r.text };
   } catch (e) { revalidatePath("/", "layout"); return fail(e); }
@@ -349,28 +292,10 @@ export async function reject(approvalId: string, reason?: string, scope?: string
   if (!UUID.test(approvalId)) return { ok: false, text: "Unknown approval." };
   if (!isRejectKind(kind)) return { ok: false, text: "Say why: it got this wrong, against the rules, not now, or something else." };
   try {
-    const r = await rejectCard(me, approvalId, { reason, scope, keep, replaces, kind }, await selfOrigin(), after);
+    const r = await rejectCard(me, approvalId, { reason, scope, keep, replaces, kind });
     revalidatePath("/", "layout");
     return { ok: r.ok, text: r.text };
   } catch (e) { return fail(e); }
-}
-
-/**
- * Decides a chain's Wait for my OK card (chains slice 3). Approve goes on with the chain from that step, the step
- * before's result handed on; reject stops it. Once only, and not after its 3 days.
- */
-export async function decideChainOk(id: string, decision: "approve" | "reject"): Promise<ActionResult> {
-  const { me, no } = await asRole("approver"); if (no) return no;
-  if (!UUID.test(id) || (decision !== "approve" && decision !== "reject")) return { ok: false, text: "Unknown card." };
-  try {
-    const origin = await selfOrigin();
-    const d = await decideOk(id, decision, me.email, (c, ctx, parent, flow) => continueChain(origin, c, ctx, parent, { status: "ok" }, flow));
-    revalidatePath("/", "layout");
-    if (!d) return { ok: false, text: "That card was already decided or ran out of time." };
-    const approved = decision === "approve";
-    await audit(me, approved ? "chain_ok_approve" : "chain_ok_reject", id, { chain: d.chain });
-    return { ok: true, text: d.text };
-  } catch (e) { revalidatePath("/", "layout"); return fail(e); }
 }
 
 /**
@@ -396,7 +321,6 @@ export async function approveLike(approvalIds: string[]): Promise<ActionResult> 
     const actionIds: string[] = [];
     for (const id of like.ids) { const a = await decide(id, "approve", me.email); if (a) actionIds.push(a); }
     const res = actionIds.length ? await applyNow(actionIds) : { ok: false, text: "Nothing left to approve." };
-    if (actionIds.length) await fireApprovalChains(await selfOrigin(), "approve", after);
     revalidatePath("/", "layout");
     if (actionIds.length) await audit(me, "approve_like", null, { approved: actionIds.length, tool: rows[0]?.tool ?? null });
     return actionIds.length ? { ok: res.ok, text: `Approved ${actionIds.length}. ${res.text}` } : res;
@@ -483,35 +407,6 @@ export async function discardLessonLine(memoryId: string): Promise<ActionResult>
 
 // ---- Chains (chains slice 1, card 430): one chain saved from where it lives (a department's Chains tab, Settings >
 // Schedule), merged into the saved flow so two places never overwrite each other's chains.
-
-/**
- * Saves one chain (new or changed) as a new flow version, noted with where it was saved. A chain that starts running
- * on its own, gains an agent or starts differently while on needs a confirm and DASHBOARD_CONTROLS=on (flowLooser).
- * Saving never turns an agent on: each run still goes through withRun, and an agent that is off duty is skipped.
- */
-export async function saveChain(raw: unknown, place: string, confirmed: boolean, draftId?: string | null): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  const key = String((raw as Chain | null)?.key ?? "");
-  try {
-    // a draft from Claude (card 435) is used through this same save; it must be of this chain and still fit the saved one
-    const fromDraft = draftId ? await getChainDraft(String(draftId)) : null;
-    if (draftId && !fromDraft) return { ok: false, text: "That draft is gone: it was used, discarded or older than 14 days." };
-    if (fromDraft && fromDraft.key !== key) return { ok: false, text: "That draft is of another chain." };
-    if (fromDraft && draftStale(fromDraft.base, (await loadFlow(await loadCrew())).flow.chains.find((c) => c.key === key) ?? null)) return { ok: false, text: `${fromDraft.chain.name} changed since Claude drafted this. Discard the draft, or ask Claude for a new one.` };
-    const got = await chainInFlow(key, raw);
-    if ("problem" in got) return { ok: false, text: got.problem };
-    if (JSON.stringify(got.now.flow) === JSON.stringify(got.next)) return { ok: false, text: "Nothing changed from the saved chain." };
-    const looser = flowLooser(got.now.flow, got.next);
-    if (looser.length && !controlsOn()) return { ok: false, text: `${CONTROLS_OFF} ${looser.join("; ")}.` };
-    if (looser.length && !confirmed) return { ok: false, text: `Confirm first: ${looser.join("; ")}.` };
-    const c = got.next.chains.find((x) => x.key === key)!;
-    const v = await saveFlowVersion(got.next, `${c.name}: saved from ${String(place ?? "").slice(0, 60) || "a Chains tab"}${fromDraft ? ", a draft from Claude" : ""}`, me.email, got.now.version);
-    revalidatePath("/", "layout");
-    if (fromDraft) await dropChainDraft(fromDraft.id);
-    await audit(me, "save_chain", key, { version: v, chain: c.name, ...(fromDraft ? { from_draft: fromDraft.id } : {}) });
-    return { ok: true, text: c.on ? `${c.name} saved. It starts on its own while the org is on; an agent that is off duty is skipped and the chain stops there.` : `${c.name} saved. It’s off, so it runs only when you press Run chain.` };
-  } catch (e) { return fail(e); }
-}
 
 // ---- Caps, vendors and suppressed addresses (Settings). Agents never call
 // these: only a signed-in the owner. Tightening is always allowed; loosening needs a confirm and

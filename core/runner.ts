@@ -236,8 +236,6 @@ export interface ExploreOpts {
    * holds, counted by OPERATOR. The block goes in the prompt when it may stage; the note on each card it stages.
    */
   worked?: { block: string; note: string } | null;
-  /** In a chain: what the agent before reported (core/chain.ts). Another agent's words, so untrusted data. */
-  /** What the step before reported, or (kind "event") the outside event that started the chain (docs/live-events.md). */
   /** Kind "answer" (docs/inbox.md, inbox slice 2): the owner's pick on a question this agent asked, or its own default. */
   handoff?: { from: string; summary: string; metrics: Record<string, number>; kind?: "event" | "answer" } | null;
   /** The most one model turn may write, in tokens (card 200); at most MAX_OUT. Setup uses SETUP_MAX_OUT. */

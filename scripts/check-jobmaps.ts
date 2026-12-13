@@ -12,8 +12,8 @@ import { readFileSync } from "node:fs";
 import {
   ACTION_DONE, BY_HAND, JOBMAP_CAPS, claimable, jobDaysOf, readStart, startWords, startsBetween, PULSE_MS, calc, inWords, outWords, pulseKey, pulseLine, holdOf, isDoerId, keyFor, preflight, previewOf, readAnswer, readDone, readMap, runStateOf, startable, stepCap, stepPrompt, waitsWords,
   type Catalog, type JobMap, type RunStepRow, type YouStep,
+  DEPT_MAX, byDept, deptChoices, readDept,
 } from "../core/jobmap-rules";
-import { chainToMap, toMove, type OldAgent } from "../core/jobmap-move-rules";
 
 const read_ = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -246,24 +246,8 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.deepEqual(startsBetween(BY_HAND, 0, Date.now(), tz), [], "a job by hand never starts on its own");
   assert.equal(claimable(at, null), true); assert.equal(claimable(at, new Date(at).toISOString()), false, "a start is claimed once"); assert.equal(claimable(at, new Date(at - 864e5).toISOString()), true);
 
-  const agents = new Map<string, OldAgent>([["cos", { id: "cos", name: "Chief of staff", model: "claude-sonnet-5-5", directive: "Write the morning brief.", tools: ["shopify_products", "shopify_copy", "notion_report"], goodResult: "A brief" }]]);
-  const chain = { key: "morning", name: "Morning", on: true, start: { type: "schedule", days: "weekdays", time: "07:30" }, steps: [{ agent: "cos" }, { ok: { note: "Check the brief" } }, { ask: { model: "old-model", prompt: "Three ideas" } }, { image: {} }] };
-  const { map: moved, notes } = chainToMap(chain, agents, cat, "claude-sonnet-5-5");
-  const read = readMap(moved, cat);
-  assert.deepEqual(read.problems, [], "a moved chain is a map that saves");
-  assert.deepEqual(read.map.start, { type: "schedule", days: "weekdays", time: "07:30" }, "it keeps the chain's schedule");
-  assert.deepEqual(read.map.steps.map((x) => x.kind), ["model", "you", "model"], "agent, OK and Ask a model come across; the picture doesn't");
-  const first = read.map.steps[0];
-  assert.ok(first.kind === "model" && first.instructions === "Write the morning brief." && first.tools.join() === "shopify_products", "an agent step keeps its model, instructions and read tools only");
-  assert.deepEqual(read.map.steps[1].waitsOn, [first.key], "each step waits on the one before, as in the chain");
-  assert.ok(read.map.steps[2].kind === "model" && read.map.steps[2].model === "claude-sonnet-5-5", "a model not on the list falls back");
-  assert.ok(notes.some((n) => /Product copy/.test(n)), "writes the agent held are named, never carried over");
-  assert.ok(notes.some((n) => /image/.test(n)) && notes.some((n) => /isn't on the list/.test(n)));
-  assert.equal(chainToMap({ ...chain, start: { type: "event" } }, agents, cat, "claude-sonnet-5-5").map.start && (chainToMap({ ...chain, start: { type: "event" } }, agents, cat, "claude-sonnet-5-5").map.start as { type: string }).type, "button", "other starts become By hand");
-  assert.deepEqual(toMove([chain, { ...chain, key: "x" }, { ...chain, key: "empty", steps: [] }], new Set(["morning"])).map((c) => c.key), ["x"], "moved and empty chains aren't offered");
-
   const eng = read_("core/jobmaps.ts");
-  assert.match(eng, /if \(fromChain\) await chainOff\(fromChain, me\)/, "only the owner's save of the moved job turns its chain off");
+  assert.ok(!/chainOff|chainsToMove|crew_flow/.test(eng), "chains were removed (jobs slice 2): nothing moves them any more");
   assert.match(eng, /claimable\(t, j\.last_fired_at\)/, "each scheduled start is claimed once");
   assert.match(read_("dashboard/jobmaps.ts"), /startRun\(j\.id, false, facts/, "a scheduled start runs preflight like a start by hand, as a real run");
   assert.match(read_("app/api/dispatch/route.ts"), /const jobStarts = on \? await startScheduledJobs/, "scheduled jobs start only while the business is on");
@@ -281,6 +265,30 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.match(jb, /@media \(max-width: 860px\) \{\s*(\/\*[^*]*\*\/\s*)?\.jb \{ padding: calc\(env\(safe-area-inset-top/, "on a phone the page starts below the floating header");
   const rules = jb.split("\n").filter((l) => /^\.jb/.test(l) && !/^\.jb \{/.test(l));
   for (const l of rules) assert.ok(!/(color: #(14141A|4A4A55|5F5F6B)|background: #(14141A|fff)\b)/i.test(l), `a Jobs colour comes from a token: ${l.slice(0, 80)}`);
+}
+
+// ---- departments as a label on jobs (decided 2026-12-13): words that group the list, nothing more
+{
+  assert.equal(readDept("  Marketing \n team "), "Marketing team", "one line, spaces tidied");
+  assert.equal(readDept("x".repeat(60)).length, DEPT_MAX, `at most ${DEPT_MAX} characters`);
+  assert.equal(readDept("sales@shop.com"), "", "no addresses");
+  assert.equal(readDept("https://x.co"), "", "no links");
+  assert.equal(readDept(7), "");
+  assert.deepEqual(deptChoices(["Sales", "marketing", null], ["Marketing", "Ops", ""]), ["marketing", "Ops", "Sales"], "one each, case aside, A to Z");
+  const j = (title: string, department: string | null) => ({ title, department });
+  assert.deepEqual(byDept([j("a", null), j("b", "Ops"), j("c", "ops"), j("d", "Marketing")]).map((g) => [g.name, g.jobs.map((x) => x.title)]),
+    [["Marketing", ["d"]], ["Ops", ["b", "c"]], [null, ["a"]]], "A to Z, unlabelled last");
+  assert.deepEqual(byDept([j("a", null)]).map((g) => g.name), [null], "no labels: one list");
+  assert.deepEqual(byDept([]).map((g) => g.jobs.length), [0], "no jobs: one empty list");
+  assert.deepEqual(byDept([j("b", "Ops")]).map((g) => g.name), ["Ops"], "all labelled: no empty group");
+  const { map } = readMap({ title: "T", department: "  Ops ", steps: [{ title: "Tick", kind: "you", ask: "done" }] }, { tools: {}, models: new Set() });
+  assert.equal(map.department, "Ops", "a map keeps its department");
+  const core = read("core/jobmaps.ts");
+  assert.match(core, /department: map\.department \|\| null/, "saved with the map");
+  assert.doesNotMatch(read("core/jobmap-rules.ts").slice(read("core/jobmap-rules.ts").indexOf("export function preflight")), /department/, "a label never changes preflight or what a step may do");
+  assert.match(read("supabase/migrations/20270301090000_job_departments.sql"), /add column if not exists department text/);
+  assert.doesNotMatch(read("supabase/migrations/20270301090000_job_departments.sql"), /drop table|drop column|delete from/i, "additive");
+  assert.match(read("dashboard/components/jobs.tsx"), /byDept\(jobs\)/, "the Jobs page groups by department");
 }
 
 console.log("check:jobmaps ok");

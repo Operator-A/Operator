@@ -1,18 +1,12 @@
 import { NextResponse } from "next/server";
-import { expireOks } from "@/core/chain-ok";
-import { pruneImages } from "@/core/image-step";
 import { pruneDeskFiles } from "@/core/desk";
 import { failLostRuns } from "@/core/long-run";
 import { expireQuestions } from "@/core/questions";
 import { expireLessons } from "@/core/memory";
-import { pruneChainDrafts } from "@/core/chain-drafts";
 import { orgTz } from "@/core/tz";
-import { loadCrew } from "@/agents/registry";
-import { claimFiring, resumeChain, startStep } from "@/core/chain";
 import { startScheduledJobs } from "@/dashboard/jobmaps";
 import { expireWaits } from "@/core/claude-agents";
 import { allOrgIds } from "@/core/db";
-import { firingsBetween, loadFlow } from "@/core/flow";
 import { dueJobs, failMissed, failStale, kick } from "@/core/jobs";
 import { orgOn } from "@/core/org-switch";
 import { cronAuthorized } from "@/core/runs";
@@ -24,7 +18,7 @@ import { controlsOn } from "@/dashboard/session";
 import { afterSchedule, billingDue, edition } from "@/core/extensions";
 import { takeSnapshot } from "@/core/brain";
 import { returnSkipped } from "@/core/setup-check";
-import { catchUpHeld, pruneEvents } from "@/core/events";
+import { pruneEvents } from "@/core/events";
 import { queueReports } from "@/core/reports";
 import { queueGoalReadings } from "@/core/goal-readings";
 import { tickJobRuns } from "@/core/jobmaps";
@@ -33,13 +27,10 @@ import { refreshDormantShopify } from "@/integrations/mcp";
 export const maxDuration = 60;
 
 // The scheduler: the one Vercel Schedule (vercel.json "dispatch", every 15 minutes; this plan's schedules run up to 15 minutes late, so it can't be more often). For each org in
-// turn, as that org (docs/tenancy.md, slice 3): it starts the chains whose schedule came due in the
-// last hour (each firing once: chain_fires), marks failed the jobs that never finished (and the waiting ones more than 2 hours past their start), and kicks
+// turn, as that org (docs/tenancy.md, slice 3): it starts the jobs whose schedule came due (docs/job-maps.md), marks failed the jobs that never finished (and the waiting ones more than 2 hours past their start), and kicks
 // the jobs that are due (a step whose "not before" time has come, or one whose kick was lost). The
 // work itself runs in workers (/api/jobs/<id>), each its own request through withRun. While an org
-// is off (core/org-switch.ts, docs/org-schedule.md) no chain of it starts on its own; the worker
-// lets only steps of a chain the owner started with Run chain go on. Once a day per department, after its morning
-// runs or at noon, it queues that department's reports (core/reports.ts, overview slice 2). Last, it emails the owner any new
+// is off (core/org-switch.ts, docs/org-schedule.md) no job of it starts on its own. Once a day per department, at noon, it queues that department's reports (core/reports.ts, overview slice 2). Last, it emails the owner any new
 // Fix-now finding of the Ops check (core/ops.ts, docs/ops.md). In between, with DASHBOARD_CONTROLS on, it applies
 // what earned trust let through (core/gateway applyTrusted, card 7): actions whose undo window has
 // passed, and actions at Act, each re-checked and run as its agent. On the cloud edition it also takes the
@@ -67,28 +58,10 @@ export async function GET(req: Request) {
 }
 
 async function schedule(origin: string, now: number) {
-  const started: string[] = [];
-  const flow = await loadFlow(await loadCrew());
   const [on, tz] = await Promise.all([orgOn(), orgTz()]);
-  for (const c of flow.flow.chains) {
-    if (!on || !c.on) continue;
-    // an hour back, so a late or missed call still catches the firing
-    for (const at of firingsBetween(c, now - 60 * 6e4, now, tz)) {
-      const chainId = crypto.randomUUID();
-      if (!(await claimFiring(c.key, at, chainId))) continue;
-      started.push(`${c.name} (${new Date(at).toISOString()})`);
-      await startStep(origin, c, { chainId, key: c.key, step: 0 });
-    }
-  }
-  // live events (docs/live-events.md): one catch-up run per event chain that held events at its cap; never stops the scheduler
-  const caughtUp = on ? await catchUpHeld(origin, now).catch((e) => { console.error("[dispatch] events", e instanceof Error ? e.message : e); return []; }) : [];
   await pruneEvents(now).catch((e) => console.error("[dispatch] prune events", e instanceof Error ? e.message : e));
-  // chain steps in Claude with no result after 24 hours count as failed, and their chains go on; never stops the scheduler
-  const expired = await expireWaits(now).then((xs) => Promise.all(xs.map((x) => resumeChain(origin, x.chain, x.runId, "failed")))).catch((e) => { console.error("[dispatch] claude waits", e instanceof Error ? e.message : e); return []; });
-  // Wait for my OK cards nobody answered in 3 days stop their chains (chains slice 3); never stops the scheduler
-  const okExpired = await expireOks(now).catch((e) => { console.error("[dispatch] chain OKs", e instanceof Error ? e.message : e); return 0; });
-  // Make an image pictures past their 90 days are deleted (chains slice 4); never stops the scheduler
-  const imagesGone = await pruneImages(now).catch((e) => { console.error("[dispatch] chain images", e instanceof Error ? e.message : e); return 0; });
+  // runs in Claude with no result after 24 hours count as failed; never stops the scheduler
+  const expired = await expireWaits(now).catch((e) => { console.error("[dispatch] claude waits", e instanceof Error ? e.message : e); return 0; });
   // desk files removed more than 30 days ago are deleted for good (agent desk slice 2); never stops the scheduler
   const deskGone = await pruneDeskFiles(now).catch((e) => { console.error("[dispatch] desk files", e instanceof Error ? e.message : e); return 0; });
   // a long run whose next hop never ran is marked failed (docs/desk.md, "Long runs"); never stops the scheduler
@@ -97,10 +70,8 @@ async function schedule(origin: string, now: number) {
   const questionsExpired = await expireQuestions(now).catch((e) => { console.error("[dispatch] questions", e instanceof Error ? e.message : e); return 0; });
   // lessons nobody kept or discarded in 14 days drop off (docs/learning.md, slice 2); never stops the scheduler
   const lessonsExpired = await expireLessons(now).catch((e) => { console.error("[dispatch] lessons", e instanceof Error ? e.message : e); return 0; });
-  // chain drafts from Claude nobody used in 14 days are deleted (card 435); never stops the scheduler
-  const draftsGone = await pruneChainDrafts(now).catch((e) => { console.error("[dispatch] chain drafts", e instanceof Error ? e.message : e); return 0; });
-  // each department's daily reports (overview slice 2): queued once a day after its morning runs, or at noon; never stops the scheduler
-  const reports = on ? await queueReports(now, flow.flow.chains).catch((e) => { console.error("[dispatch] reports", e instanceof Error ? e.message : e); return []; }) : [];
+  // each department's daily reports (overview slice 2): queued once a day at noon; never stops the scheduler
+  const reports = on ? await queueReports(now).catch((e) => { console.error("[dispatch] reports", e instanceof Error ? e.message : e); return []; }) : [];
   // one reading of every goal a day, from 9 AM (overview slice 4), so each goal gets a line over time; never stops the scheduler
   const goalReading = on ? await queueGoalReadings(now).catch((e) => { console.error("[dispatch] goal readings", e instanceof Error ? e.message : e); return null; }) : null;
   // a store connected through OPERATOR's Shopify app that nobody used: its refresh token is renewed before its 90 days run out (Shopify connect slice 2); never stops the scheduler
@@ -128,5 +99,5 @@ async function schedule(origin: string, now: number) {
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
   // and a card decided anywhere since gets its Telegram message changed to how it ended, its buttons gone (slice 2)
   const channelClosed = await closeChannelCards(now).catch((e) => { console.error("[dispatch] channel edits", e instanceof Error ? e.message : e); return 0; });
-  return { on, started, jobStarts, caughtUp, reports, goalReading, shopify, billing, jobRuns, kicked: due.length, expired: expired.length, okExpired, imagesGone, deskGone, lostRuns, questionsExpired, lessonsExpired, draftsGone, stale, missed, trusted, brain, rechecks, alerted, channelled, channelClosed, problems: flow.problems };
+  return { on, jobStarts, reports, goalReading, shopify, billing, jobRuns, kicked: due.length, expired, deskGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, rechecks, alerted, channelled, channelClosed };
 }
