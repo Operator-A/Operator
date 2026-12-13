@@ -1,5 +1,8 @@
 # Department pages
 
+> **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
+
+
 Each department gets one page, `/dept/[id]`, with five tabs: Chat, Agents, Goals, Chains and Approvals. You run
 the department from its chat. Design approved 2026-11-23 (desktop and phone mockups, linked on the
 Build Board card "Department pages with chat"). Chat stays in OPERATOR: every head and agent runs here on

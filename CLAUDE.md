@@ -108,9 +108,8 @@ only customer emails any action causes are Shopify's own shipping and refund con
   match the one saved on Connections and the signature must check out under the business's signing secret,
   kept in the vault and opened only by `integrations/mcp.ts` (`checkHook`); a bad one is refused and nothing is
   kept. A reader in `core/event-rules.ts` keeps only named fields (never an email or street address), numbers
-  worked out in code, free text cut and untrusted. An event only starts chains the owner saved with that event
-  as their start, while the org and the chain are on, at most `EVENT_CAPS` times an hour and a day per chain
-  (start 10 and 50), each run through `withRun`; it never picks an agent, recipient, URL, product or category.
+  worked out in code, free text cut and untrusted. Since chains were removed (jobs slice 2, decided 2026-12-12) an
+  event starts nothing: it is kept and marked so; it never picks an agent, recipient, URL, product or category.
 - Agents that run in Claude (`docs/live-events.md`, slice 2): an agent with `runs_on = 'claude'` is shown in
   OPERATOR, but each of its runs, still through `withRun`, fires one of the owner's Claude routines instead of
   the runner. Code writes the fire's note, never a model; the hand-off in it is marked as data. The routine's
@@ -174,10 +173,8 @@ only customer emails any action causes are Shopify's own shipping and refund con
   duty with no actions), except `finish_run`, which only saves a Claude session's result onto the run of an
   agent that runs in Claude that started it, once, labelled as the session's words, with the pull request it names only when
   GitHub shows it comes from that run's own branch, and the left-off note it names only onto that agent's own desk, as data, and the one lesson it names only as a lesson waiting for a person's Keep, checked against the evidence that run's note carried, and the one skill it names only as a suggestion waiting for the owner's Keep. `draft_skill` only saves a skill suggestion, which changes nothing until the owner keeps it in OPERATOR. `draft_brand` only saves a brand book section as a draft,
-  which changes nothing until the owner keeps it in OPERATOR. `draft_chain` only keeps a draft
-  of a new or changed chain (a new one off, a changed one on or off as saved), which changes nothing until the owner
-  uses it through the Chains tab's own save and its confirm. `update_agent` may also put actions the gateway allows that agent, and
-  when it starts (a schedule, by hand, a live event, after another agent), into a draft version. They change nothing
+  which changes nothing until the owner keeps it in OPERATOR. `update_agent` may also put actions the gateway allows that agent
+  into a draft version (agents start only as steps of jobs or by hand; chains were removed, jobs slice 2). They change nothing
   until the owner's Go live, after a clean try, on a confirm that lists each one. No tool approves or rejects a card,
   makes a draft live, puts an agent on duty, turns the org on, grants a custom tool, raises a budget or cap, or changes
   a vendor, connection or member.
@@ -223,8 +220,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   applied. Preflight checks every step before a run starts. A practice run delivers nothing (staged actions are only
   previews) and never reaches `callWriteTool`. A job starts by hand or on the owner's saved schedule (days and a time in the
   business's zone); a scheduled start is claimed once, starts only while the business is on, and goes through the same
-  preflight as Start. A saved chain becomes a job only through the owner's save of the map code built from it, which turns
-  that chain off. Done is checked in code, numbers come only from code steps or the owner, and
+  preflight as Start. Done is checked in code, numbers come only from code steps or the owner, and
   outputs, previews and answers are words and data: they never pick a recipient, URL, product or category, never change a
   cap, are never an approval, and the gateway and integrations never read them (lint).
 - Learning (`docs/learning.md`): an agent may suggest a lesson only at the end of a work run that finished, at most one,

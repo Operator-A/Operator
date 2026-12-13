@@ -1,12 +1,12 @@
 // What installing picked department packs into an org writes (core/install.ts, docs/packs.md),
 // worked out in code with no database, so check:install can test it. Always switched off: every
-// agent off duty, every chain off, every playbook proposed for the owner to approve, goals with no
+// agent off duty, every playbook proposed for the owner to approve, goals with no
 // due date. Specs pick only from code (readSpec), so a template can never give an agent a new ability.
 import { layoutProblems } from "@/core/widget-rules";
 import { randomUUID } from "node:crypto";
 import { BUDGET_CEILING, readSpec, type AgentSpec } from "@/core/agent-spec";
 import { isAddedToolId } from "@/core/hosted-tool-rules";
-import { isDays, readFlow, type Flow } from "@/core/flow-rules";
+import { isDays } from "@/core/days-rules";
 import { measureOf } from "@/core/goal-rules";
 import { MAX_HIRE_CAN } from "@/core/proposal-rules";
 import { TOOLS } from "@/core/tools/catalog";
@@ -80,11 +80,6 @@ export function crewProblems(crew: Crew): string[] {
     while (at !== null && at !== undefined && hops++ <= crew.seats.length) at = parent.get(at) ?? null;
     if (hops > crew.seats.length) out.push(`seat ${s.key}: its parents loop`);
   }
-  const crewIds = { ids: [...agents], manualOnly: new Set(crew.agents.filter((a) => a.manual_only).map((a) => a.id)) };
-  const raw = (crew.flow as Flow)?.chains;
-  const { flow, problems } = readFlow(crew.flow, crewIds);
-  for (const p of problems) out.push(`flow: ${p}`);
-  if (!Array.isArray(raw) || flow.chains.length !== raw.length) out.push("flow: a chain would be dropped");
   for (const g of crew.goals) {
     if (!depts.has(g.department)) out.push(`goal ${g.title}: no department ${g.department}`);
     if (g.title.trim().length < 3 || g.title.length > 120) out.push(`goal ${g.title}: title must be 3 to 120 characters`);
@@ -138,7 +133,6 @@ export interface InstallRows {
   agent_playbooks: Record<string, unknown>[];
   /** Parents before children, so each insert's parent is already there. */
   seats: Record<string, unknown>[];
-  crew_flow: Record<string, unknown>[];
   goals: Record<string, unknown>[];
 }
 
@@ -156,14 +150,12 @@ export function installRows(from: string, crew: Crew, makeId: () => string = ran
       placed.add(s.key);
     }
   }
-  const flow = crew.flow as Flow;
   return {
     departments: crew.departments.map((d) => ({ id: d.id, name: d.name, sort: d.sort, lead_checks_drafts: d.lead_checks_drafts, overview: d.overview ?? null, pack: d.pack ?? null })),
     agents: crew.agents.map((a) => ({ id: a.id, name: a.name, role: a.role, model: a.model, icon: a.icon, hue: a.hue, daily_budget_usd: a.daily_budget_usd, manual_only: a.manual_only, enabled: false, in_org: true, ...scoreOf(a.number) })),
     agent_defs: crew.agents.map((a) => ({ agent_id: a.id, version: 1, spec: readSpec(crew.specs[a.id], a.id).spec, note: `From the ${from} pack`, created_by: by, active: true })),
     agent_playbooks: Object.entries(crew.playbooks).map(([agentId, steps]) => ({ agent_id: agentId, version: 1, steps, status: "proposed", changes: `From the ${from} pack`, auto: false })),
     seats,
-    crew_flow: [{ version: 1, flow: { chains: flow.chains.map((c) => ({ ...c, on: false })) }, note: `From the ${from} pack`, created_by: by, active: true }],
     goals: crew.goals.map((g) => ({ department_id: g.department, title: g.title, measure: g.measure, target: g.target, start_value: null, due_on: null, state: "active" })),
   };
 }
@@ -171,9 +163,9 @@ export function installRows(from: string, crew: Crew, makeId: () => string = ran
 /**
  * The rows for installing departments onto a business that setup started (card 151): it already holds
  * the Chief of Staff template, so her agent, spec, playbook and seat are left as they are, and the
- * chains (merged with hers) go in as the next version of the org's flow.
+ * other departments go in beside her.
  */
-export function ontoSetup(rows: InstallRows, keep: { agent: string; flowVersion: number }): InstallRows {
+export function ontoSetup(rows: InstallRows, keep: { agent: string }): InstallRows {
   const mine = (r: Record<string, unknown>) => r.agent_id === keep.agent || r.id === keep.agent;
   return {
     ...rows,
@@ -181,6 +173,5 @@ export function ontoSetup(rows: InstallRows, keep: { agent: string; flowVersion:
     agent_defs: rows.agent_defs.filter((r) => !mine(r)),
     agent_playbooks: rows.agent_playbooks.filter((r) => !mine(r)),
     seats: rows.seats.filter((r) => r.agent_id !== keep.agent),
-    crew_flow: rows.crew_flow.map((f) => ({ ...f, version: keep.flowVersion + 1 })),
   };
 }

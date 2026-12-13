@@ -245,16 +245,15 @@ assert.ok(setupRunBlock({ agentId: "refund_desk", enabled: true, departments: 2,
 assert.ok(setupRunBlock({ agentId: "order_recap", enabled: true, departments: 2, state: { wrapUp: false, firstJob: fj } }), "after Go to your Company page: no");
 assert.ok(setupRunBlock({ agentId: "order_recap", enabled: true, departments: 2, state: { wrapUp: true, firstJob: null } }), "nothing picked yet: no");
 
-// ---- installing beside the Chief of Staff the snapshot installed: her rows stay, the flow gets a new version
+// ---- installing beside the Chief of Staff the snapshot installed: her rows stay
 for (const id of [SETUP_TEMPLATE, ...deptIds]) assert.deepEqual(packProblems(tpl(id), OPERATOR_VERSION), [], `${id} is a valid pack`);
 {
   let n = 0;
   const all = installRows("x", mergePacks([tpl(SETUP_TEMPLATE), tpl(deptIds[0])]), () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`);
-  const onto = ontoSetup(all, { agent: SETUP_AGENT, flowVersion: 3 });
+  const onto = ontoSetup(all, { agent: SETUP_AGENT });
   assert.ok(all.agents.some((a) => a.id === SETUP_AGENT));
   assert.ok(!onto.agents.some((a) => a.id === SETUP_AGENT), "her agent isn't inserted again");
   assert.ok(!onto.agent_defs.some((d) => d.agent_id === SETUP_AGENT) && !onto.agent_playbooks.some((p) => p.agent_id === SETUP_AGENT) && !onto.seats.some((s) => s.agent_id === SETUP_AGENT));
-  assert.equal(onto.crew_flow[0].version, 4, "the merged chains go in as the next version");
   assert.ok(onto.seats.every((s) => s.parent_id === null || onto.seats.some((p) => p.id === s.parent_id)), "no seat hangs from one that isn't inserted");
 }
 

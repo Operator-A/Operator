@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_TZ, localAt, localDate, startOf, validTz, zoneLabel } from "../core/time";
-import { afterStep, firingsBetween, nextFirings, type Chain } from "../core/flow-rules";
+import { startsBetween } from "../core/jobmap-rules";
+import { daySet, daysOf, onDay } from "../core/days-rules";
 import { createdBetween } from "../core/shopify-rules";
 import { checkSettingsEdit, editOf, NO_SETTINGS, readSettings } from "../core/settings-rules";
 import { deskGreeting } from "../dashboard/desk";
@@ -30,15 +31,18 @@ assert.equal(localAt("2026-07-01", "07:00", LA), Date.parse("2026-07-01T07:00:00
 assert.equal(localAt("2026-12-01", "07:00", LA), Date.parse("2026-12-01T07:00:00-08:00"));
 assert.match(zoneLabel(LA, Date.parse("2026-12-01T12:00:00Z")), /^PST$/);
 
-// a chain that starts at 7:00 starts at 7:00 where the business is
-const morning: Chain = { key: "m", name: "Morning", on: true, start: { type: "schedule", days: "daily", time: "07:00" }, steps: [{ agent: "a" }, { agent: "b", notBefore: "09:00" }] };
+// a job that starts at 7:00 starts at 7:00 where the business is
+const morning = { type: "schedule", days: "daily", time: "07:00" } as const;
 const now = Date.parse("2026-11-20T12:00:00Z"); // 6 AM Chicago, 4 AM LA
-assert.deepEqual(nextFirings(morning, now, 1, CT), [Date.parse("2026-11-20T07:00:00-06:00")]);
-assert.deepEqual(nextFirings(morning, now, 1, LA), [Date.parse("2026-11-20T07:00:00-08:00")]);
-assert.deepEqual(firingsBetween(morning, Date.parse("2026-11-20T14:30:00Z"), Date.parse("2026-11-20T15:30:00Z"), LA), [Date.parse("2026-11-20T07:00:00-08:00")]);
-assert.deepEqual(firingsBetween(morning, Date.parse("2026-11-20T14:30:00Z"), Date.parse("2026-11-20T15:30:00Z"), CT), [], "7 AM Chicago was an hour before");
-const wait = afterStep(morning, 0, { status: "ok" }, LA, Date.parse("2026-11-20T15:05:00Z"));
-assert.ok(wait.go && wait.at === Date.parse("2026-11-20T09:00:00-08:00"), "the 9:00 wait is 9:00 in the business's zone");
+assert.deepEqual(startsBetween(morning, now, now + 864e5 / 2, CT), [Date.parse("2026-11-20T07:00:00-06:00")]);
+assert.deepEqual(startsBetween(morning, Date.parse("2026-11-20T14:30:00Z"), Date.parse("2026-11-20T15:30:00Z"), LA), [Date.parse("2026-11-20T07:00:00-08:00")]);
+assert.deepEqual(startsBetween(morning, Date.parse("2026-11-20T14:30:00Z"), Date.parse("2026-11-20T15:30:00Z"), CT), [], "7 AM Chicago was an hour before");
+// day sets (core/days-rules.ts, moved from the chains' rules): a calendar date's weekday, no zone involved
+assert.deepEqual(daySet("weekdays"), [1, 2, 3, 4, 5]);
+assert.equal(daysOf([1, 2, 3, 4, 5]), "weekdays");
+assert.equal(onDay("weekdays", "2026-11-21"), false, "Saturday");
+assert.equal(onDay("weekdays", "2026-11-20"), true, "Friday");
+assert.equal(onDay(undefined, "2026-11-21"), true, "no days set: every day");
 assert.deepEqual(nextRuns({ kind: "weekdays", time: "06:45" }, now, 1, LA), [Date.parse("2026-11-20T06:45:00-08:00")]);
 assert.equal(schedWords({ kind: "daily", time: "07:00" }), "Daily 7:00 AM", "a schedule is a wall-clock time; no zone named");
 

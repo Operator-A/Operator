@@ -1,7 +1,7 @@
 import { NextResponse, after } from "next/server";
-import { continueLong, runChainStep } from "@/core/chain";
+import { continueLong } from "@/core/long-hop";
 import { readContinuePayload } from "@/core/long-run-rules";
-import { isUuid, readChainPayload } from "@/core/job-rules";
+import { isUuid } from "@/core/job-rules";
 import { COMPANY_SCOPE, readReportPayload } from "@/core/report-rules";
 import { writeCompanyReport, writeReports } from "@/core/reports";
 import { saveGoalReadings } from "@/core/goal-readings";
@@ -20,7 +20,7 @@ import { traced } from "@/core/trace";
 
 export const maxDuration = 300;
 
-// The worker (docs/tenancy.md, slice 3): runs one job as its org (a chain step, or a department's daily reports). Called by a kick (core/jobs.ts)
+// The worker (docs/tenancy.md, slice 3): runs one job as its org (a job map's step, a long run's next hop, or a department's daily reports). Called by a kick (core/jobs.ts)
 // with the CRON_SECRET bearer and ?org=<org>. Everything here runs as that org, so the job is read
 // through db() scoped to it, and with the database lock on, with that org's token: a job of another
 // org can't be claimed whatever the request says. It claims the job, answers, then does the work
@@ -102,10 +102,7 @@ async function doJob(origin: string, job: Job): Promise<void> {
       const res = await runJobStep(p.stepId, origin);
       return await finishJob(job.id, res);
     }
-    if (job.kind !== "chain_step") return await finishJob(job.id, { failed: true, outcome: `Unknown kind ${job.kind}.` });
-    const ctx = readChainPayload(job.payload);
-    if (!ctx) return await finishJob(job.id, { failed: true, outcome: "Bad chain step payload." });
-    await finishJob(job.id, await runChainStep(origin, ctx));
+    return await finishJob(job.id, { failed: true, outcome: `Unknown kind ${job.kind}.` });
   } catch (e) {
     console.error(`[jobs] ${job.id}`, e);
     await finishJob(job.id, { failed: true, outcome: e instanceof Error ? e.message : String(e) }).catch((x) => console.error(`[jobs] ${job.id} finish`, x));

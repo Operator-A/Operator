@@ -123,13 +123,9 @@ assert.match(agents, /fireFits\(n\.agent, n\.org\)/, "OPERATOR's caps are checke
 assert.doesNotMatch(agents, /@\/core\/gateway|callWriteTool|enabled: true/, "no gateway, no duty");
 
 assert.match(NO_RESULT, /24 hours/);
-const chainSrc = read("core/chain.ts");
-assert.match(chainSrc, /found\.job\(\{ runId, memory, handoff, chain: ctx(, origin)? \}\)/, "a chain step hands its place in the chain to the run");
-assert.ok(chainSrc.indexOf("waitsOnClaude(res.runId)") > 0 && chainSrc.indexOf("waitsOnClaude(res.runId)") < chainSrc.indexOf("const then = await continueChain(origin, c, ctx, res.runId"), "a step in Claude doesn't move the chain on when the routine starts");
-assert.match(agents, /chain \? \{ chain \} : \{\}/, "the session keeps the chain step");
-assert.match(agents, /\.is\("claude_session->>finished_at", null\)\.select\("id"\)/, "a result is taken once, so the chain goes on once");
-assert.match(read("core/operator-mcp.ts"), /if \(got\.chain\) await resumeChain\(origin, got\.chain, f\.runId, f\.status\)/, "finish_run goes on with the chain");
-assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)[\s\S]*resumeChain\(origin, x\.chain, x\.runId, "failed"\)/, "the scheduler fails waits past 24 hours and goes on");
+assert.match(agents, /\.is\("claude_session->>finished_at", null\)\.select\("id"\)/, "a result is taken once");
+assert.ok(!/resumeChain|waitsOnClaude/.test(agents + read("core/operator-mcp.ts")), "chains were removed (jobs slice 2): a result moves no chain on");
+assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)/, "the scheduler fails waits past 24 hours");
 
 // ---- running in Claude (2026-11-27): a run shows as running until its session posts a result, live on its page
 {
@@ -157,12 +153,12 @@ assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)[\s\S]*resume
   assert.match(route, /memberFromCookie/, "signed-in members only");
   assert.doesNotMatch(route, /export async function (POST|PUT|PATCH|DELETE)/, "read-only");
   assert.match(read("dashboard/data.ts"), /claude_fired_at:claude_session->>fired_at, claude_finished_at:claude_session->>finished_at, claude_url:claude_session->>url"/, "lists read only the session's start, end and link");
-  // every run in Claude with no result in 24 hours is marked failed, not only chain steps
+  // every run in Claude with no result in 24 hours is marked failed
   const ag = read("core/claude-agents.ts");
-  const exp = ag.slice(ag.indexOf("export async function expireWaits"), ag.indexOf("/** Whether this run is a chain step"));
+  const exp = ag.slice(ag.indexOf("export async function expireWaits"), ag.indexOf("/** The agent a run belongs to"));
   assert.match(exp, /\.not\("claude_session->>fired_at", "is", null\)/);
   assert.doesNotMatch(exp, /claude_session->chain/);
-  assert.match(exp, /if \(done\?\.length && chain\) out\.push/, "only chain steps go back to the scheduler");
+  assert.match(exp, /if \(done\?\.length\) out\+\+/, "it counts what it failed");
 }
 
 // ---- code work (engineering isolation slice 2): a branch per run, a limit on open pull requests

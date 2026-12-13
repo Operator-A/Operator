@@ -18,9 +18,6 @@ import { dayTitle, localDate } from "@/core/time";
 import { TOOLS, TOOL_LIST } from "@/core/tools/catalog";
 import { MODEL_LIST } from "@/integrations/models";
 import { audit } from "@/core/audit";
-import { loadCrew } from "@/agents/registry";
-import { loadFlow, saveFlowVersion } from "@/core/flow";
-import { chainToMap, toMove, type OldAgent, type OldChain } from "@/core/jobmap-move-rules";
 import {
   BY_HAND, DOER_DAILY_USD, DOER_PREFIX, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone,
   claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type PreflightFacts,
@@ -153,7 +150,7 @@ export async function deptNames(): Promise<string[]> {
 }
 
 /** Saves a new map or a new version of one (owner only; the caller checks). Problems come back in plain words. */
-export async function saveJob(id: string | null, raw: unknown, me: { email: string }, fromChain: string | null = null): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
+export async function saveJob(id: string | null, raw: unknown, me: { email: string }): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
   const { map, problems } = readMap(raw, jobCatalog());
   if (problems.length) return { ok: false, text: problems.slice(0, 6).join(" ") };
   try {
@@ -172,14 +169,12 @@ export async function saveJob(id: string | null, raw: unknown, me: { email: stri
     if (before) {
       const { error } = await db().from("job_maps").update({ ...row, version: before.version + 1 }).eq("id", before.id).eq("version", before.version);
       if (error) return { ok: false, text: missing(error.message) };
-      if (fromChain && before.from_chain === fromChain) await chainOff(fromChain, me);
       await audit(me, "save_job", before.id, { title: map.title, steps: steps.length, version: before.version + 1 });
       return { ok: true, id: before.id };
     }
-    const { data, error } = await db().from("job_maps").insert({ ...row, created_by: me.email, ...(fromChain ? { from_chain: fromChain } : {}) }).select("id").single();
+    const { data, error } = await db().from("job_maps").insert({ ...row, created_by: me.email }).select("id").single();
     if (error || !data) return { ok: false, text: missing(error?.message ?? "Not saved.") };
-    await audit(me, "save_job", data.id as string, { title: map.title, steps: steps.length, version: 1, ...(fromChain ? { from_chain: fromChain } : {}) });
-    if (fromChain) await chainOff(fromChain, me);
+    await audit(me, "save_job", data.id as string, { title: map.title, steps: steps.length, version: 1 });
     return { ok: true, id: data.id as string };
   } catch (e) {
     return { ok: false, text: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
@@ -193,39 +188,6 @@ export async function archiveJob(id: string, me: { email: string }): Promise<{ o
   if (error) return { ok: false, text: missing(error.message) };
   await audit(me, "archive_job", id, {});
   return { ok: true, text: "Archived." };
-}
-
-// ---- Moving chains in (slice 2, part 2): the owner's save of a moved chain's job turns the chain off, so it never runs twice
-
-/** Turns a chain off in the saved flow, as a new flow version; nothing when it is already off or gone. */
-async function chainOff(key: string, me: { email: string }): Promise<void> {
-  const flow = await loadFlow(await loadCrew());
-  const c = flow.flow.chains.find((x) => x.key === key);
-  if (!c || !c.on) return;
-  await saveFlowVersion({ chains: flow.flow.chains.map((x) => (x.key === key ? { ...x, on: false } : x)) }, `Moved to jobs: ${c.name}`.slice(0, 200), me.email, flow.version);
-  await audit(me, "move_chain_to_job", key, { chain: c.name });
-}
-
-/** The saved chains no job came from yet, each as the job it becomes (built in code), for the Jobs page. */
-export async function chainsToMove(fallbackModel: string): Promise<{ key: string; name: string; on: boolean; map: Record<string, unknown>; notes: string[] }[]> {
-  const [flow, moved] = await Promise.all([loadFlow(await loadCrew()), db().from("job_maps").select("from_chain").not("from_chain", "is", null)]);
-  const done = new Set(((moved.data ?? []) as { from_chain: string }[]).map((r) => r.from_chain));
-  const chains = toMove(flow.flow.chains as unknown as OldChain[], done);
-  const ids = [...new Set(chains.flatMap((c) => c.steps.flatMap((s) => (s.agent ? [s.agent] : []))))];
-  const agents = new Map<string, OldAgent>();
-  if (ids.length) {
-    const [a, d] = await Promise.all([
-      db().from("agents").select("id, name, model").in("id", ids),
-      db().from("agent_defs").select("agent_id, spec").in("agent_id", ids).eq("active", true),
-    ]);
-    const specs = new Map(((d.data ?? []) as { agent_id: string; spec: Record<string, unknown> }[]).map((r) => [r.agent_id, r.spec]));
-    for (const r of (a.data ?? []) as { id: string; name: string; model: string }[]) {
-      const sp = specs.get(r.id) ?? {};
-      agents.set(r.id, { id: r.id, name: r.name, model: (sp.model as string) || r.model, directive: (sp.directive as string) ?? "", tools: Array.isArray(sp.tools) ? (sp.tools as string[]) : [], goodResult: (sp.goodResult as string) ?? "" });
-    }
-  }
-  const cat = jobCatalog();
-  return chains.map((c) => ({ key: c.key, name: c.name, on: c.on, ...chainToMap(c, agents, cat, fallbackModel) }));
 }
 
 // ---- Scheduled starts (slice 2, part 2)

@@ -22,7 +22,7 @@ const CHIP: Readonly<Record<RunState | "new", { label: string; cls: string }>> =
 };
 const DOT: Readonly<Record<StepState, string>> = { waiting: "todo", queued: "now", doing: "now", holding: "you", yours: "you", blocked: "block", done: "done" };
 
-export function JobsHome({ jobs, runs, steps, tz, owner, missing, toMove = [] }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string; toMove?: { key: string; name: string; on: boolean; steps: number }[] }) {
+export function JobsHome({ jobs, runs, steps, tz, owner, missing }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string }) {
   const waits = jobs.flatMap((j) => {
     const run = runs.get(j.id);
     if (!run || run.state !== "running") return [];
@@ -49,18 +49,6 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, toMove = [] }:
               <div className="jb-grow"><b>{w.what}</b><span>{w.where}</span></div>
               <span className="jb-chip grey">{w.kind}</span>
               <Link href={w.href} className="jb-btn">{w.go}</Link>
-            </div>
-          ))}
-        </section>
-      )}
-      {toMove.length > 0 && (
-        <section className="jb-glass jb-waits" aria-label="Chains to move">
-          <div className="jb-row"><b>Move your chains into jobs</b><span className="jb-chip blue">{toMove.length}</span><span className="jb-sub">Code builds each one as a job with the same steps and start. Check it and save: saving turns the chain off.</span></div>
-          {toMove.map((c) => (
-            <div key={c.key} className="jb-wait">
-              <span className="jb-dot" style={{ background: c.on ? "#7C8CF8" : "var(--jb-empty-dot)" }} />
-              <div className="jb-grow"><b>{c.name}</b><span>{c.steps} {c.steps === 1 ? "step" : "steps"} · {c.on ? "the chain is on" : "the chain is off"}</span></div>
-              <Link href={`/jobs/new?chain=${encodeURIComponent(c.key)}`} className="jb-btn">Review and move</Link>
             </div>
           ))}
         </section>

@@ -1,12 +1,7 @@
-// Make an image, a quick chain step (chains slice 4, docs/chains.md). Pure: the image models OPERATOR offers and their
-// prices, what an image costs, what the model is sent, and how long an image is kept. No database, no network, so
-// `npm run check:image` tests it; core/image-step.ts runs it.
-//
-// The step sends one picture request to one model on the list below, on the business's own key for that provider
-// (the AI Gateway key for gateway models, conductor ticket 1),
-// and keeps the picture privately in OPERATOR for that business (decided 2026-11-24): shown on the run and on a Wait
-// for my OK card after it, deleted after IMAGE_KEEP_DAYS. It never posts, sends or attaches the picture anywhere; a
-// later agent gets only a line saying an image was made. Billed like Ask a model, to the agent that pays (billedBy).
+// Pictures (chains slice 4; chains were removed in jobs slice 2, and picture steps come back as job steps in jobs
+// slice 5). Pure: the image models OPERATOR offers and their prices, what an image costs, what the model is sent, and
+// how long an image is kept. No database, no network, so `npm run check:image` tests it. Kept for the AI Gateway card
+// and for job media steps; nothing runs a picture today.
 import type { ModelProvider } from "@/core/model-key-rules";
 
 export type ImageQuality = "low" | "medium" | "high";

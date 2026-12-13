@@ -76,7 +76,7 @@ export interface MonthCost {
   billing: Billing;
 }
 
-/** A month's cost on a schedule (runsPerMonth from core/flow-rules.ts DAY_RUNS, 0 by hand). */
+/** A month's cost on a schedule (runsPerMonth from core/days-rules.ts DAY_RUNS, 0 by hand). */
 export function monthCost(o: { run: RunCost; cap: number | null; runsPerMonth: number; billing: Billing }): MonthCost {
   const k = o.billing === "credits" ? CREDITS_MARGIN : 1;
   const perRun = o.run.perRun == null ? null : r6(o.run.perRun * k);

@@ -1,7 +1,7 @@
 import "server-only";
 // The pack installer (docs/packs.md). A new org starts empty, or from picked department
-// packs: departments, the org chart, agents with their specs, playbooks, the chains and starting
-// goals. Everything it installs is switched off (core/install-rules.ts): no agent runs until the
+// packs: departments, the org chart, agents with their specs, playbooks and starting
+// goals. A pack's chains are no longer installed (chains removed, jobs slice 2). Everything it installs is switched off (core/install-rules.ts): no agent runs until the
 // owner approves its playbook, puts it on duty and turns the org on. Policies aren't installed:
 // every cap and setting starts at its default in code.
 import { db, createOrgRow } from "@/core/db";
@@ -13,7 +13,7 @@ import { mergePacks } from "@/core/pack-rules";
 import { pickPacks } from "@/core/packs";
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,40}$/;
-const ORDER: (keyof InstallRows)[] = ["departments", "agents", "agent_defs", "agent_playbooks", "seats", "crew_flow", "goals"];
+const ORDER: (keyof InstallRows)[] = ["departments", "agents", "agent_defs", "agent_playbooks", "seats", "goals"];
 
 /**
  * Installs the picked department packs into the current org. Refuses an org that already has a crew, except
@@ -31,21 +31,10 @@ export async function installPacks(ids: readonly string[]): Promise<{ counts: Re
     if (error) throw new Error(error.message);
     if (count) throw new Error("This org already has seats: department packs install only into an empty org.");
   }
-  let flowVersion = 0;
-  if (onto) {
-    picked = [...pickPacks([SETUP_TEMPLATE]), ...picked.filter((t) => t.id !== SETUP_TEMPLATE)];
-    const { data, error } = await db().from("crew_flow").select("version").order("version", { ascending: false }).limit(1).maybeSingle();
-    if (error) throw new Error(error.message);
-    flowVersion = Number(data?.version ?? 0);
-  }
+  if (onto) picked = [...pickPacks([SETUP_TEMPLATE]), ...picked.filter((t) => t.id !== SETUP_TEMPLATE)];
   const from = picked.map((t) => t.id).join("+");
   const all = installRows(from, mergePacks(picked));
-  const rows = onto ? ontoSetup(all, { agent: SETUP_AGENT, flowVersion }) : all;
-  // the merged chains replace the Chief of Staff's own: the old version stays as history, switched off
-  if (onto && flowVersion) {
-    const { error } = await db().from("crew_flow").update({ active: false }).eq("active", true);
-    if (error) throw new Error(error.message);
-  }
+  const rows = onto ? ontoSetup(all, { agent: SETUP_AGENT }) : all;
   const counts: Record<string, number> = {};
   for (const t of ORDER) {
     if (!rows[t].length) continue;

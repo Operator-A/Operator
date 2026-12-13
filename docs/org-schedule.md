@@ -1,5 +1,8 @@
 # Turn on the org: Settings > Schedule
 
+> **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
+
+
 Since department pages slice 11 this is Settings > Schedule (`/settings/schedule`); it was Crew > Schedule, and the text below keeps the old name where it tells the history.
 
 Build Board card 100. Design (approved by the owner 2026-11-16): https://claude.ai/artifact/4KoN9VrHvJ48hiQJqQhrxB

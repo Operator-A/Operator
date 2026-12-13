@@ -449,7 +449,7 @@ assert.equal(LEARNED_HREF, "/inbox?show=learned");
   assert.ok(!/name: "(keep|discard)_lesson"/.test(mcpRules));
   // a routine: the fire carries the evidence; finish_run's lesson is checked against it, read again as of the run's start
   const ca = read("core/claude-agents.ts"), rr = read("core/routine-rules.ts"), built = read("core/built.ts");
-  assert.match(built, /fireLinked\(agentId, opts\.runId, opts\.handoff, undefined, opts\.chain, opts\.memory\?\.evidence \?\? \[\]\)/);
+  assert.match(built, /fireLinked\(agentId, opts\.runId, null, undefined, opts\.memory\?\.evidence \?\? \[\]\)/);
   assert.match(ca, /evidence: evidence\.length \? evidenceBlock\(evidence\) : null/, "the fire note carries the block, fenced as data");
   assert.match(ca, /\.\.\.\(evidence\.length \? \{ evidence: \[\.\.\.evidence\] \} : \{\}\)/, "the run keeps the exact lines its fire carried");
   assert.match(ca, /const given = readEvidence\(s!\.evidence\);[\s\S]{0,120}if \(status !== "ok"\)[\s\S]{0,200}else if \(!given\.length\)/, "only an ok run whose fire carried evidence, checked against those lines");

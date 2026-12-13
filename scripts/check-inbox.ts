@@ -72,9 +72,9 @@ assert.equal(plural("Shopify tags"), "Shopify tags"); assert.equal(plural("Quick
 // ---- counts and the red number: everything to Approve or Answer; a group counts each card
 const c = counts(rows);
 assert.deepEqual([c.approve, c.answer, c.fyi, c.all, c.red], [8, 0, 1, 9, 8]);
-assert.equal(redOf({ approvals: 3, chainOks: 1, proposals: 2 }), 6);
-assert.equal(redOf({ approvals: 0, chainOks: 0, proposals: 0, questions: 2 }), 2, "slice 2's questions count too");
-assert.equal(redOfFloor({ approvalTools: ["a", "b"], chainOks: 1, proposalKinds: ["hire"] }), 4);
+assert.equal(redOf({ approvals: 3, proposals: 2 }), 5);
+assert.equal(redOf({ approvals: 0, proposals: 0, questions: 2 }), 2, "slice 2's questions count too");
+assert.equal(redOfFloor({ approvalTools: ["a", "b"], proposalKinds: ["hire"] }), 3);
 
 // ---- chips and the department picker
 assert.equal(inboxShow("fyi"), "fyi"); assert.equal(inboxShow("approvals"), "all"); assert.equal(inboxShow(undefined), "all");
@@ -134,7 +134,7 @@ assert.ok(/asRole\("approver"\)/.test(like) && /likeIds\(ids, rows\)/.test(like)
 assert.ok(!/export async function approveAll\b/.test(actions), "Approve all of every draft is gone: only alike cards go in one tap");
 assert.ok(!/callWriteTool|applySend/.test(like), "Approve all writes nothing itself: the gateway applies each card");
 const view = read("dashboard/components/inbox.tsx"), loader = read("dashboard/inbox.ts");
-for (const bit of ["approve.bind(null, i.id)", "reject.bind(null, i.id)", "approveLike.bind", "<ChainOkCard", "/proposals/${p.id}", "acceptPromotion.bind", "cancelAction.bind", "retryAction.bind", 'id="history"'])
+for (const bit of ["approve.bind(null, i.id)", "reject.bind(null, i.id)", "approveLike.bind", "/proposals/${p.id}", "acceptPromotion.bind", "cancelAction.bind", "retryAction.bind", 'id="history"'])
   assert.ok(view.includes(bit), `the Inbox decides through the source's own action: ${bit}`);
 assert.ok(!/\bdb\(\)|callWriteTool|core\/gateway"/.test(view), "the Inbox only draws; reads are in dashboard/inbox.ts");
 assert.ok(/Promise\.all\(\[/.test(loader) && !/for \(const [^)]+\) \{[^}]*await /.test(loader) && !/rulesFor/.test(loader), "the Inbox reads every source in one parallel round, no read per card (Reject's rules are read for the open card only)");

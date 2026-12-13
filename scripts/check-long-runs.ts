@@ -30,7 +30,7 @@ async function main() {
   assert.deepEqual(runLimits(spec, DEFAULT_LENGTH), { maxSteps: 12, maxCostUsd: 0.5, maxMs: 5 * 60_000, long: false });
   assert.deepEqual(runLimits(spec, { length: "long", capUsd: 4 }), { maxSteps: 80, maxCostUsd: 4, maxMs: 30 * 60_000, long: true });
   assert.equal(LONG.maxSteps, 80); assert.equal(LONG.maxMinutes, 30); assert.equal(LONG.cap.max, 5); assert.equal(LONG.cap.default, 2);
-  assert.ok(mayRunLong("cron") && mayRunLong("manual") && mayRunLong("chain"));
+  assert.ok(mayRunLong("cron") && mayRunLong("manual") && !mayRunLong("chain"), "chains were removed (jobs slice 2)");
   for (const t of ["preview", "chat", "interview", "setup", "approval", "report"]) assert.ok(!mayRunLong(t), `${t} stays Quick`);
 
   // ---- the hop decision before each turn
@@ -44,10 +44,10 @@ async function main() {
   assert.ok(HOP_MS + 110_000 < 300_000, "a hop and its last turn fit one 300-second function");
   assert.equal(continueKey("r", 2), "run:r:2");
   const rid = "11111111-2222-4333-8444-555555555555";
-  assert.deepEqual(readContinuePayload({ runId: rid, agentId: "ivy" }), { runId: rid, agentId: "ivy", chain: null });
+  assert.deepEqual(readContinuePayload({ runId: rid, agentId: "ivy" }), { runId: rid, agentId: "ivy" });
   assert.equal(readContinuePayload({ runId: "x", agentId: "ivy" }), null);
   assert.equal(readContinuePayload({ runId: rid, agentId: "Ivy!" }), null);
-  assert.equal(readContinuePayload({ runId: rid, agentId: "ivy", chain: [] }), null);
+  assert.deepEqual(readContinuePayload({ runId: rid, agentId: "ivy", chain: { key: "x" } }), { runId: rid, agentId: "ivy" }, "an old chain field is dropped");
 
   const t0 = Date.parse("2026-12-08T13:00:00Z");
   assert.ok(isLiveRun({ status: "running", started_at: new Date(t0 - 10 * 60_000).toISOString(), hops: 2 }, t0), "a long run that hopped is live at 10 minutes");
@@ -127,7 +127,7 @@ async function main() {
   assert.match(q.summary, /3-step limit/);
 
   // ---- wiring
-  const runs = read("core/runs.ts"), built = read("core/built.ts"), chain = read("core/chain.ts"), jobs = read("app/api/jobs/[id]/route.ts");
+  const runs = read("core/runs.ts"), built = read("core/built.ts"), hop = read("core/long-hop.ts"), jobs = read("app/api/jobs/[id]/route.ts");
   assert.ok(JOB_KINDS.includes("run_continue"));
   const mig = "supabase/migrations/20270204090000_long_runs.sql";
   assert.ok(existsSync(mig));
@@ -135,9 +135,7 @@ async function main() {
   for (const c of ["run_length", "state jsonb", "hops integer", "stop_at timestamptz", "'run_continue'"]) assert.ok(sql.includes(c), `migration has ${c}`);
   assert.ok(!/drop table|drop column|delete from/i.test(sql), "the migration is additive");
   assert.match(jobs, /job\.kind === "run_continue"[\s\S]*continueLong\(/, "the worker runs the next hop");
-  assert.match(chain, /export async function continueLong[\s\S]*withRun\(found\.id, hop\.trigger,[\s\S]*\{ resume: p\.runId \}\)/, "every hop goes through withRun, in the run row it started with");
-  assert.match(chain, /res\.hopped[\s\S]*continues as a long run/, "a chain waits for its long step");
-  assert.match(chain, /resumeChain\(origin, ctx, p\.runId/, "and goes on after the last hop");
+  assert.match(hop, /export async function continueLong[\s\S]*withRun\(found\.id, hop\.trigger,[\s\S]*\{ resume: p\.runId \}\)/, "every hop goes through withRun, in the run row it started with");
   assert.match(runs, /opts\.resume[\s\S]*blockedReason|blockedReason[\s\S]*opts\.resume/, "the on-duty and budget checks run at every hop");
   assert.match(runs, /if \(res\.hopped\) return/, "a hop leaves the row running");
   assert.match(runs, /wasLong \? \{ state: null \}/, "the place is cleared when the run ends");

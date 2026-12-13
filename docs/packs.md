@@ -1,5 +1,8 @@
 # Packs
 
+> **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
+
+
 A pack is a department or one agent as **data**, a JSON file in `packs/`, that a business installs
 instead of building every agent by hand. There is no pack code: a pack can't add tools, Shopify reads,
 measures, widgets or tables. Every ability comes from core, so a pack can only make an agent smaller,

@@ -18,9 +18,6 @@ import { agentsIn, companySeat, deptAgentIds, headOf } from "@/core/org-rules";
 import { orgState } from "@/core/org-switch";
 import { orgTz } from "@/core/tz";
 import { emailOwner, hasEmail } from "@/integrations/email";
-import { firingsBetween } from "@/core/flow-rules";
-import { loadFlow } from "@/core/flow";
-import { loadCrew } from "@/agents/registry";
 import { unusedCandidates } from "@/core/ops-rules";
 import { OPS_RULES, alertEmail, alertsDue, opsFindings, opsFine, spendOf, type Finding, type Fine, type OpsFacts } from "@/core/ops-rules";
 import { cache } from "react";
@@ -54,7 +51,7 @@ async function paged(make: (from: number, to: number) => PromiseLike<Res>, max: 
 
 /**
  * Everything the Ops check needs, in one round. A table it can't read is named in `unread`, never counted as fine.
- * `light` skips what only Worth-a-look rows use (spend, chain fires, goals): the scheduler's alerts and the Inbox's
+ * `light` skips what only Worth-a-look rows use (spend, goals): the scheduler's alerts and the Inbox's
  * Fix-now cards need none of it.
  */
 export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } = {}): Promise<OpsFacts> {
@@ -70,7 +67,7 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
   let runsFrom: number | undefined;
   const soon = (OPS_RULES.EXPIRE_SOON_DAYS) * DAY, sinceUnused = iso(now - OPS_RULES.UNUSED_DAYS * DAY);
   const count = (x: Res) => (x.error ? null : x.count ?? 0);
-  const [agents, runs, failedJobs, overdueJobs, conns, refused, sw, flowRaw, org, hidden, tz, ledger, fires, goals, readings, expired, expiryHours, lessonsSoon, skillsSoon, hbRows, hbDepts, acted, customNames] = await Promise.all([
+  const [agents, runs, failedJobs, overdueJobs, conns, refused, sw, scheduledJobs, org, hidden, tz, ledger, goals, readings, expired, expiryHours, lessonsSoon, skillsSoon, hbRows, hbDepts, acted, customNames] = await Promise.all([
     read<OpsFacts["agents"]>("agents", db().from("agents").select("id, name, enabled, daily_budget_usd, stage, created_at"),
       (d) => (d as { id: string; name: string; enabled: boolean; daily_budget_usd: number; stage: string | null; created_at: string }[]).filter((a) => !isDoerId(a.id)).map((a) => ({ id: a.id, name: a.name, enabled: !!a.enabled, dailyBudgetUsd: Number(a.daily_budget_usd) || 0, retired: a.stage === "retired", createdAt: a.created_at })), []),
     read<OpsFacts["runs"]>("runs", paged((a, b) => db().from("agent_runs").select("id, agent_id, status, error, started_at, trigger, cost_usd, summary, hops").gte("started_at", iso(now - OPS_RULES.COST_DAYS * DAY)).order("started_at", { ascending: false }).range(a, b), light ? 2 * PAGE : 5 * PAGE)
@@ -85,8 +82,8 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     read<OpsFacts["refused"]>("approvals", db().from("agent_actions").select("reason", { count: "exact" }).eq("status", "refused").gte("created_at", iso(now - DAY)).order("created_at", { ascending: false }).limit(1),
       (d, n) => ({ count: n, latest: (d as { reason: string | null }[])[0]?.reason ?? null }), { count: 0, latest: null }),
     orgState(),
-    // the chains as the scheduler reads them (a chain with a problem, or one that is off, never starts)
-    loadCrew().then(loadFlow).catch(() => { unread.push("chains"); return null; }),
+    // jobs that start on a schedule (docs/job-maps.md): they start only while the org switch is on
+    read<number>("jobs", db().from("job_maps").select("id", { count: "exact", head: true }).eq("start->>type", "schedule"), (_d, n) => n, 0),
     loadOrg().catch(() => null),
     // Not now taps; before the inbox_done migration there are none, and that is not a check that failed
     db().from("inbox_done").select("card_key").like("card_key", "ops:%").gte("done_at", iso(now - OPS_RULES.HIDE_DAYS * DAY))
@@ -94,7 +91,6 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     orgTz().catch(() => "UTC"),
     // spend from the usage ledger (the database writes it from agent_runs): this month and last, bucketed by day in code
     read<{ agent_id: string; cost_usd: number; at: string }[] | null>("spend", light ? skip(null) : paged((a, b) => db().from("usage_ledger").select("agent_id, cost_usd, at").eq("kind", "run").gte("at", iso(now - 63 * DAY)).order("at", { ascending: false }).range(a, b), 40 * PAGE), (d) => d as { agent_id: string; cost_usd: number; at: string }[], null),
-    read<{ chain_key: string; fire_at: string }[]>("chains", light ? skip([]) : db().from("chain_fires").select("chain_key, fire_at").gte("fire_at", iso(now - (OPS_RULES.SILENT_HOURS + 2) * 3.6e6)).limit(PAGE), (d) => d as { chain_key: string; fire_at: string }[], []),
     read<{ id: string; title: string; department_id: string; created_at: string; metric?: unknown }[] | null>("goals", light ? skip(null) : db().from("goals").select("id, title, department_id, created_at, metric").eq("state", "active").limit(200), (d) => d as { id: string; title: string; department_id: string; created_at: string; metric?: unknown }[], null),
     read<{ goal_id: string; day: string }[]>("goals", light ? skip([]) : db().from("goal_readings").select("goal_id, day").gte("day", new Date(now - 30 * DAY).toISOString().slice(0, 10)).order("day", { ascending: false }).limit(PAGE), (d) => d as { goal_id: string; day: string }[], []),
     // upkeep (slice 3), all skipped by the light read: cards that expired unanswered, suggestions about to, the Handbook, what each connection did
@@ -108,11 +104,6 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     light ? null : db().from("agent_actions").select("action_type").gte("created_at", sinceUnused).order("created_at", { ascending: false }).limit(PAGE).then((x) => (x.error ? null : ((x.data ?? []) as { action_type: string }[]).map((r) => r.action_type)), () => null),
     light ? ({} as Record<string, string>) : db().from("mcp_custom_servers").select("id, name").then((x) => Object.fromEntries(((x.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name])), () => ({} as Record<string, string>)),
   ]);
-  const chains = (flowRaw?.flow.chains ?? []).filter((c) => c.on);
-  const flowSince = flowRaw?.createdAt ? Date.parse(flowRaw.createdAt) : 0;
-  const started = new Set(chains.flatMap((c) => c.steps.map((st) => st.agent)));
-  for (const a of agents) a.started = started.has(a.id);
-  const onSince = sw.on && sw.at ? Date.parse(sw.at) : 0;
   const spend = ledger ? spendOf(ledger.map((x) => ({ agentId: x.agent_id, cents: Math.round(Number(x.cost_usd) * 100), at: x.at })), now, tz) : null;
   const pausedRows = conns.filter((c) => c.paused_at);
   const custom = pausedRows.filter((r) => isCustomId(r.id)).map((r) => r.id);
@@ -125,8 +116,8 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
   let unused: { id: string; name: string }[] | undefined, connChecked = 0;
   if (!light && acted) {
     const byServer = serverTools();
-    // a goal's number or a saved event chain that names a connection uses it, though no run's step shows it
-    const named = JSON.stringify([(goals ?? []).map((g) => g.metric ?? null), chains.map((c) => (c.start.type === "event" ? c.start : null))]);
+    // a goal's number that names a connection uses it, though no run's step shows it
+    const named = JSON.stringify([(goals ?? []).map((g) => g.metric ?? null)]);
     const toolsOf = (id: string) => (isCustomId(id) ? [] : isMcpId(id) && !(MCP_SERVERS[id].reportTools as readonly string[]).length && byServer.get(id)?.length ? byServer.get(id)! : null);
     const cands = unusedCandidates(conns, now, { toolsOf, actedOn: new Set(acted.map((t) => serverOfAction(t)).filter((x): x is McpId => !!x)), named });
     connChecked = cands.length;
@@ -148,7 +139,7 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     now, tz, agents, runs, failedJobs, overdueJobs, refused,
     paused: pausedRows.map((r) => ({ id: r.id, why: r.last_error, custom: isCustomId(r.id), name: names[r.id] ?? (MCP_SERVERS as Record<string, { name: string }>)[r.id]?.name ?? r.id })),
     connections: conns.length,
-    orgOn: sw.failed ? null : sw.on, orgSince: sw.at, scheduledChains: chains.filter((c) => c.start.type === "schedule").length,
+    orgOn: sw.failed ? null : sw.on, orgSince: sw.at, scheduledJobs,
     depts: org ? org.departments.map((d) => ({ id: d.id, name: d.name, staffed: deptAgentIds(org, d.id).some((id) => onDuty.has(id)), headAgent: held(headOf(org, d.id)) })) : null,
     companyAgent: org ? held(companySeat(org)) : null,
     hidden, unread: [...new Set(unread)], runsFrom,
@@ -158,12 +149,6 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     unused, connChecked,
     spend,
     budgets: org && spend ? org.departments.filter((d) => d.monthlyBudgetUsd != null).map((d) => ({ id: d.id, name: d.name, budgetUsd: d.monthlyBudgetUsd ?? 0, spentCents: agentsIn(org, d.id).reduce((t, id) => t + (spend.byAgent[id] ?? 0), 0) })) : undefined,
-    schedules: light || !flowRaw ? undefined : chains.filter((c) => c.start.type === "schedule").map((c) => {
-      // only firings since the switch last went on, and since the chains were last saved, count
-      const due = firingsBetween(c, Math.max(now - OPS_RULES.SILENT_HOURS * 3.6e6, onSince, flowSince), now - 30 * 6e4, tz);
-      const fired = new Set(fires.filter((x) => x.chain_key === c.key).map((x) => Date.parse(x.fire_at)));
-      return { key: c.key, name: c.name, due: due.length, fired: due.filter((t) => fired.has(t)).length, lastDue: due.length ? due[due.length - 1] : null };
-    }),
     goals: goals ? goals.map((g) => ({ id: g.id, title: g.title, deptId: g.department_id, createdAt: g.created_at, lastDay: readings.find((x) => x.goal_id === g.id)?.day ?? null })) : undefined,
   };
 }

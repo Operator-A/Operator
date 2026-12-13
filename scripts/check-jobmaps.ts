@@ -14,7 +14,6 @@ import {
   type Catalog, type JobMap, type RunStepRow, type YouStep,
   DEPT_MAX, byDept, deptChoices, readDept,
 } from "../core/jobmap-rules";
-import { chainToMap, toMove, type OldAgent } from "../core/jobmap-move-rules";
 
 const read_ = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -247,24 +246,8 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.deepEqual(startsBetween(BY_HAND, 0, Date.now(), tz), [], "a job by hand never starts on its own");
   assert.equal(claimable(at, null), true); assert.equal(claimable(at, new Date(at).toISOString()), false, "a start is claimed once"); assert.equal(claimable(at, new Date(at - 864e5).toISOString()), true);
 
-  const agents = new Map<string, OldAgent>([["cos", { id: "cos", name: "Chief of staff", model: "claude-sonnet-5-5", directive: "Write the morning brief.", tools: ["shopify_products", "shopify_copy", "notion_report"], goodResult: "A brief" }]]);
-  const chain = { key: "morning", name: "Morning", on: true, start: { type: "schedule", days: "weekdays", time: "07:30" }, steps: [{ agent: "cos" }, { ok: { note: "Check the brief" } }, { ask: { model: "old-model", prompt: "Three ideas" } }, { image: {} }] };
-  const { map: moved, notes } = chainToMap(chain, agents, cat, "claude-sonnet-5-5");
-  const read = readMap(moved, cat);
-  assert.deepEqual(read.problems, [], "a moved chain is a map that saves");
-  assert.deepEqual(read.map.start, { type: "schedule", days: "weekdays", time: "07:30" }, "it keeps the chain's schedule");
-  assert.deepEqual(read.map.steps.map((x) => x.kind), ["model", "you", "model"], "agent, OK and Ask a model come across; the picture doesn't");
-  const first = read.map.steps[0];
-  assert.ok(first.kind === "model" && first.instructions === "Write the morning brief." && first.tools.join() === "shopify_products", "an agent step keeps its model, instructions and read tools only");
-  assert.deepEqual(read.map.steps[1].waitsOn, [first.key], "each step waits on the one before, as in the chain");
-  assert.ok(read.map.steps[2].kind === "model" && read.map.steps[2].model === "claude-sonnet-5-5", "a model not on the list falls back");
-  assert.ok(notes.some((n) => /Product copy/.test(n)), "writes the agent held are named, never carried over");
-  assert.ok(notes.some((n) => /image/.test(n)) && notes.some((n) => /isn't on the list/.test(n)));
-  assert.equal(chainToMap({ ...chain, start: { type: "event" } }, agents, cat, "claude-sonnet-5-5").map.start && (chainToMap({ ...chain, start: { type: "event" } }, agents, cat, "claude-sonnet-5-5").map.start as { type: string }).type, "button", "other starts become By hand");
-  assert.deepEqual(toMove([chain, { ...chain, key: "x" }, { ...chain, key: "empty", steps: [] }], new Set(["morning"])).map((c) => c.key), ["x"], "moved and empty chains aren't offered");
-
   const eng = read_("core/jobmaps.ts");
-  assert.match(eng, /if \(fromChain\) await chainOff\(fromChain, me\)/, "only the owner's save of the moved job turns its chain off");
+  assert.ok(!/chainOff|chainsToMove|crew_flow/.test(eng), "chains were removed (jobs slice 2): nothing moves them any more");
   assert.match(eng, /claimable\(t, j\.last_fired_at\)/, "each scheduled start is claimed once");
   assert.match(read_("dashboard/jobmaps.ts"), /startRun\(j\.id, false, facts/, "a scheduled start runs preflight like a start by hand, as a real run");
   assert.match(read_("app/api/dispatch/route.ts"), /const jobStarts = on \? await startScheduledJobs/, "scheduled jobs start only while the business is on");

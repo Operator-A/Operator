@@ -1,6 +1,6 @@
 // Shift times in the business's own time zone (card 187), from each agent's place in the crew flow (dashboard/roster.ts scheduleOf).
 // The dispatcher (app/api/dispatch) runs them while the org is on (docs/org-schedule.md).
-import { daySet, dayWords, onDay } from "@/core/flow-rules";
+import { daySet, dayWords, onDay } from "@/core/days-rules";
 import { localAt, localDate, nextDay } from "@/core/time";
 import type { Schedule } from "./crew";
 import { t12 } from "./format";

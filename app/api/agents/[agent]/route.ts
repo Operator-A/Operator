@@ -8,7 +8,7 @@ export const maxDuration = 300;
 // One entry point for every agent, called by hand with the CRON_SECRET bearer and the business it is
 // for (?org=<org id>; no business is assumed, card 135). A manual run adds ?trigger=manual. ?dryRun=1 reads real data but writes nothing
 // (no agent_runs row, no Supabase, Notion or Gmail writes) and calls no model.
-// Chain steps don't come here: each is a job run by /api/jobs (core/chain.ts, docs/tenancy.md slice 3).
+// Chain steps never come here (chains were removed, jobs slice 2); trigger=chain is refused.
 export async function GET(req: Request, ctx: { params: Promise<{ agent: string }> }) {
   if (!cronAuthorized(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const org = orgParam(req);

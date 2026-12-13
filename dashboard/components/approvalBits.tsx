@@ -1,12 +1,8 @@
 // An approval card's parts (docs/department-pages.md, slice 1): what each kind of change shows, the
 // lead's note, the department tag, and the whole card. The Approvals page and a department's Approvals
 // tab draw the same card, so approving in either place is the same tap.
-import Link from "next/link";
-import { decideChainOk} from "@/dashboard/actions";
-import { leftWords, type OkCard } from "@/core/chain-ok-rules";
 import type { ApprovalItem, ApprovalsView} from "@/dashboard/data";
 import { m2, md, when } from "@/dashboard/format";
-import { ActionButton } from "@/dashboard/components/client";
 import { STOP_LINE } from "@/core/gmail-rules";
 import { KIND_LABEL } from "@/core/kind-labels";
 import { BROWSER_SUBMIT, checkedLine } from "@/core/browser-form-rules";
@@ -282,31 +278,4 @@ export function LeadBits({ i, view, tz }: { i: ApprovalItem; view: ApprovalsView
     </div>
   );
   return null;
-}
-
-/**
- * A chain's Wait for my OK card (chains slice 3): the step before's result (data, cut in code), what runs next, and
- * Approve or Reject. Shown with the drafts on the Company page and the chain's department; approving in either is the
- * same tap. It holds a chain, not an action, so it has no trust level and is never promoted.
- */
-export function ChainOkCard({ c, tz, chainHref }: { c: OkCard; tz: string; chainHref?: string }) {
-  const nums = Object.entries(c.facts.metrics);
-  return (
-    <div className="dp-ap">
-      <div className="dp-ap-h"><b>{c.chainName}</b>step {c.step + 1} of {c.steps} · {when(c.createdAt, tz)}<span className="kind">Chain</span></div>
-      <h4>{c.note ?? `Approve ${c.fromName}’s result to go on`}</h4>
-      <div className="dp-draft">
-        <span className="dp-note">{c.fromName}{c.facts.status && c.facts.status !== "ok" ? ` (${c.facts.status})` : ""} said:</span>
-        <div style={{ whiteSpace: "pre-wrap", marginTop: 4 }}>{c.facts.summary || "Nothing written."}</div>
-        {/* eslint-disable-next-line @next/next/no-img-element -- a short signed link to a private picture, not a static asset */}
-        {c.image && <a href={c.image} target="_blank" rel="noreferrer"><img src={c.image} alt="The picture to approve" style={{ display: "block", width: "100%", maxWidth: 420, marginTop: 8, borderRadius: 12, border: "1px solid var(--bd)" }} /></a>}
-        {nums.length > 0 && <span className="dp-note">{nums.map(([k, v]) => `${k} ${v}`).join(" · ")}</span>}
-      </div>
-      <div className="dp-btns">
-        <ActionButton className="dp-btn go" action={decideChainOk.bind(null, c.id, "approve")}>{c.next ? `Approve, run ${c.next}` : "Approve"}</ActionButton>
-        <ActionButton className="dp-btn" action={decideChainOk.bind(null, c.id, "reject")}>Reject, stop the chain</ActionButton>
-      </div>
-      <span className="dp-note">Stops by itself {leftWords(c.dueAt)} if nobody answers.{chainHref && <> <Link href={chainHref} style={{ fontWeight: 600, color: "var(--ink2)", textDecoration: "underline" }}>See the chain</Link></>}</span>
-    </div>
-  );
 }

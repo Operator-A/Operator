@@ -62,12 +62,7 @@ const by = (id: string) => depts.find((t) => t.id === id)!;
 const order = ["finance", "chief-of-staff", "prospecting", "email-marketing", "store-analytics"];
 const everything = mergePacks(order.map(by));
 assert.deepEqual(crewProblems(everything), [], "all five install together");
-const morning = (everything.flow.chains as { key: string; steps: { agent: string }[] }[]).find((c) => c.key === "morning")!;
-assert.deepEqual(morning.steps.map((s) => s.agent), ["cfo", "chief_of_staff"], "the morning chain: the numbers, then the brief");
-const briefOnly = mergePacks([by("chief-of-staff")]);
-assert.deepEqual((briefOnly.flow.chains as { steps: { agent: string }[] }[]).flatMap((c) => c.steps.map((s) => s.agent)), ["chief_of_staff"]);
-const noBrief = mergePacks([by("finance"), by("prospecting")]);
-assert.ok((noBrief.flow.chains as { steps: { agent: string }[] }[]).every((c) => c.steps.every((s) => s.agent !== "chief_of_staff")), "a step for an agent not installed is dropped");
+assert.ok(!("flow" in everything), "packs install no chains (chains removed, jobs slice 2)");
 for (let mask = 1; mask < 1 << order.length; mask++) {
   const pick = order.filter((_, i) => mask & (1 << i)).map(by);
   assert.deepEqual(crewProblems(mergePacks(pick)), [], `pick ${pick.map((t) => t.id).join("+")} installs`);
@@ -76,7 +71,7 @@ for (let mask = 1; mask < 1 << order.length; mask++) {
 const rows = installRows(order.join("+"), everything);
 assert.ok(rows.agents.every((a) => a.enabled === false), "every agent off duty");
 assert.ok(rows.agent_playbooks.every((p) => p.status === "proposed"), "every playbook waits for the owner");
-assert.ok((rows.crew_flow[0].flow as { chains: { on: boolean }[] }).chains.every((c) => !c.on), "every chain off");
+assert.ok(!("crew_flow" in rows), "no chains install");
 assert.ok(rows.agent_defs.every((d) => String(d.created_by).startsWith("pack:")), "install says which packs it came from");
 assert.equal(rows.departments.length, 4);
 const toolsOf = (id: string) => ((everything.specs as Record<string, { tools?: string[] }>)[id]?.tools ?? []);
