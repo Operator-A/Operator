@@ -23,6 +23,11 @@ import { IMAGE_MODELS, costOf, imageModel } from "@/core/image-rules";
 import { FILE_CAPS, PICTURE_QUALITY, fileLine, fileName, madePictures, picturePrompt, pictureCost, sniff, takesPictures, uploadProblem, type JobFile, type Sniffed } from "@/core/job-file-rules";
 import { FILES_MISSING, fileBytes, filesInRun, keepFile, oneFile, pickFile, runFiles, stepFiles, takeUpload, uploadSlot, type FileView } from "@/core/job-files";
 import { audit } from "@/core/audit";
+import { modelClient } from "@/integrations/llm";
+import { modelDef } from "@/integrations/models";
+import { costUsd } from "@/integrations/anthropic";
+import { maxOutFor, tokensIn } from "@/core/revise-rules";
+import { COMPARE_CAPS, PICK_VALUE, cleanDraft, comparePrompt, draftPreviews, draftsOf, keepOnly, readPick, scoreOf, sideOfValue, type CompareDraft, type PastPick, type Score, type Side } from "@/core/compare-rules";
 import { resolveTeammates } from "@/core/teammates";
 import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/core/trust";
 import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core/trust-rules";
@@ -30,7 +35,7 @@ import type { ToolName } from "@/core/gateway/policy";
 import {
   BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone,
   claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type YouStep, type PreflightFacts,
-  givesPictures, type PictureStep, type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
+  givesPictures, type PictureStep, type CompareStep, type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
 } from "@/core/jobmap-rules";
 
 /** The catalog a map is checked against: every tool's kind (an action only when any agent may be given it) and the models. */
@@ -128,7 +133,9 @@ const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{
 // ---- Saving a map
 
 /** The hidden doer's spec: the step's own how. Only the owner's save writes it (the save is the grant). */
-function doerSpec(s: ModelStep | ActionStep | PictureStep): AgentSpec {
+function doerSpec(s: ModelStep | ActionStep | PictureStep | CompareStep, side: Side = "a"): AgentSpec {
+  // a compare step's two doers hold no tools: each only writes one draft (jobs slice 5b)
+  if (s.kind === "compare") return { name: `${s.title} (${side === "a" ? "A" : "B"})`.slice(0, 80), mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: side === "a" ? s.model : s.modelB, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: JOBMAP_CAPS.stepUsd }, outputName: s.title.slice(0, 80), readsFrom: [], reportPage: null };
   // a picture step's doer holds no tools: it only makes pictures, kept in OPERATOR (jobs slice 5a)
   if (s.kind === "picture") return { name: s.title, mandate: `One step of a job: ${s.title}`.slice(0, 200), directive: s.instructions, goodResult: s.doneWhen, model: s.model, effort: "low", tools: [], notionPages: [], limits: { maxSteps: 1, maxCostUsd: JOBMAP_CAPS.stepUsd }, outputName: s.title.slice(0, 80), readsFrom: [], reportPage: null };
   return {
@@ -144,6 +151,11 @@ const randomDoer = () => `${DOER_PREFIX}${crypto.randomUUID().replace(/-/g, "").
 async function settleDoers(steps: JobStep[], by: string, mates: ReadonlySet<string> = new Set()): Promise<JobStep[]> {
   const out: JobStep[] = [];
   for (const s of steps) {
+    if (s.kind === "compare") {
+      // two doers, one per model; each is made or updated like any step's doer
+      out.push({ ...s, doer: await settleOne(s.doer, doerSpec(s, "a"), by), doerB: await settleOne(s.doerB, doerSpec(s, "b"), by) });
+      continue;
+    }
     if (s.kind !== "model" && s.kind !== "action" && s.kind !== "picture") { out.push(s); continue; }
     // a teammate's how is changed only on its own page, never by one job's save
     if (s.kind !== "picture" && s.teammate && s.doer && mates.has(s.doer)) { out.push(s); continue; }
@@ -166,6 +178,22 @@ async function settleDoers(steps: JobStep[], by: string, mates: ReadonlySet<stri
     out.push({ ...s, doer: id });
   }
   return out;
+}
+
+/** One doer for a spec: updated when the step had it, else made. Returns its id. */
+async function settleOne(had: string | undefined, spec: AgentSpec, by: string): Promise<string> {
+  const known = had ? (await db().from("agents").select("id").eq("id", had).maybeSingle()).data : null;
+  if (known && had) {
+    await db().from("agents").update({ name: spec.name, model: spec.model }).eq("id", had);
+    await activateSpecVersion(had, await saveSpecVersion(had, spec, "Saved with its job's map", by));
+    return had;
+  }
+  const id = randomDoer();
+  const a = await db().from("agents").insert({ id, name: spec.name, model: spec.model, enabled: true, daily_budget_usd: DOER_DAILY_USD, shown: false });
+  if (a.error) throw new Error(missing(a.error.message));
+  const d = await db().from("agent_defs").insert({ agent_id: id, version: 1, spec, note: "A job step's doer", created_by: by, active: true });
+  if (d.error) throw new Error(d.error.message);
+  return id;
 }
 
 /** Department names to offer in the editor: the old departments' names and the labels already on jobs (decided 2026-12-13). */
@@ -195,7 +223,8 @@ export async function saveJob(id: string | null, raw: unknown, me: { email: stri
     const mates = new Set(tm.steps.flatMap((s) => ((s.kind === "model" || s.kind === "action") && s.teammate ? [s.teammate] : [])));
     const wasMate = new Set((before?.steps ?? []).flatMap((s) => ((s.kind === "model" || s.kind === "action") && s.teammate ? [s.teammate] : [])));
     const had = new Map((before?.steps ?? []).flatMap((s) => ("doer" in s && s.doer && !wasMate.has(s.doer) ? [[s.key, s.doer] as const] : [])));
-    const steps = await settleDoers(tm.steps.map((s) => (s.kind === "model" || s.kind === "action" ? (s.teammate ? s : { ...s, doer: had.get(s.key) }) : s.kind === "picture" ? { ...s, doer: had.get(s.key) } : s)), me.email, mates);
+    const hadB = new Map((before?.steps ?? []).flatMap((s) => (s.kind === "compare" && s.doerB ? [[s.key, s.doerB] as const] : [])));
+    const steps = await settleDoers(tm.steps.map((s) => (s.kind === "model" || s.kind === "action" ? (s.teammate ? s : { ...s, doer: had.get(s.key) }) : s.kind === "picture" ? { ...s, doer: had.get(s.key) } : s.kind === "compare" ? { ...s, doer: had.get(s.key), doerB: hadB.get(s.key) } : s)), me.email, mates);
     const row = { title: map.title, why: map.why || null, ...(map.department || before?.department ? { department: map.department || null } : {}), steps, budget_usd: map.budgetUsd, updated_at: new Date().toISOString(), start: map.start ?? BY_HAND };
     if (before) {
       const { error } = await db().from("job_maps").update({ ...row, version: before.version + 1 }).eq("id", before.id).eq("version", before.version);
@@ -364,7 +393,7 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     await advance(run.id, origin);
     return { failed: true, outcome: why.slice(0, 300) };
   };
-  if (!s || (s.kind !== "model" && s.kind !== "action" && s.kind !== "picture") || !s.doer) return block("This step has no doer. Save the job's map again.");
+  if (!s || (s.kind !== "model" && s.kind !== "action" && s.kind !== "picture" && s.kind !== "compare") || !s.doer || (s.kind === "compare" && !s.doerB)) return block("This step has no doer. Save the job's map again.");
   const cap = stepCap(run.budget_usd, run.spent_usd);
   if (cap === null) return block(`The job's $${run.budget_usd.toFixed(2)} budget is spent. Raise it on Edit map, then run the step again.`);
   const titles = new Map(run.steps.map((x) => [x.key, x.title]));
@@ -375,6 +404,7 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   if (s.kind === "picture") return runPictureStep(run, row, s as PictureStep & { doer: string }, attempts, cap, inputs, files, block, origin);
   const tz = await orgTz();
   const d = localDate(tz, 0);
+  if (s.kind === "compare") return runCompareStep(run, row, s as CompareStep & { doer: string; doerB: string }, { n: idx + 1, today: `${dayTitle(d)}, ${d} (${tz} time)` }, attempts, cap, inputs, block, origin);
   const spec: AgentSpec = { ...doerSpec(s), limits: { maxSteps: RUN_LIMITS.maxSteps.default, maxCostUsd: cap } };
   const prompt = stepPrompt({ job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null });
   let out: Awaited<ReturnType<typeof runExplore>> | null = null;
@@ -479,6 +509,58 @@ async function runPictureStep(run: RunRow, row: StepRow, s: PictureStep & { doer
   }
 }
 
+/**
+ * A compare step (jobs slice 5b): the same words to two models, each one run of its own hidden doer through withRun, one
+ * model turn with no tools, each inside half of what the step may spend. Both drafts wait on the step's row for the owner's
+ * pick; nothing is sent. A send-back (Neither) runs both again with the person's note as data.
+ */
+async function runCompareStep(run: RunRow, row: StepRow, s: CompareStep & { doer: string; doerB: string }, at: { n: number; today: string }, attempts: number, cap: number, inputs: { title: string; output: string }[], block: (why: string, patch?: Record<string, unknown>) => Promise<{ failed?: boolean; outcome: string; runId?: string }>, origin: string): Promise<{ failed?: boolean; outcome: string; runId?: string }> {
+  const prompt = comparePrompt({ job: (await jobTitle(run.job_id)) ?? "this job", title: s.title, instructions: s.instructions, n: at.n, of: run.steps.length, today: at.today, inputs, again: row.why?.startsWith(SENT_BACK) ? row.why.slice(row.why.indexOf("Their note: ") + 12) : null });
+  const system = "You write one draft for a step of a small business's job. Answer with only the words asked for.";
+  const half = cap / 2;
+  const sides = ([["a", s.model, s.doer], ["b", s.modelB, s.doerB]] as const).map(([side, model, doer]) => {
+    const m = modelDef(model);
+    return { side, model, doer, m, maxOut: m ? maxOutFor(m, tokensIn(system + prompt), half, COMPARE_CAPS.maxOut) : 0 };
+  });
+  const gone = sides.find((x) => !x.m);
+  if (gone) return block(`A draft didn't come back: ${gone.model} isn't offered any more. Pick another model on Edit map.`);
+  if (sides.some((x) => x.maxOut < 150)) {
+    const most = sides.reduce((sum, x) => sum + tokensIn(system + prompt) * x.m!.in + 150 * x.m!.out, 0);
+    return block(`The two drafts would cost about $${most.toFixed(2)}, more than the $${cap.toFixed(2)} this step may spend.`);
+  }
+  let spent = 0;
+  const drafts: CompareDraft[] = [];
+  let lastRun: string | undefined;
+  try {
+    for (const x of sides) {
+      let text = "";
+      let usd = 0;
+      const res = await withRun(x.doer, run.practice ? PRACTICE_TRIGGER : JOBMAP_TRIGGER, async (runId) => {
+        if (x.side === "a") await db().from("job_map_steps").update({ agent_run_id: runId }).eq("id", row.id);
+        const got = await modelClient(x.model).turn({ model: x.model, maxOut: x.maxOut, effort: "low", tools: [], system: [{ type: "text", text: system }], messages: [{ role: "user", content: [{ type: "text", text: prompt }] }] });
+        text = cleanDraft(got.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n"));
+        usd = costUsd(x.model, got.usage.tokensIn, got.usage.tokensOut, 0, { write: got.usage.cacheWrite, read: got.usage.cacheRead });
+        return { status: text ? "ok" : "skipped", summary: text ? `Wrote draft ${x.side.toUpperCase()} for “${s.title}”.` : "The model answered with no text.", tokensIn: got.usage.tokensIn, tokensOut: got.usage.tokensOut, costUsd: usd };
+      });
+      spent += res.costUsd ?? usd;
+      lastRun = res.runId;
+      if (res.status !== "ok" || !text) {
+        await addSpend(run.id, spent);
+        return block(`A draft didn't come back: ${res.summary.slice(0, 240)}`, { cost_usd: row.cost_usd + spent, agent_run_id: res.runId });
+      }
+      drafts.push({ side: x.side, model: x.model, text, usd: res.costUsd ?? usd });
+    }
+    await addSpend(run.id, spent);
+    // both drafts wait for the owner's pick; a send-back's note stays in why until the pick
+    await db().from("job_map_steps").update({ state: "yours", output: null, previews: draftPreviews(drafts), attempts, why: row.why?.startsWith(SENT_BACK) ? row.why : null, cost_usd: row.cost_usd + spent }).eq("id", row.id).eq("state", "doing");
+    await advance(run.id, origin);
+    return { outcome: `Two drafts for “${s.title}” wait for a pick.`, runId: lastRun };
+  } catch (e) {
+    if (spent > 0) await addSpend(run.id, spent);
+    return block(`A draft didn't come back: ${(e instanceof Error ? e.message : String(e)).slice(0, 240)}`, { cost_usd: row.cost_usd + spent });
+  }
+}
+
 // ---- Your file steps (jobs slice 5a): an upload, or a pick of an earlier step's picture
 
 /** The owner's own step that waits on them in a running run, read again; never one named only by the request. */
@@ -568,7 +650,25 @@ export async function answerStep(stepId: string, raw: unknown, me: { email: stri
   if (row.state !== "yours") return { ok: false, text: "That step isn't waiting on you any more." };
   const got = await loadRun(row.run_id);
   const s = got?.run.steps.find((x) => x.key === row.key);
-  if (!got || got.run.state !== "running" || !s || (s.kind !== "you" && !(s.kind === "model" && s.check))) return { ok: false, text: "That run isn't going any more." };
+  if (!got || got.run.state !== "running" || !s || (s.kind !== "you" && s.kind !== "compare" && !(s.kind === "model" && s.check))) return { ok: false, text: "That run isn't going any more." };
+  if (s.kind === "compare") {
+    // a pick: the picked draft is what the step hands on, read from the row (never from the request); Neither sends both back
+    const p = readPick(raw);
+    if (typeof p === "string") return { ok: false, text: p };
+    if ("pick" in p) {
+      const d = draftsOf(row.previews).find((x) => x.side === p.pick);
+      if (!d?.text) return { ok: false, text: "That draft isn't here." };
+      if (!(await move(row.id, "yours", { state: "done", output: d.text, value: PICK_VALUE[p.pick], answered_by: me.email, why: null, ended_at: now() }))) return { ok: false, text: "That step isn't waiting on you any more." };
+      await audit(me, "pick_job_step", got.run.job_id, { step: s.title, run: got.run.id, side: p.pick, model: d.model });
+      await advance(got.run.id, origin);
+      return { ok: true, text: `Used ${p.pick.toUpperCase()}. The job moved on.` };
+    }
+    if (!(await move(row.id, "yours", { state: "queued", why: sentBackWhy(p.note), attempts: 0, answered_by: null }))) return { ok: false, text: "That step isn't waiting on you any more." };
+    await audit(me, "pick_job_step", got.run.job_id, { step: s.title, run: got.run.id, side: null });
+    const q = await enqueue("jobmap_step", { stepId: row.id }, `jobmap:${row.id}:${Date.now()}`);
+    if (q) await kick(origin, q);
+    return { ok: true, text: "Sent back. Both write again with your note." };
+  }
   if (s.kind === "model") {
     // a checked writing step: Looks good moves the job on; a send-back runs it again with the person's note as data
     const c = readCheck(raw);
@@ -767,13 +867,15 @@ export async function checkRecords(jobId: string, keys: readonly string[]): Prom
 }
 
 /** A step waiting on a person in a running job (slice 3): their own step, or a writing step they check first. For the Inbox and Telegram. */
-export interface YourStep { stepId: string; jobId: string; job: string; runId: string; practice: boolean; n: number; of: number; title: string; kind: "you" | "check"; ask: YouStep["ask"] | null; options: string[]; unit: string; output: string | null; note: string | null; at: string;
+export interface YourStep { stepId: string; jobId: string; job: string; runId: string; practice: boolean; n: number; of: number; title: string; kind: "you" | "check" | "compare"; ask: YouStep["ask"] | null; options: string[]; unit: string; output: string | null; note: string | null; at: string;
   /** A pick-a-picture step's pictures, with short signed links (jobs slice 5a); empty otherwise. */
-  pictures: { id: string; name: string; url: string | null }[] }
+  pictures: { id: string; name: string; url: string | null }[];
+  /** A compare step's two drafts, A then B, with their models' ids (jobs slice 5b); empty otherwise. */
+  drafts: CompareDraft[] }
 
 /** Every step waiting on a person, newest first, in two reads (the steps, then their runs and jobs side by side). */
 export async function yourSteps(limit = 50): Promise<YourStep[]> {
-  const { data, error } = await db().from("job_map_steps").select("id, run_id, key, idx, output, why, started_at, ended_at").eq("state", "yours").order("started_at", { ascending: false }).limit(limit);
+  const { data, error } = await db().from("job_map_steps").select("id, run_id, key, idx, output, why, previews, started_at, ended_at").eq("state", "yours").order("started_at", { ascending: false }).limit(limit);
   if (error || !data?.length) return [];
   const runIds = [...new Set(data.map((r) => r.run_id as string))];
   const runs = await db().from("job_map_runs").select("id, job_id, practice, state, steps").in("id", runIds).eq("state", "running");
@@ -789,15 +891,56 @@ export async function yourSteps(limit = 50): Promise<YourStep[]> {
     if (!run) continue;
     const steps = (run.steps as JobStep[]) ?? [];
     const s = steps.find((x) => x.key === r.key);
-    if (!s || (s.kind !== "you" && !(s.kind === "model" && s.check))) continue;
+    if (!s || (s.kind !== "you" && s.kind !== "compare" && !(s.kind === "model" && s.check))) continue;
     const why = (r.why as string | null) ?? null;
     out.push({
       stepId: r.id as string, jobId: run.job_id as string, job: titleOf.get(run.job_id as string) ?? "A job", runId: run.id as string, practice: !!run.practice,
-      n: num(r.idx) + 1, of: steps.length, title: s.title, kind: s.kind === "you" ? "you" : "check", ask: s.kind === "you" ? s.ask : null,
+      n: num(r.idx) + 1, of: steps.length, title: s.title, kind: s.kind === "you" ? "you" : s.kind === "compare" ? "compare" : "check", ask: s.kind === "you" ? s.ask : null,
       options: s.kind === "you" ? s.options : [], unit: s.kind === "you" ? s.unit : "", output: s.kind === "model" ? ((r.output as string | null) ?? "") : null,
       note: why?.startsWith(SENT_BACK) ? why.slice(why.indexOf("Their note: ") + 12) : null, at: String(r.started_at ?? r.ended_at ?? new Date().toISOString()),
+      drafts: s.kind === "compare" ? draftsOf(r.previews).map((x) => ({ ...x, label: modelDef(x.model)?.label ?? x.model })) : [],
       pictures: s.kind === "you" && s.ask === "choose" && s.from ? ((pics.get(run.id as string) as Record<string, FileView[]> | undefined)?.[s.from] ?? []).filter((f) => f.kind === "picture").map((f) => ({ id: f.id, name: f.name, url: f.url })) : [],
     });
   }
   return out;
+}
+
+// ---- Compare scores (jobs slice 5b)
+
+/**
+ * Each compare step's score in this job, by step key: every pick a person made on it (practice and real runs), newest
+ * first, between the step's two models now. Worked out in code; it is only words and an offer.
+ */
+export async function compareScores(jobId: string, steps: readonly JobStep[]): Promise<Record<string, Score>> {
+  const cmp = steps.filter((s): s is CompareStep => s.kind === "compare");
+  if (!cmp.length || !isUuid(jobId)) return {};
+  const runs = await db().from("job_map_runs").select("id").eq("job_id", jobId).order("started_at", { ascending: false }).limit(COMPARE_CAPS.history);
+  const ids = (runs.data ?? []).map((r) => r.id as string);
+  const { data } = ids.length ? await db().from("job_map_steps").select("key, value, previews, ended_at").in("run_id", ids).in("key", cmp.map((s) => s.key)).eq("state", "done").not("answered_by", "is", null).order("ended_at", { ascending: false }).limit(cmp.length * COMPARE_CAPS.history) : { data: [] };
+  const past = (key: string): PastPick[] => ((data ?? []) as { key: string; value: unknown; previews: unknown }[]).filter((r) => r.key === key).flatMap((r) => {
+    const won = sideOfValue(r.value == null ? null : Number(r.value));
+    const [a, b] = draftsOf(r.previews);
+    return won && a && b ? [{ a: a.model, b: b.model, won, usdA: a.usd, usdB: b.usd }] : [];
+  });
+  return Object.fromEntries(cmp.map((s) => [s.key, scoreOf(past(s.key), s.model, s.modelB)]));
+}
+
+/**
+ * The score card's "Use X only" (owner only; the caller checks): the compare step becomes a plain writing step on the
+ * model that won, worked out here from the person's picks, never taken from the request, and saved through the same save
+ * as Edit map (the save is the grant).
+ */
+export async function keepWinner(jobId: string, key: string, me: { email: string }): Promise<{ ok: boolean; text: string }> {
+  if (!isUuid(jobId)) return { ok: false, text: "That job isn't here." };
+  const { data, error } = await db().from("job_maps").select(J_COLS).eq("id", jobId).maybeSingle();
+  if (error || !data) return { ok: false, text: "That job isn't here." };
+  const job = asJob(data as Record<string, unknown>);
+  const score = (await compareScores(job.id, job.steps))[key];
+  if (!score?.card) return { ok: false, text: "There aren't enough picks yet." };
+  const map = keepOnly({ ...mapOf(job), department: job.department ?? undefined }, key, score.card.winner);
+  if (!map) return { ok: false, text: "That step isn't a compare step any more." };
+  const res = await saveJob(job.id, map, me);
+  if (!res.ok) return { ok: false, text: res.text };
+  await audit(me, "keep_compare_winner", job.id, { step: key, model: score.card.winner });
+  return { ok: true, text: "Saved. That step is written by one model now." };
 }

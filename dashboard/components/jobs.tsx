@@ -4,13 +4,14 @@ import Link from "next/link";
 import type { JobRow, RunRow, StepHandoff, StepRow } from "@/core/jobmaps";
 import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
 import { ASK_WORDS, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
-import { AnswerStep, CheckStep, JobPulse, PulseLine, RetryStep, StartRun, StepLevel, StepOffer, StopRun } from "./jobsClient";
+import { AnswerStep, CheckStep, ComparePick, CompareCard, JobPulse, PulseLine, RetryStep, StartRun, StepLevel, StepOffer, StopRun } from "./jobsClient";
 import { BLOCK_WHO, CHECK_CLEAN, FIX_WORDS, SENT_BACK, blockOf, pulseKey, type BlockFix, type checkClean } from "@/core/jobmap-rules";
 import { overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
 import { OverviewMap } from "./overview";
 import type { FileView } from "@/core/job-files";
 import { imageModel } from "@/core/image-rules";
 import { sizeWords } from "@/core/job-file-rules";
+import { draftsOf, scoreWords, shortName, type Score } from "@/core/compare-rules";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 const when = (iso: string, tz: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -99,22 +100,23 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: 
   );
 }
 
-const DOER_CHIP: Readonly<Record<JobStep["kind"], string>> = { model: "blue", action: "green", code: "grey", you: "you", picture: "blue" };
+const DOER_CHIP: Readonly<Record<JobStep["kind"], string>> = { model: "blue", action: "green", code: "grey", you: "you", picture: "blue", compare: "blue" };
 function doerWords(s: JobStep, models: Readonly<Record<string, string>>, tools: Readonly<Record<string, string>>): string {
   if (s.kind === "model") return `Model · ${models[s.model] ?? s.model}`;
   if (s.kind === "action") return tools[s.action] ?? s.action;
   if (s.kind === "code") return "Code";
   if (s.kind === "picture") return `Pictures · ${imageModel(s.model)?.label ?? s.model}`;
+  if (s.kind === "compare") return `Compare · ${shortName(models[s.model] ?? s.model)} and ${shortName(models[s.modelB] ?? s.modelB)}`;
   return ASK_WORDS[s.ask];
 }
 /** Who decides a step that isn't a tool step (slice 3): yours, checked first, or on its own. */
-const levelWords = (s: JobStep) => (s.kind === "you" ? "Yours" : s.kind === "model" && s.check ? "Check it first" : "Runs on its own");
+const levelWords = (s: JobStep) => (s.kind === "you" ? "Yours" : s.kind === "compare" ? "You pick" : s.kind === "model" && s.check ? "Check it first" : "Runs on its own");
 function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<string, string>) {
   const side = (o: typeof s.a) => ("value" in o ? String(o.value) : `“${titles.get(o.step) ?? o.step}”`);
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {} }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {} }: {
   job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; tz: string; canAct: boolean; owner: boolean;
   models: Readonly<Record<string, string>>; tools: Readonly<Record<string, string>>; missing?: string;
   /** Each tool step's level and OPERATOR's suggestion, by step key (slice 3). */
@@ -126,6 +128,8 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   mates?: Readonly<Record<string, string>>;
   /** The run's pictures and files by step key, with short signed links (jobs slice 5a). */
   files?: Readonly<Record<string, readonly FileView[]>>;
+  /** Each compare step's score from the person's picks, by step key (jobs slice 5b). */
+  scores?: Readonly<Record<string, Score>>;
 }) {
   const map = run ? run.steps : job.steps;
   const titles = new Map(map.map((s) => [s.key, s.title]));
@@ -167,7 +171,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                   <span className={`jb-done ${st === "done" ? "ok" : ""}`}>{st === "done" ? "✓ " : ""}Done when: {s.doneWhen || (s.kind === "you" ? (s.ask === "file" ? "your file is uploaded and checked" : s.ask === "choose" ? "you pick one" : "you mark it") : s.kind === "code" ? "the number is worked out (in code)" : "—")}</span>
                   {r?.output && st !== "yours" && (
                     <details className="jb-out" open={st === "done" && r.output.length < 600}>
-                      <summary>{s.kind === "model" || s.kind === "action" ? "What it handed on (the model’s words)" : "Result"}</summary>
+                      <summary>{s.kind === "model" || s.kind === "action" ? "What it handed on (the model’s words)" : s.kind === "compare" ? `What it handed on (your pick${r.value === 2 ? ", B" : r.value === 1 ? ", A" : ""})` : "Result"}</summary>
                       <p>{r.output}</p>
                     </details>
                   )}
@@ -177,7 +181,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                     const ins = s.waitsOn.flatMap((k) => files[k] ?? []);
                     return ins.length ? <div className="jb-inner"><span className="jb-lab">Ready to download</span><StepFiles files={ins} /></div> : null;
                   })()}
-                  {r?.previews?.length ? (
+                  {s.kind === "action" && r?.previews?.length ? (
                     <div className="jb-inner">
                       <span className="jb-lab">Preview · would have been {r.previews.length === 1 ? "1 card" : `${r.previews.length} cards`}, nothing was sent</span>
                       {r.previews.map((p, k) => <div key={k} className="jb-prev"><b>{p.title}</b>{p.lines.map((l, m) => <span key={m}>{l}</span>)}</div>)}
@@ -186,11 +190,20 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                   {st === "holding" && <div className="jb-inner"><span>Its approval card is in your Inbox. The job moves on once it’s approved and applied.</span><Link href="/inbox" className="jb-btn">Open the Inbox</Link></div>}
                   {st === "blocked" && r && <BlockBox jobId={job.id} stepId={r.id} why={r.why} kind={s.kind} canAct={canAct && going} owner={owner} />}
                   {mine && r && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
+                  {mine && r && s.kind === "compare" && (canAct
+                    ? <ComparePick jobId={job.id} stepId={r.id} drafts={draftsOf(r.previews).map((d) => ({ side: d.side, label: models[d.model] ?? d.model, text: d.text }))} score={scores[s.key]?.picks ? scoreWords(scores[s.key], (id) => models[id] ?? id) : null} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} />
+                    : <span className="jb-sub">Waiting on an approver to pick one.</span>)}
                   {mine && r && s.kind === "you" && (canAct ? <AnswerStep jobId={job.id} stepId={r.id} ask={s.ask} options={s.options} unit={s.unit} title={s.title} pictures={s.ask === "choose" && s.from ? (files[s.from] ?? []).filter((f) => f.kind === "picture").map((f) => ({ id: f.id, name: f.name, url: f.url })) : []} /> : <span className="jb-sub">Waiting on an approver.</span>)}
                   {r && r.cost_usd > 0 && <span className="jb-sub">{money(r.cost_usd)}{r.agent_run_id ? <> · <Link href={`/runs/${r.agent_run_id}`}>the run</Link></> : null}</span>}
                 </div>
               </div>
             );
+          })}
+          {job.steps.flatMap((s) => (s.kind === "compare" && scores[s.key]?.card ? [{ s, c: scores[s.key].card! }] : [])).map(({ s, c }) => {
+            const w = shortName(models[c.winner] ?? c.winner);
+            return <CompareCard key={s.key} jobId={job.id} stepKey={s.key} picks={scores[s.key].picks} winner={w} owner={owner}
+              title={`${w} won ${c.won} of the last ${c.of} picks on “${s.title}”`}
+              line={`Counted in code from your picks on this step. Keep comparing, or let ${w} write it alone${c.saveUsd >= 0.01 ? ` and save about $${c.saveUsd.toFixed(2)} a run` : ""}.`} />;
           })}
         </section>
   );

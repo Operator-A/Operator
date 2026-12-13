@@ -2,12 +2,12 @@
 // Jobs (docs/job-maps.md, slice 1): the parts that need the browser. Start a run (practice or real) with preflight's
 // fixes, stop it, answer your own step, run a blocked step again, and the map editor. Each tap is one server action; the
 // page is redrawn by revalidatePath, never by a refresh from here.
-import { createContext, useContext, useEffect, useState, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
-import { answerJobStep, answerStepOffer, archiveJobMap, chooseJobPicture, draftJob, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
+import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, draftJob, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
 import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
 import { Mark } from "@/dashboard/components/mark";
 import { Select, type SelectOption } from "@/dashboard/components/select";
@@ -15,6 +15,7 @@ import type { TeammateChoice } from "@/core/teammates";
 import { TEAMMATE, initials as initialsOf } from "@/core/teammate-rules";
 import { FILE_CAPS, UPLOAD_TYPES, UPLOAD_WORDS, PICTURE_SIZES, SIZE_LABEL, pictureCostWords, takesPictures } from "@/core/job-file-rules";
 import { imageModel, type ImageSize } from "@/core/image-rules";
+import { COMPARE_CAPS } from "@/core/compare-rules";
 import { ACTION_DONE, ASKS, ASK_WORDS, PICTURE_DONE, givesPictures, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 
 type Res = { ok: boolean; text: string; href?: string; problems?: Problem[] };
@@ -172,6 +173,67 @@ export function CheckStep({ jobId, stepId, output, note }: { jobId: string; step
   );
 }
 
+/** One side of a compare step, as the page and the Inbox show it: its letter, its model's name and its words. */
+export interface DraftView { side: "a" | "b"; label: string; text: string }
+
+/**
+ * A compare step waiting on you (jobs slice 5b, mockup "Run with pictures and a compare step"): both drafts side by side,
+ * Use A / Use B, the score so far, and Neither, which sends both back with your note.
+ */
+export function ComparePick({ jobId, stepId, drafts, score, note }: { jobId: string; stepId: string; drafts: readonly DraftView[]; score: string | null; note: string | null }) {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const [back, setBack] = useState(false);
+  const send = (v: string) => start(async () => setToast(await run(() => answerJobStep(jobId, stepId, v))));
+  const submit = (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); send(String(new FormData(e.currentTarget).get("v") ?? "")); };
+  return (
+    <div className="jb-cmp-wrap">
+      <div className="jb-cmp">
+        {drafts.map((d) => (
+          <div key={d.side} className="jb-cmp-card">
+            <span className="jb-lab">{d.side.toUpperCase()} · {d.label}</span>
+            <p>{d.text}</p>
+            <button type="button" className="jb-btn dark" disabled={busy} onClick={() => send(d.side)}>{busy ? "Saving…" : `Use ${d.side.toUpperCase()}`}</button>
+          </div>
+        ))}
+      </div>
+      {note && <span className="jb-sub">You sent the last two back: “{note}”</span>}
+      {back
+        ? <form className="jb-row wrap" onSubmit={submit}>
+            <textarea name="v" required maxLength={600} rows={3} className="jb-in" placeholder="What should both change?" aria-label="What both should change" />
+            <button type="submit" className="jb-btn dark" disabled={busy}>{busy ? "Sending…" : "Send both back"}</button>
+            <button type="button" className="jb-btn ghost" onClick={() => setBack(false)}>Cancel</button>
+          </form>
+        : <div className="jb-cmp-foot">{score && <span>Score so far: <b>{score.split(", ")[0]}</b>{score.includes(", ") ? `, ${score.split(", ").slice(1).join(", ")}` : ""}</span>}<button type="button" className="jb-link" disabled={busy} onClick={() => setBack(true)}>Neither: send both back with a note</button></div>}
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </div>
+  );
+}
+
+const KEEP_EVENT = "cmp-keep";
+const onKeep = (cb: () => void) => { window.addEventListener(KEEP_EVENT, cb); window.addEventListener("storage", cb); return () => { window.removeEventListener(KEEP_EVENT, cb); window.removeEventListener("storage", cb); }; };
+
+/** The compare score card's buttons: Keep comparing hides it until the next pick; Use X only changes the map (owner). */
+export function CompareCard({ jobId, stepKey, picks, title, line, winner, owner }: { jobId: string; stepKey: string; picks: number; title: string; line: string; winner: string; owner: boolean }) {
+  const router = useRouter();
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const seen = `cmp-keep:${jobId}:${stepKey}`;
+  // Keep comparing is only for this browser, until the next pick: it changes nothing on the map
+  const hidden = useSyncExternalStore(onKeep, () => { try { return localStorage.getItem(seen) === String(picks); } catch { return false; } }, () => false);
+  if (hidden) return null;
+  const keep = () => { try { localStorage.setItem(seen, String(picks)); } catch { /* private mode: not kept */ } window.dispatchEvent(new Event(KEEP_EVENT)); };
+  const only = () => start(async () => { const r = await run(() => keepCompareWinner(jobId, stepKey)); setToast(r); if (r.ok) router.push(`/jobs/${jobId}`); });
+  return (
+    <section className="jb-glass jb-cmp-score" aria-label="Compare score">
+      <div className="jb-grow jb-col"><b>{title}</b><span className="jb-sub">{line}</span></div>
+      <button type="button" className="jb-btn" onClick={keep}>Keep comparing</button>
+      {owner && <button type="button" className="jb-btn dark" disabled={busy} onClick={only}>{busy ? "Saving…" : `Use ${winner} only`}</button>}
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </section>
+  );
+}
+
 /** A tool step's level: Ask me or Allow. Allow asks to confirm first (owner only); anyone who approves may put it back to Ask me. */
 export function StepLevel({ jobId, stepKey, allow, owner, canAct, undoMinutes }: { jobId: string; stepKey: string; allow: boolean; owner: boolean; canAct: boolean; undoMinutes: number }) {
   const [busy, start] = useTransition();
@@ -221,13 +283,16 @@ type Draft = {
   op: CalcOp; a: string; b: string; unit: string; ask: Ask; options: string;
   /** a picture step (jobs slice 5a): its picture model, shape and how many; a pick-a-picture step's earlier step */
   picModel: string; size: ImageSize; count: number; from: string;
+  /** a compare step (jobs slice 5b): model B (model A is `model`) and B's own doer */
+  modelB: string; doerB?: string;
 };
-const blank = (model: string, picModel = ""): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, brief: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "", picModel, size: "1024x1024", count: 1, from: "" });
+const blank = (model: string, picModel = ""): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, brief: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "", picModel, size: "1024x1024", count: 1, from: "", modelB: "" });
 function toDraft(s: JobStep, model: string, picModel = ""): Draft {
   const d = { ...blank(model, picModel), key: s.key, title: s.title, kind: s.kind, goesIn: s.goesIn, comesOut: s.comesOut, doneWhen: s.doneWhen, waitsOn: [...s.waitsOn] };
   if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, teammate: s.teammate, brief: s.brief ?? "", ...(s.kind === "action" ? { action: s.action } : { shape: s.shape, check: !!s.check }) });
   if (s.kind === "code") Object.assign(d, { op: s.op, unit: s.unit, a: "step" in s.a ? `@${s.a.step}` : String(s.a.value), b: "step" in s.b ? `@${s.b.step}` : String(s.b.value) });
   if (s.kind === "you") Object.assign(d, { ask: s.ask, options: s.options.join("\n"), unit: s.unit, from: s.from ?? "" });
+  if (s.kind === "compare") Object.assign(d, { model: s.model, modelB: s.modelB, instructions: s.instructions, doer: s.doer, doerB: s.doerB, doneWhen: "" });
   if (s.kind === "picture") Object.assign(d, { picModel: s.model, instructions: s.instructions, size: s.size, count: s.count, doer: s.doer, doneWhen: s.doneWhen === PICTURE_DONE ? "" : s.doneWhen });
   return d;
 }
@@ -238,12 +303,14 @@ function fromDraft(d: Draft): Record<string, unknown> {
   if (d.kind === "model") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, shape: d.shape, ...(d.check ? { check: true } : {}), doer: d.doer, ...tm };
   if (d.kind === "action") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, action: d.action, doer: d.doer, ...tm };
   if (d.kind === "code") return { ...base, op: d.op, a: side(d.a), b: side(d.b), unit: d.unit };
+  if (d.kind === "compare") return { ...base, model: d.model, modelB: d.modelB, instructions: d.instructions, doer: d.doer, doerB: d.doerB };
   if (d.kind === "picture") return { ...base, model: d.picModel, instructions: d.instructions, size: d.size, count: d.count, doer: d.doer };
   return { ...base, ask: d.ask, options: d.options.split("\n"), unit: d.unit, ...(d.ask === "choose" ? { from: d.from } : {}) };
 }
 const DOERS: SelectOption[] = [
   { value: "model", label: "A model writes", hint: "Claude or another model drafts text", icon: "sparkles", tone: "blue" },
   { value: "picture", label: "A model makes a picture", hint: "From words and earlier pictures, on your key", icon: "image", tone: "blue" },
+  { value: "compare", label: "Compare two models", hint: "Same words to two models, you pick the better", icon: "git-compare", tone: "blue" },
   { value: "action", label: "A tool acts", hint: "One write in a connected tool, on an approval card", icon: "wrench", tone: "acc" },
   { value: "code", label: "Code works it out", hint: "A sum from earlier numbers, never a guess", icon: "code", tone: "mint" },
   { value: "you", label: "You", hint: "Tick, pick, type, write, or upload a file", icon: "user", tone: "yel" },
@@ -364,7 +431,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
               <div className="jb-glass jb-card jb-form">
                 <div className="jb-row wrap">
                   <input className="jb-in grow" value={d.title} maxLength={80} placeholder="Step name" onChange={(e) => put(i, { title: e.target.value })} aria-label={`Step ${i + 1} name`} />
-                  <Select label="Who does it" style={{ width: 260 }} value={d.teammate ? "teammate" : d.kind} onChange={(v) => put(i, v === "teammate" ? (mates.length ? takeMate(mates.find((t) => t.id === d.teammate) ?? mates[0]) : {}) : { kind: v as JobStep["kind"], teammate: undefined, brief: "" })} options={mates.length || d.teammate ? [...DOERS, MATE] : DOERS} />
+                  <Select label="Who does it" style={{ width: 260 }} value={d.teammate ? "teammate" : d.kind} onChange={(v) => put(i, v === "teammate" ? (mates.length ? takeMate(mates.find((t) => t.id === d.teammate) ?? mates[0]) : {}) : { kind: v as JobStep["kind"], teammate: undefined, brief: "", ...(v === "compare" && (!d.modelB || d.modelB === d.model) ? { modelB: (menu.models.find((m) => m.id !== d.model && !m.id.startsWith("claude")) ?? menu.models.find((m) => m.id !== d.model))?.id ?? "" } : {}) })} options={mates.length || d.teammate ? [...DOERS, MATE] : DOERS} />
                   <button type="button" className="jb-btn ghost" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up">↑</button>
                   <button type="button" className="jb-btn ghost" onClick={() => move(i, 1)} disabled={i === steps.length - 1} aria-label="Move down">↓</button>
                   <button type="button" className="jb-btn ghost" onClick={() => setSteps((xs) => xs.filter((_, k) => k !== i))} disabled={steps.length === 1}>Remove</button>
@@ -391,6 +458,18 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                   <div className="jb-lab2">What it does (one write, an approval card)</div>
                   <ToolPicker groups={menu.groups} list="writes" one picked={d.action ? [d.action] : []} onPick={(id) => put(i, { action: id })} />
                 </>}
+                {d.kind === "compare" && (() => {
+                  const side = (k: "model" | "modelB", label: string) => {
+                    const m = menu.models.find((x) => x.id === d[k]);
+                    return <div className="jb-fld"><span>{label}{m && !m.ready && m.needs ? <span className="jb-chip warn">{m.needs}</span> : null}</span><Select label={label} value={d[k]} onChange={(v) => put(i, { [k]: v })} options={menu.models.map((x) => ({ value: x.id, label: x.label, hint: x.ready ? undefined : x.needs ?? "No key yet" }))} /></div>;
+                  };
+                  return <>
+                    <div className="jb-cgrid">{side("model", "Model A")}{side("modelB", "Model B")}</div>
+                    {d.model && d.model === d.modelB && <span className="jb-chip warn">Pick two different models</span>}
+                    <label>Tell both models<textarea value={d.instructions} rows={3} maxLength={4000} onChange={(e) => put(i, { instructions: e.target.value })} placeholder="Write a caption under 125 characters for the people in step 2. Only facts from the product’s page." /></label>
+                    <div className="jb-cmp-note">Both write it. You pick the better one, and the next step gets your pick. OPERATOR keeps score: after {COMPARE_CAPS.picks} picks it tells you which model wins and offers to drop the other.</div>
+                  </>;
+                })()}
                 {d.kind === "picture" && (() => {
                   const pm = menu.pictures.find((m) => m.id === d.picModel);
                   const im = imageModel(d.picModel);
@@ -433,7 +512,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                   <label className="jb-check"><input type="checkbox" checked={d.check} onChange={(e) => put(i, { check: e.target.checked })} />
                     <span><b>Check it first</b><span className="jb-sub">Its words wait for your OK before the next step uses them. Off: it runs on its own.</span></span></label>
                 )}
-                {d.kind !== "code" && d.kind !== "picture" && !(d.kind === "you" && (d.ask === "file" || d.ask === "choose")) && <label>Done when{d.kind === "action" ? " (optional)" : ""}<input value={d.doneWhen} maxLength={300} onChange={(e) => put(i, { doneWhen: e.target.value })} placeholder={d.kind === "action" ? ACTION_DONE : d.kind === "you" ? "You’ve ticked it" : "Every product has a draft of 60 to 90 words"} /></label>}
+                {d.kind !== "code" && d.kind !== "picture" && d.kind !== "compare" && !(d.kind === "you" && (d.ask === "file" || d.ask === "choose")) && <label>Done when{d.kind === "action" ? " (optional)" : ""}<input value={d.doneWhen} maxLength={300} onChange={(e) => put(i, { doneWhen: e.target.value })} placeholder={d.kind === "action" ? ACTION_DONE : d.kind === "you" ? "You’ve ticked it" : "Every product has a draft of 60 to 90 words"} /></label>}
               </div>
             </div>
           );

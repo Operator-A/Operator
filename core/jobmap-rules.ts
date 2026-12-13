@@ -35,7 +35,7 @@ export const isDoerId = (id: string) => id.startsWith(DOER_PREFIX);
 /** An action step is done when every card it proposed is applied (the step holds until then). */
 export const ACTION_DONE = "Every card it proposes is applied";
 
-export const DOER_KINDS = ["model", "action", "code", "you", "picture"] as const;
+export const DOER_KINDS = ["model", "action", "code", "you", "picture", "compare"] as const;
 export type DoerKind = (typeof DOER_KINDS)[number];
 /** file: the owner uploads a file; choose: the owner picks one of an earlier step's pictures (jobs slice 5a). */
 export const ASKS = ["done", "pick", "number", "text", "file", "choose"] as const;
@@ -72,7 +72,12 @@ export interface YouStep extends Base { kind: "you"; ask: Ask; options: string[]
  * hidden doer is granted nothing: the pictures are kept in OPERATOR and sent nowhere.
  */
 export interface PictureStep extends Base { kind: "picture"; model: string; instructions: string; size: ImageSize; count: number; doer?: string }
-export type JobStep = ModelStep | ActionStep | CodeStep | YouStep | PictureStep;
+/**
+ * Compare two models (jobs slice 5b): the same words to two models, each a run of its own hidden doer with no tools (`doer`
+ * for model A, `doerB` for B); the owner picks the better draft and the next step gets the pick.
+ */
+export interface CompareStep extends Base { kind: "compare"; model: string; modelB: string; instructions: string; doer?: string; doerB?: string }
+export type JobStep = ModelStep | ActionStep | CodeStep | YouStep | PictureStep | CompareStep;
 /** Whether a step hands on files (pictures or uploads) as well as words. */
 export const givesFiles = (s: JobStep) => s.kind === "picture" || (s.kind === "you" && (s.ask === "file" || s.ask === "choose"));
 /** Whether a step hands on pictures a later step can pick from or look at (an upload may be a picture too). */
@@ -81,6 +86,7 @@ export const givesPictures = (s: JobStep) => s.kind === "picture" || (s.kind ===
 export const hasDoer = (s: JobStep): s is ModelStep | ActionStep | PictureStep => s.kind === "model" || s.kind === "action" || s.kind === "picture";
 /** Done when, for a picture step: code checks every picture came back. */
 export const PICTURE_DONE = "Every picture is made";
+export const COMPARE_DONE = "You pick the better one";
 export interface JobMap { title: string; why: string; budgetUsd: number; steps: JobStep[]; start?: JobStart; department?: string }
 
 // ---- Departments (decided 2026-12-13): a plain label that groups jobs on the Jobs page. It is words only: no head, seat,
@@ -267,6 +273,17 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
       steps.push({ ...base, doneWhen: base.doneWhen || PICTURE_DONE, kind, model, instructions, size, count, ...(doer ? { doer } : {}) });
       return;
     }
+    if (kind === "compare") {
+      const model = str(s.model, 80), modelB = str(s.modelB, 80);
+      if (!cat.models.has(model) || !cat.models.has(modelB)) problems.push(`Step ${n}: pick two models from the list.`);
+      else if (model === modelB) problems.push(`Step ${n}: pick two different models to compare.`);
+      const instructions = long(s.instructions, LIMITS.instructions);
+      if (!instructions) problems.push(`Step ${n}: tell both models what to write.`);
+      const id = (v: unknown) => (typeof v === "string" && isDoerId(v) && /^[a-z0-9_]{3,60}$/.test(v) ? v : undefined);
+      const doer = id(s.doer), doerB = id(s.doerB);
+      steps.push({ ...base, doneWhen: COMPARE_DONE, kind, model, modelB, instructions, ...(doer ? { doer } : {}), ...(doerB && doerB !== doer ? { doerB } : {}) });
+      return;
+    }
     if (kind === "code") {
       const op = CALC_OPS.includes(s.op as CalcOp) ? (s.op as CalcOp) : null;
       const a = operand(s.a), b = operand(s.b);
@@ -334,6 +351,10 @@ export function preflight(map: JobMap, facts: PreflightFacts, practice: boolean,
       if (!facts.picturesReady?.has(s.model)) out.push({ ...at, why: `Its picture model needs ${imageModel(s.model)?.provider === "openai" ? "an OpenAI key" : "the AI Gateway key"}, and none is saved.`, fix: { label: "Add the key", href: MODEL_KEYS_HREF } });
       return;
     }
+    if (s.kind === "compare") {
+      for (const [side, m] of [["A", s.model], ["B", s.modelB]] as const) if (!facts.modelsReady.has(m)) out.push({ ...at, why: `Model ${side}'s provider has no key saved.`, fix: { label: "Add the key", href: MODEL_KEYS_HREF } });
+      return;
+    }
     if (s.kind !== "model" && s.kind !== "action") return;
     if (!facts.modelsReady.has(s.model)) out.push({ ...at, why: "Its model's provider has no key saved.", fix: { label: "Add the key", href: MODEL_KEYS_HREF } });
     // one row per thing to fix: two tools behind the same missing sign-in are one problem, with one button
@@ -384,12 +405,12 @@ export function startable(map: JobMap, rows: readonly RunStepRow[]): string[] {
     const row = by.get(s.key);
     if (!row || row.state !== "waiting") continue;
     if (!s.waitsOn.every((w) => by.get(w)?.state === "done")) continue;
-    if (s.kind === "model" || s.kind === "action") { if (busy >= JOBMAP_CAPS.running) continue; busy++; }
+    if (s.kind === "model" || s.kind === "action" || s.kind === "compare") { if (busy >= JOBMAP_CAPS.running) continue; busy++; }
     out.push(s.key);
   }
   return out;
 }
-const isWork = (map: JobMap, key: string) => { const k = map.steps.find((s) => s.key === key)?.kind; return k === "model" || k === "action"; };
+const isWork = (map: JobMap, key: string) => { const k = map.steps.find((s) => s.key === key)?.kind; return k === "model" || k === "action" || k === "compare"; };
 
 export type RunState = "running" | "yours" | "blocked" | "done" | "stopped";
 /** What a run is doing, from its steps: done when every step is, blocked when a step is and nothing else can move. */
@@ -569,6 +590,7 @@ export function outWords(s: JobStep, labels: Readonly<Record<string, string>>): 
   if (s.kind === "action") return `An approval card for each: ${labels[s.action] ?? s.action}`;
   if (s.kind === "code") return `A number${s.unit ? ` (${s.unit})` : ""}, worked out in code`;
   if (s.kind === "picture") return `${s.count} ${s.count === 1 ? "picture" : "pictures"}, kept in OPERATOR`;
+  if (s.kind === "compare") return "The draft you pick, for the next step";
   if (s.ask === "file") return "Your file: a picture or a PDF";
   if (s.ask === "choose") return "The picture you pick";
   return s.ask === "number" ? `Your number${s.unit ? ` (${s.unit})` : ""}` : s.ask === "pick" ? "Your pick" : s.ask === "text" ? "Your words" : "Your tick";
@@ -633,6 +655,13 @@ export function blockOf(why: string | null | undefined, kind: DoerKind): Block {
     return b(key ? "you" : "us", key ? "The picture model couldn't be used with the key you saved." : "The picture model didn't send a picture back.", key ? "Check the key on Connections, then run the step again." : "Run the step again.", "retry", null, q || null);
   }
   if (w.startsWith("The earlier step has no pictures")) return b("you", w, "Run the earlier step again, then pick.", "retry");
+  if (w.startsWith("A draft didn't come back:")) {
+    const q = w.slice(25).trim();
+    const key = /key/i.test(q);
+    return b(key ? "you" : "us", key ? "One of the two models couldn't be used with the key you saved." : "One of the two models didn't write a draft.", key ? "Check the key on Connections, then run the step again." : "Run the step again.", "retry", null, q || null);
+  }
+  const both = /^The two drafts would cost about \$([\d.]+)/.exec(w);
+  if (both) return b("you", `Writing both drafts would cost about $${both[1]}, more than this run has left.`, "Raise the job's budget, then run the step again.", "budget", "retry");
   if (w.startsWith("The run failed")) return b("us", "Something went wrong inside OPERATOR while the step ran.", "Run the step again.", "retry");
   if (w.startsWith("An earlier number is missing")) return b("you", "This calculation is missing a number from an earlier step, or it would divide by 0.", kind === "code" ? "Change the calculation in the map, or answer the earlier step with a number." : "Edit the map.", "edit");
   if (w === "The run was stopped." || w === "The run stopped.") return b("you", "The run was stopped before this step finished.", "Start a new run when you're ready.", null);
