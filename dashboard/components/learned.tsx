@@ -10,6 +10,7 @@ import { KeepPicker } from "@/dashboard/components/lessons";
 import { EFFECT, LESSON_CAPS, dayOf, keepNeedsOwner, type KeepWhere } from "@/core/learning-rules";
 import { avInitial, avTint } from "@/dashboard/inbox-rules";
 import type { LearnedData, LearnedLesson } from "@/dashboard/learned";
+import { agentHref } from "@/dashboard/agent-href";
 
 type Result = { ok: boolean; text: string };
 const MARKS = { ok: "✓", no: "✕", num: "●" } as const;
@@ -79,7 +80,7 @@ export function Learned({ d, tz, owner, keep, discard, forget }: {
         {d.onCard.map((l) => <Row key={l.view.id} l={l} tz={tz} owner={owner} keep={keep} discard={discard} busy={busy} run={run} />)}
         {d.ok && !d.onCard.length && <div className="ln-none">Nothing on this week’s card. Each Monday at 8 AM it lists the lessons your agents suggested that still wait.</div>}
         {d.later.length > 0 && (
-          <div className="ln-later">{d.later.length} more suggested since Monday, on next week’s card. Look now on {laterNames.map(([id, name], i) => <span key={id}>{i ? ", " : ""}<Link href={`/agents/${id}?tab=desk#lessons`}>{name}’s Desk</Link></span>)}.</div>
+          <div className="ln-later">{d.later.length} more suggested since Monday, on next week’s card. They come from {laterNames.map(([id, name], i) => <span key={id}>{i ? ", " : ""}<Link href={agentHref(id)}>{name}</Link></span>)}.</div>
         )}
         <div className="ln-foot">
           <span className="ln-fh"><b>Did it help?</b><span>Lessons you kept, {EFFECT.days} days before and after. Worked out from your records.</span></span>

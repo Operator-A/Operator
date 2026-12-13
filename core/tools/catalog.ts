@@ -26,8 +26,6 @@ import {
   type RunStats,
 } from "@/core/org";
 import { burnRate } from "@/core/money";
-import { MAX_PLAN_LINES, checkLine } from "@/core/plan-rules";
-import { saveReview, savePlan, weekView } from "@/core/plans";
 import { syncBooks } from "@/core/books/sync";
 import { collectionFacts, type CollectionFacts, type ShopifyCollectionResult } from "@/core/product-facts-rules";
 import { callMcpTool } from "@/integrations/mcp";
@@ -926,33 +924,6 @@ const TOOLS_LIST: ToolDef[] = [
       numbers.failed_runs = sum(ids, (s) => s.failed);
       return { data: { days: Number(days), departments, notInADepartment }, numbers };
     },
-  },
-  // Company mode slice 4 (docs/company-mode.md): a head plans its department's week and reviews
-  // its team. This week says whether this run plans or reviews; Plan and review saves it after a
-  // finished run. A teammate's line becomes a 7-day focus note, never authority.
-  {
-    id: "week_plan", label: "This week", detail: "Its department's plan for this week (if any), its team and open seats, and whether this run plans the week or reviews it. The department comes from the chart",
-    kind: "read", group: "agents", params: [], trusted: true, needs: SUPABASE, costUsd: 0, seat: "head",
-    run: async (_p, ctx) => weekView(ctx.agentId),
-  },
-  {
-    id: "plan_week", label: "Plan and review", detail: "Saves the week's plan after a run that finishes: its result is the plan, and each line it hands in names a teammate (a focus note for 7 days), an open seat, or the owner (a job for a person). A run that hands in no lines while this week's plan exists saves its result as the review. It can't send, assign actions or change any agent",
-    kind: "report", group: "agents", trusted: false, needs: SUPABASE, costUsd: 0, seat: "head",
-    params: [
-      { name: "title", type: "text", maxLength: 120, description: "The job, in a few words: Find cafés that fit, not more cafés." },
-      { name: "who", type: "text", maxLength: 60, description: "A teammate under you by name, an open seat in your department by name, or the owner." },
-      { name: "words", type: "text", maxLength: 280, description: "For a teammate: its focus for the week, in a sentence or two. For the owner: what you suggest they do and why. No links or addresses." },
-    ],
-    collect: (input, held) => {
-      if (held.length >= MAX_PLAN_LINES) return { problem: `at most ${MAX_PLAN_LINES} lines in a plan` };
-      const c = checkLine(input);
-      if ("problem" in c) return c;
-      if (held.some((r) => String(r.title).toLowerCase() === c.line.title.toLowerCase())) return { problem: `${c.line.title} is already in this plan` };
-      return { row: c.line };
-    },
-    deliver: async (o, ctx) => o.rows.length
-      ? savePlan(ctx.agentId, ctx.runId ?? null, o.summary, o.rows.map((r) => ({ title: String(r.title), who: String(r.who), words: String(r.words) })))
-      : saveReview(ctx.agentId, ctx.runId ?? null, o.summary),
   },
   // Slice 4 (docs/org-chart.md): a lead checks its team's drafts before the owner sees them, where the
   // department has "Lead checks drafts first" on. Only drafts the gateway assigned to this agent

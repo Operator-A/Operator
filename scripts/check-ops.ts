@@ -48,10 +48,10 @@ assert.deepEqual(opsFindings({ ...noPayer, agents: noPayer.agents.map((a) => (a.
 assert.deepEqual(opsFindings({ ...noPayer, depts: [{ id: "marketing", name: "Marketing", staffed: false, headAgent: "nova" }] }).map((x) => x.key), []);
 const noHead = opsFindings({ ...noPayer, depts: [{ id: "ops", name: "Ops", staffed: true, headAgent: null }], companyAgent: null });
 assert.deepEqual(noHead.map((x) => [x.key, x.fix.kind]), [["report:ops", "link"], ["co_report", "link"]]);
-assert.equal(noHead[0].fix.kind === "link" && noHead[0].fix.href, "/dept/ops?tab=agents");
+assert.equal(noHead[0].fix.kind === "link" && noHead[0].fix.href, "/jobs");
 // a retired head can't go on duty: the fix is to seat another
 const retired = opsFindings({ ...noPayer, agents: noPayer.agents.map((a) => (a.id === "nova" ? { ...a, retired: true } : a)) });
-assert.deepEqual([retired[0].fix.kind, retired[0].fix.label], ["link", "Seat a head"]);
+assert.deepEqual([retired[0].fix.kind, retired[0].fix.label], ["link", "Open Jobs"]);
 // before the org chart migration, or with the org off, no report rows (the switch row says why)
 assert.deepEqual(opsFindings({ ...noPayer, depts: null }), []);
 assert.deepEqual(opsFindings({ ...noPayer, orgOn: false }).map((x) => x.key), ["org_off"]);
@@ -92,7 +92,7 @@ const runs: OpsFacts = { ...clear, runs: [
 runs.runs[runs.runs.length - 1].trigger = "preview";
 const rf = opsFindings(runs);
 assert.deepEqual(rf.map((x) => [x.key.replace(/^(runs:[a-z0-9_]+?)_[0-9a-z]{1,6}$/, "$1_#"), x.level]), [["row:kit", "fix"], ["runs:nova_#", "fix"], ["failed_runs", "look"]]);
-assert.equal(rf[0].fix.label, "Check the routine", "a Claude routine that never answered opens the agent");
+assert.equal(rf[0].fix.label, "See its runs", "a Claude routine that never answered opens its runs");
 assert.equal(rf[0].fix2?.kind === "duty" && rf[0].fix2.on, false, "the second fix takes it off duty");
 assert.equal(rf[1].fix.label, "See the runs");
 // See the runs opens that agent's failed runs on Activity
@@ -129,7 +129,7 @@ assert.deepEqual(alertsDue(rf, { [rf[0].key]: ago(2), [rf[1].key]: ago(OPS_RULES
 const m = alertEmail([{ ...rf[0], title: "<b>Kit</b> & co" }], "https://app.example");
 assert.equal(m.subject, "Ops check: <b>Kit</b> & co");
 assert.match(m.html, /&lt;b&gt;Kit&lt;\/b&gt; &amp; co/);
-assert.match(m.text, /Fix: check the routine\./);
+assert.match(m.text, /Fix: see its runs\./);
 assert.match(m.text, /https:\/\/app\.example\/activity#ops/);
 assert.equal(alertEmail(due, "https://a.b").subject, "Ops check: 2 things to fix");
 
@@ -175,7 +175,7 @@ assert.ok(!keys({ ...clear, runs: [cost(5, 0.04), cost(30, 0.04), cost(24 * 10, 
 // ---- department budgets: a look at 80% with a week left, a fix once used up
 const bud = (spentCents: number) => ({ ...clear, spend: spUtc, budgets: [{ id: "marketing", name: "Marketing", budgetUsd: 10, spentCents }] });
 const near = opsFindings(bud(850)).find((x) => x.key === "dept_budget:marketing");
-assert.ok(near && near.level === "look" && near.title === "Marketing has used 85% of its budget" && near.fix.kind === "link" && near.fix.href === "/dept/marketing/settings");
+assert.ok(near && near.level === "look" && near.title === "Marketing has used 85% of its budget" && near.fix.kind === "link" && near.fix.href === "/activity#runs");
 assert.equal(opsFindings(bud(1000)).find((x) => x.key === "dept_budget:marketing")?.level, "fix");
 assert.ok(!keys(bud(700)).includes("dept_budget:marketing"));
 assert.ok(!keys({ ...bud(850), spend: { ...spUtc, dayOfMonth: 28 } }).includes("dept_budget:marketing"), "80% near the month's end is on track");
@@ -184,7 +184,7 @@ assert.equal(opsFine(bud(100), []).find((x) => x.k === "Budgets")?.v, "no depart
 // ---- stopped by its daily budget on 3 of the last 7 days
 const stop = (h: number) => ({ agentId: "kit", status: "skipped" as const, error: null, startedAt: ago(h), trigger: "schedule", summary: "Daily budget of $1.00 reached" });
 const stops = opsFindings({ ...clear, runs: [stop(2), stop(3), stop(26), stop(50)] }).find((x) => x.key === "budget_stops:kit");
-assert.ok(stops && stops.title === "Kit hit its daily budget on 3 of the last 7 days" && stops.fix.kind === "link" && stops.fix.href === "/agents/kit?change=runs");
+assert.ok(stops && stops.title === "Kit hit its daily budget on 3 of the last 7 days" && stops.fix.kind === "link" && stops.fix.href === "/activity?q=kit");
 assert.ok(!keys({ ...clear, runs: [stop(2), stop(3), stop(26)] }).includes("budget_stops:kit"), "two days is not often");
 // a daily budget resets at midnight UTC: in Los Angeles, 5 PM and 9 AM the next morning are one budget day
 const la = (iso: string) => ({ ...stop(0), startedAt: iso });

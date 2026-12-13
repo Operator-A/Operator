@@ -25,9 +25,6 @@ import { Avatar } from "@/dashboard/components/ui";
 import { RunBrief } from "@/dashboard/components/runBrief";
 import { SESSION_TAG, briefOf, needsYou } from "@/core/run-brief-rules";
 import { readNeeds } from "@/core/need-rules";
-import { deptOf } from "@/core/org-rules";
-import { askHref } from "@/dashboard/dept-rules";
-import { companyAskHref } from "@/dashboard/company-rules";
 import { TOOLS as CATALOG } from "@/core/tools/catalog";
 import { SplitBar } from "@/dashboard/components/charts";
 import { splitRows } from "@/core/chart-rules";
@@ -65,8 +62,6 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
     needs: readNeeds(rb.needs).map((n) => ({ tool: n.tool, label: CATALOG[n.tool]?.label ?? n.tool.replace(/_/g, " "), why: n.why })),
   });
   // Ask {agent}: the department's Ask page (its head hands the work down), or the chief of staff's; the words are typed in
-  const dept = f.chart ? deptOf(f.chart, a.id) : null;
-  const askFor = (say: string) => (dept ? askHref(dept.id, "overview", say) : companyAskHref("overview", say));
   const leads = items ? items.length : null;
   const map = mf && mapOf({ agentId: a.id, spec: mf.spec, menu: builderMenu(f.crew, f.health, custom), schedule: null, chain: null, usedBy: mf.usedBy, run: mapRunOf(run, steps, f.tz) });
   // a run in Claude shows as running until its session posts a result (2026-11-27)
@@ -123,7 +118,7 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
         </div>
       </div>
 
-      <RunBrief b={brief} agent={a.name} needs={needs} numbers={numbers} numbersWord={fromSession ? "Numbers the Claude session gave" : "Numbers worked out in code"} askHref={askFor} bySession={fromSession}
+      <RunBrief b={brief} agent={a.name} needs={needs} numbers={numbers} numbersWord={fromSession ? "Numbers the Claude session gave" : "Numbers worked out in code"} bySession={fromSession}
         live={live && run.claude_fired_at ? <ClaudeLive runId={run.id} firedAt={run.claude_fired_at} url={run.claude_url ?? null} /> : undefined}>
         {runPr && <RunPullRequest pr={runPr} agentId={a.id} runId={run.id} />}
         {run.error && <div style={{ padding: "12px 14px", borderRadius: 14, background: "var(--red-soft)", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12.5, color: "var(--red-ink)", overflowWrap: "anywhere" }}>{run.error}</div>}

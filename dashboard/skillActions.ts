@@ -20,7 +20,7 @@ const words = (input: unknown) => {
   const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   return { title: str(o.title), when: str(o.when), steps: str(o.steps), uses: Array.isArray(o.uses) ? o.uses.filter((u): u is string => typeof u === "string").slice(0, 20) : [], note: str(o.note) };
 };
-const redraw = (id?: string, agentId?: string) => { revalidatePath("/skills"); if (id) revalidatePath(`/skills/${id}`); if (agentId) revalidatePath(`/agents/${agentId}`); };
+const redraw = (id?: string) => { revalidatePath("/skills"); if (id) revalidatePath(`/skills/${id}`); };
 
 /** New skill, version 1, on for no one yet; the page then opens it. Owner only. */
 export async function newSkill(input: { title: string; when: string; steps: string; uses: string[] }): Promise<Result> {
@@ -73,7 +73,7 @@ export async function setSkillOn(agentId: string, skillId: string, on: boolean):
     const r = await setAgentSkill(agentId, skillId, turnOn, me.email);
     if (!r.ok) return r;
     await audit(me, turnOn ? "skill_on" : "skill_off", skillId, { agent: agentId });
-    redraw(skillId, agentId);
+    redraw(skillId);
     return { ok: true, text: turnOn ? "On. It’s used from the agent’s next run." : "Off. The agent stops using it." };
   } catch (e) { return fail(e); }
 }
@@ -86,7 +86,7 @@ export async function keepSkillSuggestion(id: string): Promise<Result> {
     const r = await keepSuggestion(id, me.email);
     if (!r.ok) return r;
     await audit(me, "skill_keep", r.skillId, { title: r.title.slice(0, 60), version: r.version, agent: r.agentId });
-    redraw(r.skillId, r.agentId ?? undefined);
+    redraw(r.skillId);
     return { ok: true, text: r.text };
   } catch (e) { return fail(e); }
 }
@@ -99,7 +99,7 @@ export async function discardSkillSuggestion(id: string): Promise<Result> {
     const r = await discardSuggestion(id, me.email);
     if (!r.ok) return r;
     await audit(me, "skill_discard", r.skillId ?? id, { title: r.title.slice(0, 60), agent: r.agentId });
-    redraw(r.skillId ?? undefined, r.agentId ?? undefined);
+    redraw(r.skillId ?? undefined);
     return { ok: true, text: "Discarded. Nothing changed." };
   } catch (e) { return fail(e); }
 }

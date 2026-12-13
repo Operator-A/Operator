@@ -2,8 +2,7 @@
 // bell (a link to the Inbox since inbox slice 1), and your initial's menu. Which runs are live and where each opens. Pure: no database, no network, so `npm run check:header` can test it.
 import { isLiveRun } from "../core/long-run-rules";
 import { seatOf, type Org } from "@/core/org-rules";
-import { deptHue, tabHref } from "./dept-rules";
-import { agentHref } from "./agent-page-rules";
+import { deptHue } from "./dept-rules";
 
 /** What the pill says: "2 working" while runs are live, "All quiet" otherwise. */
 export const workingWord = (n: number) => (n > 0 ? `${n} working` : "All quiet");
@@ -14,7 +13,7 @@ export interface LiveRow { id: string; name: string; role: string; dept: string 
 
 /**
  * Each live run, newest first: who, their department and its colour, how many minutes in, and where it
- * opens: the department's chat (where the run posts its checklist), or the agent's sheet when it has no department.
+ * opens: the run's own page (department pages are gone, decided 2026-12-13).
  */
 export function liveRows(runs: readonly LiveRunIn[], byId: Record<string, { name: string; role: string } | undefined>, org: Org | null, now: number): LiveRow[] {
   return runs
@@ -28,7 +27,7 @@ export function liveRows(runs: readonly LiveRunIn[], byId: Record<string, { name
       return {
         id: r.id, name: a.name, role: a.role, dept: dept?.name ?? null, hue: dept ? deptHue(i) : null,
         mins: Math.max(0, Math.floor((now - Date.parse(r.started_at)) / 6e4)),
-        href: dept ? tabHref(dept.id, "overview") : agentHref(r.agent_id),
+        href: `/runs/${encodeURIComponent(r.id)}`,
       };
     });
 }

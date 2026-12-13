@@ -8,7 +8,6 @@ import { startsBetween } from "../core/jobmap-rules";
 import { daySet, onDay } from "../core/days-rules";
 import { createdBetween } from "../core/shopify-rules";
 import { checkSettingsEdit, editOf, NO_SETTINGS, readSettings } from "../core/settings-rules";
-import { deskGreeting } from "../dashboard/desk";
 import { nextRuns, schedWords } from "../dashboard/schedule";
 
 const LA = "America/Los_Angeles", CT = "America/Chicago", TOKYO = "Asia/Tokyo";
@@ -49,8 +48,6 @@ assert.equal(schedWords({ kind: "daily", time: "07:00" }), "Daily 7:00 AM", "a s
 assert.equal(createdBetween("2026-11-15", "2026-11-16", LA), "created_at:>='2026-11-15T00:00:00-08:00' created_at:<'2026-11-16T00:00:00-08:00'");
 
 // the greeting reads the business's clock
-assert.equal(deskGreeting(Date.parse("2026-11-20T18:30:00Z"), CT), "Good afternoon");
-assert.equal(deskGreeting(Date.parse("2026-11-20T18:30:00Z"), LA), "Good morning");
 
 // the setting: kept when it reads, dropped when it doesn't, and a bad one is refused on Settings
 assert.equal(readSettings({ timeZone: LA }).timeZone, LA);

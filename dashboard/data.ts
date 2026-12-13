@@ -11,7 +11,6 @@ import { redirect } from "next/navigation";
 import { db } from "@/core/db";
 import { env } from "@/core/env";
 import { settings } from "@/core/settings";
-import { openJobsThisWeek } from "@/core/plans";
 import { DEFAULT_BUDGET, loadMemory, memoryView, proposedLessons, readPages, type MemoryEvent, type MemoryLoad, type MemoryRow, type PageLoad, type SharedLine } from "@/core/memory";
 import type { Reach } from "@/core/memory-rules";
 import { agentDepartment, agentNames, loadOrg, type Org } from "@/core/org";
@@ -137,8 +136,6 @@ export interface Counts {
   approvalOwners: { agent: string; dept: string | null }[];
   /** Questions agents asked that wait for an answer (inbox slice 2); 0 before that migration. */
   questionsOpen: number;
-  /** Person's jobs from this week's head plans that the owner hasn't marked done (slice 4). */
-  jobsForYou: { planId: string; n: number; words: string; head: string | null; title: string; href: string }[];
   /** Lessons waiting for a person's Keep: whose and when suggested (docs/learning.md, slice 3); empty until the tables exist. */
   lessonsWaiting: { agentId: string; at: string }[];
 }
@@ -320,15 +317,14 @@ export const getRoster = cache(async (): Promise<Roster> => {
 /** What waits on the owner (card 304): the counts behind the Company page's list and the Approvals badge. One round. */
 export const getCounts = cache(async (): Promise<Counts> => {
   await cookies();
-  const none: Counts = { photosWaiting: null, approvalsPending: null, approvalTools: [], approvalOwners: [], questionsOpen: 0, jobsForYou: [], lessonsWaiting: [] };
+  const none: Counts = { photosWaiting: null, approvalsPending: null, approvalTools: [], approvalOwners: [], questionsOpen: 0, lessonsWaiting: [] };
   if (!health().supabase) { await requireSession(); return none; }
-  const [, ph, ap, jobsForYou, lessonsWaiting, qu] = await Promise.all([
+  const [, ph, ap, lessonsWaiting, qu] = await Promise.all([
     requireSession(),
     db().from("expense_docs").select("id", { count: "exact", head: true }).eq("status", "needs_photo"),
     // drafts still with their lead (slice 4) aren't waiting on the owner yet; the older shape until that migration is applied
     db().from("approvals").select("id, agent_id, department_id, agent_actions(tool)", { count: "exact" }).eq("status", "pending").or("review_status.is.null,review_status.neq.waiting").limit(500)
       .then((x) => (x.error ? db().from("approvals").select("id, agent_id, department_id, agent_actions(tool)", { count: "exact" }).eq("status", "pending").limit(500) : x)),
-    openJobsThisWeek().catch(() => []),
     proposedLessons(),
     // questions agents asked (inbox slice 2); none until that migration is applied
     db().from("questions").select("id", { count: "exact", head: true }).eq("state", "open"),
@@ -336,7 +332,7 @@ export const getCounts = cache(async (): Promise<Counts> => {
   return { photosWaiting: ph.error ? null : ph.count ?? 0, approvalsPending: ap.error ? null : ap.count ?? 0, questionsOpen: qu.error ? 0 : qu.count ?? 0,
     approvalTools: ap.error ? [] : (ap.data ?? []).map((x) => toolOfCard(x.agent_actions)),
     approvalOwners: [...(ap.error ? [] : (ap.data ?? []).map((x) => { const o = x as { agent_id?: string; department_id?: string | null }; return { agent: o.agent_id ?? "", dept: o.department_id ?? null }; }))],
-    jobsForYou, lessonsWaiting };
+    lessonsWaiting };
 });
 
 /** The crew with what is set up and the time zone (card 304): for pages that show agents and tools but nothing waiting on the owner. */

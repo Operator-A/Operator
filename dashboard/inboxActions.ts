@@ -6,7 +6,6 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/core/db";
 import { audit } from "@/core/audit";
-import { setJobDone } from "@/core/plans";
 import { asRole } from "./data";
 import { isDoneKey } from "./inbox-rules";
 
@@ -35,13 +34,3 @@ export async function undoDone(key: string): Promise<Result> {
   return { ok: true, text: "Back in the Inbox." };
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Ticks (or unticks) a job a head's plan gave the owner. Nothing runs, sends or spends. */
-export async function planJobDone(planId: string, n: number, isDone: boolean): Promise<Result> {
-  const { no } = await asRole("approver"); if (no) return no;
-  if (!UUID.test(String(planId)) || !Number.isInteger(n)) return { ok: false, text: "Unknown job." };
-  try { await setJobDone(planId, n, isDone); } catch (e) { return { ok: false, text: e instanceof Error ? e.message : String(e) }; }
-  revalidatePath("/", "layout");
-  return { ok: true, text: isDone ? "Marked done." : "Back on your list." };
-}

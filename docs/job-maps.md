@@ -181,10 +181,19 @@ its edit form), the goal store and form (`core/goals.ts`, `core/goal-form*.ts`, 
 brief, the Ops check's "stopped updating" row, a goal as an agent's scoreboard number (it reads as none now) and in
 Did it help, a pack's starting goals (still a list in the file, never installed), and the built-in connectors' number
 sampling that only fed the goal picker (`core/builtin-numbers.ts`). Numbers from a server you added stay: Settings' cost
-of goods picks one (`core/measures.ts` `ownMeasureDefs`), and Connections lists them under Numbers. A head's weekly plan
-job is ticked from the Inbox (`dashboard/inboxActions.ts` `planJobDone`). Migration `20270303090000_no_goals.sql` deletes
+of goods picks one (`core/measures.ts` `ownMeasureDefs`), and Connections lists them under Numbers. Migration `20270303090000_no_goals.sql` deletes
 queued goal readings and narrows `jobs.kind` (run on the owner's go); the `goals` and `goal_readings` tables stay for
 history, unread.
+
+## Weekly plans and old page links gone (slice 2, decided 2026-12-13)
+
+Heads' weekly plans went with the heads: the `week_plan` and `plan_week` tools, `core/plans.ts`, `core/plan-rules.ts`,
+the Inbox's "job for you" FYI and its Mark done (`planJobDone`). The `plans` table stays for history, unread; no
+migration. Every link that opened a removed page now goes somewhere that exists: a link about an agent opens its runs
+on Activity (`dashboard/agent-href.ts`), a missing tool points at the connection's Tools tab, the Ops check's budget
+rows open the runs, a live run in the header opens the run, and the Ask and Discuss buttons (run brief, Inbox) are gone
+with the Ask pages. The agent page's leftover Desk tab, greeting and helpers were deleted. `check:links` fails on any
+address in `app/`, `dashboard/` or `core/` whose first part isn't a folder under `app/`.
 
 ## Not yet (later slices)
 

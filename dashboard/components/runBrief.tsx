@@ -1,18 +1,16 @@
 import Link from "next/link";
 import type { Brief, NeedsYouRow } from "@/core/run-brief-rules";
-import { askWords } from "@/core/run-brief-rules";
 import { Summary } from "@/dashboard/components/ui";
 
 /**
  * A run's brief at the top of the run page (docs/run-briefs.md, run summaries slice 1; ported from the approved mockup): the
- * one line, Needs you (built by code from the run's own rows), what it found, what's missing, next steps with Ask
- * {agent}, code's chips and numbers, and the write-up folded. Everything in the brief is the agent's words and data.
- * `askHref` turns a next step's words into the agent's department Ask page with them typed in; nothing sends until the
- * person sends it. `children` is what the run carries beside the brief (a pull request, a picture, an error, Dry run).
+ * one line, Needs you (built by code from the run's own rows), what it found, what's missing, next steps (the Ask
+ * button went with the Ask pages, decided 2026-12-13), code's chips and numbers, and the write-up folded. Everything in
+ * the brief is the agent's words and data. `children` is what the run carries beside the brief (a pull request, a picture, an error, Dry run).
  */
-export function RunBrief({ b, agent, needs, numbers, numbersWord, askHref, live, bySession = false, children }: {
+export function RunBrief({ b, agent, needs, numbers, numbersWord, live, bySession = false, children }: {
   b: Brief & { laidOut: boolean }; agent: string; needs: NeedsYouRow[]; numbers: { name: string; value: number }[]; numbersWord: string;
-  askHref: (say: string) => string; live?: React.ReactNode;
+  live?: React.ReactNode;
   /** An agent in Claude: the brief is its session's words (finish_run). */
   bySession?: boolean; children?: React.ReactNode;
 }) {
@@ -58,7 +56,6 @@ export function RunBrief({ b, agent, needs, numbers, numbersWord, askHref, live,
               {youNext.map((n, i) => (
                 <span key={`y${i}`} className="rb-step">
                   <span className="rb-st"><span className="rb-for you">FOR YOU</span><span>{n.text}</span></span>
-                  <Link className="rb-btn" href={askHref(askWords(agent, n.text))}>Ask {agent}</Link>
                 </span>
               ))}
               {agentNext.map((n, i) => (

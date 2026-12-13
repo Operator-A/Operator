@@ -11,6 +11,7 @@ import { ActionButton } from "@/dashboard/components/client";
 import { githubSetRepo } from "@/dashboard/connectionActions";
 import { MAX_REPOS } from "@/core/github-rules";
 import type { GitHubView } from "@/integrations/mcp";
+import { agentHref } from "@/dashboard/agent-href";
 
 /** A connection's icon on Connections: its product mark (40 px tile), or the line-icon tile for one with no product. */
 export function ConnIcon({ c }: { c: Connection }) {
@@ -24,7 +25,7 @@ export function Who({ id, f }: { id: string; f: CrewFloor }) {
   const a = f.byId[id];
   const name = a?.name ?? id;
   return (
-    <Link href={`/agents/${id}`} className="row" title={name} style={{ gap: 6, fontSize: 12, fontWeight: 600, color: "var(--ink)", textDecoration: "none", padding: "3px 10px 3px 3px", borderRadius: 999, background: "var(--soft)" }}>
+    <Link href={agentHref(id)} className="row" title={name} style={{ gap: 6, fontSize: 12, fontWeight: 600, color: "var(--ink)", textDecoration: "none", padding: "3px 10px 3px 3px", borderRadius: 999, background: "var(--soft)" }}>
       {a ? <Avatar a={a} size={22} /> : <span className="av" style={{ width: 22, height: 22, fontSize: 11 }}>{name.slice(0, 1)}</span>}
       {name}
     </Link>

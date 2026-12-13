@@ -4,8 +4,6 @@ import { loadInbox } from "@/dashboard/inbox";
 import { arrange, cleanParam, filterRows, inboxShow, pickRow } from "@/dashboard/inbox-rules";
 import { InboxView, kindLabel } from "@/dashboard/components/inbox";
 import { atLeast } from "@/core/roles";
-import { askHref, headAgentId } from "@/dashboard/dept-rules";
-import { companyAskHref } from "@/dashboard/company-rules";
 import { loadLearned } from "@/dashboard/learned";
 
 // The Inbox (docs/inbox.md, inbox slice 1): everything that waits on a person, from every department, in one list.
@@ -27,11 +25,5 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   // only the open card's Reject needs its agent's rules (one read, after the round)
   const ap = open && !open.members && open.card.source === "approval" ? d.approvals[open.card.ref] : null;
   const rules = ap ? await rulesFor([ap]).catch(() => ({})) : {};
-  const org = f.chart;
-  const discuss = (deptId: string | null) => {
-    const head = deptId && org ? headAgentId(org, deptId) : null;
-    if (deptId && head && org?.departments.some((x) => x.id === deptId)) return { name: f.byId[head]?.name ?? "the head", href: askHref(deptId) };
-    return { name: d.chief, href: companyAskHref() };
-  };
-  return <InboxView f={f} d={d} rows={rows} shown={shown} open={open} picked={!!openId} gone={gone} show={show} dept={dept} approver={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} rules={rules} discuss={discuss} learned={learned} />;
+  return <InboxView f={f} d={d} rows={rows} shown={shown} open={open} picked={!!openId} gone={gone} show={show} dept={dept} approver={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} rules={rules} learned={learned} />;
 }

@@ -36,13 +36,13 @@ const rows = liveRows([
   { id: "r5", agent_id: "gone", status: "running", started_at: ago(1) },   // no longer on the crew
 ], byId, org, now);
 assert.deepEqual(rows.map((r) => r.id), ["r2", "r1"], "only live runs of agents on the crew, newest first");
-assert.equal(rows[1].href, "/dept/finance", "a run in a department opens that department's chat, where its checklist posts");
+assert.equal(rows[1].href, "/runs/r1", "a live run opens its own page (department pages are gone)");
 assert.equal(rows[1].dept, "Finance");
 assert.ok(rows[1].hue, "it carries its department's colour");
 assert.equal(rows[1].mins, 2);
-assert.equal(rows[0].href, "/agents/avery", "an agent in no department opens its own page");
+assert.equal(rows[0].href, "/runs/r2", "an agent in no department opens the run too");
 assert.equal(rows[0].dept, null);
-assert.deepEqual(liveRows([{ id: "x", agent_id: "morgan", status: "running", started_at: ago(1) }], byId, null, now)[0].href, "/agents/morgan", "no chart: its own page");
+assert.deepEqual(liveRows([{ id: "x", agent_id: "morgan", status: "running", started_at: ago(1) }], byId, null, now)[0].href, "/runs/x", "no chart: the run's page");
 
 const read = (p: string) => readFileSync(p, "utf8");
 const layout = read("app/(room)/layout.tsx"), client = read("dashboard/components/client.tsx"), css = read("app/globals.css");
