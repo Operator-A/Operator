@@ -8,6 +8,7 @@ import type { Run, RunStatus } from "./data";
 import { when } from "./format";
 import type { BuilderMenu } from "./builder";
 import { estimateRun } from "@/core/cost-rules";
+import { agentHref } from "@/dashboard/agent-href";
 
 const money = (v: number) => (v < 0.01 ? `$${v.toFixed(3)}` : `$${v.toFixed(2)}`);
 /** One run's estimate (core/cost-rules.ts), from the model's price on the builder's list. */
@@ -93,15 +94,15 @@ export function mapOf(x: MapInput): AgentMapModel {
   const reads: MapNode[] = [{
     id: "memory", kicker: "Memory", title: "Standing orders",
     sub: run?.memory ? `${run.memory.lines} line${run.memory.lines === 1 ? "" : "s"} · ${run.memory.tokens.toLocaleString("en-US")} tokens` : isTry ? "Loaded as on a live run" : run ? "Loaded none this run" : "Loaded at the start of each run",
-    href: `/agents/${x.agentId}?tab=desk`, look: "plain", state: null,
+    href: agentHref(x.agentId), look: "plain", state: null,
   }];
   for (const t of tools.filter((t) => t.kind === "read" || t.kind === "calculate")) {
     if (t.id === "agent_output") {
-      for (const r of spec.readsFrom) reads.push({ id: `from:${r.agentId}`, kicker: "Another agent", title: r.label, ...did(t.id, "Its latest finished result"), href: `/agents/${r.agentId}`, look: "plain" });
+      for (const r of spec.readsFrom) reads.push({ id: `from:${r.agentId}`, kicker: "Another agent", title: r.label, ...did(t.id, "Its latest finished result"), href: agentHref(r.agentId), look: "plain" });
       continue;
     }
     if (t.id === "team_report" && x.org?.team.length) {
-      for (const a of x.org.team) reads.push({ id: `team:${a.id}`, kicker: "Your team", title: a.name, ...did(t.id, "Its latest result and how its runs went"), href: `/agents/${a.id}`, look: "plain" });
+      for (const a of x.org.team) reads.push({ id: `team:${a.id}`, kicker: "Your team", title: a.name, ...did(t.id, "Its latest result and how its runs went"), href: agentHref(a.id), look: "plain" });
       continue;
     }
     const sub = t.id === "notion_read_page" && spec.notionPages.length ? spec.notionPages.map((p) => p.label).join(", ") : t.detail;
@@ -131,7 +132,7 @@ export function mapOf(x: MapInput): AgentMapModel {
   hands.push({ id: "out", kicker: "Saves", title: `“${spec.outputName}”`, sub: isTry ? "Not saved in a try" : "Other agents can read it", href: null, look: "out", state: isTry ? "unused" : null });
 
   const usedBy: MapNode[] = x.usedBy.length
-    ? x.usedBy.map((u) => ({ id: `by:${u.id}`, kicker: "Reads its result", title: u.name, sub: "Picked in its sheet", href: `/agents/${u.id}`, look: "plain" as const, state: null }))
+    ? x.usedBy.map((u) => ({ id: `by:${u.id}`, kicker: "Reads its result", title: u.name, sub: "Picked in its sheet", href: agentHref(u.id), look: "plain" as const, state: null }))
     : [{ id: "by:none", kicker: "Nobody yet", title: "", sub: "Pick it in another agent's sheet, under More detail", href: null, look: "dashed", state: null }];
 
   const cap = (nodes: MapNode[], col: ColKey): MapNode[] => nodes.length <= MAX_PER_COL ? nodes
@@ -141,7 +142,7 @@ export function mapOf(x: MapInput): AgentMapModel {
   const up = x.org?.reportsTo ?? null;
   const reportsTo: MapNode[] = x.org == null ? []
     : !up ? [{ id: "up:none", kicker: "Not on the org chart", title: "", sub: "Seat it on Crew so its result reaches a head", href: null, look: "dashed", state: null }]
-    : [{ id: "up", kicker: up.open ? "Open seat" : "Reads it", title: up.title, sub: up.sub, href: up.agentId ? `/agents/${up.agentId}` : "/?tab=departments&view=chart", look: up.open ? "dashed" : "plain", state: null }];
+    : [{ id: "up", kicker: up.open ? "Open seat" : "Reads it", title: up.title, sub: up.sub, href: up.agentId ? agentHref(up.agentId) : "/jobs", look: up.open ? "dashed" : "plain", state: null }];
 
   const byCol: Record<ColKey, MapNode[]> = { when: [when], reads: cap(reads, "reads"), thinks: [brain], hands: cap(hands, "hands"), usedBy: cap(usedBy, "usedBy"), reportsTo };
   const cols = MAP_COLS.filter((c) => byCol[c.key].length).map((c) => ({ ...c, nodes: byCol[c.key] }));

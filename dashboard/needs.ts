@@ -1,23 +1,20 @@
 // Things on the floor worth the owner's look, worked out from settings: jobs, receipt photos, chain drafts, tools to
 // connect. Failed and stuck runs and budgets moved to the Ops check (docs/ops.md, slice 2), one FYI per cause. Since inbox slice 1 (docs/inbox.md) these are the
-// Inbox's FYI cards; approvals, proposals, plans and chain OKs are read by the Inbox itself (dashboard/inbox.ts).
+// Inbox's FYI cards; approvals and questions are read by the Inbox itself (dashboard/inbox.ts).
 import { CONNECTIONS, connHref, usersOfCheck } from "./connections";
 import type { Floor } from "./data";
+import { agentHref } from "@/dashboard/agent-href";
 
 export type Priority = "High" | "Medium" | "Low";
 /** Where a line comes from. */
-export type Source = { from: "database" | "connection" | "photos" | "job" };
-export interface Need { pri: Priority; title: string; sub: string; href: string; agentId?: string; source: Source; job?: { planId: string; n: number; words: string } }
+export type Source = { from: "database" | "connection" | "photos" };
+export interface Need { pri: Priority; title: string; sub: string; href: string; agentId?: string; source: Source }
 
 /** Everything worth the owner's look, most urgent first. */
 export function needs(f: Floor): Need[] {
   const out: Need[] = [];
   if (!f.ok) out.push({ pri: "High", title: "Can’t read the agent database", sub: f.problem ?? "", href: "/connections", source: { from: "database" } });
-  for (const j of f.jobsForYou) {
-    const head = j.head ? f.byId[j.head]?.name ?? j.head : "A head";
-    out.push({ pri: "Low", title: j.title, sub: `A job for you in ${head}’s plan this week.`, href: j.href, ...(j.head ? { agentId: j.head } : {}), source: { from: "job" }, job: { planId: j.planId, n: j.n, words: j.words } });
-  }
-  if (f.photosWaiting) out.push({ pri: "Medium", title: `${f.photosWaiting} charge${f.photosWaiting === 1 ? "" : "s"} need a receipt photo`, sub: "The bookkeeper couldn’t find a receipt for these. The list is in its latest run and the latest Books page in Notion.", href: "/agents/bookkeeper", agentId: "bookkeeper", source: { from: "photos" } });
+  if (f.photosWaiting) out.push({ pri: "Medium", title: `${f.photosWaiting} charge${f.photosWaiting === 1 ? "" : "s"} need a receipt photo`, sub: "The bookkeeper couldn’t find a receipt for these. The list is in its latest run and the latest Books page in Notion.", href: agentHref("bookkeeper"), agentId: "bookkeeper", source: { from: "photos" } });
   for (const c of CONNECTIONS) {
     for (const k of c.checks) {
       if (f.health[k.key] || k.key === "supabase") continue;

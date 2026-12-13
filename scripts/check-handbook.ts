@@ -219,7 +219,6 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.match(actions, /discardBrand[\s\S]{0,200}asRole\("owner"\)/, "only an owner discards");
   assert.match(actions, /saveDraft\(section, raw, "edit"/, "the form saves a draft, never a kept version");
   assert.doesNotMatch(read("dashboard/components/brandClient.tsx"), /router\.refresh/, "no refresh after an action");
-  assert.doesNotMatch(read("dashboard/company-rules.ts"), /"brand"/, "Company > Brand is gone: the Handbook page holds it");
   assert.match(read("dashboard/components/handbookSection.tsx"), /disabled=\{!owner\}/, "Keep and Discard are an owner's");
   assert.match(mcpRules, /name: "draft_handbook", title: "Draft a handbook section", kind: "draft", min: "owner"/);
   assert.match(mcpRules, /name: "draft_brand", title: "Draft a handbook section \(old name\)", kind: "draft", min: "owner"/);

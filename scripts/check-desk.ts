@@ -3,10 +3,9 @@
 // (owner-only edits, the Desk tab, lint, migrations, finish_run and get_agent). Pure: no database.
 // Run: npm run check:desk
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { MAX_LEFT_OFF, MAX_NOTE, NOTEBOOK_LINES, PAST_WORK, agentLines, cleanLeftOff, firstLine, fromOutside, leftOffOf, notebook, pastWork, runTag, whoWrote, DESK_RULES, type DeskRow, } from "../core/desk-rules";
 import { cleanWorking, memoryBlock, type MemoryRow } from "../core/memory";
-import { AGENT_PARTS } from "../dashboard/agent-page-rules";
 import { DESK_CAPS, DESK_TOOL_IDS, FILE_KINDS, SAVE_KINDS, cleanFileName, cutText, deskFiles, deskPath, extOf, fileWho, pastKeep, roomFor, sheetText, sizeWords, sniff, usedWords, type DeskFileRow, } from "../core/desk-rules";
 import { TOOLS } from "../core/tools/catalog";
 import { isPlaybookTool } from "../core/playbook";
@@ -107,8 +106,8 @@ const memTs = read("core/memory.ts");
 assert.match(memTs, /\.eq\("source", "agent"\)/, "a run replaces only the lines the agent wrote, never the owner's");
 assert.match(memTs, /NEVER_TRIMMED = new Set<MemoryGroup>\(\[[^\]]*"left_off"/, "the note is never trimmed for size");
 
-// ---- the page: Desk tab between How it works and Scoreboard; the old part is gone
-assert.ok(!(AGENT_PARTS as readonly string[]).includes("learned"), "What it has learned moved to the Desk");
+// ---- the page: agent pages and their Desk tab are gone (decided 2026-12-13); the desk itself stays for runs
+assert.ok(!existsSync("dashboard/components/desk.tsx") && !existsSync("dashboard/agent-page-rules.ts"), "the Desk tab went with agent pages");
 
 // ---- owner only, through asRole; nothing outward
 const desk = read("core/desk.ts");
@@ -191,9 +190,6 @@ import("../core/desk-rules").then(async (r) => {
   assert.doesNotMatch(read("core/runs.ts"), /howto/i, "withRun saves no how-to");
   const runnerSrc = read("core/runner.ts");
   assert.doesNotMatch(runnerSrc, /howto/i, "finish takes no how-to"); assert.match(runnerSrc, /\{ leftOff, notes: deskNotes, lesson: deskLesson, skill: deskSkill \}/, "only from a finished run");
-  const deskUi = read("dashboard/components/desk.tsx");
-  assert.doesNotMatch(deskUi, /How-tos/, "the Desk tab has no How-tos card or chip");
-  assert.match(deskUi, /\["notes", "Notebook"\], \["files", "Files"\]/, "the phone's chips: Lessons, Notebook, Files");
   // kept how-tos moved into the library, switched on for their agent (migration 20270214090000_skills.sql)
   const migS = read("supabase/migrations/20270214090000_skills.sql");
   assert.match(migS, /where grp = 'howto' and state = 'kept'/); assert.match(migS, /insert into agent_skills/); assert.match(migS, /update agent_memory set state = 'forgotten'/);

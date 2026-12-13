@@ -178,8 +178,7 @@ export async function claimFix(tile: CheckTile, index: number): Promise<{ agentI
   const { grants, names } = await liveGrants();
   const [agentId] = fixAgents(grants, fix);
   if (!agentId) {
-    const near = Object.keys(grants).sort().find((a) => FIXES[fix].reads.some((t) => grants[a].includes(t)));
-    return { problem: `No agent can do this yet. Give one “${FIXES[fix].label}” under Can do on its page, then tap Fix it for me again.`, href: near ? `/agents/${near}?change=can` : "/?tab=departments&view=chart" };
+    return { problem: `No agent can do this yet. Give one “${FIXES[fix].label}” on the connection’s Tools tab, then tap Fix it for me again.`, href: "/connections" };
   }
   await saveFixRun(tile, index, { status: "running", agent: names[agentId], run_id: null, staged: 0, note: "", at: new Date().toISOString() });
   return { agentId, name: names[agentId], fix, finding };

@@ -2,6 +2,8 @@
 
 > **Goals removed (jobs slice 2, decided 2026-12-13).** Goal pages, the daily goal reading, the Goal progress tool, goal lines in the morning brief and the Ops check's goal row are gone; the `goals` tables stay for history, unread. See `docs/job-maps.md`. What follows about goals is history.
 
+> **Weekly plans removed (jobs slice 2, decided 2026-12-13).** Heads' `week_plan` and `plan_week` tools, `core/plans.ts` and the Inbox's plan jobs are gone; the `plans` table stays for history, unread. What follows about plans is history.
+
 > **Proposals removed (jobs slice 2, part 3f, decided 2026-12-13).** Proposals went with the agents and departments they changed: no hire, tool, retire, goal, move or new-department proposal, no `/proposals` pages, no proposal cards in the Inbox, no agents' or Claude's `propose`, and a skipped setup check finding no longer comes back as one. See `docs/job-maps.md`. What follows about proposals is history.
 
 The owner, Nov 15: the Control Room still felt like configuring software. Teaching agents, adding agents

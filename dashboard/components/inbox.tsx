@@ -17,7 +17,7 @@ import { cardExtras } from "@/core/revise-rules";
 import { DeptPick } from "@/dashboard/components/inboxPick";
 import { approve, approveLike, reject, acceptPromotion, declinePromotion, cancelAction, applyWaiting, retryAction, trustToDraft, keepLessonAt, discardLessonLine, forgetMemoryLine } from "@/dashboard/actions";
 import { answerAsked } from "@/dashboard/questionActions";
-import { markDone, undoDone, planJobDone } from "@/dashboard/inboxActions";
+import { markDone, undoDone } from "@/dashboard/inboxActions";
 import { usd } from "@/core/cost-rules";
 import { AnswerCard } from "@/dashboard/components/answerCard";
 import { when } from "@/dashboard/format";
@@ -26,7 +26,6 @@ import type { LearnedData } from "@/dashboard/learned";
 
 const tint = avTint, ini = avInitial;
 const NO_RULES = { deptName: null, agent: [], department: [], crew: [] };
-const CHAT = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>;
 const CHECK = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
 const BACK = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>;
 
@@ -39,13 +38,11 @@ export interface InboxViewProps {
   show: InboxShow; dept: string | null; approver: boolean; owner: boolean;
   /** The open card's agent's rules, for Reject. */
   rules: Record<string, ReactRules>;
-  /** Who to discuss a card with: its department's head chat, or the chief of staff's. */
-  discuss: (deptId: string | null) => { name: string; href: string };
   /** The Monday card, read only when the Learned chip is picked (docs/learning.md, slice 3). */
   learned?: LearnedData | null;
 }
 
-export function InboxView({ f, d, rows, shown, open, picked, gone, show, dept, approver, owner, rules, discuss, learned }: InboxViewProps) {
+export function InboxView({ f, d, rows, shown, open, picked, gone, show, dept, approver, owner, rules, learned }: InboxViewProps) {
   const now = f.now;
   const c = counts(rows);
   const chips: [InboxShow, string, number][] = [["all", "All", c.all], ["approve", "Approve", c.approve], ...(c.answer ? [["answer", "Answer", c.answer] as [InboxShow, string, number]] : []), ["fyi", "FYI", c.fyi],
@@ -75,7 +72,7 @@ export function InboxView({ f, d, rows, shown, open, picked, gone, show, dept, a
         </section>
         <section className="ibx-open" aria-label="Open card">
           <Link href={inboxHref({ show, dept })} className="ibx-back">{BACK}Inbox</Link>
-          {open ? <Detail r={open} f={f} d={d} now={now} approver={approver} owner={owner} rules={rules} show={show} dept={dept} discuss={discuss(open.card.deptId)} />
+          {open ? <Detail r={open} f={f} d={d} now={now} approver={approver} owner={owner} rules={rules} show={show} dept={dept} />
             : gone ? <div className="ibx-clear"><span>This card was decided or expired.{shown[0] && <> <Link href={inboxHref({ open: shown[0].id, show, dept })}>Open the next one ›</Link></>}</span></div>
             : <div className="ibx-clear">{shown.length || !rows.length ? "All clear. New cards land here." : "Nothing here. Pick another chip."}</div>}
         </section>
@@ -108,7 +105,7 @@ const Rows = ({ rows }: { rows: [string, React.ReactNode][] }) => (
   <div className="ibx-rows">{rows.map(([k, v]) => <div key={k}><span>{k}</span><span>{v}</span></div>)}</div>
 );
 
-function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: { r: InboxRow; f: Floor; d: InboxData; now: number; approver: boolean; owner: boolean; rules: Record<string, ReactRules>; show: InboxShow; dept: string | null; discuss: { name: string; href: string } }) {
+function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: InboxRow; f: Floor; d: InboxData; now: number; approver: boolean; owner: boolean; rules: Record<string, ReactRules>; show: InboxShow; dept: string | null }) {
   const c = r.card;
   let body: React.ReactNode = null, note: React.ReactNode = null, buttons: React.ReactNode = null;
   let editable: { id: string; agentId: string; edit: ReturnType<typeof cardFields>; extras: ReturnType<typeof cardExtras> } | null = null; // approval cards slice 1: Edit beside Reject
@@ -165,14 +162,6 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
     body = c.line ? <p className="ibx-body">{c.line}</p> : null;
     note = "Each lesson rests on what happened to its agent’s work. Keep puts it where you pick; nothing loads until you do.";
     buttons = <Link href={inboxHref({ show: "learned" })} className="ibx-btn dark">Look at the lessons</Link>;
-  } else if (c.job) {
-    // a job for you in a head's plan: the plan's own words, ticked here as on the goal page
-    body = <>{c.job.words && <p className="ibx-body">{c.job.words}</p>}</>;
-    note = c.line;
-    buttons = <>
-      {c.href && <Link href={c.href} className="ibx-btn">{FYI_LINK.job}</Link>}
-      {approver && <ActionButton className="ibx-btn dark" busyLabel="Marking…" action={planJobDone.bind(null, c.job.planId, c.job.n, true)}>{CHECK}Mark done</ActionButton>}
-    </>;
   } else {
     body = c.about === "photos" && d.photos.length
       ? <Rows rows={[...d.photos.slice(0, 8).map((p): [string, string] => [`${p.merchant} · ${p.date}`, usd(p.amount_usd)]), ...((f.photosWaiting ?? 0) > 8 ? [["More", `and ${(f.photosWaiting ?? 0) - 8} more`] as [string, string]] : [])]} />
@@ -194,15 +183,14 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
   if (c.source === "question") {
     const q = d.questions[c.ref];
     if (!q) return <div className="ibx-clear">This question was answered or expired.</div>;
-    return <>{head}<AnswerCard key={c.id} why={q.why} options={q.options} dflt={q.default_choice} who={c.who} discuss={discuss} chat={CHAT} send={approver ? answerAsked.bind(null, q.id) : null} /></>;
+    return <>{head}<AnswerCard key={c.id} why={q.why} options={q.options} dflt={q.default_choice} who={c.who} send={approver ? answerAsked.bind(null, q.id) : null} /></>;
   }
-  const discussBtn = <Link href={discuss.href} className="ibx-btn soft">{CHAT}Discuss with {discuss.name}</Link>;
   if (editable) return (
     <>
       {head}
       <CardEdit key={c.id} kit="inbox" id={editable.id} agentName={c.who} deptName={(rules[editable.agentId] ?? NO_RULES).deptName} edit={editable.edit} {...editable.extras}
         draft={<div className="ibx-dbody">{body}</div>} middle={<>{note && <span className="ibx-note">{note}</span>}<span className="ibx-sp" /></>}
-        lead={<>{discussBtn}<span className="ibx-sp" /></>} tail={buttons} />
+        lead={<span className="ibx-sp" />} tail={buttons} />
     </>
   );
   return (
@@ -212,7 +200,6 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept, discuss }: {
       {note && <span className="ibx-note">{note}</span>}
       <span className="ibx-sp" />
       <div className="ibx-foot">
-        {discussBtn}
         <span className="ibx-sp" />
         {buttons}
       </div>

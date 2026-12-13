@@ -171,7 +171,7 @@ const dayIn = (tz: string) => (iso: string) => { try { return new Date(iso).toLo
 
 /** The fix for a run's failure, from a fixed list of causes; anything else opens its runs. */
 function runFix(cause: string, agent: OpsAgent): OpsFix {
-  if (CLAUDE_NO_RESULT.test(cause)) return { kind: "link", label: "Check the routine", href: `/agents/${encodeURIComponent(agent.id)}` };
+  if (CLAUDE_NO_RESULT.test(cause)) return { kind: "link", label: "See its runs", href: `/activity?q=${encodeURIComponent(agent.id)}` };
   if (SIGN_IN.test(cause)) return { kind: "link", label: "Sign in again", href: "/connections" };
   return { kind: "link", label: "See the runs", href: `/activity?status=failed&q=${encodeURIComponent(agent.id)}` };
 }
@@ -201,7 +201,7 @@ export function opsFindings(f: OpsFacts): Finding[] {
         out.push({
           key: `report:${keyPart(d.id)}`, level: "fix", title: `${d.name}’s daily report isn’t written`,
           why: head ? `No agent on duty holds the head seat: ${head.name} is off duty, and so is the company seat.` : `No agent holds ${d.name}’s head seat, and the company seat has no agent on duty.`,
-          fix: head && !head.retired ? onDuty(head, `Head of ${d.name}`, "Its schedule and the daily report") : { kind: "link", label: "Seat a head", href: `/dept/${encodeURIComponent(d.id)}?tab=agents` },
+          fix: head && !head.retired ? onDuty(head, `Head of ${d.name}`, "Its schedule and the daily report") : { kind: "link", label: "Open Jobs", href: "/jobs" },
         });
       }
       if (f.depts.some((x) => x.staffed)) {
@@ -386,7 +386,7 @@ function driftFindings(f: OpsFacts, byId: Map<string, OpsAgent>): Omit<Finding, 
     out.push({
       key: `run_cost:${keyPart(a.id)}`, level: "look", title: `${a.name}’s runs cost ${times(a1 / a0)} more`,
       why: `${usd(a1)} a run this week, up from ${usd(a0)} over the 3 weeks before. A bigger model or a longer job does this.`,
-      fix: { kind: "link", label: "Open its page", href: `/agents/${encodeURIComponent(a.id)}` }, sig: `${Math.round((a1 / a0) * 2)}`,
+      fix: { kind: "link", label: "See its runs", href: `/activity?q=${encodeURIComponent(a.id)}` }, sig: `${Math.round((a1 / a0) * 2)}`,
     });
   }
 
@@ -402,7 +402,7 @@ function driftFindings(f: OpsFacts, byId: Map<string, OpsAgent>): Omit<Finding, 
         key: `dept_budget:${keyPart(b.id)}`, level: used ? "fix" : "look",
         title: used ? `${b.name} used up its monthly budget` : `${b.name} has used ${Math.floor(share * 100)}% of its budget`,
         why: `${usd(b.spentCents / 100)} of ${usd(b.budgetUsd)}, with ${plural(left, "day")} left in ${sp.monthWord}.${used ? " Its agents’ runs are skipped at $0 until next month." : ""}`,
-        fix: { kind: "link", label: "Change the budget", href: `/dept/${encodeURIComponent(b.id)}/settings` }, sig: `${sp.monthWord}|${Math.min(10, Math.floor(share * 10))}`,
+        fix: { kind: "link", label: "See the runs", href: "/activity#runs" }, sig: `${sp.monthWord}|${Math.min(10, Math.floor(share * 10))}`,
       });
     }
   }
@@ -415,7 +415,7 @@ function driftFindings(f: OpsFacts, byId: Map<string, OpsAgent>): Omit<Finding, 
     out.push({
       key: `budget_stops:${keyPart(a.id)}`, level: "look", title: `${a.name} hit its daily budget on ${days.size} of the last 7 days`,
       why: `Its daily budget is ${usd(a.dailyBudgetUsd)}. Runs after it are skipped at $0, so some of its work waits for the next day.`,
-      fix: { kind: "link", label: "Change the budget", href: `/agents/${encodeURIComponent(a.id)}?change=runs` }, sig: `${days.size}`,
+      fix: { kind: "link", label: "See its runs", href: `/activity?q=${encodeURIComponent(a.id)}` }, sig: `${days.size}`,
     });
   }
 

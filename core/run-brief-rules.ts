@@ -211,9 +211,6 @@ export function briefOf(saved: unknown, summary: string | null | undefined): Bri
  */
 export const sessionBrief = (args: Record<string, unknown>): Brief | null => cleanBrief({ line: args.line, found: args.found, missing: args.missing, next: args.next, write_up: args.write_up });
 
-/** The words Ask {agent} types into the ask box for a next step: the step itself, never a link. */
-export const askWords = (agent: string, step: string) => cut(`For ${agent}: ${flat(step)}`.replace(/https?:\/\/\S+/g, ""), 300);
-
 /** The finish tool's brief fields, described for the model. */
 export const BRIEF_FIELDS = {
   line: { type: "string", description: `One sentence, at most ${BRIEF_CAPS.line} characters: what happened. Lead with the outcome.` },
@@ -239,12 +236,11 @@ export interface NeedsYouIn {
 }
 export interface NeedsYouRow { key: string; words: string; strong: string; label: string; href: string; dark: boolean; why?: string }
 export function needsYou(i: NeedsYouIn): NeedsYouRow[] {
-  const id = encodeURIComponent(i.agentId);
   const rows: NeedsYouRow[] = [];
   for (const n of i.needs.slice(0, 3)) {
     rows.push(n.connect
       ? { key: `need-${n.tool}`, strong: `${i.agent} asked for ${n.label}`, words: `${n.connect.name} isn’t connected yet.`, label: `Connect ${n.connect.name}`, href: `/connections/${encodeURIComponent(n.connect.id)}`, dark: true, why: n.why || undefined }
-      : { key: `need-${n.tool}`, strong: `${i.agent} asked for ${n.label}`, words: i.owner ? "Give it on its Can do." : "The owner can give it.", label: i.owner ? "Give it" : "See Can do", href: `/agents/${id}#part-can`, dark: i.owner, why: n.why || undefined });
+      : { key: `need-${n.tool}`, strong: `${i.agent} asked for ${n.label}`, words: i.owner ? "Give it on the connection’s Tools tab." : "The owner can give it.", label: i.owner ? "Give it" : "See Connections", href: "/connections", dark: i.owner, why: n.why || undefined });
   }
   if (i.cards > 0) rows.push({ key: "cards", strong: `${i.cards} card${i.cards === 1 ? "" : "s"}`, words: "waiting in the Inbox", label: "Review", href: "/inbox", dark: false });
   if (i.questions > 0) rows.push({ key: "question", strong: `${i.agent} asked you ${i.questions === 1 ? "a question" : `${i.questions} questions`}`, words: "", label: "Answer", href: "/inbox", dark: false });

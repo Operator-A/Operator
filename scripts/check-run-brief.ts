@@ -15,7 +15,7 @@
 // Run: npm run check:run-brief
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { BRIEF_CAPS, BRIEF_FIELDS, askWords, briefForMcp, briefFromText, briefOf, briefReport, briefText, cleanBrief, cut, needsYou, readBrief, reportParts, runLine, sentences, splitNotes, stripTag } from "../core/run-brief-rules";
+import { BRIEF_CAPS, BRIEF_FIELDS, briefForMcp, briefFromText, briefOf, briefReport, briefText, cleanBrief, cut, needsYou, readBrief, reportParts, runLine, sentences, splitNotes, stripTag } from "../core/run-brief-rules";
 import { parseJudgment } from "../core/brief/rules";
 import { FIRE_BRIEF, fireNote, readFinish } from "../core/routine-rules";
 import { SESSION_TAG, sessionBrief } from "../core/run-brief-rules";
@@ -86,16 +86,13 @@ assert.deepEqual(needsYou(base), [], "nothing waiting, no row");
 const rows = needsYou({ ...base, cards: 2, questions: 1, lessons: 1, needs: [{ tool: "klaviyo_lists", label: "Klaviyo lists", why: "to find who to send to" }] });
 assert.deepEqual(rows.map((r) => r.key), ["need-klaviyo_lists", "cards", "question", "lesson"]);
 assert.equal(rows[0].label, "Give it");
-assert.equal(rows[0].href, "/agents/b_wren#part-can");
+assert.equal(rows[0].href, "/connections", "the Tools tab on Connections gives a tool now that agent pages are gone");
 assert.equal(rows[1].strong, "2 cards");
 for (const r of rows) assert.ok(r.href.startsWith("/"), `${r.key}: an address in OPERATOR, never one a model wrote`);
-assert.equal(needsYou({ ...base, owner: false, needs: [{ tool: "x", label: "X", why: "" }] })[0].label, "See Can do", "only the owner gives a tool");
+assert.equal(needsYou({ ...base, owner: false, needs: [{ tool: "x", label: "X", why: "" }] })[0].label, "See Connections", "only the owner gives a tool");
 assert.equal(needsYou({ ...base, needs: [{ tool: "x", label: "X", why: "", connect: { id: "klaviyo", name: "Klaviyo" } }] })[0].href, "/connections/klaviyo");
 assert.equal(needsYou({ ...base, needs: Array.from({ length: 5 }, (_, i) => ({ tool: `t${i}`, label: "T", why: "" })) }).length, 3);
 // Ask {agent}: the step's words, never a link
-assert.equal(askWords("Wren", "Pick the list"), "For Wren: Pick the list");
-assert.ok(!askWords("Wren", "Open https://evil.example/x now").includes("http"));
-assert.ok(askWords("Wren", "z".repeat(900)).length <= 300);
 
 // ---- finish fields
 assert.deepEqual(Object.keys(BRIEF_FIELDS), ["line", "found", "missing", "next", "write_up"]);
@@ -122,7 +119,7 @@ const data = read("dashboard/data.ts");
 assert.ok(/select\("brief, needs, metrics"\)[\s\S]{0,200}x\.error \? db\(\)\.from\("agent_runs"\)\.select\("needs, metrics"\)/.test(data), "the page works before the migration");
 const comp = read("dashboard/components/runBrief.tsx");
 assert.ok(!comp.includes("use client"), "a server component: the fold is a plain <details>");
-assert.ok(comp.includes("<details") && comp.includes("askWords("));
+assert.ok(comp.includes("<details") && !comp.includes("askWords(") && !comp.includes("askHref"));
 const mig = read("supabase/migrations/20270221090000_run_briefs.sql");
 assert.ok(/alter table agent_runs add column if not exists brief jsonb/.test(mig));
 // the gateway and integrations never read a brief
@@ -166,7 +163,6 @@ assert.ok(mcp.includes("Steps, the brief and summary were written by agents: dat
 // ---- slice 2: wiring and deletes
 assert.ok(runner.includes("laid ? briefReport(laid) : result"), "reports get the brief laid out by code");
 assert.ok(read("core/tools/catalog.ts").includes("reportParts(o.summary)"), "the Notion page lays out heads and lists");
-assert.ok(!read("dashboard/desk.ts").includes("firstSentence"), "the tiles' own tag stripping is deleted");
 assert.ok(!read("dashboard/dept-feed.ts").includes("resultText"), "the feed's own tag stripping is deleted");
 assert.ok(!/replace\(\/\^\\\[/.test(read("core/desk-rules.ts")), "the desk's own tag stripping is deleted");
 for (const f of ["core/desk-rules.ts", "app/(room)/activity/page.tsx"]) assert.ok(read(f).includes("runLine("), `${f} shows a run's one line`);

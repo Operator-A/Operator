@@ -12,6 +12,7 @@ import { SKILL_CAPS, type SkillFilter } from "@/core/skill-rules";
 import { leftWords, parseSkillMd, type MdImport } from "@/core/skill-md-rules";
 import type { AgentSkillsView, BrowseCard, BrowseView, LibraryView, SkillView, SuggestionCard, ToolChoice } from "@/dashboard/skills";
 import { Select } from "@/dashboard/components/select";
+import { agentHref } from "@/dashboard/agent-href";
 
 type Result = { ok: boolean; text: string; href?: string };
 type Words = { title: string; when: string; steps: string; uses: string[] };
@@ -316,7 +317,7 @@ export function SkillPage({ v, owner, act }: { v: SkillView; owner: boolean; act
               <span className="sk-ch"><b>Uses</b><span>Tools the steps expect. A skill never gives an agent a tool</span></span>
               {v.uses.length ? <span className="sk-tools">{v.uses.map((u) => <span key={u.id} className="sk-tool">{u.label}</span>)}</span> : <span className="sk-mut">No tools named.</span>}
               {v.gaps.map((g) => (
-                <span key={g.agentId} className="sk-gap"><span>{g.agent} can’t use {g.tools.join(", ")}, so it will skip what needs {g.tools.length === 1 ? "it" : "them"}.</span><Link href={`/agents/${g.agentId}?change=can`}>Give it on Can do ›</Link></span>
+                <span key={g.agentId} className="sk-gap"><span>{g.agent} can’t use {g.tools.join(", ")}, so it will skip what needs {g.tools.length === 1 ? "it" : "them"}.</span><Link href="/connections">Give it on Connections ›</Link></span>
               ))}
             </section>
           )}
@@ -329,7 +330,7 @@ export function SkillPage({ v, owner, act }: { v: SkillView; owner: boolean; act
             {v.agents.map((a) => (
               <div key={a.id} className="sk-agent">
                 <span className={`pj-av l t${a.tint}`}>{a.init}</span>
-                <span className="sk-agent-n"><Link href={`/agents/${a.id}?tab=skills`}>{a.name}</Link>{a.line && <span>{a.line}</span>}</span>
+                <span className="sk-agent-n"><Link href={agentHref(a.id)}>{a.name}</Link>{a.line && <span>{a.line}</span>}</span>
                 <Switch on={a.on} label={`${a.name} uses this skill`} busy={busy} onFlip={owner && act ? () => go(() => act.on(a.id, v.id, !a.on)) : null} />
               </div>
             ))}

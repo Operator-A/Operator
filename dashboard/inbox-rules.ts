@@ -39,21 +39,19 @@ export interface InboxCard {
   linkLabel?: string;
   /** An Answer card's default: the option it takes when it expires (inbox slice 2). */
   takes?: string;
-  /** What an FYI is about (a failed run, a receipt photo, a job for you...), so its card can show what to do. */
+  /** What an FYI is about (a failed run, a receipt photo...), so its card can show what to do. */
   about?: FyiAbout;
-  /** A job for you in a head's plan: Mark done on the card ticks it on the plan. */
-  job?: { planId: string; n: number; words: string };
   /** What else marks a change worth a new card, for a count-only FYI: the charges waiting on a receipt photo. */
   sig?: string;
 }
 
 /** What an FYI is about. Each draws its own detail and names its own link (never a bare "Open"). */
-export type FyiAbout = "ops" | "database" | "photos" | "job" | "handbook" | "draft_with_lead" | "offer" | "scheduled" | "waiting";
+export type FyiAbout = "ops" | "database" | "photos" | "handbook" | "draft_with_lead" | "offer" | "scheduled" | "waiting";
 
 /** The link an FYI's detail offers, in words that say where it goes. */
 export const FYI_LINK: Record<FyiAbout, string> = {
   ops: "Open the Ops check", database: "Check connections",
-  photos: "See the bookkeeper", job: "See the plan", handbook: "Open the Handbook", draft_with_lead: "See the draft",
+  photos: "See the bookkeeper", handbook: "Open the Handbook", draft_with_lead: "See the draft",
   offer: "See the agent", scheduled: "See the action", waiting: "See the change",
 };
 
@@ -62,12 +60,12 @@ export const FYI_LINK: Record<FyiAbout, string> = {
  * the card's id plus a short fingerprint of its title and line, so "2 charges need a receipt photo" comes back as a new
  * card when a third charge needs one. Approve and Answer cards are never marked
  * done: deciding them is how they leave. Nor is a draft still with its lead (the owner may decide it), a suggested Allow
- * (it has Not yet), a team's plan, an action going out on Allow (its Cancel is the undo) or an approved change not
- * applied yet (its Retry): only alerts. A job for you is ticked on its plan instead.
+ * (it has Not yet), an action going out on Allow (its Cancel is the undo) or an approved change not
+ * applied yet (its Retry): only alerts.
  */
 export const DONE_DAYS = 30;
 export function canMarkDone(c: InboxCard): boolean {
-  return c.kind === "fyi" && c.source === "fyi" && !c.job;
+  return c.kind === "fyi" && c.source === "fyi";
 }
 export function doneKey(c: InboxCard): string {
   const text = `${c.title}\n${c.line ?? ""}${c.sig ? `\n${c.sig}` : ""}`;

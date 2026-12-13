@@ -63,7 +63,6 @@ const NOT_AUDITED: Record<string, string> = {
   customCheck: "reads the server's tool list; a change pauses it on its own",
   connectorAsk: "a request for a connector, no access",
   connectorClose: "closes a request, no access",
-  planJobDone: "a to-do ticked",
   talkOnCard: "a talk message to the agent on an approval card, kept in approval_talk",
   openCardTalk: "only reads a card's talk",
   reviseWithTalk: "sends the card back through sendBackCard, which audits",

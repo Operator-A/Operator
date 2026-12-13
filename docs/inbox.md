@@ -73,11 +73,11 @@ the tool's rules send those there.
 
 ## FYI cards and Done (decided 2026-12-09)
 
-An FYI's card shows what to do right in the Inbox, and its link says where it goes ("See the run", "Change the budget",
+An FYI's card shows what to do right in the Inbox, and its link says where it goes ("See the run", "See its runs",
 never a bare "Open"; `FYI_LINK` in `dashboard/inbox-rules.ts`). A receipt-photo FYI lists the charges still waiting on a
 receipt and how to clear one (forward the receipt to the business's Gmail; with none, the bank record stands in after
-`bank_record_after_days`). A job for you in a head's plan shows the plan's words and **Mark done**, which ticks it on the plan
-(`planJobDone`), as the goal page does. Only a card that stops by itself shows when in its header.
+`bank_record_after_days`). (Heads' weekly plans and their Mark done went with the heads,
+decided 2026-12-13.) Only a card that stops by itself shows when in its header.
 
 **Done** (an approver, `dashboard/inboxActions.ts`) hides an FYI for everyone in the business until what it says changes:
 the key saved in `inbox_done` is the card's id plus a short fingerprint of its title and line (`doneKey`), so a different
