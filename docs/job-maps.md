@@ -252,7 +252,24 @@ job's title jumps to the first blocked step. `check:jobmaps` fails on any reason
   turn it back into a plain step (each job keeps its step as it is).
 - Migration `20270304090000_teammates.sql` (additive). Tested by `check:teammates`.
 
+## The job library (slice 4a, decided 2026-12-13)
+
+New job (`/jobs/new`) opens on the job library: ready-made jobs built into OPERATOR (`core/job-library.ts`), grouped by
+department, each card with its steps as who-does-it squares and what it needs connected (`core/job-library-rules.ts`:
+`needsOf`, `fits`). All, or only the jobs that fit your tools. A library job has its own page (`/jobs/library/<id>`):
+its steps, what it needs, and Use this job, which opens it in the editor as a new job (`/jobs/new?from=<id>`), read
+through `readMap` like anything the editor saves. Start from a blank map is `/jobs/new?blank=1`.
+
+A library job is words only. Using one saves nothing and grants nothing: as with any job, only the owner's Save map
+gives a step its doer, its read tools and its one action, which starts at Ask me. Library jobs are written for any
+shop (no business names, links or addresses), start by hand, carry no doers and leave Check it first off. Their
+numbers come from tools worked out in code (Days of stock left, Week over week), never from a model.
+
+Setup's last step is now Pick your first job: up to three library jobs that fit the tools just connected
+(`firstPicks`), each finishing setup and opening that job in the editor (`setupFirstJob("lib:<id>")`, the id checked
+against the library in code), or Pick from all jobs. Tested by `check:job-library`.
+
 ## Not yet (later slices)
 
-Mapping a job from a conversation and the job library with ready-made jobs
-(slice 4); files, uploads, media and compare steps (slice 5).
+Mapping a job from your own words, and `draft_job` for your Claude (slice 4b); community jobs from the packs repo;
+files, uploads, media and compare steps (slice 5).

@@ -17,6 +17,8 @@ import { atLeast } from "@/core/roles";
 import { asRole, getHealth } from "./data";
 import { connectedTiles } from "./toolsStep";
 import type { ActionResult } from "./actions";
+import { libraryJob } from "@/core/job-library";
+import { readLibraryId } from "@/core/job-library-rules";
 
 const fail = (e: unknown): ActionResult => ({ ok: false, text: e instanceof Error ? e.message : String(e) });
 const done = (text: string): ActionResult => { revalidatePath("/start"); return { ok: true, text }; };
@@ -164,16 +166,18 @@ export async function setupBrandDone(): Promise<ActionResult & { href?: string }
 }
 
 /**
- * Your first job (decided 2026-12-13): setup is finished, and the founder goes to the job editor (or, with Not now, to
- * Jobs). Only the owner finishes setup.
+ * Your first job (decided 2026-12-13): setup is finished, and the founder goes to the New job page, a library job in the
+ * editor (`lib:<id>`, jobs slice 4a), or, with Not now, to the Overview. Only the owner finishes setup.
  */
 export async function setupFirstJob(to: string): Promise<ActionResult & { href?: string }> {
   const { me, no } = await asRole("owner"); if (no) return no;
   try {
     if (!(await inSetup())) return { ok: true, href: "/", text: "" };
     await finishSetup();
-    await audit(me, "setup_done", to === "new" ? "first_job" : "jobs");
+    // a library pick opens that job in the editor; the id is checked against the library in code, never trusted
+    const lib = to.startsWith("lib:") ? libraryJob(readLibraryId(to.slice(4)) ?? "") : undefined;
+    await audit(me, "setup_done", lib ? `first_job:${lib.id}` : to === "new" ? "first_job" : "jobs");
     revalidatePath("/", "layout");
-    return { ok: true, href: to === "new" ? "/jobs/new" : "/", text: "" };
+    return { ok: true, href: lib ? `/jobs/new?from=${lib.id}` : to === "new" ? "/jobs/new" : "/", text: "" };
   } catch (e) { return fail(e); }
 }

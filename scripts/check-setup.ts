@@ -156,7 +156,7 @@ assert.deepEqual(readdirSync("packs"), [`${SETUP_TEMPLATE}.json`]);
   assert.match(setup, /export async function finishSetup[\s\S]{0,160}done: true, stage: "job"/, "finishing keeps the last step");
   assert.doesNotMatch(page, /setupToBrand|Next: your brand book|setupToCompany|WaitingRun|FirstRun|TaskPicker/, "the old last steps are gone");
   {
-    const at = ['stage === "tools" && <Tools ', 'stage === "ai" && <Ai ', 'stage === "brand" && <Brand ', 'stage === "job" && <FirstJob '].map((x) => page.indexOf(x));
+    const at = ['stage === "tools" && <Tools ', 'stage === "ai" && <Ai ', 'stage === "brand" && <Brand ', 'stage === "job" && <Job '].map((x) => page.indexOf(x));
     assert.ok(at.every((i) => i >= 0) && at.every((i, k) => k === 0 || at[k - 1] < i), "Your tools, then Your AI, then Brand book, then Your first job");
     // Your AI: the steps, the member's own connection, a read-only status poll, and one action on to the Brand book
     assert.match(page, /<AiStep address=\{view\.address\} apps=\{view\.apps\} business=\{name\} who=\{aiWho\(app\)\} poll=\{myAppStatus\} next=\{setupAiDone\} owner=\{owner\} \/>/);
@@ -201,14 +201,17 @@ assert.deepEqual(readdirSync("packs"), [`${SETUP_TEMPLATE}.json`]);
     assert.match(bs, /\{!owner \? <span[\s\S]{0,200}: way === "ai" \? \(copied\s*\? <button[^>]*onClick=\{\(\) => go\(skip\)\}>\{busy \? "Saving…" : "Next: your first job"\}/, "after the copy, Next goes on to Your first job; a non-owner gets no Copy");
   }
   {
-    // Your first job: the job editor, or Jobs, and Back to the Brand book; only the owner finishes setup
+    // Pick your first job (jobs slice 4a): library jobs that fit, the New job page, or the Overview, and Back to the Brand
+    // book; only the owner finishes setup
     const fj = read("dashboard/components/firstJobStep.tsx");
-    assert.match(page, /<FirstJob owner=\{owner\} make=\{setupFirstJob\.bind\(null, "new"\)\} later=\{setupFirstJob\.bind\(null, "jobs"\)\} back=\{setupGo\.bind\(null, "brand"\)\} \/>/);
-    assert.match(fj, /action=\{make\} follow>Make your first job/);
-    assert.match(fj, /action=\{later\} follow>Not now, go to Jobs/);
+    assert.match(page, /<FirstJob owner=\{owner\} picks=\{picks\} make=\{setupFirstJob\.bind\(null, "new"\)\} later=\{setupFirstJob\.bind\(null, "jobs"\)\} back=\{setupGo\.bind\(null, "brand"\)\} \/>/);
+    assert.match(page, /pick: setupFirstJob\.bind\(null, `lib:\$\{c\.id\}`\)/, "each pick finishes setup through the same action");
+    assert.match(fj, /action=\{p\.pick\} follow>/);
+    assert.match(fj, /action=\{make\} follow>\{picks\.length \? "Pick from all jobs" : "Make your first job"\}/);
+    assert.match(fj, /action=\{later\} follow>Not now, go to Overview/);
     assert.match(fj, /action=\{back\}>Back/);
-    assert.match(fj, /\{owner \? \([\s\S]{0,600}\) : <span className="sub">An owner of this business finishes setup\.<\/span>\}/, "a non-owner sees no buttons");
-    assert.match(acts, /export async function setupFirstJob[\s\S]{0,400}finishSetup\(\);[\s\S]{0,200}href: to === "new" \? "\/jobs\/new" : "\/"/, "it finishes setup, then opens the job editor or Jobs");
+    assert.match(fj, /\{owner \? \([\s\S]{0,1200}\) : <span className="sub">An owner of this business finishes setup\.<\/span>\}/, "a non-owner sees no buttons");
+    assert.match(acts, /export async function setupFirstJob[\s\S]{0,400}finishSetup\(\);[\s\S]{0,500}href: lib \? `\/jobs\/new\?from=\$\{lib\.id\}` : to === "new" \? "\/jobs\/new" : "\/"/, "it finishes setup, then opens a library job, New job or the Overview");
     assert.match(acts, /export async function setupFirstJob[\s\S]{0,200}if \(!\(await inSetup\(\)\)\) return \{ ok: true, href: "\/"/, "after setup it only sends the founder home");
   }
   assert.match(page, /save=\{setupTools\} keep=\{setupUses\}/, "Your tools saves through its actions");
