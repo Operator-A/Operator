@@ -11,7 +11,7 @@ import { answerJobStep, archiveJobMap, pulseOf, retryJobStep, saveJobMap, startJ
 import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
 import { Mark } from "@/dashboard/components/mark";
 import { Select, type SelectOption } from "@/dashboard/components/select";
-import { ACTION_DONE, ASKS, ASK_WORDS, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, startWords, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
+import { ACTION_DONE, ASKS, ASK_WORDS, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 
 type Res = { ok: boolean; text: string; href?: string; problems?: Problem[] };
 const run = async (f: () => Promise<Res>): Promise<Res> => { try { return await f(); } catch (e) { return { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; } };
@@ -40,7 +40,7 @@ export function StartRun({ jobId, practice }: { jobId: string; practice: boolean
               <div key={i} className="jb-wait">
                 <span className="jb-dot" style={{ background: "#E5484D" }} />
                 <div className="jb-grow"><b>{p.step ? `Step ${p.step}: ${p.title}` : p.title}</b><span>{p.why}</span></div>
-                {p.fix.href.startsWith("?") ? <Link className="jb-btn" href={`/jobs/${jobId}`} onClick={() => setProblems(null)}>Close</Link> : <Link className="jb-btn" href={p.fix.href}>{p.fix.label}</Link>}
+                {p.fix.href.startsWith("?") ? <Link className="jb-btn" href={`/jobs/${jobId}`} onClick={() => setProblems(null)}>Close</Link> : <Link className="jb-btn" href={withBack(p.fix.href, jobId)}>{p.fix.label}</Link>}
               </div>
             ))}
             <button type="button" className="jb-btn" onClick={() => setProblems(null)}>Close</button>

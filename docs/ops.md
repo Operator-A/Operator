@@ -33,7 +33,7 @@ never moves an agent's Can do level, cap or budget.
 
 | Row | Level | Fix |
 | --- | --- | --- |
-| A department with an agent on duty has its report unwritten: no agent on duty holds its head seat, nor the company seat | Fix now | Put the head on duty (confirm), or Seat a head (no head, or a retired one) |
+| A department with an agent on duty has its report unwritten: no agent on duty holds its head seat, nor the company seat | Fix now | Put the head on duty (confirm), or Open Jobs (no head, or a retired one; department pages are gone) |
 | The company report isn't written | Fix now | Put the company seat's agent on duty, or seat one |
 | The org switch is off while jobs have a saved schedule | Fix now | Open the switch (Settings > Schedule) |
 | A connection is paused (a sign-in stopped working, or a custom server changed a tool) | Fix now | Sign in again / Open it |
@@ -56,10 +56,10 @@ scheduler reads it.
 | --- | --- | --- |
 | A run still "running" past its own time limit (6 minutes, or a long run's 35), up to 7 days old; one row per agent | Fix now | See the run |
 | Spending this month on pace for 1.5 times last month and at least $5 more (from the 3rd, once a full month is behind it) | Worth a look | See the biggest spender's runs |
-| An agent's runs this week cost 2 times or more what they did the 3 weeks before (at least 2 runs and 5 cents a run) | Worth a look | Open its page |
-| A department at 80% of its monthly budget with a week or more left | Worth a look | Change the budget |
-| A department that used up its monthly budget | Fix now | Change the budget |
-| An agent stopped by its daily budget on 3 or more of the last 7 days (UTC days, as the budget resets) | Worth a look | Change the budget |
+| An agent's runs this week cost 2 times or more what they did the 3 weeks before (at least 2 runs and 5 cents a run) | Worth a look | See its runs |
+| A department at 80% of its monthly budget with a week or more left | Worth a look | See the runs |
+| A department that used up its monthly budget | Fix now | See the runs |
+| An agent stopped by its daily budget on 3 or more of the last 7 days (UTC days, as the budget resets) | Worth a look | See its runs |
 | An active goal more than 3 days old with no reading in 3 days | Worth a look | Open the goal |
 
 Spend is `usage_ledger` run rows, read a page at a time past the API's row cap and bucketed by the business's own day

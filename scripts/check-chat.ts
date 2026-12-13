@@ -1,4 +1,4 @@
-// Checks Avery's chat and the Desk (core/chat-rules.ts, dashboard/desk.ts): a rule is saved only in
+// Checks Avery's chat and the Desk (core/chat-rules.ts): a rule is saved only in
 // the person's words, who a rule is for, the prompt, and the Desk's summary line. No database, no network.
 // Run: npm run check:chat
 import assert from "node:assert/strict";

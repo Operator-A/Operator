@@ -21,7 +21,6 @@
     "check:reactions": "npx --yes tsx scripts/check-reactions.ts",
     "check:learning": "npx --yes tsx scripts/check-learning.ts",
     "check:find-tool": "npx --yes tsx --conditions=react-server scripts/check-find-tool.ts",
-    "check:plans": "npx --yes tsx --conditions=react-server scripts/check-plans.ts",
     "check:chat": "npx --yes tsx --conditions=react-server scripts/check-chat.ts",
     "check:mcp": "npx --yes tsx scripts/check-mcp.ts",
     "check:operator-mcp": "npx --yes tsx scripts/check-operator-mcp.ts",
@@ -104,9 +103,11 @@
     "check:skills": "npx --yes tsx --conditions=react-server scripts/check-skills.ts",
     "check:long-runs": "npx --yes tsx --conditions=react-server scripts/check-long-runs.ts",
     "check:jobmaps": "npx --yes tsx scripts/check-jobmaps.ts",
+    "check:preflight-tools": "npx --yes tsx --conditions=react-server scripts/check-preflight-tools.ts",
     "check:no-drawers": "npx --yes tsx --conditions=react-server scripts/check-no-drawers.ts",
     "check:charts": "npx --yes tsx scripts/check-charts.ts",
-    "check:dropdowns": "npx --yes tsx scripts/check-dropdowns.ts"
+    "check:dropdowns": "npx --yes tsx scripts/check-dropdowns.ts",
+    "check:links": "npx --yes tsx scripts/check-links.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",

@@ -9,7 +9,6 @@ import { writeBlocker } from "@/core/gateway";
 import { controlsOn } from "./session";
 import { alerting, needs } from "./needs";
 import { deptOf } from "@/core/org-rules";
-import { companySeat } from "@/core/org";
 import { loadDeptDrafts, loadHandbookRows } from "@/core/handbook";
 import { HANDBOOK_HREF, draftsOf, handbookNeedLine, waitingRows } from "@/core/handbook-rules";
 import { DONE_DAYS, approvalExpiry, canMarkDone, doneKey, type FyiAbout, type InboxCard } from "./inbox-rules";
@@ -29,7 +28,6 @@ export interface InboxData {
   /** Why approving records a decision but writes nothing yet (real runs off, a sign-in missing), or null. */
   blocker: string | null;
   controls: boolean;
-  chief: string;
   /** Departments on the chart, for the picker. */
   depts: { id: string; name: string }[];
   /** The Ops check's counts, for Today's line; null when it can't be read. */
@@ -73,8 +71,6 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
   const deptName = (id: string | null | undefined) => (id ? org?.departments.find((d) => d.id === id)?.name ?? null : null);
   const agentDept = (aid: string | null) => (aid && org ? deptOf(org, aid)?.id ?? null : null);
   const nameOf = (aid: string | null) => (aid ? f.byId[aid]?.name ?? view?.names[aid] ?? aid : "OPERATOR");
-  const seat = org ? companySeat(org) : null;
-  const chief = (seat?.holder === "agent" && seat.agentId && f.byId[seat.agentId]?.name) || "Avery";
   const card = (c: Omit<InboxCard, "dept"> & { dept?: string }): InboxCard => ({ ...c, dept: c.dept ?? deptName(c.deptId) ?? "Company" });
   const hours = view?.staleHours ?? 72;
   const cards: InboxCard[] = [];
@@ -100,14 +96,14 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
   for (const i of view?.waiting ?? []) {
     cards.push(card({ id: `wt_${i.id}`, kind: "fyi", source: "waiting", ref: i.id, agentId: i.agent_id, who: nameOf(i.agent_id), deptId: i.department_id, title: `Approved, not applied yet: ${i.title}`, createdAt: i.decided_at ?? i.created_at, expiresAt: null, tool: i.tool, about: "waiting", line: i.action_status === "failed" ? "It failed. Retry when the cause is fixed." : "Waiting to be written" }));
   }
-  // what used to sit in Needs you and the bell: failed and stuck runs, budgets, jobs, lessons and so on (not "connect a tool", which is setup)
+  // what used to sit in Needs you and the bell: failed and stuck runs, budgets, lessons and so on (not "connect a tool", which is setup)
   // ids from where each alert opens, so a link to one still opens it after another clears
   const used = new Set<string>();
   alerting(needs(f)).forEach((n) => {
     let id = `fy_${n.source.from}_${n.href.replace(/[^A-Za-z0-9_.~:-]/g, "_").slice(0, 90)}`;
     for (let k = 2; used.has(id); k++) id = `${id.replace(/~\d+$/, "")}~${k}`;
     used.add(id);
-    cards.push(card({ id, kind: "fyi", source: "fyi", ref: n.href, agentId: n.agentId ?? null, who: n.agentId ? nameOf(n.agentId) : "OPERATOR", deptId: agentDept(n.agentId ?? null), title: n.title, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: n.href, line: n.sub, about: n.source.from as FyiAbout, ...(n.job ? { job: n.job } : {}), ...(n.source.from === "photos" ? { sig: photos.map((p) => `${p.date}~${p.merchant}~${p.amount_usd}`).join(",") } : {}) }));
+    cards.push(card({ id, kind: "fyi", source: "fyi", ref: n.href, agentId: n.agentId ?? null, who: n.agentId ? nameOf(n.agentId) : "OPERATOR", deptId: agentDept(n.agentId ?? null), title: n.title, createdAt: new Date(f.now).toISOString(), expiresAt: null, href: n.href, line: n.sub, about: n.source.from as FyiAbout, ...(n.source.from === "photos" ? { sig: photos.map((p) => `${p.date}~${p.merchant}~${p.amount_usd}`).join(",") } : {}) }));
   });
   // the Ops check's Fix-now rows (slice 2): one card per cause, replacing the failed run, stuck run and budget cards
   for (const x of ops?.findings ?? []) {
@@ -134,7 +130,7 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
   const by = <T,>(xs: readonly T[], id: (x: T) => string) => Object.fromEntries(xs.map((x) => [id(x), x]));
   return {
     cards: shownCards, doneKeys, photos, learnedOn: ln?.onCard.length ?? 0,
-    done: doneRows.slice(0, 20).map((r) => ({ key: r.card_key, title: r.title, at: r.done_at })), view, blocker, controls, chief, trust,
+    done: doneRows.slice(0, 20).map((r) => ({ key: r.card_key, title: r.title, at: r.done_at })), view, blocker, controls, trust,
     approvals: by([...pendingAll, ...(view?.waiting ?? [])], (i) => i.id),
     questions: by(asked, (q) => q.id),
     depts: (org?.departments ?? []).map((d) => ({ id: d.id, name: d.name })),

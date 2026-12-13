@@ -6,7 +6,9 @@
 import { scrubSecrets } from "@/core/mcp-rules";
 import { fromOutside } from "@/core/desk-rules";
 import { wallToMs, zoneOk, zoneParts } from "@/core/calendar-rules";
-import { shortDay } from "@/core/plan-rules";
+
+/** "Dec 13" for a "YYYY-MM-DD" day. */
+const shortDay = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 /** The triggers that are the agent doing its job; a try, chat, interview, approval or hand-back gets no evidence.
  *  ("event" is listed for a run an event starts by itself; today an event starts a chain, whose runs are "chain".) */

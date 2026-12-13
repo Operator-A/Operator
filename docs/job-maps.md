@@ -32,6 +32,12 @@ roster, OPERATOR's MCP `list_agents`, the Ops check).
 Start runs **preflight** first: every model step's provider has a key, every tool is connected, and (for a real run) real
 runs are on. Each problem comes back with one fix link, and nothing starts until all are fixed.
 
+"Connected" is one answer for the menus and preflight (`core/tool-gap-rules.ts` `toolGaps`): every sign-in or setting a
+tool needs (the Browser's own key for Look at web pages), and for an action the gateway's write sign-in that applies it
+(Klaviyo campaign drafts, Stripe invoice drafts…). Tools behind the same missing sign-in fold into one row whose button
+opens that connection's Sign-ins tab with a Back to the job link; a step that sends a form also needs a site marked Can
+send forms (Web's Sites tab). `check:preflight-tools`.
+
 Then `advance` moves the run: a step starts once every step it waits on is done. Your steps wait for you; code steps work
 out their number at once; model and tool steps are queued as `jobmap_step` work (at most 3 at once per run), each a run of
 the step's doer through `withRun` (trigger `job`), inside the doer's daily budget and the job's budget left (at most $2 a
@@ -175,10 +181,19 @@ its edit form), the goal store and form (`core/goals.ts`, `core/goal-form*.ts`, 
 brief, the Ops check's "stopped updating" row, a goal as an agent's scoreboard number (it reads as none now) and in
 Did it help, a pack's starting goals (still a list in the file, never installed), and the built-in connectors' number
 sampling that only fed the goal picker (`core/builtin-numbers.ts`). Numbers from a server you added stay: Settings' cost
-of goods picks one (`core/measures.ts` `ownMeasureDefs`), and Connections lists them under Numbers. A head's weekly plan
-job is ticked from the Inbox (`dashboard/inboxActions.ts` `planJobDone`). Migration `20270303090000_no_goals.sql` deletes
+of goods picks one (`core/measures.ts` `ownMeasureDefs`), and Connections lists them under Numbers. Migration `20270303090000_no_goals.sql` deletes
 queued goal readings and narrows `jobs.kind` (run on the owner's go); the `goals` and `goal_readings` tables stay for
 history, unread.
+
+## Weekly plans and old page links gone (slice 2, decided 2026-12-13)
+
+Heads' weekly plans went with the heads: the `week_plan` and `plan_week` tools, `core/plans.ts`, `core/plan-rules.ts`,
+the Inbox's "job for you" FYI and its Mark done (`planJobDone`). The `plans` table stays for history, unread; no
+migration. Every link that opened a removed page now goes somewhere that exists: a link about an agent opens its runs
+on Activity (`dashboard/agent-href.ts`), a missing tool points at the connection's Tools tab, the Ops check's budget
+rows open the runs, a live run in the header opens the run, and the Ask and Discuss buttons (run brief, Inbox) are gone
+with the Ask pages. The agent page's leftover Desk tab, greeting and helpers were deleted. `check:links` fails on any
+address in `app/`, `dashboard/` or `core/` whose first part isn't a folder under `app/`.
 
 ## Fixes from the first real practice run (2026-12-13)
 

@@ -14,6 +14,7 @@ import { Avatar } from "@/dashboard/components/ui";
 import { when } from "@/dashboard/format";
 import { UsePicker } from "@/dashboard/components/connectionUse";
 import { OffList, TurnOff } from "@/dashboard/components/connectionOff";
+import { agentHref } from "@/dashboard/agent-href";
 
 const PATH = {
   ask: "M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8a8 8 0 0 0 16 0v-3a2 2 0 0 0-4 0",
@@ -51,7 +52,7 @@ function Row({ r, f, conn, canSet }: { r: RowView; f: CrewFloor; conn: string; c
         </>}
         {!r.settable && r.uses.length > 0 && <>
           <span className="cx-k">Per agent</span>
-          <div className="cx-agents">{r.uses.map((u) => <Link key={u.id} href={`/agents/${u.id}`} className="cx-agent"><b>{u.name}</b><span className="t-ask">{r.kind === "report" ? "After a run" : USE[u.use]}</span></Link>)}</div>
+          <div className="cx-agents">{r.uses.map((u) => <Link key={u.id} href={agentHref(u.id)} className="cx-agent"><b>{u.name}</b><span className="t-ask">{r.kind === "report" ? "After a run" : USE[u.use]}</span></Link>)}</div>
         </>}
         {r.only && <span className="cx-detail">Only {names(r.only)} may hold this. That rule is in code.</span>}
         {r.kind === "write" && <span className="cx-floor">Whatever you pick, the limits in code still hold: caps, refusals and a fresh check right before it goes out. Allow waits the undo window first.</span>}

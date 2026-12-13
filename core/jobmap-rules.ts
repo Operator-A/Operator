@@ -257,7 +257,18 @@ export interface PreflightFacts {
   connected: ReadonlySet<string>;
   /** Whether real runs may start (the business's switch is on). Practice runs don't need it. */
   realRunsOn: boolean;
+  /**
+   * For a tool that isn't ready: what is missing and the page that fixes it (the connection's Sign-ins tab), worked out
+   * from the connections in code. A tool without one falls back to the Connections list.
+   */
+  fixes?: Readonly<Record<string, ToolFix>>;
+  /** Sites the owner marked Can send forms (docs/browser.md). A step whose action is in `formTools` needs one. */
+  formSites?: number;
+  /** The actions that send a form (the Browser's Fill and send a form), named by the caller from the catalog. */
+  formTools?: ReadonlySet<string>;
 }
+/** What stops one tool, and where to fix it: `what` finishes "… isn't connected" style sentences, e.g. "Web's Browser key". */
+export interface ToolFix { conn: string; what: string; href: string }
 export interface Problem { step: number; title: string; why: string; fix: { label: string; href: string } }
 export const MODEL_KEYS_HREF = "/connections";
 export const CONNECTIONS_HREF = "/connections";
@@ -269,12 +280,34 @@ export function preflight(map: JobMap, facts: PreflightFacts, practice: boolean,
     const at = { step: i + 1, title: s.title };
     if (s.kind !== "model" && s.kind !== "action") return;
     if (!facts.modelsReady.has(s.model)) out.push({ ...at, why: "Its model's provider has no key saved.", fix: { label: "Add the key", href: MODEL_KEYS_HREF } });
+    // one row per thing to fix: two tools behind the same missing sign-in are one problem, with one button
+    const byFix = new Map<string, { labels: string[]; fix?: ToolFix }>();
     for (const t of s.kind === "action" ? [...s.tools, s.action] : s.tools) {
-      if (!facts.connected.has(t)) out.push({ ...at, why: `${cat.tools[t]?.label ?? t} isn't connected.`, fix: { label: "Connect it", href: CONNECTIONS_HREF } });
+      if (facts.connected.has(t)) continue;
+      const fix = facts.fixes?.[t];
+      const key = fix?.href ?? CONNECTIONS_HREF;
+      const row = byFix.get(key) ?? { labels: [], fix };
+      row.labels.push(cat.tools[t]?.label ?? t);
+      byFix.set(key, row);
+    }
+    for (const [href, { labels, fix }] of byFix) {
+      const tools = listWords(labels);
+      out.push({ ...at, why: fix ? `${tools} ${labels.length > 1 ? "need" : "needs"} ${fix.what}, and it isn't connected.` : `${tools} ${labels.length > 1 ? "aren't" : "isn't"} connected.`, fix: { label: fix ? `Connect ${fix.conn}` : "Connect it", href } });
+    }
+    if (s.kind === "action" && facts.formTools?.has(s.action) && facts.connected.has(s.action) && !facts.formSites) {
+      out.push({ ...at, why: `${cat.tools[s.action]?.label ?? "Sending a form"} only sends on a site you marked Can send forms, and none is.`, fix: { label: "Pick a site", href: FORM_SITES_HREF } });
     }
   });
   if (!practice && !facts.realRunsOn) out.unshift({ step: 0, title: "This business", why: "Real runs are off for this business, so nothing would start.", fix: { label: "Try a practice run instead", href: "?practice=1" } });
   return out;
+}
+/** Where the owner marks a site Can send forms (docs/browser.md slice 3). */
+export const FORM_SITES_HREF = "/connections/web?tab=sites";
+const listWords = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+/** A fix link on Connections that comes back to the job afterwards (the connection page's "Back to the job"). */
+export function withBack(href: string, jobId: string): string {
+  if (!href.startsWith("/connections") || !/^[0-9a-f-]{36}$/.test(jobId)) return href;
+  return `${href}${href.includes("?") ? "&" : "?"}back=${encodeURIComponent(`/jobs/${jobId}`)}`;
 }
 
 // ---- A run: which steps may start, and what the run is doing

@@ -175,7 +175,7 @@ assert.ok(!canMarkDone({ ...fy, source: "scheduled" }) && !canMarkDone({ ...fy, 
 assert.notEqual(doneKey({ ...fy, sig: "2026-12-01~A~10" }), doneKey({ ...fy, sig: "2026-12-02~B~10" }), "same count, other charges: a new card");
 assert.ok(!canMarkDone(qa) && !canMarkDone({ ...fy, kind: "approve" }), "Approve and Answer cards leave by being decided");
 assert.ok(!canMarkDone({ ...fy, source: "approval" }) && !canMarkDone({ ...fy, source: "offer" }), "a draft with its lead and a suggested Allow aren't hidden by Done");
-assert.ok(!canMarkDone({ ...fy, about: "job", job: { planId: "p", n: 1, words: "" } }), "a job for you is ticked on its plan instead");
+assert.ok(!("job" in FYI_LINK) && !/planJobDone|jobsForYou/.test(read("dashboard/components/inbox.tsx") + read("dashboard/data.ts")), "heads' weekly plans were removed (jobs slice 2): no plan job cards");
 for (const bad of ["", "x", "a|B", "a b|1", `${"a".repeat(151)}|1`, "a|123456789", null, 3]) assert.ok(!isDoneKey(bad), `refused key ${String(bad)}`);
 assert.equal(doneKey({ ...fy, id: "z".repeat(300) }).split("|")[0].length, 150, "long ids are cut to fit the key");
 assert.equal(DONE_DAYS, 30);
@@ -185,11 +185,10 @@ for (const [k, v] of Object.entries(FYI_LINK)) assert.ok(v && v !== "Open", `${k
 const inbox = read("dashboard/inbox.ts"), ibxView = read("dashboard/components/inbox.tsx"), acts = read("dashboard/inboxActions.ts");
 assert.match(inbox, /from\("inbox_done"\)[\s\S]*?x\.error \? \[\]/, "done rows are read in the same round, and none hide until the migration is applied");
 assert.match(inbox, /canMarkDone\(c\)/, "only cards that can be marked done are hidden");
-assert.ok(/^"use server";/.test(acts) && (acts.match(/await asRole\("approver"\)/g) ?? []).length === 3, "Done, Undo and ticking a plan job check the role first");
+assert.ok(/^"use server";/.test(acts) && (acts.match(/await asRole\("approver"\)/g) ?? []).length === 2, "Done and Undo check the role first");
 assert.match(acts, /isDoneKey\(key\)/, "a key from the browser is checked before it is saved");
 assert.ok(!/router\.refresh/.test(acts + ibxView), "no client refresh after Done");
 assert.match(ibxView, /markDone\.bind\(null, doneK, c\.title\)/, "the open FYI has Done");
-assert.match(ibxView, /planJobDone\.bind\(null, c\.job\.planId, c\.job\.n, true\)/, "a job for you is marked done right on its card");
 assert.match(ibxView, /undoDone\.bind\(null, x\.key\)/, "History lists what was marked done, with Undo");
 assert.ok(!/>Open<\/Link>/.test(ibxView), "no bare Open link: each FYI says where it goes");
 assert.match(read("core/tenancy.ts"), /"inbox_done"/, "the table is a tenant table");

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useOptimistic, useState, useTransition } from "react";
 import { setRowUse } from "@/dashboard/actions";
 import { Select } from "@/dashboard/components/select";
+import { agentHref } from "@/dashboard/agent-href";
 
 type Pick = "off" | "ask" | "allow";
 export interface UseAgent { id: string; name: string; use: "off" | "ask" | "allow_undo" | "allow" }
@@ -33,7 +34,7 @@ export function UsePicker({ conn, server, tool, kind, uses, addable, canSet }: {
 
   if (!canSet) {
     return shown.length ? (
-      <div className="cx-agents">{shown.map((u) => <Link key={u.id} href={`/agents/${u.id}`} className="cx-agent"><b>{u.name}</b><span className={`t-${asPick(u.use) === "allow" ? "allow" : "ask"}`}>{WORD[asPick(u.use)]}</span></Link>)}</div>
+      <div className="cx-agents">{shown.map((u) => <Link key={u.id} href={agentHref(u.id)} className="cx-agent"><b>{u.name}</b><span className={`t-${asPick(u.use) === "allow" ? "allow" : "ask"}`}>{WORD[asPick(u.use)]}</span></Link>)}</div>
     ) : <span className="cx-detail">No agent has it. The owner gives it here.</span>;
   }
   return (
@@ -42,7 +43,7 @@ export function UsePicker({ conn, server, tool, kind, uses, addable, canSet }: {
         <div className="cx-agents">
           {shown.map((u) => (
             <span key={u.id} className="cx-agent on">
-              <Link href={`/agents/${u.id}`}><b>{u.name}</b></Link>
+              <Link href={agentHref(u.id)}><b>{u.name}</b></Link>
               <span role="group" aria-label={`${u.name}: ${tool}`} className="cx-seg">
                 {opts.map((o) => <button key={o} type="button" aria-pressed={asPick(u.use) === o} disabled={busy} onClick={() => asPick(u.use) !== o && pick(u.id, u.name, o)}>{WORD[o]}</button>)}
               </span>

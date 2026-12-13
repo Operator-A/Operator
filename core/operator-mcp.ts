@@ -342,7 +342,7 @@ async function getReport(origin: string, args: Args): Promise<ToolAnswer> {
   const scope = dept ? dept.id : COMPANY_SCOPE;
   const [reports, tz] = await Promise.all([latestReports(scope), orgTz()]);
   const r = reports[period];
-  const link = dept ? `${origin}/dept/${encodeURIComponent(dept.id)}${period === "week" ? "?report=week" : ""}` : `${origin}/${period === "week" ? "?report=week" : ""}`;
+  const link = `${origin}/activity`; // department and company pages are gone (decided 2026-12-13)
   const whose = dept ? dept.name : "the company";
   if (!r) return { text: answerText({ report: whose, period, written: null, note: `No ${period === "week" ? "7-day" : "daily"} report for ${whose} yet. ${dept ? "A department’s is written after its morning runs, by noon at the latest." : "The company’s is written once every department has its report, by 1 PM at the latest."}` }, link) };
   const at = (t: string) => new Date(t).toLocaleString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
