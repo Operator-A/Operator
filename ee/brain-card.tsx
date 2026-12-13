@@ -6,6 +6,7 @@ import { requireSession } from "@/dashboard/data";
 import { brainSettings, savedSnapshot } from "@/core/brain";
 import { BRAIN_FLOOR, BUSINESS_KINDS, KIND_WORDS } from "@/core/brain-rules";
 import { saveBrain } from "./brain-actions";
+import { Select } from "@/dashboard/components/select";
 
 export async function BrainCard({ query }: { query: Readonly<Record<string, string | undefined>> }) {
   const [me, s, snap] = await Promise.all([requireSession(), brainSettings(), savedSnapshot()]);
@@ -27,10 +28,7 @@ export async function BrainCard({ query }: { query: Readonly<Record<string, stri
         </label>
         <div className="set-row rule">
           <label className="set-row-k" htmlFor="brain-kind">Kind of business<span className="muted set-hint">So you&apos;re compared with businesses like yours.</span></label>
-          <select className="input" name="kind" id="brain-kind" defaultValue={s.kind ?? ""} disabled={!owner} style={{ maxWidth: 260 }}>
-            <option value="">Not picked yet</option>
-            {BUSINESS_KINDS.map((k) => <option key={k} value={k}>{KIND_WORDS[k]}</option>)}
-          </select>
+          <Select name="kind" id="brain-kind" title="Kind of business" defaultValue={s.kind ?? ""} disabled={!owner} style={{ width: 260, maxWidth: "100%" }} options={[{ value: "", label: "Not picked yet" }, ...BUSINESS_KINDS.map((k) => ({ value: k, label: KIND_WORDS[k] }))]} />
         </div>
         <div className="row rule" style={{ justifyContent: "flex-end", paddingTop: 12 }}>
           {owner ? <button className="btn dark sm">Save</button> : <span className="muted" style={{ fontSize: 12 }}>Only an owner can change this.</span>}

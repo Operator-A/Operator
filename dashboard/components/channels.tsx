@@ -7,6 +7,7 @@ import type { ActionResult } from "@/dashboard/actions";
 import type { ChannelState } from "@/core/channels";
 import { CHANNEL_CAPS, WANT_KEYS, WANT_WORDS, hourWords, type WantKey } from "@/core/channel-words";
 import { Toast } from "./client";
+import { Select } from "@/dashboard/components/select";
 
 export interface ChannelActs {
   connect: () => Promise<ActionResult & { url?: string; qr?: string; expiresAt?: string }>;
@@ -119,9 +120,9 @@ export function Channels({ initial, zone, chief, acts }: { initial: ChannelState
             <span className="chn-label" style={{ marginTop: 6 }}>Quiet hours</span>
             <div className="chn-line chn-quiet">
               <label htmlFor="chn-from">From</label>
-              <select id="chn-from" value={link.quietFrom} disabled={busy} onChange={(e) => quiet(Number(e.target.value), link.quietTo)}>{HOURS.map((h) => <option key={h} value={h}>{hourWords(h)}</option>)}</select>
+              <Select id="chn-from" size="sm" title="Quiet from" value={String(link.quietFrom)} disabled={busy} onChange={(v) => quiet(Number(v), link.quietTo)} options={HOURS.map((h) => ({ value: String(h), label: hourWords(h) }))} />
               <label htmlFor="chn-to">to</label>
-              <select id="chn-to" value={link.quietTo} disabled={busy} onChange={(e) => quiet(link.quietFrom, Number(e.target.value))}>{HOURS.map((h) => <option key={h} value={h}>{hourWords(h)}</option>)}</select>
+              <Select id="chn-to" size="sm" title="Quiet until" value={String(link.quietTo)} disabled={busy} onChange={(v) => quiet(link.quietFrom, Number(v))} options={HOURS.map((h) => ({ value: String(h), label: hourWords(h) }))} />
               <span className="chn-quiet-t">{link.quietFrom === link.quietTo ? `${zone}. No quiet hours: cards come any time.` : `${zone}. Cards that come in then arrive in one message at ${hourWords(link.quietTo)}.`}</span>
             </div>
             <div className="chn-row chn-foot">

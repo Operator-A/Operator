@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import type { ActionResult } from "@/dashboard/actions";
 import { ROLES, ROLE_LABELS, ROLE_WORDS, type Role } from "@/core/roles";
 import { Toast } from "./client";
+import { Select } from "@/dashboard/components/select";
 
 export interface PersonLine { id: string; email: string; role: Role; you: boolean; lastSignIn: string | null }
 
@@ -29,9 +30,7 @@ export function People({ people, canEdit, add, setRole, remove, tz }: { people: 
           </span>
           {canEdit ? (
             <span className="row" style={{ gap: 8 }}>
-              <select className="input" style={{ width: "auto" }} aria-label={`Role for ${p.email}`} value={p.role} disabled={busy} onChange={(e) => run(() => setRole(p.id, e.target.value))}>
-                {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
-              </select>
+              <Select size="sm" label={`Role for ${p.email}`} value={p.role} disabled={busy} onChange={(v) => run(() => setRole(p.id, v))} options={ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))} />
               <button className="btn ghost sm" disabled={busy} onClick={() => run(() => remove(p.id))}>Remove</button>
             </span>
           ) : <span className="pill sm">{ROLE_LABELS[p.role]}</span>}
@@ -41,9 +40,7 @@ export function People({ people, canEdit, add, setRole, remove, tz }: { people: 
         <div className="stack rule" style={{ gap: 8, paddingTop: 12 }}>
           <div className="row wrap" style={{ gap: 8 }}>
             <input className="input" style={{ flex: 2, minWidth: 200 }} type="email" placeholder="email@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <select className="input" style={{ flex: 1, minWidth: 120 }} aria-label="Role" value={role} onChange={(e) => setNewRole(e.target.value as Role)}>
-              {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
-            </select>
+            <Select style={{ flex: 1, minWidth: 120 }} label="Role" value={role} onChange={(v) => setNewRole(v as Role)} options={ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }))} />
             <button className="btn dark sm" disabled={busy || !email.trim()} onClick={() => run(() => add(email, role), () => setEmail(""))}>Add person</button>
           </div>
           <span className="sub">{ROLE_LABELS[role]}: {ROLE_WORDS[role]}</span>
