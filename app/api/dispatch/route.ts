@@ -76,7 +76,6 @@ async function schedule(origin: string, now: number) {
   // jobs (docs/job-maps.md): each running job moves on, so a step holding on a card settles once the card is applied; never stops the scheduler
   // jobs on a schedule (slice 2, part 2): each due one starts once, through preflight, only while the business is on; never stops the scheduler
   const jobStarts = on ? await startScheduledJobs(origin, now, tz).catch((e) => { console.error("[dispatch] job starts", e instanceof Error ? e.message : e); return []; }) : [];
-  const jobRuns = await tickJobRuns(origin).catch((e) => { console.error("[dispatch] job runs", e instanceof Error ? e.message : e); return 0; });
   // who does each step, counted once a day for the Overview's then/now bars (overview map slice 2); never stops the scheduler
   const handoffDay = await snapHandoffDay(now, tz).catch((e) => { console.error("[dispatch] handoff day", e instanceof Error ? e.message : e); return false; });
   const stale = await failStale(now);
@@ -86,6 +85,8 @@ async function schedule(origin: string, now: number) {
   await Promise.all(due.map((id) => kick(origin, id)));
   // trusted actions never stop the scheduler; with controls off they wait, as approved ones do
   const trusted = controlsOn() ? await applyTrusted(new Date(now)).catch((e) => { console.error("[dispatch] trusted", e instanceof Error ? e.message : e); return null; }) : null;
+  // after trusted actions are applied, so a step holding on one settles in this same round
+  const jobRuns = await tickJobRuns(origin).catch((e) => { console.error("[dispatch] job runs", e instanceof Error ? e.message : e); return 0; });
   // alerts read the state after this round's work, and never stop the scheduler
   // the shared-brain snapshot never stops the scheduler either; at most one a day
   const brain = edition() === "cloud" ? await takeSnapshot().catch((e) => { console.error("[dispatch] brain", e instanceof Error ? e.message : e); return "failed"; }) : null;

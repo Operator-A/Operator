@@ -216,6 +216,13 @@ words quoted when it said why), What you can do, at most two buttons (Save the m
 Open the card or Run again; map changes stay owner only) and Details, which folds the engine's own reason. A red bar under the
 job's title jumps to the first blocked step. `check:jobmaps` fails on any reason the engine writes that `blockOf` doesn't know.
 
+## A decided card moves its job on at once (2026-12-13)
+
+A tool step holds until its cards are applied. Approving, turning down, cancelling, retrying, editing or sending back a card
+now moves every run holding on it on right after the response (`wakeHoldingRuns`, reading the cards' own status again), so
+the next step starts within seconds instead of at the scheduler's next round (up to 15 minutes). The scheduler still moves
+running jobs on every round, now after it applies trusted actions, as the fallback.
+
 ## Hand off a step (slice 3a, decided 2026-12-13)
 
 - **Ask me / Allow on a tool step.** A step that sends or saves shows its level on the job page. The level is the step's own
