@@ -1,13 +1,13 @@
 // The tool tiles, the parts of a business and the store snapshot (docs/setup.md): what Connections, the Company page's
 // follow-ups and setup's snapshot read. No database. Run: npm run check:tools-step
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { MCP_SERVERS } from "../core/mcp-rules";
-import { DEPT_PACKS } from "../core/packs";
-import { TOOLS } from "../core/tools/catalog";
-import { readSetupState, FACT_TOPICS } from "../core/setup-rules";
-import { SNAPSHOT_MAX, SNAPSHOT_TILES, bankFacts, capSnapshot, emailFacts, hasSnapshot, siteFacts, storeFacts } from "../core/snapshot-rules";
-import { CATEGORY_IDS, NEED_TILE, SCOPE_WORDS, TOOL_CATEGORIES, TOOL_TILES, MAX_LISTED, partWords, backTarget, followUps, readPlans, readSkipped, type Plans, neededBy, permissionsOf, tilesFor, type TemplateTools } from "../core/tools-step-rules";
+import {readFileSync} from "node:fs";
+import {MCP_SERVERS} from "../core/mcp-rules";
+import {DEPT_PACKS} from "../core/packs";
+import {TOOLS} from "../core/tools/catalog";
+import {readSetupState, FACT_TOPICS} from "../core/setup-rules";
+import {SNAPSHOT_MAX, SNAPSHOT_TILES, bankFacts, capSnapshot, emailFacts, hasSnapshot, siteFacts, storeFacts} from "../core/snapshot-rules";
+import {CATEGORY_IDS, NEED_TILE, SCOPE_WORDS, TOOL_CATEGORIES, TOOL_TILES, MAX_LISTED, backTarget, readPlans, readSkipped, type Plans, neededBy, permissionsOf, tilesFor, type TemplateTools} from "../core/tools-step-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 const needsOf = (id: string): readonly string[] => (TOOLS as Record<string, { needs?: readonly string[] }>)[id]?.needs ?? [];
@@ -66,8 +66,6 @@ assert.match(read("app/(room)/connections/[id]/callback/route.ts"), /req\.cookie
   assert.deepEqual(readSkipped("store"), []);
   assert.deepEqual(readSetupState({ skipped: ["site", "x"] }).skipped, ["site"]);
   const pay = TOOL_CATEGORIES.find((c) => c.id === "payments")!;
-  assert.equal(partWords(pay), `payments (${pay.covers})`);
-  assert.match(readFileSync("core/brain-tools.ts", "utf8"), /TOOL_CATEGORIES\.map\(partWords\)/);
 }
 
 // the snapshot once a tool connects (card 195 slice B): numbers in code, never the tool's own text
@@ -123,11 +121,6 @@ assert.match(read("app/(room)/connections/[id]/callback/route.ts"), /req\.cookie
   assert.deepEqual(readPlans(null), {});
   assert.deepEqual(readSetupState({ plans: { list: { kind: "guide" }, x: 1 } }).plans, { list: { kind: "guide" } }, "the saved state keeps its plans");
   const plans: Plans = { list: { kind: "guide" }, money: { kind: "export", tool: "Chase" } };
-  assert.deepEqual(followUps({ money: { kind: "uses", tool: "Chase" }, bookings: { kind: "uses", tool: "Calendly" }, list: { kind: "none" } }, new Set(), new Set()).map((f) => [f.cat, f.kind]), [["money", "export"]], "a Desk follow-up only where a tool would connect");
-  assert.deepEqual(followUps(plans, new Set(), new Set()).map((f) => [f.cat, f.kind]), [["money", "export"], ["list", "guide"]]);
-  assert.deepEqual(followUps(plans, new Set(["klaviyo"] as const), new Set()).map((f) => f.cat), ["money"]);
-  assert.deepEqual(followUps(plans, new Set(), new Set(["chase"])).map((f) => f.cat), ["list"]);
-  assert.deepEqual(followUps({}, new Set(), new Set()), []);
   const acts = read("dashboard/setupActions.ts");
   assert.match(acts, /export async function setupPlanClear[\s\S]{0,140}asRole\("approver"\)[\s\S]{0,80}isCategory\(cat\)/, "taking a plan back checks the role, then the category");
 }

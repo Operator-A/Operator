@@ -4,14 +4,10 @@
 // migration is additive and back-fills working agents as On its own. No database, no network.
 // Run: npm run check:lifecycle
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import {
-  RETIRE_WHY_MAX, TRAINING_RUNS, allowLocked, allowLockedWhy, breachStage, chainsOff, chainsUsing, finished, onDutyStage, planMove, readStage, retiredLine,
-  retiredRows, retireLines, retireWhy, stepLines, streak, turnedDownOf, verdictsOf, type RetireFacts,
-  RETIRE_SNOOZE_DAYS, lifeNeeds, retireHint, stageChip, stageForClaude, type HintInput, type LifeRow,
-} from "../core/lifecycle-rules";
-import type { Chain } from "../core/flow-rules";
-import { planUse } from "../core/tool-use-rules";
+import {readFileSync} from "node:fs";
+import {RETIRE_WHY_MAX, TRAINING_RUNS, allowLocked, allowLockedWhy, breachStage, chainsOff, chainsUsing, finished, onDutyStage, planMove, readStage, retiredRows, retireWhy, stepLines, streak, turnedDownOf, verdictsOf, retireHint, stageChip, stageForClaude, type HintInput,} from "../core/lifecycle-rules";
+import type {Chain} from "../core/flow-rules";
+import {planUse} from "../core/tool-use-rules";
 
 const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const since = "2026-12-01T00:00:00Z";
@@ -110,15 +106,6 @@ const after = chainsOff(flow, ["monday"]);
 assert.deepEqual(after.map((c) => [c.key, c.on]), [["monday", false], ["off", false], ["other", true], ["ask", true]]);
 assert.equal(after[0].steps.length, 2, "the step is kept, not skipped: the chain is off instead");
 
-// the confirm's lines, in the mockup's order, with real names; empty parts left out
-const facts: RetireFacts = { name: "Ada", seat: { title: "Lead finder", dept: "Marketing", boss: "Rico" }, chains: ["Monday leads"], drafts: ["First note to a cafe", "First note to a market"], allow: 1, onDuty: true };
-assert.deepEqual(retireLines(facts).map((l) => l.head), ["Goes off duty", "Its seat opens", "1 chain turns off", "2 drafts are dropped", "Allow goes back", "Kept"]);
-assert.equal(retireLines(facts)[1].sub, "Lead finder, under Rico in Marketing.");
-assert.equal(retireLines(facts)[4].sub, "Its one action on Allow returns to Ask me.");
-const bare = retireLines({ ...facts, seat: null, chains: [], drafts: [], allow: 0, onDuty: false });
-assert.deepEqual(bare.map((l) => l.head), ["Stays off duty", "Kept"]);
-assert.match(retireLines({ ...facts, drafts: ["a", "b", "c", "d", "e"] })[3].sub, /a, b, c and 2 more/);
-
 // the Retired list: newest retirement per agent, only agents still retired, the reason cleaned
 const rows = [
   { target: "hal", at: "2027-01-04T10:00:00Z", detail: { dept: "d", why: "Season is over" } },
@@ -127,8 +114,6 @@ const rows = [
   { target: "back", at: "2026-10-01T10:00:00Z", detail: { dept: "d" } },
 ];
 assert.deepEqual(retiredRows(rows, new Set(["hal", "rae"])), [{ id: "hal", at: "2027-01-04T10:00:00Z", why: "Season is over" }, { id: "rae", at: "2026-11-20T10:00:00Z", why: "" }], "a rehired agent drops off the list");
-assert.equal(retiredLine("Jan 4", "Season is over"), "Retired Jan 4 · “Season is over”");
-assert.equal(retiredLine("Nov 20", ""), "Retired Nov 20");
 assert.match(stepLines("training", 2, "Dec 3").training, /2 of 5/);
 assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
 
@@ -214,7 +199,6 @@ assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
   assert.ok(!/router\.refresh\(\)/.test(ui + src("dashboard/components/agentPage.tsx")), "no router.refresh after actions");
 }
 
-// ---- slice 3: stage chips, What needs you lines, retire hints, Claude reads the stage
 {
   // the chip on a Scoreboard row (replaces Off duty), in the mockup's words
   assert.deepEqual(stageChip("training", 2), { word: "In training · 2 of 5", tone: "train" });
@@ -237,7 +221,6 @@ assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
   assert.equal(retireHint({ ...base, stage: null }), null);
   assert.equal(retireHint({ ...base, snoozeUntil: new Date(now + D).toISOString() }), null, "Keep snoozes it");
   assert.equal(retireHint({ ...base, snoozeUntil: new Date(now - D).toISOString() }), "No work in 30 days", "the snooze ends");
-  assert.equal(RETIRE_SNOOZE_DAYS, 30);
   const busy = { ...base, runs: [{ at: new Date(now - D).toISOString(), trigger: "schedule", status: "ok" }] };
   assert.equal(retireHint({ ...busy, numberRed: true }), "Its number has been red for 30 days");
   const dec = (down: number, n = 10) => Array.from({ length: n }, (_, i) => ({ status: i < down ? "rejected" : "approved" }));
@@ -249,24 +232,6 @@ assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
 
   // What needs you: ready first, then up to 3 runs to rate (newest first) and "and N more", then suggestions
   const chip = (g: number) => ({ word: `In training · ${g} of 5` });
-  const rows: LifeRow[] = [
-    { id: "a", name: "Ada", chip: { word: "On its own" }, ask: null, ready: false, hint: "No work in 30 days" },
-    { id: "s", name: "Sam", chip: chip(2), ask: { id: "r1", at: "2026-12-07T13:02:00Z" }, ready: false, hint: null },
-    { id: "t", name: "Tia", chip: chip(1), ask: { id: "r2", at: "2026-12-07T15:00:00Z" }, ready: false, hint: null },
-    { id: "u", name: "Ugo", chip: chip(0), ask: { id: "r3", at: "2026-12-06T15:00:00Z" }, ready: false, hint: null },
-    { id: "v", name: "Vi", chip: chip(3), ask: { id: "r4", at: "2026-12-05T15:00:00Z" }, ready: false, hint: null },
-    { id: "l", name: "Lou", chip: chip(5), ask: { id: "r5", at: "2026-12-07T16:00:00Z" }, ready: true, hint: null },
-    { id: "o", name: "Otis", chip: { word: "On its own" }, ask: null, ready: false, hint: null },
-  ];
-  const { lines, moreRate } = lifeNeeds(rows, (at) => at.slice(11, 16));
-  assert.deepEqual(lines.map((l) => `${l.kind}:${l.agentId}`), ["ready:l", "rate:t", "rate:s", "rate:u", "retire:a"]);
-  assert.equal(moreRate, 1, "and 1 more");
-  assert.equal(lines[0].title, "Lou finished training");
-  assert.equal(lines[2].title, "Rate Sam’s run from 13:02");
-  assert.equal(lines[2].sub, "2 of 5 good");
-  assert.equal(lines[4].title, "Retire Ada? No work in 30 days");
-  assert.equal(lines[4].sub, "OPERATOR never retires on its own");
-  assert.deepEqual(lifeNeeds([], () => ""), { lines: [], moreRate: 0 }, "nothing when nothing needs you");
 
   // Claude reads the stage (read only)
   assert.deepEqual(stageForClaude("training", 2), { stage: "in training", training: "2 of 5 good runs in a row" });

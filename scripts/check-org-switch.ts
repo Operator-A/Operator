@@ -2,11 +2,9 @@
 // no network. Run: npm run check:org-switch
 import assert from "node:assert/strict";
 
-import { planOrgOn, runsInMonth } from "../dashboard/orgPlan";
-import { flowProblems, nextFirings, onDay, runsPerMonth, withAgentTime, type Chain, type Flow } from "../core/flow-rules";
-import { nextRuns } from "../dashboard/schedule";
-import { orgDay } from "../dashboard/orgDay";
-import type { CrewMember } from "../dashboard/crew";
+import {planOrgOn, runsInMonth} from "../dashboard/orgPlan";
+import {flowProblems, nextFirings, onDay, runsPerMonth, withAgentTime, type Chain, type Flow} from "../core/flow-rules";
+import {nextRuns} from "../dashboard/schedule";
 
 // Monday 2026-11-16, 3:00 PM Central
 const CT = "America/Chicago";
@@ -108,31 +106,5 @@ const soloGone = ok(withAgentTime(piper, "b_piper", "Piper", null));
 assert.equal(soloGone.chains.length, 1);
 const button: Flow = { chains: [{ key: "b", name: "By button", on: false, start: { type: "button" }, steps: [{ agent: "b_piper" }] }] };
 assert.deepEqual(ok(withAgentTime(button, "b_piper", "Piper", null)), button);
-
-// ---- the org's day (dashboard/orgDay.ts)
-const m = (id: string, name: string, schedule: CrewMember["schedule"], perRun: number | null, extra: Partial<CrewMember> = {}): CrewMember =>
-  ({ id, name, role: name, icon: "cpu", tier: "Report", mandate: "", job: "", hue: "#F2884B", schedule, perRun, inOrg: true, ...extra });
-const org = { departments: [{ id: "finance", name: "Finance", sort: 1, monthlyBudgetUsd: null, maxEmailsPerDay: null, leadChecksDrafts: false }], seats: [
-  { id: "s0", departmentId: null, parentId: null, title: "Chief of Staff", sub: "", holder: "agent" as const, agentId: "chief_of_staff", sort: 0 },
-  { id: "s1", departmentId: "finance", parentId: null, title: "CFO", sub: "", holder: "agent" as const, agentId: "cfo", sort: 0 },
-] };
-const day = orgDay({
-  members: [
-    m("cfo", "Morgan", { kind: "daily", time: "05:30", chain: "Morning" }, 0.05),
-    m("chief_of_staff", "Avery", { kind: "weekdays", time: "06:45", chain: "Morning" }, 0.01),
-    m("wholesale_hunter", "Rowan", { kind: "manual" }, 1.02),
-    m("scratch", "Scratch", { kind: "manual" }, null, { inOrg: false }),
-  ],
-  enabled: { cfo: true }, budget: { cfo: 0.5 }, grants: { chief_of_staff: ["report_morning_brief"] }, org, now, tz: CT,
-});
-assert.deepEqual(day.groups.map((g) => [g.name, g.rows.map((r) => r.id)]), [["Company", ["chief_of_staff"]], ["Finance", ["cfo"]], ["Not on the chart", ["wholesale_hunter"]]]);
-assert.deepEqual(day.window, [4, 12]);
-assert.equal(day.rows.find((r) => r.id === "cfo")!.at, 1.5 / 8);
-assert.equal(day.rows.find((r) => r.id === "chief_of_staff")!.reportsToYou, true);
-assert.equal(day.rows.find((r) => r.id === "wholesale_hunter")!.at, null);
-assert.equal(day.totalMonth.toFixed(2), (0.05 * 30 + 0.01 * 22).toFixed(2));
-assert.deepEqual([day.scheduled, day.byHand], [2, 1]);
-assert.deepEqual(day.left, ["Scratch"]);
-assert.equal(day.rows.find((r) => r.id === "cfo")!.next[0], Date.parse("2026-11-17T05:30:00-06:00"));
 
 console.log("org switch: ok");

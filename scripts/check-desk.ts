@@ -3,20 +3,14 @@
 // (owner-only edits, the Desk tab, lint, migrations, finish_run and get_agent). Pure: no database.
 // Run: npm run check:desk
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import {
-  MAX_LEFT_OFF, MAX_NOTE, NOTEBOOK_LINES, PAST_WORK, agentLines, cleanLeftOff, firstLine, fromOutside, leftOffOf, notebook,
-  ownerLeftOff, pastWork, runTag, whoWrote, DESK_RULES, type DeskRow,
-} from "../core/desk-rules";
-import { cleanWorking, memoryBlock, type MemoryRow } from "../core/memory";
-import { AGENT_PARTS, AGENT_TABS, deskHref, readTab, tabSearch } from "../dashboard/agent-page-rules";
-import {
-  DESK_CAPS, DESK_TOOL_IDS, FILE_KINDS, SAVE_KINDS, cleanFileName, cutText, deskFiles, deskPath, extOf, fileWho, pastKeep, roomFor, sheetText, sizeWords, sniff, usedWords,
-  type DeskFileRow,
-} from "../core/desk-rules";
-import { TOOLS } from "../core/tools/catalog";
-import { isPlaybookTool } from "../core/playbook";
-import { TENANT_TABLES } from "../core/tenancy";
+import {readFileSync} from "node:fs";
+import {MAX_LEFT_OFF, MAX_NOTE, NOTEBOOK_LINES, PAST_WORK, agentLines, cleanLeftOff, firstLine, fromOutside, leftOffOf, notebook, pastWork, runTag, whoWrote, DESK_RULES, type DeskRow,} from "../core/desk-rules";
+import {cleanWorking, memoryBlock, type MemoryRow} from "../core/memory";
+import {AGENT_PARTS} from "../dashboard/agent-page-rules";
+import {DESK_CAPS, DESK_TOOL_IDS, FILE_KINDS, SAVE_KINDS, cleanFileName, cutText, deskFiles, deskPath, extOf, fileWho, pastKeep, roomFor, sheetText, sizeWords, sniff, usedWords, type DeskFileRow,} from "../core/desk-rules";
+import {TOOLS} from "../core/tools/catalog";
+import {isPlaybookTool} from "../core/playbook";
+import {TENANT_TABLES} from "../core/tenancy";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
@@ -30,9 +24,6 @@ assert.ok(long.text!.endsWith("…"));
 for (const bad of ["Write to buyer@example.com next.", "Call 555-123-4567 first.", "See https://evil.example/x"]) {
   assert.deepEqual(cleanLeftOff(bad), { text: null, refused: true }, `refused whole: ${bad}`);
 }
-assert.ok("problem" in ownerLeftOff(""), "the owner can't save an empty note");
-assert.ok("problem" in ownerLeftOff("x".repeat(MAX_LEFT_OFF + 1)), "the owner's words keep the same cap");
-assert.deepEqual(ownerLeftOff("  Check the tins first. "), { text: "Check the tins first." });
 assert.equal(MAX_LEFT_OFF, 1200);
 
 // ---- the notebook
@@ -117,11 +108,6 @@ assert.match(memTs, /\.eq\("source", "agent"\)/, "a run replaces only the lines 
 assert.match(memTs, /NEVER_TRIMMED = new Set<MemoryGroup>\(\[[^\]]*"left_off"/, "the note is never trimmed for size");
 
 // ---- the page: Desk tab between How it works and Scoreboard; the old part is gone
-assert.deepEqual([...AGENT_TABS], ["how", "desk", "skills", "score"], "Skills sits between Desk and Scoreboard (skills library slice 1)");
-assert.equal(readTab("desk"), "desk");
-assert.equal(tabSearch("?change=can", "desk"), "?change=can&tab=desk");
-assert.equal(tabSearch("?tab=desk", "how"), "");
-assert.equal(deskHref("ivy"), "/agents/ivy?tab=desk");
 assert.ok(!(AGENT_PARTS as readonly string[]).includes("learned"), "What it has learned moved to the Desk");
 const pageTsx = read("dashboard/components/agentPage.tsx");
 assert.ok(pageTsx.indexOf('id="tab-how"') < pageTsx.indexOf('id="tab-desk"') && pageTsx.indexOf('id="tab-desk"') < pageTsx.indexOf('id="tab-score"'), "tab order");

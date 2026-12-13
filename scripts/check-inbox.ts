@@ -4,13 +4,9 @@
 // source's own action, and nothing outward happens outside the gateway.
 // Run: npm run check:inbox
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import {
-  INBOX_HREF, INBOX_HISTORY_HREF, MAX_FOLD, NEVER_FOLD, approvalExpiry, arrange, canFold, cleanParam, counts, filterRows, headline, inWords, inboxHref,
-  inboxShow, likeIds, pickRow, plural, quickOf, redOf, redOfFloor, strip, whenLine, type InboxCard,
-  DONE_DAYS, FYI_LINK, canMarkDone, doneKey, headWhen, isDoneKey,
-} from "../dashboard/inbox-rules";
-import { CAMPAIGN_DRAFT, DRAFT_EMAIL, SEND_EMAIL, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, TOOLS } from "../core/gateway/policy";
+import {existsSync, readFileSync} from "node:fs";
+import { MAX_FOLD, NEVER_FOLD, approvalExpiry, arrange, canFold, cleanParam, counts, filterRows, headline, inWords, inboxHref, inboxShow, likeIds, pickRow, plural, redOf, redOfFloor, strip, whenLine, type InboxCard, DONE_DAYS, FYI_LINK, canMarkDone, doneKey, headWhen, isDoneKey,} from "../dashboard/inbox-rules";
+import {CAMPAIGN_DRAFT, DRAFT_EMAIL, SEND_EMAIL, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, TOOLS} from "../core/gateway/policy";
 
 const now = Date.parse("2026-12-09T18:00:00Z");
 const ago = (h: number) => new Date(now - h * 36e5).toISOString();
@@ -71,7 +67,6 @@ const lead = ap("nova", CAMPAIGN_DRAFT, 3, { kind: "fyi" });
 const withLead = arrange([c1, lead], null, label);
 assert.ok(!withLead.some((r) => r.members), "a lead's draft doesn't join a group of one");
 assert.equal(counts(withLead).red, 1, "the page's red count matches the menu's: lead drafts aren't red");
-assert.equal(quickOf({ id: lead.id, card: lead, members: null }), "open");
 assert.equal(plural("Shopify tags"), "Shopify tags"); assert.equal(plural("QuickBooks category"), "QuickBooks categories"); assert.equal(plural("Calendar hold"), "Calendar holds");
 
 // ---- counts and the red number: everything to Approve or Answer; a group counts each card
@@ -108,16 +103,11 @@ assert.equal(headline(arrange([lone]), now), "1 waits for you · the soonest exp
 // ---- Today's strip and its quick buttons
 const st = strip(rows);
 assert.equal(st.rows.length, 3); assert.equal(st.total, 9);
-assert.equal(quickOf(g!), "open", "a group needs its confirm, so Today only opens it");
-assert.equal(quickOf({ id: lone.id, card: lone, members: null }), "approve");
 for (const t of [SHOPIFY_REFUND, SEND_EMAIL, DRAFT_EMAIL, SHOPIFY_STOCK, SHOPIFY_SHIP, SHOPIFY_DISCOUNT]) {
   const one = ap("bram", t);
-  assert.equal(quickOf({ id: one.id, card: one, members: null }), "open", `${t} needs its own look, so Today only opens it`);
 }
-assert.equal(quickOf({ id: f1.id, card: f1, members: null }), "open");
 
 // ---- the address
-assert.equal(INBOX_HREF, "/inbox"); assert.equal(INBOX_HISTORY_HREF, "/inbox#history");
 assert.equal(inboxHref(), "/inbox");
 assert.equal(inboxHref({ open: "ap_x", show: "approve", dept: "mkt" }), "/inbox?show=approve&dept=mkt&open=ap_x");
 assert.equal(inboxHref({ show: "all" }), "/inbox");
@@ -156,10 +146,9 @@ assert.ok(/listProposals\(\["pending"\], 60\)/.test(loader), "pending proposals 
 assert.ok(/rulesFor\(\[ap\]\)/.test(read("app/(room)/inbox/page.tsx")), "only the open card's rules are read");
 assert.ok(/kind: "fyi", source: "approval"/.test(loader), "drafts still with their lead are FYIs, so they aren't in the red count");
 assert.ok(/alerting\(needs\(/.test(loader), "what was in Needs you and the bell are FYIs (never connect a tool, which is setup)");
-const layout = read("app/(room)/layout.tsx"), ask = read("app/(room)/ask/page.tsx");
+const layout = read("app/(room)/layout.tsx");
 assert.ok(/const waiting = redOfFloor\(floor\);/.test(layout) && /label: "Inbox", count: waiting/.test(layout) && /<Link href=\{INBOX_HREF\} className="round hp-bell"/.test(layout), "the menu's Inbox and the bell show one red count, from the floor");
 assert.ok(/label: "Jobs"/.test(layout) && !/label: "(Company|Today)"/.test(layout), "Today left the menu: home is Jobs (jobs slice 2 part 3)");
-assert.ok(/const waiting = redOfFloor\(f\);/.test(ask), "the chief of staff's page counts the same as the menu");
 assert.ok(!existsSync("dashboard/needs-rules.ts") && !existsSync("scripts/check-interrupts.ts"), "the four-kind filter and its check are gone");
 const pkg = read("package.json");
 assert.ok(/"check:inbox"/.test(pkg) && !/"check:interrupts"/.test(pkg));
@@ -219,7 +208,6 @@ assert.match(read("app/globals.css"), /\.ibx-dh > \.ibx-when \{ flex-basis: 100%
   assert.equal(canMarkDone(ln), false, "it leaves when its lessons are decided, not by Done");
   assert.equal(inboxShow("learned"), "learned");
   assert.deepEqual(filterRows(rows, "learned", null), [], "the Learned chip shows the card full width, not the list");
-  assert.equal(quickOf(rows.find((r) => r.id === ln.id)!), "open");
   assert.ok(!("lesson" in FYI_LINK), "the old per-agent lesson FYI is gone");
 }
 

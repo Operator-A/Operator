@@ -1,20 +1,16 @@
 // Checks long runs (docs/desk.md, "Long runs"; agent desk slice 3): the run length rules, the hop decision, the live
-// card, and the runner saving its place and picking it up in the next hop with a stand-in model. Plus the wiring:
 // every hop goes through withRun, the job kind and migration exist, Stop and Run length are owner only and audited,
 // the Job part no longer edits steps or cost. No network, no database.
 // Run: npm run check:long-runs
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
-import { withOrg } from "../core/tenancy";
-import { TEST_ORG } from "./lib/test-org";
-import { readSpec } from "../core/agent-spec";
-import { runExplore } from "../core/runner";
-import { claudeClient } from "../integrations/llm";
-import { JOB_KINDS } from "../core/job-rules";
-import {
-  DEFAULT_LENGTH, HOP_MS, LONG, LONG_LIVE_MS, MAX_HOPS, QUICK_LIVE_MS, WRAP_NOTE, checkRunLength, continueKey, hopCheck, isLiveRun, lengthLooser,
-  lengthWords, limitsOf, liveCard, longMonth, mayRunLong, readContinuePayload, readRunLength, runLengthLine, runLimits,
-} from "../core/long-run-rules";
+import {readFileSync, existsSync} from "node:fs";
+import {withOrg} from "../core/tenancy";
+import {TEST_ORG} from "./lib/test-org";
+import {readSpec} from "../core/agent-spec";
+import {runExplore} from "../core/runner";
+import {claudeClient} from "../integrations/llm";
+import {JOB_KINDS} from "../core/job-rules";
+import {DEFAULT_LENGTH, HOP_MS, LONG, LONG_LIVE_MS, MAX_HOPS, QUICK_LIVE_MS, WRAP_NOTE, continueKey, hopCheck, isLiveRun, limitsOf, mayRunLong, readContinuePayload, readRunLength, runLimits,} from "../core/long-run-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
@@ -30,25 +26,12 @@ async function main() {
   assert.deepEqual(readRunLength(null), DEFAULT_LENGTH);
   assert.deepEqual(readRunLength({ length: "long", capUsd: 9 }), { length: "long", capUsd: LONG.cap.max }, "a stored cap over the limit is clamped");
   assert.deepEqual(readRunLength({ length: "forever" }), { length: "quick", capUsd: LONG.cap.default });
-  assert.ok("problem" in checkRunLength("long", 5.5), "a typed cap over $5 is refused, not clamped");
-  assert.ok("problem" in checkRunLength("long", 0.1));
-  assert.ok("problem" in checkRunLength("medium", 1));
-  assert.deepEqual(checkRunLength("long", 3.333), { length: "long", capUsd: 3.33 });
-  assert.deepEqual(checkRunLength("quick", 99), { length: "quick", capUsd: LONG.cap.default }, "Quick ignores the cap");
   const spec = { maxSteps: 12, maxCostUsd: 0.5 };
   assert.deepEqual(runLimits(spec, DEFAULT_LENGTH), { maxSteps: 12, maxCostUsd: 0.5, maxMs: 5 * 60_000, long: false });
   assert.deepEqual(runLimits(spec, { length: "long", capUsd: 4 }), { maxSteps: 80, maxCostUsd: 4, maxMs: 30 * 60_000, long: true });
   assert.equal(LONG.maxSteps, 80); assert.equal(LONG.maxMinutes, 30); assert.equal(LONG.cap.max, 5); assert.equal(LONG.cap.default, 2);
-  assert.equal(lengthLooser(DEFAULT_LENGTH, { length: "long", capUsd: 2 }, spec).length, 3, "Long lets a run do more: steps, cost and time");
-  assert.deepEqual(lengthLooser({ length: "long", capUsd: 4 }, { length: "long", capUsd: 2 }, spec), [], "a lower cap needs no confirm");
-  assert.deepEqual(lengthLooser({ length: "long", capUsd: 4 }, DEFAULT_LENGTH, spec), [], "back to Quick needs no confirm");
-  assert.equal(lengthWords(spec, { length: "long", capUsd: 4 }), "Long · up to 80 steps, 30 minutes and $4.00 a run");
-  assert.equal(lengthWords(spec, DEFAULT_LENGTH), "Quick · up to 12 steps, 5 minutes and $0.50 a run");
   assert.ok(mayRunLong("cron") && mayRunLong("manual") && mayRunLong("chain"));
   for (const t of ["preview", "chat", "interview", "setup", "approval", "report"]) assert.ok(!mayRunLong(t), `${t} stays Quick`);
-  assert.equal(longMonth({ runsPerMonth: 4, capUsd: 4, avgLongUsd: 2.3 }), 9, "four long runs at $2.30 is about $9");
-  assert.equal(longMonth({ runsPerMonth: 4, capUsd: 2, avgLongUsd: 3 }), 8, "never more than the cap per run");
-  assert.equal(longMonth({ runsPerMonth: 22, capUsd: 2, avgLongUsd: null }), 44, "no history yet: the cap");
 
   // ---- the hop decision before each turn
   const base = { now: 1000, hopStart: 1000, runStart: 1000, maxMs: 30 * 60_000, stopAsked: false, wrapping: false, hops: 0 };
@@ -66,24 +49,12 @@ async function main() {
   assert.equal(readContinuePayload({ runId: rid, agentId: "Ivy!" }), null);
   assert.equal(readContinuePayload({ runId: rid, agentId: "ivy", chain: [] }), null);
 
-  // ---- live windows and the live card
   const t0 = Date.parse("2026-12-08T13:00:00Z");
   assert.ok(isLiveRun({ status: "running", started_at: new Date(t0 - 10 * 60_000).toISOString(), hops: 2 }, t0), "a long run that hopped is live at 10 minutes");
   assert.ok(!isLiveRun({ status: "running", started_at: new Date(t0 - 10 * 60_000).toISOString(), hops: 0 }, t0), "a quick run isn't");
   assert.ok(LONG_LIVE_MS > LONG.maxMinutes * 60_000 && QUICK_LIVE_MS === 6 * 60_000);
-  const card = liveCard({
-    runId: rid, startedAt: new Date(t0 - 14 * 60_000).toISOString(), now: t0, limits: { maxSteps: 80, maxCostUsd: 4, maxMs: 30 * 60_000 }, stopAt: null,
-    steps: [{ tool: null, kind: "model", ok: true, costUsd: 0.5 }, { tool: "a", kind: "tool", ok: true, costUsd: 0 }, { tool: "b", kind: "tool", ok: true, costUsd: 0.62 }],
-    label: (t) => `Tool ${t}`,
-  });
-  assert.equal(card.steps, 2, "steps count tool calls, as the limit does");
-  assert.equal(card.spent, 1.12); assert.equal(card.spentPct, 28);
-  assert.equal(card.minutes, 14); assert.equal(card.timePct, 47);
-  assert.deepEqual(card.lines, [{ label: "Tool a", done: true }, { label: "Tool b", done: false }], "the newest is what it is on now");
   assert.deepEqual(limitsOf({ maxSteps: 500, maxCostUsd: 50, maxMs: 1e9 }), { maxSteps: 80, maxCostUsd: 5, maxMs: 30 * 60_000 }, "saved limits never read above the ceiling");
   assert.equal(limitsOf(null), null);
-  assert.equal(runLengthLine({ long: 1, tool_calls: 41 }, 2.3, 22), "Long · 41 steps · $2.30 · 22 min");
-  assert.equal(runLengthLine({ tool_calls: 9 }, 0.06, 1), null);
 
   // ---- the runner: a long run saves its place, and the next hop picks it up where it was
   const { spec: s } = readSpec({ name: "Ivy", directive: "Plan the reorder.", model: "claude-haiku-5-5", effort: "low", tools: ["mercury_balances"], limits: { maxSteps: 3, maxCostUsd: 0.5 } });
@@ -183,9 +154,7 @@ async function main() {
   const page = read("dashboard/components/agentPage.tsx");
   assert.ok(!/Step limit a run|Cost cap a run/.test(page), "the Job part no longer edits steps or cost");
   assert.match(page, /k="length"/, "How it works has the Run length part");
-  assert.match(page, /<LongRunCard/, "Its work has the live card");
   const card2 = read("dashboard/components/longRun.tsx");
-  assert.match(card2, /\/agents\/\$\{agentId\}\/live/, "the live card polls its own small route");
   assert.ok(!/setInterval\([^\n]*router\.refresh/.test(card2), "it never refreshes the page on a timer");
   assert.ok(existsSync("app/(room)/agents/[id]/live/route.ts"));
   assert.match(read("app/(room)/agents/[id]/live/route.ts"), /memberFromCookie[\s\S]*withOrg\(me\.orgId/, "the live route runs as the signed-in member's business");

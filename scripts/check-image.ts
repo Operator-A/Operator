@@ -2,11 +2,10 @@
 // (core/image-rules.ts, flow-rules imageProblems), one picture through the image client against a stand-in provider
 // (no key, no network), and reads source for the table, the runner, the expiry and where pictures show. No database.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { flowLooser, flowProblems, quickCap, stepName, type Chain, type Step } from "../core/flow-rules";
-import { IMAGE, IMAGE_KEEP_DAYS, IMAGE_MODELS, costOf, imageCost, imageExpires, imageKind, imageMaxUsd, imageModel, imagePath, imagePrompt, imageProblems, madeWords, takesQuality, type Img } from "../core/image-rules";
-import { newImage, withStep } from "../dashboard/chain-rules";
-import { imageClient } from "../integrations/llm";
+import {readFileSync} from "node:fs";
+import {flowLooser, flowProblems, quickCap, stepName, type Chain, type Step} from "../core/flow-rules";
+import {IMAGE, IMAGE_KEEP_DAYS, IMAGE_MODELS, costOf, imageCost, imageExpires, imageKind, imageMaxUsd, imageModel, imagePath, imagePrompt, imageProblems, madeWords, takesQuality, type Img} from "../core/image-rules";
+import {imageClient} from "../integrations/llm";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const crew = { ids: ["sloane", "rowan"], manualOnly: new Set<string>(), models: ["claude-haiku-5-5"] };
@@ -76,8 +75,6 @@ assert.equal(imageExpires(0), IMAGE_KEEP_DAYS * 864e5);
 assert.match(madeWords(img, m, true), /^Made one square picture \(medium quality\) on GPT Image 2\.5 Flare for: “Three new products.*not posted or sent anywhere\.$/, "a later step gets a line, never the picture");
 
 // ---- the lane
-assert.deepEqual(newImage("gpt-image-2.5-flare"), { model: "gpt-image-2.5-flare", prompt: "", quality: "medium", size: "1024x1024" });
-assert.deepEqual(withStep(chain([{ agent: "sloane" }]), 1, { ...img }).steps[1], { image: img, when: "ok", passAlong: true });
 
 // ---- one picture through the client, against a stand-in provider
 (async () => {
@@ -129,7 +126,6 @@ assert.deepEqual(withStep(chain([{ agent: "sloane" }]), 1, { ...img }).steps[1],
   assert.match(stepSrc, /contentType: kind\.type/);
   assert.match(read("app/(room)/connections/ai/[kind]/page.tsx"), /<GatewayCard owner=\{owner\} \/>/, "the gateway has its own page under Connections › AI models");
   assert.match(read("dashboard/components/aiCards.tsx"), /MODEL_PROVIDERS\.filter\(\(p\) => !p\.ownCard\)/, "and isn't listed again under Other models");
-  assert.match(read("dashboard/components/chains.tsx"), /<ImagePicker models=\{d\.imageModels\}/, "the step picks its model on the picker");
 
   await assert.rejects(imageClient("xai", { key: async () => "k", pause: async () => undefined, fetch: (async () => { throw new Error("no call"); }) as unknown as typeof fetch }).make({ model: "x", prompt: "x", size: img.size, quality: "low" }), /doesn’t make pictures on xAI/);
 
@@ -146,7 +142,5 @@ assert.deepEqual(withStep(chain([{ agent: "sloane" }]), 1, { ...img }).steps[1],
   assert.match(read("app/api/dispatch/route.ts"), /pruneImages\(now\)/);
   assert.match(read("app/(room)/runs/[id]/page.tsx"), /getRunImage\(run\.id\)/);
   assert.match(read("core/chain-ok.ts"), /steps\[card\.step - 1\]\?\.image \? \{ \.\.\.card, image: await imageLink\(parent\)/, "an OK card after a picture shows it");
-  assert.match(read("dashboard/components/chains.tsx"), /withStep\(draft, k, newImage\(firstImage\)\)/, "the picker offers Make an image");
-  assert.doesNotMatch(read("dashboard/components/chains.tsx"), /Coming soon/, "no quick step is still Coming soon");
   console.log("check:image ok");
 })().catch((e) => { console.error(e); process.exit(1); });

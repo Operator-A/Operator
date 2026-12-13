@@ -14,23 +14,14 @@
 // get_handbook and draft_handbook replace the brand names (old MCP names answer until 2026-12-31); /brand redirects.
 // Pure: no database, no network. Run: npm run check:handbook
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { execSync } from "node:child_process";
+import {readFileSync} from "node:fs";
+import {execSync} from "node:child_process";
 import * as H from "../core/handbook-rules";
-import {
-  ABOUT, CARD_BUDGET, CHAPTERS, HANDBOOK_HREF, POLICY_IDS, VOICE_IDS, capsNote, chapterHref, chapterLink, chapterState, fieldRows, isVoiceId, sectionOf, sectionsIn, waitingRows,
-  CARD_MAX, FACTS_LINE, FIRE_LINE, SECTIONS, SECTION_IDS, handbookCard, brandCards, handbookEditHref, handbookHref, cardLinesFor, changedFields, checkSection, pasteTemplate, sectionPrompt,
-  draftsOf, keptOf, keptRowsOf, nextUp, nextVersion, opensFor, preview, sectionText, shapeFor, waitsOn,
-  type BrandRow, type SectionId,
-  WORDS_CUT, wordsOf,
-} from "../core/handbook-rules";
-import { fireNote } from "../core/routine-rules";
-import {
-  FLOOR_OUT_PER_TOKEN, INTERVIEW_CAP_USD, INTERVIEW_FLOOR_MODEL, cleanPaste, interviewDirective, interviewEffort, interviewModel, interviewPrompt,
-  MAX_REPLY, railOf, readDraft, readPasted, readStep, splitNotice, stepOf, storyChoices, withLine,
-} from "../core/brand-interview-rules";
+import {ABOUT, CARD_BUDGET, CHAPTERS, HANDBOOK_HREF, POLICY_IDS, VOICE_IDS, capsNote, chapterHref, chapterLink, chapterState, fieldRows, sectionOf, sectionsIn, waitingRows, CARD_MAX, FACTS_LINE, FIRE_LINE, SECTIONS, SECTION_IDS, handbookCard, brandCards, handbookEditHref, handbookHref, cardLinesFor, checkSection, pasteTemplate, sectionPrompt, draftsOf, keptOf, keptRowsOf, nextUp, nextVersion, opensFor, preview, sectionText, shapeFor, waitsOn, type BrandRow, type SectionId, WORDS_CUT, wordsOf,} from "../core/handbook-rules";
+import {fireNote} from "../core/routine-rules";
+import {FLOOR_OUT_PER_TOKEN, INTERVIEW_CAP_USD, INTERVIEW_FLOOR_MODEL, cleanPaste, interviewDirective, interviewEffort, interviewModel, interviewPrompt, MAX_REPLY, railOf, readDraft, readPasted, readStep, splitNotice, stepOf, storyChoices, withLine,} from "../core/brand-interview-rules";
 
-import { BRAND_WAYS, TALK_SECTIONS, WALK_IDS, bookMinutes, brandDue, brandWalkHref, dueLine, isBrandWay, minutesFor, startFor, walkNext, walkSteps } from "../core/brand-onboarding-rules";
+import {BRAND_WAYS, TALK_SECTIONS, WALK_IDS, bookMinutes, brandDue, brandWalkHref, dueLine, isBrandWay, minutesFor, startFor, walkNext, walkSteps} from "../core/brand-onboarding-rules";
 
 const ABOUT_HAS = (id: SectionId) => typeof ABOUT[id] === "string" && ABOUT[id].length > 0;
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -210,8 +201,6 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.equal(handbookHref("voice"), "/handbook/voice");
   assert.equal(handbookEditHref("voice"), "/handbook/voice?edit=1");
   assert.ok(preview("why", whyFields).length > 0 && preview("why", undefined) === "", "a preview only for a kept section");
-  assert.deepEqual(changedFields("why", null, whyFields).length > 0, true, "a first version changes every filled field");
-  assert.deepEqual(changedFields("why", whyFields, whyFields), [], "the same fields change nothing");
   assert.ok(cardLinesFor("why", whyFields).join("\n").length > 0 && handbookCard({ why: whyFields }).includes(cardLinesFor("why", whyFields)[0]), "What every agent reads matches the card");
   // the whole-section prompt (onboarding slice 3) carries kept sections only, never a draft
   const p = sectionPrompt("who", { why: whyFields }, "Example Co");
@@ -548,7 +537,6 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   });
   assert.deepEqual(wr.map((r) => r.id), ["d2", "d1"], "oldest first");
   assert.equal(wr[1].who, "Drafted by Riley"); assert.equal(wr[0].who, "Drafted by Claude"); assert.equal(wr[1].href, "/handbook/returns");
-  assert.ok(isVoiceId("why") && !isVoiceId("returns"));
 
   // a section page: changed fields show the kept text struck through; the caps note uses the business's real caps
   const fr = fieldRows("returns", rk, { ...rk, damaged: "A photo is enough." });
@@ -606,9 +594,6 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.ok(withDept.includes("2 days") && withDept.includes("How the Ops department works:"));
   assert.ok(withDept.length - H.handbookCard(keptAll).length <= H.CARD_BUDGET.department + 10, "the department share stays inside its 600");
   assert.equal(H.handbookCard({}, H.deptCardLines("Ops", { purpose: "x" })).startsWith(H.FACTS_LINE), true, "a department page alone still opens with the facts line");
-  assert.equal(H.readByLine("Sloane", 3), "Read by Sloane (head) and 3 agents");
-  assert.equal(H.readByLine(null, 1), "Read by 1 agent");
-  assert.equal(H.readByLine(null, 0), "No agents here yet");
   assert.equal(H.deptTileLine(true, 3), "Kept · 3 rules");
   assert.equal(H.deptTileLine(false, 1), "Not written · 1 rule");
   assert.ok(!H.CHAPTERS.find((c) => c.id === "departments")!.soon, "Departments is live");

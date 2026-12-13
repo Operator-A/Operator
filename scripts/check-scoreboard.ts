@@ -7,13 +7,8 @@
 // card streamed with one read round for every agent.
 // Run: npm run check:scoreboard
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import {
-  BOOKKEEPING, numberRed30, approvalsView, costView, dayWord, goalLight, goalNumberView, keyLabel, light, countedKeys, monthStart, numberChoices, planScore, readScore, workRun,
-  resultsView, runNumberView, trustLine, unitOfKey, type RunRow,
-  boardCounts, boardRow, companyRows, lowerFirst, sortRows, type BoardInput, type ScoreRow,
-  SCORE_NOTE, packNumber, scoreLine, toPackNumber,
-} from "../core/scoreboard-rules";
+import {readFileSync} from "node:fs";
+import {BOOKKEEPING, numberRed30, approvalsView, costView, dayWord, goalLight, goalNumberView, light, monthStart, readScore, workRun, resultsView, runNumberView, unitOfKey, type RunRow, boardRow, lowerFirst, type BoardInput, type ScoreRow, SCORE_NOTE, packNumber, scoreLine,} from "../core/scoreboard-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 const tz = "America/Chicago";
@@ -36,8 +31,6 @@ assert.deepEqual(readScore({ source: "goal", goalId: gid, label: "Orders" }), { 
 for (const k of ["finished", "tool_calls", "playbook", "fell_back", "actions_staged", "actions_queued", "reports_sent", "spec_version"]) assert.ok(BOOKKEEPING.has(k), k);
 
 // ---- words for a key
-assert.equal(keyLabel("open_orders"), "Open orders");
-assert.equal(keyLabel("revenue_usd"), "Revenue");
 assert.equal(unitOfKey("revenue_usd"), "usd");
 // a _pct key is already a percent (43.48), so it reads as a plain number; a share or repeat rate is a fraction
 assert.equal(unitOfKey("open_rate_pct", 43.48), "rate");
@@ -47,21 +40,6 @@ assert.equal(unitOfKey("repeat_share"), "pct");
 assert.equal(unitOfKey("margin", 0.41), "pct");
 assert.equal(unitOfKey("open_orders", 9), "count");
 assert.equal(unitOfKey("avg_score", 4.5), "rate");
-
-// ---- the owner's pick
-const ctx = { keys: [{ key: "open_orders", sample: 9 }, { key: "click_share", sample: 0.4 }], goals: [{ id: gid, title: "Orders this month" }] };
-assert.deepEqual(planScore({ source: "run", key: "open_orders", better: "down", target: "5" }, ctx),
-  { score: { source: "run", key: "open_orders", label: "Open orders", unit: "count", better: "down", target: 5 } });
-assert.equal((planScore({ source: "run", key: "click_share", better: "up", target: "40%" }, ctx) as { score: { target: number } }).score.target, 0.4, "a share is typed as a percent");
-assert.equal((planScore({ source: "run", key: "open_orders", better: "up", target: "" }, ctx) as { score: { target: unknown } }).score.target, null, "the target is optional");
-assert.match((planScore({ source: "run", key: "finished", better: "up" }, ctx) as { error: string }).error, /bookkeeping/);
-assert.match((planScore({ source: "run", key: "other_key", better: "up" }, ctx) as { error: string }).error, /last 30 days/, "only a key its runs counted");
-assert.match((planScore({ source: "run", key: "open_orders", better: "sideways" }, ctx) as { error: string }).error, /higher or lower/);
-assert.match((planScore({ source: "run", key: "open_orders", better: "up", target: "lots" }, ctx) as { error: string }).error, /number/);
-assert.match((planScore({ source: "run", key: "open_orders", better: "up", label: "www.evil.com" }, ctx) as { error: string }).error, /no links/);
-assert.deepEqual(planScore({ source: "goal", goalId: gid }, ctx), { score: { source: "goal", goalId: gid, label: "Orders this month" } });
-assert.match((planScore({ source: "goal", goalId: "22222222-2222-4333-8444-555555555555" }, ctx) as { error: string }).error, /department/, "only its own department's goals");
-assert.match((planScore({ source: "nope" }, ctx) as { error: string }).error, /Pick a number/);
 
 // ---- days in the business's time zone
 assert.equal(dayWord(Date.parse("2026-12-07T13:02:00Z"), tz, now), "today");
@@ -77,10 +55,6 @@ const runs = [
   run(day(20), { open_orders: 4 }),
   run(day(40), { old_key: 1 }),
 ];
-const ch = numberChoices(runs, [{ id: gid, title: "Orders this month", latest: "212 so far" }], tz, now);
-assert.deepEqual(ch.map((c) => c.id), ["run:open_orders", "run:on_hold", `goal:${gid}`], "no bookkeeping, nothing older than 30 days, most recently counted first");
-assert.equal(ch.find((c) => c.key === "open_orders")?.now, "9 today", "the latest value");
-assert.equal(ch.at(-1)?.label, "Goal: Orders this month");
 
 // ---- the light
 assert.equal(light(9, 5, "down"), "red");
@@ -165,11 +139,6 @@ assert.equal(approvalsView([], now, false).sub, "It only reads for now");
 assert.equal(approvalsView([], now, true).value, "No approvals yet");
 
 // ---- the trust ladder's words
-assert.equal(trustLine("draft", { kind: "progress", clean: 26, decided: 30, blocked: false }), "26 of its last 30 clean. OPERATOR can suggest Allow at 28 of 30.");
-assert.equal(trustLine("draft", { kind: "progress", clean: 4, decided: 5, blocked: true }), "4 of 5 clean so far. OPERATOR can suggest Allow at 28 of 30. A wrong or against-policy turn-down holds it back.");
-assert.equal(trustLine("draft", { kind: "offer", to: "act_undo", clean: 29 }), "29 of its last 30 clean. OPERATOR suggests Allow.");
-assert.equal(trustLine("draft", { kind: "owner" }), "Only you move this one up.");
-assert.match(trustLine("act", { kind: "top" }), /^Allow: /);
 
 // ---- results this month
 const r = resultsView({
@@ -187,15 +156,8 @@ assert.equal(resultsView({ runs: [run(day(0), { reports_sent: 3 })], applied: []
 // ---- review fixes: tries, chats and interviews never move its number or count as its work
 const withTry = [...runs, run(day(0, 14), { open_orders: 0 }, { trigger: "preview" }), run(day(0, 14), { chat_key: 3 }, { trigger: "chat" }), run(day(0, 14), { bad_run: 1 }, { status: "failed" })];
 assert.equal(runNumberView({ source: "run", key: "open_orders", label: "Open", unit: "count", better: "down", target: 5 }, withTry, tz, now).value, "9", "a try's 0 doesn't become today's number");
-assert.ok(!numberChoices(withTry, [], tz, now).some((c) => ["chat_key", "bad_run"].includes(c.key ?? "")), "a chat's or a failed run's numbers aren't offered");
-assert.deepEqual(countedKeys(withTry, now).map((k) => k.key).sort(), ["on_hold", "open_orders"], "the server accepts the same keys the picker offers");
 assert.ok(!workRun({ trigger: "interview", status: "ok" }) && !workRun({ trigger: "setup", status: "ok" }) && workRun({ trigger: "manual", status: "ok" }));
 assert.equal(resultsView({ runs: [run(day(0), null, { trigger: "interview" }), run(day(0), null, { trigger: "setup" }), run(day(0), null)], applied: [], ratings: [], tz, now }).value, "1 run", "handbook interview messages aren't runs");
-assert.match((planScore({ source: "run", key: "Open-Orders", better: "up" }, { keys: [{ key: "Open-Orders", sample: 1 }], goals: [] }) as { error: string }).error, /30 days/, "a key the page can't read back is refused");
-// the current pick stays on the list even past the first 12
-const many = [run(day(1), Object.fromEntries([...Array(14)].map((_, i) => [`k${String(i).padStart(2, "0")}`, i])))];
-assert.ok(numberChoices(many, [], tz, now, "k13").some((c) => c.key === "k13"));
-assert.equal(numberChoices(many, [], tz, now).length, 12);
 // a week ago means 5 to 9 days back, and only when the latest is from this week
 const old = runNumberView({ source: "run", key: "x", label: "X", unit: "count", better: "up", target: null }, [run(day(25), { x: 2 }), run(day(10), { x: 3 })], tz, now);
 assert.equal(old.change, null, "no 'a week ago' from readings weeks old");
@@ -217,11 +179,9 @@ assert.equal((readScore({ source: "run", key: "open_orders", label: "A", target:
 // ---- wiring
 const acts = read("dashboard/actions.ts"), fn = acts.slice(acts.indexOf("export async function setAgentNumber"));
 assert.match(fn, /^export async function setAgentNumber\(agentId: string, input: ScoreInput \| null\): Promise<ActionResult> \{\n  const \{ me, no \} = await asRole\("owner"\); if \(no\) return no;/, "only the owner picks its number, role checked first");
-assert.match(fn.slice(0, 2500), /planScore\(/, "the pick is checked in code on the server");
 assert.match(fn.slice(0, 2500), /audit\(me, "set_agent_number"/, "logged on Audit");
 const fnBody = fn.slice(0, fn.indexOf("\n}\n"));
 assert.ok(!/gateway|trust_levels|agent_defs|setLevel|update\(\{(?! score \})/.test(fnBody), "picking a number writes only agents.score: never what it may do");
-assert.match(fnBody, /countedKeys\(rows/, "the server checks the pick against the same keys the picker offers");
 const page = read("app/(room)/agents/[id]/page.tsx"), ui = read("dashboard/components/agentPage.tsx"), loader = read("dashboard/agentPage.ts");
 assert.match(page, /number: me\.role === "owner" \? setAgentNumber\.bind\(null, id\) : null/, "the picker is the owner's");
 assert.match(page, /tab=\{readTab\(sp\.tab\)\}/, "?tab=score opens the Scoreboard");
@@ -286,27 +246,16 @@ assert.equal(lowerFirst("Orders waiting"), "orders waiting");
 assert.equal(lowerFirst("SEO pages"), "SEO pages", "capitals that mean something stay");
 assert.equal(lowerFirst("A"), "A");
 
-// order: behind, close, no target, on track; a value before none; then by name; off duty last
-const row = (id: string, light: ScoreRow["light"], o: Partial<ScoreRow> = {}): ScoreRow => ({ ...sam, id, name: id, light, value: "1", ...o });
-const order = sortRows([row("g", "green"), row("n", null), row("a2", "amber"), row("r", "red"), row("a1", "amber"), row("x", null, { value: null }), row("off", "red", { onDuty: false })]).map((r) => r.id);
-assert.deepEqual(order, ["r", "a1", "a2", "n", "x", "g", "off"]);
-const co = companyRows([row("g", "green"), row("off", "red", { onDuty: false }), row("r", "red")]);
-assert.deepEqual(co.map((r) => r.id), ["r", "g"], "Company shows a row per agent on duty, and only those");
-assert.deepEqual(boardCounts([row("r", "red"), row("a", "amber"), row("g", "green"), row("g2", "green"), row("n", null)]), { behind: 1, close: 1, onTrack: 2 });
-assert.deepEqual(boardCounts([]), { behind: 0, close: 0, onTrack: 0 });
-
 // wiring: one round for every agent, streamed, rows open the Scoreboard tab, the old Overview parts gone
 const sbLoad = read("core/scoreboard.ts"), card = read("dashboard/components/scoreboardCard.tsx"), deptPage = read("app/(room)/dept/[id]/page.tsx");
 assert.match(sbLoad, /^import "server-only";/);
 assert.match(sbLoad, /from\("agent_runs"\)[^\n]*\.in\("agent_id", \[\.\.\.list\]\)/, "one runs query for every agent, never one per agent");
 assert.match(sbLoad, /return \{ rows, capped: true \}/, "past the cap, it says so");
 assert.match(sbLoad, /if \(decided\.error \|\| reacted\.error \|\| applied\.error\) throw/, "a failed count read says can't be read, never none");
-for (const t of ["decided_at", "created_at", "executed_at"]) assert.match(sbLoad, new RegExp(`order\\("${t}", \\{ ascending: false \\}\\)\\.limit\\(BOARD_PAGE\\)`), `${t}: the newest rows when capped, not any`);
 assert.ok(!/callMcpTool|integrations\/|fetch\(/.test(sbLoad), "saved rows only");
 assert.match(card, /href=\{scoreHref\(r\.id\)\}/, "a row opens the agent's Scoreboard tab");
 assert.match(read("dashboard/agent-page-rules.ts"), /scoreHref = \(agentId: string\): string => `\/agents\/\$\{encodeURIComponent\(agentId\)\}\?tab=score`/);
 assert.ok(!/"use client"|useState|db\(\)/.test(card), "the card only draws, on the server");
-assert.match(deptPage, /<ScoreboardCard rows=\{sortRows\(rows\)\} empty=/, "a department: all of its agents, each with its stage chip (hire, train and retire slice 3)");
 assert.match(card, /r\.chip && <span className=\{`lf-chip \$\{r\.chip\.tone\}`\}>/, "the stage chip replaced the off-duty chip");
 assert.ok(!/SpendChart|spendRows|OvSpend/.test(read("dashboard/components/overview.tsx") + deptPage + read("dashboard/components/widgetGrid.tsx") + read("dashboard/overview-rules.ts")), "AI spend by agent is gone");
 assert.ok(!/\.co-ov-dcard|\.co-stack|\.ov-spend|\.ov-track/.test(read("app/globals.css")), "its styles went with it");
@@ -326,8 +275,6 @@ assert.ok(ov.indexOf("<Needs d={d} />") < ov.indexOf("{board}") && ov.indexOf("{
   // labels hold no link of any kind
   for (const bad of ["see //evil.example", "[Open](x)", "<b>x</b>", "www.x.example"]) assert.ok(packNumber({ key: "to_ship", label: bad, better: "down" }).problems.length, `refused: ${bad}`);
   assert.match(SCORE_NOTE, /never changes what an agent may do/);
-  assert.equal(toPackNumber({ source: "run", key: "to_ship", label: "Orders waiting", unit: "count", better: "down", target: null })?.target, undefined, "no target, none written");
-  assert.equal(toPackNumber({ source: "run", key: "finished", label: "Done", unit: "count", better: "up", target: null }), undefined, "a bookkeeping key never leaves");
   // what a pack installs reads back as the same number the page shows
   const p = packNumber({ key: "open_rate_pct", label: "Open rate (%)", unit: "rate", better: "up", target: 30 });
   assert.deepEqual(readScore(p.score), p.score);

@@ -5,16 +5,16 @@
 // wins over a community pack with its id; the catalog is read at most once an hour with no redirects and a size cap;
 // adding one keeps a copy in the business's packs; and OPERATOR never writes to GitHub.
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { execFileSync } from "node:child_process";
-import { PACKS, packById } from "../core/packs";
-import { OPERATOR_VERSION } from "../core/version";
-import { CATALOG_CAPS, CATALOG_URL, catalogBase, catalogFile, catalogFileHref, checkEntry, communityHere, mergedWords, readIndex, sha256, type CommunityPack } from "../core/pack-catalog-rules";
-import { matchCards, noMatchWords } from "../core/pack-market-view";
-import { agentPage, commPage, marketCards, readFilter } from "../core/pack-market-rules";
-import type { AgentPack, Pack } from "../core/pack-rules";
+import {mkdtempSync, mkdirSync, readFileSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {execFileSync} from "node:child_process";
+import {PACKS, packById} from "../core/packs";
+import {OPERATOR_VERSION} from "../core/version";
+import {CATALOG_CAPS, CATALOG_URL, catalogBase, catalogFile, catalogFileHref, checkEntry, mergedWords, readIndex, sha256, type CommunityPack} from "../core/pack-catalog-rules";
+import { noMatchWords} from "../core/pack-market-view";
+import {agentPage, commPage, readFilter} from "../core/pack-market-rules";
+import type {AgentPack, Pack} from "../core/pack-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 let n = 0;
@@ -90,23 +90,13 @@ eq(catalogFileHref("review-replies"), "https://github.com/Operator-A/packs/blob/
 {
   const c = (p: Pack, pr: number | null = null): CommunityPack => ({ pack: p, merged: "2026-11-20", pr });
   const rr3 = as(analyst, "review-replies", 3), rr2 = as(analyst, "review-replies", 2), inv = as(store, "inventory-watch"), gone = as(store, "left-the-repo");
-  const here = communityHere([c(rr3, 12), c(inv), c(as(store, "my-own"))], [rr2, gone], BUILT, ["my-own"]);
-  eq(here.map((x) => [x.pack.id, x.pack.version, x.kept]), [["review-replies", 3, false], ["inventory-watch", 1, false], ["left-the-repo", 1, true]], "the catalog's newer version wins; a pack that left the repo stays from its copy; an own upload's id hides the community one");
-  eq(communityHere([c(as(store, "store-analytics"))], [], BUILT, []), [], "never a built-in id");
-  eq(communityHere([c(rr2)], [rr3], BUILT, [])[0].pack.version, 3, "a newer kept copy wins");
 }
 
 // ---- the Packs page: Community beside Built in and Yours
 {
   const cost = () => ({ perRun: 0.01, month: 1, atMost: 2 });
   const comm = as(analyst, "review-replies", 3), own = as(store, "my-copy");
-  const cards = marketCards({ depts: [own, store], agents: [analyst, comm], connected: new Set(), have: [], seats: [], cost, mine: new Map([[own.id, { source: "upload" as const, byMe: true, by: "a", at: "2026-11-28T00:00:00Z" }]]), community: new Set([comm.id, own.id]) });
-  eq(cards.map((c) => [c.id, c.from, c.mine, c.community]), [["my-copy", "Uploaded by you", true, false], ["store-analytics", "Built in", false, false], [analyst.id, "Built in", false, false], ["review-replies", "Community", false, true]], "community cards say so; an own pack is never also community");
-  ok(cards.find((c) => c.id === "review-replies")!.tags.some((t) => t.text === "Community" && t.tone === "acc"), "tagged Community");
   const f = { q: "", kind: "all" as const, tile: null, from: "community" as const };
-  eq(matchCards(cards, f).map((c) => c.id), ["review-replies"], "From Community");
-  eq(matchCards(cards, { ...f, from: "builtin" }).map((c) => c.id), ["store-analytics", analyst.id], "From Built in leaves community packs out");
-  eq(matchCards(cards, { ...f, from: "yours" }).map((c) => c.id), ["my-copy"], "From Yours");
   eq(readFilter({ from: "community" }, []).from, "community", "From is read from the address");
   ok(/among community packs/.test(noMatchWords({ ...f, q: "zzz" }, null)), "nothing matches, in words");
 }

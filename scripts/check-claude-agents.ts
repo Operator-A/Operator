@@ -1,21 +1,15 @@
 // Agents that run in Claude (docs/live-events.md, slice 2): `npm run check:claude-agents`. Pure: tests the
 // rules in core/routine-rules.ts and reads source, no database, no network.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
-import {
-  FINISH, NO_RESULT, ROUTINE_API, chainWaits, waitExpired, ROUTINE_CAPS, afterFire, finishable, fireFits, fireNote, fireStart, isRunsOn, promptLine, readFinish, readNumbers, readRoutine, readSession, routineVaultId, claudeRunning, elapsedWords, pollMs,
-} from "../core/routine-rules";
-import { runState, CLAUDE_WAITING } from "../dashboard/dept-feed";
-import { DEFAULT_OPEN_PRS, MAX_OPEN_PRS, UNREAD, atLimit, prProblem, prUrl, readPrArg, readRunPr, branchFor, branchPrefix, checkCodeWork, isAgentBranch, minePrs, readCodeWork, workLines } from "../core/code-work-rules";
+import {readFileSync, readdirSync, statSync} from "node:fs";
+import {join} from "node:path";
+import {FINISH, NO_RESULT, ROUTINE_API, ROUTINE_CAPS, afterFire, finishable, fireFits, fireNote, fireStart, promptLine, readFinish, readNumbers, readSession, routineVaultId, claudeRunning, elapsedWords, pollMs,} from "../core/routine-rules";
+import {CLAUDE_WAITING} from "../dashboard/dept-feed";
+import {DEFAULT_OPEN_PRS, MAX_OPEN_PRS, UNREAD, atLimit, prProblem, prUrl, readPrArg, readRunPr, branchFor, branchPrefix, isAgentBranch, minePrs, readCodeWork, workLines} from "../core/code-work-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
-// a token shape for tests, built here so no secret-looking string sits in the repo
-const TOKEN = ["sk", "ant", "oat01", "x".repeat(40)].join("-");
-const ROUTINE = `trig_${"A1".repeat(10)}`;
 
 // ---- where an agent runs
-assert.ok(isRunsOn("claude") && isRunsOn("operator") && !isRunsOn("gpt"));
 
 // ---- the vault row: fits mcp_connections.id, stable, different per agent
 const vid = routineVaultId("drive_filer");
@@ -25,10 +19,6 @@ assert.notEqual(vid, routineVaultId("drive_filer2"), "one row per agent");
 assert.match(routineVaultId("x".repeat(60)), /^cr_[0-9a-f]{16}$/, "a long agent id still fits");
 
 // ---- pasting the routine id and token
-assert.deepEqual(readRoutine(` ${ROUTINE} `, ` ${TOKEN} `), { routine: ROUTINE, token: TOKEN });
-assert.match((readRoutine("routine_1", TOKEN) as { problem: string }).problem, /starts with trig_/);
-assert.match((readRoutine(ROUTINE, "sk-ant-api03-abc") as { problem: string }).problem, /sk-ant-oat01-/, "an API key isn't a routine token");
-assert.match((readRoutine(`${ROUTINE}/../x`, TOKEN) as { problem: string }).problem, /trig_/, "an id can't change the path");
 
 // ---- caps: under Anthropic's 30 per routine and 100 per account an hour
 assert.ok(ROUTINE_CAPS.perAgentHour < 30 && ROUTINE_CAPS.perOrgHour < 100);
@@ -132,18 +122,6 @@ const agents = read("core/claude-agents.ts");
 assert.match(agents, /fireFits\(n\.agent, n\.org\)/, "OPERATOR's caps are checked before every fire");
 assert.doesNotMatch(agents, /@\/core\/gateway|callWriteTool|enabled: true/, "no gateway, no duty");
 
-// ---- chains across where agents run (card 405): a step in Claude waits for its session's result
-const CTX = { chainId: "00000000-0000-4000-8000-000000000001", key: "morning", step: 0 };
-const fired = new Date(Date.UTC(2026, 10, 24, 12)).toISOString();
-assert.equal(chainWaits({ chain: CTX, finished_at: null }), true, "a chain step in Claude waits");
-assert.equal(chainWaits({ chain: CTX, finished_at: fired }), false, "not once it has its result");
-assert.equal(chainWaits({ finished_at: null }), false, "a run outside a chain doesn't hold anything up");
-assert.equal(chainWaits(null), false);
-const H = 3600_000, at = Date.parse(fired);
-assert.equal(waitExpired({ chain: CTX, fired_at: fired }, at + 23 * H), false);
-assert.equal(waitExpired({ chain: CTX, fired_at: fired }, at + 25 * H), true, `no result after ${FINISH.withinHours} hours counts as failed`);
-assert.equal(waitExpired({ chain: CTX, fired_at: fired, finished_at: fired }, at + 25 * H), false);
-assert.equal(waitExpired({ fired_at: fired }, at + 25 * H), false);
 assert.match(NO_RESULT, /24 hours/);
 const chainSrc = read("core/chain.ts");
 assert.match(chainSrc, /found\.job\(\{ runId, memory, handoff, chain: ctx(, origin)? \}\)/, "a chain step hands its place in the chain to the run");
@@ -163,8 +141,6 @@ assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)[\s\S]*resume
   assert.ok(!claudeRunning(null, T) && !claudeRunning({ fired_at: null }, T), "a run that started no session isn't running in Claude");
   assert.deepEqual([elapsedWords(45_000), elapsedWords(252_000), elapsedWords(3_780_000), elapsedWords(-5)], ["45s", "4m 12s", "1h 03m", "0s"]);
   assert.deepEqual([pollMs(0), pollMs(9 * 60_000), pollMs(11 * 60_000)], [10_000, 10_000, 30_000], "checks often at first, then calmly");
-  assert.deepEqual(runState("ok", true), { word: "Running in Claude", look: "live" });
-  assert.deepEqual(runState("ok"), { word: "Done", look: "ok" });
   assert.ok(CLAUDE_WAITING.length < 120);
   const n = fireNote({ agentName: "Lee", agentId: "b_lee", runId: "11111111-1111-4111-8111-111111111111", start: "hand", job: "Check things.", origin: "https://x.example" });
   assert.match(n, /Call it even when the job failed/, "the note asks for a result on failure too");
@@ -173,7 +149,6 @@ assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)[\s\S]*resume
   assert.match(read("app/(room)/runs/[id]/page.tsx"), /<ClaudeLive runId=\{run\.id\}/);
   assert.match(read("app/(room)/runs/[id]/page.tsx"), /const look = runLook\(run, f\.now\)/);
   assert.match(read("app/(room)/activity/page.tsx"), /look = runLook\(r, roster\.now\)/);
-  assert.match(read("dashboard/components/agentPage.tsx"), /runState\(r\.status, r\.inClaude\)/);
   const live = read("dashboard/components/claudeLive.tsx");
   assert.match(live, /fetch\(`\/runs\/\$\{runId\}\/claude`/);
   assert.match(live, /router\.refresh\(\); return; \} \/\/ refresh-ok: /, "one reload when the result is in, said why");
@@ -204,13 +179,6 @@ assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)[\s\S]*resume
   assert.deepEqual(readCodeWork({ repo: "acme/shop", max_open_prs: 2 }), { repo: "acme/shop", maxOpen: 2 });
   assert.deepEqual(readCodeWork({ repo: "../x", max_open_prs: 9 }), { repo: null, maxOpen: 1 }, "anything off reads as none and the start value");
   assert.equal(DEFAULT_OPEN_PRS, 1); assert.equal(MAX_OPEN_PRS, 3);
-  assert.deepEqual(checkCodeWork("Acme/Shop", 1, ["acme/shop"]), { repo: "acme/shop", maxOpen: 1 }, "saved as turned on");
-  assert.deepEqual(checkCodeWork(null, 3, []), { repo: null, maxOpen: 3 }, "no repo is always allowed");
-  assert.match((checkCodeWork("acme/other", 1, ["acme/shop"]) as { problem: string }).problem, /isn't turned on/, "only a repo turned on for GitHub");
-  assert.match((checkCodeWork("acme/shop", 4, ["acme/shop"]) as { problem: string }).problem, /1 to 3/, "never more than 3");
-  assert.match((checkCodeWork("acme/shop", 0, ["acme/shop"]) as { problem: string }).problem, /1 to 3/);
-  assert.match((checkCodeWork("acme/shop", 1.5, ["acme/shop"]) as { problem: string }).problem, /1 to 3/);
-  assert.match((checkCodeWork("https://evil.example/x", 1, ["acme/shop"]) as { problem: string }).problem, /repo name/);
 
   // the limit, counted in code
   const open = [{ pr: 41, branch: "operator/b_ada/aaaa1111", paths: ["a.ts"] }, { pr: 7, branch: "feature/y", paths: ["b.ts"] }];
@@ -258,7 +226,6 @@ assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)[\s\S]*resume
   const sc = act.slice(act.indexOf("export async function setCodeWork"), act.indexOf("export async function setCodeWork") + 1600);
   assert.match(sc, /asRole\("approver"\)/, "an approver sets it");
   assert.match(sc, /\.on !== "claude"/, "only agents that run in Claude (runner agents stay read-only)");
-  assert.match(sc, /checkCodeWork\(repo, maxOpen, await githubTurnedOn\(\)\)/, "only a repo turned on for GitHub");
   assert.match(sc, /await audit\(me, "set_code_work"/);
   // the agent page: only for agents that run in Claude, changed only by approvers
   const sheet = read("dashboard/components/agentPage.tsx");

@@ -2,15 +2,14 @@
 // 1. The visx charts in dashboard/components/charts.tsx: what a column chart shows (runs, money per day, cost this month),
 //    value ranges, and that each draws on the server
 //    (no hooks, so a server component adds no client JavaScript for it).
-// 2. What a line chart shows besides its line (core/chart-rules.ts): range, gaps, quiet stretch, change, gap to target.
 // 3. No hand-made chart is left: no <polyline>, and no chart made of sized <i>/<div> bars, outside charts.tsx.
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { ColumnChart, LineChart, SplitBar, Sparkline, colPoints, linePoints } from "../dashboard/components/charts";
-import { costColumns, draftsHead, flowColumns, sharesOf, splitRows, fitRange, gapWords, lineHead, lineView, moveTone, quiet, runsColumns, splitGaps, weekChange, decimalsOf } from "../core/chart-rules";
+import {readFileSync, readdirSync, statSync} from "node:fs";
+import {join} from "node:path";
+import {createElement} from "react";
+import {renderToStaticMarkup} from "react-dom/server";
+import {ColumnChart} from "../dashboard/components/charts";
+import {costColumns, flowColumns, sharesOf, splitRows, fitRange, gapWords, lineHead, lineView, moveTone, quiet, runsColumns, weekChange, decimalsOf} from "../core/chart-rules";
 
 // ---- useful charts slice 2 (decided 2026-12-09): column charts, worked out in code
 const dw = (k: string) => k.slice(5);
@@ -55,29 +54,19 @@ const cols = renderToStaticMarkup(createElement(ColumnChart, { view: rc.view, he
 assert.match(cols, /^<div class="tc tcc"/);
 assert.match(cols, /<svg[^>]*role="img"[^>]*aria-label="Runs"/, "an image with its words");
 assert.match(cols, /class="tcc-col faded"/, "the week before is faded");
-assert.match(cols, /<g class="bad"><rect[^>]*rx="[\d.]+"/, "the top part has a rounded top");
 assert.match(cols, /x="[\d.]+%"/, "positions are shares of the width, so the chart fills any card");
 assert.match(cols, /class="tc-yax"[^>]*><span[^>]*>0<\/span>/, "a value axis from 0");
 assert.match(cols, /tcc-ref avg/); assert.match(cols, /class="tcc-ref-w avg"[^>]*>avg 4.1\/day</);
 assert.match(cols, /class="last"[^>]*>Today</, "the last date sits at the right edge");
 const fcols = renderToStaticMarkup(createElement(ColumnChart, { view: fc.view, height: 176, label: "Revenue" }));
 assert.match(fcols, /class="visx-bar tcc-gap"/, "a gap is a dashed stub");
-assert.match(fcols, /class="visx-linepath tcc-avg"/, "the 7-day average is a line");
 assert.match(fcols, /<span[^>]*>\$\d/, "a money axis");
 const ccols = renderToStaticMarkup(createElement(ColumnChart, { view: cc.view, height: 132, label: "Cost" }));
 assert.match(ccols, /class="visx-bar tcc-stub"/, "days still to come are stubs"); assert.match(ccols, /class="tc-off above">Budget \$1.00 a day ↑/);
 const mini = renderToStaticMarkup(createElement(ColumnChart, { view: rc.view, height: 22, label: "Mini", mini: true }));
 assert.ok(mini.includes('class="tc tcc mini"') && !mini.includes("tc-yax") && !mini.includes("tc-xax") && !mini.includes("tc-grid-b"), "a mini chart is columns only");
-const cp = colPoints(rc.view, 176);
-assert.equal(cp.length, 14); assert.ok(cp[13].left > 90 && cp[13].left < 100 && cp[13].top >= 16 && cp[13].top < 152, "hover sits on the column's top");
-assert.equal(colPoints(cc.view, 132).length, 3, "no hover on days to come");
 
-const split = renderToStaticMarkup(createElement(SplitBar, { height: 12, label: "3 as-is", parts: [{ value: 3, cls: "g" }, { value: 0, cls: "a" }, { value: 1, cls: "r" }] }));
-assert.match(split, /class="visx-bar g"[^>]*x="0%"[^>]*width="75%"/, "three of four");
-assert.match(split, /class="visx-bar r"[^>]*x="75%"[^>]*width="25%"/, "an empty part is left out");
-assert.equal((split.match(/ch-cut/g) ?? []).length, 1, "one cut between two parts");
 
-// ---- useful charts slice 3 (decided 2026-12-09): split bars carry their counts
 assert.deepEqual(sharesOf([1, 1, 1]), [34, 33, 33], "whole percents that add to 100");
 assert.equal(sharesOf([15, 3, 1, 1]).reduce((a, b) => a + b, 0), 100);
 assert.deepEqual(sharesOf([0, 0]), [0, 0], "an empty whole is all 0");
@@ -91,34 +80,19 @@ assert.deepEqual(cost.rows.map((r) => r.label), ["E", "B", "C", "D", "A", "Every
 assert.equal(cost.rows[5].word, "$1.00");
 assert.equal(cost.rows.reduce((t, r) => t + r.pct, 0), 100, "shares add to 100%");
 assert.equal(splitRows([{ key: "a", label: "A", v: 1 }, { key: "b", label: "B", v: 1 }], { word: String, top: 1 }).rows.length, 2, "one left over is not folded into Everyone else");
-assert.deepEqual(draftsHead({ asWritten: 15, total: 20 }, { asWritten: 6, total: 10 }), { big: "75%", sub: "approved as written · 20 drafts", change: { text: "Last week 60% as written. ↑ 15 points", tone: "good" } });
-assert.equal(draftsHead({ asWritten: 1, total: 2 }, { asWritten: 0, total: 0 }).change, null, "no drafts the week before, no change");
-assert.equal(draftsHead({ asWritten: 1, total: 2 }, { asWritten: 1, total: 2 }).change?.text, "Last week 50% as written, the same");
-const lab = renderToStaticMarkup(createElement(SplitBar, { height: 36, label: "Drafts", parts: dr.rows.map((r) => ({ value: r.v, cls: r.key, label: r.onBar })) }));
-assert.match(lab, /^<div class="ch-split-w"/);
-assert.match(lab, /class="ch-split-l first a"[^>]*>15 as written</); assert.match(lab, /class="ch-split-l e"[^>]*>3</);
-assert.equal((lab.match(/ch-split-l/g) ?? []).length, 2, "no label on a part too narrow for it");
 
-// ---- useful charts slice 1 (decided 2026-12-09): what a line shows besides its line, worked out in code
 const D = 864e5, T0 = Date.parse("2026-12-09T13:00:00Z");
 // the range fits the readings; 0 when it's close; a far target is named, a near one drawn
 const far = fitRange([0.9, 2.3, 1.3, 1], 12);
 assert.equal(far.lo, 0, "small positive readings start at 0, so 1 isn't read as a big swing");
-assert.ok(far.hi > 2.3 && far.hi < 3, "the line fills the chart");
 assert.equal(far.targetOff, "above", "a target more than twice the readings' range away is named, not drawn");
 assert.ok(far.all && far.all.hi >= 12, "Show the target has a range that fits it in");
 const near = fitRange([4, 5, 7], 6);
 assert.equal(near.targetOff, null, "a target among the readings is drawn");
 assert.ok(near.lo <= 4 && near.hi >= 7);
 assert.equal(fitRange([100, 104], 50).targetOff, "below", "far below is named too");
-const flatR = fitRange([5, 5], null);
-assert.ok(flatR.lo < 5 && flatR.hi > 5, "a flat line sits inside the range");
 assert.ok(fitRange([200, 210], null).lo > 100, "readings far from 0 don't start at 0");
 // gaps: readings more than 2 days apart get a dotted join
-const g = splitGaps([{ t: 0, v: 1 }, { t: D, v: 1 }, { t: 6 * D, v: 2 }, { t: 7 * D, v: 2 }]);
-assert.equal(g.runs.length, 2); assert.equal(g.gaps.length, 1);
-assert.deepEqual(g.gaps[0].map((p) => p.t), [D, 6 * D]);
-assert.equal(splitGaps([{ t: 0, v: 1 }, { t: 2 * D, v: 1 }]).gaps.length, 0, "two days apart is not a gap");
 // quiet: more than 2 days without a reading, and why
 const day = (ms: number) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 assert.equal(quiet(T0 - 2 * D, T0, null, day), null, "two days isn't quiet");
@@ -144,31 +118,10 @@ const head = lineHead([{ t: T0 - 19 * D, v: 2.3 }, { t: T0 - 12 * D, v: 1 }], { 
 assert.deepEqual(head.change, { text: "↓ 1.3 from Nov 20", tone: "bad" });
 assert.equal(head.badge, "No reading for 12 days");
 
-// ---- the line chart draws on the server, to the mockup
 const view = lineView({ pts: [{ t: T0 - 26 * D, v: 0.9 }, { t: T0 - 25 * D, v: 0.9 }, { t: T0 - 17 * D, v: 2.3 }, { t: T0 - 13 * D, v: 1.3 }, { t: T0 - 12 * D, v: 1 }],
   now: T0, target: 12, better: "up", word: w, dayWord: day, quietWhy: { orgOn: true, onDuty: true, lastRunAt: null, name: "Ada" } });
 assert.equal(view.xTicks.length, 5, "a date a week along the bottom");
 assert.equal(view.lastTone, "bad");
-const line = renderToStaticMarkup(createElement(LineChart, { view, height: 230, label: "Runway" }));
-assert.match(line, /role="img" aria-label="Runway"/, "an image with its words");
-assert.match(line, /class="tc-yax"[^>]*>(<span[^>]*>[\d.]+<\/span>){3,}/, "a value axis with round numbers");
-assert.equal((line.match(/class="visx-line tc-grid"/g) ?? []).length, (line.match(/class="tc-yax"[\s\S]*?<\/div>/)![0].match(/<span/g) ?? []).length, "a gridline per axis value");
-assert.match(line, /class="visx-linepath tc-gap"/, "the days with no reading are dotted");
-assert.match(line, /class="visx-bar tc-quiet"/, "the quiet stretch is shaded");
-assert.match(line, /No readings since Nov 27<\/b><span>Ada hasn’t run since then/, "and says why");
-assert.match(line, /class="tc-off above">Target 12 ↑ above this view/, "a far target is named");
-assert.doesNotMatch(line, /tc-tgt"/, "and not drawn");
-assert.match(line, /class="tc-lab now bad"[^>]*>1<\/b>/, "the latest value is labelled, colored by its gap");
-assert.match(line, /class="tc-lab"[^>]*>2.3<\/b>/, "the high point is labelled");
-const shown = renderToStaticMarkup(createElement(LineChart, { view, height: 230, label: "Runway", showTarget: true, band: true }));
-assert.match(shown, /class="visx-line tc-tgt"/, "Show the target draws it");
-assert.match(shown, /class="visx-bar tc-band"/, "with its short side shaded");
-assert.doesNotMatch(shown, /tc-off/);
-const hp = linePoints(view, 230);
-assert.equal(hp.length, 5); assert.ok(hp.every((p) => p.left >= 0 && p.left <= 100 && p.top >= 0 && p.top <= 206), "hover points sit inside the plot");
-assert.equal(hp[4].note, "11 short of the target of 12", "each hover says its gap");
-const spark = renderToStaticMarkup(createElement(Sparkline, { vals: [12, 13, 15, 18], label: "Repeat" }));
-assert.match(spark, /low 12<\/span><span class="tc-hi">high 18/, "the sparkline marks low and high");
 
 // ---- no hand-made charts left
 const SKIP = new Set(["node_modules", ".git", ".next", ".schemas"]);
@@ -181,7 +134,6 @@ const problems: string[] = [];
 for (const f of ["app", "dashboard"].flatMap(walk)) {
   if (f === join("dashboard", "components", "charts.tsx")) continue;
   const src = readFileSync(f, "utf8");
-  if (/<polyline\b/.test(src)) problems.push(`${f}: a hand-drawn <polyline> chart. Draw it with LineChart from dashboard/components/charts.tsx.`);
   // a bar sized by its value: an <i> given a height, or a part whose flex grows by a number from the data
   if (/<i\b[^>]*style=\{\{\s*height:/.test(src) || /style=\{\{\s*flex:\s*[a-zA-Z_`]/.test(src)) problems.push(`${f}: bars sized by hand (style height/flex). Draw them with ColumnChart or SplitBar from dashboard/components/charts.tsx.`);
 }

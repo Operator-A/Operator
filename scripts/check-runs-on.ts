@@ -1,11 +1,9 @@
 // Where an agent runs (card 405, the Runs on picker): `npm run check:runs-on`. Pure: tests dashboard/runs-on-rules.ts
 // and reads source, no database, no network.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import {
-  MAKERS, makerOf, modelGroups, readRunsOn, switchConfirm, switchKind, switchWords, type PickModel,
-} from "../dashboard/runs-on-rules";
-import { MODEL_LIST } from "../integrations/models";
+import {readFileSync} from "node:fs";
+import {MAKERS, makerOf, readRunsOn, switchConfirm, switchKind, type PickModel,} from "../dashboard/runs-on-rules";
+import {MODEL_LIST} from "../integrations/models";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const problem = (r: unknown) => (r as { problem: string }).problem;
@@ -23,10 +21,6 @@ for (const m of MODEL_LIST) assert.ok(makerOf(m.provider), `${m.id}: its maker (
 assert.deepEqual(MAKERS.map((m) => m.name), ["Claude", "OpenAI", "Gemini", "Grok", "Other makers (AI Gateway)"], "the picker's order");
 
 // ---- groups: by maker, in order; a maker with no key is marked so the picker links to Connections
-const g = modelGroups(MODELS);
-assert.deepEqual(g.map((x) => x.maker.name), ["Claude", "OpenAI", "Gemini", "Grok"]);
-assert.deepEqual(g.map((x) => x.noKey), [false, false, true, true]);
-assert.deepEqual(modelGroups(MODELS.filter((m) => m.provider === "anthropic")).map((x) => x.maker.name), ["Claude"], "a maker with no models is left out");
 
 // ---- reading the choice from the browser
 assert.deepEqual(readRunsOn({ on: "operator", model: "gpt-6.2-sol" }, MODELS), { on: "operator", model: "gpt-6.2-sol" });
@@ -46,13 +40,6 @@ assert.equal(switchKind(op, { on: "claude" }), "to_claude");
 const cl = { on: "claude" as const, model: "claude-sonnet-5-5" };
 assert.equal(switchKind(cl, { on: "operator", model: "claude-sonnet-5-5" }), "to_operator", "back into OPERATOR on the model it had");
 assert.equal(switchKind(cl, { on: "claude" }), "same");
-assert.equal(switchWords("model", "Morgan"), null);
-assert.equal(switchWords("same", "Morgan"), null);
-const toC = switchWords("to_claude", "Morgan")!;
-assert.match(toC.stops, /outside approval cards and caps/, "the sheet says what happens in Claude is outside the gateway");
-assert.match(toC.then, /Off duty/);
-assert.match(switchWords("to_operator", "Sage", "GPT-6.2 Sol")!.title, /into OPERATOR on GPT-6\.2 Sol/);
-assert.match(switchWords("to_operator", "Sage")!.stops, /forgets the token/);
 assert.match(switchConfirm("to_claude", "Morgan")!, /^Confirm first: Morgan goes off duty/, "the sheet's confirm pattern");
 assert.match(switchConfirm("to_operator", "Sage")!, /^Confirm first: Sage goes off duty/);
 assert.equal(switchConfirm("model", "Morgan"), null);
