@@ -37,18 +37,17 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: 
   });
   const groups = byDept(jobs);
   return (
-    <div className="dp jb">
+    <div className={`dp jb ov-page ${view}`}>
       <div className="jb-head">
         <div className="jb-title"><h1>Overview</h1><p>{view === "map" ? "Every job is a bundle of steps. Each square is one step, grouped by department." : "Every job you’ve mapped, the step it’s on, and what’s waiting on you."}</p></div>
-        <nav aria-label="View" className="jb-glass ov-view">
-          <Link href="/" aria-current={view === "map" ? "page" : undefined} className={view === "map" ? "on" : ""}>Map</Link>
-          <Link href="/?view=list" aria-current={view === "list" ? "page" : undefined} className={view === "list" ? "on" : ""}>List</Link>
-        </nav>
-        {owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}
+        <ViewSwitch view={view} where="head" />
+        {owner && <Link href="/jobs/new" className="jb-btn dark ov-new">New job</Link>}
+        {/* on a phone (decided 2026-12-13, option "Plus by the title"): New job is the round + by the title */}
+        {owner && <Link href="/jobs/new" className="ov-plus" aria-label="New job"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></Link>}
       </div>
       {missing && <p className="jb-note">{missing}</p>}
       {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
-      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} />}
+      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} viewSwitch={<ViewSwitch view="map" where="bar" />} />}
       {view === "list" && waits.length > 0 && (
         <section className="jb-glass jb-waits" aria-label="Waiting on you">
           <div className="jb-row"><b>Waiting on you</b><span className="jb-chip you">{waits.length}</span><span className="jb-sub">Each one holds a job until you do it.</span></div>
@@ -269,5 +268,20 @@ function BlockBox({ jobId, stepId, why, kind, canAct, owner }: { jobId: string; 
       {btns.length > 0 && <div className="jb-row wrap">{btns}</div>}
       {why && <details className="jb-why"><summary>Details</summary><code>{why}</code></details>}
     </div>
+  );
+}
+
+/** Map / List. Words on desktop; icons on a phone, where on the map it shares the lens row (decided 2026-12-13). */
+function ViewSwitch({ view, where }: { view: "map" | "list"; where: "head" | "bar" }) {
+  const ic = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, "aria-hidden": true };
+  return (
+    <nav aria-label="View" className={`jb-glass ov-view ov-view-${where}`}>
+      <Link href="/" aria-current={view === "map" ? "page" : undefined} className={view === "map" ? "on" : ""} aria-label="Map">
+        <svg {...ic} className="ov-vic"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg><span className="ov-vtx">Map</span>
+      </Link>
+      <Link href="/?view=list" aria-current={view === "list" ? "page" : undefined} className={view === "list" ? "on" : ""} aria-label="List">
+        <svg {...ic} className="ov-vic"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg><span className="ov-vtx">List</span>
+      </Link>
+    </nav>
   );
 }
