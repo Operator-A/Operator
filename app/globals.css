@@ -3315,7 +3315,8 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .jb-form input:not([type="checkbox"]), .jb-form textarea { border: 1px solid var(--jb-line); border-radius: 12px; padding: 9px 12px; font: 16px Inter, system-ui, sans-serif; background: var(--jb-solid); color: var(--ink); }
 .jb-tools { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; } .jb-tools legend { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 .jb-form .jb-tick { flex-direction: row; align-items: center; gap: 6px; font-weight: 500; }
-.jb-pre { max-width: 560px; display: flex; flex-direction: column; gap: 10px; } .jb-pre h3 { margin: 0; }
+/* preflight: the room's .modal width (460px, never wider than the screen); its buttons keep their own size even inside .jb-head */
+.jb-pre { display: flex; flex-direction: column; gap: 10px; } .jb-pre h3 { margin: 0; } .jb-pre .jb-btn { flex: 0 0 auto; }
 /* Jobs step editor + movement (step editor slice, ported from the approved mockup "Step editor and live job"): reads grouped
    by tool, one write, Comes out from the write; a working step lifts, its dot rings and a bar sweeps; done dots pop and the
    line fills; a step waiting on you glows. All motion is off under prefers-reduced-motion. */
@@ -3380,6 +3381,7 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .jb-name, .jb-handed { width: auto; }
   .jb-io { grid-template-columns: 1fr; }
   .jb-head .jb-btn { flex: 1; }
+  .jb-head .jb-pre .jb-btn { flex: 0 0 auto; height: 44px; } .jb-pre .jb-wait .jb-btn { flex-basis: 100%; }
   .jb-seg { width: 100%; } .jb-seg button { flex: 1; }
   .jb-grp summary { padding: 10px; }
 }

@@ -32,6 +32,12 @@ roster, OPERATOR's MCP `list_agents`, the Ops check).
 Start runs **preflight** first: every model step's provider has a key, every tool is connected, and (for a real run) real
 runs are on. Each problem comes back with one fix link, and nothing starts until all are fixed.
 
+"Connected" is one answer for the menus and preflight (`core/tool-gap-rules.ts` `toolGaps`): every sign-in or setting a
+tool needs (the Browser's own key for Look at web pages), and for an action the gateway's write sign-in that applies it
+(Klaviyo campaign drafts, Stripe invoice drafts…). Tools behind the same missing sign-in fold into one row whose button
+opens that connection's Sign-ins tab with a Back to the job link; a step that sends a form also needs a site marked Can
+send forms (Web's Sites tab). `check:preflight-tools`.
+
 Then `advance` moves the run: a step starts once every step it waits on is done. Your steps wait for you; code steps work
 out their number at once; model and tool steps are queued as `jobmap_step` work (at most 3 at once per run), each a run of
 the step's doer through `withRun` (trigger `job`), inside the doer's daily budget and the job's budget left (at most $2 a
