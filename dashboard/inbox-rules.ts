@@ -13,7 +13,7 @@ export const INBOX_HREF = "/inbox";
 
 /** Where a card comes from. Each opens its own detail; every decision goes through that source's own action. */
 /** "step": a job step waiting on you (jobs slice 3), answered in place like on the job page. */
-export type InboxSource = "approval" | "offer" | "scheduled" | "waiting" | "question" | "learned" | "fyi" | "step";
+export type InboxSource = "approval" | "offer" | "scheduled" | "waiting" | "question" | "learned" | "fyi" | "step" | "teammate";
 
 export interface InboxCard {
   /** Prefixed with its source (ap_, pr_, of_, sc_, wt_, qu_, ln_ for the Monday lessons card, fy_), so ids of different tables never meet. */
@@ -47,13 +47,13 @@ export interface InboxCard {
 }
 
 /** What an FYI is about. Each draws its own detail and names its own link (never a bare "Open"). */
-export type FyiAbout = "ops" | "database" | "photos" | "handbook" | "draft_with_lead" | "offer" | "scheduled" | "waiting";
+export type FyiAbout = "ops" | "database" | "photos" | "handbook" | "draft_with_lead" | "offer" | "scheduled" | "waiting" | "teammate";
 
 /** The link an FYI's detail offers, in words that say where it goes. */
 export const FYI_LINK: Record<FyiAbout, string> = {
   ops: "Open the Ops check", database: "Check connections",
   photos: "See the bookkeeper", handbook: "Open the Handbook", draft_with_lead: "See the draft",
-  offer: "See the agent", scheduled: "See the action", waiting: "See the change",
+  offer: "See the agent", scheduled: "See the action", waiting: "See the change", teammate: "Open Team",
 };
 
 /**

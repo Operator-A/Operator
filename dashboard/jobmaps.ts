@@ -1,3 +1,4 @@
+import { teammateChoices, type TeammateChoice } from "@/core/teammates";
 import "server-only";
 // Jobs (docs/job-maps.md, slice 1): what the Jobs pages show, built on the server from core/jobmaps.ts. The pages read
 // in one round each (docs/speed.md): the jobs with their latest runs and steps, or one job with its runs and one run's steps.
@@ -64,6 +65,8 @@ export interface EditorMenu {
   groups: ToolGroupView[];
   /** department names to offer: the old departments' and the labels already on jobs */
   departments: string[];
+  /** Teammates the owner may put on a step (jobs slice 3b), each with its how as it holds it now */
+  teammates: TeammateChoice[];
 }
 
 /** A calculation belongs to the connection it reads (calc_burn_rate is Mercury's), not to "Math". */
@@ -73,7 +76,7 @@ const NOT_IN_JOBS = new Set(["agents"]);
 
 /** The pick-lists the map editor offers, all from code: models, tools that only read, and actions any agent may be given. */
 export async function editorMenu(): Promise<EditorMenu> {
-  const [h, keys, departments] = await Promise.all([getHealth(), builderModelKeys(), deptNames().catch(() => [] as string[])]);
+  const [h, keys, departments, teammates] = await Promise.all([getHealth(), builderModelKeys(), deptNames().catch(() => [] as string[]), teammateChoices().catch(() => [] as TeammateChoice[])]);
   const menu = builderMenu([], h, { tools: [], conns: [] }, keys);
   const tool = (t: (typeof menu.tools)[number]) => ({ id: t.id, label: t.label, detail: t.detail, connected: t.connected });
   const readsAll = menu.tools.filter((t) => (t.kind === "read" || t.kind === "calculate") && t.group !== "custom" && !NOT_IN_JOBS.has(t.group));
@@ -96,6 +99,7 @@ export async function editorMenu(): Promise<EditorMenu> {
     actions: acts.map(tool),
     groups: [...groups.values()].sort((a, b) => Number(b.connected) - Number(a.connected)),
     departments,
+    teammates,
   };
 }
 

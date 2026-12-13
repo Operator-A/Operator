@@ -103,6 +103,7 @@
     "check:skills": "npx --yes tsx --conditions=react-server scripts/check-skills.ts",
     "check:long-runs": "npx --yes tsx --conditions=react-server scripts/check-long-runs.ts",
     "check:jobmaps": "npx --yes tsx scripts/check-jobmaps.ts",
+    "check:teammates": "npx --yes tsx scripts/check-teammates.ts",
     "check:overview": "npx --yes tsx scripts/check-overview.ts",
     "check:preflight-tools": "npx --yes tsx --conditions=react-server scripts/check-preflight-tools.ts",
     "check:no-drawers": "npx --yes tsx --conditions=react-server scripts/check-no-drawers.ts",

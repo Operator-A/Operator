@@ -45,6 +45,8 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
   // the Overview is home (docs/overview.md, decided 2026-12-13): the jobs map, or the list, then the Inbox; Settings sits apart at the bottom
   const nav = [
     { href: "/", match: ["/", "/jobs", "/jobs/*"], icon: "layout-grid", label: "Overview" },
+    // Team (jobs slice 3b): steps that proved themselves, named by the owner
+    { href: "/team", match: ["/team", "/team/*"], icon: "users", label: "Team" },
     // the Inbox carries the red count: everything to Approve or Answer
     { href: INBOX_HREF, match: [INBOX_HREF], icon: "inbox", label: "Inbox", count: waiting ? String(waiting) : undefined, red: true },
     // the Handbook (handbook slice 1): what every step's model reads

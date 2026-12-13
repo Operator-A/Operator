@@ -6,7 +6,7 @@ import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
 import { ASK_WORDS, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { AnswerStep, CheckStep, JobPulse, PulseLine, RetryStep, StartRun, StepLevel, StepOffer, StopRun } from "./jobsClient";
 import { BLOCK_WHO, CHECK_CLEAN, FIX_WORDS, SENT_BACK, blockOf, pulseKey, type BlockFix, type checkClean } from "@/core/jobmap-rules";
-import { overviewOf } from "@/core/overview-rules";
+import { overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
 import { OverviewMap } from "./overview";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -25,7 +25,7 @@ const CHIP: Readonly<Record<RunState | "new", { label: string; cls: string }>> =
 };
 const DOT: Readonly<Record<StepState, string>> = { waiting: "todo", queued: "now", doing: "now", holding: "you", yours: "you", blocked: "block", done: "done" };
 
-export function JobsHome({ jobs, runs, steps, tz, owner, missing, view }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string; view: "map" | "list" }) {
+export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string; view: "map" | "list"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] } }) {
   const waits = jobs.flatMap((j) => {
     const run = runs.get(j.id);
     if (!run || run.state !== "running") return [];
@@ -48,7 +48,7 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view }: { jobs
       </div>
       {missing && <p className="jb-note">{missing}</p>}
       {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
-      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps)} />}
+      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} />}
       {view === "list" && waits.length > 0 && (
         <section className="jb-glass jb-waits" aria-label="Waiting on you">
           <div className="jb-row"><b>Waiting on you</b><span className="jb-chip you">{waits.length}</span><span className="jb-sub">Each one holds a job until you do it.</span></div>
@@ -111,7 +111,7 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10 }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {} }: {
   job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; tz: string; canAct: boolean; owner: boolean;
   models: Readonly<Record<string, string>>; tools: Readonly<Record<string, string>>; missing?: string;
   /** Each tool step's level and OPERATOR's suggestion, by step key (slice 3). */
@@ -119,6 +119,8 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   /** Each checked writing step's record of Looks good, by step key (slice 3). */
   checks?: Readonly<Record<string, ReturnType<typeof checkClean>>>;
   undoMinutes?: number;
+  /** Teammate names by doer id (slice 3b), for the "by Copywriter" chip. */
+  mates?: Readonly<Record<string, string>>;
 }) {
   const map = run ? run.steps : job.steps;
   const titles = new Map(map.map((s) => [s.key, s.title]));
@@ -144,6 +146,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                   <div className="jb-row wrap">
                     <b className="jb-st">{s.title}</b>
                     <span className={`jb-chip ${DOER_CHIP[s.kind]}`}>{doerWords(s, models, tools)}</span>
+                    {(s.kind === "model" || s.kind === "action") && s.teammate && mates[s.teammate] && <Link href={`/team/${s.teammate}`} className="jb-chip mate">by {mates[s.teammate]}</Link>}
                     {s.kind === "action" && handoffs[s.key]
                       ? <StepLevel jobId={job.id} stepKey={s.key} allow={handoffs[s.key].level !== "draft"} owner={owner} canAct={canAct} undoMinutes={undoMinutes} />
                       : s.kind === "action" ? <span className="jb-chip grey">Ask me</span>

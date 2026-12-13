@@ -21,14 +21,14 @@ export const FIRST_LENS: Lens = "now";
 export const readLens = (v: unknown): Lens => (v === "who" || v === "now" ? v : FIRST_LENS);
 
 /**
- * Who does a step. A tool step proposes a card, so it is "AI drafts, you check" unless its doer may act without asking
- * (`allow` holds the step keys at Allow, filled once hand-off levels exist). A model step is "AI does it" unless the
- * owner turned on Check it first for it.
+ * Who does a step. A tool step proposes a card, so it is "AI drafts, you check" unless its doer is on Allow for its action
+ * (`onAllow`, read from the doer's level, never the map). A model step is "AI does it" unless the owner turned on Check
+ * it first for it.
  */
-export function whoOf(s: JobStep, allow?: ReadonlySet<string>): Who {
+export function whoOf(s: JobStep, onAllow = false): Who {
   if (s.kind === "you") return "you";
   if (s.kind === "code") return "code";
-  if (s.kind === "action") return allow?.has(s.key) ? "ai" : "check";
+  if (s.kind === "action") return onAllow ? "ai" : "check";
   return s.check === true ? "check" : "ai";
 }
 
@@ -56,6 +56,9 @@ interface JobIn { id: string; title: string; steps: JobStep[]; start?: JobStart;
 interface RunIn { id: string; job_id: string; practice: boolean; state: "running" | "done" | "stopped"; steps: JobStep[] }
 interface StepIn { run_id: string; key: string; state: StepState; why: string | null }
 
+/** A step's id across jobs: keys repeat from job to job, so the job goes first. */
+export const stepId = (jobId: string, key: string) => `${jobId}/${key}`;
+
 /** A short why for a blocked step, in one line; the run's words, shown as data. */
 const oneLine = (s: string | null, max = 90) => {
   const t = (s ?? "").replace(/\s+/g, " ").trim();
@@ -68,7 +71,7 @@ export function overviewSig(rows: readonly { run_id: string; key: string; state:
 }
 
 /** Every department's jobs and their steps as squares, with the counts the legend shows. */
-export function overviewOf(jobs: readonly JobIn[], runs: ReadonlyMap<string, RunIn>, steps: ReadonlyMap<string, readonly StepIn[]>, allow?: ReadonlySet<string>): Overview {
+export function overviewOf(jobs: readonly JobIn[], runs: ReadonlyMap<string, RunIn>, steps: ReadonlyMap<string, readonly StepIn[]>, allow: ReadonlySet<string> = new Set()): Overview {
   const who: Record<Who, number> = { ai: 0, check: 0, you: 0, code: 0 };
   const now: Record<Now, number> = { now: 0, you: 0, block: 0, done: 0, todo: 0 };
   const live: StepIn[] = [];
@@ -85,7 +88,7 @@ export function overviewOf(jobs: readonly JobIn[], runs: ReadonlyMap<string, Run
       const href = run ? `/jobs/${j.id}?run=${run.id}` : `/jobs/${j.id}`;
       const sq = map.map((s): OvStep => {
         const r = rows.find((x) => x.key === s.key);
-        const w = whoOf(s, allow), n = nowOf(r?.state, stopped);
+        const w = whoOf(s, allow.has(stepId(j.id, s.key))), n = nowOf(r?.state, stopped);
         who[w]++; now[n]++; total++;
         if (w === "ai" || w === "check") byAi++;
         if (n === "now") working = true;
@@ -100,4 +103,68 @@ export function overviewOf(jobs: readonly JobIn[], runs: ReadonlyMap<string, Run
     return { name: g.name ?? "No department", jobs: out, byAi, total };
   }).filter((d) => d.jobs.length > 0);
   return { depts, who, now, working, sig: overviewSig(live) };
+}
+
+// ---- Over time and Ready to hand off (overview map slice 2)
+
+/** How far back the then bar looks. */
+export const THEN_DAYS = 28;
+export type WhoCounts = Record<Who, number>;
+export interface DayRow { day: string; ai: number; check: number; you: number; code: number }
+const zero = (): WhoCounts => ({ ai: 0, check: 0, you: 0, code: 0 });
+const total = (c: WhoCounts) => c.ai + c.check + c.you + c.code;
+/** AI's share: steps AI does on its own plus the ones it drafts for you. */
+const byAi = (c: WhoCounts) => c.ai + c.check;
+
+/** Who does every step of the saved maps today, for the day's row. Counts worked out in code. */
+export function whoCounts(jobs: readonly { id: string; steps: readonly JobStep[] }[], allow: ReadonlySet<string> = new Set()): WhoCounts {
+  const c = zero();
+  for (const j of jobs) for (const s of j.steps) c[whoOf(s, allow.has(stepId(j.id, s.key)))]++;
+  return c;
+}
+
+/** "YYYY-MM-DD" minus whole days, on the calendar (no time zone: the days were already the business's). */
+export function minusDays(day: string, n: number): string {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - n);
+  return d.toISOString().slice(0, 10);
+}
+
+export interface TimeBar { label: string; counts: WhoCounts; total: number }
+export interface ThenNow { then: TimeBar | null; now: TimeBar; line: string }
+
+/**
+ * The then and now bars: today's counts against the latest day's row from at least THEN_DAYS ago. Until the rows go back
+ * that far, only today's bar shows, with a line saying when the first comparison comes.
+ */
+export function thenNow(rows: readonly DayRow[], today: WhoCounts, todayDay: string): ThenNow {
+  const cut = minusDays(todayDay, THEN_DAYS);
+  const back = rows.filter((r) => /^\d{4}-\d{2}-\d{2}$/.test(r.day) && r.day <= cut).sort((a, b) => b.day.localeCompare(a.day))[0];
+  const now: TimeBar = { label: `Today, ${total(today)} steps`, counts: today, total: total(today) };
+  if (!back) {
+    const first = rows.map((r) => r.day).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort()[0] ?? todayDay;
+    const on = new Date(`${minusDays(first, -THEN_DAYS)}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    return { then: null, now, line: `OPERATOR counts who does each step once a day. The bar from 4 weeks ago shows from ${on}.` };
+  }
+  const counts: WhoCounts = { ai: back.ai, check: back.check, you: back.you, code: back.code };
+  const then: TimeBar = { label: `4 weeks ago, ${total(counts)} steps`, counts, total: total(counts) };
+  const d = byAi(today) - byAi(counts);
+  const line = d > 0 ? `AI does ${d} more step${d === 1 ? "" : "s"} than 4 weeks ago.` : d < 0 ? `AI does ${-d} fewer step${d === -1 ? "" : "s"} than 4 weeks ago.` : "AI does as many steps as 4 weeks ago.";
+  return { then, now, line };
+}
+
+export interface ReadyStep { jobId: string; job: string; key: string; title: string; clean: number; of: number }
+interface OfferIn { offer: { clean: number } | null }
+
+/**
+ * Tool steps OPERATOR suggests handing off: those with an open Allow suggestion (28 of the last 30 approvals went through
+ * unedited; kinds it never suggests never get one). Only the owner's tap moves one.
+ */
+export function readyOf(jobs: readonly { id: string; title: string; steps: readonly JobStep[] }[], offers: ReadonlyMap<string, OfferIn>, window: number): ReadyStep[] {
+  const out: ReadyStep[] = [];
+  for (const j of jobs) for (const s of j.steps) {
+    const o = s.kind === "action" ? offers.get(stepId(j.id, s.key))?.offer : null;
+    if (o) out.push({ jobId: j.id, job: j.title, key: s.key, title: s.title, clean: o.clean, of: window });
+  }
+  return out.sort((a, b) => b.clean - a.clean).slice(0, 5);
 }

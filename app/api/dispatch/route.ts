@@ -19,7 +19,7 @@ import { afterSchedule, billingDue, edition } from "@/core/extensions";
 import { takeSnapshot } from "@/core/brain";
 import { pruneEvents } from "@/core/events";
 import { queueReports } from "@/core/reports";
-import { tickJobRuns } from "@/core/jobmaps";
+import { snapHandoffDay, tickJobRuns } from "@/core/jobmaps";
 import { refreshDormantShopify } from "@/integrations/mcp";
 
 export const maxDuration = 60;
@@ -76,6 +76,8 @@ async function schedule(origin: string, now: number) {
   // jobs (docs/job-maps.md): each running job moves on, so a step holding on a card settles once the card is applied; never stops the scheduler
   // jobs on a schedule (slice 2, part 2): each due one starts once, through preflight, only while the business is on; never stops the scheduler
   const jobStarts = on ? await startScheduledJobs(origin, now, tz).catch((e) => { console.error("[dispatch] job starts", e instanceof Error ? e.message : e); return []; }) : [];
+  // who does each step, counted once a day for the Overview's then/now bars (overview map slice 2); never stops the scheduler
+  const handoffDay = await snapHandoffDay(now, tz).catch((e) => { console.error("[dispatch] handoff day", e instanceof Error ? e.message : e); return false; });
   const stale = await failStale(now);
   // a step whose kicks kept failing is skipped once it is hours late, not run at the wrong time of day
   const missed = await failMissed(now);
@@ -91,5 +93,5 @@ async function schedule(origin: string, now: number) {
   const alerted = await sendOpsAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
   // channels (docs/channels.md): each linked approver's new cards, one message a round, outside their quiet hours
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
-  return { on, jobStarts, reports, shopify, billing, jobRuns, kicked: due.length, expired, deskGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
+  return { on, jobStarts, reports, shopify, billing, jobRuns, handoffDay, kicked: due.length, expired, deskGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
 }

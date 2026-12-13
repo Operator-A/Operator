@@ -33,10 +33,28 @@ While a step works, the map asks `overviewPulseOf` every `PULSE_MS` (3 s) with t
 steps of every running run, as one signature (`overviewSig`). The page is drawn again only when it changed; with nothing
 working, nothing polls. The pulse stops under prefers-reduced-motion.
 
+## Jobs change over time (slice 2)
+
+Once a day the scheduler (`/api/dispatch`, `snapHandoffDay`) counts who does each step of the saved maps and keeps one
+row per business per day in `handoff_days`. A tool step counts as "AI does it" only while its hidden doer is on Allow for
+its action (read from the doer's level, `allowedOf`), never from the map. The Overview draws today's bar beside the
+latest row from at least 4 weeks back (`thenNow`, `THEN_DAYS` 28), with visx through the shared `SplitBar`; until the
+rows go back that far it shows today's bar and says when the comparison starts. Counts only, worked out in code.
+
+## Ready to hand off (slice 2)
+
+Tool steps with an open Allow suggestion (28 of the last 30 cards approved unedited, `core/trust-rules.ts`; kinds OPERATOR
+never suggests, such as money, refunds, stock and first emails, never get one), most clean first, at most 5
+(`readyOf`). Hand off and Not now are the job page's own suggestion buttons (`answerStepOffer`): owner only, real runs on,
+logged on Audit. Nothing moves until the owner taps.
+
 ## Rules
 
-- The page only reads. It starts, approves and sends nothing; its buttons go to the Inbox and the job's page.
+- The map starts, approves and sends nothing; its buttons go to the Inbox and the job's page. The one change it offers is
+  Hand off, the owner's own tap on OPERATOR's suggestion.
 - No model is asked anything to draw it: `core/overview-rules.ts` is pure and reads nothing.
-- Home reads in one parallel round (session, time zone, `listJobs()`); the steps of the latest runs are one more read.
+- Home reads in one parallel round (session, time zone, `listJobs()`, `handoffHistory()`); the steps of the latest runs are
+  one more read, and every tool step's level and suggestion one trust read (`jobHandoffs`). A level that can't be read
+  reads as Ask me.
 
 `npm run check:overview`.

@@ -112,6 +112,13 @@ assert.match(ui, /It can’t send or change anything here\./);
 assert.match(ui, /Revise with this/);
 assert.ok(!ui.includes("router.refresh"), "no refresh after an action");
 assert.match(read("app/globals.css"), /\.ce-talk \{ position: fixed; inset: 0;/, "full screen on a phone");
+// the Talk button drops the agent's or step's name on a phone, so a long step name never pushes Approve off the screen
+assert.match(ui, /<span className="ce-talk-who"> to \{agentName\}<\/span>/, "the name sits in its own span");
+assert.match(ui, /aria-label=\{`Talk to \$\{agentName\}`\}/, "screen readers still hear the name");
+const css = read("app/globals.css");
+assert.match(css, /\.ce-ibx-bar \.ce-talk-who \{ display: none; \}/, "Inbox bar hides the name on a phone");
+assert.match(css, /\.ibx-foot\.ce-ibx-bar \.ibx-btn\.dark \{ order: 9; flex: 1 1 100%; \}/, "Approve gets its own row in the Inbox on a phone");
+assert.match(css, /@media \(max-width: 760px\) \{[^@]*\.ce-talk-who \{ display: none; \}/, "department card hides the name on a phone");
 
 const rules = read("CLAUDE.md");
 assert.match(rules, /`TALK_CAPS` \(`core\/talk-rules\.ts`: 10 messages per card, \$0\.25 each\)/, "CLAUDE.md names the caps");

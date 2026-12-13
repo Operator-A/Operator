@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getTz, requireSession } from "@/dashboard/data";
 import { checkRecords, getJob, stepHandoffs } from "@/core/jobmaps";
 import { loadCaps } from "@/core/gateway";
+import { teammateNames } from "@/core/teammates";
 import { JobPage } from "@/dashboard/components/jobs";
 import { atLeast } from "@/core/roles";
 import { MODEL_LIST } from "@/integrations/models";
@@ -19,7 +20,8 @@ export default async function Job({ params, searchParams }: { params: Promise<{ 
   if ("missing" in got) return <div className="dp jb"><p className="jb-note">{got.missing}</p></div>;
   // who decides each step (slice 3): tool steps' levels and suggestions, checked steps' records, the undo window: one round
   const checked = got.job.steps.filter((s) => s.kind === "model" && s.check).map((s) => s.key);
-  const [handoffs, checks, caps] = await Promise.all([stepHandoffs(got.job.steps).catch(() => ({})), checkRecords(got.job.id, checked).catch(() => ({})), loadCaps().catch(() => null)]);
+  const mateIds = got.job.steps.flatMap((s) => ((s.kind === "model" || s.kind === "action") && s.teammate ? [s.teammate] : []));
+  const [handoffs, checks, caps, mates] = await Promise.all([stepHandoffs(got.job.steps).catch(() => ({})), checkRecords(got.job.id, checked).catch(() => ({})), loadCaps().catch(() => null), mateIds.length ? teammateNames(mateIds) : Promise.resolve({})]);
   return <JobPage job={got.job} runs={got.runs} run={got.run} steps={got.steps} tz={tz} canAct={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} models={MODELS} tools={TOOLS}
-    handoffs={handoffs} checks={checks} undoMinutes={caps?.undo_window_minutes.value ?? 10} />;
+    handoffs={handoffs} checks={checks} mates={mates} undoMinutes={caps?.undo_window_minutes.value ?? 10} />;
 }

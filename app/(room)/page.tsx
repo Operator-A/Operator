@@ -1,22 +1,31 @@
 import { redirect } from "next/navigation";
 import { inSetup } from "@/core/setup";
 import { getTz, requireSession } from "@/dashboard/data";
-import { listJobs } from "@/core/jobmaps";
+import { allowedOf, handoffHistory, jobHandoffs, listJobs } from "@/core/jobmaps";
+import { readyOf, thenNow, whoCounts } from "@/core/overview-rules";
+import { TRUST } from "@/core/trust-rules";
+import { localDate } from "@/core/time";
 import { JobsHome } from "@/dashboard/components/jobs";
 import { atLeast } from "@/core/roles";
 
 // Home is the Overview (docs/overview.md, decided 2026-12-13): every department's jobs as a bundle of steps (Map), or the
-// jobs as a list with the step each is on (List, ?view=list). A business still setting up goes to /start first. Two read
-// rounds: the session and time zone, then the jobs with their latest runs side by side and those runs' steps
-// (core/jobmaps.ts listJobs); the map's squares and counts are worked out in code (core/overview-rules.ts).
+// jobs as a list with the step each is on (List, ?view=list). A business still setting up goes to /start first. Read
+// rounds: the session, time zone, jobs with their latest runs and the daily who-does-it rows side by side (then those
+// runs' steps, in listJobs); then, for the map, one trust read for every tool step's level and Allow suggestion. The
+// squares, counts, then/now bars and Ready to hand off are worked out in code (core/overview-rules.ts).
 // every Control Room page has the same limit, so a click lands on a warm function (layout.tsx)
 export const maxDuration = 300;
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   if (await inSetup()) redirect("/start");
-  const [{ view: v }, me, tz, got] = await Promise.all([searchParams, requireSession(), getTz(), listJobs()]);
+  const [{ view: v }, me, tz, got, days] = await Promise.all([searchParams, requireSession(), getTz(), listJobs(), handoffHistory()]);
   const view = v === "list" ? "list" : "map";
   const owner = atLeast(me.role, "owner");
   if ("missing" in got) return <JobsHome jobs={[]} runs={new Map()} steps={new Map()} tz={tz} owner={owner} missing={got.missing} view={view} />;
-  return <JobsHome jobs={got.jobs} runs={got.runs} steps={got.steps} tz={tz} owner={owner} view={view} />;
+  if (view === "list") return <JobsHome jobs={got.jobs} runs={got.runs} steps={got.steps} tz={tz} owner={owner} view={view} />;
+  // a level that can't be read reads as Ask me: the map never shows a step as freer than it is
+  const handoffs = await jobHandoffs(got.jobs).catch(() => new Map());
+  const allow = allowedOf(handoffs);
+  const more = { allow, time: thenNow(days, whoCounts(got.jobs, allow), localDate(tz)), ready: readyOf(got.jobs, handoffs, TRUST.window) };
+  return <JobsHome jobs={got.jobs} runs={got.runs} steps={got.steps} tz={tz} owner={owner} view={view} more={more} />;
 }
