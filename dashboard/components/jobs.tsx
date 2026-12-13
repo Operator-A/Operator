@@ -1,10 +1,11 @@
 // Jobs (docs/job-maps.md, slice 1): the Jobs home and a job's live map, ported from the approved mockup
 // (Jobs mockup, boards "Jobs home", "A job's live map" and "Practice run"). Server components; the taps are in jobsClient.tsx.
 import Link from "next/link";
-import type { JobRow, RunRow, StepRow } from "@/core/jobmaps";
+import type { JobRow, RunRow, StepHandoff, StepRow } from "@/core/jobmaps";
+import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
 import { ASK_WORDS, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
-import { AnswerStep, JobPulse, PulseLine, RetryStep, StartRun, StopRun } from "./jobsClient";
-import { pulseKey } from "@/core/jobmap-rules";
+import { AnswerStep, CheckStep, JobPulse, PulseLine, RetryStep, StartRun, StepLevel, StepOffer, StopRun } from "./jobsClient";
+import { CHECK_CLEAN, SENT_BACK, pulseKey, type checkClean } from "@/core/jobmap-rules";
 import { overviewOf } from "@/core/overview-rules";
 import { OverviewMap } from "./overview";
 
@@ -30,7 +31,7 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view }: { jobs
     if (!run || run.state !== "running") return [];
     return (steps.get(run.id) ?? []).filter((s) => s.state === "yours" || s.state === "blocked" || s.state === "holding").map((s) => {
       const st = run.steps.find((x) => x.key === s.key);
-      const kind = s.state === "blocked" ? "Fix" : s.state === "holding" ? "You approve" : st?.kind === "you" ? ASK_WORDS[st.ask] : "You decide";
+      const kind = s.state === "blocked" ? "Fix" : s.state === "holding" ? "You approve" : st?.kind === "you" ? ASK_WORDS[st.ask] : st?.kind === "model" ? "Check it" : "You decide";
       return { id: s.id, what: st?.title ?? s.key, where: `${j.title}${run.practice ? " · practice run" : ""} · step ${s.idx + 1} of ${run.steps.length}`, kind, go: s.state === "blocked" ? "Fix" : s.state === "holding" ? "Review" : "Open", href: `/jobs/${j.id}?run=${run.id}`, red: s.state === "blocked" };
     });
   });
@@ -103,15 +104,21 @@ function doerWords(s: JobStep, models: Readonly<Record<string, string>>, tools: 
   if (s.kind === "code") return "Code";
   return ASK_WORDS[s.ask];
 }
-const levelWords = (s: JobStep) => (s.kind === "you" ? "Yours" : s.kind === "action" ? "Ask me" : s.kind === "code" ? "Code" : "Allow");
+/** Who decides a step that isn't a tool step (slice 3): yours, checked first, or on its own. */
+const levelWords = (s: JobStep) => (s.kind === "you" ? "Yours" : s.kind === "model" && s.check ? "Check it first" : "Runs on its own");
 function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<string, string>) {
   const side = (o: typeof s.a) => ("value" in o ? String(o.value) : `“${titles.get(o.step) ?? o.step}”`);
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10 }: {
   job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; tz: string; canAct: boolean; owner: boolean;
   models: Readonly<Record<string, string>>; tools: Readonly<Record<string, string>>; missing?: string;
+  /** Each tool step's level and OPERATOR's suggestion, by step key (slice 3). */
+  handoffs?: Readonly<Record<string, StepHandoff>>;
+  /** Each checked writing step's record of Looks good, by step key (slice 3). */
+  checks?: Readonly<Record<string, ReturnType<typeof checkClean>>>;
+  undoMinutes?: number;
 }) {
   const map = run ? run.steps : job.steps;
   const titles = new Map(map.map((s) => [s.key, s.title]));
@@ -119,6 +126,9 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   const going = run?.state === "running";
   const chip = run?.practice && going ? { label: "Practice run", cls: "blue" } : CHIP[shows];
   const mapForWords = { title: job.title, why: job.why ?? "", budgetUsd: job.budget_usd, steps: map };
+  // OPERATOR's suggestions (slice 3): only words and a button; nothing moves until a person taps
+  const offers = job.steps.filter((s) => s.kind === "action" && handoffs[s.key]?.offer);
+  const checkOff = job.steps.filter((s) => s.kind === "model" && s.check && checks[s.key]?.suggest);
   const stepsList = (
         <section aria-label="Steps" className={`jb-steps${going ? " live" : ""}`}>
           {map.map((s, i) => {
@@ -133,7 +143,10 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                   <div className="jb-row wrap">
                     <b className="jb-st">{s.title}</b>
                     <span className={`jb-chip ${DOER_CHIP[s.kind]}`}>{doerWords(s, models, tools)}</span>
-                    {s.kind !== "code" && <span className="jb-chip grey">{levelWords(s)}</span>}
+                    {s.kind === "action" && handoffs[s.key]
+                      ? <StepLevel jobId={job.id} stepKey={s.key} allow={handoffs[s.key].level !== "draft"} owner={owner} canAct={canAct} undoMinutes={undoMinutes} />
+                      : s.kind === "action" ? <span className="jb-chip grey">Ask me</span>
+                      : s.kind !== "code" && <span className={`jb-chip ${s.kind === "model" && s.check ? "you" : "grey"}`}>{levelWords(s)}</span>}
                     <span className="jb-grow" />
                     <span className={`jb-state ${cls}`}>{st ? (st === "waiting" ? waitsWords(mapForWords, s) : STATE_WORDS[st]) : waitsWords(mapForWords, s)}</span>
                   </div>
@@ -159,6 +172,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                   {st === "blocked" && r && (
                     <div className="jb-inner block"><span>{r.why ?? "Blocked."}</span>{canAct && going && <RetryStep jobId={job.id} stepId={r.id} />}</div>
                   )}
+                  {mine && r && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
                   {mine && r && s.kind === "you" && (canAct ? <AnswerStep jobId={job.id} stepId={r.id} ask={s.ask} options={s.options} unit={s.unit} /> : <span className="jb-sub">Waiting on an approver.</span>)}
                   {r && r.cost_usd > 0 && <span className="jb-sub">{money(r.cost_usd)}{r.agent_run_id ? <> · <Link href={`/runs/${r.agent_run_id}`}>the run</Link></> : null}</span>}
                 </div>
@@ -191,6 +205,22 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
       <div className="jb-split">
         {going && run ? <JobPulse runId={run.id} sig={pulseKey(steps)}>{stepsList}</JobPulse> : stepsList}
         <aside className="jb-side">
+          {offers.map((s) => (
+            <div key={s.key} className="jb-glass jb-box jb-hand">
+              <span className="jb-lab">Hand off a step</span>
+              <b>“{s.title}” came back clean {handoffs[s.key].offer!.clean} of its last {TRUST.window} cards</b>
+              <span className="jb-sub">Move it from Ask me to {LEVEL_WORDS[handoffs[s.key].offer!.to]}? {undoMinutes > 0 ? `You can stop each one for ${undoMinutes} minutes after it’s made.` : "Its cards go ahead at once."} Caps and checks still hold.</span>
+              {owner ? <StepOffer jobId={job.id} stepKey={s.key} /> : <span className="jb-sub">The owner decides.</span>}
+            </div>
+          ))}
+          {checkOff.map((s) => (
+            <div key={s.key} className="jb-glass jb-box jb-hand">
+              <span className="jb-lab">Hand off a step</span>
+              <b>You said “Looks good” to “{s.title}” {checks[s.key].clean} of the last {CHECK_CLEAN.window} times</b>
+              <span className="jb-sub">Turn off Check it first and let it run on its own? Only your save of the map changes it.</span>
+              {owner && <Link href={`/jobs/${job.id}/edit`} className="jb-btn">Edit map</Link>}
+            </div>
+          ))}
           <div className="jb-glass jb-box">
             <span className="jb-lab">Runs</span>
             {!runs.length && <span className="jb-sub">Not run yet. A practice run sends nothing: start there.</span>}
@@ -202,7 +232,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
           </div>
           <div className="jb-glass jb-box">
             <span className="jb-lab">How this job runs</span>
-            <span className="jb-sub">A step starts once the steps it waits on are done. Done is checked in code; a step that can’t finish goes to Blocked with one fix. A card holds its step until it’s applied. Each model step runs on its own, inside this job’s budget.</span>
+            <span className="jb-sub">A step starts once the steps it waits on are done. Done is checked in code; a step that can’t finish goes to Blocked with one fix. A card holds its step until it’s applied, unless you set that step to Allow. Each model step runs on its own, inside this job’s budget, unless you turned on Check it first.</span>
           </div>
         </aside>
       </div>

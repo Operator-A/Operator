@@ -71,6 +71,12 @@ breach's demote pauses it; only the owner changes it, and turning it back on ask
 Agents that run in Claude aren't offered the tool. Heads keep `file_proposal` for hires, tools, goals and retirements;
 the tool's rules send those there.
 
+## Job steps waiting on you (jobs slice 3, decided 2026-12-13)
+
+A job step that waits on a person is an Answer card from the job (source `step`): a tick, pick or number the owner put in the
+map, or a model's words under Check it first (Looks good, or Send back with a note). It counts in the red count, an approver
+answers it, and Open the job goes to the run. A viewer sees it but can't answer.
+
 ## FYI cards and Done (decided 2026-12-09)
 
 An FYI's card shows what to do right in the Inbox, and its link says where it goes ("See the run", "See its runs",

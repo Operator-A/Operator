@@ -29,7 +29,7 @@ export function whoOf(s: JobStep, allow?: ReadonlySet<string>): Who {
   if (s.kind === "you") return "you";
   if (s.kind === "code") return "code";
   if (s.kind === "action") return allow?.has(s.key) ? "ai" : "check";
-  return (s as { check?: unknown }).check === true ? "check" : "ai";
+  return s.check === true ? "check" : "ai";
 }
 
 /** Where a step stands, from its row in the job's latest run. No run, or a stopped run's unfinished step: not yet. */

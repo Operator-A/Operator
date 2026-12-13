@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getTz, requireSession } from "@/dashboard/data";
-import { getJob } from "@/core/jobmaps";
+import { checkRecords, getJob, stepHandoffs } from "@/core/jobmaps";
+import { loadCaps } from "@/core/gateway";
 import { JobPage } from "@/dashboard/components/jobs";
 import { atLeast } from "@/core/roles";
 import { MODEL_LIST } from "@/integrations/models";
@@ -16,5 +17,9 @@ export default async function Job({ params, searchParams }: { params: Promise<{ 
   const [me, tz, got] = await Promise.all([requireSession(), getTz(), getJob(id, sp.run ?? null)]);
   if (!got) notFound();
   if ("missing" in got) return <div className="dp jb"><p className="jb-note">{got.missing}</p></div>;
-  return <JobPage job={got.job} runs={got.runs} run={got.run} steps={got.steps} tz={tz} canAct={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} models={MODELS} tools={TOOLS} />;
+  // who decides each step (slice 3): tool steps' levels and suggestions, checked steps' records, the undo window: one round
+  const checked = got.job.steps.filter((s) => s.kind === "model" && s.check).map((s) => s.key);
+  const [handoffs, checks, caps] = await Promise.all([stepHandoffs(got.job.steps).catch(() => ({})), checkRecords(got.job.id, checked).catch(() => ({})), loadCaps().catch(() => null)]);
+  return <JobPage job={got.job} runs={got.runs} run={got.run} steps={got.steps} tz={tz} canAct={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} models={MODELS} tools={TOOLS}
+    handoffs={handoffs} checks={checks} undoMinutes={caps?.undo_window_minutes.value ?? 10} />;
 }

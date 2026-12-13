@@ -208,8 +208,25 @@ The first practice run of a real job (Write product pages, in a pre-launch store
 
 The page also no longer breaks on a step saved without `waitsOn`.
 
+## Hand off a step (slice 3a, decided 2026-12-13)
+
+- **Ask me / Allow on a tool step.** A step that sends or saves shows its level on the job page. The level is the step's own
+  hidden doer's trust level for its one action (`trust_levels`, `core/trust.ts`), the same row a connection's Tools tab would
+  set, so every rule there holds: Ask me is open to an approver; Allow is owner only, needs real runs on and a confirm, and is
+  Act with an undo window (`undo_window_minutes`), never plain Act. `setStepLevel` and `answerStepOffer` read the doer and the
+  action from the saved map, never from the request. A cap breach or breaker trip still pauses it back to Ask me.
+- **OPERATOR suggests Allow** after 28 of the step's last 30 cards went through unedited, as for any agent (`refreshOffer`).
+  The suggestion shows in the job's Hand off a step box (owner: Allow it / Keep asking) and in the Inbox; it never switches by
+  itself.
+- **Check it first** on a model step (off by default). With it on, the model's words wait (state `yours`) for a person's
+  Looks good, which moves the job on, or Send back with a note (at most 600 characters), which runs the step again with the
+  note labelled as the person's words. Both are approver actions and audited (`check_job_step`). After 28 of the last 30 checks
+  went through, the box suggests turning the check off; only the owner's save of the map turns it off.
+- **Your steps reach you.** Every step waiting on a person (a tick, pick or number, or a check) is an Inbox card (source
+  `step`, id `js_<step id>`), counts in the red Inbox count, and goes to a linked Telegram chat as YOUR STEP for members who
+  want questions. Nothing typed in a chat answers it; the button opens the Inbox card.
+
 ## Not yet (later slices)
 
-Your steps in the Inbox and on Telegram; Ask me / Allow
-per step and agents born from steps (slice 3); mapping a job from a conversation and the job library with ready-made jobs
+Agents born from steps (slice 3b); mapping a job from a conversation and the job library with ready-made jobs
 (slice 4); files, uploads, media and compare steps (slice 5).

@@ -136,6 +136,8 @@ export interface Counts {
   approvalOwners: { agent: string; dept: string | null }[];
   /** Questions agents asked that wait for an answer (inbox slice 2); 0 before that migration. */
   questionsOpen: number;
+  /** Job steps waiting on a person (jobs slice 3): their own steps and writing steps they check first; 0 before job maps. */
+  stepsOpen: number;
   /** Lessons waiting for a person's Keep: whose and when suggested (docs/learning.md, slice 3); empty until the tables exist. */
   lessonsWaiting: { agentId: string; at: string }[];
 }
@@ -317,9 +319,9 @@ export const getRoster = cache(async (): Promise<Roster> => {
 /** What waits on the owner (card 304): the counts behind the Company page's list and the Approvals badge. One round. */
 export const getCounts = cache(async (): Promise<Counts> => {
   await cookies();
-  const none: Counts = { photosWaiting: null, approvalsPending: null, approvalTools: [], approvalOwners: [], questionsOpen: 0, lessonsWaiting: [] };
+  const none: Counts = { photosWaiting: null, approvalsPending: null, approvalTools: [], approvalOwners: [], questionsOpen: 0, stepsOpen: 0, lessonsWaiting: [] };
   if (!health().supabase) { await requireSession(); return none; }
-  const [, ph, ap, lessonsWaiting, qu] = await Promise.all([
+  const [, ph, ap, lessonsWaiting, qu, st] = await Promise.all([
     requireSession(),
     db().from("expense_docs").select("id", { count: "exact", head: true }).eq("status", "needs_photo"),
     // drafts still with their lead (slice 4) aren't waiting on the owner yet; the older shape until that migration is applied
@@ -328,8 +330,9 @@ export const getCounts = cache(async (): Promise<Counts> => {
     proposedLessons(),
     // questions agents asked (inbox slice 2); none until that migration is applied
     db().from("questions").select("id", { count: "exact", head: true }).eq("state", "open"),
+    db().from("job_map_steps").select("id", { count: "exact", head: true }).eq("state", "yours"),
   ]);
-  return { photosWaiting: ph.error ? null : ph.count ?? 0, approvalsPending: ap.error ? null : ap.count ?? 0, questionsOpen: qu.error ? 0 : qu.count ?? 0,
+  return { photosWaiting: ph.error ? null : ph.count ?? 0, approvalsPending: ap.error ? null : ap.count ?? 0, questionsOpen: qu.error ? 0 : qu.count ?? 0, stepsOpen: st.error ? 0 : st.count ?? 0,
     approvalTools: ap.error ? [] : (ap.data ?? []).map((x) => toolOfCard(x.agent_actions)),
     approvalOwners: [...(ap.error ? [] : (ap.data ?? []).map((x) => { const o = x as { agent_id?: string; department_id?: string | null }; return { agent: o.agent_id ?? "", dept: o.department_id ?? null }; }))],
     lessonsWaiting };

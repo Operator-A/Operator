@@ -12,7 +12,8 @@ export type InboxShow = "all" | InboxKind | "learned";
 export const INBOX_HREF = "/inbox";
 
 /** Where a card comes from. Each opens its own detail; every decision goes through that source's own action. */
-export type InboxSource = "approval" | "offer" | "scheduled" | "waiting" | "question" | "learned" | "fyi";
+/** "step": a job step waiting on you (jobs slice 3), answered in place like on the job page. */
+export type InboxSource = "approval" | "offer" | "scheduled" | "waiting" | "question" | "learned" | "fyi" | "step";
 
 export interface InboxCard {
   /** Prefixed with its source (ap_, pr_, of_, sc_, wt_, qu_, ln_ for the Monday lessons card, fy_), so ids of different tables never meet. */
@@ -135,12 +136,12 @@ export function counts(rows: readonly InboxRow[]): Record<InboxKind, number> & {
 }
 
 /** The red count from card counts alone, for the menu and the bell (no grouping needed). */
-export const redOf = (c: { approvals: number; questions?: number }) =>
-  c.approvals + (c.questions ?? 0);
+export const redOf = (c: { approvals: number; questions?: number; steps?: number }) =>
+  c.approvals + (c.questions ?? 0) + (c.steps ?? 0);
 
 /** The red count from the floor's counts (the menu's Inbox, the bell, Today's pill), read with the floor in one round. */
-export const redOfFloor = (f: { approvalTools: readonly string[]; questionsOpen?: number }) =>
-  redOf({ approvals: f.approvalTools.length, questions: f.questionsOpen ?? 0 });
+export const redOfFloor = (f: { approvalTools: readonly string[]; questionsOpen?: number; stepsOpen?: number }) =>
+  redOf({ approvals: f.approvalTools.length, questions: f.questionsOpen ?? 0, steps: f.stepsOpen ?? 0 });
 
 /** The rows a chip and the department picker leave. */
 export function filterRows(rows: readonly InboxRow[], show: InboxShow, dept: string | null): InboxRow[] {
