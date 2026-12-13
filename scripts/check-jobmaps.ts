@@ -218,6 +218,21 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.match(read("core/job-rules.ts"), /"jobmap_step"/);
   assert.match(read("app/api/jobs/[id]/route.ts"), /job\.kind === "jobmap_step"[\s\S]*runJobStep/, "the worker runs a step");
   assert.match(read("app/api/dispatch/route.ts"), /tickJobRuns\(origin\)\.catch/, "the scheduler moves running jobs on, never stopping");
+  {
+    // a decided card moves its job on at once (2026-12-13): every approve, reject, cancel, retry, edit and send-back wakes it
+    const disp = read("app/api/dispatch/route.ts");
+    assert.ok(disp.indexOf("tickJobRuns(origin)") > disp.indexOf("applyTrusted(new Date(now))"), "jobs settle after trusted actions apply, in the same round");
+    assert.match(read("core/jobmaps.ts"), /export async function wakeHoldingRuns[\s\S]*?eq\("state", "holding"\)\.overlaps\("action_ids"/, "a decided card wakes only runs holding on it");
+    const acts = read("dashboard/actions.ts"), edits = read("dashboard/editActions.ts");
+    for (const fn of ["approve", "reject", "approveLike", "retryAction", "cancelAction"]) {
+      const body = acts.slice(acts.indexOf(`export async function ${fn}(`), acts.indexOf("\nexport ", acts.indexOf(`export async function ${fn}(`) + 10));
+      assert.ok(body.includes("wakeJobs("), `${fn} wakes a job holding on its card`);
+    }
+    for (const fn of ["approveEdited", "sendBackCard"]) {
+      const body = edits.slice(edits.indexOf(`export async function ${fn}(`), edits.indexOf("\nexport ", edits.indexOf(`export async function ${fn}(`) + 10));
+      assert.ok(body.includes("wakeJobs("), `${fn} wakes a job holding on its card`);
+    }
+  }
   for (const f of ["dashboard/data.ts", "core/operator-mcp.ts", "core/ops.ts"]) assert.match(read(f), /!isDoerId\(/, `${f} leaves hidden doers out`);
 }
 // the step editor (decided 2026-12-12): Comes out is worked out from what a step is, a tool step's Done when defaults to its
