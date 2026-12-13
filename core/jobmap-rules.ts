@@ -55,7 +55,37 @@ export interface CodeStep extends Base { kind: "code"; op: CalcOp; a: Operand; b
 /** The owner does it: ticks done, picks one, types a number or a short text. */
 export interface YouStep extends Base { kind: "you"; ask: Ask; options: string[]; unit: string }
 export type JobStep = ModelStep | ActionStep | CodeStep | YouStep;
-export interface JobMap { title: string; why: string; budgetUsd: number; steps: JobStep[]; start?: JobStart }
+export interface JobMap { title: string; why: string; budgetUsd: number; steps: JobStep[]; start?: JobStart; department?: string }
+
+// ---- Departments (decided 2026-12-13): a plain label that groups jobs on the Jobs page. It is words only: no head, seat,
+// budget or chat, and it never changes what a step may do.
+export const DEPT_MAX = 40;
+/** A department label as the owner typed it: one line, no links or addresses, at most DEPT_MAX characters. */
+export function readDept(v: unknown): string {
+  if (typeof v !== "string") return "";
+  const t = v.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, DEPT_MAX).trim();
+  return /[@<>]|https?:|www\./i.test(t) ? "" : t;
+}
+/** Department names to offer, from the old departments and the labels already on jobs: one each (case aside), A to Z. */
+export function deptChoices(...lists: readonly (readonly (string | null | undefined)[])[]): string[] {
+  const out = new Map<string, string>();
+  for (const l of lists) for (const raw of l) { const d = readDept(raw); if (d && !out.has(d.toLowerCase())) out.set(d.toLowerCase(), d); }
+  return [...out.values()].sort((a, b) => a.localeCompare(b));
+}
+/** Jobs grouped by department, A to Z, with unlabelled jobs last under null; one null group when none has a label. */
+export function byDept<T extends { department?: string | null }>(jobs: readonly T[]): { name: string | null; jobs: T[] }[] {
+  const groups = new Map<string, { name: string; jobs: T[] }>();
+  const none: T[] = [];
+  for (const j of jobs) {
+    const d = readDept(j.department);
+    if (!d) { none.push(j); continue; }
+    const g = groups.get(d.toLowerCase()) ?? { name: d, jobs: [] };
+    g.jobs.push(j);
+    groups.set(d.toLowerCase(), g);
+  }
+  const named = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return none.length || !named.length ? [...named, { name: null, jobs: none }] : named;
+}
 
 // ---- When a job starts (jobs slice 2, part 2): by hand, or on a schedule in the business's own time zone
 
@@ -215,7 +245,7 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
   });
   const st = readStart(r.start);
   problems.push(...st.problems);
-  return { map: { title, why: str(r.why, 400), budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : JOBMAP_CAPS.budgetUsd.start, steps, start: st.start }, problems: [...new Set(problems)] };
+  return { map: { title, why: str(r.why, 400), department: readDept(r.department), budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : JOBMAP_CAPS.budgetUsd.start, steps, start: st.start }, problems: [...new Set(problems)] };
 }
 
 // ---- Preflight: every step checked before a run starts, with one fix each

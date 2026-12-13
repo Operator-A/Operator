@@ -3491,3 +3491,12 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .sel.ibx-dept { height: 44px; }
 }
 @keyframes sel-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* Departments on jobs (decided 2026-12-13): a label that groups the list, and quick picks in the editor */
+.jb-group { display: flex; flex-direction: column; gap: 10px; }
+.jb-group + .jb-group { margin-top: 10px; }
+.jb-dept { display: flex; align-items: center; gap: 8px; margin: 4px 2px 0; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--jb-ink2); }
+.jb-dept span { font-size: 12px; font-weight: 600; letter-spacing: 0; color: var(--jb-ink2); background: var(--jb-grey); border-radius: 999px; padding: 1px 8px; }
+.jb-depts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; }
+.jb-dpick { min-height: 36px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--jb-line); background: var(--jb-solid); color: var(--ink); font: 600 13px Inter, system-ui, sans-serif; cursor: pointer; }
+.jb-dpick.on { background: var(--jb-dark); border-color: var(--jb-dark); color: var(--jb-on-dark); }
+.jb-dpick:focus-visible { outline: 2px solid var(--jb-blue-ink); outline-offset: 2px; }

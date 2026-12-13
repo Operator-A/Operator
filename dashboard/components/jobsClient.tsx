@@ -11,7 +11,7 @@ import { answerJobStep, archiveJobMap, pulseOf, retryJobStep, saveJobMap, startJ
 import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
 import { Mark } from "@/dashboard/components/mark";
 import { Select, type SelectOption } from "@/dashboard/components/select";
-import { ACTION_DONE, ASKS, ASK_WORDS, CALC_OPS, CALC_WORDS, BY_HAND, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, startWords, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
+import { ACTION_DONE, ASKS, ASK_WORDS, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, startWords, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 
 type Res = { ok: boolean; text: string; href?: string; problems?: Problem[] };
 const run = async (f: () => Promise<Res>): Promise<Res> => { try { return await f(); } catch (e) { return { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; } };
@@ -183,11 +183,12 @@ function StartPicker({ value, onChange }: { value: JobStart; onChange: (s: JobSt
   );
 }
 
-export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu, start: st0 = BY_HAND, fromChain = null, notes = [] }: { id: string | null; title: string; why: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; fromChain?: string | null; notes?: string[] }) {
+export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, fromChain = null, notes = [] }: { id: string | null; title: string; why: string; department?: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; fromChain?: string | null; notes?: string[] }) {
   const router = useRouter();
   const firstModel = menu.models.find((m) => m.ready)?.id ?? menu.models[0]?.id ?? "";
   const [title, setTitle] = useState(t0);
   const [why, setWhy] = useState(w0);
+  const [dept, setDept] = useState(d0);
   const [budget, setBudget] = useState(String(b0));
   const [when, setWhen] = useState<JobStart>(st0);
   const [steps, setSteps] = useState<Draft[]>(s0.length ? s0.map((s) => toDraft(s, firstModel)) : [blank(firstModel)]);
@@ -201,7 +202,7 @@ export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu,
     const withKeys = steps.map((d, i) => ({ ...d, key: d.key ?? undefined, _k: keyOf(d, i) }));
     const keyMap = new Map(withKeys.map((d, i) => [d._k, d.key ?? `s${i + 1}`]));
     const mapped = withKeys.map((d, i) => ({ ...d, key: d.key ?? `s${i + 1}`, waitsOn: d.waitsOn.map((w) => keyMap.get(w) ?? w), a: d.a.startsWith("@") ? `@${keyMap.get(d.a.slice(1)) ?? d.a.slice(1)}` : d.a, b: d.b.startsWith("@") ? `@${keyMap.get(d.b.slice(1)) ?? d.b.slice(1)}` : d.b }));
-    const r = await run(() => saveJobMap(id, { title, why, budgetUsd: Number(budget), start: when, steps: mapped.map(fromDraft) }, fromChain));
+    const r = await run(() => saveJobMap(id, { title, why, department: dept, budgetUsd: Number(budget), start: when, steps: mapped.map(fromDraft) }, fromChain));
     setToast(r);
     if (r.ok && r.href) router.push(r.href);
   });
@@ -215,6 +216,12 @@ export function JobEditor({ id, title: t0, why: w0, budget: b0, steps: s0, menu,
       <section className="jb-glass jb-box jb-form">
         <label>Name<input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Launch product pages" /></label>
         <label>Why (optional)<input value={why} maxLength={400} onChange={(e) => setWhy(e.target.value)} placeholder="Every product needs copy before launch" /></label>
+        <label>Department (optional)<input value={dept} maxLength={DEPT_MAX} onChange={(e) => setDept(e.target.value)} placeholder="Marketing" /></label>
+        {menu.departments.length > 0 && (
+          <div className="jb-depts" role="group" aria-label="Departments you have">
+            {menu.departments.map((n) => <button key={n} type="button" className={`jb-dpick${n.toLowerCase() === dept.trim().toLowerCase() ? " on" : ""}`} aria-pressed={n.toLowerCase() === dept.trim().toLowerCase()} onClick={() => setDept(n.toLowerCase() === dept.trim().toLowerCase() ? "" : n)}>{n}</button>)}
+          </div>
+        )}
         <label>Budget a run ($, at most {JOBMAP_CAPS.budgetUsd.max})<input value={budget} inputMode="decimal" onChange={(e) => setBudget(e.target.value)} /></label>
         <div className="jb-lab2">When it starts</div>
         <StartPicker value={when} onChange={setWhen} />

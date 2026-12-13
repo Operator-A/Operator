@@ -126,8 +126,16 @@ department and seat editing, and the chains board. Settings > Schedule is now on
 own. Turning the business off no longer takes every agent off duty, so a job's step doers stay ready for a job started by
 hand. Write tools are given only on a connection's Tools tab or by saving a job map.
 
+## Departments as a label (decided 2026-12-13)
+
+A job may carry a department, a plain label such as Marketing or Ops (`job_maps.department`, at most 40 characters, one
+line, no links or addresses; `readDept` in `core/jobmap-rules.ts`). The Jobs page groups jobs by it, A to Z, with jobs that
+have none last; with no labels at all it stays one list. The editor offers the old departments' names and the labels already
+on jobs as quick picks (`deptNames`). A department is words only: no head, seat, budget, chat or org chart, and it never
+changes preflight, a cap or what a step may do. Migration `20270301090000_job_departments.sql` adds the column.
+
 ## Not yet (later slices)
 
 Your steps in the Inbox and on Telegram; the chains engine (slice 2, part 3c); `/start` installing agents and the packs
-code (part 3d); departments as a simple label on jobs (decided 2026-12-13); Ask me / Allow per step and agents born from steps (slice 3); mapping a job from a
+code (part 3d); Ask me / Allow per step and agents born from steps (slice 3); mapping a job from a
 conversation and the job library (slice 4); files, uploads, media and compare steps (slice 5).
