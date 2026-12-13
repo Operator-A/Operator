@@ -3381,6 +3381,45 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .jb *, .jb *::after { animation: none !important; transition: none !important; }
   .jb-steps.live .jb-card.now { transform: none; }
 }
+/* Born teammates (jobs slice 3b): the Team page and a teammate's page, per the approved mockup */
+.tm-box { border-radius: 22px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.tm-blue { color: #3A44B0; } .tm-big { font-size: 18px; line-height: 1.3; }
+.tm-offer-form { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.tm-field { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--jb-ink2); }
+.tm-field input, .tm-field textarea { min-height: 44px; box-sizing: border-box; border-radius: 12px; border: 1px solid var(--jb-line); padding: 10px 14px; font: 500 16px Inter, system-ui, sans-serif; background: var(--jb-solid); color: var(--ink); }
+.tm-offer-form .tm-field input { width: 240px; }
+.tm-list { display: flex; flex-direction: column; gap: 10px; }
+.tm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.tm-card { border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; text-decoration: none !important; color: var(--ink) !important; }
+.tm-badge { width: 40px; height: 40px; border-radius: 12px; background: var(--jb-green); color: var(--jb-green-ink); display: grid; place-items: center; font-weight: 700; flex: none; }
+.tm-badge.big { width: 56px; height: 56px; border-radius: 16px; font-size: 18px; }
+.tm-who { display: flex; flex-direction: column; min-width: 0; } .tm-who b { font-size: 16px; } .tm-who span { font-size: 12.5px; color: var(--jb-mut); }
+.tm-prove { display: flex; flex-direction: column; gap: 8px; }
+.tm-prow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 70px; gap: 14px; align-items: center; font-size: 13.5px; }
+.tm-bar { height: 8px; border-radius: 99px; background: var(--jb-grey); overflow: hidden; } .tm-bar i { display: block; height: 100%; border-radius: 99px; background: #4F5BD5; }
+.tm-cols { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+.tm-main { flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.tm-side { flex: 1 1 280px; min-width: 260px; display: flex; flex-direction: column; gap: 14px; }
+.tm-how { margin: 0; font-size: 14px; line-height: 1.55; white-space: pre-line; }
+.tm-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.tm-stats div { display: flex; flex-direction: column; } .tm-stats b { font-size: 26px; letter-spacing: -.02em; } .tm-stats span { font-size: 12.5px; color: var(--jb-mut); }
+.tm-squares { display: flex; gap: 3px; } .tm-squares span { flex: 1; height: 22px; border-radius: 5px; background: var(--jb-grey); }
+.tm-squares .clean { background: #6FC495; } .tm-squares .back { background: #F2A08C; }
+.tm-use { display: flex; flex-direction: column; gap: 2px; text-decoration: none !important; color: var(--ink) !important; padding: 10px 12px; border-radius: 14px; background: var(--jb-solid); }
+.tm-use b { font-size: 14px; } .tm-use span { font-size: 12.5px; color: var(--jb-mut); }
+.tm-link { font-size: 13px; font-weight: 600; }
+.tm-edit textarea { resize: vertical; }
+.tm-picks { display: flex; flex-direction: column; gap: 6px; }
+.tm-pick { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; border-radius: 14px; border: 1px solid var(--jb-line); background: var(--jb-solid); color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.tm-pick.on { border: 2px solid var(--ink); } .tm-pick .tm-badge { width: 36px; height: 36px; border-radius: 10px; }
+.jb-chip.mate { background: var(--jb-green); color: var(--jb-green-ink); }
+@media (max-width: 720px) {
+  .tm-prow { grid-template-columns: minmax(0, 1fr) 70px; } .tm-prow .tm-pname { grid-column: 1 / -1; }
+  .tm-offer-form .tm-field, .tm-offer-form .tm-field input { width: 100%; } .tm-offer-form .jb-btn { flex: 1; }
+  .tm-side { min-width: 0; flex-basis: 100%; }
+  .tm-stats b { font-size: 22px; }
+}
+:root[data-theme="dark"] .tm-blue { color: #A9B2FF; }
 /* The Overview map (docs/overview.md, decided 2026-12-13): ported from the approved mockup (boards "Overview, desktop" and
    "Overview, phone"). ov- classes only, inside .jb; squares coloured by who does a step (w-) or where it stands (n-). */
 .jb { --ov-ai: #6E7CF0; --ov-ai-ink: #fff; --ov-check: #C7CEFF; --ov-check-ink: #3B4CC0; --ov-you: #F6DDCF; --ov-you-ink: #B4361C; --ov-code: #DCDFE7; --ov-code-ink: #4A4A55;

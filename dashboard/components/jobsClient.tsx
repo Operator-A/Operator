@@ -11,6 +11,8 @@ import { answerJobStep, answerStepOffer, archiveJobMap, setJobStepLevel, pulseOf
 import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
 import { Mark } from "@/dashboard/components/mark";
 import { Select, type SelectOption } from "@/dashboard/components/select";
+import type { TeammateChoice } from "@/core/teammates";
+import { TEAMMATE, initials as initialsOf } from "@/core/teammate-rules";
 import { ACTION_DONE, ASKS, ASK_WORDS, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 
 type Res = { ok: boolean; text: string; href?: string; problems?: Problem[] };
@@ -168,12 +170,14 @@ export function StepOffer({ jobId, stepKey }: { jobId: string; stepKey: string }
 type Draft = {
   key?: string; title: string; kind: JobStep["kind"]; goesIn: string; comesOut: string; doneWhen: string; waitsOn: string[];
   model: string; instructions: string; tools: string[]; action: string; shape: Shape; check: boolean; doer?: string;
+  /** a teammate on this step (slice 3b): its how comes from the teammate; brief is this job's own words */
+  teammate?: string; brief: string;
   op: CalcOp; a: string; b: string; unit: string; ask: Ask; options: string;
 };
-const blank = (model: string): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, op: "multiply", a: "", b: "", unit: "", ask: "done", options: "" });
+const blank = (model: string): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, brief: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "" });
 function toDraft(s: JobStep, model: string): Draft {
   const d = { ...blank(model), key: s.key, title: s.title, kind: s.kind, goesIn: s.goesIn, comesOut: s.comesOut, doneWhen: s.doneWhen, waitsOn: [...s.waitsOn] };
-  if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, ...(s.kind === "action" ? { action: s.action } : { shape: s.shape, check: !!s.check }) });
+  if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, teammate: s.teammate, brief: s.brief ?? "", ...(s.kind === "action" ? { action: s.action } : { shape: s.shape, check: !!s.check }) });
   if (s.kind === "code") Object.assign(d, { op: s.op, unit: s.unit, a: "step" in s.a ? `@${s.a.step}` : String(s.a.value), b: "step" in s.b ? `@${s.b.step}` : String(s.b.value) });
   if (s.kind === "you") Object.assign(d, { ask: s.ask, options: s.options.join("\n"), unit: s.unit });
   return d;
@@ -181,8 +185,9 @@ function toDraft(s: JobStep, model: string): Draft {
 const side = (v: string) => (v.startsWith("@") ? { step: v.slice(1) } : { value: Number(v) });
 function fromDraft(d: Draft): Record<string, unknown> {
   const base = { key: d.key, title: d.title, kind: d.kind, goesIn: d.goesIn, comesOut: d.comesOut, doneWhen: d.doneWhen, waitsOn: d.waitsOn };
-  if (d.kind === "model") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, shape: d.shape, ...(d.check ? { check: true } : {}), doer: d.doer };
-  if (d.kind === "action") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, action: d.action, doer: d.doer };
+  const tm = d.teammate ? { teammate: d.teammate, ...(d.brief.trim() ? { brief: d.brief } : {}) } : {};
+  if (d.kind === "model") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, shape: d.shape, ...(d.check ? { check: true } : {}), doer: d.doer, ...tm };
+  if (d.kind === "action") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, action: d.action, doer: d.doer, ...tm };
   if (d.kind === "code") return { ...base, op: d.op, a: side(d.a), b: side(d.b), unit: d.unit };
   return { ...base, ask: d.ask, options: d.options.split("\n"), unit: d.unit };
 }
@@ -192,6 +197,9 @@ const DOERS: SelectOption[] = [
   { value: "code", label: "Code works it out", hint: "A sum from earlier numbers, never a guess", icon: "code", tone: "mint" },
   { value: "you", label: "You", hint: "You tick, pick, type a number or write", icon: "user", tone: "yel" },
 ];
+const MATE: SelectOption = { value: "teammate", label: "A teammate", hint: "One of your teammates, with its own how", icon: "users", tone: "mint" };
+/** The step takes a teammate's how: kind, model, instructions, reads and action (saveJob copies them again from the teammate). */
+const takeMate = (t: TeammateChoice): Partial<Draft> => ({ teammate: t.id, kind: t.kind, model: t.model, instructions: t.instructions, tools: [...t.tools], action: t.action ?? "" });
 const ASK_HINTS: Readonly<Record<Ask, string>> = { done: "Tick it done", pick: "Pick one of your choices", number: "Type a number", text: "Write a short text" };
 
 /** A connected tool's box: its mark, its name and what it can read (ticks) or write (pick one), each with its one line. */
@@ -274,6 +282,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   });
   const archive = () => start(async () => { if (!id) return; const r = await run(() => archiveJobMap(id)); setToast(r); if (r.ok && r.href) router.push(r.href); });
   const labels = Object.fromEntries([...menu.reads, ...menu.actions].map((t) => [t.id, t.label]));
+  const mates = menu.teammates ?? [];
   const numberSteps = (i: number) => steps.slice(0, i).map((d, k) => ({ d, k })).filter(({ d }) => d.kind === "code" || (d.kind === "you" && d.ask === "number"));
   return (
     <div className="dp jb">
@@ -302,19 +311,30 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
               <div className="jb-glass jb-card jb-form">
                 <div className="jb-row wrap">
                   <input className="jb-in grow" value={d.title} maxLength={80} placeholder="Step name" onChange={(e) => put(i, { title: e.target.value })} aria-label={`Step ${i + 1} name`} />
-                  <Select label="Who does it" style={{ width: 236 }} value={d.kind} onChange={(v) => put(i, { kind: v as JobStep["kind"] })} options={DOERS} />
+                  <Select label="Who does it" style={{ width: 236 }} value={d.teammate ? "teammate" : d.kind} onChange={(v) => put(i, v === "teammate" ? (mates.length ? takeMate(mates.find((t) => t.id === d.teammate) ?? mates[0]) : {}) : { kind: v as JobStep["kind"], teammate: undefined, brief: "" })} options={mates.length || d.teammate ? [...DOERS, MATE] : DOERS} />
                   <button type="button" className="jb-btn ghost" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up">↑</button>
                   <button type="button" className="jb-btn ghost" onClick={() => move(i, 1)} disabled={i === steps.length - 1} aria-label="Move down">↓</button>
                   <button type="button" className="jb-btn ghost" onClick={() => setSteps((xs) => xs.filter((_, k) => k !== i))} disabled={steps.length === 1}>Remove</button>
                 </div>
                 {above.length > 0 && <fieldset className="jb-tools"><legend>Goes in: earlier steps it uses</legend>{above.map((x) => <label key={x.key} className="jb-tick"><input type="checkbox" checked={d.waitsOn.includes(x.key)} onChange={(e) => put(i, { waitsOn: e.target.checked ? [...d.waitsOn, x.key] : d.waitsOn.filter((w) => w !== x.key) })} />{x.n}. {x.title}</label>)}</fieldset>}
-                {(d.kind === "model" || d.kind === "action") && <>
+                {d.teammate && (() => {
+                  const t = mates.find((x) => x.id === d.teammate);
+                  return <>
+                    <div className="jb-lab2">Pick a teammate</div>
+                    <div className="tm-picks" role="radiogroup" aria-label="Pick a teammate">
+                      {mates.map((x) => <button key={x.id} type="button" role="radio" aria-checked={x.id === d.teammate} className={`tm-pick${x.id === d.teammate ? " on" : ""}`} onClick={() => put(i, takeMate(x))}><span className="tm-badge" aria-hidden="true">{initialsOf(x.name)}</span><span className="tm-who"><b>{x.name}</b><span>{x.kind === "action" ? `${labels[x.action ?? ""] ?? "Sends or saves"} · ` : ""}{x.words}</span></span></button>)}
+                    </div>
+                    <div className="jb-outbox"><b>{t?.name ?? "This teammate"} brings</b> its own instructions, model{t ? ` (${menu.models.find((m) => m.id === t.model)?.label ?? t.model})` : ""}, reads, lessons and record. <Link href={`/team/${d.teammate}`}>Change how it works on its page</Link></div>
+                    <label>Tell it about this job (optional)<textarea value={d.brief} rows={2} maxLength={TEAMMATE.briefMax} onChange={(e) => put(i, { brief: e.target.value })} placeholder="Write one 40-word blurb for the product picked in step 1." /></label>
+                  </>;
+                })()}
+                {(d.kind === "model" || d.kind === "action") && !d.teammate && <>
                   <div className="jb-lab2">What it reads, by tool</div>
                   <ToolPicker groups={menu.groups} list="reads" picked={d.tools} onPick={(id, on) => put(i, { tools: on ? [...new Set([...d.tools, id])] : d.tools.filter((x) => x !== id) })} />
                   <div className="jb-fld"><span>Model</span><Select label="Model" value={d.model} onChange={(model) => put(i, { model })} options={menu.models.map((m) => ({ value: m.id, label: m.label, hint: m.ready ? undefined : "No key yet" }))} /></div>
                   <label>Tell the model<textarea value={d.instructions} rows={4} maxLength={4000} onChange={(e) => put(i, { instructions: e.target.value })} placeholder="Write each product’s description in the brand voice, from its facts. 60 to 90 words. No claim that isn’t in the facts." /></label>
                 </>}
-                {d.kind === "action" && <>
+                {d.kind === "action" && !d.teammate && <>
                   <div className="jb-lab2">What it does (one write, an approval card)</div>
                   <ToolPicker groups={menu.groups} list="writes" one picked={d.action ? [d.action] : []} onPick={(id) => put(i, { action: id })} />
                 </>}
