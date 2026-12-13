@@ -2,25 +2,55 @@ import "server-only";
 // Jobs (docs/job-maps.md, slice 1): what the Jobs pages show, built on the server from core/jobmaps.ts. The pages read
 // in one round each (docs/speed.md): the jobs with their latest runs and steps, or one job with its runs and one run's steps.
 import { getHealth, healthNow } from "./data";
-import { builderMenu, builderModelKeys } from "./builder";
+import { SETTINGS, builderMenu, builderModelKeys } from "./builder";
+import { toolGaps } from "@/core/tool-gap-rules";
+import { TOOL_LIST } from "@/core/tools/catalog";
+import { MCP_SERVERS, type McpId } from "@/core/mcp-rules";
+import { listSites } from "@/core/browser-sites";
+import { BROWSER_SUBMIT_GRANT } from "@/core/browser-form-rules";
+import type { IntegrationId } from "./crew";
 import { controlsOn } from "./session";
 import { orgOn } from "@/core/org-switch";
 import { modelReady } from "@/core/agent-spec";
 import { MODEL_LIST } from "@/integrations/models";
-import type { PreflightFacts } from "@/core/jobmap-rules";
+import type { PreflightFacts, ToolFix } from "@/core/jobmap-rules";
 import { claimDueStarts, deptNames, noteStart, startRun } from "@/core/jobmaps";
-import { CONN_BY_ID, connHref, connMark, type ConnId } from "./connections";
+import { CONN_BY_ID, connHref, connMark, connOf, connOfId, type ConnId } from "./connections";
 import type { MarkData } from "@/core/connection-marks";
 
 /** What preflight checks against, read now: models with a key, tools whose connection is set up, and real runs on. */
 export async function preflightFacts(signedIn = true): Promise<PreflightFacts> {
-  const [h, keys, on] = await Promise.all([signedIn ? getHealth() : healthNow(), builderModelKeys(), orgOn().catch(() => false)]);
+  const [h, keys, on, sites] = await Promise.all([signedIn ? getHealth() : healthNow(), builderModelKeys(), orgOn().catch(() => false), listSites().catch(() => null)]);
   const menu = builderMenu([], h, { tools: [], conns: [] }, keys);
   return {
     modelsReady: new Set(MODEL_LIST.filter((m) => modelReady(m.id, keys)).map((m) => m.id)),
     connected: new Set(menu.tools.filter((t) => t.connected).map((t) => t.id)),
     realRunsOn: on && controlsOn(),
+    fixes: toolFixes(h),
+    formSites: sites ? sites.filter((x) => x.canSend).length : 0,
+    formTools: new Set([BROWSER_SUBMIT_GRANT]),
   };
+}
+
+/**
+ * For each tool that isn't ready, its first gap and the connection page that fixes it: the sign-in's own connection
+ * (the Browser key lives on Web, Klaviyo drafts on Klaviyo), opened on its Sign-ins tab. From code only.
+ */
+export function toolFixes(h: Record<IntegrationId, boolean>): Record<string, ToolFix> {
+  const out: Record<string, ToolFix> = {};
+  for (const t of TOOL_LIST) {
+    const gap = toolGaps(t, h, SETTINGS)[0];
+    if (!gap) continue;
+    const at = gap.signIn ? connOfId(gap.signIn) : null;
+    const id: ConnId = at?.id ?? connOf(t);
+    const c = CONN_BY_ID[id];
+    if (!c) continue;
+    const server = gap.signIn && gap.signIn in MCP_SERVERS ? MCP_SERVERS[gap.signIn as McpId] : null;
+    // a sign-in named apart from its connection says which one (the Browser sign-in on Web, Klaviyo campaign drafts on Klaviyo)
+    const what = server && server.name !== c.name ? `the ${server.name} sign-in on ${c.name}` : c.name;
+    out[t.id] = { conn: c.name, what, href: c.builtIn ? "/connections" : connHref(id, "signins") };
+  }
+  return out;
 }
 
 export interface MenuTool { id: string; label: string; detail: string; connected: boolean }

@@ -252,7 +252,7 @@ const call = async (srv: (raw: unknown) => Promise<unknown>, name: string, args:
   assert.doesNotMatch(src("integrations/mcp.ts").match(/interface GitHubSecret \{[^}]*\}/)![0], /token/i, "the vault keeps only the installs, no token");
   assert.match(src("dashboard/connectionActions.ts"), /export async function githubSetRepo[\s\S]{0,120}asRole\("owner"\)/, "only an owner turns a repo on or off");
   assert.match(src("eslint.config.mjs"), /GHSRV/);
-  assert.match(src("dashboard/builder.ts"), /GITHUB_CONNECTED: h\.github/);
+  assert.match(src("core/tool-gap-rules.ts"), /GITHUB_CONNECTED: "github"/);
   assert.match(src("dashboard/data.ts"), /github: !!mcp\.github\?\.settings\.repos/, "set up only once a repo is turned on");
   assert.doesNotMatch(src("app/(room)/connections/page.tsx"), /router\.refresh/);
   console.log("github: ok");
