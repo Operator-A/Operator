@@ -1,7 +1,7 @@
 import "server-only";
 // Run plumbing shared by every agent: the run log, the enabled flag, the daily budget and
 // department budget checks, and the cron bearer check.
-import { readSetupState, setupRunBlock } from "@/core/setup-rules";
+import { setupRunBlock } from "@/core/setup-rules";
 import { INTERVIEW_TRIGGER } from "@/core/brand-interview-rules";
 import { traced } from "@/core/trace";
 import { db } from "@/core/db";
@@ -56,7 +56,7 @@ export interface RunResult {
  * Why the agent may not run now (disabled, over today's budget, its department over this
  * month's budget, or the business's plan, core/extensions.ts), or null. A Preview (Setup tab) writes and sends nothing, so it may run while
  * the agent is off duty; it still needs budget. A setup run (docs/setup.md) is only the store snapshot under the
- * Chief of Staff before the business has departments, or the first run of the agent the founder picked (setupRunBlock).
+ * Chief of Staff before the business has departments (setupRunBlock).
  * A brand interview message (trigger "interview", only ever the company seat agent, core/brand-interview.ts) may run
  * while that agent is off duty, like a Preview: a new business's chief of staff starts off duty (brand book onboarding
  * slice 1, decided 2026-12-03). It still needs budget and stays under the interview's own cap. A retired agent never
@@ -70,9 +70,9 @@ async function blockedReason(agentId: string, trigger: string, billing: Billing)
   // a retired agent never runs, not even a Preview or an interview message (docs/lifecycle.md, slice 2); Rehire first
   if (agent.stage === "retired") return "Agent is retired.";
   if (trigger === "setup") {
-    const [depts, row] = await Promise.all([db().from("departments").select("id", { count: "exact", head: true }), db().from("policies").select("value_json").eq("key", "setup").maybeSingle()]);
-    if (depts.error || row.error) return `Couldn’t check setup: ${(depts.error ?? row.error)!.message.slice(0, 100)}`;
-    const why = setupRunBlock({ agentId, enabled: !!agent.enabled, departments: depts.count ?? 0, state: readSetupState((row.data as { value_json?: unknown } | null)?.value_json) });
+    const depts = await db().from("departments").select("id", { count: "exact", head: true });
+    if (depts.error) return `Couldn’t check setup: ${depts.error.message.slice(0, 100)}`;
+    const why = setupRunBlock({ agentId, departments: depts.count ?? 0 });
     if (why) return why;
   } else if (!agent.enabled && trigger !== "preview" && trigger !== INTERVIEW_TRIGGER) return "Agent is disabled.";
   const since = new Date(); since.setUTCHours(0, 0, 0, 0);

@@ -8,7 +8,6 @@ import "server-only";
 // Re-explore applies automatically, with what changed shown. A run that falls back or doesn't
 // finish puts the agent on hold: its next playbook waits for approval again. So does an action
 // An approver rejects (slice 5, holdAfterRejection).
-import { actor } from "@/core/actor";
 import { db } from "@/core/db";
 import { TOOLS } from "@/core/tools/catalog";
 import { onClaudeSide, type ToolDef } from "@/core/tools/types";
@@ -104,11 +103,6 @@ export async function holdAfterRejection(agentId: string, title: string): Promis
   return true;
 }
 
-async function clearHold(agentId: string) {
-  const { error } = await db().from("agent_playbook_holds").delete().eq("agent_id", agentId);
-  if (error) throw new Error(error.message);
-}
-
 async function insertPlaybook(agentId: string, steps: PlaybookStep[], status: "proposed" | "approved", fromRun: string | null, changes: string, auto: boolean, all: Playbook[]) {
   const version = (all[0]?.version ?? 0) + 1;
   // one proposal at a time: a newer draft replaces an older one the owner hasn't decided
@@ -151,27 +145,5 @@ export async function afterRun(agentId: string, runId: string | null, r: { steps
   }
   const v = await insertPlaybook(agentId, steps, "approved", runId, changes, true, all);
   return `Playbook updated to v${v} on its own. ${changes}`;
-}
-
-/** An approver approves a proposed playbook, keeping the steps they ticked. Clears the hold. */
-export async function approvePlaybook(agentId: string, id: number, keep: number[]): Promise<number> {
-  const all = await listPlaybooks(agentId);
-  const p = all.find((x) => x.id === id);
-  if (!p || p.status !== "proposed") throw new Error("That playbook isn't waiting for approval.");
-  const steps = p.steps.filter((_, i) => keep.includes(i));
-  if (!steps.length) throw new Error("Keep at least one step.");
-  const active = activePlaybook(all);
-  if (active) {
-    const r = await db().from("agent_playbooks").update({ status: "replaced" }).eq("id", active.id);
-    if (r.error) throw new Error(r.error.message);
-  }
-  const edited = steps.length !== p.steps.length;
-  const { error } = await db().from("agent_playbooks").update({
-    status: "approved", steps, decided_at: new Date().toISOString(), decided_by: actor(),
-    changes: edited ? `${stepChanges(active?.steps ?? null, steps)} (You dropped ${p.steps.length - steps.length} step${p.steps.length - steps.length === 1 ? "" : "s"}.)` : p.changes,
-  }).eq("id", id);
-  if (error) throw new Error(error.message);
-  await clearHold(agentId);
-  return p.version;
 }
 

@@ -1,15 +1,13 @@
-// Makes a new org with its first owner, empty or from picked department packs (core/install.ts).
-// Run: npm run org:new -- --slug acme --name "Acme" --owner owner@acme.example [--packs finance,prospecting]
+// Makes a new, empty org with its first owner (core/install.ts). Setup (/start) takes it from there.
+// Run: npm run org:new -- --slug acme --name "Acme" --owner owner@acme.example
 import { newOrg } from "../core/install";
-import { packList } from "../core/packs";
 
 const arg = (k: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : undefined; };
 const slug = arg("slug"), name = arg("name"), owner = arg("owner");
-const packs = (arg("packs") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 if (!slug || !name || !owner) {
-  console.error(`Usage: npm run org:new -- --slug <slug> --name "<name>" --owner <email> [--packs <${packList().map((t) => t.id).join(",")}>]`);
+  console.error(`Usage: npm run org:new -- --slug <slug> --name "<name>" --owner <email>`);
   process.exit(1);
 }
-newOrg({ slug, name, ownerEmail: owner, packs }).then(({ orgId, counts }) => {
-  console.log(`Made ${slug} (${orgId}).${Object.keys(counts).length ? ` Installed ${Object.entries(counts).map(([t, c]) => `${c} ${t}`).join(", ")}, all switched off.` : " It starts empty."}`);
+newOrg({ slug, name, ownerEmail: owner }).then(({ orgId }) => {
+  console.log(`Made ${slug} (${orgId}). It starts empty.`);
 }, (e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });

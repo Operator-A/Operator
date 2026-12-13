@@ -6,7 +6,7 @@ import "server-only";
 // checkSkillFile. At most once an hour per server, a few minutes after a failure; GET only, no redirects, a size cap on
 // every file. Public data, the same for every business, so one copy is kept for all of them. OPERATOR never writes to GitHub.
 import { OPERATOR_VERSION } from "@/core/version";
-import { catalogBase, CATALOG_CAPS } from "@/core/pack-catalog-rules";
+import { catalogBase, CATALOG_CAPS } from "@/core/catalog-rules";
 import { SKILL_FILE_CAPS, checkSkillEntry, checkSkillFile, readSkillIndex, skillCatalogFile, type CommunitySkill, type SkillFile } from "@/core/skill-catalog-rules";
 import { usableTools } from "@/core/skills";
 import answerReturn from "@/skills/answer-a-return-request.json";

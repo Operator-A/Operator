@@ -1,5 +1,9 @@
 # The task list
 
+> **Removed (jobs slice 2, part 3d, decided 2026-12-13).** The task list, Pick your tasks, installing a task and the
+> built-in agent packs behind it are deleted; setup now ends on Your first job (`docs/setup.md`, `docs/job-maps.md`).
+> What follows is history.
+
 Task-first onboarding (decided 2026-11-30) asks a new founder what chores to hand off, from a short list, rather than
 an open interview. Each task is one plain line, what comes back, the department it lands in and the built-in agent
 pack that does it. This page covers the list (slice 1), installing a task (slice 2) and adding one later (slice 5). The new

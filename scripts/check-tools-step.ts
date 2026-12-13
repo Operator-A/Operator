@@ -3,18 +3,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { MCP_SERVERS } from "../core/mcp-rules";
-import { DEPT_PACKS } from "../core/packs";
 import { TOOLS } from "../core/tools/catalog";
 import { readSetupState, FACT_TOPICS } from "../core/setup-rules";
 import { SNAPSHOT_MAX, SNAPSHOT_TILES, bankFacts, capSnapshot, emailFacts, hasSnapshot, siteFacts, storeFacts } from "../core/snapshot-rules";
-import { CATEGORY_IDS, NEED_TILE, SCOPE_WORDS, TOOL_CATEGORIES, TOOL_TILES, MAX_LISTED, backTarget, readPlans, readSkipped, neededBy, permissionsOf, tilesFor, type TemplateTools } from "../core/tools-step-rules";
+import { CATEGORY_IDS, NEED_TILE, SCOPE_WORDS, TOOL_CATEGORIES, TOOL_TILES, MAX_LISTED, backTarget, readPlans, readSkipped, permissionsOf } from "../core/tools-step-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
-const needsOf = (id: string): readonly string[] => (TOOLS as Record<string, { needs?: readonly string[] }>)[id]?.needs ?? [];
-const tpl = (id: string): TemplateTools => {
-  const t = DEPT_PACKS.find((x) => x.id === id)!;
-  return { id, name: t.name, tools: Object.values((t.specs ?? {}) as Record<string, { tools?: string[] }>).flatMap((s) => s.tools ?? []) };
-};
 
 // every tile that connects has a profile, steps, and words for every permission it asks for
 for (const t of TOOL_TILES) {
@@ -32,13 +26,6 @@ assert.ok(Object.keys(SCOPE_WORDS).length >= 9);
 const needs = new Set(Object.values(TOOLS as Record<string, { needs?: readonly string[] }>).flatMap((t) => t.needs ?? []).filter((n) => n.endsWith("_CONNECTED")));
 for (const n of needs) if (n !== "NOTION_CONNECTED") assert.ok(NEED_TILE[n], `${n} maps to a tile`);
 assert.ok(needs.has("ANALYTICS_CONNECTED"), "the Analytics tools need the Analytics sign-in");
-
-// which tiles each department needs comes from its tools
-assert.deepEqual(tilesFor(tpl("finance"), needsOf), ["shopify", "mercury"]);
-assert.deepEqual(tilesFor(tpl("email-marketing"), needsOf), ["shopify", "klaviyo"], "the Campaign writer reads Product facts");
-assert.deepEqual(tilesFor(tpl("store-analytics"), needsOf), ["analytics"], "Week over week reads saved numbers; the visits need Google Analytics");
-assert.deepEqual(tilesFor(tpl("prospecting"), needsOf), ["shopify", "gmail"]);
-assert.deepEqual(neededBy([tpl("finance"), tpl("email-marketing")], needsOf), { shopify: ["Finance", "Email marketing"], mercury: ["Finance"], klaviyo: ["Email marketing"] });
 
 // Connect from setup comes back to setup; nothing else is a place
 for (const id of ["mercury", "gmail_read", "ga4", "notion"]) assert.equal(backTarget("start", id), "/start", "a sign-in from setup comes back to its saved step");

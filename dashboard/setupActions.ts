@@ -1,17 +1,13 @@
 "use server";
-// First-run setup actions (docs/setup.md, task-first onboarding slice 3). Each checks the login and role again.
-// None makes a model call; the first run itself starts with startFirstJob (dashboard/actions.ts).
+// First-run setup actions (docs/setup.md). Each checks the login and role again. None makes a model call. Setup ends on
+// Your first job (decided 2026-12-13), which finishes setup and opens the job editor.
 import { HANDBOOK_HREF } from "@/core/handbook-rules";
 import { revalidatePath } from "next/cache";
-import { endWrapUp, ensureAvery, inSetup, pickTasks, settingUp, saveNameSite, saveUses, setStage, setupState, takeSnapshot } from "@/core/setup";
-import { brandStepOpen, cleanName, cleanSite, isStage, readUses } from "@/core/setup-rules";
-import { readPicks, taskList } from "@/core/start-rules";
-import { AGENT_PACKS } from "@/core/packs";
-import { DEPT_SHELLS, TASKS, taskById } from "@/core/tasks";
+import { ensureAvery, finishSetup, inSetup, saveNameSite, saveUses, setStage, setupState, takeSnapshot } from "@/core/setup";
+import { brandStepOpen, cleanName, cleanSite, readUses } from "@/core/setup-rules";
 import { audit } from "@/core/audit";
 import { saveSettingsFields, settings } from "@/core/settings";
 import { validTz } from "@/core/time";
-import { askFor } from "@/core/connector-requests";
 import { shopifyConnectInput } from "@/core/shopify-rules";
 import { saveMcpKey } from "@/integrations/mcp";
 import { hasSnapshot } from "@/core/snapshot-rules";
@@ -27,20 +23,19 @@ const done = (text: string): ActionResult => { revalidatePath("/start"); return 
 const NOT_IN_SETUP = "Setup is finished for this business.";
 
 /**
- * A move between steps: Back on Brand book and on Pick your tasks. Only a step on the list, never First run (picks
- * install it). The Brand book needs the company seat to interview the founder, so Avery goes in first.
+ * Back from Your first job to the Brand book, the one move between steps. The Brand book needs the company seat to
+ * interview the founder, so Avery goes in first.
  */
 export async function setupGo(stage: string): Promise<ActionResult> {
   const { no } = await asRole("owner"); if (no) return no;
-  if (!isStage(stage) || stage === "first") return { ok: false, text: "Unknown step." };
+  // the one way back is Your first job's Back to the Brand book; every other step moves on through its own action
+  if (stage !== "brand") return { ok: false, text: "Unknown step." };
   try {
     if (!(await inSetup())) return { ok: false, text: NOT_IN_SETUP };
-    if (stage === "brand") {
-      // Back from Pick your tasks only: Your tools' Next names the business first
-      if ((await setupState()).stage !== "tasks") return { ok: false, text: "Finish Your tools first." };
-      await ensureAvery();
-    }
-    await setStage(stage);
+    // Back from Your first job only: Your tools' Next names the business first
+    if ((await setupState()).stage !== "job") return { ok: false, text: "Finish Your tools first." };
+    await ensureAvery();
+    await setStage("brand");
     return done("");
   } catch (e) { return fail(e); }
 }
@@ -122,7 +117,7 @@ export async function setupShopifyConnect(store: string, clientId: string, secre
   } catch (e) { return fail(e); }
 }
 
-/** Once Shopify is connected on Your tools, code reads its counts (no model call): facts for agents and the hints on the list. */
+/** Once Shopify is connected on Your tools, code reads its counts (no model call): facts that runs read. */
 export async function setupSnapshot(tile: string): Promise<ActionResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
   if (!hasSnapshot(tile)) return { ok: false, text: "That tool has no snapshot." };
@@ -136,39 +131,9 @@ export async function setupSnapshot(tile: string): Promise<ActionResult> {
 }
 
 /**
- * Set up N agents: the picks, checked against the list worked out in code now, each installed through installTask
- * (its department if missing, a seat, then its one agent, off duty with no action granted). Then First run.
- */
-export async function setupPickTasks(ids: string[]): Promise<ActionResult & { href?: string }> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  try {
-    if (!(await settingUp())) return { ok: false, text: NOT_IN_SETUP };
-    const [connected, st] = await Promise.all([connectedTiles(await getHealth()), setupState()]);
-    const pick = readPicks(ids, taskList(TASKS, DEPT_SHELLS, AGENT_PACKS, connected, st.store).groups);
-    if ("problem" in pick) return { ok: false, text: pick.problem };
-    const r = await pickTasks(pick.ids, me.email);
-    await audit(me, "setup_pick_tasks", pick.ids.join(","), { installed: r.installed });
-    revalidatePath("/", "layout");
-    return { ok: true, href: "/start", text: "" };
-  } catch (e) { return fail(e); }
-}
-
-/** A Coming soon task, tapped: it goes on the build list as a connection request does. Nothing is installed. */
-export async function setupAskTask(taskId: string): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  const t = taskById(String(taskId ?? ""));
-  if (!t || t.pack) return { ok: false, text: "That isn’t a task coming soon." };
-  try {
-    await askFor({ name: t.title, what: "A task asked for in setup", by: me.email });
-    await audit(me, "ask_task", t.id);
-    return { ok: true, text: `Noted. “${t.title}” is on our build list.` };
-  } catch (e) { return fail(e); }
-}
-
-/**
  * The brand book step's Start (brand book onboarding slices 1 to 3): opens the walk at the next open section, with the
  * interview (here) or the whole prompt to copy (own). Setup stays open, so the interview stays free; Finish later or
- * the walk's last keep goes on to Pick your tasks. With nothing left to do, it goes straight there.
+ * the walk's last keep goes on to Your first job. With nothing left to do, it goes straight there.
  */
 export async function setupBrandStart(way: string): Promise<ActionResult & { href?: string }> {
   const { no } = await asRole("approver"); if (no) return no;
@@ -183,7 +148,7 @@ export async function setupBrandStart(way: string): Promise<ActionResult & { hre
 
 /**
  * The brand book is done for now (decided 2026-12-06): Skip for now on the step, and the walk's Finish later and last
- * keep while setup's Brand book step is open. Setup goes on to Pick your tasks; outside that step it changes nothing.
+ * keep while setup's Brand book step is open. Setup goes on to Your first job; outside that step it changes nothing.
  */
 export async function setupBrandDone(): Promise<ActionResult & { href?: string }> {
   const { me, no } = await asRole("approver"); if (no) return no;
@@ -192,18 +157,23 @@ export async function setupBrandDone(): Promise<ActionResult & { href?: string }
     const away = { ok: true, href: st.done ? HANDBOOK_HREF : "/start", text: "" };
     // only the owner moves setup on, and only while the business is still in setup
     if (!brandStepOpen(st) || !atLeast(me.role, "owner") || !(await inSetup())) return away;
-    await setStage("tasks", st);
+    await setStage("job", st);
     revalidatePath("/start");
     return { ok: true, href: "/start", text: "" };
   } catch (e) { return fail(e); }
 }
 
-/** Go to your jobs (home): ends First run. Changes nothing else. */
-export async function setupToCompany(): Promise<ActionResult & { href?: string }> {
-  const { no } = await asRole("approver"); if (no) return no;
+/**
+ * Your first job (decided 2026-12-13): setup is finished, and the founder goes to the job editor (or, with Not now, to
+ * Jobs). Only the owner finishes setup.
+ */
+export async function setupFirstJob(to: string): Promise<ActionResult & { href?: string }> {
+  const { me, no } = await asRole("owner"); if (no) return no;
   try {
-    await endWrapUp();
+    if (!(await inSetup())) return { ok: true, href: "/", text: "" };
+    await finishSetup();
+    await audit(me, "setup_done", to === "new" ? "first_job" : "jobs");
     revalidatePath("/", "layout");
-    return { ok: true, href: "/", text: "" };
+    return { ok: true, href: to === "new" ? "/jobs/new" : "/", text: "" };
   } catch (e) { return fail(e); }
 }

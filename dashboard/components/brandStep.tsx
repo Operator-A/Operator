@@ -1,7 +1,7 @@
 "use client";
-// Setup's Brand book step (docs/setup.md, brand book onboarding slice 1, decided 2026-12-03; moved before Pick your tasks
+// Setup's Brand book step (docs/setup.md, brand book onboarding slice 1, decided 2026-12-03; before Your first job since 2026-12-13,
 // with its why first, decided 2026-12-06; "In Claude" once the member's AI is connected, slice 2), ported from the approved mockup's "Brand book: why, then how": why it matters
-// and how long it takes (worked out in code), what it covers, two ways to build it, Start and Skip for now (on to tasks). Do it here is free while setup is open and, with no Claude yet, waits on the Claude
+// and how long it takes (worked out in code), what it covers, two ways to build it, Start and Skip for now (on to Your first job). Do it here is free while setup is open and, with no Claude yet, waits on the Claude
 // choice (slice 2). The pick stays in the browser; Start and Skip each call one server action that returns where to go
 // (never a second render from the browser, docs/speed.md).
 import { useState, useTransition, type ReactNode } from "react";
@@ -73,10 +73,10 @@ export function BrandStep({ name, seat, minutes, firstTitle, owner, claude, star
         {way === "ai" && copied && <span className="ob-sub bs-copied">{shown ? "Copy this" : "Copied. Paste it"} into a new chat in {ai}. Each section it saves waits on the Handbook page for you to keep.</span>}
         {!owner ? <span className="ob-sub">An owner of this business keeps each section. You can still start it from the Handbook page.</span>
           : way === "ai" ? (copied
-            ? <button type="button" className="ob-btn wide" disabled={busy} onClick={() => go(skip)}>{busy ? "Saving…" : "Next: pick your tasks"}</button>
+            ? <button type="button" className="ob-btn wide" disabled={busy} onClick={() => go(skip)}>{busy ? "Saving…" : "Next: your first job"}</button>
             : <button type="button" className="ob-btn wide" onClick={copy}>Copy the prompt for {ai}</button>)
           : <button type="button" className="ob-btn wide" disabled={busy || (way === "here" && !!claude)} onClick={() => go(() => start(way))}>{busy ? "Opening…" : firstTitle ? `Start with ${firstTitle}` : "Open your handbook"}</button>}
-        {!(way === "ai" && copied) && <button type="button" className="ob-link" disabled={busy} onClick={() => go(skip)}>Skip for now and pick your tasks</button>}
+        {!(way === "ai" && copied) && <button type="button" className="ob-link" disabled={busy} onClick={() => go(skip)}>Skip for now</button>}
       </div>
       <Toast t={t} onDone={() => setT(null)} />
     </section>

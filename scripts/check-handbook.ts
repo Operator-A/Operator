@@ -449,7 +449,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
 
   // the wiring: setup's Start keeps setup open for the walk (free) and ends it for own AI; Keep and continue moves on
   const acts = read("dashboard/setupActions.ts");
-  assert.doesNotMatch(acts.slice(acts.indexOf("export async function setupBrandStart"), acts.indexOf("export async function setupToCompany")), /endWrapUp/, "Start, Skip and Finish later keep setup open (on to Pick your tasks)");
+  assert.doesNotMatch(acts.slice(acts.indexOf("export async function setupBrandStart"), acts.indexOf("export async function setupFirstJob")), /finishSetup/, "Start, Skip and Finish later keep setup open (on to Your first job)");
   assert.match(acts, /brandWalkHref\(next, way\)/, "Start opens the walk at the first open section, for its way");
   const walk = read("app/(room)/handbook/walk/[section]/page.tsx");
   assert.match(walk, /const \[me, biz, org, rows, versions, history, setup, claude, app\] = await Promise\.all\(/, "the walk reads in one round");

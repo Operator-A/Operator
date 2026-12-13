@@ -11,7 +11,7 @@ const AUDITED = [
   // approvals and the gateway
   "approve", "approveEdited", "sendBackCard", "settleCardLesson", "reject", "approveLike", "retryAction", "acceptPromotion", "declinePromotion", "trustToDraft", "cancelAction",
   // the org switch, duty, schedules and real runs (they spend money)
-  "turnOrgBackOn", "startFirstJob", "turnOffOrg", "setEnabled",
+  "turnOrgBackOn", "turnOffOrg", "setEnabled",
   // caps, vendors, suppressions
   "setCap", "addVendor", "suppressEmail",
   // the builder and the flow
@@ -24,8 +24,8 @@ const AUDITED = [
   "peopleAdd", "peopleSetRole", "peopleRemove",
   // the business's own words, which every agent is told
   "saveBusinessProfile", "saveWhereThingsGo", "saveProductFacts", "saveDailyNumbers", "saveTimeZone",
-  // first-run setup: the business name and website, installing the picked tasks, a task asked for, the store snapshot
-  "setupTools", "setupPickTasks", "setupAskTask", "setupShopifyConnect", "setupSnapshot",
+  // first-run setup: the business name and website, the store snapshot, and finishing setup
+  "setupTools", "setupShopifyConnect", "setupSnapshot", "setupFirstJob",
   // the setup check (card 281): a model run, and the founder skipping or reopening a finding
   "startSetupCheck", "skipFinding", "reopenFinding", "fixFinding",
   // the org chart: budgets, email caps, who holds a seat, drafts routing
@@ -53,9 +53,8 @@ const NOT_AUDITED: Record<string, string> = {
   dryRun: "reads only, no model, nothing logged",
   setupCheckState: "reads the check's row while the card polls; changes nothing",
   setupGo: "which step of setup is on screen; changes nothing else",
-  setupToCompany: "leaves First run for Jobs (home); changes nothing else",
   setupBrandStart: "opens the next brand book section; changes nothing else",
-  setupBrandDone: "moves setup from its Brand book step to Pick your tasks; changes nothing else",
+  setupBrandDone: "moves setup from its Brand book step to Your first job; changes nothing else",
   setupUses: "the tools ticked in setup, kept before a sign-in; connects nothing",
   setupAiDone: "moves setup from Your AI to the Brand book; connecting happens on OPERATOR's own sign-in page, audited there",
   myAppStatus: "reads whether the member's own app is connected; changes nothing",

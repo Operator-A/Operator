@@ -51,7 +51,7 @@ export default async function BrandWalkPage({ params, searchParams }: { params: 
   const nextId = walkNext(kept, drafts, id);
   const next = nextId ? { href: brandWalkHref(nextId, way), title: sectionOf(nextId).title } : null;
   const owner = atLeast(me.role, "owner"), approver = atLeast(me.role, "approver");
-  // setup's Brand book step (decided 2026-12-06): Finish later and the last keep go on to Pick your tasks
+  // setup's Brand book step (decided 2026-12-06): Finish later and the last keep go on to Your first job
   const inSetup = brandStepOpen(setup);
   const byId = new Map(versions.map((v) => [v.id, v]));
   const card = (draftId: string | null): DraftCard | null => {

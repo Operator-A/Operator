@@ -1,7 +1,6 @@
 // Memory follows the org chart (card 157): `npm run check:memory-reach`. Pure: no database.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { agentIdFor } from "../core/pack-install-rules";
 import { memoryReach, ownFilter, sharedIds, sharedLabel, type Reach } from "../core/memory-rules";
 import { memoryBlock, type MemoryRow, type SharedLine } from "../core/memory";
 import { companySeat, seatOf, type Department, type Org, type Seat } from "../core/org-rules";
@@ -73,10 +72,7 @@ assert.throws(() => ownFilter("quinn,grp.eq.working", null), /Unknown agent/);
 assert.equal(ownFilter("b_discount_watcher_2", null), "agent_id.eq.b_discount_watcher_2,grp.eq.crew");
 assert.equal(ownFilter(`b_${"x".repeat(38)}_99`, null), `agent_id.eq.b_${"x".repeat(38)}_99,grp.eq.crew`, "the longest made id passes");
 assert.throws(() => ownFilter("b_discount.watcher", null), /Unknown agent/);
-for (const name of ["Discount watcher", "Ad watcher 2", "A very long agent name that runs past forty letters"]) {
-  const taken = new Set([agentIdFor(name, new Set())]);
-  for (const id of [...taken, agentIdFor(name, taken)]) assert.doesNotThrow(() => ownFilter(id, null), `a made id loads its memory: ${id}`);
-}
+for (const id of ["b_discount_watcher", "b_discount_watcher_2", "s_ab12cd34"]) assert.doesNotThrow(() => ownFilter(id, null), `a made id loads its memory: ${id}`);
 assert.deepEqual(sharedIds({ level: "narrow", deptId: "x", shared: [{ agentId: "b_ad_watcher_2", why: "your_department", deptId: "x" }] }), ["b_ad_watcher_2"]);
 assert.deepEqual(sharedIds({ level: "head", deptId: "x", shared: [{ agentId: "a", why: "your_team", deptId: "x" }, { agentId: "a", why: "leadership", deptId: "y" }, { agentId: "Bad,id", why: "your_team", deptId: "x" }] }), ["a"]);
 assert.equal(sharedLabel({ agentId: "rico", why: "leadership", deptId: "sales" }, "Rico", "Sales"), "Rico, a department head (Sales)");
