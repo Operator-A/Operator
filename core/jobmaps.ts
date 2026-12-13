@@ -371,7 +371,9 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     }
     if (s.kind === "action") {
       if (run.practice) {
-        const staged = r.actions.filter((a) => a.status === "staged");
+        // a practice run delivers nothing, so the runner marks a finished run's staged actions "dropped" (never proposed);
+        // those are the previews (found in the first real practice run, 2026-12-13: every tool step blocked here)
+        const staged = r.actions.filter((a) => a.status === "staged" || a.status === "dropped");
         if (!staged.length) return block("It didn't stage anything to propose.", { output, cost_usd: row.cost_usd + cost });
         const previews = staged.slice(0, 20).map((a) => previewOf(a, TOOLS[a.tool]?.label ?? a.tool));
         await db().from("job_map_steps").update({ state: "done", output, previews, attempts, why: null, cost_usd: row.cost_usd + cost, ended_at: now() }).eq("id", stepId).eq("state", "doing");
