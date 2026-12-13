@@ -1,15 +1,12 @@
 import "server-only";
 // The learning loop's reads (docs/learning.md, slice 1): what happened to an agent's work since its previous work
-// run, read in one parallel round (one query per table, plus the goal and its readings only when its number is a goal's)
+// run, read in one parallel round (one query per table)
 // beside loadMemory, never on a page load. The words are written in code by core/learning-rules.ts. Only work runs
 // (EVIDENCE_TRIGGERS) get it. core/gateway and integrations never import this file (lint): evidence is information for
 // the agent, never authority.
 import { db } from "@/core/db";
 import { orgTz } from "@/core/tz";
-import { getGoal } from "@/core/goals";
-import { readingsFor } from "@/core/goal-readings";
-import { measureOf } from "@/core/goal-rules";
-import { goalNumberView, readScore, runNumberView, type RunRow } from "@/core/scoreboard-rules";
+import { readScore, runNumberView, type RunRow } from "@/core/scoreboard-rules";
 import { MAX_LOOK_DAYS, evidenceSince, failedWorkRuns, gatherEvidence, previousWorkRun, type Evidence, type EvidenceIn, type RunSeen } from "@/core/learning-rules";
 import { editSummary, readDiff } from "@/core/edit-rules";
 
@@ -20,18 +17,9 @@ const RUN_CAP = 1000;
 async function numberNow(score: unknown, runs: readonly RunRow[], tz: string, now: number): Promise<EvidenceIn["number"]> {
   const s = readScore(score);
   if (!s) return null;
-  if (s.source === "run") {
-    const v = runNumberView(s, runs, tz, now);
-    const last = runs.find((r) => r.status === "ok" && r.metrics && typeof r.metrics === "object" && s.key in (r.metrics as Record<string, unknown>));
-    return v.value != null && last ? { label: v.label, value: v.value, word: v.word, at: last.at } : null;
-  }
-  const g = await getGoal(s.goalId);
-  if (!g) return null;
-  const readings = (await readingsFor([g.id], new Date(now - 31 * 864e5).toISOString().slice(0, 10)))[g.id] ?? [];
-  const v = goalNumberView(s, { title: g.title, target: g.target, unit: measureOf(g.measure)?.unit ?? "count", paused: g.state === "paused" }, readings, tz, now);
-  const last = readings[readings.length - 1];
-  // a reading is saved once a day: today's counts as read now, never as later than the run
-  return v.value != null && last ? { label: v.label, value: v.value, word: v.word, at: new Date(Math.min(now, Date.parse(`${last.day}T12:00:00Z`))).toISOString() } : null;
+  const v = runNumberView(s, runs, tz, now);
+  const last = runs.find((r) => r.status === "ok" && r.metrics && typeof r.metrics === "object" && s.key in (r.metrics as Record<string, unknown>));
+  return v.value != null && last ? { label: v.label, value: v.value, word: v.word, at: last.at } : null;
 }
 
 /**

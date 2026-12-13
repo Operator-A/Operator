@@ -300,14 +300,14 @@ export async function hostedToolUse(server: string, tool: string, on: boolean): 
   } catch (e) { return fail(e); }
 }
 
-/** Calls the server's turned-on tools now (pins only, no model) and keeps every number in their replies for goals. Owner. */
+/** Calls the server's turned-on tools now (pins only, no model) and keeps every number in their replies (Settings' cost of goods picks one). Owner. */
 export async function customNumbers(id: string): Promise<ActionResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
   if (!isCustomId(id)) return unknown;
   try {
     const r = await sampleCustomNumbers(id);
     await audit(me, "custom_numbers", id, { numbers: r.numbers, failed: r.failed.length });
-    return done(`${r.numbers} number${r.numbers === 1 ? "" : "s"} ready for goals.${r.failed.length ? ` Couldn’t read ${r.failed.join(", ")}.` : ""}`);
+    return done(`${r.numbers} number${r.numbers === 1 ? "" : "s"} found.${r.failed.length ? ` Couldn’t read ${r.failed.join(", ")}.` : ""}`);
   } catch (e) { return fail(e); }
 }
 

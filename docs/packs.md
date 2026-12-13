@@ -1,5 +1,7 @@
 # Packs
 
+> **Goals removed (jobs slice 2, decided 2026-12-13).** Goal pages, the daily goal reading, the Goal progress tool, goal lines in the morning brief and the Ops check's goal row are gone; the `goals` tables stay for history, unread. See `docs/job-maps.md`. What follows about goals is history.
+
 > **Department and agent packs removed (jobs slice 2, part 3d, decided 2026-12-13).** The only pack OPERATOR still has is
 > setup's Chief of Staff (`packs/chief-of-staff.json`, read by `core/packs.ts` as `SETUP_PACK`), which `installSetupAgent`
 > (`core/install.ts`) puts into a new business, off duty, for the store snapshot and the brand interview. The packs pages,

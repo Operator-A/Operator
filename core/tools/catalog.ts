@@ -26,7 +26,6 @@ import {
   type RunStats,
 } from "@/core/org";
 import { burnRate } from "@/core/money";
-import { goalProgress } from "@/core/goals";
 import { MAX_PLAN_LINES, checkLine } from "@/core/plan-rules";
 import { saveReview, savePlan, weekView } from "@/core/plans";
 import { syncBooks } from "@/core/books/sync";
@@ -490,7 +489,7 @@ const TOOLS_LIST: ToolDef[] = [
     },
   },
   {
-    id: "report_kpi_snapshot", label: "Save yesterday's numbers", detail: "Works out yesterday's daily numbers again in code and saves them, for the morning brief and goals. Never uses the model's words",
+    id: "report_kpi_snapshot", label: "Save yesterday's numbers", detail: "Works out yesterday's daily numbers again in code and saves them, for the morning brief. Never uses the model's words",
     kind: "report", group: "supabase", params: [], trusted: true, needs: [...SHOPIFY, ...SUPABASE], costUsd: 0, codeOnly: true,
     deliver: async () => {
       const s = await snapshot((await orgDate(1)));
@@ -927,13 +926,6 @@ const TOOLS_LIST: ToolDef[] = [
       numbers.failed_runs = sum(ids, (s) => s.failed);
       return { data: { days: Number(days), departments, notInADepartment }, numbers };
     },
-  },
-  // Company mode slice 2 (docs/company-mode.md): the department's goals, counted in code. The
-  // department comes from the chart on every call (the company seat reads every department).
-  {
-    id: "goal_progress", label: "Goal progress", detail: "The goals the owner set for its department (every department for the company seat): each goal, its measure counted in code, the target and date, and whether it's on pace. The department comes from the chart",
-    kind: "read", group: "agents", params: [], trusted: true, needs: SUPABASE, costUsd: 0,
-    run: async (_p, ctx) => goalProgress(ctx.agentId),
   },
   // Company mode slice 4 (docs/company-mode.md): a head plans its department's week and reviews
   // its team. This week says whether this run plans or reviews; Plan and review saves it after a

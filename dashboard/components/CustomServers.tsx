@@ -98,8 +98,8 @@ function ToolRow({ c, t, paused, controls }: { c: CustomServer; t: CustomTool; p
       </span>
       {on && <span style={{ fontSize: 12.5, lineHeight: 1.5 }}>Agents read: “{on.line}”{pins.length ? ` Pinned: ${pins.map(([k, v]) => `${k} = ${String(v)}`).join(", ")}.` : ""}</span>}
       {on && !!seen?.numbers.length && (
-        <span className="row wrap" style={{ gap: 6 }} aria-label="Numbers for goals">
-          <span className="muted" style={{ fontSize: 12 }}>For goals:</span>
+        <span className="row wrap" style={{ gap: 6 }} aria-label="Numbers">
+          <span className="muted" style={{ fontSize: 12 }}>Numbers:</span>
           {seen.numbers.map((n) => <span key={n.field} className="pill sm" title={n.field} style={{ background: "var(--card)", color: "var(--ink2)" }}>{on.number?.field === n.field ? on.number.label : labelOfField(n.field)} {numberWord(n.field, n.value)}</span>)}
         </span>
       )}

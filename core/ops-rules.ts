@@ -4,7 +4,7 @@
 // existing owner action behind its own confirm, or a link to where it is fixed: nothing here changes anything.
 // Error text and job outcomes are untrusted: they are shown cut, and never choose a fix (the fix comes from the
 // fixed cause list below; an unknown cause gets See the runs). Slice 2 adds drift (Worth a look): spend pace, cost per
-// run, department budgets, daily budget stops, and goals that stopped updating, and the
+// run, department budgets, daily budget stops, and the
 // Spend card's numbers. Money is added up in cents, in code.
 import { liveFor } from "@/core/long-run-rules";
 
@@ -90,8 +90,6 @@ export interface OpsFacts {
   spend?: OpsSpend | null;
   /** Departments with a monthly budget, and what their agents spent this month. */
   budgets?: { id: string; name: string; budgetUsd: number; spentCents: number }[];
-  /** Active goals and the day of their newest reading. */
-  goals?: { id: string; title: string; deptId: string; lastDay: string | null; createdAt: string }[];
   /** Approval cards that expired unanswered in the last 7 days, and the hours a card waits before it does. */
   expiredApprovals?: { count: number; hours: number };
   /** Lessons and skill suggestions that expire within EXPIRE_SOON_DAYS. */
@@ -136,8 +134,6 @@ export const OPS_RULES = {
   EXPIRE_SOON_DAYS: 2,
   /** A connection no run or card used in this many days. */
   UNUSED_DAYS: 30,
-  /** A goal with no reading for this many days, while the org is on. */
-  GOAL_DAYS: 3,
 } as const;
 
 /** What a background job is, in words; an unknown kind reads as a background job. */
@@ -287,7 +283,7 @@ export function opsFindings(f: OpsFacts): Finding[] {
     out.push({ key: `stuck:${keyPart(id)}`, level: "fix", title: rs.length > 1 ? `${rs.length} of ${a?.name ?? id}’s runs never finished` : `${a?.name ?? id}’s run never finished`, why: `It passed its time limit without writing a result${rs.length > 1 ? "" : ` (started ${day(rs[0].startedAt)})`}. Nothing it was doing will go on by itself.`, fix: rs[0].id ? { kind: "link", label: "See the run", href: `/runs/${encodeURIComponent(rs[0].id)}` } : { kind: "link", label: "See the runs", href: `/activity?q=${encodeURIComponent(id)}` }, sig: `${rs.length}|${rs[0].id ?? ""}` });
   }
 
-  out.push(...driftFindings(f, byId, day));
+  out.push(...driftFindings(f, byId));
   out.push(...upkeepFindings(f));
 
   if (f.refused.count) out.push({ key: "refused", level: "look", title: `${plural(f.refused.count, "action")} refused by the gateway in the last day`, why: f.refused.latest ? `Latest: ${quoted(f.refused.latest)}` : "Over a cap, or to someone agents may not contact or pay.", fix: { kind: "link", label: "See what was refused", href: "/inbox#history" } });
@@ -325,7 +321,6 @@ export function opsFine(f: OpsFacts, found: readonly Finding[]): Fine[] {
   if (f.expiring && !has("lessons_expiring") && !has("skills_expiring")) out.push({ k: "Suggestions", v: "no lesson or skill about to expire" });
   if (f.handbookStale && !has("handbook_stale")) out.push({ k: "Handbook", v: "every kept page looked at in 90 days" });
   if (f.unused && f.connChecked && !has("unused")) out.push({ k: "Connections", v: `each used in the last ${OPS_RULES.UNUSED_DAYS} days` });
-  if (f.goals && f.orgOn && !has("goal")) out.push({ k: "Goals", v: f.goals.length ? `${plural(f.goals.length, "goal")}, each read in the last ${OPS_RULES.GOAL_DAYS} days` : "none active" });
   return out;
 }
 
@@ -357,7 +352,7 @@ const times = (n: number) => `${(Math.round(n * 10) / 10).toString()} times`;
 const dayKey = (tz: string, ms: number) => { try { return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(ms)); } catch { return new Date(ms).toISOString().slice(0, 10); } };
 
 /** What is drifting (Worth a look): nothing is stopped, but money or time is going somewhere it shouldn't. */
-function driftFindings(f: OpsFacts, byId: Map<string, OpsAgent>, day: (iso: string) => string): Omit<Finding, "hideKey">[] {
+function driftFindings(f: OpsFacts, byId: Map<string, OpsAgent>): Omit<Finding, "hideKey">[] {
   const out: Omit<Finding, "hideKey">[] = [];
   const nameOf = (id: string) => byId.get(id)?.name ?? id;
   const runsOf = (id: string) => `/activity?q=${encodeURIComponent(id)}`;
@@ -424,19 +419,6 @@ function driftFindings(f: OpsFacts, byId: Map<string, OpsAgent>, day: (iso: stri
     });
   }
 
-  if (f.orgOn) {
-    // a goal that stopped updating
-    const cutoff = dayKey(f.tz, f.now - OPS_RULES.GOAL_DAYS * 864e5);
-    for (const g of f.goals ?? []) {
-      if (Date.parse(g.createdAt) > f.now - OPS_RULES.GOAL_DAYS * 864e5) continue;
-      if (g.lastDay && g.lastDay > cutoff) continue;
-      out.push({
-        key: `goal:${keyPart(g.id).slice(0, 36)}`, level: "look", title: `${cut(g.title, 60)} stopped updating`,
-        why: g.lastDay ? `No reading since ${day(`${g.lastDay}T12:00:00Z`)}, so its chart and the morning brief show old numbers.` : `No reading in 30 days or more, so its chart shows old numbers.`,
-        fix: { kind: "link", label: "Open the goal", href: `/dept/${encodeURIComponent(g.deptId)}?tab=goals` }, sig: g.lastDay ?? "none",
-      });
-    }
-  }
   return out;
 }
 
@@ -481,18 +463,18 @@ function upkeepFindings(f: OpsFacts): Omit<Finding, "hideKey">[] {
   return out;
 }
 
-/** Read every day by code outside any run (daily numbers, the brief, goal readings), or by agents in Claude through their routine. */
+/** Read every day by code outside any run (daily numbers, the brief), or by agents in Claude through their routine. */
 export const USED_ELSEWHERE: ReadonlySet<string> = new Set(["shopify", "mercury", "github"]);
 
 /**
  * The connections the unused check asks about: signed in over UNUSED_DAYS ago, not paused, not read by code every day, no
- * card used one of its write tools, no goal names it, and with tools a run's steps would show
+ * card used one of its write tools, and with tools a run's steps would show
  * (`toolsOf` null: it can't tell, so it says nothing). The query for each is then one look at run_steps.
  */
 export function unusedCandidates(conns: readonly { id: string; paused_at: string | null; connected_at: string | null }[], now: number,
-  x: { toolsOf: (id: string) => readonly string[] | null; actedOn: ReadonlySet<string>; named: string }): string[] {
+  x: { toolsOf: (id: string) => readonly string[] | null; actedOn: ReadonlySet<string> }): string[] {
   return conns.filter((c) => !c.paused_at && !!c.connected_at && Date.parse(c.connected_at) < now - OPS_RULES.UNUSED_DAYS * 864e5
-    && !USED_ELSEWHERE.has(c.id) && !x.actedOn.has(c.id) && !x.named.includes(c.id) && x.toolsOf(c.id) != null).map((c) => c.id).slice(0, 20);
+    && !USED_ELSEWHERE.has(c.id) && !x.actedOn.has(c.id) && x.toolsOf(c.id) != null).map((c) => c.id).slice(0, 20);
 }
 
 export function spendOf(rows: readonly { agentId: string; cents: number; at: string }[], now: number, tz: string): OpsSpend {

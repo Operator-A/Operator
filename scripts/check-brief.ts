@@ -13,19 +13,16 @@ assert.deepEqual(parseJudgment("Focus: Ship it. Now.\n- one\nFinance: Cash is fi
 assert.equal(parseJudgment("focus: x\n- 1\n- 2\n- 3\n- 4\n- 5\n- 6")?.watch.length, 5);
 
 // ---- the fixed rules
-const none = rulesJudgment({ behind: [], openOrders: null, opsFix: [] });
+const none = rulesJudgment({ openOrders: null, opsFix: [] });
 assert.equal(none.focus.action, "Pick one thing that grows the business");
 assert.deepEqual(none.watch, []);
-const ship = rulesJudgment({ behind: [], openOrders: { unfulfilled: 2, partial: 1, onHold: ["#1001"] }, opsFix: [] });
+const ship = rulesJudgment({ openOrders: { unfulfilled: 2, partial: 1, onHold: ["#1001"] }, opsFix: [] });
 assert.equal(ship.focus.action, "Ship the 3 open orders");
 assert.deepEqual(ship.watch, ["1 order on hold: #1001."]);
-const goals = rulesJudgment({
-  behind: [{ title: "Land 5 accounts", line: "1 of 5 won", status: "behind" }, { title: "Runway above 12 months", line: "9.1 months", status: "missed" }],
-  openOrders: { unfulfilled: 4, partial: 0, onHold: [] },
-  opsFix: [{ title: "Finn’s last 3 runs failed", fix: "Sign in again" }],
-});
-assert.equal(goals.focus.action, "Get Runway above 12 months back on track", "a missed date comes first");
-assert.deepEqual(goals.watch, ["Runway above 12 months is past its date: 9.1 months.", "Land 5 accounts is behind: 1 of 5 won.", "Finn’s last 3 runs failed. Fix: Sign in again."], "what's broken comes from the Ops check, grouped, with its fix");
+const broken = rulesJudgment({ openOrders: { unfulfilled: 4, partial: 0, onHold: [] }, opsFix: [{ title: "Finn’s last 3 runs failed", fix: "Sign in again" }] });
+assert.equal(broken.focus.action, "Ship the 4 open orders");
+assert.deepEqual(broken.watch, ["Finn’s last 3 runs failed. Fix: Sign in again."], "what's broken comes from the Ops check, grouped, with its fix");
+assert.ok(!/goal/i.test(readFileSync("core/brief/rules.ts", "utf8") + readFileSync("core/brief/index.ts", "utf8")), "goals were removed (jobs slice 2): the brief reads none");
 assert.ok(!/status === "failed"\)\.map/.test(readFileSync("core/brief/rules.ts", "utf8")), "the brief's own failed-runs rule is gone");
 assert.match(readFileSync("core/brief/index.ts", "utf8"), /readOps\(Date\.now\(\), \{ light: true \}\)/, "the brief reads the Ops check's Fix-now rows");
 
@@ -44,9 +41,9 @@ assert.equal(openLine(null), null);
 const y: Kpi = { date: "2026-11-18", revenue: 412, orders: 5, aov: 82.4, repeat_rate: 0.3, margin: 0.61, cash_usd: 20000 };
 assert.equal(rateLine(y), "Repeat rate 30%, margin 61%");
 assert.equal(rateLine({ ...y, margin: null }), "Repeat rate 30%", "no margin without cost of goods");
-assert.equal(deptLine({ name: "Finance", goals: ["Runway above 12 months: 14.3 months, at least 12 months, on track."], runs: 3, failed: 0, costUsd: 0.123 }), "Finance: Runway above 12 months: 14.3 months, at least 12 months, on track. 3 runs, all OK, $0.12, in the last 24 hours.");
-assert.equal(deptLine({ name: "Sales", goals: [], runs: 0, failed: 0, costUsd: 0 }), "Sales: No goal set. No runs in the last 24 hours.");
-assert.equal(deptLine({ name: "Ops", goals: ["A: 1 of 5 won, behind", "B: 2 days, at least 3 days, behind"], runs: 2, failed: 1, costUsd: 0.5 }), "Ops: A: 1 of 5 won, behind; B: 2 days, at least 3 days, behind. 2 runs, 1 failed, $0.50, in the last 24 hours.");
+assert.equal(deptLine({ name: "Finance", runs: 3, failed: 0, costUsd: 0.123 }), "Finance: 3 runs, all OK, $0.12, in the last 24 hours.");
+assert.equal(deptLine({ name: "Sales", runs: 0, failed: 0, costUsd: 0 }), "Sales: No runs in the last 24 hours.");
+assert.equal(deptLine({ name: "Ops", runs: 2, failed: 1, costUsd: 0.5 }), "Ops: 2 runs, 1 failed, $0.50, in the last 24 hours.");
 const id = "00000000-0000-0000-0000-000000000001";
 assert.equal(replyUrl({ dashboardUrl: "https://cr.example", runId: id }), `https://cr.example/runs/${id}#react`);
 assert.equal(replyUrl({ dashboardUrl: "https://cr.example" }), undefined);

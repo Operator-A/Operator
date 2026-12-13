@@ -225,11 +225,11 @@ if (!/select\(ROSTER_RUN_COLS\)/.test(dataSrc) || /ROSTER_RUN_COLS = "[^"]*memor
 if (/\bloadOrg\(\)\.catch/.test(dataSrc)) problems.push("dashboard/data.ts: read the org chart with orgChartOnce(), once per request (rule 12).");
 
 // 13. Something shows at every click (slice 4 of the click-speed fix). The loading frame also sits under a department,
-//     a run, a goal, a proposal, an agent and Settings, so moving between two of the same kind shows it at once; a
+//     a run, an agent and Settings, so moving between two of the same kind shows it at once; a
 //     department's pane and the new-agent sheet stream in behind <Suspense> (the sheet slides in as a skeleton); a sheet
 //     closes and its page loads at the same moment, not 320 ms later; an agent's page reads in one round (agentPage);
 //     the IntentLink just clicked pulses until its page shows (useLinkStatus).
-for (const d of ["runs/[id]", "goals/[id]", "settings", "jobs", "jobs/[id]"]) if (!existsSync(`app/(room)/${d}/loading.tsx`)) problems.push(`app/(room)/${d}/loading.tsx is missing: moving between these pages would show nothing until the server answers (rule 13).`);
+for (const d of ["runs/[id]", "settings", "jobs", "jobs/[id]"]) if (!existsSync(`app/(room)/${d}/loading.tsx`)) problems.push(`app/(room)/${d}/loading.tsx is missing: moving between these pages would show nothing until the server answers (rule 13).`);
 if (!/useLinkStatus\(\)/.test(read("dashboard/components/intentLink.tsx"))) problems.push("dashboard/components/intentLink.tsx: the link just clicked should show it is loading (useLinkStatus) (rule 13).");
 
 // 14. Fewer, shorter cold starts and less to download (slice 5 of the click-speed fix). Every Control Room page has the
