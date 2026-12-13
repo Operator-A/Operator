@@ -35,6 +35,8 @@ import { FACTS_LINE, HANDBOOK_HREF, SECTION_IDS, SECTION_WORDS, handbookHref, is
 import { COMPANY_SCOPE } from "@/core/report-rules";
 import { LIMITS, OLD_BRAND_NAMES_UNTIL, answerText, hashesMatch, newToken, nextWindow, readAccess, refreshProblem, signAccess, tokenParts, type OpTool, type ToolAnswer } from "@/core/operator-mcp-rules";
 import { briefForMcp, runLine } from "@/core/run-brief-rules";
+import { draftFromClaude } from "@/core/job-drafts";
+import { DRAFT_MODELS } from "@/core/job-draft-rules";
 
 // ---- Grants
 
@@ -452,6 +454,17 @@ async function draftSkill(caller: Caller, origin: string, args: Args): Promise<T
   return { text: answerText({ note: `Suggested ${got.text}. Nothing changes until the owner keeps it on the Skills page in OPERATOR, or discards it.` }, `${origin}/skills`) };
 }
 
+// ---- Draft a job (jobs slice 4b): words only; it opens in the job editor and only the owner's Save map makes it a job
+
+async function draftJobTool(caller: Caller, origin: string, args: Args): Promise<ToolAnswer> {
+  let steps: unknown;
+  try { steps = JSON.parse(String(args.steps)); } catch { return no("Not drafted: steps must be a JSON array of steps."); }
+  if (!Array.isArray(steps)) return no("Not drafted: steps must be a JSON array of steps.");
+  const got = await draftFromClaude({ title: args.title, why: args.why, department: args.department, steps }, DRAFT_MODELS[0], byOf(caller));
+  if (!got.ok) return no(`Not drafted: ${got.text}`);
+  return { text: answerText({ draft: got.id, ...(got.left.length ? { left_out: got.left } : {}), ...(got.problems.length ? { to_fix_before_saving: got.problems } : {}), note: "Saved as a draft. It opens in OPERATOR's job editor; nothing runs and no step gets a tool until the owner checks it and taps Save map there." }, `${origin}/jobs/new?draft=${got.id}`) };
+}
+
 // ---- Finish a run (live events slice 2): a Claude session posts its result onto the run OPERATOR started
 
 async function finishRunTool(caller: Caller, origin: string, args: Args): Promise<ToolAnswer> {
@@ -492,6 +505,7 @@ export function runTool(caller: Caller, origin: string, tool: OpTool, args: Reco
       case "draft_brand": if (pastOldNames()) return Promise.resolve(no("draft_brand is now draft_handbook.")); return draftHandbook(caller, origin, args);
       case "draft_handbook": return draftHandbook(caller, origin, args);
       case "draft_skill": return draftSkill(caller, origin, args);
+      case "draft_job": return draftJobTool(caller, origin, args);
       case "list_skills": return listSkills(origin);
       case "get_skill": return getSkill(origin, args);
       case "get_run": return getRun(origin, args);

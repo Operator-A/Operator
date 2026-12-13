@@ -1,11 +1,14 @@
 // The job library (docs/job-maps.md, jobs slice 4a, decided 2026-12-13): the New job page and one library job's page, per
 // the approved mockup. Server components: what a job needs and its squares are worked out in code
-// (core/job-library-rules.ts). Using a job opens it in the editor; only the owner's Save map grants anything.
+// (core/job-library-rules.ts). Using a job opens it in the editor; only the owner's Save map grants anything. Slice 4b puts
+// the describe box on top: a model drafts the steps from the owner's words (DescribeJob).
 import Link from "next/link";
 import { WHO_WORDS, WHO_ORDER, type Who } from "@/core/overview-rules";
 import type { LibraryCard } from "@/core/job-library-rules";
 import type { LibraryPage } from "@/dashboard/library";
 import type { JobStep } from "@/core/jobmap-rules";
+import { JOB_DRAFT_CAPS } from "@/core/job-draft-rules";
+import { DescribeJob } from "./jobsClient";
 
 const Squares = ({ who, big = false }: { who: readonly Who[]; big?: boolean }) => (
   <span className={`lb-sqs${big ? " big" : ""}`} role="img" aria-label={who.map((w, i) => `Step ${i + 1}: ${WHO_WORDS[w]}`).join(", ")}>
@@ -23,12 +26,8 @@ export function NewJobHome({ groups, total, fitting, filter }: { groups: { name:
   return (
     <div className="dp jb lb">
       <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/">Overview</Link> / New job</nav>
-      <div className="jb-head"><div className="jb-title"><h1>New job</h1><p>Start from a ready-made job or a blank map. Either way you check each step and save it yourself: nothing runs or gets a tool until you do.</p></div></div>
-      <section className="jb-glass jb-hand tm-box" aria-label="Start from a blank map">
-        <span className="jb-lab tm-blue">Map it yourself</span>
-        <span>Write each step: what goes in, who does it, what comes out and when it’s done.</span>
-        <span className="jb-row"><Link href="/jobs/new?blank=1" className="jb-btn dark">Start from a blank map</Link></span>
-      </section>
+      <div className="jb-head"><div className="jb-title"><h1>New job</h1><p>Say what you do by hand and a model drafts the steps, or start from a ready-made job. Either way you check each step and save it yourself: nothing runs or gets a tool until you do.</p></div></div>
+      <DescribeJob max={JOB_DRAFT_CAPS.words} usd={JOB_DRAFT_CAPS.usd} />
       <div className="lb-top">
         <span className="jb-lab">Or start from the library · {total} jobs</span>
         <span className="lb-legend" aria-hidden="true">{WHO_ORDER.map((w) => <span key={w}><i className={`lb-sq w-${w}`} /> {WHO_WORDS[w]}</span>)}</span>
