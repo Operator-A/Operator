@@ -8,7 +8,6 @@ import { listApps } from "@/core/operator-mcp";
 import { ConnectedApps } from "@/dashboard/components/connectedApps";
 import { SectionHead } from "@/dashboard/components/settingsHead";
 import { disconnectApp } from "@/dashboard/mcpActions";
-import { MOVE_PROMPT } from "@/core/operator-mcp-rules";
 
 export default async function AppsPage() {
   // one round (docs/speed.md): the grants start as soon as the session is read, the steps as soon as the name is
@@ -31,13 +30,6 @@ export default async function AppsPage() {
           />
         )}
       </div>
-      {me.role === "owner" && (
-        <div className="card set-card pad">
-          <span className="sub" style={{ fontWeight: 600 }}>Move an agent from a Claude project</span>
-          <span className="sub">Connect Claude first. Then open the Claude project that runs the agent, and paste this into a new chat there. Claude drafts the agent here, off duty, tries it once and stops; you put it on duty.</span>
-          <pre className="pill" style={{ whiteSpace: "pre-wrap", userSelect: "all", margin: 0, fontSize: 12.5, lineHeight: 1.5 }}>{MOVE_PROMPT}</pre>
-        </div>
-      )}
     </>
   );
 }
