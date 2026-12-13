@@ -66,12 +66,12 @@ export function StopRun({ jobId, runId }: { jobId: string; runId: string }) {
   );
 }
 
-export function RetryStep({ jobId, stepId }: { jobId: string; stepId: string }) {
+export function RetryStep({ jobId, stepId, dark = false }: { jobId: string; stepId: string; dark?: boolean }) {
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
   return (
     <>
-      <button type="button" className="jb-btn" disabled={busy} onClick={() => start(async () => setToast(await run(() => retryJobStep(jobId, stepId))))}>{busy ? "Starting…" : "Run again"}</button>
+      <button type="button" className={`jb-btn tall${dark ? " dark" : ""}`} disabled={busy} onClick={() => start(async () => setToast(await run(() => retryJobStep(jobId, stepId))))}>{busy ? "Starting…" : "Run again"}</button>
       <Toast t={toast} onDone={() => setToast(null)} />
     </>
   );
