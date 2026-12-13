@@ -13,6 +13,7 @@ import { loadDeptDrafts, loadHandbookRows } from "@/core/handbook";
 import { HANDBOOK_HREF, draftsOf, handbookNeedLine, waitingRows } from "@/core/handbook-rules";
 import { DONE_DAYS, approvalExpiry, canMarkDone, doneKey, type FyiAbout, type InboxCard } from "./inbox-rules";
 import { db } from "@/core/db";
+import { yourSteps, type YourStep } from "@/core/jobmaps";
 import { allOpenQuestions } from "@/core/questions";
 import type { QuestionRow } from "@/core/question-rules";
 import { when } from "./format";
@@ -24,6 +25,8 @@ export interface InboxData {
   approvals: Record<string, ApprovalItem>;
   /** Questions agents asked (inbox slice 2), by id. */
   questions: Record<string, QuestionRow>;
+  /** Job steps waiting on you (jobs slice 3), by step id. */
+  steps: Record<string, YourStep>;
   trust: TrustView;
   /** Why approving records a decision but writes nothing yet (real runs off, a sign-in missing), or null. */
   blocker: string | null;
@@ -50,7 +53,7 @@ const NO_TRUST = (e: unknown): TrustView => ({ offers: [], scheduled: [], lines:
 export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
   const org = f.chart;
   const controls = controlsOn();
-  const [view, trust, blocker, hbRows, deptDrafts, asked, doneRows, photos, ops] = await Promise.all([
+  const [view, trust, blocker, hbRows, deptDrafts, asked, doneRows, photos, ops, mine] = await Promise.all([
     getApprovals(full).catch(() => null),
     full ? trustView().catch(NO_TRUST) : Promise.resolve(NO_TRUST(null)),
     !full ? Promise.resolve(null) : !controls ? Promise.resolve("Real runs are off on this OPERATOR") : writeBlocker().catch(() => null),
@@ -66,6 +69,8 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
     // the Ops check (docs/ops.md, slice 2): one FYI per Fix-now row, from the light read (no spend or goals); Today's
     // strip shows its own Ops check line instead, in its own frame
     full ? readOpsLight().catch(() => null) : null,
+    // job steps waiting on you (jobs slice 3): your own steps and writing steps you check first
+    yourSteps().catch(() => [] as YourStep[]),
   ]);
   const pendingAll = view ? [...view.pending, ...view.withLead] : [];
   const deptName = (id: string | null | undefined) => (id ? org?.departments.find((d) => d.id === id)?.name ?? null : null);
@@ -86,6 +91,9 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
   // questions agents asked (inbox slice 2): Answer cards, red until answered or they take their default
   for (const q of asked) {
     cards.push(card({ id: `qu_${q.id}`, kind: "answer", source: "question", ref: q.id, agentId: q.agent_id, who: nameOf(q.agent_id), deptId: agentDept(q.agent_id), title: q.question, createdAt: q.created_at, expiresAt: Date.parse(q.expires_at), takes: q.options[q.default_choice] }));
+  }
+  for (const st of mine) {
+    cards.push(card({ id: `js_${st.stepId}`, kind: "answer", source: "step", ref: st.stepId, agentId: null, who: st.job, deptId: null, dept: "Jobs", title: st.kind === "check" ? `Check: ${st.title}` : st.title, createdAt: st.at, expiresAt: null, href: `/jobs/${st.jobId}?run=${st.runId}`, line: `${st.practice ? "Practice run · " : ""}${st.job} · step ${st.n} of ${st.of}` }));
   }
   for (const o of trust.offers) {
     cards.push(card({ id: `of_${o.agentId}~${o.tool}`, kind: "fyi", source: "offer", ref: `${o.agentId}~${o.tool}`, agentId: o.agentId, who: nameOf(o.agentId), deptId: agentDept(o.agentId), title: "OPERATOR suggests Allow", createdAt: new Date(f.now).toISOString(), expiresAt: null, tool: o.tool, about: "offer", line: "28 of the last 30 went through unedited" }));
@@ -133,6 +141,7 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
     done: doneRows.slice(0, 20).map((r) => ({ key: r.card_key, title: r.title, at: r.done_at })), view, blocker, controls, trust,
     approvals: by([...pendingAll, ...(view?.waiting ?? [])], (i) => i.id),
     questions: by(asked, (q) => q.id),
+    steps: by(mine, (x) => x.stepId),
     depts: (org?.departments ?? []).map((d) => ({ id: d.id, name: d.name })),
   };
 }

@@ -47,7 +47,12 @@ export const SHAPES = ["text", "list"] as const;
 export type Shape = (typeof SHAPES)[number];
 export const SHAPE_WORDS: Readonly<Record<Shape, string>> = { text: "Text", list: "One per item" };
 /** A model writes or finds something, with read tools only. `doer` is its hidden agent, set by code when the map is saved. */
-export interface ModelStep extends Base { kind: "model"; model: string; instructions: string; tools: string[]; shape: Shape; doer?: string }
+/**
+ * A model writes or finds something, with read tools only. `doer` is its hidden agent, set by code when the map is saved.
+ * `check` (slice 3, decided 2026-12-13, off unless the owner turns it on): its words wait for a person's OK or send-back
+ * before the job goes on.
+ */
+export interface ModelStep extends Base { kind: "model"; model: string; instructions: string; tools: string[]; shape: Shape; check?: boolean; doer?: string }
 /** A model proposes one gateway action (an approval card at Ask me); the step holds until it is applied. */
 export interface ActionStep extends Base { kind: "action"; model: string; instructions: string; tools: string[]; action: string; doer?: string }
 /** A calculation from a menu in code over earlier numbers; no model. */
@@ -217,7 +222,7 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
       }
       const doer = typeof s.doer === "string" && isDoerId(s.doer) && /^[a-z0-9_]{3,60}$/.test(s.doer) ? s.doer : undefined;
       const readTools = tools.filter((t) => ["read", "calculate"].includes(cat.tools[t]?.kind ?? ""));
-      if (kind === "model") { steps.push({ ...base, kind, model, instructions, tools: readTools, shape: SHAPES.includes(s.shape as Shape) ? (s.shape as Shape) : "text", ...(doer ? { doer } : {}) }); return; }
+      if (kind === "model") { steps.push({ ...base, kind, model, instructions, tools: readTools, shape: SHAPES.includes(s.shape as Shape) ? (s.shape as Shape) : "text", ...(s.check === true ? { check: true } : {}), ...(doer ? { doer } : {}) }); return; }
       const action = str(s.action, 80);
       if (cat.tools[action]?.kind !== "action") problems.push(`Step ${n}: pick the one action it proposes.`);
       steps.push({ ...base, kind, model, instructions, tools: readTools, action, ...(doer ? { doer } : {}) });
@@ -390,6 +395,31 @@ export function readAnswer(step: YouStep, raw: unknown): { output: string; value
   }
   const text = v.slice(0, 2000);
   return text ? { output: text, value: null } : "Write something first.";
+}
+
+// ---- Check it first (slice 3, decided 2026-12-13): a writing step the owner checks before the job goes on.
+
+/** A send-back note: one paragraph of the person's words, at most CHECK_NOTE characters, handed to the model as data. */
+export const CHECK_NOTE = 600;
+/** After this many checks in a row with "Looks good" (none sent back), OPERATOR suggests turning the check off. */
+export const CHECK_CLEAN = { window: 30, needed: 28 } as const;
+/** A person's answer to a checked step: "ok" moves the job on, anything else is sent back with that note. */
+export function readCheck(raw: unknown): { ok: true } | { ok: false; note: string } | string {
+  if (raw === "ok") return { ok: true };
+  const note = typeof raw === "string" ? raw.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, " ").trim().slice(0, CHECK_NOTE) : "";
+  return note ? { ok: false, note } : "Say what to change.";
+}
+/** The note a sent-back step is run again with, labelled as the person's words. */
+export const SENT_BACK = "A person read your words and sent them back.";
+export const sentBackWhy = (note: string) => `${SENT_BACK} Their note: ${note}`;
+/**
+ * Whether to suggest turning a step's check off: the last CHECK_CLEAN.window checks (newest first, true = looks good) hold
+ * at least CHECK_CLEAN.needed passes. Only a suggestion: only the owner's save of the map turns it off.
+ */
+export function checkClean(passes: readonly boolean[]): { suggest: boolean; clean: number; decided: number } {
+  const last = passes.slice(0, CHECK_CLEAN.window);
+  const clean = last.filter(Boolean).length;
+  return { suggest: last.length >= CHECK_CLEAN.window && clean >= CHECK_CLEAN.needed, clean, decided: last.length };
 }
 
 /** What an action step's cards say about the step: applied (done), still waiting, or stopped (blocked, with why). */

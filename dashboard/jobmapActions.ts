@@ -5,7 +5,8 @@
 // Audit (in core/jobmaps.ts). A real run makes real model calls and proposals, so preflight also needs real runs on. The
 // client never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
-import { answerStep, archiveJob, jobPulse, retryStep, saveJob, startRun, stopRun } from "@/core/jobmaps";
+import { answerStep, answerStepOffer as takeOffer, archiveJob, jobPulse, retryStep, saveJob, setStepLevel, startRun, stopRun } from "@/core/jobmaps";
+import { controlsOn } from "./session";
 import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
 import { preflightFacts } from "./jobmaps";
@@ -13,7 +14,8 @@ import { selfOrigin } from "./aiConnect";
 
 interface Result { ok: boolean; text: string; href?: string; problems?: Problem[] }
 const fail = (e: unknown): Result => ({ ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) });
-const redraw = (id?: string) => { revalidatePath("/"); revalidatePath("/jobs"); if (id) revalidatePath(`/jobs/${id}`); };
+// the whole layout: a step answered here also changes the Inbox and its red count
+const redraw = (id?: string) => { revalidatePath("/", "layout"); if (id) revalidatePath(`/jobs/${id}`); };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Saves a job's map, new (id null) or a new version. Owner only. */
@@ -49,6 +51,27 @@ export async function startJobRun(id: string, practice: boolean): Promise<Result
 export async function answerJobStep(jobId: string, stepId: string, answer: string): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
   try { const res = await answerStep(stepId, answer, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+
+/**
+ * A tool step's level (slice 3, decided 2026-12-13): Ask me or Allow on its doer's one action. Allow lets it do more, so
+ * it is owner only, needs real runs on and the caller's confirm; Ask me is a safety stop any approver may pull.
+ */
+export async function setJobStepLevel(jobId: string, key: string, use: string, confirmed: boolean): Promise<Result> {
+  if (use !== "ask" && use !== "allow") return { ok: false, text: "Pick Ask me or Allow." };
+  const { me, no } = await asRole(use === "allow" ? "owner" : "approver"); if (no) return no;
+  if (use === "allow") {
+    if (!controlsOn()) return { ok: false, text: "Turn real runs on first: a step on Allow acts without a card." };
+    if (confirmed !== true) return { ok: false, text: "Confirm first: its cards go ahead after the undo window unless you stop them." };
+  }
+  try { const res = await setStepLevel(jobId, key, use, me); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+
+/** OPERATOR's Allow suggestion for a tool step: Allow it (owner) or Keep asking. */
+export async function answerStepOffer(jobId: string, key: string, take: boolean): Promise<Result> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (take && !controlsOn()) return { ok: false, text: "Turn real runs on first: a step on Allow acts without a card." };
+  try { const res = await takeOffer(jobId, key, take === true, me); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
 }
 
 /** Run again: a blocked step goes back to waiting. Approver. */

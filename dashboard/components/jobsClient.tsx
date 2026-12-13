@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
-import { answerJobStep, archiveJobMap, pulseOf, retryJobStep, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
+import { answerJobStep, answerStepOffer, archiveJobMap, setJobStepLevel, pulseOf, retryJobStep, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
 import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
 import { Mark } from "@/dashboard/components/mark";
 import { Select, type SelectOption } from "@/dashboard/components/select";
@@ -97,17 +97,83 @@ export function AnswerStep({ jobId, stepId, ask, options, unit }: { jobId: strin
   );
 }
 
+/** A checked writing step: its words, then Looks good or Send back with a note (the note goes to the model as data). */
+export function CheckStep({ jobId, stepId, output, note }: { jobId: string; stepId: string; output: string; note: string | null }) {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const [back, setBack] = useState(false);
+  const send = (v: string) => start(async () => setToast(await run(() => answerJobStep(jobId, stepId, v))));
+  const submit = (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); send(String(new FormData(e.currentTarget).get("v") ?? "")); };
+  return (
+    <div className="jb-inner you">
+      <span className="jb-lab">Check it first · the model’s words</span>
+      <p className="jb-checked">{output}</p>
+      {note && <span className="jb-sub">You sent the last try back: “{note}”</span>}
+      {back
+        ? <form className="jb-row wrap" onSubmit={submit}>
+            <textarea name="v" required maxLength={600} rows={3} className="jb-in" placeholder="What should it change?" aria-label="What to change" />
+            <button type="submit" className="jb-btn dark" disabled={busy}>{busy ? "Sending…" : "Send back"}</button>
+            <button type="button" className="jb-btn ghost" onClick={() => setBack(false)}>Cancel</button>
+          </form>
+        : <div className="jb-row wrap">
+            <button type="button" className="jb-btn dark" disabled={busy} onClick={() => send("ok")}>{busy ? "Saving…" : "Looks good"}</button>
+            <button type="button" className="jb-btn" disabled={busy} onClick={() => setBack(true)}>Send back with a note</button>
+          </div>}
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </div>
+  );
+}
+
+/** A tool step's level: Ask me or Allow. Allow asks to confirm first (owner only); anyone who approves may put it back to Ask me. */
+export function StepLevel({ jobId, stepKey, allow, owner, canAct, undoMinutes }: { jobId: string; stepKey: string; allow: boolean; owner: boolean; canAct: boolean; undoMinutes: number }) {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const [sure, setSure] = useState(false);
+  const go = (use: "ask" | "allow") => start(async () => { setToast(await run(() => setJobStepLevel(jobId, stepKey, use, use === "allow"))); setSure(false); });
+  if (sure) return (
+    <span className="jb-row wrap jb-sure">
+      <span className="jb-sub">Its cards go ahead {undoMinutes > 0 ? `after ${undoMinutes} minutes unless you stop them` : "at once"}. Caps and checks still hold.</span>
+      <button type="button" className="jb-btn dark" disabled={busy} onClick={() => go("allow")}>{busy ? "Saving…" : "Allow it"}</button>
+      <button type="button" className="jb-btn ghost" onClick={() => setSure(false)}>Keep asking</button>
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </span>
+  );
+  return (
+    <>
+      <span className="jb-seg small" role="radiogroup" aria-label="Who decides">
+        <button type="button" role="radio" aria-checked={!allow} className={!allow ? "on" : ""} disabled={busy || !canAct || !allow} onClick={() => go("ask")}>Ask me</button>
+        <button type="button" role="radio" aria-checked={allow} className={allow ? "on" : ""} disabled={busy || !owner || allow} onClick={() => setSure(true)}>Allow</button>
+      </span>
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </>
+  );
+}
+
+/** OPERATOR's suggestion: a tool step came back clean 28 of its last 30 cards. Only the owner's tap moves it. */
+export function StepOffer({ jobId, stepKey }: { jobId: string; stepKey: string }) {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const go = (take: boolean) => start(async () => setToast(await run(() => answerStepOffer(jobId, stepKey, take))));
+  return (
+    <div className="jb-row wrap">
+      <button type="button" className="jb-btn dark" disabled={busy} onClick={() => go(true)}>{busy ? "Saving…" : "Allow it"}</button>
+      <button type="button" className="jb-btn ghost" disabled={busy} onClick={() => go(false)}>Keep asking</button>
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </div>
+  );
+}
+
 // ---- The map editor
 
 type Draft = {
   key?: string; title: string; kind: JobStep["kind"]; goesIn: string; comesOut: string; doneWhen: string; waitsOn: string[];
-  model: string; instructions: string; tools: string[]; action: string; shape: Shape; doer?: string;
+  model: string; instructions: string; tools: string[]; action: string; shape: Shape; check: boolean; doer?: string;
   op: CalcOp; a: string; b: string; unit: string; ask: Ask; options: string;
 };
-const blank = (model: string): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "" });
+const blank = (model: string): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, op: "multiply", a: "", b: "", unit: "", ask: "done", options: "" });
 function toDraft(s: JobStep, model: string): Draft {
   const d = { ...blank(model), key: s.key, title: s.title, kind: s.kind, goesIn: s.goesIn, comesOut: s.comesOut, doneWhen: s.doneWhen, waitsOn: [...s.waitsOn] };
-  if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, ...(s.kind === "action" ? { action: s.action } : { shape: s.shape }) });
+  if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, ...(s.kind === "action" ? { action: s.action } : { shape: s.shape, check: !!s.check }) });
   if (s.kind === "code") Object.assign(d, { op: s.op, unit: s.unit, a: "step" in s.a ? `@${s.a.step}` : String(s.a.value), b: "step" in s.b ? `@${s.b.step}` : String(s.b.value) });
   if (s.kind === "you") Object.assign(d, { ask: s.ask, options: s.options.join("\n"), unit: s.unit });
   return d;
@@ -115,7 +181,7 @@ function toDraft(s: JobStep, model: string): Draft {
 const side = (v: string) => (v.startsWith("@") ? { step: v.slice(1) } : { value: Number(v) });
 function fromDraft(d: Draft): Record<string, unknown> {
   const base = { key: d.key, title: d.title, kind: d.kind, goesIn: d.goesIn, comesOut: d.comesOut, doneWhen: d.doneWhen, waitsOn: d.waitsOn };
-  if (d.kind === "model") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, shape: d.shape, doer: d.doer };
+  if (d.kind === "model") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, shape: d.shape, ...(d.check ? { check: true } : {}), doer: d.doer };
   if (d.kind === "action") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, action: d.action, doer: d.doer };
   if (d.kind === "code") return { ...base, op: d.op, a: side(d.a), b: side(d.b), unit: d.unit };
   return { ...base, ask: d.ask, options: d.options.split("\n"), unit: d.unit };
@@ -272,6 +338,10 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                   ? <div className="jb-seg" role="radiogroup" aria-label="Comes out">{SHAPES.map((x) => <button key={x} type="button" role="radio" aria-checked={d.shape === x} className={d.shape === x ? "on" : ""} onClick={() => put(i, { shape: x })}>{SHAPE_WORDS[x]}</button>)}</div>
                   : null}
                 <div className="jb-outbox">{outWords(fromDraft(d) as unknown as JobStep, labels)}</div>
+                {d.kind === "model" && (
+                  <label className="jb-check"><input type="checkbox" checked={d.check} onChange={(e) => put(i, { check: e.target.checked })} />
+                    <span><b>Check it first</b><span className="jb-sub">Its words wait for your OK before the next step uses them. Off: it runs on its own.</span></span></label>
+                )}
                 {d.kind !== "code" && <label>Done when{d.kind === "action" ? " (optional)" : ""}<input value={d.doneWhen} maxLength={300} onChange={(e) => put(i, { doneWhen: e.target.value })} placeholder={d.kind === "action" ? ACTION_DONE : d.kind === "you" ? "You’ve ticked it" : "Every product has a draft of 60 to 90 words"} /></label>}
               </div>
             </div>

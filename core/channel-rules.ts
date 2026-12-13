@@ -71,9 +71,10 @@ export function draftOf(preview: unknown, max: number = CHANNEL_CAPS.agentText):
 
 /** One card as a channel sees it: words from the card's own row, worked out in code. */
 export interface ChannelCard {
-  /** "approval:<id>" or "question:<id>", what channel_sends keeps. */
+  /** "approval:<id>", "question:<id>" or "step:<id>", what channel_sends keeps. */
   key: string;
-  kind: "approve" | "answer";
+  /** A step is a job's step waiting on a person (jobs slice 3): it goes to those who want questions. */
+  kind: "approve" | "answer" | "step";
   /** The agent's name. */
   who: string;
   dept: string | null;
@@ -92,7 +93,8 @@ export interface ChannelCard {
   open: string;
 }
 
-export const cardKey = (source: "approval" | "question", id: string) => `${source}:${id}`;
+export type CardSource = "approval" | "question" | "step";
+export const cardKey = (source: CardSource, id: string) => `${source}:${id}`;
 
 /** "in 71 h", "in 25 min", or "soon", worked out in code. */
 export function leftWords(expiresAt: number | null, now: number): string | null {
@@ -105,7 +107,7 @@ export function leftWords(expiresAt: number | null, now: number): string | null 
 
 /** The text of one card's message: a heading line, the agent's words labelled as theirs, and when it expires. */
 export function cardText(c: ChannelCard, now: number): string {
-  const head = `${c.kind === "approve" ? "TO APPROVE" : "QUESTION"}${c.dept ? ` · ${cleanAgentText(c.dept, 40)}` : ""}`;
+  const head = `${c.kind === "approve" ? "TO APPROVE" : c.kind === "step" ? "YOUR STEP" : "QUESTION"}${c.dept ? ` · ${cleanAgentText(c.dept, 40)}` : ""}`;
   const who = cleanAgentText(c.who, 40) || "An agent";
   const left = leftWords(c.expiresAt, now);
   const lines: string[] = [head];
@@ -113,6 +115,11 @@ export function cardText(c: ChannelCard, now: number): string {
     lines.push(`${who} wants to make a change: ${kindName(c.tool)}`, "", `${who} wrote:`, cleanAgentText(c.title, 200));
     if (c.draft) lines.push("", c.draft);
     lines.push("", left ? `Expires ${left}. Open it in OPERATOR to decide.` : "Open it in OPERATOR to decide.");
+  } else if (c.kind === "step") {
+    // who is the job's title, title the step's: the owner's own words, still cleaned like an agent's
+    lines.push(`The job ${who} is waiting on you:`, cleanAgentText(c.title, 200));
+    if (c.draft) lines.push("", "A model wrote:", c.draft);
+    lines.push("", "Open it in OPERATOR to go on.");
   } else {
     lines.push(`${who} asks:`, cleanAgentText(c.title, 200));
     const opts = (c.options ?? []).map((o) => cleanAgentText(o, 40)).filter(Boolean);
@@ -126,8 +133,9 @@ export function cardText(c: ChannelCard, now: number): string {
 /** Several new cards in one message: counted, the first few named, oldest first. */
 export function bundleText(cards: readonly ChannelCard[], quietEnded: boolean): string {
   const n = cards.length;
-  const approve = cards.filter((c) => c.kind === "approve").length, answer = n - approve;
-  const what = [approve ? `${approve} to approve` : null, answer ? `${answer} ${answer === 1 ? "question" : "questions"}` : null].filter(Boolean).join(" and ");
+  const approve = cards.filter((c) => c.kind === "approve").length, step = cards.filter((c) => c.kind === "step").length, answer = n - approve - step;
+  const what = [approve ? `${approve} to approve` : null, answer ? `${answer} ${answer === 1 ? "question" : "questions"}` : null,
+    step ? `${step} job ${step === 1 ? "step" : "steps"} for you` : null].filter(Boolean).join(" and ");
   const lines = [`${n} new cards came in: ${what}.`];
   if (quietEnded) lines.push("They waited for your quiet hours to end.");
   lines.push("");
@@ -162,7 +170,7 @@ export function siteBase(base: string | null | undefined): string | null {
 const safePath = (p: string) => p.startsWith("/") && !p.startsWith("//") && !p.includes("\\");
 
 /** The Inbox address for a card (dashboard/inbox-rules.ts card ids: ap_ and qu_). */
-export const openPath = (source: "approval" | "question", id: string) => `/inbox?open=${encodeURIComponent(`${source === "approval" ? "ap" : "qu"}_${id}`)}`;
+export const openPath = (source: CardSource, id: string) => `/inbox?open=${encodeURIComponent(`${source === "approval" ? "ap" : source === "step" ? "js" : "qu"}_${id}`)}`;
 
 /**
  * Which of a member's cards go out this round: the kinds they want, made after they linked and in the last day, not
