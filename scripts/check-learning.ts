@@ -481,10 +481,9 @@ assert.equal(LEARNED_HREF, "/inbox?show=learned");
     { agent_id: "kit", started_at: "2026-11-14T10:00:00Z", trigger: "preview", status: "ok", metrics: { orders: 99 } },
     { agent_id: "bram", started_at: "2026-11-14T10:00:00Z", trigger: "cron", status: "ok", metrics: { orders: 7 } },
   ];
-  const n = numberFor(score, { agentId: "kit", runs, goal: null, readings: [] })!;
+  const n = numberFor(score, { agentId: "kit", runs })!;
   assert.deepEqual(n.points.map((p) => p.v), [4], "one real reading");
-  assert.equal(numberFor(null, { agentId: "kit", runs, goal: null, readings: [] }), null, "no number, nothing to weigh");
-  assert.equal(numberFor({ source: "goal", goalId: "g1", label: "Revenue" }, { agentId: "kit", runs, goal: null, readings: [] }), null, "a goal that can't be read");
+  assert.equal(numberFor(null, { agentId: "kit", runs }), null, "no number, nothing to weigh");
 }
 
 // ---- a routine's fire and finish_run with a lesson

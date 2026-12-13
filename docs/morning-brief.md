@@ -1,5 +1,7 @@
 # The morning brief
 
+> **Goals removed (jobs slice 2, decided 2026-12-13).** Goal pages, the daily goal reading, the Goal progress tool, goal lines in the morning brief and the Ops check's goal row are gone; the `goals` tables stay for history, unread. See `docs/job-maps.md`. What follows about goals is history.
+
 The Chief of Staff agent (the company seat on the org chart) sends the owner a morning brief on the
 days its schedule says. The email is the brief; Notion is the archive: one row per day in the
 Briefs database (`docs/briefs-database.md`), or a page per day while that isn't set up. Core since

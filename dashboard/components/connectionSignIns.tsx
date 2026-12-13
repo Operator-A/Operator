@@ -160,7 +160,7 @@ function settingsFor(id: McpId, v: McpView) {
   );
   if (id === "klaviyo") return (
     <div className="si-set">
-      {head("The email list a goal counts", "Email list size counts the profiles on this list.")}
+      {head("The email list to count", "Email list size counts the profiles on this list.")}
       {v.listsProblem && <span className="soft-box">Couldn’t read the lists: {v.listsProblem}</span>}
       {(v.lists ?? []).map((l) => (
         <span key={l.id} className="si-item">

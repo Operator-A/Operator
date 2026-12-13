@@ -1,5 +1,5 @@
 // Checks the Scoreboard per agent (docs/scoreboard.md, slice 1): what the owner may pick as an agent's number (never a
-// bookkeeping key, only numbers its runs counted or its own department's goals), the light against a target, the cost
+// bookkeeping key, only numbers its runs counted; goal numbers went with goals, jobs slice 2), the light against a target, the cost
 // this calendar month in the business's time zone, approvals and results in code, the trust ladder's words, and that
 // Slice 2: the Scoreboard card's rows on the Company and department Overviews (the same words as the tiles, behind
 // first, a row per agent on duty on Company, every agent on a department, each with its stage chip since hire, train and retire slice 3), the `spend` widget gone, and the
@@ -7,7 +7,7 @@
 // Run: npm run check:scoreboard
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { BOOKKEEPING, numberRed30, dayWord, goalLight, goalNumberView, light, monthStart, readScore, workRun, runNumberView, unitOfKey, type RunRow, packNumber, } from "../core/scoreboard-rules";
+import { BOOKKEEPING, dayWord, light, monthStart, readScore, workRun, runNumberView, unitOfKey, type RunRow, packNumber, } from "../core/scoreboard-rules";
 
 const read = (f: string) => readFileSync(f, "utf8");
 const tz = "America/Chicago";
@@ -26,7 +26,7 @@ assert.deepEqual(readScore({ source: "run", key: "open_orders", label: " Orders 
 assert.equal((readScore({ source: "run", key: "open_orders", label: "A", unit: "weird", target: "nope" }) as { unit: string; target: unknown }).unit, "count");
 assert.equal(readScore({ source: "goal", goalId: "not-a-uuid", label: "G" }), null);
 const gid = "11111111-2222-4333-8444-555555555555";
-assert.deepEqual(readScore({ source: "goal", goalId: gid, label: "Orders" }), { source: "goal", goalId: gid, label: "Orders" });
+assert.equal(readScore({ source: "goal", goalId: gid, label: "Orders" }), null, "goals were removed (jobs slice 2): a saved goal number reads as none");
 for (const k of ["finished", "tool_calls", "playbook", "fell_back", "actions_staged", "actions_queued", "reports_sent", "spec_version"]) assert.ok(BOOKKEEPING.has(k), k);
 
 // ---- words for a key
@@ -46,7 +46,7 @@ assert.equal(dayWord(Date.parse("2026-12-07T05:00:00Z"), tz, now), "yesterday", 
 assert.equal(dayWord(Date.parse("2026-12-03T15:00:00Z"), tz, now), "on Dec 3");
 assert.equal(monthStart(Date.parse("2026-12-01T03:00:00Z"), tz), "2026-11-01", "still November in Chicago");
 
-// ---- choices: numbers its runs counted, never bookkeeping, latest value first; then its goals
+// ---- choices: numbers its runs counted, never bookkeeping, latest value first
 const runs = [
   run(day(0), { open_orders: 9, finished: 1, tool_calls: 4 }),
   run(day(2), { open_orders: 7, on_hold: 2 }),
@@ -62,9 +62,6 @@ assert.equal(light(5, 5, "down"), "green");
 assert.equal(light(40, 40, "up"), "green");
 assert.equal(light(33, 40, "up"), "amber", "within 20% under");
 assert.equal(light(31, 40, "up"), "red");
-assert.equal(goalLight("on_track"), "green"); assert.equal(goalLight("reached"), "green");
-assert.equal(goalLight("behind"), "amber"); assert.equal(goalLight("missed"), "red");
-assert.equal(goalLight("no_measure"), null);
 
 // ---- its number from runs
 const n = runNumberView({ source: "run", key: "open_orders", label: "Orders waiting to ship", unit: "count", better: "down", target: 5 }, runs, tz, now);
@@ -101,14 +98,6 @@ assert.equal(rv.chart?.quiet?.sub, "Morgan hasn’t run since then", "why it wen
 const off = runNumberView({ source: "run", key: "runway_months", label: "R", unit: "count", better: "up", target: 12 }, rw, tz, now, { orgOn: false, onDuty: true, name: "Morgan" });
 assert.equal(off.chart?.quiet?.sub, "Your business is switched off");
 
-// ---- a goal number
-const gv = goalNumberView({ source: "goal", goalId: gid, label: "Orders" }, { title: "Orders this month", target: 300, unit: "count" },
-  [{ day: "2026-11-30", value: 150, status: "on_track" }, { day: "2026-12-07", value: 212, status: "behind" }], tz, now);
-assert.ok(gv.value === "212" && gv.light === "amber" && gv.word === "Behind · target 300");
-assert.equal(gv.change, "Up from 150 a week ago.");
-assert.equal(gv.head.gap?.text, "88 short of the target of 300");
-assert.equal(gv.head.badge, null, "read yesterday: not quiet");
-assert.match(goalNumberView({ source: "goal", goalId: gid, label: "Orders" }, null, [], tz, now).word, /Pick another/, "a closed goal asks for another number");
 
 // ---- the trust ladder's words
 
@@ -123,9 +112,6 @@ assert.equal(old.word, "no target");
 // the 20% band on a negative target, and its edges
 assert.equal(light(-110, -100, "up"), "amber"); assert.equal(light(-130, -100, "up"), "red");
 assert.equal(light(32, 40, "up"), "amber"); assert.equal(light(6, 5, "down"), "amber"); assert.equal(light(7, 5, "down"), "red");
-// a paused goal still shows, without a light
-const pg = goalNumberView({ source: "goal", goalId: gid, label: "Orders" }, { title: "Orders", target: 300, unit: "count", paused: true }, [{ day: "2026-12-07", value: 212, status: "paused" }], tz, now);
-assert.ok(pg.value === "212" && pg.light === null && pg.word === "Paused · target 300");
 assert.equal((readScore({ source: "run", key: "open_orders", label: "A", target: "nope" }) as { target: unknown }).target, null, "a target that isn't a number reads as none");
 
 // ---- wiring
@@ -146,24 +132,5 @@ assert.ok(!/\.co-ov-dcard|\.co-stack|\.ov-spend|\.ov-track/.test(read("app/globa
   assert.deepEqual(packNumber({ key: "to_ship", label: "x".repeat(41), better: "down" }).problems, ["number.label must be a name of at most 40 characters, with no links"]);
 }
 
-// ---- hire, train and retire slice 3: "its number has been red for 30 days", worked out in code
-{
-  const D = 864e5, now = Date.parse("2026-12-31T12:00:00Z");
-  const pick = { source: "run" as const, key: "to_ship", label: "Orders waiting", unit: "count" as const, better: "down" as const, target: 5 };
-  const r = (daysAgo: number, v: number, trigger = "schedule"): RunRow => ({ at: new Date(now - daysAgo * D).toISOString(), trigger, status: "ok", costUsd: 0, metrics: { to_ship: v } });
-  assert.ok(numberRed30(pick, [r(28, 9), r(10, 12), r(1, 20)], null, [], now), "red at every point for 30 days");
-  assert.ok(!numberRed30(pick, [r(28, 9), r(10, 5), r(1, 20)], null, [], now), "one green point breaks it");
-  assert.ok(!numberRed30(pick, [r(28, 9), r(10, 6), r(1, 20)], null, [], now), "an amber point breaks it");
-  assert.ok(!numberRed30(pick, [r(10, 9), r(1, 20)], null, [], now), "needs a point from about 30 days ago");
-  assert.ok(!numberRed30(pick, [r(28, 9, "preview"), r(10, 12), r(1, 20)], null, [], now), "previews aren't counted");
-  assert.ok(!numberRed30({ ...pick, target: null }, [r(28, 9), r(1, 20)], null, [], now), "no target, no light");
-  assert.ok(!numberRed30(null, [r(28, 9)], null, [], now), "no number picked");
-  const g = { source: "goal" as const, goalId: "g1", label: "Revenue" };
-  const day = (daysAgo: number) => new Date(now - daysAgo * D).toISOString().slice(0, 10);
-  assert.ok(numberRed30(g, [], { target: 100 }, [{ day: day(27), status: "missed" }, { day: day(2), status: "missed" }], now));
-  assert.ok(!numberRed30(g, [], { target: 100 }, [{ day: day(27), status: "missed" }, { day: day(2), status: "behind" }], now));
-  assert.ok(!numberRed30(g, [], { target: 100, paused: true }, [{ day: day(27), status: "missed" }], now), "a paused goal");
-  assert.ok(!numberRed30(g, [], null, [{ day: day(27), status: "missed" }], now));
-}
 
 console.log("check:scoreboard ok");

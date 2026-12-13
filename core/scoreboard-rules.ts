@@ -2,7 +2,6 @@
 // what it got done, as the agent page's four tiles and its Scoreboard tab. Pure: no database, no network, so
 // `npm run check:scoreboard` can test it. Every number here is worked out in code from saved rows, never by a model.
 // The number an owner picks never changes what an agent may do; it is only what the page shows first.
-import { fmt, STATUS_WORDS, type GoalStatus, type Unit } from "@/core/goal-rules";
 import { METRIC_UNITS, metricWord, type MetricUnit } from "@/core/widget-rules";
 import { decimalsOf, lineHead, lineView, type ColHead, type ColView, type LineHead, type LineView, type QuietWhy } from "@/core/chart-rules";
 
@@ -10,14 +9,11 @@ import { decimalsOf, lineHead, lineView, type ColHead, type ColView, type LineHe
 export const BOOKKEEPING: ReadonlySet<string> = new Set(["finished", "tool_calls", "playbook", "fell_back", "actions_staged", "actions_queued", "reports_sent", "spec_version"]);
 export const MAX_SCORE_LABEL = 40;
 const KEY = /^[a-z][a-z0-9_]{0,63}$/;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TARGET = 1e12;
 
 export type Better = "up" | "down";
-/** The number an owner picked: one its runs count, or one of its own department's goals. */
-export type Score =
-  | { source: "run"; key: string; label: string; unit: MetricUnit; better: Better; target: number | null }
-  | { source: "goal"; goalId: string; label: string };
+/** The number an owner picked: one its runs count (a goal number went with goals, jobs slice 2, decided 2026-12-13). */
+export type Score = { source: "run"; key: string; label: string; unit: MetricUnit; better: Better; target: number | null };
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const tidy = (x: unknown) => String(x ?? "").replace(/\s+/g, " ").trim();
@@ -28,7 +24,6 @@ export function readScore(raw: unknown): Score | null {
   if (!isObj(raw)) return null;
   const label = tidy(raw.label);
   if (!okLabel(label)) return null;
-  if (raw.source === "goal") return typeof raw.goalId === "string" && UUID.test(raw.goalId) ? { source: "goal", goalId: raw.goalId, label } : null;
   if (raw.source !== "run" || typeof raw.key !== "string" || !KEY.test(raw.key) || BOOKKEEPING.has(raw.key)) return null;
   let unit = (METRIC_UNITS as readonly string[]).includes(String(raw.unit)) ? (raw.unit as MetricUnit) : "count";
   const better: Better = raw.better === "up" ? "up" : "down";
@@ -121,13 +116,6 @@ export function light(value: number, target: number, better: Better): Light {
   if (better === "up") return value >= target ? "green" : value >= target - band ? "amber" : "red";
   return value <= target ? "green" : value <= target + band ? "amber" : "red";
 }
-/** A goal's light comes from its own status. */
-export function goalLight(status: string | null): Light | null {
-  if (status === "on_track" || status === "reached" || status === "done") return "green";
-  if (status === "behind") return "amber";
-  if (status === "missed") return "red";
-  return null;
-}
 const LIGHT_WORDS: Record<Light, string> = { green: "On track", amber: "Close", red: "Behind" };
 
 export interface NumberView {
@@ -200,26 +188,6 @@ export function runNumberView(s: Extract<Score, { source: "run" }>, runs: readon
   return { ...base, value: rd(last.v), light: lt, word, about, change: ch?.long ?? null, ...hc };
 }
 
-/** One of its department's goals: its saved daily readings, with the light from the goal's own status. */
-export function goalNumberView(s: Extract<Score, { source: "goal" }>, goal: { title: string; target: number | null; unit: Unit; paused?: boolean; better?: Better } | null, readings: readonly { day: string; value: number; status: string }[], tz: string, now: number, orgOn: boolean | null = null): NumberView {
-  const from = now - 30 * 864e5;
-  const base = { label: s.label, source: "Your department goal, read in code once a day." };
-  if (!goal) return { ...base, value: null, light: null, word: "Its goal was closed. Pick another number.", about: "Goal", change: null, head: NO_HEAD, chart: null };
-  const series = readings.map((r) => ({ t: Date.parse(`${r.day}T12:00:00Z`), v: r.value, status: r.status })).filter((p) => p.t >= from - 864e5).sort((a, b) => a.t - b.t);
-  const tgt = goal.target != null ? `target ${fmt(goal.target, goal.unit)}` : "no target";
-  if (!series.length) return { ...base, value: null, light: null, word: `Not read yet · ${tgt}`, about: `Goal · ${tgt}`, change: null, head: NO_HEAD, chart: null };
-  const last = series[series.length - 1];
-  const lt = goal.paused ? null : goalLight(last.status);
-  const st = goal.paused ? "Paused" : STATUS_WORDS[last.status as GoalStatus] ?? null;
-  const weekAgo = weekAgoOf(series, last.t, now);
-  const ch = weekAgo == null ? null : weekAgo === last.v ? "Same as a week ago." : `${last.v > weekAgo ? "Up" : "Down"} from ${fmt(weekAgo, goal.unit)} a week ago.`;
-  // a goal's readings are saved by the scheduler each morning while the business is on; a paused goal saves none
-  const why: QuietWhy | null = orgOn === false ? { orgOn: false, onDuty: null, lastRunAt: null, name: null } : null;
-  const hc = headAndChart(series, { target: goal.paused ? null : goal.target, better: goal.better ?? "up", word: (n) => fmt(n, goal.unit), tz, now, why });
-  if (hc.chart?.quiet && !why) hc.chart.quiet.sub = goal.paused ? "The goal is paused" : "No reading was saved";
-  return { ...base, value: fmt(last.v, goal.unit), light: lt, word: [st, tgt].filter(Boolean).join(" · "), about: [`Goal`, tgt, `read ${dayWord(last.t, tz, now)}`].join(" · "), change: ch, ...hc };
-}
-
 /** The reading about a week ago (5 to 9 days back), when the latest is from this week; else null. */
 function weekAgoOf(series: readonly { t: number; v: number }[], lastT: number, now: number): number | null {
   if (lastT < now - 7 * 864e5) return null;
@@ -236,26 +204,6 @@ export interface ApprovalsView { value: string; sub: string; asIs: number; edite
 
 // ---- results
 export interface ResultsView { value: string; sub: string; done: number; failed: number; rows: { label: string; value: string }[] }
-
-/**
- * A retire hint (hire, train and retire slice 3): its number was red at every reading of the last 30 days, with a reading
- * at least 25 days old so a new number isn't judged early. A number with no target, or a paused goal, never is.
- */
-export function numberRed30(picked: Score | null, runs: readonly RunRow[], goal: { target: number | null; paused?: boolean } | null, readings: readonly { day: string; status: string }[], now: number): boolean {
-  const from = now - 30 * 864e5, early = now - 25 * 864e5;
-  if (picked?.source === "run") {
-    const target = picked.target;
-    if (target == null) return false;
-    const pts = runs.filter(workRun).map((r) => ({ t: Date.parse(r.at), v: val(r.metrics, picked.key) })).filter((p): p is { t: number; v: number } => p.v != null && p.t >= from && p.t <= now);
-    return pts.some((p) => p.t <= early) && pts.every((p) => light(p.v, target, picked.better) === "red");
-  }
-  if (picked?.source === "goal") {
-    if (!goal || goal.paused || goal.target == null) return false;
-    const pts = readings.map((r) => ({ t: Date.parse(`${r.day}T12:00:00Z`), status: r.status })).filter((p) => p.t >= from && p.t <= now);
-    return pts.some((p) => p.t <= early) && pts.every((p) => goalLight(p.status) === "red");
-  }
-  return false;
-}
 
 // ---- the Scoreboard card (slice 2): a row per agent on the Company and department Overviews
 

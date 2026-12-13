@@ -6,7 +6,7 @@ import { listMembers } from "@/core/members";
 import { BusinessForm, DailyNumbersForm, WhereForm } from "@/dashboard/components/settingsForms";
 import { SectionHead } from "@/dashboard/components/settingsHead";
 import { saveBusinessProfile, saveDailyNumbers, saveWhereThingsGo } from "@/dashboard/orgActions";
-import { ownMeasureDefs } from "@/core/goals";
+import { ownMeasureDefs } from "@/core/measures";
 import { settings } from "@/core/settings";
 import { NO_SETTINGS } from "@/core/settings-rules";
 import { loadBusiness } from "@/core/business";
@@ -33,7 +33,7 @@ export default async function Business() {
 
       <div className="card set-card pad" id="numbers">
         <span className="card-t">Daily numbers</span>
-        <span className="sub">Each morning code works out yesterday’s revenue, orders, average order, repeat rate and cash, for the brief and goals. Pick where cost of goods comes from, so margin can be worked out too.</span>
+        <span className="sub">Each morning code works out yesterday’s revenue, orders, average order, repeat rate and cash, for the brief. Pick where cost of goods comes from, so margin can be worked out too.</span>
         <DailyNumbersForm initial={{ costSource: own.costSource, costNumber: own.costNumber ?? "" }} numbers={ownNumbers.filter((d) => d.unit === "usd").map((d) => ({ key: d.key, label: d.label }))} canEdit={owner} save={saveDailyNumbers} />
       </div>
     </>

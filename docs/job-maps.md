@@ -172,6 +172,20 @@ connection `propose`, `list_agents`, `get_agent` and `get_company` (with the age
 `core/scoreboard.ts`). A skipped setup check finding stays skipped on its tool's card. An ask for a built-in connector is
 the owner's own words. Old `proposals` rows stay in the database, unread. No migration.
 
+## Goals gone (slice 2, decided 2026-12-13)
+
+A job's own steps and its done checks say how the work went, so goals went too. Deleted: the goal pages (`/goals/<id>`,
+its edit form), the goal store and form (`core/goals.ts`, `core/goal-form*.ts`, `dashboard/goals.ts`,
+`dashboard/goalActions.ts`), the daily goal reading (the scheduler's `queueGoalReadings`, the `goal_reading` job,
+`core/goal-reading*.ts`), the heads' Goal progress tool (`goal_progress`), goal lines and "behind" rows in the morning
+brief, the Ops check's "stopped updating" row, a goal as an agent's scoreboard number (it reads as none now) and in
+Did it help, a pack's starting goals (still a list in the file, never installed), and the built-in connectors' number
+sampling that only fed the goal picker (`core/builtin-numbers.ts`). Numbers from a server you added stay: Settings' cost
+of goods picks one (`core/measures.ts` `ownMeasureDefs`), and Connections lists them under Numbers. A head's weekly plan
+job is ticked from the Inbox (`dashboard/inboxActions.ts` `planJobDone`). Migration `20270303090000_no_goals.sql` deletes
+queued goal readings and narrows `jobs.kind` (run on the owner's go); the `goals` and `goal_readings` tables stay for
+history, unread.
+
 ## Not yet (later slices)
 
 Your steps in the Inbox and on Telegram; Ask me / Allow

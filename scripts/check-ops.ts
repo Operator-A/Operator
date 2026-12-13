@@ -6,6 +6,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { migration } from "./lib/schema";
 import { OPS_RULES, alertEmail, alertsDue, causeOf, hideKeyOf, isHideKey, opsCounts, opsFindings, opsFine, spendOf, unusedCandidates, type OpsFacts } from "../core/ops-rules";
 import { spendColumns } from "../core/chart-rules";
+import { NEED_SERVER, serverOfTool } from "../core/tool-server-rules";
+import { MCP_SERVERS } from "../core/mcp-rules";
+import type { ToolDef } from "../core/tools/types";
 import { isDoneKey } from "../dashboard/inbox-rules";
 import { activityQ, matchRuns } from "../dashboard/activity-rules";
 
@@ -188,15 +191,10 @@ const la = (iso: string) => ({ ...stop(0), startedAt: iso });
 assert.ok(!keys({ ...clear, tz: "America/Los_Angeles", runs: [la("2026-12-10T01:00:00Z"), la("2026-12-10T17:00:00Z"), la("2026-12-09T01:00:00Z")] }).includes("budget_stops:kit"));
 assert.ok(!opsFine({ ...clear, runs: [stop(2), stop(26), stop(50)] }, opsFindings({ ...clear, runs: [stop(2), stop(26), stop(50)] })).some((x) => x.k === "Daily budgets"));
 
-// ---- goals that stopped updating (only while the org is on); chains, and their silent and idle rows, were removed (jobs slice 2)
+// ---- chains, and their silent and idle rows, were removed (jobs slice 2); so were goals and their stopped-updating rows (decided 2026-12-13)
 assert.ok(!keys(clear).some((k) => k === "idle" || k.startsWith("silent:")));
-const goalF = { ...clear, goals: [{ id: "g1", title: "Email signups", deptId: "marketing", lastDay: "2026-12-06", createdAt: ago(24 * 20) }, { id: "g2", title: "Fresh", deptId: "marketing", lastDay: "2026-12-10", createdAt: ago(24 * 20) }, { id: "g3", title: "New", deptId: "marketing", lastDay: null, createdAt: ago(24) }] };
-const goal = opsFindings(goalF).find((x) => x.key === "goal:g1");
-assert.ok(goal && goal.title === "Email signups stopped updating" && /since Dec 6/.test(goal.why) && goal.fix.kind === "link" && goal.fix.href === "/dept/marketing?tab=goals");
-assert.deepEqual(keys(goalF).filter((k) => k.startsWith("goal:")), ["goal:g1"], "a fresh reading or a new goal is fine");
-assert.match(opsFindings({ ...clear, goals: [{ ...goalF.goals[0], lastDay: null }] })[0].why, /No reading in 30 days or more/, "an old goal with no recent reading isn't called new");
 // every slice 2 key fits the alert table's key shape (fix rows are saved there)
-for (const k of ["stuck:kit", "dept_budget:marketing", "budget_stops:kit", "run_cost:kit", "goal:g1", "pace"]) assert.match(k, /^[a-z][a-z0-9_]{1,30}(:[a-z0-9_]{1,40})?$/);
+for (const k of ["stuck:kit", "dept_budget:marketing", "budget_stops:kit", "run_cost:kit", "pace"]) assert.match(k, /^[a-z][a-z0-9_]{1,30}(:[a-z0-9_]{1,40})?$/);
 
 // ---- the Spend card's chart: grey days, the last week amber when the pace is flagged, the 30-day average line
 const cv = spendColumns(spUtc.days, { hot: true, dayWord: (d) => d.slice(5) });
@@ -227,8 +225,15 @@ assert.ok(opsFine({ ...clear, unused: [], connChecked: 3 }, []).some((x) => x.k 
 // the unused check only asks about old, unpaused connections nobody reads another way, with tools a run's steps would show
 const old = "2026-10-01T00:00:00Z", conn = (id: string, o: Partial<{ paused_at: string; connected_at: string }> = {}) => ({ id, paused_at: o.paused_at ?? null, connected_at: o.connected_at ?? old });
 const toolsOf = (id: string) => (id === "notion" || id === "mercury_write" ? null : ["x"]);
-assert.deepEqual(unusedCandidates([conn("mailchimp"), conn("hubspot", { paused_at: old }), conn("woo", { connected_at: ago(24) }), conn("shopify"), conn("mercury"), conn("github"), conn("notion"), conn("mercury_write"), conn("stripe"), conn("meta"), conn("c_e53b071f")], now, { toolsOf, actedOn: new Set(["stripe"]), named: '[["c_e53b071f"],[{"type":"event","source":"meta"}]]' }), ["mailchimp"],
-  "paused, new, read by code every day, report-only, no tools to see, used by a card, named by a goal: none is asked about");
+assert.deepEqual(unusedCandidates([conn("mailchimp"), conn("hubspot", { paused_at: old }), conn("woo", { connected_at: ago(24) }), conn("shopify"), conn("mercury"), conn("github"), conn("notion"), conn("mercury_write"), conn("stripe"), conn("meta", { connected_at: ago(24) })], now, { toolsOf, actedOn: new Set(["stripe"]) }), ["mailchimp"],
+  "paused, new, read by code every day, report-only, no tools to see, used by a card: none is asked about");
+// which server a catalog tool reads (core/tool-server-rules.ts): every need it maps is a real built-in server
+const toolDef = (o: Partial<ToolDef>): ToolDef => ({ id: "x", label: "Open orders", detail: "", kind: "read", group: "shopify", params: [], trusted: true, needs: ["SHOPIFY_CONNECTED"], costUsd: 0, run: async () => ({ data: null }), ...o });
+for (const sv of Object.values(NEED_SERVER)) assert.ok(sv in MCP_SERVERS, sv);
+assert.equal(serverOfTool(toolDef({})), "shopify");
+assert.equal(serverOfTool(toolDef({ needs: ["SHOPIFY_CONNECTED", "SUPABASE_URL"] })), null, "a tool that also needs our own tables isn't a connector's");
+assert.equal(serverOfTool(toolDef({ needs: ["SHOPIFY_CONNECTED", "ANALYTICS_CONNECTED"] })), null, "two connectors: not one connector's");
+assert.equal(serverOfTool(toolDef({ needs: [] })), null);
 assert.ok(!opsFine({ ...clear, unused: [], connChecked: 0 }, []).some((x) => x.k === "Connections"), "nothing checked, nothing said");
 // before slice 3's reads (the light read), none of these rows or lines appear
 assert.ok(!opsFine(clear, []).some((x) => ["Approvals", "Suggestions", "Handbook", "Connections"].includes(x.k)));
@@ -261,7 +266,7 @@ assert.ok(/about: "ops"/.test(inboxSrc) && /level !== "fix"\) continue/.test(inb
 assert.ok(!/run_failed|run_stuck|"budget"/.test(needsSrc) && !/run_failed|run_stuck/.test(read("dashboard/inbox-rules.ts")), "the old run and budget FYIs are gone");
 assert.ok(!existsSync("dashboard/seen.ts") && !/MarkSeen/.test(read("dashboard/components/client.tsx")), "the seen cookie only cleared those FYIs, so it went with them");
 assert.ok(/asRole\("approver"\)/.test(hideAct.slice(hideAct.indexOf("offDutyMany"))) && /agentIds\.length > 1/.test(panel), "taking many off duty is an approver's, like one");
-assert.ok(/usage_ledger/.test(src) && /goal_readings/.test(src) && !/chain_fires|crew_flow|loadFlow/.test(src));
+assert.ok(/usage_ledger/.test(src) && !/goal_readings|from\("goals"\)/.test(src) && !/chain_fires|crew_flow|loadFlow/.test(src));
 assert.ok(/\.eq\("kind", "run"\)/.test(src) && /async function paged\(/.test(src) && !/\.limit\(50000\)|\.limit\(2000\)/.test(src), "the ledger and runs are paged past the API's row cap, run rows only");
 assert.ok(/readOps\(now, \{ light: true \}\)/.test(src.slice(src.indexOf("sendOpsAlerts"))) && /readOpsLight\(\)/.test(inboxSrc), "alerts and Inbox cards use the light read (no spend, so a used-up department isn't emailed twice: core/runs.ts already does)");
 assert.ok(/from\("job_maps"\)/.test(src), "scheduled jobs are counted from the job maps");

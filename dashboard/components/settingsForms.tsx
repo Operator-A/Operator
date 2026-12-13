@@ -183,7 +183,7 @@ export function DailyNumbersForm({ initial, numbers, canEdit, save }: { initial:
         <span className="muted" style={{ fontSize: 12 }}>{f.costSource === "shopify"
           ? "Each line’s quantity times the cost on its product in Shopify today, not on the day of the order. The read-only app needs to be able to read inventory."
           : f.costSource === "own"
-            ? "A number in dollars from a tool you turned on (Connections › Your servers › Use as a goal number). Code reads it each morning for yesterday."
+            ? "A number in dollars from a tool you turned on (Connections › Your servers, under Numbers). Code reads it each morning for yesterday."
             : "Revenue, orders, average order, repeat rate and cash are read either way."}</span>
       </label>
       {f.costSource === "own" && (
