@@ -7,12 +7,9 @@
 // Run: npm run check:questions
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
-  ANSWER_JOB, ANSWER_TRIGGER, ASK_TOOL, QUESTION_CAPS, WITHDRAW_TOOL, answerNote, answerRefusal, askLevelFor, askNeedsConfirm, askRules, askUseOf, asQuestion, cleanQuestion, deskLine,
-  expiresAt, followUpGate, isAskUse, readAnswerPayload, roomFor, sameText, shortId, validChoice, type AskedRow,
-} from "../core/question-rules";
+import { ANSWER_JOB, ANSWER_TRIGGER, ASK_TOOL, QUESTION_CAPS, WITHDRAW_TOOL, answerNote, answerRefusal, askLevelFor, askRules, askUseOf, asQuestion, cleanQuestion, deskLine, expiresAt, followUpGate, readAnswerPayload, roomFor, sameText, shortId, validChoice, type AskedRow, } from "../core/question-rules";
 import { askOwnerTool, questionRow, withdrawTool } from "../core/question-tool";
-import { arrange, counts, quickOf, redOf, redOfFloor, whenLine, type InboxCard } from "../dashboard/inbox-rules";
+import { arrange, counts, redOf, redOfFloor, whenLine, type InboxCard } from "../dashboard/inbox-rules";
 import { TENANT_TABLES } from "../core/tenancy";
 import { JOB_KINDS } from "../core/job-rules";
 import { WORK_TRIGGERS } from "../core/desk-rules";
@@ -80,8 +77,6 @@ assert.equal(askUseOf("act"), "allow");
 assert.equal(askUseOf("draft"), "off", "a breach's demote leaves draft, which pauses it: never read as Allow");
 assert.equal(askUseOf("act_undo"), "off");
 assert.equal(askLevelFor("off"), "off"); assert.equal(askLevelFor("allow"), "act");
-assert.ok(askNeedsConfirm("off", "allow") && !askNeedsConfirm("allow", "off") && !askNeedsConfirm("allow", "allow"));
-assert.ok(isAskUse("off") && isAskUse("allow") && !isAskUse("ask") && !isAskUse("act"));
 
 // ---- a stored row is checked again
 const stored = { id: "0b0b0b0b-1111-2222-3333-444455556666", agent_id: "bram", run_id: null, question: "Restock now?", why: null, options: ["Restock now", "Wait"], default_choice: 1, state: "open", choice: null, answered_by: null, reask_of: null, follow_run: null, expires_at: ago(-6), created_at: ago(1), ended_at: null };
@@ -166,7 +161,6 @@ const rows = arrange([qc(6), qc(2), apCard]);
 assert.deepEqual(rows.map((r) => r.id), ["ap_1", "qu_2", "qu_6"], "Approve first, then Answer, soonest first");
 assert.ok(rows.every((r) => !r.members), "Answer cards never fold");
 assert.equal(counts(rows).answer, 2); assert.equal(counts(rows).red, 3, "Answer cards are red");
-assert.equal(quickOf(rows[1]), "open", "Today opens an Answer card; no one-tap answer");
 assert.equal(redOf({ approvals: 1, chainOks: 0, proposals: 0, questions: 2 }), 3);
 assert.equal(redOfFloor({ approvalTools: ["a"], chainOks: 0, proposalKinds: [], questionsOpen: 2 }), 3, "the menu's count holds open questions");
 
@@ -211,8 +205,7 @@ for (const f of ["core/questions.ts", "core/question-rules.ts", "core/question-t
 }
 const actions = read("dashboard/questionActions.ts");
 assert.match(actions, /export async function answerAsked[\s\S]*?asRole\("approver"\)[\s\S]*?controlsOn\(\)[\s\S]*?after\(\(\) => withOrg\(org, \(\) => settleAnswer/, "an approver answers, with real runs on; the desk line and job come after the tap");
-assert.match(actions, /export async function setAskYou[\s\S]*?asRole\("owner"\)[\s\S]*?askNeedsConfirm[\s\S]*?audit\(me, "set_ask_you"/, "only the owner sets the row, with a confirm, logged on Audit");
-assert.doesNotMatch(actions + read("dashboard/components/answerCard.tsx") + read("dashboard/components/askYou.tsx"), /router\.refresh\(\)/, "no router.refresh() after actions");
+assert.doesNotMatch(actions + read("dashboard/components/answerCard.tsx"), /router\.refresh\(\)/, "no router.refresh() after actions");
 const dispatch = read("app/api/dispatch/route.ts");
 assert.match(dispatch, /expireQuestions\(now\)\.catch/, "the scheduler takes defaults and never stops for it");
 assert.match(read("app/api/jobs/[id]/route.ts"), /job\.kind === "answer"[\s\S]*?runAnswerJob/, "the worker runs the follow-up");

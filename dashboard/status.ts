@@ -43,9 +43,6 @@ export const STATE_LOOK: Record<AgentState, Look> = {
   active: { label: "On shift", dot: "var(--mint)", bg: "var(--mint-soft)", fg: "var(--mint-ink)" },
 };
 
-/** How a state looks. While the org is off (docs/org-schedule.md) an agent off duty says so. */
-export const stateLook = (st: AgentState, orgOn: boolean): Look => (st === "paused" && !orgOn ? { ...STATE_LOOK.paused, label: "Off: the org is off" } : STATE_LOOK[st]);
-
 /** One sentence on what the two switches add up to. */
 export function combined(a: CrewMember, row: AgentRow | undefined) {
   const manual = !a.schedule || a.schedule.kind === "manual";

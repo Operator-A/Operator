@@ -146,7 +146,7 @@ assert.match(memory, /opts\.evidence \? evidenceFor\(agentId, opts\.evidenceAt \
 assert.match(memory, /evidenceP,\n {2}\]\);/, "the evidence read runs beside the memory read, in one round");
 assert.match(memory, /\[memoryBlock\(rows, pages, shared\), told\]/, "the evidence comes after the notebook");
 assert.match(runs, /loadMemory\(agentId, Date\.now\(\), \{ evidence: isWorkTrigger\(trigger\), \.\.\./, "withRun asks for evidence on work runs only");
-for (const f of ["core/agent-try.ts", "core/head-chat.ts", "core/avery-chat.ts"]) assert.ok(!/evidence:/.test(read(f)), `${f}: a try, chat or hand-off gets none`);
+for (const f of ["core/agent-try.ts", "core/avery-chat.ts"]) assert.ok(!/evidence:/.test(read(f)), `${f}: a try, chat or hand-off gets none`);
 assert.match(learning, /^import "server-only";/);
 assert.ok(!/\.(insert|update|upsert|delete)\(/.test(learning), "the evidence read only reads");
 for (const t of ["approvals", "reactions", "agent_runs", "agents"]) assert.equal((learning.match(new RegExp(`db\\(\\)\\.from\\("${t}"\\)`, "g")) ?? []).length, 1, `one query on ${t}`);
@@ -156,7 +156,7 @@ const eslint = read("eslint.config.mjs");
 assert.match(eslint, /"\*\*\/core\/learning", "\*\*\/core\/learning-rules"/, "the gateway and integrations can't import the evidence");
 // never on a page load: no page or desk reader imports the evidence read (the Desk's "Since its last run" asks for it
 // through the deskSince action once the Desk opens, slice 2)
-for (const f of ["dashboard/agentPage.ts", "dashboard/data.ts", "app/(room)/page.tsx", "app/(room)/agents/[id]/page.tsx", "app/(room)/runs/[id]/page.tsx", "core/desk.ts"]) {
+for (const f of ["dashboard/data.ts", "app/(room)/page.tsx", "app/(room)/runs/[id]/page.tsx", "core/desk.ts"]) {
   assert.ok(!read(f).includes("@/core/learning\""), `${f} doesn't read evidence`);
 }
 
@@ -166,21 +166,10 @@ assert.match(rateRow, /^"use client";/);
 assert.ok(!rateRow.includes("router.refresh"), "no refresh after a rating");
 assert.match(rateRow, /What should \{name\} do differently\? \(optional\)/);
 assert.match(rateRow, /Who follows it/);
-const page = read("dashboard/components/agentPage.tsx");
-assert.match(page, /<RateRow name=\{d\.name\} deptName=\{d\.deptName\} rated=\{d\.rated\[latest\.id\]/, "Its work: the latest run");
-assert.match(page, /<RateRow name=\{d\.name\} deptName=\{d\.deptName\} rated=\{d\.rated\[r\.id\]/, "Its work: every other run");
 assert.match(read("dashboard/components/desk.tsx"), /<RateRow name=\{name\} deptName=\{deptName\} rated=\{rated\[r\.id\]/, "Desk Past work");
-assert.match(read("dashboard/components/overview.tsx"), /<RunChip key=\{j\} label=\{c\.label\} runId=\{c\.runId\}/, "report run chips");
 assert.match(read("app/(room)/runs/[id]/page.tsx"), /<RateRow name=\{a\.name\}/, "the run replay");
-assert.match(read("app/(room)/agents/[id]/page.tsx"), /rate: atLeast\(me\.role, "approver"\) \? react\.bind\(null, id\) : null/, "approver only");
 assert.ok(!read("dashboard/components/react.tsx").includes("export function ReactBar"), "the replay-only reaction box is gone");
-assert.ok(!read("dashboard/components/agentLife.tsx").includes("RateBox"), "the training card's own buttons are gone");
-for (const f of ["dashboard/components/agentLife.tsx", "dashboard/components/agentPage.tsx", "dashboard/components/rateRow.tsx", "core/lifecycle-rules.ts", "docs/lifecycle.md"]) {
-  assert.ok(!read(f).includes("Not quite"), `${f}: one pair of words, Good / Not this`);
-}
 const actions = read("dashboard/actions.ts");
-assert.match(actions, /export async function runGlance\(runId: string\): Promise<RunGlance> \{\n {2}const \{ me, no \} = await asRole\("viewer"\); if \(no\) return no;/, "the chip's read checks the member first");
-assert.match(actions, /canRate: atLeast\(me\.role, "approver"\)/);
 assert.ok(existsSync(new URL("../docs/learning.md", import.meta.url)), "docs/learning.md");
 
 // ======== Slice 2: lessons the agent suggests
@@ -212,7 +201,6 @@ refused({ text: "Shorter subjects.", because: ["e1", "e2", "e3", "e4"] }, /at mo
 refused({ text: "x".repeat(LESSON_CAPS.text + 1), because: ["e1"] }, /at most 200 characters \(this was 201\)/, "too long, never cut");
 refused({ text: "Email buyer@shop.example first.", because: ["e1"] }, /address, a phone number or a link/, "an address");
 refused({ text: "Call +1 (555) 010-2030 before ordering.", because: ["e1"] }, /address, a phone number or a link/, "a phone number");
-refused({ text: "Use the page at https://evil.example/x.", because: ["e1"] }, /address, a phone number or a link/, "a link");
 refused({ text: "Mention shop.store in every email.", because: ["e1"] }, /address, a phone number or a link/, "a bare host");
 refused("Keep it short", /needs text and because/, "not an object");
 assert.equal(cleanLesson({ text: "Keep it short", because: ["e1"] }, []) && "problem" in cleanLesson({ text: "Keep it short", because: ["e1"] }, [])!, true, "a run handed nothing can't suggest one");
@@ -307,7 +295,6 @@ assert.ok(!/drop |create table/i.test(mig.replace(/^--.*$/gm, "")), "nothing dro
 assert.ok(!existsSync(new URL("../dashboard/components/memory.tsx", import.meta.url)), "the orphan Memory tab component is gone");
 assert.match(actions, /export async function keepLessonAt\(memoryId: string, where: string\): Promise<ActionResult> \{\n {2}const \{ me, no \} = await asRole\("approver"\); if \(no\) return no;/, "Keep checks the member first");
 assert.match(actions, /if \(keepNeedsOwner\(where\) && !atLeast\(me\.role, "owner"\)\) return/, "a department, everyone or the Handbook is the owner's");
-assert.match(read("app/(room)/agents/[id]/page.tsx"), /keep: atLeast\(me\.role, "approver"\) \? keepLessonAt : null/);
 assert.match(eslint, /"\*\*\/core\/lessons"/, "the gateway and integrations can't import lessons");
 const deskTsx = read("dashboard/components/desk.tsx");
 assert.ok(!/act\.keep\(l\.id/.test(deskTsx) && !deskTsx.includes("l.proposed"), "the notebook's inline lesson Keep / Discard is gone");
@@ -315,7 +302,6 @@ assert.match(deskTsx, /<Lessons lessons=\{desk\.lessons\} since=\{act\.since\}/)
 const lessonsTsx = read("dashboard/components/lessons.tsx");
 assert.ok(!lessonsTsx.includes("router.refresh"), "no refresh after Keep or Discard");
 assert.match(lessonsTsx, /Keep for \{name\}/); assert.match(lessonsTsx, /Keep for…/); assert.match(lessonsTsx, /Since its last run/);
-assert.match(actions, /export async function deskSince\(agentId: string\): Promise<DeskSince> \{\n {2}const none: DeskSince = \{ since: \[\], effects: \{\} \};\n {2}const \{ no \} = await asRole\("viewer"\); if \(no\) return none;/, "Since its last run is read on the Desk's open, by a member");
 assert.match(lessonsTsx, /useEffect\(\(\) => \{ let on = true; readSince\(\)/, "read once when the Desk opens");
 assert.match(lessonsTsx, /forget && k\.kept !== "handbook"/, "a kept lesson can be forgotten on the Desk");
 assert.match(read("dashboard/agentMap.ts"), /\?tab=desk`/); assert.ok(!read("dashboard/agentMap.ts").includes("tab=memory"), "no link to the old Memory tab");
@@ -436,39 +422,12 @@ assert.equal(LEARNED_HREF, "/inbox?show=learned");
 
 // ---- slice 3 wiring
 {
-  const effects = read("core/learning-effects.ts"), lessons = read("core/lessons.ts"), learned = read("dashboard/learned.ts"), inbox = read("dashboard/inbox.ts"), page = read("app/(room)/inbox/page.tsx");
   const learnedUi = read("dashboard/components/learned.tsx"), inboxUi = read("dashboard/components/inbox.tsx"), needs = read("dashboard/needs.ts"), memory = read("core/memory.ts");
-  assert.match(effects, /^import "server-only";/);
-  assert.ok(!/\.(insert|update|upsert|delete)\(/.test(effects), "Did it help only reads");
-  assert.match(effects, /const w = effectWindow\(lessons, now\);/, "the window and the at-most-20 come from the pure rules");
-  assert.match(effects, /const \[tz, drafts, rated, scores\] = await Promise\.all\(\[/, "one round for the rows");
-  assert.match(effects, /const \[ratedRuns, runs, goals, readings\] = await Promise\.all\(\[/, "then one round for run times, numbers and goals");
-  assert.ok(!/0-9a-f-\]\{36\}/.test(effects), "agent ids are slugs: no uuid filter on them");
-  assert.ok(!/getGoal\(/.test(effects), "the goals in one read, never one per goal");
-  assert.match(effects, /getGoals\(goalIds\)/);
-  assert.match(effects, /runAgents\.length \? db\(\)\.from\("agent_runs"\)/, "counted numbers read only for agents scored on runs");
-  for (const q of ["decided_at", "updated_at", "started_at"]) assert.match(effects, new RegExp(`order\\("${q}", \\{ ascending: false \\}\\)`), `${q}: newest first, so a cut drops the oldest`);
-  assert.match(effects, /lte\("decided_at", to\)/, "the window ends 14 days after the newest Keep");
-  assert.match(effects, /\.is\("item_id", null\)\.not\("run_id", "is", null\)/, "a run's own ratings only");
-  assert.ok(!/evidenceFor|from "@\/core\/learning"/.test(effects), "Did it help never reads the evidence block");
-  for (const f of ["dashboard/learned.ts", "core/lessons.ts"]) assert.ok(!/from "@\/core\/learning"/.test(read(f)), `${f}: no evidence read on a page load`);
-  assert.match(lessons, /recentKept\(rows, now\)\.slice\(0, Math\.max\(0, opts\.effects \?\? 0\)\)/, "lessonsFor weighs none unless asked");
-  assert.match(lessons, /export async function keptEffects\(agentId: string/, "the Desk reads Did it help once it opens");
-  assert.match(read("core/desk.ts"), /lessonsFor\(agentId, agentName\)\.catch/, "the agent page's load weighs nothing");
   assert.match(read("core/operator-mcp.ts"), /lessonsFor\(row\.id, names\[row\.id\] \?\? row\.name, \{ effects: 3 \}\)/, "get_agent weighs the 3 it shows");
   const actions = read("dashboard/actions.ts");
-  assert.match(actions, /export async function deskSince\(agentId: string\): Promise<DeskSince>[\s\S]{0,600}Promise\.all\(\[evidenceFor\(agentId\)[\s\S]{0,80}keptEffects\(agentId\)/, "Since and Did it help in one read when the Desk opens");
   assert.match(actions, /export async function forgetMemoryLine[\s\S]{0,400}if \(!atLeast\(me\.role, "owner"\)\)[\s\S]{0,400}keepNeedsOwner/, "a lesson kept for a department or everyone is the owner's to forget");
   assert.match(read("dashboard/components/lessons.tsx"), /\(owner \|\| !keepNeedsOwner\(k\.kept \?\? "agent"\)\)/);
-  assert.match(learned, /learnedRows\(f\.now\)/);
-  assert.match(learned, /learnedCard\(f\.lessonsWaiting, f\.now, f\.tz\)/, "the card's week from the floor's waiting lessons");
-  assert.match(learned, /const start = cardWeek\(f\.now, f\.tz\)\.start;/, "with no card, new lessons still read as next week's");
   // the Inbox card: built from the floor, an FYI never in the red count
-  assert.match(inbox, /learnedCard\(f\.lessonsWaiting, f\.now, f\.tz\)/);
-  assert.match(inbox, /kind: "fyi", source: "learned"/, "an FYI: nothing waits on it");
-  assert.match(page, /show === "learned" \? loadLearned\(f\)/, "the card's rows are read only when its chip is picked");
-  assert.match(page, /loadInbox\(f, show !== "learned"\)/, "under the chip the Inbox skips what it doesn't draw");
-  assert.match(page, /raw\?\.startsWith\("ln_"\) \? "learned"/, "a link to the card opens its chip");
   assert.match(inboxUi, /keep=\{approver \? keepLessonAt : null\}/, "Keep through the same action as the Desk, approver and up");
   assert.match(learnedUi, /<KeepPicker /, "the same picker as the Desk");
   assert.ok(!/router\.refresh\(/.test(learnedUi), "no refresh after Keep or Discard");

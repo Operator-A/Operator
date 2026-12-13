@@ -11,7 +11,7 @@ import { agentNames, liveAgentIds, loadOrg } from "@/core/org";
 import { AGENT, memoryReach, ownFilter, sharedIds, sharedLabel, type Reach } from "@/core/memory-rules";
 import { notionPageId, notionPageText } from "@/integrations/notion";
 import { OUTSIDE_POINTER } from "@/core/pointer";
-import { NOTEBOOK_LINES, MAX_NOTE, fromOutside, cleanLeftOff, ownerLeftOff, runTag } from "@/core/desk-rules";
+import { NOTEBOOK_LINES, MAX_NOTE, fromOutside, cleanLeftOff, runTag } from "@/core/desk-rules";
 import { evidenceFor } from "@/core/learning";
 import { LESSON_CAPS, cleanLesson, evidenceBlock, lessonEvidence, lessonRoom, sendBackLesson, type Evidence, type KeepWhere, type LessonEvidence, type LessonItem } from "@/core/learning-rules";
 
@@ -265,14 +265,6 @@ export const loadSummary = (m: MemoryLoad) => ({
   pages: m.pages.map((p) => ({ page_id: p.pageId, title: p.title, tokens: p.tokens, cut: p.cut, problem: p.problem ?? null })),
 });
 
-/** A short line for run summaries, e.g. "memory: 6 lines, 410 of 2,000 tokens". */
-export function loadWords(m: MemoryLoad) {
-  const read = m.pages.filter((p) => !p.problem).length;
-  const failed = m.pages.filter((p) => p.problem);
-  const n = m.rows.length + m.shared.length;
-  return `memory: ${n} line${n === 1 ? "" : "s"}${m.shared.length ? ` (${m.shared.length} shared)` : ""}${read ? ` and ${read} Notion page${read === 1 ? "" : "s"}` : ""}, ${m.tokens.toLocaleString("en-US")} of ${m.budget.toLocaleString("en-US")} tokens${m.dropped ? `, ${m.dropped} left out for size` : ""}${failed.length ? `; skipped ${failed.map((p) => `${p.title} (${p.problem})`).join(", ")}` : ""}`;
-}
-
 async function logEvent(e: Omit<MemoryEvent, "id" | "at" | "department_id"> & { department_id?: string | null }) {
   await db().from("memory_events").insert(e);
 }
@@ -357,22 +349,6 @@ export async function saveLeftOff(agentId: string, runId: string, raw: unknown, 
   return " Wrote where it left off.";
 }
 
-/** The owner's own words for where an agent left off: replaces the note, and the words become theirs (a note, not data). */
-export async function setLeftOff(agentId: string, raw: string): Promise<void> {
-  safeId(agentId);
-  const v = ownerLeftOff(raw);
-  if ("problem" in v) throw new Error(v.problem);
-  const now = new Date().toISOString();
-  const { data: prev } = await db().from("agent_memory").select("id, text").eq("agent_id", agentId).eq("grp", "left_off").eq("state", "kept");
-  if ((prev ?? []).length === 1 && prev![0].text === v.text) return;
-  const { data, error } = await db().from("agent_memory").insert({
-    agent_id: agentId, grp: "left_off", text: v.text, source: "owner", trust: "note", state: "kept", keep: "always", tokens: countTokens(v.text), decided_at: now,
-  }).select("id").single();
-  if (error) throw new Error(error.message);
-  if (prev?.length) await db().from("agent_memory").update({ state: "expired", updated_at: now }).in("id", prev.map((r) => r.id));
-  await logEvent({ memory_id: data.id as string, agent_id: agentId, kind: "edited", before: prev?.[0]?.text ?? null, after: v.text, by: actor() });
-}
-
 // ---- the owner's edits, called from the Control Room (dashboard/actions.ts checks the login).
 
 
@@ -411,19 +387,6 @@ async function getRow(id: string) {
   return data as MemoryRow;
 }
 
-export async function editMemory(id: string, newText: string) {
-  const text = newText.replace(/\s+/g, " ").trim();
-  if (!text) throw new Error("A memory line can't be empty. Use Forget instead.");
-  if (text.length > MAX_LINE) throw new Error(`Keep it to ${MAX_LINE} characters (this is ${text.length}).`);
-  const r = await getRow(id);
-  if (r.state !== "kept" && r.state !== "proposed") throw new Error("Only a kept or proposed line can be edited.");
-  if (r.text === text) return;
-  // The owner's edit makes the words theirs: a line they rewrite is no longer outside data
-  const { error } = await db().from("agent_memory").update({ text, tokens: countTokens(text), source: r.source === "agent" ? "owner" : r.source, trust: "note", updated_at: new Date().toISOString() }).eq("id", id);
-  if (error) throw new Error(error.message);
-  await logEvent({ memory_id: id, agent_id: r.agent_id, department_id: r.department_id, kind: "edited", before: r.text, after: text, by: actor() });
-}
-
 export async function forgetMemory(id: string) {
   const r = await getRow(id);
   if (r.state !== "kept") throw new Error("That line isn't kept, so there is nothing to forget.");
@@ -450,13 +413,6 @@ export async function memoryView(agentId: string) {
 // ---- Department rules (docs/org-chart.md, slice 2). The owner's words, kept straight away, loaded by
 // every agent seated in the department. Like every memory line they are notes: they can add a
 // rule but never raise a cap, add a recipient or grant access.
-
-/** Kept department rules for these departments, oldest first. Empty when the store can't be read. */
-export async function departmentRules(deptIds: string[]): Promise<MemoryRow[]> {
-  if (!deptIds.length) return [];
-  const { data, error } = await db().from("agent_memory").select("*").eq("grp", "department").in("department_id", deptIds).eq("state", "kept").order("created_at", { ascending: true }).limit(500);
-  return error ? [] : (data ?? []) as MemoryRow[];
-}
 
 /** How many kept rules each department has, by department id (the Handbook page's department tiles). Empty when unread. */
 export async function departmentRuleCounts(): Promise<Record<string, number>> {

@@ -5,14 +5,11 @@ import { TOOLS } from "@/core/gateway/policy";
 
 /** Approve: a yes or no that changes something. Answer: a question an agent asked you (slice 2). FYI: worth a look, nothing waits. */
 export type InboxKind = "approve" | "answer" | "fyi";
-export const INBOX_KINDS: readonly InboxKind[] = ["approve", "answer", "fyi"];
 export const KIND_WORD: Record<InboxKind, string> = { approve: "Approve", answer: "Answer", fyi: "FYI" };
 /** A chip: everything, one kind, or Learned, the Monday card "What your team learned" (docs/learning.md, slice 3). */
 export type InboxShow = "all" | InboxKind | "learned";
 
 export const INBOX_HREF = "/inbox";
-/** History and trust levels, folded at the foot of the Inbox. */
-export const INBOX_HISTORY_HREF = `${INBOX_HREF}#history`;
 
 /** Where a card comes from. Each opens its own detail; every decision goes through that source's own action. */
 export type InboxSource = "approval" | "chain" | "proposal" | "offer" | "scheduled" | "waiting" | "question" | "learned" | "fyi";
@@ -202,16 +199,6 @@ export function headline(rows: readonly InboxRow[], now: number): string {
 /** Today's Inbox strip: the first few rows, and how many there are in all. */
 export const STRIP_MAX = 3;
 export const strip = (rows: readonly InboxRow[]) => ({ rows: rows.slice(0, STRIP_MAX), total: counts(rows).all });
-
-/**
- * The quick button a row gets on Today: Approve for one approval card of a kind that folds, else Open.
- * The kinds that need their own look (first emails, stock, shipping, discount codes, refunds) only open, as a group does.
- */
-export function quickOf(r: InboxRow): "approve" | "open" {
-  if (r.members || r.card.kind !== "approve") return "open";
-  if (r.card.source === "approval") return canFold(r.card.tool) ? "approve" : "open";
-  return "open";
-}
 
 /** A pending approval as `approveLike` reads it again before it approves anything. */
 export interface LikeRow { id: string; agent_id: string; tool: string; status: string; review_status?: string | null }

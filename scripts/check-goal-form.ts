@@ -82,16 +82,11 @@ assert.match(props, /p\.change === "new" \|\| p\.change === "change"\) throw new
 assert.match(props.split("export async function closeGoalProposal")[1].split("\n}\n")[0], /pr\.payload\.goalId !== goalId/, "a change closes only for the goal it names");
 
 // pages and links
-for (const f of ["app/(room)/dept/[id]/goals/new/page.tsx", "app/(room)/dept/[id]/goals/new/loading.tsx", "app/(room)/goals/[id]/edit/page.tsx", "app/(room)/goals/[id]/edit/loading.tsx"]) assert.ok(existsSync(f), f);
-const dept = read("app/(room)/dept/[id]/page.tsx");
-assert.ok(!/by telling/.test(dept), "the Goals tab no longer sends the owner to the chat");
-assert.match(dept, /newGoalHref\(id\)/, "New goal opens the form");
-assert.match(read("dashboard/components/goalTiles.tsx"), /goalPageHref\(g\.id\)/, "a tile opens the goal's page");
+for (const f of ["app/(room)/goals/[id]/edit/page.tsx", "app/(room)/goals/[id]/edit/loading.tsx"]) assert.ok(existsSync(f), f);
 const page = read("app/(room)/goals/[id]/page.tsx");
 for (const s of ['"paused"', '"active"', '"done"', '"dropped"', "editGoalHref"]) assert.ok(page.includes(s), `the goal page has ${s}`);
 assert.match(page, /kind: "danger"/, "Remove asks to confirm");
 assert.ok(!/Open \{v\.deptName\}’s chat/.test(page), "the goal page's ask-in-chat card is gone");
-assert.match(read("dashboard/components/changeCard.tsx"), /c\.formHref && <Link href=\{c\.formHref\}/, "a goal card opens the form");
 const form = read("dashboard/components/goalForm.tsx");
 assert.ok(!/router\.refresh\(/.test(form), "no router.refresh after a save (docs/speed.md)");
 assert.ok(!/setInterval|setTimeout/.test(form), "no timers");

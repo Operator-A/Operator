@@ -2,13 +2,12 @@ import "server-only";
 // The org chart store (docs/org-chart.md): departments and seats in Supabase. The rules (tree,
 // limits, who reports to whom) are in core/org-rules.ts, which the browser can use too.
 // Callers check the login and that an agent id is one the Control Room knows.
-import { actor } from "@/core/actor";
 import { db } from "@/core/db";
 import { spendByAgent } from "@/core/usage";
 import { localDate, startOf } from "@/core/time";
 import { orgTz } from "@/core/tz";
 import {
-  MAX_DEPARTMENTS, MAX_DEPTH, checkerOf, MAX_SEATS, agentsIn, childrenOf, planPlacement, seatToClose, cleanSub, cleanTitle, deptBudgetChange, deptEmailChange, depthOf, deptOf, deptSlug, headOf,
+  MAX_DEPARTMENTS, MAX_DEPTH, checkerOf, MAX_SEATS, agentsIn, childrenOf, planPlacement, seatToClose, cleanSub, cleanTitle, depthOf, deptOf, deptSlug, headOf,
   type Department, type Holder, type Org, type Seat,
 } from "@/core/org-rules";
 
@@ -60,40 +59,6 @@ export async function addDepartment(name: string): Promise<string> {
   const b = await db().from("seats").insert({ department_id: id, parent_id: null, title: `Head of ${n.toLowerCase()}`.slice(0, 60), sub: "", holder: "open", sort: 0 });
   if (b.error) { await db().from("departments").delete().eq("id", id); throw new Error(b.error.message); }
   return id;
-}
-
-export async function renameDepartment(id: string, name: string) {
-  const o = await mustLoad();
-  const n = cleanTitle(name);
-  if (!n) throw new Error("Give the department a name.");
-  if (!o.departments.some((d) => d.id === id)) throw new Error("That department isn’t on the chart any more.");
-  if (o.departments.some((d) => d.id !== id && d.name.toLowerCase() === n.toLowerCase())) throw new Error(`There is already a ${n} department.`);
-  const { error } = await db().from("departments").update({ name: n }).eq("id", id);
-  if (error) throw new Error(error.message);
-}
-
-/** Only a department where nobody sits: every seat open. Its seats go with it. */
-export async function removeDepartment(id: string) {
-  const o = await mustLoad();
-  const d = o.departments.find((x) => x.id === id);
-  if (!d) throw new Error("That department isn’t on the chart any more.");
-  const seats = o.seats.filter((s) => s.departmentId === id);
-  const held = seats.filter((s) => s.holder !== "open");
-  if (held.length) throw new Error(`Move ${held.map((s) => `“${s.title}”`).join(", ")} out of ${d.name} first: only a department with every seat open can be removed.`);
-  // its rules are kept for the timeline, marked forgotten (nothing in agent_memory is deleted)
-  const { data: rules } = await db().from("agent_memory").select("id, text").eq("grp", "department").eq("department_id", id).eq("state", "kept");
-  for (const r of rules ?? []) {
-    await db().from("agent_memory").update({ state: "forgotten", updated_at: new Date().toISOString() }).eq("id", r.id);
-    await db().from("memory_events").insert({ memory_id: r.id, agent_id: null, department_id: id, kind: "forgotten", before: r.text, after: null, by: `${actor()}, ${d.name} removed` });
-  }
-  // deepest first, so no seat is removed while another still sits under it
-  const order = [...seats].sort((a, b) => depthOf(o, b) - depthOf(o, a));
-  for (const s of order) {
-    const { error } = await db().from("seats").delete().eq("id", s.id);
-    if (error) throw new Error(error.message);
-  }
-  const { error } = await db().from("departments").delete().eq("id", id);
-  if (error) throw new Error(error.message);
 }
 
 /** A new open seat under another seat in a department. Returns its id. */
@@ -262,37 +227,6 @@ export async function claimBudgetAlert(deptId: string, now = new Date()): Promis
   const month = localDate(await orgTz(), 0, now).slice(0, 7);
   const { data, error } = await db().from("departments").update({ budget_alerted: month }).eq("id", deptId).or(`budget_alerted.is.null,budget_alerted.neq.${month}`).select("id");
   return !error && !!data?.length;
-}
-
-/** Sets a department's monthly budget (null: none). The caller checks Controls and the confirm for a looser one. */
-export async function setDeptBudget(id: string, next: number | null) {
-  const o = await mustLoad();
-  const d = o.departments.find((x) => x.id === id);
-  if (!d) throw new Error("That department isn’t on the chart any more.");
-  const ch = deptBudgetChange(d.monthlyBudgetUsd, next);
-  if ("refuse" in ch) throw new Error(ch.refuse);
-  // a new budget gets a fresh alert if it is reached again this month
-  const { error } = await db().from("departments").update({ monthly_budget_usd: next, budget_alerted: null }).eq("id", id);
-  if (error) throw new Error(error.message);
-}
-
-/** Sets a department's email cap (null: the company cap), never above the company cap. */
-export async function setDeptEmailCap(id: string, next: number | null, companyCap: number) {
-  const o = await mustLoad();
-  const d = o.departments.find((x) => x.id === id);
-  if (!d) throw new Error("That department isn’t on the chart any more.");
-  const ch = deptEmailChange(d.maxEmailsPerDay, next, companyCap);
-  if ("refuse" in ch) throw new Error(ch.refuse);
-  const { error } = await db().from("departments").update({ max_emails_per_day: next }).eq("id", id);
-  if (error) throw new Error(error.message);
-}
-
-/** Turns "Lead checks drafts first" on or off for a department. Either way the owner's tap is the only approval. */
-export async function setLeadChecks(id: string, on: boolean) {
-  const o = await mustLoad();
-  if (!o.departments.some((x) => x.id === id)) throw new Error("That department isn’t on the chart any more.");
-  const { error } = await db().from("departments").update({ lead_checks_drafts: on }).eq("id", id);
-  if (error) throw new Error(error.message);
 }
 
 /** Who checks this agent's next draft first, read fresh from the chart; null when nobody does (or the chart can't be read). */

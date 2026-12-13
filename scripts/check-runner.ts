@@ -5,7 +5,7 @@ import { withOrg } from "../core/tenancy";
 import { TEST_ORG } from "./lib/test-org";
 import { actionOpenTo, checkInput } from "../core/tools/types";
 import { NO_MODEL_KEYS, modelReady, readSpec, specLooser } from "../core/agent-spec";
-import { draftSteps, isPlaybookTool, sameSteps, savedCalls, stepChanges } from "../core/playbook";
+import { draftSteps, isPlaybookTool, sameSteps, stepChanges } from "../core/playbook";
 import { READ_FIRST, runExplore, traceNumbers, type Step } from "../core/runner";
 import { TOOLS } from "../core/tools/catalog";
 import { claudeClient, modelClient, providerClient, type ClaudeDeps, type ClaudeMessages, type ProviderDeps } from "../integrations/llm";
@@ -331,9 +331,6 @@ async function main() {
   assert.match(stepChanges(pb, [pb[0]]), /^Removed: /);
   assert.match(stepChanges(null, pb), /First playbook: 2 steps/);
   // what a try saved: reads that worked count; a model step, a failed read and an unknown tool don't
-  assert.equal(savedCalls(ran), 3);
-  assert.equal(savedCalls([{ kind: "model", tool: null, ok: true }]), 0, "a try with no tool calls saves nothing");
-  assert.equal(savedCalls([{ kind: "tool", tool: "mercury_balances", ok: false }, { kind: "tool", tool: "nope", ok: true }]), 0);
   assert.ok(isPlaybookTool(TOOLS.goal_progress) && !isPlaybookTool(undefined));
   assert.ok(Object.values(TOOLS).filter((t) => t.server || t.kind === "action" || t.kind === "report").every((t) => !isPlaybookTool(t)));
 

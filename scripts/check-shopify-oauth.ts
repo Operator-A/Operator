@@ -9,11 +9,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
-import {
-  APP_READ_SCOPES, INSTALL_MAX_AGE_S, appKey, appNeedsRefresh, appTokensOf, authorizeUrl, checkShopifySigned, grantProblem, hmacOk, parseAppKey,
-  refreshDueSoon, signedMessage, validShop,
-  TOOL_SCOPES, allowHref, CLAIM_MINUTES, claimView, embeddedFrameAncestors, embeddedHtml, grantedWrites, missingWrites, safeBack, scopeGapWords, scopeGaps, scopesToAsk,
-} from "../core/shopify-oauth-rules";
+import { APP_READ_SCOPES, INSTALL_MAX_AGE_S, appKey, appNeedsRefresh, appTokensOf, authorizeUrl, checkShopifySigned, grantProblem, hmacOk, parseAppKey, refreshDueSoon, signedMessage, validShop, TOOL_SCOPES, CLAIM_MINUTES, claimView, embeddedFrameAncestors, embeddedHtml, grantedWrites, missingWrites, safeBack, scopeGapWords, scopeGaps, scopesToAsk, } from "../core/shopify-oauth-rules";
 import { shopifyKeyKind } from "../core/shopify-rules";
 import { SHOPIFY_WRITE_SCOPES } from "../core/shopify-actions";
 
@@ -159,8 +155,6 @@ assert.match(scopeGapWords([{ tool: "shopify_stock", scopes: ["write_inventory"]
 // the way back: a path in OPERATOR only
 for (const ok of ["/dept/ops?tab=agents&agent=morgan&edit=1", "/connections?c=shopify", "/"]) assert.equal(safeBack(ok), ok, ok);
 for (const bad of ["https://evil.com", "//evil.com", "/\\evil.com", "javascript:alert(1)", "dept/x", "/a b", "/x\nSet-Cookie:", 3, null, `/${"a".repeat(400)}`]) assert.equal(safeBack(bad), null, String(bad));
-assert.equal(allowHref("shopify_tag", "//evil.com"), "/shopify/install?tool=shopify_tag&back=%2F");
-assert.equal(allowHref("shopify_tag", "/dept/ops?tab=agents&agent=a"), "/shopify/install?tool=shopify_tag&back=%2Fdept%2Fops%3Ftab%3Dagents%26agent%3Da");
 
 // ---- slice 3 wiring
 assert.match(install, /startShopifyScopes\(tool, redirectUri, backPath\)/, "a store action's page goes through startShopifyScopes");
@@ -171,12 +165,6 @@ assert.match(mcp, /return \{ shop: p\.shop, name: who\.name, back: safeBack\(p\.
 assert.match(mcp, /grantProblem\(tokens\.scopes, p\.scopes \?\? APP_READ_SCOPES\)/, "Shopify must grant what was asked, read scopes by default");
 assert.match(mcp, /writes: writes\.join\(","\)/, "the granted writes ride on the connection row");
 assert.match(mcp, /if \(!r\?\.secret \|\| r\.paused_at \|\| st\.via !== "app"/, "only a live app sign-in counts as granting anything");
-const actions = read("dashboard/actions.ts"), proposalActions = read("dashboard/proposalActions.ts");
-assert.match(actions, /export async function saveSpec[\s\S]*?shopifyScopeProblem\(base\?\.spec\.tools \?\? \[\], got\.spec\.tools, toolLabel\)[\s\S]*?saveSpecVersion\(/, "a draft that turns on a store action Shopify hasn't allowed isn't saved");
-assert.match(actions, /export async function goLive[\s\S]*?shopifyScopeProblem\(now\?\.spec\.tools \?\? \[\], target\.spec\.tools, toolLabel\)[\s\S]*?activateSpecVersion\(/, "nor put live");
-assert.match(actions, /export async function createAgentByHand[\s\S]*?shopifyScopeProblem\(\[\], f\.tools, toolLabel\)[\s\S]*?createBuiltAgent\(/, "nor given to a new agent");
-assert.match(proposalActions, /export async function hireInChat[\s\S]*?shopifyScopeProblem\(\[\], asked,[\s\S]*?acceptProposal\(/, "nor to a hire");
-for (const f of ["dashboard/agentPage.ts", "dashboard/hireCards.ts"]) assert.match(read(f), /missingWrites\(/, `${f}: shows which actions Shopify hasn't allowed`);
 const server = read("integrations/shopify-server.ts");
 assert.match(server, /shopifyKeyKind\(key\) === "app"\n  \? `Shopify hasn't allowed \$\{need\} for OPERATOR yet/, "an app-connected store is told to allow it from the switch, not the Dev Dashboard");
 

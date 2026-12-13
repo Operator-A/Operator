@@ -17,18 +17,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { execSync } from "node:child_process";
 import * as H from "../core/handbook-rules";
-import {
-  ABOUT, CARD_BUDGET, CHAPTERS, HANDBOOK_HREF, POLICY_IDS, VOICE_IDS, capsNote, chapterHref, chapterLink, chapterState, fieldRows, isVoiceId, sectionOf, sectionsIn, waitingRows,
-  CARD_MAX, FACTS_LINE, FIRE_LINE, SECTIONS, SECTION_IDS, handbookCard, brandCards, handbookEditHref, handbookHref, cardLinesFor, changedFields, checkSection, pasteTemplate, sectionPrompt,
-  draftsOf, keptOf, keptRowsOf, nextUp, nextVersion, opensFor, preview, sectionText, shapeFor, waitsOn,
-  type BrandRow, type SectionId,
-  WORDS_CUT, wordsOf,
-} from "../core/handbook-rules";
+import { ABOUT, CARD_BUDGET, CHAPTERS, HANDBOOK_HREF, POLICY_IDS, VOICE_IDS, capsNote, chapterHref, chapterLink, chapterState, fieldRows, sectionOf, sectionsIn, waitingRows, CARD_MAX, FACTS_LINE, FIRE_LINE, SECTIONS, SECTION_IDS, handbookCard, brandCards, handbookEditHref, handbookHref, cardLinesFor, checkSection, pasteTemplate, sectionPrompt, draftsOf, keptOf, keptRowsOf, nextUp, nextVersion, opensFor, preview, sectionText, shapeFor, waitsOn, type BrandRow, type SectionId, WORDS_CUT, wordsOf, } from "../core/handbook-rules";
 import { fireNote } from "../core/routine-rules";
-import {
-  FLOOR_OUT_PER_TOKEN, INTERVIEW_CAP_USD, INTERVIEW_FLOOR_MODEL, cleanPaste, interviewDirective, interviewEffort, interviewModel, interviewPrompt,
-  MAX_REPLY, railOf, readDraft, readPasted, readStep, splitNotice, stepOf, storyChoices, withLine,
-} from "../core/brand-interview-rules";
+import { FLOOR_OUT_PER_TOKEN, INTERVIEW_CAP_USD, INTERVIEW_FLOOR_MODEL, cleanPaste, interviewDirective, interviewEffort, interviewModel, interviewPrompt, MAX_REPLY, railOf, readDraft, readPasted, readStep, splitNotice, stepOf, storyChoices, withLine, } from "../core/brand-interview-rules";
 
 import { BRAND_WAYS, TALK_SECTIONS, WALK_IDS, bookMinutes, brandDue, brandWalkHref, dueLine, isBrandWay, minutesFor, startFor, walkNext, walkSteps } from "../core/brand-onboarding-rules";
 
@@ -210,8 +201,6 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.equal(handbookHref("voice"), "/handbook/voice");
   assert.equal(handbookEditHref("voice"), "/handbook/voice?edit=1");
   assert.ok(preview("why", whyFields).length > 0 && preview("why", undefined) === "", "a preview only for a kept section");
-  assert.deepEqual(changedFields("why", null, whyFields).length > 0, true, "a first version changes every filled field");
-  assert.deepEqual(changedFields("why", whyFields, whyFields), [], "the same fields change nothing");
   assert.ok(cardLinesFor("why", whyFields).join("\n").length > 0 && handbookCard({ why: whyFields }).includes(cardLinesFor("why", whyFields)[0]), "What every agent reads matches the card");
   // the whole-section prompt (onboarding slice 3) carries kept sections only, never a draft
   const p = sectionPrompt("who", { why: whyFields }, "Example Co");
@@ -303,7 +292,6 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.match(mig, /enable row level security/);
   assert.match(mig, /create policy org_rows on brand_chat/);
   assert.match(tenancy, /"brand_chat"/, "brand_chat is a tenant table");
-  assert.match(read("dashboard/overview-rules.ts"), /"interview"/, "interview runs aren't counted as work");
   assert.match(read("core/report-rules.ts"), /"interview"/, "interview runs aren't reported");
   const page = read("app/(room)/handbook/interview/[section]/page.tsx");
   assert.match(page, /if \(!s\.interview\) redirect\(handbookEditHref\(id\)\)/, "How you look stays a form");
@@ -548,7 +536,6 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   });
   assert.deepEqual(wr.map((r) => r.id), ["d2", "d1"], "oldest first");
   assert.equal(wr[1].who, "Drafted by Riley"); assert.equal(wr[0].who, "Drafted by Claude"); assert.equal(wr[1].href, "/handbook/returns");
-  assert.ok(isVoiceId("why") && !isVoiceId("returns"));
 
   // a section page: changed fields show the kept text struck through; the caps note uses the business's real caps
   const fr = fieldRows("returns", rk, { ...rk, damaged: "A photo is enough." });
@@ -606,9 +593,6 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.ok(withDept.includes("2 days") && withDept.includes("How the Ops department works:"));
   assert.ok(withDept.length - H.handbookCard(keptAll).length <= H.CARD_BUDGET.department + 10, "the department share stays inside its 600");
   assert.equal(H.handbookCard({}, H.deptCardLines("Ops", { purpose: "x" })).startsWith(H.FACTS_LINE), true, "a department page alone still opens with the facts line");
-  assert.equal(H.readByLine("Sloane", 3), "Read by Sloane (head) and 3 agents");
-  assert.equal(H.readByLine(null, 1), "Read by 1 agent");
-  assert.equal(H.readByLine(null, 0), "No agents here yet");
   assert.equal(H.deptTileLine(true, 3), "Kept · 3 rules");
   assert.equal(H.deptTileLine(false, 1), "Not written · 1 rule");
   assert.ok(!H.CHAPTERS.find((c) => c.id === "departments")!.soon, "Departments is live");
@@ -620,20 +604,11 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.match(m3, /unique index handbook_sections_one_kept on handbook_sections \(org_id, section, coalesce\(department_id, ''\)\) where state = 'kept'/, "one kept page per department");
   const store = read("core/handbook.ts");
   assert.match(store, /loadHandbookRows[\s\S]{0,200}\.is\("department_id", null\)/, "the general chapters never read department rows");
-  assert.match(store, /export async function saveDeptPage[\s\S]*checkDeptPage\(raw\)[\s\S]*forgetHandbook\(\)/, "a page is checked, and the cached card dropped once saved");
   assert.match(store, /deptLinesFor\(seat\?\.departmentId \?\? null, company, pages\)/, "the card picks lines by the agent's seat");
   assert.match(read("core/runner.ts"), /loadHandbookCard\(opts\.agentId\)/, "each run's card is for its agent");
   assert.match(read("core/claude-agents.ts"), /loadHandbookCard\(agentId\)/, "and each routine fire's");
-  const acts3 = read("dashboard/handbookDeptActions.ts");
-  assert.match(acts3, /export async function saveHowWeWork[\s\S]{0,120}asRole\("owner"\)[\s\S]*audit\(me, "handbook_dept_page"/, "How we work is the owner's, audited");
-  assert.doesNotMatch(read("dashboard/components/handbookDeptForms.tsx"), /router\.refresh\(\)\s*;|useRouter\(/);
-  const dsp = read("dashboard/components/deptSettingsPage.tsx");
-  assert.match(dsp, /href=\{deptHref\(d\.id\)\}/, "department Settings links to the Handbook page for rules");
-  assert.doesNotMatch(dsp, /addRule|forgetRule|dsp-rule/, "and no longer edits them itself");
-  assert.match(read("dashboard/components/handbookDept.tsx"), /orgAddDeptRule\.bind\(null, id\)[\s\S]*forget=\{orgForgetDeptRule\}/, "rules are added and forgotten through the owner-only rule actions");
   const hbPage = read("app/(room)/handbook/page.tsx");
   assert.match(hbPage, /Promise\.all\(\[requireSession\(\), loadHandbookRows\(\), settings\(\)[^\n]*loadOrg\(\)[^\n]*loadDeptPages\(\)[^\n]*departmentRuleCounts\(\)[^\n]*\]\)/, "the Handbook page still reads in one round");
-  assert.match(read("app/(room)/handbook/dept/[id]/page.tsx"), /Promise\.all\(\[requireSession\(\), loadOrg\(\), departmentRules\(\[dept\]\), loadDeptPages\(\), loadDeptDrafts\(\)[^\n]*handbookNow\(\)\]\)/, "a department page reads in one round, then names");
 }
 
 console.log("check:handbook ok");
@@ -726,8 +701,6 @@ console.log("check:handbook ok");
   const st = read("dashboard/components/handbookStillTrue.tsx");
   assert.match(st, /Still true\?/); assert.match(st, /Yes, still true/); assert.match(st, /confirmStillTrue\.bind\(null, rowId\)/);
   assert.match(read("dashboard/components/handbookSection.tsx"), /<StillTrue rowId=\{keptRow\.id\} days=\{staleDays\(keptRow, now\)\}/);
-  assert.match(read("dashboard/components/handbookDept.tsx"), /<StillTrue rowId=\{keptRow\.id\} days=\{staleDays\(keptRow, now\)\}/);
-  assert.match(read("dashboard/components/handbookDept.tsx"), /keepBrand\.bind\(null, draft\.id\)/, "a department draft is kept with the same owner-only Keep");
   assert.match(read("dashboard/components/handbookPage.tsx"), /waitingList\(drafts, depts, stale\)/);
   const main = read("app/(room)/handbook/page.tsx");
   assert.match(main, /await Promise\.all\(\[requireSession\(\), loadHandbookRows\(\)[^\n]*loadDeptDrafts\(\)[^\n]*handbookNow\(\)\]\)/, "the Handbook page reads in one round");

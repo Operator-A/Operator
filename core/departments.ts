@@ -15,7 +15,7 @@ import { KNOWN_SERVERS, serviceKey } from "@/core/connector-rules";
 import { TOOL_TILES } from "@/core/tools-step-rules";
 import { listCustomServers, mcpStatus } from "@/integrations/mcp";
 import {
-  EMPTY_DRAFT, applyPart, departmentTitle, draftGaps, peopleOf, readDraft, sourceState,
+  departmentTitle, draftGaps, peopleOf, readDraft, sourceState,
   type DeptDraft, type DraftCtx, type DraftPerson, type SourceState,
 } from "@/core/department-rules";
 
@@ -51,24 +51,6 @@ export async function draftCtx(org?: Org | null): Promise<DraftCtx> {
     departments: (o?.departments ?? []).map((d) => d.name),
     agentNames: (agents.data ?? []).map((a) => String(a.name)),
   };
-}
-
-/** Avery's updates from one chat run, in order. Returns one line per update, for the note under her reply. */
-export async function updateDraft(parts: readonly Record<string, unknown>[]): Promise<string[]> {
-  let d = (await loadDraft()) ?? { ...EMPTY_DRAFT };
-  const ctx = await draftCtx();
-  const done: string[] = [], not: string[] = [];
-  const now = new Date().toISOString();
-  for (const p of parts) {
-    const r = applyPart(d, p, ctx, now);
-    if ("problem" in r) { not.push(r.problem); continue; }
-    d = r.draft; done.push(r.note);
-  }
-  if (done.length) await saveDraft(d);
-  return [
-    ...(done.length ? [`Updated the department draft: ${done.join(", ")}.`] : []),
-    ...not.map((x) => `Not in the draft: ${x}.`),
-  ];
 }
 
 export interface SourceView { service: string; what: string; state: SourceState }

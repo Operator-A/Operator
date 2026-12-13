@@ -3,7 +3,6 @@
 // fenced as data, the talk so far, that it can't send or change anything), Revise with this (only the person's own lines
 // become the note, within 500 characters), what the revision run sees of the talk, and the wiring: the table (org_id,
 // TENANT_TABLES, org_rows), a message is a run through withRun via the shared core/agent-chat.ts with read and calculate
-// tools only (no write, report or chat tools), the head chat uses the same runner, server
 // actions check the role first, the thread loads only when the panel opens, and CLAUDE.md names the caps.
 // Run: npm run check:talk
 import assert from "node:assert/strict";
@@ -94,9 +93,6 @@ assert.match(talk, /talkRefusal\(/);
 const chat = read("core/agent-chat.ts");
 assert.match(chat, /withRun\(o\.agentId, o\.trigger/, "every message is a run through withRun");
 assert.match(chat, /chat: true/);
-const head = read("core/head-chat.ts");
-assert.match(head, /chatRun\(\{/, "the head chat uses the same runner");
-assert.ok(!head.includes("runExplore("), "the head chat's own runner is gone");
 
 const rev = read("core/revise.ts");
 assert.match(rev, /loadTalk\(c\.id\)/, "the revision run reads the card's talk");

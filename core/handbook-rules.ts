@@ -18,8 +18,6 @@ export type SectionId = (typeof SECTION_IDS)[number];
 export const SECTION_WORDS = "about; shipping, returns, discounts, bulk or care (policies); why, who, story, voice, topics or look (voice).";
 export const isSectionId = (s: unknown): s is SectionId => typeof s === "string" && (SECTION_IDS as readonly string[]).includes(s);
 
-export const STATES = ["draft", "kept", "replaced", "discarded"] as const;
-export type BrandState = (typeof STATES)[number];
 export const SOURCES = ["interview", "edit", "mcp", "agent"] as const;
 export type BrandSource = (typeof SOURCES)[number];
 
@@ -247,8 +245,6 @@ export const SECTIONS: readonly Section[] = [
 
 /** The sections of one chapter, in order. */
 export const sectionsIn = (chapter: Section["chapter"]): readonly Section[] => SECTIONS.filter((s) => s.chapter === chapter);
-/** Whether a section is one of the brand book's six (the Voice chapter). */
-export const isVoiceId = (id: SectionId): boolean => (VOICE_IDS as readonly string[]).includes(id);
 
 export const sectionOf = (id: SectionId): Section => SECTIONS.find((s) => s.id === id)!;
 
@@ -495,8 +491,6 @@ export const FIRE_LINE = "This business has a handbook its owner kept: read it w
 export const handbookHref = (id: SectionId) => `/handbook/${id}`;
 /** The Edit form on a section's page. */
 export const handbookEditHref = (id: SectionId) => `/handbook/${id}?edit=1`;
-/** Versions, folded open on a section's page. */
-export const handbookVersionsHref = (id: SectionId) => `/handbook/${id}?versions=1#versions`;
 
 /** One line for a section's card on the Brand tab: what is kept, in the owner's words, or what it will hold. */
 export function preview(id: SectionId, f: Fields | undefined): string {
@@ -547,12 +541,6 @@ export function brandCards(kept: Kept, drafts: Partial<Record<SectionId, { versi
 /** The first section to work on next: a waiting draft first, then the first open section with nothing kept. */
 export function nextUp(cards: readonly { id: SectionId; state: CardState }[]): { id: SectionId; state: CardState } | null {
   return cards.find((c) => c.state === "draft") ?? cards.find((c) => c.state === "new" && sectionOf(c.id).interview) ?? cards.find((c) => c.state === "new") ?? null;
-}
-
-/** The labels of fields that differ between two versions of a section, in shape order. */
-export function changedFields(id: SectionId, before: Fields | null, after: Fields): string[] {
-  if (!before) return ["First version"];
-  return sectionOf(id).fields.filter((f) => JSON.stringify(before[f.key] ?? null) !== JSON.stringify(after[f.key] ?? null)).map((f) => f.label);
 }
 
 /** What the brand card takes from one section: its lines, without the facts line. */
@@ -736,13 +724,6 @@ export const DEPT_FIELDS: readonly Field[] = [
   { key: "flow", label: "How work moves", kind: "text", max: 400, optional: true },
   { key: "thumbs", label: "Rules of thumb", kind: "text", max: 400, optional: true },
 ];
-/** The fields' hints on the form. */
-export const DEPT_HINTS: Record<string, string> = {
-  purpose: "One line: what this team is for.",
-  watch: "The numbers or signs this team keeps an eye on.",
-  flow: "Who plans, who drafts, what waits for you.",
-  thumbs: "Short rules of thumb. A cap here changes nothing: caps live in Settings.",
-};
 
 /** A department page's fields checked like any section: shape, caps, no links, not empty. */
 export function checkDeptPage(raw: unknown): { fields: Fields } | { problem: string } {
@@ -793,13 +774,6 @@ export function deptTileLine(kept: boolean, rules: number, more: { draft?: boole
   if (more.draft) return `1 draft · ${r}`;
   if (kept && more.staleDays != null) return `Still true? · ${more.staleDays} days`;
   return `${kept ? "Kept" : "Not written"} · ${r}`;
-}
-
-/** "Read by Sloane (head) and 3 agents" / "Read by 2 agents" / "No agents here yet". */
-export function readByLine(headName: string | null, others: number): string {
-  const n = (k: number) => `${k} agent${k === 1 ? "" : "s"}`;
-  if (headName) return others ? `Read by ${headName} (head) and ${n(others)}` : `Read by ${headName} (head)`;
-  return others ? `Read by ${n(others)}` : "No agents here yet";
 }
 
 // ---- Proposed edits and Still true? (handbook slice 4). handbook_draft (an agent's report tool) stages a draft of any

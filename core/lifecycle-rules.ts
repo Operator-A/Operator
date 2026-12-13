@@ -123,23 +123,6 @@ export interface RetireFacts {
   onDuty: boolean;
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const listOf = (xs: readonly string[], max = 3) => (xs.length > max ? `${xs.slice(0, max).join(", ")} and ${xs.length - max} more` : xs.join(", "));
-
-/** The confirm's lines, in the mockup's order. A line with nothing to say is left out, except what goes and what stays. */
-export function retireLines(f: RetireFacts): { head: string; sub: string }[] {
-  const out: { head: string; sub: string }[] = [{ head: f.onDuty ? "Goes off duty" : "Stays off duty", sub: "No more runs, $0 from now on." }];
-  if (f.seat) out.push({ head: "Its seat opens", sub: `${f.seat.title}${f.seat.boss ? `, under ${f.seat.boss}` : ""} in ${f.seat.dept}.` });
-  if (f.chains.length) out.push({ head: `${plural(f.chains.length, "chain")} ${f.chains.length === 1 ? "turns" : "turn"} off`, sub: `${listOf(f.chains)}.` });
-  if (f.drafts.length) out.push({ head: `${plural(f.drafts.length, "draft")} ${f.drafts.length === 1 ? "is" : "are"} dropped`, sub: `${listOf(f.drafts)}.` });
-  if (f.allow) out.push({ head: "Allow goes back", sub: f.allow === 1 ? "Its one action on Allow returns to Ask me." : `Its ${f.allow} actions on Allow return to Ask me.` });
-  out.push({ head: "Kept", sub: "Its runs, versions, memory and scoreboard history." });
-  return out;
-}
-
-/** A retired agent's line in its department's Retired list: when, and the owner's reason if they gave one. */
-export const retiredLine = (date: string, why: string): string => `Retired ${date}${why ? ` · “${why}”` : ""}`;
-
 /** The newest retirement of each agent from audit rows (newest first), only for agents still retired. */
 export function retiredRows(rows: readonly { target?: unknown; at?: unknown; detail?: unknown }[], stillRetired: ReadonlySet<string>): { id: string; at: string; why: string }[] {
   const seen = new Set<string>();
@@ -174,8 +157,6 @@ export function stageChip(s: Stage | null, good: number): { word: string; tone: 
   return null;
 }
 
-/** Keep on a retire suggestion snoozes it this long (decided 2026-12-07). */
-export const RETIRE_SNOOZE_DAYS = 30;
 const DAY = 864e5;
 
 export interface HintInput {
@@ -202,22 +183,6 @@ export function retireHint(x: HintInput): string | null {
   const down = last.filter((d) => d.status === "rejected").length;
   if (last.length === 10 && down >= 6) return `You turned down ${down} of its last 10 drafts`;
   return null;
-}
-
-/** One line in What needs you about the team: a run to rate, training finished, or a retire suggestion. */
-export interface LifeNeed { kind: "rate" | "ready" | "retire"; agentId: string; tag: string; title: string; sub: string; act: string }
-export interface LifeRow { id: string; name: string; chip: { word: string } | null; ask: { id: string; at: string } | null; ready: boolean; hint: string | null }
-
-/**
- * The team's lines, in the mockup's order: finished training, then runs to rate (newest 3, then "and N more"), then retire
- * suggestions. `clock` turns a run's time into words ("7:02 AM").
- */
-export function lifeNeeds(rows: readonly LifeRow[], clock: (at: string) => string, max = 3): { lines: LifeNeed[]; moreRate: number } {
-  const ready = rows.filter((r) => r.ready).map((r): LifeNeed => ({ kind: "ready", agentId: r.id, tag: "Ready", title: `${r.name} finished training`, sub: `${TRAINING_RUNS} good runs in a row`, act: "Decide" }));
-  const rate = rows.filter((r) => !r.ready && r.ask).sort((a, b) => b.ask!.at.localeCompare(a.ask!.at))
-    .map((r): LifeNeed => ({ kind: "rate", agentId: r.id, tag: "Training", title: `Rate ${r.name}’s run from ${clock(r.ask!.at)}`, sub: r.chip?.word.replace(/^In training · /, "") + " good", act: "Rate" }));
-  const retire = rows.filter((r) => r.hint).map((r): LifeNeed => ({ kind: "retire", agentId: r.id, tag: "Suggestion", title: `Retire ${r.name}? ${r.hint}`, sub: "OPERATOR never retires on its own", act: "Look" }));
-  return { lines: [...ready, ...rate.slice(0, max), ...retire], moreRate: Math.max(0, rate.length - max) };
 }
 
 /** How an agent's stage reads to Claude (OPERATOR's MCP, slice 3; read only): the stage, and its count while in training. */

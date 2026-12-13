@@ -156,9 +156,6 @@ export function scopeGaps(before: readonly string[], next: readonly string[], wr
 /** Where the owner goes back to after Shopify's page: a path in OPERATOR only, never another site. */
 export const safeBack = (p: unknown): string | null => typeof p === "string" && /^\/(?![/\\])[A-Za-z0-9/_\-?=&%.]{0,300}$/.test(p) ? p : null;
 
-/** OPERATOR's own link that sends the owner to Shopify's page for one action's scopes, then back. */
-export const allowHref = (tool: string, back: string) => `/shopify/install?tool=${encodeURIComponent(tool)}&back=${encodeURIComponent(safeBack(back) ?? "/")}`;
-
 /** Why a change is refused while Shopify hasn't allowed its store actions; null when nothing is held back. */
 export function scopeGapWords(gaps: readonly { tool: string; scopes: readonly string[] }[], label: (tool: string) => string): string | null {
   if (!gaps.length) return null;

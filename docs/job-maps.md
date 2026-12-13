@@ -116,8 +116,18 @@ Migration `20270228090000_hide_agents.sql` hides every agent that isn't a job st
 runs, results, lessons and approvals stay, and putting `enabled = was_enabled, shown = true` back undoes it. Chains still
 on use those agents, so move them into jobs first (Jobs > Move your chains into jobs).
 
+## The old pages gone (slice 2, part 3b)
+
+Saved chains were cleared on 2026-12-13 (a new empty flow version per business; old versions kept). The pages for agents
+(and new agent), departments (with their settings, export, Ask and handbook pages), Packs, the chief of staff's Ask page and
+the crew are deleted, with the code and CSS only they used: the Can do grid, desk editing and uploads, long-run settings,
+Scoreboard picks, hire, train and retire buttons, code work, Go live of a draft version, pack install, upload and export,
+department and seat editing, and the chains board. Settings > Schedule is now only the switch that lets jobs start on their
+own. Turning the business off no longer takes every agent off duty, so a job's step doers stay ready for a job started by
+hand. Write tools are given only on a connection's Tools tab or by saving a job map.
+
 ## Not yet (later slices)
 
-Your steps in the Inbox and on Telegram, departments, the org chart, the chief of staff chat, agent pages, hire, train and
-retire, agent packs and the chains code deleted (slice 2, part 3, after 3a); Ask me / Allow per step and agents born from steps (slice 3); mapping a job from a
+Your steps in the Inbox and on Telegram; the chains engine (slice 2, part 3c); `/start` installing agents and the packs
+code (part 3d); departments as a simple label on jobs (decided 2026-12-13); Ask me / Allow per step and agents born from steps (slice 3); mapping a job from a
 conversation and the job library (slice 4); files, uploads, media and compare steps (slice 5).

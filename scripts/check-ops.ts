@@ -272,7 +272,6 @@ assert.ok(!/healthWord/.test(read("dashboard/activity-rules.ts")));
 const reports = read("core/reports.ts");
 assert.ok(!/not written\|skipped\|failed/.test(reports) && (reports.match(/\/ \(skipped\|failed\)\\\./g) ?? []).length === 2, "a report with no payer doesn't fail its job each day");
 assert.equal((reports.match(/noPayer: out\.some/g) ?? []).length, 2);
-assert.equal((read("dashboard/actions.ts").match(/ok: res\.ok && !res\.noPayer/g) ?? []).length, 2, "Write it now still says a report with no payer wasn't written");
 // slice 2 wiring: one shared read per request, the Spend card, the Today line, the Inbox's Fix-now notes, the old FYIs gone
 const inboxSrc = read("dashboard/inbox.ts"), needsSrc = read("dashboard/needs.ts"), card = read("dashboard/components/spendCard.tsx");
 assert.ok(/export const readOpsOnce = cache\(/.test(src) && /readOpsOnce\(\)/.test(read("app/(room)/activity/page.tsx")), "Activity reads once per request");

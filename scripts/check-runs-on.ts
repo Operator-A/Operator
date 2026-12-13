@@ -2,9 +2,7 @@
 // and reads source, no database, no network.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
-  MAKERS, makerOf, modelGroups, readRunsOn, switchConfirm, switchKind, switchWords, type PickModel,
-} from "../dashboard/runs-on-rules";
+import { MAKERS, makerOf, readRunsOn, switchConfirm, switchKind, type PickModel, } from "../dashboard/runs-on-rules";
 import { MODEL_LIST } from "../integrations/models";
 
 const read = (p: string) => readFileSync(p, "utf8");
@@ -23,10 +21,6 @@ for (const m of MODEL_LIST) assert.ok(makerOf(m.provider), `${m.id}: its maker (
 assert.deepEqual(MAKERS.map((m) => m.name), ["Claude", "OpenAI", "Gemini", "Grok", "Other makers (AI Gateway)"], "the picker's order");
 
 // ---- groups: by maker, in order; a maker with no key is marked so the picker links to Connections
-const g = modelGroups(MODELS);
-assert.deepEqual(g.map((x) => x.maker.name), ["Claude", "OpenAI", "Gemini", "Grok"]);
-assert.deepEqual(g.map((x) => x.noKey), [false, false, true, true]);
-assert.deepEqual(modelGroups(MODELS.filter((m) => m.provider === "anthropic")).map((x) => x.maker.name), ["Claude"], "a maker with no models is left out");
 
 // ---- reading the choice from the browser
 assert.deepEqual(readRunsOn({ on: "operator", model: "gpt-6.2-sol" }, MODELS), { on: "operator", model: "gpt-6.2-sol" });
@@ -46,18 +40,10 @@ assert.equal(switchKind(op, { on: "claude" }), "to_claude");
 const cl = { on: "claude" as const, model: "claude-sonnet-5-5" };
 assert.equal(switchKind(cl, { on: "operator", model: "claude-sonnet-5-5" }), "to_operator", "back into OPERATOR on the model it had");
 assert.equal(switchKind(cl, { on: "claude" }), "same");
-assert.equal(switchWords("model", "Morgan"), null);
-assert.equal(switchWords("same", "Morgan"), null);
-const toC = switchWords("to_claude", "Morgan")!;
-assert.match(toC.stops, /outside approval cards and caps/, "the sheet says what happens in Claude is outside the gateway");
-assert.match(toC.then, /Off duty/);
-assert.match(switchWords("to_operator", "Sage", "GPT-6.2 Sol")!.title, /into OPERATOR on GPT-6\.2 Sol/);
-assert.match(switchWords("to_operator", "Sage")!.stops, /forgets the token/);
 assert.match(switchConfirm("to_claude", "Morgan")!, /^Confirm first: Morgan goes off duty/, "the sheet's confirm pattern");
 assert.match(switchConfirm("to_operator", "Sage")!, /^Confirm first: Sage goes off duty/);
 assert.equal(switchConfirm("model", "Morgan"), null);
 
-// ---- source: the server action, the sheet and the old button
 const actions = read("dashboard/actions.ts");
 const body = actions.slice(actions.indexOf("export async function setRunsOn"), actions.indexOf("\n}\n", actions.indexOf("export async function setRunsOn")));
 assert.match(body, /await asRole\("owner"\)/, "only the owner switches where an agent runs");
@@ -65,20 +51,6 @@ assert.match(body, /readRunsOn\(raw, models, current\)/, "the choice is checked 
 assert.match(body, /update\(\{ enabled: false \}\)/, "switching sides takes it off duty");
 assert.match(body, /switchConfirm\(kind, who\.name\)[\s\S]*!confirmed/, "a switch asks once");
 assert.doesNotMatch(actions, /export async function moveIntoOperator/, "the Runs on picker replaces Move into OPERATOR");
-const sheet = read("dashboard/components/agentPage.tsx");
-assert.match(sheet, /<RunsOnPicker /, "the agent page's Runs on uses the picker");
-assert.doesNotMatch(sheet, /id="ag-model"/, "the old model dropdown is gone");
-assert.doesNotMatch(sheet, /Move into OPERATOR/, "the old button is gone");
-const ro = read("dashboard/components/runsOn.tsx");
-assert.doesNotMatch(ro, /router\.refresh\(/);
 // a routine takes only its trigger id and key; what it uses is set in Claude (decided 2026-11-24)
-assert.match(ro, /export function RoutineFields/);
-assert.match(ro, /Routine trigger id/);
-assert.match(ro, /type="password"/, "the key field hides what's typed");
-for (const f of ["dashboard/components/runsOn.tsx", "dashboard/components/agentPage.tsx", "dashboard/components/newAgentPage.tsx"]) {
-  assert.doesNotMatch(read(f), /Uses in Claude|claudeTools|ClaudeToolsField/, `${f} asks for no connector labels`);
-  assert.doesNotMatch(read(f), /up to 3 agents/, `${f} says a chain holds 8`);
-}
-assert.match(read("dashboard/components/newAgentPage.tsx"), /<RoutineFields /, "the New agent page takes the routine's id and key");
 
 console.log("check:runs-on ok");

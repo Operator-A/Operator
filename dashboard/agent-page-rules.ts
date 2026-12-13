@@ -6,20 +6,6 @@ import type { Level } from "@/core/trust-rules";
 /** The parts of "How it works", each with its own Change that opens in place. One is open at a time. */
 export const AGENT_PARTS = ["job", "length", "when", "reads", "can", "saves", "runs", "where"] as const;
 export type AgentPart = (typeof AGENT_PARTS)[number];
-/** The agent page's tabs in order (Desk: agent desk slice 1; Skills: skills library slice 1, between Desk and Scoreboard). */
-export const AGENT_TABS = ["how", "desk", "skills", "score"] as const;
-/** The agent page's tab named in the address (?tab=desk, ?tab=skills, ?tab=score), else How it works. */
-export type AgentTab = (typeof AGENT_TABS)[number];
-export const readTab = (raw: unknown): AgentTab => (raw === "score" || raw === "desk" || raw === "skills" ? raw : "how");
-/** The address for a tab, keeping any other query (a part to change, a filled-in schedule) and the hash. */
-export function tabSearch(search: string, tab: AgentTab): string {
-  const q = new URLSearchParams(search);
-  if (tab !== "how") q.set("tab", tab); else q.delete("tab");
-  const s = q.toString();
-  return s ? `?${s}` : "";
-}
-/** The part named in the address (?change=), or null for none open. */
-export const readPart = (raw: unknown): AgentPart | null => { const v = String(raw); return (AGENT_PARTS as readonly string[]).includes(v) ? (v as AgentPart) : null; };
 
 /**
  * An agent's lasting address: its page, wherever it sits, so a link follows it when it moves. A part opens that
@@ -31,31 +17,8 @@ export function agentHref(agentId: string, part: AgentPart | null = null, fill: 
   if (fill) q.push(`at=${fill.time}`, `days=${fill.days.join("")}`);
   return q.length ? `${base}?${q.join("&")}` : base;
 }
-/** An agent's Scoreboard tab, where a Scoreboard card's row opens (scoreboard slice 2). */
-export const scoreHref = (agentId: string): string => `/agents/${encodeURIComponent(agentId)}?tab=score`;
-/** An agent's Desk tab (agent desk slice 1). */
-export const deskHref = (agentId: string): string => `/agents/${encodeURIComponent(agentId)}?tab=desk`;
-/** An agent's Skills tab (skills library slice 1). */
-export const skillsTabHref = (agentId: string): string => `/agents/${encodeURIComponent(agentId)}?tab=skills`;
-/** Where a new agent's page opens once it is made ("{id}" for its id), from a department or Company. */
-export const MADE_AGENT_HREF = "/agents/{id}";
-
-/** The New agent page (slice 2): a department's + New agent presets that department; Company's presets none. */
-export const newAgentHref = (deptId: string | null = null): string => (deptId ? `/agents/new?dept=${encodeURIComponent(deptId)}` : "/agents/new");
-/** The department named in the New agent page's address, or null for none (or one that isn't an id). */
-export const readDept = (raw: unknown): string | null => { const v = String(raw ?? ""); return /^[a-z0-9_]{1,60}$/.test(v) ? v : null; };
 
 const s = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-
-/**
- * The dark line over its tiles when its drafts wait on an approver (scoreboard slice 1): how many, and the newest
- * one's title, cut short. Null when none waits. Its numbers moved to the four tiles (core/scoreboard-rules.ts).
- */
-export function waitingWords(count: number, newest: string | null): { lead: string; more: string | null } | null {
-  if (!count) return null;
-  const first = String(newest ?? "").replace(/\s+/g, " ").trim();
-  return { lead: `${s(count, "draft")} wait${count === 1 ? "s" : ""} for you`, more: first ? (first.length > 60 ? `${first.slice(0, 59)}…` : first) : null };
-}
 
 // ---- At a glance (agent page summary slice 1): how often it runs, what it reads and what it can do, under its
 // summary. Worked out only from its schedule, its turned-on tools and their trust levels, never typed or written by a
@@ -160,35 +123,3 @@ export function glance(x: GlanceInput): Glance {
     : { value: "Nothing outside OPERATOR", sub: x.saves.length ? `It saves its result to ${andList(x.saves)}.` : "It only reports back to you here." };
   return { often, reads, can };
 }
-
-/** How a granted action goes out now, in the owner's words: Ask me, or Allow (with the undo window). */
-export const TRUST_WORDS: Record<Level, string> = { draft: "Ask me", act_undo: "Allow, with undo", act: "Allow" };
-
-/** The phone's "How it works" line: when it runs, then how many reads and actions it has. */
-export function howSummary(x: { when: string; reads: number; can: number }): string {
-  return [x.when, `reads ${x.reads}`, `can do ${x.can}`].join(" · ");
-}
-
-/** The draft banner's words: which version is waiting, and what keeps running until Go live. */
-export function draftWords(x: { name: string; version: number; live: number | null }): string {
-  return `Draft version ${x.version} isn’t live yet. ${x.live != null ? `${x.name} keeps running version ${x.live} until you go live.` : `${x.name} has no live version yet.`}`;
-}
-
-/** The footer under How it works: the live version and since when. */
-export function versionLine(live: number | null, liveSince: string | null): string {
-  return live == null ? "No live version yet" : `Version ${live}${liveSince ? `, live since ${liveSince}` : ""}`;
-}
-
-/** The words above a playbook that waits for its approval: what approving does, and what comes after. */
-export function playbookWords(x: { name: string; steps: number; first: boolean; enabled: boolean }): string {
-  const lead = x.first ? `${x.name}’s first playbook waits for your approval.` : `A new playbook for ${x.name} waits for your approval.`;
-  const what = `Each run follows ${x.steps === 1 ? "this step" : `these ${x.steps} steps`}, then ${x.name} works from what they found.`;
-  const after = x.enabled ? "" : ` Once it’s approved, press Run now to try ${x.name} once, then put it on duty.`;
-  return `${lead} ${what}${after}`;
-}
-
-/** Its one-line summary as saved: one line, spaces tidied, at most 200 characters (the spec's own limit). */
-export const MAX_SUMMARY = 200;
-export const readSummary = (raw: unknown): string => String(raw ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_SUMMARY);
-/** Two versions that differ only in their summary: what the summary save may make live without a try. */
-export const sameButSummary = (a: object, b: object): boolean => JSON.stringify({ ...a, mandate: "" }) === JSON.stringify({ ...b, mandate: "" });

@@ -88,21 +88,3 @@ export function mergedWords(c: { merged: string | null; pr: number | null }): st
   if (day && c.pr) return `${day}, pull request #${c.pr}`;
   return day ?? (c.pr ? `Pull request #${c.pr}` : null);
 }
-
-/**
- * The community packs a business sees: the catalog's, and the copies it kept when it added one (so a pack that left
- * the repo still has a page), the higher version of each. Never one with a built-in id, or an id the business uses
- * for a pack it uploaded or exported: its own file wins.
- */
-export function communityHere(catalog: readonly CommunityPack[], copies: readonly Pack[], builtIn: readonly string[], ownIds: readonly string[]): (CommunityPack & { kept: boolean })[] {
-  const skip = new Set([...builtIn, ...ownIds]);
-  const out = new Map<string, CommunityPack & { kept: boolean }>();
-  for (const c of catalog) if (!skip.has(c.pack.id)) out.set(c.pack.id, { ...c, kept: false });
-  for (const p of copies) {
-    if (skip.has(p.id)) continue;
-    const had = out.get(p.id);
-    if (!had) out.set(p.id, { pack: p, merged: null, pr: null, kept: true });
-    else if (had.pack.kind === p.kind && p.version > had.pack.version) out.set(p.id, { pack: p, merged: had.merged, pr: had.pr, kept: true });
-  }
-  return [...out.values()];
-}

@@ -3,9 +3,8 @@
 // at once; Not this opens a words box (optional) with who follows it, saved through the same react action as before
 // (core/reactions.ts saveReaction: words become a rule straight away). A rated run shows a check or a cross, and a tap
 // on it changes the rating. The same row sits on Its work, the Desk's Past work, the run replay and a report's run chips.
-import Link from "next/link";
-import { useEffect, useRef, useState, useTransition } from "react";
-import type { ActionResult, RunGlance } from "../actions";
+import { useState, useTransition } from "react";
+import type { ActionResult} from "../actions";
 import { Toast } from "./client";
 import { RATED_CHIP, type Rated } from "@/core/learning-rules";
 
@@ -69,49 +68,5 @@ export function RateRow({ name, deptName, rated, save, wide, onRated }: {
       )}
       <Toast t={toast} onDone={() => setToast(null)} />
     </>
-  );
-}
-
-/**
- * A report line's run chip (Today and department Overviews): the agent and when, and a check or a cross once its
- * rating is read on a tap or given in this visit (the Overview reads no ratings, to stay fast). A tap opens a small popover with the run's one-line result, read on the tap, and the Rate row.
- */
-export function RunChip({ label, runId, failed, glance, rate }: {
-  label: string; runId: string; failed: boolean;
-  glance: (runId: string) => Promise<RunGlance>;
-  rate: (agentId: string, runId: string, itemId: null, verdict: string, text: string, scope: string) => Promise<ActionResult>;
-}) {
-  const [open, setOpen] = useState(false);
-  const [g, setG] = useState<RunGlance | null>(null);
-  const [rated, setRated] = useState<Rated | null>(null);
-  const box = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    if (!g) glance(runId).then((x) => { if (live) { setG(x); if (x.ok) setRated(x.rated); } }, (e) => { if (live) setG({ ok: false, text: e instanceof Error ? e.message : String(e) }); });
-    const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
-    return () => { live = false; document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
-  }, [open, g, glance, runId]);
-  const look = open ? " open" : rated ? ` ${rated.verdict}` : "";
-  return (
-    <span className="rt-cw" ref={box}>
-      <button type="button" className={`ov-chip rt-rc${look}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
-        {rated ? <b aria-hidden="true">{rated.verdict === "good" ? "✓" : "✕"}</b> : <i className={failed ? "bad" : undefined} />}{label}
-      </button>
-      {open && (
-        <span role="dialog" aria-label="Rate this run" className="rt-pop">
-          {!g ? <span className="rt-sub">Reading the run…</span> : !g.ok ? <span className="rt-sub" role="alert">{g.text}</span> : <>
-            <span className="rt-ph"><span className="rt-av" style={g.hue ? { background: g.hue } : undefined}>{g.name.slice(0, 1).toUpperCase()}</span><b>{g.name} · {g.at}</b></span>
-            <span className="rt-line">{g.line} <Link href={`/runs/${runId}`}>Run ›</Link></span>
-            <RateRow wide name={g.name} deptName={g.deptName} rated={rated}
-              save={g.canRate ? (verdict, text, scope) => rate(g.agentId, runId, null, verdict, text, scope) : null}
-              onRated={setRated} />
-            {!g.canRate && !rated && <span className="rt-sub">An approver rates runs.</span>}
-          </>}
-        </span>
-      )}
-    </span>
   );
 }

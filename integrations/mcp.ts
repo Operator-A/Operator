@@ -23,7 +23,7 @@ import { orgId } from "@/core/tenancy";
 import { MODEL_PROVIDERS, PROVIDER_BY_ID, checkAnswer, errorSaid, readModelKey, type ModelProvider } from "@/core/model-key-rules";
 import { HOOK_ID, SOURCES, SOURCE_BY_ID, readSigningSecret, type EventSource } from "@/core/event-rules";
 import { sameId, shopifySigned, stripeSigned } from "@/core/event-signature";
-import { afterFire, readRoutine, routineVaultId } from "@/core/routine-rules";
+import { afterFire, routineVaultId } from "@/core/routine-rules";
 import { postFire } from "./claude-routine";
 import { looksLikeNotionKey } from "@/core/notion-blocks";
 import { checkNotionKey, notionServer } from "./notion-server";
@@ -1423,12 +1423,6 @@ export async function githubView(): Promise<GitHubView> {
   }
 }
 
-/** The repos turned on for GitHub on Connections (no vault opened). Empty when GitHub isn't connected. */
-export async function githubTurnedOn(): Promise<string[]> {
-  const r = await row("github");
-  return r?.secret ? readRepos(r.settings?.repos) : [];
-}
-
 /**
  * Before a fire of an agent with code work: its repo's default branch and open pull requests, or why GitHub
  * can't be read (the run fires anyway), or off when the repo isn't turned on any more. Never throws.
@@ -1955,18 +1949,6 @@ export async function checkHook(source: EventSource, hook: string, raw: string, 
 // ---- Agents that run in Claude (docs/live-events.md, slice 2): one routine per linked agent
 
 export interface RoutineState { connected: boolean; routine: string | null; paused: string | null; connectedAt: string | null }
-
-/** Seals a linked agent's routine token, with its routine id, after the shape check. Anthropic is asked on the first fire. */
-export async function saveRoutine(agentId: string, routine: unknown, token: unknown): Promise<void> {
-  if (!keys().current) throw new Error(VAULT_MISSING);
-  const read = readRoutine(routine, token);
-  if ("problem" in read) throw new Error(read.problem);
-  const id = routineVaultId(agentId);
-  const now = new Date().toISOString();
-  const { error } = await db().from("mcp_connections").upsert({ id, secret: await sealSecret({ key: read.token } satisfies KeySecret), settings: { agent: agentId, routine: read.routine }, connected_at: now, last_error: null, paused_at: null, updated_at: now }, { onConflict: "id" });
-  if (error) throw new Error(missing(error.message) ? MCP_MISSING : error.message);
-  await logEvent(id, "connected", `Claude routine ${read.routine}`, [read.token]);
-}
 
 /** Forgets a linked agent's routine token. OPERATOR can't fire it from now on. */
 export async function removeRoutine(agentId: string): Promise<void> {

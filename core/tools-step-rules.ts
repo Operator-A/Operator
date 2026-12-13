@@ -322,9 +322,6 @@ export const TOOL_CATEGORIES: readonly ToolCategory[] = [
   part({ id: "team", covers: "where the team chats, tracks work and keeps its code", area: "Team and work", core: false, topic: "other", learns: "who’s doing what", question: "Where does your team keep its work?", value: "Your crew posts its updates where your team already looks.", ready: "Your team’s tools are in reach.",
     tools: [{ name: "GitHub", tile: "github" }, { name: "Slack" }, { name: "Notion" }, { name: "Asana" }] }),
 ];
-/** A part as the shared brain's tool reads it: its id, then what it covers (card 206). */
-export const partWords = (c: Pick<ToolCategory, "id" | "covers">): string => `${c.id} (${c.covers})`;
-export const isCategory = (c: unknown): c is CategoryId => typeof c === "string" && (CATEGORY_IDS as readonly string[]).includes(c);
 
 /** The categories the founder skipped, as stored: only real ones, each once. */
 export function readSkipped(raw: unknown): CategoryId[] {
@@ -359,23 +356,6 @@ export function readPlans(raw: unknown): Plans {
   return out;
 }
 
-/**
- * What is left to finish after setup, for the Company page: a guided part until its tool is connected, an export
- * part until a file with that tool's name is uploaded. `exportKeys` are the service keys of uploaded exports.
- */
-export type FollowUp =
-  | { cat: CategoryId; area: string; kind: "guide"; starter: Starter }
-  | { cat: CategoryId; area: string; kind: "export"; tool: string };
-export function followUps(plans: Plans, connected: ReadonlySet<ToolTileId>, exportKeys: ReadonlySet<string>): FollowUp[] {
-  const out: FollowUp[] = [];
-  for (const c of TOOL_CATEGORIES) {
-    const p = plans[c.id];
-    if (!p || c.tiles.some((t) => connected.has(t))) continue;
-    if (p.kind === "guide" && c.starter) out.push({ cat: c.id, area: c.area, kind: "guide", starter: c.starter });
-    if (p.kind === "export" || p.kind === "uses") { if (!c.tiles.length) continue; const n = checkServiceName(p.tool); if (!("problem" in n) && !exportKeys.has(n.key)) out.push({ cat: c.id, area: c.area, kind: "export", tool: n.name }); }
-  }
-  return out;
-}
 
 /**
  * Where Connect sends the founder back to. Only "start" is a place; anything else is Connections, so it

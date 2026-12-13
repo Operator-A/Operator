@@ -92,9 +92,6 @@ ok(/export async function installTask[\s\S]*?taskPlan\(task, DEPT_SHELLS, AGENT_
 ok(/catch \(e\) \{\s*await undo\(\);/.test(inst), "a failed department or seat write takes back what it made");
 ok(/fillSeat\(plan\.pack, plan\.seat, live, \[\], undefined, by, undo\)/.test(inst), "the agent goes in with nothing granted, and a failure there undoes the department and seats too");
 ok(/await rollBack\(\[\], \[plan\.agentId\]\);\s*await undo\(\);/.test(inst), "agent rows first, then the seats and department");
-const acts = readFileSync("dashboard/packActions.ts", "utf8");
-ok(/export async function pickTask[\s\S]{0,200}await asRole\("owner"\)/.test(acts), "pickTask: the owner only");
-ok(/export async function pickTask[\s\S]*?await audit\(me, "install_task"/.test(acts), "pickTask: audited");
 ok(!/enabled: true|on: true|status: "approved"/.test(readFileSync("core/task-install-rules.ts", "utf8")), "nothing is switched on or approved");
 
 console.log(`check:task-install ok (${n} checks)`);

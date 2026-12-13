@@ -5,12 +5,10 @@ import "server-only";
 // file (lint), and nothing here chooses a recipient, URL, product or category.
 import { db } from "@/core/db";
 import { orgId } from "@/core/tenancy";
-import { actor } from "@/core/actor";
-import { lessonsFor } from "@/core/lessons";
 import type { EffectView, LessonView } from "@/core/learning-rules";
 import {
-  agentLines, cleanFileName, cutText, deskFiles, deskPath, isTextKind, leftOffOf, notebook, pastKeep, pastWork, roomFor, sheetText, sniff, sizeWords,
-  DESK_CAPS, FILE_KINDS, WORK_TRIGGERS, NOTEBOOK_LINES, type DeskFile, type DeskFileRow, type DeskRow, type LeftOff, type NoteLine, type PastRun,
+  cleanFileName, cutText, deskFiles, deskPath, isTextKind, leftOffOf, notebook, pastKeep, roomFor, sheetText, sizeWords,
+  DESK_CAPS, FILE_KINDS, type DeskFile, type DeskFileRow, type DeskRow, type LeftOff, type NoteLine, type PastRun,
 } from "@/core/desk-rules";
 
 /** The private bucket desk files are kept in (migration 20270203090000_desk_files.sql). */
@@ -32,29 +30,6 @@ export interface DeskView {
 }
 
 const safeId = (id: string) => { if (!/^[a-z0-9_]{1,60}$/.test(id)) throw new Error("Not an agent id"); return id; };
-
-/** One agent's desk, read in one round (its queries in parallel). */
-export async function deskView(agentId: string, agentName: string): Promise<DeskView> {
-  safeId(agentId);
-  const [mem, runs, files, lessons] = await Promise.all([
-    db().from("agent_memory").select("id, grp, text, source, source_tag, trust, state, created_at").eq("agent_id", agentId)
-      .in("grp", ["standing_order", "note", "working", "left_off"]).in("state", ["kept", "proposed"])
-      .order("created_at", { ascending: false }).limit(200),
-    db().from("agent_runs").select("id, started_at, trigger, status, summary").eq("agent_id", agentId)
-      .in("trigger", [...WORK_TRIGGERS]).in("status", ["ok", "failed"])
-      .order("started_at", { ascending: false }).limit(20),
-    db().from("desk_files").select(FILE_COLS).eq("agent_id", agentId).is("removed_at", null).order("created_at", { ascending: false }).limit(DESK_CAPS.files + 10),
-    lessonsFor(agentId, agentName).catch(() => null),
-  ]);
-  const live = files.error ? null : deskFiles((files.data ?? []) as DeskFileRow[]);
-  const rows = (mem.data ?? []) as DeskRow[];
-  const lines = notebook(rows, agentName);
-  return {
-    leftOff: leftOffOf(rows), lines, agentCount: agentLines(lines), cap: NOTEBOOK_LINES,
-    past: pastWork((runs.data ?? []) as { id: string; started_at: string; trigger: string; status: string; summary: string | null }[]),
-    files: live, usedBytes: (live ?? []).reduce((n, f) => n + f.bytes, 0), lessons,
-  };
-}
 
 /**
  * A short read of the desk (agent desk slice 4) for a Claude routine's fire note and OPERATOR MCP's get_agent: where it
@@ -90,74 +65,6 @@ async function liveFiles(agentId: string): Promise<DeskFileRow[]> {
 export async function listDeskFiles(agentId: string): Promise<DeskFile[]> {
   safeId(agentId);
   return deskFiles(await liveFiles(agentId));
-}
-
-/**
- * The owner's upload, step 1: checks the name, the size they say and the room on the desk, then hands back a signed
- * address the browser puts the file to directly (files are bigger than a server action may carry). Nothing is kept
- * on the desk until step 2 checks what arrived.
- */
-export async function startDeskUpload(agentId: string, rawName: string, bytes: number): Promise<{ id: string; name: string; url: string; type: string }> {
-  safeId(agentId);
-  const n = cleanFileName(rawName);
-  if ("problem" in n) throw new Error(n.problem);
-  if (!Number.isFinite(bytes) || bytes <= 0) throw new Error("That file is empty.");
-  if (bytes > DESK_CAPS.fileBytes) throw new Error(`A desk file can be up to ${sizeWords(DESK_CAPS.fileBytes)} (this is ${sizeWords(bytes)}).`);
-  const room = roomFor(await liveFiles(agentId), bytes, n.name);
-  if ("problem" in room) throw new Error(room.problem);
-  const id = crypto.randomUUID();
-  const { data, error } = await db().storage.from(DESK_BUCKET).createSignedUploadUrl(deskPath(await orgId(), agentId, id, n.ext));
-  if (error || !data) throw new Error(`The desk couldn’t take a file right now (${(error?.message ?? "no address").slice(0, 100)}).`);
-  return { id, name: n.name, url: data.signedUrl, type: FILE_KINDS[n.ext] };
-}
-
-/**
- * The owner's upload, step 2: reads what arrived, checks its real size, its kind (by its first bytes) and the room
- * again, then keeps it. A file with the same name the owner added before is replaced (the old one is removed, kept 30
- * days). Anything that fails a check is deleted.
- */
-export async function finishDeskUpload(agentId: string, id: string, rawName: string): Promise<DeskFile> {
-  safeId(agentId);
-  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error("Unknown upload.");
-  const n = cleanFileName(rawName);
-  if ("problem" in n) throw new Error(n.problem);
-  const path = deskPath(await orgId(), agentId, id, n.ext);
-  const drop = () => db().storage.from(DESK_BUCKET).remove([path]).catch(() => undefined);
-  const { data: blob, error } = await db().storage.from(DESK_BUCKET).download(path);
-  if (error || !blob) throw new Error("The file didn’t arrive. Try again.");
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  const fail = async (why: string): Promise<never> => { await drop(); throw new Error(why); };
-  if (bytes.length > DESK_CAPS.fileBytes) return fail(`A desk file can be up to ${sizeWords(DESK_CAPS.fileBytes)}.`);
-  if (!sniff(n.ext, bytes)) return fail(`That file isn’t really a .${n.ext} file, so it wasn’t kept.`);
-  const files = await liveFiles(agentId);
-  const room = roomFor(files, bytes.length, n.name);
-  if ("problem" in room) return fail(room.problem);
-  const { data: row, error: ie } = await db().from("desk_files").insert({
-    id, agent_id: agentId, name: n.name, ext: n.ext, path, bytes: bytes.length, source: "owner", trust: "note", added_by: actor(),
-  }).select(FILE_COLS).single();
-  if (ie || !row) return fail(`The file couldn’t be recorded (${(ie?.message ?? "").slice(0, 100)}).`);
-  const old = files.filter((f) => f.name === n.name).map((f) => f.id);
-  if (old.length) await db().from("desk_files").update({ removed_at: new Date().toISOString() }).in("id", old);
-  return deskFiles([row as DeskFileRow])[0];
-}
-
-/** Removes a file from the desk: agents stop seeing it at once; the file itself is deleted after 30 days. */
-export async function removeDeskFile(agentId: string, id: string): Promise<string> {
-  safeId(agentId);
-  const { data, error } = await db().from("desk_files").update({ removed_at: new Date().toISOString() }).eq("agent_id", agentId).eq("id", id).is("removed_at", null).select("name");
-  if (error) throw new Error(error.message);
-  if (!data?.length) throw new Error("That file is already gone.");
-  return String(data[0].name);
-}
-
-/** A short signed link to download one file (the Desk tab), named as it is on the desk. Null when it's gone. */
-export async function deskFileLink(agentId: string, id: string, seconds = 120): Promise<string | null> {
-  safeId(agentId);
-  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
-  const { data } = await db().from("desk_files").select("path, name").eq("agent_id", agentId).eq("id", id).is("removed_at", null).maybeSingle();
-  if (!data?.path) return null;
-  const { data: s } = await db().storage.from(DESK_BUCKET).createSignedUrl(String(data.path), seconds, { download: String(data.name) });
-  return s?.signedUrl ?? null;
 }
 
 /** Text out of a file's bytes: text kinds as they are, a PDF's text, a spreadsheet's first sheet as CSV. */

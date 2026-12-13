@@ -43,14 +43,6 @@ export function readRunLength(raw: unknown): RunLengthSetting {
   return { length, capUsd };
 }
 
-/** What the owner typed, checked before it is saved: refused (with why) rather than clamped. */
-export function checkRunLength(length: unknown, capUsd: unknown): RunLengthSetting | { problem: string } {
-  if (length !== "quick" && length !== "long") return { problem: "Pick Quick or Long." };
-  const c = Number(capUsd);
-  if (length === "long" && (!Number.isFinite(c) || c < LONG.cap.min || c > LONG.cap.max)) return { problem: `Pick a cost cap from $${LONG.cap.min.toFixed(2)} to $${LONG.cap.max.toFixed(2)} a run.` };
-  return { length, capUsd: length === "long" ? round2(c) : LONG.cap.default };
-}
-
 export interface Limits { maxSteps: number; maxCostUsd: number; maxMs: number; long: boolean }
 
 /** A run's limits: the spec's own for Quick; Long's steps and time with the owner's cap. */
@@ -61,22 +53,6 @@ export function runLimits(spec: { maxSteps: number; maxCostUsd: number }, rl: Ru
 
 /** Only these runs may be long: the agent doing its job (on a schedule, by hand or in a chain). A try or a chat stays Quick. */
 export const mayRunLong = (trigger: string) => trigger === "cron" || trigger === "manual" || trigger === "chain";
-
-/** What lets a run do or spend more than now, in plain words; [] when nothing does. Needs a confirm, like a looser spec. */
-export function lengthLooser(now: RunLengthSetting, next: RunLengthSetting, spec: { maxSteps: number; maxCostUsd: number }): string[] {
-  const a = runLimits(spec, now), b = runLimits(spec, next);
-  const out: string[] = [];
-  if (b.maxSteps > a.maxSteps) out.push(`steps per run go from ${a.maxSteps} to ${b.maxSteps}`);
-  if (b.maxCostUsd > a.maxCostUsd) out.push(`cost per run goes from $${a.maxCostUsd.toFixed(2)} to $${b.maxCostUsd.toFixed(2)}`);
-  if (b.maxMs > a.maxMs) out.push(`a run may take up to ${Math.round(b.maxMs / 60_000)} minutes`);
-  return out;
-}
-
-/** One line for the Run length part. */
-export function lengthWords(spec: { maxSteps: number; maxCostUsd: number }, rl: RunLengthSetting): string {
-  const l = runLimits(spec, rl);
-  return `${l.long ? "Long" : "Quick"} · up to ${l.maxSteps} steps, ${Math.round(l.maxMs / 60_000)} minutes and $${l.maxCostUsd.toFixed(2)} a run`;
-}
 
 // ---- Where a run is: what a hop decides before each model turn.
 
@@ -123,37 +99,6 @@ export const isLiveRun = (r: { status: string; started_at: string; hops?: number
 
 // ---- The live card on Its work.
 
-export interface LiveStep { tool: string | null; kind: string; ok: boolean; costUsd: number }
-export interface LiveCard {
-  runId: string;
-  steps: number; maxSteps: number; stepPct: number;
-  spent: number; cap: number; spentPct: number;
-  minutes: number; maxMinutes: number; timePct: number;
-  /** The last few things it did, newest last, in plain words. */
-  lines: { label: string; done: boolean }[];
-  stopping: boolean;
-}
-
-const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, Math.round((a / b) * 100))) : 0);
-
-/** The live card from the run row and its saved steps. Steps count tool calls, as the limit does. */
-export function liveCard(o: { runId: string; startedAt: string; now: number; limits: { maxSteps: number; maxCostUsd: number; maxMs: number }; steps: readonly LiveStep[]; stopAt: string | null; label: (tool: string) => string }): LiveCard {
-  const tools = o.steps.filter((s) => s.kind === "tool");
-  const spent = round2(o.steps.reduce((m, s) => m + (Number.isFinite(s.costUsd) ? s.costUsd : 0), 0));
-  const minutes = Math.max(0, Math.floor((o.now - Date.parse(o.startedAt)) / 60_000));
-  const maxMinutes = Math.round(o.limits.maxMs / 60_000);
-  const last = tools.slice(-4);
-  return {
-    runId: o.runId,
-    steps: tools.length, maxSteps: o.limits.maxSteps, stepPct: pct(tools.length, o.limits.maxSteps),
-    spent, cap: o.limits.maxCostUsd, spentPct: pct(spent, o.limits.maxCostUsd),
-    minutes, maxMinutes, timePct: pct(minutes, maxMinutes),
-    // the newest is what it is on now; the ones before are done
-    lines: last.map((s, i) => ({ label: o.label(s.tool ?? "a step"), done: i < last.length - 1 })),
-    stopping: !!o.stopAt,
-  };
-}
-
 /** The limits a live long run was started with, read back from its saved place; null when it isn't one. */
 export function limitsOf(raw: unknown): { maxSteps: number; maxCostUsd: number; maxMs: number } | null {
   const r = (raw && typeof raw === "object" ? raw : null) as Record<string, unknown> | null;
@@ -161,19 +106,4 @@ export function limitsOf(raw: unknown): { maxSteps: number; maxCostUsd: number; 
   const maxSteps = Number(r.maxSteps), maxCostUsd = Number(r.maxCostUsd), maxMs = Number(r.maxMs);
   if (![maxSteps, maxCostUsd, maxMs].every(Number.isFinite)) return null;
   return { maxSteps: Math.min(maxSteps, LONG.maxSteps), maxCostUsd: Math.min(maxCostUsd, LONG.cap.max), maxMs: Math.min(maxMs, LONG.maxMinutes * 60_000) };
-}
-
-/** A run's line in the list under Its work: "Long · 41 steps · $2.30 · 22 min". */
-export function runLengthLine(m: { long?: number; tool_calls?: number } | null | undefined, costUsd: number, minutes: number | null): string | null {
-  if (!m?.long) return null;
-  return `Long · ${m.tool_calls ?? 0} steps · $${costUsd.toFixed(2)}${minutes != null ? ` · ${minutes} min` : ""}`;
-}
-
-/**
- * About what a month of long runs costs at this agent's pace: runs a month times its real average cost per long
- * run, or the cap when there is no history yet (never more than the cap per run).
- */
-export function longMonth(o: { runsPerMonth: number; capUsd: number; avgLongUsd: number | null }): number {
-  const per = o.avgLongUsd != null && o.avgLongUsd > 0 ? Math.min(o.avgLongUsd, o.capUsd) : o.capUsd;
-  return Math.round(o.runsPerMonth * per);
 }
