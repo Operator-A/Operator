@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { ActionResult } from "../actions";
 import { Modal, Toast, type Confirm } from "./client";
+import { Select } from "@/dashboard/components/select";
 
 // Each field sits in a column, so no flex basis here: in a column it sets the height, not the width.
 const input = { width: "100%", minWidth: 0, background: "var(--card)", border: "1px solid var(--bd)", fontSize: 14 } as const;
@@ -124,10 +125,7 @@ export function ToolOnForm({ tool, inputs, initial, save, controls, editing }: {
         <label key={i.name} style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12.5, fontWeight: 600 }}>
           <span>{i.name}{i.required ? " (needed)" : ""} <span className="muted" style={{ fontWeight: 400 }}>{i.kind === "choice" ? `one of ${i.options?.join(", ")}` : i.kind}{i.about ? `. Server says: ${i.about}` : ""}</span></span>
           {i.kind === "choice" || i.kind === "boolean" ? (
-            <select id={`tool-${sid}-pin-${i.name}`} className="input" value={pins[i.name] ?? ""} onChange={(e) => setPins({ ...pins, [i.name]: e.target.value })} style={input}>
-              <option value="">Not pinned</option>
-              {(i.kind === "boolean" ? ["true", "false"] : i.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
-            </select>
+            <Select id={`tool-${sid}-pin-${i.name}`} title={i.name} value={pins[i.name] ?? ""} onChange={(v) => setPins({ ...pins, [i.name]: v })} style={{ width: "100%" }} options={[{ value: "", label: "Not pinned" }, ...(i.kind === "boolean" ? ["true", "false"] : i.options ?? []).map((o) => ({ value: o, label: o }))]} />
           ) : (
             <input id={`tool-${sid}-pin-${i.name}`} className="input" value={pins[i.name] ?? ""} maxLength={300} placeholder="Not pinned" onChange={(e) => setPins({ ...pins, [i.name]: e.target.value })} style={input} />
           )}

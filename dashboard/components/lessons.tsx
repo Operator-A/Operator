@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { EVIDENCE_CAPS, keepChoices, keepNeedsOwner, keptWhereWords, type DeskSince, type EffectView, type Evidence, type KeepWhere, type LessonView } from "@/core/learning-rules";
+import { Select } from "@/dashboard/components/select";
 
 type Result = { ok: boolean; text: string };
 
@@ -45,9 +46,9 @@ export function KeepPicker({ agentName, deptName, owner, busy, onKeep, onClose, 
           )}
         </div>
         {pick === "skill" && canSkill && (
-          <label className="ls-skill"><span>Skill</span>
-            <select value={skill} onChange={(e) => setSkill(e.target.value)}>{skills!.map((k) => <option key={k.id} value={k.id}>{k.title}</option>)}</select>
-          </label>
+          <div className="ls-skill"><span>Skill</span>
+            <Select label="Skill" value={skill} onChange={setSkill} options={skills!.map((k) => ({ value: k.id, label: k.title, icon: "book-open" }))} />
+          </div>
         )}
         <span className="ls-row">
           <button type="button" className="ls-btn" onClick={onClose}>Cancel</button>

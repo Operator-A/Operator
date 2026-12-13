@@ -12,6 +12,7 @@ import { dimCard, Toast } from "@/dashboard/components/client";
 import type { CardField } from "@/core/edit-rules";
 import type { CardRevision } from "@/core/revise-rules";
 import type { ActionResult } from "@/dashboard/actions";
+import { Select } from "@/dashboard/components/select";
 
 export const PencilIcon = () => <svg className="ce-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>;
 export const CrossIcon = () => <svg className="ce-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>;
@@ -252,11 +253,11 @@ export function CardEdit({ id, agentName, deptName, edit, draft, middle, lead, t
           <input placeholder="e.g. Lead with what the customer gets" value={teach} maxLength={TEACH_MAX} disabled={busy} onChange={(e) => setTeach(e.target.value)} />
         </label>
         <label className="ce-t ce-who">Who follows it
-          <select value={scope} disabled={busy} onChange={(e) => setScope(e.target.value)}>
-            <option value="agent">{agentName}</option>
-            {deptName && <option value="department">Everyone in {deptName}</option>}
-            <option value="crew">Everyone</option>
-          </select>
+          <Select label="Who follows it" value={scope} disabled={busy} onChange={setScope} options={[
+            { value: "agent", label: agentName, icon: "bot" },
+            ...(deptName ? [{ value: "department", label: `Everyone in ${deptName}`, icon: "users" }] : []),
+            { value: "crew", label: "Everyone", icon: "users" },
+          ]} />
         </label>
       </span>
       <div className={k.acts}>
