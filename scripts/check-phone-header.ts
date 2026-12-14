@@ -1,5 +1,6 @@
 // The phone header (decided 2026-12-14, the floating pill; docs/control-room.md): `npm run check:phone-header`.
-// 1. Rules: the pill's first line names the page from its path; the second says how many runs work only when some do.
+// 1. Rules: the pill's first line names the page from its path; the second says how many runs work only when some do. A
+//    page you drilled into gets a back arrow up one level, to that page as you left it; a page the menu lists keeps the menu.
 // 2. Source: the frame draws the pill (the page's name, the business, the working count) between the menu and the bell; the
 //    OPERATOR mark and the page skeleton's own title pill are gone, and no Ask button is in the header.
 // 3. Layout: the real globals.css in Chromium at phone sizes: one row of menu, pill and bell, each 44px tall, none
@@ -8,7 +9,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { phoneTitle, workingLine } from "../dashboard/phone-header-rules";
+import { backHref, phoneParent, phoneTitle, workingLine } from "../dashboard/phone-header-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const css = read("app/globals.css");
@@ -31,6 +32,20 @@ assert.equal(phoneTitle("/teamwork"), "OPERATOR", "a prefix matches only whole p
 assert.equal(workingLine(0), null, "nothing running: the second line is just the business");
 assert.equal(workingLine(2), "2 working");
 
+// the back arrow: menu pages keep the menu, nested pages go up one level
+for (const top of ["/", "/?view=list", "/jobs", "/inbox", "/team", "/handbook", "/skills", "/activity", "/connections", "/settings", "/live", "/settings/"])
+  assert.equal(phoneParent(top), null, `${top} is in the menu: it keeps the menu button`);
+const UP: [string, string][] = [
+  ["/jobs/new", "/"], ["/jobs/abc", "/"], ["/jobs/abc?step=2", "/"], ["/jobs/abc/edit", "/jobs/abc"], ["/jobs/library", "/jobs/new"],
+  ["/jobs/library/meta-ad", "/jobs/library"], ["/runs/42", "/activity"], ["/team/a1", "/team"], ["/connections/c1", "/connections"],
+  ["/connections/ai/claude", "/connections"], ["/connections/add", "/connections"], ["/handbook/voice", "/handbook"],
+  ["/handbook/chapter/voice", "/handbook"], ["/handbook/interview/voice", "/handbook/voice"], ["/handbook/walk", "/handbook"],
+  ["/handbook/walk/voice", "/handbook/walk"], ["/settings/people", "/settings"], ["/skills/s1", "/skills"], ["/skills/browse", "/skills"],
+];
+for (const [from, to] of UP) assert.equal(phoneParent(from), to, `${from} goes back to ${to}`);
+assert.equal(backHref("/", new Map([["/", "/?view=list"]])), "/?view=list", "back to the Overview's List if that's how you left it");
+assert.equal(backHref("/team", new Map([["/", "/?view=list"]])), "/team", "a page you haven't seen: its plain link");
+
 // 2. source
 assert.match(frame, /<PhoneTitle biz=\{biz\.name\} working=\{live\.length\} \/>/, "the frame draws the pill with the business and the working count");
 assert.ok(frame.indexOf("<MenuButton") < frame.indexOf("<PhoneTitle") && frame.indexOf("<PhoneTitle") < frame.indexOf("hp-bell"), "menu, pill, bell, in that order");
@@ -38,6 +53,11 @@ assert.ok(!/brand phone-only|brand-word">OPERATOR/.test(frame), "the OPERATOR ma
 assert.ok(!/dp-ttl/.test(css + read("dashboard/components/skeletons.tsx")), "the skeleton's own title pill is gone (the frame's shows while a page loads)");
 assert.ok(!/AskButton|hp-ask/.test(frame + css), "no Ask button in the header");
 assert.match(pill, /className="ph-ttl phone-only"/, "the pill is for phones only");
+const client = read("dashboard/components/client.tsx");
+const btn = client.slice(client.indexOf("export function MenuButton"), client.indexOf("export function SideMenu"));
+assert.match(btn, /const parent = phoneParent\(path\)/, "the left button asks the rules whether this page is nested");
+assert.match(btn, /<Link href=\{backHref\(parent, seen\)\} className="round menu-btn ph-back" aria-label="Back"/, "a nested page's left button is a Back link, phones only");
+assert.match(btn, /<Icon name="arrow-left" \/>/, "drawn as a back arrow");
 assert.match(pill, /aria-label=\{`\$\{title\}, back to top`\}/, "a tap brings the page back to its top, and says so");
 assert.ok(!/router\.refresh|setInterval/.test(pill), "the pill re-renders nothing on its own");
 

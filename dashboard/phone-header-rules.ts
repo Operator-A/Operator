@@ -31,3 +31,33 @@ export function phoneTitle(path: string): string {
 export function workingLine(n: number): string | null {
   return n > 0 ? `${n} working` : null;
 }
+
+// The back arrow (decided 2026-12-14, the owner: "on nested pages, we should have a back arrow instead of the hamburger menu"):
+// a page you drill into (a job, its edit, New job, a run, one connection, one skill...) gets a round back arrow where the menu
+// was, going up one level; a page the menu lists keeps the menu. Where a step up isn't just "drop the last part", it is named.
+const PARENTS: [RegExp, string | ((m: RegExpMatchArray) => string)][] = [
+  [/^\/jobs\/library\/[^/]+$/, "/jobs/library"], // a library job: back to the library
+  [/^\/jobs\/library$/, "/jobs/new"], // the library opens from New job
+  [/^\/jobs\/([^/]+)\/edit$/, (m) => `/jobs/${m[1]}`], // a job's editor: back to the job
+  [/^\/jobs\/[^/]+$/, "/"], // a job or New job: the jobs live on the Overview
+  [/^\/runs\/[^/]+$/, "/activity"], // a run opens from Activity
+  [/^\/handbook\/interview\/([^/]+)$/, (m) => `/handbook/${m[1]}`], // the interview opens from its section
+  [/^\/handbook\/walk\/[^/]+$/, "/handbook/walk"],
+];
+
+/** Where the back arrow goes, or null on a page the menu lists (it keeps the menu button). */
+export function phoneParent(path: string): string | null {
+  const p = (path.split(/[?#]/)[0] || "/").replace(/\/+$/, "") || "/";
+  const parts = p.split("/").filter(Boolean);
+  if (parts.length < 2) return null;
+  for (const [re, to] of PARENTS) {
+    const m = p.match(re);
+    if (m) return typeof to === "string" ? to : to(m);
+  }
+  return `/${parts[0]}`;
+}
+
+/** The back arrow's link: the parent as you last left it (the Overview's List, a filter), else the parent itself. */
+export function backHref(parent: string, seen: ReadonlyMap<string, string>): string {
+  return seen.get(parent) ?? parent;
+}
