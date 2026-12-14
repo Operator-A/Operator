@@ -1168,7 +1168,7 @@ const TOOLS_LIST: ToolDef[] = [
       const args: Record<string, unknown> = {};
       if (category) { args.category_id = category.id; args.category = category.label; }
       if (memo) args.note = memo;
-      const refused = refuseProposal(ctx.agentId, ANNOTATE, charge.id, args);
+      const refused = refuseProposal(ctx.agentId, ANNOTATE, charge.id, args, 200, ctx.granted ?? null);
       if (refused) return { problem: refused };
       return {
         gatewayTool: ANNOTATE, target: charge.id, args,
@@ -1191,7 +1191,7 @@ const TOOLS_LIST: ToolDef[] = [
     stage: (input, ctx) => {
       const lead = input.lead as Pick;
       const args = { subject: String(input.subject), body: String(input.body) };
-      const refused = refuseProposal(ctx.agentId, DRAFT_EMAIL, lead.id, args);
+      const refused = refuseProposal(ctx.agentId, DRAFT_EMAIL, lead.id, args, 200, ctx.granted ?? null);
       if (refused) return { problem: refused };
       return { gatewayTool: DRAFT_EMAIL, target: lead.id, args, actionType: "email_draft", title: lead.label, preview: { to: lead.label, subject: args.subject, body: args.body, why: input.why } };
     },

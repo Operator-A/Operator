@@ -6,7 +6,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { RETIRE_WHY_MAX, TRAINING_RUNS, allowLocked, allowLockedWhy, breachStage, finished, onDutyStage, planMove, readStage, retiredRows, retireWhy, stepLines, streak, turnedDownOf, verdictsOf, } from "../core/lifecycle-rules";
-import { planUse } from "../core/tool-use-rules";
 
 const src = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const since = "2026-12-01T00:00:00Z";
@@ -105,20 +104,6 @@ assert.deepEqual(retiredRows(rows, new Set(["hal", "rae"])), [{ id: "hal", at: "
 assert.match(stepLines("training", 2, "Dec 3").training, /2 of 5/);
 assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
 
-// planUse refuses a write on Allow while training, not Ask me or Off, and not a read
-{
-  const tags = { id: "shopify_tag", label: "Tag orders", kind: "action", becomes: "shopify.add_tags", agents: "granted" as const };
-  const base = { kind: "write" as const, defs: [tags], agentId: "sam", tools: ["shopify_tag"], level: "draft" as const, name: "Sam" };
-  const r = planUse({ ...base, use: "allow", stage: "training" });
-  assert.ok("problem" in r && /in training/.test(r.problem));
-  assert.ok("problem" in planUse({ ...base, use: "allow", stage: "new" }));
-  assert.ok(!("problem" in planUse({ ...base, use: "allow", stage: "own" })));
-  assert.ok(!("problem" in planUse({ ...base, use: "allow" })), "before the migration nothing is locked");
-  assert.ok(!("problem" in planUse({ ...base, use: "off", stage: "training" })), "Off always works");
-  const read = planUse({ kind: "read", defs: [{ id: "q", label: "Q", kind: "read" }], agentId: "sam", tools: [], level: null, use: "allow", stage: "training" });
-  assert.ok(!("problem" in read), "a read tool's Allow is just holding it");
-}
-
 // wiring
 {
   const actions = src("dashboard/actions.ts");
@@ -129,7 +114,6 @@ assert.equal(stepLines("own", 0, "Dec 3").own, "Since Dec 3");
   assert.match(fn("skipTraining"), /if \(!confirmed\)/, "Skip training asks for a confirm");
   assert.match(fn("sendBackToTraining"), /asRole\("approver"\)/, "sending back only restricts, so an approver may");
   assert.match(fn("setEnabled"), /startTraining\(\[agentId\]\)/, "putting a new hire on duty starts its training");
-  assert.match(actions, /planUse\(\{[^}]*stage: st\?\.stage/, "Can do and Connections pass the stage to planUse");
   for (const f of ["graduateAgent", "skipTraining", "sendBackToTraining"]) assert.match(fn(f), /audit\(me, "/, `${f} is on Audit`);
   const trust = src("core/trust.ts");
   assert.match(trust, /export async function acceptOffer[\s\S]{0,120}await mayAllow\(agentId\)/, "accepting a suggestion is locked in training too");

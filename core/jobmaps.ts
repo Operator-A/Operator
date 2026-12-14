@@ -17,6 +17,7 @@ import { enqueue, kick } from "@/core/jobs";
 import { orgTz } from "@/core/tz";
 import { dayTitle, localDate } from "@/core/time";
 import { TOOLS, TOOL_LIST } from "@/core/tools/catalog";
+import { customMenu, hostedMenu } from "@/core/tools/custom";
 import { MODEL_LIST } from "@/integrations/models";
 import { imageClient, videoClient } from "@/integrations/llm";
 import { IMAGE_MODELS, costOf, imageModel } from "@/core/image-rules";
@@ -45,6 +46,17 @@ export function jobCatalog(): Catalog {
   return { tools, models: new Set(MODEL_LIST.map((m) => m.id)), images: new Set(IMAGE_MODELS.map((m) => m.id)) };
 }
 
+/**
+ * The catalog with the reads the owner turned on now (a hosted server's own tools, a server they added): a step may pick
+ * one, and the owner's save grants it to the step's doer like any read. Read from the saved rows, never the request.
+ */
+export async function jobCatalogNow(): Promise<Catalog> {
+  const cat = jobCatalog();
+  const on = await Promise.all([customMenu().catch(() => []), hostedMenu().catch(() => [])]);
+  const added = Object.fromEntries(on.flat().flatMap((s) => s.tools.map((t) => [t.id, { kind: "read", label: t.label }] as const)));
+  return { ...cat, tools: { ...cat.tools, ...added } };
+}
+
 const MISSING = "Jobs need the migration 20270225090000_job_maps.sql applied first.";
 const missing = (m: string) => (/job_map|relation .* does not exist|shown/i.test(m) ? MISSING : m);
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -63,6 +75,22 @@ const asStep = (r: Record<string, unknown>): StepRow => ({ ...(r as unknown as S
 const mapOf = (r: { title: string; why: string | null; budget_usd: number; steps: JobStep[]; start?: JobStart }): JobMap => ({ title: r.title, why: r.why ?? "", budgetUsd: r.budget_usd, steps: r.steps, start: r.start });
 
 // ---- Reading
+
+/** One saved step that uses tools: which job, which step, what it reads and the one action it proposes. */
+export interface ToolStepUse { jobId: string; job: string; key: string; step: string; tools: string[]; action: string | null; doer: string | null }
+
+/**
+ * Every saved job's tool steps (Connections lists, per tool, the jobs and steps that use it). Reads the saved maps only:
+ * a step's tools are what the owner's save granted its doer.
+ */
+export async function toolStepUses(): Promise<ToolStepUse[]> {
+  const { data, error } = await db().from("job_maps").select("id, title, steps").eq("state", "ready").order("title").limit(200);
+  if (error) return [];
+  return ((data ?? []) as { id: string; title: string; steps: JobStep[] | null }[]).flatMap((j) => (j.steps ?? []).flatMap((s): ToolStepUse[] =>
+    s.kind === "model" || s.kind === "action"
+      ? [{ jobId: j.id, job: j.title, key: s.key, step: s.title, tools: [...(s.tools ?? [])], action: s.kind === "action" ? s.action : null, doer: s.doer ?? null }]
+      : []));
+}
 
 /** Every job with its latest run and that run's steps, in two reads side by side, then one for the steps. */
 export async function listJobs(): Promise<{ jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]> } | { missing: string }> {
@@ -208,7 +236,7 @@ export async function deptNames(): Promise<string[]> {
 
 /** Saves a new map or a new version of one (owner only; the caller checks). Problems come back in plain words. */
 export async function saveJob(id: string | null, raw: unknown, me: { email: string }): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
-  const { map, problems } = readMap(raw, jobCatalog());
+  const { map, problems } = readMap(raw, await jobCatalogNow());
   if (problems.length) return { ok: false, text: problems.slice(0, 6).join(" ") };
   try {
     let before: JobRow | null = null;
@@ -288,7 +316,7 @@ export async function startRun(jobId: string, practice: boolean, facts: Prefligh
   if (!got) return { ok: false, text: "That job isn't here." };
   if ("missing" in got) return { ok: false, text: got.missing };
   const map = mapOf(got.job);
-  const problems = preflight(map, facts, practice, jobCatalog());
+  const problems = preflight(map, facts, practice, await jobCatalogNow());
   if (problems.length) return { ok: false, text: "Fix these first, then start again.", problems };
   const { count, error: ce } = await db().from("job_map_runs").select("id", { count: "exact", head: true }).eq("state", "running");
   if (ce) return { ok: false, text: missing(ce.message) };

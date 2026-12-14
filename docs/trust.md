@@ -1,8 +1,9 @@
 # What agents may do: Off, Ask me, Allow
 
-Decided 2026-12-05: the owner, not OPERATOR, decides what each agent may do with each tool. On a connection's Tools
-tab (`/connections/<id>`, `dashboard/components/connectionUse.tsx`) and on the agent page's Can do, the owner picks,
-per agent and per tool:
+Decided 2026-12-05: the owner, not OPERATOR, decides what each agent may do with each tool. Since jobs replaced agents
+(decided 2026-12-12) a job step's doer is the agent: the owner's Save map gives it its reads and its one action, and a
+writing step's Ask me / Allow is set on the job's page or on that tool's row on a connection's Tools tab (both are
+`setJobStepLevel`, which lists each job step that uses the tool, 2026-12-14). The levels mean:
 
 | Pick | What happens | Stored as |
 | --- | --- | --- |
@@ -12,12 +13,11 @@ per agent and per tool:
 
 Read-only tools are Off or Allow. Reports are given on the agent page (Saves its result to).
 
-**Who changes it.** Only owners (`setRowUse`, `setAgentToolUse` in `dashboard/actions.ts`, `asRole("owner")`), logged on
-Audit as `set_tool_use`. The pick changes the live version at once (no draft or try: it changes what the agent may use,
-not what it is told), and an open draft gets the same change. A pick that lets an agent do more (gives it an action, or
-moves a write tool to Allow) needs `DASHBOARD_CONTROLS=on` and a confirm; Off and Ask me never do. The plan is worked out
-in code (`core/tool-use-rules.ts` `planUse`, `npm run check:tool-use`). A write tool that code lets only some agents
-hold (`agents` on its catalog entry) can't be given to another. A store action still needs Shopify's scope first.
+**Who changes it.** A step's tools change only by the owner's Save map. Allow is owner only (`setJobStepLevel`), needs
+real runs on and a confirm; any approver may put a step back to Ask me. Every action type is granted (since 2026-12-14,
+Mercury's receipt, category and memo and Gmail's draft to a lead too): any step the owner gives it may hold it, and the
+gateway checks the grant when it is proposed and again right before it is applied. A store action still needs Shopify's
+scope first.
 
 **The safety floor holds at every level.** Every pick goes through the same gateway: the allow-list, caps and refusals
 run when the action is proposed, and the live re-checks run again right before the write, inside `withRun` (so only

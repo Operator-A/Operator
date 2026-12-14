@@ -11,27 +11,18 @@ import { discardLesson, forgetMemory} from "@/core/memory";
 import { keepLessonFor} from "@/core/lessons";
 import { saveReaction } from "@/core/reactions";
 import { applyApproved, cancelScheduled, decide, decideWithTrust, loadCaps, retry } from "@/core/gateway";
-import { acceptOffer, declineOffer, demote, levelOf, setLevel } from "@/core/trust";
+import { acceptOffer, declineOffer, demote } from "@/core/trust";
 import { backToTraining, moveStage, rehireNow, retireNow, stageOf, startTraining, trainingOf } from "@/core/lifecycle";
 import { planMove} from "@/core/lifecycle-rules";
-import { LEVEL_WORDS, USE_WORDS, isOwnerUse, isRejectKind, type OwnerUse } from "@/core/trust-rules";
-import { planUse } from "@/core/tool-use-rules";
-import { rowDefs } from "./connection-page";
-import { CONN_BY_ID, isConnId } from "./connections";
-import { TOOLS as WRITE_TOOLS, type ToolName } from "@/core/gateway/policy";
+import { LEVEL_WORDS, isRejectKind } from "@/core/trust-rules";
+import { TOOLS as WRITE_TOOLS } from "@/core/gateway/policy";
 import { CAPS, capChange, fmtCap, type CapKey } from "@/core/gateway/policy";
 import { MAX_FOLD, likeIds, type LikeRow } from "./inbox-rules";
-import { NO_MODEL_KEYS, activateSpecVersion, versionStarts, draftOf, listSpecVersions, loadSpec, modelReady, readSpec, saveSpecVersion, specLooser, type AgentSpec } from "@/core/agent-spec";
-import { modelDef } from "@/integrations/models";
-import { hostedExtras, modelKeysReady, shopifyScopeProblem } from "@/integrations/mcp";
+import { activateSpecVersion, listSpecVersions, loadSpec, specLooser } from "@/core/agent-spec";
 import { runsOn } from "@/core/claude-agents";
 import { addClaudeTask, forgetClaudeTask, renameClaudeTask, setTaskToken } from "@/core/claude-tasks";
-import { TOOLS as CATALOG } from "@/core/tools/catalog";
-import { agentNames } from "@/core/org";
 import { atLeast } from "@/core/roles";
 import { isKeepWhere, keepNeedsOwner, lessonEvidence} from "@/core/learning-rules";
-import { customMenu, hostedMenu } from "@/core/tools/custom";
-import { isAddedToolId, isExtraServer } from "@/core/hosted-tool-rules";
 import { holdAfterRejection, listPlaybooks} from "@/core/playbook";
 import { getRoster, asRole } from "./data";
 import { setOrg } from "@/core/org-switch";
@@ -433,31 +424,6 @@ async function builtAgent(agentId: string) {
   return loadSpec(agentId);
 }
 
-/** Tools from servers the owner added that aren't turned on now (or whose server is gone). */
-async function customGone(spec: AgentSpec): Promise<string[]> {
-  const ids = spec.tools.filter(isAddedToolId);
-  if (!ids.length) return [];
-  const on = new Set([...(await customMenu()), ...(await hostedMenu())].flatMap((s) => s.tools.map((t) => t.id)));
-  return ids.filter((id) => !on.has(id)).map(() => "a tool from a server you added is no longer turned on (Connections)");
-}
-
-/** A model on another provider whose key isn't saved (or is paused) on Connections > Other models. */
-async function modelGone(spec: AgentSpec): Promise<string[]> {
-  if (modelDef(spec.model)?.provider === "anthropic") return [];
-  const keys = await modelKeysReady().catch(() => NO_MODEL_KEYS);
-  return modelReady(spec.model, keys) ? [] : [`${modelDef(spec.model)?.label ?? spec.model} needs its provider’s key on Connections > Other models`];
-}
-
-/** An action's name for the owner. */
-const toolLabel = (id: string) => CATALOG[id]?.label ?? id;
-
-/** A draft from the builder, checked against code and, for tools from servers you added, against what is turned on. Problems refuse it; nothing is clamped. */
-async function checkedDraft(draft: unknown, agentId: string): Promise<{ spec: AgentSpec } | { error: string }> {
-  const { spec, problems } = readSpec(draft, agentId);
-  const all = [...problems, ...(await customGone(spec)), ...(await modelGone(spec))];
-  return all.length ? { error: `This draft asks for something code doesn’t offer: ${all.join("; ")}.` } : { spec };
-}
-
 /** Goes back to an earlier version in one tap. Anything that lets it do or spend more needs Controls on and a confirm. */
 export async function goBack(agentId: string, version: number, confirmed: boolean): Promise<ActionResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
@@ -522,62 +488,6 @@ export async function trustToDraft(agentId: string, tool: string): Promise<Actio
 }
 
 // ---- What each agent may do with each tool (connections at a glance slice 2, decided 2026-12-05, docs/trust.md)
-
-/**
- * The owner's pick for one agent and one tool row: Off, Ask me or Allow. It changes the live version at once (no
- * draft or try: nothing here changes what the agent is told to do, only what it may use), on top of which an open
- * draft gets the same change. Anything that lets the agent do more needs real runs on and a confirm; Off and Ask me
- * never do. Owner only, logged on Audit. The safety floor holds at every level, in the gateway.
- */
-async function applyUse(me: { email: string }, agentId: string, row: { kind: "write" | "read" | "report"; label: string; defs: { id: string; label: string; kind: string; becomes?: string; agents?: readonly string[] | "granted" }[] }, use: OwnerUse, confirmed: boolean): Promise<ActionResult & { log?: Record<string, unknown> }> {
-  const live = await builtAgent(agentId);
-  if (!live) return { ok: false, text: "This agent has no live version yet. Go live with one first." };
-  const versions = await listSpecVersions(agentId);
-  const draft = draftOf(versions);
-  if (versions.find((v) => v.active)?.problems.length) return { ok: false, text: "Not saved: this agent’s version asks for something code no longer offers. Change it on the agent page first." };
-  const action = row.kind === "write" ? (row.defs.find((d) => d.kind === "action" && d.becomes)?.becomes ?? null) : null;
-  if (action && !Object.prototype.hasOwnProperty.call(WRITE_TOOLS, action)) return { ok: false, text: "The gateway doesn’t know this write tool." };
-  const [level, st, names] = await Promise.all([action ? levelOf(agentId, action as ToolName) : null, stageOf(agentId), agentNames([agentId])]);
-  const plan = planUse({ kind: row.kind, defs: row.defs, agentId, tools: live.spec.tools, level, use, stage: st?.stage ?? null, name: names[agentId] ?? agentId });
-  if ("problem" in plan) return { ok: false, text: plan.problem };
-  if (plan.looser.length && !controlsOn()) return { ok: false, text: CONTROLS_OFF };
-  if (plan.looser.length && !confirmed) return { ok: false, text: `Confirm first: this ${plan.looser.join(" and ")}.` };
-  let liveV: number | null = null, draftV: number | null = null;
-  if (plan.added.length || plan.removed.length) {
-    const got = await checkedDraft({ ...live.spec, tools: plan.tools }, agentId);
-    if ("error" in got) return { ok: false, text: `Not saved. ${got.error}` };
-    const gap = await shopifyScopeProblem(live.spec.tools, got.spec.tools, toolLabel);
-    if (gap) return { ok: false, text: `Not saved. ${gap}.` };
-    // the live version must still be the one read above (a Go live in another tab wins)
-    if ((await loadSpec(agentId))?.version !== live.version) return { ok: false, text: "Its live version just changed. Reload the page and try again." };
-    liveV = await saveSpecVersion(agentId, got.spec, `${row.label}: ${USE_WORDS[use]}, set on Connections`, me.email);
-    await activateSpecVersion(agentId, liveV);
-    if (draft) {
-      const tools = [...draft.spec.tools.filter((t) => !plan.removed.includes(t)), ...plan.added.filter((t) => !draft.spec.tools.includes(t))];
-      const starts = await versionStarts(agentId, draft.version).catch(() => null);
-      draftV = await saveSpecVersion(agentId, { ...draft.spec, tools }, draft.note ?? "Tools set on Connections", draft.createdBy || me.email, (starts as object | null) ?? null);
-    }
-  }
-  if (plan.level) await setLevel(agentId, plan.level.action as ToolName, plan.level.to, me.email);
-  revalidatePath("/", "layout");
-  const log = { tool: row.defs.map((d) => d.id), use, live: liveV, draft: draftV, level: plan.level?.to ?? null };
-  const who = (await agentNames([agentId]))[agentId] ?? agentId;
-  return { ok: true, text: `${row.label} is ${USE_WORDS[use]} for ${who}.${draftV != null ? " The open draft has it too." : ""}`, log };
-}
-
-/** On a connection's Tools tab: the row is read again from code by its connection, sign-in and tool name. */
-export async function setRowUse(connId: string, server: string | null, tool: string, agentId: string, use: string, confirmed: boolean): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  if (typeof connId !== "string" || !isConnId(connId) || typeof tool !== "string" || !isOwnerUse(use) || (server !== null && typeof server !== "string")) return { ok: false, text: "Unknown tool." };
-  try {
-    const extras = server && isExtraServer(server) ? await hostedExtras(server) : null;
-    const row = rowDefs(CONN_BY_ID[connId], server, tool, extras);
-    if (!row) return { ok: false, text: "Unknown tool." };
-    const { log, ...r } = await applyUse(me, agentId, row, use, !!confirmed);
-    if (log) await audit(me, "set_tool_use", agentId, log);
-    return r;
-  } catch (e) { return fail(e); }
-}
 
 /** Cancels an action in its undo window. "Wrong" or "against the rules" holds back OPERATOR's suggestion; the level stays the owner's. */
 export async function cancelAction(actionId: string, kind: string): Promise<ActionResult> {

@@ -99,11 +99,11 @@ export const META_PAUSE = "meta.pause_ad";
 export { BROWSER_SUBMIT };
 
 /**
- * Who may propose an action type. A list names the only agents, by id (today's three action types;
- * Mercury writes are CFO and Bookkeeper by hard rule). "granted" (card 250): any agent whose active
- * saved spec holds the action's catalog tool (`grant`), which only an approver gives, on the Can do
- * toggles of the agent sheet or a hire card. A template, a proposal or one of Avery's designs never hands one out. The gateway checks
- * the grant when the action is proposed and again right before it is applied.
+ * Who may propose an action type. A list names the only agents, by id (none today: since 2026-12-14 every action type is
+ * granted). "granted" (card 250): any agent or job step doer whose active saved spec holds the action's catalog tool
+ * (`grant`), which only a person gives: the owner on a connection's Tools tab or by saving a job map whose step names it.
+ * A template, a draft or a proposal never hands one out. The gateway checks the grant when the action is proposed and
+ * again right before it is applied.
  */
 export type ActionAgents = readonly string[] | "granted";
 export interface ActionDef { agents: ActionAgents; grant?: string; tier: Tier; fields: readonly string[]; suggestsAllow: boolean }
@@ -111,14 +111,18 @@ export interface ActionDef { agents: ActionAgents; grant?: string; tier: Tier; f
 /** Every write tool the gateway knows. A tool not listed here is refused. */
 export const TOOLS = {
   [ANNOTATE]: {
-    agents: ["bookkeeper", "cfo"],
+    // any agent or job step the owner gives it to (decided 2026-12-14: the Bookkeeper and CFO seats it was held to are gone)
+    agents: "granted",
+    grant: "mercury_propose_annotation",
     // starts at Ask me; the owner sets Allow (core/trust-rules.ts)
     tier: "Draft" as Tier,
     fields: ["attach", "receipt_path", "category_id", "category", "note"],
     suggestsAllow: true,
   },
   [DRAFT_EMAIL]: {
-    agents: ["wholesale_hunter"],
+    // any agent or job step the owner gives it to (decided 2026-12-14: the lead finder seat it was held to is gone)
+    agents: "granted",
+    grant: "gmail_draft_lead",
     tier: "Draft" as Tier,
     fields: ["subject", "body"],
     // first contact with a person who has never heard from the business: never suggested; only the owner sets Allow (CLAUDE.md)

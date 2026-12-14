@@ -15,8 +15,8 @@ the owner gave the approver role (`core/roles.ts`). A cap's start value is where
 org begins and the most it can be set to (`CAPS` in `core/gateway/policy.ts`).
 
 The tool gateway (`core/gateway`) has nineteen action types so far, each starting at Ask me (Draft) for an agent it is given to: receipt, category
-and memo on an existing Mercury transaction (Bookkeeper and CFO), a Gmail draft to a lead
-on the leads list (the prospecting lead finder; the owner sends it from Gmail), the same plain email to a lead
+and memo on an existing Mercury transaction (any agent or job step the owner gives it to), a Gmail draft to a lead
+on the leads list (any agent or job step the owner gives it to; the owner sends it from Gmail; OPERATOR never suggests Allow), the same plain email to a lead
 sent from the business's Gmail (any agent the owner gives it to; OPERATOR never suggests Allow; the email floor
 holds), a draft email campaign
 to one of the business's own Klaviyo lists (any agent the owner gives it to; the owner sends it from Klaviyo), a draft
@@ -66,7 +66,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   rows; a payment to a new payee always waits for an approver, whatever the level), as Mercury send-money requests.
   No card actions, no transfers to personal accounts, no void or delete of a transaction,
   bill, invoice or account. Writes to existing transactions are limited to attachment,
-  category and memo, by CFO and Bookkeeper. Each kind of write has its own sign-in, used only
+  category and memo, by an agent or job step the owner gave that action (decided 2026-12-14). Each kind of write has its own sign-in, used only
   by the gateway through `callWriteTool`: category and memo on the `mercury_write` sign-in
   (Mercury's MCP, scope `transactions:update` only), receipt files on the `mercury_files` key
   (our own server, attach only). Paying OPERATOR itself is not an agent action: the hosted edition's own billing

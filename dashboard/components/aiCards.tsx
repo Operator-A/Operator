@@ -46,10 +46,10 @@ export async function ClaudeCard({ owner, query }: { owner: boolean; query: Read
         {both && <ChoiceSwitch label="Claude runs on" value={via} options={CLAUDE_VIA_OPTIONS} act={claudeSetVia} disabled={!owner} />}
         <span className="ink2" style={{ fontSize: 12.5, lineHeight: 1.5 }}>
           {!both ? (state.ownKeyPaused
-            ? "Claude agents and steps run on your AI Gateway key. Anthropic stopped accepting your saved Claude key: paste a new one to choose between the two."
-            : "Claude agents and steps run on your AI Gateway key. Save your own Claude key below to choose between the two.")
-            : via === "own" ? "Claude agents and steps run on your own Claude key, billed by Anthropic. If that key can’t answer, the run tries your AI Gateway key once. Pictures and other makers’ models still come through the gateway."
-            : "Claude agents and steps run on your AI Gateway key. If the gateway can’t answer, the run tries your own Claude key once. Runs never fall back to credits."}
+            ? "Claude steps run on your AI Gateway key. Anthropic stopped accepting your saved Claude key: paste a new one to choose between the two."
+            : "Claude steps run on your AI Gateway key. Save your own Claude key below to choose between the two.")
+            : via === "own" ? "Claude steps run on your own Claude key, billed by Anthropic. If that key can’t answer, the run tries your AI Gateway key once. Pictures and other makers’ models still come through the gateway."
+            : "Claude steps run on your AI Gateway key. If the gateway can’t answer, the run tries your own Claude key once. Runs never fall back to credits."}
         </span>
         {!both && (owner
           ? <><KeyForm label="Claude API key" save={claudeSaveKey} placeholder="sk-ant-…" replace={state.ownKey} /><span className="sub">From the Claude Console, Settings › API keys.</span></>
@@ -62,8 +62,8 @@ export async function ClaudeCard({ owner, query }: { owner: boolean; query: Read
         )}
       </> : <>
         <span className="ink2" style={{ fontSize: 12.5 }}>
-          {ok ? "Every agent thinks with Claude. A key of your own always comes first; without one, runs use OPERATOR’s Claude and are paid from credits."
-            : state.edition === "cloud" ? "Agents can’t think yet, so runs stop with a note. Buy credits for OPERATOR’s Claude, or paste your own key." : "Paste a Claude API key from the Claude Console (Settings > API keys). Until then agents can’t think, so runs stop with a note."}
+          {ok ? "Every job step thinks with Claude. A key of your own always comes first; without one, runs use OPERATOR’s Claude and are paid from credits."
+            : state.edition === "cloud" ? "Steps can’t think yet, so runs stop with a note. Buy credits for OPERATOR’s Claude, or paste your own key." : "Paste a Claude API key from the Claude Console (Settings > API keys). Until then steps can’t think, so runs stop with a note."}
         </span>
         <ClaudeChoice state={state} picked={pickedChoice(state, query.claude)} owner={owner} back="connections" query={query} />
         {owner && state.ownKey && <ActionButton className="btn outline sm" action={claudeRemoveKey} confirm={forget}>Forget the key</ActionButton>}
@@ -125,9 +125,9 @@ export async function GatewayCard({ owner }: { owner: boolean }) {
         </div>
         <div style={{ borderTop: "1px solid var(--bd)", paddingTop: 12, display: "flex", flexDirection: "column", gap: 6 }}>
           <span className="row" style={{ justifyContent: "space-between", fontSize: 13 }}><span className="ink2">Pictures this month</span><b>{usd(spent)}</b></span>
-          <span className="ink2" style={{ fontSize: 12 }}>Each agent run’s cost is on Activity, as before.</span>
+          <span className="ink2" style={{ fontSize: 12 }}>Each run’s cost is on Activity, as before.</span>
           <span className="row" style={{ justifyContent: "space-between", fontSize: 13 }}><span className="ink2">Credits left in Vercel</span><b>{credits ? usd(credits.balance) : "Couldn’t read"}</b></span>
-          <span className="ink2" style={{ fontSize: 12 }}>You set the budget on the key in Vercel. When it runs out, steps stop and say so, and your agents’ daily budgets still apply on top.</span>
+          <span className="ink2" style={{ fontSize: 12 }}>You set the budget on the key in Vercel. When it runs out, steps stop and say so, and each job’s budget still applies on top.</span>
         </div>
         {makers.size > 0 && (
           <div style={{ borderTop: "1px solid var(--bd)", paddingTop: 12, display: "flex", flexDirection: "column", gap: 6 }}>

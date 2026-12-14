@@ -359,8 +359,8 @@ async function main() {
   assert.ok("problem" in checkInput(tp, { charge: { step: 2, pick: "DROP TABLE" } }));
   assert.ok("problem" in checkInput(tp, {}));
 
-  // specs: actions only for agents the gateway names; a Notion report needs a page; both count as reaching further
-  assert.ok(readSpec({ directive: "x", model: "claude-haiku-5-5", tools: ["mercury_propose_annotation"] }, "b_green").problems.some((p) => /gateway lets only/.test(p)));
+  // specs: since 2026-12-14 every action is granted (Mercury annotate too), so any agent or step doer may hold it; a Notion report needs a page
+  assert.deepEqual(readSpec({ directive: "x", model: "claude-haiku-5-5", tools: ["mercury_propose_annotation"] }, "jd_step").problems, []);
   assert.deepEqual(readSpec({ directive: "x", model: "claude-haiku-5-5", tools: ["mercury_propose_annotation"] }, "bookkeeper").problems, []);
   // card 250: a granted action is open to any agent; a named one only to its agents
   assert.ok(actionOpenTo({ agents: "granted" }, "b_any_agent") && actionOpenTo({ agents: "granted" }, null));
@@ -440,14 +440,14 @@ async function main() {
   // proposals and reports never become playbook steps
   assert.deepEqual(draftSteps(r7.steps).map((x) => x.tool), ["mercury_charges", "mercury_categories"]);
 
-  // without Deliver nothing is queued or sent; an agent the gateway doesn't name isn't offered the action
+  // without Deliver nothing is queued or sent; an agent whose spec doesn't hold the action isn't offered it (every action is granted since 2026-12-14)
   const queued2: unknown[] = [];
   n = 0;
   const r8 = await runExplore(qs, { agentId: "bookkeeper", tools: fakeTools, propose: async (pp) => { queued2.push(pp); return { status: "queued" }; }, report: async () => { throw new Error("must not send"); }, client: fake(script) });
   assert.equal(queued2.length, 0);
   assert.equal(r8.actions[0].status, "dropped");
   assert.match(r8.summary, /staged, not queued: a try sends nothing/);
-  const r9 = await runExplore(qs, { agentId: "b_green", tools: fakeTools, client: fake((t, body) => {
+  const r9 = await runExplore({ ...qs, tools: qs.tools.filter((x) => x !== "mercury_propose_annotation") }, { agentId: "b_green", tools: fakeTools, client: fake((t, body) => {
     assert.ok(!body.tools.some((x) => x.name === "mercury_propose_annotation"));
     return reply([{ type: "tool_use", id: "z", name: "finish", input: { result: "ok" } }]);
   }) });
