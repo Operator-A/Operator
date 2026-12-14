@@ -8,7 +8,7 @@ import { Icon } from "./Icon";
 import { IntentLink } from "./intentLink";
 import { AUTO_RAIL_MAX_WIDTH, SIDE_COOKIE, SIDE_COOKIE_MAX_AGE, isRail, toggledSide, type SideMode } from "../compact-rules";
 import { LIVE_POLL_MS, liveKey, runOfPath, shouldRefresh } from "../live-rules";
-import { backHref, phoneParent } from "../phone-header-rules";
+import { BACK_SLIDE, backHref, phoneParent } from "../phone-header-rules";
 
 export function ThemeToggle({ initial, wide }: { initial: "light" | "dark"; wide?: boolean }) {
   const [theme, setTheme] = useState(initial);
@@ -110,7 +110,7 @@ export function MenuButton({ alert }: { alert?: boolean }) {
   const parent = phoneParent(path);
   if (parent) {
     return (
-      <Link href={backHref(parent, seen)} className="round menu-btn ph-back" aria-label="Back" title="Back">
+      <Link href={backHref(parent, seen)} transitionTypes={[BACK_SLIDE]} className="round menu-btn ph-back" aria-label="Back" title="Back">
         <Icon name="arrow-left" />
       </Link>
     );

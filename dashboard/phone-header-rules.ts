@@ -61,3 +61,6 @@ export function phoneParent(path: string): string | null {
 export function backHref(parent: string, seen: ReadonlyMap<string, string>): string {
   return seen.get(parent) ?? parent;
 }
+
+/** The transition type the back arrow's navigation carries; the page template and globals.css slide on it. */
+export const BACK_SLIDE = "nav-back";

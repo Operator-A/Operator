@@ -56,8 +56,15 @@ assert.match(pill, /className="ph-ttl phone-only"/, "the pill is for phones only
 const client = read("dashboard/components/client.tsx");
 const btn = client.slice(client.indexOf("export function MenuButton"), client.indexOf("export function SideMenu"));
 assert.match(btn, /const parent = phoneParent\(path\)/, "the left button asks the rules whether this page is nested");
-assert.match(btn, /<Link href=\{backHref\(parent, seen\)\} className="round menu-btn ph-back" aria-label="Back"/, "a nested page's left button is a Back link, phones only");
+assert.match(btn, /<Link href=\{backHref\(parent, seen\)\} transitionTypes=\{\[BACK_SLIDE\]\} className="round menu-btn ph-back" aria-label="Back"/, "a nested page's left button is a Back link, phones only");
 assert.match(btn, /<Icon name="arrow-left" \/>/, "drawn as a back arrow");
+// the back slide: only the back arrow's navigation carries the type; every page is wrapped once in the template; the header holds
+const tpl = read("app/(room)/template.tsx");
+assert.match(btn, /transitionTypes=\{\[BACK_SLIDE\]\}/, "the back arrow tags its navigation as going back");
+assert.match(tpl, /<ViewTransition enter=\{\{ \[BACK_SLIDE\]: BACK_SLIDE, default: "none" \}\} exit=\{\{ \[BACK_SLIDE\]: BACK_SLIDE, default: "none" \}\} default="none">/, "pages slide only on a back navigation");
+assert.match(css, /\.topbar \{ view-transition-name: room-header; \}/, "the header has its own name, so it holds still");
+assert.ok(/::view-transition-old\(\.nav-back\)/.test(css) && /::view-transition-new\(\.nav-back\)/.test(css) && /::view-transition-group\(room-header\) \{ animation: none/.test(css), "the slide and the still header are in globals.css");
+assert.match(css, /prefers-reduced-motion: reduce\) \{ ::view-transition-old\(\.nav-back\)/, "reduced motion: no slide");
 assert.match(pill, /aria-label=\{`\$\{title\}, back to top`\}/, "a tap brings the page back to its top, and says so");
 assert.ok(!/router\.refresh|setInterval/.test(pill), "the pill re-renders nothing on its own");
 
