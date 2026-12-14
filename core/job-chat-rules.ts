@@ -219,3 +219,67 @@ export function libraryIntro(title: string): { text: string; ask: string; chips:
 }
 /** OPERATOR's line on a blank map, written by code: it stays quiet until asked. */
 export const BLANK_LINE = "Building it by hand, so I’ll stay quiet. Ask me about any step, or tell me what the job is for and I’ll point out what’s missing.";
+
+// ---- Picking a chat up again (decided 2026-12-14): chats never saved, listed on New job; a saved job's own chat.
+
+/** OPERATOR's line when a chat is about a saved job, written by code. */
+export const JOB_LINE = "This is your saved job. Tell me what to change, and nothing changes until you Save changes.";
+/** The note code writes when the owner saves from a chat; the chat shows it as a marker. */
+export const SAVED_LINE = "You saved this job";
+/** How many chats never saved New job lists, newest first, and how many it shows before See all (desktop; a phone shows 2). */
+export const OPEN_CHATS = { list: 20, shown: 3 } as const;
+
+export interface OpenChat { id: string; title: string; squares: Who[]; messages: number; when: string; last: string }
+
+/** When, in plain words, from code: "just now", "25 minutes ago", "2 hours ago", "yesterday", else the day ("Dec 11"). */
+export function agoWords(at: string, now: number, tz = "UTC"): string {
+  const t = Date.parse(at);
+  if (!Number.isFinite(t)) return "";
+  const mins = Math.max(0, Math.round((now - t) / 60_000));
+  if (mins < 2) return "just now";
+  if (mins < 60) return `${mins} minutes ago`;
+  if (mins < 60 * 24) { const h = Math.round(mins / 60); return `${h} ${h === 1 ? "hour" : "hours"} ago`; }
+  const day = (x: number) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(x);
+  if (day(t) === day(now - 86_400_000)) return "yesterday";
+  return new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(t);
+}
+
+/**
+ * One row of "Pick up where you left off", worked out in code from a chat's map and talk: its name (the map's, else the
+ * owner's first words), the step squares, how many messages, and where it stands (OPERATOR's open question, else the steps).
+ * Null for a chat where the owner never wrote.
+ */
+export function openChatOf(d: { id: string; map: JobMap; words: string; updated_at: string }, turns: readonly { role: TurnRole; text: string; ask: string }[], now: number, tz = "UTC"): OpenChat | null {
+  const said = turns.filter((t) => t.role === "owner");
+  if (!said.length) return null;
+  const n = d.map.steps.length;
+  const lastOp = [...turns].reverse().find((t) => t.role === "operator");
+  const title = (d.map.title || said[0].text || d.words).replace(/\s+/g, " ").trim().slice(0, 80) || "A job you started";
+  return {
+    id: d.id, title, squares: stripOf(d.map), messages: turns.filter((t) => t.role !== "note").length, when: agoWords(d.updated_at, now, tz),
+    last: lastOp?.ask ? lastOp.ask.slice(0, 120) : n ? `${n} ${n === 1 ? "step" : "steps"}` : "No steps yet",
+  };
+}
+
+/** Changes in a saved job's chat since the owner last saved from it: reply changes not undone, and hand-edit notes. */
+export function unsavedCount(turns: readonly { role: TurnRole; text: string; change: MapChange | null }[]): number {
+  let n = 0;
+  for (const t of turns) {
+    if (t.role === "note" && t.text.startsWith(SAVED_LINE)) n = 0;
+    else if (t.role === "operator" && t.change && !t.change.undone && t.change.head !== "From the library") n++;
+    else if (t.role === "note" && t.text.startsWith("You ") && t.text !== "You undid that change") n++;
+  }
+  return n;
+}
+
+/**
+ * A reply hands back the whole map, and code cleans it to the kinds a draft can hold (a model, a tool action or you). A step
+ * the map already had that is another kind (code, a picture, a compare, a video, a Claude task, or one of your steps that asks
+ * for a number, a file or a choice) stays exactly as it was when the reply kept its key: the reply's words for it are dropped,
+ * so a saved job or a library job never loses a step it can't write. A step the reply left out stays out (shown as taken off).
+ */
+export function keepOwnKinds(base: JobMap, next: JobMap): JobMap {
+  const own = new Map(base.steps.filter((s) => !(s.kind === "model" || s.kind === "action" || (s.kind === "you" && (s.ask === "done" || s.ask === "pick")))).map((s) => [s.key, s] as const));
+  if (!own.size) return next;
+  return { ...next, steps: next.steps.map((s): JobStep => own.get(s.key) ?? s) };
+}

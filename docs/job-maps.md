@@ -344,6 +344,23 @@ starts and its budget, and a step opens as a sheet from the bottom. Practice run
 both: it saves the map, then starts a practice run of it, which delivers nothing. Owner only (`talkJob`, `noteJobEdits`, `undoJobChange`), no
 migration. Tested by `check:job-chat` and `check:phone-scroll`.
 
+Picking a chat up again (decided 2026-12-14, the approved mockup "Pick up a job chat"). New job lists **Pick up where you
+left off**: the owner's chats that were never saved and aren't a saved job's, changed in the last 14 days, newest first
+(`openChats`, at most `OPEN_CHATS.list`; three rows on a wide screen, two on a phone, then See all), each with its step
+squares, its name (the map's, else the owner's first words), how many messages, when (`agoWords`) and where it stands
+(OPERATOR's open question, else the steps), all worked out in code (`openChatOf`); Continue opens it at `?draft=<id>`.
+A saved job's page has **Talk to OPERATOR** (owner only, beside Edit map; on a phone Practice run and Run it move under the
+steps), which opens `/jobs/new?job=<id>`: the chat the job was made in (or last talked about in), with a marker of when it was
+made and a green "You saved this job" note, or a fresh chat with OPERATOR's code-written line (`JOB_LINE`) when it was made by
+hand. The map is always the job as saved now, read on the server, never the request; edits made since in the editor go into
+the talk as notes on the first message. The header says how many changes aren't saved (`unsavedCount`), and so does the
+phone pill. **Save changes** (and Save map in any chat) is `saveTalkJob`: the same save as the editor (`saveJob`, the grant),
+on the chat's own job when it has one, else a new job; then the draft is linked to the job and marked saved, and code writes
+"You saved this job · <time>" into the talk. A reply that hands back the map never rewrites a step kind a draft can't hold
+(code, a picture, a compare, a video, a Claude task, or one of your steps that asks for a number, a file or a choice): it
+stays as the map had it (`keepOwnKinds`). Migration `20270309090000_job_draft_links.sql` (additive: `job_drafts.job_id`,
+`saved_at`, `updated_at`); a chat that belongs to a saved job is kept past 14 days. Tested by `check:job-chat`.
+
 ## Pictures, uploads and files between steps (slice 5a, decided 2026-12-13)
 
 Approved mockup "Media, files and compare steps". A step may now hand on files as well as words.

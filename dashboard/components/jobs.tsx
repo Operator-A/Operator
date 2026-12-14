@@ -21,6 +21,8 @@ const money = moneyWords;
 const when = (iso: string, tz: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 /** The state a run shows: its own row's (done, stopped), else worked out from its steps. */
+const TALK_ICON = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>;
+
 export function runShows(run: RunRow | null, steps: readonly StepRow[]): RunState | "new" {
   if (!run) return "new";
   if (run.state === "stopped") return "stopped";
@@ -223,6 +225,12 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
           })}
         </section>
   );
+  // Practice run and Run it: in the header, and on a phone under the steps (the approved mockup, decided 2026-12-14)
+  const runButtons = <>
+    {canAct && !going && <StartRun jobId={job.id} practice />}
+    {canAct && !going && <StartRun jobId={job.id} practice={false} />}
+    {canAct && going && run && <StopRun jobId={job.id} runId={run.id} />}
+  </>;
   return (
     <div className="dp jb">
       <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/?view=list">Jobs</Link> / {job.title}</nav>
@@ -233,10 +241,9 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
             <span className="jb-meta">{run ? `${run.practice ? "Practice run" : "Run"} · started ${when(run.started_at, tz)} · ${money(run.spent_usd)} of ${money(run.budget_usd)} · ${map.length} steps` : `${map.length} steps · budget ${money(job.budget_usd)} a run · ${startWords(job.start)}`}</span></div>
           {job.why && <p className="jb-sub">{job.why}</p>}
         </div>
-        {canAct && !going && <StartRun jobId={job.id} practice />}
-        {canAct && !going && <StartRun jobId={job.id} practice={false} />}
-        {canAct && going && run && <StopRun jobId={job.id} runId={run.id} />}
+        {owner && <Link href={`/jobs/new?job=${job.id}`} className="jb-btn dark tall jb-talk">{TALK_ICON}Talk to OPERATOR</Link>}
         {owner && <Link href={`/jobs/${job.id}/edit`} className="jb-btn tall">Edit map</Link>}
+        <span className="jb-runs">{runButtons}</span>
       </div>
       {missing && <p className="jb-note">{missing}</p>}
       {job.start_note && <p className="jb-note">{job.start_note}</p>}
@@ -252,6 +259,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
       {run && run.version !== job.version && <p className="jb-note">This run uses the map as it was when it started (version {run.version}); the map has changed since.</p>}
       <div className="jb-split">
         {going && run ? <JobPulse runId={run.id} sig={pulseKey(steps)}>{stepsList}</JobPulse> : stepsList}
+        {canAct && <div className="jb-runfoot phone-only">{runButtons}</div>}
         <aside className="jb-side">
           {offers.map((s) => (
             <div key={s.key} className="jb-glass jb-box jb-hand">

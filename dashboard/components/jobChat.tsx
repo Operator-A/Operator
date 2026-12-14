@@ -8,23 +8,26 @@
 // through the same save as the editor. Slice 2 (decided 2026-12-14): closing the map puts what the owner changed by hand into
 // the talk as notes written in code; the newest change card has Undo; pills over the map say how far it is, worked out in
 // code; a library job opens with the map and OPERATOR's code-written opening, a blank map with the chat put away behind
-// Talk to OPERATOR; on a phone, Talk and Map are two tabs.
+// Talk to OPERATOR; on a phone, Talk and Map are two tabs. Picking a chat up again (decided 2026-12-14): the start box lists
+// the chats never saved ("Pick up where you left off"); a saved job's chat says how many changes aren't saved, and its Save
+// changes saves a new version of that job; the phone header's pill names the job.
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { noteJobEdits, talkJob, saveJobMap, startJobRun, undoJobChange } from "@/dashboard/jobmapActions";
+import { noteJobEdits, talkJob, saveJobMap, saveTalkJob, startJobRun, undoJobChange } from "@/dashboard/jobmapActions";
+import { setPhoneTitle } from "@/dashboard/phone-title-store";
 import { JobEditor } from "@/dashboard/components/jobsClient";
 import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
 import type { EditorMenu } from "@/dashboard/jobmaps";
 import type { JobMap } from "@/core/jobmap-rules";
-import { readiness, stripOf, undoable, type ChatTurn } from "@/core/job-chat-rules";
+import { SAVED_LINE, readiness, stripOf, undoable, unsavedCount, type ChatTurn, type OpenChat } from "@/core/job-chat-rules";
 import type { Who } from "@/core/overview-rules";
 
 export interface Pick { id: string; title: string; blurb: string; department: string; squares: Who[] }
 interface Talk { id: string; turns: ChatTurn[]; map: JobMap; left: string[] }
 /** A library job or a blank map, before the owner's first message: the map and OPERATOR's opening, saved with that message. */
-export interface Seed { kind: "library" | "blank"; turns: ChatTurn[]; map: JobMap }
+export interface Seed { kind: "library" | "blank" | "job"; turns: ChatTurn[]; map: JobMap }
 type Res = Awaited<ReturnType<typeof talkJob>>;
 const failed = (e: unknown): Res => ({ ok: false, text: e instanceof Error ? e.message : String(e) });
 
@@ -45,21 +48,44 @@ function Composer({ value, set, send, busy, max, rows, label, placeholder }: { v
   );
 }
 
-export function JobChat({ draft, seed, picks, total, chips, menu, caps }: { draft: Talk | null; seed?: Seed; picks: Pick[]; total: number; chips: readonly string[]; menu: EditorMenu; caps: { usd: number; chars: number } }) {
+/** "Pick up where you left off": chats never saved, newest first; 3 on a wide screen and 2 on a phone until See all. */
+function OpenChats({ chats }: { chats: readonly OpenChat[] }) {
+  const [all, setAll] = useState(false);
+  if (!chats.length) return null;
+  const shown = all ? chats : chats.slice(0, 3);
+  return (
+    <div className={`jc-resume${all ? " all" : ""}`}>
+      <div className="jc-or"><span className="jb-lab">Pick up where you left off</span><i /></div>
+      {shown.map((c) => (
+        <Link key={c.id} href={`/jobs/new?draft=${c.id}`} className="jc-row">
+          {c.squares.length ? <span className="jc-rsqs" role="img" aria-label={`${c.squares.length} steps`}>{c.squares.map((w, i) => <i key={i} className={`lb-sq w-${w}`} />)}</span> : <span className="jc-rsq0" aria-label="No steps yet" role="img" />}
+          <span className="jc-rt"><b>{c.title}</b><span>{c.messages} {c.messages === 1 ? "message" : "messages"} · {c.when} · {c.last}</span></span>
+          <span className="jc-cont">Continue ›</span>
+        </Link>
+      ))}
+      {!all && chats.length > 2 && <button type="button" className={`jc-seeall${chats.length > 3 ? "" : " phone"}`} onClick={() => setAll(true)}>See all {chats.length} chats</button>}
+    </div>
+  );
+}
+
+export function JobChat({ draft, seed, job, startLive, picks, total, chats = [], chips, menu, caps }: { draft: Talk | null; seed?: Seed; job?: { id: string; title: string }; startLive?: JobMap; picks: Pick[]; total: number; chats?: readonly OpenChat[]; chips: readonly string[]; menu: EditorMenu; caps: { usd: number; chars: number } }) {
   const router = useRouter();
-  const [talk, setTalk] = useState<Talk | null>(draft ?? (seed ? { id: "", turns: seed.turns, map: seed.map, left: [] } : null));
+  // a saved job's chat opens with a marker of when it was made; it stays on top whatever the talk brings back
+  const made = draft?.turns[0]?.id === "made" ? draft.turns[0] : null;
+  const [talk, setTalk] = useState<Talk | null>(draft ? (made ? { ...draft, turns: draft.turns.slice(1) } : draft) : seed ? { id: "", turns: seed.turns, map: seed.map, left: [] } : null);
   const [chatOn, setChatOn] = useState(seed?.kind !== "blank");
   const [words, setWords] = useState("");
   const [waiting, setWaiting] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [mapOn, setMapOn] = useState(!!seed);
-  const [mounted, setMounted] = useState(!!seed);
+  const [mapOn, setMapOn] = useState(!!seed && seed.kind !== "job");
+  const [mounted, setMounted] = useState(!!seed && seed.kind !== "job");
   const [focus, setFocus] = useState<{ key: string; at: number } | null>(null);
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [saving, startSave] = useTransition();
   // the map as the owner left it in the editor, once it has been opened: the next message and Save map use it
-  const live = useRef<unknown>(null);
+  // a saved job's chat starts with the job as saved now, so the first message tells OPERATOR about edits made since
+  const live = useRef<unknown>(startLive ?? null);
   const keepLive = (m: unknown) => { live.current = m; };
   const feed = useRef<HTMLDivElement>(null);
   const build = talk !== null || waiting !== null;
@@ -72,6 +98,15 @@ export function JobChat({ draft, seed, picks, total, chips, menu, caps }: { draf
 
   // the newest line in view whenever the talk grows
   useEffect(() => { const f = feed.current; if (f) f.scrollTo({ top: f.scrollHeight, behavior: "smooth" }); }, [turns.length, waiting, slow, err]);
+  // the phone header's pill names a saved job and how many changes wait for Save changes
+  const unsaved = job ? unsavedCount(turns) : 0;
+  const status = job ? `Saved job · ${unsaved ? `${unsaved} ${unsaved === 1 ? "change" : "changes"} not saved` : "no changes yet"}` : "Draft · not saved";
+  const pillTitle = job ? talk?.map.title || job.title : null;
+  useEffect(() => {
+    if (!pillTitle) return;
+    setPhoneTitle({ title: pillTitle, sub: status });
+    return () => setPhoneTitle(null);
+  }, [pillTitle, status]);
   // "Building steps…" once a reply takes a moment
   useEffect(() => {
     if (waiting === null) return;
@@ -84,7 +119,7 @@ export function JobChat({ draft, seed, picks, total, chips, menu, caps }: { draf
     if (waiting !== null || !t) return;
     setErr(null); setWords(""); setWaiting(t);
     const first = !talk?.id;
-    const r = await talkJob(talk?.id || null, t, mounted ? live.current : undefined, first ? seed?.kind : undefined).catch(failed);
+    const r = await talkJob(talk?.id || null, t, live.current ?? undefined, first ? seed?.kind : undefined, first && seed?.kind === "job" ? job?.id : undefined).catch(failed);
     setWaiting(null);
     if (r.id && r.turns) {
       setTalk({ id: r.id, turns: r.turns, map: r.map ?? talk?.map ?? { title: "", why: "", budgetUsd: 1, steps: [] }, left: r.left ?? talk?.left ?? [] });
@@ -96,7 +131,7 @@ export function JobChat({ draft, seed, picks, total, chips, menu, caps }: { draf
   const retry = async () => {
     if (!talk || waiting !== null) return;
     setErr(null); setWaiting("");
-    const r = await talkJob(talk.id, "", mounted ? live.current : undefined).catch(failed);
+    const r = await talkJob(talk.id, "", live.current ?? undefined).catch(failed);
     setWaiting(null);
     if (r.ok && r.turns && r.map) { live.current = null; setTalk({ id: talk.id, turns: r.turns, map: r.map, left: r.left ?? [] }); } else setErr(r.text);
   };
@@ -117,10 +152,11 @@ export function JobChat({ draft, seed, picks, total, chips, menu, caps }: { draf
   // Save map saves the map as it stands; Practice run is the owner's tap on both: it saves the map, then starts a practice
   // run of it, which delivers nothing
   const save = (practice = false) => startSave(async () => {
-    const m = mounted && live.current ? live.current : map;
+    const m = live.current ?? map;
     if (!m) return;
     const oops = (e: unknown) => ({ ok: false, text: e instanceof Error ? e.message : String(e) } as ActionResult & { href?: string });
-    const r = await saveJobMap(null, m).catch(oops);
+    // a chat is marked saved (and a saved job's chat saves that job); before the first message, the plain save
+    const r = await (talk?.id ? saveTalkJob(talk.id, m) : saveJobMap(job?.id ?? null, m)).catch(oops);
     const id = r.ok && "href" in r && r.href ? r.href.split("/").pop() ?? "" : "";
     if (!practice || !id) { setToast(r); if (id) router.push(`/jobs/${id}`); return; }
     const p = await startJobRun(id, true).catch(oops);
@@ -143,6 +179,7 @@ export function JobChat({ draft, seed, picks, total, chips, menu, caps }: { draf
               <span className="jb-sub jc-wide">Each reply is one model call on your key, at most ${caps.usd.toFixed(2)}. Nothing runs and no step gets a tool until you Save map.</span>
               {err && <span className="jc-err" role="alert">{err}</span>}
             </section>
+            <OpenChats chats={chats} />
             <div className="jc-or"><span className="jb-lab">Or start from</span><i /></div>
             {picks.length > 0 && (
               <div className="jc-picks">
@@ -172,14 +209,15 @@ export function JobChat({ draft, seed, picks, total, chips, menu, caps }: { draf
   const canUndo = talk?.id ? undoable(turns)?.id ?? null : null;
   const pills = map ? readiness(map) : [];
   const changed = Object.keys(fresh).length;
+  const saveWord = job ? "Save changes" : "Save map";
   const stripLine = !strip.length ? (waiting !== null ? "Mapping as you talk…" : "No steps yet") : changed ? `${changed} just changed · tap to see` : `${strip.length} ${strip.length === 1 ? "step" : "steps"} · tap to edit`;
   return (
     <div className={`dp jb jc build${mapOn ? " map-on" : ""}${chatOn ? "" : " chat-off"}`}>
       <div className="jc-top">
-        <div className="jb-title"><nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/">Overview</Link> / <Link href="/jobs/new">New job</Link></nav><h1>{title}</h1></div>
-        <span className="jb-sub">Draft · not saved</span>
+        <div className="jb-title"><nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/">Overview</Link> / {job ? <><Link href={`/jobs/${job.id}`}>{job.title}</Link> / Talk</> : <Link href="/jobs/new">New job</Link>}</nav><h1>{title}</h1></div>
+        <span className="jb-sub">{status}</span>
         <button type="button" className="jb-btn" onClick={() => save(true)} disabled={saving || (!strip.length && !mounted)}>Practice run</button>
-        <button type="button" className="jb-btn dark" onClick={() => save()} disabled={saving || (!strip.length && !mounted)}>{saving ? "Saving…" : "Save map"}</button>
+        <button type="button" className="jb-btn dark" onClick={() => save()} disabled={saving || (!strip.length && !mounted)}>{saving ? "Saving…" : saveWord}</button>
       </div>
       <div className="jc-tabs" role="tablist" aria-label="Talk or map">
         <span className="jc-tabpill" aria-hidden="true" style={{ transform: `translateX(${mapOn ? "100%" : "0%"})` }} />
@@ -197,7 +235,7 @@ export function JobChat({ draft, seed, picks, total, chips, menu, caps }: { draf
         {chatOn && <section className="jb-glass jc-chat" aria-label="Talk to OPERATOR">
           <div className="jc-head">
             <Av />
-            <div className="jc-ht"><b>{map?.title || "Talking it through"}</b><span>{strip.length ? `${strip.length} ${strip.length === 1 ? "step" : "steps"} so far` : "Steps show up here as we talk"}</span></div>
+            <div className="jc-ht"><b>{map?.title || "Talking it through"}</b><span>{strip.length ? `${strip.length} ${strip.length === 1 ? "step" : "steps"}${job ? "" : " so far"}` : "Steps show up here as we talk"}</span></div>
             <div className="jc-strip" aria-label="Steps so far">
               {!strip.length && waiting !== null && [0, 1, 2].map((i) => <i key={i} className="jc-sq jc-shim" style={{ animationDelay: `${i * 0.2}s` }} />)}
               {strip.map((w, i) => <i key={`${version}-${i}`} className={`jc-sq jc-pop w-${w}`} style={delay(i, 0.3)} />)}
@@ -205,9 +243,10 @@ export function JobChat({ draft, seed, picks, total, chips, menu, caps }: { draf
             <button type="button" className="jb-btn jc-mapbtn" onClick={() => (mapOn ? void closeMap() : openAt(null))} disabled={!strip.length && !mapOn}>{mapOn ? "Close map" : "Open map"}</button>
           </div>
           <div className="jc-feed" ref={feed} aria-live="polite">
+            {made && <div className="jc-note">{made.text}</div>}
             {turns.map((t, ti) => {
               if (t.role === "owner") return <div key={t.id} className="jc-bub me jc-rise">{t.text}</div>;
-              if (t.role === "note") return <div key={t.id} className="jc-note jc-rise">{t.text}</div>;
+              if (t.role === "note") return <div key={t.id} className={`jc-note jc-rise${t.text.startsWith(SAVED_LINE) ? " saved" : ""}`}>{t.text}</div>;
               const newest = t === last;
               return (
                 <div key={t.id} className="jc-op">
@@ -245,8 +284,8 @@ export function JobChat({ draft, seed, picks, total, chips, menu, caps }: { draf
             {err && <div className="jc-err" role="alert"><span>{err}</span>{talk && last?.role === "owner" && <button type="button" className="jb-btn" onClick={() => void retry()}>Try again</button>}</div>}
           </div>
           <div className="jc-foot">
-            <Composer value={words} set={setWords} send={() => void send(words)} busy={waiting !== null} max={caps.chars} rows={1} label="Your answer" placeholder={lastOp?.ask ? "Answer, or say what to change…" : "Tell me more about the job…"} />
-            <span className="jb-sub jc-wide">Each reply at most ${caps.usd.toFixed(2)} on your key. Nothing runs until you Save map.</span>
+            <Composer value={words} set={setWords} send={() => void send(words)} busy={waiting !== null} max={caps.chars} rows={1} label="Your answer" placeholder={lastOp?.ask ? "Answer, or say what to change…" : job ? "Tell me what to change…" : "Tell me more about the job…"} />
+            <span className="jb-sub jc-wide">Each reply at most ${caps.usd.toFixed(2)} on your key. Nothing {job ? "changes" : "runs"} until you {saveWord}.</span>
           </div>
         </section>}
         {mounted && talk && (
@@ -259,7 +298,7 @@ export function JobChat({ draft, seed, picks, total, chips, menu, caps }: { draf
           </section>
         )}
       </div>
-      {mapOn && <div className="jc-savebar"><button type="button" className="jb-btn tall" onClick={() => save(true)} disabled={saving}>Practice run</button><button type="button" className="jb-btn dark" onClick={() => save()} disabled={saving}>{saving ? "Saving…" : "Save map"}</button></div>}
+      {mapOn && <div className="jc-savebar"><button type="button" className="jb-btn tall" onClick={() => save(true)} disabled={saving}>Practice run</button><button type="button" className="jb-btn dark" onClick={() => save()} disabled={saving}>{saving ? "Saving…" : saveWord}</button></div>}
       {!chatOn && <button type="button" className="jb-btn dark jc-talk jc-pop" onClick={() => setChatOn(true)}>Talk to OPERATOR</button>}
       <Toast t={toast} onDone={() => setToast(null)} />
     </div>

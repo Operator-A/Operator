@@ -3,12 +3,16 @@
 // runs are working. A tap brings the page back to its top: the window, or the page's own scroller on full-height pages.
 import { usePathname } from "next/navigation";
 import { phoneTitle, workingLine } from "@/dashboard/phone-header-rules";
+import { usePhoneTitleNow } from "@/dashboard/phone-title-store";
 
 const SCROLLERS = ".dp-scroll, .dp-log, .jb";
 
 export function PhoneTitle({ biz, working }: { biz: string; working: number }) {
-  const title = phoneTitle(usePathname() ?? "/");
-  const busy = workingLine(working);
+  // a page may name itself (a saved job's chat names the job and what isn't saved yet)
+  const own = usePhoneTitleNow();
+  const path = usePathname();
+  const title = own?.title ?? phoneTitle(path ?? "/");
+  const busy = own ? null : workingLine(working);
   const top = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
     document.querySelectorAll<HTMLElement>(SCROLLERS).forEach((el) => el.scrollTo({ top: 0, behavior: "smooth" }));
@@ -17,7 +21,7 @@ export function PhoneTitle({ biz, working }: { biz: string; working: number }) {
     <button type="button" className="ph-ttl phone-only" onClick={top} aria-label={`${title}, back to top`}>
       <b>{title}</b>
       <span>
-        <span className="ph-biz">{biz}</span>
+        <span className="ph-biz">{own?.sub ?? biz}</span>
         {busy && <><span aria-hidden="true">·</span><i className="ph-dot" aria-hidden="true" />{busy}</>}
       </span>
     </button>
