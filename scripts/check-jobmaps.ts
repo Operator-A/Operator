@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ACTION_DONE, BY_HAND, JOBMAP_CAPS, claimable, jobDaysOf, readStart, startWords, startsBetween, PULSE_MS, calc, inWords, outWords, pulseKey, pulseLine, holdOf, isDoerId, keyFor, preflight, previewOf, readAnswer, readDone, readMap, runStateOf, startable, stepCap, stepPrompt, waitsWords,
+  ACTION_DONE, BY_HAND, JOBMAP_CAPS, claimable, jobDaysOf, readStart, startWords, startsBetween, PULSE_MS, calc, inWords, outWords, pulseKey, pulseLine, holdOf, isDoerId, keyFor, preflight, previewOf, unsetSteps, moneyWords, withBack, readAnswer, readDone, readMap, runStateOf, startable, stepCap, stepPrompt, waitsWords,
   type Catalog, type JobMap, type JobStep, type RunStepRow, type YouStep,
   DEPT_MAX, byDept, deptChoices, readDept, blockOf,
   CHECK_CLEAN, CHECK_NOTE, SENT_BACK, checkClean, readCheck, sentBackWhy,
@@ -77,12 +77,27 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
 // preflight
 {
   const ok = { modelsReady: new Set(["claude-sonnet-5-5", "gpt-6.2-sol"]), connected: new Set(["shopify_products", "shopify_copy"]), realRunsOn: true };
-  assert.deepEqual(preflight(map, ok, false, cat), []);
-  const p = preflight(map, { ...ok, modelsReady: new Set(["claude-sonnet-5-5"]), connected: new Set(["shopify_products"]), realRunsOn: false }, false, cat);
+  // the owner's save gives each model and tool step its doer; a map that was never saved has none
+  const saved: JobMap = { ...map, steps: map.steps.map((s, i) => (s.kind === "model" || s.kind === "action" ? { ...s, doer: `s_jm_test_${i}` } : s)) };
+  const unset = preflight(map, ok, false, cat);
+  assert.equal(unset.length, 1, "steps with no doer are one problem");
+  assert.match(unset[0].title, /^Steps \d+(, \d+)* and \d+ aren't set up yet$/, "naming every step that has no doer");
+  assert.equal(unset[0].fix.label, "Save the map");
+  assert.equal(withBack(unset[0].fix.href, "1c8b6b78-ed12-44d9-a332-50cd2abe65be"), "/jobs/1c8b6b78-ed12-44d9-a332-50cd2abe65be/edit", "the button opens the job's map");
+  assert.equal(withBack(unset[0].fix.href, "../x"), "/", "never a link built from a bad id");
+  assert.deepEqual(unsetSteps(saved), []);
+  assert.deepEqual(unsetSteps({ ...saved, steps: [{ ...saved.steps[0], kind: "compare", model: "claude-sonnet-5-5", modelB: "gpt-6.2-sol", doer: "s_a" } as JobStep] }), [1], "a compare step needs both doers");
+  assert.equal(moneyWords(0), "$0.00");
+  assert.equal(moneyWords(0.004), "under $0.01", "a tiny cost never reads $0.00");
+  assert.equal(moneyWords(0.0123), "$0.01");
+  assert.equal(moneyWords(5), "$5.00");
+  assert.match(read("dashboard/components/jobs.tsx"), /const money = moneyWords;/, "the job page uses moneyWords");
+  assert.deepEqual(preflight(saved, ok, false, cat), []);
+  const p = preflight(saved, { ...ok, modelsReady: new Set(["claude-sonnet-5-5"]), connected: new Set(["shopify_products"]), realRunsOn: false }, false, cat);
   assert.ok(p.some((x) => x.step === 5 && /key/.test(x.why) && x.fix.label === "Add the key"), "a model without a key, with Add the key");
   assert.ok(p.some((x) => x.step === 6 && /Product copy isn't connected/.test(x.why)), "an action not connected");
   assert.equal(p[0].step, 0, "real runs off comes first");
-  assert.ok(!preflight(map, { ...ok, realRunsOn: false }, true, cat).length, "a practice run doesn't need real runs on");
+  assert.ok(!preflight(saved, { ...ok, realRunsOn: false }, true, cat).length, "a practice run doesn't need real runs on");
 }
 // which steps start
 {

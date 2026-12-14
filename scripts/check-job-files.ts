@@ -17,6 +17,10 @@ import { whoOf } from "../core/overview-rules";
 import { TOOL_LIST } from "../core/tools/catalog";
 import { MODEL_LIST } from "../integrations/models";
 
+// a saved map: the owner's save gives each step its doer (preflight stops a map with none)
+const saved = <M extends { steps: readonly object[] }>(m: M): M => ({ ...m, steps: m.steps.map((s, i) => ({ ...s, doer: `s_t${i}`, doerB: `s_tb${i}` })) });
+
+
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const cat: Catalog = { tools: Object.fromEntries(TOOL_LIST.map((t) => [t.id, { kind: t.kind, label: t.label }])), models: new Set(MODEL_LIST.map((m) => m.id)), images: new Set(IMAGE_MODELS.map((m) => m.id)) };
 const OWN = "gpt-image-2.5-flare", GW = "bfl/flux-3-image-klein";
@@ -103,10 +107,10 @@ assert.equal(readAnswer(k as YouStep, "pics"), "Pick one of the pictures.", "a p
 
 // ---- preflight: a picture model needs its provider's key
 const facts = { modelsReady: new Set<string>(), connected: new Set<string>(), realRunsOn: true };
-assert.match(preflight(good.map, facts, true, cat).map((x) => x.why).join(" "), /needs an OpenAI key/);
-assert.deepEqual(preflight(good.map, { ...facts, picturesReady: new Set([OWN]) }, true, cat), []);
+assert.match(preflight(saved(good.map), facts, true, cat).map((x) => x.why).join(" "), /needs an OpenAI key/);
+assert.deepEqual(preflight(saved(good.map), { ...facts, picturesReady: new Set([OWN]) }, true, cat), []);
 const gwMap = map([{ ...pic, model: GW, waitsOn: [] }]).map;
-assert.match(preflight(gwMap, facts, true, cat)[0].why, /AI Gateway key/);
+assert.match(preflight(saved(gwMap), facts, true, cat)[0].why, /AI Gateway key/);
 
 // ---- a blocked picture step, in words
 assert.equal(blockOf("The pictures would cost about $2.40, more than the $1.00 this step may spend.", "picture").fix, "budget");

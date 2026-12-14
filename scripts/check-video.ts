@@ -18,6 +18,10 @@ import { TOOL_LIST } from "../core/tools/catalog";
 import { MODEL_LIST } from "../integrations/models";
 import { videoClient } from "../integrations/llm";
 
+// a saved map: the owner's save gives each step its doer (preflight stops a map with none)
+const saved = <M extends { steps: readonly object[] }>(m: M): M => ({ ...m, steps: m.steps.map((s, i) => ({ ...s, doer: `s_t${i}`, doerB: `s_tb${i}` })) });
+
+
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const cat: Catalog = { tools: Object.fromEntries(TOOL_LIST.map((t) => [t.id, { kind: t.kind, label: t.label }])), models: new Set(MODEL_LIST.map((m) => m.id)) };
 
@@ -102,7 +106,7 @@ const map = readMap({ title: "Ad", steps: [
   { key: "f", title: "Check", kind: "you", ask: "done" },
   vid({ key: "g", from: "e" }),
 ] }, cat).map;
-const probs = preflight(map, facts(), true, cat);
+const probs = preflight(saved(map), facts(), true, cat);
 const runway = probs.find((p) => p.key === "Runway");
 assert.ok(runway && runway.step === 7 && runway.fix.label === "Add Runway key" && runway.fix.href === "/connections");
 assert.match(runway.why, /Runway account \(Settings, API keys\)/);
@@ -110,7 +114,7 @@ const rows = preflightRows(probs);
 assert.deepEqual(rows.map((r) => [r.title, r.fix.label]), [["Steps 3 and 4 need an OpenAI key", "Add OpenAI key"], ["Step 7 needs a Runway key", "Add Runway key"]]);
 assert.equal(rows[1].why, "Make one in your Runway account (Settings, API keys) and paste it on Connections. It's sealed with your other keys and used only for video steps.");
 assert.match(rows[0].why, /^For GPT Image 2\.5 Flare and GPT-6\.2\./);
-assert.deepEqual(preflight(map, facts({ modelsReady: new Set(["claude-sonnet-5-5", "gpt-6.2-sol"]), picturesReady: new Set(["gpt-image-2.5-flare"]), videosReady: new Set(["gen4_turbo"]) }), true, cat), []);
+assert.deepEqual(preflight(saved(map), facts({ modelsReady: new Set(["claude-sonnet-5-5", "gpt-6.2-sol"]), picturesReady: new Set(["gpt-image-2.5-flare"]), videosReady: new Set(["gen4_turbo"]) }), true, cat), []);
 const plain = preflightRows([{ step: 2, title: "Write", why: "Shopify isn't connected.", fix: { label: "Connect Shopify", href: "/connections/shopify" } }]);
 assert.deepEqual(plain, [{ steps: [2], title: "Step 2: Write", why: "Shopify isn't connected.", fix: { label: "Connect Shopify", href: "/connections/shopify" } }], "a problem with no key stays its own row");
 assert.equal(preflightRows(probs.concat(probs.filter((p) => p.key === "Runway"))).filter((r) => r.fix.label === "Add Runway key").length, 1, "one button per key");

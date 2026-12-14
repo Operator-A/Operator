@@ -13,6 +13,10 @@ import { TOOL_LIST } from "../core/tools/catalog";
 import { BROWSER_SUBMIT_GRANT } from "../core/browser-form-rules";
 import { MCP_SERVERS } from "../core/mcp-rules";
 
+// a saved map: the owner's save gives each step its doer (preflight stops a map with none)
+const saved = <M extends { steps: readonly object[] }>(m: M): M => ({ ...m, steps: m.steps.map((s, i) => ({ ...s, doer: `s_t${i}`, doerB: `s_tb${i}` })) });
+
+
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const APP_SETTINGS = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "RESEND_API_KEY", "BRIEF_FROM"];
 const SIGN_INS = [...Object.keys(MCP_SERVERS), "email", "claude", "web", "supabase", "vault"];
@@ -46,13 +50,13 @@ const { map, problems } = readMap({ title: "Web", steps: [{ title: "Look", kind:
 assert.deepEqual(problems, []);
 const fix = { conn: "Web", what: "the Browser sign-in on Web", href: "/connections/web?tab=signins" };
 const facts = { modelsReady: new Set(["claude-opus-5-5"]), realRunsOn: true, formTools: new Set([BROWSER_SUBMIT_GRANT]) };
-const off = preflight(map, { ...facts, connected: new Set<string>(), fixes: { browser_look: fix, browser_submit: fix }, formSites: 1 }, false, cat);
+const off = preflight(saved(map), { ...facts, connected: new Set<string>(), fixes: { browser_look: fix, browser_submit: fix }, formSites: 1 }, false, cat);
 assert.equal(off.length, 1, "two tools behind one sign-in are one row");
 assert.equal(off[0].step, 1);
 assert.match(off[0].why, /Look at web pages and Fill and send a form need the Browser sign-in on Web/);
 assert.deepEqual(off[0].fix, { label: "Connect Web", href: "/connections/web?tab=signins" });
-assert.deepEqual(preflight(map, { ...facts, connected: new Set(["browser_look", "browser_submit"]), formSites: 1 }, false, cat), [], "connected and a site that can send: it starts");
-const noSite = preflight(map, { ...facts, connected: new Set(["browser_look", "browser_submit"]), formSites: 0 }, false, cat);
+assert.deepEqual(preflight(saved(map), { ...facts, connected: new Set(["browser_look", "browser_submit"]), formSites: 1 }, false, cat), [], "connected and a site that can send: it starts");
+const noSite = preflight(saved(map), { ...facts, connected: new Set(["browser_look", "browser_submit"]), formSites: 0 }, false, cat);
 assert.equal(noSite.length, 1);
 assert.equal(noSite[0].fix.href, FORM_SITES_HREF, "no site marked Can send forms: opens Web's Sites tab");
 // back to the job after the fix
