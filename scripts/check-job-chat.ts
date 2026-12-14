@@ -146,7 +146,7 @@ assert.match(act, /export async function talkJob\([^\n]*\n  const \{ me, no \} =
 assert.doesNotMatch(act, /draftJob|draftFromWords/, "the one-shot draft is gone");
 const page = read("app/(room)/jobs/new/page.tsx");
 assert.match(page, /if \(!atLeast\(me\.role, "owner"\)\) redirect\("\/"\);/, "New job is owner only");
-assert.match(page, /<JobChat draft=\{\{ id: draft\.id, turns: draft\.turns, map: readMap\(draft\.map, jobCatalog\(\)\)\.map/, "a talk's map is read again");
+assert.match(page, /<JobChat key=\{`draft-\$\{draft\.id\}`\} draft=\{\{ id: draft\.id, turns: draft\.turns, map: readMap\(draft\.map, jobCatalog\(\)\)\.map/, "a talk's map is read again");
 assert.match(read("app/(room)/jobs/library/page.tsx"), /if \(!atLeast\(me\.role, "owner"\)\) redirect\("\/"\);/, "the whole library is owner only, like New job");
 
 // the screen: to the mockup, one call a send, no refresh, the editor beside it without its own Save map
@@ -284,6 +284,7 @@ assert.match(act, /export async function saveTalkJob\([^\n]*\n  const \{ me, no 
 assert.match(act, /seed === "job" && !\(typeof jobId === "string" && UUID\.test\(jobId\)\)/, "a job's chat names a real job id");
 assert.match(page, /q\.job \? getJob\(q\.job\)/, "?job= opens a saved job's chat");
 assert.match(page, /openChats\(\)/, "New job lists chats never saved");
+assert.equal((page.match(/<JobChat /g) ?? []).length, (page.match(/<JobChat key=/g) ?? []).length, "each chat on New job has its own key: Continue and Talk to OPERATOR open that chat, not the last one's state");
 for (const words of ["Pick up where you left off", "Continue ›", "Save changes", "Saved job · ", "From when you made it"]) assert.ok(ui.includes(words) || page.includes(words), `the chat says "${words}"`);
 assert.match(read("dashboard/components/jobs.tsx"), /href=\{`\/jobs\/new\?job=\$\{job\.id\}`\}[^>]*>\{TALK_ICON\}Talk to OPERATOR/, "a saved job's page has Talk to OPERATOR");
 const links = read("supabase/migrations/20270309090000_job_draft_links.sql");

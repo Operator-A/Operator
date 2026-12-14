@@ -21,7 +21,8 @@ import { orgTz } from "@/core/tz";
 // on the map with OPERATOR's code-written opening beside it, or a draft a member's Claude sent through draft_job in the
 // editor. Picking a chat up again (decided 2026-12-14): New job lists the chats never saved; `?job=<id>` is a saved job's
 // chat (the one it was made in, else a fresh one on its map), whose Save changes saves a new version of that job. Every map
-// is words read through readMap, and nothing is granted until the owner saves. One read round.
+// is words read through readMap, and nothing is granted until the owner saves. One read round. Each chat has its own key, so
+// moving between them on this one page (a Continue row, Talk to OPERATOR) starts that chat afresh instead of keeping the last one's state.
 const opening = (text: string, extra: Partial<ChatTurn> = {}): ChatTurn => ({ id: "opening", role: "operator", text, ask: "", chips: [], change: null, at: "", ...extra });
 const day = (at: string, tz: string) => new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric" }).format(Date.parse(at));
 export default async function NewJob({ searchParams }: { searchParams: Promise<{ from?: string; blank?: string; draft?: string; job?: string }> }) {
@@ -44,7 +45,7 @@ export default async function NewJob({ searchParams }: { searchParams: Promise<{
     const map = readMap(mapOfJob(of), jobCatalog()).map;
     const tz = await orgTz();
     const info = { id: of.id, title: of.title };
-    if (!talk) return <JobChat draft={null} job={info} seed={{ kind: "job", map, turns: [opening(JOB_LINE)] }} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} />;
+    if (!talk) return <JobChat key={`job-${info.id}`} draft={null} job={info} seed={{ kind: "job", map, turns: [opening(JOB_LINE)] }} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} />;
     const t = talk.turns;
     const isSaved = (x?: ChatTurn) => x?.role === "note" && x.text.startsWith(SAVED_LINE);
     const turns = [
@@ -52,9 +53,9 @@ export default async function NewJob({ searchParams }: { searchParams: Promise<{
       ...t,
       ...(isSaved(t[t.length - 1]) ? [opening(JOB_LINE)] : []),
     ];
-    return <JobChat draft={{ id: talk.id, turns, map, left: [] }} job={info} startLive={map} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} />;
+    return <JobChat key={`job-${info.id}-${talk.id}`} draft={{ id: talk.id, turns, map, left: [] }} job={info} startLive={map} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} />;
   }
-  if (draft) return <JobChat draft={{ id: draft.id, turns: draft.turns, map: readMap(draft.map, jobCatalog()).map, left: draft.left }} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} />;
+  if (draft) return <JobChat key={`draft-${draft.id}`} draft={{ id: draft.id, turns: draft.turns, map: readMap(draft.map, jobCatalog()).map, left: draft.left }} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} />;
   const from = readLibraryId(q.from);
   const lib = from ? await findLibraryJob(from) : undefined;
   if (lib) {
@@ -63,13 +64,13 @@ export default async function NewJob({ searchParams }: { searchParams: Promise<{
     const labels = Object.fromEntries(Object.entries(cat.tools).map(([k, v]) => [k, v.label]));
     const change = diffMaps({ ...m, steps: [] }, m, labels);
     const seed = { kind: "library" as const, map: m, turns: [opening(libraryIntro(lib.title).text, { ...libraryIntro(lib.title), change: change ? { ...change, head: "From the library", items: change.items.map((c) => ({ ...c, tag: null })) } : null })] };
-    return <JobChat draft={null} seed={seed} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} />;
+    return <JobChat key={`from-${lib.id}`} draft={null} seed={seed} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} />;
   }
   if (q.blank === "1") {
     const seed = { kind: "blank" as const, map: { title: "", why: "", budgetUsd: JOBMAP_CAPS.budgetUsd.start, steps: [] }, turns: [opening(BLANK_LINE)] };
-    return <JobChat draft={null} seed={seed} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} />;
+    return <JobChat key="blank" draft={null} seed={seed} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} />;
   }
   const [{ cards }, open] = await Promise.all([libraryCards(menu), openChats()]);
   const picks = firstPicks(cards).map((c) => ({ id: c.id, title: c.title, blurb: c.blurb, department: c.department, squares: c.squares }));
-  return <JobChat draft={null} picks={picks} total={cards.length} chats={open.chats} chips={START_CHIPS} menu={menu} caps={caps} />;
+  return <JobChat key="start" draft={null} picks={picks} total={cards.length} chats={open.chats} chips={START_CHIPS} menu={menu} caps={caps} />;
 }
