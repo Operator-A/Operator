@@ -7,6 +7,7 @@ import "server-only";
 // Control Room shows. Draft tools (owner only) write only through their own code: handbook drafts and skill
 // suggestions (each waits for the owner's Keep). Creating, changing, trying and reading agents and proposals left with
 // the agents (jobs slice 2 parts 3e and 3f, decided 2026-12-13): jobs are made in OPERATOR's job editor.
+import { wakeClaudeStep } from "@/core/jobmaps";
 import { isDoerId } from "@/core/jobmap-rules";
 import { allOpenQuestions } from "@/core/questions";
 import { db } from "@/core/db";
@@ -487,6 +488,8 @@ async function finishRunTool(caller: Caller, origin: string, args: Args): Promis
   }
   const got = await finishRun(f.runId, f.status, f.result, f.numbers, pr, f.leftOff, f.lesson, f.skill, f.brief);
   if ("problem" in got) return no(got.problem);
+  // a job step waiting on this session (a Claude task step) takes the result and the job moves on now; never stops the answer
+  await wakeClaudeStep(f.runId, origin).catch((e) => console.error("[operator-mcp] wake job step", e instanceof Error ? e.message : e));
   await audit(caller.member, "finish_run", f.runId, { agent: got.agentId, status: f.status, numbers: Object.keys(f.numbers).length, ...(pr ? { pr: pr.number } : {}), ...(f.lesson !== undefined ? { lesson: got.lessonSaved ? "waiting for Keep" : "not saved" } : {}), ...(f.skill !== undefined ? { skill: /^Saved/.test(got.skillNote) ? "waiting for Keep" : "not saved" } : {}), via: caller.client });
   return { text: answerText({ run: f.runId, status: f.status, ...(Object.keys(f.numbers).length ? { numbers_saved: f.numbers } : {}), ...(pr ? { pull_request_saved: pr.number } : {}), ...(f.leftOff ? { left_off: got.leftOffNote || "Saved on its desk; the next run starts from it." } : {}), ...(f.lesson !== undefined ? { lesson: got.lessonNote || "Not saved." } : {}), ...(f.skill !== undefined ? { skill: got.skillNote || "Not saved." } : {}), note: prNote ?? "Saved on the run in OPERATOR. Anything outward is a next step for the owner, decided in OPERATOR." }, `${origin}/runs/${f.runId}`) };
 }

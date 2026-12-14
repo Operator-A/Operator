@@ -114,7 +114,8 @@
     "check:job-files": "npx --yes tsx --conditions=react-server scripts/check-job-files.ts",
     "check:compare": "npx --yes tsx --conditions=react-server scripts/check-compare.ts",
     "check:video": "npx --yes tsx --conditions=react-server scripts/check-video.ts",
-    "check:job-catalog": "npx --yes tsx --conditions=react-server scripts/check-job-catalog.ts"
+    "check:job-catalog": "npx --yes tsx --conditions=react-server scripts/check-job-catalog.ts",
+    "check:claude-steps": "npx --yes tsx scripts/check-claude-steps.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",

@@ -18,7 +18,7 @@ import { FILE_CAPS, UPLOAD_TYPES, UPLOAD_WORDS, PICTURE_SIZES, SIZE_LABEL, pictu
 import { imageModel, type ImageSize } from "@/core/image-rules";
 import { COMPARE_CAPS } from "@/core/compare-rules";
 import { VIDEO_SECONDS, videoCostWords, type VideoSeconds } from "@/core/video-rules";
-import { ACTION_DONE, ASKS, ASK_WORDS, PICTURE_DONE, givesPictures, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, preflightRows, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
+import { ACTION_DONE, ASKS, ASK_WORDS, CLAUDE_DONE, CLAUDE_WAIT_HOURS, TASKS_HREF, PICTURE_DONE, givesPictures, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, preflightRows, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 
 type Res = { ok: boolean; text: string; href?: string; problems?: Problem[] };
 const run = async (f: () => Promise<Res>): Promise<Res> => { try { return await f(); } catch (e) { return { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; } };
@@ -306,8 +306,10 @@ type Draft = {
   modelB: string; doerB?: string;
   /** a video step (jobs slice 5c): its video model and length; `from` is the picture step it starts from */
   vidModel: string; seconds: VideoSeconds;
+  /** a Claude task step (decided 2026-12-14): which of the owner's Claude tasks does it */
+  task: string;
 };
-const blank = (model: string, picModel = "", vidModel = ""): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, brief: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "", picModel, size: "1024x1024", count: 1, from: "", modelB: "", vidModel, seconds: 5 });
+const blank = (model: string, picModel = "", vidModel = ""): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, brief: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "", picModel, size: "1024x1024", count: 1, from: "", modelB: "", vidModel, seconds: 5, task: "" });
 function toDraft(s: JobStep, model: string, picModel = "", vidModel = ""): Draft {
   const d = { ...blank(model, picModel, vidModel), key: s.key, title: s.title, kind: s.kind, goesIn: s.goesIn, comesOut: s.comesOut, doneWhen: s.doneWhen, waitsOn: [...s.waitsOn] };
   if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, teammate: s.teammate, brief: s.brief ?? "", ...(s.kind === "action" ? { action: s.action } : { shape: s.shape, check: !!s.check }) });
@@ -316,6 +318,7 @@ function toDraft(s: JobStep, model: string, picModel = "", vidModel = ""): Draft
   if (s.kind === "compare") Object.assign(d, { model: s.model, modelB: s.modelB, instructions: s.instructions, doer: s.doer, doerB: s.doerB, doneWhen: "" });
   if (s.kind === "picture") Object.assign(d, { picModel: s.model, instructions: s.instructions, size: s.size, count: s.count, doer: s.doer, doneWhen: s.doneWhen === PICTURE_DONE ? "" : s.doneWhen });
   if (s.kind === "video") Object.assign(d, { vidModel: s.model, from: s.from, seconds: s.seconds, instructions: s.instructions, doer: s.doer, doneWhen: "" });
+  if (s.kind === "claude") Object.assign(d, { task: s.task, instructions: s.instructions, doneWhen: s.doneWhen === CLAUDE_DONE ? "" : s.doneWhen });
   return d;
 }
 const side = (v: string) => (v.startsWith("@") ? { step: v.slice(1) } : { value: Number(v) });
@@ -328,6 +331,7 @@ function fromDraft(d: Draft): Record<string, unknown> {
   if (d.kind === "compare") return { ...base, model: d.model, modelB: d.modelB, instructions: d.instructions, doer: d.doer, doerB: d.doerB };
   if (d.kind === "picture") return { ...base, model: d.picModel, instructions: d.instructions, size: d.size, count: d.count, doer: d.doer };
   if (d.kind === "video") return { ...base, model: d.vidModel, from: d.from, seconds: d.seconds, instructions: d.instructions, doer: d.doer };
+  if (d.kind === "claude") return { ...base, task: d.task, instructions: d.instructions };
   return { ...base, ask: d.ask, options: d.options.split("\n"), unit: d.unit, ...(d.ask === "choose" ? { from: d.from } : {}) };
 }
 const DOERS: SelectOption[] = [
@@ -335,6 +339,7 @@ const DOERS: SelectOption[] = [
   { value: "picture", label: "A model makes a picture", hint: "From words and earlier pictures, on your key", icon: "image", tone: "blue" },
   { value: "video", label: "A model makes a video", hint: "A short clip from an earlier picture, on your Runway key", icon: "clapperboard", tone: "blue" },
   { value: "compare", label: "Compare two models", hint: "Same words to two models, you pick the better", icon: "git-compare", tone: "blue" },
+  { value: "claude", label: "A Claude task", hint: "One of your Claude scheduled tasks, with its own connectors", icon: "sparkles", tone: "acc" },
   { value: "action", label: "A tool acts", hint: "One write in a connected tool, on an approval card", icon: "wrench", tone: "acc" },
   { value: "code", label: "Code works it out", hint: "A sum from earlier numbers, never a guess", icon: "code", tone: "mint" },
   { value: "you", label: "You", hint: "Tick, pick, type, write, or upload a file", icon: "user", tone: "yel" },
@@ -568,6 +573,17 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                     <label>Tell the model<textarea value={d.instructions} rows={2} maxLength={1000} onChange={(e) => put(i, { instructions: e.target.value })} placeholder="Slow push in on the product, steam rising from the cup beside it." /></label>
                   </>;
                 })()}
+                {d.kind === "claude" && (() => {
+                  const tasks = menu.tasks ?? [];
+                  const t = tasks.find((x) => x.id === d.task);
+                  return <>
+                    {tasks.length
+                      ? <div className="jb-fld"><span>Claude task{t && !t.ready ? <span className="jb-chip warn">Needs a new token</span> : null}</span><Select label="Claude task" value={d.task} onChange={(task) => put(i, { task })} options={[{ value: "", label: "Pick a Claude task" }, ...tasks.map((x) => ({ value: x.id, label: x.name, hint: x.ready ? "Connected" : "Paused or no token: fix it on Connections" }))]} /></div>
+                      : <div className="jb-outbox">You have no Claude tasks yet. <Link href={TASKS_HREF}>Add one on Connections, Claude tasks</Link>, then pick it here.</div>}
+                    <label>Tell the task<textarea value={d.instructions} rows={4} maxLength={4000} onChange={(e) => put(i, { instructions: e.target.value })} placeholder="Look through the Meta Ad Library for ads from small brands like ours that have run for 6 weeks or more. List the 5 best, one a line." /></label>
+                    <div className="jb-cmp-note">OPERATOR starts the task in Claude with these words and what the steps it uses handed on, then waits up to {CLAUDE_WAIT_HOURS} hours for its result. It runs on your Claude plan with its own connectors, outside OPERATOR&apos;s approval cards, and costs this job nothing. A practice run never starts it.</div>
+                  </>;
+                })()}
                 {d.kind === "code" && (() => {
                   const opts: SelectOption[] = [{ value: "", label: "A number I type", icon: "pencil" }, ...nums.map(({ d: x, k }) => ({ value: `@${keyOf(x, k)}`, label: `Step ${k + 1}: ${x.title || "untitled"}`, icon: "calculator" }))];
                   const pick = (v: string, set: (s: string) => void, label: string) => (
@@ -597,7 +613,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                   <label className="jb-check"><input type="checkbox" checked={d.check} onChange={(e) => put(i, { check: e.target.checked })} />
                     <span><b>Check it first</b><span className="jb-sub">Its words wait for your OK before the next step uses them. Off: it runs on its own.</span></span></label>
                 )}
-                {d.kind !== "code" && d.kind !== "picture" && d.kind !== "video" && d.kind !== "compare" && !(d.kind === "you" && (d.ask === "file" || d.ask === "choose")) && <label>Done when{d.kind === "action" ? " (optional)" : ""}<input value={d.doneWhen} maxLength={300} onChange={(e) => put(i, { doneWhen: e.target.value })} placeholder={d.kind === "action" ? ACTION_DONE : d.kind === "you" ? "You’ve ticked it" : "Every product has a draft of 60 to 90 words"} /></label>}
+                {d.kind !== "code" && d.kind !== "picture" && d.kind !== "video" && d.kind !== "compare" && d.kind !== "claude" && !(d.kind === "you" && (d.ask === "file" || d.ask === "choose")) && <label>Done when{d.kind === "action" ? " (optional)" : ""}<input value={d.doneWhen} maxLength={300} onChange={(e) => put(i, { doneWhen: e.target.value })} placeholder={d.kind === "action" ? ACTION_DONE : d.kind === "you" ? "You’ve ticked it" : "Every product has a draft of 60 to 90 words"} /></label>}
               </div>
             </div>
           );

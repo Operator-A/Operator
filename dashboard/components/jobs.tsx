@@ -7,9 +7,10 @@ import { ASK_WORDS, moneyWords, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWo
 import { jobFileFor } from "@/core/job-catalog-rules";
 import { OPERATOR_VERSION } from "@/core/version";
 import { AnswerStep, CheckStep, ComparePick, CompareCard, ExportJob, JobPulse, PulseLine, RetryStep, StartRun, StepLevel, StepOffer, StopRun } from "./jobsClient";
-import { BLOCK_WHO, CHECK_CLEAN, FIX_WORDS, SENT_BACK, blockOf, pulseKey, type BlockFix, type checkClean } from "@/core/jobmap-rules";
+import { BLOCK_WHO, CHECK_CLEAN, FIX_WORDS, SENT_BACK, TASKS_HREF, blockOf, pulseKey, type BlockFix, type checkClean } from "@/core/jobmap-rules";
 import { overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
 import { OverviewMap } from "./overview";
+import { InClaude } from "./inClaude";
 import type { FileView } from "@/core/job-files";
 import { imageModel } from "@/core/image-rules";
 import { sizeWords } from "@/core/job-file-rules";
@@ -36,7 +37,8 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: 
   const waits = jobs.flatMap((j) => {
     const run = runs.get(j.id);
     if (!run || run.state !== "running") return [];
-    return (steps.get(run.id) ?? []).filter((s) => s.state === "yours" || s.state === "blocked" || s.state === "holding").map((s) => {
+    // a Claude task step holding is the session's to finish, not the owner's (decided 2026-12-14)
+    return (steps.get(run.id) ?? []).filter((s) => s.state === "yours" || s.state === "blocked" || (s.state === "holding" && run.steps.find((x) => x.key === s.key)?.kind !== "claude")).map((s) => {
       const st = run.steps.find((x) => x.key === s.key);
       const kind = s.state === "blocked" ? "Fix" : s.state === "holding" ? "You approve" : st?.kind === "you" ? ASK_WORDS[st.ask] : st?.kind === "model" ? "Check it" : "You decide";
       return { id: s.id, what: st?.title ?? s.key, where: `${j.title}${run.practice ? " · practice run" : ""} · step ${s.idx + 1} of ${run.steps.length}`, kind, go: s.state === "blocked" ? "Fix" : s.state === "holding" ? "Review" : "Open", href: `/jobs/${j.id}?run=${run.id}`, red: s.state === "blocked" };
@@ -103,14 +105,15 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: 
   );
 }
 
-const DOER_CHIP: Readonly<Record<JobStep["kind"], string>> = { model: "blue", action: "green", code: "grey", you: "you", picture: "blue", compare: "blue", video: "blue" };
-function doerWords(s: JobStep, models: Readonly<Record<string, string>>, tools: Readonly<Record<string, string>>): string {
+const DOER_CHIP: Readonly<Record<JobStep["kind"], string>> = { model: "blue", action: "green", code: "grey", you: "you", picture: "blue", compare: "blue", video: "blue", claude: "claude" };
+function doerWords(s: JobStep, models: Readonly<Record<string, string>>, tools: Readonly<Record<string, string>>, tasks: Readonly<Record<string, string>> = {}): string {
   if (s.kind === "model") return `Model · ${models[s.model] ?? s.model}`;
   if (s.kind === "action") return tools[s.action] ?? s.action;
   if (s.kind === "code") return "Code";
   if (s.kind === "picture") return `Pictures · ${imageModel(s.model)?.label ?? s.model}`;
   if (s.kind === "video") return `Video · ${videoModel(s.model)?.label ?? s.model}`;
   if (s.kind === "compare") return `Compare · ${shortName(models[s.model] ?? s.model)} and ${shortName(models[s.modelB] ?? s.modelB)}`;
+  if (s.kind === "claude") return `Claude task · ${tasks[s.task] ?? "not on Connections"}`;
   return ASK_WORDS[s.ask];
 }
 /** Who decides a step that isn't a tool step (slice 3): yours, checked first, or on its own. */
@@ -120,7 +123,7 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {} }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {} }: {
   job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; tz: string; canAct: boolean; owner: boolean;
   models: Readonly<Record<string, string>>; tools: Readonly<Record<string, string>>; missing?: string;
   /** Each tool step's level and OPERATOR's suggestion, by step key (slice 3). */
@@ -134,6 +137,9 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   files?: Readonly<Record<string, readonly FileView[]>>;
   /** Each compare step's score from the person's picks, by step key (jobs slice 5b). */
   scores?: Readonly<Record<string, Score>>;
+  /** Claude task names by id, and this run's Claude sessions by step key (decided 2026-12-14). */
+  tasks?: Readonly<Record<string, string>>;
+  inClaude?: Readonly<Record<string, { url: string; firedAt: string; finishedAt: string | null }>>;
 }) {
   const map = run ? run.steps : job.steps;
   const titles = new Map(map.map((s) => [s.key, s.title]));
@@ -158,14 +164,14 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                 <div className={`jb-glass jb-card ${cls}`}>
                   <div className="jb-row wrap">
                     <b className="jb-st">{s.title}</b>
-                    <span className={`jb-chip ${DOER_CHIP[s.kind]}`}>{doerWords(s, models, tools)}</span>
+                    <span className={`jb-chip ${DOER_CHIP[s.kind]}`}>{doerWords(s, models, tools, tasks)}</span>
                     {(s.kind === "model" || s.kind === "action") && s.teammate && mates[s.teammate] && <Link href={`/team/${s.teammate}`} className="jb-chip mate">by {mates[s.teammate]}</Link>}
                     {s.kind === "action" && handoffs[s.key]
                       ? <StepLevel jobId={job.id} stepKey={s.key} allow={handoffs[s.key].level !== "draft"} owner={owner} canAct={canAct} undoMinutes={undoMinutes} />
                       : s.kind === "action" ? <span className="jb-chip grey">Ask me</span>
                       : s.kind !== "code" && <span className={`jb-chip ${s.kind === "model" && s.check ? "you" : "grey"}`}>{levelWords(s)}</span>}
                     <span className="jb-grow" />
-                    <span className={`jb-state ${cls}`}>{st ? (st === "waiting" ? waitsWords(mapForWords, s) : STATE_WORDS[st]) : waitsWords(mapForWords, s)}</span>
+                    <span className={`jb-state ${cls}`}>{st ? (st === "waiting" ? waitsWords(mapForWords, s) : st === "holding" && s.kind === "claude" ? "In Claude" : STATE_WORDS[st]) : waitsWords(mapForWords, s)}</span>
                   </div>
                   <div className="jb-io">
                     <span><span className="jb-sub">Goes in · </span>{s.kind === "code" ? calcWords(s, titles) : inWords(mapForWords, s, tools).join(" · ") || s.goesIn || "Nothing: it starts the job"}</span>
@@ -175,7 +181,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                   <span className={`jb-done ${st === "done" ? "ok" : ""}`}>{st === "done" ? "✓ " : ""}Done when: {s.doneWhen || (s.kind === "you" ? (s.ask === "file" ? "your file is uploaded and checked" : s.ask === "choose" ? "you pick one" : "you mark it") : s.kind === "code" ? "the number is worked out (in code)" : "—")}</span>
                   {r?.output && st !== "yours" && (
                     <details className="jb-out" open={st === "done" && r.output.length < 600}>
-                      <summary>{s.kind === "model" || s.kind === "action" ? "What it handed on (the model’s words)" : s.kind === "compare" ? `What it handed on (your pick${r.value === 2 ? ", B" : r.value === 1 ? ", A" : ""})` : "Result"}</summary>
+                      <summary>{s.kind === "model" || s.kind === "action" ? "What it handed on (the model’s words)" : s.kind === "claude" ? (run?.practice ? "Result" : "What it handed on (the Claude session’s words)") : s.kind === "compare" ? `What it handed on (your pick${r.value === 2 ? ", B" : r.value === 1 ? ", A" : ""})` : "Result"}</summary>
                       <p>{r.output}</p>
                     </details>
                   )}
@@ -191,7 +197,13 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                       {r.previews.map((p, k) => <div key={k} className="jb-prev"><b>{p.title}</b>{p.lines.map((l, m) => <span key={m}>{l}</span>)}</div>)}
                     </div>
                   ) : null}
-                  {st === "holding" && <div className="jb-inner"><span>Its approval card is in your Inbox. The job moves on once it’s approved and applied.</span><Link href="/inbox" className="jb-btn">Open the Inbox</Link></div>}
+                  {s.kind === "claude" && inClaude[s.key] && (st === "holding" || st === "done" || st === "blocked") && (
+                    <InClaude task={tasks[s.task] ?? "The Claude task"} url={inClaude[s.key].url} firedAt={inClaude[s.key].firedAt} finishedAt={inClaude[s.key].finishedAt} going={st === "holding"} />
+                  )}
+                  {s.kind === "claude" && r?.previews?.length ? (
+                    <details className="jb-out"><summary>{run?.practice ? "What OPERATOR would send it (practice: not started)" : "What OPERATOR sent it"}</summary><pre className="jb-note-pre">{r.previews[0].lines.join("\n")}</pre></details>
+                  ) : null}
+                  {st === "holding" && s.kind !== "claude" && <div className="jb-inner"><span>Its approval card is in your Inbox. The job moves on once it’s approved and applied.</span><Link href="/inbox" className="jb-btn">Open the Inbox</Link></div>}
                   {st === "blocked" && r && <BlockBox jobId={job.id} stepId={r.id} why={r.why} kind={s.kind} canAct={canAct && going} owner={owner} />}
                   {mine && r && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
                   {mine && r && s.kind === "compare" && (canAct
@@ -308,6 +320,7 @@ function BlockBox({ jobId, stepId, why, kind, canAct, owner }: { jobId: string; 
     const cls = `jb-btn tall${dark ? " dark" : ""}`;
     if (f === "retry") return canAct ? <RetryStep key={f} jobId={jobId} stepId={stepId} dark={dark} /> : null;
     if (f === "card") return <Link key={f} href="/inbox" className={cls}>{FIX_WORDS.card}</Link>;
+    if (f === "task") return owner ? <Link key={f} href={TASKS_HREF} className={cls}>{FIX_WORDS.task}</Link> : null;
     return owner ? <Link key={f} href={edit} className={cls}>{FIX_WORDS[f]}</Link> : null;
   };
   const btns = [b.fix && btn(b.fix, true), b.alt && btn(b.alt, false)].filter(Boolean);

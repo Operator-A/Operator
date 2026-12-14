@@ -3774,3 +3774,11 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .ct-card, .ct-add { padding: 16px; border-radius: 18px; }
   .ct-acts.end .btn { flex: 1; }
 }
+
+/* A Claude task step on a job page (decided 2026-12-14): the coral "In Claude" chip and box, as the approved mockup */
+.jb-chip.claude { background: var(--acc-soft); color: var(--acc-ink); }
+.jb-claude { border: 1.5px solid var(--acc); }
+.jb-claude.live .jb-chip.claude { animation: jb-claude-pulse 2s ease-in-out infinite; }
+@keyframes jb-claude-pulse { 50% { opacity: .65; } }
+@media (prefers-reduced-motion: reduce) { .jb-claude.live .jb-chip.claude { animation: none; } }
+.jb-note-pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 500 12px/1.5 ui-monospace, Menlo, monospace; background: var(--soft); border-radius: 12px; padding: 12px; }

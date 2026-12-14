@@ -65,6 +65,7 @@ function stepLine(s: JobStep, labels: Record<string, string>, models: Record<str
   if (s.kind === "picture") return `A model makes ${s.count} ${s.count === 1 ? "picture" : "pictures"}`;
   if (s.kind === "video") return `A model makes a ${s.seconds}-second video`;
   if (s.kind === "compare") return `Two models write it, you pick · ${models[s.model] ?? s.model} and ${models[s.modelB] ?? s.modelB}`;
+  if (s.kind === "claude") return "A Claude task";
   const reads = s.tools.map((t) => labels[t] ?? t);
   const bits = [s.kind === "action" ? `A model proposes: ${labels[s.action] ?? s.action} (Ask me)` : "A model", models[s.model] ?? s.model, reads.length ? `reads ${reads.join(", ")}` : ""];
   return bits.filter(Boolean).join(" · ");

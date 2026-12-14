@@ -3,6 +3,8 @@ import { getTz, requireSession } from "@/dashboard/data";
 import { checkRecords, compareScores, filesOfRun, getJob, stepHandoffs } from "@/core/jobmaps";
 import { loadCaps } from "@/core/gateway";
 import { teammateNames } from "@/core/teammates";
+import { taskNames } from "@/core/claude-tasks";
+import { sessionsOf, type ClaudeSession } from "@/core/claude-agents";
 import { JobPage } from "@/dashboard/components/jobs";
 import { atLeast } from "@/core/roles";
 import { MODEL_LIST } from "@/integrations/models";
@@ -22,7 +24,11 @@ export default async function Job({ params, searchParams }: { params: Promise<{ 
   // run's pictures and files with short signed links (slice 5a), and each compare step's score (slice 5b): one round
   const checked = got.job.steps.filter((s) => s.kind === "model" && s.check).map((s) => s.key);
   const mateIds = got.job.steps.flatMap((s) => ((s.kind === "model" || s.kind === "action") && s.teammate ? [s.teammate] : []));
-  const [handoffs, checks, caps, mates, files, scores] = await Promise.all([stepHandoffs(got.job.steps).catch(() => ({})), checkRecords(got.job.id, checked).catch(() => ({})), loadCaps().catch(() => null), mateIds.length ? teammateNames(mateIds) : Promise.resolve({}), got.run ? filesOfRun(got.run.id) : Promise.resolve({}), compareScores(got.job.id, got.job.steps).catch(() => ({}))]);
+  // Claude task steps (decided 2026-12-14): each task's name, and this run's sessions (link, when it started)
+  const usesTasks = (got.run?.steps ?? got.job.steps).some((s) => s.kind === "claude");
+  const sessionRuns = got.steps.flatMap((r) => (r.agent_run_id && (got.run?.steps ?? []).some((s) => s.key === r.key && s.kind === "claude") ? [r.agent_run_id] : []));
+  const [handoffs, checks, caps, mates, files, scores, tasks, sessions] = await Promise.all([stepHandoffs(got.job.steps).catch(() => ({})), checkRecords(got.job.id, checked).catch(() => ({})), loadCaps().catch(() => null), mateIds.length ? teammateNames(mateIds) : Promise.resolve({}), got.run ? filesOfRun(got.run.id) : Promise.resolve({}), compareScores(got.job.id, got.job.steps).catch(() => ({})), usesTasks ? taskNames().catch(() => ({})) : Promise.resolve({}), sessionsOf(sessionRuns).catch(() => ({}))]);
+  const inClaude = Object.fromEntries(got.steps.flatMap((r) => { const x = r.agent_run_id ? (sessions as Record<string, ClaudeSession>)[r.agent_run_id] : null; return x ? [[r.key, { url: x.url, firedAt: x.fired_at, finishedAt: x.finished_at ?? null }]] : []; }));
   return <JobPage job={got.job} runs={got.runs} run={got.run} steps={got.steps} tz={tz} canAct={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} models={MODELS} tools={TOOLS}
-    handoffs={handoffs} checks={checks} mates={mates} files={files} scores={scores} undoMinutes={caps?.undo_window_minutes.value ?? 10} />;
+    handoffs={handoffs} checks={checks} mates={mates} files={files} scores={scores} undoMinutes={caps?.undo_window_minutes.value ?? 10} tasks={tasks} inClaude={inClaude} />;
 }

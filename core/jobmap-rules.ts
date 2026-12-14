@@ -36,7 +36,7 @@ export const isDoerId = (id: string) => id.startsWith(DOER_PREFIX);
 /** An action step is done when every card it proposed is applied (the step holds until then). */
 export const ACTION_DONE = "Every card it proposes is applied";
 
-export const DOER_KINDS = ["model", "action", "code", "you", "picture", "compare", "video"] as const;
+export const DOER_KINDS = ["model", "action", "code", "you", "picture", "compare", "video", "claude"] as const;
 export type DoerKind = (typeof DOER_KINDS)[number];
 /** file: the owner uploads a file; choose: the owner picks one of an earlier step's pictures (jobs slice 5a). */
 export const ASKS = ["done", "pick", "number", "text", "file", "choose"] as const;
@@ -83,7 +83,37 @@ export interface CompareStep extends Base { kind: "compare"; model: string; mode
  * upload, or a pick), on the business's own Runway key; a run of its own hidden doer, granted nothing.
  */
 export interface VideoStep extends Base { kind: "video"; model: string; from: string; seconds: VideoSeconds; instructions: string; doer?: string }
-export type JobStep = ModelStep | ActionStep | CodeStep | YouStep | PictureStep | CompareStep | VideoStep;
+/**
+ * A Claude task does the step (decided 2026-12-14): OPERATOR starts one of the owner's Claude scheduled tasks with the step's
+ * note (written in code; earlier steps' outputs fenced as data) and the step holds until the session calls finish_run.
+ * `task` is the task's id on Connections, Claude tasks; the task brings its own connectors, set in Claude.
+ */
+export interface ClaudeStep extends Base { kind: "claude"; task: string; instructions: string }
+/** How long a Claude task step waits for finish_run before it blocks (FINISH.withinHours, core/routine-rules.ts). */
+export const CLAUDE_WAIT_HOURS = 24;
+/** The reasons a Claude task step blocks, written by code (blockOf reads them). */
+export const CLAUDE_BLOCK = {
+  gone: "The Claude task isn't there any more.",
+  notStarted: "The Claude task didn't start:",
+  unknown: "Claude may have started the task but named no session.",
+  failed: "The Claude task said it couldn't:",
+  noResult: "No result from the Claude task in time.",
+} as const;
+/**
+ * Where a Claude task step stands, from its run's saved session: still holding until finish_run (or the 24-hour expiry) marks
+ * it finished; done with the session's result as the step's output (its words: data for the next step); blocked when it
+ * said it failed or sent nothing.
+ */
+export function claudeStepOutcome(s: { finished_at?: string | null; status?: string | null; result?: string | null } | null): { state: "holding" } | { state: "done"; output: string } | { state: "blocked"; why: string } {
+  if (!s || !s.finished_at) return { state: "holding" };
+  const result = (s.result ?? "").trim();
+  if (s.status === "ok") return { state: "done", output: (result || "The Claude task finished and sent no words back.").slice(0, JOBMAP_CAPS.outputChars) };
+  if (!result) return { state: "blocked", why: CLAUDE_BLOCK.noResult };
+  return { state: "blocked", why: `${CLAUDE_BLOCK.failed} ${result.slice(0, 300)}` };
+}
+/** A Claude task step is done when the session sends its result back with finish_run. */
+export const CLAUDE_DONE = "The Claude task sends its result back";
+export type JobStep = ModelStep | ActionStep | CodeStep | YouStep | PictureStep | CompareStep | VideoStep | ClaudeStep;
 /** Whether a step hands on files (pictures or uploads) as well as words. */
 export const givesFiles = (s: JobStep) => s.kind === "picture" || s.kind === "video" || (s.kind === "you" && (s.ask === "file" || s.ask === "choose"));
 /** Whether a step hands on pictures a later step can pick from or look at (an upload may be a picture too). */
@@ -183,7 +213,7 @@ export function startsBetween(s: JobStart | undefined, from: number, to: number,
 export const claimable = (at: number, last: string | null) => !last || Date.parse(last) < at;
 
 /** What the map checker needs to know about the catalog: each tool's kind, each model id. */
-export interface Catalog { tools: Readonly<Record<string, { kind: string; label: string }>>; models: ReadonlySet<string>; /** picture models a step may pick (jobs slice 5a) */ images?: ReadonlySet<string> }
+export interface Catalog { tools: Readonly<Record<string, { kind: string; label: string }>>; models: ReadonlySet<string>; /** picture models a step may pick (jobs slice 5a) */ images?: ReadonlySet<string>; /** the business's Claude tasks a step may pick (decided 2026-12-14); a draft or library job is read without them, so it never picks one */ tasks?: ReadonlySet<string> }
 
 const KEY = /^[a-z0-9_]{1,30}$/;
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -294,6 +324,14 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
       steps.push({ ...base, ...(above.has(from) ? { waitsOn: [...new Set([...base.waitsOn, from])] } : {}), doneWhen: VIDEO_DONE, kind, model, from: above.has(from) ? from : "", seconds, instructions, ...(doer ? { doer } : {}) });
       return;
     }
+    if (kind === "claude") {
+      const task = typeof s.task === "string" && /^[a-z0-9_]{3,60}$/.test(s.task) ? s.task : "";
+      if (!task || !cat.tasks?.has(task)) problems.push(`Step ${n}: pick one of your Claude tasks (Connections, Claude tasks).`);
+      const instructions = long(s.instructions, LIMITS.instructions);
+      if (!instructions) problems.push(`Step ${n}: tell the Claude task what to do.`);
+      steps.push({ ...base, doneWhen: base.doneWhen || CLAUDE_DONE, kind, task, instructions });
+      return;
+    }
     if (kind === "compare") {
       const model = str(s.model, 80), modelB = str(s.modelB, 80);
       if (!cat.models.has(model) || !cat.models.has(modelB)) problems.push(`Step ${n}: pick two models from the list.`);
@@ -349,6 +387,8 @@ export interface PreflightFacts {
   videosReady?: ReadonlySet<string>;
   /** For a model that needs a key of its own: which provider's key and the model's name (jobs slice 5c), from code. */
   keyOf?: Readonly<Record<string, { key: string; label: string }>>;
+  /** Each Claude task's state (decided 2026-12-14): connected, paused, its name. A task missing here isn't there any more. */
+  tasks?: Readonly<Record<string, { name: string; connected: boolean; paused: boolean }>>;
   /** Whether real runs may start (the business's switch is on). Practice runs don't need it. */
   realRunsOn: boolean;
   /**
@@ -383,6 +423,14 @@ export function preflight(map: JobMap, facts: PreflightFacts, practice: boolean,
       if (!facts.videosReady?.has(s.model)) out.push({ ...at, why: "It needs a Runway key. Make one in your Runway account (Settings, API keys) and paste it on Connections. It's sealed with your other keys and used only for video steps.", fix: { label: "Add Runway key", href: MODEL_KEYS_HREF }, key: "Runway", model: videoModel(s.model)?.label ?? s.model });
       return;
     }
+    if (s.kind === "claude") {
+      // a practice run never starts the task, so only a real run needs it connected
+      if (practice) return;
+      const t = facts.tasks?.[s.task];
+      if (!t) out.push({ ...at, why: "Its Claude task isn't on Connections any more. Pick another in the map.", fix: { label: "Edit the map", href: EDIT_MAP_HREF } });
+      else if (!t.connected || t.paused) out.push({ ...at, why: `${t.name} ${t.paused ? "is paused: Claude refused its token" : "has no token saved"}. Paste a new Fire URL and token on Connections, Claude tasks.`, fix: { label: "Fix the task", href: TASKS_HREF } });
+      return;
+    }
     if (s.kind === "compare") {
       for (const [side, m] of [["A", s.model], ["B", s.modelB]] as const) if (!facts.modelsReady.has(m)) out.push({ ...at, why: `Model ${side}'s provider has no key saved.`, ...keyFix(facts, m) });
       return;
@@ -413,6 +461,8 @@ export function preflight(map: JobMap, facts: PreflightFacts, practice: boolean,
   if (!practice && !facts.realRunsOn) out.unshift({ step: 0, title: "This business", why: "Real runs are off for this business, so nothing would start.", fix: { label: "Try a practice run instead", href: "?practice=1" } });
   return out;
 }
+/** Where the owner adds, re-keys or forgets a Claude task (decided 2026-12-14). */
+export const TASKS_HREF = "/connections/claude-tasks";
 /** Where the owner marks a site Can send forms (docs/browser.md slice 3). */
 export const FORM_SITES_HREF = "/connections/web?tab=sites";
 const keyWords = (key: string) => (key === "AI Gateway" ? "the AI Gateway key" : `${/^[AEIOUX]/i.test(key) ? "an" : "a"} ${key} key`);
@@ -686,6 +736,7 @@ export function outWords(s: JobStep, labels: Readonly<Record<string, string>>): 
   if (s.kind === "picture") return `${s.count} ${s.count === 1 ? "picture" : "pictures"}, kept in OPERATOR`;
   if (s.kind === "compare") return "The draft you pick, for the next step";
   if (s.kind === "video") return `1 video, ${s.seconds} seconds, kept in OPERATOR`;
+  if (s.kind === "claude") return "What the Claude task sends back, for the next step";
   if (s.ask === "file") return "Your file: a picture or a PDF";
   if (s.ask === "choose") return "The picture you pick";
   return s.ask === "number" ? `Your number${s.unit ? ` (${s.unit})` : ""}` : s.ask === "pick" ? "Your pick" : s.ask === "text" ? "Your words" : "Your tick";
@@ -712,10 +763,10 @@ export const PULSE_MS = 3000;
 /** Who has to act: the person, OPERATOR itself (not their fault), or a safety rule that refused a card. */
 export type BlockWho = "you" | "us" | "rule";
 /** The one fix a blocked step offers: save the map, raise the budget, edit the map, open the card, run it again, or none. */
-export type BlockFix = "save" | "budget" | "edit" | "card" | "retry";
+export type BlockFix = "save" | "budget" | "edit" | "card" | "retry" | "task";
 export interface Block { who: BlockWho; what: string; todo: string; fix: BlockFix | null; alt: BlockFix | null; quote: string | null }
 export const BLOCK_WHO: Readonly<Record<BlockWho, string>> = { you: "Needs you", us: "Not your fault", rule: "Safety rule" };
-export const FIX_WORDS: Readonly<Record<BlockFix, string>> = { save: "Save the map", budget: "Raise the budget", edit: "Edit what you told it", card: "Open the card", retry: "Run again" };
+export const FIX_WORDS: Readonly<Record<BlockFix, string>> = { save: "Save the map", budget: "Raise the budget", edit: "Edit what you told it", card: "Open the card", retry: "Run again", task: "Fix the Claude task" };
 
 /**
  * What a blocked step's reason means for the person: who acts, what happened, what to do and the one button. Every reason
@@ -775,6 +826,19 @@ export function blockOf(why: string | null | undefined, kind: DoerKind): Block {
     return b(key ? "you" : "us", key ? "Runway couldn't be used with the key you saved." : "Runway didn't send a clip back.", key ? "Check the Runway key on Connections, then run the step again." : "Run the step again.", "retry", null, q || null);
   }
   if (w.startsWith("The earlier step has no picture to start from")) return b("you", "The step this video starts from has no picture in this run.", "Run the earlier step again, or pick another step to start from in the map.", "retry", "edit");
+  // a Claude task step (decided 2026-12-14): the reasons code writes in core/jobmaps.ts runClaudeStep and settleHolding
+  if (w.startsWith(CLAUDE_BLOCK.gone)) return b("you", "The Claude task this step starts isn't on Connections any more.", "Pick another Claude task for this step in the map.", "edit");
+  if (w.startsWith(CLAUDE_BLOCK.notStarted)) {
+    const q = w.slice(CLAUDE_BLOCK.notStarted.length).trim();
+    const task = /token|paused|connected|Fire URL|refused/i.test(q);
+    return b(task ? "you" : "us", task ? "OPERATOR couldn't start the Claude task with the token it has." : "OPERATOR couldn't start the Claude task this time.", task ? "Paste a new Fire URL and token on Connections, Claude tasks, then run the step again." : "Run the step again.", task ? "task" : "retry", task ? "retry" : null, q || null);
+  }
+  if (w.startsWith(CLAUDE_BLOCK.unknown)) return b("us", "Claude may have started the task, but didn't say which session, so OPERATOR can't wait for its result.", "Look on claude.ai for the session. Then run the step again.", "retry");
+  if (w.startsWith(CLAUDE_BLOCK.failed)) {
+    const q = w.slice(CLAUDE_BLOCK.failed.length).trim();
+    return b("you", "The Claude task said it couldn't do the step.", "If it needs different directions, change what you told it. If not, run it again.", "edit", "retry", q || null);
+  }
+  if (w.startsWith(CLAUDE_BLOCK.noResult)) return b("you", `The Claude task didn't send its result back within ${CLAUDE_WAIT_HOURS} hours.`, "Open the session to see what happened. Check the task's instructions have the line from Connections, then run the step again.", "retry", "task");
   if (w.startsWith("The run failed")) return b("us", "Something went wrong inside OPERATOR while the step ran.", "Run the step again.", "retry");
   if (w.startsWith("An earlier number is missing")) return b("you", "This calculation is missing a number from an earlier step, or it would divide by 0.", kind === "code" ? "Change the calculation in the map, or answer the earlier step with a number." : "Edit the map.", "edit");
   if (w === "The run was stopped." || w === "The run stopped.") return b("you", "The run was stopped before this step finished.", "Start a new run when you're ready.", null);

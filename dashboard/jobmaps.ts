@@ -30,6 +30,7 @@ import { DRAFT_MODELS, type DraftTool } from "@/core/job-draft-rules";
 import { customMenu } from "@/core/tools/custom";
 import { hostedExtras, type HostedExtras } from "@/integrations/mcp";
 import { EXTRA_SERVERS, hostedToolId, isAddedToolId, offList } from "@/core/hosted-tool-rules";
+import { taskFacts } from "@/core/claude-tasks";
 
 /** The named seats a fixed action is held to, in words: "the Bookkeeper and CFO agents". */
 const SEAT_WORDS: Readonly<Record<string, string>> = { bookkeeper: "Bookkeeper", cfo: "CFO", wholesale_hunter: "lead finder" };
@@ -41,7 +42,7 @@ const firstSentence = (s: string) => (s.match(/^.*?[.!?](\s|$)/)?.[0] ?? s).trim
 
 /** What preflight checks against, read now: models with a key, tools whose connection is set up, and real runs on. */
 export async function preflightFacts(signedIn = true): Promise<PreflightFacts> {
-  const [h, keys, on, sites, custom] = await Promise.all([signedIn ? getHealth() : healthNow(), builderModelKeys(), orgOn().catch(() => false), listSites().catch(() => null), customMenuFor().catch((): CustomMenu => ({ tools: [], conns: [] }))]);
+  const [h, keys, on, sites, custom, tasks] = await Promise.all([signedIn ? getHealth() : healthNow(), builderModelKeys(), orgOn().catch(() => false), listSites().catch(() => null), customMenuFor().catch((): CustomMenu => ({ tools: [], conns: [] })), taskFacts().catch(() => ({}))]);
   // a turned-on server tool is connected while its server is connected and not paused; its tool check runs on the call
   const menu = builderMenu([], h, custom, keys);
   return {
@@ -54,6 +55,7 @@ export async function preflightFacts(signedIn = true): Promise<PreflightFacts> {
     fixes: toolFixes(h),
     formSites: sites ? sites.filter((x) => x.canSend).length : 0,
     formTools: new Set([BROWSER_SUBMIT_GRANT]),
+    tasks,
   };
 }
 
@@ -110,6 +112,8 @@ export interface EditorMenu {
   pictures: PictureChoice[];
   /** Video models a video step may pick (jobs slice 5c): ready once a Runway key is saved */
   videos: VideoChoice[];
+  /** The business's Claude tasks a step may pick (decided 2026-12-14): ready while connected and not paused */
+  tasks?: { id: string; name: string; ready: boolean }[];
 }
 export interface VideoChoice { id: string; label: string; ready: boolean; needs: string; usd5: number }
 
@@ -140,7 +144,7 @@ async function hostedLists(): Promise<Map<McpId, HostedExtras>> {
  * an action any step may be given; the rest of each connection's tools show with why a step can't pick them.
  */
 export async function editorMenu(): Promise<EditorMenu> {
-  const [h, keys, departments, teammates, custom, lists] = await Promise.all([getHealth(), builderModelKeys(), deptNames().catch(() => [] as string[]), teammateChoices().catch(() => [] as TeammateChoice[]), customMenuFor().catch((): CustomMenu => ({ tools: [], conns: [] })), hostedLists().catch(() => new Map<McpId, HostedExtras>())]);
+  const [h, keys, departments, teammates, custom, lists, tasks] = await Promise.all([getHealth(), builderModelKeys(), deptNames().catch(() => [] as string[]), teammateChoices().catch(() => [] as TeammateChoice[]), customMenuFor().catch((): CustomMenu => ({ tools: [], conns: [] })), hostedLists().catch(() => new Map<McpId, HostedExtras>()), taskFacts().catch(() => ({}))]);
   const menu = builderMenu([], h, custom, keys);
   const tool = (t: (typeof menu.tools)[number]) => ({ id: t.id, label: t.label, detail: t.detail, connected: t.connected });
   const readsAll = menu.tools.filter((t) => (t.kind === "read" || t.kind === "calculate") && !NOT_IN_JOBS.has(t.group));
@@ -192,6 +196,7 @@ export async function editorMenu(): Promise<EditorMenu> {
     teammates,
     pictures: pictureChoices(keys),
     videos: videoChoices(keys),
+    tasks: Object.entries(tasks).map(([id, t]) => ({ id, name: t.name, ready: t.connected && !t.paused })).sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
 

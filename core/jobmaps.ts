@@ -31,13 +31,16 @@ import { costUsd } from "@/integrations/anthropic";
 import { maxOutFor, tokensIn } from "@/core/revise-rules";
 import { COMPARE_CAPS, PICK_VALUE, cleanDraft, comparePrompt, draftPreviews, draftsOf, keepOnly, readPick, scoreOf, sideOfValue, type CompareDraft, type PastPick, type Score, type Side } from "@/core/compare-rules";
 import { resolveTeammates } from "@/core/teammates";
+import { enableTasks, taskIds } from "@/core/claude-tasks";
+import { fireTask, sessionsOf, type ClaudeSession } from "@/core/claude-agents";
+import { practiceStepWords, stepFireNote } from "@/core/routine-rules";
 import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/core/trust";
 import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core/trust-rules";
 import type { ToolName } from "@/core/gateway/policy";
 import {
   BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, TOO_MUCH_TO_READ, TOO_LONG_TO_HAND_ON, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone, readNothing, NOTHING_WORDS,
   claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type YouStep, type PreflightFacts,
-  givesPictures, type PictureStep, type CompareStep, type VideoStep, type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
+  CLAUDE_BLOCK, claudeStepOutcome, type ClaudeStep, givesPictures, type PictureStep, type CompareStep, type VideoStep, type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
 } from "@/core/jobmap-rules";
 
 /** The catalog a map is checked against: every tool's kind (an action only when any agent may be given it) and the models. */
@@ -236,7 +239,9 @@ export async function deptNames(): Promise<string[]> {
 
 /** Saves a new map or a new version of one (owner only; the caller checks). Problems come back in plain words. */
 export async function saveJob(id: string | null, raw: unknown, me: { email: string }): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
-  const { map, problems } = readMap(raw, await jobCatalogNow());
+  // a step may pick only one of this business's own Claude tasks (decided 2026-12-14)
+  const [cat, tasks] = await Promise.all([jobCatalogNow(), taskIds().catch(() => new Set<string>())]);
+  const { map, problems } = readMap(raw, { ...cat, tasks });
   if (problems.length) return { ok: false, text: problems.slice(0, 6).join(" ") };
   try {
     let before: JobRow | null = null;
@@ -256,6 +261,8 @@ export async function saveJob(id: string | null, raw: unknown, me: { email: stri
     const had = new Map((before?.steps ?? []).flatMap((s) => ("doer" in s && s.doer && !wasMate.has(s.doer) ? [[s.key, s.doer] as const] : [])));
     const hadB = new Map((before?.steps ?? []).flatMap((s) => (s.kind === "compare" && s.doerB ? [[s.key, s.doerB] as const] : [])));
     const steps = await settleDoers(tm.steps.map((s) => (s.kind === "model" || s.kind === "action" ? (s.teammate ? s : { ...s, doer: had.get(s.key) }) : s.kind === "picture" || s.kind === "video" ? { ...s, doer: had.get(s.key) } : s.kind === "compare" ? { ...s, doer: had.get(s.key), doerB: hadB.get(s.key) } : s)), me.email, mates);
+    // saving is the grant: a Claude task a step names is switched on so its starts run (never by a request, only this save)
+    await enableTasks(steps.flatMap((s) => (s.kind === "claude" ? [s.task] : [])));
     const row = { title: map.title, why: map.why || null, ...(map.department || before?.department ? { department: map.department || null } : {}), steps, budget_usd: map.budgetUsd, updated_at: new Date().toISOString(), start: map.start ?? BY_HAND };
     if (before) {
       const { error } = await db().from("job_maps").update({ ...row, version: before.version + 1 }).eq("id", before.id).eq("version", before.version);
@@ -354,7 +361,7 @@ export async function advance(runId: string, origin: string): Promise<RunState |
     const { run, rows } = got;
     if (run.state !== "running") return run.state === "done" ? "done" : "stopped";
     const map = mapOf({ title: "", why: null, budget_usd: run.budget_usd, steps: run.steps });
-    let changed = await settleHolding(rows);
+    let changed = await settleHolding(rows, run.steps);
     const values = new Map(rows.map((r) => [r.key, r.value]));
     for (const key of startable(map, rowsOf(rows))) {
       const s = map.steps.find((x) => x.key === key)!;
@@ -386,10 +393,24 @@ async function move(stepId: string, from: StepState, patch: Record<string, unkno
   return !!data?.length;
 }
 
-/** Steps holding on cards: done once every card is applied, blocked when one is turned down, expired, refused or failed. */
-async function settleHolding(rows: readonly StepRow[]): Promise<boolean> {
+/**
+ * Steps holding on cards: done once every card is applied, blocked when one is turned down, expired, refused or failed.
+ * A Claude task step holds on its session: done with the result finish_run saved, blocked when it failed or sent nothing.
+ */
+async function settleHolding(rows: readonly StepRow[], steps: readonly JobStep[] = []): Promise<boolean> {
+  const claude = new Set(steps.filter((s) => s.kind === "claude").map((s) => s.key));
+  const inClaude = rows.filter((r) => r.state === "holding" && claude.has(r.key) && r.agent_run_id);
+  let moved = false;
+  if (inClaude.length) {
+    const sessions = await sessionsOf(inClaude.map((r) => r.agent_run_id!)).catch(() => ({} as Record<string, ClaudeSession>));
+    for (const r of inClaude) {
+      const t = claudeStepOutcome(sessions[r.agent_run_id!] ?? null);
+      if (t.state === "holding") continue;
+      moved = (await move(r.id, "holding", t.state === "done" ? { state: "done", output: t.output, ended_at: now() } : { state: "blocked", why: t.why, ended_at: now() })) || moved;
+    }
+  }
   const holding = rows.filter((r) => r.state === "holding" && r.action_ids.length);
-  if (!holding.length) return false;
+  if (!holding.length) return moved;
   const { data } = await db().from("agent_actions").select("id, status").in("id", holding.flatMap((r) => r.action_ids));
   const status = new Map((data ?? []).map((a) => [a.id as string, a.status as string]));
   let changed = false;
@@ -398,7 +419,7 @@ async function settleHolding(rows: readonly StepRow[]): Promise<boolean> {
     if (h.state === "holding") continue;
     changed = (await move(r.id, "holding", h.state === "done" ? { state: "done", ended_at: now() } : { state: "blocked", why: h.why, ended_at: now() })) || changed;
   }
-  return changed;
+  return changed || moved;
 }
 
 // ---- One model or tool step (the jobmap_step job)
@@ -424,6 +445,8 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     await advance(run.id, origin);
     return { failed: true, outcome: why.slice(0, 300) };
   };
+  // a Claude task step (decided 2026-12-14) has no hidden doer: its task's own row is the run's agent
+  if (s?.kind === "claude") return runClaudeStep(run, row, s, idx, attempts, rows, block, origin);
   if (!s || (s.kind !== "model" && s.kind !== "action" && s.kind !== "picture" && s.kind !== "compare" && s.kind !== "video") || !s.doer || (s.kind === "compare" && !s.doerB)) return block("This step has no doer. Save the job's map again.");
   const cap = stepCap(run.budget_usd, run.spent_usd);
   if (cap === null) return block(`The job's $${run.budget_usd.toFixed(2)} budget is spent. Raise it on Edit map, then run the step again.`);
@@ -499,6 +522,50 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     } else {
       await db().from("job_map_steps").update({ state: "done", output, attempts, why: null, cost_usd: row.cost_usd + cost, ended_at: now() }).eq("id", stepId).eq("state", "doing");
     }
+    await advance(run.id, origin);
+    return { outcome: res.summary.slice(0, 900), runId: res.runId };
+  } catch (e) {
+    return block(`The run failed: ${(e instanceof Error ? e.message : String(e)).slice(0, 240)}`);
+  }
+}
+
+/**
+ * A Claude task step (decided 2026-12-14): one run of the task's own row through withRun (its on-duty check, daily budget and
+ * run log) that starts the owner's Claude task with a note written in code, earlier steps' outputs fenced as data. The step
+ * holds until the session calls finish_run (settleHolding takes its result) or blocks after FINISH.withinHours. A practice
+ * run never starts it: the step shows the note it would send. It costs the job's budget nothing: it runs on the owner's
+ * Claude plan.
+ */
+async function runClaudeStep(run: RunRow, row: StepRow, s: ClaudeStep, idx: number, attempts: number, rows: readonly StepRow[], block: (why: string, patch?: Record<string, unknown>) => Promise<{ failed?: boolean; outcome: string; runId?: string }>, origin: string): Promise<{ failed?: boolean; outcome: string; runId?: string }> {
+  const [{ data: task }, job] = await Promise.all([db().from("agents").select("name").eq("id", s.task).eq("runs_on", "claude").maybeSingle(), jobTitle(run.job_id)]);
+  if (!task) return block(CLAUDE_BLOCK.gone);
+  const titles = new Map(run.steps.map((x) => [x.key, x.title]));
+  const inputs = s.waitsOn.map((k) => rows.find((r) => r.key === k)).filter((r): r is StepRow => !!r && r.state === "done" && !!r.output).map((r) => ({ title: titles.get(r.key) ?? r.key, output: r.output! }));
+  const name = task.name as string;
+  const note = (runId: string) => stepFireNote({ task: name, job: job ?? "this job", jobId: run.job_id, step: s.title, n: idx + 1, of: run.steps.length, instructions: s.instructions, inputs, runId, origin });
+  if (run.practice) {
+    // a practice run delivers nothing: the task is never started, and the step shows the note a real run would send
+    const previews: Preview[] = [{ tool: "claude_task", title: `Would start ${name}`, lines: note("(the real run's id)").split("\n").slice(0, 40) }];
+    await db().from("job_map_steps").update({ state: "done", output: practiceStepWords(name), previews, attempts, why: null, ended_at: now() }).eq("id", row.id).eq("state", "doing");
+    await advance(run.id, origin);
+    return { outcome: practiceStepWords(name) };
+  }
+  let problem: { problem: string; mayHaveStarted?: boolean } | null = null;
+  let sent = "";
+  try {
+    const res = await withRun(s.task, JOBMAP_TRIGGER, async (runId) => {
+      await db().from("job_map_steps").update({ agent_run_id: runId }).eq("id", row.id);
+      sent = note(runId);
+      const got = await fireTask(s.task, runId, sent);
+      if ("problem" in got) { problem = got; return { status: "skipped", summary: `[Claude] Not started: ${got.problem}` }; }
+      return { status: "ok", summary: `[Claude] Started in Claude: ${got.session.url}. Its result shows here when the session calls finish_run.` };
+    });
+    const p = problem as { problem: string; mayHaveStarted?: boolean } | null;
+    if (p) return block(p.mayHaveStarted ? `${CLAUDE_BLOCK.unknown} ${p.problem.slice(0, 200)}` : `${CLAUDE_BLOCK.notStarted} ${p.problem.slice(0, 240)}`, { agent_run_id: res.runId });
+    if (res.status !== "ok") return block(`The run was skipped: ${res.summary.slice(0, 240)}`, { agent_run_id: res.runId });
+    // what OPERATOR sent stays on the step (the job page folds it), as words code wrote
+    const previews: Preview[] = [{ tool: "claude_task", title: `Sent to ${name}`, lines: sent.split("\n").slice(0, 60) }];
+    await db().from("job_map_steps").update({ state: "holding", agent_run_id: res.runId, previews, attempts, why: null }).eq("id", row.id).eq("state", "doing");
     await advance(run.id, origin);
     return { outcome: res.summary.slice(0, 900), runId: res.runId };
   } catch (e) {
@@ -818,6 +885,14 @@ export async function wakeHoldingRuns(actionIds: readonly string[], origin: stri
   let n = 0;
   for (const runId of new Set((data ?? []).map((r) => r.run_id as string))) { if ((await advance(runId, origin)) !== null) n++; }
   return n;
+}
+
+/** After finish_run (decided 2026-12-14): the job whose Claude task step holds on this run moves on at once, not at the next round. */
+export async function wakeClaudeStep(agentRunId: string, origin: string): Promise<boolean> {
+  if (!isUuid(agentRunId)) return false;
+  const { data, error } = await db().from("job_map_steps").select("run_id").eq("state", "holding").eq("agent_run_id", agentRunId).limit(1);
+  if (error || !data?.length) return false;
+  return (await advance(data[0].run_id as string, origin)) !== null;
 }
 
 /** The scheduler's round (app/api/dispatch): every running run moves on, so steps holding on cards settle. Returns how many moved. */
