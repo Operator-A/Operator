@@ -13,6 +13,7 @@
     "validate:graphql": "node scripts/validate-graphql.mjs",
     "check:policy": "npx --yes tsx scripts/check-policy.ts",
     "check:runner": "npx --yes tsx --conditions=react-server scripts/check-runner.ts",
+    "check:pages": "npx --yes tsx --conditions=react-server scripts/check-pages.ts",
     "check:org": "npx --yes tsx scripts/check-org.ts",
     "check:reports": "npx --yes tsx scripts/check-reports.ts",
     "check:new-business": "npx --yes tsx scripts/check-new-business.ts",

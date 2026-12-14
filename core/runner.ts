@@ -50,6 +50,7 @@ import { WRAP_NOTE, hopCheck, wrapWords, type Limits } from "@/core/long-run-rul
 import { BROWSER_RULES, TOOLSET_NAME, dropOldImages, isBrowserCall, toolsetEntry, type Usage } from "@/core/browser-rules";
 import { NOT_EXECUTED, runBrowser } from "@/core/tools/browser";
 import { BROWSER_SUBMIT_GRANT, FORM_RULES } from "@/core/browser-form-rules";
+import { MORE_ROWS, MORE_ROWS_TOOL, pageNote, pageResult, refusePage, type Paged } from "@/core/result-pages";
 import { BRIEF_FIELDS, briefReport, briefText, cleanBrief, splitNotes, type Brief } from "@/core/run-brief-rules";
 
 export const SAFETY = `Rules you always follow. They are set in code and come before anything else:
@@ -128,7 +129,6 @@ const FINISH_DESK_BRIEF = withBrief(FINISH_DESK);
 export const BRIEF_RULE = "Your result is read on a phone at a glance. In finish: line is one sentence on what happened; found, missing and next are short lines, not paragraphs; a draft, outline or notes for another agent go in write_up. Don't repeat the same fact in two parts. When your job asks for a line in a set shape (like \"Focus: …\"), put it in write_up on its own line.";
 
 const MAX_OUT = 8000;          // tokens per model turn
-const MAX_RESULT_CHARS = 12000; // what one tool result may hand the model
 const MAX_STORED = 4000;        // what a step keeps for Replay
 
 export interface Step {
@@ -282,7 +282,7 @@ export interface LongOpts {
 }
 
 /** One explore run. Throws only when the model can't be used at all; limits end the run with a summary that says so. */
-export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<RunResult & { steps: Step[]; finished: boolean; result: string | null; output: OutputNumber[]; mode: RunMode; fellBack: string | null; actions: StagedAction[]; reports: { tool: string; ok: boolean; note: string }[]; notes?: string[]; hopped?: boolean }> {
+export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<RunResult & { steps: Step[]; finished: boolean; result: string | null; output: OutputNumber[]; mode: RunMode; fellBack: string | null; actions: StagedAction[]; reports: { tool: string; ok: boolean; note: string }[]; notes?: string[]; hopped?: boolean; readCapHit?: boolean }> {
   if (!isModel(spec.model)) throw new Error(`No price for ${spec.model}, so its cost can't be computed`);
   // the provider's client, picked before anything runs; a provider with no key stops at its first turn
   const llm = opts.client ?? modelClient(spec.model);
@@ -327,7 +327,9 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   // a chat reply keeps the one result; every other run, and a project task, hands back a brief (docs/run-briefs.md)
   const briefOn = opts.brief ?? !opts.chat;
   const finishTool = briefOn ? (opts.desk ? FINISH_DESK_BRIEF : FINISH_BRIEF) : (opts.desk ? FINISH_DESK : FINISH);
-  const toolList = () => [...callable.map(asTool), finishTool] as unknown as Anthropic.Beta.BetaToolUnion[];
+  // a long tool result comes in pages of whole rows (docs/result-pages.md): any run that reads can turn the page
+  const pagesOn = offered.some((t) => (t.kind === "read" || t.kind === "calculate") && !onClaudeSide(t));
+  const toolList = () => [...callable.map(asTool), ...(pagesOn && (mode !== "playbook" || paged.size > 0) ? [MORE_ROWS_TOOL] : []), finishTool] as unknown as Anthropic.Beta.BetaToolUnion[];
   const today = localDate(tz, 0);
   const system = [
     { type: "text" as const, text: SAFETY },
@@ -358,6 +360,9 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
   const steps: Step[] = [];
   const numbers: Record<string, number> = {};
   const picks = new Map<number, Record<string, Pick>>();
+  // results too long for one page, by step, and how much this run has read through more_rows
+  const paged = new Map<number, { tool: string; trusted: boolean; p: Paged }>();
+  let pageRead = 0, readCapHit = false;
   const actions: StagedAction[] = [];
   const held: Record<string, Record<string, string | number>[]> = {};
   const reports: { tool: string; ok: boolean; note: string }[] = [];
@@ -391,6 +396,8 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     saved = steps.length;
     Object.assign(numbers, r.numbers);
     for (const [k, v] of r.picks as [number, Record<string, Pick>][]) picks.set(k, v);
+    for (const [k, v] of (r.paged ?? []) as [number, { tool: string; trusted: boolean; p: Paged }][]) paged.set(k, v);
+    pageRead = Number(r.pageRead ?? 0); readCapHit = !!r.readCapHit;
     actions.push(...(r.actions as StagedAction[]));
     Object.assign(held, r.held);
     reports.push(...(r.reports as typeof reports));
@@ -407,8 +414,25 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
 
   /** Runs one granted tool with checked input and records the step. The content is what goes back to the model. */
   const runTool = async (name: string, rawInput: unknown): Promise<{ ok: boolean; content: string }> => {
-    const t = cat[name];
     const t1 = Date.now();
+    if (name === MORE_ROWS && pagesOn && (mode !== "playbook" || paged.size > 0)) {
+      // the next page of a result this run already has: nothing is called again
+      const inp = (rawInput ?? {}) as { step?: unknown; page?: unknown };
+      const at = Number(inp.step);
+      const got = paged.get(at);
+      const no = refusePage(got?.p, inp.page, pageRead);
+      if (no) {
+        if (got && no.startsWith("this run already read")) readCapHit = true;
+        step({ kind: "tool", tool: MORE_ROWS, input: rawInput, output: `Not read: ${no}`, ok: false, ms: 0 });
+        return { ok: false, content: `Not read: ${no}.` };
+      }
+      const page = Number(inp.page);
+      const body = got!.p.pages[page - 1];
+      pageRead += body.length;
+      step({ kind: "tool", tool: MORE_ROWS, input: { step: at, page }, output: body, ok: true, ms: 0 });
+      return { ok: true, content: `<tool_data tool="${got!.tool}" trusted="${got!.trusted ? "yes" : "no"}">\n${esc(body)}\n</tool_data>${pageNote(got!.p, at, page)}` };
+    }
+    const t = cat[name];
     if (!t || !spec.tools.includes(name)) {
       step({ kind: "tool", tool: name, input: rawInput, output: "Not a tool this agent has.", ok: false, ms: 0 });
       return { ok: false, content: "You don't have that tool." };
@@ -476,16 +500,20 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     try {
       const out = await callTool(t.id, checked.input, ctx, host);
       // a custom server's reply is already text; anything else is shown as JSON
-      const body = cut(t.group === "custom" && typeof out.data === "string" ? out.data : JSON.stringify(out.data ?? null), MAX_RESULT_CHARS);
+      // never cut blindly: a long result is split into pages of whole rows, page 1 now and the rest through more_rows
+      const raw = t.group === "custom" && typeof out.data === "string" ? out.data : (out.data ?? null);
+      const p = pageResult(raw, typeof raw === "string" ? raw : JSON.stringify(raw));
+      const body = p.pages[0];
       if (out.numbers) for (const [k, v] of Object.entries(out.numbers)) if (Number.isFinite(v)) numbers[k] = v;
       const idx = steps.length;
       step({ kind: "tool", tool: t.id, input: checked.input, output: body, ok: true, numbers: out.numbers, costUsd: t.costUsd, ms: Date.now() - t1 });
       if (!t.trusted) outside = true;
       spent += t.costUsd;
       if (out.picks && Object.keys(out.picks).length) picks.set(idx, out.picks);
+      if (p.pages.length > 1) paged.set(idx, { tool: t.id, trusted: !!t.trusted, p });
       const nums = Object.entries(out.numbers ?? {}).filter(([, v]) => Number.isFinite(v)).map(([k, v]) => `${k}=${v}`).join(", ");
       const cite = (nums ? `\nNumbers computed in code (step ${idx}): ${nums}` : "") + (out.picks && actionTools.length ? `\nRows here carry a pick code. To name one in a proposal, pass step ${idx} and its pick.` : "");
-      return { ok: true, content: `<tool_data tool="${t.id}" trusted="${t.trusted ? "yes" : "no"}">\n${esc(body)}\n</tool_data>${cite}` };
+      return { ok: true, content: `<tool_data tool="${t.id}" trusted="${t.trusted ? "yes" : "no"}">\n${esc(body)}\n</tool_data>${pageNote(p, idx, 1)}${cite}` };
     } catch (e) {
       const msg = (e instanceof Error ? e.message : String(e)).slice(0, 300);
       step({ kind: "tool", tool: t.id, input: checked.input, output: msg, ok: false, ms: Date.now() - t1 });
@@ -556,7 +584,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
         if (next === "stop") { stopped = wrapWords("time"); break; }
         if (next === "wrap") wrap = clock() - L.runStart >= L.limits.maxMs ? "time" : (await L.stopAsked().catch(() => false)) ? "stop" : "hops";
         if (next === "hop") {
-          const place = { v: 1, lim: L.limits, turn: turn - 1, system, messages, callable: callable.map((t) => t.id), ...(browser ? { browser: browser.usage } : {}), steps: steps.map((x) => ({ ...x, input: undefined, output: undefined })), numbers, picks: [...picks], actions, held, reports, serverUsed, capNoted: [...capNoted], tokensIn, tokensOut, spent, toolCalls, customCalls, lastIn, lastOut, lastAdded, lastCached, outside, mode, fellBack, nudged, readNudged, capStop };
+          const place = { v: 1, lim: L.limits, turn: turn - 1, system, messages, callable: callable.map((t) => t.id), ...(browser ? { browser: browser.usage } : {}), steps: steps.map((x) => ({ ...x, input: undefined, output: undefined })), numbers, picks: [...picks], paged: [...paged], pageRead, readCapHit, actions, held, reports, serverUsed, capNoted: [...capNoted], tokensIn, tokensOut, spent, toolCalls, customCalls, lastIn, lastOut, lastAdded, lastCached, outside, mode, fellBack, nudged, readNudged, capStop };
           const problem = await L.hop(place, { tokensIn, tokensOut, costUsd: Number(spent.toFixed(4)) }).catch((e) => (e instanceof Error ? e.message : String(e)).slice(0, 120));
           if (!problem) { hopped = true; break; }
           wrap = "size";
@@ -729,5 +757,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
     // the desk is saved only from a run that finished (withRun, core/memory.ts)
     ...(opts.desk && finished ? { leftOff, notes: deskNotes, lesson: deskLesson, skill: deskSkill } : {}),
     outside,
+    // more_rows refused for the run's read cap: the step had more to read than one run may (docs/result-pages.md)
+    ...(readCapHit ? { readCapHit: true } : {}),
   };
 }
