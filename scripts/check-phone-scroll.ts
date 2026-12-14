@@ -39,7 +39,7 @@ try { chromium = createRequire(`${process.cwd()}/package.json`)("playwright").ch
 const IOS_TOOLBAR = 90;
 const asIphone = (s: string) => s.replace(/\b(\d+(?:\.\d+)?)l?vh\b/g, (_, n) => `calc(${n} * (100dvh + ${IOS_TOOLBAR}px) / 100)`);
 
-const topbar = `<header class="topbar"><button class="menu-btn">M</button><a class="brand phone-only"><span class="brand-mark">B</span><span>Business</span></a>
+const topbar = `<header class="topbar"><button class="menu-btn">M</button><button class="ph-ttl phone-only"><b>Overview</b><span><span class="ph-biz">Business</span></span></button>
   <div class="top-right"><a class="round hp-bell">B</a></div></header>`;
 const cards = Array.from({ length: 14 }, (_, i) => `<div class="dp-panel" style="height:160px;flex:none">Card ${i}</div>`).join("");
 const tabs = `<div class="dp-tabs" style="--n:3"><a class="on">Overview</a><a>Departments</a><a>Goals</a></div>`;
@@ -54,7 +54,7 @@ const walk = (way: "here" | "own", keeping = false) => `<div class="dp bw ${way}
 const PAGES: Record<string, string> = {
   "the Handbook interview (the chat scrolls)": walk("here"),
   "the Handbook (the page scrolls itself)": `<div class="dp hb" id="pane">${cards}</div>`,
-  "the Today overview": `<div class="dp" style="--hue:#F2C94C"><div class="dp-ttl"><b>Business</b></div><div class="dp-stage">${tabs}<div class="dp-pane"><div class="dp-scroll" id="pane">${cards}</div></div></div></div>`,
+  "the Today overview": `<div class="dp" style="--hue:#F2C94C"><div class="dp-stage">${tabs}<div class="dp-pane"><div class="dp-scroll" id="pane">${cards}</div></div></div></div>`,
 };
 const frame = (inner: string) => `<!doctype html><html><head><style>${asIphone(css)}</style><style>*{transition:none!important;animation:none!important}</style></head><body>
   <div class="page"><div class="ws">${topbar}<div class="body"><aside class="side"></aside><main class="main">${inner}</main></div></div></div></body></html>`;
@@ -118,10 +118,10 @@ async function measure() {
     const wide = await walkAt(1280, 800, walk("here", true));
     assert.ok(!wide.bar && wide.old.length === 4 && wide.rail && !wide.keep && wide.walkScrolls, "a wide screen keeps the walk as it was (no bar, no Keep bar) and scrolls it as a whole");
 
-    // the Overview's phone header (decided 2026-12-13): its chip row scrolls inside the page and never widens it
+    // the Overview's phone controls (decided 2026-12-13, + in the tools row 2026-12-14): its chip row scrolls inside the page and never widens it
     const chips = ["Working 0", "Waiting on you 0", "Blocked 0", "Done 12", "Not yet 8"].map((t) => `<span><i class="ov-sw n-todo"></i>${t}</span>`).join("");
-    const ovHtml = `<div class="dp jb ov-page map" id="pane"><div class="jb-head"><div class="jb-title"><h1>Overview</h1><p>sub</p></div><a class="ov-plus">+</a></div>
-      <div class="ov"><div class="ov-bar"><div class="ov-tools"><nav class="jb-glass ov-view ov-view-bar"><a class="on">M</a><a>L</a></nav><div class="ov-lens"><button class="on">Who does it</button><button>Right now</button></div></div><div class="ov-legend">${chips}</div></div>
+    const ovHtml = `<div class="dp jb ov-page map" id="pane"><div class="jb-head"><div class="jb-title"><h1>Overview</h1><p>sub</p></div></div>
+      <div class="ov"><div class="ov-bar"><div class="ov-tools"><nav class="jb-glass ov-view ov-view-bar"><a class="on">M</a><a>L</a></nav><div class="ov-lens"><button class="on">Who does it</button><button>Right now</button></div><a class="ov-plus">+</a></div><div class="ov-legend">${chips}</div></div>
       <div class="ov-split"><div class="ov-grid"><section class="jb-glass ov-dept"><div class="ov-job"><div class="ov-steps">${'<div class="ov-cell"><button class="ov-sq"></button></div>'.repeat(8)}</div></div></section></div></div></div></div>`;
     for (const w of [320, 375, 390]) {
       const t = await browser.newPage({ viewport: { width: w, height: 760 } });

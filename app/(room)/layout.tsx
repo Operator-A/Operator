@@ -18,6 +18,7 @@ import { ACTIVITY_HREF } from "@/dashboard/activity-rules";
 import { alertCount } from "@/core/ops";
 import { SIDE_COOKIE, parseSide } from "@/dashboard/compact-rules";
 import { CompactWatch } from "@/dashboard/components/compact";
+import { PhoneTitle } from "@/dashboard/components/phoneTitle";
 
 // a message to Avery (the Company page) or to a head (a department page) is a run on that page. Every Control Room page
 // has the same limit (click-speed slice 5): Vercel groups pages with the same settings into one function, so a click
@@ -76,11 +77,8 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
               {canAddBiz && <><div className="biz-sep" /><NewBusinessRow /></>}
             </HeaderPop>
           </div>
-          {/* phones: the OPERATOR mark, a link home (decided 2026-12-09); the business is at the top of the drawer */}
-          <Link href="/" className="brand phone-only" aria-label="OPERATOR home">
-            <span className="brand-mark" aria-hidden="true" />
-            <span className="brand-word">OPERATOR</span>
-          </Link>
+          {/* phones: the floating pill (decided 2026-12-14): the page's name over the business and how many runs work now */}
+          <PhoneTitle biz={biz.name} working={live.length} />
           <div className="top-right">
             <HeaderPop label="What’s running now" className={"hp-live" + (live.length ? "" : " quiet")} trigger={<><i className="hp-pulse" /><span className="hp-n">{live.length || ""}</span><span className="hp-word">{workingWord(live.length)}</span></>}>
               <h5>{live.length ? "Running now" : "Nothing is running"}</h5>

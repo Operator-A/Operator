@@ -206,7 +206,6 @@ html:has(.dp) { overscroll-behavior: none; }
 .dp-head h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; }
 
 .dp-head h1 { transition: all .45s cubic-bezier(.22,.8,.2,1); }
-.dp-ttl { display: none; }
 
 /* glass tabs over the content */
 .dp-stage { position: relative; flex: 1; min-height: 0; display: flex; }
@@ -383,26 +382,12 @@ html:has(.dp) { overscroll-behavior: none; }
 /* phone: one floating glass row (menu, title pill, bell) over a chat that runs edge to edge */
 @media (max-width: 760px) {
   .ws:has(.dp) { height: 100dvh; }
-  .ws:has(.dp) .topbar { position: fixed; z-index: 40; top: 0; left: 0; right: 0; flex-wrap: nowrap; border: 0; background: transparent; pointer-events: none;
-    padding: calc(env(safe-area-inset-top, 0px) + 8px) max(10px, env(safe-area-inset-right, 0px)) 0 max(10px, env(safe-area-inset-left, 0px)); }
-  .ws:has(.dp) .topbar::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: 0; height: calc(env(safe-area-inset-top, 0px) + 62px); pointer-events: none;
-    background: linear-gradient(to bottom, color-mix(in srgb, var(--pg) 92%, transparent) 55%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-    -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent); mask-image: linear-gradient(to bottom, #000 60%, transparent); }
-  .ws:has(.dp) .topbar { height: auto; }
+  /* full-height pages scroll inside themselves, so the same floating row (below, max-width 860px) is held fixed over them */
+  .ws:has(.dp) .topbar { position: fixed; left: 0; right: 0; padding-bottom: 0; pointer-events: none; }
   .ws:has(.dp) .topbar > * { pointer-events: auto; }
-  .ws:has(.dp) .topbar .brand { display: none; }
-  .ws:has(.dp) .topbar .top-right { display: contents; }
-  .ws:has(.dp) .topbar .round, .ws:has(.dp) .topbar .menu-btn, .ws:has(.dp) .topbar .hp-live { width: 44px; height: 44px; border-radius: 99px; background: rgba(255,255,255,.74); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid rgba(255,255,255,.95); box-shadow: 0 14px 30px -20px rgba(46,46,102,.45); }
-  :root[data-theme="dark"] .ws:has(.dp) .topbar .round, :root[data-theme="dark"] .ws:has(.dp) .topbar .menu-btn, :root[data-theme="dark"] .ws:has(.dp) .topbar .hp-live { background: rgba(30,30,44,.7); border-color: rgba(255,255,255,.08); }
-  .ws:has(.dp) .topbar .top-right > .hp:first-child { margin-left: auto; }
   .ws:has(.dp) .main { padding: 0; }
   .dp { gap: 0; }
   .dp-head { display: none; }
-  .dp-ttl { display: flex; position: fixed; z-index: 41; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 62px; right: 62px; height: 44px; padding: 0 16px; border-radius: 99px; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-    background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); border: 1px solid var(--glass-bd); box-shadow: var(--gsh); }
-  .dp-ttl b { font-size: 14.5px; letter-spacing: -.01em; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dp-ttl span { font-size: 11.5px; color: var(--mut); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dp-ttl span.warn { color: var(--yel-ink); }
   /* one line of icons over small labels, however many tabs (approved mockup, option C, 2026-11-25); the panes
      start below the bar by reading the same two numbers, so the bar never covers them (check:tabs) */
   .dp { --tabs-top: calc(env(safe-area-inset-top, 0px) + 60px); --tabs-h: 58px; --below-tabs: calc(var(--tabs-top) + var(--tabs-h) + 9px); }
@@ -554,14 +539,27 @@ a.co-row:hover { text-decoration: none; background: var(--soft); }
   .page { padding: 0; }
   .ws { border: 0; border-radius: 0; box-shadow: none; min-height: 100dvh; }
   .ws:has(.dp) { height: 100dvh; }
-  /* one calm row (decided 2026-12-09, the approved mockup): menu, the OPERATOR mark, the working dot, the bell */
-  .topbar { position: sticky; top: 0; z-index: 40; background: var(--ws); flex-wrap: nowrap; height: 60px; padding: 0 12px; gap: 10px; border-bottom: 1px solid var(--bd); }
-  .brand { width: auto; flex: 1; min-width: 0; gap: 10px; }
-  .brand-mark { width: 32px; height: 32px; border-radius: 10px; }
-  .brand-word { font-weight: 700; font-size: 16px; letter-spacing: .04em; white-space: nowrap; }
-  .topbar .menu-btn, .topbar .round, .topbar .hp-live { width: 40px; height: 40px; }
+  /* one floating glass row (decided 2026-12-14, the approved mockup): the round menu, the page's title pill, the round bell;
+     the page fades out under it as it scrolls. The working count rides in the pill, so the working dot and your initial go */
+  .topbar { position: sticky; top: 0; z-index: 40; background: transparent; flex-wrap: nowrap; height: auto; border: 0; gap: 8px;
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) max(10px, env(safe-area-inset-right, 0px)) 8px max(10px, env(safe-area-inset-left, 0px));
+    --hd-glass: rgba(255,255,255,.78); --hd-glass-bd: rgba(255,255,255,.95); --hd-sh: 0 14px 30px -20px rgba(46,46,102,.45); }
+  :root[data-theme="dark"] .topbar { --hd-glass: rgba(30,30,44,.72); --hd-glass-bd: rgba(255,255,255,.08); --hd-sh: 0 14px 30px -20px rgba(0,0,0,.8); }
+  .topbar::before { content: ""; position: absolute; z-index: -1; left: 0; right: 0; top: 0; height: calc(env(safe-area-inset-top, 0px) + 70px); pointer-events: none;
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--pg) 94%, transparent) 55%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent); mask-image: linear-gradient(to bottom, #000 60%, transparent); }
+  .topbar .menu-btn, .topbar .round { flex: none; width: 44px; height: 44px; border-radius: 99px; color: var(--ink); background: var(--hd-glass); border: 1px solid var(--hd-glass-bd); box-shadow: var(--hd-sh);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
+  .topbar .hp-pip { border-color: var(--pg); }
   .top-right { gap: 8px; }
-  .wide-only, .wide-only-block, .top-right .hp-me { display: none; }
+  .wide-only, .wide-only-block, .top-right > .hp:has(.hp-me), .top-right > .hp:has(.hp-live) { display: none; }
+  .ph-ttl { display: flex; flex: 1; min-width: 0; height: 44px; box-sizing: border-box; padding: 0 16px; border-radius: 99px; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+    font: inherit; color: var(--ink); cursor: pointer; background: var(--hd-glass); border: 1px solid var(--hd-glass-bd); box-shadow: var(--hd-sh);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
+  .ph-ttl b { font-size: 14.5px; letter-spacing: -.01em; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ph-ttl > span { display: flex; align-items: center; gap: 5px; max-width: 100%; font-size: 11.5px; color: var(--mut); white-space: nowrap; }
+  .ph-biz { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .ph-dot { flex: none; width: 7px; height: 7px; border-radius: 99px; background: #7C8CF8; box-shadow: 0 0 0 3px rgba(124,140,248,.25); }
   /* the phone menu (decided 2026-11-24, the approved mockup): the sidebar itself slides in from the left over a dimmed page */
   .side { position: fixed; z-index: 56; top: 0; bottom: 0; left: 0; width: min(300px, 84vw); gap: 10px; background: var(--ws); border: 0; border-radius: 0 22px 22px 0; box-shadow: 0 30px 60px -20px rgba(20, 20, 60, .45);
     padding: calc(16px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
@@ -572,11 +570,6 @@ a.co-row:hover { text-decoration: none; background: var(--soft); }
   .side .side-item { min-height: 46px; }
   .side-me { flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--bd); }
   .side-me .hp-who { border: 0; margin: 0; padding: 4px 12px 2px; }
-  /* the working pill becomes a round dot with its count; your name and Sign out sit at the bottom of the menu */
-  .hp-live { width: 44px; padding: 0; justify-content: center; gap: 0; font-size: 0; }
-  .hp-live .hp-pulse { width: 10px; height: 10px; }
-  .hp-live .hp-word { display: none; }
-  .hp-live .hp-n:not(:empty) { display: grid; position: absolute; top: 4px; right: 3px; font-size: 10px; min-width: 16px; height: 16px; border-radius: 99px; background: var(--ws); border: 1px solid var(--bd); place-items: center; color: var(--ink); }
   .hp-pop { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 62px); left: 10px; right: 10px; width: auto; max-width: none; }
   .menu-btn { display: grid; }
   .phone-only { display: flex; }
@@ -3568,10 +3561,11 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .jb-head .ov-view { flex: 0 0 auto; }
   /* one filled control at the top (decided 2026-12-13, "Plus by the title"): New job is the round + by the title, the
      subtitle goes, Map / List (icons) and the lens share one light row, the legend is one row of chips */
-  .ov-page .jb-head { position: relative; }
-  .ov-page .jb-title h1 { padding-right: 56px; }
-  .ov-page.map .jb-title p, .ov-page .ov-new, .ov-page.map .ov-view-head { display: none; }
-  .ov-plus { display: grid; place-items: center; position: absolute; top: 50%; transform: translateY(-50%); right: 0; width: 44px; height: 44px; border-radius: 999px; background: var(--jb-dark); color: var(--jb-on-dark) !important; }
+  /* the floating pill names the page (decided 2026-12-14), so the title goes; New job is the round + at the end of the
+     Map / List and lens row (on the list, at the end of the Map / List row) */
+  .ov-page .jb-title, .ov-page .ov-new, .ov-page.map .jb-head { display: none; }
+  .ov-page .jb-head { flex-wrap: nowrap; align-items: center; }
+  .ov-plus { display: grid; place-items: center; flex: none; margin-left: auto; width: 44px; height: 44px; border-radius: 999px; background: var(--jb-dark); color: var(--jb-on-dark) !important; }
   .ov-bar { flex-direction: column; align-items: stretch; gap: 10px; }
   .ov-tools { width: 100%; }
   .ov-view-bar { display: flex; flex: 0 0 auto; }
@@ -3579,11 +3573,12 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .ov-view-bar a { height: 38px; padding: 0 12px; color: var(--jb-ink2) !important; }
   .ov-view-bar a.on, .ov-lens button.on { background: var(--jb-solid); color: var(--ink) !important; border-color: transparent; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
   .ov-view-bar .ov-vic { display: block; } .ov-view-bar .ov-vtx { display: none; }
-  .ov-lens { flex: 1; } .ov-lens button { flex: 1; justify-content: center; height: 38px; border: 0; background: transparent; color: var(--jb-ink2); }
+  .ov-lens { flex: 1; min-width: 0; } .ov-lens button { flex: 1; min-width: 0; justify-content: center; height: 38px; padding: 0 6px; border: 0; background: transparent; color: var(--jb-ink2); overflow: hidden; text-overflow: ellipsis; }
   /* the chip row scrolls inside the page; nothing in the toolbar may widen it (min-width: 0 all the way down) */
   .ov, .ov-bar, .ov-tools { min-width: 0; max-width: 100%; }
   .ov-legend { flex-wrap: nowrap; overflow-x: auto; gap: 6px; scrollbar-width: none; min-width: 0; max-width: 100%; }
   .ov-legend::-webkit-scrollbar { display: none; }
+  @media (max-width: 360px) { .ov-view-bar a { padding: 0 9px; } .ov-lens button { font-size: 12px; padding: 0 4px; } }
   .ov-legend span { flex: 0 0 auto; gap: 5px; font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--jb-line); background: var(--jb-solid); white-space: nowrap; }
   .ov-grid { grid-template-columns: minmax(0, 1fr); flex-basis: 100%; gap: 12px; }
   .ov-dept { padding: 14px; border-radius: 20px; gap: 10px; }
