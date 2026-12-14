@@ -7,10 +7,12 @@
 // map beside it is the editor without its own Save map, and the describe box it replaces is gone.
 // Slice 2: hand edits as notes code writes, readiness worked out in code, Undo only on the newest change before the owner
 // writes again (the replaced map stays on the server), and the library and blank openings written by code.
+// Picking a chat up (decided 2026-12-14): New job lists chats never saved (worked out in code), a saved job's chat saves that
+// job through the same save as the editor, counts what isn't saved, and a reply never rewrites a step kind a draft can't hold.
 // Run: npm run check:job-chat
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { BLANK_LINE, CHAT_TRIGGER, JOB_CHAT_CAPS, START_CHIPS, chatPrompt, diffMaps, handNotes, libraryIntro, readMessage, readReply, readiness, stepCards, stepSub, stripOf, undoable, type ChatTurn } from "../core/job-chat-rules";
+import { BLANK_LINE, CHAT_TRIGGER, JOB_CHAT_CAPS, JOB_LINE, OPEN_CHATS, SAVED_LINE, START_CHIPS, agoWords, chatPrompt, keepOwnKinds, openChatOf, unsavedCount, diffMaps, handNotes, libraryIntro, readMessage, readReply, readiness, stepCards, stepSub, stripOf, undoable, type ChatTurn } from "../core/job-chat-rules";
 import { DRAFTER_PREFIX, JOB_DRAFT_CAPS, cleanDraft, parseDraftText } from "../core/job-draft-rules";
 import { BY_HAND, readMap, type Catalog, type JobMap } from "../core/jobmap-rules";
 import { TOOL_LIST } from "../core/tools/catalog";
@@ -127,7 +129,12 @@ assert.match(core, /said >= JOB_CHAT_CAPS\.turns/, "the per-draft cap is checked
 assert.match(core, /cleanDraft\(reply\.map, cat, allowed, model\)/, "the map a reply hands back is cleaned in code");
 assert.match(core, /diffMaps\(base, map, labels\)/, "what changed is worked out in code");
 assert.match(core, /readMap\(p\.live, cat\)/, "the editor's map is read like anything the editor saves");
-assert.doesNotMatch(core, /from\("job_maps"\)|saveJob|agent_defs|trust_levels|mcp_grants|callWriteTool|gateway/, "a talk saves no job and grants nothing");
+// only the owner's Save map / Save changes (saveFromTalk, the editor's own save) makes or changes a job
+const talkBody = core.slice(core.indexOf("export async function talk("), core.indexOf("export async function noteEdits("));
+assert.ok(talkBody.length > 1000);
+assert.doesNotMatch(talkBody, /from\("job_maps"\)|saveJob|agent_defs|trust_levels|mcp_grants|callWriteTool|gateway/, "a talk saves no job and grants nothing");
+assert.doesNotMatch(core, /from\("job_maps"\)|agent_defs|trust_levels|mcp_grants|callWriteTool|gateway/, "the chat writes no job row itself and grants nothing");
+assert.equal(core.match(/saveJob\(/g)?.length, 1, "the one save is saveFromTalk's");
 assert.match(read("core/job-drafts.ts"), /daily_budget_usd: JOB_CHAT_CAPS\.perDay \* JOB_CHAT_CAPS\.usd, shown: false/, "the drafter is hidden, its budget the chat's caps");
 assert.ok(DRAFTER_PREFIX.length > 0);
 assert.ok(read("core/tenancy.ts").includes('"job_draft_turns"'), "job_draft_turns is a tenant table");
@@ -213,5 +220,74 @@ assert.doesNotMatch(page, /From the community library/, "the library banner gave
 for (const words of ["Talk to OPERATOR", "Undo", "Undone", "Draft · not saved"]) assert.ok(ui.includes(words), `the chat says "${words}"`);
 assert.match(ui, /role="tablist" aria-label="Talk or map"/, "Talk and Map tabs");
 assert.match(ui, /readiness\(map\)/, "the pills are worked out in code");
+
+// picking a chat up: when, in plain words, from code
+{
+  const now = Date.parse("2026-12-14T20:00:00Z");
+  const ago = (ms: number) => agoWords(new Date(now - ms).toISOString(), now, "America/Chicago");
+  assert.equal(ago(30_000), "just now");
+  assert.equal(ago(25 * 60_000), "25 minutes ago");
+  assert.equal(ago(60 * 60_000), "1 hour ago");
+  assert.equal(ago(2 * 3600_000), "2 hours ago");
+  assert.equal(ago(26 * 3600_000), "yesterday");
+  assert.equal(ago(3 * 86_400_000), "Dec 11");
+  assert.equal(agoWords("not a time", now), "");
+  assert.ok(OPEN_CHATS.shown === 3 && OPEN_CHATS.list >= OPEN_CHATS.shown, "3 rows on a wide screen, as the mockup shows");
+
+  const d = { id: "d1", map: one, words: "Every Monday I check stock", updated_at: new Date(now - 2 * 3600_000).toISOString() };
+  const said = [{ role: "owner" as const, text: "Every Monday I check stock", ask: "" }, { role: "operator" as const, text: "Two steps.", ask: "Which tool knows your stock?" }];
+  const row = openChatOf(d, said, now, "America/Chicago");
+  assert.ok(row);
+  assert.equal(row.title, "Weekly restock list", "the map's name first");
+  assert.equal(row.messages, 2);
+  assert.equal(row.when, "2 hours ago");
+  assert.equal(row.last, "Which tool knows your stock?", "where it stands: OPERATOR's open question");
+  assert.deepEqual(row.squares, stripOf(one));
+  const bare = openChatOf({ ...d, map: empty }, [said[0]], now);
+  assert.ok(bare);
+  assert.equal(bare.title, "Every Monday I check stock", "no name yet: the owner's first words");
+  assert.equal(bare.last, "No steps yet");
+  assert.equal(openChatOf(d, [{ role: "operator", text: BLANK_LINE, ask: "" }], now), null, "a chat the owner never wrote in isn't listed");
+  assert.equal(openChatOf(d, [...said, { role: "note", text: "You renamed it", ask: "" }], now)?.messages, 2, "notes aren't messages");
+}
+
+// a saved job's chat: what isn't saved, counted in code
+{
+  const ch = (head: string, undone = false) => ({ head, items: [], removed: [], ...(undone ? { undone: true } : {}) });
+  const t = (role: "owner" | "operator" | "note", text: string, change: ReturnType<typeof ch> | null = null) => ({ role, text, change });
+  assert.equal(unsavedCount([t("owner", "hi"), t("operator", "Added", ch("Added to the map"))]), 1);
+  assert.equal(unsavedCount([t("operator", "Added", ch("Added to the map")), t("note", `${SAVED_LINE} · Dec 14, 11:02 AM`)]), 0, "a save starts the count again");
+  assert.equal(unsavedCount([t("note", `${SAVED_LINE} · Dec 14`), t("operator", JOB_LINE), t("operator", "Changed", ch("Changed on the map", true)), t("note", "You undid that change")]), 0, "an undone change isn't one");
+  assert.equal(unsavedCount([t("note", `${SAVED_LINE} · Dec 14`), t("note", "You renamed step 2")]), 1, "a hand edit is one");
+  assert.equal(unsavedCount([t("operator", "From the library", ch("From the library"))]), 0, "the library opening isn't a change");
+}
+
+// a reply never rewrites a step kind a draft can't hold: it stays exactly as the map had it
+{
+  const code = { key: "sum", title: "Add it up", kind: "code", op: "sum", a: { from: "find" }, b: { value: 0 }, unit: "", goesIn: "", comesOut: "", doneWhen: "", waitsOn: ["find"] };
+  const base = { ...one, steps: [...one.steps, code] } as unknown as JobMap;
+  const reply = { ...one, steps: [...one.steps, { ...one.steps[1], key: "sum", title: "Add it up by hand" }] } as JobMap;
+  const kept = keepOwnKinds(base, reply);
+  assert.deepEqual(kept.steps[2], code, "the code step comes back as it was");
+  assert.deepEqual(keepOwnKinds(base, one).steps, one.steps, "a step the reply took off stays off");
+  assert.equal(keepOwnKinds(one, reply), reply, "nothing to keep: the reply as cleaned");
+}
+
+// wiring: open chats, a saved job's chat, Save changes
+assert.match(core, /export async function openChats\(/);
+assert.match(core, /\.is\("saved_at", null\)\.is\("job_id", null\)/, "only chats never saved and not a saved job's");
+assert.match(core, /export async function saveFromTalk\(/);
+assert.match(core, /saveJob\(d\.jobId \?\? null, raw, me\)/, "Save changes is the editor's save, on the chat's own job");
+assert.match(core, /start = readMap\(mapOfJob\(got\.job\), cat\)\.map/, "a saved job's chat starts from the job as saved, never the request");
+assert.match(core, /keepOwnKinds\(base, \{/, "a reply keeps the steps it can't write");
+assert.match(act, /export async function saveTalkJob\([^\n]*\n  const \{ me, no \} = await asRole\("owner"\)/, "saveTalkJob is owner only");
+assert.match(act, /seed === "job" && !\(typeof jobId === "string" && UUID\.test\(jobId\)\)/, "a job's chat names a real job id");
+assert.match(page, /q\.job \? getJob\(q\.job\)/, "?job= opens a saved job's chat");
+assert.match(page, /openChats\(\)/, "New job lists chats never saved");
+for (const words of ["Pick up where you left off", "Continue ›", "Save changes", "Saved job · ", "From when you made it"]) assert.ok(ui.includes(words) || page.includes(words), `the chat says "${words}"`);
+assert.match(read("dashboard/components/jobs.tsx"), /href=\{`\/jobs\/new\?job=\$\{job\.id\}`\}[^>]*>\{TALK_ICON\}Talk to OPERATOR/, "a saved job's page has Talk to OPERATOR");
+const links = read("supabase/migrations/20270309090000_job_draft_links.sql");
+assert.doesNotMatch(links, /\bdrop\s|\bdelete\s+from\b|\btruncate\b/i, "the migration only adds");
+assert.match(links, /add column job_id uuid references job_maps\(id\) on delete set null/);
 
 console.log("check:job-chat ok");

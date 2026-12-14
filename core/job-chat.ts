@@ -16,14 +16,17 @@ import { modelClient } from "@/integrations/llm";
 import { modelDef } from "@/integrations/models";
 import { BY_HAND, JOBMAP_CAPS, readMap, type JobMap } from "@/core/jobmap-rules";
 import { cleanDraft, parseDraftText, type DraftTool } from "@/core/job-draft-rules";
-import { BLANK_LINE, CHAT_TRIGGER, JOB_CHAT_CAPS, chatPrompt, diffMaps, handNotes, libraryIntro, readMessage, readReply, undoable, type ChatTurn, type StoredChange, type TurnRole } from "@/core/job-chat-rules";
+import { BLANK_LINE, CHAT_TRIGGER, JOB_CHAT_CAPS, JOB_LINE, OPEN_CHATS, SAVED_LINE, chatPrompt, diffMaps, handNotes, keepOwnKinds, libraryIntro, openChatOf, readMessage, readReply, undoable, type ChatTurn, type OpenChat, type StoredChange, type TurnRole } from "@/core/job-chat-rules";
+import { JOB_DRAFT_CAPS } from "@/core/job-draft-rules";
 import { drafter, loadDraft, missing } from "@/core/job-drafts";
+import { getJob, saveJob, type JobRow } from "@/core/jobmaps";
+import { orgTz } from "@/core/tz";
 
 const NO_TURNS = "Talking a job through needs the migration 20270308090000_job_draft_turns.sql applied first.";
 const missingTurns = (m: string) => (/job_draft_turns|relation .* does not exist/i.test(m) ? NO_TURNS : missing(m));
 const EMPTY: JobMap = { title: "", why: "", department: "", budgetUsd: JOBMAP_CAPS.budgetUsd.start / 5, start: BY_HAND, steps: [] };
 
-export interface Talk { id: string; turns: ChatTurn[]; map: JobMap; left: string[] }
+export interface Talk { id: string; turns: ChatTurn[]; map: JobMap; left: string[]; jobId?: string | null }
 type Out = ({ ok: true } & Talk) | { ok: false; text: string; id?: string; turns?: ChatTurn[] };
 
 // a turn as the browser gets it: the map a change replaced stays on the server, for Undo
@@ -59,7 +62,67 @@ export async function loadTalk(id: string): Promise<(Talk & { source: string; wo
   if (!d) return null;
   const { turns } = await turnsOf(d.id);
   const shown = turns.length || !d.words ? turns : [{ id: `${d.id}-w`, role: "owner" as const, text: d.words, ask: "", chips: [], change: null, at: d.created_at }];
-  return { id: d.id, turns: shown, map: d.map, left: d.left, source: d.source, words: d.words };
+  return { id: d.id, turns: shown, map: d.map, left: d.left, source: d.source, words: d.words, jobId: d.jobId ?? null };
+}
+
+/** A saved job's map as the editor reads it. */
+export const mapOfJob = (j: JobRow): JobMap => ({ title: j.title, why: j.why ?? "", department: j.department ?? "", budgetUsd: j.budget_usd, start: j.start, steps: j.steps });
+
+/** The chat moved: it goes to the top of "Pick up where you left off". Before the migration there is nothing to mark. */
+async function touch(id: string): Promise<void> {
+  await db().from("job_drafts").update({ updated_at: new Date().toISOString() }).eq("id", id);
+}
+
+/**
+ * "Pick up where you left off" on New job (decided 2026-12-14): the owner's chats that were never saved and aren't a saved
+ * job's, changed in the last JOB_DRAFT_CAPS.days, newest first, each worked out in code (openChatOf). Reads only. Empty
+ * before the migration.
+ */
+export async function openChats(): Promise<{ chats: OpenChat[]; total: number }> {
+  const since = new Date(Date.now() - JOB_DRAFT_CAPS.days * 86_400_000).toISOString();
+  const { data, error } = await db().from("job_drafts").select("id, words, map, updated_at").eq("source", "words").is("saved_at", null).is("job_id", null)
+    .gte("updated_at", since).order("updated_at", { ascending: false }).limit(OPEN_CHATS.list);
+  if (error || !data?.length) return { chats: [], total: 0 };
+  const ids = data.map((d) => String(d.id));
+  const [t, tz] = await Promise.all([db().from("job_draft_turns").select("draft_id, role, text, ask, created_at").in("draft_id", ids).order("created_at").limit(2000), orgTz()]);
+  if (t.error) return { chats: [], total: 0 };
+  const by = new Map<string, { role: TurnRole; text: string; ask: string }[]>();
+  for (const r of t.data ?? []) by.set(String(r.draft_id), [...(by.get(String(r.draft_id)) ?? []), { role: r.role as TurnRole, text: String(r.text ?? ""), ask: String(r.ask ?? "") }]);
+  const now = Date.now();
+  const chats = data.flatMap((d) => {
+    const c = openChatOf({ id: String(d.id), map: d.map as JobMap, words: String(d.words ?? ""), updated_at: String(d.updated_at) }, by.get(String(d.id)) ?? [], now, tz);
+    return c ? [c] : [];
+  });
+  return { chats, total: chats.length };
+}
+
+/** The newest chat that belongs to a saved job, if there is one. Null before the migration. */
+export async function jobTalk(jobId: string): Promise<(Talk & { source: string; words: string }) | null> {
+  const { data, error } = await db().from("job_drafts").select("id").eq("job_id", jobId).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  if (error || !data) return null;
+  return loadTalk(String(data.id));
+}
+
+/**
+ * Save map / Save changes from a chat (the owner's tap; the caller checks the owner first). The map goes through the same
+ * save as the editor (saveJob, which is the grant): a chat about a saved job saves a new version of that job, any other
+ * makes a new job. Then the draft is marked saved and linked to the job, and code writes "You saved this job" into the talk.
+ */
+export async function saveFromTalk(draftId: string, raw: unknown, me: { email: string }): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
+  const d = await loadDraft(draftId);
+  if (!d) return { ok: false, text: "This chat is gone or more than two weeks old. Save the map from the editor instead." };
+  const res = await saveJob(d.jobId ?? null, raw, me);
+  if (!res.ok) return res;
+  const now = new Date();
+  const saved = await getJob(res.id);
+  const map = saved && !("missing" in saved) ? mapOfJob(saved.job) : null;
+  const link = await db().from("job_drafts").update({ job_id: res.id, saved_at: now.toISOString(), updated_at: now.toISOString(), ...(map ? { map } : {}) }).eq("id", draftId);
+  if (!link.error) {
+    const tz = await orgTz();
+    const at = new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(now).replace(" at ", ", ");
+    await db().from("job_draft_turns").insert({ draft_id: draftId, role: "note", text: `${SAVED_LINE} · ${at}` });
+  }
+  return res;
 }
 
 async function repliesToday(agentId: string): Promise<number> {
@@ -75,7 +138,7 @@ async function repliesToday(agentId: string): Promise<number> {
  * changed by hand goes into the talk as notes written in code. A first message from a library job or a blank map (`seed`)
  * starts the draft from that map, with OPERATOR's code-written opening first. The caller checks the owner first.
  */
-export async function talk(p: { draftId: string | null; text: unknown; live?: unknown; seed?: "library" | "blank"; tools: readonly DraftTool[]; models: readonly string[]; avail: ReadonlySet<string>; by: string }): Promise<Out> {
+export async function talk(p: { draftId: string | null; text: unknown; live?: unknown; seed?: "library" | "blank" | "job"; jobId?: string; tools: readonly DraftTool[]; models: readonly string[]; avail: ReadonlySet<string>; by: string }): Promise<Out> {
   const text = readMessage(p.text);
   const model = p.models[0];
   const m = model ? modelDef(model) : null;
@@ -89,15 +152,21 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
   let id = p.draftId, base: JobMap = EMPTY, turns: ChatTurn[] = [];
   if (!id) {
     if (text.length < 3) return { ok: false, text: "Say a little about the job: what starts it, what you do, and what it ends with." };
-    const start = p.seed && p.live != null ? readMap(p.live, cat).map : EMPTY;
-    const made = await db().from("job_drafts").insert({ source: "words", words: text, map: start, left_out: [], made_by: p.by }).select("id").single();
+    // a saved job's chat starts from the job as saved, read here, never from the request; the owner's edits since become notes
+    let job: string | null = null, start = p.seed && p.seed !== "job" && p.live != null ? readMap(p.live, cat).map : EMPTY;
+    if (p.seed === "job") {
+      const got = p.jobId ? await getJob(p.jobId) : null;
+      if (!got || "missing" in got) return { ok: false, text: "That job isn’t here." };
+      job = got.job.id; start = readMap(mapOfJob(got.job), cat).map;
+    }
+    const made = await db().from("job_drafts").insert({ source: "words", words: text, map: start, left_out: [], made_by: p.by, ...(job ? { job_id: job } : {}) }).select("id").single();
     if (made.error || !made.data) return { ok: false, text: missing(made.error?.message ?? "The draft wasn’t saved.") };
     id = made.data.id as string;
     await audit({ email: p.by }, "job.draft", id, { source: p.seed ? `chat:${p.seed}` : "chat" });
     if (p.seed) {
       // OPERATOR's opening, written by code, as the owner saw it before they wrote
       const all = diffMaps(EMPTY, start, labels);
-      const intro = p.seed === "library" ? { ...libraryIntro(start.title), change: all ? { ...all, head: "From the library", items: all.items.map((c) => ({ ...c, tag: null })) } : null } : { text: BLANK_LINE, ask: "", chips: [], change: null };
+      const intro = p.seed === "job" ? { text: JOB_LINE, ask: "", chips: [] as string[], change: null } : p.seed === "library" ? { ...libraryIntro(start.title), change: all ? { ...all, head: "From the library", items: all.items.map((c) => ({ ...c, tag: null })) } : null } : { text: BLANK_LINE, ask: "", chips: [], change: null };
       const put = await db().from("job_draft_turns").insert({ draft_id: id, role: "operator", text: intro.text, ask: intro.ask, chips: intro.chips, change: intro.change }).select(COLS).single();
       if (put.error || !put.data) return { ok: false, text: missingTurns(put.error?.message ?? "The talk wasn’t kept.") };
       turns = [toTurn(put.data)];
@@ -108,6 +177,12 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
     if (!had) return { ok: false, text: "This draft is gone or more than two weeks old. Start a new job." };
     base = readMap(had.map, cat).map;
     turns = had.turns;
+    // after a save, the talk carries on with OPERATOR's code-written line about the saved job
+    const end = turns[turns.length - 1];
+    if (had.jobId && text && end?.role === "note" && end.text.startsWith(SAVED_LINE)) {
+      const put = await db().from("job_draft_turns").insert({ draft_id: id, role: "operator", text: JOB_LINE, ask: "", chips: [] }).select(COLS).single();
+      if (!put.error && put.data) turns = [...turns, toTurn(put.data)];
+    }
   }
   if (p.live != null) {
     const now = readMap(p.live, cat).map;
@@ -148,7 +223,7 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
   const cleaned = reply.map ? cleanDraft(reply.map, cat, allowed, model) : { map: base, left: [] as string[] };
   // what the owner set by hand rides along: when it starts, the budget, and Check it first and a teammate on a step they kept
   const was = new Map(base.steps.map((s) => [s.key, s] as const));
-  const map: JobMap = {
+  const map: JobMap = keepOwnKinds(base, {
     ...cleaned.map,
     start: base.start ?? BY_HAND,
     budgetUsd: base.steps.length ? base.budgetUsd : cleaned.map.budgetUsd,
@@ -158,13 +233,14 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
       const hand = w as typeof s;
       return { ...s, ...(s.kind === "model" && hand.kind === "model" && hand.check ? { check: true } : {}), ...(hand.teammate ? { teammate: hand.teammate } : {}) };
     }),
-  };
+  });
   const diff = diffMaps(base, map, labels);
   const change: StoredChange | null = diff ? { ...diff, before: base } : null;
   const saved = await db().from("job_drafts").update({ map, left_out: cleaned.left }).eq("id", id);
   if (saved.error) return { ok: false, id, turns, text: missing(saved.error.message) };
   const put = await db().from("job_draft_turns").insert({ draft_id: id, role: "operator", text: reply.reply, ask: reply.ask, chips: reply.chips, change, run_id: run.runId }).select(COLS).single();
   if (put.error || !put.data) return { ok: false, id, turns, text: missingTurns(put.error?.message ?? "The reply wasn’t kept.") };
+  await touch(id);
   return { ok: true, id, turns: [...turns, toTurn(put.data)], map, left: cleaned.left };
 }
 
@@ -179,6 +255,7 @@ export async function noteEdits(draftId: string, live: unknown): Promise<Out> {
   const was = readMap(had.map, cat).map, now = readMap(live, cat).map;
   const notes = await keepHandEdits(draftId, was, now, labelsOf(cat));
   if ("error" in notes) return { ok: false, id: draftId, turns: had.turns, text: notes.error };
+  if (notes.length) await touch(draftId);
   return { ok: true, id: draftId, turns: [...had.turns, ...notes], map: notes.length ? now : was, left: had.left };
 }
 
@@ -201,6 +278,7 @@ export async function undoChange(draftId: string, turnId: string): Promise<Out> 
   await db().from("job_draft_turns").update({ change: { ...c, undone: true } }).eq("id", turnId);
   const put = await db().from("job_draft_turns").insert({ draft_id: draftId, role: "note", text: "You undid that change" }).select(COLS).single();
   if (put.error || !put.data) return { ok: false, id: draftId, turns: had.turns, text: missingTurns(put.error?.message ?? "The note wasn’t kept.") };
+  await touch(draftId);
   const turns = had.turns.map((t) => (t.id === turnId && t.change ? { ...t, change: { ...t.change, undone: true } } : t));
   return { ok: true, id: draftId, turns: [...turns, toTurn(put.data)], map, left: had.left };
 }

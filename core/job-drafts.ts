@@ -20,7 +20,7 @@ const MISSING = "Drafting jobs needs the migration 20270305090000_job_drafts.sql
 export const missing = (m: string) => (/job_drafts|relation .* does not exist/i.test(m) ? MISSING : m);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export interface DraftRow { id: string; source: DraftSource; words: string; map: JobMap; left: string[]; created_at: string }
+export interface DraftRow { id: string; source: DraftSource; words: string; map: JobMap; left: string[]; created_at: string; jobId?: string | null; savedAt?: string | null }
 
 /** The business's Job drafter, made the first time it is needed. It holds no tools and no actions. */
 export async function drafter(model: string): Promise<string> {
@@ -52,7 +52,12 @@ export async function draftFromClaude(raw: unknown, fallbackModel: string, by: s
 export async function loadDraft(id: string): Promise<DraftRow | null> {
   if (!UUID.test(id)) return null;
   const since = new Date(Date.now() - JOB_DRAFT_CAPS.days * 86_400_000).toISOString();
-  const { data, error } = await db().from("job_drafts").select("id, source, words, map, left_out, created_at").eq("id", id).gte("created_at", since).maybeSingle();
-  if (error || !data) return null;
-  return { id: data.id as string, source: data.source === "claude" ? "claude" : "words", words: String(data.words ?? ""), map: data.map as JobMap, left: (data.left_out as string[]) ?? [], created_at: String(data.created_at) };
+  // a chat is offered while it changed in the last JOB_DRAFT_CAPS.days, or for as long as it belongs to a saved job
+  // (decided 2026-12-14); before that migration is applied, the old window on when it was made
+  let res = await db().from("job_drafts").select("id, source, words, map, left_out, created_at, job_id, saved_at, updated_at").eq("id", id).or(`updated_at.gte.${since},job_id.not.is.null`).maybeSingle();
+  if (res.error && /job_id|saved_at|updated_at/.test(res.error.message)) res = await db().from("job_drafts").select("id, source, words, map, left_out, created_at").eq("id", id).gte("created_at", since).maybeSingle();
+  const data = res.data as Record<string, unknown> | null;
+  if (res.error || !data) return null;
+  return { id: data.id as string, source: data.source === "claude" ? "claude" : "words", words: String(data.words ?? ""), map: data.map as JobMap, left: (data.left_out as string[]) ?? [], created_at: String(data.created_at),
+    jobId: (data.job_id as string | null) ?? null, savedAt: (data.saved_at as string | null) ?? null };
 }

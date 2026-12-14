@@ -11,7 +11,7 @@ import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
 import { preflightFacts } from "./jobmaps";
 import { selfOrigin } from "./aiConnect";
-import { noteEdits, talk, undoChange } from "@/core/job-chat";
+import { noteEdits, saveFromTalk, talk, undoChange } from "@/core/job-chat";
 import type { ChatTurn } from "@/core/job-chat-rules";
 import type { JobMap } from "@/core/jobmap-rules";
 import { draftInputs } from "./jobmaps";
@@ -40,12 +40,28 @@ export async function saveJobMap(id: string | null, map: unknown): Promise<Resul
  * call, at most $0.10. Grants nothing: only the owner's Save map does. Owner only.
  */
 type TalkResult = { ok: boolean; text: string; id?: string; turns?: ChatTurn[]; map?: JobMap; left?: string[] };
-export async function talkJob(draftId: string | null, text: string, live?: unknown, seed?: "library" | "blank"): Promise<TalkResult> {
+export async function talkJob(draftId: string | null, text: string, live?: unknown, seed?: "library" | "blank" | "job", jobId?: string): Promise<TalkResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
   if (draftId !== null && !UUID.test(draftId)) return { ok: false, text: "That draft isn’t one OPERATOR knows." };
+  if (seed === "job" && !(typeof jobId === "string" && UUID.test(jobId))) return { ok: false, text: "That job isn’t one OPERATOR knows." };
   try {
-    const res = await talk({ draftId, text, live, seed: seed === "library" || seed === "blank" ? seed : undefined, ...(await draftInputs()), by: me.email });
+    const res = await talk({ draftId, text, live, seed: seed === "library" || seed === "blank" || seed === "job" ? seed : undefined, jobId: seed === "job" ? jobId : undefined, ...(await draftInputs()), by: me.email });
     return res.ok ? { ...res, text: "Replied." } : res;
+  } catch (e) { return fail(e); }
+}
+
+/**
+ * Save map / Save changes from a chat (decided 2026-12-14): the same save as the editor (the save is the grant); a chat
+ * about a saved job saves a new version of it, else a new job, and the chat is marked saved. Owner only.
+ */
+export async function saveTalkJob(draftId: string, map: unknown): Promise<Result> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (!UUID.test(draftId)) return { ok: false, text: "That draft isn’t one OPERATOR knows." };
+  try {
+    const res = await saveFromTalk(draftId, map, me);
+    if (!res.ok) return res;
+    redraw(res.id);
+    return { ok: true, text: "Saved.", href: `/jobs/${res.id}` };
   } catch (e) { return fail(e); }
 }
 
