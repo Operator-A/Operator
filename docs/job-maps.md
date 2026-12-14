@@ -273,8 +273,8 @@ is given; the step is then done with "Nothing to propose: why" as its output and
 
 ## The job library (slice 4a, decided 2026-12-13)
 
-New job (`/jobs/new`) opens on the job library: ready-made jobs built into OPERATOR (`core/job-library.ts`), grouped by
-department, each card with its steps as who-does-it squares and what it needs connected (`core/job-library-rules.ts`:
+The job library (`/jobs/library`; New job itself became a talk with OPERATOR on 2026-12-14, below) lists ready-made jobs
+built into OPERATOR (`core/job-library.ts`), grouped by department, each card with its steps as who-does-it squares and what it needs connected (`core/job-library-rules.ts`:
 `needsOf`, `fits`). All, or only the jobs that fit your tools. A library job has its own page (`/jobs/library/<id>`):
 its steps, what it needs, and Use this job, which opens it in the editor as a new job (`/jobs/new?from=<id>`), read
 through `readMap` like anything the editor saves. Start from a blank map is `/jobs/new?blank=1`.
@@ -290,24 +290,49 @@ against the library in code), or Pick from all jobs. Tested by `check:job-librar
 
 ## Drafting a job from your words (slice 4b, decided 2026-12-13)
 
-New job opens with Describe it in your own words. Draft the steps is one run of the business's Job drafter, a hidden
-agent made the first time it is needed (`agents` row, id `jd_…`, `shown = false`, no tools, no actions), through
-`withRun` (trigger `job_draft`): one model turn with no tools, Sonnet if its key is ready (else the first ready model),
-at most `JOB_DRAFT_CAPS.usd` ($0.10) and `JOB_DRAFT_CAPS.perDay` (20) drafts a day per business
-(`core/job-draft-rules.ts`). Its prompt lists only the read tools and actions this business has connected; the owner's
-words are marked as data.
-
-Whatever comes back is cleaned in code (`cleanDraft`) before anyone sees it: at most 12 steps; a step keeps only read
-tools in the catalog that are connected; a step whose action isn't one any agent may be given, or isn't connected,
-becomes the owner's own step; doers, teammates, Check it first and schedules are dropped; links, addresses and phone
-numbers are taken out; it starts by hand. Each change is listed under Left out of the draft. The draft is kept in
-`job_drafts` (migration `20270305090000_job_drafts.sql`) and opens in the editor (`/jobs/new?draft=<id>`, offered for
-14 days) with the banner Drafted from your words and What you wrote. Like a library job it is words: only the owner's
-Save map, read again through `readMap`, makes it a job and grants anything.
+Whatever a model drafts is cleaned in code (`cleanDraft`, `core/job-draft-rules.ts`) before anyone sees it: at most 12
+steps; a step keeps only read tools in the catalog that are connected; a step whose action isn't one any agent may be
+given, or isn't connected, becomes the owner's own step; doers, teammates, Check it first and schedules are dropped; links,
+addresses and phone numbers are taken out; it starts by hand. Each change is listed under Left out of the draft. The draft
+is kept in `job_drafts` (migration `20270305090000_job_drafts.sql`, offered for 14 days). Like a library job it is words:
+only the owner's Save map, read again through `readMap`, makes it a job and grants anything. The one-shot Describe it box
+and its Draft the steps button gave way to the talk below.
 
 A member's Claude can draft one too, with `draft_job` (owner only; `docs/operator-mcp.md`): it sends the steps it worked
 out with the owner, there is no model call in OPERATOR, the same `cleanDraft` runs (against the catalog), and the answer
-is the draft's link, what was left out, and anything to fix before saving. Tested by `check:job-drafts`.
+is the draft's link, what was left out, and anything to fix before saving. It opens in the editor with the banner
+Drafted by your Claude. Tested by `check:job-drafts`.
+
+## Making a job by talking (decided 2026-12-14)
+
+New job (`/jobs/new`) is a talk with OPERATOR, in the look of the Handbook interview: OPERATOR's opening line, three
+starting chips and a message box, then "Or start from" three library jobs (`firstPicks`), the whole library and a blank
+map. Sending grows the box into a full chat (`dashboard/components/jobChat.tsx`, the approved mockup): typing dots, then
+OPERATOR's reply, the steps it put on the map as cards inside the chat one by one, at most one question with two to four
+answer chips, and a strip of step squares in the chat's header. Open map, or tapping a step's card, slides the job editor
+in beside the chat at that step (on a phone it takes the chat's place); it is the same editor without its own Save map.
+Save map, in the page's head, saves the map as it stands, hand edits and all, through the same save as the editor.
+
+Each reply is one run of the business's Job drafter, a hidden agent made the first time it is needed (`agents` row, id
+`jd_…`, `shown = false`, no tools, no actions), through `withRun` (trigger `job_chat`, `core/job-chat.ts`): one model turn
+with no tools, Sonnet if its key is ready (else the first ready model), priced in code before the call inside
+`JOB_CHAT_CAPS` (`core/job-chat-rules.ts`: $0.10 a reply, 40 replies a day per business, 20 messages per draft, 1,000
+characters a message). Its prompt holds the talk so far and the map as it stands, both marked as data, and only the read
+tools and actions this business has connected. It answers with its words, its one question and chips, and the whole map,
+which `cleanDraft` cleans like any draft; what the owner set by hand (when it starts, the budget, Check it first and a
+teammate on a step they kept) rides along. Which steps a reply added or changed is worked out in code (`diffMaps`), never
+taken from the model. The map the owner left in the editor goes with their next message and is read through `readMap` as
+data, so a hand edit isn't lost.
+
+The draft is kept in `job_drafts` and the talk in `job_draft_turns` (migration `20270308090000_job_draft_turns.sql`,
+additive: owner, OPERATOR and note turns, the reply's question, chips and change, its run). The address becomes
+`/jobs/new?draft=<id>` once the first reply is in, so a reload finds the talk. A reply that doesn't come back leaves the
+owner's message with Try again. Nothing in a talk runs, sends or grants anything: only the owner's Save map does. Owner
+only (`talkJob`, `asRole("owner")`). Tested by `check:job-chat` and `check:phone-scroll`.
+
+Next (decided 2026-12-14, slice 2): hand edits show in the chat as notes, Undo on a change card, readiness pills worked out
+in code, a library job opening with the chat asking how it fits, a blank map with a Talk to OPERATOR button, and the
+phone's Talk and Map tabs with a bottom sheet for a step.
 
 ## Pictures, uploads and files between steps (slice 5a, decided 2026-12-13)
 

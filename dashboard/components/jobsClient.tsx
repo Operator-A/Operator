@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
-import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, draftJob, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
+import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
 import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
 import { hostedToolUse } from "@/dashboard/connectionActions";
 import { Mark } from "@/dashboard/components/mark";
@@ -441,7 +441,14 @@ function StartPicker({ value, onChange }: { value: JobStart; onChange: (s: JobSt
   );
 }
 
-export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner }: { id: string | null; title: string; why: string; department?: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; banner?: { label: string; text: string; words?: string; left?: string[] } }) {
+/**
+ * The map inside New job's chat (decided 2026-12-14): the same editor without its page head or Save map (the chat's header
+ * has it). `onMap` gets the map as the owner leaves it, so the next message and Save map use their hand edits; `fresh` marks
+ * the steps the last reply added or changed; `focus` is a step to bring into view.
+ */
+export interface EditorEmbed { onMap: (map: unknown) => void; fresh: Readonly<Record<string, "New" | "Updated">>; focus: string | null }
+
+export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner, embed }: { id: string | null; title: string; why: string; department?: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; banner?: { label: string; text: string; words?: string; left?: string[] }; embed?: EditorEmbed }) {
   const router = useRouter();
   const firstModel = menu.models.find((m) => m.ready)?.id ?? menu.models[0]?.id ?? "";
   const firstPic = menu.pictures.find((m) => m.ready)?.id ?? menu.pictures[0]?.id ?? "";
@@ -464,12 +471,19 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
     return r;
   };
   const move = (i: number, by: number) => setSteps((xs) => { const j = i + by; if (j < 0 || j >= xs.length) return xs; const c = [...xs]; [c[i], c[j]] = [c[j], c[i]]; return c; });
-  const save = () => start(async () => {
-    // new steps get their keys from code; "waits on" names steps above by their place until then
+  // the map as it stands: new steps get their keys from code; "waits on" names steps above by their place until then
+  const current = () => {
     const withKeys = steps.map((d, i) => ({ ...d, key: d.key ?? undefined, _k: keyOf(d, i) }));
     const keyMap = new Map(withKeys.map((d, i) => [d._k, d.key ?? `s${i + 1}`]));
     const mapped = withKeys.map((d, i) => ({ ...d, key: d.key ?? `s${i + 1}`, waitsOn: d.waitsOn.map((w) => keyMap.get(w) ?? w), from: keyMap.get(d.from) ?? d.from, a: d.a.startsWith("@") ? `@${keyMap.get(d.a.slice(1)) ?? d.a.slice(1)}` : d.a, b: d.b.startsWith("@") ? `@${keyMap.get(d.b.slice(1)) ?? d.b.slice(1)}` : d.b }));
-    const r = await run(() => saveJobMap(id, { title, why, department: dept, budgetUsd: Number(budget), start: when, steps: mapped.map(fromDraft) }));
+    return { title, why, department: dept, budgetUsd: Number(budget), start: when, steps: mapped.map(fromDraft) };
+  };
+  const onMap = embed?.onMap;
+  useEffect(() => { onMap?.(current()); });
+  const focus = embed?.focus ?? null;
+  useEffect(() => { if (focus) document.getElementById(`jc-step-${focus}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [focus]);
+  const save = () => start(async () => {
+    const r = await run(() => saveJobMap(id, current()));
     setToast(r);
     if (r.ok && r.href) router.push(r.href);
   });
@@ -478,9 +492,11 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   const mates = menu.teammates ?? [];
   const numberSteps = (i: number) => steps.slice(0, i).map((d, k) => ({ d, k })).filter(({ d }) => d.kind === "code" || (d.kind === "you" && d.ask === "number"));
   return (
-    <div className="dp jb">
-      <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/?view=list">Jobs</Link> / {id ? "Edit map" : <Link href="/jobs/new">New job</Link>}</nav>
-      <div className="jb-head"><div className="jb-title"><h1>{id ? `Edit ${t0}` : "Map a job"}</h1><p>Each step: what goes in, who does it with which tool, what comes out, and when it’s done. A step only uses steps above it.</p></div></div>
+    <div className={embed ? "jb jc-ed" : "dp jb"}>
+      {!embed && <>
+        <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/?view=list">Jobs</Link> / {id ? "Edit map" : <Link href="/jobs/new">New job</Link>}</nav>
+        <div className="jb-head"><div className="jb-title"><h1>{id ? `Edit ${t0}` : "Map a job"}</h1><p>Each step: what goes in, who does it with which tool, what comes out, and when it’s done. A step only uses steps above it.</p></div></div>
+      </>}
       {banner && <section className="jb-glass jb-hand tm-box" aria-label={banner.label}><span className="jb-lab tm-blue">{banner.label}</span><span>{banner.text}</span>{banner.words && <details className="lb-words"><summary>What you wrote</summary><p>{banner.words}</p></details>}</section>}
       <section className="jb-glass jb-box jb-form">
         <label>Name<input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Launch product pages" /></label>
@@ -500,9 +516,10 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
           const above = steps.slice(0, i).map((x, k) => ({ key: keyOf(x, k), n: k + 1, title: x.title || `Step ${k + 1}`, pics: givesPictures(fromDraft(x) as unknown as JobStep) }));
           const nums = numberSteps(i);
           return (
-            <div key={i} className="jb-step">
+            <div key={i} className="jb-step" id={embed && d.key ? `jc-step-${d.key}` : undefined}>
               <div className="jb-rail"><span className="jb-n wait">{i + 1}</span>{i < steps.length - 1 && <span className="jb-line" />}</div>
-              <div className="jb-glass jb-card jb-form">
+              <div className={`jb-glass jb-card jb-form${d.key && embed?.fresh[d.key] ? " jc-flash" : ""}`}>
+                {d.key && embed?.fresh[d.key] && <span className="jc-tag">{embed.fresh[d.key]}</span>}
                 <div className="jb-row wrap">
                   <input className="jb-in grow" value={d.title} maxLength={80} placeholder="Step name" onChange={(e) => put(i, { title: e.target.value })} aria-label={`Step ${i + 1} name`} />
                   <Select label="Who does it" style={{ width: 260 }} value={d.teammate ? "teammate" : d.kind} onChange={(v) => put(i, v === "teammate" ? (mates.length ? takeMate(mates.find((t) => t.id === d.teammate) ?? mates[0]) : {}) : { kind: v as JobStep["kind"], teammate: undefined, brief: "", ...(v === "compare" && (!d.modelB || d.modelB === d.model) ? { modelB: (menu.models.find((m) => m.id !== d.model && !m.id.startsWith("claude")) ?? menu.models.find((m) => m.id !== d.model))?.id ?? "" } : {}) })} options={mates.length || d.teammate ? [...DOERS, MATE] : DOERS} />
@@ -624,7 +641,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
         <button type="button" className="jb-btn" onClick={() => setSteps((xs) => [...xs, { ...blank(firstModel, firstPic), waitsOn: xs.length ? [keyOf(xs[xs.length - 1], xs.length - 1)] : [] }])} disabled={steps.length >= JOBMAP_CAPS.steps}>+ Add a step</button>
         <span className="jb-grow" />
         {id && <button type="button" className="jb-btn ghost" onClick={archive} disabled={busy}>Archive job</button>}
-        <button type="button" className="jb-btn dark tall" onClick={save} disabled={busy}>{busy ? "Saving…" : "Save map"}</button>
+        {!embed && <button type="button" className="jb-btn dark tall" onClick={save} disabled={busy}>{busy ? "Saving…" : "Save map"}</button>}
       </div>
       <p className="jb-sub">Saving gives each model, picture and tool step its own doer with only the tools you ticked. A tool action always starts at Ask me: an approval card you tap.</p>
       <Toast t={toast} onDone={() => setToast(null)} />
@@ -665,33 +682,3 @@ export function PulseLine({ stepKey }: { stepKey: string }) {
   return <span className="jb-pulse" aria-live="polite"><i aria-hidden="true" />{line ?? "Working"}</span>;
 }
 
-/**
- * New job's "Describe it in your own words" (jobs slice 4b, per the approved mockup): one model call drafts the steps from
- * what the owner typed, and the draft opens in the editor. Nothing runs and nothing is granted until Save map.
- */
-export function DescribeJob({ max, usd }: { max: number; usd: number }) {
-  const router = useRouter();
-  const [words, setWords] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, start] = useTransition();
-  const go = () => start(async () => {
-    setErr(null);
-    const r = await draftJob(words).catch((e: unknown) => ({ ok: false, text: e instanceof Error ? e.message : String(e) }) as Awaited<ReturnType<typeof draftJob>>);
-    if (r.ok && r.href) router.push(r.href); else setErr(r.text);
-  });
-  return (
-    <section className="jb-glass jb-hand tm-box jb-form lb-desc" aria-label="Describe it">
-      <span className="jb-lab tm-blue">Describe it in your own words</span>
-      <label>What do you do, step by step?
-        <textarea rows={3} maxLength={max} value={words} onChange={(e) => setWords(e.target.value)} placeholder="Every Monday I look at last week’s orders, see which products are running low, and write a short restock list for me to order from." />
-      </label>
-      <div className="lb-go">
-        <button type="button" className="jb-btn dark" onClick={go} disabled={busy || words.trim().length < 12}>{busy ? "Drafting…" : "Draft the steps"}</button>
-        <span className="jb-sub">One model call on your key, at most ${usd.toFixed(2)}. It only uses tools you’ve connected.</span>
-        <span className="jb-grow" />
-        <Link href="/jobs/new?blank=1">Start from a blank map</Link>
-      </div>
-      {err && <span className="lb-err" role="alert">{err}</span>}
-    </section>
-  );
-}
