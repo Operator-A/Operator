@@ -223,7 +223,7 @@ async function main() {
 
   // finishes: a tool the agent doesn't have is refused, then finish ends the run
   const r1 = await runExplore(spec, { agentId: "scratch", client: fake((t, body) => {
-    assert.deepEqual(body.tools.map((x) => x.name), ["mercury_balances", "finish"]);
+    assert.deepEqual(body.tools.map((x) => x.name), ["mercury_balances", "more_rows", "finish"]);
     return t === 0 ? reply([{ type: "tool_use", id: "a", name: "klaviyo_lists", input: {} }]) : reply([{ type: "tool_use", id: "b", name: "finish", input: { result: "All fine." } }]);
   }) });
   assert.equal(r1.finished, true);
@@ -344,7 +344,7 @@ async function main() {
 
   // a playbook step the agent no longer has: it falls back to exploring with its own tools
   const r6 = await runExplore(spec, { agentId: "scratch", playbook: { version: 2, steps: [{ tool: "klaviyo_lists", input: {} }] }, client: fake((t, body) => {
-    assert.deepEqual(body.tools.map((x) => x.name), ["mercury_balances", "finish"]);
+    assert.deepEqual(body.tools.map((x) => x.name), ["mercury_balances", "more_rows", "finish"]);
     return reply([{ type: "tool_use", id: "q", name: "finish", input: { result: "Explored." } }]);
   }) });
   assert.equal(r6.mode, "fallback");
@@ -426,7 +426,7 @@ async function main() {
   ][t];
   const queued: unknown[] = [];
   const r7 = await runExplore(qs, { agentId: "bookkeeper", tools: fakeTools, deliver: true, propose: async (pp) => { queued.push(pp); return { status: "queued" }; }, report: async () => "emailed", client: fake((t, body) => {
-    if (t === 0) assert.deepEqual(body.tools.map((x) => x.name), ["mercury_charges", "mercury_categories", "mercury_propose_annotation", "finish"]);
+    if (t === 0) assert.deepEqual(body.tools.map((x) => x.name), ["mercury_charges", "mercury_categories", "mercury_propose_annotation", "more_rows", "finish"]);
     return script(t);
   }) });
   assert.equal(r7.actions.length, 1);

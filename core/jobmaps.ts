@@ -34,7 +34,7 @@ import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/c
 import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core/trust-rules";
 import type { ToolName } from "@/core/gateway/policy";
 import {
-  BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone, readNothing, NOTHING_WORDS,
+  BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, TOO_MUCH_TO_READ, TOO_LONG_TO_HAND_ON, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone, readNothing, NOTHING_WORDS,
   claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type YouStep, type PreflightFacts,
   givesPictures, type PictureStep, type CompareStep, type VideoStep, type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
 } from "@/core/jobmap-rules";
@@ -433,8 +433,13 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
       await advance(run.id, origin);
       return { outcome: NOTHING_WORDS(none.why), runId: res.runId };
     }
-    const done = readDone(r.result);
+    let done = readDone(r.result);
+    // a result longer than a step may hand on isn't cut silently before the next step: one more try asks for it shorter
+    const tooLong = done.done && done.output.length > JOBMAP_CAPS.outputChars;
+    if (tooLong) done = { done: false, why: `your result was ${done.output.length.toLocaleString("en-US")} characters, and the most a step may hand on is ${JOBMAP_CAPS.outputChars.toLocaleString("en-US")}. Keep every item, in shorter lines.`, output: done.output };
     const output = done.output.slice(0, JOBMAP_CAPS.outputChars);
+    // more to read than one run may (docs/result-pages.md): another try reads the same, so it blocks now, not your fault
+    if (!done.done && r.readCapHit) return block(`${TOO_MUCH_TO_READ} ${done.why}`, { output, cost_usd: row.cost_usd + cost });
     if (!done.done) {
       // one more try, with why it wasn't done; then Blocked with Run again
       if (attempts <= JOBMAP_CAPS.retries) {
@@ -443,7 +448,7 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
         if (jobId) await kick(origin, jobId);
         return { outcome: `Not done yet, trying once more: ${done.why.slice(0, 200)}`, runId: res.runId };
       }
-      return block(`Not done: ${done.why}`, { output, cost_usd: row.cost_usd + cost });
+      return block(tooLong ? `${TOO_LONG_TO_HAND_ON} ${done.why}` : `Not done: ${done.why}`, { output, cost_usd: row.cost_usd + cost });
     }
     if (s.kind === "action") {
       if (run.practice) {
