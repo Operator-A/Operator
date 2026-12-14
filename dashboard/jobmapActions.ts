@@ -11,7 +11,9 @@ import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
 import { preflightFacts } from "./jobmaps";
 import { selfOrigin } from "./aiConnect";
-import { draftFromWords } from "@/core/job-drafts";
+import { talk } from "@/core/job-chat";
+import type { ChatTurn } from "@/core/job-chat-rules";
+import type { JobMap } from "@/core/jobmap-rules";
 import { draftInputs } from "./jobmaps";
 
 interface Result { ok: boolean; text: string; href?: string; problems?: Problem[] }
@@ -32,14 +34,17 @@ export async function saveJobMap(id: string | null, map: unknown): Promise<Resul
 }
 
 /**
- * Drafts a job from the owner's words (slice 4b): one model call, at most $0.10, cleaned in code against the tools this
- * business has connected, kept as a draft that opens in the editor. Grants nothing: only the owner's Save map does. Owner only.
+ * New job's chat (decided 2026-12-14): the owner says something about a job and OPERATOR replies, handing back the whole
+ * draft map, cleaned in code against the tools this business has connected. `draftId` null starts a draft; an empty `text`
+ * asks again after a reply didn't come back; `live` is the map as the owner left it in the editor, read as data. One model
+ * call, at most $0.10. Grants nothing: only the owner's Save map does. Owner only.
  */
-export async function draftJob(words: string): Promise<Result> {
+export async function talkJob(draftId: string | null, text: string, live?: unknown): Promise<{ ok: boolean; text: string; id?: string; turns?: ChatTurn[]; map?: JobMap; left?: string[] }> {
   const { me, no } = await asRole("owner"); if (no) return no;
+  if (draftId !== null && !UUID.test(draftId)) return { ok: false, text: "That draft isn’t one OPERATOR knows." };
   try {
-    const res = await draftFromWords({ words, ...(await draftInputs()), by: me.email });
-    return res.ok ? { ok: true, text: "Drafted.", href: `/jobs/new?draft=${res.id}` } : res;
+    const res = await talk({ draftId, text, live, ...(await draftInputs()), by: me.email });
+    return res.ok ? { ...res, text: "Replied." } : res;
   } catch (e) { return fail(e); }
 }
 

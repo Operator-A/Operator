@@ -12,6 +12,8 @@
 //    The Handbook interview: on a phone one section bar replaces the title line, chips, heading and rail, the chat is
 //    the pane, every field is 16px (iPhone zooms in on a smaller one), and the Keep bar takes the box's place while a
 //    draft waits; the own-AI way and a wide screen scroll the whole walk.
+//    New job's chat (decided 2026-12-14): its feed is the pane, its box sits at the bottom, fields are 16px, and the map
+//    takes the chat's place on a phone.
 //    Then the non-.dp pages: they still grow with their content and scroll as a whole.
 //    Skipped, and said so, where Playwright isn't installed.
 import assert from "node:assert/strict";
@@ -51,7 +53,16 @@ const walk = (way: "here" | "own", keeping = false) => `<div class="dp bw ${way}
   <div class="bw-body"><section class="bw-main"><div class="bw-h"><h1>About us</h1><span>Question 1 of 4</span></div>${way === "own" ? `<div class="bw-prompt"><pre>prompt</pre></div>` : `<div class="bbi bw-chat"><div class="bbi-chat${keeping ? " keeping" : ""}"><div class="bbi-feed" id="pane">${turns}</div>
   <form class="bbi-compose" id="composer">${keeping ? '<div class="bbi-keepbar"><button class="bbi-kb-keep">Keep and continue</button><div class="bbi-kb-row"><a class="bbi-kb-btn">Edit</a><button class="bbi-kb-btn">Keep talking</button></div></div>' : ""}<div class="bbi-box"><button class="bb-btn bbi-clip">C</button><label class="bbi-in"><textarea rows="1"></textarea></label><button class="bb-btn dark bbi-send">S</button></div></form></div></div>`}</section>
   <aside class="bw-rail${way === "own" ? " own" : ""}" id="rail"><div class="bw-panel" style="height:420px">The questions</div><div class="bw-panel solid" style="height:300px">When the draft is ready</div></aside></div></div>`;
+// New job's chat (decided 2026-12-14): the chat runs edge to edge under the floating bar, its feed is the pane, the box at the bottom
+const jcTurns = Array.from({ length: 12 }, (_, i) => `<div class="jc-bub me">Message ${i}</div><div class="jc-op"><div class="jc-who"><span class="jc-av"></span><div class="jc-bub">Reply ${i}, a line long enough to wrap on a phone.</div></div>
+  <div class="jc-card"><span class="jb-lab">Steps on the map</span><div><button class="jc-step"><span class="jc-n w-ai">1</span><span class="jc-st"><b>Find what runs low</b><span>AI does it · reads Stock levels</span></span><span class="jc-tag">New</span><span class="jc-edit">Edit</span></button></div></div>
+  <div class="jc-chips"><button class="jc-chip">Every Monday morning</button><button class="jc-chip">When stock runs low</button></div></div>`).join("");
+const jobChat = (mapOn = false) => `<div class="dp jb jc build${mapOn ? " map-on" : ""}"><div class="jc-top"><div class="jb-title"><h1>Weekly restock list</h1></div><button class="jb-btn dark">Save map</button></div>
+  <div class="jc-panes"><section class="jb-glass jc-chat"><div class="jc-head"><span class="jc-av"></span><div class="jc-ht"><b>Weekly restock list</b><span>3 steps so far</span></div><div class="jc-strip"><i class="jc-sq w-ai"></i><i class="jc-sq w-check"></i><i class="jc-sq w-you"></i></div><button class="jb-btn">Open map</button></div>
+  <div class="jc-feed" id="pane">${jcTurns}</div><div class="jc-foot" id="composer"><form class="jc-box"><label class="jc-in"><textarea rows="1"></textarea></label><button class="jb-btn dark jc-send">S</button></form><span class="jb-sub">Each reply at most $0.10.</span></div></section>
+  ${mapOn ? `<section class="jb-glass jc-map" id="map"><div class="jc-mhead"><b>The map</b><button class="jb-btn jc-back">Back to the talk</button></div><div class="jb jc-ed"><input class="jb-in" value="Step"></div></section>` : ""}</div></div>`;
 const PAGES: Record<string, string> = {
+  "New job's chat (the feed scrolls)": jobChat(),
   "the Handbook interview (the chat scrolls)": walk("here"),
   "the Handbook (the page scrolls itself)": `<div class="dp hb" id="pane">${cards}</div>`,
   "the Today overview": `<div class="dp" style="--hue:#F2C94C"><div class="dp-stage">${tabs}<div class="dp-pane"><div class="dp-scroll" id="pane">${cards}</div></div></div></div>`,
@@ -89,7 +100,8 @@ async function measure() {
         const slack = w <= 760 ? 24 : 40;
         if (m.composerBottom !== null) assert.ok(m.composerBottom <= m.winH + 0.5 && m.composerBottom >= m.winH - slack, `${where}: the message box sits at the bottom of the screen (${m.composerBottom} of ${m.winH})`);
         else assert.ok(m.paneBottom >= m.winH - slack, `${where}: the pane reaches the bottom of the screen (${m.paneBottom} of ${m.winH})`);
-        if (w <= 760 && !name.startsWith("the Handbook")) assert.match(m.mask, /gradient/, `${where}: the pane fades out under the floating top bar`);
+        // New job's chat starts below the floating bar, so nothing slides under it to fade
+        if (w <= 760 && !name.startsWith("the Handbook") && !name.startsWith("New job")) assert.match(m.mask, /gradient/, `${where}: the pane fades out under the floating top bar`);
       }
     }
     // the Handbook interview: on a phone the title line, chips, heading and rail give way to the section bar, every field
@@ -131,6 +143,23 @@ async function measure() {
       assert.ok(o.doc <= o.win, `Overview at ${w}px: the page doesn't scroll sideways (${o.doc} > ${o.win})`);
       assert.ok(o.right <= o.win + 0.5, `Overview at ${w}px: nothing but the chip row reaches past the screen (${o.right.toFixed(0)})`);
       assert.ok(o.legend, `Overview at ${w}px: the chip row scrolls on its own`);
+    }
+
+    // New job's chat on a phone (decided 2026-12-14): nothing runs past the right edge, every field is 16px (iPhone zooms in on a
+    // smaller one), the chat starts below the floating bar, and Open map puts the map in the chat's place with a way back
+    for (const w of [320, 375, 390]) {
+      const look = async (html: string) => { const t = await browser.newPage({ viewport: { width: w, height: 700 } }); await t.setContent(frame(html)); const r = await t.evaluate(`(() => {
+        const shown = (sel) => { const e = document.querySelector(sel); return !!e && getComputedStyle(e).display !== "none"; };
+        const fields = [...document.querySelectorAll(".jc textarea, .jc input")].filter((e) => e.offsetParent).map((e) => parseFloat(getComputedStyle(e).fontSize));
+        return { doc: document.scrollingElement.scrollWidth, win: innerWidth, fields, chat: shown(".jc-chat"), map: shown("#map"), back: shown(".jc-back"), top: shown(".jc-top"),
+          head: document.querySelector(".jc-chat") ? document.querySelector(".jc-head").getBoundingClientRect().top : 0 };
+      })()`) as { doc: number; win: number; fields: number[]; chat: boolean; map: boolean; back: boolean; top: boolean; head: number }; await t.close(); return r; };
+      const c = await look(jobChat());
+      assert.ok(c.doc <= c.win, `New job's chat at ${w}px: nothing runs past the right edge (${c.doc} in ${c.win})`);
+      assert.ok(c.fields.length > 0 && c.fields.every((f) => f >= 16), `New job's chat at ${w}px: every field is 16px or more (${c.fields.join(", ")})`);
+      assert.ok(c.chat && !c.top && c.head >= 56, `New job's chat at ${w}px: the chat takes the page, below the floating bar (head at ${c.head})`);
+      const m = await look(jobChat(true));
+      assert.ok(m.map && !m.chat && m.back && m.doc <= m.win, `New job's chat at ${w}px: Open map puts the map in the chat's place, with Back to the talk`);
     }
 
     // pages that aren't .dp keep scrolling as a whole, with nothing extra at the bottom
