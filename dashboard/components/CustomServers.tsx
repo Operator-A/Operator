@@ -149,7 +149,7 @@ export function CustomDetail({ c, status, log, controls, note, usedBy, tz }: { t
       {st !== "new" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {st === "paused"
-            ? <span className="soft-box" style={{ fontSize: 12.5, lineHeight: 1.45 }}>Paused: {reason || "the sign-in stopped working"}. No agent can reach {c.name} until {toolsPause ? "you accept the change" : ownerPause ? "you run it again" : c.auth === "oauth" ? "you sign in again" : "you paste a new key"}.</span>
+            ? <span className="soft-box" style={{ fontSize: 12.5, lineHeight: 1.45 }}>Paused: {reason || "the sign-in stopped working"}. No job step can reach {c.name} until {toolsPause ? "you accept the change" : ownerPause ? "you run it again" : c.auth === "oauth" ? "you sign in again" : "you paste a new key"}.</span>
             : <span style={{ fontSize: 13 }}>{c.auth === "oauth" ? "Signed in" : "Key locked in the vault"}{status?.connectedAt ? ` ${when(status.connectedAt, tz)}` : ""}. {status?.toolsCheckedAt ? `Tools checked ${when(status.toolsCheckedAt, tz)}.` : ""}</span>}
           {toolsPause && (
             <span className="ink2" style={{ fontSize: 12.5, lineHeight: 1.5 }}>
@@ -161,7 +161,7 @@ export function CustomDetail({ c, status, log, controls, note, usedBy, tz }: { t
             {ownerPause && <ActionButton className="btn dark sm" disabled={!controls} action={customPause.bind(null, c.id, false)}>Run again</ActionButton>}
             {st === "on" && <ActionButton className="btn outline sm" action={customCheck.bind(null, c.id, false)}>Check tools now</ActionButton>}
             {st === "on" && onCount > 0 && <ActionButton className="btn outline sm" action={customNumbers.bind(null, c.id)}>Refresh numbers</ActionButton>}
-            {st === "on" && <ActionButton className="btn outline sm" action={customPause.bind(null, c.id, true)}>Pause for every agent</ActionButton>}
+            {st === "on" && <ActionButton className="btn outline sm" action={customPause.bind(null, c.id, true)}>Pause for every job</ActionButton>}
             {c.auth === "oauth" && !ownerPause && !toolsPause && <a className="btn outline sm" href={`/connections/${c.id}/connect`}>Sign in again</a>}
             <ActionButton className="btn ghost sm" action={customRemove.bind(null, c.id)} confirm={{ title: `Remove ${c.name}?`, body: `${c.auth === "oauth" ? `${c.name} is asked to cancel the sign-in, and it’s forgotten here.` : "The key is forgotten here; rotate it at the service to stop it working there too."} Its tools are turned off and the server is taken off Connections. The log stays.`, confirmLabel: "Remove", kind: "danger" }}>Remove server</ActionButton>
           </span>
@@ -173,8 +173,8 @@ export function CustomDetail({ c, status, log, controls, note, usedBy, tz }: { t
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
             <span style={{ fontSize: 15, fontWeight: 700 }}>Tools</span>
-            <span className="muted" style={{ fontSize: 12.5 }}>{c.tools.length} listed, {onCount} on. Every tool starts off. Turning one on gives it to no agent: you give it to an agent under Reads in that agent’s sheet, and it’s checked against the server before every run.</span>
-            <span className="ink2" style={{ fontSize: 12.5 }}>{usedBy.length ? `Given to ${usedBy.join(", ")}.` : "No agent has these tools yet."}</span>
+            <span className="muted" style={{ fontSize: 12.5 }}>{c.tools.length} listed, {onCount} on. Every tool starts off. Turning one on puts it in no job: you pick it on a job’s step, under What it reads, and it’s checked against the server before every run.</span>
+            <span className="ink2" style={{ fontSize: 12.5 }}>{usedBy.length ? `Used in ${usedBy.join(", ")}.` : "No job uses these tools yet. Pick them on a job’s step."}</span>
           </span>
           {sorted.map((t) => <ToolRow key={t.name} c={c} t={t} paused={st === "paused"} controls={controls} />)}
           {!c.tools.length && <span className="muted" style={{ fontSize: 13 }}>No tools listed yet. Tap Check tools now.</span>}

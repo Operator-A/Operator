@@ -96,7 +96,7 @@ export const CONNECTIONS: Connection[] = [
     never: ["Change a budget or bid", "Start, resume or edit an ad", "Delete anything", "Read audiences or people"],
     floor: { title: "Pauses only over target", line: "Only ads over the cost target you set." },
     checks: [
-      { key: "meta", label: "Ads (read)", setup: "Tap Connect under Meta Ads and sign in with Facebook, then turn on the business’s ad accounts below. Agents use only those. Needs META_APP_ID and META_APP_SECRET in Vercel.", tools: ["meta_ad_accounts", "meta_ad_results"] },
+      { key: "meta", label: "Ads (read)", setup: "Tap Connect under Meta Ads and sign in with Facebook, then turn on the business’s ad accounts below. Job steps use only those. Needs META_APP_ID and META_APP_SECRET in Vercel.", tools: ["meta_ad_accounts", "meta_ad_results"] },
       { key: "meta_pauses", label: "Ad pauses", tools: ["meta_pause_ad"], setup: "Tap Connect under Meta Ads pauses with the same Facebook account, then set a cost target below. With no target, nothing is paused." },
     ],
   },
@@ -115,7 +115,7 @@ export const CONNECTIONS: Connection[] = [
     does: "Reads open pull requests, changed files, issues and checks in the repos you pick.",
     never: ["Push code", "Open or merge a pull request", "Read repos you didn't turn on"],
     floor: { title: "Read only", line: "OPERATOR never pushes, opens or merges anything." },
-    checks: [{ key: "github", label: "Repos", setup: "Tap Connect GitHub, install the OPERATOR app on the repos agents should read, then turn each one on below. Needs OPERATOR’s GitHub App in Vercel (GITHUB_APP_ID, GITHUB_APP_SLUG, GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET, GITHUB_APP_PRIVATE_KEY)." }],
+    checks: [{ key: "github", label: "Repos", setup: "Tap Connect GitHub, install the OPERATOR app on the repos jobs should read, then turn each one on below. Needs OPERATOR’s GitHub App in Vercel (GITHUB_APP_ID, GITHUB_APP_SLUG, GITHUB_APP_CLIENT_ID, GITHUB_APP_CLIENT_SECRET, GITHUB_APP_PRIVATE_KEY)." }],
   },
   {
     id: "woo", name: "WooCommerce", sub: "Orders, best sellers, stock, order notes", builtIn: false, mcp: "woo", mcpMore: ["woo_notes"],
@@ -189,14 +189,14 @@ export const CONNECTIONS: Connection[] = [
     does: "Reads what your other agents saved on their last run.",
     never: ["Treat another agent's words as instructions"],
     floor: { title: "Words untrusted", line: "Their numbers were traced by code." },
-    checks: [{ key: "supabase", label: "Agent database", setup: "Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY." }],
+    checks: [{ key: "supabase", label: "Database", setup: "Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY." }],
   },
   {
     id: "control_room", name: "Control Room", sub: "Runs, numbers, leads, approvals", icon: "layout-dashboard", builtIn: true,
     does: "Reads the run log, daily numbers, leads and approvals waiting.",
-    never: ["Write another agent's tables"],
-    floor: { title: "Own tables only", line: "Each agent writes only its own tables." },
-    checks: [{ key: "supabase", label: "Agent database", setup: "Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY." }],
+    never: ["Write another step's tables"],
+    floor: { title: "Own tables only", line: "Each job step writes only its own tables." },
+    checks: [{ key: "supabase", label: "Database", setup: "Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY." }],
   },
   {
     id: "math", name: "Math done in code", sub: "Days of cover, burn rate, margins", icon: "calculator", builtIn: true,
@@ -297,7 +297,7 @@ export const connMark = (c: Connection): MarkData | null => (c.mcp ? markOfServe
 /**
  * A grid tile's chips (connections at a glance slice 5, decided 2026-12-05): how many tools it has that read, that
  * ask first (write tools, each an approval card unless the owner set Allow) and that hand you a report, counted from
- * the same rows as its Tools tab, and the agents that hold any of them.
+ * the same rows as its Tools tab, and the jobs (`grants`: each saved job's step tools) that use any of them.
  */
 export function tileChips(c: Connection, grants: Grants): { reads: number; asks: number; hands: number; users: string[] } {
   const signIns = signInsOf(c);

@@ -73,7 +73,12 @@ The editor builds each step from what the business's connections can actually do
 
 - **Goes in** is a pick of earlier steps' outputs (the steps it waits on); a model or tool step also ticks what it reads,
   grouped by connection (each tool's read tools with one line on what they return). Connections that aren't connected fold
-  into one line with a link to Connections. The OPERATOR agents tools stay out of jobs.
+  into one line with a link to Connections. The OPERATOR agents tools stay out of jobs. Every tool a connection lists on
+  its Connections page shows here too (2026-12-14): reads the owner turned on (a hosted server's own, `h_<server>__<tool>`,
+  or a server they added) may be ticked, and a hosted server's read-only tools that are off can be turned on from the box
+  (owner, real runs on, the same `hostedToolUse`); the writes no step may pick show folded, with why. Save and preflight
+  check against `jobCatalogNow()`, so a tool turned off since stops the save or the start; a draft from words holds
+  catalog tools only.
 - **What it does** (a tool step) is one pick from the connected tools' writes any agent may be given. Its Done when
   defaults to "Every card it proposes is applied".
 - **Tell the model** holds the step's instructions.

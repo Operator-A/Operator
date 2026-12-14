@@ -1,10 +1,8 @@
 // The Connections grid (connections at a glance slice 5, decided 2026-12-05), to the approved mockup's grid board:
-// each tile shows its mark, one line, a status dot, ability chips (reads, asks first, hands you) and the agents that
+// each tile shows its mark, one line, a status dot, ability chips (reads, asks first, hands you) and how many jobs
 // use it; AI models sit in a row of small tiles below. A tile opens its own page. No reading here: the page passes data.
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { CrewFloor } from "@/dashboard/data";
-import { Avatar } from "@/dashboard/components/ui";
 import { Mark } from "@/dashboard/components/mark";
 import type { MarkData } from "@/core/connection-marks";
 
@@ -23,9 +21,10 @@ export function Legend() {
   );
 }
 
+/** `users`: the jobs whose steps use one of its tools. */
 export interface TileView { href: string; name: string; sub: string; icon: ReactNode; on: boolean; state: string; reads?: number; asks?: number; hands?: number; users?: string[]; used?: string }
 
-export function Tile({ t, f }: { t: TileView; f: CrewFloor }) {
+export function Tile({ t }: { t: TileView }) {
   const users = t.users ?? [];
   return (
     <Link href={t.href} className="cg-tile">
@@ -42,8 +41,7 @@ export function Tile({ t, f }: { t: TileView; f: CrewFloor }) {
         </span>
       )}
       <span className="cg-foot">
-        {users.length > 0 && <span className="cg-avs">{users.slice(0, 4).map((id) => (f.byId[id] ? <Avatar key={id} a={f.byId[id]} size={22} /> : null))}</span>}
-        <span>{t.used ?? (users.length ? `${users.length} agent${users.length === 1 ? "" : "s"}` : t.on ? "No agent yet" : "Not set up")}</span>
+        <span>{t.used ?? (users.length ? `Used in ${users.length} job${users.length === 1 ? "" : "s"}` : t.on ? "No job yet" : "Not set up")}</span>
       </span>
     </Link>
   );

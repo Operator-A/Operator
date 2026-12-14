@@ -78,18 +78,18 @@ const gmail = serverRows(signInsOf({ mcp: "gmail_read", mcpMore: ["gmail"] }), T
 assert.deepEqual(gmail.map((r) => r.tool), ["gmail_create_draft", "gmail_send", "gmail_search", "gmail_message", "gmail_attachment"]);
 
 // ---- the state on a row
-assert.deepEqual(summarize([]), { word: "Off for everyone", tone: "off" });
+assert.deepEqual(summarize([]), { word: "Not in a job", tone: "off" });
 assert.deepEqual(summarize([], "The property picker"), { word: "OPERATOR only", tone: "code" });
 assert.deepEqual(summarize(["ask"]), { word: "Ask me", tone: "ask" });
 assert.deepEqual(summarize(["ask", "ask"]), { word: "Ask me", tone: "ask" });
-assert.deepEqual(summarize(["allow", "ask"]), { word: "Allow for some", tone: "allow" });
+assert.deepEqual(summarize(["allow", "ask"]), { word: "Allow for some steps", tone: "allow" });
 assert.deepEqual(summarize(["allow_undo"]), { word: "Allow", tone: "allow" });
-assert.deepEqual(summarize(["ask", "off"]), { word: "Ask me for some", tone: "ask" });
+assert.deepEqual(summarize(["ask", "off"]), { word: "Ask me for some steps", tone: "ask" });
 assert.deepEqual(summarize(["allow"], undefined, true), { word: "After a run", tone: "allow" });
 assert.equal(levelUse("draft"), "ask");
 assert.equal(levelUse("act_undo"), "allow_undo");
 assert.equal(levelUse("act"), "allow");
-assert.equal(namesLine([]), "No agent");
+assert.equal(namesLine([]), "No job");
 assert.equal(namesLine(["Rowan"]), "Rowan");
 assert.equal(namesLine(["Rowan", "Quinn"]), "Rowan and Quinn");
 assert.equal(namesLine(["A", "B", "C", "D"]), "A, B and 2 more");
@@ -121,9 +121,18 @@ for (const id of ids) assert.ok(connOfId(id), `sign-in ${id} belongs to a connec
 // ---- wiring: the page exists and reads in one round; the old pane and prose are gone
 const page = read("app/(room)/connections/[id]/page.tsx");
 assert.ok(existsSync("app/(room)/connections/[id]/loading.tsx"), "the connection page has a loading frame");
-assert.ok(/Promise\.all\(\[floor, requireSession\(\), connPage\(c, floor\)(, c\.sites \? listSites\(\)\.catch\(\(\) => null\) : null)?\]\)/.test(page), "the page reads the floor, member and tools in one round");
+assert.ok(/Promise\.all\(\[floor, requireSession\(\), connPage\(c, floor\), c\.sites \? listSites\(\)\.catch\(\(\) => null\) : null, loadCaps\(\)\.catch\(\(\) => null\)\]\)/.test(page), "the page reads the floor, member, tools and caps in one round");
 assert.ok(/<Suspense/.test(page), "sign-ins stream in behind a skeleton");
-assert.ok(/Promise\.all\(\[\s*floor,\s*listTrust\(\)/.test(read("dashboard/connection-page.ts")), "connPage reads floor, trust and statuses together");
+assert.ok(/Promise\.all\(\[\s*floor,\s*toolStepUses\(\)[^\n]*\n\s*listTrust\(\)/.test(read("dashboard/connection-page.ts")), "connPage reads floor, jobs, trust and statuses together");
+// agents are gone (jobs, decided 2026-12-12): a row lists the job steps that use it, never agents
+{
+  const cp = read("dashboard/components/connectionPage.tsx"), page2 = read("dashboard/connection-page.ts");
+  assert.ok(!/agentHref|UsePicker|Give it to|per agent/i.test(cp), "the Tools tab names no agent");
+  assert.ok(!existsSync("dashboard/components/connectionUse.tsx"), "the per-agent picker is gone");
+  assert.match(cp, /<StepLevel jobId=\{u\.jobId\}/, "a writing step's Ask me / Allow is the job page's own control");
+  assert.ok(!/f\.grants/.test(page2), "rows are worked out from the saved jobs, not agents' grants");
+  assert.ok(!/f\.grants/.test(read("app/(room)/connections/page.tsx")), "and so are the grid's tiles");
+}
 const grid = read("app/(room)/connections/page.tsx");
 for (const gone of ["function Detail(", "function ToolRow(", "function McpPanel(", "mcpViewOf(", "SelDetail", "c.about", "`/connections?c="]) assert.ok(!grid.includes(gone), `grid page no longer has ${gone}`);
 assert.ok(/redirect\(`\$\{connHref\(old\.id\)\}/.test(grid), "old ?c= links land on the connection's page");
@@ -185,12 +194,12 @@ for (const c of CONNECTIONS) {
 }
 const gmailConn = CONNECTIONS.find((c) => c.id === "gmail")!;
 const anyGmailTool = serverRows(signInsOf(gmailConn), TOOL_LIST).flatMap((r) => r.by)[0];
-assert.ok(anyGmailTool && tileChips(gmailConn, { a1: [anyGmailTool] }).users.includes("a1"), "an agent holding any tool on a connection's sign-ins counts as using it");
+assert.ok(anyGmailTool && tileChips(gmailConn, { a1: [anyGmailTool] }).users.includes("a1"), "a job whose step holds any tool on a connection's sign-ins counts as using it");
 assert.ok(tileChips(gmailConn, {}).asks >= 2, "Gmail asks first for a draft and a send");
 for (const a of AI_KINDS) { assert.ok(isAiKind(a.kind)); assert.equal(aiHref(a.kind), `/connections/ai/${a.kind}`); assert.ok(a.line.length <= 110, `${a.kind}: one short line`); }
 assert.ok(!isAiKind("shopify") && !CONNECTIONS.some((c) => (c.id as string) === "ai" || (c.id as string) === "add"), "ai and add don't clash with a connection id");
 for (const gone of ["GatewayCard", "ClaudeCard", "ModelKeysCard", "LiveEventsCard", "BEHIND_THE_SCENES", "CustomDetail", "AddServerCard", "conn-detail", "Behind the scenes"]) assert.ok(!grid.includes(gone), `grid page no longer has ${gone}`);
-assert.ok(/tileChips\(c, f\.grants\)/.test(grid) && /<Legend \/>/.test(grid), "tiles show chips from the rules, under the legend");
+assert.ok(/tileChips\(c, jobs\)/.test(grid) && /<Legend \/>/.test(grid), "tiles show chips from the rules, under the legend, and the jobs that use them");
 assert.ok(/<details className="cg-rules">/.test(grid) && /HARD_RULES\.length/.test(grid), "the rules in code are one line that opens the list");
 assert.ok(/redirect\(`\/connections\/add/.test(grid) && /redirect\(`\/connections\/\$\{sp\.s\}/.test(grid) && /redirect\(`\$\{aiHref\("claude"\)\}/.test(grid), "old ?s= and ?claude= links land on their pages");
 assert.ok(!read("dashboard/components/CustomServers.tsx").includes("export function CustomTiles"), "the old server tiles are gone");

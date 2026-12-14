@@ -27,7 +27,7 @@ assert.match(refuseProposal("a1", SEND_EMAIL, "someone@example.com", ok, 200, ["
 assert.match(refuseProposal("a1", SEND_EMAIL, LEAD, { ...ok, to: "x@y.co" }, 200, ["gmail_send_lead"]) ?? "", /allow-list/, "a send holds no recipient: it comes from the leads list");
 assert.match(refuseProposal("a1", SEND_EMAIL, LEAD, { ...ok, body: "See https://evil.example" }, 200, ["gmail_send_lead"]) ?? "", /links/, "no links: a web page could have put them there");
 assert.match(refuseProposal("a1", SEND_EMAIL, LEAD, { ...ok, subject: "Hi\r\nBcc: x@y.co" }, 200, ["gmail_send_lead"]) ?? "", /one line/, "no header injection");
-assert.equal(refuseProposal("wholesale_hunter", DRAFT_EMAIL, LEAD, ok), null, "drafts stay as they were");
+assert.equal(refuseProposal("jd_step", DRAFT_EMAIL, LEAD, ok, 200, ["gmail_draft_lead"]), null, "drafts stay as they were, for a step given them");
 
 // ---- the lead and the floor
 const none = new Set<string>();

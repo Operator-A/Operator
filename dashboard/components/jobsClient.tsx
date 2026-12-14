@@ -9,6 +9,7 @@ import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
 import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, draftJob, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
 import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
+import { hostedToolUse } from "@/dashboard/connectionActions";
 import { Mark } from "@/dashboard/components/mark";
 import { Select, type SelectOption } from "@/dashboard/components/select";
 import type { TeammateChoice } from "@/core/teammates";
@@ -343,31 +344,68 @@ const MATE: SelectOption = { value: "teammate", label: "A teammate", hint: "One 
 const takeMate = (t: TeammateChoice): Partial<Draft> => ({ teammate: t.id, kind: t.kind, model: t.model, instructions: t.instructions, tools: [...t.tools], action: t.action ?? "" });
 const ASK_HINTS: Readonly<Record<Ask, string>> = { done: "Tick it done", pick: "Pick one of your choices", number: "Type a number", text: "Write a short text", file: `Upload a file: ${UPLOAD_WORDS}`, choose: "Pick one of an earlier step’s pictures" };
 
-/** A connected tool's box: its mark, its name and what it can read (ticks) or write (pick one), each with its one line. */
-function ToolBox({ g, list, picked, one, onPick, open }: { g: ToolGroupView; list: "reads" | "writes"; picked: readonly string[]; one?: boolean; onPick: (id: string, on: boolean) => void; open: boolean }) {
+/** Turns a hosted server's own read-only tool on from the editor: the same owner action as on its Connections page. */
+type TurnOn = (g: ToolGroupView, t: { name: string; id: string; label: string; line: string }) => Promise<ActionResult>;
+
+/**
+ * A connection's box: its mark, its name and every tool it has, as on its Connections page. Reads are ticks and a write
+ * is one pick, each with its one line; below them, its server's own read-only tools that are off (the owner turns one
+ * on here and it is picked), and the writes a step can never pick, each with why. Nothing it has is hidden.
+ */
+function ToolBox({ g, list, picked, one, onPick, open, turnOn }: { g: ToolGroupView; list: "reads" | "writes"; picked: readonly string[]; one?: boolean; onPick: (id: string, on: boolean) => void; open: boolean; turnOn: TurnOn }) {
   const items = g[list];
   const n = items.filter((t) => picked.includes(t.id)).length;
+  const offReads = list === "reads" ? g.offReads?.tools ?? [] : [];
+  const cant = list === "writes" ? g.cantWrite : [];
+  const [busy, start] = useTransition();
+  const [note, setNote] = useState<ActionResult | null>(null);
+  const on = (t: (typeof offReads)[number]) => start(async () => { const r = await turnOn(g, t); setNote(r); if (r.ok) onPick(t.id, true); });
+  const more = offReads.length + cant.length + (list === "reads" ? g.offElsewhere : 0);
   return (
     <details className="jb-grp" open={open}>
-      <summary>{g.mark ? <Mark m={g.mark} size="m" /> : <span className="jb-grp-ic">{g.name.slice(0, 1)}</span>}<b>{g.name}</b><span className="jb-grp-n">{n ? `${n} picked` : one ? `${items.length} it can do` : `${items.length} it can read`}</span></summary>
+      <summary>{g.mark ? <Mark m={g.mark} size="m" /> : <span className="jb-grp-ic">{g.name.slice(0, 1)}</span>}<b>{g.name}</b><span className="jb-grp-n">{n ? `${n} picked` : `${items.length} it can ${one ? "do" : "read"}${more ? ` · ${more} off` : ""}`}</span></summary>
       {items.map((t) => (
         <label key={t.id} className={`jb-opt${picked.includes(t.id) ? " on" : ""}`}>
           <input type={one ? "radio" : "checkbox"} checked={picked.includes(t.id)} onChange={(e) => onPick(t.id, e.target.checked)} />
           <span><b>{t.label}{one ? <span className="jb-chip you">write</span> : null}</b><span>{t.detail}</span></span>
         </label>
       ))}
+      {!items.length && <span className="jb-sub jb-none">Nothing a step can {one ? "do" : "read"} here yet.</span>}
+      {offReads.length > 0 && (
+        <details className="jb-offs">
+          <summary>{offReads.length} more of {g.name}’s own tools, off · they only read</summary>
+          {offReads.map((t) => (
+            <div key={t.name} className="jb-offrow">
+              <span><b>{t.label}</b><span>{t.line}</span></span>
+              <button type="button" className="jb-btn" disabled={busy} onClick={() => on(t)}>Turn on</button>
+            </div>
+          ))}
+          {note && <span className={`jb-offnote${note.ok ? "" : " bad"}`} role="status">{note.text}</span>}
+        </details>
+      )}
+      {list === "reads" && g.offElsewhere > 0 && <span className="jb-more">{g.offElsewhere} more on this server are off. <Link href={g.href}>Turn them on in Connections</Link></span>}
+      {cant.length > 0 && (
+        <details className="jb-offs">
+          <summary>{cant.length} it can’t do in a job</summary>
+          {cant.map((t) => (
+            <div key={t.name} className="jb-offrow no">
+              <span><b>{t.label}</b><span>{t.why}</span></span>
+            </div>
+          ))}
+        </details>
+      )}
     </details>
   );
 }
 
 /** The tools a step can use, grouped by connection: connected ones as boxes, the rest in one line with Connect. */
-function ToolPicker({ groups, list, picked, one, onPick }: { groups: readonly ToolGroupView[]; list: "reads" | "writes"; picked: readonly string[]; one?: boolean; onPick: (id: string, on: boolean) => void }) {
-  const has = groups.filter((g) => g[list].length);
+function ToolPicker({ groups, list, picked, one, onPick, turnOn }: { groups: readonly ToolGroupView[]; list: "reads" | "writes"; picked: readonly string[]; one?: boolean; onPick: (id: string, on: boolean) => void; turnOn: TurnOn }) {
+  const has = groups.filter((g) => g[list].length || (list === "reads" ? g.offReads?.tools.length || g.offElsewhere : g.cantWrite.length));
   const shown = has.filter((g) => g.connected || g[list].some((t) => picked.includes(t.id)));
   const off = has.filter((g) => !shown.includes(g));
   return (
     <div className="jb-grps">
-      {shown.map((g, k) => <ToolBox key={g.id} g={g} list={list} picked={picked} one={one} onPick={onPick} open={g[list].some((t) => picked.includes(t.id)) || (k === 0 && !picked.length)} />)}
+      {shown.map((g, k) => <ToolBox key={g.id} g={g} list={list} picked={picked} one={one} onPick={onPick} turnOn={turnOn} open={g[list].some((t) => picked.includes(t.id)) || (k === 0 && !picked.length)} />)}
       {!shown.length && <span className="jb-sub">No tool you’ve connected can {list === "reads" ? "read" : "do"} this yet.</span>}
       {off.length > 0 && <span className="jb-more">Not connected: {off.map((g) => g.name).join(", ")}. <Link href="/connections">Connect a tool</Link></span>}
     </div>
@@ -413,6 +451,13 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   const [toast, setToast] = useState<ActionResult | null>(null);
   const put = (i: number, patch: Partial<Draft>) => setSteps((xs) => xs.map((x, k) => (k === i ? { ...x, ...patch } : x)));
   const keyOf = (d: Draft, i: number) => d.key ?? `new_${i}`;
+  // the connections' tools; a server tool the owner turns on here becomes a read every step may pick, without a reload
+  const [groups, setGroups] = useState(menu.groups);
+  const turnOn: TurnOn = async (g, t) => {
+    const r = await run(() => hostedToolUse(g.offReads?.server ?? "", t.name, true));
+    if (r.ok) setGroups((gs) => gs.map((x) => (x.id !== g.id ? x : { ...x, reads: [...x.reads, { id: t.id, label: t.label, detail: t.line, connected: x.connected }], offReads: x.offReads ? { ...x.offReads, tools: x.offReads.tools.filter((o) => o.name !== t.name) } : null })));
+    return r;
+  };
   const move = (i: number, by: number) => setSteps((xs) => { const j = i + by; if (j < 0 || j >= xs.length) return xs; const c = [...xs]; [c[i], c[j]] = [c[j], c[i]]; return c; });
   const save = () => start(async () => {
     // new steps get their keys from code; "waits on" names steps above by their place until then
@@ -424,7 +469,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
     if (r.ok && r.href) router.push(r.href);
   });
   const archive = () => start(async () => { if (!id) return; const r = await run(() => archiveJobMap(id)); setToast(r); if (r.ok && r.href) router.push(r.href); });
-  const labels = Object.fromEntries([...menu.reads, ...menu.actions].map((t) => [t.id, t.label]));
+  const labels = Object.fromEntries(groups.flatMap((g) => [...g.reads, ...g.writes]).map((t) => [t.id, t.label]));
   const mates = menu.teammates ?? [];
   const numberSteps = (i: number) => steps.slice(0, i).map((d, k) => ({ d, k })).filter(({ d }) => d.kind === "code" || (d.kind === "you" && d.ask === "number"));
   return (
@@ -474,13 +519,13 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                 })()}
                 {(d.kind === "model" || d.kind === "action") && !d.teammate && <>
                   <div className="jb-lab2">What it reads, by tool</div>
-                  <ToolPicker groups={menu.groups} list="reads" picked={d.tools} onPick={(id, on) => put(i, { tools: on ? [...new Set([...d.tools, id])] : d.tools.filter((x) => x !== id) })} />
+                  <ToolPicker groups={groups} turnOn={turnOn} list="reads" picked={d.tools} onPick={(id, on) => put(i, { tools: on ? [...new Set([...d.tools, id])] : d.tools.filter((x) => x !== id) })} />
                   <div className="jb-fld"><span>Model</span><Select label="Model" value={d.model} onChange={(model) => put(i, { model })} options={menu.models.map((m) => ({ value: m.id, label: m.label, hint: m.ready ? undefined : "No key yet" }))} /></div>
                   <label>Tell the model<textarea value={d.instructions} rows={4} maxLength={4000} onChange={(e) => put(i, { instructions: e.target.value })} placeholder="Write each product’s description in the brand voice, from its facts. 60 to 90 words. No claim that isn’t in the facts." /></label>
                 </>}
                 {d.kind === "action" && !d.teammate && <>
                   <div className="jb-lab2">What it does (one write, an approval card)</div>
-                  <ToolPicker groups={menu.groups} list="writes" one picked={d.action ? [d.action] : []} onPick={(id) => put(i, { action: id })} />
+                  <ToolPicker groups={groups} turnOn={turnOn} list="writes" one picked={d.action ? [d.action] : []} onPick={(id) => put(i, { action: id })} />
                 </>}
                 {d.kind === "compare" && (() => {
                   const side = (k: "model" | "modelB", label: string) => {

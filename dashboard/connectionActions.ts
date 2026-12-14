@@ -280,7 +280,7 @@ export async function customToolOn(id: string, tool: string, label: string, line
   if (!controlsOn()) return CONTROLS_OFF;
   if (!isCustomId(id)) return unknown;
   if (typeof tool !== "string" || tool.length > 120 || !pins || typeof pins !== "object") return { ok: false, text: "That isn’t a tool." };
-  try { await setCustomTool(id, tool, { label: String(label ?? ""), line: String(line ?? ""), pins }); await audit(me, "custom_tool_on", id, { tool }); return done("On. No agent can use it yet: giving custom tools to agents comes in the next update."); } catch (e) { return fail(e); }
+  try { await setCustomTool(id, tool, { label: String(label ?? ""), line: String(line ?? ""), pins }); await audit(me, "custom_tool_on", id, { tool }); return done("On. Pick it on a job’s step, under What it reads."); } catch (e) { return fail(e); }
 }
 
 /**
@@ -296,7 +296,7 @@ export async function hostedToolUse(server: string, tool: string, on: boolean): 
   try {
     const label = await setHostedTool(server, tool, !!on);
     await audit(me, on ? "hosted_tool_on" : "hosted_tool_off", server, { tool });
-    return done(on ? `${label} is on. It only reads. Give it to an agent on its row under Read-only tools.` : `${label} is off. Agents that had it can’t use it now.`);
+    return done(on ? `${label} is on. It only reads. Pick it on a job step.` : `${label} is off. Job steps that read it can’t use it now.`);
   } catch (e) { return fail(e); }
 }
 

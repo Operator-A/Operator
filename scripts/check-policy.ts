@@ -42,15 +42,15 @@ t("undo longer ok, not looser", (() => { const c = capChange("undo_window_minute
 t("undo back shorter looser", (() => { const c = capChange("undo_window_minutes", 60, 30); return "looser" in c && c.looser; })());
 t("unknown key refused", "refuse" in capChange("max_gift_card_usd", 0, 5));
 t("same value refused", "refuse" in capChange("max_emails_per_day", 20, 20));
-// Gmail drafts (slice 7): only Rowan, a lead id, subject and body only, no links; the recipient comes from the leads list
+// Gmail drafts (slice 7; any agent or job step given it since 2026-12-14): a lead id, subject and body only, no links; the recipient comes from the leads list
 const lead = "0b5f7a52-1c1e-4d1a-9a59-3f1f0a8c2d11";
 const draft = { subject: "Coffee for Fleet", body: "Hi Ana,\n\nWould a free tasting help?\n\nSam\nAcme Coffee" };
-t("draft ok for Rowan", refuseProposal("wholesale_hunter", DRAFT_EMAIL, lead, draft) === null);
-t("draft refused for Quinn", refuseProposal("bookkeeper", DRAFT_EMAIL, lead, draft) !== null);
-t("draft refused with a recipient field", refuseProposal("wholesale_hunter", DRAFT_EMAIL, lead, { ...draft, to: "x@y.com" }) !== null);
-t("draft refused with a link", refuseProposal("wholesale_hunter", DRAFT_EMAIL, lead, { ...draft, body: "see https://evil.example" }) !== null);
-t("draft refused on a non-lead target", refuseProposal("wholesale_hunter", DRAFT_EMAIL, "ana@fleet.coffee", draft) !== null);
-t("draft refused with a two-line subject", refuseProposal("wholesale_hunter", DRAFT_EMAIL, lead, { ...draft, subject: "a\nb" }) !== null);
+t("draft ok for a step given it", refuseProposal("jd_step", DRAFT_EMAIL, lead, draft, 200, ["gmail_draft_lead"]) === null);
+t("draft refused for one not given it", refuseProposal("jd_step", DRAFT_EMAIL, lead, draft, 200, ["gmail_send_lead"]) !== null);
+t("draft refused with a recipient field", refuseProposal("jd_step", DRAFT_EMAIL, lead, { ...draft, to: "x@y.com" }, 200, ["gmail_draft_lead"]) !== null);
+t("draft refused with a link", refuseProposal("jd_step", DRAFT_EMAIL, lead, { ...draft, body: "see https://evil.example" }, 200, ["gmail_draft_lead"]) !== null);
+t("draft refused on a non-lead target", refuseProposal("jd_step", DRAFT_EMAIL, "ana@fleet.coffee", draft, 200, ["gmail_draft_lead"]) !== null);
+t("draft refused with a two-line subject", refuseProposal("jd_step", DRAFT_EMAIL, lead, { ...draft, subject: "a\nb" }, 200, ["gmail_draft_lead"]) !== null);
 t("first emails never suggested for Allow", TOOLS[DRAFT_EMAIL].tier === "Draft" && TOOLS[DRAFT_EMAIL].suggestsAllow === false);
 // Klaviyo campaign drafts (card 159b; any agent given it since 2026-12-10, docs/needs.md): a Klaviyo list id, subject, preview and body only, no links or tags
 const KG = ["klaviyo_campaign_draft"];
@@ -221,9 +221,12 @@ t("granted: agent holding the tool may propose", refuseAgent(granted, "calendar.
 t("granted: agent without the tool refused", refuseAgent(granted, "calendar.hold", "b_sales_3", ["calendar_events"]) !== null);
 t("granted: unreadable spec refused", refuseAgent(granted, "calendar.hold", "b_sales_3", null) !== null);
 t("granted: no tool named refused", refuseAgent({ ...granted, grant: undefined }, "calendar.hold", "b_sales_3", ["calendar_hold"]) !== null);
-t("named: grants never widen a named action", refuseAgent(TOOLS[ANNOTATE], ANNOTATE, "b_sales_3", ["mercury_propose_annotation"]) !== null);
-t("named: Mercury writes stay CFO and Bookkeeper only", JSON.stringify(TOOLS[ANNOTATE].agents) === JSON.stringify(["bookkeeper", "cfo"]));
-t("named: a granted spec doesn't let Rowan annotate", refuseProposal("wholesale_hunter", ANNOTATE, "00000000-0000-0000-0000-000000000000", { note: "x" }, 200, ["mercury_propose_annotation"]) !== null);
+// Mercury receipt, category and memo: any agent or job step the owner gives it to (decided 2026-12-14), never without the grant
+t("annotate: granted, by its own tool", TOOLS[ANNOTATE].agents === "granted" && (TOOLS[ANNOTATE] as ActionDef).grant === "mercury_propose_annotation");
+t("annotate: ok for a step given it", refuseProposal("jd_step", ANNOTATE, "00000000-0000-0000-0000-000000000000", { note: "x" }, 200, ["mercury_propose_annotation"]) === null);
+t("annotate: refused without the grant", refuseProposal("jd_step", ANNOTATE, "00000000-0000-0000-0000-000000000000", { note: "x" }, 200, ["mercury_charges"]) !== null);
+t("annotate: still never an amount or a delete", refuseProposal("jd_step", ANNOTATE, "00000000-0000-0000-0000-000000000000", { amount: 5 }, 200, ["mercury_propose_annotation"]) !== null);
+t("first emails: drafts granted by their own tool, never suggested for Allow", (TOOLS[DRAFT_EMAIL] as ActionDef).grant === "gmail_draft_lead" && TOOLS[DRAFT_EMAIL].suggestsAllow === false);
 t("every action type starts at Draft", Object.values(TOOLS).every((d) => d.tier === "Draft"));
 t("every granted action names its tool", Object.values(TOOLS as Record<string, ActionDef>).every((d) => d.agents !== "granted" || !!d.grant));
 

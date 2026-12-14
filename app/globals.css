@@ -2082,28 +2082,24 @@ details > summary.bb-h3 { cursor: pointer; }
 .cx-dd { display: inline-flex; }
 .cx-who { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mut); min-width: 0; }
 .cx-who > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cx-avs { display: flex; }
-.cx-avs > * { margin-right: -6px; border: 2px solid var(--card); box-sizing: content-box; }
 .cx-chev { display: inline-flex; }
 .cx-chev svg { transition: transform .15s; }
 .cx-row[open] .cx-chev svg { transform: rotate(180deg); }
 .cx-open { padding: 0 18px 16px; display: flex; flex-direction: column; gap: 8px; }
 .cx-detail { font-size: 13.5px; color: var(--ink2); line-height: 1.5; max-width: 860px; }
 .cx-k { font-size: 12.5px; font-weight: 700; color: var(--mut); }
-.cx-agents { display: flex; flex-wrap: wrap; gap: 8px; }
-.cx-agent { display: inline-flex; align-items: center; gap: 8px; background: var(--soft); border-radius: 14px; padding: 6px 12px; font-size: 13px; color: var(--ink); text-decoration: none; }
-.cx-agent span { font-size: 12px; font-weight: 700; }
-.cx-use { display: flex; flex-direction: column; gap: 10px; }
-.cx-agent.on { padding: 6px 6px 6px 12px; }
-.cx-agent.on a { color: inherit; text-decoration: none; }
-.cx-seg { display: inline-flex; background: var(--card); border-radius: 10px; padding: 2px; }
-.cx-seg button { border: 0; font: inherit; font-size: 12px; font-weight: 700; padding: 5px 9px; border-radius: 8px; cursor: pointer; background: transparent; color: var(--ink2); }
-.cx-seg button[aria-pressed="true"] { background: var(--ink); color: var(--card); }
-.cx-seg button:disabled { cursor: not-allowed; opacity: .55; }
-.cx-seg button[aria-pressed="true"]:disabled { opacity: 1; }
+/* the job steps that use a tool (show all connector actions in jobs, 2026-12-14): job and step, and a writing step's Ask me / Allow */
+.cx-jobic { display: inline-flex; color: var(--mut); flex: none; }
+.cx-steps { display: flex; flex-direction: column; gap: 6px; max-width: 860px;
+  --jb-ink2: var(--ink2); --jb-mut: var(--mut); --jb-line: rgba(20, 20, 26, .12); --jb-solid: #fff; --jb-dark: #14141A; --jb-on-dark: #fff; --jb-grey: #F1F1F5; }
+:root[data-theme="dark"] .cx-steps { --jb-line: rgba(255, 255, 255, .12); --jb-solid: rgba(34, 34, 50, .94); --jb-dark: #F2F2F4; --jb-on-dark: #14141A; --jb-grey: #26262C; }
+.cx-step { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; background: var(--soft); border-radius: 14px; padding: 8px 8px 8px 14px; min-height: 44px; box-sizing: border-box; }
+.cx-step > a { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; color: var(--ink) !important; text-decoration: none; }
+.cx-step > a b { font-size: 13.5px; font-weight: 700; }
+.cx-step > a span { font-size: 12.5px; color: var(--mut); }
+.cx-step > .t-allow { font-size: 12px; font-weight: 700; padding-right: 6px; }
+.cx-lvl { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; } .cx-lvl .jb-seg button { white-space: nowrap; }
 
-.cx-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
-.cx-add label { font-weight: 700; color: var(--mut); font-size: 12.5px; }
 .cx-btn { border: 1px solid var(--bd); background: var(--card); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 700; padding: 6px 11px; border-radius: 10px; cursor: pointer; }
 .cx-btn.dark { background: var(--ink); color: var(--card); border-color: var(--ink); }
 /* Connections › Web › Sites (docs/browser.md, agents browse the web slice 2), to the approved mockup's Sites board */
@@ -3352,6 +3348,20 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .jb-opt b { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .jb-opt b .jb-chip { font-size: 11px; padding: 2px 7px; }
 .jb-opt > span > span { display: block; font-size: 12.5px; color: var(--jb-mut); }
 .jb-opt.on { background: var(--jb-blue); }
+/* a connection's tools a step can't pick now (show all connector actions in jobs): its server's own tools that are off, and writes it never may */
+.jb-offs { border-top: 1px solid var(--jb-line); }
+.jb-grp .jb-offs > summary { min-height: 40px; font-size: 12.5px; color: var(--jb-mut); font-weight: 600; padding: 8px 12px; }
+.jb-grp .jb-offs > summary::before { content: "+"; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 6px; background: var(--jb-grey); color: var(--jb-ink2); font-size: 13px; flex: none; }
+.jb-offs[open] > summary::before { content: "−"; }
+.jb-offrow { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--jb-line); }
+.jb-offrow > span { flex: 1; min-width: 0; }
+.jb-offrow b { display: block; font-size: 13.5px; font-weight: 600; color: var(--jb-ink2); }
+.jb-offrow > span > span { display: block; font-size: 12px; color: var(--jb-mut); overflow-wrap: anywhere; }
+.jb-offrow.no b { color: var(--jb-mut); }
+.jb-offrow .jb-btn { flex: none; min-height: 36px; }
+.jb-offnote { display: block; padding: 8px 12px; font-size: 12.5px; color: var(--jb-ink2); border-top: 1px solid var(--jb-line); }
+.jb-offnote.bad { color: #C2410C; }
+.jb-grp .jb-none, .jb-grp > .jb-more { display: block; padding: 8px 12px; border: 0; border-top: 1px solid var(--jb-line); border-radius: 0; font-size: 12.5px; }
 .jb-more { padding: 10px 12px; border: 1px dashed var(--jb-line); border-radius: 14px; font-size: 13px; color: var(--jb-mut); }
 .jb-more a { color: var(--jb-blue-ink) !important; font-weight: 600; text-decoration: none; }
 .jb-seg { display: flex; border: 1px solid var(--jb-line); border-radius: 10px; overflow: hidden; width: max-content; max-width: 100%; }
