@@ -12,6 +12,8 @@ import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
 import { hostedToolUse } from "@/dashboard/connectionActions";
 import { Mark } from "@/dashboard/components/mark";
 import { Select, type SelectOption } from "@/dashboard/components/select";
+import { stepSub } from "@/core/job-chat-rules";
+import { whoOf } from "@/core/overview-rules";
 import type { TeammateChoice } from "@/core/teammates";
 import { TEAMMATE, initials as initialsOf } from "@/core/teammate-rules";
 import { FILE_CAPS, UPLOAD_TYPES, UPLOAD_WORDS, PICTURE_SIZES, SIZE_LABEL, pictureCostWords, takesPictures } from "@/core/job-file-rules";
@@ -446,7 +448,7 @@ function StartPicker({ value, onChange }: { value: JobStart; onChange: (s: JobSt
  * has it). `onMap` gets the map as the owner leaves it, so the next message and Save map use their hand edits; `fresh` marks
  * the steps the last reply added or changed; `focus` is a step to bring into view.
  */
-export interface EditorEmbed { onMap: (map: unknown) => void; fresh: Readonly<Record<string, "New" | "Updated">>; focus: string | null }
+export interface EditorEmbed { onMap: (map: unknown) => void; fresh: Readonly<Record<string, "New" | "Updated">>; focus: { key: string; at: number } | null }
 
 export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner, embed }: { id: string | null; title: string; why: string; department?: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; banner?: { label: string; text: string; words?: string; left?: string[] }; embed?: EditorEmbed }) {
   const router = useRouter();
@@ -480,8 +482,15 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   };
   const onMap = embed?.onMap;
   useEffect(() => { onMap?.(current()); });
+  // inside New job's chat each step is a card that opens in place (on a phone, as a sheet from the bottom), as in the mockup
   const focus = embed?.focus ?? null;
-  useEffect(() => { if (focus) document.getElementById(`jc-step-${focus}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [focus]);
+  const at = (f: typeof focus) => (f ? steps.findIndex((d) => d.key === f.key) : -1);
+  const [open, setOpen] = useState<number | null>(() => (at(focus) >= 0 ? at(focus) : null));
+  const [seen, setSeen] = useState(focus);
+  if (focus !== seen) { setSeen(focus); if (at(focus) >= 0) setOpen(at(focus)); }
+  const [meta, setMeta] = useState(false);
+  const [whenOpen, setWhenOpen] = useState(false);
+  useEffect(() => { if (focus) document.getElementById(`jc-step-${focus.key}`)?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [focus]);
   const save = () => start(async () => {
     const r = await run(() => saveJobMap(id, current()));
     setToast(r);
@@ -498,6 +507,26 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
         <div className="jb-head"><div className="jb-title"><h1>{id ? `Edit ${t0}` : "Map a job"}</h1><p>Each step: what goes in, who does it with which tool, what comes out, and when it’s done. A step only uses steps above it.</p></div></div>
       </>}
       {banner && <section className="jb-glass jb-hand tm-box" aria-label={banner.label}><span className="jb-lab tm-blue">{banner.label}</span><span>{banner.text}</span>{banner.words && <details className="lb-words"><summary>What you wrote</summary><p>{banner.words}</p></details>}</section>}
+      {embed ? (
+        <section className="jc-meta" aria-label="The job">
+          <button type="button" className="jc-metaline" aria-expanded={meta} onClick={() => setMeta(!meta)}><span>When it starts: <b>{startWords(when)}</b></span><span>Budget <b>${Number.isFinite(Number(budget)) ? Number(budget).toFixed(2) : budget}</b></span><span className="jc-chev" aria-hidden="true">⌄</span></button>
+          <div className={`jc-mgrid jb-form${meta ? " open" : ""}`}>
+            <label>Name<input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Name this job" /></label>
+            <label>When it starts<button type="button" className="jc-field" aria-expanded={whenOpen} onClick={() => setWhenOpen(!whenOpen)}>{startWords(when)}<span aria-hidden="true">⌄</span></button></label>
+            <label>Budget a run<input value={budget} inputMode="decimal" onChange={(e) => setBudget(e.target.value)} aria-label={`Budget a run, dollars, at most ${JOBMAP_CAPS.budgetUsd.max}`} /></label>
+            {whenOpen && <div className="jc-mwide jc-rise"><StartPicker value={when} onChange={setWhen} /></div>}
+            <details className="jc-mwide jc-more"><summary>Why and department</summary>
+        <label>Why (optional)<input value={why} maxLength={400} onChange={(e) => setWhy(e.target.value)} placeholder="Every product needs copy before launch" /></label>
+        <label>Department (optional)<input value={dept} maxLength={DEPT_MAX} onChange={(e) => setDept(e.target.value)} placeholder="Marketing" /></label>
+        {menu.departments.length > 0 && (
+          <div className="jb-depts" role="group" aria-label="Departments you have">
+            {menu.departments.map((n) => <button key={n} type="button" className={`jb-dpick${n.toLowerCase() === dept.trim().toLowerCase() ? " on" : ""}`} aria-pressed={n.toLowerCase() === dept.trim().toLowerCase()} onClick={() => setDept(n.toLowerCase() === dept.trim().toLowerCase() ? "" : n)}>{n}</button>)}
+          </div>
+        )}
+            </details>
+          </div>
+        </section>
+      ) : (
       <section className="jb-glass jb-box jb-form">
         <label>Name<input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Launch product pages" /></label>
         <label>Why (optional)<input value={why} maxLength={400} onChange={(e) => setWhy(e.target.value)} placeholder="Every product needs copy before launch" /></label>
@@ -511,15 +540,11 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
         <div className="jb-lab2">When it starts</div>
         <StartPicker value={when} onChange={setWhen} />
       </section>
-      <section className="jb-steps">
-        {steps.map((d, i) => {
+      )}
+      {(() => { const list = steps.map((d, i) => {
           const above = steps.slice(0, i).map((x, k) => ({ key: keyOf(x, k), n: k + 1, title: x.title || `Step ${k + 1}`, pics: givesPictures(fromDraft(x) as unknown as JobStep) }));
           const nums = numberSteps(i);
-          return (
-            <div key={i} className="jb-step" id={embed && d.key ? `jc-step-${d.key}` : undefined}>
-              <div className="jb-rail"><span className="jb-n wait">{i + 1}</span>{i < steps.length - 1 && <span className="jb-line" />}</div>
-              <div className={`jb-glass jb-card jb-form${d.key && embed?.fresh[d.key] ? " jc-flash" : ""}`}>
-                {d.key && embed?.fresh[d.key] && <span className="jc-tag">{embed.fresh[d.key]}</span>}
+          const inner = (<>
                 <div className="jb-row wrap">
                   <input className="jb-in grow" value={d.title} maxLength={80} placeholder="Step name" onChange={(e) => put(i, { title: e.target.value })} aria-label={`Step ${i + 1} name`} />
                   <Select label="Who does it" style={{ width: 260 }} value={d.teammate ? "teammate" : d.kind} onChange={(v) => put(i, v === "teammate" ? (mates.length ? takeMate(mates.find((t) => t.id === d.teammate) ?? mates[0]) : {}) : { kind: v as JobStep["kind"], teammate: undefined, brief: "", ...(v === "compare" && (!d.modelB || d.modelB === d.model) ? { modelB: (menu.models.find((m) => m.id !== d.model && !m.id.startsWith("claude")) ?? menu.models.find((m) => m.id !== d.model))?.id ?? "" } : {}) })} options={mates.length || d.teammate ? [...DOERS, MATE] : DOERS} />
@@ -631,19 +656,46 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                     <span><b>Check it first</b><span className="jb-sub">Its words wait for your OK before the next step uses them. Off: it runs on its own.</span></span></label>
                 )}
                 {d.kind !== "code" && d.kind !== "picture" && d.kind !== "video" && d.kind !== "compare" && d.kind !== "claude" && !(d.kind === "you" && (d.ask === "file" || d.ask === "choose")) && <label>Done when{d.kind === "action" ? " (optional)" : ""}<input value={d.doneWhen} maxLength={300} onChange={(e) => put(i, { doneWhen: e.target.value })} placeholder={d.kind === "action" ? ACTION_DONE : d.kind === "you" ? "You’ve ticked it" : "Every product has a draft of 60 to 90 words"} /></label>}
-              </div>
+          </>);
+          if (!embed) return (
+            <div key={i} className="jb-step">
+              <div className="jb-rail"><span className="jb-n wait">{i + 1}</span>{i < steps.length - 1 && <span className="jb-line" />}</div>
+              <div className="jb-glass jb-card jb-form">{inner}</div>
             </div>
           );
-        })}
-      </section>
+          const st = fromDraft(d) as unknown as JobStep;
+          const tag = d.key ? embed.fresh[d.key] : undefined;
+          const on = open === i;
+          return (
+            <li key={i} id={d.key ? `jc-step-${d.key}` : undefined} className={`jc-es${tag ? " fresh jc-flash" : ""}${on ? " open" : ""}`}>
+              <button type="button" className="jc-eshead" aria-expanded={on} onClick={() => setOpen(on ? null : i)}>
+                <span className={`jc-n w-${whoOf(st)}`}>{i + 1}</span>
+                <span className="jc-st"><b>{d.title || `Step ${i + 1}`}</b><span>{stepSub(st, labels)}</span></span>
+                {tag && <span className="jc-tag">{tag}</span>}
+                <span className="jc-chev" aria-hidden="true">⌄</span>
+              </button>
+              {on && <>
+                <button type="button" className="jc-scrim" aria-label="Close the step" onClick={() => setOpen(null)} />
+                <section className="jc-esbody jb-form" aria-label={`Edit step ${i + 1}`}>
+                  <div className="jc-sheethead"><span className="jc-grip" aria-hidden="true" /><span className={`jc-n w-${whoOf(st)}`}>{i + 1}</span><b>Step {i + 1}</b><button type="button" className="jc-x" aria-label="Close" onClick={() => setOpen(null)}>×</button></div>
+                  {inner}
+                  <button type="button" className="jb-btn dark jc-done" onClick={() => setOpen(null)}>Done</button>
+                </section>
+              </>}
+            </li>
+          );
+        });
+        return embed ? <ol className="jc-esl">{list}</ol> : <section className="jb-steps">{list}</section>; })()}
       {banner?.left && banner.left.length > 0 && <section className="lb-left" aria-label="Left out of the draft"><b>Left out of the draft</b>{banner.left.map((l, i) => <span key={i}>{l}</span>)}</section>}
-      <div className="jb-row wrap">
+      {embed && <button type="button" className="jc-add" onClick={() => { setSteps((xs) => [...xs, { ...blank(firstModel, firstPic), waitsOn: xs.length ? [keyOf(xs[xs.length - 1], xs.length - 1)] : [] }]); setOpen(steps.length); }} disabled={steps.length >= JOBMAP_CAPS.steps}>+ Add a step</button>}
+      {embed && <div className="jc-legend" aria-label="Colors"><span><i className="w-ai" /> AI does it</span><span><i className="w-check" /> AI drafts, you check</span><span><i className="w-you" /> You do it</span><span><i className="w-code" /> Code works it out</span></div>}
+      {!embed && <div className="jb-row wrap">
         <button type="button" className="jb-btn" onClick={() => setSteps((xs) => [...xs, { ...blank(firstModel, firstPic), waitsOn: xs.length ? [keyOf(xs[xs.length - 1], xs.length - 1)] : [] }])} disabled={steps.length >= JOBMAP_CAPS.steps}>+ Add a step</button>
         <span className="jb-grow" />
         {id && <button type="button" className="jb-btn ghost" onClick={archive} disabled={busy}>Archive job</button>}
-        {!embed && <button type="button" className="jb-btn dark tall" onClick={save} disabled={busy}>{busy ? "Saving…" : "Save map"}</button>}
-      </div>
-      <p className="jb-sub">Saving gives each model, picture and tool step its own doer with only the tools you ticked. A tool action always starts at Ask me: an approval card you tap.</p>
+        <button type="button" className="jb-btn dark tall" onClick={save} disabled={busy}>{busy ? "Saving…" : "Save map"}</button>
+      </div>}
+      {!embed && <p className="jb-sub">Saving gives each model, picture and tool step its own doer with only the tools you ticked. A tool action always starts at Ask me: an approval card you tap.</p>}
       <Toast t={toast} onDone={() => setToast(null)} />
     </div>
   );
