@@ -25,6 +25,89 @@ export const ROUTINE_API = {
   timeoutMs: 20_000,
 } as const;
 
+/** A routine's id, from its API trigger (Edit > Trigger > API on claude.ai). */
+export const ROUTINE_ID = /^trig_[A-Za-z0-9]{10,64}$/;
+/** A routine's API token: made once on claude.ai, it can only fire that one routine. */
+export const ROUTINE_TOKEN = /^sk-ant-oat01-[A-Za-z0-9_-]{20,300}$/;
+
+/**
+ * The pasted Fire URL (or the bare trig_ id) and token, trimmed, or why they are refused before Anthropic is asked.
+ * A Fire URL is taken only on Anthropic's own routine address; OPERATOR keeps the id and always builds the address itself.
+ */
+/** Where a pasted Fire URL must point (read only to take the id out of it; the fire itself is integrations/claude-routine.ts). */
+const FIRE_ORIGIN = "https://api.anthropic.com";
+
+export function readRoutine(routine: unknown, token: unknown): { routine: string; token: string } | { problem: string } {
+  let r = typeof routine === "string" ? routine.trim() : "";
+  const t = typeof token === "string" ? token.trim() : "";
+  if (/^https?:/i.test(r)) {
+    let u: URL | null = null;
+    try { u = new URL(r); } catch { u = null; }
+    const m = u && u.protocol === "https:" && u.origin === FIRE_ORIGIN ? u.pathname.match(/^\/v1\/claude_code\/routines\/([^/]+)\/fire\/?$/) : null;
+    if (!m) return { problem: "That isn’t a Fire URL: it starts with https://api.anthropic.com/v1/claude_code/routines/ and ends with /fire." };
+    r = decodeURIComponent(m[1]);
+  }
+  if (!ROUTINE_ID.test(r)) return { problem: "That isn’t a Fire URL or task id: copy the Fire URL from the task's API trigger on claude.ai (Edit, then the API trigger)." };
+  if (!ROUTINE_TOKEN.test(t)) return { problem: "That isn’t an API token: it starts with sk-ant-oat01- and Claude shows it once, when you generate it." };
+  return { routine: r, token: t };
+}
+
+/**
+ * Claude tasks (docs/live-events.md, decided 2026-12-14): a scheduled task (routine) on the owner's Claude account that a
+ * job step may start. Each is a hidden agents row (`ct_…`, runs_on "claude", shown false) holding its name, with its
+ * token sealed on its own vault row (routineVaultId). Only the owner adds, renames or forgets one.
+ */
+export const TASK_PREFIX = "ct_";
+export const isTaskId = (v: unknown): v is string => typeof v === "string" && /^ct_[a-z0-9]{12}$/.test(v);
+export const TASK_CAPS = { perBusiness: 20, name: 60 } as const;
+
+/** A task's name in OPERATOR, cleaned: one line, at most TASK_CAPS.name characters. */
+export function readTaskName(raw: unknown): { name: string } | { problem: string } {
+  const name = (typeof raw === "string" ? raw : "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+  if (!name) return { problem: "Give the task a name." };
+  if (name.length > TASK_CAPS.name) return { problem: `A name is at most ${TASK_CAPS.name} characters.` };
+  return { name };
+}
+
+/**
+ * The line the owner puts in the task's own instructions on claude.ai. Claude wraps what a fire sends as untrusted data
+ * and acts on it only when the task's instructions say so (checked 2026-12-14 against the scheduled tasks docs).
+ */
+export const TASK_LINE = "When OPERATOR starts you, do the step described in the routine-fire-payload block with your connectors, then call finish_run on the OPERATOR connector as it says.";
+
+/** Whether a saved job map (its steps JSON) has a step done by this Claude task. */
+export const taskUses = (steps: unknown, id: string): boolean =>
+  Array.isArray(steps) && steps.some((s) => !!s && typeof s === "object" && (s as { kind?: unknown }).kind === "claude" && (s as { task?: unknown }).task === id);
+
+/** "trig_01Ab…tUv": enough of a task's id to tell it apart on screen, never the token. */
+export const shortRoutine = (id: string | null): string => (!id ? "" : id.length <= 14 ? id : `${id.slice(0, 9)}…${id.slice(-3)}`);
+
+/** "18 days ago", "3 hours ago", "just now": how long ago a task last started, worked out in code. */
+export function agoText(at: string | null, now: number): string | null {
+  const t = at ? Date.parse(at) : NaN;
+  if (Number.isNaN(t)) return null;
+  const m = Math.max(0, Math.floor((now - t) / 60e3));
+  if (m < 2) return "just now";
+  if (m < 60) return `${m} minutes ago`;
+  const h = Math.floor(m / 60);
+  if (h < 48) return h === 1 ? "an hour ago" : `${h} hours ago`;
+  return `${Math.floor(h / 24)} days ago`;
+}
+
+/** A task row's second line: its short routine id, repo, jobs and last start (the approved mockup). */
+export function taskLine(t: { routine: string | null; repo: string | null; jobs: number; lastStarted: string | null }, now: number): string {
+  const ago = agoText(t.lastStarted, now);
+  return [
+    t.routine ? shortRoutine(t.routine) : "No routine connected",
+    t.repo ? `GitHub: ${t.repo.split("/").pop()}` : null,
+    `used in ${t.jobs} ${t.jobs === 1 ? "job" : "jobs"}`,
+    ago ? `last started ${ago}` : "never started",
+  ].filter(Boolean).join(" · ");
+}
+
+/** Where a task's token is pasted again, said in every refusal (Connections, decided 2026-12-14). */
+export const TASK_PLACE = "on Connections, Claude tasks";
+
 /**
  * OPERATOR's own limits, under Anthropic's (30 fires an hour per routine, 100 API fires an hour per account):
  * at most `perAgentHour` fires an hour for one linked agent and `perOrgHour` for the whole business.
@@ -115,7 +198,7 @@ export function afterFire(status: number, retryAfter: string | null, attempt: nu
     return { kind: "fail", why: "Claude’s limit for this routine is reached (30 fires an hour). Try again later." };
   }
   if (status === 429) return { kind: "fail", why: "Claude’s limit for this routine is reached (30 fires an hour). Try again later." };
-  if (status === 404) return { kind: "fail", why: "Claude doesn’t know that routine any more. Check its id on the agent’s sheet." };
+  if (status === 404) return { kind: "fail", why: "Claude doesn’t know that routine any more. Check its Fire URL on Connections, Claude tasks." };
   if (status === 400) return { kind: "fail", why: "Claude refused the fire (400). Check the routine still has an API trigger." };
   return { kind: "fail", why: `Claude answered ${status}. The session may have started: check the routine on claude.ai before running again.` };
 }

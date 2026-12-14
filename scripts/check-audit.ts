@@ -36,8 +36,8 @@ const AUDITED = [
   
   // OPERATOR's own MCP server: an app (Claude) connected or disconnected
   "allowApp", "disconnectApp",
-  // agents that run in Claude: the routine a linked agent fires, and moving it into OPERATOR
-  "setRunsOn",
+  // Claude tasks (decided 2026-12-14): the owner's scheduled tasks a job step may start
+  "addTask", "renameTask", "newTaskToken", "forgetTask",
   // the skills library (docs/skills.md, skills library slice 1): what agents follow when a task fits
   "newSkill", "saveSkill", "goBackSkillAt", "setSkillOn",
   // slice 2: the owner keeps or discards a suggestion, and adds a kept lesson to a skill

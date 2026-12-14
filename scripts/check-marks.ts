@@ -21,7 +21,6 @@ for (const id of Object.keys(MCP_SERVERS) as McpId[]) {
   if (NO_MARK.has(id)) { assert.equal(SERVER_MARK[id], null, `${id} keeps a line icon`); continue; }
   assert.ok(markOfServer(id), `markOfServer(${id})`);
 }
-  assert.doesNotMatch(read("dashboard/runs-on-rules.ts"), /mark:/, "the picker's text glyphs are gone");
 assert.equal(markOfServer("nope"), null);
 
 // ---- every connection with a server shows a mark; the rest keep a line icon

@@ -12,7 +12,8 @@ import { markOfCustom, markOfMaker } from "@/core/connection-marks";
 import { AI_KINDS, aiHref } from "@/dashboard/ai-kinds";
 import { serverOfToolId } from "@/core/custom-mcp-rules";
 import { aiTiles } from "@/dashboard/components/aiCards";
-import { Legend, LetterIcon, SmallTile, Tile, type TileView } from "@/dashboard/components/connGrid";
+import { ConnTabs, Legend, LetterIcon, SmallTile, Tile, type TileView } from "@/dashboard/components/connGrid";
+import { claudeTaskCount } from "@/core/claude-tasks";
 
 // Every integration at a glance (connections at a glance slice 5, decided 2026-12-05, to the approved mockup's grid
 // board): each tile shows what it can do (reads, asks first, hands you) and who uses it, and opens its own page
@@ -53,7 +54,7 @@ export default async function Connections({ searchParams }: { searchParams: Prom
     redirect(`${aiHref("claude")}?${q}`);
   }
   // one round (docs/speed.md): the floor and the servers with their statuses; the AI tiles stream in below
-  const [f, customs] = await Promise.all([getCrewFloor(), listCustomServers()]);
+  const [f, customs, tasks] = await Promise.all([getCrewFloor(), listCustomServers(), claudeTaskCount().catch(() => undefined)]);
   const statuses = await Promise.all(customs.map((c) => mcpStatus(c.id).catch(() => null)));
   const outside = CONNECTIONS.filter((c) => !c.builtIn);
   const ok = outside.filter((c) => isSetUp(c, f.health)).length;
@@ -70,6 +71,7 @@ export default async function Connections({ searchParams }: { searchParams: Prom
         <div><h1 className="h1">Connections</h1><span className="muted">{ok} of {outside.length} set up. Tap one to see what it can do and who may do it.</span></div>
         <Link href="/connections/find" className="cg-find"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M20 20l-4-4" /></svg>Find a tool</Link>
       </div>
+      <ConnTabs on="tools" tools={ok} tasks={tasks} />
       <Legend />
       {grid(outside.map((c) => connTile(c, f)))}
       <span className="cg-label">Built in</span>

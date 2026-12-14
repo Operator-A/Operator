@@ -23,7 +23,7 @@ import { orgId } from "@/core/tenancy";
 import { MODEL_PROVIDERS, PROVIDER_BY_ID, checkAnswer, errorSaid, readModelKey, type ModelProvider } from "@/core/model-key-rules";
 import { HOOK_ID, SOURCES, SOURCE_BY_ID, readSigningSecret, type EventSource } from "@/core/event-rules";
 import { sameId, shopifySigned, stripeSigned } from "@/core/event-signature";
-import { afterFire, routineVaultId } from "@/core/routine-rules";
+import { afterFire, readRoutine, routineVaultId, TASK_PLACE } from "@/core/routine-rules";
 import { postFire } from "./claude-routine";
 import { looksLikeNotionKey } from "@/core/notion-blocks";
 import { checkNotionKey, notionServer } from "./notion-server";
@@ -1946,9 +1946,38 @@ export async function checkHook(source: EventSource, hook: string, raw: string, 
   return good ? { ok: true } : { ok: false, status: 400, why: "Bad signature." };
 }
 
-// ---- Agents that run in Claude (docs/live-events.md, slice 2): one routine per linked agent
+// ---- Claude tasks (docs/live-events.md): one routine per task, sealed on its own row
 
 export interface RoutineState { connected: boolean; routine: string | null; paused: string | null; connectedAt: string | null }
+
+/**
+ * Seals a Claude task's token on its own vault row, bound to its agents row (docs/live-events.md, decided 2026-12-14).
+ * Takes the Fire URL or the trig_ id; keeps only the id. A new token replaces the old one and lifts a pause.
+ */
+export async function saveRoutine(agentId: string, routine: unknown, token: unknown): Promise<void> {
+  if (!keys().current) throw new Error(VAULT_MISSING);
+  const read = readRoutine(routine, token);
+  if ("problem" in read) throw new Error(read.problem);
+  const id = routineVaultId(agentId);
+  const now = new Date().toISOString();
+  const { error } = await db().from("mcp_connections").upsert({ id, secret: await sealSecret({ key: read.token } satisfies KeySecret), settings: { agent: agentId, routine: read.routine }, connected_at: now, last_error: null, paused_at: null, updated_at: now }, { onConflict: "id" });
+  if (error) throw new Error(missing(error.message) ? MCP_MISSING : error.message);
+  await logEvent(id, "connected", `Claude task ${read.routine}`, [read.token]);
+}
+
+/** Every Claude task's routine state in one query, by agent id, read without opening a token. */
+export async function routineStates(agentIds: readonly string[]): Promise<Record<string, RoutineState>> {
+  const out: Record<string, RoutineState> = {};
+  if (!agentIds.length) return out;
+  const ids = agentIds.map(routineVaultId);
+  const { data, error } = await db().from("mcp_connections").select("id, secret, settings, connected_at, last_error, paused_at").in("id", ids);
+  if (error) throw new Error(missing(error.message) ? MCP_MISSING : error.message);
+  for (const a of agentIds) {
+    const r = (data ?? []).find((x) => x.id === routineVaultId(a)) as Row | undefined;
+    out[a] = r?.secret && r.settings?.agent === a ? { connected: true, routine: r.settings?.routine ?? null, paused: r.paused_at ? (r.last_error ?? "Paused.") : null, connectedAt: r.connected_at } : { connected: false, routine: null, paused: null, connectedAt: null };
+  }
+  return out;
+}
 
 /** Forgets a linked agent's routine token. OPERATOR can't fire it from now on. */
 export async function removeRoutine(agentId: string): Promise<void> {
@@ -1973,17 +2002,17 @@ export async function routineState(agentId: string): Promise<RoutineState> {
 export async function fireRoutine(agentId: string, text: string): Promise<{ session: { id: string; url: string } } | { problem: string; mayHaveStarted?: boolean }> {
   const id = routineVaultId(agentId);
   const r = await row(id);
-  if (!r?.secret || r.settings?.agent !== agentId || !r.settings?.routine) return { problem: "Its Claude routine isn’t connected: paste the routine id and token on its sheet." };
-  if (r.paused_at) return { problem: `Its Claude routine is paused: ${r.last_error ?? "paste a new token on its sheet"}.` };
+  if (!r?.secret || r.settings?.agent !== agentId || !r.settings?.routine) return { problem: `Its Claude task isn’t connected: paste its Fire URL and token ${TASK_PLACE}.` };
+  if (r.paused_at) return { problem: `Its Claude task is paused: ${r.last_error ?? `paste a new token ${TASK_PLACE}`}.` };
   const s = await readSecret<KeySecret>(id, r);
-  if (!s?.key) return { problem: "The routine token can’t be opened; paste it again on the agent’s sheet." };
+  if (!s?.key) return { problem: `The task’s token can’t be opened; paste it again ${TASK_PLACE}.` };
   for (let attempt = 0; attempt < 2; attempt++) {
     let a: Awaited<ReturnType<typeof postFire>>;
     try { a = await postFire(r.settings.routine, s.key, text); }
     catch (e) { return { problem: `Claude couldn’t be reached: ${scrubSecrets(e instanceof Error ? e.message : String(e), [s.key]).slice(0, 160)}. The session may have started.`, mayHaveStarted: true }; }
     const next = afterFire(a.status, a.retryAfter, attempt);
     if (next.kind === "ok") return a.session ? { session: a.session } : { problem: "Claude started a session but its answer didn’t name it.", mayHaveStarted: true };
-    if (next.kind === "refused") { await pause(id, "Claude refused the routine token. Generate a new one on claude.ai and paste it on the agent’s sheet.", "refused", [s.key]); return { problem: "Claude refused the routine token; the routine is paused until a new one is pasted." }; }
+    if (next.kind === "refused") { await pause(id, `Claude refused the task’s token. Generate a new one on claude.ai and paste it ${TASK_PLACE}.`, "refused", [s.key]); return { problem: "Claude refused the task’s token; the task is paused until a new one is pasted." }; }
     if (next.kind === "fail") return { problem: next.why, mayHaveStarted: a.status >= 500 };
     await new Promise((res) => setTimeout(res, next.waitMs));
   }

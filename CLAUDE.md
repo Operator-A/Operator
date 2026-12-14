@@ -110,14 +110,15 @@ only customer emails any action causes are Shopify's own shipping and refund con
   kept. A reader in `core/event-rules.ts` keeps only named fields (never an email or street address), numbers
   worked out in code, free text cut and untrusted. Since chains were removed (jobs slice 2, decided 2026-12-12) an
   event starts nothing: it is kept and marked so; it never picks an agent, recipient, URL, product or category.
-- Agents that run in Claude (`docs/live-events.md`, slice 2): an agent with `runs_on = 'claude'` is shown in
-  OPERATOR, but each of its runs, still through `withRun`, fires one of the owner's Claude routines instead of
-  the runner. Code writes the fire's note, never a model; the hand-off in it is marked as data. The routine's
+- Claude tasks (`docs/live-events.md`, decided 2026-12-14; were agents that run in Claude): a Claude task is a hidden
+  agents row with `runs_on = 'claude'` that only the owner adds, renames, re-keys or forgets (Connections, Claude tasks);
+  it never goes on duty and never runs as an agent run of its own, and each start, still through `withRun`, fires one of
+  the owner's Claude routines (scheduled tasks) instead of the runner. Code writes the fire's note, never a model; the hand-off in it is marked as data. The routine's
   token is sealed in the vault for that one agent and opened only by `integrations/mcp.ts` (`fireRoutine`),
   and only `integrations/claude-routine.ts` calls the fire endpoint (lint and `check:claude-agents` enforce
   both). At most `ROUTINE_CAPS` fires an hour per agent and per business (start 25 and 90); only a 429 or 503
-  is retried, once; a refused token pauses the routine. It goes on duty only with its routine connected. OPERATOR
-  asks only for the routine's trigger id and key and grants it nothing; the routine's connectors are set in Claude
+  is retried, once; a refused token pauses the routine. OPERATOR
+  asks only for the routine's Fire URL (or trigger id) and token and grants it nothing; the routine's connectors are set in Claude
   and OPERATOR doesn't list them. What the session does with them is outside
   OPERATOR's gateway, and the agent's sheet says so; the session is asked to put anything outward in
   `finish_run`'s next steps for the owner. An approver may give such an agent one repo turned on for GitHub (`docs/engineering.md`): each run is

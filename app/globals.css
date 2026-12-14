@@ -3716,3 +3716,51 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .jb-cmp-card .jb-btn { align-self: stretch; width: 100%; }
   .jb-cmp-score .jb-btn { flex: 1 1 auto; }
 }
+
+/* Connections tabs + Claude tasks (decided 2026-12-14, to the approved mockup) */
+.cg-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.cg-tabs a { height: 36px; padding: 0 16px; border-radius: 999px; background: var(--card); border: 1px solid var(--bd); color: var(--ink); font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; }
+.cg-tabs a:hover { text-decoration: none; }
+.cg-tabs a.on { border: 2px solid var(--ink); padding: 0 15px; }
+.ct-card, .ct-add { background: var(--card); border: 1px solid var(--bd); border-radius: 22px; box-shadow: var(--sh); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ct-add { gap: 14px; border: 2px solid var(--acc); }
+.ct-head { display: flex; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.ct-sq { width: 36px; height: 36px; border-radius: 10px; flex: none; background: #D97757; }
+.ct-what { display: flex; flex-direction: column; gap: 4px; flex: 1 1 360px; min-width: 0; }
+.ct-what b { font-size: 17px; }
+.ct-what span { font-size: 13.5px; color: var(--ink2); line-height: 1.5; }
+.ct-list { display: flex; flex-direction: column; gap: 8px; }
+.ct-row { border-radius: 14px; background: var(--canvas); border: 1px solid var(--bd); padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+.ct-top { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.ct-name { display: flex; flex-direction: column; gap: 2px; flex: 1 1 260px; min-width: 0; }
+.ct-name b { font-size: 14.5px; }
+.ct-name span { font-size: 12.5px; color: var(--mut); overflow-wrap: anywhere; }
+.ct-chip { font-size: 12px; font-weight: 700; border-radius: 99px; padding: 4px 11px; white-space: nowrap; }
+.ct-chip.ok { background: var(--mint-soft); color: var(--mint-ink); }
+.ct-chip.warn { background: var(--yel-soft); color: var(--yel-ink); }
+.ct-chip.off { background: var(--soft); color: var(--ink2); }
+.ct-note, .ct-hint { font-size: 12.5px; color: var(--mut); font-weight: 500; }
+.ct-empty { margin: 0; font-size: 13.5px; color: var(--ink2); }
+.ct-lab { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--acc-ink); }
+.ct-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.ct-fl { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink); min-width: 0; }
+.ct-inp { height: 42px; border-radius: 12px; border: 1px solid var(--bd); background: var(--card); color: var(--ink); padding: 0 12px; font-size: 16px; min-width: 0; width: 100%; box-sizing: border-box; }
+.ct-inline { display: flex; gap: 8px; align-items: center; }
+.ct-inline .ct-inp { flex: 1; }
+.ct-box { border-radius: 14px; background: var(--canvas); border: 1px solid var(--bd); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.ct-box b { font-size: 13.5px; }
+.ct-box code { font: 500 12.5px/1.5 ui-monospace, Menlo, monospace; background: var(--soft); border-radius: 10px; padding: 10px 12px; color: var(--ink); overflow-wrap: anywhere; }
+.ct-acts { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.ct-acts.end { justify-content: flex-end; }
+.ct-gap { flex: 1; }
+.ct-warn { font-size: 12.5px; color: var(--red-ink); font-weight: 600; flex: 1 1 220px; }
+.ct-edit { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--bd); padding-top: 12px; }
+.ct-how { font-size: 13.5px; color: var(--ink2); line-height: 1.55; }
+.ct-how summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+.ct-how ol { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.ct-foot { font-size: 12.5px; margin: 0; }
+@media (max-width: 760px) {
+  .ct-two { grid-template-columns: minmax(0, 1fr); }
+  .ct-card, .ct-add { padding: 16px; border-radius: 18px; }
+  .ct-acts.end .btn { flex: 1; }
+}

@@ -64,23 +64,29 @@ connector OPERATOR doesn't have but the owner's Claude account does, OPERATOR st
 agent that shows on its department page and sheet with "Runs in Claude", whose runs happen in one of the
 owner's Claude routines and link to the Claude session. It can also be run by hand from OPERATOR.
 
-### Making one
+### Claude tasks (decided 2026-12-14; replaces linked agents)
 
-- (History: `create_agent` was removed with the agents, 2026-12-13.) `create_agent` took `runs_on: "claude"`. It gets no OPERATOR tools, and OPERATOR doesn't list the routine's
-  connectors: they are set in Claude (decided 2026-11-24; the old `claude_tools` labels are gone). It lands off duty like every agent made from Claude, and the answer
-  carries the line to paste into the routine's prompt.
-- The owner makes a routine on claude.ai with the connectors its job needs and that line, adds an API trigger,
-  generates its token, and pastes the routine id (`trig_…`) and token on the agent's sheet (Edit tab). The
-  token is sealed in the vault on its own row (`routineVaultId`), bound to that agent; only
-  `integrations/mcp.ts` opens it. Anthropic has no API to make a routine or its token, so this is by hand.
-- It goes on duty only once its routine is connected and not paused (`linkedOnDutyProblem`), instead of
-  needing an approved playbook.
+Agents are gone, so a routine is no longer an agent's way of running. Claude calls routines "scheduled tasks" now
+(claude.ai/code/routines). In OPERATOR a **Claude task** is one of the owner's scheduled tasks that a job step may start
+(the step itself comes in the next slice). Connections has two tabs, Tools and Claude tasks
+(`/connections/claude-tasks`, `dashboard/components/claudeTasks.tsx`).
 
-### A run
+- **Adding one** (owner only, `addTask`): a name, the task's Fire URL (or its `trig_` id, read by `readRoutine`, which
+  takes only an `https://api.anthropic.com/v1/claude_code/routines/<id>/fire` address) and its API token
+  (`sk-ant-oat01-…`). In Claude: open the task, Edit, Trigger row +, API, copy the Fire URL, Generate token (shown
+  once). The page also shows the line to paste into the task's instructions (`TASK_LINE`): Claude wraps what OPERATOR
+  sends in a `<routine-fire-payload>` block as untrusted, and only acts on it when the task's own instructions say so.
+- **What it is in code** (`core/claude-tasks.ts`): a hidden `agents` row (`ct_…`, `runs_on = 'claude'`, `shown =
+  false`, no tools), so every start still goes through `withRun` (run log, daily budget, caps), and its token on its own
+  vault row (`routineVaultId`), opened only by `integrations/mcp.ts` (`saveRoutine`, `fireRoutine`). The routines old
+  agents linked keep their rows and are listed as tasks. At most `TASK_CAPS.perBusiness` (20) tasks.
+- **Edit** (owner only): rename (`renameTask`), a new Fire URL and token (`newTaskToken`, which also lifts a pause), or
+  Forget (`forgetTask`: the token is deleted and the row goes back to `runs_on = 'operator'`, off).
+- A Claude task never goes on duty and never runs as an agent run of its own: `setEnabled` refuses it and `runBuilt`
+  skips it. The agent runs-on picker (`setRunsOn`, `dashboard/runs-on-rules.ts`), `markLinked`, `moveIntoOperator` and
+  `linkedOnDutyProblem` are removed.
 
-Every start works as before, because the run is still `jobOf` inside `withRun` (on duty, daily budget,
-plan, the run log): its schedule, a chain step, a live event, an approval, and Run now on its sheet or the
-Crew canvas. `runBuilt` sees `runs_on = 'claude'` and, instead of the runner:
+### A start (how fires work; a job step uses this from the next slice)
 
 1. checks OPERATOR's caps: at most 25 fires an hour per linked agent and 90 per business (`ROUTINE_CAPS`,
    under Anthropic's 30 per routine and 100 per account);
@@ -99,32 +105,6 @@ Its optional `numbers` (up to 12 named numbers, read in code) join the run's met
 Anything outward the session wants goes through `propose`, so a person decides it in OPERATOR. What the
 session does with its own Claude connectors is outside OPERATOR's gateway; the sheet says so.
 
-### Switching where it runs (card 405)
-
-The Runs on picker on the agent sheet's Edit tab (`dashboard/components/runsOn.tsx`, rules in
-`dashboard/runs-on-rules.ts`) lists the models OPERATOR runs, grouped by maker (Claude, OpenAI, Gemini, Grok, on
-the business's own keys), then "A Claude routine". Picking the other side shows what the agent keeps and what
-stops; Save asks once, and `setRunsOn` (owner only) does the switch. Either way the agent goes off duty and keeps
-its runs, history, schedule and chains.
-
-- Into a Claude routine: OPERATOR asks for nothing but the routine's trigger id and key. Its reads and
-  can do stay in its versions but aren't used, and no action is carried into Claude. Connect the routine, then
-  put it on duty.
-- Back into OPERATOR: its routine token is forgotten. It needs reads, a clean try and an approved playbook,
-  like any agent. Forget token takes it off duty too.
-
-Only Claude has a routine OPERATOR can start from outside and get the result back from (checked 2026-11-24:
-OpenAI workspace agents can be started but their answer can't be read through the API; Gemini's scheduled tasks
-and Grok's automations live only in their apps). Decided 2026-11-24: other makers' models run inside OPERATOR.
-
-### Chains across where agents run (card 405)
-
-A chain step that runs in Claude keeps its place in the chain on its session (`agent_runs.claude_session.chain`).
-The chain doesn't move on when the routine starts: it goes on when the session posts its result with
-`finish_run`, which hands that result to the next step (`resumeChain` in `core/chain.ts`). With no result within
-24 hours, the scheduler (`expireWaits`) finishes the step as failed, and the chain's own rule for that step
-(only when it worked, or however it went) decides what happens next.
-
 ### Database (`20270106090000_claude_agents.sql`)
 
 `agents.runs_on` (`operator` or `claude`), `agents.claude_tools` (no longer written or read; always empty), `agent_runs.claude_session` (the
@@ -136,7 +116,7 @@ session id and link, when it was fired, and once finished, its status and result
 rules, the session link (claude.ai only), the note (hand-off marked as data, cut), finish_run's input and
 once-only rule, and source rules (one file fires, only `integrations/mcp.ts` reaches it, no redirect, a
 refused token pauses, the caps are checked before every fire). `check:operator-mcp` covers `finish_run` and
-`runs_on`; `check:on-duty` the routine check before duty.
+`runs_on`; `check:on-duty` that a Claude task never goes on duty. Claude tasks: `readRoutine` (Fire URL or id, off-host refused), token shape, names, `taskLine`, owner-only actions.
 
 ### Rolling it out
 
