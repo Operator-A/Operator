@@ -3985,3 +3985,14 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .jc-esbody .jb-row.wrap > .jb-in.grow, .jc-esbody .jb-row.wrap > :nth-child(2) { flex: 1 1 100%; width: auto !important; }
   .jc-edit { display: none; }
 }
+
+/* the back slide (decided 2026-12-14, app/(room)/template.tsx): the back arrow's page leaves to the right and the page above
+   comes in from the left, fading; the header holds still over it. Only that navigation slides; reduced motion doesn't. */
+::view-transition-old(.nav-back) { --slide-offset: 60px; animation: 150ms ease-in both vt-fade reverse, 400ms ease-in-out both vt-slide reverse; }
+::view-transition-new(.nav-back) { --slide-offset: -60px; animation: 210ms ease-out 150ms both vt-fade, 400ms ease-in-out both vt-slide; }
+::view-transition-group(room-header) { animation: none; z-index: 100; }
+::view-transition-old(room-header) { display: none; }
+::view-transition-new(room-header) { animation: none; }
+@keyframes vt-slide { from { translate: var(--slide-offset); } to { translate: 0; } }
+@keyframes vt-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { ::view-transition-old(.nav-back), ::view-transition-new(.nav-back) { animation: none; } }

@@ -65,7 +65,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
     <div className="page">
       <div className="ws">
         <MenuRoot>
-        <header className="topbar">
+        <header className="topbar" style={{ viewTransitionName: "room-header" }}>
           {/* phones: the menu button at the left opens the sidebar below as a drawer from the left */}
           <MenuButton alert={!!waiting} />
           {/* wide screens: the business name opens the business menu; phones keep it as a link home and switch from the drawer */}
