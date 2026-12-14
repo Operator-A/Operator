@@ -62,7 +62,7 @@ assert.match(btn, /<Icon name="arrow-left" \/>/, "drawn as a back arrow");
 const tpl = read("app/(room)/template.tsx");
 assert.match(btn, /transitionTypes=\{\[BACK_SLIDE\]\}/, "the back arrow tags its navigation as going back");
 assert.match(tpl, /<ViewTransition enter=\{\{ \[BACK_SLIDE\]: BACK_SLIDE, default: "none" \}\} exit=\{\{ \[BACK_SLIDE\]: BACK_SLIDE, default: "none" \}\} default="none">/, "pages slide only on a back navigation");
-assert.match(frame, /<header className="topbar" style=\{\{ viewTransitionName: "room-header" \}\}>/, "the header has its own name, so it holds still");
+assert.match(css, /\.topbar \{ view-transition-name: room-header; \}/, "the header has its own name, so it holds still");
 assert.ok(/::view-transition-old\(\.nav-back\)/.test(css) && /::view-transition-new\(\.nav-back\)/.test(css) && /::view-transition-group\(room-header\) \{ animation: none/.test(css), "the slide and the still header are in globals.css");
 assert.match(css, /prefers-reduced-motion: reduce\) \{ ::view-transition-old\(\.nav-back\)/, "reduced motion: no slide");
 assert.match(pill, /aria-label=\{`\$\{title\}, back to top`\}/, "a tap brings the page back to its top, and says so");

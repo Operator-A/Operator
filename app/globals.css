@@ -3990,6 +3990,7 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
    comes in from the left, fading; the header holds still over it. Only that navigation slides; reduced motion doesn't. */
 ::view-transition-old(.nav-back) { --slide-offset: 60px; animation: 150ms ease-in both vt-fade reverse, 400ms ease-in-out both vt-slide reverse; }
 ::view-transition-new(.nav-back) { --slide-offset: -60px; animation: 210ms ease-out 150ms both vt-fade, 400ms ease-in-out both vt-slide; }
+.topbar { view-transition-name: room-header; }
 ::view-transition-group(room-header) { animation: none; z-index: 100; }
 ::view-transition-old(room-header) { display: none; }
 ::view-transition-new(room-header) { animation: none; }
