@@ -1,7 +1,7 @@
 "use server";
 // Control Room actions. Each one checks the signed-in member's role first (asRole, docs/tenancy.md). Anything that can spend money
 // or wake an agent also needs DASHBOARD_CONTROLS=on; stopping things never does.
-import { linkedOnDutyProblem, onDutyProblem } from "@/core/on-duty-rules";
+import { onDutyProblem } from "@/core/on-duty-rules";
 import { audit } from "@/core/audit";
 import { revalidatePath } from "next/cache";
 import { withActor } from "@/core/actor";
@@ -18,11 +18,9 @@ import { LEVEL_WORDS, isRejectKind } from "@/core/trust-rules";
 import { TOOLS as WRITE_TOOLS } from "@/core/gateway/policy";
 import { CAPS, capChange, fmtCap, type CapKey } from "@/core/gateway/policy";
 import { MAX_FOLD, likeIds, type LikeRow } from "./inbox-rules";
-import { activateSpecVersion, listSpecVersions, loadSpec, modelReady, specLooser } from "@/core/agent-spec";
-import { MODEL_LIST } from "@/integrations/models";
-import { modelKeysReady, routineState } from "@/integrations/mcp";
-import { markLinked, moveIntoOperator as moveAgentIntoOperator, runsOn } from "@/core/claude-agents";
-import { readRunsOn, switchConfirm, switchKind } from "./runs-on-rules";
+import { activateSpecVersion, listSpecVersions, loadSpec, specLooser } from "@/core/agent-spec";
+import { runsOn } from "@/core/claude-agents";
+import { addClaudeTask, forgetClaudeTask, renameClaudeTask, setTaskToken } from "@/core/claude-tasks";
 import { atLeast } from "@/core/roles";
 import { isKeepWhere, keepNeedsOwner, lessonEvidence} from "@/core/learning-rules";
 import { holdAfterRejection, listPlaybooks} from "@/core/playbook";
@@ -59,10 +57,10 @@ export async function setEnabled(agentId: string, on: boolean): Promise<ActionRe
   if (on && !controlsOn()) return { ok: false, text: CONTROLS_OFF };
   if (on && (await stageOf(agentId))?.stage === "retired") return { ok: false, text: `${who.name} is retired. Rehire it first.` };
   if (on) {
-    // only with an approved playbook (card 188): no path puts an agent on duty without one; an agent that
-    // runs in Claude has no playbook, so it needs its routine connected instead (live events slice 2)
-    const linked = (await runsOn(agentId)).on === "claude";
-    const problem = linked ? linkedOnDutyProblem(who.name, await routineState(agentId).catch(() => null)) : onDutyProblem(who.name, await listPlaybooks(agentId).catch(() => null));
+    // only with an approved playbook (card 188): no path puts an agent on duty without one; a Claude task isn't an
+    // agent on duty at all, it starts only as a job step (decided 2026-12-14)
+    if ((await runsOn(agentId)).on === "claude") return { ok: false, text: `${who.name} is a Claude task: it starts only as a step in a job.` };
+    const problem = onDutyProblem(who.name, await listPlaybooks(agentId).catch(() => null));
     if (problem) return { ok: false, text: problem };
     const plan = await planBlock({ kind: "agent_on", agentIds: [agentId] }); if (plan) return { ok: false, text: plan };
   }
@@ -505,37 +503,51 @@ export async function cancelAction(actionId: string, kind: string): Promise<Acti
   } catch (e) { return fail(e); }
 }
 
-// ---- Agents that run in Claude (docs/live-events.md, slice 2): the routine a linked agent fires, and moving it in
+// ---- Claude tasks (docs/live-events.md, decided 2026-12-14): the owner's Claude scheduled tasks a job step may start.
+// Owner only: a task starts sessions on the owner's own Claude account, with its own connectors.
 
-/**
- * Where it runs (card 405, the Runs on picker): moves an agent to a Claude routine, or back into OPERATOR. Owner
- * only, since a routine starts sessions on the owner's Claude account. Either way it goes off duty and keeps its
- * runs, history, schedule and chains; its saved reads and can do stay in its versions (unused while in Claude, and
- * never carried there). A new model inside OPERATOR isn't this: it is a draft version (saveSpec), tried, then live.
- */
-export async function setRunsOn(agentId: string, raw: unknown, confirmed: boolean): Promise<ActionResult> {
+const TASKS_PATH = "/connections/claude-tasks";
+
+/** Adds a Claude task from its name, Fire URL (or trig_ id) and API token; the token is sealed and never shown again. */
+export async function addTask(name: unknown, routine: unknown, token: unknown): Promise<ActionResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
-  const who = await crewAgent(agentId);
-  if (!who) return { ok: false, text: "Unknown agent." };
   try {
-    const [where, spec, keys] = await Promise.all([runsOn(agentId), loadSpec(agentId), modelKeysReady()]);
-    const current = spec?.spec.model ?? null;
-    const models = MODEL_LIST.map((m) => ({ id: m.id, label: m.label, provider: m.provider, ready: modelReady(m.id, keys) }));
-    const to = readRunsOn(raw, models, current);
-    if ("problem" in to) return { ok: false, text: to.problem };
-    const kind = switchKind({ on: where.on, model: current }, to);
-    if (kind === "same" || kind === "model") return { ok: true, text: "" };
-    const ask = switchConfirm(kind, who.name);
-    if (ask && !confirmed) return { ok: false, text: ask };
-    const { error } = await db().from("agents").update({ enabled: false }).eq("id", agentId);
-    if (error) throw new Error(error.message);
-    const toClaude = to.on === "claude";
-    if (to.on === "claude") await markLinked(agentId);
-    else await moveAgentIntoOperator(agentId);
-    await audit(me, toClaude ? "move_into_claude" : "move_into_operator", agentId, to.on === "claude" ? {} : { model: to.model });
-    revalidatePath("/", "layout");
-    return { ok: true, text: toClaude
-      ? `${who.name} now runs in Claude, off duty. Connect its routine below, then put it on duty.`
-      : `${who.name} now runs in OPERATOR, off duty. Give it the reads its job needs, try it, and go live.` };
+    const t = await addClaudeTask(name, routine, token);
+    await audit(me, "add_claude_task", t.id, { name: t.name });
+    revalidatePath(TASKS_PATH);
+    return { ok: true, text: `${t.name} is connected. Pick it in a job's step: Who does it, A Claude task.` };
+  } catch (e) { return fail(e); }
+}
+
+/** Renames a Claude task. */
+export async function renameTask(id: string, name: unknown): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  try {
+    const n = await renameClaudeTask(id, name);
+    await audit(me, "rename_claude_task", id, { name: n });
+    revalidatePath(TASKS_PATH);
+    return { ok: true, text: `Renamed to ${n}.` };
+  } catch (e) { return fail(e); }
+}
+
+/** A new Fire URL and token for a Claude task: replaces the old ones and lifts a pause. */
+export async function newTaskToken(id: string, routine: unknown, token: unknown): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  try {
+    const n = await setTaskToken(id, routine, token);
+    await audit(me, "new_claude_task_token", id);
+    revalidatePath(TASKS_PATH);
+    return { ok: true, text: `${n} has its new token.` };
+  } catch (e) { return fail(e); }
+}
+
+/** Forgets a Claude task: its token is deleted and OPERATOR can't start it again. */
+export async function forgetTask(id: string): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  try {
+    const n = await forgetClaudeTask(id);
+    await audit(me, "forget_claude_task", id);
+    revalidatePath(TASKS_PATH);
+    return { ok: true, text: `${n} is forgotten. OPERATOR can't start it any more.` };
   } catch (e) { return fail(e); }
 }

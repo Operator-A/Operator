@@ -19,7 +19,7 @@ import { askOwnerTool, withdrawTool } from "@/core/question-tool";
 import { askRules } from "@/core/question-rules";
 import type { MemoryLoad } from "@/core/memory";
 import type { RunResult } from "@/core/runs";
-import { fireLinked, runsOn } from "@/core/claude-agents";
+import { runsOn } from "@/core/claude-agents";
 import { beginLong, runLengthOf, saveHop, stopAsked, type Hop } from "@/core/long-run";
 import { limitsOf, mayRunLong, runLimits, type Limits } from "@/core/long-run-rules";
 import { db } from "@/core/db";
@@ -110,11 +110,8 @@ export async function askTools(agentId: string): Promise<{ tools: Record<string,
 }
 
 export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?: boolean; memory?: MemoryLoad | null; resume?: Hop | null; origin?: string; answer?: { from: string; note: string } | null; askable?: boolean }): Promise<RunResult> {
-  // a linked agent runs in the owner's Claude routine (docs/live-events.md, slice 2): fire it instead of the runner
-  if ((await runsOn(agentId)).on === "claude") {
-    if (opts.dryRun) return { status: "skipped", summary: "It runs in Claude, so there is nothing to dry run here." };
-    return fireLinked(agentId, opts.runId, null, undefined, opts.memory?.evidence ?? []);
-  }
+  // a Claude task (docs/live-events.md) starts only as a step in a job, never as an agent run of its own
+  if ((await runsOn(agentId)).on === "claude") return { status: "skipped", summary: "A Claude task starts only as a step in a job." };
   if (opts.dryRun) { const d = await dryRunPlaybook(agentId); return { status: d.status, summary: `${d.summary} ${d.lines.join(" · ")}`, metrics: d.metrics }; }
   const r = await ready(agentId);
   if ("problem" in r) return { status: "skipped", summary: `Not run on the runner: ${r.problem}.` };

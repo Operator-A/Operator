@@ -2,9 +2,9 @@
 // playbook. The rule is tested here, and every write that turns agents.enabled on is one of the two
 // reviewed paths: setEnabled (which checks the rule) and the first job (which approves first).
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { linkedOnDutyProblem, onDutyProblem } from "../core/on-duty-rules";
+import { onDutyProblem } from "../core/on-duty-rules";
 
 assert.equal(onDutyProblem("Morgan", [{ status: "approved" }]), null);
 assert.equal(onDutyProblem("Morgan", [{ status: "proposed" }, { status: "approved" }]), null);
@@ -28,10 +28,7 @@ const setEnabled = actions.slice(actions.indexOf("export async function setEnabl
 assert.match(setEnabled, /onDutyProblem\(/, "setEnabled checks the playbook before putting an agent on duty");
 assert.doesNotMatch(actions, /export async function startFirstJob/, "setup's first run left with the agents (decided 2026-12-13)");
 assert.doesNotMatch(actions, /export async function turnOnOrg/, "the bulk turn-on is gone");
-// live events slice 2: an agent that runs in Claude goes on duty only with its routine connected and not paused
-assert.equal(linkedOnDutyProblem("Drew", { connected: true, paused: null }), null);
-assert.match(linkedOnDutyProblem("Drew", { connected: false, paused: null })!, /paste its routine id and token/);
-assert.match(linkedOnDutyProblem("Drew", { connected: true, paused: "refused" })!, /paused/);
-assert.match(linkedOnDutyProblem("Drew", null)!, /can't be read/);
-assert.match(setEnabled, /linkedOnDutyProblem\(who\.name, await routineState\(agentId\)\.catch\(\(\) => null\)\)/, "setEnabled checks the routine of an agent that runs in Claude");
+// a Claude task never goes on duty by itself: it starts only as a job step (decided 2026-12-14)
+assert.match(setEnabled, /is a Claude task: it starts only as a step in a job/, "setEnabled refuses a Claude task");
+assert.ok(!existsSync("dashboard/runs-on-rules.ts"), "the agent runs-on picker is gone");
 console.log("check:on-duty ok");

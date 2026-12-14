@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { TASK_CAPS, TASK_LINE, agoText, isTaskId, readRoutine, readTaskName, shortRoutine, taskLine, taskUses } from "../core/routine-rules";
 import { FINISH, NO_RESULT, ROUTINE_API, ROUTINE_CAPS, afterFire, finishable, fireFits, fireNote, fireStart, readFinish, readNumbers, readSession, routineVaultId, claudeRunning, elapsedWords, pollMs, } from "../core/routine-rules";
 import { CLAUDE_WAITING } from "../dashboard/dept-feed";
 import { DEFAULT_OPEN_PRS, MAX_OPEN_PRS, UNREAD, atLimit, prProblem, prUrl, readPrArg, readRunPr, branchFor, branchPrefix, isAgentBranch, minePrs, readCodeWork, workLines } from "../core/code-work-rules";
@@ -113,7 +114,8 @@ const mcp = read("integrations/mcp.ts");
 assert.match(mcp, /if \(next\.kind === "refused"\) \{ await pause\(id,/, "a refused token pauses the routine");
 assert.match(mcp, /r\.settings\?\.agent !== agentId/, "a routine row is used only for its own agent");
 const built = read("core/built.ts");
-assert.ok(built.indexOf("fireLinked(") > 0 && built.indexOf("fireLinked(") < built.lastIndexOf("const r = await ready(agentId)"), "a linked agent fires its routine instead of the runner");
+assert.match(built, /\(await runsOn\(agentId\)\)\.on === "claude"\) return \{ status: "skipped"/, "a Claude task never runs as an agent run of its own");
+assert.ok(!/fireLinked\(/.test(built), "only a job step fires a Claude task");
 const runs = read("core/runs.ts");
 assert.match(runs, /export async function withRun/, "every run, a linked one too, goes through withRun");
 const agents = read("core/claude-agents.ts");
@@ -256,6 +258,65 @@ assert.match(read("app/api/dispatch/route.ts"), /expireWaits\(now\)/, "the sched
   assert.match(read("dashboard/data.ts"), /claude_pr:claude_session->pr"/);
   const srv = read("integrations/github-server.ts");
   assert.doesNotMatch(srv.slice(srv.indexOf("export async function githubPull"), srv.indexOf("/** A JSON-RPC handler")), /method:/, "GET only");
+}
+
+
+// ---- Claude tasks (decided 2026-12-14): the Fire URL or id, the token, the name, the row's line
+{
+  const tok = "sk-ant-oat01-" + "a".repeat(40), id = "trig_01AbCdEfGhIjKlMnOpQrStUv";
+  assert.deepEqual(readRoutine(`https://api.anthropic.com/v1/claude_code/routines/${id}/fire`, ` ${tok} `), { routine: id, token: tok }, "a Fire URL gives its id");
+  assert.deepEqual(readRoutine(` ${id} `, tok), { routine: id, token: tok }, "a bare id works too");
+  for (const bad of [
+    `http://api.anthropic.com/v1/claude_code/routines/${id}/fire`,
+    `https://evil.example/v1/claude_code/routines/${id}/fire`,
+    `https://api.anthropic.com.evil.example/v1/claude_code/routines/${id}/fire`,
+    `https://api.anthropic.com/v1/claude_code/routines/${id}`,
+    `https://api.anthropic.com/v1/other/${id}/fire`,
+    "trig_short", "", "not a url",
+  ]) assert.ok("problem" in readRoutine(bad, tok), `refused: ${bad}`);
+  assert.ok("problem" in readRoutine(id, "sk-ant-api03-" + "a".repeat(40)), "only a routine token");
+  assert.ok("problem" in readRoutine(id, ""), "a token is needed");
+  assert.ok(!JSON.stringify(readRoutine(id, "sk-ant-oat01-x")).includes("sk-ant-oat01-x"), "a refusal never repeats the token");
+  assert.deepEqual(readTaskName("  Ad\n library   scout "), { name: "Ad library scout" });
+  assert.ok("problem" in readTaskName("   "));
+  assert.ok("problem" in readTaskName("x".repeat(TASK_CAPS.name + 1)));
+  assert.ok(isTaskId("ct_0123456789ab") && !isTaskId("b_sage") && !isTaskId("ct_XYZ"));
+  assert.ok(taskUses([{ kind: "model" }, { kind: "claude", task: "ct_0123456789ab" }], "ct_0123456789ab"));
+  assert.ok(!taskUses([{ kind: "model", task: "ct_0123456789ab" }], "ct_0123456789ab"), "only a claude step counts");
+  assert.ok(!taskUses(null, "ct_0123456789ab") && !taskUses("x", "ct_0123456789ab"));
+  assert.equal(shortRoutine(id), "trig_01Ab…tUv");
+  assert.equal(shortRoutine(null), "");
+  const now = Date.parse("2026-12-14T12:00:00Z");
+  assert.equal(agoText("2026-11-26T12:00:00Z", now), "18 days ago");
+  assert.equal(agoText("2026-12-14T09:00:00Z", now), "3 hours ago");
+  assert.equal(agoText("2026-12-14T11:59:30Z", now), "just now");
+  assert.equal(agoText(null, now), null);
+  assert.equal(taskLine({ routine: id, repo: "acme/shop", jobs: 1, lastStarted: "2026-11-26T12:00:00Z" }, now), "trig_01Ab…tUv · GitHub: shop · used in 1 job · last started 18 days ago");
+  assert.equal(taskLine({ routine: null, repo: null, jobs: 0, lastStarted: null }, now), "No routine connected · used in 0 jobs · never started");
+  assert.match(TASK_LINE, /routine-fire-payload/);
+  assert.match(TASK_LINE, /finish_run/);
+  // wiring: owner-only actions, the token sealed only by the MCP client, the old agent paths gone
+  const act = read("dashboard/actions.ts");
+  for (const f of ["addTask", "renameTask", "newTaskToken", "forgetTask"]) {
+    const body = act.slice(act.indexOf(`export async function ${f}(`), act.indexOf("\n}\n", act.indexOf(`export async function ${f}(`)));
+    assert.match(body, /^[^\n]*\n\s*const \{ me, no \} = await asRole\("owner"\); if \(no\) return no;/, `${f} checks the owner first`);
+    assert.match(body, /await audit\(me, /, `${f} is audited`);
+  }
+  assert.ok(!/export async function setRunsOn/.test(act), "the runs-on picker is gone");
+  const saveHits = files.filter((f) => /\bsaveRoutine\(/.test(read(f)) && !/export async function saveRoutine/.test(read(f)));
+  assert.deepEqual(saveHits, ["core/claude-tasks.ts"], "only core/claude-tasks.ts asks to seal a task's token");
+  const ca2 = read("core/claude-agents.ts");
+  assert.ok(!/markLinked|moveIntoOperator/.test(ca2), "an agent is no longer linked or moved");
+  assert.ok(!read("core/on-duty-rules.ts").includes("linkedOnDutyProblem"));
+  const ct = read("core/claude-tasks.ts");
+  assert.match(ct, /shown: false/, "a task's row is hidden");
+  assert.match(ct, /claude_tools: \[\]/, "a task holds no tools");
+  assert.ok(!/@\/core\/vault/.test(ct), "tasks never open the vault themselves");
+  const page = read("app/(room)/connections/claude-tasks/page.tsx");
+  assert.match(page, /owner=\{me\.role === "owner"\}/, "only the owner sees Add, Edit and Forget");
+  const ui = read("dashboard/components/claudeTasks.tsx");
+  assert.match(ui, /type="password"/, "the token field hides what's typed");
+  assert.ok(!/router\.refresh\(\)/.test(ui), "no refresh after an action (docs/speed.md)");
 }
 
 console.log("check:claude-agents ok");

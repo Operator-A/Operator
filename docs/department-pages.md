@@ -435,7 +435,7 @@ agent an approver grants), Department and seat, daily budget, and what a good re
 **Create** calls `createAgentByHand` (`dashboard/actions.ts`, owner only). The form is read in plain code
 (`dashboard/new-agent-rules.ts`, `npm run check:new-agent`), the spec is checked like any builder save, and the agent
 is created off duty as v1 (`createBuiltAgent`). Then, each through the code its sheet already uses: marked as running
-in Claude (`markLinked`), seated (`placeAgent`), given its budget (`setBuiltBudget`) and its start (`setAgentTime` or
+seated (`placeAgent`), given its budget (`setBuiltBudget`) and its start (`setAgentTime` or
 `followAgent`). Anything that doesn't take is said in the reply; nothing is half-hidden. **Create and try once** also
 starts one try in the background (Controls on; not for a Claude routine, which tries after its routine is connected).
 The address then becomes the new agent's own page. Nothing here puts an agent on duty. No database change.
@@ -523,7 +523,7 @@ the `.ag` drawer CSS.
   at-a-glance facts stacked; the four Scoreboard tiles two by two; Its work; How it works folded into one row (when it runs, how many reads and actions) that opens
   the parts; Run now pinned at the bottom.
 - **Same checks as the sheet.** The page binds the same server actions (`saveSpec`, `tryBuilt`, `goLive`,
-  `setAgentTime`, `setBuiltBudget`, `setEnabled`, `setRunsOn`, `routineSave`, `setCodeWork` for approvers,
+  `setAgentTime`, `setBuiltBudget`, `setEnabled`, `routineSave`, `setCodeWork` for approvers,
   `orgPlaceAgent`, `followAgent`, lessons and memory). A new job, good result, limits, reads, can do, where it saves
   or model saves a draft version ("Changed on the agent page") that runs only after a clean try and Go live; a
   schedule, budget, follow or move saves at once, and a change the server asks to confirm stops for a second tap.

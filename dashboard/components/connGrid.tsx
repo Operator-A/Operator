@@ -59,3 +59,13 @@ export function SmallTile({ href, name, sub, on, icon }: { href: string; name: s
 
 export const MarkIcon = ({ m }: { m: MarkData | null; letter?: string }) => (m ? <Mark m={m} size="l" /> : null);
 export const LetterIcon = ({ text }: { text: string }) => <span className="cg-letter">{text}</span>;
+
+/** Connections' two tabs (decided 2026-12-14, to the approved mockup): the tools grid and the Claude tasks a job step can start. */
+export function ConnTabs({ on, tools, tasks }: { on: "tools" | "tasks"; tools?: number; tasks?: number }) {
+  return (
+    <nav className="cg-tabs" aria-label="Connections">
+      <Link href="/connections" className={on === "tools" ? "on" : ""} aria-current={on === "tools" ? "page" : undefined}>Tools{tools != null ? ` · ${tools}` : ""}</Link>
+      <Link href="/connections/claude-tasks" className={on === "tasks" ? "on" : ""} aria-current={on === "tasks" ? "page" : undefined}>Claude tasks{tasks != null ? ` · ${tasks}` : ""}</Link>
+    </nav>
+  );
+}

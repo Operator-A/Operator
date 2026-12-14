@@ -7,7 +7,7 @@ import "server-only";
 import { db } from "@/core/db";
 import { env } from "@/core/env";
 import { loadSpec } from "@/core/agent-spec";
-import { fireRoutine, githubRepoWork, removeRoutine } from "@/integrations/mcp";
+import { fireRoutine, githubRepoWork } from "@/integrations/mcp";
 import { atLimit, readCodeWork, UNREAD, workLines, type RunPr } from "@/core/code-work-rules";
 import { loadHandbookCard } from "@/core/handbook";
 import { deskSummary } from "@/core/desk";
@@ -193,23 +193,4 @@ export async function expireWaits(now = Date.now(), limit = 20): Promise<number>
 export async function runAgentId(runId: string): Promise<string | null> {
   const { data } = await db().from("agent_runs").select("agent_id").eq("id", runId).maybeSingle();
   return (data?.agent_id as string | undefined) ?? null;
-}
-
-/**
- * A linked agent: it runs as the owner's Claude routine. Its routine id and token are all OPERATOR needs; the routine's
- * own connectors are set on claude.ai and never named or granted here (decided 2026-11-24). Clears the old labels.
- */
-export async function markLinked(agentId: string): Promise<void> {
-  const { error } = await db().from("agents").update({ runs_on: "claude", claude_tools: [] }).eq("id", agentId);
-  if (error) throw new Error(error.message);
-}
-
-/**
- * Move into OPERATOR: the same agent runs on the runner from now on, keeping its runs and history. Its routine
- * token is forgotten. It still needs an approved routine and the reads its job uses, set on its sheet.
- */
-export async function moveIntoOperator(agentId: string): Promise<void> {
-  const { error } = await db().from("agents").update({ runs_on: "operator", claude_tools: [] }).eq("id", agentId).eq("runs_on", "claude");
-  if (error) throw new Error(error.message);
-  await removeRoutine(agentId);
 }
