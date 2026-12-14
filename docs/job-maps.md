@@ -330,9 +330,19 @@ additive: owner, OPERATOR and note turns, the reply's question, chips and change
 owner's message with Try again. Nothing in a talk runs, sends or grants anything: only the owner's Save map does. Owner
 only (`talkJob`, `asRole("owner")`). Tested by `check:job-chat` and `check:phone-scroll`.
 
-Next (decided 2026-12-14, slice 2): hand edits show in the chat as notes, Undo on a change card, readiness pills worked out
-in code, a library job opening with the chat asking how it fits, a blank map with a Talk to OPERATOR button, and the
-phone's Talk and Map tabs with a bottom sheet for a step.
+Slice 2 (decided 2026-12-14): a hand edit made in the editor shows in the chat as a note, written by code
+(`handNotes`: named the job, set when it starts, added, renamed, moved or took off a step, changed who does it, what it
+reads or does, what it's told, Check it first), when the owner closes the map (`noteJobEdits`) or sends their next
+message, so OPERATOR's next reply knows. Answers change the map at once: the newest change card, until the owner writes
+again, has Undo (`undoJobChange`), which puts back the map as it was before that reply (kept on the turn, never sent to the
+browser) and adds the note "You undid that change". The map's head shows readiness pills worked out in code
+(`readiness`: Steps, Reads, Hands on, When it starts). A library job (`?from=<id>`) opens with the map in place and a
+code-written opening asking how it fits (`libraryIntro`); a blank map (`?blank=1`) opens the editor alone with a Talk to
+OPERATOR button. In the map each step is a card (its number in its doer's color, what it does, New or Updated) that opens in place;
+on a phone the page has Talk and Map tabs, the Talk tab a strip of the steps so far, the Map tab one line for when it
+starts and its budget, and a step opens as a sheet from the bottom. Practice run, beside Save map, is the owner's tap on
+both: it saves the map, then starts a practice run of it, which delivers nothing. Owner only (`talkJob`, `noteJobEdits`, `undoJobChange`), no
+migration. Tested by `check:job-chat` and `check:phone-scroll`.
 
 ## Pictures, uploads and files between steps (slice 5a, decided 2026-12-13)
 

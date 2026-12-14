@@ -12,8 +12,8 @@
 //    The Handbook interview: on a phone one section bar replaces the title line, chips, heading and rail, the chat is
 //    the pane, every field is 16px (iPhone zooms in on a smaller one), and the Keep bar takes the box's place while a
 //    draft waits; the own-AI way and a wide screen scroll the whole walk.
-//    New job's chat (decided 2026-12-14): its feed is the pane, its box sits at the bottom, fields are 16px, and the map
-//    takes the chat's place on a phone.
+//    New job's chat (decided 2026-12-14): its feed is the pane, its box sits at the bottom, fields are 16px, and on a phone
+//    Talk and Map are two tabs, Save map at the bottom of the Map tab.
 //    Then the non-.dp pages: they still grow with their content and scroll as a whole.
 //    Skipped, and said so, where Playwright isn't installed.
 import assert from "node:assert/strict";
@@ -57,10 +57,13 @@ const walk = (way: "here" | "own", keeping = false) => `<div class="dp bw ${way}
 const jcTurns = Array.from({ length: 12 }, (_, i) => `<div class="jc-bub me">Message ${i}</div><div class="jc-op"><div class="jc-who"><span class="jc-av"></span><div class="jc-bub">Reply ${i}, a line long enough to wrap on a phone.</div></div>
   <div class="jc-card"><span class="jb-lab">Steps on the map</span><div><button class="jc-step"><span class="jc-n w-ai">1</span><span class="jc-st"><b>Find what runs low</b><span>AI does it · reads Stock levels</span></span><span class="jc-tag">New</span><span class="jc-edit">Edit</span></button></div></div>
   <div class="jc-chips"><button class="jc-chip">Every Monday morning</button><button class="jc-chip">When stock runs low</button></div></div>`).join("");
-const jobChat = (mapOn = false) => `<div class="dp jb jc build${mapOn ? " map-on" : ""}"><div class="jc-top"><div class="jb-title"><h1>Weekly restock list</h1></div><button class="jb-btn dark">Save map</button></div>
+const jobChat = (mapOn = false, sheet = false) => `<div class="dp jb jc build${mapOn ? " map-on" : ""}"><div class="jc-top"><div class="jb-title"><h1>Weekly restock list</h1></div><button class="jb-btn dark">Save map</button></div>
+  <div class="jc-tabs" role="tablist"><span class="jc-tabpill"></span><button role="tab" class="${mapOn ? "" : "on"}">Talk</button><button role="tab" class="${mapOn ? "on" : ""}">Map · 3</button></div>
+  ${mapOn ? "" : `<button class="jc-stripbtn" id="strip"><i class="jc-sq w-ai"></i><i class="jc-sq w-check"></i><span>3 steps · tap to edit</span><span>›</span></button>`}
   <div class="jc-panes"><section class="jb-glass jc-chat"><div class="jc-head"><span class="jc-av"></span><div class="jc-ht"><b>Weekly restock list</b><span>3 steps so far</span></div><div class="jc-strip"><i class="jc-sq w-ai"></i><i class="jc-sq w-check"></i><i class="jc-sq w-you"></i></div><button class="jb-btn">Open map</button></div>
   <div class="jc-feed" id="pane">${jcTurns}</div><div class="jc-foot" id="composer"><form class="jc-box"><label class="jc-in"><textarea rows="1"></textarea></label><button class="jb-btn dark jc-send">S</button></form><span class="jb-sub">Each reply at most $0.10.</span></div></section>
-  ${mapOn ? `<section class="jb-glass jc-map" id="map"><div class="jc-mhead"><b>The map</b><button class="jb-btn jc-back">Back to the talk</button></div><div class="jb jc-ed"><input class="jb-in" value="Step"></div></section>` : ""}</div></div>`;
+  ${mapOn ? `<section class="jb-glass jc-map" id="map"><div class="jc-mhead"><b>The map</b><span class="jc-pills"><span class="jc-pill ok">Steps</span><span class="jc-pill">Reads</span><span class="jc-pill">Hands on</span><span class="jc-pill">When it starts</span></span></div><div class="jb jc-ed"><section class="jc-meta"><button class="jc-metaline"><span>When it starts: <b>By hand</b></span><span>Budget <b>$1.00</b></span></button></section><ol class="jc-esl"><li class="jc-es${sheet ? " open" : ""}"><button class="jc-eshead"><span class="jc-n w-ai">1</span><span class="jc-st"><b>Find what runs low</b><span>AI does it</span></span></button>${sheet ? `<button class="jc-scrim"></button><section class="jc-esbody jb-form" id="sheet"><div class="jc-sheethead"><span class="jc-grip"></span><b>Step 1</b><button class="jc-x">×</button></div><input class="jb-in" value="Step">${"<p>line</p>".repeat(40)}<button class="jb-btn dark jc-done">Done</button></section>` : ""}</li></ol></div></section>` : ""}</div>
+  ${mapOn ? `<div class="jc-savebar" id="savebar"><button class="jb-btn dark">Save map</button></div>` : ""}</div>`;
 const PAGES: Record<string, string> = {
   "New job's chat (the feed scrolls)": jobChat(),
   "the Handbook interview (the chat scrolls)": walk("here"),
@@ -151,15 +154,20 @@ async function measure() {
       const look = async (html: string) => { const t = await browser.newPage({ viewport: { width: w, height: 700 } }); await t.setContent(frame(html)); const r = await t.evaluate(`(() => {
         const shown = (sel) => { const e = document.querySelector(sel); return !!e && getComputedStyle(e).display !== "none"; };
         const fields = [...document.querySelectorAll(".jc textarea, .jc input")].filter((e) => e.offsetParent).map((e) => parseFloat(getComputedStyle(e).fontSize));
-        return { doc: document.scrollingElement.scrollWidth, win: innerWidth, fields, chat: shown(".jc-chat"), map: shown("#map"), back: shown(".jc-back"), top: shown(".jc-top"),
-          head: document.querySelector(".jc-chat") ? document.querySelector(".jc-head").getBoundingClientRect().top : 0 };
-      })()`) as { doc: number; win: number; fields: number[]; chat: boolean; map: boolean; back: boolean; top: boolean; head: number }; await t.close(); return r; };
+        return { doc: document.scrollingElement.scrollWidth, win: innerWidth, fields, chat: shown(".jc-chat"), map: shown("#map"), tabs: shown(".jc-tabs"), save: shown("#savebar"), saveBottom: document.getElementById("savebar")?.getBoundingClientRect().bottom ?? 0, winH: innerHeight, top: shown(".jc-top"),
+          head: document.querySelector(".jc-tabs").getBoundingClientRect().top, strip: shown("#strip"), chatHead: shown(".jc-head"),
+          sheet: shown("#sheet"), sheetBottom: document.getElementById("sheet")?.getBoundingClientRect().bottom ?? 0, sheetTop: document.getElementById("sheet")?.getBoundingClientRect().top ?? 0 };
+      })()`) as { doc: number; win: number; fields: number[]; chat: boolean; map: boolean; tabs: boolean; save: boolean; saveBottom: number; winH: number; top: boolean; head: number; strip: boolean; chatHead: boolean; sheet: boolean; sheetBottom: number; sheetTop: number }; await t.close(); return r; };
       const c = await look(jobChat());
       assert.ok(c.doc <= c.win, `New job's chat at ${w}px: nothing runs past the right edge (${c.doc} in ${c.win})`);
       assert.ok(c.fields.length > 0 && c.fields.every((f) => f >= 16), `New job's chat at ${w}px: every field is 16px or more (${c.fields.join(", ")})`);
-      assert.ok(c.chat && !c.top && c.head >= 56, `New job's chat at ${w}px: the chat takes the page, below the floating bar (head at ${c.head})`);
+      assert.ok(c.chat && c.tabs && !c.top && c.head >= 56, `New job's chat at ${w}px: Talk and Map tabs, the chat below them and the floating bar (tabs at ${c.head})`);
+      assert.ok(c.strip && !c.chatHead, `New job's chat at ${w}px: the Talk tab shows the strip of steps (the mockup), not the desktop chat head`);
       const m = await look(jobChat(true));
-      assert.ok(m.map && !m.chat && m.back && m.doc <= m.win, `New job's chat at ${w}px: Open map puts the map in the chat's place, with Back to the talk`);
+      assert.ok(m.map && !m.chat && m.tabs && m.doc <= m.win, `New job's chat at ${w}px: the Map tab puts the map in the chat's place, nothing past the right edge`);
+      assert.ok(m.save && Math.abs(m.saveBottom - m.winH) <= 1, `New job's chat at ${w}px: Save map sits at the bottom of the Map tab (${m.saveBottom} of ${m.winH})`);
+      const sh = await look(jobChat(true, true));
+      assert.ok(sh.sheet && Math.abs(sh.sheetBottom - sh.winH) <= 1 && sh.sheetTop > 0 && !sh.save && sh.doc <= sh.win, `New job's chat at ${w}px: a step opens as a sheet from the bottom, over Save map (${sh.sheetTop}-${sh.sheetBottom} of ${sh.winH})`);
     }
 
     // pages that aren't .dp keep scrolling as a whole, with nothing extra at the bottom

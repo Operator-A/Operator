@@ -4,7 +4,7 @@
 // runs, never grants a tool, and becomes a job only through the owner's own Save map, read again through readMap.
 import { JOB_DRAFT_CAPS, type DraftTool } from "@/core/job-draft-rules";
 import { whoOf, WHO_WORDS, type Who } from "@/core/overview-rules";
-import type { JobMap, JobStep } from "@/core/jobmap-rules";
+import { startWords, type JobMap, type JobStep } from "@/core/jobmap-rules";
 
 export const JOB_CHAT_CAPS = {
   /** The most one reply may spend (one model turn, no tools). */
@@ -24,7 +24,9 @@ export type TurnRole = "owner" | "operator" | "note";
 /** One step as the chat shows it: its place, name, who does it and what it reads, worked out in code. */
 export interface StepCard { key: string; n: number; title: string; sub: string; who: Who; tag: "New" | "Updated" | null }
 /** What one reply did to the map, worked out in code from the map before and after. */
-export interface MapChange { head: string; items: StepCard[]; removed: string[] }
+export interface MapChange { head: string; items: StepCard[]; removed: string[]; undone?: boolean }
+/** The map as it was before a reply changed it, kept with the change for Undo (never sent to the browser). */
+export type StoredChange = MapChange & { before?: JobMap }
 export interface ChatTurn { id: string; role: TurnRole; text: string; ask: string; chips: string[]; change: MapChange | null; at: string }
 
 /** What the owner typed: one block of plain text, at most JOB_CHAT_CAPS.chars characters. */
@@ -148,3 +150,72 @@ export const START_CHIPS: readonly string[] = [
 
 /** Who does each step, for the strip of squares in the chat's header. */
 export const stripOf = (map: JobMap): Who[] => map.steps.map((s) => whoOf(s));
+
+// ---- Slice 2 (decided 2026-12-14): the owner's hand edits as notes, Undo, readiness, and the code-written openings.
+
+const named = (s: JobStep, i: number) => `step ${i + 1}${s.title ? `, “${s.title.slice(0, 40)}”` : ""}`;
+
+/**
+ * What the owner changed by hand between the map OPERATOR last saw and the one they left in the editor, as short notes
+ * written in code (never a model): steps added, taken off or moved, a step's doer, reads, Check it first or instructions,
+ * the name and when it starts. At most 6 lines; the chat shows them and the next reply is told them as data.
+ */
+export function handNotes(before: JobMap, after: JobMap, labels: Readonly<Record<string, string>>): string[] {
+  const out: string[] = [];
+  if (before.title !== after.title && after.title) out.push(`You named the job “${after.title.slice(0, 60)}”`);
+  if (startWords(before.start) !== startWords(after.start)) out.push(`You set it to start: ${startWords(after.start)}`);
+  const old = new Map(before.steps.map((s, i) => [s.key, { s, i }] as const));
+  const keys = new Set(after.steps.map((s) => s.key));
+  after.steps.forEach((s, i) => {
+    const w = old.get(s.key);
+    if (!w) { out.push(`You added ${named(s, i)}`); return; }
+    const a = w.s;
+    if (a.kind !== s.kind) { out.push(`You changed who does ${named(s, i)}: ${stepSub(s, labels).split(" · ")[0]}`); return; }
+    if (a.title !== s.title) out.push(`You renamed step ${i + 1} to “${s.title.slice(0, 40)}”`);
+    if (s.kind === "model" && a.kind === "model" && !!a.check !== !!s.check) out.push(`You turned ${s.check ? "on" : "off"} Check it first for ${named(s, i)}`);
+    if ("tools" in s && "tools" in a && [...a.tools].sort().join() !== [...s.tools].sort().join()) out.push(`You changed what ${named(s, i)} reads`);
+    if (s.kind === "action" && a.kind === "action" && a.action !== s.action) out.push(`You changed what ${named(s, i)} does: ${labels[s.action] ?? s.action}`);
+    if ("instructions" in s && "instructions" in a && a.instructions !== s.instructions) out.push(`You rewrote what ${named(s, i)} is told`);
+    if (w.i !== i && a.title === s.title) out.push(`You moved “${s.title.slice(0, 40)}” to step ${i + 1}`);
+  });
+  for (const { s, i } of old.values()) if (!keys.has(s.key)) out.push(`You took off ${named(s, i)}`);
+  return [...new Set(out)].slice(0, 6);
+}
+
+export interface Ready { label: string; ok: boolean }
+/**
+ * How far the map is, worked out in code for the pills over it: it has steps; every model and tool step reads something
+ * (a step with nothing to read may be fine, so it only counts once there are such steps); every step after the first
+ * uses one above it; and when it starts (a schedule, or by hand once the owner says so).
+ */
+export function readiness(map: JobMap, startSaid = false): Ready[] {
+  const st = map.steps;
+  const readers = st.filter((s) => s.kind === "model" || s.kind === "action");
+  return [
+    { label: "Steps", ok: st.length > 0 },
+    { label: "Reads", ok: readers.length > 0 && readers.every((s) => "tools" in s && s.tools.length > 0) },
+    { label: "Hands on", ok: st.length > 0 && st.slice(1).every((s) => s.waitsOn.length > 0) },
+    { label: map.start?.type === "schedule" ? startWords(map.start) : "When it starts", ok: map.start?.type === "schedule" || startSaid },
+  ];
+}
+
+/** The newest change a reply made that may still be undone: the last turn with a change, not undone yet. */
+export function undoable<T extends { role: TurnRole; change: MapChange | null }>(turns: readonly T[]): T | null {
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i];
+    if (t.role === "owner") return null;
+    if (t.role === "operator") return t.change && !t.change.undone ? t : null;
+  }
+  return null;
+}
+
+/** OPERATOR's opening for a library job, written by code: what it is and what to do next. Nothing is asked of a model. */
+export function libraryIntro(title: string): { text: string; ask: string; chips: string[] } {
+  return {
+    text: `You picked “${title.slice(0, 80)}” from the library. It’s on the map: change any step yourself, or tell me how your shop does it and I’ll fit it.`,
+    ask: "What would you change for your shop?",
+    chips: ["It looks right", "Make it run on a schedule", "Add a step where I check it"],
+  };
+}
+/** OPERATOR's line on a blank map, written by code: it stays quiet until asked. */
+export const BLANK_LINE = "Building it by hand, so I’ll stay quiet. Ask me about any step, or tell me what the job is for and I’ll point out what’s missing.";

@@ -20,7 +20,7 @@ const READ_ONLY = new Set([
   "dashboard/jobmapActions.ts:overviewPulseOf",
   // New job's chat (decided 2026-12-14): it saves a draft and its talk, which only the chat shows; the chat draws the
   // turns and map it gets back itself
-  "dashboard/jobmapActions.ts:talkJob",
+  "dashboard/jobmapActions.ts:talkJob", "dashboard/jobmapActions.ts:noteJobEdits", "dashboard/jobmapActions.ts:undoJobChange",
   // where to send an upload (jobs slice 5a): a one-time link only; the step changes in finishJobUpload, which redraws
   "dashboard/jobmapActions.ts:startJobUpload",
   // New project (decided 2026-12-11): a live read of the picked number, shown by the page itself; it saves nothing

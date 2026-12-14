@@ -12,12 +12,13 @@ import { findLibraryJob } from "@/core/jobs-catalog";
 import { firstPicks, readLibraryId } from "@/core/job-library-rules";
 import { loadTalk } from "@/core/job-chat";
 import { SOURCE_WORDS } from "@/core/job-draft-rules";
-import { JOB_CHAT_CAPS, START_CHIPS } from "@/core/job-chat-rules";
+import { BLANK_LINE, JOB_CHAT_CAPS, START_CHIPS, diffMaps, libraryIntro, type ChatTurn } from "@/core/job-chat-rules";
 
 // New job (docs/job-maps.md, slices 1 and 4a; the chat decided 2026-12-14). Owner only. Talk the job through with OPERATOR
-// (a draft's chat at `?draft=<id>`, its map beside it), or a library job in the editor as a new job (`?from=<id>`), or a
-// blank map (`?blank=1`), or a draft a member's Claude sent through draft_job. Every map is words read through readMap, and
-// nothing is granted until Save map. One read round.
+// (a draft's chat at `?draft=<id>`, its map beside it), or a library job (`?from=<id>`) or a blank map (`?blank=1`) open
+// on the map with OPERATOR's code-written opening beside it, or a draft a member's Claude sent through draft_job in the
+// editor. Every map is words read through readMap, and nothing is granted until Save map. One read round.
+const opening = (text: string, extra: Partial<ChatTurn> = {}): ChatTurn => ({ id: "opening", role: "operator", text, ask: "", chips: [], change: null, at: "", ...extra });
 export default async function NewJob({ searchParams }: { searchParams: Promise<{ from?: string; blank?: string; draft?: string }> }) {
   const q = await searchParams;
   const [me, menu, draft] = await Promise.all([requireSession(), editorMenu(), q.draft ? loadTalk(q.draft) : null]);
@@ -33,11 +34,17 @@ export default async function NewJob({ searchParams }: { searchParams: Promise<{
   const from = readLibraryId(q.from);
   const lib = from ? await findLibraryJob(from) : undefined;
   if (lib) {
-    const m = readMap(libraryMap(lib), jobCatalog()).map;
-    return <JobEditor id={null} title={m.title} why={m.why} department={m.department} budget={m.budgetUsd} steps={m.steps} start={m.start} menu={menu}
-      banner={{ label: "from" in lib ? "From the community library" : "From the library", text: `“${lib.title}” as a new job. Check each step: open one to change who does it, what it reads and what it hands on. Nothing runs and no step gets a tool until you Save map.` }} />;
+    const cat = jobCatalog();
+    const m = readMap(libraryMap(lib), cat).map;
+    const labels = Object.fromEntries(Object.entries(cat.tools).map(([k, v]) => [k, v.label]));
+    const change = diffMaps({ ...m, steps: [] }, m, labels);
+    const seed = { kind: "library" as const, map: m, turns: [opening(libraryIntro(lib.title).text, { ...libraryIntro(lib.title), change: change ? { ...change, head: "From the library", items: change.items.map((c) => ({ ...c, tag: null })) } : null })] };
+    return <JobChat draft={null} seed={seed} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} />;
   }
-  if (q.blank === "1") return <JobEditor id={null} title="" why="" budget={JOBMAP_CAPS.budgetUsd.start} steps={[]} menu={menu} />;
+  if (q.blank === "1") {
+    const seed = { kind: "blank" as const, map: { title: "", why: "", budgetUsd: JOBMAP_CAPS.budgetUsd.start, steps: [] }, turns: [opening(BLANK_LINE)] };
+    return <JobChat draft={null} seed={seed} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} />;
+  }
   const { cards } = await libraryCards(menu);
   const picks = firstPicks(cards).map((c) => ({ id: c.id, title: c.title, blurb: c.blurb, department: c.department, squares: c.squares }));
   return <JobChat draft={null} picks={picks} total={cards.length} chips={START_CHIPS} menu={menu} caps={caps} />;

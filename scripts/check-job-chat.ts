@@ -5,10 +5,12 @@
 // caps, the map it hands back is cleaned (cleanDraft) and kept on the draft as data, nothing is saved as a job or granted,
 // the talk is kept in job_draft_turns (a tenant table, additive), the chat is owner only, never refreshes the page, the
 // map beside it is the editor without its own Save map, and the describe box it replaces is gone.
+// Slice 2: hand edits as notes code writes, readiness worked out in code, Undo only on the newest change before the owner
+// writes again (the replaced map stays on the server), and the library and blank openings written by code.
 // Run: npm run check:job-chat
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { CHAT_TRIGGER, JOB_CHAT_CAPS, START_CHIPS, chatPrompt, diffMaps, readMessage, readReply, stepCards, stepSub, stripOf } from "../core/job-chat-rules";
+import { BLANK_LINE, CHAT_TRIGGER, JOB_CHAT_CAPS, START_CHIPS, chatPrompt, diffMaps, handNotes, libraryIntro, readMessage, readReply, readiness, stepCards, stepSub, stripOf, undoable, type ChatTurn } from "../core/job-chat-rules";
 import { DRAFTER_PREFIX, JOB_DRAFT_CAPS, cleanDraft, parseDraftText } from "../core/job-draft-rules";
 import { BY_HAND, readMap, type Catalog, type JobMap } from "../core/jobmap-rules";
 import { TOOL_LIST } from "../core/tools/catalog";
@@ -148,13 +150,68 @@ assert.match(ui, /window\.history\.replaceState\(null, "", `\/jobs\/new\?draft=\
 for (const words of ["What job do you want off your plate?", "Or start from", "See the whole library", "+ Blank map, I’ll build it myself", "Building steps…", "Open map", "Save map", "Try again"]) assert.ok(ui.includes(words), `the chat says "${words}"`);
 assert.match(ui, /embed=\{\{ onMap: keepLive, fresh, focus \}\}/, "the map is the job editor, told what changed");
 const ed = read("dashboard/components/jobsClient.tsx");
-assert.match(ed, /\{!embed && <button type="button" className="jb-btn dark tall" onClick=\{save\}/, "inside the chat the editor has no Save map of its own");
+assert.match(ed, /\{!embed && <div className="jb-row wrap">[\s\S]{0,600}className="jb-btn dark tall" onClick=\{save\}/, "inside the chat the editor has no Save map of its own");
+assert.match(ed, /className="jc-eshead" aria-expanded=\{on\}/, "inside the chat each step is a card that opens in place (a sheet on a phone), as in the mockup");
+assert.match(ui, /startJobRun\(id, true\)/, "Practice run saves the map, then starts a practice run of it");
 assert.match(ed, /useEffect\(\(\) => \{ onMap\?\.\(current\(\)\); \}\);/, "the editor hands its map to the chat");
 assert.ok(!existsSync(new URL("../dashboard/components/describeJob.tsx", import.meta.url)) && !ed.includes("DescribeJob"), "the describe box is gone");
 const css = read("app/globals.css");
-assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.jc-start, \.jc-chat, \.jc-map, \.jc-rise, \.jc-pop/, "motion stops for people who ask");
+assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.jc-esbody, \.jc-scrim, \.jc-start, \.jc-chat, \.jc-map, \.jc-rise, \.jc-pop/, "motion stops for people who ask");
 assert.match(css, /\.jc-in textarea \{ font-size: 16px; \}/, "16px on a phone, so iPhone doesn't zoom in");
 assert.doesNotMatch(css, /\.lb-desc/, "the describe box's styles went with it");
 assert.match(read("docs/job-maps.md"), /## Making a job by talking/);
+
+// slice 2: hand edits become notes written in code
+{
+  const edited = { ...one, title: "Restock", start: { type: "schedule" as const, days: "mondays" as const, time: "08:00" }, steps: [
+    { ...one.steps[0], title: "Find low stock", check: true, tools: [] } as typeof one.steps[0],
+    ...one.steps.slice(1),
+    { key: "extra", title: "Tell the team", kind: "you", ask: "done", options: [], unit: "", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [] } as typeof one.steps[0],
+  ] };
+  const notes = handNotes(one, edited, labels);
+  for (const n of [/named the job “Restock”/, /set it to start: Mon/, /renamed step 1 to “Find low stock”/, /turned on Check it first for step 1/, /changed what step 1, “Find low stock” reads/, /added step 3, “Tell the team”/]) assert.ok(notes.some((l) => n.test(l)), `a note for ${n}: ${notes.join(" | ")}`);
+  assert.ok(notes.length <= 6, "at most 6 notes");
+  assert.deepEqual(handNotes(one, one, labels), [], "no edit, no note");
+  assert.ok(handNotes(one, { ...one, steps: one.steps.slice(0, 1) }, labels).some((l) => /took off step 2, “Order”/.test(l)));
+}
+// readiness, in code
+{
+  const r = readiness(one);
+  assert.deepEqual(r.map((p) => [p.label, p.ok]), [["Steps", true], ["Reads", true], ["Hands on", true], ["When it starts", false]]);
+  assert.deepEqual(readiness(empty).map((p) => p.ok), [false, false, false, false]);
+  const sched = readiness({ ...one, start: { type: "schedule", days: "mondays", time: "08:00" } });
+  assert.ok(sched[3].ok && /Mon/.test(sched[3].label), "a schedule says when");
+  const noReads = { ...one, steps: one.steps.map((s) => (s.kind === "model" ? { ...s, tools: [] } : s)) };
+  assert.equal(readiness(noReads)[1].ok, false, "a model step that reads nothing isn't ready");
+}
+// Undo: only the newest change, not undone, before the owner writes again
+{
+  const ch = diffMaps(empty, one, labels);
+  const t = (id: string, role: ChatTurn["role"], change = null as ChatTurn["change"]): ChatTurn => ({ id, role, text: "", ask: "", chips: [], change, at: "" });
+  assert.equal(undoable([t("a", "owner"), t("b", "operator", ch)])?.id, "b");
+  assert.equal(undoable([t("a", "owner"), t("b", "operator", ch), t("c", "note")])?.id, "b", "a note after it keeps Undo");
+  assert.equal(undoable([t("b", "operator", ch), t("c", "owner")]), null, "not once the owner wrote again");
+  assert.equal(undoable([t("b", "operator", ch && { ...ch, undone: true })]), null, "not twice");
+  assert.equal(undoable([t("b", "operator", ch), t("d", "operator")]), null, "a newer reply with no change ends it too");
+}
+// the openings are code's words
+assert.match(libraryIntro("Weekly restock list").text, /You picked “Weekly restock list” from the library/);
+assert.equal(libraryIntro("x").chips.length, 3);
+assert.match(BLANK_LINE, /I’ll stay quiet/);
+
+// slice 2 wiring
+assert.match(core, /export async function noteEdits\(/);
+assert.match(core, /export async function undoChange\(/);
+assert.match(core, /handNotes\(was, now, labels\)/, "notes are written in code");
+assert.match(core, /change: StoredChange \| null = diff \? \{ \.\.\.diff, before: base \}/, "a change keeps the map it replaced, for Undo");
+assert.match(core, /const change = c \? \{ head: c\.head, items: c\.items, removed: c\.removed/, "the replaced map never goes to the browser");
+assert.match(core, /readMap\(c\.before, await jobCatalogNow\(\)\)/, "Undo's map is read again");
+assert.match(core, /if \(!last \|\| last\.id !== turnId\)/, "only the newest change undoes");
+for (const fn of ["noteJobEdits", "undoJobChange"]) assert.match(act, new RegExp(`export async function ${fn}\\([^\\n]*\\n  const \\{ no \\} = await asRole\\("owner"\\)`), `${fn} is owner only`);
+assert.match(page, /seed=\{seed\}/, "a library job and a blank map open in the chat with the map");
+assert.doesNotMatch(page, /From the community library/, "the library banner gave way to OPERATOR's opening");
+for (const words of ["Talk to OPERATOR", "Undo", "Undone", "Draft · not saved"]) assert.ok(ui.includes(words), `the chat says "${words}"`);
+assert.match(ui, /role="tablist" aria-label="Talk or map"/, "Talk and Map tabs");
+assert.match(ui, /readiness\(map\)/, "the pills are worked out in code");
 
 console.log("check:job-chat ok");

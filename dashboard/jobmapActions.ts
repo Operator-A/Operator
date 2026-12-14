@@ -11,7 +11,7 @@ import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
 import { preflightFacts } from "./jobmaps";
 import { selfOrigin } from "./aiConnect";
-import { talk } from "@/core/job-chat";
+import { noteEdits, talk, undoChange } from "@/core/job-chat";
 import type { ChatTurn } from "@/core/job-chat-rules";
 import type { JobMap } from "@/core/jobmap-rules";
 import { draftInputs } from "./jobmaps";
@@ -39,13 +39,28 @@ export async function saveJobMap(id: string | null, map: unknown): Promise<Resul
  * asks again after a reply didn't come back; `live` is the map as the owner left it in the editor, read as data. One model
  * call, at most $0.10. Grants nothing: only the owner's Save map does. Owner only.
  */
-export async function talkJob(draftId: string | null, text: string, live?: unknown): Promise<{ ok: boolean; text: string; id?: string; turns?: ChatTurn[]; map?: JobMap; left?: string[] }> {
+type TalkResult = { ok: boolean; text: string; id?: string; turns?: ChatTurn[]; map?: JobMap; left?: string[] };
+export async function talkJob(draftId: string | null, text: string, live?: unknown, seed?: "library" | "blank"): Promise<TalkResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
   if (draftId !== null && !UUID.test(draftId)) return { ok: false, text: "That draft isn’t one OPERATOR knows." };
   try {
-    const res = await talk({ draftId, text, live, ...(await draftInputs()), by: me.email });
+    const res = await talk({ draftId, text, live, seed: seed === "library" || seed === "blank" ? seed : undefined, ...(await draftInputs()), by: me.email });
     return res.ok ? { ...res, text: "Replied." } : res;
   } catch (e) { return fail(e); }
+}
+
+/** New job's chat, slice 2: the owner closed the map, and what they changed by hand goes into the talk as notes. No model call. Owner only. */
+export async function noteJobEdits(draftId: string, live: unknown): Promise<TalkResult> {
+  const { no } = await asRole("owner"); if (no) return no;
+  if (!UUID.test(draftId)) return { ok: false, text: "That draft isn’t one OPERATOR knows." };
+  try { const res = await noteEdits(draftId, live); return res.ok ? { ...res, text: "Noted." } : res; } catch (e) { return fail(e); }
+}
+
+/** New job's chat, slice 2: Undo on the newest change card puts the map back as it was before that reply. No model call. Owner only. */
+export async function undoJobChange(draftId: string, turnId: string): Promise<TalkResult> {
+  const { no } = await asRole("owner"); if (no) return no;
+  if (!UUID.test(draftId) || !UUID.test(turnId)) return { ok: false, text: "That change isn’t one OPERATOR knows." };
+  try { const res = await undoChange(draftId, turnId); return res.ok ? { ...res, text: "Undone." } : res; } catch (e) { return fail(e); }
 }
 
 /**
