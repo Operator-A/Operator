@@ -516,6 +516,8 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
             <label>Budget a run<input value={budget} inputMode="decimal" onChange={(e) => setBudget(e.target.value)} aria-label={`Budget a run, dollars, at most ${JOBMAP_CAPS.budgetUsd.max}`} /></label>
             {whenOpen && <div className="jc-mwide jc-rise"><StartPicker value={when} onChange={setWhen} /></div>}
             <details className="jc-mwide jc-more"><summary>Why and department</summary>
+              {/* Safari won't lay out a <details> as flex, so the spacing lives on this box */}
+              <div className="jc-morein">
         <label>Why (optional)<input value={why} maxLength={400} onChange={(e) => setWhy(e.target.value)} placeholder="Every product needs copy before launch" /></label>
         <label>Department (optional)<input value={dept} maxLength={DEPT_MAX} onChange={(e) => setDept(e.target.value)} placeholder="Marketing" /></label>
         {menu.departments.length > 0 && (
@@ -523,6 +525,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
             {menu.departments.map((n) => <button key={n} type="button" className={`jb-dpick${n.toLowerCase() === dept.trim().toLowerCase() ? " on" : ""}`} aria-pressed={n.toLowerCase() === dept.trim().toLowerCase()} onClick={() => setDept(n.toLowerCase() === dept.trim().toLowerCase() ? "" : n)}>{n}</button>)}
           </div>
         )}
+              </div>
             </details>
           </div>
         </section>
