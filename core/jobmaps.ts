@@ -34,7 +34,7 @@ import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/c
 import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core/trust-rules";
 import type { ToolName } from "@/core/gateway/policy";
 import {
-  BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, TOO_MUCH_TO_READ, TOO_LONG_TO_HAND_ON, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone,
+  BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, TOO_MUCH_TO_READ, TOO_LONG_TO_HAND_ON, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone, readNothing, NOTHING_WORDS,
   claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type YouStep, type PreflightFacts,
   givesPictures, type PictureStep, type CompareStep, type VideoStep, type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
 } from "@/core/jobmap-rules";
@@ -426,6 +426,13 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     await addSpend(run.id, cost);
     const r = out as Awaited<ReturnType<typeof runExplore>> | null;
     if (res.status !== "ok" || !r || !r.finished) return block(`The run ${res.status === "skipped" ? "was skipped" : "didn't finish"}: ${res.summary.slice(0, 240)}`, { cost_usd: cost, agent_run_id: res.runId });
+    // an action step with truly nothing to propose: done with its why, only when it staged nothing at all
+    const none = s.kind === "action" && !r.actions.length ? readNothing(r.result) : null;
+    if (none) {
+      await db().from("job_map_steps").update({ state: "done", output: NOTHING_WORDS(none.why), attempts, why: null, cost_usd: row.cost_usd + cost, ended_at: now() }).eq("id", stepId).eq("state", "doing");
+      await advance(run.id, origin);
+      return { outcome: NOTHING_WORDS(none.why), runId: res.runId };
+    }
     let done = readDone(r.result);
     // a result longer than a step may hand on isn't cut silently before the next step: one more try asks for it shorter
     const tooLong = done.done && done.output.length > JOBMAP_CAPS.outputChars;

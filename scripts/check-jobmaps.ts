@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ACTION_DONE, BY_HAND, JOBMAP_CAPS, claimable, jobDaysOf, readStart, startWords, startsBetween, PULSE_MS, calc, inWords, outWords, pulseKey, pulseLine, holdOf, isDoerId, keyFor, preflight, previewOf, unsetSteps, moneyWords, withBack, readAnswer, readDone, readMap, runStateOf, startable, stepCap, stepPrompt, waitsWords,
+  ACTION_DONE, BY_HAND, JOBMAP_CAPS, claimable, jobDaysOf, readStart, startWords, startsBetween, PULSE_MS, calc, inWords, outWords, pulseKey, pulseLine, holdOf, isDoerId, keyFor, preflight, previewOf, unsetSteps, moneyWords, withBack, readAnswer, readDone, readNothing, NOTHING_WORDS, readMap, runStateOf, startable, stepCap, stepPrompt, waitsWords,
   type Catalog, type JobMap, type JobStep, type RunStepRow, type YouStep,
   DEPT_MAX, byDept, deptChoices, readDept, blockOf,
   CHECK_CLEAN, CHECK_NOTE, SENT_BACK, checkClean, readCheck, sentBackWhy,
@@ -131,6 +131,15 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.equal(nd.done, false); assert.match(nd.why, /Shopify isn't connected/);
   assert.equal(readDone("Here are the drafts").done, false, "no first-line verdict counts as not done");
   assert.equal(readDone(null).done, false);
+  // an action step with nothing to propose (Meta ad job pack, 2026-12-14): a why is required, and DONE isn't it
+  assert.deepEqual(readNothing("NOTHING TO PROPOSE: the owner picked Keep them all running\nno cards"), { why: "the owner picked Keep them all running" });
+  assert.deepEqual(readNothing("**Nothing to propose.** No ad is over the target"), { why: "No ad is over the target" });
+  assert.equal(readNothing("NOTHING TO PROPOSE"), null, "no why, no pass");
+  assert.equal(readNothing("DONE: staged 2 pauses"), null);
+  assert.equal(readNothing("Here is nothing to propose: x"), null, "only the first line's verdict counts");
+  assert.equal(readNothing(null), null);
+  assert.equal(NOTHING_WORDS("none over target"), "Nothing to propose: none over target");
+  assert.equal(readDone("NOTHING TO PROPOSE: x").done, false, "readDone alone never treats it as done");
   // the first real practice run (2026-12-13): a model hedged with "DONE (partial)"; it isn't done, and its own words say why
   const part = readDone("DONE (partial): 18 of 35 products were never visible.\n- Bright Blend: short");
   assert.equal(part.done, false); assert.match(part.why, /18 of 35/);
@@ -214,6 +223,7 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.match(text, /first line is DONE/);
   assert.match(text, /practice run/);
   assert.match(text, /approval card/);
+  assert.match(text, /NOTHING TO PROPOSE: and why/, "an action step is told how to end with no card");
   assert.equal(stepCap(5, 4.5), 0.5); assert.equal(stepCap(50, 0), JOBMAP_CAPS.stepUsd); assert.equal(stepCap(5, 5), null);
   assert.equal(waitsWords(map, map.steps[3]), "Waits on step 3");
   assert.equal(waitsWords(map, map.steps[0]), "Starts first");

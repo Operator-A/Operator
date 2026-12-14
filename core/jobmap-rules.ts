@@ -527,6 +527,19 @@ export function readDone(result: string | null | undefined): { done: boolean; wh
   if (not) return { done: false, why: (not[1] || body || "It didn't say why.").slice(0, 300), output: body };
   return { done: false, why: "It didn't say whether the step is done.", output: text };
 }
+/**
+ * An action step may end with no card when there is truly nothing to propose (the owner picked not to, or nothing
+ * qualifies): its first line is "NOTHING TO PROPOSE: why". Code accepts it only when the step staged no action at all, and
+ * the step is then done with that why as its output, so the job goes on instead of blocking (Meta ad job pack, 2026-12-14).
+ * A why is required; the card path is unchanged.
+ */
+export function readNothing(result: string | null | undefined): { why: string } | null {
+  const first = (result ?? "").replace(/\r\n/g, "\n").trim().split("\n")[0] ?? "";
+  const m = /^nothing\s+to\s+propose\b[.:!-]?\s*(.*)$/i.exec(first.replace(/[*_`#>]/g, "").trim());
+  const why = m?.[1]?.trim() ?? "";
+  return m && why.length >= 2 ? { why: why.slice(0, 300) } : null;
+}
+export const NOTHING_WORDS = (why: string) => `Nothing to propose: ${why}`;
 const COULD_NOT = /^(i\s+)?(could\s*n[o']?t|couldn’t|was\s+unable|am\s+unable|cannot|can['’]t)\b/i;
 
 /** A code step's number. Null (blocked) when an earlier number is missing or it would divide by 0. */
@@ -624,7 +637,7 @@ export function stepPrompt(p: { job: string; step: ModelStep | ActionStep; n: nu
     ...(s.kind === "model" && s.shape === "list" ? ["What comes out: a list the next step works through, one item per line, each line starting with \"- \" and holding everything the next step needs about that item."] : s.comesOut ? [`What comes out: ${s.comesOut}`] : []),
     `It's done when: ${s.doneWhen}`,
     s.kind === "action"
-      ? `This step proposes with ${s.action}: stage it as your tools describe. It becomes an approval card; nothing is sent until a person approves it.${p.practice ? " This is a practice run, so it only shows as a preview." : ""}`
+      ? `This step proposes with ${s.action}: stage it as your tools describe. It becomes an approval card; nothing is sent until a person approves it.${p.practice ? " This is a practice run, so it only shows as a preview." : ""} Only if there is truly nothing to propose (an earlier step's pick says not to, or nothing qualifies), stage nothing and make the result's first line NOTHING TO PROPOSE: and why.`
       : "This step only reads and writes words; it sends nothing.",
     "Numbers: copy every number exactly as a tool or an earlier step gave it; never work one out yourself.",
     "In finish, the result's first line is DONE when the step is done, or NOT DONE: and why. Under it, what the step hands on, in full: the next step reads only that.",

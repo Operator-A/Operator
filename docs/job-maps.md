@@ -225,6 +225,11 @@ now moves every run holding on it on right after the response (`wakeHoldingRuns`
 the next step starts within seconds instead of at the scheduler's next round (up to 15 minutes). The scheduler still moves
 running jobs on every round, now after it applies trusted actions, as the fallback.
 
+A tool step with truly nothing to propose (an earlier pick says not to, or nothing qualifies) stages nothing and starts its
+result with `NOTHING TO PROPOSE: why` (`readNothing`). Code takes that only when the step staged no action at all and a why
+is given; the step is then done with "Nothing to propose: why" as its output and the job goes on, instead of blocking with
+"No card was made". Any staged action takes the normal card path.
+
 ## Hand off a step (slice 3a, decided 2026-12-13)
 
 - **Ask me / Allow on a tool step.** A step that sends or saves shows its level on the job page. The level is the step's own
