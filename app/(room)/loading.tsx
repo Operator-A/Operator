@@ -2,8 +2,8 @@
 // Shown the moment a Control Room link is clicked, while the next page renders on the server
 // (card 201, docs/speed.md). The sidebar, top bar and Avery's chat stay as they are: this fills
 // only the main column. It is also the line Next.js pre-loads dynamic pages up to, so a click
-// never waits on a blank pause. The Company page gets its own frame (DeptSkel), so phones keep its
-// floating header while it loads; departments have theirs in dept/[id]/loading.tsx.
+// never waits on a blank pause. The Overview gets the full-height frame (DeptSkel); on a phone the
+// frame's own floating pill header stays above it while it loads (decided 2026-12-14).
 import { usePathname } from "next/navigation";
 import { DeptSkel } from "@/dashboard/components/skeletons";
 

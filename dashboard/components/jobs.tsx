@@ -51,12 +51,12 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: 
         <div className="jb-title"><h1>Overview</h1><p>{view === "map" ? "Every job is a bundle of steps. Each square is one step, grouped by department." : "Every job you’ve mapped, the step it’s on, and what’s waiting on you."}</p></div>
         <ViewSwitch view={view} where="head" />
         {owner && <Link href="/jobs/new" className="jb-btn dark ov-new">New job</Link>}
-        {/* on a phone (decided 2026-12-13, option "Plus by the title"): New job is the round + by the title */}
-        {owner && <Link href="/jobs/new" className="ov-plus" aria-label="New job"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></Link>}
+        {/* on a phone the list's New job is the round + at the end of the Map / List row (decided 2026-12-14) */}
+        {owner && view === "list" && <NewJobPlus />}
       </div>
       {missing && <p className="jb-note">{missing}</p>}
       {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
-      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} viewSwitch={<ViewSwitch view="map" where="bar" />} />}
+      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} viewSwitch={<ViewSwitch view="map" where="bar" />} newJob={owner ? <NewJobPlus /> : null} />}
       {view === "list" && waits.length > 0 && (
         <section className="jb-glass jb-waits" aria-label="Waiting on you">
           <div className="jb-row"><b>Waiting on you</b><span className="jb-chip you">{waits.length}</span><span className="jb-sub">Each one holds a job until you do it.</span></div>
@@ -338,6 +338,11 @@ function BlockBox({ jobId, stepId, why, kind, canAct, owner }: { jobId: string; 
 }
 
 /** Map / List. Words on desktop; icons on a phone, where on the map it shares the lens row (decided 2026-12-13). */
+// the phone's New job (decided 2026-12-14, the approved mockup): one round + at the end of the Overview's control row
+export function NewJobPlus() {
+  return <Link href="/jobs/new" className="ov-plus" aria-label="New job"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></Link>;
+}
+
 function ViewSwitch({ view, where }: { view: "map" | "list"; where: "head" | "bar" }) {
   const ic = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, "aria-hidden": true };
   return (

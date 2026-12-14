@@ -27,10 +27,11 @@ which are still yours, and where every job stands right now. Spec: "OPERATOR: Ov
 
 `/?view=list` is the jobs list with the step each is on and the Waiting on you strip. `/jobs` opens it.
 
-## On a phone (decided 2026-12-13)
+## On a phone (decided 2026-12-13, header 2026-12-14)
 
-One filled control at the top: New job is a round + beside the title. The subtitle is dropped, Map / List (as icons)
-and the lens share one light row, and the legend is one row of chips that scrolls sideways. The tapped step is a sheet
+The floating pill at the top of every phone page says "Overview", so the page drops its own title. One filled control:
+New job is a round + at the end of the light row that holds Map / List (as icons) and the lens (on the list, at the end
+of the Map / List row). The legend is one row of chips that scrolls sideways. The tapped step is a sheet
 from the bottom that shows only after a tap and closes with ×; nothing covers the map until then. Desktop is unchanged.
 
 ## Moving

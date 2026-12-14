@@ -49,7 +49,7 @@ let picked: Lens | null = null;
 const lensNow = (): Lens => { try { return readLens(localStorage.getItem(LENS_KEY) ?? picked); } catch { return readLens(picked); } };
 const onLens = (cb: () => void) => { window.addEventListener(LENS_KEY, cb); window.addEventListener("storage", cb); return () => { window.removeEventListener(LENS_KEY, cb); window.removeEventListener("storage", cb); }; };
 
-export function OverviewMap({ ov, time, ready, owner, viewSwitch }: { ov: Overview; time: ThenNow | null; ready: readonly ReadyStep[]; owner: boolean; viewSwitch?: ReactNode }) {
+export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob }: { ov: Overview; time: ThenNow | null; ready: readonly ReadyStep[]; owner: boolean; viewSwitch?: ReactNode; newJob?: ReactNode }) {
   const lens = useSyncExternalStore(onLens, lensNow, () => readLens(null));
   const [sel, setSel] = useState<string | null>(null);
   const pick = (l: Lens) => { try { localStorage.setItem(LENS_KEY, l); } catch { /* private mode: not kept */ } window.dispatchEvent(new Event(LENS_KEY)); picked = l; };
@@ -69,13 +69,15 @@ export function OverviewMap({ ov, time, ready, owner, viewSwitch }: { ov: Overvi
   return (
     <div className="ov">
       <div className="ov-bar">
-        {/* phone: Map / List and the lens share one light row */}
+        {/* phone: Map / List, the lens and New job share one light row */}
         <div className="ov-tools">
         {viewSwitch}
         <div role="group" aria-label="Colour the squares by" className="ov-lens">
           <button type="button" aria-pressed={lens === "who"} className={lens === "who" ? "on" : ""} onClick={() => pick("who")}>Who does it</button>
           <button type="button" aria-pressed={lens === "now"} className={lens === "now" ? "on" : ""} onClick={() => pick("now")}>Right now</button>
         </div>
+        {/* phone: New job is the round + at the end of this row (decided 2026-12-14); hidden on wide screens */}
+        {newJob}
         </div>
         <div className="ov-legend">
           {legend.map((l) => <span key={l.k}><Swatch cls={l.cls} />{l.label} <b>{l.n}</b></span>)}

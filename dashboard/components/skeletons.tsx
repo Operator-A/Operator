@@ -23,7 +23,6 @@ export function SkelPane() {
 export function DeptSkel() {
   return (
     <div className="dp dp-skel" role="status" aria-live="polite" aria-label="Loading">
-      <div className="dp-ttl" aria-hidden><span className="skel skel-line" style={{ width: "52%", height: 12 }} /><span className="skel skel-line" style={{ width: "36%", height: 9, marginTop: 4 }} /></div>
       <div className="dp-head" aria-hidden>
         <div className="skel" style={{ width: 52, height: 52, borderRadius: 16 }} />
         <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8 }}><div className="skel skel-title" style={{ width: "38%" }} /><div className="skel skel-line" style={{ width: "26%" }} /></div>
