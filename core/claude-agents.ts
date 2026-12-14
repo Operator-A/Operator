@@ -194,3 +194,26 @@ export async function runAgentId(runId: string): Promise<string | null> {
   const { data } = await db().from("agent_runs").select("agent_id").eq("id", runId).maybeSingle();
   return (data?.agent_id as string | undefined) ?? null;
 }
+
+/**
+ * Starts a Claude task for one job step (decided 2026-12-14), inside the step's withRun: OPERATOR's caps first, then the fire
+ * with the note code wrote (routine-rules stepFireNote), and the session saved on the run so finish_run can take its result.
+ */
+export async function fireTask(taskId: string, runId: string, text: string): Promise<{ session: ClaudeSession } | { problem: string; mayHaveStarted?: boolean }> {
+  const n = await firesLastHour(taskId);
+  if (!fireFits(n.agent, n.org)) return { problem: `Not started: OPERATOR starts a Claude task at most ${ROUTINE_CAPS.perAgentHour} times an hour, and ${ROUTINE_CAPS.perOrgHour} for the business.` };
+  const got = await fireRoutine(taskId, text);
+  if ("problem" in got) return got;
+  const session: ClaudeSession = { id: got.session.id, url: got.session.url, fired_at: new Date().toISOString(), finished_at: null, result: null, status: null };
+  const { error } = await db().from("agent_runs").update({ claude_session: session }).eq("id", runId);
+  if (error) console.error("[claude-agents] session", error.message);
+  return { session };
+}
+
+/** A run's Claude session, as saved: the job page reads its link and how it went. */
+export async function sessionsOf(runIds: readonly string[]): Promise<Record<string, ClaudeSession>> {
+  if (!runIds.length) return {};
+  const { data, error } = await db().from("agent_runs").select("id, claude_session").in("id", [...runIds]).not("claude_session", "is", null);
+  if (error) throw new Error(error.message);
+  return Object.fromEntries((data ?? []).map((r) => [r.id as string, r.claude_session as ClaudeSession]));
+}

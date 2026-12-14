@@ -394,6 +394,33 @@ Operator-A/packs under `jobs/` and merged only after a review, the same trust pa
 - **Share this job** (job page, owner only): **Export** downloads the job as a job file without its doers, teammates or
   schedule, to send to Operator-A/packs as a pull request. OPERATOR never writes to GitHub. Checks: `check:job-catalog`.
 
+## A Claude task does the step (decided 2026-12-14)
+
+Who does it: **A Claude task**. The step starts one of the owner's Claude scheduled tasks (added on Connections, Claude
+tasks; `docs/live-events.md`) and waits for what it sends back. The task brings its own connectors, set in Claude.
+
+- **The map** (`ClaudeStep` in `core/jobmap-rules.ts`): `task` (the task's id) and `instructions` (the owner's words). The
+  step holds no doer, reads or action. `readMap` takes a task only from `Catalog.tasks`, which `saveJob` reads from this
+  business's own tasks; drafts, the library and community jobs are read without them, so they never pick one, and a shared
+  file never carries the task's id. The owner's save switches on the tasks its steps name (`enableTasks`).
+- **Preflight**: a real run needs the task connected and not paused (fix: Connections, Claude tasks); a task that is gone
+  asks to edit the map. A practice run doesn't need it.
+- **A run** (`runClaudeStep` in `core/jobmaps.ts`): a practice run never starts it; the step is done with a preview of the
+  note it would send. A real run is one run of the task's row through `withRun` (on-duty, daily budget, run log, the fire caps
+  `ROUTINE_CAPS`), which fires the task with a note code wrote (`stepFireNote`): the step, the owner's words, each earlier
+  step's output in a `<data>` block (at most 8,000 characters each), the run id and how to answer with `finish_run`, and that
+  anything outward stays a next step for the owner. The step then **holds**, with what was sent kept on it. It costs the
+  job's budget nothing (it runs on the owner's Claude plan).
+- **The result**: `finish_run` saves the session's words on the run, and `wakeClaudeStep` moves the job on at once;
+  `settleHolding` reads the session (`claudeStepOutcome`): ok is done with the result as the step's output (cut to 8,000);
+  failed blocks with the session's words quoted; no result within 24 hours (`expireWaits`, then the scheduler's round)
+  blocks with "didn't send its result back". Every block reason is one the box knows (`CLAUDE_BLOCK`, a "Fix the Claude task"
+  button for a token problem).
+- **The job page**: the step's chip names the task; while it holds, an "In Claude" box with a timer and Open session; then
+  "N in Claude" and the session's words as what it handed on; "What OPERATOR sent it" folds the note.
+
+Tests: `npm run check:claude-steps`.
+
 ## Not yet (later slices)
 
 A model step that reads an

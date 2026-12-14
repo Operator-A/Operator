@@ -112,3 +112,36 @@ export async function claudeTaskCount(): Promise<number> {
   if (error) throw new Error(error.message);
   return count ?? 0;
 }
+
+/** The ids of this business's Claude tasks with a routine saved, which a job step may pick (saveJob reads the map against them). */
+export async function taskIds(): Promise<Set<string>> {
+  const { data, error } = await db().from("agents").select("id").eq("runs_on", "claude").limit(TASK_CAPS.perBusiness * 2);
+  if (error) throw new Error(error.message);
+  return new Set((data ?? []).map((r) => r.id as string));
+}
+
+/**
+ * The owner's save of a map is the grant (docs/job-maps.md): a task a saved step names is switched on, so its starts pass
+ * withRun's on-duty check. Tasks the old agents linked were left off when agents were hidden (decided 2026-12-12).
+ */
+export async function enableTasks(ids: readonly string[]): Promise<void> {
+  if (!ids.length) return;
+  const { error } = await db().from("agents").update({ enabled: true }).in("id", [...new Set(ids)]).eq("runs_on", "claude").eq("enabled", false);
+  if (error) throw new Error(error.message);
+}
+
+/** Each task's name and routine state, for preflight and the job page (one round). */
+export async function taskFacts(): Promise<Record<string, { name: string; connected: boolean; paused: boolean }>> {
+  const { data, error } = await db().from("agents").select("id, name").eq("runs_on", "claude").limit(TASK_CAPS.perBusiness * 2);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as { id: string; name: string }[];
+  const states = rows.length ? await routineStates(rows.map((r) => r.id)) : {};
+  return Object.fromEntries(rows.map((r) => [r.id, { name: r.name, connected: !!states[r.id]?.connected, paused: !!states[r.id]?.paused }]));
+}
+
+/** Each Claude task's name by id, for the job page and the editor. */
+export async function taskNames(): Promise<Record<string, string>> {
+  const { data, error } = await db().from("agents").select("id, name").eq("runs_on", "claude").limit(TASK_CAPS.perBusiness * 2);
+  if (error) throw new Error(error.message);
+  return Object.fromEntries((data ?? []).map((r) => [r.id as string, r.name as string]));
+}

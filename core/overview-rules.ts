@@ -32,6 +32,8 @@ export function whoOf(s: JobStep, onAllow = false): Who {
   if (s.kind === "picture" || s.kind === "video") return "ai";
   // two models draft and the person picks one: AI drafts, you check (jobs slice 5b)
   if (s.kind === "compare") return "check";
+  // a Claude task works on its own, in Claude (decided 2026-12-14)
+  if (s.kind === "claude") return "ai";
   return s.check === true ? "check" : "ai";
 }
 
@@ -91,12 +93,14 @@ export function overviewOf(jobs: readonly JobIn[], runs: ReadonlyMap<string, Run
       const href = run ? `/jobs/${j.id}?run=${run.id}` : `/jobs/${j.id}`;
       const sq = map.map((s): OvStep => {
         const r = rows.find((x) => x.key === s.key);
-        const w = whoOf(s, allow.has(stepId(j.id, s.key))), n = nowOf(r?.state, stopped);
+        // a Claude task step holding is working, in Claude, not waiting on the owner (decided 2026-12-14)
+        const inClaude = s.kind === "claude" && r?.state === "holding";
+        const w = whoOf(s, allow.has(stepId(j.id, s.key))), n = inClaude && !stopped ? "now" : nowOf(r?.state, stopped);
         who[w]++; now[n]++; total++;
         if (w === "ai" || w === "check") byAi++;
         if (n === "now") working = true;
-        const note = n === "block" ? oneLine(r?.why ?? null) || "Blocked" : (r && NOTE[r.state]) || "";
-        return { key: s.key, title: s.title, who: w, now: n, note, href, inbox: r?.state === "holding" };
+        const note = n === "block" ? oneLine(r?.why ?? null) || "Blocked" : inClaude ? "In Claude" : (r && NOTE[r.state]) || "";
+        return { key: s.key, title: s.title, who: w, now: n, note, href, inbox: r?.state === "holding" && !inClaude };
       });
       const ns = sq.map((s) => s.now);
       const chip: JobChip = !run ? "new" : stopped ? "stopped" : ns.includes("block") ? "blocked" : ns.includes("you") ? "yours"

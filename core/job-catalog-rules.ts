@@ -20,7 +20,8 @@ const HEX = /^[0-9a-f]{64}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const FILE_KEYS = ["id", "kind", "version", "author", "license", "needs_operator", "department", "title", "blurb", "why", "budgetUsd", "steps"];
 /** What a shared step may never carry: who runs it and what it was granted belong to the business that saves it. */
-const NEVER_IN_A_STEP = ["doer", "doerB", "teammate", "brief"];
+// a Claude task step's task is one business's own (decided 2026-12-14): never in a shared file
+const NEVER_IN_A_STEP = ["doer", "doerB", "teammate", "brief", "task"];
 
 /** Where a community job came from, shown on its card and page. */
 export interface JobSource { author: string; merged: string | null; pr: number | null }

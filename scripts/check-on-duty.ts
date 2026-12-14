@@ -22,7 +22,15 @@ for (const f of ["app", "dashboard", "core", "ee", "agents", "integrations"].fla
     hits.push(`${f}:${fn}`);
   }
 }
-assert.deepEqual(hits.sort(), ["dashboard/actions.ts:setEnabled"], "a new path turns agents on duty: it must check onDutyProblem");
+// the one other path: the owner's save of a job map switches on the Claude tasks its steps name (decided 2026-12-14); a
+// Claude task never goes on duty, so it switches on only rows that run in Claude, and only saveJob calls it
+assert.deepEqual(hits.sort(), ["core/claude-tasks.ts:enableTasks", "dashboard/actions.ts:setEnabled"], "a new path turns agents on duty: it must check onDutyProblem");
+{
+  const ct = readFileSync("core/claude-tasks.ts", "utf8");
+  assert.match(ct.slice(ct.indexOf("export async function enableTasks")), /update\(\{ enabled: true \}\)\.in\("id", \[\.\.\.new Set\(ids\)\]\)\.eq\("runs_on", "claude"\)/, "only rows that run in Claude");
+  const callers = ["app", "dashboard", "core", "ee", "agents", "integrations"].flatMap(walk).filter((f) => /\benableTasks\(/.test(readFileSync(f, "utf8")) && f !== "core/claude-tasks.ts");
+  assert.deepEqual(callers, ["core/jobmaps.ts"], "only the owner's save of a map (saveJob) switches tasks on");
+}
 const actions = readFileSync("dashboard/actions.ts", "utf8");
 const setEnabled = actions.slice(actions.indexOf("export async function setEnabled"), actions.indexOf("\n}\n", actions.indexOf("export async function setEnabled")));
 assert.match(setEnabled, /onDutyProblem\(/, "setEnabled checks the playbook before putting an agent on duty");
