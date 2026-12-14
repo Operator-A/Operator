@@ -709,6 +709,11 @@ export const FIX_WORDS: Readonly<Record<BlockFix, string>> = { save: "Save the m
  * is written by code (core/jobmaps.ts), so each is matched by its own opening; a model's own words come back only as
  * `quote`, shown as theirs. Anything not matched still gets a plain box with Run again.
  */
+/** Opens a block reason when the step had more to read than one run may (docs/result-pages.md): running it again won't help. */
+export const TOO_MUCH_TO_READ = "Too much to read:";
+/** Opens a block reason when the step's result was longer than a step may hand on, even after one more try. */
+export const TOO_LONG_TO_HAND_ON = "Too long to hand on:";
+
 export function blockOf(why: string | null | undefined, kind: DoerKind): Block {
   const w = (why ?? "").trim();
   const b = (who: BlockWho, what: string, todo: string, fix: BlockFix | null, alt: BlockFix | null = null, quote: string | null = null): Block => ({ who, what, todo, fix, alt, quote });
@@ -719,6 +724,11 @@ export function blockOf(why: string | null | undefined, kind: DoerKind): Block {
     const q = w.slice(9).trim();
     return b("you", "The model tried twice and said it couldn't finish.", "If the step needs different directions, change what you told it. If not, run it again as it is.", "edit", "retry", q && !/^It (didn't|said)/.test(q) ? q : null);
   }
+  if (w.startsWith(TOO_MUCH_TO_READ)) {
+    const q = w.slice(TOO_MUCH_TO_READ.length).trim();
+    return b("us", "This step had more to read than one step may, so the model couldn't see all of it. Running it again won't change that.", "Narrow the step in the map (fewer items, or only the ones it needs), or split it into two steps.", "edit", null, q || null);
+  }
+  if (w.startsWith(TOO_LONG_TO_HAND_ON)) return b("us", `The step's result was longer than the ${JOBMAP_CAPS.outputChars.toLocaleString("en-US")} characters a step may hand on, even after one more try.`, "Ask for shorter lines in what you told it, or split the step in two.", "edit", "retry");
   if (w.startsWith("It didn't stage anything")) return b("you", "The model finished without making a card. This step only finishes once it proposes its card.", "Make the directions say which item to change and that it must stage the card. Then run it again.", "edit", "retry");
   if (w === STOP_WORDS.rejected) return b("you", "You turned down its card, so this step stopped there.", "Run it again for a new draft, or edit what you told it first so the next one lands better.", "retry", "edit");
   if (w === STOP_WORDS.expired) return b("you", "Its card expired before anyone decided.", "Run the step again for a fresh card, then approve it in the Inbox.", "retry");

@@ -161,6 +161,13 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.equal(fix("An earlier number is missing, or it would divide by 0.", "code"), "you:edit");
   assert.equal(fix("The run was stopped."), "you:null");
   assert.equal(fix("Something new"), "us:retry", "an unknown reason still gets Run again");
+  // more to read than one run may (docs/result-pages.md): not your fault, and Run again isn't offered since it reads the same
+  const tm = blockOf("Too much to read: 3 of the 18 live codes were past what it could read.", "model");
+  assert.equal(`${tm.who}:${tm.fix}:${tm.alt}`, "us:edit:null"); assert.match(tm.quote ?? "", /3 of the 18/);
+  assert.equal(fix("Too long to hand on: your result was 9,100 characters.", "model"), "us:edit");
+  const engSrc = read("core/jobmaps.ts");
+  assert.match(engSrc, /if \(!done\.done && r\.readCapHit\) return block\(`\$\{TOO_MUCH_TO_READ\}/, "a read-cap block skips the paid retry");
+  assert.ok(!/done\.output\.slice\(0, JOBMAP_CAPS\.outputChars\);\s*if \(!done\.done\)/.test(engSrc), "a too-long result is not cut silently");
   // every reason the engine writes is one the box knows (none falls through to the plain box)
   const eng = read("core/jobmaps.ts");
   const said = [...eng.matchAll(/block\("([^"$`]+)"/g)].map((m) => m[1]);

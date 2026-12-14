@@ -276,12 +276,13 @@ const TOOLS_LIST: ToolDef[] = [
     },
   },
   {
-    id: "shopify_discount_codes", label: "Discount codes", detail: "Discount codes (up to 100), newest first: code, title, kind, status, dates, percent or amount off, use limit and uses so far, and which ones agents made. No customer data",
-    kind: "read", group: "shopify", params: [], trusted: true, needs: SHOPIFY, costUsd: 0,
-    run: async () => {
+    id: "shopify_discount_codes", label: "Discount codes", detail: "Discount codes (of the newest 100), newest first: code, title, kind, status, dates, percent or amount off, use limit and uses so far, and which ones agents made. Live codes only unless you ask for all. No customer data",
+    kind: "read", group: "shopify", trusted: true, needs: SHOPIFY, costUsd: 0,
+    params: [{ name: "which", type: "enum", options: ["live", "all"], default: "live", description: "live: active and scheduled codes only (the usual). all: expired ones too." }],
+    run: async ({ which }) => {
       const list = await discountCodes();
       const live = list.filter((d) => d.status === "active" || d.status === "scheduled");
-      const rows = list.map((d) => ({ code: d.code, title: d.title, kind: d.kind, status: d.status, starts: d.starts, ends: d.ends, off: d.off, use_limit: d.usesLimit, used: d.used, made_by_agent: d.byAgent }));
+      const rows = (which === "all" ? list : live).map((d) => ({ code: d.code, title: d.title, kind: d.kind, status: d.status, starts: d.starts, ends: d.ends, off: d.off, use_limit: d.usesLimit, used: d.used, made_by_agent: d.byAgent }));
       return { data: { codes: rows, note: `A new code needs its own code text. At most ${DISCOUNT_LIMITS.live} agent-made codes can be live at once.` }, numbers: { codes: rows.length, live: live.length, agent_live: live.filter((d) => d.byAgent).length }, picks: {} };
     },
   },
