@@ -212,7 +212,7 @@ export function serverRows(servers: readonly McpId[], catalog: readonly CatalogR
   return out;
 }
 
-/** How an agent may use one tool today. Slice 2 lets the owner pick Off, Ask me or Allow per agent and tool. */
+/** How a job step uses one tool: a read is always on for it; a write is Ask me or Allow (its doer's level). */
 export type Use = "off" | "ask" | "allow_undo" | "allow";
 export const USE_WORD: Record<Use, string> = { off: "Off", ask: "Ask me", allow_undo: "Allow, with undo", allow: "Allow" };
 /** The trust level an action runs at, as the use the owner sees. */
@@ -222,22 +222,22 @@ export type Tone = "off" | "ask" | "allow" | "code";
 export interface Summary { word: string; tone: Tone }
 
 /**
- * The state shown on a row's button: the strongest use any agent has, "for some" when agents differ or
- * some have it off, "Off for everyone" when none has it. A tool only OPERATOR calls says so.
+ * The state shown on a row's button: the strongest use any job step has, "for some steps" when steps differ or
+ * some have it off, "Not in a job" when none uses it. A tool only OPERATOR calls says so.
  */
 export function summarize(uses: readonly Use[], code?: string, reportOnly = false): Summary {
   const on = uses.filter((u) => u !== "off");
-  if (!on.length) return code ? { word: "OPERATOR only", tone: "code" } : { word: "Off for everyone", tone: "off" };
+  if (!on.length) return code ? { word: "OPERATOR only", tone: "code" } : { word: "Not in a job", tone: "off" };
   if (reportOnly) return { word: "After a run", tone: "allow" };
   const top: Use = on.includes("allow") ? "allow" : on.includes("allow_undo") ? "allow_undo" : "ask";
   const mixed = on.some((u) => u !== top) || on.length < uses.length;
   const word = top === "ask" ? "Ask me" : "Allow";
-  return { word: mixed ? `${word} for some` : word, tone: top === "ask" ? "ask" : "allow" };
+  return { word: mixed ? `${word} for some steps` : word, tone: top === "ask" ? "ask" : "allow" };
 }
 
 /** "Rowan", "Rowan and Quinn", "Rowan, Quinn and 2 more". */
 export function namesLine(names: readonly string[], max = 2): string {
-  if (!names.length) return "No agent";
+  if (!names.length) return "No job";
   if (names.length <= max) return names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
   return `${names.slice(0, max).join(", ")} and ${names.length - max} more`;
 }

@@ -64,7 +64,7 @@ export function GitHubRepos({ g, change }: { g: GitHubView | null; change: strin
         </span>
       ))}
       <span className="si-row2">{change && <a className="btn outline sm" href={change} target="_blank" rel="noreferrer">Change repos on GitHub</a>}<span>Don’t see one? Add it to the app on GitHub, then turn it on here.</span></span>
-      <span className="si-row2"><Icon name="lock" size={16} style={{ flex: "none" }} /><span>Turn on branch protection for each repo’s default branch, so nothing an agent opens merges without your review.</span><a className="btn outline sm" href={GITHUB_PROTECT} target="_blank" rel="noreferrer">How to</a></span>
+      <span className="si-row2"><Icon name="lock" size={16} style={{ flex: "none" }} /><span>Turn on branch protection for each repo’s default branch, so nothing OPERATOR’s work opens merges without your review.</span><a className="btn outline sm" href={GITHUB_PROTECT} target="_blank" rel="noreferrer">How to</a></span>
     </>
   );
 }

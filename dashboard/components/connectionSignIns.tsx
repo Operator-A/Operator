@@ -49,12 +49,12 @@ const Svg = ({ d, size = 18, stroke = "currentColor" }: { d: string; size?: numb
 /** What Disconnect does, on its confirm: the one place the per-kind words stay. */
 function disconnectBody(id: McpId, name: string): string {
   const auth = MCP_SERVERS[id].auth;
-  if (id === "github") return "The OPERATOR app’s install is forgotten here and agents can’t read GitHub until you connect again. OPERATOR keeps no GitHub sign-in, so to remove the app from GitHub too, uninstall it in GitHub’s settings.";
+  if (id === "github") return "The OPERATOR app’s install is forgotten here and job steps can’t read GitHub until you connect again. OPERATOR keeps no GitHub sign-in, so to remove the app from GitHub too, uninstall it in GitHub’s settings.";
   if (auth === "meta") return "It is forgotten here. Meta has no way to cancel one sign-in without the other, so to remove OPERATOR from Facebook entirely open Facebook Settings, Business integrations.";
   if (auth === "square") return "Square is asked to cancel the sign-in, and it is forgotten here. Square cancels every sign-in this business gave OPERATOR, so nothing of it stays.";
   if (auth === "google") return "Google is asked to cancel the sign-in, and it is forgotten here. Google may cancel the business’s other Google sign-ins too (they use the same app); if one shows Paused, tap Sign in again there.";
-  if (auth === "token") return `The key is forgotten here. Agents and reports that use ${name} get an error until you paste a key again.`;
-  return `${name} is asked to cancel the sign-in, and it is forgotten here. Agents that read it get an error until you connect again.`;
+  if (auth === "token") return `The key is forgotten here. Job steps and reports that use ${name} get an error until you paste a key again.`;
+  return `${name} is asked to cancel the sign-in, and it is forgotten here. Job steps that read it get an error until you connect again.`;
 }
 
 /** The account a sign-in reached, for its "wrong account?" line. */
@@ -77,7 +77,7 @@ function SignInRow({ id, v, tz, first }: { id: McpId; v: McpView; tz: string; fi
   const account = st === "on" ? accountOf(id, v) : null;
   const sub = st === "missing" ? MCP_MISSING
     : st === "new" ? srv.signInHint
-    : st === "paused" ? `${s!.lastError ?? "The sign-in stopped working"}. Agents can’t reach it until you ${oauth ? "sign in again" : "paste a new key"}.`
+    : st === "paused" ? `${s!.lastError ?? "The sign-in stopped working"}. Job steps can’t reach it until you ${oauth ? "sign in again" : "paste a new key"}.`
     : [s!.connectedAt ? `${oauth ? "Signed in" : "Key saved"} ${when(s!.connectedAt, tz)}` : oauth ? "Signed in" : "Key saved", renewed ? `renewed ${when(renewed, tz)}` : null, srv.auth === "oauth" ? (s!.toolsCheckedAt ? `tools checked ${when(s!.toolsCheckedAt, tz)}` : "tools not checked yet") : null].filter(Boolean).join(" · ");
   const chips = scopeChips(srv);
   return (
@@ -128,14 +128,14 @@ function settingsFor(id: McpId, v: McpView) {
   const head = (t: string, sub: string) => <span className="si-sh"><b>{t}</b><span>{sub}</span></span>;
   if (id === "meta") return (
     <div className="si-set">
-      {head("Ad accounts agents may use", "Agents read, check and pause ads only in the ones turned on.")}
+      {head("Ad accounts jobs may use", "Job steps read, check and pause ads only in the ones turned on.")}
       {v.listsProblem && <span className="soft-box">Couldn’t read the ad accounts: {v.listsProblem}</span>}
-      {v.ads && !v.ads.accounts.some((a) => v.ads!.picked.includes(a.id)) && <span className="si-warn">Pick the ad accounts agents may use. Until you do, agents can’t read any.</span>}
+      {v.ads && !v.ads.accounts.some((a) => v.ads!.picked.includes(a.id)) && <span className="si-warn">Pick the ad accounts jobs may use. Until you do, no step can read any.</span>}
       {(v.ads?.accounts ?? []).map((a) => (
         <span key={a.id} className="si-item">
           <span className="si-it"><b>{a.name || a.id}</b><small>{a.id} · {a.currency} · spent {a.spent_all_time.toLocaleString("en-US")} all time</small></span>
           {!a.active && <span className="pill sm" style={{ background: "var(--track)", color: "var(--ink2)" }}>Not active</span>}
-          <OnOffSwitch label={`${a.name || a.id}: agents may use it`} value={v.ads!.picked.includes(a.id)} act={metaSetAccount.bind(null, a.id)} />
+          <OnOffSwitch label={`${a.name || a.id}: jobs may use it`} value={v.ads!.picked.includes(a.id)} act={metaSetAccount.bind(null, a.id)} />
         </span>
       ))}
     </div>
@@ -148,7 +148,7 @@ function settingsFor(id: McpId, v: McpView) {
   );
   if (id === "ga4") return (
     <div className="si-set">
-      {head("The property agents report on", "Every Analytics tool reads this one property.")}
+      {head("The property jobs read", "Every Analytics tool reads this one property.")}
       {v.listsProblem && <span className="soft-box">Couldn’t read the properties: {v.listsProblem}</span>}
       {(v.properties ?? []).map((p) => (
         <span key={p.id} className="si-item">
@@ -170,7 +170,7 @@ function settingsFor(id: McpId, v: McpView) {
       ))}
     </div>
   );
-  if (id === "github") return <div className="si-set">{head("Repos agents may read", "Every GitHub tool reads only these. An agent never names a repo itself.")}<GitHubRepos g={v.github ?? null} change={slugOk(env.githubAppSlug) ? installUrl(env.githubAppSlug) : null} /></div>;
+  if (id === "github") return <div className="si-set">{head("Repos jobs may read", "Every GitHub tool reads only these. A step never names a repo itself.")}<GitHubRepos g={v.github ?? null} change={slugOk(env.githubAppSlug) ? installUrl(env.githubAppSlug) : null} /></div>;
   return null;
 }
 

@@ -3,7 +3,7 @@ import "server-only";
 // Jobs (docs/job-maps.md, slice 1): what the Jobs pages show, built on the server from core/jobmaps.ts. The pages read
 // in one round each (docs/speed.md): the jobs with their latest runs and steps, or one job with its runs and one run's steps.
 import { getHealth, healthNow } from "./data";
-import { SETTINGS, builderMenu, builderModelKeys } from "./builder";
+import { SETTINGS, builderMenu, builderModelKeys, customMenuFor, type CustomMenu } from "./builder";
 import { toolGaps } from "@/core/tool-gap-rules";
 import { TOOL_LIST } from "@/core/tools/catalog";
 import { MCP_SERVERS, type McpId } from "@/core/mcp-rules";
@@ -24,14 +24,26 @@ import { VIDEO_MODELS, videoCost } from "@/core/video-rules";
 import type { ModelKeys } from "@/core/agent-spec";
 import type { PreflightFacts, ToolFix } from "@/core/jobmap-rules";
 import { claimDueStarts, deptNames, noteStart, startRun } from "@/core/jobmaps";
-import { CONN_BY_ID, connHref, connMark, connOf, connOfId, type ConnId } from "./connections";
+import { CONNECTIONS, CONN_BY_ID, connHref, connMark, connOf, connOfId, type ConnId } from "./connections";
 import type { MarkData } from "@/core/connection-marks";
 import { DRAFT_MODELS, type DraftTool } from "@/core/job-draft-rules";
+import { customMenu } from "@/core/tools/custom";
+import { hostedExtras, type HostedExtras } from "@/integrations/mcp";
+import { EXTRA_SERVERS, hostedToolId, isAddedToolId, offList } from "@/core/hosted-tool-rules";
+
+/** The named seats a fixed action is held to, in words: "the Bookkeeper and CFO agents". */
+const SEAT_WORDS: Readonly<Record<string, string>> = { bookkeeper: "Bookkeeper", cfo: "CFO", wholesale_hunter: "lead finder" };
+const seatWords = (a: readonly string[] | string | null | undefined) => {
+  const n = (Array.isArray(a) ? a : []).map((x) => SEAT_WORDS[x] ?? x);
+  return n.length ? `the ${n.join(" and ")} agent${n.length > 1 ? "s" : ""}` : "no one";
+};
+const firstSentence = (s: string) => (s.match(/^.*?[.!?](\s|$)/)?.[0] ?? s).trim();
 
 /** What preflight checks against, read now: models with a key, tools whose connection is set up, and real runs on. */
 export async function preflightFacts(signedIn = true): Promise<PreflightFacts> {
-  const [h, keys, on, sites] = await Promise.all([signedIn ? getHealth() : healthNow(), builderModelKeys(), orgOn().catch(() => false), listSites().catch(() => null)]);
-  const menu = builderMenu([], h, { tools: [], conns: [] }, keys);
+  const [h, keys, on, sites, custom] = await Promise.all([signedIn ? getHealth() : healthNow(), builderModelKeys(), orgOn().catch(() => false), listSites().catch(() => null), customMenuFor().catch((): CustomMenu => ({ tools: [], conns: [] }))]);
+  // a turned-on server tool is connected while its server is connected and not paused; its tool check runs on the call
+  const menu = builderMenu([], h, custom, keys);
   return {
     modelsReady: new Set(MODEL_LIST.filter((m) => modelReady(m.id, keys)).map((m) => m.id)),
     picturesReady: new Set(IMAGE_MODELS.filter((m) => keys[m.provider]).map((m) => m.id)),
@@ -67,8 +79,22 @@ export function toolFixes(h: Record<IntegrationId, boolean>): Record<string, Too
 }
 
 export interface MenuTool { id: string; label: string; detail: string; connected: boolean }
-/** One connected tool (Shopify, Klaviyo…) and what it can really read and write, from the catalog in code. */
-export interface ToolGroupView { id: string; name: string; mark: MarkData | null; connected: boolean; href: string; reads: MenuTool[]; writes: MenuTool[] }
+/** A tool the connection has that a step can't pick now, and why: off on its server, or one only code may hold. */
+export interface UnusableTool { name: string; label: string; line: string; why: string }
+/**
+ * One connection (Shopify, Mercury, a server you added…) and every tool it has, as on its Connections page: what a step
+ * can read and write now, the server's own tools that are off (a read-only one the owner may turn on right here), and
+ * the ones a step can never pick, each with why. From code and the saved rows; nothing is hidden.
+ */
+export interface ToolGroupView {
+  id: string; name: string; mark: MarkData | null; connected: boolean; href: string; reads: MenuTool[]; writes: MenuTool[];
+  /** A hosted server's own tools that only read and are off: the owner may turn one on (then a step may pick it). */
+  offReads: { server: string; tools: { name: string; id: string; label: string; line: string }[] } | null;
+  /** Writes no step may pick: a server tool that changes things (never turned on), or a write only named seats may hold. */
+  cantWrite: UnusableTool[];
+  /** Tools on a server you added that are off: turned on on its Connections page. */
+  offElsewhere: number;
+}
 export interface EditorMenu {
   /** needs: which key a model with none saved is waiting on, e.g. "Needs an OpenAI key" (jobs slice 5b) */
   models: { id: string; label: string; ready: boolean; needs?: string }[];
@@ -102,25 +128,61 @@ const NEED_CONN: Readonly<Record<string, ConnId>> = { SHOPIFY_CONNECTED: "shopif
 /** Groups a step never reads from in a job: the agents' own tools (agents go in jobs slice 2). */
 const NOT_IN_JOBS = new Set(["agents"]);
 
-/** The pick-lists the map editor offers, all from code: models, tools that only read, and actions any agent may be given. */
+/** The hosted servers' saved tool lists (Mercury's, Klaviyo's own servers), read from their rows: no network. */
+async function hostedLists(): Promise<Map<McpId, HostedExtras>> {
+  const rows = await Promise.all(EXTRA_SERVERS.map(async (id) => [id, await hostedExtras(id).catch(() => null)] as const));
+  return new Map(rows.filter((r): r is readonly [McpId, HostedExtras] => !!r[1]));
+}
+
+/**
+ * The pick-lists the map editor offers: models, and every connection's tools as its Connections page lists them. A step
+ * may pick a catalog read, a read the owner turned on (a hosted server's own tool, or a tool on a server they added) and
+ * an action any step may be given; the rest of each connection's tools show with why a step can't pick them.
+ */
 export async function editorMenu(): Promise<EditorMenu> {
-  const [h, keys, departments, teammates] = await Promise.all([getHealth(), builderModelKeys(), deptNames().catch(() => [] as string[]), teammateChoices().catch(() => [] as TeammateChoice[])]);
-  const menu = builderMenu([], h, { tools: [], conns: [] }, keys);
+  const [h, keys, departments, teammates, custom, lists] = await Promise.all([getHealth(), builderModelKeys(), deptNames().catch(() => [] as string[]), teammateChoices().catch(() => [] as TeammateChoice[]), customMenuFor().catch((): CustomMenu => ({ tools: [], conns: [] })), hostedLists().catch(() => new Map<McpId, HostedExtras>())]);
+  const menu = builderMenu([], h, custom, keys);
   const tool = (t: (typeof menu.tools)[number]) => ({ id: t.id, label: t.label, detail: t.detail, connected: t.connected });
-  const readsAll = menu.tools.filter((t) => (t.kind === "read" || t.kind === "calculate") && t.group !== "custom" && !NOT_IN_JOBS.has(t.group));
+  const readsAll = menu.tools.filter((t) => (t.kind === "read" || t.kind === "calculate") && !NOT_IN_JOBS.has(t.group));
   const acts = menu.tools.filter((t) => t.kind === "action" && t.agents === "granted");
-  const connFor = (t: (typeof menu.tools)[number]): ConnId => (t.kind === "calculate" ? NEED_CONN[t.needs.find((n) => NEED_CONN[n]) ?? ""] ?? (t.conn as ConnId) : (t.conn as ConnId));
-  const groups = new Map<ConnId, ToolGroupView>();
+  const fixed = menu.tools.filter((t) => t.kind === "action" && t.agents !== "granted");
+  const connFor = (t: (typeof menu.tools)[number]): string => (t.kind === "calculate" ? NEED_CONN[t.needs.find((n) => NEED_CONN[n]) ?? ""] ?? t.conn : t.conn);
+  const groups = new Map<string, ToolGroupView>();
+  const customConns = new Map(custom.conns.map((c) => [c.id as string, c]));
+  const groupOf = (id: string): ToolGroupView | null => {
+    const had = groups.get(id);
+    if (had) return had;
+    const c = CONN_BY_ID[id as ConnId], cc = customConns.get(id);
+    if (!c && !cc) return null;
+    const g: ToolGroupView = { id, name: c?.name ?? cc!.name, mark: c ? connMark(c) : cc?.mark ?? null, connected: false, href: `/connections/${id}`, reads: [], writes: [], offReads: null, cantWrite: [], offElsewhere: 0 };
+    groups.set(id, g);
+    return g;
+  };
   const add = (t: (typeof menu.tools)[number], into: "reads" | "writes") => {
-    const id = connFor(t), c = CONN_BY_ID[id];
-    if (!c) return;
-    const g = groups.get(id) ?? { id, name: c.name, mark: connMark(c), connected: false, href: connHref(id), reads: [], writes: [] };
+    const g = groupOf(connFor(t));
+    if (!g) return;
     g[into].push(tool(t));
     g.connected ||= t.connected;
-    groups.set(id, g);
   };
   for (const t of readsAll) add(t, "reads");
   for (const t of acts) add(t, "writes");
+  // a write only named seats may hold (a rule in code): shown, never pickable
+  for (const t of fixed) groupOf(connFor(t))?.cantWrite.push({ name: t.id, label: t.label, line: firstSentence(t.detail), why: `A rule in code lets only ${seatWords(t.agents)} hold it, so no job step can.` });
+  // a hosted server's own tools: the read-only ones the owner may turn on, the rest never
+  for (const [server, x] of lists) {
+    const conn = CONNECTIONS.find((c) => c.mcp === server)?.id;
+    const g = conn ? groupOf(conn) : null;
+    if (!g) continue;
+    const off = offList(server, x.listed, x.on);
+    const reads = off.filter((t) => !t.why).flatMap((t) => { const id = hostedToolId(server, t.name); return id ? [{ name: t.name, id, label: t.label, line: t.line }] : []; });
+    if (reads.length) g.offReads = { server, tools: reads };
+    for (const t of off.filter((o) => o.why)) g.cantWrite.push({ name: t.name, label: t.label, line: t.line, why: t.why! });
+  }
+  // a server you added: its tools that aren't turned on yet, counted (turned on on its own page)
+  for (const s of await customMenu().catch(() => [])) {
+    const g = groupOf(s.server.id);
+    if (g) g.offElsewhere = s.server.tools.filter((t) => !s.server.toolsOn[t.name]).length;
+  }
   return {
     models: MODEL_LIST.map((m) => ({ id: m.id, label: m.label, ready: modelReady(m.id, keys), ...(m.provider !== "anthropic" && PROVIDER_BY_ID[m.provider] ? { needs: keyNeeds(PROVIDER_BY_ID[m.provider].name) } : {}) })),
     reads: readsAll.map(tool),
@@ -137,7 +199,8 @@ export async function editorMenu(): Promise<EditorMenu> {
 export async function draftInputs(): Promise<{ tools: DraftTool[]; models: string[]; avail: Set<string> }> {
   const menu = await editorMenu();
   const tools: DraftTool[] = [
-    ...menu.reads.filter((t) => t.connected).map((t) => ({ id: t.id, label: t.label, detail: t.detail, kind: "read" as const })),
+    // a draft holds catalog tools only (docs/job-maps.md): a turned-on server tool is picked by the owner in the editor
+    ...menu.reads.filter((t) => t.connected && !isAddedToolId(t.id)).map((t) => ({ id: t.id, label: t.label, detail: t.detail, kind: "read" as const })),
     ...menu.actions.filter((t) => t.connected).map((t) => ({ id: t.id, label: t.label, detail: t.detail, kind: "action" as const })),
   ];
   const ready = menu.models.filter((m) => m.ready).map((m) => m.id);

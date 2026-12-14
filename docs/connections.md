@@ -45,11 +45,12 @@ screen does. No walls of text.
   write sign-in's (Mercury's `transactions:update` one) other tools are never offered. Until the migration
   `20270123090000_hosted_tools.sql` is applied, the page shows the old one-line note and nothing can be turned on.
 
-The owner sets what each agent may do with each tool on an open row (slice 2, decided 2026-12-05): Off, Ask me (an
-approval card every time) or Allow (after the undo window), per agent, and "Give it to" adds another agent that code
-lets hold it. Read-only tools are Off or Allow; reports are given on the agent page. It is the same setting as the
-agent page's Can do (`setRowUse`, `setAgentToolUse`, owner only, logged on Audit). The gateway's floor holds at every
-level. See `docs/trust.md`.
+An open row lists the saved jobs' steps that use the tool (`toolStepUses` in `core/jobmaps.ts`; agents are gone since
+2026-12-12): a read shows "Reads it"; a write shows the step's Ask me / Allow, the job page's own control
+(`setJobStepLevel`). A step picks its tools in the job editor, which lists every tool a connection has, as this tab does
+(2026-12-14): its reads and writes, a hosted server's own read-only tools that are off (the owner may turn one on right
+there, `hostedToolUse`), a server you added's tools that are off, and the writes no step may pick, with why. The grid's
+tiles say how many jobs use each connection. The gateway's floor holds at every level. See `docs/trust.md`.
 
 Tests: `npm run check:conn-glance` (every profile tool has text and ties, every write resolves to an action, every
 agent tool on a sign-in shows somewhere, row states, links, the old pane and prose gone, and every sign-in's job,

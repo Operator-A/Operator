@@ -72,7 +72,15 @@ const acts = read("dashboard/connectionActions.ts");
 assert.match(acts, /export async function hostedToolUse[\s\S]{0,200}asRole\("owner"\)/, "owner only");
 assert.match(acts, /export async function hostedToolUse[\s\S]{0,300}controlsOn\(\)/, "Controls on to turn one on");
 assert.match(acts, /hosted_tool_on/, "logged on Audit");
-assert.match(read("dashboard/actions.ts"), /customGone[\s\S]{0,300}hostedMenu\(\)/, "a turned-off hosted tool blocks saving an agent that still lists it");
+// jobs (show all connector actions in jobs, 2026-12-14): a job's save and preflight know only the hosted tools turned on now
+const jm = read("core/jobmaps.ts");
+assert.match(jm, /export async function jobCatalogNow[\s\S]{0,500}hostedMenu\(\)/, "a turned-off hosted tool can't be saved on, or start, a job step");
+assert.match(jm, /readMap\(raw, await jobCatalogNow\(\)\)/, "saving checks against the tools turned on now");
+assert.match(jm, /preflight\(map, facts, practice, await jobCatalogNow\(\)\)/, "and so does every start");
+const editor = read("dashboard/jobmaps.ts");
+assert.match(editor, /offList\(server, x\.listed, x\.on\)/, "the step editor lists a hosted server's own tools that are off, as Connections does");
+assert.match(editor, /filter\(\(t\) => !t\.why\)/, "only a read-only one can be turned on from a step");
+assert.match(read("dashboard/components/jobsClient.tsx"), /hostedToolUse\(/, "turning one on in the editor is the same owner action as on Connections");
 const sql = read("supabase/migrations/20270123090000_hosted_tools.sql");
 assert.match(sql, /add column if not exists tools_listed jsonb/);
 assert.match(sql, /add column if not exists tools_on jsonb not null default '\{\}'::jsonb/);

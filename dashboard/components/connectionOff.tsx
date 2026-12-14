@@ -1,7 +1,7 @@
 "use client";
 // A hosted server's other tools on a connection's Tools tab (connections at a glance slice 4b, decided 2026-12-05), to
 // the approved mockup's Mercury board: the Off list, five shown and "Show all N". The owner may turn on a tool the
-// server says only reads; it then shows under Read-only tools, where it is given to agents. Others see the list only.
+// server says only reads; it then shows under Read-only tools, and a job's step may pick it. Others see the list only.
 import { useState, useTransition } from "react";
 import { hostedToolUse } from "@/dashboard/connectionActions";
 import type { OffTool } from "@/core/hosted-tool-rules";
@@ -35,7 +35,7 @@ export function OffList({ server, tools, canSet }: { server: string; tools: OffT
   );
 }
 
-/** "Turn off" on an extra tool's row, for the owner: the tool goes back to the Off list and agents that had it lose it. */
+/** "Turn off" on an extra tool's row, for the owner: the tool goes back to the Off list and job steps that read it lose it. */
 export function TurnOff({ server, tool }: { server: string; tool: string }) {
   const [busy, start] = useTransition();
   const [note, setNote] = useState<string | null>(null);

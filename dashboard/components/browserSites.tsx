@@ -9,7 +9,7 @@ import { SitesPanel } from "@/dashboard/components/browserSitesPanel";
 
 export async function SitesTab({ f, canSet }: { f: CrewFloor; canSet: boolean }) {
   const [sites, reach, st] = await Promise.all([listSites().catch(() => null), readReachSetting(), mcpStatus("browser").catch(() => null)]);
-  if (!sites) return <span className="cx-intro">Sites aren’t set up yet. The owner applies the browser_sites migration first; until then every agent looks signed out at any public site.</span>;
+  if (!sites) return <span className="cx-intro">Sites aren’t set up yet. The owner applies the browser_sites migration first; until then every step looks signed out at any public site.</span>;
   const names: Record<string, string> = Object.fromEntries(Object.entries(f.agents).map(([id, a]) => [id, a.name]));
   const looks = Object.keys(f.grants).filter((a) => f.grants[a].includes("browser_look")).map((id) => ({ id, name: names[id] ?? id }));
   const connected = !!st?.connected && !st.paused;
