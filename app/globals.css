@@ -3885,11 +3885,12 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .jc-meta { display: flex; flex-direction: column; gap: 8px; }
 .jc-metaline { display: none; }
 .jc-mgrid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: start; }
-.jc-mgrid > label { font-size: 12.5px; color: var(--jb-mut); }
 .jc-mwide { grid-column: 1 / -1; }
 .jc-field { all: unset; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid var(--jb-line); border-radius: 12px; padding: 9px 12px; font: 400 16px Inter, system-ui, sans-serif; background: var(--jb-solid); color: var(--ink); cursor: pointer; white-space: nowrap; overflow: hidden; }
 .jc-more summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--jb-mut); }
-.jc-more[open] { display: flex; flex-direction: column; gap: 10px; }
+.jc-morein { display: flex; flex-direction: column; gap: 14px; padding-top: 12px; }
+.jc-mgrid > label, .jc-morein > label { gap: 6px; font-size: 12.5px; font-weight: 500; color: var(--jb-mut); }
+.jc-morein .jb-depts { margin-top: -6px; }
 .jc-esl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .jc-es { border-radius: 20px; background: var(--jb-solid); border: 1px solid var(--jb-line); overflow: hidden; }
 .jc-es.fresh { border-color: var(--jc-new-bd); }
@@ -3968,7 +3969,8 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .jc-pills { margin-left: 0; }
   .jc-metaline { all: unset; box-sizing: border-box; cursor: pointer; display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--jb-ink2); min-height: 32px; }
   .jc-metaline span:first-child { flex: 1; }
-  .jc-mgrid { display: none; grid-template-columns: 1fr; }
+  .jc-mgrid { display: none; grid-template-columns: 1fr; gap: 16px; padding: 4px 0 8px; }
+  .jc-meta { gap: 12px; padding-bottom: 10px; }
   .jc-mgrid.open { display: grid; }
   .jc-legend { display: none; }
   .jc-es.open .jc-scrim { display: block; position: fixed; inset: 0; z-index: 60; border: 0; padding: 0; background: rgba(0, 0, 0, .45); cursor: pointer; animation: jc-fade .3s both; }
