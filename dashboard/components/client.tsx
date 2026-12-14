@@ -8,6 +8,7 @@ import { Icon } from "./Icon";
 import { IntentLink } from "./intentLink";
 import { AUTO_RAIL_MAX_WIDTH, SIDE_COOKIE, SIDE_COOKIE_MAX_AGE, isRail, toggledSide, type SideMode } from "../compact-rules";
 import { LIVE_POLL_MS, liveKey, runOfPath, shouldRefresh } from "../live-rules";
+import { backHref, phoneParent } from "../phone-header-rules";
 
 export function ThemeToggle({ initial, wide }: { initial: "light" | "dark"; wide?: boolean }) {
   const [theme, setTheme] = useState(initial);
@@ -94,9 +95,26 @@ export function MenuRoot({ children }: { children: React.ReactNode }) {
   return <MenuCtx.Provider value={{ open, set }}>{children}</MenuCtx.Provider>;
 }
 
-/** Phones only (CSS hides it on wide screens): the round button at the left of the top bar. */
+// each page as you last left it (its query too: the Overview's List, a filter), so the back arrow brings you back to it
+const seen = new Map<string, string>();
+
+/**
+ * Phones only (CSS hides it on wide screens): the round button at the left of the top bar. On a page you drilled into it is
+ * a back arrow up one level (decided 2026-12-14, dashboard/phone-header-rules.ts); on a page the menu lists, the menu.
+ */
 export function MenuButton({ alert }: { alert?: boolean }) {
   const { open, set } = useContext(MenuCtx);
+  const path = usePathname() ?? "/";
+  const query = useSearchParams().toString();
+  useEffect(() => { seen.set(path, query ? `${path}?${query}` : path); }, [path, query]);
+  const parent = phoneParent(path);
+  if (parent) {
+    return (
+      <Link href={backHref(parent, seen)} className="round menu-btn ph-back" aria-label="Back" title="Back">
+        <Icon name="arrow-left" />
+      </Link>
+    );
+  }
   return (
     <button type="button" className="round menu-btn" aria-label="Menu" aria-controls="side-menu" aria-expanded={open} onClick={() => set(!open)} style={{ position: "relative" }}>
       <Icon name="menu" />
