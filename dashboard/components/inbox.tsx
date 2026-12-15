@@ -192,7 +192,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
       ? <ComparePick key={c.id} jobId={st.jobId} stepId={st.stepId} drafts={st.drafts.map((x) => ({ side: x.side, label: x.label ?? x.model, text: x.text }))} score={null} note={st.note} />
       : st.kind === "check"
       ? <CheckStep key={c.id} jobId={st.jobId} stepId={st.stepId} output={st.output ?? ""} note={st.note} />
-      : <AnswerStep key={c.id} jobId={st.jobId} stepId={st.stepId} ask={st.ask ?? "done"} options={st.options} unit={st.unit} title={st.title} pictures={st.pictures ?? []} />}
+      : <AnswerStep key={c.id} jobId={st.jobId} stepId={st.stepId} ask={st.ask ?? "done"} options={st.options} from={st.from ? st.from.replace(". ", ", ") : null} unit={st.unit} title={st.title} pictures={st.pictures ?? []} />}
       <div className="ibx-foot"><span className="ibx-sp" />{open}</div></>;
   }
   if (c.source === "teammate") {

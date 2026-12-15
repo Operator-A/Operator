@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { JobRow, RunRow, StepHandoff, StepRow } from "@/core/jobmaps";
 import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
-import { ASK_WORDS, moneyWords, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
+import { ASK_WORDS, moneyWords, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, pickChoices, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { jobFileFor } from "@/core/job-catalog-rules";
 import { OPERATOR_VERSION } from "@/core/version";
 import { AnswerStep, CheckStep, ClampWhy, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, StartRun, StepFold, StepLevel, StepOffer, StopRun, type FoldHead } from "./jobsClient";
@@ -260,7 +260,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                   {mine && r && s.kind === "compare" && (canAct
                     ? <ComparePick jobId={job.id} stepId={r.id} drafts={draftsOf(r.previews).map((d) => ({ side: d.side, label: models[d.model] ?? d.model, text: d.text }))} score={scores[s.key]?.picks ? scoreWords(scores[s.key], (id) => models[id] ?? id) : null} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} />
                     : <span className="jb-sub">Waiting on an approver to pick one.</span>)}
-                  {mine && r && s.kind === "you" && (canAct ? <AnswerStep jobId={job.id} stepId={r.id} ask={s.ask} options={s.options} unit={s.unit} title={s.title} pictures={s.ask === "choose" && s.from ? (files[s.from] ?? []).filter((f) => f.kind === "picture").map((f) => ({ id: f.id, name: f.name, url: f.url })) : []} /> : <span className="jb-sub">Waiting on an approver.</span>)}
+                  {mine && r && s.kind === "you" && (canAct ? <AnswerStep jobId={job.id} stepId={r.id} ask={s.ask} options={pickChoices(s, steps)} from={s.ask === "pick" && s.from ? `${map.findIndex((x) => x.key === s.from) + 1}, ${titles.get(s.from) ?? ""}` : null} unit={s.unit} title={s.title} pictures={s.ask === "choose" && s.from ? (files[s.from] ?? []).filter((f) => f.kind === "picture").map((f) => ({ id: f.id, name: f.name, url: f.url })) : []} /> : <span className="jb-sub">Waiting on an approver.</span>)}
                   {r && r.cost_usd > 0 && <span className="jb-sub">{money(r.cost_usd)}{r.agent_run_id ? <> · <Link href={`/runs/${r.agent_run_id}`}>the run</Link></> : null}</span>}
                   </div>
               </StepFold>

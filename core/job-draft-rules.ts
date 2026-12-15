@@ -39,6 +39,8 @@ export function parseDraftText(text: string | null | undefined): Record<string, 
   } catch { return null; }
 }
 
+/** A typed choice that only stands in for an earlier step's idea, like "Idea 1" or "Option B" (decided 2026-12-15). */
+export const PLACEHOLDER = /^(?:idea|option|concept|choice|draft|version|angle|variant|headline|caption|pick)\s*#?\s*(?:\d{1,2}|[a-d])$/i;
 const s = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const NO_LINKS = /https?:\/\/\S+|www\.\S+|\S+@\S+\.\S+|\+?\d[\d\s().-]{7,}\d/g;
 const clean = (v: unknown, max: number) => (typeof v === "string" ? v.replace(NO_LINKS, "").slice(0, max) : v);
@@ -78,6 +80,14 @@ export function cleanDraft(raw: unknown, cat: Catalog, avail: ReadonlySet<string
     }
     if (kind === "you") {
       const options = (Array.isArray(st.options) ? st.options : []).map((o) => s(o, 60)).filter(Boolean).slice(0, 4);
+      // a pick offers an earlier writing step's lines (decided 2026-12-15): named by `from`, or typed choices that only
+      // stand in for that step's ideas ("Idea 1", "Option B"), which become `from` the last writing step it waits on
+      const writers = list.slice(0, i).map((y) => (y && typeof y === "object" ? y : {}) as Record<string, unknown>).filter((y) => y.kind === "model" && typeof y.key === "string");
+      const named = typeof st.from === "string" && writers.some((y) => y.key === st.from) ? st.from : "";
+      const waits = Array.isArray(st.waitsOn) ? st.waitsOn : [];
+      const stand = !named && options.length >= 2 && options.every((o) => PLACEHOLDER.test(o)) ? [...writers].reverse().find((y) => waits.includes(y.key))?.key as string | undefined : undefined;
+      const from = st.ask === "pick" ? named || stand || "" : "";
+      if (from) return { ...base, kind, ask: "pick", options: [], from, doneWhen: base.doneWhen || "You picked" };
       const pick = st.ask === "pick" && options.length >= 2;
       return { ...base, kind, ask: pick ? "pick" : "done", options: pick ? options : [], doneWhen: pick ? "You picked" : "You ticked done" };
     }

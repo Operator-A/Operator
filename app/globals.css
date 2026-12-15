@@ -3697,6 +3697,20 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .jb-pgrid > :first-child { grid-column: 1 / -1; }
 }
 
+/* Pick steps with real options (mockup "pick steps with real options", decided 2026-12-15): one full-width row per choice,
+   wrapping on a phone, then Use this one. At least 44px tall to tap. */
+.jb-choices { display: flex; flex-direction: column; gap: 10px; width: 100%; align-items: flex-start; }
+.jb-choice-list { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.jb-choice { display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: 44px; box-sizing: border-box; padding: 11px 14px; border-radius: 14px; border: 1px solid var(--jb-line); background: var(--jb-solid); color: var(--ink); font: 500 14px/1.45 Inter, system-ui, sans-serif; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.jb-choice.on { border-color: var(--ink); }
+.jb-choice:focus-visible { outline: 2px solid var(--jb-blue-ink); outline-offset: 2px; }
+.jb-radio { flex: none; width: 20px; height: 20px; margin-top: 1px; box-sizing: border-box; border-radius: 999px; border: 2px solid var(--jb-mut); display: grid; place-items: center; }
+.jb-choice.on .jb-radio { border-color: var(--ink); }
+.jb-choice.on .jb-radio::after { content: ""; width: 10px; height: 10px; border-radius: 999px; background: var(--ink); }
+@media (max-width: 720px) { .jb-choices > .jb-btn.dark { width: 100%; } }
+.jb-seg.halves { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.jb-seg.halves button { padding: 6px 10px; line-height: 1.25; }
+
 /* Jobs slice 5b (mockup "Media, files and compare steps"): a compare step's two drafts side by side with Use A / Use B,
    the score line and Neither, the score card, and the editor's Model A / Model B. One column on a phone, full-width buttons. */
 .jb-cmp-wrap { display: flex; flex-direction: column; gap: 12px; }
