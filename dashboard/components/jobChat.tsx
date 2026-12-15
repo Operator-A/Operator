@@ -34,6 +34,8 @@ const failed = (e: unknown): Res => ({ ok: false, text: e instanceof Error ? e.m
 const SEND = <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
 /** OPERATOR's avatar: its four squares, one per kind of doer. */
 const Av = ({ big = false }: { big?: boolean }) => <span className={`jc-av${big ? " big" : ""}`} aria-hidden="true"><i className="w-ai" /><i className="jc-on" /><i className="w-you" /><i className="w-check" /></span>;
+/** How many step squares the phone strip shows before "+N". */
+const STRIP_MAX = 5;
 const delay = (i: number, base = 0) => ({ animationDelay: `${base + i * 0.14}s` });
 
 function Composer({ value, set, send, busy, max, rows, label, placeholder }: { value: string; set: (v: string) => void; send: () => void; busy: boolean; max: number; rows: number; label: string; placeholder: string }) {
@@ -210,7 +212,7 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
   const pills = map ? readiness(map) : [];
   const changed = Object.keys(fresh).length;
   const saveWord = job ? "Save changes" : "Save map";
-  const stripLine = !strip.length ? (waiting !== null ? "Mapping as you talk…" : "No steps yet") : changed ? `${changed} just changed · tap to see` : `${strip.length} ${strip.length === 1 ? "step" : "steps"} · tap to edit`;
+  const stripLine = !strip.length ? (waiting !== null ? "Mapping as you talk…" : "No steps yet") : changed ? `${changed} just changed` : `${strip.length} ${strip.length === 1 ? "step" : "steps"}`;
   return (
     <div className={`dp jb jc build${mapOn ? " map-on" : ""}${chatOn ? "" : " chat-off"}`}>
       <div className="jc-top">
@@ -227,7 +229,9 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
       {!mapOn && chatOn && (
         <button type="button" className="jc-stripbtn" onClick={() => openAt(null)} aria-label="Open the map">
           {!strip.length && waiting !== null && [0, 1, 2].map((i) => <i key={i} className="jc-sq jc-shim" style={{ animationDelay: `${i * 0.2}s` }} />)}
-          {strip.map((w, i) => <i key={`${version}-${i}`} className={`jc-sq jc-pop w-${w}`} style={delay(i, 0.3)} />)}
+          {/* a phone row holds STRIP_MAX squares; the rest are a count, so the line always fits */}
+          {strip.slice(0, STRIP_MAX).map((w, i) => <i key={`${version}-${i}`} className={`jc-sq jc-pop w-${w}`} style={delay(i, 0.3)} />)}
+          {strip.length > STRIP_MAX && <b className="jc-sqmore jc-pop" style={delay(STRIP_MAX, 0.3)}>+{strip.length - STRIP_MAX}</b>}
           <span>{stripLine}</span><span aria-hidden="true">›</span>
         </button>
       )}
