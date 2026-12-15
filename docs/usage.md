@@ -88,9 +88,8 @@ a model.
   is $0 a month, and the cost of each press is shown instead.
 - **At most.** The cost cap × runs on its schedule: the most it can spend. The daily budget still
   stops it sooner.
-- **Who pays.** With the business's own Claude key it is the model cost, "billed by Anthropic to your
-  key". On OPERATOR credits (card 128, slice 4) both numbers include the 20% margin. Until credits are
-  built, every business is on its own key (`dashboard/cost.ts` `billing`).
+- **Who pays.** Always the business's own key: the model cost, "billed by Anthropic to your key" (or by
+  Vercel for the AI Gateway). OPERATOR sells no credits (decided 2026-12-15).
 
 It shows on hire proposals and the Desk's proposal card, the org's day, the org switch, the Crew
 canvas and the builder; setup's company chart (card 153) reads the same function. Tested by

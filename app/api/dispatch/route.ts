@@ -16,7 +16,7 @@ import { sendOpsAlerts } from "@/core/ops";
 import { sendChannelCards } from "@/core/channels";
 import { applyTrusted } from "@/core/gateway";
 import { controlsOn } from "@/dashboard/session";
-import { afterSchedule, billingDue, edition } from "@/core/extensions";
+import { afterSchedule, edition } from "@/core/extensions";
 import { takeSnapshot } from "@/core/brain";
 import { pruneEvents } from "@/core/events";
 import { queueReports } from "@/core/reports";
@@ -74,8 +74,6 @@ async function schedule(origin: string, now: number) {
   const reports = on ? await queueReports(now).catch((e) => { console.error("[dispatch] reports", e instanceof Error ? e.message : e); return []; }) : [];
   // a store connected through OPERATOR's Shopify app that nobody used: its refresh token is renewed before its 90 days run out (Shopify connect slice 2); never stops the scheduler
   const shopify = await refreshDormantShopify(now).catch((e) => { console.error("[dispatch] shopify refresh", e instanceof Error ? e.message : e); return "failed"; });
-  // the hosted edition's own Shopify Billing (Shopify connect slice 5a): a job when the install's read or the month's seat charge is due; never stops the scheduler
-  const billing = await billingDue(now);
   // jobs (docs/job-maps.md): each running job moves on, so a step holding on a card settles once the card is applied; never stops the scheduler
   // jobs on a schedule (slice 2, part 2): each due one starts once, through preflight, only while the business is on; never stops the scheduler
   const jobStarts = on ? await startScheduledJobs(origin, now, tz).catch((e) => { console.error("[dispatch] job starts", e instanceof Error ? e.message : e); return []; }) : [];
@@ -96,5 +94,5 @@ async function schedule(origin: string, now: number) {
   const alerted = await sendOpsAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
   // channels (docs/channels.md): each linked approver's new cards, one message a round, outside their quiet hours
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
-  return { on, jobStarts, reports, shopify, billing, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
+  return { on, jobStarts, reports, shopify, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
 }

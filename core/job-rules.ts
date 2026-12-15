@@ -2,7 +2,7 @@
 // A job is a row in `jobs`: work that runs on its own (a job map's step, a report), picked up by a worker
 // request (/api/jobs/<id>) that runs it as the job's org.
 
-export const JOB_KINDS = ["report", "shopify_privacy", "shopify_billing", "run_continue", "answer", "revise", "learn", "jobmap_step"] as const;
+export const JOB_KINDS = ["report", "shopify_privacy", "run_continue", "answer", "revise", "learn", "jobmap_step"] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 
 /** A claimed job that hasn't finished after this long is marked failed: longer than a worker's 300 s limit. */

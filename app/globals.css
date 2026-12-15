@@ -113,9 +113,6 @@ html:has(.dp) { overscroll-behavior: none; }
 .nb-field label { font-size: 13px; font-weight: 600; }
 .nb-field input { height: 46px; border-radius: 12px; border: 1px solid var(--dots); padding: 0 14px; font: inherit; font-size: 15px; color: var(--ink); background: var(--card); }
 .nb-problem { margin: 0; font-size: 13.5px; color: var(--red); }
-.nb-plan { display: flex; gap: 10px; align-items: flex-start; background: var(--soft); border-radius: 14px; padding: 12px 14px; font-size: 13.5px; line-height: 1.5; color: var(--ink2); }
-.nb-plan svg { flex: none; margin-top: 1px; }
-.nb-plan b { color: var(--ink); }
 .nb-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .nb-create { height: 44px; padding: 0 20px; border-radius: 999px; border: 0; background: var(--ink); color: var(--ws); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .nb-create:disabled { opacity: .7; cursor: progress; }

@@ -15,8 +15,8 @@ import { env } from "@/core/env";
 import { headers } from "next/headers";
 import { MODEL_PROVIDERS, PROVIDER_BY_ID } from "@/core/model-key-rules";
 import { claudeState } from "@/dashboard/claude";
-import { claudeReady, inUse, pickedChoice } from "@/core/claude-choice-rules";
-import { ClaudeChoice } from "@/dashboard/components/claudeChoice";
+import { claudeReady } from "@/core/claude-key-rules";
+import { ClaudeKey } from "@/dashboard/components/claudeKeyCard";
 import { Mark } from "@/dashboard/components/mark";
 import { markOfMaker, markOfServer } from "@/core/connection-marks";
 
@@ -26,16 +26,15 @@ const CLAUDE_VIA_OPTIONS = [
   { id: "own", title: "My own Claude key", sub: "Billed by Anthropic" },
 ] as const;
 
-/** How agents think (card 162): the business's own Claude key (docs/tenancy.md, slice 8.1c), or on the cloud edition OPERATOR's hosted Claude on credits; with an AI Gateway key, which of the two keys Claude runs on first. */
-export async function ClaudeCard({ owner, query }: { owner: boolean; query: Readonly<Record<string, string | undefined>> }) {
+/** How agents think (card 162): the business's own Claude key (docs/tenancy.md, slice 8.1c); with an AI Gateway key, which of the two keys Claude runs on first. */
+export async function ClaudeCard({ owner }: { owner: boolean }) {
   const state = await claudeState();
   const ok = claudeReady(state);
-  const using = inUse(state);
   // with a gateway key, the card is about which key Claude runs on; without one, it is the usual choice
   const both = !!state.gateway && state.ownKey && !state.ownKeyPaused;
   const via = both ? state.via ?? "gateway" : "gateway";
-  const pill = !ok ? "Not set up" : state.gateway ? (via === "own" ? "Your own key" : "Through the gateway") : using === "hosted" ? "On OPERATOR’s Claude" : "Your own key";
-  const forget = { title: "Forget the Claude key?", body: state.gateway ? "The key is forgotten here, and Claude runs on your AI Gateway key alone. Delete it in the Claude Console too if it shouldn’t work anywhere." : state.edition === "cloud" ? "The key is forgotten here, and runs move to OPERATOR’s Claude on your credits. Delete it in the Claude Console too if it shouldn’t work anywhere." : "The key is forgotten here. Delete it in the Claude Console too if it shouldn’t work anywhere.", confirmLabel: "Forget it", kind: "danger" as const };
+  const pill = !ok ? "Not set up" : state.gateway ? (via === "own" ? "Your own key" : "Through the gateway") : "Your own key";
+  const forget = { title: "Forget the Claude key?", body: state.gateway ? "The key is forgotten here, and Claude runs on your AI Gateway key alone. Delete it in the Claude Console too if it shouldn’t work anywhere." : "The key is forgotten here. Delete it in the Claude Console too if it shouldn’t work anywhere.", confirmLabel: "Forget it", kind: "danger" as const };
   return (
     <div className="card" id="claude" style={{ gap: state.gateway ? 12 : 10 }}>
       <span className="row" style={{ gap: 8, justifyContent: "space-between" }}>
@@ -49,7 +48,7 @@ export async function ClaudeCard({ owner, query }: { owner: boolean; query: Read
             ? "Claude steps run on your AI Gateway key. Anthropic stopped accepting your saved Claude key: paste a new one to choose between the two."
             : "Claude steps run on your AI Gateway key. Save your own Claude key below to choose between the two.")
             : via === "own" ? "Claude steps run on your own Claude key, billed by Anthropic. If that key can’t answer, the run tries your AI Gateway key once. Pictures and other makers’ models still come through the gateway."
-            : "Claude steps run on your AI Gateway key. If the gateway can’t answer, the run tries your own Claude key once. Runs never fall back to credits."}
+            : "Claude steps run on your AI Gateway key. If the gateway can’t answer, the run tries your own Claude key once."}
         </span>
         {!both && (owner
           ? <><KeyForm label="Claude API key" save={claudeSaveKey} placeholder="sk-ant-…" replace={state.ownKey} /><span className="sub">From the Claude Console, Settings › API keys.</span></>
@@ -62,10 +61,10 @@ export async function ClaudeCard({ owner, query }: { owner: boolean; query: Read
         )}
       </> : <>
         <span className="ink2" style={{ fontSize: 12.5 }}>
-          {ok ? "Every job step thinks with Claude. A key of your own always comes first; without one, runs use OPERATOR’s Claude and are paid from credits."
-            : state.edition === "cloud" ? "Steps can’t think yet, so runs stop with a note. Buy credits for OPERATOR’s Claude, or paste your own key." : "Paste a Claude API key from the Claude Console (Settings > API keys). Until then steps can’t think, so runs stop with a note."}
+          {ok ? "Every job step thinks with Claude on your own key, billed by Anthropic."
+            : "Paste a Claude API key from the Claude Console (Settings > API keys). Until then steps can’t think, so runs stop with a note."}
         </span>
-        <ClaudeChoice state={state} picked={pickedChoice(state, query.claude)} owner={owner} back="connections" query={query} />
+        <ClaudeKey state={state} owner={owner} />
         {owner && state.ownKey && <ActionButton className="btn outline sm" action={claudeRemoveKey} confirm={forget}>Forget the key</ActionButton>}
       </>}
     </div>
@@ -114,7 +113,7 @@ export async function GatewayCard({ owner }: { owner: boolean }) {
       <span className="ink2" style={{ fontSize: 12.5, lineHeight: 1.5 }}>
         {on
           ? "Claude, other makers’ text models and picture models all come through your Vercel AI Gateway key. Vercel bills you at each maker’s own price, with no markup on top."
-          : "One key reaches every model OPERATOR offers through Vercel: Claude, other makers’ text models, and picture models. Vercel bills you at each maker’s own price, with no markup on top. Until a key is saved, gateway models can’t run, and Claude runs on your own key or credits as before."}
+          : "One key reaches every model OPERATOR offers through Vercel: Claude, other makers’ text models, and picture models. Vercel bills you at each maker’s own price, with no markup on top. Until a key is saved, gateway models can’t run, and Claude runs on your own key as before."}
       </span>
       {paused && st?.lastError && <span className="ink2" style={{ fontSize: 12.5 }}>{st.lastError}</span>}
       {on && !paused && <>
@@ -228,7 +227,7 @@ export async function aiTiles(): Promise<Record<"claude" | "gateway" | "models" 
     hookStates().catch(() => []),
   ]);
   const ok = !!state && claudeReady(state);
-  const claude = !state || !ok ? "Not set up" : state.gateway ? (state.via === "own" && state.ownKey && !state.ownKeyPaused ? "Your own key" : "Through the gateway") : inUse(state) === "hosted" ? "OPERATOR’s Claude" : "Your own key";
+  const claude = !state || !ok ? "Not set up" : state.gateway ? (state.via === "own" && state.ownKey && !state.ownKeyPaused ? "Your own key" : "Through the gateway") : "Your own key";
   const saved = others.filter((_, i) => keys[i]?.connected && !keys[i]?.paused).map((p) => p.name.replace(/ \(.*\)$/, ""));
   const listening = SOURCES.filter((s) => hooks.find((h) => h.source === s.id)?.connected).map((s) => s.name);
   return {

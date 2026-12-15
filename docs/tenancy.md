@@ -248,9 +248,6 @@ request that runs it as the job's org. One scheduler serves every org.
   runs as (`orgId()`), and touches only that org's rows.
   Slice 4: the app's page inside Shopify admin (`/shopify/install` with `embedded=1`) asks the same function, also only
   after Shopify's signature, and shows only whether the store is connected and that business's name, read as that org.
-  Slice 5a: the two billing webhooks come to the same route and the same lookup; the cloud edition's Shopify Billing
-  then runs as that org and writes only its own `ee_subscriptions` row and ledger. Its `shopify_billing` job is queued
-  by the scheduler as each org and run as the job's org.
 - **Telegram's /stop** (channels, `docs/channels.md`): the bot has one webhook for every business, so `/stop` asks
   `member_for_chat(kind, chat)` (`membersForChat` in `core/db.ts`, service role only), which returns only (org id,
   member id) pairs, and each unlink runs as that org through `withOrg`. Linking needs no lookup: the t.me link carries
@@ -412,9 +409,8 @@ name (`core/new-business-rules.ts`: trimmed, 1 to 120 characters) and, on the ho
 2. `newOrg`, as for a sign-up code or `npm run org:new`: the signer is the only owner, every agent off duty, every action
    type at Draft, the org switch off, no packs, nothing copied from the current business (each business connects its own
    accounts and Claude key in its own vault).
-3. As the new business: its owner email setting (the signer), then the edition's `afterNewBusiness()` slot: the hosted
-   edition starts its own 14-day trial (`startTrial`, the same helper the sign-up code and the Shopify claim use); the
-   open edition does nothing.
+3. As the new business: its owner email setting (the signer). No plan or trial starts: OPERATOR is free (decided
+   2026-12-15).
 4. The owner row is tied to the signer's auth user, the session switches to it, and the app opens `/start`.
 
 `/signup` sends someone already signed in to `/new-business` (no sign-up code needed from inside the app).
@@ -455,8 +451,7 @@ never shown, logged or put in a prompt.
 
 `claude()` (`integrations/anthropic.ts`) is async: it uses the org's own key when there is one;
 without one, **only the home org** falls back to the app's key, and any other org's run stops with
-a note to paste a key. Managed credits (card 128, slice 4) will let an org with credits use the
-app's key, metered. Only `integrations/anthropic.ts` opens the key (`check:mcp`).
+a note to paste a key. OPERATOR has no key of its own to lend (decided 2026-12-15). Only `integrations/anthropic.ts` opens the key (`check:mcp`).
 
 ## Card 135: no home business
 

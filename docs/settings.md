@@ -16,26 +16,25 @@ sections".)
 | `/settings/channels` | Channels | each approver links their own Telegram chat for their cards (`docs/channels.md`) |
 | `/settings/limits` | Limits | money and email caps, vendors, addresses that get no email |
 | `/settings/system` | System | the agents’ database and the token vault, read only (moved from Connections, decided 2026-12-05) |
-| `/settings/billing` | Billing (cloud edition) | plan, Claude credits, sign-up codes (admin business) |
-| `/settings/brain` | Shared brain (cloud edition) | sharing the business's counts; Playbook (admin business owners) |
+| `/settings/brain` | Shared brain (cloud edition) | sharing the business's counts; Playbook and sign-up codes (admin business owners) |
 | `/settings/audit` | Audit log | who did what, the latest 25, "Show more" for 100 |
 
 `app/(room)/settings/layout.tsx` draws the page title and the section menu; each section is a
 `page.tsx` under it. On a desktop the menu is a column on the left, each section with a one-line
 hint. At 860px and below it becomes a row of chips that scrolls sideways, above the section.
 
-The core sections are listed once, in `dashboard/settings-sections.ts`. The paid layer adds its
+The core sections are listed once, in `dashboard/settings-sections.ts`. The cloud layer adds its
 sections through the `settingsSections` extension slot (it replaces `SettingsCards`): each entry is a
 slug, a label, a hint and a server component. `app/(room)/settings/[section]/page.tsx` draws an
 extension section by its slug, and answers not found for any other slug, so the open edition has
-no Billing or Shared brain section at all. A core section's own folder always wins over the
+no Shared brain section at all. (Billing went with the plan and credits, decided 2026-12-15.) A core section's own folder always wins over the
 dynamic one.
 
 ## Links that still say `#billing`
 
-Older links (`/settings#billing`, `#brain`, `#playbook`) land on General. The section menu sees the
-hash in the browser and moves to the section once. Every redirect in code now goes to the section
-itself (Stripe's return pages, the billing, brain, playbook and sign-up code actions), and server
+Older links (`/settings#brain`, `#playbook`) land on General. The section menu sees the
+hash in the browser and moves to the section once (`#billing` stays on General: there is no billing). Every redirect in code now goes to the section
+itself (the brain, playbook and sign-up code actions), and server
 actions revalidate the whole settings layout, so a change shows on whichever section it was made.
 
 ## Dropdowns

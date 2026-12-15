@@ -10,7 +10,7 @@ import { loadHandbookRows, loadSectionRows } from "@/core/handbook";
 import { interviewHistory, INTERVIEW_MISSING } from "@/core/brand-interview";
 import { setupState } from "@/core/setup";
 import { claudeState } from "@/dashboard/claude";
-import { claudeReady } from "@/core/claude-choice-rules";
+import { claudeReady } from "@/core/claude-key-rules";
 import { HANDBOOK_HREF, brandCards, handbookEditHref, cardLinesFor, checkSection, draftsOf, isSectionId, keptOf, sectionOf, sectionPrompt, type SectionId } from "@/core/handbook-rules";
 import { INTERVIEW_CAP_USD, railOf, stepOf } from "@/core/brand-interview-rules";
 import { WALK_IDS, brandWalkHref, minutesFor, walkNext, walkSteps, type BrandWay } from "@/core/brand-onboarding-rules";

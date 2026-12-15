@@ -95,11 +95,10 @@ instead"); approvers keep it, since `draft_brand` is the owner's. A section's ow
 Where the browser can't copy, the prompt is shown to select by hand. The status also asks at once when the tab comes
 back into view.
 
-## Free during setup
+## Setup runs
 
 A run with the trigger `setup` starts only when `setupRunBlock` allows it (`core/runs.ts`): the snapshot under the Chief
-of Staff before any department exists. The paid layer counts `setup` runs (and the brand interview's) against the free
-allowance until setup is finished (`setupFreeOpen` in `ee/credits.ts`).
+of Staff before any department exists. Like every run, it thinks on the business's own Claude key.
 
 ## What agents read
 

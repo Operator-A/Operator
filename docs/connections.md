@@ -70,7 +70,7 @@ scope words, chips, states, limit lines and merged history).
   read services, so it streams in behind plain tiles.
 - The rules in code are one dark line that opens the list. Supabase and the token vault moved to Settings › System.
 - Old links still land: `?c=` on a connection's page, `?s=<id>` and `?s=new` on a server's page and the add form,
-  `?claude=` and `?credits=` on the Claude page.
+  `?claude=` on the Claude page.
 
 Tests: `check:conn-glance` (chips match the Tools tab rows, the removed cards and pane are gone, old links redirect,
 the pages exist, System holds the database and vault), `check:speed`, `check:settings-sections`.

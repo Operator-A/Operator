@@ -467,7 +467,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.match(read("dashboard/brandActions.ts"), /revalidatePath\("\/handbook", "layout"\)/, "keeps refresh every Handbook page");
   assert.match(read("dashboard/brandActions.ts"), /revalidatePath\(`\/handbook\/walk\/\$\{section\}`\)/, "interview messages refresh the walk");
   const start = read("app/start/page.tsx");
-  assert.match(start, /!claudeReady\(claude\) \? <ClaudeChoice [^>]*back="start"/);
+  assert.match(start, /!claudeReady\(claude\) \? <ClaudeKey state=\{claude\}/);
 }
 
 // ---- handbook slice 1: About us and the Policies, the chapter budgets in the card, the Handbook page, the renames

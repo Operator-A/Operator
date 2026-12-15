@@ -199,14 +199,14 @@ assert.match(install, /const signed = shopifySignedShop\(q\);\n  if \("problem" 
 assert.match(install, /"content-security-policy": embeddedFrameAncestors\(shop\)/, "framed only by that store's admin");
 assert.match(install, /startShopifyApp\(shop, redirectUri, \{ claim: true \}\)/, "with nobody signed in, OAuth still runs first");
 // slice 5b: Make my account from a claim opens the no-code sign-up under /shopify (where the claim cookie is sent), only in
-// the hosted edition; the cookie stays on /shopify; a store connected to a business billed through Shopify goes on to approve
+// the hosted edition; the cookie stays on /shopify
 {
   const claimPage = read("app/shopify/claim/page.tsx");
-  assert.match(claimPage, /const signup = !!\(extensions\.SignupPage && extensions\.shopifyBilling\)/);
+  assert.match(claimPage, /const signup = !!extensions\.ShopifySignupPage;/);
   assert.match(claimPage, /\{signup && <a className="claim-btn" href="\/shopify\/signup">Make my account<\/a>\}/);
   assert.ok(!/\/signup\?next/.test(claimPage), "no longer the code sign-up");
   assert.match(callback, /path: "\/shopify"/, "the claim cookie is sent only under /shopify");
-  assert.match(callback, /if \(next\) back = new URL\(next, req\.url\)/);
+  assert.doesNotMatch(callback, /approve|billing/i, "connecting a store goes straight back: no plan to approve");
 }
 assert.match(callback, /if \(shopifyPendingIsClaim\(pending\)\) return claim\(req, pending\)/);
 assert.match(mcp, /export function finishShopifyClaim[\s\S]*?shopifySignedShop\(q\)[\s\S]*?q\.get\("state"\) !== p\.state[\s\S]*?return \{ shop: p\.shop, claim: seal\(/, "a claim is checked like a sign-in");

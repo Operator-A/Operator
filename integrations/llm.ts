@@ -66,7 +66,7 @@ export interface ClaudeDeps {
   viaGateway: (key: string) => ClaudeMessages;
   /** The business's own Claude key, the backup; null when it has none. */
   own: () => Promise<ClaudeMessages | null>;
-  /** The usual client: its own key, else OPERATOR credits (integrations/anthropic.ts claude()). */
+  /** The usual client: the business's own Claude key (integrations/anthropic.ts claude()). */
   usual: () => Promise<ClaudeMessages>;
   /** Which key goes first when both are saved (core/claude-via.ts): the gateway, or the business's own Claude key. */
   via: () => Promise<ClaudeVia>;
@@ -88,10 +88,10 @@ const CLAUDE_LIVE: ClaudeDeps = {
 /**
  * Claude. With an AI Gateway key saved (conductor ticket 1b, decided 2026-11-25), every turn goes through the gateway,
  * billed by Vercel at Anthropic's price; if the gateway can't run it (down, refused, a request it won't take), the
- * turn is sent again on the business's own Claude key when it has one, never on credits. A used-up gateway budget
+ * turn is sent again on the business's own Claude key when it has one. A used-up gateway budget
  * (402) stops the run instead: the owner set that budget as a limit. With both keys saved, the owner may pick their own
  * Claude key to go first (Connections > Claude, decided 2026-11-25); then the gateway is the one backup try. Without a
- * gateway key: the business's own key or OPERATOR credits, as before. Keeps what only Claude has: prompt caching on every turn (card 200), effort, and,
+ * gateway key: the business's own key, as before. Keeps what only Claude has: prompt caching on every turn (card 200), effort, and,
  * straight to Anthropic, the server-side refusal fallback.
  */
 export const claudeClient = (stand?: ClaudeMessages, deps: ClaudeDeps = CLAUDE_LIVE): ModelClient => ({
@@ -117,7 +117,7 @@ export const claudeClient = (stand?: ClaudeMessages, deps: ClaudeDeps = CLAUDE_L
       } catch (e) {
         const status = typeof (e as { status?: unknown }).status === "number" ? (e as { status: number }).status : null;
         const said = scrubSecrets(e instanceof Error ? e.message : String(e), [gw]).slice(0, 160);
-        if (status !== null && budgetGone(status)) throw new Error("The AI Gateway key’s budget in Vercel is used up, so this run stopped. Raise it in Vercel under AI Gateway > API Keys, or add credits.");
+        if (status !== null && budgetGone(status)) throw new Error("The AI Gateway key’s budget in Vercel is used up, so this run stopped. Raise it in Vercel under AI Gateway > API Keys, or add credits in Vercel.");
         if (status !== null && keyRefused(status)) await deps.pauseGateway(`AI Gateway refused the key (${status}) during a Claude run`, gw);
         throw new GatewayDown(`The AI Gateway couldn’t run Claude (${status ?? "no answer"}: ${said})`);
       }
@@ -250,7 +250,7 @@ export const imageClient = (provider: ModelProvider, deps: ProviderDeps = LIVE):
         await deps.pause(provider, `${p.name} refused the key (${res.status}) making a picture`, key);
         throw new Error(`${p.name} refused the key (${res.status}), so it is paused. Paste a working key on ${keyPlace(p)}.`);
       }
-      if (provider === "gateway" && budgetGone(res.status)) throw new Error("The AI Gateway key’s budget in Vercel is used up, so no picture was made. Raise it in Vercel under AI Gateway > API Keys, or add credits.");
+      if (provider === "gateway" && budgetGone(res.status)) throw new Error("The AI Gateway key’s budget in Vercel is used up, so no picture was made. Raise it in Vercel under AI Gateway > API Keys, or add credits in Vercel.");
       throw new Error(`${p.name} answered ${res.status}: ${said}`);
     }
     const json = await res.json() as { data?: { b64_json?: string }[]; usage?: { output_tokens?: number; input_tokens?: number; input_tokens_details?: { text_tokens?: number; image_tokens?: number } } };

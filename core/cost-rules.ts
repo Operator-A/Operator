@@ -50,15 +50,6 @@ export function runCost(real: RealCost | null, estimate: number | null): RunCost
   return { perRun: null, basis: "unknown", runs: 0 };
 }
 
-/** Who pays: the business's own Claude key, or OPERATOR credits (card 128, slice 4) at cost plus the margin. */
-export type Billing = "own_key" | "credits";
-export const CREDITS_MARGIN = 1.2;
-/**
- * Who pays a business's runs: its own Claude key whenever it has one; otherwise credits on the hosted
- * edition, and its own key (none yet, so runs are refused) on the open edition.
- */
-export const billingFor = (o: { ownKey: boolean; edition: "open" | "cloud" }): Billing => (o.ownKey || o.edition === "open" ? "own_key" : "credits");
-
 /** "$0.18", "$0.006", "under $0.001". */
 export function usd(v: number): string {
   if (v > 0 && v < 0.001) return "under $0.001";

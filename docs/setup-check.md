@@ -32,8 +32,7 @@ against the domains and the pages fetched. Steps are plain text (text params ref
   background (`after()` with the org carried), so the founder isn't held for a minute or two. The card
   polls `setupCheckState`. A row still running after 10 minutes counts as failed and can run again.
 - Every check is a logged run through `withRun`. In setup, before any department exists, it is a `setup`
-  run and counts against free setup (`SETUP_FREE_USD`, $3 since 2026-11-22); otherwise a `preview` run on
-  credits. In setup the first `SETUP_CHECKS_FREE` tools are checked on their own; later ones get a button.
+  run; otherwise a `preview` run. Both think on the business's own Claude key. In setup the first `SETUP_CHECKS_FREE` tools are checked on their own; later ones get a button.
 - Its own limits: `SETUP_CHECK_LIMITS` (16 steps, $0.30), about $0.25 a tool.
 - Findings are saved in `setup_checks` (one row per business and tool) only after a run that finished.
 

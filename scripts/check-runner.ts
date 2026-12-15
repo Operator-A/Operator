@@ -148,7 +148,7 @@ async function main() {
   for (const m of MODEL_LIST.filter((x) => x.provider === "gateway")) assert.match(m.id, /^[a-z]+\/[a-z0-9.-]+$/, `${m.id} is a gateway name`);
   assert.equal(costUsd("openai/gpt-6.2-sol", 1_000_000, 100_000), 3, "a gateway model is billed at the maker's own price, in code");
 
-  // Claude through the AI Gateway (conductor ticket 1b), the own key as backup, never credits
+  // Claude through the AI Gateway (conductor ticket 1b), the own key as backup
   assert.equal(gatewayClaudeId("claude-sonnet-5-5"), "anthropic/claude-sonnet-5.5");
   assert.equal(gatewayClaudeId("claude-haiku-5-5"), "anthropic/claude-haiku-5.5");
   const GW = "vck_" + "g".repeat(40);
@@ -170,7 +170,7 @@ async function main() {
   assert.equal(c1.model, "claude-sonnet-5-5", "billed by the model the run asked for");
   ccalls.length = 0;
   await claudeClient(undefined, cdeps({ gw: null })).turn(turnReq);
-  assert.equal(ccalls[0].via, "usual", "no gateway key: own key or credits, as before");
+  assert.equal(ccalls[0].via, "usual", "no gateway key: the own key, as before");
   assert.deepEqual(ccalls[0].body.betas, ["server-side-fallback-2026-07-01"]);
   ccalls.length = 0;
   await claudeClient(undefined, cdeps({ fail: { status: 503 }, own: true })).turn(turnReq);
@@ -184,7 +184,7 @@ async function main() {
   ccalls.length = 0;
   const noOwn = await claudeClient(undefined, cdeps({ fail: { status: 500 } })).turn(turnReq).then(() => "", (e: Error) => e.message);
   assert.match(noOwn, /no Claude key of your own to fall back on/);
-  assert.ok(!noOwn.includes(GW) && !ccalls.some((c) => c.via === "usual"), "never falls back to credits, and never echoes the key");
+  assert.ok(!noOwn.includes(GW) && !ccalls.some((c) => c.via === "usual"), "never falls back to the usual client, and never echoes the key");
   ccalls.length = 0;
   const budget = await claudeClient(undefined, cdeps({ fail: { status: 402 }, own: true })).turn(turnReq).then(() => "", (e: Error) => e.message);
   assert.match(budget, /budget in Vercel is used up/);
@@ -208,14 +208,14 @@ async function main() {
   ccalls.length = 0;
   const both = await claudeClient(undefined, cdeps({ via: "own", own: true, ownFail: { status: 500 }, fail: { status: 503 } })).turn(turnReq).then(() => "", (e: Error) => e.message);
   assert.match(both, /Your own Claude key couldn’t run Claude .*AI Gateway couldn’t run Claude \(503.*either/);
-  assert.ok(!both.includes(GW) && !ccalls.some((c) => c.via === "usual"), "both down: stops, never credits, never echoes the key");
+  assert.ok(!both.includes(GW) && !ccalls.some((c) => c.via === "usual"), "both down: stops, never the usual client, never echoes the key");
   assert.deepEqual(ccalls.map((c) => c.via), ["own", "gateway"], "each key tried once");
   ccalls.length = 0;
   const bud2 = await claudeClient(undefined, cdeps({ via: "own", own: true, ownFail: { status: 500 }, fail: { status: 402 } })).turn(turnReq).then(() => "", (e: Error) => e.message);
   assert.match(bud2, /budget in Vercel is used up/, "the backup's used-up budget is said plainly");
   ccalls.length = 0;
   await claudeClient(undefined, cdeps({ via: "own", own: false })).turn(turnReq);
-  assert.deepEqual(ccalls.map((c) => c.via), ["gateway"], "own key picked but forgotten: the gateway, never credits");
+  assert.deepEqual(ccalls.map((c) => c.via), ["gateway"], "own key picked but forgotten: the gateway, never the usual client");
   ccalls.length = 0;
   await claudeClient(undefined, cdeps({ via: "own", gw: null })).turn(turnReq);
   assert.deepEqual(ccalls.map((c) => c.via), ["usual"], "no gateway key: the choice doesn't apply, as before");
