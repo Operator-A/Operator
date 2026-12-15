@@ -15,6 +15,8 @@ import { noteEdits, putBackStep, saveFromTalk, talk, undoChange } from "@/core/j
 import type { ChatTurn } from "@/core/job-chat-rules";
 import type { JobMap } from "@/core/jobmap-rules";
 import { draftInputs } from "./jobmaps";
+import { deskUploadSlot, putRunFileOnDesk, putWordsOnDesk, takeDeskUpload, takeOffDesk } from "@/core/job-desk";
+import { audit } from "@/core/audit";
 
 interface Result { ok: boolean; text: string; href?: string; problems?: Problem[] }
 const fail = (e: unknown): Result => ({ ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) });
@@ -192,4 +194,66 @@ export async function pulseOf(runId: string): Promise<{ sig: string; going: bool
 export async function overviewPulseOf(): Promise<string | null> {
   const { no } = await asRole("viewer"); if (no) return null;
   try { return await overviewPulse(); } catch { return null; }
+}
+
+// ---- The job desk (picture references slice 2, decided 2026-12-15): owner only, like the map. Each is logged on Audit.
+type Up = { ok: true; id: string; ext: string; url: string } | { ok: false; text: string };
+
+/** Where to send a desk upload: checked first (size, type, the desk's room); the path is code's, the bytes checked on arrival. Owner. */
+export async function startDeskUpload(jobId: string, size: number, type: string, name: string): Promise<Up> {
+  const { no } = await asRole("owner"); if (no) return { ok: false, text: no.text };
+  if (!UUID.test(jobId)) return { ok: false, text: "That job isn't here." };
+  try { return await deskUploadSlot(jobId, size, type, name); } catch (e) { return { ok: false, text: fail(e).text }; }
+}
+
+/** The desk upload arrived: read and checked again, then kept on the desk. Owner. */
+export async function finishDeskUpload(jobId: string, id: string, ext: string, name: string): Promise<Result> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (!UUID.test(jobId) || !UUID.test(id)) return { ok: false, text: "That upload isn't here." };
+  try {
+    const res = await takeDeskUpload(jobId, id, ext, name);
+    if (!res.ok) return res;
+    await audit(me, "desk_upload", jobId, { name: res.file.name, kind: res.file.kind, bytes: res.file.bytes });
+    redraw(jobId);
+    return { ok: true, text: `${res.file.name} is on the desk.` };
+  } catch (e) { return fail(e); }
+}
+
+/** Puts a run's picture, clip or upload on its job's desk (a copy, kept until taken off). Owner. */
+export async function putFileOnDesk(jobId: string, runId: string, fileId: string): Promise<Result> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (![jobId, runId, fileId].every((x) => UUID.test(x))) return { ok: false, text: "That file isn't here." };
+  try {
+    const res = await putRunFileOnDesk(jobId, runId, fileId);
+    if (!res.ok) return { ok: false, text: res.text };
+    await audit(me, "desk_put_file", jobId, { run: runId, file: fileId });
+    redraw(jobId);
+    return { ok: true, text: "On the desk." };
+  } catch (e) { return fail(e); }
+}
+
+/** Puts a done step's words on its job's desk as a Markdown file. Owner. */
+export async function putStepWordsOnDesk(jobId: string, runId: string, stepKey: string): Promise<Result> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (!UUID.test(jobId) || !UUID.test(runId) || !/^[\w-]{1,30}$/.test(stepKey)) return { ok: false, text: "That step isn't here." };
+  try {
+    const res = await putWordsOnDesk(jobId, runId, stepKey);
+    if (!res.ok) return { ok: false, text: res.text };
+    await audit(me, "desk_put_words", jobId, { run: runId, step: stepKey });
+    redraw(jobId);
+    return { ok: true, text: "On the desk." };
+  } catch (e) { return fail(e); }
+}
+
+/** Takes a file off a job's desk. A step that still looks at it can't start until the map picks another. Owner. */
+export async function takeDeskFileOff(jobId: string, id: string): Promise<Result> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (!UUID.test(jobId) || !UUID.test(id)) return { ok: false, text: "That file isn't here." };
+  try {
+    const res = await takeOffDesk(jobId, id);
+    if (!res.ok) return { ok: false, text: res.text };
+    await audit(me, "desk_take_off", jobId, { file: id });
+    redraw(jobId);
+    return { ok: true, text: "Taken off the desk." };
+  } catch (e) { return fail(e); }
 }

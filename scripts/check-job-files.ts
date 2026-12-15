@@ -150,7 +150,7 @@ assert.match(ys, /got\.run\.state !== "running"/);
 const rp = jm.slice(jm.indexOf("async function runPictureStep"), jm.indexOf("\n// ---- Your file steps"));
 assert.match(rp, /withRun\(s\.doer, run\.practice \? PRACTICE_TRIGGER : JOBMAP_TRIGGER/, "every picture is made inside a run of the step's own doer");
 assert.match(rp, /if \(most > cap\) return block\(`The pictures would cost about/, "the cost is checked in code before anything is made");
-assert.match(rp, /takesPictures\(m\) \? files\.filter/, "earlier pictures go only to a model that looks at them");
+assert.match(rp, /const refs = takesPictures\(m\) \? looks\./, "earlier pictures (and desk pictures) go only to a model that looks at them");
 assert.match(rp, /sniff\(got\.bytes\)/, "what comes back is checked to be a picture");
 assert.doesNotMatch(rp, /callWriteTool|gateway|sendEmail|fetch\(/, "a picture step sends nothing anywhere");
 const spec = jm.slice(jm.indexOf("function doerSpec"), jm.indexOf("\n}", jm.indexOf("function doerSpec")));

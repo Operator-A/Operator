@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { JobRow, RunRow, StepHandoff, StepRow } from "@/core/jobmaps";
 import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
-import { ASK_WORDS, moneyWords, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, pickChoices, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
+import { ASK_WORDS, givesPictures, moneyWords, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, pickChoices, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { jobFileFor } from "@/core/job-catalog-rules";
 import { OPERATOR_VERSION } from "@/core/version";
 import { AnswerStep, CheckStep, ClampWhy, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, StartRun, StepFold, StepLevel, StepOffer, StopRun, type FoldHead } from "./jobsClient";
@@ -15,6 +15,9 @@ import { overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules"
 import { OverviewMap } from "./overview";
 import { InClaude } from "./inClaude";
 import type { FileView } from "@/core/job-files";
+import type { DeskView } from "@/core/job-desk";
+import { DESK_CAPS, deskBadge, deskFromWords, deskRoomWords } from "@/core/job-desk-rules";
+import { DeskUpload, JobTabs, PutOnDesk, TakeOff } from "@/dashboard/components/jobDesk";
 import { imageModel } from "@/core/image-rules";
 import { sizeWords } from "@/core/job-file-rules";
 import { videoModel } from "@/core/video-rules";
@@ -152,7 +155,7 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {} }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk }: {
   job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; tz: string; canAct: boolean; owner: boolean;
   models: Readonly<Record<string, string>>; tools: Readonly<Record<string, string>>; missing?: string;
   /** Each tool step's level and OPERATOR's suggestion, by step key (slice 3). */
@@ -171,8 +174,16 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   inClaude?: Readonly<Record<string, { url: string; firedAt: string; finishedAt: string | null }>>;
   /** Each step's connection marks and its model's mark, by step key, from code profiles (decided 2026-12-15). */
   marks?: Readonly<Record<string, StepMarks>>;
+  /** The job's desk with short signed links (picture references slice 2), or why it can't be read; left out, no desk shows. */
+  desk?: { files: readonly DeskView[] } | { missing: string };
+  /** What of this run is on the desk already: its files by id, and the steps whose words were kept (with the file's name). */
+  onDesk?: { files: readonly string[]; words: Readonly<Record<string, string>> };
 }) {
   const map = run ? run.steps : job.steps;
+  const deskFiles = desk && "files" in desk ? desk.files : [];
+  const deskName = new Map(deskFiles.map((f) => [f.id, f.name]));
+  // Put on desk shows only for the owner, on a run, once the desk is set up (picture references slice 2)
+  const putting = owner && !!run && !!desk && "files" in desk ? { jobId: job.id, runId: run.id, on: new Set(onDesk?.files ?? []) } : null;
   const titles = new Map(map.map((s) => [s.key, s.title]));
   const shows = runShows(run, steps);
   const going = run?.state === "running";
@@ -243,7 +254,17 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                       <p>{r.output}</p>
                     </details>
                   )}
-                  {files[s.key]?.length ? <StepFiles files={files[s.key]} /> : null}
+                  {(s.kind === "picture" || (s.kind === "video" && s.fromDesk)) && (() => {
+                    // what it looks at: earlier steps' pictures and desk pictures (picture references slice 2)
+                    const steps_ = s.kind === "picture" ? s.waitsOn.flatMap((k) => { const n = map.findIndex((x) => x.key === k); return n >= 0 && givesPictures(map[n]) ? [`${n + 1}. ${map[n].title}`] : []; }) : [];
+                    const fromDesk = (s.kind === "picture" ? s.desk ?? [] : s.fromDesk ? [s.fromDesk] : []).map((id) => `Desk · ${deskName.get(id) ?? "a file that's gone"}`);
+                    const all = [...steps_, ...fromDesk];
+                    return all.length ? <span className="jb-sub jd-looked">{s.kind === "video" ? "Starts from" : st === "done" ? "Looked at" : "Looks at"}: {all.join(" · ")}</span> : null;
+                  })()}
+                  {files[s.key]?.length ? <StepFiles files={files[s.key]} put={putting} /> : null}
+                  {putting && st === "done" && r?.output && (s.kind === "model" || s.kind === "compare" || s.kind === "claude" || (s.kind === "you" && s.ask === "text")) && (
+                    <div className="jd-wordsput"><PutOnDesk jobId={job.id} runId={putting.runId} stepKey={s.key} on={!!onDesk?.words[s.key]} as={onDesk?.words[s.key]} /></div>
+                  )}
                   {mine && s.kind === "you" && s.ask !== "choose" && (() => {
                     // your step gets what the steps before handed on, ready to download (mockup: "picture and caption ready")
                     const ins = s.waitsOn.flatMap((k) => files[k] ?? []);
@@ -314,7 +335,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
         <div className="jb-banner"><b>Practice run.</b> Real data and real models, but every send or write only shows as a preview, and your steps are answered here. Nothing leaves the business.</div>
       )}
       {run && run.version !== job.version && <p className="jb-note">This run uses the map as it was when it started (version {run.version}); the map has changed since.</p>}
-      <div className="jb-split">
+      <JobTabs desk={desk && "files" in desk ? desk.files.length : null}>
         {going && run ? <JobPulse runId={run.id} sig={pulseKey(steps)}>{stepsList}</JobPulse> : stepsList}
         <aside className="jb-side">
           {offers.map((s) => (
@@ -333,7 +354,8 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
               {owner && <Link href={`/jobs/${job.id}/edit`} className="jb-btn">Edit map</Link>}
             </div>
           ))}
-          <div className="jb-glass jb-box">
+          {desk && <DeskBox jobId={job.id} desk={desk} owner={owner} steps={job.steps} runs={runs} tz={tz} />}
+          <div className="jb-glass jb-box jd-runsbox">
             <span className="jb-lab">Runs</span>
             {!runs.length && <span className="jb-sub">Not run yet. A practice run sends nothing: start there.</span>}
             {runs.map((x) => (
@@ -357,22 +379,72 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
             );
           })()}
         </aside>
-      </div>
+      </JobTabs>
       {canAct && <div className="jb-runfoot phone-only">{runButtons}</div>}
     </div>
   );
 }
 
 /** A step's pictures, videos and files (jobs slices 5a, 5c): pictures as a grid, a video to play, any file as a download, each on a short signed link. */
-function StepFiles({ files }: { files: readonly FileView[] }) {
+function StepFiles({ files, put = null }: { files: readonly FileView[]; put?: { jobId: string; runId: string; on: ReadonlySet<string> } | null }) {
+  // the owner's Put on desk under each file (picture references slice 2): a copy kept for this job until taken off
+  const putBtn = (f: FileView) => (put ? <PutOnDesk jobId={put.jobId} runId={put.runId} fileId={f.id} on={put.on.has(f.id)} /> : null);
   return (
     <div className="jb-pics">
       {files.map((f, i) => f.kind === "video"
-        ? <div key={f.id} className="jb-vid">{f.url ? <video src={f.url} controls playsInline preload="metadata" aria-label={f.name} /> : <span className="jb-pic-ph">Video {i + 1}</span>}<a className="jb-pic-name" href={f.url ?? undefined} download={f.name} target="_blank" rel="noopener noreferrer">{f.name} · {sizeWords(f.bytes)} · Download</a></div>
+        ? <div key={f.id} className="jb-vid">{f.url ? <video src={f.url} controls playsInline preload="metadata" aria-label={f.name} /> : <span className="jb-pic-ph">Video {i + 1}</span>}<a className="jb-pic-name" href={f.url ?? undefined} download={f.name} target="_blank" rel="noopener noreferrer">{f.name} · {sizeWords(f.bytes)} · Download</a>{putBtn(f)}</div>
         : f.kind === "picture"
-        ? <a key={f.id} className="jb-pic" href={f.url ?? undefined} download={f.name} target="_blank" rel="noopener noreferrer">{/* eslint-disable-next-line @next/next/no-img-element -- a short signed link to a private picture, not a static asset */}
-{f.url ? <img src={f.url} alt={f.name} loading="lazy" /> : <span className="jb-pic-ph">Picture {i + 1}</span>}<span className="jb-pic-name">{f.name}</span></a>
-        : <a key={f.id} className="jb-file" href={f.url ?? undefined} download={f.name} target="_blank" rel="noopener noreferrer"><b>{f.name}</b><span>PDF · {sizeWords(f.bytes)}</span></a>)}
+        ? <div key={f.id} className="jd-picwrap"><a className="jb-pic" href={f.url ?? undefined} download={f.name} target="_blank" rel="noopener noreferrer">{/* eslint-disable-next-line @next/next/no-img-element -- a short signed link to a private picture, not a static asset */}
+{f.url ? <img src={f.url} alt={f.name} loading="lazy" /> : <span className="jb-pic-ph">Picture {i + 1}</span>}<span className="jb-pic-name">{f.name}</span></a>{putBtn(f)}</div>
+        : <div key={f.id} className="jd-picwrap"><a className="jb-file" href={f.url ?? undefined} download={f.name} target="_blank" rel="noopener noreferrer"><b>{f.name}</b><span>PDF · {sizeWords(f.bytes)}</span></a>{putBtn(f)}</div>)}
+    </div>
+  );
+}
+
+const DOC_ICON = <svg width="30" height="36" viewBox="0 0 24 28" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 1h11l6 6v19H4z" /><path d="M15 1v6h6" /></svg>;
+
+/**
+ * The job's desk (picture references slice 2, boards "Job page with desk" and "Phone desk"): reference material kept for this
+ * job until the owner takes it off. Desktop: a grid of tiles, a note and a list with Take off. Phone (its own tab): cards with
+ * Take off and a dashed Upload to desk tile. Everyone in the business sees it; only the owner changes it.
+ */
+function DeskBox({ jobId, desk, owner, steps, runs, tz }: { jobId: string; desk: { files: readonly DeskView[] } | { missing: string }; owner: boolean; steps: readonly JobStep[]; runs: readonly RunRow[]; tz: string }) {
+  if ("missing" in desk) return <div className="jb-glass jb-box jd-desk"><span className="jb-lab">Desk</span><span className="jb-sub">{desk.missing}</span></div>;
+  const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: tz, month: "short", day: "numeric" });
+  const runDay = (id: string | null) => { const r = id ? runs.find((x) => x.id === id) : null; return r ? day(r.started_at) : null; };
+  const meta = (f: DeskView) => deskFromWords(f, sizeWords(f.bytes), runDay(f.fromRun), f.stepKey ? steps.findIndex((x) => x.key === f.stepKey) + 1 || null : null);
+  const thumb = (f: DeskView) => f.kind === "picture" && f.url
+    ? <span className="jd-thumb">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a short signed link to a private picture, not a static asset */}
+        <img src={f.url} alt="" loading="lazy" />
+      </span>
+    : <span className={`jd-thumb jd-${f.kind}`}>{f.kind === "file" ? DOC_ICON : null}<b>{deskBadge(f)}</b></span>;
+  const n = desk.files.length;
+  return (
+    <div className="jb-glass jb-box jd-desk" id="desk">
+      <div className="jd-head"><span className="jb-lab">Desk · {n} of {DESK_CAPS.perJob}</span>{owner && n < DESK_CAPS.perJob && <DeskUpload jobId={jobId} />}</div>
+      <p className="jd-note phone-only">Reference material kept for this job until you take it off. Steps use the files you tick on Edit map.</p>
+      {n > 0 && (
+        <div className="jd-grid">
+          {desk.files.map((f) => (
+            <div key={f.id} className="jd-tile">
+              <a href={f.url ?? undefined} target="_blank" rel="noopener noreferrer" download={f.name} className="jd-tlink">{thumb(f)}<span className="jd-name" title={f.name}>{f.name}</span></a>
+              <span className="jd-meta">{meta(f)}</span>
+              {owner && <span className="jd-tilebtn"><TakeOff jobId={jobId} id={f.id} name={f.name} button /></span>}
+            </div>
+          ))}
+          {owner && n < DESK_CAPS.perJob && <span className="jd-tileadd"><DeskUpload jobId={jobId} tile /></span>}
+        </div>
+      )}
+      {!n && <span className="jb-sub">Nothing on the desk yet. {owner ? "Upload a photo, logo, PDF or text file, or put a run’s picture or a step’s words here." : "The owner adds reference files here."}</span>}
+      {!n && owner && <span className="jd-tileadd phone-only"><DeskUpload jobId={jobId} tile /></span>}
+      <span className="jd-note desk-only">Pictures, PDFs, text and a step’s words, kept until you take them off. Steps use the ones you tick on Edit map. Only you can change the desk.</span>
+      {n > 0 && (
+        <div className="jd-list">
+          {desk.files.map((f) => <div key={f.id} className="jd-row"><span className="jd-rowt">{f.name} · {meta(f)}</span>{owner && <TakeOff jobId={jobId} id={f.id} name={f.name} />}</div>)}
+        </div>
+      )}
+      <span className="jd-room phone-only">{deskRoomWords(n)}</span>
     </div>
   );
 }

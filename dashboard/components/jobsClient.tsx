@@ -374,19 +374,23 @@ type Draft = {
   vidModel: string; seconds: VideoSeconds;
   /** a Claude task step (decided 2026-12-14): which of the owner's Claude tasks does it */
   task: string;
+  /** desk pictures a picture step looks at (picture references slice 2); a video's desk start is `from` = "desk:<id>" */
+  desk: string[];
 };
-const blank = (model: string, picModel = "", vidModel = ""): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, brief: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "", pickFrom: false, picModel, size: "1024x1024", count: 1, from: "", modelB: "", vidModel, seconds: 5, task: "" });
+const blank = (model: string, picModel = "", vidModel = ""): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, brief: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "", pickFrom: false, picModel, size: "1024x1024", count: 1, from: "", modelB: "", vidModel, seconds: 5, task: "", desk: [] });
 function toDraft(s: JobStep, model: string, picModel = "", vidModel = ""): Draft {
   const d = { ...blank(model, picModel, vidModel), key: s.key, title: s.title, kind: s.kind, goesIn: s.goesIn, comesOut: s.comesOut, doneWhen: s.doneWhen, waitsOn: [...s.waitsOn] };
   if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, teammate: s.teammate, brief: s.brief ?? "", ...(s.kind === "action" ? { action: s.action } : { shape: s.shape, check: !!s.check }) });
   if (s.kind === "code") Object.assign(d, { op: s.op, unit: s.unit, a: "step" in s.a ? `@${s.a.step}` : String(s.a.value), b: "step" in s.b ? `@${s.b.step}` : String(s.b.value) });
   if (s.kind === "you") Object.assign(d, { ask: s.ask, options: s.options.join("\n"), unit: s.unit, from: s.from ?? "", pickFrom: s.ask === "pick" && !!s.from });
   if (s.kind === "compare") Object.assign(d, { model: s.model, modelB: s.modelB, instructions: s.instructions, doer: s.doer, doerB: s.doerB, doneWhen: "" });
-  if (s.kind === "picture") Object.assign(d, { picModel: s.model, instructions: s.instructions, size: s.size, count: s.count, doer: s.doer, doneWhen: s.doneWhen === PICTURE_DONE ? "" : s.doneWhen });
-  if (s.kind === "video") Object.assign(d, { vidModel: s.model, from: s.from, seconds: s.seconds, instructions: s.instructions, doer: s.doer, doneWhen: "" });
+  if (s.kind === "picture") Object.assign(d, { picModel: s.model, instructions: s.instructions, size: s.size, count: s.count, doer: s.doer, doneWhen: s.doneWhen === PICTURE_DONE ? "" : s.doneWhen, desk: [...(s.desk ?? [])] });
+  if (s.kind === "video") Object.assign(d, { vidModel: s.model, from: s.fromDesk ? `${DESK_FROM}${s.fromDesk}` : s.from, seconds: s.seconds, instructions: s.instructions, doer: s.doer, doneWhen: "" });
   if (s.kind === "claude") Object.assign(d, { task: s.task, instructions: s.instructions, doneWhen: s.doneWhen === CLAUDE_DONE ? "" : s.doneWhen });
   return d;
 }
+/** A video step's start from a desk picture, in the editor's `from` (picture references slice 2). */
+const DESK_FROM = "desk:";
 const side = (v: string) => (v.startsWith("@") ? { step: v.slice(1) } : { value: Number(v) });
 function fromDraft(d: Draft): Record<string, unknown> {
   const base = { key: d.key, title: d.title, kind: d.kind, goesIn: d.goesIn, comesOut: d.comesOut, doneWhen: d.doneWhen, waitsOn: d.waitsOn };
@@ -395,8 +399,8 @@ function fromDraft(d: Draft): Record<string, unknown> {
   if (d.kind === "action") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, action: d.action, doer: d.doer, ...tm };
   if (d.kind === "code") return { ...base, op: d.op, a: side(d.a), b: side(d.b), unit: d.unit };
   if (d.kind === "compare") return { ...base, model: d.model, modelB: d.modelB, instructions: d.instructions, doer: d.doer, doerB: d.doerB };
-  if (d.kind === "picture") return { ...base, model: d.picModel, instructions: d.instructions, size: d.size, count: d.count, doer: d.doer };
-  if (d.kind === "video") return { ...base, model: d.vidModel, from: d.from, seconds: d.seconds, instructions: d.instructions, doer: d.doer };
+  if (d.kind === "picture") return { ...base, model: d.picModel, instructions: d.instructions, size: d.size, count: d.count, doer: d.doer, ...(d.desk.length ? { desk: d.desk } : {}) };
+  if (d.kind === "video") return { ...base, model: d.vidModel, ...(d.from.startsWith(DESK_FROM) ? { from: "", fromDesk: d.from.slice(DESK_FROM.length) } : { from: d.from }), seconds: d.seconds, instructions: d.instructions, doer: d.doer };
   if (d.kind === "claude") return { ...base, task: d.task, instructions: d.instructions };
   const fromPick = d.ask === "pick" && d.pickFrom;
   return { ...base, ask: d.ask, options: fromPick ? [] : d.options.split("\n"), unit: d.unit, ...(d.ask === "choose" || fromPick ? { from: d.from } : {}) };
@@ -415,6 +419,9 @@ const MATE: SelectOption = { value: "teammate", label: "A teammate", hint: "One 
 /** The step takes a teammate's how: kind, model, instructions, reads and action (saveJob copies them again from the teammate). */
 const takeMate = (t: TeammateChoice): Partial<Draft> => ({ teammate: t.id, kind: t.kind, model: t.model, instructions: t.instructions, tools: [...t.tools], action: t.action ?? "" });
 const ASK_HINTS: Readonly<Record<Ask, string>> = { done: "Tick it done", pick: "Pick one of your choices", number: "Type a number", text: "Write a short text", file: `Upload a file: ${UPLOAD_WORDS}`, choose: "Pick one of an earlier step’s pictures" };
+
+/** A desk picture the editor offers (picture references slice 2). */
+export interface DeskPick { id: string; name: string; url: string | null }
 
 /** Turns a hosted server's own read-only tool on from the editor: the same owner action as on its Connections page. */
 type TurnOn = (g: ToolGroupView, t: { name: string; id: string; label: string; line: string }) => Promise<ActionResult>;
@@ -579,7 +586,9 @@ function ReadChips({ groups, picked, onPick, turnOn }: { groups: readonly ToolGr
  */
 export interface EditorEmbed { onMap: (map: unknown) => void; fresh: Readonly<Record<string, string>>; focus: { key: string; at: number } | null }
 
-export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner, embed }: { id: string | null; title: string; why: string; department?: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; banner?: { label: string; text: string; words?: string; left?: string[] }; embed?: EditorEmbed }) {
+export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner, embed, desk = [] }: { id: string | null; title: string; why: string; department?: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; banner?: { label: string; text: string; words?: string; left?: string[] }; embed?: EditorEmbed;
+  /** This job's desk pictures with short signed links (picture references slice 2): a picture step ticks them, a video starts from one. */
+  desk?: readonly DeskPick[] }) {
   const router = useRouter();
   const firstModel = menu.models.find((m) => m.ready)?.id ?? menu.models[0]?.id ?? "";
   const firstPic = menu.pictures.find((m) => m.ready)?.id ?? menu.pictures[0]?.id ?? "";
@@ -736,18 +745,32 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                 {d.kind === "picture" && (() => {
                   const pm = menu.pictures.find((m) => m.id === d.picModel);
                   const im = imageModel(d.picModel);
-                  const picsIn = above.some((x) => x.pics && d.waitsOn.includes(x.key));
+                  const deskOn = d.desk.filter((x) => desk.some((f) => f.id === x));
+                  const picsIn = above.some((x) => x.pics && d.waitsOn.includes(x.key)) || deskOn.length > 0;
                   const pics = above.filter((x) => x.pics), texts = above.filter((x) => !x.pics);
                   const tick = (key: string, on: boolean) => put(i, { waitsOn: on ? [...d.waitsOn, key] : d.waitsOn.filter((w) => w !== key) });
+                  // desk pictures (picture references slice 2): at most FILE_CAPS.refs, kept across runs until taken off
+                  const tickDesk = (fid: string, on: boolean) => put(i, { desk: on ? [...d.desk.filter((x) => x !== fid), fid].slice(-FILE_CAPS.refs) : d.desk.filter((x) => x !== fid) });
+                  const gone = d.desk.length - deskOn.length;
                   return <>
-                    {pics.length > 0 && <fieldset className="jb-looks"><legend>Looks at <span>· up to {FILE_CAPS.refs} pictures</span></legend>
+                    {(pics.length > 0 || desk.length > 0 || gone > 0) && <fieldset className="jb-looks"><legend>Looks at <span>· up to {FILE_CAPS.refs} pictures</span></legend>
                       <div className="jb-looks-row">{pics.map((x) => (
                         <label key={x.key} className={`jb-look${d.waitsOn.includes(x.key) ? " on" : ""}`}>
                           <span className="jb-look-ic" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="m21 17-5-5-9 8" /></svg></span>
                           <span className="jb-look-t"><b>{x.n}. {x.title}</b><span>{x.how}</span></span>
                           <input type="checkbox" checked={d.waitsOn.includes(x.key)} onChange={(e) => tick(x.key, e.target.checked)} />
                         </label>
+                      ))}{desk.map((f) => (
+                        <label key={f.id} className={`jb-look${d.desk.includes(f.id) ? " on" : ""}`}>
+                          <span className="jb-look-ic jd-lookthumb" aria-hidden="true">{f.url && (
+                            // eslint-disable-next-line @next/next/no-img-element -- a short signed link to a private picture, not a static asset
+                            <img src={f.url} alt="" />
+                          )}</span>
+                          <span className="jb-look-t"><b>Desk · {f.name}</b><span>Kept on this job’s desk</span></span>
+                          <input type="checkbox" checked={d.desk.includes(f.id)} onChange={(e) => tickDesk(f.id, e.target.checked)} />
+                        </label>
                       ))}</div>
+                      {gone > 0 && <span className="jb-looks-note">{gone === 1 ? "A desk picture it looked at was taken off." : `${gone} desk pictures it looked at were taken off.`} Save to drop {gone === 1 ? "it" : "them"}, or the run stops before it starts.</span>}
                       {picsIn && im && <span className={`jb-looks-note${takesPictures(im) ? " sees" : ""}`}>{takesPictures(im) ? `${im.label} on your OpenAI key sees these pictures. Other picture models get their names only.` : `${im.label} gets these pictures’ names only. GPT Image 2.5 Flare on your own OpenAI key sees them.`}</span>}
                     </fieldset>}
                     {texts.length > 0 && <fieldset className="jb-tools"><legend>Words from earlier steps</legend>{texts.map((x) => <label key={x.key} className="jb-tick"><input type="checkbox" checked={d.waitsOn.includes(x.key)} onChange={(e) => tick(x.key, e.target.checked)} />{x.n}. {x.title}</label>)}</fieldset>}
@@ -764,8 +787,8 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                   const vm = menu.videos.find((m) => m.id === d.vidModel);
                   const pics = above.filter((x) => x.pics);
                   return <>
-                    <div className="jb-fld"><span>Starts from</span><Select label="Starts from" value={d.from} onChange={(from) => put(i, { from, waitsOn: from ? [from] : [] })} options={[{ value: "", label: "An earlier step with a picture" }, ...pics.map((x) => ({ value: x.key, label: `${x.n}. ${x.title}`, hint: "picture" }))]} /></div>
-                    {!pics.length && <span className="jb-sub">Add a step above that makes or takes a picture first: a picture model, an upload, or a pick.</span>}
+                    <div className="jb-fld"><span>Starts from</span><Select label="Starts from" value={d.from} onChange={(from) => put(i, { from, waitsOn: from && !from.startsWith(DESK_FROM) ? [from] : [] })} options={[{ value: "", label: "An earlier step or a desk picture" }, ...pics.map((x) => ({ value: x.key, label: `${x.n}. ${x.title}`, hint: "picture" })), ...desk.map((f) => ({ value: `${DESK_FROM}${f.id}`, label: `Desk · ${f.name}`, hint: "desk picture" }))]} /></div>
+                    {!pics.length && !desk.length && <span className="jb-sub">Add a step above that makes or takes a picture first: a picture model, an upload, or a pick.</span>}
                     <div className="jb-vgrid">
                       <div className="jb-fld"><span>Video model</span><Select label="Video model" value={d.vidModel} onChange={(vidModel) => put(i, { vidModel })} options={menu.videos.map((m) => ({ value: m.id, label: m.label, hint: m.ready ? undefined : m.needs }))} /></div>
                       <div className="jb-fld"><span>Length</span><Select label="Length" value={String(d.seconds)} onChange={(v) => put(i, { seconds: Number(v) as VideoSeconds })} options={VIDEO_SECONDS.map((n) => ({ value: String(n), label: `${n} seconds` }))} /></div>
@@ -827,7 +850,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                   ? <div className="jb-seg" role="radiogroup" aria-label="Comes out">{SHAPES.map((x) => <button key={x} type="button" role="radio" aria-checked={d.shape === x} className={d.shape === x ? "on" : ""} onClick={() => put(i, { shape: x })}>{SHAPE_WORDS[x]}</button>)}</div>
                   : null}
                 {d.kind === "picture"
-                  ? <div className="jb-row wrap"><span className="jb-chip ink">{d.count} {d.count === 1 ? "picture" : "pictures"}</span><span className="jb-sub">{pictureCostWords(d.picModel, d.size, d.count, (() => { const im = imageModel(d.picModel); return im && takesPictures(im) ? Math.min(FILE_CAPS.refs, steps.slice(0, i).reduce((n, x, k) => n + (d.waitsOn.includes(keyOf(x, k)) && givesPictures(fromDraft(x) as unknown as JobStep) ? (x.kind === "picture" ? x.count : 1) : 0), 0)) : 0; })())}</span></div>
+                  ? <div className="jb-row wrap"><span className="jb-chip ink">{d.count} {d.count === 1 ? "picture" : "pictures"}</span><span className="jb-sub">{pictureCostWords(d.picModel, d.size, d.count, (() => { const im = imageModel(d.picModel); return im && takesPictures(im) ? Math.min(FILE_CAPS.refs, d.desk.length + steps.slice(0, i).reduce((n, x, k) => n + (d.waitsOn.includes(keyOf(x, k)) && givesPictures(fromDraft(x) as unknown as JobStep) ? (x.kind === "picture" ? x.count : 1) : 0), 0)) : 0; })())}</span></div>
                   : d.kind === "video"
                   ? <div className="jb-row wrap"><span className="jb-chip ink">1 video</span><span className="jb-sub">{videoCostWords(d.vidModel, d.seconds)}</span></div>
                   : <div className="jb-outbox">{outWords(fromDraft(d) as unknown as JobStep, labels)}</div>}

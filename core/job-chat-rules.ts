@@ -324,7 +324,11 @@ export function keepOwnKinds(base: JobMap, next: JobMap, raw?: unknown): JobMap 
         return { ...s, waitsOn };
       }
       const from = typeof r.from === "string" && above.some((x) => x.key === r.from && givesPictures(x)) ? r.from : null;
-      return from ? { ...s, from, waitsOn: [from] } : s;
+      if (!from) return s;
+      // pointing it at a step takes it off a desk picture (picture references slice 2)
+      const { fromDesk: _off, ...rest } = s;
+      void _off;
+      return { ...rest, from, waitsOn: [from] };
     }),
   };
 }
