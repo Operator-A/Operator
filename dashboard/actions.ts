@@ -158,7 +158,7 @@ export async function rehireAgent(agentId: string): Promise<ActionResult> {
 // ---- The org switch (docs/org-schedule.md). Turning on is launch: Controls on and a confirm.
 // Turning off always works, since it only stops things.
 
-/** The org switch back on (Settings > Schedule): saved job schedules start on their own again (docs/job-maps.md). */
+/** The org switch back on (Settings > General): saved job schedules start on their own again (docs/job-maps.md). */
 export async function turnOrgBackOn(): Promise<ActionResult> {
   const { me, no } = await asRole("owner"); if (no) return no;
   if (!controlsOn()) return { ok: false, text: CONTROLS_OFF };
@@ -371,24 +371,6 @@ export async function setCap(key: string, value: number, confirmed: boolean): Pr
     await audit(me, "set_cap", key, { value });
     return { ok: true, text: `${CAPS[key as CapKey].label}: ${fmtCap(key as CapKey, v)}. The gateway uses it from the next check.` };
   } catch (e) { return fail(e); }
-}
-
-const KINDS = ["importer", "packaging", "other"] as const;
-
-/** Adds a payee. Only here, only the owner, DASHBOARD_CONTROLS=on. A first payment to a vendor always waits for approval. */
-export async function addVendor(form: { name: string; kind: string; mercuryRecipientId: string; contactEmail: string }): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  if (!controlsOn()) return { ok: false, text: CONTROLS_OFF };
-  const name = String(form.name ?? "").trim(), kind = KINDS.includes(form.kind as (typeof KINDS)[number]) ? form.kind : "other";
-  const rid = String(form.mercuryRecipientId ?? "").trim(), email = String(form.contactEmail ?? "").trim().toLowerCase();
-  if (!name || name.length > 120) return { ok: false, text: "Give the vendor a name (up to 120 characters)." };
-  if (rid && !/^[0-9a-f-]{36}$/i.test(rid)) return { ok: false, text: "The Mercury recipient id is the long id from Mercury (Payments, Recipients). Leave it empty if the recipient isn’t in Mercury yet." };
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, text: "That contact email doesn’t look right." };
-  const { error } = await db().from("vendors").insert({ name, kind, mercury_recipient_id: rid || null, contact_email: email || null, added_by: me.email });
-  if (error) return fail(error.code === "23505" ? "That Mercury recipient is already a vendor." : error.message);
-  revalidatePath("/settings", "layout");
-  await audit(me, "add_vendor", form.name, { kind: form.kind });
-  return { ok: true, text: `${name} added to vendors.${rid ? "" : " Add its Mercury recipient id before anything can be paid to it."}` };
 }
 
 /** Stops all email to an address. Always allowed: it only takes power away. */

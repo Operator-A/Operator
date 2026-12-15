@@ -1,14 +1,15 @@
 "use client";
-// Shown the moment a Control Room link is clicked, while the next page renders on the server
-// (card 201, docs/speed.md). The sidebar, top bar and Avery's chat stay as they are: this fills
-// only the main column. It is also the line Next.js pre-loads dynamic pages up to, so a click
-// never waits on a blank pause. The Overview gets the full-height frame (DeptSkel); on a phone the
-// frame's own floating pill header stays above it while it loads (decided 2026-12-14).
-import { usePathname } from "next/navigation";
-import { DeptSkel } from "@/dashboard/components/skeletons";
+// Shown the moment a Control Room link is clicked, while the next page renders on the server (card 201, docs/speed.md).
+// The sidebar and top bar stay as they are: this fills only the main column. It is also the line Next.js pre-loads
+// dynamic pages up to, so a click never waits on a blank pause. The Overview gets its own frame, the map or the list as
+// the link asks (decided 2026-12-15); a page without a loading screen of its own gets the plain frame below.
+import { usePathname, useSearchParams } from "next/navigation";
+import { OverviewSkel } from "@/dashboard/components/pageSkels";
 
 export default function Loading() {
-  if (usePathname() === "/") return <DeptSkel />;
+  const path = usePathname();
+  const view = useSearchParams().get("view") === "list" ? "list" : "map";
+  if (path === "/") return <OverviewSkel view={view} />;
   return (
     <div className="skel-page" role="status" aria-live="polite" aria-label="Loading">
       <div className="skel skel-title" />

@@ -17,8 +17,8 @@ assert.ok(existsSync(join(ROOT, "layout.tsx")), "the section menu lives in the s
 assert.match(read(join(ROOT, "layout.tsx")), /<SettingsNav sections=\{menu\} \/>/);
 
 // the menu: core first, Shared brain only where many businesses are hosted (core/admin-org.ts), the audit log last
-assert.deepEqual(sectionMenu(false).map((s) => s.slug), ["", "business", "schedule", "people", "channels", "apps", "limits", "system", "audit"], "one business: no Shared brain");
-assert.deepEqual(sectionMenu(true).map((s) => s.slug), ["", "business", "schedule", "people", "channels", "apps", "limits", "system", "brain", "audit"], "many businesses: Shared brain before the audit log");
+assert.deepEqual(sectionMenu(false).map((s) => s.slug), ["", "business", "people", "channels", "apps", "limits", "system", "audit"], "one business: no Shared brain");
+assert.deepEqual(sectionMenu(true).map((s) => s.slug), ["", "business", "people", "channels", "apps", "limits", "system", "brain", "audit"], "many businesses: Shared brain before the audit log");
 assert.match(read(join(ROOT, "layout.tsx")), /sectionMenu\(hostsManyBusinesses\(\)\)/, "the menu asks the deployment");
 assert.match(read(pageOf("brain")), /if \(!hostsManyBusinesses\(\)\) notFound\(\);/, "Shared brain is not found on a deployment for one business");
 for (const to of Object.values(OLD_ANCHORS)) assert.equal(to, BRAIN_SECTION.slug, `old anchor target ${to} is Shared brain`);

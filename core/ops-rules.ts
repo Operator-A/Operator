@@ -4,16 +4,14 @@
 // existing owner action behind its own confirm, or a link to where it is fixed: nothing here changes anything.
 // Error text and job outcomes are untrusted: they are shown cut, and never choose a fix (the fix comes from the
 // fixed cause list below; an unknown cause gets See the runs). Slice 2 adds drift (Worth a look): spend pace, cost per
-// run, department budgets, daily budget stops, and the
-// Spend card's numbers. Money is added up in cents, in code.
+// run, daily budget stops, and the Spend card's numbers. Money is added up in cents, in code. Since the clean slate
+// (decided 2026-12-15) the runs it judges are job steps': each step's doer, named by its job and step.
 import { liveFor } from "@/core/long-run-rules";
 
 export type OpsLevel = "fix" | "look";
 
-/** One fix: a link to where it is fixed, or putting one agent on or off duty (the agent page's own action, with a confirm). */
-export type OpsFix =
-  | { kind: "link"; label: string; href: string }
-  | { kind: "duty"; label: string; agentId: string; on: boolean; confirm: { title: string; rows: { k: string; v: string }[]; note: string; go: string }; /** Several agents at once (idle agents): all taken off duty. */ agentIds?: string[] };
+/** One fix: a link to where it is fixed. */
+export type OpsFix = { kind: "link"; label: string; href: string };
 
 export interface Finding {
   /** Stable per problem, for the alert email's timing (fits status_alerts' key check). */
@@ -31,10 +29,11 @@ export interface Finding {
 
 export interface Fine { k: string; v: string }
 
+/** A job step's doer (or a teammate), named by its job and step; `href` opens its job. */
 export interface OpsAgent {
   id: string; name: string; enabled: boolean; dailyBudgetUsd: number;
-  /** Retired agents can't go on duty until rehired. */ retired?: boolean;
   createdAt?: string;
+  href?: string;
 }
 export interface OpsRun { id?: string; agentId: string; status: string; error: string | null; startedAt: string; trigger: string; costUsd?: number; summary?: string | null; hops?: number | null }
 /** Spend for the Spend card and the pace check, from the usage ledger, in cents. */
@@ -51,14 +50,6 @@ export interface OpsSpend {
   byAgent: Record<string, number>;
 }
 export interface OpsJob { kind: string; outcome: string | null; failedAt: string }
-export interface OpsDept {
-  id: string; name: string;
-  /** An agent of it is on duty, so its report has something to say (an all-off department saves an empty report, no payer needed). */
-  staffed: boolean;
-  /** The head seat's agent, if an agent holds it. */
-  headAgent: string | null;
-}
-
 export interface OpsFacts {
   now: number;
   /** The business's time zone, for dates in the words. */
@@ -78,9 +69,6 @@ export interface OpsFacts {
   orgSince: string | null;
   /** Jobs that start on a schedule (they start only while the org switch is on). */
   scheduledJobs: number;
-  /** Null before the org chart migration. */
-  depts: OpsDept[] | null;
-  companyAgent: string | null;
   /** Not now taps of the last HIDE_DAYS (inbox_done keys starting `ops:`). */
   hidden: string[];
   unread: string[];
@@ -88,8 +76,6 @@ export interface OpsFacts {
   runsFrom?: number;
   /** Null when the usage ledger can't be read. */
   spend?: OpsSpend | null;
-  /** Departments with a monthly budget, and what their agents spent this month. */
-  budgets?: { id: string; name: string; budgetUsd: number; spentCents: number }[];
   /** Approval cards that expired unanswered in the last 7 days, and the hours a card waits before it does. */
   expiredApprovals?: { count: number; hours: number };
   /** Lessons and skill suggestions that expire within EXPIRE_SOON_DAYS. */
@@ -110,7 +96,7 @@ export const OPS_RULES = {
   JOB_DAYS: 3,
   /** The same cause this many times is one Fix-now row. */
   REPEAT_MIN: 2,
-  /** An agent's last this-many finished runs all failed. */
+  /** A step's last this-many finished runs all failed. */
   IN_A_ROW: 3,
   /** A job due this long ago and still not started counts as late (dispatch runs every 15 minutes, up to 15 late). */
   OVERDUE_MIN: 45,
@@ -124,9 +110,7 @@ export const OPS_RULES = {
   PACE_RATIO: 1.5, PACE_MIN_USD: 5,
   /** Cost per run: this many times its 3 weeks before, at least this much a run. */
   RUN_COST_RATIO: 2, RUN_COST_MIN_USD: 0.05,
-  /** A department budget this far used, with at least this many days left in the month. */
-  BUDGET_SHARE: 0.8, BUDGET_DAYS_LEFT: 7,
-  /** An agent stopped by its daily budget on this many of the last 7 days. */
+  /** A step stopped by its daily budget on this many of the last 7 days. */
   BUDGET_STOP_DAYS: 3,
   /** Approvals that expired unanswered in a week before it's worth a look ("your Inbox is the bottleneck"). */
   EXPIRED_MIN: 3,
@@ -138,7 +122,7 @@ export const OPS_RULES = {
 
 /** What a background job is, in words; an unknown kind reads as a background job. */
 export const JOB_LABEL: Record<string, string> = {
-  report: "A daily report", handoff: "A hand-off", run_continue: "A long run’s next part",
+  run_continue: "A long run’s next part",
   answer: "A follow-up to your answer", shopify_privacy: "A Shopify privacy request",
 };
 
@@ -176,15 +160,6 @@ function runFix(cause: string, agent: OpsAgent): OpsFix {
   return { kind: "link", label: "See the runs", href: `/activity?status=failed&q=${encodeURIComponent(agent.id)}` };
 }
 
-const offDuty = (a: OpsAgent, why: string): OpsFix => ({
-  kind: "duty", label: "Take off duty", agentId: a.id, on: false,
-  confirm: { title: `Take ${a.name} off duty?`, rows: [{ k: "Why", v: why }, { k: "Its runs", v: "Skipped at $0 until you put it back" }], note: "Nothing else changes. Its tools, desk and Can do stay as they are.", go: "Take off duty" },
-});
-const onDuty = (a: OpsAgent, seat: string, starts: string): OpsFix => ({
-  kind: "duty", label: `Put ${a.name} on duty`, agentId: a.id, on: true,
-  confirm: { title: `Put ${a.name} on duty?`, rows: [{ k: "Seat", v: seat }, { k: "Daily budget", v: `$${a.dailyBudgetUsd.toFixed(2)}` }, { k: "Starts", v: starts }], note: `${a.name} keeps the tools and Can do levels it has now. Take it off duty any time on its page.`, go: "Put on duty" },
-});
-
 /** Everything the Ops check finds, Fix now first, then Worth a look, with Not now taps left out. */
 export function opsFindings(f: OpsFacts): Finding[] {
   const out: Omit<Finding, "hideKey">[] = [];
@@ -192,35 +167,13 @@ export function opsFindings(f: OpsFacts): Finding[] {
   const byId = new Map(f.agents.map((a) => [a.id, a]));
   const on = (id: string | null) => !!id && !!byId.get(id)?.enabled;
 
-  // reports nobody on duty can write (a department's head, else the company seat, pays for it)
-  if (f.depts && f.orgOn !== false) {
-    const company = f.companyAgent ? byId.get(f.companyAgent) ?? null : null;
-    if (!on(f.companyAgent)) {
-      for (const d of f.depts.filter((x) => x.staffed && !on(x.headAgent))) {
-        const head = d.headAgent ? byId.get(d.headAgent) ?? null : null;
-        out.push({
-          key: `report:${keyPart(d.id)}`, level: "fix", title: `${d.name}’s daily report isn’t written`,
-          why: head ? `No agent on duty holds the head seat: ${head.name} is off duty, and so is the company seat.` : `No agent holds ${d.name}’s head seat, and the company seat has no agent on duty.`,
-          fix: head && !head.retired ? onDuty(head, `Head of ${d.name}`, "Its schedule and the daily report") : { kind: "link", label: "Open Jobs", href: "/jobs" },
-        });
-      }
-      if (f.depts.some((x) => x.staffed)) {
-        out.push({
-          key: "co_report", level: "fix", title: "The company report isn’t written",
-          why: company ? `${company.name} holds the company seat and is off duty.` : "No agent holds the company seat.",
-          fix: company && !company.retired ? onDuty(company, "The company seat", "Its schedule and the company report") : { kind: "link", label: "Seat an agent", href: "/" },
-        });
-      }
-    }
-  }
-
   // the org switch is off, so nothing scheduled starts
   if (f.orgOn === false && f.scheduledJobs > 0) {
-    out.push({ key: "org_off", level: "fix", title: "Nothing scheduled is running", why: `The org switch is off${f.orgSince ? ` since ${day(f.orgSince)}` : ""}, so ${plural(f.scheduledJobs, "scheduled job")} don’t start.`, fix: { kind: "link", label: "Open the switch", href: "/settings/schedule" } });
+    out.push({ key: "org_off", level: "fix", title: "Nothing scheduled is running", why: `The org switch is off${f.orgSince ? ` since ${day(f.orgSince)}` : ""}, so ${plural(f.scheduledJobs, "scheduled job")} don’t start.`, fix: { kind: "link", label: "Open the switch", href: "/settings" } });
   }
 
   for (const p of f.paused) {
-    out.push({ key: `paused:${keyPart(p.id)}`, level: "fix", title: `${p.name} stopped working`, why: `${p.why ? `${cut(unlinked(p.why), 160)}. ` : ""}Agents that use it skip those tools until ${p.custom ? "you accept the change" : "you sign in again"}.`, fix: { kind: "link", label: p.custom ? "Open it" : "Sign in again", href: `/connections/${encodeURIComponent(p.id)}` } });
+    out.push({ key: `paused:${keyPart(p.id)}`, level: "fix", title: `${p.name} stopped working`, why: `${p.why ? `${cut(unlinked(p.why), 160)}. ` : ""}Job steps that use it skip those tools until ${p.custom ? "you accept the change" : "you sign in again"}.`, fix: { kind: "link", label: p.custom ? "Open it" : "Sign in again", href: `/connections/${encodeURIComponent(p.id)}` } });
   }
 
   if (f.overdueJobs.count) {
@@ -241,7 +194,7 @@ export function opsFindings(f: OpsFacts): Finding[] {
     });
   }
 
-  // agents whose last runs all failed, then the same failure repeating
+  // steps whose last runs all failed, then the same failure repeating
   const runSince = f.now - OPS_RULES.RUN_DAYS * 864e5;
   const finished = f.runs.filter((r) => r.trigger !== "preview" && (r.status === "ok" || r.status === "failed") && Date.parse(r.startedAt) >= runSince);
   const covered = new Set<string>();
@@ -254,13 +207,13 @@ export function opsFindings(f: OpsFacts): Finding[] {
     out.push({
       key: `row:${keyPart(a.id)}`, level: "fix", title: `${a.name}’s last ${OPS_RULES.IN_A_ROW} runs failed`,
       why: causes.size === 1 ? `Same cause each time: ${quoted(cause)}` : `Latest: ${quoted(cause)}`,
-      fix: runFix(cause, a), fix2: offDuty(a, `Its last ${OPS_RULES.IN_A_ROW} runs failed`),
+      fix: runFix(cause, a), ...(a.href ? { fix2: { kind: "link" as const, label: "Open the job", href: a.href } } : {}),
     });
   }
   const since = f.now - OPS_RULES.JOB_DAYS * 864e5;
   const groups = new Map<string, OpsRun[]>();
   for (const r of finished) {
-    // an agent off duty runs nothing on its own, so its old failures aren't something to fix now
+    // a step of a job that was changed or put away runs no more, so its old failures aren't something to fix now
     if (r.status !== "failed" || covered.has(r.agentId) || !on(r.agentId) || Date.parse(r.startedAt) < since) continue;
     const k = `${r.agentId}|${causeOf(r.error)}`; groups.set(k, [...(groups.get(k) ?? []), r]);
   }
@@ -272,7 +225,7 @@ export function opsFindings(f: OpsFacts): Finding[] {
   }
   if (single) out.push({ key: "failed_runs", level: "look", title: `${plural(single, "run")} failed in the last ${OPS_RULES.JOB_DAYS} days`, why: `By ${[...singleBy].slice(0, 6).join(", ")}. Each failed once, for its own reason.`, fix: { kind: "link", label: "See the runs", href: "/activity?status=failed" } });
 
-  // runs that never finished: one row per agent, opening its latest stuck run
+  // runs that never finished: one row per step, opening its latest stuck run
   const stuck = new Map<string, OpsRun[]>();
   for (const r of f.runs) {
     const age = f.now - Date.parse(r.startedAt);
@@ -312,11 +265,9 @@ export function opsFine(f: OpsFacts, found: readonly Finding[]): Fine[] {
   if (!has("row") && !has("runs") && !has("failed_runs") && read("runs")) out.push({ k: "Runs", v: `${real.length} in ${OPS_RULES.RUN_DAYS} days, ${real.filter((r) => r.status === "failed").length} failed` });
   if (!f.failedJobs.length && read("jobs")) out.push({ k: "Background jobs", v: `none failed in ${OPS_RULES.JOB_DAYS} days` });
   if (!f.refused.count && read("approvals")) out.push({ k: "Gateway", v: "nothing refused in the last day" });
-  if (f.depts && !has("report") && !has("co_report") && f.depts.some((d) => d.staffed)) out.push({ k: "Reports", v: "someone on duty writes each one" });
   if (f.orgOn) out.push({ k: "Org switch", v: "on" });
   if (f.spend && !has("pace") && !has("run_cost")) out.push({ k: "Spend", v: `${usd(f.spend.monthCents / 100)} so far in ${f.spend.monthWord}, on a steady pace` });
-  if (f.budgets && !has("dept_budget")) out.push({ k: "Budgets", v: f.budgets.length ? "no department near its budget" : "no department budgets set" });
-  if (!has("budget_stops") && read("runs")) out.push({ k: "Daily budgets", v: "no agent stopped often this week" });
+  if (!has("budget_stops") && read("runs")) out.push({ k: "Daily budgets", v: "no step stopped often this week" });
   if (f.expiredApprovals && !has("approvals_expired")) out.push({ k: "Approvals", v: f.expiredApprovals.count ? `${plural(f.expiredApprovals.count, "card")} expired this week` : "none expired this week" });
   if (f.expiring && !has("lessons_expiring") && !has("skills_expiring")) out.push({ k: "Suggestions", v: "no lesson or skill about to expire" });
   if (f.handbookStale && !has("handbook_stale")) out.push({ k: "Handbook", v: "every kept page looked at in 90 days" });
@@ -374,7 +325,7 @@ function driftFindings(f: OpsFacts, byId: Map<string, OpsAgent>): Omit<Finding, 
     }
   }
 
-  // an agent's runs cost far more this week than the 3 weeks before
+  // a step's runs cost far more this week than the 3 weeks before
   const weekAgo = f.now - 7 * 864e5, monthAgo = f.now - OPS_RULES.COST_DAYS * 864e5;
   for (const a of f.agents.filter((x) => x.enabled)) {
     const paid = f.runs.filter((r) => r.agentId === a.id && r.trigger !== "preview" && (r.status === "ok" || r.status === "failed") && (r.costUsd ?? 0) > 0 && Date.parse(r.startedAt) >= monthAgo);
@@ -388,23 +339,6 @@ function driftFindings(f: OpsFacts, byId: Map<string, OpsAgent>): Omit<Finding, 
       why: `${usd(a1)} a run this week, up from ${usd(a0)} over the 3 weeks before. A bigger model or a longer job does this.`,
       fix: { kind: "link", label: "See its runs", href: `/activity?q=${encodeURIComponent(a.id)}` }, sig: `${Math.round((a1 / a0) * 2)}`,
     });
-  }
-
-  // a department near its monthly budget, with time left in the month
-  if (sp && f.budgets) {
-    const left = sp.daysInMonth - sp.dayOfMonth;
-    for (const b of f.budgets) {
-      if (!(b.budgetUsd > 0)) continue;
-      const share = b.spentCents / 100 / b.budgetUsd;
-      if (share < OPS_RULES.BUDGET_SHARE || (share < 1 && left < OPS_RULES.BUDGET_DAYS_LEFT)) continue;
-      const used = share >= 1;
-      out.push({
-        key: `dept_budget:${keyPart(b.id)}`, level: used ? "fix" : "look",
-        title: used ? `${b.name} used up its monthly budget` : `${b.name} has used ${Math.floor(share * 100)}% of its budget`,
-        why: `${usd(b.spentCents / 100)} of ${usd(b.budgetUsd)}, with ${plural(left, "day")} left in ${sp.monthWord}.${used ? " Its agents’ runs are skipped at $0 until next month." : ""}`,
-        fix: { kind: "link", label: "See the runs", href: "/activity#runs" }, sig: `${sp.monthWord}|${Math.min(10, Math.floor(share * 10))}`,
-      });
-    }
   }
 
   // stopped by its daily budget on several days this week
@@ -437,18 +371,18 @@ function upkeepFindings(f: OpsFacts): Omit<Finding, "hideKey">[] {
   const soon = f.expiring;
   if (soon?.lessons) out.push({
     key: "lessons_expiring", level: "look", title: `${plural(soon.lessons, "lesson")} expire${soon.lessons === 1 ? "s" : ""} in ${OPS_RULES.EXPIRE_SOON_DAYS} days`,
-    why: `What your agents suggested they learned goes away unless someone keeps it.`,
+    why: `What a step suggested it learned goes away unless someone keeps it.`,
     fix: { kind: "link", label: "See the lessons", href: "/inbox?show=learned" }, sig: `${soon.lessons}`,
   });
   if (soon?.skills) out.push({
     key: "skills_expiring", level: "look", title: `${plural(soon.skills, "skill suggestion")} expire${soon.skills === 1 ? "s" : ""} in ${OPS_RULES.EXPIRE_SOON_DAYS} days`,
-    why: `Steps your agents suggested go away unless you keep them.`,
+    why: `Skills suggested after runs go away unless you keep them.`,
     fix: { kind: "link", label: "See the skills", href: "/skills" }, sig: `${soon.skills}`,
   });
   const hb = f.handbookStale;
   if (hb?.count) out.push({
     key: "handbook_stale", level: "look", title: `${plural(hb.count, "Handbook page")} to recheck`,
-    why: `${hb.count === 1 ? "It hasn’t" : "They haven’t"} been looked at in 90 days or more (the oldest ${hb.days}). Agents still read ${hb.count === 1 ? "it" : "them"} as true.`,
+    why: `${hb.count === 1 ? "It hasn’t" : "They haven’t"} been looked at in 90 days or more (the oldest ${hb.days}). Job steps still read ${hb.count === 1 ? "it" : "them"} as true.`,
     fix: { kind: "link", label: "Open the Handbook", href: "/handbook#waiting" }, sig: `${hb.count}`,
   });
   const un = f.unused ?? [];
@@ -456,14 +390,14 @@ function upkeepFindings(f: OpsFacts): Omit<Finding, "hideKey">[] {
     const names = un.map((c) => c.name);
     out.push({
       key: "unused", level: "look", title: un.length === 1 ? `${un[0].name} isn’t used` : `${un.length} connections aren’t used`,
-      why: `No agent used ${un.length === 1 ? "it" : "them"} in ${OPS_RULES.UNUSED_DAYS} days: ${names.slice(0, 6).join(", ")}${names.length > 6 ? ` and ${names.length - 6} more` : ""}. Give ${un.length === 1 ? "it" : "them"} to an agent, or disconnect what you don’t need.`,
+      why: `No job step used ${un.length === 1 ? "it" : "them"} in ${OPS_RULES.UNUSED_DAYS} days: ${names.slice(0, 6).join(", ")}${names.length > 6 ? ` and ${names.length - 6} more` : ""}. Use ${un.length === 1 ? "it" : "them"} in a job, or disconnect what you don’t need.`,
       fix: { kind: "link", label: "Open Connections", href: "/connections" }, sig: un.map((c) => c.id).sort().join(","),
     });
   }
   return out;
 }
 
-/** Read every day by code outside any run (daily numbers, the brief), or by agents in Claude through their routine. */
+/** Read by code outside any run (daily numbers), or by Claude tasks through their routine. */
 export const USED_ELSEWHERE: ReadonlySet<string> = new Set(["shopify", "mercury", "github"]);
 
 /**

@@ -236,7 +236,8 @@ if (/\bloadOrg\(\)\.catch/.test(dataSrc)) problems.push("dashboard/data.ts: read
 //     department's pane and the new-agent sheet stream in behind <Suspense> (the sheet slides in as a skeleton); a sheet
 //     closes and its page loads at the same moment, not 320 ms later; an agent's page reads in one round (agentPage);
 //     the IntentLink just clicked pulses until its page shows (useLinkStatus).
-for (const d of ["runs/[id]", "settings", "jobs", "jobs/[id]"]) if (!existsSync(`app/(room)/${d}/loading.tsx`)) problems.push(`app/(room)/${d}/loading.tsx is missing: moving between these pages would show nothing until the server answers (rule 13).`);
+//     Every page now has its own loading screen, drawn like the page: check:skeletons holds each one (dashboard/skeleton-rules.ts).
+for (const d of ["runs/[id]", "settings", "jobs", "jobs/[id]"]) if (!existsSync(`app/(room)/${d}/loading.tsx`)) problems.push(`app/(room)/${d}/loading.tsx is missing: moving between these pages would show nothing until the server answers (rule 13; every page's own loading screen is checked by check:skeletons).`);
 if (!/useLinkStatus\(\)/.test(read("dashboard/components/intentLink.tsx"))) problems.push("dashboard/components/intentLink.tsx: the link just clicked should show it is loading (useLinkStatus) (rule 13).");
 
 // 14. Fewer, shorter cold starts and less to download (slice 5 of the click-speed fix). Every Control Room page has the

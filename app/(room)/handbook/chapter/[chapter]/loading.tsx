@@ -1,6 +1,9 @@
-// The loading frame for a Handbook chapter (handbook slice 1), so opening it from the menu shows at once.
-import { SkelLine } from "@/dashboard/components/skeletons";
+// A handbook chapter's loading screen: drawn like the page (docs/speed.md "Loading screens match their pages"). Products
+// has a page of its own.
+"use client";
+import { usePathname } from "next/navigation";
+import { ChapterSkel } from "@/dashboard/components/pageSkels";
 
 export default function Loading() {
-  return <div className="dp hb"><div className="hb-panel"><SkelLine width="30%" /><SkelLine width="60%" /><SkelLine width="80%" /></div></div>;
+  return <ChapterSkel products={usePathname().split("/").pop() === "products"} />;
 }

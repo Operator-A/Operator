@@ -20,7 +20,6 @@ import { hostsManyBusinesses } from "@/core/admin-org";
 import { syncBrain } from "@/core/shared-brain";
 import { takeSnapshot } from "@/core/brain";
 import { pruneEvents } from "@/core/events";
-import { queueReports } from "@/core/reports";
 import { snapHandoffDay, tickJobRuns } from "@/core/jobmaps";
 import { refreshDormantShopify } from "@/integrations/mcp";
 
@@ -30,7 +29,7 @@ export const maxDuration = 60;
 // turn, as that org (docs/tenancy.md, slice 3): it starts the jobs whose schedule came due (docs/job-maps.md), marks failed the jobs that never finished (and the waiting ones more than 2 hours past their start), and kicks
 // the jobs that are due (a step whose "not before" time has come, or one whose kick was lost). The
 // work itself runs in workers (/api/jobs/<id>), each its own request through withRun. While an org
-// is off (core/org-switch.ts, docs/org-schedule.md) no job of it starts on its own. Once a day per department, at noon, it queues that department's reports (core/reports.ts, overview slice 2). Last, it emails the owner any new
+// is off (core/org-switch.ts, docs/org-schedule.md) no job of it starts on its own. Last, it emails the owner any new
 // Fix-now finding of the Ops check (core/ops.ts, docs/ops.md). In between, with DASHBOARD_CONTROLS on, it applies
 // what earned trust let through (core/gateway applyTrusted, card 7): actions whose undo window has
 // passed, and actions at Act, each re-checked and run as its agent. On a deployment that hosts many businesses (core/admin-org.ts) it also takes the
@@ -71,8 +70,6 @@ async function schedule(origin: string, now: number) {
   const questionsExpired = await expireQuestions(now).catch((e) => { console.error("[dispatch] questions", e instanceof Error ? e.message : e); return 0; });
   // lessons nobody kept or discarded in 14 days drop off (docs/learning.md, slice 2); never stops the scheduler
   const lessonsExpired = await expireLessons(now).catch((e) => { console.error("[dispatch] lessons", e instanceof Error ? e.message : e); return 0; });
-  // each department's daily reports (overview slice 2): queued once a day at noon; never stops the scheduler
-  const reports = on ? await queueReports(now).catch((e) => { console.error("[dispatch] reports", e instanceof Error ? e.message : e); return []; }) : [];
   // a store connected through OPERATOR's Shopify app that nobody used: its refresh token is renewed before its 90 days run out (Shopify connect slice 2); never stops the scheduler
   const shopify = await refreshDormantShopify(now).catch((e) => { console.error("[dispatch] shopify refresh", e instanceof Error ? e.message : e); return "failed"; });
   // jobs (docs/job-maps.md): each running job moves on, so a step holding on a card settles once the card is applied; never stops the scheduler
@@ -95,5 +92,5 @@ async function schedule(origin: string, now: number) {
   const alerted = await sendOpsAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
   // channels (docs/channels.md): each linked approver's new cards, one message a round, outside their quiet hours
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
-  return { on, jobStarts, reports, shopify, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
+  return { on, jobStarts, shopify, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
 }

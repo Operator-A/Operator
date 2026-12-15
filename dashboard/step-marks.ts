@@ -8,6 +8,7 @@ import { markOf, markOfMaker, markOfServer, serverOfAction, type MarkData } from
 import { isHostedToolId } from "@/core/hosted-tool-rules";
 import { MODEL_LIST } from "@/integrations/models";
 import { imageModel } from "@/core/image-rules";
+import { videoModel } from "@/core/video-rules";
 import type { JobStep } from "@/core/jobmap-rules";
 
 export interface StepMarks {
@@ -33,9 +34,11 @@ export function markOfTool(id: string): MarkData | null {
   return null;
 }
 
-/** A model's maker mark: Claude for Anthropic's models, else its provider's (OpenAI, xAI, Google). */
+/** A model's maker mark: Claude for Anthropic's models, else its provider's (OpenAI, xAI, Google, Runway for video). */
 export function markOfModel(id: string): MarkData | null {
   const p = PROVIDER.get(id);
+  const vm = videoModel(id);
+  if (vm) return markOfMaker(vm.provider);
   if (p) return p === "anthropic" ? markOf("claude") : markOfMaker(p);
   const im = imageModel(id);
   if (!im) return null;
@@ -53,8 +56,11 @@ export function stepMarks(s: JobStep): StepMarks {
   // the action is a catalog tool (its connection), or, for an older map, a gateway action type
   if (s.kind === "action") { const sv = serverOfAction(s.action); add(markOfTool(s.action) ?? (sv ? markOfServer(sv) : null)); }
   const model = s.kind === "claude" ? markOf("claude")
-    : s.kind === "model" || s.kind === "action" || s.kind === "compare" || s.kind === "picture" ? markOfModel(s.model)
+    : s.kind === "model" || s.kind === "action" || s.kind === "compare" || s.kind === "picture" || s.kind === "video" ? markOfModel(s.model)
     : null;
+  // a picture or video step's maker is the service it uses (an OpenAI or Runway key on Connections), so the step's
+  // squares and its job's Uses row show it too
+  if (s.kind === "picture" || s.kind === "video") add(model);
   return { tools, byTool, model };
 }
 

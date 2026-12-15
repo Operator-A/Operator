@@ -13,6 +13,7 @@ import { ratedOf } from "@/core/learning-rules";
 import { atLeast } from "@/core/roles";
 import { dur, m4, num, utcStr, when } from "@/dashboard/format";
 import { inClaude, runLook } from "@/dashboard/status";
+import { runTitle, runWhy } from "@/dashboard/activity-rules";
 import { ClaudeLive } from "@/dashboard/components/claudeLive";
 import { RunPullRequest } from "@/dashboard/components/runPr";
 import { readRunPr } from "@/core/code-work-rules";
@@ -84,14 +85,14 @@ export default async function Replay({ params }: { params: Promise<{ id: string 
   // each part's amount and share, in the order above (useful charts slice 3): a row per part, so nothing hides in a tooltip
   const moneyRows = splitRows(money.map((m, i) => ({ key: String(i), label: m.label, v: m.amount, fill: m.color })), { word: m4 });
 
-  const title = run.status === "skipped" ? `Skipped · ${when(run.started_at, f.tz)}` : run.status === "failed" ? `Failed · ${when(run.started_at, f.tz)}` : `${run.trigger === "manual" ? "Manual" : run.trigger === "approval" ? "Approval" : run.trigger === "chain" ? "Chain" : run.trigger === "preview" ? "Try" : run.trigger === "chat" ? "Chat" : run.trigger === "interview" ? "Brand interview" : run.trigger === "handoff" ? "Hand-off" : run.trigger === "rollup" ? "Answer" : run.trigger === "answer" ? "Follow-up" : run.trigger === "project" ? "Project task" : "Scheduled"} run · ${when(run.started_at, f.tz)}`;
+  const title = run.status === "skipped" ? `Skipped · ${when(run.started_at, f.tz)}` : run.status === "failed" ? `Failed · ${when(run.started_at, f.tz)}` : `${runTitle(run.trigger)} run · ${when(run.started_at, f.tz)}`;
   const stats = [
     ["Started", `${when(run.started_at, f.tz)} ${zoneLabel(f.tz, run.started_at)}`, utcStr(run.started_at)],
     ["Duration", live ? "Still running in Claude" : run.claude_fired_at && run.claude_finished_at ? dur(run.claude_fired_at, run.claude_finished_at) : dur(run.started_at, run.ended_at), run.claude_fired_at ? "From the routine starting to the session’s result" : ""],
     ["Cost", m4(run.cost_usd), ""],
     ...(version ? [["Playbook", `v${version}`, "The version of the agent's playbook this run followed"]] : []),
     ["Tokens", `${num(run.tokens_in)} in · ${num(run.tokens_out)} out`, ""],
-    ["Trigger", run.trigger === "cron" ? "Vercel Schedule" : run.trigger === "manual" ? "Someone pressed Run" : run.trigger === "approval" ? "An approver approved changes (gateway)" : run.trigger === "chain" ? "A step of a chain (chains were removed)" : run.trigger === "preview" ? "A try from the builder: nothing sent or saved" : run.trigger === "chat" ? `The owner’s message in the chat${asked ? `: “${asked.slice(0, 200)}”` : ""}` : run.trigger === "interview" ? "A message on a brand interview page" : run.trigger === "handoff" ? "A hand-off from the agent above it" : run.trigger === "rollup" ? "Its team’s work came back" : run.trigger === "answer" ? "Its question to you was answered, or took its default" : run.trigger === "project" ? "A person started its task on a project" : run.trigger, ""],
+    ["Trigger", runWhy(run.trigger, asked), ""],
   ];
 
   return (

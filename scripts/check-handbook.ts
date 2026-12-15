@@ -291,7 +291,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.match(mig, /enable row level security/);
   assert.match(mig, /create policy org_rows on brand_chat/);
   assert.match(tenancy, /"brand_chat"/, "brand_chat is a tenant table");
-  assert.match(read("core/report-rules.ts"), /"interview"/, "interview runs aren't reported");
+  assert.doesNotMatch(read("core/reports.ts"), /withRun|writeReports/, "no report is written, so no interview run is reported (decided 2026-12-15)");
   const page = read("app/(room)/handbook/interview/[section]/page.tsx");
   assert.match(page, /if \(!s\.interview\) redirect\(handbookEditHref\(id\)\)/, "How you look stays a form");
   assert.doesNotMatch(read("dashboard/components/brandInterview.tsx"), /router\.refresh/, "no refresh after a message");
@@ -551,7 +551,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.match(read("app/(room)/handbook/page.tsx"), /Promise\.all\(\[requireSession\(\), loadHandbookRows\(\), settings\(\)/, "the Handbook page reads in one round");
   const hb = read("dashboard/components/handbookPage.tsx");
   assert.match(hb, /keepBrand\.bind\(null, w\.id\)[\s\S]{0,120}disabled=\{!owner\}/, "Keep on the waiting list is an owner's, checked again on the server");
-  for (const f of ["app/(room)/handbook/loading.tsx", "app/(room)/handbook/chapter/[chapter]/loading.tsx", "app/(room)/handbook/[section]/loading.tsx"]) assert.ok(read(f).includes("SkelLine"), `${f}: a loading frame`);
+  for (const f of ["app/(room)/handbook/loading.tsx", "app/(room)/handbook/chapter/[chapter]/loading.tsx", "app/(room)/handbook/[section]/loading.tsx"]) assert.ok(read(f).includes("@/dashboard/components/pageSkels"), `${f}: a loading frame drawn like its page (check:skeletons)`);
 
   // the renames: table, tool, MCP names (old ones answer until 2026-12-31), the brand tab and /brand links
   const hm = read("supabase/migrations/20270124090000_handbook.sql");

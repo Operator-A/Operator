@@ -611,7 +611,9 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   const rows = !!embed || phone;
   // each step's connection marks for its row (from the menu's connections, so a tool turned on here shows at once)
   const markBy = new Map(groups.flatMap((g) => [...g.reads, ...g.writes].map((t) => [t.id, g.mark] as const)));
-  const marksOf = (d: Draft) => [...new Map([...d.tools, ...(d.kind === "action" && d.action ? [d.action] : [])].flatMap((t) => { const m = markBy.get(t); return m ? [[m.name, m] as const] : []; })).values()];
+  // a picture or video step shows its model's maker (OpenAI, Runway), the service it uses
+  const makerOf = (d: Draft) => (d.kind === "picture" ? menu.pictures.find((m) => m.id === d.picModel)?.mark : d.kind === "video" ? menu.videos.find((m) => m.id === d.vidModel)?.mark : null) ?? null;
+  const marksOf = (d: Draft) => { const mk = makerOf(d); return [...new Map([...d.tools, ...(d.kind === "action" && d.action ? [d.action] : [])].flatMap((t) => { const m = markBy.get(t); return m ? [[m.name, m] as const] : []; }).concat(mk ? [[mk.name, mk] as const] : [])).values()]; };
   const onMap = embed?.onMap;
   useEffect(() => { onMap?.(current()); });
   // inside New job's chat each step is a card that opens in place (on a phone, as a sheet from the bottom), as in the mockup

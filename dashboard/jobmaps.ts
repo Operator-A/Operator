@@ -26,6 +26,7 @@ import type { PreflightFacts, ToolFix } from "@/core/jobmap-rules";
 import { claimDueStarts, deptNames, noteStart, startRun } from "@/core/jobmaps";
 import { CONNECTIONS, CONN_BY_ID, connHref, connMark, connOf, connOfId, type ConnId } from "./connections";
 import type { MarkData } from "@/core/connection-marks";
+import { markOfModel } from "./step-marks";
 import { DRAFT_MODELS, type DraftTool } from "@/core/job-draft-rules";
 import { customMenu } from "@/core/tools/custom";
 import { hostedExtras, type HostedExtras } from "@/integrations/mcp";
@@ -115,15 +116,17 @@ export interface EditorMenu {
   /** The business's Claude tasks a step may pick (decided 2026-12-14): ready while connected and not paused */
   tasks?: { id: string; name: string; ready: boolean }[];
 }
-export interface VideoChoice { id: string; label: string; ready: boolean; needs: string; usd5: number }
+/** mark: the maker's mark (Runway), so a video step's row in the editor shows it */
+export interface VideoChoice { id: string; label: string; ready: boolean; needs: string; usd5: number; mark: MarkData | null }
 
 /** The video models, each with what a 5-second clip costs and the key it needs. From code only. */
-export const videoChoices = (keys: ModelKeys): VideoChoice[] => VIDEO_MODELS.map((m) => ({ id: m.id, label: m.label, ready: !!keys[m.provider], needs: "Needs a Runway key", usd5: videoCost(m.id, 5) ?? 0 }));
-export interface PictureChoice { id: string; label: string; maker: string; ready: boolean; needs: string }
+export const videoChoices = (keys: ModelKeys): VideoChoice[] => VIDEO_MODELS.map((m) => ({ id: m.id, label: m.label, ready: !!keys[m.provider], needs: "Needs a Runway key", usd5: videoCost(m.id, 5) ?? 0, mark: markOfModel(m.id) }));
+/** mark: the maker's mark (OpenAI, Google), null for a maker with none, so a picture step's row in the editor shows it */
+export interface PictureChoice { id: string; label: string; maker: string; ready: boolean; needs: string; mark: MarkData | null }
 
 /** The picture models, those with a key saved first: each says which key it needs. From code only. */
 export function pictureChoices(keys: ModelKeys): PictureChoice[] {
-  const all = IMAGE_MODELS.map((m) => ({ id: m.id, label: m.provider === "openai" ? `${m.label} (your OpenAI key)` : m.label, maker: m.maker, ready: !!keys[m.provider], needs: m.provider === "openai" ? "Needs an OpenAI key" : "Needs the AI Gateway key" }));
+  const all = IMAGE_MODELS.map((m) => ({ id: m.id, label: m.provider === "openai" ? `${m.label} (your OpenAI key)` : m.label, maker: m.maker, ready: !!keys[m.provider], needs: m.provider === "openai" ? "Needs an OpenAI key" : "Needs the AI Gateway key", mark: markOfModel(m.id) }));
   return [...all.filter((m) => m.ready), ...all.filter((m) => !m.ready)];
 }
 

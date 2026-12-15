@@ -6,7 +6,7 @@ import "server-only";
 // Since chains were removed (jobs slice 2, decided 2026-12-12) an event starts nothing: it is kept, with its outcome
 // saying so, until jobs can start on events. It never picks an agent, recipient, URL, product or category.
 import { db } from "@/core/db";
-import { EVENT_BY_TYPE, KEEP_DAYS, NOTHING_STARTS, type EventFacts, type EventSource, type EventType } from "@/core/event-rules";
+import { KEEP_DAYS, NOTHING_STARTS, type EventFacts, type EventSource } from "@/core/event-rules";
 
 const DAY = 24 * 3600_000;
 
@@ -29,20 +29,4 @@ export async function pruneEvents(now = Date.now()): Promise<number> {
   const { data, error } = await db().from("inbound_events").delete().lt("received_at", new Date(now - KEEP_DAYS * DAY).toISOString()).select("id");
   if (error) throw new Error(error.message);
   return data?.length ?? 0;
-}
-
-export interface EventRow { id: string; label: string; at: string; outcome: string | null; test: boolean; held: number }
-
-/** The newest events, for Status. */
-export async function recentEvents(limit = 20): Promise<EventRow[]> {
-  const { data, error } = await db().from("inbound_events").select("id, event_type, facts, outcome, held, received_at").order("received_at", { ascending: false }).limit(limit);
-  if (error) return [];
-  return (data ?? []).map((r) => ({
-    id: r.id as string,
-    label: EVENT_BY_TYPE[r.event_type as EventType]?.label ?? String(r.event_type),
-    at: r.received_at as string,
-    outcome: (r.outcome as string | null) ?? null,
-    test: (r.facts as EventFacts | null)?.test === true,
-    held: ((r.held as string[] | null) ?? []).length,
-  }));
 }

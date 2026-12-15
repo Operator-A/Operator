@@ -607,20 +607,16 @@ export async function getMemory(agentId: string): Promise<{ tab: MemoryTab | nul
   }
 }
 
-// ---- Vendors and suppressed addresses (Settings). Null when the caps migration isn't applied yet.
+// ---- Addresses that get no email (Settings > Limits). Null when the caps migration isn't applied yet. Vendors stay in
+// their table for the gateway's money rule, with no card while no payment action exists (decided 2026-12-15).
 
-export interface VendorRow { id: string; name: string; kind: string; mercury_recipient_id: string | null; contact_email: string | null; added_by: string; added_at: string }
 export interface SuppressionRow { email: string; reason: string | null; source: string; created_at: string }
 
-export async function getVendorsAndSuppressions(): Promise<{ vendors: VendorRow[]; suppressed: SuppressionRow[] } | null> {
+export async function getSuppressions(): Promise<SuppressionRow[] | null> {
   await requireSession();
   if (!health().supabase) return null;
-  const [v, s] = await Promise.all([
-    db().from("vendors").select("id, name, kind, mercury_recipient_id, contact_email, added_by, added_at").order("name"),
-    db().from("email_suppressions").select("email, reason, source, created_at").order("created_at", { ascending: false }).limit(200),
-  ]);
-  if (v.error || s.error) return null;
-  return { vendors: (v.data ?? []) as VendorRow[], suppressed: (s.data ?? []) as SuppressionRow[] };
+  const s = await db().from("email_suppressions").select("email, reason, source, created_at").order("created_at", { ascending: false }).limit(200);
+  return s.error ? null : (s.data ?? []) as SuppressionRow[];
 }
 
 /**

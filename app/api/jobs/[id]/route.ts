@@ -2,8 +2,6 @@ import { NextResponse, after } from "next/server";
 import { continueLong } from "@/core/long-hop";
 import { readContinuePayload } from "@/core/long-run-rules";
 import { isUuid } from "@/core/job-rules";
-import { COMPANY_SCOPE, readReportPayload } from "@/core/report-rules";
-import { writeCompanyReport, writeReports } from "@/core/reports";
 import { claimJob, finishJob, type Job } from "@/core/jobs";
 import { readCardPayload, runLearnJob, runReviseJob } from "@/core/revise";
 import { runAnswerJob } from "@/core/answer-run";
@@ -17,7 +15,7 @@ import { traced } from "@/core/trace";
 
 export const maxDuration = 300;
 
-// The worker (docs/tenancy.md, slice 3): runs one job as its org (a job map's step, a long run's next hop, or a department's daily reports). Called by a kick (core/jobs.ts)
+// The worker (docs/tenancy.md, slice 3): runs one job as its org (a job map's step, a long run's next hop, a follow-up). Called by a kick (core/jobs.ts)
 // with the CRON_SECRET bearer and ?org=<org>. Everything here runs as that org, so the job is read
 // through db() scoped to it, and with the database lock on, with that org's token: a job of another
 // org can't be claimed whatever the request says. It claims the job, answers, then does the work
@@ -46,11 +44,8 @@ async function runJob(origin: string, job: Job): Promise<void> {
 async function doJob(origin: string, job: Job): Promise<void> {
   try {
     if (job.kind === "report") {
-      // a department's reports for the day (overview slice 2), or the company's (slice 3): one model call per period, through withRun
-      const r = readReportPayload(job.payload);
-      if (!r) return await finishJob(job.id, { failed: true, outcome: "Bad report payload." });
-      const res = r.dept === COMPANY_SCOPE ? await writeCompanyReport() : await writeReports(r.dept);
-      return await finishJob(job.id, { failed: !res.ok, outcome: res.text, runId: res.runId });
+      // department reports are no longer written (decided 2026-12-15): one still queued from before is closed, not run
+      return await finishJob(job.id, { outcome: "Department reports are no longer written." });
     }
     if (job.kind === "shopify_privacy") {
       // one of Shopify's privacy requests for a store of this business (one-click Shopify connect slice 2): ids only

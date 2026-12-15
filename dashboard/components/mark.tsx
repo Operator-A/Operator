@@ -20,7 +20,7 @@ export function Mark({ m, size = "m", className }: { m: MarkData; size?: MarkSiz
   return (
     <span className={cls.join(" ")} style={style as React.CSSProperties} aria-hidden="true" data-mark={m.name}>
       {m.kind === "glyph"
-        ? <svg viewBox="0 0 24 24" style={m.color && !m.tile ? { fill: m.color } : undefined}><path d={m.path} /></svg>
+        ? <svg viewBox="0 0 24 24" style={m.color && !m.tile ? { fill: m.color } : undefined}><path d={m.path} fillRule={m.evenOdd ? "evenodd" : undefined} /></svg>
         : <b>{m.letter}</b>}
       {m.custom && size !== "s" && <Plug />}
     </span>

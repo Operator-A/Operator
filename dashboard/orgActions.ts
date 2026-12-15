@@ -43,7 +43,7 @@ export async function saveTimeZone(tz: string): Promise<ActionResult> {
 }
 
 /** Where things go (Settings): the owner email, website, Shopify store, Mercury accounts and Notion pages of this business. */
-const WHERE_KEYS = ["ownerEmail", "siteUrl", "shopifyDomain", "mercuryAccountIds", "notionBriefParent", "notionBriefsDb", "notionLeadsParent", "notionBooksParent"] as const;
+const WHERE_KEYS = ["ownerEmail", "siteUrl", "shopifyDomain", "mercuryAccountIds"] as const;
 const PRODUCT_KEYS = ["productCollections", "productFields", "offerTerms"] as const;
 const COST_KEYS = ["costSource", "costNumber"] as const;
 
@@ -53,7 +53,7 @@ export async function saveWhereThingsGo(f: Pick<SettingsEdit, (typeof WHERE_KEYS
     const r = await saveSettingsFields(f, WHERE_KEYS, () => 300);
     if ("problem" in r) return { ok: false, text: r.problem };
     await audit(me, "save_settings", null, { owner_email: r.settings.ownerEmail, shopify: r.settings.shopifyDomain });
-    return done("Saved. Agents use the new settings from their next run.");
+    return done("Saved. Job steps use the new settings from their next run.");
   } catch (e2) { return fail(e2); }
 }
 

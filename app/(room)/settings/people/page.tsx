@@ -11,7 +11,7 @@ export default async function PeoplePage() {
     <>
       <SectionHead title="People" sub="Everyone who can sign in, and what they can do. Each person signs in with a link emailed to them." />
       <div className="card set-card pad">
-        <span className="sub">Viewers see every page; approvers also decide cards, teach agents and stop things; owners can do everything. At least one owner always remains.</span>
+        <span className="sub">Viewers see every page; approvers also decide cards, keep lessons and stop things; owners can do everything. At least one owner always remains.</span>
         {members == null ? <span className="sub">The people migration (20261203090000_members.sql) isn’t applied yet.</span> : (
           <People
             people={members.map((m) => ({ id: m.id, email: m.email, role: m.role, you: m.id === me.id, lastSignIn: m.last_sign_in_at }))}
