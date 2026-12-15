@@ -110,6 +110,7 @@
     "check:no-drawers": "npx --yes tsx --conditions=react-server scripts/check-no-drawers.ts",
     "check:charts": "npx --yes tsx scripts/check-charts.ts",
     "check:dropdowns": "npx --yes tsx scripts/check-dropdowns.ts",
+    "check:sheet-touch": "npx --yes tsx scripts/check-sheet-touch.ts",
     "check:links": "npx --yes tsx scripts/check-links.ts",
     "check:job-drafts": "npx --yes tsx --conditions=react-server scripts/check-job-drafts.ts",
     "check:job-chat": "npx --yes tsx --conditions=react-server scripts/check-job-chat.ts",

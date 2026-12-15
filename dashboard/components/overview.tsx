@@ -12,6 +12,7 @@ import { TRUST } from "@/core/trust-rules";
 import { SplitBar } from "@/dashboard/components/charts";
 import { StepOffer } from "@/dashboard/components/jobsClient";
 import { Mark } from "@/dashboard/components/mark";
+import { useSwipeDown } from "@/dashboard/components/sheetTouch";
 import type { MarkData } from "@/core/connection-marks";
 import { CHIP_WORDS, LENS_KEY, NOW_ORDER, NOW_WORDS, WHO_LONG, WHO_ORDER, WHO_WORDS, readLens, type JobChip, type ReadyStep, type ThenNow, type TimeBar, type Lens, type Now, type Overview, type OvStep, type Who } from "@/core/overview-rules";
 
@@ -56,6 +57,7 @@ const onLens = (cb: () => void) => { window.addEventListener(LENS_KEY, cb); wind
 export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob, marks = {} }: { ov: Overview; time: ThenNow | null; ready: readonly ReadyStep[]; owner: boolean; viewSwitch?: ReactNode; newJob?: ReactNode; marks?: Readonly<Record<string, readonly MarkData[]>> }) {
   const lens = useSyncExternalStore(onLens, lensNow, () => readLens(null));
   const [sel, setSel] = useState<string | null>(null);
+  const swipe = useSwipeDown<HTMLElement>({ onClose: () => setSel(null), media: "(max-width: 720px)" });
   const pick = (l: Lens) => { try { localStorage.setItem(LENS_KEY, l); } catch { /* private mode: not kept */ } window.dispatchEvent(new Event(LENS_KEY)); picked = l; };
   useMovement(ov.working, ov.sig);
 
@@ -120,7 +122,7 @@ export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob, marks 
         </div>
         <aside className="ov-side">
           {/* phone: a sheet that shows only after a tap, closed with × (decided 2026-12-13) */}
-          <section className={`jb-glass ov-step${sel ? " picked" : ""}`} aria-label="Step" aria-live="polite">
+          <section ref={swipe} className={`jb-glass ov-step${sel ? " picked" : ""}`} aria-label="Step" aria-live="polite">
             {chosen ? (
               <>
                 <button type="button" className="ov-close" aria-label="Close" onClick={() => setSel(null)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>

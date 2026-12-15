@@ -14,6 +14,7 @@ import { hostedToolUse } from "@/dashboard/connectionActions";
 import { Mark } from "@/dashboard/components/mark";
 import type { MarkData } from "@/core/connection-marks";
 import { Select, type SelectOption } from "@/dashboard/components/select";
+import { useSwipeDown } from "@/dashboard/components/sheetTouch";
 import { stepSub } from "@/core/job-chat-rules";
 import { whoOf } from "@/core/overview-rules";
 import type { TeammateChoice } from "@/core/teammates";
@@ -518,6 +519,7 @@ function useNarrow() { return useSyncExternalStore(onNarrow, () => window.matchM
  *  page itself (not inside the step's sheet, whose motion would hold it), so it keeps the page's colors. */
 function ReadChips({ groups, picked, onPick, turnOn }: { groups: readonly ToolGroupView[]; picked: readonly string[]; onPick: (id: string, on: boolean) => void; turnOn: TurnOn }) {
   const [pick, setPick] = useState(false);
+  const swipe = useSwipeDown<HTMLElement>({ onClose: () => setPick(false) });
   const [q, setQ] = useState("");
   const [shut, setShut] = useState<Record<string, boolean>>({});
   const all = groups.flatMap((g) => g.reads.map((t) => ({ t, g })));
@@ -534,7 +536,7 @@ function ReadChips({ groups, picked, onPick, turnOn }: { groups: readonly ToolGr
       <button type="button" className="jb-rdadd" onClick={() => setPick(true)}>+ Add a read</button>
       {pick && createPortal(<>
         <button type="button" className="jb-rdscrim" aria-label="Close" onClick={() => setPick(false)} />
-        <section className="jb-rdpick" role="dialog" aria-label="Add a read">
+        <section ref={swipe} className="jb-rdpick" role="dialog" aria-label="Add a read">
           <div className="jb-rdhead"><button type="button" className="jc-x" aria-label="Back to the step" onClick={() => setPick(false)}>‹</button><b>Add a read</b><span>{picked.length} picked</span></div>
           <input className="jb-in" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search what it can read" aria-label="Search what it can read" />
           <div className="jb-rdlist">
@@ -620,6 +622,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   const focus = embed?.focus ?? null;
   const at = (f: typeof focus) => (f ? steps.findIndex((d) => d.key === f.key) : -1);
   const [open, setOpen] = useState<number | null>(() => (at(focus) >= 0 ? at(focus) : null));
+  const swipeStep = useSwipeDown<HTMLElement>({ onClose: () => setOpen(null), media: NARROW }); // the step's sheet on a phone
   const [seen, setSeen] = useState(focus);
   if (focus !== seen) { setSeen(focus); if (at(focus) >= 0) setOpen(at(focus)); }
   const [meta, setMeta] = useState(false);
@@ -843,7 +846,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
               </button>
               {on && <>
                 <button type="button" className="jc-scrim" aria-label="Close the step" onClick={() => setOpen(null)} />
-                <section className="jc-esbody jb-form" aria-label={`Edit step ${i + 1}`}>
+                <section ref={swipeStep} className="jc-esbody jb-form" aria-label={`Edit step ${i + 1}`}>
                   <div className="jc-sheethead"><span className="jc-grip" aria-hidden="true" /><span className={`jc-n w-${whoOf(st)}`}>{i + 1}</span><b>{embed ? `Step ${i + 1}` : `Step ${i + 1} of ${steps.length}`}</b>
                     {!embed && <><button type="button" className="jc-x" onClick={() => { move(i, -1); setOpen(i - 1); }} disabled={i === 0} aria-label="Move up">↑</button><button type="button" className="jc-x" onClick={() => { move(i, 1); setOpen(i + 1); }} disabled={i === steps.length - 1} aria-label="Move down">↓</button></>}
                     <button type="button" className="jc-x" aria-label="Close" onClick={() => setOpen(null)}>×</button></div>

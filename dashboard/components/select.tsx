@@ -2,11 +2,13 @@
 // The one dropdown for the whole app (decided 2026-12-13). Built on Radix Select, so keyboard use
 // (arrows, Home/End, type to jump, Enter, Esc), listbox roles, labels and focus return come from a
 // tested library, not from us. The list is drawn by the app, so it matches light and dark; rows are
-// 44px or taller, with an optional icon and hint; on a phone it rises from the bottom as a sheet.
+// 44px or taller, with an optional icon and hint; on a phone it rises from the bottom as a sheet, which a swipe down
+// closes and whose dimmed backdrop closes it without the same tap reaching the field under it (sheetTouch.ts).
 // check:dropdowns refuses a native <select> anywhere else in the app.
 import { useState } from "react";
 import * as R from "@radix-ui/react-select";
 import { Icon } from "@/dashboard/components/Icon";
+import { closeOnPressOutside, useSwipeDown } from "@/dashboard/components/sheetTouch";
 
 export type SelectOption = {
   value: string;
@@ -22,6 +24,8 @@ export type SelectOption = {
 // under this stand-in.
 const EMPTY = "\u0000none";
 const out = (v: string) => (v === EMPTY ? "" : v);
+// where the list is a sheet from the bottom (globals.css, .sel-pop)
+const PHONE = "(max-width: 640px)";
 
 type Props = {
   options: SelectOption[];
@@ -44,6 +48,8 @@ type Props = {
 
 export function Select({ options, value, defaultValue, onChange, label, id, name, disabled, placeholder, size = "md", title, className, style }: Props) {
   const [inner, setInner] = useState(defaultValue);
+  const [open, setOpen] = useState(false);
+  const swipe = useSwipeDown<HTMLDivElement>({ onClose: () => setOpen(false), media: PHONE });
   const current = value ?? inner;
   const picked = options.find((o) => o.value === current);
   const rich = options.some((o) => o.icon || o.hint);
@@ -55,6 +61,8 @@ export function Select({ options, value, defaultValue, onChange, label, id, name
       defaultValue={defaultValue === undefined ? undefined : inn(defaultValue)}
       onValueChange={(v) => { setInner(out(v)); onChange?.(out(v)); }}
       disabled={disabled}
+      open={open}
+      onOpenChange={setOpen}
     >
       {name && <input type="hidden" name={name} value={current ?? ""} />}
       <R.Trigger id={id} aria-label={label} className={`sel sel-${size}${className ? ` ${className}` : ""}`} style={style}>
@@ -63,7 +71,7 @@ export function Select({ options, value, defaultValue, onChange, label, id, name
         <R.Icon className="sel-chev">{disabled ? <Icon name="lock" size={15} /> : <Icon name="chevron-down" size={18} />}</R.Icon>
       </R.Trigger>
       <R.Portal>
-        <R.Content className={`sel-pop${rich ? " rich" : ""}`} position="popper" sideOffset={6} collisionPadding={12}>
+        <R.Content ref={swipe} onPointerDownOutside={closeOnPressOutside} className={`sel-pop${rich ? " rich" : ""}`} position="popper" sideOffset={6} collisionPadding={12}>
           <div className="sel-head" aria-hidden><span className="sel-grip" /><span className="sel-title">{title ?? label}</span></div>
           <R.ScrollUpButton className="sel-scroll"><Icon name="chevron-up" size={16} /></R.ScrollUpButton>
           <R.Viewport className="sel-list">
