@@ -10,7 +10,7 @@ sections".)
 
 | Address | Section | What is on it |
 | --- | --- | --- |
-| `/settings` | General | time zone, theme, who is signed in and sign out; then "How it runs" (`#org`): the org switch card (the Schedule section folded in here, decided 2026-12-15), real runs (Controls), the database lock |
+| `/settings` | General | time zone, theme, who is signed in and sign out; then "How it runs" (`#org`): the org switch card (the Schedule section folded in here, decided 2026-12-15), real runs (Controls), the database lock; last, "Support OPERATOR" (`#support`): one line with Star on GitHub and Buy me a coffee, plain links out from `core/support-links.ts` (decided 2026-12-15) |
 | `/settings/business` | Business | The business, Where things go (alert email, website, Shopify store, Mercury accounts; the Notion report pages went with the agents' report tools, decided 2026-12-15), Daily numbers (for the Daily numbers tool in job steps) |
 | `/settings/people` | People | everyone who can sign in and their role |
 | `/settings/channels` | Channels | each approver links their own Telegram chat for their cards (`docs/channels.md`) |

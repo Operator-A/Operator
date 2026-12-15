@@ -48,7 +48,7 @@ const TRADE = /wholesale(?!_)|\bcoffees?\b|\broast(ing|er|s)?\b|\bgreen (cost|lo
 const tradeHits: string[] = [];
 for (const dir of ["core", "dashboard", "app", "integrations", "packs"]) {
   for (const f of walk(dir)) {
-    if (f === "dashboard/components/Icon.tsx" || f === "core/pointer.ts") continue;
+    if (f === "dashboard/components/Icon.tsx" || f === "core/pointer.ts" || f === "core/support-links.ts") continue;
     readFileSync(f, "utf8").split("\n").forEach((line, i) => { if (TRADE.test(line)) tradeHits.push(`${f}:${i + 1}: ${line.trim().slice(0, 100)}`); });
   }
 }

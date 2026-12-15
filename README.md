@@ -60,3 +60,9 @@ npm run build
 
 AGPL-3.0 (`LICENSE`), all of it. OPERATOR is free: it charges nobody, and every model runs on your own keys.
 Contributions need the CLA (`CONTRIBUTING.md`, `CLA.md`).
+
+## Support OPERATOR
+
+OPERATOR is free and open source. If it helps you, please
+[star it on GitHub](https://github.com/Operator-A/Operator) so others find it, or
+[buy me a coffee](https://buymeacoffee.com/operatorintelligence) to help keep it going.
