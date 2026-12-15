@@ -1,5 +1,5 @@
 // Settings > General (docs/settings.md): time zone, theme, who is signed in; then the org switch and how this OPERATOR
-// runs. The switch had its own Schedule section until it was all that was left there (decided 2026-12-15).
+// runs, and last the one line asking for a star or a tip (decided 2026-12-15). The switch had its own Schedule section until it was all that was left there (decided 2026-12-15).
 import { cookies } from "next/headers";
 import { SignOutButton } from "@/dashboard/components/signOut";
 import { getOrgSwitch, getTz, requireSession } from "@/dashboard/data";
@@ -15,6 +15,7 @@ import { saveTimeZone } from "@/dashboard/orgActions";
 import { DEFAULT_TZ } from "@/core/time";
 import { settings } from "@/core/settings";
 import { NO_SETTINGS } from "@/core/settings-rules";
+import { SUPPORT_LINE, SUPPORT_LINKS } from "@/core/support-links";
 
 const onOff = (on: boolean) => <span className="pill sm" style={on ? { background: "var(--mint-soft)", color: "var(--mint-ink)" } : { background: "var(--soft)", color: "var(--ink2)" }}>{on ? "On" : "Off"}</span>;
 
@@ -42,6 +43,14 @@ export default async function General() {
       <div className="card set-card">
         {line(<>Controls<span className="muted set-hint">Real runs, turning the business back on and raising caps. Whoever runs this OPERATOR turns them on.</span></>, onOff(controlsOn()), true)}
         {line(<>Database lock<span className="muted set-hint">{lock.on ? "The database itself only lets this business’s rows through, on top of the app’s own checks." : lock.problem ?? "Off: the app’s own checks keep each business to its rows. Turn on with SUPABASE_SIGNING_KEY and SUPABASE_PUBLISHABLE_KEY in Vercel (docs/tenancy.md, slice 2b)."}</span></>, onOff(lock.on))}
+      </div>
+      <span className="set-group" id="support">Support OPERATOR</span>
+      <div className="card set-card">
+        {line(<>Free and open source<span className="muted set-hint">{SUPPORT_LINE}</span></>, (
+          <span className="set-support">
+            {SUPPORT_LINKS.map((l) => <a key={l.key} className="btn sm outline" href={l.href} target="_blank" rel="noopener noreferrer">{l.label}</a>)}
+          </span>
+        ), true)}
       </div>
     </>
   );
