@@ -1,6 +1,6 @@
 // People and roles (docs/tenancy.md, slice 2): `npm run check:roles`. Pure: no network, no database.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { atLeast, isRole, memberChangeProblem, normalEmail, refusal, safeNext } from "../core/roles";
 
 // roles: viewer < approver < owner
@@ -70,10 +70,10 @@ const run = async () => {
   assert.ok(!/^"use server"/.test(readFileSync("dashboard/signin.ts", "utf8")) && readFileSync("dashboard/signin.ts", "utf8").startsWith('import "server-only";'));
 
   // every server action checks a role; sign-in is the only exception
-  const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/peopleActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/brandActions.ts", "dashboard/businessActions.ts", ...["ee/signup-actions.ts", "ee/brain-actions.ts", "ee/playbook-actions.ts"].filter((f) => existsSync(f))];
+  const files = ["dashboard/actions.ts", "dashboard/orgActions.ts", "dashboard/connectionActions.ts", "dashboard/peopleActions.ts", "dashboard/setupCheckActions.ts", "dashboard/mcpActions.ts", "dashboard/brandActions.ts", "dashboard/businessActions.ts", "dashboard/signupActions.ts", "dashboard/brainActions.ts", "dashboard/playbookActions.ts"];
   // sign-up comes before there is a member, like signing in: the sign-up code is its check, or (Shopify connect slice 5b)
   // the Shopify claim our own callback sealed after Shopify's signature, read first from its cookie
-  const NO_MEMBER_YET: Record<string, readonly string[]> = { "ee/signup-actions.ts": ["signUp", "signUpFromShopify"] };
+  const NO_MEMBER_YET: Record<string, readonly string[]> = { "dashboard/signupActions.ts": ["signUp", "signUpFromShopify"] };
   // connecting an app to yourself, or disconnecting your own: any member (docs/operator-mcp.md); the
   // MCP server then offers each tool by role, and revokeApp lets only an owner end someone else's
   // switching to another of your own businesses: any member (business switcher slice 1, docs/tenancy.md)

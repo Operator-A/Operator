@@ -50,8 +50,8 @@ export const PAGE_SKELS: readonly PageSkel[] = [
   { folder: "skills/[id]", skel: "SkillSkel", page: "dashboard/components/skills.tsx:SkillPage", frame: "dp sk",
     alt: { page: "dashboard/components/skills.tsx:NewSkill", frame: "dp sk" } },
   { folder: "skills/browse", skel: "BrowseSkillsSkel", page: "dashboard/components/skills.tsx:SkillsBrowse", frame: "dp sk", title: "Browse more" },
-  // a section the cloud layer adds draws its own page inside the same Settings frame
-  { ...SETTINGS("settings/[section]"), via: undefined },
+  // Shared brain (only where many businesses are hosted) draws its cards inside the same Settings frame
+  { ...SETTINGS("settings/brain"), via: undefined },
   ...["settings", "settings/apps", "settings/audit", "settings/business", "settings/channels", "settings/limits",
     "settings/people", "settings/system"].map(SETTINGS),
 ];

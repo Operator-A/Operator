@@ -10,7 +10,7 @@ https://claude.ai/artifact/5MmRitAoTsA2foNB9g6Bhq. Build Board: epic 230, slices
 | Slice | Card | What |
 | --- | --- | --- |
 | 2 | 231 | The business snapshot, the Settings switch, the counting function with the floor (this file, below) |
-| 3 | 232 | `ee/brain.ts` on Hindsight Cloud: a weekly job puts each pattern in the bank as its own document |
+| 3 | 232 | `core/shared-brain.ts` on Hindsight Cloud: a weekly job puts each pattern in the bank as its own document |
 | 4 | 233 | Avery's "Businesses like yours" in the interview and chat; the kind of business set in the interview |
 | 4b | 234 | Agents learn from other businesses' results while they work (each approved action's shape and result) |
 | 5 | 235 | The OPERATOR playbook: lessons written or reviewed by OPERATOR staff, for day one |
@@ -51,12 +51,12 @@ keeps any one business from being picked out. Slice 3 is the first to send total
 never written. `brain_snapshots` checks every column again in the database (lists, patterns, ranges,
 lengths), so free text can't be stored whatever the code does.
 
-`takeSnapshot` (`core/brain.ts`) runs from the scheduler (`/api/dispatch`) on the cloud edition only, at
+`takeSnapshot` (`core/brain.ts`) runs from the scheduler (`/api/dispatch`) only where many businesses are hosted (an admin business is set, `core/admin-org.ts`), at
 most once a day per business, and keeps one row per business (the latest). It never stops the scheduler.
 
 ### The switch
 
-Settings > Shared brain (the cloud edition's Settings cards, `ee/brain-card.tsx`): "Add my business's
+Settings > Shared brain (Settings › Shared brain, `dashboard/components/brainCard.tsx`): "Add my business's
 counts", **on by default** (decided 2026-11-21), and the kind of business. Owners only (`asRole`). Turning
 it off deletes the business's snapshot at once, so it is in no count from then on. The card shows exactly
 what the business adds. It is saved in `policies` under `brain` (`{ share, kind }`).
@@ -77,7 +77,7 @@ their ids. It returns rows of `cohort, pattern, orgs, hits, num, den`, where:
 A row comes back only when both `orgs` and `hits` are at least 5. The floor is written in the SQL, not
 passed in, so no caller can lower it, and `overFloor` drops anything under it again in code. Only the
 service role may execute the function (`db()` refuses `rpc` anyway). `brainPatterns()` in `core/db.ts`
-is the only caller, and only `ee/brain.ts` (slice 3) may call that (`check:brain`).
+is the only caller, and only `core/shared-brain.ts` (slice 3) may call that (`check:brain`).
 
 ### Tests (`npm run check:brain`)
 
@@ -87,7 +87,7 @@ is the only caller, and only `ee/brain.ts` (slice 3) may call that (`check:brain
   nothing; the fifth makes the pattern appear with totals only (no business id); a cohort of one never
   shows; departments count only 60+ days in; when a business leaves, its pattern drops back under the
   floor; only the service role may call it.
-- Who reads across businesses: only `core/db.ts` calls `brain_patterns`, and only `ee/brain.ts` calls `brainPatterns`.
+- Who reads across businesses: only `core/db.ts` calls `brain_patterns`, and only `core/shared-brain.ts` calls `brainPatterns`.
 
 ### Rolling it out
 
@@ -106,22 +106,22 @@ Still nothing private: only rows `brain_patterns()` returned, all over the floor
 
 ### What it does
 
-- **`ee/brain.ts`** is the only file that talks to Hindsight (`@vectorize-io/hindsight-client`), on the
-  cloud edition only, with `HINDSIGHT_API_URL` and `HINDSIGHT_API_KEY` (Vercel settings). Without both,
+- **`core/shared-brain.ts`** is the only file that talks to Hindsight (`@vectorize-io/hindsight-client`), on the
+  only where many businesses are hosted, with `HINDSIGHT_API_URL` and `HINDSIGHT_API_KEY` (Vercel settings). Without both,
   nothing runs and nothing fails.
 - **One bank, `operator-patterns`**, set from code each sync: retain mode `verbatim` (each statement kept
   word for word, so no model rewrites a number), observations off, a mission and one directive (never
   name a business, never state a number that isn't in a memory).
 - **The weekly sync** (`syncBrain`): reads `brainPatterns()`, turns each row into one plain statement in
-  code (`ee/brain-rules.ts`), and retains it as its own document, id `cohort|pattern`, so a re-retain
+  code (`core/shared-brain-rules.ts`), and retains it as its own document, id `cohort|pattern`, so a re-retain
   replaces it. Documents in the bank that are no longer in the count (fell under the floor, or the
   businesses left) are deleted for good. Every statement is checked before it is sent: only words from
   the lists in code and numbers from the count.
 - **When**: a new slot, `afterSchedule(now)`, told once per scheduler round after every business's turn.
-  The cloud edition syncs when the last sync is 7 days old, recorded in the admin business's `policies`
+  The deployment syncs when the last sync is 7 days old, recorded in the admin business's `policies`
   under `brain_sync` (`OPERATOR_ADMIN_ORG_ID`); with no admin business set, it doesn't sync. It never
   stops the scheduler.
-- **Setup says so once**: under the company chart, one line on the cloud edition that the business adds
+- **Setup says so once**: under the company chart, one line, where many businesses are hosted, that the business adds
   counts, never names or amounts, and where to turn it off.
 
 ### A statement
@@ -131,7 +131,7 @@ come from `KIND_WORDS`, the revenue bands, the parts' lists and the kits' names;
 `hits`, `num` and `den`. Avery and agents never quote a figure from Hindsight's text: slice 4 re-counts
 each cited document's key in code.
 
-### Tests (`npm run check:ee`)
+### Tests (`npm run check:signup-brain`)
 
 Statements and document ids for each kind of pattern; a row under the floor never becomes a statement;
 statements hold only list words and the counted numbers; the sync with a fake bank retains every pattern
@@ -145,13 +145,13 @@ share any pattern. Avery reads them in slice 4, together with the counts.
 
 ### What it does
 
-- **Where lessons live**: `ee_playbook_lessons` (migration `20261227090000_ee_playbook.sql`), rows of the
-  admin business (`OPERATOR_ADMIN_ORG_ID`), read and written only as that business (`ee/playbook.ts`). No
+- **Where lessons live**: `playbook_lessons` (migration `20261227090000_ee_playbook.sql`, renamed from `ee_playbook_lessons` in `20270311090000_signup_tables.sql`), rows of the
+  admin business (`OPERATOR_ADMIN_ORG_ID`), read and written only as that business (`core/playbook-lessons.ts`). No
   other business reads them from the database.
-- **Who writes them**: owners of the admin business, on Settings > Playbook (`ee/playbook-card.tsx`; the card
+- **Who writes them**: owners of the admin business, on Settings > Playbook (`dashboard/components/playbookCard.tsx`; the card
   shows nowhere else). A lesson has a title, a few sentences and who it is for (every business, or one kind
   from `BUSINESS_KINDS`). It starts as a draft. Every change is audited.
-- **What a lesson may say** (`lessonProblem`, `ee/playbook-rules.ts`): advice in words, small numbers in advice
+- **What a lesson may say** (`lessonProblem`, `core/playbook-lessons-rules.ts`): advice in words, small numbers in advice
   ("under 1,000 subscribers"). Never a percentage, a count like "18 of 26", an address or a link, because
   figures founders see come from counts done in code. The table checks lengths and the kind list again.
 - **Into the bank**: publishing, changing, taking back or deleting a lesson pushes the published playbook to
@@ -163,7 +163,7 @@ share any pattern. Avery reads them in slice 4, together with the counts.
 - **The weekly sync's result is logged** (`[dispatch] shared brain: …`) when it runs or fails, not when it is
   off or not due.
 
-### Tests (`npm run check:ee`)
+### Tests (`npm run check:signup-brain`)
 
 Lesson rules (percentages, counts, addresses, links, lengths refused; small numbers allowed); the document
 and its tags; the plan sends only lessons that pass and deletes only stale `play-` documents; the pattern sync
@@ -172,7 +172,7 @@ business only and audited; only the admin business's owners see the card.
 
 ## Slice 4: Businesses like yours (card 233)
 
-Avery uses the shared brain in chat, on the cloud edition only (setup used it until task-first onboarding).
+Avery uses the shared brain in chat, only where many businesses are hosted (an admin business is set, `core/admin-org.ts`) (setup used it until task-first onboarding).
 
 ### What it does
 
@@ -180,7 +180,7 @@ Avery uses the shared brain in chat, on the cloud edition only (setup used it un
   (`BRAIN_TOPICS`: what to set up first, one part of the business from `TOOL_CATEGORIES`, or approvals). That
   topic is the only input, so nothing the founder typed is sent anywhere. The tool asks the
   `similarBusinesses` slot with the topic, the business's kind and its revenue band.
-- **Hindsight orders, code says** (`ee/brain.ts`, `pickSimilar` in `ee/brain-rules.ts`): Hindsight is searched
+- **Hindsight orders, code says** (`core/shared-brain.ts`, `pickSimilar` in `core/shared-brain-rules.ts`): Hindsight is searched
   with the topic's words from code (`topicWords`), limited to this kind's tags and those for every business.
   It only orders what fits. Code says every count again from the live count (`brainPatterns`, over the
   floor), so a pattern that fell under 5 businesses is dropped, and each pattern shows once, for the most
@@ -199,7 +199,7 @@ the kind of business is now only the owner's pick on Settings > Shared brain.
 
 `npm run check:brain`: topics are from lists only, which patterns a topic covers, the note (at most three
 lines, none when nothing came back), both tools are cloud only and take only a topic or a kind, the owner's
-kind wins, setup and chat offer the tool and write the note in code. `npm run check:ee`: cohorts most specific
+kind wins, setup and chat offer the tool and write the note in code. `npm run check:signup-brain`: cohorts most specific
 first, recall tags, one line per pattern for the most specific cohort, on topic and this kind only, Hindsight's
 order wins but a pattern under the floor never comes back, lessons only for this kind or every business,
 numbers in the words are the live row's, Hindsight searched only with the topic's words.
@@ -217,7 +217,7 @@ every number is counted in code.
   tables: the campaign's id in the service, and the draft's shape as bands (subject 40 characters or fewer,
   41 to 60, or over 60; preview text or none; body short, medium or long). Never a word of the draft, the
   list or a count. A failure here never fails the action.
-- **Checking it** (once a day, before the snapshot, cloud edition). Code reads campaign reports through the
+- **Checking it** (once a day, before the snapshot, where many businesses are hosted). Code reads campaign reports through the
   read tools the business already connected (Klaviyo `get_campaign_report`, Mailchimp `mailchimp_campaigns`)
   and finds the campaign by its id. Once it's sent, the send's day and time go in as bands (weekday or
   weekend; morning, afternoon or evening). Seven days after the send, its opens, clicks and unsubscribes go
@@ -227,7 +227,7 @@ every number is counted in code.
 - **Counting**: `brain_patterns()` adds `result:<type>:<shape>`: businesses with that shape, and how many of
   them were good. Same floor. Said by code: "Among online stores on OPERATOR, 9 of 14 that sent Klaviyo
   campaign drafts with subjects of 40 characters or fewer usually saw opens of 35% or more."
-- **Agents** (`workedFor` in `core/brain-tools.ts`, cloud edition). Before a built agent's run, code asks
+- **Agents** (`workedFor` in `core/brain-tools.ts`, where many businesses are hosted). Before a built agent's run, code asks
   the `similarBusinesses` slot for each gateway action type the agent holds (`becomes` on each action tool),
   with `action` set: its approval counts, promotions and results, plus playbook lessons. The answer goes in
   the agent's prompt only when it may stage, marked as advice that never picks a recipient, list, product or
@@ -244,7 +244,7 @@ skipped, approval cards go without the line, and the snapshot can't be saved (it
 
 `npm run check:brain`: the bands, the shape (never words), the send-time reading, when a campaign is checked,
 the snapshot's `good`/`low`, the table refusing words and rates, the result patterns under and over the
-floor on PGlite, each action tool becoming its stage's gateway type, and the wiring. `npm run check:ee`: the
+floor on PGlite, each action tool becoming its stage's gateway type, and the wiring. `npm run check:signup-brain`: the
 statements, and an agent's ask covering only its own action type.
 
 ### Not in this slice

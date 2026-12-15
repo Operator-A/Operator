@@ -7,7 +7,7 @@
 //   docker exec supabase_db_<project> pg_dump -U postgres --schema-only --schema=public --no-owner --no-comments \
 //     -T 'public.ee_*' postgres | node scripts/baseline.mjs > supabase/baseline/operator_baseline.sql
 //
-// Leave out the paid layer's ee_* tables (-T 'public.ee_*'): they are ee/'s, not core's. `npm run check:baseline` fails when the baseline has a table core
+// Leave out the paid layer's ee_* tables (-T 'public.ee_*'): they were the old paid layer's (ee/, gone since 2026-12-15), and later migrations make the rest. `npm run check:baseline` fails when the baseline has a table core
 // doesn't, or misses one it does.
 import { readFileSync } from "node:fs";
 import { brandWords } from "./lib/brand.mjs";

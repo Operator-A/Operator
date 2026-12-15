@@ -67,10 +67,11 @@ assert.match(sql, /^ALTER TABLE ONLY public\.jobs\n\s+ADD CONSTRAINT \w+ UNIQUE 
 const auditGrants = [...sql.matchAll(/^GRANT (\S+) ON TABLE public\.audit_log TO /gm)].map((m) => m[1]);
 assert.ok(auditGrants.length && auditGrants.every((g) => !/ALL|UPDATE|DELETE|TRUNCATE/.test(g)), "the audit log can't be changed or emptied");
 
-// the paid layer's own file: exactly the ee_ tables, each held to its org like every other table
+// the old paid layer's own file (ee/ is gone, its history stays): exactly the ee_ tables, each held to its org like every other table
 const ee = readFileSync(EE_TABLES, "utf8");
 const eeMade = [...ee.matchAll(/^create table ([a-z_]+) \(([\s\S]*?)\n\);/gm)];
-assert.deepEqual(eeMade.map((m) => m[1]).filter((t) => !gone.has(t)).sort(), [...eeOnly].sort(), "ee_tables.sql makes exactly the ee_ tables in TENANT_TABLES (and any a later migration dropped)");
+// a later migration may drop one (billing, decided 2026-12-15) or rename it out of ee_ (ee/ folded into core the same day)
+assert.deepEqual(eeMade.map((m) => m[1]).filter((t) => !gone.has(t) && !renamedAway.has(t)).sort(), [...eeOnly].sort(), "ee_tables.sql makes exactly the ee_ tables in TENANT_TABLES (and any a later migration dropped or renamed)");
 for (const [, t, body] of eeMade) {
   assert.match(body, /^\s+org_id uuid not null references orgs\(id\)/m, `${t}: org_id references orgs`);
   assert.match(ee, new RegExp(`^alter table ${t} enable row level security;`, "m"), `${t}: row level security`);

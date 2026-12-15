@@ -61,7 +61,7 @@ assert.ok("settings" in checkSettingsEdit({ ...e, timeZone: "" }, []), "empty me
 
 // no screen, action or core file names a zone of its own: only core/time.ts holds DEFAULT_TZ
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(f) ? [p] : []; });
-const files = ["app", "dashboard", "core", "ee", "integrations", "agents"].flatMap(walk).filter((f) => f !== join("core", "time.ts"));
+const files = ["app", "dashboard", "core", "integrations", "agents"].flatMap(walk).filter((f) => f !== join("core", "time.ts"));
 const bad: string[] = [];
 for (const f of files) {
   readFileSync(f, "utf8").split("\n").forEach((line, i) => {

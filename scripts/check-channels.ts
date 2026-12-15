@@ -193,7 +193,7 @@ for (const t of ["member_channels", "channel_codes", "channel_sends"]) assert.ok
 
 // only core/channels.ts and the hook reach Telegram, and only integrations/telegram.ts calls its API
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === "node_modules" || f.startsWith(".") ? [] : walk(p)) : /\.(ts|tsx|mjs)$/.test(f) ? [p] : []; });
-const files = ["app", "core", "dashboard", "integrations", "ee", "lib"].flatMap((d) => { try { return walk(d); } catch { return []; } });
+const files = ["app", "core", "dashboard", "integrations", "lib"].flatMap((d) => { try { return walk(d); } catch { return []; } });
 const importers = files.filter((f) => /from ["']@\/integrations\/telegram["']/.test(read(f))).sort();
 assert.deepEqual(importers, ["app/api/hooks/telegram/route.ts", "core/channels.ts"], `Telegram is reached only from core/channels.ts and the hook: ${importers}`);
 const callers = files.filter((f) => read(f).includes("api.telegram.org"));

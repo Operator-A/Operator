@@ -1,15 +1,14 @@
-// Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
-// Invite-only sign-up (card 128 slice 3c). The admin business (ee/admin.ts) makes codes; a code makes one business
+// Invite-only sign-up (card 128 slice 3c). The admin business (core/admin-org.ts) makes codes; a code makes one business
 // through core/install's newOrg, the same path as npm run org:new: its owner, every agent off duty,
 // every action type at Draft. OPERATOR is free (decided 2026-12-15). The owner then signs in with the usual emailed link.
 import "server-only";
 import { db, updateOrgRow } from "@/core/db";
 import { withOrg } from "@/core/tenancy";
-import { SIGNUP_CLOSED, adminOrgId } from "./admin";
+import { SIGNUP_CLOSED, adminOrgId } from "@/core/admin-org";
 import { newOrg } from "@/core/install";
 import { saveSettings } from "@/core/settings";
 import { NO_SETTINGS } from "@/core/settings-rules";
-import { CLAIM_NOTE, CODE_DAYS, claimCodeKey, codeHash, newCode, slugFor, type ShopifySignupForm, type SignupForm } from "./signup-rules";
+import { CLAIM_NOTE, CODE_DAYS, claimCodeKey, codeHash, newCode, slugFor, type ShopifySignupForm, type SignupForm } from "@/core/signup-rules";
 import { validShop } from "@/core/shopify-oauth-rules";
 
 /** Runs `fn` as the admin business; refused when sign-up is closed. */
@@ -23,8 +22,8 @@ export interface CodeRow { id: string; note: string; created_by: string; created
 
 /** The admin business's codes, newest first. */
 export const listCodes = () => asAdmin(async () => {
-  const { data, error } = await db().from("ee_signup_codes").select("id, note, created_by, created_at, expires_at, used_at").order("created_at", { ascending: false }).limit(50);
-  if (error) throw new Error(/ee_signup_codes|relation|schema cache/.test(error.message) ? "The sign-up codes migration (20261219000100_ee_tables.sql) isn’t applied yet." : error.message);
+  const { data, error } = await db().from("signup_codes").select("id, note, created_by, created_at, expires_at, used_at").order("created_at", { ascending: false }).limit(50);
+  if (error) throw new Error(/signup_codes|relation|schema cache/.test(error.message) ? "The sign-up codes migration (20270311090000_signup_tables.sql) isn’t applied yet." : error.message);
   const now = Date.now();
   return ((data ?? []) as Omit<CodeRow, "open">[]).map((c) => ({ ...c, open: !c.used_at && Date.parse(c.expires_at) > now }));
 });
@@ -32,7 +31,7 @@ export const listCodes = () => asAdmin(async () => {
 /** A new code from the admin business; returned once, kept only as a hash. */
 export const makeCode = (note: string, by: string) => asAdmin(async () => {
   const code = newCode();
-  const { error } = await db().from("ee_signup_codes").insert({
+  const { error } = await db().from("signup_codes").insert({
     code_hash: codeHash(code.replace(/-/g, "")), note: note.trim().slice(0, 120), created_by: by,
     expires_at: new Date(Date.now() + CODE_DAYS * 86_400_000).toISOString(),
   });
@@ -42,7 +41,7 @@ export const makeCode = (note: string, by: string) => asAdmin(async () => {
 
 /** Ends an unused code now. The row stays as a record. */
 export const revokeCode = (id: string) => asAdmin(async () => {
-  const { error } = await db().from("ee_signup_codes").update({ expires_at: new Date().toISOString() }).eq("id", id).is("used_at", null);
+  const { error } = await db().from("signup_codes").update({ expires_at: new Date().toISOString() }).eq("id", id).is("used_at", null);
   if (error) throw new Error(error.message);
 });
 
@@ -53,7 +52,7 @@ export const revokeCode = (id: string) => asAdmin(async () => {
 export async function signUpBusiness(f: SignupForm): Promise<{ orgId: string }> {
   const now = new Date().toISOString();
   const claimed = await asAdmin(async () => {
-    const { data, error } = await db().from("ee_signup_codes").update({ used_at: now }).eq("code_hash", codeHash(f.code)).is("used_at", null).gt("expires_at", now).select("id");
+    const { data, error } = await db().from("signup_codes").update({ used_at: now }).eq("code_hash", codeHash(f.code)).is("used_at", null).gt("expires_at", now).select("id");
     if (error) throw new Error(error.message);
     return (data ?? [])[0] as { id: string } | undefined;
   });
@@ -61,7 +60,7 @@ export async function signUpBusiness(f: SignupForm): Promise<{ orgId: string }> 
   const { orgId } = await newOrg({ slug: slugFor(f.business), name: f.business, ownerEmail: f.email });
   await updateOrgRow(orgId, { name: f.business, about: null, owner_name: f.ownerName });
   await withOrg(orgId, () => saveSettings({ ...NO_SETTINGS, ownerEmail: f.email }));
-  await asAdmin(async () => db().from("ee_signup_codes").update({ used_org_id: orgId }).eq("id", claimed.id));
+  await asAdmin(async () => db().from("signup_codes").update({ used_org_id: orgId }).eq("id", claimed.id));
   return { orgId };
 }
 
@@ -75,7 +74,7 @@ export async function signUpShopifyBusiness(f: ShopifySignupForm & { shop: strin
   if (!validShop(f.shop)) throw new Error("That isn’t a Shopify store.");
   const now = new Date().toISOString();
   const claimed = await asAdmin(async () => {
-    const { data, error } = await db().from("ee_signup_codes").insert({ code_hash: codeHash(claimCodeKey(f.shop)), note: CLAIM_NOTE, created_by: f.email, expires_at: now, used_at: now }).select("id");
+    const { data, error } = await db().from("signup_codes").insert({ code_hash: codeHash(claimCodeKey(f.shop)), note: CLAIM_NOTE, created_by: f.email, expires_at: now, used_at: now }).select("id");
     if (error) {
       if (/duplicate|unique/i.test(error.message)) throw new Error(`${f.shop} already has an OPERATOR business. Sign in to it instead.`);
       throw new Error(error.message);
@@ -85,6 +84,6 @@ export async function signUpShopifyBusiness(f: ShopifySignupForm & { shop: strin
   const { orgId } = await newOrg({ slug: slugFor(f.business), name: f.business, ownerEmail: f.email });
   await updateOrgRow(orgId, { name: f.business, about: null, owner_name: f.ownerName });
   await withOrg(orgId, () => saveSettings({ ...NO_SETTINGS, ownerEmail: f.email }));
-  await asAdmin(async () => db().from("ee_signup_codes").update({ used_org_id: orgId }).eq("id", claimed.id));
+  await asAdmin(async () => db().from("signup_codes").update({ used_org_id: orgId }).eq("id", claimed.id));
   return { orgId };
 }

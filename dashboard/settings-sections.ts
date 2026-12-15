@@ -1,6 +1,6 @@
-// The sections of Settings (docs/settings.md): one page each under /settings, in menu order. The paid
-// layer adds its own sections through the settingsSections slot; app/(room)/settings/[section] draws them.
-// Pure, so check:settings-sections can read it.
+// The sections of Settings (docs/settings.md): one page each under /settings, in menu order. Shared brain
+// shows only on a deployment that hosts many businesses (core/admin-org.ts). Pure, so check:settings-sections
+// can read it.
 
 export interface SectionLink { slug: string; label: string; hint: string }
 
@@ -15,7 +15,10 @@ export const CORE_SECTIONS: readonly SectionLink[] = [
   { slug: "system", label: "System", hint: "Database and token vault" },
 ];
 
-/** Always last in the menu, after any sections the cloud layer adds. */
+/** Shared brain, with the playbook and sign-up codes: only where an admin business is set (hostsManyBusinesses). */
+export const BRAIN_SECTION: SectionLink = { slug: "brain", label: "Shared brain", hint: "What OPERATOR learns" };
+
+/** Always last in the menu. */
 export const LAST_SECTIONS: readonly SectionLink[] = [{ slug: "audit", label: "Audit log", hint: "Who did what" }];
 
 /** Old anchors on the one long page, and the section each now lives on. */
@@ -23,8 +26,7 @@ export const OLD_ANCHORS: Readonly<Record<string, string>> = { brain: "brain", p
 
 export const sectionHref = (slug: string) => (slug ? `/settings/${slug}` : "/settings");
 
-/** The whole menu: core, then the paid layer's, then the audit log. An extension slug that clashes with a core one is dropped. */
-export function sectionMenu(extra: readonly SectionLink[]): SectionLink[] {
-  const taken = new Set([...CORE_SECTIONS, ...LAST_SECTIONS].map((s) => s.slug));
-  return [...CORE_SECTIONS, ...extra.filter((s) => /^[a-z][a-z-]{1,30}$/.test(s.slug) && !taken.has(s.slug)), ...LAST_SECTIONS];
+/** The whole menu: core, then Shared brain where many businesses are hosted, then the audit log. */
+export function sectionMenu(manyBusinesses: boolean): SectionLink[] {
+  return [...CORE_SECTIONS, ...(manyBusinesses ? [BRAIN_SECTION] : []), ...LAST_SECTIONS];
 }

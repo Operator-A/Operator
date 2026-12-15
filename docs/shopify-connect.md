@@ -115,7 +115,7 @@ in `proxy.ts`; each route checks Shopify's signature, the sign-in and the role i
   signature, our state and the store, but trades no code: no token exists outside a business. It keeps only a claim, the
   store's name sealed in `cr_shopify_claim` (path `/shopify`, `CLAIM_MINUTES` = 30), and opens `/shopify/claim`.
 - **`/shopify/claim`** (`claimView` in `core/shopify-oauth-rules.ts`): signed out, Sign in (and Make my account where the
-  cloud edition has sign-up), coming back here. Signed in as an owner: Connect goes to `/shopify/install?shop=…` as that
+  deployment hosts many businesses, `core/admin-org.ts`), coming back here. Signed in as an owner: Connect goes to `/shopify/install?shop=…` as that
   owner, Shopify skips its screen for an app already allowed, and the store connects to the business they're signed in to
   (the usual callback, which also clears the claim). A business that already has another store is told to disconnect it
   first. "Use another business" signs out and back in, so the sign-in's own picker (`/auth/pick`) chooses: the claim page
@@ -133,12 +133,12 @@ In the app's version: set the app as embedded, App URL `https://<domain>/shopify
 ## No Shopify Billing (decided 2026-12-15)
 
 OPERATOR charges nobody, so the app bills no store: no subscription, usage charge or one-time charge, and no billing
-webhooks. Slice 5a's Shopify Billing (`core/shopify-billing.ts`, `ee/shopify-billing.ts`, the `shopify_billing` job,
+webhooks. Slice 5a's Shopify Billing (`core/shopify-billing.ts`, the old `ee/shopify-billing.ts`, the `shopify_billing` job,
 `/shopify/approve` and `/shopify/billed`) was removed, and `scripts/validate-graphql.mjs` refuses any mutation outside
 `core/shopify-actions.ts`. In the app's listing, pricing is Free; the app's version subscribes only to `app/uninstalled`
 and the three privacy topics.
 
-## Sign-up from Shopify (slice 5b, cloud edition)
+## Sign-up from Shopify (slice 5b, where many businesses are hosted)
 
 Ported from the approved mockup in the onboarding look (`.sb-` in `app/globals.css`).
 
@@ -146,12 +146,12 @@ Ported from the approved mockup in the onboarding look (`.sb-` in `app/globals.c
   the claim is fresh it asks for no sign-up code: the business's name (started from the store's), your name and email.
   The store comes only from the sealed claim, never from the form. The claim counts as a one-time code for its store: the
   admin business keeps a used code row under the store's hash (note "Made from a Shopify install"), so one store makes at
-  most one business, every agent off duty (`signUpShopifyBusiness` in `ee/signup.ts`, the page in
-  `ee/shopify-signup-page.tsx`). The sign-in link comes back to the claim page, where Connect finishes as in slice 4 and
+  most one business, every agent off duty (`signUpShopifyBusiness` in `core/signup.ts`, the page in
+  `dashboard/components/shopifySignupPage.tsx`). The sign-in link comes back to the claim page, where Connect finishes as in slice 4 and
   goes straight to Connections.
 
 ## Not yet
 
 - Slice 5c: the whole path on a development store, then the App Store listing.
 
-Tested by `npm run check:shopify-oauth` (slices 1, 3 and 4), `npm run check:shopify-connect`, `npm run check:shopify-webhooks` and `npm run check:ee` (slice 5b's sign-up form).
+Tested by `npm run check:shopify-oauth` (slices 1, 3 and 4), `npm run check:shopify-connect`, `npm run check:shopify-webhooks` and `npm run check:signup-brain` (slice 5b's sign-up form).

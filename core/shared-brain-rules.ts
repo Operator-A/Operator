@@ -1,6 +1,5 @@
-// Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
 // The shared brain, slice 3 (docs/shared-brain.md, card 232): how a counted pattern becomes one plain
-// statement in the Hindsight bank. Pure, so `npm run check:ee` can test it. Words come only from lists
+// statement in the Hindsight bank. Pure, so `npm run check:signup-brain` can test it. Words come only from lists
 // in code; numbers only from the count (brain_patterns(), over the floor). Nothing else is ever sent.
 import { BRAIN_FLOOR, SIMILAR_COUNTS, SIMILAR_LESSONS, isKind, patternOnAction, patternOnTopic, toolSlug, type BusinessKind, type PatternRow, type RevenueBand, type Similar, type SimilarAsk } from "@/core/brain-rules";
 import { TOOL_CATEGORIES } from "@/core/tools-step-rules";
@@ -146,7 +145,7 @@ export const syncDue = (lastAt: string | null, now: number) => !lastAt || !Numbe
 /** Documents per retain call; Hindsight processes each batch in the background, so a sync fits in a scheduler round. */
 export const RETAIN_BATCH = 50;
 
-/** What the sync needs from Hindsight, so check:ee can run it against a fake bank. */
+/** What the sync needs from Hindsight, so check:signup-brain can run it against a fake bank. */
 export interface Bank {
   setBank(): Promise<void>;
   directives(): Promise<string[]>;

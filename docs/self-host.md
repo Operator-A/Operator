@@ -48,6 +48,10 @@ Supabase itself is either its official self-host stack on your machine
    it and the owner's name that every agent is told. The Desk of an empty org offers the department
    packs (installed off duty) or an empty start.
 
+Leave `OPERATOR_ADMIN_ORG_ID` unset when OPERATOR runs your own business. Set it to one business's org id only to
+host many businesses on one deployment: sign-up codes, sign-up from a Shopify install and the shared brain turn on
+(`core/admin-org.ts`, `docs/shared-brain.md`). Everything is AGPL; there is no other edition (decided 2026-12-15).
+
 ## Tested
 
 On 2026-11-17 against a fresh local Supabase stack (CLI 2.122): every migration applied in order

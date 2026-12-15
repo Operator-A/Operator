@@ -1,10 +1,9 @@
-// Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
 // /shopify/signup (one-click Shopify connect slice 5b, docs/shopify-connect.md, decided 2026-12-02), in the onboarding look
 // (.sb- in app/globals.css): making the account from a Shopify install with no sign-up code. The form goes to
-// signUpFromShopify (ee/signup-actions.ts), which reads the claim from its cookie, never from the form.
+// signUpFromShopify (dashboard/signupActions.ts), which reads the claim from its cookie, never from the form.
 import "server-only";
-import { signUpFromShopify } from "./signup-actions";
-import { nameFromShop } from "./signup-rules";
+import { signUpFromShopify } from "@/dashboard/signupActions";
+import { nameFromShop } from "@/core/signup-rules";
 
 type Query = Readonly<Record<string, string | undefined>>;
 

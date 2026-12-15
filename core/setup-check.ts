@@ -11,7 +11,7 @@ import { withRun } from "@/core/runs";
 import { TOOLS } from "@/core/tools/catalog";
 import type { ToolDef } from "@/core/tools/types";
 import { SETUP_AGENT } from "@/core/setup-rules";
-import { setupHowTos } from "@/core/extensions";
+import { setupHowTos } from "@/core/playbook-lessons";
 import { TILE_BY_ID, type ToolTileId } from "@/core/tools-step-rules";
 import {
   CHECKS, EVIDENCE_MAX, FIXES, FIX_LIMITS, HELP_USES, MAX_STEPS, SETUP_CHECK_EFFORT, SETUP_CHECK_LIMITS, SETUP_CHECK_MODEL, SEVERITIES, STEP_MAX, TITLE_MAX, TOPIC_MAX, WHY_MAX,

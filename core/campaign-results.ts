@@ -1,7 +1,7 @@
 import "server-only";
 // The shared brain, slice 4b (docs/shared-brain.md, card 234): how the business's campaign drafts turned
 // out, in its own tables (campaign_results), through db(). The gateway records each applied draft's shape;
-// once a day, before the snapshot (core/brain.ts, cloud edition), code reads the reports of campaigns the
+// once a day, before the snapshot (core/brain.ts, where many businesses are hosted), code reads the reports of campaigns the
 // owner sent through the read tools the business already connected, and keeps only bands.
 import { db } from "@/core/db";
 import { orgTz } from "@/core/tz";

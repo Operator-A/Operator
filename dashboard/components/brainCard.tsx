@@ -1,11 +1,10 @@
-// Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
 // Settings > Shared brain (docs/shared-brain.md, card 231): whether the business adds to what every
 // business on OPERATOR learns, the kind of business it counts under, and exactly what it would add.
 import "server-only";
 import { requireSession } from "@/dashboard/data";
 import { brainSettings, savedSnapshot } from "@/core/brain";
 import { BRAIN_FLOOR, BUSINESS_KINDS, KIND_WORDS } from "@/core/brain-rules";
-import { saveBrain } from "./brain-actions";
+import { saveBrain } from "@/dashboard/brainActions";
 import { Select } from "@/dashboard/components/select";
 
 export async function BrainCard({ query }: { query: Readonly<Record<string, string | undefined>> }) {

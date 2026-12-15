@@ -1,8 +1,8 @@
 import "server-only";
 // The shared brain, slice 2 (docs/shared-brain.md, card 231): the business's own snapshot and its
 // choice on Settings > Shared brain. Everything here is the current business's rows, through db().
-// Nothing leaves the business in this slice: the cloud edition's ee/brain.ts (slice 3) is what will
-// read the totals across businesses, through core/db.ts, never these rows.
+// Nothing leaves the business here: core/shared-brain.ts (slice 3) is what
+// reads the totals across businesses, through core/db.ts, never these rows.
 import { db } from "@/core/db";
 import { orgDate } from "@/core/tz";
 import { TOOLS } from "@/core/gateway/policy";
@@ -55,7 +55,7 @@ export async function computeSnapshot(kind: BrainSettings["kind"]): Promise<Snap
     db().from("trust_levels").select("tool, level").neq("level", "draft"),
     db().from("kpi_snapshots").select("revenue").gte("date", await orgDate(30)),
     recentCampaigns(),
-    // read here, not through core/setup-check (which reaches the paid layer's slots): only tool, status and findings
+    // read here, not through core/setup-check (which reads the playbook): only tool, status and findings
     db().from("setup_checks").select("tool, status, findings"),
   ]);
   for (const r of [org, conns, depts, agents, approvals]) if (r.error) throw new Error(r.error.message);
@@ -84,7 +84,7 @@ export async function computeSnapshot(kind: BrainSettings["kind"]): Promise<Snap
 }
 
 /**
- * Takes the business's snapshot once a day (the scheduler, cloud edition only). Sharing off: deletes
+ * Takes the business's snapshot once a day (the scheduler, only where many businesses are hosted, core/admin-org.ts). Sharing off: deletes
  * any snapshot and takes none. A snapshot that fails snapshotProblem is never saved.
  */
 export async function takeSnapshot(): Promise<"off" | "already" | "taken"> {

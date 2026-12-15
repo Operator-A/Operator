@@ -310,9 +310,11 @@ const sg = snapshotGaps([
 ]);
 assert.deepEqual(sg, { checked: ["analytics"], gaps: ["analytics:ga4.x"] }, "good findings, failed checks and odd tags stay out");
 assert.ok(!JSON.stringify(sg).includes("why") && !JSON.stringify(sg).includes(" "), "no words cross");
-const ext = read("core/extensions.ts");
-assert.match(ext.slice(ext.indexOf("export async function setupHowTos")), /readHowTo\(h\)/, "every how-to from the slot is checked again in core");
-assert.match(read("core/extensions/none.ts"), /setupHowTos: async \(\) => \[\]/, "the open edition has none");
+const lessons = read("core/playbook-lessons.ts");
+const howToFn = lessons.slice(lessons.indexOf("export async function setupHowTos"));
+assert.match(howToFn, /readHowTo\(h\)/, "every how-to is checked again by the setup check's rules");
+assert.match(howToFn, /if \(!adminOrgId\(\)\) return \[\];/, "a deployment with no admin business has none");
+assert.match(read("core/setup-check.ts"), /import \{ setupHowTos \} from "@\/core\/playbook-lessons";/);
 assert.match(read("core/setup-check.ts"), /howTos = await setupHowTos\(tile\)/);
 const sql5 = read("supabase/migrations/20270102090000_setup_howtos.sql");
 assert.ok(sql5.includes("'gap:' || g") && sql5.includes("select 5 as n"), "gap patterns under the same floor");

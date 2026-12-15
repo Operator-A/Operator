@@ -16,7 +16,8 @@ import { sendOpsAlerts } from "@/core/ops";
 import { sendChannelCards } from "@/core/channels";
 import { applyTrusted } from "@/core/gateway";
 import { controlsOn } from "@/dashboard/session";
-import { afterSchedule, edition } from "@/core/extensions";
+import { hostsManyBusinesses } from "@/core/admin-org";
+import { syncBrain } from "@/core/shared-brain";
 import { takeSnapshot } from "@/core/brain";
 import { pruneEvents } from "@/core/events";
 import { snapHandoffDay, tickJobRuns } from "@/core/jobmaps";
@@ -31,10 +32,10 @@ export const maxDuration = 60;
 // is off (core/org-switch.ts, docs/org-schedule.md) no job of it starts on its own. Last, it emails the owner any new
 // Fix-now finding of the Ops check (core/ops.ts, docs/ops.md). In between, with DASHBOARD_CONTROLS on, it applies
 // what earned trust let through (core/gateway applyTrusted, card 7): actions whose undo window has
-// passed, and actions at Act, each re-checked and run as its agent. On the cloud edition it also takes the
+// passed, and actions at Act, each re-checked and run as its agent. On a deployment that hosts many businesses (core/admin-org.ts) it also takes the
 // business's shared-brain snapshot once a day (core/brain.ts, docs/shared-brain.md): counts from the
-// business's own rows, kept in its own row; sharing off deletes it. After every business, the afterSchedule
-// slot runs the cloud edition's weekly sync of the counted patterns into Hindsight (card 232).
+// business's own rows, kept in its own row; sharing off deletes it. After every business, syncBrain
+// (core/shared-brain.ts) runs the weekly sync of the counted patterns into Hindsight (card 232).
 export async function GET(req: Request) {
   if (!cronAuthorized(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const origin = new URL(req.url).origin;
@@ -47,8 +48,8 @@ export async function GET(req: Request) {
     try { orgs.push({ org, ...(await withOrg(org, () => schedule(origin, now))) }); }
     catch (e) { console.error(`[dispatch] ${org}`, e); orgs.push({ org, error: e instanceof Error ? e.message : String(e) }); }
   }
-  // once per round, after every business: the cloud edition's weekly shared-brain sync (ee/brain.ts)
-  const brain = await afterSchedule(now);
+  // once per round, after every business: the weekly shared-brain sync (core/shared-brain.ts; never throws)
+  const brain = await syncBrain(now);
   // the weekly sync's result goes to the logs too, so it can be checked there (not when it is off or not due)
   if (brain && brain !== "not due" && brain !== "off") console.log("[dispatch] shared brain:", brain);
   return NextResponse.json({ orgs, brain });
@@ -87,7 +88,7 @@ async function schedule(origin: string, now: number) {
   const jobRuns = await tickJobRuns(origin).catch((e) => { console.error("[dispatch] job runs", e instanceof Error ? e.message : e); return 0; });
   // alerts read the state after this round's work, and never stop the scheduler
   // the shared-brain snapshot never stops the scheduler either; at most one a day
-  const brain = edition() === "cloud" ? await takeSnapshot().catch((e) => { console.error("[dispatch] brain", e instanceof Error ? e.message : e); return "failed"; }) : null;
+  const brain = hostsManyBusinesses() ? await takeSnapshot().catch((e) => { console.error("[dispatch] brain", e instanceof Error ? e.message : e); return "failed"; }) : null;
   const alerted = await sendOpsAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
   // channels (docs/channels.md): each linked approver's new cards, one message a round, outside their quiet hours
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });

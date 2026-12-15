@@ -40,15 +40,13 @@ integrations/        mcp.ts (the one MCP client) and our own MCP servers (Notion
                      Mercury receipt files)
 packs/               department and agent packs as data (JSON): a department, its agents, seats, routines and goal
 supabase/migrations/ the schema, starting from one squashed migration
-ee/                  the commercial layer (its own license; see ee/README.md), plugged in through
-                     the extension slots in core/extensions.ts (docs/extensions.md)
 ```
 
 ## Docs
 
 `docs/` holds a spec per part: the agent builder and builder flow, agent memory, company mode, the
 org chart and schedule, the books, every integration over MCP, custom MCP servers, building a connector,
-department packs, tenancy, usage and traces, self-hosting, and the extension slots the paid layer fills.
+department packs, tenancy, usage and traces, self-hosting, sign-up and the shared brain.
 
 ## Checks
 
@@ -60,5 +58,5 @@ npm run build
 
 ## License
 
-AGPL-3.0 outside `ee/` (`LICENSE`); `ee/` has its own commercial license (`ee/LICENSE`).
+AGPL-3.0 (`LICENSE`), all of it. OPERATOR is free: it charges nobody, and every model runs on your own keys.
 Contributions need the CLA (`CONTRIBUTING.md`, `CLA.md`).

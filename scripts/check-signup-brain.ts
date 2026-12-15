@@ -1,12 +1,12 @@
-// Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
-// The cloud layer's checks: `npm run check:ee`. Pure: no database, no network.
+// Sign-up codes, the shared brain's bank and OPERATOR's playbook (folded in from ee/, decided 2026-12-15):
+// `npm run check:signup-brain`. Pure: no database, no network.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { checkShopifySignup, checkSignup, codeHash, nameFromShop, newCode, normalCode, slugFor } from "./signup-rules";
-import { cohortsFor, pickSimilar, recallTags } from "./brain-rules";
-import { BANK_DIRECTIVE, BANK_SETTINGS, PATTERN_PREFIX, RETAIN_BATCH, SYNC_EVERY_MS, cohortWords, docIdOf, statementOf, statementProblem, syncDue, syncPlan, syncWith, tagsOf, type Bank } from "./brain-rules";
+import { checkShopifySignup, checkSignup, codeHash, nameFromShop, newCode, normalCode, slugFor } from "../core/signup-rules";
+import { cohortsFor, pickSimilar, recallTags } from "../core/shared-brain-rules";
+import { BANK_DIRECTIVE, BANK_SETTINGS, PATTERN_PREFIX, RETAIN_BATCH, SYNC_EVERY_MS, cohortWords, docIdOf, statementOf, statementProblem, syncDue, syncPlan, syncWith, tagsOf, type Bank } from "../core/shared-brain-rules";
 import type { PatternRow } from "../core/brain-rules";
-import { PLAYBOOK_PREFIX, howToOf, lessonDoc, lessonProblem, playbookPlan, readLesson, syncPlaybook } from "./playbook-rules";
+import { PLAYBOOK_PREFIX, howToOf, lessonDoc, lessonProblem, playbookPlan, readLesson, syncPlaybook } from "../core/playbook-lessons-rules";
 
 // Invite-only sign-up: codes, the form, and one code making one business
 {
@@ -26,27 +26,30 @@ import { PLAYBOOK_PREFIX, howToOf, lessonDoc, lessonProblem, playbookPlan, readL
   assert.ok("problem" in checkSignup({ ...good, code: "nope" }));
   assert.ok("problem" in checkSignup({ ...good, email: "sam@acme" }));
   assert.ok("problem" in checkSignup({ ...good, business: "" }));
-  const signup = readFileSync("ee/signup.ts", "utf8");
+  const signup = readFileSync("core/signup.ts", "utf8");
   assert.match(signup, /\.update\(\{ used_at: now \}\)\.eq\("code_hash", codeHash\(f\.code\)\)\.is\("used_at", null\)\.gt\("expires_at", now\)/, "a code is used once, only while it's open, before anything is made");
   assert.ok(signup.indexOf("if (!claimed)") < signup.indexOf("await newOrg("), "no business without a used code");
   assert.doesNotMatch(signup, /trial|ee_subscriptions|plan/i, "a new business starts no plan or trial: OPERATOR is free (decided 2026-12-15)");
-  assert.doesNotMatch(readFileSync("ee/index.ts", "utf8"), /afterNewBusiness|newBusinessPlan|planBlock|pooledKey/, "the cloud edition fills no plan or credit slot");
   assert.doesNotMatch(signup, /\.delete\(|core\/vault|core\/gateway/, "codes are ended, never deleted");
-  const actions = readFileSync("ee/signup-actions.ts", "utf8");
+  const actions = readFileSync("dashboard/signupActions.ts", "utf8");
   assert.ok(actions.indexOf("checkSignup(") < actions.indexOf("signUpBusiness(ok)"), "the form is checked first");
   assert.equal(actions.match(/if \(me\.orgId !== adminOrgId\(\)\)/g)?.length, 2, "only the admin business makes and ends codes");
   assert.equal(signup.match(/withOrg\(/g)?.length, 3, "codes are read and written only as the admin business (asAdmin), and each new business (by code, or from a Shopify claim) as itself");
   assert.ok(signup.indexOf("codeHash(claimCodeKey(f.shop))") < signup.lastIndexOf("await newOrg("), "a Shopify claim uses its store's one-time code before the business is made");
   assert.match(signup, /if \(!admin\) return Promise\.reject\(new Error\(SIGNUP_CLOSED\)\)/, "no admin business: sign-up is closed");
-  const admin = readFileSync("ee/admin.ts", "utf8");
+  const admin = readFileSync("core/admin-org.ts", "utf8");
   assert.match(admin, /process\.env\.OPERATOR_ADMIN_ORG_ID/, "the admin business is one setting");
-  assert.match(readFileSync("ee/signup-page.tsx", "utf8"), /if \(!adminOrgId\(\)\)/, "/signup says when sign-up is closed");
+  assert.match(readFileSync("dashboard/components/signupPage.tsx", "utf8"), /if \(!adminOrgId\(\)\)/, "/signup says when sign-up is closed");
+  // a deployment for one business (no admin business) has no sign-up pages at all, and the Shopify claim only offers sign-in
+  for (const p of ["app/signup/page.tsx", "app/shopify/signup/page.tsx"]) assert.match(readFileSync(p, "utf8"), /if \(!hostsManyBusinesses\(\)\) notFound\(\);/, `${p} is not found without an admin business`);
+  assert.match(readFileSync("app/shopify/claim/page.tsx", "utf8"), /const signup = hostsManyBusinesses\(\);/);
+  assert.match(admin, /export const hostsManyBusinesses = \(\) => adminOrgId\(\) !== null;/, "one switch: an admin business is set");
   // the no-code form from a fresh Shopify claim (slice 5b)
   const shopForm = { business: " Harbor  Candles ", ownerName: "Sam", email: "Sam@Harbor.example" };
   assert.deepEqual(checkShopifySignup(shopForm), { ok: { business: "Harbor Candles", ownerName: "Sam", email: "sam@harbor.example" } });
   assert.ok("problem" in checkShopifySignup({ ...shopForm, email: "nope" }));
   assert.equal(nameFromShop("harbor-candles.myshopify.com"), "Harbor Candles");
-  assert.doesNotMatch(readFileSync("ee/shopify-signup-page.tsx", "utf8"), /a month|trial|PLAN/, "the Shopify sign-up names no price");
+  assert.doesNotMatch(readFileSync("dashboard/components/shopifySignupPage.tsx", "utf8"), /a month|trial|PLAN/, "the Shopify sign-up names no price");
 }
 
 // the shared brain's bank (card 232): one plain statement per counted pattern, list words and counted numbers only
@@ -119,11 +122,12 @@ import { PLAYBOOK_PREFIX, howToOf, lessonDoc, lessonProblem, playbookPlan, readL
   assert.equal(syncDue(new Date(now - SYNC_EVERY_MS).toISOString(), now), true);
   assert.equal(syncDue(new Date(now - 6 * 864e5).toISOString(), now), false);
   // Hindsight is reached from one file, and only with both settings and an admin business
-  const brain = readFileSync("ee/brain.ts", "utf8");
+  const brain = readFileSync("core/shared-brain.ts", "utf8");
   assert.match(brain, /if \(!hindsightReady\(\) \|\| !admin\) return "off";/);
-  assert.match(readFileSync("ee/index.ts", "utf8"), /afterSchedule: syncBrain/);
+  assert.match(readFileSync("app/api/dispatch/route.ts", "utf8"), /const brain = await syncBrain\(now\);/, "the scheduler runs the weekly sync once a round, after every business");
+  assert.match(brain, /export async function syncBrain[\s\S]*?try \{ return await syncBrainNow\(now\); \}\s*catch/, "the sync never stops the scheduler");
   const callers = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.name === "node_modules" || e.name.startsWith(".") ? [] : e.isDirectory() ? callers(`${dir}/${e.name}`) : /\.(ts|tsx)$/.test(e.name) && /from "@vectorize-io\/hindsight-client"/.test(readFileSync(`${dir}/${e.name}`, "utf8")) ? [`${dir}/${e.name}`] : []);
-  assert.deepEqual(["app", "core", "dashboard", "ee", "integrations", "scripts"].flatMap((d) => { try { return callers(d); } catch { return []; } }), ["ee/brain.ts"], "only ee/brain.ts talks to Hindsight");
+  assert.deepEqual(["app", "core", "dashboard", "integrations", "scripts"].flatMap((d) => { try { return callers(d); } catch { return []; } }), ["core/shared-brain.ts"], "only core/shared-brain.ts talks to Hindsight");
 }
 
 // the OPERATOR playbook (card 235): staff lessons, no counts, percentages or addresses, kept apart from the counts in the bank
@@ -171,7 +175,7 @@ import { PLAYBOOK_PREFIX, howToOf, lessonDoc, lessonProblem, playbookPlan, readL
     assert.deepEqual(calls, ["retain:1", `remove:${PLAYBOOK_PREFIX}gone`]);
   })().catch((e) => { console.error(e); process.exit(1); });
   // written only in the admin business, by its owners, and audited
-  const acts = readFileSync("ee/playbook-actions.ts", "utf8");
+  const acts = readFileSync("dashboard/playbookActions.ts", "utf8");
   for (const fn of ["playbookSave", "playbookRemove"]) {
     const body = acts.split(`export async function ${fn}`)[1].split("\nexport ")[0];
     assert.match(body, /await asRole\("owner"\)/, `${fn} is owners only`);
@@ -180,8 +184,8 @@ import { PLAYBOOK_PREFIX, howToOf, lessonDoc, lessonProblem, playbookPlan, readL
   }
   // Publish in the editor saves the edits first, then publishes, each audited (docs/settings.md)
   assert.match(acts, /then === "publish" \|\| then === "unpublish"[\s\S]*await setPublished\(saved, then === "publish"\)[\s\S]*await audit\(me, then === "publish" \? "playbook_publish" : "playbook_unpublish", saved\)/, "publish from the editor saves, then publishes, and is audited");
-  assert.match(readFileSync("ee/playbook-card.tsx", "utf8"), /if \(me\.orgId !== adminOrgId\(\) \|\| me\.role !== "owner"\) return null;/, "only the admin business's owners see the card");
-  assert.match(readFileSync("ee/playbook.ts", "utf8"), /return withOrg\(admin, fn\);/, "lessons are read and written as the admin business only");
+  assert.match(readFileSync("dashboard/components/playbookCard.tsx", "utf8"), /if \(me\.orgId !== adminOrgId\(\) \|\| me\.role !== "owner"\) return null;/, "only the admin business's owners see the card");
+  assert.match(readFileSync("core/playbook-lessons.ts", "utf8"), /return withOrg\(admin, fn\);/, "lessons are read and written as the admin business only");
 }
 
 // slice 4 (card 233): Hindsight only orders; code says every count from the live rows and every lesson from the table
@@ -219,7 +223,7 @@ import { PLAYBOOK_PREFIX, howToOf, lessonDoc, lessonProblem, playbookPlan, readL
   assert.deepEqual(none.counts.map((c) => c.pattern), ["tool:list:klaviyo"]);
   assert.deepEqual(none.playbook.map((l) => l.title), ["Connect the bank first"]);
   for (const c of [...s.counts, ...r.counts]) assert.match(c.statement, new RegExp(`${c.hits} of ${c.orgs}`), "the numbers in the words are the row's");
-  assert.match(readFileSync("ee/brain.ts", "utf8"), /c\.recall\(BANK_ID, askWords\(ask\), \{ tags: recallTags\(ask\.kind\), tagsMatch: "any_strict"/, "Hindsight is searched only with words from code (askWords) and the kind's tags");
+  assert.match(readFileSync("core/shared-brain.ts", "utf8"), /c\.recall\(BANK_ID, askWords\(ask\), \{ tags: recallTags\(ask\.kind\), tagsMatch: "any_strict"/, "Hindsight is searched only with words from code (askWords) and the kind's tags");
   // slice 4b (card 234): result patterns, said by code, and an agent's ask covers only its action type
   assert.equal(statementOf(row("kind:creator", "result:klaviyo.campaign_draft:subject_short", 7, 6), kits), "Among creators and media businesses on OPERATOR, 6 of 7 that sent Klaviyo campaign drafts with subjects of 40 characters or fewer usually saw opens of 35% or more.");
   assert.equal(statementOf(row("all", "result:mailchimp.campaign_draft:time_morning", 9, 5), kits), "Among businesses on OPERATOR, 5 of 9 that sent Mailchimp campaign drafts with a morning send usually saw opens of 35% or more.");
@@ -231,7 +235,7 @@ import { PLAYBOOK_PREFIX, howToOf, lessonDoc, lessonProblem, playbookPlan, readL
   // at most five counts, however many are counted on the topic
   const lots = [...rows, row("kind:online_store", "dept:email_marketing", 20, 11), row("kind:online_store", "tool:store:shopify", 26, 20), row("kind:online_store", "tool:money:mercury", 26, 9)];
   assert.equal(pickSimilar({ ask: { ...ask, topic: "starting" }, rows: lots, lessons, kits, ranked: null }).counts.length, 5, "Avery's ask: at most five");
-  assert.match(readFileSync("ee/index.ts", "utf8"), /^\s+similarBusinesses,$/m, "the cloud edition fills the similarBusinesses slot");
+  assert.match(readFileSync("core/shared-brain.ts", "utf8"), /export async function similarBusinesses[\s\S]*?if \(!hostsManyBusinesses\(\)\) return null;\s*try \{ return await similarNow\(ask\); \} catch \{ return null; \}/, "businesses like yours: only where many businesses are hosted, and it never throws");
 }
 
-console.log("check:ee ok (sign-up codes, Shopify sign-up form, shared brain bank, playbook, businesses like yours)");
+console.log("check:signup-brain ok (sign-up codes, Shopify sign-up form, shared brain bank, playbook, businesses like yours)");

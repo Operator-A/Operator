@@ -1,6 +1,5 @@
-// Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
 // Invite-only sign-up (card 128 slice 3c), the pure parts: sign-up codes, the form, and the no-code form
-// for a fresh Shopify claim (one-click Shopify connect slice 5b). No database, so ee/check.ts tests them.
+// for a fresh Shopify claim (one-click Shopify connect slice 5b). No database, so scripts/check-signup-brain.ts tests them.
 import { createHash, randomBytes } from "node:crypto";
 
 /** Letters and digits that can't be misread (no 0/O, 1/I/L). */

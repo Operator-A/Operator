@@ -1,15 +1,14 @@
-// Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
 // Settings > Playbook (docs/shared-brain.md, card 235): shown only in the admin business, to its owners.
 // OPERATOR staff write lessons here; a published lesson goes into the shared brain as OPERATOR's advice.
 import "server-only";
 import { requireSession } from "@/dashboard/data";
 import { BUSINESS_KINDS, KIND_WORDS } from "@/core/brain-rules";
-import { adminOrgId } from "./admin";
-import { listLessons, type LessonRow } from "./playbook";
-import { recurringGaps } from "./brain";
+import { adminOrgId } from "@/core/admin-org";
+import { listLessons, type LessonRow } from "@/core/playbook-lessons";
+import { recurringGaps } from "@/core/shared-brain";
 import { CHECKS, CHECK_TILES, MAX_STEPS, type CheckTile } from "@/core/setup-check-rules";
-import { BODY_MAX, TITLE_MAX } from "./playbook-rules";
-import { playbookRemove, playbookSave } from "./playbook-actions";
+import { BODY_MAX, TITLE_MAX } from "@/core/playbook-lessons-rules";
+import { playbookRemove, playbookSave } from "@/dashboard/playbookActions";
 import { Select } from "@/dashboard/components/select";
 
 const DONE: Record<string, string> = { saved: "Saved.", published: "Published.", unpublished: "Taken back to a draft.", removed: "Deleted." };

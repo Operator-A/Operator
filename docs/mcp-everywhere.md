@@ -538,7 +538,7 @@ open **Connections > Klaviyo**, paste the key under **Klaviyo campaign drafts** 
 
 ## Stripe on our own server (card 240)
 
-A business's own Stripe account (not OPERATOR's billing in `ee/`, which no agent reaches). Stripe's
+A business's own Stripe account (OPERATOR itself bills nobody, decided 2026-12-15). Stripe's
 hosted MCP server (`mcp.stripe.com`) offers only generic tools, `stripe_api_read` (any GET) and
 `stripe_api_write` (any write, refunds included), and has no read-only switch, so it can't be held to a
 profile. Our own server runs in the app with two restricted keys.

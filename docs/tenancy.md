@@ -17,7 +17,7 @@ duty). Those keep their names; inside one business they still mean what they mea
 
 Slices: 1 org id on every table, 2 people and roles, 2b the database refuses other orgs' rows, 3 queue and workers,
 4 vault keys per org, 5 the business into a template pack, 6 traces and usage, 7 monorepo and
-self-host, 8 paid layer.
+self-host, 8 paid layer (dropped: OPERATOR is free and all AGPL, decided 2026-12-15).
 
 ## Slice 1: org id on every table
 
@@ -400,7 +400,7 @@ the current one checked, and `/auth/pick` shows the same rows (`dashboard/compon
 ### Making a new business under your sign-in (business switcher slice 2)
 
 An owner (of the business they're in) sees **New business** at the end of the business menu. `/new-business` asks for a
-name (`core/new-business-rules.ts`: trimmed, 1 to 120 characters) and, on the hosted edition, says what it costs. Create
+name (`core/new-business-rules.ts`: trimmed, 1 to 120 characters). OPERATOR is free (decided 2026-12-15), so it names no price. Create
 (`createBusiness`, `dashboard/businessActions.ts`):
 
 1. `asRole("owner")`, the name, then the limit: at most `NEW_BUSINESS_LIMITS.perPersonPerMonth` (start 3) businesses made
@@ -462,9 +462,9 @@ customer.
 | Before | After |
 | --- | --- |
 | Settings fell back to `BRIEF_TO`, `SITE_URL`, `SHOPIFY_STORE_DOMAIN`, `SHOPIFY_CLIENT_ID`, `MERCURY_ACCOUNT_IDS` and the `NOTION_*` page ids for the first org (slice 8.1b). | Every business uses only what it saved on Settings. Those settings are gone from `core/env.ts` and `.env.example`; `check:settings` fails if one comes back. Lead and books run pages still fall back to the briefs page, for every business. |
-| The first org's runs fell back to the app's `ANTHROPIC_API_KEY` (slice 8.1c). | Every business uses its own key from the vault, or the run is refused with the same note. The app has no Claude key; managed credits (card 128 slice 4) will add one, metered, through the paid layer. |
-| The first org was never billed, by a line in `ee/plan.ts`. | A plan row can be `comped` (migration `20261217090000_comped_plan.sql`): no charge, no limits, and the webhook never writes over it. Any business can be comped. |
-| The first org's owners made sign-up codes. | The admin business makes them: `OPERATOR_ADMIN_ORG_ID` (`ee/admin.ts`). Unset, sign-up is closed. |
+| The first org's runs fell back to the app's `ANTHROPIC_API_KEY` (slice 8.1c). | Every business uses its own key from the vault, or the run is refused with the same note. The app has no Claude key; the managed credits once planned were dropped (decided 2026-12-15). |
+| The first org was never billed, by a line in the old plan code. | OPERATOR charges nobody (decided 2026-12-15): the plan table and billing are gone. |
+| The first org's owners made sign-up codes. | The admin business makes them: `OPERATOR_ADMIN_ORG_ID` (`core/admin-org.ts`). Unset, sign-up is closed. |
 | A `v2` cookie (slice 8.1) meant the first org. | `v2` cookies are refused; people sign in again. |
 | Work with no business named (a script, a call with the cron secret, a signed-out page) ran as the first org. | It is refused: `orgId()` throws `NO_ORG`, and a query outside `withOrg` with nobody signed in never reaches the database. `/api/agents/<id>` and `/api/health` take `?org=<org id>`. Checks run as `TEST_ORG` (`scripts/lib/test-org.ts`). |
 
@@ -478,6 +478,6 @@ The one read across orgs beyond their ids (card 231, `docs/shared-brain.md`). Ea
 snapshot in `brain_snapshots` (only values from lists and counts, checked in code and by the table), written
 through `db()` like any row. `brain_patterns()` counts across those rows and returns a total only when at
 least 5 businesses that allow it share a pattern, never a row or an org id. Only the service role may run
-it, through `brainPatterns()` in `core/db.ts`, which only the cloud edition's `ee/brain.ts` calls
+it, through `brainPatterns()` in `core/db.ts`, which only `core/shared-brain.ts` calls
 (`check:brain`).
 

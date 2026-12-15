@@ -1,13 +1,12 @@
-// Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
-// Settings > Shared brain, Sign-up codes: shown only in the admin business (ee/admin.ts), to its owners. Sign-up on the
+// Settings > Shared brain, Sign-up codes: shown only in the admin business (core/admin-org.ts), to its owners. Sign-up on the
 // hosted app is by invitation; each code makes one business at /signup. A code is shown once; only its hash is kept.
 import "server-only";
 import { orgTz } from "@/core/tz";
 import { requireSession } from "@/dashboard/data";
-import { CODE_DAYS } from "./signup-rules";
-import { createSignupCode, revokeSignupCode } from "./signup-actions";
-import { listCodes } from "./signup";
-import { adminOrgId } from "./admin";
+import { CODE_DAYS } from "@/core/signup-rules";
+import { createSignupCode, revokeSignupCode } from "@/dashboard/signupActions";
+import { listCodes } from "@/core/signup";
+import { adminOrgId } from "@/core/admin-org";
 
 export async function SignupCodesCard({ query }: { query: Readonly<Record<string, string | undefined>> }) {
   const me = await requireSession();
