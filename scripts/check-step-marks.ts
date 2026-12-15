@@ -31,6 +31,14 @@ const code = stepMarks({ ...base, key: "e", title: "Sum", kind: "code", op: "add
 assert.equal(code.model, null, "a code step has no model");
 assert.equal(stepMarks({ ...base, key: "f", title: "Ask", kind: "claude", task: "t1" } as JobStep).model?.name, "Claude", "a Claude task step shows Claude");
 
+// picture and video steps show their maker (ChatGPT's OpenAI, Runway) as the model and as the service they use
+const pic = stepMarks({ ...base, key: "g", title: "Pictures", kind: "picture", model: "gpt-image-2.5-flare" } as unknown as JobStep);
+assert.equal(pic.model?.name, "OpenAI"); assert.equal(pic.model?.kind, "glyph", "OpenAI draws its mark, not a letter");
+assert.deepEqual(names(pic.tools), ["OpenAI"], "a picture step's square shows OpenAI");
+const vid = stepMarks({ ...base, key: "h", title: "Clip", kind: "video", model: "gen4_turbo" } as unknown as JobStep);
+assert.equal(vid.model?.name, "Runway"); assert.deepEqual(names(vid.tools), ["Runway"], "a video step's square shows Runway");
+assert.equal(markOfModel("gen4_turbo")?.name, "Runway");
+
 // ids: a hosted server's own tool has its server's mark; an unknown or custom tool has none (never a guess)
 const hid = hostedToolId("mercury", "getAccount");
 assert.ok(hid);

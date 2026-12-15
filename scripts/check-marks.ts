@@ -48,6 +48,10 @@ for (const t of Object.keys(GATEWAY_TOOLS)) {
 for (const s of SOURCES) assert.ok(markOfServer(s.id), `event source ${s.id} has a mark`);
 assert.ok(markOfMaker("claude"));
 assert.equal(markOfMaker("someone"), null);
+// ChatGPT's maker and Runway (picture and video steps, Other models) draw their own marks, not a letter
+for (const k of ["openai", "runway"]) { const m = markOfMaker(k); assert.ok(m && m.kind === "glyph", `${k} draws its mark`); }
+assert.equal((markOfMaker("runway") as { evenOdd?: true }).evenOdd, true, "Runway's mark is drawn even-odd, so its cut-outs stay open");
+assert.equal((markOfMaker("openai") as { evenOdd?: true }).evenOdd, undefined);
 
 // ---- marks are plain bundled paths
 for (const f of ["core/connection-marks.ts", "dashboard/components/mark.tsx"]) {
