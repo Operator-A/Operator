@@ -1,5 +1,5 @@
 "use client";
-// Settings forms for the gateway: the crew-wide money and email caps (lower any time, raise with a
+// Settings forms for the gateway: the business-wide money and email caps (lower any time, raise with a
 // confirm and DASHBOARD_CONTROLS=on, never past the limit in code), add a vendor
 // (DASHBOARD_CONTROLS=on) and stop email to an address (always allowed). The server checks
 // everything again.
@@ -21,25 +21,6 @@ function useAct() {
   return { busy, run, toast: <Toast t={toast} onDone={() => setToast(null)} /> };
 }
 
-export function VendorForm({ add, controls }: { add: (f: { name: string; kind: string; mercuryRecipientId: string; contactEmail: string }) => Promise<ActionResult>; controls: boolean }) {
-  const [f, setF] = useState({ name: "", kind: "importer", mercuryRecipientId: "", contactEmail: "" });
-  const { busy, run, toast } = useAct();
-  return (
-    <div className="stack" style={{ gap: 8 }}>
-      <div className="row wrap" style={{ gap: 8 }}>
-        <input className="input" style={{ flex: 2, minWidth: 160 }} placeholder="Name" value={f.name} maxLength={120} onChange={(e) => setF({ ...f, name: e.target.value })} />
-        <Select style={{ flex: 1, minWidth: 120 }} value={f.kind} label="Kind" onChange={(kind) => setF({ ...f, kind })} options={[{ value: "importer", label: "Importer" }, { value: "packaging", label: "Packaging" }, { value: "other", label: "Other" }]} />
-      </div>
-      <div className="row wrap" style={{ gap: 8 }}>
-        <input className="input" style={{ flex: 2, minWidth: 200 }} placeholder="Mercury recipient id (optional for now)" value={f.mercuryRecipientId} onChange={(e) => setF({ ...f, mercuryRecipientId: e.target.value })} />
-        <input className="input" style={{ flex: 1, minWidth: 160 }} placeholder="Contact email (optional)" value={f.contactEmail} onChange={(e) => setF({ ...f, contactEmail: e.target.value })} />
-        <button className="btn dark sm" disabled={busy || !controls || !f.name.trim()} title={controls ? "Adds the payee. A first payment to it always waits for you." : "Needs real runs switched on for this OPERATOR"} onClick={() => run(() => add(f), () => setF({ name: "", kind: "importer", mercuryRecipientId: "", contactEmail: "" }))}>Add vendor</button>
-      </div>
-      {toast}
-    </div>
-  );
-}
-
 export function SuppressForm({ suppress }: { suppress: (email: string, reason: string) => Promise<ActionResult> }) {
   const [email, setEmail] = useState(""), [reason, setReason] = useState("");
   const { busy, run, toast } = useAct();
@@ -55,7 +36,7 @@ export function SuppressForm({ suppress }: { suppress: (email: string, reason: s
 
 const fmtCap = (c: { unit: CapDef["unit"] }, v: number) => (c.unit === "usd" ? `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : c.unit === "minutes" ? `${v} min` : `${v}`);
 
-/** One crew-wide cap: what it is, what is used, and a field to change it within the limit in code. */
+/** One business-wide cap: what it is, what is used, and a field to change it within the limit in code. */
 export function CapForm({ c, controls, save }: { c: Omit<CapLine, "key"> & { key: string }; controls: boolean; save: (key: string, v: number, confirmed: boolean) => Promise<ActionResult> }) {
   const [v, setV] = useState(String(c.value));
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -78,7 +59,7 @@ export function CapForm({ c, controls, save }: { c: Omit<CapLine, "key"> & { key
         <input className="input" type="number" min={0} step={c.unit === "usd" ? "0.01" : "1"} style={{ width: 96 }} value={v} aria-label={c.label} onChange={(e) => setV(e.target.value)} />
         <button className="btn dark sm" disabled={busy || !changed || past || (looser && !controls)}
           title={past ? bounds : looser && !controls ? "Raising needs real runs switched on for this OPERATOR" : looser ? "Needs a confirm" : "Lowering applies right away"}
-          onClick={() => (looser ? setConfirm({ title: `Loosen ${c.label.toLowerCase()}?`, body: `${c.about} Every agent gets the new limit from the next check. ${bounds}.`, lines: [{ k: "Now", v: fmtCap(c, c.value) }, { k: "New", v: fmtCap(c, n) }], confirmLabel: "Save", kind: "dark" }) : go(false))}>
+          onClick={() => (looser ? setConfirm({ title: `Loosen ${c.label.toLowerCase()}?`, body: `${c.about} Every job step gets the new limit from the next check. ${bounds}.`, lines: [{ k: "Now", v: fmtCap(c, c.value) }, { k: "New", v: fmtCap(c, n) }], confirmLabel: "Save", kind: "dark" }) : go(false))}>
           {busy ? "Saving…" : "Save"}
         </button>
       </div>
@@ -89,7 +70,7 @@ export function CapForm({ c, controls, save }: { c: Omit<CapLine, "key"> & { key
   );
 }
 
-/** The business's own words, which every agent is told: its name, a line about it, the owner's name. Owners only. */
+/** The business's own words, which every job step is told: its name, a line about it, the owner's name. Owners only. */
 export function BusinessForm({ initial, canEdit, save }: { initial: { name: string; about: string; ownerName: string }; canEdit: boolean; save: (f: { name: string; about: string; ownerName: string }) => Promise<ActionResult> }) {
   const [f, setF] = useState(initial);
   const { busy, run, toast } = useAct();
@@ -102,14 +83,14 @@ export function BusinessForm({ initial, canEdit, save }: { initial: { name: stri
       </div>
       <textarea className="input" rows={2} placeholder="One line about the business, e.g. a small bakery in Denver selling bread and cakes to cafes" aria-label="About the business" value={f.about} maxLength={300} disabled={!canEdit} onChange={(e) => setF({ ...f, about: e.target.value })} />
       <div className="row" style={{ gap: 8, justifyContent: "flex-end" }}>
-        <button className="btn dark sm" disabled={busy || !canEdit || !changed || !f.name.trim()} title={canEdit ? "Agents get the new words from their next run" : "Owners only"} onClick={() => run(() => save(f))}>{busy ? "Saving…" : "Save"}</button>
+        <button className="btn dark sm" disabled={busy || !canEdit || !changed || !f.name.trim()} title={canEdit ? "Job steps get the new words from their next run" : "Owners only"} onClick={() => run(() => save(f))}>{busy ? "Saving…" : "Save"}</button>
       </div>
       {toast}
     </div>
   );
 }
 
-/** The business's time zone: every time shown, today's limits and chain start times use it. Owners only. */
+/** The business's time zone: every time shown, today's limits and job start times use it. Owners only. */
 export function TimeZoneForm({ initial, canEdit, save }: { initial: string; canEdit: boolean; save: (tz: string) => Promise<ActionResult> }) {
   const [tz, setTz] = useState(initial);
   const { busy, run, toast } = useAct();
@@ -124,18 +105,14 @@ export function TimeZoneForm({ initial, canEdit, save }: { initial: string; canE
   );
 }
 
-type WhereKey = "ownerEmail" | "siteUrl" | "shopifyDomain" | "mercuryAccountIds" | "notionBriefParent" | "notionBriefsDb" | "notionLeadsParent" | "notionBooksParent";
+type WhereKey = "ownerEmail" | "siteUrl" | "shopifyDomain" | "mercuryAccountIds";
 const WHERE_FIELDS: { k: WhereKey; label: string; hint: string }[] = [
   { k: "siteUrl", label: "Website", hint: "https://example.com, named in outreach drafts" },
   { k: "shopifyDomain", label: "Shopify store", hint: "your-store.myshopify.com" },
   { k: "mercuryAccountIds", label: "Mercury accounts that count as cash", hint: "all, or account ids separated by commas" },
-  { k: "notionBriefParent", label: "Notion page for briefs and reports", hint: "a Notion link or page id" },
-  { k: "notionBriefsDb", label: "Notion briefs database", hint: "optional: one row per morning brief" },
-  { k: "notionLeadsParent", label: "Notion page for lead lists", hint: "optional: else the briefs page" },
-  { k: "notionBooksParent", label: "Notion page for the books", hint: "optional: else the briefs page" },
 ];
 
-/** Where things go (Settings): this business's owner email, store, accounts and Notion pages. Owners only. */
+/** Where things go (Settings): this business's owner email, website, store and accounts. Owners only. */
 export function WhereForm({ initial, owners, canEdit, save }: { initial: Record<WhereKey, string>; owners: string[]; canEdit: boolean; save: (f: Record<WhereKey, string>) => Promise<ActionResult> }) {
   const [f, setF] = useState(initial);
   const { busy, run, toast } = useAct();
@@ -149,12 +126,12 @@ export function WhereForm({ initial, owners, canEdit, save }: { initial: Record<
   );
   return (
     <div className="stack" style={{ gap: 10 }}>
-      {field("ownerEmail", "Owner email", "The morning brief and alerts go here. Always one of this business’s owners.",
+      {field("ownerEmail", "Owner email", "Ops check alerts go here. Always one of this business’s owners.",
         <Select label="Owner email" value={f.ownerEmail} disabled={!canEdit} onChange={(ownerEmail) => setF({ ...f, ownerEmail })} options={[{ value: "", label: "Nobody: no emails" }, ...owners.map((o) => ({ value: o, label: o, icon: "mail" }))]} />)}
       {WHERE_FIELDS.map(({ k, label, hint }) => field(k, label, hint,
         <input className="input" aria-label={label} value={f[k]} maxLength={300} disabled={!canEdit} onChange={(e) => setF({ ...f, [k]: e.target.value })} />))}
       <div className="row" style={{ gap: 8, justifyContent: "flex-end" }}>
-        <button className="btn dark sm" disabled={busy || !canEdit || !changed} title={canEdit ? "Agents use the new settings from their next run" : "Owners only"} onClick={() => run(() => save(f))}>{busy ? "Saving…" : "Save"}</button>
+        <button className="btn dark sm" disabled={busy || !canEdit || !changed} title={canEdit ? "Job steps use the new settings from their next run" : "Owners only"} onClick={() => run(() => save(f))}>{busy ? "Saving…" : "Save"}</button>
       </div>
       {toast}
     </div>

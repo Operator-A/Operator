@@ -2,7 +2,7 @@ import "server-only";
 // The Ops check (docs/ops.md): reads what core/ops-rules.ts judges, for the top of Activity and for the scheduler's
 // alert emails. One parallel round of small reads, all through db() for the current org. Alerts go only through
 // integrations/email.ts, to the org's own owner email (Settings); an org without one sees its findings on Activity only.
-import { isDoerId } from "@/core/jobmap-rules";
+import { DOER_PREFIX, isDoerId } from "@/core/jobmap-rules";
 import { db } from "@/core/db";
 import { MCP_SERVERS, isMcpId, type McpId } from "@/core/mcp-rules";
 import { TOOLS } from "@/core/tools/catalog";
@@ -12,9 +12,10 @@ import { LESSON_CAPS } from "@/core/learning-rules";
 import { SKILL_CAPS } from "@/core/skill-rules";
 import { loadDeptPages, loadHandbookRows } from "@/core/handbook";
 import { staleDays, staleSections } from "@/core/handbook-rules";
-import { isCustomId } from "@/core/custom-mcp-rules";
 import { loadOrg } from "@/core/org";
-import { agentsIn, companySeat, deptAgentIds, headOf } from "@/core/org-rules";
+import { isCustomId } from "@/core/custom-mcp-rules";
+import { getRunWho } from "@/core/run-who";
+import { whoLine } from "@/core/run-who-rules";
 import { orgState } from "@/core/org-switch";
 import { orgTz } from "@/core/tz";
 import { emailOwner, hasEmail } from "@/integrations/email";
@@ -67,9 +68,11 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
   let runsFrom: number | undefined;
   const soon = (OPS_RULES.EXPIRE_SOON_DAYS) * DAY, sinceUnused = iso(now - OPS_RULES.UNUSED_DAYS * DAY);
   const count = (x: Res) => (x.error ? null : x.count ?? 0);
-  const [agents, runs, failedJobs, overdueJobs, conns, refused, sw, scheduledJobs, org, hidden, tz, ledger, expired, expiryHours, lessonsSoon, skillsSoon, hbRows, hbDepts, acted, customNames] = await Promise.all([
-    read<OpsFacts["agents"]>("agents", db().from("agents").select("id, name, enabled, daily_budget_usd, stage, created_at"),
-      (d) => (d as { id: string; name: string; enabled: boolean; daily_budget_usd: number; stage: string | null; created_at: string }[]).filter((a) => !isDoerId(a.id)).map((a) => ({ id: a.id, name: a.name, enabled: !!a.enabled, dailyBudgetUsd: Number(a.daily_budget_usd) || 0, retired: a.stage === "retired", createdAt: a.created_at })), []),
+  const [doers, runWho, runs, failedJobs, overdueJobs, conns, refused, sw, scheduledJobs, hidden, tz, ledger, expired, expiryHours, lessonsSoon, skillsSoon, hbRows, hbDepts, org, acted, customNames] = await Promise.all([
+    // the job steps' doers (and teammates, which are doers with a name): the old agents run nothing since the clean slate
+    read<{ id: string; enabled: boolean; daily_budget_usd: number; created_at: string }[]>("agents", db().from("agents").select("id, enabled, daily_budget_usd, created_at").like("id", `${DOER_PREFIX}%`),
+      (d) => (d as { id: string; enabled: boolean; daily_budget_usd: number; created_at: string }[]).filter((a) => isDoerId(a.id)), []),
+    getRunWho().catch(() => null),
     read<OpsFacts["runs"]>("runs", paged((a, b) => db().from("agent_runs").select("id, agent_id, status, error, started_at, trigger, cost_usd, summary, hops").gte("started_at", iso(now - OPS_RULES.COST_DAYS * DAY)).order("started_at", { ascending: false }).range(a, b), light ? 2 * PAGE : 5 * PAGE)
       .then((x) => { const d = (x.data ?? []) as { started_at: string }[]; if (x.cut && d.length) runsFrom = Date.parse(d[d.length - 1].started_at); return x; }),
       (d) => (d as { id: string; agent_id: string; status: string; error: string | null; started_at: string; trigger: string; cost_usd: number | null; summary: string | null; hops: number | null }[])
@@ -84,7 +87,6 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     orgState(),
     // jobs that start on a schedule (docs/job-maps.md): they start only while the org switch is on
     read<number>("jobs", db().from("job_maps").select("id", { count: "exact", head: true }).eq("start->>type", "schedule"), (_d, n) => n, 0),
-    loadOrg().catch(() => null),
     // Not now taps; before the inbox_done migration there are none, and that is not a check that failed
     db().from("inbox_done").select("card_key").like("card_key", "ops:%").gte("done_at", iso(now - OPS_RULES.HIDE_DAYS * DAY))
       .then((x) => (x.error ? [] : ((x.data ?? []) as { card_key: string }[]).map((r) => r.card_key)), () => [] as string[]),
@@ -98,7 +100,9 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     light ? null : db().from("skill_suggestions").select("id", { count: "exact", head: true }).eq("state", "proposed").lte("created_at", iso(now - SKILL_CAPS.suggestDays * DAY + soon)).gt("created_at", iso(now - SKILL_CAPS.suggestDays * DAY)).then(count, () => null),
     // loadHandbookRows reads an error as no rows, so a head count tells "can't read" apart
     light ? null : db().from("handbook_sections").select("id", { count: "exact", head: true }).eq("state", "kept").then((x) => (x.error ? null : loadHandbookRows()), () => null),
+    // the Handbook's department pages count toward its recheck line, as on the Handbook page
     light ? null : loadDeptPages().catch(() => null),
+    light ? null : loadOrg().catch(() => null),
     light ? null : db().from("agent_actions").select("action_type").gte("created_at", sinceUnused).order("created_at", { ascending: false }).limit(PAGE).then((x) => (x.error ? null : ((x.data ?? []) as { action_type: string }[]).map((r) => r.action_type)), () => null),
     light ? ({} as Record<string, string>) : db().from("mcp_custom_servers").select("id, name").then((x) => Object.fromEntries(((x.data ?? []) as { id: string; name: string }[]).map((r) => [r.id, r.name])), () => ({} as Record<string, string>)),
   ]);
@@ -129,22 +133,22 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     ...Object.values(staleSections(hbRows, now)).map((x) => x!.days),
     ...org.departments.flatMap((d) => { const pg = hbDepts[d.id]; const n = pg ? staleDays(pg.row, now) : null; return n == null ? [] : [n]; }),
   ] : null;
-  const onDuty = new Set(agents.filter((a) => a.enabled).map((a) => a.id));
-  const held = (s: ReturnType<typeof headOf>) => (s?.holder === "agent" && s.agentId ? s.agentId : null);
+  // each doer named by its job and step, opening its job (core/run-who-rules.ts)
+  const agents: OpsFacts["agents"] = doers.map((a) => {
+    const w = runWho?.who(a.id);
+    return { id: a.id, name: w ? whoLine(w) : a.id, enabled: !!a.enabled, dailyBudgetUsd: Number(a.daily_budget_usd) || 0, createdAt: a.created_at, ...(w?.jobId ? { href: `/jobs/${w.jobId}` } : {}) };
+  });
   return {
     now, tz, agents, runs, failedJobs, overdueJobs, refused,
     paused: pausedRows.map((r) => ({ id: r.id, why: r.last_error, custom: isCustomId(r.id), name: names[r.id] ?? (MCP_SERVERS as Record<string, { name: string }>)[r.id]?.name ?? r.id })),
     connections: conns.length,
     orgOn: sw.failed ? null : sw.on, orgSince: sw.at, scheduledJobs,
-    depts: org ? org.departments.map((d) => ({ id: d.id, name: d.name, staffed: deptAgentIds(org, d.id).some((id) => onDuty.has(id)), headAgent: held(headOf(org, d.id)) })) : null,
-    companyAgent: org ? held(companySeat(org)) : null,
     hidden, unread: [...new Set(unread)], runsFrom,
     expiredApprovals: expired == null || expiryHours == null ? undefined : { count: expired, hours: expiryHours },
     expiring: lessonsSoon == null && skillsSoon == null ? undefined : { lessons: lessonsSoon ?? 0, skills: skillsSoon ?? 0 },
     handbookStale: stalePages ? { count: stalePages.length, days: stalePages.length ? Math.max(...stalePages) : 0 } : undefined,
     unused, connChecked,
     spend,
-    budgets: org && spend ? org.departments.filter((d) => d.monthlyBudgetUsd != null).map((d) => ({ id: d.id, name: d.name, budgetUsd: d.monthlyBudgetUsd ?? 0, spentCents: agentsIn(org, d.id).reduce((t, id) => t + (spend.byAgent[id] ?? 0), 0) })) : undefined,
   };
 }
 

@@ -1,5 +1,10 @@
 # The Ops check
 
+> **Job steps, not agents (decided 2026-12-15).** The Ops check judges the runs of job steps: each step's hidden doer
+> (and each teammate), named "Job · step" from the saved maps (`core/run-who.ts`, `core/run-who-rules.ts`), with a
+> second fix, Open the job. The department report rows, department budgets, duty fixes (`setEnabled`, `offDutyMany`) and
+> the old agents' rows are gone; department reports are no longer written. Every fix is a link.
+
 > **Goals removed (jobs slice 2, decided 2026-12-13).** Goal pages, the daily goal reading, the Goal progress tool, goal lines in the morning brief and the Ops check's goal row are gone; the `goals` tables stay for history, unread. See `docs/job-maps.md`. What follows about goals is history.
 
 > **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
@@ -13,9 +18,8 @@ no cost.
 - **Worth a look** (amber, page only): something is drifting, but nothing is stopped.
 - **Checked and fine** (folded): every check that passed, with its number, so "all clear" is something you can see.
 
-Each row names one fix. A fix is either a link to where the problem is fixed, or the agent page's own duty action
-(`setEnabled`) behind a confirm that lists what changes. Nothing in the Ops check changes anything by itself, and it
-never moves an agent's Can do level, cap or budget.
+Each row names one fix: a link to where the problem is fixed. Nothing in the Ops check changes anything by itself, and it
+never moves a Can do level, cap or budget.
 
 ## Files
 
@@ -25,22 +29,20 @@ never moves an agent's Can do level, cap or budget.
 - `dashboard/components/opsCheck.tsx`: the panel. On a phone each row is one line that opens a sheet with its fix.
 - `dashboard/components/spendCard.tsx`: the Spend card beside the panel (`spendColumns` in `core/chart-rules.ts`, drawn
   with the chart library).
-- `dashboard/opsActions.ts`: Not now (`hideOpsRow`) and taking several idle agents off duty at once (`offDutyMany`,
-  approvers, each through `setEnabled`).
+- `dashboard/opsActions.ts`: Not now (`hideOpsRow`).
+- `core/run-who.ts`: who each run was (job and step), shared with Activity.
 - `scripts/check-ops.ts`: `npm run check:ops`.
 
 ## What it checks (slice 1)
 
 | Row | Level | Fix |
 | --- | --- | --- |
-| A department with an agent on duty has its report unwritten: no agent on duty holds its head seat, nor the company seat | Fix now | Put the head on duty (confirm), or Open Jobs (no head, or a retired one; department pages are gone) |
-| The company report isn't written | Fix now | Put the company seat's agent on duty, or seat one |
-| The org switch is off while jobs have a saved schedule | Fix now | Open the switch (Settings > Schedule) |
+| The org switch is off while jobs have a saved schedule | Fix now | Open the switch (Settings > General) |
 | A connection is paused (a sign-in stopped working, or a custom server changed a tool) | Fix now | Sign in again / Open it |
 | Jobs waiting more than 45 minutes past their time (the scheduler isn't running) | Fix now | See the runs |
 | Background jobs that failed in the last 3 days, one row per kind and cause | Fix now at 2 or more, else Worth a look | See the runs |
-| An agent on duty whose last 3 finished runs all failed | Fix now | By cause (Check the routine, Sign in again, See the runs), then Take off duty (confirm) |
-| An agent on duty failing the same way 2 or more times in 3 days | Fix now | By cause |
+| A job step whose last 3 finished runs all failed | Fix now | By cause (See its runs, Sign in again, See the runs), then Open the job |
+| A job step failing the same way 2 or more times in 3 days | Fix now | By cause |
 | Single failed runs in 3 days, folded into one row | Worth a look | See the runs |
 | Gateway refusals in the last day | Worth a look | See what was refused |
 | A table that couldn't be read (a migration not applied) | Worth a look | |
@@ -54,12 +56,10 @@ scheduler reads it.
 
 | Row | Level | Fix |
 | --- | --- | --- |
-| A run still "running" past its own time limit (6 minutes, or a long run's 35), up to 7 days old; one row per agent | Fix now | See the run |
+| A run still "running" past its own time limit (6 minutes, or a long run's 35), up to 7 days old; one row per step | Fix now | See the run |
 | Spending this month on pace for 1.5 times last month and at least $5 more (from the 3rd, once a full month is behind it) | Worth a look | See the biggest spender's runs |
-| An agent's runs this week cost 2 times or more what they did the 3 weeks before (at least 2 runs and 5 cents a run) | Worth a look | See its runs |
-| A department at 80% of its monthly budget with a week or more left | Worth a look | See the runs |
-| A department that used up its monthly budget | Fix now | See the runs |
-| An agent stopped by its daily budget on 3 or more of the last 7 days (UTC days, as the budget resets) | Worth a look | See its runs |
+| A step's runs this week cost 2 times or more what they did the 3 weeks before (at least 2 runs and 5 cents a run) | Worth a look | See its runs |
+| A step stopped by its daily budget on 3 or more of the last 7 days (UTC days, as the budget resets) | Worth a look | See its runs |
 | An active goal more than 3 days old with no reading in 3 days | Worth a look | Open the goal |
 
 Spend is `usage_ledger` run rows, read a page at a time past the API's row cap and bucketed by the business's own day
@@ -68,7 +68,7 @@ rather than guess from a cut list. Stopped goals are checked only while the org 
 Scheduled jobs are counted from `job_maps` with a schedule start.
 
 **Spend card.** Beside the panel on desktop: this month's spend, its pace against last month, the last 30 days as
-columns (the last 7 amber when the pace row shows) with the 30-day average line, and the top 3 agents this month. On a
+columns (the last 7 amber when the pace row shows) with the 30-day average line, and the top 3 job steps this month. On a
 phone it shrinks to one line.
 
 **Today and the Inbox.** Today's Inbox strip ends with one line, "Ops check: N to fix" or "Ops check: all clear", and
@@ -81,12 +81,8 @@ once, grouped by cause. A single day's budget stop is no longer a card; 3 days i
 
 ## Who sees what
 
-Everyone who can sign in sees the rows and their links. Put on duty shows to the owner, Take off duty to approvers and
-the owner (`setEnabled` checks again), and Not now to the owner only, since a hidden Fix-now row also stops the owner's
-email.
-
-A report with no payer on duty no longer fails its job every day (`core/reports.ts`): the job finishes with its "not
-written" note and the Ops check names it once, with the fix. Write it now still says it wasn't written (`noPayer`).
+Everyone who can sign in sees the rows and their links, and Not now shows to the owner only, since a hidden Fix-now row
+also stops the owner's email.
 
 ## Not now
 

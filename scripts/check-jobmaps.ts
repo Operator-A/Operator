@@ -265,7 +265,9 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
       assert.ok(body.includes("wakeJobs("), `${fn} wakes a job holding on its card`);
     }
   }
-  for (const f of ["dashboard/data.ts", "core/operator-mcp.ts", "core/ops.ts"]) assert.match(read(f), /!isDoerId\(/, `${f} leaves hidden doers out`);
+  for (const f of ["dashboard/data.ts", "core/operator-mcp.ts"]) assert.match(read(f), /!isDoerId\(/, `${f} leaves hidden doers out`);
+  // the Ops check judges the job steps' runs (decided 2026-12-15): it reads only the doers, named by job and step
+  assert.match(read("core/ops.ts"), /\.filter\(\(a\) => isDoerId\(a\.id\)\)/, "core/ops.ts reads the job steps' doers");
 }
 // the step editor (decided 2026-12-12): Comes out is worked out from what a step is, a tool step's Done when defaults to its
 // cards being applied, Goes in names earlier steps and reads by label, and the live line says what a working step does now

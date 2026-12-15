@@ -1,8 +1,10 @@
-// Settings > General (docs/settings.md): time zone, theme, who is signed in; then how this OPERATOR runs.
-import Link from "next/link";
+// Settings > General (docs/settings.md): time zone, theme, who is signed in; then the org switch and how this OPERATOR
+// runs. The switch had its own Schedule section until it was all that was left there (decided 2026-12-15).
 import { cookies } from "next/headers";
 import { SignOutButton } from "@/dashboard/components/signOut";
-import { getOrgSwitch, requireSession } from "@/dashboard/data";
+import { getOrgSwitch, getTz, requireSession } from "@/dashboard/data";
+import { turnOffOrg, turnOrgBackOn } from "@/dashboard/actions";
+import { OrgSwitch } from "@/dashboard/components/OrgSwitch";
 import { dbLock } from "@/core/db";
 import { ROLE_LABELS, ROLE_WORDS } from "@/core/roles";
 import { controlsOn } from "@/dashboard/session";
@@ -21,8 +23,10 @@ const line = (k: React.ReactNode, v: React.ReactNode, first?: boolean) => (
   <div className={"set-row" + (first ? "" : " rule")}><span className="set-row-k">{k}</span>{v}</div>
 );
 
+export const maxDuration = 300;
+
 export default async function General() {
-  const [orgSwitch, me, own, jar] = await Promise.all([getOrgSwitch(), requireSession(), settings().catch(() => NO_SETTINGS), cookies()]);
+  const [orgSwitch, me, own, jar, tz] = await Promise.all([getOrgSwitch(), requireSession(), settings().catch(() => NO_SETTINGS), cookies(), getTz()]);
   const theme = jar.get("cr_theme")?.value === "dark" ? "dark" : "light";
   const lock = dbLock();
   return (
@@ -33,10 +37,10 @@ export default async function General() {
         {line("Theme", <ThemeToggle initial={theme} wide />)}
         {line(<>Signed in as <span style={{ overflowWrap: "anywhere" }}>{me.email}</span><span className="muted set-hint">{ROLE_LABELS[me.role]}: {ROLE_WORDS[me.role]}</span></>, <SignOutButton look="button" />)}
       </div>
-      <span className="set-group">How it runs</span>
+      <span className="set-group" id="org">How it runs</span>
+      <OrgSwitch tz={tz} org={orgSwitch} controls={controlsOn()} turnOn={turnOrgBackOn} turnOff={turnOffOrg} />
       <div className="card set-card">
-        {line(<>The org<span className="muted set-hint">Turn every agent on or off at once on Settings &gt; Schedule.</span></>, <Link href="/settings/schedule" className="btn ghost sm">{orgSwitch.on ? "On" : "Off"} · Open</Link>, true)}
-        {line(<>Controls<span className="muted set-hint">Real runs, putting agents back on the crew and raising budgets. Whoever runs this OPERATOR turns them on.</span></>, onOff(controlsOn()))}
+        {line(<>Controls<span className="muted set-hint">Real runs, turning the business back on and raising caps. Whoever runs this OPERATOR turns them on.</span></>, onOff(controlsOn()), true)}
         {line(<>Database lock<span className="muted set-hint">{lock.on ? "The database itself only lets this business’s rows through, on top of the app’s own checks." : lock.problem ?? "Off: the app’s own checks keep each business to its rows. Turn on with SUPABASE_SIGNING_KEY and SUPABASE_PUBLISHABLE_KEY in Vercel (docs/tenancy.md, slice 2b)."}</span></>, onOff(lock.on))}
       </div>
     </>
