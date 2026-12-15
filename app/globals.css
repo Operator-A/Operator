@@ -4096,3 +4096,10 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .jb-psteps .jc-sheethead + .jb-row > .jb-btn.ghost { display: none; }
 .jb-psteps .jc-sheethead .jc-x:disabled { opacity: .35; }
 .jb-arch { align-self: flex-start; }
+
+/* Connector badges on the Overview squares (job pages on phone, decided 2026-12-15, option A "Small corner badge"): the
+   step's first connection in the square's corner; the step's panel lists them all. */
+.ov-sq { position: relative; }
+.ov-badge { position: absolute; right: -6px; bottom: -6px; width: 20px; height: 20px; border-radius: 7px; background: var(--card); display: grid; place-items: center; box-shadow: 0 0 0 2px var(--card), 0 1px 3px rgba(20, 20, 26, .2); pointer-events: none; }
+.ov-badge .cmk { width: 13px; height: 13px; }
+.ov-uses { flex-wrap: wrap; gap: 10px; } .ov-uses > span { display: inline-flex; align-items: center; gap: 5px; }

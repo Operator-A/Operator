@@ -11,6 +11,8 @@ import { PULSE_MS } from "@/core/jobmap-rules";
 import { TRUST } from "@/core/trust-rules";
 import { SplitBar } from "@/dashboard/components/charts";
 import { StepOffer } from "@/dashboard/components/jobsClient";
+import { Mark } from "@/dashboard/components/mark";
+import type { MarkData } from "@/core/connection-marks";
 import { CHIP_WORDS, LENS_KEY, NOW_ORDER, NOW_WORDS, WHO_LONG, WHO_ORDER, WHO_WORDS, readLens, type JobChip, type ReadyStep, type ThenNow, type TimeBar, type Lens, type Now, type Overview, type OvStep, type Who } from "@/core/overview-rules";
 
 const CHIP_CLS: Readonly<Record<JobChip, string>> = { running: "blue", practice: "blue", yours: "you", blocked: "red", done: "green", stopped: "grey", new: "grey" };
@@ -49,7 +51,9 @@ let picked: Lens | null = null;
 const lensNow = (): Lens => { try { return readLens(localStorage.getItem(LENS_KEY) ?? picked); } catch { return readLens(picked); } };
 const onLens = (cb: () => void) => { window.addEventListener(LENS_KEY, cb); window.addEventListener("storage", cb); return () => { window.removeEventListener(LENS_KEY, cb); window.removeEventListener("storage", cb); }; };
 
-export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob }: { ov: Overview; time: ThenNow | null; ready: readonly ReadyStep[]; owner: boolean; viewSwitch?: ReactNode; newJob?: ReactNode }) {
+/** marks: each step's connections by "<job id>/<step key>", from the profiles in code (decided 2026-12-15): the first rides
+ *  in the square's corner as a small badge, all of them show in the step's panel. */
+export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob, marks = {} }: { ov: Overview; time: ThenNow | null; ready: readonly ReadyStep[]; owner: boolean; viewSwitch?: ReactNode; newJob?: ReactNode; marks?: Readonly<Record<string, readonly MarkData[]>> }) {
   const lens = useSyncExternalStore(onLens, lensNow, () => readLens(null));
   const [sel, setSel] = useState<string | null>(null);
   const pick = (l: Lens) => { try { localStorage.setItem(LENS_KEY, l); } catch { /* private mode: not kept */ } window.dispatchEvent(new Event(LENS_KEY)); picked = l; };
@@ -100,8 +104,9 @@ export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob }: { ov
                       return (
                         <div key={s.key} className="ov-cell">
                           <button type="button" className={`${sqCls(s)}${on ? " sel" : ""}`} onClick={() => setSel(id(j.id, s.key))}
-                            aria-label={`${s.title}, ${WHO_WORDS[s.who]}, ${NOW_WORDS[s.now]}`} aria-pressed={!!on}>
+                            aria-label={`${s.title}, ${WHO_WORDS[s.who]}, ${NOW_WORDS[s.now]}${marks[`${j.id}/${s.key}`]?.length ? `, uses ${marks[`${j.id}/${s.key}`]!.map((m) => m.name).join(" and ")}` : ""}`} aria-pressed={!!on}>
                             <DoerIcon who={s.who} />
+                            {marks[`${j.id}/${s.key}`]?.[0] && <span className="ov-badge"><Mark m={marks[`${j.id}/${s.key}`]![0]} size="s" /></span>}
                           </button>
                           <span className="ov-lbl">{s.title}</span>
                         </div>
@@ -123,6 +128,7 @@ export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob }: { ov
                 <b className="ov-sname">{chosen.s.title}</b>
                 <div className="ov-fact"><Swatch cls={`w-${chosen.s.who}`} />{WHO_LONG[chosen.s.who]}</div>
                 <div className="ov-fact"><Swatch cls={`n-${chosen.s.now}`} />{NOW_WORDS[chosen.s.now as Now]}{chosen.s.note && chosen.s.note !== NOW_WORDS[chosen.s.now] ? `: ${chosen.s.note}` : ""}</div>
+                {marks[`${chosen.j.id}/${chosen.s.key}`]?.length ? <div className="ov-fact ov-uses">{marks[`${chosen.j.id}/${chosen.s.key}`]!.map((m) => <span key={m.name}><Mark m={m} size="s" />{m.name}</span>)}</div> : null}
                 <div className="ov-acts">
                   {chosen.s.inbox && <Link href="/inbox" className="jb-btn dark">Open in Inbox</Link>}
                   {chosen.s.now === "you" && !chosen.s.inbox && <Link href={chosen.j.href} className="jb-btn dark">Do it</Link>}
