@@ -19,6 +19,12 @@ wait on steps above it, so a map can't loop). Who does it:
 - **Code**: a calculation from a menu in code (plus, minus, times, divided by, divided by and rounded up) over earlier steps'
   numbers or numbers typed into the map. No model ever works out a number.
 - **You**: tick done, pick one of the choices, type a number, or write a short text.
+  A pick's choices are typed into the map (for the same choices every run, like yes or no) or, with **From an earlier
+  step** (decided 2026-12-15), the lines an earlier step that writes words handed on, worked out in code when the run
+  gets there (`choicesOf`, `pickChoices` in `core/jobmap-rules.ts`; at most 8, 300 characters each). The answer is
+  checked against those, read from the run's own rows, never the request; the step it reads is told to write one choice a
+  line; nothing to pick from blocks the step. The choices are a model's words and data: picking one only hands that line to
+  the next step. Job chat and `draft_job` write `from` and turn stand-ins like "Idea 1" into it (`cleanDraft`).
 
 At most 40 steps (`JOBMAP_CAPS`). A job has a budget per run: start $5, at most $50.
 

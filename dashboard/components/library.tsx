@@ -57,7 +57,7 @@ export function LibraryHome({ groups, total, fitting, filter }: { groups: { name
 }
 
 function stepLine(s: JobStep, labels: Record<string, string>, models: Record<string, string>): string {
-  if (s.kind === "you") return s.ask === "pick" ? `You · pick: ${s.options.join(" or ")}` : s.ask === "done" ? "You · tick done" : "You";
+  if (s.kind === "you") return s.ask === "pick" ? (s.from ? "You · pick one of what it wrote" : `You · pick: ${s.options.join(" or ")}`) : s.ask === "done" ? "You · tick done" : "You";
   if (s.kind === "code") return "Code · a calculation over earlier steps";
   if (s.kind === "picture") return `A model makes ${s.count} ${s.count === 1 ? "picture" : "pictures"}`;
   if (s.kind === "video") return `A model makes a ${s.seconds}-second video`;

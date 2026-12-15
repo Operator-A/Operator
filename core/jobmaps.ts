@@ -39,7 +39,7 @@ import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core
 import type { ToolName } from "@/core/gateway/policy";
 import {
   BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, TOO_MUCH_TO_READ, TOO_LONG_TO_HAND_ON, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone, readNothing, NOTHING_WORDS,
-  claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type YouStep, type PreflightFacts,
+  claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, pickChoices, PICK_NONE, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type YouStep, type PreflightFacts,
   CLAUDE_BLOCK, claudeStepOutcome, type ClaudeStep, givesPictures, type PictureStep, type CompareStep, type VideoStep, type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
 } from "@/core/jobmap-rules";
 
@@ -367,7 +367,11 @@ export async function advance(runId: string, origin: string): Promise<RunState |
       const s = map.steps.find((x) => x.key === key)!;
       const row = rows.find((r) => r.key === key)!;
       if (s.kind === "you") {
-        changed = (await move(row.id, "waiting", { state: "yours", started_at: now() })) || changed;
+        // a pick from an earlier step's lines (decided 2026-12-15): nothing to pick from blocks it, in plain words
+        const none = s.ask === "pick" && s.from && !pickChoices(s, rows).length;
+        changed = (await move(row.id, "waiting", none
+          ? { state: "blocked", why: `${PICK_NONE} ${(map.steps.findIndex((x) => x.key === s.from) + 1) || ""}`.trim(), started_at: now(), ended_at: now() }
+          : { state: "yours", started_at: now() })) || changed;
       } else if (s.kind === "code") {
         const v = calc(s.op, operandValue(s.a, values), operandValue(s.b, values));
         changed = (await move(row.id, "waiting", v === null
@@ -461,7 +465,7 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   const d = localDate(tz, 0);
   if (s.kind === "compare") return runCompareStep(run, row, s as CompareStep & { doer: string; doerB: string }, { n: idx + 1, today: `${dayTitle(d)}, ${d} (${tz} time)` }, attempts, cap, inputs, block, origin);
   const spec: AgentSpec = { ...doerSpec(s), limits: { maxSteps: RUN_LIMITS.maxSteps.default, maxCostUsd: cap } };
-  const prompt = stepPrompt({ job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null });
+  const prompt = stepPrompt({ job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key) });
   let out: Awaited<ReturnType<typeof runExplore>> | null = null;
   try {
     const res = await withRun(s.doer, run.practice ? PRACTICE_TRIGGER : JOBMAP_TRIGGER, async (runId) => {
@@ -843,7 +847,7 @@ export async function answerStep(stepId: string, raw: unknown, me: { email: stri
     if (q) await kick(origin, q);
     return { ok: true, text: "Sent back. It runs again with your note." };
   }
-  const a = readAnswer(s, raw);
+  const a = readAnswer(s, raw, pickChoices(s, got.rows));
   if (typeof a === "string") return { ok: false, text: a };
   if (!(await move(row.id, "yours", { state: "done", output: a.output, value: a.value, answered_by: me.email, ended_at: now() }))) return { ok: false, text: "That step isn't waiting on you any more." };
   await audit(me, "answer_job_step", got.run.job_id, { step: s.title, run: got.run.id });
@@ -1037,7 +1041,9 @@ export interface YourStep { stepId: string; jobId: string; job: string; runId: s
   /** A pick-a-picture step's pictures, with short signed links (jobs slice 5a); empty otherwise. */
   pictures: { id: string; name: string; url: string | null }[];
   /** A compare step's two drafts, A then B, with their models' ids (jobs slice 5b); empty otherwise. */
-  drafts: CompareDraft[] }
+  drafts: CompareDraft[];
+  /** A pick from an earlier step's lines (decided 2026-12-15): that step, as "1. Its title"; null otherwise. */
+  from: string | null }
 
 /** Every step waiting on a person, newest first, in two reads (the steps, then their runs and jobs side by side). */
 export async function yourSteps(limit = 50): Promise<YourStep[]> {
@@ -1051,6 +1057,10 @@ export async function yourSteps(limit = 50): Promise<YourStep[]> {
   // pick-a-picture steps (slice 5a): their runs' pictures with signed links, one read per such run
   const chooseRuns = [...new Set(data.filter((r) => { const run = (runs.data ?? []).find((x) => x.id === r.run_id); const s = ((run?.steps as JobStep[]) ?? []).find((x) => x.key === r.key); return s?.kind === "you" && s.ask === "choose"; }).map((r) => r.run_id as string))];
   const pics = new Map(await Promise.all(chooseRuns.map(async (id) => [id, await runFiles(id).catch(() => ({}))] as const)));
+  // picks from an earlier step's lines (decided 2026-12-15): those steps' saved outputs, in one read
+  const fromOf = (r: { run_id: unknown; key: unknown }) => { const run = (runs.data ?? []).find((x) => x.id === r.run_id); const s = ((run?.steps as JobStep[]) ?? []).find((x) => x.key === r.key); return s?.kind === "you" && s.ask === "pick" && s.from ? s.from : null; };
+  const srcRuns = [...new Set(data.filter((r) => fromOf(r)).map((r) => r.run_id as string))];
+  const srcs = srcRuns.length ? (await db().from("job_map_steps").select("run_id, key, state, output").in("run_id", srcRuns)).data ?? [] : [];
   const out: YourStep[] = [];
   for (const r of data) {
     const run = (runs.data ?? []).find((x) => x.id === r.run_id);
@@ -1062,9 +1072,10 @@ export async function yourSteps(limit = 50): Promise<YourStep[]> {
     out.push({
       stepId: r.id as string, jobId: run.job_id as string, job: titleOf.get(run.job_id as string) ?? "A job", runId: run.id as string, practice: !!run.practice,
       n: num(r.idx) + 1, of: steps.length, title: s.title, kind: s.kind === "you" ? "you" : s.kind === "compare" ? "compare" : "check", ask: s.kind === "you" ? s.ask : null,
-      options: s.kind === "you" ? s.options : [], unit: s.kind === "you" ? s.unit : "", output: s.kind === "model" ? ((r.output as string | null) ?? "") : null,
+      options: s.kind === "you" ? pickChoices(s, srcs.filter((x) => x.run_id === run.id).map((x) => ({ key: x.key as string, state: x.state as string, output: (x.output as string | null) ?? null }))) : [], unit: s.kind === "you" ? s.unit : "", output: s.kind === "model" ? ((r.output as string | null) ?? "") : null,
       note: why?.startsWith(SENT_BACK) ? why.slice(why.indexOf("Their note: ") + 12) : null, at: String(r.started_at ?? r.ended_at ?? new Date().toISOString()),
       drafts: s.kind === "compare" ? draftsOf(r.previews).map((x) => ({ ...x, label: modelDef(x.model)?.label ?? x.model })) : [],
+      from: s.kind === "you" && s.ask === "pick" && s.from ? `${steps.findIndex((x) => x.key === s.from) + 1}. ${steps.find((x) => x.key === s.from)?.title ?? ""}` : null,
       pictures: s.kind === "you" && s.ask === "choose" && s.from ? ((pics.get(run.id as string) as Record<string, FileView[]> | undefined)?.[s.from] ?? []).filter((f) => f.kind === "picture").map((f) => ({ id: f.id, name: f.name, url: f.url })) : [],
     });
   }

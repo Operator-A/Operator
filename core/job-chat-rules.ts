@@ -106,7 +106,7 @@ export function chatPrompt(p: { turns: readonly { role: TurnRole; text: string; 
     `- At most ${JOB_DRAFT_CAPS.steps} steps, in order. A step waits only on steps above it, named by their key. Keep the key of every step you keep.`,
     "- kind \"model\": a model reads with the read tools you list and writes something. Give it clear instructions, a doneWhen, and shape \"text\" or \"list\" (one item per line for the next step).",
     "- kind \"action\": a model proposes exactly one of the actions above, with the read tools it needs. It never sends on its own.",
-    "- kind \"you\": the owner does it. ask \"done\" (tick when done), or ask \"pick\" with \"options\": 2 to 4 short choices.",
+    "- kind \"you\": the owner does it. ask \"done\" (tick when done), or ask \"pick\". When the owner picks one of what an earlier model step wrote (ideas, concepts, drafts), give \"from\": that step's key and no options; that step's lines become the choices when the job runs, so have it write one choice a line. Only for choices that are the same every run (like yes or no), give \"options\": 2 to 4 short choices. Never write stand-ins like \"Idea 1\".",
     "- Use only the tool ids above. Anything the tools can't do (ordering, paying, calling, anything not listed) is a \"you\" step.",
     "- Never have a model work out a number: use a tool that gives it, or leave it to the owner.",
     "- No links, email addresses or phone numbers anywhere.",
@@ -120,6 +120,7 @@ export function chatPrompt(p: { turns: readonly { role: TurnRole; text: string; 
     '{"reply": "...", "ask": "...", "chips": ["...", "..."], "map": {"title": "...", "why": "one or two sentences", "department": "one word, like Store, Marketing or Money", "steps": [',
     '  {"key": "short_key", "title": "...", "kind": "model", "model": "<a model id>", "tools": ["<read tool id>"], "shape": "text", "instructions": "...", "doneWhen": "...", "waitsOn": []},',
     '  {"key": "...", "title": "...", "kind": "action", "model": "<a model id>", "tools": ["..."], "action": "<action id>", "instructions": "...", "waitsOn": ["short_key"]},',
+    '  {"key": "...", "title": "...", "kind": "you", "ask": "pick", "from": "short_key", "waitsOn": ["short_key"]},',
     '  {"key": "...", "title": "...", "kind": "you", "ask": "done", "waitsOn": ["..."]}',
     "]}}",
   ].join("\n");

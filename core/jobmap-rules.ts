@@ -65,7 +65,11 @@ export interface ModelStep extends Base { kind: "model"; model: string; instruct
 export interface ActionStep extends Base { kind: "action"; model: string; instructions: string; tools: string[]; action: string; doer?: string; teammate?: string; brief?: string }
 /** A calculation from a menu in code over earlier numbers; no model. */
 export interface CodeStep extends Base { kind: "code"; op: CalcOp; a: Operand; b: Operand; unit: string }
-/** The owner does it: ticks done, picks one, types a number or a short text, uploads a file, or picks one of `from`'s pictures. */
+/**
+ * The owner does it: ticks done, picks one, types a number or a short text, uploads a file, or picks one of `from`'s pictures.
+ * A pick with `from` (decided 2026-12-15) offers the lines that earlier step handed on, worked out in code when the run gets
+ * there (`choicesOf`), instead of choices typed into the map.
+ */
 export interface YouStep extends Base { kind: "you"; ask: Ask; options: string[]; unit: string; from?: string }
 /**
  * A model makes pictures (jobs slice 5a): one picture model, the owner's words, a shape and how many (1 to
@@ -117,6 +121,40 @@ export type JobStep = ModelStep | ActionStep | CodeStep | YouStep | PictureStep 
 /** Whether a step hands on files (pictures or uploads) as well as words. */
 export const givesFiles = (s: JobStep) => s.kind === "picture" || s.kind === "video" || (s.kind === "you" && (s.ask === "file" || s.ask === "choose"));
 /** Whether a step hands on pictures a later step can pick from or look at (an upload may be a picture too). */
+/** Whether a step hands on words a pick can offer as choices, one a line (decided 2026-12-15). */
+export const givesWords = (s: JobStep) => s.kind === "model" || s.kind === "compare" || s.kind === "claude" || (s.kind === "you" && s.ask === "text");
+/** A pick's choices from an earlier step: at most this many, each at most this long. */
+export const PICK_FROM = { choices: 8, chars: 300 } as const;
+/**
+ * The choices an earlier step's words offer, worked out in code: its bulleted or numbered lines when it has any (so a
+ * heading line isn't offered), else every line that isn't blank; bullets and numbering taken off, repeats dropped.
+ */
+export function choicesOf(text: string | null | undefined): string[] {
+  const lines = String(text ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  // the step's DONE line (core/jobmaps.ts keeps what's under it, but be safe) is never a choice
+  const body = lines.filter((l) => !/^(DONE|NOT DONE:?)$/i.test(l));
+  const marked = /^(?:[-*•]|\d{1,2}[.)])\s+/;
+  const pool = body.some((l) => marked.test(l)) ? body.filter((l) => marked.test(l)) : body;
+  const out: string[] = [];
+  for (const l of pool) {
+    const c = l.replace(marked, "").replace(/^\*\*(.+?)\*\*/, "$1").trim().slice(0, PICK_FROM.chars);
+    if (c && !out.includes(c)) out.push(c);
+    if (out.length >= PICK_FROM.choices) break;
+  }
+  return out;
+}
+/**
+ * A pick's choices: typed into the map, or (with `from`) worked out in code from the output its `from` step saved in this
+ * run's own rows. Never from a request: the answer is checked against this.
+ */
+export function pickChoices(s: YouStep, rows: readonly { key: string; state: string; output: string | null }[]): string[] {
+  if (s.ask !== "pick") return [];
+  if (!s.from) return s.options;
+  const src = rows.find((r) => r.key === s.from);
+  return src?.state === "done" ? choicesOf(src.output) : [];
+}
+/** Why a pick from an earlier step blocks: that step handed on no lines to pick from (code adds its number). */
+export const PICK_NONE = "Nothing to pick from: no lines came from step";
 export const givesPictures = (s: JobStep) => s.kind === "picture" || (s.kind === "you" && (s.ask === "file" || s.ask === "choose"));
 /** Steps run by a hidden doer through withRun: a model, a tool or a picture model. */
 export const hasDoer = (s: JobStep): s is ModelStep | ActionStep | PictureStep => s.kind === "model" || s.kind === "action" || s.kind === "picture";
@@ -360,14 +398,20 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
     }
     const ask = ASKS.includes(s.ask as Ask) ? (s.ask as Ask) : "done";
     const options = [...new Set((Array.isArray(s.options) ? s.options : []).map((o) => str(o, LIMITS.option)).filter(Boolean))].slice(0, LIMITS.options);
-    if (ask === "pick" && options.length < 2) problems.push(`Step ${n}: give at least 2 choices to pick from.`);
-    // pick a picture: from one step above that hands on pictures; the step waits on it
-    const from = ask === "choose" && typeof s.from === "string" ? s.from : "";
+    // pick a picture: from one step above that hands on pictures; a pick (decided 2026-12-15) may instead offer the lines one
+    // step above hands on. Either way the step waits on it.
+    const from = (ask === "choose" || ask === "pick") && typeof s.from === "string" ? s.from : "";
+    const fromPick = ask === "pick" && !!from;
+    if (ask === "pick" && !fromPick && options.length < 2) problems.push(`Step ${n}: give at least 2 choices to pick from.`);
+    if (fromPick) {
+      const src = steps.find((x) => x.key === from);
+      if (!src || !givesWords(src)) problems.push(`Step ${n}: pick the earlier step whose lines you choose from.`);
+    }
     if (ask === "choose") {
       const src = steps.find((x) => x.key === from);
       if (!src || !givesPictures(src)) problems.push(`Step ${n}: pick the earlier step whose pictures you choose from.`);
     }
-    steps.push({ ...base, ...(ask === "choose" && above.has(from) ? { waitsOn: [...new Set([...base.waitsOn, from])], from } : {}), kind, ask, options: ask === "pick" ? options : [], unit: ask === "number" ? str(s.unit, LIMITS.unit) : "" });
+    steps.push({ ...base, ...((ask === "choose" || fromPick) && above.has(from) ? { waitsOn: [...new Set([...base.waitsOn, from])], from } : {}), kind, ask, options: ask === "pick" && !fromPick ? options : [], unit: ask === "number" ? str(s.unit, LIMITS.unit) : "" });
   });
   const st = readStart(r.start);
   problems.push(...st.problems);
@@ -607,13 +651,14 @@ export function calc(op: CalcOp, a: number | null, b: number | null): number | n
 export const operandValue = (o: Operand, values: ReadonlyMap<string, number | null>) => ("value" in o ? o.value : values.get(o.step) ?? null);
 
 /** The owner's answer to their own step, checked in code. A string says why it was refused. */
-export function readAnswer(step: YouStep, raw: unknown): { output: string; value: number | null } | string {
+export function readAnswer(step: YouStep, raw: unknown, choices: readonly string[] = step.options): { output: string; value: number | null } | string {
   const v = typeof raw === "string" ? raw.trim() : typeof raw === "number" ? String(raw) : "";
   if (step.ask === "done") return { output: "Done.", value: null };
   // an upload or a picked picture is checked against the run's own files (core/job-files.ts), never here
   if (step.ask === "file") return "Upload the file first.";
   if (step.ask === "choose") return "Pick one of the pictures.";
-  if (step.ask === "pick") return step.options.includes(v) ? { output: v, value: null } : "Pick one of the choices.";
+  // a pick's choices: typed into the map, or (with `from`) worked out in code from the run's own saved rows, never the request
+  if (step.ask === "pick") return choices.includes(v) ? { output: v, value: null } : "Pick one of the choices.";
   if (step.ask === "number") {
     const n = Number(v.replace(/[, ]/g, ""));
     return v && Number.isFinite(n) && Math.abs(n) < 1e9 ? { output: `${n}${step.unit ? ` ${step.unit}` : ""}`, value: n } : "Type a number.";
@@ -676,7 +721,7 @@ export function previewOf(a: { tool: string; title?: unknown; preview?: unknown;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** The step's own words plus what earlier steps handed it, marked as data. Code writes it; the model only reads it. */
-export function stepPrompt(p: { job: string; step: ModelStep | ActionStep; n: number; of: number; today: string; inputs: readonly { title: string; output: string }[]; practice: boolean; again?: string | null }): string {
+export function stepPrompt(p: { job: string; step: ModelStep | ActionStep; n: number; of: number; today: string; inputs: readonly { title: string; output: string }[]; practice: boolean; again?: string | null; feedsPick?: boolean }): string {
   const s = p.step;
   const inputs = p.inputs.slice(0, 12).map((x) => ({ step: x.title, output: x.output.slice(0, JOBMAP_CAPS.inputChars) }));
   return [
@@ -685,6 +730,7 @@ export function stepPrompt(p: { job: string; step: ModelStep | ActionStep; n: nu
     ...(s.teammate && s.brief ? [`In this job: ${s.brief}`] : []),
     ...(s.goesIn ? [`What goes in: ${s.goesIn}`] : []),
     ...(s.kind === "model" && s.shape === "list" ? ["What comes out: a list the next step works through, one item per line, each line starting with \"- \" and holding everything the next step needs about that item."] : s.comesOut ? [`What comes out: ${s.comesOut}`] : []),
+    ...(p.feedsPick ? ["The owner picks one of what you hand on: put each choice on its own line starting with \"- \", whole and standing on its own, with nothing else on those lines."] : []),
     `It's done when: ${s.doneWhen}`,
     s.kind === "action"
       ? `This step proposes with ${s.action}: stage it as your tools describe. It becomes an approval card; nothing is sent until a person approves it.${p.practice ? " This is a practice run, so it only shows as a preview." : ""} Only if there is truly nothing to propose (an earlier step's pick says not to, or nothing qualifies), stage nothing and make the result's first line NOTHING TO PROPOSE: and why.`
@@ -739,6 +785,7 @@ export function outWords(s: JobStep, labels: Readonly<Record<string, string>>): 
   if (s.kind === "claude") return "What the Claude task sends back, for the next step";
   if (s.ask === "file") return "Your file: a picture or a PDF";
   if (s.ask === "choose") return "The picture you pick";
+  if (s.ask === "pick" && s.from) return "The choice you pick, in full";
   return s.ask === "number" ? `Your number${s.unit ? ` (${s.unit})` : ""}` : s.ask === "pick" ? "Your pick" : s.ask === "text" ? "Your words" : "Your tick";
 }
 
@@ -781,6 +828,10 @@ export const TOO_LONG_TO_HAND_ON = "Too long to hand on:";
 export function blockOf(why: string | null | undefined, kind: DoerKind): Block {
   const w = (why ?? "").trim();
   const b = (who: BlockWho, what: string, todo: string, fix: BlockFix | null, alt: BlockFix | null = null, quote: string | null = null): Block => ({ who, what, todo, fix, alt, quote });
+  if (w.startsWith(PICK_NONE)) {
+    const from = w.slice(PICK_NONE.length).trim();
+    return b("you", `Step ${from || "before this one"} handed on no lines, so there was nothing for you to pick from.`, `Tell step ${from || "before this one"} to write one choice a line, then start the job again.`, "edit");
+  }
   if (w.startsWith("This step has no doer")) return b("you", "This step isn't set up yet. A step gets its model and tools when you save the map.", "Save the map once, then run the step again.", "save", "retry");
   const budget = /^The job's \$([\d.,]+) budget is spent/.exec(w);
   if (budget) return b("you", `This run has used its whole $${budget[1]} budget, so the step couldn't start.`, `Raise the job's budget (up to $${JOBMAP_CAPS.budgetUsd.max}), then run the step again.`, "budget", "retry");
