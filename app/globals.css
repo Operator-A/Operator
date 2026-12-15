@@ -1353,6 +1353,8 @@ textarea.input { height: auto; min-height: 84px; padding: 12px 16px; border-radi
 }
 .act-runs { gap: 10px; }
 .act-fil { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.act-fil .co-vseg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.act-fil .co-vseg a { white-space: nowrap; }
 .act-chip { border: 1px solid var(--bd); background: var(--card); border-radius: 99px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; color: var(--ink2); display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .act-chip i { width: 7px; height: 7px; border-radius: 99px; background: var(--hue); }
 .act-chip.on { background: var(--ink); color: var(--card); border-color: var(--ink); }
@@ -1363,17 +1365,15 @@ textarea.input { height: auto; min-height: 84px; padding: 12px 16px; border-radi
 .act-run:hover { background: color-mix(in srgb, var(--soft) 60%, transparent); }
 .act-tm { color: var(--mut); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .act-mid { min-width: 0; }
-.act-who { font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+.act-who { font-weight: 700; display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+.act-who i { align-self: center; }
 .act-who i { width: 7px; height: 7px; border-radius: 99px; background: var(--hue); }
 .act-who .muted { font-weight: 500; }
 .act-sum { display: block; color: var(--ink2); margin-top: 2px; line-height: 1.45; overflow-wrap: anywhere; }
 .act-rt { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 12px; color: var(--mut); white-space: nowrap; }
 .act-st { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; }
 .act-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--mut); border-top: 1px solid var(--bd); padding-top: 10px; }
-.act-events > summary { cursor: pointer; font-weight: 700; font-size: 14px; }
-.act-ev { display: grid; grid-template-columns: 70px minmax(0,1fr) auto; gap: 10px; padding: 9px 0; border-top: 1px solid var(--bd); font-size: 13px; }
-.act-ev small { display: block; color: var(--mut); font-size: 12px; }
-@media (max-width: 760px) { .act-run { grid-template-columns: 58px minmax(0,1fr); } .act-rt { grid-column: 2; flex-direction: row; align-items: center; } .act-ev { grid-template-columns: 58px minmax(0,1fr); } .act-ev > small { grid-column: 2; } }
+@media (max-width: 760px) { .act-run { grid-template-columns: 58px minmax(0,1fr); } .act-rt { grid-column: 2; flex-direction: row; align-items: center; } }
 
 /* the phone menu holds still when motion is reduced */
 @media (prefers-reduced-motion: reduce) { .side, .side.open, .side-bg { transition: none !important; } }

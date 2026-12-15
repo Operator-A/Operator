@@ -10,12 +10,12 @@ sections".)
 
 | Address | Section | What is on it |
 | --- | --- | --- |
-| `/settings` | General | time zone, theme, who is signed in and sign out; then "How it runs": the org switch, real runs (Controls), the database lock |
-| `/settings/business` | Business | The business, Where things go, Daily numbers (what agents may say about the products moved to Handbook › Products and prices) |
+| `/settings` | General | time zone, theme, who is signed in and sign out; then "How it runs" (`#org`): the org switch card (the Schedule section folded in here, decided 2026-12-15), real runs (Controls), the database lock |
+| `/settings/business` | Business | The business, Where things go (alert email, website, Shopify store, Mercury accounts; the Notion report pages went with the agents' report tools, decided 2026-12-15), Daily numbers (for the Daily numbers tool in job steps) |
 | `/settings/people` | People | everyone who can sign in and their role |
 | `/settings/channels` | Channels | each approver links their own Telegram chat for their cards (`docs/channels.md`) |
-| `/settings/limits` | Limits | money and email caps, vendors, addresses that get no email |
-| `/settings/system` | System | the agents’ database and the token vault, read only (moved from Connections, decided 2026-12-05) |
+| `/settings/limits` | Limits | money and email caps, addresses that get no email (the Vendors card left while no payment action exists, decided 2026-12-15; the `vendors` table and its rule stay) |
+| `/settings/system` | System | OPERATOR’s database and the token vault, read only (moved from Connections, decided 2026-12-05) |
 | `/settings/brain` | Shared brain (cloud edition) | sharing the business's counts; Playbook and sign-up codes (admin business owners) |
 | `/settings/audit` | Audit log | who did what, the latest 25, "Show more" for 100 |
 

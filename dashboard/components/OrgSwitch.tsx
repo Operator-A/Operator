@@ -1,4 +1,4 @@
-// The org switch on Settings > Schedule (docs/org-schedule.md): while it is on, saved job schedules start on their own
+// The org switch on Settings > General (docs/org-schedule.md): while it is on, saved job schedules start on their own
 // (docs/job-maps.md); off, nothing starts by itself. Turning it off is always allowed.
 import type { ActionResult } from "@/dashboard/actions";
 import type { OrgState } from "@/core/org-switch";
