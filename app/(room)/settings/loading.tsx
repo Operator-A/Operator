@@ -1,2 +1,6 @@
-// The loading frame (card 201) at this level too, so moving between pages of the same kind shows it at once (click-speed slice 4).
-export { default } from "../loading";
+// A Settings section's loading screen: drawn like the page (docs/speed.md "Loading screens match their pages").
+import { SettingsSkel } from "@/dashboard/components/pageSkels";
+
+export default function Loading() {
+  return <SettingsSkel />;
+}

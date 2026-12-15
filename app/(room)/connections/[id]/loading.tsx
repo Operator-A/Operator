@@ -1,6 +1,6 @@
-// A connection's page shows its frame the moment its tile is tapped (docs/speed.md), while it reads in one round.
-import { SkelPane } from "@/dashboard/components/skeletons";
+// A connection's loading screen: drawn like the page (docs/speed.md "Loading screens match their pages").
+import { ConnectionSkel } from "@/dashboard/components/pageSkels";
 
 export default function Loading() {
-  return <SkelPane />;
+  return <ConnectionSkel />;
 }

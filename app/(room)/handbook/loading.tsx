@@ -1,6 +1,6 @@
-// The loading frame for the Handbook page (handbook slice 1), so opening it from the menu shows at once.
-import { SkelLine } from "@/dashboard/components/skeletons";
+// The Handbook's loading screen: drawn like the page (docs/speed.md "Loading screens match their pages").
+import { HandbookSkel } from "@/dashboard/components/pageSkels";
 
 export default function Loading() {
-  return <div className="dp hb"><div className="hb-panel"><SkelLine width="30%" /><SkelLine width="60%" /><SkelLine width="80%" /></div></div>;
+  return <HandbookSkel />;
 }
