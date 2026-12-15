@@ -6,6 +6,7 @@ import { INBOX_HREF, redOfFloor } from "@/dashboard/inbox-rules";
 import { isLive } from "@/dashboard/status";
 import { HeaderPop, LiveRefresher, MenuButton, MenuRoot, SideLink, SideMenu, ThemeToggle, type RecentRun } from "@/dashboard/components/client";
 import { Icon } from "@/dashboard/components/Icon";
+import { SUPPORT_LINKS } from "@/core/support-links";
 import { SignOutButton } from "@/dashboard/components/signOut";
 import { BusinessFace, BusinessRows, DrawerBusinesses, NewBusinessRow } from "@/dashboard/components/businessMenu";
 import { switchBusiness } from "@/dashboard/businessActions";
@@ -110,6 +111,14 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
               <div className="side-group">{moreList}</div>
             </div>
             <SideLink href="/settings" match="/settings*" icon="settings" label="Settings" />
+            {/* OPERATOR is free (decided 2026-12-15): a star and a tip, plain links out under Settings; icons only when folded */}
+            <div className="side-support">
+              {SUPPORT_LINKS.map((l) => (
+                <a key={l.key} href={l.href} target="_blank" rel="noopener noreferrer" className="side-item" title={l.label}>
+                  <Icon name={l.icon} size={17} /><span className="side-t">{l.label}</span>
+                </a>
+              ))}
+            </div>
             {/* phones: your initial's menu is hidden in the top bar, so who you are, light or dark and Sign out end the drawer */}
             <div className="side-me phone-only">
               <div className="hp-who"><b>{me.email}</b>{ROLE_LABELS[me.role]}</div>
