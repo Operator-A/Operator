@@ -11,6 +11,7 @@ import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, choos
 import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
 import { hostedToolUse } from "@/dashboard/connectionActions";
 import { Mark } from "@/dashboard/components/mark";
+import type { MarkData } from "@/core/connection-marks";
 import { Select, type SelectOption } from "@/dashboard/components/select";
 import { stepSub } from "@/core/job-chat-rules";
 import { whoOf } from "@/core/overview-rules";
@@ -252,6 +253,49 @@ export function CompareCard({ jobId, stepKey, picks, title, line, winner, owner 
       {owner && <button type="button" className="jb-btn dark" disabled={busy} onClick={only}>{busy ? "Saving…" : `Use ${winner} only`}</button>}
       <Toast t={toast} onDone={() => setToast(null)} />
     </section>
+  );
+}
+
+/** A step's phone row, as plain data from the page (job pages on phone, decided 2026-12-15). */
+export interface FoldHead { n: number; cls: string; title: string; model: MarkData | null; you: boolean; who: string; level: string; levelCls: string; marks: readonly MarkData[] }
+const PERSON_ICON = <svg className="jb-pico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg>;
+
+/** A step on a phone: one row (number, name, the model's mark with who and level, the connections it uses, a chevron)
+ *  that opens to its details (children: the step's `.jb-fbody`). On a computer the row is hidden and the body shows as
+ *  before (CSS). */
+export function StepFold({ id, open, card, head: h, rail, children }: { id: string; open: boolean; card: string; head: FoldHead; rail: ReactNode; children: ReactNode }) {
+  const [o, setO] = useState(open);
+  return (
+    <div className={`jb-step${o ? " open" : ""}`} id={id}>
+      {rail}
+      <div className={card}>
+        <button type="button" className="jb-fhead" aria-expanded={o} aria-label={`Step ${h.n}: ${h.title}`} onClick={() => setO((v) => !v)}>
+          <span className={`jb-n ${h.cls}`}>{h.n}</span>
+          <span className="jb-fmain"><b>{h.title}</b>
+            <span className="jb-fsub">{h.model ? <Mark m={h.model} size="s" /> : h.you ? PERSON_ICON : null}<span>{h.who}</span><span aria-hidden="true">·</span><span className={`jb-flvl ${h.levelCls}`}>{h.level}</span></span>
+          </span>
+          {h.marks.length > 0 && <span className="jb-fmarks">{h.marks.map((m) => <Mark key={m.name} m={m} size="m" />)}</span>}
+          <span className="jb-chev" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
+        </button>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** A row of connection marks drawn in the browser from plain data, so a list of them can sit inside a step's row. */
+export function MarkTiles({ marks, className }: { marks: readonly MarkData[]; className: string }) {
+  return <span className={className}>{marks.map((m) => <Mark key={m.name} m={m} size="m" />)}</span>;
+}
+
+/** A job's why: two lines on a phone, with More when it runs longer (decided 2026-12-15). */
+export function ClampWhy({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  return (
+    <p className={`jb-sub jb-jwhy${all ? " all" : ""}`}>
+      <span>{text}</span>
+      {!all && text.length > 90 && <button type="button" className="jb-more" onClick={() => setAll(true)}>More</button>}
+    </p>
   );
 }
 

@@ -349,8 +349,8 @@ left off**: the owner's chats that were never saved and aren't a saved job's, ch
 (`openChats`, at most `OPEN_CHATS.list`; three rows on a wide screen, two on a phone, then See all), each with its step
 squares, its name (the map's, else the owner's first words), how many messages, when (`agoWords`) and where it stands
 (OPERATOR's open question, else the steps), all worked out in code (`openChatOf`); Continue opens it at `?draft=<id>`.
-A saved job's page has **Talk to OPERATOR** (owner only, beside Edit map; on a phone Practice run and Run it move under the
-steps), which opens `/jobs/new?job=<id>`: the chat the job was made in (or last talked about in), with a marker of when it was
+A saved job's page has **Talk to OPERATOR** (owner only, beside Edit map; on a phone Practice run and Run it stay at the
+bottom of the screen), which opens `/jobs/new?job=<id>`: the chat the job was made in (or last talked about in), with a marker of when it was
 made and a green "You saved this job" note, or a fresh chat with OPERATOR's code-written line (`JOB_LINE`) when it was made by
 hand. The map is always the job as saved now, read on the server, never the request; edits made since in the editor go into
 the talk as notes on the first message. The header says how many changes aren't saved (`unsavedCount`), and so does the
@@ -360,6 +360,17 @@ on the chat's own job when it has one, else a new job; then the draft is linked 
 (code, a picture, a compare, a video, a Claude task, or one of your steps that asks for a number, a file or a choice): it
 stays as the map had it (`keepOwnKinds`). Migration `20270309090000_job_draft_links.sql` (additive: `job_drafts.job_id`,
 `saved_at`, `updated_at`); a chat that belongs to a saved job is kept past 14 days. Tested by `check:job-chat`.
+
+A job's page on a phone (job pages on phone slice 1, decided 2026-12-15, the approved mockup "A. Compact rows"): the steps
+are one grouped list of rows, each its number, its name, the model's mark with who does it and its level (or where it
+stands in the run), the marks of the connections it uses (at most three) and a chevron; a tap opens Reads (earlier steps
+and each tool, with its mark), Hands on, Done when and, for a tool step, its level, with the step's run output and buttons
+under them (`StepFold`). The step that needs you or is stuck opens first, else the one running, else none. The why folds
+to two lines with More, Talk to OPERATOR and Edit map share one row, a "Steps · Uses" line shows every connection the job
+uses, and Practice run and Run it stay at the bottom while the page scrolls. On a computer each step stays a full card,
+with its connection marks by its name. The marks come only from the profiles in code (`dashboard/step-marks.ts`: a catalog
+tool's connection, a hosted server's own tool, the action's connection, the model's maker), never from a server; a tool
+on a server the owner added has none. No migration. Tested by `check:step-marks` and `check:phone-scroll`.
 
 ## Pictures, uploads and files between steps (slice 5a, decided 2026-12-13)
 

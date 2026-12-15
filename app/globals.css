@@ -3999,3 +3999,49 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 @keyframes vt-slide { from { translate: var(--slide-offset); } to { translate: 0; } }
 @keyframes vt-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { ::view-transition-old(.nav-back), ::view-transition-new(.nav-back) { animation: none; } }
+
+/* A job's page on a phone (job pages on phone slice 1, decided 2026-12-15, mockup board "A. Compact rows"): the steps as one
+   grouped list of rows (number, name, the model's mark with who and level, the connections it uses, a chevron); a tap opens
+   what it reads, hands on and when it's done; the why folds to two lines; Practice run and Run it stay at the bottom.
+   On a computer the row is hidden and each step shows as before, with its connection marks by its name. */
+.jb-fhead, .jb-fgrid, .jb-shead, .jb-more { display: none; }
+.jb-fbody { display: contents; }
+.jb-dmarks { display: inline-flex; gap: 4px; align-items: center; }
+.jb-slist { display: contents; }
+@media (max-width: 860px) {
+  .jb-steps { gap: 8px; }
+  .jb-shead { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--jb-mut); }
+  .jb-uses { display: inline-flex; align-items: center; gap: 5px; text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; }
+  .jb-slist { display: flex; flex-direction: column; background: var(--jb-solid); border: 1px solid var(--jb-line); border-radius: 20px; overflow: hidden; }
+  .jb-step { display: block; }
+  .jb-step + .jb-step { border-top: 1px solid var(--jb-line); }
+  .jb-rail, .jb-drow, .jb-io, .jb-done { display: none; }
+  .jb-card, :root[data-theme="dark"] .jb-card { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0; backdrop-filter: none; -webkit-backdrop-filter: none; display: block; }
+  .jb-fhead { display: flex; align-items: center; gap: 11px; width: 100%; box-sizing: border-box; padding: 13px 14px; min-height: 56px; background: none; border: 0; color: var(--ink); text-align: left; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .jb-fhead .jb-n { width: 26px; height: 26px; font-size: 12px; flex: none; }
+  .jb-fmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .jb-fmain b { font-size: 15px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+  .jb-fsub { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--jb-mut); min-width: 0; }
+  .jb-fsub > span:not(.jb-flvl) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jb-flvl { flex: none; } .jb-flvl.you { color: var(--jb-you-ink); font-weight: 600; } .jb-flvl.block { color: var(--jb-red-ink); font-weight: 600; }
+  .jb-flvl.done { color: var(--jb-green-ink); } .jb-flvl.now { color: var(--jb-blue-ink); font-weight: 600; }
+  .jb-pico { flex: none; }
+  .jb-fmarks { display: inline-flex; gap: 4px; flex: none; }
+  .jb-chev { display: grid; place-items: center; color: var(--jb-mut); flex: none; transition: transform .2s; }
+  .jb-step.open .jb-chev { transform: rotate(180deg); }
+  .jb-step:not(.open) .jb-fbody { display: none; }
+  .jb-step.open .jb-fbody { display: flex; flex-direction: column; gap: 8px; padding: 0 14px 14px; }
+  .jb-fgrid { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 9px 10px; background: var(--jb-grey); border-radius: 14px; padding: 12px; font-size: 13px; align-items: start; }
+  .jb-fk { color: var(--jb-mut); font-weight: 600; font-size: 12.5px; padding-top: 1px; }
+  .jb-fv { color: var(--jb-ink2); min-width: 0; overflow-wrap: anywhere; } .jb-fv.ok { color: var(--jb-green-ink); }
+  .jb-rchips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .jb-rchip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px 3px 4px; border-radius: 999px; background: var(--jb-solid); border: 1px solid var(--jb-line); font-size: 12.5px; color: var(--ink); max-width: 100%; }
+  .jb-rchip i { width: 18px; height: 18px; border-radius: 6px; display: grid; place-items: center; font-style: normal; font-size: 10.5px; font-weight: 700; background: var(--jb-grey); color: var(--jb-ink2); flex: none; }
+  .jb-jwhy:not(.all) span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .jb-more { display: inline; border: 0; background: none; padding: 4px 0; min-height: 28px; font: 600 13px Inter, system-ui, sans-serif; color: var(--ink); cursor: pointer; }
+  /* Practice run and Run it held at the bottom of the page's scroller, over a fade */
+  .jb:has(> .jb-runfoot) { padding-bottom: 0; }
+  .jb-runfoot.phone-only { position: sticky; bottom: 0; z-index: 3; display: flex; gap: 8px; margin: 0 -16px; padding: 18px 16px calc(env(safe-area-inset-bottom, 0px) + 14px);
+    background: linear-gradient(to bottom, transparent, var(--ws) 38%); }
+  .jb-runfoot .jb-btn { flex: 1; height: 48px; }
+}
