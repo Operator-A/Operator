@@ -386,6 +386,10 @@ tool, the connections the step uses open and the rest folded, a hosted server's 
 connections not yet connected in one line. Practice run and Save map stay at the bottom; Practice run saves the map, then
 starts a practice run of it. A computer keeps the full editor. Nothing about saving changes: the same `saveJobMap`.
 
+The Overview map (decided 2026-12-15, option A "Small corner badge"): each square carries its step's first connection as a
+small badge in its corner (from the same `dashboard/step-marks.ts`, for the saved map and its run's), the square's colour
+and doer icon unchanged; tapping a square lists every connection the step uses in its panel.
+
 ## Pictures, uploads and files between steps (slice 5a, decided 2026-12-13)
 
 Approved mockup "Media, files and compare steps". A step may now hand on files as well as words.

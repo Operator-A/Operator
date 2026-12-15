@@ -65,4 +65,11 @@ assert.match(client, /Remove step<\/button><button type="button" className="jb-b
 assert.match(client, /const p = await run\(\(\) => startJobRun\(jobId, true\)\);/, "Practice run saves the map, then starts a practice run");
 assert.match(client, /createPortal\(/, "the read picker is drawn on the page, over the step's sheet");
 assert.match(css, /\.jb-psteps \{ flex: none;/, "the editor's list keeps its height in the page's scroller");
+
+// the Overview squares (decided 2026-12-15, option A): the step's first connection as a corner badge, all of them in its panel
+const ov = readFileSync("dashboard/components/overview.tsx", "utf8");
+assert.match(jobs, /marks=\{overviewMarks\(jobs, runs\)\}/, "Home passes each square's connections");
+assert.match(ov, /<span className="ov-badge"><Mark m=\{marks\[`\$\{j\.id\}\/\$\{s\.key\}`\]!\[0\]\} size="s" \/><\/span>/, "a square shows its first connection as a badge");
+assert.match(ov, /className="ov-fact ov-uses"/, "the step's panel lists every connection it uses");
+assert.match(css, /\.ov-badge \{ position: absolute; right: -6px; bottom: -6px;/, "the badge sits in the square's corner");
 console.log("check:step-marks ok");

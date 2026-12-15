@@ -8,7 +8,8 @@ import { jobFileFor } from "@/core/job-catalog-rules";
 import { OPERATOR_VERSION } from "@/core/version";
 import { AnswerStep, CheckStep, ClampWhy, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, StartRun, StepFold, StepLevel, StepOffer, StopRun, type FoldHead } from "./jobsClient";
 import { Mark } from "./mark";
-import type { StepMarks } from "@/dashboard/step-marks";
+import type { MarkData } from "@/core/connection-marks";
+import { stepMarks, type StepMarks } from "@/dashboard/step-marks";
 import { BLOCK_WHO, CHECK_CLEAN, FIX_WORDS, SENT_BACK, TASKS_HREF, blockOf, pulseKey, type BlockFix, type checkClean } from "@/core/jobmap-rules";
 import { overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
 import { OverviewMap } from "./overview";
@@ -60,7 +61,7 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: 
       </div>
       {missing && <p className="jb-note">{missing}</p>}
       {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
-      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} viewSwitch={<ViewSwitch view="map" where="bar" />} newJob={owner ? <NewJobPlus /> : null} />}
+      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} viewSwitch={<ViewSwitch view="map" where="bar" />} newJob={owner ? <NewJobPlus /> : null} marks={overviewMarks(jobs, runs)} />}
       {view === "list" && waits.length > 0 && (
         <section className="jb-glass jb-waits" aria-label="Waiting on you">
           <div className="jb-row"><b>Waiting on you</b><span className="jb-chip you">{waits.length}</span><span className="jb-sub">Each one holds a job until you do it.</span></div>
@@ -122,6 +123,12 @@ function doerWords(s: JobStep, models: Readonly<Record<string, string>>, tools: 
 }
 /** Who decides a step that isn't a tool step (slice 3): yours, checked first, or on its own. */
 const levelWords = (s: JobStep) => (s.kind === "you" ? "Yours" : s.kind === "compare" ? "You pick" : s.kind === "model" && s.check ? "Check it first" : "Runs on its own");
+/** Each Overview square's connections, by "<job id>/<step key>", for the saved map and its run's (decided 2026-12-15). */
+function overviewMarks(jobs: readonly { id: string; steps: JobStep[] }[], runs: ReadonlyMap<string, { steps: JobStep[] }>) {
+  const out: Record<string, MarkData[]> = {};
+  for (const j of jobs) for (const s of [...j.steps, ...(runs.get(j.id)?.steps ?? [])]) out[`${j.id}/${s.key}`] ??= stepMarks(s).tools;
+  return out;
+}
 const NO_MARKS: StepMarks = { tools: [], byTool: {}, model: null };
 /** The short "who" on a phone row: the model's short name, You, Code, or the Claude task (decided 2026-12-15). */
 function whoShort(s: JobStep, models: Readonly<Record<string, string>>, tasks: Readonly<Record<string, string>>, mates: Readonly<Record<string, string>>): string {
