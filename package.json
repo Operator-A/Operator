@@ -114,6 +114,7 @@
     "check:links": "npx --yes tsx scripts/check-links.ts",
     "check:job-drafts": "npx --yes tsx --conditions=react-server scripts/check-job-drafts.ts",
     "check:job-chat": "npx --yes tsx --conditions=react-server scripts/check-job-chat.ts",
+    "check:job-desk": "npx --yes tsx --conditions=react-server scripts/check-job-desk.ts",
     "check:job-files": "npx --yes tsx --conditions=react-server scripts/check-job-files.ts",
     "check:compare": "npx --yes tsx --conditions=react-server scripts/check-compare.ts",
     "check:video": "npx --yes tsx --conditions=react-server scripts/check-video.ts",

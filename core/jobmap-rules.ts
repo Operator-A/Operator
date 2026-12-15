@@ -2,6 +2,7 @@ import { localAt, localDate, nextDay } from "@/core/time";
 import { readBrief } from "@/core/teammate-rules";
 import { IMAGE_SIZES, imageModel, type ImageSize } from "@/core/image-rules";
 import { FILE_CAPS, pictureCost } from "@/core/job-file-rules";
+import { DESK_CAPS, deskIdsOf, isDeskId } from "@/core/job-desk-rules";
 import { VIDEO_CAPS, VIDEO_DONE, VIDEO_SECONDS, videoCost, videoModel, type VideoSeconds } from "@/core/video-rules";
 // Jobs (docs/job-maps.md, slice 1, decided 2026-12-12): a job is a map of steps the business would otherwise do by hand,
 // and OPERATOR runs it. Pure rules, so `npm run check:jobmaps` can test them without a database: what a map may hold, which
@@ -76,7 +77,9 @@ export interface YouStep extends Base { kind: "you"; ask: Ask; options: string[]
  * FILE_CAPS.pictures). Earlier steps' words go in as notes; earlier pictures go in only to a model that looks at them. Its
  * hidden doer is granted nothing: the pictures are kept in OPERATOR and sent nowhere.
  */
-export interface PictureStep extends Base { kind: "picture"; model: string; instructions: string; size: ImageSize; count: number; doer?: string }
+export interface PictureStep extends Base { kind: "picture"; model: string; instructions: string; size: ImageSize; count: number; doer?: string;
+  /** Desk files it looks at too (picture references slice 2): ids on this job's desk, picked only by the owner's save. */
+  desk?: string[] }
 /**
  * Compare two models (jobs slice 5b): the same words to two models, each a run of its own hidden doer with no tools (`doer`
  * for model A, `doerB` for B); the owner picks the better draft and the next step gets the pick.
@@ -86,7 +89,9 @@ export interface CompareStep extends Base { kind: "compare"; model: string; mode
  * A model makes a video (jobs slice 5c): one short clip from one picture the step `from` handed on (a picture step, an
  * upload, or a pick), on the business's own Runway key; a run of its own hidden doer, granted nothing.
  */
-export interface VideoStep extends Base { kind: "video"; model: string; from: string; seconds: VideoSeconds; instructions: string; doer?: string }
+export interface VideoStep extends Base { kind: "video"; model: string; from: string; seconds: VideoSeconds; instructions: string; doer?: string;
+  /** A desk picture it starts from instead of an earlier step's (picture references slice 2); `from` is then "". */
+  fromDesk?: string }
 /**
  * A Claude task does the step (decided 2026-12-14): OPERATOR starts one of the owner's Claude scheduled tasks with the step's
  * note (written in code; earlier steps' outputs fenced as data) and the step holds until the session calls finish_run.
@@ -344,22 +349,27 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
       if (Number(s.count ?? 1) > FILE_CAPS.pictures) problems.push(`Step ${n} makes at most ${FILE_CAPS.pictures} pictures.`);
       if (imageModel(model) && pictureCost(model, size, count, FILE_CAPS.refs) > JOBMAP_CAPS.stepUsd) problems.push(`Step ${n}: that many pictures cost more than the $${JOBMAP_CAPS.stepUsd} a step may spend. Make fewer.`);
       const doer = typeof s.doer === "string" && isDoerId(s.doer) && /^[a-z0-9_]{3,60}$/.test(s.doer) ? s.doer : undefined;
-      steps.push({ ...base, doneWhen: base.doneWhen || PICTURE_DONE, kind, model, instructions, size, count, ...(doer ? { doer } : {}) });
+      // desk pictures it looks at (picture references slice 2): ids only; preflight checks they are still on the desk
+      const desk = [...new Set(Array.isArray(s.desk) ? s.desk.filter(isDeskId) : [])];
+      if (desk.length > DESK_CAPS.refs) problems.push(`Step ${n} looks at ${DESK_CAPS.refs} desk pictures at most.`);
+      steps.push({ ...base, doneWhen: base.doneWhen || PICTURE_DONE, kind, model, instructions, size, count, ...(doer ? { doer } : {}), ...(desk.length ? { desk: desk.slice(0, DESK_CAPS.refs) } : {}) });
       return;
     }
     if (kind === "video") {
       const model = str(s.model, 40);
       if (!videoModel(model)) problems.push(`Step ${n}: pick a video model from the list.`);
-      const from = typeof s.from === "string" ? s.from : "";
+      // it starts from a desk picture (picture references slice 2) or from an earlier step's picture
+      const fromDesk = isDeskId(s.fromDesk) ? s.fromDesk : undefined;
+      const from = fromDesk ? "" : typeof s.from === "string" ? s.from : "";
       const src = steps.find((x) => x.key === from);
-      if (!src || !givesPictures(src)) problems.push(`Step ${n}: pick the earlier step whose picture it starts from.`);
+      if (!fromDesk && (!src || !givesPictures(src))) problems.push(`Step ${n}: pick the earlier step or desk picture it starts from.`);
       const seconds = (VIDEO_SECONDS as readonly number[]).includes(Number(s.seconds)) ? (Number(s.seconds) as VideoSeconds) : 5;
       const cost = videoCost(model, seconds);
       if (cost !== null && cost > Math.min(VIDEO_CAPS.usd, JOBMAP_CAPS.stepUsd)) problems.push(`Step ${n}: that clip costs more than $${VIDEO_CAPS.usd.toFixed(2)}.`);
       const instructions = long(s.instructions, VIDEO_CAPS.promptChars);
       if (!instructions) problems.push(`Step ${n}: say how the picture should move.`);
       const doer = typeof s.doer === "string" && isDoerId(s.doer) && /^[a-z0-9_]{3,60}$/.test(s.doer) ? s.doer : undefined;
-      steps.push({ ...base, ...(above.has(from) ? { waitsOn: [...new Set([...base.waitsOn, from])] } : {}), doneWhen: VIDEO_DONE, kind, model, from: above.has(from) ? from : "", seconds, instructions, ...(doer ? { doer } : {}) });
+      steps.push({ ...base, ...(above.has(from) ? { waitsOn: [...new Set([...base.waitsOn, from])] } : {}), doneWhen: VIDEO_DONE, kind, model, from: above.has(from) ? from : "", seconds, instructions, ...(doer ? { doer } : {}), ...(fromDesk ? { fromDesk } : {}) });
       return;
     }
     if (kind === "claude") {
@@ -433,6 +443,11 @@ export interface PreflightFacts {
   keyOf?: Readonly<Record<string, { key: string; label: string }>>;
   /** Each Claude task's state (decided 2026-12-14): connected, paused, its name. A task missing here isn't there any more. */
   tasks?: Readonly<Record<string, { name: string; connected: boolean; paused: boolean }>>;
+  /**
+   * This job's desk (picture references slice 2): each desk file's kind by id. A step that looks at a desk file not here, or
+   * one that isn't a picture, can't start. Left out where the desk isn't known (no check).
+   */
+  desk?: ReadonlyMap<string, string>;
   /** Whether real runs may start (the business's switch is on). Practice runs don't need it. */
   realRunsOn: boolean;
   /**
@@ -457,6 +472,8 @@ export function preflight(map: JobMap, facts: PreflightFacts, practice: boolean,
   const out: Problem[] = [];
   map.steps.forEach((s, i) => {
     const at = { step: i + 1, title: s.title };
+    // a desk file it looks at was taken off, or isn't a picture any more: pick another before it starts
+    if (facts.desk && deskIdsOf(s).some((id) => facts.desk!.get(id) !== "picture")) out.push({ ...at, why: `Step ${i + 1} looks at a desk file that's gone. Pick another on Edit map.`, fix: { label: "Edit the map", href: EDIT_MAP_HREF } });
     if (s.kind === "picture") {
       const im = imageModel(s.model);
       const key = im?.provider === "openai" ? "OpenAI" : "AI Gateway";

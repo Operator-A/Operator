@@ -23,6 +23,8 @@ import { imageClient, videoClient } from "@/integrations/llm";
 import { IMAGE_MODELS, costOf, imageModel } from "@/core/image-rules";
 import { FILE_CAPS, PICTURE_QUALITY, fileLine, fileName, madePictures, picturePrompt, pictureCost, sniff, takesPictures, uploadProblem, type JobFile, type Sniffed } from "@/core/job-file-rules";
 import { VIDEO_CAPS, madeVideo, pictureSize, ratioFor, videoCost, videoModel, videoPrompt } from "@/core/video-rules";
+import { deskFilesById, deskKinds } from "@/core/job-desk";
+import { deskIdsOf, deskLine } from "@/core/job-desk-rules";
 import { FILES_MISSING, fileBytes, fileLink, filesInRun, keepFile, oneFile, pickFile, runFiles, stepFiles, takeUpload, uploadSlot, type FileView } from "@/core/job-files";
 import { audit } from "@/core/audit";
 import { modelClient } from "@/integrations/llm";
@@ -323,7 +325,10 @@ export async function startRun(jobId: string, practice: boolean, facts: Prefligh
   if (!got) return { ok: false, text: "That job isn't here." };
   if ("missing" in got) return { ok: false, text: got.missing };
   const map = mapOf(got.job);
-  const problems = preflight(map, facts, practice, await jobCatalogNow());
+  // the desk files its steps look at (picture references slice 2): read here, so every start checks them, by hand or on schedule
+  const usesDesk = map.steps.some((s) => deskIdsOf(s).length > 0);
+  const desk = usesDesk ? await deskKinds(jobId) : null;
+  const problems = preflight(map, { ...facts, ...(usesDesk ? { desk: desk ?? new Map() } : {}) }, practice, await jobCatalogNow());
   if (problems.length) return { ok: false, text: "Fix these first, then start again.", problems };
   const { count, error: ce } = await db().from("job_map_runs").select("id", { count: "exact", head: true }).eq("state", "running");
   if (ce) return { ok: false, text: missing(ce.message) };
@@ -589,8 +594,13 @@ async function runPictureStep(run: RunRow, row: StepRow, s: PictureStep & { doer
   const have = await filesInRun(run.id);
   if (typeof have === "string") return block(`Making a picture failed: ${have === FILES_MISSING ? FILES_MISSING : have}`);
   if (have + s.count > FILE_CAPS.perRun) return block(`Making a picture failed: a run keeps at most ${FILE_CAPS.perRun} files.`);
-  const refs = takesPictures(m) ? files.filter((f) => f.kind === "picture").slice(-FILE_CAPS.refs) : [];
-  const prompt = picturePrompt(s.instructions, inputs);
+  // desk pictures it looks at (picture references slice 2) come first, then earlier steps' pictures: at most FILE_CAPS.refs together
+  const desk = (await deskFilesById(run.job_id, s.desk ?? [])).filter((f) => f.kind === "picture");
+  if ((s.desk ?? []).length > desk.length) return block(`Step ${run.steps.findIndex((x) => x.key === s.key) + 1} looks at a desk file that's gone. Pick another on Edit map.`);
+  const looks = [...desk.map((f) => ({ path: f.path, type: f.type, name: f.name })), ...files.filter((f) => f.kind === "picture").map((f) => ({ path: f.path, type: f.type, name: f.name }))];
+  const refs = takesPictures(m) ? looks.slice(0, desk.length).concat(looks.slice(desk.length).slice(-Math.max(0, FILE_CAPS.refs - desk.length))).slice(0, FILE_CAPS.refs) : [];
+  // a model with no eyes gets each desk picture's name, like an earlier step's picture
+  const prompt = picturePrompt(s.instructions, takesPictures(m) || !desk.length ? inputs : [...inputs, { title: "Desk", output: desk.map(deskLine).join("\n") }]);
   const most = pictureCost(s.model, s.size, s.count, refs.length, prompt.length);
   if (most > cap) return block(`The pictures would cost about $${most.toFixed(2)}, more than the $${cap.toFixed(2)} this step may spend.`);
   const pictures = (await Promise.all(refs.map(async (f) => { const b = await fileBytes(f.path); return b ? { bytes: b, type: f.type, name: f.name } : null; }))).filter((x): x is { bytes: Uint8Array; type: string; name: string } => !!x);
@@ -641,7 +651,10 @@ async function runVideoStep(run: RunRow, row: StepRow, s: VideoStep & { doer: st
   const have = await filesInRun(run.id);
   if (typeof have === "string") return block(`Making the video failed: ${have === FILES_MISSING ? FILES_MISSING : have}`);
   if (have + 1 > FILE_CAPS.perRun) return block(`Making the video failed: a run keeps at most ${FILE_CAPS.perRun} files.`);
-  const pic = files.filter((f) => f.stepKey === s.from && f.kind === "picture").at(-1);
+  // a desk picture it starts from (picture references slice 2), else the last picture the step it starts from kept in this run
+  const deskPic = s.fromDesk ? (await deskFilesById(run.job_id, [s.fromDesk])).find((f) => f.kind === "picture") : undefined;
+  if (s.fromDesk && !deskPic) return block(`Step ${run.steps.findIndex((x) => x.key === s.key) + 1} looks at a desk file that's gone. Pick another on Edit map.`);
+  const pic = deskPic ?? files.filter((f) => f.stepKey === s.from && f.kind === "picture").at(-1);
   const bytes = pic ? await fileBytes(pic.path) : null;
   if (!pic || !bytes) return block("The earlier step has no picture to start from. Run that step again, or pick another on Edit map.");
   const picture = bytes.length <= VIDEO_PICTURE_INLINE ? `data:${pic.type};base64,${Buffer.from(bytes).toString("base64")}` : await fileLink(pic.path, 10 * 60);

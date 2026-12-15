@@ -380,6 +380,23 @@ hands on pictures as a card to tick, with one line saying whether its model sees
 own OpenAI key) or gets their names only; earlier steps' words are ticked under **Words from earlier steps**; the cost line
 counts the pictures it looks at (`pictureCostWords`). Tested by `check:job-chat`.
 
+
+The job desk (picture references slice 2, decided 2026-12-15, mockup boards "Job page with desk" and "Phone desk"): each job
+has a desk of reference material kept across runs, in `job_desk_files` (migration `20270312090000_job_desk_files.sql`) and the
+private `job-files` bucket under `<org>/desk/<job>/<id>.<ext>`, read only through short signed links and kept until the owner
+takes a file off. `core/job-desk.ts` reads and writes it (the bucket only through `core/job-files.ts`); the rules are in
+`core/job-desk-rules.ts` (`DESK_CAPS`: 30 files a job, 300 a business, 20 MB each). Only the owner changes the desk, each tap
+logged on Audit: **Upload** (a picture, PDF, TXT, Markdown or CSV file, the path code's and the kind told again from the
+bytes, a bad file deleted), **Put on desk** under a run's picture, clip, upload or PDF (a copy, so the run's 90-day clean-up
+never removes it), **Put on desk** under a done step's words (kept as a Markdown file named after the step and the run's
+day), and **Take off**. Everyone in the business sees the desk on the job page; on a phone it is its own tab (Run, Desk,
+Runs). A picture step's `desk` lists desk pictures it looks at (ticked under Looks at on Edit map; at most 4, and at most 4
+pictures sent together with earlier steps' pictures, desk first); a video step's `fromDesk` starts it from a desk picture
+instead of an earlier step. Only the owner's save sets either; the chat copies them as they are and pointing a video at a
+step drops its `fromDesk`. Every start reads the desk before preflight, which stops a step whose desk file is gone ("Step 6
+looks at a desk file that's gone. Pick another on Edit map."), and the runner blocks the same way. A picture model that
+doesn't look at pictures gets each desk picture's name only. Model steps reading desk files is slice 3. Until the migration
+is applied the job page says the desk isn't set up yet and every step runs as before. Tested by `check:job-desk`.
 A job's page on a phone (job pages on phone slice 1, decided 2026-12-15, the approved mockup "A. Compact rows"): the steps
 are one grouped list of rows, each its number, its name, the model's mark with who does it and its level (or where it
 stands in the run), the marks of the connections it uses (at most three) and a chevron; a tap opens Reads (earlier steps

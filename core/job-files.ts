@@ -119,3 +119,36 @@ export async function pruneJobFiles(now = Date.now(), limit = 200): Promise<numb
   if (del) throw new Error(del.message);
   return rows.length;
 }
+
+// ---- The job desk's files (picture references slice 2): the same private bucket, under <org>/desk/<job>/, kept until the
+// owner takes them off. Paths come only from core/job-desk.ts (deskPath, code's own); these only touch the bucket.
+
+/** Short signed links to show or download kept files, by path (FILE_CAPS.linkMinutes). */
+export async function fileLinks(paths: readonly string[]): Promise<Map<string, string | null>> {
+  if (!paths.length) return new Map();
+  const links = await db().storage.from(JOB_FILES_BUCKET).createSignedUrls([...new Set(paths)], FILE_CAPS.linkMinutes * 60);
+  return new Map((links.data ?? []).map((l) => [l.path ?? "", l.signedUrl ?? null]));
+}
+
+/** A one-time signed link to send one upload to, at a path code picked. */
+export async function uploadSlotAt(path: string): Promise<string | null> {
+  const { data, error } = await db().storage.from(JOB_FILES_BUCKET).createSignedUploadUrl(path);
+  return error || !data ? null : data.signedUrl;
+}
+
+/** Copies a kept file to a new path (a run's file put on a desk), so the run's 90-day clean-up never removes the copy. */
+export async function copyFile(from: string, to: string): Promise<string | null> {
+  const { error } = await db().storage.from(JOB_FILES_BUCKET).copy(from, to);
+  return error ? error.message : null;
+}
+
+/** Keeps bytes code wrote (a step's words as a Markdown file) at a path code picked. */
+export async function putFile(path: string, bytes: Uint8Array, type: string): Promise<string | null> {
+  const { error } = await db().storage.from(JOB_FILES_BUCKET).upload(path, bytes, { contentType: type, upsert: false });
+  return error ? error.message : null;
+}
+
+/** Removes kept files by path (a desk file taken off, or an upload that failed its check). */
+export async function removeFiles(paths: readonly string[]): Promise<void> {
+  if (paths.length) await db().storage.from(JOB_FILES_BUCKET).remove([...paths]).catch(() => undefined);
+}

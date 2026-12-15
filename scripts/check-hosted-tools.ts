@@ -76,7 +76,7 @@ assert.match(acts, /hosted_tool_on/, "logged on Audit");
 const jm = read("core/jobmaps.ts");
 assert.match(jm, /export async function jobCatalogNow[\s\S]{0,500}hostedMenu\(\)/, "a turned-off hosted tool can't be saved on, or start, a job step");
 assert.match(jm, /const \[cat, tasks\] = await Promise.all\(\[jobCatalogNow\(\), taskIds\(\)[^\n]*\n\s*const \{ map, problems \} = readMap\(raw, \{ \.\.\.cat, tasks \}\)/, "saving checks against the tools turned on now");
-assert.match(jm, /preflight\(map, facts, practice, await jobCatalogNow\(\)\)/, "and so does every start");
+assert.match(jm, /preflight\(map, (facts|\{ \.\.\.facts,[^\n]*), practice, await jobCatalogNow\(\)\)/, "and so does every start");
 const editor = read("dashboard/jobmaps.ts");
 assert.match(editor, /offList\(server, x\.listed, x\.on\)/, "the step editor lists a hosted server's own tools that are off, as Connections does");
 assert.match(editor, /filter\(\(t\) => !t\.why\)/, "only a read-only one can be turned on from a step");

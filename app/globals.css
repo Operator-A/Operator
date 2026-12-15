@@ -4141,3 +4141,56 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .ov-badge { position: absolute; right: -6px; bottom: -6px; width: 20px; height: 20px; border-radius: 7px; background: var(--card); display: grid; place-items: center; box-shadow: 0 0 0 2px var(--card), 0 1px 3px rgba(20, 20, 26, .2); pointer-events: none; }
 .ov-badge .cmk { width: 13px; height: 13px; }
 .ov-uses { flex-wrap: wrap; gap: 10px; } .ov-uses > span { display: inline-flex; align-items: center; gap: 5px; }
+
+/* The job desk (picture references slice 2, decided 2026-12-15, boards "Job page with desk" and "Phone desk") */
+.jd-head { display: flex; align-items: center; gap: 8px; } .jd-head .jb-lab { flex: 1; }
+.jd-add { position: relative; font-size: 13px; font-weight: 600; color: var(--acc, #4f5bd5); cursor: pointer; }
+.jd-add input, .jd-addtile input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.jd-add.busy, .jd-addtile.busy { opacity: .6; pointer-events: none; }
+.jd-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.jd-tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.jd-tlink { display: flex; flex-direction: column; gap: 4px; color: inherit; text-decoration: none; min-width: 0; }
+.jd-thumb { aspect-ratio: 1; border-radius: 10px; background: var(--jb-grey); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; overflow: hidden; color: var(--jb-ink2); }
+.jd-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.jd-thumb b { font-size: 11px; font-weight: 700; }
+.jd-thumb.jd-file { background: var(--jb-red); color: var(--jb-red-ink); }
+.jd-thumb.jd-text { background: var(--jb-blue); color: var(--jb-blue-ink); }
+.jd-thumb.jd-video { background: var(--jb-green); color: var(--jb-green-ink); }
+.jd-name { font-size: 11px; color: var(--jb-ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jd-meta, .jd-tilebtn, .jd-tileadd { display: none; }
+.jd-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--jb-mut); }
+.jd-list { border-top: 1px solid var(--jb-line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.jd-row { display: flex; align-items: center; gap: 8px; font-size: 12px; } .jd-rowt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jd-off { font: inherit; font-size: 12px; border: 0; background: none; color: var(--jb-you-ink); font-weight: 600; cursor: pointer; padding: 4px 0; }
+.jd-offbtn { font: inherit; font-size: 12px; font-weight: 600; color: var(--jb-you-ink); border: 1px solid var(--jb-you); background: var(--jb-solid); border-radius: 999px; min-height: 36px; width: 100%; cursor: pointer; }
+.jd-room { font-size: 12px; color: var(--jb-mut); }
+.jd-picwrap { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.jd-put { align-self: flex-start; font: inherit; font-size: 12px; font-weight: 600; border: 1px solid var(--jb-line); background: var(--jb-solid); color: var(--ink); border-radius: 999px; padding: 6px 11px; cursor: pointer; white-space: nowrap; }
+.jd-put:disabled { opacity: .6; }
+.jd-on { font-size: 12px; font-weight: 600; color: var(--jb-green-ink); padding: 6px 2px; }
+.jd-wordsput { display: flex; }
+.jd-looked { display: block; }
+.jd-addtile { position: relative; grid-column: 1 / -1; border: 1.5px dashed var(--jb-line); border-radius: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 600; min-height: 52px; cursor: pointer; flex-wrap: wrap; padding: 6px 10px; }
+.jd-plus { font-size: 20px; font-weight: 400; } .jd-addsub { font-size: 11px; font-weight: 400; color: var(--jb-mut); }
+.jd-tabs { gap: 6px; background: rgba(255, 255, 255, .7); border-radius: 999px; padding: 4px; }
+:root[data-theme="dark"] .jd-tabs { background: rgba(255, 255, 255, .08); }
+.jd-tabs button { flex: 1; font: inherit; font-size: 13px; padding: 8px; border: 0; border-radius: 999px; background: none; color: var(--jb-mut); cursor: pointer; }
+.jd-tabs button.on { background: var(--jb-dark); color: var(--jb-on-dark); font-weight: 600; }
+@media (max-width: 860px) {
+  .desk-only { display: none !important; }
+  /* one part of the job page at a time on a phone: the run (steps and its notes), the desk, or the runs */
+  .jb-split[data-tab="run"] .jd-desk, .jb-split[data-tab="run"] .jd-runsbox { display: none; }
+  .jb-split[data-tab="desk"] > :not(.jb-side), .jb-split[data-tab="runs"] > :not(.jb-side) { display: none; }
+  .jb-split[data-tab="desk"] .jb-side > :not(.jd-desk), .jb-split[data-tab="runs"] .jb-side > :not(.jd-runsbox) { display: none; }
+  .jb-split[data-tab="desk"] .jd-desk { background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 0; }
+  .jd-desk .jd-head { display: none; }
+  .jd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .jd-tile { background: var(--jb-solid); border: 1px solid var(--jb-line); border-radius: 14px; padding: 8px; gap: 6px; }
+  .jd-name { font-size: 12px; font-weight: 600; color: var(--ink); }
+  .jd-thumb b { font-size: 11px; }
+  .jd-meta { display: block; font-size: 11px; color: var(--jb-mut); }
+  .jd-tilebtn, .jd-tileadd { display: contents; }
+  .jd-list { display: none; }
+  .jd-note { font-size: 13px; }
+}
+.jd-lookthumb { overflow: hidden; padding: 0; } .jd-lookthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
