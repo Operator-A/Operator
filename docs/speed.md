@@ -125,3 +125,12 @@ sheets with no loading frame. Slices: 1 the live poll, 2 saves that answer fast,
     rounds with one query per table; the agent page never waits on it (the Desk reads it with `deskSince` once it opens), and
     the Monday card's rows are read only when the Inbox's Learned chip is picked, when the Inbox skips History and the rest. A report's run chip reads its run (`runGlance`) only when tapped, once. The Rate row shows a rating at once and
     saves it in a transition; the action revalidates, so nothing calls `router.refresh()`.
+17. **Loading screens match their pages** (checked, `check:skeletons`, decided 2026-12-15). A loading screen is the
+    page's own outer frame: its wrapper classes, its fixed title and the layout of its cards, with grey bars where its
+    words come from data, so the page arrives in place instead of jumping. Each page under `app/(room)` that draws
+    something has its own `loading.tsx`, drawing one skeleton from `dashboard/components/pageSkels.tsx`;
+    `dashboard/skeleton-rules.ts` names which skeleton stands for which page component, and the check fails when the
+    page's frame or title changes without its skeleton. The Overview's skeleton draws the map or the list as the link
+    asks (`?view=`), and New job's the chat's first screen or a map (`?draft=`, `?job=`, `?from=`, `?blank=`). A
+    loading screen imports only React, Next's navigation hooks and the skeleton modules, and never waits on anything.
+    Inside a `.dp` page the grey bars are a shade of the page's ink, so they show on the glass cards.
