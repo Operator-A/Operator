@@ -52,7 +52,7 @@ export const specModelOk = (id: string) => !!modelDef(id);
 export type ModelKeys = Readonly<Record<ModelProvider, boolean>>;
 export const NO_MODEL_KEYS: ModelKeys = { openai: false, xai: false, google: false, gateway: false, runway: false };
 
-/** Whether a listed model can run for this business: Claude always (its own key or credits), another provider once its key is saved. */
+/** Whether a listed model can run for this business: Claude always (refused at run time without a key), another provider once its key is saved. */
 export const modelReady = (id: string, keys: ModelKeys) => {
   const m = modelDef(id);
   return !!m && (m.provider === "anthropic" || keys[m.provider]);

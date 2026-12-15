@@ -4,7 +4,7 @@ import type { ModelProvider } from "@/core/model-key-rules";
 // Prices live here, in code, so cost lands in agent_runs the same way for every provider.
 //
 // A run reaches its model through one interface (integrations/llm.ts), which picks the client by
-// provider: Claude on the business's own key or credits, the others only on the business's own key for
+// provider: Claude on the business's own key, the others only on the business's own key for
 // that provider (docs/agent-setup.md, "Models across providers"). Check a provider's price page on the
 // day a model is added (the ones below: 2026-11-23). Adding a model is a pull request on purpose: the
 // Control Room can only pick from this list.

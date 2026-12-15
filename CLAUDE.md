@@ -69,15 +69,13 @@ only customer emails any action causes are Shopify's own shipping and refund con
   category and memo, by an agent or job step the owner gave that action (decided 2026-12-14). Each kind of write has its own sign-in, used only
   by the gateway through `callWriteTool`: category and memo on the `mercury_write` sign-in
   (Mercury's MCP, scope `transactions:update` only), receipt files on the `mercury_files` key
-  (our own server, attach only). Paying OPERATOR itself is not an agent action: the hosted edition's own billing
-  (Stripe, and the hosted edition's own Shopify Billing charges for a business made from a Shopify install,
-  `core/shopify-billing.ts` called only by `ee/shopify-billing.ts`) is reached by no agent, gateway action or MCP tool.
+  (our own server, attach only). OPERATOR itself charges nobody (decided 2026-12-15): it has no plan, no credits and no
+  Claude key of its own, and every model runs on the business's own keys.
 - Shopify reads and writes go through our own MCP server (`integrations/shopify-server.ts`). Reads are
   one fixed query per tool (`core/shopify-rules.ts`). Writes are one fixed mutation per write tool
   (`core/shopify-actions.ts`), each a gateway action type that starts at Draft, called only by
   `core/gateway` through `callWriteTool`; `scripts/validate-graphql.mjs` fails on any mutation outside
-  that file and `check:mcp` on one not named on the Shopify profile, except OPERATOR's own three billing mutations in
-  `core/shopify-billing.ts` (the hosted edition's own Shopify Billing, which no agent calls; `check:shopify-billing`). The key, or a sign-in through OPERATOR's
+  that file and `check:mcp` on one not named on the Shopify profile. The key, or a sign-in through OPERATOR's
   own Shopify app (`docs/shopify-connect.md`), may carry read scopes and only the write scopes the profile names;
   any other write scope is refused. A store action is granted
   to an agent only by a person: the owner on a connection's Tools tab, or the owner's save of a job map whose step names it (`docs/job-maps.md`), never by a proposal. No agent deletes a
@@ -183,8 +181,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   sealed with its org's own random data key and bound to that org; the data key is kept only
   wrapped by `MCP_SECRET_KEY` (never derived from another secret), connected on Connections.
   Only `integrations/mcp.ts` and `core/gateway` import the vault (lint enforces it). Settings in
-  Vercel hold only the app's own infrastructure (Supabase, Claude, Resend for emails to the owner, Stripe
-  for the hosted edition's own billing, which no agent calls, the vault key, the app's Google, Intuit and Square OAuth clients, its
+  Vercel hold only the app's own infrastructure (Supabase, Claude, Resend for emails to the owner, the vault key, the app's Google, Intuit and Square OAuth clients, its
   Meta app, its GitHub App and its Shopify app) and non-secret ids. Ask for the profile's scopes only, and refuse a sign-in or key
   that carries more (Google scopes, Shopify write scopes, Square scopes). Where a service offers nothing narrower
 (Mailchimp keys reach the whole account; Intuit's one accounting scope reads and writes everything; Square's `INVOICES_WRITE` also publishes and cancels invoices, which our server never sends; Shopify's `write_products` also covers prices and deletes, which our
@@ -283,7 +280,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   its own is a job (`core/jobs.ts`), run by a worker (`/api/jobs`) as the job's org; only the
   scheduler reads across orgs, and only their ids (`allOrgIds`); OPERATOR's Shopify app webhooks and its page inside
   Shopify admin, each after Shopify's signature, look a store's
-  business up (billing webhooks included) through one database function that returns only an org id (`org_for_shop`, `docs/shopify-connect.md`),
+  business up through one database function that returns only an org id (`org_for_shop`, `docs/shopify-connect.md`),
   and the Telegram bot's `/stop` finds a chat's links through one that returns only org and member ids (`member_for_chat`, `docs/channels.md`).
   The one other exception is the shared brain
   (`ee/brain.ts`, cloud edition): it reads counts across businesses through one database function

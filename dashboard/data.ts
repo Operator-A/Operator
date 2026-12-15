@@ -20,7 +20,7 @@ import { TOOLS } from "@/core/tools/catalog";
 import { BOOKKEEPING } from "@/core/scoreboard-rules";
 import { CLAUDE_KEY_ID, mcpStatuses, vaultReady, type McpStatus } from "@/integrations/mcp";
 import { claudeState } from "./claude";
-import { claudeReady } from "@/core/claude-choice-rules";
+import { claudeReady } from "@/core/claude-key-rules";
 import { orgId, withOrg } from "@/core/tenancy";
 import { BROWSER_TOOL, browserView, shotOfRun, type BrowserView, type SavedBrowserStep } from "@/core/browser-rules";
 import { DESK_BUCKET } from "@/core/desk";
@@ -173,7 +173,7 @@ export function health(): Record<IntegrationId, boolean> {
     shopify: false,
     // the hosted browser's key, pasted on the Web connection (docs/browser.md)
     browser: false,
-    // the business's own key (the vault), or OPERATOR's hosted Claude on credits: getFloor sets it (card 162)
+    // the business's own Claude key or AI Gateway key (the vault): getFloor sets it (card 162)
     claude: false,
     // signed in on Connections: getFloor reads mcp_connections
     mercury: false,
@@ -238,8 +238,8 @@ export async function healthNow(): Promise<Record<IntegrationId, boolean>> {
   if (!h.supabase) return h;
   const [mcp, s] = await Promise.all([mcpStatuses().catch(() => ({} as Record<string, McpStatus>)), settings()]);
   if (!s.ownerEmail) h.email = false;
-  // Claude (and web search through it): the business's own key, else OPERATOR's hosted Claude on
-  // credits (cloud edition), the same order runs use (integrations/anthropic.ts, card 162)
+  // Claude (and web search through it): the business's own Claude key or AI Gateway key, the same keys runs use
+  // (integrations/anthropic.ts, integrations/llm.ts, card 162)
   h.claude = h.web = claudeReady(await claudeState({ status: mcp[CLAUDE_KEY_ID] ?? null, gateway: mcp[PROVIDER_BY_ID.gateway.vaultId] ?? null }));
   // every server in the registry: set up when signed in and not paused (Notion also needs its parent page, Mercury its accounts)
   const extra: Partial<Record<string, boolean>> = { shopify: !!s.shopifyDomain, notion: !!s.notionBriefParent, mercury: s.mercuryAccountIds.length > 0, ga4: !!mcp.ga4?.settings.propertyId, github: !!mcp.github?.settings.repos };

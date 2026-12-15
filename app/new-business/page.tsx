@@ -5,7 +5,6 @@ import { atLeast } from "@/core/roles";
 import { loadBusiness } from "@/core/business";
 import { UNKNOWN_BUSINESS, initials } from "@/core/business-rules";
 import { NEW_BUSINESS_LIMITS } from "@/core/new-business-rules";
-import { extensions } from "@/core/extensions";
 import { createBusiness } from "@/dashboard/businessActions";
 import { CreateBusinessButton } from "@/dashboard/components/businessPick";
 import { Icon } from "@/dashboard/components/Icon";
@@ -13,7 +12,7 @@ import { Icon } from "@/dashboard/components/Icon";
 export const metadata = { title: "New business · Control Room" };
 
 // New business (business switcher slice 2, ported from the approved mockup, decided 2026-12-03): an owner makes another
-// business under their own sign-in. It starts empty, with its own plan on the hosted edition, and opens on setup.
+// business under their own sign-in. It starts empty and opens on setup.
 export default async function NewBusiness({ searchParams }: { searchParams: Promise<{ problem?: string }> }) {
   const [me, biz, sp] = await Promise.all([requireSession(), loadBusiness().catch(() => UNKNOWN_BUSINESS), searchParams]);
   if (!atLeast(me.role, "owner")) redirect("/");
@@ -41,9 +40,6 @@ export default async function NewBusiness({ searchParams }: { searchParams: Prom
                 <input id="nb-name" name="name" type="text" required maxLength={NEW_BUSINESS_LIMITS.nameMax} placeholder="e.g. Northside Ceramics" autoComplete="organization" />
               </div>
               {problem && <p className="nb-problem" role="alert">{problem}</p>}
-              {extensions.newBusinessPlan && (
-                <div className="nb-plan"><Icon name="credit-card" size={18} /><span>{planLine(extensions.newBusinessPlan)}</span></div>
-              )}
               <div className="nb-actions">
                 <CreateBusinessButton />
                 <Link href="/" className="nb-cancel">Cancel</Link>
@@ -64,8 +60,3 @@ export default async function NewBusiness({ searchParams }: { searchParams: Prom
   );
 }
 
-/** "Its own plan." in bold, then the rest of the edition's line. */
-function planLine(line: string) {
-  const i = line.indexOf(". ");
-  return i > 0 ? <><b>{line.slice(0, i + 1)}</b> {line.slice(i + 2)}</> : line;
-}

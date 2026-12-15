@@ -13,10 +13,10 @@ import { SignOutButton } from "@/dashboard/components/signOut";
 import { FirstJob } from "@/dashboard/components/firstJobStep";
 import { libraryCards } from "@/dashboard/library";
 import { firstPicks } from "@/core/job-library-rules";
-import { ClaudeChoice } from "@/dashboard/components/claudeChoice";
+import { ClaudeKey } from "@/dashboard/components/claudeKeyCard";
 import { toolsStep } from "@/dashboard/toolsStep";
 import { claudeState } from "@/dashboard/claude";
-import { claudeReady, pickedChoice } from "@/core/claude-choice-rules";
+import { claudeReady } from "@/core/claude-key-rules";
 import { setupAiDone, setupBrandDone, setupBrandStart, setupFirstJob, setupGo, setupSnapshot, setupTools, setupUses } from "@/dashboard/setupActions";
 import { BrandStep } from "@/dashboard/components/brandStep";
 import { AiStep } from "@/dashboard/components/aiConnect";
@@ -46,8 +46,7 @@ const LIGHT: Record<Stage, [string, string, string]> = {
   job: ["translate(40vw,14vh) scale(1.2)", "translate(-36vw,-18vh) scale(1.15)", "translate(-20vw,-16vh) scale(1.25)"],
 };
 
-export default async function Setup({ searchParams }: { searchParams: Promise<{ claude?: string }> }) {
-  const sp = await searchParams;
+export default async function Setup() {
   const me = await requireSession();
   // one round for what every step needs (docs/speed.md)
   const [setting, state, health, biz] = await Promise.all([inSetup(), setupState(), getHealth(), loadBusiness().catch(() => UNKNOWN_BUSINESS)]);
@@ -71,7 +70,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<{ 
       <main className={`wg-main ob-main ${stage}`}>
         {stage === "tools" && <Tools owner={owner} name={biz.name === UNKNOWN_BUSINESS.name ? "" : biz.name} health={health} uses={state.uses} />}
         {stage === "ai" && <Ai owner={owner} name={name} me={me} />}
-        {stage === "brand" && <Brand owner={owner} name={name} query={sp} me={me} />}
+        {stage === "brand" && <Brand owner={owner} name={name} me={me} />}
         {stage === "job" && <Job owner={owner} />}
       </main>
     </div>
@@ -110,13 +109,13 @@ async function Ai({ owner, name, me }: { owner: boolean; name: string; me: { id:
 }
 
 /** Brand book, setup's third step: one read of the book (to start where it left off), the company seat's name, and the member's own AI. */
-async function Brand({ owner, name, query, me }: { owner: boolean; name: string; query: { claude?: string }; me: { id: string } }) {
+async function Brand({ owner, name, me }: { owner: boolean; name: string; me: { id: string } }) {
   const [book, org, claude, app] = await Promise.all([loadBook(), loadOrg().catch(() => null), claudeState(), myApp(me).catch(() => null)]);
   const seat = org ? companySeat(org) : null;
   const seatName = seat?.holder === "agent" && seat.agentId ? (await agentNames([seat.agentId]).catch(() => ({} as Record<string, string>)))[seat.agentId] ?? null : null;
   const next = walkNext(book.kept, book.drafts, null);
-  // the interview thinks with Claude (slice 2): until the business has a working key or OPERATOR's Claude, Do it here waits on that choice
-  const choice = !claudeReady(claude) ? <ClaudeChoice state={claude} picked={pickedChoice(claude, query.claude)} owner={owner} back="start" query={query} /> : null;
+  // the interview thinks with Claude (slice 2): until the business has a working key, Do it here waits on it
+  const choice = !claudeReady(claude) ? <ClaudeKey state={claude} owner={owner} /> : null;
   return <BrandStep name={name} seat={seatName} minutes={bookMinutes()} firstTitle={next ? sectionOf(next).title : null} owner={owner} claude={choice} start={setupBrandStart} skip={setupBrandDone}
     ai={owner ? aiWho(app) : null} prompt={aiBrandPrompt(name)} />;
 }

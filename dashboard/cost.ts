@@ -1,6 +1,6 @@
 import "server-only";
 // What an agent costs, for the Control Room (card 155): the rules in core/cost-rules.ts fed with the
-// price list and the business's billing. Every screen that shows a cost reads it from here.
+// price list. Every screen that shows a cost reads it from here.
 import { estimateRun, runCost, type Effort, type RealCost, type RunCost } from "@/core/cost-rules";
 import { modelDef } from "@/integrations/models";
 

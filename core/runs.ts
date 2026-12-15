@@ -9,9 +9,6 @@ import { agentSpend } from "@/core/usage";
 import { env } from "@/core/env";
 import { agentDepartment, claimBudgetAlert, deptBudgetBlock } from "@/core/org";
 import { emailOwner, hasEmail } from "@/integrations/email";
-import { planBlock, runEnded } from "@/core/extensions";
-import { billingNow } from "@/integrations/anthropic";
-import type { Billing } from "@/core/cost-rules";
 import type { Brief } from "@/core/run-brief-rules";
 import { afterLoad, loadMemory, loadSummary, saveLeftOff, saveLesson, saveWorking, type MemoryLoad } from "@/core/memory";
 import { isWorkTrigger } from "@/core/learning-rules";
@@ -53,8 +50,8 @@ export interface RunResult {
 }
 
 /**
- * Why the agent may not run now (disabled, over today's budget, its department over this
- * month's budget, or the business's plan, core/extensions.ts), or null. A Preview (Setup tab) writes and sends nothing, so it may run while
+ * Why the agent may not run now (disabled, over today's budget, or its department over this
+ * month's budget), or null. A Preview (Setup tab) writes and sends nothing, so it may run while
  * the agent is off duty; it still needs budget. A setup run (docs/setup.md) is only the store snapshot under the
  * Chief of Staff before the business has departments (setupRunBlock).
  * A brand interview message (trigger "interview", only ever the company seat agent, core/brand-interview.ts) may run
@@ -62,7 +59,7 @@ export interface RunResult {
  * slice 1, decided 2026-12-03). It still needs budget and stays under the interview's own cap. A retired agent never
  * runs (hire, train and retire slice 2).
  */
-async function blockedReason(agentId: string, trigger: string, billing: Billing) {
+async function blockedReason(agentId: string, trigger: string) {
   // stage comes with hire, train and retire (slice 1's migration); the older shape until it is applied
   const { data: agent } = await db().from("agents").select("enabled, daily_budget_usd, stage").eq("id", agentId).single()
     .then((x) => (x.error ? db().from("agents").select("enabled, daily_budget_usd").eq("id", agentId).single() : x)) as { data: { enabled: boolean; daily_budget_usd: number; stage?: string | null } | null };
@@ -78,7 +75,7 @@ async function blockedReason(agentId: string, trigger: string, billing: Billing)
   const since = new Date(); since.setUTCHours(0, 0, 0, 0);
   const spent = await agentSpend(agentId, since.toISOString());
   if (spent >= Number(agent.daily_budget_usd)) return `Daily budget of $${agent.daily_budget_usd} reached ($${spent.toFixed(2)} spent).`;
-  return (await deptBlocked(agentId)) ?? planBlock({ kind: "run", agentId, trigger, billing });
+  return deptBlocked(agentId);
 }
 
 /**
@@ -129,10 +126,8 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
   started(run.id);
   const finish = (patch: Record<string, unknown>) => db().from("agent_runs").update({ ended_at: new Date().toISOString(), ...patch }).eq("id", run.id);
   let memory: MemoryLoad | null = null, memoryNote = "";
-  // who pays for the model, decided once at the start: the business's own key, or credits (card 128 slice 4)
-  const billing: Billing = await billingNow().catch(() => "own_key" as const);
   try {
-    const blocked = await blockedReason(agentId, trigger, billing);
+    const blocked = await blockedReason(agentId, trigger);
     // a report run (opts.quick) is not the agent thinking either: it only pays for it
     // the follow-up run after a question's answer (trigger "answer", docs/inbox.md) is the agent doing its job too
     const agentRun = !blocked && !opts.quick && (trigger === "cron" || trigger === "manual" || trigger === "answer");
@@ -151,7 +146,6 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
       const { data: had } = await db().from("agent_runs").select("cost_usd").eq("id", run.id).single();
       const spentSoFar = Number(had?.cost_usd ?? 0);
       await finish({ status: "ok", summary: `Stopped before finishing: ${blocked}`, state: null });
-      if (spentSoFar) await runEnded({ runId: run.id, costUsd: spentSoFar, billing });
       return { status: "ok", summary: `Stopped before finishing: ${blocked}`, costUsd: spentSoFar, runId: run.id };
     }
     const res: RunResult = blocked ? { status: "skipped", summary: blocked } : await job(run.id, memory);
@@ -180,7 +174,6 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
     // the brief (docs/run-briefs.md) needs run summaries slice 1's migration; until it is applied the run ends without it
     const saved = res.brief ? await finish({ ...ended, brief: res.brief }) : null;
     if (!saved || saved.error) await finish(ended);
-    if (res.costUsd) await runEnded({ runId: run.id, costUsd: res.costUsd, billing });
     return { ...res, summary: `${res.summary}${memoryNote}`, runId: run.id };
   } catch (e) {
     await finish({ status: "failed", error: e instanceof Error ? e.message : String(e), ...(memory ? { memory_json: loadSummary(memory) } : {}) });

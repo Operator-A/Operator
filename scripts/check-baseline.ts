@@ -22,9 +22,11 @@ const renamedAway = new Set(renames.map((r) => r.from));
 // a later migration may drop a table only when an earlier later migration made it (jobs slice 2 removed projects and
 // hand-offs, decided 2026-12-12); the starting tables are never dropped
 const droppedLater = later.flatMap(({ file, sql: s }) => [...s.replace(/--.*$/gm, "").matchAll(/^drop table (?:if exists )?([a-z_]+);/gm)].map((m) => ({ file, name: m[1] })));
+// an ee_ table may also be dropped when ee_tables.sql made it (decided 2026-12-15: the plan's table went with billing)
+const eeFileMade = new Set([...readFileSync(EE_TABLES, "utf8").matchAll(/^create table ([a-z_]+) \(/gm)].map((m) => m[1]));
 for (const d of droppedLater) {
   const made = laterMade.find((t) => t.name === d.name);
-  assert.ok(made && made.file < d.file, `${d.file}: drops ${d.name}, which no earlier later migration made`);
+  assert.ok((made && made.file < d.file) || (isEeTable(d.name) && eeFileMade.has(d.name)), `${d.file}: drops ${d.name}, which no earlier later migration made`);
   assert.ok(!(TENANT_TABLES as readonly string[]).includes(d.name), `${d.name} is dropped, so it leaves TENANT_TABLES`);
 }
 const gone = new Set(droppedLater.map((d) => d.name));
@@ -68,7 +70,7 @@ assert.ok(auditGrants.length && auditGrants.every((g) => !/ALL|UPDATE|DELETE|TRU
 // the paid layer's own file: exactly the ee_ tables, each held to its org like every other table
 const ee = readFileSync(EE_TABLES, "utf8");
 const eeMade = [...ee.matchAll(/^create table ([a-z_]+) \(([\s\S]*?)\n\);/gm)];
-assert.deepEqual(eeMade.map((m) => m[1]).sort(), [...eeOnly].sort(), "ee_tables.sql makes exactly the ee_ tables in TENANT_TABLES");
+assert.deepEqual(eeMade.map((m) => m[1]).filter((t) => !gone.has(t)).sort(), [...eeOnly].sort(), "ee_tables.sql makes exactly the ee_ tables in TENANT_TABLES (and any a later migration dropped)");
 for (const [, t, body] of eeMade) {
   assert.match(body, /^\s+org_id uuid not null references orgs\(id\)/m, `${t}: org_id references orgs`);
   assert.match(ee, new RegExp(`^alter table ${t} enable row level security;`, "m"), `${t}: row level security`);

@@ -33,7 +33,7 @@ export default async function ShopifyClaim({ searchParams }: { searchParams: Pro
   const v = claimView(shop, here);
   const problem = sp.problem ? String(sp.problem).slice(0, 200) : null;
   // slice 5b: the hosted edition makes the account from the claim, with no sign-up code
-  const signup = !!(extensions.SignupPage && extensions.shopifyBilling);
+  const signup = !!extensions.ShopifySignupPage;
   return (
     <main className="claim">
       <section className="claim-card">

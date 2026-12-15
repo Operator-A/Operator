@@ -3,7 +3,6 @@
 // then the usual sign-in link by email.
 import { SignInCard } from "@/app/login/card";
 import { signUp } from "./signup-actions";
-import { PLAN } from "./plan-rules";
 import { SIGNUP_CLOSED, adminOrgId } from "./admin";
 
 export function SignupPage({ query }: { query: Readonly<Record<string, string | undefined>> }) {
@@ -31,12 +30,12 @@ export function SignupPage({ query }: { query: Readonly<Record<string, string | 
     <SignInCard>
       <form action={signUp} className="stack" style={{ gap: 12 }}>
         {query.problem && <span style={{ fontSize: 13, color: "var(--red-ink)" }}>{query.problem.slice(0, 200)}</span>}
-        <span className="ink2" style={{ fontSize: 13 }}>Sign-up is by invitation for now. {PLAN.trialDays} days free, then ${PLAN.baseUsd} a month with you included, plus ${PLAN.seatUsd} for each teammate.</span>
+        <span className="ink2" style={{ fontSize: 13 }}>Sign-up is by invitation for now. OPERATOR is free and open source; your agents run on your own AI keys.</span>
         {field("code", "Sign-up code", "text", "off")}
         {field("business", "Your business’s name", "text", "organization")}
         {field("ownerName", "Your name", "text", "name")}
         {field("email", "Your email", "email", "email")}
-        <button className="btn primary">Start my free trial</button>
+        <button className="btn primary">Make my business</button>
         <span className="muted" style={{ fontSize: 12 }}>Every agent starts off duty, and nothing is sent, paid or posted without your tap. Already have an account? <a href="/login">Sign in</a>.</span>
       </form>
     </SignInCard>

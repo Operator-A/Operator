@@ -11,7 +11,6 @@ import { memberByEmail, memberById, recordSignIn } from "@/core/members";
 import { newOrg } from "@/core/install";
 import { saveSettings } from "@/core/settings";
 import { NO_SETTINGS } from "@/core/settings-rules";
-import { extensions } from "@/core/extensions";
 import { NEW_BUSINESS_ADDED_BY, businessName, madeThisMonth, newBusinessBlock, slugFor } from "@/core/new-business-rules";
 import { withOrg } from "@/core/tenancy";
 import { switchable } from "@/core/business-switch-rules";
@@ -53,7 +52,6 @@ export async function createBusiness(form: FormData): Promise<void> {
   const { orgId } = await newOrg({ slug: slugFor(name), name, ownerEmail: me.email, addedBy: NEW_BUSINESS_ADDED_BY });
   const owner = await withOrg(orgId, async () => {
     await saveSettings({ ...NO_SETTINGS, ownerEmail: me.email });
-    await extensions.afterNewBusiness();
     const row = await memberByEmail(me.email);
     return row && (await recordSignIn(row, userId)) ? row : null;
   });

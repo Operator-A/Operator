@@ -16,11 +16,11 @@ export const CORE_SECTIONS: readonly SectionLink[] = [
   { slug: "system", label: "System", hint: "Database and token vault" },
 ];
 
-/** Always last in the menu, after any sections the paid layer adds. */
+/** Always last in the menu, after any sections the cloud layer adds. */
 export const LAST_SECTIONS: readonly SectionLink[] = [{ slug: "audit", label: "Audit log", hint: "Who did what" }];
 
 /** Old anchors on the one long page, and the section each now lives on. */
-export const OLD_ANCHORS: Readonly<Record<string, string>> = { billing: "billing", brain: "brain", playbook: "brain" };
+export const OLD_ANCHORS: Readonly<Record<string, string>> = { brain: "brain", playbook: "brain" };
 
 export const sectionHref = (slug: string) => (slug ? `/settings/${slug}` : "/settings");
 

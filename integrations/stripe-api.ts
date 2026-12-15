@@ -1,7 +1,6 @@
 import "server-only";
 // Stripe's REST API (card 240). The only file that calls Stripe for a business's own account, and
-// only integrations/stripe-server.ts imports it (lint and check:mcp enforce both). OPERATOR's own
-// billing (ee/stripe.ts) is a different account and never reached from here. A request carrying a
+// only integrations/stripe-server.ts imports it (lint and check:mcp enforce both). A request carrying a
 // key never follows a redirect, and the API version is pinned.
 import { STRIPE_BASE, STRIPE_VERSION } from "@/core/stripe-rules";
 

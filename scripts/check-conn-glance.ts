@@ -201,11 +201,11 @@ assert.ok(!isAiKind("shopify") && !CONNECTIONS.some((c) => (c.id as string) === 
 for (const gone of ["GatewayCard", "ClaudeCard", "ModelKeysCard", "LiveEventsCard", "BEHIND_THE_SCENES", "CustomDetail", "AddServerCard", "conn-detail", "Behind the scenes"]) assert.ok(!grid.includes(gone), `grid page no longer has ${gone}`);
 assert.ok(/tileChips\(c, jobs\)/.test(grid) && /<Legend \/>/.test(grid), "tiles show chips from the rules, under the legend, and the jobs that use them");
 assert.ok(/<details className="cg-rules">/.test(grid) && /HARD_RULES\.length/.test(grid), "the rules in code are one line that opens the list");
-assert.ok(/redirect\(`\/connections\/add/.test(grid) && /redirect\(`\/connections\/\$\{sp\.s\}/.test(grid) && /redirect\(`\$\{aiHref\("claude"\)\}/.test(grid), "old ?s= and ?claude= links land on their pages");
+assert.ok(/redirect\(`\/connections\/add/.test(grid) && /redirect\(`\/connections\/\$\{sp\.s\}/.test(grid) && /if \(sp\.claude\) redirect\(aiHref\("claude"\)\)/.test(grid), "old ?s= and ?claude= links land on their pages");
 assert.ok(!read("dashboard/components/CustomServers.tsx").includes("export function CustomTiles"), "the old server tiles are gone");
 assert.ok(/isCustomId\(id\)\) return <CustomPage/.test(page), "a server you added opens the shared page frame");
 assert.ok(existsSync("app/(room)/connections/add/page.tsx") && existsSync("app/(room)/connections/ai/[kind]/page.tsx"), "the add form and AI models have pages");
 assert.ok(CORE_SECTIONS.some((s) => s.slug === "system") && /BEHIND_THE_SCENES/.test(read("app/(room)/settings/system/page.tsx")), "behind the scenes moved to Settings › System");
-for (const f of ["ee/credit-rules.ts", "dashboard/components/claudeChoice.tsx", "app/(room)/activity/page.tsx", "app/(room)/handbook/walk/[section]/page.tsx", "app/(room)/connections/find/page.tsx", "dashboard/components/customClient.tsx"]) assert.ok(!/connections#|connections\?s=/.test(read(f)), `${f}: no link to the old cards or pane`);
+for (const f of ["dashboard/components/claudeKeyCard.tsx", "app/(room)/activity/page.tsx", "app/(room)/handbook/walk/[section]/page.tsx", "app/(room)/connections/find/page.tsx", "dashboard/components/customClient.tsx"]) assert.ok(!/connections#|connections\?s=/.test(read(f)), `${f}: no link to the old cards or pane`);
 
 console.log("check:conn-glance ok");

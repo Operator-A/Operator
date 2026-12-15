@@ -146,11 +146,9 @@ assert.deepEqual(readdirSync("packs"), [`${SETUP_TEMPLATE}.json`]);
 
 // ---- the wiring the rules depend on
 {
-  const runs = read("core/runs.ts"), credits = read("ee/credits.ts"), room = read("app/(room)/page.tsx"), page = read("app/start/page.tsx");
+  const runs = read("core/runs.ts"), room = read("app/(room)/page.tsx"), page = read("app/start/page.tsx");
   const acts = read("dashboard/setupActions.ts"), actions = read("dashboard/actions.ts"), setup = read("core/setup.ts"), ui = read("dashboard/components/setup.tsx");
   assert.match(runs, /if \(trigger === "setup"\) \{[\s\S]{0,600}setupRunBlock\(\{ agentId, departments: depts\.count \?\? 0 \}\)/, "a setup run is held to setupRunBlock");
-  assert.match(credits, /setupFreeOpen\(\)/, "the free allowance asks setupFreeOpen");
-  assert.match(setup, /export async function setupFreeOpen[\s\S]{0,200}return !s\.done && inSetup\(\);/, "every setup step is free until setup is finished");
   assert.match(room, /if \(await inSetup\(\)\) redirect\("\/start"\);/, "home (Jobs) sends a business mid-setup to /start");
   assert.match(page, /if \(!setting\) redirect\("\/"\)/, "/start lets a finished business go");
   assert.match(setup, /export async function finishSetup[\s\S]{0,160}done: true, stage: "job"/, "finishing keeps the last step");

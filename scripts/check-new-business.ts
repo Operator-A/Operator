@@ -1,8 +1,8 @@
 // New business under your own sign-in (business switcher slice 2, docs/tenancy.md): `npm run check:new-business`.
 // Pure: no network, no database.
 // 1. Rules: the name, the slug, the 30-day count and the limit.
-// 2. Wiring: only an owner makes one; it goes through newOrg with the signer as its only owner, its own settings, the
-//    edition's afterNewBusiness as the new business, then a session for it and setup; nothing is copied from the
+// 2. Wiring: only an owner makes one; it goes through newOrg with the signer as its only owner, its own settings as the
+//    new business (no plan or trial: OPERATOR is free, decided 2026-12-15), then a session for it and setup; nothing is copied from the
 //    current business; the menu shows New business to owners only; /signup sends a signed-in person here.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -43,23 +43,18 @@ assert.ok(pos('await asRole("owner")') < pos("businessName(") && pos("businessNa
 assert.ok(pos("newBusinessBlock(") < pos("await newOrg("), "the limit is checked before anything is made");
 assert.match(fn, /newOrg\(\{ slug: slugFor\(name\), name, ownerEmail: me\.email, addedBy: NEW_BUSINESS_ADDED_BY \}\)/, "made through newOrg, the signer its only owner, counted by the limit");
 assert.ok(!/packs|installPacks|copy|clone/i.test(fn), "nothing is copied from the business you're in");
-assert.ok(pos("withOrg(orgId") < pos("saveSettings(") && pos("saveSettings(") < pos("extensions.afterNewBusiness()"), "its own settings and plan, as the new business");
+assert.ok(pos("withOrg(orgId") < pos("saveSettings("), "its own settings, as the new business");
+assert.ok(!/extensions|trial|plan\b/i.test(fn), "no plan or trial starts: OPERATOR is free");
 assert.match(fn, /saveSettings\(\{ \.\.\.NO_SETTINGS, ownerEmail: me\.email \}\)/, "the brief goes to the signer, an owner of the new business");
 assert.ok(pos("recordSignIn(row, userId)") < pos("newSessionToken(owner!.id, orgId)") && pos("newSessionToken(") < pos('redirect("/start")'), "tied to your sign-in, switched in, then setup");
 assert.ok(!/router\.refresh/.test(act));
 const install = read("core/install.ts");
 assert.match(install, /added_by: p\.addedBy \?\? "org:new"/, "newOrg notes who made the owner row");
 
-// the extension slot: the open edition starts nothing, the hosted one its own trial (ee/check.ts tests that side)
-const types = read("core/extension-types.ts"), none = read("core/extensions/none.ts");
-assert.match(types, /afterNewBusiness\(\): Promise<void>;/);
-assert.match(none, /newBusinessPlan: null,/);
-assert.match(none, /afterNewBusiness: async \(\) => undefined,/);
-
 // the page and the menu
 const page = read("app/new-business/page.tsx");
 assert.ok(page.indexOf('if (!atLeast(me.role, "owner")) redirect("/")') > 0, "only owners see the page");
-assert.match(page, /extensions\.newBusinessPlan && /, "the plan line shows only when the edition has a plan");
+assert.ok(!/nb-plan|a month|trial/.test(page), "the page names no price");
 assert.match(page, /<form action=\{createBusiness\}/);
 const layout = read("app/(room)/layout.tsx");
 assert.match(layout, /const canAddBiz = atLeast\(me\.role, "owner"\);/, "New business shows to owners only");

@@ -1,4 +1,4 @@
-// A Settings section the paid layer adds (docs/settings.md), such as Billing. Any other slug is not
+// A Settings section the cloud layer adds (docs/settings.md), such as Shared brain. Any other slug is not
 // found, so the open edition has none. Core sections have their own folders, which win over this one.
 import { notFound } from "next/navigation";
 import { extensions } from "@/core/extensions";

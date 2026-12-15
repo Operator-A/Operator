@@ -1,7 +1,7 @@
 // Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
 // Invite-only sign-up (card 128 slice 3c). The admin business (ee/admin.ts) makes codes; a code makes one business
 // through core/install's newOrg, the same path as npm run org:new: its owner, every agent off duty,
-// every action type at Draft, and a 14-day trial. The owner then signs in with the usual emailed link.
+// every action type at Draft. OPERATOR is free (decided 2026-12-15). The owner then signs in with the usual emailed link.
 import "server-only";
 import { db, updateOrgRow } from "@/core/db";
 import { withOrg } from "@/core/tenancy";
@@ -9,23 +9,8 @@ import { SIGNUP_CLOSED, adminOrgId } from "./admin";
 import { newOrg } from "@/core/install";
 import { saveSettings } from "@/core/settings";
 import { NO_SETTINGS } from "@/core/settings-rules";
-import { CODE_DAYS, codeHash, newCode, slugFor, type SignupForm } from "./signup-rules";
-import { PLAN } from "./plan-rules";
-import { CLAIM_NOTE, claimCodeKey, type ShopifySignupForm } from "./shopify-billing-rules";
+import { CLAIM_NOTE, CODE_DAYS, claimCodeKey, codeHash, newCode, slugFor, type ShopifySignupForm, type SignupForm } from "./signup-rules";
 import { validShop } from "@/core/shopify-oauth-rules";
-
-/** What a business made in the app costs (business switcher slice 2): its own plan, said from PLAN. */
-export const NEW_BUSINESS_PLAN = `Its own plan. ${PLAN.trialDays} days free, then $${PLAN.baseUsd} a month (plus $${PLAN.seatUsd} for each other person), billed on its own Settings › Billing.`;
-
-/**
- * The current business's 14-day trial: one plan row, one seat. Every way a business is made starts here, as that
- * business: a sign-up code, a Shopify claim (billed through Shopify), and New business in the app.
- */
-export async function startTrial(billedBy?: "shopify"): Promise<void> {
-  const row = { status: "trialing", trial_ends_at: new Date(Date.now() + PLAN.trialDays * 86_400_000).toISOString(), seats: 1, ...(billedBy ? { billed_by: billedBy } : {}) };
-  const { error } = await db().from("ee_subscriptions").insert(row);
-  if (error) throw new Error(`The business was made, but its trial wasn’t started: ${error.message}`);
-}
 
 /** Runs `fn` as the admin business; refused when sign-up is closed. */
 function asAdmin<T>(fn: () => Promise<T>): Promise<T> {
@@ -39,7 +24,7 @@ export interface CodeRow { id: string; note: string; created_by: string; created
 /** The admin business's codes, newest first. */
 export const listCodes = () => asAdmin(async () => {
   const { data, error } = await db().from("ee_signup_codes").select("id, note, created_by, created_at, expires_at, used_at").order("created_at", { ascending: false }).limit(50);
-  if (error) throw new Error(/ee_signup_codes|relation|schema cache/.test(error.message) ? "The billing migration (20261212090000_ee_subscriptions.sql) isn’t applied yet." : error.message);
+  if (error) throw new Error(/ee_signup_codes|relation|schema cache/.test(error.message) ? "The sign-up codes migration (20261219000100_ee_tables.sql) isn’t applied yet." : error.message);
   const now = Date.now();
   return ((data ?? []) as Omit<CodeRow, "open">[]).map((c) => ({ ...c, open: !c.used_at && Date.parse(c.expires_at) > now }));
 });
@@ -75,10 +60,7 @@ export async function signUpBusiness(f: SignupForm): Promise<{ orgId: string }> 
   if (!claimed) throw new Error("That sign-up code doesn’t work: it may have been used or expired. Ask for a new one.");
   const { orgId } = await newOrg({ slug: slugFor(f.business), name: f.business, ownerEmail: f.email });
   await updateOrgRow(orgId, { name: f.business, about: null, owner_name: f.ownerName });
-  await withOrg(orgId, async () => {
-    await saveSettings({ ...NO_SETTINGS, ownerEmail: f.email });
-    await startTrial();
-  });
+  await withOrg(orgId, () => saveSettings({ ...NO_SETTINGS, ownerEmail: f.email }));
   await asAdmin(async () => db().from("ee_signup_codes").update({ used_org_id: orgId }).eq("id", claimed.id));
   return { orgId };
 }
@@ -86,8 +68,8 @@ export async function signUpBusiness(f: SignupForm): Promise<{ orgId: string }> 
 /**
  * Slice 5b (decided 2026-12-02): makes a business from a fresh Shopify claim, with no sign-up code. The claim (sealed by
  * our own callback after Shopify's signature) is the check, and it counts as a one-time code for its store: the admin
- * business keeps a used code row under the store's hash, so one store makes at most one business. The business is billed
- * through Shopify from the start (ee/shopify-billing.ts), with the same 14-day trial; its owner signs in with the usual link.
+ * business keeps a used code row under the store's hash, so one store makes at most one business. Its owner signs in with the
+ * usual link.
  */
 export async function signUpShopifyBusiness(f: ShopifySignupForm & { shop: string }): Promise<{ orgId: string }> {
   if (!validShop(f.shop)) throw new Error("That isn’t a Shopify store.");
@@ -102,10 +84,7 @@ export async function signUpShopifyBusiness(f: ShopifySignupForm & { shop: strin
   });
   const { orgId } = await newOrg({ slug: slugFor(f.business), name: f.business, ownerEmail: f.email });
   await updateOrgRow(orgId, { name: f.business, about: null, owner_name: f.ownerName });
-  await withOrg(orgId, async () => {
-    await saveSettings({ ...NO_SETTINGS, ownerEmail: f.email });
-    await startTrial("shopify");
-  });
+  await withOrg(orgId, () => saveSettings({ ...NO_SETTINGS, ownerEmail: f.email }));
   await asAdmin(async () => db().from("ee_signup_codes").update({ used_org_id: orgId }).eq("id", claimed.id));
   return { orgId };
 }

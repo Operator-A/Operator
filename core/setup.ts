@@ -37,12 +37,6 @@ export async function inSetup(): Promise<boolean> {
   return needsSetup({ done: s.done, departments: depts.count ?? 0, agentIds: (agents.data ?? []).map((a) => String(a.id)) });
 }
 
-/** Whether runs still count as setup for the free allowance (ee/credits.ts): every step until setup is finished. */
-export async function setupFreeOpen(): Promise<boolean> {
-  const s = await setupState();
-  return !s.done && inSetup();
-}
-
 /** The step of setup the founder is on. Only a step on the list is kept. */
 export async function setStage(stage: Stage, from?: SetupState): Promise<void> {
   if (!isStage(stage)) throw new Error("Unknown step.");

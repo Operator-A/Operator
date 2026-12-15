@@ -26,7 +26,6 @@ import { isKeepWhere, keepNeedsOwner, lessonEvidence} from "@/core/learning-rule
 import { holdAfterRejection, listPlaybooks} from "@/core/playbook";
 import { getRoster, asRole } from "./data";
 import { setOrg } from "@/core/org-switch";
-import { planBlock } from "@/core/extensions";
 import { controlsOn } from "./session";
 import { wakeJobs } from "./jobWake";
 
@@ -62,7 +61,6 @@ export async function setEnabled(agentId: string, on: boolean): Promise<ActionRe
     if ((await runsOn(agentId)).on === "claude") return { ok: false, text: `${who.name} is a Claude task: it starts only as a step in a job.` };
     const problem = onDutyProblem(who.name, await listPlaybooks(agentId).catch(() => null));
     if (problem) return { ok: false, text: problem };
-    const plan = await planBlock({ kind: "agent_on", agentIds: [agentId] }); if (plan) return { ok: false, text: plan };
   }
   const { error } = await db().from("agents").update({ enabled: on }).eq("id", agentId);
   if (error) return fail(error.message);

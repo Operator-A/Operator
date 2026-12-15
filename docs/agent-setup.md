@@ -116,7 +116,7 @@ stored id that falls off the list is ignored like any other invalid setup value.
   cache writes, cache reads, web searches). The transcript keeps the Claude Messages shape, which
   holds everything other providers return, so a client for another provider translates at its own
   edge and `core/runner.ts` doesn't change.
-- Claude runs on the business's own key or OPERATOR credits (Connections > Claude API). The Claude
+- Claude runs on the business's own key (Connections > Claude API) or its own AI Gateway key. The Claude
   client keeps prompt caching, effort, the server-side refusal fallback and Anthropic's web tools.
   Any listed model is valid in a spec (`specModelOk`, `core/agent-spec.ts`); one on another provider
   can be saved only while that provider's key is saved and not paused (`modelReady`, checked on save in
@@ -128,8 +128,8 @@ stored id that falls off the list is ignored like any other invalid setup value.
   picker a line says who bills the run, that the agent's job, facts and memory go to that provider,
   and that web search and fetch run only on Claude.
 - Other providers (decided 2026-11-23): first each business's own key per provider, sealed in the
-  vault and called directly; later OPERATOR credits through Vercel AI Gateway. Gateway keys are set
-  per Vercel team, not per request, so a business's own key can't go through it.
+  vault and called directly, or through the business's own Vercel AI Gateway key. OPERATOR sells no
+  credits (decided 2026-12-15).
 - Provider keys (slice 2): Connections > Other models takes an owner's key for OpenAI, xAI or Google
   (`core/model-key-rules.ts`). It is shape-checked, then checked with one read-only list-models call
   that never follows a redirect, sealed with the org's data key on its own `mcp_connections` row
@@ -158,19 +158,19 @@ With the business's AI Gateway key saved (Connections > AI Gateway), every Claud
 Anthropic-compatible Messages endpoint (`https://ai-gateway.vercel.sh/v1/messages`, Bearer key, no redirects), with
 the model named the gateway's way (`gatewayClaudeId`: `claude-sonnet-5-5` is `anthropic/claude-sonnet-5.5`). Prompt
 caching and effort are sent; the Anthropic-only refusal fallback beta is not. Vercel bills it at Anthropic's price,
-so the run's billing is the business's own key, never credits (`billingNow`). If the gateway can't run a turn, the
-turn is sent again on the business's own Claude key when it has one, never on credits; a refused gateway key is
+so the run is billed to the business by Vercel. If the gateway can't run a turn, the
+turn is sent again on the business's own Claude key when it has one; a refused gateway key is
 paused; a used-up budget (402) stops the run. Without a gateway key nothing changes. Other makers' text models
 listed with provider `gateway` (`openai/gpt-6.2-sol` and others) run on chat completions through the same key and
 show under "Other makers (AI Gateway)" in the Runs on picker. Other server-side Claude calls (setup interview, books
-sync) still use `claude()`: the business's own key or credits.
+sync) still use `claude()`: the business's own key.
 
 **Claude runs on (built 2026-11-25).** With both keys saved, Connections > Claude shows a "Claude runs on" choice:
 AI Gateway (to start with) or My own Claude key, saved per business in `policies` under `claude_via`
 (`core/claude-via.ts`, read on each gateway Claude turn; only an owner changes it, through `claudeSetVia`, audited).
 With the own key picked, a turn goes straight to Anthropic (refusal fallback included); if it fails, the gateway is
 tried once, with its own budget and refused-key handling; if both fail the run stops. A forgotten or paused own key
-means the gateway, and without a gateway key the choice doesn't apply. Neither path ever uses credits. Pictures and
+means the gateway, and without a gateway key the choice doesn't apply. Pictures and
 other makers' models always go through the gateway.
 
 ## Reads and Writes (slice 4)
