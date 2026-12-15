@@ -14,6 +14,8 @@
 //    draft waits; the own-AI way and a wide screen scroll the whole walk.
 //    New job's chat (decided 2026-12-14): its feed is the pane, its box sits at the bottom, fields are 16px, and on a phone
 //    Talk and Map are two tabs, Save map at the bottom of the Map tab.
+//    A job's page (decided 2026-12-15): steps as one list of short rows that open in place, the run buttons held at the
+//    bottom while the page scrolls.
 //    Then the non-.dp pages: they still grow with their content and scroll as a whole.
 //    Skipped, and said so, where Playwright isn't installed.
 import assert from "node:assert/strict";
@@ -168,6 +170,59 @@ async function measure() {
       assert.ok(m.save && Math.abs(m.saveBottom - m.winH) <= 1, `New job's chat at ${w}px: Save map sits at the bottom of the Map tab (${m.saveBottom} of ${m.winH})`);
       const sh = await look(jobChat(true, true));
       assert.ok(sh.sheet && Math.abs(sh.sheetBottom - sh.winH) <= 1 && sh.sheetTop > 0 && !sh.save && sh.doc <= sh.win, `New job's chat at ${w}px: a step opens as a sheet from the bottom, over Save map (${sh.sheetTop}-${sh.sheetBottom} of ${sh.winH})`);
+    }
+
+    // A job's page on a phone (job pages on phone slice 1, decided 2026-12-15): the steps are one list of rows, closed rows
+    // hide their details, an open row shows them in its own box, nothing runs past the right edge, and Practice run and
+    // Run it stay at the bottom of the screen while the page scrolls under them
+    const fold = (n: number, open: boolean) => `<div class="jb-step${open ? " open" : ""}"><div class="jb-rail"><span class="jb-n">${n}</span></div><div class="jb-glass jb-card wait">
+      <button class="jb-fhead"><span class="jb-n wait">${n}</span><span class="jb-fmain"><b>Suggest an account for each</b><span class="jb-fsub"><span>Sonnet</span><span>·</span><span class="jb-flvl">Runs on its own</span></span></span><span class="jb-fmarks"><span class="cmk m"></span><span class="cmk m"></span></span><span class="jb-chev">v</span></button>
+      <div class="jb-fbody"><div class="jb-row wrap jb-drow"><b class="jb-st">Step</b></div><div class="jb-io"><span>in</span><span>out</span></div>
+      <div class="jb-fgrid"><span class="jb-fk">Reads</span><span class="jb-fv jb-rchips"><span class="jb-rchip"><i>1</i>Step 1</span><span class="jb-rchip">QuickBooks expense accounts, a long name</span></span><span class="jb-fk">Hands on</span><span class="jb-fv">A list</span></div>
+      <span class="jb-done">Done when: x</span></div></div></div>`;
+    const jobHtml = `<div class="dp jb" id="jobpane"><nav class="jb-crumb">Jobs / Sort</nav><div class="jb-head"><div class="jb-title"><h1>Sort uncategorized expenses</h1><p class="jb-sub jb-jwhy"><span>${"Why it runs. ".repeat(20)}</span><button class="jb-more">More</button></p></div><a class="jb-btn dark tall jb-talk">Talk to OPERATOR</a><a class="jb-btn tall">Edit map</a></div>
+      <div class="jb-split"><section class="jb-steps"><div class="jb-shead"><span>Steps</span></div><div class="jb-slist">${[1, 2, 3, 4, 5, 6].map((n) => fold(n, n === 2)).join("")}</div></section><aside class="jb-side">${'<div class="jb-glass jb-box" style="height:200px">box</div>'.repeat(3)}</aside></div>
+      <div class="jb-runfoot phone-only" id="runbar"><button class="jb-btn">Practice run</button><button class="jb-btn dark">Run it</button></div></div>`;
+    for (const w of [320, 375, 390]) {
+      const t = await browser.newPage({ viewport: { width: w, height: 700 } });
+      await t.setContent(frame(jobHtml));
+      const j = await t.evaluate(`(() => {
+        const rows = [...document.querySelectorAll(".jb-fhead")].map((e) => e.getBoundingClientRect().height);
+        const shown = (e) => !!e && getComputedStyle(e).display !== "none";
+        const bodies = [...document.querySelectorAll(".jb-fbody")].map(shown);
+        const pane = document.getElementById("jobpane"); pane.scrollTo({ top: 400, behavior: "instant" });
+        const bar = document.getElementById("runbar").getBoundingClientRect();
+        return { doc: document.scrollingElement.scrollWidth, win: innerWidth, winH: innerHeight, rows, bodies, grid: shown(document.querySelector(".open .jb-fgrid")), rail: shown(document.querySelector(".jb-rail")), io: shown(document.querySelector(".open .jb-io")), barBottom: bar.bottom, barH: bar.height, scrolled: pane.scrollTop };
+      })()`) as { doc: number; win: number; winH: number; rows: number[]; bodies: boolean[]; grid: boolean; rail: boolean; io: boolean; barBottom: number; barH: number; scrolled: number };
+      await t.close();
+      assert.ok(j.doc <= j.win, `A job's page at ${w}px: nothing runs past the right edge (${j.doc} in ${j.win})`);
+      assert.ok(j.rows.every((h) => h >= 44 && h <= (w < 375 ? 90 : 70)), `A job's page at ${w}px: each step is one short row you can tap (${j.rows.map((h) => h.toFixed(0)).join(", ")})`);
+      assert.deepEqual(j.bodies, [false, true, false, false, false, false], `A job's page at ${w}px: only the open row shows its details`);
+      assert.ok(j.grid && !j.rail && !j.io, `A job's page at ${w}px: an open row shows Reads, Hands on and Done when in one box, with no rail or desktop lines`);
+      assert.ok(j.scrolled > 0 && Math.abs(j.barBottom - j.winH) <= 16 && j.barH >= 48, `A job's page at ${w}px: Practice run and Run it stay at the bottom while the page scrolls (${j.barBottom.toFixed(0)} of ${j.winH})`);
+    }
+
+    // The map editor on a phone (job pages on phone slice 2, decided 2026-12-15): the steps are one list of rows that keep
+    // their height in the page's scroller, and Practice run and Save map stay at the bottom while it scrolls
+    const edHtml = `<div class="dp jb" id="edpane"><div class="jb-head"><div class="jb-title"><h1>Edit Sort uncategorized expenses</h1></div></div>
+      <section class="jc-meta"><div class="jc-mgrid jb-form open"><label>Name<input value="Sort"></label><label>Budget a run<input value="2"></label></div></section>
+      <ol class="jc-esl jb-psteps">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<li class="jc-es"><button class="jc-eshead"><span class="jc-n w-ai">${n}</span><span class="jc-st"><b>Step ${n}</b><span>AI does it · reads Charges, Expense categories and more</span></span><span class="jb-fmarks"><span class="cmk m"></span></span><span class="jc-chev">v</span></button></li>`).join("")}</ol>
+      <button class="jc-add">+ Add a step</button><p class="jb-sub">Saving gives each step its own doer.</p>
+      <div class="jb-runfoot phone-only" id="savebar"><button class="jb-btn tall">Practice run</button><button class="jb-btn dark tall">Save map</button></div></div>`;
+    for (const w of [320, 375, 390]) {
+      const t = await browser.newPage({ viewport: { width: w, height: 700 } });
+      await t.setContent(frame(edHtml));
+      const e = await t.evaluate(`(() => {
+        const rows = [...document.querySelectorAll(".jb-psteps .jc-eshead")].map((x) => x.getBoundingClientRect().height);
+        const list = document.querySelector(".jb-psteps"), shownH = list.getBoundingClientRect().height, fullH = list.scrollHeight;
+        const pane = document.getElementById("edpane"); pane.scrollTo({ top: 99999, behavior: "instant" });
+        const bar = document.getElementById("savebar").getBoundingClientRect();
+        return { doc: document.scrollingElement.scrollWidth, win: innerWidth, winH: innerHeight, rows, shownH, fullH, barBottom: bar.bottom, scrolled: pane.scrollTop };
+      })()`) as { doc: number; win: number; winH: number; rows: number[]; shownH: number; fullH: number; barBottom: number; scrolled: number };
+      await t.close();
+      assert.ok(e.doc <= e.win, `The map editor at ${w}px: nothing runs past the right edge (${e.doc} in ${e.win})`);
+      assert.ok(e.rows.length === 8 && e.rows.every((h) => h >= 48) && e.shownH >= e.fullH - 1, `The map editor at ${w}px: every step row shows in full (${e.shownH.toFixed(0)} of ${e.fullH}px)`);
+      assert.ok(e.scrolled > 0 && Math.abs(e.barBottom - e.winH) <= 16, `The map editor at ${w}px: Practice run and Save map stay at the bottom (${e.barBottom.toFixed(0)} of ${e.winH})`);
     }
 
     // pages that aren't .dp keep scrolling as a whole, with nothing extra at the bottom

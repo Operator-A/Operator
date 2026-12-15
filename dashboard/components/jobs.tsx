@@ -6,7 +6,9 @@ import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
 import { ASK_WORDS, moneyWords, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, pickChoices, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { jobFileFor } from "@/core/job-catalog-rules";
 import { OPERATOR_VERSION } from "@/core/version";
-import { AnswerStep, CheckStep, ComparePick, CompareCard, ExportJob, JobPulse, PulseLine, RetryStep, StartRun, StepLevel, StepOffer, StopRun } from "./jobsClient";
+import { AnswerStep, CheckStep, ClampWhy, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, StartRun, StepFold, StepLevel, StepOffer, StopRun, type FoldHead } from "./jobsClient";
+import { Mark } from "./mark";
+import type { StepMarks } from "@/dashboard/step-marks";
 import { BLOCK_WHO, CHECK_CLEAN, FIX_WORDS, SENT_BACK, TASKS_HREF, blockOf, pulseKey, type BlockFix, type checkClean } from "@/core/jobmap-rules";
 import { overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
 import { OverviewMap } from "./overview";
@@ -120,12 +122,30 @@ function doerWords(s: JobStep, models: Readonly<Record<string, string>>, tools: 
 }
 /** Who decides a step that isn't a tool step (slice 3): yours, checked first, or on its own. */
 const levelWords = (s: JobStep) => (s.kind === "you" ? "Yours" : s.kind === "compare" ? "You pick" : s.kind === "model" && s.check ? "Check it first" : "Runs on its own");
+const NO_MARKS: StepMarks = { tools: [], byTool: {}, model: null };
+/** The short "who" on a phone row: the model's short name, You, Code, or the Claude task (decided 2026-12-15). */
+function whoShort(s: JobStep, models: Readonly<Record<string, string>>, tasks: Readonly<Record<string, string>>, mates: Readonly<Record<string, string>>): string {
+  const mate = (s.kind === "model" || s.kind === "action") && s.teammate && mates[s.teammate] ? ` by ${mates[s.teammate]}` : "";
+  if (s.kind === "model" || s.kind === "action") return (shortName(models[s.model] ?? s.model) || "A model") + mate;
+  if (s.kind === "you") return "You";
+  if (s.kind === "code") return "Code";
+  if (s.kind === "picture") return imageModel(s.model)?.label ?? s.model;
+  if (s.kind === "video") return videoModel(s.model)?.label ?? s.model;
+  if (s.kind === "compare") return `${shortName(models[s.model] ?? s.model)} and ${shortName(models[s.modelB] ?? s.modelB)}`;
+  return tasks[s.task] ?? "Claude task";
+}
+function doneWords(s: JobStep): string {
+  if (s.doneWhen) return s.doneWhen;
+  if (s.kind === "you") return s.ask === "file" ? "your file is uploaded and checked" : s.ask === "choose" ? "you pick one" : "you mark it";
+  if (s.kind === "code") return "the number is worked out (in code)";
+  return "—";
+}
 function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<string, string>) {
   const side = (o: typeof s.a) => ("value" in o ? String(o.value) : `“${titles.get(o.step) ?? o.step}”`);
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {} }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {} }: {
   job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; tz: string; canAct: boolean; owner: boolean;
   models: Readonly<Record<string, string>>; tools: Readonly<Record<string, string>>; missing?: string;
   /** Each tool step's level and OPERATOR's suggestion, by step key (slice 3). */
@@ -142,6 +162,8 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   /** Claude task names by id, and this run's Claude sessions by step key (decided 2026-12-14). */
   tasks?: Readonly<Record<string, string>>;
   inClaude?: Readonly<Record<string, { url: string; firedAt: string; finishedAt: string | null }>>;
+  /** Each step's connection marks and its model's mark, by step key, from code profiles (decided 2026-12-15). */
+  marks?: Readonly<Record<string, StepMarks>>;
 }) {
   const map = run ? run.steps : job.steps;
   const titles = new Map(map.map((s) => [s.key, s.title]));
@@ -153,19 +175,35 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   // OPERATOR's suggestions (slice 3): only words and a button; nothing moves until a person taps
   const offers = job.steps.filter((s) => s.kind === "action" && handoffs[s.key]?.offer);
   const checkOff = job.steps.filter((s) => s.kind === "model" && s.check && checks[s.key]?.suggest);
+  // the step a phone opens first (decided 2026-12-15): one that needs you or is stuck, else the one running, else none
+  const openKey = (steps.find((x) => x.state === "yours" || x.state === "holding" || x.state === "blocked") ?? steps.find((x) => x.state === "doing" || x.state === "queued"))?.key ?? null;
+  const uses = [...new Map(map.flatMap((s) => (marks[s.key] ?? NO_MARKS).tools).map((m) => [m.name, m])).values()];
   const stepsList = (
         <section aria-label="Steps" className={`jb-steps${going ? " live" : ""}`}>
+          <div className="jb-shead"><span>Steps</span>{uses.length > 0 && <span className="jb-uses">Uses {uses.map((m) => <Mark key={m.name} m={m} size="s" />)}</span>}</div>
+          <div className="jb-slist">
           {map.map((s, i) => {
             const r = steps.find((x) => x.key === s.key) ?? null;
             const st: StepState | null = r?.state ?? null;
             const mine = st === "yours";
             const cls = st === "done" ? "done" : mine || st === "holding" ? "you" : st === "blocked" ? "block" : st === "doing" || st === "queued" ? "now" : "wait";
+            const sm = marks[s.key] ?? NO_MARKS;
+            const lvl = s.kind === "action" ? (handoffs[s.key] && handoffs[s.key].level !== "draft" ? "Allow" : "Ask me") : s.kind === "code" ? "Worked out in code" : levelWords(s);
+            const asks = s.kind === "you" || s.kind === "compare" || (s.kind === "action" && lvl === "Ask me") || (s.kind === "model" && !!s.check);
+            const stWords = st ? (st === "waiting" ? waitsWords(mapForWords, s) : st === "holding" && s.kind === "claude" ? "In Claude" : STATE_WORDS[st]) : null;
+            const ins = s.kind === "code" ? [] : s.waitsOn.map((k) => ({ k, n: map.findIndex((x) => x.key === k) + 1 })).filter((x) => x.n > 0);
+            const reads = s.kind === "model" || s.kind === "action" ? s.tools : [];
+            // the phone row (job pages on phone, decided 2026-12-15): number, name, the model's mark, who and level, the
+            // connections it uses, and a chevron; a tap opens what it reads, hands on and when it's done. Drawn in the
+            // browser from plain data.
+            const head: FoldHead = { n: i + 1, cls, title: s.title, model: sm.model, you: s.kind === "you", who: whoShort(s, models, tasks, mates), level: stWords ?? lvl, levelCls: stWords ? cls : asks ? "you" : "", marks: sm.tools.slice(0, 3) };
             return (
-              <div key={s.key} className="jb-step" id={`step-${s.key}`}>
-                <div className="jb-rail"><span className={`jb-n ${cls}`}>{i + 1}</span>{i < map.length - 1 && <span className={`jb-line${st === "done" ? " done" : ""}`} />}</div>
-                <div className={`jb-glass jb-card ${cls}`}>
-                  <div className="jb-row wrap">
+              <StepFold key={s.key} id={`step-${s.key}`} open={s.key === openKey} card={`jb-glass jb-card ${cls}`} head={head}
+                rail={<div className="jb-rail"><span className={`jb-n ${cls}`}>{i + 1}</span>{i < map.length - 1 && <span className={`jb-line${st === "done" ? " done" : ""}`} />}</div>}>
+                  <div className="jb-fbody">
+                  <div className="jb-row wrap jb-drow">
                     <b className="jb-st">{s.title}</b>
+                    {sm.tools.length > 0 && <MarkTiles marks={sm.tools} className="jb-dmarks" />}
                     <span className={`jb-chip ${DOER_CHIP[s.kind]}`}>{doerWords(s, models, tools, tasks)}</span>
                     {(s.kind === "model" || s.kind === "action") && s.teammate && mates[s.teammate] && <Link href={`/team/${s.teammate}`} className="jb-chip mate">by {mates[s.teammate]}</Link>}
                     {s.kind === "action" && handoffs[s.key]
@@ -179,8 +217,19 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                     <span><span className="jb-sub">Goes in · </span>{s.kind === "code" ? calcWords(s, titles) : inWords(mapForWords, s, tools).join(" · ") || s.goesIn || "Nothing: it starts the job"}</span>
                     <span><span className="jb-sub">Comes out · </span>{outWords(s, tools)}</span>
                   </div>
+                  <div className="jb-fgrid">
+                    <span className="jb-fk">Reads</span>
+                    <span className="jb-fv jb-rchips">
+                      {ins.map((x) => <span key={x.k} className="jb-rchip"><i>{x.n}</i>Step {x.n}</span>)}
+                      {reads.map((id) => <span key={id} className="jb-rchip">{sm.byTool[id] ? <Mark m={sm.byTool[id]!} size="s" /> : null}{tools[id] ?? id}</span>)}
+                      {s.kind === "code" ? <span>{calcWords(s, titles)}</span> : !ins.length && !reads.length ? <span className="jb-sub">{s.goesIn || "Nothing: it starts the job"}</span> : null}
+                    </span>
+                    <span className="jb-fk">Hands on</span><span className="jb-fv">{outWords(s, tools)}</span>
+                    <span className="jb-fk">Done when</span><span className={`jb-fv${st === "done" ? " ok" : ""}`}>{st === "done" ? "✓ " : ""}{doneWords(s)}</span>
+                    {s.kind === "action" && handoffs[s.key] && <><span className="jb-fk">Level</span><span className="jb-fv"><StepLevel jobId={job.id} stepKey={s.key} allow={handoffs[s.key].level !== "draft"} owner={owner} canAct={canAct} undoMinutes={undoMinutes} /></span></>}
+                  </div>
                   {going && (st === "doing" || st === "queued") && <PulseLine stepKey={s.key} />}
-                  <span className={`jb-done ${st === "done" ? "ok" : ""}`}>{st === "done" ? "✓ " : ""}Done when: {s.doneWhen || (s.kind === "you" ? (s.ask === "file" ? "your file is uploaded and checked" : s.ask === "choose" ? "you pick one" : "you mark it") : s.kind === "code" ? "the number is worked out (in code)" : "—")}</span>
+                  <span className={`jb-done ${st === "done" ? "ok" : ""}`}>{st === "done" ? "✓ " : ""}Done when: {doneWords(s)}</span>
                   {r?.output && st !== "yours" && (
                     <details className="jb-out" open={st === "done" && r.output.length < 600}>
                       <summary>{s.kind === "model" || s.kind === "action" ? "What it handed on (the model’s words)" : s.kind === "claude" ? (run?.practice ? "Result" : "What it handed on (the Claude session’s words)") : s.kind === "compare" ? `What it handed on (your pick${r.value === 2 ? ", B" : r.value === 1 ? ", A" : ""})` : "Result"}</summary>
@@ -213,10 +262,11 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                     : <span className="jb-sub">Waiting on an approver to pick one.</span>)}
                   {mine && r && s.kind === "you" && (canAct ? <AnswerStep jobId={job.id} stepId={r.id} ask={s.ask} options={pickChoices(s, steps)} from={s.ask === "pick" && s.from ? `${map.findIndex((x) => x.key === s.from) + 1}, ${titles.get(s.from) ?? ""}` : null} unit={s.unit} title={s.title} pictures={s.ask === "choose" && s.from ? (files[s.from] ?? []).filter((f) => f.kind === "picture").map((f) => ({ id: f.id, name: f.name, url: f.url })) : []} /> : <span className="jb-sub">Waiting on an approver.</span>)}
                   {r && r.cost_usd > 0 && <span className="jb-sub">{money(r.cost_usd)}{r.agent_run_id ? <> · <Link href={`/runs/${r.agent_run_id}`}>the run</Link></> : null}</span>}
-                </div>
-              </div>
+                  </div>
+              </StepFold>
             );
           })}
+          </div>
           {job.steps.flatMap((s) => (s.kind === "compare" && scores[s.key]?.card ? [{ s, c: scores[s.key].card! }] : [])).map(({ s, c }) => {
             const w = shortName(models[c.winner] ?? c.winner);
             return <CompareCard key={s.key} jobId={job.id} stepKey={s.key} picks={scores[s.key].picks} winner={w} owner={owner}
@@ -239,7 +289,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
           <h1>{job.title}</h1>
           <div className="jb-row"><span className={`jb-chip ${chip.cls}`}>{chip.label}</span>
             <span className="jb-meta">{run ? `${run.practice ? "Practice run" : "Run"} · started ${when(run.started_at, tz)} · ${money(run.spent_usd)} of ${money(run.budget_usd)} · ${map.length} steps` : `${map.length} steps · budget ${money(job.budget_usd)} a run · ${startWords(job.start)}`}</span></div>
-          {job.why && <p className="jb-sub">{job.why}</p>}
+          {job.why && <ClampWhy text={job.why} />}
         </div>
         {owner && <Link href={`/jobs/new?job=${job.id}`} className="jb-btn dark tall jb-talk">{TALK_ICON}Talk to OPERATOR</Link>}
         {owner && <Link href={`/jobs/${job.id}/edit`} className="jb-btn tall">Edit map</Link>}
@@ -259,7 +309,6 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
       {run && run.version !== job.version && <p className="jb-note">This run uses the map as it was when it started (version {run.version}); the map has changed since.</p>}
       <div className="jb-split">
         {going && run ? <JobPulse runId={run.id} sig={pulseKey(steps)}>{stepsList}</JobPulse> : stepsList}
-        {canAct && <div className="jb-runfoot phone-only">{runButtons}</div>}
         <aside className="jb-side">
           {offers.map((s) => (
             <div key={s.key} className="jb-glass jb-box jb-hand">
@@ -302,6 +351,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
           })()}
         </aside>
       </div>
+      {canAct && <div className="jb-runfoot phone-only">{runButtons}</div>}
     </div>
   );
 }
