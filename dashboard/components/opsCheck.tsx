@@ -10,12 +10,14 @@ import { setEnabled } from "../actions";
 import { hideOpsRow, offDutyMany } from "../opsActions";
 import type { Finding, Fine, OpsFix } from "@/core/ops-rules";
 import { Modal, Toast, type Confirm } from "./client";
+import { useSwipeDown } from "./sheetTouch";
 
 export function OpsCheck({ findings, fine, checkedAt, owner, approver }: { findings: Finding[]; fine: Fine[]; checkedAt: string; owner: boolean; approver: boolean }) {
   const [gone, setGone] = useState<Record<string, true>>({});
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [ask, setAsk] = useState<{ c: Confirm; fix: Extract<OpsFix, { kind: "duty" }>; row: Finding } | null>(null);
   const [sheet, setSheet] = useState<Finding | null>(null);
+  const swipe = useSwipeDown<HTMLDivElement>({ onClose: () => setSheet(null), media: "(max-width: 720px)" });
   const [fineOpen, setFineOpen] = useState(false);
   const [busy, start] = useTransition();
   useEffect(() => {
@@ -98,7 +100,7 @@ export function OpsCheck({ findings, fine, checkedAt, owner, approver }: { findi
 
       {sheet && (
         <div className="ops-sheet-bg" onClick={() => setSheet(null)}>
-          <div className="ops-sheet" role="dialog" aria-modal="true" aria-label={sheet.title} onClick={(e) => e.stopPropagation()}>
+          <div ref={swipe} className="ops-sheet" role="dialog" aria-modal="true" aria-label={sheet.title} onClick={(e) => e.stopPropagation()}>
             <span className="ops-grab" aria-hidden="true" />
             <span className={`ops-lbl ${sheet.level}`}>{sheet.level === "fix" ? "Fix now" : "Worth a look"}</span>
             <h3>{sheet.title}</h3>

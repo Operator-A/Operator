@@ -13,6 +13,7 @@ import type { CardField } from "@/core/edit-rules";
 import type { CardRevision } from "@/core/revise-rules";
 import type { ActionResult } from "@/dashboard/actions";
 import { Select } from "@/dashboard/components/select";
+import { useSwipeDown } from "@/dashboard/components/sheetTouch";
 
 export const PencilIcon = () => <svg className="ce-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>;
 export const BackIcon = () => <svg className="ce-ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></svg>;
@@ -63,6 +64,7 @@ function CardLesson({ id, agentName, lesson }: { id: string; agentName: string; 
 /** Send back: one line for the agent, then its next revision comes back as a new card. */
 function SendBack({ id, agentName, next, max, className }: { id: string; agentName: string; next: number; max: number; className: string }) {
   const [open, setOpen] = useState(false);
+  const swipeSend = useSwipeDown<HTMLDivElement>({ onClose: () => setOpen(false), media: "(max-width: 760px)" });
   const [note, setNote] = useState("");
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [busy, start] = useTransition();
@@ -84,7 +86,7 @@ function SendBack({ id, agentName, next, max, className }: { id: string; agentNa
       {/* on <body>, so a card's entry animation (a transform) never becomes the sheet's frame */}
       {open && createPortal(
         <div className="modal-bg ce-sheet-bg" onClick={() => setOpen(false)}>
-          <div className="modal ce-sheet" role="dialog" aria-modal="true" aria-label={`Send back to ${agentName}`} onClick={(e) => e.stopPropagation()}>
+          <div ref={swipeSend} className="modal ce-sheet" role="dialog" aria-modal="true" aria-label={`Send back to ${agentName}`} onClick={(e) => e.stopPropagation()}>
             <span className="ce-grab" />
             <b className="ce-sheet-h">Send back to {agentName}</b>
             <span className="ce-sheet-p">{agentName} writes revision {next} with your note. Only the words change; who it goes to stays the same. {left > 0 ? `${left} more revision${left === 1 ? "" : "s"} after this one.` : "This is the last revision."}</span>

@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useId, useRef, useSt
 import type { ActionResult } from "../actions";
 import { Icon } from "./Icon";
 import { IntentLink } from "./intentLink";
+import { closeOnPressOutside } from "./sheetTouch";
 import { AUTO_RAIL_MAX_WIDTH, SIDE_COOKIE, SIDE_COOKIE_MAX_AGE, isRail, toggledSide, type SideMode } from "../compact-rules";
 import { LIVE_POLL_MS, liveKey, runOfPath, shouldRefresh } from "../live-rules";
 import { BACK_SLIDE, backHref, phoneParent } from "../phone-header-rules";
@@ -55,11 +56,12 @@ export function HeaderPop({ label, className, trigger, children, panelClass }: {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpenOn(null); };
+    // a finger's tap outside closes the panel and stops there, never also tapping what is under it (sheetTouch.ts)
+    const away = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) { closeOnPressOutside(e); setOpenOn(null); } };
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpenOn(null); };
-    document.addEventListener("mousedown", away);
+    document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
   }, [open]);
   return (
     <div className="hp" ref={ref}>

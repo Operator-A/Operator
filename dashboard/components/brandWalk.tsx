@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { keepBrand, pasteBrand } from "@/dashboard/brandActions";
+import { useSwipeDown } from "@/dashboard/components/sheetTouch";
 
 export function WalkKeep({ draftId, owner, next, editHref, finish }: { draftId: string | null; owner: boolean; next: string; editHref: string; finish?: () => Promise<{ ok: boolean; href?: string }> }) {
   const [msg, setMsg] = useState("");
@@ -83,6 +84,7 @@ export function WalkBar({ n, title, sub, questions, steps, note, other, later }:
   other: ReactNode; later: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const swipe = useSwipeDown<HTMLDivElement>({ onClose: () => setOpen(false) });
   return (
     <div className="bw-pbar">
       <button type="button" className="bw-pb" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
@@ -94,7 +96,7 @@ export function WalkBar({ n, title, sub, questions, steps, note, other, later }:
       {open && (
         <div className="bw-sheet" role="dialog" aria-modal="true" aria-label="Sections and questions">
           <button type="button" className="bw-sheet-bg" aria-label="Close" onClick={() => setOpen(false)} />
-          <div className="bw-sheet-in">
+          <div ref={swipe} className="bw-sheet-in">
             <span className="bw-grab" aria-hidden="true" />
             {questions.length > 0 && (
               <div className="bw-sg">

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { EVIDENCE_CAPS, keepChoices, keepNeedsOwner, keptWhereWords, type DeskSince, type EffectView, type Evidence, type KeepWhere, type LessonView } from "@/core/learning-rules";
 import { Select } from "@/dashboard/components/select";
+import { useSwipeDown } from "@/dashboard/components/sheetTouch";
 
 type Result = { ok: boolean; text: string };
 
@@ -25,10 +26,11 @@ export function KeepPicker({ agentName, deptName, owner, busy, onKeep, onClose, 
   const [skill, setSkill] = useState(skills?.[0]?.id ?? "");
   const choices = keepChoices(agentName, deptName);
   const canSkill = !!skills?.length && !!onSkill;
+  const swipe = useSwipeDown<HTMLDivElement>({ onClose, media: "(max-width: 720px)" });
   return (
     <>
       <div className="ls-scrim" onClick={onClose} aria-hidden="true" />
-      <div className="ls-sheet" role="dialog" aria-label={`Keep ${agentName}’s lesson for…`} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
+      <div ref={swipe} className="ls-sheet" role="dialog" aria-label={`Keep ${agentName}’s lesson for…`} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
         <b className="ls-sheet-h">Keep {agentName}’s lesson for…</b>
         <div className="ls-opts" role="radiogroup">
           {choices.map((c) => {
