@@ -3457,8 +3457,9 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .ov-legend span { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--jb-ink2); } .ov-legend b { color: var(--ink); }
 .ov-sw { width: 14px; height: 14px; border-radius: 4px; flex: none; display: inline-block; box-shadow: inset 0 0 0 1px rgba(20, 20, 26, .06); }
 .ov-split { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
-.ov-grid { flex: 999 1 640px; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 16px; }
-.ov-dept { border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+/* auto-fit, not auto-fill: no empty tracks, so the departments stretch to the side panel on wide screens (decided 2026-12-15) */
+.ov-grid { flex: 999 1 640px; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 16px; }
+.ov-dept { border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 14px; container-type: inline-size; }
 .ov-dhead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; } .ov-dhead b { font-size: 17px; } .ov-dhead span { font-size: 13px; color: var(--jb-mut); }
 .ov-job { border-radius: 16px; border: 1px solid var(--jb-line); padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; background-color: var(--ov-paper);
   background-image: linear-gradient(var(--ov-grid) 1px, transparent 1px), linear-gradient(90deg, var(--ov-grid) 1px, transparent 1px); background-size: 22px 22px; }
@@ -3467,7 +3468,7 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .ov-steps { display: flex; flex-wrap: wrap; gap: 10px 4px; }
 .ov-cell { width: 74px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
 .ov-lbl { font-size: 11.5px; line-height: 1.3; color: var(--jb-ink2); text-align: center; overflow-wrap: break-word; hyphens: auto; }
-.ov-sq { all: unset; box-sizing: border-box; cursor: pointer; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; transition: transform .15s;
+.ov-sq { all: unset; box-sizing: border-box; cursor: pointer; width: var(--ov-sq, 44px); height: var(--ov-sq, 44px); border-radius: 12px; display: grid; place-items: center; transition: transform .15s;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 1px 3px rgba(20, 20, 26, .1); }
 .ov-sq:hover { transform: translateY(-2px); }
 .ov-sq:focus-visible { outline: 2px solid var(--jb-dark); outline-offset: 3px; }
@@ -3492,6 +3493,25 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .ov-ready-t { display: flex; flex-direction: column; gap: 2px; }
 .ov-ready-t b { font-size: 14px; }
 .ov-side { flex: 1 1 300px; max-width: 360px; min-width: 280px; display: flex; flex-direction: column; gap: 16px; }
+/* wider departments get bigger squares (--ov-sq also sizes the loading screen's squares) and labels; phone keeps its own compact squares (max-width: 720px below) */
+@media (min-width: 721px) {
+  @container (min-width: 480px) {
+    .ov-steps { gap: 12px 6px; --ov-sq: 52px; }
+    .ov-cell { width: 88px; gap: 6px; }
+    .ov-sq { border-radius: 14px; }
+    .ov-sq > svg { width: 21px; height: 21px; }
+    .ov-lbl { font-size: 12px; }
+  }
+  @container (min-width: 560px) {
+    .ov-steps { gap: 14px 8px; --ov-sq: 60px; }
+    .ov-cell { width: 100px; }
+    .ov-sq { border-radius: 16px; }
+    .ov-sq > svg { width: 24px; height: 24px; }
+    .ov-lbl { font-size: 12.5px; }
+    .ov-jname { font-size: 15px; }
+    .ov-dhead b { font-size: 18px; }
+  }
+}
 .ov-step { border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
 .ov-sname { font-size: 18px; letter-spacing: -.01em; }
 .ov-fact { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }

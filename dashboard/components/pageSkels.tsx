@@ -65,7 +65,7 @@ export function OverviewSkel({ view }: { view: "map" | "list" }) {
                   {Array.from({ length: jobs }, (_, j) => (
                     <div key={j} className="ov-job">
                       <div className="ov-jhead"><Sk w="45%" h={15} /><Sk w={80} h={22} r={999} style={{ marginLeft: "auto" }} /></div>
-                      <div className="ov-steps">{Array.from({ length: 4 - (j % 2) }, (_, s) => <div key={s} className="ov-cell"><Sk w={44} h={44} r={12} /><Sk w={56} h={10} /></div>)}</div>
+                      <div className="ov-steps">{Array.from({ length: 4 - (j % 2) }, (_, s) => <div key={s} className="ov-cell"><Sk w="var(--ov-sq, 44px)" h={44} r={12} style={{ height: "var(--ov-sq, 44px)" }} /><Sk w={56} h={10} /></div>)}</div>
                     </div>
                   ))}
                 </section>
