@@ -47,8 +47,7 @@ The full rules are in `CLAUDE.md` ("Hard rules"). A pull request can't loosen th
 
 ## Free and open source
 
-OPERATOR charges nobody. There is no plan and no credits: every model runs on your own keys. If it helps you, please
-star the repo.
+OPERATOR charges nobody. There is no plan and no credits: every model runs on your own keys.
 
 ## Run it
 
@@ -88,3 +87,9 @@ npm run build
 ## License
 
 AGPL-3.0 (`LICENSE`), all of it. Contributions need the CLA (`CONTRIBUTING.md`, `CLA.md`).
+
+## Support OPERATOR
+
+OPERATOR is free and open source. If it helps you, please
+[star it on GitHub](https://github.com/Operator-A/Operator) so others find it, or
+[buy me a coffee](https://buymeacoffee.com/operatorintelligence) to help keep it going.
