@@ -395,8 +395,21 @@ pictures sent together with earlier steps' pictures, desk first); a video step's
 instead of an earlier step. Only the owner's save sets either; the chat copies them as they are and pointing a video at a
 step drops its `fromDesk`. Every start reads the desk before preflight, which stops a step whose desk file is gone ("Step 6
 looks at a desk file that's gone. Pick another on Edit map."), and the runner blocks the same way. A picture model that
-doesn't look at pictures gets each desk picture's name only. Model steps reading desk files is slice 3. Until the migration
-is applied the job page says the desk isn't set up yet and every step runs as before. Tested by `check:job-desk`.
+doesn't look at pictures gets each desk picture's name only. Until the migration is applied the job page says the desk isn't
+set up yet and every step runs as before. Tested by `check:job-desk`.
+Model steps read files (picture references slice 3, decided 2026-12-15): a model step's `reads` lists desk ids and keys of
+earlier steps that hand files on (an upload, a pick or a picture step, which it then waits on), ticked under Reads files on
+Edit map, at most `READ_CAPS.perStep` (3); only the owner's save sets it, and a chat reply keeps the owner's picks and never
+adds one (`keepReads`). When the step runs, `readsFor` in `core/jobmaps.ts` takes desk files first, then those steps'
+files: the first 3 go in, the rest by name. A text file (TXT, MD, CSV) goes in as its words, cut at 40,000 characters and
+fenced as data. A PDF or picture goes in as the real file, on the business's own key, only to a model in `FILE_READERS`
+(`core/job-desk-rules.ts`: Claude Opus, Sonnet and Haiku as document and image blocks; GPT-6.2 Sol on the Responses API as
+`input_file` and `input_image`, checked against both providers' docs 2026-12-15); any other model gets its name only, and
+the editor says so. A PDF's pages are counted in code and over 100 blocks the step; every file's tokens are counted in code
+(4,500 a PDF page, 5,000 a picture, a character a third of a token) and priced on the model's own price before the run, and a
+step whose files cost more than it may spend blocks before it starts. The files ride in the run's first message ahead of the
+step's words (`attach` on `runExplore`), and `core/llm-wire.ts` carries them to other providers as data URLs. A file is data:
+it never picks a recipient, URL, product or category. Tested by `check:job-desk`.
 A job's page on a phone (job pages on phone slice 1, decided 2026-12-15, the approved mockup "A. Compact rows"): the steps
 are one grouped list of rows, each its number, its name, the model's mark with who does it and its level (or where it
 stands in the run), the marks of the connections it uses (at most three) and a chevron; a tap opens Reads (earlier steps

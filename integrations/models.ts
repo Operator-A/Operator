@@ -32,7 +32,8 @@ const LIST: ModelDef[] = [
   { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", provider: "anthropic", in: 2 * M, out: 10 * M, caps: ["structured-output", "anthropic-web-search", "pdf", "reasoning"] },
   // prompts up to 100K tokens; every agent's prompt is a few thousand
   { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", provider: "anthropic", in: 0.1 * M, out: 0.5 * M, caps: ["structured-output", "anthropic-web-search", "pdf", "reasoning"] },
-  // Other providers: no Claude web search (server tools run on Claude's side), no PDFs through our wire
+  // Other providers: no Claude web search (server tools run on Claude's side). A job's model step sends PDFs and
+  // pictures only to the models in FILE_READERS (core/job-desk-rules.ts, picture references slice 3)
   { id: "gpt-6.2-sol", label: "GPT-6.2 Sol", provider: "openai", in: 2 * M, cacheIn: 0.1 * M, out: 10 * M, caps: ["structured-output", "reasoning"] },
   { id: "grok-4.7", label: "Grok 4.7", provider: "xai", in: 2 * M, cacheIn: 0.5 * M, out: 6 * M, caps: ["structured-output", "reasoning"] },
   { id: "grok-4.3", label: "Grok 4.3", provider: "xai", in: 1.25 * M, cacheIn: 0.2 * M, out: 2.5 * M, caps: ["structured-output", "reasoning"] },

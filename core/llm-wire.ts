@@ -5,7 +5,8 @@
 // without a network.
 //
 // What only Claude has is dropped on the way out: thinking blocks, server tools (web search and fetch
-// run on Claude's side) and cache markers. The runner never offers server tools to these models.
+// run on Claude's side) and cache markers. Files a model step reads (picture references slice 3) go across as data URLs:
+// image_url and file parts on chat, input_image and input_file on the Responses API (shapes checked 2026-12-15). The runner never offers server tools to these models.
 
 /** The Claude-shaped request the runner sends (a structural subset of the SDK types, so this file needs no SDK). */
 export interface ClaudeTurn {
@@ -19,9 +20,26 @@ export interface ClaudeTurn {
 
 export type ChatMessage =
   | { role: "system"; content: string }
-  | { role: "user"; content: string }
+  | { role: "user"; content: string | ChatPart[] }
   | { role: "assistant"; content: string | null; tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[] }
   | { role: "tool"; tool_call_id: string; content: string };
+
+/** Parts of a user message that carries files (picture references slice 3): words, a picture and a PDF, each as a data URL. */
+export type ChatPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } }
+  | { type: "file"; file: { filename: string; file_data: string } };
+
+type Source = { type?: unknown; media_type?: unknown; data?: unknown };
+/** A Claude image or document block (base64 only) as a chat part; anything else, null. */
+function fileParts(b: Block & { source?: Source; title?: unknown }): ChatPart | null {
+  const src = b.source;
+  if (!src || src.type !== "base64" || typeof src.media_type !== "string" || typeof src.data !== "string") return null;
+  const url = `data:${src.media_type};base64,${src.data}`;
+  if (b.type === "image") return { type: "image_url", image_url: { url } };
+  if (b.type === "document" && src.media_type === "application/pdf") return { type: "file", file: { filename: typeof b.title === "string" && b.title ? b.title : "file.pdf", file_data: url } };
+  return null;
+}
 
 export interface ChatRequest {
   model: string;
@@ -72,7 +90,10 @@ export function toChat(t: ClaudeTurn): ChatRequest {
     // a user turn: tool results become tool messages, in order, then any text the runner added after them
     for (const b of blocks) if (b.type === "tool_result" && typeof b.tool_use_id === "string") messages.push({ role: "tool", tool_call_id: b.tool_use_id, content: textOf(b.content) || "(no output)" });
     const text = blocks.filter((b) => b.type === "text" && typeof b.text === "string").map((b) => b.text as string).join("\n");
-    if (text) messages.push({ role: "user", content: text });
+    // files the runner attached (a model step's reads) go first, as parts, in the order they came
+    const files = blocks.map((b) => (b.type === "image" || b.type === "document" ? fileParts(b) : null)).filter((x): x is ChatPart => !!x);
+    if (files.length) messages.push({ role: "user", content: [...files, ...(text ? [{ type: "text" as const, text }] : [])] });
+    else if (text) messages.push({ role: "user", content: text });
   }
   const tools = (t.tools as Block[])
     .filter((x) => !x.type && typeof x.name === "string" && x.input_schema && typeof x.input_schema === "object")
@@ -108,8 +129,18 @@ export function fromChat(r: ChatResponse): ClaudeReply {
 
 export type ResponsesItem =
   | { role: "user" | "assistant"; content: string }
+  | { role: "user"; content: ResponsesPart[] }
   | { type: "function_call"; call_id: string; name: string; arguments: string }
   | { type: "function_call_output"; call_id: string; output: string };
+
+export type ResponsesPart =
+  | { type: "input_text"; text: string }
+  | { type: "input_image"; image_url: string }
+  | { type: "input_file"; filename: string; file_data: string };
+
+const toInput = (p: ChatPart): ResponsesPart => p.type === "text" ? { type: "input_text", text: p.text }
+  : p.type === "image_url" ? { type: "input_image", image_url: p.image_url.url }
+  : { type: "input_file", filename: p.file.filename, file_data: p.file.file_data };
 
 export interface ResponsesRequest {
   model: string;
@@ -137,7 +168,7 @@ export function toResponses(t: ClaudeTurn): ResponsesRequest {
   let instructions: string | undefined;
   for (const m of chat.messages) {
     if (m.role === "system") instructions = m.content;
-    else if (m.role === "user") input.push({ role: "user", content: m.content });
+    else if (m.role === "user") input.push(typeof m.content === "string" ? { role: "user", content: m.content } : { role: "user", content: m.content.map(toInput) });
     else if (m.role === "tool") input.push({ type: "function_call_output", call_id: m.tool_call_id, output: m.content });
     else {
       if (m.content) input.push({ role: "assistant", content: m.content });

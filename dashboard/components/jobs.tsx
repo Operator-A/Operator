@@ -16,7 +16,7 @@ import { OverviewMap } from "./overview";
 import { InClaude } from "./inClaude";
 import type { FileView } from "@/core/job-files";
 import type { DeskView } from "@/core/job-desk";
-import { DESK_CAPS, deskBadge, deskFromWords, deskRoomWords } from "@/core/job-desk-rules";
+import { DESK_CAPS, deskBadge, deskFromWords, deskRoomWords, isDeskId } from "@/core/job-desk-rules";
 import { DeskUpload, JobTabs, PutOnDesk, TakeOff } from "@/dashboard/components/jobDesk";
 import { imageModel } from "@/core/image-rules";
 import { sizeWords } from "@/core/job-file-rules";
@@ -254,12 +254,16 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                       <p>{r.output}</p>
                     </details>
                   )}
-                  {(s.kind === "picture" || (s.kind === "video" && s.fromDesk)) && (() => {
-                    // what it looks at: earlier steps' pictures and desk pictures (picture references slice 2)
-                    const steps_ = s.kind === "picture" ? s.waitsOn.flatMap((k) => { const n = map.findIndex((x) => x.key === k); return n >= 0 && givesPictures(map[n]) ? [`${n + 1}. ${map[n].title}`] : []; }) : [];
-                    const fromDesk = (s.kind === "picture" ? s.desk ?? [] : s.fromDesk ? [s.fromDesk] : []).map((id) => `Desk · ${deskName.get(id) ?? "a file that's gone"}`);
+                  {(s.kind === "picture" || (s.kind === "video" && s.fromDesk) || (s.kind === "model" && s.reads?.length)) && (() => {
+                    // what it looks at: earlier steps' pictures and desk pictures (picture references slice 2); what a model step
+                    // reads: the files it was given (slice 3)
+                    const keys = s.kind === "picture" ? s.waitsOn : s.kind === "model" ? (s.reads ?? []).filter((k) => !isDeskId(k)) : [];
+                    const steps_ = keys.flatMap((k) => { const n = map.findIndex((x) => x.key === k); return n >= 0 && givesPictures(map[n]) ? [`${n + 1}. ${map[n].title}`] : []; });
+                    const ids = s.kind === "picture" ? s.desk ?? [] : s.kind === "model" ? (s.reads ?? []).filter(isDeskId) : s.fromDesk ? [s.fromDesk] : [];
+                    const fromDesk = ids.map((id) => `Desk · ${deskName.get(id) ?? "a file that's gone"}`);
                     const all = [...steps_, ...fromDesk];
-                    return all.length ? <span className="jb-sub jd-looked">{s.kind === "video" ? "Starts from" : st === "done" ? "Looked at" : "Looks at"}: {all.join(" · ")}</span> : null;
+                    const word = s.kind === "video" ? "Starts from" : s.kind === "model" ? (st === "done" ? "Read" : "Reads") : st === "done" ? "Looked at" : "Looks at";
+                    return all.length ? <span className="jb-sub jd-looked">{word}: {all.join(" · ")}</span> : null;
                   })()}
                   {files[s.key]?.length ? <StepFiles files={files[s.key]} put={putting} /> : null}
                   {putting && st === "done" && r?.output && (s.kind === "model" || s.kind === "compare" || s.kind === "claude" || (s.kind === "you" && s.ask === "text")) && (
