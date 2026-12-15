@@ -81,14 +81,16 @@ export function OverviewSkel({ view }: { view: "map" | "list" }) {
 }
 
 /** A step row on a job's page or in the editor: its number and a card. */
+/** Steps: on a computer a numbered card each; on a phone one grouped list of rows (number, name, who). */
 function StepRows({ n, rail = true }: { n: number; rail?: boolean }) {
   return (
     <div className="jb-slist">
       {Array.from({ length: n }, (_, i) => (
         <div key={i} className="jb-step">
           {rail && <div className="jb-rail"><span className="jb-n wait">{i + 1}</span>{i < n - 1 && <span className="jb-line" />}</div>}
-          <div className="jb-glass jb-card wait" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <Sk w="50%" h={18} /><Sk w="80%" /><Sk w="40%" />
+          <div className="jb-glass jb-card wait">
+            <div className="jb-fhead"><span className="jb-n wait">{i + 1}</span><span className="jb-fmain"><Sk w="62%" h={15} /><Sk w="38%" h={11} /></span></div>
+            <div className="jb-fbody"><div style={{ display: "flex", flexDirection: "column", gap: 10 }}><Sk w="50%" h={18} /><Sk w="80%" /><Sk w="40%" /></div></div>
           </div>
         </div>
       ))}
