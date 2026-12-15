@@ -51,13 +51,14 @@ const clean = (v: unknown, max: number) => (typeof v === "string" ? v.replace(NO
  * given, or isn't connected, becomes the owner's own step, and each such change is listed in `left`. Doers, teammates,
  * Check it first and any schedule are dropped: a draft is words, starts by hand, and only the owner's save grants.
  */
-export function cleanDraft(raw: unknown, cat: Catalog, avail: ReadonlySet<string> | null, fallbackModel: string): { map: JobMap; left: string[]; problems: string[] } {
+export function cleanDraft(raw: unknown, cat: Catalog, avail: ReadonlySet<string> | null, fallbackModel: string, opts: { maxSteps?: number; own?: ReadonlySet<string> } = {}): { map: JobMap; left: string[]; problems: string[] } {
+  const most = opts.maxSteps ?? JOB_DRAFT_CAPS.steps;
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const left: string[] = [];
   const ok = (t: string) => avail === null || avail.has(t);
   const labelOf = (t: string) => cat.tools[t]?.label ?? t;
-  const list = (Array.isArray(r.steps) ? r.steps : []).slice(0, JOB_DRAFT_CAPS.steps);
-  if (Array.isArray(r.steps) && r.steps.length > JOB_DRAFT_CAPS.steps) left.push(`Only the first ${JOB_DRAFT_CAPS.steps} steps were kept.`);
+  const list = (Array.isArray(r.steps) ? r.steps : []).slice(0, most);
+  if (Array.isArray(r.steps) && r.steps.length > most) left.push(`Only the first ${most} steps were kept.`);
   const steps = list.map((x, i) => {
     const st = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
     const title = s(st.title, 80) || `Step ${i + 1}`;
@@ -88,10 +89,13 @@ export function cleanDraft(raw: unknown, cat: Catalog, avail: ReadonlySet<string
       const stand = !named && options.length >= 2 && options.every((o) => PLACEHOLDER.test(o)) ? [...writers].reverse().find((y) => waits.includes(y.key))?.key as string | undefined : undefined;
       const from = st.ask === "pick" ? named || stand || "" : "";
       if (from) return { ...base, kind, ask: "pick", options: [], from, doneWhen: base.doneWhen || "You picked" };
+      // an upload (decided 2026-12-15): a picture or PDF the owner adds each run, for later steps to use
+      if (st.ask === "file") return { ...base, kind, ask: "file", options: [], doneWhen: "Your file is uploaded and checked" };
       const pick = st.ask === "pick" && options.length >= 2;
       return { ...base, kind, ask: pick ? "pick" : "done", options: pick ? options : [], doneWhen: pick ? "You picked" : "You ticked done" };
     }
-    left.push(`“${title}” had no doer OPERATOR knows, so it stays with you.`);
+    // a step the map already had that a draft can't write (a picture, a video…) is put back as it was by keepOwnKinds
+    if (!(typeof st.key === "string" && opts.own?.has(st.key))) left.push(`“${title}” had no doer OPERATOR knows, so it stays with you.`);
     return { ...base, kind: "you", ask: "done", options: [], doneWhen: "You ticked done" };
   });
   const budget = Number(r.budgetUsd);

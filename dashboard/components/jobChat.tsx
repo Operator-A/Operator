@@ -14,7 +14,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { noteJobEdits, talkJob, saveJobMap, saveTalkJob, startJobRun, undoJobChange } from "@/dashboard/jobmapActions";
+import { noteJobEdits, putBackJobStep, talkJob, saveJobMap, saveTalkJob, startJobRun, undoJobChange } from "@/dashboard/jobmapActions";
 import { setPhoneTitle } from "@/dashboard/phone-title-store";
 import { JobEditor } from "@/dashboard/components/jobsClient";
 import { Toast } from "@/dashboard/components/client";
@@ -151,6 +151,12 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
     const r = await undoJobChange(talk.id, turnId).catch(failed);
     if (r.ok && r.turns && r.map) { live.current = null; setTalk({ id: talk.id, turns: r.turns, map: r.map, left: r.left ?? talk.left }); } else setErr(r.text);
   };
+  const back = async (turnId: string, key: string) => {
+    if (!talk?.id || waiting !== null) return;
+    setErr(null);
+    const r = await putBackJobStep(talk.id, turnId, key).catch(failed);
+    if (r.ok && r.turns && r.map) { live.current = null; setTalk({ id: talk.id, turns: r.turns, map: r.map, left: r.left ?? talk.left }); } else setErr(r.text);
+  };
   // Save map saves the map as it stands; Practice run is the owner's tap on both: it saves the map, then starts a practice
   // run of it, which delivers nothing
   const save = (practice = false) => startSave(async () => {
@@ -269,7 +275,15 @@ export function JobChat({ draft, seed, job, startLive, picks, total, chats = [],
                           </button>
                         </div>
                       ))}
-                      {t.change.removed.length > 0 && <span className="jb-sub">Taken off: {t.change.removed.join(", ")}</span>}
+                      {t.change.removed.length > 0 && (t.change.removedKeys?.length === t.change.removed.length && !t.change.undone ? (
+                        <div className="jc-off">
+                          <span className="jc-off-h">Taken off</span>
+                          {t.change.removed.map((title, i) => {
+                            const key = t.change!.removedKeys![i], isBack = t.change!.back?.includes(key);
+                            return <div key={key} className="jc-off-row"><span className={isBack ? "" : "gone"}>{title}</span>{isBack ? <span className="jc-off-ok">Put back</span> : <button type="button" className="jb-btn" onClick={() => void back(t.id, key)} disabled={waiting !== null}>Put back</button>}</div>;
+                          })}
+                        </div>
+                      ) : <span className="jb-sub">Taken off: {t.change.removed.join(", ")}</span>)}
                       {t.change.undone ? <span className="jb-sub">Undone</span> : t.id === canUndo && <div className="jc-undo"><button type="button" className="jb-btn" onClick={() => void undo(t.id)} disabled={waiting !== null}>Undo</button></div>}
                     </div>
                   )}

@@ -16,7 +16,7 @@ import { modelClient } from "@/integrations/llm";
 import { modelDef } from "@/integrations/models";
 import { BY_HAND, JOBMAP_CAPS, readMap, type JobMap } from "@/core/jobmap-rules";
 import { cleanDraft, parseDraftText, type DraftTool } from "@/core/job-draft-rules";
-import { BLANK_LINE, CHAT_TRIGGER, JOB_CHAT_CAPS, JOB_LINE, OPEN_CHATS, SAVED_LINE, chatPrompt, diffMaps, handNotes, keepOwnKinds, libraryIntro, openChatOf, readMessage, readReply, undoable, type ChatTurn, type OpenChat, type StoredChange, type TurnRole } from "@/core/job-chat-rules";
+import { BLANK_LINE, CHAT_TRIGGER, JOB_CHAT_CAPS, JOB_LINE, OPEN_CHATS, SAVED_LINE, chatPrompt, chatStepCap, chatWrites, diffMaps, handNotes, keepOwnKinds, putBack, libraryIntro, openChatOf, readMessage, readReply, undoable, type ChatTurn, type OpenChat, type StoredChange, type TurnRole } from "@/core/job-chat-rules";
 import { JOB_DRAFT_CAPS } from "@/core/job-draft-rules";
 import { drafter, loadDraft, missing } from "@/core/job-drafts";
 import { getJob, saveJob, type JobRow } from "@/core/jobmaps";
@@ -32,7 +32,7 @@ type Out = ({ ok: true } & Talk) | { ok: false; text: string; id?: string; turns
 // a turn as the browser gets it: the map a change replaced stays on the server, for Undo
 const toTurn = (r: Record<string, unknown>): ChatTurn => {
   const c = (r.change as StoredChange | null) ?? null;
-  const change = c ? { head: c.head, items: c.items, removed: c.removed, ...(c.undone ? { undone: true } : {}) } : null;
+  const change = c ? { head: c.head, items: c.items, removed: c.removed, ...(c.removedKeys ? { removedKeys: c.removedKeys } : {}), ...(c.back?.length ? { back: c.back } : {}), ...(c.undone ? { undone: true } : {}) } : null;
   return { id: String(r.id), role: (["owner", "operator", "note"].includes(String(r.role)) ? r.role : "note") as TurnRole, text: String(r.text ?? ""),
     ask: String(r.ask ?? ""), chips: Array.isArray(r.chips) ? (r.chips as unknown[]).map(String) : [], change, at: String(r.created_at) };
 };
@@ -206,7 +206,7 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
   if ((await repliesToday(agent)) >= JOB_CHAT_CAPS.perDay) return { ok: false, id, turns, text: `That’s ${JOB_CHAT_CAPS.perDay} replies today, the most a day. Open the map and carry on by hand, or come back tomorrow.` };
   let answer: string | null = null;
   const run = await withRun(agent, CHAT_TRIGGER, async () => {
-    const prompt = chatPrompt({ turns, map: base, tools: p.tools, models: p.models });
+    const prompt = chatPrompt({ turns, map: base, tools: p.tools, models: p.models, maxSteps: chatStepCap(base) });
     const system = "You are OPERATOR, a small business's operations tool, mapping a job with its owner. Answer with only the JSON asked for.";
     const maxOut = maxOutFor(m, tokensIn(system + prompt), JOB_CHAT_CAPS.usd, 5000);
     if (maxOut < 400) return { status: "skipped", summary: `The reply would pass the $${JOB_CHAT_CAPS.usd.toFixed(2)} cap on ${m.label}.` };
@@ -220,7 +220,8 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
 
   // the map it handed back, cleaned in code; the tools already on the map (the owner may have picked one by hand) stay allowed
   const allowed = new Set([...p.avail, ...base.steps.flatMap((s) => ("tools" in s ? s.tools : []))]);
-  const cleaned = reply.map ? cleanDraft(reply.map, cat, allowed, model) : { map: base, left: [] as string[] };
+  const own = new Set(base.steps.filter((s) => !chatWrites(s)).map((s) => s.key));
+  const cleaned = reply.map ? cleanDraft(reply.map, cat, allowed, model, { maxSteps: chatStepCap(base), own }) : { map: base, left: [] as string[] };
   // what the owner set by hand rides along: when it starts, the budget, and Check it first and a teammate on a step they kept
   const was = new Map(base.steps.map((s) => [s.key, s] as const));
   const map: JobMap = keepOwnKinds(base, {
@@ -233,7 +234,7 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
       const hand = w as typeof s;
       return { ...s, ...(s.kind === "model" && hand.kind === "model" && hand.check ? { check: true } : {}), ...(hand.teammate ? { teammate: hand.teammate } : {}) };
     }),
-  });
+  }, reply.map);
   const diff = diffMaps(base, map, labels);
   const change: StoredChange | null = diff ? { ...diff, before: base } : null;
   const saved = await db().from("job_drafts").update({ map, left_out: cleaned.left }).eq("id", id);
@@ -257,6 +258,34 @@ export async function noteEdits(draftId: string, live: unknown): Promise<Out> {
   if ("error" in notes) return { ok: false, id: draftId, turns: had.turns, text: notes.error };
   if (notes.length) await touch(draftId);
   return { ok: true, id: draftId, turns: [...had.turns, ...notes], map: notes.length ? now : was, left: had.left };
+}
+
+/**
+ * Put back on a change card (decided 2026-12-15): a step that reply took off goes back on the draft from the map that reply
+ * replaced (kept with the change on the server, read again through readMap), at its old place; the card marks it back and
+ * a note says so. No model call. The caller checks the owner first.
+ */
+export async function putBackStep(draftId: string, turnId: string, key: string): Promise<Out> {
+  const had = await loadTalk(draftId);
+  if (!had) return { ok: false, text: "This draft is gone or more than two weeks old. Start a new job." };
+  const row = await db().from("job_draft_turns").select("change").eq("id", turnId).eq("draft_id", draftId).single();
+  const c = (row.data?.change as StoredChange | null) ?? null;
+  if (row.error || !c?.before || c.undone || !c.removedKeys?.includes(key)) return { ok: false, id: draftId, turns: had.turns, text: "That step can’t be put back. Add it on the map by hand instead." };
+  const cat = await jobCatalogNow();
+  const now = readMap(had.map, cat).map;
+  const next = putBack(readMap(c.before, cat).map, now, key);
+  if (!next) return { ok: false, id: draftId, turns: had.turns, text: "That step is already on the map." };
+  const map = readMap(next, cat).map;
+  const saved = await db().from("job_drafts").update({ map }).eq("id", draftId);
+  if (saved.error) return { ok: false, id: draftId, turns: had.turns, text: missing(saved.error.message) };
+  const back = [...new Set([...(c.back ?? []), key])];
+  await db().from("job_draft_turns").update({ change: { ...c, back } }).eq("id", turnId);
+  const title = c.removed[c.removedKeys.indexOf(key)] ?? "that step";
+  const put = await db().from("job_draft_turns").insert({ draft_id: draftId, role: "note", text: `You put back “${title.slice(0, 60)}”` }).select(COLS).single();
+  if (put.error || !put.data) return { ok: false, id: draftId, turns: had.turns, text: missingTurns(put.error?.message ?? "The note wasn’t kept.") };
+  await touch(draftId);
+  const turns = had.turns.map((t) => (t.id === turnId && t.change ? { ...t, change: { ...t.change, back } } : t));
+  return { ok: true, id: draftId, turns: [...turns, toTurn(put.data)], map, left: had.left };
 }
 
 /**

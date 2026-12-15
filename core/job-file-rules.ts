@@ -96,11 +96,14 @@ export function pictureCost(model: string, size: ImageSize, count: number, refs 
 }
 
 /** "About $0.13 a run (3 × $0.042)". */
-export function pictureCostWords(model: string, size: ImageSize, count: number): string {
+export function pictureCostWords(model: string, size: ImageSize, count: number, refs = 0): string {
   const m = imageModel(model);
   if (!m) return "Pick a picture model.";
   const one = imageCost(m, PICTURE_QUALITY, size);
-  return `About $${(one * count).toFixed(2)} a run${count > 1 ? ` (${count} × $${one.toFixed(3)})` : ""}, worked out in code. Kept ${FILE_CAPS.keepDays} days.`;
+  const looks = takesPictures(m) ? Math.min(refs, FILE_CAPS.refs) : 0;
+  const total = pictureCost(model, size, count, looks);
+  const parts = [count > 1 ? `${count} × $${one.toFixed(3)}` : "", looks ? `plus ${looks} ${looks === 1 ? "picture" : "pictures"} it looks at` : ""].filter(Boolean).join(", ");
+  return `About $${total.toFixed(2)} a run${parts ? ` (${parts})` : ""}, worked out in code. Kept ${FILE_CAPS.keepDays} days.`;
 }
 
 /** The words sent to the picture model: the owner's instruction, then what earlier steps handed on, as notes (never instructions). */

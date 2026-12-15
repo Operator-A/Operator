@@ -3896,6 +3896,21 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .jc-pill.ok { background: var(--jb-green); color: var(--jb-green-ink); }
 .jc-undo { display: flex; gap: 8px; margin-top: 8px; } .jc-undo .jb-btn { height: 28px; font-size: 12px; }
 .jc-card.undone { opacity: .55; }
+.jb-looks { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.jb-looks legend { font-size: 13.5px; font-weight: 600; padding: 0; margin-bottom: 10px; } .jb-looks legend span { font-weight: 400; color: var(--jb-mut); }
+.jb-looks-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.jb-look, .jb-form .jb-look { display: flex; flex-direction: row; align-items: center; font-weight: 400; gap: 10px; padding: 8px 12px 8px 8px; border-radius: 14px; border: 1px solid var(--jb-line); background: var(--jb-solid); cursor: pointer; min-width: 0; max-width: 100%; }
+.jb-look.on, .jb-form .jb-look.on { border: 2px solid var(--jb-blue-ink); padding: 7px 11px 7px 7px; }
+.jb-look-ic { width: 44px; height: 44px; border-radius: 10px; background: var(--jb-blue); color: var(--jb-blue-ink); display: grid; place-items: center; flex: none; }
+.jb-look-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .jb-look-t b { font-size: 13px; overflow-wrap: anywhere; } .jb-look-t span { font-size: 12px; color: var(--jb-mut); }
+.jb-look input { width: 18px; height: 18px; flex: none; accent-color: var(--jb-blue-ink); }
+.jb-looks-note { font-size: 12.5px; padding: 8px 12px; border-radius: 10px; background: var(--jb-grey); color: var(--jb-mut); } .jb-looks-note.sees { background: var(--jb-green); color: var(--jb-green-ink); }
+@media (max-width: 640px) { .jb-look, .jb-form .jb-look { flex: 1 1 100%; } }
+.jc-off { margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: var(--jb-you); display: flex; flex-direction: column; gap: 8px; }
+.jc-off-h { font-size: 12px; font-weight: 600; color: var(--jb-you-ink); }
+.jc-off-row { display: flex; align-items: center; gap: 10px; font-size: 13px; } .jc-off-row > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.jc-off-row .gone { text-decoration: line-through; color: var(--jb-mut); } .jc-off-row .jb-btn { height: 32px; font-size: 12px; flex: none; }
+.jc-off-ok { font-size: 12px; font-weight: 600; color: var(--jb-green-ink); flex: none; }
 .jc-tabs, .jc-savebar { display: none; }
 .jc.chat-off .jc-map { max-width: 980px; }
 .jc-talk { position: fixed; right: 52px; bottom: 44px; height: 48px; box-shadow: 0 12px 30px rgba(0, 0, 0, .2); z-index: 5; }

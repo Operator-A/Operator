@@ -11,7 +11,7 @@ import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
 import { preflightFacts } from "./jobmaps";
 import { selfOrigin } from "./aiConnect";
-import { noteEdits, saveFromTalk, talk, undoChange } from "@/core/job-chat";
+import { noteEdits, putBackStep, saveFromTalk, talk, undoChange } from "@/core/job-chat";
 import type { ChatTurn } from "@/core/job-chat-rules";
 import type { JobMap } from "@/core/jobmap-rules";
 import { draftInputs } from "./jobmaps";
@@ -70,6 +70,16 @@ export async function noteJobEdits(draftId: string, live: unknown): Promise<Talk
   const { no } = await asRole("owner"); if (no) return no;
   if (!UUID.test(draftId)) return { ok: false, text: "That draft isn’t one OPERATOR knows." };
   try { const res = await noteEdits(draftId, live); return res.ok ? { ...res, text: "Noted." } : res; } catch (e) { return fail(e); }
+}
+
+/**
+ * Put back on a change card (decided 2026-12-15): a step that reply took off goes back on the map at its old place. No model
+ * call. Owner only.
+ */
+export async function putBackJobStep(draftId: string, turnId: string, key: string): Promise<TalkResult> {
+  const { no } = await asRole("owner"); if (no) return no;
+  if (!UUID.test(draftId) || !UUID.test(turnId) || typeof key !== "string" || !/^[\w-]{1,30}$/.test(key)) return { ok: false, text: "That step isn’t one OPERATOR knows." };
+  try { const res = await putBackStep(draftId, turnId, key); return res.ok ? { ...res, text: "Put back." } : res; } catch (e) { return fail(e); }
 }
 
 /** New job's chat, slice 2: Undo on the newest change card puts the map back as it was before that reply. No model call. Owner only. */
