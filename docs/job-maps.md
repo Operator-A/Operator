@@ -372,6 +372,14 @@ with its connection marks by its name. The marks come only from the profiles in 
 tool's connection, a hosted server's own tool, the action's connection, the model's maker), never from a server; a tool
 on a server the owner added has none. No migration. Tested by `check:step-marks` and `check:phone-scroll`.
 
+The map editor on a phone (slice 2, the mockup's board "A. Edit map"): Name, when it starts and the budget at the top (why
+and department folded), then the steps as one list of rows like the job page's, each with its connection marks; a tap
+opens the step as a sheet from the bottom with move up, move down and close at the top and Remove step and Done at the
+bottom. A step's reads are chips you can take off, and **Add a read** opens a picker over the sheet: a search, one line per
+tool, the connections the step uses open and the rest folded, a hosted server's off reads with Turn on, and the
+connections not yet connected in one line. Practice run and Save map stay at the bottom; Practice run saves the map, then
+starts a practice run of it. A computer keeps the full editor. Nothing about saving changes: the same `saveJobMap`.
+
 ## Pictures, uploads and files between steps (slice 5a, decided 2026-12-13)
 
 Approved mockup "Media, files and compare steps". A step may now hand on files as well as words.

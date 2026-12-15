@@ -202,6 +202,29 @@ async function measure() {
       assert.ok(j.scrolled > 0 && Math.abs(j.barBottom - j.winH) <= 16 && j.barH >= 48, `A job's page at ${w}px: Practice run and Run it stay at the bottom while the page scrolls (${j.barBottom.toFixed(0)} of ${j.winH})`);
     }
 
+    // The map editor on a phone (job pages on phone slice 2, decided 2026-12-15): the steps are one list of rows that keep
+    // their height in the page's scroller, and Practice run and Save map stay at the bottom while it scrolls
+    const edHtml = `<div class="dp jb" id="edpane"><div class="jb-head"><div class="jb-title"><h1>Edit Sort uncategorized expenses</h1></div></div>
+      <section class="jc-meta"><div class="jc-mgrid jb-form open"><label>Name<input value="Sort"></label><label>Budget a run<input value="2"></label></div></section>
+      <ol class="jc-esl jb-psteps">${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<li class="jc-es"><button class="jc-eshead"><span class="jc-n w-ai">${n}</span><span class="jc-st"><b>Step ${n}</b><span>AI does it · reads Charges, Expense categories and more</span></span><span class="jb-fmarks"><span class="cmk m"></span></span><span class="jc-chev">v</span></button></li>`).join("")}</ol>
+      <button class="jc-add">+ Add a step</button><p class="jb-sub">Saving gives each step its own doer.</p>
+      <div class="jb-runfoot phone-only" id="savebar"><button class="jb-btn tall">Practice run</button><button class="jb-btn dark tall">Save map</button></div></div>`;
+    for (const w of [320, 375, 390]) {
+      const t = await browser.newPage({ viewport: { width: w, height: 700 } });
+      await t.setContent(frame(edHtml));
+      const e = await t.evaluate(`(() => {
+        const rows = [...document.querySelectorAll(".jb-psteps .jc-eshead")].map((x) => x.getBoundingClientRect().height);
+        const list = document.querySelector(".jb-psteps"), shownH = list.getBoundingClientRect().height, fullH = list.scrollHeight;
+        const pane = document.getElementById("edpane"); pane.scrollTo({ top: 99999, behavior: "instant" });
+        const bar = document.getElementById("savebar").getBoundingClientRect();
+        return { doc: document.scrollingElement.scrollWidth, win: innerWidth, winH: innerHeight, rows, shownH, fullH, barBottom: bar.bottom, scrolled: pane.scrollTop };
+      })()`) as { doc: number; win: number; winH: number; rows: number[]; shownH: number; fullH: number; barBottom: number; scrolled: number };
+      await t.close();
+      assert.ok(e.doc <= e.win, `The map editor at ${w}px: nothing runs past the right edge (${e.doc} in ${e.win})`);
+      assert.ok(e.rows.length === 8 && e.rows.every((h) => h >= 48) && e.shownH >= e.fullH - 1, `The map editor at ${w}px: every step row shows in full (${e.shownH.toFixed(0)} of ${e.fullH}px)`);
+      assert.ok(e.scrolled > 0 && Math.abs(e.barBottom - e.winH) <= 16, `The map editor at ${w}px: Practice run and Save map stay at the bottom (${e.barBottom.toFixed(0)} of ${e.winH})`);
+    }
+
     // pages that aren't .dp keep scrolling as a whole, with nothing extra at the bottom
     const tab = await browser.newPage({ viewport: { width: 390, height: 664 } });
     await tab.setContent(frame(`<h1>Settings</h1>${Array.from({ length: 20 }, () => '<div class="card" style="height:120px">row</div>').join("")}`));

@@ -157,7 +157,9 @@ assert.match(ui, /window\.history\.replaceState\(null, "", `\/jobs\/new\?draft=\
 for (const words of ["What job do you want off your plate?", "Or start from", "See the whole library", "+ Blank map, I’ll build it myself", "Building steps…", "Open map", "Save map", "Try again"]) assert.ok(ui.includes(words), `the chat says "${words}"`);
 assert.match(ui, /embed=\{\{ onMap: keepLive, fresh, focus \}\}/, "the map is the job editor, told what changed");
 const ed = read("dashboard/components/jobsClient.tsx");
-assert.match(ed, /\{!embed && <div className="jb-row wrap">[\s\S]{0,600}className="jb-btn dark tall" onClick=\{save\}/, "inside the chat the editor has no Save map of its own");
+assert.match(ed, /const rows = !!embed \|\| phone;/, "the chat's editor always uses rows");
+assert.match(ed, /\{!rows && <div className="jb-row wrap">[\s\S]{0,600}className="jb-btn dark tall" onClick=\{\(\) => save\(\)\}/, "inside the chat the editor has no Save map of its own (a computer's)");
+assert.match(ed, /\{!embed && phone && <div className="jb-runfoot phone-only">/, "nor the phone's (job pages on phone slice 2)");
 assert.match(ed, /className="jc-eshead" aria-expanded=\{on\}/, "inside the chat each step is a card that opens in place (a sheet on a phone), as in the mockup");
 assert.match(ui, /startJobRun\(id, true\)/, "Practice run saves the map, then starts a practice run of it");
 assert.match(ed, /useEffect\(\(\) => \{ onMap\?\.\(current\(\)\); \}\);/, "the editor hands its map to the chat");

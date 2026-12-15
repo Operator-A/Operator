@@ -54,4 +54,15 @@ const css = readFileSync("app/globals.css", "utf8");
 assert.match(css, /\.jb-runfoot\.phone-only \{ position: sticky; bottom: 0;/, "the run buttons stay at the bottom on a phone");
 assert.match(css, /\.jb-step:not\(\.open\) \.jb-fbody \{ display: none; \}/, "a closed row hides its details on a phone");
 assert.match(css, /\.jb-fhead, \.jb-fgrid, \.jb-shead, \.jb-more \{ display: none; \}/, "a computer keeps the full step cards");
+
+// slice 2 (decided 2026-12-15, mockup board "A. Edit map"): on a phone the editor's steps are rows with their marks that open
+// as a sheet (move up or down, Remove step, Done), reads are chips with Add a read, and Practice run saves then practises
+assert.match(client, /const rows = !!embed \|\| phone;/, "the editor uses rows inside New job's chat and on a phone");
+assert.match(client, /if \(!rows\) return \(/, "a computer keeps the full step cards");
+assert.match(client, /\{ms\.length > 0 && <span className="jb-fmarks">/, "each editor row shows its connection marks");
+assert.match(client, /phone && !embed\n\s+\? <ReadChips /, "on a phone a step's reads are chips with Add a read");
+assert.match(client, /Remove step<\/button><button type="button" className="jb-btn dark" onClick=\{\(\) => setOpen\(null\)\}>Done/, "the sheet ends with Remove step and Done");
+assert.match(client, /const p = await run\(\(\) => startJobRun\(jobId, true\)\);/, "Practice run saves the map, then starts a practice run");
+assert.match(client, /createPortal\(/, "the read picker is drawn on the page, over the step's sheet");
+assert.match(css, /\.jb-psteps \{ flex: none;/, "the editor's list keeps its height in the page's scroller");
 console.log("check:step-marks ok");

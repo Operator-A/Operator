@@ -4045,3 +4045,40 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
     background: linear-gradient(to bottom, transparent, var(--ws) 38%); }
   .jb-runfoot .jb-btn { flex: 1; height: 48px; }
 }
+
+/* The map editor on a phone (job pages on phone slice 2, decided 2026-12-15, mockup board "A. Edit map"): Name, when it
+   starts and budget at the top, the steps as one list of rows with their connection marks, a step opens as a sheet from
+   the bottom (move up or down and close at the top, Remove step and Done at the bottom), its reads as chips with Add a
+   read, which opens a picker sheet; Practice run and Save map stay at the bottom. */
+.jb-rds { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.jb-rdchip { display: inline-flex; align-items: center; gap: 6px; padding: 0 2px 0 10px; height: 34px; border-radius: 999px; background: var(--jb-grey); font-size: 13px; color: var(--ink); max-width: 100%; }
+.jb-rdchip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jb-rdchip button { all: unset; cursor: pointer; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 99px; color: var(--jb-mut); font-size: 16px; }
+.jb-rdadd { all: unset; box-sizing: border-box; cursor: pointer; height: 34px; padding: 0 12px; border-radius: 999px; border: 1.5px dashed var(--jb-line); font-size: 13px; font-weight: 600; color: var(--jb-ink2); }
+.jb-rdscrim { position: fixed; inset: 0; z-index: 70; border: 0; padding: 0; background: rgba(0, 0, 0, .35); cursor: pointer; }
+.jb-rdpick { position: fixed; left: 0; right: 0; bottom: 0; z-index: 71; max-height: 86%; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 26px 26px 0 0; background: var(--card); color: var(--ink); font-family: Inter, system-ui, sans-serif; animation: jc-up .3s cubic-bezier(.2, .8, .2, 1) both; }
+.jb-rdhead { display: flex; align-items: center; gap: 10px; } .jb-rdhead b { flex: 1; font-size: 16px; } .jb-rdhead > span { font-size: 12.5px; color: var(--mut); }
+.jb-rdpick .jb-in { width: 100%; font-size: 16px; }
+.jb-rdlist { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; display: flex; flex-direction: column; gap: 8px; }
+.jb-rdgrp { border: 1px solid var(--jb-line, rgba(20, 20, 26, .12)); border-radius: 16px; overflow: hidden; flex: none; }
+.jb-rdghead { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 12px; min-height: 48px; }
+.jb-rdghead b { flex: 1; font-size: 14px; } .jb-rdghead > span:not(.jc-chev) { font-size: 12px; color: var(--mut); }
+.jb-rdgrp.open .jc-chev { transform: rotate(180deg); }
+.jb-rdrows { display: flex; flex-direction: column; border-top: 1px solid var(--jb-line, rgba(20, 20, 26, .12)); }
+.jb-rdrow { display: flex; align-items: center; gap: 10px; padding: 8px 12px; min-height: 44px; box-sizing: border-box; cursor: pointer; }
+.jb-rdrow + .jb-rdrow { border-top: 1px solid var(--jb-line, rgba(20, 20, 26, .12)); }
+.jb-rdrow input { width: 20px; height: 20px; flex: none; margin: 0; }
+.jb-rdrow > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.jb-rdrow b { font-size: 14px; font-weight: 600; } .jb-rdrow > span > span { font-size: 12px; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jb-rdrow.off { cursor: default; } .jb-rdrow.off .jb-btn { height: 32px; flex: none; }
+.jb-rddone { height: 48px; flex: none; }
+.jb-sheetfoot { display: flex; gap: 10px; } .jb-sheetfoot .jb-btn { flex: 1; height: 48px; }
+.jb-btn.jb-red { color: var(--jb-red-ink) !important; border-color: var(--jb-line); background: transparent; }
+.jb-psteps { flex: none; gap: 0; background: var(--jb-solid); border: 1px solid var(--jb-line); border-radius: 20px; overflow: hidden; }
+.jb-psteps .jc-es { border: 0; border-radius: 0; overflow: visible; }
+.jb-psteps .jc-es + .jc-es { border-top: 1px solid var(--jb-line); }
+.jb-psteps .jc-eshead { min-height: 56px; }
+.jb-psteps .jc-st b { font-size: 15px; } .jb-psteps .jc-st > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jb-psteps .jc-sheethead + .jb-row > .jb-btn.ghost { display: none; }
+.jb-psteps .jc-sheethead .jc-x:disabled { opacity: .35; }
+.jb-arch { align-self: flex-start; }
