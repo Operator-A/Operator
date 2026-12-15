@@ -4,7 +4,7 @@
 // runs, never grants a tool, and becomes a job only through the owner's own Save map, read again through readMap.
 import { JOB_DRAFT_CAPS, type DraftTool } from "@/core/job-draft-rules";
 import { whoOf, WHO_WORDS, type Who } from "@/core/overview-rules";
-import { startWords, type JobMap, type JobStep } from "@/core/jobmap-rules";
+import { JOBMAP_CAPS, givesPictures, startWords, type JobMap, type JobStep } from "@/core/jobmap-rules";
 
 export const JOB_CHAT_CAPS = {
   /** The most one reply may spend (one model turn, no tools). */
@@ -22,9 +22,13 @@ export const CHAT_TRIGGER = "job_chat";
 export type TurnRole = "owner" | "operator" | "note";
 
 /** One step as the chat shows it: its place, name, who does it and what it reads, worked out in code. */
-export interface StepCard { key: string; n: number; title: string; sub: string; who: Who; tag: "New" | "Updated" | null }
-/** What one reply did to the map, worked out in code from the map before and after. */
-export interface MapChange { head: string; items: StepCard[]; removed: string[]; undone?: boolean }
+export type StepTag = "New" | "Updated" | "Looks at changed";
+export interface StepCard { key: string; n: number; title: string; sub: string; who: Who; tag: StepTag | null }
+/**
+ * What one reply did to the map, worked out in code from the map before and after. `removedKeys` lines up with `removed`
+ * (decided 2026-12-15): each step taken off can be put back; `back` lists the keys already put back.
+ */
+export interface MapChange { head: string; items: StepCard[]; removed: string[]; removedKeys?: string[]; back?: string[]; undone?: boolean }
 /** The map as it was before a reply changed it, kept with the change for Undo (never sent to the browser). */
 export type StoredChange = MapChange & { before?: JobMap }
 export interface ChatTurn { id: string; role: TurnRole; text: string; ask: string; chips: string[]; change: MapChange | null; at: string }
@@ -36,17 +40,23 @@ export function readMessage(v: unknown): string {
 }
 
 /** The words under a step's name: who does it, and what it reads or does, by the tools' own labels. */
-export function stepSub(s: JobStep, labels: Readonly<Record<string, string>>): string {
+export function stepSub(s: JobStep, labels: Readonly<Record<string, string>>, titlesOf: ReadonlyMap<string, string> = new Map()): string {
   const who = WHO_WORDS[whoOf(s)];
   const names = (ids: readonly string[]) => ids.map((t) => labels[t] ?? t).slice(0, 3).join(", ");
   if (s.kind === "model" && s.tools.length) return `${who} · reads ${names(s.tools)}`;
   if (s.kind === "action") return `${who} · ${labels[s.action] ?? s.action}${s.tools.length ? `, reads ${names(s.tools)}` : ""}`;
-  if (s.kind === "you") return s.ask === "pick" ? `${who} · you pick one` : s.ask === "number" ? `${who} · you type a number` : who;
+  if (s.kind === "you") return s.ask === "pick" ? `${who} · you pick one` : s.ask === "number" ? `${who} · you type a number` : s.ask === "file" ? `${who} · you upload a file` : who;
+  if (s.kind === "picture" || s.kind === "video") {
+    const looks = s.kind === "video" ? [s.from] : s.waitsOn;
+    const at = looks.filter(Boolean).map((k) => titlesOf.get(k)).filter(Boolean).slice(0, 3).join(", ");
+    return at ? `${who} · ${s.kind === "video" ? "starts from" : "looks at"} ${at}` : who;
+  }
   return who;
 }
 
-export function stepCards(map: JobMap, labels: Readonly<Record<string, string>>, tags: ReadonlyMap<string, "New" | "Updated"> = new Map()): StepCard[] {
-  return map.steps.map((s, i) => ({ key: s.key, n: i + 1, title: s.title, sub: stepSub(s, labels), who: whoOf(s), tag: tags.get(s.key) ?? null }));
+export function stepCards(map: JobMap, labels: Readonly<Record<string, string>>, tags: ReadonlyMap<string, StepTag> = new Map()): StepCard[] {
+  const titles = new Map(map.steps.map((s, i) => [s.key, `${i + 1}. ${s.title}`] as const));
+  return map.steps.map((s, i) => ({ key: s.key, n: i + 1, title: s.title, sub: stepSub(s, labels, titles), who: whoOf(s), tag: tags.get(s.key) ?? null }));
 }
 
 // what a step is, without the parts the owner sets by hand (a doer, a teammate, Check it first), to tell a change
@@ -58,18 +68,19 @@ const bare = (s: JobStep) => JSON.stringify({ ...s, doer: undefined, teammate: u
  */
 export function diffMaps(before: JobMap, after: JobMap, labels: Readonly<Record<string, string>>): MapChange | null {
   const old = new Map(before.steps.map((s) => [s.key, s] as const));
-  const tags = new Map<string, "New" | "Updated">();
+  const tags = new Map<string, StepTag>();
   for (const s of after.steps) {
     const was = old.get(s.key);
     if (!was) tags.set(s.key, "New");
-    else if (bare(was) !== bare(s)) tags.set(s.key, "Updated");
+    else if (bare(was) !== bare(s)) tags.set(s.key, (s.kind === "picture" || s.kind === "video") && bare({ ...was, waitsOn: s.waitsOn, ...(s.kind === "video" ? { from: s.from } : {}) } as JobStep) === bare(s) ? "Looks at changed" : "Updated");
   }
   const keys = new Set(after.steps.map((s) => s.key));
-  const removed = before.steps.filter((s) => !keys.has(s.key)).map((s) => s.title);
+  const gone = before.steps.filter((s) => !keys.has(s.key)).slice(0, 12);
+  const removed = gone.map((s) => s.title);
   if (!tags.size && !removed.length) return null;
   const added = [...tags.values()].filter((t) => t === "New").length, changed = tags.size - added;
   const head = !before.steps.length ? "Steps on the map" : added && !changed ? "Added to the map" : changed && !added ? "Changed on the map" : "Changes to the map";
-  return { head, items: stepCards(after, labels, tags).filter((c) => c.tag), removed: removed.slice(0, 12) };
+  return { head, items: stepCards(after, labels, tags).filter((c) => c.tag), removed, removedKeys: gone.map((s) => s.key) };
 }
 
 const fence = (t: string) => t.replace(/<<<|>>>/g, "");
@@ -80,7 +91,7 @@ const fence = (t: string) => t.replace(/<<<|>>>/g, "");
  * JSON shape to answer in. It is told no number may come from a model, that a tool step only proposes, that anything it
  * can't do with these tools is the owner's step, and to ask one question at a time.
  */
-export function chatPrompt(p: { turns: readonly { role: TurnRole; text: string; ask?: string }[]; map: JobMap; tools: readonly DraftTool[]; models: readonly string[] }): string {
+export function chatPrompt(p: { turns: readonly { role: TurnRole; text: string; ask?: string }[]; map: JobMap; tools: readonly DraftTool[]; models: readonly string[]; maxSteps?: number }): string {
   const reads = p.tools.filter((t) => t.kind === "read").map((t) => `- ${t.id}: ${t.label}. ${t.detail}`.slice(0, 220));
   const acts = p.tools.filter((t) => t.kind === "action").map((t) => `- ${t.id}: ${t.label}. ${t.detail}`.slice(0, 220));
   const talk = p.turns.slice(-JOB_CHAT_CAPS.history).map((t) =>
@@ -103,10 +114,13 @@ export function chatPrompt(p: { turns: readonly { role: TurnRole; text: string; 
     `Models: ${p.models.join(", ")}.`,
     "",
     "Rules for the map:",
-    `- At most ${JOB_DRAFT_CAPS.steps} steps, in order. A step waits only on steps above it, named by their key. Keep the key of every step you keep.`,
+    `- At most ${p.maxSteps ?? JOB_DRAFT_CAPS.steps} steps, in order. A step waits only on steps above it, named by their key. Keep the key of every step you keep.`,
+    "- Keep every step already on the map unless the owner asked you to take it off.",
     "- kind \"model\": a model reads with the read tools you list and writes something. Give it clear instructions, a doneWhen, and shape \"text\" or \"list\" (one item per line for the next step).",
     "- kind \"action\": a model proposes exactly one of the actions above, with the read tools it needs. It never sends on its own.",
     "- kind \"you\": the owner does it. ask \"done\" (tick when done), or ask \"pick\". When the owner picks one of what an earlier model step wrote (ideas, concepts, drafts), give \"from\": that step's key and no options; that step's lines become the choices when the job runs, so have it write one choice a line. Only for choices that are the same every run (like yes or no), give \"options\": 2 to 4 short choices. Never write stand-ins like \"Idea 1\".",
+    "- kind \"you\" with ask \"file\": the owner uploads a picture or PDF each run (a product photo, a spec sheet) for later steps to use.",
+    "- Steps of kind \"picture\" or \"video\" (and code, compare, claude) are set by the owner: copy them as they are. On a \"picture\" step you may change only \"waitsOn\": the earlier steps whose pictures it looks at (an upload, a pick, another picture step) and whose words it uses. On a \"video\" step you may change only \"from\": the earlier step whose picture it starts from.",
     "- Use only the tool ids above. Anything the tools can't do (ordering, paying, calling, anything not listed) is a \"you\" step.",
     "- Never have a model work out a number: use a tool that gives it, or leave it to the owner.",
     "- No links, email addresses or phone numbers anywhere.",
@@ -121,6 +135,7 @@ export function chatPrompt(p: { turns: readonly { role: TurnRole; text: string; 
     '  {"key": "short_key", "title": "...", "kind": "model", "model": "<a model id>", "tools": ["<read tool id>"], "shape": "text", "instructions": "...", "doneWhen": "...", "waitsOn": []},',
     '  {"key": "...", "title": "...", "kind": "action", "model": "<a model id>", "tools": ["..."], "action": "<action id>", "instructions": "...", "waitsOn": ["short_key"]},',
     '  {"key": "...", "title": "...", "kind": "you", "ask": "pick", "from": "short_key", "waitsOn": ["short_key"]},',
+    '  {"key": "...", "title": "...", "kind": "you", "ask": "file", "waitsOn": []},',
     '  {"key": "...", "title": "...", "kind": "you", "ask": "done", "waitsOn": ["..."]}',
     "]}}",
   ].join("\n");
@@ -273,14 +288,58 @@ export function unsavedCount(turns: readonly { role: TurnRole; text: string; cha
   return n;
 }
 
+/** The most steps a reply may hand back: a map that already has steps (saved, from the library, or being built) may grow to
+ * a saved map's cap, so a reply never drops steps to fit; a first reply on an empty map stays at a draft's (decided 2026-12-15). */
+export const chatStepCap = (base: JobMap) => (base.steps.length ? JOBMAP_CAPS.steps : JOB_DRAFT_CAPS.steps);
+
+/** The kinds a reply writes in full: a model, a tool action, or one of your steps that ticks, picks or uploads a file. */
+export const chatWrites = (s: JobStep) => s.kind === "model" || s.kind === "action" || (s.kind === "you" && (s.ask === "done" || s.ask === "pick" || s.ask === "file"));
+
 /**
  * A reply hands back the whole map, and code cleans it to the kinds a draft can hold (a model, a tool action or you). A step
  * the map already had that is another kind (code, a picture, a compare, a video, a Claude task, or one of your steps that asks
- * for a number, a file or a choice) stays exactly as it was when the reply kept its key: the reply's words for it are dropped,
- * so a saved job or a library job never loses a step it can't write. A step the reply left out stays out (shown as taken off).
+ * for a number, text or a choice of pictures) stays exactly as it was when the reply kept its key: the reply's words for it
+ * are dropped, so a saved job or a library job never loses a step it can't write. The one thing a reply may change on a
+ * picture or video step is what it looks at (decided 2026-12-15): a picture step's `waitsOn` and a video step's `from`, read
+ * from the reply's raw map, each only a step above it (a video's only one that hands on pictures). A step the reply left out
+ * stays out (shown as taken off, with Put back).
  */
-export function keepOwnKinds(base: JobMap, next: JobMap): JobMap {
-  const own = new Map(base.steps.filter((s) => !(s.kind === "model" || s.kind === "action" || (s.kind === "you" && (s.ask === "done" || s.ask === "pick")))).map((s) => [s.key, s] as const));
+export function keepOwnKinds(base: JobMap, next: JobMap, raw?: unknown): JobMap {
+  const own = new Map(base.steps.filter((s) => !chatWrites(s)).map((s) => [s.key, s] as const));
   if (!own.size) return next;
-  return { ...next, steps: next.steps.map((s): JobStep => own.get(s.key) ?? s) };
+  const rawSteps = new Map(((raw && typeof raw === "object" && Array.isArray((raw as { steps?: unknown }).steps) ? (raw as { steps: unknown[] }).steps : []) as unknown[])
+    .flatMap((x) => (x && typeof x === "object" && typeof (x as { key?: unknown }).key === "string" ? [[(x as { key: string }).key, x as Record<string, unknown>] as const] : [])));
+  const steps = next.steps.map((s): JobStep => own.get(s.key) ?? s);
+  return {
+    ...next,
+    steps: steps.map((s, i): JobStep => {
+      if (!own.has(s.key) || (s.kind !== "picture" && s.kind !== "video")) return s;
+      const r = rawSteps.get(s.key);
+      if (!r) return s;
+      const above = steps.slice(0, i);
+      if (s.kind === "picture") {
+        if (!Array.isArray(r.waitsOn)) return s;
+        const keys = new Set(above.map((x) => x.key));
+        const waitsOn = [...new Set(r.waitsOn.filter((k): k is string => typeof k === "string" && keys.has(k)))];
+        return { ...s, waitsOn };
+      }
+      const from = typeof r.from === "string" && above.some((x) => x.key === r.from && givesPictures(x)) ? r.from : null;
+      return from ? { ...s, from, waitsOn: [from] } : s;
+    }),
+  };
+}
+
+/**
+ * Put back on a change card (decided 2026-12-15): the step a reply took off goes back from the map before that reply, just
+ * after the nearest step above it that is still on the map (or first), waiting only on steps above it that are still there.
+ * Null when it's already back or wasn't on that map. Pure: the caller keeps the result as the draft.
+ */
+export function putBack(before: JobMap, now: JobMap, key: string): JobMap | null {
+  const i = before.steps.findIndex((s) => s.key === key);
+  if (i < 0 || now.steps.some((s) => s.key === key)) return null;
+  const step = before.steps[i];
+  const at = before.steps.slice(0, i).reverse().map((s) => now.steps.findIndex((x) => x.key === s.key)).find((n) => n >= 0) ?? -1;
+  const above = new Set(now.steps.slice(0, at + 1).map((s) => s.key));
+  const kept: JobStep = { ...step, waitsOn: step.waitsOn.filter((k) => above.has(k)), ...(step.kind === "video" && !above.has(step.from) ? { from: "" } : {}) } as JobStep;
+  return { ...now, steps: [...now.steps.slice(0, at + 1), kept, ...now.steps.slice(at + 1)] };
 }

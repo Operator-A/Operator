@@ -577,7 +577,7 @@ function ReadChips({ groups, picked, onPick, turnOn }: { groups: readonly ToolGr
  * has it). `onMap` gets the map as the owner leaves it, so the next message and Save map use their hand edits; `fresh` marks
  * the steps the last reply added or changed; `focus` is a step to bring into view.
  */
-export interface EditorEmbed { onMap: (map: unknown) => void; fresh: Readonly<Record<string, "New" | "Updated">>; focus: { key: string; at: number } | null }
+export interface EditorEmbed { onMap: (map: unknown) => void; fresh: Readonly<Record<string, string>>; focus: { key: string; at: number } | null }
 
 export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner, embed }: { id: string | null; title: string; why: string; department?: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; banner?: { label: string; text: string; words?: string; left?: string[] }; embed?: EditorEmbed }) {
   const router = useRouter();
@@ -687,7 +687,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
       </section>
       )}
       {(() => { const list = steps.map((d, i) => {
-          const above = steps.slice(0, i).map((x, k) => ({ key: keyOf(x, k), n: k + 1, title: x.title || `Step ${k + 1}`, pics: givesPictures(fromDraft(x) as unknown as JobStep), words: givesWords(fromDraft(x) as unknown as JobStep) }));
+          const above = steps.slice(0, i).map((x, k) => ({ key: keyOf(x, k), n: k + 1, title: x.title || `Step ${k + 1}`, pics: givesPictures(fromDraft(x) as unknown as JobStep), words: givesWords(fromDraft(x) as unknown as JobStep), made: x.kind === "picture" ? x.count : 1, how: x.kind === "picture" ? "Made by a picture model" : x.kind === "you" && x.ask === "file" ? "Your upload, each run" : "The picture you pick" }));
           const nums = numberSteps(i);
           const inner = (<>
                 <div className="jb-row wrap">
@@ -697,7 +697,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                   <button type="button" className="jb-btn ghost" onClick={() => move(i, 1)} disabled={i === steps.length - 1} aria-label="Move down">↓</button>
                   <button type="button" className="jb-btn ghost" onClick={() => setSteps((xs) => xs.filter((_, k) => k !== i))} disabled={steps.length === 1}>Remove</button>
                 </div>
-                {above.length > 0 && d.kind !== "video" && <fieldset className="jb-tools"><legend>Goes in: earlier steps it uses</legend>{above.map((x) => <label key={x.key} className="jb-tick"><input type="checkbox" checked={d.waitsOn.includes(x.key)} onChange={(e) => put(i, { waitsOn: e.target.checked ? [...d.waitsOn, x.key] : d.waitsOn.filter((w) => w !== x.key) })} />{x.n}. {x.title}<span className={`jb-chip ${x.pics ? "pic" : "grey"}`}>{x.pics ? "picture" : "text"}</span></label>)}</fieldset>}
+                {above.length > 0 && d.kind !== "video" && d.kind !== "picture" && <fieldset className="jb-tools"><legend>Goes in: earlier steps it uses</legend>{above.map((x) => <label key={x.key} className="jb-tick"><input type="checkbox" checked={d.waitsOn.includes(x.key)} onChange={(e) => put(i, { waitsOn: e.target.checked ? [...d.waitsOn, x.key] : d.waitsOn.filter((w) => w !== x.key) })} />{x.n}. {x.title}<span className={`jb-chip ${x.pics ? "pic" : "grey"}`}>{x.pics ? "picture" : "text"}</span></label>)}</fieldset>}
                 {d.teammate && (() => {
                   const t = mates.find((x) => x.id === d.teammate);
                   return <>
@@ -737,14 +737,26 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                   const pm = menu.pictures.find((m) => m.id === d.picModel);
                   const im = imageModel(d.picModel);
                   const picsIn = above.some((x) => x.pics && d.waitsOn.includes(x.key));
+                  const pics = above.filter((x) => x.pics), texts = above.filter((x) => !x.pics);
+                  const tick = (key: string, on: boolean) => put(i, { waitsOn: on ? [...d.waitsOn, key] : d.waitsOn.filter((w) => w !== key) });
                   return <>
+                    {pics.length > 0 && <fieldset className="jb-looks"><legend>Looks at <span>· up to {FILE_CAPS.refs} pictures</span></legend>
+                      <div className="jb-looks-row">{pics.map((x) => (
+                        <label key={x.key} className={`jb-look${d.waitsOn.includes(x.key) ? " on" : ""}`}>
+                          <span className="jb-look-ic" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="2" /><path d="m21 17-5-5-9 8" /></svg></span>
+                          <span className="jb-look-t"><b>{x.n}. {x.title}</b><span>{x.how}</span></span>
+                          <input type="checkbox" checked={d.waitsOn.includes(x.key)} onChange={(e) => tick(x.key, e.target.checked)} />
+                        </label>
+                      ))}</div>
+                      {picsIn && im && <span className={`jb-looks-note${takesPictures(im) ? " sees" : ""}`}>{takesPictures(im) ? `${im.label} on your OpenAI key sees these pictures. Other picture models get their names only.` : `${im.label} gets these pictures’ names only. GPT Image 2.5 Flare on your own OpenAI key sees them.`}</span>}
+                    </fieldset>}
+                    {texts.length > 0 && <fieldset className="jb-tools"><legend>Words from earlier steps</legend>{texts.map((x) => <label key={x.key} className="jb-tick"><input type="checkbox" checked={d.waitsOn.includes(x.key)} onChange={(e) => tick(x.key, e.target.checked)} />{x.n}. {x.title}</label>)}</fieldset>}
                     <div className="jb-pgrid">
                       <div className="jb-fld"><span>Picture model</span><Select label="Picture model" value={d.picModel} onChange={(picModel) => put(i, { picModel })} options={menu.pictures.map((m) => ({ value: m.id, label: m.label, hint: m.ready ? m.maker : m.needs }))} /></div>
                       <div className="jb-fld"><span>Shape</span><Select label="Shape" value={d.size} onChange={(v) => put(i, { size: v as ImageSize })} options={PICTURE_SIZES.map((z) => ({ value: z, label: SIZE_LABEL[z] }))} /></div>
                       <div className="jb-fld"><span>How many</span><Select label="How many" value={String(d.count)} onChange={(v) => put(i, { count: Number(v) })} options={Array.from({ length: FILE_CAPS.pictures }, (_, k) => ({ value: String(k + 1), label: String(k + 1) }))} /></div>
                     </div>
                     {pm && !pm.ready && <span className="jb-chip warn">{pm.needs}</span>}
-                    {picsIn && im && !takesPictures(im) && <span className="jb-sub">This model gets the earlier pictures’ names only. GPT Image 2.5 Flare on your own OpenAI key also looks at them.</span>}
                     <label>Tell the model<textarea value={d.instructions} rows={3} maxLength={1500} onChange={(e) => put(i, { instructions: e.target.value })} placeholder="Put the product from step 1 on a kitchen counter in morning light. No words in the picture." /></label>
                   </>;
                 })()}
@@ -815,7 +827,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                   ? <div className="jb-seg" role="radiogroup" aria-label="Comes out">{SHAPES.map((x) => <button key={x} type="button" role="radio" aria-checked={d.shape === x} className={d.shape === x ? "on" : ""} onClick={() => put(i, { shape: x })}>{SHAPE_WORDS[x]}</button>)}</div>
                   : null}
                 {d.kind === "picture"
-                  ? <div className="jb-row wrap"><span className="jb-chip ink">{d.count} {d.count === 1 ? "picture" : "pictures"}</span><span className="jb-sub">{pictureCostWords(d.picModel, d.size, d.count)}</span></div>
+                  ? <div className="jb-row wrap"><span className="jb-chip ink">{d.count} {d.count === 1 ? "picture" : "pictures"}</span><span className="jb-sub">{pictureCostWords(d.picModel, d.size, d.count, (() => { const im = imageModel(d.picModel); return im && takesPictures(im) ? Math.min(FILE_CAPS.refs, steps.slice(0, i).reduce((n, x, k) => n + (d.waitsOn.includes(keyOf(x, k)) && givesPictures(fromDraft(x) as unknown as JobStep) ? (x.kind === "picture" ? x.count : 1) : 0), 0)) : 0; })())}</span></div>
                   : d.kind === "video"
                   ? <div className="jb-row wrap"><span className="jb-chip ink">1 video</span><span className="jb-sub">{videoCostWords(d.vidModel, d.seconds)}</span></div>
                   : <div className="jb-outbox">{outWords(fromDraft(d) as unknown as JobStep, labels)}</div>}

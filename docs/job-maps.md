@@ -363,9 +363,22 @@ the talk as notes on the first message. The header says how many changes aren't 
 phone pill. **Save changes** (and Save map in any chat) is `saveTalkJob`: the same save as the editor (`saveJob`, the grant),
 on the chat's own job when it has one, else a new job; then the draft is linked to the job and marked saved, and code writes
 "You saved this job · <time>" into the talk. A reply that hands back the map never rewrites a step kind a draft can't hold
-(code, a picture, a compare, a video, a Claude task, or one of your steps that asks for a number, a file or a choice): it
-stays as the map had it (`keepOwnKinds`). Migration `20270309090000_job_draft_links.sql` (additive: `job_drafts.job_id`,
+(code, a picture, a compare, a video, a Claude task, or one of your steps that asks for a number, text or a choice of
+pictures): it stays as the map had it (`keepOwnKinds`). Migration `20270309090000_job_draft_links.sql` (additive: `job_drafts.job_id`,
 `saved_at`, `updated_at`); a chat that belongs to a saved job is kept past 14 days. Tested by `check:job-chat`.
+
+Picture references in the chat (picture references slice 1, decided 2026-12-15): the chat may write **You upload a file**
+steps (`ask: "file"`), and on a picture or video step it may change only what the step looks at: a picture step's `waitsOn`
+(earlier steps above it) and a video step's `from` (a step above it that hands on pictures), read from the reply's raw map;
+the model, shape, count, words and doer stay the owner's. The change card tags such a step **Looks at changed**. A reply
+on a map that already has steps may hand back up to a saved map's cap (`chatStepCap`: `JOBMAP_CAPS.steps`; a first reply on
+an empty map stays at a draft's 12), and the prompt tells it to keep every step unless the owner asked to take it off. Each
+step under **Taken off** has **Put back** (`putBackJobStep`, owner only, no model call): the step comes back from the map
+that reply replaced, just after the nearest step above it still on the map, waiting only on steps above it, and a note says
+so (`putBack` in `core/job-chat-rules.ts`). In the step editor a picture step shows **Looks at**: each earlier step that
+hands on pictures as a card to tick, with one line saying whether its model sees the pictures (GPT Image on the business's
+own OpenAI key) or gets their names only; earlier steps' words are ticked under **Words from earlier steps**; the cost line
+counts the pictures it looks at (`pictureCostWords`). Tested by `check:job-chat`.
 
 A job's page on a phone (job pages on phone slice 1, decided 2026-12-15, the approved mockup "A. Compact rows"): the steps
 are one grouped list of rows, each its number, its name, the model's mark with who does it and its level (or where it
