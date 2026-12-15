@@ -29,7 +29,7 @@ assert.match(readFileSync("dashboard/data.ts", "utf8"), /h\.claude = h\.web = cl
 const SKIP = new Set(["node_modules", ".next", ".git", ".schemas"]);
 const files: string[] = [];
 const walk = (d: string) => { for (const f of readdirSync(d)) { if (SKIP.has(f)) continue; const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|tsx|mjs)$/.test(f) && !/^check/.test(f)) files.push(p); } };
-for (const d of ["app", "core", "dashboard", "integrations", "agents", "ee"]) if (existsSync(d)) walk(d);
+for (const d of ["app", "core", "dashboard", "integrations", "agents"]) if (existsSync(d)) walk(d);
 for (const f of files) {
   const src = readFileSync(f, "utf8");
   assert.doesNotMatch(src, /OPERATOR_CLAUDE_KEY|pooledKey|planBlock|ee_credit_ledger|ee_subscriptions|buyCredits|HostedClaude/, `${f}: no hosted Claude, credits or plan`);

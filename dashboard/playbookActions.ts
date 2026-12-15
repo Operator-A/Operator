@@ -1,15 +1,14 @@
 "use server";
-// Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
 // Settings > Playbook (docs/shared-brain.md, card 235): owners of the admin business only. Every change
-// is audited, then the published playbook is pushed to the Hindsight bank (ee/brain.ts).
+// is audited, then the published playbook is pushed to the Hindsight bank (core/shared-brain.ts).
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { asRole } from "@/dashboard/data";
 import { audit } from "@/core/audit";
-import { adminOrgId } from "./admin";
-import { pushPlaybook } from "./brain";
-import { readLesson } from "./playbook-rules";
-import { removeLesson, saveLesson, setPublished } from "./playbook";
+import { adminOrgId } from "@/core/admin-org";
+import { pushPlaybook } from "@/core/shared-brain";
+import { readLesson } from "@/core/playbook-lessons-rules";
+import { removeLesson, saveLesson, setPublished } from "@/core/playbook-lessons";
 
 const back: (q: string) => never = (q) => redirect(`/settings/brain?${q}#playbook`);
 const problem: (e: unknown) => never = (e) => back(`playbook_problem=${encodeURIComponent((e instanceof Error ? e.message : String(e)).slice(0, 200))}`);

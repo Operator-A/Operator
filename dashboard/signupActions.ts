@@ -1,17 +1,16 @@
 "use server";
-// Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
 // Sign-up (no member yet, like signing in, so no role to check: the sign-up code is the check) and
-// the admin business's sign-up codes (ee/admin.ts).
+// the admin business's sign-up codes (core/admin-org.ts).
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { SHOPIFY_CLAIM_COOKIE, readShopifyClaim } from "@/integrations/mcp";
 import { revalidatePath } from "next/cache";
-import { adminOrgId } from "./admin";
+import { adminOrgId } from "@/core/admin-org";
 import { audit } from "@/core/audit";
 import { asRole } from "@/dashboard/data";
 import { signIn } from "@/dashboard/authActions";
-import { checkShopifySignup, checkSignup, type ShopifySignupForm } from "./signup-rules";
-import { makeCode, revokeCode, signUpBusiness, signUpShopifyBusiness } from "./signup";
+import { checkShopifySignup, checkSignup, type ShopifySignupForm } from "@/core/signup-rules";
+import { makeCode, revokeCode, signUpBusiness, signUpShopifyBusiness } from "@/core/signup";
 
 const again = (problem: string): never => redirect(`/signup?problem=${encodeURIComponent(problem.slice(0, 200))}`);
 

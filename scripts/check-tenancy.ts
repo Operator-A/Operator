@@ -183,12 +183,12 @@ const asyncCheck = (async () => {
 {
   // the checks themselves name it to look for it
   const ALLOWED = new Set(["core/tenancy.ts", "dashboard/signin.ts", "scripts/baseline.mjs"]);
-  const isCheck = (f: string) => /^scripts\/check-[a-z-]+\.ts$/.test(f) || f === "ee/check.ts";
+  const isCheck = (f: string) => /^scripts\/check-[a-z-]+\.ts$/.test(f);
   const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => {
     const p = join(d, e.name);
     return e.isDirectory() ? (e.name === "node_modules" || e.name.startsWith(".") ? [] : walk(p)) : /\.(ts|tsx|mjs)$/.test(e.name) ? [p] : [];
   });
-  const users = ["app", "core", "dashboard", "integrations", "agents", "ee", "scripts"].flatMap(walk).filter((f) => /HOME_ORG_ID/.test(readFileSync(f, "utf8")) && !isCheck(f));
+  const users = ["app", "core", "dashboard", "integrations", "agents", "scripts"].flatMap(walk).filter((f) => /HOME_ORG_ID/.test(readFileSync(f, "utf8")) && !isCheck(f));
   assert.deepEqual(users.filter((f) => !ALLOWED.has(f)), [], "only the first owner and the baseline name the first business");
   const signin = readFileSync("dashboard/signin.ts", "utf8");
   assert.equal(signin.match(/HOME_ORG_ID/g)?.length, 2, "signin.ts imports it and uses it once: the first owner");
@@ -268,7 +268,7 @@ if (hasHistory) {
   assert.ok(!/router\.refresh/.test(act), "no refresh after a switch");
   // membershipsOf stays the only read across orgs, used only by sign-in and the switcher
   const users = ["dashboard/signin.ts", "dashboard/businessActions.ts", "core/db.ts"];
-  for (const dir of ["app", "dashboard", "core", "ee", "integrations"]) {
+  for (const dir of ["app", "dashboard", "core", "integrations"]) {
     const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : /\.tsx?$/.test(e.name) ? [join(d, e.name)] : []));
     for (const f of walk(dir)) if (readFileSync(f, "utf8").includes("membershipsOf(")) assert.ok(users.includes(f), `${f} reads memberships across businesses`);
   }

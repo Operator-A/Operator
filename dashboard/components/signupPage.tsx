@@ -1,9 +1,8 @@
-// Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
-// /signup (the SignupPage slot): invite-only. A code, the business's name, your name and your email;
+// /signup (app/signup/page.tsx): invite-only. A code, the business's name, your name and your email;
 // then the usual sign-in link by email.
 import { SignInCard } from "@/app/login/card";
-import { signUp } from "./signup-actions";
-import { SIGNUP_CLOSED, adminOrgId } from "./admin";
+import { signUp } from "@/dashboard/signupActions";
+import { SIGNUP_CLOSED, adminOrgId } from "@/core/admin-org";
 
 export function SignupPage({ query }: { query: Readonly<Record<string, string | undefined>> }) {
   if (query.sent) {

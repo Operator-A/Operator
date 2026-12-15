@@ -90,7 +90,7 @@
     "check:shopify-connect": "npx --yes tsx scripts/check-shopify-connect.ts",
     "check:shopify-webhooks": "npx --yes tsx scripts/check-shopify-webhooks.ts",
     "check:github": "npx --yes tsx --conditions=react-server scripts/check-github.ts",
-    "check:ee": "npx --yes tsx ee/check.ts",
+    "check:signup-brain": "npx --yes tsx scripts/check-signup-brain.ts",
     "check:all": "node scripts/check-all.mjs",
     "check:activity": "npx --yes tsx scripts/check-activity.ts",
     "org:new": "npx --yes tsx --conditions=react-server --env-file=.env.local scripts/new-org.ts",

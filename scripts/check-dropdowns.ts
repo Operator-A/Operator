@@ -1,6 +1,6 @@
 // Checks the one dropdown (dashboard/components/select.tsx, decided 2026-12-13: every dropdown in the app is the shared
 // Select, built on a tested library, never the browser's own list or a hand-made one). Run: npm run check:dropdowns
-// 1. No native <select> and no hand-made listbox anywhere in app/, dashboard/ or ee/ outside select.tsx.
+// 1. No native <select> and no hand-made listbox anywhere in app/ or dashboard/ outside select.tsx.
 // 2. The Select: a labelled combobox button, the picked value shown, a form value under its name, "" kept as "".
 // 3. Its look: rows 44px or taller, the ring only for keyboard focus, dark colours, a sheet from the bottom on a phone.
 import assert from "node:assert/strict";
@@ -17,7 +17,7 @@ const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(
 
 // ---- 1. one dropdown
 const found: string[] = [];
-for (const p of ["app", "dashboard", "ee"].flatMap(walk)) {
+for (const p of ["app", "dashboard"].flatMap(walk)) {
   if (p === HOME) continue;
   const src = stripComments(read(p));
   if (/<select\b/.test(src)) found.push(`${p}: a native <select>`);

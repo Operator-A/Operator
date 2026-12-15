@@ -11,7 +11,6 @@ inside those limits.
 - **Read the hard rules** in `CLAUDE.md`. A pull request that relaxes one is closed, however useful
   it is: no send, pay or post outside the gateway; Shopify stays read-only; tokens live only in the
   vault; every query is scoped to its org.
-- `ee/` (the paid layer) takes no outside pull requests.
 
 ## Set up
 

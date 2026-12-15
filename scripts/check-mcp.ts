@@ -1100,7 +1100,7 @@ hostChecks.then(() => console.log("mcp: ok"), (e) => { console.error(e); process
   assert.match(save, /scrubSecrets\(e instanceof Error \? e\.message : String\(e\), \[key\]\)/, "a failed check never echoes the key");
   // only integrations/llm.ts may open a provider key
   const walkTs = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === "node_modules" || f.startsWith(".") ? [] : walkTs(p)) : /\.(ts|tsx)$/.test(f) ? [p] : []; });
-  for (const dir of ["app", "core", "dashboard", "integrations", "packs", "ee"]) for (const f of walkTs(dir)) {
+  for (const dir of ["app", "core", "dashboard", "integrations", "packs"]) for (const f of walkTs(dir)) {
     if (f === "integrations/mcp.ts" || f === "integrations/llm.ts") continue;
     assert.ok(!/\bmodelKey\(|\bpauseModelKey\(/.test(readFileSync(f, "utf8")), `${f} must not open or pause a provider key`);
   }

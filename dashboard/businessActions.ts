@@ -37,7 +37,7 @@ const back = (problem: string): never => redirect(`/new-business?problem=${encod
 
 /**
  * New business: you become its only owner; every agent starts off duty, every action type at Draft, the org switch off,
- * and nothing is copied from the business you're in. The edition is told (the hosted one starts its own trial), then
+ * and nothing is copied from the business you're in. Then
  * you're switched into it and land on setup. Owners only, at most NEW_BUSINESS_LIMITS.perPersonPerMonth in 30 days.
  */
 export async function createBusiness(form: FormData): Promise<void> {

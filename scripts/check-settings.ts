@@ -53,7 +53,7 @@ assert.ok("settings" in ok && ok.settings.notionBriefParent === DASHED);
 // core/env.ts and nothing reads them, and core/settings.ts reads only the org's own row
 const OLD = /\b(BRIEF_TO|SITE_URL|SHOPIFY_STORE_DOMAIN|SHOPIFY_CLIENT_ID|MERCURY_ACCOUNT_IDS|NOTION_BRIEF_PARENT_ID|NOTION_LEADS_PARENT_ID|NOTION_BOOKS_PARENT_ID|NOTION_BRIEFS_DB_ID)\b|env\.(briefTo|siteUrl|shopifyDomain|shopifyClientId|mercuryAccountIds|notionBriefParent|notionLeadsParent|notionBooksParent|notionBriefsDb)\b/;
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (f === "node_modules" || f.startsWith(".") ? [] : walk(p)) : /\.(ts|tsx)$/.test(f) ? [p] : []; });
-for (const dir of ["app", "core", "dashboard", "integrations", "agents", "ee"]) {
+for (const dir of ["app", "core", "dashboard", "integrations", "agents"]) {
   for (const f of walk(dir)) assert.ok(!OLD.test(readFileSync(f, "utf8")), `${f} reads a business setting from the environment; use settings() (core/settings.ts)`);
 }
 assert.ok(!OLD.test(readFileSync(".env.example", "utf8")), ".env.example still lists a business setting");

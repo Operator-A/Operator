@@ -1,15 +1,9 @@
 import type { NextConfig } from "next";
-import { existsSync } from "node:fs";
 
 // Agent jobs behind /api/agents/[agent] (Vercel Schedules or by hand), and the Control Room dashboard.
 // The Docker image (Dockerfile, docs/self-host.md) builds with NEXT_OUTPUT=standalone; Vercel builds as usual.
-// OPERATOR_EDITION=cloud builds the paid layer in: "operator-extensions" becomes ee/index.ts instead of
-// core/extensions/none.ts (tsconfig.json), the only switch between editions (docs/extensions.md).
-const cloud = process.env.OPERATOR_EDITION === "cloud";
-if (cloud && !existsSync("ee/index.ts")) throw new Error("OPERATOR_EDITION=cloud needs ee/index.ts (the paid layer in ee/). Unset it to build the open edition.");
 const nextConfig: NextConfig = {
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
-  ...(cloud ? { turbopack: { resolveAlias: { "operator-extensions": "./ee/index.ts" } } } : {}),
   // desk files (docs/desk.md, agent desk slice 2): the PDF and spreadsheet readers load as plain Node packages, not bundled;
   // so does the browser driver (docs/browser.md), which only talks to a hosted browser over the DevTools protocol
   serverExternalPackages: ["unpdf", "read-excel-file", "playwright-core"],

@@ -105,7 +105,7 @@ assert.match(fire, /authorization: `Bearer \$\{token\}`/);
 assert.doesNotMatch(fire, /console\./, "never logs");
 // only integrations/claude-routine.ts names the endpoint's host path, and only integrations/mcp.ts reaches the file
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(f) ? [p] : []; });
-const files = ["app", "dashboard", "core", "ee", "agents", "integrations"].flatMap(walk);
+const files = ["app", "dashboard", "core", "agents", "integrations"].flatMap(walk);
 const posts = files.filter((f) => /\bROUTINE_API\.base\b/.test(read(f)));
 assert.deepEqual(posts, ["integrations/claude-routine.ts"], "only one file fires a routine");
 const reach = files.filter((f) => /from "(@\/integrations|\.)\/claude-routine"/.test(read(f)));

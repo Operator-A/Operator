@@ -26,6 +26,3 @@ jobs:
           BRAND_WORDS: ${{ secrets.BRAND_WORDS }}
           BRAND_REQUIRED: ${{ github.event_name == 'push' && '1' || '' }}
       - run: npm run build
-      - run: npm run build
-        env:
-          OPERATOR_EDITION: cloud

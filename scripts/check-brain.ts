@@ -2,7 +2,7 @@
 // 1. The snapshot rules (core/brain-rules.ts): only values from lists and counts, whatever goes in.
 // 2. brain_patterns() on a real Postgres (PGlite, in memory): the 5-business floor, cohorts, sums,
 //    and the table refusing free text.
-// 3. Who may read across businesses: only core/db.ts calls the function, only ee/brain.ts calls brainPatterns.
+// 3. Who may read across businesses: only core/db.ts calls the function, only core/shared-brain.ts calls brainPatterns.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -119,7 +119,7 @@ const walk = (dir: string) => {
 walk(process.cwd());
 const rel = (p: string) => p.slice(process.cwd().length + 1);
 const callers = files.filter((f) => /\bbrainPatterns\s*\(/.test(readFileSync(f, "utf8"))).map(rel).filter((f) => !["core/db.ts", "scripts/check-brain.ts"].includes(f));
-assert.ok(callers.every((f) => f === "ee/brain.ts"), `only ee/brain.ts reads the totals across businesses, not ${callers.join(", ")}`);
+assert.ok(callers.every((f) => f === "core/shared-brain.ts"), `only core/shared-brain.ts reads the totals across businesses, not ${callers.join(", ")}`);
 const rpcs = files.filter((f) => /["']brain_patterns["']/.test(readFileSync(f, "utf8"))).map(rel).filter((f) => f !== "scripts/check-brain.ts");
 assert.deepEqual(rpcs, ["core/db.ts"], "only core/db.ts calls brain_patterns()");
 
@@ -128,6 +128,8 @@ const MIGRATION = readFileSync(join(process.cwd(), "supabase/migrations/20261226
 const RESULTS_MIGRATION = readFileSync(join(process.cwd(), "supabase/migrations/20261228090000_campaign_results.sql"), "utf8");
 const PLAYBOOK_MIGRATION = readFileSync(join(process.cwd(), "supabase/migrations/20261227090000_ee_playbook.sql"), "utf8");
 const GAPS_MIGRATION = readFileSync(join(process.cwd(), "supabase/migrations/20270102090000_setup_howtos.sql"), "utf8");
+// ee/ folded into core (decided 2026-12-15): the playbook's table loses its ee_ name, keeping its checks
+const RENAME_MIGRATION = readFileSync(join(process.cwd(), "supabase/migrations/20270311090000_signup_tables.sql"), "utf8");
 assert.match(GAPS_MIGRATION, new RegExp(`select ${BRAIN_FLOOR} as n`), "the floor stays BRAIN_FLOOR in card 285's function");
 assert.match(RESULTS_MIGRATION, new RegExp(`select ${BRAIN_FLOOR} as n`), "the floor stays BRAIN_FLOOR in slice 4b's function");
 assert.match(MIGRATION, new RegExp(`select ${BRAIN_FLOOR} as n`), "the floor in SQL is BRAIN_FLOOR");
@@ -139,11 +141,13 @@ async function sql() {
     create table orgs (id uuid primary key default gen_random_uuid());
     create function public.jwt_org_id() returns uuid language sql stable as $$ select null::uuid $$;
     create table approvals (id uuid primary key default gen_random_uuid());
+    create table ee_signup_codes (id uuid primary key default gen_random_uuid());
   `);
   await pg.exec(MIGRATION);
   await pg.exec(RESULTS_MIGRATION);
   await pg.exec(PLAYBOOK_MIGRATION);
   await pg.exec(GAPS_MIGRATION);
+  await pg.exec(RENAME_MIGRATION);
   const org = async () => (await pg.query<{ id: string }>("insert into orgs default values returning id")).rows[0].id;
   const add = async (s: Partial<Record<string, unknown>>) => {
     const id = await org();
@@ -219,7 +223,7 @@ async function sql() {
   assert.equal(find(rows, "kind:services", "gap:klaviyo:klaviyo.welcome_flow"), undefined, "one business with that gap: under the floor");
   // the playbook's how-to fields come all together or not at all
   const admin = await org();
-  const lesson = (o: Record<string, unknown>) => pg.query("insert into ee_playbook_lessons (org_id, title, body, written_by, setup_tile, setup_topic, steps, help_url) values ($1, 'Keep data longer', 'Analytics keeps two months unless you change it.', 'staff@operator', $2, $3, $4, $5)", [admin, o.tile ?? null, o.topic ?? null, o.steps ?? [], o.url ?? null]);
+  const lesson = (o: Record<string, unknown>) => pg.query("insert into playbook_lessons (org_id, title, body, written_by, setup_tile, setup_topic, steps, help_url) values ($1, 'Keep data longer', 'Analytics keeps two months unless you change it.', 'staff@operator', $2, $3, $4, $5)", [admin, o.tile ?? null, o.topic ?? null, o.steps ?? [], o.url ?? null]);
   await lesson({ tile: "analytics", topic: "ga4.data_retention", steps: ["Open Admin"], url: "https://support.google.com/analytics/answer/7667196" });
   await lesson({});
   for (const o of [{ tile: "analytics", topic: "ga4.data_retention", steps: [], url: "https://support.google.com/x" }, { tile: "analytics" }, { tile: "stripe", topic: "a.b", steps: ["x"], url: "https://x.com" }, { tile: "analytics", topic: "Data Retention", steps: ["x"], url: "https://support.google.com/x" }])
@@ -287,9 +291,9 @@ assert.equal(similarNote({ counts: [], playbook: [{ title: "Connect the bank fir
   assert.equal(B.workedNote(got), `What has worked: ${got.counts[0].statement} OPERATOR's playbook: Keep campaigns to your own list.`);
   assert.equal(B.workedBlock({ counts: [], playbook: [] }), null);
   assert.equal(B.workedNote(null), null);
-  // wiring: cloud only, each action tool says what it becomes, the gateway records and the card shows the line
+  // wiring: only where many businesses are hosted, each action tool says what it becomes, the gateway records and the card shows the line
   const tools = readFileSync("core/brain-tools.ts", "utf8");
-  assert.match(tools, /export async function workedFor[\s\S]*if \(edition\(\) !== "cloud" \|\| !types\.length\) return null;/, "agents are shown the brain only on the cloud edition");
+  assert.match(tools, /export async function workedFor[\s\S]*if \(!hostsManyBusinesses\(\) \|\| !types\.length\) return null;/, "agents are shown the brain only where many businesses are hosted");
   const cat = readFileSync("core/tools/catalog.ts", "utf8");
   const actions = cat.split('kind: "action", ').slice(1);
   assert.ok(actions.length >= 11);

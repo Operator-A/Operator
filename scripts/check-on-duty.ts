@@ -15,7 +15,7 @@ assert.match(onDutyProblem("Morgan", null)!, /can't be read/, "unreadable playbo
 // every place code turns an agent on duty
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(f) ? [p] : []; });
 const hits: string[] = [];
-for (const f of ["app", "dashboard", "core", "ee", "agents", "integrations"].flatMap(walk)) {
+for (const f of ["app", "dashboard", "core", "agents", "integrations"].flatMap(walk)) {
   const src = readFileSync(f, "utf8");
   for (const m of src.matchAll(/update\(\{\s*enabled:\s*(true|on)\b/g)) {
     const fn = [...src.slice(0, m.index).matchAll(/export async function (\w+)/g)].pop()?.[1] ?? "?";
@@ -28,7 +28,7 @@ assert.deepEqual(hits.sort(), ["core/claude-tasks.ts:enableTasks", "dashboard/ac
 {
   const ct = readFileSync("core/claude-tasks.ts", "utf8");
   assert.match(ct.slice(ct.indexOf("export async function enableTasks")), /update\(\{ enabled: true \}\)\.in\("id", \[\.\.\.new Set\(ids\)\]\)\.eq\("runs_on", "claude"\)/, "only rows that run in Claude");
-  const callers = ["app", "dashboard", "core", "ee", "agents", "integrations"].flatMap(walk).filter((f) => /\benableTasks\(/.test(readFileSync(f, "utf8")) && f !== "core/claude-tasks.ts");
+  const callers = ["app", "dashboard", "core", "agents", "integrations"].flatMap(walk).filter((f) => /\benableTasks\(/.test(readFileSync(f, "utf8")) && f !== "core/claude-tasks.ts");
   assert.deepEqual(callers, ["core/jobmaps.ts"], "only the owner's save of a map (saveJob) switches tasks on");
 }
 const actions = readFileSync("dashboard/actions.ts", "utf8");

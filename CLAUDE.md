@@ -283,7 +283,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   business up through one database function that returns only an org id (`org_for_shop`, `docs/shopify-connect.md`),
   and the Telegram bot's `/stop` finds a chat's links through one that returns only org and member ids (`member_for_chat`, `docs/channels.md`).
   The one other exception is the shared brain
-  (`ee/brain.ts`, cloud edition): it reads counts across businesses through one database function
+  (`core/shared-brain.ts`, where many businesses are hosted): it reads counts across businesses through one database function
   (`brain_patterns`) that returns a total only when at least 5 businesses that allow it share a pattern,
   never a row, name, text, address or amount from any one business. Nothing a business wrote, and nothing
   a model wrote about one business, reaches another (`docs/shared-brain.md`). See `docs/tenancy.md`.

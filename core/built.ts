@@ -117,7 +117,7 @@ export async function runBuilt(agentId: string, opts: { runId?: string; dryRun?:
   if ("problem" in r) return { status: "skipped", summary: `Not run on the runner: ${r.problem}.` };
   // the follow-up run after a question (docs/inbox.md, inbox slice 2) starts from the answer, written by code
   const h = opts.answer ? { from: opts.answer.from, summary: opts.answer.note, metrics: {}, kind: "answer" as const } : null;
-  // shared brain, slice 4b: what has worked for the action types it holds (cloud edition), never stops the run
+  // shared brain, slice 4b: what has worked for the action types it holds (where many businesses are hosted), never stops the run
   const holds = r.spec.tools.map((id) => TOOLS[id]).filter((t) => t?.kind === "action" && t.becomes).map((t) => t!.becomes!);
   // the desk's own tools (docs/desk.md, slice 2) come with the desk, for this run only, never saved on the spec.
   // Ask the owner (docs/inbox.md, inbox slice 2) comes with the desk too, for this run only, while its Can do row is Allow;

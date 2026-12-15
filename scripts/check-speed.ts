@@ -79,7 +79,7 @@ const walk = (d: string): string[] => readdirSync(d).flatMap((n) => {
   return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(n) ? [p] : [];
 });
 const problems: string[] = [];
-for (const f of ["app", "dashboard", "core", "ee", "packs"].filter(existsSync).flatMap(walk)) {
+for (const f of ["app", "dashboard", "core", "packs"].filter(existsSync).flatMap(walk)) {
   const src = readFileSync(f, "utf8");
   for (const a of quietActions(src)) if (!READ_ONLY.has(`${f}:${a}`)) problems.push(`${f}: server action ${a} neither calls revalidatePath nor redirects. Refresh in the action (or add it to READ_ONLY in scripts/check-speed.ts if it changes nothing on screen).`);
   for (const n of bareRefreshes(src)) problems.push(`${f}:${n}: router.refresh() renders the page a second time. The server action should call revalidatePath instead; if this refresh has another reason, end the line with // refresh-ok: <reason>.`);
@@ -205,7 +205,7 @@ assert.equal(shouldRefresh({ shown: "a", got: "", lastAsked: "", watching: false
 assert.equal(shouldRefresh({ shown: "a", got: "a", lastAsked: "a", watching: true }), true);
 assert.equal(runOfPath("/runs/982823c3-a066-461d-9a63-d770274d7c6d"), "982823c3-a066-461d-9a63-d770274d7c6d");
 assert.equal(runOfPath("/runs"), null);
-for (const f of ["app", "dashboard", "ee"].filter(existsSync).flatMap(walk)) {
+for (const f of ["app", "dashboard"].filter(existsSync).flatMap(walk)) {
   for (const n of timerRefreshes(readFileSync(f, "utf8"))) problems.push(`${f}:${n}: router.refresh() on a timer renders the whole app every tick. Poll a small route and refresh only when something changed (rule 10).`);
 }
 const lr = read("dashboard/components/client.tsx").match(/export function LiveRefresher\b[\s\S]*?\n\}/)?.[0] ?? "";

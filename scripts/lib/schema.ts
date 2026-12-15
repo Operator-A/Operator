@@ -16,7 +16,7 @@ export const BASELINE = existsSync("supabase/baseline/operator_baseline.sql")
   ? "supabase/baseline/operator_baseline.sql"
   : join(MIGRATIONS, readdirSync(MIGRATIONS).filter((f) => f.endsWith("_operator_baseline.sql")).sort()[0] ?? "missing_operator_baseline.sql");
 
-/** The paid layer's tables (ee/, docs/extensions.md): named ee_*, made by their own file after the baseline. */
+/** The old paid layer's tables (ee/ is gone since 2026-12-15): named ee_*, made by their own file after the baseline; later migrations dropped or renamed them. */
 export const isEeTable = (t: string) => t.startsWith("ee_");
 
 /** The paid layer's tables: supabase/baseline here, the second migration in the public repo (card 136). */

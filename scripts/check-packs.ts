@@ -19,7 +19,7 @@ const exists = (f: string) => { try { statSync(f); return true; } catch { return
 assert.deepEqual(readdirSync("packs"), ["chief-of-staff.json"], "only setup's Chief of Staff pack is left");
 assert.match(readFileSync("core/packs.ts", "utf8"), /from "@\/packs\/chief-of-staff\.json"/, "core/packs.ts reads it");
 const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx|mjs)$/.test(n) ? [p] : []; });
-for (const f of ["core", "agents", "dashboard", "app", "integrations", "ee", "scripts"].flatMap(walk)) {
+for (const f of ["core", "agents", "dashboard", "app", "integrations", "scripts"].flatMap(walk)) {
   if (f === "core/packs.ts" || f === "scripts/check-packs.ts") continue;
   assert.doesNotMatch(readFileSync(f, "utf8"), /from "(@\/|(\.\.\/)+)packs\//, `${f} reads packs/: only core/packs.ts does`);
 }

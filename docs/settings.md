@@ -16,19 +16,18 @@ sections".)
 | `/settings/channels` | Channels | each approver links their own Telegram chat for their cards (`docs/channels.md`) |
 | `/settings/limits` | Limits | money and email caps, vendors, addresses that get no email |
 | `/settings/system` | System | the agents’ database and the token vault, read only (moved from Connections, decided 2026-12-05) |
-| `/settings/brain` | Shared brain (cloud edition) | sharing the business's counts; Playbook and sign-up codes (admin business owners) |
+| `/settings/brain` | Shared brain (where many businesses are hosted) | sharing the business's counts; Playbook and sign-up codes (admin business owners) |
 | `/settings/audit` | Audit log | who did what, the latest 25, "Show more" for 100 |
 
 `app/(room)/settings/layout.tsx` draws the page title and the section menu; each section is a
 `page.tsx` under it. On a desktop the menu is a column on the left, each section with a one-line
 hint. At 860px and below it becomes a row of chips that scrolls sideways, above the section.
 
-The core sections are listed once, in `dashboard/settings-sections.ts`. The cloud layer adds its
-sections through the `settingsSections` extension slot (it replaces `SettingsCards`): each entry is a
-slug, a label, a hint and a server component. `app/(room)/settings/[section]/page.tsx` draws an
-extension section by its slug, and answers not found for any other slug, so the open edition has
-no Shared brain section at all. (Billing went with the plan and credits, decided 2026-12-15.) A core section's own folder always wins over the
-dynamic one.
+The sections are listed once, in `dashboard/settings-sections.ts`, each with its own folder. Shared brain
+(`BRAIN_SECTION`, `app/(room)/settings/brain`) is in the menu and found only on a deployment that hosts many businesses
+(an admin business is set, `hostsManyBusinesses` in `core/admin-org.ts`); a self-hosted install for one business has no
+Shared brain section at all. It moved out of `ee/` with the rest of the old paid layer (decided 2026-12-15), and Billing
+went with the plan and credits the same day.
 
 ## Links that still say `#billing`
 
@@ -64,7 +63,7 @@ selects that had no `input` class (Shared brain's kind, Playbook's "who it's for
 ## What is deleted
 
 - The one long `app/(room)/settings/page.tsx` (it becomes General).
-- `SettingsCards` slot and `ee/settings-cards.tsx`.
+- `SettingsCards` slot and its cards (later the `settingsSections` slot, gone with `ee/` on 2026-12-15).
 - The `#billing`, `#brain`, `#playbook` anchors in redirects.
 
 ## Tests
@@ -72,14 +71,14 @@ selects that had no `input` class (Shared brain's kind, Playbook's "who it's for
 `npm run check:settings-sections` (pure, reads files):
 
 - every core section in `dashboard/settings-sections.ts` has a `page.tsx` at its address, and every
-  folder under `app/(room)/settings/` is a listed section (or `[section]`);
+  folder under `app/(room)/settings/` is a listed section;
 - each section page only imports what it shows (General doesn't load the audit log, members or caps;
   the audit page doesn't load caps);
 - no redirect or link in code goes to `/settings?…#…`, and `revalidatePath("/settings")` is always
   called with `"layout"`;
 - `app/globals.css` styles `select.input` with `appearance: none` and at least 36px on the right,
-  and every `<select` in `dashboard/`, `app/` and `ee/` has the `input` class;
-- the open edition has no extension sections; extension slugs never clash with a core section.
+  and every `<select` in `dashboard/` and `app/` has the `input` class;
+- Shared brain is in the menu and found only where many businesses are hosted.
 
-`check:open-core`, `check:signout`, `check:product-facts` and `ee/check.ts` are updated for the new
+`check:open-core`, `check:signout`, `check:product-facts` and `check:signup-brain` are updated for the new
 files and return addresses.

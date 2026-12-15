@@ -1,10 +1,9 @@
-// Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
 // The shared brain, slice 5 (docs/shared-brain.md, card 235): the OPERATOR playbook's rules. Pure, so
-// `npm run check:ee` can test them. A lesson is advice written by OPERATOR staff; it never carries a
+// `npm run check:signup-brain` can test them. A lesson is advice written by OPERATOR staff; it never carries a
 // count, a percentage or an address, because figures a founder sees come from counts done in code.
 import { isKind, type BusinessKind } from "@/core/brain-rules";
 import { hasCheck, readHowTo, type CheckTile, type SetupHowTo } from "@/core/setup-check-rules";
-import { RETAIN_BATCH, kindPhrase, type Bank } from "./brain-rules";
+import { RETAIN_BATCH, kindPhrase, type Bank } from "@/core/shared-brain-rules";
 
 /** Every playbook document's id starts with this; the pattern sync never touches these. */
 export const PLAYBOOK_PREFIX = "play-";

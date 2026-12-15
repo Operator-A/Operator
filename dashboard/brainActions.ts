@@ -1,5 +1,4 @@
 "use server";
-// Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
 // Settings > Shared brain (docs/shared-brain.md, card 231): owners only. Off deletes the business's
 // snapshot at once (core/brain.ts saveBrainSettings).
 import { redirect } from "next/navigation";

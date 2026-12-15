@@ -84,8 +84,8 @@ export async function allOrgIds(): Promise<string[]> {
 /**
  * The shared brain's totals across businesses (docs/shared-brain.md, card 231): the one read across orgs
  * beyond their ids. brain_patterns() returns a pattern only when at least 5 businesses that allow
- * sharing have it, and never a row, name, text or amount from one business. Only the cloud edition's
- * ee/brain.ts calls this (check:brain enforces it), on the service role: an org's own token can't
+ * sharing have it, and never a row, name, text or amount from one business. Only
+ * core/shared-brain.ts calls this (check:brain enforces it), on the service role: an org's own token can't
  * call the function. overFloor drops anything under the floor again in code.
  */
 export async function brainPatterns(): Promise<PatternRow[]> {

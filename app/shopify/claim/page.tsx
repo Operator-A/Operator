@@ -10,7 +10,7 @@ import { memberFromCookie } from "@/dashboard/data";
 import { withOrg } from "@/core/tenancy";
 import { loadBusiness } from "@/core/business";
 import { settings } from "@/core/settings";
-import { extensions } from "@/core/extensions";
+import { hostsManyBusinesses } from "@/core/admin-org";
 import { SHOPIFY_CLAIM_COOKIE, readShopifyClaim } from "@/integrations/mcp";
 import { CLAIM_MINUTES, claimView } from "@/core/shopify-oauth-rules";
 import { claimWithAnotherBusiness } from "./actions";
@@ -32,8 +32,8 @@ export default async function ShopifyClaim({ searchParams }: { searchParams: Pro
   }) : null;
   const v = claimView(shop, here);
   const problem = sp.problem ? String(sp.problem).slice(0, 200) : null;
-  // slice 5b: the hosted edition makes the account from the claim, with no sign-up code
-  const signup = !!extensions.ShopifySignupPage;
+  // slice 5b: a deployment that hosts many businesses makes the account from the claim, with no sign-up code
+  const signup = hostsManyBusinesses();
   return (
     <main className="claim">
       <section className="claim-card">

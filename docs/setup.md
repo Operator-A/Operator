@@ -129,10 +129,10 @@ Start empty, the first try for a designed department, and the setup check card o
 
 ## Wording a founder reads (card 187)
 
-Real runs (Controls) are on by default in the cloud edition, unless DASHBOARD_CONTROLS=off; self-host keeps them off
+Real runs (Controls) are on by default where many businesses are hosted (an admin business is set, `core/admin-org.ts`), unless DASHBOARD_CONTROLS=off; a self-hosted install for one business keeps them off
 until DASHBOARD_CONTROLS=on (decided Nov 20). When they are switched off (`controlsOn()` in `dashboard/session.ts`),
 every screen and reply says so in app words. The env var's name stays in docs, comments and `dashboard/session.ts`;
-`check:wording` fails on any other mention in `app/`, `dashboard/` or `ee/`.
+`check:wording` fails on any other mention in `app/` or `dashboard/`.
 
 ## The business's own time zone (card 187)
 

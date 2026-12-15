@@ -97,7 +97,7 @@ const worker = read("app/api/jobs/[id]/route.ts");
 assert.match(worker, /job\.kind === "shopify_privacy"[\s\S]*readPrivacyPayload\(job\.payload\)[\s\S]*runPrivacy\(p\)/, "the worker reads the payload again");
 // org_for_shop and shopify_redact: one caller each
 const files = (d: string): string[] => readdirSync(new URL(`../${d}`, import.meta.url), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? (e.name === "node_modules" || e.name.startsWith(".") ? [] : files(`${d}/${e.name}`)) : /\.tsx?$/.test(e.name) ? [`${d}/${e.name}`] : []);
-const all = ["app", "core", "dashboard", "integrations", "agents", "ee"].flatMap((d) => { try { return files(d); } catch { return []; } });
+const all = ["app", "core", "dashboard", "integrations", "agents"].flatMap((d) => { try { return files(d); } catch { return []; } });
 const users = (re: RegExp) => all.filter((f) => f !== "core/db.ts" && re.test(read(f)));
 assert.deepEqual(users(/\borgForShop\(/), ["app/api/shopify/webhooks/route.ts", "app/shopify/install/route.ts"], "only the webhook route and the page inside Shopify admin (slice 4) look a store up, each after Shopify's signature");
 assert.deepEqual(users(/\bshopifyRedact\(/), ["core/shopify-privacy.ts"], "only the privacy job redacts");

@@ -240,7 +240,7 @@ const call = async (srv: (raw: unknown) => Promise<unknown>, name: string, args:
   // ---- wiring
   const src = (f: string) => readFileSync(f, "utf8");
   const filesOf = (d: string): string[] => readdirSync(d).flatMap((x) => { const q = join(d, x); return statSync(q).isDirectory() ? (x === "node_modules" ? [] : filesOf(q)) : /\.tsx?$/.test(x) ? [q] : []; });
-  const all = ["core", "agents", "packs", "dashboard", "app", "integrations", "ee"].flatMap(filesOf);
+  const all = ["core", "agents", "packs", "dashboard", "app", "integrations"].flatMap(filesOf);
   assert.deepEqual(all.filter((x) => /from "[^"]*\/github-server"/.test(src(x))), ["integrations/mcp.ts"], "only the MCP client reaches our GitHub server");
   assert.deepEqual(all.filter((x) => x !== "core/github-rules.ts" && /api\.github\.com/.test(src(x))), [], "GitHub's API address lives only in the rules");
   const server = src("integrations/github-server.ts").replace(/^\s*(\/\/|\*).*$/gm, "");

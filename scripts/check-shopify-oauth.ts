@@ -3,7 +3,7 @@
 // replies, the grant held to the Shopify profile, the one-call key) plus static checks on the wiring.
 // Slice 3: the write scopes each store action needs, what the permission page asks for, the change held back until
 // Shopify allows it, the way back into OPERATOR only, and every place an action is turned on checking it.
-// Slice 5b: Make my account opens the no-code sign-up from the claim (hosted edition), and connecting may go on to approve.
+// Slice 5b: Make my account opens the no-code sign-up from the claim (where many businesses are hosted), and connecting may go on to approve.
 // Slice 4: the claim page's states, the page inside Shopify admin (escaped, framed only by that store's admin, no
 // numbers), no token kept for an install with nobody signed in, and /shopify/ open to the signed-out.
 import assert from "node:assert/strict";
@@ -199,10 +199,10 @@ assert.match(install, /const signed = shopifySignedShop\(q\);\n  if \("problem" 
 assert.match(install, /"content-security-policy": embeddedFrameAncestors\(shop\)/, "framed only by that store's admin");
 assert.match(install, /startShopifyApp\(shop, redirectUri, \{ claim: true \}\)/, "with nobody signed in, OAuth still runs first");
 // slice 5b: Make my account from a claim opens the no-code sign-up under /shopify (where the claim cookie is sent), only in
-// the hosted edition; the cookie stays on /shopify
+// where many businesses are hosted; the cookie stays on /shopify
 {
   const claimPage = read("app/shopify/claim/page.tsx");
-  assert.match(claimPage, /const signup = !!extensions\.ShopifySignupPage;/);
+  assert.match(claimPage, /const signup = hostsManyBusinesses\(\);/);
   assert.match(claimPage, /\{signup && <a className="claim-btn" href="\/shopify\/signup">Make my account<\/a>\}/);
   assert.ok(!/\/signup\?next/.test(claimPage), "no longer the code sign-up");
   assert.match(callback, /path: "\/shopify"/, "the claim cookie is sent only under /shopify");

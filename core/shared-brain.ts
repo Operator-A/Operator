@@ -1,17 +1,16 @@
-// Copyright Operator Enterprises and Technologies, LLC. Licensed under ee/LICENSE, not the AGPL-3.0.
 // The shared brain, slice 3 (docs/shared-brain.md, card 232): the only file that talks to Hindsight.
 // Once a week it reads the totals across businesses (brainPatterns in core/db.ts, over the floor only),
-// turns each into one plain statement (ee/brain-rules.ts) and keeps the bank exactly that: one document
+// turns each into one plain statement (core/shared-brain-rules.ts) and keeps the bank exactly that: one document
 // per pattern, replaced each week, and every pattern no longer counted deleted for good.
 import "server-only";
 import { HindsightClient } from "@vectorize-io/hindsight-client";
 import { brainPatterns, db } from "@/core/db";
 import { withOrg } from "@/core/tenancy";
-import { adminOrgId } from "./admin";
-import { BANK_ID, BANK_SETTINGS, SYNC_KEY, pickSimilar, recallTags, syncDue, syncWith, type Bank } from "./brain-rules";
+import { adminOrgId, hostsManyBusinesses } from "@/core/admin-org";
+import { BANK_ID, BANK_SETTINGS, SYNC_KEY, pickSimilar, recallTags, syncDue, syncWith, type Bank } from "@/core/shared-brain-rules";
 import { askWords, type Similar, type SimilarAsk } from "@/core/brain-rules";
-import { syncPlaybook } from "./playbook-rules";
-import { publishedLessons } from "./playbook";
+import { syncPlaybook } from "@/core/playbook-lessons-rules";
+import { publishedLessons } from "@/core/playbook-lessons";
 import { hasCheck, type CheckTile } from "@/core/setup-check-rules";
 
 const url = () => process.env.HINDSIGHT_API_URL?.trim() ?? "";
@@ -45,10 +44,15 @@ function hindsightBank(): Bank {
 export const kitNames = (): Record<string, string> => ({});
 
 /**
- * The weekly sync (the afterSchedule slot, once per scheduler round). Does nothing without both
+ * The weekly sync (once per scheduler round, after every business; never throws). Does nothing without both
  * Hindsight settings and an admin business (where the last sync is kept), or before a week has passed.
  */
 export async function syncBrain(now: number): Promise<string> {
+  try { return await syncBrainNow(now); }
+  catch (e) { return `failed: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}`; }
+}
+
+async function syncBrainNow(now: number): Promise<string> {
   const admin = adminOrgId();
   if (!hindsightReady() || !admin) return "off";
   return withOrg(admin, async () => {
@@ -79,13 +83,19 @@ export async function pushPlaybook(): Promise<"off" | "pushed"> {
 }
 
 /**
- * Businesses like this one (slice 4, card 233), for Avery's tool, asked as the current business. Hindsight
+ * Businesses like this one (slice 4, card 233), for Avery's tool, asked as the current business. null on a
+ * deployment for one business (hostsManyBusinesses) and when the shared brain can't be read; never throws. Hindsight
  * is searched with the topic's words from code and this kind's tags, and only orders what fits; code says
  * every count again from the live count (brainPatterns, over the floor) and gives each lesson's text from
  * the playbook table. Without Hindsight, or if it fails, code orders them itself. Nothing the business
  * wrote is sent anywhere.
  */
 export async function similarBusinesses(ask: SimilarAsk): Promise<Similar | null> {
+  if (!hostsManyBusinesses()) return null;
+  try { return await similarNow(ask); } catch { return null; }
+}
+
+async function similarNow(ask: SimilarAsk): Promise<Similar> {
   const [rows, lessons] = await Promise.all([brainPatterns(), publishedLessons().then((l) => l ?? [])]);
   let ranked: string[] | null = null;
   if (hindsightReady()) {

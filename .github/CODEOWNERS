@@ -11,4 +11,3 @@
 /integrations/mcp.ts          @zdebrine
 /supabase/migrations/         @zdebrine
 /eslint.config.mjs            @zdebrine
-/ee/                          @zdebrine
