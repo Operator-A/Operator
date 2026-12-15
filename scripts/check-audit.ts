@@ -13,7 +13,7 @@ const AUDITED = [
   // the org switch, duty, schedules and real runs (they spend money)
   "turnOrgBackOn", "turnOffOrg", "setEnabled",
   // caps, vendors, suppressions
-  "setCap", "addVendor", "suppressEmail",
+  "setCap", "suppressEmail",
   // the builder and the flow
   "graduateAgent", "skipTraining", "sendBackToTraining", "rehireAgent", "goBack",
   // Connections

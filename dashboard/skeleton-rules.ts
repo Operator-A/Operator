@@ -53,7 +53,7 @@ export const PAGE_SKELS: readonly PageSkel[] = [
   // a section the cloud layer adds draws its own page inside the same Settings frame
   { ...SETTINGS("settings/[section]"), via: undefined },
   ...["settings", "settings/apps", "settings/audit", "settings/business", "settings/channels", "settings/limits",
-    "settings/people", "settings/schedule", "settings/system"].map(SETTINGS),
+    "settings/people", "settings/system"].map(SETTINGS),
 ];
 
 /** Pages that only send you on to another page: they draw nothing, so they need no loading screen of their own. */

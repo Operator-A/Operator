@@ -256,8 +256,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   and integrations never read skills (lint).
 - Ops check (`docs/ops.md`): OPERATOR checking on itself for the owner is code only (no model, no agent, no run): fixed
   rules over the business's own rows, read through `db()`, every number worked out in code. It changes nothing by itself:
-  each fix is a link or an existing action behind its own confirm and role check (`setEnabled`), and it never grants a tool,
-  raises a budget or cap, moves a Can do level or turns the org on. Error text it quotes is the run's words and never picks a
+  each fix is a link, and it never grants a tool, raises a budget or cap, moves a Can do level or turns the org on. Error text it quotes is the run's words and never picks a
   fix. Only Fix-now rows email, through `integrations/email.ts`, once then at most every 24 hours; `get_ops_check` only reads.
 - Channels (`docs/channels.md`): an approver's own Telegram chat, linked only by that person with a one-time code (only its
   hash kept, 10 minutes, once), gets their own new cards. Code writes every message; a card's title and draft are labelled

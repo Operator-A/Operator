@@ -61,10 +61,10 @@ export function AiConnect({ address, apps, business, who: firstWho = null, poll 
           <div className="ai-can">
             <b>Your AI can</b>
             <span>Interview you for your brand book and save drafts</span>
-            <span>Draft agents, actions and chains for you</span>
-            <span>Read what your agents did</span>
+            <span>Draft jobs and skills for you</span>
+            <span>Read what your jobs did</span>
             <b>It can never</b>
-            <span>Approve a card, go live, or change a connection</span>
+            <span>Approve a card, save a job, or change a connection</span>
           </div>
         </aside>
       )}
@@ -85,7 +85,7 @@ export function AiStep({ address, apps, business, who, poll, next, owner }: {
       <div className="bs-head">
         <div className="wg-eyebrow">About 2 minutes</div>
         <h1 id="ai-h" className="ob-h1">Connect your AI to OPERATOR.</h1>
-        <p className="ob-lede">Add OPERATOR to Claude or ChatGPT. Then your AI can fill in your brand book with you, and draft agents and chains for you. It only drafts: going live stays a tap here.</p>
+        <p className="ob-lede">Add OPERATOR to Claude or ChatGPT. Then your AI can fill in your brand book with you, and draft jobs and skills for you. It only drafts: saving a job stays a tap here.</p>
       </div>
       <AiConnect address={address} apps={apps} business={business} who={who} poll={poll} />
       <div className="bs-go">

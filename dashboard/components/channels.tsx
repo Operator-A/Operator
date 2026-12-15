@@ -25,7 +25,7 @@ const TelegramMark = () => (
   <span aria-hidden="true" className="chn-mark"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="M21 4 3 11l6 2 2 6 3-4 5 4z" /><path d="m9 13 8-6" /></svg></span>
 );
 
-export function Channels({ initial, zone, chief, acts }: { initial: ChannelState; zone: string; chief: string; acts: ChannelActs }) {
+export function Channels({ initial, zone, acts }: { initial: ChannelState; zone: string; acts: ChannelActs }) {
   const [state, setState] = useState(initial);
   const [wait, setWait] = useState<{ url: string; qr: string; until: number } | null>(null);
   const [confirm, setConfirm] = useState(false);
@@ -78,7 +78,7 @@ export function Channels({ initial, zone, chief, acts }: { initial: ChannelState
           <TelegramMark />
           <span className="chn-top-t">
             <b>Telegram</b>
-            <span>Your cards to approve and your agents’ questions, on your phone. Only you get them.</span>
+            <span>Your cards to approve and your job steps waiting on you, on your phone. Only you get them.</span>
           </span>
           {link && <span className="chn-linked">Linked{link.handle ? ` · @${link.handle}` : ""}</span>}
         </div>
@@ -137,7 +137,7 @@ export function Channels({ initial, zone, chief, acts }: { initial: ChannelState
       <section aria-label="How cards work" className="chn-card chn-how">
         <span><b>Open in OPERATOR</b><span>Every card comes with an Open button. You decide it here, as always.</span></span>
         <span><b>Buttons come next</b><span>Approve in Telegram for cards you could approve all at once in the Inbox. Money, refunds, discounts, stock, shipping and first emails always need a look here.</span></span>
-        <span><b>Typing is never a yes</b><span>Only a button decides a card. Talking to {chief}, your chief of staff, from Telegram comes later.</span></span>
+        <span><b>Typing is never a yes</b><span>Only a button decides a card. Nothing you type in the chat approves, rejects or answers anything.</span></span>
       </section>
 
       <section aria-label="Other channels" className="chn-other">

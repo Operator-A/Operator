@@ -29,6 +29,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/brand", destination: "/handbook/chapter/voice", permanent: false },
       { source: "/brand/:path*", destination: "/handbook/:path*", permanent: false },
+      { source: "/settings/schedule", destination: "/settings", permanent: false },
     ];
   },
   async rewrites() {

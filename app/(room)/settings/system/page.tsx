@@ -1,4 +1,4 @@
-// Settings > System (connections at a glance slice 5, decided 2026-12-05): what OPERATOR itself runs on, the agents'
+// Settings > System (connections at a glance slice 5, decided 2026-12-05): what OPERATOR itself runs on, OPERATOR's
 // database and the token vault, moved here from the bottom of Connections. Read only: both are set in the host's settings.
 import { getHealth, requireSession } from "@/dashboard/data";
 import { BEHIND_THE_SCENES } from "@/dashboard/connections";

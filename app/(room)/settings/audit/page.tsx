@@ -19,7 +19,7 @@ export default async function AuditLog({ searchParams }: { searchParams: Promise
   const rows = all ? audit.rows : audit.rows.slice(0, FIRST);
   return (
     <>
-      <SectionHead title="Audit log" sub="Who did what: approvals, the org switch and duty, real runs, caps and vendors, Connections, people and roles, agents, routines and chains. Nobody can change or delete a line, not even an owner." />
+      <SectionHead title="Audit log" sub="Who did what: approvals, the org switch, real runs, caps, Connections, jobs, people and roles, and Claude tasks. Nobody can change or delete a line, not even an owner." />
       <div className="card set-card pad" style={{ gap: 0 }}>
         {audit.problem ? <span className="sub">{/audit_log|relation|schema cache/.test(audit.problem) ? "The audit log migration (20261208090000_audit_log.sql) isn’t applied yet." : audit.problem}</span>
           : rows.length === 0 ? <span className="sub">Nothing yet. Each change from now on lands here.</span>
