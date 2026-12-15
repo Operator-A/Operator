@@ -31,18 +31,21 @@ const Status = ({ children, className }: { children: React.ReactNode; className:
 
 /** The Overview (Home): the map of departments' jobs as step squares, or the list of jobs. */
 export function OverviewSkel({ view }: { view: "map" | "list" }) {
+  // on a phone, New job is a round + at the end of the row (as the page draws it, NewJobPlus)
+  const plus = <span className="ov-plus" style={{ background: "none" }}><Sk w={44} h={44} r={999} /></span>;
   const pills = (n: number) => Array.from({ length: n }, (_, i) => <Sk key={i} w={i ? 64 : 56} h={36} r={999} />);
   return (
     <Status className={`dp jb ov-page ${view}`}>
       <div className="jb-head">
         <div className="jb-title"><h1>Overview</h1><div style={{ marginTop: 6 }}><Sk w="min(460px, 80vw)" /></div></div>
-        <Sk w={124} h={44} r={999} style={{ marginLeft: "auto" }} />
-        <Sk w={110} h={44} r={999} />
+        <Sk w={124} h={44} r={999} />
+        <span className="ov-new"><Sk w={110} h={44} r={999} /></span>
+        {view === "list" && plus}
       </div>
       {view === "map" ? (
         <div className="ov">
           <div className="ov-bar">
-            <div className="ov-tools">{pills(2)}</div>
+            <div className="ov-tools">{pills(2)}{plus}</div>
             <div className="ov-legend">{[0, 1, 2, 3].map((i) => <Sk key={i} w={86} h={14} />)}</div>
           </div>
           <div className="ov-split">
