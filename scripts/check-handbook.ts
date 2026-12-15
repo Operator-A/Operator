@@ -551,7 +551,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.match(read("app/(room)/handbook/page.tsx"), /Promise\.all\(\[requireSession\(\), loadHandbookRows\(\), settings\(\)/, "the Handbook page reads in one round");
   const hb = read("dashboard/components/handbookPage.tsx");
   assert.match(hb, /keepBrand\.bind\(null, w\.id\)[\s\S]{0,120}disabled=\{!owner\}/, "Keep on the waiting list is an owner's, checked again on the server");
-  for (const f of ["app/(room)/handbook/loading.tsx", "app/(room)/handbook/chapter/[chapter]/loading.tsx", "app/(room)/handbook/[section]/loading.tsx"]) assert.ok(read(f).includes("SkelLine"), `${f}: a loading frame`);
+  for (const f of ["app/(room)/handbook/loading.tsx", "app/(room)/handbook/chapter/[chapter]/loading.tsx", "app/(room)/handbook/[section]/loading.tsx"]) assert.ok(read(f).includes("@/dashboard/components/pageSkels"), `${f}: a loading frame drawn like its page (check:skeletons)`);
 
   // the renames: table, tool, MCP names (old ones answer until 2026-12-31), the brand tab and /brand links
   const hm = read("supabase/migrations/20270124090000_handbook.sql");
