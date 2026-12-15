@@ -3457,7 +3457,7 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .ov-legend span { display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--jb-ink2); } .ov-legend b { color: var(--ink); }
 .ov-sw { width: 14px; height: 14px; border-radius: 4px; flex: none; display: inline-block; box-shadow: inset 0 0 0 1px rgba(20, 20, 26, .06); }
 .ov-split { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
-/* auto-fit, not auto-fill: no empty tracks, so the departments stretch to the side panel on wide screens (Zak 2026-12-15) */
+/* auto-fit, not auto-fill: no empty tracks, so the departments stretch to the side panel on wide screens (decided 2026-12-15) */
 .ov-grid { flex: 999 1 640px; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 16px; }
 .ov-dept { border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 14px; container-type: inline-size; }
 .ov-dhead { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; } .ov-dhead b { font-size: 17px; } .ov-dhead span { font-size: 13px; color: var(--jb-mut); }

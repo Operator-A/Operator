@@ -142,7 +142,7 @@ assert.ok(/owner && view === "list" && <NewJobPlus \/>/.test(jobsView), "the lis
 assert.ok(/\.ov-page \.jb-title, \.ov-page \.ov-new, \.ov-page\.map \.jb-head \{ display: none; \}/.test(css), "on a phone the title, the word button and the map's head go");
 assert.ok(/\.ov-step \{ display: none; \}\s*\.ov-step\.picked \{ display: flex; position: fixed;/.test(css) && /ov-step\$\{sel \? " picked" : ""\}/.test(view) && /onClick=\{\(\) => setSel\(null\)\}/.test(view), "the step sheet shows only after a tap and closes");
 assert.ok(!/^\.ov-bar \{ display: flex; flex-direction: column/m.test(css), "the day bars have their own class, not the toolbar's");
-// wide screens (Zak 2026-12-15): the departments fill the width up to the side panel (auto-fit leaves no empty tracks) and
+// wide screens (decided 2026-12-15): the departments fill the width up to the side panel (auto-fit leaves no empty tracks) and
 // their squares grow with them, never on a phone; the loading screen's squares take the same size
 assert.ok(/\.ov-grid \{[^}]*repeat\(auto-fit, minmax\(400px, 1fr\)\)/.test(css), "the departments stretch to fill the row, no empty columns");
 assert.ok(/\.ov-dept \{[^}]*container-type: inline-size/.test(css) && /@media \(min-width: 721px\) \{\s*@container/.test(css), "a wide department grows its squares, only above phone width");
