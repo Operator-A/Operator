@@ -102,6 +102,7 @@
     "check:skills": "npx --yes tsx --conditions=react-server scripts/check-skills.ts",
     "check:long-runs": "npx --yes tsx --conditions=react-server scripts/check-long-runs.ts",
     "check:jobmaps": "npx --yes tsx scripts/check-jobmaps.ts",
+    "check:pick-from": "npx --yes tsx --conditions=react-server scripts/check-pick-from.ts",
     "check:teammates": "npx --yes tsx scripts/check-teammates.ts",
     "check:job-library": "npx --yes tsx --conditions=react-server scripts/check-job-library.ts",
     "check:overview": "npx --yes tsx scripts/check-overview.ts",

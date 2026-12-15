@@ -119,6 +119,9 @@ export function cardText(c: ChannelCard, now: number): string {
     // who is the job's title, title the step's: the owner's own words, still cleaned like an agent's
     lines.push(`The job ${who} is waiting on you:`, cleanAgentText(c.title, 200));
     if (c.draft) lines.push("", "A model wrote:", c.draft);
+    // a pick's choices: typed into the map or an earlier step's words, cleaned like an agent's (decided 2026-12-15)
+    const picks = (c.options ?? []).map((o) => cleanAgentText(o, 160)).filter(Boolean);
+    if (picks.length) lines.push("", "Pick one:", ...picks.map((o) => `· ${o}`));
     lines.push("", "Open it in OPERATOR to go on.");
   } else {
     lines.push(`${who} asks:`, cleanAgentText(c.title, 200));

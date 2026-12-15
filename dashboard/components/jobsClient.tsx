@@ -20,7 +20,7 @@ import { FILE_CAPS, UPLOAD_TYPES, UPLOAD_WORDS, PICTURE_SIZES, SIZE_LABEL, pictu
 import { imageModel, type ImageSize } from "@/core/image-rules";
 import { COMPARE_CAPS } from "@/core/compare-rules";
 import { VIDEO_SECONDS, videoCostWords, type VideoSeconds } from "@/core/video-rules";
-import { ACTION_DONE, ASKS, ASK_WORDS, CLAUDE_DONE, CLAUDE_WAIT_HOURS, TASKS_HREF, PICTURE_DONE, givesPictures, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, preflightRows, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
+import { ACTION_DONE, ASKS, ASK_WORDS, CLAUDE_DONE, CLAUDE_WAIT_HOURS, TASKS_HREF, PICTURE_DONE, givesPictures, givesWords, PICK_FROM, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, preflightRows, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 
 type Res = { ok: boolean; text: string; href?: string; problems?: Problem[] };
 const run = async (f: () => Promise<Res>): Promise<Res> => { try { return await f(); } catch (e) { return { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; } };
@@ -106,8 +106,9 @@ export function RetryStep({ jobId, stepId, dark = false }: { jobId: string; step
 /** A picture or file a step handed on, with its short signed link (jobs slice 5a). */
 export interface PictureLink { id: string; name: string; url: string | null; kind?: "picture" | "file" }
 
-export function AnswerStep({ jobId, stepId, ask, options, unit, title, pictures = [] }: { jobId: string; stepId: string; ask: Ask; options: string[]; unit: string; title?: string; pictures?: readonly PictureLink[] }) {
+export function AnswerStep({ jobId, stepId, ask, options, unit, title, pictures = [], from = null }: { jobId: string; stepId: string; ask: Ask; options: string[]; unit: string; title?: string; pictures?: readonly PictureLink[]; from?: string | null }) {
   const [busy, start] = useTransition();
+  const [picked, setPicked] = useState<number | null>(null);
   const [toast, setToast] = useState<ActionResult | null>(null);
   const send = (v: string) => start(async () => setToast(await run(() => answerJobStep(jobId, stepId, v))));
   const submit = (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); send(String(new FormData(e.currentTarget).get("v") ?? "")); };
@@ -128,7 +129,22 @@ export function AnswerStep({ jobId, stepId, ask, options, unit, title, pictures 
   return (
     <div className="jb-inner you">
       {ask === "done" && <div className="jb-row"><span>Mark it done once you’ve done it.</span><button type="button" className="jb-btn dark" disabled={busy} onClick={() => send("done")}>{busy ? "Saving…" : "Done"}</button></div>}
-      {ask === "pick" && <div className="jb-row wrap">{options.map((o) => <button key={o} type="button" className="jb-btn" disabled={busy} onClick={() => send(o)}>{o}</button>)}</div>}
+      {ask === "pick" && (
+        // mockup "pick steps with real options": tap a row, then Use this one; a long choice wraps inside its row
+        <div className="jb-choices">
+          {from && <span className="jb-sub">From step {from}</span>}
+          {options.length ? (
+            <div role="radiogroup" aria-label="Choices" className="jb-choice-list">
+              {options.map((o, i) => (
+                <button key={o} type="button" role="radio" aria-checked={picked === i} className={`jb-choice${picked === i ? " on" : ""}`} disabled={busy} onClick={() => setPicked(i)}>
+                  <span className="jb-radio" aria-hidden="true" /><span>{o}</span>
+                </button>
+              ))}
+            </div>
+          ) : <span className="jb-sub">There’s nothing to pick from yet.</span>}
+          <button type="button" className="jb-btn dark" disabled={busy || picked === null || !options[picked]} onClick={() => picked !== null && options[picked] && send(options[picked])}>{busy ? "Saving…" : "Use this one"}</button>
+        </div>
+      )}
       {(ask === "number" || ask === "text") && (
         <form className="jb-row wrap" onSubmit={submit}>
           {ask === "number" ? <input name="v" inputMode="decimal" required placeholder={unit ? `How many ${unit}` : "A number"} className="jb-in" /> : <textarea name="v" required maxLength={2000} rows={3} className="jb-in" placeholder="Write it here" />}
@@ -302,6 +318,8 @@ type Draft = {
   /** a teammate on this step (slice 3b): its how comes from the teammate; brief is this job's own words */
   teammate?: string; brief: string;
   op: CalcOp; a: string; b: string; unit: string; ask: Ask; options: string;
+  /** a pick whose choices come from an earlier step's lines (`from`), not typed here (decided 2026-12-15) */
+  pickFrom: boolean;
   /** a picture step (jobs slice 5a): its picture model, shape and how many; a pick-a-picture step's earlier step */
   picModel: string; size: ImageSize; count: number; from: string;
   /** a compare step (jobs slice 5b): model B (model A is `model`) and B's own doer */
@@ -311,12 +329,12 @@ type Draft = {
   /** a Claude task step (decided 2026-12-14): which of the owner's Claude tasks does it */
   task: string;
 };
-const blank = (model: string, picModel = "", vidModel = ""): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, brief: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "", picModel, size: "1024x1024", count: 1, from: "", modelB: "", vidModel, seconds: 5, task: "" });
+const blank = (model: string, picModel = "", vidModel = ""): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, brief: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "", pickFrom: false, picModel, size: "1024x1024", count: 1, from: "", modelB: "", vidModel, seconds: 5, task: "" });
 function toDraft(s: JobStep, model: string, picModel = "", vidModel = ""): Draft {
   const d = { ...blank(model, picModel, vidModel), key: s.key, title: s.title, kind: s.kind, goesIn: s.goesIn, comesOut: s.comesOut, doneWhen: s.doneWhen, waitsOn: [...s.waitsOn] };
   if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, teammate: s.teammate, brief: s.brief ?? "", ...(s.kind === "action" ? { action: s.action } : { shape: s.shape, check: !!s.check }) });
   if (s.kind === "code") Object.assign(d, { op: s.op, unit: s.unit, a: "step" in s.a ? `@${s.a.step}` : String(s.a.value), b: "step" in s.b ? `@${s.b.step}` : String(s.b.value) });
-  if (s.kind === "you") Object.assign(d, { ask: s.ask, options: s.options.join("\n"), unit: s.unit, from: s.from ?? "" });
+  if (s.kind === "you") Object.assign(d, { ask: s.ask, options: s.options.join("\n"), unit: s.unit, from: s.from ?? "", pickFrom: s.ask === "pick" && !!s.from });
   if (s.kind === "compare") Object.assign(d, { model: s.model, modelB: s.modelB, instructions: s.instructions, doer: s.doer, doerB: s.doerB, doneWhen: "" });
   if (s.kind === "picture") Object.assign(d, { picModel: s.model, instructions: s.instructions, size: s.size, count: s.count, doer: s.doer, doneWhen: s.doneWhen === PICTURE_DONE ? "" : s.doneWhen });
   if (s.kind === "video") Object.assign(d, { vidModel: s.model, from: s.from, seconds: s.seconds, instructions: s.instructions, doer: s.doer, doneWhen: "" });
@@ -334,7 +352,8 @@ function fromDraft(d: Draft): Record<string, unknown> {
   if (d.kind === "picture") return { ...base, model: d.picModel, instructions: d.instructions, size: d.size, count: d.count, doer: d.doer };
   if (d.kind === "video") return { ...base, model: d.vidModel, from: d.from, seconds: d.seconds, instructions: d.instructions, doer: d.doer };
   if (d.kind === "claude") return { ...base, task: d.task, instructions: d.instructions };
-  return { ...base, ask: d.ask, options: d.options.split("\n"), unit: d.unit, ...(d.ask === "choose" ? { from: d.from } : {}) };
+  const fromPick = d.ask === "pick" && d.pickFrom;
+  return { ...base, ask: d.ask, options: fromPick ? [] : d.options.split("\n"), unit: d.unit, ...(d.ask === "choose" || fromPick ? { from: d.from } : {}) };
 }
 const DOERS: SelectOption[] = [
   { value: "model", label: "A model writes", hint: "Claude or another model drafts text", icon: "sparkles", tone: "blue" },
@@ -545,7 +564,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
       </section>
       )}
       {(() => { const list = steps.map((d, i) => {
-          const above = steps.slice(0, i).map((x, k) => ({ key: keyOf(x, k), n: k + 1, title: x.title || `Step ${k + 1}`, pics: givesPictures(fromDraft(x) as unknown as JobStep) }));
+          const above = steps.slice(0, i).map((x, k) => ({ key: keyOf(x, k), n: k + 1, title: x.title || `Step ${k + 1}`, pics: givesPictures(fromDraft(x) as unknown as JobStep), words: givesWords(fromDraft(x) as unknown as JobStep) }));
           const nums = numberSteps(i);
           const inner = (<>
                 <div className="jb-row wrap">
@@ -642,7 +661,28 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                 {d.kind === "you" && <>
                   <div className="jb-fld"><span>You</span><Select label="What you do" value={d.ask} onChange={(v) => put(i, { ask: v as Ask })} options={ASKS.map((a) => ({ value: a, label: ASK_WORDS[a], hint: ASK_HINTS[a] }))} /></div>
                   {d.ask === "choose" && <div className="jb-fld"><span>Pick from</span><Select label="Pick from" value={d.from} onChange={(from) => put(i, { from, waitsOn: [...new Set([...d.waitsOn, from])] })} options={[{ value: "", label: "An earlier step with pictures" }, ...above.filter((x) => x.pics).map((x) => ({ value: x.key, label: `${x.n}. ${x.title}` }))]} /></div>}
-                  {d.ask === "pick" && <label>Choices, one a line<textarea value={d.options} rows={3} onChange={(e) => put(i, { options: e.target.value })} /></label>}
+                  {d.ask === "pick" && (() => {
+                    // mockup "pick steps with real options": the job's own lines at run time, or choices typed here
+                    const words = above.filter((x) => x.words);
+                    const setFrom = (on: boolean) => put(i, on
+                      ? { pickFrom: true, ...(d.from || !words.length ? {} : { from: words[words.length - 1].key, waitsOn: [...new Set([...d.waitsOn, words[words.length - 1].key])] }) }
+                      : { pickFrom: false });
+                    const src = above.find((x) => x.key === d.from);
+                    return <>
+                      <div className="jb-fld"><span>Choices</span>
+                        <div className="jb-seg halves" role="radiogroup" aria-label="Where the choices come from">
+                          <button type="button" role="radio" aria-checked={d.pickFrom} className={d.pickFrom ? "on" : ""} onClick={() => setFrom(true)}>From an earlier step</button>
+                          <button type="button" role="radio" aria-checked={!d.pickFrom} className={!d.pickFrom ? "on" : ""} onClick={() => setFrom(false)}>Typed here</button>
+                        </div>
+                      </div>
+                      {d.pickFrom
+                        ? <>
+                          <div className="jb-fld"><span>Pick from</span><Select label="Pick from" value={d.from} onChange={(from) => put(i, { from, waitsOn: [...new Set([...d.waitsOn, from])] })} options={[{ value: "", label: words.length ? "An earlier step that writes" : "No step above writes words yet" }, ...words.map((x) => ({ value: x.key, label: `${x.n}. ${x.title}` }))]} /></div>
+                          {src && <div className="jb-outbox">Each line step {src.n} hands on becomes a choice, up to {PICK_FROM.choices}. You’re sent the real ones when the job runs.</div>}
+                        </>
+                        : <label>Choices, one a line<textarea value={d.options} rows={3} onChange={(e) => put(i, { options: e.target.value })} /><span className="jb-sub">For choices that are the same every run, like yes or no.</span></label>}
+                    </>;
+                  })()}
                   {d.ask === "number" && <label>Unit<input value={d.unit} maxLength={20} onChange={(e) => put(i, { unit: e.target.value })} placeholder="bags" /></label>}
                 </>}
                 <div className="jb-lab2">Comes out</div>
