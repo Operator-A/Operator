@@ -55,6 +55,14 @@ step). The model gets the step's words plus what the steps it waits on handed on
 not" under DONE, is not done. A step that isn't done runs once more with why, then goes to **Blocked** with Run again. A
 blocked step holds the steps after it; the rest of the job goes on. The run is done when every step is.
 
+**A tool step with more cards than one run may stage goes on in batches (decided 2026-12-16).** One run stages at most
+`MAX_ACTIONS` (10) cards, and that limit is unchanged. When a tool step's run stages 10 and doesn't say DONE, code
+(`nextBatch`) queues the next batch of the same step instead of a retry: a fresh run, with fresh tries, told in code which
+cards earlier batches staged (their titles fenced as data), and the runner refuses a second card for the same target
+(`already`). The cards are kept on the step's row (`previews`, and `action_ids` on a real run), and the step holds until
+every batch's cards are applied. At most `JOBMAP_CAPS.batches` (5) batches a step, each inside the step's cap and the job's
+budget; past that it blocks and says so. Run again starts the batches over. Every card still waits at the step's own level.
+
 The scheduler (`/api/dispatch`) moves every running job on each round, so a step holding on a card settles once the card is
 applied. Stop ends a run: nothing more starts, and cards already made stay in the Inbox.
 
