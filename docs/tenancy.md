@@ -481,3 +481,25 @@ least 5 businesses that allow it share a pattern, never a row or an org id. Only
 it, through `brainPatterns()` in `core/db.ts`, which only `core/shared-brain.ts` calls
 (`check:brain`).
 
+
+## Removing a business (decided 2026-12-16)
+
+An owner of the admin business (`OPERATOR_ADMIN_ORG_ID`, `core/admin-org.ts`) can remove another business with all
+its data. Before this, the only way was a hand-written SQL script, table by table.
+
+- **Who**: only an owner of the admin business, never the admin business itself, and only after typing the business's
+  exact name (`core/remove-business-rules.ts`). The name is read from the business's own row on the server.
+- **Files first**: `business_files(org)` lists the stored files that belong to it: every object whose name starts with
+  its id, and every object a `path` or `*_path` column on its rows names (receipts, chain images). Code removes them
+  through the storage API, since Supabase doesn't let SQL delete storage objects.
+- **Then rows, in one transaction**: `remove_business(org, name)` deletes its rows in every table that has an
+  `org_id` column, found from the database's own catalog, so a table added later needs no change here. Rows that point
+  at each other go in passes; anything left rolls the whole thing back. It refuses a wrong name or files still stored.
+  A sign-up code in another business that this one used keeps its row, without the link. The orgs row goes last.
+- **Then one line on the admin business's Audit log** (`remove_business`): the name, id and counts worked out in code.
+- Both functions run on the service role only; only `core/db.ts` calls them and only `core/remove-business.ts` calls
+  those (`check:remove-business`, which also fails on a new storage bucket until `business_files` is checked for it).
+- Its people are signed out on their next click (their member row is gone); a sign-in address that belongs to another
+  business still opens that one. Its sealed keys go with its rows, so nothing of it can be opened again.
+- Nothing outside OPERATOR is touched: apps it connected (a Shopify store, a Google sign-in, a Claude routine) aren't
+  disconnected there. A later webhook for its store finds no business and is dropped.
