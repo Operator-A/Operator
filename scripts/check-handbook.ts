@@ -360,7 +360,8 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.match(runs, /!agent\.enabled && trigger !== "preview" && trigger !== INTERVIEW_TRIGGER\) return "Agent is disabled\."/, "an interview message runs while the company seat is off duty");
   assert.match(runs, /if \(spent >= Number\(agent\.daily_budget_usd\)\)/, "and still needs budget");
   const step = read("dashboard/components/brandStep.tsx");
-  assert.match(step, /Free during setup/, "Do it here is free while setup is open (slice 2)");
+  assert.match(step, /On your Claude key/, "Do it here runs on the business's own Claude key (own keys only, decided 2026-12-15)");
+  assert.doesNotMatch(step, /Free during setup|your agents|pick tasks/, "no free setup, agents or task picking left in the step's words");
   assert.match(step, /disabled=\{busy \|\| \(way === "here" && !!claude\)\}/, "with no Claude yet, Do it here waits on the Claude choice");
   assert.doesNotMatch(step, /router\.refresh/, "no second render (docs/speed.md)");
 }

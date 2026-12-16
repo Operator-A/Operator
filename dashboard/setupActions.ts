@@ -43,6 +43,21 @@ export async function setupGo(stage: string): Promise<ActionResult> {
 }
 
 /**
+ * Your AI key's Next and Skip (decided 2026-12-16): on to Your tools. The key itself is saved by the Claude key card's own
+ * action (claudeSaveKey), so nothing here touches the vault.
+ */
+export async function setupKeyDone(): Promise<ActionResult> {
+  const { no } = await asRole("owner"); if (no) return no;
+  try {
+    if (!(await inSetup())) return { ok: false, text: NOT_IN_SETUP };
+    const st = await setupState();
+    if (st.stage !== "key") return { ok: false, text: "That step is already done." };
+    await setStage("tools", st);
+    return done("");
+  } catch (e) { return fail(e); }
+}
+
+/**
  * Your tools' Next (decided 2026-12-06): the business name and website (no model call, never fetched), the tools
  * ticked, and the browser's time zone while the business has none. Avery goes in the company seat (the Brand book
  * interviews the founder through it), then Your AI.

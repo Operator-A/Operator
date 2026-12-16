@@ -65,7 +65,7 @@ export function ToolsForm({ name, site, tools, uses, owner, shopify, snapshot, s
     <section className="ob-tl wg-enter" aria-labelledby="tools-h">
       <div className="ob-tl-head">
         <h1 id="tools-h" className="ob-h2">Which of these do you use?</h1>
-        <p className="ob-sub">Tick the tools you already run your business on and connect them. Your agents read them, and your task list is built from them.</p>
+        <p className="ob-sub">Tick the tools you already run your business on and connect them. Your jobs read them, and your first jobs are picked from them.</p>
       </div>
       <div className="ob-fields ob-tl-fields">
         <label>Business name<input className="ob-in" value={n} maxLength={80} onChange={(e) => setN(e.target.value)} autoComplete="organization" disabled={!owner} /></label>

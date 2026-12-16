@@ -1,4 +1,4 @@
-// The business's own Claude key (card 162): shown on setup step 1 until Avery can think, and on Connections > Claude.
+// The business's own Claude key (card 162): setup's first step (Your AI key), the handbook step while it is missing, and Connections > Claude.
 // OPERATOR sells no Claude of its own (decided 2026-12-15), so this is the one way in besides the AI Gateway key.
 // Server component; the form saves through claudeSaveKey, owner only.
 import type { ClaudeState } from "@/core/claude-key-rules";
