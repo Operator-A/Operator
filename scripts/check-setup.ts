@@ -166,6 +166,14 @@ assert.deepEqual(readdirSync("packs"), [`${SETUP_TEMPLATE}.json`]);
     assert.match(ks, /owner && !ready && <button[^>]*onClick=\{go\}>Skip for now/, "Skip for now while there is no key");
     assert.match(acts, /export async function setupKeyDone\(\)[^\n]*\{\n  const \{ no \} = await asRole\("owner"\)[\s\S]{0,260}if \(st\.stage !== "key"\)[\s\S]{0,80}await setStage\("tools", st\)/, "owner only, from Your AI key to Your tools");
     assert.doesNotMatch(ks, /router\.refresh|useRouter/, "no page refresh (docs/speed.md)");
+    // the living brain: only when the key starts working here, decoration only, an end state for reduced motion
+    assert.match(ks, /useEffect\(\(\) => \{ if \(ready && !was\.current\) setLive\(1\); was\.current = ready; \}, \[ready\]\);/, "plays only when the key goes from not working to working");
+    assert.match(ks, /\{on \? <BrainWire key=\{live\} \/> : <div className="bs-claude">/, "the brain takes the card's place");
+    const bw = read("dashboard/components/brainWire.tsx"), kcss = read("app/globals.css");
+    assert.match(bw, /<div ref=\{box\} className="kb" style=\{vars\} aria-hidden="true">/, "hidden from screen readers");
+    assert.doesNotMatch(bw, /from "@\/(core|integrations|dashboard\/[a-zA-Z]+Actions)|fetch\(|useRouter/, "reads and saves nothing");
+    assert.match(kcss, /@media \(prefers-reduced-motion: reduce\) \{\n  \.kb \*, \.kb-before, \.kb-after \{ animation: none !important; \}\n  \.kb-spark, \.kb-cell, \.kb-ring, \.kb-before \{ display: none; \}/, "reduced motion shows the end state");
+    assert.equal((kcss.match(/^\.kb \{/gm) ?? []).length, 1, "one .kb block (no class-name collisions)");
     // Your AI: the steps, the member's own connection, a read-only status poll, and one action on to the Brand book
     assert.match(page, /<AiStep address=\{view\.address\} apps=\{view\.apps\} business=\{name\} who=\{aiWho\(app\)\} poll=\{myAppStatus\} next=\{setupAiDone\} owner=\{owner\} \/>/);
     const ai = read("dashboard/components/aiConnect.tsx");
