@@ -63,7 +63,11 @@ export interface OpsFacts {
   paused: { id: string; name: string; why: string | null; custom: boolean }[];
   /** Connections signed in (paused ones included). */
   connections: number;
-  refused: { count: number; latest: string | null };
+  /**
+   * Gateway refusals in the last day (refused when proposed, or when an approved change was applied). `approved` groups,
+   * by cause, the ones an approver had already said yes to: work the owner expects done that never went out.
+   */
+  refused: { count: number; latest: string | null; approved?: { cause: string; count: number; latest: string }[] };
   /** Null when the switch can't be read (no row yet is off, as the scheduler reads it). */
   orgOn: boolean | null;
   orgSince: string | null;
@@ -118,6 +122,11 @@ export const OPS_RULES = {
   EXPIRE_SOON_DAYS: 2,
   /** A connection no run or card used in this many days. */
   UNUSED_DAYS: 30,
+  /**
+   * Approved changes refused for the same cause in a day before it's Fix now (emailed). On 2026-12-16 every approved
+   * Mercury category from a job was refused for a day and only showed as Worth a look.
+   */
+  REFUSED_APPROVED_MIN: 3,
 } as const;
 
 /** What a background job is, in words; an unknown kind reads as a background job. */
@@ -141,6 +150,19 @@ export function causeOf(text: string | null): string {
     .replace(/\d+([.,:]\d+)*/g, "#")
     .replace(/#+/g, "#")
     .slice(0, 80);
+}
+
+/** The last day's refused rows (newest first) as facts: the total, the newest reason, and the approved ones grouped by cause. */
+export function refusedOf(rows: readonly { reason: string | null; decided_at: string | null }[], count: number): OpsFacts["refused"] {
+  const groups = new Map<string, { cause: string; count: number; latest: string }>();
+  for (const r of rows) {
+    if (!r.decided_at) continue;
+    const cause = causeOf(r.reason);
+    const g = groups.get(cause);
+    if (g) g.count++;
+    else groups.set(cause, { cause, count: 1, latest: r.reason ?? "" });
+  }
+  return { count, latest: rows[0]?.reason ?? null, approved: [...groups.values()] };
 }
 
 /** Outside text with its links and addresses taken out: it is shown on the page and emailed, and never offers a place to go. */
@@ -239,7 +261,14 @@ export function opsFindings(f: OpsFacts): Finding[] {
   out.push(...driftFindings(f, byId));
   out.push(...upkeepFindings(f));
 
-  if (f.refused.count) out.push({ key: "refused", level: "look", title: `${plural(f.refused.count, "action")} refused by the gateway in the last day`, why: f.refused.latest ? `Latest: ${quoted(f.refused.latest)}` : "Over a cap, or to someone agents may not contact or pay.", fix: { kind: "link", label: "See what was refused", href: "/inbox#history" } });
+  // approved, then refused at apply: the same cause again and again means something is broken, not one card's bad luck
+  let loud = 0;
+  for (const g of f.refused.approved ?? []) {
+    if (g.count < OPS_RULES.REFUSED_APPROVED_MIN) continue;
+    loud += g.count;
+    out.push({ key: `refused_approved:${hash(g.cause)}`, level: "fix", title: `${plural(g.count, "approved change")} refused before ${g.count === 1 ? "it" : "they"} went out`, why: `You approved ${g.count === 1 ? "it" : "them"}, but nothing was done. Same reason each time: ${quoted(g.latest)}`, fix: { kind: "link", label: "See what was refused", href: "/inbox#history" }, sig: String(g.count) });
+  }
+  if (f.refused.count > loud) out.push({ key: "refused", level: "look", title: `${plural(f.refused.count - loud, "action")} refused by the gateway in the last day`, why: f.refused.latest ? `Latest: ${quoted(f.refused.latest)}` : "Over a cap, or to someone agents may not contact or pay.", fix: { kind: "link", label: "See what was refused", href: "/inbox#history" } });
   for (const u of f.unread) out.push({ key: `unread:${keyPart(u)}`, level: "look", title: `Couldn’t check ${u}`, why: "Its migration may not be applied yet.", fix: { kind: "link", label: "See the runs", href: "/activity" } });
 
   const hidden = new Set(f.hidden);

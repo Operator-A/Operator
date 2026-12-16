@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { migration } from "./lib/schema";
-import { OPS_RULES, alertEmail, alertsDue, causeOf, hideKeyOf, isHideKey, opsCounts, opsFindings, opsFine, spendOf, unusedCandidates, type OpsFacts } from "../core/ops-rules";
+import { OPS_RULES, alertEmail, alertsDue, causeOf, hideKeyOf, isHideKey, opsCounts, opsFindings, opsFine, refusedOf, spendOf, unusedCandidates, type OpsFacts } from "../core/ops-rules";
 import { spendColumns } from "../core/chart-rules";
 import { NEED_SERVER, serverOfTool } from "../core/tool-server-rules";
 import { MCP_SERVERS } from "../core/mcp-rules";
@@ -254,3 +254,33 @@ const sql = migration("20261209090000_status_alerts.sql"); // check:baseline che
 if (sql) assert.match(sql, /create policy org_rows on status_alerts/);
 
 console.log("check:ops ok");
+
+// ---- approved changes refused at apply, again and again, are Fix now and emailed (2026-12-16: every approved Mercury
+// category from a job was refused for a day, "The charge is marked not needed.", and only showed as Worth a look)
+{
+  const at = ago(1);
+  const rows = [
+    ...Array.from({ length: 3 }, () => ({ reason: "The charge is marked not needed.", decided_at: at })),
+    { reason: "No expense_docs row for this transaction.", decided_at: at },
+    { reason: "Over today's email cap of 20.", decided_at: null },
+  ];
+  const facts = refusedOf(rows, rows.length);
+  assert.equal(facts.count, 5);
+  assert.deepEqual(facts.approved?.map((g) => g.count).sort(), [1, 3], "only approved rows group, by cause");
+  const found = opsFindings({ ...clear, refused: facts });
+  const loud = found.filter((x) => x.key.startsWith("refused_approved:"));
+  assert.equal(loud.length, 1, "one Fix-now row for the cause that repeats");
+  assert.equal(loud[0].level, "fix");
+  assert.match(loud[0].title, /^3 approved changes refused/);
+  assert.match(loud[0].why, /not needed/);
+  const rest = found.find((x) => x.key === "refused");
+  assert.ok(rest && rest.level === "look" && rest.title.startsWith("2 actions"), "the rest stay one Worth-a-look row");
+  assert.equal(alertsDue(found, {}, now).filter((x) => x.key.startsWith("refused_approved:")).length, 1, "and it is emailed");
+  // two approved refusals of one cause are still only worth a look
+  const two = opsFindings({ ...clear, refused: refusedOf(rows.slice(1), 4) });
+  assert.ok(!two.some((x) => x.level === "fix"));
+  assert.ok(two.find((x) => x.key === "refused")?.title.startsWith("4 actions"));
+}
+// the read counts a refusal when it was applied, not only when it was proposed
+assert.match(readFileSync(new URL("../core/ops.ts", import.meta.url), "utf8"), /executed_at\.gte\./, "refusals at apply time count");
+console.log("check:ops refused after approval ok");

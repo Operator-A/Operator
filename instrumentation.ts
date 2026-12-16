@@ -7,3 +7,10 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") await import("./instrumentation.node");
 }
+
+// Errors in pages, routes, server actions and the proxy go to the error tracker (docs/errors.md), when one is set.
+export async function onRequestError(...args: Parameters<typeof import("@sentry/nextjs").captureRequestError>) {
+  if (!process.env.NEXT_PUBLIC_SENTRY_DSN || process.env.NEXT_RUNTIME !== "nodejs") return;
+  const Sentry = await import("@sentry/nextjs");
+  Sentry.captureRequestError(...args);
+}

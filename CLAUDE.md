@@ -182,7 +182,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   wrapped by `MCP_SECRET_KEY` (never derived from another secret), connected on Connections.
   Only `integrations/mcp.ts` and `core/gateway` import the vault (lint enforces it). Settings in
   Vercel hold only the app's own infrastructure (Supabase, Claude, Resend for emails to the owner, the vault key, the app's Google, Intuit and Square OAuth clients, its
-  Meta app, its GitHub App and its Shopify app) and non-secret ids. Ask for the profile's scopes only, and refuse a sign-in or key
+  Meta app, its GitHub App and its Shopify app) and non-secret ids (among them the error tracker's address, `NEXT_PUBLIC_SENTRY_DSN`: errors only, cleaned by `core/error-report-rules.ts`, `docs/errors.md`). Ask for the profile's scopes only, and refuse a sign-in or key
   that carries more (Google scopes, Shopify write scopes, Square scopes). Where a service offers nothing narrower
 (Mailchimp keys reach the whole account; Intuit's one accounting scope reads and writes everything; Square's `INVOICES_WRITE` also publishes and cancels invoices, which our server never sends; Shopify's `write_products` also covers prices and deletes, which our
   server never sends; Meta grants permissions to a person, so one Meta Ads sign-in can
