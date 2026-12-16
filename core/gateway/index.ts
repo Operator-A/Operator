@@ -466,8 +466,9 @@ async function applyOne(a: ActionRow, runId: string, cats: () => Promise<Set<str
   if (!claimed) return "skipped" as const;
   const done = (patch: Record<string, unknown>) => db().from("agent_actions").update({ executed_at: new Date().toISOString(), ...patch }).eq("id", a.id);
   try {
-    // re-check the allow-list at execution time, in case a row was edited by hand
-    const refused = refuseProposal(a.agent_id, ANNOTATE, a.target, a.args_json as Record<string, unknown>, Number.MAX_SAFE_INTEGER);
+    // re-check the allow-list at execution time, in case a row was edited by hand; a granted action (a job step's doer
+    // since 2026-12-14) is checked against the agent's grants read again, as the stage was
+    const refused = refuseProposal(a.agent_id, ANNOTATE, a.target, a.args_json as Record<string, unknown>, Number.MAX_SAFE_INTEGER, await grantsOf(a.agent_id));
     if (refused) { await done({ status: "refused", reason: refused }); return "refused" as const; }
     const { data: doc } = await db().from("expense_docs").select("id, amount_usd, status").eq("mercury_txn_id", a.target).maybeSingle();
     if (!doc) { await done({ status: "refused", reason: "No expense_docs row for this transaction." }); return "refused" as const; }
@@ -579,7 +580,7 @@ async function applyDraft(a: ActionRow, runId: string) {
   try {
     const args = a.args_json as unknown as DraftArgs;
     // the allow-list and the lead again, at execution time: the row may have changed since the card
-    const refused = refuseProposal(a.agent_id, DRAFT_EMAIL, a.target, args as unknown as Record<string, unknown>);
+    const refused = refuseProposal(a.agent_id, DRAFT_EMAIL, a.target, args as unknown as Record<string, unknown>, 200, await grantsOf(a.agent_id));
     const { lead, suppressed } = await leadAndSuppressed(a.target);
     const no = refused ?? refuseDraftTo(lead, suppressed);
     if (no) { await done({ status: "refused", reason: no }); return "refused" as const; }

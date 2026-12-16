@@ -297,6 +297,14 @@ t("meta: refused with a budget", refuseProposal("b_mkt_1", META_PAUSE, "12021000
     if (def?.agents === "granted" && !m[0].includes("ctx.granted")) { fails++; console.error(`FAIL ${m[1]}: its stage doesn't pass ctx.granted`); }
   }
 }
+// and so does each apply-time check in the gateway: Mercury changes from a job step were all refused on 2026-12-16
+// ("hasn't been given mercury_propose_annotation") because the apply check passed no grants
+{
+  const gw = readFileSync(new URL("../core/gateway/index.ts", import.meta.url), "utf8");
+  for (const m of gw.matchAll(/refuseProposal\([^\n]*/g)) {
+    if (!/grants|_GRANT/.test(m[0])) { fails++; console.error(`FAIL gateway check passes no grants: ${m[0].slice(0, 90)}`); }
+  }
+}
 console.log(fails ? `${fails} FAILED` : "all passed");
 if (fails) process.exit(1);
 
