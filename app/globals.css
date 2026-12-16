@@ -2792,7 +2792,7 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
   .ibx[data-picked="0"] .ibx-row.on { box-shadow: none; background: color-mix(in srgb, var(--card) 70%, transparent); }
   .ibx-hist .co-row { flex-wrap: wrap; }
   .ibx-grid { flex: none; }
-  .ibx-open > .ibx-sp { display: none; }
+  .ibx-open > .ibx-sp, .ibx-open > [data-pane] > .ibx-sp { display: none; }
   .ibx[data-picked="1"] .ibx-open { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
   /* the card's buttons pinned at the bottom of the screen, as on the phone card board */
   .ibx-foot { position: fixed; z-index: 7; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--bd); box-shadow: 0 -8px 24px rgba(17, 17, 26, .06); padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); flex-wrap: nowrap; }
@@ -2806,7 +2806,7 @@ a.hb-card:hover { text-decoration: none; border-color: var(--bd); }
   .ibx-foot.ce-ibx-bar .ibx-btn > span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .ibx-foot.ce-ibx-bar .ibx-btn.dark { order: 9; flex: 1 1 100%; }
   .ce-ibx-bar .ce-talk-who { display: none; }
-  .ibx[data-picked="1"] .ibx-open:has(.ce-ibx-bar) { padding-bottom: calc(138px + env(safe-area-inset-bottom, 0px)); }
+  .ibx[data-picked="1"] .ibx-open:has(> :not([hidden]) .ce-ibx-bar), .ibx[data-picked="1"] .ibx-open:has(> .ce-ibx-bar) { padding-bottom: calc(138px + env(safe-area-inset-bottom, 0px)); }
 
 }
 

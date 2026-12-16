@@ -31,6 +31,18 @@ back as a new card with Revision n of 3 and What changed. **Talk to <agent>** (s
 wrote it, and Revise with this sends it back with what you said. See `docs/trust.md` (Edit on the card, Send back for a
 revision, Talk to the agent).
 
+## Approving is quick (2026-12-16)
+
+- The page draws the open card of every listed row up front (up to 40), so a tap on a row opens its card without a trip to
+  the server: only the address changes (`dashboard/components/inboxSwitch.tsx`).
+- Approve answers as soon as the decision is saved. Writing the action (a connector call) runs after the response
+  (`applyLater` in `dashboard/jobWake.ts`), as the same business, then job steps holding on it move on. Every fresh check
+  right before the write is the gateway's, as before. For two minutes a card being written isn't an FYI; after that one
+  never written shows as "Approved, not applied yet" with Apply now, and a failed one shows at once with Retry.
+- Deciding a card (Approve, Reject, Edit and approve, Send back, Approve all, Done) opens the next card in the list at once
+  and takes the decided row out; if the server refuses, the card comes back with its message. A card that just slid in
+  ignores taps for a moment, so a double tap never decides the next card.
+
 ## Approve all like this
 
 Pending approval cards from **one agent** with **one kind of action** fold into one row, at most `MAX_FOLD` (20).

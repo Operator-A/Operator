@@ -234,7 +234,12 @@ export function dimCard(el: HTMLElement | null): { restore: () => void } | null 
   card.style.opacity = "0.45";
   card.style.pointerEvents = "none";
   card.setAttribute("aria-busy", "true");
-  return { restore: () => { card.style.opacity = was.opacity; card.style.pointerEvents = was.pe; card.removeAttribute("aria-busy"); } };
+  // the Inbox moves on to the next card at once, and back if the server refuses (dashboard/components/inboxSwitch.tsx)
+  card.dispatchEvent(new CustomEvent("dimcard", { bubbles: true, detail: { phase: "start" } }));
+  return { restore: () => {
+    card.style.opacity = was.opacity; card.style.pointerEvents = was.pe; card.removeAttribute("aria-busy");
+    card.dispatchEvent(new CustomEvent("dimcard", { bubbles: true, detail: { phase: "undo" } }));
+  } };
 }
 
 /**

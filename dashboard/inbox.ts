@@ -12,7 +12,7 @@ import { alerting, needs } from "./needs";
 import { deptOf } from "@/core/org-rules";
 import { loadDeptDrafts, loadHandbookRows } from "@/core/handbook";
 import { HANDBOOK_HREF, draftsOf, handbookNeedLine, waitingRows } from "@/core/handbook-rules";
-import { DONE_DAYS, approvalExpiry, canMarkDone, doneKey, type FyiAbout, type InboxCard } from "./inbox-rules";
+import { DONE_DAYS, inFlight, approvalExpiry, canMarkDone, doneKey, type FyiAbout, type InboxCard } from "./inbox-rules";
 import { db } from "@/core/db";
 import { yourSteps, type YourStep } from "@/core/jobmaps";
 import { allOpenQuestions } from "@/core/questions";
@@ -111,6 +111,8 @@ export async function loadInbox(f: Floor, full = true): Promise<InboxData> {
     cards.push(card({ id: `sc_${a.id}`, kind: "fyi", source: "scheduled", ref: a.id, agentId: a.agentId, who: a.name, deptId: agentDept(a.agentId), title: `${a.label}: going out on Allow`, createdAt: new Date(f.now).toISOString(), expiresAt: null, about: "scheduled", line: `Goes out after ${when(a.executeAfter, f.tz)} · undo window` }));
   }
   for (const i of view?.waiting ?? []) {
+    // just approved and still being written (the write runs after the tap's response): not news yet; a failure shows at once
+    if (inFlight(i.action_status, i.decided_at, f.now)) continue;
     cards.push(card({ id: `wt_${i.id}`, kind: "fyi", source: "waiting", ref: i.id, agentId: i.agent_id, who: nameOf(i.agent_id), deptId: i.department_id, title: `Approved, not applied yet: ${i.title}`, createdAt: i.decided_at ?? i.created_at, expiresAt: null, tool: i.tool, about: "waiting", line: i.action_status === "failed" ? "It failed. Retry when the cause is fixed." : "Waiting to be written" }));
   }
   // what used to sit in Needs you and the bell: failed and stuck runs, budgets, lessons and so on (not "connect a tool", which is setup)

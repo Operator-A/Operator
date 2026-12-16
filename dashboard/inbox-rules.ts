@@ -223,3 +223,13 @@ export function likeIds(ids: readonly string[], rows: readonly LikeRow[]): { ids
 export const AV_TINTS = 5;
 export const avTint = (s: string) => [...s].reduce((t, c) => t + c.charCodeAt(0), 0) % AV_TINTS;
 export const avInitial = (s: string) => (s.trim()[0] ?? "?").toUpperCase();
+
+/** How long a just-approved action may stay unwritten before the Inbox shows it as "Approved, not applied yet" (the write runs after the tap's response). */
+export const WRITING_GRACE_MS = 2 * 60_000;
+
+/** An approved action still being written, so not yet worth a card: approved or executing, decided under WRITING_GRACE_MS ago. A failed one always shows. */
+export function inFlight(actionStatus: string, decidedAt: string | null, now: number): boolean {
+  if (actionStatus !== "approved" && actionStatus !== "executing") return false;
+  const at = decidedAt ? Date.parse(decidedAt) : NaN;
+  return Number.isFinite(at) && now - at < WRITING_GRACE_MS && now >= at - 60_000;
+}
