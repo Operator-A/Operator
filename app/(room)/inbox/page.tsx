@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { getFloor, requireSession, rulesFor } from "@/dashboard/data";
 import { loadInbox } from "@/dashboard/inbox";
 import { arrange, cleanParam, filterRows, inboxShow, pickRow } from "@/dashboard/inbox-rules";
-import { InboxView, kindLabel } from "@/dashboard/components/inbox";
+import { InboxView, kindLabel, paneRows } from "@/dashboard/components/inbox";
 import { atLeast } from "@/core/roles";
 import { loadLearned } from "@/dashboard/learned";
 
@@ -22,8 +22,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   // a card asked for that was decided since opens nothing (never the next card under the same button); an empty chip opens nothing
   const open = openId ? pickRow(rows, openId) : pickRow(shown, null);
   const gone = !!openId && !open;
-  // only the open card's Reject needs its agent's rules (one read, after the round)
-  const ap = open && !open.members && open.card.source === "approval" ? d.approvals[open.card.ref] : null;
-  const rules = ap ? await rulesFor([ap]).catch(() => ({})) : {};
+  // every drawn card's Reject needs its agent's rules (one read per agent, after the round): cards open without the server
+  const aps = paneRows(shown, open).filter((r) => !r.members && r.card.source === "approval").map((r) => d.approvals[r.card.ref]).filter(Boolean);
+  const rules = aps.length ? await rulesFor(aps).catch(() => ({})) : {};
   return <InboxView f={f} d={d} rows={rows} shown={shown} open={open} picked={!!openId} gone={gone} show={show} dept={dept} approver={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} rules={rules} learned={learned} />;
 }

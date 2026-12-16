@@ -23,7 +23,7 @@ import { agentNames } from "@/core/org";
 import { orgId, withOrg } from "@/core/tenancy";
 import { selfOrigin } from "./aiConnect";
 import { asRole } from "./data";
-import { wakeJobs } from "./jobWake";
+import { applyLater, wakeJobs } from "./jobWake";
 
 interface Result { ok: boolean; text: string }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,8 +37,10 @@ export async function approveEdited(approvalId: string, edits: Record<string, st
     const d = await editAndApprove(approvalId, edits, me.email);
     if (!d) { revalidatePath("/", "layout"); return { ok: false, text: "That item was already decided or has expired." }; }
     if ("refused" in d) return { ok: false, text: d.refused };
-    const res = controlsOn() ? await applyApproved([d.actionId]) : { ok: true, text: "Approved, not applied yet: real runs are switched off on this OPERATOR." };
-    await wakeJobs([d.actionId]);
+    // the write runs after the response, as for a plain Approve (dashboard/jobWake.ts applyLater)
+    let res = { ok: true, text: "Approved, not applied yet: real runs are switched off on this OPERATOR." };
+    if (controlsOn()) { await applyLater([d.actionId], (ids) => applyApproved(ids)); res = { ok: true, text: "It’s being written now; if it fails, the card comes back with Retry." }; }
+    else await wakeJobs([d.actionId]);
     // the agent's learn run (slice 2) suggests a lesson
     const origin = await selfOrigin(), org = await orgId();
     after(() => withOrg(org, async () => {

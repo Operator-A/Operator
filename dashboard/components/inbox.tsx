@@ -17,6 +17,7 @@ import { CardEdit } from "@/dashboard/components/cardEdit";
 import { cardFields } from "@/core/edit-rules";
 import { cardExtras } from "@/core/revise-rules";
 import { DeptPick } from "@/dashboard/components/inboxPick";
+import { InboxPanes, InboxSwitch } from "@/dashboard/components/inboxSwitch";
 import { approve, approveLike, reject, acceptPromotion, declinePromotion, cancelAction, applyWaiting, retryAction, trustToDraft, keepLessonAt, discardLessonLine, forgetMemoryLine } from "@/dashboard/actions";
 import { answerAsked } from "@/dashboard/questionActions";
 import { markDone, undoDone } from "@/dashboard/inboxActions";
@@ -33,12 +34,21 @@ const BACK = <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke=
 
 export const kindLabel = (tool: string) => KIND_LABEL[tool] ?? "Mercury change";
 
+/** How many rows' cards the page draws up front, so opening one needs no trip to the server (inboxSwitch.tsx). */
+export const PANES_MAX = 40;
+
+/** The rows whose cards are drawn up front: the first PANES_MAX shown (not the Monday card, which is a page of its own), and the open one. */
+export function paneRows(shown: readonly InboxRow[], open: InboxRow | null): InboxRow[] {
+  const rows = shown.filter((r) => r.card.source !== "learned").slice(0, PANES_MAX);
+  return open && open.card.source !== "learned" && !rows.some((r) => r.id === open.id) ? [...rows, open] : rows;
+}
+
 export interface InboxViewProps {
   f: Floor; d: InboxData; rows: InboxRow[]; shown: InboxRow[]; open: InboxRow | null; picked: boolean;
   /** The card asked for was decided or expired since. */
   gone: boolean;
   show: InboxShow; dept: string | null; approver: boolean; owner: boolean;
-  /** The open card's agent's rules, for Reject. */
+  /** Each drawn card's agent's rules, for Reject. */
   rules: Record<string, ReactRules>;
   /** The Monday card, read only when the Learned chip is picked (docs/learning.md, slice 3). */
   learned?: LearnedData | null;
@@ -51,8 +61,17 @@ export function InboxView({ f, d, rows, shown, open, picked, gone, show, dept, a
     // the Monday card's own chip, while it has lessons on it (or while it is the one shown)
     ...(d.learnedOn || show === "learned" ? [["learned", "Learned", d.learnedOn] as [InboxShow, string, number]] : [])];
   const deptHrefs = Object.fromEntries([["", inboxHref({ show })], ...d.depts.map((x) => [x.id, inboxHref({ show, dept: x.id })])]);
+  // every drawn card, so a tap on a row opens it at once and deciding one moves to the next (inboxSwitch.tsx)
+  const drawn = show === "learned" ? [] : paneRows(shown, open);
+  const order = drawn.map((r) => r.id);
+  const hrefs = Object.fromEntries(drawn.map((r) => [r.id, inboxHref({ open: r.id, show, dept })]));
+  const panes = Object.fromEntries(drawn.map((r) => [r.id, <Detail key={r.id} r={r} f={f} d={d} now={now} approver={approver} owner={owner} rules={rules} show={show} dept={dept} />]));
+  const clear = <div className="ibx-clear">{shown.length || !rows.length ? "All clear. New cards land here." : "Nothing here. Pick another chip."}</div>;
+  const other = open && !order.includes(open.id) ? <Detail r={open} f={f} d={d} now={now} approver={approver} owner={owner} rules={rules} show={show} dept={dept} />
+    : gone ? <div className="ibx-clear"><span>This card was decided or expired.{shown[0] && <> <Link href={inboxHref({ open: shown[0].id, show, dept })}>Open the next one ›</Link></>}</span></div>
+    : clear;
   return (
-    <div className="dp ibx" data-picked={picked ? "1" : "0"}>
+    <InboxSwitch className="dp ibx" order={order} hrefs={hrefs} base={inboxHref({ show, dept })} fallback={!picked && open ? open.id : null}>
       <div className="ibx-head">
         <h1>Inbox</h1>
         <span className="ibx-hl">{headline(rows, now)}</span>
@@ -73,13 +92,11 @@ export function InboxView({ f, d, rows, shown, open, picked, gone, show, dept, a
           <History f={f} d={d} approver={approver} />
         </section>
         <section className="ibx-open" aria-label="Open card">
-          <Link href={inboxHref({ show, dept })} className="ibx-back">{BACK}Inbox</Link>
-          {open ? <Detail r={open} f={f} d={d} now={now} approver={approver} owner={owner} rules={rules} show={show} dept={dept} />
-            : gone ? <div className="ibx-clear"><span>This card was decided or expired.{shown[0] && <> <Link href={inboxHref({ open: shown[0].id, show, dept })}>Open the next one ›</Link></>}</span></div>
-            : <div className="ibx-clear">{shown.length || !rows.length ? "All clear. New cards land here." : "Nothing here. Pick another chip."}</div>}
+          <Link href={inboxHref({ show, dept })} className="ibx-back" data-back="">{BACK}Inbox</Link>
+          <InboxPanes panes={panes} order={order} empty={clear} other={other} />
         </section>
       </div>}
-    </div>
+    </InboxSwitch>
   );
 }
 
@@ -91,7 +108,7 @@ const Chip = ({ k, big }: { k: InboxCard["kind"]; big?: boolean }) => <span clas
 function Row({ r, on, now, show, dept }: { r: InboxRow; on: boolean; now: number; show: InboxShow; dept: string | null }) {
   const c = r.card;
   return (
-    <Link href={c.source === "learned" ? inboxHref({ show: "learned" }) : inboxHref({ open: r.id, show, dept })} className={"ibx-row" + (on ? " on" : "")} aria-current={on ? "true" : undefined} scroll={false}>
+    <Link href={c.source === "learned" ? inboxHref({ show: "learned" }) : inboxHref({ open: r.id, show, dept })} className={"ibx-row" + (on ? " on" : "")} aria-current={on ? "true" : undefined} scroll={false} data-row={c.source === "learned" ? undefined : r.id}>
       <Av c={c} />
       <span className="ibx-rt">
         <span className="ibx-rk"><Chip k={c.kind} /><span>{c.who} · {c.dept}</span></span>
@@ -118,7 +135,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
     note = `Alike: same agent, same kind of action (${kindLabel(c.tool ?? "")}). Approving all is the same as approving each one alone.`;
     buttons = <>
       <Link href={inboxHref({ open: r.members[0].id, show, dept })} className="ibx-btn">Open one by one</Link>
-      {approver && <ActionButton className="ibx-btn dark" busyLabel="Approving…" action={approveLike.bind(null, items.map((i) => i.id))}
+      {approver && <ActionButton className="ibx-btn dark" dim busyLabel="Approving…" action={approveLike.bind(null, items.map((i) => i.id))}
         confirm={{ title: `Approve all ${n}?`, body: `${items.map((i) => i.title).join(", ")}. Each is checked again right before it is written, exactly as when you approve it alone.${d.blocker ? ` Nothing is written until this is fixed: ${d.blocker}.` : ""}`, lines: [{ k: "Cards", v: String(n) }, { k: "Kind", v: kindLabel(c.tool ?? "") }], confirmLabel: `Approve all ${n}`, kind: "dark" }}>Approve all {n}</ActionButton>}
     </>;
   } else if (c.source === "approval" || c.source === "waiting") {
@@ -173,7 +190,7 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
   }
   // Done hides an FYI for everyone until what it says changes (decided 2026-12-09); Approve and Answer cards leave by being decided
   const doneK = approver ? d.doneKeys[c.id] : undefined;
-  if (doneK) buttons = <>{buttons}<ActionButton className="ibx-btn dark" busyLabel="Marking…" action={markDone.bind(null, doneK, c.title)}>{CHECK}Done</ActionButton></>;
+  if (doneK) buttons = <>{buttons}<ActionButton className="ibx-btn dark" dim busyLabel="Marking…" action={markDone.bind(null, doneK, c.title)}>{CHECK}Done</ActionButton></>;
   const head = (
     <div className="ibx-dh">
       <Av c={c} big />

@@ -27,7 +27,7 @@ import { holdAfterRejection, listPlaybooks} from "@/core/playbook";
 import { getRoster, asRole } from "./data";
 import { setOrg } from "@/core/org-switch";
 import { controlsOn } from "./session";
-import { wakeJobs } from "./jobWake";
+import { applyLater, wakeJobs } from "./jobWake";
 
 export interface ActionResult { ok: boolean; text: string }
 
@@ -196,17 +196,26 @@ async function applyNow(ids?: string[]): Promise<ActionResult> {
   return applyApproved(ids);
 }
 
+/** What a tap on Approve says right away: the write itself runs after the response (applyLater). */
+const WRITING = "It’s being written now; if it fails, the card comes back with Retry.";
+
+/** Approving answers once the decision is saved; the write runs after the response (dashboard/jobWake.ts applyLater). */
+async function approvedNow(actionIds: string[]): Promise<ActionResult> {
+  const blocked = applyBlocker();
+  if (blocked) { await wakeJobs(actionIds); return { ok: true, text: blocked }; }
+  await applyLater(actionIds, (ids) => applyApproved(ids));
+  return { ok: true, text: WRITING };
+}
+
 export async function approve(approvalId: string): Promise<ActionResult> {
   const { me, no } = await asRole("approver"); if (no) return no;
   if (!UUID.test(approvalId)) return { ok: false, text: "Unknown approval." };
   try {
     const d = await decideWithTrust(approvalId, "approve", me.email);
     if (!d) { revalidatePath("/", "layout"); return { ok: false, text: "That item was already decided or has expired." }; }
-    const res = await applyNow([d.actionId]);
-    await wakeJobs([d.actionId]);
+    const [res] = await Promise.all([approvedNow([d.actionId]), audit(me, "approve", approvalId)]);
     revalidatePath("/", "layout");
-    await audit(me, "approve", approvalId);
-    return { ...res, text: `${res.text}${d.trust}` };
+    return { ...res, text: `Approved. ${res.text}${d.trust}` };
   } catch (e) { revalidatePath("/", "layout"); return fail(e); }
 }
 
@@ -259,8 +268,7 @@ export async function approveLike(approvalIds: string[]): Promise<ActionResult> 
     if ("problem" in like) { revalidatePath("/", "layout"); return { ok: false, text: like.problem }; }
     const actionIds: string[] = [];
     for (const id of like.ids) { const a = await decide(id, "approve", me.email); if (a) actionIds.push(a); }
-    const res = actionIds.length ? await applyNow(actionIds) : { ok: false, text: "Nothing left to approve." };
-    await wakeJobs(actionIds);
+    const res = actionIds.length ? await approvedNow(actionIds) : { ok: false, text: "Nothing left to approve." };
     revalidatePath("/", "layout");
     if (actionIds.length) await audit(me, "approve_like", null, { approved: actionIds.length, tool: rows[0]?.tool ?? null });
     return actionIds.length ? { ok: res.ok, text: `Approved ${actionIds.length}. ${res.text}` } : res;

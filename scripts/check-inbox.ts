@@ -5,7 +5,7 @@
 // Run: npm run check:inbox
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { MAX_FOLD, NEVER_FOLD, approvalExpiry, arrange, canFold, cleanParam, counts, filterRows, headline, inWords, inboxHref, inboxShow, likeIds, pickRow, plural, redOf, redOfFloor, strip, whenLine, type InboxCard, DONE_DAYS, FYI_LINK, canMarkDone, doneKey, headWhen, isDoneKey,} from "../dashboard/inbox-rules";
+import { WRITING_GRACE_MS, inFlight, MAX_FOLD, NEVER_FOLD, approvalExpiry, arrange, canFold, cleanParam, counts, filterRows, headline, inWords, inboxHref, inboxShow, likeIds, pickRow, plural, redOf, redOfFloor, strip, whenLine, type InboxCard, DONE_DAYS, FYI_LINK, canMarkDone, doneKey, headWhen, isDoneKey,} from "../dashboard/inbox-rules";
 import { CAMPAIGN_DRAFT, DRAFT_EMAIL, SEND_EMAIL, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, TOOLS } from "../core/gateway/policy";
 
 const now = Date.parse("2026-12-09T18:00:00Z");
@@ -143,7 +143,7 @@ assert.ok(/Promise\.all\(\[/.test(loader) && !/for \(const [^)]+\) \{[^}]*await 
 assert.ok(/getApprovals\(full\)/.test(loader) && /full \? trustView\(\)/.test(loader) && /!full \? Promise\.resolve\(null\)/.test(loader), "Today's strip skips receipt links, trust standings and the write check");
 assert.ok(/getApprovals\(full\)/.test(loader) && /full \? trustView\(\)/.test(loader) && /!full \? Promise\.resolve\(null\)/.test(loader), "the light read skips receipt links, trust standings and the write check");
 assert.ok(!/listProposals|source: "proposal"/.test(loader) && !/\/proposals\//.test(view), "no proposal cards since part 3f");
-assert.ok(/rulesFor\(\[ap\]\)/.test(read("app/(room)/inbox/page.tsx")), "only the open card's rules are read");
+assert.ok(/rulesFor\(aps\)/.test(read("app/(room)/inbox/page.tsx")), "the drawn cards' rules are read once, per agent, after the round (cards open without the server, 2026-12-16)");
 assert.ok(/kind: "fyi", source: "approval"/.test(loader), "drafts still with their lead are FYIs, so they aren't in the red count");
 assert.ok(/alerting\(needs\(/.test(loader), "what was in Needs you and the bell are FYIs (never connect a tool, which is setup)");
 const layout = read("app/(room)/layout.tsx");
@@ -208,6 +208,32 @@ assert.match(read("app/globals.css"), /\.ibx-dh > \.ibx-when \{ flex-basis: 100%
   assert.equal(inboxShow("learned"), "learned");
   assert.deepEqual(filterRows(rows, "learned", null), [], "the Learned chip shows the card full width, not the list");
   assert.ok(!("lesson" in FYI_LINK), "the old per-agent lesson FYI is gone");
+}
+
+// ---- approving is quick (2026-12-16): the tap answers once the decision is saved, the write runs after the response, a
+// card opens without a trip to the server, and deciding one moves to the next card instead of "decided or expired"
+{
+  const t0 = Date.parse("2026-12-16T02:12:18Z");
+  assert.equal(inFlight("approved", new Date(t0).toISOString(), t0 + 5_000), true, "just approved, being written: no card yet");
+  assert.equal(inFlight("executing", new Date(t0).toISOString(), t0 + 60_000), true);
+  assert.equal(inFlight("approved", new Date(t0).toISOString(), t0 + WRITING_GRACE_MS + 1), false, "never written after the grace: shows with Apply now");
+  assert.equal(inFlight("failed", new Date(t0).toISOString(), t0 + 1_000), false, "a failure shows at once, with Retry");
+  assert.equal(inFlight("approved", null, t0), false);
+  const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  const acts = read("dashboard/actions.ts"), edits = read("dashboard/editActions.ts"), wake = read("dashboard/jobWake.ts");
+  const body = (src: string, fn: string) => src.slice(src.indexOf(`export async function ${fn}(`), src.indexOf("\n}\n", src.indexOf(`export async function ${fn}(`)));
+  for (const [src, fn] of [[acts, "approve"], [acts, "approveLike"], [edits, "approveEdited"]] as const) {
+    assert.ok(!/applyNow\(|applyApproved\(\[/.test(body(src, fn).replace(/applyLater\([^\n]*/g, "")), `${fn} writes inside the tap again; it should hand the write to applyLater`);
+  }
+  assert.match(wake, /export async function applyLater[\s\S]*after\(\(\) => withOrg\(org[\s\S]*await apply\(ids\)[\s\S]*wakeHoldingRuns/, "applyLater writes after the response, as the business, then wakes job steps");
+  const sw = read("dashboard/components/inboxSwitch.tsx"), view = read("dashboard/components/inbox.tsx"), client = read("dashboard/components/client.tsx");
+  assert.match(sw, /history\.pushState/, "a row opens its card by the address alone");
+  assert.match(sw, /FRESH_MS/, "a card that just slid in ignores taps for a moment");
+  assert.match(client, /new CustomEvent\("dimcard"[^\n]*phase: "start"/, "a decision tells the Inbox to move on");
+  assert.match(client, /phase: "undo"/, "a refused decision brings its card back");
+  assert.match(view, /<InboxPanes /, "the Inbox draws its cards up front");
+  assert.match(view, /data-row=/, "rows carry their id for the switch");
+  assert.match(read("dashboard/inbox.ts"), /inFlight\(i\.action_status, i\.decided_at, f\.now\)/, "a card being written isn't an FYI yet");
 }
 
 console.log("check:inbox ok");
