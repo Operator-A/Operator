@@ -17,7 +17,8 @@ import { ClaudeKey } from "@/dashboard/components/claudeKeyCard";
 import { toolsStep } from "@/dashboard/toolsStep";
 import { claudeState } from "@/dashboard/claude";
 import { claudeReady } from "@/core/claude-key-rules";
-import { setupAiDone, setupBrandDone, setupBrandStart, setupFirstJob, setupGo, setupSnapshot, setupTools, setupUses } from "@/dashboard/setupActions";
+import { setupAiDone, setupBrandDone, setupBrandStart, setupFirstJob, setupGo, setupKeyDone, setupSnapshot, setupTools, setupUses } from "@/dashboard/setupActions";
+import { KeyStep } from "@/dashboard/components/keyStep";
 import { BrandStep } from "@/dashboard/components/brandStep";
 import { AiStep } from "@/dashboard/components/aiConnect";
 import { aiConnectView } from "@/dashboard/aiConnect";
@@ -27,11 +28,10 @@ import { aiWho } from "@/core/ai-connect-rules";
 import { loadBook } from "@/core/handbook";
 import { sectionOf } from "@/core/handbook-rules";
 import { aiBrandPrompt, bookMinutes, walkNext } from "@/core/brand-onboarding-rules";
-import { agentNames, loadOrg } from "@/core/org";
-import { companySeat } from "@/core/org-rules";
 
 // First-run setup (docs/setup.md, task-first onboarding decided 2026-11-30, reordered around the founder's tools decided
-// 2026-12-06): a new business lands here instead of the Company page. Your tools (name, website, every tool to tick and
+// 2026-12-06): a new business lands here instead of the Company page. Your AI key (decided 2026-12-16: the business's own
+// Claude key first, since OPERATOR has no AI of its own), Your tools (name, website, every tool to tick and
 // connect), Your AI (OPERATOR's MCP server in Claude or ChatGPT), Brand book (why first, then here, in their connected AI or
 // with a copied prompt, or Skip), then Your first job (decided 2026-12-13: it finishes setup and opens the job editor;
 // Pick your tasks and First run left with the agents; jobs slice 4a offers library jobs that fit the tools connected).
@@ -40,6 +40,7 @@ export const maxDuration = 300;
 
 // where the soft light sits behind each step, so it drifts as the founder moves on
 const LIGHT: Record<Stage, [string, string, string]> = {
+  key: ["translate(-10vw,4vh) scale(.95)", "translate(8vw,6vh)", "translate(6vw,8vh) scale(.95)"],
   tools: ["translate(0,0)", "translate(0,0)", "translate(0,0)"],
   ai: ["translate(24vw,-12vh)", "translate(-20vw,-4vh) scale(1.05)", "translate(-14vw,-20vh)"],
   brand: ["translate(46vw,-6vh) scale(1.1)", "translate(-40vw,-10vh)", "translate(-30vw,-34vh) scale(.9)"],
@@ -68,6 +69,7 @@ export default async function Setup() {
       </header>
       <div aria-hidden className="wg-line"><i style={{ width: `${stageProgress(stage)}%` }} /></div>
       <main className={`wg-main ob-main ${stage}`}>
+        {stage === "key" && <Key owner={owner} />}
         {stage === "tools" && <Tools owner={owner} name={biz.name === UNKNOWN_BUSINESS.name ? "" : biz.name} health={health} uses={state.uses} />}
         {stage === "ai" && <Ai owner={owner} name={name} me={me} />}
         {stage === "brand" && <Brand owner={owner} name={name} me={me} />}
@@ -75,6 +77,12 @@ export default async function Setup() {
       </main>
     </div>
   );
+}
+
+/** Your AI key, setup's first step: the Claude key card, and Next once Claude works. */
+async function Key({ owner }: { owner: boolean }) {
+  const claude = await claudeState();
+  return <KeyStep ready={claudeReady(claude)} owner={owner} card={<ClaudeKey state={claude} owner={owner} />} next={setupKeyDone} />;
 }
 
 /** Your first job (jobs slice 4a): up to 3 library jobs that fit the tools just connected, or the New job page. */
@@ -108,14 +116,12 @@ async function Ai({ owner, name, me }: { owner: boolean; name: string; me: { id:
   return <AiStep address={view.address} apps={view.apps} business={name} who={aiWho(app)} poll={myAppStatus} next={setupAiDone} owner={owner} />;
 }
 
-/** Brand book, setup's third step: one read of the book (to start where it left off), the company seat's name, and the member's own AI. */
+/** Your handbook, setup's fourth step: one read of the book (to start where it left off), and the member's own AI. */
 async function Brand({ owner, name, me }: { owner: boolean; name: string; me: { id: string } }) {
-  const [book, org, claude, app] = await Promise.all([loadBook(), loadOrg().catch(() => null), claudeState(), myApp(me).catch(() => null)]);
-  const seat = org ? companySeat(org) : null;
-  const seatName = seat?.holder === "agent" && seat.agentId ? (await agentNames([seat.agentId]).catch(() => ({} as Record<string, string>)))[seat.agentId] ?? null : null;
+  const [book, claude, app] = await Promise.all([loadBook(), claudeState(), myApp(me).catch(() => null)]);
   const next = walkNext(book.kept, book.drafts, null);
   // the interview thinks with Claude (slice 2): until the business has a working key, Do it here waits on it
   const choice = !claudeReady(claude) ? <ClaudeKey state={claude} owner={owner} /> : null;
-  return <BrandStep name={name} seat={seatName} minutes={bookMinutes()} firstTitle={next ? sectionOf(next).title : null} owner={owner} claude={choice} start={setupBrandStart} skip={setupBrandDone}
+  return <BrandStep name={name} minutes={bookMinutes()} firstTitle={next ? sectionOf(next).title : null} owner={owner} claude={choice} start={setupBrandStart} skip={setupBrandDone}
     ai={owner ? aiWho(app) : null} prompt={aiBrandPrompt(name)} />;
 }

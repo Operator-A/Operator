@@ -56,7 +56,7 @@ export async function claudeSaveKey(key: string): Promise<ActionResult> {
   try {
     await saveClaudeKey(key);
     await audit(me, "save_key", "anthropic_key");
-    return done("Claude key locked in the vault. Agents’ model calls are billed to it from their next run.");
+    return done("Claude key locked in the vault. Model calls are billed to it from the next run.");
   } catch (e) { return fail(e); }
 }
 

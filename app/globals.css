@@ -989,7 +989,7 @@ a.goal-add:hover { text-decoration: none; color: var(--ink); }
   .ob-tl-go-row .ob-btn { height: 50px; }
 }
 /* Setup's Brand book step (brand book onboarding slice 1, docs/setup.md), ported from the approved mockup. */
-.ob-main.brand { align-items: center; justify-content: flex-start; padding-top: 40px; }
+.ob-main.brand, .ob-main.key { align-items: center; justify-content: flex-start; padding-top: 40px; }
 .bs { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 26px; }
 .bs-head { max-width: 760px; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .bs-head .ob-h1 { font-size: 38px; line-height: 1.1; }
@@ -1004,7 +1004,7 @@ a.goal-add:hover { text-decoration: none; color: var(--ink); }
 .bs-way-p { font-size: 14px; line-height: 1.5; color: #4A4A55; }
 .bs-go { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 360px; max-width: 100%; }
 @media (max-width: 720px) {
-  .ob-main.brand { padding: 6px 16px 24px; align-items: stretch; }
+  .ob-main.brand, .ob-main.key { padding: 6px 16px 24px; align-items: stretch; }
   .bs { align-items: stretch; gap: 12px; } .bs-head { text-align: left; align-items: flex-start; } .bs-head .ob-h1 { font-size: 26px; line-height: 1.12; }
   .bs-covers { grid-template-columns: minmax(0, 1fr); gap: 8px; } .bs-covers > div { padding: 10px 14px; border-radius: 16px; }
   .bs-ways { grid-template-columns: minmax(0, 1fr); gap: 12px; } .bs-way { padding: 16px; border-radius: 20px; gap: 6px; } .bs-way-h b { font-size: 16px; } .bs-way-p { font-size: 13px; }
@@ -1015,6 +1015,9 @@ a.goal-add:hover { text-decoration: none; color: var(--ink); }
 /* Brand book walk (brand book onboarding slice 2), ported from the approved mockup's "Do it here: the walk" */
 .bs-claude { width: 860px; max-width: 100%; display: flex; flex-direction: column; gap: 10px; font-size: 14px; color: #4A4A55; }
 .bs-claude b { color: #14141A; }
+/* Setup's Your AI key step (decided 2026-12-16): the same column as the handbook step's Claude key */
+.ks-ok { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; padding: 6px 12px; border-radius: 999px; background: #E6F4EC; color: #1F7A50; font-weight: 600; font-size: 13.5px; }
+.ks-more { font-size: 13px; color: #5F5F6B; }
 .bw { gap: 0; min-width: 0; max-width: 100%; }
 .bw-top { display: flex; align-items: center; justify-content: flex-end; gap: 14px; flex-wrap: wrap; font-size: 13px; font-weight: 600; color: var(--ink2); padding-bottom: 14px; }
 .bw-where { margin-right: auto; }

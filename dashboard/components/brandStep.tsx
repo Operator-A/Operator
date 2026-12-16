@@ -1,8 +1,8 @@
 "use client";
 // Setup's Brand book step (docs/setup.md, brand book onboarding slice 1, decided 2026-12-03; before Your first job since 2026-12-13,
 // with its why first, decided 2026-12-06; "In Claude" once the member's AI is connected, slice 2), ported from the approved mockup's "Brand book: why, then how": why it matters
-// and how long it takes (worked out in code), what it covers, two ways to build it, Start and Skip for now (on to Your first job). Do it here is free while setup is open and, with no Claude yet, waits on the Claude
-// choice (slice 2). The pick stays in the browser; Start and Skip each call one server action that returns where to go
+// and how long it takes (worked out in code), what it covers, two ways to build it, Start and Skip for now (on to Your first job). Do it here runs on the business's own Claude key and,
+// when the key was skipped on Your AI key, waits on it (slice 2; own keys only since 2026-12-15). The pick stays in the browser; Start and Skip each call one server action that returns where to go
 // (never a second render from the browser, docs/speed.md).
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -12,9 +12,9 @@ import { Toast } from "./client";
 
 type Go = ActionResult & { href?: string };
 
-export function BrandStep({ name, seat, minutes, firstTitle, owner, claude, start, skip, ai = null, prompt = "" }: {
-  name: string; seat: string | null; minutes: number; firstTitle: string | null; owner: boolean;
-  /** The Claude choice (slice 2), when the business has no Claude yet: Do it here waits on it. */
+export function BrandStep({ name, minutes, firstTitle, owner, claude, start, skip, ai = null, prompt = "" }: {
+  name: string; minutes: number; firstTitle: string | null; owner: boolean;
+  /** The Claude key card, when the business has no working Claude key yet: Do it here waits on it. */
   claude: ReactNode;
   start: (way: BrandWay) => Promise<Go>; skip: () => Promise<Go>;
   /** The member's own AI once it is connected to OPERATOR (tools-first onboarding slice 2), and the one prompt it gets. */
@@ -43,7 +43,7 @@ export function BrandStep({ name, seat, minutes, firstTitle, owner, claude, star
       <div className="bs-head">
         <div className="wg-eyebrow">Your handbook · about {minutes} minutes</div>
         <h1 className="ob-h1">Help OPERATOR understand {name}.</h1>
-        <p className="ob-lede">Your handbook gives OPERATOR a real understanding of your business, and gives every agent more context before it writes. Do it before you pick tasks, so your agents’ very first drafts know what you sell and sound like you.</p>
+        <p className="ob-lede">Your handbook gives OPERATOR a real understanding of your business, and gives every job more context before it writes. Do it before your first job, so its very first drafts know what you sell and sound like you.</p>
       </div>
       <div className="bs-covers">
         <div><b>About us</b><span>What you sell, where, and who works here</span></div>
@@ -52,8 +52,8 @@ export function BrandStep({ name, seat, minutes, firstTitle, owner, claude, star
       </div>
       <div className="bs-ways">
         <button type="button" className={`bs-way${way === "here" ? " on" : ""}`} aria-pressed={way === "here"} onClick={() => setWay("here")} disabled={busy}>
-          <span className="bs-way-h"><b>Do it here</b><span className="ob-chip">Free during setup</span></span>
-          <span className="bs-way-p">{seat ?? "Your chief of staff"} interviews you on OPERATOR, one question at a time, asks for a real example when an answer is vague, and drafts each section for you to keep.</span>
+          <span className="bs-way-h"><b>Do it here</b><span className="ob-chip">On your Claude key</span></span>
+          <span className="bs-way-p">OPERATOR interviews you here, one question at a time, asks for a real example when an answer is vague, and drafts each section for you to keep.</span>
         </button>
         {ai ? (
           <button type="button" className={`bs-way${way === "ai" ? " on" : ""}`} aria-pressed={way === "ai"} onClick={() => setWay("ai")} disabled={busy}>
@@ -67,7 +67,7 @@ export function BrandStep({ name, seat, minutes, firstTitle, owner, claude, star
           </button>
         )}
       </div>
-      {way === "here" && claude && <div className="bs-claude"><b>First, how your agents think.</b> {seat ?? "Your chief of staff"} needs Claude to interview you.{claude}</div>}
+      {way === "here" && claude && <div className="bs-claude"><b>Do it here needs your Claude key.</b> Paste it here, or go back to it any time on Connections.{claude}</div>}
       <div className="bs-go">
         {way === "ai" && shown && <pre className="bs-prompt">{prompt}</pre>}
         {way === "ai" && copied && <span className="ob-sub bs-copied">{shown ? "Copy this" : "Copied. Paste it"} into a new chat in {ai}. Each section it saves waits on the Handbook page for you to keep.</span>}

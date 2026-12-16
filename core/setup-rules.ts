@@ -66,16 +66,16 @@ export function cleanSite(raw: unknown): string | null | { problem: string } {
 /**
  * One step on screen at a time, in this order (decided 2026-12-06: the tools first, then the founder's own AI connected to
  * OPERATOR, so the brand book builds on them; decided 2026-12-13: setup ends on Your first job, which opens the job editor,
- * now that agents are gone). The step is kept in the setup row, so a refresh or a sign-in's way back lands on it.
+ * now that agents are gone; decided 2026-12-16: it starts with the business's own AI key, since OPERATOR has no AI of its own). The step is kept in the setup row, so a refresh or a sign-in's way back lands on it.
  */
-export const STAGES = ["tools", "ai", "brand", "job"] as const;
+export const STAGES = ["key", "tools", "ai", "brand", "job"] as const;
 export type Stage = (typeof STAGES)[number];
-export const STAGE_WORDS: Record<Stage, string> = { tools: "Your tools", ai: "Your AI", brand: "Your handbook", job: "Your first job" };
+export const STAGE_WORDS: Record<Stage, string> = { key: "Your AI key", tools: "Your tools", ai: "Your AI app", brand: "Your handbook", job: "Your first job" };
 export const isStage = (s: unknown): s is Stage => typeof s === "string" && (STAGES as readonly string[]).includes(s);
-/** The stored step, or Your tools when it is missing or from the old interview; the old Pick your tasks and First run read as Your first job. */
-export const readStage = (raw: unknown): Stage => (isStage(raw) ? raw : raw === "tasks" || raw === "first" ? "job" : "tools");
+/** The stored step, or Your AI key when it is missing or from the old interview; the old Pick your tasks and First run read as Your first job. */
+export const readStage = (raw: unknown): Stage => (isStage(raw) ? raw : raw === "tasks" || raw === "first" ? "job" : "key");
 /** How far along the progress line is, in percent. */
-export const stageProgress = (s: Stage): number => ({ tools: 12, ai: 37, brand: 62, job: 87 })[s];
+export const stageProgress = (s: Stage): number => ({ key: 10, tools: 30, ai: 50, brand: 70, job: 90 })[s];
 /** "3 of 4": where a step sits, for the brand book walk's top line while setup is open. */
 export const stageOf = (s: Stage): string => `${STAGES.indexOf(s) + 1} of ${STAGES.length}`;
 /** Setup's Brand book step is open: the walk's Finish later and last keep go on to Your first job. */
@@ -93,7 +93,7 @@ export function readUses(raw: unknown): ToolTileId[] {
  * later, which the shared brain reads. Older rows' picks, store counts and first run are ignored (decided 2026-12-13).
  */
 export interface SetupState { done: boolean; stage: Stage; skipped: CategoryId[]; plans: Plans; uses: ToolTileId[] }
-export const NO_SETUP: SetupState = { done: false, stage: "tools", skipped: [], plans: {}, uses: [] };
+export const NO_SETUP: SetupState = { done: false, stage: "key", skipped: [], plans: {}, uses: [] };
 
 export function readSetupState(raw: unknown): SetupState {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;

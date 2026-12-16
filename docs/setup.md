@@ -4,31 +4,35 @@ What a new business sees before it has anything set up. Task-first onboarding (d
 interview with the Chief of Staff; tools-first onboarding (decided 2026-12-06, slice 1) put the tools a founder already
 uses and the brand book first, and (slice 2) the founder's own AI connected to OPERATOR in between. Since the clean slate
 (jobs slice 2 part 3d, decided 2026-12-13) setup ends on the founder's first job, not on picked agents. Jobs (home) sends a
-business to `/start` until setup is done. One step is on screen at a time:
+business to `/start` until setup is done. Since 2026-12-16 it starts with the business's own AI key, because OPERATOR has
+no AI of its own (decided 2026-12-15). One step is on screen at a time:
 
-1. **Your tools.** "Which of these do you use?" The business's name and website, then every tool that is built
+1. **Your AI key.** The business's own Claude key, on the same card as Connections > Claude (`claudeSaveKey`, owner
+   only, sealed in the vault). **Next: your tools** waits until Claude works (`claudeReady`: the key, or the AI Gateway
+   key); **Skip for now** goes on without it. Both call `setupKeyDone`. Other makers' keys are added later on Connections.
+2. **Your tools.** "Which of these do you use?" The business's name and website, then every tool that is built
    (`TOOL_TILES`), each with its mark. The founder ticks the ones they use; a ticked tool shows its Connect. Next (or
    **I'll connect my tools later**) saves and goes on.
-2. **Your AI.** OPERATOR's MCP server added to Claude or ChatGPT, click by click, with a status that turns to Connected
+3. **Your AI app.** OPERATOR's MCP server added to Claude or ChatGPT, click by click, with a status that turns to Connected
    by itself (see Your AI below). Next or **Skip for now** goes on.
-3. **Your handbook** (Brand book until handbook slice 1). Why first: the handbook gives OPERATOR a real understanding of
+4. **Your handbook** (Brand book until handbook slice 1). Why first: the handbook gives OPERATOR a real understanding of
    the business and every job step more context. About how long it takes, worked out in code from the sections' questions
    (`core/brand-onboarding-rules.ts`), and what it covers. The founder picks **Do it here** (the interview on
-   OPERATOR, free while setup is open, after the Claude choice when the business has no Claude yet) or, for an owner
+   OPERATOR, on the business's own Claude key, with the key card shown again when it was skipped) or, for an owner
    whose AI is connected, **In Claude** (one prompt; their AI saves each section as a draft), otherwise **Use your own
    AI** (the whole-section prompt to copy, and a box to paste the answer back), then Start (`setupBrandStart`), which
    opens the walk (`/handbook/walk`: About us first, then the Voice sections) for that way. **Skip for now**, the walk's **Finish later** and the last section's
    Keep and continue all call `setupBrandDone`, which goes on to Your first job. See docs/handbook.md.
-4. **Your first job.** What a job is in one line (a chore done by hand, written as steps; anything that goes out waits
+5. **Your first job.** What a job is in one line (a chore done by hand, written as steps; anything that goes out waits
    for the owner's OK), then **Make your first job**, which finishes setup and opens the job editor (`/jobs/new`,
    `docs/job-maps.md`), or **Not now, go to Jobs**, which finishes setup and opens Jobs. **Back** goes to the Brand book.
    Ready-made jobs to start from wait for the job library (jobs slice 4).
 
 ## The steps
 
-The step is `stage` in the `setup` row of `policies` (`STAGES` in `core/setup-rules.ts`: tools, ai, brand, job).
-`readStage` opens on Your tools when the stored one is missing or not on the list, so a business saved on the old
-Welcome or mid-interview (the old `business` and `company` steps) starts again on Your tools; one left on the old Pick
+The step is `stage` in the `setup` row of `policies` (`STAGES` in `core/setup-rules.ts`: key, tools, ai, brand, job).
+`readStage` opens on Your AI key when the stored one is missing or not on the list, so a business saved on the old
+Welcome or mid-interview (the old `business` and `company` steps) starts again on Your AI key; one left on the old Pick
 your tasks or First run (`tasks`, `first`) opens on Your first job. The one way back is Your first job's Back, `setupGo`
 (the owner, only `brand`, only from Your first job). Your tools' Next, Your AI's Next and Back to the Brand book install
 the Chief of Staff first (`ensureAvery`), so someone holds the company seat to interview the founder. The page shows the

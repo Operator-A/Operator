@@ -48,11 +48,13 @@ assert.equal(cleanSite("http://shop.acme.co.uk/pages/about?ref=x#top"), "shop.ac
 for (const bad of ["not a site", "javascript:alert(1)", "acme", "https://", "a b.com", "x".repeat(201) + ".com", "acme.com/<script>"]) assert.ok(problem(cleanSite(bad)), `refused: ${bad.slice(0, 30)}`);
 
 // ---- the steps: one on screen at a time, kept in the setup row
-assert.deepEqual([...STAGES], ["tools", "ai", "brand", "job"], "the tools, your AI, the brand book, then your first job (decided 2026-12-13)");
-assert.deepEqual(STAGES.map((s) => STAGE_WORDS[s]), ["Your tools", "Your AI", "Your handbook", "Your first job"], "the brand book step is Your handbook (handbook slice 1)");
-assert.deepEqual(STAGES.map(stageProgress), [12, 37, 62, 87]);
-assert.equal(stageOf("brand"), "3 of 4", "the walk's top line in setup");
-assert.equal(stageOf("tools"), "1 of 4"); assert.equal(stageOf("job"), "4 of 4");
+assert.deepEqual([...STAGES], ["key", "tools", "ai", "brand", "job"], "the AI key first (decided 2026-12-16), the tools, your AI app, the brand book, then your first job (decided 2026-12-13)");
+assert.deepEqual(STAGES.map((s) => STAGE_WORDS[s]), ["Your AI key", "Your tools", "Your AI app", "Your handbook", "Your first job"], "the brand book step is Your handbook (handbook slice 1)");
+assert.deepEqual(STAGES.map(stageProgress), [10, 30, 50, 70, 90]);
+assert.equal(stageOf("brand"), "4 of 5", "the walk's top line in setup");
+assert.equal(stageOf("key"), "1 of 5"); assert.equal(stageOf("tools"), "2 of 5"); assert.equal(stageOf("job"), "5 of 5");
+assert.equal(readStage("key"), "key"); assert.equal(readStage("tools"), "tools", "a business already on Your tools stays there");
+assert.equal(brandStepOpen({ done: false, stage: "key" }), false);
 assert.equal(readStage("ai"), "ai"); assert.equal(readStage("job"), "job");
 assert.equal(readStage("tasks"), "job", "a business left on the old Pick your tasks opens on Your first job");
 assert.equal(readStage("first"), "job", "and one left on the old First run");
@@ -74,7 +76,7 @@ assert.match(aiNote("chatgpt")!, /Business, Enterprise or Edu/, "ChatGPT's plan 
 assert.equal(aiWho("Claude"), "Claude"); assert.equal(aiWho("claude.ai"), "Claude"); assert.equal(aiWho("ChatGPT"), "ChatGPT"); assert.equal(aiWho("OpenAI connector"), "ChatGPT");
 assert.equal(aiWho("Cursor"), "Your AI", "another app is named plainly, never by its own words"); assert.equal(aiWho(null), null); assert.equal(aiWho(""), null);
 assert.doesNotMatch(read("core/ai-connect-rules.ts"), /^import /m, "the rules stay pure: no imports");
-for (const old of ["welcome", "business", "company", undefined, null, "", 2, { stage: "tasks" }, "Job"]) assert.equal(readStage(old), "tools", `an old or unknown step (${String(old)}) opens on Your tools`);
+for (const old of ["welcome", "business", "company", undefined, null, "", 2, { stage: "tasks" }, "Job"]) assert.equal(readStage(old), "key", `an old or unknown step (${String(old)}) opens on Your AI key`);
 // the tools ticked: known tiles only, each once, in tile order
 assert.deepEqual(readUses(["klaviyo", "shopify", "shopify", "nope", 3, null]), ["shopify", "klaviyo"]);
 assert.deepEqual(readUses("shopify"), []); assert.deepEqual(readUses(undefined), []);
@@ -99,8 +101,9 @@ assert.equal(readStage("brand"), "brand");
 // ---- the setup row reads back checked
 assert.deepEqual(readSetupState(null), NO_SETUP);
 assert.deepEqual(readSetupState("junk"), NO_SETUP);
-assert.equal(readSetupState({ stage: "company" }).stage, "tools", "a business mid-interview starts again on Your tools");
-assert.equal(readSetupState({ stage: "welcome" }).stage, "tools", "a business on the old Welcome opens on Your tools");
+assert.equal(readSetupState({ stage: "company" }).stage, "key", "a business mid-interview starts again on Your AI key");
+assert.equal(readSetupState({ stage: "welcome" }).stage, "key", "a business on the old Welcome opens on Your AI key");
+assert.equal(NO_SETUP.stage, "key", "a new business starts on Your AI key");
 assert.deepEqual(Object.keys(NO_SETUP).sort(), ["done", "plans", "skipped", "stage", "uses"], "the picks, store counts and first run left with the agents");
 {
   const old = readSetupState({ done: true, offer: true, wrapUp: true, stage: "first", picked: [{ task: "orders-recap", agent: "order_recap" }], store: { orders: 3 }, firstJob: { agentId: "order_recap", at: "2026-11-30T20:00:00Z" }, uses: ["shopify"] });
@@ -154,8 +157,15 @@ assert.deepEqual(readdirSync("packs"), [`${SETUP_TEMPLATE}.json`]);
   assert.match(setup, /export async function finishSetup[\s\S]{0,160}done: true, stage: "job"/, "finishing keeps the last step");
   assert.doesNotMatch(page, /setupToBrand|Next: your brand book|setupToCompany|WaitingRun|FirstRun|TaskPicker/, "the old last steps are gone");
   {
-    const at = ['stage === "tools" && <Tools ', 'stage === "ai" && <Ai ', 'stage === "brand" && <Brand ', 'stage === "job" && <Job '].map((x) => page.indexOf(x));
-    assert.ok(at.every((i) => i >= 0) && at.every((i, k) => k === 0 || at[k - 1] < i), "Your tools, then Your AI, then Brand book, then Your first job");
+    const at = ['stage === "key" && <Key ', 'stage === "tools" && <Tools ', 'stage === "ai" && <Ai ', 'stage === "brand" && <Brand ', 'stage === "job" && <Job '].map((x) => page.indexOf(x));
+    assert.ok(at.every((i) => i >= 0) && at.every((i, k) => k === 0 || at[k - 1] < i), "Your AI key, then Your tools, then Your AI, then Brand book, then Your first job");
+    // Your AI key: the Claude key card, Next only once Claude works, Skip goes on too, both through setupKeyDone
+    assert.match(page, /<KeyStep ready=\{claudeReady\(claude\)\} owner=\{owner\} card=\{<ClaudeKey state=\{claude\} owner=\{owner\} \/>\} next=\{setupKeyDone\} \/>/);
+    const ks = read("dashboard/components/keyStep.tsx");
+    assert.match(ks, /disabled=\{busy \|\| !ready\} onClick=\{go\}>\{busy \? "Saving…" : "Next: your tools"\}/, "Next waits on a working key");
+    assert.match(ks, /owner && !ready && <button[^>]*onClick=\{go\}>Skip for now/, "Skip for now while there is no key");
+    assert.match(acts, /export async function setupKeyDone\(\)[^\n]*\{\n  const \{ no \} = await asRole\("owner"\)[\s\S]{0,260}if \(st\.stage !== "key"\)[\s\S]{0,80}await setStage\("tools", st\)/, "owner only, from Your AI key to Your tools");
+    assert.doesNotMatch(ks, /router\.refresh|useRouter/, "no page refresh (docs/speed.md)");
     // Your AI: the steps, the member's own connection, a read-only status poll, and one action on to the Brand book
     assert.match(page, /<AiStep address=\{view\.address\} apps=\{view\.apps\} business=\{name\} who=\{aiWho\(app\)\} poll=\{myAppStatus\} next=\{setupAiDone\} owner=\{owner\} \/>/);
     const ai = read("dashboard/components/aiConnect.tsx");
