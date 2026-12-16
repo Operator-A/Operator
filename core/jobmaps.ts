@@ -24,7 +24,7 @@ import { IMAGE_MODELS, costOf, imageModel } from "@/core/image-rules";
 import { FILE_CAPS, PICTURE_QUALITY, fileLine, fileName, madePictures, picturePrompt, pictureCost, sniff, takesPictures, uploadProblem, type JobFile, type Sniffed } from "@/core/job-file-rules";
 import { VIDEO_CAPS, madeVideo, pictureSize, ratioFor, videoCost, videoModel, videoPrompt } from "@/core/video-rules";
 import { deskFilesById, deskKinds } from "@/core/job-desk";
-import { deskIdsOf, deskLine } from "@/core/job-desk-rules";
+import { READ_CAPS, deskIdsOf, deskLine, isDeskId, fenceFile, nameLine, pdfPages, readAs, readLine, readProblem, readTokens, type ReadAs } from "@/core/job-desk-rules";
 import { FILES_MISSING, fileBytes, fileLink, filesInRun, keepFile, oneFile, pickFile, runFiles, stepFiles, takeUpload, uploadSlot, type FileView } from "@/core/job-files";
 import { audit } from "@/core/audit";
 import { modelClient } from "@/integrations/llm";
@@ -470,13 +470,17 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   const d = localDate(tz, 0);
   if (s.kind === "compare") return runCompareStep(run, row, s as CompareStep & { doer: string; doerB: string }, { n: idx + 1, today: `${dayTitle(d)}, ${d} (${tz} time)` }, attempts, cap, inputs, block, origin);
   const spec: AgentSpec = { ...doerSpec(s), limits: { maxSteps: RUN_LIMITS.maxSteps.default, maxCostUsd: cap } };
-  const prompt = stepPrompt({ job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key) });
+  // files it reads (picture references slice 3): read, counted and priced in code before the run
+  const reading = s.kind === "model" && s.reads?.length ? await readsFor(run, s, idx + 1, files) : null;
+  if (typeof reading === "string") return block(reading);
+  if (reading && reading.usd > cap) return block(`Reading its files would cost about $${reading.usd.toFixed(2)}, more than the $${cap.toFixed(2)} this step may spend.`);
+  const prompt = (reading?.before ?? "") + stepPrompt({ job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key) });
   let out: Awaited<ReturnType<typeof runExplore>> | null = null;
   try {
     const res = await withRun(s.doer, run.practice ? PRACTICE_TRIGGER : JOBMAP_TRIGGER, async (runId) => {
       await db().from("job_map_steps").update({ agent_run_id: runId }).eq("id", stepId);
       // a practice run delivers nothing (its actions stay staged, shown as previews); a real one proposes at the gateway
-      const r = await runExplore(spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: false });
+      const r = await runExplore(spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: false, ...(reading?.attach.length ? { attach: reading.attach } : {}) });
       // no brief here: a brief rewrites finish's result into one summary line, so the DONE line and the list the next
       // step needs would be lost (found in the first real practice run, 2026-12-13)
       out = r;
@@ -588,6 +592,56 @@ async function runClaudeStep(run: RunRow, row: StepRow, s: ClaudeStep, idx: numb
  * a model that looks at them. The cost is worked out in code before (inside the step's cap) and after (from the provider's
  * own counts). Nothing is posted or sent, in a practice run or a real one.
  */
+type Attach = NonNullable<Parameters<typeof runExplore>[1]["attach"]>[number];
+
+/**
+ * The files a model step reads (picture references slice 3, decided 2026-12-15): its desk files, then the files of the
+ * earlier steps it names, in that order. The first READ_CAPS.perStep go in: PDFs and pictures as real files to a model in
+ * FILE_READERS, text files as fenced words; every other file, and any past the cap, as its name only. Pages and tokens are
+ * counted in code and priced on the model's own price before the run. Returns why it can't run, or what goes in.
+ */
+async function readsFor(run: RunRow, s: ModelStep, n: number, files: (JobFile & { path: string })[]): Promise<string | { attach: Attach[]; before: string; usd: number }> {
+  const reads = s.reads ?? [];
+  const deskIds = reads.filter((r) => isDeskId(r));
+  const desk = (await deskFilesById(run.job_id, deskIds)).filter((f) => f.kind !== "video");
+  if (desk.length < deskIds.length) return `Step ${n} reads a desk file that's gone. Pick another on Edit map.`;
+  const titles = new Map(run.steps.map((x, i) => [x.key, `step ${i + 1}, ${x.title}`]));
+  const all = [
+    ...desk.map((f) => ({ name: f.name, kind: f.kind as string, type: f.type, path: f.path, from: "this job's desk" })),
+    ...reads.filter((r) => !isDeskId(r)).flatMap((k) => files.filter((f) => f.stepKey === k && f.kind !== "video").map((f) => ({ name: f.name, kind: f.kind as string, type: f.type, path: f.path, from: titles.get(k) ?? "an earlier step" }))),
+  ];
+  const taken = all.slice(0, READ_CAPS.perStep);
+  const lines: string[] = all.slice(READ_CAPS.perStep).map((f) => nameLine(f, f.from));
+  const attach: Attach[] = [];
+  const texts: string[] = [];
+  const names: string[] = [];
+  let tokens = 0;
+  for (const f of taken) {
+    const as: ReadAs = readAs(s.model, f);
+    if (as === "name") { lines.push(nameLine(f, f.from)); tokens += readTokens({ ...f, as }); continue; }
+    const bytes = await fileBytes(f.path);
+    if (!bytes) return `Step ${n} reads “${f.name}”, and it couldn't be opened. Run the step again, or pick another file on Edit map.`;
+    if (as === "text") {
+      const words = new TextDecoder("utf-8").decode(bytes);
+      texts.push(fenceFile(f.name, words));
+      tokens += readTokens({ ...f, as, chars: words.length });
+      continue;
+    }
+    const pages = f.kind === "picture" ? undefined : pdfPages(bytes);
+    const problem = readProblem({ name: f.name, as, pages });
+    if (problem) return problem;
+    const data = Buffer.from(bytes).toString("base64");
+    attach.push(f.kind === "picture"
+      ? { type: "image", source: { type: "base64", media_type: f.type as "image/png" | "image/jpeg" | "image/webp", data } }
+      : { type: "document", source: { type: "base64", media_type: "application/pdf", data }, title: f.name.slice(0, 200) });
+    names.push(f.name);
+    tokens += readTokens({ ...f, as, pages });
+  }
+  const price = modelDef(s.model)?.in ?? 0;
+  const before = [readLine(names), ...texts, ...(lines.length ? [lines.join("\n")] : [])].filter(Boolean).join("\n\n");
+  return { attach, before: before ? `${before}\n\n` : "", usd: Math.round(tokens * price * 1e4) / 1e4 };
+}
+
 async function runPictureStep(run: RunRow, row: StepRow, s: PictureStep & { doer: string }, attempts: number, cap: number, inputs: { title: string; output: string }[], files: (JobFile & { path: string })[], block: (why: string, patch?: Record<string, unknown>) => Promise<{ failed?: boolean; outcome: string; runId?: string }>, origin: string): Promise<{ failed?: boolean; outcome: string; runId?: string }> {
   const m = imageModel(s.model);
   if (!m) return block("Making a picture failed: its picture model isn't offered any more. Pick another on Edit map.");

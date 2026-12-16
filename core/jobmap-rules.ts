@@ -2,7 +2,7 @@ import { localAt, localDate, nextDay } from "@/core/time";
 import { readBrief } from "@/core/teammate-rules";
 import { IMAGE_SIZES, imageModel, type ImageSize } from "@/core/image-rules";
 import { FILE_CAPS, pictureCost } from "@/core/job-file-rules";
-import { DESK_CAPS, deskIdsOf, isDeskId } from "@/core/job-desk-rules";
+import { DESK_CAPS, READ_CAPS, deskIdsOf, deskSuits, isDeskId } from "@/core/job-desk-rules";
 import { VIDEO_CAPS, VIDEO_DONE, VIDEO_SECONDS, videoCost, videoModel, type VideoSeconds } from "@/core/video-rules";
 // Jobs (docs/job-maps.md, slice 1, decided 2026-12-12): a job is a map of steps the business would otherwise do by hand,
 // and OPERATOR runs it. Pure rules, so `npm run check:jobmaps` can test them without a database: what a map may hold, which
@@ -57,7 +57,10 @@ export const SHAPE_WORDS: Readonly<Record<Shape, string>> = { text: "Text", list
  * `check` (slice 3, decided 2026-12-13, off unless the owner turns it on): its words wait for a person's OK or send-back
  * before the job goes on.
  */
-export interface ModelStep extends Base { kind: "model"; model: string; instructions: string; tools: string[]; shape: Shape; check?: boolean; doer?: string; teammate?: string; brief?: string }
+export interface ModelStep extends Base { kind: "model"; model: string; instructions: string; tools: string[]; shape: Shape; check?: boolean; doer?: string; teammate?: string; brief?: string;
+  /** Files it reads (picture references slice 3): desk ids and keys of earlier steps it waits on that hand files on, at most
+   *  READ_CAPS.perStep, picked only by the owner's save. */
+  reads?: string[] }
 /** A model proposes one gateway action (an approval card at Ask me); the step holds until it is applied. */
 /**
  * `teammate` (slice 3b): the step is done by a teammate (its doer id); its how, model, reads and action are the teammate's,
@@ -332,7 +335,15 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
       const brief = teammate ? readBrief(s.brief) : "";
       const tm = { ...(teammate ? { teammate } : {}), ...(brief ? { brief } : {}) };
       const readTools = tools.filter((t) => ["read", "calculate"].includes(cat.tools[t]?.kind ?? ""));
-      if (kind === "model") { steps.push({ ...base, kind, model, instructions, tools: readTools, shape: SHAPES.includes(s.shape as Shape) ? (s.shape as Shape) : "text", ...(s.check === true ? { check: true } : {}), ...(doer ? { doer } : {}), ...tm }); return; }
+      if (kind === "model") {
+        // files it reads: desk ids, or earlier steps it waits on that hand files on (picture references slice 3)
+        const want = [...new Set((Array.isArray(s.reads) ? s.reads : []).filter((r): r is string => typeof r === "string"))];
+        const reads = want.filter((r) => isDeskId(r) || (above.has(r) && steps.some((x) => x.key === r && givesPictures(x))));
+        if (reads.length > READ_CAPS.perStep) problems.push(`Step ${n} reads ${READ_CAPS.perStep} files at most.`);
+        const fromSteps = reads.filter((r) => !isDeskId(r));
+        steps.push({ ...base, waitsOn: [...new Set([...base.waitsOn, ...fromSteps])], kind, model, instructions, tools: readTools, shape: SHAPES.includes(s.shape as Shape) ? (s.shape as Shape) : "text", ...(s.check === true ? { check: true } : {}), ...(doer ? { doer } : {}), ...tm, ...(reads.length ? { reads: reads.slice(0, READ_CAPS.perStep) } : {}) });
+        return;
+      }
       const action = str(s.action, 80);
       if (cat.tools[action]?.kind !== "action") problems.push(`Step ${n}: pick the one action it proposes.`);
       steps.push({ ...base, kind, model, instructions, tools: readTools, action, ...(doer ? { doer } : {}), ...tm });
@@ -473,7 +484,7 @@ export function preflight(map: JobMap, facts: PreflightFacts, practice: boolean,
   map.steps.forEach((s, i) => {
     const at = { step: i + 1, title: s.title };
     // a desk file it looks at was taken off, or isn't a picture any more: pick another before it starts
-    if (facts.desk && deskIdsOf(s).some((id) => facts.desk!.get(id) !== "picture")) out.push({ ...at, why: `Step ${i + 1} looks at a desk file that's gone. Pick another on Edit map.`, fix: { label: "Edit the map", href: EDIT_MAP_HREF } });
+    if (facts.desk && deskIdsOf(s).some((id) => !deskSuits(s.kind, facts.desk!.get(id)))) out.push({ ...at, why: `Step ${i + 1} ${s.kind === "model" ? "reads" : "looks at"} a desk file that's gone. Pick another on Edit map.`, fix: { label: "Edit the map", href: EDIT_MAP_HREF } });
     if (s.kind === "picture") {
       const im = imageModel(s.model);
       const key = im?.provider === "openai" ? "OpenAI" : "AI Gateway";

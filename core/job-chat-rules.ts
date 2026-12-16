@@ -4,6 +4,7 @@
 // runs, never grants a tool, and becomes a job only through the owner's own Save map, read again through readMap.
 import { JOB_DRAFT_CAPS, type DraftTool } from "@/core/job-draft-rules";
 import { whoOf, WHO_WORDS, type Who } from "@/core/overview-rules";
+import { isDeskId } from "@/core/job-desk-rules";
 import { JOBMAP_CAPS, givesPictures, startWords, type JobMap, type JobStep } from "@/core/jobmap-rules";
 
 export const JOB_CHAT_CAPS = {
@@ -305,6 +306,32 @@ export const chatWrites = (s: JobStep) => s.kind === "model" || s.kind === "acti
  * stays out (shown as taken off, with Put back).
  */
 export function keepOwnKinds(base: JobMap, next: JobMap, raw?: unknown): JobMap {
+  return keepReads(base, keepKinds(base, next, raw));
+}
+
+/**
+ * The files a model step reads (picture references slice 3) are only ever the owner's pick: a reply keeps what the map before
+ * it had for that step (still there above it), and never adds one, so a model step the chat writes or rewrites reads no file
+ * the owner didn't tick.
+ */
+export function keepReads(base: JobMap, next: JobMap): JobMap {
+  const had = new Map(base.steps.flatMap((s) => (s.kind === "model" && s.reads?.length ? [[s.key, s.reads] as const] : [])));
+  if (!had.size && !next.steps.some((s) => s.kind === "model" && s.reads)) return next;
+  return {
+    ...next,
+    steps: next.steps.map((s, i): JobStep => {
+      if (s.kind !== "model") return s;
+      const above = next.steps.slice(0, i);
+      const reads = (had.get(s.key) ?? []).filter((r) => isDeskId(r) || above.some((x) => x.key === r && givesPictures(x)));
+      const { reads: _drop, ...rest } = s;
+      void _drop;
+      const keys = reads.filter((r) => !isDeskId(r));
+      return reads.length ? { ...rest, reads, waitsOn: [...new Set([...rest.waitsOn, ...keys])] } : rest;
+    }),
+  };
+}
+
+function keepKinds(base: JobMap, next: JobMap, raw?: unknown): JobMap {
   const own = new Map(base.steps.filter((s) => !chatWrites(s)).map((s) => [s.key, s] as const));
   if (!own.size) return next;
   const rawSteps = new Map(((raw && typeof raw === "object" && Array.isArray((raw as { steps?: unknown }).steps) ? (raw as { steps: unknown[] }).steps : []) as unknown[])
