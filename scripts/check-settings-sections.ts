@@ -2,14 +2,14 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { BRAIN_SECTION, CORE_SECTIONS, LAST_SECTIONS, OLD_ANCHORS, sectionHref, sectionMenu } from "../dashboard/settings-sections";
+import { BRAIN_SECTION, BUSINESSES_SECTION, CORE_SECTIONS, LAST_SECTIONS, OLD_ANCHORS, sectionHref, sectionMenu } from "../dashboard/settings-sections";
 
 const ROOT = "app/(room)/settings";
 const read = (p: string) => readFileSync(p, "utf8");
 const pageOf = (slug: string) => join(ROOT, slug, "page.tsx");
 
 // every section has its page, and every folder is a section
-const core = [...CORE_SECTIONS, BRAIN_SECTION, ...LAST_SECTIONS];
+const core = [...CORE_SECTIONS, BRAIN_SECTION, BUSINESSES_SECTION, ...LAST_SECTIONS];
 for (const s of core) assert.ok(existsSync(pageOf(s.slug)), `${sectionHref(s.slug)} has a page`);
 const folders = readdirSync(ROOT).filter((f) => statSync(join(ROOT, f)).isDirectory());
 for (const f of folders) assert.ok(core.some((s) => s.slug === f), `${ROOT}/${f} is a listed section`);
@@ -19,7 +19,10 @@ assert.match(read(join(ROOT, "layout.tsx")), /<SettingsNav sections=\{menu\} \/>
 // the menu: core first, Shared brain only where many businesses are hosted (core/admin-org.ts), the audit log last
 assert.deepEqual(sectionMenu(false).map((s) => s.slug), ["", "business", "people", "channels", "apps", "limits", "system", "audit"], "one business: no Shared brain");
 assert.deepEqual(sectionMenu(true).map((s) => s.slug), ["", "business", "people", "channels", "apps", "limits", "system", "brain", "audit"], "many businesses: Shared brain before the audit log");
-assert.match(read(join(ROOT, "layout.tsx")), /sectionMenu\(hostsManyBusinesses\(\)\)/, "the menu asks the deployment");
+assert.deepEqual(sectionMenu(true, true).map((s) => s.slug), ["", "business", "people", "channels", "apps", "limits", "system", "brain", "businesses", "audit"], "the admin business's owners: Businesses before the audit log");
+assert.deepEqual(sectionMenu(false, true).map((s) => s.slug), sectionMenu(false).map((s) => s.slug), "one business: no Businesses either");
+assert.match(read(join(ROOT, "layout.tsx")), /sectionMenu\(hostsManyBusinesses\(\), seesBusinesses\(me, adminOrgId\(\)\)\)/, "the menu asks the deployment and who you are");
+assert.match(read(pageOf("businesses")), /if \(rows === null\) notFound\(\);/, "Businesses is not found for anyone but the admin business's owners");
 assert.match(read(pageOf("brain")), /if \(!hostsManyBusinesses\(\)\) notFound\(\);/, "Shared brain is not found on a deployment for one business");
 for (const to of Object.values(OLD_ANCHORS)) assert.equal(to, BRAIN_SECTION.slug, `old anchor target ${to} is Shared brain`);
 

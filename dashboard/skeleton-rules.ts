@@ -52,8 +52,10 @@ export const PAGE_SKELS: readonly PageSkel[] = [
   { folder: "skills/browse", skel: "BrowseSkillsSkel", page: "dashboard/components/skills.tsx:SkillsBrowse", frame: "dp sk", title: "Browse more" },
   // Shared brain (only where many businesses are hosted) draws its cards inside the same Settings frame
   { ...SETTINGS("settings/brain"), via: undefined },
+  // Businesses' confirm page (admin business owners only) draws its own heading inside the same Settings frame
+  { ...SETTINGS("settings/businesses/[id]"), via: undefined },
   ...["settings", "settings/apps", "settings/audit", "settings/business", "settings/channels", "settings/limits",
-    "settings/people", "settings/system"].map(SETTINGS),
+    "settings/people", "settings/businesses", "settings/system"].map(SETTINGS),
 ];
 
 /** Pages that only send you on to another page: they draw nothing, so they need no loading screen of their own. */

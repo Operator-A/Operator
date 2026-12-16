@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { fileBatches, nameMatches, removeBlock, removedSummary } from "../core/remove-business-rules";
+import { fileBatches, nameMatches, removeBlock, removedSummary, seesBusinesses } from "../core/remove-business-rules";
 
 const ADMIN = "bb20ddbf-0000-4000-8000-000000000001";
 const OTHER = "2bf40f6d-0000-4000-8000-000000000002";
@@ -29,6 +29,13 @@ for (const typed of ["harbor candles", "Harbor", "Harbor Candles!", "", null, un
   assert.match(removeBlock({ me: owner, adminId: ADMIN, target: { id: OTHER, name: "Harbor Candles" }, typed })!, /exactly/, `typed ${JSON.stringify(typed)}`);
 assert.equal(nameMatches("", ""), false, "an empty name never matches");
 assert.equal(nameMatches("   ", "  "), false);
+
+// who sees Settings > Businesses
+assert.equal(seesBusinesses(owner, ADMIN), true);
+assert.equal(seesBusinesses({ orgId: ADMIN, role: "approver" }, ADMIN), false, "approvers don't");
+assert.equal(seesBusinesses({ orgId: OTHER, role: "owner" }, ADMIN), false, "owners of other businesses don't");
+assert.equal(seesBusinesses(owner, null), false, "no admin business set: nobody");
+assert.equal(seesBusinesses(null, ADMIN), false);
 
 // files in batches per bucket, no repeats
 const batches = fileBatches([
@@ -60,6 +67,16 @@ assert.match(remove, /delete from orgs where id = p_org/);
 assert.ok(remove.indexOf("delete from orgs") > remove.indexOf("exit when clean"), "the orgs row goes last");
 assert.ok(!/delete\s+from\s+storage\./i.test(sql), "no SQL deletes from storage");
 
+// the list functions: counts and named fields only, service role only
+const MIG2 = "supabase/migrations/20270314090000_admin_businesses.sql";
+const sql2 = readFileSync(MIG2, "utf8").replace(/--[^\n]*/g, "");
+for (const fn of ["admin_businesses(text)", "business_size(uuid)"]) {
+  assert.ok(sql2.includes(`revoke all on function ${fn} from anon, authenticated;`) && sql2.includes(`grant execute on function ${fn} to service_role;`), `${fn}: service role only`);
+}
+assert.match(sql2, /returns table \(id uuid, name text, created_at timestamptz, people bigint, last_active timestamptz, owner_email text, mine boolean\)/, "the list returns only these fields");
+assert.ok(!/\b(insert|update|delete)\b/i.test(sql2), "the list functions change nothing");
+assert.match(sql2, /business_size[\s\S]*information_schema\.columns[\s\S]*select count\(\*\)/, "sizes are counts from the catalog");
+
 // ---- 3. who calls what
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => {
   const p = join(d, f);
@@ -68,8 +85,8 @@ const walk = (d: string): string[] => readdirSync(d).flatMap((f) => {
 });
 const files = ["app", "core", "dashboard", "integrations", "scripts", "ee"].flatMap((d) => { try { return walk(d); } catch { return []; } });
 const callers = (re: RegExp) => files.filter((f) => re.test(readFileSync(f, "utf8"))).filter((f) => f !== "scripts/check-remove-business.ts").sort();
-assert.deepEqual(callers(/rpc\(\s*"(remove_business|business_files)"/), ["core/db.ts"], "only core/db.ts calls the functions");
-for (const fn of ["removeBusinessRows", "businessFiles", "removeStoredFiles", "orgRowName"])
+assert.deepEqual(callers(/rpc\(\s*"(remove_business|business_files|admin_businesses|business_size)"/), ["core/db.ts"], "only core/db.ts calls the functions");
+for (const fn of ["removeBusinessRows", "businessFiles", "removeStoredFiles", "orgRowName", "adminBusinesses", "businessSize"])
   assert.deepEqual(callers(new RegExp(`\\b${fn}\\s*\\(`)), ["core/db.ts", "core/remove-business.ts"], `only core/remove-business.ts calls ${fn}`);
 const core = readFileSync("core/remove-business.ts", "utf8");
 assert.match(core, /^import "server-only";/, "server only");
@@ -79,6 +96,19 @@ assert.ok(at("await removeBusinessRows(") < at('audit(me, "remove_business"'), "
 for (const m of core.matchAll(/audit\(me, "([^"]+)"/g)) assert.match(m[1], /^[a-z][a-z0-9_]{1,40}$/, `audit action ${m[1]} fits audit_log's check`);
 assert.match(core, /orgRowName\(target\)/, "the name is read from the business's own row");
 assert.match(core, /adminOrgId\(\)/, "the admin business comes from the deployment setting");
+
+// the screens: the list and the confirm page check who you are; the action checks the role first and lands on the list
+for (const fn of ["listBusinesses", "businessPreview"]) assert.ok(callers(new RegExp(`\\b${fn}\\s*\\(`)).every((f) => f.startsWith("core/remove-business.ts") || f.startsWith("app/(room)/settings/businesses/")), `${fn} is only for the Businesses pages`);
+assert.match(core, /export async function listBusinesses[\s\S]*?if \(!seesBusinesses\(me, adminId\)\) return null;/, "the list is null for anyone else");
+assert.match(core, /export async function businessPreview[\s\S]*?await listBusinesses\(me\)/, "the confirm page goes through the same check");
+const act = readFileSync("dashboard/businessAdminActions.ts", "utf8");
+assert.match(act, /^"use server";/);
+assert.ok(act.indexOf('asRole("owner")') > 0 && act.indexOf('asRole("owner")') < act.indexOf("removeBusiness(me"), "the role first");
+assert.match(act, /form\.get\("typed"\)/, "the typed name goes to the server check");
+assert.ok(!/router\.refresh/.test(act + readFileSync("dashboard/components/removeBusinessForm.tsx", "utf8")), "no refresh after the action");
+const confirm = readFileSync("app/(room)/settings/businesses/[id]/page.tsx", "utf8");
+assert.match(confirm, /if \(!found \|\| found\.line\.admin\) notFound\(\);/, "no confirm page for the admin business or anyone else");
+assert.match(readFileSync("dashboard/components/removeBusinessForm.tsx", "utf8"), /disabled=\{!ready \|\| pending\}/, "Remove stays off until the name matches");
 
 // ---- 4. every bucket is accounted for
 const KNOWN: Record<string, string> = {

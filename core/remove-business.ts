@@ -7,8 +7,8 @@ import "server-only";
 // connected (a Shopify store, a Google sign-in, a Claude routine) aren't disconnected there.
 import { adminOrgId } from "@/core/admin-org";
 import { audit } from "@/core/audit";
-import { businessFiles, orgRowName, removeBusinessRows, removeStoredFiles } from "@/core/db";
-import { fileBatches, removeBlock, removedSummary, type RemovedSummary } from "@/core/remove-business-rules";
+import { adminBusinesses, businessFiles, businessSize, orgRowName, removeBusinessRows, removeStoredFiles } from "@/core/db";
+import { fileBatches, removeBlock, removedSummary, seesBusinesses, type RemovedSummary } from "@/core/remove-business-rules";
 import { scrubSecrets } from "@/core/mcp-rules";
 
 export type RemoveResult = { ok: true; name: string; removed: RemovedSummary } | { ok: false; problem: string };
@@ -44,4 +44,24 @@ export async function removeBusiness(me: { orgId: string; role: string; email: s
     if (files) await audit(me, "remove_business_failed", name, { id: target, files, problem: say(e) });
     return { ok: false, problem: files ? `${say(e)} ${files} of its files were already removed; try again to finish.` : say(e) };
   }
+}
+
+export interface BusinessLine { id: string; name: string; createdAt: string; people: number; lastActive: string | null; ownerEmail: string | null; admin: boolean; mine: boolean }
+
+/** Settings > Businesses: every business, for an owner of the admin business only (null for anyone else). */
+export async function listBusinesses(me: { orgId: string; role: string; email: string }): Promise<BusinessLine[] | null> {
+  const adminId = adminOrgId();
+  if (!seesBusinesses(me, adminId)) return null;
+  const rows = await adminBusinesses(me.email);
+  return rows.map((r) => ({ ...r, admin: r.id === adminId }));
+}
+
+/** The confirm page: one business and what would go, counted in code (null when not allowed or not found). */
+export async function businessPreview(me: { orgId: string; role: string; email: string }, id: string): Promise<{ line: BusinessLine; size: RemovedSummary } | null> {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const all = await listBusinesses(me);
+  const line = all?.find((b) => b.id === id);
+  if (!line) return null;
+  const [counts, files] = await Promise.all([businessSize(id), businessFiles(id)]);
+  return { line, size: removedSummary(counts, files.length) };
 }
