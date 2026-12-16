@@ -208,15 +208,15 @@ function Form({ i }: { i: ApprovalItem }) {
   const [checks, replay] = checkedLine({ button, today: i.forms?.today ?? null, max: i.forms?.max ?? 10 });
   const rows: [string, string][] = [["Site", `${p.site ?? "?"} (on your list)`], ["Button it will press", button], ...fields.map((f): [string, string] => [f.k, f.v]), ["Signed in", p.signed_in ? "Yes" : "No"]];
   return (
-    <div className="bs-form">
-      <div className="bs-form-shot">
-        <span className="bs-form-k">The filled form, as the agent left it</span>
-        <div className="bs-form-frame">
-          <div className="bs-form-bar">{(p.url ?? "").replace(/^https?:\/\//, "").slice(0, 80)}</div>
+    <div className="wsb-form">
+      <div className="wsb-form-shot">
+        <span className="wsb-form-k">The filled form, as the agent left it</span>
+        <div className="wsb-form-frame">
+          <div className="wsb-form-bar">{(p.url ?? "").replace(/^https?:\/\//, "").slice(0, 80)}</div>
           {i.shot_url
             // eslint-disable-next-line @next/next/no-img-element -- a short signed link to a private screenshot, not a static asset
             ? <a href={i.shot_url} target="_blank" rel="noreferrer"><img src={i.shot_url} alt="Screenshot of the filled form" loading="lazy" style={{ display: "block", width: "100%" }} /></a>
-            : <div className="bs-form-sketch">{fields.slice(0, 6).map((f, n) => <span key={n} className="bs-form-f"><span>{f.k}</span><span>{f.v}</span></span>)}<span className="bs-form-btn">{button}</span></div>}
+            : <div className="wsb-form-sketch">{fields.slice(0, 6).map((f, n) => <span key={n} className="wsb-form-f"><span>{f.k}</span><span>{f.v}</span></span>)}<span className="wsb-form-btn">{button}</span></div>}
         </div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 12, minWidth: 0 }}>
