@@ -403,14 +403,20 @@ export interface Plan {
  * Refuses (returns a string) when the transaction isn't the one that was approved.
  * Never replaces what is already there: a category or memo someone set, or an attachment.
  */
-export function planWrite(args: AnnotateArgs, live: LiveTxn | null, expect: { amountUsd: number; status: string }, categoryIds: Set<string>): Plan | string {
+export function planWrite(args: AnnotateArgs, live: LiveTxn | null, expect: { amountUsd: number; status: string } | null, categoryIds: Set<string>): Plan | string {
   if (!live) return "Mercury doesn't know this transaction any more.";
   if (live.status !== "sent") return `The transaction is ${live.status}, not settled.`;
-  if (!(live.amount < 0) || Math.round(Math.abs(live.amount) * 100) !== Math.round(expect.amountUsd * 100)) return "The amount in Mercury no longer matches what was approved.";
-  if (expect.status === "personal" || expect.status === "not_needed") return `The charge is marked ${expect.status.replace("_", " ")}.`;
+  // A receipt belongs to one charge, so it is only ever attached from the books' own row for that charge (Bookkeeper's
+  // receipt hunt), and only while the amount still matches it. A category or memo from a job step has no such row: the
+  // approver saw the charge on the card, and the target is Mercury's own id for it (2026-12-16, every job card was refused).
+  if (args.attach && !expect) return "A receipt is only attached from the books' row for this charge.";
+  if (expect && (!(live.amount < 0) || Math.round(Math.abs(live.amount) * 100) !== Math.round(expect.amountUsd * 100))) return "The amount in Mercury no longer matches what was approved.";
+  if (expect?.status === "personal") return "The charge is marked personal.";
   const plan: Plan = { attach: false, skipped: [] };
   if (args.attach) {
-    if (live.attachments?.length) plan.skipped.push("receipt: Mercury already has an attachment");
+    // not_needed is the books' word for "no receipt needed" (transfers, card payments): it stops a receipt, not a category or memo
+    if (expect?.status === "not_needed") plan.skipped.push("receipt: the charge is marked no receipt needed");
+    else if (live.attachments?.length) plan.skipped.push("receipt: Mercury already has an attachment");
     else plan.attach = true;
   }
   if (args.category_id) {

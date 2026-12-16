@@ -285,7 +285,22 @@ t("meta: refused with a budget", refuseProposal("b_mkt_1", META_PAUSE, "12021000
   t("a category Mercury shows only by name is still left alone", typeof byName !== "string" && !byName.categoryId && byName.skipped.some((x) => x.startsWith("category:")));
   const withFile = planWrite({ attach: true, receipt_path: "x" }, { status: "sent", amount: -129.37, attachments: [{}] }, want, cats);
   t("an attachment Mercury counts is never doubled", typeof withFile !== "string" && !withFile.attach);
+  // 2026-12-16: every category from the job "Sort uncategorized expenses" was refused, either "No expense_docs row" or
+  // "The charge is marked not needed" (the books' "no receipt needed", set on transfers)
+  const live = { status: "sent", amount: -1.74, categoryData: null, categoryName: null };
+  const noRow = planWrite({ category_id: "k9" }, live, null, cats);
+  t("a job step's category needs no books row", typeof noRow !== "string" && noRow.categoryId === "k9");
+  const moneyIn = planWrite({ note: "From savings" }, { ...live, amount: 250 }, null, cats);
+  t("a job step's memo may go on money in", typeof moneyIn !== "string" && moneyIn.note === "From savings");
+  t("a receipt is never attached without the books row", typeof planWrite({ attach: true, receipt_path: "x" }, live, null, cats) === "string");
+  const noReceipt = planWrite({ category_id: "k9", attach: true, receipt_path: "x" }, live, { amountUsd: 1.74, status: "not_needed" }, cats);
+  t("no receipt needed still takes a category, never a receipt", typeof noReceipt !== "string" && noReceipt.categoryId === "k9" && !noReceipt.attach);
+  t("a personal charge is still refused", typeof planWrite({ category_id: "k9" }, live, { amountUsd: 1.74, status: "personal" }, cats) === "string");
+  t("an unsettled charge is still refused", typeof planWrite({ category_id: "k9" }, { ...live, status: "pending" }, null, cats) === "string");
+  t("the books row's amount still has to match", typeof planWrite({ category_id: "k9" }, live, { amountUsd: 2, status: "open" }, cats) === "string");
 }
+// the apply path doesn't refuse a card for having no books row
+t("apply needs no expense_docs row", !/No expense_docs row/.test(readFileSync(new URL("../core/gateway/index.ts", import.meta.url), "utf8")));
 
 // every granted action's stage in the catalog checks the run's grants (Klaviyo drafts were refused at stage
 // after becoming granted on 2026-12-10, because its stage passed none)
