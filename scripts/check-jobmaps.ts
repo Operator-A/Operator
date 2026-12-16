@@ -472,6 +472,11 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.match(jm, /already\.size \? \{ already \}/, "each batch gets the earlier cards");
   assert.match(jm, /attempts: 0, action_ids: \[\], previews: null/, "Run again starts the step's batches over");
   assert.match(jm, /in\("id", allIds\)/, "every batch's cards hold the step");
+  // a card already open for the same thing (an earlier run's, approved but not applied) holds the step (2026-12-16):
+  // the gateway hands back its id on a duplicate, and the step counts it instead of blocking on "No card was made"
+  assert.match(read("core/gateway/index.ts"), /status: "duplicate", \.\.\.\(open\?\.\[0\]\?\.id \? \{ actionId:/, "a duplicate names the open card");
+  assert.match(runner, /if \(res\.actionId\) a\.actionId = res\.actionId;/, "the runner keeps it");
+  assert.match(jm, /a\.status === "duplicate" && a\.actionId \? \[a\.actionId\]/, "and the step holds on it");
   assert.match(read("dashboard/components/jobs.tsx"), /s\.kind === "action" && run\?\.practice && r\?\.previews/, "a real run's kept cards don't show as a practice preview");
 }
 

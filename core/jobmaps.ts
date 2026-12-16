@@ -500,7 +500,8 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     // this run's cards, added to the earlier batches' (a real run's ids come from the gateway's rows for this run)
     const mine = s.kind === "action" ? r.actions.map((a) => previewOf(a, TOOLS[a.tool]?.label ?? a.tool)) : [];
     const allPreviews = [...earlier, ...mine].slice(0, JOBMAP_CAPS.batches * MAX_ACTIONS);
-    const myIds = s.kind === "action" && !run.practice ? ((await db().from("agent_actions").select("id").eq("run_id", res.runId).limit(MAX_ACTIONS * 2)).data ?? []).map((a) => a.id as string) : [];
+    // a card the gateway found already open for the same thing (an earlier run's) counts too: the step holds on it
+    const myIds = s.kind === "action" && !run.practice ? [...((await db().from("agent_actions").select("id").eq("run_id", res.runId).limit(MAX_ACTIONS * 2)).data ?? []).map((a) => a.id as string), ...r.actions.flatMap((a) => (a.status === "duplicate" && a.actionId ? [a.actionId] : []))] : [];
     const allIds = [...new Set([...row.action_ids, ...myIds])];
     const kept = s.kind === "action" ? { previews: allPreviews, action_ids: allIds } : {};
     if (none && earlier.length) {
