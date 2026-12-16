@@ -81,7 +81,12 @@ export async function propose(p: Proposal): Promise<{ status: "queued" | "schedu
     return { status: "refused", reason: refused };
   }
   const { data: action, error } = await db().from("agent_actions").insert({ ...base, status: "proposed" }).select("id").single();
-  if (error?.code === "23505") return { status: "duplicate" };
+  if (error?.code === "23505") {
+    // a card for the same thing is already open (agent_actions_one_open): hand back its id, so a job step holds on it
+    // instead of finding no card (decided 2026-12-16)
+    const { data: open } = await db().from("agent_actions").select("id").eq("tool", p.tool).eq("target", p.target).in("status", ["proposed", "approved", "executing"]).limit(1);
+    return { status: "duplicate", ...(open?.[0]?.id ? { actionId: open[0].id as string } : {}) };
+  }
   if (error || !action) throw new Error(`Gateway: could not record the action: ${error?.message}`);
   const set = p.draftOnly ? "draft" : await levelOf(p.agentId, p.tool);
   if (set !== "draft") {
