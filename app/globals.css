@@ -38,7 +38,9 @@ h1, h2, h3, p { margin: 0; }
 .page:has(.dp) { min-height: 0; }
 html:has(.dp) { overscroll-behavior: none; }
 .ws { background: var(--ws); border: 1px solid var(--bd); border-radius: 28px; box-shadow: var(--sh); min-height: calc(100dvh - 32px); display: flex; flex-direction: column; }
-.topbar { display: flex; align-items: center; gap: 24px; padding: 20px 28px 18px; }
+/* the header is its own layer (view-transition-name below makes it one), so it sits above the sidebar and the page, or its
+   drop-downs (the business menu, Running now, your initial) draw under them; modals (z-index 50) still cover it */
+.topbar { position: relative; z-index: 45; display: flex; align-items: center; gap: 24px; padding: 20px 28px 18px; }
 .brand { display: flex; align-items: center; gap: 12px; width: 212px; flex: none; color: var(--ink); }
 .brand:hover { text-decoration: none; }
 .brand-mark { width: 38px; height: 38px; border-radius: 12px; background: var(--ink); color: var(--ws); display: grid; place-items: center; font-weight: 700; font-size: 14px; letter-spacing: -.03em; }
