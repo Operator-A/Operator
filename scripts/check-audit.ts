@@ -48,6 +48,7 @@ const AUDITED = [
 const NOT_AUDITED: Record<string, string> = {
   dryRun: "reads only, no model, nothing logged",
   setupCheckState: "reads the check's row while the card polls; changes nothing",
+  writeStatus: "reads what became of cards decided on the Inbox while the page polls; changes nothing",
   setupGo: "which step of setup is on screen; changes nothing else",
   setupBrandStart: "opens the next brand book section; changes nothing else",
   setupBrandDone: "moves setup from its Brand book step to Your first job; changes nothing else",

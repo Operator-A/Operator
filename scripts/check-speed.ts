@@ -16,6 +16,8 @@ import { liveKey, runOfPath, shouldRefresh } from "../dashboard/live-rules";
 
 // actions that change nothing the page shows: they answer with text only
 const READ_ONLY = new Set([
+  // the Inbox one by one (docs/inbox.md): what became of cards decided there, read while one is still being written
+  "dashboard/inboxActions.ts:writeStatus",
   // the Overview map's poll (docs/overview.md): it only reads what is moving
   "dashboard/jobmapActions.ts:overviewPulseOf",
   // New job's chat (decided 2026-12-14): it saves a draft and its talk, which only the chat shows; the chat draws the
@@ -219,7 +221,7 @@ if (!existsSync("app/(room)/live/route.ts")) problems.push("app/(room)/live/rout
 const ab = read("dashboard/components/inbox.tsx");
 const approves = [...ab.matchAll(/<ActionButton\b[^>]*action=\{approve\.bind/g)].map((m) => m[0]);
 if (!approves.length || approves.some((a) => !/\bdim\b/.test(a))) problems.push("dashboard/components/inbox.tsx: every Approve button should fade its card at once (ActionButton dim) (rule 11).");
-if (!/dimCard\(btn\.current\)/.test(read("dashboard/components/react.tsx"))) problems.push("dashboard/components/react.tsx: Reject should fade its card at once (dimCard) (rule 11).");
+if (!/dimCard\(btn\.current[,)]/.test(read("dashboard/components/react.tsx"))) problems.push("dashboard/components/react.tsx: Reject should fade its card at once (dimCard) (rule 11).");
 if (/busy && !confirm/.test(read("dashboard/components/client.tsx"))) problems.push("dashboard/components/client.tsx: ActionButton should say it is working after a confirm too (rule 11).");
 
 // 12. The department page's queries stay few (slice 3 of the click-speed fix). The trust lines read in two rounds whatever

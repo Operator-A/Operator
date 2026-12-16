@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/core/db";
 import { audit } from "@/core/audit";
 import { asRole } from "./data";
-import { isDoneKey } from "./inbox-rules";
+import { isDoneKey, writeState, type WriteState } from "./inbox-rules";
 
 interface Result { ok: boolean; text: string }
 const NOT_YET = "Done can't be saved yet: the Inbox's table isn't in the database. Whoever runs this OPERATOR applies the latest migration.";
@@ -34,3 +34,25 @@ export async function undoDone(key: string): Promise<Result> {
   return { ok: true, text: "Back in the Inbox." };
 }
 
+
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The most cards one ask reads (the page draws at most PANES_MAX, plus a fold). */
+const STATUS_MAX = 60;
+export interface WriteStatus { id: string; state: WriteState; actionId: string | null; reason: string | null; tool: string | null }
+
+/**
+ * What became of cards decided on the Inbox (docs/inbox.md, "One by one"): one read of their rows and their actions'.
+ * It only reads; the page asks again while one is still being written, and stops after a couple of minutes.
+ */
+export async function writeStatus(approvalIds: string[]): Promise<{ ok: boolean; rows: WriteStatus[] }> {
+  const { no } = await asRole("approver"); if (no) return { ok: false, rows: [] };
+  const ids = (Array.isArray(approvalIds) ? approvalIds : []).filter((x) => typeof x === "string" && ID.test(x)).slice(0, STATUS_MAX);
+  if (!ids.length) return { ok: true, rows: [] };
+  const { data, error } = await db().from("approvals").select("id, status, decided_at, agent_actions(id, status, reason, tool)").in("id", ids);
+  if (error) return { ok: false, rows: [] };
+  const now = Date.now();
+  return { ok: true, rows: ((data ?? []) as Record<string, unknown>[]).map((r) => {
+    const a = (Array.isArray(r.agent_actions) ? r.agent_actions[0] : r.agent_actions) as { id?: string; status?: string; reason?: string | null; tool?: string } | null;
+    return { id: String(r.id), state: writeState(String(r.status), a?.status ?? "", (r.decided_at as string | null) ?? null, now), actionId: a?.id ?? null, reason: a?.reason ? String(a.reason).slice(0, 200) : null, tool: a?.tool ?? null };
+  }) };
+}

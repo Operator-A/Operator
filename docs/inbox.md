@@ -43,6 +43,24 @@ revision, Talk to the agent).
   and takes the decided row out; if the server refuses, the card comes back with its message. A card that just slid in
   ignores taps for a moment, so a double tap never decides the next card.
 
+## One by one (2026-12-16)
+
+From the approved mockup (https://claude.ai/artifact/H2dug6v6wetDvxPJkk5cUW), in `dashboard/components/inboxSwitch.tsx`:
+
+- A card that is one of a run of alike cards (one agent, one kind of action, `batchOf`) has "n of N" and a progress bar
+  over it, with ‹ › to the one before and after. Deciding one opens the next alike card at once.
+- Each card decided on the page moves to **Just decided** (under the list on a wide screen, the newest three under the
+  card on a phone) with what became of it: Writing…, In Mercury (the app it writes to), Waits to be written, Rejected,
+  Refused, or Retry. `writeState` works it out in code from the card's row and its action's; the page asks
+  `writeStatus` (reads only) every couple of seconds while one is still being written, never in front of a tap, and
+  stops a few minutes after each decision. A failure also shows a toast with Retry, which is `retryAction`.
+- When the last of a run is decided, the card's place says how they ended ("All 8 decided · 6 in Mercury · 1 rejected
+  · 1 to retry") with the next card in the Inbox.
+- "Approve the other N like this…" (kinds that fold only, under the card) approves the rest of the run in one tap
+  after a confirm, through `approveLike`, which reads and checks every card again; the open card stays open.
+- On a wide screen A approves, R rejects and ← → (or J K) move, never while typing or with a box open; a key presses
+  the card's own button. On a phone, Skip moves on without deciding.
+
 ## Approve all like this
 
 Pending approval cards from **one agent** with **one kind of action** fold into one row, at most `MAX_FOLD` (20).

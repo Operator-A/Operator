@@ -81,7 +81,7 @@ export function RejectButton({ reject, agentName, rules, label = "Reject", class
   const go = () => {
     if (!kind) return;
     setOpen(false);
-    const card = dimCard(btn.current);
+    const card = dimCard(btn.current, "reject");
     start(async () => {
       let r: ActionResult;
       try { r = await reject(draft.text, draft.scope, draft.keep, draft.replaces, kind); } catch (e) { r = { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; }
