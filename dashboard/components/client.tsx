@@ -199,7 +199,7 @@ export function Modal({ c, busy, onCancel, onGo }: { c: Confirm; busy: boolean; 
  * pressed, so an Approve or Reject shows at once while the server works; it comes back if the action refuses.
  * The button always says it is working, after a confirm too.
  */
-export function ActionButton({ action, confirm, className, children, disabled, title, busyLabel, follow, dim }: { action: Act; confirm?: Confirm; className?: string; children: React.ReactNode; disabled?: boolean; title?: string; busyLabel?: React.ReactNode; follow?: boolean; dim?: boolean }) {
+export function ActionButton({ action, confirm, className, children, disabled, title, busyLabel, follow, dim }: { action: Act; confirm?: Confirm; className?: string; children: React.ReactNode; disabled?: boolean; title?: string; busyLabel?: React.ReactNode; follow?: boolean; dim?: boolean | "approve" }) {
   const [open, setOpen] = useState(false);
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [busy, start] = useTransition();
@@ -207,7 +207,7 @@ export function ActionButton({ action, confirm, className, children, disabled, t
   const btn = useRef<HTMLButtonElement>(null);
   const go = () => {
     setOpen(false);
-    const card = dim ? dimCard(btn.current) : null;
+    const card = dim ? dimCard(btn.current, dim === true ? "" : dim) : null;
     start(async () => {
       let res: ActionResult;
       try { res = await action(); } catch (e) { res = { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; }
@@ -227,7 +227,7 @@ export function ActionButton({ action, confirm, className, children, disabled, t
 }
 
 /** Fades the card a button sits in (an approval card) until the server answers; `restore` brings it back. */
-export function dimCard(el: HTMLElement | null): { restore: () => void } | null {
+export function dimCard(el: HTMLElement | null, how: "" | "approve" | "reject" = ""): { restore: () => void } | null {
   const card = el?.closest<HTMLElement>("[data-dim-card]");
   if (!card) return null;
   const was = { opacity: card.style.opacity, pe: card.style.pointerEvents };
@@ -235,7 +235,7 @@ export function dimCard(el: HTMLElement | null): { restore: () => void } | null 
   card.style.pointerEvents = "none";
   card.setAttribute("aria-busy", "true");
   // the Inbox moves on to the next card at once, and back if the server refuses (dashboard/components/inboxSwitch.tsx)
-  card.dispatchEvent(new CustomEvent("dimcard", { bubbles: true, detail: { phase: "start" } }));
+  card.dispatchEvent(new CustomEvent("dimcard", { bubbles: true, detail: { phase: "start", how } }));
   return { restore: () => {
     card.style.opacity = was.opacity; card.style.pointerEvents = was.pe; card.removeAttribute("aria-busy");
     card.dispatchEvent(new CustomEvent("dimcard", { bubbles: true, detail: { phase: "undo" } }));

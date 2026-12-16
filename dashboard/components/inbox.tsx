@@ -8,7 +8,7 @@ import { TeammateOffer } from "@/dashboard/components/teamClient";
 import { AnswerStep, CheckStep, ComparePick } from "@/dashboard/components/jobsClient";
 import type { Floor, ReactRules } from "@/dashboard/data";
 import type { InboxData } from "@/dashboard/inbox";
-import { FYI_LINK, KIND_WORD, avInitial, avTint, counts, headWhen, headline, inboxHref, whenLine, type InboxCard, type InboxRow, type InboxShow } from "@/dashboard/inbox-rules";
+import { FYI_LINK, KIND_WORD, avInitial, avTint, batchOf, canFold, counts, headWhen, headline, inboxHref, whenLine, type InboxCard, type InboxRow, type InboxShow } from "@/dashboard/inbox-rules";
 import { Change, KIND_LABEL, LeadBits, Tag } from "@/dashboard/components/approvalBits";
 import { BROWSER_SUBMIT } from "@/core/browser-form-rules";
 import { ActionButton } from "@/dashboard/components/client";
@@ -17,7 +17,7 @@ import { CardEdit } from "@/dashboard/components/cardEdit";
 import { cardFields } from "@/core/edit-rules";
 import { cardExtras } from "@/core/revise-rules";
 import { DeptPick } from "@/dashboard/components/inboxPick";
-import { InboxPanes, InboxSwitch } from "@/dashboard/components/inboxSwitch";
+import { InboxDecided, InboxPanes, InboxSwitch, OtherLike, type PaneMeta } from "@/dashboard/components/inboxSwitch";
 import { approve, approveLike, reject, acceptPromotion, declinePromotion, cancelAction, applyWaiting, retryAction, trustToDraft, keepLessonAt, discardLessonLine, forgetMemoryLine } from "@/dashboard/actions";
 import { answerAsked } from "@/dashboard/questionActions";
 import { markDone, undoDone } from "@/dashboard/inboxActions";
@@ -65,13 +65,19 @@ export function InboxView({ f, d, rows, shown, open, picked, gone, show, dept, a
   const drawn = show === "learned" ? [] : paneRows(shown, open);
   const order = drawn.map((r) => r.id);
   const hrefs = Object.fromEntries(drawn.map((r) => [r.id, inboxHref({ open: r.id, show, dept })]));
+  // what the frame needs of each drawn card: its approval, its run of alike cards (the "n of N" bar), its title
+  const meta: Record<string, PaneMeta> = Object.fromEntries(drawn.map((r): [string, PaneMeta] => {
+    const c = r.card, ap = !r.members && c.source === "approval" ? d.approvals[c.ref] : undefined;
+    return [r.id, { ref: ap ? ap.id : null, batch: ap ? batchOf(c) : null, tool: c.tool ?? null, title: c.title, fold: !!ap && canFold(c.tool) }];
+  }));
   const panes = Object.fromEntries(drawn.map((r) => [r.id, <Detail key={r.id} r={r} f={f} d={d} now={now} approver={approver} owner={owner} rules={rules} show={show} dept={dept} />]));
   const clear = <div className="ibx-clear">{shown.length || !rows.length ? "All clear. New cards land here." : "Nothing here. Pick another chip."}</div>;
   const other = open && !order.includes(open.id) ? <Detail r={open} f={f} d={d} now={now} approver={approver} owner={owner} rules={rules} show={show} dept={dept} />
     : gone ? <div className="ibx-clear"><span>This card was decided or expired.{shown[0] && <> <Link href={inboxHref({ open: shown[0].id, show, dept })}>Open the next one ›</Link></>}</span></div>
     : clear;
   return (
-    <InboxSwitch className="dp ibx" order={order} hrefs={hrefs} base={inboxHref({ show, dept })} fallback={!picked && open ? open.id : null}>
+    <InboxSwitch className="dp ibx" order={order} hrefs={hrefs} base={inboxHref({ show, dept })} fallback={!picked && open ? open.id : null} meta={meta}
+      writesOff={!!d.blocker} retryAct={approver ? retryAction : null} likeAct={approver ? approveLike : null}>
       <div className="ibx-head">
         <h1>Inbox</h1>
         <span className="ibx-hl">{headline(rows, now)}</span>
@@ -87,6 +93,7 @@ export function InboxView({ f, d, rows, shown, open, picked, gone, show, dept, a
           : <div className="ibx-clear">The lessons card can’t be read right now.</div>
       ) : <div className="ibx-grid">
         <section className="ibx-list" aria-label="Cards">
+          <InboxDecided className="ibx-decided dk" />
           {shown.map((r) => <Row key={r.id} r={r} on={open?.id === r.id} now={now} show={show} dept={dept} />)}
           {!shown.length && <div className="ibx-empty">Nothing waits for you here.</div>}
           <History f={f} d={d} approver={approver} />
@@ -127,6 +134,7 @@ const Rows = ({ rows }: { rows: [string, React.ReactNode][] }) => (
 function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: InboxRow; f: Floor; d: InboxData; now: number; approver: boolean; owner: boolean; rules: Record<string, ReactRules>; show: InboxShow; dept: string | null }) {
   const c = r.card;
   let body: React.ReactNode = null, note: React.ReactNode = null, buttons: React.ReactNode = null;
+  let lead: React.ReactNode = <span className="ibx-sp" />, line: React.ReactNode = null;
   let editable: { id: string; agentId: string; edit: ReturnType<typeof cardFields>; extras: ReturnType<typeof cardExtras> } | null = null; // approval cards slice 1: Edit beside Reject
   if (r.members) {
     const items = r.members.map((m) => d.approvals[m.ref]).filter(Boolean);
@@ -153,9 +161,12 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
     else if (approver) {
       const e = cardFields(i.tool, i.preview as Record<string, unknown>), x = cardExtras(i.tool, i.preview as Record<string, unknown>);
       if (e || x.rev) editable = { id: i.id, agentId: i.agent_id, edit: e, extras: x };
+      // one by one (docs/inbox.md): the rest of a run of alike cards in one tap, and Skip on a phone
+      lead = <OtherLike id={r.id} tool={kindLabel(c.tool ?? "")} where="bar" />;
+      line = <OtherLike id={r.id} tool={kindLabel(c.tool ?? "")} where="line" />;
       buttons = <>
-      <RejectButton reject={reject.bind(null, i.id)} agentName={c.who} rules={rules[i.agent_id] ?? NO_RULES} label="Reject" className="ibx-btn" />
-      <ActionButton className="ibx-btn dark" dim busyLabel="Approving…" action={approve.bind(null, i.id)}>{i.tool === BROWSER_SUBMIT ? "Approve and send" : "Approve"}</ActionButton>
+      <RejectButton reject={reject.bind(null, i.id)} agentName={c.who} rules={rules[i.agent_id] ?? NO_RULES} label={<>Reject<kbd className="ibx-kbd" data-k="r">R</kbd></>} className="ibx-btn" />
+      <ActionButton className="ibx-btn dark" dim="approve" busyLabel="Approving…" action={approve.bind(null, i.id)}>{i.tool === BROWSER_SUBMIT ? "Approve and send" : "Approve"}<kbd className="ibx-kbd" data-k="a">A</kbd></ActionButton>
     </>;
     }
   } else if (c.source === "offer") {
@@ -229,7 +240,8 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
       {head}
       <CardEdit key={c.id} kit="inbox" id={editable.id} agentName={c.who} deptName={(rules[editable.agentId] ?? NO_RULES).deptName} edit={editable.edit} {...editable.extras}
         draft={<div className="ibx-dbody">{body}</div>} middle={<>{note && <span className="ibx-note">{note}</span>}<span className="ibx-sp" /></>}
-        lead={<span className="ibx-sp" />} tail={buttons} />
+        lead={lead} tail={buttons} />
+      {line}
     </>
   );
   return (
@@ -237,9 +249,10 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
       {head}
       <div className="ibx-dbody">{body}</div>
       {note && <span className="ibx-note">{note}</span>}
+      {line}
       <span className="ibx-sp" />
       <div className="ibx-foot">
-        <span className="ibx-sp" />
+        {lead}
         {buttons}
       </div>
     </>

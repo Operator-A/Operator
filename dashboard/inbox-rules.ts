@@ -233,3 +233,64 @@ export function inFlight(actionStatus: string, decidedAt: string | null, now: nu
   const at = decidedAt ? Date.parse(decidedAt) : NaN;
   return Number.isFinite(at) && now - at < WRITING_GRACE_MS && now >= at - 60_000;
 }
+
+// ---- One by one (docs/inbox.md, "One by one", 2026-12-16): what became of each card decided on this page, worked out in code
+// from the card's own row and its action's, so a row can say Writing…, In Mercury, Rejected or Retry.
+
+/** What a decided card's write is doing now. `saving` is the moment between the tap and the server's answer. */
+export type WriteState = "saving" | "writing" | "written" | "failed" | "refused" | "held" | "rejected" | "sent_back" | "pending";
+
+const SERVICE: Record<string, string> = {
+  mercury: "Mercury", gmail: "Gmail", klaviyo: "Klaviyo", mailchimp: "Mailchimp", calendar: "Google Calendar", shopify: "Shopify",
+  stripe: "Stripe", woo: "WooCommerce", woocommerce: "WooCommerce", hubspot: "HubSpot", meta: "Meta", quickbooks: "QuickBooks",
+  square: "Square", browser: "the site",
+};
+/** The app an action type writes to, from its name ("mercury.annotate_transaction" is Mercury). */
+export const serviceOf = (tool: string | null | undefined) => SERVICE[(tool ?? "").split(/[._]/)[0]] ?? "its app";
+
+/**
+ * A card's state from its approval row and its action's row. An approved action that is still approved after
+ * WRITING_GRACE_MS waits on something (writes off, its doer off duty): `held`, not Writing… for ever.
+ */
+export function writeState(approval: string, action: string, decidedAt: string | null, now: number): WriteState {
+  if (approval === "pending") return "pending";
+  if (approval === "rejected" || approval === "expired") return "rejected";
+  if (approval === "sent_back" || action === "sent_back") return "sent_back";
+  if (action === "applied" || action === "partial" || action === "scheduled") return "written";
+  if (action === "failed") return "failed";
+  if (action === "refused" || action === "cancelled" || action === "rejected") return "refused";
+  if (action === "approved" || action === "executing") return inFlight(action, decidedAt, now) || action === "executing" ? "writing" : "held";
+  return "held";
+}
+
+/** The chip on a decided row. */
+export function writeTag(s: WriteState, tool: string | null | undefined): string {
+  switch (s) {
+    case "saving": return "Saving…";
+    case "writing": return "Writing…";
+    case "written": return `In ${serviceOf(tool)}`;
+    case "failed": return "Retry";
+    case "refused": return "Refused";
+    case "held": return "Waits to be written";
+    case "rejected": return "Rejected";
+    case "sent_back": return "Sent back";
+    default: return "Approve";
+  }
+}
+
+/** Still moving, so the page asks again (`held` and the end states don't change by themselves). */
+export const settling = (s: WriteState) => s === "saving" || s === "writing";
+
+/** The done line of a batch: "6 in Mercury · 1 rejected · 1 to retry". */
+export function batchLine(states: readonly WriteState[], tool: string | null | undefined): string {
+  const n = (k: WriteState | WriteState[]) => states.filter((s) => (Array.isArray(k) ? k.includes(s) : s === k)).length;
+  const parts: [number, string][] = [
+    [n("written"), `in ${serviceOf(tool)}`], [n(["writing", "saving"]), "being written"], [n("held"), "waiting to be written"],
+    [n("rejected"), "rejected"], [n("sent_back"), "sent back"], [n("failed"), "to retry"], [n("refused"), "refused"],
+  ];
+  return parts.filter(([k]) => k > 0).map(([k, w]) => `${k} ${w}`).join(" · ");
+}
+
+/** The cards of one run of alike cards (same agent, same kind of action): the progress bar's "n of N". */
+export const batchOf = (c: Pick<InboxCard, "kind" | "source" | "agentId" | "tool">) =>
+  c.kind === "approve" && c.source === "approval" && c.agentId && c.tool ? `${c.agentId}~${c.tool}` : null;

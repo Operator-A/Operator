@@ -210,7 +210,7 @@ export function CardEdit({ id, agentName, deptName, edit, draft, middle, lead, t
   const save = () => {
     const edits = changed();
     if (!Object.keys(edits).length) { setToast({ ok: false, text: "Nothing was changed. Edit the words, or Cancel." }); return; }
-    const card = dimCard(btn.current);
+    const card = dimCard(btn.current, "approve");
     start(async () => {
       let r: ActionResult;
       try { r = await approveEdited(id, edits, teach.trim() ? { text: teach, scope } : undefined); } catch (e) { r = { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; }

@@ -5,7 +5,7 @@
 // Run: npm run check:inbox
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { WRITING_GRACE_MS, inFlight, MAX_FOLD, NEVER_FOLD, approvalExpiry, arrange, canFold, cleanParam, counts, filterRows, headline, inWords, inboxHref, inboxShow, likeIds, pickRow, plural, redOf, redOfFloor, strip, whenLine, type InboxCard, DONE_DAYS, FYI_LINK, canMarkDone, doneKey, headWhen, isDoneKey,} from "../dashboard/inbox-rules";
+import { WRITING_GRACE_MS, inFlight, writeState, writeTag, batchLine, batchOf, serviceOf, settling, MAX_FOLD, NEVER_FOLD, approvalExpiry, arrange, canFold, cleanParam, counts, filterRows, headline, inWords, inboxHref, inboxShow, likeIds, pickRow, plural, redOf, redOfFloor, strip, whenLine, type InboxCard, DONE_DAYS, FYI_LINK, canMarkDone, doneKey, headWhen, isDoneKey,} from "../dashboard/inbox-rules";
 import { CAMPAIGN_DRAFT, DRAFT_EMAIL, SEND_EMAIL, SHOPIFY_DISCOUNT, SHOPIFY_REFUND, SHOPIFY_SHIP, SHOPIFY_STOCK, SHOPIFY_TAGS, TOOLS } from "../core/gateway/policy";
 
 const now = Date.parse("2026-12-09T18:00:00Z");
@@ -187,7 +187,7 @@ for (const [k, v] of Object.entries(FYI_LINK)) assert.ok(v && v !== "Open", `${k
 const inbox = read("dashboard/inbox.ts"), ibxView = read("dashboard/components/inbox.tsx"), acts = read("dashboard/inboxActions.ts");
 assert.match(inbox, /from\("inbox_done"\)[\s\S]*?x\.error \? \[\]/, "done rows are read in the same round, and none hide until the migration is applied");
 assert.match(inbox, /canMarkDone\(c\)/, "only cards that can be marked done are hidden");
-assert.ok(/^"use server";/.test(acts) && (acts.match(/await asRole\("approver"\)/g) ?? []).length === 2, "Done and Undo check the role first");
+assert.ok(/^"use server";/.test(acts) && (acts.match(/await asRole\("approver"\)/g) ?? []).length === 3, "Done, Undo and writeStatus check the role first");
 assert.match(acts, /isDoneKey\(key\)/, "a key from the browser is checked before it is saved");
 assert.ok(!/router\.refresh/.test(acts + ibxView), "no client refresh after Done");
 assert.match(ibxView, /markDone\.bind\(null, doneK, c\.title\)/, "the open FYI has Done");
@@ -234,6 +234,53 @@ assert.match(read("app/globals.css"), /\.ibx-dh > \.ibx-when \{ flex-basis: 100%
   assert.match(view, /<InboxPanes /, "the Inbox draws its cards up front");
   assert.match(view, /data-row=/, "rows carry their id for the switch");
   assert.match(read("dashboard/inbox.ts"), /inFlight\(i\.action_status, i\.decided_at, f\.now\)/, "a card being written isn't an FYI yet");
+}
+
+// ---- one by one (2026-12-16, mockup "Inbox one by one"): n of N over alike cards, what became of each decided card
+// (Writing…, In Mercury, Rejected, Retry), worked out in code from its rows, the run's done line, keys, the rest in one tap
+{
+  const t0 = Date.parse("2026-12-16T03:00:00Z"), at = new Date(t0).toISOString();
+  assert.equal(writeState("pending", "proposed", null, t0), "pending");
+  assert.equal(writeState("approved", "approved", at, t0 + 2_000), "writing", "just approved: being written");
+  assert.equal(writeState("approved", "executing", at, t0 + 2_000), "writing");
+  assert.equal(writeState("approved", "approved", at, t0 + WRITING_GRACE_MS + 1), "held", "never written after the grace: waits, not Writing… for ever");
+  assert.equal(writeState("approved", "applied", at, t0), "written");
+  assert.equal(writeState("edited", "partial", at, t0), "written");
+  assert.equal(writeState("approved", "failed", at, t0), "failed");
+  assert.equal(writeState("approved", "refused", at, t0), "refused", "the gateway's refusal is not In Mercury");
+  assert.equal(writeState("rejected", "rejected", at, t0), "rejected");
+  assert.equal(writeState("expired", "expired", at, t0), "rejected");
+  assert.equal(writeState("sent_back", "sent_back", at, t0), "sent_back");
+  assert.equal(serviceOf("mercury.annotate_transaction"), "Mercury");
+  assert.equal(serviceOf("gmail.create_draft"), "Gmail");
+  assert.equal(serviceOf("shopify_set_stock"), "Shopify");
+  assert.equal(serviceOf("nope"), "its app");
+  assert.equal(writeTag("written", "mercury.annotate_transaction"), "In Mercury");
+  assert.equal(writeTag("failed", "mercury.annotate_transaction"), "Retry");
+  assert.equal(writeTag("writing", null), "Writing…");
+  assert.ok(settling("writing") && settling("saving") && !settling("held") && !settling("failed") && !settling("written"), "only moving states are asked again");
+  assert.equal(batchLine(["written", "written", "rejected", "failed"], "mercury.annotate_transaction"), "2 in Mercury · 1 rejected · 1 to retry");
+  assert.equal(batchLine([], null), "");
+  const base = { id: "a", kind: "approve", source: "approval", ref: "r", agentId: "s_1", who: "x", deptId: null, dept: "", title: "t", createdAt: at, expiresAt: null } as unknown as InboxCard;
+  assert.equal(batchOf({ ...base, tool: "mercury.annotate_transaction" }), "s_1~mercury.annotate_transaction", "alike: one agent, one kind of action");
+  assert.equal(batchOf({ ...base, tool: undefined }), null);
+  assert.equal(batchOf({ ...base, kind: "fyi", tool: "mercury.annotate_transaction" }), null, "an FYI is never part of a run");
+  const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
+  const sw = read("dashboard/components/inboxSwitch.tsx"), view = read("dashboard/components/inbox.tsx"), acts = read("dashboard/inboxActions.ts");
+  assert.match(acts, /export async function writeStatus[\s\S]*?asRole\("approver"\)[\s\S]*?\.select\("id, status, decided_at, agent_actions/, "writeStatus checks the role first and only reads");
+  assert.ok(!/\.(update|insert|upsert|delete)\(/.test(acts.slice(acts.indexOf("export async function writeStatus"))), "writeStatus changes nothing");
+  assert.match(sw, /POLL_FOR_MS/, "the page stops asking a while after each decision");
+  assert.match(sw, /lastTap\.current < \d+/, "a poll never queues in front of a tap");
+  assert.match(sw, /matchMedia\("\(min-width: 861px\)"\)/, "A and R only on a wide screen");
+  assert.match(sw, /typing\(e\.target\)[\s\S]*?\.modal-bg/, "keys never fire while typing or with a box open");
+  assert.match(sw, /kbd\[data-k=/, "a key presses the card's own button, through the same action as a tap");
+  assert.match(view, /data-k="a"/, "Approve shows its key");
+  assert.match(view, /data-k="r"/, "Reject shows its key");
+  assert.match(view, /dim="approve"/, "Approve tells the frame it was an approval");
+  assert.match(view, /likeAct=\{approver \? approveLike : null\}/, "the rest of a run goes through approveLike, which reads and checks every card again");
+  assert.match(sw, /meta\(id\)\?\.fold/, "the rest-in-one-tap link only for kinds that fold");
+  assert.match(view, /<InboxDecided className="ibx-decided dk"/, "Just decided under the list on a wide screen");
+  assert.match(sw, /<InboxDecided className="ibx-decided ph" max=\{3\}/, "and the newest three under the card on a phone");
 }
 
 console.log("check:inbox ok");
