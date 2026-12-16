@@ -188,6 +188,10 @@ assert.deepEqual(readdirSync("packs"), [`${SETUP_TEMPLATE}.json`]);
     assert.match(page, /uses=\{state\.uses\}/, "the saved ticks reach Your tools");
     const css = read("app/globals.css");
     for (const gone of [".ob-three", ".ob-foot", ".ob-main.welcome", ".ob-go {"]) assert.ok(!css.includes(gone), `${gone} went with Welcome`);
+    // the Brand book and Your AI steps own .bs and .bs-go: the Sites board once reused them, which turned the
+    // steps into a card and their Start / Skip column into a 40px dark pill (fixed 2026-12-16)
+    for (const own of [".bs {", ".bs-go {"]) assert.equal(css.split(`\n${own}`).length - 1, 1, `${own} is declared once, for setup's steps`);
+    assert.match(read("dashboard/components/browserSitesPanel.tsx"), /className="wsb"/, "the Sites board keeps to its own wsb- names");
   }
   assert.match(page, /start=\{setupBrandStart\} skip=\{setupBrandDone\}\s*ai=\{owner \? aiWho\(app\) : null\} prompt=\{aiBrandPrompt\(name\)\}/, "Start, Skip on to Your first job, and the member's own AI with its one prompt");
   {

@@ -31,17 +31,17 @@ export function SitesPanel({ reach, lines, rows, looks, canSet, connected }: { r
   const doForget = (host: string, remove: boolean) => start(async () => { setForget(null); setNote(await siteForget(host, remove)); });
 
   return (
-    <section aria-label="Sites" className="bs">
-      <div className="bs-reach">
-        <span className="bs-rl"><b>Where agents may look</b><span>{lines[shownReach]}</span></span>
-        <span role="group" aria-label="Where agents may look" className="bs-seg">
+    <section aria-label="Sites" className="wsb">
+      <div className="wsb-reach">
+        <span className="wsb-rl"><b>Where agents may look</b><span>{lines[shownReach]}</span></span>
+        <span role="group" aria-label="Where agents may look" className="wsb-seg">
           <button type="button" aria-pressed={shownReach === "any"} disabled={!canSet || busy || !connected} onClick={() => shownReach !== "any" && pickReach("any")}>Any public site</button>
           <button type="button" aria-pressed={shownReach === "only"} disabled={!canSet || busy || !connected} onClick={() => shownReach !== "only" && pickReach("only")}>Only these sites</button>
         </span>
       </div>
       {rows.length > 0 && (
-        <div className="bs-table" role="table" aria-label="Sites">
-          <div className="bs-tr bs-th" role="row"><span role="columnheader">Site</span><span role="columnheader">Signed in</span><span role="columnheader">Agents with the sign-in</span><span role="columnheader">Can send forms</span><span role="columnheader" aria-label="Action" /></div>
+        <div className="wsb-table" role="table" aria-label="Sites">
+          <div className="wsb-tr wsb-th" role="row"><span role="columnheader">Site</span><span role="columnheader">Signed in</span><span role="columnheader">Agents with the sign-in</span><span role="columnheader">Can send forms</span><span role="columnheader" aria-label="Action" /></div>
           {rows.map((s) => (
             <SiteRow key={s.host} s={s} looks={looks} canSet={canSet && connected} busy={busy}
               onAct={() => (s.act === "Forget" ? setForget(s.host) : signIn(s.host, false))}
@@ -49,7 +49,7 @@ export function SitesPanel({ reach, lines, rows, looks, canSet, connected }: { r
           ))}
         </div>
       )}
-      {!rows.length && <span className="bs-empty">No sites yet. Agents look at any public site signed out. Add a site to sign in to it, or to keep agents to a short list.</span>}
+      {!rows.length && <span className="wsb-empty">No sites yet. Agents look at any public site signed out. Add a site to sign in to it, or to keep agents to a short list.</span>}
       {forget && (
         <div className="cx-confirm" role="alert">
           <span>Forget the sign-in for {forget}? It is deleted at Browserbase, and agents open the site signed out.</span>
@@ -57,32 +57,32 @@ export function SitesPanel({ reach, lines, rows, looks, canSet, connected }: { r
           <button type="button" className="cx-btn" disabled={busy} onClick={() => setForget(null)}>Cancel</button>
         </div>
       )}
-      <div className="bs-foot">
-        {canSet && <button type="button" className="bs-go" disabled={busy || !connected} onClick={() => setSheet({ step: "ask", host: "" })}>Sign in to a site</button>}
+      <div className="wsb-foot">
+        {canSet && <button type="button" className="wsb-go" disabled={busy || !connected} onClick={() => setSheet({ step: "ask", host: "" })}>Sign in to a site</button>}
         <span>{connected ? "You sign in yourself in a live browser. OPERATOR never sees the password. Use a separate account where you can." : "Paste your Browserbase key on the Sign-ins tab first."}</span>
       </div>
       {note && <span className={`cx-note${note.ok ? "" : " bad"}`} role="status">{note.text}</span>}
       {sheet && (
-        <div className="bs-scrim">
+        <div className="wsb-scrim">
           {sheet.step === "ask" ? (
-            <form role="dialog" aria-label="Sign in to a site" className="bs-sheet" onSubmit={(e) => { e.preventDefault(); signIn(sheet.host, true); }}>
+            <form role="dialog" aria-label="Sign in to a site" className="wsb-sheet" onSubmit={(e) => { e.preventDefault(); signIn(sheet.host, true); }}>
               <h2>Sign in to a site</h2>
-              <label className="bs-field">Site address<input autoFocus value={sheet.host} placeholder="shop.example.com" onChange={(e) => setSheet({ step: "ask", host: e.target.value })} /></label>
-              <span className="bs-help">A live browser opens on the site. Sign in as you normally would, then tap Save sign-in. OPERATOR keeps only the browser’s saved session, sealed in your vault.</span>
-              <span className="bs-btns">
+              <label className="wsb-field">Site address<input autoFocus value={sheet.host} placeholder="shop.example.com" onChange={(e) => setSheet({ step: "ask", host: e.target.value })} /></label>
+              <span className="wsb-help">A live browser opens on the site. Sign in as you normally would, then tap Save sign-in. OPERATOR keeps only the browser’s saved session, sealed in your vault.</span>
+              <span className="wsb-btns">
                 <button type="button" className="cx-btn" disabled={busy} onClick={() => setSheet(null)}>Cancel</button>
                 <button type="button" className="cx-btn" disabled={busy || !sheet.host.trim()} onClick={() => addOnly(sheet.host)}>Just add the site</button>
-                <button type="submit" className="bs-go" disabled={busy || !sheet.host.trim()}>{busy ? "Opening…" : "Open the live browser"}</button>
+                <button type="submit" className="wsb-go" disabled={busy || !sheet.host.trim()}>{busy ? "Opening…" : "Open the live browser"}</button>
               </span>
             </form>
           ) : (
-            <div role="dialog" aria-label={`Sign in to ${sheet.host}`} className="bs-sheet wide">
-              <div className="bs-sh"><h2>Sign in to {sheet.host}</h2><Countdown until={sheet.until} /></div>
-              <iframe className="bs-live" src={sheet.live} title={`Live browser on ${sheet.host}`} sandbox="allow-same-origin allow-scripts" allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" />
-              <span className="bs-help">Sign in as you normally would, then tap Save sign-in. OPERATOR keeps only the browser’s saved session, sealed in your vault. Give it to agents next.</span>
-              <span className="bs-btns">
+            <div role="dialog" aria-label={`Sign in to ${sheet.host}`} className="wsb-sheet wide">
+              <div className="wsb-sh"><h2>Sign in to {sheet.host}</h2><Countdown until={sheet.until} /></div>
+              <iframe className="wsb-live" src={sheet.live} title={`Live browser on ${sheet.host}`} sandbox="allow-same-origin allow-scripts" allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" />
+              <span className="wsb-help">Sign in as you normally would, then tap Save sign-in. OPERATOR keeps only the browser’s saved session, sealed in your vault. Give it to agents next.</span>
+              <span className="wsb-btns">
                 <button type="button" className="cx-btn" disabled={busy} onClick={() => cancel(sheet.host)}>Cancel</button>
-                <button type="button" className="bs-go" disabled={busy} onClick={() => save(sheet.host)}>{busy ? "Saving…" : "Save sign-in"}</button>
+                <button type="button" className="wsb-go" disabled={busy} onClick={() => save(sheet.host)}>{busy ? "Saving…" : "Save sign-in"}</button>
               </span>
             </div>
           )}
@@ -103,26 +103,26 @@ function SiteRow({ s, looks, canSet, busy, onAct, onRemove, onForget, onNote }: 
   });
   const flipSend = () => start(async () => { const v = !canSend; setCanSendNow(v); onNote(await siteCanSend(s.host, v)); });
   return (
-    <details className="bs-row" role="row">
-      <summary className="bs-tr">
+    <details className="wsb-row" role="row">
+      <summary className="wsb-tr">
         <b role="cell">{s.host}</b>
-        <span role="cell" className={`bs-signed t-${s.tone}`}>{s.signed}</span>
+        <span role="cell" className={`wsb-signed t-${s.tone}`}>{s.signed}</span>
         <span role="cell">{s.agents}</span>
-        <span role="cell" className={canSend ? "bs-yes" : undefined}>{canSend ? "Yes" : "No"}</span>
+        <span role="cell" className={canSend ? "wsb-yes" : undefined}>{canSend ? "Yes" : "No"}</span>
         <span role="cell">{canSet && <button type="button" className="cx-btn" disabled={busy || pending} onClick={(e) => { e.preventDefault(); onAct(); }}>{s.act}</button>}</span>
       </summary>
-      <div className="bs-open">
+      <div className="wsb-open">
         {s.tone !== "plain" ? <>
           <span className="cx-k">Agents who open it signed in</span>
           {looks.length ? (
-            <div className="bs-picks">
+            <div className="wsb-picks">
               {looks.map((a) => <button key={a.id} type="button" aria-pressed={picks.includes(a.id)} disabled={!canSet || pending} onClick={() => toggle(a.id)}>{a.name}</button>)}
             </div>
           ) : <span className="cx-detail">No agent has Look at web pages yet. Give it on the Tools tab first.</span>}
           <span className="cx-detail">Everyone else opens {s.host} signed out. Signed in, the browser still only reads, and stays on this site.</span>
         </> : <span className="cx-detail">Not signed in: agents open it signed out. With Only these sites, it is one of the sites they may look at.</span>}
         <span className="cx-k">Forms</span>
-        <label className="bs-send">
+        <label className="wsb-send">
           <input type="checkbox" role="switch" checked={canSend} disabled={!canSet || pending} onChange={flipSend} />
           <span><b>Can send forms</b> Agents you give Fill and send a form may stage a form on {s.host}. Each one waits for your approval, at most 10 a day, never a card, payment, password or terms field.</span>
         </label>
@@ -138,5 +138,5 @@ function Countdown({ until }: { until: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const left = Math.max(0, Math.round((until - now) / 1000));
-  return <span className="bs-clock">{left ? `Live browser · closes in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "The live browser closed. Cancel and start again."}</span>;
+  return <span className="wsb-clock">{left ? `Live browser · closes in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "The live browser closed. Cancel and start again."}</span>;
 }
