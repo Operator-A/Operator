@@ -10,6 +10,11 @@ no AI of its own (decided 2026-12-15). One step is on screen at a time:
 1. **Your AI key.** The business's own Claude key, on the same card as Connections > Claude (`claudeSaveKey`, owner
    only, sealed in the vault). **Next: your tools** waits until Claude works (`claudeReady`: the key, or the AI Gateway
    key); **Skip for now** goes on without it. Both call `setupKeyDone`. Other makers' keys are added later on Connections.
+   When the key starts working while the step is open, the card gives way to the living brain (`brainWire.tsx`, approved
+   mockup 2026-12-16): a chip on a dot grid, circuit traces from its pins that end in a via or turn into a nerve, the grid
+   lighting up and sparks along the traces, then "It's alive. OPERATOR can think." and Next. It plays only on that
+   change (not on a page that opens already connected), can be replayed, is decoration only (hidden from screen readers,
+   reads and saves nothing, laid out in code from a fixed seed), and with reduced motion shows its end state at once.
 2. **Your tools.** "Which of these do you use?" The business's name and website, then every tool that is built
    (`TOOL_TILES`), each with its mark. The founder ticks the ones they use; a ticked tool shows its Connect. Next (or
    **I'll connect my tools later**) saves and goes on.
