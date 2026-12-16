@@ -219,6 +219,11 @@ export interface ExploreOpts {
    */
   deliver?: boolean;
   /**
+   * Cards an earlier batch of the same job step already staged, as "gateway tool|target" (decided 2026-12-16): staging one
+   * of these again is refused in code, so a step that goes on in batches never makes a second card for the same thing.
+   */
+  already?: ReadonlySet<string>;
+  /**
    * A try from the builder (slice 4): each step is saved as it happens, so the agent map can play
    * the run, and the result is not saved as the agent's output, so no other agent reads a try.
    */
@@ -487,6 +492,7 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       }
       const staged = t.stage!(input, ctx);
       if ("problem" in staged) return refuse(staged.problem);
+      if (opts.already?.has(`${staged.gatewayTool}|${staged.target}`.slice(0, 300))) return refuse(`an earlier batch of this step already staged a card for this (${staged.title}); stage only the ones still left`);
       const idx = steps.length;
       const shown = Object.fromEntries(Object.entries(input).map(([k, v]) => [k, typeof v === "object" ? v.label : v]));
       step({ kind: "tool", tool: t.id, input: shown, output: `Staged for approval: ${staged.title}`, ok: true, ms: 0 });

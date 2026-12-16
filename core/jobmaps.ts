@@ -11,7 +11,7 @@ import "server-only";
 import { db } from "@/core/db";
 import { overviewSig, stepId, whoCounts, type DayRow } from "./overview-rules";
 import { saveSpecVersion, activateSpecVersion, RUN_LIMITS, type AgentSpec } from "@/core/agent-spec";
-import { runExplore } from "@/core/runner";
+import { MAX_ACTIONS, runExplore } from "@/core/runner";
 import { withRun } from "@/core/runs";
 import { enqueue, kick } from "@/core/jobs";
 import { orgTz } from "@/core/tz";
@@ -40,7 +40,7 @@ import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/c
 import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core/trust-rules";
 import type { ToolName } from "@/core/gateway/policy";
 import {
-  BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, TOO_MUCH_TO_READ, TOO_LONG_TO_HAND_ON, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone, readNothing, NOTHING_WORDS,
+  BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, TOO_MUCH_TO_READ, TOO_LONG_TO_HAND_ON, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone, readNothing, NOTHING_WORDS, BATCHES_FULL, batchOf, nextBatch,
   claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, pickChoices, PICK_NONE, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type YouStep, type PreflightFacts,
   CLAUDE_BLOCK, claudeStepOutcome, type ClaudeStep, givesPictures, type PictureStep, type CompareStep, type VideoStep, type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
 } from "@/core/jobmap-rules";
@@ -474,13 +474,18 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   const reading = s.kind === "model" && s.reads?.length ? await readsFor(run, s, idx + 1, files) : null;
   if (typeof reading === "string") return block(reading);
   if (reading && reading.usd > cap) return block(`Reading its files would cost about $${reading.usd.toFixed(2)}, more than the $${cap.toFixed(2)} this step may spend.`);
-  const prompt = (reading?.before ?? "") + stepPrompt({ job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key) });
+  // a tool step goes on in batches by itself when it has more cards than one run may stage (decided 2026-12-16): the
+  // cards earlier batches staged are kept on the row (previews, and action_ids on a real run), written by code
+  const earlier: Preview[] = s.kind === "action" ? (row.previews ?? []) : [];
+  const batch = batchOf(earlier.length, MAX_ACTIONS);
+  const already = new Set(earlier.flatMap((p) => (p.target ? [p.target] : [])));
+  const prompt = (reading?.before ?? "") + stepPrompt({ job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key), ...(s.kind === "action" ? { perRun: MAX_ACTIONS, batch: { n: batch, earlier: earlier.map((p) => p.title) } } : {}) });
   let out: Awaited<ReturnType<typeof runExplore>> | null = null;
   try {
     const res = await withRun(s.doer, run.practice ? PRACTICE_TRIGGER : JOBMAP_TRIGGER, async (runId) => {
       await db().from("job_map_steps").update({ agent_run_id: runId }).eq("id", stepId);
       // a practice run delivers nothing (its actions stay staged, shown as previews); a real one proposes at the gateway
-      const r = await runExplore(spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: false, ...(reading?.attach.length ? { attach: reading.attach } : {}) });
+      const r = await runExplore(spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: false, ...(already.size ? { already } : {}), ...(reading?.attach.length ? { attach: reading.attach } : {}) });
       // no brief here: a brief rewrites finish's result into one summary line, so the DONE line and the list the next
       // step needs would be lost (found in the first real practice run, 2026-12-13)
       out = r;
@@ -492,7 +497,16 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     if (res.status !== "ok" || !r || !r.finished) return block(`The run ${res.status === "skipped" ? "was skipped" : "didn't finish"}: ${res.summary.slice(0, 240)}`, { cost_usd: cost, agent_run_id: res.runId });
     // an action step with truly nothing to propose: done with its why, only when it staged nothing at all
     const none = s.kind === "action" && !r.actions.length ? readNothing(r.result) : null;
-    if (none) {
+    // this run's cards, added to the earlier batches' (a real run's ids come from the gateway's rows for this run)
+    const mine = s.kind === "action" ? r.actions.map((a) => previewOf(a, TOOLS[a.tool]?.label ?? a.tool)) : [];
+    const allPreviews = [...earlier, ...mine].slice(0, JOBMAP_CAPS.batches * MAX_ACTIONS);
+    const myIds = s.kind === "action" && !run.practice ? ((await db().from("agent_actions").select("id").eq("run_id", res.runId).limit(MAX_ACTIONS * 2)).data ?? []).map((a) => a.id as string) : [];
+    const allIds = [...new Set([...row.action_ids, ...myIds])];
+    const kept = s.kind === "action" ? { previews: allPreviews, action_ids: allIds } : {};
+    if (none && earlier.length) {
+      // a later batch with nothing left: the step is done with the cards the earlier batches made
+      r.result = `DONE\n${none.why}`;
+    } else if (none) {
       await db().from("job_map_steps").update({ state: "done", output: NOTHING_WORDS(none.why), attempts, why: null, cost_usd: row.cost_usd + cost, ended_at: now() }).eq("id", stepId).eq("state", "doing");
       await advance(run.id, origin);
       return { outcome: NOTHING_WORDS(none.why), runId: res.runId };
@@ -501,33 +515,49 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     // a result longer than a step may hand on isn't cut silently before the next step: one more try asks for it shorter
     const tooLong = done.done && done.output.length > JOBMAP_CAPS.outputChars;
     if (tooLong) done = { done: false, why: `your result was ${done.output.length.toLocaleString("en-US")} characters, and the most a step may hand on is ${JOBMAP_CAPS.outputChars.toLocaleString("en-US")}. Keep every item, in shorter lines.`, output: done.output };
-    const output = done.output.slice(0, JOBMAP_CAPS.outputChars);
+    const earlierWords = earlier.length ? `\n\nEarlier batches of this step staged ${earlier.length} ${earlier.length === 1 ? "card" : "cards"}:\n${earlier.map((p) => `- ${p.title}`).join("\n")}` : "";
+    const output = (done.output + earlierWords).slice(0, JOBMAP_CAPS.outputChars);
     // more to read than one run may (docs/result-pages.md): another try reads the same, so it blocks now, not your fault
     if (!done.done && r.readCapHit) return block(`${TOO_MUCH_TO_READ} ${done.why}`, { output, cost_usd: row.cost_usd + cost });
+    // it staged as many cards as one run may and has more: the next batch starts by itself, with a fresh try
+    const go = s.kind === "action" ? nextBatch({ staged: r.actions.length, perRun: MAX_ACTIONS, done: done.done, batch }) : null;
+    if (go === "full") return block(BATCHES_FULL(allPreviews.length), { output, ...kept, cost_usd: row.cost_usd + cost });
+    if (go === "more") {
+      if (!run.practice) {
+        const { data: acts } = await db().from("agent_actions").select("status").in("id", allIds.length ? allIds : ["00000000-0000-0000-0000-000000000000"]);
+        const h = holdOf((acts ?? []).map((a) => a.status as string));
+        if (h.state === "blocked") return block(h.why, { output, ...kept, cost_usd: row.cost_usd + cost });
+      }
+      await db().from("job_map_steps").update({ state: "queued", why: null, attempts: 0, output, ...kept, cost_usd: row.cost_usd + cost }).eq("id", stepId).eq("state", "doing");
+      const jobId = await enqueue("jobmap_step", { stepId }, `jobmap:${stepId}:b${batch + 1}:${Date.now()}`);
+      if (jobId) await kick(origin, jobId);
+      return { outcome: `Staged ${r.actions.length} cards; batch ${batch + 1} of this step starts next.`, runId: res.runId };
+    }
     if (!done.done) {
       // one more try, with why it wasn't done; then Blocked with Run again
       if (attempts <= JOBMAP_CAPS.retries) {
-        await db().from("job_map_steps").update({ state: "queued", why: done.why, attempts, output, cost_usd: row.cost_usd + cost }).eq("id", stepId).eq("state", "doing");
+        await db().from("job_map_steps").update({ state: "queued", why: done.why, attempts, output, ...kept, cost_usd: row.cost_usd + cost }).eq("id", stepId).eq("state", "doing");
         const jobId = await enqueue("jobmap_step", { stepId }, `jobmap:${stepId}:${Date.now()}`);
         if (jobId) await kick(origin, jobId);
         return { outcome: `Not done yet, trying once more: ${done.why.slice(0, 200)}`, runId: res.runId };
       }
-      return block(tooLong ? `${TOO_LONG_TO_HAND_ON} ${done.why}` : `Not done: ${done.why}`, { output, cost_usd: row.cost_usd + cost });
+      return block(tooLong ? `${TOO_LONG_TO_HAND_ON} ${done.why}` : `Not done: ${done.why}`, { output, ...kept, cost_usd: row.cost_usd + cost });
     }
     if (s.kind === "action") {
       if (run.practice) {
         // a practice run delivers nothing, so the runner marks a finished run's staged actions "dropped" (never proposed);
         // those are the previews (found in the first real practice run, 2026-12-13: every tool step blocked here)
         const staged = r.actions.filter((a) => a.status === "staged" || a.status === "dropped");
-        if (!staged.length) return block("It didn't stage anything to propose.", { output, cost_usd: row.cost_usd + cost });
-        const previews = staged.slice(0, 20).map((a) => previewOf(a, TOOLS[a.tool]?.label ?? a.tool));
+        if (!staged.length && !earlier.length) return block("It didn't stage anything to propose.", { output, cost_usd: row.cost_usd + cost });
+        const previews = [...earlier, ...staged.map((a) => previewOf(a, TOOLS[a.tool]?.label ?? a.tool))].slice(0, JOBMAP_CAPS.batches * MAX_ACTIONS);
         await db().from("job_map_steps").update({ state: "done", output, previews, attempts, why: null, cost_usd: row.cost_usd + cost, ended_at: now() }).eq("id", stepId).eq("state", "doing");
       } else {
-        const { data: acts } = await db().from("agent_actions").select("id, status").eq("run_id", res.runId).limit(20);
+        // every batch's cards hold the step, not only this run's
+        const { data: acts } = allIds.length ? await db().from("agent_actions").select("id, status").in("id", allIds) : { data: [] };
         const ids = (acts ?? []).map((a) => a.id as string);
         const h = holdOf((acts ?? []).map((a) => a.status as string));
-        if (h.state === "blocked") return block(h.why, { output, action_ids: ids, cost_usd: row.cost_usd + cost });
-        await db().from("job_map_steps").update({ state: h.state === "done" ? "done" : "holding", output, action_ids: ids, attempts, why: null, cost_usd: row.cost_usd + cost, ...(h.state === "done" ? { ended_at: now() } : {}) }).eq("id", stepId).eq("state", "doing");
+        if (h.state === "blocked") return block(h.why, { output, action_ids: ids, previews: allPreviews, cost_usd: row.cost_usd + cost });
+        await db().from("job_map_steps").update({ state: h.state === "done" ? "done" : "holding", output, action_ids: ids, previews: allPreviews, attempts, why: null, cost_usd: row.cost_usd + cost, ...(h.state === "done" ? { ended_at: now() } : {}) }).eq("id", stepId).eq("state", "doing");
       }
     } else if (s.kind === "model" && s.check) {
       // Check it first: the words wait for a person's OK or send-back (a send-back's note stays in why until the OK)
@@ -925,7 +955,7 @@ export async function answerStep(stepId: string, raw: unknown, me: { email: stri
 /** Run again: a blocked step goes back to waiting and the run moves on (its tries count from zero). */
 export async function retryStep(stepId: string, me: { email: string }, origin: string): Promise<{ ok: boolean; text: string }> {
   if (!isUuid(stepId)) return { ok: false, text: "That step isn't here." };
-  const { data } = await db().from("job_map_steps").update({ state: "waiting", attempts: 0, action_ids: [], ended_at: null }).eq("id", stepId).eq("state", "blocked").select("run_id");
+  const { data } = await db().from("job_map_steps").update({ state: "waiting", attempts: 0, action_ids: [], previews: null, ended_at: null }).eq("id", stepId).eq("state", "blocked").select("run_id");
   if (!data?.length) return { ok: false, text: "That step isn't blocked any more." };
   const runId = data[0].run_id as string;
   await audit(me, "retry_job_step", runId, {});

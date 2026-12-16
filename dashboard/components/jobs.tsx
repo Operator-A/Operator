@@ -274,7 +274,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                     const ins = s.waitsOn.flatMap((k) => files[k] ?? []);
                     return ins.length ? <div className="jb-inner"><span className="jb-lab">Ready to download</span><StepFiles files={ins} /></div> : null;
                   })()}
-                  {s.kind === "action" && r?.previews?.length ? (
+                  {s.kind === "action" && run?.practice && r?.previews?.length ? (
                     <div className="jb-inner">
                       <span className="jb-lab">Preview · would have been {r.previews.length === 1 ? "1 card" : `${r.previews.length} cards`}, nothing was sent</span>
                       {r.previews.map((p, k) => <div key={k} className="jb-prev"><b>{p.title}</b>{p.lines.map((l, m) => <span key={m}>{l}</span>)}</div>)}
