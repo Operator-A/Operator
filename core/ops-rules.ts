@@ -138,7 +138,7 @@ export const JOB_LABEL: Record<string, string> = {
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const keyPart = (s: string) => s.toLowerCase().replace(/[^a-z0-9_]/g, "_").slice(0, 40);
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
-const hash = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
+export const hash = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
 
 /** The first sentence of an error, with dates, numbers, ids and quotes taken out, so the same failure groups as one cause. */
 export function causeOf(text: string | null): string {
@@ -166,7 +166,7 @@ export function refusedOf(rows: readonly { reason: string | null; decided_at: st
 }
 
 /** Outside text with its links and addresses taken out: it is shown on the page and emailed, and never offers a place to go. */
-const unlinked = (text: string) => text.replace(/\b(?:https?:\/\/|www\.)\S+/gi, "[link]").replace(/[^\s@]+@[^\s@]+\.[a-z]{2,}/gi, "[address]").replace(/\b[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|net|org|io|app|dev|co|ai|xyz)\b\S*/gi, "[link]");
+export const unlinked = (text: string) => text.replace(/\b(?:https?:\/\/|www\.)\S+/gi, "[link]").replace(/[^\s@]+@[^\s@]+\.[a-z]{2,}/gi, "[address]").replace(/\b[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|net|org|io|app|dev|co|ai|xyz)\b\S*/gi, "[link]");
 /** The error shown on a row: links taken out, cut, and marked as the run's own words. */
 const quoted = (text: string | null) => `“${cut(unlinked((text ?? "").replace(/\s+/g, " ").trim()) || "No reason given.", 140)}”`;
 

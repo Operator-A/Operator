@@ -13,6 +13,9 @@
 > **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
 
 
+> **Problems feed (decided 2026-12-16).** `list_problems` is a read tool for owners only: everything that stopped work
+> in the business over the last days, grouped by cause with a priority worked out in code. See `docs/problems.md`.
+
 Spec (approved Nov 23 2026): "Operator MCP for Claude: spec" (Claude Doc), Build Board card 310. This
 file covers all three slices.
 

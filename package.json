@@ -41,6 +41,7 @@
     "check:traces": "npx --yes tsx scripts/check-traces.ts",
     "check:errors": "npx --yes tsx scripts/check-errors.ts",
     "check:ops": "npx --yes tsx scripts/check-ops.ts",
+    "check:problems": "npx --yes tsx scripts/check-problems.ts",
     "check:channels": "npx --yes tsx scripts/check-channels.ts",
     "check:open-core": "npx --yes tsx scripts/check-open-core.ts",
     "check:business": "npx --yes tsx scripts/check-business.ts",
