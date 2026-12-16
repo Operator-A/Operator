@@ -57,6 +57,14 @@ assert.ok(!/RailLink|className="rail"|date-pill|\/everyone|longDay/.test(layout)
 assert.ok(!/export function RailLink/.test(client) && /export function HeaderPop/.test(client), "RailLink is gone; HeaderPop replaces it");
 assert.ok(!/^\.(rail|rail-item|rail-av|rail-dot|date-pill|me|badge) /m.test(css), "the rail, date pill and old initial styles are gone");
 assert.ok(/^\.hp-pop \{/m.test(css) && /prefers-reduced-motion: reduce\) \{ \.hp-pulse/.test(css), "the drop-down is styled and holds still when motion is reduced");
+// the drop-downs sit above the sidebar and the page (2026-12-16): the header's view-transition-name makes it a layer of its own,
+// so its drop-downs' z-index only counts inside it; the header itself must sit above the sidebar and the page, under modals
+const topRule = css.match(/^\.topbar \{([^}]*)\}/m)?.[1] ?? "";
+const topZ = Number(topRule.match(/z-index: (\d+)/)?.[1] ?? 0);
+const modalZ = Number(css.match(/^\.modal-bg \{[^}]*z-index: (\d+)/m)?.[1] ?? 0);
+assert.ok(/position: relative/.test(topRule) && topZ > 0, "the header is positioned with its own z-index, so its drop-downs draw over the sidebar and the page");
+assert.ok(topZ < modalZ, "modals still cover the header");
+for (const m of css.matchAll(/^\.(side|main|body)\b[^{\n]*\{[^}]*z-index: (\d+)/gm)) assert.ok(Number(m[2]) < topZ || /position: fixed/.test(m[0]), `.${m[1]} must not sit above the header`);
 assert.ok(!existsSync("app/(room)/everyone/page.tsx"), "Everyone is gone: the Inbox and Today > Departments replace it");
 const phoneMe = layout.slice(layout.indexOf('<div className="side-me phone-only">'), layout.indexOf("</SideMenu>"));
 assert.ok(/<SignOutButton \/>/.test(phoneMe), "on phones Sign out stays at the bottom of the menu");
