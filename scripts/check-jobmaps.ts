@@ -258,11 +258,13 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
     const acts = read("dashboard/actions.ts"), edits = read("dashboard/editActions.ts");
     for (const fn of ["approve", "reject", "approveLike", "retryAction", "cancelAction"]) {
       const body = acts.slice(acts.indexOf(`export async function ${fn}(`), acts.indexOf("\nexport ", acts.indexOf(`export async function ${fn}(`) + 10));
-      assert.ok(body.includes("wakeJobs("), `${fn} wakes a job holding on its card`);
+      // an approve writes after the response, then wakes the job (applyLater, 2026-12-16)
+      assert.ok(/wakeJobs\(|approvedNow\(|applyLater\(/.test(body), `${fn} wakes a job holding on its card`);
     }
+    assert.match(acts, /async function approvedNow[\s\S]*?wakeJobs\([\s\S]*?applyLater\(/, "approvedNow wakes the job, through applyLater when it writes");
     for (const fn of ["approveEdited", "sendBackCard"]) {
       const body = edits.slice(edits.indexOf(`export async function ${fn}(`), edits.indexOf("\nexport ", edits.indexOf(`export async function ${fn}(`) + 10));
-      assert.ok(body.includes("wakeJobs("), `${fn} wakes a job holding on its card`);
+      assert.ok(/wakeJobs\(|applyLater\(/.test(body), `${fn} wakes a job holding on its card`);
     }
   }
   for (const f of ["dashboard/data.ts", "core/operator-mcp.ts"]) assert.match(read(f), /!isDoerId\(/, `${f} leaves hidden doers out`);

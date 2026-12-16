@@ -213,7 +213,8 @@ export async function approve(approvalId: string): Promise<ActionResult> {
   try {
     const d = await decideWithTrust(approvalId, "approve", me.email);
     if (!d) { revalidatePath("/", "layout"); return { ok: false, text: "That item was already decided or has expired." }; }
-    const [res] = await Promise.all([approvedNow([d.actionId]), audit(me, "approve", approvalId)]);
+    const res = await approvedNow([d.actionId]);
+    await audit(me, "approve", approvalId);
     revalidatePath("/", "layout");
     return { ...res, text: `Approved. ${res.text}${d.trust}` };
   } catch (e) { revalidatePath("/", "layout"); return fail(e); }
