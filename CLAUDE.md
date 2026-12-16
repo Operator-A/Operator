@@ -281,6 +281,9 @@ only customer emails any action causes are Shopify's own shipping and refund con
   Shopify admin, each after Shopify's signature, look a store's
   business up through one database function that returns only an org id (`org_for_shop`, `docs/shopify-connect.md`),
   and the Telegram bot's `/stop` finds a chat's links through one that returns only org and member ids (`member_for_chat`, `docs/channels.md`).
+  An owner of the admin business (never the admin business itself) removes another business with all its data, after typing
+  its exact name, through two service-role functions only `core/remove-business.ts` reaches (`business_files`, `remove_business`,
+  every `org_id` table from the catalog, one transaction; `docs/tenancy.md`, decided 2026-12-16).
   The one other exception is the shared brain
   (`core/shared-brain.ts`, where many businesses are hosted): it reads counts across businesses through one database function
   (`brain_patterns`) that returns a total only when at least 5 businesses that allow it share a pattern,

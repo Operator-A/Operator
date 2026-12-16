@@ -121,7 +121,8 @@
     "check:job-catalog": "npx --yes tsx --conditions=react-server scripts/check-job-catalog.ts",
     "check:claude-steps": "npx --yes tsx scripts/check-claude-steps.ts",
     "check:step-marks": "npx --yes tsx --conditions=react-server scripts/check-step-marks.ts",
-    "check:support-links": "npx --yes tsx scripts/check-support-links.ts"
+    "check:support-links": "npx --yes tsx scripts/check-support-links.ts",
+    "check:remove-business": "npx --yes tsx scripts/check-remove-business.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",

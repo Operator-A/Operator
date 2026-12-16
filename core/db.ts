@@ -162,6 +162,46 @@ export async function updateOrgRow(orgId: string, fields: { name: string; about:
   if (error) throw new Error(/about|owner_name/.test(error.message) ? "The org profile migration (20261210090000_org_profile.sql) isn’t applied yet." : error.message);
 }
 
+/**
+ * Removing a business (docs/tenancy.md "Removing a business", decided 2026-12-16), on the service role: an org's own
+ * token can't call these. Only core/remove-business.ts calls them (check:remove-business), for an owner of the admin
+ * business. The target is always named by id; these read no other business's rows.
+ */
+export async function orgRowName(orgId: string): Promise<string | null> {
+  if (!env.supabaseUrl || !env.supabaseServiceKey) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set");
+  client ??= createClient(env.supabaseUrl, env.supabaseServiceKey, { auth: { persistSession: false } });
+  const { data, error } = await client.from("orgs").select("name").eq("id", orgId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? String((data as { name: string | null }).name ?? "") : null;
+}
+
+/** The stored files of one business (business_files): names under its id, and the paths its rows name. */
+export async function businessFiles(orgId: string): Promise<{ bucket: string; name: string }[]> {
+  if (!env.supabaseUrl || !env.supabaseServiceKey) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set");
+  client ??= createClient(env.supabaseUrl, env.supabaseServiceKey, { auth: { persistSession: false } });
+  const { data, error } = await client.rpc("business_files", { p_org: orgId });
+  if (error) throw new Error(/business_files/.test(error.message) ? "The remove-a-business migration (20270313090000_remove_business.sql) isn’t applied yet." : error.message);
+  return ((data ?? []) as { bucket: unknown; name: unknown }[]).map((r) => ({ bucket: String(r.bucket ?? ""), name: String(r.name ?? "") }));
+}
+
+/** Deletes stored files, one bucket's list at a time. */
+export async function removeStoredFiles(bucket: string, names: readonly string[]): Promise<void> {
+  if (!env.supabaseUrl || !env.supabaseServiceKey) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set");
+  client ??= createClient(env.supabaseUrl, env.supabaseServiceKey, { auth: { persistSession: false } });
+  if (!names.length) return;
+  const { error } = await client.storage.from(bucket).remove([...names]);
+  if (error) throw new Error(error.message);
+}
+
+/** Deletes every row of one business and its orgs row (remove_business), in one transaction; counts per table. */
+export async function removeBusinessRows(orgId: string, name: string): Promise<{ tbl: string; n: number }[]> {
+  if (!env.supabaseUrl || !env.supabaseServiceKey) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set");
+  client ??= createClient(env.supabaseUrl, env.supabaseServiceKey, { auth: { persistSession: false } });
+  const { data, error } = await client.rpc("remove_business", { p_org: orgId, p_name: name });
+  if (error) throw new Error(/remove_business\(/.test(error.message) ? "The remove-a-business migration (20270313090000_remove_business.sql) isn’t applied yet." : error.message);
+  return ((data ?? []) as { tbl: unknown; n: unknown }[]).map((r) => ({ tbl: String(r.tbl), n: Number(r.n) }));
+}
+
 export interface Membership { memberId: string; orgId: string; orgName: string; role: string; userId: string | null; addedBy: string | null; createdAt: string | null }
 
 /**
