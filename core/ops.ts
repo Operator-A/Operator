@@ -20,7 +20,7 @@ import { orgState } from "@/core/org-switch";
 import { orgTz } from "@/core/tz";
 import { emailOwner, hasEmail } from "@/integrations/email";
 import { unusedCandidates } from "@/core/ops-rules";
-import { OPS_RULES, alertEmail, alertsDue, opsFindings, opsFine, spendOf, type Finding, type Fine, type OpsFacts } from "@/core/ops-rules";
+import { OPS_RULES, alertEmail, alertsDue, opsFindings, opsFine, refusedOf, spendOf, type Finding, type Fine, type OpsFacts } from "@/core/ops-rules";
 import { cache } from "react";
 
 const DAY = 864e5;
@@ -82,8 +82,9 @@ export async function readOpsFacts(now = Date.now(), opts: { light?: boolean } =
     read<OpsFacts["overdueJobs"]>("jobs", db().from("jobs").select("run_after", { count: "exact" }).is("claimed_at", null).is("done_at", null).is("failed_at", null).lt("run_after", iso(now - OPS_RULES.OVERDUE_MIN * 6e4)).order("run_after").limit(1),
       (d, n) => ({ count: n, oldestDue: (d as { run_after: string }[])[0]?.run_after ?? null }), { count: 0, oldestDue: null }),
     read<{ id: string; last_error: string | null; paused_at: string | null; connected_at: string | null }[]>("connections", db().from("mcp_connections").select("id, last_error, paused_at, connected_at"), (d) => d as { id: string; last_error: string | null; paused_at: string | null; connected_at: string | null }[], []),
-    read<OpsFacts["refused"]>("approvals", db().from("agent_actions").select("reason", { count: "exact" }).eq("status", "refused").gte("created_at", iso(now - DAY)).order("created_at", { ascending: false }).limit(1),
-      (d, n) => ({ count: n, latest: (d as { reason: string | null }[])[0]?.reason ?? null }), { count: 0, latest: null }),
+    // refused in the last day: when proposed (created_at) or when an approved change was applied (executed_at, often days after created_at)
+    read<OpsFacts["refused"]>("approvals", db().from("agent_actions").select("reason, decided_at", { count: "exact" }).eq("status", "refused").or(`created_at.gte.${iso(now - DAY)},executed_at.gte.${iso(now - DAY)}`).order("created_at", { ascending: false }).limit(300),
+      (d, n) => refusedOf(d as { reason: string | null; decided_at: string | null }[], n), { count: 0, latest: null }),
     orgState(),
     // jobs that start on a schedule (docs/job-maps.md): they start only while the org switch is on
     read<number>("jobs", db().from("job_maps").select("id", { count: "exact", head: true }).eq("start->>type", "schedule"), (_d, n) => n, 0),

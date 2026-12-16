@@ -44,7 +44,8 @@ never moves a Can do level, cap or budget.
 | A job step whose last 3 finished runs all failed | Fix now | By cause (See its runs, Sign in again, See the runs), then Open the job |
 | A job step failing the same way 2 or more times in 3 days | Fix now | By cause |
 | Single failed runs in 3 days, folded into one row | Worth a look | See the runs |
-| Gateway refusals in the last day | Worth a look | See what was refused |
+| Approved changes refused before they went out, 3 or more for the same reason in a day (`REFUSED_APPROVED_MIN`; counted when applied, not when proposed) | Fix now | See what was refused |
+| Other gateway refusals in the last day | Worth a look | See what was refused |
 | A table that couldn't be read (a migration not applied) | Worth a look | |
 
 Failures group by cause: the first sentence of the error with numbers, ids and quoted text taken out. Error text is the
