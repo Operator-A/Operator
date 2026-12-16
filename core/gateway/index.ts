@@ -475,19 +475,19 @@ async function applyOne(a: ActionRow, runId: string, cats: () => Promise<Set<str
     // since 2026-12-14) is checked against the agent's grants read again, as the stage was
     const refused = refuseProposal(a.agent_id, ANNOTATE, a.target, a.args_json as Record<string, unknown>, Number.MAX_SAFE_INTEGER, await grantsOf(a.agent_id));
     if (refused) { await done({ status: "refused", reason: refused }); return "refused" as const; }
+    // the books' row for this charge, when the Bookkeeper's receipt hunt made one; a job step's category or memo needs none
     const { data: doc } = await db().from("expense_docs").select("id, amount_usd, status").eq("mercury_txn_id", a.target).maybeSingle();
-    if (!doc) { await done({ status: "refused", reason: "No expense_docs row for this transaction." }); return "refused" as const; }
     const live = await mercuryTransaction(a.target);
-    const plan = planWrite(a.args_json, live, { amountUsd: Number(doc.amount_usd), status: doc.status }, a.args_json.category_id ? await cats() : new Set());
+    const plan = planWrite(a.args_json, live, doc ? { amountUsd: Number(doc.amount_usd), status: doc.status } : null, a.args_json.category_id ? await cats() : new Set());
     if (typeof plan === "string") {
       await done({ status: "refused", reason: plan });
-      await db().from("expense_docs").update({ proposal_status: "rejected" }).eq("id", doc.id);
+      if (doc) await db().from("expense_docs").update({ proposal_status: "rejected" }).eq("id", doc.id);
       return "refused" as const;
     }
     const before = { note: live!.note ?? null, category_id: live!.categoryData?.id ?? null, attachments: live!.attachments?.length ?? 0 };
     if (planIsEmpty(plan)) {
       await done({ status: "applied", reason: `Nothing left to change: ${plan.skipped.join("; ")}`, result_json: { attached: false, skipped: plan.skipped }, diff_json: { before, after: before } });
-      await db().from("expense_docs").update({ proposal_status: "applied", updated_at: now }).eq("id", doc.id);
+      if (doc) await db().from("expense_docs").update({ proposal_status: "applied", updated_at: now }).eq("id", doc.id);
       return "applied" as const;
     }
     // both ways in are checked before anything is written, so a change never lands half done
@@ -513,7 +513,7 @@ async function applyOne(a: ActionRow, runId: string, cats: () => Promise<Set<str
       undo_json: { note: plan.note ? before.note : undefined, category_id: plan.categoryId ? before.category_id : undefined, attachment_id: attachmentId },
       result_json: { attached: plan.attach, attachment_id: attachmentId, category_id: plan.categoryId ?? null, note: plan.note ?? null, skipped: plan.skipped },
     });
-    await db().from("expense_docs").update({
+    if (doc) await db().from("expense_docs").update({
       proposal_status: "applied", updated_at: now,
       ...(plan.categoryId ? { category_id: plan.categoryId, category: a.args_json.category ?? null } : {}),
     }).eq("id", doc.id);
