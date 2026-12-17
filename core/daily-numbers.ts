@@ -10,8 +10,9 @@ import { settings } from "@/core/settings";
 import {nextDay } from "@/core/time";
 import { ownNumberSources, readOwnNumber } from "@/core/tools/custom";
 import { mercuryCash } from "@/integrations/mercury";
+import { localReady } from "@/integrations/mcp";
 import { orderCostsBetween, ordersBetween } from "@/integrations/shopify/orders";
-import { channelOf, daySnapshot, shopifyCost, type DayCost, type DayRow } from "./daily-numbers-rules";
+import { channelOf, daySnapshot, daysToSave, saveRound, shopifyCost, SAVE_DAYS, type DayCost, type DayRow } from "./daily-numbers-rules";
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 200);
 
@@ -37,13 +38,14 @@ async function costOn(date: string): Promise<DayCost> {
   return { source: "none", usd: null };
 }
 
-export async function snapshot(day?: string, opts: { dryRun?: boolean } = {}): Promise<DayRow> {
+/** One day's numbers, saved unless `dryRun`. `noCash` leaves cash out: Mercury only gives today's balance, which is wrong for an earlier day. */
+export async function snapshot(day?: string, opts: { dryRun?: boolean; noCash?: boolean } = {}): Promise<DayRow> {
   const date = day ?? await orgDate(1);
   const failed: string[] = [];
   const [orders, cost, cash] = await Promise.all([
     ordersBetween(date, nextDay(date)),
     costOn(date),
-    mercuryCash().catch((e: unknown) => { failed.push(`mercury: ${why(e)}`); return null; }),
+    opts.noCash ? null : mercuryCash().catch((e: unknown) => { failed.push(`mercury: ${why(e)}`); return null; }),
   ]);
   const row = daySnapshot(date, orders.map((o) => {
     const total = Number(o.totalPriceSet.shopMoney.amount);
@@ -55,4 +57,23 @@ export async function snapshot(day?: string, opts: { dryRun?: boolean } = {}): P
     if (error) throw new Error(`Could not save snapshot: ${error.message}`);
   }
   return row;
+}
+
+/**
+ * The scheduler's daily save (app/api/dispatch): yesterday's numbers, and any day of the last two weeks with no row, in
+ * code with no model, while the business's Shopify is connected. Before jobs slice 2 only an agent's report tool
+ * (report_kpi_snapshot) saved them, so once the agents were gone no day was saved and Week over week had nothing to compare.
+ */
+export async function saveDailyNumbers(now: number): Promise<"not due" | "no store" | "already" | string> {
+  if (!saveRound(now)) return "not due";
+  if (!(await localReady("shopify"))) return "no store";
+  const yesterday = await orgDate(1);
+  const from = new Date(Date.parse(`${yesterday}T12:00:00Z`) - (SAVE_DAYS.back - 1) * 864e5).toISOString().slice(0, 10);
+  const { data, error } = await db().from("kpi_snapshots").select("date").gte("date", from).lte("date", yesterday).limit(SAVE_DAYS.back + 1);
+  if (error) throw new Error(error.message);
+  const days = daysToSave((data ?? []).map((r) => String((r as { date: string }).date)), yesterday);
+  if (!days.length) return "already";
+  // one day at a time, so a slow store can't hold the round; a day that fails is tried again next hour
+  for (const d of days) await snapshot(d, { noCash: d !== yesterday });
+  return `saved ${days.join(", ")}`;
 }

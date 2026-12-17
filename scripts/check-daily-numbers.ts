@@ -2,7 +2,7 @@
 // Pure: no database, no network. Every number is code's; a missing cost is left out, never guessed.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { channelOf, daySnapshot, shopifyCost, type SnapOrder } from "../core/daily-numbers-rules";
+import { channelOf, daySnapshot, daysToSave, saveRound, shopifyCost, SAVE_DAYS, type SnapOrder } from "../core/daily-numbers-rules";
 
 // ---- sales channels, in words
 assert.equal(channelOf("web"), "online store");
@@ -57,5 +57,31 @@ assert.equal(empty.cost_of_goods, 0);
 const src = readFileSync("core/daily-numbers.ts", "utf8") + readFileSync("core/daily-numbers-rules.ts", "utf8");
 assert.doesNotMatch(src, /\bgreen|roast|coffee|\blots?\b/i, "core's daily numbers know nothing of coffee");
 assert.match(readFileSync("core/daily-numbers.ts", "utf8"), /orgDate\(1\)/, "an own cost number is read for yesterday only");
+
+// ---- the scheduler saves the days itself (the agents that did were removed in jobs slice 2)
+// nothing saved: yesterday first, then the oldest missing days, at most perRound
+const fresh = daysToSave([], "2026-12-16");
+assert.equal(fresh[0], "2026-12-16");
+assert.deepEqual(fresh.slice(1), ["2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08"]);
+assert.equal(fresh.length, SAVE_DAYS.perRound);
+// One Two's case: only Dec 8 and 9 saved; yesterday saved means only the gaps, never a saved day again
+assert.ok(!daysToSave(["2026-12-08", "2026-12-09"], "2026-12-16").includes("2026-12-08"));
+assert.deepEqual(daysToSave(["2026-12-16"], "2026-12-16")[0], "2026-12-03");
+// every day of the two weeks saved: nothing to do; a day before the window is never asked for
+const full = Array.from({ length: 14 }, (_, i) => `2026-12-${String(3 + i).padStart(2, "0")}`);
+assert.deepEqual(daysToSave(full, "2026-12-16"), []);
+assert.ok(daysToSave([], "2026-12-16").every((d) => d >= "2026-12-03" && d <= "2026-12-16"));
+// across a month end
+assert.ok(daysToSave(["2026-12-01"], "2026-12-01").includes("2026-11-18"));
+// once an hour: only the first 15-minute round of the hour
+assert.equal(saveRound(Date.parse("2026-12-17T14:05:00Z")), true);
+assert.equal(saveRound(Date.parse("2026-12-17T14:20:00Z")), false);
+// wired into the scheduler, in code with no model, only while the store is connected, and never today's cash on an earlier day
+const dispatch = readFileSync("app/api/dispatch/route.ts", "utf8");
+assert.match(dispatch, /saveDailyNumbers\(now\)\.catch/, "the scheduler saves the daily numbers and a failure never stops it");
+const live = readFileSync("core/daily-numbers.ts", "utf8");
+assert.match(live, /localReady\("shopify"\)/, "only while Shopify is connected");
+assert.match(live, /noCash: d !== yesterday/, "an earlier day gets no cash: Mercury gives today's balance only");
+assert.doesNotMatch(live, /llm|callModel|anthropic/i, "no model touches the daily numbers");
 
 console.log("check:daily-numbers ok");

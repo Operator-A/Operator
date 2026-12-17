@@ -3,7 +3,15 @@
 > **Goals removed (jobs slice 2, decided 2026-12-13).** Goal pages, the daily goal reading, the Goal progress tool, goal lines in the morning brief and the Ops check's goal row are gone; the `goals` tables stay for history, unread. See `docs/job-maps.md`. What follows about goals is history.
 
 Each morning code works out yesterday's numbers for the business and saves them in `kpi_snapshots`,
-for the morning brief (`docs/morning-brief.md`) and goals. No model touches them. Core since card
+for the morning brief (`docs/morning-brief.md`) and Week over week (`weekly_numbers`). No model touches them.
+
+## Who saves them
+
+The scheduler (`/api/dispatch`, `saveDailyNumbers`), in the first round of each hour, while the business's
+Shopify is connected: yesterday first, then any day of the last 14 with no row (oldest first, at most 7 a
+round), so a gap fills itself. An earlier day gets no cash, since Mercury only gives today's balance. A
+failed read is logged and tried again the next hour; it never stops the scheduler. Until 2026-12-17 only an
+agent's `report_kpi_snapshot` saved them, so once the agents were removed (jobs slice 2) no day was saved. Core since card
 133.5: `core/daily-numbers.ts`, with the math in `core/daily-numbers-rules.ts`.
 
 ## What a day holds

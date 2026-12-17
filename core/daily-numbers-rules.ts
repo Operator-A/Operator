@@ -73,3 +73,20 @@ export function daySnapshot(date: string, orders: readonly SnapOrder[], cost: Da
     detail: { byChannel, ...(cost.note ? { costNote: cost.note } : {}), failed },
   };
 }
+
+/** How far back the scheduler fills days with no saved row (the weekly numbers compare 14 days), and how many it saves in one round. */
+export const SAVE_DAYS = { back: 14, perRound: 7 } as const;
+
+/**
+ * The days the scheduler should save: yesterday first when it has no row, then the other days of the
+ * last `SAVE_DAYS.back` (ending yesterday) with no row, oldest first, at most `SAVE_DAYS.perRound`.
+ */
+export function daysToSave(have: readonly string[], yesterday: string): string[] {
+  const saved = new Set(have);
+  const at = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+  const older = Array.from({ length: SAVE_DAYS.back - 1 }, (_, i) => at(yesterday, i - (SAVE_DAYS.back - 1))).filter((d) => !saved.has(d));
+  return [...(saved.has(yesterday) ? [] : [yesterday]), ...older].slice(0, SAVE_DAYS.perRound);
+}
+
+/** The scheduler runs every 15 minutes; the daily numbers are tried in the first round of each hour only, so a failing read retries hourly, not every round. */
+export const saveRound = (now: number) => new Date(now).getUTCMinutes() < 15;
