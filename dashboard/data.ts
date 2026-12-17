@@ -218,6 +218,8 @@ export function health(): Record<IntegrationId, boolean> {
     woo_notes: false,
     hubspot: false,
     hubspot_deals: false,
+    // the business's Apollo key (two free searches), pasted on Connections
+    apollo: false,
     // both Meta Ads sign-ins (reads, the gateway's pauses) are made with Connect on Connections
     meta: false,
     meta_pauses: false,

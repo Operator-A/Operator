@@ -118,6 +118,10 @@ export const SERVER_TOOL_TEXT: Record<McpId, Texts> = {
     hubspot_deals: { label: "Read deals", line: "Open deals by stage, and ones gone quiet", by: ["hubspot_deals"] },
     hubspot_contacts: { label: "Count contacts", line: "How many contacts and companies, no list", by: ["hubspot_contacts"] },
   },
+  apollo: {
+    apollo_people: { label: "Find people", line: "People at companies by title and place, no emails", by: ["apollo_people"] },
+    apollo_saved_contacts: { label: "Read saved contacts", line: "Contacts saved in your Apollo, no emails", by: ["apollo_saved_contacts"] },
+  },
   hubspot_deals: {
     hubspot_move_deal: { label: "Move a deal", line: "Moves a deal to another stage, with a note" },
   },

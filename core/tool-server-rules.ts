@@ -6,7 +6,7 @@ import type { ToolDef } from "./tools/types";
 /** A tool's `needs` setting (core/tools/shared.ts) and the built-in server it means. */
 export const NEED_SERVER: Readonly<Record<string, McpId>> = {
   SHOPIFY_CONNECTED: "shopify", MERCURY_CONNECTED: "mercury", KLAVIYO_CONNECTED: "klaviyo", ANALYTICS_CONNECTED: "ga4", STRIPE_CONNECTED: "stripe",
-  QUICKBOOKS_CONNECTED: "quickbooks", SQUARE_CONNECTED: "square", MAILCHIMP_CONNECTED: "mailchimp", WOO_CONNECTED: "woo", HUBSPOT_CONNECTED: "hubspot",
+  QUICKBOOKS_CONNECTED: "quickbooks", SQUARE_CONNECTED: "square", MAILCHIMP_CONNECTED: "mailchimp", WOO_CONNECTED: "woo", HUBSPOT_CONNECTED: "hubspot", APOLLO_CONNECTED: "apollo",
   META_CONNECTED: "meta", CALENDAR_CONNECTED: "calendar", GITHUB_CONNECTED: "github", GMAIL_CONNECTED: "gmail_read",
   INSTAGRAM_CONNECTED: "instagram", TIKTOK_CONNECTED: "tiktok",
 };

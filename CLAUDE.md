@@ -144,7 +144,8 @@ only customer emails any action causes are Shopify's own shipping and refund con
   (Notion, Gmail with one send tool the gateway alone calls, Google Analytics read only, Google Calendar with one private hold tool, Shopify with one fixed query or mutation per tool,
   Mercury receipt files, Klaviyo campaign drafts, Stripe with one fixed request per read tool and a
   drafts-only invoice key, Mailchimp reads and campaign drafts, WooCommerce reads and private order notes,
-  HubSpot deal reads and deal moves, Meta Ads reads and ad pauses, Instagram and TikTok reads with GETs only (Instagram's
+  HubSpot deal reads and deal moves, Apollo with two free searches (people at companies and saved contacts, never an
+  address or phone) on a key limited in Apollo to those endpoints (a master key is refused; `docs/apollo.md`), Meta Ads reads and ad pauses, Instagram and TikTok reads with GETs only (Instagram's
   comment and message permissions could also reply, so our server is the limit), QuickBooks Online with one fixed request per
   read tool and one write that only moves an expense out of Uncategorized Expense, Square with fixed requests per
   read tool and one write that only makes a draft invoice, GitHub read only on the business's install of OPERATOR's

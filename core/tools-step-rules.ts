@@ -6,7 +6,7 @@ import { checkServiceName } from "@/core/connector-rules";
 import { MCP_SERVERS, type McpId } from "@/core/mcp-rules";
 import type { FactTopic } from "@/core/setup-rules";
 
-export type ToolTileId = "shopify" | "mercury" | "klaviyo" | "gmail" | "analytics" | "calendar" | "stripe" | "mailchimp" | "woo" | "hubspot" | "meta" | "quickbooks" | "square" | "instagram" | "tiktok" | "github";
+export type ToolTileId = "shopify" | "mercury" | "klaviyo" | "gmail" | "analytics" | "calendar" | "stripe" | "mailchimp" | "woo" | "hubspot" | "apollo" | "meta" | "quickbooks" | "square" | "instagram" | "tiktok" | "github";
 
 export interface ToolTile {
   id: ToolTileId;
@@ -85,6 +85,15 @@ export const TOOL_TILES: readonly ToolTile[] = [
       "Copy the key (it starts with pat-) and paste it below.",
     ],
     also: { mcp: "hubspot_deals", label: "HubSpot deal moves", why: "An agent you give deal moves to can move a deal to another stage and log why, after you approve, with a second key that can change deals and that only the gateway uses. It never emails anyone." },
+  },
+  {
+    id: "apollo", name: "Apollo", gives: "People to contact at the companies you sell to", mcp: "apollo",
+    steps: [
+      "In Apollo, open Settings > Integrations > API Keys and tap Create new key.",
+      "Name it OPERATOR agents. Leave Set as master key off.",
+      "Tick only api/v1/mixed_people/api_search and api/v1/contacts/search, then tap Create API key.",
+      "Copy the key (Apollo shows it once) and paste it below.",
+    ],
   },
   {
     id: "woo", name: "WooCommerce", gives: "Orders, best sellers and stock", mcp: "woo",
@@ -208,6 +217,7 @@ export const SCOPE_WORDS: Record<string, string> = {
   "ads_management": "pause a running ad you approved, when it is over your cost target. Only the gateway uses it; our server can’t change a budget, start, edit or delete anything.",
   "a HubSpot service key with crm.objects.deals.read, crm.objects.contacts.read and crm.objects.companies.read only (a key that can change deals is refused)": "read your deals and count your contacts and companies. Our server never asks for a contact list, an email or a phone number",
   "a second HubSpot service key with crm.objects.deals.read and crm.objects.deals.write, used only to move a deal you approved and note why": "move a deal you approved to another stage and log why. Only the gateway uses it; it can’t create, delete or merge records, or email anyone",
+  "an Apollo API key with only api/v1/mixed_people/api_search and api/v1/contacts/search ticked (a master key is refused)": "find people at companies and read the contacts saved in your Apollo, both free. Our server never asks for an email address or phone, and spends no credits",
   "a WooCommerce REST key with Read permission (a Read/Write key is refused)": "read orders, best sellers and stock. Our server never asks for customer names, emails or addresses",
   "a WooCommerce REST key with Read/Write permission, used only to add a private note you approved": "add a private note you approved to an order. Our server has no other write, so it can’t change orders, products or stock",
   "https://www.googleapis.com/auth/calendar.events.readonly": "see the events on your calendars. It can’t change, add or delete anything",
@@ -248,7 +258,7 @@ export function permissionsOf(tile: ToolTile): { scope: string; words: string }[
 
 /** A tool's `needs` setting that means a tile must be connected. */
 export const NEED_TILE: Record<string, ToolTileId> = {
-  SHOPIFY_CONNECTED: "shopify", MERCURY_CONNECTED: "mercury", KLAVIYO_CONNECTED: "klaviyo", GMAIL_CONNECTED: "gmail", ANALYTICS_CONNECTED: "analytics", CALENDAR_CONNECTED: "calendar", CALENDAR_HOLDS_CONNECTED: "calendar", MAILCHIMP_CONNECTED: "mailchimp", MAILCHIMP_DRAFTS_CONNECTED: "mailchimp", WOO_CONNECTED: "woo", WOO_NOTES_CONNECTED: "woo", HUBSPOT_CONNECTED: "hubspot", HUBSPOT_DEALS_CONNECTED: "hubspot", META_CONNECTED: "meta", META_PAUSES_CONNECTED: "meta", STRIPE_CONNECTED: "stripe", QUICKBOOKS_CONNECTED: "quickbooks", SQUARE_CONNECTED: "square", GITHUB_CONNECTED: "github", INSTAGRAM_CONNECTED: "instagram", TIKTOK_CONNECTED: "tiktok",
+  SHOPIFY_CONNECTED: "shopify", MERCURY_CONNECTED: "mercury", KLAVIYO_CONNECTED: "klaviyo", GMAIL_CONNECTED: "gmail", ANALYTICS_CONNECTED: "analytics", CALENDAR_CONNECTED: "calendar", CALENDAR_HOLDS_CONNECTED: "calendar", MAILCHIMP_CONNECTED: "mailchimp", MAILCHIMP_DRAFTS_CONNECTED: "mailchimp", WOO_CONNECTED: "woo", WOO_NOTES_CONNECTED: "woo", HUBSPOT_CONNECTED: "hubspot", HUBSPOT_DEALS_CONNECTED: "hubspot", APOLLO_CONNECTED: "apollo", META_CONNECTED: "meta", META_PAUSES_CONNECTED: "meta", STRIPE_CONNECTED: "stripe", QUICKBOOKS_CONNECTED: "quickbooks", SQUARE_CONNECTED: "square", GITHUB_CONNECTED: "github", INSTAGRAM_CONNECTED: "instagram", TIKTOK_CONNECTED: "tiktok",
 };
 
 /**
@@ -317,7 +327,7 @@ export const TOOL_CATEGORIES: readonly ToolCategory[] = [
       "Come back here and tap Connect Google Analytics.",
     ] } }),
   part({ id: "leads", covers: "a CRM or list of leads, customers and deals", area: "Leads and customers", core: true, topic: "customers", learns: "your contacts, deals and who went quiet", question: "Where do you keep track of leads and customers?", value: "Follow-ups get drafted for the people who went quiet.", ready: "Your contacts and deals are in reach.",
-    tools: [{ name: "HubSpot", tile: "hubspot" }, { name: "Salesforce" }, { name: "Pipedrive" }] }),
+    tools: [{ name: "HubSpot", tile: "hubspot" }, { name: "Apollo", tile: "apollo" }, { name: "Salesforce" }, { name: "Pipedrive" }] }),
   part({ id: "ads", covers: "paid ads on social media or search", area: "Ads", core: false, topic: "channels", learns: "spend and what each ad brought in", question: "Where do you run ads?", value: "See what each dollar of ads brought back.", ready: "Your ad numbers are in reach.",
     tools: [{ name: "Meta Ads", tile: "meta" }, { name: "Google Ads" }, { name: "TikTok Ads" }] }),
   part({ id: "social", covers: "social media posts", area: "Social", core: false, topic: "channels", learns: "posts and what people respond to", question: "Where do you post?", value: "Posts get drafted from what your customers respond to. You approve each one.", ready: "Your posts are in reach.",

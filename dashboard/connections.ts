@@ -11,7 +11,7 @@ import type { McpId } from "@/core/mcp-rules";
 import { markOfServer, type MarkData } from "@/core/connection-marks";
 import { serverRows, signInsOf } from "@/core/connection-tools-rules";
 
-export type ConnId = "shopify" | "mercury" | "gmail" | "notion" | "klaviyo" | "analytics" | "calendar" | "mailchimp" | "woo" | "hubspot" | "meta" | "instagram" | "tiktok" | "email" | "web" | "agents" | "control_room" | "math" | "stripe" | "quickbooks" | "square" | "github";
+export type ConnId = "shopify" | "mercury" | "gmail" | "notion" | "klaviyo" | "analytics" | "calendar" | "mailchimp" | "woo" | "hubspot" | "apollo" | "meta" | "instagram" | "tiktok" | "email" | "web" | "agents" | "control_room" | "math" | "stripe" | "quickbooks" | "square" | "github";
 /** A server the owner added by its address (docs/custom-servers.md): its id is the connection's. */
 export type CustomConnId = `c_${string}`;
 
@@ -123,6 +123,13 @@ export const CONNECTIONS: Connection[] = [
       { key: "hubspot", label: "CRM (read only)", setup: "In HubSpot: Development, Keys, Service keys, Create service key, with the scopes crm.objects.deals.read, crm.objects.contacts.read and crm.objects.companies.read. Paste it under HubSpot below.", tools: ["hubspot_deals", "hubspot_contacts"] },
       { key: "hubspot_deals", label: "Deal moves", tools: ["hubspot_move_deal"], setup: "Make a second service key with crm.objects.deals.read and crm.objects.deals.write and paste it under HubSpot deal moves." },
     ],
+  },
+  {
+    id: "apollo", name: "Apollo", sub: "People at companies, saved contacts", builtIn: false, mcp: "apollo",
+    does: "Finds people at companies by title and place, and reads the contacts saved in your Apollo.",
+    never: ["Read an email address or phone", "Spend Apollo credits", "Add, change or delete contacts", "Email anyone or run a sequence"],
+    floor: { title: "Free searches only", line: "A key that reaches more of Apollo is refused." },
+    checks: [{ key: "apollo", label: "Searches", setup: "In Apollo: Settings, Integrations, API Keys, Create new key, with only api/v1/mixed_people/api_search and api/v1/contacts/search ticked. Paste it under Apollo below.", tools: ["apollo_people", "apollo_saved_contacts"] }],
   },
   {
     id: "github", name: "GitHub", sub: "Pull requests and checks", builtIn: false, mcp: "github",
@@ -237,7 +244,7 @@ export function connOfId(id: string): { id: ConnId; signIn: boolean } | null {
 /** Which connection each tool group belongs to. */
 type BuiltInGroup = Exclude<ToolGroup, "custom">;
 const GROUP_CONN: Record<BuiltInGroup, ConnId> = {
-  shopify: "shopify", mercury: "mercury", gmail: "gmail", klaviyo: "klaviyo", analytics: "analytics", calendar: "calendar", stripe: "stripe", quickbooks: "quickbooks", square: "square", mailchimp: "mailchimp", woo: "woo", hubspot: "hubspot", meta: "meta", instagram: "instagram", tiktok: "tiktok", github: "github", notion: "notion", email: "email", web: "web", agents: "agents", supabase: "control_room", calculate: "math", desk: "control_room",
+  shopify: "shopify", mercury: "mercury", gmail: "gmail", klaviyo: "klaviyo", analytics: "analytics", calendar: "calendar", stripe: "stripe", quickbooks: "quickbooks", square: "square", mailchimp: "mailchimp", woo: "woo", hubspot: "hubspot", apollo: "apollo", meta: "meta", instagram: "instagram", tiktok: "tiktok", github: "github", notion: "notion", email: "email", web: "web", agents: "agents", supabase: "control_room", calculate: "math", desk: "control_room",
 };
 /** For tools on the list in code. A custom server's tools belong to that server (dashboard/builder.ts customMenuFor). */
 export const connOf = (t: ToolDef): ConnId => GROUP_CONN[t.group as BuiltInGroup];

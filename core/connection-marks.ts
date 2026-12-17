@@ -9,7 +9,7 @@
 //
 // Paths: Simple Icons (CC0, simpleicons.org, v16). Each mark is used only to name its own product, next to the name,
 // unaltered, in the maker's colour. Mercury, Klaviyo and xAI are not in Simple Icons (their makers asked for them to be
-// removed): until their own press-kit marks are added here, they show their first letter. OpenAI's mark is Simple Icons
+// removed), and Apollo isn't bundled yet: until their own press-kit marks are added here, they show their first letter. OpenAI's mark is Simple Icons
 // v15's (CC0, before it was removed); Runway's is from Lobe Icons (MIT, @lobehub/icons-static-svg 1.107.0), drawn even-odd.
 
 import { MCP_SERVERS, isMcpId, type McpId } from "@/core/mcp-rules";
@@ -48,7 +48,7 @@ const GLYPHS = {
 } as const satisfies Record<string, Glyph>;
 
 /** Products with no free mark yet: their first letter until the press-kit SVG is added to GLYPHS. */
-const LETTERS = { mercury: "Mercury", klaviyo: "Klaviyo", xai: "xAI" } as const;
+const LETTERS = { mercury: "Mercury", klaviyo: "Klaviyo", xai: "xAI", apollo: "Apollo" } as const;
 
 export type GlyphKey = keyof typeof GLYPHS;
 export type MarkKey = GlyphKey | keyof typeof LETTERS;
@@ -69,6 +69,7 @@ export const SERVER_MARK: Readonly<Record<McpId, MarkKey | null>> = {
   mailchimp: "mailchimp", mailchimp_drafts: "mailchimp",
   woo: "woocommerce", woo_notes: "woocommerce",
   hubspot: "hubspot", hubspot_deals: "hubspot",
+  apollo: "apollo",
   stripe: "stripe", stripe_drafts: "stripe",
   quickbooks: "quickbooks",
   square: "square",
