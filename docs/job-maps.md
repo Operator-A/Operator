@@ -612,6 +612,18 @@ step kind (pictures, compare, cards before and after, list rows, your choices, f
 numbers on tiles and trend lines, saved on `job_maps.recap`. Each run's recap also shows as a row (thumbnail and headline) on
 the Runs list, the Overview and the jobs list, and `get_job_run` returns it on OPERATOR's MCP (slice 3).
 
+## What each step changed (changes list, decided 2026-12-17)
+
+On a real run, every tool step lists its cards with where each one stands now, read from the card (`agent_actions.status`):
+waiting on you, going out, live (with when), rejected, sent back, expired, or didn't go through (with the reason). Tap a row to
+see each field before and after. Proposals the safety check refused before a card was made (the runner's `Not staged:` for
+an action tool, with the pick's label, never the per-run limits) are kept on the step's row as previews marked `refused`
+and show as **Not made** with code's reason; they never count as a batch's cards, a recap leaves them out, and each batch
+replaces the last one's since it tries them again. The run's header sums it up in one line ("This run made 5 changes that
+are live") with chips. Rules in `core/step-changes-rules.ts` (import-free), the read in `core/step-changes.ts` (one query
+for the run's cards, in the page's one round), `check:step-changes`. Titles and reasons are data; nothing here approves,
+sends or changes a card.
+
 ## Not yet (later slices)
 
 A model step that reads an

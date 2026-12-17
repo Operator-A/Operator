@@ -4437,3 +4437,15 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .ov-recap { display: block; margin: 2px 0 8px; text-decoration: none !important; color: inherit; }
 /* jobs unblock slice 2: answers the owner ticked Remember on, ready to add to a step's directions */
 .jb-kept { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px dashed var(--jb-line); border-radius: 12px; } .jb-keptl { flex: 1 1 200px; }
+/* What a job step changed (changes list, decided 2026-12-17) */
+.jb-changed { display: flex; flex-direction: column; gap: 8px; background: var(--jb-solid); border: 1px solid var(--jb-line); border-radius: 16px; padding: 14px 18px; }
+.jb-changed b { font-size: 16px; } .jb-changed-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.jb-chg-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--jb-line); border-radius: 12px; overflow: hidden; align-self: stretch; }
+.jb-chg-list li + li { border-top: 1px solid var(--jb-line); }
+.jb-chg-list summary, .jb-chg-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-height: 44px; box-sizing: border-box; }
+.jb-chg-list summary { cursor: pointer; list-style: none; } .jb-chg-list summary::-webkit-details-marker { display: none; }
+.jb-chg-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; } .jb-chg-t span { font-size: 13px; color: var(--jb-ink2); }
+.jb-chg-at { font-size: 12px; color: var(--jb-ink2); white-space: nowrap; }
+.jb-chg-ba { display: grid; gap: 8px; padding: 0 12px 12px; } .jb-chg-f p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; white-space: pre-line; }
+.jb-chg-k { display: inline-block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--jb-ink2); margin-right: 6px; }
+@media (max-width: 700px) { .jb-chg-list summary, .jb-chg-row { flex-wrap: wrap; } .jb-chg-t { flex-basis: 100%; } }

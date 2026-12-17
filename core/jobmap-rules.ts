@@ -765,7 +765,8 @@ export const OWNER_CHOICE_WHYS: ReadonlySet<string> = new Set([
 ]);
 
 /** What a staged action shows as a practice preview: its title and the words or fields it would have sent. */
-export interface Preview { tool: string; title: string; lines: string[]; target?: string }
+/** refused: a proposal the safety check turned down before a card was made (changes list, decided 2026-12-17); code's reason. */
+export interface Preview { tool: string; title: string; lines: string[]; target?: string; refused?: string }
 export function previewOf(a: { tool: string; title?: unknown; preview?: unknown; args?: unknown; gatewayTool?: unknown; target?: unknown }, label: string): Preview {
   const fields = (a.preview && typeof a.preview === "object" ? a.preview : a.args && typeof a.args === "object" ? a.args : {}) as Record<string, unknown>;
   const lines = Object.entries(fields)
