@@ -34,18 +34,18 @@ assert.equal(stuckOf({ calls: [{ kind: "tool", tool: "x", ok: false, output: "Th
 assert.equal(stuckOf({ calls: [{ ...mercury, ok: true }], conns, sites: [], doer: DOER }), null);
 
 // the store's password page: the browser wrote the page's host on the call
-const pwPage = look("Now on https://onetwo.example/password: Opening soon", true, { action: "navigate", password: "onetwo.example" });
-const pwType = look("Look never types into a password, card or code field.", false, { action: "type", password: "onetwo.example" });
+const pwPage = look("Now on https://shop.example/password: Opening soon", true, { action: "navigate", password: "shop.example" });
+const pwType = look("Look never types into a password, card or code field.", false, { action: "type", password: "shop.example" });
 // signed in, but this step wasn't picked: one tap gives it
-assert.deepEqual(stuckOf({ calls: [pwPage, pwType], conns, sites: [site("onetwo.example", "signed_in")], doer: DOER }), { kind: "give", host: "onetwo.example" });
+assert.deepEqual(stuckOf({ calls: [pwPage, pwType], conns, sites: [site("shop.example", "signed_in")], doer: DOER }), { kind: "give", host: "shop.example" });
 // a www. page on a saved bare host matches the saved host
-assert.deepEqual(stuckOf({ calls: [look("Now on", true, { password: "www.onetwo.example" })], conns, sites: [site("onetwo.example", "signed_in")], doer: DOER }), { kind: "give", host: "onetwo.example" });
+assert.deepEqual(stuckOf({ calls: [look("Now on", true, { password: "www.shop.example" })], conns, sites: [site("shop.example", "signed_in")], doer: DOER }), { kind: "give", host: "shop.example" });
 // no saved sign-in at all, or an expired one: the owner signs in themselves
-assert.deepEqual(stuckOf({ calls: [pwPage], conns, sites: [], doer: DOER }), { kind: "signin", host: "onetwo.example" });
-assert.deepEqual(stuckOf({ calls: [look("Now on", true, { password: "www.shop.example" })], conns, sites: [], doer: DOER }), { kind: "signin", host: "shop.example" });
-assert.deepEqual(stuckOf({ calls: [pwPage], conns, sites: [site("onetwo.example", "expired", [DOER])], doer: DOER }), { kind: "signin", host: "onetwo.example" });
+assert.deepEqual(stuckOf({ calls: [pwPage], conns, sites: [], doer: DOER }), { kind: "signin", host: "shop.example" });
+assert.deepEqual(stuckOf({ calls: [look("Now on", true, { password: "www.store.example" })], conns, sites: [], doer: DOER }), { kind: "signin", host: "store.example" });
+assert.deepEqual(stuckOf({ calls: [pwPage], conns, sites: [site("shop.example", "expired", [DOER])], doer: DOER }), { kind: "signin", host: "shop.example" });
 // signed in and picked, still a password page: the sign-in has run out
-assert.deepEqual(stuckOf({ calls: [pwPage], conns, sites: [site("onetwo.example", "signed_in", [DOER])], doer: DOER }), { kind: "signin", host: "onetwo.example" });
+assert.deepEqual(stuckOf({ calls: [pwPage], conns, sites: [site("shop.example", "signed_in", [DOER])], doer: DOER }), { kind: "signin", host: "shop.example" });
 // a host that isn't a host is ignored (the field is code's, but nothing loose gets through)
 assert.equal(stuckOf({ calls: [look("Now on x", true, { password: "evil.example/../x y" })], conns, sites: [], doer: DOER }), null);
 // a paused connection comes first
@@ -66,7 +66,7 @@ assert.equal(stuckOf({ calls: [], conns, sites: [], doer: DOER }), null);
 // ---- reasons, written and read back
 
 const words = "The store is behind a password page.";
-for (const c of [{ kind: "reconnect", id: "mercury", name: "Mercury" }, { kind: "give", host: "onetwo.example" }, { kind: "signin", host: "onetwo.example" }, { kind: "busy" }, { kind: "nostart" }] as const) {
+for (const c of [{ kind: "reconnect", id: "mercury", name: "Mercury" }, { kind: "give", host: "shop.example" }, { kind: "signin", host: "shop.example" }, { kind: "busy" }, { kind: "nostart" }] as const) {
   const why = fixWhy(c, words);
   assert.ok(why.startsWith("Fix: "), why);
   const back = readFix(why);
@@ -104,13 +104,13 @@ assert.equal(triesAgain("anything", true), true);
 
 // ---- starting again by itself once the fix is in
 
-const give = fixWhy({ kind: "give", host: "onetwo.example" }, "");
-assert.equal(resumable(give, { conns, sites: [site("onetwo.example", "signed_in")], doer: DOER }), false);
-assert.equal(resumable(give, { conns, sites: [site("onetwo.example", "signed_in", [DOER])], doer: DOER }), true);
-assert.equal(resumable(give, { conns, sites: [site("onetwo.example", "expired", [DOER])], doer: DOER }), false);
-assert.equal(resumable(give, { conns, sites: [site("onetwo.example", "signed_in", [DOER])], doer: null }), false);
-const signin = fixWhy({ kind: "signin", host: "onetwo.example" }, "");
-assert.equal(resumable(signin, { conns, sites: [site("onetwo.example", "signed_in", [DOER])], doer: DOER }), true);
+const give = fixWhy({ kind: "give", host: "shop.example" }, "");
+assert.equal(resumable(give, { conns, sites: [site("shop.example", "signed_in")], doer: DOER }), false);
+assert.equal(resumable(give, { conns, sites: [site("shop.example", "signed_in", [DOER])], doer: DOER }), true);
+assert.equal(resumable(give, { conns, sites: [site("shop.example", "expired", [DOER])], doer: DOER }), false);
+assert.equal(resumable(give, { conns, sites: [site("shop.example", "signed_in", [DOER])], doer: null }), false);
+const signin = fixWhy({ kind: "signin", host: "shop.example" }, "");
+assert.equal(resumable(signin, { conns, sites: [site("shop.example", "signed_in", [DOER])], doer: DOER }), true);
 const recon = fixWhy({ kind: "reconnect", id: "mercury", name: "Mercury" }, "");
 assert.equal(resumable(recon, { conns, sites: [], doer: DOER }), false);
 assert.equal(resumable(recon, { conns: [{ id: "mercury", name: "Mercury", paused: false }], sites: [], doer: DOER }), true);
@@ -121,13 +121,13 @@ assert.equal(resumable("Not done: x", { conns, sites: [], doer: DOER }), false);
 
 // ---- the block box: who acts, one button, and the model's words only as a quote
 
-const bg = blockOf(fixWhy({ kind: "give", host: "onetwo.example" }, words), "model");
+const bg = blockOf(fixWhy({ kind: "give", host: "shop.example" }, words), "model");
 assert.equal(bg.who, "you");
 assert.equal(bg.fix, "give");
 assert.equal(FIX_WORDS.give, "Let this step use your sign-in");
 assert.equal(bg.quote, words);
-assert.ok(bg.what.includes("onetwo.example") && bg.found && bg.then);
-const bs = blockOf(fixWhy({ kind: "signin", host: "onetwo.example" }, ""), "model");
+assert.ok(bg.what.includes("shop.example") && bg.found && bg.then);
+const bs = blockOf(fixWhy({ kind: "signin", host: "shop.example" }, ""), "model");
 assert.equal(bs.fix, "signin");
 assert.equal(bs.href, FORM_SITES_HREF);
 assert.ok(/never types a password/.test(bs.todo));
