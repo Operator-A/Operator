@@ -147,4 +147,9 @@ eq((plain.browserSettings.context as { id: string; persist: boolean }), { id: "c
 ok(server.includes("if (res.status === 400) res = await start(true)") && server.includes("scrubSecrets(bbFailure(") && !/new Error\(`Browserbase \$\{res\.status\} on/.test(server), "start retries once plain, and every Browserbase failure keeps its reason with the key taken out");
 
 ok(/keepAlive, browserSettings: \{ recordSession: false, logSession: false,/.test(server), "the sign-in browser's recording and log settings sit inside browserSettings");
+ok(/outputFileTracingIncludes: \{ "\/\*\*": \["\.\/node_modules\/playwright-core\/browsers\.json"\] \}/.test(read("next.config.ts")), "the driver's browsers.json ships with every function (it is read by a built path the trace can't follow)");
+{
+  const start = server.slice(server.indexOf("async function startSession"), server.indexOf("/** Whether a signed-in page asks"));
+  ok(/catch \(e\) \{\s*await browser\?\.close\(\)\.catch\(\(\) => \{\}\);\s*await endSession\(key, made\.id\);\s*throw e;/.test(start), "a browser that fails after Browserbase made it is ended, never left holding one of the plan's sessions");
+}
 console.log(`check:browser: ${n} checks passed`);

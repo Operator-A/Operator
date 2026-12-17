@@ -152,17 +152,26 @@ async function startSession(org: string, key: string, w: OpenWith): Promise<Sess
   if (!res.ok) throw await bbError(key, res, "start a browser");
   const made = (await res.json()) as { id?: unknown; connectUrl?: unknown };
   if (typeof made.id !== "string" || typeof made.connectUrl !== "string" || !/^wss:\/\//.test(made.connectUrl)) throw new Error("Browserbase didn't return a browser to connect to");
-  const { chromium } = await import("playwright-core");
-  const browser = await chromium.connectOverCDP(made.connectUrl, { timeout: 30_000 });
-  const context = browser.contexts()[0] ?? (await browser.newContext({ viewport: VIEWPORT }));
-  const s: Session = { org, bbId: made.id, browser, context, tabs: new Map(), active: "", nextTab: 1, sends: 0, quiet: 0, addresses: 0, left: 0, site: w.site, allow: w.allow, lift: 0, liftSite: null, lifted: 0, startedAt: Date.now() };
-  await context.route("**/*", (route) => guard(s, route));
-  // a page a site opens by itself becomes a tab while there is room, else it is closed
-  context.on("page", (p) => { if ([...s.tabs.values()].includes(p)) return; if (s.tabs.size >= BROWSER_CAPS.tabs) p.close().catch(() => {}); else addTab(s, p); });
-  const first = context.pages()[0] ?? (await context.newPage());
-  await first.setViewportSize(VIEWPORT).catch(() => {});
-  s.active = addTab(s, first);
-  return s;
+  // Browserbase has a session now: if anything below fails, end it before throwing, or it holds one of the plan's
+  // few browsers until its timeout (the Free plan has 3; leaked ones gave "429 max concurrent sessions")
+  let browser: Browser | null = null;
+  try {
+    const { chromium } = await import("playwright-core");
+    browser = await chromium.connectOverCDP(made.connectUrl, { timeout: 30_000 });
+    const context = browser.contexts()[0] ?? (await browser.newContext({ viewport: VIEWPORT }));
+    const s: Session = { org, bbId: made.id, browser, context, tabs: new Map(), active: "", nextTab: 1, sends: 0, quiet: 0, addresses: 0, left: 0, site: w.site, allow: w.allow, lift: 0, liftSite: null, lifted: 0, startedAt: Date.now() };
+    await context.route("**/*", (route) => guard(s, route));
+    // a page a site opens by itself becomes a tab while there is room, else it is closed
+    context.on("page", (p) => { if ([...s.tabs.values()].includes(p)) return; if (s.tabs.size >= BROWSER_CAPS.tabs) p.close().catch(() => {}); else addTab(s, p); });
+    const first = context.pages()[0] ?? (await context.newPage());
+    await first.setViewportSize(VIEWPORT).catch(() => {});
+    s.active = addTab(s, first);
+    return s;
+  } catch (e) {
+    await browser?.close().catch(() => {});
+    await endSession(key, made.id);
+    throw e;
+  }
 }
 
 /** Whether a signed-in page asks to sign in again (a password box showing): the saved sign-in has likely expired. */
