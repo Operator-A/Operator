@@ -52,9 +52,9 @@ for (const [tool, args, why] of [
   ["apollo_saved_contacts", { label_ids: ["x"] }, /unknown input/],
   ["apollo_people_match", {}, /isn't an Apollo read tool/],
 ] as const) { const r = Ap.checkApolloArgs(tool, args); assert.ok("problem" in r && why.test(r.problem), `${tool} ${JSON.stringify(args)}`); }
-const q = new URLSearchParams(Ap.apolloQuery({ tool: "apollo_people", domains: ["a.com", "b.com"], titles: ["buyer"], seniorities: ["owner"], locations: ["Austin, Texas"], page: 3 }));
+const q = new URLSearchParams(Ap.apolloQuery({ tool: "apollo_people", domains: ["a.com", "b.com"], titles: ["buyer"], seniorities: ["owner"], locations: ["Dayton, Ohio"], page: 3 }));
 assert.deepEqual(q.getAll("q_organization_domains_list[]"), ["a.com", "b.com"]);
-assert.deepEqual([q.get("person_titles[]"), q.get("person_seniorities[]"), q.get("person_locations[]"), q.get("page"), q.get("per_page")], ["buyer", "owner", "Austin, Texas", "3", "25"]);
+assert.deepEqual([q.get("person_titles[]"), q.get("person_seniorities[]"), q.get("person_locations[]"), q.get("page"), q.get("per_page")], ["buyer", "owner", "Dayton, Ohio", "3", "25"]);
 assert.ok(![...q.keys()].some((k) => /reveal|email|phone|waterfall|webhook/.test(k)), "no reveal, email or phone switch is ever sent");
 
 // ---- replies cleaned: named fields only, never an address or phone
@@ -65,8 +65,8 @@ const people = Ap.readPeople({ total_entries: 60, people: [
 ] }, 1);
 assert.deepEqual(people, { rows: [{ id: ID(1), name: "Ana Lo***z", title: "Office manager", company: "Acme", has_email: true, has_direct_phone: false, place: "" }], total: 60, page: 1, pages: 3 });
 assert.ok(!JSON.stringify(people).includes("@") && !JSON.stringify(people).includes("555"), "no address or phone survives");
-const contacts = Ap.readContacts({ pagination: { total_entries: 1 }, contacts: [{ id: ID(2), name: "Bo Chen", title: "Buyer", organization_name: "Shop", email: "bo@shop.example", email_status: "verified", city: "Austin", state: "Texas" }] }, 1);
-assert.deepEqual(contacts.rows, [{ id: ID(2), name: "Bo Chen", title: "Buyer", company: "Shop", has_email: true, email_verified: true, place: "Austin, Texas" }]);
+const contacts = Ap.readContacts({ pagination: { total_entries: 1 }, contacts: [{ id: ID(2), name: "Bo Chen", title: "Buyer", organization_name: "Shop", email: "bo@shop.example", email_status: "verified", city: "Dayton", state: "Ohio" }] }, 1);
+assert.deepEqual(contacts.rows, [{ id: ID(2), name: "Bo Chen", title: "Buyer", company: "Shop", has_email: true, email_verified: true, place: "Dayton, Ohio" }]);
 assert.ok(!JSON.stringify(contacts).includes("@"), "a saved contact's address never reaches the model");
 assert.equal(Ap.readPeople(null, 1).rows.length, 0);
 assert.equal(Ap.readPeople({ total_entries: 99999, people: [] }, 1).pages, 20, "pages stop at the page cap");
