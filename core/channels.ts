@@ -224,7 +224,7 @@ async function recentCards(now: number): Promise<ChannelCard[]> {
   }
   for (const s of fresh) {
     cards.push({
-      key: cardKey("step", s.stepId), kind: "step", who: s.job, dept: null, title: s.kind === "check" ? `Check: ${s.title}` : s.kind === "compare" ? `Pick the better one: ${s.title}` : s.title,
+      key: cardKey("step", s.stepId), kind: "step", who: s.job, dept: null, title: s.kind === "ask" && s.question ? `${s.title} asks: ${cleanAgentText(s.question.question, CHANNEL_CAPS.agentText)}` : s.kind === "check" ? `Check: ${s.title}` : s.kind === "compare" ? `Pick the better one: ${s.title}` : s.title,
       draft: s.output ? cleanAgentText(s.output, CHANNEL_CAPS.agentText) : undefined, createdAt: Date.parse(s.at), expiresAt: null, open: openPath("step", s.stepId),
       // a pick's real choices (decided 2026-12-15): listed so the person can choose before opening OPERATOR
       ...(s.ask === "pick" && s.options.length ? { options: s.options } : {}),

@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
-import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, giveJobStepSignIn, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
+import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, giveJobStepSignIn, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
 import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
 import { hostedToolUse } from "@/dashboard/connectionActions";
 import { Mark } from "@/dashboard/components/mark";
@@ -25,6 +25,7 @@ import { READ_CAPS, isDeskId, readsFiles, readsNote } from "@/core/job-desk-rule
 import { FILE_CAPS, UPLOAD_TYPES, UPLOAD_WORDS, PICTURE_SIZES, SIZE_LABEL, pictureCostWords, takesPictures } from "@/core/job-file-rules";
 import { imageModel, type ImageSize } from "@/core/image-rules";
 import { COMPARE_CAPS } from "@/core/compare-rules";
+import { JOB_ASK_CAPS, MISSING_WORDS, missingOf, type Missing } from "@/core/job-ask-rules";
 import { VIDEO_SECONDS, videoCostWords, type VideoSeconds } from "@/core/video-rules";
 import { ACTION_DONE, ASKS, ASK_WORDS, CLAUDE_DONE, CLAUDE_WAIT_HOURS, TASKS_HREF, PICTURE_DONE, givesPictures, givesWords, PICK_FROM, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, preflightRows, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 
@@ -106,6 +107,58 @@ export function RetryStep({ jobId, stepId, dark = false }: { jobId: string; step
       <button type="button" className={`jb-btn tall${dark ? " dark" : ""}`} disabled={busy} onClick={() => start(async () => setToast(await run(() => retryJobStep(jobId, stepId))))}>{busy ? "Starting…" : "Run again"}</button>
       <Toast t={toast} onDone={() => setToast(null)} />
     </>
+  );
+}
+
+/**
+ * A step's question to the owner (jobs unblock slice 2, the approved mockup's "Needs you · a question"): its words, why,
+ * the answer (one of its options, or typed), Remember this for next time (owner only, kept on Edit map), Answer and carry
+ * on, Skip this step. A question made from gaps offers Carry on / Stop the job.
+ */
+export function AskBox({ jobId, stepId, n, question, options, why, from, owner }: { jobId: string; stepId: string; n: number; question: string; options: readonly string[]; why: string | null; from: "step" | "gap"; owner: boolean }) {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [text, setText] = useState("");
+  const [remember, setRemember] = useState(true);
+  const answer = (v: string) => start(async () => setToast(await run(() => answerJobAsk(jobId, stepId, v, from === "step" && owner && remember))));
+  const value = options.length ? (picked === null ? "" : options[picked]) : text.trim();
+  return (
+    <div className="jb-inner you jb-ask">
+      <span className="jb-chip you">Needs you · a question</span>
+      <span className="jb-lab">{from === "gap" ? "What it couldn’t find (the model’s words)" : "The step asks (its words)"}</span>
+      <p className="jb-askq">{question}</p>
+      {why && <p className="jb-sub jb-askwhy">{from === "gap" ? why : `Why: ${why}`}</p>}
+      {from === "gap" ? (
+        <div className="jb-row wrap">
+          <button type="button" className="jb-btn tall dark" disabled={busy} onClick={() => answer(options[0] ?? "Carry on")}>{busy ? "Saving…" : options[0] ?? "Carry on"}</button>
+          <button type="button" className="jb-btn tall" disabled={busy} onClick={() => answer(options[1] ?? "Stop the job")}>{options[1] ?? "Stop the job"}</button>
+        </div>
+      ) : (
+        <>
+          <span className="jb-lab">Your answer</span>
+          {options.length ? (
+            <div role="radiogroup" aria-label="Answers" className="jb-choice-list">
+              {options.map((o, i) => (
+                <button key={o} type="button" role="radio" aria-checked={picked === i} className={`jb-choice${picked === i ? " on" : ""}`} disabled={busy} onClick={() => setPicked(i)}>
+                  <span className="jb-radio" aria-hidden="true" /><span>{o}</span>
+                </button>
+              ))}
+            </div>
+          ) : <input className="jb-in" value={text} maxLength={300} onChange={(e) => setText(e.target.value)} placeholder="Type your answer" aria-label="Your answer" />}
+          {owner && (
+            <label className="jb-check"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+              <span><b>Remember this for next time</b><span className="jb-sub">Ready to add to step {n}’s directions on Edit map; it goes in when you save.</span></span></label>
+          )}
+          <div className="jb-row wrap">
+            <button type="button" className="jb-btn tall dark" disabled={busy || !value} onClick={() => answer(value)}>{busy ? "Saving…" : "Answer and carry on"}</button>
+            <button type="button" className="jb-btn tall" disabled={busy} onClick={() => start(async () => setToast(await run(() => skipJobAsk(jobId, stepId))))}>Skip this step</button>
+          </div>
+        </>
+      )}
+      <span className="jb-sub">Also in Inbox and on Telegram. Waits {JOB_ASK_CAPS.waitDays} days, then the step blocks.</span>
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </div>
   );
 }
 
@@ -376,6 +429,8 @@ export function StepOffer({ jobId, stepKey, words = ["Allow it", "Keep asking"],
 type Draft = {
   key?: string; title: string; kind: JobStep["kind"]; goesIn: string; comesOut: string; doneWhen: string; waitsOn: string[];
   model: string; instructions: string; tools: string[]; action: string; shape: Shape; check: boolean; doer?: string;
+  /** If something's missing (jobs unblock slice 2): "" is where the step's kind starts (missingOf) */
+  missing: Missing | "";
   /** a teammate on this step (slice 3b): its how comes from the teammate; brief is this job's own words */
   teammate?: string; brief: string;
   op: CalcOp; a: string; b: string; unit: string; ask: Ask; options: string;
@@ -394,10 +449,10 @@ type Draft = {
   /** files a model step reads (picture references slice 3): desk ids and earlier steps' keys, at most READ_CAPS.perStep */
   reads: string[];
 };
-const blank = (model: string, picModel = "", vidModel = ""): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, brief: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "", pickFrom: false, picModel, size: "1024x1024", count: 1, from: "", modelB: "", vidModel, seconds: 5, task: "", desk: [], reads: [] });
+const blank = (model: string, picModel = "", vidModel = ""): Draft => ({ title: "", kind: "model", goesIn: "", comesOut: "", doneWhen: "", waitsOn: [], model, instructions: "", tools: [], action: "", shape: "text", check: false, missing: "", brief: "", op: "multiply", a: "", b: "", unit: "", ask: "done", options: "", pickFrom: false, picModel, size: "1024x1024", count: 1, from: "", modelB: "", vidModel, seconds: 5, task: "", desk: [], reads: [] });
 function toDraft(s: JobStep, model: string, picModel = "", vidModel = ""): Draft {
   const d = { ...blank(model, picModel, vidModel), key: s.key, title: s.title, kind: s.kind, goesIn: s.goesIn, comesOut: s.comesOut, doneWhen: s.doneWhen, waitsOn: [...s.waitsOn] };
-  if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, teammate: s.teammate, brief: s.brief ?? "", ...(s.kind === "action" ? { action: s.action } : { shape: s.shape, check: !!s.check, reads: [...(s.reads ?? [])] }) });
+  if (s.kind === "model" || s.kind === "action") Object.assign(d, { model: s.model, instructions: s.instructions, tools: [...s.tools], doer: s.doer, teammate: s.teammate, brief: s.brief ?? "", missing: s.missing ?? "", ...(s.kind === "action" ? { action: s.action } : { shape: s.shape, check: !!s.check, reads: [...(s.reads ?? [])] }) });
   if (s.kind === "code") Object.assign(d, { op: s.op, unit: s.unit, a: "step" in s.a ? `@${s.a.step}` : String(s.a.value), b: "step" in s.b ? `@${s.b.step}` : String(s.b.value) });
   if (s.kind === "you") Object.assign(d, { ask: s.ask, options: s.options.join("\n"), unit: s.unit, from: s.from ?? "", pickFrom: s.ask === "pick" && !!s.from });
   if (s.kind === "compare") Object.assign(d, { model: s.model, modelB: s.modelB, instructions: s.instructions, doer: s.doer, doerB: s.doerB, doneWhen: "" });
@@ -412,8 +467,8 @@ const side = (v: string) => (v.startsWith("@") ? { step: v.slice(1) } : { value:
 function fromDraft(d: Draft): Record<string, unknown> {
   const base = { key: d.key, title: d.title, kind: d.kind, goesIn: d.goesIn, comesOut: d.comesOut, doneWhen: d.doneWhen, waitsOn: d.waitsOn };
   const tm = d.teammate ? { teammate: d.teammate, ...(d.brief.trim() ? { brief: d.brief } : {}) } : {};
-  if (d.kind === "model") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, shape: d.shape, ...(d.check ? { check: true } : {}), doer: d.doer, ...tm, ...(d.reads.length ? { reads: d.reads } : {}) };
-  if (d.kind === "action") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, action: d.action, doer: d.doer, ...tm };
+  if (d.kind === "model") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, shape: d.shape, ...(d.check ? { check: true } : {}), ...(d.missing ? { missing: d.missing } : {}), doer: d.doer, ...tm, ...(d.reads.length ? { reads: d.reads } : {}) };
+  if (d.kind === "action") return { ...base, model: d.model, instructions: d.instructions, tools: d.tools, action: d.action, ...(d.missing ? { missing: d.missing } : {}), doer: d.doer, ...tm };
   if (d.kind === "code") return { ...base, op: d.op, a: side(d.a), b: side(d.b), unit: d.unit };
   if (d.kind === "compare") return { ...base, model: d.model, modelB: d.modelB, instructions: d.instructions, doer: d.doer, doerB: d.doerB };
   if (d.kind === "picture") return { ...base, model: d.picModel, instructions: d.instructions, size: d.size, count: d.count, doer: d.doer, ...(d.desk.length ? { desk: d.desk } : {}) };
@@ -605,7 +660,7 @@ function ReadChips({ groups, picked, onPick, turnOn }: { groups: readonly ToolGr
  */
 export interface EditorEmbed { onMap: (map: unknown) => void; fresh: Readonly<Record<string, string>>; focus: { key: string; at: number } | null }
 
-export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner, embed, desk = [], recap: r0 = null, recapNums = [], lastRun = null }: { id: string | null; title: string; why: string; department?: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; banner?: { label: string; text: string; words?: string; left?: string[] }; embed?: EditorEmbed;
+export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner, embed, desk = [], recap: r0 = null, recapNums = [], lastRun = null, kept = {} }: { kept?: Readonly<Record<string, readonly string[]>>; id: string | null; title: string; why: string; department?: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; banner?: { label: string; text: string; words?: string; left?: string[] }; embed?: EditorEmbed;
   /** This job's desk pictures with short signed links (picture references slice 2): a picture step ticks them, a video starts from one. */
   desk?: readonly DeskPick[];
   /** The job's recap layout and the numbers its last run had (run recaps slice 2): the Recap panel, saved with the map. */
@@ -917,6 +972,19 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                   <label className="jb-check"><input type="checkbox" checked={d.check} onChange={(e) => put(i, { check: e.target.checked })} />
                     <span><b>Check it first</b><span className="jb-sub">Its words wait for your OK before the next step uses them. Off: it runs on its own.</span></span></label>
                 )}
+                {(d.kind === "model" || d.kind === "action") && (() => {
+                  // If something's missing (jobs unblock slice 2, the approved mockup's step editor setting)
+                  const m = missingOf({ kind: d.kind, missing: d.missing || undefined });
+                  const lines = (kept[keyOf(d, i)] ?? []).filter((l) => !d.instructions.includes(l));
+                  return (<>
+                    <div className="jb-lab2">If something’s missing</div>
+                    <div className="jb-seg" role="radiogroup" aria-label="If something’s missing">{(["carry", "ask"] as const).map((x) => <button key={x} type="button" role="radio" aria-checked={m === x} className={m === x ? "on" : ""} onClick={() => put(i, { missing: x })}>{MISSING_WORDS[x]}</button>)}</div>
+                    <span className="jb-sub">{m === "carry" ? "The step finishes Done, with gaps, says what’s missing, and the job moves on." : "The step stops and asks you whether to carry on without it."} Model steps start on Carry on; tool steps on Stop and ask me.</span>
+                    {lines.length > 0 && <div className="jb-kept"><span className="jb-lab2">From your answers</span>{lines.map((l) => (
+                      <div key={l} className="jb-row wrap"><span className="jb-sub jb-keptl">“{l}”</span><button type="button" className="jb-btn" onClick={() => put(i, { instructions: `${d.instructions.trimEnd()}\n${l}`.trim() })}>Add to directions</button></div>
+                    ))}<span className="jb-sub">It goes into the map when you save.</span></div>}
+                  </>);
+                })()}
                 {d.kind !== "code" && d.kind !== "picture" && d.kind !== "video" && d.kind !== "compare" && d.kind !== "claude" && !(d.kind === "you" && (d.ask === "file" || d.ask === "choose")) && <label>Done when{d.kind === "action" ? " (optional)" : ""}<input value={d.doneWhen} maxLength={300} onChange={(e) => put(i, { doneWhen: e.target.value })} placeholder={d.kind === "action" ? ACTION_DONE : d.kind === "you" ? "You’ve ticked it" : "Every product has a draft of 60 to 90 words"} /></label>}
           </>);
           if (!rows) return (

@@ -5,7 +5,8 @@
 // Audit (in core/jobmaps.ts). A real run makes real model calls and proposals, so preflight also needs real runs on. The
 // client never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
-import { answerStep, answerStepOffer as takeOffer, archiveJob, keepWinner, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, giveStepSignIn, saveJob, setStepLevel, startRun, stopRun } from "@/core/jobmaps";
+import { atLeast } from "@/core/roles";
+import { answerStep, answerStepOffer as takeOffer, archiveJob, keepWinner, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, giveStepSignIn, answerStepAsk, skipStepAsk, saveJob, setStepLevel, startRun, stopRun } from "@/core/jobmaps";
 import { controlsOn } from "./session";
 import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
@@ -126,6 +127,21 @@ export async function startJobRun(id: string, practice: boolean): Promise<Result
 export async function answerJobStep(jobId: string, stepId: string, answer: string): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
   try { const res = await answerStep(stepId, answer, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+
+/**
+ * The answer to a step's question (jobs unblock slice 2): the owner or an approver answers; Remember this for next time is
+ * kept only for the owner, since it becomes a line on Edit map that only the owner's Save puts in the map.
+ */
+export async function answerJobAsk(jobId: string, stepId: string, answer: string, remember: boolean): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try { const res = await answerStepAsk(stepId, answer, { remember: remember && atLeast(me.role, "owner") }, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+
+/** Skip a step that asked (jobs unblock slice 2): it finishes with nothing. Approver. */
+export async function skipJobAsk(jobId: string, stepId: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try { const res = await skipStepAsk(stepId, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
 }
 
 /**

@@ -264,6 +264,29 @@ step whose fix is in: the connection is signed in again, or the site is signed i
 sign-in the owner has since saved moves to the one-tap give. The Sites list names a step by its job and step, never its id.
 `npm run check:unstick` tests it.
 
+## Gaps and questions (jobs unblock slice 2, decided 2026-12-17)
+
+**Done, with gaps.** A model or tool step may finish with the first line `DONE WITH GAPS` and one `GAP:` line per missing
+thing (`readDone`; at most 5 of 140 characters, `JOB_ASK_CAPS` in `core/job-ask-rules.ts`). The gaps are kept on the step
+(`job_map_steps.gaps`), shown on it as "Done, with gaps", and handed on to the next step under "Gaps (what this step
+couldn't find)", so they also reach the run's Recap.
+
+**If something's missing** is each model and tool step's setting (step editor, saved on the map as `missing` only when it
+differs from where it starts): **Carry on and note it** (model steps start here) finishes with the gaps; **Stop and ask me**
+(tool steps start here, since a gap there means a card wasn't made) turns the gaps into a question with Carry on / Stop the job.
+
+**A question.** A step may call `ask_you` once a try with one short question (at most 140 characters; 2 to 4 options or a
+typed answer; a why line). The tool only holds it; after a finished run code saves it on `job_map_steps.ask` and the step
+waits as **Needs you: <question>** (state `yours`), on the job page, in Inbox and as a Telegram card. Nothing else in the job
+stops. An approver answers (or skips the step); the answer is cleaned in code and goes into the step's next try fenced as the
+owner's words (`answerNote`). **Remember this for next time** (owner only) keeps the answer as a line that Edit map offers
+under the step ("From your answers"); it goes into the directions only through the owner's Save. Caps in code: one question a
+try, 2 per step per run, 10 a day per business; a question waits 7 days, then the step blocks. A question asking for a
+password, card number, key or code is refused, and so is a typed answer that looks like one. Code's own causes (slice 1) come
+first: a step that hit a paused connection or a password page gets its fix, not a question. Before
+`20270317090000_job_step_ask.sql` is applied, a step that asks blocks as Not done and gaps only travel in its output.
+`npm run check:job-ask` tests it.
+
 ## A decided card moves its job on at once (2026-12-13)
 
 A tool step holds until its cards are applied. Approving, turning down, cancelling, retrying, editing or sending back a card
