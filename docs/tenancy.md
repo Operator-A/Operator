@@ -487,6 +487,11 @@ it, through `brainPatterns()` in `core/db.ts`, which only `core/shared-brain.ts`
 An owner of the admin business (`OPERATOR_ADMIN_ORG_ID`, `core/admin-org.ts`) can remove another business with all
 its data. Before this, the only way was a hand-written SQL script, table by table.
 
+- **Where**: Settings > Businesses, shown only to owners of the admin business. It lists every business through one
+  service-role function, `admin_businesses(email)`: id, name, when it was made, how many people, last active (latest
+  sign-in or run), the first owner's sign-in address and whether you're a member; nothing else from any business. Remove
+  opens `/settings/businesses/<id>`: what goes, as counts per table from `business_size(org)` worked out in code, and a
+  box where the exact name must be typed before Remove business turns on.
 - **Who**: only an owner of the admin business, never the admin business itself, and only after typing the business's
   exact name (`core/remove-business-rules.ts`). The name is read from the business's own row on the server.
 - **Files first**: `business_files(org)` lists the stored files that belong to it: every object whose name starts with

@@ -202,6 +202,27 @@ export async function removeBusinessRows(orgId: string, name: string): Promise<{
   return ((data ?? []) as { tbl: unknown; n: unknown }[]).map((r) => ({ tbl: String(r.tbl), n: Number(r.n) }));
 }
 
+/** Every business on this deployment, one line each (admin_businesses): id, name, made, people, last active, first owner, and whether `email` is a member. */
+export async function adminBusinesses(email: string): Promise<{ id: string; name: string; createdAt: string; people: number; lastActive: string | null; ownerEmail: string | null; mine: boolean }[]> {
+  if (!env.supabaseUrl || !env.supabaseServiceKey) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set");
+  client ??= createClient(env.supabaseUrl, env.supabaseServiceKey, { auth: { persistSession: false } });
+  const { data, error } = await client.rpc("admin_businesses", { p_email: email });
+  if (error) throw new Error(/admin_businesses/.test(error.message) ? "The businesses list migration (20270314090000_admin_businesses.sql) isn’t applied yet." : error.message);
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+    id: String(r.id), name: String(r.name ?? ""), createdAt: String(r.created_at ?? ""), people: Number(r.people ?? 0),
+    lastActive: r.last_active ? String(r.last_active) : null, ownerEmail: r.owner_email ? String(r.owner_email) : null, mine: r.mine === true,
+  }));
+}
+
+/** How many rows one business has per table (business_size), for the confirm page. Counts only. */
+export async function businessSize(orgId: string): Promise<{ tbl: string; n: number }[]> {
+  if (!env.supabaseUrl || !env.supabaseServiceKey) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set");
+  client ??= createClient(env.supabaseUrl, env.supabaseServiceKey, { auth: { persistSession: false } });
+  const { data, error } = await client.rpc("business_size", { p_org: orgId });
+  if (error) throw new Error(/business_size/.test(error.message) ? "The businesses list migration (20270314090000_admin_businesses.sql) isn’t applied yet." : error.message);
+  return ((data ?? []) as { tbl: unknown; n: unknown }[]).map((r) => ({ tbl: String(r.tbl), n: Number(r.n) }));
+}
+
 export interface Membership { memberId: string; orgId: string; orgName: string; role: string; userId: string | null; addedBy: string | null; createdAt: string | null }
 
 /**

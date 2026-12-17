@@ -17,6 +17,7 @@ sections".)
 | `/settings/limits` | Limits | money and email caps, addresses that get no email (the Vendors card left while no payment action exists, decided 2026-12-15; the `vendors` table and its rule stay) |
 | `/settings/system` | System | OPERATOR’s database and the token vault, read only (moved from Connections, decided 2026-12-05) |
 | `/settings/brain` | Shared brain (where many businesses are hosted) | sharing the business's counts; Playbook and sign-up codes (admin business owners) |
+| `/settings/businesses` | Businesses (admin business owners only) | every business on the deployment; Remove opens `/settings/businesses/<id>`, which removes one with all its data after its exact name is typed (`docs/tenancy.md`) |
 | `/settings/audit` | Audit log | who did what, the latest 25, "Show more" for 100 |
 
 `app/(room)/settings/layout.tsx` draws the page title and the section menu; each section is a

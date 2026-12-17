@@ -1,5 +1,5 @@
 // The sections of Settings (docs/settings.md): one page each under /settings, in menu order. Shared brain
-// shows only on a deployment that hosts many businesses (core/admin-org.ts). Pure, so check:settings-sections
+// shows only on a deployment that hosts many businesses (core/admin-org.ts); Businesses only to the admin business's owners. Pure, so check:settings-sections
 // can read it.
 
 export interface SectionLink { slug: string; label: string; hint: string }
@@ -18,6 +18,9 @@ export const CORE_SECTIONS: readonly SectionLink[] = [
 /** Shared brain, with the playbook and sign-up codes: only where an admin business is set (hostsManyBusinesses). */
 export const BRAIN_SECTION: SectionLink = { slug: "brain", label: "Shared brain", hint: "What OPERATOR learns" };
 
+/** Businesses: every business on the deployment, only for owners of the admin business (remove a business, decided 2026-12-16). */
+export const BUSINESSES_SECTION: SectionLink = { slug: "businesses", label: "Businesses", hint: "Every business on this OPERATOR" };
+
 /** Always last in the menu. */
 export const LAST_SECTIONS: readonly SectionLink[] = [{ slug: "audit", label: "Audit log", hint: "Who did what" }];
 
@@ -26,7 +29,7 @@ export const OLD_ANCHORS: Readonly<Record<string, string>> = { brain: "brain", p
 
 export const sectionHref = (slug: string) => (slug ? `/settings/${slug}` : "/settings");
 
-/** The whole menu: core, then Shared brain where many businesses are hosted, then the audit log. */
-export function sectionMenu(manyBusinesses: boolean): SectionLink[] {
-  return [...CORE_SECTIONS, ...(manyBusinesses ? [BRAIN_SECTION] : []), ...LAST_SECTIONS];
+/** The whole menu: core, then Shared brain where many businesses are hosted, Businesses for the admin business's owners, then the audit log. */
+export function sectionMenu(manyBusinesses: boolean, adminOwner = false): SectionLink[] {
+  return [...CORE_SECTIONS, ...(manyBusinesses ? [BRAIN_SECTION] : []), ...(manyBusinesses && adminOwner ? [BUSINESSES_SECTION] : []), ...LAST_SECTIONS];
 }

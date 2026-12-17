@@ -20,10 +20,15 @@ export function nameMatches(typed: unknown, name: string): boolean {
   return typeof typed === "string" && name.trim() !== "" && typed.trim() === name.trim();
 }
 
+/** Settings > Businesses: only owners of the admin business see it (and only where one is set). */
+export function seesBusinesses(me: { orgId: string; role: string } | null | undefined, adminId: string | null): boolean {
+  return !!me && !!adminId && me.orgId === adminId && me.role === "owner";
+}
+
 /** Why this removal can't go ahead, or null when it can. */
 export function removeBlock(a: RemoveAsk): string | null {
   if (!a.adminId) return "Removing a business needs an admin business on this deployment.";
-  if (a.me.orgId !== a.adminId || a.me.role !== "owner") return "Only owners of the admin business can remove a business.";
+  if (!seesBusinesses(a.me, a.adminId)) return "Only owners of the admin business can remove a business.";
   if (!a.target || !UUID.test(a.target.id)) return "That business doesn't exist.";
   if (a.target.id === a.adminId) return "The admin business can't be removed.";
   if (!nameMatches(a.typed, a.target.name)) return "Type the business's name exactly to remove it.";
