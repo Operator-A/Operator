@@ -52,7 +52,8 @@ the step's doer through `withRun` (trigger `job`), inside the doer's daily budge
 step). The model gets the step's words plus what the steps it waits on handed on, marked as data.
 
 **Done is checked in code.** A model step's result must open with `DONE` (or `NOT DONE: why`); anything else, or a "could
-not" under DONE, is not done. A step that isn't done runs once more with why, then goes to **Blocked** with Run again. A
+not" under DONE, is not done. A step that isn't done goes to **Blocked** (see "A stuck step's way out" below); it runs once
+more by itself only when code has a new note for it (no DONE line, nothing handed back, or a result too long). A
 blocked step holds the steps after it; the rest of the job goes on. The run is done when every step is.
 
 **A tool step with more cards than one run may stage goes on in batches (decided 2026-12-16).** One run stages at most
@@ -234,8 +235,34 @@ The page also no longer breaks on a step saved without `waitsOn`.
 A blocked step says who has to act and what to do, read in code from the reason the engine wrote (`blockOf` in
 `core/jobmap-rules.ts`): a chip (Needs you, Not your fault or Safety rule), What happened in plain words (with the model's own
 words quoted when it said why), What you can do, at most two buttons (Save the map, Raise the budget, Edit what you told it,
-Open the card or Run again; map changes stay owner only) and Details, which folds the engine's own reason. A red bar under the
+Open the card, Run again, Let this step use your sign-in, Sign in again or Sign in to the site; map changes and sign-ins stay
+owner only) and Details, which folds the engine's own reason. A red bar under the
 job's title jumps to the first blocked step. `check:jobmaps` fails on any reason the engine writes that `blockOf` doesn't know.
+
+## A stuck step's way out (jobs unblock slice 1, decided 2026-12-17)
+
+Before, a model step that said NOT DONE ran once more with the same tools and the note "last try wasn't done", and none of the
+13 real blocks that did so got through. Now code reads what happened on the step's own run first (`stuckOf` in
+`core/unstick-rules.ts`, the facts read by `core/unstick.ts`), in this order:
+
+- **A connection it read is paused** (the call's error opens with "<name> is paused" and it is paused now): the step blocks
+  with **Sign in again**, a link to that connection's Sign-ins tab.
+- **A page asked for a password** (`integrations/browser-server.ts` writes the page's host on the call when it shows a
+  password box): if the owner saved a sign-in for that site but this step's doer isn't picked, the box offers **Let this step
+  use your sign-in** (owner only, `giveJobStepSignIn`): one tap adds the doer to the site's picks, as picking it on Sites
+  would, audited, and the step runs again. The site comes from the step's code-written reason, never the request, and the
+  picks stay inside `SITE_CAPS.agentsPerSite`. With no working sign-in, the box links to Browser, Sites: the owner signs in
+  there themselves; OPERATOR never types a password.
+- **The browser never opened a page**: a Browserbase 429 (too many open) waits for the scheduler's next round (at least
+  `UNSTICK_CAPS.busyWaitMs`, 2 minutes) and tries again, at most `UNSTICK_CAPS.busyWaits` (2) times, then blocks as Not your
+  fault; any other start failure blocks with Run again.
+- Otherwise the model's own words stand: **Not done**, quoted, with Edit what you told it and Run again, and no blind retry.
+
+Each reason opens with `Fix:` (or `Browser busy:` while waiting) so `blockOf` reads it back; a model's words only ever follow
+"In its words:" and never pick the fix. Each scheduler round (`tickJobRuns`, `resumeFixed`) starts again by itself a blocked
+step whose fix is in: the connection is signed in again, or the site is signed in and the step is picked. A step waiting on a
+sign-in the owner has since saved moves to the one-tap give. The Sites list names a step by its job and step, never its id.
+`npm run check:unstick` tests it.
 
 ## A decided card moves its job on at once (2026-12-13)
 

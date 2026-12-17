@@ -87,6 +87,10 @@ once, for the agents they pick.
   in off the list.
 - **Sign-in expired**: when a signed-in page shows a password box, the run marks the site's sign-in expired, carries on
   signed out, and the row says Sign in again.
+- **A job step that hits a password page** (jobs unblock slice 1, decided 2026-12-17): the browser writes the page's host on
+  the call (never the field or anything typed), so when the step stops code knows why. If the site has a saved sign-in this
+  step wasn't picked for, the step's box offers Let this step use your sign-in (owner only), which picks it here; otherwise
+  it links here to sign in. A job step is listed by its job and step name (docs/job-maps.md, "A stuck step's way out").
 
 How a run uses it (`planOpen` in `core/browser-site-rules.ts`, `core/tools/browser.ts`): before a page opens, code
 checks the reach, then whether this agent opens that site signed in. A signed-in browser stays on its site: a link or

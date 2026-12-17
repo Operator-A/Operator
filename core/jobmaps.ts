@@ -28,6 +28,10 @@ import { deskFilesById, deskKinds } from "@/core/job-desk";
 import { READ_CAPS, deskIdsOf, deskLine, isDeskId, fenceFile, nameLine, pdfPages, readAs, readLine, readProblem, readTokens, type ReadAs } from "@/core/job-desk-rules";
 import { FILES_MISSING, fileBytes, fileLink, filesInRun, keepFile, oneFile, pickFile, runFiles, stepFiles, takeUpload, uploadSlot, type FileView } from "@/core/job-files";
 import { audit } from "@/core/audit";
+import { unstickFacts } from "@/core/unstick";
+import { listSites, setSitePicks } from "@/core/browser-sites";
+import { SITE_CAPS } from "@/core/browser-site-rules";
+import { UNSTICK_CAPS, busyWaits, busyWhy, fixWhy, readFix, resumable, stuckOf, triesAgain } from "@/core/unstick-rules";
 import { modelClient } from "@/integrations/llm";
 import { modelDef } from "@/integrations/models";
 import { costUsd } from "@/integrations/anthropic";
@@ -540,8 +544,19 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
       return { outcome: `Staged ${r.actions.length} cards; batch ${batch + 1} of this step starts next.`, runId: res.runId };
     }
     if (!done.done) {
-      // one more try, with why it wasn't done; then Blocked with Run again
-      if (attempts <= JOBMAP_CAPS.retries) {
+      // what actually stopped it, read from the run before the model's words (jobs unblock slice 1, decided 2026-12-17):
+      // a fix code can name blocks with that fix; a busy browser waits for the scheduler's next round, at most twice
+      const facts = await unstickFacts();
+      const cause = stuckOf({ calls: r.steps, conns: facts.conns, sites: facts.sites, doer: s.doer });
+      if (cause?.kind === "busy" && busyWaits(row.why) < UNSTICK_CAPS.busyWaits) {
+        const n = busyWaits(row.why) + 1;
+        await db().from("job_map_steps").update({ state: "queued", why: busyWhy(n), attempts, output, ...kept, cost_usd: row.cost_usd + cost }).eq("id", stepId).eq("state", "doing");
+        await enqueue("jobmap_step", { stepId }, `jobmap:${stepId}:busy${n}:${Date.now()}`, Date.now() + UNSTICK_CAPS.busyWaitMs);
+        return { outcome: busyWhy(n), runId: res.runId };
+      }
+      if (cause) return block(fixWhy(cause, done.why), { output, ...kept, cost_usd: row.cost_usd + cost });
+      // one more try only when code has a new note for it (too long, no DONE line): never the same thing again
+      if (triesAgain(done.why, tooLong) && attempts <= JOBMAP_CAPS.retries) {
         await db().from("job_map_steps").update({ state: "queued", why: done.why, attempts, output, ...kept, cost_usd: row.cost_usd + cost }).eq("id", stepId).eq("state", "doing");
         const jobId = await enqueue("jobmap_step", { stepId }, `jobmap:${stepId}:${Date.now()}`);
         if (jobId) await kick(origin, jobId);
@@ -969,6 +984,62 @@ export async function retryStep(stepId: string, me: { email: string }, origin: s
   return { ok: true, text: "Running it again." };
 }
 
+/** Which hidden doer a run's step runs as, read from the run's own saved steps. */
+async function doerOfStep(runId: string, key: string): Promise<string | null> {
+  const { data } = await db().from("job_map_runs").select("steps").eq("id", runId).maybeSingle();
+  const st = (Array.isArray(data?.steps) ? (data!.steps as JobStep[]) : []).find((x) => x.key === key);
+  return st && "doer" in st && typeof st.doer === "string" ? st.doer : null;
+}
+
+/**
+ * "Let this step use your sign-in" (jobs unblock slice 1, decided 2026-12-17): the owner's one tap adds the blocked step's
+ * doer to the site's picks, exactly as picking it on Connections › Browser › Sites would, then the step runs again. The
+ * site comes from the step's own code-written reason, never from the request; the caller checks the owner role first.
+ */
+export async function giveStepSignIn(stepId: string, me: { email: string }, origin: string): Promise<{ ok: boolean; text: string }> {
+  if (!isUuid(stepId)) return { ok: false, text: "That step isn't here." };
+  const { data: row } = await db().from("job_map_steps").select("run_id, key, state, why").eq("id", stepId).maybeSingle();
+  if (!row || row.state !== "blocked") return { ok: false, text: "That step isn't blocked any more." };
+  const f = readFix(row.why as string)?.fix;
+  if (!f || f.kind !== "give") return { ok: false, text: "This step isn't waiting on a sign-in." };
+  const doer = await doerOfStep(row.run_id as string, row.key as string);
+  if (!doer) return { ok: false, text: "This step has no doer. Save the job's map again." };
+  const site = (await listSites().catch(() => null))?.find((x) => x.host === f.host);
+  if (!site || site.status !== "signed_in") return { ok: false, text: `There's no working sign-in for ${f.host}. Sign in again on Connections › Browser › Sites.` };
+  if (!site.agents.includes(doer)) {
+    if (site.agents.length >= SITE_CAPS.agentsPerSite) return { ok: false, text: `At most ${SITE_CAPS.agentsPerSite} steps can use one site's sign-in. Take one off on Connections › Browser › Sites.` };
+    await setSitePicks(site.host, [...site.agents, doer]);
+  }
+  await audit(me, "give_step_sign_in", row.run_id as string, { site: site.host, step: row.key });
+  return retryStep(stepId, me, origin);
+}
+
+/**
+ * Blocked steps whose fix is now in start again by themselves (jobs unblock slice 1): a connection signed in again, or a
+ * site signed in with the step picked. A step waiting on a site the owner has since signed in to, but not given it yet,
+ * moves on to the one-tap "Let this step use your sign-in". Read once per scheduler round, only for running runs.
+ */
+async function resumeFixed(origin: string): Promise<number> {
+  const { data: runs } = await db().from("job_map_runs").select("id, steps").eq("state", "running").limit(JOBMAP_CAPS.activeRuns * 2);
+  if (!runs?.length) return 0;
+  const { data: rows } = await db().from("job_map_steps").select("id, run_id, key, why").in("run_id", runs.map((r) => r.id as string)).eq("state", "blocked").like("why", "Fix:%").limit(100);
+  if (!rows?.length) return 0;
+  const facts = await unstickFacts();
+  const doers = new Map(runs.map((r) => [r.id as string, new Map((Array.isArray(r.steps) ? (r.steps as JobStep[]) : []).map((x) => [x.key, "doer" in x && typeof x.doer === "string" ? x.doer : null]))]));
+  let n = 0;
+  for (const r of rows) {
+    const doer = doers.get(r.run_id as string)?.get(r.key as string) ?? null;
+    const fx = readFix(r.why as string);
+    if (resumable(r.why as string, { ...facts, doer })) {
+      const { data } = await db().from("job_map_steps").update({ state: "waiting", attempts: 0, action_ids: [], previews: null, ended_at: null }).eq("id", r.id as string).eq("state", "blocked").select("run_id");
+      if (data?.length) { n++; await advance(r.run_id as string, origin); }
+    } else if (fx?.fix.kind === "signin" && doer && facts.sites.some((x) => x.host === (fx.fix as { host: string }).host && x.status === "signed_in")) {
+      await db().from("job_map_steps").update({ why: fixWhy({ kind: "give", host: (fx.fix as { host: string }).host }, fx.quote ?? "").slice(0, 400) }).eq("id", r.id as string).eq("state", "blocked");
+    }
+  }
+  return n;
+}
+
 /** Stops a run: nothing more starts; cards already made stay on the Inbox for a person to decide. */
 export async function stopRun(runId: string, me: { email: string }): Promise<{ ok: boolean; text: string }> {
   if (!isUuid(runId)) return { ok: false, text: "That run isn't here." };
@@ -1004,6 +1075,7 @@ export async function wakeClaudeStep(agentRunId: string, origin: string): Promis
 
 /** The scheduler's round (app/api/dispatch): every running run moves on, so steps holding on cards settle. Returns how many moved. */
 export async function tickJobRuns(origin: string): Promise<number> {
+  await resumeFixed(origin).catch((e) => console.error("[jobmaps] resume fixed", e instanceof Error ? e.message : e));
   const { data, error } = await db().from("job_map_runs").select("id").eq("state", "running").limit(JOBMAP_CAPS.activeRuns * 2);
   if (error) return 0;
   let n = 0;

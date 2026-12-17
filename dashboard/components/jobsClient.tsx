@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
-import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
+import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, giveJobStepSignIn, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
 import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
 import { hostedToolUse } from "@/dashboard/connectionActions";
 import { Mark } from "@/dashboard/components/mark";
@@ -104,6 +104,18 @@ export function RetryStep({ jobId, stepId, dark = false }: { jobId: string; step
   return (
     <>
       <button type="button" className={`jb-btn tall${dark ? " dark" : ""}`} disabled={busy} onClick={() => start(async () => setToast(await run(() => retryJobStep(jobId, stepId))))}>{busy ? "Starting…" : "Run again"}</button>
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </>
+  );
+}
+
+/** "Let this step use your sign-in" (jobs unblock slice 1): owner only; the step starts again by itself once given. */
+export function GiveSignIn({ jobId, stepId, label }: { jobId: string; stepId: string; label: string }) {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  return (
+    <>
+      <button type="button" className="jb-btn tall dark" disabled={busy} onClick={() => start(async () => setToast(await run(() => giveJobStepSignIn(jobId, stepId))))}>{busy ? "Giving…" : label}</button>
       <Toast t={toast} onDone={() => setToast(null)} />
     </>
   );
