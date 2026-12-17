@@ -2,7 +2,7 @@
 // Every server action is either audited (adds a row with audit(me, ...) once it has worked) or named
 // below as not audited, with why. A new action fails this check until it is put in one list.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { migration } from "./lib/schema";
 
 const AUDITED = [
@@ -89,6 +89,15 @@ for (const f of files) {
   }
 }
 for (const n of [...AUDITED, ...Object.keys(NOT_AUDITED)]) assert.ok(seen.has(n), `${n} is listed but isn't an action`);
+
+// every audit(...) call anywhere names its action the way the table allows (audit_log_action_check:
+// ^[a-z][a-z0-9_]{1,40}$); a name outside it is never recorded (decided 2026-12-17: "job.draft" was lost)
+const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const f = `${d}/${n}`; return statSync(f).isDirectory() ? (n === "node_modules" || n.startsWith(".") ? [] : walk(f)) : /\.tsx?$/.test(n) ? [f] : []; });
+for (const f of ["core", "dashboard", "app"].flatMap(walk)) {
+  for (const m of readFileSync(f, "utf8").matchAll(/\baudit\([^;]*?,\s*"([^"]*)"/g)) {
+    assert.match(m[1], /^[a-z][a-z0-9_]{1,40}$/, `${f}: audit action "${m[1]}" breaks audit_log_action_check, so its row is never kept`);
+  }
+}
 
 // the table is append-only and every org reads only its own rows
 const sql = migration("20261208090000_audit_log.sql"); // check:baseline checks the same in the public repo

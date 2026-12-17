@@ -51,7 +51,7 @@ async function keep(source: DraftSource, words: string, map: JobMap, left: strin
   // before the wanted migration the draft is kept without it
   if (error && wanted.length && /wanted/.test(error.message)) ({ data, error } = await db().from("job_drafts").insert(row).select("id").single());
   if (error || !data) return { ok: false, text: missing(error?.message ?? "The draft wasn’t saved.") };
-  await audit({ email: by }, "job.draft", data.id as string, { source, title: map.title, steps: map.steps.length, left: left.length });
+  await audit({ email: by }, "job_draft", data.id as string, { source, title: map.title, steps: map.steps.length, left: left.length });
   return { ok: true, id: data.id as string };
 }
 
