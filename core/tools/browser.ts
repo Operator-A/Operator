@@ -25,7 +25,7 @@ export interface BrowserAnswer { ok: boolean; content: Block[] }
 /** One step for Replay, in the runner's own step shape. */
 export interface BrowserStep { tool: string; input: Record<string, unknown>; output: string; ok: boolean; costUsd?: number; ms: number }
 
-interface ServerReply { text?: string; label?: string; image?: string; tabs?: unknown[]; blocked?: "send" | "address" | null; signedOut?: boolean; ms?: number; error?: string }
+interface ServerReply { text?: string; label?: string; image?: string; tabs?: unknown[]; blocked?: "send" | "address" | null; signedOut?: boolean; password?: string | null; ms?: number; error?: string }
 
 const esc = (s: string) => s.replace(/<\/?tool_data/gi, "‹tool_data");
 const data = (s: string) => `<tool_data tool="browser" trusted="no">\n${esc(s)}\n</tool_data>`;
@@ -129,7 +129,9 @@ export function runBrowser(o: {
       return fail((e instanceof Error ? e.message : String(e)).slice(0, 300), c.input);
     }
     if (typeof r?.ms === "number") { liveMs = r.ms; usage.ms = before + doneMs + r.ms; }
-    if (r?.error) return fail(r.error, c.input);
+    // a page asking for a password: its host goes on the step, written by code, so a stuck job step can name the fix
+    const pw = typeof r?.password === "string" && /^[a-z0-9.-]{1,253}$/.test(r.password) ? { password: r.password } : {};
+    if (r?.error) return fail(r.error, { ...c.input, ...pw });
     let text = r.text ?? "";
     if (r.signedOut && typeof current === "string") {
       const gone = current;
@@ -143,7 +145,7 @@ export function runBrowser(o: {
       : [{ type: "text", text: data(text) }, ...(r.image ? [{ type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: r.image } }] : [])];
     o.step({
       tool: BROWSER_TOOL,
-      input: { member, words: stepWords(member, c.input, r.label), ...c.input, ...(shot ? { shot } : {}), ...(r.blocked ? { blocked: r.blocked } : {}), ...(current ? { site: current } : {}) },
+      input: { member, words: stepWords(member, c.input, r.label), ...c.input, ...(shot ? { shot } : {}), ...(r.blocked ? { blocked: r.blocked } : {}), ...(current ? { site: current } : {}), ...pw },
       output: (text || (r.tabs ? `${r.tabs.length} tab${r.tabs.length === 1 ? "" : "s"}` : "")).slice(0, 2000),
       ok: !r.blocked,
       ms: Date.now() - t0,

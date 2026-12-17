@@ -183,6 +183,18 @@ async function asksToSignIn(s: Session, page: Page): Promise<boolean> {
   return (await page.locator('input[type="password"]:visible').count().catch(() => 0)) > 0;
 }
 
+/**
+ * The host of a page that asks for a password (any password box, shown or not: a store's password page keeps it behind a
+ * button), or null. Code reads it off the page's own address, so a stuck job step can say which site needs a sign-in
+ * (docs/job-maps.md, jobs unblock slice 1). Nothing is typed: Look never fills a password field.
+ */
+async function passwordHost(page: Page): Promise<string | null> {
+  let host = "";
+  try { const u = new URL(page.url()); if (u.protocol !== "https:" && u.protocol !== "http:") return null; host = u.hostname.toLowerCase(); } catch { return null; }
+  if (!host) return null;
+  return (await page.locator('input[type="password"]').count().catch(() => 0)) > 0 ? host : null;
+}
+
 /** A run's browser, only for the business that opened it. */
 function mine(run: string, org: string): Session | undefined {
   const s = sessions.get(run);
@@ -371,7 +383,7 @@ async function act(run: string, org: string, member: string, raw: unknown): Prom
     }
     case "scroll_to": await at(page!, i.target as Target)!.scrollIntoViewIfNeeded({ timeout: 8_000 }); text = "Scrolled to it."; break;
     case "type": {
-      if (await inPage<boolean>(page!, SECRET_FIELD, null).catch(() => false)) return { error: "Look never types into a password, card or code field." };
+      if (await inPage<boolean>(page!, SECRET_FIELD, null).catch(() => false)) return { error: "Look never types into a password, card or code field.", password: await passwordHost(page!) };
       await page!.keyboard.type(String(i.text), { delay: 10 });
       text = "Typed.";
       break;
@@ -391,7 +403,7 @@ async function act(run: string, org: string, member: string, raw: unknown): Prom
     case "get_page_text": text = cutText(await page!.evaluate(() => document.body?.innerText ?? "").catch(() => "")); break;
     case "form_input": {
       const t = i.target as { ref: string };
-      if (await inPage<boolean>(page!, SECRET_FIELD, t.ref).catch(() => false)) return { error: "Look never fills a password, card or code field." };
+      if (await inPage<boolean>(page!, SECRET_FIELD, t.ref).catch(() => false)) return { error: "Look never fills a password, card or code field.", password: await passwordHost(page!) };
       const loc = page!.locator(`[data-op-ref="${t.ref}"]`).first();
       const tag = await loc.evaluate((el) => `${el.tagName.toLowerCase()}:${(el.getAttribute("type") || "").toLowerCase()}`, null, { timeout: 8_000 });
       if (tag.startsWith("select")) await loc.selectOption(String(i.value), { timeout: 8_000 }).catch(() => loc.selectOption({ label: String(i.value) }, { timeout: 8_000 }));
@@ -423,7 +435,8 @@ async function act(run: string, org: string, member: string, raw: unknown): Prom
   const blocked = s.sends > sends || (acted && s.quiet > quiet) ? "send" : s.addresses > addresses || s.left > left ? "address" : null;
   const why = blocked === "send" ? BLOCKED_SEND : s.left > left && s.addresses === addresses ? (s.site ? LEFT_SITE : BLOCKED_ADDRESS) : BLOCKED_ADDRESS;
   if (blocked) text = `${why}${text ? ` ${text}` : ""}`;
-  return { ...(tabsOnly ? {} : { text }), ...(label ? { label } : {}), ...(image ? { image } : {}), tabs: await tabList(s), blocked, ...(signedOut ? { signedOut } : {}), site: s.site, ms: Date.now() - s.startedAt };
+  const password = !tabsOnly && now ? await passwordHost(now) : null;
+  return { ...(tabsOnly ? {} : { text }), ...(label ? { label } : {}), ...(image ? { image } : {}), tabs: await tabList(s), blocked, ...(signedOut ? { signedOut } : {}), ...(password ? { password } : {}), site: s.site, ms: Date.now() - s.startedAt };
 }
 
 const HOST = /^[a-z0-9.-]{4,253}$/;

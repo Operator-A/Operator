@@ -5,7 +5,7 @@
 // Audit (in core/jobmaps.ts). A real run makes real model calls and proposals, so preflight also needs real runs on. The
 // client never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
-import { answerStep, answerStepOffer as takeOffer, archiveJob, keepWinner, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, saveJob, setStepLevel, startRun, stopRun } from "@/core/jobmaps";
+import { answerStep, answerStepOffer as takeOffer, archiveJob, keepWinner, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, giveStepSignIn, saveJob, setStepLevel, startRun, stopRun } from "@/core/jobmaps";
 import { controlsOn } from "./session";
 import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
@@ -174,6 +174,12 @@ export async function answerStepOffer(jobId: string, key: string, take: boolean)
 export async function retryJobStep(jobId: string, stepId: string): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
   try { const res = await retryStep(stepId, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+
+/** "Let this step use your sign-in" on a blocked step (jobs unblock slice 1): the site's sign-in is the owner's to give. */
+export async function giveJobStepSignIn(jobId: string, stepId: string): Promise<Result> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  try { const res = await giveStepSignIn(stepId, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
 }
 
 /** Stops a run. Approver. */

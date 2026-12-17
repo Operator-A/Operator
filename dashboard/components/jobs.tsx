@@ -6,11 +6,12 @@ import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
 import { ASK_WORDS, givesPictures, moneyWords, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, pickChoices, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { jobFileFor } from "@/core/job-catalog-rules";
 import { OPERATOR_VERSION } from "@/core/version";
-import { AnswerStep, CheckStep, ClampWhy, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, StartRun, StepFold, StepLevel, StepOffer, StopRun, type FoldHead } from "./jobsClient";
+import { AnswerStep, CheckStep, ClampWhy, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, GiveSignIn, StartRun, StepFold, StepLevel, StepOffer, StopRun, type FoldHead } from "./jobsClient";
 import { Mark } from "./mark";
 import type { MarkData } from "@/core/connection-marks";
 import { stepMarks, type StepMarks } from "@/dashboard/step-marks";
 import { BLOCK_WHO, CHECK_CLEAN, FIX_WORDS, SENT_BACK, TASKS_HREF, blockOf, pulseKey, type BlockFix, type checkClean } from "@/core/jobmap-rules";
+import { BUSY, UNSTICK_CAPS, busyWaits } from "@/core/unstick-why";
 import { overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
 import { OverviewMap } from "./overview";
 import { InClaude } from "./inClaude";
@@ -257,6 +258,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                     {s.kind === "action" && handoffs[s.key] && <><span className="jb-fk">Level</span><span className="jb-fv"><StepLevel jobId={job.id} stepKey={s.key} allow={handoffs[s.key].level !== "draft"} owner={owner} canAct={canAct} undoMinutes={undoMinutes} /></span></>}
                   </div>
                   {going && (st === "doing" || st === "queued") && <PulseLine stepKey={s.key} />}
+                  {going && st === "queued" && r?.why?.startsWith(BUSY) && <div className="jb-inner"><span className="jb-chip grey">{BLOCK_WHO.us}</span><span>The browser was busy (too many open at once). Waiting, then trying again by itself. Try {busyWaits(r.why)} of {UNSTICK_CAPS.busyWaits}.</span></div>}
                   <span className={`jb-done ${st === "done" ? "ok" : ""}`}>{st === "done" ? "✓ " : ""}Done when: {doneWords(s)}</span>
                   {r?.output && st !== "yours" && (
                     <details className="jb-out" open={!recap && st === "done" && r.output.length < 600}>
@@ -479,6 +481,8 @@ function BlockBox({ jobId, stepId, why, kind, canAct, owner }: { jobId: string; 
     if (f === "retry") return canAct ? <RetryStep key={f} jobId={jobId} stepId={stepId} dark={dark} /> : null;
     if (f === "card") return <Link key={f} href="/inbox" className={cls}>{FIX_WORDS.card}</Link>;
     if (f === "task") return owner ? <Link key={f} href={TASKS_HREF} className={cls}>{FIX_WORDS.task}</Link> : null;
+    if (f === "give") return owner ? <GiveSignIn key={f} jobId={jobId} stepId={stepId} label={FIX_WORDS.give} /> : null;
+    if (f === "reconnect" || f === "signin") return owner && b.href ? <Link key={f} href={b.href} className={cls}>{FIX_WORDS[f]}</Link> : null;
     return owner ? <Link key={f} href={edit} className={cls}>{FIX_WORDS[f]}</Link> : null;
   };
   const btns = [b.fix && btn(b.fix, true), b.alt && btn(b.alt, false)].filter(Boolean);
@@ -488,8 +492,10 @@ function BlockBox({ jobId, stepId, why, kind, canAct, owner }: { jobId: string; 
       <span className="jb-lab">What happened</span>
       <p>{b.what}{b.quote && <> In its words: <q>{b.quote}</q></>}</p>
       <span className="jb-lab">What you can do</span>
-      <p>{b.todo}{!owner && (b.fix === "save" || b.fix === "budget" || b.fix === "edit") ? " Only the owner can change the map." : ""}</p>
+      <p>{b.todo}{!owner && (b.fix === "save" || b.fix === "budget" || b.fix === "edit") ? " Only the owner can change the map." : ""}{!owner && (b.fix === "give" || b.fix === "reconnect" || b.fix === "signin") ? " Only the owner can do this." : ""}</p>
+      {b.found && <span className="jb-sub">{b.found}</span>}
       {btns.length > 0 && <div className="jb-row wrap">{btns}</div>}
+      {b.then && <span className="jb-sub">{b.then}</span>}
       {why && <details className="jb-why"><summary>Details</summary><code>{why}</code></details>}
     </div>
   );
