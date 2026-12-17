@@ -469,6 +469,80 @@ the business that owns the app. To confirm on the first real sign-in: Meta's doc
 dialog takes PKCE, or whether a token from a limited-access Marketing API app expires (when Meta sends
 no `expires_in`, the sign-in is kept with no expiry and pauses on Meta's first refusal).
 
+## Instagram on our own server (Instagram and TikTok slice 1)
+
+Agents read the business's own Instagram professional account: its numbers, its latest posts, new comments on
+them and the last day's messages. Our server runs in the app over the Instagram API with Instagram Login
+(`graph.instagram.com`, one pinned version, `IG_VERSION`), signed in with Connect on the Instagram product of
+OPERATOR's Meta app (`INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET` in Vercel). No Facebook Page is needed.
+
+- **Profile** (`core/mcp-rules.ts`, auth `instagram`): `instagram` asks for `instagram_business_basic`,
+  `instagram_business_manage_comments` and `instagram_business_manage_messages`. Read tools
+  `instagram_account`, `instagram_posts`, `instagram_comments`, `instagram_messages`. No write tools.
+- **The manage permissions could also reply.** Instagram has no read-only permission for comments or messages,
+  so, as with Mailchimp keys, our own server is the limit: it makes GET requests only, and Connections says so
+  (`limitNote`). Replies, hiding and posting come later as gateway action types on their own sign-ins.
+  `igPermissionProblem` refuses a sign-in that lacks one of the three or holds anything beyond them and
+  `instagram_business_content_publish` (Instagram may keep a permission one person granted the app before).
+- **The sign-in:** a state check (Instagram Login takes no PKCE), the code traded for a short sign-in, then at
+  once for the long one (about 60 days). It has no refresh token: in its last 10 days (`IG_RENEW_DAYS`) it is
+  renewed in place on the next use; if that fails while it still works, it is used as is, and once it is refused
+  the sign-in pauses until the owner signs in again. A personal account is refused (switch to business or
+  creator). Disconnect forgets it here; Instagram has no revoke address, so removing OPERATOR entirely is done in
+  Instagram (Settings > Website permissions > Apps and websites).
+- **What the reads return** (`core/instagram-rules.ts`): the account (handle, followers, following, posts); up to
+  25 latest posts with likes and comments, and for the newest 10 reach, views, saves and shares, with engagement
+  rate ((likes + comments + saves + shares) / reach) and totals worked out in code (a number Instagram didn't
+  give is null, never guessed); comments on the latest posts that have any, over 1 to 30 days, marked answered
+  when the account replied under one (at most 50 listed); and conversations updated in the last 24 hours with
+  their last messages, whether each waits on the business and the hours left in Meta's 24-hour reply window.
+  Captions, comments, handles and messages are untrusted data, cut and on one line; links are kept only on
+  instagram.com.
+- **Agents** read them in jobs and runs as the catalog tools of the same names, group `instagram`, needing
+  `INSTAGRAM_CONNECTED`.
+- **Files:** `integrations/instagram-server.ts` is the only file that calls Instagram, and only
+  `integrations/mcp.ts` reaches it (lint, `check:mcp`, `check:social`).
+
+**Setting it up (once, for OPERATOR's Meta app):**
+1. At developers.facebook.com, open OPERATOR's app, Add product, Instagram, Set up, then "API setup with
+   Instagram login".
+2. Under "Set up Instagram business login", add `https://<domain>/connections/instagram/callback` as a
+   Redirect URL and save.
+3. Copy the Instagram app ID and Instagram app secret shown there (not the Meta App ID) into
+   `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET`.
+4. Until the app passes App Review for the three permissions, only Instagram accounts added as Instagram
+   testers (App roles) can connect.
+
+## TikTok on our own server (Instagram and TikTok slice 1)
+
+Agents read the business's own TikTok account: its numbers and its latest public videos. Our server runs in the
+app over TikTok's open API (`open.tiktokapis.com/v2`), signed in with Connect on OPERATOR's TikTok developer app
+(Login Kit, `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET` in Vercel).
+
+- **Profile** (`core/mcp-rules.ts`, auth `tiktok`): `tiktok` asks for `user.info.basic`, `user.info.stats` and
+  `video.list`. Read tools `tiktok_account` and `tiktok_videos`. No write tools.
+- **No comments or messages.** TikTok's open API gives businesses neither (only its Research API and approved
+  partners), so there are none here.
+- **The sign-in:** a state check, then exactly the profile's scopes and a refresh token, or the sign-in is
+  cancelled at TikTok and not kept. The 24-hour access token is refreshed on use with the refresh token (about a
+  year). Disconnect cancels it at TikTok (`/oauth/revoke/`).
+- **What the reads return** (`core/tiktok-rules.ts`): the account (name, followers, following, total likes,
+  videos) and up to 20 latest public videos with views, likes, comments, shares, engagement rate
+  ((likes + comments + shares) / views) and totals with average views, all worked out in code. Titles are
+  untrusted data; links are kept only on tiktok.com.
+- **Agents** read them as `tiktok_account` and `tiktok_videos`, group `tiktok`, needing `TIKTOK_CONNECTED`.
+- **Files:** `integrations/tiktok-server.ts` is the only file that calls TikTok, and only `integrations/mcp.ts`
+  reaches it (lint, `check:mcp`, `check:social`).
+
+**Setting it up (once, for OPERATOR's TikTok app):**
+1. At developers.tiktok.com, Manage apps, Connect an app, and fill in the app's name, icon, category, terms and
+   privacy addresses.
+2. Add products: Login Kit (Web) with redirect URI `https://<domain>/connections/tiktok/callback`, and Display
+   API. Under Scopes, tick `user.info.basic`, `user.info.stats` and `video.list`.
+3. Copy the Client key and Client secret into `TIKTOK_CLIENT_KEY` and `TIKTOK_CLIENT_SECRET`.
+4. Until TikTok approves the app (Submit for review), only accounts added under Sandbox > Target users can
+   connect.
+
 ## WooCommerce on our own server (card 254)
 
 WooCommerce's own MCP adapter is a plugin each store installs, still in preview, signed in with a

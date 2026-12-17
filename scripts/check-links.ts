@@ -7,7 +7,7 @@ import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 // files that hold an outside service's API paths, not OPERATOR addresses
-const OUTSIDE_PATHS = new Set(["core/mailchimp-rules.ts"]);
+const OUTSIDE_PATHS = new Set(["core/mailchimp-rules.ts", "core/instagram-rules.ts", "core/tiktok-rules.ts"]);
 
 const routes = new Set<string>();
 const top = (dir: string) => {

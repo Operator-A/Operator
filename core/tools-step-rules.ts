@@ -6,7 +6,7 @@ import { checkServiceName } from "@/core/connector-rules";
 import { MCP_SERVERS, type McpId } from "@/core/mcp-rules";
 import type { FactTopic } from "@/core/setup-rules";
 
-export type ToolTileId = "shopify" | "mercury" | "klaviyo" | "gmail" | "analytics" | "calendar" | "stripe" | "mailchimp" | "woo" | "hubspot" | "meta" | "quickbooks" | "square" | "github";
+export type ToolTileId = "shopify" | "mercury" | "klaviyo" | "gmail" | "analytics" | "calendar" | "stripe" | "mailchimp" | "woo" | "hubspot" | "meta" | "quickbooks" | "square" | "instagram" | "tiktok" | "github";
 
 export interface ToolTile {
   id: ToolTileId;
@@ -145,6 +145,25 @@ export const TOOL_TILES: readonly ToolTile[] = [
     ],
   },
   {
+    id: "instagram", name: "Instagram", gives: "Your posts and their numbers, new comments and messages", mcp: "instagram",
+    steps: [
+      "Check the business’s Instagram is a professional account: in Instagram, open Settings, Account type and tools. It should say Business or Creator.",
+      "Tap Connect Instagram below. Instagram’s own sign-in page opens.",
+      "Sign in with the business’s Instagram account.",
+      "Instagram lists what OPERATOR asks for. Leave every box ticked and tap Allow.",
+      "Back here, check that the handle shown is the business’s.",
+    ],
+  },
+  {
+    id: "tiktok", name: "TikTok", gives: "Your account’s numbers and your videos’ views", mcp: "tiktok",
+    steps: [
+      "Tap Connect TikTok below. TikTok’s own sign-in page opens.",
+      "Sign in with the business’s TikTok account.",
+      "TikTok lists what OPERATOR asks for. Tap Authorize.",
+      "Back here, check that the name shown is the business’s.",
+    ],
+  },
+  {
     id: "github", name: "GitHub", gives: "Open pull requests, issues and checks, read only", mcp: "github",
     steps: [
       "Tap Connect GitHub below. GitHub’s own sign-in page opens.",
@@ -211,6 +230,12 @@ export const SCOPE_WORDS: Record<string, string> = {
   write_inventory: "set an item’s stock count at a location, only after you approve each change",
   write_products: "rewrite a product’s description and SEO text, after you approve (later on its own, once it has earned trust); never prices or deletes",
   write_merchant_managed_fulfillment_orders: "mark an order you ship yourself shipped, with a tracking number, only after you approve each one. Shopify then emails the customer its shipping confirmation",
+  instagram_business_basic: "see your Instagram account’s handle, followers and posts",
+  instagram_business_manage_comments: "read the comments on your posts. Instagram’s permission can also reply; our server only reads with this sign-in",
+  instagram_business_manage_messages: "read messages people sent the account in the last day. Instagram’s permission can also reply; our server only reads with this sign-in",
+  "user.info.basic": "see your TikTok account’s name",
+  "user.info.stats": "see your followers, total likes and number of videos",
+  "video.list": "see your public videos and their views, likes, comments and shares. It can’t post or delete anything",
   write_discounts: "create a percent-off discount code you approved, inside your caps on Settings (most off, uses and days). It never changes or deletes a code",
 };
 
@@ -223,7 +248,7 @@ export function permissionsOf(tile: ToolTile): { scope: string; words: string }[
 
 /** A tool's `needs` setting that means a tile must be connected. */
 export const NEED_TILE: Record<string, ToolTileId> = {
-  SHOPIFY_CONNECTED: "shopify", MERCURY_CONNECTED: "mercury", KLAVIYO_CONNECTED: "klaviyo", GMAIL_CONNECTED: "gmail", ANALYTICS_CONNECTED: "analytics", CALENDAR_CONNECTED: "calendar", CALENDAR_HOLDS_CONNECTED: "calendar", MAILCHIMP_CONNECTED: "mailchimp", MAILCHIMP_DRAFTS_CONNECTED: "mailchimp", WOO_CONNECTED: "woo", WOO_NOTES_CONNECTED: "woo", HUBSPOT_CONNECTED: "hubspot", HUBSPOT_DEALS_CONNECTED: "hubspot", META_CONNECTED: "meta", META_PAUSES_CONNECTED: "meta", STRIPE_CONNECTED: "stripe", QUICKBOOKS_CONNECTED: "quickbooks", SQUARE_CONNECTED: "square", GITHUB_CONNECTED: "github",
+  SHOPIFY_CONNECTED: "shopify", MERCURY_CONNECTED: "mercury", KLAVIYO_CONNECTED: "klaviyo", GMAIL_CONNECTED: "gmail", ANALYTICS_CONNECTED: "analytics", CALENDAR_CONNECTED: "calendar", CALENDAR_HOLDS_CONNECTED: "calendar", MAILCHIMP_CONNECTED: "mailchimp", MAILCHIMP_DRAFTS_CONNECTED: "mailchimp", WOO_CONNECTED: "woo", WOO_NOTES_CONNECTED: "woo", HUBSPOT_CONNECTED: "hubspot", HUBSPOT_DEALS_CONNECTED: "hubspot", META_CONNECTED: "meta", META_PAUSES_CONNECTED: "meta", STRIPE_CONNECTED: "stripe", QUICKBOOKS_CONNECTED: "quickbooks", SQUARE_CONNECTED: "square", GITHUB_CONNECTED: "github", INSTAGRAM_CONNECTED: "instagram", TIKTOK_CONNECTED: "tiktok",
 };
 
 /**
@@ -296,7 +321,7 @@ export const TOOL_CATEGORIES: readonly ToolCategory[] = [
   part({ id: "ads", covers: "paid ads on social media or search", area: "Ads", core: false, topic: "channels", learns: "spend and what each ad brought in", question: "Where do you run ads?", value: "See what each dollar of ads brought back.", ready: "Your ad numbers are in reach.",
     tools: [{ name: "Meta Ads", tile: "meta" }, { name: "Google Ads" }, { name: "TikTok Ads" }] }),
   part({ id: "social", covers: "social media posts", area: "Social", core: false, topic: "channels", learns: "posts and what people respond to", question: "Where do you post?", value: "Posts get drafted from what your customers respond to. You approve each one.", ready: "Your posts are in reach.",
-    tools: [{ name: "Instagram" }, { name: "Facebook" }, { name: "TikTok" }] }),
+    tools: [{ name: "Instagram", tile: "instagram" }, { name: "Facebook" }, { name: "TikTok", tile: "tiktok" }] }),
   part({ id: "support", covers: "where customer questions and help requests land", area: "Customer support", core: false, topic: "customers", learns: "what customers ask and how long they wait", question: "Where do customer questions land?", value: "Replies get drafted for the common questions.", ready: "Your support inbox is in reach.",
     tools: [{ name: "Gorgias" }, { name: "Zendesk" }, { name: "Help Scout" }] }),
   part({ id: "bookings", covers: "appointments and online booking", area: "Bookings", core: false, topic: "sells", learns: "appointments, no-shows and busy hours", question: "What do people book you through?", value: "Open slots and no-shows get followed up.", ready: "Your bookings are in reach.",

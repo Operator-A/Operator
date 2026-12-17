@@ -12,6 +12,8 @@ import { SHOPIFY_TOOLS } from "@/core/shopify-queries";
 import { STRIPE_DRAFT_TOOL, STRIPE_READ_TOOLS } from "@/core/stripe-rules";
 import { QBO_CATEGORIZE, QBO_CATEGORIZE_TOOL, QBO_READ_TOOLS, QBO_SCOPE } from "@/core/quickbooks-rules";
 import { GITHUB_API, GITHUB_SCOPES, GITHUB_TOOLS } from "@/core/github-rules";
+import { IG_API, IG_READ_PERMS, IG_TOOLS } from "@/core/instagram-rules";
+import { TT_API, TT_READ_SCOPES, TT_TOOLS } from "@/core/tiktok-rules";
 import { SQUARE_DRAFT_TOOL, SQUARE_HOST, SQUARE_INVOICE, SQUARE_READ_TOOLS, SQUARE_SCOPES } from "@/core/square-rules";
 import { SHOPIFY_COPY, SHOPIFY_COPY_TOOL, SHOPIFY_DISCOUNT, SHOPIFY_DISCOUNT_TOOL, SHOPIFY_REFUND, SHOPIFY_REFUND_TOOL, SHOPIFY_SHIP, SHOPIFY_SHIP_TOOL, SHOPIFY_STOCK, SHOPIFY_STOCK_TOOL, SHOPIFY_TAGS, SHOPIFY_TAGS_TOOL, SHOPIFY_WRITE_SCOPES } from "@/core/shopify-actions";
 
@@ -35,9 +37,12 @@ export interface McpServer {
    * Square's own page with the app's Square application (SQUARE_CLIENT_ID and SQUARE_CLIENT_SECRET).
    * "github": a server we run ourselves on the business's install of OPERATOR's GitHub App. Connect signs a
    * person in once, only to list the installs they can reach; no person's token is kept. Each call mints a
-   * read-only installation token (GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY).
+   * read-only installation token (GITHUB_APP_ID and GITHUB_APP_PRIVATE_KEY). "instagram": a server we run ourselves,
+   * signed in on Instagram's own page (Business Login for Instagram) with the Instagram product of OPERATOR's Meta app
+   * (INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET). "tiktok": a server we run ourselves, signed in on TikTok's own page
+   * (Login Kit) with OPERATOR's TikTok developer app (TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET).
    */
-  auth: "oauth" | "token" | "google" | "meta" | "intuit" | "square" | "github";
+  auth: "oauth" | "token" | "google" | "meta" | "intuit" | "square" | "github" | "instagram" | "tiktok";
   /** The server's address (for a token server, the API our own server calls), with read-only switches on where it has them. */
   url: string;
   /** The only tools code may call on it, by the server's own names. Read tools only. */
@@ -479,6 +484,39 @@ export const MCP_SERVERS = {
     writeTools: [{ tool: "meta_pause_ad", actionType: "meta.pause_ad" }],
     signInHint: "Sign in with the same Facebook account and allow OPERATOR to manage your ads. Only the gateway uses this sign-in, to pause an ad you approved; it can’t change a budget or start anything.",
   },
+  instagram: {
+    id: "instagram",
+    name: "Instagram",
+    job: "Agents read your posts, their numbers, new comments and messages with it.",
+    scopeWords: "read posts, comments and messages",
+    limitNote: "Instagram's comment and message permissions could also reply. OPERATOR’s server only reads with this sign-in.",
+    // Our own server (integrations/instagram-server.ts, Instagram and TikTok slice 1) over the Instagram API with
+    // Instagram Login. Reading comments and messages takes manage_comments and manage_messages, which could also reply;
+    // the server has GETs only. Replies and posts come later as gateway action types on their own sign-ins.
+    auth: "instagram",
+    url: IG_API,
+    readTools: IG_TOOLS,
+    reportTools: [],
+    scopes: IG_READ_PERMS,
+    writeTools: [],
+    signInHint: "Sign in with the business’s Instagram professional (business or creator) account and leave every box ticked.",
+  },
+  tiktok: {
+    id: "tiktok",
+    name: "TikTok",
+    job: "Agents read your account’s numbers and your videos’ views and likes with it.",
+    scopeWords: "read profile, its counts and public videos",
+    // Our own server (integrations/tiktok-server.ts, Instagram and TikTok slice 1) over TikTok's open API with Login Kit:
+    // the profile, its counts and the account's own public videos. TikTok's open API has no comments or messages for
+    // businesses, so there are none here.
+    auth: "tiktok",
+    url: TT_API,
+    readTools: TT_TOOLS,
+    reportTools: [],
+    scopes: TT_READ_SCOPES,
+    writeTools: [],
+    signInHint: "Sign in with the business’s TikTok account and tap Authorize.",
+  },
   browser: {
     id: "browser",
     name: "Browser",
@@ -545,8 +583,8 @@ export function mayReport(id: string, tool: string): boolean {
 export const isHosted = (id: McpId) => MCP_SERVERS[id].auth === "oauth";
 /** Servers we run ourselves, signed in on Google's page with our own OAuth client. */
 export const isGoogle = (id: McpId) => MCP_SERVERS[id].auth === "google";
-/** Servers we run ourselves, signed in on the service's own page with the app's own OAuth client or app: Google, Meta, Intuit and Square. */
-export const isAppSignIn = (id: McpId) => ["google", "meta", "intuit", "square"].includes(MCP_SERVERS[id].auth);
+/** Servers we run ourselves, signed in on the service's own page with the app's own OAuth client or app: Google, Meta, Intuit, Square, Instagram and TikTok. */
+export const isAppSignIn = (id: McpId) => ["google", "meta", "intuit", "square", "instagram", "tiktok"].includes(MCP_SERVERS[id].auth);
 export const isMeta = (id: McpId) => MCP_SERVERS[id].auth === "meta";
 /** Our own GitHub server, on the business's install of OPERATOR's GitHub App: no person's token is kept. */
 export const isGitHubApp = (id: McpId) => MCP_SERVERS[id].auth === "github";

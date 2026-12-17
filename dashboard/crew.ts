@@ -5,7 +5,7 @@
 import type { Days } from "@/core/days-rules";
 
 export type Tier = "Report" | "Draft" | "Act";
-export type IntegrationId = "shopify" | "mercury" | "notion" | "email" | "gmail" | "gmail_read" | "claude" | "web" | "supabase" | "github" | "klaviyo" | "mercury_write" | "mercury_files" | "klaviyo_drafts" | "vault" | "ga4" | "calendar" | "calendar_holds" | "stripe" | "stripe_drafts" | "mailchimp" | "mailchimp_drafts" | "woo" | "woo_notes" | "hubspot" | "hubspot_deals" | "meta" | "meta_pauses" | "quickbooks" | "square" | "browser";
+export type IntegrationId = "shopify" | "mercury" | "notion" | "email" | "gmail" | "gmail_read" | "claude" | "web" | "supabase" | "github" | "klaviyo" | "mercury_write" | "mercury_files" | "klaviyo_drafts" | "vault" | "ga4" | "calendar" | "calendar_holds" | "stripe" | "stripe_drafts" | "mailchimp" | "mailchimp_drafts" | "woo" | "woo_notes" | "hubspot" | "hubspot_deals" | "meta" | "meta_pauses" | "quickbooks" | "square" | "instagram" | "tiktok" | "browser";
 
 export interface Schedule {
   kind: "manual" | Days;
