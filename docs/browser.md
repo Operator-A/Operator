@@ -104,6 +104,13 @@ agent looks signed out at any public site.
 Use a separate, low-privilege account where a site allows it: Browserbase holds the saved session, and a picked agent
 can read anything that account can see.
 
+### On Browserbase's Free plan
+
+Keep alive (a session that outlives OPERATOR's connection) is only on Browserbase's paid plans. Without it, letting go
+of a browser ends it, so the sign-in browser can't open the site for the owner first: it starts blank, and the live
+view keeps Browserbase's navbar so the owner types the address. The sheet says so. On a paid plan OPERATOR opens the
+site, then hides the navbar.
+
 ## Fill and send a form (slice 3)
 
 Gateway action `browser.submit` (decided 2026-12-11), the only thing the Browser sends. The pieces:

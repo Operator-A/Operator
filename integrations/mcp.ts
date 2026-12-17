@@ -1302,7 +1302,7 @@ async function browserArgs(tool: string, args: Record<string, unknown>): Promise
 }
 
 /** Opens a live browser for the owner to sign in to a listed site. Returns the live view address, shown once. */
-export async function startSiteSignIn(host: string): Promise<{ live: string; minutes: number }> {
+export async function startSiteSignIn(host: string): Promise<{ live: string; minutes: number; opened: boolean }> {
   const key = await browserKey();
   const r = await siteRow(host);
   if (r.pending_session) await endSession(key, r.pending_session);
@@ -1313,7 +1313,7 @@ export async function startSiteSignIn(host: string): Promise<{ live: string; min
   if (started.made) patch.context_sealed = await sealSecret({ context: started.context });
   const { error } = await db().from("browser_sites").update(patch).eq("host", host);
   if (error) { await endSession(key, started.session); if (started.made) await forgetContext(key, started.context).catch(() => {}); throw new Error(error.message); }
-  return { live: started.live, minutes: SITE_CAPS.signInMinutes };
+  return { live: started.live, minutes: SITE_CAPS.signInMinutes, opened: started.opened };
 }
 
 /** The owner tapped Save sign-in: the live browser ends, and Browserbase saves its session into the site's Context. */
