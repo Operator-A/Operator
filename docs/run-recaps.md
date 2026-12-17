@@ -38,7 +38,23 @@ away (phone tabs Recap / Steps / Desk / Runs; on desktop the recap sits above th
 - Step outputs, card text and file names are the agent's words and data: a recap never picks a recipient, URL, product
   or category, and the gateway and integrations never read it (lint).
 
+## You tune it (slice 2, decided 2026-12-17)
+
+In the job editor (Edit map), the Recap panel lists the blocks your steps make. Drag or move a block, switch one off, pick
+which step's first line is the headline, and pick which numbers get a tile. Tap a number twice for a trend line. Save map
+saves it with the map, owner only. The layout arranges what the steps make and grants nothing.
+
+- Saved on `job_maps.recap` (migration `20270316090000_job_recap_layout.sql`, additive). Until it is applied, recaps use
+  code's layout, and a save with no layout still works.
+- `core/recap-layout-rules.ts` (pure, used by the editor too): `cleanRecap` keeps only blocks the steps can fill, a headline
+  step that writes, number keys in code's shape, at most `LAYOUT_CAPS` (8 numbers, 2 trends). `arrange` puts your order
+  first and takes out hidden blocks. A save that names no layout (a chat's Save changes) keeps the saved one.
+- **Trends**: a number over the job's runs, drawn once 3 runs have it, over at most the last 12 (`TREND`), as a visx line
+  (`TrendLine` in `dashboard/components/charts.tsx`). With no layout, code draws one for the first tool number.
+- **vs last run**: a number tile says how it moved since the last run that had the same number.
+- `runsNumbers` (`core/recaps.ts`) reads the runs before in three queries, in the job page's one round.
+
 ## Not yet
 
-- Slice 2: the owner tunes a job's recap (order, hide, headline, which numbers) and trends across runs.
 - Slice 3: recaps on the runs list and Overview, in `get_job_run`, and linked from Telegram and email.
+- The job chat and community jobs suggesting a layout: a draft that carries one is cleaned by `readMap` like any map.

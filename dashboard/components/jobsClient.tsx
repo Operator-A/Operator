@@ -14,6 +14,8 @@ import { hostedToolUse } from "@/dashboard/connectionActions";
 import { Mark } from "@/dashboard/components/mark";
 import type { MarkData } from "@/core/connection-marks";
 import { Select, type SelectOption } from "@/dashboard/components/select";
+import { RecapPanel, type RecapNum } from "@/dashboard/components/recapPanel";
+import type { RecapLayout } from "@/core/recap-layout-rules";
 import { useSwipeDown } from "@/dashboard/components/sheetTouch";
 import { stepSub } from "@/core/job-chat-rules";
 import { whoOf } from "@/core/overview-rules";
@@ -591,9 +593,11 @@ function ReadChips({ groups, picked, onPick, turnOn }: { groups: readonly ToolGr
  */
 export interface EditorEmbed { onMap: (map: unknown) => void; fresh: Readonly<Record<string, string>>; focus: { key: string; at: number } | null }
 
-export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner, embed, desk = [] }: { id: string | null; title: string; why: string; department?: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; banner?: { label: string; text: string; words?: string; left?: string[] }; embed?: EditorEmbed;
+export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner, embed, desk = [], recap: r0 = null, recapNums = [], lastRun = null }: { id: string | null; title: string; why: string; department?: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; banner?: { label: string; text: string; words?: string; left?: string[] }; embed?: EditorEmbed;
   /** This job's desk pictures with short signed links (picture references slice 2): a picture step ticks them, a video starts from one. */
-  desk?: readonly DeskPick[] }) {
+  desk?: readonly DeskPick[];
+  /** The job's recap layout and the numbers its last run had (run recaps slice 2): the Recap panel, saved with the map. */
+  recap?: RecapLayout | null; recapNums?: readonly RecapNum[]; lastRun?: string | null }) {
   const router = useRouter();
   const firstModel = menu.models.find((m) => m.ready)?.id ?? menu.models[0]?.id ?? "";
   const firstPic = menu.pictures.find((m) => m.ready)?.id ?? menu.pictures[0]?.id ?? "";
@@ -603,6 +607,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   const [dept, setDept] = useState(d0);
   const [budget, setBudget] = useState(String(b0));
   const [when, setWhen] = useState<JobStart>(st0);
+  const [recap, setRecap] = useState<RecapLayout | null>(r0);
   const [steps, setSteps] = useState<Draft[]>(s0.length ? s0.map((s) => toDraft(s, firstModel, firstPic, firstVid)) : [blank(firstModel, firstPic, firstVid)]);
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
@@ -621,7 +626,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
     const withKeys = steps.map((d, i) => ({ ...d, key: d.key ?? undefined, _k: keyOf(d, i) }));
     const keyMap = new Map(withKeys.map((d, i) => [d._k, d.key ?? `s${i + 1}`]));
     const mapped = withKeys.map((d, i) => ({ ...d, key: d.key ?? `s${i + 1}`, waitsOn: d.waitsOn.map((w) => keyMap.get(w) ?? w), from: keyMap.get(d.from) ?? d.from, a: d.a.startsWith("@") ? `@${keyMap.get(d.a.slice(1)) ?? d.a.slice(1)}` : d.a, b: d.b.startsWith("@") ? `@${keyMap.get(d.b.slice(1)) ?? d.b.slice(1)}` : d.b }));
-    return { title, why, department: dept, budgetUsd: Number(budget), start: when, steps: mapped.map(fromDraft) };
+    return { title, why, department: dept, budgetUsd: Number(budget), start: when, steps: mapped.map(fromDraft), recap };
   };
   const phone = useNarrow();
   const rows = !!embed || phone;
@@ -937,6 +942,9 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
           );
         });
         return rows ? <ol className={`jc-esl${embed ? "" : " jb-psteps"}`} aria-label="Steps">{list}</ol> : <section className="jb-steps">{list}</section>; })()}
+      {!embed && id && (rows
+        ? <details className="jb-glass rc-pdet"><summary>Recap: what a run shows</summary><RecapPanel steps={current().steps as unknown as JobStep[]} layout={recap} onChange={setRecap} nums={recapNums} lastRun={lastRun} /></details>
+        : <RecapPanel steps={current().steps as unknown as JobStep[]} layout={recap} onChange={setRecap} nums={recapNums} lastRun={lastRun} />)}
       {banner?.left && banner.left.length > 0 && <section className="lb-left" aria-label="Left out of the draft"><b>Left out of the draft</b>{banner.left.map((l, i) => <span key={i}>{l}</span>)}</section>}
       {rows && <button type="button" className="jc-add" onClick={() => { setSteps((xs) => [...xs, { ...blank(firstModel, firstPic), waitsOn: xs.length ? [keyOf(xs[xs.length - 1], xs.length - 1)] : [] }]); setOpen(steps.length); }} disabled={steps.length >= JOBMAP_CAPS.steps}>+ Add a step</button>}
       {embed && <div className="jc-legend" aria-label="Colors"><span><i className="w-ai" /> AI does it</span><span><i className="w-check" /> AI drafts, you check</span><span><i className="w-you" /> You do it</span><span><i className="w-code" /> Code works it out</span></div>}

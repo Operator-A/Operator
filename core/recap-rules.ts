@@ -8,6 +8,7 @@
 // `npm run check:recap` can test it without a database.
 import { moneyWords, type JobStep } from "@/core/jobmap-rules";
 import { labelOfField, unitOfField } from "@/core/goal-number-rules";
+import { TREND, arrange, trendId, type RecapLayout } from "@/core/recap-layout-rules";
 
 /** Caps in code: how much of each block a recap shows. */
 export const RECAP_CAPS = {
@@ -41,13 +42,17 @@ export interface ChangeField { label: string; before: string | null; after: stri
 export interface Change { title: string; status: ChangeStatus; fields: ChangeField[] }
 export type ChangeStatus = "applied" | "waiting" | "rejected" | "failed" | "preview" | "other";
 
-export type RecapBlock =
+/** One point of a trend: a run's number, worked out in code. `now` is this run. */
+export interface TrendPoint { at: string; day: string; v: number; value: string; now: boolean }
+/** Every block has an id the owner's layout names: its step's key, `choices`, or `trend:<number key>`. */
+export type RecapBlock = { id: string } & (
   | { kind: "gallery"; n: number; step: string; title: string; files: GalleryFile[]; picked: number }
   | { kind: "compare"; n: number; step: string; title: string; a: { label: string; text: string }; b: { label: string; text: string }; picked: "a" | "b" | null }
   | { kind: "changes"; n: number; step: string; title: string; items: Change[]; more: number; counts: Record<ChangeStatus, number>; practice: boolean }
   | { kind: "list"; n: number; step: string; title: string; rows: string[]; more: number }
   | { kind: "choices"; items: { n: number; title: string; answer: string }[] }
-  | { kind: "words"; n: number; step: string; title: string; text: string };
+  | { kind: "words"; n: number; step: string; title: string; text: string }
+  | { kind: "trend"; key: string; label: string; unit: TileUnit; points: TrendPoint[] });
 
 export interface StripStep { n: number; key: string; title: string; kind: JobStep["kind"]; state: string; line: string }
 export interface Recap {
@@ -75,6 +80,10 @@ export interface RecapInput {
   cards: Readonly<Record<string, { title: string; preview: unknown; status: string }>>;
   /** Model names by id, for compare labels. */
   models?: Readonly<Record<string, string>>;
+  /** The owner's layout (slice 2), cleaned when the map was saved. */
+  layout?: RecapLayout | null;
+  /** Earlier ended runs of the same job, oldest first, at most TREND.runs - 1: each run's numbers by key (slice 2). */
+  history?: readonly { at: string; numbers: Readonly<Record<string, number>> }[];
 }
 
 /** Whether a run gets a recap: it ended (done or stopped). A running run opens on its map. */
@@ -181,18 +190,55 @@ function previewFields(lines: readonly string[]): ChangeField[] {
   return lines.slice(0, RECAP_CAPS.fields).map((l) => { const i = l.indexOf(": "); return i > 0 ? { label: label(l.slice(0, i)), before: null, after: cut(l.slice(i + 2)) } : { label: "", before: null, after: cut(l) }; });
 }
 
+
+// ---- numbers a run has (slice 2: the same keys across runs make trends)
+
+export interface RunNumber { key: string; label: string; unit: TileUnit; value: number; n: number; from: "tool" | "code" | "you" }
+const NUMBER_UNIT = (u: string): TileUnit => (u === "usd" || u === "days" || u === "months" ? u : "count");
+
+/**
+ * Every number a run has, by key, in step order: tool numbers code copied into a step's run (the first step that has a
+ * key keeps it) and a code step's or your number step's value as `step:<key>`. Never a number from a model's words.
+ */
+export function runNumbers(map: readonly JobStep[], rows: readonly Pick<RecapInput["rows"][number], "key" | "state" | "value" | "agent_run_id">[], metrics: RecapInput["metrics"]): RunNumber[] {
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const out = new Map<string, RunNumber>();
+  map.forEach((s, i) => {
+    const r = byKey.get(s.key);
+    if (!r) return;
+    if (r.agent_run_id) {
+      for (const x of toolNumbers(metrics[r.agent_run_id])) {
+        if (!out.has(x.key)) out.set(x.key, { key: x.key, label: labelOfField(x.key), unit: NUMBER_UNIT(unitOfField(x.key)), value: x.value, n: i + 1, from: "tool" });
+      }
+    }
+    if (r.value != null && Number.isFinite(r.value) && r.state === "done" && (s.kind === "code" || (s.kind === "you" && s.ask === "number"))) {
+      out.set(`step:${s.key}`, { key: `step:${s.key}`, label: s.title || `Step ${i + 1}`, unit: "count", value: r.value, n: i + 1, from: s.kind === "code" ? "code" : "you" });
+    }
+  });
+  return [...out.values()];
+}
+
+/** A run's day for a chart's axis ("Dec 17"). */
+export const dayWords = (iso: string) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : ""; };
+
+/** Change against the last run that had the same number, in words ("▲ 0.3 vs last run"), or null. */
+export function vsLast(now: number, before: number | undefined, unit: TileUnit): string | null {
+  if (before == null || !Number.isFinite(before)) return null;
+  const d = now - before;
+  if (Math.abs(d) < 1e-9) return "same as last run";
+  return `${d > 0 ? "▲" : "▼"} ${numberWords(Math.abs(d), unit)} vs last run`;
+}
+
 // ---- the recap
 
 const EMPTY_COUNTS = (): Record<ChangeStatus, number> => ({ applied: 0, waiting: 0, rejected: 0, failed: 0, preview: 0, other: 0 });
-const NUMBER_UNIT = (u: string): TileUnit => (u === "usd" || u === "days" || u === "months" ? u : "count");
 
-/** The recap of one run, made from its map and what its steps left. */
+/** The recap of one run, made from its map and what its steps left, arranged by the owner's layout when there is one. */
 export function recapOf(p: RecapInput): Recap {
   const byKey = new Map(p.rows.map((r) => [r.key, r]));
+  const layout = p.layout ?? null;
   const blocks: RecapBlock[] = [];
   const choices: { n: number; title: string; answer: string }[] = [];
-  const numberTiles: Tile[] = [];
-  const seenNumbers = new Set<string>();
   let pictures = 0, cardsAll = 0, cardsApplied = 0, cardsWaiting = 0;
   // pictures the owner picked on a "choose" step, by the step they came from and their name
   const pickedFrom = new Map<string, Set<string>>();
@@ -203,21 +249,16 @@ export function recapOf(p: RecapInput): Recap {
     }
   }
   let head: { n: number; title: string; text: string } | null = null;
+  let picked: { n: number; title: string; text: string } | null = null;
 
   p.map.forEach((s, i) => {
     const n = i + 1;
     const r = byKey.get(s.key);
     if (!r) return;
-    // numbers code copied from tools into this step's run
-    if (r.agent_run_id) {
-      for (const x of toolNumbers(p.metrics[r.agent_run_id])) {
-        if (seenNumbers.has(x.key)) continue;
-        seenNumbers.add(x.key);
-        numberTiles.push({ label: labelOfField(x.key), value: numberWords(x.value, NUMBER_UNIT(unitOfField(x.key))), sub: `step ${n}` });
-      }
-    }
-    if (s.kind === "code" && r.value != null) numberTiles.push({ label: s.title, value: numberWords(r.value, "count"), sub: s.unit ? `${s.unit} · worked out in code` : "worked out in code" });
     if (r.state !== "done" && r.state !== "holding" && r.state !== "yours" && r.state !== "blocked") return;
+    const id = s.key;
+    // the owner's headline step; a list step's first item, not the line above its list
+    if (layout?.headline === s.key && r.state === "done" && r.output) picked = { n, title: s.title, text: (s.kind === "model" && s.shape === "list" ? listRows(r.output)[0] : undefined) ?? r.output };
 
     if (s.kind === "picture" || s.kind === "video") {
       const files = (p.files[s.key] ?? []).filter((f) => f.kind === "picture" || f.kind === "video");
@@ -225,7 +266,7 @@ export function recapOf(p: RecapInput): Recap {
         const chosen = pickedFrom.get(s.key) ?? new Set<string>();
         const view = files.map((f) => ({ id: f.id, name: f.name, kind: f.kind, url: f.url, picked: chosen.has(f.name) }));
         pictures += files.filter((f) => f.kind === "picture").length;
-        blocks.push({ kind: "gallery", n, step: s.key, title: s.title, files: view, picked: view.filter((f) => f.picked).length });
+        blocks.push({ id, kind: "gallery", n, step: s.key, title: s.title, files: view, picked: view.filter((f) => f.picked).length });
       }
     } else if (s.kind === "compare") {
       const drafts = Array.isArray(r.previews) ? (r.previews as Record<string, unknown>[]) : [];
@@ -234,7 +275,7 @@ export function recapOf(p: RecapInput): Recap {
       if (a || b) {
         const text = (d: Record<string, unknown> | undefined) => (d && Array.isArray(d.lines) && typeof d.lines[0] === "string" ? cut(d.lines[0]) : "");
         const name = (d: Record<string, unknown> | undefined, fallback: string) => (d && typeof d.title === "string" ? p.models?.[d.title] ?? d.title : fallback);
-        blocks.push({ kind: "compare", n, step: s.key, title: s.title, a: { label: name(a, s.model), text: text(a) }, b: { label: name(b, s.modelB), text: text(b) }, picked: r.value === 1 ? "a" : r.value === 2 ? "b" : null });
+        blocks.push({ id, kind: "compare", n, step: s.key, title: s.title, a: { label: name(a, s.model), text: text(a) }, b: { label: name(b, s.modelB), text: text(b) }, picked: r.value === 1 ? "a" : r.value === 2 ? "b" : null });
       }
       if (r.state === "done" && r.output) head = { n, title: s.title, text: r.output };
     } else if (s.kind === "action") {
@@ -247,8 +288,8 @@ export function recapOf(p: RecapInput): Recap {
           items.push({ title: typeof pv.title === "string" ? cut(pv.title, 160) : s.title, status: "preview", fields: previewFields(Array.isArray(pv.lines) ? pv.lines.filter((l): l is string => typeof l === "string") : []) });
         }
       } else {
-        for (const id of r.action_ids) {
-          const c = p.cards[id];
+        for (const aid of r.action_ids) {
+          const c = p.cards[aid];
           if (!c) continue;
           const st = changeStatus(c.status);
           counts[st]++;
@@ -262,7 +303,7 @@ export function recapOf(p: RecapInput): Recap {
         // waiting first, so what needs the owner is at the top
         const order: ChangeStatus[] = ["waiting", "failed", "applied", "preview", "rejected", "other"];
         items.sort((x, y) => order.indexOf(x.status) - order.indexOf(y.status));
-        blocks.push({ kind: "changes", n, step: s.key, title: s.title, items: items.slice(0, RECAP_CAPS.changes), more: Math.max(0, items.length - RECAP_CAPS.changes), counts, practice: p.practice });
+        blocks.push({ id, kind: "changes", n, step: s.key, title: s.title, items: items.slice(0, RECAP_CAPS.changes), more: Math.max(0, items.length - RECAP_CAPS.changes), counts, practice: p.practice });
       }
     } else if (s.kind === "you") {
       if (r.state === "done") {
@@ -270,22 +311,43 @@ export function recapOf(p: RecapInput): Recap {
           : s.ask === "file" || s.ask === "choose" ? `${(p.files[s.key] ?? []).length || "A"} file${(p.files[s.key] ?? []).length === 1 ? "" : "s"}`
           : firstLine(r.output, 160) || "Done";
         choices.push({ n, title: s.title, answer });
-        if (s.ask === "number" && r.value != null) numberTiles.push({ label: s.title, value: numberWords(r.value, "count"), sub: s.unit ? `${s.unit} · you typed it` : "you typed it" });
       }
     } else if ((s.kind === "model" || s.kind === "claude") && r.state === "done" && r.output) {
       const rows = s.kind === "model" && s.shape === "list" ? listRows(r.output) : [];
-      if (rows.length) blocks.push({ kind: "list", n, step: s.key, title: s.title, rows: rows.slice(0, RECAP_CAPS.rows).map((x) => cut(x, 300)), more: Math.max(0, rows.length - RECAP_CAPS.rows) });
+      if (rows.length) blocks.push({ id, kind: "list", n, step: s.key, title: s.title, rows: rows.slice(0, RECAP_CAPS.rows).map((x) => cut(x, 300)), more: Math.max(0, rows.length - RECAP_CAPS.rows) });
       head = { n, title: s.title, text: r.output };
     }
   });
 
   // the last model step's words, folded, under everything else
-  if (head) {
-    const h = head as { n: number; title: string; text: string };
-    const s = p.map[h.n - 1];
-    if (s && !(s.kind === "model" && s.shape === "list") && s.kind !== "compare") blocks.push({ kind: "words", n: h.n, step: s.key, title: s.title, text: h.text.slice(0, 8000) });
+  const last = head as { n: number; title: string; text: string } | null;
+  if (last) {
+    const s = p.map[last.n - 1];
+    if (s && !(s.kind === "model" && s.shape === "list") && s.kind !== "compare") blocks.push({ id: s.key, kind: "words", n: last.n, step: s.key, title: s.title, text: last.text.slice(0, 8000) });
   }
-  if (choices.length) blocks.push({ kind: "choices", items: choices });
+  if (choices.length) blocks.push({ id: "choices", kind: "choices", items: choices });
+
+  // numbers: the owner's picks (in their order), else every number the run has; each against the last run that had it
+  const nums = runNumbers(p.map, p.rows, p.metrics);
+  const numBy = new Map(nums.map((x) => [x.key, x]));
+  const history = (p.history ?? []).slice(-(TREND.runs - 1));
+  const before = (key: string) => { for (let k = history.length - 1; k >= 0; k--) { const v = history[k].numbers[key]; if (typeof v === "number" && Number.isFinite(v)) return v; } return undefined; };
+  const shownNums = layout?.numbers ? layout.numbers.flatMap((x) => (numBy.has(x.key) ? [numBy.get(x.key)!] : [])) : nums;
+  const numberTiles: Tile[] = shownNums.slice(0, RECAP_CAPS.tiles).map((x) => ({
+    label: x.label, value: numberWords(x.value, x.unit),
+    sub: vsLast(x.value, before(x.key), x.unit) ?? (x.from === "tool" ? `step ${x.n}` : x.from === "code" ? "worked out in code" : "you typed it"),
+  }));
+  // trends: the owner's, else the first tool number; drawn only from TREND.min runs
+  const trendKeys = layout?.numbers ? layout.numbers.filter((x) => x.trend).map((x) => x.key) : nums.filter((x) => x.from === "tool").slice(0, 1).map((x) => x.key);
+  const trends: RecapBlock[] = trendKeys.flatMap((key) => {
+    const x = numBy.get(key);
+    if (!x) return [];
+    const points: TrendPoint[] = [
+      ...history.flatMap((h) => { const v = h.numbers[key]; return typeof v === "number" && Number.isFinite(v) ? [{ at: h.at, day: dayWords(h.at), v, value: numberWords(v, x.unit), now: false }] : []; }),
+      { at: p.startedAt, day: dayWords(p.startedAt), v: x.value, value: numberWords(x.value, x.unit), now: true },
+    ];
+    return points.length >= TREND.min ? [{ id: trendId(key), kind: "trend" as const, key, label: x.label, unit: x.unit, points }] : [];
+  });
 
   // tiles: numbers first, then counts code worked out, at most RECAP_CAPS.tiles
   const counts: Tile[] = [];
@@ -293,16 +355,23 @@ export function recapOf(p: RecapInput): Recap {
   if (pictures) counts.push({ label: "Pictures made", value: String(pictures), sub: (() => { const k = blocks.reduce((t, b) => t + (b.kind === "gallery" ? b.picked : 0), 0); return k ? `${k} picked` : undefined; })() });
   const took = durationWords(p.startedAt, p.endedAt);
   counts.push({ label: "Spent", value: moneyWords(p.spentUsd), ...(took ? { sub: took } : {}), tone: "muted" });
-  const tiles = [...numberTiles.slice(0, RECAP_CAPS.tiles), ...counts].slice(0, RECAP_CAPS.tiles);
+  const tiles = [...numberTiles, ...counts].slice(0, RECAP_CAPS.tiles);
 
   const doneSteps = p.rows.filter((r) => r.state === "done").length;
-  const headline = head ? firstLine((head as { text: string }).text) : "";
+  const from = (picked ?? last) as { n: number; title: string; text: string } | null;
+  const headline = from ? firstLine(from.text) : "";
   const fallback = `${doneSteps} of ${p.map.length} steps done${cardsAll ? `, ${cardsApplied} of ${cardsAll} cards applied` : ""}.`;
   const strip: StripStep[] = p.map.map((s, i) => {
     const r = byKey.get(s.key);
-    const took = r?.started_at && r.ended_at ? durationWords(r.started_at, r.ended_at) : "";
-    const line = !r ? "not reached" : r.state === "done" ? [took, r.cost_usd > 0 ? moneyWords(r.cost_usd) : ""].filter(Boolean).join(" · ") || "done" : r.state === "yours" || r.state === "holding" ? "waiting on you" : r.state === "blocked" ? "blocked" : "not reached";
+    const t = r?.started_at && r.ended_at ? durationWords(r.started_at, r.ended_at) : "";
+    const line = !r ? "not reached" : r.state === "done" ? [t, r.cost_usd > 0 ? moneyWords(r.cost_usd) : ""].filter(Boolean).join(" · ") || "done" : r.state === "yours" || r.state === "holding" ? "waiting on you" : r.state === "blocked" ? "blocked" : "not reached";
     return { n: i + 1, key: s.key, title: s.title, kind: s.kind, state: r?.state ?? "waiting", line };
   });
-  return { headline: headline || fallback, from: headline && head ? { n: (head as { n: number }).n, title: (head as { title: string }).title } : null, tiles, blocks, strip };
+  return {
+    headline: headline || fallback,
+    from: headline && from ? { n: from.n, title: from.title } : null,
+    tiles,
+    blocks: arrange([...trends, ...blocks], layout),
+    strip,
+  };
 }

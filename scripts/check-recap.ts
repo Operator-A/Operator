@@ -5,11 +5,17 @@
 // "more", choices, folded words), the tiles cap, the headline and its fallback, a running run getting none, and the wiring:
 // the job page reads the recap in its one round, the phone opens on the Recap tab, desktop shows it above the steps, and
 // the gateway and integrations never read a recap.
+// Slice 2: the owner's layout (cleanRecap keeps only what the steps can fill, a headline step that writes, number keys in
+// code's shape, caps), arrange (owner's order first, hidden out), the headline from the step the owner picked, picked numbers
+// on tiles with "vs last run", trends only from 3 runs and over the last 12, a saved map keeping its layout (readMap and
+// saveJob, a chat save keeping the saved one), the migration additive, the editor's Recap panel and the trend line in visx.
 // Run: npm run check:recap
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { RECAP_CAPS, RUN_KEYS, changeFields, changeStatus, durationWords, firstLine, hasRecap, listRows, numberWords, recapOf, toolNumbers, type RecapInput } from "../core/recap-rules";
 import type { JobStep } from "../core/jobmap-rules";
+import { LAYOUT_CAPS, TREND, arrange, cleanRecap, headlineSteps, layoutBlocks, trendId } from "../core/recap-layout-rules";
+import { runNumbers, vsLast } from "../core/recap-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
@@ -185,5 +191,82 @@ assert.ok(!/"use client"/.test(view), "the recap is a server component");
 // the gateway and integrations never read a recap (lint)
 const lint = read("eslint.config.mjs");
 for (const p of ["**/core/recaps", "**/core/recap-rules"]) assert.ok(lint.includes(`"${p}"`), `lint keeps ${p} from the gateway and integrations`);
+
+// ---- slice 2: the owner's layout
+const ids = layoutBlocks(map).map((b) => b.id);
+assert.deepEqual(ids, ["find", "pic", "cmp", "act", "write", "choices"], "a block for every step that leaves something, and your choices");
+assert.deepEqual(headlineSteps(map).map((h) => h.key), ["find", "cmp", "write"], "only steps that write can be the headline");
+assert.equal(cleanRecap(null, map), null);
+assert.equal(cleanRecap({}, map), null, "nothing to arrange leaves it to code");
+assert.equal(cleanRecap("x", map), null);
+const lay = cleanRecap({ order: ["act", "nope", "act", "pic", "trend:cash_usd"], hidden: ["cmp", "ghost"], headline: "pick", numbers: [{ key: "cash_usd", trend: true }, { key: "BAD KEY" }, { key: "runway_months", trend: true }, { key: "x_usd", trend: true }, { key: "step:num" }, { key: "step:find" }] }, map)!;
+assert.deepEqual(lay.order, ["act", "pic", "trend:cash_usd"], "unknown and repeated ids dropped; a picked trend's id kept");
+assert.deepEqual(lay.hidden, ["cmp"]);
+assert.equal(lay.headline, null, "a step that doesn't write can't be the headline");
+assert.deepEqual(lay.numbers, [{ key: "cash_usd", trend: true }, { key: "runway_months", trend: true }, { key: "x_usd", trend: false }, { key: "step:num", trend: false }], "at most LAYOUT_CAPS.trends trends; a step number only from a number step");
+assert.equal(LAYOUT_CAPS.trends, 2);
+assert.equal(cleanRecap({ numbers: Array.from({ length: 20 }, (_, i) => ({ key: `n${i}` })) }, map)!.numbers!.length, LAYOUT_CAPS.numbers);
+assert.equal(cleanRecap({ headline: "write" }, map)!.headline, "write");
+assert.deepEqual(arrange([{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }], { order: ["c", "a"], hidden: ["b"], headline: null, numbers: null }).map((x) => x.id), ["c", "a", "d"]);
+assert.deepEqual(arrange([{ id: "a" }, { id: "b" }], null).map((x) => x.id), ["a", "b"]);
+
+// numbers a run has: tool numbers (first step wins) and step numbers, never the run's own keys
+const rn = runNumbers(map, rows, input.metrics);
+assert.deepEqual(rn.map((x) => x.key), ["cash_usd", "runway_months", "step:num"]);
+assert.equal(rn[0].value, 9.39);
+assert.equal(vsLast(0.2, 0.5, "months"), "▼ 0.3 mo vs last run");
+assert.equal(vsLast(12, 10, "usd"), "▲ $2.00 vs last run");
+assert.equal(vsLast(3, 3, "count"), "same as last run");
+assert.equal(vsLast(3, undefined, "count"), null);
+
+// the owner's layout on a recap: order, hidden, headline, picked numbers with "vs last run", trends from 3 runs
+const hist: { at: string; numbers: Record<string, number> }[] = [{ at: "2026-12-01T10:00:00Z", numbers: { cash_usd: 20 } }, { at: "2026-12-08T10:00:00Z", numbers: { cash_usd: 12, runway_months: 0.5 } }];
+const tuned = recapOf({ ...input, history: hist, layout: { order: ["act", trendId("cash_usd")], hidden: ["cmp"], headline: "find", numbers: [{ key: "runway_months", trend: false }, { key: "cash_usd", trend: true }] } });
+assert.equal(tuned.headline, "Page one", "the headline comes from the step the owner picked");
+assert.deepEqual(tuned.from, { n: 1, title: "Find pages" });
+assert.deepEqual(tuned.blocks.map((b) => b.id), ["act", "trend:cash_usd", "find", "pic", "write", "choices"], "owner's order first, then code's; hidden out");
+assert.equal(tuned.tiles[0].label, "Runway months");
+assert.equal(tuned.tiles[0].sub, "▼ 0.3 mo vs last run");
+assert.equal(tuned.tiles[1].sub, "▼ $2.61 vs last run", "against the last run that had it");
+const tr = tuned.blocks.find((b) => b.kind === "trend");
+assert.ok(tr && tr.kind === "trend" && tr.points.length === 3 && tr.points[2].now && !tr.points[0].now);
+assert.deepEqual(tr.points.map((x) => x.value), ["$20.00", "$12.00", "$9.39"]);
+// fewer than TREND.min runs: no trend
+assert.equal(TREND.min, 3);
+assert.ok(!recapOf({ ...input, history: hist.slice(1) }).blocks.some((b) => b.kind === "trend"), "two runs draw no trend");
+// code's own: the first tool number gets a trend once there are 3 runs, put first
+const auto = recapOf({ ...input, history: hist });
+assert.equal(auto.blocks[0].id, "trend:cash_usd");
+// over at most the last TREND.runs runs
+const long = Array.from({ length: 20 }, (_, i) => ({ at: `2026-11-${String(i + 1).padStart(2, "0")}T10:00:00Z`, numbers: { cash_usd: i } }));
+const lt = recapOf({ ...input, history: long }).blocks[0];
+assert.ok(lt.kind === "trend" && lt.points.length === TREND.runs);
+// a picked number the run doesn't have shows nothing
+assert.ok(!recapOf({ ...input, layout: { order: [], hidden: [], headline: null, numbers: [{ key: "gone_usd", trend: true }] } }).tiles.some((t) => /gone/i.test(t.label)));
+
+// a saved map keeps its layout; a save that names none keeps the saved one; the migration only adds a column
+const rules = read("core/jobmap-rules.ts");
+assert.match(rules, /recap: cleanRecap\(r\.recap, steps\)/, "readMap cleans the layout");
+const maps = read("core/jobmaps.ts");
+assert.match(maps, /"recap" in raw/, "a save without a layout keeps the saved one");
+assert.match(maps, /cleanRecap\(sent \? map\.recap : before\?\.recap, steps\)/);
+assert.match(maps, /recap \|\| before\?\.recap \? \{ recap \} : \{\}/, "written only once there is one, so saves work before the migration");
+const mig = read("supabase/migrations/20270316090000_job_recap_layout.sql");
+assert.match(mig, /add column if not exists recap jsonb/);
+assert.ok(!/drop |delete |update /i.test(mig.replace(/^--.*$/gm, "")), "additive only");
+// the page reads the runs before for trends in the same round; the editor gets the layout and the last run's numbers
+assert.match(page, /runsNumbers\(got\.job\.id/);
+assert.match(page, /layout: got\.job\.recap/);
+const edit = read("app/(room)/jobs/[id]/edit/page.tsx");
+assert.match(edit, /Promise\.all\(\[deskOf[^\n]*runsNumbers/);
+assert.match(edit, /recap=\{got\.job\.recap\}/);
+const panel = read("dashboard/components/recapPanel.tsx");
+assert.match(panel, /^"use client";/);
+assert.ok(!/recap-rules"|core\/recaps"/.test(panel), "the panel uses only the pure layout rules (no server imports)");
+assert.match(read("dashboard/components/jobsClient.tsx"), /<RecapPanel /);
+// the trend is a visx chart in charts.tsx
+assert.match(read("dashboard/components/charts.tsx"), /export function TrendLine/);
+assert.match(view, /<TrendLine /);
+for (const p of ["**/core/recap-layout-rules"]) assert.ok(read("eslint.config.mjs").includes(`"${p}"`));
 
 console.log("check:recap ok");
