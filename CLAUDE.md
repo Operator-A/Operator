@@ -175,7 +175,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   which changes nothing until the owner keeps it in OPERATOR. No tool approves or rejects a card,
   makes a draft live, puts an agent on duty, turns the org on, grants a custom tool, raises a budget or cap, or changes
   a vendor, connection or member.
-  What a tool returns is scrubbed (`scrubSecrets`) and agent-written text in it is labelled as such.
+  `list_problems` (owners only, `docs/problems.md`) only reads what stopped work, grouped and prioritized in code. What a tool returns is scrubbed (`scrubSecrets`) and agent-written text in it is labelled as such.
 - One credential store: every sign-in and service key, including a business's own Claude key and its keys for
   other model providers (`core/model-key-rules.ts`; opened only by `integrations/llm.ts`), lives in the token vault (`core/vault.ts`),
   sealed with its org's own random data key and bound to that org; the data key is kept only

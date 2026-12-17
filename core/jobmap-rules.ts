@@ -739,6 +739,14 @@ const STOP_WORDS: Readonly<Record<string, string>> = {
   failed: "A card couldn't be applied.", cancelled: "A card was cancelled in its undo window.", sent_back: "A card was sent back for a revision.",
 };
 
+/**
+ * Block reasons that are a person's own choice, not a problem: they stopped the run, or turned down, let expire, undid or
+ * sent back the step's card. The problems feed (docs/problems.md) leaves them out.
+ */
+export const OWNER_CHOICE_WHYS: ReadonlySet<string> = new Set([
+  STOP_WORDS.rejected, STOP_WORDS.expired, STOP_WORDS.cancelled, STOP_WORDS.sent_back, "The run was stopped.", "The run stopped.",
+]);
+
 /** What a staged action shows as a practice preview: its title and the words or fields it would have sent. */
 export interface Preview { tool: string; title: string; lines: string[]; target?: string }
 export function previewOf(a: { tool: string; title?: unknown; preview?: unknown; args?: unknown; gatewayTool?: unknown; target?: unknown }, label: string): Preview {

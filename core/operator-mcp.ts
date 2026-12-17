@@ -31,6 +31,8 @@ import { readFinish } from "@/core/routine-rules";
 import { orgTz } from "@/core/tz";
 import { latestReports } from "@/core/reports";
 import { readOps } from "@/core/ops";
+import { readProblems } from "@/core/problems";
+import { daysOf, problemsAnswer } from "@/core/problem-rules";
 import { loadBook, saveDraft } from "@/core/handbook";
 import { FACTS_LINE, HANDBOOK_HREF, SECTION_IDS, SECTION_WORDS, handbookHref, isSectionId, sectionOf, sectionText, shapeFor } from "@/core/handbook-rules";
 import { COMPANY_SCOPE } from "@/core/report-rules";
@@ -301,6 +303,12 @@ async function getOpsCheck(origin: string): Promise<ToolAnswer> {
   return { text: answerText(body, `${origin}/activity#ops`) };
 }
 
+/** The problems feed (docs/problems.md): read only, grouped and prioritized in code. */
+async function listProblems(origin: string, args: Record<string, string | number>): Promise<ToolAnswer> {
+  const days = daysOf(args.days);
+  return { text: answerText(problemsAnswer(await readProblems(days), days, origin), `${origin}/activity#ops`) };
+}
+
 // ---- Draft tools (slice 2, owner only)
 
 type Args = Record<string, string | number>;
@@ -504,6 +512,7 @@ export function runTool(caller: Caller, origin: string, tool: OpTool, args: Reco
       case "list_tools": return listTools(origin);
       case "list_brains": return listBrains();
       case "get_ops_check": return getOpsCheck(origin);
+      case "list_problems": return listProblems(origin, args);
       // the brand book's old names answer like the new ones until OLD_BRAND_NAMES_UNTIL (core/operator-mcp-rules.ts)
       case "draft_brand": if (pastOldNames()) return Promise.resolve(no("draft_brand is now draft_handbook.")); return draftHandbook(caller, origin, args);
       case "draft_handbook": return draftHandbook(caller, origin, args);
