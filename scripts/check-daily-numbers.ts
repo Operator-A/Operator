@@ -64,7 +64,7 @@ const fresh = daysToSave([], "2026-12-16");
 assert.equal(fresh[0], "2026-12-16");
 assert.deepEqual(fresh.slice(1), ["2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08"]);
 assert.equal(fresh.length, SAVE_DAYS.perRound);
-// One Two's case: only Dec 8 and 9 saved; yesterday saved means only the gaps, never a saved day again
+// the case that was found: only Dec 8 and 9 saved; yesterday saved means only the gaps, never a saved day again
 assert.ok(!daysToSave(["2026-12-08", "2026-12-09"], "2026-12-16").includes("2026-12-08"));
 assert.deepEqual(daysToSave(["2026-12-16"], "2026-12-16")[0], "2026-12-03");
 // every day of the two weeks saved: nothing to do; a day before the window is never asked for
