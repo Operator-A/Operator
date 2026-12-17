@@ -41,9 +41,11 @@ import { calendarServer, calendarWho } from "./calendar-server";
 import { checkMailchimpKey, mailchimpServer } from "./mailchimp-server";
 import { checkWooKey, wooServer } from "./woo-server";
 import { checkHubSpotKey, hubspotServer } from "./hubspot-server";
+import { apolloServer, checkApolloKey } from "./apollo-server";
 import { checkMetaSignIn, metaAccountsSeen, metaServer } from "./meta-server";
 import { PICKED_SETTING, readPicked, togglePicked, writePicked, type AccountRow } from "@/core/meta-rules";
 import { looksLikeHubSpotKey } from "@/core/hubspot-rules";
+import { looksLikeApolloKey } from "@/core/apollo-rules";
 import { looksLikeWooKey } from "@/core/woo-rules";
 import { looksLikeMailchimpKey } from "@/core/mailchimp-rules";
 import { checkStripeDraftsKey, checkStripeReadKey, stripeServer } from "./stripe-server";
@@ -987,6 +989,8 @@ const LOCAL: Partial<Record<McpId, { server: (key: string) => Handler; looksRigh
   woo_notes: { server: (k) => wooServer("woo_notes", k, assertPublic), looksRight: looksLikeWooKey, who: (k) => checkWooKey("woo_notes", k, assertPublic) },
   hubspot: { server: (k) => hubspotServer("hubspot", k), looksRight: looksLikeHubSpotKey, who: (k) => checkHubSpotKey("hubspot", k) },
   hubspot_deals: { server: (k) => hubspotServer("hubspot_deals", k), looksRight: looksLikeHubSpotKey, who: (k) => checkHubSpotKey("hubspot_deals", k) },
+  // a key limited in Apollo to two free searches; a master key is refused by checkApolloKey
+  apollo: { server: apolloServer, looksRight: looksLikeApolloKey, who: checkApolloKey },
   // a secret key (sk_) passes looksRight so the check can say why it is refused
   stripe: { server: (k) => stripeServer("stripe", k), looksRight: (k) => looksLikeStripeKey(k) || /^sk_(live|test)_/.test(k), who: checkStripeReadKey },
   stripe_drafts: { server: (k) => stripeServer("stripe_drafts", k), looksRight: (k) => looksLikeStripeKey(k) || /^sk_(live|test)_/.test(k), who: checkStripeDraftsKey },
@@ -1240,7 +1244,7 @@ async function localCall(id: McpId, tool: string, args: Record<string, unknown>,
   if ("error" in out) {
     const msg = scrubSecrets(out.error, [s.key]);
     // 401 is a key the service no longer accepts; Notion's 403 and 404 are a page not shared with the integration
-    if (/^(Notion|Shopify|Mercury|Klaviyo|Stripe|Mailchimp|WooCommerce|HubSpot|Browserbase) 401\b/.test(msg)) { await pause(id, `${name} refused the key (401)`, "refused", [s.key]); throw new Error(`${name} refused the key. Paste a new one on Connections.`); }
+    if (/^(Notion|Shopify|Mercury|Klaviyo|Stripe|Mailchimp|WooCommerce|HubSpot|Apollo|Browserbase) 401\b/.test(msg)) { await pause(id, `${name} refused the key (401)`, "refused", [s.key]); throw new Error(`${name} refused the key. Paste a new one on Connections.`); }
     throw new Error(`${name} ${tool}: ${msg}`);
   }
   return out.data;

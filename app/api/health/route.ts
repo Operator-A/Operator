@@ -42,6 +42,7 @@ async function check() {
     woo_notes: await localReady("woo_notes"),
     hubspot: await localReady("hubspot"),
     hubspot_deals: await localReady("hubspot_deals"),
+    apollo: await localReady("apollo"),
     meta: await localReady("meta"),
     meta_pauses: await localReady("meta_pauses"),
     github: await localReady("github"),

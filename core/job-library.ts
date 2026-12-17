@@ -128,6 +128,18 @@ export const LIBRARY: readonly LibraryJob[] = [
       { key: "decide", kind: "you", ask: "pick", title: "Decide", options: ["Keep them as they are", "I'll change some"], waitsOn: ["read_ads"], doneWhen: "You picked" },
     ],
   },
+  {
+    id: "find_contacts", version: 1, department: "Sales", title: "Find contacts at your leads",
+    blurb: "Finds the right people to talk to at the businesses on your leads list, with Apollo, for you to look over.",
+    why: "A lead with no named person is hard to reach. This looks up who works at each new lead in Apollo, by the titles that buy from you, and lists them for you to check. It sends nothing and spends no Apollo credits.",
+    budgetUsd: 1,
+    steps: [
+      { key: "find_people", kind: "model", model: HAIKU, shape: "list", title: "Find people at new leads", tools: ["leads_list", "apollo_people"], waitsOn: [],
+        doneWhen: "Each new lead with a website has a line of people, or a line saying Apollo had nobody",
+        instructions: "Read the Leads list. For at most 10 new leads with a website, search Apollo people with the lead's website and the titles who would buy from the business (an owner, a manager or a buyer, as the Handbook describes its customers). One line per lead: the business, then up to three people with their pick code, name and title as Apollo gives them, and whether Apollo holds an email. If Apollo had nobody, say so. Never invent a person." },
+      { key: "look_over", kind: "you", ask: "done", title: "Look over the people", waitsOn: ["find_people"], doneWhen: "You ticked done" },
+    ],
+  },
 ];
 
 export const libraryJob = (id: string): LibraryJob | undefined => LIBRARY.find((j) => j.id === id);
