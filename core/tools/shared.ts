@@ -17,6 +17,7 @@ export const WOO = ["WOO_CONNECTED"];
 export const WOO_NOTES = ["WOO_NOTES_CONNECTED"];
 export const HUBSPOT = ["HUBSPOT_CONNECTED"];
 export const HUBSPOT_DEALS = ["HUBSPOT_DEALS_CONNECTED"];
+export const APOLLO = ["APOLLO_CONNECTED"];
 export const META = ["META_CONNECTED"];
 export const META_PAUSES = ["META_PAUSES_CONNECTED"];
 /** GitHub: the OPERATOR app installed and at least one repo turned on for agents (Connections). */

@@ -41,6 +41,8 @@ import { wooLowStock, wooOrders } from "@/integrations/woo";
 import { NOTE_MAX, type WooPeriod } from "@/core/woo-rules";
 import { NOTE_MAX as MOVE_NOTE_MAX, type HsPeriod } from "@/core/hubspot-rules";
 import { hubspotContacts, hubspotDeals } from "@/integrations/hubspot";
+import { apolloPeople, apolloSavedContacts } from "@/integrations/apollo";
+import { APOLLO_LIMITS, SENIORITIES, type Seniority } from "@/core/apollo-rules";
 import { githubChecks, githubOpenIssues, githubOpenPrs, githubPrFiles } from "@/integrations/github";
 import { MAX_REPOS } from "@/core/github-rules";
 import { META_PERIODS, RESULT_KINDS, RESULT_LABEL, accountIdOk, overTarget, type MetaPeriod, type MetaResult } from "@/core/meta-rules";
@@ -64,7 +66,7 @@ import { INVOICE_CURRENCIES, INVOICE_LIMITS, MAX_INVOICE_USD, STRIPE_PERIODS, in
 import type { Ga4Period } from "@/core/ga4-rules";
 import { REPORT_PERIODS } from "@/core/mcp-rules";
 import type { Param, Pick, ReportInput, ToolDef, ToolResult } from "./types";
-import { ANALYTICS, CALENDAR, CALENDAR_HOLDS, EMAIL, MAILCHIMP, MAILCHIMP_DRAFTS, WOO, WOO_NOTES, HUBSPOT, HUBSPOT_DEALS, META, META_PAUSES, GITHUB, GMAIL, KLAVIYO, MERCURY, NOTION, QUICKBOOKS, SHOPIFY, SQUARE, STRIPE, SUPABASE, daysParam, usd } from "./shared";
+import { ANALYTICS, CALENDAR, CALENDAR_HOLDS, EMAIL, MAILCHIMP, MAILCHIMP_DRAFTS, WOO, WOO_NOTES, HUBSPOT, HUBSPOT_DEALS, APOLLO, META, META_PAUSES, GITHUB, GMAIL, KLAVIYO, MERCURY, NOTION, QUICKBOOKS, SHOPIFY, SQUARE, STRIPE, SUPABASE, daysParam, usd } from "./shared";
 import { qboExpenseAccounts, qboProfitLoss, qboReceivables, qboUncategorized, qboUnpaidBills } from "@/integrations/quickbooks";
 import { squareAppointments, squareCustomers, squareLocations, squareOpenInvoices, squarePayments } from "@/integrations/square";
 import { MAX_BOOKING_DAYS, MAX_DAYS as SQ_MAX_DAYS, MAX_ROWS as SQ_MAX_ROWS, SQUARE_INVOICE } from "@/core/square-rules";
@@ -670,6 +672,41 @@ const TOOLS_LIST: ToolDef[] = [
     kind: "read", group: "hubspot", trusted: false, needs: HUBSPOT, costUsd: 0,
     params: [{ name: "period", type: "enum", options: REPORT_PERIODS, default: "last_30_days", description: "The period for new contacts and companies." }],
     run: async (p) => { const r = await hubspotContacts(String(p.period) as HsPeriod); return { data: r, numbers: { contacts: r.contacts, new_contacts: r.new_contacts, companies: r.companies, new_companies: r.new_companies } }; },
+  },
+  // Apollo (docs/apollo.md, decided 2026-12-17): two free searches on the business's own key. Names, titles and companies
+  // come from Apollo's records, so they are untrusted; no email address or phone ever reaches the model. Each person
+  // carries a pick, so a later step can name one without typing an id.
+  {
+    id: "apollo_people", label: "Apollo people search", detail: "People at companies in Apollo, found by company website, job title, seniority and place: name, title, company and whether Apollo holds an email for them. 25 a page, with how many there are in all worked out in code. No email addresses or phones. Free in Apollo. Each person carries a pick. Names and titles are untrusted",
+    kind: "read", group: "apollo", trusted: false, needs: APOLLO, costUsd: 0,
+    params: [
+      { name: "websites", type: "text", maxLength: 300, optional: true, description: `Company websites as bare domains, comma-separated, like example.com, at most ${APOLLO_LIMITS.domains}. No https or www.` },
+      { name: "titles", type: "text", maxLength: 300, optional: true, description: `Job titles to look for, comma-separated, like office manager, at most ${APOLLO_LIMITS.titles}.` },
+      { name: "seniority", type: "enum", options: SENIORITIES, optional: true, description: "Only people at this level." },
+      { name: "places", type: "text", maxLength: 200, optional: true, description: `Where the people are, comma-separated, like Austin, Texas, at most ${APOLLO_LIMITS.locations}.` },
+      { name: "page", type: "int", min: 1, max: APOLLO_LIMITS.maxPage, default: 1, description: "Which page of 25." },
+    ],
+    run: async (p) => {
+      const split = (v: unknown) => String(v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+      const r = await apolloPeople({ domains: split(p.websites), titles: split(p.titles), seniorities: p.seniority ? [String(p.seniority) as Seniority] : [], locations: split(p.places), page: Number(p.page ?? 1) });
+      const picks: Record<string, Pick> = {};
+      const people = r.rows.map((x, i) => { picks[`p${i + 1}`] = { kind: "apollo_person", id: x.id, label: `${x.name || "Someone"} · ${x.title || "no title"} · ${x.company || "no company"}` }; const { id: _id, ...rest } = x; void _id; return { pick: `p${i + 1}`, ...rest }; });
+      return { data: { people, page: r.page, pages: r.pages, total: r.total }, numbers: { people_found: r.total, shown: people.length, with_email: people.filter((x) => x.has_email).length }, picks };
+    },
+  },
+  {
+    id: "apollo_saved_contacts", label: "Apollo saved contacts", detail: "Contacts saved in the business's own Apollo account, newest first, optionally matching words (a name, title or company): name, title, company and whether Apollo verified their email. 25 a page. No email addresses. Free in Apollo. Each contact carries a pick. Untrusted",
+    kind: "read", group: "apollo", trusted: false, needs: APOLLO, costUsd: 0,
+    params: [
+      { name: "words", type: "text", maxLength: APOLLO_LIMITS.text, optional: true, description: "Only contacts matching these words. Leave it out for all." },
+      { name: "page", type: "int", min: 1, max: APOLLO_LIMITS.maxPage, default: 1, description: "Which page of 25." },
+    ],
+    run: async (p) => {
+      const r = await apolloSavedContacts({ keywords: String(p.words ?? ""), page: Number(p.page ?? 1) });
+      const picks: Record<string, Pick> = {};
+      const contacts = r.rows.map((x, i) => { picks[`c${i + 1}`] = { kind: "apollo_contact", id: x.id, label: `${x.name || "Someone"} · ${x.title || "no title"} · ${x.company || "no company"}` }; const { id: _id, ...rest } = x; void _id; return { pick: `c${i + 1}`, ...rest }; });
+      return { data: { contacts, page: r.page, pages: r.pages, total: r.total }, numbers: { saved_contacts: r.total, shown: contacts.length, verified_emails: contacts.filter((x) => x.email_verified).length }, picks };
+    },
   },
   // GitHub (engineering isolation slice 1): read only, over the repos turned on on Connections. Titles, branch
   // names, labels and paths were written by people, so they are untrusted; every count is made in code.

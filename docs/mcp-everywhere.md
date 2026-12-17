@@ -397,6 +397,11 @@ and taps Create service key twice:
 To confirm on the first real key: HubSpot's docs don't name a scope for creating notes. If a move's
 note is refused, the error names the scope to add.
 
+## Apollo on our own server (decided 2026-12-17)
+
+Two free searches (people at companies, saved contacts) on one key limited in Apollo to those two endpoints; a
+master key is refused when pasted. No address or phone reaches a model. See `docs/apollo.md`.
+
 ## Meta Ads on our own server (card 255)
 
 Meta's hosted Ads MCP server (mcp.facebook.com/ads) asks for `ads_management` on every sign-in, which
