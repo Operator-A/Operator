@@ -1465,6 +1465,13 @@ export async function formsSentToday(now = new Date()): Promise<number> {
   return count ?? 0;
 }
 
+/** Apollo work email lookups made today in the business's time zone (each one credit), from the leads they were made for. */
+export async function apolloLookupsToday(now = new Date()): Promise<number> {
+  const { count, error } = await db().from("wholesale_leads").select("id", { count: "exact", head: true }).gte("apollo_checked_at", startOf("day", await orgTz(), now));
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
 /** Vendors that have been paid before, so a first payment always waits for the owner. */
 export async function paidVendorIds(): Promise<Set<string>> {
   const { data } = await db().from("agent_actions").select("target").eq("tool", PAY_TOOL).eq("status", "applied");

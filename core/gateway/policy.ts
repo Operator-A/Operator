@@ -3,6 +3,7 @@
 // and a memo on a transaction that already exists, only for CFO and Bookkeeper, and only
 // after an approver approves (Draft tier). Nothing here can create, cancel or move money.
 
+import { APOLLO_CAPS } from "@/core/apollo-rules";
 import { CAMPAIGN_FIELDS, listIdOk, refuseCampaign } from "@/core/klaviyo-draft-rules";
 import { CUSTOMER_ID, INVOICE_FIELDS, refuseInvoice } from "@/core/stripe-rules";
 import { CATEGORIZE_FIELDS, QBO_CATEGORIZE, expenseTarget, refuseCategorize } from "@/core/quickbooks-rules";
@@ -437,7 +438,7 @@ export const planIsEmpty = (p: Plan) => !p.attach && !p.categoryId && !p.note;
 // a limit in code that no row can pass. "looser" says which way is riskier: a bigger purchase
 // cap, more emails, or a shorter undo window. Tightening is always allowed.
 
-export type CapKey = "max_purchase_usd" | "max_monthly_spend_usd" | "max_emails_per_day" | "undo_window_minutes" | "max_discount_percent" | "max_discount_uses" | "max_discount_days" | "max_refund_usd" | "max_monthly_refunds_usd" | "max_browser_forms_per_day";
+export type CapKey = "max_purchase_usd" | "max_monthly_spend_usd" | "max_emails_per_day" | "undo_window_minutes" | "max_discount_percent" | "max_discount_uses" | "max_discount_days" | "max_refund_usd" | "max_monthly_refunds_usd" | "max_browser_forms_per_day" | "max_apollo_emails_per_run" | "max_apollo_emails_per_day";
 export interface CapDef {
   label: string;
   /** The owner's starting value (Nov 11), used when the row is missing or unreadable. */
@@ -462,6 +463,8 @@ export const CAPS: Record<CapKey, CapDef> = {
   max_refund_usd: { label: "Refund: per refund", start: REFUND_LIMITS.perRefund, looser: "up", limit: REFUND_LIMITS.perRefund, safest: 0, unit: "usd", about: "The most one Shopify refund can be, worked out by Shopify. Every refund waits for you." },
   max_monthly_refunds_usd: { label: "Refunds: per calendar month", start: REFUND_LIMITS.monthly, looser: "up", limit: REFUND_LIMITS.monthly, safest: 0, unit: "usd", about: "All refunds agents made this calendar month together, counted from applied refunds." },
   max_browser_forms_per_day: { label: "Forms per day", start: FORM_LIMITS.perDay, looser: "up", limit: FORM_LIMITS.perDay, safest: 0, unit: "count", about: "Web forms agents send from all agents together, in the business's day. Only on sites you marked Can send forms." },
+  max_apollo_emails_per_run: { label: "Apollo work emails per run", start: APOLLO_CAPS.perRun, looser: "up", limit: APOLLO_CAPS.perRun, safest: 0, unit: "count", about: "Work emails code looks up in Apollo for one run's new leads. Each is one Apollo credit; only verified ones are kept." },
+  max_apollo_emails_per_day: { label: "Apollo work emails per day", start: APOLLO_CAPS.perDay, looser: "up", limit: APOLLO_CAPS.perDay, safest: 0, unit: "count", about: "Work emails looked up in Apollo from all runs together, in the business's day. Each is one Apollo credit." },
 };
 export const CAP_KEYS = Object.keys(CAPS) as CapKey[];
 

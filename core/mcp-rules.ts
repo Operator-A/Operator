@@ -340,19 +340,19 @@ export const MCP_SERVERS = {
   apollo: {
     id: "apollo",
     name: "Apollo",
-    job: "Agents find people at companies and read saved contacts with it.",
-    scopeWords: "two free searches; a master key is refused",
+    job: "Agents find people at companies; code looks up verified work emails for new leads.",
+    scopeWords: "two searches, capped email lookups; no master key",
     // Our own server (integrations/apollo-server.ts) over Apollo's REST API (decided 2026-12-17). Apollo's hosted MCP
     // server can send emails, run sequences and spend credits. This key is limited in Apollo to People API Search and
-    // Search for Contacts (both free); a key that reaches any other endpoint is refused when pasted. The server asks
-    // for no email address or phone.
+    // Search for Contacts (both free) and People Enrichment; a key that reaches any other endpoint is refused when
+    // pasted. People Enrichment is a report tool: only code calls it, after a run, inside APOLLO_CAPS (1 credit each).
     auth: "token",
     url: "https://docs.apollo.io/reference/people-api-search",
     readTools: ["apollo_people", "apollo_saved_contacts"],
-    reportTools: [],
-    scopes: ["an Apollo API key with only api/v1/mixed_people/api_search and api/v1/contacts/search ticked (a master key is refused)"],
+    reportTools: ["apollo_work_email"],
+    scopes: ["an Apollo API key with only api/v1/mixed_people/api_search, api/v1/contacts/search and api/v1/people/match ticked (a master key is refused)"],
     writeTools: [],
-    signInHint: "In Apollo: Settings, Integrations, API Keys, Create new key. Name it OPERATOR agents, tick only api/v1/mixed_people/api_search and api/v1/contacts/search (leave Set as master key off), tap Create API key, then copy the key here.",
+    signInHint: "In Apollo: Settings, Integrations, API Keys, Create new key. Name it OPERATOR agents, tick only api/v1/mixed_people/api_search, api/v1/contacts/search and api/v1/people/match (leave Set as master key off), tap Create API key, then copy the key here.",
   },
   stripe: {
     id: "stripe",

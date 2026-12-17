@@ -121,6 +121,7 @@ export const SERVER_TOOL_TEXT: Record<McpId, Texts> = {
   apollo: {
     apollo_people: { label: "Find people", line: "People at companies by title and place, no emails", by: ["apollo_people"] },
     apollo_saved_contacts: { label: "Read saved contacts", line: "Contacts saved in your Apollo, no emails", by: ["apollo_saved_contacts"] },
+    apollo_work_email: { label: "Look up a work email", line: "For new leads after a run: verified only, 1 credit each, capped", by: ["report_leads"] },
   },
   hubspot_deals: {
     hubspot_move_deal: { label: "Move a deal", line: "Moves a deal to another stage, with a note" },

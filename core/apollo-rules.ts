@@ -6,21 +6,72 @@
 // - People search (People API Search, 0 credits): people at companies by website, title, seniority and place.
 //   Names, titles and whether Apollo holds an email. Never an address or a phone.
 // - Saved contacts (Search for Contacts, 0 credits): contacts already saved in the business's own Apollo account.
-//   Names, titles, company and whether the email is verified. Never the address itself: an address reaches a lead
-//   only by code, from a pick (slice 2), never typed by a model.
+//   Names, titles, company and whether the email is verified. Never the address itself.
+// - Work email (People Enrichment, 1 credit; slice 2): only code calls it, after a run that finished, for a person a
+//   model picked from a people search and handed in on a lead (report_leads). It never asks for a personal email or a
+//   phone; only an address Apollo marks verified, at the lead's own website, is kept,
+//   labelled from Apollo. At most APOLLO_CAPS lookups a run and a day, which the owner may lower (policies).
 // The host is fixed (api.apollo.io), the key goes in the x-api-key header, and requests never follow redirects.
 
 export const APOLLO_API = "https://api.apollo.io";
 export const PEOPLE_TOOL = "apollo_people";
 export const CONTACTS_TOOL = "apollo_saved_contacts";
 export const APOLLO_TOOLS = [PEOPLE_TOOL, CONTACTS_TOOL] as const;
+/** The work email lookup: a report tool on the profile, called only by code after a run, never offered to a model. */
+export const EMAIL_TOOL = "apollo_work_email";
 export type ApolloTool = (typeof APOLLO_TOOLS)[number];
 
 /** The only Apollo paths our server calls, by tool, and the one it probes to refuse a key that reaches more. */
 export const APOLLO_PATHS = {
   [PEOPLE_TOOL]: "/api/v1/mixed_people/api_search",
   [CONTACTS_TOOL]: "/api/v1/contacts/search",
+  [EMAIL_TOOL]: "/api/v1/people/match",
 } as const;
+/** The endpoints a key is made with, in Apollo's words (Settings, Integrations, API Keys). */
+export const KEY_ENDPOINTS = ["api/v1/mixed_people/api_search", "api/v1/contacts/search", "api/v1/people/match"] as const;
+
+/**
+ * Work email lookups (decided 2026-12-17): each is one Apollo credit. Start values and the most a business may set;
+ * the owner may lower them on Settings (policies max_apollo_emails_per_run, max_apollo_emails_per_day).
+ */
+export const APOLLO_CAPS = { perRun: 25, perDay: 100 } as const;
+
+/** How many lookups this run may still make: the run's cap and what is left of the day's, never below 0. */
+export const lookupsLeft = (c: { perRun: number; perDay: number; usedToday: number; usedThisRun: number }) =>
+  Math.max(0, Math.min(c.perRun - c.usedThisRun, c.perDay - c.usedToday - c.usedThisRun));
+
+/** The work email lookup's input: one Apollo person id, nothing else. */
+export function checkEmailArgs(raw: unknown): { id: string } | { problem: string } {
+  const a = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+  const extra = Object.keys(a).filter((k) => k !== "id");
+  if (extra.length) return { problem: `unknown input: ${extra.join(", ")}` };
+  return apolloIdOk(a.id) ? { id: a.id } : { problem: "id is an Apollo person id" };
+}
+/** The lookup's query: the id, and personal emails and phones switched off by name. */
+export const emailQuery = (id: string) => new URLSearchParams({ id, reveal_personal_emails: "false", reveal_phone_number: "false" }).toString();
+
+export interface WorkEmail { email: string; name: string; title: string }
+const EMAIL_RE = /^[a-z0-9._%+'-]+@([a-z0-9-]+\.)+[a-z]{2,}$/;
+/**
+ * People Enrichment's reply, cleaned: the work email only when Apollo marks it verified, with the full name and title. Personal emails and phones are never read. Null when there is no verified work email.
+ */
+export function readWorkEmail(j: unknown): WorkEmail | null {
+  const p = ((j && typeof j === "object" ? (j as { person?: unknown }).person : null) ?? {}) as Record<string, unknown>;
+  const email = plain(p.email, 120).toLowerCase();
+  if (p.email_status !== "verified" || !EMAIL_RE.test(email)) return null;
+  return { email, name: plain(p.name ?? [p.first_name, p.last_name].filter(Boolean).join(" "), 80), title: plain(p.title, 120) };
+}
+/**
+ * Whether a verified address may go on a lead: it must be at the lead's own website (or a part of it), so a person at
+ * another company, or a free mail address, never lands on a lead. A lead kept by a profile on a shared host (an
+ * Instagram page) has no domain of its own, so no Apollo address fits it.
+ */
+export function emailFitsLead(email: string, leadDomain: string): boolean {
+  const at = email.split("@")[1] ?? "";
+  const lead = leadDomain.toLowerCase();
+  if (!lead || lead.includes("/") || !lead.includes(".")) return false;
+  return at === lead || at.endsWith(`.${lead}`);
+}
 /**
  * A read we never use (the account's labels). A key limited to the endpoints above gets 403 on it; a master key, or
  * one given more endpoints, answers, and is refused when pasted. Nothing is written.
@@ -113,7 +164,7 @@ const totalOf = (v: unknown) => { const n = Number(v); return Number.isFinite(n)
 
 /**
  * People API Search's reply, cleaned: only the fields named here, text cut, a row without a good id left out. Apollo
- * gives only a first name and an obfuscated last name here; the full name comes with an email lookup (slice 2).
+ * gives only a first name and an obfuscated last name here; the full name comes with a work email lookup.
  */
 export function readPeople(j: unknown, page: number): Paged<PersonRow> {
   const o = (j && typeof j === "object" ? j : {}) as { people?: unknown; total_entries?: unknown };
@@ -162,7 +213,7 @@ export function readContacts(j: unknown, page: number): Paged<ContactRow> {
  */
 export function keyProblem(people: number, contacts: number, probe: number): string | null {
   if (people === 401 || contacts === 401) return "Apollo refused this key";
-  const tick = "Make a key with only api/v1/mixed_people/api_search and api/v1/contacts/search ticked";
+  const tick = `Make a key with only ${KEY_ENDPOINTS.join(", ")} ticked`;
   if (people === 403) return `this key can't use People API Search. ${tick}`;
   if (contacts === 403) return `this key can't use Search for Contacts. ${tick}`;
   const ok = (s: number) => (s >= 200 && s < 300) || s === 422 || s === 429; // Apollo answered: the key works, the request or rate is the issue
