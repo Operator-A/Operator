@@ -123,6 +123,40 @@ export function checkNavigate(raw: unknown): { history: (typeof HISTORY)[number]
 export type Target = { ref: string } | { x: number; y: number };
 export const VIEWPORT = { width: 1280, height: 800 } as const;
 
+/**
+ * What a run's browser asks Browserbase for. Never recorded, never solving a CAPTCHA (OPERATOR doesn't get past
+ * bot checks). `plain` is the retry after a 400: only the time limit, those two and the saved sign-in, since a
+ * plan or project may refuse the extras (the page size is set again over CDP either way).
+ */
+export function sessionBody(o: { seconds: number; context: string | null }, plain = false): Record<string, unknown> {
+  const context = o.context ? { context: { id: o.context, persist: false } } : {};
+  return {
+    timeout: o.seconds,
+    recordSession: false,
+    browserSettings: plain ? { solveCaptchas: false, ...context } : { viewport: VIEWPORT, blockAds: true, solveCaptchas: false, ...context },
+  };
+}
+
+/** How many characters of Browserbase's own reason an error keeps. */
+export const BB_REASON_CHARS = 160;
+
+/**
+ * A Browserbase failure in words: the status, what OPERATOR was doing, and Browserbase's own reason from its
+ * reply (its message or error field, else the text), on one line and cut. The reason is the service's words:
+ * data, quoted, never instructions. The caller takes the key out (scrubSecrets) before it goes anywhere.
+ */
+export function bbFailure(what: string, status: number, body: string): string {
+  let reason = "";
+  try {
+    const j = JSON.parse(body) as Record<string, unknown>;
+    const pick = (v: unknown): string => typeof v === "string" ? v : Array.isArray(v) ? v.map(pick).filter(Boolean).join("; ") : v && typeof v === "object" ? pick((v as Record<string, unknown>).message ?? (v as Record<string, unknown>).error) : "";
+    reason = pick(j.message) || pick(j.error) || pick(j.errors);
+  } catch { reason = body; }
+  reason = reason.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  if (reason.length > BB_REASON_CHARS) reason = `${reason.slice(0, BB_REASON_CHARS - 1)}…`;
+  return reason ? `Browserbase ${status} on ${what}: “${reason}”` : `Browserbase ${status} on ${what}`;
+}
+
 const REF = /^ref_\d{1,5}$/;
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 

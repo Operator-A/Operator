@@ -24,9 +24,9 @@ import "server-only";
 // fields, refuses if any label, kind or the button changed, and lifts the guard for exactly one request to that site
 // when it presses the button. Everything else is still stopped.
 import type { Browser, BrowserContext, Page, Route } from "playwright-core";
-import { MCP_PROTOCOL, checkedTools } from "@/core/mcp-rules";
+import { MCP_PROTOCOL, checkedTools, scrubSecrets } from "@/core/mcp-rules";
 import {
-  BLOCKED_ADDRESS, BLOCKED_SEND, BROWSER_CAPS, VIEWPORT, checkMember, cutText, hostAllowed, requestAllowed, type Target,
+  BLOCKED_ADDRESS, BLOCKED_SEND, BROWSER_CAPS, VIEWPORT, bbFailure, checkMember, sessionBody, cutText, hostAllowed, requestAllowed, type Target,
 } from "@/core/browser-rules";
 import { LEFT_SITE, SITE_CAPS, navAllowed, onSite } from "@/core/browser-site-rules";
 import { FORM_LIMITS, buttonChanged, formChanged, refuseField, type FormField } from "@/core/browser-form-rules";
@@ -78,11 +78,17 @@ async function bbFetch(key: string, path: string, init: RequestInit = {}): Promi
   return fetch(`${BROWSERBASE_API}/${path}`, { ...init, headers: bbHeaders(key), redirect: "error", signal: AbortSignal.timeout(20_000) });
 }
 
+/** A failed Browserbase reply as an Error with Browserbase's own reason in it, the key taken out. */
+async function bbError(key: string, res: Response, what: string): Promise<Error> {
+  const body = await res.text().catch(() => "");
+  return new Error(scrubSecrets(bbFailure(what, res.status, body.slice(0, 4_000)), [key]));
+}
+
 /** Before a key is kept: Browserbase accepts it and says which project it opens. */
 export async function checkBrowserbaseKey(key: string): Promise<{ name: string; workspace: string }> {
   const res = await bbFetch(key, "projects");
   if (res.status === 401 || res.status === 403) throw new Error(`Browserbase ${res.status}: the key wasn't accepted`);
-  if (!res.ok) throw new Error(`Browserbase ${res.status}`);
+  if (!res.ok) throw await bbError(key, res, "check the key");
   const projects = (await res.json().catch(() => [])) as { name?: unknown }[];
   const first = Array.isArray(projects) ? projects.find((p) => typeof p?.name === "string") : undefined;
   return { name: "Browserbase key", workspace: first ? String(first.name).slice(0, 60) : "" };
@@ -139,15 +145,11 @@ async function open(run: string, org: string, key: string, w: OpenWith): Promise
 
 /** A fresh guarded browser at Browserbase: every request checked, the first page a tab. Never saved back. */
 async function startSession(org: string, key: string, w: OpenWith): Promise<Session> {
-  const res = await bbFetch(key, "sessions", {
-    method: "POST",
-    body: JSON.stringify({
-      timeout: SESSION_SECONDS,
-      recordSession: false,
-      browserSettings: { viewport: VIEWPORT, blockAds: true, ...(w.context ? { context: { id: w.context, persist: false } } : {}) },
-    }),
-  });
-  if (!res.ok) throw new Error(`Browserbase ${res.status} on start a browser`);
+  const start = (plain: boolean) => bbFetch(key, "sessions", { method: "POST", body: JSON.stringify(sessionBody({ seconds: SESSION_SECONDS, context: w.context }, plain)) });
+  let res = await start(false);
+  // a plan or project may refuse an extra (ad blocking, page size): try once with the plain body
+  if (res.status === 400) res = await start(true);
+  if (!res.ok) throw await bbError(key, res, "start a browser");
   const made = (await res.json()) as { id?: unknown; connectUrl?: unknown };
   if (typeof made.id !== "string" || typeof made.connectUrl !== "string" || !/^wss:\/\//.test(made.connectUrl)) throw new Error("Browserbase didn't return a browser to connect to");
   const { chromium } = await import("playwright-core");
@@ -597,7 +599,7 @@ export async function startLiveSignIn(key: string, o: { context: string | null; 
   let context = o.context, made = false;
   if (!context) {
     const res = await bbFetch(key, "contexts", { method: "POST", body: "{}" });
-    if (!res.ok) throw new Error(`Browserbase ${res.status} on make a saved sign-in`);
+    if (!res.ok) throw await bbError(key, res, "make a saved sign-in");
     const c = (await res.json()) as { id?: unknown };
     if (typeof c.id !== "string" || !/^[\w-]{1,80}$/.test(c.id)) throw new Error("Browserbase didn't return a saved sign-in");
     context = c.id; made = true;
@@ -607,7 +609,7 @@ export async function startLiveSignIn(key: string, o: { context: string | null; 
   let res = await bbFetch(key, "sessions", { method: "POST", body: body(true) });
   // keepAlive isn't on every plan; without it the session lasts until its timeout or release, but ends if we disconnect
   if (res.status === 400 || res.status === 402 || res.status === 403) { keepAlive = false; res = await bbFetch(key, "sessions", { method: "POST", body: body(false) }); }
-  if (!res.ok) { if (made) await forgetContext(key, context).catch(() => {}); throw new Error(`Browserbase ${res.status} on start a sign-in browser`); }
+  if (!res.ok) { const e = await bbError(key, res, "start a sign-in browser"); if (made) await forgetContext(key, context).catch(() => {}); throw e; }
   const sess = (await res.json()) as { id?: unknown; connectUrl?: unknown };
   if (typeof sess.id !== "string" || !/^[\w-]{1,80}$/.test(sess.id)) throw new Error("Browserbase didn't return a browser");
   // open the site's page once, then let go: the owner drives it from here (only when letting go leaves it running)
@@ -622,7 +624,7 @@ export async function startLiveSignIn(key: string, o: { context: string | null; 
     } catch { /* the owner can type the address in the live view */ }
   }
   const dbg = await bbFetch(key, `sessions/${encodeURIComponent(sess.id)}/debug`);
-  if (!dbg.ok) { await endSession(key, sess.id); if (made) await forgetContext(key, context).catch(() => {}); throw new Error(`Browserbase ${dbg.status} on open the live view`); }
+  if (!dbg.ok) { const e = await bbError(key, dbg, "open the live view"); await endSession(key, sess.id); if (made) await forgetContext(key, context).catch(() => {}); throw e; }
   const d = (await dbg.json()) as { debuggerFullscreenUrl?: unknown };
   const live = typeof d.debuggerFullscreenUrl === "string" ? d.debuggerFullscreenUrl : "";
   if (!/^https:\/\/(?:[a-z0-9-]+\.)*browserbase\.com\//.test(live)) { await endSession(key, sess.id); if (made) await forgetContext(key, context).catch(() => {}); throw new Error("Browserbase didn't return a live view"); }
@@ -637,7 +639,7 @@ export async function endSession(key: string, session: string): Promise<void> {
 /** Deletes a saved sign-in at Browserbase, for good. A Context already gone counts as forgotten. */
 export async function forgetContext(key: string, context: string): Promise<void> {
   const res = await bbFetch(key, `contexts/${encodeURIComponent(context)}`, { method: "DELETE" });
-  if (!res.ok && res.status !== 404) throw new Error(`Browserbase ${res.status} on forget the saved sign-in`);
+  if (!res.ok && res.status !== 404) throw await bbError(key, res, "forget the saved sign-in");
 }
 
 /** A JSON-RPC handler for one call, with the key the vault opened. */
