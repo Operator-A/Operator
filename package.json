@@ -56,6 +56,7 @@
     "check:run-brief": "npx --yes tsx scripts/check-run-brief.ts",
     "check:recap": "npx --yes tsx scripts/check-recap.ts",
     "check:unstick": "npx --yes tsx scripts/check-unstick.ts",
+    "check:job-ask": "npx --yes tsx scripts/check-job-ask.ts",
     "check:setup": "npx --yes tsx --conditions=react-server scripts/check-setup.ts",
     "check:setup-check": "npx --yes tsx --conditions=react-server scripts/check-setup-check.ts",
     "check:cost": "npx --yes tsx --conditions=react-server scripts/check-cost.ts",

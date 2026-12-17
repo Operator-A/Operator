@@ -5,7 +5,7 @@
 // deciding here is the same tap as anywhere else. History and levels sits folded under the list.
 import Link from "next/link";
 import { TeammateOffer } from "@/dashboard/components/teamClient";
-import { AnswerStep, CheckStep, ComparePick } from "@/dashboard/components/jobsClient";
+import { AnswerStep, AskBox, CheckStep, ComparePick } from "@/dashboard/components/jobsClient";
 import type { Floor, ReactRules } from "@/dashboard/data";
 import type { InboxData } from "@/dashboard/inbox";
 import { FYI_LINK, KIND_WORD, avInitial, avTint, batchOf, canFold, counts, headWhen, headline, inboxHref, whenLine, type InboxCard, type InboxRow, type InboxShow } from "@/dashboard/inbox-rules";
@@ -216,6 +216,9 @@ function Detail({ r, f, d, now, approver, owner, rules, show, dept }: { r: Inbox
     if (!st) return <div className="ibx-clear">This step was answered or its run stopped.</div>;
     const open = <Link href={c.href ?? "/jobs"} className="ibx-btn soft">Open the job</Link>;
     if (!approver) return <>{head}<p className="ibx-body">Waiting on an approver.</p><div className="ibx-foot">{open}</div></>;
+    if (st.kind === "ask" && st.question) return <>{head}<p className="ibx-body">{st.job} · step {st.n}, {st.question.step}</p>
+      <AskBox key={c.id} jobId={st.jobId} stepId={st.stepId} n={st.n} question={st.question.question} options={st.question.options} why={st.question.why} from={st.question.from} owner={owner} />
+      <div className="ibx-foot"><span className="ibx-sp" />{open}</div></>;
     return <>{head}{st.kind === "compare"
       ? <ComparePick key={c.id} jobId={st.jobId} stepId={st.stepId} drafts={st.drafts.map((x) => ({ side: x.side, label: x.label ?? x.model, text: x.text }))} score={null} note={st.note} />
       : st.kind === "check"

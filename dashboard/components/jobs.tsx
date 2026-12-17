@@ -6,7 +6,7 @@ import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
 import { ASK_WORDS, givesPictures, moneyWords, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, pickChoices, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { jobFileFor } from "@/core/job-catalog-rules";
 import { OPERATOR_VERSION } from "@/core/version";
-import { AnswerStep, CheckStep, ClampWhy, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, GiveSignIn, StartRun, StepFold, StepLevel, StepOffer, StopRun, type FoldHead } from "./jobsClient";
+import { AnswerStep, CheckStep, ClampWhy, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, GiveSignIn, AskBox, StartRun, StepFold, StepLevel, StepOffer, StopRun, type FoldHead } from "./jobsClient";
 import { Mark } from "./mark";
 import type { MarkData } from "@/core/connection-marks";
 import { stepMarks, type StepMarks } from "@/dashboard/step-marks";
@@ -300,7 +300,18 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                   ) : null}
                   {st === "holding" && s.kind !== "claude" && <div className="jb-inner"><span>Its approval card is in your Inbox. The job moves on once it’s approved and applied.</span><Link href="/inbox" className="jb-btn">Open the Inbox</Link></div>}
                   {st === "blocked" && r && <BlockBox jobId={job.id} stepId={r.id} why={r.why} kind={s.kind} canAct={canAct && going} owner={owner} />}
-                  {mine && r && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
+                  {mine && r?.ask && !r.ask.answer && (s.kind === "model" || s.kind === "action") && (canAct
+                    ? <AskBox jobId={job.id} stepId={r.id} n={i + 1} question={r.ask.question} options={r.ask.options} why={r.ask.why} from={r.ask.from} owner={owner} />
+                    : <span className="jb-sub">Waiting on an approver to answer: {r.ask.question}</span>)}
+                  {st === "done" && r?.gaps?.length ? (
+                    <div className="jb-inner jb-gaps">
+                      <span className="jb-chip gap">Done, with gaps</span>
+                      <span className="jb-lab">What it couldn’t give (the model’s words)</span>
+                      <ul>{r.gaps.map((g) => <li key={g}>{g}</li>)}</ul>
+                      <span className="jb-sub">Handed on to the next step marked as gaps.{r.ask?.from === "gap" && r.ask.answer ? " You chose to carry on without it." : ""}</span>
+                    </div>
+                  ) : null}
+                  {mine && r && !r.ask && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
                   {mine && r && s.kind === "compare" && (canAct
                     ? <ComparePick jobId={job.id} stepId={r.id} drafts={draftsOf(r.previews).map((d) => ({ side: d.side, label: models[d.model] ?? d.model, text: d.text }))} score={scores[s.key]?.picks ? scoreWords(scores[s.key], (id) => models[id] ?? id) : null} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} />
                     : <span className="jb-sub">Waiting on an approver to pick one.</span>)}

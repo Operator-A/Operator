@@ -207,7 +207,12 @@ only customer emails any action causes are Shopify's own shipping and refund con
   It sends nothing outside the business. The question and its options are a model's words and the pick is data: an
   answer is never an approval and never picks a recipient, URL, product or category. An answer, or the default once it
   expires, starts at most one follow-up run through `withRun`; a default starts it only while the business and real
-  runs are on, and that run is not offered the question tools.
+  runs are on, and that run is not offered the question tools. A job step asks only through its own `ask_you` (jobs unblock slice 2, decided
+  2026-12-17; `JOB_ASK_CAPS` in `core/job-ask-rules.ts`: one a try, 2 per step per run, 10 a day per business, 7 days to
+  answer): the question and its gaps are a model's words, code refuses one asking for a password, card, key or code and a
+  typed answer that looks like one, and the answer (an approver's pick or words) is fenced as the owner's words in the
+  step's next try; it is never an approval and never picks a recipient, product or category for a gateway action.
+  Remember is owner only and changes the map only through the owner's Save.
 - Jobs (`docs/job-maps.md`, decided 2026-12-12): a job is a map of steps (a model, a tool action, code or the owner) that
   OPERATOR runs in order; in code, job maps (`core/jobmaps.ts`, `JOBMAP_CAPS` in `core/jobmap-rules.ts`: 40 steps, a run's
   budget start $5 and at most $50, $2 a step, 3 steps at once, one retry, 10 runs at once per business). Only the owner saves
