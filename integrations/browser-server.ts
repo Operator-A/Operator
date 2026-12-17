@@ -604,7 +604,7 @@ export async function startLiveSignIn(key: string, o: { context: string | null; 
     if (typeof c.id !== "string" || !/^[\w-]{1,80}$/.test(c.id)) throw new Error("Browserbase didn't return a saved sign-in");
     context = c.id; made = true;
   }
-  const body = (keepAlive: boolean) => JSON.stringify({ timeout: SITE_CAPS.signInMinutes * 60, keepAlive, recordSession: false, logSession: false, browserSettings: { viewport: VIEWPORT, context: { id: context, persist: true } } });
+  const body = (keepAlive: boolean) => JSON.stringify({ timeout: SITE_CAPS.signInMinutes * 60, keepAlive, browserSettings: { recordSession: false, logSession: false, viewport: VIEWPORT, context: { id: context, persist: true } } });
   let keepAlive = true;
   let res = await bbFetch(key, "sessions", { method: "POST", body: body(true) });
   // keepAlive isn't on every plan; without it the session lasts until its timeout or release, but ends if we disconnect

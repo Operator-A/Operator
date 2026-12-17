@@ -139,10 +139,12 @@ eq(bbFailure("start a browser", 500, ""), "Browserbase 500 on start a browser", 
 ok(bbFailure("x", 400, JSON.stringify({ message: "a".repeat(999) })).length < BB_REASON_CHARS + 40, "the reason is cut");
 const full = sessionBody({ seconds: 660, context: null }) as { timeout: number; recordSession: boolean; browserSettings: Record<string, unknown> };
 eq(full.timeout, 660, "the session ends by itself");
-ok(full.recordSession === false && full.browserSettings.solveCaptchas === false && !("context" in full.browserSettings), "never recorded, never solving a CAPTCHA, no sign-in unless asked");
+ok(full.browserSettings.recordSession === false && full.browserSettings.solveCaptchas === false && !("context" in full.browserSettings), "never recorded, never solving a CAPTCHA, no sign-in unless asked");
+ok(Object.keys(full).sort().join() === "browserSettings,timeout" && Object.keys(sessionBody({ seconds: 60, context: null }, true)).sort().join() === "browserSettings,timeout", "only timeout and browserSettings at the top: Browserbase refuses unknown top-level keys (400 \"Unrecognized key(s) in object: 'recordSession'\")");
 const plain = sessionBody({ seconds: 660, context: "ctx_1" }, true) as typeof full;
-ok(plain.recordSession === false && plain.browserSettings.solveCaptchas === false && !("blockAds" in plain.browserSettings) && !("viewport" in plain.browserSettings), "the plain retry drops only the extras");
+ok(plain.browserSettings.recordSession === false && plain.browserSettings.solveCaptchas === false && !("blockAds" in plain.browserSettings) && !("viewport" in plain.browserSettings), "the plain retry drops only the extras");
 eq((plain.browserSettings.context as { id: string; persist: boolean }), { id: "ctx_1", persist: false }, "a run's saved sign-in is never saved back");
 ok(server.includes("if (res.status === 400) res = await start(true)") && server.includes("scrubSecrets(bbFailure(") && !/new Error\(`Browserbase \$\{res\.status\} on/.test(server), "start retries once plain, and every Browserbase failure keeps its reason with the key taken out");
 
+ok(/keepAlive, browserSettings: \{ recordSession: false, logSession: false,/.test(server), "the sign-in browser's recording and log settings sit inside browserSettings");
 console.log(`check:browser: ${n} checks passed`);

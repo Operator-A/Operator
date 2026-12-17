@@ -157,7 +157,7 @@ ok(/navAllowed\(host, s\.allow\)/.test(server), "the guard holds page changes to
 const rules = read("core/browser-rules.ts");
 ok(/sessionBody\(\{ seconds: SESSION_SECONDS, context: w\.context \}/.test(server) && /context: \{ id: o\.context, persist: false \}/.test(rules), "an agent's browser never saves back to the sign-in");
 ok(/persist: true/.test(server.slice(server.indexOf("export async function startLiveSignIn"))), "the owner's live browser saves the sign-in");
-ok(/recordSession: false/.test(server) && /recordSession: false/.test(rules), "no browser is recorded");
+ok(/browserSettings: \{ recordSession: false/.test(server) && /recordSession: false, solveCaptchas: false/.test(rules), "no browser is recorded");
 ok(/logSession: false/.test(server), "the owner's sign-in browser isn't logged");
 ok(/allow: site \? \[site\] : list/.test(server), "a signed-in browser's list is its site alone");
 ok(/const context = site && /.test(server), "a sign-in only with a site");
