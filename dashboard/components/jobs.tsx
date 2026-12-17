@@ -22,6 +22,8 @@ import { imageModel } from "@/core/image-rules";
 import { sizeWords } from "@/core/job-file-rules";
 import { videoModel } from "@/core/video-rules";
 import { draftsOf, scoreWords, shortName, type Score } from "@/core/compare-rules";
+import { RunRecap } from "@/dashboard/components/recap";
+import type { Recap } from "@/core/recap-rules";
 
 const money = moneyWords;
 const when = (iso: string, tz: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -155,7 +157,7 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null }: {
   job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; tz: string; canAct: boolean; owner: boolean;
   models: Readonly<Record<string, string>>; tools: Readonly<Record<string, string>>; missing?: string;
   /** Each tool step's level and OPERATOR's suggestion, by step key (slice 3). */
@@ -178,6 +180,8 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   desk?: { files: readonly DeskView[] } | { missing: string };
   /** What of this run is on the desk already: its files by id, and the steps whose words were kept (with the file's name). */
   onDesk?: { files: readonly string[]; words: Readonly<Record<string, string>> };
+  /** A finished run's recap (run recaps slice 1), made in code from its steps; null while it runs or before a run. */
+  recap?: Recap | null;
 }) {
   const map = run ? run.steps : job.steps;
   const deskFiles = desk && "files" in desk ? desk.files : [];
@@ -197,7 +201,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   const openKey = (steps.find((x) => x.state === "yours" || x.state === "holding" || x.state === "blocked") ?? steps.find((x) => x.state === "doing" || x.state === "queued"))?.key ?? null;
   const uses = [...new Map(map.flatMap((s) => (marks[s.key] ?? NO_MARKS).tools).map((m) => [m.name, m])).values()];
   const stepsList = (
-        <section aria-label="Steps" className={`jb-steps${going ? " live" : ""}`}>
+        <section id="steps" aria-label="Steps" className={`jb-steps${going ? " live" : ""}`}>
           <div className="jb-shead"><span>Steps</span>{uses.length > 0 && <span className="jb-uses">Uses {uses.map((m) => <Mark key={m.name} m={m} size="s" />)}</span>}</div>
           <div className="jb-slist">
           {map.map((s, i) => {
@@ -249,7 +253,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                   {going && (st === "doing" || st === "queued") && <PulseLine stepKey={s.key} />}
                   <span className={`jb-done ${st === "done" ? "ok" : ""}`}>{st === "done" ? "✓ " : ""}Done when: {doneWords(s)}</span>
                   {r?.output && st !== "yours" && (
-                    <details className="jb-out" open={st === "done" && r.output.length < 600}>
+                    <details className="jb-out" open={!recap && st === "done" && r.output.length < 600}>
                       <summary>{s.kind === "model" || s.kind === "action" ? "What it handed on (the model’s words)" : s.kind === "claude" ? (run?.practice ? "Result" : "What it handed on (the Claude session’s words)") : s.kind === "compare" ? `What it handed on (your pick${r.value === 2 ? ", B" : r.value === 1 ? ", A" : ""})` : "Result"}</summary>
                       <p>{r.output}</p>
                     </details>
@@ -339,7 +343,8 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
         <div className="jb-banner"><b>Practice run.</b> Real data and real models, but every send or write only shows as a preview, and your steps are answered here. Nothing leaves the business.</div>
       )}
       {run && run.version !== job.version && <p className="jb-note">This run uses the map as it was when it started (version {run.version}); the map has changed since.</p>}
-      <JobTabs desk={desk && "files" in desk ? desk.files.length : null}>
+      <JobTabs desk={desk && "files" in desk ? desk.files.length : null} recap={!!recap}>
+        {recap && run && <div className="jb-recapwrap"><RunRecap recap={recap} practice={run.practice} jobId={job.id} /></div>}
         {going && run ? <JobPulse runId={run.id} sig={pulseKey(steps)}>{stepsList}</JobPulse> : stepsList}
         <aside className="jb-side">
           {offers.map((s) => (

@@ -11,6 +11,8 @@ import { MODEL_LIST } from "@/integrations/models";
 import { TOOL_LIST } from "@/core/tools/catalog";
 import { stepsMarks } from "@/dashboard/step-marks";
 import { deskOf, onDeskFrom } from "@/core/job-desk";
+import { recapReads } from "@/core/recaps";
+import { hasRecap, recapOf } from "@/core/recap-rules";
 
 // A job's live map (docs/job-maps.md, slice 1): its steps with what each is doing in the run picked (?run=, else the latest),
 // the owner's own steps answered in place, a blocked step's Run again, and the job's recent runs. One read round.
@@ -30,8 +32,12 @@ export default async function Job({ params, searchParams }: { params: Promise<{ 
   const usesTasks = (got.run?.steps ?? got.job.steps).some((s) => s.kind === "claude");
   const sessionRuns = got.steps.flatMap((r) => (r.agent_run_id && (got.run?.steps ?? []).some((s) => s.key === r.key && s.kind === "claude") ? [r.agent_run_id] : []));
   // the job's desk and what of this run is on it already (picture references slice 2), in the same round
-  const [handoffs, checks, caps, mates, files, scores, tasks, sessions, desk, onDesk] = await Promise.all([stepHandoffs(got.job.steps).catch(() => ({})), checkRecords(got.job.id, checked).catch(() => ({})), loadCaps().catch(() => null), mateIds.length ? teammateNames(mateIds) : Promise.resolve({}), got.run ? filesOfRun(got.run.id) : Promise.resolve({}), compareScores(got.job.id, got.job.steps).catch(() => ({})), usesTasks ? taskNames().catch(() => ({})) : Promise.resolve({}), sessionsOf(sessionRuns).catch(() => ({})), deskOf(got.job.id).catch(() => ({ missing: "The desk couldn't be read." })), got.run ? onDeskFrom(got.run.id).catch(() => undefined) : Promise.resolve(undefined)]);
+  // a finished run's recap (run recaps slice 1): its steps' tool numbers and cards, in the same round
+  const recapping = hasRecap(got.run);
+  const [handoffs, checks, caps, mates, files, scores, tasks, sessions, desk, onDesk, reads] = await Promise.all([stepHandoffs(got.job.steps).catch(() => ({})), checkRecords(got.job.id, checked).catch(() => ({})), loadCaps().catch(() => null), mateIds.length ? teammateNames(mateIds) : Promise.resolve({}), got.run ? filesOfRun(got.run.id) : Promise.resolve({}), compareScores(got.job.id, got.job.steps).catch(() => ({})), usesTasks ? taskNames().catch(() => ({})) : Promise.resolve({}), sessionsOf(sessionRuns).catch(() => ({})), deskOf(got.job.id).catch(() => ({ missing: "The desk couldn't be read." })), got.run ? onDeskFrom(got.run.id).catch(() => undefined) : Promise.resolve(undefined), recapping ? recapReads(got.steps).catch(() => null) : Promise.resolve(null)]);
+  const recap = recapping && got.run ? recapOf({ map: got.run.steps, rows: got.steps, practice: got.run.practice, spentUsd: got.run.spent_usd, startedAt: got.run.started_at, endedAt: got.run.ended_at,
+    metrics: reads?.metrics ?? {}, cards: reads?.cards ?? {}, files, models: MODELS }) : null;
   const inClaude = Object.fromEntries(got.steps.flatMap((r) => { const x = r.agent_run_id ? (sessions as Record<string, ClaudeSession>)[r.agent_run_id] : null; return x ? [[r.key, { url: x.url, firedAt: x.fired_at, finishedAt: x.finished_at ?? null }]] : []; }));
   return <JobPage job={got.job} runs={got.runs} run={got.run} steps={got.steps} tz={tz} canAct={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} models={MODELS} tools={TOOLS} marks={stepsMarks(got.run?.steps ?? got.job.steps)}
-    handoffs={handoffs} checks={checks} mates={mates} files={files} scores={scores} desk={desk} onDesk={onDesk} undoMinutes={caps?.undo_window_minutes.value ?? 10} tasks={tasks} inClaude={inClaude} />;
+    handoffs={handoffs} checks={checks} mates={mates} files={files} scores={scores} desk={desk} onDesk={onDesk} recap={recap} undoMinutes={caps?.undo_window_minutes.value ?? 10} tasks={tasks} inClaude={inClaude} />;
 }
