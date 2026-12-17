@@ -22,12 +22,14 @@ import { takeSnapshot } from "@/core/brain";
 import { pruneEvents } from "@/core/events";
 import { snapHandoffDay, tickJobRuns } from "@/core/jobmaps";
 import { refreshDormantShopify } from "@/integrations/mcp";
+import { saveDailyNumbers } from "@/core/daily-numbers";
 
 export const maxDuration = 60;
 
 // The scheduler: the one Vercel Schedule (vercel.json "dispatch", every 15 minutes; this plan's schedules run up to 15 minutes late, so it can't be more often). For each org in
 // turn, as that org (docs/tenancy.md, slice 3): it starts the jobs whose schedule came due (docs/job-maps.md), marks failed the jobs that never finished (and the waiting ones more than 2 hours past their start), and kicks
-// the jobs that are due (a step whose "not before" time has come, or one whose kick was lost). The
+// the jobs that are due (a step whose "not before" time has come, or one whose kick was lost). Once an hour it saves yesterday's
+// daily numbers and fills any missing day of the last two weeks, in code (core/daily-numbers.ts, docs/daily-numbers.md). The
 // work itself runs in workers (/api/jobs/<id>), each its own request through withRun. While an org
 // is off (core/org-switch.ts, docs/org-schedule.md) no job of it starts on its own. Last, it emails the owner any new
 // Fix-now finding of the Ops check (core/ops.ts, docs/ops.md). In between, with DASHBOARD_CONTROLS on, it applies
@@ -77,6 +79,8 @@ async function schedule(origin: string, now: number) {
   const jobStarts = on ? await startScheduledJobs(origin, now, tz).catch((e) => { console.error("[dispatch] job starts", e instanceof Error ? e.message : e); return []; }) : [];
   // who does each step, counted once a day for the Overview's then/now bars (overview map slice 2); never stops the scheduler
   const handoffDay = await snapHandoffDay(now, tz).catch((e) => { console.error("[dispatch] handoff day", e instanceof Error ? e.message : e); return false; });
+  // yesterday's numbers, and any missing day of the last two weeks, saved in code for Week over week and the brief (docs/daily-numbers.md); never stops the scheduler
+  const dailyNumbers = await saveDailyNumbers(now).catch((e) => { console.error("[dispatch] daily numbers", e instanceof Error ? e.message : e); return "failed"; });
   const stale = await failStale(now);
   // a step whose kicks kept failing is skipped once it is hours late, not run at the wrong time of day
   const missed = await failMissed(now);
@@ -92,5 +96,5 @@ async function schedule(origin: string, now: number) {
   const alerted = await sendOpsAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
   // channels (docs/channels.md): each linked approver's new cards, one message a round, outside their quiet hours
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
-  return { on, jobStarts, shopify, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
+  return { on, jobStarts, shopify, dailyNumbers, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
 }
