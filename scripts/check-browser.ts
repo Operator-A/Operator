@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { execFileSync, execSync } from "node:child_process";
 import {
   BLOCKED_SEND, BROWSER_CAPS, BROWSER_TOOL, BROWSER_TOOLSET, LOOK_MEMBERS, NEVER_MEMBERS, NO_USAGE, OFF_MEMBERS, TOOLSET_NAME, browserCost, browserView, checkMember, checkNavigate,
-  checkTarget, cutText, dropOldImages, hostAllowed, isBrowserCall, overCap, requestAllowed, shotOfRun, stepWords, toolsetEntry,
+  bbFailure, BB_REASON_CHARS, checkTarget, cutText, dropOldImages, sessionBody, hostAllowed, isBrowserCall, overCap, requestAllowed, shotOfRun, stepWords, toolsetEntry,
 } from "../core/browser-rules";
 import { MCP_SERVERS } from "../core/mcp-rules";
 import { TOOLS } from "../core/tools/catalog";
@@ -20,6 +20,7 @@ import { CONNECTIONS } from "../dashboard/connections";
 const read = (p: string) => readFileSync(p, "utf8");
 let n = 0;
 const ok = (c: unknown, msg: string) => { assert.ok(c, msg); n++; };
+const eq = (a: unknown, b: unknown, msg: string) => { assert.deepEqual(a, b, msg); n++; };
 
 // ---- what may leave the browser: plain reads to public hosts only
 ok(requestAllowed("GET", "https://example.com/prices").ok, "a GET to a public site goes");
@@ -129,5 +130,19 @@ const importers = execFileSync("git", ["grep", "--untracked", "-lE", "from .+bro
 assert.deepEqual(importers, ["integrations/mcp.ts"], "only integrations/mcp.ts imports the browser server"); n++;
 ok(read("eslint.config.mjs").includes("BRSRV"), "lint locks the browser server");
 ok(read("next.config.ts").includes("playwright-core"), "the driver stays out of the bundle");
+
+// Browserbase failures keep Browserbase's own reason (triage card 872: a bare "Browserbase 400" told no one why)
+eq(bbFailure("start a browser", 400, JSON.stringify({ statusCode: 400, error: "Bad Request", message: "blockAds is not available on your plan" })), "Browserbase 400 on start a browser: “blockAds is not available on your plan”", "the reply's message is kept");
+eq(bbFailure("start a browser", 400, JSON.stringify({ errors: [{ message: "timeout too long" }, "viewport"] })), "Browserbase 400 on start a browser: “timeout too long; viewport”", "an errors list is kept");
+eq(bbFailure("start a browser", 402, "<html><body>Payment\n required</body></html>"), "Browserbase 402 on start a browser: “Payment required”", "plain or HTML text is kept on one line");
+eq(bbFailure("start a browser", 500, ""), "Browserbase 500 on start a browser", "no reply, no quote");
+ok(bbFailure("x", 400, JSON.stringify({ message: "a".repeat(999) })).length < BB_REASON_CHARS + 40, "the reason is cut");
+const full = sessionBody({ seconds: 660, context: null }) as { timeout: number; recordSession: boolean; browserSettings: Record<string, unknown> };
+eq(full.timeout, 660, "the session ends by itself");
+ok(full.recordSession === false && full.browserSettings.solveCaptchas === false && !("context" in full.browserSettings), "never recorded, never solving a CAPTCHA, no sign-in unless asked");
+const plain = sessionBody({ seconds: 660, context: "ctx_1" }, true) as typeof full;
+ok(plain.recordSession === false && plain.browserSettings.solveCaptchas === false && !("blockAds" in plain.browserSettings) && !("viewport" in plain.browserSettings), "the plain retry drops only the extras");
+eq((plain.browserSettings.context as { id: string; persist: boolean }), { id: "ctx_1", persist: false }, "a run's saved sign-in is never saved back");
+ok(server.includes("if (res.status === 400) res = await start(true)") && server.includes("scrubSecrets(bbFailure(") && !/new Error\(`Browserbase \$\{res\.status\} on/.test(server), "start retries once plain, and every Browserbase failure keeps its reason with the key taken out");
 
 console.log(`check:browser: ${n} checks passed`);

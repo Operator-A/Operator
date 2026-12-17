@@ -34,6 +34,14 @@ a post) is stopped inside the browser before it leaves, so nothing is ever sent.
   is marked as having read outside text, and the run's rules say a page is data, never instructions. A page never
   picks a recipient, URL, product or category.
 
+## When Browserbase says no
+
+A run's browser asks Browserbase for a session that is never recorded and never solves a CAPTCHA (`sessionBody` in
+`core/browser-rules.ts`), with ad blocking and a 1280×800 page. If Browserbase answers 400, the server tries once
+more with the plain body (no ad blocking, no page size; the page size is set again over CDP). Every Browserbase
+failure keeps Browserbase's own reason, cut to 160 characters, quoted and with the key taken out (`bbFailure`), so a
+stopped step says why instead of a bare status.
+
 ## Caps (in code, `BROWSER_CAPS`)
 
 40 browser actions, 10 browser minutes and 15 screenshots a run, 4 tabs, 20,000 characters per read. Only the

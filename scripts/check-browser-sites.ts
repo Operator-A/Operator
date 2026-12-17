@@ -154,9 +154,10 @@ await (async () => {
 // ---- The server: guard, sign-in only by args checked there, no recording, never saved back by agents
 const server = read("integrations/browser-server.ts");
 ok(/navAllowed\(host, s\.allow\)/.test(server), "the guard holds page changes to the allowed hosts");
-ok(/persist: false/.test(server) && /context: \{ id: w\.context, persist: false \}/.test(server), "an agent's browser never saves back to the sign-in");
+const rules = read("core/browser-rules.ts");
+ok(/sessionBody\(\{ seconds: SESSION_SECONDS, context: w\.context \}/.test(server) && /context: \{ id: o\.context, persist: false \}/.test(rules), "an agent's browser never saves back to the sign-in");
 ok(/persist: true/.test(server.slice(server.indexOf("export async function startLiveSignIn"))), "the owner's live browser saves the sign-in");
-ok((server.match(/recordSession: false/g) ?? []).length >= 2, "no browser is recorded");
+ok(/recordSession: false/.test(server) && /recordSession: false/.test(rules), "no browser is recorded");
 ok(/logSession: false/.test(server), "the owner's sign-in browser isn't logged");
 ok(/allow: site \? \[site\] : list/.test(server), "a signed-in browser's list is its site alone");
 ok(/const context = site && /.test(server), "a sign-in only with a site");
