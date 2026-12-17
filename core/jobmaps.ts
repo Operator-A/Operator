@@ -8,6 +8,7 @@ import "server-only";
 // A practice run's steps are previews (trigger "preview", nothing delivered): no card is made and nothing is sent.
 // Outputs, previews and answers are a model's or a person's words and data: they never pick a recipient, URL, product or
 // category, and the gateway and integrations never read them (lint).
+import { cleanRecap, type RecapLayout } from "@/core/recap-layout-rules";
 import { db } from "@/core/db";
 import { overviewSig, stepId, whoCounts, type DayRow } from "./overview-rules";
 import { saveSpecVersion, activateSpecVersion, RUN_LIMITS, type AgentSpec } from "@/core/agent-spec";
@@ -66,7 +67,7 @@ const MISSING = "Jobs need the migration 20270225090000_job_maps.sql applied fir
 const missing = (m: string) => (/job_map|relation .* does not exist|shown/i.test(m) ? MISSING : m);
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 
-export interface JobRow { id: string; title: string; why: string | null; steps: JobStep[]; version: number; budget_usd: number; updated_at: string; start: JobStart; last_fired_at: string | null; start_note: string | null; from_chain: string | null; department: string | null }
+export interface JobRow { id: string; title: string; why: string | null; steps: JobStep[]; version: number; budget_usd: number; updated_at: string; start: JobStart; last_fired_at: string | null; start_note: string | null; from_chain: string | null; department: string | null; recap: RecapLayout | null }
 export interface RunRow { id: string; job_id: string; version: number; practice: boolean; state: "running" | "done" | "stopped"; steps: JobStep[]; budget_usd: number; spent_usd: number; started_by: string; started_at: string; ended_at: string | null }
 export interface StepRow { id: string; run_id: string; key: string; idx: number; state: StepState; output: string | null; value: number | null; previews: Preview[] | null; action_ids: string[]; agent_run_id: string | null; attempts: number; why: string | null; cost_usd: number; answered_by: string | null; started_at: string | null; ended_at: string | null }
 
@@ -74,7 +75,7 @@ export interface StepRow { id: string; run_id: string; key: string; idx: number;
 const J_COLS = "*";
 const R_COLS = "id, job_id, version, practice, state, steps, budget_usd, spent_usd, started_by, started_at, ended_at";
 const S_COLS = "id, run_id, key, idx, state, output, value, previews, action_ids, agent_run_id, attempts, why, cost_usd, answered_by, started_at, ended_at";
-const asJob = (r: Record<string, unknown>): JobRow => ({ ...(r as unknown as JobRow), steps: (r.steps as JobStep[]) ?? [], budget_usd: num(r.budget_usd), start: readStart(r.start).start, last_fired_at: (r.last_fired_at as string) ?? null, start_note: (r.start_note as string) ?? null, from_chain: (r.from_chain as string) ?? null, department: readDept(r.department) || null });
+const asJob = (r: Record<string, unknown>): JobRow => ({ ...(r as unknown as JobRow), steps: (r.steps as JobStep[]) ?? [], budget_usd: num(r.budget_usd), start: readStart(r.start).start, last_fired_at: (r.last_fired_at as string) ?? null, start_note: (r.start_note as string) ?? null, from_chain: (r.from_chain as string) ?? null, department: readDept(r.department) || null, recap: cleanRecap(r.recap, (r.steps as JobStep[]) ?? []) });
 const asRun = (r: Record<string, unknown>): RunRow => ({ ...(r as unknown as RunRow), steps: (r.steps as JobStep[]) ?? [], budget_usd: num(r.budget_usd), spent_usd: num(r.spent_usd) });
 const asStep = (r: Record<string, unknown>): StepRow => ({ ...(r as unknown as StepRow), value: r.value == null ? null : num(r.value), cost_usd: num(r.cost_usd), action_ids: (r.action_ids as string[]) ?? [] });
 const mapOf = (r: { title: string; why: string | null; budget_usd: number; steps: JobStep[]; start?: JobStart }): JobMap => ({ title: r.title, why: r.why ?? "", budgetUsd: r.budget_usd, steps: r.steps, start: r.start });
@@ -265,7 +266,11 @@ export async function saveJob(id: string | null, raw: unknown, me: { email: stri
     const steps = await settleDoers(tm.steps.map((s) => (s.kind === "model" || s.kind === "action" ? (s.teammate ? s : { ...s, doer: had.get(s.key) }) : s.kind === "picture" || s.kind === "video" ? { ...s, doer: had.get(s.key) } : s.kind === "compare" ? { ...s, doer: had.get(s.key), doerB: hadB.get(s.key) } : s)), me.email, mates);
     // saving is the grant: a Claude task a step names is switched on so its starts run (never by a request, only this save)
     await enableTasks(steps.flatMap((s) => (s.kind === "claude" ? [s.task] : [])));
-    const row = { title: map.title, why: map.why || null, ...(map.department || before?.department ? { department: map.department || null } : {}), steps, budget_usd: map.budgetUsd, updated_at: new Date().toISOString(), start: map.start ?? BY_HAND };
+    // the recap layout (run recaps slice 2): the editor sends it; a save that names none (a chat's Save changes) keeps the
+    // saved one, cleaned against the new steps. Written only once there is one, so a save works before its migration.
+    const sent = !!raw && typeof raw === "object" && "recap" in raw;
+    const recap = cleanRecap(sent ? map.recap : before?.recap, steps);
+    const row = { title: map.title, why: map.why || null, ...(map.department || before?.department ? { department: map.department || null } : {}), ...(recap || before?.recap ? { recap } : {}), steps, budget_usd: map.budgetUsd, updated_at: new Date().toISOString(), start: map.start ?? BY_HAND };
     if (before) {
       const { error } = await db().from("job_maps").update({ ...row, version: before.version + 1 }).eq("id", before.id).eq("version", before.version);
       if (error) return { ok: false, text: missing(error.message) };

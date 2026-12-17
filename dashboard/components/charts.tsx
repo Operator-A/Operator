@@ -123,3 +123,41 @@ export function SplitBar({ parts, height, label, className, cut = 2 }: { parts: 
     </div>
   );
 }
+
+/**
+ * A number over a job's runs (run recaps slice 2, decided 2026-12-17): one point a run, evenly spaced, oldest left, this run
+ * marked and labelled. Points arrive worked out in code (core/recap-rules.ts recapOf); visx scales and draws them. Gridlines
+ * and the line stretch with the card; words are HTML placed by the same scales.
+ */
+export function TrendLine({ points, height = 190, label }: { points: readonly { day: string; v: number; value: string; now: boolean }[]; height?: number; label: string }) {
+  const h = height - 24;
+  const vs = points.map((p) => p.v);
+  const lo0 = Math.min(...vs), hi0 = Math.max(...vs);
+  const pad = lo0 === hi0 ? Math.max(1, Math.abs(lo0) * 0.1) : 0;
+  const ys = scaleLinear<number>({ domain: [Math.min(0, lo0 - pad), hi0 + pad] }).nice(3);
+  const ticks = ys.ticks(3);
+  const y = scaleLinear<number>({ domain: ys.domain(), range: [h - 1, 22] });
+  const x = scaleLinear<number>({ domain: [0, Math.max(1, points.length - 1)], range: [2, 98] });
+  const r1 = (n: number) => Math.round(n * 100) / 100;
+  const step = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : 1;
+  const dec = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+  const tickWord = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: dec, minimumFractionDigits: dec });
+  const pts = points.map((p, i) => ({ ...p, i }));
+  const last = pts[pts.length - 1];
+  const nss = "non-scaling-stroke" as const;
+  const days = pts.length > 2 ? [pts[0], pts[Math.floor((pts.length - 1) / 2)], last] : pts;
+  return (
+    <div className="tc rc-trend" style={{ height }}>
+      <div className="tc-yax" aria-hidden="true">{ticks.map((t) => <span key={t} style={{ top: r1(y(t)) }}>{tickWord(t)}</span>)}</div>
+      <div className="tc-plot" style={{ height: h }}>
+        <svg width="100%" height={h} viewBox={`0 0 100 ${h}`} preserveAspectRatio="none" role="img" aria-label={label}>
+          {ticks.map((t) => <Line key={t} from={{ x: 0, y: r1(y(t)) }} to={{ x: 100, y: r1(y(t)) }} className="tc-grid" vectorEffect={nss} />)}
+          <LinePath<(typeof pts)[number]> data={pts} x={(p) => x(p.i)} y={(p) => y(p.v)} className="tc-ln" vectorEffect={nss} strokeLinejoin="round" strokeLinecap="round" />
+        </svg>
+        {pts.map((p) => <i key={p.i} className={`tc-pt${p.now ? " now" : ""}`} style={{ left: `${r1(x(p.i))}%`, top: r1(y(p.v)) }} title={`${p.day}: ${p.value}`} />)}
+        {last && <b className="tc-lab now" style={{ left: `${r1(x(last.i))}%`, top: r1(y(last.v)) }}>{last.value}</b>}
+      </div>
+      <div className="tc-xax" aria-hidden="true">{days.map((p, k) => <span key={p.i} className={k === 0 ? "first" : k === days.length - 1 ? "last" : undefined} style={{ left: `${r1(x(p.i))}%` }}>{p.now ? "This run" : p.day}</span>)}</div>
+    </div>
+  );
+}

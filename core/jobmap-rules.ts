@@ -1,4 +1,5 @@
 import { localAt, localDate, nextDay } from "@/core/time";
+import { cleanRecap, type RecapLayout } from "@/core/recap-layout-rules";
 import { readBrief } from "@/core/teammate-rules";
 import { IMAGE_SIZES, imageModel, type ImageSize } from "@/core/image-rules";
 import { FILE_CAPS, pictureCost } from "@/core/job-file-rules";
@@ -175,7 +176,9 @@ export const hasDoer = (s: JobStep): s is ModelStep | ActionStep | PictureStep =
 /** Done when, for a picture step: code checks every picture came back. */
 export const PICTURE_DONE = "Every picture is made";
 export const COMPARE_DONE = "You pick the better one";
-export interface JobMap { title: string; why: string; budgetUsd: number; steps: JobStep[]; start?: JobStart; department?: string }
+export interface JobMap { title: string; why: string; budgetUsd: number; steps: JobStep[]; start?: JobStart; department?: string;
+  /** The owner's recap layout (run recaps slice 2): arranges what the steps make, grants nothing; null leaves it to code. */
+  recap?: RecapLayout | null }
 
 // ---- Departments (decided 2026-12-13): a plain label that groups jobs on the Jobs page. It is words only: no head, seat,
 // budget or chat, and it never changes what a step may do.
@@ -442,7 +445,7 @@ export function readMap(raw: unknown, cat: Catalog): { map: JobMap; problems: st
   });
   const st = readStart(r.start);
   problems.push(...st.problems);
-  return { map: { title, why: str(r.why, 400), department: readDept(r.department), budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : JOBMAP_CAPS.budgetUsd.start, steps, start: st.start }, problems: [...new Set(problems)] };
+  return { map: { title, why: str(r.why, 400), department: readDept(r.department), budgetUsd: Number.isFinite(budgetUsd) ? budgetUsd : JOBMAP_CAPS.budgetUsd.start, steps, start: st.start, recap: cleanRecap(r.recap, steps) }, problems: [...new Set(problems)] };
 }
 
 // ---- Preflight: every step checked before a run starts, with one fix each

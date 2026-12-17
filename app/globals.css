@@ -4376,3 +4376,39 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .jb .rc-link { display: none; }
 }
 
+
+/* Run recaps slice 2 (docs/run-recaps.md): a trend line on a recap, and the job editor's Recap panel (the approved mockup's
+   Editor board): headline pick, blocks to drag, move or switch off, number chips (tile, then trend). */
+.rc-trend { margin-top: 6px; }
+.rc-panel { display: flex; flex-direction: column; gap: 18px; }
+.rc-panel h2 { margin: 0 0 4px; font-size: 18px; }
+.rc-pfield { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; max-width: 460px; }
+.rc-blocks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rc-blk { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--bd); border-radius: 12px; background: var(--card); }
+.rc-blk[draggable="true"] { cursor: grab; }
+.rc-blk.drag { opacity: .5; }
+.rc-blk.off .rc-bt { opacity: .55; }
+.rc-blk.fixed { background: var(--soft); }
+.rc-grip { width: 14px; flex: none; color: var(--mut); display: inline-flex; }
+.rc-bt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rc-bt b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.rc-bt span { font-size: 12px; color: var(--jb-ink2); }
+.rc-blk .jc-x { flex: none; }
+.rc-sw { flex: none; border: 0; cursor: pointer; width: 44px; height: 26px; border-radius: 999px; position: relative; padding: 0; background: var(--mut2); }
+.rc-sw span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: left .15s; }
+.rc-sw.on { background: var(--jb-dark); } .rc-sw.on span { left: 21px; }
+.rc-plab { font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.rc-nums { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.rc-num { border: 0; font: inherit; font-size: 13px; font-weight: 600; border-radius: 999px; padding: 10px 16px; min-height: 40px; cursor: pointer; background: var(--jb-grey); color: var(--jb-ink2); }
+.rc-num.on { background: var(--jb-dark); color: var(--jb-on-dark); }
+.rc-prev { border: 1px dashed var(--mut2); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.rc-prevtiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.rc-pdet { padding: 0; }
+.rc-pdet > summary { cursor: pointer; padding: 14px 16px; font-weight: 600; font-size: 15px; }
+.rc-pdet[open] > summary { border-bottom: 1px solid var(--bd); }
+.rc-pdet > .rc-panel { background: none; box-shadow: none; border: 0; }
+@media (max-width: 860px) {
+  .rc-prevtiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rc-blk { padding: 10px; gap: 6px; }
+  .rc-blk .jc-x { width: 32px; height: 32px; min-width: 32px; font-size: 14px; }
+}

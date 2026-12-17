@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TrendLine } from "@/dashboard/components/charts";
 import { CHANGE_WORDS, type Change, type Recap, type RecapBlock, type Tile } from "@/core/recap-rules";
 
 // A run's recap (docs/run-recaps.md, slice 1), ported from the approved mockup (boards Desktop and Phone): the headline and
@@ -25,7 +26,7 @@ export function RunRecap({ recap, practice, jobId }: { recap: Recap; practice: b
           ))}
         </div>
       </div>
-      {recap.blocks.map((b, i) => <Block key={`${b.kind}-${i}`} b={b} />)}
+      {recap.blocks.map((b) => <Block key={b.id} b={b} />)}
       <div className="jb-glass rc-card">
         <div className="rc-shead"><span className="rc-lab">Steps · time and cost</span><a href={`/jobs/${jobId}#steps`} className="rc-link">Open the map</a></div>
         <ol className="rc-strip">
@@ -111,6 +112,15 @@ function Block({ b }: { b: RecapBlock }) {
         <p className="rc-lab">{b.title} · step {b.n} · one per item</p>
         <ul className="rc-rows">{b.rows.map((r, i) => <li key={i}>{r}</li>)}</ul>
         {b.more > 0 && <p className="rc-note">And {b.more} more in the step’s words.</p>}
+      </div>
+    );
+  }
+  if (b.kind === "trend") {
+    const first = b.points[0], last = b.points[b.points.length - 1];
+    return (
+      <div className="jb-glass rc-card">
+        <div className="rc-shead"><span className="rc-lab">{b.label} · last {b.points.length} runs</span><span className="rc-note">copied from your tools by code</span></div>
+        <TrendLine points={b.points} label={`${b.label} went from ${first.value} to ${last.value} over ${b.points.length} runs`} />
       </div>
     );
   }
