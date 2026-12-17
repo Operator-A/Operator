@@ -34,7 +34,7 @@ export async function siteAdd(raw: string): Promise<ActionResult & { host?: stri
 }
 
 /** Opens the live browser for the owner to sign in. The address it returns is shown only in the sheet's frame. */
-export async function siteSignInStart(raw: string): Promise<ActionResult & { live?: string; minutes?: number }> {
+export async function siteSignInStart(raw: string): Promise<ActionResult & { live?: string; minutes?: number; opened?: boolean }> {
   const { me, no } = await asRole("owner"); if (no) return no;
   const host = await listed(raw).catch(() => null);
   if (!host) return { ok: false, text: "That site isn't on the list." };
@@ -42,7 +42,7 @@ export async function siteSignInStart(raw: string): Promise<ActionResult & { liv
     const r = await startSiteSignIn(host);
     await audit(me, "browser_signin_start", host);
     revalidatePath("/connections/web");
-    return { ok: true, text: "Sign in in the browser below, then tap Save sign-in.", live: r.live, minutes: r.minutes };
+    return { ok: true, text: "Sign in in the browser below, then tap Save sign-in.", live: r.live, minutes: r.minutes, opened: r.opened };
   } catch (e) { return fail(e); }
 }
 

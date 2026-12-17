@@ -8,7 +8,7 @@ import { siteAdd, siteCanSend, siteForget, sitePicks, siteReach, siteSignInCance
 type Reach = "any" | "only";
 export interface SiteRowView { host: string; signed: string; tone: "ok" | "bad" | "plain"; agents: string; act: "Sign in" | "Sign in again" | "Forget"; picks: string[]; forms: "Yes" | "No"; canSend: boolean }
 type Note = { ok: boolean; text: string } | null;
-type Sheet = null | { step: "ask"; host: string } | { step: "live"; host: string; live: string; until: number };
+type Sheet = null | { step: "ask"; host: string } | { step: "live"; host: string; live: string; until: number; opened: boolean };
 
 export function SitesPanel({ reach, lines, rows, looks, canSet, connected }: { reach: Reach; lines: Record<Reach, string>; rows: SiteRowView[]; looks: { id: string; name: string }[]; canSet: boolean; connected: boolean }) {
   const [busy, start] = useTransition();
@@ -23,7 +23,7 @@ export function SitesPanel({ reach, lines, rows, looks, canSet, connected }: { r
     const r = await siteSignInStart(host);
     if (!r.ok || !r.live) { setNote(r); setSheet(null); return; }
     setNote(null);
-    setSheet({ step: "live", host, live: r.live, until: Date.now() + (r.minutes ?? 10) * 60_000 });
+    setSheet({ step: "live", host, live: r.live, until: Date.now() + (r.minutes ?? 10) * 60_000, opened: r.opened !== false });
   });
   const addOnly = (host: string) => start(async () => { const a = await siteAdd(host); setNote(a); if (a.ok) setSheet(null); });
   const save = (host: string) => start(async () => { const r = await siteSignInSave(host); setNote(r); if (r.ok) setSheet(null); });
@@ -79,7 +79,7 @@ export function SitesPanel({ reach, lines, rows, looks, canSet, connected }: { r
             <div role="dialog" aria-label={`Sign in to ${sheet.host}`} className="wsb-sheet wide">
               <div className="wsb-sh"><h2>Sign in to {sheet.host}</h2><Countdown until={sheet.until} /></div>
               <iframe className="wsb-live" src={sheet.live} title={`Live browser on ${sheet.host}`} sandbox="allow-same-origin allow-scripts" allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" />
-              <span className="wsb-help">Sign in as you normally would, then tap Save sign-in. OPERATOR keeps only the browser’s saved session, sealed in your vault. Give it to agents next.</span>
+              <span className="wsb-help">{sheet.opened ? "" : `Type ${sheet.host} in the bar at the top of the browser first. `}Sign in as you normally would, then tap Save sign-in. OPERATOR keeps only the browser’s saved session, sealed in your vault. Give it to agents next.</span>
               <span className="wsb-btns">
                 <button type="button" className="cx-btn" disabled={busy} onClick={() => cancel(sheet.host)}>Cancel</button>
                 <button type="button" className="wsb-go" disabled={busy} onClick={() => save(sheet.host)}>{busy ? "Saving…" : "Save sign-in"}</button>

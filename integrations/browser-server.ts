@@ -595,7 +595,7 @@ function openWith(a: { context?: unknown; site?: unknown; allow?: unknown }): Op
  * when it ends. Never recorded or logged; no code drives its pages. Returns the session, its Context and the live
  * view address shown to the owner in a frame.
  */
-export async function startLiveSignIn(key: string, o: { context: string | null; url: string }): Promise<{ session: string; context: string; live: string; made: boolean }> {
+export async function startLiveSignIn(key: string, o: { context: string | null; url: string }): Promise<{ session: string; context: string; live: string; made: boolean; opened: boolean }> {
   let context = o.context, made = false;
   if (!context) {
     const res = await bbFetch(key, "contexts", { method: "POST", body: "{}" });
@@ -612,23 +612,26 @@ export async function startLiveSignIn(key: string, o: { context: string | null; 
   if (!res.ok) { const e = await bbError(key, res, "start a sign-in browser"); if (made) await forgetContext(key, context).catch(() => {}); throw e; }
   const sess = (await res.json()) as { id?: unknown; connectUrl?: unknown };
   if (typeof sess.id !== "string" || !/^[\w-]{1,80}$/.test(sess.id)) throw new Error("Browserbase didn't return a browser");
-  // open the site's page once, then let go: the owner drives it from here (only when letting go leaves it running)
+  // open the site's page once, then let go: the owner drives it from here (only when letting go leaves it running).
+  // Without keepAlive (Browserbase's Free plan) letting go would end the session, so the page stays blank and the
+  // live view keeps Browserbase's navbar for the owner to type the address in.
+  let opened = false;
   if (keepAlive && typeof sess.connectUrl === "string" && /^wss:\/\//.test(sess.connectUrl)) {
     try {
       const { chromium } = await import("playwright-core");
       const b = await chromium.connectOverCDP(sess.connectUrl, { timeout: 20_000 });
       const page = b.contexts()[0]?.pages()[0] ?? (await (b.contexts()[0] ?? (await b.newContext())).newPage());
-      await page.goto(o.url, { waitUntil: "domcontentloaded", timeout: 20_000 }).catch(() => {});
+      opened = await page.goto(o.url, { waitUntil: "domcontentloaded", timeout: 20_000 }).then(() => true, () => false);
       // a browser reached over CDP only disconnects on close; with keepAlive it stays for the owner
       await b.close().catch(() => {});
-    } catch { /* the owner can type the address in the live view */ }
+    } catch { /* not opened: the live view keeps its navbar for the owner to type the address */ }
   }
   const dbg = await bbFetch(key, `sessions/${encodeURIComponent(sess.id)}/debug`);
   if (!dbg.ok) { const e = await bbError(key, dbg, "open the live view"); await endSession(key, sess.id); if (made) await forgetContext(key, context).catch(() => {}); throw e; }
   const d = (await dbg.json()) as { debuggerFullscreenUrl?: unknown };
   const live = typeof d.debuggerFullscreenUrl === "string" ? d.debuggerFullscreenUrl : "";
   if (!/^https:\/\/(?:[a-z0-9-]+\.)*browserbase\.com\//.test(live)) { await endSession(key, sess.id); if (made) await forgetContext(key, context).catch(() => {}); throw new Error("Browserbase didn't return a live view"); }
-  return { session: sess.id, context, live: `${live}${live.includes("?") ? "&" : "?"}navbar=false`, made };
+  return { session: sess.id, context, live: opened ? `${live}${live.includes("?") ? "&" : "?"}navbar=false` : live, made, opened };
 }
 
 /** Ends a browser at Browserbase; with persist on, its Context is saved as it ends. */
