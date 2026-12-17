@@ -26,6 +26,7 @@ import { FILE_CAPS, UPLOAD_TYPES, UPLOAD_WORDS, PICTURE_SIZES, SIZE_LABEL, pictu
 import { imageModel, type ImageSize } from "@/core/image-rules";
 import { COMPARE_CAPS } from "@/core/compare-rules";
 import { JOB_ASK_CAPS, MISSING_WORDS, missingOf, type Missing } from "@/core/job-ask-rules";
+import { COORD_CAPS, COORD_START, type CoordSetting } from "@/core/coordinator-rules";
 import { VIDEO_SECONDS, videoCostWords, type VideoSeconds } from "@/core/video-rules";
 import { ACTION_DONE, ASKS, ASK_WORDS, CLAUDE_DONE, CLAUDE_WAIT_HOURS, TASKS_HREF, PICTURE_DONE, givesPictures, givesWords, PICK_FROM, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, preflightRows, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 
@@ -660,7 +661,9 @@ function ReadChips({ groups, picked, onPick, turnOn }: { groups: readonly ToolGr
  */
 export interface EditorEmbed { onMap: (map: unknown) => void; fresh: Readonly<Record<string, string>>; focus: { key: string; at: number } | null }
 
-export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner, embed, desk = [], recap: r0 = null, recapNums = [], lastRun = null, kept = {} }: { kept?: Readonly<Record<string, readonly string[]>>; id: string | null; title: string; why: string; department?: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; banner?: { label: string; text: string; words?: string; left?: string[] }; embed?: EditorEmbed;
+export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner, embed, desk = [], recap: r0 = null, recapNums = [], lastRun = null, kept = {}, coordinator: c0 = COORD_START, suggested = {} }: { kept?: Readonly<Record<string, readonly string[]>>;
+  /** When a step gets stuck (jobs unblock slice 3): the coordinator setting, and new directions it suggested, by step key. */
+  coordinator?: CoordSetting; suggested?: Readonly<Record<string, { directions: string; why: string }>>; id: string | null; title: string; why: string; department?: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; banner?: { label: string; text: string; words?: string; left?: string[] }; embed?: EditorEmbed;
   /** This job's desk pictures with short signed links (picture references slice 2): a picture step ticks them, a video starts from one. */
   desk?: readonly DeskPick[];
   /** The job's recap layout and the numbers its last run had (run recaps slice 2): the Recap panel, saved with the map. */
@@ -675,6 +678,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   const [budget, setBudget] = useState(String(b0));
   const [when, setWhen] = useState<JobStart>(st0);
   const [recap, setRecap] = useState<RecapLayout | null>(r0);
+  const [coord, setCoord] = useState<CoordSetting>(c0);
   const [steps, setSteps] = useState<Draft[]>(s0.length ? s0.map((s) => toDraft(s, firstModel, firstPic, firstVid)) : [blank(firstModel, firstPic, firstVid)]);
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
@@ -693,7 +697,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
     const withKeys = steps.map((d, i) => ({ ...d, key: d.key ?? undefined, _k: keyOf(d, i) }));
     const keyMap = new Map(withKeys.map((d, i) => [d._k, d.key ?? `s${i + 1}`]));
     const mapped = withKeys.map((d, i) => ({ ...d, key: d.key ?? `s${i + 1}`, waitsOn: d.waitsOn.map((w) => keyMap.get(w) ?? w), from: keyMap.get(d.from) ?? d.from, a: d.a.startsWith("@") ? `@${keyMap.get(d.a.slice(1)) ?? d.a.slice(1)}` : d.a, b: d.b.startsWith("@") ? `@${keyMap.get(d.b.slice(1)) ?? d.b.slice(1)}` : d.b }));
-    return { title, why, department: dept, budgetUsd: Number(budget), start: when, steps: mapped.map(fromDraft), recap };
+    return { title, why, department: dept, budgetUsd: Number(budget), start: when, steps: mapped.map(fromDraft), recap, ...(embed ? {} : { coordinator: coord }) };
   };
   const phone = useNarrow();
   const rows = !!embed || phone;
@@ -772,6 +776,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
         <StartPicker value={when} onChange={setWhen} />
       </section>
       )}
+      {!embed && <CoordPick value={coord} onChange={setCoord} models={menu.models} />}
       {(() => { const list = steps.map((d, i) => {
           const above = steps.slice(0, i).map((x, k) => ({ key: keyOf(x, k), n: k + 1, title: x.title || `Step ${k + 1}`, pics: givesPictures(fromDraft(x) as unknown as JobStep), words: givesWords(fromDraft(x) as unknown as JobStep), made: x.kind === "picture" ? x.count : 1, how: x.kind === "picture" ? "Made by a picture model" : x.kind === "you" && x.ask === "file" ? "Your upload, each run" : "The picture you pick" }));
           const nums = numberSteps(i);
@@ -976,6 +981,8 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                   // If something's missing (jobs unblock slice 2, the approved mockup's step editor setting)
                   const m = missingOf({ kind: d.kind, missing: d.missing || undefined });
                   const lines = (kept[keyOf(d, i)] ?? []).filter((l) => !d.instructions.includes(l));
+                  const sug = suggested[keyOf(d, i)];
+                  const better = sug && sug.directions.trim() !== d.instructions.trim() ? sug : null;
                   return (<>
                     <div className="jb-lab2">If something’s missing</div>
                     <div className="jb-seg" role="radiogroup" aria-label="If something’s missing">{(["carry", "ask"] as const).map((x) => <button key={x} type="button" role="radio" aria-checked={m === x} className={m === x ? "on" : ""} onClick={() => put(i, { missing: x })}>{MISSING_WORDS[x]}</button>)}</div>
@@ -983,12 +990,16 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
                     {lines.length > 0 && <div className="jb-kept"><span className="jb-lab2">From your answers</span>{lines.map((l) => (
                       <div key={l} className="jb-row wrap"><span className="jb-sub jb-keptl">“{l}”</span><button type="button" className="jb-btn" onClick={() => put(i, { instructions: `${d.instructions.trimEnd()}\n${l}`.trim() })}>Add to directions</button></div>
                     ))}<span className="jb-sub">It goes into the map when you save.</span></div>}
+                    {better && <div className="jb-kept jb-coord"><span className="jb-lab2">The coordinator suggests (its words)</span>
+                      <span className="jb-sub">{better.why}</span>
+                      <span className="jb-sub jb-keptl">“{better.directions}”</span>
+                      <div className="jb-row wrap"><button type="button" className="jb-btn dark" onClick={() => put(i, { instructions: better.directions })}>Use this</button><span className="jb-sub">It replaces this step’s directions when you save.</span></div></div>}
                   </>);
                 })()}
                 {d.kind !== "code" && d.kind !== "picture" && d.kind !== "video" && d.kind !== "compare" && d.kind !== "claude" && !(d.kind === "you" && (d.ask === "file" || d.ask === "choose")) && <label>Done when{d.kind === "action" ? " (optional)" : ""}<input value={d.doneWhen} maxLength={300} onChange={(e) => put(i, { doneWhen: e.target.value })} placeholder={d.kind === "action" ? ACTION_DONE : d.kind === "you" ? "You’ve ticked it" : "Every product has a draft of 60 to 90 words"} /></label>}
           </>);
           if (!rows) return (
-            <div key={i} className="jb-step">
+            <div key={i} className="jb-step" id={`step-${i + 1}`}>
               <div className="jb-rail"><span className="jb-n wait">{i + 1}</span>{i < steps.length - 1 && <span className="jb-line" />}</div>
               <div className="jb-glass jb-card jb-form">{inner}</div>
             </div>
@@ -1075,3 +1086,24 @@ export function PulseLine({ stepKey }: { stepKey: string }) {
   return <span className="jb-pulse" aria-live="polite"><i aria-hidden="true" />{line ?? "Working"}</span>;
 }
 
+/**
+ * When a step gets stuck (jobs unblock slice 3, mockup "OPERATOR job coordinator", Edit map): the coordinator on, with its
+ * model, or Stop and show me. Saved with the map, owner only.
+ */
+function CoordPick({ value, onChange, models }: { value: CoordSetting; onChange: (v: CoordSetting) => void; models: EditorMenu["models"] }) {
+  const opts: SelectOption[] = [{ value: "", label: "The cheapest model of each step’s own maker" }, ...models.filter((m) => m.ready || m.id === value.model).map((m) => ({ value: m.id, label: m.label }))];
+  return (
+    <section className="jb-glass jb-box jb-form" aria-label="When a step gets stuck">
+      <div className="jb-lab2">When a step gets stuck</div>
+      <span className="jb-sub">Used only when OPERATOR can’t name the fix itself.</span>
+      <div className="jb-seg" role="radiogroup" aria-label="When a step gets stuck">
+        <button type="button" role="radio" aria-checked={value.on} className={value.on ? "on" : ""} onClick={() => onChange({ ...value, on: true })}>Let the coordinator try</button>
+        <button type="button" role="radio" aria-checked={!value.on} className={!value.on ? "on" : ""} onClick={() => onChange({ ...value, on: false })}>Stop and show me</button>
+      </div>
+      {value.on ? <>
+        <span className="jb-sub">It reads the stuck step once, with no tools, and tries again with a note, carries on, asks you, suggests new directions or stops. At most {COORD_CAPS.perStepRun} looks a step and {COORD_CAPS.perRun} a run, ${COORD_CAPS.turnUsd.toFixed(2)} each, inside this job’s budget.</span>
+        <Select label="Coordinator model" value={value.model ?? ""} onChange={(v) => onChange({ ...value, model: v || null })} options={opts} />
+      </> : <span className="jb-sub">The step stops with what it said, and you decide.</span>}
+    </section>
+  );
+}

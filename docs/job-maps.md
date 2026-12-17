@@ -624,6 +624,26 @@ are live") with chips. Rules in `core/step-changes-rules.ts` (import-free), the 
 for the run's cards, in the page's one round), `check:step-changes`. Titles and reasons are data; nothing here approves,
 sends or changes a card.
 
+## The coordinator (jobs unblock slice 3, decided 2026-12-17)
+
+When a model or tool step isn't done (`Not done:`, or its run didn't finish) and code named no fix, gap or question, the
+job's **coordinator** looks at it once: one run of the step's own hidden doer through `withRun` (trigger `coordinator`),
+one model turn with no tools, on the job's picked model or the cheapest model of the step's own maker. It reads the step's
+directions, what it said and its tool calls (fenced as data) and returns ONE move, read in code (`readMove`; anything else
+is Stop): **try again with a note** (the step goes back in the queue; its next try gets the note fenced as the
+coordinator's words), **carry on with gaps** (model steps; on a step set to Stop and ask me it becomes the gap question),
+**ask you** (through `ask_you`'s caps, never a secret), **suggest new directions** (the step blocks; Edit map shows them
+beside the old ones with Use this, and they go in only with the owner's Save changes), or **stop**. A tool step that
+finished with proposals the safety check refused (Not made) may be sent back once with a note too; its earlier cards stay
+and the runner's already-staged check keeps it from staging them twice, and the gateway decides again.
+
+Caps in code (`COORD_CAPS`): $0.05 a look inside the job's budget left, 2 looks per step per run, 4 per run, 30 a day per
+business. Every job starts with it on; the owner turns it off or picks its model on Edit map (When a step gets stuck,
+saved on `job_maps.coordinator`). Looks are kept on `job_map_steps.coord` and shown on the step as the coordinator's words,
+with its model and cost. Before `20270318090000_job_coordinator.sql` is applied no look runs. When it is off, the old
+code-note retry (no DONE line, too long) stays. Rules in `core/coordinator-rules.ts` (import-free), the look in
+`core/coordinator.ts`, `check:coordinator`. The gateway, integrations and channels never read it.
+
 ## Not yet (later slices)
 
 A model step that reads an
