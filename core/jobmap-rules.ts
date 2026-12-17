@@ -777,16 +777,25 @@ export function previewOf(a: { tool: string; title?: unknown; preview?: unknown;
 }
 
 /**
- * After a tool step's run: go on with another batch, or not. Only when the run staged as many cards as one run may and
- * didn't say it's done, and the step has batches left (JOBMAP_CAPS.batches). "full" when it's at its last batch and still
- * has more: the step blocks and says so. Code decides from the count; the model's words only say whether it's done.
+ * After a tool step's run: go on with another batch, or not. When the run staged at least one card and didn't say it's
+ * done, and the step has batches left (JOBMAP_CAPS.batches). A run can stop short of the card cap when it runs out of
+ * turns (found 2026-12-17: 6 of 10 cards staged, then the step limit; it blocked though it was making progress). A run
+ * that staged nothing isn't progress: the usual not-done path. "full" when it's at its last batch and still has more: the
+ * step blocks and says so. Code decides from the count; the model's words only say whether it's done.
  */
 export function nextBatch(p: { staged: number; perRun: number; done: boolean; batch: number }): "more" | "full" | null {
-  if (p.done || p.staged < p.perRun) return null;
+  if (p.done || p.staged < 1) return null;
   return p.batch < JOBMAP_CAPS.batches ? "more" : "full";
 }
-/** Which batch a step is on, from the cards earlier batches staged (each full batch staged exactly perRun). */
-export const batchOf = (earlier: number, perRun: number) => Math.floor(earlier / Math.max(1, perRun)) + 1;
+/** The reason a queued step carries into its next batch, written by code, so a short batch still counts as one. */
+export const NEXT_BATCH = "Next batch:";
+export const nextBatchWhy = (n: number) => `${NEXT_BATCH} ${n}`;
+/** Which batch a step is on: the one code queued it for, else counted from the cards earlier batches staged. */
+export function batchOf(earlier: number, perRun: number, why?: string | null): number {
+  const counted = Math.floor(earlier / Math.max(1, perRun)) + 1;
+  const queued = why?.startsWith(NEXT_BATCH) ? Number.parseInt(why.slice(NEXT_BATCH.length).trim(), 10) : NaN;
+  return Number.isFinite(queued) && queued > 0 ? Math.min(JOBMAP_CAPS.batches, Math.max(counted, queued)) : counted;
+}
 export const BATCHES_FULL = (cards: number) => `This step staged ${cards} cards in ${JOBMAP_CAPS.batches} batches, the most one step may make in a run, and it still had more. Split the work over two steps or narrow what it reads, then run it again.`;
 
 // ---- The prompt a model step gets
@@ -806,7 +815,7 @@ export function stepPrompt(p: { job: string; step: ModelStep | ActionStep; n: nu
     ...(p.feedsPick ? ["The owner picks one of what you hand on: put each choice on its own line starting with \"- \", whole and standing on its own, with nothing else on those lines."] : []),
     `It's done when: ${s.doneWhen}`,
     s.kind === "action"
-      ? `This step proposes with ${s.action}: stage it as your tools describe. It becomes an approval card; nothing is sent until a person approves it.${p.practice ? " This is a practice run, so it only shows as a preview." : ""} Only if there is truly nothing to propose (an earlier step's pick says not to, or nothing qualifies), stage nothing and make the result's first line NOTHING TO PROPOSE: and why.${p.perRun ? ` One run stages at most ${p.perRun} cards. If more are needed, stage ${p.perRun}, then finish with NOT DONE: more left. OPERATOR starts the next batch of this step by itself and tells it what you staged; that isn't a failure.` : ""}`
+      ? `This step proposes with ${s.action}: stage it as your tools describe. It becomes an approval card; nothing is sent until a person approves it.${p.practice ? " This is a practice run, so it only shows as a preview." : ""} Only if there is truly nothing to propose (an earlier step's pick says not to, or nothing qualifies), stage nothing and make the result's first line NOTHING TO PROPOSE: and why.${p.perRun ? ` One run stages at most ${p.perRun} cards, and has a limited number of turns. If more are needed than you can stage in this run, stage what you can, then finish with NOT DONE: more left. OPERATOR starts the next batch of this step by itself and tells it what you staged; that isn't a failure.` : ""}`
       : "This step only reads and writes words; it sends nothing.",
     "Numbers: copy every number exactly as a tool or an earlier step gave it; never work one out yourself.",
     "In finish, the result's first line is DONE when the step is done, or NOT DONE: and why. Under it, what the step hands on, in full: the next step reads only that.",
