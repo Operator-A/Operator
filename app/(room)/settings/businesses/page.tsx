@@ -23,25 +23,25 @@ export default async function BusinessesPage({ searchParams }: { searchParams: P
     <>
       <SectionHead title="Businesses" sub="Every business on this OPERATOR. Only owners of this admin business see this page." />
       {removed && (
-        <div className="biz-done" role="status">
+        <div className="bl-done" role="status">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
           <span>{removed} and all its data were removed. Logged on Audit.</span>
         </div>
       )}
       {typeof rows === "string" ? <div className="card set-card pad"><span className="sub">{rows}</span></div> : (
-        <div className="card biz-list">
-          <div className="biz-row biz-th" aria-hidden="true"><span>Business</span><span>Made</span><span>People</span><span>Last active</span><span /></div>
+        <div className="card bl-list">
+          <div className="bl-row bl-th" aria-hidden="true"><span>Business</span><span>Made</span><span>People</span><span>Last active</span><span /></div>
           {rows.map((b) => (
-            <div key={b.id} className="biz-row">
-              <div className="biz-name">
-                <b>{b.name || "No name"}{b.admin && <span className="biz-tag">Admin</span>}</b>
-                <span className="biz-sub">{b.ownerEmail ?? "No owner"}</span>
-                <span className="biz-sub biz-line">Made {made(b.createdAt)} · {people(b.people)} · active {day(b.lastActive)}</span>
+            <div key={b.id} className="bl-row">
+              <div className="bl-name">
+                <b>{b.name || "No name"}{b.admin && <span className="bl-tag">Admin</span>}</b>
+                <span className="bl-sub">{b.ownerEmail ?? "No owner"}</span>
+                <span className="bl-sub bl-line">Made {made(b.createdAt)} · {people(b.people)} · active {day(b.lastActive)}</span>
               </div>
-              <span className="biz-cell">{made(b.createdAt)}</span>
-              <span className="biz-cell">{b.people}</span>
-              <span className="biz-cell">{day(b.lastActive)}</span>
-              <div className="biz-act">
+              <span className="bl-cell">{made(b.createdAt)}</span>
+              <span className="bl-cell">{b.people}</span>
+              <span className="bl-cell">{day(b.lastActive)}</span>
+              <div className="bl-act">
                 {b.admin ? <span className="sub">Can’t remove</span> : <Link className="btn danger sm" href={`/settings/businesses/${b.id}`} aria-label={`Remove ${b.name}`}>Remove</Link>}
               </div>
             </div>
