@@ -558,7 +558,8 @@ Tests: `npm run check:claude-steps`.
 A finished run opens on a one-screen recap made in code from the job's steps: headline, number tiles, a block per
 step kind (pictures, compare, cards before and after, list rows, your choices, folded words) and a steps strip. See
 `docs/run-recaps.md`. The owner tunes a job's recap in Edit map's Recap panel (slice 2): order, hidden blocks, headline step,
-numbers on tiles and trend lines, saved on `job_maps.recap`.
+numbers on tiles and trend lines, saved on `job_maps.recap`. Each run's recap also shows as a row (thumbnail and headline) on
+the Runs list, the Overview and the jobs list, and `get_job_run` returns it on OPERATOR's MCP (slice 3).
 
 ## Not yet (later slices)
 
