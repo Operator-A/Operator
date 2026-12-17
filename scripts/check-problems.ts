@@ -4,7 +4,9 @@
 // Run: npm run check:problems
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { PRIORITY_RULES, PROBLEM_CAPS, daysOf, problemsAnswer, problemsOf, sampleOf, type BlockedStep, type ProblemFacts } from "../core/problem-rules";
+import { NO_TOOL, PRIORITY_RULES, PROBLEM_CAPS, daysOf, problemsAnswer, problemsOf, sampleOf, toolKey, type BlockedStep, type ProblemFacts, type WantedAsk } from "../core/problem-rules";
+import { WANTED_CAPS, cleanDraft, mergeWanted, wantedName } from "../core/job-draft-rules";
+import type { Catalog } from "../core/jobmap-rules";
 import { OWNER_CHOICE_WHYS } from "../core/jobmap-rules";
 import { TOOL_BY_NAME, toolsFor } from "../core/operator-mcp-rules";
 import type { Finding } from "../core/ops-rules";
@@ -111,5 +113,61 @@ const feed = read("core/problems.ts");
 assert.doesNotMatch(feed, /\.(insert|update|upsert|delete)\(/, "the feed only reads");
 assert.doesNotMatch(feed, /createClient|from "@supabase/, "reads go through db()");
 assert.match(read("docs/problems.md"), /list_problems/);
+
+// ---- slice 2: what a draft wanted that OPERATOR has no tool for
+assert.equal(wantedName("post_to_Instagram"), "post to instagram");
+assert.equal(wantedName("ab"), null);
+assert.equal(wantedName(42), null);
+assert.ok(!/@|http|555/.test(wantedName("text https://x.example.com/a pat@example.com +1 555 123 4567 me") ?? ""), "no link, address or phone in a wanted name");
+assert.ok((wantedName("x".repeat(200)) ?? "").length <= WANTED_CAPS.chars);
+const merged = mergeWanted([{ name: "Post to Instagram", step: "Post" }], [{ name: "post_to_instagram", step: "Again" }, ...Array.from({ length: 20 }, (_, i) => ({ name: `tool number ${String.fromCharCode(97 + i)}`, step: "s" }))]);
+assert.equal(merged[0].step, "Post", "each name once, the earlier kept");
+assert.equal(merged.length, WANTED_CAPS.perDraft);
+assert.deepEqual(mergeWanted("junk", []), []);
+
+// cleanDraft keeps the name of a tool, action or kind OPERATOR doesn't have, and a "you" step's needs; a known tool that's only not connected isn't one
+const cat = { tools: { shopify_orders: { kind: "read", label: "Shopify orders" }, klaviyo_campaign_draft: { kind: "action", label: "Klaviyo draft" } }, models: new Set(["m1"]) } as unknown as Catalog;
+const draft = cleanDraft({ title: "Launch", steps: [
+  { key: "a", title: "Read", kind: "model", model: "m1", tools: ["shopify_orders", "tiktok_views"], instructions: "x" },
+  { key: "b", title: "Post", kind: "action", model: "m1", tools: [], action: "instagram_post", instructions: "x", waitsOn: ["a"] },
+  { key: "c", title: "Email", kind: "action", model: "m1", tools: [], action: "klaviyo_campaign_draft", instructions: "x", waitsOn: ["a"] },
+  { key: "d", title: "Print labels", kind: "you", ask: "done", needs: "print shipping labels", waitsOn: [] },
+  { key: "e", title: "Call", kind: "phone_call", waitsOn: [] },
+] }, cat, new Set(["shopify_orders"]), "m1");
+assert.deepEqual(draft.wanted.map((w) => w.name).sort(), ["instagram post", "phone call", "print shipping labels", "tiktok views"]);
+assert.ok(!draft.wanted.some((w) => /klaviyo/.test(w.name)), "a tool OPERATOR has but isn't connected is not a tool it lacks");
+assert.ok(!draft.map.steps.some((st) => "needs" in st), "needs never reaches the map");
+assert.match(read("core/job-chat-rules.ts"), /naming the tool or service it would take/, "the chat asks a reply to name what an owner's step would need");
+assert.match(read("core/job-chat.ts"), /await addWanted\(id, cleaned\.wanted\)\.catch\(/, "a reply's wanted tools are kept on its draft, never stopping the reply");
+assert.match(read("core/job-drafts.ts"), /keep\("claude", "", map, left, by, wanted\)/, "draft_job keeps them too");
+assert.match(read("core/job-drafts.ts"), /\/wanted\/\.test\(error\.message\)/, "before the migration a draft is kept without them");
+const mig = read("supabase/migrations/20270315090000_job_draft_wanted.sql");
+assert.match(mig, /add column if not exists wanted jsonb not null default '\[\]'/);
+assert.match(mig, /jsonb_array_length\(wanted\) <= 12/);
+
+// one problem per tool however it was asked; P2 at 3 asks, never P1
+assert.equal(toolKey("Post to the Instagram!"), toolKey("post instagram"));
+const ask = (name: string, from: WantedAsk["from"], d = 1): WantedAsk => ({ at: ago(d), name, from, where: from === "Find a tool" ? null : "Launch · Post" });
+const tw = problemsOf(facts({ wanted: [ask("post to instagram", "job chat"), ask("Post to Instagram", "Find a tool"), ask("post instagram", "your Claude", 12)] }));
+assert.equal(tw.length, 1);
+assert.equal(tw[0].kind, "tool_wanted");
+assert.equal(tw[0].priority, "P2");
+assert.deepEqual(tw[0].from?.sort(), ["Find a tool", "job chat", "your Claude"]);
+assert.equal(problemsOf(facts({ wanted: [ask("print labels", "job chat")] }))[0].priority, "P3");
+const tenAsks = problemsOf(facts({ wanted: Array.from({ length: 10 }, () => ask("print labels", "job chat")) }));
+assert.equal(tenAsks[0].priority, "P2", "a tool asked for is new work: never P1");
+assert.equal(problemsAnswer(tw, 14, "https://op.example.com").problems[0].asked_from?.length, 3);
+
+// a step saying it had no tool, in fixed words checked in code
+for (const t of ["Not done: I don't have a tool for Instagram", "Not done: there is no tool to post", "Not done: TikTok isn’t connected", "Not done: I can't access the shipping site"]) assert.ok(NO_TOOL.test(t), t);
+for (const t of ["Not done: the list was empty", "Not done: it needs your pick first"]) assert.ok(!NO_TOOL.test(t), t);
+const lt = problemsOf(facts({ blocked: [step({ why: "Not done: I don't have a tool for Instagram", runId: "a" })] }));
+assert.equal(lt[0].lacksTool, true);
+assert.match(lt[0].title, /had no tool for it$/);
+assert.equal(problemsAnswer(lt, 14, "x").problems[0].lacks_a_tool, true);
+
+// the feed reads drafts' wanted and open Find a tool asks, only reading
+assert.match(feed, /from\("job_drafts"\)\.select\("source, wanted, created_at, updated_at"\)/);
+assert.match(feed, /from\("connector_requests"\)\.select\("name, notes, asks, last_asked_at"\)\.eq\("state", "open"\)/);
 
 console.log("check:problems ok");

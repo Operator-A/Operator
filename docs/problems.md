@@ -23,6 +23,7 @@ It is code only: no model, no agent, no cost, and it changes nothing.
 | `run_failed` | Failed runs (`agent_runs`), named "Job · step" | The first sentence of the error (`causeOf`) |
 | `refused` | Cards OPERATOR's safety rules refused (`agent_actions`), when proposed or when applied | The reason (`causeOf`) |
 | `ops` | The Ops check's Fix-now rows, except runs and refusals, which the feed groups itself over more days | The row |
+| `tool_wanted` | Tools someone asked for that OPERATOR doesn't have (slice 2, below) | The tool's name, however it was asked (`toolKey`) |
 
 Left out: a person's own choices (`OWNER_CHOICE_WHYS` in `core/jobmap-rules.ts`: they stopped the run, or turned down, let
 expire, undid or sent back the step's card). A block that is the person’s to fix ("Needs you", other than a model saying it couldn’t finish) counts only once it has
@@ -41,10 +42,30 @@ service's own words; a link into OPERATOR; and whether it happened only in pract
 
 - **P1**: it stopped 2 or more job runs, it is an Ops check Fix-now row, or 3 or more approved changes were refused for
   one reason.
-- **P2**: it happened 3 or more times in the last 7 days.
+- **P2**: it happened 3 or more times in the last 7 days, or a tool OPERATOR doesn't have was asked for 3 or more times.
 - **P3**: the rest.
 
 At most 50 problems, P1 first, then the most often.
+
+## Tools OPERATOR doesn't have (slice 2, decided 2026-12-16)
+
+Three places say a tool is missing, and the feed counts them as one `tool_wanted` problem per tool:
+
+- **Job chat and `draft_job`.** When `cleanDraft` (`core/job-draft-rules.ts`) drops a tool or action id that isn't in the
+  catalog, meets a step kind OPERATOR doesn't know, or reads the `needs` words a reply put on an owner's step it made
+  because no listed tool could do it (the chat prompt asks for them), it keeps the name in `wanted`: lower case letters,
+  digits and spaces, no links, addresses or phone numbers, 60 characters, each name once, at most 12 a draft
+  (`WANTED_CAPS`). A tool OPERATOR has that is only not connected isn't counted. The names are a model's words, kept on
+  the draft (`job_drafts.wanted`, migration `20270315090000_job_draft_wanted.sql`) as data; `needs` never reaches the map.
+  Before the migration, drafts are kept without it and nothing is counted.
+- **Find a tool.** Open `connector_requests`, one ask per note in the window (`docs/custom-servers.md`). Those asks still
+  make their own Build Board card where that is set up.
+- **A step that says it had no tool.** A step blocked on NOT DONE whose words match fixed phrases in code (`NO_TOOL`:
+  "no tool", "don't have access", "isn't connected", "can't reach") stays its own `step_not_done` problem, marked
+  `lacks_a_tool` and titled so.
+
+A tool asked for is new work for the owner to pick, so it is never P1: P2 at 3 or more asks in the window
+(`PRIORITY_RULES.askedP2`), else P3. Each says where it was asked from (job chat, your Claude, Find a tool).
 
 ## Who can read it
 

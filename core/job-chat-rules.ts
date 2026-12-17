@@ -122,7 +122,7 @@ export function chatPrompt(p: { turns: readonly { role: TurnRole; text: string; 
     "- kind \"you\": the owner does it. ask \"done\" (tick when done), or ask \"pick\". When the owner picks one of what an earlier model step wrote (ideas, concepts, drafts), give \"from\": that step's key and no options; that step's lines become the choices when the job runs, so have it write one choice a line. Only for choices that are the same every run (like yes or no), give \"options\": 2 to 4 short choices. Never write stand-ins like \"Idea 1\".",
     "- kind \"you\" with ask \"file\": the owner uploads a picture or PDF each run (a product photo, a spec sheet) for later steps to use.",
     "- Steps of kind \"picture\" or \"video\" (and code, compare, claude) are set by the owner: copy them as they are. On a \"picture\" step you may change only \"waitsOn\": the earlier steps whose pictures it looks at (an upload, a pick, another picture step) and whose words it uses. On a \"video\" step you may change only \"from\": the earlier step whose picture it starts from.",
-    "- Use only the tool ids above. Anything the tools can't do (ordering, paying, calling, anything not listed) is a \"you\" step.",
+    "- Use only the tool ids above. Anything the tools can't do (ordering, paying, calling, anything not listed) is a \"you\" step; on that step put \"needs\": a few words naming the tool or service it would take (like \"post to Instagram\").",
     "- Never have a model work out a number: use a tool that gives it, or leave it to the owner.",
     "- No links, email addresses or phone numbers anywhere.",
     "",

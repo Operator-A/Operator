@@ -14,7 +14,7 @@ import { audit } from "@/core/audit";
 import { jobCatalog } from "@/core/jobmaps";
 import type { JobMap } from "@/core/jobmap-rules";
 import { JOB_CHAT_CAPS } from "@/core/job-chat-rules";
-import { DRAFTER_NAME, DRAFTER_PREFIX, JOB_DRAFT_CAPS, cleanDraft, type DraftSource } from "@/core/job-draft-rules";
+import { DRAFTER_NAME, DRAFTER_PREFIX, JOB_DRAFT_CAPS, cleanDraft, mergeWanted, type DraftSource, type Wanted } from "@/core/job-draft-rules";
 
 const MISSING = "Drafting jobs needs the migration 20270305090000_job_drafts.sql applied first.";
 export const missing = (m: string) => (/job_drafts|relation .* does not exist/i.test(m) ? MISSING : m);
@@ -33,8 +33,23 @@ export async function drafter(model: string): Promise<string> {
   return id;
 }
 
-async function keep(source: DraftSource, words: string, map: JobMap, left: string[], by: string): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
-  const { data, error } = await db().from("job_drafts").insert({ source, words, map, left_out: left, made_by: by }).select("id").single();
+/**
+ * Adds what a draft wanted that OPERATOR has no tool for (docs/problems.md) to the draft's own list, each name once. Best
+ * effort: before the job_drafts.wanted migration, or on any error, nothing is kept and the draft is unchanged.
+ */
+export async function addWanted(id: string, add: readonly Wanted[]): Promise<void> {
+  if (!add.length) return;
+  const had = await db().from("job_drafts").select("wanted").eq("id", id).maybeSingle();
+  if (had.error) return;
+  await db().from("job_drafts").update({ wanted: mergeWanted((had.data as { wanted?: unknown } | null)?.wanted, add) }).eq("id", id).then(() => undefined, () => undefined);
+}
+
+async function keep(source: DraftSource, words: string, map: JobMap, left: string[], by: string, wanted: readonly Wanted[] = []): Promise<{ ok: true; id: string } | { ok: false; text: string }> {
+  const row = { source, words, map, left_out: left, made_by: by };
+  const withWanted: Record<string, unknown> = wanted.length ? { ...row, wanted: [...wanted] } : row;
+  let { data, error } = await db().from("job_drafts").insert(withWanted).select("id").single();
+  // before the wanted migration the draft is kept without it
+  if (error && wanted.length && /wanted/.test(error.message)) ({ data, error } = await db().from("job_drafts").insert(row).select("id").single());
   if (error || !data) return { ok: false, text: missing(error?.message ?? "The draft wasn’t saved.") };
   await audit({ email: by }, "job.draft", data.id as string, { source, title: map.title, steps: map.steps.length, left: left.length });
   return { ok: true, id: data.id as string };
@@ -42,9 +57,9 @@ async function keep(source: DraftSource, words: string, map: JobMap, left: strin
 
 /** A draft a member's Claude sent through draft_job: no model call here, cleaned the same way. The caller checks the owner. */
 export async function draftFromClaude(raw: unknown, fallbackModel: string, by: string): Promise<{ ok: true; id: string; left: string[]; problems: string[] } | { ok: false; text: string }> {
-  const { map, left, problems } = cleanDraft(raw, jobCatalog(), null, fallbackModel);
+  const { map, left, problems, wanted } = cleanDraft(raw, jobCatalog(), null, fallbackModel);
   if (!map.steps.length) return { ok: false, text: "The draft has no steps OPERATOR can use." };
-  const res = await keep("claude", "", map, left, by);
+  const res = await keep("claude", "", map, left, by, wanted);
   return res.ok ? { ...res, left, problems } : res;
 }
 
