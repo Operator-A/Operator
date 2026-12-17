@@ -212,7 +212,13 @@ only customer emails any action causes are Shopify's own shipping and refund con
   answer): the question and its gaps are a model's words, code refuses one asking for a password, card, key or code and a
   typed answer that looks like one, and the answer (an approver's pick or words) is fenced as the owner's words in the
   step's next try; it is never an approval and never picks a recipient, product or category for a gateway action.
-  Remember is owner only and changes the map only through the owner's Save.
+  Remember is owner only and changes the map only through the owner's Save. A stuck step may get the job's coordinator (jobs unblock slice 3, decided 2026-12-17; `COORD_CAPS` in
+  `core/coordinator-rules.ts`: $0.05 a look, 2 per step per run, 4 per run, 30 a day per business): one run of the step's own
+  doer through `withRun`, one model turn with no tools, only when code named no fix; it picks one fixed move (try again with
+  a note fenced as data, carry on with gaps, ask through `ask_you`'s caps and rules, suggest new directions, or stop), read in
+  code. Its words are data, never an approval, never pick a recipient, URL, product or category, and the gateway still
+  checks every proposal fresh; a suggestion changes the map only through the owner's Save, and only the owner switches it
+  on or off or picks its model.
 - Jobs (`docs/job-maps.md`, decided 2026-12-12): a job is a map of steps (a model, a tool action, code or the owner) that
   OPERATOR runs in order; in code, job maps (`core/jobmaps.ts`, `JOBMAP_CAPS` in `core/jobmap-rules.ts`: 40 steps, a run's
   budget start $5 and at most $50, $2 a step, 3 steps at once, one retry, 10 runs at once per business). Only the owner saves

@@ -3400,6 +3400,15 @@ a.sk-tile:hover { text-decoration: none; color: var(--ink); box-shadow: 0 12px 3
 .jb-ask .jb-in { width: 100%; } .jb-ask .jb-choice-list { margin: 2px 0; }
 .jb-chip.gap { background: #fbefd9; color: #8a4f00; align-self: flex-start; }
 :root[data-theme="dark"] .jb-chip.gap { background: #3a2a10; color: #f3c177; }
+/* the coordinator's looks at a stuck step (jobs unblock slice 3, mockup "OPERATOR job coordinator") */
+.jb-coord { gap: 6px; padding: 12px 14px; border-left: 3px solid #6c5ce7; background: color-mix(in srgb, #6c5ce7 7%, var(--jb-solid)); }
+.jb-coord .jb-lab { color: #5443c9; }
+[data-theme="dark"] .jb-coord .jb-lab { color: #b3a9ff; }
+.jb-coord-line { font-size: 14px; line-height: 1.45; }
+.jb-coord-diff { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.jb-coord-diff > div { background: var(--jb-solid); border: 1px solid var(--jb-line); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.jb-coord-diff p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .jb-coord-diff { grid-template-columns: minmax(0, 1fr); } .jb-coord .jb-row .jb-btn { flex: 1 1 100%; justify-content: center; } }
 .jb-gaps { gap: 4px; padding: 12px 14px; } .jb-gaps ul { margin: 2px 0 4px; padding-left: 18px; font-size: 14px; line-height: 1.45; }
 @media (max-width: 700px) { .jb-ask .jb-row { align-self: stretch; } .jb-ask .jb-row .jb-btn { flex: 1 1 100%; } }
 .jb-blk { gap: 4px; padding: 14px 16px; } .jb-blk p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.45; } .jb-blk .jb-chip { margin-bottom: 6px; }

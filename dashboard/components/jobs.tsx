@@ -27,6 +27,7 @@ import { RunRecap } from "@/dashboard/components/recap";
 import type { Recap, RecapCard } from "@/core/recap-rules";
 import { RecapLine, RecapThumb } from "@/dashboard/components/recapThumb";
 import { changeCounts, changesLine, type ChangeTone, type StepChange } from "@/core/step-changes-rules";
+import { MOVE_WORDS, readAgain, type StepCoord } from "@/core/coordinator-rules";
 
 const money = moneyWords;
 const when = (iso: string, tz: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -163,9 +164,11 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {} }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {}, coords = {} }: {
   /** What each tool step changed, by step key (changes list, decided 2026-12-17): its cards as they stand and what wasn't made. */
   changes?: Readonly<Record<string, readonly StepChange[]>>;
+  /** The coordinator's looks at each step of this run (jobs unblock slice 3), by step key. */
+  coords?: Readonly<Record<string, StepCoord>>;
   job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; tz: string; canAct: boolean; owner: boolean;
   models: Readonly<Record<string, string>>; tools: Readonly<Record<string, string>>; missing?: string;
   /** Each tool step's level and OPERATOR's suggestion, by step key (slice 3). */
@@ -307,6 +310,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                   ) : null}
                   {st === "holding" && s.kind !== "claude" && <div className="jb-inner"><span>Its approval card is in your Inbox. The job moves on once it’s approved and applied.</span><Link href="/inbox" className="jb-btn">Open the Inbox</Link></div>}
                   {st === "blocked" && r && <BlockBox jobId={job.id} stepId={r.id} why={r.why} kind={s.kind} canAct={canAct && going} owner={owner} />}
+                  {coords[s.key]?.looks.length ? <CoordBox coord={coords[s.key]} jobId={job.id} n={i + 1} now={s.kind === "model" || s.kind === "action" ? s.instructions : ""} going={st === "queued" || st === "doing"} again={readAgain(r?.why)} owner={owner} models={models} /> : null}
                   {mine && r?.ask && !r.ask.answer && (s.kind === "model" || s.kind === "action") && (canAct
                     ? <AskBox jobId={job.id} stepId={r.id} n={i + 1} question={r.ask.question} options={r.ask.options} why={r.ask.why} from={r.ask.from} owner={owner} />
                     : <span className="jb-sub">Waiting on an approver to answer: {r.ask.question}</span>)}
@@ -584,6 +588,33 @@ function StepChanges({ rows, tz }: { rows: readonly StepChange[]; tz: string }) 
       </ul>
       {notMade && <span className="jb-sub">Not made: the safety check refused these before a card was made, so nothing changed. The next batch or run tries them again.</span>}
       {waiting && <Link href="/inbox" className="jb-btn">Open the Inbox</Link>}
+    </div>
+  );
+}
+
+/**
+ * The coordinator's looks at one step (jobs unblock slice 3, mockup "OPERATOR job coordinator"): what it did, in its own
+ * words, labelled as such, with its model and cost. A suggestion for new directions shows beside the old ones, with Use this
+ * on Edit map for the owner: it goes in only when they save.
+ */
+function CoordBox({ coord, jobId, n, now, going, again, owner, models }: { coord: StepCoord; jobId: string; n: number; now: string; going: boolean; again: string | null; owner: boolean; models: Readonly<Record<string, string>> }) {
+  const last = coord.looks.at(-1)!;
+  const usd = coord.looks.reduce((t, l) => t + l.usd, 0);
+  const suggest = coord.suggest && coord.suggest.directions.trim() !== now.trim() ? coord.suggest : null;
+  return (
+    <div className="jb-inner jb-coord">
+      <span className="jb-lab">Coordinator · its words · {shortName(models[last.model] ?? last.model)}{usd > 0 ? ` · ${money(usd)}` : ""}</span>
+      {coord.looks.map((l, k) => (
+        <span key={k} className="jb-coord-line"><b>{MOVE_WORDS[l.move]}{l.case === "refused" ? " (refused changes)" : ""}:</b> “{l.words}”</span>
+      ))}
+      {going && again ? <span className="jb-sub">Trying again with its note now. The safety check still looks at every change.</span> : null}
+      {suggest ? (
+        <div className="jb-coord-diff">
+          <div><span className="jb-lab">Now</span><p>{now || "(no directions)"}</p></div>
+          <div><span className="jb-lab">Suggested</span><p>{suggest.directions}</p></div>
+        </div>
+      ) : null}
+      {suggest && owner ? <div className="jb-row wrap"><Link href={`/jobs/${jobId}/edit#step-${n}`} className="jb-btn dark">Use this on Edit map</Link><span className="jb-sub">It goes in only when you save.</span></div> : null}
     </div>
   );
 }
