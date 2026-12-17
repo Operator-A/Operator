@@ -41,7 +41,7 @@ assert.equal(readMove('{"move":"stop"}', refused).move, "stop");
 
 // ---- when it looks: a step that isn't done or a run that didn't finish, never an owner's Stop or a setup error
 for (const w of ["Not done: no store address.", "The run didn't finish: out of turns", "It didn't say whether the step is done."]) assert.ok(lookable(w), w);
-for (const w of ["The run was stopped.", "This step has no doer. Save the job's map again.", "The job's $5.00 budget is spent.", "Step 2 reads a desk file that's gone.", "Fix: give onetwo", "Too much to read: x"]) assert.ok(!lookable(w), w);
+for (const w of ["The run was stopped.", "This step has no doer. Save the job's map again.", "The job's $5.00 budget is spent.", "Step 2 reads a desk file that's gone.", "Fix: give shop.example", "Too much to read: x"]) assert.ok(!lookable(w), w);
 
 // ---- caps on looks
 const on = COORD_START;
