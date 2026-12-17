@@ -162,7 +162,7 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
     const made = await db().from("job_drafts").insert({ source: "words", words: text, map: start, left_out: [], made_by: p.by, ...(job ? { job_id: job } : {}) }).select("id").single();
     if (made.error || !made.data) return { ok: false, text: missing(made.error?.message ?? "The draft wasn’t saved.") };
     id = made.data.id as string;
-    await audit({ email: p.by }, "job.draft", id, { source: p.seed ? `chat:${p.seed}` : "chat" });
+    await audit({ email: p.by }, "job_draft", id, { source: p.seed ? `chat:${p.seed}` : "chat" });
     if (p.seed) {
       // OPERATOR's opening, written by code, as the owner saw it before they wrote
       const all = diffMaps(EMPTY, start, labels);
