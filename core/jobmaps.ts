@@ -47,7 +47,7 @@ import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/c
 import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core/trust-rules";
 import type { ToolName } from "@/core/gateway/policy";
 import {
-  BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, TOO_MUCH_TO_READ, TOO_LONG_TO_HAND_ON, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone, readNothing, NOTHING_WORDS, BATCHES_FULL, batchOf, nextBatch,
+  BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, TOO_MUCH_TO_READ, TOO_LONG_TO_HAND_ON, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone, readNothing, NOTHING_WORDS, BATCHES_FULL, batchOf, nextBatch, nextBatchWhy,
   claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, pickChoices, PICK_NONE, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type YouStep, type PreflightFacts,
   CLAUDE_BLOCK, claudeStepOutcome, type ClaudeStep, givesPictures, type PictureStep, type CompareStep, type VideoStep, type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
 } from "@/core/jobmap-rules";
@@ -507,7 +507,7 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   // a tool step goes on in batches by itself when it has more cards than one run may stage (decided 2026-12-16): the
   // cards earlier batches staged are kept on the row (previews, and action_ids on a real run), written by code
   const earlier: Preview[] = s.kind === "action" ? (row.previews ?? []) : [];
-  const batch = batchOf(earlier.length, MAX_ACTIONS);
+  const batch = batchOf(earlier.length, MAX_ACTIONS, row.why);
   const already = new Set(earlier.flatMap((p) => (p.target ? [p.target] : [])));
   // gaps and questions (jobs unblock slice 2): one question a try, at most JOB_ASK_CAPS.perStepRun for the step in this run;
   // the answer comes back fenced as the owner's words. ask_you only holds the question: code saves it after a finished run.
@@ -586,7 +586,7 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     };
     // more to read than one run may (docs/result-pages.md): another try reads the same, so it blocks now, not your fault
     if (!done.done && r.readCapHit) return block(`${TOO_MUCH_TO_READ} ${done.why}`, { output, cost_usd: row.cost_usd + cost });
-    // it staged as many cards as one run may and has more: the next batch starts by itself, with a fresh try
+    // it staged cards and has more (at the card cap or out of turns): the next batch starts by itself, with a fresh try
     const go = s.kind === "action" ? nextBatch({ staged: r.actions.length, perRun: MAX_ACTIONS, done: done.done, batch }) : null;
     if (go === "full") return block(BATCHES_FULL(allPreviews.length), { output, ...kept, cost_usd: row.cost_usd + cost });
     if (go === "more") {
@@ -595,7 +595,7 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
         const h = holdOf((acts ?? []).map((a) => a.status as string));
         if (h.state === "blocked") return block(h.why, { output, ...kept, cost_usd: row.cost_usd + cost });
       }
-      await db().from("job_map_steps").update({ state: "queued", why: null, attempts: 0, output, ...kept, cost_usd: row.cost_usd + cost }).eq("id", stepId).eq("state", "doing");
+      await db().from("job_map_steps").update({ state: "queued", why: nextBatchWhy(batch + 1), attempts: 0, output, ...kept, cost_usd: row.cost_usd + cost }).eq("id", stepId).eq("state", "doing");
       const jobId = await enqueue("jobmap_step", { stepId }, `jobmap:${stepId}:b${batch + 1}:${Date.now()}`);
       if (jobId) await kick(origin, jobId);
       return { outcome: `Staged ${r.actions.length} cards; batch ${batch + 1} of this step starts next.`, runId: res.runId };
