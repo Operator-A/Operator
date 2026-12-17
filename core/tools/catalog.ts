@@ -683,7 +683,7 @@ const TOOLS_LIST: ToolDef[] = [
       { name: "websites", type: "text", maxLength: 300, optional: true, description: `Company websites as bare domains, comma-separated, like example.com, at most ${APOLLO_LIMITS.domains}. No https or www.` },
       { name: "titles", type: "text", maxLength: 300, optional: true, description: `Job titles to look for, comma-separated, like office manager, at most ${APOLLO_LIMITS.titles}.` },
       { name: "seniority", type: "enum", options: SENIORITIES, optional: true, description: "Only people at this level." },
-      { name: "places", type: "text", maxLength: 200, optional: true, description: `Where the people are, comma-separated, like Austin, Texas, at most ${APOLLO_LIMITS.locations}.` },
+      { name: "places", type: "text", maxLength: 200, optional: true, description: `Where the people are, comma-separated, like Dayton, Ohio, at most ${APOLLO_LIMITS.locations}.` },
       { name: "page", type: "int", min: 1, max: APOLLO_LIMITS.maxPage, default: 1, description: "Which page of 25." },
     ],
     run: async (p) => {
