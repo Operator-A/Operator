@@ -4412,3 +4412,18 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .rc-blk { padding: 10px; gap: 6px; }
   .rc-blk .jc-x { width: 32px; height: 32px; min-width: 32px; font-size: 14px; }
 }
+/* run recaps slice 3: a run's recap as a row (runs list, Overview, jobs list) */
+.rc-thumb { flex: none; width: 40px; height: 40px; border-radius: 10px; object-fit: cover; background: var(--jb-grey); display: inline-flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; }
+.rc-thumb.s { width: 28px; height: 28px; border-radius: 8px; }
+.rc-thumb.num b { font-size: 11.5px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px; }
+.rc-thumb.num i { font-style: normal; font-size: 8.5px; color: var(--jb-mut); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px; }
+.rc-thumb.s.num i { display: none; }
+.rc-thumb.s.num { width: auto; min-width: 28px; max-width: 88px; padding: 0 4px; box-sizing: border-box; }
+.rc-thumb.s.num b { font-size: 11px; }
+.rc-row { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; color: var(--jb-ink2); }
+.rc-row-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jb-runrow.rcrow { align-items: center; }
+.jb-runrow-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.jb-runrow-top { display: flex; justify-content: space-between; gap: 8px; } .jb-runrow-top .jb-sub { flex: none; font-weight: 400; }
+.rc-run-line { font-size: 12px; font-weight: 400; color: var(--jb-ink2); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
+.ov-recap { display: block; margin: 2px 0 8px; text-decoration: none !important; color: inherit; }

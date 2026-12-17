@@ -375,3 +375,45 @@ export function recapOf(p: RecapInput): Recap {
     strip,
   };
 }
+
+// ---- a recap in one line (slice 3): the runs list, the Overview and get_job_run
+
+/** A run's recap in a row: its headline and one thumbnail (its first picture, else its first number). */
+export interface RecapCard {
+  line: string;
+  thumb: { kind: "picture"; id: string; url: string | null; name: string } | { kind: "number"; label: string; value: string } | null;
+}
+
+/** The row a list shows for a recap: the headline, and the first picture the owner picked (else the first one made), else
+ *  the first tile that isn't what the run spent (every list already shows that). Worked out in code from the recap. */
+export function recapCard(r: Recap): RecapCard {
+  const gallery = r.blocks.find((b): b is Extract<RecapBlock, { kind: "gallery" }> => b.kind === "gallery" && b.files.some((f) => f.kind === "picture"));
+  const pics = gallery ? gallery.files.filter((f) => f.kind === "picture") : [];
+  const pic = pics.find((f) => f.picked) ?? pics[0];
+  if (pic) return { line: r.headline, thumb: { kind: "picture", id: pic.id, url: pic.url, name: pic.name } };
+  const tile = r.tiles.find((t) => t.label !== "Spent");
+  return { line: r.headline, thumb: tile ? { kind: "number", label: tile.label, value: tile.value } : null };
+}
+
+/** A recap as data for OPERATOR's MCP (get_job_run): each block with what it shows, agent words marked as such. */
+export function recapForMcp(r: Recap): Record<string, unknown> {
+  const words = (s: string) => ({ agent_words: s });
+  const block = (b: RecapBlock): Record<string, unknown> => {
+    switch (b.kind) {
+      case "gallery": return { kind: "pictures", step: b.n, title: b.title, files: b.files.map((f) => ({ name: f.name, kind: f.kind, picked: f.picked })), picked: b.picked };
+      case "compare": return { kind: "compare", step: b.n, title: b.title, a: { model: b.a.label, draft: words(b.a.text) }, b: { model: b.b.label, draft: words(b.b.text) }, picked: b.picked };
+      case "changes": return { kind: "changes", step: b.n, title: b.title, practice: b.practice, counts: b.counts, more: b.more,
+        items: b.items.map((c) => ({ title: words(c.title), status: CHANGE_WORDS[c.status], fields: c.fields.map((f) => ({ field: f.label, before: f.before == null ? null : words(f.before), after: words(f.after) })) })) };
+      case "list": return { kind: "list", step: b.n, title: b.title, rows: b.rows.map(words), more: b.more };
+      case "choices": return { kind: "your_steps", items: b.items.map((c) => ({ step: c.n, title: c.title, answer: c.answer })) };
+      case "words": return { kind: "words", step: b.n, title: b.title, text: words(b.text.slice(0, 2000)) };
+      case "trend": return { kind: "trend", number: b.label, points: b.points.map((p) => ({ day: p.day, value: p.value, this_run: p.now })) };
+    }
+  };
+  return {
+    headline: r.from ? { from_step: r.from.n, step_title: r.from.title, ...words(r.headline) } : { written_by_code: r.headline },
+    numbers: r.tiles.map((t) => ({ label: t.label, value: t.value, ...(t.sub ? { note: t.sub } : {}) })),
+    blocks: r.blocks.map(block),
+    steps: r.strip.map((s) => ({ step: s.n, title: s.title, kind: s.kind, state: s.state, line: s.line })),
+  };
+}

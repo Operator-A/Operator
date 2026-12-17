@@ -18,7 +18,7 @@ const ORG = "0e1a7c4e-0002-4000-8000-000000000002", GRANT = "0e1a7c4e-00aa-4000-
 
 const run = async () => {
   // ---- the tool list: reads for every member, draft writes for owners only
-  const READS = ["list_runs", "list_waiting", "get_ops_check", "list_tools", "list_brains", "get_run", "get_handbook", "get_brand", "list_skills", "get_skill", "get_report"], DRAFTS = ["draft_handbook", "draft_brand", "draft_skill", "draft_job"], FINISHES = ["finish_run"];
+  const READS = ["list_runs", "list_waiting", "get_ops_check", "list_tools", "list_brains", "get_run", "get_job_run", "get_handbook", "get_brand", "list_skills", "get_skill", "get_report"], DRAFTS = ["draft_handbook", "draft_brand", "draft_skill", "draft_job"], FINISHES = ["finish_run"];
   // the problems feed (docs/problems.md): a read, but for owners only, since it spans the whole business
   const OWNER_READS = ["list_problems"];
   assert.deepEqual(OP_TOOLS.map((t) => t.name), [...READS, ...OWNER_READS, ...DRAFTS, ...FINISHES]);

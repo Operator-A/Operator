@@ -23,7 +23,8 @@ import { sizeWords } from "@/core/job-file-rules";
 import { videoModel } from "@/core/video-rules";
 import { draftsOf, scoreWords, shortName, type Score } from "@/core/compare-rules";
 import { RunRecap } from "@/dashboard/components/recap";
-import type { Recap } from "@/core/recap-rules";
+import type { Recap, RecapCard } from "@/core/recap-rules";
+import { RecapLine, RecapThumb } from "@/dashboard/components/recapThumb";
 
 const money = moneyWords;
 const when = (iso: string, tz: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -43,7 +44,9 @@ const CHIP: Readonly<Record<RunState | "new", { label: string; cls: string }>> =
 };
 const DOT: Readonly<Record<StepState, string>> = { waiting: "todo", queued: "now", doing: "now", holding: "you", yours: "you", blocked: "block", done: "done" };
 
-export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string; view: "map" | "list"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] } }) {
+/** cards: each job's last run's recap as a row, by run id (run recaps slice 3); only ended runs have one. */
+export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more, cards = {} }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string; view: "map" | "list"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] }; cards?: Readonly<Record<string, RecapCard>> }) {
+  const recaps = Object.fromEntries(jobs.flatMap((j) => { const r = runs.get(j.id); return r && cards[r.id] ? [[j.id, cards[r.id]]] : []; }));
   const waits = jobs.flatMap((j) => {
     const run = runs.get(j.id);
     if (!run || run.state !== "running") return [];
@@ -66,7 +69,7 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: 
       </div>
       {missing && <p className="jb-note">{missing}</p>}
       {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
-      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} viewSwitch={<ViewSwitch view="map" where="bar" />} newJob={owner ? <NewJobPlus /> : null} marks={overviewMarks(jobs, runs)} />}
+      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} viewSwitch={<ViewSwitch view="map" where="bar" />} newJob={owner ? <NewJobPlus /> : null} marks={overviewMarks(jobs, runs)} recaps={recaps} />}
       {view === "list" && waits.length > 0 && (
         <section className="jb-glass jb-waits" aria-label="Waiting on you">
           <div className="jb-row"><b>Waiting on you</b><span className="jb-chip you">{waits.length}</span><span className="jb-sub">Each one holds a job until you do it.</span></div>
@@ -102,6 +105,7 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: 
               <div className="jb-grow jb-col">
                 <div className="jb-dots">{(run ? run.steps : j.steps).map((s) => { const r = rows.find((x) => x.key === s.key); return <i key={s.key} className={`jb-d ${r ? DOT[r.state] : "todo"}`} />; })}</div>
                 <span className="jb-now">{now}</span>
+                {recaps[j.id] && <RecapLine card={recaps[j.id]} size="s" />}
               </div>
               <span className="jb-handed">{startWords(j.start)} · {j.steps.filter((s) => s.kind === "you").length} of {j.steps.length} steps are yours</span>
               <span className={`jb-chip ${chip.cls}`}>{chip.label}</span>
@@ -157,11 +161,13 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {} }: {
   job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; tz: string; canAct: boolean; owner: boolean;
   models: Readonly<Record<string, string>>; tools: Readonly<Record<string, string>>; missing?: string;
   /** Each tool step's level and OPERATOR's suggestion, by step key (slice 3). */
   handoffs?: Readonly<Record<string, StepHandoff>>;
+  /** Each ended run's recap as a row, by run id (run recaps slice 3). */
+  runCards?: Readonly<Record<string, RecapCard>>;
   /** Each checked writing step's record of Looks good, by step key (slice 3). */
   checks?: Readonly<Record<string, ReturnType<typeof checkClean>>>;
   undoMinutes?: number;
@@ -368,8 +374,14 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
             <span className="jb-lab">Runs</span>
             {!runs.length && <span className="jb-sub">Not run yet. A practice run sends nothing: start there.</span>}
             {runs.map((x) => (
-              <Link key={x.id} href={`/jobs/${job.id}?run=${x.id}`} className={`jb-runrow ${run?.id === x.id ? "on" : ""}`}>
-                <span>{x.practice ? "Practice" : "Run"} · {when(x.started_at, tz)}</span><span className="jb-sub">{x.state === "running" ? "going" : x.state} · {money(x.spent_usd)}</span>
+              <Link key={x.id} href={`/jobs/${job.id}?run=${x.id}`} className={`jb-runrow ${run?.id === x.id ? "on" : ""}${runCards[x.id] ? " rcrow" : ""}`}>
+                {/* an ended run shows its recap: a thumbnail and its headline (run recaps slice 3) */}
+                {runCards[x.id] ? <>
+                  <RecapThumb card={runCards[x.id]} />
+                  <span className="jb-runrow-t"><span className="jb-runrow-top"><span>{x.practice ? "Practice" : "Run"} · {when(x.started_at, tz)}</span><span className="jb-sub">{x.state} · {money(x.spent_usd)}</span></span><span className="rc-run-line">{runCards[x.id].line}</span></span>
+                </> : <>
+                  <span>{x.practice ? "Practice" : "Run"} · {when(x.started_at, tz)}</span><span className="jb-sub">{x.state === "running" ? "going" : x.state} · {money(x.spent_usd)}</span>
+                </>}
               </Link>
             ))}
           </div>

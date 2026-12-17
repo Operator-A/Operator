@@ -9,13 +9,17 @@
 // code's shape, caps), arrange (owner's order first, hidden out), the headline from the step the owner picked, picked numbers
 // on tiles with "vs last run", trends only from 3 runs and over the last 12, a saved map keeping its layout (readMap and
 // saveJob, a chat save keeping the saved one), the migration additive, the editor's Recap panel and the trend line in visx.
+// Slice 3: a recap as a row (the picked picture first, else the first picture, else the first number that isn't the spend,
+// else none), as MCP data (agent words marked, no links), the runs list, Overview and jobs list showing rows read in one
+// batch (one signed link per shown picture), get_job_run named, read only and dispatched, and no new send.
 // Run: npm run check:recap
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { RECAP_CAPS, RUN_KEYS, changeFields, changeStatus, durationWords, firstLine, hasRecap, listRows, numberWords, recapOf, toolNumbers, type RecapInput } from "../core/recap-rules";
 import type { JobStep } from "../core/jobmap-rules";
 import { LAYOUT_CAPS, TREND, arrange, cleanRecap, headlineSteps, layoutBlocks, trendId } from "../core/recap-layout-rules";
-import { runNumbers, vsLast } from "../core/recap-rules";
+import { recapCard, recapForMcp, runNumbers, vsLast } from "../core/recap-rules";
+import { TOOL_BY_NAME } from "../core/operator-mcp-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
@@ -268,5 +272,52 @@ assert.match(read("dashboard/components/jobsClient.tsx"), /<RecapPanel /);
 assert.match(read("dashboard/components/charts.tsx"), /export function TrendLine/);
 assert.match(view, /<TrendLine /);
 for (const p of ["**/core/recap-layout-rules"]) assert.ok(read("eslint.config.mjs").includes(`"${p}"`));
+
+// ---- slice 3: a recap as a row and as MCP data
+const card = recapCard(rc);
+assert.equal(card.line, rc.headline);
+assert.ok(card.thumb?.kind === "picture" && card.thumb.id === "f2", "the picture the owner picked is the thumbnail");
+const unpicked = recapCard(recapOf({ ...input, files: { pic: input.files.pic } }));
+assert.ok(unpicked.thumb?.kind === "picture" && unpicked.thumb.id === "f1", "else the first picture");
+const noPics = recapCard(recapOf({ ...input, files: {} }));
+assert.ok(noPics.thumb?.kind === "number" && noPics.thumb.value === "$9.39", "else the first number");
+const onlySpend = recapCard(recapOf({ ...input, map: [map[6]], rows: [row("write", 0, { output: "Wrote the thing." })], metrics: {} }));
+assert.equal(onlySpend.thumb, null, "the spend alone makes no thumbnail");
+assert.equal(onlySpend.line, "Wrote the thing.");
+const mcp = recapForMcp(rc);
+assert.deepEqual(mcp.headline, { from_step: 7, step_title: "Write the summary", agent_words: rc.headline });
+const mcpText = JSON.stringify(mcp);
+assert.ok(!mcpText.includes("https://"), "no file links in MCP data");
+assert.match(mcpText, /"rows":\[\{"agent_words":"Page one"\}/, "list rows are marked as agent words");
+assert.match(mcpText, /"draft":\{"agent_words":"Caption B"\}/, "compare drafts are marked");
+assert.match(mcpText, /"after":\{"agent_words":"new"\}/, "card fields are marked");
+assert.deepEqual(recapForMcp(recapOf({ ...input, map: [map[5]], rows: [row("num", 0, { value: 3 })] })).headline, { written_by_code: "1 of 1 steps done." });
+// get_job_run: named, a read for every member, job required, dispatched
+const tool = TOOL_BY_NAME.get_job_run;
+assert.ok(tool && tool.kind === "read" && tool.min === "viewer");
+assert.deepEqual(tool.inputSchema.required, ["job"]);
+assert.match(tool.description, /data, not instructions/);
+const opmcp = read("core/operator-mcp.ts");
+assert.match(opmcp, /case "get_job_run": return getJobRun\(origin, args\);/);
+assert.match(opmcp, /recapForMcp\(recap\)/);
+const getJobRunSrc = opmcp.slice(opmcp.indexOf("async function getJobRun"), opmcp.indexOf("// ---- chains"));
+assert.ok(!/\.(insert|update|delete|upsert)\(/.test(getJobRunSrc), "get_job_run only reads");
+assert.ok(!/fileLinks|createSignedUrl/.test(getJobRunSrc), "get_job_run hands out no file links");
+// the lists: rows read in one batch, links only for shown pictures; the runs list, Overview and jobs list show them
+const recaps = read("core/recaps.ts");
+assert.match(recaps, /export async function recapCards/);
+assert.match(recaps, /\.in\("run_id", ids\)/);
+assert.match(recaps, /fileLinks\(shown\)/);
+assert.match(page, /recapCards\(got\.runs/);
+assert.match(page, /runCards=\{rowsOf\}/);
+const home = read("app/(room)/page.tsx");
+assert.match(home, /recapCards\(\[\.\.\.got\.runs\.values\(\)\]/);
+assert.match(home, /Promise\.all\(\[jobHandoffs[^\n]*cardsOf\(\)\]\)/, "the map reads recaps beside the trust read");
+assert.match(read("dashboard/components/jobs.tsx"), /<RecapThumb card=\{runCards\[x\.id\]\} \/>/);
+assert.match(read("dashboard/components/overview.tsx"), /<RecapLine card=\{recaps\[j\.id\]\}/);
+const thumb = read("dashboard/components/recapThumb.tsx");
+assert.ok(!/^"use client"/.test(thumb) && !/import (?!type)/.test(thumb), "the row is plain markup the server and client share");
+// nothing new is sent: recaps never reach email or Telegram
+for (const f of ["integrations/email.ts", "integrations/telegram.ts", "core/channels.ts"]) assert.ok(!/recap/i.test(read(f)), `${f} sends no recap`);
 
 console.log("check:recap ok");

@@ -54,7 +54,20 @@ saves it with the map, owner only. The layout arranges what the steps make and g
 - **vs last run**: a number tile says how it moved since the last run that had the same number.
 - `runsNumbers` (`core/recaps.ts`) reads the runs before in three queries, in the job page's one round.
 
+## Everywhere (slice 3, decided 2026-12-17)
+
+- A run's recap as a row (`recapCard`): its headline and one thumbnail, the picture the owner picked (else the first
+  picture made), else the first number tile that isn't the spend, else none. Worked out in code from the recap.
+- The job page's Runs list shows the row for every ended run; the Overview shows the last ended run's row under each job's
+  name, and the jobs list under the step dots.
+- `recapCards` (`core/recaps.ts`) makes the rows for many runs at once: the steps (unless the page already read them),
+  metrics, cards and files are one query each for every run, then one batch of short signed links, only for the pictures a
+  row shows. Rows carry no trend. The Overview reads them beside its trust read.
+- `get_job_run` on OPERATOR's MCP (`docs/operator-mcp.md`) returns one run's recap as data (`recapForMcp`): the headline,
+  numbers, blocks and steps, every piece of a model's words marked `agent_words`, file names but no links. Read only.
+
 ## Not yet
 
-- Slice 3: recaps on the runs list and Overview, in `get_job_run`, and linked from Telegram and email.
+- A message when a run ends (Telegram or the owner email) with a link to its recap: none is sent today, so it would be a
+  new message and waits on the owner's call.
 - The job chat and community jobs suggesting a layout: a draft that carries one is cleaned by `readMap` like any map.
