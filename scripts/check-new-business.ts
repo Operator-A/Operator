@@ -63,4 +63,17 @@ assert.match(layout, /canAdd=\{canAddBiz\}/, "the phone drawer follows the same 
 const signup = read("app/signup/page.tsx");
 assert.ok(signup.indexOf("memberFromCookie(") < signup.indexOf('redirect("/new-business")'), "/signup sends someone already signed in to New business");
 
+// the business menu's classes are its own: Settings > Businesses once reused .biz-row/.biz-name for its table, which turned
+// the menu's rows into a five-column grid and cut every name to one letter (2026-12-17). Its table is .bl-*.
+const css = read("app/globals.css").replace(/\/\*[\s\S]*?\*\//g, "");
+for (const c of ["biz-row", "biz-name", "biz-t", "biz-mark", "biz-sep", "biz-new", "biz-btn"]) {
+  const n = (css.match(new RegExp(`^\\.${c} \\{`, "gm")) ?? []).length;
+  assert.equal(n, 1, `.${c} is styled once, by the business menu`);
+}
+for (const f of ["app/(room)/settings/businesses/page.tsx", "app/(room)/settings/businesses/[id]/page.tsx", "dashboard/components/removeBusinessForm.tsx"]) {
+  assert.doesNotMatch(read(f), /className="[^"]*\bbiz-/, `${f} uses its own .bl-* classes, not the business menu's`);
+}
+// header drop-downs are solid: the header is its own layer, so a backdrop blur can't see the page behind it
+assert.doesNotMatch(css.slice(css.indexOf(".hp-pop {"), css.indexOf(".hp-pop.narrow")), /backdrop-filter|transparent\)/, "the drop-down is solid, the page doesn't show through");
+
 console.log("check:new-business ok");

@@ -18,7 +18,7 @@ export function RemoveBusinessForm({ id, name, problem, action }: { id: string; 
     <form action={action} className="stack" style={{ gap: 12 }}>
       <input type="hidden" name="id" value={id} />
       <label htmlFor="remove-typed" style={{ fontSize: 14, fontWeight: 600 }}>Type <b>{name}</b> to confirm</label>
-      <input id="remove-typed" name="typed" className="input biz-type" autoComplete="off" spellCheck={false} placeholder={name} value={typed} onChange={(e) => setTyped(e.target.value)} />
+      <input id="remove-typed" name="typed" className="input bl-type" autoComplete="off" spellCheck={false} placeholder={name} value={typed} onChange={(e) => setTyped(e.target.value)} />
       {problem && <span role="alert" style={{ fontSize: 13, color: "var(--red-ink)" }}>{problem}</span>}
       <div className="row wrap" style={{ gap: 10 }}>
         <Go ready={ready} />

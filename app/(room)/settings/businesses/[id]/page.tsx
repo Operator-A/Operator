@@ -29,14 +29,14 @@ export default async function RemoveBusinessPage({ params, searchParams }: { par
       </div>
       <div className="card set-card pad">
         <span className="card-t">What goes</span>
-        <div className="biz-goes">
+        <div className="bl-goes">
           {goes.map((g) => <div key={g.w}><b>{g.v}</b><span>{g.w}</span></div>)}
         </div>
-        <ul className="biz-notes">
+        <ul className="bl-notes">
           <li>Its people lose access. Their sign-in stays if they’re in another business.</li>
           <li>Its saved keys and sign-ins are destroyed with it.</li>
           <li>Apps it connected (Shopify, Google and others) aren’t disconnected there.</li>
-          {line.mine && <li className="biz-warn">You’re a member of this business.</li>}
+          {line.mine && <li className="bl-warn">You’re a member of this business.</li>}
         </ul>
       </div>
       <RemoveBusinessForm id={line.id} name={line.name} problem={problem} action={removeBusinessNow} />
