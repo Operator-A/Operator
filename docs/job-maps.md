@@ -553,6 +553,12 @@ tasks; `docs/live-events.md`) and waits for what it sends back. The task brings 
 
 Tests: `npm run check:claude-steps`.
 
+## Run recaps (decided 2026-12-17)
+
+A finished run opens on a one-screen recap made in code from the job's steps: headline, number tiles, a block per
+step kind (pictures, compare, cards before and after, list rows, your choices, folded words) and a steps strip. See
+`docs/run-recaps.md`.
+
 ## Not yet (later slices)
 
 A model step that reads an
