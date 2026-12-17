@@ -26,6 +26,7 @@ import { draftsOf, scoreWords, shortName, type Score } from "@/core/compare-rule
 import { RunRecap } from "@/dashboard/components/recap";
 import type { Recap, RecapCard } from "@/core/recap-rules";
 import { RecapLine, RecapThumb } from "@/dashboard/components/recapThumb";
+import { changeCounts, changesLine, type ChangeTone, type StepChange } from "@/core/step-changes-rules";
 
 const money = moneyWords;
 const when = (iso: string, tz: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -162,7 +163,9 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {} }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {} }: {
+  /** What each tool step changed, by step key (changes list, decided 2026-12-17): its cards as they stand and what wasn't made. */
+  changes?: Readonly<Record<string, readonly StepChange[]>>;
   job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; tz: string; canAct: boolean; owner: boolean;
   models: Readonly<Record<string, string>>; tools: Readonly<Record<string, string>>; missing?: string;
   /** Each tool step's level and OPERATOR's suggestion, by step key (slice 3). */
@@ -286,12 +289,16 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                     const ins = s.waitsOn.flatMap((k) => files[k] ?? []);
                     return ins.length ? <div className="jb-inner"><span className="jb-lab">Ready to download</span><StepFiles files={ins} /></div> : null;
                   })()}
-                  {s.kind === "action" && run?.practice && r?.previews?.length ? (
-                    <div className="jb-inner">
-                      <span className="jb-lab">Preview · would have been {r.previews.length === 1 ? "1 card" : `${r.previews.length} cards`}, nothing was sent</span>
-                      {r.previews.map((p, k) => <div key={k} className="jb-prev"><b>{p.title}</b>{p.lines.map((l, m) => <span key={m}>{l}</span>)}</div>)}
-                    </div>
-                  ) : null}
+                  {s.kind === "action" && run?.practice && r?.previews?.some((p) => !p.refused) ? (() => {
+                    const pv = r.previews!.filter((p) => !p.refused);
+                    return (
+                      <div className="jb-inner">
+                        <span className="jb-lab">Preview · would have been {pv.length === 1 ? "1 card" : `${pv.length} cards`}, nothing was sent</span>
+                        {pv.map((p, k) => <div key={k} className="jb-prev"><b>{p.title}</b>{p.lines.map((l, m) => <span key={m}>{l}</span>)}</div>)}
+                      </div>
+                    );
+                  })() : null}
+                  {s.kind === "action" && changes[s.key]?.length ? <StepChanges rows={changes[s.key]} tz={tz} /> : null}
                   {s.kind === "claude" && inClaude[s.key] && (st === "holding" || st === "done" || st === "blocked") && (
                     <InClaude task={tasks[s.task] ?? "The Claude task"} url={inClaude[s.key].url} firedAt={inClaude[s.key].firedAt} finishedAt={inClaude[s.key].finishedAt} going={st === "holding"} />
                   )}
@@ -351,6 +358,15 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
         <span className="jb-runs">{runButtons}</span>
       </div>
       {missing && <p className="jb-note">{missing}</p>}
+      {run && !run.practice && (() => {
+        const sum = changesLine(changeCounts(Object.values(changes).flat()));
+        return sum ? (
+          <section className="jb-changed" aria-label="What this run changed">
+            <b>{sum.line}</b>
+            <span className="jb-changed-chips">{sum.chips.map((c) => <span key={c.label} className={`jb-chip ${TONE_CHIP[c.tone]}`}>{c.label}</span>)}</span>
+          </section>
+        ) : null;
+      })()}
       {job.start_note && <p className="jb-note">{job.start_note}</p>}
       {firstBlock && (
         <a className="jb-jump" href={`#step-${firstBlock.key}`}>
@@ -529,5 +545,45 @@ function ViewSwitch({ view, where }: { view: "map" | "list"; where: "head" | "ba
         <svg {...ic} className="ov-vic"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg><span className="ov-vtx">List</span>
       </Link>
     </nav>
+  );
+}
+
+// What a tool step changed (changes list, decided 2026-12-17): each card as it stands now, read from the card, and what the
+// safety check refused before a card was made. Titles and reasons are data; the words beside them are code's.
+const TONE_CHIP: Readonly<Record<ChangeTone | "notmade", string>> = { live: "green", waiting: "you", no: "grey", bad: "red", notmade: "red" };
+function StepChanges({ rows, tz }: { rows: readonly StepChange[]; tz: string }) {
+  const waiting = rows.some((r) => r.tone === "waiting");
+  const notMade = rows.some((r) => r.tone === "notmade");
+  return (
+    <div className="jb-inner jb-chg">
+      <span className="jb-lab">What this step changed</span>
+      <ul className="jb-chg-list">
+        {rows.map((c, k) => {
+          const head = (
+            <>
+              <span className="jb-chg-t"><b>{c.title}</b><span>{c.what}</span></span>
+              <span className={`jb-chip ${TONE_CHIP[c.tone]}`}>{c.words}</span>
+              {c.at && <span className="jb-chg-at">{when(c.at, tz)}</span>}
+            </>
+          );
+          return (
+            <li key={k}>
+              {c.fields.some((f) => f.before !== null || f.after) ? (
+                <details><summary>{head}</summary>
+                  <div className="jb-chg-ba">{c.fields.map((f) => (
+                    <div key={f.label} className="jb-chg-f"><span className="jb-lab">{f.label}</span>
+                      {f.before !== null && <p><span className="jb-chg-k">Before</span>{f.before || "(empty)"}</p>}
+                      <p><span className="jb-chg-k">After</span>{f.after}</p>
+                    </div>
+                  ))}</div>
+                </details>
+              ) : <div className="jb-chg-row">{head}</div>}
+            </li>
+          );
+        })}
+      </ul>
+      {notMade && <span className="jb-sub">Not made: the safety check refused these before a card was made, so nothing changed. The next batch or run tries them again.</span>}
+      {waiting && <Link href="/inbox" className="jb-btn">Open the Inbox</Link>}
+    </div>
   );
 }

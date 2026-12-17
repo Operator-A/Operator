@@ -42,6 +42,7 @@ import { COMPARE_CAPS, PICK_VALUE, cleanDraft, comparePrompt, draftPreviews, dra
 import { resolveTeammates } from "@/core/teammates";
 import { enableTasks, taskIds } from "@/core/claude-tasks";
 import { fireTask, sessionsOf, type ClaudeSession } from "@/core/claude-agents";
+import { notMadeOf } from "@/core/step-changes-rules";
 import { practiceStepWords, stepFireNote } from "@/core/routine-rules";
 import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/core/trust";
 import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core/trust-rules";
@@ -506,7 +507,7 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   if (reading && reading.usd > cap) return block(`Reading its files would cost about $${reading.usd.toFixed(2)}, more than the $${cap.toFixed(2)} this step may spend.`);
   // a tool step goes on in batches by itself when it has more cards than one run may stage (decided 2026-12-16): the
   // cards earlier batches staged are kept on the row (previews, and action_ids on a real run), written by code
-  const earlier: Preview[] = s.kind === "action" ? (row.previews ?? []) : [];
+  const earlier: Preview[] = s.kind === "action" ? (row.previews ?? []).filter((p) => !p.refused) : [];
   const batch = batchOf(earlier.length, MAX_ACTIONS, row.why);
   const already = new Set(earlier.flatMap((p) => (p.target ? [p.target] : [])));
   // gaps and questions (jobs unblock slice 2): one question a try, at most JOB_ASK_CAPS.perStepRun for the step in this run;
@@ -554,7 +555,10 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     const none = s.kind === "action" && !r.actions.length ? readNothing(r.result) : null;
     // this run's cards, added to the earlier batches' (a real run's ids come from the gateway's rows for this run)
     const mine = s.kind === "action" ? r.actions.map((a) => previewOf(a, TOOLS[a.tool]?.label ?? a.tool)) : [];
-    const allPreviews = [...earlier, ...mine].slice(0, JOBMAP_CAPS.batches * MAX_ACTIONS);
+    // what the safety check refused before a card was made, kept beside the cards so the step can say so: each batch
+    // replaces the last one's, since it tries them again (changes list, decided 2026-12-17)
+    const refusedNow: Preview[] = s.kind === "action" ? notMadeOf(r.steps, (t) => TOOLS[t]?.kind === "action", (t) => TOOLS[t]?.label ?? t).map((n) => ({ tool: s.action, title: n.title, lines: [], refused: n.why })) : [];
+    const allPreviews = [...[...earlier, ...mine].slice(0, JOBMAP_CAPS.batches * MAX_ACTIONS), ...refusedNow];
     // a card the gateway found already open for the same thing (an earlier run's) counts too: the step holds on it
     const myIds = s.kind === "action" && !run.practice ? [...((await db().from("agent_actions").select("id").eq("run_id", res.runId).limit(MAX_ACTIONS * 2)).data ?? []).map((a) => a.id as string), ...r.actions.flatMap((a) => (a.status === "duplicate" && a.actionId ? [a.actionId] : []))] : [];
     const allIds = [...new Set([...row.action_ids, ...myIds])];

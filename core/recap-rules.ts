@@ -282,7 +282,8 @@ export function recapOf(p: RecapInput): Recap {
       const counts = EMPTY_COUNTS();
       const items: Change[] = [];
       if (p.practice) {
-        const previews = Array.isArray(r.previews) ? (r.previews as { title?: unknown; lines?: unknown }[]) : [];
+        // a proposal the safety check refused (changes list) was never a card: a recap leaves it out
+        const previews = (Array.isArray(r.previews) ? (r.previews as { title?: unknown; lines?: unknown; refused?: unknown }[]) : []).filter((pv) => !pv.refused);
         for (const pv of previews) {
           counts.preview++;
           items.push({ title: typeof pv.title === "string" ? cut(pv.title, 160) : s.title, status: "preview", fields: previewFields(Array.isArray(pv.lines) ? pv.lines.filter((l): l is string => typeof l === "string") : []) });

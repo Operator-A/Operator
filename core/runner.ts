@@ -469,7 +469,8 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       return { ok: true, content: `Held row ${rows.length}. Code saves it after you finish. Nothing is written yet.` };
     }
     if (t.kind === "action") {
-      const refuse = (why: string) => { step({ kind: "tool", tool: t.id, input: checked.input, output: `Not staged: ${why}`, ok: false, ms: 0 }); return { ok: false, content: `Not staged: ${why}.` }; };
+      // a refusal keeps the picks' labels (not their codes), so a job step can list what wasn't made (changes list, decided 2026-12-17)
+      const refuse = (why: string, shownInput: unknown = checked.input) => { step({ kind: "tool", tool: t.id, input: shownInput, output: `Not staged: ${why}`, ok: false, ms: 0 }); return { ok: false, content: `Not staged: ${why}.` }; };
       if (actions.length >= MAX_ACTIONS) return refuse(`this run already staged ${MAX_ACTIONS} proposals, the most one run may`);
       // picks: resolve each { step, pick } to the row a tool returned in this run, of the right kind
       const input: Record<string, string | number | Pick> = {};
@@ -490,11 +491,11 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
         if ("problem" in rec) return refuse(rec.problem);
         input.form = JSON.stringify(rec);
       }
-      const staged = t.stage!(input, ctx);
-      if ("problem" in staged) return refuse(staged.problem);
-      if (opts.already?.has(`${staged.gatewayTool}|${staged.target}`.slice(0, 300))) return refuse(`an earlier batch of this step already staged a card for this (${staged.title}); stage only the ones still left`);
-      const idx = steps.length;
       const shown = Object.fromEntries(Object.entries(input).map(([k, v]) => [k, typeof v === "object" ? v.label : v]));
+      const staged = t.stage!(input, ctx);
+      if ("problem" in staged) return refuse(staged.problem, shown);
+      if (opts.already?.has(`${staged.gatewayTool}|${staged.target}`.slice(0, 300))) return refuse(`an earlier batch of this step already staged a card for this (${staged.title}); stage only the ones still left`, shown);
+      const idx = steps.length;
       step({ kind: "tool", tool: t.id, input: shown, output: `Staged for approval: ${staged.title}`, ok: true, ms: 0 });
       actions.push({ ...staged, step: idx, tool: t.id, status: "staged" });
       return { ok: true, content: `Staged proposal ${actions.length} (${staged.title}). It goes to an approver as an approval card after you finish. Nothing has changed yet.` };
