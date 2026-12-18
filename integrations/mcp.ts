@@ -15,7 +15,7 @@ import { lookup } from "node:dns/promises";
 import { db } from "@/core/db";
 import { env } from "@/core/env";
 import {
-  GOOGLE_AUTH, META_AUTH, INTUIT_AUTH, isMeta, isAppSignIn, isGitHubApp, MCP_IDS, MCP_PROTOCOL, MCP_SERVERS, TOOL_CHECK_HOURS, isMcpId, authorizeUrl, grantedScopes, scopeProblem, usesConnect, checkTools, checkedTools, isHosted, mayWrite, listedTools, toolCheckNote, discoveryUrls, mayCall, mayReport, needsRefresh, parseRpc, pickScopes, readAuthServer, readTokens, resourceOf, scrubSecrets, toolPayload,
+  GOOGLE_AUTH, META_AUTH, INTUIT_AUTH, isMeta, isAppSignIn, isGitHubApp, MCP_IDS, MCP_PROTOCOL, MCP_SERVERS, TOOL_CHECK_HOURS, isMcpId, authorizeUrl, grantedScopes, scopeProblem, usesConnect, checkTools, checkedTools, isHosted, mayWrite, listedTools, toolCheckNote, discoveryUrls, mayCall, mayReport, needsRefresh, leaseHeld, renewFailure, RENEW_LEASE_MS, RENEW_WAIT_MS, toolUpdateNote, parseRpc, pickScopes, readAuthServer, readTokens, resourceOf, scrubSecrets, toolPayload,
   type AuthServer, type McpEvent, type McpId, type Tokens, statusMap, type StatusRow,
 } from "@/core/mcp-rules";
 import { MIN_SECRET_CHARS, envWrapper, isBound, keyIdOf, newDataKey, open as openWith, seal as sealWith, vaultKey, type KeyWrapper, type VaultKey } from "@/core/vault";
@@ -176,7 +176,7 @@ const usesKey = (p: Prof) => p.kind === "token" || (p.kind === "custom" && p.cus
 
 // ---- The stored connection.
 
-interface Secret { clientId: string; clientSecret: string | null; tokenEndpoint: string; revocationEndpoint?: string | null; tokens: Tokens }
+interface Secret { clientId: string; clientSecret: string | null; tokenEndpoint: string; revocationEndpoint?: string | null; tokens: Tokens; /** a worker renewing it holds this lease until then (ms); see renew() */ renewing?: number }
 /** A key pasted on Connections, for a server we run ourselves. */
 interface KeySecret { key: string }
 /** Sign in with Shopify (one-click Shopify connect, slice 1): one store's expiring tokens from OPERATOR's own app. */
@@ -188,10 +188,10 @@ export interface McpLogRow { event: McpEvent; detail: string | null; at: string 
 export const MCP_MISSING = "The MCP tables aren't set up yet: apply the mcp_connections, mcp_vault and mcp_tool_check migrations in supabase/migrations.";
 const missing = (m: string) => /relation .* does not exist|schema cache|column .* does not exist/i.test(m);
 
-type Row = { id: string; secret: string | null; settings: Record<string, string> | null; connected_at: string | null; last_error: string | null; paused_at: string | null; tools_seen: Record<string, string> | null; tools_checked_at: string | null };
+type Row = { id: string; secret: string | null; settings: Record<string, string> | null; connected_at: string | null; last_error: string | null; paused_at: string | null; tools_seen: Record<string, string> | null; tools_checked_at: string | null; updated_at?: string | null };
 
 async function row(id: string): Promise<Row | null> {
-  const { data, error } = await db().from("mcp_connections").select("id, secret, settings, connected_at, last_error, paused_at, tools_seen, tools_checked_at").eq("id", id).maybeSingle();
+  const { data, error } = await db().from("mcp_connections").select("id, secret, settings, connected_at, last_error, paused_at, tools_seen, tools_checked_at, updated_at").eq("id", id).maybeSingle();
   if (error) throw new Error(missing(error.message) ? MCP_MISSING : error.message);
   return data as Row | null;
 }
@@ -684,19 +684,74 @@ async function accessToken(p: Prof, o: { evenIfPaused?: boolean } = {}): Promise
   const secrets = [s.tokens.accessToken, s.tokens.refreshToken, clientSecret];
   if (!needsRefresh(s.tokens, Date.now())) return { token: s.tokens.accessToken, secrets, row: r! };
   if (!s.tokens.refreshToken) { await pause(id, `${name}'s sign-in ran out`, "refresh_failed", secrets); throw new Error(`${name}'s sign-in ran out. Tap Sign in again on Connections.`); }
-  if (p.kind === "custom") await assertPublic(s.tokenEndpoint);
-  const t = await tokenRequest(s.tokenEndpoint, s.clientId, clientSecret, { grant_type: "refresh_token", refresh_token: s.tokens.refreshToken, ...resourceFor(p) }, p.kind === "square");
-  // a new refresh token replaces the old one at once; the old one is kept only when none is sent
-  const tokens = t.ok ? tokensOf(p, t.json, Date.now(), s.tokens.refreshToken) : null;
-  if (!tokens) {
-    const e = `${name}'s sign-in couldn't be renewed (${t.status})`;
-    await pause(id, e, "refresh_failed", secrets);
-    throw new Error(`${e}. Tap Sign in again on Connections.`);
+  // one renewal at a time per sign-in on this instance; renew() also holds a lease on the row across instances
+  const key = `${await orgId()}:${id}`;
+  let pending = renewing.get(key);
+  if (!pending) { pending = renew(p, r!, s, o).finally(() => renewing.delete(key)); renewing.set(key, pending); }
+  return pending;
+}
+
+type Got = { token: string; secrets: (string | null)[]; row: Row };
+const renewing = new Map<string, Promise<Got>>();
+const nap = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+
+/**
+ * Renews an expiring sign-in, one worker at a time (decided 2026-12-18). Hosted sign-in servers may hand out a new
+ * refresh token on every renewal and keep only the newest good, so two renewals at once could leave a dead one saved.
+ * The worker first takes a short lease on the row (only if nobody wrote the row since it read it); the others wait and
+ * use the token it saves. Only a sign-in the server refused pauses the connection; a busy server is tried again later.
+ */
+async function renew(p: Prof, r0: Row, s0: Secret, o: { evenIfPaused?: boolean }): Promise<Got> {
+  const { id, name } = p;
+  const deadline = Date.now() + RENEW_WAIT_MS;
+  let r = r0, s = s0;
+  for (;;) {
+    const clientSecret = clientSecretOf(p, s.clientSecret);
+    if (!needsRefresh(s.tokens, Date.now())) return { token: s.tokens.accessToken, secrets: [s.tokens.accessToken, s.tokens.refreshToken, clientSecret], row: r };
+    if (!leaseHeld(s.renewing, Date.now())) {
+      // the lease is taken only if nobody wrote the row since it was read (updated_at moves on every write)
+      const q = db().from("mcp_connections").update({ secret: await sealSecret({ ...s, renewing: Date.now() + RENEW_LEASE_MS }), updated_at: new Date().toISOString() }).eq("id", id);
+      const { data } = await (r.updated_at ? q.eq("updated_at", r.updated_at) : q.is("updated_at", null)).select("id").maybeSingle();
+      if (data) return renewHeld(p, s, clientSecret);
+    }
+    if (Date.now() > deadline) throw new Error(`${name}'s sign-in is being renewed by another run. Try again in a minute.`);
+    await nap(400 + Math.floor(Math.random() * 300));
+    const next = await row(id);
+    if (next?.paused_at && !o.evenIfPaused) throw new Error(`${name} is paused: ${next.last_error ?? "its sign-in stopped working"}. Tap Sign in again on Connections.`);
+    const opened = next ? await readSecret(id, next) : null;
+    if (!next || !opened) throw new Error(`${name} isn't connected. Tap Connect on Connections.`);
+    r = next; s = opened;
   }
-  const { error } = await db().from("mcp_connections").update({ secret: await sealSecret({ ...s, tokens }), last_error: null, updated_at: new Date().toISOString() }).eq("id", id);
+}
+
+/** The renewal itself, with this worker holding the lease. Saves the new tokens and lets the lease go. */
+async function renewHeld(p: Prof, s: Secret, clientSecret: string | null): Promise<Got> {
+  const { id, name } = p;
+  const secrets = [s.tokens.accessToken, s.tokens.refreshToken, clientSecret];
+  const release = async () => { await db().from("mcp_connections").update({ secret: await sealSecret({ ...s, renewing: undefined }), updated_at: new Date().toISOString() }).eq("id", id); };
+  if (p.kind === "custom") await assertPublic(s.tokenEndpoint);
+  let t: Awaited<ReturnType<typeof tokenRequest>> | null = null;
+  try {
+    t = await tokenRequest(s.tokenEndpoint, s.clientId, clientSecret, { grant_type: "refresh_token", refresh_token: s.tokens.refreshToken!, ...resourceFor(p) }, p.kind === "square");
+  } catch { t = null; }
+  // a new refresh token replaces the old one at once; the old one is kept only when none is sent
+  const tokens = t?.ok ? tokensOf(p, t.json, Date.now(), s.tokens.refreshToken) : null;
+  if (!tokens) {
+    const f = renewFailure(t?.status ?? 0, t?.json ?? null);
+    const e = `${name}'s sign-in couldn't be renewed (${f.why})`;
+    if (!f.pause) { await release(); throw new Error(`${scrubSecrets(e, secrets)}. It will be tried again on the next call.`); }
+    // someone may have signed in again while this renewal ran: use that sign-in rather than pause it
+    const now = await row(id);
+    const fresh = now?.secret ? await openSecret<Secret>(now.secret) : null;
+    if (fresh && !now?.paused_at && fresh.tokens.refreshToken !== s.tokens.refreshToken && !needsRefresh(fresh.tokens, Date.now())) return { token: fresh.tokens.accessToken, secrets: [fresh.tokens.accessToken, fresh.tokens.refreshToken, clientSecret], row: now! };
+    await release();
+    await pause(id, e, "refresh_failed", secrets);
+    throw new Error(`${scrubSecrets(e, secrets)}. Tap Sign in again on Connections.`);
+  }
+  const { error } = await db().from("mcp_connections").update({ secret: await sealSecret({ ...s, tokens, renewing: undefined }), last_error: null, updated_at: new Date().toISOString() }).eq("id", id);
   if (error) throw new Error(error.message);
   await logEvent(id, "refreshed");
-  return { token: tokens.accessToken, secrets: [tokens.accessToken, tokens.refreshToken, ...secrets], row: r! };
+  return { token: tokens.accessToken, secrets: [tokens.accessToken, tokens.refreshToken, ...secrets], row: (await row(id))! };
 }
 
 // ---- The MCP client: initialize, then one tools/call. A short session per call keeps it simple
@@ -781,6 +836,7 @@ async function toolCheck(id: McpId, accept: boolean): Promise<void> {
     const { error } = await db().from("mcp_connections").update({ tools_seen: c.seen, tools_checked_at: now, updated_at: now }).eq("id", id);
     if (error) throw new Error(missing(error.message) ? MCP_MISSING : error.message);
     if (accept || !r.tools_checked_at) await logEvent(id, "tools_checked", `${Object.keys(c.seen).length} tools as expected`);
+    else if (toolUpdateNote(c)) await logEvent(id, "tools_accepted", toolUpdateNote(c));
     if (isExtraServer(id)) await keepServerList(id, keepListed(raw));
   });
 }
