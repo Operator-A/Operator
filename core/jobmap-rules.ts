@@ -898,14 +898,14 @@ export const PULSE_MS = 3000;
 /** Who has to act: the person, OPERATOR itself (not their fault), or a safety rule that refused a card. */
 export type BlockWho = "you" | "us" | "rule";
 /** The one fix a blocked step offers: save the map, raise the budget, edit the map, open the card, run it again, or none. */
-export type BlockFix = "save" | "budget" | "edit" | "card" | "retry" | "task" | "give" | "reconnect" | "signin";
+export type BlockFix = "save" | "budget" | "edit" | "card" | "retry" | "task" | "reconnect" | "signin";
 /**
  * `found` is code's own note on how it knew (a fix code found on the run, jobs unblock slice 1); `href` is where a link fix
  * goes (built in code from the reason, never from a model's words); `then` says what happens once the fix is in.
  */
 export interface Block { who: BlockWho; what: string; todo: string; fix: BlockFix | null; alt: BlockFix | null; quote: string | null; found?: string | null; href?: string | null; then?: string | null }
 export const BLOCK_WHO: Readonly<Record<BlockWho, string>> = { you: "Needs you", us: "Not your fault", rule: "Safety rule" };
-export const FIX_WORDS: Readonly<Record<BlockFix, string>> = { save: "Save the map", budget: "Raise the budget", edit: "Edit what you told it", card: "Open the card", retry: "Run again", task: "Fix the Claude task", give: "Let this step use your sign-in", reconnect: "Sign in again", signin: "Sign in to the site" };
+export const FIX_WORDS: Readonly<Record<BlockFix, string>> = { save: "Save the map", budget: "Raise the budget", edit: "Edit what you told it", card: "Open the card", retry: "Run again", task: "Fix the Claude task", reconnect: "Sign in again", signin: "Sign in to the site" };
 
 /**
  * What a blocked step's reason means for the person: who acts, what happened, what to do and the one button. Every reason
@@ -933,8 +933,7 @@ export function blockOf(why: string | null | undefined, kind: DoerKind): Block {
     // a fix code found on the step's own run (core/unstick-rules.ts): one button, and the step starts again once it's in
     const f = fixed.fix, q = fixed.quote;
     const found = "Found by OPERATOR on this step's run, not guessed from the model's words.";
-    if (f.kind === "give") return { ...b("you", `The site asked for a password. You saved a sign-in for ${f.host}, but this step doesn't have it.`, "Let this step use your saved sign-in. Only this step gets it.", "give", null, q), found, then: "It starts again by itself." };
-    if (f.kind === "signin") return { ...b("you", `${f.host} asked for a password, and there's no working saved sign-in for it.`, `Sign in to ${f.host} yourself on Browser, Sites (OPERATOR never types a password), and pick this step for it.`, "signin", "retry", q), found, href: FORM_SITES_HREF, then: "Once you're signed in and this step is picked, it starts again by itself." };
+    if (f.kind === "signin") return { ...b("you", `${f.host} asked for a password, and there's no working saved sign-in for it.`, `Sign in to ${f.host} yourself on Browser, Sites (OPERATOR never types a password). Every job step then opens it signed in.`, "signin", "retry", q), found, href: FORM_SITES_HREF, then: "Once you're signed in, it starts again by itself." };
     if (f.kind === "reconnect") return { ...b("you", "A connection this step reads is paused, so it couldn't read it.", "Sign in to it again on Connections.", "reconnect", "retry", q), found, href: `/connections/${f.id}?tab=signins`, then: "Once it's signed in again, the step starts again by itself." };
     if (f.kind === "busy") return { ...b("us", "The browser stayed busy (too many open at once), even after waiting.", "Run the step again in a few minutes.", "retry", null, q), found };
     return { ...b("us", "The browser couldn't start on this run.", "Run the step again. If it keeps failing, check the Browserbase key on Connections.", "retry", null, q), found };

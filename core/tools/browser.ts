@@ -65,7 +65,7 @@ export function runBrowser(o: {
     try {
       org = await (o.org ?? orgId)();
       const w = await sitesNow();
-      await call("browser", "browser_open", args({ site, agent: o.agentId, allow: allowedHosts(site, w.reach, w.sites) }));
+      await call("browser", "browser_open", args({ site, allow: allowedHosts(site, w.reach, w.sites) }));
       current = site;
       liveMs = 0;
       const said = site ? `A hosted browser signed in to ${site}, that only reads.` : "A hosted browser that only reads.";
@@ -112,7 +112,7 @@ export function runBrowser(o: {
     let site: string | null = typeof current === "string" ? current : null;
     if (member === "navigate" && typeof c.input.url === "string") {
       const w = await sitesNow();
-      const plan = planOpen({ host: new URL(c.input.url).hostname, reach: w.reach, sites: w.sites, agentId: o.agentId, current, switches });
+      const plan = planOpen({ host: new URL(c.input.url).hostname, reach: w.reach, sites: w.sites, current, switches });
       if ("refuse" in plan) return fail(plan.refuse, c.input);
       if (plan.reopen) { switches++; await shut(); }
       site = plan.site;

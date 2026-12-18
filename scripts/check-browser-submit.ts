@@ -69,7 +69,7 @@ ok(/screenshot/.test(refuseForm(site, args({ shot: "https://evil.example/x.jpg" 
 ok(/signed in/.test(refuseForm(site, args({ signed_in: "yes" as unknown as boolean }))!), "signed_in must be true or false");
 
 // ---- The owner's list and the day's cap
-const row = (host: string, canSend: boolean): SiteRow => ({ host, agents: [], status: "none", signedInAt: null, canSend });
+const row = (host: string, canSend: boolean): SiteRow => ({ host, status: "none", signedInAt: null, canSend });
 const sites = [row(site, true), row("supplier.com", false)];
 eq(refuseFormSite(site, sites), null, "a listed site marked Can send forms is fine");
 ok(/Can send forms/.test(refuseFormSite("supplier.com", sites)!), "a listed site not marked is refused");
@@ -143,7 +143,7 @@ ok(/onSite\(host, s\.liftSite\)\) \{ s\.lift--; s\.lifted\+\+/.test(srv), "the l
 ok(/finally \{\s*s\.lift = 0;\s*await release\(s, key\);/.test(submitFn), "the send's browser always ends");
 ok(/readOnlyHint: name !== "browser_submit"/.test(srv), "the server marks the send as not read only");
 const mcp = read("integrations/mcp.ts");
-ok(/tool === "browser_submit"[\s\S]{0,400}signInFor\(rest\.site, \[view\]/.test(mcp), "a send opens the site's sign-in only for a picked agent, checked again");
+ok(/tool === "browser_submit"[\s\S]{0,400}signInFor\(rest\.site, \[view\]/.test(mcp), "a send opens the site's sign-in only while it is still signed in, checked again");
 
 // ---- The catalog tool and the runner
 const t = TOOLS[BROWSER_SUBMIT_GRANT];

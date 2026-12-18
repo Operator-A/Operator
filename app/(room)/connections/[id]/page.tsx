@@ -37,7 +37,7 @@ export default async function Connection({ params, searchParams }: { params: Pro
   const note = sp.problem ? { ok: false, text: sp.problem.slice(0, 300) } : sp.connected ? { ok: true, text: `Connected. Its tools are on the Tools tab; pick them on a job’s steps${c.mcp === "klaviyo" ? ", and pick the list Email list size counts below" : ""}.` } : null;
   return (
     <ConnectionPage d={d} f={f} tab={tab} canSet={atLeast(me.role, "owner")} canAct={atLeast(me.role, "approver")} undo={caps?.undo_window_minutes.value ?? 10} fromSetup={sp.from === "start"} back={safeBack(sp.back)} siteCount={sites?.length ?? 0}
-      sites={c.sites ? <Suspense fallback={<SkelPane />}><SitesTab f={f} canSet={atLeast(me.role, "owner")} /></Suspense> : null}
+      sites={c.sites ? <Suspense fallback={<SkelPane />}><SitesTab canSet={atLeast(me.role, "owner")} /></Suspense> : null}
       signIns={<Suspense fallback={<SkelPane />}><SignIns c={c} f={f} role={me.role} note={note} /></Suspense>} />
   );
 }
