@@ -82,7 +82,7 @@ once; every job step that looks at web pages then uses that sign-in (decided 202
   sealed in the vault on the site's row (`context_sealed`), opened only by `integrations/mcp.ts`. Cancel deletes a
   Context made for it. The live browser closes by itself after 10 minutes.
 - **Opens it signed in**: every job step of the business that holds Look at web pages, in every job, opens a signed-in
-  site signed in (decided 2026-12-18, Zak: no setting it up per job). The owner's own sign-in is the grant: signing in
+  site signed in (decided 2026-12-18: no setting it up per job). The owner's own sign-in is the grant: signing in
   turns it on for every step, and Forget turns it off. Signed in, the browser still only reads (Look's guard) and stays
   on that site, and a form still needs Can send forms and an approval. The `agents` column on `browser_sites` is left from
   the old per-site picks and is no longer read.
