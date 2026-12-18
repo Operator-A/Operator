@@ -127,6 +127,8 @@ const jobs = read("dashboard/components/jobs.tsx");
 assert.match(jobs, /choice\(s, r, i, "steps"\)/, "the Steps list and the feed share one choice block");
 assert.match(jobs, /choice\(s, r, i, "feed"\)/);
 assert.doesNotMatch(jobs + read("app/globals.css"), /jb-jump/, "the Blocked banner is gone: the feed's Needs you replaces it");
+assert.match(jobs, /<JobTabs key=\{run\?\.id \?\? "none"\}/, "a new run (Start goes to ?run=<new> on the same page) opens on its feed, not the last tab picked");
+assert.match(read("dashboard/jobmapActions.ts"), /href: `\/jobs\/\$\{id\}\?run=\$\{res\.runId\}`/, "Start and Practice run go to the new run");
 assert.match(read("dashboard/inbox.ts"), /#rf-s\$\{st\.n\}/, "the Inbox's step card links to its place in the feed");
 assert.match(read("dashboard/components/jobDesk.tsx"), /startsWith\("rf-"\)/, "a feed link opens the Feed tab");
 const css = read("app/globals.css");
