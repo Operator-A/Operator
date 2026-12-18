@@ -164,6 +164,16 @@ export const SERVER_TOOL_TEXT: Record<McpId, Texts> = {
     meta_ad_results: { label: "Read ad results", line: "Spend and cost per result for each ad", by: ["meta_ad_results"] },
     meta_setup: { label: "Check setup", line: "Pixel, results and spend across accounts", by: ["meta_ads_setup"] },
   },
+  instagram: {
+    instagram_account: { label: "Read the account", line: "Handle, followers and number of posts", by: ["instagram_account"] },
+    instagram_posts: { label: "Read posts", line: "Your latest posts and their numbers", by: ["instagram_posts"] },
+    instagram_comments: { label: "Read comments", line: "New comments on your posts", by: ["instagram_comments"] },
+    instagram_messages: { label: "Read messages", line: "Conversations from the last day", by: ["instagram_messages"] },
+  },
+  tiktok: {
+    tiktok_account: { label: "Read the account", line: "Followers, likes and number of videos", by: ["tiktok_account"] },
+    tiktok_videos: { label: "Read videos", line: "Your latest videos' views and likes", by: ["tiktok_videos"] },
+  },
   meta_pauses: {
     meta_pause_ad: { label: "Pause an ad", line: "Pauses one ad that's over your cost target" },
   },

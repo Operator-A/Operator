@@ -223,6 +223,9 @@ export function health(): Record<IntegrationId, boolean> {
     // both Meta Ads sign-ins (reads, the gateway's pauses) are made with Connect on Connections
     meta: false,
     meta_pauses: false,
+    // the Instagram and TikTok sign-ins are made with Connect on Connections
+    instagram: false,
+    tiktok: false,
   };
 }
 

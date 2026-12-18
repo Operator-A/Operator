@@ -39,7 +39,7 @@ export function checkWhat(s: string): { what: string } | { problem: string } {
  * goes through the warning and every check on Connections. `builtIn` names the built-in connection
  * for a service the business already connects another way, so Find a tool sends you there instead.
  */
-export interface KnownServer { key: string; name: string; url: string | null; docs: string; reads: string; builtIn?: "shopify" | "mercury" | "gmail" | "notion" | "klaviyo" }
+export interface KnownServer { key: string; name: string; url: string | null; docs: string; reads: string; builtIn?: "shopify" | "mercury" | "gmail" | "notion" | "klaviyo" | "instagram" | "tiktok" }
 export const KNOWN_SERVERS: readonly KnownServer[] = [
   { key: "posthog", name: "PostHog", url: "https://mcp.posthog.com/mcp", docs: "https://posthog.com/docs/model-context-protocol", reads: "Product and web analytics: insights, funnels, events" },
   { key: "stripe", name: "Stripe", url: "https://mcp.stripe.com", docs: "https://docs.stripe.com/mcp", reads: "Payments, customers, subscriptions" },
@@ -52,6 +52,8 @@ export const KNOWN_SERVERS: readonly KnownServer[] = [
   { key: "notion", name: "Notion", url: null, docs: "", reads: "Pages and databases", builtIn: "notion" },
   { key: "shopify", name: "Shopify", url: null, docs: "", reads: "Orders, products, stock", builtIn: "shopify" },
   { key: "gmail", name: "Gmail", url: null, docs: "", reads: "Receipts in, drafts out", builtIn: "gmail" },
+  { key: "instagram", name: "Instagram", url: null, docs: "", reads: "Posts, comments and messages", builtIn: "instagram" },
+  { key: "tiktok", name: "TikTok", url: null, docs: "", reads: "Account numbers and video views", builtIn: "tiktok" },
 ];
 /** The known server at this address (same host), so "PostHog prod" added at PostHog's address counts as PostHog. */
 export function knownByAddress(url: string): KnownServer | null {

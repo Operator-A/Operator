@@ -77,6 +77,13 @@ export const env = {
   // one with ads_read (the agents' sign-in), one with ads_management (the gateway's). Not secret.
   metaConfigRead: v("META_CONFIG_READ"),
   metaConfigPauses: v("META_CONFIG_PAUSES"),
+  // The Instagram product of OPERATOR's Meta app (Business Login for Instagram, Instagram and TikTok slice 1): its own
+  // app id and secret, shown under Instagram, API setup with Instagram login. The sign-ins live in the token vault.
+  instagramAppId: v("INSTAGRAM_APP_ID"),
+  instagramAppSecret: v("INSTAGRAM_APP_SECRET"),
+  // OPERATOR's TikTok developer app (Login Kit, Instagram and TikTok slice 1). TikTok calls the id a client key.
+  tiktokClientKey: v("TIKTOK_CLIENT_KEY"),
+  tiktokClientSecret: v("TIKTOK_CLIENT_SECRET"),
 
   // OPERATOR's own Telegram bot (channels, docs/channels.md): one bot for every business on this deployment. The token
   // calls Telegram's Bot API (only integrations/telegram.ts reads it); the secret is the one Telegram sends back on every
