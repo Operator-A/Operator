@@ -1,6 +1,7 @@
 // Jobs (docs/job-maps.md, slice 1): the Jobs home and a job's live map, ported from the approved mockup
 // (Jobs mockup, boards "Jobs home", "A job's live map" and "Practice run"). Server components; the taps are in jobsClient.tsx.
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { JobRow, RunRow, StepHandoff, StepRow } from "@/core/jobmaps";
 import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
 import { ASK_WORDS, givesPictures, moneyWords, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, pickChoices, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
@@ -28,6 +29,9 @@ import type { Recap, RecapCard } from "@/core/recap-rules";
 import { RecapLine, RecapThumb } from "@/dashboard/components/recapThumb";
 import { changeCounts, changesLine, type ChangeTone, type StepChange } from "@/core/step-changes-rules";
 import { MOVE_WORDS, readAgain, type StepCoord } from "@/core/coordinator-rules";
+import { checklistOf, feedOf, firstTab, liveLine, needsLine, type FeedCall } from "@/core/run-feed-rules";
+import { FeedCards, RunFeed, type FeedView } from "@/dashboard/components/runFeed";
+import type { ApprovalItem } from "@/dashboard/data";
 
 const money = moneyWords;
 const when = (iso: string, tz: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -164,7 +168,10 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {}, coords = {} }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {}, coords = {}, feedCalls = {}, feedCards = {} }: {
+  /** The run feed (run feed slice 1): each step run's tool calls by agent run id, and the run's approval cards by action id. */
+  feedCalls?: Readonly<Record<string, readonly FeedCall[]>>;
+  feedCards?: Readonly<Record<string, ApprovalItem>>;
   /** What each tool step changed, by step key (changes list, decided 2026-12-17): its cards as they stand and what wasn't made. */
   changes?: Readonly<Record<string, readonly StepChange[]>>;
   /** The coordinator's looks at each step of this run (jobs unblock slice 3), by step key. */
@@ -205,7 +212,6 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   const shows = runShows(run, steps);
   const going = run?.state === "running";
   const chip = run?.practice && going ? { label: "Practice run", cls: "blue" } : CHIP[shows];
-  const firstBlock = going ? steps.find((x) => x.state === "blocked") ?? null : null;
   const mapForWords = { title: job.title, why: job.why ?? "", budgetUsd: job.budget_usd, steps: map };
   // OPERATOR's suggestions (slice 3): only words and a button; nothing moves until a person taps
   const offers = job.steps.filter((s) => s.kind === "action" && handoffs[s.key]?.offer);
@@ -213,6 +219,26 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   // the step a phone opens first (decided 2026-12-15): one that needs you or is stuck, else the one running, else none
   const openKey = (steps.find((x) => x.state === "yours" || x.state === "holding" || x.state === "blocked") ?? steps.find((x) => x.state === "doing" || x.state === "queued"))?.key ?? null;
   const uses = [...new Map(map.flatMap((s) => (marks[s.key] ?? NO_MARKS).tools).map((m) => [m.name, m])).values()];
+  // what a step needs from a person (run feed slice 1, decided 2026-12-18): the same widgets and actions in the Steps list
+  // and inline in the feed, so a choice made in either is the same tap; in the feed a card waiting to be approved shows inline
+  const choice = (s: JobStep, r: StepRow | null, i: number, where: "steps" | "feed"): ReactNode => {
+    const st: StepState | null = r?.state ?? null;
+    const mine = st === "yours";
+    return (
+      <>
+        {st === "holding" && s.kind !== "claude" && (where === "feed" && r ? <FeedCards items={r.action_ids.flatMap((id) => (feedCards[id] ? [feedCards[id]] : []))} canAct={canAct} /> : <div className="jb-inner"><span>Its approval card is in your Inbox. The job moves on once it’s approved and applied.</span><Link href="/inbox" className="jb-btn">Open the Inbox</Link></div>)}
+        {st === "blocked" && r && <BlockBox jobId={job.id} stepId={r.id} why={r.why} kind={s.kind} canAct={canAct && going} owner={owner} />}
+        {mine && r?.ask && !r.ask.answer && (s.kind === "model" || s.kind === "action") && (canAct
+          ? <AskBox jobId={job.id} stepId={r.id} n={i + 1} question={r.ask.question} options={r.ask.options} why={r.ask.why} from={r.ask.from} owner={owner} />
+          : <span className="jb-sub">Waiting on an approver to answer: {r.ask.question}</span>)}
+        {mine && r && !r.ask && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
+        {mine && r && s.kind === "compare" && (canAct
+          ? <ComparePick jobId={job.id} stepId={r.id} drafts={draftsOf(r.previews).map((d) => ({ side: d.side, label: models[d.model] ?? d.model, text: d.text }))} score={scores[s.key]?.picks ? scoreWords(scores[s.key], (id) => models[id] ?? id) : null} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} />
+          : <span className="jb-sub">Waiting on an approver to pick one.</span>)}
+        {mine && r && s.kind === "you" && (canAct ? <AnswerStep jobId={job.id} stepId={r.id} ask={s.ask} options={pickChoices(s, steps)} from={s.ask === "pick" && s.from ? `${map.findIndex((x) => x.key === s.from) + 1}, ${titles.get(s.from) ?? ""}` : null} unit={s.unit} title={s.title} pictures={s.ask === "choose" && s.from ? (files[s.from] ?? []).filter((f) => f.kind === "picture").map((f) => ({ id: f.id, name: f.name, url: f.url })) : []} /> : <span className="jb-sub">Waiting on an approver.</span>)}
+      </>
+    );
+  };
   const stepsList = (
         <section id="steps" aria-label="Steps" className={`jb-steps${going ? " live" : ""}`}>
           <div className="jb-shead"><span>Steps</span>{uses.length > 0 && <span className="jb-uses">Uses {uses.map((m) => <Mark key={m.name} m={m} size="s" />)}</span>}</div>
@@ -308,12 +334,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                   {s.kind === "claude" && r?.previews?.length ? (
                     <details className="jb-out"><summary>{run?.practice ? "What OPERATOR would send it (practice: not started)" : "What OPERATOR sent it"}</summary><pre className="jb-note-pre">{r.previews[0].lines.join("\n")}</pre></details>
                   ) : null}
-                  {st === "holding" && s.kind !== "claude" && <div className="jb-inner"><span>Its approval card is in your Inbox. The job moves on once it’s approved and applied.</span><Link href="/inbox" className="jb-btn">Open the Inbox</Link></div>}
-                  {st === "blocked" && r && <BlockBox jobId={job.id} stepId={r.id} why={r.why} kind={s.kind} canAct={canAct && going} owner={owner} />}
                   {coords[s.key]?.looks.length ? <CoordBox coord={coords[s.key]} jobId={job.id} n={i + 1} now={s.kind === "model" || s.kind === "action" ? s.instructions : ""} going={st === "queued" || st === "doing"} again={readAgain(r?.why)} owner={owner} models={models} /> : null}
-                  {mine && r?.ask && !r.ask.answer && (s.kind === "model" || s.kind === "action") && (canAct
-                    ? <AskBox jobId={job.id} stepId={r.id} n={i + 1} question={r.ask.question} options={r.ask.options} why={r.ask.why} from={r.ask.from} owner={owner} />
-                    : <span className="jb-sub">Waiting on an approver to answer: {r.ask.question}</span>)}
                   {st === "done" && r?.gaps?.length ? (
                     <div className="jb-inner jb-gaps">
                       <span className="jb-chip gap">Done, with gaps</span>
@@ -322,11 +343,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                       <span className="jb-sub">Handed on to the next step marked as gaps.{r.ask?.from === "gap" && r.ask.answer ? " You chose to carry on without it." : ""}</span>
                     </div>
                   ) : null}
-                  {mine && r && !r.ask && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
-                  {mine && r && s.kind === "compare" && (canAct
-                    ? <ComparePick jobId={job.id} stepId={r.id} drafts={draftsOf(r.previews).map((d) => ({ side: d.side, label: models[d.model] ?? d.model, text: d.text }))} score={scores[s.key]?.picks ? scoreWords(scores[s.key], (id) => models[id] ?? id) : null} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} />
-                    : <span className="jb-sub">Waiting on an approver to pick one.</span>)}
-                  {mine && r && s.kind === "you" && (canAct ? <AnswerStep jobId={job.id} stepId={r.id} ask={s.ask} options={pickChoices(s, steps)} from={s.ask === "pick" && s.from ? `${map.findIndex((x) => x.key === s.from) + 1}, ${titles.get(s.from) ?? ""}` : null} unit={s.unit} title={s.title} pictures={s.ask === "choose" && s.from ? (files[s.from] ?? []).filter((f) => f.kind === "picture").map((f) => ({ id: f.id, name: f.name, url: f.url })) : []} /> : <span className="jb-sub">Waiting on an approver.</span>)}
+                  {choice(s, r, i, "steps")}
                   {r && r.cost_usd > 0 && <span className="jb-sub">{money(r.cost_usd)}{r.agent_run_id ? <> · <Link href={`/runs/${r.agent_run_id}`}>the run</Link></> : null}</span>}
                   </div>
               </StepFold>
@@ -341,6 +358,18 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
           })}
         </section>
   );
+  // the run feed (run feed slice 1): made in code from this run's rows; each step that needs a person carries its choice
+  const feed: FeedView | null = run ? {
+    runId: run.id,
+    items: feedOf({ run, rows: steps, calls: feedCalls, coords, labels: tools, tasks, tz,
+      models: { ...models, ...Object.fromEntries(map.flatMap((s) => (s.kind === "picture" ? [[s.model, imageModel(s.model)?.label ?? s.model]] : s.kind === "video" ? [[s.model, videoModel(s.model)?.label ?? s.model]] : []))) },
+      files: Object.fromEntries(Object.entries(files).map(([k, v]) => [k, v.length])) }),
+    checklist: checklistOf(map, steps), needs: needsLine(map, steps), live: going ? liveLine(map, steps) : null, recap: !!recap,
+  } : null;
+  const slots: Record<string, ReactNode> = Object.fromEntries(map.flatMap((s, i) => {
+    const r = steps.find((x) => x.key === s.key) ?? null;
+    return r && (r.state === "yours" || r.state === "blocked" || (r.state === "holding" && s.kind !== "claude")) ? [[s.key, choice(s, r, i, "feed")]] : [];
+  }));
   // Practice run and Run it: in the header, and on a phone under the steps (the approved mockup, decided 2026-12-14)
   const runButtons = <>
     {canAct && !going && <StartRun jobId={job.id} practice />}
@@ -372,19 +401,15 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
         ) : null;
       })()}
       {job.start_note && <p className="jb-note">{job.start_note}</p>}
-      {firstBlock && (
-        <a className="jb-jump" href={`#step-${firstBlock.key}`}>
-          <span>Blocked at step {firstBlock.idx + 1}, {titles.get(firstBlock.key) ?? firstBlock.key}. {BLOCK_WHO[blockOf(firstBlock.why, map[firstBlock.idx]?.kind ?? "model").who]}.</span>
-          <b>Go to step {firstBlock.idx + 1}</b>
-        </a>
-      )}
       {run?.practice && (
         <div className="jb-banner"><b>Practice run.</b> Real data and real models, but every send or write only shows as a preview, and your steps are answered here. Nothing leaves the business.</div>
       )}
       {run && run.version !== job.version && <p className="jb-note">This run uses the map as it was when it started (version {run.version}); the map has changed since.</p>}
-      <JobTabs desk={desk && "files" in desk ? desk.files.length : null} recap={!!recap}>
+      <JobTabs desk={desk && "files" in desk ? desk.files.length : null} recap={!!recap} feed={!!feed} first={firstTab(run, !!recap)}>
+        <Live runId={going && run ? run.id : null} sig={pulseKey(steps)}>
+        {feed && <RunFeed feed={feed} slots={slots} sig={feed.items.map((x) => (x.kind === "step" ? `${x.id}:${x.look}:${x.acts.length}` : x.id)).join(",")} />}
         {recap && run && <div className="jb-recapwrap"><RunRecap recap={recap} practice={run.practice} jobId={job.id} /></div>}
-        {going && run ? <JobPulse runId={run.id} sig={pulseKey(steps)}>{stepsList}</JobPulse> : stepsList}
+        {stepsList}
         <aside className="jb-side">
           {offers.map((s) => (
             <div key={s.key} className="jb-glass jb-box jb-hand">
@@ -433,10 +458,16 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
             );
           })()}
         </aside>
+        </Live>
       </JobTabs>
       {canAct && <div className="jb-runfoot phone-only">{runButtons}</div>}
     </div>
   );
+}
+
+/** A running run's page asks what its working steps are doing, for the Steps list and the feed alike. */
+function Live({ runId, sig, children }: { runId: string | null; sig: string; children: ReactNode }) {
+  return runId ? <JobPulse runId={runId} sig={sig}>{children}</JobPulse> : <>{children}</>;
 }
 
 /** A step's pictures, videos and files (jobs slices 5a, 5c): pictures as a grid, a video to play, any file as a download, each on a short signed link. */

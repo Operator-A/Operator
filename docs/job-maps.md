@@ -644,6 +644,25 @@ with its model and cost. Before `20270318090000_job_coordinator.sql` is applied 
 code-note retry (no DONE line, too long) stays. Rules in `core/coordinator-rules.ts` (import-free), the look in
 `core/coordinator.ts`, `check:coordinator`. The gateway, integrations and channels never read it.
 
+## The run feed (run feed slice 1, decided 2026-12-18)
+
+A run reads like a conversation on its job page's **Feed** tab (the tab a running run opens on; a finished one opens on its
+recap). OPERATOR's start line, then each step as it starts: who does it, when, how long it took, what it cost and how many
+tries, its tool calls as lines ("Read Shopify products ×2", "Staged a card: …", at most 6; labels from code, never a call's
+inputs), and what it handed on, folded and labelled as the model's words. The coordinator's looks show as its words, your
+answers (a pick, Looks good, a step's question, your own step) as "You" lines, and the end as one line worked out in code.
+A step that needs you carries its card inline: the same widgets the Steps tab uses (Answer, Check, Compare, a step's
+question, a blocked step's fix), and a held tool step's approval card with the Inbox's own Approve and Not now (edit and
+send back stay in the Inbox). A computer shows a rail beside it (each step's state, what needs you); a phone a strip of
+step squares. New lines rise in and a card that needs you rings; all motion is off under reduced motion.
+
+Everything is made on read in code (`feedOf` in `core/run-feed-rules.ts`, import-free) from rows the run already keeps:
+`job_map_steps`, its step runs' `run_steps` (only which tool and whether it worked, `core/run-feed.ts`), `coord`, and the
+held steps' cards (`approvalsOf` in `dashboard/data.ts`), all in the page's one read round. No migration and no model. The
+Inbox's step cards link to their place in the feed (`#rf-s<n>`), which opens the Feed tab there. It replaced the "Blocked
+at step N" banner. `check:run-feed`. Nothing in the feed approves, sends or changes anything that the same tap elsewhere
+doesn't.
+
 ## Not yet (later slices)
 
 A model step that reads an
