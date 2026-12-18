@@ -91,7 +91,7 @@ export const TOOL_TILES: readonly ToolTile[] = [
     steps: [
       "In Apollo, open Settings > Integrations > API Keys and tap Create new key.",
       "Name it OPERATOR agents. Leave Set as master key off.",
-      "Tick only api/v1/mixed_people/api_search and api/v1/contacts/search, then tap Create API key.",
+      "Tick only api/v1/mixed_people/api_search, api/v1/contacts/search and api/v1/people/match, then tap Create API key.",
       "Copy the key (Apollo shows it once) and paste it below.",
     ],
   },
@@ -198,7 +198,7 @@ export const SCOPE_WORDS: Record<string, string> = {
   "ads_management": "pause a running ad you approved, when it is over your cost target. Only the gateway uses it; our server can’t change a budget, start, edit or delete anything.",
   "a HubSpot service key with crm.objects.deals.read, crm.objects.contacts.read and crm.objects.companies.read only (a key that can change deals is refused)": "read your deals and count your contacts and companies. Our server never asks for a contact list, an email or a phone number",
   "a second HubSpot service key with crm.objects.deals.read and crm.objects.deals.write, used only to move a deal you approved and note why": "move a deal you approved to another stage and log why. Only the gateway uses it; it can’t create, delete or merge records, or email anyone",
-  "an Apollo API key with only api/v1/mixed_people/api_search and api/v1/contacts/search ticked (a master key is refused)": "find people at companies and read the contacts saved in your Apollo, both free. Our server never asks for an email address or phone, and spends no credits",
+  "an Apollo API key with only api/v1/mixed_people/api_search, api/v1/contacts/search and api/v1/people/match ticked (a master key is refused)": "find people at companies and read the contacts saved in your Apollo, both free, and look up verified work emails for new leads after a run, 1 credit each inside your caps. Never a personal email or phone",
   "a WooCommerce REST key with Read permission (a Read/Write key is refused)": "read orders, best sellers and stock. Our server never asks for customer names, emails or addresses",
   "a WooCommerce REST key with Read/Write permission, used only to add a private note you approved": "add a private note you approved to an order. Our server has no other write, so it can’t change orders, products or stock",
   "https://www.googleapis.com/auth/calendar.events.readonly": "see the events on your calendars. It can’t change, add or delete anything",

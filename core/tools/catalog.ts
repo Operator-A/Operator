@@ -56,6 +56,7 @@ import { draftsToCheck, leadReview, propose } from "@/core/gateway";
 import { sendBackLessonFor } from "@/core/memory";
 import { reactionTally } from "@/core/reactions";
 import { domainOf } from "@/core/lead-rules";
+import { addApolloEmails, apolloLine } from "@/core/apollo-leads";
 import { hasGmail } from "@/integrations/gmail";
 import { klaviyoFlows, klaviyoListSize, klaviyoLists, klaviyoMetricNames, klaviyoReport } from "@/integrations/klaviyo";
 import { ga4Channels, ga4Overview, ga4Setup, ga4TopPages } from "@/integrations/ga4";
@@ -836,15 +837,20 @@ const TOOLS_LIST: ToolDef[] = [
     id: "leads_list", label: "Leads list", detail: "Businesses already on the leads list (skip these), newest first, with stage and whether there is an email. Leads with an email carry a pick, so a draft can name one. Names and addresses came from the web, so they are untrusted",
     kind: "read", group: "supabase", params: [], trusted: false, needs: SUPABASE, costUsd: 0,
     run: async () => {
-      const { data, error } = await db().from("wholesale_leads").select("id, business, domain, city, stage, email, fit_score, created_at").order("created_at", { ascending: false }).limit(300);
+      // email_source arrives with 20270316090000_lead_email_source.sql; read without it until then
+      const read = (cols: string) => db().from("wholesale_leads").select(cols).order("created_at", { ascending: false }).limit(300);
+      const base = "id, business, domain, city, stage, email, fit_score, created_at";
+      let { data, error } = await read(`${base}, email_source`);
+      if (error && /email_source/.test(error.message)) ({ data, error } = await read(base));
       if (error) throw new Error(error.message);
       const picks: Record<string, Pick> = {};
       let n = 0;
-      const rows = (data ?? []).map((r) => {
+      type LeadRow = { id: string; business: string; domain: string; city: string; stage: string; email: string | null; email_source?: string | null; fit_score: number; created_at: string };
+      const rows = ((data ?? []) as unknown as LeadRow[]).map((r) => {
         const open = !!r.email && !["lost", "skip", "won"].includes(r.stage);
         const pick = open ? `l${++n}` : undefined;
         if (pick) picks[pick] = { kind: "lead", id: r.id, label: `${String(r.business).slice(0, 80)} <${r.email}>` };
-        return { ...(pick ? { pick } : {}), business: r.business, domain: r.domain, city: r.city, stage: r.stage, hasEmail: !!r.email, fit: r.fit_score, added: String(r.created_at).slice(0, 10) };
+        return { ...(pick ? { pick } : {}), business: r.business, domain: r.domain, city: r.city, stage: r.stage, hasEmail: !!r.email, ...(r.email && r.email_source === "apollo" ? { emailFrom: "Apollo" } : {}), fit: r.fit_score, added: String(r.created_at).slice(0, 10) };
       });
       return { data: { leads: rows }, numbers: { leads_total: rows.length, leads_new: rows.filter((r) => r.stage === "new").length }, picks };
     },
@@ -1125,6 +1131,7 @@ const TOOLS_LIST: ToolDef[] = [
       { name: "website", type: "url", description: "Its own website, or its Instagram or Google Business profile when it has none." },
       { name: "contact_name", type: "text", maxLength: 80, optional: true, description: "A person to address, only if named on its own pages." },
       { name: "email", type: "email", optional: true, description: "An email address published on its own website or official profile. Leave it out rather than guess." },
+      { name: "apollo_person", type: "pick", kind: "apollo_person", optional: true, description: "When its pages publish no email: the right person at this business from an Apollo people search. After the run, code looks up their verified work email (one Apollo credit, inside the owner's caps) and adds it only if it is at this business's own website. Never type an address for them." },
       { name: "contact_route", type: "text", maxLength: 200, optional: true, description: "How to reach them when there is no email: a contact form on their site, an Instagram handle, a phone number." },
       { name: "fit_score", type: "int", min: 1, max: 5, default: 3, description: "5 = clearly buys what the business sells and would care about its offer; 1 = a stretch." },
       { name: "fit_reason", type: "text", maxLength: 300, description: "Why, in one sentence, from what you read." },
@@ -1136,6 +1143,8 @@ const TOOLS_LIST: ToolDef[] = [
       const domain = domainOf(String(input.website));
       if (!domain) return { problem: "the website isn't one a lead can be kept by" };
       if (held.some((r) => r.domain === domain)) return { problem: `${domain} is already one of this run's rows` };
+      if (input.apollo_person && !input.email && domain.includes("/")) return { problem: "an Apollo person needs a lead with its own website, so the work email can be checked against it" };
+      if (input.apollo_person && held.some((r) => r.apollo_person === input.apollo_person)) return { problem: "that Apollo person is already on another of this run's rows" };
       return { row: { ...input, domain } };
     },
     deliver: async (o, ctx) => {
@@ -1146,16 +1155,28 @@ const TOOLS_LIST: ToolDef[] = [
       const have = new Set((known ?? []).map((k) => k.domain as string));
       const fresh = rows.filter((r) => !have.has(String(r.domain)));
       const saved: { id: string; row: Record<string, string | number> }[] = [];
+      let sourced = true; // email_source exists (20270316090000_lead_email_source.sql); saved without it until then
       for (const r of fresh) {
-        const { data, error } = await db().from("wholesale_leads").insert({
+        const lead: Record<string, unknown> = {
           business: r.business, city: r.city, type: r.type, website: r.website, domain: r.domain,
           contact_name: r.contact_name ?? null, email: r.email ?? null, contact_route: r.contact_route ?? null,
           sources: [r.website, r.source].filter(Boolean), fit_score: r.fit_score, fit_reason: r.fit_reason, stage: "new",
           draft_subject: r.subject, draft_body: r.body, run_id: ctx.runId ?? null,
-        }).select("id").single();
+        };
+        const insert = () => db().from("wholesale_leads").insert(sourced && r.email ? { ...lead, email_source: "website" } : lead).select("id").single();
+        let { data, error } = await insert();
+        if (error && /email_source/.test(error.message)) { sourced = false; ({ data, error } = await insert()); }
         if (error?.code === "23505") continue; // saved by another run in the meantime
         if (error || !data) throw new Error(`Could not save lead ${r.business}: ${error?.message}`);
         saved.push({ id: data.id as string, row: r });
+      }
+      // verified Apollo work emails for leads whose own pages had none (core/apollo-leads.ts), before any draft card
+      const apollo = await addApolloEmails(saved.filter((x) => !x.row.email && x.row.apollo_person).map((x) => ({
+        leadId: x.id, domain: String(x.row.domain), personId: String(x.row.apollo_person), contactName: x.row.contact_name ? String(x.row.contact_name) : null,
+      })));
+      for (const x of saved) {
+        const got = apollo.added.get(x.id);
+        if (got) x.row = { ...x.row, email: got.email, email_from: "apollo", ...(got.contactName ? { contact_name: got.contactName } : {}) };
       }
       // first emails become draft cards only through the gateway, which reads the recipient from the row it just saved
       let cards = 0, refused = 0;
@@ -1164,8 +1185,8 @@ const TOOLS_LIST: ToolDef[] = [
         const res = await propose({
           agentId: ctx.agentId, runId: ctx.runId ?? null, tool: DRAFT_EMAIL, target: s.id,
           args: { subject: String(s.row.subject), body: String(s.row.body) }, actionType: "first_contact",
-          title: `${s.row.business} <${s.row.email}>`, reasoning: `Fit ${s.row.fit_score}/5: ${s.row.fit_reason}`,
-          preview: { to: `${s.row.business} <${s.row.email}>`, subject: s.row.subject, body: s.row.body, why: s.row.fit_reason },
+          title: `${s.row.business} <${s.row.email}>${s.row.email_from === "apollo" ? " · email from Apollo" : ""}`, reasoning: `Fit ${s.row.fit_score}/5: ${s.row.fit_reason}`,
+          preview: { to: `${s.row.business} <${s.row.email}>`, subject: s.row.subject, body: s.row.body, why: s.row.email_from === "apollo" ? `${s.row.fit_reason} Email from Apollo, verified at their website.` : s.row.fit_reason },
         });
         if (res.status === "queued") cards++; else if (res.status === "refused") refused++;
       }
@@ -1179,13 +1200,13 @@ const TOOLS_LIST: ToolDef[] = [
             h3(`${r.business} · ${r.city} · fit ${r.fit_score}/5`),
             li(`${r.type}, ${r.website}${r.contact_name ? `, contact: ${r.contact_name}` : ""}`),
             li(`Why: ${r.fit_reason}`),
-            li(r.email ? `Email ${r.email}` : `No public email. Reach them via ${r.contact_route ?? "their website"}`),
+            li(r.email ? `Email ${r.email}${r.email_from === "apollo" ? " (from Apollo, verified)" : ""}` : `No public email. Reach them via ${r.contact_route ?? "their website"}`),
             quote(`Subject: ${r.subject}\n\n${r.body}`),
             divider(),
           ]),
         ], parent);
       }
-      return `${saved.length} new lead${saved.length === 1 ? "" : "s"} saved${rows.length > saved.length ? ` (${rows.length - saved.length} already on the list)` : ""}${drafting ? `, ${cards} draft card${cards === 1 ? "" : "s"} for the owner${refused ? `, ${refused} refused by the gateway` : ""}` : ""}${url ? `; Notion page ${url}` : ""}`;
+      return `${saved.length} new lead${saved.length === 1 ? "" : "s"} saved${rows.length > saved.length ? ` (${rows.length - saved.length} already on the list)` : ""}${drafting ? `, ${cards} draft card${cards === 1 ? "" : "s"} for the owner${refused ? `, ${refused} refused by the gateway` : ""}` : ""}${apolloLine(apollo)}${url ? `; Notion page ${url}` : ""}`;
     },
   },
 

@@ -462,10 +462,22 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       const rows = (held[t.id] ??= []);
       const no = (why: string) => { step({ kind: "tool", tool: t.id, input: checked.input, output: `Not held: ${why}`, ok: false, ms: 0 }); return { ok: false, content: `Not held: ${why}.` }; };
       if (rows.length >= MAX_ROWS) return no(`this run already handed ${MAX_ROWS} rows, the most one run may`);
-      const got = t.collect(checked.input, rows);
+      // picks: resolved to the row a tool returned in this run, of the right kind; the row keeps its id and label
+      const input: Record<string, string | number> = { ...checked.input };
+      for (const prm of paramsOf(t, ctx)) {
+        const v = checked.input[prm.name];
+        if (prm.type !== "pick" || v === undefined) continue;
+        const ref = JSON.parse(String(v)) as PickRef;
+        const row = picks.get(ref.step)?.[ref.pick];
+        if (!row) return no(`${prm.name}: step ${ref.step} has no row ${ref.pick}`);
+        if (row.kind !== prm.kind) return no(`${prm.name} must be a ${prm.kind}, and ${ref.pick} is a ${row.kind}`);
+        input[prm.name] = row.id;
+        input[`${prm.name}_label`] = row.label;
+      }
+      const got = t.collect(input, rows);
       if ("problem" in got) return no(got.problem);
       rows.push(got.row);
-      step({ kind: "tool", tool: t.id, input: checked.input, output: `Held row ${rows.length}; saved after the run finishes.`, ok: true, ms: 0 });
+      step({ kind: "tool", tool: t.id, input: Object.fromEntries(Object.entries(input).filter(([k]) => !paramsOf(t, ctx).some((p) => p.type === "pick" && p.name === k))), output: `Held row ${rows.length}; saved after the run finishes.`, ok: true, ms: 0 });
       return { ok: true, content: `Held row ${rows.length}. Code saves it after you finish. Nothing is written yet.` };
     }
     if (t.kind === "action") {

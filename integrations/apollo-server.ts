@@ -1,16 +1,19 @@
 import "server-only";
 // Our own Apollo MCP server (docs/apollo.md, decided 2026-12-17). Apollo's hosted MCP server can send emails, run
 // sequences and spend credits, so this one runs in the app over Apollo's REST API. It is the only file that calls
-// Apollo, and only integrations/mcp.ts reaches it (lint). One key, limited in Apollo to two free searches: people at
-// companies, and the contacts saved in the business's own account. It asks for no email address or phone, and has no
-// create, update, delete, enrichment, sequence or email call (check:apollo and check:mcp fail on one).
-import { MCP_PROTOCOL, checkedTools } from "@/core/mcp-rules";
-import { APOLLO_API, APOLLO_PATHS, CONTACTS_TOOL, PEOPLE_TOOL, WIDE_PROBE, apolloQuery, checkApolloArgs, keyProblem, readContacts, readPeople } from "@/core/apollo-rules";
+// Apollo, and only integrations/mcp.ts reaches it (lint). One key, limited in Apollo to two free searches (people at
+// companies, and the contacts saved in the business's own account) and the work email lookup, which only code calls
+// after a run (a report tool, never offered to a model). The searches return no address or phone; the lookup switches
+// personal emails and phones off and hands back only a verified work email. There is no create, update, delete,
+// sequence or email call (check:apollo and check:mcp fail on one).
+import { MCP_PROTOCOL, MCP_SERVERS, checkedTools } from "@/core/mcp-rules";
+import { APOLLO_API, APOLLO_PATHS, CONTACTS_TOOL, EMAIL_TOOL, KEY_ENDPOINTS, PEOPLE_TOOL, WIDE_PROBE, apolloQuery, checkApolloArgs, checkEmailArgs, emailQuery, keyProblem, readContacts, readPeople, readWorkEmail } from "@/core/apollo-rules";
 
 const TIMEOUT_MS = 25_000;
 const DESCRIPTIONS: Record<string, string> = {
   [PEOPLE_TOOL]: "People at companies by website, title, seniority and place: name, title, company and whether Apollo holds an email. No addresses or phones. Free in Apollo.",
   [CONTACTS_TOOL]: "Contacts saved in the business's Apollo account: name, title, company and whether the email is verified. No addresses. Free in Apollo.",
+  [EMAIL_TOOL]: "One person's verified work email, for code after a run. No personal emails or phones. One Apollo credit.",
 };
 
 async function ap(key: string, path: string, query = ""): Promise<{ status: number; json: unknown }> {
@@ -50,7 +53,7 @@ export async function checkApolloKey(key: string): Promise<{ name: string; works
 
 /** A JSON-RPC handler for one call, serving only the profile's tools, with the key the vault opened. */
 export function apolloServer(key: string) {
-  const offered = checkedTools("apollo").filter((t) => t in DESCRIPTIONS);
+  const offered = [...checkedTools("apollo"), ...MCP_SERVERS.apollo.reportTools].filter((t) => t in DESCRIPTIONS);
   const reply = (id: unknown, result: unknown) => ({ jsonrpc: "2.0", id, result });
   const toolError = (id: unknown, text: string) => reply(id, { isError: true, content: [{ type: "text", text }] });
   return async function handle(raw: unknown): Promise<unknown> {
@@ -65,6 +68,17 @@ export function apolloServer(key: string) {
       case "tools/call": {
         const name = typeof req.params?.name === "string" ? req.params.name : "";
         if (!offered.includes(name)) return toolError(id, `${name || "That"} isn't a tool this key serves.`);
+        if (name === EMAIL_TOOL) {
+          const e = checkEmailArgs(req.params?.arguments);
+          if ("problem" in e) return toolError(id, `Input refused: ${e.problem}`);
+          try {
+            const r = await ap(key, APOLLO_PATHS[EMAIL_TOOL], emailQuery(e.id));
+            if (r.status === 403) return toolError(id, `This Apollo key can't look up work emails. Make a key with ${KEY_ENDPOINTS.join(", ")} ticked and paste it on Connections.`);
+            return reply(id, { structuredContent: { result: readWorkEmail(must(r, "work email")) }, content: [{ type: "text", text: "ok" }] });
+          } catch (err) {
+            return toolError(id, err instanceof Error ? err.message : String(err));
+          }
+        }
         const a = checkApolloArgs(name, req.params?.arguments);
         if ("problem" in a) return toolError(id, `Input refused: ${a.problem}`);
         try {
