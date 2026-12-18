@@ -30,6 +30,7 @@ import { READ_CAPS, deskIdsOf, deskLine, isDeskId, fenceFile, nameLine, pdfPages
 import { FILES_MISSING, fileBytes, fileLink, filesInRun, keepFile, oneFile, pickFile, runFiles, stepFiles, takeUpload, uploadSlot, type FileView } from "@/core/job-files";
 import { audit } from "@/core/audit";
 import { unstickFacts } from "@/core/unstick";
+import { cleanNote, noteFence, noteKinds, readNote, type StepNote } from "@/core/run-feed-rules";
 import { rememberLine, ANSWERED, ASK_YOU, GAP_OPTIONS, JOB_ASK_CAPS, NEEDS_YOU, NO_ANSWER, SKIPPED, answerNote, askExpired, askRules, cleanAnswer, cleanAsk, gapAsk, gapsWords, missingOf, readAsk, readGaps, type StepAsk } from "@/core/job-ask-rules";
 import type { ToolDef } from "@/core/tools/types";
 import { listSites, setSitePicks } from "@/core/browser-sites";
@@ -78,10 +79,14 @@ const missing = (m: string) => (/job_map|relation .* does not exist|shown/i.test
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 
 export interface JobRow { id: string; title: string; why: string | null; steps: JobStep[]; version: number; budget_usd: number; updated_at: string; start: JobStart; last_fired_at: string | null; start_note: string | null; from_chain: string | null; department: string | null; recap: RecapLayout | null; coordinator: CoordSetting }
-export interface RunRow { id: string; job_id: string; version: number; practice: boolean; state: "running" | "done" | "stopped"; steps: JobStep[]; budget_usd: number; spent_usd: number; started_by: string; started_at: string; ended_at: string | null }
+export interface RunRow { id: string; job_id: string; version: number; practice: boolean; state: "running" | "done" | "stopped"; steps: JobStep[]; budget_usd: number; spent_usd: number; started_by: string; started_at: string; ended_at: string | null;
+  /** Run feed slice 2: when an approver asked it to pause after the steps working now; read apart (notesOf). */
+  pause_after?: string | null }
 export interface StepRow { id: string; run_id: string; key: string; idx: number; state: StepState; output: string | null; value: number | null; previews: Preview[] | null; action_ids: string[]; agent_run_id: string | null; attempts: number; why: string | null; cost_usd: number; answered_by: string | null; started_at: string | null; ended_at: string | null;
   /** Jobs unblock slice 2: the step's question and its gaps, read apart (asksOf) so pages work before that migration. */
-  ask?: StepAsk | null; gaps?: string[] }
+  ask?: StepAsk | null; gaps?: string[];
+  /** Run feed slice 2: the owner's note to the step before it started, read apart (notesOf). */
+  note?: StepNote | null }
 
 /**
  * Each step's question and gaps (jobs unblock slice 2), in one read apart from the step columns, so every page keeps
@@ -94,6 +99,22 @@ export async function asksOf(ids: readonly string[]): Promise<{ ok: boolean; by:
   if (error) return { ok: false, by };
   for (const r of data ?? []) by.set(r.id as string, { ask: readAsk(r.ask), gaps: readGaps(r.gaps) });
   return { ok: true, by };
+}
+/**
+ * Each step's note and the run's pause (run feed slice 2, decided 2026-12-18), in one read each apart from the usual columns,
+ * so every page keeps working before 20270319090000_run_feed_notes.sql is applied. `ok` says whether the columns are there.
+ */
+export async function notesOf(runId: string): Promise<{ ok: boolean; notes: Map<string, StepNote>; pauseAfter: string | null }> {
+  const none = { ok: false, notes: new Map<string, StepNote>(), pauseAfter: null };
+  if (!isUuid(runId)) return none;
+  const [r, s] = await Promise.all([
+    db().from("job_map_runs").select("pause_after").eq("id", runId).maybeSingle(),
+    db().from("job_map_steps").select("id, note").eq("run_id", runId).not("note", "is", null),
+  ]);
+  if (r.error || s.error) return none;
+  const notes = new Map<string, StepNote>();
+  for (const x of s.data ?? []) { const n = readNote(x.note); if (n) notes.set(x.id as string, n); }
+  return { ok: true, notes, pauseAfter: ((r.data as { pause_after?: string | null } | null)?.pause_after) ?? null };
 }
 const withAsks = async (rows: StepRow[]): Promise<StepRow[]> => {
   const { by } = await asksOf(rows.filter((r) => r.state !== "waiting").map((r) => r.id)).catch(() => ({ by: new Map() }));
@@ -145,7 +166,7 @@ export async function listJobs(): Promise<{ jobs: JobRow[]; runs: Map<string, Ru
 }
 
 /** One job, its recent runs, and the steps of the run asked for (else the latest). */
-export async function getJob(id: string, runId?: string | null): Promise<{ job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[] } | null | { missing: string }> {
+export async function getJob(id: string, runId?: string | null): Promise<{ job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; notesOk: boolean } | null | { missing: string }> {
   if (!isUuid(id)) return null;
   const [j, r] = await Promise.all([
     db().from("job_maps").select(J_COLS).eq("id", id).maybeSingle(),
@@ -157,7 +178,8 @@ export async function getJob(id: string, runId?: string | null): Promise<{ job: 
   const run = (runId && runs.find((x) => x.id === runId)) || runs[0] || null;
   const { data: s, error } = run ? await db().from("job_map_steps").select(S_COLS).eq("run_id", run.id).order("idx") : { data: [], error: null };
   if (error) return { missing: missing(error.message) };
-  return { job: asJob(j.data as Record<string, unknown>), runs, run, steps: await withAsks((s ?? []).map((x) => asStep(x as Record<string, unknown>))) };
+  const [steps, n] = await Promise.all([withAsks((s ?? []).map((x) => asStep(x as Record<string, unknown>))), run ? notesOf(run.id).catch(() => null) : Promise.resolve(null)]);
+  return { job: asJob(j.data as Record<string, unknown>), runs, run: run && n ? { ...run, pause_after: n.pauseAfter } : run, steps: n ? steps.map((x) => (n.notes.has(x.id) ? { ...x, note: n.notes.get(x.id)! } : x)) : steps, notesOk: !!n?.ok };
 }
 /** The Overview map's poll (docs/overview.md): the steps of every running run, as one signature, so the map is drawn again
  *  only when a step changed. Reads only. */
@@ -404,6 +426,8 @@ const now = () => new Date().toISOString();
  * Safe to call again: every change is conditional on the state it saw.
  */
 export async function advance(runId: string, origin: string): Promise<RunState | null> {
+  // Pause after this step (run feed slice 2): steps working now finish and cards still settle, but nothing new starts
+  const paused = await pausedRun(runId);
   for (let pass = 0; pass < JOBMAP_CAPS.steps + 2; pass++) {
     const got = await loadRun(runId);
     if (!got) return null;
@@ -412,7 +436,7 @@ export async function advance(runId: string, origin: string): Promise<RunState |
     const map = mapOf({ title: "", why: null, budget_usd: run.budget_usd, steps: run.steps });
     let changed = await settleHolding(rows, run.steps);
     const values = new Map(rows.map((r) => [r.key, r.value]));
-    for (const key of startable(map, rowsOf(rows))) {
+    for (const key of paused ? [] : startable(map, rowsOf(rows))) {
       const s = map.steps.find((x) => x.key === key)!;
       const row = rows.find((r) => r.key === key)!;
       if (s.kind === "you") {
@@ -530,6 +554,8 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   const canAsk = asks.ok && (prior?.n ?? 0) < JOB_ASK_CAPS.perStepRun;
   // the coordinator's note from its last look (jobs unblock slice 3) goes into this try fenced, like an owner's answer
   const coordNote = readAgain(row.why);
+  // the owner's note to this step before it started (run feed slice 2), fenced as their words
+  const ownerNote = await stepNoteOf(stepId);
   const answer = row.why?.startsWith(ANSWERED) && prior?.answer ? answerNote(prior) : coordNote ? againNote(coordNote) : null;
   let asked: { question: string; options: string[]; why: string | null } | null = null;
   const askTool: ToolDef = {
@@ -550,7 +576,7 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     deliver: async () => "held for the owner",
   };
   const askingRules = askRules({ missing: missingOf(s), canAsk });
-  const prompt = (reading?.before ?? "") + stepPrompt({ asking: askingRules, answer, job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key), ...(s.kind === "action" ? { perRun: MAX_ACTIONS, batch: { n: batch, earlier: earlier.map((p) => p.title) } } : {}) });
+  const prompt = (reading?.before ?? "") + stepPrompt({ asking: askingRules, answer, note: ownerNote ? noteFence(ownerNote) : null, job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key), ...(s.kind === "action" ? { perRun: MAX_ACTIONS, batch: { n: batch, earlier: earlier.map((p) => p.title) } } : {}) });
   let out: Awaited<ReturnType<typeof runExplore>> | null = null;
   try {
     const res = await withRun(s.doer, run.practice ? PRACTICE_TRIGGER : JOBMAP_TRIGGER, async (runId) => {
@@ -1256,6 +1282,61 @@ async function resumeFixed(origin: string): Promise<number> {
 }
 
 /** Stops a run: nothing more starts; cards already made stay on the Inbox for a person to decide. */
+// ---- Run feed slice 2 (decided 2026-12-18): a note to a step before it starts, and Pause after this step
+
+/** Whether a run is paused; false before 20270319090000_run_feed_notes.sql is applied. */
+async function pausedRun(runId: string): Promise<boolean> {
+  const { data, error } = await db().from("job_map_runs").select("pause_after").eq("id", runId).maybeSingle();
+  return !error && !!(data as { pause_after?: string | null } | null)?.pause_after;
+}
+/** A step's note from the owner; null before the migration. */
+async function stepNoteOf(stepId: string): Promise<StepNote | null> {
+  const { data, error } = await db().from("job_map_steps").select("note").eq("id", stepId).maybeSingle();
+  return error ? null : readNote((data as { note?: unknown } | null)?.note);
+}
+
+/**
+ * The owner's note to a model or tool step of a running run that hasn't started: their words, cleaned in code, told to that
+ * step fenced as theirs when it starts. An empty note takes it off. Changes only a waiting step's note: never the map, a
+ * card, a recipient or a level.
+ */
+export async function setStepNote(runId: string, stepKey: string, raw: unknown, me: { email: string }): Promise<{ ok: boolean; text: string }> {
+  if (!isUuid(runId) || typeof stepKey !== "string") return { ok: false, text: "That run isn't here." };
+  const got = cleanNote(raw);
+  if ("problem" in got) return { ok: false, text: got.problem };
+  const { data: run } = await db().from("job_map_runs").select("job_id, state, steps").eq("id", runId).maybeSingle();
+  if (!run || run.state !== "running") return { ok: false, text: "That run isn't going any more." };
+  const s = ((run.steps ?? []) as JobStep[]).find((x) => x.key === stepKey);
+  if (!s || !noteKinds(s)) return { ok: false, text: "Only a model or tool step takes a note." };
+  const note = got.text ? { text: got.text, by: me.email, at: now() } : null;
+  const { data, error } = await db().from("job_map_steps").update({ note }).eq("run_id", runId).eq("key", stepKey).eq("state", "waiting").select("id");
+  if (error) return { ok: false, text: /note/.test(error.message) ? "Notes need the migration 20270319090000_run_feed_notes.sql applied first." : error.message };
+  if (!data?.length) return { ok: false, text: "That step has started already, so a note can't reach it." };
+  await audit(me, "note_job_step", run.job_id as string, { run: runId, step: stepKey, cleared: !note });
+  return { ok: true, text: note ? "Note saved. The step gets it when it starts." : "Note taken off." };
+}
+
+/** Pause after this step: the steps working now finish, nothing new starts until Carry on. */
+export async function pauseRun(runId: string, me: { email: string }): Promise<{ ok: boolean; text: string }> {
+  if (!isUuid(runId)) return { ok: false, text: "That run isn't here." };
+  const { data, error } = await db().from("job_map_runs").update({ pause_after: now() }).eq("id", runId).eq("state", "running").is("pause_after", null).select("job_id");
+  if (error) return { ok: false, text: /pause_after/.test(error.message) ? "Pause needs the migration 20270319090000_run_feed_notes.sql applied first." : error.message };
+  if (!data?.length) return { ok: false, text: "That run isn't going, or it's paused already." };
+  await audit(me, "pause_job", data[0].job_id as string, { run: runId });
+  return { ok: true, text: "Pausing. Steps working now finish; nothing new starts until you carry on." };
+}
+
+/** Carry on: clears the pause and moves the run on at once. */
+export async function carryOnRun(runId: string, me: { email: string }, origin: string): Promise<{ ok: boolean; text: string }> {
+  if (!isUuid(runId)) return { ok: false, text: "That run isn't here." };
+  const { data, error } = await db().from("job_map_runs").update({ pause_after: null }).eq("id", runId).eq("state", "running").not("pause_after", "is", null).select("job_id");
+  if (error) return { ok: false, text: error.message };
+  if (!data?.length) return { ok: false, text: "That run isn't paused." };
+  await audit(me, "carry_on_job", data[0].job_id as string, { run: runId });
+  await advance(runId, origin);
+  return { ok: true, text: "Carrying on." };
+}
+
 export async function stopRun(runId: string, me: { email: string }): Promise<{ ok: boolean; text: string }> {
   if (!isUuid(runId)) return { ok: false, text: "That run isn't here." };
   const { data } = await db().from("job_map_runs").update({ state: "stopped", ended_at: now() }).eq("id", runId).eq("state", "running").select("job_id");

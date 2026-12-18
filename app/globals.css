@@ -4343,6 +4343,19 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .rf-sq { flex: 1; height: 26px; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; background: var(--soft); color: var(--mut) !important; text-decoration: none !important; transition: background .5s, color .5s; }
 .rf-sq.done { background: var(--mint-soft); color: var(--mint-ink) !important; } .rf-sq.you { background: var(--acc-soft); color: var(--acc-ink) !important; } .rf-sq.now { background: var(--blue-soft); color: var(--blue-ink) !important; } .rf-sq.block { background: var(--red-soft); color: var(--red-ink) !important; }
 .rf-stripline { font-size: 13px; color: var(--mut); }
+/* slice 2: the note box (sticky at the foot of the feed) and the paused card */
+.rf-note { position: sticky; bottom: 16px; z-index: 2; background: var(--card); border: 1px solid var(--bd); border-radius: 16px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 8px 24px rgba(17, 17, 26, .08); }
+.rf-notefor { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rf-target { font: inherit; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 4px 10px; border: 1px solid var(--dots); background: var(--card); color: var(--ink); cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background .3s, color .3s, border-color .3s; }
+.rf-target.on { background: var(--ink); color: var(--ws); border-color: var(--ink); }
+.rf-noterow { display: flex; gap: 8px; align-items: center; }
+.rf-notein { flex: 1; min-width: 0; border: 1px solid var(--bd); border-radius: 999px; padding: 12px 16px; font: 16px Inter, system-ui, sans-serif; background: var(--canvas); color: var(--ink); }
+.rf-send { width: 44px; height: 44px; padding: 0; justify-content: center; flex: none; }
+.rf-sr { position: absolute; left: -9999px; }
+.rf-linkbtn { font: inherit; font-size: 12.5px; border: 0; background: none; color: var(--acc-ink); text-decoration: underline; cursor: pointer; padding: 0 2px; }
+.rf-paused { background: var(--soft); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.rf-paused > span:not(.rf-apbtns) { color: var(--ink2); }
+@media (max-width: 860px) { .rf-note { bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); } }
 .rf .rise { animation: rfRise .45s cubic-bezier(.2, .8, .2, 1) both; }
 .rf-you.rise { animation-name: rfRiseR; }
 .rf .pop { animation: rfPop .45s cubic-bezier(.3, 1.6, .5, 1) both; }
@@ -4543,3 +4556,14 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .jb-chg-ba { display: grid; gap: 8px; padding: 0 12px 12px; } .jb-chg-f p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; white-space: pre-line; }
 .jb-chg-k { display: inline-block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--jb-ink2); margin-right: 6px; }
 @media (max-width: 700px) { .jb-chg-list summary, .jb-chg-row { flex-wrap: wrap; } .jb-chg-t { flex-basis: 100%; } }
+
+/* the feed's own small header (run feed, decided 2026-12-18): name and state on one line, the run's numbers under it;
+   on a phone the header's pill names the job, its state and spend instead, as in the mockup */
+.rf-head { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 6px; border: 1px solid var(--dots); background: var(--card); border-radius: 999px; min-width: 0; }
+.rf-back { width: 36px; height: 36px; flex: 0 0 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--jb-grey); font-size: 18px; text-decoration: none !important; }
+.rf-headt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding-left: 6px; }
+.rf-headt b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rf-headt span { font-size: 12.5px; color: var(--jb-mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rf-head .jb-chip { flex: 0 0 auto; }
+.rf-headbtn .jb-btn { height: 36px; }
+@media (max-width: 860px) { .rf-head { display: none; } }

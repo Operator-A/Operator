@@ -663,6 +663,14 @@ Inbox's step cards link to their place in the feed (`#rf-s<n>`), which opens the
 at step N" banner. `check:run-feed`. Nothing in the feed approves, sends or changes anything that the same tap elsewhere
 doesn't.
 
+**Notes and Pause (slice 2).** At the foot of a running feed, an approver can leave a **note** for a model or tool step that
+hasn't started (the next three are offered): at most 500 characters, never a password, card or key (`cleanNote`), kept on
+`job_map_steps.note` and told to that step when it starts, fenced as the owner's words (`noteFence`); it never approves a card
+or picks who or what one goes to, and taking it off is an empty note. **Pause after this step** (header, and Carry on / Stop
+in the feed while paused) sets `job_map_runs.pause_after`: steps working now finish and cards still settle, but `advance`
+starts nothing new until **Carry on** clears it. Migration `20270319090000_run_feed_notes.sql` (additive); before it is
+applied, notes and the pause are read apart (`notesOf`) and the box and button don't show.
+
 ## Not yet (later slices)
 
 A model step that reads an

@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
-import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, giveJobStepSignIn, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
+import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, giveJobStepSignIn, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun } from "@/dashboard/jobmapActions";
 import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
 import { hostedToolUse } from "@/dashboard/connectionActions";
 import { Mark } from "@/dashboard/components/mark";
@@ -97,6 +97,48 @@ export function StopRun({ jobId, runId }: { jobId: string; runId: string }) {
         : <button type="button" className="jb-btn tall" onClick={() => setSure(true)}>Stop run</button>}
       <Toast t={toast} onDone={() => setToast(null)} />
     </>
+  );
+}
+
+/** Pause after this step, or Carry on once paused (run feed slice 2): working steps finish, nothing new starts until then. */
+export function PauseRun({ jobId, runId, paused, dark = false }: { jobId: string; runId: string; paused: boolean; dark?: boolean }) {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const go = () => start(async () => setToast(await run(() => (paused ? carryOnJobRun(jobId, runId) : pauseJobRun(jobId, runId)))));
+  return (
+    <>
+      <button type="button" className={`jb-btn tall${dark ? " dark" : ""}`} disabled={busy} onClick={go}>{busy ? (paused ? "Carrying on…" : "Pausing…") : paused ? "Carry on" : "Pause after this step"}</button>
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </>
+  );
+}
+
+/**
+ * The feed's note box (run feed slice 2, mockup "Job run chat feed", the composer): a note to a model or tool step that
+ * hasn't started, told to it as the owner's words when it starts. It never approves a card or changes who it goes to.
+ */
+export function NoteBox({ jobId, runId, targets, max }: { jobId: string; runId: string; targets: readonly { key: string; n: number; title: string; note: string | null }[]; max: number }) {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const [to, setTo] = useState(targets[0]?.key ?? "");
+  const [text, setText] = useState("");
+  const t = targets.find((x) => x.key === to) ?? targets[0];
+  if (!t) return null;
+  const send = (v: string) => start(async () => { const r = await run(() => noteJobStep(jobId, runId, t.key, v)); setToast(r); if (r.ok) setText(""); });
+  return (
+    <form className="rf-note" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send(text); }}>
+      <div className="rf-notefor"><span className="rf-small">Note to</span>
+        {targets.map((x, i) => <button key={x.key} type="button" className={`rf-target${x.key === t.key ? " on" : ""}`} aria-pressed={x.key === t.key} onClick={() => setTo(x.key)}>{x.n} · {x.title}{i === 0 ? " (next)" : ""}</button>)}
+      </div>
+      {t.note && <span className="rf-small">Your note now: “{t.note}” <button type="button" className="rf-linkbtn" disabled={busy} onClick={() => send("")}>Take it off</button></span>}
+      <div className="rf-noterow">
+        <label htmlFor="rf-note-in" className="rf-sr">Note to step {t.n}</label>
+        <input id="rf-note-in" className="rf-notein" value={text} maxLength={max} disabled={busy} placeholder={`Tell step ${t.n} something before it starts`} onChange={(e) => setText(e.target.value)} />
+        <button type="submit" className="jb-btn dark rf-send" aria-label="Send note" disabled={busy || !text.trim()}>↑</button>
+      </div>
+      <span className="rf-small">Goes to that step as your words when it starts. A note never approves a card or changes who it goes to.</span>
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </form>
   );
 }
 

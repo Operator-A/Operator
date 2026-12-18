@@ -6,7 +6,7 @@
 // client never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
 import { atLeast } from "@/core/roles";
-import { answerStep, answerStepOffer as takeOffer, archiveJob, keepWinner, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, giveStepSignIn, answerStepAsk, skipStepAsk, saveJob, setStepLevel, startRun, stopRun } from "@/core/jobmaps";
+import { answerStep, answerStepOffer as takeOffer, archiveJob, keepWinner, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, giveStepSignIn, answerStepAsk, skipStepAsk, saveJob, setStepLevel, startRun, stopRun, setStepNote, pauseRun, carryOnRun } from "@/core/jobmaps";
 import { controlsOn } from "./session";
 import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
@@ -199,6 +199,22 @@ export async function giveJobStepSignIn(jobId: string, stepId: string): Promise<
 }
 
 /** Stops a run. Approver. */
+/** A note to a step that hasn't started (run feed slice 2): the owner's words, told to that step. Approver. */
+export async function noteJobStep(jobId: string, runId: string, stepKey: string, text: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try { const res = await setStepNote(runId, stepKey, text, me); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+
+/** Pause after this step and Carry on (run feed slice 2). Approver. */
+export async function pauseJobRun(jobId: string, runId: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try { const res = await pauseRun(runId, me); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+export async function carryOnJobRun(jobId: string, runId: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try { const res = await carryOnRun(runId, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+
 export async function stopJobRun(jobId: string, runId: string): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
   try { const res = await stopRun(runId, me); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }

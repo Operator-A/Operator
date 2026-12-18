@@ -28,7 +28,7 @@ export interface FeedView {
 }
 
 /** The feed column and, on a computer, its rail (the run's checklist, what needs you, where it reaches you when you're away). */
-export function RunFeed({ feed, slots, sig }: { feed: FeedView; slots: Readonly<Record<string, ReactNode>>; sig: string }) {
+export function RunFeed({ feed, slots, sig, foot = null }: { feed: FeedView; slots: Readonly<Record<string, ReactNode>>; sig: string; foot?: ReactNode }) {
   const { checklist: c } = feed;
   return (
     <section className="rf" aria-label="Run feed">
@@ -49,6 +49,7 @@ export function RunFeed({ feed, slots, sig }: { feed: FeedView; slots: Readonly<
               </div>
             </div>
           )}
+          {foot}
         </FeedRise>
         <aside className="rf-rail desk-only" aria-label="Steps">
           <div className="rf-box">
