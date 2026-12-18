@@ -15,6 +15,7 @@ import { saveSpecVersion, activateSpecVersion, RUN_LIMITS, type AgentSpec } from
 import { MAX_ACTIONS, runExplore } from "@/core/runner";
 import { withRun } from "@/core/runs";
 import { enqueue, kick } from "@/core/jobs";
+import { queuedLine } from "@/core/job-rules";
 import { orgTz } from "@/core/tz";
 import { dayTitle, localDate } from "@/core/time";
 import { TOOLS, TOOL_LIST } from "@/core/tools/catalog";
@@ -175,10 +176,15 @@ export async function jobPulse(runId: string): Promise<{ sig: string; going: boo
   if (!isUuid(runId)) return null;
   const [r, s] = await Promise.all([
     db().from("job_map_runs").select("state, steps").eq("id", runId).maybeSingle(),
-    db().from("job_map_steps").select("key, state, agent_run_id").eq("run_id", runId).order("idx"),
+    db().from("job_map_steps").select("id, key, state, agent_run_id").eq("run_id", runId).order("idx"),
   ]);
   if (r.error || s.error || !r.data) return null;
-  const rows = (s.data ?? []) as { key: string; state: string; agent_run_id: string | null }[];
+  const rows = (s.data ?? []) as { id: string; key: string; state: string; agent_run_id: string | null }[];
+  // a queued step's job that no worker has claimed yet: how long it has waited (queuedLine)
+  const queued = rows.filter((x) => x.state === "queued").map((x) => x.id);
+  const { data: qj } = queued.length ? await db().from("jobs").select("payload, created_at").eq("kind", "jobmap_step").in("payload->>stepId", queued).is("claimed_at", null).is("done_at", null).is("failed_at", null) : { data: [] };
+  const waitedMs = new Map<string, number>();
+  for (const j of (qj ?? []) as { payload: { stepId?: string }; created_at: string }[]) if (j.payload?.stepId) waitedMs.set(j.payload.stepId, Date.now() - Date.parse(j.created_at));
   const working = rows.filter((x) => (x.state === "doing" || x.state === "queued") && x.agent_run_id);
   const ids = working.map((x) => x.agent_run_id as string);
   const { data: rs } = ids.length ? await db().from("run_steps").select("run_id, kind, tool").in("run_id", ids).order("idx").limit(400) : { data: [] };
@@ -188,7 +194,7 @@ export async function jobPulse(runId: string): Promise<{ sig: string; going: boo
   const acts = new Set(map.flatMap((x) => (x.kind === "action" ? [x.action] : [])));
   const labels = Object.fromEntries(TOOL_LIST.map((t) => [t.id, t.label]));
   const lines: Record<string, string> = {};
-  for (const x of rows) if (x.state === "queued") lines[x.key] = "Queued"; else if (x.state === "doing") lines[x.key] = pulseLine(x.agent_run_id ? byRun.get(x.agent_run_id) ?? [] : [], labels, acts);
+  for (const x of rows) if (x.state === "queued") lines[x.key] = queuedLine(waitedMs.get(x.id) ?? null); else if (x.state === "doing") lines[x.key] = pulseLine(x.agent_run_id ? byRun.get(x.agent_run_id) ?? [] : [], labels, acts);
   return { sig: pulseKey(rows), going: (r.data as { state: string }).state === "running", lines };
 }
 const isUuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
