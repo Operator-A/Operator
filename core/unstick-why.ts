@@ -1,0 +1,58 @@
+// The reasons a stuck job step stores as its `why` (jobs unblock slice 1, decided 2026-12-17), written and read by code.
+// No imports, so core/jobmap-rules.ts (which client pages use) can read them; core/unstick-rules.ts decides the cause.
+
+export type Cause =
+  | { kind: "reconnect"; id: string; name: string }
+  | { kind: "give"; host: string }
+  | { kind: "signin"; host: string }
+  | { kind: "busy" }
+  | { kind: "nostart" };
+
+/** Caps in code: how many times a busy browser waits for the next scheduler round before the step blocks. */
+export const UNSTICK_CAPS = { busyWaits: 2, busyWaitMs: 2 * 60_000 } as const;
+
+export const HOST = /^[a-z0-9.-]{1,253}$/;
+
+// ---- The step's `why`, written by code
+
+/** Opens a block reason whose fix code knows. */
+export const FIX = "Fix:";
+/** Opens a queued step's reason while it waits for a busy browser. */
+export const BUSY = "Browser busy:";
+
+const quote = (words: string) => (words.trim() ? ` In its words: ${words.trim()}` : "");
+
+/** The block reason for a cause (busy is a wait, not a block, until its waits run out). */
+export function fixWhy(c: Cause, words: string): string {
+  switch (c.kind) {
+    case "reconnect": return `${FIX} reconnect ${c.id}. ${c.name} is paused, so the step couldn't read it.${quote(words)}`;
+    case "give": return `${FIX} give ${c.host}. The site asked for a password, and this step doesn't have your saved sign-in for it.${quote(words)}`;
+    case "signin": return `${FIX} signin ${c.host}. The site asked for a password, and there's no working saved sign-in for it.${quote(words)}`;
+    case "busy": return `${FIX} busy. The browser was still busy after ${UNSTICK_CAPS.busyWaits} waits.${quote(words)}`;
+    case "nostart": return `${FIX} nostart. The browser couldn't start.${quote(words)}`;
+  }
+}
+
+/** The reason a step waits with, for its next try: "Browser busy: wait 1 of 2." */
+export const busyWhy = (n: number) => `${BUSY} wait ${n} of ${UNSTICK_CAPS.busyWaits}. Too many browsers were open; this try starts once one closes.`;
+/** How many busy waits a step's reason says it has had (0 for any other reason). */
+export function busyWaits(why: string | null | undefined): number {
+  const m = /^Browser busy: wait (\d+) of/.exec(why ?? "");
+  return m ? Number(m[1]) : 0;
+}
+
+export type Fix = { kind: "reconnect"; id: string } | { kind: "give" | "signin"; host: string } | { kind: "busy" | "nostart" };
+/** Reads a FIX reason back; null for any other reason. */
+export function readFix(why: string | null | undefined): { fix: Fix; quote: string | null } | null {
+  const w = (why ?? "").trim();
+  if (!w.startsWith(FIX)) return null;
+  const m = /^Fix: (reconnect|give|signin|busy|nostart)(?: ([a-z0-9._-]{1,253}))?\.\s/.exec(w + " ");
+  if (!m) return null;
+  const q = /In its words: ([\s\S]*)$/.exec(w);
+  const quoteText = q ? q[1].trim() || null : null;
+  const kind = m[1] as Fix["kind"];
+  if (kind === "reconnect") return m[2] ? { fix: { kind, id: m[2] }, quote: quoteText } : null;
+  if (kind === "give" || kind === "signin") return m[2] && HOST.test(m[2]) ? { fix: { kind, host: m[2] }, quote: quoteText } : null;
+  return { fix: { kind }, quote: quoteText };
+}
+

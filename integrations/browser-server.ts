@@ -152,17 +152,26 @@ async function startSession(org: string, key: string, w: OpenWith): Promise<Sess
   if (!res.ok) throw await bbError(key, res, "start a browser");
   const made = (await res.json()) as { id?: unknown; connectUrl?: unknown };
   if (typeof made.id !== "string" || typeof made.connectUrl !== "string" || !/^wss:\/\//.test(made.connectUrl)) throw new Error("Browserbase didn't return a browser to connect to");
-  const { chromium } = await import("playwright-core");
-  const browser = await chromium.connectOverCDP(made.connectUrl, { timeout: 30_000 });
-  const context = browser.contexts()[0] ?? (await browser.newContext({ viewport: VIEWPORT }));
-  const s: Session = { org, bbId: made.id, browser, context, tabs: new Map(), active: "", nextTab: 1, sends: 0, quiet: 0, addresses: 0, left: 0, site: w.site, allow: w.allow, lift: 0, liftSite: null, lifted: 0, startedAt: Date.now() };
-  await context.route("**/*", (route) => guard(s, route));
-  // a page a site opens by itself becomes a tab while there is room, else it is closed
-  context.on("page", (p) => { if ([...s.tabs.values()].includes(p)) return; if (s.tabs.size >= BROWSER_CAPS.tabs) p.close().catch(() => {}); else addTab(s, p); });
-  const first = context.pages()[0] ?? (await context.newPage());
-  await first.setViewportSize(VIEWPORT).catch(() => {});
-  s.active = addTab(s, first);
-  return s;
+  // Browserbase has a session now: if anything below fails, end it before throwing, or it holds one of the plan's
+  // few browsers until its timeout (the Free plan has 3; leaked ones gave "429 max concurrent sessions")
+  let browser: Browser | null = null;
+  try {
+    const { chromium } = await import("playwright-core");
+    browser = await chromium.connectOverCDP(made.connectUrl, { timeout: 30_000 });
+    const context = browser.contexts()[0] ?? (await browser.newContext({ viewport: VIEWPORT }));
+    const s: Session = { org, bbId: made.id, browser, context, tabs: new Map(), active: "", nextTab: 1, sends: 0, quiet: 0, addresses: 0, left: 0, site: w.site, allow: w.allow, lift: 0, liftSite: null, lifted: 0, startedAt: Date.now() };
+    await context.route("**/*", (route) => guard(s, route));
+    // a page a site opens by itself becomes a tab while there is room, else it is closed
+    context.on("page", (p) => { if ([...s.tabs.values()].includes(p)) return; if (s.tabs.size >= BROWSER_CAPS.tabs) p.close().catch(() => {}); else addTab(s, p); });
+    const first = context.pages()[0] ?? (await context.newPage());
+    await first.setViewportSize(VIEWPORT).catch(() => {});
+    s.active = addTab(s, first);
+    return s;
+  } catch (e) {
+    await browser?.close().catch(() => {});
+    await endSession(key, made.id);
+    throw e;
+  }
 }
 
 /** Whether a signed-in page asks to sign in again (a password box showing): the saved sign-in has likely expired. */
@@ -172,6 +181,18 @@ async function asksToSignIn(s: Session, page: Page): Promise<boolean> {
   try { host = new URL(page.url()).hostname; } catch { return false; }
   if (!onSite(host, s.site)) return false;
   return (await page.locator('input[type="password"]:visible').count().catch(() => 0)) > 0;
+}
+
+/**
+ * The host of a page that asks for a password (any password box, shown or not: a store's password page keeps it behind a
+ * button), or null. Code reads it off the page's own address, so a stuck job step can say which site needs a sign-in
+ * (docs/job-maps.md, jobs unblock slice 1). Nothing is typed: Look never fills a password field.
+ */
+async function passwordHost(page: Page): Promise<string | null> {
+  let host = "";
+  try { const u = new URL(page.url()); if (u.protocol !== "https:" && u.protocol !== "http:") return null; host = u.hostname.toLowerCase(); } catch { return null; }
+  if (!host) return null;
+  return (await page.locator('input[type="password"]').count().catch(() => 0)) > 0 ? host : null;
 }
 
 /** A run's browser, only for the business that opened it. */
@@ -362,7 +383,7 @@ async function act(run: string, org: string, member: string, raw: unknown): Prom
     }
     case "scroll_to": await at(page!, i.target as Target)!.scrollIntoViewIfNeeded({ timeout: 8_000 }); text = "Scrolled to it."; break;
     case "type": {
-      if (await inPage<boolean>(page!, SECRET_FIELD, null).catch(() => false)) return { error: "Look never types into a password, card or code field." };
+      if (await inPage<boolean>(page!, SECRET_FIELD, null).catch(() => false)) return { error: "Look never types into a password, card or code field.", password: await passwordHost(page!) };
       await page!.keyboard.type(String(i.text), { delay: 10 });
       text = "Typed.";
       break;
@@ -382,7 +403,7 @@ async function act(run: string, org: string, member: string, raw: unknown): Prom
     case "get_page_text": text = cutText(await page!.evaluate(() => document.body?.innerText ?? "").catch(() => "")); break;
     case "form_input": {
       const t = i.target as { ref: string };
-      if (await inPage<boolean>(page!, SECRET_FIELD, t.ref).catch(() => false)) return { error: "Look never fills a password, card or code field." };
+      if (await inPage<boolean>(page!, SECRET_FIELD, t.ref).catch(() => false)) return { error: "Look never fills a password, card or code field.", password: await passwordHost(page!) };
       const loc = page!.locator(`[data-op-ref="${t.ref}"]`).first();
       const tag = await loc.evaluate((el) => `${el.tagName.toLowerCase()}:${(el.getAttribute("type") || "").toLowerCase()}`, null, { timeout: 8_000 });
       if (tag.startsWith("select")) await loc.selectOption(String(i.value), { timeout: 8_000 }).catch(() => loc.selectOption({ label: String(i.value) }, { timeout: 8_000 }));
@@ -414,7 +435,8 @@ async function act(run: string, org: string, member: string, raw: unknown): Prom
   const blocked = s.sends > sends || (acted && s.quiet > quiet) ? "send" : s.addresses > addresses || s.left > left ? "address" : null;
   const why = blocked === "send" ? BLOCKED_SEND : s.left > left && s.addresses === addresses ? (s.site ? LEFT_SITE : BLOCKED_ADDRESS) : BLOCKED_ADDRESS;
   if (blocked) text = `${why}${text ? ` ${text}` : ""}`;
-  return { ...(tabsOnly ? {} : { text }), ...(label ? { label } : {}), ...(image ? { image } : {}), tabs: await tabList(s), blocked, ...(signedOut ? { signedOut } : {}), site: s.site, ms: Date.now() - s.startedAt };
+  const password = !tabsOnly && now ? await passwordHost(now) : null;
+  return { ...(tabsOnly ? {} : { text }), ...(label ? { label } : {}), ...(image ? { image } : {}), tabs: await tabList(s), blocked, ...(signedOut ? { signedOut } : {}), ...(password ? { password } : {}), site: s.site, ms: Date.now() - s.startedAt };
 }
 
 const HOST = /^[a-z0-9.-]{4,253}$/;
@@ -595,7 +617,7 @@ function openWith(a: { context?: unknown; site?: unknown; allow?: unknown }): Op
  * when it ends. Never recorded or logged; no code drives its pages. Returns the session, its Context and the live
  * view address shown to the owner in a frame.
  */
-export async function startLiveSignIn(key: string, o: { context: string | null; url: string }): Promise<{ session: string; context: string; live: string; made: boolean }> {
+export async function startLiveSignIn(key: string, o: { context: string | null; url: string }): Promise<{ session: string; context: string; live: string; made: boolean; opened: boolean }> {
   let context = o.context, made = false;
   if (!context) {
     const res = await bbFetch(key, "contexts", { method: "POST", body: "{}" });
@@ -604,7 +626,7 @@ export async function startLiveSignIn(key: string, o: { context: string | null; 
     if (typeof c.id !== "string" || !/^[\w-]{1,80}$/.test(c.id)) throw new Error("Browserbase didn't return a saved sign-in");
     context = c.id; made = true;
   }
-  const body = (keepAlive: boolean) => JSON.stringify({ timeout: SITE_CAPS.signInMinutes * 60, keepAlive, recordSession: false, logSession: false, browserSettings: { viewport: VIEWPORT, context: { id: context, persist: true } } });
+  const body = (keepAlive: boolean) => JSON.stringify({ timeout: SITE_CAPS.signInMinutes * 60, keepAlive, browserSettings: { recordSession: false, logSession: false, viewport: VIEWPORT, context: { id: context, persist: true } } });
   let keepAlive = true;
   let res = await bbFetch(key, "sessions", { method: "POST", body: body(true) });
   // keepAlive isn't on every plan; without it the session lasts until its timeout or release, but ends if we disconnect
@@ -612,23 +634,26 @@ export async function startLiveSignIn(key: string, o: { context: string | null; 
   if (!res.ok) { const e = await bbError(key, res, "start a sign-in browser"); if (made) await forgetContext(key, context).catch(() => {}); throw e; }
   const sess = (await res.json()) as { id?: unknown; connectUrl?: unknown };
   if (typeof sess.id !== "string" || !/^[\w-]{1,80}$/.test(sess.id)) throw new Error("Browserbase didn't return a browser");
-  // open the site's page once, then let go: the owner drives it from here (only when letting go leaves it running)
+  // open the site's page once, then let go: the owner drives it from here (only when letting go leaves it running).
+  // Without keepAlive (Browserbase's Free plan) letting go would end the session, so the page stays blank and the
+  // live view keeps Browserbase's navbar for the owner to type the address in.
+  let opened = false;
   if (keepAlive && typeof sess.connectUrl === "string" && /^wss:\/\//.test(sess.connectUrl)) {
     try {
       const { chromium } = await import("playwright-core");
       const b = await chromium.connectOverCDP(sess.connectUrl, { timeout: 20_000 });
       const page = b.contexts()[0]?.pages()[0] ?? (await (b.contexts()[0] ?? (await b.newContext())).newPage());
-      await page.goto(o.url, { waitUntil: "domcontentloaded", timeout: 20_000 }).catch(() => {});
+      opened = await page.goto(o.url, { waitUntil: "domcontentloaded", timeout: 20_000 }).then(() => true, () => false);
       // a browser reached over CDP only disconnects on close; with keepAlive it stays for the owner
       await b.close().catch(() => {});
-    } catch { /* the owner can type the address in the live view */ }
+    } catch { /* not opened: the live view keeps its navbar for the owner to type the address */ }
   }
   const dbg = await bbFetch(key, `sessions/${encodeURIComponent(sess.id)}/debug`);
   if (!dbg.ok) { const e = await bbError(key, dbg, "open the live view"); await endSession(key, sess.id); if (made) await forgetContext(key, context).catch(() => {}); throw e; }
   const d = (await dbg.json()) as { debuggerFullscreenUrl?: unknown };
   const live = typeof d.debuggerFullscreenUrl === "string" ? d.debuggerFullscreenUrl : "";
   if (!/^https:\/\/(?:[a-z0-9-]+\.)*browserbase\.com\//.test(live)) { await endSession(key, sess.id); if (made) await forgetContext(key, context).catch(() => {}); throw new Error("Browserbase didn't return a live view"); }
-  return { session: sess.id, context, live: `${live}${live.includes("?") ? "&" : "?"}navbar=false`, made };
+  return { session: sess.id, context, live: opened ? `${live}${live.includes("?") ? "&" : "?"}navbar=false` : live, made, opened };
 }
 
 /** Ends a browser at Browserbase; with persist on, its Context is saved as it ends. */

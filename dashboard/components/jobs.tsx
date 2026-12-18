@@ -6,11 +6,12 @@ import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
 import { ASK_WORDS, givesPictures, moneyWords, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, pickChoices, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { jobFileFor } from "@/core/job-catalog-rules";
 import { OPERATOR_VERSION } from "@/core/version";
-import { AnswerStep, CheckStep, ClampWhy, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, StartRun, StepFold, StepLevel, StepOffer, StopRun, type FoldHead } from "./jobsClient";
+import { AnswerStep, CheckStep, ClampWhy, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, GiveSignIn, AskBox, StartRun, StepFold, StepLevel, StepOffer, StopRun, type FoldHead } from "./jobsClient";
 import { Mark } from "./mark";
 import type { MarkData } from "@/core/connection-marks";
 import { stepMarks, type StepMarks } from "@/dashboard/step-marks";
 import { BLOCK_WHO, CHECK_CLEAN, FIX_WORDS, SENT_BACK, TASKS_HREF, blockOf, pulseKey, type BlockFix, type checkClean } from "@/core/jobmap-rules";
+import { BUSY, UNSTICK_CAPS, busyWaits } from "@/core/unstick-why";
 import { overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
 import { OverviewMap } from "./overview";
 import { InClaude } from "./inClaude";
@@ -22,6 +23,11 @@ import { imageModel } from "@/core/image-rules";
 import { sizeWords } from "@/core/job-file-rules";
 import { videoModel } from "@/core/video-rules";
 import { draftsOf, scoreWords, shortName, type Score } from "@/core/compare-rules";
+import { RunRecap } from "@/dashboard/components/recap";
+import type { Recap, RecapCard } from "@/core/recap-rules";
+import { RecapLine, RecapThumb } from "@/dashboard/components/recapThumb";
+import { changeCounts, changesLine, type ChangeTone, type StepChange } from "@/core/step-changes-rules";
+import { MOVE_WORDS, readAgain, type StepCoord } from "@/core/coordinator-rules";
 
 const money = moneyWords;
 const when = (iso: string, tz: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -41,7 +47,9 @@ const CHIP: Readonly<Record<RunState | "new", { label: string; cls: string }>> =
 };
 const DOT: Readonly<Record<StepState, string>> = { waiting: "todo", queued: "now", doing: "now", holding: "you", yours: "you", blocked: "block", done: "done" };
 
-export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string; view: "map" | "list"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] } }) {
+/** cards: each job's last run's recap as a row, by run id (run recaps slice 3); only ended runs have one. */
+export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more, cards = {} }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string; view: "map" | "list"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] }; cards?: Readonly<Record<string, RecapCard>> }) {
+  const recaps = Object.fromEntries(jobs.flatMap((j) => { const r = runs.get(j.id); return r && cards[r.id] ? [[j.id, cards[r.id]]] : []; }));
   const waits = jobs.flatMap((j) => {
     const run = runs.get(j.id);
     if (!run || run.state !== "running") return [];
@@ -64,7 +72,7 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: 
       </div>
       {missing && <p className="jb-note">{missing}</p>}
       {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
-      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} viewSwitch={<ViewSwitch view="map" where="bar" />} newJob={owner ? <NewJobPlus /> : null} marks={overviewMarks(jobs, runs)} />}
+      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} viewSwitch={<ViewSwitch view="map" where="bar" />} newJob={owner ? <NewJobPlus /> : null} marks={overviewMarks(jobs, runs)} recaps={recaps} />}
       {view === "list" && waits.length > 0 && (
         <section className="jb-glass jb-waits" aria-label="Waiting on you">
           <div className="jb-row"><b>Waiting on you</b><span className="jb-chip you">{waits.length}</span><span className="jb-sub">Each one holds a job until you do it.</span></div>
@@ -100,6 +108,7 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more }: 
               <div className="jb-grow jb-col">
                 <div className="jb-dots">{(run ? run.steps : j.steps).map((s) => { const r = rows.find((x) => x.key === s.key); return <i key={s.key} className={`jb-d ${r ? DOT[r.state] : "todo"}`} />; })}</div>
                 <span className="jb-now">{now}</span>
+                {recaps[j.id] && <RecapLine card={recaps[j.id]} size="s" />}
               </div>
               <span className="jb-handed">{startWords(j.start)} · {j.steps.filter((s) => s.kind === "you").length} of {j.steps.length} steps are yours</span>
               <span className={`jb-chip ${chip.cls}`}>{chip.label}</span>
@@ -155,11 +164,17 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {}, coords = {} }: {
+  /** What each tool step changed, by step key (changes list, decided 2026-12-17): its cards as they stand and what wasn't made. */
+  changes?: Readonly<Record<string, readonly StepChange[]>>;
+  /** The coordinator's looks at each step of this run (jobs unblock slice 3), by step key. */
+  coords?: Readonly<Record<string, StepCoord>>;
   job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; tz: string; canAct: boolean; owner: boolean;
   models: Readonly<Record<string, string>>; tools: Readonly<Record<string, string>>; missing?: string;
   /** Each tool step's level and OPERATOR's suggestion, by step key (slice 3). */
   handoffs?: Readonly<Record<string, StepHandoff>>;
+  /** Each ended run's recap as a row, by run id (run recaps slice 3). */
+  runCards?: Readonly<Record<string, RecapCard>>;
   /** Each checked writing step's record of Looks good, by step key (slice 3). */
   checks?: Readonly<Record<string, ReturnType<typeof checkClean>>>;
   undoMinutes?: number;
@@ -178,6 +193,8 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   desk?: { files: readonly DeskView[] } | { missing: string };
   /** What of this run is on the desk already: its files by id, and the steps whose words were kept (with the file's name). */
   onDesk?: { files: readonly string[]; words: Readonly<Record<string, string>> };
+  /** A finished run's recap (run recaps slice 1), made in code from its steps; null while it runs or before a run. */
+  recap?: Recap | null;
 }) {
   const map = run ? run.steps : job.steps;
   const deskFiles = desk && "files" in desk ? desk.files : [];
@@ -197,7 +214,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   const openKey = (steps.find((x) => x.state === "yours" || x.state === "holding" || x.state === "blocked") ?? steps.find((x) => x.state === "doing" || x.state === "queued"))?.key ?? null;
   const uses = [...new Map(map.flatMap((s) => (marks[s.key] ?? NO_MARKS).tools).map((m) => [m.name, m])).values()];
   const stepsList = (
-        <section aria-label="Steps" className={`jb-steps${going ? " live" : ""}`}>
+        <section id="steps" aria-label="Steps" className={`jb-steps${going ? " live" : ""}`}>
           <div className="jb-shead"><span>Steps</span>{uses.length > 0 && <span className="jb-uses">Uses {uses.map((m) => <Mark key={m.name} m={m} size="s" />)}</span>}</div>
           <div className="jb-slist">
           {map.map((s, i) => {
@@ -247,9 +264,10 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                     {s.kind === "action" && handoffs[s.key] && <><span className="jb-fk">Level</span><span className="jb-fv"><StepLevel jobId={job.id} stepKey={s.key} allow={handoffs[s.key].level !== "draft"} owner={owner} canAct={canAct} undoMinutes={undoMinutes} /></span></>}
                   </div>
                   {going && (st === "doing" || st === "queued") && <PulseLine stepKey={s.key} />}
+                  {going && st === "queued" && r?.why?.startsWith(BUSY) && <div className="jb-inner"><span className="jb-chip grey">{BLOCK_WHO.us}</span><span>The browser was busy (too many open at once). Waiting, then trying again by itself. Try {busyWaits(r.why)} of {UNSTICK_CAPS.busyWaits}.</span></div>}
                   <span className={`jb-done ${st === "done" ? "ok" : ""}`}>{st === "done" ? "✓ " : ""}Done when: {doneWords(s)}</span>
                   {r?.output && st !== "yours" && (
-                    <details className="jb-out" open={st === "done" && r.output.length < 600}>
+                    <details className="jb-out" open={!recap && st === "done" && r.output.length < 600}>
                       <summary>{s.kind === "model" || s.kind === "action" ? "What it handed on (the model’s words)" : s.kind === "claude" ? (run?.practice ? "Result" : "What it handed on (the Claude session’s words)") : s.kind === "compare" ? `What it handed on (your pick${r.value === 2 ? ", B" : r.value === 1 ? ", A" : ""})` : "Result"}</summary>
                       <p>{r.output}</p>
                     </details>
@@ -274,12 +292,16 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                     const ins = s.waitsOn.flatMap((k) => files[k] ?? []);
                     return ins.length ? <div className="jb-inner"><span className="jb-lab">Ready to download</span><StepFiles files={ins} /></div> : null;
                   })()}
-                  {s.kind === "action" && run?.practice && r?.previews?.length ? (
-                    <div className="jb-inner">
-                      <span className="jb-lab">Preview · would have been {r.previews.length === 1 ? "1 card" : `${r.previews.length} cards`}, nothing was sent</span>
-                      {r.previews.map((p, k) => <div key={k} className="jb-prev"><b>{p.title}</b>{p.lines.map((l, m) => <span key={m}>{l}</span>)}</div>)}
-                    </div>
-                  ) : null}
+                  {s.kind === "action" && run?.practice && r?.previews?.some((p) => !p.refused) ? (() => {
+                    const pv = r.previews!.filter((p) => !p.refused);
+                    return (
+                      <div className="jb-inner">
+                        <span className="jb-lab">Preview · would have been {pv.length === 1 ? "1 card" : `${pv.length} cards`}, nothing was sent</span>
+                        {pv.map((p, k) => <div key={k} className="jb-prev"><b>{p.title}</b>{p.lines.map((l, m) => <span key={m}>{l}</span>)}</div>)}
+                      </div>
+                    );
+                  })() : null}
+                  {s.kind === "action" && changes[s.key]?.length ? <StepChanges rows={changes[s.key]} tz={tz} /> : null}
                   {s.kind === "claude" && inClaude[s.key] && (st === "holding" || st === "done" || st === "blocked") && (
                     <InClaude task={tasks[s.task] ?? "The Claude task"} url={inClaude[s.key].url} firedAt={inClaude[s.key].firedAt} finishedAt={inClaude[s.key].finishedAt} going={st === "holding"} />
                   )}
@@ -288,7 +310,19 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
                   ) : null}
                   {st === "holding" && s.kind !== "claude" && <div className="jb-inner"><span>Its approval card is in your Inbox. The job moves on once it’s approved and applied.</span><Link href="/inbox" className="jb-btn">Open the Inbox</Link></div>}
                   {st === "blocked" && r && <BlockBox jobId={job.id} stepId={r.id} why={r.why} kind={s.kind} canAct={canAct && going} owner={owner} />}
-                  {mine && r && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
+                  {coords[s.key]?.looks.length ? <CoordBox coord={coords[s.key]} jobId={job.id} n={i + 1} now={s.kind === "model" || s.kind === "action" ? s.instructions : ""} going={st === "queued" || st === "doing"} again={readAgain(r?.why)} owner={owner} models={models} /> : null}
+                  {mine && r?.ask && !r.ask.answer && (s.kind === "model" || s.kind === "action") && (canAct
+                    ? <AskBox jobId={job.id} stepId={r.id} n={i + 1} question={r.ask.question} options={r.ask.options} why={r.ask.why} from={r.ask.from} owner={owner} />
+                    : <span className="jb-sub">Waiting on an approver to answer: {r.ask.question}</span>)}
+                  {st === "done" && r?.gaps?.length ? (
+                    <div className="jb-inner jb-gaps">
+                      <span className="jb-chip gap">Done, with gaps</span>
+                      <span className="jb-lab">What it couldn’t give (the model’s words)</span>
+                      <ul>{r.gaps.map((g) => <li key={g}>{g}</li>)}</ul>
+                      <span className="jb-sub">Handed on to the next step marked as gaps.{r.ask?.from === "gap" && r.ask.answer ? " You chose to carry on without it." : ""}</span>
+                    </div>
+                  ) : null}
+                  {mine && r && !r.ask && s.kind === "model" && (canAct ? <CheckStep jobId={job.id} stepId={r.id} output={r.output ?? ""} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} /> : <span className="jb-sub">Waiting on an approver to check it.</span>)}
                   {mine && r && s.kind === "compare" && (canAct
                     ? <ComparePick jobId={job.id} stepId={r.id} drafts={draftsOf(r.previews).map((d) => ({ side: d.side, label: models[d.model] ?? d.model, text: d.text }))} score={scores[s.key]?.picks ? scoreWords(scores[s.key], (id) => models[id] ?? id) : null} note={r.why?.startsWith(SENT_BACK) ? r.why.slice(r.why.indexOf("Their note: ") + 12) : null} />
                     : <span className="jb-sub">Waiting on an approver to pick one.</span>)}
@@ -328,6 +362,15 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
         <span className="jb-runs">{runButtons}</span>
       </div>
       {missing && <p className="jb-note">{missing}</p>}
+      {run && !run.practice && (() => {
+        const sum = changesLine(changeCounts(Object.values(changes).flat()));
+        return sum ? (
+          <section className="jb-changed" aria-label="What this run changed">
+            <b>{sum.line}</b>
+            <span className="jb-changed-chips">{sum.chips.map((c) => <span key={c.label} className={`jb-chip ${TONE_CHIP[c.tone]}`}>{c.label}</span>)}</span>
+          </section>
+        ) : null;
+      })()}
       {job.start_note && <p className="jb-note">{job.start_note}</p>}
       {firstBlock && (
         <a className="jb-jump" href={`#step-${firstBlock.key}`}>
@@ -339,7 +382,8 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
         <div className="jb-banner"><b>Practice run.</b> Real data and real models, but every send or write only shows as a preview, and your steps are answered here. Nothing leaves the business.</div>
       )}
       {run && run.version !== job.version && <p className="jb-note">This run uses the map as it was when it started (version {run.version}); the map has changed since.</p>}
-      <JobTabs desk={desk && "files" in desk ? desk.files.length : null}>
+      <JobTabs desk={desk && "files" in desk ? desk.files.length : null} recap={!!recap}>
+        {recap && run && <div className="jb-recapwrap"><RunRecap recap={recap} practice={run.practice} jobId={job.id} /></div>}
         {going && run ? <JobPulse runId={run.id} sig={pulseKey(steps)}>{stepsList}</JobPulse> : stepsList}
         <aside className="jb-side">
           {offers.map((s) => (
@@ -363,8 +407,14 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
             <span className="jb-lab">Runs</span>
             {!runs.length && <span className="jb-sub">Not run yet. A practice run sends nothing: start there.</span>}
             {runs.map((x) => (
-              <Link key={x.id} href={`/jobs/${job.id}?run=${x.id}`} className={`jb-runrow ${run?.id === x.id ? "on" : ""}`}>
-                <span>{x.practice ? "Practice" : "Run"} · {when(x.started_at, tz)}</span><span className="jb-sub">{x.state === "running" ? "going" : x.state} · {money(x.spent_usd)}</span>
+              <Link key={x.id} href={`/jobs/${job.id}?run=${x.id}`} className={`jb-runrow ${run?.id === x.id ? "on" : ""}${runCards[x.id] ? " rcrow" : ""}`}>
+                {/* an ended run shows its recap: a thumbnail and its headline (run recaps slice 3) */}
+                {runCards[x.id] ? <>
+                  <RecapThumb card={runCards[x.id]} />
+                  <span className="jb-runrow-t"><span className="jb-runrow-top"><span>{x.practice ? "Practice" : "Run"} · {when(x.started_at, tz)}</span><span className="jb-sub">{x.state} · {money(x.spent_usd)}</span></span><span className="rc-run-line">{runCards[x.id].line}</span></span>
+                </> : <>
+                  <span>{x.practice ? "Practice" : "Run"} · {when(x.started_at, tz)}</span><span className="jb-sub">{x.state === "running" ? "going" : x.state} · {money(x.spent_usd)}</span>
+                </>}
               </Link>
             ))}
           </div>
@@ -462,6 +512,8 @@ function BlockBox({ jobId, stepId, why, kind, canAct, owner }: { jobId: string; 
     if (f === "retry") return canAct ? <RetryStep key={f} jobId={jobId} stepId={stepId} dark={dark} /> : null;
     if (f === "card") return <Link key={f} href="/inbox" className={cls}>{FIX_WORDS.card}</Link>;
     if (f === "task") return owner ? <Link key={f} href={TASKS_HREF} className={cls}>{FIX_WORDS.task}</Link> : null;
+    if (f === "give") return owner ? <GiveSignIn key={f} jobId={jobId} stepId={stepId} label={FIX_WORDS.give} /> : null;
+    if (f === "reconnect" || f === "signin") return owner && b.href ? <Link key={f} href={b.href} className={cls}>{FIX_WORDS[f]}</Link> : null;
     return owner ? <Link key={f} href={edit} className={cls}>{FIX_WORDS[f]}</Link> : null;
   };
   const btns = [b.fix && btn(b.fix, true), b.alt && btn(b.alt, false)].filter(Boolean);
@@ -471,8 +523,10 @@ function BlockBox({ jobId, stepId, why, kind, canAct, owner }: { jobId: string; 
       <span className="jb-lab">What happened</span>
       <p>{b.what}{b.quote && <> In its words: <q>{b.quote}</q></>}</p>
       <span className="jb-lab">What you can do</span>
-      <p>{b.todo}{!owner && (b.fix === "save" || b.fix === "budget" || b.fix === "edit") ? " Only the owner can change the map." : ""}</p>
+      <p>{b.todo}{!owner && (b.fix === "save" || b.fix === "budget" || b.fix === "edit") ? " Only the owner can change the map." : ""}{!owner && (b.fix === "give" || b.fix === "reconnect" || b.fix === "signin") ? " Only the owner can do this." : ""}</p>
+      {b.found && <span className="jb-sub">{b.found}</span>}
       {btns.length > 0 && <div className="jb-row wrap">{btns}</div>}
+      {b.then && <span className="jb-sub">{b.then}</span>}
       {why && <details className="jb-why"><summary>Details</summary><code>{why}</code></details>}
     </div>
   );
@@ -495,5 +549,72 @@ function ViewSwitch({ view, where }: { view: "map" | "list"; where: "head" | "ba
         <svg {...ic} className="ov-vic"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg><span className="ov-vtx">List</span>
       </Link>
     </nav>
+  );
+}
+
+// What a tool step changed (changes list, decided 2026-12-17): each card as it stands now, read from the card, and what the
+// safety check refused before a card was made. Titles and reasons are data; the words beside them are code's.
+const TONE_CHIP: Readonly<Record<ChangeTone | "notmade", string>> = { live: "green", waiting: "you", no: "grey", bad: "red", notmade: "red" };
+function StepChanges({ rows, tz }: { rows: readonly StepChange[]; tz: string }) {
+  const waiting = rows.some((r) => r.tone === "waiting");
+  const notMade = rows.some((r) => r.tone === "notmade");
+  return (
+    <div className="jb-inner jb-chg">
+      <span className="jb-lab">What this step changed</span>
+      <ul className="jb-chg-list">
+        {rows.map((c, k) => {
+          const head = (
+            <>
+              <span className="jb-chg-t"><b>{c.title}</b><span>{c.what}</span></span>
+              <span className={`jb-chip ${TONE_CHIP[c.tone]}`}>{c.words}</span>
+              {c.at && <span className="jb-chg-at">{when(c.at, tz)}</span>}
+            </>
+          );
+          return (
+            <li key={k}>
+              {c.fields.some((f) => f.before !== null || f.after) ? (
+                <details><summary>{head}</summary>
+                  <div className="jb-chg-ba">{c.fields.map((f) => (
+                    <div key={f.label} className="jb-chg-f"><span className="jb-lab">{f.label}</span>
+                      {f.before !== null && <p><span className="jb-chg-k">Before</span>{f.before || "(empty)"}</p>}
+                      <p><span className="jb-chg-k">After</span>{f.after}</p>
+                    </div>
+                  ))}</div>
+                </details>
+              ) : <div className="jb-chg-row">{head}</div>}
+            </li>
+          );
+        })}
+      </ul>
+      {notMade && <span className="jb-sub">Not made: the safety check refused these before a card was made, so nothing changed. The next batch or run tries them again.</span>}
+      {waiting && <Link href="/inbox" className="jb-btn">Open the Inbox</Link>}
+    </div>
+  );
+}
+
+/**
+ * The coordinator's looks at one step (jobs unblock slice 3, mockup "OPERATOR job coordinator"): what it did, in its own
+ * words, labelled as such, with its model and cost. A suggestion for new directions shows beside the old ones, with Use this
+ * on Edit map for the owner: it goes in only when they save.
+ */
+function CoordBox({ coord, jobId, n, now, going, again, owner, models }: { coord: StepCoord; jobId: string; n: number; now: string; going: boolean; again: string | null; owner: boolean; models: Readonly<Record<string, string>> }) {
+  const last = coord.looks.at(-1)!;
+  const usd = coord.looks.reduce((t, l) => t + l.usd, 0);
+  const suggest = coord.suggest && coord.suggest.directions.trim() !== now.trim() ? coord.suggest : null;
+  return (
+    <div className="jb-inner jb-coord">
+      <span className="jb-lab">Coordinator · its words · {shortName(models[last.model] ?? last.model)}{usd > 0 ? ` · ${money(usd)}` : ""}</span>
+      {coord.looks.map((l, k) => (
+        <span key={k} className="jb-coord-line"><b>{MOVE_WORDS[l.move]}{l.case === "refused" ? " (refused changes)" : ""}:</b> “{l.words}”</span>
+      ))}
+      {going && again ? <span className="jb-sub">Trying again with its note now. The safety check still looks at every change.</span> : null}
+      {suggest ? (
+        <div className="jb-coord-diff">
+          <div><span className="jb-lab">Now</span><p>{now || "(no directions)"}</p></div>
+          <div><span className="jb-lab">Suggested</span><p>{suggest.directions}</p></div>
+        </div>
+      ) : null}
+      {suggest && owner ? <div className="jb-row wrap"><Link href={`/jobs/${jobId}/edit#step-${n}`} className="jb-btn dark">Use this on Edit map</Link><span className="jb-sub">It goes in only when you save.</span></div> : null}
+    </div>
   );
 }

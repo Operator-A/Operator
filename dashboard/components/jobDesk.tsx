@@ -64,10 +64,13 @@ export function PutOnDesk({ jobId, runId, fileId, stepKey, on, as }: { jobId: st
   );
 }
 
-/** The phone's Run / Desk · n / Runs tabs (the Phone desk board): one part of the job page at a time; desktop shows all. */
-export function JobTabs({ desk, children }: { desk: number | null; children: ReactNode }) {
-  const [tab, setTab] = useState<"run" | "desk" | "runs">("run");
-  const tabs = [["run", "Run"], ...(desk === null ? [] : [["desk", `Desk · ${desk}`]]), ["runs", "Runs"]] as const;
+/**
+ * The phone's Recap / Run / Desk · n / Runs tabs (the Phone desk board; Recap from run recaps slice 1): one part of the job page
+ * at a time; desktop shows all. A finished run opens on its recap.
+ */
+export function JobTabs({ desk, recap = false, children }: { desk: number | null; recap?: boolean; children: ReactNode }) {
+  const [tab, setTab] = useState<"recap" | "run" | "desk" | "runs">(recap ? "recap" : "run");
+  const tabs = [...(recap ? [["recap", "Recap"]] : []), ["run", recap ? "Steps" : "Run"], ...(desk === null ? [] : [["desk", `Desk · ${desk}`]]), ["runs", "Runs"]] as const;
   return (
     <>
       <nav className="jd-tabs phone-only" aria-label="Job page">

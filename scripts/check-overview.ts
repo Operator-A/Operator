@@ -112,7 +112,7 @@ const rules = read("core/overview-rules.ts");
 assert.ok(!/import[^;]+from "[^"]*(llm|runner|gateway|db|jobmaps)"/.test(rules), "the map's rules ask no model and read nothing");
 const home = read("app/(room)/page.tsx");
 assert.ok(/Promise\.all\(\[searchParams, requireSession\(\), getTz\(\), listJobs\(\), handoffHistory\(\)\]\)/.test(home), "Home reads in one parallel round");
-assert.ok(/await jobHandoffs\(got\.jobs\)\.catch\(\(\) => new Map\(\)\)/.test(home), "one trust read for every tool step; unreadable reads as Ask me");
+assert.ok(/await Promise\.all\(\[jobHandoffs\(got\.jobs\)\.catch\(\(\) => new Map\(\)\)/.test(home), "one trust read for every tool step; unreadable reads as Ask me");
 assert.ok(/view === "list" \? "list" : "map"|v === "list" \? "list" : "map"/.test(home), "Map is the default view");
 assert.ok(/redirect\("\/\?view=list"\)/.test(read("app/(room)/jobs/page.tsx")), "/jobs opens Home's List view");
 const jobsView = read("dashboard/components/jobs.tsx");

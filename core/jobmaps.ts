@@ -8,6 +8,7 @@ import "server-only";
 // A practice run's steps are previews (trigger "preview", nothing delivered): no card is made and nothing is sent.
 // Outputs, previews and answers are a model's or a person's words and data: they never pick a recipient, URL, product or
 // category, and the gateway and integrations never read them (lint).
+import { cleanRecap, type RecapLayout } from "@/core/recap-layout-rules";
 import { db } from "@/core/db";
 import { overviewSig, stepId, whoCounts, type DayRow } from "./overview-rules";
 import { saveSpecVersion, activateSpecVersion, RUN_LIMITS, type AgentSpec } from "@/core/agent-spec";
@@ -27,6 +28,12 @@ import { deskFilesById, deskKinds } from "@/core/job-desk";
 import { READ_CAPS, deskIdsOf, deskLine, isDeskId, fenceFile, nameLine, pdfPages, readAs, readLine, readProblem, readTokens, type ReadAs } from "@/core/job-desk-rules";
 import { FILES_MISSING, fileBytes, fileLink, filesInRun, keepFile, oneFile, pickFile, runFiles, stepFiles, takeUpload, uploadSlot, type FileView } from "@/core/job-files";
 import { audit } from "@/core/audit";
+import { unstickFacts } from "@/core/unstick";
+import { rememberLine, ANSWERED, ASK_YOU, GAP_OPTIONS, JOB_ASK_CAPS, NEEDS_YOU, NO_ANSWER, SKIPPED, answerNote, askExpired, askRules, cleanAnswer, cleanAsk, gapAsk, gapsWords, missingOf, readAsk, readGaps, type StepAsk } from "@/core/job-ask-rules";
+import type { ToolDef } from "@/core/tools/types";
+import { listSites, setSitePicks } from "@/core/browser-sites";
+import { SITE_CAPS } from "@/core/browser-site-rules";
+import { UNSTICK_CAPS, busyWaits, busyWhy, fixWhy, readFix, resumable, stuckOf, triesAgain } from "@/core/unstick-rules";
 import { modelClient } from "@/integrations/llm";
 import { modelDef } from "@/integrations/models";
 import { costUsd } from "@/integrations/anthropic";
@@ -35,12 +42,15 @@ import { COMPARE_CAPS, PICK_VALUE, cleanDraft, comparePrompt, draftPreviews, dra
 import { resolveTeammates } from "@/core/teammates";
 import { enableTasks, taskIds } from "@/core/claude-tasks";
 import { fireTask, sessionsOf, type ClaudeSession } from "@/core/claude-agents";
+import { notMadeOf } from "@/core/step-changes-rules";
+import { lookAt } from "@/core/coordinator";
+import { COORD_START, againNote, againWhy, lookable, readAgain, readCoordSetting, type CoordCase, type CoordSetting, type Move } from "@/core/coordinator-rules";
 import { practiceStepWords, stepFireNote } from "@/core/routine-rules";
 import { acceptOffer, declineOffer, listTrust, setLevel, standingsOf } from "@/core/trust";
 import { LEVEL_WORDS, TRUST, effectiveLevel, levelFor, type Level } from "@/core/trust-rules";
 import type { ToolName } from "@/core/gateway/policy";
 import {
-  BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, TOO_MUCH_TO_READ, TOO_LONG_TO_HAND_ON, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone, readNothing, NOTHING_WORDS, BATCHES_FULL, batchOf, nextBatch,
+  BY_HAND, DOER_DAILY_USD, DOER_PREFIX, readCheck, sentBackWhy, TOO_MUCH_TO_READ, TOO_LONG_TO_HAND_ON, checkClean, SENT_BACK, JOBMAP_CAPS, JOBMAP_TRIGGER, PRACTICE_TRIGGER, calc, holdOf, operandValue, preflight, previewOf, readAnswer, readDone, readNothing, NOTHING_WORDS, BATCHES_FULL, batchOf, nextBatch, nextBatchWhy,
   claimable, deptChoices, pulseKey, readDept, pulseLine, readMap, readStart, startsBetween, runStateOf, startable, stepCap, stepPrompt, pickChoices, PICK_NONE, type ActionStep, type Catalog, type JobMap, type JobStep, type ModelStep, type YouStep, type PreflightFacts,
   CLAUDE_BLOCK, claudeStepOutcome, type ClaudeStep, givesPictures, type PictureStep, type CompareStep, type VideoStep, type JobStart, type Preview, type Problem, type PulseStep, type RunState, type RunStepRow, type StepState,
 } from "@/core/jobmap-rules";
@@ -66,15 +76,34 @@ const MISSING = "Jobs need the migration 20270225090000_job_maps.sql applied fir
 const missing = (m: string) => (/job_map|relation .* does not exist|shown/i.test(m) ? MISSING : m);
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 
-export interface JobRow { id: string; title: string; why: string | null; steps: JobStep[]; version: number; budget_usd: number; updated_at: string; start: JobStart; last_fired_at: string | null; start_note: string | null; from_chain: string | null; department: string | null }
+export interface JobRow { id: string; title: string; why: string | null; steps: JobStep[]; version: number; budget_usd: number; updated_at: string; start: JobStart; last_fired_at: string | null; start_note: string | null; from_chain: string | null; department: string | null; recap: RecapLayout | null; coordinator: CoordSetting }
 export interface RunRow { id: string; job_id: string; version: number; practice: boolean; state: "running" | "done" | "stopped"; steps: JobStep[]; budget_usd: number; spent_usd: number; started_by: string; started_at: string; ended_at: string | null }
-export interface StepRow { id: string; run_id: string; key: string; idx: number; state: StepState; output: string | null; value: number | null; previews: Preview[] | null; action_ids: string[]; agent_run_id: string | null; attempts: number; why: string | null; cost_usd: number; answered_by: string | null; started_at: string | null; ended_at: string | null }
+export interface StepRow { id: string; run_id: string; key: string; idx: number; state: StepState; output: string | null; value: number | null; previews: Preview[] | null; action_ids: string[]; agent_run_id: string | null; attempts: number; why: string | null; cost_usd: number; answered_by: string | null; started_at: string | null; ended_at: string | null;
+  /** Jobs unblock slice 2: the step's question and its gaps, read apart (asksOf) so pages work before that migration. */
+  ask?: StepAsk | null; gaps?: string[] }
+
+/**
+ * Each step's question and gaps (jobs unblock slice 2), in one read apart from the step columns, so every page keeps
+ * working before 20270317090000_job_step_ask.sql is applied (then it is empty). `ok` says whether the columns are there.
+ */
+export async function asksOf(ids: readonly string[]): Promise<{ ok: boolean; by: Map<string, { ask: StepAsk | null; gaps: string[] }> }> {
+  const by = new Map<string, { ask: StepAsk | null; gaps: string[] }>();
+  if (!ids.length) return { ok: true, by };
+  const { data, error } = await db().from("job_map_steps").select("id, ask, gaps").in("id", [...ids].slice(0, 500));
+  if (error) return { ok: false, by };
+  for (const r of data ?? []) by.set(r.id as string, { ask: readAsk(r.ask), gaps: readGaps(r.gaps) });
+  return { ok: true, by };
+}
+const withAsks = async (rows: StepRow[]): Promise<StepRow[]> => {
+  const { by } = await asksOf(rows.filter((r) => r.state !== "waiting").map((r) => r.id)).catch(() => ({ by: new Map() }));
+  return rows.map((r) => (by.has(r.id) ? { ...r, ...by.get(r.id)! } : r));
+};
 
 // every column, so the pages keep working before 20270227090000_job_starts.sql adds start, last_fired_at, start_note, from_chain
 const J_COLS = "*";
 const R_COLS = "id, job_id, version, practice, state, steps, budget_usd, spent_usd, started_by, started_at, ended_at";
 const S_COLS = "id, run_id, key, idx, state, output, value, previews, action_ids, agent_run_id, attempts, why, cost_usd, answered_by, started_at, ended_at";
-const asJob = (r: Record<string, unknown>): JobRow => ({ ...(r as unknown as JobRow), steps: (r.steps as JobStep[]) ?? [], budget_usd: num(r.budget_usd), start: readStart(r.start).start, last_fired_at: (r.last_fired_at as string) ?? null, start_note: (r.start_note as string) ?? null, from_chain: (r.from_chain as string) ?? null, department: readDept(r.department) || null });
+const asJob = (r: Record<string, unknown>): JobRow => ({ ...(r as unknown as JobRow), steps: (r.steps as JobStep[]) ?? [], budget_usd: num(r.budget_usd), start: readStart(r.start).start, last_fired_at: (r.last_fired_at as string) ?? null, start_note: (r.start_note as string) ?? null, from_chain: (r.from_chain as string) ?? null, department: readDept(r.department) || null, recap: cleanRecap(r.recap, (r.steps as JobStep[]) ?? []), coordinator: readCoordSetting(r.coordinator) });
 const asRun = (r: Record<string, unknown>): RunRow => ({ ...(r as unknown as RunRow), steps: (r.steps as JobStep[]) ?? [], budget_usd: num(r.budget_usd), spent_usd: num(r.spent_usd) });
 const asStep = (r: Record<string, unknown>): StepRow => ({ ...(r as unknown as StepRow), value: r.value == null ? null : num(r.value), cost_usd: num(r.cost_usd), action_ids: (r.action_ids as string[]) ?? [] });
 const mapOf = (r: { title: string; why: string | null; budget_usd: number; steps: JobStep[]; start?: JobStart }): JobMap => ({ title: r.title, why: r.why ?? "", budgetUsd: r.budget_usd, steps: r.steps, start: r.start });
@@ -127,7 +156,7 @@ export async function getJob(id: string, runId?: string | null): Promise<{ job: 
   const run = (runId && runs.find((x) => x.id === runId)) || runs[0] || null;
   const { data: s, error } = run ? await db().from("job_map_steps").select(S_COLS).eq("run_id", run.id).order("idx") : { data: [], error: null };
   if (error) return { missing: missing(error.message) };
-  return { job: asJob(j.data as Record<string, unknown>), runs, run, steps: (s ?? []).map((x) => asStep(x as Record<string, unknown>)) };
+  return { job: asJob(j.data as Record<string, unknown>), runs, run, steps: await withAsks((s ?? []).map((x) => asStep(x as Record<string, unknown>))) };
 }
 /** The Overview map's poll (docs/overview.md): the steps of every running run, as one signature, so the map is drawn again
  *  only when a step changed. Reads only. */
@@ -265,7 +294,16 @@ export async function saveJob(id: string | null, raw: unknown, me: { email: stri
     const steps = await settleDoers(tm.steps.map((s) => (s.kind === "model" || s.kind === "action" ? (s.teammate ? s : { ...s, doer: had.get(s.key) }) : s.kind === "picture" || s.kind === "video" ? { ...s, doer: had.get(s.key) } : s.kind === "compare" ? { ...s, doer: had.get(s.key), doerB: hadB.get(s.key) } : s)), me.email, mates);
     // saving is the grant: a Claude task a step names is switched on so its starts run (never by a request, only this save)
     await enableTasks(steps.flatMap((s) => (s.kind === "claude" ? [s.task] : [])));
-    const row = { title: map.title, why: map.why || null, ...(map.department || before?.department ? { department: map.department || null } : {}), steps, budget_usd: map.budgetUsd, updated_at: new Date().toISOString(), start: map.start ?? BY_HAND };
+    // the recap layout (run recaps slice 2): the editor sends it; a save that names none (a chat's Save changes) keeps the
+    // saved one, cleaned against the new steps. Written only once there is one, so a save works before its migration.
+    const sent = !!raw && typeof raw === "object" && "recap" in raw;
+    const recap = cleanRecap(sent ? map.recap : before?.recap, steps);
+    // the coordinator setting (jobs unblock slice 3): written once it differs from where every job starts, or was saved
+    // before, so a save works before its migration; a save that names none keeps the saved one
+    const coordinator = map.coordinator ?? before?.coordinator ?? COORD_START;
+    const coordSaved = !!before && JSON.stringify(before.coordinator) !== JSON.stringify(COORD_START);
+    const coordCols = coordSaved || JSON.stringify(coordinator) !== JSON.stringify(COORD_START) ? { coordinator } : {};
+    const row = { title: map.title, why: map.why || null, ...(map.department || before?.department ? { department: map.department || null } : {}), ...(recap || before?.recap ? { recap } : {}), ...coordCols, steps, budget_usd: map.budgetUsd, updated_at: new Date().toISOString(), start: map.start ?? BY_HAND };
     if (before) {
       const { error } = await db().from("job_maps").update({ ...row, version: before.version + 1 }).eq("id", before.id).eq("version", before.version);
       if (error) return { ok: false, text: missing(error.message) };
@@ -476,30 +514,82 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
   if (reading && reading.usd > cap) return block(`Reading its files would cost about $${reading.usd.toFixed(2)}, more than the $${cap.toFixed(2)} this step may spend.`);
   // a tool step goes on in batches by itself when it has more cards than one run may stage (decided 2026-12-16): the
   // cards earlier batches staged are kept on the row (previews, and action_ids on a real run), written by code
-  const earlier: Preview[] = s.kind === "action" ? (row.previews ?? []) : [];
-  const batch = batchOf(earlier.length, MAX_ACTIONS);
+  const earlier: Preview[] = s.kind === "action" ? (row.previews ?? []).filter((p) => !p.refused) : [];
+  const batch = batchOf(earlier.length, MAX_ACTIONS, row.why);
   const already = new Set(earlier.flatMap((p) => (p.target ? [p.target] : [])));
-  const prompt = (reading?.before ?? "") + stepPrompt({ job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key), ...(s.kind === "action" ? { perRun: MAX_ACTIONS, batch: { n: batch, earlier: earlier.map((p) => p.title) } } : {}) });
+  // gaps and questions (jobs unblock slice 2): one question a try, at most JOB_ASK_CAPS.perStepRun for the step in this run;
+  // the answer comes back fenced as the owner's words. ask_you only holds the question: code saves it after a finished run.
+  const asks = await asksOf([stepId]).catch(() => ({ ok: false, by: new Map() }));
+  const prior: StepAsk | null = asks.by.get(stepId)?.ask ?? null;
+  const canAsk = asks.ok && (prior?.n ?? 0) < JOB_ASK_CAPS.perStepRun;
+  // the coordinator's note from its last look (jobs unblock slice 3) goes into this try fenced, like an owner's answer
+  const coordNote = readAgain(row.why);
+  const answer = row.why?.startsWith(ANSWERED) && prior?.answer ? answerNote(prior) : coordNote ? againNote(coordNote) : null;
+  let asked: { question: string; options: string[]; why: string | null } | null = null;
+  const askTool: ToolDef = {
+    id: ASK_YOU, label: "Ask the owner one question", kind: "report", group: "desk", trusted: true, needs: [], costUsd: 0,
+    detail: `Asks the owner one short question (at most ${JOB_ASK_CAPS.questionChars} characters) about a fact only they have. Give 2 to ${JOB_ASK_CAPS.maxOptions} short options split with |, or none for a typed answer. Never for a password, card number, key or code. Saved after you finish; their answer comes in your next try`,
+    params: [
+      { name: "question", type: "text", maxLength: JOB_ASK_CAPS.questionChars, description: "The question, short enough to read on a phone." },
+      { name: "options", type: "text", maxLength: JOB_ASK_CAPS.maxOptions * (JOB_ASK_CAPS.optionChars + 3), optional: true, description: "2 to 4 short answers split with |, or leave out for a typed answer." },
+      { name: "why", type: "text", maxLength: JOB_ASK_CAPS.whyChars, optional: true, description: "Why the step needs it, in a sentence." },
+    ],
+    collect: (input, held) => {
+      if (held.length || asked) return { problem: "one question a try" };
+      const q = cleanAsk(input);
+      if ("problem" in q) return q;
+      asked = q;
+      return { row: { question: q.question } };
+    },
+    deliver: async () => "held for the owner",
+  };
+  const askingRules = askRules({ missing: missingOf(s), canAsk });
+  const prompt = (reading?.before ?? "") + stepPrompt({ asking: askingRules, answer, job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key), ...(s.kind === "action" ? { perRun: MAX_ACTIONS, batch: { n: batch, earlier: earlier.map((p) => p.title) } } : {}) });
   let out: Awaited<ReturnType<typeof runExplore>> | null = null;
   try {
     const res = await withRun(s.doer, run.practice ? PRACTICE_TRIGGER : JOBMAP_TRIGGER, async (runId) => {
       await db().from("job_map_steps").update({ agent_run_id: runId }).eq("id", stepId);
       // a practice run delivers nothing (its actions stay staged, shown as previews); a real one proposes at the gateway
-      const r = await runExplore(spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: false, ...(already.size ? { already } : {}), ...(reading?.attach.length ? { attach: reading.attach } : {}) });
+      const r = await runExplore(canAsk ? { ...spec, tools: [...new Set([...spec.tools, ASK_YOU])] } : spec, { agentId: s.doer!, runId, prompt, deliver: !run.practice, trying: run.practice, chat: true, brief: false, ...(canAsk ? { tools: { ...TOOLS, [ASK_YOU]: askTool } } : {}), ...(already.size ? { already } : {}), ...(reading?.attach.length ? { attach: reading.attach } : {}) });
       // no brief here: a brief rewrites finish's result into one summary line, so the DONE line and the list the next
       // step needs would be lost (found in the first real practice run, 2026-12-13)
       out = r;
       return { status: r.status, summary: r.summary, tokensIn: r.tokensIn, tokensOut: r.tokensOut, costUsd: r.costUsd, metrics: r.metrics, ...(r.brief ? { brief: r.brief } : {}) };
     });
-    const cost = res.costUsd ?? 0;
+    let cost = res.costUsd ?? 0;
     await addSpend(run.id, cost);
     const r = out as Awaited<ReturnType<typeof runExplore>> | null;
-    if (res.status !== "ok" || !r || !r.finished) return block(`The run ${res.status === "skipped" ? "was skipped" : "didn't finish"}: ${res.summary.slice(0, 240)}`, { cost_usd: cost, agent_run_id: res.runId });
+    const jobName = (await jobTitle(run.job_id)) ?? "this job";
+    // the coordinator's one look (jobs unblock slice 3, decided 2026-12-17): only for a step that isn't done, or a tool step
+    // whose proposals the safety check refused, with nothing code can fix. Its move is read in code; null = no look ran.
+    const look = async (c: CoordCase, said: string, o: { canAsk: boolean; canGaps: boolean; refused?: readonly { title: string; why: string }[] }) => {
+      const got = await lookAt({ jobId: run.job_id, job: jobName, runId: run.id, stepId, doer: s.doer!, stepModel: s.model, cap: Math.max(0, (stepCap(run.budget_usd, run.spent_usd + cost) ?? 0)), step: { title: s.title, instructions: s.instructions, kind: s.kind }, n: idx + 1, of: run.steps.length, case: c, said, calls: (r?.steps ?? []).filter((x) => x.kind === "tool").map((x) => ({ tool: x.tool, ok: x.ok, output: x.output })), refused: o.refused ?? [], canAsk: o.canAsk, canGaps: o.canGaps }).catch(() => null);
+      if (!got) return null;
+      if (got.usd > 0) { await addSpend(run.id, got.usd); cost += got.usd; }
+      return got.move;
+    };
+    // a look's Try again: the step goes back in the queue with the note, which its next try gets fenced
+    const again = async (m: Extract<Move, { move: "again" }>, patch: Record<string, unknown>) => {
+      await db().from("job_map_steps").update({ state: "queued", why: againWhy(m.note), attempts, ...patch, cost_usd: row.cost_usd + cost }).eq("id", stepId).eq("state", "doing");
+      const jobId = await enqueue("jobmap_step", { stepId }, `jobmap:${stepId}:coord:${Date.now()}`);
+      if (jobId) await kick(origin, jobId);
+      return { outcome: `The coordinator sent it back with a note: ${m.note.slice(0, 200)}`, runId: res.runId };
+    };
+    if (res.status !== "ok" || !r || !r.finished) {
+      const why = `The run ${res.status === "skipped" ? "was skipped" : "didn't finish"}: ${res.summary.slice(0, 240)}`;
+      const m = res.status === "ok" ? await look("stuck", `${why}
+${r?.result ?? ""}`, { canAsk: false, canGaps: false }) : null;
+      if (m?.move === "again") return again(m, {});
+      return block(why, { cost_usd: row.cost_usd + cost, agent_run_id: res.runId });
+    }
     // an action step with truly nothing to propose: done with its why, only when it staged nothing at all
     const none = s.kind === "action" && !r.actions.length ? readNothing(r.result) : null;
     // this run's cards, added to the earlier batches' (a real run's ids come from the gateway's rows for this run)
     const mine = s.kind === "action" ? r.actions.map((a) => previewOf(a, TOOLS[a.tool]?.label ?? a.tool)) : [];
-    const allPreviews = [...earlier, ...mine].slice(0, JOBMAP_CAPS.batches * MAX_ACTIONS);
+    // what the safety check refused before a card was made, kept beside the cards so the step can say so: each batch
+    // replaces the last one's, since it tries them again (changes list, decided 2026-12-17)
+    const refusedNow: Preview[] = s.kind === "action" ? notMadeOf(r.steps, (t) => TOOLS[t]?.kind === "action", (t) => TOOLS[t]?.label ?? t).map((n) => ({ tool: s.action, title: n.title, lines: [], refused: n.why })) : [];
+    const allPreviews = [...[...earlier, ...mine].slice(0, JOBMAP_CAPS.batches * MAX_ACTIONS), ...refusedNow];
     // a card the gateway found already open for the same thing (an earlier run's) counts too: the step holds on it
     const myIds = s.kind === "action" && !run.practice ? [...((await db().from("agent_actions").select("id").eq("run_id", res.runId).limit(MAX_ACTIONS * 2)).data ?? []).map((a) => a.id as string), ...r.actions.flatMap((a) => (a.status === "duplicate" && a.actionId ? [a.actionId] : []))] : [];
     const allIds = [...new Set([...row.action_ids, ...myIds])];
@@ -517,10 +607,21 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     const tooLong = done.done && done.output.length > JOBMAP_CAPS.outputChars;
     if (tooLong) done = { done: false, why: `your result was ${done.output.length.toLocaleString("en-US")} characters, and the most a step may hand on is ${JOBMAP_CAPS.outputChars.toLocaleString("en-US")}. Keep every item, in shorter lines.`, output: done.output };
     const earlierWords = earlier.length ? `\n\nEarlier batches of this step staged ${earlier.length} ${earlier.length === 1 ? "card" : "cards"}:\n${earlier.map((p) => `- ${p.title}`).join("\n")}` : "";
-    const output = (done.output + earlierWords).slice(0, JOBMAP_CAPS.outputChars);
+    const gaps = done.done ? done.gaps ?? [] : [];
+    const output = (done.output + gapsWords(gaps) + earlierWords).slice(0, JOBMAP_CAPS.outputChars);
+    // the step waits on the owner's answer (jobs unblock slice 2): saved with its state in one write, so before the
+    // migration the write fails and the step goes on as before
+    const hold = async (q: { question: string; options: string[]; why: string | null }, from: StepAsk["from"]) => {
+      if (!(await askRoom())) return null;
+      const ask: StepAsk = { ...q, at: now(), n: (prior?.n ?? 0) + 1, from };
+      const { error } = await db().from("job_map_steps").update({ state: "yours", why: `${NEEDS_YOU} ${q.question}`.slice(0, 400), ask, ...(gaps.length ? { gaps } : {}), output, attempts, ...kept, cost_usd: row.cost_usd + cost }).eq("id", stepId).eq("state", "doing");
+      if (error) return null;
+      await advance(run.id, origin);
+      return { outcome: `${NEEDS_YOU} ${q.question}`, runId: res.runId };
+    };
     // more to read than one run may (docs/result-pages.md): another try reads the same, so it blocks now, not your fault
     if (!done.done && r.readCapHit) return block(`${TOO_MUCH_TO_READ} ${done.why}`, { output, cost_usd: row.cost_usd + cost });
-    // it staged as many cards as one run may and has more: the next batch starts by itself, with a fresh try
+    // it staged cards and has more (at the card cap or out of turns): the next batch starts by itself, with a fresh try
     const go = s.kind === "action" ? nextBatch({ staged: r.actions.length, perRun: MAX_ACTIONS, done: done.done, batch }) : null;
     if (go === "full") return block(BATCHES_FULL(allPreviews.length), { output, ...kept, cost_usd: row.cost_usd + cost });
     if (go === "more") {
@@ -529,20 +630,58 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
         const h = holdOf((acts ?? []).map((a) => a.status as string));
         if (h.state === "blocked") return block(h.why, { output, ...kept, cost_usd: row.cost_usd + cost });
       }
-      await db().from("job_map_steps").update({ state: "queued", why: null, attempts: 0, output, ...kept, cost_usd: row.cost_usd + cost }).eq("id", stepId).eq("state", "doing");
+      await db().from("job_map_steps").update({ state: "queued", why: nextBatchWhy(batch + 1), attempts: 0, output, ...kept, cost_usd: row.cost_usd + cost }).eq("id", stepId).eq("state", "doing");
       const jobId = await enqueue("jobmap_step", { stepId }, `jobmap:${stepId}:b${batch + 1}:${Date.now()}`);
       if (jobId) await kick(origin, jobId);
       return { outcome: `Staged ${r.actions.length} cards; batch ${batch + 1} of this step starts next.`, runId: res.runId };
     }
     if (!done.done) {
-      // one more try, with why it wasn't done; then Blocked with Run again
-      if (attempts <= JOBMAP_CAPS.retries) {
+      // what actually stopped it, read from the run before the model's words (jobs unblock slice 1, decided 2026-12-17):
+      // a fix code can name blocks with that fix; a busy browser waits for the scheduler's next round, at most twice
+      const facts = await unstickFacts();
+      const cause = stuckOf({ calls: r.steps, conns: facts.conns, sites: facts.sites, doer: s.doer });
+      if (cause?.kind === "busy" && busyWaits(row.why) < UNSTICK_CAPS.busyWaits) {
+        const n = busyWaits(row.why) + 1;
+        await db().from("job_map_steps").update({ state: "queued", why: busyWhy(n), attempts, output, ...kept, cost_usd: row.cost_usd + cost }).eq("id", stepId).eq("state", "doing");
+        await enqueue("jobmap_step", { stepId }, `jobmap:${stepId}:busy${n}:${Date.now()}`, Date.now() + UNSTICK_CAPS.busyWaitMs);
+        return { outcome: busyWhy(n), runId: res.runId };
+      }
+      if (cause) return block(fixWhy(cause, done.why), { output, ...kept, cost_usd: row.cost_usd + cost });
+      // it asked the owner a question: the step waits on the answer instead of blocking
+      const q = asked as { question: string; options: string[]; why: string | null } | null;
+      if (q) { const held = await hold(q, "step"); if (held) return held; }
+      const notDone = tooLong ? `${TOO_LONG_TO_HAND_ON} ${done.why}` : `Not done: ${done.why}`;
+      // the coordinator looks once: try again with a note, carry on with gaps, ask, suggest new directions, or stop
+      const m = lookable(notDone) || tooLong ? await look("stuck", r.result || done.why, { canAsk, canGaps: s.kind === "model" }) : null;
+      if (m?.move === "again") return again(m, { output, ...kept });
+      if (m?.move === "ask") { const held = await hold({ question: m.question, options: m.options, why: m.why }, "step"); if (held) return held; }
+      if (m?.move === "gaps") {
+        if (missingOf(s) === "ask") { const held = await hold(gapAsk(m.gaps), "gap"); if (held) return held; }
+        else {
+          const withGaps = (output + gapsWords(m.gaps)).slice(0, JOBMAP_CAPS.outputChars);
+          await db().from("job_map_steps").update({ state: s.kind === "model" && s.check ? "yours" : "done", output: withGaps, attempts, why: null, cost_usd: row.cost_usd + cost, ...(s.kind === "model" && s.check ? {} : { ended_at: now() }) }).eq("id", stepId).eq("state", "doing");
+          await db().from("job_map_steps").update({ gaps: m.gaps }).eq("id", stepId).then(() => null, () => null);
+          await advance(run.id, origin);
+          return { outcome: `Done, with gaps (the coordinator's call): ${m.gaps.join("; ").slice(0, 200)}`, runId: res.runId };
+        }
+      }
+      if (m) return block(notDone, { output, ...kept, cost_usd: row.cost_usd + cost });
+      // one more try only when code has a new note for it (too long, no DONE line): never the same thing again
+      if (triesAgain(done.why, tooLong) && attempts <= JOBMAP_CAPS.retries) {
         await db().from("job_map_steps").update({ state: "queued", why: done.why, attempts, output, ...kept, cost_usd: row.cost_usd + cost }).eq("id", stepId).eq("state", "doing");
         const jobId = await enqueue("jobmap_step", { stepId }, `jobmap:${stepId}:${Date.now()}`);
         if (jobId) await kick(origin, jobId);
         return { outcome: `Not done yet, trying once more: ${done.why.slice(0, 200)}`, runId: res.runId };
       }
       return block(tooLong ? `${TOO_LONG_TO_HAND_ON} ${done.why}` : `Not done: ${done.why}`, { output, ...kept, cost_usd: row.cost_usd + cost });
+    }
+    // done with gaps on a step set to Stop and ask me: the owner says whether to carry on without them
+    if (gaps.length && missingOf(s) === "ask") { const held = await hold(gapAsk(gaps), "gap"); if (held) return held; }
+    // a tool step the safety check refused some proposals of: the coordinator may send it back once with a note (its cards
+    // so far stay, and the runner's already-staged check keeps it from staging them twice); the safety check decides again
+    if (s.kind === "action" && refusedNow.length) {
+      const m = await look("refused", r.result ?? "", { canAsk: false, canGaps: false, refused: refusedNow.map((x) => ({ title: x.title, why: x.refused ?? "" })) });
+      if (m?.move === "again") return again(m, { output, ...kept });
     }
     if (s.kind === "action") {
       if (run.practice) {
@@ -566,6 +705,8 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     } else {
       await db().from("job_map_steps").update({ state: "done", output, attempts, why: null, cost_usd: row.cost_usd + cost, ended_at: now() }).eq("id", stepId).eq("state", "doing");
     }
+    // Done, with gaps: kept apart for the page and the Recap; before the migration they are only in the output
+    if (gaps.length) await db().from("job_map_steps").update({ gaps }).eq("id", stepId).then(() => null, () => null);
     await advance(run.id, origin);
     return { outcome: res.summary.slice(0, 900), runId: res.runId };
   } catch (e) {
@@ -964,6 +1105,150 @@ export async function retryStep(stepId: string, me: { email: string }, origin: s
   return { ok: true, text: "Running it again." };
 }
 
+/** Room for one more question today (jobs unblock slice 2): at most JOB_ASK_CAPS.perDay a business, over the last 24 hours. */
+async function askRoom(): Promise<boolean> {
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const { count, error } = await db().from("job_map_steps").select("id", { count: "exact", head: true }).gte("ask->>at", since);
+  return !error && (count ?? 0) < JOB_ASK_CAPS.perDay;
+}
+
+/**
+ * The owner's answer to a step's question (jobs unblock slice 2). Its words are cleaned in code and kept on the step's
+ * `ask`; the step runs again with them fenced as the owner's words. A question made from gaps: Carry on finishes the step
+ * with its gaps, Stop the job stops the run. `remember` is kept only when the caller is the owner; it is a line ready to
+ * keep on Edit map, which changes the map only through the owner's Save. The caller checks the role first.
+ */
+export async function answerStepAsk(stepId: string, raw: string, o: { remember: boolean }, me: { email: string }, origin: string): Promise<{ ok: boolean; text: string }> {
+  if (!isUuid(stepId)) return { ok: false, text: "That step isn't here." };
+  const { data: row } = await db().from("job_map_steps").select("id, run_id, key, state, why, ask").eq("id", stepId).maybeSingle();
+  const ask = readAsk(row?.ask);
+  if (!row || row.state !== "yours" || !ask || ask.answer) return { ok: false, text: "That question was answered or its run stopped." };
+  const got = cleanAnswer(raw, ask);
+  if ("problem" in got) return { ok: false, text: got.problem };
+  const runId = row.run_id as string;
+  const next: StepAsk = { ...ask, answer: got.answer, by: me.email, answeredAt: now(), remember: ask.from === "step" && o.remember };
+  if (ask.from === "gap") {
+    if (got.answer === GAP_OPTIONS[1]) {
+      const { error } = await db().from("job_map_steps").update({ ask: next, answered_by: me.email }).eq("id", stepId).eq("state", "yours");
+      if (error) return { ok: false, text: "Couldn't save the answer. Try again." };
+      await audit(me, "answer_job_step", runId, { step: row.key, gap: "stop" });
+      return stopRun(runId, me);
+    }
+    const { data } = await db().from("job_map_steps").update({ state: "done", ask: next, why: null, answered_by: me.email, ended_at: now() }).eq("id", stepId).eq("state", "yours").select("id");
+    if (!data?.length) return { ok: false, text: "That question was answered or its run stopped." };
+    await audit(me, "answer_job_step", runId, { step: row.key, gap: "carry" });
+    await advance(runId, origin);
+    return { ok: true, text: "Carrying on without it." };
+  }
+  const { data } = await db().from("job_map_steps").update({ state: "queued", ask: next, why: `${ANSWERED} ${ask.question}`.slice(0, 400), answered_by: me.email, ended_at: null }).eq("id", stepId).eq("state", "yours").select("id");
+  if (!data?.length) return { ok: false, text: "That question was answered or its run stopped." };
+  await audit(me, "answer_job_step", runId, { step: row.key, remember: next.remember });
+  const jobId = await enqueue("jobmap_step", { stepId }, `jobmap:${stepId}:answer:${Date.now()}`);
+  if (jobId) await kick(origin, jobId);
+  return { ok: true, text: "Answered. The step is starting again with your words." };
+}
+
+/**
+ * Lines the owner ticked Remember on, by step key, from this job's last runs (jobs unblock slice 2): Edit map offers each
+ * one; it goes into the step's directions only through the owner's Save. Empty before that migration.
+ */
+export async function rememberedLines(jobId: string): Promise<Record<string, string[]>> {
+  if (!isUuid(jobId)) return {};
+  const runs = await db().from("job_map_runs").select("id").eq("job_id", jobId).order("started_at", { ascending: false }).limit(20);
+  const ids = (runs.data ?? []).map((r) => r.id as string);
+  if (!ids.length) return {};
+  const { data, error } = await db().from("job_map_steps").select("key, ask").in("run_id", ids).eq("ask->>remember", "true").limit(50);
+  if (error) return {};
+  const out: Record<string, string[]> = {};
+  for (const r of data ?? []) {
+    const ask = readAsk(r.ask);
+    if (!ask?.answer || !ask.remember) continue;
+    const line = rememberLine(ask);
+    const k = r.key as string;
+    if (!(out[k] ??= []).includes(line) && out[k].length < 5) out[k].push(line);
+  }
+  return out;
+}
+
+/** Skip a step that asked (jobs unblock slice 2): it finishes with nothing, and the job moves on. The caller checks the role. */
+export async function skipStepAsk(stepId: string, me: { email: string }, origin: string): Promise<{ ok: boolean; text: string }> {
+  if (!isUuid(stepId)) return { ok: false, text: "That step isn't here." };
+  const { data } = await db().from("job_map_steps").update({ state: "done", output: SKIPPED, why: null, answered_by: me.email, ended_at: now() }).eq("id", stepId).eq("state", "yours").like("why", `${NEEDS_YOU}%`).select("run_id, key");
+  if (!data?.length) return { ok: false, text: "That question was answered or its run stopped." };
+  await audit(me, "skip_job_step", data[0].run_id as string, { step: data[0].key });
+  await advance(data[0].run_id as string, origin);
+  return { ok: true, text: "Skipped. The job moves on." };
+}
+
+/** Questions nobody answered in JOB_ASK_CAPS.waitDays block their step (jobs unblock slice 2). One read per scheduler round. */
+async function expireAsks(origin: string): Promise<number> {
+  const { data } = await db().from("job_map_steps").select("id, run_id, ask").eq("state", "yours").like("why", `${NEEDS_YOU}%`).limit(100);
+  let n = 0;
+  for (const r of data ?? []) {
+    const ask = readAsk(r.ask);
+    if (!ask || ask.answer || !askExpired(ask.at, Date.now())) continue;
+    const { data: moved } = await db().from("job_map_steps").update({ state: "blocked", why: NO_ANSWER, ended_at: now() }).eq("id", r.id as string).eq("state", "yours").select("id");
+    if (moved?.length) { n++; await advance(r.run_id as string, origin); }
+  }
+  return n;
+}
+
+/** Which hidden doer a run's step runs as, read from the run's own saved steps. */
+async function doerOfStep(runId: string, key: string): Promise<string | null> {
+  const { data } = await db().from("job_map_runs").select("steps").eq("id", runId).maybeSingle();
+  const st = (Array.isArray(data?.steps) ? (data!.steps as JobStep[]) : []).find((x) => x.key === key);
+  return st && "doer" in st && typeof st.doer === "string" ? st.doer : null;
+}
+
+/**
+ * "Let this step use your sign-in" (jobs unblock slice 1, decided 2026-12-17): the owner's one tap adds the blocked step's
+ * doer to the site's picks, exactly as picking it on Connections › Browser › Sites would, then the step runs again. The
+ * site comes from the step's own code-written reason, never from the request; the caller checks the owner role first.
+ */
+export async function giveStepSignIn(stepId: string, me: { email: string }, origin: string): Promise<{ ok: boolean; text: string }> {
+  if (!isUuid(stepId)) return { ok: false, text: "That step isn't here." };
+  const { data: row } = await db().from("job_map_steps").select("run_id, key, state, why").eq("id", stepId).maybeSingle();
+  if (!row || row.state !== "blocked") return { ok: false, text: "That step isn't blocked any more." };
+  const f = readFix(row.why as string)?.fix;
+  if (!f || f.kind !== "give") return { ok: false, text: "This step isn't waiting on a sign-in." };
+  const doer = await doerOfStep(row.run_id as string, row.key as string);
+  if (!doer) return { ok: false, text: "This step has no doer. Save the job's map again." };
+  const site = (await listSites().catch(() => null))?.find((x) => x.host === f.host);
+  if (!site || site.status !== "signed_in") return { ok: false, text: `There's no working sign-in for ${f.host}. Sign in again on Connections › Browser › Sites.` };
+  if (!site.agents.includes(doer)) {
+    if (site.agents.length >= SITE_CAPS.agentsPerSite) return { ok: false, text: `At most ${SITE_CAPS.agentsPerSite} steps can use one site's sign-in. Take one off on Connections › Browser › Sites.` };
+    await setSitePicks(site.host, [...site.agents, doer]);
+  }
+  await audit(me, "give_step_sign_in", row.run_id as string, { site: site.host, step: row.key });
+  return retryStep(stepId, me, origin);
+}
+
+/**
+ * Blocked steps whose fix is now in start again by themselves (jobs unblock slice 1): a connection signed in again, or a
+ * site signed in with the step picked. A step waiting on a site the owner has since signed in to, but not given it yet,
+ * moves on to the one-tap "Let this step use your sign-in". Read once per scheduler round, only for running runs.
+ */
+async function resumeFixed(origin: string): Promise<number> {
+  const { data: runs } = await db().from("job_map_runs").select("id, steps").eq("state", "running").limit(JOBMAP_CAPS.activeRuns * 2);
+  if (!runs?.length) return 0;
+  const { data: rows } = await db().from("job_map_steps").select("id, run_id, key, why").in("run_id", runs.map((r) => r.id as string)).eq("state", "blocked").like("why", "Fix:%").limit(100);
+  if (!rows?.length) return 0;
+  const facts = await unstickFacts();
+  const doers = new Map(runs.map((r) => [r.id as string, new Map((Array.isArray(r.steps) ? (r.steps as JobStep[]) : []).map((x) => [x.key, "doer" in x && typeof x.doer === "string" ? x.doer : null]))]));
+  let n = 0;
+  for (const r of rows) {
+    const doer = doers.get(r.run_id as string)?.get(r.key as string) ?? null;
+    const fx = readFix(r.why as string);
+    if (resumable(r.why as string, { ...facts, doer })) {
+      const { data } = await db().from("job_map_steps").update({ state: "waiting", attempts: 0, action_ids: [], previews: null, ended_at: null }).eq("id", r.id as string).eq("state", "blocked").select("run_id");
+      if (data?.length) { n++; await advance(r.run_id as string, origin); }
+    } else if (fx?.fix.kind === "signin" && doer && facts.sites.some((x) => x.host === (fx.fix as { host: string }).host && x.status === "signed_in")) {
+      await db().from("job_map_steps").update({ why: fixWhy({ kind: "give", host: (fx.fix as { host: string }).host }, fx.quote ?? "").slice(0, 400) }).eq("id", r.id as string).eq("state", "blocked");
+    }
+  }
+  return n;
+}
+
 /** Stops a run: nothing more starts; cards already made stay on the Inbox for a person to decide. */
 export async function stopRun(runId: string, me: { email: string }): Promise<{ ok: boolean; text: string }> {
   if (!isUuid(runId)) return { ok: false, text: "That run isn't here." };
@@ -999,6 +1284,8 @@ export async function wakeClaudeStep(agentRunId: string, origin: string): Promis
 
 /** The scheduler's round (app/api/dispatch): every running run moves on, so steps holding on cards settle. Returns how many moved. */
 export async function tickJobRuns(origin: string): Promise<number> {
+  await resumeFixed(origin).catch((e) => console.error("[jobmaps] resume fixed", e instanceof Error ? e.message : e));
+  await expireAsks(origin).catch((e) => console.error("[jobmaps] expire asks", e instanceof Error ? e.message : e));
   const { data, error } = await db().from("job_map_runs").select("id").eq("state", "running").limit(JOBMAP_CAPS.activeRuns * 2);
   if (error) return 0;
   let n = 0;
@@ -1135,7 +1422,9 @@ export async function checkRecords(jobId: string, keys: readonly string[]): Prom
 }
 
 /** A step waiting on a person in a running job (slice 3): their own step, or a writing step they check first. For the Inbox and Telegram. */
-export interface YourStep { stepId: string; jobId: string; job: string; runId: string; practice: boolean; n: number; of: number; title: string; kind: "you" | "check" | "compare"; ask: YouStep["ask"] | null; options: string[]; unit: string; output: string | null; note: string | null; at: string;
+export interface YourStep { stepId: string; jobId: string; job: string; runId: string; practice: boolean; n: number; of: number; title: string; kind: "you" | "check" | "compare" | "ask"; ask: YouStep["ask"] | null;
+  /** A model or tool step's question to the owner (jobs unblock slice 2): its words, options and why; null otherwise. */
+  question?: { question: string; options: string[]; why: string | null; from: StepAsk["from"]; step: string } | null; options: string[]; unit: string; output: string | null; note: string | null; at: string;
   /** A pick-a-picture step's pictures, with short signed links (jobs slice 5a); empty otherwise. */
   pictures: { id: string; name: string; url: string | null }[];
   /** A compare step's two drafts, A then B, with their models' ids (jobs slice 5b); empty otherwise. */
@@ -1159,14 +1448,23 @@ export async function yourSteps(limit = 50): Promise<YourStep[]> {
   const fromOf = (r: { run_id: unknown; key: unknown }) => { const run = (runs.data ?? []).find((x) => x.id === r.run_id); const s = ((run?.steps as JobStep[]) ?? []).find((x) => x.key === r.key); return s?.kind === "you" && s.ask === "pick" && s.from ? s.from : null; };
   const srcRuns = [...new Set(data.filter((r) => fromOf(r)).map((r) => r.run_id as string))];
   const srcs = srcRuns.length ? (await db().from("job_map_steps").select("run_id, key, state, output").in("run_id", srcRuns)).data ?? [] : [];
+  // steps that asked the owner (jobs unblock slice 2), read apart so this works before that migration
+  const asking = await asksOf(data.filter((r) => String(r.why ?? "").startsWith(NEEDS_YOU)).map((r) => r.id as string)).catch(() => ({ by: new Map<string, { ask: StepAsk | null }>() }));
   const out: YourStep[] = [];
   for (const r of data) {
     const run = (runs.data ?? []).find((x) => x.id === r.run_id);
     if (!run) continue;
     const steps = (run.steps as JobStep[]) ?? [];
     const s = steps.find((x) => x.key === r.key);
-    if (!s || (s.kind !== "you" && s.kind !== "compare" && !(s.kind === "model" && s.check))) continue;
     const why = (r.why as string | null) ?? null;
+    const q = why?.startsWith(NEEDS_YOU) ? asking.by.get(r.id as string)?.ask ?? null : null;
+    if (q && s && (s.kind === "model" || s.kind === "action")) {
+      out.push({ stepId: r.id as string, jobId: run.job_id as string, job: titleOf.get(run.job_id as string) ?? "A job", runId: run.id as string, practice: !!run.practice,
+        n: num(r.idx) + 1, of: steps.length, title: s.title, kind: "ask", ask: null, options: [], unit: "", output: null, note: null, at: q.at, drafts: [], from: null, pictures: [],
+        question: { question: q.question, options: q.options, why: q.why, from: q.from, step: s.title } });
+      continue;
+    }
+    if (!s || (s.kind !== "you" && s.kind !== "compare" && !(s.kind === "model" && s.check))) continue;
     out.push({
       stepId: r.id as string, jobId: run.job_id as string, job: titleOf.get(run.job_id as string) ?? "A job", runId: run.id as string, practice: !!run.practice,
       n: num(r.idx) + 1, of: steps.length, title: s.title, kind: s.kind === "you" ? "you" : s.kind === "compare" ? "compare" : "check", ask: s.kind === "you" ? s.ask : null,

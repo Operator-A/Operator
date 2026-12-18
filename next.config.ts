@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   // desk files (docs/desk.md, agent desk slice 2): the PDF and spreadsheet readers load as plain Node packages, not bundled;
   // so does the browser driver (docs/browser.md), which only talks to a hosted browser over the DevTools protocol
   serverExternalPackages: ["unpdf", "read-excel-file", "playwright-core"],
+  // playwright-core reads its browsers.json at load time through a built path, which the file trace can't see; without
+  // it Vercel's functions fail with "Cannot find module .../playwright-core/browsers.json" (check:browser)
+  outputFileTracingIncludes: { "/**": ["./node_modules/playwright-core/browsers.json"] },
   // an uploaded export may be up to 1 MB (core/export-rules.ts EXPORT_LIMITS), plus the form around it
   experimental: {
     serverActions: { bodySizeLimit: "2mb" },

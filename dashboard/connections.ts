@@ -126,10 +126,10 @@ export const CONNECTIONS: Connection[] = [
   },
   {
     id: "apollo", name: "Apollo", sub: "People at companies, saved contacts", builtIn: false, mcp: "apollo",
-    does: "Finds people at companies by title and place, and reads the contacts saved in your Apollo.",
-    never: ["Read an email address or phone", "Spend Apollo credits", "Add, change or delete contacts", "Email anyone or run a sequence"],
-    floor: { title: "Free searches only", line: "A key that reaches more of Apollo is refused." },
-    checks: [{ key: "apollo", label: "Searches", setup: "In Apollo: Settings, Integrations, API Keys, Create new key, with only api/v1/mixed_people/api_search and api/v1/contacts/search ticked. Paste it under Apollo below.", tools: ["apollo_people", "apollo_saved_contacts"] }],
+    does: "Finds people at companies and saved contacts, and looks up verified work emails for new leads.",
+    never: ["Show an email address or phone to an agent", "Read a personal email or phone", "Spend credits past your caps (Settings)", "Add, change or delete contacts", "Email anyone or run a sequence"],
+    floor: { title: "Free searches, capped lookups", line: "1 credit a lookup, at most 25 a run and 100 a day. Master keys are refused." },
+    checks: [{ key: "apollo", label: "Searches and lookups", setup: "In Apollo: Settings, Integrations, API Keys, Create new key, with only api/v1/mixed_people/api_search, api/v1/contacts/search and api/v1/people/match ticked. Paste it under Apollo below.", tools: ["apollo_people", "apollo_saved_contacts"] }],
   },
   {
     id: "github", name: "GitHub", sub: "Pull requests and checks", builtIn: false, mcp: "github",

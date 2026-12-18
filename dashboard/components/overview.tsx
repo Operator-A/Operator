@@ -14,6 +14,8 @@ import { StepOffer } from "@/dashboard/components/jobsClient";
 import { Mark } from "@/dashboard/components/mark";
 import { useSwipeDown } from "@/dashboard/components/sheetTouch";
 import type { MarkData } from "@/core/connection-marks";
+import type { RecapCard } from "@/core/recap-rules";
+import { RecapLine } from "@/dashboard/components/recapThumb";
 import { CHIP_WORDS, LENS_KEY, NOW_ORDER, NOW_WORDS, WHO_LONG, WHO_ORDER, WHO_WORDS, readLens, type JobChip, type ReadyStep, type ThenNow, type TimeBar, type Lens, type Now, type Overview, type OvStep, type Who } from "@/core/overview-rules";
 
 const CHIP_CLS: Readonly<Record<JobChip, string>> = { running: "blue", practice: "blue", yours: "you", blocked: "red", done: "green", stopped: "grey", new: "grey" };
@@ -54,7 +56,8 @@ const onLens = (cb: () => void) => { window.addEventListener(LENS_KEY, cb); wind
 
 /** marks: each step's connections by "<job id>/<step key>", from the profiles in code (decided 2026-12-15): the first rides
  *  in the square's corner as a small badge, all of them show in the step's panel. */
-export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob, marks = {} }: { ov: Overview; time: ThenNow | null; ready: readonly ReadyStep[]; owner: boolean; viewSwitch?: ReactNode; newJob?: ReactNode; marks?: Readonly<Record<string, readonly MarkData[]>> }) {
+/** recaps: each job's last ended run's recap as a row, by job id (run recaps slice 3), shown under the job's name. */
+export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob, marks = {}, recaps = {} }: { ov: Overview; time: ThenNow | null; ready: readonly ReadyStep[]; owner: boolean; viewSwitch?: ReactNode; newJob?: ReactNode; marks?: Readonly<Record<string, readonly MarkData[]>>; recaps?: Readonly<Record<string, RecapCard>> }) {
   const lens = useSyncExternalStore(onLens, lensNow, () => readLens(null));
   const [sel, setSel] = useState<string | null>(null);
   const swipe = useSwipeDown<HTMLElement>({ onClose: () => setSel(null), media: "(max-width: 720px)" });
@@ -100,6 +103,7 @@ export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob, marks 
                     <Link href={j.href} className="ov-jname">{j.title} <span>· {j.when}</span></Link>
                     <span className={`jb-chip ${CHIP_CLS[j.chip]}`}>{CHIP_WORDS[j.chip]}</span>
                   </div>
+                  {recaps[j.id] && <Link href={j.href} className="ov-recap" aria-label={`Last run's recap: ${recaps[j.id].line}`}><RecapLine card={recaps[j.id]} size="s" /></Link>}
                   <div className="ov-steps">
                     {j.steps.map((s) => {
                       const on = chosen && chosen.j.id === j.id && chosen.s.key === s.key;

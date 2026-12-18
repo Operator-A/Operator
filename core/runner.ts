@@ -462,14 +462,27 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
       const rows = (held[t.id] ??= []);
       const no = (why: string) => { step({ kind: "tool", tool: t.id, input: checked.input, output: `Not held: ${why}`, ok: false, ms: 0 }); return { ok: false, content: `Not held: ${why}.` }; };
       if (rows.length >= MAX_ROWS) return no(`this run already handed ${MAX_ROWS} rows, the most one run may`);
-      const got = t.collect(checked.input, rows);
+      // picks: resolved to the row a tool returned in this run, of the right kind; the row keeps its id and label
+      const input: Record<string, string | number> = { ...checked.input };
+      for (const prm of paramsOf(t, ctx)) {
+        const v = checked.input[prm.name];
+        if (prm.type !== "pick" || v === undefined) continue;
+        const ref = JSON.parse(String(v)) as PickRef;
+        const row = picks.get(ref.step)?.[ref.pick];
+        if (!row) return no(`${prm.name}: step ${ref.step} has no row ${ref.pick}`);
+        if (row.kind !== prm.kind) return no(`${prm.name} must be a ${prm.kind}, and ${ref.pick} is a ${row.kind}`);
+        input[prm.name] = row.id;
+        input[`${prm.name}_label`] = row.label;
+      }
+      const got = t.collect(input, rows);
       if ("problem" in got) return no(got.problem);
       rows.push(got.row);
-      step({ kind: "tool", tool: t.id, input: checked.input, output: `Held row ${rows.length}; saved after the run finishes.`, ok: true, ms: 0 });
+      step({ kind: "tool", tool: t.id, input: Object.fromEntries(Object.entries(input).filter(([k]) => !paramsOf(t, ctx).some((p) => p.type === "pick" && p.name === k))), output: `Held row ${rows.length}; saved after the run finishes.`, ok: true, ms: 0 });
       return { ok: true, content: `Held row ${rows.length}. Code saves it after you finish. Nothing is written yet.` };
     }
     if (t.kind === "action") {
-      const refuse = (why: string) => { step({ kind: "tool", tool: t.id, input: checked.input, output: `Not staged: ${why}`, ok: false, ms: 0 }); return { ok: false, content: `Not staged: ${why}.` }; };
+      // a refusal keeps the picks' labels (not their codes), so a job step can list what wasn't made (changes list, decided 2026-12-17)
+      const refuse = (why: string, shownInput: unknown = checked.input) => { step({ kind: "tool", tool: t.id, input: shownInput, output: `Not staged: ${why}`, ok: false, ms: 0 }); return { ok: false, content: `Not staged: ${why}.` }; };
       if (actions.length >= MAX_ACTIONS) return refuse(`this run already staged ${MAX_ACTIONS} proposals, the most one run may`);
       // picks: resolve each { step, pick } to the row a tool returned in this run, of the right kind
       const input: Record<string, string | number | Pick> = {};
@@ -490,11 +503,11 @@ export async function runExplore(spec: AgentSpec, opts: ExploreOpts): Promise<Ru
         if ("problem" in rec) return refuse(rec.problem);
         input.form = JSON.stringify(rec);
       }
-      const staged = t.stage!(input, ctx);
-      if ("problem" in staged) return refuse(staged.problem);
-      if (opts.already?.has(`${staged.gatewayTool}|${staged.target}`.slice(0, 300))) return refuse(`an earlier batch of this step already staged a card for this (${staged.title}); stage only the ones still left`);
-      const idx = steps.length;
       const shown = Object.fromEntries(Object.entries(input).map(([k, v]) => [k, typeof v === "object" ? v.label : v]));
+      const staged = t.stage!(input, ctx);
+      if ("problem" in staged) return refuse(staged.problem, shown);
+      if (opts.already?.has(`${staged.gatewayTool}|${staged.target}`.slice(0, 300))) return refuse(`an earlier batch of this step already staged a card for this (${staged.title}); stage only the ones still left`, shown);
+      const idx = steps.length;
       step({ kind: "tool", tool: t.id, input: shown, output: `Staged for approval: ${staged.title}`, ok: true, ms: 0 });
       actions.push({ ...staged, step: idx, tool: t.id, status: "staged" });
       return { ok: true, content: `Staged proposal ${actions.length} (${staged.title}). It goes to an approver as an approval card after you finish. Nothing has changed yet.` };

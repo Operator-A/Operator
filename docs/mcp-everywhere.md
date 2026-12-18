@@ -399,8 +399,10 @@ note is refused, the error names the scope to add.
 
 ## Apollo on our own server (decided 2026-12-17)
 
-Two free searches (people at companies, saved contacts) on one key limited in Apollo to those two endpoints; a
-master key is refused when pasted. No address or phone reaches a model. See `docs/apollo.md`.
+Two free searches (people at companies, saved contacts) and one work email lookup on one key limited in Apollo to
+those three endpoints; a master key is refused when pasted. The lookup is a report tool: only code calls it, after a
+run, for a person a model picked, inside caps in code the owner may lower, and keeps only a verified address at the
+lead's own website. No address or phone reaches a model. See `docs/apollo.md`.
 
 ## Meta Ads on our own server (card 255)
 

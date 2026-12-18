@@ -5,6 +5,7 @@
 // are taken out, and it is labelled as data; it never picks a fix.
 import { OWNER_CHOICE_WHYS, blockOf, type DoerKind } from "@/core/jobmap-rules";
 import { causeOf, hash, unlinked, type Finding } from "@/core/ops-rules";
+import { readFix } from "@/core/unstick-why";
 
 export const PROBLEM_CAPS = {
   /** Days looked back: the default, and the most a caller may ask for. */
@@ -122,7 +123,10 @@ export function problemsOf(f: ProblemFacts): Problem[] {
       add(m, { key: `step_not_done:${hash(`${s.jobId}|${s.stepKey}`)}`, kind: "step_not_done", who: b.who, title: `“${cut(s.stepTitle, 60)}” in “${cut(s.jobTitle, 60)}” keeps saying it couldn't finish`, link: `/jobs/${s.jobId}` },
         s.at, { run: s.runId, where, sample: b.quote ? sampleOf(b.quote) : sampleOf(why.slice(9)), practice: s.practice, lacksTool: NO_TOOL.test(why) });
     } else {
-      add(m, { key: `step_blocked:${hash(causeOf(why))}`, kind: "step_blocked", who: b.who, title: cut(b.what, 160), link: `/jobs/${s.jobId}` },
+      // a fix code found (jobs unblock slice 1) groups by the fix, not by the model's words quoted after it
+      const fx = readFix(why);
+      const cause = fx ? `Fix: ${fx.fix.kind} ${"host" in fx.fix ? fx.fix.host : "id" in fx.fix ? fx.fix.id : ""}`.trim() : causeOf(why);
+      add(m, { key: `step_blocked:${hash(cause)}`, kind: "step_blocked", who: b.who, title: cut(b.what, 160), link: `/jobs/${s.jobId}` },
         s.at, { run: s.runId, where, sample: b.quote ? sampleOf(b.quote) : null, practice: s.practice });
     }
   }

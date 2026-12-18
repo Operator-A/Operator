@@ -52,16 +52,18 @@ the step's doer through `withRun` (trigger `job`), inside the doer's daily budge
 step). The model gets the step's words plus what the steps it waits on handed on, marked as data.
 
 **Done is checked in code.** A model step's result must open with `DONE` (or `NOT DONE: why`); anything else, or a "could
-not" under DONE, is not done. A step that isn't done runs once more with why, then goes to **Blocked** with Run again. A
+not" under DONE, is not done. A step that isn't done goes to **Blocked** (see "A stuck step's way out" below); it runs once
+more by itself only when code has a new note for it (no DONE line, nothing handed back, or a result too long). A
 blocked step holds the steps after it; the rest of the job goes on. The run is done when every step is.
 
 **A tool step with more cards than one run may stage goes on in batches (decided 2026-12-16).** One run stages at most
-`MAX_ACTIONS` (10) cards, and that limit is unchanged. When a tool step's run stages 10 and doesn't say DONE, code
-(`nextBatch`) queues the next batch of the same step instead of a retry: a fresh run, with fresh tries, told in code which
+`MAX_ACTIONS` (10) cards, and that limit is unchanged. When a tool step's run stages at least one card and doesn't say DONE
+(at 10 cards, or out of turns short of it: found 2026-12-17, 6 cards then the step limit), code (`nextBatch`) queues the next batch of the same step instead of a retry: a fresh run, with fresh tries, told in code which
 cards earlier batches staged (their titles fenced as data), and the runner refuses a second card for the same target
 (`already`). The cards are kept on the step's row (`previews`, and `action_ids` on a real run), and the step holds until
 every batch's cards are applied. At most `JOBMAP_CAPS.batches` (5) batches a step, each inside the step's cap and the job's
-budget; past that it blocks and says so. Run again starts the batches over. Every card still waits at the step's own level.
+budget; past that it blocks and says so. The queued step carries `Next batch: N` (`nextBatchWhy`), so a short batch still
+counts toward the 5. A run that staged nothing isn't progress and takes the usual not-done path. Run again starts the batches over. Every card still waits at the step's own level.
 
 The scheduler (`/api/dispatch`) moves every running job on each round, so a step holding on a card settles once the card is
 applied. Stop ends a run: nothing more starts, and cards already made stay in the Inbox.
@@ -234,8 +236,57 @@ The page also no longer breaks on a step saved without `waitsOn`.
 A blocked step says who has to act and what to do, read in code from the reason the engine wrote (`blockOf` in
 `core/jobmap-rules.ts`): a chip (Needs you, Not your fault or Safety rule), What happened in plain words (with the model's own
 words quoted when it said why), What you can do, at most two buttons (Save the map, Raise the budget, Edit what you told it,
-Open the card or Run again; map changes stay owner only) and Details, which folds the engine's own reason. A red bar under the
+Open the card, Run again, Let this step use your sign-in, Sign in again or Sign in to the site; map changes and sign-ins stay
+owner only) and Details, which folds the engine's own reason. A red bar under the
 job's title jumps to the first blocked step. `check:jobmaps` fails on any reason the engine writes that `blockOf` doesn't know.
+
+## A stuck step's way out (jobs unblock slice 1, decided 2026-12-17)
+
+Before, a model step that said NOT DONE ran once more with the same tools and the note "last try wasn't done", and none of the
+13 real blocks that did so got through. Now code reads what happened on the step's own run first (`stuckOf` in
+`core/unstick-rules.ts`, the facts read by `core/unstick.ts`), in this order:
+
+- **A connection it read is paused** (the call's error opens with "<name> is paused" and it is paused now): the step blocks
+  with **Sign in again**, a link to that connection's Sign-ins tab.
+- **A page asked for a password** (`integrations/browser-server.ts` writes the page's host on the call when it shows a
+  password box): if the owner saved a sign-in for that site but this step's doer isn't picked, the box offers **Let this step
+  use your sign-in** (owner only, `giveJobStepSignIn`): one tap adds the doer to the site's picks, as picking it on Sites
+  would, audited, and the step runs again. The site comes from the step's code-written reason, never the request, and the
+  picks stay inside `SITE_CAPS.agentsPerSite`. With no working sign-in, the box links to Browser, Sites: the owner signs in
+  there themselves; OPERATOR never types a password.
+- **The browser never opened a page**: a Browserbase 429 (too many open) waits for the scheduler's next round (at least
+  `UNSTICK_CAPS.busyWaitMs`, 2 minutes) and tries again, at most `UNSTICK_CAPS.busyWaits` (2) times, then blocks as Not your
+  fault; any other start failure blocks with Run again.
+- Otherwise the model's own words stand: **Not done**, quoted, with Edit what you told it and Run again, and no blind retry.
+
+Each reason opens with `Fix:` (or `Browser busy:` while waiting) so `blockOf` reads it back; a model's words only ever follow
+"In its words:" and never pick the fix. Each scheduler round (`tickJobRuns`, `resumeFixed`) starts again by itself a blocked
+step whose fix is in: the connection is signed in again, or the site is signed in and the step is picked. A step waiting on a
+sign-in the owner has since saved moves to the one-tap give. The Sites list names a step by its job and step, never its id.
+`npm run check:unstick` tests it.
+
+## Gaps and questions (jobs unblock slice 2, decided 2026-12-17)
+
+**Done, with gaps.** A model or tool step may finish with the first line `DONE WITH GAPS` and one `GAP:` line per missing
+thing (`readDone`; at most 5 of 140 characters, `JOB_ASK_CAPS` in `core/job-ask-rules.ts`). The gaps are kept on the step
+(`job_map_steps.gaps`), shown on it as "Done, with gaps", and handed on to the next step under "Gaps (what this step
+couldn't find)", so they also reach the run's Recap.
+
+**If something's missing** is each model and tool step's setting (step editor, saved on the map as `missing` only when it
+differs from where it starts): **Carry on and note it** (model steps start here) finishes with the gaps; **Stop and ask me**
+(tool steps start here, since a gap there means a card wasn't made) turns the gaps into a question with Carry on / Stop the job.
+
+**A question.** A step may call `ask_you` once a try with one short question (at most 140 characters; 2 to 4 options or a
+typed answer; a why line). The tool only holds it; after a finished run code saves it on `job_map_steps.ask` and the step
+waits as **Needs you: <question>** (state `yours`), on the job page, in Inbox and as a Telegram card. Nothing else in the job
+stops. An approver answers (or skips the step); the answer is cleaned in code and goes into the step's next try fenced as the
+owner's words (`answerNote`). **Remember this for next time** (owner only) keeps the answer as a line that Edit map offers
+under the step ("From your answers"); it goes into the directions only through the owner's Save. Caps in code: one question a
+try, 2 per step per run, 10 a day per business; a question waits 7 days, then the step blocks. A question asking for a
+password, card number, key or code is refused, and so is a typed answer that looks like one. Code's own causes (slice 1) come
+first: a step that hit a paused connection or a password page gets its fix, not a question. Before
+`20270317090000_job_step_ask.sql` is applied, a step that asks blocks as Not done and gaps only travel in its output.
+`npm run check:job-ask` tests it.
 
 ## A decided card moves its job on at once (2026-12-13)
 
@@ -552,6 +603,46 @@ tasks; `docs/live-events.md`) and waits for what it sends back. The task brings 
   "N in Claude" and the session's words as what it handed on; "What OPERATOR sent it" folds the note.
 
 Tests: `npm run check:claude-steps`.
+
+## Run recaps (decided 2026-12-17)
+
+A finished run opens on a one-screen recap made in code from the job's steps: headline, number tiles, a block per
+step kind (pictures, compare, cards before and after, list rows, your choices, folded words) and a steps strip. See
+`docs/run-recaps.md`. The owner tunes a job's recap in Edit map's Recap panel (slice 2): order, hidden blocks, headline step,
+numbers on tiles and trend lines, saved on `job_maps.recap`. Each run's recap also shows as a row (thumbnail and headline) on
+the Runs list, the Overview and the jobs list, and `get_job_run` returns it on OPERATOR's MCP (slice 3).
+
+## What each step changed (changes list, decided 2026-12-17)
+
+On a real run, every tool step lists its cards with where each one stands now, read from the card (`agent_actions.status`):
+waiting on you, going out, live (with when), rejected, sent back, expired, or didn't go through (with the reason). Tap a row to
+see each field before and after. Proposals the safety check refused before a card was made (the runner's `Not staged:` for
+an action tool, with the pick's label, never the per-run limits) are kept on the step's row as previews marked `refused`
+and show as **Not made** with code's reason; they never count as a batch's cards, a recap leaves them out, and each batch
+replaces the last one's since it tries them again. The run's header sums it up in one line ("This run made 5 changes that
+are live") with chips. Rules in `core/step-changes-rules.ts` (import-free), the read in `core/step-changes.ts` (one query
+for the run's cards, in the page's one round), `check:step-changes`. Titles and reasons are data; nothing here approves,
+sends or changes a card.
+
+## The coordinator (jobs unblock slice 3, decided 2026-12-17)
+
+When a model or tool step isn't done (`Not done:`, or its run didn't finish) and code named no fix, gap or question, the
+job's **coordinator** looks at it once: one run of the step's own hidden doer through `withRun` (trigger `coordinator`),
+one model turn with no tools, on the job's picked model or the cheapest model of the step's own maker. It reads the step's
+directions, what it said and its tool calls (fenced as data) and returns ONE move, read in code (`readMove`; anything else
+is Stop): **try again with a note** (the step goes back in the queue; its next try gets the note fenced as the
+coordinator's words), **carry on with gaps** (model steps; on a step set to Stop and ask me it becomes the gap question),
+**ask you** (through `ask_you`'s caps, never a secret), **suggest new directions** (the step blocks; Edit map shows them
+beside the old ones with Use this, and they go in only with the owner's Save changes), or **stop**. A tool step that
+finished with proposals the safety check refused (Not made) may be sent back once with a note too; its earlier cards stay
+and the runner's already-staged check keeps it from staging them twice, and the gateway decides again.
+
+Caps in code (`COORD_CAPS`): $0.05 a look inside the job's budget left, 2 looks per step per run, 4 per run, 30 a day per
+business. Every job starts with it on; the owner turns it off or picks its model on Edit map (When a step gets stuck,
+saved on `job_maps.coordinator`). Looks are kept on `job_map_steps.coord` and shown on the step as the coordinator's words,
+with its model and cost. Before `20270318090000_job_coordinator.sql` is applied no look runs. When it is off, the old
+code-note retry (no DONE line, too long) stays. Rules in `core/coordinator-rules.ts` (import-free), the look in
+`core/coordinator.ts`, `check:coordinator`. The gateway, integrations and channels never read it.
 
 ## Not yet (later slices)
 

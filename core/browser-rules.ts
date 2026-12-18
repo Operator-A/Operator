@@ -124,7 +124,7 @@ export type Target = { ref: string } | { x: number; y: number };
 export const VIEWPORT = { width: 1280, height: 800 } as const;
 
 /**
- * What a run's browser asks Browserbase for. Never recorded, never solving a CAPTCHA (OPERATOR doesn't get past
+ * What a run's browser asks Browserbase for (fields as Browserbase's create-a-session reference places them). Never recorded, never solving a CAPTCHA (OPERATOR doesn't get past
  * bot checks). `plain` is the retry after a 400: only the time limit, those two and the saved sign-in, since a
  * plan or project may refuse the extras (the page size is set again over CDP either way).
  */
@@ -132,8 +132,8 @@ export function sessionBody(o: { seconds: number; context: string | null }, plai
   const context = o.context ? { context: { id: o.context, persist: false } } : {};
   return {
     timeout: o.seconds,
-    recordSession: false,
-    browserSettings: plain ? { solveCaptchas: false, ...context } : { viewport: VIEWPORT, blockAds: true, solveCaptchas: false, ...context },
+    // recording and CAPTCHA settings live inside browserSettings: Browserbase refuses them at the top level
+    browserSettings: plain ? { recordSession: false, solveCaptchas: false, ...context } : { viewport: VIEWPORT, blockAds: true, recordSession: false, solveCaptchas: false, ...context },
   };
 }
 

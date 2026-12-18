@@ -36,7 +36,7 @@ a post) is stopped inside the browser before it leaves, so nothing is ever sent.
 
 ## When Browserbase says no
 
-A run's browser asks Browserbase for a session that is never recorded and never solves a CAPTCHA (`sessionBody` in
+A run's browser asks Browserbase for a session that is never recorded and never solves a CAPTCHA (both inside `browserSettings`; Browserbase refuses unknown top-level keys) (`sessionBody` in
 `core/browser-rules.ts`), with ad blocking and a 1280×800 page. If Browserbase answers 400, the server tries once
 more with the plain body (no ad blocking, no page size; the page size is set again over CDP). Every Browserbase
 failure keeps Browserbase's own reason, cut to 160 characters, quoted and with the key taken out (`bbFailure`), so a
@@ -87,6 +87,10 @@ once, for the agents they pick.
   in off the list.
 - **Sign-in expired**: when a signed-in page shows a password box, the run marks the site's sign-in expired, carries on
   signed out, and the row says Sign in again.
+- **A job step that hits a password page** (jobs unblock slice 1, decided 2026-12-17): the browser writes the page's host on
+  the call (never the field or anything typed), so when the step stops code knows why. If the site has a saved sign-in this
+  step wasn't picked for, the step's box offers Let this step use your sign-in (owner only), which picks it here; otherwise
+  it links here to sign in. A job step is listed by its job and step name (docs/job-maps.md, "A stuck step's way out").
 
 How a run uses it (`planOpen` in `core/browser-site-rules.ts`, `core/tools/browser.ts`): before a page opens, code
 checks the reach, then whether this agent opens that site signed in. A signed-in browser stays on its site: a link or
@@ -103,6 +107,13 @@ agent looks signed out at any public site.
 
 Use a separate, low-privilege account where a site allows it: Browserbase holds the saved session, and a picked agent
 can read anything that account can see.
+
+### On Browserbase's Free plan
+
+Keep alive (a session that outlives OPERATOR's connection) is only on Browserbase's paid plans. Without it, letting go
+of a browser ends it, so the sign-in browser can't open the site for the owner first: it starts blank, and the live
+view keeps Browserbase's navbar so the owner types the address. The sheet says so. On a paid plan OPERATOR opens the
+site, then hides the navbar.
 
 ## Fill and send a form (slice 3)
 
