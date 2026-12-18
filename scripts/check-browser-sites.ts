@@ -1,5 +1,5 @@
-// Sites and sign-ins (docs/browser.md, agents browse the web slice 2): the reach rule, a sign-in only for picked
-// agents, a signed-in browser staying on its site, the switch cap, the owner's picks, the Sites tab words, and the
+// Sites and sign-ins (docs/browser.md, agents browse the web slice 2): the reach rule, a signed-in site opened signed in
+// by every job step (decided 2026-12-18), a signed-in browser staying on its site, the switch cap, the Sites tab words, and the
 // wiring (table, tenancy, owner-only actions, the sealed sign-in opened only in integrations/mcp.ts, Browserbase
 // reached only from integrations/browser-server.ts). No database, no network: a run's browser is driven with a fake
 // server.
@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import {
-  LEFT_SITE, OFF_REACH, SITE_CAPS, allowedHosts, checkPicks, navAllowed, onSite, planOpen, reachAllows, reachLine,
+  LEFT_SITE, OFF_REACH, SIGNED_IN_USES, SITE_CAPS, allowedHosts, navAllowed, onSite, planOpen, reachAllows, reachLine,
   readReach, readSiteRow, roomForSite, signInFor, siteHost, siteOf, siteView, type SiteRow,
 } from "../core/browser-site-rules";
 import { TENANT_TABLES } from "../core/tenancy";
@@ -31,22 +31,23 @@ for (const bad of ["", "localhost", "10.0.0.1", "http://192.168.1.1", "https://u
 
 // ---- On a site, the most specific site, and who opens it signed in
 const sites: SiteRow[] = [
-  { host: "supplier.com", agents: ["kit"], status: "signed_in", signedInAt: "2026-12-09T10:00:00Z", canSend: true },
-  { host: "orders.supplier.com", agents: ["nova"], status: "signed_in", signedInAt: null, canSend: false },
-  { host: "market.example.org", agents: ["kit", "nova"], status: "expired", signedInAt: null, canSend: false },
-  { host: "directory.org", agents: [], status: "none", signedInAt: null, canSend: false },
+  { host: "supplier.com", status: "signed_in", signedInAt: "2026-12-09T10:00:00Z", canSend: true },
+  { host: "orders.supplier.com", status: "signed_in", signedInAt: null, canSend: false },
+  { host: "market.example.org", status: "expired", signedInAt: null, canSend: false },
+  { host: "directory.org", status: "none", signedInAt: null, canSend: false },
 ];
 ok(onSite("supplier.com", "supplier.com") && onSite("www.supplier.com", "supplier.com") && onSite("a.b.supplier.com", "supplier.com"), "a site and names under it");
 ok(!onSite("evilsupplier.com", "supplier.com") && !onSite("supplier.com.evil.io", "supplier.com"), "a look-alike isn't on the site");
 eq(siteOf("orders.supplier.com", sites)?.host, "orders.supplier.com", "the most specific site wins");
 eq(siteOf("shop.supplier.com", sites)?.host, "supplier.com", "a name under a site");
 eq(siteOf("other.com", sites), null, "not listed");
-eq(signInFor("supplier.com", sites, "kit"), "supplier.com", "picked agent opens it signed in");
-eq(signInFor("supplier.com", sites, "nova"), null, "an agent not picked opens it signed out");
-eq(signInFor("orders.supplier.com", sites, "kit"), null, "the more specific site's own picks decide");
-eq(signInFor("orders.supplier.com", sites, "nova"), "orders.supplier.com", "its picked agent");
-eq(signInFor("market.example.org", sites, "kit"), null, "an expired sign-in isn't used");
-eq(signInFor("directory.org", sites, "kit"), null, "not signed in");
+eq(signInFor("supplier.com", sites), "supplier.com", "a signed-in site opens signed in, for every job step (decided 2026-12-18)");
+eq(signInFor("www.supplier.com", sites), "supplier.com", "a name under it too");
+eq(signInFor("orders.supplier.com", sites), "orders.supplier.com", "the more specific site's own sign-in");
+eq(signInFor("market.example.org", sites), null, "an expired sign-in isn't used");
+eq(signInFor("directory.org", sites), null, "not signed in");
+eq(signInFor("other.com", sites), null, "not listed");
+{ const r = read("core/browser-site-rules.ts"), at = r.indexOf("export function signInFor"); ok(at > 0 && !/agent/i.test(r.slice(at, r.indexOf("\n}\n", at))), "no per-step pick decides the sign-in"); }
 
 // ---- Reach
 ok(reachAllows("anything.com", "any", sites), "any public site");
@@ -58,34 +59,33 @@ eq(allowedHosts(null, "any", sites), null, "any public site: no list");
 ok(navAllowed("x.com", null) && navAllowed("www.supplier.com", ["supplier.com"]) && !navAllowed("x.com", ["supplier.com"]), "page changes held to the list");
 
 // ---- Planning a page open
-const plan = (host: string, current: string | null | undefined, switches = 0, reach: "any" | "only" = "any", agentId = "kit") => planOpen({ host, reach, sites, agentId, current, switches });
-eq(plan("supplier.com", undefined), { site: "supplier.com", reopen: false }, "first page on a picked site opens signed in");
+const plan = (host: string, current: string | null | undefined, switches = 0, reach: "any" | "only" = "any") => planOpen({ host, reach, sites, current, switches });
+eq(plan("supplier.com", undefined), { site: "supplier.com", reopen: false }, "first page on a signed-in site opens signed in");
 eq(plan("news.com", undefined), { site: null, reopen: false }, "first page elsewhere opens signed out");
 eq(plan("www.supplier.com", "supplier.com"), { site: "supplier.com", reopen: false }, "same site, same browser");
 eq(plan("news.com", "supplier.com"), { site: null, reopen: true }, "leaving a signed-in site opens a fresh signed-out browser");
-eq(plan("supplier.com", null), { site: "supplier.com", reopen: true }, "coming to a picked site from signed out switches browsers");
-eq(plan("supplier.com", null, 0, "any", "nova"), { site: null, reopen: false }, "an agent not picked stays signed out");
+eq(plan("supplier.com", null), { site: "supplier.com", reopen: true }, "coming to a signed-in site from signed out switches browsers");
+eq(plan("market.example.org", null), { site: null, reopen: false }, "an expired site stays signed out");
 eq(plan("news.com", "supplier.com", SITE_CAPS.switches), { refuse: `At most ${SITE_CAPS.switches} switches between signed-in and signed-out sites a run.` }, "switch cap");
 eq(plan("news.com", null, 0, "only"), { refuse: OFF_REACH }, "only these sites refuses others");
 
-// ---- The owner's picks
-eq(checkPicks(["kit", "kit", "nova"], ["kit", "nova"]), ["kit", "nova"], "picks, each once");
-ok("problem" in (checkPicks(["kit", "zed"], ["kit"]) as object), "an agent without Look can't be picked");
-ok("problem" in (checkPicks("kit", ["kit"]) as object), "picks are a list");
-ok("problem" in (checkPicks(Array.from({ length: SITE_CAPS.agentsPerSite + 1 }, (_, i) => `a${i}`), Array.from({ length: 30 }, (_, i) => `a${i}`)) as object), "agents per site cap");
+// ---- Caps
 ok(roomForSite(SITE_CAPS.sites - 1) && !roomForSite(SITE_CAPS.sites), "sites cap");
 
 // ---- The Sites tab's words
-const names = { kit: "Kit", nova: "Nova" };
-eq(siteView(sites[0], names), { host: "supplier.com", signed: "Signed in Dec 9", tone: "ok", agents: "Kit", act: "Forget", picks: ["kit"], forms: "Yes", canSend: true }, "signed-in row");
-eq(siteView(sites[2], names).act, "Sign in again", "expired row asks to sign in again");
-eq(siteView(sites[2], names).signed, "Sign-in expired", "expired words");
-eq(siteView(sites[3], names), { host: "directory.org", signed: "Not signed in", tone: "plain", agents: "—", act: "Sign in", picks: [], forms: "No", canSend: false }, "listed, not signed in");
-eq(siteView({ ...sites[0], agents: [] }, names).agents, "No one yet", "signed in, no picks");
+eq(siteView(sites[0]), { host: "supplier.com", signed: "Signed in Dec 9", tone: "ok", uses: SIGNED_IN_USES, act: "Forget", forms: "Yes", canSend: true }, "signed-in row: every job step uses it");
+eq(siteView(sites[2]).act, "Sign in again", "expired row asks to sign in again");
+eq(siteView(sites[2]).signed, "Sign-in expired", "expired words");
+eq(siteView(sites[2]).uses, "—", "an expired sign-in is used by no one");
+eq(siteView(sites[3]), { host: "directory.org", signed: "Not signed in", tone: "plain", uses: "—", act: "Sign in", forms: "No", canSend: false }, "listed, not signed in");
 ok(/Only the 4 sites below/.test(reachLine("only", 4)) && /Any public site/.test(reachLine("any", 4)), "reach lines");
-eq(readSiteRow({ host: "supplier.com", agents: ["kit", "BAD!"], status: "signed_in", signed_in_at: null }), { host: "supplier.com", agents: ["kit"], status: "signed_in", signedInAt: null, canSend: false }, "row read, bad agent ids dropped");
-eq(readSiteRow({ host: "Bad Host", agents: [], status: "none" }), null, "a bad host row is skipped");
-eq(readSiteRow({ host: "x.com", agents: [], status: "weird" })?.status, "none", "unknown status reads as none");
+eq(readSiteRow({ host: "supplier.com", status: "signed_in", signed_in_at: null }), { host: "supplier.com", status: "signed_in", signedInAt: null, canSend: false }, "row read");
+eq(readSiteRow({ host: "Bad Host", status: "none" }), null, "a bad host row is skipped");
+eq(readSiteRow({ host: "x.com", status: "weird" })?.status, "none", "unknown status reads as none");
+// the Sites tab has no per-step picker any more; the old pick action is gone
+const sitesPanel = read("dashboard/components/browserSitesPanel.tsx");
+ok(!/sitePicks|wsb-picks|aria-pressed=\{picks/.test(sitesPanel) && !/export async function sitePicks/.test(read("dashboard/browserSiteActions.ts")), "no per-step picker on Sites");
+ok(/Every job step that looks at web pages, in every job, opens/.test(sitesPanel), "the row says every job step opens it signed in");
 
 async function runs() {
 // ---- A run's browser: which browser opens, and when it switches (fake server)
@@ -109,7 +109,7 @@ await (async () => {
   const opens = r.calls.filter((c) => c.tool === "browser_open");
   eq(opens.length, 2, "two browsers: signed in, then signed out");
   eq(opens[0].a.site, "supplier.com", "first open asks for the site's sign-in");
-  eq(opens[0].a.agent, "kit", "the run's agent goes with it, checked again in integrations/mcp.ts");
+  ok(!("agent" in opens[0].a), "no agent rides along: the sign-in is the business's, checked again in integrations/mcp.ts");
   eq(opens[0].a.allow, ["supplier.com"], "signed in, it may only go to its site");
   ok(!("context" in opens[0].a), "the runner never passes a sign-in itself");
   eq(opens[1].a.site, null, "after leaving, signed out");
@@ -119,7 +119,7 @@ await (async () => {
 })();
 await (async () => {
   const r = await drive("nova", "any", [{ member: "navigate", input: { url: "https://supplier.com/" } }]);
-  eq(r.calls.find((c) => c.tool === "browser_open")?.a.site, null, "an agent not picked opens the site signed out");
+  eq(r.calls.find((c) => c.tool === "browser_open")?.a.site, "supplier.com", "any other step opens the signed-in site signed in too");
 })();
 await (async () => {
   const r = await drive("kit", "only", [{ member: "navigate", input: { url: "https://news.com/" } }, { member: "navigate", input: { url: "https://directory.org/" } }]);
@@ -170,10 +170,10 @@ ok(server.includes("LEFT_SITE") && LEFT_SITE.length > 0, "leaving the site is sa
 const liveHost = /\^https:\\\/\\\/\(\?:\[a-z0-9-\]\+\\\.\)\*browserbase\\\.com\\\//;
 ok(liveHost.test(server), "the live view must be Browserbase's own address, not a look-alike");
 
-// ---- integrations/mcp.ts: the sealed sign-in, opened only there, for a picked agent only
+// ---- integrations/mcp.ts: the sealed sign-in, opened only there, only while the site is signed in
 const mcp = read("integrations/mcp.ts");
 ok(/const rest = \{ \.\.\.args \};\n  delete rest\.context;/.test(mcp), "a caller's own sign-in is dropped");
-ok(/signInFor\(rest\.site, \[view\], agent\) !== rest\.site/.test(mcp), "the pick is checked again before the sign-in opens");
+ok(/signInFor\(rest\.site, \[view\]\) !== rest\.site/.test(mcp), "the site's sign-in is checked again before it opens");
 ok(/sealSecret\(\{ context: started\.context \}\)/.test(mcp), "the Context id is sealed in the vault");
 const sealedUsers = execFileSync("git", ["grep", "--untracked", "-l", "context_sealed", "--", "*.ts", "*.tsx", ":!scripts/**"], { encoding: "utf8" }).trim().split("\n").filter(Boolean);
 eq(sealedUsers.sort(), ["core/browser-sites.ts", "integrations/mcp.ts"], "only integrations/mcp.ts reads the sealed sign-in (core/browser-sites.ts only checks it is gone)");
@@ -184,11 +184,11 @@ eq(bbUsers, ["integrations/browser-server.ts"], "only the server calls Browserba
 // ---- Table, tenancy, owner-only actions, the tab
 const mig = read("supabase/migrations/20270217090000_browser_sites.sql");
 ok(/org_id uuid not null references orgs\(id\)/.test(mig) && /enable row level security/.test(mig) && /create policy org_rows on browser_sites/.test(mig), "browser_sites has org_id, RLS and org_rows");
-ok(/unique \(org_id, host\)/.test(mig) && /cardinality\(agents\) <= 20/.test(mig), "one row per site, agents capped");
+ok(/unique \(org_id, host\)/.test(mig) && /cardinality\(agents\) <= 20/.test(mig), "one row per site (the agents column is left over from per-site picks, unused since 2026-12-18)");
 ok((TENANT_TABLES as readonly string[]).includes("browser_sites"), "browser_sites in TENANT_TABLES");
 const acts = read("dashboard/browserSiteActions.ts");
 const exported = acts.split("export async function ").slice(1).map((body) => [body, body.slice(0, body.indexOf("(")), body.split("\n")[1] ?? ""] as const);
-ok(exported.length === 8, "eight actions (slice 3 adds Can send forms)");
+ok(exported.length === 7, "seven actions (slice 3 added Can send forms; the per-site picks went 2026-12-18)");
 for (const m of exported) {
   ok(/await asRole\("owner"\)/.test(m[2]), `${m[1]} is owner only`);
   ok(new RegExp(`export async function ${m[1]}[\\s\\S]*?await audit\\(me,`).test(acts), `${m[1]} is logged on Audit`);

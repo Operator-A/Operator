@@ -3,14 +3,14 @@
 // sign-in sheet. A tap shows at once and the server action revalidates (docs/speed.md). The sign-in sheet frames the
 // live browser Browserbase serves; the owner signs in there themselves, and OPERATOR never sees what they type.
 import { useEffect, useOptimistic, useState, useTransition } from "react";
-import { siteAdd, siteCanSend, siteForget, sitePicks, siteReach, siteSignInCancel, siteSignInSave, siteSignInStart } from "@/dashboard/browserSiteActions";
+import { siteAdd, siteCanSend, siteForget, siteReach, siteSignInCancel, siteSignInSave, siteSignInStart } from "@/dashboard/browserSiteActions";
 
 type Reach = "any" | "only";
-export interface SiteRowView { host: string; signed: string; tone: "ok" | "bad" | "plain"; agents: string; act: "Sign in" | "Sign in again" | "Forget"; picks: string[]; forms: "Yes" | "No"; canSend: boolean }
+export interface SiteRowView { host: string; signed: string; tone: "ok" | "bad" | "plain"; uses: string; act: "Sign in" | "Sign in again" | "Forget"; forms: "Yes" | "No"; canSend: boolean }
 type Note = { ok: boolean; text: string } | null;
 type Sheet = null | { step: "ask"; host: string } | { step: "live"; host: string; live: string; until: number; opened: boolean };
 
-export function SitesPanel({ reach, lines, rows, looks, canSet, connected }: { reach: Reach; lines: Record<Reach, string>; rows: SiteRowView[]; looks: { id: string; name: string }[]; canSet: boolean; connected: boolean }) {
+export function SitesPanel({ reach, lines, rows, canSet, connected }: { reach: Reach; lines: Record<Reach, string>; rows: SiteRowView[]; canSet: boolean; connected: boolean }) {
   const [busy, start] = useTransition();
   const [shownReach, setReachNow] = useOptimistic(reach, (_: Reach, r: Reach) => r);
   const [note, setNote] = useState<Note>(null);
@@ -41,9 +41,9 @@ export function SitesPanel({ reach, lines, rows, looks, canSet, connected }: { r
       </div>
       {rows.length > 0 && (
         <div className="wsb-table" role="table" aria-label="Sites">
-          <div className="wsb-tr wsb-th" role="row"><span role="columnheader">Site</span><span role="columnheader">Signed in</span><span role="columnheader">Agents with the sign-in</span><span role="columnheader">Can send forms</span><span role="columnheader" aria-label="Action" /></div>
+          <div className="wsb-tr wsb-th" role="row"><span role="columnheader">Site</span><span role="columnheader">Signed in</span><span role="columnheader">Opens it signed in</span><span role="columnheader">Can send forms</span><span role="columnheader" aria-label="Action" /></div>
           {rows.map((s) => (
-            <SiteRow key={s.host} s={s} looks={looks} canSet={canSet && connected} busy={busy}
+            <SiteRow key={s.host} s={s} canSet={canSet && connected} busy={busy}
               onAct={() => (s.act === "Forget" ? setForget(s.host) : signIn(s.host, false))}
               onRemove={() => doForget(s.host, true)} onForget={() => setForget(s.host)} onNote={setNote} />
           ))}
@@ -79,7 +79,7 @@ export function SitesPanel({ reach, lines, rows, looks, canSet, connected }: { r
             <div role="dialog" aria-label={`Sign in to ${sheet.host}`} className="wsb-sheet wide">
               <div className="wsb-sh"><h2>Sign in to {sheet.host}</h2><Countdown until={sheet.until} /></div>
               <iframe className="wsb-live" src={sheet.live} title={`Live browser on ${sheet.host}`} sandbox="allow-same-origin allow-scripts" allow="clipboard-read; clipboard-write" referrerPolicy="no-referrer" />
-              <span className="wsb-help">{sheet.opened ? "" : `Type ${sheet.host} in the bar at the top of the browser first. `}Sign in as you normally would, then tap Save sign-in. OPERATOR keeps only the browser’s saved session, sealed in your vault. Give it to agents next.</span>
+              <span className="wsb-help">{sheet.opened ? "" : `Type ${sheet.host} in the bar at the top of the browser first. `}Sign in as you normally would, then tap Save sign-in. OPERATOR keeps only the browser’s saved session, sealed in your vault. Every job step that looks at web pages then opens this site signed in.</span>
               <span className="wsb-btns">
                 <button type="button" className="cx-btn" disabled={busy} onClick={() => cancel(sheet.host)}>Cancel</button>
                 <button type="button" className="wsb-go" disabled={busy} onClick={() => save(sheet.host)}>{busy ? "Saving…" : "Save sign-in"}</button>
@@ -92,34 +92,23 @@ export function SitesPanel({ reach, lines, rows, looks, canSet, connected }: { r
   );
 }
 
-function SiteRow({ s, looks, canSet, busy, onAct, onRemove, onForget, onNote }: { s: SiteRowView; looks: { id: string; name: string }[]; canSet: boolean; busy: boolean; onAct: () => void; onRemove: () => void; onForget: () => void; onNote: (n: Note) => void }) {
+function SiteRow({ s, canSet, busy, onAct, onRemove, onForget, onNote }: { s: SiteRowView; canSet: boolean; busy: boolean; onAct: () => void; onRemove: () => void; onForget: () => void; onNote: (n: Note) => void }) {
   const [pending, start] = useTransition();
-  const [picks, setPicksNow] = useOptimistic(s.picks, (_: string[], p: string[]) => p);
   const [canSend, setCanSendNow] = useOptimistic(s.canSend, (_: boolean, v: boolean) => v);
-  const toggle = (id: string) => start(async () => {
-    const next = picks.includes(id) ? picks.filter((x) => x !== id) : [...picks, id];
-    setPicksNow(next);
-    onNote(await sitePicks(s.host, next));
-  });
   const flipSend = () => start(async () => { const v = !canSend; setCanSendNow(v); onNote(await siteCanSend(s.host, v)); });
   return (
     <details className="wsb-row" role="row">
       <summary className="wsb-tr">
         <b role="cell">{s.host}</b>
         <span role="cell" className={`wsb-signed t-${s.tone}`}>{s.signed}</span>
-        <span role="cell">{s.agents}</span>
+        <span role="cell">{s.uses}</span>
         <span role="cell" className={canSend ? "wsb-yes" : undefined}>{canSend ? "Yes" : "No"}</span>
         <span role="cell">{canSet && <button type="button" className="cx-btn" disabled={busy || pending} onClick={(e) => { e.preventDefault(); onAct(); }}>{s.act}</button>}</span>
       </summary>
       <div className="wsb-open">
         {s.tone !== "plain" ? <>
-          <span className="cx-k">Agents who open it signed in</span>
-          {looks.length ? (
-            <div className="wsb-picks">
-              {looks.map((a) => <button key={a.id} type="button" aria-pressed={picks.includes(a.id)} disabled={!canSet || pending} onClick={() => toggle(a.id)}>{a.name}</button>)}
-            </div>
-          ) : <span className="cx-detail">No agent has Look at web pages yet. Give it on the Tools tab first.</span>}
-          <span className="cx-detail">Everyone else opens {s.host} signed out. Signed in, the browser still only reads, and stays on this site.</span>
+          <span className="cx-k">Who opens it signed in</span>
+          <span className="cx-detail">{s.tone === "ok" ? `Every job step that looks at web pages, in every job, opens ${s.host} signed in.` : `No one until you sign in again: job steps open ${s.host} signed out.`} Signed in, the browser still only reads, and stays on this site. Forget the sign-in to stop it.</span>
         </> : <span className="cx-detail">Not signed in: agents open it signed out. With Only these sites, it is one of the sites they may look at.</span>}
         <span className="cx-k">Forms</span>
         <label className="wsb-send">

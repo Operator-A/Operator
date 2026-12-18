@@ -1253,8 +1253,8 @@ async function localCall(id: McpId, tool: string, args: Record<string, unknown>,
 // ---- Sites and sign-ins for the Browser (docs/browser.md, slice 2). Browserbase keeps a site's saved sign-in (a
 // Context); the vault keeps only its id, sealed on the site's row and opened here. The owner signs in in a live view.
 
-interface SiteSecretRow { host: string; agents: string[] | null; status: string; context_sealed: string | null; pending_session: string | null; signed_in_at: string | null }
-const SITE_COLS = "host, agents, status, context_sealed, pending_session, signed_in_at";
+interface SiteSecretRow { host: string; status: string; context_sealed: string | null; pending_session: string | null; signed_in_at: string | null }
+const SITE_COLS = "host, status, context_sealed, pending_session, signed_in_at";
 
 async function siteRow(host: string): Promise<SiteSecretRow> {
   const { data, error } = await db().from("browser_sites").select(SITE_COLS).eq("host", host).maybeSingle();
@@ -1274,19 +1274,19 @@ async function browserKey(): Promise<string> {
 
 /**
  * browser_open's arguments as the server gets them: a caller's own `context` is dropped, and a site's saved sign-in
- * is added only when the site's row is signed in and lists the run's agent (checked again here, by the same rule).
+ * is added only when the site's row is signed in now (checked again here, by the same rule).
  */
 async function browserArgs(tool: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
   const rest = { ...args };
   delete rest.context;
   // an approved form (slice 3, only from core/gateway): its site stays the one place the browser may go; the sign-in
-  // is opened only when the form was filled signed in and the agent is still picked for the site
+  // is opened only when the form was filled signed in and the site is still signed in
   if (tool === "browser_submit") {
     if (typeof rest.site !== "string") throw new Error("The form has no site.");
     if (rest.signed_in !== true) return rest;
     const r = await siteRow(rest.site);
     const view = readSiteRow(r);
-    if (!view || signInFor(rest.site, [view], typeof rest.agent === "string" ? rest.agent : "") !== rest.site) throw new Error(`The form was filled signed in to ${rest.site}, and that sign-in isn't this agent's any more. Nothing was sent.`);
+    if (!view || signInFor(rest.site, [view]) !== rest.site) throw new Error(`The form was filled signed in to ${rest.site}, and that sign-in isn't saved any more. Nothing was sent.`);
     const context = await contextOf(r);
     if (!context) throw new Error(`The saved sign-in for ${rest.site} can't be opened. Sign in again on Connections › Web › Sites. Nothing was sent.`);
     return { ...rest, context };
@@ -1294,8 +1294,7 @@ async function browserArgs(tool: string, args: Record<string, unknown>): Promise
   if (tool !== "browser_open" || typeof rest.site !== "string") return { ...rest, site: null };
   const r = await siteRow(rest.site);
   const view = readSiteRow(r);
-  const agent = typeof rest.agent === "string" ? rest.agent : "";
-  if (!view || signInFor(rest.site, [view], agent) !== rest.site) throw new Error("That agent can't use this site's sign-in.");
+  if (!view || signInFor(rest.site, [view]) !== rest.site) throw new Error(`There's no working sign-in for ${rest.site}. Sign in again on Connections › Web › Sites.`);
   const context = await contextOf(r);
   if (!context) throw new Error(`The saved sign-in for ${rest.site} can't be opened. Sign in again on Connections › Web › Sites.`);
   return { ...rest, context };
@@ -1351,7 +1350,7 @@ export async function forgetSiteSignIn(host: string): Promise<void> {
     if (r.pending_session) await endSession(key, r.pending_session);
     if (c) await forgetContext(key, c);
   }
-  const { error } = await db().from("browser_sites").update({ status: "none", agents: [], context_sealed: null, pending_session: null, pending_at: null, signed_in_at: null, updated_at: new Date().toISOString() }).eq("host", host);
+  const { error } = await db().from("browser_sites").update({ status: "none", context_sealed: null, pending_session: null, pending_at: null, signed_in_at: null, updated_at: new Date().toISOString() }).eq("host", host);
   if (error) throw new Error(error.message);
 }
 

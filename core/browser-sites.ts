@@ -11,7 +11,7 @@ const missing = (m: string) => /relation .* does not exist|schema cache|column .
 
 /** The business's sites, or null before the table exists. */
 export async function listSites(): Promise<SiteRow[] | null> {
-  const { data, error } = await db().from("browser_sites").select("host, agents, status, signed_in_at, can_send").order("host").limit(SITE_CAPS.sites);
+  const { data, error } = await db().from("browser_sites").select("host, status, signed_in_at, can_send").order("host").limit(SITE_CAPS.sites);
   if (error) { if (missing(error.message)) return null; throw new Error(error.message); }
   return (data ?? []).map(readSiteRow).filter((r): r is SiteRow => !!r);
 }
@@ -34,12 +34,6 @@ export async function addSite(host: string, by: string): Promise<void> {
   if (!roomForSite(count ?? 0)) throw new Error(`At most ${SITE_CAPS.sites} sites.`);
   const { error } = await db().from("browser_sites").insert({ host, added_by: by.slice(0, 200) });
   if (error) throw new Error(error.code === "23505" ? "That site is already on the list." : missing(error.message) ? SITES_MISSING : error.message);
-}
-
-export async function setSitePicks(host: string, agents: string[]): Promise<void> {
-  const { error, count } = await db().from("browser_sites").update({ agents, updated_at: new Date().toISOString() }, { count: "exact" }).eq("host", host);
-  if (error) throw new Error(error.message);
-  if (!count) throw new Error("That site isn't on the list.");
 }
 
 /** Slice 3: whether forms agents fill on this site may go to an approver (owner only, dashboard/browserSiteActions.ts). */

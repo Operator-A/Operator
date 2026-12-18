@@ -3,7 +3,6 @@
 
 export type Cause =
   | { kind: "reconnect"; id: string; name: string }
-  | { kind: "give"; host: string }
   | { kind: "signin"; host: string }
   | { kind: "busy" }
   | { kind: "nostart" };
@@ -26,7 +25,6 @@ const quote = (words: string) => (words.trim() ? ` In its words: ${words.trim()}
 export function fixWhy(c: Cause, words: string): string {
   switch (c.kind) {
     case "reconnect": return `${FIX} reconnect ${c.id}. ${c.name} is paused, so the step couldn't read it.${quote(words)}`;
-    case "give": return `${FIX} give ${c.host}. The site asked for a password, and this step doesn't have your saved sign-in for it.${quote(words)}`;
     case "signin": return `${FIX} signin ${c.host}. The site asked for a password, and there's no working saved sign-in for it.${quote(words)}`;
     case "busy": return `${FIX} busy. The browser was still busy after ${UNSTICK_CAPS.busyWaits} waits.${quote(words)}`;
     case "nostart": return `${FIX} nostart. The browser couldn't start.${quote(words)}`;
@@ -41,7 +39,7 @@ export function busyWaits(why: string | null | undefined): number {
   return m ? Number(m[1]) : 0;
 }
 
-export type Fix = { kind: "reconnect"; id: string } | { kind: "give" | "signin"; host: string } | { kind: "busy" | "nostart" };
+export type Fix = { kind: "reconnect"; id: string } | { kind: "signin"; host: string } | { kind: "busy" | "nostart" };
 /** Reads a FIX reason back; null for any other reason. */
 export function readFix(why: string | null | undefined): { fix: Fix; quote: string | null } | null {
   const w = (why ?? "").trim();
@@ -50,9 +48,10 @@ export function readFix(why: string | null | undefined): { fix: Fix; quote: stri
   if (!m) return null;
   const q = /In its words: ([\s\S]*)$/.exec(w);
   const quoteText = q ? q[1].trim() || null : null;
-  const kind = m[1] as Fix["kind"];
+  // "give" was the per-step sign-in pick (dropped 2026-12-18: every step uses a signed-in site); an old reason reads as signin
+  const kind = (m[1] === "give" ? "signin" : m[1]) as Fix["kind"];
   if (kind === "reconnect") return m[2] ? { fix: { kind, id: m[2] }, quote: quoteText } : null;
-  if (kind === "give" || kind === "signin") return m[2] && HOST.test(m[2]) ? { fix: { kind, host: m[2] }, quote: quoteText } : null;
+  if (kind === "signin") return m[2] && HOST.test(m[2]) ? { fix: { kind, host: m[2] }, quote: quoteText } : null;
   return { fix: { kind }, quote: quoteText };
 }
 

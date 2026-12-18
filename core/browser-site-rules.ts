@@ -1,16 +1,16 @@
-// Sites and sign-ins (docs/browser.md, agents browse the web slice 2): which sites agents may look at, and which
-// agents may use a site's saved sign-in. Pure, so the rules are tested without a database or a browser.
+// Sites and sign-ins (docs/browser.md, agents browse the web slice 2): which sites agents may look at, and when a
+// site's saved sign-in is used. Pure, so the rules are tested without a database or a browser.
 //
 // The owner signs in to a site themselves in a live browser (OPERATOR never sees the password); Browserbase keeps
-// the browser's saved session (a Context) and the vault keeps its id. An agent the owner picked for a site opens
-// that site signed in; any other agent gets it signed out. A signed-in browser stays on its site: going anywhere
+// the browser's saved session (a Context) and the vault keeps its id. Every job step of the business that looks at web
+// pages opens a signed-in site signed in (decided 2026-12-18: no per-step picks; the owner's sign-in is the grant, and
+// Forget takes it back). A signed-in browser stays on its site: going anywhere
 // else opens a fresh browser that is signed out. Look's guard still holds when signed in, so nothing is sent.
 import { hostAllowed } from "@/core/browser-rules";
 
 /** Caps in code. A business may list at most `sites` sites; each run switches browsers at most `switches` times. */
 export const SITE_CAPS = {
   sites: 30,
-  agentsPerSite: 20,
   /** fresh browsers a run may open when it moves between signed-in and signed-out sites */
   switches: 6,
   /** how long the owner's live sign-in browser stays open */
@@ -19,19 +19,18 @@ export const SITE_CAPS = {
 
 export type SiteStatus = "none" | "signed_in" | "expired";
 export const SITE_STATUSES: readonly SiteStatus[] = ["none", "signed_in", "expired"];
-/** Where agents may look: any public site (signed out unless picked), or only the listed sites. */
+/** Where agents may look: any public site (signed out unless the owner signed in to it), or only the listed sites. */
 export type Reach = "any" | "only";
 export const REACH_SETTING = "reach";
 export const readReach = (v: unknown): Reach => (v === "only" ? "only" : "any");
 
 /** A site row as code reads it: never the sealed sign-in. */
 export interface SiteRow {
-  host: string; agents: string[]; status: SiteStatus; signedInAt: string | null;
+  host: string; status: SiteStatus; signedInAt: string | null;
   /** Slice 3: the owner marked it Can send forms, so a form agents fill there may go to an approver (docs/browser.md). */
   canSend: boolean;
 }
 
-const AGENT_ID = /^[a-z0-9_]{1,60}$/;
 
 /**
  * A site the owner typed, as a host: "https://www.shop.example.com/login" → "shop.example.com". A leading www. is
@@ -65,10 +64,10 @@ export function siteOf(host: string, sites: readonly SiteRow[]): SiteRow | null 
   return best;
 }
 
-/** The site whose sign-in this agent opens a host with, or null to open it signed out. */
-export function signInFor(host: string, sites: readonly SiteRow[], agentId: string): string | null {
+/** The site whose sign-in a host opens with (the most specific listed site, when signed in), or null to open it signed out. */
+export function signInFor(host: string, sites: readonly SiteRow[]): string | null {
   const s = siteOf(host, sites);
-  return s && s.status === "signed_in" && s.agents.includes(agentId) ? s.host : null;
+  return s && s.status === "signed_in" ? s.host : null;
 }
 
 /** Whether the business's reach lets agents open this host at all. */
@@ -92,42 +91,34 @@ export const SIGNED_OUT_NOTE = (site: string) => `The saved sign-in for ${site} 
  * signed in to the page's site (or signed out, leaving one). `current` is the site the open browser is signed in
  * to (null: signed out; undefined: no browser yet).
  */
-export function planOpen(o: { host: string; reach: Reach; sites: readonly SiteRow[]; agentId: string; current: string | null | undefined; switches: number }):
+export function planOpen(o: { host: string; reach: Reach; sites: readonly SiteRow[]; current: string | null | undefined; switches: number }):
   { refuse: string } | { site: string | null; reopen: boolean } {
   if (!reachAllows(o.host, o.reach, o.sites)) return { refuse: OFF_REACH };
-  const site = signInFor(o.host, o.sites, o.agentId);
+  const site = signInFor(o.host, o.sites);
   if (o.current === undefined || o.current === site) return { site, reopen: false };
   if (o.switches >= SITE_CAPS.switches) return { refuse: `At most ${SITE_CAPS.switches} switches between signed-in and signed-out sites a run.` };
   return { site, reopen: true };
-}
-
-/** The owner's picks for a site, checked: only agent ids that exist, each once, at most the cap. */
-export function checkPicks(raw: unknown, known: readonly string[]): string[] | { problem: string } {
-  if (!Array.isArray(raw)) return { problem: "Pick agents from the list." };
-  const out = [...new Set(raw.map(String))];
-  if (out.some((a) => !AGENT_ID.test(a) || !known.includes(a))) return { problem: "That isn't one of this business's agents." };
-  if (out.length > SITE_CAPS.agentsPerSite) return { problem: `At most ${SITE_CAPS.agentsPerSite} agents per site.` };
-  return out;
 }
 
 /** Whether another site may be added. */
 export const roomForSite = (count: number) => count < SITE_CAPS.sites;
 
 /** A site row for the Sites tab, in plain words. */
-export interface SiteView { host: string; signed: string; tone: "ok" | "bad" | "plain"; agents: string; act: "Sign in" | "Sign in again" | "Forget"; picks: string[]; forms: "Yes" | "No"; canSend: boolean }
+export interface SiteView { host: string; signed: string; tone: "ok" | "bad" | "plain"; uses: string; act: "Sign in" | "Sign in again" | "Forget"; forms: "Yes" | "No"; canSend: boolean }
 
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-export function siteView(s: SiteRow, names: Record<string, string>): SiteView {
+/** Who opens a site signed in: every job step that looks at web pages, while the sign-in works. */
+export const SIGNED_IN_USES = "Every job step";
+
+export function siteView(s: SiteRow): SiteView {
   const signed = s.status === "signed_in" ? `Signed in${s.signedInAt ? ` ${DAY.format(new Date(s.signedInAt))}` : ""}` : s.status === "expired" ? "Sign-in expired" : "Not signed in";
-  const who = s.agents.map((a) => names[a]).filter(Boolean);
   return {
     host: s.host,
     signed,
     tone: s.status === "signed_in" ? "ok" : s.status === "expired" ? "bad" : "plain",
-    agents: s.status === "none" ? "—" : who.length ? who.join(", ") : "No one yet",
+    uses: s.status === "signed_in" ? SIGNED_IN_USES : "—",
     act: s.status === "signed_in" ? "Forget" : s.status === "expired" ? "Sign in again" : "Sign in",
-    picks: s.agents,
     forms: s.canSend ? "Yes" : "No",
     canSend: s.canSend,
   };
@@ -141,10 +132,9 @@ export function reachLine(reach: Reach, count: number): string {
 }
 
 /** A site row read from the database, checked, never with its sealed sign-in. */
-export function readSiteRow(r: { host?: unknown; agents?: unknown; status?: unknown; signed_in_at?: unknown; can_send?: unknown }): SiteRow | null {
+export function readSiteRow(r: { host?: unknown; status?: unknown; signed_in_at?: unknown; can_send?: unknown }): SiteRow | null {
   const h = siteHost(r.host);
   if ("problem" in h || h.host !== r.host) return null;
   const status = (SITE_STATUSES as readonly unknown[]).includes(r.status) ? (r.status as SiteStatus) : "none";
-  const agents = Array.isArray(r.agents) ? r.agents.map(String).filter((a) => AGENT_ID.test(a)) : [];
-  return { host: h.host, agents, status, signedInAt: typeof r.signed_in_at === "string" ? r.signed_in_at : null, canSend: r.can_send === true };
+  return { host: h.host, status, signedInAt: typeof r.signed_in_at === "string" ? r.signed_in_at : null, canSend: r.can_send === true };
 }

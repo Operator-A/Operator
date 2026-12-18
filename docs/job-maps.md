@@ -236,7 +236,7 @@ The page also no longer breaks on a step saved without `waitsOn`.
 A blocked step says who has to act and what to do, read in code from the reason the engine wrote (`blockOf` in
 `core/jobmap-rules.ts`): a chip (Needs you, Not your fault or Safety rule), What happened in plain words (with the model's own
 words quoted when it said why), What you can do, at most two buttons (Save the map, Raise the budget, Edit what you told it,
-Open the card, Run again, Let this step use your sign-in, Sign in again or Sign in to the site; map changes and sign-ins stay
+Open the card, Run again, Sign in again or Sign in to the site; map changes and sign-ins stay
 owner only) and Details, which folds the engine's own reason. A red bar under the
 job's title jumps to the first blocked step. `check:jobmaps` fails on any reason the engine writes that `blockOf` doesn't know.
 
@@ -249,11 +249,10 @@ Before, a model step that said NOT DONE ran once more with the same tools and th
 - **A connection it read is paused** (the call's error opens with "<name> is paused" and it is paused now): the step blocks
   with **Sign in again**, a link to that connection's Sign-ins tab.
 - **A page asked for a password** (`integrations/browser-server.ts` writes the page's host on the call when it shows a
-  password box): if the owner saved a sign-in for that site but this step's doer isn't picked, the box offers **Let this step
-  use your sign-in** (owner only, `giveJobStepSignIn`): one tap adds the doer to the site's picks, as picking it on Sites
-  would, audited, and the step runs again. The site comes from the step's code-written reason, never the request, and the
-  picks stay inside `SITE_CAPS.agentsPerSite`. With no working sign-in, the box links to Browser, Sites: the owner signs in
-  there themselves; OPERATOR never types a password.
+  password box): every job step opens a signed-in site signed in (decided 2026-12-18; the per-step "Let this step use your
+  sign-in" is gone), so a password page means there's no working sign-in for that site, or it ran out. The box links to
+  Browser, Sites: the owner signs in there themselves (OPERATOR never types a password), and the step starts again by
+  itself once the site is signed in. An old "give" reason reads the same way.
 - **The browser never opened a page**: a Browserbase 429 (too many open) waits for the scheduler's next round (at least
   `UNSTICK_CAPS.busyWaitMs`, 2 minutes) and tries again, at most `UNSTICK_CAPS.busyWaits` (2) times, then blocks as Not your
   fault; any other start failure blocks with Run again.
