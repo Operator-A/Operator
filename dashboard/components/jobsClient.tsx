@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
-import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, giveJobStepSignIn, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun } from "@/dashboard/jobmapActions";
+import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun } from "@/dashboard/jobmapActions";
 import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
 import { hostedToolUse } from "@/dashboard/connectionActions";
 import { Mark } from "@/dashboard/components/mark";
@@ -202,18 +202,6 @@ export function AskBox({ jobId, stepId, n, question, options, why, from, owner }
       <span className="jb-sub">Also in Inbox and on Telegram. Waits {JOB_ASK_CAPS.waitDays} days, then the step blocks.</span>
       <Toast t={toast} onDone={() => setToast(null)} />
     </div>
-  );
-}
-
-/** "Let this step use your sign-in" (jobs unblock slice 1): owner only; the step starts again by itself once given. */
-export function GiveSignIn({ jobId, stepId, label }: { jobId: string; stepId: string; label: string }) {
-  const [busy, start] = useTransition();
-  const [toast, setToast] = useState<ActionResult | null>(null);
-  return (
-    <>
-      <button type="button" className="jb-btn tall dark" disabled={busy} onClick={() => start(async () => setToast(await run(() => giveJobStepSignIn(jobId, stepId))))}>{busy ? "Giving…" : label}</button>
-      <Toast t={toast} onDone={() => setToast(null)} />
-    </>
   );
 }
 

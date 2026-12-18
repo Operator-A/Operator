@@ -2159,14 +2159,11 @@ details > summary.bb-h3 { cursor: pointer; }
 .wsb-th { font-size: 12px; font-weight: 700; color: var(--mut); padding: 8px 0 4px; cursor: default; }
 .wsb-signed { font-weight: 600; } .wsb-signed.t-ok { color: var(--mint-ink); } .wsb-signed.t-bad { color: var(--red-ink); } .wsb-signed.t-plain { color: var(--mut); }
 .wsb-open { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; padding: 2px 0 12px; }
-.wsb-picks { display: flex; gap: 8px; flex-wrap: wrap; }
-.wsb-picks button { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--bd); background: var(--card); color: var(--ink2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.wsb-picks button[aria-pressed="true"] { background: var(--mint-ink); border-color: var(--mint-ink); color: #fff; }
 .wsb-empty { font-size: 13px; color: var(--ink2); padding: 6px 0; border-top: 1px solid var(--bd); }
 .wsb-foot { display: flex; gap: 10px; align-items: center; padding-top: 6px; flex-wrap: wrap; }
 .wsb-foot span { font-size: 12.5px; color: var(--ink2); flex: 1; min-width: 200px; }
 .wsb-go { flex: none; width: auto; display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 18px; border-radius: 999px; border: 0; background: var(--ink); color: var(--card); font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; }
-.wsb-go:disabled, .wsb-seg button:disabled, .wsb-picks button:disabled { opacity: .55; cursor: default; }
+.wsb-go:disabled, .wsb-seg button:disabled { opacity: .55; cursor: default; }
 .wsb-scrim { position: fixed; inset: 0; background: rgba(17, 17, 20, .28); display: grid; place-items: center; z-index: 60; padding: 16px; }
 .wsb-sheet { width: min(520px, 100%); background: var(--card); border-radius: 22px; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 24px 60px rgba(17, 17, 26, .25); }
 .wsb-sheet.wide { width: min(900px, 100%); }

@@ -70,7 +70,7 @@ through short signed links, and only ever that run's own (`shotOfRun`).
 ## Sites and sign-ins (slice 2)
 
 **Connections › Web › Sites** (decided 2026-12-11). The owner decides where agents may look and signs in to a site
-once, for the agents they pick.
+once; every job step that looks at web pages then uses that sign-in (decided 2026-12-18, no per-step picks).
 
 - **Where agents may look**: Any public site (the start: signed out, plus the listed sites) or Only these sites
   (every other page is refused, before the browser sees it and again inside it). Kept on the Browser connection's
@@ -81,32 +81,33 @@ once, for the agents they pick.
   ends it, and Browserbase saves the browser's session into a Context made for that site. Only the Context's id is kept,
   sealed in the vault on the site's row (`context_sealed`), opened only by `integrations/mcp.ts`. Cancel deletes a
   Context made for it. The live browser closes by itself after 10 minutes.
-- **Agents with the sign-in**: per site, the owner picks which agents (among those holding Look at web pages) open it
-  signed in. Everyone else opens it signed out.
-- **Forget** deletes the Context at Browserbase and clears the picks. **Remove site** takes a site that isn't signed
+- **Opens it signed in**: every job step of the business that holds Look at web pages, in every job, opens a signed-in
+  site signed in (decided 2026-12-18: no setting it up per job). The owner's own sign-in is the grant: signing in
+  turns it on for every step, and Forget turns it off. Signed in, the browser still only reads (Look's guard) and stays
+  on that site, and a form still needs Can send forms and an approval. The `agents` column on `browser_sites` is left from
+  the old per-site picks and is no longer read.
+- **Forget** deletes the Context at Browserbase. **Remove site** takes a site that isn't signed
   in off the list.
 - **Sign-in expired**: when a signed-in page shows a password box, the run marks the site's sign-in expired, carries on
   signed out, and the row says Sign in again.
 - **A job step that hits a password page** (jobs unblock slice 1, decided 2026-12-17): the browser writes the page's host on
-  the call (never the field or anything typed), so when the step stops code knows why. If the site has a saved sign-in this
-  step wasn't picked for, the step's box offers Let this step use your sign-in (owner only), which picks it here; otherwise
-  it links here to sign in. A job step is listed by its job and step name (docs/job-maps.md, "A stuck step's way out").
+  the call (never the field or anything typed), so when the step stops code knows why: there's no working sign-in (or it
+  ran out), and the box links here to sign in; once signed in, the step starts again by itself. A job step is listed by its job and step name (docs/job-maps.md, "A stuck step's way out").
 
 How a run uses it (`planOpen` in `core/browser-site-rules.ts`, `core/tools/browser.ts`): before a page opens, code
-checks the reach, then whether this agent opens that site signed in. A signed-in browser stays on its site: a link or
+checks the reach, then whether that site is signed in. A signed-in browser stays on its site: a link or
 redirect anywhere else is stopped inside the browser, and opening another site's address closes the browser and opens
-a fresh one, signed out (or signed in to that site, for a picked agent), at most 6 times a run (`SITE_CAPS`).
-`integrations/mcp.ts` opens the sign-in only for a site that is signed in and lists the run's agent, checked again
-there by the same rule; a caller can't pass a sign-in in. Agents' browsers use a sign-in without saving anything back
+a fresh one, signed out (or signed in to that site, when the owner signed in to it), at most 6 times a run (`SITE_CAPS`).
+`integrations/mcp.ts` opens the sign-in only for a site that is signed in, checked again there by the same rule; a caller can't pass a sign-in in. Agents' browsers use a sign-in without saving anything back
 to it. Look's guard holds signed in: still nothing but plain reads leaves the browser, so a signed-in agent reads but
 never sends, buys or changes anything on the site.
 
-Caps in code (`SITE_CAPS`): 30 sites a business, 20 agents a site, 6 browser switches a run, 10 minutes for a live
+Caps in code (`SITE_CAPS`): 30 sites a business, 6 browser switches a run, 10 minutes for a live
 sign-in. Before the migration `20270217090000_browser_sites.sql` runs, the Sites tab says it isn't set up and every
 agent looks signed out at any public site.
 
-Use a separate, low-privilege account where a site allows it: Browserbase holds the saved session, and a picked agent
-can read anything that account can see.
+Use a separate, low-privilege account where a site allows it: Browserbase holds the saved session, and every job step
+that looks at web pages can read anything that account can see.
 
 ### On Browserbase's Free plan
 
@@ -139,7 +140,7 @@ Gateway action `browser.submit` (decided 2026-12-11), the only thing the Browser
    count, and **Approve and send**. Labels and the button are shown as the page's own words.
 5. **The send** (`applyBrowserForms` in `core/gateway/index.ts`, inside `withRun`): the grant, the floor, the site's Can
    send forms and the day's count are read again; then `callWriteTool("browser", "browser_submit")`. A fresh browser that
-   may go only to the form's site (with the site's sign-in only if it was filled signed in and the agent is still picked)
+   may go only to the form's site (with the site's sign-in only if it was filled signed in and the site is still signed in)
    opens the page, finds the form by its button, and refuses (`changed`, nothing sent) if any field was added, removed,
    renamed or retyped, the button's words changed, or the form now sends elsewhere. It fills the approved values, lifts
    the guard for exactly one request to that site, presses the button once, and keeps a screenshot of what came back and

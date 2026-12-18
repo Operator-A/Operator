@@ -21,7 +21,7 @@ const inputOf = (c: RunCall) => (c.input && typeof c.input === "object" ? (c.inp
  * What stopped the step, read from its run's own tool calls, or null when code can't tell (the model's words then stand).
  * Order: a paused connection, then a password page, then a browser that never opened a page.
  */
-export function stuckOf(o: { calls: readonly RunCall[]; conns: readonly ConnFact[]; sites: readonly SiteRow[]; doer: string }): Cause | null {
+export function stuckOf(o: { calls: readonly RunCall[]; conns: readonly ConnFact[]; sites: readonly SiteRow[] }): Cause | null {
   const tools = o.calls.filter((c) => c.kind === "tool");
   // a connection the step called is paused: "<name> is paused: …" is integrations/mcp.ts's own error, and it is paused now
   for (const c of tools) {
@@ -34,10 +34,9 @@ export function stuckOf(o: { calls: readonly RunCall[]; conns: readonly ConnFact
   const pw = browser.map((c) => inputOf(c).password).find((h): h is string => typeof h === "string" && HOST.test(h));
   if (pw) {
     const site = o.sites.find((s) => onSite(pw, s.host));
-    if (site && site.status === "signed_in" && !site.agents.includes(o.doer)) return { kind: "give", host: site.host };
-    if (!site || site.status !== "signed_in") return { kind: "signin", host: site?.host ?? pw.replace(/^www\./, "") };
-    // signed in and picked, and still a password page: the sign-in has likely run out (the run marks it expired)
-    return { kind: "signin", host: site.host };
+    // no working sign-in, or signed in and still a password page: the sign-in has likely run out (the run marks it
+    // expired). Every step opens a signed-in site signed in (decided 2026-12-18), so signing in is the one fix.
+    return { kind: "signin", host: site?.host ?? pw.replace(/^www\./, "") };
   }
   // the browser never opened a page this run
   const opened = browser.some((c) => c.ok && /^(Now on|Clicked\. Now on) /.test(c.output ?? ""));
@@ -50,16 +49,13 @@ export function stuckOf(o: { calls: readonly RunCall[]; conns: readonly ConnFact
 
 /**
  * Whether a blocked step's fix is in, so it may start again by itself: the connection is signed in again, or the site
- * is signed in and this step's doer is picked for it. A browser that wouldn't start is never resumed by itself.
+ * is signed in (again). A browser that wouldn't start is never resumed by itself.
  */
 export function resumable(why: string | null | undefined, o: { conns: readonly ConnFact[]; sites: readonly SiteRow[]; doer: string | null }): boolean {
   const f = readFix(why)?.fix;
   if (!f || !o.doer) return false;
   if (f.kind === "reconnect") { const c = o.conns.find((k) => k.id === f.id); return !!c && !c.paused; }
-  if (f.kind === "give" || f.kind === "signin") {
-    const s = o.sites.find((x) => x.host === f.host);
-    return !!s && s.status === "signed_in" && s.agents.includes(o.doer);
-  }
+  if (f.kind === "signin") { const s = o.sites.find((x) => x.host === f.host); return !!s && s.status === "signed_in"; }
   return false;
 }
 
