@@ -849,24 +849,64 @@ export function listedTools(result: unknown): { tools: ListedTool[]; next: strin
   return { tools, next: typeof r.nextCursor === "string" && r.nextCursor ? r.nextCursor : null };
 }
 
-export interface ToolCheck { missing: string[]; changed: string[]; seen: Record<string, string> }
+export interface ToolCheck { missing: string[]; changed: string[]; updated: string[]; seen: Record<string, string> }
 
 /**
- * Compares the profile's read tools with what the server lists now. `missing`: gone from the
- * server. `changed`: inputs differ from the last accepted fingerprint. `seen`: the fingerprints now,
- * saved when the check passes or the owner signs in again.
+ * What a tool's inputs promise the code that calls it (decided 2026-12-18): each input's name with a short hash of its
+ * kind (its schema without titles, descriptions, examples or defaults), and which inputs are required. OPERATOR calls
+ * every built-in tool with fixed inputs written in code, so a new optional input or new wording changes nothing it sends.
+ */
+export interface ToolShape { r: string[]; p: Record<string, string> }
+
+const WORDS = new Set(["title", "description", "examples", "example", "default", "$comment"]);
+const bare = (x: unknown): unknown => Array.isArray(x) ? x.map(bare) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x as object).filter(([k]) => !WORDS.has(k)).map(([k, v]) => [k, bare(v)])) : x;
+
+export function toolShape(t: ListedTool): ToolShape {
+  const s = obj(t.inputSchema), props = obj(s.properties);
+  const p: Record<string, string> = {};
+  for (const k of Object.keys(props).sort()) p[k] = base64url(sha256(JSON.stringify(canon(bare(props[k]))))).slice(0, 8);
+  return { r: arr(s.required).filter((x): x is string => typeof x === "string").sort(), p };
+}
+
+/** A seen tool as stored: its fingerprint and shape (older rows hold the fingerprint alone, so their shape is unknown). */
+export function readSeen(v: string | undefined): { f: string; shape: ToolShape | null } {
+  if (!v) return { f: "", shape: null };
+  if (!v.startsWith("{")) return { f: v, shape: null };
+  try {
+    const j = obj(JSON.parse(v));
+    const p = obj(j.p);
+    return { f: String(j.f ?? ""), shape: { r: arr(j.r).filter((x): x is string => typeof x === "string"), p: Object.fromEntries(Object.entries(p).filter(([, h]) => typeof h === "string")) as Record<string, string> } };
+  } catch { return { f: v, shape: null }; }
+}
+
+/**
+ * Whether a tool's new inputs still take what code sends (decided 2026-12-18): every input it had is still there, of
+ * the same kind, and nothing became required. Added optional inputs and changed wording are fine; anything else isn't.
+ */
+export function stillFits(before: ToolShape, now: ToolShape): boolean {
+  return Object.entries(before.p).every(([k, h]) => now.p[k] === h) && now.r.every((k) => before.r.includes(k));
+}
+
+/**
+ * The tool check: each tool code calls must still be on the server, taking the inputs accepted last time. A change that
+ * only adds optional inputs or changes words is accepted on its own (`updated`); a missing tool, a removed or retyped
+ * input, a newly required one, or a change to a tool whose shape was never kept (`changed`) pauses the server.
  */
 export function checkTools(readTools: readonly string[], listed: readonly ListedTool[], accepted: Record<string, string> | null): ToolCheck {
   const by = new Map(listed.map((t) => [t.name, t]));
   const seen: Record<string, string> = {};
-  const missing: string[] = [], changed: string[] = [];
+  const missing: string[] = [], changed: string[] = [], updated: string[] = [];
   for (const name of readTools) {
     const t = by.get(name);
     if (!t) { missing.push(name); continue; }
-    seen[name] = toolFingerprint(t);
-    if (accepted && accepted[name] && accepted[name] !== seen[name]) changed.push(name);
+    const f = toolFingerprint(t), shape = toolShape(t);
+    seen[name] = JSON.stringify({ f, r: shape.r, p: shape.p });
+    const was = accepted?.[name] ? readSeen(accepted[name]) : null;
+    if (!was || was.f === f) continue;
+    if (was.shape && stillFits(was.shape, shape)) updated.push(name);
+    else changed.push(name);
   }
-  return { missing, changed, seen };
+  return { missing, changed, updated, seen };
 }
 
 /** In words, for the paused note and the log. Empty when the check passed. */
@@ -875,6 +915,35 @@ export function toolCheckNote(c: ToolCheck): string {
   if (c.missing.length) parts.push(`no longer offers ${c.missing.join(", ")}`);
   if (c.changed.length) parts.push(`changed the inputs of ${c.changed.join(", ")}`);
   return parts.length ? `the server ${parts.join(" and ")}` : "";
+}
+
+/** For the log when a change was accepted on its own. Empty when there was none. */
+export const toolUpdateNote = (c: ToolCheck): string =>
+  c.updated.length ? `accepted on its own: ${c.updated.join(", ")} only added optional inputs or changed wording` : "";
+
+// ---- Renewing a sign-in (decided 2026-12-18). A hosted server's sign-in server may hand out a new refresh token on
+// every renewal and keep only the newest one good, so two renewals at once can leave us holding a dead one. One worker
+// renews at a time: it takes a short lease on the connection row first, and the others wait for its new token.
+
+/** How long one worker may hold a renewal before another may take it over. */
+export const RENEW_LEASE_MS = 20_000;
+/** How long a worker waits for another's renewal before it gives up for now (without pausing). */
+export const RENEW_WAIT_MS = 15_000;
+
+/** Whether another worker's renewal lease still holds. */
+export const leaseHeld = (until: number | null | undefined, now: number) => typeof until === "number" && until > now;
+
+/**
+ * What a refused renewal means. Only a sign-in the server rejected (400 or 401: a dead refresh token or client) pauses
+ * the connection; a busy or broken server (429, 5xx, no answer) is tried again on the next call. The reason keeps the
+ * server's own error code and a short description, never a token (scrubbed again where it is saved).
+ */
+export function renewFailure(status: number, json: unknown): { pause: boolean; why: string } {
+  const j = obj(json);
+  const code = typeof j.error === "string" ? j.error.replace(/[^\w.:-]/g, "").slice(0, 40) : "";
+  const desc = typeof j.error_description === "string" ? j.error_description.replace(/\s+/g, " ").trim().slice(0, 100) : "";
+  const why = `${status || "no answer"}${code ? ` ${code}` : ""}${desc ? `: ${desc}` : ""}`;
+  return { pause: status === 400 || status === 401, why };
 }
 
 /** How long a passed check holds before the next call checks again. */

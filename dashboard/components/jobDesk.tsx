@@ -2,7 +2,7 @@
 // The job desk's taps (picture references slice 2, decided 2026-12-15, mockup "Picture references and job desk", boards
 // "Job page with desk" and "Phone desk"): the owner's upload, Take off, Put on desk for a run's file or a step's words, and
 // the phone's Run / Desk / Runs tabs. Each tap is one owner action that redraws the page itself (no router refresh).
-import { useState, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useTransition, type ReactNode } from "react";
 import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
 import { finishDeskUpload, putFileOnDesk, putStepWordsOnDesk, startDeskUpload, takeDeskFileOff } from "@/dashboard/jobmapActions";
@@ -64,19 +64,46 @@ export function PutOnDesk({ jobId, runId, fileId, stepKey, on, as }: { jobId: st
   );
 }
 
+type Tab = "feed" | "recap" | "run" | "desk" | "runs";
+/** Lets a button inside the page switch the tab (the feed's Open the recap). */
+const TabCtx = createContext<((t: Tab) => void) | null>(null);
+
 /**
- * The phone's Recap / Run / Desk · n / Runs tabs (the Phone desk board; Recap from run recaps slice 1): one part of the job page
- * at a time; desktop shows all. A finished run opens on its recap.
+ * The job page's parts (the Phone desk board; Recap from run recaps slice 1; Feed from run feed slice 1, decided 2026-12-18):
+ * on a phone one part at a time (Feed, Recap, Steps, Desk, Runs); on a computer Feed or the rest (recap, steps and the side).
+ * `first` is where the page opens: a running run on its feed, a finished one on its recap. A link to a step's place in the
+ * feed (#rf-s4, from the Inbox) opens the feed there.
  */
-export function JobTabs({ desk, recap = false, children }: { desk: number | null; recap?: boolean; children: ReactNode }) {
-  const [tab, setTab] = useState<"recap" | "run" | "desk" | "runs">(recap ? "recap" : "run");
-  const tabs = [...(recap ? [["recap", "Recap"]] : []), ["run", recap ? "Steps" : "Run"], ...(desk === null ? [] : [["desk", `Desk · ${desk}`]]), ["runs", "Runs"]] as const;
+export function JobTabs({ desk, recap = false, feed = false, first, children }: { desk: number | null; recap?: boolean; feed?: boolean; first?: Tab; children: ReactNode }) {
+  const [tab, setTab] = useState<Tab>(first ?? (recap ? "recap" : "run"));
+  useEffect(() => {
+    const at = window.location.hash.slice(1);
+    const go = feed && at.startsWith("rf-") ? "feed" : at.startsWith("step-") ? "run" : null;
+    if (!go) return;
+    // after the tab shows, so the browser can scroll to it
+    const t = requestAnimationFrame(() => { setTab(go); requestAnimationFrame(() => document.getElementById(at)?.scrollIntoView({ block: "center" })); });
+    return () => cancelAnimationFrame(t);
+  }, [feed]);
+  const steps = recap ? "recap" : "run";
+  const tabs = [...(feed ? [["feed", "Feed"]] : []), ...(recap ? [["recap", "Recap"]] : []), ["run", recap || feed ? "Steps" : "Run"], ...(desk === null ? [] : [["desk", `Desk · ${desk}`]]), ["runs", "Runs"]] as const;
   return (
-    <>
+    <TabCtx.Provider value={setTab}>
       <nav className="jd-tabs phone-only" aria-label="Job page">
-        {tabs.map(([k, label]) => <button key={k} type="button" className={tab === k ? "on" : ""} aria-pressed={tab === k} onClick={() => setTab(k as typeof tab)}>{label}</button>)}
+        {tabs.map(([k, label]) => <button key={k} type="button" className={tab === k ? "on" : ""} aria-pressed={tab === k} onClick={() => setTab(k as Tab)}>{label}</button>)}
       </nav>
+      {feed && (
+        <nav className="rf-tabs desk-only" aria-label="Run views">
+          <button type="button" className={tab === "feed" ? "on" : ""} aria-pressed={tab === "feed"} onClick={() => setTab("feed")}>Feed</button>
+          <button type="button" className={tab !== "feed" ? "on" : ""} aria-pressed={tab !== "feed"} onClick={() => setTab(tab === "feed" ? steps : tab)}>{recap ? "Recap and steps" : "Steps"}</button>
+        </nav>
+      )}
       <div className="jb-split" data-tab={tab}>{children}</div>
-    </>
+    </TabCtx.Provider>
   );
+}
+
+/** A button that opens one part of the job page (the feed's Open the recap, Steps). */
+export function ShowTab({ to, className, children }: { to: Tab; className?: string; children: ReactNode }) {
+  const set = useContext(TabCtx);
+  return <button type="button" className={className} onClick={() => { set?.(to); document.querySelector(".dp.jb")?.scrollTo({ top: 0 }); }}>{children}</button>;
 }

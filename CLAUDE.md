@@ -155,8 +155,8 @@ only customer emails any action causes are Shopify's own shipping and refund con
   GitHub App, each call minting a token narrowed to read and to the repos the owner turned on, keeping no person's
   token; `docs/engineering.md`; a Browser that only looks at web pages for one run on the business's own Browserbase
   key, answering Claude's browser toolset, every request but a plain read to a public host stopped inside it, no
-  password or card field filled, on a site's saved sign-in only for an agent the owner picked for that site (the owner
-  signs in themselves in a live view; only the saved session's id is kept, in the vault), staying on that site, and
+  password or card field filled, on a site's saved sign-in for any job step of the business that looks at web pages, once the owner signed in to
+  that site (decided 2026-12-18; the owner signs in themselves in a live view, Forget takes it back; only the saved session's id is kept, in the vault), staying on that site, and
   only on the listed sites when the owner chose Only these sites; its one write tool, called only by the gateway after
   approval, fills an approved form again in a fresh browser, refuses if a label, kind or the button changed, and lets
   exactly one request out to that form's site when it presses the button; `docs/browser.md`).

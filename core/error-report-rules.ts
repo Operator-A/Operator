@@ -22,10 +22,23 @@ export function cleanText(text: string): string {
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** An event as it may leave (Sentry's beforeSend): everything but the error's own words and where in the code it was. */
-export function cleanEvent<E>(event: E): E {
+/** Node's own runtime warnings ("(node:7) ExperimentalWarning: ..."), printed through console.error: not errors. */
+const NODE_WARNING = /^\(node:\d+\) [A-Za-z]*Warning: /;
+const isNodeWarning = (e: Obj) => {
+  const values = isObj(e.exception) && Array.isArray(e.exception.values) ? e.exception.values : [];
+  const first = values.find(isObj);
+  const text = typeof e.message === "string" ? e.message : first && typeof first.value === "string" ? first.value : "";
+  return NODE_WARNING.test(text);
+};
+
+/**
+ * An event as it may leave (Sentry's beforeSend): everything but the error's own words and where in the code it was.
+ * Null (not sent) for Node's own runtime warnings (decided 2026-12-18).
+ */
+export function cleanEvent<E>(event: E): E | null {
   if (!isObj(event)) return event;
   const e = event as Obj;
+  if (isNodeWarning(e)) return null;
   delete e.user; delete e.breadcrumbs; delete e.extra; delete e.server_name;
   if (isObj(e.request)) {
     const url = typeof e.request.url === "string" ? cleanText(e.request.url) : undefined;

@@ -541,6 +541,37 @@ export interface ApprovalsView {
 const AP_COLS = "id, action_id, agent_id, title, reasoning, status, created_at, decided_at, preview, agent_actions(status, reason, tool, run_id)";
 const AP_REVIEW = "department_id, reviewer_agent_id, review_status, review_note, review_due";
 type ApRow = Pick<ApprovalItem, "id" | "action_id" | "agent_id" | "title" | "reasoning" | "status" | "created_at" | "decided_at"> & { preview: unknown; agent_actions: unknown } & Partial<Pick<ApprovalItem, "department_id" | "reviewer_agent_id" | "review_status" | "review_note" | "review_due" | "brain_note">>;
+/** One approvals row as the Inbox shows it, with short signed links to its receipt or form screenshot when it waits. */
+async function itemOf(r: ApRow, signed: boolean): Promise<ApprovalItem> {
+  const act = (Array.isArray(r.agent_actions) ? r.agent_actions[0] : r.agent_actions) as { status: string; reason: string | null; tool: string; run_id?: string | null } | null;
+  const preview = (r.preview ?? {}) as ApprovalItem["preview"];
+  let receipt_url: string | null = null;
+  if (signed && preview.receipt_path && r.status === "pending") {
+    const { data } = await db().storage.from("receipts").createSignedUrl(preview.receipt_path, 600);
+    receipt_url = data?.signedUrl ?? null;
+  }
+  // a form's screenshot is only ever one its own run saved, in this business's folder
+  let shot_url: string | null = null;
+  if (signed && act?.tool === BROWSER_SUBMIT && preview.shot && act.run_id && shotOfRun(preview.shot, await orgId(), act.run_id)) {
+    const { data } = await db().storage.from(DESK_BUCKET).createSignedUrl(preview.shot, 600);
+    shot_url = data?.signedUrl ?? null;
+  }
+  return { id: r.id, action_id: r.action_id, agent_id: r.agent_id, title: r.title, reasoning: r.reasoning, status: r.status, created_at: r.created_at, decided_at: r.decided_at, preview, receipt_url, shot_url, action_status: act?.status ?? "?", action_reason: act?.reason ?? null, tool: act?.tool ?? "", run_id: act?.run_id ?? null,
+    department_id: r.department_id ?? null, reviewer_agent_id: r.reviewer_agent_id ?? null, review_status: r.review_status ?? null, review_note: r.review_note ?? null, review_due: r.review_due ?? null, brain_note: r.brain_note ?? null };
+}
+
+/**
+ * The approval cards of some gateway actions (the run feed, run feed slice 1): a run's holding steps' cards, read by their
+ * action ids and drawn in the feed with the Inbox's own Approve and Not now. Empty until the tables exist.
+ */
+export async function approvalsOf(actionIds: readonly string[]): Promise<Record<string, ApprovalItem>> {
+  const ids = [...new Set(actionIds)].filter((x) => /^[0-9a-f-]{36}$/.test(x)).slice(0, 60);
+  if (!ids.length) return {};
+  const { data, error } = await db().from("approvals").select(AP_COLS).in("action_id", ids).order("created_at");
+  if (error) return {};
+  const items = await Promise.all(((data ?? []) as unknown as ApRow[]).map((r) => itemOf(r, true)));
+  return Object.fromEntries(items.map((i) => [i.action_id, i]));
+}
 
 /** `signed` false skips the receipt links (Today's Inbox strip draws no card body). */
 export async function getApprovals(signed = true): Promise<ApprovalsView | null> {
@@ -556,23 +587,7 @@ export async function getApprovals(signed = true): Promise<ApprovalsView | null>
   ]);
   if (ap.error || log.error) return null;
   const org = await orgChartOnce().catch(() => null);
-  const items: ApprovalItem[] = await Promise.all(((ap.data ?? []) as unknown as ApRow[]).map(async (r) => {
-    const act = (Array.isArray(r.agent_actions) ? r.agent_actions[0] : r.agent_actions) as { status: string; reason: string | null; tool: string; run_id?: string | null } | null;
-    const preview = (r.preview ?? {}) as ApprovalItem["preview"];
-    let receipt_url: string | null = null;
-    if (signed && preview.receipt_path && r.status === "pending") {
-      const { data } = await db().storage.from("receipts").createSignedUrl(preview.receipt_path, 600);
-      receipt_url = data?.signedUrl ?? null;
-    }
-    // a form's screenshot is only ever one its own run saved, in this business's folder
-    let shot_url: string | null = null;
-    if (signed && act?.tool === BROWSER_SUBMIT && preview.shot && act.run_id && shotOfRun(preview.shot, await orgId(), act.run_id)) {
-      const { data } = await db().storage.from(DESK_BUCKET).createSignedUrl(preview.shot, 600);
-      shot_url = data?.signedUrl ?? null;
-    }
-    return { id: r.id, action_id: r.action_id, agent_id: r.agent_id, title: r.title, reasoning: r.reasoning, status: r.status, created_at: r.created_at, decided_at: r.decided_at, preview, receipt_url, shot_url, action_status: act?.status ?? "?", action_reason: act?.reason ?? null, tool: act?.tool ?? "", run_id: act?.run_id ?? null,
-      department_id: r.department_id ?? null, reviewer_agent_id: r.reviewer_agent_id ?? null, review_status: r.review_status ?? null, review_note: r.review_note ?? null, review_due: r.review_due ?? null, brain_note: r.brain_note ?? null };
-  }));
+  const items: ApprovalItem[] = await Promise.all(((ap.data ?? []) as unknown as ApRow[]).map((r) => itemOf(r, signed)));
   // forms waiting: today's count against the cap, read once for every form card
   if (items.some((i) => i.tool === BROWSER_SUBMIT && i.status === "pending")) {
     const [today, caps] = await Promise.all([formsSentToday().catch(() => null), loadCaps().catch(() => null)]);

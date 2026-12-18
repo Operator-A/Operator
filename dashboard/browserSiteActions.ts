@@ -5,11 +5,11 @@
 // read only under Look. Can send forms (slice 3) only lets a form agents fill there go to an approver as a card.
 import { revalidatePath } from "next/cache";
 import { audit } from "@/core/audit";
-import { REACH_SETTING, checkPicks, siteHost, type Reach } from "@/core/browser-site-rules";
-import { addSite, listSites, removeSite, setSiteCanSend, setSitePicks } from "@/core/browser-sites";
+import { REACH_SETTING, siteHost, type Reach } from "@/core/browser-site-rules";
+import { addSite, listSites, removeSite, setSiteCanSend } from "@/core/browser-sites";
 import { cancelSiteSignIn, forgetSiteSignIn, saveMcpSetting, saveSiteSignIn, startSiteSignIn } from "@/integrations/mcp";
 import type { ActionResult } from "./actions";
-import { asRole, getCrewFloor } from "./data";
+import { asRole } from "./data";
 
 const fail = (e: unknown): ActionResult => ({ ok: false, text: e instanceof Error ? e.message : String(e) });
 const done = (text: string): ActionResult => { revalidatePath("/connections/web"); return { ok: true, text }; };
@@ -53,7 +53,7 @@ export async function siteSignInSave(raw: string): Promise<ActionResult> {
   try {
     await saveSiteSignIn(host);
     await audit(me, "browser_signin_save", host);
-    return done(`Sign-in saved for ${host}. Pick the agents who may use it.`);
+    return done(`Sign-in saved for ${host}. Every job step that looks at web pages now opens it signed in.`);
   } catch (e) { return fail(e); }
 }
 
@@ -78,22 +78,6 @@ export async function siteForget(raw: string, remove = false): Promise<ActionRes
     if (remove) await removeSite(host);
     await audit(me, remove ? "browser_site_remove" : "browser_signin_forget", host);
     return done(remove ? `${host} is off the list.` : `Forgot the sign-in for ${host}. Agents open it signed out.`);
-  } catch (e) { return fail(e); }
-}
-
-/** Which agents open a site signed in. Only agents that hold Look at web pages can be picked. */
-export async function sitePicks(raw: string, agents: string[]): Promise<ActionResult> {
-  const { me, no } = await asRole("owner"); if (no) return no;
-  const host = await listed(raw).catch(() => null);
-  if (!host) return { ok: false, text: "That site isn't on the list." };
-  try {
-    const f = await getCrewFloor();
-    const looks = Object.keys(f.grants).filter((a) => f.grants[a].includes("browser_look"));
-    const picks = checkPicks(agents, looks);
-    if ("problem" in picks) return { ok: false, text: picks.problem.replace("this business's agents", "the agents with Look at web pages") };
-    await setSitePicks(host, picks);
-    await audit(me, "browser_site_agents", host, { agents: picks });
-    return done(picks.length ? `${picks.map((a) => f.agents[a]?.name ?? a).join(", ")} open ${host} signed in.` : `No agent opens ${host} signed in.`);
   } catch (e) { return fail(e); }
 }
 

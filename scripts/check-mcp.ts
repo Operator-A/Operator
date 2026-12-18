@@ -24,7 +24,7 @@ import { cashOf, needsCategoryIds, readAccounts, readCategories, readOneTxn, rea
 import { envWrapper, isBound, keyIdOf, newDataKey, open, seal, vaultKey } from "../core/vault";
 import * as C from "../core/custom-mcp-rules";
 import {
-  type McpServer, GOOGLE_AUTH, META_AUTH, isMeta, MCP_EVENTS, MCP_SERVERS, grantedScopes, isGoogle, scopeProblem, usesConnect, checkTools, listedTools, toolCheckNote, toolFingerprint, pickScopes, mayReport, isHosted, mayWrite, checkedTools, scrubSecrets, authorizeUrl, discoveryUrls, listSize, mayCall, namedRows, needsRefresh, nextCursor, parseRpc, readAuthServer, readTokens, reportRows, reportTotals, resourceOf, toolPayload,
+  type McpServer, GOOGLE_AUTH, META_AUTH, isMeta, MCP_EVENTS, MCP_SERVERS, grantedScopes, isGoogle, scopeProblem, usesConnect, checkTools, listedTools, toolCheckNote, toolFingerprint, toolShape, readSeen, stillFits, toolUpdateNote, leaseHeld, renewFailure, RENEW_LEASE_MS, RENEW_WAIT_MS, pickScopes, mayReport, isHosted, mayWrite, checkedTools, scrubSecrets, authorizeUrl, discoveryUrls, listSize, mayCall, namedRows, needsRefresh, nextCursor, parseRpc, readAuthServer, readTokens, reportRows, reportTotals, resourceOf, toolPayload,
 } from "../core/mcp-rules";
 
 // only named read tools, never a write; the server's own read-only switch is on
@@ -181,6 +181,47 @@ assert.equal(toolCheckNote(first), "");
 const later = checkTools(["get_list", "get_lists", "get_metrics"], [{ name: "get_list", inputSchema: { ...schema, required: ["id"] } }, { name: "get_lists", inputSchema: {} }], first.seen);
 assert.deepEqual([later.missing, later.changed], [["get_metrics"], ["get_list"]]);
 assert.equal(toolCheckNote(later), "the server no longer offers get_metrics and changed the inputs of get_list");
+
+// ---- Tool changes that don't touch what code sends are accepted on their own (decided 2026-12-18)
+const base = { type: "object", properties: { id: { type: "string", description: "The list" }, fields: { type: "array", items: { type: "string" } } }, required: ["id"] };
+const v1 = checkTools(["get_list"], [{ name: "get_list", inputSchema: base }], null);
+assert.ok(readSeen(v1.seen.get_list).shape, "the shape is kept with the fingerprint");
+const step = (schema: unknown) => checkTools(["get_list"], [{ name: "get_list", inputSchema: schema }], v1.seen);
+const optional = step({ ...base, properties: { ...base.properties, page_size: { type: "integer" } } });
+assert.deepEqual([optional.changed, optional.updated], [[], ["get_list"]], "a new optional input is accepted on its own");
+assert.equal(toolCheckNote(optional), "", "and pauses nothing");
+assert.match(toolUpdateNote(optional), /^accepted on its own: get_list only added optional inputs/);
+const words = step({ ...base, properties: { ...base.properties, id: { type: "string", description: "The list's id" } } });
+assert.deepEqual([words.changed, words.updated], [[], ["get_list"]], "new wording is accepted on its own");
+assert.deepEqual(step({ ...base, properties: { ...base.properties, page_size: { type: "integer" } }, required: ["id", "page_size"] }).changed, ["get_list"], "a newly required input pauses");
+assert.deepEqual(step({ ...base, required: ["id", "fields"] }).changed, ["get_list"], "an input that became required pauses");
+assert.deepEqual(step({ ...base, properties: { id: base.properties.id } }).changed, ["get_list"], "a removed input pauses");
+assert.deepEqual(step({ ...base, properties: { ...base.properties, id: { type: "integer" } } }).changed, ["get_list"], "a retyped input pauses");
+assert.deepEqual(step({ ...base, properties: { ...base.properties, fields: { type: "array", items: { type: "integer" } } } }).changed, ["get_list"], "a changed inner kind pauses");
+assert.deepEqual(step({ ...base, required: [] }).changed, [], "an input that became optional is fine");
+assert.equal(toolUpdateNote(step(base)), "", "nothing changed, nothing to note");
+// rows saved before this change hold the fingerprint alone: equal still passes, a change can't be judged and pauses
+const legacy = { get_list: toolFingerprint({ name: "get_list", inputSchema: base }) };
+assert.deepEqual(checkTools(["get_list"], [{ name: "get_list", inputSchema: base }], legacy).changed, [], "an old row still matches");
+assert.deepEqual(checkTools(["get_list"], [{ name: "get_list", inputSchema: { ...base, properties: { ...base.properties, x: { type: "string" } } } }], legacy).changed, ["get_list"], "an old row with no shape pauses on any change");
+assert.equal(readSeen("not json {").f, "not json {");
+assert.ok(stillFits(toolShape({ name: "a", inputSchema: {} }), toolShape({ name: "a", inputSchema: { properties: { q: { type: "string" } } } })));
+
+// ---- One renewal at a time (decided 2026-12-18): a lease, and only a refused sign-in pauses
+assert.ok(RENEW_WAIT_MS < RENEW_LEASE_MS, "a waiting worker gives up before a held lease runs out");
+assert.ok(leaseHeld(Date.now() + 1000, Date.now()) && !leaseHeld(Date.now() - 1, Date.now()) && !leaseHeld(undefined, Date.now()));
+assert.deepEqual(renewFailure(400, { error: "invalid_grant", error_description: "Grant not found" }), { pause: true, why: "400 invalid_grant: Grant not found" });
+assert.equal(renewFailure(401, { error: "invalid_client" }).pause, true);
+for (const st of [0, 429, 500, 502, 503]) assert.equal(renewFailure(st, null).pause, false, `${st} is tried again, not paused`);
+assert.equal(renewFailure(0, null).why, "no answer");
+assert.equal(renewFailure(400, { error: "bad\nthing<script>" }).why, "400 badthingscript", "the code is cut to plain characters");
+assert.ok(renewFailure(400, { error_description: "x".repeat(500) }).why.length < 120, "the description is cut short");
+const renewSrc = mcpSrc.slice(mcpSrc.indexOf("async function renew("), mcpSrc.indexOf("async function renewHeld("));
+assert.ok(/\.eq\("updated_at", r\.updated_at\)/.test(renewSrc) && /renewing: Date\.now\(\) \+ RENEW_LEASE_MS/.test(renewSrc), "the lease is taken only if nobody wrote the row since it was read");
+assert.ok(/renewing\.get\(key\)/.test(mcpSrc), "one renewal per sign-in on an instance");
+const heldSrc = mcpSrc.slice(mcpSrc.indexOf("async function renewHeld("), mcpSrc.indexOf("async function renewHeld(") + 4000);
+assert.ok(heldSrc.indexOf("if (!f.pause)") < heldSrc.indexOf("await pause(id, e"), "a busy server is not paused");
+assert.equal((mcpSrc.match(/grant_type: "refresh_token", refresh_token: s\.tokens\.refreshToken/g) ?? []).length, 1, "renewHeld is the only renewal of a hosted sign-in");
 
 // ---- Notion on our own server (slice 4)
 assert.equal(MCP_SERVERS.notion.auth, "token");

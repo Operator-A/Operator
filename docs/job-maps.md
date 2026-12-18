@@ -236,7 +236,7 @@ The page also no longer breaks on a step saved without `waitsOn`.
 A blocked step says who has to act and what to do, read in code from the reason the engine wrote (`blockOf` in
 `core/jobmap-rules.ts`): a chip (Needs you, Not your fault or Safety rule), What happened in plain words (with the model's own
 words quoted when it said why), What you can do, at most two buttons (Save the map, Raise the budget, Edit what you told it,
-Open the card, Run again, Let this step use your sign-in, Sign in again or Sign in to the site; map changes and sign-ins stay
+Open the card, Run again, Sign in again or Sign in to the site; map changes and sign-ins stay
 owner only) and Details, which folds the engine's own reason. A red bar under the
 job's title jumps to the first blocked step. `check:jobmaps` fails on any reason the engine writes that `blockOf` doesn't know.
 
@@ -249,11 +249,10 @@ Before, a model step that said NOT DONE ran once more with the same tools and th
 - **A connection it read is paused** (the call's error opens with "<name> is paused" and it is paused now): the step blocks
   with **Sign in again**, a link to that connection's Sign-ins tab.
 - **A page asked for a password** (`integrations/browser-server.ts` writes the page's host on the call when it shows a
-  password box): if the owner saved a sign-in for that site but this step's doer isn't picked, the box offers **Let this step
-  use your sign-in** (owner only, `giveJobStepSignIn`): one tap adds the doer to the site's picks, as picking it on Sites
-  would, audited, and the step runs again. The site comes from the step's code-written reason, never the request, and the
-  picks stay inside `SITE_CAPS.agentsPerSite`. With no working sign-in, the box links to Browser, Sites: the owner signs in
-  there themselves; OPERATOR never types a password.
+  password box): every job step opens a signed-in site signed in (decided 2026-12-18; the per-step "Let this step use your
+  sign-in" is gone), so a password page means there's no working sign-in for that site, or it ran out. The box links to
+  Browser, Sites: the owner signs in there themselves (OPERATOR never types a password), and the step starts again by
+  itself once the site is signed in. An old "give" reason reads the same way.
 - **The browser never opened a page**: a Browserbase 429 (too many open) waits for the scheduler's next round (at least
   `UNSTICK_CAPS.busyWaitMs`, 2 minutes) and tries again, at most `UNSTICK_CAPS.busyWaits` (2) times, then blocks as Not your
   fault; any other start failure blocks with Run again.
@@ -643,6 +642,25 @@ saved on `job_maps.coordinator`). Looks are kept on `job_map_steps.coord` and sh
 with its model and cost. Before `20270318090000_job_coordinator.sql` is applied no look runs. When it is off, the old
 code-note retry (no DONE line, too long) stays. Rules in `core/coordinator-rules.ts` (import-free), the look in
 `core/coordinator.ts`, `check:coordinator`. The gateway, integrations and channels never read it.
+
+## The run feed (run feed slice 1, decided 2026-12-18)
+
+A run reads like a conversation on its job page's **Feed** tab (the tab a running run opens on; a finished one opens on its
+recap). OPERATOR's start line, then each step as it starts: who does it, when, how long it took, what it cost and how many
+tries, its tool calls as lines ("Read Shopify products ×2", "Staged a card: …", at most 6; labels from code, never a call's
+inputs), and what it handed on, folded and labelled as the model's words. The coordinator's looks show as its words, your
+answers (a pick, Looks good, a step's question, your own step) as "You" lines, and the end as one line worked out in code.
+A step that needs you carries its card inline: the same widgets the Steps tab uses (Answer, Check, Compare, a step's
+question, a blocked step's fix), and a held tool step's approval card with the Inbox's own Approve and Not now (edit and
+send back stay in the Inbox). A computer shows a rail beside it (each step's state, what needs you); a phone a strip of
+step squares. New lines rise in and a card that needs you rings; all motion is off under reduced motion.
+
+Everything is made on read in code (`feedOf` in `core/run-feed-rules.ts`, import-free) from rows the run already keeps:
+`job_map_steps`, its step runs' `run_steps` (only which tool and whether it worked, `core/run-feed.ts`), `coord`, and the
+held steps' cards (`approvalsOf` in `dashboard/data.ts`), all in the page's one read round. No migration and no model. The
+Inbox's step cards link to their place in the feed (`#rf-s<n>`), which opens the Feed tab there. It replaced the "Blocked
+at step N" banner. `check:run-feed`. Nothing in the feed approves, sends or changes anything that the same tap elsewhere
+doesn't.
 
 ## Not yet (later slices)
 

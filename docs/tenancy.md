@@ -235,6 +235,12 @@ request that runs it as the job's org. One scheduler serves every org.
   however often it is kicked), answers, then runs it after the answer in its own 300 s limit:
   reads the saved flow, checks the chain and the org are on (or the chain was started with Run
   chain), runs the agent through `withRun`, enqueues the next step, and records the outcome.
+  Vercel refuses a chain of the app calling itself too deep with 508 Loop Detected (every fetch a function makes
+  carries the x-vercel-id of the request that made it), and a long job map run is such a chain. On a 508 the worker
+  that kicked runs the job itself, after its own job, in the same request, while it has used under 150 s of its 300 s
+  (`runsHere`, `RUN_HERE_MS` in `core/job-rules.ts`; decided 2026-12-17): no new function call and no new service,
+  so it costs nothing extra. Otherwise the job waits for the scheduler, and the job page says so under the step
+  (`queuedLine`) so the owner doesn't stop a run that is only waiting.
 - **Scheduler** (`app/api/dispatch`, Vercel Schedule `dispatch`, every 15 minutes as before (this Vercel plan runs schedules up to 15 minutes late, so it can't be more often; a step that starts now is kicked straight away, so only a step waiting for a time waits on it)): for each org in
   turn (`allOrgIds()` in `core/db.ts`, the only read across orgs: ids only), as that org: starts the
   chains whose time came (`chain_fires`, unchanged), marks failed the jobs claimed more than 6

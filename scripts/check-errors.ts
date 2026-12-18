@@ -38,7 +38,7 @@ const ev = cleanEvent({
   contexts: { os: { name: "iOS" }, state: { secret: 1 } },
   tags: { route: "/inbox?x=1" },
   exception: { values: [{ type: "Error", value: "Bearer abcdefghijklmnop refused", stacktrace: { frames: [{ filename: "a.ts", vars: { token: "x" } }] } }] },
-});
+})!;
 assert.equal(ev.message, "Failed for [address]");
 assert.equal(ev.user, undefined);
 assert.equal(ev.breadcrumbs, undefined);
@@ -48,6 +48,13 @@ assert.deepEqual(ev.request, { url: "https://app.test/inbox", method: "POST" });
 assert.deepEqual(Object.keys(ev.contexts), ["os"]);
 assert.equal(ev.exception.values[0].value, "Bearer [hidden] refused");
 assert.equal((ev.exception.values[0].stacktrace.frames[0] as { vars?: unknown }).vars, undefined);
+
+// ---- Node's own runtime warnings (printed through console.error) are not errors: never sent (decided 2026-12-18)
+const warn = (m: string) => cleanEvent({ message: m, exception: { values: [{ value: m }] } });
+assert.equal(warn("(node:7) ExperimentalWarning: vm.USE_MAIN_CONTEXT_DEFAULT_LOADER is an experimental feature"), null);
+assert.equal(warn("(node:12) DeprecationWarning: Buffer() is deprecated"), null);
+assert.notEqual(warn("[jobs] abc answered 508"), null);
+assert.notEqual(warn("ExperimentalWarning in my own code failed"), null);
 
 // ---- options: errors only
 const o = reportOptions("https://k@o1.ingest.sentry.io/1");

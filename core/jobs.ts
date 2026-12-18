@@ -7,11 +7,18 @@ import "server-only";
 // A claimed job that never finishes is marked failed, not retried: a run may have half happened.
 import { db } from "@/core/db";
 import { env } from "@/core/env";
-import { DUE_LIMIT, MISSED_MS, MISSED_OUTCOME, STALE_MS, fetchFailure, kickHeaders, outcomeText, type JobKind } from "@/core/job-rules";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { DUE_LIMIT, MISSED_MS, MISSED_OUTCOME, STALE_MS, fetchFailure, kickHeaders, outcomeText, runsHere, type JobKind } from "@/core/job-rules";
 import { scrubSecrets } from "@/core/mcp-rules";
 import { orgId } from "@/core/tenancy";
 
 export interface Job { id: string; kind: JobKind; payload: unknown; attempts: number }
+
+/** The worker request a job is running in (/api/jobs/<id>): when it started, and how it runs another job itself. */
+export interface Worker { startedAt: number; runHere: (id: string) => void }
+const worker = new AsyncLocalStorage<Worker>();
+/** Runs `fn` as work of the worker request `w`, so a kick refused as a loop inside it can run in it (LOOP_STATUS). */
+export const inWorker = <T>(w: Worker, fn: () => Promise<T>): Promise<T> => worker.run(w, fn);
 
 /** Adds a job for the current org; null when a job with that key is already there. */
 export async function enqueue(kind: JobKind, payload: Record<string, unknown>, dedupeKey: string, runAfter?: number): Promise<string | null> {
@@ -84,7 +91,12 @@ export async function kick(origin: string, id: string): Promise<void> {
   try {
     // a request carrying a secret never follows a redirect; Vercel Authentication answers one unless the bypass is sent
     const res = await fetch(`${origin}/api/jobs/${id}?org=${org}`, { headers: kickHeaders(env.cronSecret, env.vercelBypass), cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20_000) });
-    if (!res.ok) console.error(`[jobs] ${id} answered ${res.status}`);
+    if (res.ok) return;
+    // Vercel refuses a chain of the app calling itself too deep (508): the worker that kicked runs the job itself, in its
+    // own request's time, when it has room (job-rules RUN_HERE_MS); else it waits for the scheduler, as before
+    const w = worker.getStore();
+    if (runsHere(res.status, w ? Date.now() - w.startedAt : -1, !!w)) { w!.runHere(id); return; }
+    console.error(`[jobs] ${id} answered ${res.status}`);
   } catch (e) {
     const why = scrubSecrets(fetchFailure(e), [env.cronSecret, env.vercelBypass]);
     console.error(`[jobs] ${id} could not be started: ${why}${/redirect/i.test(why) ? " (on Vercel: turn on Protection Bypass for Automation, docs/tenancy.md)" : ""}`);
