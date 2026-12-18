@@ -2,7 +2,7 @@ import { NextResponse, after } from "next/server";
 import { continueLong } from "@/core/long-hop";
 import { readContinuePayload } from "@/core/long-run-rules";
 import { isUuid } from "@/core/job-rules";
-import { claimJob, finishJob, type Job } from "@/core/jobs";
+import { claimJob, finishJob, inWorker, type Job, type Worker } from "@/core/jobs";
 import { readCardPayload, runLearnJob, runReviseJob } from "@/core/revise";
 import { runAnswerJob } from "@/core/answer-run";
 import { readAnswerPayload } from "@/core/question-rules";
@@ -26,15 +26,31 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const id = (await params).id, org = url.searchParams.get("org");
   if (!isUuid(id) || !isUuid(org)) return NextResponse.json({ error: "Bad job" }, { status: 400 });
   const origin = url.origin;
+  const startedAt = Date.now();
   return withOrg(org, async () => {
     let job: Job | null;
     try { job = await claimJob(id); }
     catch (e) { console.error(`[jobs] ${id} claim`, e); return NextResponse.json({ error: "Job can't be read" }, { status: 500 }); }
     if (!job) return NextResponse.json({ status: "skipped", summary: "That job isn't waiting, or isn't due yet." });
     const claimed = job;
-    after(() => withOrg(org, () => runJob(origin, claimed)));
+    after(() => withOrg(org, () => inWorker(here(org, origin, startedAt), () => runJob(origin, claimed))));
     return NextResponse.json({ status: "started" }, { status: 202 });
   });
+}
+
+/**
+ * This request as a worker: a kick Vercel refused as a loop (508) runs here instead, after this job, in this request's
+ * own time (core/jobs.ts kick). It claims the job like any worker, so it still runs once however often it is kicked.
+ */
+function here(org: string, origin: string, startedAt: number): Worker {
+  const w: Worker = {
+    startedAt,
+    runHere: (id) => after(() => withOrg(org, async () => {
+      const job = await claimJob(id).catch((e) => { console.error(`[jobs] ${id} claim here`, e); return null; });
+      if (job) await inWorker(w, () => runJob(origin, job));
+    })),
+  };
+  return w;
 }
 
 async function runJob(origin: string, job: Job): Promise<void> {

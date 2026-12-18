@@ -36,5 +36,26 @@ export function fetchFailure(e: unknown): string {
   return why && why !== e.message ? `${e.message}: ${why}` : e.message;
 }
 
+/**
+ * Vercel's recursion guard (decided 2026-12-17): every fetch a function makes carries the x-vercel-id of the request
+ * that made it, and a chain of functions calling the app too deep is refused with 508 Loop Detected. A job map run is
+ * such a chain (each step's worker kicks the next), so a long run's later kicks come back 508 and the step waited for
+ * the scheduler's next round. On a 508 the worker that kicked runs the job itself, in its own request's time, when it
+ * has room: no new function call and no new service, so it costs nothing extra.
+ */
+export const LOOP_STATUS = 508;
+/** A worker runs a refused job itself only while this much of its 300 s limit is used: 150 s left is 4x the longest step seen. */
+export const RUN_HERE_MS = 150_000;
+/** Whether a kick that answered `status` is run by the kicking worker itself, `usedMs` into its request. */
+export const runsHere = (status: number, usedMs: number, inWorker: boolean): boolean =>
+  status === LOOP_STATUS && inWorker && usedMs >= 0 && usedMs < RUN_HERE_MS;
+
+/** A queued step whose job no worker has picked up after this long is waiting for the scheduler's next round. */
+export const QUEUED_WAIT_MS = 60_000;
+/** The live line under a queued step (job page): plain "Queued", or, once its start was missed, that the scheduler will
+ *  start it by itself, so the owner doesn't stop a run that is only waiting. */
+export const queuedLine = (waitingMs: number | null): string =>
+  waitingMs != null && waitingMs >= QUEUED_WAIT_MS ? "Waiting for the next scheduler round (every 15 minutes). It carries on by itself." : "Queued";
+
 /** Text for the outcome column, cut to fit. */
 export const outcomeText = (s: string) => (s.length > 1000 ? `${s.slice(0, 997)}...` : s);
