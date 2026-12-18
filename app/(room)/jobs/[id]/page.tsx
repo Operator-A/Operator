@@ -54,5 +54,5 @@ export default async function Job({ params, searchParams }: { params: Promise<{ 
     history: past.map((h) => ({ at: h.at, numbers: Object.fromEntries(h.numbers.map((x) => [x.key, x.value])) })) }) : null;
   const inClaude = Object.fromEntries(got.steps.flatMap((r) => { const x = r.agent_run_id ? (sessions as Record<string, ClaudeSession>)[r.agent_run_id] : null; return x ? [[r.key, { url: x.url, firedAt: x.fired_at, finishedAt: x.finished_at ?? null }]] : []; }));
   return <JobPage job={got.job} runs={got.runs} run={got.run} steps={got.steps} tz={tz} canAct={atLeast(me.role, "approver")} owner={atLeast(me.role, "owner")} models={MODELS} tools={TOOLS} marks={stepsMarks(got.run?.steps ?? got.job.steps)}
-    handoffs={handoffs} checks={checks} mates={mates} files={files} scores={scores} desk={desk} onDesk={onDesk} recap={recap} runCards={rowsOf} undoMinutes={caps?.undo_window_minutes.value ?? 10} tasks={tasks} inClaude={inClaude} changes={changes} coords={coords} feedCalls={calls} feedCards={cards} />;
+    handoffs={handoffs} checks={checks} mates={mates} files={files} scores={scores} desk={desk} onDesk={onDesk} recap={recap} runCards={rowsOf} undoMinutes={caps?.undo_window_minutes.value ?? 10} tasks={tasks} inClaude={inClaude} changes={changes} coords={coords} feedCalls={calls} feedCards={cards} notesOk={got.notesOk} />;
 }

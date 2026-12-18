@@ -7,8 +7,8 @@
 // Run: npm run check:run-feed
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { FEED_CAPS, actLines, checklistOf, endWords, feedAnchor, feedOf, firstTab, liveLine, lookOf, needsLine, tookWords, type FeedIn, type FeedRow } from "../core/run-feed-rules";
-import type { JobStep } from "../core/jobmap-rules";
+import { FEED_CAPS, NOTE_CAPS, cleanNote, noteFence, noteTargets, pausedWords, readNote, actLines, checklistOf, endWords, feedAnchor, feedOf, firstTab, liveLine, lookOf, needsLine, tookWords, type FeedIn, type FeedRow } from "../core/run-feed-rules";
+import { stepPrompt, type JobStep } from "../core/jobmap-rules";
 
 const read = (p: string) => readFileSync(p, "utf8");
 const T = (m: number, s = 0) => new Date(Date.UTC(2026, 11, 18, 20, m, s)).toISOString();
@@ -115,7 +115,7 @@ assert.equal(tookWords(T(1), T(66, 30)), "1 h 6 min");
 
 // ---- wiring
 const rules = read("core/run-feed-rules.ts");
-assert.doesNotMatch(rules, /^import (?!type)/m, "the rules import only types: pure, no database");
+assert.deepEqual([...rules.matchAll(/^import (?!type)[^\n]*from "([^"]+)"/gm)].map((m) => m[1]), ["@/core/job-ask-rules"], "the rules import only types and import-free rules: pure, no database");
 const feedRead = read("core/run-feed.ts");
 assert.match(feedRead, /select\("run_id, kind, tool, ok"\)/, "only which tool and whether it worked are read, never inputs or outputs");
 assert.doesNotMatch(feedRead + rules + read("dashboard/components/runFeed.tsx"), /integrations\/llm|modelClient|withRun/, "no model writes the feed");
@@ -137,7 +137,52 @@ assert.match(read("dashboard/components/runFeedClient.tsx"), /useLayoutEffect/, 
 assert.doesNotMatch(read("dashboard/components/runFeedClient.tsx"), /router\.refresh|useState/, "no refresh and no state for motion");
 const page = read("app/(room)/jobs/[id]/page.tsx");
 assert.match(page, /feedCalls\(feedRuns\)/, "the feed's reads are in the page's one round");
-assert.ok(!readdirSync("supabase/migrations").some((f) => /feed/.test(f)), "slice 1 needs no migration");
+assert.deepEqual(readdirSync("supabase/migrations").filter((f) => /feed/.test(f)), ["20270319090000_run_feed_notes.sql"], "only slice 2 has a migration");
 assert.match(read("docs/job-maps.md"), /## The run feed/, "docs/job-maps.md says how the feed works");
+
+// ---- slice 2: a note to a step before it starts, and Pause after this step
+assert.deepEqual(cleanNote("  Lead with  the peach note. "), { text: "Lead with the peach note." }, "a note is plain text, spaces folded");
+assert.deepEqual(cleanNote(""), { text: "" }, "empty takes the note off");
+assert.ok("problem" in cleanNote("x".repeat(NOTE_CAPS.chars + 1)), "a note is at most NOTE_CAPS.chars");
+assert.ok("problem" in cleanNote("the password is hunter2"), "never a password");
+assert.ok("problem" in cleanNote("card 4242 4242 4242 4242"), "never a card number");
+assert.deepEqual(readNote({ text: "Hi", by: "o", at: T(1) }), { text: "Hi", by: "o", at: T(1) });
+assert.equal(readNote({ text: "", at: T(1) }), null); assert.equal(readNote("x"), null);
+assert.deepEqual(noteTargets(steps, rows).map((t) => t.n), [6], "only model and tool steps that haven't started (the code step 7 takes none)");
+assert.deepEqual(noteTargets(steps, rows.map((r) => (r.key === "f" ? { ...r, state: "doing" as const } : r))), [], "a step that started takes no note");
+assert.match(noteFence({ text: "Say <b>hi</b>" }), /<owner_note>\nSay ‹b›hi‹\/b›\n<\/owner_note>/, "the note is fenced as the owner's words, tags defused");
+assert.match(noteFence({ text: "x" }), /never pick who or what a card goes to/);
+const noted = feedOf({ ...base, rows: rows.map((r) => (r.key === "f" ? { ...r, note: { text: "Use the peach picture", by: "o", at: T(13, 30) } } : r)) });
+const nf = noted.find((x) => x.id === "n6");
+assert.ok(nf?.kind === "you" && nf.words === "Note to step 6: Use the peach picture", "your note shows as a You line, even before its step starts");
+assert.equal(liveLine(steps, rows, true), "Paused. Nothing new starts until you carry on.");
+assert.equal(liveLine(steps, rows.map((r) => (r.key === "f" ? { ...r, state: "doing" as const } : r)), true), "Pausing: step 6, Draft the campaign finishes, then nothing new starts until you carry on.");
+assert.equal(pausedWords([{ state: "doing" }]), "Pausing"); assert.equal(pausedWords([{ state: "waiting" }]), "Paused");
+const sp = stepPrompt({ job: "J", step: steps[5] as Extract<JobStep, { kind: "action" }>, n: 6, of: 7, today: "Friday", inputs: [], practice: false, note: noteFence({ text: "Use the peach picture" }) });
+assert.match(sp, /<owner_note>\nUse the peach picture/, "the step is told the note when it starts");
+const jm = read("core/jobmaps.ts");
+assert.match(jm, /const paused = await pausedRun\(runId\);[\s\S]*for \(const key of paused \? \[\] : startable\(/, "a paused run starts nothing new");
+assert.match(jm, /\.update\(\{ note \}\)\.eq\("run_id", runId\)\.eq\("key", stepKey\)\.eq\("state", "waiting"\)/, "a note only reaches a step that hasn't started");
+assert.match(jm, /note: ownerNote \? noteFence\(ownerNote\) : null/, "the runner tells the step its note, fenced");
+const acts = read("dashboard/jobmapActions.ts");
+for (const f of ["noteJobStep", "pauseJobRun", "carryOnJobRun"]) assert.match(acts, new RegExp(`export async function ${f}\\([^)]*\\): Promise<Result> \\{\\n  const \\{ me, no \\} = await asRole\\("approver"\\)`), `${f} is approver only`);
+const mig = read("supabase/migrations/20270319090000_run_feed_notes.sql");
+assert.doesNotMatch(mig, /\b(drop|delete|update|rename)\b/i, "the migration only adds");
+assert.match(mig, /add column if not exists note jsonb/); assert.match(mig, /add column if not exists pause_after text/);
+assert.match(jm, /select\("pause_after"\)[\s\S]*select\("id, note"\)/, "notes and the pause are read apart, so pages work before the migration");
+const outward = readdirSync("core/gateway").filter((f) => f.endsWith(".ts")).map((f) => read(`core/gateway/${f}`)).join("\n") + readdirSync("integrations").filter((f) => f.endsWith(".ts")).map((f) => read(`integrations/${f}`)).join("\n");
+assert.doesNotMatch(outward, /run-feed-rules|select\("note"\)|"id, note"|pause_after/, "the gateway and integrations never read a step's note or the pause");
+
+// the feed's own small header (decided 2026-12-18): JobTabs swaps the big header for it while the feed shows,
+// and the phone pill names the job only then
+{
+  const tabs = read("dashboard/components/jobDesk.tsx");
+  assert.match(tabs, /\{small \? feedHead : head\}/, "JobTabs shows the small header on the feed and the full one elsewhere");
+  assert.match(tabs, /setPhoneTitle\(\{ title: pillTitle/, "the phone pill names the job on the feed");
+  assert.match(tabs, /return \(\) => setPhoneTitle\(null\)/, "the pill goes back when the feed closes");
+  const page = read("dashboard/components/jobs.tsx");
+  assert.match(page, /className="rf-head"/, "the job page builds the feed's small header");
+  assert.match(page, /head=\{head\} feedHead=\{feedHead\}/, "the job page hands both headers to JobTabs");
+}
 
 console.log("check:run-feed ok");
