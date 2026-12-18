@@ -40,7 +40,8 @@ actions are staged for the gateway.
 | Token values never reach a saved error, the log or the browser | `scrubSecrets` |
 | Requests carrying a code, token or client secret never follow a redirect; only discovery documents do | `fetchJson`, `rpc` |
 | A rotated refresh token replaces the old one at once | `readTokens` |
-| A failed renewal or a 401/403 pauses the connection (`paused_at`) until the owner signs in again | `pause`, `accessToken` |
+| A renewal the server refuses (400/401) or a 401/403 on a call pauses the connection (`paused_at`) until the owner signs in again; a busy server (429, 5xx, no answer) is tried again on the next call, and the pause keeps the server's error code (`renewFailure`) | `pause`, `renewHeld` |
+| One renewal at a time per sign-in (decided 2026-12-18): a short lease (`RENEW_LEASE_MS`) taken on the row only if nobody wrote it since it was read; other runs wait (`RENEW_WAIT_MS`) and use the token it saves. Hosted sign-in servers may keep only the newest refresh token good, so renewals at once used to leave a dead one saved | `renew`, `leaseHeld` |
 | Disconnect asks the server to cancel the sign-in (RFC 7009) where it has a revoke address, then forgets it | `disconnectMcp` |
 | Sign-in log without token values: connected, refreshed, refresh_failed, refused, revoked, revoke_failed, disconnected, resealed | `mcp_connection_events` |
 
@@ -67,6 +68,12 @@ input schema, key order ignored) and saved in `mcp_connections.tools_seen`. Befo
 every `TOOL_CHECK_HOURS` (6), the list is compared again (`checkTools`). A read tool that's gone or
 whose inputs changed pauses the server with a note saying which, logged as `tools_changed`, until
 The owner looks and signs in again, which accepts the tools as they are then.
+
+Since 2026-12-18 (decided that day) each tool's shape is kept with its fingerprint (`toolShape`: every input's name
+with a hash of its kind, wording left out, and which are required). OPERATOR calls every built-in tool with fixed
+inputs written in code, so a change that only adds optional inputs or changes wording is accepted on its own and
+logged as `tools_accepted` (`stillFits`). A tool that's gone, an input removed or retyped, or one that became required
+still pauses. A row saved before then holds only the fingerprint, so its first change still pauses.
 
 Migration: `supabase/migrations/20261127090000_mcp_tool_check.sql` (`tools_seen`,
 `tools_checked_at`, two new log events). The code reads the new columns, so apply it before merging.
