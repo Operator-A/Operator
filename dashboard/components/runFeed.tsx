@@ -1,0 +1,165 @@
+// The run feed (docs/job-maps.md, run feed slice 1, decided 2026-12-18), ported from the approved mockup "Job run chat feed"
+// (boards "Desktop · running" and "Phone · running"): a run told as a conversation. OPERATOR's lines are code's templates,
+// each step posts when it starts and finishes, the coordinator's words and a model's words are labelled as theirs, and a
+// step that needs you carries its card inline: the same widgets and actions as the Steps tab and the Inbox, so a choice
+// made here is the same tap as anywhere else. Server component; the motion is in runFeedClient.tsx.
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { LOOK_WORDS, feedAnchor, type FeedItem, type Look } from "@/core/run-feed-rules";
+import { FeedRise } from "./runFeedClient";
+import { PulseLine } from "./jobsClient";
+import { ShowTab } from "./jobDesk";
+import { Change, KIND_LABEL } from "./approvalBits";
+import { ActionButton } from "./client";
+import { approve, reject } from "@/dashboard/actions";
+import type { ApprovalItem } from "@/dashboard/data";
+import { inboxHref } from "@/dashboard/inbox-rules";
+import { BROWSER_SUBMIT } from "@/core/browser-form-rules";
+
+const MARK: Readonly<Record<Look, string>> = { done: "✓", you: "!", now: "•", block: "!", wait: "" };
+
+export interface FeedView {
+  runId: string;
+  items: FeedItem[];
+  checklist: { done: number; total: number; steps: { n: number; key: string; title: string; look: Look }[] };
+  needs: string | null;
+  live: string | null;
+  recap: boolean;
+}
+
+/** The feed column and, on a computer, its rail (the run's checklist, what needs you, where it reaches you when you're away). */
+export function RunFeed({ feed, slots, sig }: { feed: FeedView; slots: Readonly<Record<string, ReactNode>>; sig: string }) {
+  const { checklist: c } = feed;
+  return (
+    <section className="rf" aria-label="Run feed">
+      <div className="rf-strip phone-only" aria-label={`${c.done} of ${c.total} steps done`}>
+        {c.steps.map((s) => <a key={s.key} href={`#${feedAnchor(s.n)}`} className={`rf-sq ${s.look}`} title={`${s.n}. ${s.title} · ${LOOK_WORDS[s.look]}`} data-pop={`${s.key}:${s.look}`}>{MARK[s.look] || s.n}</a>)}
+      </div>
+      <span className="rf-stripline phone-only">{c.done} of {c.total} done{feed.needs ? ` · needs you: ${feed.needs.toLowerCase()}` : ""}</span>
+      <div className="rf-cols">
+        <FeedRise runId={feed.runId} sig={sig}>
+          {feed.items.map((it) => <Item key={it.id} it={it} slot={it.kind === "step" ? slots[it.key] ?? null : null} recap={feed.recap} />)}
+          {feed.live && (
+            <div className="rf-item" data-rise="live">
+              <span className="rf-av op">OP</span>
+              <div className="rf-body">
+                <span className="rf-meta"><b>OPERATOR</b> · now</span>
+                <span className="rf-text">{feed.live}</span>
+                <span className="rf-typing" aria-hidden="true"><i /><i /><i /></span>
+              </div>
+            </div>
+          )}
+        </FeedRise>
+        <aside className="rf-rail desk-only" aria-label="Steps">
+          <div className="rf-box">
+            <div className="rf-railhead"><span className="rf-lab">Steps</span><span className="rf-small">{c.done} of {c.total} done</span></div>
+            <div className="rf-bars" style={{ gridTemplateColumns: `repeat(${Math.max(1, c.total)}, minmax(0, 1fr))` }}>{c.steps.map((s) => <span key={s.key} className={`rf-bar ${s.look}`} />)}</div>
+            {c.steps.map((s) => (
+              <a key={s.key} href={`#${feedAnchor(s.n)}`} className="rf-chk">
+                <span className={`rf-dot ${s.look}`} data-pop={`${s.key}:${s.look}`}>{MARK[s.look] || s.n}</span>
+                <span className="rf-chkt">{s.n}. {s.title}</span>
+                <span className={`rf-chks ${s.look}`}>{LOOK_WORDS[s.look]}</span>
+              </a>
+            ))}
+          </div>
+          <div className="rf-box"><span className="rf-lab">Needs you</span><span className="rf-text s">{feed.needs ? `${feed.needs}.` : "Nothing right now."}</span></div>
+          <div className="rf-box"><span className="rf-lab">When it needs you and you’re away</span><span className="rf-text s mut">Telegram opens the card that’s waiting in the Inbox, and the Inbox links back to this feed, at that card.</span></div>
+        </aside>
+      </div>
+    </section>
+  );
+}
+
+function Item({ it, slot, recap }: { it: FeedItem; slot: ReactNode; recap: boolean }) {
+  if (it.kind === "start") return (
+    <div className="rf-item" data-rise={it.id}>
+      <span className="rf-av op">OP</span>
+      <div className="rf-body"><span className="rf-meta"><b>OPERATOR</b> · {it.time}</span><span className="rf-text">{it.text}</span></div>
+    </div>
+  );
+  if (it.kind === "coord") return (
+    <div className="rf-item" data-rise={it.id}>
+      <span className="rf-av co" aria-hidden="true">✦</span>
+      <div className="rf-body">
+        <span className="rf-meta"><b>Coordinator</b> · its words · {it.time}</span>
+        <div className="rf-coord"><b>{it.head}.</b> {it.words}</div>
+      </div>
+    </div>
+  );
+  if (it.kind === "you") return (
+    <div className="rf-you" data-rise={it.id}>
+      <span className="rf-meta">You · step {it.n} · {it.time}</span>
+      <span className="rf-bubble">{it.words}</span>
+    </div>
+  );
+  if (it.kind === "end") return (
+    <div className="rf-item" data-rise={it.id}>
+      <span className={`rf-av ${it.stopped ? "wait" : "done"}`} data-pop="end">{it.stopped ? "■" : "✓"}</span>
+      <div className="rf-body">
+        <span className="rf-meta"><b>OPERATOR</b> · {it.time}</span>
+        <div className="rf-card rf-end">
+          <span className="rf-endt"><b>{it.text}</b><span>{it.sub}</span></span>
+          {recap && <ShowTab to="recap" className="jb-btn dark">Open the recap</ShowTab>}
+        </div>
+      </div>
+    </div>
+  );
+  const needs = it.look === "you" || it.look === "block";
+  return (
+    <div className={`rf-item${needs ? " needs" : ""}`} id={feedAnchor(it.n)} data-rise={it.id}>
+      <span className={`rf-av ${it.look}`} data-pop={`${it.key}:${it.look}`}>{it.n}</span>
+      <div className="rf-body">
+        <span className="rf-meta"><b>Step {it.n} · {it.title}</b> · {[...it.meta, it.time].join(" · ")}</span>
+        {it.acts.map((a, k) => <span key={k} className="rf-act" data-rise={`${it.id}-a${k}`}><i />{a}</span>)}
+        {it.live && <><PulseLine stepKey={it.key} /><span className="rf-typing" aria-hidden="true"><i /><i /><i /></span></>}
+        {it.out && (
+          <details className="rf-card rf-out">
+            <summary>{it.out.label}</summary>
+            <p>{it.out.text}</p>
+          </details>
+        )}
+        {it.gaps.length > 0 && (
+          <div className="rf-card rf-gaps">
+            <span className="jb-chip gap">Done, with gaps</span>
+            <span className="rf-small">What it couldn’t give (the model’s words)</span>
+            <ul>{it.gaps.map((g) => <li key={g}>{g}</li>)}</ul>
+          </div>
+        )}
+        {slot ? <div className={`rf-slot${needs ? " needs" : ""}`}>{slot}</div> : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A holding step's approval cards, inline (run feed slice 1): what it would do, in the Inbox's own words, with the Inbox's own
+ * Approve and Not now (the same server actions, so the gateway checks it the same way). Edit and send back stay in the Inbox.
+ */
+export function FeedCards({ items, canAct }: { items: readonly ApprovalItem[]; canAct: boolean }) {
+  if (!items.length) return <div className="jb-inner"><span>Its approval card is in your Inbox. The job moves on once it’s approved and applied.</span><Link href="/inbox" className="jb-btn">Open the Inbox</Link></div>;
+  return (
+    <>
+      {items.map((i) => {
+        const pending = i.status === "pending";
+        return (
+          <div key={i.id} className={`rf-ap${pending ? " pending" : ""}`}>
+            <div className="rf-aphead">
+              <span className={`jb-chip ${pending ? "you" : i.status === "approved" ? "green" : "grey"}`}>{pending ? "Needs you" : i.status === "approved" ? (i.action_status === "applied" ? "Approved · done" : "Approved · applying") : "Not sent"}</span>
+              <span className="rf-lab">{KIND_LABEL[i.tool] ?? "Card"}</span>
+            </div>
+            <b className="rf-aptitle">{i.title}</b>
+            <Change i={i} />
+            {i.reasoning && <span className="rf-small">Why (the model’s words): {i.reasoning}</span>}
+            {pending && (canAct ? (
+              <div className="rf-apbtns">
+                <ActionButton className="jb-btn dark" busyLabel="Approving…" action={approve.bind(null, i.id)}>{i.tool === BROWSER_SUBMIT ? "Approve and send" : "Approve"}</ActionButton>
+                <ActionButton className="jb-btn" busyLabel="Saving…" action={reject.bind(null, i.id, "", undefined, undefined, null, "not_now")}>Not now</ActionButton>
+                <Link href={inboxHref({ open: `ap_${i.id}` })} className="jb-btn">Edit or send back</Link>
+              </div>
+            ) : <span className="rf-small">Waiting on an approver.</span>)}
+          </div>
+        );
+      })}
+    </>
+  );
+}

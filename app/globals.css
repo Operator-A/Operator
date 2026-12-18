@@ -3415,8 +3415,6 @@ a.sk-tile:hover { text-decoration: none; color: var(--ink); box-shadow: 0 12px 3
 .jb-blk .jb-lab { font-size: 12.5px; font-weight: 600; color: var(--jb-mut); text-transform: none; letter-spacing: 0; } .jb-blk .jb-row { gap: 8px; margin-top: 2px; }
 .jb-blk q { quotes: "“" "”"; } .jb-why { font-size: 12.5px; color: var(--jb-mut); margin-top: 6px; } .jb-why summary { cursor: pointer; min-height: 24px; }
 .jb-why code { display: block; margin-top: 4px; padding: 8px 10px; border-radius: 10px; background: var(--jb-line); overflow-wrap: anywhere; font-size: 12px; }
-.jb-jump { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; margin: 12px 0; padding: 12px 16px; border-radius: 16px; background: var(--red-soft); color: var(--red-ink) !important; font-size: 14px; font-weight: 600; text-decoration: none !important; }
-.jb-jump b { text-decoration: underline; }
 @media (max-width: 700px) { .jb-blk .jb-row .jb-btn { flex: 1 1 100%; } } .jb-inner.you { border-color: rgba(242, 107, 78, .35); }
 .jb-prev { display: flex; flex-direction: column; gap: 2px; font-size: 13px; } .jb-prev span { color: var(--jb-ink2); }
 .jb-in { height: 40px; border: 1px solid var(--jb-line); border-radius: 999px; padding: 0 16px; font: 16px Inter, system-ui, sans-serif; box-sizing: border-box; background: var(--jb-solid); color: var(--ink); }
@@ -4279,6 +4277,93 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 :root[data-theme="dark"] .jd-tabs { background: rgba(255, 255, 255, .08); }
 .jd-tabs button { flex: 1; font: inherit; font-size: 13px; padding: 8px; border: 0; border-radius: 999px; background: none; color: var(--jb-mut); cursor: pointer; }
 .jd-tabs button.on { background: var(--jb-dark); color: var(--jb-on-dark); font-weight: 600; }
+/* The run feed (run feed slice 1, decided 2026-12-18), ported from the approved mockup "Job run chat feed" (boards "Desktop ·
+   running" and "Phone · running"): a run told as a conversation, a rail of its steps on a computer and a strip on a phone.
+   Motion: new lines rise in, a step's mark pops when it changes, a card that needs you rings, picked choices stay and the
+   rest dim, the live line types. All of it is off under prefers-reduced-motion. */
+.jb-split[data-tab="feed"] > :not(.rf), .jb-split:not([data-tab="feed"]) > .rf { display: none; }
+.rf { flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; gap: 12px; --rf-co: #5B4BC4; --rf-co-soft: #EEE9FF; --rf-co-bg: #F4F1FF; }
+:root[data-theme="dark"] .rf { --rf-co: #B3A9FF; --rf-co-soft: #26213F; --rf-co-bg: #1E1B30; }
+.rf-tabs { display: flex; gap: 6px; }
+.rf-tabs button { font: inherit; font-size: 14px; font-weight: 600; border: 1px solid var(--dots); background: var(--card); color: var(--ink); border-radius: 999px; padding: 10px 16px; min-height: 40px; cursor: pointer; transition: background .3s, color .3s, border-color .3s; }
+.rf-tabs button.on { background: var(--ink); color: var(--ws); border-color: var(--ink); }
+.rf-cols { display: flex; gap: 24px; align-items: flex-start; }
+.rf-list { flex: 1; min-width: 0; max-width: 780px; display: flex; flex-direction: column; gap: 18px; }
+.rf-item { display: flex; gap: 12px; scroll-margin: 80px; }
+.rf-av { width: 32px; height: 32px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; background: var(--soft); color: var(--mut); }
+.rf-av.op { background: var(--ink); color: var(--ws); } .rf-av.co { background: var(--rf-co-soft); color: var(--rf-co); }
+.rf-av.done { background: var(--mint-soft); color: var(--mint-ink); } .rf-av.you { background: var(--acc-soft); color: var(--acc-ink); }
+.rf-av.now { background: var(--blue-soft); color: var(--blue-ink); } .rf-av.block { background: var(--red-soft); color: var(--red-ink); }
+.rf-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.rf-meta { font-size: 13px; color: var(--mut); overflow-wrap: anywhere; } .rf-meta b { color: var(--ink); }
+.rf-text { font-size: 15px; line-height: 1.5; } .rf-text.s { font-size: 14px; line-height: 1.45; } .rf-text.mut { color: var(--ink2); }
+.rf-small { font-size: 12.5px; color: var(--mut); line-height: 1.4; }
+.rf-lab { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--mut); }
+.rf-act { font-size: 13px; color: var(--mut); display: flex; align-items: center; gap: 8px; }
+.rf-act i { width: 6px; height: 6px; border-radius: 50%; background: var(--mut2); flex: none; }
+.rf-card { background: var(--card); border: 1px solid var(--bd); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 8px 24px rgba(17, 17, 26, .05); transition: border-color .3s, box-shadow .3s; }
+.rf-out { display: block; padding: 12px 14px; } .rf-out summary { cursor: pointer; font-size: 14px; font-weight: 600; min-height: 24px; }
+.rf-out p { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--ink2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rf-gaps { gap: 4px; } .rf-gaps ul { margin: 2px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.45; }
+.rf-coord { background: var(--rf-co-bg); border-radius: 12px; padding: 10px 12px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.rf-you { align-self: flex-end; max-width: 80%; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.rf-you .rf-meta { font-size: 12px; }
+.rf-bubble { background: var(--ink); color: var(--ws); border-radius: 18px 18px 4px 18px; padding: 10px 14px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+/* a step's choice: the Steps list's own widgets, in the feed's card; one that waits on you rings */
+.rf-slot { display: flex; flex-direction: column; gap: 10px; border-radius: 16px; }
+.rf-slot > .jb-inner { background: var(--card); border: 1px solid var(--bd); border-radius: 16px; padding: 14px 16px; box-shadow: 0 8px 24px rgba(17, 17, 26, .05); align-items: stretch; }
+.rf-slot.needs > .jb-inner, .rf-slot.needs > .rf-ap.pending { border-color: var(--acc); animation: rfGlow 1.8s ease-out infinite; }
+.rf-slot .jb-pic img, .rf-slot .jb-pic-ph { aspect-ratio: auto; height: 132px; }
+.rf-slot .jb-choice, .rf-slot .jb-pic.pick { transition: opacity .3s, transform .25s cubic-bezier(.2, .8, .2, 1), box-shadow .3s; }
+.rf-slot .jb-choice-list:has(.jb-choice.on) .jb-choice:not(.on) { opacity: .35; transform: scale(.98); }
+.rf-slot .jb-choice.on { transform: scale(1.01); }
+.rf-slot .jb-btn:active, .rf-slot .jb-choice:active { transform: scale(.96); }
+.rf-ap { background: var(--card); border: 1px solid var(--bd); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 8px 24px rgba(17, 17, 26, .05); min-width: 0; }
+.rf-aphead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .rf-aptitle { font-size: 16px; }
+.rf-apbtns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; } .rf-apbtns .jb-btn { height: 40px; }
+.rf-end { flex-direction: row; align-items: center; gap: 14px; flex-wrap: wrap; }
+.rf-endt { flex: 1; min-width: 200px; font-size: 15px; line-height: 1.45; } .rf-endt span { display: block; color: var(--mut); font-size: 13px; }
+.rf-typing { display: inline-flex; gap: 3px; } .rf-typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--mut); animation: rfDot 1.2s infinite; }
+.rf-typing i:nth-child(2) { animation-delay: .2s; } .rf-typing i:nth-child(3) { animation-delay: .4s; }
+.rf-body .jb-pulse { align-self: flex-start; }
+/* the rail: the run's checklist, what needs you, where it reaches you when you're away */
+.rf-rail { width: 300px; flex: none; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 16px; }
+.rf-box { background: var(--card); border: 1px solid var(--bd); border-radius: 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 8px 24px rgba(17, 17, 26, .05); }
+.rf-railhead { display: flex; justify-content: space-between; align-items: center; } .rf-railhead .rf-small { font-size: 12px; }
+.rf-bars { display: grid; gap: 4px; }
+.rf-bar { height: 8px; border-radius: 4px; background: var(--track); transition: background .5s; }
+.rf-bar.done { background: var(--mint); } .rf-bar.you { background: var(--acc); } .rf-bar.now { background: #8DB4F0; } .rf-bar.block { background: var(--red); }
+.rf-chk { display: flex; gap: 10px; align-items: center; color: var(--ink) !important; font-size: 14px; text-decoration: none !important; min-height: 28px; }
+.rf-dot { width: 22px; height: 22px; border-radius: 50%; flex: none; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; background: var(--soft); color: var(--mut); transition: background .5s, color .5s; }
+.rf-dot.done { background: var(--mint-soft); color: var(--mint-ink); } .rf-dot.you { background: var(--acc-soft); color: var(--acc-ink); } .rf-dot.now { background: var(--blue-soft); color: var(--blue-ink); } .rf-dot.block { background: var(--red-soft); color: var(--red-ink); }
+.rf-chkt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rf-chks { font-size: 12px; color: var(--mut); } .rf-chks.done { color: var(--mint-ink); } .rf-chks.you { color: var(--acc-ink); } .rf-chks.now { color: var(--blue-ink); } .rf-chks.block { color: var(--red-ink); }
+/* the phone's strip of step squares */
+.rf-strip { gap: 6px; align-items: center; }
+.rf-sq { flex: 1; height: 26px; border-radius: 7px; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; background: var(--soft); color: var(--mut) !important; text-decoration: none !important; transition: background .5s, color .5s; }
+.rf-sq.done { background: var(--mint-soft); color: var(--mint-ink) !important; } .rf-sq.you { background: var(--acc-soft); color: var(--acc-ink) !important; } .rf-sq.now { background: var(--blue-soft); color: var(--blue-ink) !important; } .rf-sq.block { background: var(--red-soft); color: var(--red-ink) !important; }
+.rf-stripline { font-size: 13px; color: var(--mut); }
+.rf .rise { animation: rfRise .45s cubic-bezier(.2, .8, .2, 1) both; }
+.rf-you.rise { animation-name: rfRiseR; }
+.rf .pop { animation: rfPop .45s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes rfRise { from { opacity: 0; transform: translateY(14px) scale(.985); } }
+@keyframes rfRiseR { from { opacity: 0; transform: translateX(16px) scale(.96); } }
+@keyframes rfPop { from { opacity: 0; transform: scale(.4); } }
+@keyframes rfGlow { 0% { box-shadow: 0 0 0 0 rgba(242, 136, 75, .35); } 70%, 100% { box-shadow: 0 0 0 10px rgba(242, 136, 75, 0); } }
+@keyframes rfDot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+@media (max-width: 860px) {
+  .rf { gap: 10px; }
+  .rf-list { gap: 14px; max-width: none; }
+  .rf-item { gap: 10px; }
+  .rf-av { width: 28px; height: 28px; font-size: 11px; }
+  .rf-text { font-size: 14px; line-height: 1.45; }
+  .rf-card, .rf-ap, .rf-slot > .jb-inner { padding: 12px 14px; }
+  .rf-you { max-width: 88%; }
+  .rf-apbtns .jb-btn { flex: 1 1 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf *, .rf { animation: none !important; transition: none !important; }
+}
 @media (max-width: 860px) {
   .desk-only { display: none !important; }
   /* one part of the job page at a time on a phone: the run (steps and its notes), the desk, or the runs */
