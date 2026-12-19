@@ -1,10 +1,10 @@
 // Live events (docs/live-events.md, slice 1): the rules for what an outside service's event may do.
-// Pure: no database, no network, no crypto, so the Crew canvas can use the list of events and
+// Pure: no database, no network, no crypto, so the job editor can use the list of events and
 // `npm run check:events` can test the readers. Signatures are checked in core/event-signature.ts.
 //
-// An event only says "this happened". It never picks an agent, a recipient, a URL, a product or a
-// category: it can only start a chain the owner saved with that event as its start, and what it
-// carries reaches the agent as untrusted facts. Each reader keeps only named fields; numbers are
+// An event only says "this happened". It never picks a step, a recipient, a URL, a product or a
+// category: it can only start a job the owner saved with that event as a start (core/job-start-rules.ts),
+// and what it carries reaches the steps as untrusted facts. Each reader keeps only named fields; numbers are
 // worked out here, in code; free text is cut and marked untrusted; email and street addresses are
 // never kept.
 
@@ -17,11 +17,11 @@ export type EventType = "shopify.order_created" | "shopify.refund_created" | "st
 export interface EventDef {
   type: EventType;
   source: EventSource;
-  /** What the owner sees: on the Crew canvas, the event log and the hand-off. */
+  /** What the owner sees: in the job editor, the event log and the run's start line. */
   label: string;
   /** The service's own name for it: Shopify's topic header, Stripe's event type. */
   native: string;
-  /** The number a chain may require a minimum of, and its words. */
+  /** The number a job's start may require a minimum of, and its words. */
   total: { key: "total"; label: string };
 }
 
@@ -132,7 +132,7 @@ const header = (h: Record<string, string | null>, name: string) => h[name.toLowe
 /** A Shopify webhook: Order creation and Refund create are read. */
 function readShopify(h: Record<string, string | null>, body: unknown): ReadResult {
   const topic = header(h, "x-shopify-topic");
-  if (topic !== "orders/create" && topic !== "refunds/create") return { ignore: `Shopify sent ${plain(topic, 40) ?? "an unnamed topic"}, which no chain can start on.` };
+  if (topic !== "orders/create" && topic !== "refunds/create") return { ignore: `Shopify sent ${plain(topic, 40) ?? "an unnamed topic"}, which no job can start on.` };
   const providerId = idText(header(h, "x-shopify-event-id")) ?? idText(header(h, "x-shopify-webhook-id"));
   if (!providerId) return { ignore: "Shopify sent no event id, so a retry couldn’t be told apart." };
   if (topic === "refunds/create") return readShopifyRefund(providerId, obj(body));
@@ -176,7 +176,7 @@ function readStripe(body: unknown): ReadResult {
   const providerId = idText(e.id, /^evt_[A-Za-z0-9]{8,64}$/);
   if (!providerId) return { ignore: "Stripe sent no event id." };
   if (e.type === "invoice.payment_failed") return readStripeFailed(providerId, e);
-  if (e.type !== "invoice.paid") return { ignore: `Stripe sent ${plain(e.type, 60) ?? "an unnamed event"}, which no chain can start on.` };
+  if (e.type !== "invoice.paid") return { ignore: `Stripe sent ${plain(e.type, 60) ?? "an unnamed event"}, which no job can start on.` };
   const inv = obj(obj(e.data).object);
   const invoice = idText(inv.id, /^in_[A-Za-z0-9]{8,64}$/);
   if (!invoice) return { ignore: "The invoice has no id." };
@@ -208,15 +208,10 @@ function readStripeFailed(providerId: string, e: Obj): ReadResult {
 
 /**
  * Reads a signed event's named fields. Headers come lower-cased. `{ ignore }` when it is an event no
- * chain can start on, or it lacks what's needed: answered 200 so the service doesn't retry, never kept.
+ * job can start on, or it lacks what's needed: answered 200 so the service doesn't retry, never kept.
  */
 export function readEvent(source: EventSource, headers: Record<string, string | null>, raw: string): ReadResult {
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return { ignore: "The body isn’t JSON." }; }
   return source === "shopify" ? readShopify(headers, body) : readStripe(body);
 }
-
-// ---- Which chains start
-
-/** The outcome kept on every event's row since chains were removed (jobs slice 2): kept, and nothing starts from it. */
-export const NOTHING_STARTS = "Kept. Nothing starts on events yet: jobs start by hand or on a schedule.";

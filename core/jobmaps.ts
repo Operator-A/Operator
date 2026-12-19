@@ -1,4 +1,6 @@
 import "server-only";
+import { startedNote } from "@/core/job-start-rules";
+import type { EventFacts } from "@/core/event-rules";
 // Jobs (docs/job-maps.md, slice 1): saving a map, starting a run (real or practice), moving it step by step, and the
 // `jobmap_step` work-queue job that runs one model or tool step. The rules are in core/jobmap-rules.ts.
 //
@@ -79,7 +81,9 @@ const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n
 export interface JobRow { id: string; title: string; why: string | null; steps: JobStep[]; version: number; budget_usd: number; updated_at: string; start: JobStart; last_fired_at: string | null; start_note: string | null; from_chain: string | null; department: string | null; recap: RecapLayout | null; coordinator: CoordSetting }
 export interface RunRow { id: string; job_id: string; version: number; practice: boolean; state: "running" | "done" | "stopped"; steps: JobStep[]; budget_usd: number; spent_usd: number; started_by: string; started_at: string; ended_at: string | null;
   /** Run feed slice 2: when an approver asked it to pause after the steps working now; read apart (notesOf). */
-  pause_after?: string | null }
+  pause_after?: string | null;
+  /** Job starts slice 1: the kept event that started it and code's line for it (undefined before 20270320090000_job_event_starts.sql). */
+  start_event?: string | null; start_label?: string | null }
 export interface StepRow { id: string; run_id: string; key: string; idx: number; state: StepState; output: string | null; value: number | null; previews: Preview[] | null; action_ids: string[]; agent_run_id: string | null; attempts: number; why: string | null; cost_usd: number; answered_by: string | null; started_at: string | null; ended_at: string | null;
   /** Jobs unblock slice 2: the step's question and its gaps, read apart (asksOf) so pages work before that migration. */
   ask?: StepAsk | null; gaps?: string[];
@@ -121,7 +125,8 @@ const withAsks = async (rows: StepRow[]): Promise<StepRow[]> => {
 
 // every column, so the pages keep working before 20270227090000_job_starts.sql adds start, last_fired_at, start_note, from_chain
 const J_COLS = "*";
-const R_COLS = "id, job_id, version, practice, state, steps, budget_usd, spent_usd, started_by, started_at, ended_at";
+// every column too, so runs read before 20270320090000_job_event_starts.sql adds start_event and start_label
+const R_COLS = "*";
 const S_COLS = "id, run_id, key, idx, state, output, value, previews, action_ids, agent_run_id, attempts, why, cost_usd, answered_by, started_at, ended_at";
 const asJob = (r: Record<string, unknown>): JobRow => ({ ...(r as unknown as JobRow), steps: (r.steps as JobStep[]) ?? [], budget_usd: num(r.budget_usd), start: readStart(r.start).start, last_fired_at: (r.last_fired_at as string) ?? null, start_note: (r.start_note as string) ?? null, from_chain: (r.from_chain as string) ?? null, department: readDept(r.department) || null, recap: cleanRecap(r.recap, (r.steps as JobStep[]) ?? []), coordinator: readCoordSetting(r.coordinator) });
 const asRun = (r: Record<string, unknown>): RunRow => ({ ...(r as unknown as RunRow), steps: (r.steps as JobStep[]) ?? [], budget_usd: num(r.budget_usd), spent_usd: num(r.spent_usd) });
@@ -384,7 +389,9 @@ export async function noteStart(jobId: string, note: string | null): Promise<voi
 // ---- Starting and moving a run
 
 /** Starts a run after preflight. Problems come back one per step, each with its fix; nothing starts then. */
-export async function startRun(jobId: string, practice: boolean, facts: PreflightFacts, me: { email: string }, origin: string): Promise<{ ok: true; runId: string } | { ok: false; text: string; problems?: Problem[] }> {
+export async function startRun(jobId: string, practice: boolean, facts: PreflightFacts, me: { email: string }, origin: string,
+  /** An event start (job starts slice 1): the kept event and code's line for it, written on the run. */
+  from?: { event: string; label: string }): Promise<{ ok: true; runId: string } | { ok: false; text: string; problems?: Problem[] }> {
   const got = await getJob(jobId);
   if (!got) return { ok: false, text: "That job isn't here." };
   if ("missing" in got) return { ok: false, text: got.missing };
@@ -398,13 +405,20 @@ export async function startRun(jobId: string, practice: boolean, facts: Prefligh
   if (ce) return { ok: false, text: missing(ce.message) };
   if ((count ?? 0) >= JOBMAP_CAPS.activeRuns) return { ok: false, text: `At most ${JOBMAP_CAPS.activeRuns} job runs go at once. Stop one or let one finish.` };
   if (got.runs.some((r) => r.state === "running" && r.practice === practice)) return { ok: false, text: practice ? "A practice run of this job is already going." : "This job is already running." };
-  const { data: run, error } = await db().from("job_map_runs").insert({ job_id: jobId, version: got.job.version, practice, steps: got.job.steps, budget_usd: got.job.budget_usd, started_by: me.email }).select("id").single();
+  const { data: run, error } = await db().from("job_map_runs").insert({ job_id: jobId, version: got.job.version, practice, steps: got.job.steps, budget_usd: got.job.budget_usd, started_by: me.email, ...(from ? { start_event: from.event, start_label: from.label } : {}) }).select("id").single();
   if (error || !run) return { ok: false, text: missing(error?.message ?? "Not started.") };
   const { error: se } = await db().from("job_map_steps").insert(map.steps.map((s, idx) => ({ run_id: run.id, key: s.key, idx })));
   if (se) { await db().from("job_map_runs").delete().eq("id", run.id); return { ok: false, text: se.message }; }
-  await audit(me, practice ? "start_job_practice" : "start_job", jobId, { run: run.id, steps: map.steps.length });
+  await audit(me, practice ? "start_job_practice" : "start_job", jobId, { run: run.id, steps: map.steps.length, ...(from ? { event: from.event } : {}) });
   await advance(run.id as string, origin);
   return { ok: true, runId: run.id as string };
+}
+
+/** The note every step of an event-started run gets (job starts slice 1); null once the event row is gone (30 days). */
+async function startedOf(eventId: string): Promise<string | null> {
+  const { data } = await db().from("inbound_events").select("facts").eq("id", eventId).maybeSingle();
+  const f = data?.facts as EventFacts | undefined;
+  return f && typeof f === "object" && f.type && f.ids && f.numbers ? startedNote(f) : null;
 }
 
 async function loadRun(runId: string): Promise<{ run: RunRow; rows: StepRow[] } | null> {
@@ -574,7 +588,9 @@ export async function runJobStep(stepId: string, origin: string): Promise<{ fail
     deliver: async () => "held for the owner",
   };
   const askingRules = askRules({ missing: missingOf(s), canAsk });
-  const prompt = (reading?.before ?? "") + stepPrompt({ asking: askingRules, answer, note: ownerNote ? noteFence(ownerNote) : null, job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key), ...(s.kind === "action" ? { perRun: MAX_ACTIONS, batch: { n: batch, earlier: earlier.map((p) => p.title) } } : {}) });
+  // what started the run (job starts slice 1): the event's named fields, read from its kept row, fenced as data
+  const started = run.start_event ? await startedOf(run.start_event) : null;
+  const prompt = (reading?.before ?? "") + stepPrompt({ started, asking: askingRules, answer, note: ownerNote ? noteFence(ownerNote) : null, job: (await jobTitle(run.job_id)) ?? "this job", step: s, n: idx + 1, of: run.steps.length, today: `${dayTitle(d)}, ${d} (${tz} time)`, inputs, practice: run.practice, again: row.attempts || row.why?.startsWith(SENT_BACK) ? row.why : null, feedsPick: run.steps.some((x) => x.kind === "you" && x.ask === "pick" && x.from === s.key), ...(s.kind === "action" ? { perRun: MAX_ACTIONS, batch: { n: batch, earlier: earlier.map((p) => p.title) } } : {}) });
   let out: Awaited<ReturnType<typeof runExplore>> | null = null;
   try {
     const res = await withRun(s.doer, run.practice ? PRACTICE_TRIGGER : JOBMAP_TRIGGER, async (runId) => {

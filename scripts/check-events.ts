@@ -1,9 +1,9 @@
-// Live events (docs/live-events.md): the readers and signatures; since jobs slice 2 an event starts nothing. Run: npm run check:events
+// Live events (docs/live-events.md): the readers and signatures; which jobs an event starts is check:job-starts. Run: npm run check:events
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { EVENTS, HOOK_ID, MAX_UNTRUSTED, NOTHING_STARTS, SOURCE_BY_ID, hookPath, readEvent, readSigningSecret, toCents } from "../core/event-rules";
+import { EVENTS, HOOK_ID, MAX_UNTRUSTED, SOURCE_BY_ID, hookPath, readEvent, readSigningSecret, toCents } from "../core/event-rules";
 import { STRIPE_TOLERANCE_S, sameId, shopifySigned, stripeSigned } from "../core/event-signature";
 
 const src = (f: string) => readFileSync(join(process.cwd(), f), "utf8");
@@ -142,10 +142,9 @@ assert.match(mcp, /export async function checkHook/);
 for (const f of ["app/api/hooks/[source]/[org]/[hook]/route.ts", "core/events.ts", "dashboard/connectionActions.ts"]) assert.ok(!/@\/core\/event-signature/.test(src(f)), `${f}: only integrations/mcp.ts checks signatures`);
 assert.ok(!/node:crypto/.test(src("core/event-rules.ts")), "event-rules stays browser-safe (the Crew canvas imports it)");
 const events = src("core/events.ts");
-assert.match(events, /outcome: NOTHING_STARTS/, "a kept event only says nothing starts");
-assert.ok(!/startStep|crew_flow|chain_fires/.test(events), "no chain starts from an event");
+assert.ok(!/startStep|crew_flow|chain_fires|NOTHING_STARTS/.test(events), "no chain starts from an event, and the old nothing-starts line is gone");
+assert.match(route, /startJobsForEvent\(origin, kept\)/, "after the answer, the jobs saved with the event start");
 assert.equal(EVENTS.length, 4);
-assert.match(NOTHING_STARTS, /jobs start by hand or on a schedule/);
 assert.match(src("supabase/migrations/20270105090000_inbound_events.sql"), /unique \(org_id, source, provider_id\)/, "a retried delivery is a duplicate");
 
 console.log("check:events ok");

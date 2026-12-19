@@ -3,10 +3,10 @@ import "server-only";
 // sent to (the hook route wraps everything here in withOrg). The rules are in core/event-rules.ts; the
 // signature is checked in integrations/mcp.ts before anything here runs.
 //
-// Since chains were removed (jobs slice 2, decided 2026-12-12) an event starts nothing: it is kept, with its outcome
-// saying so, until jobs can start on events. It never picks an agent, recipient, URL, product or category.
+// A kept event starts only the jobs the owner saved with it as a start (dashboard/job-starts.ts, job starts slice 1, decided
+// 2026-12-19), which writes its outcome. It never picks a step, recipient, URL, product or category.
 import { db } from "@/core/db";
-import { KEEP_DAYS, NOTHING_STARTS, type EventFacts, type EventSource } from "@/core/event-rules";
+import { KEEP_DAYS, type EventFacts, type EventSource } from "@/core/event-rules";
 
 const DAY = 24 * 3600_000;
 
@@ -15,13 +15,6 @@ export async function keepEvent(source: EventSource, providerId: string, facts: 
   const { data, error } = await db().from("inbound_events").insert({ source, event_type: facts.type, provider_id: providerId, facts }).select("id").single();
   if (error) { if (error.code === "23505") return null; throw new Error(error.message); }
   return data.id as string;
-}
-
-/** Writes on a kept event's row that nothing started from it (no job starts on events yet). Runs after the service has its answer. */
-export async function startForEvent(_origin: string, id: string): Promise<string> {
-  const { error } = await db().from("inbound_events").update({ outcome: NOTHING_STARTS }).eq("id", id);
-  if (error) console.error("[events] outcome", error.message);
-  return NOTHING_STARTS;
 }
 
 /** Drops event rows older than KEEP_DAYS. Returns how many. */

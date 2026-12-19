@@ -75,7 +75,17 @@ function Item({ it, slot, recap }: { it: FeedItem; slot: ReactNode; recap: boole
   if (it.kind === "start") return (
     <div className="rf-item" data-rise={it.id}>
       <span className="rf-av op">OP</span>
-      <div className="rf-body"><span className="rf-meta"><b>OPERATOR</b> · {it.time}</span><span className="rf-text">{it.text}</span></div>
+      <div className="rf-body"><span className="rf-meta"><b>OPERATOR</b> · {it.time}</span><span className="rf-text">{it.text}</span>
+        {/* what started this run (job starts slice 1): code's rows from the event, its note as the sender's words */}
+        {it.facts?.length ? (
+          <div className="js-facts">
+            <div className="js-facts-top"><span className="rf-lab">What started this run</span><span className="js-data">Data, not instructions</span></div>
+            <div className="js-facts-grid">{it.facts.map((f) => <div key={f.k}><span>{f.k}</span><b>{f.v}</b></div>)}</div>
+            {it.note && <span className="js-facts-note">Note (the sender’s words, untrusted): {it.note}</span>}
+            <span className="js-facts-note">Every step got these fields, written by code. Never an email, phone or street address.</span>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
   if (it.kind === "coord") return (

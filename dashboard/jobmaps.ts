@@ -29,7 +29,9 @@ import type { MarkData } from "@/core/connection-marks";
 import { markOfModel } from "./step-marks";
 import { DRAFT_MODELS, type DraftTool } from "@/core/job-draft-rules";
 import { customMenu } from "@/core/tools/custom";
-import { hostedExtras, type HostedExtras } from "@/integrations/mcp";
+import { hookStates, hostedExtras, type HostedExtras } from "@/integrations/mcp";
+import { EVENTS, type EventType } from "@/core/event-rules";
+import { EVENT_START_WORDS } from "@/core/job-start-rules";
 import { EXTRA_SERVERS, hostedToolId, isAddedToolId, offList } from "@/core/hosted-tool-rules";
 import { taskFacts } from "@/core/claude-tasks";
 
@@ -115,7 +117,14 @@ export interface EditorMenu {
   videos: VideoChoice[];
   /** The business's Claude tasks a step may pick (decided 2026-12-14): ready while connected and not paused */
   tasks?: { id: string; name: string; ready: boolean }[];
+  /** Events a job may start on (job starts slice 1): listening once the tool's signing secret is saved on Live events */
+  events?: EventChoice[];
 }
+export interface EventChoice { type: EventType; tool: string; name: string; min: string; gets: string; listening: boolean; href: string }
+/** The events a job may start on, from code, each with whether this business's tool is listening. */
+export const eventChoices = (hooks: readonly { source: string; connected: boolean }[]): EventChoice[] =>
+  EVENTS.map((e) => ({ type: e.type, ...EVENT_START_WORDS[e.type], listening: !!hooks.find((h) => h.source === e.source)?.connected, href: "/connections/ai/events" }));
+
 /** mark: the maker's mark (Runway), so a video step's row in the editor shows it */
 export interface VideoChoice { id: string; label: string; ready: boolean; needs: string; usd5: number; mark: MarkData | null }
 
@@ -147,7 +156,7 @@ async function hostedLists(): Promise<Map<McpId, HostedExtras>> {
  * an action any step may be given; the rest of each connection's tools show with why a step can't pick them.
  */
 export async function editorMenu(): Promise<EditorMenu> {
-  const [h, keys, departments, teammates, custom, lists, tasks] = await Promise.all([getHealth(), builderModelKeys(), deptNames().catch(() => [] as string[]), teammateChoices().catch(() => [] as TeammateChoice[]), customMenuFor().catch((): CustomMenu => ({ tools: [], conns: [] })), hostedLists().catch(() => new Map<McpId, HostedExtras>()), taskFacts().catch(() => ({}))]);
+  const [h, keys, departments, teammates, custom, lists, tasks, hooks] = await Promise.all([getHealth(), builderModelKeys(), deptNames().catch(() => [] as string[]), teammateChoices().catch(() => [] as TeammateChoice[]), customMenuFor().catch((): CustomMenu => ({ tools: [], conns: [] })), hostedLists().catch(() => new Map<McpId, HostedExtras>()), taskFacts().catch(() => ({})), hookStates().catch(() => [])]);
   const menu = builderMenu([], h, custom, keys);
   const tool = (t: (typeof menu.tools)[number]) => ({ id: t.id, label: t.label, detail: t.detail, connected: t.connected });
   const readsAll = menu.tools.filter((t) => (t.kind === "read" || t.kind === "calculate") && !NOT_IN_JOBS.has(t.group));
@@ -200,6 +209,7 @@ export async function editorMenu(): Promise<EditorMenu> {
     pictures: pictureChoices(keys),
     videos: videoChoices(keys),
     tasks: Object.entries(tasks).map(([id, t]) => ({ id, name: t.name, ready: t.connected && !t.paused })).sort((a, b) => a.name.localeCompare(b.name)),
+    events: eventChoices(hooks),
   };
 }
 
