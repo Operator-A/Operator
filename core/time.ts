@@ -35,3 +35,5 @@ export const zoneLabel = (tz: string, at: Date | number | string = Date.now()) =
 /** "Thu, Oct 29" for a calendar date like "2026-10-29". */
 export const dayTitle = (date: string) =>
   new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+/** The time now, read once by a server page for the words it shows ("Last ran today 8:01 AM"). */
+export const clockNow = () => Date.now();

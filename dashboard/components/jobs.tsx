@@ -13,8 +13,8 @@ import type { MarkData } from "@/core/connection-marks";
 import { stepMarks, type StepMarks } from "@/dashboard/step-marks";
 import { BLOCK_WHO, CHECK_CLEAN, FIX_WORDS, SENT_BACK, TASKS_HREF, blockOf, pulseKey, type BlockFix, type checkClean } from "@/core/jobmap-rules";
 import { BUSY, UNSTICK_CAPS, busyWaits } from "@/core/unstick-why";
-import { overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
-import { OverviewMap } from "./overview";
+import { jobLine, overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
+import { JobMeta, OverviewMap } from "./overview";
 import { InClaude } from "./inClaude";
 import type { FileView } from "@/core/job-files";
 import type { DeskView } from "@/core/job-desk";
@@ -52,7 +52,7 @@ const CHIP: Readonly<Record<RunState | "new", { label: string; cls: string }>> =
 const DOT: Readonly<Record<StepState, string>> = { waiting: "todo", queued: "now", doing: "now", holding: "you", yours: "you", blocked: "block", done: "done" };
 
 /** cards: each job's last run's recap as a row, by run id (run recaps slice 3); only ended runs have one. */
-export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more, cards = {} }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; missing?: string; view: "map" | "list"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] }; cards?: Readonly<Record<string, RecapCard>> }) {
+export function JobsHome({ jobs, runs, steps, tz, owner, approver = false, now: nowMs = 0, missing, view, more, cards = {} }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; /** may start runs: Run on a job started by hand */ approver?: boolean; /** the page's clock, for when each job last ran */ now?: number; missing?: string; view: "map" | "list"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] }; cards?: Readonly<Record<string, RecapCard>> }) {
   const recaps = Object.fromEntries(jobs.flatMap((j) => { const r = runs.get(j.id); return r && cards[r.id] ? [[j.id, cards[r.id]]] : []; }));
   const waits = jobs.flatMap((j) => {
     const run = runs.get(j.id);
@@ -76,7 +76,7 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more, ca
       </div>
       {missing && <p className="jb-note">{missing}</p>}
       {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
-      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} viewSwitch={<ViewSwitch view="map" where="bar" />} newJob={owner ? <NewJobPlus /> : null} marks={overviewMarks(jobs, runs)} recaps={recaps} />}
+      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow, { now: nowMs, tz }, approver)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} viewSwitch={<ViewSwitch view="map" where="bar" />} newJob={owner ? <NewJobPlus /> : null} marks={overviewMarks(jobs, runs)} recaps={recaps} />}
       {view === "list" && waits.length > 0 && (
         <section className="jb-glass jb-waits" aria-label="Waiting on you">
           <div className="jb-row"><b>Waiting on you</b><span className="jb-chip you">{waits.length}</span><span className="jb-sub">Each one holds a job until you do it.</span></div>
@@ -106,17 +106,20 @@ export function JobsHome({ jobs, runs, steps, tz, owner, missing, view, more, ca
             : shows === "stopped" ? "Stopped"
             : at && atStep ? `${run.practice ? "Practice run · " : ""}Step ${at.idx + 1} of ${run.steps.length}: ${atStep.title} · ${STATE_WORDS[at.state].toLowerCase()}` : "Running";
           const chip = run?.practice && shows !== "done" && shows !== "stopped" ? { label: "Practice", cls: "blue" } : CHIP[shows];
+          const line = jobLine(j, run, { now: nowMs, tz }, approver);
           return (
-            <Link key={j.id} href={`/jobs/${j.id}`} className="jb-glass jb-job">
-              <div className="jb-name"><b>{j.title}</b><span>{run ? `${run.practice ? "Practice run" : "Run"} started ${when(run.started_at, tz)}` : `${j.steps.length} ${j.steps.length === 1 ? "step" : "steps"} · not run yet`}</span></div>
+            <div key={j.id} className="jb-glass jb-job">
+              {/* the whole row opens the job; the line's run link and Run sit above that (decided 2026-12-19) */}
+              <div className="jb-name"><Link href={`/jobs/${j.id}`} className="jb-cover"><b>{j.title}</b></Link><JobMeta line={line} className="jb-meta-line" /></div>
               <div className="jb-grow jb-col">
                 <div className="jb-dots">{(run ? run.steps : j.steps).map((s) => { const r = rows.find((x) => x.key === s.key); return <i key={s.key} className={`jb-d ${r ? DOT[r.state] : "todo"}`} />; })}</div>
                 <span className="jb-now">{now}</span>
                 {recaps[j.id] && <RecapLine card={recaps[j.id]} size="s" />}
               </div>
-              <span className="jb-handed">{startWords(j.start)} · {j.steps.filter((s) => s.kind === "you").length} of {j.steps.length} steps are yours</span>
+              <span className="jb-handed">{j.steps.filter((s) => s.kind === "you").length} of {j.steps.length} steps are yours</span>
               <span className={`jb-chip ${chip.cls}`}>{chip.label}</span>
-            </Link>
+              {line.canRun && <span className="jb-run-up"><StartRun jobId={j.id} practice={false} stay={{ title: j.title }} /></span>}
+            </div>
           );
         })}
           </div>

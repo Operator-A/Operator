@@ -271,6 +271,18 @@ export function startsBetween(s: JobStart | undefined, from: number, to: number,
   }
   return out;
 }
+/** The next scheduled start after `now`, in the business's time zone; null for a job started by hand. Looks 8 days ahead. */
+export function nextStart(s: JobStart | undefined, now: number, tz: string): number | null {
+  if (!s || s.type !== "schedule") return null;
+  const days = jobDaySet(s.days);
+  let d = localDate(tz, 0, new Date(now));
+  for (let i = 0; i < 8; i++, d = nextDay(d)) {
+    if (!days.includes(weekdayOf(d))) continue;
+    const t = localAt(d, s.time, tz);
+    if (t > now) return t;
+  }
+  return null;
+}
 /** A scheduled start is claimed once: only when it is later than the last start the job recorded. */
 export const claimable = (at: number, last: string | null) => !last || Date.parse(last) < at;
 
