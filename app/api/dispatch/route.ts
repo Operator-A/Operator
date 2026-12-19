@@ -6,6 +6,7 @@ import { expireQuestions } from "@/core/questions";
 import { expireLessons } from "@/core/memory";
 import { orgTz } from "@/core/tz";
 import { startScheduledJobs } from "@/dashboard/jobmaps";
+import { drainStartLines } from "@/dashboard/job-starts";
 import { expireWaits } from "@/core/claude-agents";
 import { allOrgIds } from "@/core/db";
 import { dueJobs, failMissed, failStale, kick } from "@/core/jobs";
@@ -90,11 +91,13 @@ async function schedule(origin: string, now: number) {
   const trusted = controlsOn() ? await applyTrusted(new Date(now)).catch((e) => { console.error("[dispatch] trusted", e instanceof Error ? e.message : e); return null; }) : null;
   // after trusted actions are applied, so a step holding on one settles in this same round
   const jobRuns = await tickJobRuns(origin).catch((e) => { console.error("[dispatch] job runs", e instanceof Error ? e.message : e); return 0; });
+  // starts waiting in line for a job that was running when its event came (job starts slice 1): one per job, only while on
+  const lineStarts = on ? await drainStartLines(origin, now).catch((e) => { console.error("[dispatch] start lines", e instanceof Error ? e.message : e); return 0; }) : 0;
   // alerts read the state after this round's work, and never stop the scheduler
   // the shared-brain snapshot never stops the scheduler either; at most one a day
   const brain = hostsManyBusinesses() ? await takeSnapshot().catch((e) => { console.error("[dispatch] brain", e instanceof Error ? e.message : e); return "failed"; }) : null;
   const alerted = await sendOpsAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
   // channels (docs/channels.md): each linked approver's new cards, one message a round, outside their quiet hours
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
-  return { on, jobStarts, shopify, dailyNumbers, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
+  return { on, jobStarts, lineStarts, shopify, dailyNumbers, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
 }

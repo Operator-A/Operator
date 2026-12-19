@@ -116,6 +116,12 @@ zone (`JobStart`, `readStart`, `startWords`, `startsBetween` in `core/jobmap-rul
 (`claimDueStarts`), and only while the business is on. It starts as a real run through `startRun`, so preflight checks
 every step first; a start preflight stops runs nothing and its first fix shows on the job's page (`start_note`).
 
+A job may also start **when something happens** (job starts slice 1, decided 2026-12-19): one event a connected tool sends
+(Shopify new order or refund, Stripe invoice paid or payment failed), saved in the same `start` as `on` (`{ event, min }`)
+with `busy` (`wait` or `skip`). Only the owner's save turns it on, and it starts only while the business is on, within
+`START_CAPS` (`core/job-start-rules.ts`), through the same `startRun` and preflight; every step of that run is told the
+event's named fields, fenced as data. How it travels, the wait line and the caps: `docs/live-events.md`.
+
 Migration `20270227090000_job_starts.sql` (additive): `start`, `last_fired_at`, `start_note`, `from_chain` on `job_maps`.
 Saved chains could be moved into jobs here until the chains engine was removed (part 3c, below); `from_chain` stays as
 history.
@@ -155,8 +161,8 @@ The chains engine and everything only it needed is deleted: chain steps and thei
 schedules (an agent runs only as a job's step or by hand), Wait for my OK cards, Ask a model and Make an image steps,
 chain drafts and the `list_chains`, `get_chain_run` and `draft_chain` MCP tools (`update_agent` no longer takes starts),
 starting on an approval, the Jobs page's Move your chains into jobs, pack chains and schedules, and the Ops check's
-silent-schedule and idle-agent rows. A live event is still checked and kept, but starts nothing
-(`NOTHING_STARTS`). A long run's next hop moved to `core/long-hop.ts`, and the day sets to `core/days-rules.ts`.
+silent-schedule and idle-agent rows. A live event was still checked and kept, but started nothing (`NOTHING_STARTS`) until job starts slice 1 let jobs start
+on events (decided 2026-12-19). A long run's next hop moved to `core/long-hop.ts`, and the day sets to `core/days-rules.ts`.
 Migration `20270302090000_no_chain_steps.sql` deletes queued chain steps and narrows `jobs.kind`. The old tables
 (`crew_flow`, `chain_fires`, `chain_oks`, `chain_images`, `chain_drafts`) stay for history; nothing reads or writes them.
 

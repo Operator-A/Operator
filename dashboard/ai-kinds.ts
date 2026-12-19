@@ -4,7 +4,7 @@ export const AI_KINDS = [
   { kind: "claude", name: "Claude", line: "How every agent thinks: your own Claude key.", maker: "claude" },
   { kind: "gateway", name: "AI Gateway", line: "One Vercel key for pictures and other makers’ models, at each maker’s price.", maker: "gateway" },
   { kind: "models", name: "Other models", line: "Your own key for another AI provider, billed by that provider.", maker: null },
-  { kind: "events", name: "Live events", line: "A service tells OPERATOR the moment something happens, so a chain starts in seconds.", maker: null },
+  { kind: "events", name: "Live events", line: "A tool tells OPERATOR the moment something happens, so a job starts in seconds.", maker: null },
 ] as const;
 export type AiKind = (typeof AI_KINDS)[number]["kind"];
 export const isAiKind = (k: string): k is AiKind => AI_KINDS.some((a) => a.kind === k);

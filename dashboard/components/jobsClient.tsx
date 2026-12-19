@@ -8,8 +8,8 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
-import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun } from "@/dashboard/jobmapActions";
-import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
+import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun, clearJobLine } from "@/dashboard/jobmapActions";
+import type { EditorMenu, EventChoice, ToolGroupView } from "@/dashboard/jobmaps";
 import { hostedToolUse } from "@/dashboard/connectionActions";
 import { Mark } from "@/dashboard/components/mark";
 import type { MarkData } from "@/core/connection-marks";
@@ -28,6 +28,7 @@ import { COMPARE_CAPS } from "@/core/compare-rules";
 import { JOB_ASK_CAPS, MISSING_WORDS, missingOf, type Missing } from "@/core/job-ask-rules";
 import { COORD_CAPS, COORD_START, type CoordSetting } from "@/core/coordinator-rules";
 import { VIDEO_SECONDS, videoCostWords, type VideoSeconds } from "@/core/video-rules";
+import { START_CAPS, type EventStart, type WhenBusy } from "@/core/job-start-rules";
 import { ACTION_DONE, ASKS, ASK_WORDS, CLAUDE_DONE, CLAUDE_WAIT_HOURS, TASKS_HREF, PICTURE_DONE, givesPictures, givesWords, PICK_FROM, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, preflightRows, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 
 type Res = { ok: boolean; text: string; href?: string; problems?: Problem[] };
@@ -108,6 +109,18 @@ export function PauseRun({ jobId, runId, paused, dark = false }: { jobId: string
   return (
     <>
       <button type="button" className={`jb-btn tall${dark ? " dark" : ""}`} disabled={busy} onClick={go}>{busy ? (paused ? "Carrying on…" : "Pausing…") : paused ? "Carry on" : "Pause after this step"}</button>
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </>
+  );
+}
+
+/** Clear on the Runs box's waiting line (job starts slice 1): an approver's tap; the waiting starts are skipped. */
+export function ClearLine({ jobId }: { jobId: string }) {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  return (
+    <>
+      <button type="button" className="js-clear" disabled={busy} onClick={() => start(async () => setToast(await run(() => clearJobLine(jobId))))}>{busy ? "Clearing…" : "Clear"}</button>
       <Toast t={toast} onDone={() => setToast(null)} />
     </>
   );
@@ -596,26 +609,94 @@ function ToolPicker({ groups, list, picked, one, onPick, turnOn }: { groups: rea
   );
 }
 
-/** When a job starts: by hand, or on chosen days at a time (the business's time zone). */
+/**
+ * When a job starts (job starts slice 1, the approved mockup "When it starts"): by hand always; on chosen days at a time (the
+ * business's time zone); and on one event a connected tool sends, with an optional least amount and what a start does while
+ * a run is going. Saving the map turns them on.
+ */
 const WEEK = [["Mon", 1], ["Tue", 2], ["Wed", 3], ["Thu", 4], ["Fri", 5], ["Sat", 6], ["Sun", 0]] as const;
-function StartPicker({ value, onChange }: { value: JobStart; onChange: (s: JobStart) => void }) {
+function StartSwitch({ on, label, flip }: { on: boolean; label: string; flip: () => void }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} className={`js-sw${on ? " on" : ""}`} onClick={flip}><i /></button>;
+}
+function StartPicker({ value, onChange, events = [] }: { value: JobStart; onChange: (s: JobStart) => void; events?: readonly EventChoice[] }) {
   const sched = value.type === "schedule" ? value : null;
   const days = sched ? jobDaySet(sched.days) : [1, 2, 3, 4, 5];
   const time = sched?.time ?? "07:30";
-  const set = (d: number[], t: string) => { const jd = jobDaysOf(d); onChange(jd ? { type: "schedule", days: jd, time: t } : BY_HAND); };
+  const extra = { ...(value.on ? { on: value.on } : {}), ...(value.on && value.busy === "skip" ? { busy: value.busy } : {}) };
+  const set = (d: number[], t: string) => { const jd = jobDaysOf(d); onChange(jd ? { type: "schedule", days: jd, time: t, ...extra } : { ...BY_HAND, ...extra }); };
+  const base = sched ? { type: "schedule" as const, days: sched.days, time: sched.time } : BY_HAND;
+  const setOn = (on: EventStart | null, busy: WhenBusy = value.busy ?? "wait") => onChange(on ? { ...base, on, ...(busy === "skip" ? { busy } : {}) } : base);
+  // the owner's typed amount, kept as text while they type; the map holds the number
+  const [minText, setMinText] = useState(value.on?.min ? String(value.on.min) : "");
+  const [evOpen, setEvOpen] = useState(!!value.on);
+  const cur = value.on ? events.find((e) => e.type === value.on!.event) : null;
+  const firstReady = events.find((e) => e.listening) ?? events[0];
+  const pick = (e: EventChoice) => setOn({ event: e.type, min: value.on?.min ?? null });
+  const typeMin = (t: string) => { setMinText(t); const n = t.trim() === "" ? null : Number(t); if (value.on && (n === null || (Number.isFinite(n) && n >= 0))) setOn({ ...value.on, min: n || null }); };
+  const busy = value.busy ?? "wait";
   return (
-    <div className="jb-start">
-      <div className="jb-seg" role="radiogroup" aria-label="When it starts">
-        <button type="button" role="radio" aria-checked={!sched} className={!sched ? "on" : ""} onClick={() => onChange(BY_HAND)}>By hand</button>
-        <button type="button" role="radio" aria-checked={!!sched} className={sched ? "on" : ""} onClick={() => set(days, time)}>On a schedule</button>
+    <div className="js-card">
+      <div className="js-row">
+        <div className="js-what"><b>By hand</b><span>Always on: Start on the job’s page or the Overview.</span></div>
+        <span className="js-chip">Always</span>
       </div>
-      {sched && (
-        <div className="jb-row wrap">
-          <div className="jb-days" role="group" aria-label="Days">{WEEK.map(([n, d]) => <button key={d} type="button" aria-pressed={days.includes(d)} className={days.includes(d) ? "on" : ""} onClick={() => set(days.includes(d) ? days.filter((x) => x !== d) : [...days, d], time)}>{n}</button>)}</div>
-          <input type="time" className="jb-in small" value={time} onChange={(e) => e.target.value && set(days, e.target.value)} aria-label="Time" />
+      <div className="js-row col">
+        <div className="js-top">
+          <div className="js-what"><b>On a schedule</b><span>Days and a time, in the business’s time zone.</span></div>
+          <StartSwitch on={!!sched} label="On a schedule" flip={() => (sched ? onChange({ ...BY_HAND, ...extra }) : set(days, time))} />
+        </div>
+        {sched && (
+          <div className="jb-row wrap js-rise">
+            <div className="jb-days" role="group" aria-label="Days">{WEEK.map(([n, d]) => <button key={d} type="button" aria-pressed={days.includes(d)} className={days.includes(d) ? "on" : ""} onClick={() => set(days.includes(d) ? days.filter((x) => x !== d) : [...days, d], time)}>{n}</button>)}</div>
+            <span className="js-at">at</span>
+            <input type="time" className="jb-in small" value={time} onChange={(e) => e.target.value && set(days, e.target.value)} aria-label="Time" />
+          </div>
+        )}
+      </div>
+      <div className="js-row col">
+        <div className="js-top">
+          <div className="js-what"><b>When something happens</b><span>A connected tool tells OPERATOR the moment it happens.</span></div>
+          <StartSwitch on={evOpen} label="When something happens" flip={() => { if (evOpen) { setEvOpen(false); setOn(null); } else { setEvOpen(true); if (firstReady) pick(firstReady); } }} />
+        </div>
+        {evOpen && (
+          <div className="js-rise js-evs">
+            <div className="js-grid" role="radiogroup" aria-label="The event that starts it">
+              {events.map((e) => {
+                const on = value.on?.event === e.type;
+                return (
+                  <button key={e.type} type="button" role="radio" aria-checked={on} className={`js-ev${on ? " on" : ""}`} onClick={() => pick(e)}>
+                    <span className="js-tool">{e.tool}</span><b>{e.name}</b>
+                    <span className={`js-st${e.listening ? " ok" : ""}`}>{e.listening ? "Listening" : "Set up first"}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {cur && cur.listening && (
+              <div className="js-evs">
+                <div className="js-min">
+                  <label htmlFor="js-min">Only when {cur.min}</label>
+                  <span className="js-money"><span>$</span><input id="js-min" inputMode="decimal" value={minText} onChange={(e) => typeMin(e.target.value)} placeholder="0" /></span>
+                  <span className="js-hint">Leave blank to start on every one.</span>
+                </div>
+                <div className="js-gets"><b>What the steps get:</b> {cur.gets} Written by code, marked as data. Never an email, phone or street address.</div>
+              </div>
+            )}
+            {cur && !cur.listening && <div className="js-setup">{cur.tool} events need the signing secret pasted once on Live events. <Link href={cur.href}>Set up {cur.tool} events ›</Link></div>}
+          </div>
+        )}
+      </div>
+      {evOpen && value.on && (
+        <div className="js-row col last">
+          <b className="js-h">If it’s already running</b>
+          <div className="jb-seg small" role="radiogroup" aria-label="If it’s already running">
+            <button type="button" role="radio" aria-checked={busy === "wait"} className={busy === "wait" ? "on" : ""} onClick={() => setOn(value.on!, "wait")}>Wait in line</button>
+            <button type="button" role="radio" aria-checked={busy === "skip"} className={busy === "skip" ? "on" : ""} onClick={() => setOn(value.on!, "skip")}>Skip it</button>
+          </div>
+          <span className="js-sub">{busy === "wait" ? `Each start waits its turn (up to ${START_CAPS.waiting} in line) and runs when the one before finishes.` : "A start that comes while a run is going is kept on Live events and marked Skipped."}</span>
+          <span className="js-note">Events start this job at most {START_CAPS.perHour} times an hour and {START_CAPS.perDay} a day, only while the business is on. Every action still waits at its own level.</span>
         </div>
       )}
-      <span className="jb-sub">{startWords(value)}{sched ? ", your time zone. It runs for real, through the same checks as Start, only while the business is on." : ". Start it from its page."}</span>
+      <span className="jb-sub js-sum">Starts: {startWords(value)}{sched ? ". A scheduled or event start runs for real, through the same checks as Start." : ""}</span>
     </div>
   );
 }
@@ -776,7 +857,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
             <label>Name<input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Name this job" /></label>
             <label>When it starts<button type="button" className="jc-field" aria-expanded={whenOpen} onClick={() => setWhenOpen(!whenOpen)}>{startWords(when)}<span aria-hidden="true">⌄</span></button></label>
             <label>Budget a run<input value={budget} inputMode="decimal" onChange={(e) => setBudget(e.target.value)} aria-label={`Budget a run, dollars, at most ${JOBMAP_CAPS.budgetUsd.max}`} /></label>
-            {whenOpen && <div className="jc-mwide jc-rise"><StartPicker value={when} onChange={setWhen} /></div>}
+            {whenOpen && <div className="jc-mwide jc-rise"><StartPicker value={when} onChange={setWhen} events={menu.events} /></div>}
             <details className="jc-mwide jc-more"><summary>Why and department</summary>
               {/* Safari won't lay out a <details> as flex, so the spacing lives on this box */}
               <div className="jc-morein">
@@ -802,9 +883,13 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
           </div>
         )}
         <label>Budget a run ($, at most {JOBMAP_CAPS.budgetUsd.max})<input value={budget} inputMode="decimal" onChange={(e) => setBudget(e.target.value)} /></label>
-        <div className="jb-lab2">When it starts</div>
-        <StartPicker value={when} onChange={setWhen} />
       </section>
+      )}
+      {!rows && (
+        <section className="jb-glass js-box" aria-label="When it starts">
+          <div className="js-head"><h2>When it starts</h2><span>Pick any that fit. Saving the map turns them on.</span></div>
+          <StartPicker value={when} onChange={setWhen} events={menu.events} />
+        </section>
       )}
       {!embed && <CoordPick value={coord} onChange={setCoord} models={menu.models} />}
       {(() => { const list = steps.map((d, i) => {

@@ -22,7 +22,9 @@ export interface FeedRow {
 /** One tool call of a step's run (run_steps), in order. */
 export interface FeedCall { kind: string; tool: string | null; ok?: boolean }
 export interface FeedIn {
-  run: { practice: boolean; state: "running" | "done" | "stopped"; started_by: string; started_at: string; ended_at: string | null; budget_usd: number; spent_usd: number; steps: JobStep[]; pause_after?: string | null };
+  run: { practice: boolean; state: "running" | "done" | "stopped"; started_by: string; started_at: string; ended_at: string | null; budget_usd: number; spent_usd: number; steps: JobStep[]; pause_after?: string | null; start_label?: string | null };
+  /** What started the run (job starts slice 1): code's rows from the kept event and its note (untrusted), or null. */
+  started?: { rows: readonly { k: string; v: string }[]; note: string | null } | null;
   rows: readonly FeedRow[];
   /** Each step run's tool calls, by agent run id. */
   calls?: Readonly<Record<string, readonly FeedCall[]>>;
@@ -49,7 +51,7 @@ export function lookOf(state: StepState | null, kind?: JobStep["kind"]): Look {
 }
 
 export type FeedItem =
-  | { kind: "start"; id: string; at: string; time: string; text: string }
+  | { kind: "start"; id: string; at: string; time: string; text: string; facts?: readonly { k: string; v: string }[]; note?: string | null }
   | { kind: "step"; id: string; key: string; n: number; title: string; look: Look; at: string; time: string; meta: string[]; acts: string[]; out: { label: string; text: string } | null; gaps: string[]; live: boolean }
   | { kind: "coord"; id: string; key: string; n: number; at: string; time: string; move: MoveKind; head: string; words: string }
   | { kind: "you"; id: string; key: string; n: number; at: string; time: string; words: string }
@@ -126,9 +128,10 @@ export function feedOf(x: FeedIn): FeedItem[] {
   const labels = x.labels ?? {}, models = x.models ?? {}, tasks = x.tasks ?? {};
   const acts = new Set(map.flatMap((s) => (s.kind === "action" ? [s.action] : [])));
   const items: (FeedItem & { o: number })[] = [];
-  const who = run.started_by === "schedule" ? "on its schedule" : "by hand";
+  const who = run.start_label ? `from an event: ${run.start_label}` : run.started_by === "schedule" ? "on its schedule" : "by hand";
   items.push({ kind: "start", id: "start", at: run.started_at, time: timeOf(run.started_at, tz), o: 0,
-    text: `Started a ${run.practice ? "practice run" : "run"} ${who}. ${plural(map.length, "step")}, budget ${money(run.budget_usd)}. ${run.practice ? "Nothing is sent in a practice run: cards only show as previews. " : ""}Each step posts here as it starts and finishes, and stops to ask when it needs you.` });
+    text: `Started a ${run.practice ? "practice run" : "run"} ${who}. ${plural(map.length, "step")}, budget ${money(run.budget_usd)}. ${run.practice ? "Nothing is sent in a practice run: cards only show as previews. " : ""}Each step posts here as it starts and finishes, and stops to ask when it needs you.`,
+    ...(run.start_label && x.started ? { facts: x.started.rows, note: x.started.note ? clip(x.started.note, 280) : null } : {}) });
   map.forEach((s, i) => {
     const r = x.rows.find((y) => y.key === s.key);
     // the owner's note to a step before it started (slice 2), at the time it was left
