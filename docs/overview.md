@@ -36,6 +36,12 @@ which are still yours, and where every job stands right now. Spec: "OPERATOR: Ov
   If preflight finds a problem, the same "Before it can start" box shows and nothing starts. A scheduled job shows Next
   instead; every job keeps Run it and Practice run on its own page.
 - On a phone the line and Run sit under the squares. The List view shows the same line and Run.
+- A job that starts on its own (`startsOf`): the line opens with its first start, with an icon (a clock for a schedule,
+  a bolt for a connector event, "When Shopify sends a new order", a link for its start link, "From another app") and
+  "+N more" when it has others; the job page lists them all. Last ran then says what started that run, from code's line
+  on the run (`ranBy`: "order #1042", "from another app", "on its schedule", "by you" for the member looking, else "by
+  hand"), and, while starts wait in line, "· 2 waiting" (counted from `job_start_queue` in `listJobs`). Run shows only on
+  a job with no start of its own.
 
 ## List
 

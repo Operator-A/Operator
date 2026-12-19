@@ -28,10 +28,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ v
   if ("missing" in got) return <JobsHome jobs={[]} runs={new Map()} steps={new Map()} tz={tz} owner={owner} missing={got.missing} view={view} />;
   // each job's last run, once it ended, as its recap's line and thumbnail (run recaps slice 3), from the steps listJobs read
   const cardsOf = () => recapCards([...got.runs.values()], Object.fromEntries(got.jobs.map((j) => [j.id, j.recap])), got.steps).catch(() => ({}));
-  if (view === "list") return <JobsHome jobs={got.jobs} runs={got.runs} steps={got.steps} tz={tz} owner={owner} approver={approver} now={now} view={view} cards={await cardsOf()} />;
+  if (view === "list") return <JobsHome jobs={got.jobs} runs={got.runs} steps={got.steps} tz={tz} owner={owner} approver={approver} now={now} me={me.email} waiting={got.waiting} view={view} cards={await cardsOf()} />;
   // a level that can't be read reads as Ask me: the map never shows a step as freer than it is
   const [handoffs, cards] = await Promise.all([jobHandoffs(got.jobs).catch(() => new Map()), cardsOf()]);
   const allow = allowedOf(handoffs);
   const more = { allow, time: thenNow(days, whoCounts(got.jobs, allow), localDate(tz)), ready: readyOf(got.jobs, handoffs, TRUST.window) };
-  return <JobsHome jobs={got.jobs} runs={got.runs} steps={got.steps} tz={tz} owner={owner} approver={approver} now={now} view={view} more={more} cards={cards} />;
+  return <JobsHome jobs={got.jobs} runs={got.runs} steps={got.steps} tz={tz} owner={owner} approver={approver} now={now} me={me.email} waiting={got.waiting} view={view} more={more} cards={cards} />;
 }

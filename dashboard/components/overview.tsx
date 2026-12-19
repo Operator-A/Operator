@@ -157,10 +157,13 @@ export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob, marks 
 /** The line under a job's name: how it starts (a clock marks a schedule), when it last ran, linking to that run, and when it
  *  runs next. Words worked out in code (core/overview-rules.ts jobLine). */
 export function JobMeta({ line, className = "ov-meta" }: { line: JobLine; className?: string }) {
+  const icon = { width: 12, height: 12, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, className: "ov-meta-i", role: "img" };
   return (
     <span className={className}>
-      {line.kind === "schedule" && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="ov-meta-i"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>}
-      {line.start} · {line.ran ? <Link href={line.ran.href}>{line.ran.words}</Link> : "Never run"}{line.next ? ` · Next ${line.next}` : ""}
+      {line.kind === "schedule" && <svg {...icon} aria-label="Schedule"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>}
+      {line.kind === "event" && <svg {...icon} aria-label="Connector event"><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></svg>}
+      {line.kind === "app" && <svg {...icon} aria-label="Another app"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1" /><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1" /></svg>}
+      {line.start} · {line.ran ? <Link href={line.ran.href}>{line.ran.words}</Link> : "Never run"}{line.next ? ` · Next ${line.next}` : ""}{line.waiting ? ` · ${line.waiting} waiting` : ""}
     </span>
   );
 }

@@ -151,11 +151,15 @@ export async function toolStepUses(): Promise<ToolStepUse[]> {
 }
 
 /** Every job with its latest run and that run's steps, in two reads side by side, then one for the steps. */
-export async function listJobs(): Promise<{ jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]> } | { missing: string }> {
-  const [j, r] = await Promise.all([
+export async function listJobs(): Promise<{ jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; waiting: Map<string, number> } | { missing: string }> {
+  const [j, r, q] = await Promise.all([
     db().from("job_maps").select(J_COLS).eq("state", "ready").order("updated_at", { ascending: false }).limit(100),
     db().from("job_map_runs").select(R_COLS).order("started_at", { ascending: false }).limit(300),
+    // starts waiting in line per job (job starts slice 1), for the Overview's line; none when the table can't be read
+    db().from("job_start_queue").select("job_id").limit(2000),
   ]);
+  const waiting = new Map<string, number>();
+  for (const x of q.error ? [] : q.data ?? []) waiting.set(x.job_id as string, (waiting.get(x.job_id as string) ?? 0) + 1);
   if (j.error || r.error) return { missing: missing((j.error ?? r.error)!.message) };
   const runs = new Map<string, RunRow>();
   for (const x of (r.data ?? []).map((x) => asRun(x as Record<string, unknown>))) if (!runs.has(x.job_id)) runs.set(x.job_id, x);
@@ -164,7 +168,7 @@ export async function listJobs(): Promise<{ jobs: JobRow[]; runs: Map<string, Ru
   if (error) return { missing: missing(error.message) };
   const steps = new Map<string, StepRow[]>();
   for (const row of (s ?? []).map((x) => asStep(x as Record<string, unknown>))) steps.set(row.run_id, [...(steps.get(row.run_id) ?? []), row]);
-  return { jobs: (j.data ?? []).map((x) => asJob(x as Record<string, unknown>)), runs, steps };
+  return { jobs: (j.data ?? []).map((x) => asJob(x as Record<string, unknown>)), runs, steps, waiting };
 }
 
 /** One job, its recent runs, and the steps of the run asked for (else the latest). */

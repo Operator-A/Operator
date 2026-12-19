@@ -7,7 +7,7 @@
 // Run: npm run check:overview
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { FIRST_LENS, NOW_WORDS, jobLine, lineWords, whenWords, THEN_DAYS, WHO_WORDS, minusDays, nowOf, overviewOf, overviewSig, readLens, readyOf, stepId, thenNow, whoCounts, whoOf } from "../core/overview-rules";
+import { FIRST_LENS, NOW_WORDS, jobLine, lineWords, ranBy, startsOf, whenWords, THEN_DAYS, WHO_WORDS, minusDays, nowOf, overviewOf, overviewSig, readLens, readyOf, stepId, thenNow, whoCounts, whoOf } from "../core/overview-rules";
 import { nextStart, type JobStart, type JobStep } from "../core/jobmap-rules";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -116,7 +116,7 @@ assert.ok(/await Promise\.all\(\[jobHandoffs\(got\.jobs\)\.catch\(\(\) => new Ma
 assert.ok(/view === "list" \? "list" : "map"|v === "list" \? "list" : "map"/.test(home), "Map is the default view");
 assert.ok(/redirect\("\/\?view=list"\)/.test(read("app/(room)/jobs/page.tsx")), "/jobs opens Home's List view");
 const jobsView = read("dashboard/components/jobs.tsx");
-assert.ok(/<OverviewMap ov=\{overviewOf\(jobs, runs, steps, more\?\.allow, \{ now: nowMs, tz \}, approver\)\}/.test(jobsView) && /href="\/\?view=list"/.test(jobsView), "Home draws the map and links the List");
+assert.ok(/<OverviewMap ov=\{overviewOf\(jobs, runs, steps, more\?\.allow, \{ now: nowMs, tz, me \}, approver, waiting\)\}/.test(jobsView) && /href="\/\?view=list"/.test(jobsView), "Home draws the map and links the List");
 assert.ok(/label: "Overview"/.test(read("app/(room)/layout.tsx")), "the menu says Overview");
 const acts = read("dashboard/jobmapActions.ts");
 assert.ok(/export async function overviewPulseOf\(\)[^{]*\{\s*const \{ no \} = await asRole\("viewer"\)/.test(acts), "the poll checks the member first");
@@ -192,6 +192,32 @@ assert.equal(jobLine({ id: "s", start: tue9 }, { ...done, started_at: "nope" }, 
 const withRun = overviewOf([{ id: "h", title: "H", steps: [model("a")] }], new Map(), new Map(), new Set(), c, true);
 assert.equal(withRun.depts[0].jobs[0].line.canRun, true, "the map hands the member's right to run through");
 assert.equal(overviewOf([{ id: "h", title: "H", steps: [model("a")] }], new Map(), new Map()).depts[0].jobs[0].line.canRun, false, "no member given: no Run");
+
+// other starts (decided 2026-12-19): the first start with its icon kind, "+N more", what started the last run, starts in line
+const order = { event: "shopify.order_created", min: null } as const;
+assert.deepEqual(startsOf(undefined), [{ kind: "hand", words: "By hand" }]);
+assert.deepEqual(startsOf({ type: "button", on: order, link: true }).map((x) => x.kind), ["event", "app"], "event first, then the start link");
+assert.deepEqual(startsOf({ ...tue9, on: order }).map((x) => x.kind), ["schedule", "event"], "a schedule goes first");
+const ev = { id: "e", start: { type: "button", on: order } as JobStart };
+l = jobLine(ev, { ...done, start_label: "Shopify: new order #1042 · $186.00", started_at: "2026-12-19T21:14:00Z" }, c, true);
+assert.equal(l.kind, "event"); assert.equal(l.start, "When Shopify sends a new order"); assert.equal(l.canRun, false, "a job that starts on an event has no Run");
+assert.equal(l.ran?.words, "Last ran today 2:14 PM, order #1042", "last ran says which event started it");
+const both = { id: "e", start: { type: "button", on: order, link: true } as JobStart };
+l = jobLine(both, { ...done, start_label: "From another app · test", started_at: "2026-12-19T21:14:00Z" }, c, true);
+assert.equal(l.start, "When Shopify sends a new order +1 more"); assert.equal(l.ran?.words, "Last ran today 2:14 PM, from another app");
+const app = jobLine({ id: "a", start: { type: "button", link: true } }, null, c, true);
+assert.equal(app.kind, "app"); assert.equal(lineWords(app), "From another app · Never run"); assert.equal(app.canRun, false);
+const meC = { ...c, me: "Owner@Example.com" };
+assert.equal(jobLine(ev, { ...done, started_by: "owner@example.com" }, meC, true).ran?.words, "Last ran Thu 3:40 PM, by you", "started by hand by the member looking");
+assert.equal(jobLine(ev, { ...done, started_by: "someone@example.com" }, meC, true).ran?.words, "Last ran Thu 3:40 PM, by hand");
+assert.equal(ranBy({ started_by: "schedule" }, startsOf({ ...tue9, on: order }), ""), "on its schedule");
+assert.equal(ranBy({ start_label: "Shopify: new order #9" }, startsOf(undefined), ""), null, "a job only started by hand says nothing more");
+assert.equal(ranBy({ start_label: "Stripe: invoice paid INV-7 · $40.00" }, startsOf({ type: "button", on: { event: "stripe.invoice_paid", min: null } }), ""), "invoice paid INV-7");
+l = jobLine(ev, { ...done, state: "running", start_label: "Shopify: new order #1042", started_at: "2026-12-19T21:14:00Z" }, c, true, 2);
+assert.equal(lineWords(l), "When Shopify sends a new order · Started today 2:14 PM, order #1042 · 2 waiting", "starts waiting in line");
+const lined = overviewOf([{ id: "e", title: "E", steps: [model("a")], start: ev.start }], new Map(), new Map(), new Set(), c, true, new Map([["e", 3]]));
+assert.equal(lined.depts[0].jobs[0].line.waiting, 3, "the map hands each job's line count through");
+assert.match(read("core/jobmaps.ts"), /from\("job_start_queue"\)\.select\("job_id"\)/, "listJobs counts the starts in line in the same round");
 
 // wiring: Run on the Overview is the job page's own action, and the page passes the member's role
 const mapSrc = read("dashboard/components/overview.tsx"), homeSrc = read("dashboard/components/jobs.tsx"), pageSrc = read("app/(room)/page.tsx"), clientSrc = read("dashboard/components/jobsClient.tsx");
