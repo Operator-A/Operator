@@ -6,12 +6,13 @@
 // client never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
 import { atLeast } from "@/core/roles";
-import { answerStep, answerStepOffer as takeOffer, archiveJob, keepWinner, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, answerStepAsk, skipStepAsk, saveJob, setStepLevel, startRun, stopRun, setStepNote, pauseRun, carryOnRun } from "@/core/jobmaps";
+import { getJob, answerStep, answerStepOffer as takeOffer, archiveJob, keepWinner, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, answerStepAsk, skipStepAsk, saveJob, setStepLevel, startRun, stopRun, setStepNote, pauseRun, carryOnRun } from "@/core/jobmaps";
 import { controlsOn } from "./session";
 import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
 import { preflightFacts } from "./jobmaps";
 import { selfOrigin } from "./aiConnect";
+import { clearLine } from "./job-starts";
 import { noteEdits, putBackStep, saveFromTalk, talk, undoChange } from "@/core/job-chat";
 import type { ChatTurn } from "@/core/job-chat-rules";
 import type { JobMap } from "@/core/jobmap-rules";
@@ -207,6 +208,19 @@ export async function pauseJobRun(jobId: string, runId: string): Promise<Result>
 export async function carryOnJobRun(jobId: string, runId: string): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
   try { const res = await carryOnRun(runId, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+
+/** Clears the starts waiting in line for a job (job starts slice 1). Approver; each event's line says it was cleared. */
+export async function clearJobLine(jobId: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try {
+    const got = await getJob(jobId);
+    if (!got || "missing" in got) return { ok: false, text: "That job isn't here." };
+    const n = await clearLine(jobId, got.job.title);
+    await audit(me, "clear_job_line", jobId, { cleared: n });
+    redraw(jobId);
+    return { ok: true, text: n ? `Cleared ${n === 1 ? "1 waiting start" : `${n} waiting starts`}.` : "Nothing was waiting." };
+  } catch (e) { return fail(e); }
 }
 
 export async function stopJobRun(jobId: string, runId: string): Promise<Result> {

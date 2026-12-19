@@ -7,6 +7,8 @@ import { readCardPayload, runLearnJob, runReviseJob } from "@/core/revise";
 import { runAnswerJob } from "@/core/answer-run";
 import { readAnswerPayload } from "@/core/question-rules";
 import { readStepPayload, runJobStep } from "@/core/jobmaps";
+import { orgOn } from "@/core/org-switch";
+import { drainStartLines } from "@/dashboard/job-starts";
 import { readPrivacyPayload } from "@/core/shopify-webhook-rules";
 import { runPrivacy } from "@/core/shopify-privacy";
 import { cronAuthorized } from "@/core/runs";
@@ -97,6 +99,8 @@ async function doJob(origin: string, job: Job): Promise<void> {
       const p = readStepPayload(job.payload);
       if (!p) return await finishJob(job.id, { failed: true, outcome: "Bad jobmap_step payload." });
       const res = await runJobStep(p.stepId, origin);
+      // a run that just ended lets the next start waiting in line for its job go (job starts slice 1), only while on
+      if (await orgOn().catch(() => false)) await drainStartLines(origin).catch((e) => console.error("[jobs] start lines", e instanceof Error ? e.message : e));
       return await finishJob(job.id, res);
     }
     return await finishJob(job.id, { failed: true, outcome: `Unknown kind ${job.kind}.` });

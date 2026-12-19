@@ -5,7 +5,11 @@ import "server-only";
 import { Icon } from "@/dashboard/components/Icon";
 import { ActionButton, ChoiceSwitch, KeyForm } from "@/dashboard/components/client";
 import { claudeRemoveKey, claudeSaveKey, claudeSetVia, hookRemove, hookSaveSecret, modelRemoveKey, modelSaveKey } from "@/dashboard/connectionActions";
-import { SOURCES, hookPath } from "@/core/event-rules";
+import { EVENTS, SOURCES, hookPath } from "@/core/event-rules";
+import { EVENT_START_WORDS, START_CAPS, outcomeChip } from "@/core/job-start-rules";
+import { liveEventsView } from "@/dashboard/job-starts";
+import { getTz } from "@/dashboard/data";
+import Link from "next/link";
 import { gatewayCredits, hookStates, mcpStatus } from "@/integrations/mcp";
 import { imageSpendNow } from "@/core/image-step";
 import { IMAGE_MODELS, imageModel } from "@/core/image-rules";
@@ -183,36 +187,73 @@ export async function ModelKeysCard({ owner }: { owner: boolean }) {
   );
 }
 
-/** Live events (docs/live-events.md, slice 1): each service's hook address and its signing secret. */
+/**
+ * Live events (docs/live-events.md; rewritten for jobs in job starts slice 1, the approved mockup "Live events"): each tool
+ * listening or not, with its hook address and signing secret to set up; the jobs that start on events; and the last 20
+ * events with what each did.
+ */
 export async function LiveEventsCard({ owner }: { owner: boolean }) {
-  const [states, org, h] = await Promise.all([hookStates().catch(() => []), orgId(), headers()]);
+  const [states, org, h, view, tz] = await Promise.all([hookStates().catch(() => []), orgId(), headers(), liveEventsView().catch(() => ({ jobs: [], events: [] })), getTz()]);
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const base = env.dashboardUrl ?? (host ? `https://${host}` : "");
+  const at = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: tz, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const TONE = { good: ["var(--mint-soft)", "var(--mint-ink)"], blue: ["#E4EEFB", "#2D5DA8"], warn: ["#FDF3EA", "#9A4413"], grey: ["var(--soft)", "var(--ink2)"] } as const;
   return (
-    <div className="card" id="live-events" style={{ gap: 10 }}>
-      <span className="row" style={{ gap: 8, fontSize: 15, fontWeight: 600 }}><Icon name="inbox" size={15} />Live events</span>
-      <span className="ink2" style={{ fontSize: 12.5 }}>A service tells OPERATOR the moment something happens, so a chain on the Crew canvas can start within seconds instead of at its next scheduled time. OPERATOR checks every event’s signature with the secret you paste here, keeps only its named fields for 30 days, and starts only chains you saved with that event as their start, while the org and the chain are on. A chain starts on events at most 10 times an hour and 50 a day; past that, one catch-up run follows.</span>
-      {SOURCES.map((s) => {
-        const st = states.find((x) => x.source === s.id), on = !!st?.connected;
-        const addr = st?.hook ? `${base}${hookPath(s.id, org, st.hook)}` : null;
-        return (
-          <div key={s.id} style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 8, borderTop: "1px solid var(--bd)" }}>
-            <span className="row" style={{ gap: 8, justifyContent: "space-between" }}>
-              <span className="row" style={{ gap: 10, fontSize: 14, fontWeight: 600 }}>{markOfServer(s.id) && <Mark m={markOfServer(s.id)!} size="m" />}{s.name}</span>
-              <span className="pill sm" style={{ background: on ? "var(--mint-soft)" : "var(--soft)", color: on ? "var(--mint-ink)" : "var(--ink2)" }}>{on ? "Listening" : "Off"}</span>
-            </span>
-            {addr && <span style={{ fontSize: 12.5 }}>Hook address: <code style={{ wordBreak: "break-all" }}>{addr}</code></span>}
-            {owner
-              ? <>
-                  {!on && <span className="ink2" style={{ fontSize: 12.5 }}>Paste the signing secret first and OPERATOR makes this business’s hook address. Then:</span>}
-                  <ol className="ink2" style={{ fontSize: 12.5, margin: 0, paddingLeft: 18 }}>{s.steps.map((t) => <li key={t}>{t}</li>)}</ol>
-                  <KeyForm label={`${s.name} signing secret`} save={hookSaveSecret.bind(null, s.id)} placeholder={s.placeholder} replace={on} />
-                  {on && <ActionButton className="btn outline sm" action={hookRemove.bind(null, s.id)} confirm={{ title: `Stop ${s.name} live events?`, body: `The signing secret and the hook address are forgotten here, and events sent there are refused. Delete the webhook in ${s.name} too.`, confirmLabel: "Stop", kind: "danger" }}>Stop live events</ActionButton>}
-                </>
-              : !on && <span className="sub">Ask an owner of this business to set it up.</span>}
+    <div className="le" id="live-events">
+      <span className="ink2 le-intro">A tool tells OPERATOR the moment something happens, so a job can start within seconds. OPERATOR checks each event’s signature, keeps only named fields for 30 days, and starts only jobs whose map you saved with that event, while the business is on, at most {START_CAPS.perHour} times an hour and {START_CAPS.perDay} a day per job.</span>
+      <section className="card le-card" aria-label="Tools">
+        <b className="le-h">Tools</b>
+        {SOURCES.map((s) => {
+          const st = states.find((x) => x.source === s.id), on = !!st?.connected;
+          const addr = st?.hook ? `${base}${hookPath(s.id, org, st.hook)}` : null;
+          const sends = EVENTS.filter((e) => e.source === s.id).map((e) => EVENT_START_WORDS[e.type].name).join(", ");
+          return (
+            <div key={s.id} className="le-src">
+              <div className="le-row">
+                {markOfServer(s.id) && <Mark m={markOfServer(s.id)!} size="m" />}
+                <span className="le-what"><b>{s.name}</b><span>{sends} · {on ? "signing secret saved" : "paste the signing secret to start"}</span></span>
+                <span className="pill sm" style={{ background: on ? "var(--mint-soft)" : "var(--soft)", color: on ? "var(--mint-ink)" : "var(--ink2)" }}>{on ? "Listening" : "Off"}</span>
+              </div>
+              {owner
+                ? <details className="le-setup">
+                    <summary>{on ? "Hook address and secret" : "Set up"}</summary>
+                    <div className="le-setin">
+                      {addr && <span style={{ fontSize: 12.5 }}>Hook address: <code style={{ wordBreak: "break-all" }}>{addr}</code></span>}
+                      {!on && <span className="ink2" style={{ fontSize: 12.5 }}>Paste the signing secret first and OPERATOR makes this business’s hook address. Then:</span>}
+                      <ol className="ink2" style={{ fontSize: 12.5, margin: 0, paddingLeft: 18 }}>{s.steps.map((t) => <li key={t}>{t}</li>)}</ol>
+                      <KeyForm label={`${s.name} signing secret`} save={hookSaveSecret.bind(null, s.id)} placeholder={s.placeholder} replace={on} />
+                      {on && <ActionButton className="btn outline sm" action={hookRemove.bind(null, s.id)} confirm={{ title: `Stop ${s.name} live events?`, body: `The signing secret and the hook address are forgotten here, and events sent there are refused. Delete the webhook in ${s.name} too.`, confirmLabel: "Stop", kind: "danger" }}>Stop live events</ActionButton>}
+                    </div>
+                  </details>
+                : !on && <span className="sub">Ask an owner of this business to set it up.</span>}
+            </div>
+          );
+        })}
+      </section>
+      <section className="card le-card" aria-label="Jobs that start on their own">
+        <div className="le-row"><b className="le-h" style={{ flex: 1 }}>Jobs that start on their own</b><span className="le-mut">Change these in each job’s map</span></div>
+        {!view.jobs.length && <span className="le-mut le-pad">No job starts on an event yet. Open a job’s Edit map, and under When it starts turn on When something happens.</span>}
+        {view.jobs.map((j) => (
+          <div key={j.id} className="le-row le-line">
+            <span className="le-what"><Link href={`/jobs/${j.id}`}>{j.title}</Link><span>{j.words}</span></span>
+            <span className="le-mut">{j.today} in the last day</span>
           </div>
-        );
-      })}
+        ))}
+      </section>
+      <section className="card le-card" aria-label="Recent events">
+        <div className="le-row"><b className="le-h" style={{ flex: 1 }}>Last 20 events</b><span className="le-lab">What it did</span></div>
+        {!view.events.length && <span className="le-mut le-pad">No events yet.</span>}
+        {view.events.map((e) => {
+          const c = outcomeChip(e.outcome);
+          return (
+            <div key={e.id} className="le-row le-line">
+              <span className="le-mut le-at">{at(e.at)}</span>
+              <span className="le-what"><span className="le-ev">{e.label}</span>{e.outcome && <span>{e.outcome}</span>}</span>
+              <span className="pill sm" style={{ background: TONE[c.tone][0], color: TONE[c.tone][1] }}>{c.word}</span>
+            </div>
+          );
+        })}
+      </section>
     </div>
   );
 }

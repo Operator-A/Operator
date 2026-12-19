@@ -7,7 +7,7 @@ import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
 import { ASK_WORDS, givesPictures, moneyWords, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, pickChoices, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { jobFileFor } from "@/core/job-catalog-rules";
 import { OPERATOR_VERSION } from "@/core/version";
-import { AnswerStep, CheckStep, ClampWhy, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, AskBox, NoteBox, PauseRun, StartRun, StepFold, StepLevel, StepOffer, StopRun, type FoldHead } from "./jobsClient";
+import { AnswerStep, CheckStep, ClampWhy, ClearLine, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, AskBox, NoteBox, PauseRun, StartRun, StepFold, StepLevel, StepOffer, StopRun, type FoldHead } from "./jobsClient";
 import { Mark } from "./mark";
 import type { MarkData } from "@/core/connection-marks";
 import { stepMarks, type StepMarks } from "@/dashboard/step-marks";
@@ -168,9 +168,11 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {}, coords = {}, feedCalls = {}, feedCards = {}, notesOk = false }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {}, coords = {}, feedCalls = {}, feedCards = {}, notesOk = false, line = [], started = null }: {
   /** Run feed slice 2: whether notes and Pause can be saved (its migration is applied). */
   notesOk?: boolean;
+  /** Job starts slice 1: the starts waiting in line for this job, and the card of what started this run. */
+  line?: readonly { id: string; label: string }[]; started?: { rows: { k: string; v: string }[]; note: string | null } | null;
   /** The run feed (run feed slice 1): each step run's tool calls by agent run id, and the run's approval cards by action id. */
   feedCalls?: Readonly<Record<string, readonly FeedCall[]>>;
   feedCards?: Readonly<Record<string, ApprovalItem>>;
@@ -366,7 +368,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   // the run feed (run feed slice 1): made in code from this run's rows; each step that needs a person carries its choice
   const feed: FeedView | null = run ? {
     runId: run.id,
-    items: feedOf({ run, rows: steps, calls: feedCalls, coords, labels: tools, tasks, tz,
+    items: feedOf({ run, rows: steps, calls: feedCalls, coords, labels: tools, tasks, tz, started,
       models: { ...models, ...Object.fromEntries(map.flatMap((s) => (s.kind === "picture" ? [[s.model, imageModel(s.model)?.label ?? s.model]] : s.kind === "video" ? [[s.model, videoModel(s.model)?.label ?? s.model]] : []))) },
       files: Object.fromEntries(Object.entries(files).map(([k, v]) => [k, v.length])) }),
     checklist: checklistOf(map, steps), needs: needsLine(map, steps), live: going ? liveLine(map, steps, paused) : null, recap: !!recap,
@@ -458,15 +460,19 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
           {desk && <DeskBox jobId={job.id} desk={desk} owner={owner} steps={job.steps} runs={runs} tz={tz} />}
           <div className="jb-glass jb-box jd-runsbox">
             <span className="jb-lab">Runs</span>
+            {/* starts waiting in line for this job (job starts slice 1): code's line for each event, oldest first */}
+            {line.length > 0 && (
+              <div className="js-line"><span><b>{line.length} waiting in line:</b> {line.slice(0, 3).map((l) => l.label).join(", ")}{line.length > 3 ? `, and ${line.length - 3} more` : ""}</span>{canAct && <ClearLine jobId={job.id} />}</div>
+            )}
             {!runs.length && <span className="jb-sub">Not run yet. A practice run sends nothing: start there.</span>}
             {runs.map((x) => (
               <Link key={x.id} href={`/jobs/${job.id}?run=${x.id}`} className={`jb-runrow ${run?.id === x.id ? "on" : ""}${runCards[x.id] ? " rcrow" : ""}`}>
                 {/* an ended run shows its recap: a thumbnail and its headline (run recaps slice 3) */}
                 {runCards[x.id] ? <>
                   <RecapThumb card={runCards[x.id]} />
-                  <span className="jb-runrow-t"><span className="jb-runrow-top"><span>{x.practice ? "Practice" : "Run"} · {when(x.started_at, tz)}</span><span className="jb-sub">{x.state} · {money(x.spent_usd)}</span></span><span className="rc-run-line">{runCards[x.id].line}</span></span>
+                  <span className="jb-runrow-t"><span className="jb-runrow-top"><span>{x.practice ? "Practice" : "Run"} · {when(x.started_at, tz)}</span><span className="jb-sub">{x.state} · {money(x.spent_usd)}</span></span><span className="rc-run-line">{runCards[x.id].line}</span>{x.start_label && <span className="js-runby">{x.start_label}</span>}</span>
                 </> : <>
-                  <span>{x.practice ? "Practice" : "Run"} · {when(x.started_at, tz)}</span><span className="jb-sub">{x.state === "running" ? "going" : x.state} · {money(x.spent_usd)}</span>
+                  <span>{x.practice ? "Practice" : "Run"} · {when(x.started_at, tz)}{x.start_label && <span className="js-runby">{x.start_label}</span>}</span><span className="jb-sub">{x.state === "running" ? "going" : x.state} · {money(x.spent_usd)}</span>
                 </>}
               </Link>
             ))}

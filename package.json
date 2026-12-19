@@ -29,6 +29,7 @@
     "check:roles": "npx --yes tsx scripts/check-roles.ts",
     "check:jobs": "npx --yes tsx scripts/check-jobs.ts",
     "check:events": "npx --yes tsx scripts/check-events.ts",
+    "check:job-starts": "npx --yes tsx scripts/check-job-starts.ts",
     "check:claude-agents": "npx --yes tsx scripts/check-claude-agents.ts",
     "check:marks": "npx --yes tsx --conditions=react-server scripts/check-marks.ts",
     "check:conn-glance": "npx --yes tsx --conditions=react-server scripts/check-conn-glance.ts",
