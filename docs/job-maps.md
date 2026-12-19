@@ -122,6 +122,10 @@ with `busy` (`wait` or `skip`). Only the owner's save turns it on, and it starts
 `START_CAPS` (`core/job-start-rules.ts`), through the same `startRun` and preflight; every step of that run is told the
 event's named fields, fenced as data. How it travels, the wait line and the caps: `docs/live-events.md`.
 
+And **from another app** (job starts slice 2, decided 2026-12-19): `start.link`, a start address with the job's own token
+(made by the owner, only its hash kept), within the same caps and preflight; Send a test starts a practice run. See
+"Start link" in `docs/live-events.md`.
+
 Migration `20270227090000_job_starts.sql` (additive): `start`, `last_fired_at`, `start_note`, `from_chain` on `job_maps`.
 Saved chains could be moved into jobs here until the chains engine was removed (part 3c, below); `from_chain` stays as
 history.

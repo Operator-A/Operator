@@ -7,7 +7,7 @@ import { FILE_CAPS, pictureCost } from "@/core/job-file-rules";
 import { DESK_CAPS, READ_CAPS, deskIdsOf, deskSuits, isDeskId } from "@/core/job-desk-rules";
 import { VIDEO_CAPS, VIDEO_DONE, VIDEO_SECONDS, videoCost, videoModel, type VideoSeconds } from "@/core/video-rules";
 import { readFix } from "@/core/unstick-why";
-import { eventStartWords, readEventStart, readWhenBusy, type EventStart, type WhenBusy } from "@/core/job-start-rules";
+import { LINK_WORDS, eventStartWords, readEventStart, readWhenBusy, type EventStart, type WhenBusy } from "@/core/job-start-rules";
 import { JOB_ASK_CAPS, NO_ANSWER, cleanGaps, keepMissing } from "@/core/job-ask-rules";
 // Jobs (docs/job-maps.md, slice 1, decided 2026-12-12): a job is a map of steps the business would otherwise do by hand,
 // and OPERATOR runs it. Pure rules, so `npm run check:jobmaps` can test them without a database: what a map may hold, which
@@ -227,7 +227,9 @@ export const JOB_DAYS: readonly JobDays[] = ["daily", "weekdays", "mondays"];
  * By hand always works; a job may also start on a schedule, and on one event (job starts slice 1, decided 2026-12-19:
  * `on`, with `busy` saying what a start does while a run is going). Both ride in the same saved `start`.
  */
-export type JobStart = ({ type: "button" } | { type: "schedule"; days: JobDays; time: string }) & { on?: EventStart; busy?: WhenBusy };
+export type JobStart = ({ type: "button" } | { type: "schedule"; days: JobDays; time: string }) & { on?: EventStart; busy?: WhenBusy;
+  /** From another app (job starts slice 2, decided 2026-12-19): the start link is on; its token is made apart, owner only. */
+  link?: true };
 export const BY_HAND: JobStart = { type: "button" };
 const DAY_SET = /^on:[0-6]{1,7}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -249,7 +251,8 @@ const isJobDays = (d: unknown): d is JobDays => typeof d === "string" && (JOB_DA
 export function readStart(raw: unknown): { start: JobStart; problems: string[] } {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const ev = readEventStart(r.on);
-  const extra = ev.on ? { on: ev.on, ...(r.busy === "skip" ? { busy: readWhenBusy(r.busy) } : {}) } : {};
+  const link = r.link === true;
+  const extra = { ...(ev.on ? { on: ev.on } : {}), ...(link ? { link: true as const } : {}), ...((ev.on || link) && r.busy === "skip" ? { busy: readWhenBusy(r.busy) } : {}) };
   if (r.type !== "schedule") return { start: { ...BY_HAND, ...extra }, problems: ev.problems };
   const problems: string[] = [];
   if (!isJobDays(r.days)) problems.push("Pick the days it runs on.");
@@ -262,7 +265,7 @@ const clock = (t: string) => { const [h, m] = t.split(":").map(Number); return `
 /** How the page says when a job starts: "By hand", "Weekdays at 7:30 AM", "Mondays and Fridays at 6:15 AM". */
 export function startWords(s: JobStart | undefined): string {
   const ev = s?.on ? ` · ${eventStartWords(s.on)}` : "";
-  return `${scheduleWords(s)}${ev}`;
+  return `${scheduleWords(s)}${ev}${s?.link ? ` · ${LINK_WORDS}` : ""}`;
 }
 function scheduleWords(s: JobStart | undefined): string {
   if (!s || s.type !== "schedule") return "By hand";

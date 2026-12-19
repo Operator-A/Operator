@@ -3514,6 +3514,20 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .js-facts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
 .js-facts-grid div { display: flex; flex-direction: column; gap: 1px; min-width: 0; } .js-facts-grid span { font-size: 12px; color: var(--mut); } .js-facts-grid b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .js-facts-note { font-size: 12.5px; color: var(--mut); line-height: 1.45; }
+/* From another app (job starts slice 2): the start address, the token shown once, what to send, Send a test */
+.js-link { display: flex; flex-direction: column; gap: 10px; }
+.js-lf { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.js-lrow { display: flex; gap: 8px; align-items: center; min-width: 0; } .js-lrow.wrap { flex-wrap: wrap; gap: 10px; }
+.js-code { flex: 1; min-width: 0; background: var(--jb-grey); border-radius: 10px; padding: 9px 12px; font: 400 12.5px 'JetBrains Mono', ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.js-tok { background: #FFF8E6; border: 1px solid #F2D58A; color: #3D2E06; white-space: normal; overflow-wrap: anywhere; }
+.js-warn { font-size: 12.5px; color: #7A5A12; }
+.jb-btn.small { height: 34px; padding: 0 12px; font-size: 13px; } .jb-btn.small.dark { height: 34px; padding: 0 12px; font-size: 13px; }
+.js-copy { flex: none; }
+.js-send { font-size: 13px; color: var(--jb-ink2); line-height: 1.5; } .js-send summary { cursor: pointer; font-weight: 600; color: var(--ink); min-height: 32px; display: flex; align-items: center; }
+.js-pre { background: #111114; color: #E8E8EC; border-radius: 10px; padding: 10px 12px; margin: 8px 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 12.5px 'JetBrains Mono', ui-monospace, monospace; }
+.js-hint.ok { color: #2C8259; } .js-hint.bad { color: #B4531C; }
+.js-plain { background: var(--jb-grey); color: var(--jb-ink2); }
+@media (max-width: 600px) { .js-lrow:not(.wrap) { flex-wrap: wrap; } .js-lrow:not(.wrap) .js-code { flex-basis: 100%; } }
 :root[data-theme="dark"] .js-line { background: #3A2614; color: #F2C9A6; } :root[data-theme="dark"] .js-clear { color: #F2C9A6; } :root[data-theme="dark"] .js-data { background: #2C2450; color: #C9BFFF; }
 @media (max-width: 860px) { .js-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .js-row { padding: 12px 4px; } .js-sum { padding: 10px 4px 4px; } }
 @media (prefers-reduced-motion: reduce) { .js-rise { animation: none; } .js-sw { transition: none; } }

@@ -1,6 +1,5 @@
 import "server-only";
-import { startedNote } from "@/core/job-start-rules";
-import type { EventFacts } from "@/core/event-rules";
+import { startedNote, type StartFacts } from "@/core/job-start-rules";
 // Jobs (docs/job-maps.md, slice 1): saving a map, starting a run (real or practice), moving it step by step, and the
 // `jobmap_step` work-queue job that runs one model or tool step. The rules are in core/jobmap-rules.ts.
 //
@@ -414,10 +413,10 @@ export async function startRun(jobId: string, practice: boolean, facts: Prefligh
   return { ok: true, runId: run.id as string };
 }
 
-/** The note every step of an event-started run gets (job starts slice 1); null once the event row is gone (30 days). */
+/** The note every step of a run an event or another app started gets (job starts slices 1 and 2); null once the event row is gone (30 days). */
 async function startedOf(eventId: string): Promise<string | null> {
   const { data } = await db().from("inbound_events").select("facts").eq("id", eventId).maybeSingle();
-  const f = data?.facts as EventFacts | undefined;
+  const f = data?.facts as StartFacts | undefined;
   return f && typeof f === "object" && f.type && f.ids && f.numbers ? startedNote(f) : null;
 }
 
