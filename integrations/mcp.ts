@@ -22,7 +22,7 @@ import { MIN_SECRET_CHARS, envWrapper, isBound, keyIdOf, newDataKey, open as ope
 import { orgId } from "@/core/tenancy";
 import { MODEL_PROVIDERS, PROVIDER_BY_ID, checkAnswer, errorSaid, readModelKey, type ModelProvider } from "@/core/model-key-rules";
 import { HOOK_ID, SOURCES, SOURCE_BY_ID, readSigningSecret, type EventSource } from "@/core/event-rules";
-import { sameId, shopifySigned, stripeSigned } from "@/core/event-signature";
+import { mercurySigned, sameId, shopifySigned, stripeSigned, wooSigned } from "@/core/event-signature";
 import { afterFire, readRoutine, routineVaultId, TASK_PLACE } from "@/core/routine-rules";
 import { postFire } from "./claude-routine";
 import { looksLikeNotionKey } from "@/core/notion-blocks";
@@ -1953,15 +1953,39 @@ export async function removeHookSecret(source: EventSource): Promise<void> {
   await logEvent(id, "disconnected");
 }
 
-export interface HookState { source: EventSource; connected: boolean; hook: string | null; connectedAt: string | null }
+export interface HookState { source: EventSource; connected: boolean; hook: string | null; connectedAt: string | null;
+  /** Shopify (job starts slice 3): the store is connected through OPERATOR's Shopify app, whose own webhooks carry its events. */
+  viaApp?: boolean }
 
-/** Each source's live events state, read without opening any secret. */
+/**
+ * Makes a source's hook address before its secret is saved (job starts slice 3): Stripe, Mercury and WooCommerce ask for
+ * the address first and only then give the secret. The row holds only the hook id; every event to it is refused (404)
+ * until the secret is saved. Returns the hook id (the saved one when there is one).
+ */
+export async function makeHookAddress(source: EventSource): Promise<string> {
+  const id = SOURCE_BY_ID[source].vaultId;
+  const { data } = await db().from("mcp_connections").select("settings").eq("id", id).maybeSingle();
+  const had = (data?.settings as { hook?: unknown } | undefined)?.hook;
+  if (typeof had === "string" && HOOK_ID.test(had)) return had;
+  const hook = randomBytes(24).toString("base64url");
+  const { error } = await db().from("mcp_connections").upsert({ id, settings: { hook }, updated_at: new Date().toISOString() }, { onConflict: "id" });
+  if (error) throw new Error(missing(error.message) ? MCP_MISSING : error.message);
+  return hook;
+}
+
+/** Each source's live events state, read without opening any secret: a hook address may exist before its secret. */
 export async function hookStates(): Promise<HookState[]> {
-  const all = await mcpStatuses();
+  const [{ data }, app] = await Promise.all([
+    db().from("mcp_connections").select("id, settings, connected_at, paused_at, secret").in("id", SOURCES.map((s) => s.vaultId)),
+    shopifyAppGrant().catch(() => null),
+  ]);
+  const rows = new Map((data ?? []).map((r) => [r.id as string, r]));
   return SOURCES.map((s) => {
-    const st = all[s.vaultId];
-    const hook = st?.settings?.hook && HOOK_ID.test(st.settings.hook) ? st.settings.hook : null;
-    return { source: s.id, connected: !!st?.connected && !!hook, hook, connectedAt: st?.connectedAt ?? null };
+    const r = rows.get(s.vaultId);
+    const h = (r?.settings as { hook?: unknown } | undefined)?.hook;
+    const hook = typeof h === "string" && HOOK_ID.test(h) ? h : null;
+    const viaApp = s.id === "shopify" && !!app;
+    return { source: s.id, connected: (!!r?.secret && !r.paused_at && !!hook) || viaApp, hook, connectedAt: (r?.connected_at as string | null) ?? null, ...(viaApp ? { viaApp } : {}) };
   });
 }
 
@@ -1978,7 +2002,10 @@ export async function checkHook(source: EventSource, hook: string, raw: string, 
   if (r.paused_at) return { ok: false, status: 410, why: "Live events from this service are paused." };
   const s = await readSecret<KeySecret>(id, r);
   if (!s?.key) return { ok: false, status: 503, why: "The signing secret can’t be opened; paste it again on Connections." };
-  const good = source === "shopify" ? shopifySigned(raw, headers["x-shopify-hmac-sha256"] ?? null, s.key) : stripeSigned(raw, headers["stripe-signature"] ?? null, s.key, nowS);
+  const good = source === "shopify" ? shopifySigned(raw, headers["x-shopify-hmac-sha256"] ?? null, s.key)
+    : source === "stripe" ? stripeSigned(raw, headers["stripe-signature"] ?? null, s.key, nowS)
+    : source === "mercury" ? mercurySigned(raw, headers["mercury-signature"] ?? null, s.key, nowS)
+    : wooSigned(raw, headers["x-wc-webhook-signature"] ?? null, s.key);
   return good ? { ok: true } : { ok: false, status: 400, why: "Bad signature." };
 }
 

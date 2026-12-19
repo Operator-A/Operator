@@ -4637,4 +4637,5 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .le-at { width: 92px; flex: none; }
 .le-setup { padding: 0 16px 12px; } .le-setup summary { cursor: pointer; font-size: 13px; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
 .le-setin { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+.le-cmd { margin: 0; background: #111114; color: #E8E8EC; border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 12px 'JetBrains Mono', ui-monospace, monospace; }
 @media (max-width: 640px) { .le-row { flex-wrap: wrap; } .le-at { width: auto; flex-basis: 100%; } }

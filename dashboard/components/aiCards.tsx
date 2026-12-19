@@ -4,7 +4,7 @@ import "server-only";
 // the grid. Their content is as it was on the grid page.
 import { Icon } from "@/dashboard/components/Icon";
 import { ActionButton, ChoiceSwitch, KeyForm } from "@/dashboard/components/client";
-import { claudeRemoveKey, claudeSaveKey, claudeSetVia, hookRemove, hookSaveSecret, modelRemoveKey, modelSaveKey } from "@/dashboard/connectionActions";
+import { claudeRemoveKey, claudeSaveKey, claudeSetVia, hookMakeAddress, hookRemove, hookSaveSecret, modelRemoveKey, modelSaveKey } from "@/dashboard/connectionActions";
 import { EVENTS, SOURCES, hookPath } from "@/core/event-rules";
 import { EVENT_START_WORDS, START_CAPS, outcomeChip } from "@/core/job-start-rules";
 import { liveEventsView } from "@/dashboard/job-starts";
@@ -204,27 +204,29 @@ export async function LiveEventsCard({ owner }: { owner: boolean }) {
       <section className="card le-card" aria-label="Tools">
         <b className="le-h">Tools</b>
         {SOURCES.map((s) => {
-          const st = states.find((x) => x.source === s.id), on = !!st?.connected;
+          const st = states.find((x) => x.source === s.id), on = !!st?.connected, viaApp = !!st?.viaApp;
           const addr = st?.hook ? `${base}${hookPath(s.id, org, st.hook)}` : null;
           const sends = EVENTS.filter((e) => e.source === s.id).map((e) => EVENT_START_WORDS[e.type].name).join(", ");
           return (
             <div key={s.id} className="le-src">
               <div className="le-row">
-                {markOfServer(s.id) && <Mark m={markOfServer(s.id)!} size="m" />}
-                <span className="le-what"><b>{s.name}</b><span>{sends} · {on ? "signing secret saved" : "paste the signing secret to start"}</span></span>
+                {markOfServer(s.server) && <Mark m={markOfServer(s.server)!} size="m" />}
+                <span className="le-what"><b>{s.name}</b><span>{sends} · {viaApp ? "through OPERATOR’s Shopify app, no secret to paste" : on ? "signing secret saved" : st?.hook ? "hook address made; paste the signing secret to start" : "make the hook address, then paste the signing secret"}</span></span>
                 <span className="pill sm" style={{ background: on ? "var(--mint-soft)" : "var(--soft)", color: on ? "var(--mint-ink)" : "var(--ink2)" }}>{on ? "Listening" : "Off"}</span>
               </div>
-              {owner
+              {owner && !viaApp
                 ? <details className="le-setup">
                     <summary>{on ? "Hook address and secret" : "Set up"}</summary>
                     <div className="le-setin">
                       {addr && <span style={{ fontSize: 12.5 }}>Hook address: <code style={{ wordBreak: "break-all" }}>{addr}</code></span>}
-                      {!on && <span className="ink2" style={{ fontSize: 12.5 }}>Paste the signing secret first and OPERATOR makes this business’s hook address. Then:</span>}
-                      <ol className="ink2" style={{ fontSize: 12.5, margin: 0, paddingLeft: 18 }}>{s.steps.map((t) => <li key={t}>{t}</li>)}</ol>
+                      {!addr && <ActionButton className="btn sm" action={hookMakeAddress.bind(null, s.id)}>Make the hook address</ActionButton>}
+                      {addr && <ol className="ink2" style={{ fontSize: 12.5, margin: 0, paddingLeft: 18 }}>{s.steps.map((t) => <li key={t}>{t}</li>)}</ol>}
+                      {addr && s.command && <pre className="le-cmd">{s.command(addr)}</pre>}
                       <KeyForm label={`${s.name} signing secret`} save={hookSaveSecret.bind(null, s.id)} placeholder={s.placeholder} replace={on} />
                       {on && <ActionButton className="btn outline sm" action={hookRemove.bind(null, s.id)} confirm={{ title: `Stop ${s.name} live events?`, body: `The signing secret and the hook address are forgotten here, and events sent there are refused. Delete the webhook in ${s.name} too.`, confirmLabel: "Stop", kind: "danger" }}>Stop live events</ActionButton>}
                     </div>
                   </details>
+                : viaApp ? <span className="sub">Order, payment, fulfillment and refund events come through OPERATOR’s Shopify app.</span>
                 : !on && <span className="sub">Ask an owner of this business to set it up.</span>}
             </div>
           );

@@ -1,8 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { orgForShop } from "@/core/db";
 import { enqueue, kick } from "@/core/jobs";
 import { withOrg } from "@/core/tenancy";
-import { MAX_BODY } from "@/core/event-rules";
+import { MAX_BODY, SHOPIFY_EVENT_TOPICS, readEvent } from "@/core/event-rules";
+import { keepEvent } from "@/core/events";
+import { startJobsForEvent } from "@/dashboard/job-starts";
+import { validShop } from "@/core/shopify-oauth-rules";
 import { privacyDedupe, readWebhook } from "@/core/shopify-webhook-rules";
 import { shopifyAppUninstalled, shopifyWebhookSigned } from "@/integrations/mcp";
 
@@ -20,6 +23,10 @@ export async function POST(req: Request) {
   const raw = await req.text();
   if (raw.length > MAX_BODY) return NextResponse.json({ error: "Too large" }, { status: 413 });
   if (!shopifyWebhookSigned(raw, req.headers.get("x-shopify-hmac-sha256"))) return NextResponse.json({ error: "Bad signature" }, { status: 401 });
+  const topic = req.headers.get("x-shopify-topic");
+  // job starts slice 3: an order or refund event from a store connected through the app starts that business's jobs, like
+  // a pasted-secret hook (the same reader, the same log, the same starts); the store's business comes from org_for_shop
+  if (typeof topic === "string" && (SHOPIFY_EVENT_TOPICS as readonly string[]).includes(topic)) return appEvent(req, raw, topic);
   let body: unknown;
   try { body = JSON.parse(raw); } catch { return NextResponse.json({ received: true, ignored: "not JSON" }); }
   const w = readWebhook(req.headers.get("x-shopify-topic"), req.headers.get("x-shopify-shop-domain"), body);
@@ -41,5 +48,29 @@ export async function POST(req: Request) {
       console.error("[shopify webhooks]", e instanceof Error ? e.message : e);
       return NextResponse.json({ error: "Not kept" }, { status: 500 });
     }
+  });
+}
+
+/** An order or refund event through the app (job starts slice 3): kept as that business's event, answered, then its jobs start. */
+async function appEvent(req: Request, raw: string, topic: string): Promise<Response> {
+  const shop = (req.headers.get("x-shopify-shop-domain") ?? "").trim().toLowerCase();
+  if (!validShop(shop)) return NextResponse.json({ received: true, ignored: "no store named" });
+  let org: string | null;
+  try { org = await orgForShop(shop); }
+  catch (e) { console.error("[shopify webhooks] org", e instanceof Error ? e.message : e); return NextResponse.json({ error: "Can't look it up now" }, { status: 500 }); }
+  if (!org) return NextResponse.json({ received: true, ignored: "no business has this store connected" });
+  const headers = { "x-shopify-topic": topic, "x-shopify-event-id": req.headers.get("x-shopify-event-id"), "x-shopify-webhook-id": req.headers.get("x-shopify-webhook-id") };
+  const read = readEvent("shopify", headers, raw);
+  if ("ignore" in read) return NextResponse.json({ received: true, ignored: read.ignore });
+  const origin = new URL(req.url).origin;
+  const biz = org;
+  return withOrg(biz, async () => {
+    let id: string | null;
+    try { id = await keepEvent("shopify", read.event.providerId, read.event.facts); }
+    catch (e) { console.error("[shopify webhooks] keep", e instanceof Error ? e.message : e); return NextResponse.json({ error: "Not kept" }, { status: 500 }); }
+    if (!id) return NextResponse.json({ received: true, duplicate: true });
+    const kept = id;
+    after(() => withOrg(biz, () => startJobsForEvent(origin, kept).catch((e) => console.error("[shopify webhooks] start", e instanceof Error ? e.message : e))));
+    return NextResponse.json({ received: true });
   });
 }

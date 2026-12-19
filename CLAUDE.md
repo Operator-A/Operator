@@ -102,7 +102,9 @@ only customer emails any action causes are Shopify's own shipping and refund con
   a recipient, URL, product or category.
 - Numbers (money, margins, days of cover, mileage) are computed in code, not by a model.
 - Live events (`docs/live-events.md`): an outside service's event reaches a business only at its hook
-  address, `/api/hooks/<source>/<org>/<hook id>`, which runs as that org through `withOrg`. The hook id must
+  address, `/api/hooks/<source>/<org>/<hook id>`, which runs as that org through `withOrg` (Shopify, Stripe, Mercury and
+  WooCommerce; job starts slice 3), or, for a store connected through OPERATOR's Shopify app, at the app's webhooks after
+  Shopify's signature, as the business `org_for_shop` names. The hook id must
   match the one saved on Connections and the signature must check out under the business's signing secret,
   kept in the vault and opened only by `integrations/mcp.ts` (`checkHook`); a bad one is refused and nothing is
   kept. A reader in `core/event-rules.ts` keeps only named fields (never an email or street address), numbers

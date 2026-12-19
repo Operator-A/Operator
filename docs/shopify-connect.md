@@ -64,6 +64,10 @@ webhooks (`app/uninstalled`) and the compliance webhooks at `https://<domain>/ap
 
 ## App webhooks and privacy (slice 2)
 
+Job starts slice 3 (decided 2026-12-19): the same address also takes `orders/create`, `orders/paid`, `orders/fulfilled`
+and `refunds/create`, kept as the store's business's live events and starting its jobs (`docs/live-events.md`). They work
+once those topics are on the app's version and Shopify has granted the app protected customer data access.
+
 One address for every store, `/api/shopify/webhooks`, set on the app's version (webhooks and the compliance URL).
 Shopify signs the raw body with `SHOPIFY_APP_SECRET` (HMAC-SHA256, base64, `X-Shopify-Hmac-Sha256`); a bad signature
 is a 401 and nothing is read or kept. `core/shopify-webhook-rules.ts` reads only the store and Shopify's numeric ids,
