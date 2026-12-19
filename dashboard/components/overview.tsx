@@ -10,13 +10,13 @@ import { overviewPulseOf } from "@/dashboard/jobmapActions";
 import { PULSE_MS } from "@/core/jobmap-rules";
 import { TRUST } from "@/core/trust-rules";
 import { SplitBar } from "@/dashboard/components/charts";
-import { StepOffer } from "@/dashboard/components/jobsClient";
+import { StartRun, StepOffer } from "@/dashboard/components/jobsClient";
 import { Mark } from "@/dashboard/components/mark";
 import { useSwipeDown } from "@/dashboard/components/sheetTouch";
 import type { MarkData } from "@/core/connection-marks";
 import type { RecapCard } from "@/core/recap-rules";
 import { RecapLine } from "@/dashboard/components/recapThumb";
-import { CHIP_WORDS, LENS_KEY, NOW_ORDER, NOW_WORDS, WHO_LONG, WHO_ORDER, WHO_WORDS, readLens, type JobChip, type ReadyStep, type ThenNow, type TimeBar, type Lens, type Now, type Overview, type OvStep, type Who } from "@/core/overview-rules";
+import { CHIP_WORDS, LENS_KEY, type JobLine, NOW_ORDER, NOW_WORDS, WHO_LONG, WHO_ORDER, WHO_WORDS, readLens, type JobChip, type ReadyStep, type ThenNow, type TimeBar, type Lens, type Now, type Overview, type OvStep, type Who } from "@/core/overview-rules";
 
 const CHIP_CLS: Readonly<Record<JobChip, string>> = { running: "blue", practice: "blue", yours: "you", blocked: "red", done: "green", stopped: "grey", new: "grey" };
 
@@ -99,10 +99,11 @@ export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob, marks 
               <div className="ov-dhead"><b>{d.name}</b><span>{d.jobs.length} {d.jobs.length === 1 ? "job" : "jobs"} · {d.byAi} of {d.total} steps by AI</span></div>
               {d.jobs.map((j) => (
                 <div key={j.id} className="ov-job">
-                  <div className="ov-jhead">
-                    <Link href={j.href} className="ov-jname">{j.title} <span>· {j.when}</span></Link>
-                    <span className={`jb-chip ${CHIP_CLS[j.chip]}`}>{CHIP_WORDS[j.chip]}</span>
-                  </div>
+                  {/* name, the line under it, the chip and Run (decided 2026-12-19); on a phone the line and Run sit under the squares */}
+                  <Link href={j.href} className="ov-jname">{j.title}</Link>
+                  <JobMeta line={j.line} />
+                  <span className={`jb-chip ov-jchip ${CHIP_CLS[j.chip]}`}>{CHIP_WORDS[j.chip]}</span>
+                  {j.line.canRun && <span className="ov-jrun"><StartRun jobId={j.id} practice={false} stay={{ title: j.title }} /></span>}
                   {recaps[j.id] && <Link href={j.href} className="ov-recap" aria-label={`Last run's recap: ${recaps[j.id].line}`}><RecapLine card={recaps[j.id]} size="s" /></Link>}
                   <div className="ov-steps">
                     {j.steps.map((s) => {
@@ -150,6 +151,17 @@ export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob, marks 
         </aside>
       </div>
     </div>
+  );
+}
+
+/** The line under a job's name: how it starts (a clock marks a schedule), when it last ran, linking to that run, and when it
+ *  runs next. Words worked out in code (core/overview-rules.ts jobLine). */
+export function JobMeta({ line, className = "ov-meta" }: { line: JobLine; className?: string }) {
+  return (
+    <span className={className}>
+      {line.kind === "schedule" && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true" className="ov-meta-i"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>}
+      {line.start} · {line.ran ? <Link href={line.ran.href}>{line.ran.words}</Link> : "Never run"}{line.next ? ` · Next ${line.next}` : ""}
+    </span>
   );
 }
 
