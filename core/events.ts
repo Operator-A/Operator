@@ -7,6 +7,7 @@ import "server-only";
 // 2026-12-19), which writes its outcome. It never picks a step, recipient, URL, product or category.
 import { db } from "@/core/db";
 import { KEEP_DAYS, type EventFacts, type EventSource } from "@/core/event-rules";
+import type { RequestFacts } from "@/core/start-link-rules";
 
 const DAY = 24 * 3600_000;
 
@@ -22,4 +23,14 @@ export async function pruneEvents(now = Date.now()): Promise<number> {
   const { data, error } = await db().from("inbound_events").delete().lt("received_at", new Date(now - KEEP_DAYS * DAY).toISOString()).select("id");
   if (error) throw new Error(error.message);
   return data?.length ?? 0;
+}
+
+/**
+ * Keeps a request from another app (job starts slice 2) in the same log, source 'api', once its token checked out. Null when
+ * the caller already sent it (the same Idempotency-Key): it is never kept twice.
+ */
+export async function keepRequest(providerId: string, facts: RequestFacts): Promise<string | null> {
+  const { data, error } = await db().from("inbound_events").insert({ source: "api", event_type: facts.type, provider_id: providerId, facts }).select("id").single();
+  if (error) { if (error.code === "23505") return null; throw new Error(error.message); }
+  return data.id as string;
 }

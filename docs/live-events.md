@@ -5,6 +5,9 @@ starts begins within seconds (job starts slice 1, decided 2026-12-19; spec "OPER
 apps"). Events were kept since slice 1 (2026-11-23), but from chains' removal (jobs slice 2, 2026-12-12) until job starts
 slice 1 they started nothing.
 
+A job may also start **from another app** (job starts slice 2, decided 2026-12-19): a start link with the job's own token,
+for Zapier, Make, n8n or the owner's own code. See "Start link" below.
+
 ## Events
 
 | Event | Service's name | Fields kept |
@@ -176,3 +179,30 @@ Not in this slice, and why:
   go is the owner's call.
 - **New Gmail.** Google's push goes through Pub/Sub in OPERATOR's own Google Cloud project, which needs a
   topic, a push subscription and a weekly watch renewal set up there first.
+
+## Start link (job starts slice 2)
+
+A job whose saved map has **From another app** on (`job_maps.start.link`, only the owner's save) has a start address,
+`POST /api/start/<org id>/<job id>/<start id>`, and its own token, sent as `Authorization: Bearer op_start_…`.
+
+- **Token.** Made by the owner on Edit map (Make a token, `makeStartToken`, logged on Audit): 192 random bits, shown
+  once. Only its SHA-256 hash is kept, in `job_start_tokens` (one row per job, `core/start-link.ts`). A new token replaces
+  the hash and keeps the address; turning From another app off and saving forgets the row.
+- **Check.** `app/api/start/[org]/[job]/[start]/route.ts` runs as the org in the address (`withOrg`). The token is checked
+  (constant-time compare of the hashes, and the start id) before the body is read: a missing or wrong one gets 401 and
+  nothing is kept. A job that isn't ready or doesn't have the link on: 404.
+- **Read.** `readRequest` (`core/start-link-rules.ts`): a JSON object, at most 16 KB, all optional: `note` (text, cut to
+  2,000 characters) and `facts` (at most 12 names of lower case letters, digits and `_`, each a number, text cut to 200
+  characters, or true/false). Anything else is left out and listed in the answer (`left_out`). It never names a step,
+  recipient, URL, product or category.
+- **Keep.** The request goes in `inbound_events` with source `api` (30 days, on Live events as "From another app"). An
+  `Idempotency-Key` header (8 to 64 characters) makes a retry a duplicate (`200 {"duplicate":true}`).
+- **Start.** `startFromRequest` (`dashboard/job-starts.ts`): business on, the same `START_CAPS` as events (counted
+  together, real runs only), wait in line or skip, then `startRun` and its preflight. Every step is told what it sent,
+  fenced as data (`startedNote`): the note and texts as the sender's words.
+- **Answers.** 202 `{"started":true,"run":"<run link>"}`; 202 `{"waiting":true}` in line; 409 business off or skipped
+  while running; 429 at a cap or a full line; 422 preflight stopped it (with `problems`); 400 a body it can't read.
+- **Send a test** (Edit map, approver): keeps the sample request (`SAMPLE_BODY`, marked test) and starts a **practice
+  run**, which delivers nothing and doesn't count toward the caps. A request from outside never starts a test.
+
+Migration `20270321090000_job_start_tokens.sql` (additive): `job_start_tokens`, and `inbound_events.source` may be `api`.

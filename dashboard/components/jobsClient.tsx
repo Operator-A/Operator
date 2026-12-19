@@ -8,7 +8,8 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
-import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun, clearJobLine } from "@/dashboard/jobmapActions";
+import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun, clearJobLine, makeStartToken, sendStartTest } from "@/dashboard/jobmapActions";
+import { LINK_CAPS, exampleCurl, startPath } from "@/core/start-link-rules";
 import type { EditorMenu, EventChoice, ToolGroupView } from "@/dashboard/jobmaps";
 import { hostedToolUse } from "@/dashboard/connectionActions";
 import { Mark } from "@/dashboard/components/mark";
@@ -618,14 +619,20 @@ const WEEK = [["Mon", 1], ["Tue", 2], ["Wed", 3], ["Thu", 4], ["Fri", 5], ["Sat"
 function StartSwitch({ on, label, flip }: { on: boolean; label: string; flip: () => void }) {
   return <button type="button" role="switch" aria-checked={on} aria-label={label} className={`js-sw${on ? " on" : ""}`} onClick={flip}><i /></button>;
 }
-function StartPicker({ value, onChange, events = [] }: { value: JobStart; onChange: (s: JobStart) => void; events?: readonly EventChoice[] }) {
+/** A job's start link as the edit page read it (job starts slice 2): the address parts and whether the saved map has it on. */
+export interface StartLinkView { base: string; org: string; startId: string | null; savedOn: boolean; madeAt: string | null; lastUsed: string | null }
+
+function StartPicker({ value, onChange, events = [], jobId = null, link = null }: { value: JobStart; onChange: (s: JobStart) => void; events?: readonly EventChoice[]; jobId?: string | null; link?: StartLinkView | null }) {
   const sched = value.type === "schedule" ? value : null;
   const days = sched ? jobDaySet(sched.days) : [1, 2, 3, 4, 5];
   const time = sched?.time ?? "07:30";
-  const extra = { ...(value.on ? { on: value.on } : {}), ...(value.on && value.busy === "skip" ? { busy: value.busy } : {}) };
+  const extra = { ...(value.on ? { on: value.on } : {}), ...(value.link ? { link: true as const } : {}), ...((value.on || value.link) && value.busy === "skip" ? { busy: value.busy } : {}) };
   const set = (d: number[], t: string) => { const jd = jobDaysOf(d); onChange(jd ? { type: "schedule", days: jd, time: t, ...extra } : { ...BY_HAND, ...extra }); };
   const base = sched ? { type: "schedule" as const, days: sched.days, time: sched.time } : BY_HAND;
-  const setOn = (on: EventStart | null, busy: WhenBusy = value.busy ?? "wait") => onChange(on ? { ...base, on, ...(busy === "skip" ? { busy } : {}) } : base);
+  // what the event, the link and busy say, rebuilt from the parts so a change to one keeps the others
+  const build = (on: EventStart | null, lk: boolean, busy: WhenBusy) => onChange({ ...base, ...(on ? { on } : {}), ...(lk ? { link: true as const } : {}), ...((on || lk) && busy === "skip" ? { busy } : {}) });
+  const setOn = (on: EventStart | null, busy: WhenBusy = value.busy ?? "wait") => build(on, !!value.link, busy);
+  const setBusy = (busy: WhenBusy) => build(value.on ?? null, !!value.link, busy);
   // the owner's typed amount, kept as text while they type; the map holds the number
   const [minText, setMinText] = useState(value.on?.min ? String(value.on.min) : "");
   const [evOpen, setEvOpen] = useState(!!value.on);
@@ -685,18 +692,69 @@ function StartPicker({ value, onChange, events = [] }: { value: JobStart; onChan
           </div>
         )}
       </div>
-      {evOpen && value.on && (
+      <div className="js-row col">
+        <div className="js-top">
+          <div className="js-what"><b>From another app</b><span>A start link with its own token, for Zapier, Make, n8n or your own code.</span></div>
+          <StartSwitch on={!!value.link} label="From another app" flip={() => build(value.on ?? null, !value.link, value.busy ?? "wait")} />
+        </div>
+        {value.link && <StartLinkBox jobId={jobId} link={link} />}
+      </div>
+      {(value.on || value.link) && (
         <div className="js-row col last">
           <b className="js-h">If it’s already running</b>
           <div className="jb-seg small" role="radiogroup" aria-label="If it’s already running">
-            <button type="button" role="radio" aria-checked={busy === "wait"} className={busy === "wait" ? "on" : ""} onClick={() => setOn(value.on!, "wait")}>Wait in line</button>
-            <button type="button" role="radio" aria-checked={busy === "skip"} className={busy === "skip" ? "on" : ""} onClick={() => setOn(value.on!, "skip")}>Skip it</button>
+            <button type="button" role="radio" aria-checked={busy === "wait"} className={busy === "wait" ? "on" : ""} onClick={() => setBusy("wait")}>Wait in line</button>
+            <button type="button" role="radio" aria-checked={busy === "skip"} className={busy === "skip" ? "on" : ""} onClick={() => setBusy("skip")}>Skip it</button>
           </div>
           <span className="js-sub">{busy === "wait" ? `Each start waits its turn (up to ${START_CAPS.waiting} in line) and runs when the one before finishes.` : "A start that comes while a run is going is kept on Live events and marked Skipped."}</span>
-          <span className="js-note">Events start this job at most {START_CAPS.perHour} times an hour and {START_CAPS.perDay} a day, only while the business is on. Every action still waits at its own level.</span>
+          <span className="js-note">{value.link ? "Events and the start link start" : "Events start"} {START_CAPS.perHour} times an hour and {START_CAPS.perDay} a day, only while the business is on. Every action still waits at its own level.</span>
         </div>
       )}
-      <span className="jb-sub js-sum">Starts: {startWords(value)}{sched ? ". A scheduled or event start runs for real, through the same checks as Start." : ""}</span>
+      <span className="jb-sub js-sum">Starts: {startWords(value)}{sched || value.on || value.link ? ". A scheduled, event or app start runs for real, through the same checks as Start." : ""}</span>
+    </div>
+  );
+}
+
+/** Copies words, saying Copied for 2 seconds. */
+function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  const copy = () => { if (!navigator.clipboard) return; navigator.clipboard.writeText(text).then(() => { setDone(true); window.setTimeout(() => setDone(false), 2000); }).catch(() => {}); };
+  return <button type="button" className="jb-btn small js-copy" onClick={copy} aria-label={`${label}${done ? ", copied" : ""}`}>{done ? "Copied" : label}</button>;
+}
+
+/** From another app (job starts slice 2): the start address, the token (made by the owner, shown once), what to send and Send a test. */
+function StartLinkBox({ jobId, link }: { jobId: string | null; link: StartLinkView | null }) {
+  const [token, setToken] = useState<string | null>(null);
+  const [startId, setStartId] = useState(link?.startId ?? null);
+  const [said, setSaid] = useState<{ ok: boolean; text: string; href?: string } | null>(null);
+  const [busy, go] = useTransition();
+  if (!jobId || !link?.savedOn) return <div className="js-rise js-setup js-plain">Save the map first: its start address and token come once From another app is saved.</div>;
+  const address = startId ? `${link.base}${startPath(link.org, jobId, startId)}` : null;
+  const make = () => go(async () => { const r = await makeStartToken(jobId); if (r.ok && r.token) { setToken(r.token); setStartId(r.startId ?? startId); setSaid(null); } else setSaid({ ok: false, text: r.text }); });
+  const test = () => go(async () => { const r = await sendStartTest(jobId); setSaid({ ok: r.ok, text: r.text, href: r.href }); });
+  return (
+    <div className="js-rise js-link">
+      <div className="js-lf"><span className="jb-lab">Start address</span>
+        {address ? <div className="js-lrow"><code className="js-code" title={address}>POST {address}</code><CopyButton text={address} /></div>
+          : <span className="js-hint">The address comes with the first token.</span>}
+      </div>
+      <div className="js-lf"><span className="jb-lab">Token</span>
+        {token ? (
+          <div className="js-rise js-lf">
+            <div className="js-lrow"><code className="js-code js-tok">{token}</code><CopyButton text={token} /></div>
+            <span className="js-warn">Copy it now: you won’t see it again. Lost it? Make a new one, and the old one stops.</span>
+          </div>
+        ) : (
+          <div className="js-lrow wrap"><button type="button" className="jb-btn small dark" disabled={busy} onClick={make}>{startId ? "Make a new token" : "Make a token"}</button>
+            <span className="js-hint">{startId ? `A token was made ${link.madeAt ? new Date(link.madeAt).toLocaleDateString() : ""}${link.lastUsed ? `, last used ${new Date(link.lastUsed).toLocaleDateString()}` : ", not used yet"}. A new one stops the old one.` : "Shown once. OPERATOR keeps only its fingerprint."}</span></div>
+        )}
+      </div>
+      <details className="js-send"><summary>What to send</summary>
+        <pre className="js-pre">{exampleCurl(address ?? "[start address]")}</pre>
+        A note (up to {LINK_CAPS.note.toLocaleString()} characters) and up to {LINK_CAPS.facts} named facts, all optional. They reach the steps as data, never as instructions. Answers 202 with the run’s link; send an Idempotency-Key header so a retry doesn’t start it twice.
+      </details>
+      <div className="js-lrow wrap"><button type="button" className="jb-btn small" disabled={busy} onClick={test}>{busy ? "Sending…" : "Send a test"}</button>
+        <span className={`js-hint${said?.ok ? " ok" : said ? " bad" : ""}`}>{said ? said.text : "Starts a practice run with a sample request. It delivers nothing."} {said?.href && <Link href={said.href}>Open it ›</Link>}</span></div>
     </div>
   );
 }
@@ -772,7 +830,9 @@ function ReadChips({ groups, picked, onPick, turnOn }: { groups: readonly ToolGr
  */
 export interface EditorEmbed { onMap: (map: unknown) => void; fresh: Readonly<Record<string, string>>; focus: { key: string; at: number } | null }
 
-export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner, embed, desk = [], recap: r0 = null, recapNums = [], lastRun = null, kept = {}, coordinator: c0 = COORD_START, suggested = {} }: { kept?: Readonly<Record<string, readonly string[]>>;
+export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner, embed, desk = [], recap: r0 = null, recapNums = [], lastRun = null, kept = {}, coordinator: c0 = COORD_START, suggested = {}, link = null }: { kept?: Readonly<Record<string, readonly string[]>>;
+  /** The start link (job starts slice 2), read on the edit page. */
+  link?: StartLinkView | null;
   /** When a step gets stuck (jobs unblock slice 3): the coordinator setting, and new directions it suggested, by step key. */
   coordinator?: CoordSetting; suggested?: Readonly<Record<string, { directions: string; why: string }>>; id: string | null; title: string; why: string; department?: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; banner?: { label: string; text: string; words?: string; left?: string[] }; embed?: EditorEmbed;
   /** This job's desk pictures with short signed links (picture references slice 2): a picture step ticks them, a video starts from one. */
@@ -857,7 +917,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
             <label>Name<input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Name this job" /></label>
             <label>When it starts<button type="button" className="jc-field" aria-expanded={whenOpen} onClick={() => setWhenOpen(!whenOpen)}>{startWords(when)}<span aria-hidden="true">⌄</span></button></label>
             <label>Budget a run<input value={budget} inputMode="decimal" onChange={(e) => setBudget(e.target.value)} aria-label={`Budget a run, dollars, at most ${JOBMAP_CAPS.budgetUsd.max}`} /></label>
-            {whenOpen && <div className="jc-mwide jc-rise"><StartPicker value={when} onChange={setWhen} events={menu.events} /></div>}
+            {whenOpen && <div className="jc-mwide jc-rise"><StartPicker value={when} onChange={setWhen} events={menu.events} jobId={id} link={link} /></div>}
             <details className="jc-mwide jc-more"><summary>Why and department</summary>
               {/* Safari won't lay out a <details> as flex, so the spacing lives on this box */}
               <div className="jc-morein">
@@ -888,7 +948,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
       {!rows && (
         <section className="jb-glass js-box" aria-label="When it starts">
           <div className="js-head"><h2>When it starts</h2><span>Pick any that fit. Saving the map turns them on.</span></div>
-          <StartPicker value={when} onChange={setWhen} events={menu.events} />
+          <StartPicker value={when} onChange={setWhen} events={menu.events} jobId={id} link={link} />
         </section>
       )}
       {!embed && <CoordPick value={coord} onChange={setCoord} models={menu.models} />}
