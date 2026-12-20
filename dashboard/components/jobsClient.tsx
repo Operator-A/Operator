@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
-import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun, clearJobLine, makeStartToken, sendStartTest } from "@/dashboard/jobmapActions";
+import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun, askJobRun, clearJobLine, makeStartToken, sendStartTest } from "@/dashboard/jobmapActions";
 import { LINK_CAPS, exampleCurl, startPath } from "@/core/start-link-rules";
 import type { EditorMenu, EventChoice, ToolGroupView } from "@/dashboard/jobmaps";
 import { hostedToolUse } from "@/dashboard/connectionActions";
@@ -147,7 +147,7 @@ export function ClearLine({ jobId }: { jobId: string }) {
  * The feed's note box (run feed slice 2, mockup "Job run chat feed", the composer): a note to a model or tool step that
  * hasn't started, told to it as the owner's words when it starts. It never approves a card or changes who it goes to.
  */
-export function NoteBox({ jobId, runId, targets, max }: { jobId: string; runId: string; targets: readonly { key: string; n: number; title: string; note: string | null }[]; max: number }) {
+export function NoteBox({ jobId, runId, targets, max, bare = false }: { jobId: string; runId: string; targets: readonly { key: string; n: number; title: string; note: string | null }[]; max: number; bare?: boolean }) {
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [to, setTo] = useState(targets[0]?.key ?? "");
@@ -156,7 +156,7 @@ export function NoteBox({ jobId, runId, targets, max }: { jobId: string; runId: 
   if (!t) return null;
   const send = (v: string) => start(async () => { const r = await run(() => noteJobStep(jobId, runId, t.key, v)); setToast(r); if (r.ok) setText(""); });
   return (
-    <form className="rf-note" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send(text); }}>
+    <form className={bare ? "rf-notebare" : "rf-note"} onSubmit={(e) => { e.preventDefault(); if (text.trim()) send(text); }}>
       <div className="rf-notefor"><span className="rf-small">Note to</span>
         {targets.map((x, i) => <button key={x.key} type="button" className={`rf-target${x.key === t.key ? " on" : ""}`} aria-pressed={x.key === t.key} onClick={() => setTo(x.key)}>{x.n} · {x.title}{i === 0 ? " (next)" : ""}</button>)}
       </div>
@@ -169,6 +169,64 @@ export function NoteBox({ jobId, runId, targets, max }: { jobId: string; runId: 
       <span className="rf-small">Goes to that step as your words when it starts. A note never approves a card or changes who it goes to.</span>
       <Toast t={toast} onDone={() => setToast(null)} />
     </form>
+  );
+}
+
+/**
+ * The feed's box (run feed slices 2 and 3, the approved mockup "Ask about a job run"): Ask about this run, and while the run
+ * goes, Note to a step. A question shows at once as your bubble with OPERATOR reading the run; the answer arrives with the
+ * page's redraw. Asking never approves, restarts or sends anything.
+ */
+export function FeedComposer({ jobId, runId, targets, noteMax, ask, ended = false }: { ended?: boolean; jobId: string; runId: string; targets: readonly { key: string; n: number; title: string; note: string | null }[]; noteMax: number; ask: { suggest: readonly string[]; left: string; can: boolean; max: number } | null }) {
+  const [mode, setMode] = useState<"ask" | "note">(ask ? "ask" : "note");
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const [text, setText] = useState("");
+  const [asked, setAsked] = useState<string | null>(null);
+  // an answer's "Leave a note" links here: open the box on its note mode
+  useEffect(() => {
+    const on = () => { if (window.location.hash === "#rf-compose") setMode("note"); };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  if (!ask && !targets.length) return null;
+  const send = (q: string) => {
+    if (!q.trim() || busy) return;
+    setAsked(q.trim());
+    start(async () => { const r = await run(() => askJobRun(jobId, runId, q)); if (r.ok) setText(""); else setToast(r); setAsked(null); });
+  };
+  const m = !ask ? "note" : !targets.length ? "ask" : mode;
+  return (
+    <>
+      {asked && (
+        <>
+          <div className="rf-you rise"><span className="rf-meta">You · asked about this run · now</span><span className="rf-bubble">{asked}</span></div>
+          <div className="rf-asking rise"><span className="rf-av ask" aria-hidden="true">?</span><span className="rf-typing" aria-hidden="true"><i /><i /><i /></span><span className="rf-small">Reading this run…</span></div>
+        </>
+      )}
+      <div className="rf-note" id="rf-compose">
+        <div className="rf-modes">
+          {ask && <button type="button" className={`rf-mode${m === "ask" ? " on" : ""}`} aria-pressed={m === "ask"} onClick={() => setMode("ask")}>Ask about this run</button>}
+          {targets.length > 0 ? <button type="button" className={`rf-mode${m === "note" ? " on" : ""}`} aria-pressed={m === "note"} onClick={() => setMode("note")}>Note to a step</button>
+            : <span className="rf-mode off">Note to a step · {ended ? "run ended" : "no step left to start"}</span>}
+          {m === "ask" && ask && <span className="rf-small rf-left">{ask.left}</span>}
+        </div>
+        {m === "note" ? <NoteBox jobId={jobId} runId={runId} targets={targets} max={noteMax} bare /> : ask && (
+          <form className="rf-notebare" onSubmit={(e) => { e.preventDefault(); send(text); }}>
+            {ask.suggest.length > 0 && ask.can && (
+              <div className="rf-sugs">{ask.suggest.map((q) => <button key={q} type="button" className="rf-sug" disabled={busy} onClick={() => send(q)}>{q}</button>)}</div>
+            )}
+            <div className="rf-noterow">
+              <label htmlFor="rf-ask-in" className="rf-sr">Your question about this run</label>
+              <input id="rf-ask-in" className="rf-notein" value={text} maxLength={ask.max} disabled={busy || !ask.can} placeholder={ask.can ? "Ask why a step did something, what it read, what changed…" : "No questions left for this run"} onChange={(e) => setText(e.target.value)} />
+              <button type="submit" className="jb-btn dark rf-send" aria-label="Ask" disabled={busy || !ask.can || !text.trim()}>↑</button>
+            </div>
+            <span className="rf-small">Answers come only from this run. Asking never approves, restarts or sends anything.</span>
+          </form>
+        )}
+        <Toast t={toast} onDone={() => setToast(null)} />
+      </div>
+    </>
   );
 }
 

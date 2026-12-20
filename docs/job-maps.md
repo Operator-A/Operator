@@ -680,6 +680,22 @@ in the feed while paused) sets `job_map_runs.pause_after`: steps working now fin
 starts nothing new until **Carry on** clears it. Migration `20270319090000_run_feed_notes.sql` (additive); before it is
 applied, notes and the pause are read apart (`notesOf`) and the box and button don't show.
 
+**Ask about this run (slice 3, decided 2026-12-20).** The same box at the foot of the feed, on any run, running or ended, has
+a second mode for an approver: **Ask about this run**. Up to three questions are offered, written in code from the run (a stuck
+step, refused cards, another try, what a step looked at; `askSuggestions`), or the approver types one (at most 300 characters,
+never a password, card or key; links, emails and phone numbers are taken out; `cleanQuestion`). Each answer is one run of the
+business's hidden **Run questions** agent (`ja_` id, `shown = false`) through `withRun` (trigger `run_ask`): one model turn
+with no tools, on the cheapest ready model on the business's own key, priced in code before it runs (`FEED_TALK_CAPS` in
+`core/run-ask-rules.ts`: about 2¢ an answer, 20 a run, 60 a day per business). It reads only that run's own feed, made by
+`feedOf` and fenced as data, with a model's and the coordinator's words marked as theirs, plus the last three questions on
+that run. Code reads the reply (`readAnswer`): its words clipped and scrubbed, at most three step numbers that exist (shown as
+chips that jump to those steps), and one fixed next move whose words and button are code's (`NEXT_WORDS`): leave a note, Pause
+after this step (only while the run is going) or Edit map (only for the owner). The answer shows as **OPERATOR's answer**, a
+model's words from this run only, with its model and cost; the rail counts questions asked and their cost. Asking never
+approves, restarts, sends or changes anything: no step, card, note, level or map moves because of an answer, and the gateway
+and integrations never read it (`check:run-ask`). Kept on `job_map_runs.asks` (migration `20270323090000_run_asks.sql`,
+additive); before it is applied, the Ask mode doesn't show.
+
 ## Not yet (later slices)
 
 A model step that reads an

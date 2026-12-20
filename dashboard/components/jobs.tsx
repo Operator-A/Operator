@@ -7,7 +7,7 @@ import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
 import { ASK_WORDS, givesPictures, moneyWords, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, pickChoices, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { jobFileFor } from "@/core/job-catalog-rules";
 import { OPERATOR_VERSION } from "@/core/version";
-import { AnswerStep, CheckStep, ClampWhy, ClearLine, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, AskBox, NoteBox, PauseRun, StartRun, StepFold, StepLevel, StepOffer, StopRun, type FoldHead } from "./jobsClient";
+import { AnswerStep, CheckStep, ClampWhy, ClearLine, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, AskBox, PauseRun, FeedComposer, StartRun, StepFold, StepLevel, StepOffer, StopRun, type FoldHead } from "./jobsClient";
 import { Mark } from "./mark";
 import type { MarkData } from "@/core/connection-marks";
 import { stepMarks, type StepMarks } from "@/dashboard/step-marks";
@@ -30,7 +30,8 @@ import { RecapLine, RecapThumb } from "@/dashboard/components/recapThumb";
 import { changeCounts, changesLine, type ChangeTone, type StepChange } from "@/core/step-changes-rules";
 import { MOVE_WORDS, readAgain, type StepCoord } from "@/core/coordinator-rules";
 import { NOTE_CAPS, checklistOf, feedOf, firstTab, liveLine, needsLine, noteTargets, pausedWords, type FeedCall } from "@/core/run-feed-rules";
-import { FeedCards, RunFeed, type FeedView } from "@/dashboard/components/runFeed";
+import { FeedCards, RunAsks, RunFeed, type FeedView } from "@/dashboard/components/runFeed";
+import { FEED_TALK_CAPS, askLeftWords, askSuggestions, type RunAsk } from "@/core/run-ask-rules";
 import type { ApprovalItem } from "@/dashboard/data";
 
 const money = moneyWords;
@@ -171,9 +172,11 @@ function calcWords(s: Extract<JobStep, { kind: "code" }>, titles: ReadonlyMap<st
   return `${side(s.a)} ${CALC_WORDS[s.op]} ${side(s.b)}`;
 }
 
-export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {}, coords = {}, feedCalls = {}, feedCards = {}, notesOk = false, line = [], started = null }: {
+export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tools, missing, handoffs = {}, checks = {}, undoMinutes = 10, mates = {}, files = {}, scores = {}, tasks = {}, inClaude = {}, marks = {}, desk, onDesk, recap = null, runCards = {}, changes = {}, coords = {}, feedCalls = {}, feedCards = {}, notesOk = false, asks = [], asksOk = false, line = [], started = null }: {
   /** Run feed slice 2: whether notes and Pause can be saved (its migration is applied). */
   notesOk?: boolean;
+  /** questions asked about this run (run feed slice 3); asksOk is false until its migration is applied */
+  asks?: readonly RunAsk[]; asksOk?: boolean;
   /** Job starts slice 1: the starts waiting in line for this job, and the card of what started this run. */
   line?: readonly { id: string; label: string }[]; started?: { rows: { k: string; v: string }[]; note: string | null } | null;
   /** The run feed (run feed slice 1): each step run's tool calls by agent run id, and the run's approval cards by action id. */
@@ -375,6 +378,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
       models: { ...models, ...Object.fromEntries(map.flatMap((s) => (s.kind === "picture" ? [[s.model, imageModel(s.model)?.label ?? s.model]] : s.kind === "video" ? [[s.model, videoModel(s.model)?.label ?? s.model]] : []))) },
       files: Object.fromEntries(Object.entries(files).map(([k, v]) => [k, v.length])) }),
     checklist: checklistOf(map, steps), needs: needsLine(map, steps), live: going ? liveLine(map, steps, paused) : null, recap: !!recap,
+    asked: asksOk ? { n: asks.length, usd: Math.round(asks.reduce((t, q) => t + q.usd, 0) * 100) / 100 } : null,
   } : null;
   const slots: Record<string, ReactNode> = Object.fromEntries(map.flatMap((s, i) => {
     const r = steps.find((x) => x.key === s.key) ?? null;
@@ -382,11 +386,14 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   }));
   // the feed's foot (run feed slice 2): Carry on while paused, and the note box for steps that haven't started
   const targets = going && canAct && notesOk ? noteTargets(map, steps).map((t) => ({ ...t, note: steps.find((r) => r.key === t.key)?.note?.text ?? null })) : [];
-  const feedFoot = going && run ? <>
-    {paused && canAct && notesOk && (
+  // ...and Ask about this run (run feed slice 3): earlier questions and answers, then one box for asking and for notes
+  const refused = Object.values(changes).flat().filter((c) => c.tone === "notmade").length;
+  const feedFoot = run ? <>
+    {going && paused && canAct && notesOk && (
       <div className="rf-paused"><b>{pausedWords(steps)}.</b><span>Steps working now finish; nothing new starts until you carry on.</span><span className="rf-apbtns"><PauseRun jobId={job.id} runId={run.id} paused dark /><StopRun jobId={job.id} runId={run.id} /></span></div>
     )}
-    {targets.length > 0 && <NoteBox jobId={job.id} runId={run.id} targets={targets} max={NOTE_CAPS.chars} />}
+    {asksOk && asks.length > 0 && <RunAsks asks={asks} jobId={job.id} runId={run.id} titles={map.map((s) => s.title)} models={models} tz={tz} owner={owner} canAct={canAct} going={going} paused={paused} noteOpen={targets.length > 0} />}
+    <FeedComposer key={`${run.id}:${asks.length}`} ended={!going} jobId={job.id} runId={run.id} targets={targets} noteMax={NOTE_CAPS.chars} ask={canAct && asksOk ? { suggest: askSuggestions(map, steps, refused), left: askLeftWords(asks.length), can: asks.length < FEED_TALK_CAPS.perRun, max: FEED_TALK_CAPS.qChars } : null} />
   </> : null;
   // Practice run and Run it: in the header, and on a phone under the steps (the approved mockup, decided 2026-12-14)
   const runButtons = <>

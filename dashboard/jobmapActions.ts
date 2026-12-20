@@ -24,6 +24,7 @@ import type { JobMap } from "@/core/jobmap-rules";
 import { draftInputs } from "./jobmaps";
 import { deskUploadSlot, putRunFileOnDesk, putWordsOnDesk, takeDeskUpload, takeOffDesk } from "@/core/job-desk";
 import { audit } from "@/core/audit";
+import { askAboutRun } from "@/core/run-ask";
 
 interface Result { ok: boolean; text: string; href?: string; problems?: Problem[] }
 const fail = (e: unknown): Result => ({ ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) });
@@ -211,6 +212,18 @@ export async function noteJobStep(jobId: string, runId: string, stepKey: string,
 export async function pauseJobRun(jobId: string, runId: string): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
   try { const res = await pauseRun(runId, me); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+/**
+ * Ask about this run (run feed slice 3, decided 2026-12-20): one question, one model turn with no tools on the business's
+ * own key, answered only from the run's own feed. The answer changes nothing. Approver.
+ */
+export async function askJobRun(jobId: string, runId: string, question: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try {
+    const res = await askAboutRun(jobId, runId, question, me, (await draftInputs()).models);
+    if (res.ok) redraw(jobId);
+    return { ok: res.ok, text: res.text };
+  } catch (e) { return fail(e); }
 }
 export async function carryOnJobRun(jobId: string, runId: string): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
