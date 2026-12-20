@@ -6,7 +6,8 @@ import { IMAGE_SIZES, imageModel, type ImageSize } from "@/core/image-rules";
 import { FILE_CAPS, pictureCost } from "@/core/job-file-rules";
 import { DESK_CAPS, READ_CAPS, deskIdsOf, deskSuits, isDeskId } from "@/core/job-desk-rules";
 import { VIDEO_CAPS, VIDEO_DONE, VIDEO_SECONDS, videoCost, videoModel, type VideoSeconds } from "@/core/video-rules";
-import { readFix } from "@/core/unstick-why";
+import { CLAUDE_KEY_HREF, CLAUDE_KEY_REFUSED, readFix } from "@/core/unstick-why";
+export { CLAUDE_KEY_HREF, CLAUDE_KEY_REFUSED };
 import { LINK_WORDS, eventStartWords, readEventStart, readWhenBusy, type EventStart, type WhenBusy } from "@/core/job-start-rules";
 import { JOB_ASK_CAPS, NO_ANSWER, cleanGaps, keepMissing } from "@/core/job-ask-rules";
 // Jobs (docs/job-maps.md, slice 1, decided 2026-12-12): a job is a map of steps the business would otherwise do by hand,
@@ -928,14 +929,14 @@ export const PULSE_MS = 3000;
 /** Who has to act: the person, OPERATOR itself (not their fault), or a safety rule that refused a card. */
 export type BlockWho = "you" | "us" | "rule";
 /** The one fix a blocked step offers: save the map, raise the budget, edit the map, open the card, run it again, or none. */
-export type BlockFix = "save" | "budget" | "edit" | "card" | "retry" | "task" | "reconnect" | "signin";
+export type BlockFix = "save" | "budget" | "edit" | "card" | "retry" | "task" | "reconnect" | "signin" | "key";
 /**
  * `found` is code's own note on how it knew (a fix code found on the run, jobs unblock slice 1); `href` is where a link fix
  * goes (built in code from the reason, never from a model's words); `then` says what happens once the fix is in.
  */
 export interface Block { who: BlockWho; what: string; todo: string; fix: BlockFix | null; alt: BlockFix | null; quote: string | null; found?: string | null; href?: string | null; then?: string | null }
 export const BLOCK_WHO: Readonly<Record<BlockWho, string>> = { you: "Needs you", us: "Not your fault", rule: "Safety rule" };
-export const FIX_WORDS: Readonly<Record<BlockFix, string>> = { save: "Save the map", budget: "Raise the budget", edit: "Edit what you told it", card: "Open the card", retry: "Run again", task: "Fix the Claude task", reconnect: "Sign in again", signin: "Sign in to the site" };
+export const FIX_WORDS: Readonly<Record<BlockFix, string>> = { save: "Save the map", budget: "Raise the budget", edit: "Edit what you told it", card: "Open the card", retry: "Run again", task: "Fix the Claude task", reconnect: "Sign in again", signin: "Sign in to the site", key: "Paste a new key" };
 
 /**
  * What a blocked step's reason means for the person: who acts, what happened, what to do and the one button. Every reason
@@ -1023,6 +1024,7 @@ export function blockOf(why: string | null | undefined, kind: DoerKind): Block {
     return b("you", "The Claude task said it couldn't do the step.", "If it needs different directions, change what you told it. If not, run it again.", "edit", "retry", q || null);
   }
   if (w.startsWith(CLAUDE_BLOCK.noResult)) return b("you", `The Claude task didn't send its result back within ${CLAUDE_WAIT_HOURS} hours.`, "Open the session to see what happened. Check the task's instructions have the line from Connections, then run the step again.", "retry", "task");
+  if (w.startsWith("The run failed") && CLAUDE_KEY_REFUSED.test(w)) return { ...b("you", "Claude refused the API key saved for this business, so the model couldn't run. The key was likely deleted or turned off in the Claude Console.", "Make a new key in the Claude Console, paste it on Connections, Claude, then run the step again.", "key", "retry"), href: CLAUDE_KEY_HREF };
   if (w.startsWith("The run failed")) return b("us", "Something went wrong inside OPERATOR while the step ran.", "Run the step again.", "retry");
   if (w.startsWith("An earlier number is missing")) return b("you", "This calculation is missing a number from an earlier step, or it would divide by 0.", kind === "code" ? "Change the calculation in the map, or answer the earlier step with a number." : "Edit the map.", "edit");
   if (w === "The run was stopped." || w === "The run stopped.") return b("you", "The run was stopped before this step finished.", "Start a new run when you're ready.", null);
