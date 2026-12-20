@@ -64,6 +64,10 @@ export const EVENT_WHEN: Readonly<Record<EventType, string>> = {
   "shopify.refund_created": "When Shopify sends a refund",
   "stripe.invoice_paid": "When Stripe says an invoice was paid",
   "stripe.invoice_payment_failed": "When a Stripe payment fails",
+  "shopify.order_paid": "When Shopify says an order was paid",
+  "shopify.order_fulfilled": "When Shopify says an order was fulfilled",
+  "mercury.transaction_created": "When Mercury sends a new transaction",
+  "woocommerce.order_created": "When WooCommerce sends a new order",
 };
 /** The start link's words for a job's start line. */
 export const LINK_WORDS = "from another app";
