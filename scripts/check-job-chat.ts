@@ -276,7 +276,7 @@ assert.match(ui, /readiness\(map\)/, "the pills are worked out in code");
 }
 
 // picture references (decided 2026-12-15): the chat writes upload steps, rewires what a picture or video step looks at,
-// never drops steps from a map that already has them, and Put back restores a step at its old place. Since 2026-12-20 (Zak's
+// never drops steps from a map that already has them, and Put back restores a step at its old place. Since 2026-12-20 (the owner's
 // pick) the chat writes picture steps in full on a picture model the business has a key for; a video stays the owner's.
 {
   const you = (key: string, title: string, ask: string, waitsOn: string[] = []) => ({ key, title, kind: "you", ask, options: [], unit: "", goesIn: "", comesOut: "", doneWhen: "", waitsOn });

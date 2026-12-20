@@ -326,7 +326,7 @@ function rawByKey(raw: unknown): Map<string, Record<string, unknown>> {
 
 /**
  * The files a model step reads (picture references slice 3). Desk files are only ever the owner's pick: a reply keeps the
- * ones the map before it had for that step, and never adds one. Since 2026-12-20 (Zak's pick) a reply may tick or untick
+ * ones the map before it had for that step, and never adds one. Since 2026-12-20 (the owner's pick) a reply may tick or untick
  * an earlier step's upload or pictures (`reads` on that step in its raw map: keys of steps above it that hand on pictures);
  * a reply that names no `reads` keeps the step's as they were. Reading a step's files waits on it. READ_CAPS.perStep at most,
  * the owner's desk files first.

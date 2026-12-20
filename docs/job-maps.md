@@ -448,7 +448,7 @@ hands on pictures as a card to tick, with one line saying whether its model sees
 own OpenAI key) or gets their names only; earlier steps' words are ticked under **Words from earlier steps**; the cost line
 counts the pictures it looks at (`pictureCostWords`). Tested by `check:job-chat`.
 
-Picture steps and reads in the chat (decided 2026-12-20, Zak's pick after the "Create product images" job): the chat writes
+Picture steps and reads in the chat (decided 2026-12-20, the owner's pick after a picture job the chat couldn't make): the chat writes
 **picture** steps in full (model, words, shape, how many, what it waits on), only on a picture model the business has a key
 for (`draftInputs().pictures`, one that sees the pictures it looks at first; a picture step already on the map keeps its
 model); with no key, the step stays the owner's and the chat says which key to add. It is still words until the owner's
