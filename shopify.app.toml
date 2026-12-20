@@ -1,0 +1,33 @@
+# OPERATOR's own Shopify app (docs/shopify-connect.md). The Dev Dashboard's version form has no place for webhook
+# topics, so they live here and go out with `shopify app deploy` (Shopify CLI), which makes and releases a new version.
+# Keep the rest equal to the live version: a deploy replaces every setting below.
+client_id = "36d9e87b2ceaa4a1c0a51b4b83af39dc"
+name = "OPERATOR"
+application_url = "https://www.0p3.app/shopify/install"
+embedded = true
+
+[build]
+include_config_on_deploy = true
+
+[access_scopes]
+scopes = "read_products,read_inventory,read_orders,read_locations,read_customers,write_orders,write_customers,write_inventory,write_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders,write_discounts,read_discounts"
+use_legacy_install_flow = false
+
+[auth]
+redirect_urls = ["https://www.0p3.app/shopify/callback"]
+
+[webhooks]
+api_version = "2026-10"
+
+  # app/uninstalled pauses the connection; the order and refund topics are live events that start jobs
+  # (job starts slice 3, SHOPIFY_EVENT_TOPICS in core/event-rules.ts).
+  [[webhooks.subscriptions]]
+  topics = ["app/uninstalled", "orders/create", "orders/paid", "orders/fulfilled", "refunds/create"]
+  uri = "https://www.0p3.app/api/shopify/webhooks"
+
+  [[webhooks.subscriptions]]
+  compliance_topics = ["customers/data_request", "customers/redact", "shop/redact"]
+  uri = "https://www.0p3.app/api/shopify/webhooks"
+
+[pos]
+embedded = false
