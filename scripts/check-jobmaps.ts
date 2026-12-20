@@ -167,6 +167,10 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.equal(fix("A card couldn't be applied."), "you:retry");
   assert.equal(fix("The run didn't finish: Stopped at the turn limit."), "us:retry");
   assert.equal(fix("The run failed: fetch failed"), "us:retry");
+  // Anthropic refusing the business's saved key is the owner's to fix (a new key), never "inside OPERATOR, run again"
+  const keyGone = blockOf('The run failed: 401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_1"}', "model");
+  assert.equal(`${keyGone.who}:${keyGone.fix}:${keyGone.alt}`, "you:key:retry"); assert.equal(keyGone.href, "/connections/ai/claude");
+  assert.equal(fix("The run failed: 401 Unauthorized from Shopify"), "us:retry", "only Anthropic's own key refusal points at the Claude key");
   assert.equal(fix("An earlier number is missing, or it would divide by 0.", "code"), "you:edit");
   assert.equal(fix("The run was stopped."), "you:null");
   assert.equal(fix("Something new"), "us:retry", "an unknown reason still gets Run again");

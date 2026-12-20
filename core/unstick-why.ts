@@ -55,3 +55,10 @@ export function readFix(why: string | null | undefined): { fix: Fix; quote: stri
   return { fix: { kind }, quote: quoteText };
 }
 
+/** Where the business's own Claude key is pasted (Connections, Claude). */
+export const CLAUDE_KEY_HREF = "/connections/ai/claude";
+/**
+ * Anthropic's own refusal of the saved key (401 authentication_error, "invalid x-api-key"): the key was deleted, disabled or
+ * replaced in the Claude Console. Running again can't help; only a new key can.
+ */
+export const CLAUDE_KEY_REFUSED = /invalid x-api-key|"type"\s*:\s*"authentication_error"/i;
