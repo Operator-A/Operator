@@ -4438,6 +4438,30 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .rf-paused { background: var(--soft); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .rf-paused > span:not(.rf-apbtns) { color: var(--ink2); }
 @media (max-width: 860px) { .rf-note { bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); } }
+/* slice 3: Ask about this run (the approved mockup "Ask about a job run"): one box with two modes, suggestions, answer cards */
+.rf-modes { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rf-mode { font: inherit; font-size: 13px; font-weight: 600; border-radius: 999px; padding: 6px 12px; border: 0; background: none; color: var(--mut); cursor: pointer; transition: background .25s, color .25s; }
+.rf-mode.on { background: var(--ink); color: var(--ws); }
+.rf-mode.off { cursor: default; }
+.rf-left { margin-left: auto; font-size: 12px; }
+.rf-notebare { display: flex; flex-direction: column; gap: 8px; }
+.rf-sugs { display: flex; flex-wrap: wrap; gap: 6px; }
+.rf-sug { font: inherit; font-size: 13px; font-weight: 500; border: 1px solid var(--bd); background: var(--soft); color: var(--ink); border-radius: 999px; padding: 7px 12px; cursor: pointer; text-align: left; transition: background .25s, border-color .25s, transform .2s; }
+.rf-sug:hover { border-color: var(--blue-ink); } .rf-sug:active { transform: scale(.97); } .rf-sug:disabled { opacity: .5; cursor: default; }
+.rf-av.ask { background: var(--rf-co-bg); color: var(--rf-co); font-size: 13px; }
+.rf-qa { display: flex; flex-direction: column; gap: 12px; }
+.rf-ans p { margin: 0; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
+.rf-qa .rf-meta > b { color: var(--rf-co); }
+.rf-refs { display: flex; flex-wrap: wrap; gap: 6px; }
+.rf-ref { font-size: 13px; font-weight: 600; border-radius: 999px; padding: 5px 11px; background: var(--blue-soft); color: var(--blue-ink) !important; text-decoration: none !important; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rf-next { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--bd); padding-top: 10px; font-size: 13px; color: var(--ink2); flex-wrap: wrap; }
+.rf-next > span { flex: 1 1 200px; }
+.rf-asking { display: flex; gap: 12px; align-items: center; }
+@media (max-width: 860px) {
+  .rf-left { margin-left: 0; flex-basis: 100%; }
+  .rf-ans p { font-size: 14px; }
+  .rf-next .jb-btn { flex: 1 1 100%; justify-content: center; }
+}
 .rf .rise { animation: rfRise .45s cubic-bezier(.2, .8, .2, 1) both; }
 .rf-you.rise { animation-name: rfRiseR; }
 .rf .pop { animation: rfPop .45s cubic-bezier(.3, 1.6, .5, 1) both; }

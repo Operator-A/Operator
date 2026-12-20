@@ -232,7 +232,11 @@ only customer emails any action causes are Shopify's own shipping and refund con
   a note fenced as data, carry on with gaps, ask through `ask_you`'s caps and rules, suggest new directions, or stop), read in
   code. Its words are data, never an approval, never pick a recipient, URL, product or category, and the gateway still
   checks every proposal fresh; a suggestion changes the map only through the owner's Save, and only the owner switches it
-  on or off or picks its model.
+  on or off or picks its model. An approver may ask about one job run from its feed (run feed slice 3, decided 2026-12-20; `FEED_TALK_CAPS` in
+  `core/run-ask-rules.ts`: $0.02 an answer, 20 a run, 60 a day per business): one run of the business's hidden Run questions
+  agent through `withRun`, one model turn with no tools, reading only that run's own feed fenced as data; the question refuses a
+  password, card or key, and code reads the answer, its step numbers and its one next move from a fixed list. The answer is a
+  model's words and data, never an approval; it changes nothing, starts nothing and never picks a recipient, URL, product or category.
 - Jobs (`docs/job-maps.md`, decided 2026-12-12): a job is a map of steps (a model, a tool action, code or the owner) that
   OPERATOR runs in order; in code, job maps (`core/jobmaps.ts`, `JOBMAP_CAPS` in `core/jobmap-rules.ts`: 40 steps, a run's
   budget start $5 and at most $50, $2 a step, 3 steps at once, one retry, 10 runs at once per business). Only the owner saves

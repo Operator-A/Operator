@@ -62,6 +62,7 @@
     "check:step-changes": "npx --yes tsx scripts/check-step-changes.ts",
     "check:coordinator": "npx --yes tsx scripts/check-coordinator.ts",
     "check:run-feed": "npx --yes tsx scripts/check-run-feed.ts",
+    "check:run-ask": "npx --yes tsx scripts/check-run-ask.ts",
     "check:setup": "npx --yes tsx --conditions=react-server scripts/check-setup.ts",
     "check:setup-check": "npx --yes tsx --conditions=react-server scripts/check-setup-check.ts",
     "check:cost": "npx --yes tsx --conditions=react-server scripts/check-cost.ts",
