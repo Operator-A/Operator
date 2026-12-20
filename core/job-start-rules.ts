@@ -26,6 +26,11 @@ export const EVENT_START_WORDS: Readonly<Record<EventType, { tool: string; name:
   "shopify.refund_created": { tool: "Shopify", name: "Refund", min: "the refund is at least", gets: "the refund and order ids, the amount refunded, how many items came back, and its note (untrusted)." },
   "stripe.invoice_paid": { tool: "Stripe", name: "Invoice paid", min: "the amount paid is at least", gets: "the invoice id and number, the customer id, the amount paid and its description (untrusted)." },
   "stripe.invoice_payment_failed": { tool: "Stripe", name: "Payment failed", min: "the amount due is at least", gets: "the invoice id and number, the customer id, the amount due, how many tries Stripe made and its description (untrusted)." },
+  // job starts slice 3
+  "shopify.order_paid": { tool: "Shopify", name: "Order paid", min: "the order total is at least", gets: "the order’s name and id, its total, item count, whether it’s a test, and its note (untrusted)." },
+  "shopify.order_fulfilled": { tool: "Shopify", name: "Order fulfilled", min: "the order total is at least", gets: "the order’s name and id, its total, item count, whether it’s a test, and its note (untrusted)." },
+  "mercury.transaction_created": { tool: "Mercury", name: "New transaction", min: "the amount is at least", gets: "the transaction id, its amount, money in or out, its status and kind, and the counterparty’s name as Mercury shows it (untrusted)." },
+  "woocommerce.order_created": { tool: "WooCommerce", name: "New order", min: "the order total is at least", gets: "the order’s number and id, its total, item count, status, customer id, and the customer’s note (untrusted)." },
 };
 
 const isEvent = (v: unknown): v is EventType => typeof v === "string" && EVENTS.some((e) => e.type === v);
@@ -84,8 +89,9 @@ export function capWhy(c: { hour: number; day: number }): string | null {
 export function startLabel(f: StartFacts): string {
   if (isRequest(f)) return `From another app${f.test ? " · test" : ""}`;
   const w = EVENT_START_WORDS[f.type];
-  const name = f.type === "shopify.order_created" ? f.ids.order_name ?? (f.ids.order ? `order ${f.ids.order}` : "")
-    : f.type === "shopify.refund_created" ? (f.ids.order ? `on order ${f.ids.order}` : "")
+  const name = f.type === "shopify.refund_created" ? (f.ids.order ? `on order ${f.ids.order}` : "")
+    : f.type === "mercury.transaction_created" ? (f.ids.direction ? `(money ${f.ids.direction})` : "")
+    : f.ids.order ? f.ids.order_name ?? `order ${f.ids.order}`
     : f.ids.invoice_number ?? f.ids.invoice ?? "";
   const amt = typeof f.numbers.total === "number" ? money(f.numbers.total, f.ids.currency) : "";
   return [`${w.tool}: ${w.name.toLowerCase()}${name ? ` ${name}` : ""}`, amt, f.test ? "test" : ""].filter(Boolean).join(" · ").slice(0, 160);
@@ -100,7 +106,7 @@ export function factRows(f: StartFacts): { k: string; v: string }[] {
     return rows.slice(0, 13);
   }
   const out: { k: string; v: string }[] = [{ k: "Event", v: EVENT_BY_TYPE[f.type].label }];
-  const ids: [string, string][] = [["order_name", "Order"], ["order", "Order id"], ["refund", "Refund id"], ["invoice_number", "Invoice"], ["invoice", "Invoice id"], ["customer", "Customer id"]];
+  const ids: [string, string][] = [["order_name", "Order"], ["order", "Order id"], ["refund", "Refund id"], ["invoice_number", "Invoice"], ["invoice", "Invoice id"], ["customer", "Customer id"], ["transaction", "Transaction id"], ["direction", "Money"], ["status", "Status"], ["kind", "Kind"]];
   for (const [k, label] of ids) if (f.ids[k]) out.push({ k: label, v: f.ids[k] });
   if (typeof f.numbers.total === "number") out.push({ k: f.type === "stripe.invoice_payment_failed" ? "Amount due" : f.type === "shopify.refund_created" ? "Refunded" : f.type === "stripe.invoice_paid" ? "Paid" : "Total", v: money(f.numbers.total, f.ids.currency) });
   if (typeof f.numbers.items === "number") out.push({ k: "Items", v: String(f.numbers.items) });

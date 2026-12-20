@@ -16,6 +16,10 @@ for Zapier, Make, n8n or the owner's own code. See "Start link" below.
 | Shopify: refund | `refunds/create` | refund and order ids, amount refunded (summed in code), currency, items back, the note (cut, untrusted), test flag |
 | Stripe: invoice paid | `invoice.paid` | invoice id and number, amount paid, currency, customer id, line count, the description (cut, untrusted), test mode |
 | Stripe: invoice payment failed | `invoice.payment_failed` | invoice id and number, amount due, currency, customer id, tries, the description (cut, untrusted), test mode |
+| Shopify: order paid (slice 3) | `orders/paid` | as a new order |
+| Shopify: order fulfilled (slice 3) | `orders/fulfilled` | as a new order |
+| Mercury: new transaction (slice 3) | `transaction.created` (delivered as `resourceType: transaction`, `operationType: create`) | transaction id, amount (positive) and money in or out, status, kind, the counterparty's name as Mercury shows it (cut, untrusted) |
+| WooCommerce: new order (slice 3) | `order.created` | order id and number, total, currency, customer id, status, item and line counts, the customer's note (cut, untrusted) |
 
 Anything else a service sends is answered 200 and not kept. Email addresses, phone numbers, names and
 street addresses are never kept.
@@ -206,3 +210,30 @@ A job whose saved map has **From another app** on (`job_maps.start.link`, only t
   run**, which delivers nothing and doesn't count toward the caps. A request from outside never starts a test.
 
 Migration `20270321090000_job_start_tokens.sql` (additive): `job_start_tokens`, and `inbound_events.source` may be `api`.
+
+## More events (job starts slice 3)
+
+Read from each service's current webhook docs (2026-12-19):
+
+- **Shopify through OPERATOR's Shopify app.** A store connected through the app needs no pasted secret: the app's own
+  webhooks (`/api/shopify/webhooks`, signed with the app's secret) carry `orders/create`, `orders/paid`,
+  `orders/fulfilled` and `refunds/create`. `org_for_shop` names the business; the event is read by the same reader,
+  kept in the same log and starts the same jobs. The topics must be on the app's version (Dev Dashboard, Webhooks), and
+  order topics carry protected customer data, so Shopify must have granted the app that access (Partner Dashboard, API
+  access, Protected customer data). A store connected by key keeps the paste-a-secret path.
+- **Mercury.** Mercury has no settings page for webhooks: an endpoint is made only with its API
+  (`POST https://api.mercury.com/api/v1/webhooks`), and the signing secret comes back once, in that answer. Live events
+  makes the hook address first (Make the hook address) and shows the command with it filled in; the owner runs it with
+  their own Mercury token (a write token needs their IP on Mercury's list) and pastes back the secret, so OPERATOR never
+  holds a Mercury token that can change settings. `Mercury-Signature: t=…,v1=…`, the hex HMAC-SHA256 of `t.body`, five
+  minutes (`mercurySigned`). Mercury sends at least once; the event's own `id` makes a retry a duplicate.
+- **WooCommerce.** WooCommerce > Settings > Advanced > Webhooks, topic Order created. `X-WC-Webhook-Signature` is the
+  base64 HMAC-SHA256 of the body under the webhook's Secret (`wooSigned`). Saving the webhook sends an unsigned
+  `webhook_id=<n>` ping that must get a 2xx: it is answered and nothing is read or kept. WooCommerce never retries and
+  each delivery id is new, so the order id names the event (one start per new order); it turns a webhook off after 5
+  failures in a row.
+- **Make the hook address** (`makeHookAddress`, owner): Stripe, Mercury and WooCommerce ask for the address before they
+  give the secret, so the address can be made first; every event to it is refused until the secret is saved.
+
+Migration `20270322090000_more_event_sources.sql` (additive): `inbound_events.source` may also be `mercury` or
+`woocommerce`.

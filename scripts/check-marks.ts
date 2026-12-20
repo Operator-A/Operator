@@ -45,7 +45,7 @@ for (const t of Object.keys(GATEWAY_TOOLS)) {
 }
 
 // ---- live event sources, known servers, model makers
-for (const s of SOURCES) assert.ok(markOfServer(s.id), `event source ${s.id} has a mark`);
+for (const s of SOURCES) assert.ok(markOfServer(s.server), `event source ${s.id} has a mark`);
 assert.ok(markOfMaker("claude"));
 assert.equal(markOfMaker("someone"), null);
 // ChatGPT's maker and Runway (picture and video steps, Other models) draw their own marks, not a letter

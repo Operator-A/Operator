@@ -1,6 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { isUuid } from "@/core/job-rules";
-import { HOOK_ID, MAX_BODY, isEventSource, readEvent } from "@/core/event-rules";
+import { HOOK_ID, MAX_BODY, isEventSource, isWooPing, readEvent } from "@/core/event-rules";
 import { keepEvent } from "@/core/events";
 import { startJobsForEvent } from "@/dashboard/job-starts";
 import { checkHook } from "@/integrations/mcp";
@@ -14,7 +14,9 @@ export const maxDuration = 60;
 // and the signature must check out under the business's signing secret (integrations/mcp.ts checkHook).
 // A bad one gets an error and nothing is kept. A good one is kept (a retry is a duplicate), answered
 // at once, and only then starts the jobs saved with that event (dashboard/job-starts.ts, job starts slice 1).
-const HEADERS = ["x-shopify-hmac-sha256", "x-shopify-topic", "x-shopify-event-id", "x-shopify-webhook-id", "stripe-signature"] as const;
+const HEADERS = ["x-shopify-hmac-sha256", "x-shopify-topic", "x-shopify-event-id", "x-shopify-webhook-id", "stripe-signature",
+  // job starts slice 3: Mercury and WooCommerce
+  "mercury-signature", "x-wc-webhook-signature", "x-wc-webhook-topic", "x-wc-webhook-delivery-id"] as const;
 
 export async function POST(req: Request, { params }: { params: Promise<{ source: string; org: string; hook: string }> }) {
   const { source, org, hook } = await params;
@@ -24,6 +26,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ source:
   const raw = await req.text();
   if (raw.length > MAX_BODY) return NextResponse.json({ error: "Too large" }, { status: 413 });
   const headers = Object.fromEntries(HEADERS.map((h) => [h, req.headers.get(h)]));
+  // WooCommerce checks a new webhook's address with an unsigned `webhook_id=<n>` and saves it only on a 2xx: answered, nothing kept or read
+  if (source === "woocommerce" && !headers["x-wc-webhook-signature"] && isWooPing(raw)) return NextResponse.json({ received: true, ping: true });
   const origin = new URL(req.url).origin;
   return withOrg(org, async () => {
     let check: Awaited<ReturnType<typeof checkHook>>;
