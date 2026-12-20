@@ -79,7 +79,7 @@ const clean = (v: unknown, max: number) => (typeof v === "string" ? v.replace(NO
  * given, or isn't connected, becomes the owner's own step, and each such change is listed in `left`. Doers, teammates,
  * Check it first and any schedule are dropped: a draft is words, starts by hand, and only the owner's save grants.
  */
-export function cleanDraft(raw: unknown, cat: Catalog, avail: ReadonlySet<string> | null, fallbackModel: string, opts: { maxSteps?: number; own?: ReadonlySet<string> } = {}): { map: JobMap; left: string[]; problems: string[]; wanted: Wanted[] } {
+export function cleanDraft(raw: unknown, cat: Catalog, avail: ReadonlySet<string> | null, fallbackModel: string, opts: { maxSteps?: number; own?: ReadonlySet<string>; pictures?: readonly string[] } = {}): { map: JobMap; left: string[]; problems: string[]; wanted: Wanted[] } {
   const most = opts.maxSteps ?? JOB_DRAFT_CAPS.steps;
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const left: string[] = [];
@@ -128,7 +128,19 @@ export function cleanDraft(raw: unknown, cat: Catalog, avail: ReadonlySet<string
       const pick = st.ask === "pick" && options.length >= 2;
       return { ...base, kind, ask: pick ? "pick" : "done", options: pick ? options : [], doneWhen: pick ? "You picked" : "You ticked done" };
     }
-    // a step the map already had that a draft can't write (a picture, a video…) is put back as it was by keepOwnKinds
+    // a picture step (the job chat, decided 2026-12-20): on a picture model the business has a key for, the first ready one
+    // when the reply named another; its doer is the owner's save, its cost is checked in code by readMap and preflight
+    if (kind === "picture" && opts.pictures) {
+      const pics = opts.pictures;
+      if (!pics.length) {
+        left.push(`“${title}” makes a picture, and no picture model has a key yet, so it stays with you. Add an OpenAI or AI Gateway key on Connections.`);
+        return { ...base, kind: "you", ask: "done", options: [], doneWhen: "You ticked done" };
+      }
+      const model = typeof st.model === "string" && pics.includes(st.model) ? st.model : pics[0];
+      const instructions = clean(typeof st.instructions === "string" ? st.instructions.slice(0, 1500) : "", 1500) || title;
+      return { ...base, kind, model, instructions, size: st.size, count: st.count, doneWhen: "" };
+    }
+    // a step the map already had that a draft can't write (a video, code…) is put back as it was by keepOwnKinds
     if (!(typeof st.key === "string" && opts.own?.has(st.key))) { left.push(`“${title}” had no doer OPERATOR knows, so it stays with you.`); if (typeof kind === "string" && !["picture", "video", "code", "compare", "claude"].includes(kind)) want(kind, title); }
     return { ...base, kind: "you", ask: "done", options: [], doneWhen: "You ticked done" };
   });

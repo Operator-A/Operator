@@ -6,7 +6,7 @@ import { IMAGE_SIZES, imageModel, type ImageSize } from "@/core/image-rules";
 import { FILE_CAPS, pictureCost } from "@/core/job-file-rules";
 import { DESK_CAPS, READ_CAPS, deskIdsOf, deskSuits, isDeskId } from "@/core/job-desk-rules";
 import { VIDEO_CAPS, VIDEO_DONE, VIDEO_SECONDS, videoCost, videoModel, type VideoSeconds } from "@/core/video-rules";
-import { CLAUDE_KEY_HREF, CLAUDE_KEY_REFUSED, readFix } from "@/core/unstick-why";
+import { CLAUDE_KEY_HREF, CLAUDE_KEY_REFUSED, OUT_OF_CREDITS, billingWho, readFix } from "@/core/unstick-why";
 export { CLAUDE_KEY_HREF, CLAUDE_KEY_REFUSED };
 import { LINK_WORDS, eventStartWords, readEventStart, readWhenBusy, type EventStart, type WhenBusy } from "@/core/job-start-rules";
 import { JOB_ASK_CAPS, NO_ANSWER, cleanGaps, keepMissing } from "@/core/job-ask-rules";
@@ -938,6 +938,14 @@ export interface Block { who: BlockWho; what: string; todo: string; fix: BlockFi
 export const BLOCK_WHO: Readonly<Record<BlockWho, string>> = { you: "Needs you", us: "Not your fault", rule: "Safety rule" };
 export const FIX_WORDS: Readonly<Record<BlockFix, string>> = { save: "Save the map", budget: "Raise the budget", edit: "Edit what you told it", card: "Open the card", retry: "Run again", task: "Fix the Claude task", reconnect: "Sign in again", signin: "Sign in to the site", key: "Paste a new key" };
 
+/** A provider's billing refusal (no credits, a spend limit) as the owner's to fix: running again can't help until they top up. */
+function noCredits(words: string, made: string): Block | null {
+  if (!OUT_OF_CREDITS.test(words)) return null;
+  const who = billingWho(words);
+  const acct = who === "the provider's" ? "The provider's account" : `Your ${who} account`;
+  return { who: "you", what: `${acct} has no credits left or hit a spend limit, so ${made}.`, todo: `Add credits or raise the limit in ${who === "the provider's" ? "its" : `${who}'s`} billing settings, then run the step again.`, fix: "retry", alt: null, quote: words.slice(0, 300) || null };
+}
+
 /**
  * What a blocked step's reason means for the person: who acts, what happened, what to do and the one button. Every reason
  * is written by code (core/jobmaps.ts), so each is matched by its own opening; a model's own words come back only as
@@ -992,12 +1000,16 @@ export function blockOf(why: string | null | undefined, kind: DoerKind): Block {
   if (pic) return b("you", `Making these pictures would cost about $${pic[1]}, more than this run has left or a step may spend.`, "Raise the job's budget or make fewer pictures, then run the step again.", "budget", "retry");
   if (w.startsWith("Making a picture failed:")) {
     const q = w.slice(24).trim();
+    const broke = noCredits(q, "no picture was made");
+    if (broke) return broke;
     const key = /key/i.test(q);
     return b(key ? "you" : "us", key ? "The picture model couldn't be used with the key you saved." : "The picture model didn't send a picture back.", key ? "Check the key on Connections, then run the step again." : "Run the step again.", "retry", null, q || null);
   }
   if (w.startsWith("The earlier step has no pictures")) return b("you", w, "Run the earlier step again, then pick.", "retry");
   if (w.startsWith("A draft didn't come back:")) {
     const q = w.slice(25).trim();
+    const broke = noCredits(q, "one of the two drafts wasn't written");
+    if (broke) return broke;
     const key = /key/i.test(q);
     return b(key ? "you" : "us", key ? "One of the two models couldn't be used with the key you saved." : "One of the two models didn't write a draft.", key ? "Check the key on Connections, then run the step again." : "Run the step again.", "retry", null, q || null);
   }
@@ -1025,7 +1037,7 @@ export function blockOf(why: string | null | undefined, kind: DoerKind): Block {
   }
   if (w.startsWith(CLAUDE_BLOCK.noResult)) return b("you", `The Claude task didn't send its result back within ${CLAUDE_WAIT_HOURS} hours.`, "Open the session to see what happened. Check the task's instructions have the line from Connections, then run the step again.", "retry", "task");
   if (w.startsWith("The run failed") && CLAUDE_KEY_REFUSED.test(w)) return { ...b("you", "Claude refused the API key saved for this business, so the model couldn't run. The key was likely deleted or turned off in the Claude Console.", "Make a new key in the Claude Console, paste it on Connections, Claude, then run the step again.", "key", "retry"), href: CLAUDE_KEY_HREF };
-  if (w.startsWith("The run failed")) return b("us", "Something went wrong inside OPERATOR while the step ran.", "Run the step again.", "retry");
+  if (w.startsWith("The run failed")) return noCredits(w, "the model couldn't run") ?? b("us", "Something went wrong inside OPERATOR while the step ran.", "Run the step again.", "retry");
   if (w.startsWith("An earlier number is missing")) return b("you", "This calculation is missing a number from an earlier step, or it would divide by 0.", kind === "code" ? "Change the calculation in the map, or answer the earlier step with a number." : "Edit the map.", "edit");
   if (w === "The run was stopped." || w === "The run stopped.") return b("you", "The run was stopped before this step finished.", "Start a new run when you're ready.", null);
   return b("us", w || "This step stopped.", "Run the step again.", "retry");

@@ -126,7 +126,7 @@ assert.match(core, /tools: \[\]/, "one turn with no tools");
 assert.match(core, /maxOutFor\(m, tokensIn\(system \+ prompt\), JOB_CHAT_CAPS\.usd/, "priced inside the cap before the call");
 assert.ok(core.indexOf("repliesToday(agent)) >= JOB_CHAT_CAPS.perDay") < core.indexOf("withRun(agent"), "the daily cap is checked before the call");
 assert.match(core, /said >= JOB_CHAT_CAPS\.turns/, "the per-draft cap is checked before a message is kept");
-assert.match(core, /cleanDraft\(reply\.map, cat, allowed, model, \{ maxSteps: chatStepCap\(base\), own \}\)/, "the map a reply hands back is cleaned in code");
+assert.match(core, /cleanDraft\(reply\.map, cat, allowed, model, \{ maxSteps: chatStepCap\(base\), own, pictures \}\)/, "the map a reply hands back is cleaned in code");
 assert.match(core, /diffMaps\(base, map, labels\)/, "what changed is worked out in code");
 assert.match(core, /readMap\(p\.live, cat\)/, "the editor's map is read like anything the editor saves");
 // only the owner's Save map / Save changes (saveFromTalk, the editor's own save) makes or changes a job
@@ -275,36 +275,69 @@ assert.match(ui, /readiness\(map\)/, "the pills are worked out in code");
   assert.equal(keepOwnKinds(one, reply), reply, "nothing to keep: the reply as cleaned");
 }
 
-// picture references (decided 2026-12-15): the chat writes upload steps, rewires only what a picture or video step looks at,
-// never drops steps from a map that already has them, and Put back restores a step at its old place
+// picture references (decided 2026-12-15): the chat writes upload steps, rewires what a picture or video step looks at,
+// never drops steps from a map that already has them, and Put back restores a step at its old place. Since 2026-12-20 (the owner's
+// pick) the chat writes picture steps in full on a picture model the business has a key for; a video stays the owner's.
 {
   const you = (key: string, title: string, ask: string, waitsOn: string[] = []) => ({ key, title, kind: "you", ask, options: [], unit: "", goesIn: "", comesOut: "", doneWhen: "", waitsOn });
   const pic = { key: "pics", title: "Make the pictures", kind: "picture", model: "gpt-image-2.5-flare", instructions: "Keep the product as in the photo.", size: "1024x1536", count: 3, doer: "jd_x", goesIn: "", comesOut: "", doneWhen: "", waitsOn: ["prompt"] };
   const vid = { key: "vid", title: "Make the video", kind: "video", model: "gen4_turbo", from: "pics", seconds: 5, instructions: "Slow push in.", doer: "jd_y", goesIn: "", comesOut: "", doneWhen: "", waitsOn: ["pics"] };
   const prompt = { ...one.steps[1], key: "prompt", title: "Write the prompt", waitsOn: [] };
   const base = { ...one, steps: [you("photo", "Upload a photo", "done"), prompt, pic, vid] } as unknown as JobMap;
+  const PICS = ["gpt-image-2.5-flare", "openai/gpt-image-2.5-flare"];
+  const pcat: Catalog = { ...cat, images: new Set(PICS) };
   assert.equal(chatWrites(you("a", "A", "file") as JobStep), true, "the chat writes upload steps");
-  assert.equal(chatWrites(pic as unknown as JobStep), false, "a picture step stays the owner's");
-  // a reply turns the tick box into an upload, points the pictures at it, tries to change the model and the video's start
-  const raw = { steps: [you("photo", "Upload a photo", "file"), { ...prompt }, { ...pic, model: "openai/other", count: 4, waitsOn: ["prompt", "photo", "nope", "vid"] }, { ...vid, from: "photo", seconds: 10 }] };
-  const own = new Set(["pics", "vid"]);
-  const cleaned = cleanDraft(raw, cat, null, SONNET, { maxSteps: chatStepCap(base), own });
+  assert.equal(chatWrites(pic as unknown as JobStep), true, "the chat writes picture steps");
+  assert.equal(chatWrites(vid as unknown as JobStep), false, "a video step stays the owner's");
+  // a reply turns the tick box into an upload, points the pictures at it, changes the picture's words and count, tries the video's start
+  const raw = { steps: [you("photo", "Upload a photo", "file"), { ...prompt }, { ...pic, model: "openai/other", count: 9, instructions: "Use the prompt from step 2. Keep the bag as in the photo.", waitsOn: ["prompt", "photo", "nope", "vid"] }, { ...vid, from: "photo", seconds: 10 }] };
+  const own = new Set(["vid"]);
+  const cleaned = cleanDraft(raw, pcat, null, SONNET, { maxSteps: chatStepCap(base), own, pictures: PICS });
   assert.equal(cleaned.map.steps[0].kind === "you" && cleaned.map.steps[0].ask, "file", "an upload step survives cleaning");
   assert.ok(!cleaned.left.some((l) => /no doer/.test(l)), "the owner's own steps aren't listed as left with you");
+  assert.deepEqual(cleaned.wanted, [], "a picture step is no tool OPERATOR lacks");
   const kept = keepOwnKinds(base, cleaned.map, raw);
   const p2 = kept.steps[2] as typeof pic, v2 = kept.steps[3] as typeof vid;
+  assert.equal(p2.kind, "picture");
   assert.deepEqual(p2.waitsOn, ["prompt", "photo"], "the pictures look at the upload; unknown and later steps are dropped");
-  assert.equal(p2.model, pic.model, "the picture model stays the owner's");
-  assert.equal(p2.count, 3, "how many stays the owner's");
-  assert.equal(p2.instructions, pic.instructions, "the words stay the owner's");
-  assert.equal(p2.doer, pic.doer, "the doer stays");
+  assert.equal(p2.model, PICS[0], "a model the business has no key for becomes the first ready one");
+  assert.equal(p2.count, 4, "how many is held to the cap in code");
+  assert.equal(p2.size, "1024x1536", "the shape the reply gave");
+  assert.match(p2.instructions, /Keep the bag as in the photo/, "the chat writes the picture's words");
+  assert.equal(p2.doneWhen, "Every picture is made", "done is checked in code");
   assert.equal(v2.from, "photo", "the video may start from the upload");
   assert.deepEqual(v2.waitsOn, ["photo"]);
   assert.equal(v2.seconds, 5, "the clip length stays the owner's");
   const bad = keepOwnKinds(base, cleaned.map, { steps: [{ ...vid, from: "prompt" }] });
   assert.equal((bad.steps[3] as typeof vid).from, "pics", "a video can't start from a step with no picture");
+  // a new picture step from words, and none when no picture model has a key
+  const fresh = { title: "Product pictures", steps: [you("photo", "Upload the photo", "file"), { key: "make", title: "Make the image", kind: "picture", instructions: "A bag of coffee on a counter.", size: "1024x1024", count: 1, waitsOn: ["photo"] }] };
+  const made = cleanDraft(fresh, pcat, null, SONNET, { pictures: PICS }).map.steps[1];
+  assert.ok(made.kind === "picture" && made.model === PICS[0] && made.waitsOn.join() === "photo", "the chat makes a picture step");
+  const none = cleanDraft(fresh, pcat, null, SONNET, { pictures: [] });
+  assert.ok(none.map.steps[1].kind === "you", "no picture model with a key: the owner's step");
+  assert.match(none.left.join(" "), /picture model/, "and it says what's missing");
+  assert.deepEqual(none.wanted, [], "a missing key is no missing tool");
+  // a writing step reads the upload when the reply ticks it; the desk stays the owner's pick
+  const writer = { ...one.steps[0], key: "prompt", title: "Write the prompt", waitsOn: [] };
+  const D1 = "11111111-1111-4111-8111-111111111111";
+  const rbase = { ...one, steps: [you("photo", "Upload the photo", "file"), { ...writer, waitsOn: ["photo"], reads: [D1] }] } as unknown as JobMap;
+  const rraw = { steps: [you("photo", "Upload the photo", "file"), { ...writer, waitsOn: [], reads: ["photo", "22222222-2222-4222-8222-222222222222", "later"] }] };
+  const rclean = cleanDraft(rraw, pcat, null, SONNET, { pictures: PICS }).map;
+  const rk = keepOwnKinds(rbase, rclean, rraw).steps[1];
+  assert.ok(rk.kind === "model" && rk.reads?.join() === [D1, "photo"].join(), "the owner's desk file stays; the reply ticks the upload, never a desk file");
+  assert.deepEqual(rk.waitsOn, ["photo"], "reading the upload waits on it");
+  const untick = keepOwnKinds(rbase, rclean, { steps: [you("photo", "Upload the photo", "file"), { ...writer, reads: [] }] }).steps[1];
+  assert.ok(untick.kind === "model" && untick.reads?.join() === D1, "a reply may untick an upload, not a desk file");
+  const silent = keepOwnKinds({ ...rbase, steps: [rbase.steps[0], { ...rbase.steps[1], reads: [D1, "photo"] } as JobStep] }, rclean, { steps: [you("photo", "Upload the photo", "file"), { ...writer }] }).steps[1];
+  assert.ok(silent.kind === "model" && silent.reads?.join() === [D1, "photo"].join(), "a reply that says nothing of reads keeps them");
+  const p = chatPrompt({ turns: [], map: base, tools: [], models: [SONNET], pictures: ["gpt-image-2.5-flare"] });
+  assert.match(p, /kind "picture"/); assert.match(p, /gpt-image-2\.5-flare \(GPT Image 2\.5 Flare, OpenAI \(your own key\), sees the pictures/); assert.match(p, /"reads"/);
+  assert.doesNotMatch(p, /Steps of kind "picture" or "video" \(and code/, "a picture step is no longer the owner's to set");
+  assert.match(chatPrompt({ turns: [], map: base, tools: [], models: [SONNET], pictures: [] }), /no picture model has a key/i);
   const d = diffMaps(base, kept, {});
-  assert.equal(d?.items.find((c) => c.key === "pics")?.tag, "Looks at changed");
+  assert.equal(d?.items.find((c) => c.key === "pics")?.tag, "Updated", "the chat changed its words too");
+  assert.equal(diffMaps(kept, keepOwnKinds(kept, kept, { steps: [{ key: "vid", from: "pics" }] }), {})?.items.find((c) => c.key === "vid")?.tag, "Looks at changed");
   assert.match(d?.items.find((c) => c.key === "pics")?.sub ?? "", /looks at 2\. Write the prompt, 1\. Upload a photo/);
   // the cap: a map with steps may grow to a saved map's cap; an empty one stays at a draft's
   assert.equal(chatStepCap(base), JOBMAP_CAPS.steps);
@@ -334,7 +367,8 @@ assert.match(core, /export async function saveFromTalk\(/);
 assert.match(core, /saveJob\(d\.jobId \?\? null, raw, me\)/, "Save changes is the editor's save, on the chat's own job");
 assert.match(core, /start = readMap\(mapOfJob\(got\.job\), cat\)\.map/, "a saved job's chat starts from the job as saved, never the request");
 assert.match(core, /keepOwnKinds\(base, \{/, "a reply keeps the steps it can't write");
-assert.match(core, /\}, reply\.map\);/, "the reply's raw map rewires only what a picture or video step looks at");
+assert.match(core, /\}, reply\.map\);/, "the reply's raw map rewires what a video step looks at and which uploads a step reads");
+assert.match(core, /own, pictures \}\)/, "the chat is told and cleaned to the picture models with a key");
 assert.match(core, /maxSteps: chatStepCap\(base\)/, "the chat's cap comes from the map it starts from");
 assert.match(act, /export async function putBackJobStep\([^\n]*\n  const \{ no \} = await asRole\("owner"\)/, "Put back is owner only");
 assert.ok(ui.includes("Put back"), "the chat offers Put back");

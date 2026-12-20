@@ -448,6 +448,16 @@ hands on pictures as a card to tick, with one line saying whether its model sees
 own OpenAI key) or gets their names only; earlier steps' words are ticked under **Words from earlier steps**; the cost line
 counts the pictures it looks at (`pictureCostWords`). Tested by `check:job-chat`.
 
+Picture steps and reads in the chat (decided 2026-12-20, the owner's pick after a picture job the chat couldn't make): the chat writes
+**picture** steps in full (model, words, shape, how many, what it waits on), only on a picture model the business has a key
+for (`draftInputs().pictures`, one that sees the pictures it looks at first; a picture step already on the map keeps its
+model); with no key, the step stays the owner's and the chat says which key to add. It is still words until the owner's
+save, which makes its doer (granted nothing) like any picture step; `readMap` and preflight check its model and cost. A
+picture step the chat rewrites keeps the owner's desk pictures (`keepDesk`). On a model step the chat may tick or untick an
+earlier step's upload or pictures to read (`reads`, `keepReads`, read from the reply's raw map); desk files stay the owner's
+pick, and a reply that names no `reads` keeps the step's as they were. A video step stays the owner's apart from `from`.
+Tested by `check:job-chat`.
+
 
 The job desk (picture references slice 2, decided 2026-12-15, mockup boards "Job page with desk" and "Phone desk"): each job
 has a desk of reference material kept across runs, in `job_desk_files` (migration `20270312090000_job_desk_files.sql`) and the

@@ -4,7 +4,9 @@
 // runs, never grants a tool, and becomes a job only through the owner's own Save map, read again through readMap.
 import { JOB_DRAFT_CAPS, type DraftTool } from "@/core/job-draft-rules";
 import { whoOf, WHO_WORDS, type Who } from "@/core/overview-rules";
-import { isDeskId } from "@/core/job-desk-rules";
+import { READ_CAPS, isDeskId } from "@/core/job-desk-rules";
+import { imageModel } from "@/core/image-rules";
+import { takesPictures } from "@/core/job-file-rules";
 import { JOBMAP_CAPS, givesPictures, startWords, type JobMap, type JobStep } from "@/core/jobmap-rules";
 
 export const JOB_CHAT_CAPS = {
@@ -92,7 +94,8 @@ const fence = (t: string) => t.replace(/<<<|>>>/g, "");
  * JSON shape to answer in. It is told no number may come from a model, that a tool step only proposes, that anything it
  * can't do with these tools is the owner's step, and to ask one question at a time.
  */
-export function chatPrompt(p: { turns: readonly { role: TurnRole; text: string; ask?: string }[]; map: JobMap; tools: readonly DraftTool[]; models: readonly string[]; maxSteps?: number }): string {
+export function chatPrompt(p: { turns: readonly { role: TurnRole; text: string; ask?: string }[]; map: JobMap; tools: readonly DraftTool[]; models: readonly string[]; maxSteps?: number; pictures?: readonly string[] }): string {
+  const pics = p.pictures ?? [];
   const reads = p.tools.filter((t) => t.kind === "read").map((t) => `- ${t.id}: ${t.label}. ${t.detail}`.slice(0, 220));
   const acts = p.tools.filter((t) => t.kind === "action").map((t) => `- ${t.id}: ${t.label}. ${t.detail}`.slice(0, 220));
   const talk = p.turns.slice(-JOB_CHAT_CAPS.history).map((t) =>
@@ -113,15 +116,17 @@ export function chatPrompt(p: { turns: readonly { role: TurnRole; text: string; 
     "Actions a step may propose (each waits for the owner's OK as a card):", ...(acts.length ? acts : ["(none)"]),
     "",
     `Models: ${p.models.join(", ")}.`,
+    pics.length ? `Picture models with a key (a "picture" step uses one): ${pics.map((id) => { const m = imageModel(id); return m ? `${id} (${m.label}, ${m.maker}${takesPictures(m) ? ", sees the pictures it looks at" : ", gets only their names"})` : id; }).join("; ")}.` : "No picture model has a key yet, so a step that makes a picture is the owner's for now (tell them to add an OpenAI or AI Gateway key on Connections).",
     "",
     "Rules for the map:",
     `- At most ${p.maxSteps ?? JOB_DRAFT_CAPS.steps} steps, in order. A step waits only on steps above it, named by their key. Keep the key of every step you keep.`,
     "- Keep every step already on the map unless the owner asked you to take it off.",
-    "- kind \"model\": a model reads with the read tools you list and writes something. Give it clear instructions, a doneWhen, and shape \"text\" or \"list\" (one item per line for the next step).",
+    "- kind \"model\": a model reads with the read tools you list and writes something. Give it clear instructions, a doneWhen, and shape \"text\" or \"list\" (one item per line for the next step). To have it look at an upload or pictures from a step above, put that step's key in \"reads\" (at most 3); without it the model gets only the file's name.",
     "- kind \"action\": a model proposes exactly one of the actions above, with the read tools it needs. It never sends on its own.",
     "- kind \"you\": the owner does it. ask \"done\" (tick when done), or ask \"pick\". When the owner picks one of what an earlier model step wrote (ideas, concepts, drafts), give \"from\": that step's key and no options; that step's lines become the choices when the job runs, so have it write one choice a line. Only for choices that are the same every run (like yes or no), give \"options\": 2 to 4 short choices. Never write stand-ins like \"Idea 1\".",
     "- kind \"you\" with ask \"file\": the owner uploads a picture or PDF each run (a product photo, a spec sheet) for later steps to use.",
-    "- Steps of kind \"picture\" or \"video\" (and code, compare, claude) are set by the owner: copy them as they are. On a \"picture\" step you may change only \"waitsOn\": the earlier steps whose pictures it looks at (an upload, a pick, another picture step) and whose words it uses. On a \"video\" step you may change only \"from\": the earlier step whose picture it starts from.",
+    "- kind \"picture\": a picture model makes pictures, kept in OPERATOR and sent nowhere. Give \"model\" (one of the picture models above), \"instructions\" (what to make; the words of the steps it waits on go in as notes, so say how to use them), \"size\" (\"1024x1024\" square, \"1024x1536\" tall, \"1536x1024\" wide) and \"count\" (1 to 4). \"waitsOn\": the steps above whose words it uses and whose pictures it looks at (an upload, a pick, another picture step).",
+    "- Steps of kind \"video\" (and code, compare, claude) are set by the owner: copy them as they are. On a \"video\" step you may change only \"from\": the earlier step whose picture it starts from.",
     "- Use only the tool ids above. Anything the tools can't do (ordering, paying, calling, anything not listed) is a \"you\" step; on that step put \"needs\": a few words naming the tool or service it would take (like \"post to Instagram\").",
     "- Never have a model work out a number: use a tool that gives it, or leave it to the owner.",
     "- No links, email addresses or phone numbers anywhere.",
@@ -137,6 +142,7 @@ export function chatPrompt(p: { turns: readonly { role: TurnRole; text: string; 
     '  {"key": "...", "title": "...", "kind": "action", "model": "<a model id>", "tools": ["..."], "action": "<action id>", "instructions": "...", "waitsOn": ["short_key"]},',
     '  {"key": "...", "title": "...", "kind": "you", "ask": "pick", "from": "short_key", "waitsOn": ["short_key"]},',
     '  {"key": "...", "title": "...", "kind": "you", "ask": "file", "waitsOn": []},',
+    '  {"key": "...", "title": "...", "kind": "picture", "model": "<a picture model>", "instructions": "...", "size": "1024x1024", "count": 1, "waitsOn": ["short_key"]},',
     '  {"key": "...", "title": "...", "kind": "you", "ask": "done", "waitsOn": ["..."]}',
     "]}}",
   ].join("\n");
@@ -293,36 +299,53 @@ export function unsavedCount(turns: readonly { role: TurnRole; text: string; cha
  * a saved map's cap, so a reply never drops steps to fit; a first reply on an empty map stays at a draft's (decided 2026-12-15). */
 export const chatStepCap = (base: JobMap) => (base.steps.length ? JOBMAP_CAPS.steps : JOB_DRAFT_CAPS.steps);
 
-/** The kinds a reply writes in full: a model, a tool action, or one of your steps that ticks, picks or uploads a file. */
-export const chatWrites = (s: JobStep) => s.kind === "model" || s.kind === "action" || (s.kind === "you" && (s.ask === "done" || s.ask === "pick" || s.ask === "file"));
+/**
+ * The kinds a reply writes in full: a model, a tool action, a picture (decided 2026-12-20), or one of your steps that ticks,
+ * picks or uploads a file.
+ */
+export const chatWrites = (s: JobStep) => s.kind === "model" || s.kind === "action" || s.kind === "picture" || (s.kind === "you" && (s.ask === "done" || s.ask === "pick" || s.ask === "file"));
 
 /**
- * A reply hands back the whole map, and code cleans it to the kinds a draft can hold (a model, a tool action or you). A step
- * the map already had that is another kind (code, a picture, a compare, a video, a Claude task, or one of your steps that asks
- * for a number, text or a choice of pictures) stays exactly as it was when the reply kept its key: the reply's words for it
- * are dropped, so a saved job or a library job never loses a step it can't write. The one thing a reply may change on a
- * picture or video step is what it looks at (decided 2026-12-15): a picture step's `waitsOn` and a video step's `from`, read
- * from the reply's raw map, each only a step above it (a video's only one that hands on pictures). A step the reply left out
- * stays out (shown as taken off, with Put back).
+ * A reply hands back the whole map, and code cleans it to the kinds a draft can hold (a model, a tool action, a picture or
+ * you). A step the map already had that is another kind (code, a compare, a video, a Claude task, or one of your steps that
+ * asks for a number, text or a choice of pictures) stays exactly as it was when the reply kept its key: the reply's words for
+ * it are dropped, so a saved job or a library job never loses a step it can't write. The one thing a reply may change on a
+ * video step is what it starts from (decided 2026-12-15): its `from`, read from the reply's raw map, only a step above it
+ * that hands on pictures. A picture step the chat rewrites keeps the owner's desk pictures, and a model step the owner's desk
+ * files. A step the reply left out stays out (shown as taken off, with Put back).
  */
 export function keepOwnKinds(base: JobMap, next: JobMap, raw?: unknown): JobMap {
-  return keepReads(base, keepKinds(base, next, raw));
+  return keepDesk(base, keepReads(base, keepKinds(base, next, raw), raw));
+}
+
+/** The reply's raw steps by key, for the few fields read from it (what a video starts from, which uploads a step reads). */
+function rawByKey(raw: unknown): Map<string, Record<string, unknown>> {
+  const list = (raw && typeof raw === "object" && Array.isArray((raw as { steps?: unknown }).steps) ? (raw as { steps: unknown[] }).steps : []) as unknown[];
+  return new Map(list.flatMap((x) => (x && typeof x === "object" && typeof (x as { key?: unknown }).key === "string" ? [[(x as { key: string }).key, x as Record<string, unknown>] as const] : [])));
 }
 
 /**
- * The files a model step reads (picture references slice 3) are only ever the owner's pick: a reply keeps what the map before
- * it had for that step (still there above it), and never adds one, so a model step the chat writes or rewrites reads no file
- * the owner didn't tick.
+ * The files a model step reads (picture references slice 3). Desk files are only ever the owner's pick: a reply keeps the
+ * ones the map before it had for that step, and never adds one. Since 2026-12-20 (the owner's pick) a reply may tick or untick
+ * an earlier step's upload or pictures (`reads` on that step in its raw map: keys of steps above it that hand on pictures);
+ * a reply that names no `reads` keeps the step's as they were. Reading a step's files waits on it. READ_CAPS.perStep at most,
+ * the owner's desk files first.
  */
-export function keepReads(base: JobMap, next: JobMap): JobMap {
+export function keepReads(base: JobMap, next: JobMap, raw?: unknown): JobMap {
   const had = new Map(base.steps.flatMap((s) => (s.kind === "model" && s.reads?.length ? [[s.key, s.reads] as const] : [])));
-  if (!had.size && !next.steps.some((s) => s.kind === "model" && s.reads)) return next;
+  const rawSteps = rawByKey(raw);
+  const said = (key: string) => { const r = rawSteps.get(key)?.reads; return Array.isArray(r) ? r.filter((x): x is string => typeof x === "string") : null; };
+  if (!had.size && !next.steps.some((s) => s.kind === "model" && (s.reads || said(s.key)))) return next;
   return {
     ...next,
     steps: next.steps.map((s, i): JobStep => {
       if (s.kind !== "model") return s;
       const above = next.steps.slice(0, i);
-      const reads = (had.get(s.key) ?? []).filter((r) => isDeskId(r) || above.some((x) => x.key === r && givesPictures(x)));
+      const fromStep = (r: string) => !isDeskId(r) && above.some((x) => x.key === r && givesPictures(x));
+      const was = had.get(s.key) ?? [];
+      const desk = was.filter((r) => isDeskId(r));
+      const steps = (said(s.key) ?? was).filter(fromStep);
+      const reads = [...new Set([...desk, ...steps])].slice(0, READ_CAPS.perStep);
       const { reads: _drop, ...rest } = s;
       void _drop;
       const keys = reads.filter((r) => !isDeskId(r));
@@ -331,25 +354,25 @@ export function keepReads(base: JobMap, next: JobMap): JobMap {
   };
 }
 
+/** Which desk pictures a picture step looks at stays the owner's pick (picture references slice 2), when the chat rewrites it. */
+function keepDesk(base: JobMap, next: JobMap): JobMap {
+  const had = new Map(base.steps.flatMap((s) => (s.kind === "picture" && s.desk?.length ? [[s.key, s.desk] as const] : [])));
+  if (!had.size) return next;
+  return { ...next, steps: next.steps.map((s): JobStep => (s.kind === "picture" && had.has(s.key) ? { ...s, desk: [...had.get(s.key)!] } : s)) };
+}
+
 function keepKinds(base: JobMap, next: JobMap, raw?: unknown): JobMap {
   const own = new Map(base.steps.filter((s) => !chatWrites(s)).map((s) => [s.key, s] as const));
   if (!own.size) return next;
-  const rawSteps = new Map(((raw && typeof raw === "object" && Array.isArray((raw as { steps?: unknown }).steps) ? (raw as { steps: unknown[] }).steps : []) as unknown[])
-    .flatMap((x) => (x && typeof x === "object" && typeof (x as { key?: unknown }).key === "string" ? [[(x as { key: string }).key, x as Record<string, unknown>] as const] : [])));
+  const rawSteps = rawByKey(raw);
   const steps = next.steps.map((s): JobStep => own.get(s.key) ?? s);
   return {
     ...next,
     steps: steps.map((s, i): JobStep => {
-      if (!own.has(s.key) || (s.kind !== "picture" && s.kind !== "video")) return s;
+      if (!own.has(s.key) || s.kind !== "video") return s;
       const r = rawSteps.get(s.key);
       if (!r) return s;
       const above = steps.slice(0, i);
-      if (s.kind === "picture") {
-        if (!Array.isArray(r.waitsOn)) return s;
-        const keys = new Set(above.map((x) => x.key));
-        const waitsOn = [...new Set(r.waitsOn.filter((k): k is string => typeof k === "string" && keys.has(k)))];
-        return { ...s, waitsOn };
-      }
       const from = typeof r.from === "string" && above.some((x) => x.key === r.from && givesPictures(x)) ? r.from : null;
       if (!from) return s;
       // pointing it at a step takes it off a desk picture (picture references slice 2)
