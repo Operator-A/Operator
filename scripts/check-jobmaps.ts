@@ -171,6 +171,10 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   const keyGone = blockOf('The run failed: 401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_1"}', "model");
   assert.equal(`${keyGone.who}:${keyGone.fix}:${keyGone.alt}`, "you:key:retry"); assert.equal(keyGone.href, "/connections/ai/claude");
   assert.equal(fix("The run failed: 401 Unauthorized from Shopify"), "us:retry", "only Anthropic's own key refusal points at the Claude key");
+  // a provider's billing refusal is the owner's to top up, never "inside OPERATOR, run again"
+  const broke = blockOf('The run failed: OpenAI answered 429: {"error":{"type":"insufficient_quota","code":"credit_balance_exhausted"}}', "model");
+  assert.equal(`${broke.who}:${broke.fix}`, "you:retry"); assert.match(broke.what, /Your OpenAI account has no credits left/);
+  assert.equal(fix("The run failed: OpenAI answered 429: Rate limit reached for requests"), "us:retry", "a plain rate limit still says run again");
   assert.equal(fix("An earlier number is missing, or it would divide by 0.", "code"), "you:edit");
   assert.equal(fix("The run was stopped."), "you:null");
   assert.equal(fix("Something new"), "us:retry", "an unknown reason still gets Run again");

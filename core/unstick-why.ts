@@ -62,3 +62,15 @@ export const CLAUDE_KEY_HREF = "/connections/ai/claude";
  * replaced in the Claude Console. Running again can't help; only a new key can.
  */
 export const CLAUDE_KEY_REFUSED = /invalid x-api-key|"type"\s*:\s*"authentication_error"/i;
+/**
+ * A provider refusing for billing, not for the key: OpenAI's 429 with type `insufficient_quota` or a billing code
+ * (credit_balance_exhausted, an organization, project or key spend limit, the organization's usage limit), checked against
+ * OpenAI's error-codes guide 2026-12-20, which says retrying won't help until credits or limits change. A plain rate limit
+ * ("Rate limit reached", slow_down) is not this: it still gets Run again.
+ */
+export const OUT_OF_CREDITS = /insufficient_quota|credit_balance_exhausted|(?:organization|project|api_key)_spend_limit_exceeded|organization_usage_limit_exceeded|no credits remaining/i;
+/** Who refused, from a reason like "OpenAI answered 429: …" (the provider's name as integrations/llm.ts writes it). */
+export function billingWho(words: string): string {
+  const m = /\b(OpenAI|Anthropic|Runway|xAI|Google)\b answered \d{3}/.exec(words);
+  return m ? m[1] : "the provider's";
+}
