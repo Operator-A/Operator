@@ -53,6 +53,13 @@ export function eventStartWords(on: EventStart | null | undefined): string {
   const w = EVENT_START_WORDS[on.event];
   return `${w.tool}: ${w.name.toLowerCase()}${on.min ? ` of ${money(on.min)} or more` : ""}`;
 }
+/** How a job's line under its name says an event start (decided 2026-12-19): "When Shopify sends a new order". */
+export const EVENT_WHEN: Readonly<Record<EventType, string>> = {
+  "shopify.order_created": "When Shopify sends a new order",
+  "shopify.refund_created": "When Shopify sends a refund",
+  "stripe.invoice_paid": "When Stripe says an invoice was paid",
+  "stripe.invoice_payment_failed": "When a Stripe payment fails",
+};
 /** The start link's words for a job's start line. */
 export const LINK_WORDS = "from another app";
 export const busyWords = (b: WhenBusy) => (b === "skip" ? "skip if running" : "wait in line");

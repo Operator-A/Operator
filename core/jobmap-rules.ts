@@ -267,7 +267,7 @@ export function startWords(s: JobStart | undefined): string {
   const ev = s?.on ? ` · ${eventStartWords(s.on)}` : "";
   return `${scheduleWords(s)}${ev}${s?.link ? ` · ${LINK_WORDS}` : ""}`;
 }
-function scheduleWords(s: JobStart | undefined): string {
+export function scheduleWords(s: JobStart | undefined): string {
   if (!s || s.type !== "schedule") return "By hand";
   const d = s.days === "daily" ? "Every day" : s.days === "weekdays" ? "Weekdays" : (() => { const n = jobDaySet(s.days).map((i) => DAY_NAMES[i]); return n.length > 1 ? `${n.slice(0, -1).join(", ")} and ${n.at(-1)}` : n[0]; })();
   return `${d} at ${clock(s.time)}`;
