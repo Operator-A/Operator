@@ -138,7 +138,7 @@ async function repliesToday(agentId: string): Promise<number> {
  * changed by hand goes into the talk as notes written in code. A first message from a library job or a blank map (`seed`)
  * starts the draft from that map, with OPERATOR's code-written opening first. The caller checks the owner first.
  */
-export async function talk(p: { draftId: string | null; text: unknown; live?: unknown; seed?: "library" | "blank" | "job"; jobId?: string; tools: readonly DraftTool[]; models: readonly string[]; avail: ReadonlySet<string>; by: string }): Promise<Out> {
+export async function talk(p: { draftId: string | null; text: unknown; live?: unknown; seed?: "library" | "blank" | "job"; jobId?: string; tools: readonly DraftTool[]; models: readonly string[]; avail: ReadonlySet<string>; pictures?: readonly string[]; by: string }): Promise<Out> {
   const text = readMessage(p.text);
   const model = p.models[0];
   const m = model ? modelDef(model) : null;
@@ -202,11 +202,14 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
   }
 
   // one reply: a logged run of the drafter, one turn with no tools, inside the caps
+  // picture models (decided 2026-12-20): the chat writes picture steps on those with a key, and a picture step already on the
+  // map keeps its model, so a rewrite never turns the owner's picture step into a tick box
+  const pictures = [...new Set([...(p.pictures ?? []), ...base.steps.flatMap((s) => (s.kind === "picture" ? [s.model] : []))])];
   const agent = await drafter(model);
   if ((await repliesToday(agent)) >= JOB_CHAT_CAPS.perDay) return { ok: false, id, turns, text: `That’s ${JOB_CHAT_CAPS.perDay} replies today, the most a day. Open the map and carry on by hand, or come back tomorrow.` };
   let answer: string | null = null;
   const run = await withRun(agent, CHAT_TRIGGER, async () => {
-    const prompt = chatPrompt({ turns, map: base, tools: p.tools, models: p.models, maxSteps: chatStepCap(base) });
+    const prompt = chatPrompt({ turns, map: base, tools: p.tools, models: p.models, maxSteps: chatStepCap(base), pictures });
     const system = "You are OPERATOR, a small business's operations tool, mapping a job with its owner. Answer with only the JSON asked for.";
     const maxOut = maxOutFor(m, tokensIn(system + prompt), JOB_CHAT_CAPS.usd, 5000);
     if (maxOut < 400) return { status: "skipped", summary: `The reply would pass the $${JOB_CHAT_CAPS.usd.toFixed(2)} cap on ${m.label}.` };
@@ -221,7 +224,7 @@ export async function talk(p: { draftId: string | null; text: unknown; live?: un
   // the map it handed back, cleaned in code; the tools already on the map (the owner may have picked one by hand) stay allowed
   const allowed = new Set([...p.avail, ...base.steps.flatMap((s) => ("tools" in s ? s.tools : []))]);
   const own = new Set(base.steps.filter((s) => !chatWrites(s)).map((s) => s.key));
-  const cleaned = reply.map ? cleanDraft(reply.map, cat, allowed, model, { maxSteps: chatStepCap(base), own }) : { map: base, left: [] as string[], wanted: [] };
+  const cleaned = reply.map ? cleanDraft(reply.map, cat, allowed, model, { maxSteps: chatStepCap(base), own, pictures }) : { map: base, left: [] as string[], wanted: [] };
   // what the owner set by hand rides along: when it starts, the budget, and Check it first and a teammate on a step they kept
   const was = new Map(base.steps.map((s) => [s.key, s] as const));
   const map: JobMap = keepOwnKinds(base, {

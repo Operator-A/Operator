@@ -19,7 +19,8 @@ import { PROVIDER_BY_ID } from "@/core/model-key-rules";
 const keyName = (name: string) => name.replace(/\s*\(.*\)$/, "");
 const keyNeeds = (name: string) => (name === "AI Gateway" ? "Needs the AI Gateway key" : `Needs ${/^[AEIOUX]/i.test(name) ? "an" : "a"} ${name.replace(/\s*\(.*\)$/, "")} key`);
 import { MODEL_LIST } from "@/integrations/models";
-import { IMAGE_MODELS } from "@/core/image-rules";
+import { IMAGE_MODELS, imageModel } from "@/core/image-rules";
+import { takesPictures } from "@/core/job-file-rules";
 import { VIDEO_MODELS, videoCost } from "@/core/video-rules";
 import type { ModelKeys } from "@/core/agent-spec";
 import type { PreflightFacts, ToolFix } from "@/core/jobmap-rules";
@@ -214,7 +215,7 @@ export async function editorMenu(): Promise<EditorMenu> {
 }
 
 /** What drafting a job from words may use: this business's connected tools and its ready models, best first (slice 4b). */
-export async function draftInputs(): Promise<{ tools: DraftTool[]; models: string[]; avail: Set<string> }> {
+export async function draftInputs(): Promise<{ tools: DraftTool[]; models: string[]; avail: Set<string>; pictures: string[] }> {
   const menu = await editorMenu();
   const tools: DraftTool[] = [
     // a draft holds catalog tools only (docs/job-maps.md): a turned-on server tool is picked by the owner in the editor
@@ -223,7 +224,10 @@ export async function draftInputs(): Promise<{ tools: DraftTool[]; models: strin
   ];
   const ready = menu.models.filter((m) => m.ready).map((m) => m.id);
   const models = [...DRAFT_MODELS.filter((m) => ready.includes(m)), ...ready.filter((m) => !DRAFT_MODELS.includes(m))];
-  return { tools, models, avail: new Set(tools.map((t) => t.id)) };
+  // picture models with a key (the job chat writes picture steps, decided 2026-12-20): one that sees the pictures it looks at first
+  const seen = (id: string) => { const m = imageModel(id); return m && takesPictures(m) ? 0 : 1; };
+  const pictures = menu.pictures.filter((m) => m.ready).map((m) => m.id).sort((a, b) => seen(a) - seen(b));
+  return { tools, models, avail: new Set(tools.map((t) => t.id)), pictures };
 }
 
 /**
