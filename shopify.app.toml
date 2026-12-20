@@ -6,9 +6,6 @@ name = "OPERATOR"
 application_url = "https://www.0p3.app/shopify/install"
 embedded = true
 
-[build]
-include_config_on_deploy = true
-
 [access_scopes]
 scopes = "read_products,read_inventory,read_orders,read_locations,read_customers,write_orders,write_customers,write_inventory,write_products,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders,write_discounts,read_discounts"
 use_legacy_install_flow = false
