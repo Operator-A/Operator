@@ -4456,8 +4456,7 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
   .rf-toprun { display: block; }
   .rf-toprunbtn { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 14px; border-radius: 99px; border: 1px solid var(--ink); background: var(--ink); color: var(--ws);
     font: 600 14.5px Inter, system-ui, sans-serif; cursor: pointer; white-space: nowrap; box-shadow: var(--hd-sh); }
-  .rf-toprunbtn.going { background: var(--hd-glass); color: var(--ink); border-color: var(--hd-glass-bd); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
-  .rf-toprundot { width: 8px; height: 8px; border-radius: 99px; background: var(--mint); box-shadow: 0 0 0 3px var(--mint-soft); } .rf-toprundot.paused { background: var(--mut); box-shadow: none; }
+  .rf-toprunbtn.going { width: 44px; padding: 0; justify-content: center; background: var(--hd-glass); color: var(--ink); border-color: var(--hd-glass-bd); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
   .rf-topshade { position: fixed; inset: 0; z-index: 41; border: 0; padding: 0; background: rgba(10, 10, 20, .3); cursor: default; }
   .rf-topmenu { position: fixed; z-index: 42; top: calc(env(safe-area-inset-top, 0px) + 62px); right: max(10px, env(safe-area-inset-right, 0px)); width: min(300px, calc(100vw - 20px)); box-sizing: border-box;
     display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 18px; background: var(--card); border: 1px solid var(--bd); box-shadow: 0 20px 44px -16px rgba(0, 0, 0, .45); animation: rfTop .18s ease-out both; }

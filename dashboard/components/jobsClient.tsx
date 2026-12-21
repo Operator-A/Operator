@@ -142,13 +142,20 @@ export function TopRunMenu({ going, paused = false, children }: { going: boolean
   // the header's right side, once the page is in the browser (none while the server draws it)
   const at = useSyncExternalStore(noSubscribe, () => document.querySelector(".topbar .top-right"), () => null);
   if (!at) return null;
-  const label = !going ? "Run" : paused ? "Paused" : "Running";
+  // while it goes, a round button the bell's size: the pill beside it already says Running or Paused (Zak, 2026-12-21)
+  const label = !going ? undefined : paused ? "Paused: carry on or stop this run" : "Running: pause or stop this run";
   return createPortal(
     <div className="rf-toprun" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
-      <button type="button" className={`rf-toprunbtn${going ? " going" : ""}`} aria-expanded={open} aria-controls="rf-topmenu" onClick={() => setOpen((o) => !o)}>
-        {going ? <i className={`rf-toprundot${paused ? " paused" : ""}`} aria-hidden="true" /> : <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>}
-        {label}
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      <button type="button" className={`rf-toprunbtn${going ? " going" : ""}`} aria-label={label} aria-expanded={open} aria-controls="rf-topmenu" onClick={() => setOpen((o) => !o)}>
+        {going
+          ? paused
+            ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
+            : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2" /><rect x="14" y="5" width="4" height="14" rx="1.2" /></svg>
+          : <>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
+            Run
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          </>}
       </button>
       {open && <>
         <button type="button" className="rf-topshade" aria-label="Close" onClick={() => setOpen(false)} />

@@ -37,11 +37,11 @@ let chromium: Chromium | undefined;
 try { chromium = createRequire(`${process.cwd()}/package.json`)("playwright").chromium; } catch { /* not installed here */ }
 
 const sugs = ["Why did step 3 get stuck?", "What did step 2 actually look at?", "What changed in this run?"].map((q) => `<button type="button" class="rf-sug">${q}</button>`).join("");
-export const FEED_HTML = (theme: string) => `<!doctype html><html data-theme="${theme}"><head><meta name="viewport" content="width=device-width"><style>${css}</style><style>*{transition:none!important;animation:none!important}</style></head><body>
+export const FEED_HTML = (theme: string, going = false) => `<!doctype html><html data-theme="${theme}"><head><meta name="viewport" content="width=device-width"><style>${css}</style><style>*{transition:none!important;animation:none!important}</style></head><body>
 <div class="page"><div class="ws"><header class="topbar"><button class="round menu-btn" id="menu">M</button>
 <button class="ph-ttl phone-only" id="pill"><b>Create product images</b><span>Stopped · $0.03 of $1.00</span></button>
 <div class="top-right"><a class="round hp-bell" id="bell">B</a>
-<div class="rf-toprun"><button type="button" class="rf-toprunbtn" id="run">▶ Run ▾</button></div></div></header>
+<div class="rf-toprun">${going ? `<button type="button" class="rf-toprunbtn going" id="run" aria-label="Running: pause or stop this run">II</button>` : `<button type="button" class="rf-toprunbtn" id="run">▶ Run ▾</button>`}</div></div></header>
 <div class="body"><aside class="side"></aside><main class="main"><div class="dp jb">
 <div class="jb-split" data-tab="feed"><section class="rf"><div class="rf-cols"><div class="rf-list">
 ${Array.from({ length: 6 }, (_, i) => `<div class="rf-item" style="height:140px">Item ${i}</div>`).join("")}
@@ -66,7 +66,7 @@ async function measure() {
   if (!chromium) { console.log("check:run-feed-phone: Playwright not installed, layout part skipped"); return; }
   const browser = await chromium.launch();
   try {
-    const look = async (w: number, h: number) => { const p = await browser.newPage({ viewport: { width: w, height: h } }); await p.setContent(FEED_HTML("dark")); const m = await p.evaluate(READ) as M; await p.close(); return m; };
+    const look = async (w: number, h: number, going = false) => { const p = await browser.newPage({ viewport: { width: w, height: h } }); await p.setContent(FEED_HTML("dark", going)); const m = await p.evaluate(READ) as M; await p.close(); return m; };
     for (const [w, h] of [[320, 640], [375, 667], [390, 844], [430, 932]] as const) {
       const m = await look(w, h);
       const at = `${w}x${h}`;
@@ -86,6 +86,10 @@ async function measure() {
       assert.equal(m.fine, null, `${at}: the fine print moves out of sight`);
       assert.ok(m.sugsH < 44 && m.sugsScroll, `${at}: one row of chips that scrolls sideways`);
       assert.ok(m.doc <= m.winW, `${at}: the page doesn't scroll sideways`);
+      // while it goes the button is the bell's size, so the pill's two lines keep their full room (Zak, 2026-12-21)
+      const g = await look(w, h, true);
+      assert.ok(Math.abs(g.run!.w - 44) < 0.5 && Math.abs(g.run!.h - 44) < 0.5, `${at}: while it goes, Run is a 44px round button`);
+      assert.ok(g.pill!.w >= w - 2 * 44 - 2 * 8 - 2 * 10 - 1, `${at}: while it goes, the pill takes the room between the buttons (${g.pill!.w.toFixed(0)}px)`);
     }
     const wide = await look(1280, 800);
     assert.equal(wide.run, null, "a wide screen has no Run in the header");
