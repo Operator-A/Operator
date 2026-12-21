@@ -4437,7 +4437,34 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .rf-linkbtn { font: inherit; font-size: 12.5px; border: 0; background: none; color: var(--acc-ink); text-decoration: underline; cursor: pointer; padding: 0 2px; }
 .rf-paused { background: var(--soft); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .rf-paused > span:not(.rf-apbtns) { color: var(--ink2); }
-@media (max-width: 860px) { .rf-note { bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); } }
+/* the feed on a phone (decided 2026-12-21, mockup "Your pick"): Run sits in the bell's place at the top right, and the box
+   is one full-width row of chips over a full-width input at the very bottom; the fine print moves out of sight */
+.rf-toprun { display: none; }
+@media (max-width: 860px) {
+  .rf-note { bottom: 0; margin: 0 -16px; border: 0; border-radius: 0; box-shadow: none; gap: 8px; padding: 18px 0 calc(env(safe-area-inset-bottom, 0px) + 10px);
+    background: linear-gradient(to bottom, transparent, var(--ws) 22px); }
+  .rf-note .rf-modes, .rf-note .rf-fine, .rf-note .rf-notefor > .rf-small { display: none; }
+  .rf-note .rf-sugs, .rf-note .rf-notefor { flex-wrap: nowrap; overflow-x: auto; padding: 0 16px; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .rf-note .rf-sugs::-webkit-scrollbar, .rf-note .rf-notefor::-webkit-scrollbar { display: none; }
+  .rf-note .rf-sug, .rf-note .rf-target { flex: none; white-space: nowrap; max-width: none; min-height: 36px; }
+  .rf-note .rf-target { font-size: 13px; padding: 7px 12px; }
+  .rf-note .rf-noterow, .rf-note .rf-notebare > .rf-small:not(.rf-fine) { padding: 0 16px; }
+  .rf-note .rf-notebare > .rf-small:not(.rf-fine) { display: block; }
+  .rf-note .rf-sugmode { background: var(--blue-soft); color: var(--blue-ink); border-color: transparent; font-weight: 600; }
+  .jb:has(> .jb-split[data-tab="feed"]) > .jb-runfoot { display: none; }
+  .top-right:has(> .rf-toprun) > .hp-bell { display: none; }
+  .rf-toprun { display: block; }
+  .rf-toprunbtn { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 12px 0 14px; border-radius: 99px; border: 1px solid var(--ink); background: var(--ink); color: var(--ws);
+    font: 600 14.5px Inter, system-ui, sans-serif; cursor: pointer; white-space: nowrap; box-shadow: var(--hd-sh); }
+  .rf-toprunbtn.going { width: 44px; padding: 0; justify-content: center; background: var(--hd-glass); color: var(--ink); border-color: var(--hd-glass-bd); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); }
+  .rf-topshade { position: fixed; inset: 0; z-index: 41; border: 0; padding: 0; background: rgba(10, 10, 20, .3); cursor: default; }
+  .rf-topmenu { position: fixed; z-index: 42; top: calc(env(safe-area-inset-top, 0px) + 62px); right: max(10px, env(safe-area-inset-right, 0px)); width: min(300px, calc(100vw - 20px)); box-sizing: border-box;
+    display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 18px; background: var(--card); border: 1px solid var(--bd); box-shadow: 0 20px 44px -16px rgba(0, 0, 0, .45); animation: rfTop .18s ease-out both; }
+  .rf-topmenu .jb-btn { width: 100%; height: 46px; justify-content: center; }
+  .rf-topmenu .jb-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  @keyframes rfTop { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+}
+@media (max-width: 860px) and (prefers-reduced-motion: reduce) { .rf-topmenu { animation: none; } }
 /* slice 3: Ask about this run (the approved mockup "Ask about a job run"): one box with two modes, suggestions, answer cards */
 .rf-modes { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .rf-mode { font: inherit; font-size: 13px; font-weight: 600; border-radius: 999px; padding: 6px 12px; border: 0; background: none; color: var(--mut); cursor: pointer; transition: background .25s, color .25s; }
