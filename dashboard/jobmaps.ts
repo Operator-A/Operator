@@ -29,6 +29,8 @@ import { CONNECTIONS, CONN_BY_ID, connHref, connMark, connOf, connOfId, type Con
 import type { MarkData } from "@/core/connection-marks";
 import { markOfModel } from "./step-marks";
 import { DRAFT_MODELS, type DraftTool } from "@/core/job-draft-rules";
+import { thinkingNow, thinkingSetting } from "@/core/thinking";
+import { THINKING_START, thinkingModel } from "@/core/thinking-rules";
 import { customMenu } from "@/core/tools/custom";
 import { hookStates, hostedExtras, type HostedExtras } from "@/integrations/mcp";
 import { EVENTS, type EventType } from "@/core/event-rules";
@@ -120,6 +122,8 @@ export interface EditorMenu {
   tasks?: { id: string; name: string; ready: boolean }[];
   /** Events a job may start on (job starts slice 1): listening once the tool's signing secret is saved on Live events */
   events?: EventChoice[];
+  /** The model a new model step starts on: the business's thinking model (docs/thinking-model.md) */
+  thinking?: string | null;
 }
 export interface EventChoice { type: EventType; tool: string; name: string; min: string; gets: string; listening: boolean; href: string }
 /** The events a job may start on, from code, each with whether this business's tool is listening. */
@@ -157,7 +161,7 @@ async function hostedLists(): Promise<Map<McpId, HostedExtras>> {
  * an action any step may be given; the rest of each connection's tools show with why a step can't pick them.
  */
 export async function editorMenu(): Promise<EditorMenu> {
-  const [h, keys, departments, teammates, custom, lists, tasks, hooks] = await Promise.all([getHealth(), builderModelKeys(), deptNames().catch(() => [] as string[]), teammateChoices().catch(() => [] as TeammateChoice[]), customMenuFor().catch((): CustomMenu => ({ tools: [], conns: [] })), hostedLists().catch(() => new Map<McpId, HostedExtras>()), taskFacts().catch(() => ({})), hookStates().catch(() => [])]);
+  const [h, keys, departments, teammates, custom, lists, tasks, hooks, thinking] = await Promise.all([getHealth(), builderModelKeys(), deptNames().catch(() => [] as string[]), teammateChoices().catch(() => [] as TeammateChoice[]), customMenuFor().catch((): CustomMenu => ({ tools: [], conns: [] })), hostedLists().catch(() => new Map<McpId, HostedExtras>()), taskFacts().catch(() => ({})), hookStates().catch(() => []), thinkingSetting().catch(() => THINKING_START)]);
   const menu = builderMenu([], h, custom, keys);
   const tool = (t: (typeof menu.tools)[number]) => ({ id: t.id, label: t.label, detail: t.detail, connected: t.connected });
   const readsAll = menu.tools.filter((t) => (t.kind === "read" || t.kind === "calculate") && !NOT_IN_JOBS.has(t.group));
@@ -211,23 +215,25 @@ export async function editorMenu(): Promise<EditorMenu> {
     videos: videoChoices(keys),
     tasks: Object.entries(tasks).map(([id, t]) => ({ id, name: t.name, ready: t.connected && !t.paused })).sort((a, b) => a.name.localeCompare(b.name)),
     events: eventChoices(hooks),
+    thinking: thinkingModel(thinking, MODEL_LIST.filter((m) => modelReady(m.id, keys)).map((m) => m.id), DRAFT_MODELS),
   };
 }
 
 /** What drafting a job from words may use: this business's connected tools and its ready models, best first (slice 4b). */
-export async function draftInputs(): Promise<{ tools: DraftTool[]; models: string[]; avail: Set<string>; pictures: string[] }> {
+export async function draftInputs(): Promise<{ tools: DraftTool[]; models: string[]; avail: Set<string>; pictures: string[]; effort: "low" | "medium" | "high" }> {
   const menu = await editorMenu();
   const tools: DraftTool[] = [
     // a draft holds catalog tools only (docs/job-maps.md): a turned-on server tool is picked by the owner in the editor
     ...menu.reads.filter((t) => t.connected && !isAddedToolId(t.id)).map((t) => ({ id: t.id, label: t.label, detail: t.detail, kind: "read" as const })),
     ...menu.actions.filter((t) => t.connected).map((t) => ({ id: t.id, label: t.label, detail: t.detail, kind: "action" as const })),
   ];
-  const ready = menu.models.filter((m) => m.ready).map((m) => m.id);
-  const models = [...DRAFT_MODELS.filter((m) => ready.includes(m)), ...ready.filter((m) => !DRAFT_MODELS.includes(m))];
+  // the business's thinking model first (docs/thinking-model.md), then OPERATOR's own order
+  const now = await thinkingNow(menu.models.filter((m) => m.ready).map((m) => m.id));
+  const models = now.order;
   // picture models with a key (the job chat writes picture steps, decided 2026-12-20): one that sees the pictures it looks at first
   const seen = (id: string) => { const m = imageModel(id); return m && takesPictures(m) ? 0 : 1; };
   const pictures = menu.pictures.filter((m) => m.ready).map((m) => m.id).sort((a, b) => seen(a) - seen(b));
-  return { tools, models, avail: new Set(tools.map((t) => t.id)), pictures };
+  return { tools, models, avail: new Set(tools.map((t) => t.id)), pictures, effort: now.wire };
 }
 
 /**

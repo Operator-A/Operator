@@ -123,10 +123,11 @@ const core = read("core/job-chat.ts");
 assert.match(core, /^import "server-only";/);
 assert.match(core, /withRun\(agent, CHAT_TRIGGER/, "each reply is a logged run of the drafter");
 assert.match(core, /tools: \[\]/, "one turn with no tools");
-assert.match(core, /maxOutFor\(m, tokensIn\(system \+ prompt\), JOB_CHAT_CAPS\.usd/, "priced inside the cap before the call");
+assert.match(core, /const inTokens = tokensIn\(system \+ prompt\)/, "priced inside the cap before the call");
+assert.match(core, /maxOutFor\(m, inTokens, JOB_CHAT_CAPS\.usd/, "priced inside the cap before the call");
 assert.ok(core.indexOf("repliesToday(agent)) >= JOB_CHAT_CAPS.perDay") < core.indexOf("withRun(agent"), "the daily cap is checked before the call");
 assert.match(core, /said >= JOB_CHAT_CAPS\.turns/, "the per-draft cap is checked before a message is kept");
-assert.match(core, /cleanDraft\(reply\.map, cat, allowed, model, \{ maxSteps: chatStepCap\(base\), own, pictures \}\)/, "the map a reply hands back is cleaned in code");
+assert.match(core, /cleanDraft\(reply\.map, cat, allowed, pick, \{ maxSteps: chatStepCap\(base\), own, pictures \}\)/, "the map a reply hands back is cleaned in code");
 assert.match(core, /diffMaps\(base, map, labels\)/, "what changed is worked out in code");
 assert.match(core, /readMap\(p\.live, cat\)/, "the editor's map is read like anything the editor saves");
 // only the owner's Save map / Save changes (saveFromTalk, the editor's own save) makes or changes a job

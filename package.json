@@ -122,6 +122,7 @@
     "check:job-library": "npx --yes tsx --conditions=react-server scripts/check-job-library.ts",
     "check:overview": "npx --yes tsx scripts/check-overview.ts",
     "check:overview-feed": "npx --yes tsx scripts/check-overview-feed.ts",
+    "check:thinking": "npx --yes tsx scripts/check-thinking.ts",
     "check:preflight-tools": "npx --yes tsx --conditions=react-server scripts/check-preflight-tools.ts",
     "check:no-drawers": "npx --yes tsx --conditions=react-server scripts/check-no-drawers.ts",
     "check:charts": "npx --yes tsx scripts/check-charts.ts",

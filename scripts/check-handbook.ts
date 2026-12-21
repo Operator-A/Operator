@@ -275,7 +275,7 @@ assert.match(read("docs/handbook.md"), /handbook card/);
   assert.match(iv, /withRun\(agentId, INTERVIEW_TRIGGER,/, "each message is a logged run of the company seat agent");
   assert.match(iv, /companySeat\(org\)/, "the company seat interviews");
   assert.match(iv, /maxCostUsd: INTERVIEW_CAP_USD/, "capped at $0.25 a message");
-  assert.match(iv, /interviewModel\(base\.model/, "the model floor applies");
+  assert.match(iv, /interviewModel\(picked \?\? base\.model/, "the model floor applies, to the thinking model when one is picked");
   assert.match(iv, /tools: chatTools\.map\(\(t\) => t\.id\)/, "the interview has only its two tools");
   assert.match(iv, /saveDraft\(section, ok\.fields, "interview"/, "Draft this section saves a draft, never a kept version");
   assert.match(iv, /const draftId = finished \? held\.draftId : null/, "a draft counts only from a finished run");
