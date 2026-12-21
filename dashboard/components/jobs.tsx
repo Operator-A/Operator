@@ -7,7 +7,7 @@ import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
 import { ASK_WORDS, givesPictures, moneyWords, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, pickChoices, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { jobFileFor } from "@/core/job-catalog-rules";
 import { OPERATOR_VERSION } from "@/core/version";
-import { AnswerStep, CheckStep, ClampWhy, ClearLine, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, AskBox, PauseRun, FeedComposer, StartRun, StepFold, StepLevel, StepOffer, StopRun, type FoldHead } from "./jobsClient";
+import { AnswerStep, CheckStep, ClampWhy, ClearLine, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, AskBox, PauseRun, FeedComposer, StartRun, StepFold, StepLevel, StepOffer, StopRun, TopRunMenu, type FoldHead } from "./jobsClient";
 import { Mark } from "./mark";
 import type { MarkData } from "@/core/connection-marks";
 import { stepMarks, type StepMarks } from "@/dashboard/step-marks";
@@ -393,7 +393,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
       <div className="rf-paused"><b>{pausedWords(steps)}.</b><span>Steps working now finish; nothing new starts until you carry on.</span><span className="rf-apbtns"><PauseRun jobId={job.id} runId={run.id} paused dark /><StopRun jobId={job.id} runId={run.id} /></span></div>
     )}
     {asksOk && asks.length > 0 && <RunAsks asks={asks} jobId={job.id} runId={run.id} titles={map.map((s) => s.title)} models={models} tz={tz} owner={owner} canAct={canAct} going={going} paused={paused} noteOpen={targets.length > 0} />}
-    <FeedComposer key={`${run.id}:${asks.length}`} ended={!going} jobId={job.id} runId={run.id} targets={targets} noteMax={NOTE_CAPS.chars} ask={canAct && asksOk ? { suggest: askSuggestions(map, steps, refused), left: askLeftWords(asks.length), can: asks.length < FEED_TALK_CAPS.perRun, max: FEED_TALK_CAPS.qChars } : null} />
+    <FeedComposer key={`${run.id}:${asks.length}`} ended={!going} jobId={job.id} runId={run.id} targets={targets} noteMax={NOTE_CAPS.chars} ask={canAct && asksOk ? { suggest: askSuggestions(map, steps, refused), left: askLeftWords(asks.length), short: `${Math.max(0, FEED_TALK_CAPS.perRun - asks.length)} left`, can: asks.length < FEED_TALK_CAPS.perRun, max: FEED_TALK_CAPS.qChars } : null} />
   </> : null;
   // Practice run and Run it: in the header, and on a phone under the steps (the approved mockup, decided 2026-12-14)
   const runButtons = <>
@@ -445,7 +445,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   return (
     <div className="dp jb">
       {/* keyed by run: Start moves to ?run=<new> on the same route, and the new run must open on its own first tab */}
-      <JobTabs key={run?.id ?? "none"} head={head} feedHead={feedHead} pill={run ? { title: job.title, sub: `${chip.label} · ${money(run.spent_usd)} of ${money(run.budget_usd)}` } : undefined} desk={desk && "files" in desk ? desk.files.length : null} recap={!!recap} feed={!!feed} first={firstTab(run, !!recap)}>
+      <JobTabs key={run?.id ?? "none"} head={head} feedHead={feedHead} pill={run ? { title: job.title, sub: `${chip.label} · ${money(run.spent_usd)} of ${money(run.budget_usd)}` } : undefined} topRun={canAct && run ? <TopRunMenu going={going} paused={paused}>{runButtons}</TopRunMenu> : null} desk={desk && "files" in desk ? desk.files.length : null} recap={!!recap} feed={!!feed} first={firstTab(run, !!recap)}>
         <Live runId={going && run ? run.id : null} sig={pulseKey(steps)}>
         {feed && <RunFeed feed={feed} slots={slots} sig={feed.items.map((x) => (x.kind === "step" ? `${x.id}:${x.look}:${x.acts.length}` : x.id)).join(",")} foot={feedFoot} />}
         {recap && run && <div className="jb-recapwrap"><RunRecap recap={recap} practice={run.practice} jobId={job.id} /></div>}

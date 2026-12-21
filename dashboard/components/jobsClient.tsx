@@ -131,6 +131,34 @@ export function PauseRun({ jobId, runId, paused, dark = false }: { jobId: string
   );
 }
 
+const noSubscribe = () => () => {};
+/**
+ * A run's feed on a phone (decided 2026-12-21, mockup "Your pick"): Run sits in the bell's place at the top right, so the
+ * ask box can take the full width at the bottom. It opens the same buttons as the page's foot: Practice run and Run it, or
+ * Pause after this step and Stop run while it goes. It goes in the header's right side; CSS hides the bell beside it.
+ */
+export function TopRunMenu({ going, paused = false, children }: { going: boolean; paused?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  // the header's right side, once the page is in the browser (none while the server draws it)
+  const at = useSyncExternalStore(noSubscribe, () => document.querySelector(".topbar .top-right"), () => null);
+  if (!at) return null;
+  const label = !going ? "Run" : paused ? "Paused" : "Running";
+  return createPortal(
+    <div className="rf-toprun" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+      <button type="button" className={`rf-toprunbtn${going ? " going" : ""}`} aria-expanded={open} aria-controls="rf-topmenu" onClick={() => setOpen((o) => !o)}>
+        {going ? <i className={`rf-toprundot${paused ? " paused" : ""}`} aria-hidden="true" /> : <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>}
+        {label}
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {open && <>
+        <button type="button" className="rf-topshade" aria-label="Close" onClick={() => setOpen(false)} />
+        <div className="rf-topmenu" id="rf-topmenu">{children}</div>
+      </>}
+    </div>,
+    at,
+  );
+}
+
 /** Clear on the Runs box's waiting line (job starts slice 1): an approver's tap; the waiting starts are skipped. */
 export function ClearLine({ jobId }: { jobId: string }) {
   const [busy, start] = useTransition();
@@ -147,7 +175,7 @@ export function ClearLine({ jobId }: { jobId: string }) {
  * The feed's note box (run feed slice 2, mockup "Job run chat feed", the composer): a note to a model or tool step that
  * hasn't started, told to it as the owner's words when it starts. It never approves a card or changes who it goes to.
  */
-export function NoteBox({ jobId, runId, targets, max, bare = false }: { jobId: string; runId: string; targets: readonly { key: string; n: number; title: string; note: string | null }[]; max: number; bare?: boolean }) {
+export function NoteBox({ jobId, runId, targets, max, bare = false, lead = null }: { jobId: string; runId: string; targets: readonly { key: string; n: number; title: string; note: string | null }[]; max: number; bare?: boolean; lead?: ReactNode }) {
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
   const [to, setTo] = useState(targets[0]?.key ?? "");
@@ -157,7 +185,7 @@ export function NoteBox({ jobId, runId, targets, max, bare = false }: { jobId: s
   const send = (v: string) => start(async () => { const r = await run(() => noteJobStep(jobId, runId, t.key, v)); setToast(r); if (r.ok) setText(""); });
   return (
     <form className={bare ? "rf-notebare" : "rf-note"} onSubmit={(e) => { e.preventDefault(); if (text.trim()) send(text); }}>
-      <div className="rf-notefor"><span className="rf-small">Note to</span>
+      <div className="rf-notefor">{lead}<span className="rf-small">Note to</span>
         {targets.map((x, i) => <button key={x.key} type="button" className={`rf-target${x.key === t.key ? " on" : ""}`} aria-pressed={x.key === t.key} onClick={() => setTo(x.key)}>{x.n} · {x.title}{i === 0 ? " (next)" : ""}</button>)}
       </div>
       {t.note && <span className="rf-small">Your note now: “{t.note}” <button type="button" className="rf-linkbtn" disabled={busy} onClick={() => send("")}>Take it off</button></span>}
@@ -166,7 +194,7 @@ export function NoteBox({ jobId, runId, targets, max, bare = false }: { jobId: s
         <input id="rf-note-in" className="rf-notein" value={text} maxLength={max} disabled={busy} placeholder={`Tell step ${t.n} something before it starts`} onChange={(e) => setText(e.target.value)} />
         <button type="submit" className="jb-btn dark rf-send" aria-label="Send note" disabled={busy || !text.trim()}>↑</button>
       </div>
-      <span className="rf-small">Goes to that step as your words when it starts. A note never approves a card or changes who it goes to.</span>
+      <span className="rf-small rf-fine">Goes to that step as your words when it starts. A note never approves a card or changes who it goes to.</span>
       <Toast t={toast} onDone={() => setToast(null)} />
     </form>
   );
@@ -177,7 +205,7 @@ export function NoteBox({ jobId, runId, targets, max, bare = false }: { jobId: s
  * goes, Note to a step. A question shows at once as your bubble with OPERATOR reading the run; the answer arrives with the
  * page's redraw. Asking never approves, restarts or sends anything.
  */
-export function FeedComposer({ jobId, runId, targets, noteMax, ask, ended = false }: { ended?: boolean; jobId: string; runId: string; targets: readonly { key: string; n: number; title: string; note: string | null }[]; noteMax: number; ask: { suggest: readonly string[]; left: string; can: boolean; max: number } | null }) {
+export function FeedComposer({ jobId, runId, targets, noteMax, ask, ended = false }: { ended?: boolean; jobId: string; runId: string; targets: readonly { key: string; n: number; title: string; note: string | null }[]; noteMax: number; ask: { suggest: readonly string[]; left: string; short: string; can: boolean; max: number } | null }) {
   const [mode, setMode] = useState<"ask" | "note">(ask ? "ask" : "note");
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
@@ -211,17 +239,21 @@ export function FeedComposer({ jobId, runId, targets, noteMax, ask, ended = fals
             : <span className="rf-mode off">Note to a step · {ended ? "run ended" : "no step left to start"}</span>}
           {m === "ask" && ask && <span className="rf-small rf-left">{ask.left}</span>}
         </div>
-        {m === "note" ? <NoteBox jobId={jobId} runId={runId} targets={targets} max={noteMax} bare /> : ask && (
+        {m === "note" ? <NoteBox jobId={jobId} runId={runId} targets={targets} max={noteMax} bare lead={ask && <button type="button" className="rf-sug rf-sugmode phone-only" onClick={() => setMode("ask")}>Ask about this run</button>} /> : ask && (
           <form className="rf-notebare" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-            {ask.suggest.length > 0 && ask.can && (
-              <div className="rf-sugs">{ask.suggest.map((q) => <button key={q} type="button" className="rf-sug" disabled={busy} onClick={() => send(q)}>{q}</button>)}</div>
+            {/* on a phone (decided 2026-12-21, mockup "Your pick"): one swipeable row, Note to a step first while steps can take one */}
+            {((ask.suggest.length > 0 && ask.can) || targets.length > 0) && (
+              <div className="rf-sugs">
+                {targets.length > 0 && <button type="button" className="rf-sug rf-sugmode phone-only" onClick={() => setMode("note")}>✎ Note to a step</button>}
+                {ask.can && ask.suggest.map((q) => <button key={q} type="button" className="rf-sug" disabled={busy} onClick={() => send(q)}>{q}</button>)}
+              </div>
             )}
             <div className="rf-noterow">
               <label htmlFor="rf-ask-in" className="rf-sr">Your question about this run</label>
-              <input id="rf-ask-in" className="rf-notein" value={text} maxLength={ask.max} disabled={busy || !ask.can} placeholder={ask.can ? "Ask why a step did something, what it read, what changed…" : "No questions left for this run"} onChange={(e) => setText(e.target.value)} />
+              <input id="rf-ask-in" className="rf-notein" value={text} maxLength={ask.max} disabled={busy || !ask.can} placeholder={ask.can ? `Ask about this run · ${ask.short}` : "No questions left for this run"} aria-describedby="rf-ask-fine" onChange={(e) => setText(e.target.value)} />
               <button type="submit" className="jb-btn dark rf-send" aria-label="Ask" disabled={busy || !ask.can || !text.trim()}>↑</button>
             </div>
-            <span className="rf-small">Answers come only from this run. Asking never approves, restarts or sends anything.</span>
+            <span className="rf-small rf-fine" id="rf-ask-fine">Answers come only from this run. Asking never approves, restarts or sends anything.</span>
           </form>
         )}
         <Toast t={toast} onDone={() => setToast(null)} />

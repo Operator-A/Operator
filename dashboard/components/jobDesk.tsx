@@ -75,9 +75,9 @@ const TabCtx = createContext<((t: Tab) => void) | null>(null);
  * `first` is where the page opens: a running run on its feed, a finished one on its recap. A link to a step's place in the
  * feed (#rf-s4, from the Inbox) opens the feed there.
  * While the feed shows, the page's big header gives way to a small one (`feedHead`) and the phone pill names the job
- * (`pill`), as in the approved mockup (decided 2026-12-18).
+ * (`pill`), as in the approved mockup (decided 2026-12-18), and on a phone Run takes the bell's place (`topRun`, decided 2026-12-21).
  */
-export function JobTabs({ desk, recap = false, feed = false, first, head, feedHead, pill, children }: { desk: number | null; recap?: boolean; feed?: boolean; first?: Tab; head?: ReactNode; feedHead?: ReactNode; pill?: PhoneTitleNow; children: ReactNode }) {
+export function JobTabs({ desk, recap = false, feed = false, first, head, feedHead, pill, topRun = null, children }: { desk: number | null; recap?: boolean; feed?: boolean; first?: Tab; head?: ReactNode; feedHead?: ReactNode; pill?: PhoneTitleNow; topRun?: ReactNode; children: ReactNode }) {
   const [tab, setTab] = useState<Tab>(first ?? (recap ? "recap" : "run"));
   const small = feed && tab === "feed" && !!feedHead;
   const pillTitle = small && pill ? pill.title : null;
@@ -100,6 +100,8 @@ export function JobTabs({ desk, recap = false, feed = false, first, head, feedHe
   return (
     <TabCtx.Provider value={setTab}>
       {small ? feedHead : head}
+      {/* on the feed, a phone's Run moves to the header's top right (decided 2026-12-21) */}
+      {small && topRun}
       <nav className="jd-tabs phone-only" aria-label="Job page">
         {tabs.map(([k, label]) => <button key={k} type="button" className={tab === k ? "on" : ""} aria-pressed={tab === k} onClick={() => setTab(k as Tab)}>{label}</button>)}
       </nav>
