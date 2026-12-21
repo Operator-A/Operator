@@ -11,7 +11,7 @@ import { startedNote, type StartFacts } from "@/core/job-start-rules";
 // category, and the gateway and integrations never read them (lint).
 import { cleanRecap, type RecapLayout } from "@/core/recap-layout-rules";
 import { db } from "@/core/db";
-import { overviewSig, stepId, whoCounts, type DayRow } from "./overview-rules";
+import { changedSince, overviewSig, stepId, whoCounts, type DayRow } from "./overview-rules";
 import { saveSpecVersion, activateSpecVersion, RUN_LIMITS, type AgentSpec } from "@/core/agent-spec";
 import { MAX_ACTIONS, runExplore } from "@/core/runner";
 import { withRun } from "@/core/runs";
@@ -197,11 +197,15 @@ export async function getJob(id: string, runId?: string | null): Promise<{ job: 
   if (j.error || r.error) return { missing: missing((j.error ?? r.error)!.message) };
   if (!j.data) return null;
   const runs = (r.data ?? []).map((x) => asRun(x as Record<string, unknown>));
-  const run = (runId && runs.find((x) => x.id === runId)) || runs[0] || null;
+  const job = asJob(j.data as Record<string, unknown>);
+  // the run asked for, else the latest; but not an ended run of an older version (fix 2026-12-21): after a save the page
+  // shows the map as saved now, and the old run stays one tap away under Runs
+  const latest = runs[0] && (runs[0].state === "running" || !changedSince(job, runs[0])) ? runs[0] : null;
+  const run = (runId && runs.find((x) => x.id === runId)) || latest;
   const { data: s, error } = run ? await db().from("job_map_steps").select(S_COLS).eq("run_id", run.id).order("idx") : { data: [], error: null };
   if (error) return { missing: missing(error.message) };
   const [steps, n] = await Promise.all([withAsks((s ?? []).map((x) => asStep(x as Record<string, unknown>))), run ? notesOf(run.id).catch(() => null) : Promise.resolve(null)]);
-  return { job: asJob(j.data as Record<string, unknown>), runs, run: run && n ? { ...run, pause_after: n.pauseAfter } : run, steps: n ? steps.map((x) => (n.notes.has(x.id) ? { ...x, note: n.notes.get(x.id)! } : x)) : steps, notesOk: !!n?.ok };
+  return { job, runs, run: run && n ? { ...run, pause_after: n.pauseAfter } : run, steps: n ? steps.map((x) => (n.notes.has(x.id) ? { ...x, note: n.notes.get(x.id)! } : x)) : steps, notesOk: !!n?.ok };
 }
 /** The Overview map's poll (docs/overview.md): the steps of every running run, as one signature, so the map is drawn again
  *  only when a step changed. Reads only. */

@@ -135,8 +135,8 @@ export const lineWords = (l: JobLine) => `${l.start} · ${l.ran ? l.ran.words : 
 export interface OvDept { name: string; jobs: OvJob[]; byAi: number; total: number }
 export interface Overview { depts: OvDept[]; who: Record<Who, number>; now: Record<Now, number>; working: boolean; sig: string }
 
-interface JobIn { id: string; title: string; steps: JobStep[]; start?: JobStart; department?: string | null }
-interface RunIn { id: string; job_id: string; practice: boolean; state: "running" | "done" | "stopped"; steps: JobStep[]; started_at: string; started_by?: string | null; start_label?: string | null }
+interface JobIn { id: string; title: string; steps: JobStep[]; start?: JobStart; department?: string | null; version?: number }
+interface RunIn { id: string; job_id: string; practice: boolean; state: "running" | "done" | "stopped"; steps: JobStep[]; version?: number; started_at: string; started_by?: string | null; start_label?: string | null }
 interface StepIn { run_id: string; key: string; state: StepState; why: string | null }
 
 /** A step's id across jobs: keys repeat from job to job, so the job goes first. */
@@ -153,6 +153,13 @@ export function overviewSig(rows: readonly { run_id: string; key: string; state:
   return rows.map((r) => `${r.run_id}/${r.key}:${r.state}`).sort().join(",");
 }
 
+/** Whether a job was saved after its run started: a newer version, or (before versions are handed in) other steps. */
+export function changedSince(j: Pick<JobIn, "steps" | "version">, run: Pick<RunIn, "steps" | "version">): boolean {
+  if (typeof j.version === "number" && typeof run.version === "number") return j.version !== run.version;
+  const keys = (m: readonly JobStep[]) => m.map((s) => `${s.key}:${s.kind}:${s.title}`).join("|");
+  return keys(j.steps) !== keys(run.steps);
+}
+
 /** Every department's jobs and their steps as squares, with the counts the legend shows. */
 /** `clock`, `mayRun` and `waiting` (starts in line per job) work out each job's line (when it last ran, Run): the business's time zone, and whether the member may start runs. */
 export function overviewOf(jobs: readonly JobIn[], runs: ReadonlyMap<string, RunIn>, steps: ReadonlyMap<string, readonly StepIn[]>, allow: ReadonlySet<string> = new Set(), clock: Clock = { now: Date.now(), tz: DEFAULT_TZ }, mayRun = false, waiting: ReadonlyMap<string, number> = new Map()): Overview {
@@ -164,12 +171,14 @@ export function overviewOf(jobs: readonly JobIn[], runs: ReadonlyMap<string, Run
     let byAi = 0, total = 0;
     const out = g.jobs.map((j): OvJob => {
       const run = runs.get(j.id) ?? null;
-      const rows = run ? steps.get(run.id) ?? [] : [];
+      // a run's own copy of the map, so the squares match the steps it ran; once it has ended and the job was saved since
+      // (fix 2026-12-21), the job as saved now, so a changed map shows its new steps before the next run
+      const ranOld = !!run && run.state !== "running" && changedSince(j, run);
+      const rows = run && !ranOld ? steps.get(run.id) ?? [] : [];
       if (run?.state === "running") live.push(...rows);
       const stopped = run?.state === "stopped";
-      // a run's own copy of the map, so the squares match the steps it ran
-      const map = run ? run.steps : j.steps;
-      const href = run ? `/jobs/${j.id}?run=${run.id}` : `/jobs/${j.id}`;
+      const map = run && !ranOld ? run.steps : j.steps;
+      const href = run && !ranOld ? `/jobs/${j.id}?run=${run.id}` : `/jobs/${j.id}`;
       const sq = map.map((s): OvStep => {
         const r = rows.find((x) => x.key === s.key);
         // a Claude task step holding is working, in Claude, not waiting on the owner (decided 2026-12-14)
