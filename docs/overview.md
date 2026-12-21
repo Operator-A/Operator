@@ -11,14 +11,18 @@ which are still yours, and where every job stands right now. Spec: "OPERATOR: Ov
 - **Squares** are the steps of a job's latest run (that run's own copy of the map), else of the saved map. Each carries
   its doer's mark (spark, eye, person, hash), so who does it reads without colour too. On a phone the step names under
   the squares are hidden; tap a square to see it.
-- **Who does it** colours a square by its doer (`whoOf` in `core/overview-rules.ts`):
+- One view (decided 2026-12-21): a square's colour says who does the step, and where it stands now is drawn on top of
+  that colour. There is no lens to flip.
+- **Who does it** is the square's colour, by its doer (`whoOf` in `core/overview-rules.ts`):
   - AI does it: a model step, or a tool step whose doer is at Allow.
   - AI drafts, you check: a tool step at Ask me (every new write tool starts there), or a model step with Check it first.
   - You do it: your own step. Code works it out: a code step.
-- **Right now** colours it by its row in the latest run (`nowOf`): Working (queued or doing; it pulses), Waiting on you
-  (your step, or a card it holds on), Blocked, Done, Not yet (no run yet, waiting, or an unfinished step of a stopped run).
-- The legend counts each colour; code works out every count. The person's last pick is kept on their browser
-  (`ov-lens`); the first visit shows Right now.
+- **Right now** is drawn on top, from its row in the latest run (`nowOf`): Working pulses (queued or doing); Waiting on
+  you gets an orange ring and an orange dot top right (your step, or a card it holds on); Blocked gets a red ring and a
+  red "!" top right; Not yet is faded (no run yet, waiting, or an unfinished step of a stopped run); Done is the plain
+  colour. The connection's badge keeps the bottom right corner, so the two never cover each other.
+- The key is one row: the who colours with their counts (Code only once a job has a code step, `keyWho`), then Needs you
+  and Blocked with theirs (`KEY_NOW`). Code works out every count.
 - **Tap a square** for the step: its department and job, who does it with its level, where it stands and why (a blocked
   step's reason in one line, the run's words, shown as data), with Open in Inbox for a card, Do it for your own step, and
   Open job.
@@ -50,8 +54,8 @@ which are still yours, and where every job stands right now. Spec: "OPERATOR: Ov
 ## On a phone (decided 2026-12-13, header 2026-12-14)
 
 The floating pill at the top of every phone page says "Overview", so the page drops its own title. One filled control:
-New job is a round + at the end of the light row that holds Map / List (as icons) and the lens (on the list, at the end
-of the Map / List row). The legend is one row of chips that scrolls sideways. The tapped step is a sheet
+New job is a round + at the end of the row that holds Map / List, each with its icon and word (on the list, at the end of
+the Map / List row). The legend is one row of chips that scrolls sideways. The tapped step is a sheet
 from the bottom that shows only after a tap and closes with ×; nothing covers the map until then. Desktop is unchanged.
 
 ## Moving

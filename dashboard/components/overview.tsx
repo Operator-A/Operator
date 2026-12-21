@@ -1,9 +1,10 @@
 "use client";
 // The Overview map (docs/overview.md, decided 2026-12-13), ported from the approved mockup (boards "Overview, desktop" and
-// "Overview, phone"): each department's jobs as a bundle of squares, one per step, coloured by who does it or where it
-// stands now; tap a square to see the step. Code worked out every square and count (core/overview-rules.ts). The only
+// "Overview, phone"): each department's jobs as a bundle of squares, one per step. One view (decided 2026-12-21, mockup
+// "Overview with one map view and a run feed"): a square's colour is who does the step, and where it stands now is drawn on
+// top (a pulse, an orange ring and dot, a red ring and "!", faded while it hasn't happened); tap a square to see the step. Code worked out every square and count (core/overview-rules.ts). The only
 // reads from here are the poll while a step works, which draws the page again only when a step's state changed.
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { overviewPulseOf } from "@/dashboard/jobmapActions";
@@ -16,7 +17,7 @@ import { useSwipeDown } from "@/dashboard/components/sheetTouch";
 import type { MarkData } from "@/core/connection-marks";
 import type { RecapCard } from "@/core/recap-rules";
 import { RecapLine } from "@/dashboard/components/recapThumb";
-import { CHIP_WORDS, LENS_KEY, type JobLine, NOW_ORDER, NOW_WORDS, WHO_LONG, WHO_ORDER, WHO_WORDS, readLens, type JobChip, type ReadyStep, type ThenNow, type TimeBar, type Lens, type Now, type Overview, type OvStep, type Who } from "@/core/overview-rules";
+import { CHIP_WORDS, KEY_NOW, KEY_WORDS, type JobLine, NOW_WORDS, WHO_LONG, WHO_ORDER, WHO_WORDS, keyWho, type JobChip, type ReadyStep, type ThenNow, type TimeBar, type Now, type Overview, type OvStep, type Who } from "@/core/overview-rules";
 
 const CHIP_CLS: Readonly<Record<JobChip, string>> = { running: "blue", practice: "blue", yours: "you", blocked: "red", done: "green", stopped: "grey", new: "grey" };
 
@@ -49,19 +50,12 @@ function useMovement(working: boolean, sig: string) {
   }, [working, sig, router]);
 }
 
-// the lens the person last picked, kept on their browser (first visit: Right now)
-let picked: Lens | null = null;
-const lensNow = (): Lens => { try { return readLens(localStorage.getItem(LENS_KEY) ?? picked); } catch { return readLens(picked); } };
-const onLens = (cb: () => void) => { window.addEventListener(LENS_KEY, cb); window.addEventListener("storage", cb); return () => { window.removeEventListener(LENS_KEY, cb); window.removeEventListener("storage", cb); }; };
-
 /** marks: each step's connections by "<job id>/<step key>", from the profiles in code (decided 2026-12-15): the first rides
  *  in the square's corner as a small badge, all of them show in the step's panel. */
 /** recaps: each job's last ended run's recap as a row, by job id (run recaps slice 3), shown under the job's name. */
 export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob, marks = {}, recaps = {} }: { ov: Overview; time: ThenNow | null; ready: readonly ReadyStep[]; owner: boolean; viewSwitch?: ReactNode; newJob?: ReactNode; marks?: Readonly<Record<string, readonly MarkData[]>>; recaps?: Readonly<Record<string, RecapCard>> }) {
-  const lens = useSyncExternalStore(onLens, lensNow, () => readLens(null));
   const [sel, setSel] = useState<string | null>(null);
   const swipe = useSwipeDown<HTMLElement>({ onClose: () => setSel(null), media: "(max-width: 720px)" });
-  const pick = (l: Lens) => { try { localStorage.setItem(LENS_KEY, l); } catch { /* private mode: not kept */ } window.dispatchEvent(new Event(LENS_KEY)); picked = l; };
   useMovement(ov.working, ov.sig);
 
   // the tapped step, else the first one waiting on you, else none
@@ -69,27 +63,25 @@ export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob, marks 
   const id = (jobId: string, key: string) => `${jobId}/${key}`;
   const chosen = all.find((x) => id(x.j.id, x.s.key) === sel) ?? all.find((x) => x.s.now === "you") ?? null;
 
-  const legend = lens === "who"
-    ? WHO_ORDER.map((k) => ({ k, label: WHO_WORDS[k], n: ov.who[k], cls: `w-${k}` }))
-    : NOW_ORDER.map((k) => ({ k, label: NOW_WORDS[k], n: ov.now[k], cls: `n-${k}` }));
-  const sqCls = (s: OvStep) => `ov-sq ${lens === "who" ? `w-${s.who}` : `n-${s.now}`}`;
+  // one key row: who does the steps, then the two states that need the person (counts from code)
+  const legend = [
+    ...keyWho(ov.who).map((k) => ({ k, label: WHO_WORDS[k], n: ov.who[k], cls: `w-${k}`, tone: "" })),
+    ...KEY_NOW.map((k) => ({ k, label: KEY_WORDS[k] ?? NOW_WORDS[k], n: ov.now[k], cls: `s-${k}`, tone: ` ov-key-${k}` })),
+  ];
+  const sqCls = (s: OvStep) => `ov-sq w-${s.who} s-${s.now}`;
 
   if (!all.length) return null;
   return (
     <div className="ov">
       <div className="ov-bar">
-        {/* phone: Map / List, the lens and New job share one light row */}
+        {/* phone: Map / List with their words and New job share one row (one view, decided 2026-12-21) */}
         <div className="ov-tools">
         {viewSwitch}
-        <div role="group" aria-label="Colour the squares by" className="ov-lens">
-          <button type="button" aria-pressed={lens === "who"} className={lens === "who" ? "on" : ""} onClick={() => pick("who")}>Who does it</button>
-          <button type="button" aria-pressed={lens === "now"} className={lens === "now" ? "on" : ""} onClick={() => pick("now")}>Right now</button>
-        </div>
         {/* phone: New job is the round + at the end of this row (decided 2026-12-14); hidden on wide screens */}
         {newJob}
         </div>
-        <div className="ov-legend">
-          {legend.map((l) => <span key={l.k}><Swatch cls={l.cls} />{l.label} <b>{l.n}</b></span>)}
+        <div className="ov-legend" aria-label="Key">
+          {legend.map((l) => <span key={l.cls} className={l.tone.trim() || undefined}><Swatch cls={l.cls} />{l.label} <b>{l.n}</b></span>)}
         </div>
       </div>
       <div className="ov-split">
@@ -113,6 +105,9 @@ export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob, marks 
                           <button type="button" className={`${sqCls(s)}${on ? " sel" : ""}`} onClick={() => setSel(id(j.id, s.key))}
                             aria-label={`${s.title}, ${WHO_WORDS[s.who]}, ${NOW_WORDS[s.now]}${marks[`${j.id}/${s.key}`]?.length ? `, uses ${marks[`${j.id}/${s.key}`]!.map((m) => m.name).join(" and ")}` : ""}`} aria-pressed={!!on}>
                             <DoerIcon who={s.who} />
+                            {/* where it stands, top right (the connection's badge keeps the bottom right) */}
+                            {s.now === "you" && <span className="ov-mark you" aria-hidden="true" />}
+                            {s.now === "block" && <span className="ov-mark block" aria-hidden="true">!</span>}
                             {marks[`${j.id}/${s.key}`]?.[0] && <span className="ov-badge"><Mark m={marks[`${j.id}/${s.key}`]![0]} size="s" /></span>}
                           </button>
                           <span className="ov-lbl">{s.title}</span>
@@ -134,7 +129,7 @@ export function OverviewMap({ ov, time, ready, owner, viewSwitch, newJob, marks 
                 <span className="jb-lab">{chosen.d} · {chosen.j.title}</span>
                 <b className="ov-sname">{chosen.s.title}</b>
                 <div className="ov-fact"><Swatch cls={`w-${chosen.s.who}`} />{WHO_LONG[chosen.s.who]}</div>
-                <div className="ov-fact"><Swatch cls={`n-${chosen.s.now}`} />{NOW_WORDS[chosen.s.now as Now]}{chosen.s.note && chosen.s.note !== NOW_WORDS[chosen.s.now] ? `: ${chosen.s.note}` : ""}</div>
+                <div className="ov-fact"><Swatch cls={`s-${chosen.s.now}`} />{NOW_WORDS[chosen.s.now as Now]}{chosen.s.note && chosen.s.note !== NOW_WORDS[chosen.s.now] ? `: ${chosen.s.note}` : ""}</div>
                 {marks[`${chosen.j.id}/${chosen.s.key}`]?.length ? <div className="ov-fact ov-uses">{marks[`${chosen.j.id}/${chosen.s.key}`]!.map((m) => <span key={m.name}><Mark m={m} size="s" />{m.name}</span>)}</div> : null}
                 <div className="ov-acts">
                   {chosen.s.inbox && <Link href="/inbox" className="jb-btn dark">Open in Inbox</Link>}

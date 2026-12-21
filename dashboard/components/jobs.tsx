@@ -606,12 +606,12 @@ function BlockBox({ jobId, stepId, why, kind, canAct, owner }: { jobId: string; 
   );
 }
 
-/** Map / List. Words on desktop; icons on a phone, where on the map it shares the lens row (decided 2026-12-13). */
 // the phone's New job (decided 2026-12-14, the approved mockup): one round + at the end of the Overview's control row
 export function NewJobPlus() {
   return <Link href="/jobs/new" className="ov-plus" aria-label="New job"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></Link>;
 }
 
+/** Map / List. Words on desktop; icon and word on a phone, filling the map's control row (decided 2026-12-21). */
 function ViewSwitch({ view, where }: { view: "map" | "list"; where: "head" | "bar" }) {
   const ic = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, "aria-hidden": true };
   return (

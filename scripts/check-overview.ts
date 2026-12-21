@@ -1,13 +1,13 @@
 // The Overview map (docs/overview.md, decided 2026-12-13): who does each step (AI, AI drafts and you check, you, code) for
 // every doer kind and hand-off level, where each step stands from its row in the job's latest run (stopped and practice
 // runs too), the job's chip, the legend counts, departments A to Z with No department last, the poll's signature, the
-// remembered lens, and the wiring: Home is the map with a List view, /jobs opens the list, the menu says Overview, the
+// one view (who as colour, state on top), and the wiring: Home is the map with a List view, /jobs opens the list, the menu says Overview, the
 // poll only reads (viewer, READ_ONLY) and redraws only on a change, the rules ask no model, and the page reads in one round.
 // Slice 2: Allow levels per job, the daily who-does-it counts, then/now bars and Ready to hand off (owner only).
 // Run: npm run check:overview
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { FIRST_LENS, NOW_WORDS, jobLine, lineWords, ranBy, startsOf, whenWords, THEN_DAYS, WHO_WORDS, minusDays, nowOf, overviewOf, overviewSig, readLens, readyOf, stepId, thenNow, whoCounts, whoOf } from "../core/overview-rules";
+import { KEY_NOW, KEY_WORDS, NOW_WORDS, keyWho, jobLine, lineWords, ranBy, startsOf, whenWords, THEN_DAYS, WHO_WORDS, minusDays, nowOf, overviewOf, overviewSig, readyOf, stepId, thenNow, whoCounts, whoOf } from "../core/overview-rules";
 import { nextStart, type JobStart, type JobStep } from "../core/jobmap-rules";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -104,8 +104,10 @@ assert.deepEqual(ready.map((r) => `${r.jobId}/${r.key}:${r.clean}`), ["j4/b:30",
 assert.equal(ready[0].job, "Email"); assert.equal(ready[0].of, 30);
 assert.equal(readyOf(jobs, new Map(), 30).length, 0);
 
-// the lens
-assert.equal(FIRST_LENS, "now"); assert.equal(readLens(null), "now"); assert.equal(readLens("who"), "who"); assert.equal(readLens("x"), "now");
+// one view (decided 2026-12-21): no lens; the key is who does the steps, then Needs you and Blocked
+assert.deepEqual([...KEY_NOW], ["you", "block"]); assert.equal(KEY_WORDS.you, "Needs you"); assert.equal(KEY_WORDS.block, "Blocked");
+assert.deepEqual(keyWho({ ai: 3, check: 1, you: 2, code: 0 }), ["ai", "check", "you"], "code joins the key only once a job has a code step");
+assert.deepEqual(keyWho({ ai: 0, check: 0, you: 0, code: 1 }), ["ai", "check", "you", "code"]);
 
 // wiring
 const rules = read("core/overview-rules.ts");
@@ -124,7 +126,7 @@ assert.ok(/"dashboard\/jobmapActions\.ts:overviewPulseOf"/.test(read("scripts/ch
 const view = read("dashboard/components/overview.tsx");
 assert.ok(/if \(!working\) return;/.test(view) && /s !== sig\) \{ dead = true; router\.refresh\(\); \} \/\/ refresh-ok/.test(view), "it polls only while a step works and redraws only on a change");
 assert.ok(/document\.visibilityState !== "visible"/.test(view) && /PULSE_MS/.test(view), "no polling in a hidden tab");
-assert.ok(/prefers-reduced-motion[\s\S]*\.jb \*/.test(read("app/globals.css")) && /\.ov-sq\.n-now \{ animation: ov-pulse/.test(read("app/globals.css")), "the pulse stops under reduced motion");
+assert.ok(/prefers-reduced-motion[\s\S]*\.jb \*/.test(read("app/globals.css")) && /\.ov-sq\.s-now \{ animation: ov-pulse/.test(read("app/globals.css")), "the pulse stops under reduced motion");
 const core = read("core/jobmaps.ts");
 assert.ok(/export const allowedOf[^\n]*x\.level !== "draft"/.test(core), "a step is AI does it only off Ask me, from its doer's level");
 assert.ok(/snapHandoffDay\(now, tz\)\.catch/.test(read("app/api/dispatch/route.ts")), "the scheduler counts the day and never stops on it");
@@ -134,10 +136,17 @@ assert.ok(/org_id uuid not null/.test(mig) && /create policy org_rows on handoff
 assert.ok(/import \{ SplitBar \} from "@\/dashboard\/components\/charts"/.test(view), "the bars are visx (shared SplitBar), not hand-made");
 assert.ok(/owner \? <StepOffer/.test(view) && /export async function answerStepOffer[^{]*\{\s*const \{ me, no \} = await asRole\("owner"\)/.test(acts), "only the owner hands a step off");
 // phone header (decided 2026-12-14, the floating pill): the pill names the page, so the title goes; New job is the round +
-// at the end of the Map / List and lens row (on the list, at the end of the Map / List row); the step sheet only after a tap
+// at the end of the Map / List row (on the list, at the end of the Map / List row); the step sheet only after a tap
 const css = read("app/globals.css");
-assert.ok(/newJob=\{owner \? <NewJobPlus \/> : null\}/.test(jobsView) && /viewSwitch=\{<ViewSwitch view="map" where="bar" \/>\}/.test(jobsView), "New job is the round +; Map / List and the lens share its row");
-assert.ok(/\{viewSwitch\}[\s\S]*Right now<\/button>\s*<\/div>[\s\S]{0,160}\{newJob\}\s*<\/div>/.test(view), "the + closes the tools row, after the lens");
+assert.ok(/newJob=\{owner \? <NewJobPlus \/> : null\}/.test(jobsView) && /viewSwitch=\{<ViewSwitch view="map" where="bar" \/>\}/.test(jobsView), "New job is the round +; Map / List share its row");
+assert.ok(/\{viewSwitch\}[\s\S]{0,200}\{newJob\}\s*<\/div>/.test(view), "the + closes the tools row, after Map / List");
+// one square says both (decided 2026-12-21): colour = who, state on top; the lens and its saved pick are gone
+assert.ok(/const sqCls = \(s: OvStep\) => `ov-sq w-\$\{s\.who\} s-\$\{s\.now\}`/.test(view), "every square carries who and where it stands");
+assert.ok(!/lens|Lens|ov-lens|Right now<\/button>/.test(view) && !/LENS_KEY|readLens|FIRST_LENS/.test(read("core/overview-rules.ts")), "no lens left to flip");
+assert.ok(/s\.now === "you" && <span className="ov-mark you"/.test(view) && /s\.now === "block" && <span className="ov-mark block" aria-hidden="true">!<\/span>/.test(view), "needs you and blocked get their marks, top right");
+for (const r of [/\.ov-sq\.s-todo \{ opacity: \.4; \}/, /\.ov-sq\.s-you \{ box-shadow: [^}]*#F26B4E/, /\.ov-sq\.s-block \{ box-shadow: [^}]*#E5484D/, /\.ov-mark \{ position: absolute; top: -5px; right: -5px;/, /\.ov-badge \{ position: absolute; right: -6px; bottom: -6px;/])
+  assert.ok(r.test(read("app/globals.css")), `state style: ${r}`);
+assert.ok(!/\.n-(done|now|you|block|todo)\b/.test(read("app/globals.css")), "the old state colours are gone");
 assert.ok(/owner && view === "list" && <NewJobPlus \/>/.test(jobsView), "the list keeps its + in the head");
 assert.ok(/\.ov-page \.jb-title, \.ov-page \.ov-new, \.ov-page\.map \.jb-head \{ display: none; \}/.test(css), "on a phone the title, the word button and the map's head go");
 assert.ok(/\.ov-step \{ display: none; \}\s*\.ov-step\.picked \{ display: flex; position: fixed;/.test(css) && /ov-step\$\{sel \? " picked" : ""\}/.test(view) && /onClick=\{\(\) => setSel\(null\)\}/.test(view), "the step sheet shows only after a tap and closes");
