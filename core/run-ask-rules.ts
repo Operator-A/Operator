@@ -24,7 +24,9 @@ export const NEXT_WORDS: Readonly<Record<Exclude<NextMove, "none">, { line: stri
   edit: { line: "To change it for next time, change the step's directions.", btn: "Edit map" },
 };
 
-export interface RunAsk { id: string; q: string; a: string; steps: number[]; next: NextMove; model: string; usd: number; at: string; by: string }
+export interface RunAsk { id: string; q: string; a: string; steps: number[]; next: NextMove; model: string; usd: number; at: string; by: string;
+  /** the thinking model it fell back from when that was over the cap (docs/thinking-model.md) */
+  fell?: string }
 
 const clip = (s: string, n: number) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
 // links, email addresses and phone numbers never ride along in a question or an answer
@@ -51,7 +53,8 @@ export function readAsks(v: unknown): RunAsk[] {
     if (typeof o.id !== "string" || typeof o.q !== "string" || typeof o.a !== "string" || typeof o.at !== "string") return [];
     const steps = Array.isArray(o.steps) ? o.steps.filter((n): n is number => Number.isInteger(n) && (n as number) > 0).slice(0, FEED_TALK_CAPS.refs) : [];
     const next = NEXT_MOVES.includes(o.next as NextMove) ? (o.next as NextMove) : "none";
-    return [{ id: o.id, q: clip(o.q, FEED_TALK_CAPS.qChars), a: clip(o.a, FEED_TALK_CAPS.aChars), steps, next, model: typeof o.model === "string" ? o.model : "", usd: typeof o.usd === "number" && o.usd >= 0 ? o.usd : 0, at: o.at, by: typeof o.by === "string" ? o.by : "" }];
+    return [{ id: o.id, q: clip(o.q, FEED_TALK_CAPS.qChars), a: clip(o.a, FEED_TALK_CAPS.aChars), steps, next, model: typeof o.model === "string" ? o.model : "", usd: typeof o.usd === "number" && o.usd >= 0 ? o.usd : 0, at: o.at, by: typeof o.by === "string" ? o.by : "",
+      ...(typeof o.fell === "string" && o.fell ? { fell: o.fell.slice(0, 80) } : {}) }];
   }).slice(0, FEED_TALK_CAPS.perRun);
 }
 

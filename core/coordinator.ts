@@ -1,11 +1,13 @@
 import "server-only";
 // The job coordinator's one look (docs/job-maps.md, jobs unblock slice 3, decided 2026-12-17): one model turn with no tools,
 // run as the stuck step's own hidden doer through withRun (trigger "coordinator", inside its daily budget), on the job's
-// picked model or the cheapest of the step's own provider, priced before and after in code inside COORD_CAPS.turnUsd and
+// picked model, else the business's thinking model when it fits (docs/thinking-model.md), else the cheapest of the step's own
+// provider, priced before and after in code inside COORD_CAPS.turnUsd and
 // the job's budget left. It returns one move, read in code (core/coordinator-rules.ts); runJobStep carries it out.
 import { db } from "@/core/db";
 import { withRun } from "@/core/runs";
 import { modelClient } from "@/integrations/llm";
+import { thinkingNow } from "@/core/thinking";
 import { MODEL_LIST, modelDef } from "@/integrations/models";
 import { costUsd } from "@/integrations/anthropic";
 import { maxOutFor, tokensIn } from "@/core/revise-rules";
@@ -56,12 +58,17 @@ export async function lookAt(p: LookIn): Promise<{ move: Move; coord: StepCoord;
   const [{ ok, setting }, so, day] = await Promise.all([coordSettingOf(p.jobId), looksSoFar(p.runId, p.stepId), looksToday()]);
   if (!ok || !so.ok) return null;
   if (!mayLook({ setting, stepLooks: so.mine?.looks.length ?? 0, runLooks: so.run, dayLooks: day })) return null;
-  const model = coordModel(setting, p.stepModel, MODEL_LIST);
-  const m = modelDef(model);
-  if (!m) return null;
   const prompt = coordPrompt({ job: p.job, step: p.step, n: p.n, of: p.of, case: p.case, said: p.said, calls: p.calls, refused: p.refused, earlier: so.mine?.looks ?? [], canAsk: p.canAsk, canGaps: p.canGaps });
   const budget = Math.min(COORD_CAPS.turnUsd, p.cap);
-  const maxOut = maxOutFor(m, tokensIn(COORD_SYSTEM + prompt), budget, COORD_CAPS.maxOut);
+  const inTokens = tokensIn(COORD_SYSTEM + prompt);
+  const fits = (id: string) => { const d = modelDef(id); return !!d && maxOutFor(d, inTokens, budget, COORD_CAPS.maxOut) >= 150; };
+  // the job's own pick, else the business's thinking model when it fits the look's cap (docs/thinking-model.md), else the
+  // cheapest model of the step's maker
+  const thinking = setting.model ? null : await thinkingNow().then((t) => t.model).catch(() => null);
+  const model = !setting.model && thinking && fits(thinking) ? thinking : coordModel(setting, p.stepModel, MODEL_LIST);
+  const m = modelDef(model);
+  if (!m) return null;
+  const maxOut = maxOutFor(m, inTokens, budget, COORD_CAPS.maxOut);
   if (maxOut < 150) return null;
   let text = "";
   let usd = 0;

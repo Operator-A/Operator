@@ -1,5 +1,6 @@
 // Jobs (docs/job-maps.md, slice 1): the Jobs home and a job's live map, ported from the approved mockup
 // (Jobs mockup, boards "Jobs home", "A job's live map" and "Practice run"). Server components; the taps are in jobsClient.tsx.
+import { ThinkingChip } from "@/dashboard/components/thinking";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { JobRow, RunRow, StepHandoff, StepRow } from "@/core/jobmaps";
@@ -64,6 +65,8 @@ export function JobsHome({ jobs, runs, steps, tz, owner, approver = false, now: 
     <div className={`dp jb ov-page ${view}`}>
       <div className="jb-head">
         <div className="jb-title"><h1>Overview</h1><p>{view === "map" ? "Every job is a bundle of steps. Each square is one step, grouped by department." : "Every job run of the last 7 days, newest first: what it did and what it needs from you."}</p></div>
+        {/* the thinking model (decided 2026-12-21): wide screens; phones open it from the pill */}
+        <ThinkingChip where="head" />
         <ViewSwitch view={view} where="head" need={need} />
         {owner && <Link href="/jobs/new" className="jb-btn dark ov-new">New job</Link>}
       </div>

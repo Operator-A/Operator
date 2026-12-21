@@ -18,6 +18,7 @@ import { noteJobEdits, putBackJobStep, talkJob, saveJobMap, saveTalkJob, startJo
 import { setPhoneTitle } from "@/dashboard/phone-title-store";
 import { JobEditor } from "@/dashboard/components/jobsClient";
 import { Toast } from "@/dashboard/components/client";
+import { ThinkingChip } from "@/dashboard/components/thinking";
 import type { ActionResult } from "@/dashboard/actions";
 import type { EditorMenu } from "@/dashboard/jobmaps";
 import type { JobMap } from "@/core/jobmap-rules";
@@ -39,7 +40,9 @@ const STRIP_MAX = 5;
 const delay = (i: number, base = 0) => ({ animationDelay: `${base + i * 0.14}s` });
 
 function Composer({ value, set, send, busy, max, rows, label, placeholder }: { value: string; set: (v: string) => void; send: () => void; busy: boolean; max: number; rows: number; label: string; placeholder: string }) {
+  // the thinking model under the box (decided 2026-12-21, docs/thinking-model.md): what answers here and a reply's cost
   return (
+    <div className="jc-boxw">
     <form className="jc-box" onSubmit={(e) => { e.preventDefault(); send(); }}>
       <label className="jc-in"><span className="jc-sr">{label}</span>
         <textarea rows={rows} maxLength={max} value={value} placeholder={placeholder} onChange={(e) => set(e.target.value)}
@@ -47,6 +50,8 @@ function Composer({ value, set, send, busy, max, rows, label, placeholder }: { v
       </label>
       <button type="submit" className="jb-btn dark jc-send" aria-label="Send" disabled={busy}>{SEND}</button>
     </form>
+    <ThinkingChip where="box" />
+    </div>
   );
 }
 

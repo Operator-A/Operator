@@ -8,7 +8,9 @@ import type { ReactNode } from "react";
 import { LOOK_WORDS, feedAnchor, type FeedItem, type Look } from "@/core/run-feed-rules";
 import { FeedRise } from "./runFeedClient";
 import { PauseRun, PulseLine } from "./jobsClient";
-import { NEXT_WORDS, type RunAsk } from "@/core/run-ask-rules";
+import { FEED_TALK_CAPS, NEXT_WORDS, type RunAsk } from "@/core/run-ask-rules";
+import { answeredBy, shortLabel } from "@/core/thinking-rules";
+import { ThinkingChange } from "./thinking";
 import { timeOf } from "@/core/run-feed-rules";
 import { ShowTab } from "./jobDesk";
 import { Change, KIND_LABEL } from "./approvalBits";
@@ -202,7 +204,7 @@ export function RunAsks({ asks, jobId, runId, titles, models, tz, owner, canAct,
             <div className="rf-item" data-rise={`a-${q.id}`}>
               <span className="rf-av ask" aria-hidden="true">?</span>
               <div className="rf-body">
-                <span className="rf-meta"><b>OPERATOR’s answer</b> · a model’s words, from this run only · {models[q.model] ?? q.model} · ${q.usd.toFixed(2)}</span>
+                <span className="rf-meta"><b>OPERATOR’s answer</b> · a model’s words, from this run only · ${q.usd.toFixed(2)}</span>
                 <div className="rf-card rf-ans">
                   <p>{q.a}</p>
                   {q.steps.length > 0 && (
@@ -217,6 +219,8 @@ export function RunAsks({ asks, jobId, runId, titles, models, tz, owner, canAct,
                     </div>
                   )}
                 </div>
+                {/* which model answered (decided 2026-12-21, docs/thinking-model.md): answers always think Quick under their 2¢ cap */}
+                <span className="rf-by">{answeredBy(shortLabel(models[q.model] ?? q.model), "quick", q.fell ? shortLabel(models[q.fell] ?? q.fell) : null, Math.round(FEED_TALK_CAPS.usd * 100))} · <ThinkingChange /></span>
               </div>
             </div>
           </div>

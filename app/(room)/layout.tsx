@@ -20,6 +20,9 @@ import { alertCount } from "@/core/ops";
 import { SIDE_COOKIE, parseSide } from "@/dashboard/compact-rules";
 import { CompactWatch } from "@/dashboard/components/compact";
 import { PhoneTitle } from "@/dashboard/components/phoneTitle";
+import { ThinkingRoot } from "@/dashboard/components/thinking";
+import { thinkingView } from "@/dashboard/thinking";
+import { THINKING_START } from "@/core/thinking-rules";
 
 // a message to Avery (the Company page) or to a head (a department page) is a run on that page. Every Control Room page
 // has the same limit (click-speed slice 5): Vercel groups pages with the same settings into one function, so a click
@@ -28,7 +31,9 @@ export const maxDuration = 300;
 
 export default async function RoomLayout({ children }: { children: React.ReactNode }) {
   // one round for everything the frame shows (card 202, docs/speed.md); a bad session still redirects before anything is drawn
-  const [floor, jar, biz, me, broken, mine] = await Promise.all([getFloor(), cookies(), loadBusiness().catch(() => UNKNOWN_BUSINESS), requireSession(), alertCount().catch(() => 0), requireSession().then((m) => myBusinesses(m, ""))]);
+  // the thinking model switcher (docs/thinking-model.md): the pick and every model's cost, in the same round
+  const [floor, jar, biz, me, broken, mine, thinking] = await Promise.all([getFloor(), cookies(), loadBusiness().catch(() => UNKNOWN_BUSINESS), requireSession(), alertCount().catch(() => 0), requireSession().then((m) => myBusinesses(m, "")),
+    requireSession().then((m) => thinkingView(atLeast(m.role, "owner"))).catch(() => ({ model: null, picked: null, effort: THINKING_START.effort, canEdit: false, groups: [] }))]);
   // the business menu (business switcher slice 1): every business this sign-in can open, the current one checked
   const bizRows = mine.map((b) => (b.current ? { ...b, name: biz.name, initials: initials(biz.name) } : b));
   const canAddBiz = atLeast(me.role, "owner");
@@ -66,6 +71,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
     <div className="page">
       <div className="ws">
         <MenuRoot>
+        <ThinkingRoot view={thinking}>
         <header className="topbar">
           {/* phones: the menu button at the left opens the sidebar below as a drawer from the left */}
           <MenuButton alert={!!waiting} />
@@ -129,6 +135,7 @@ export default async function RoomLayout({ children }: { children: React.ReactNo
           <main className="main"><CompactWatch />{children}</main>
           <LiveRefresher runs={recent} />
         </div>
+        </ThinkingRoot>
         </MenuRoot>
       </div>
     </div>

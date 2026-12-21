@@ -953,7 +953,8 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   /** The job's recap layout and the numbers its last run had (run recaps slice 2): the Recap panel, saved with the map. */
   recap?: RecapLayout | null; recapNums?: readonly RecapNum[]; lastRun?: string | null }) {
   const router = useRouter();
-  const firstModel = menu.models.find((m) => m.ready)?.id ?? menu.models[0]?.id ?? "";
+  // a new model step starts on the business's thinking model (docs/thinking-model.md)
+  const firstModel = menu.thinking ?? menu.models.find((m) => m.ready)?.id ?? menu.models[0]?.id ?? "";
   const firstPic = menu.pictures.find((m) => m.ready)?.id ?? menu.pictures[0]?.id ?? "";
   const firstVid = menu.videos.find((m) => m.ready)?.id ?? menu.videos[0]?.id ?? "";
   const [title, setTitle] = useState(t0);
