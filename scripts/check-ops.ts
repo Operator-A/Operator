@@ -84,6 +84,10 @@ const linky = opsFindings({ ...clear, runs: [fail("kit", "Sign-in failed: go to 
 assert.ok(!/https?:|evil\.example|@/.test(linky[0].why), linky[0].why);
 assert.equal(rf[2].title, "2 runs failed in the last 3 days");
 assert.match(opsFindings({ ...clear, runs: [fail("kit", "Gmail: token has been revoked.", 1), fail("kit", "Gmail: token has been revoked.", 2)] })[0].fix.label, /Sign in again/);
+// Anthropic refusing the saved Claude key opens the Claude key page, not every connection
+const keyGone = '401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}';
+const kg = opsFindings({ ...clear, runs: [fail("kit", keyGone, 1), fail("kit", keyGone, 2)] })[0].fix;
+assert.equal(kg.label, "Paste a new Claude key"); assert.equal(kg.kind === "link" && kg.href, "/connections/ai/claude");
 assert.deepEqual(opsCounts(rf), { fix: 2, look: 1 });
 assert.ok(!opsFine(runs, rf).some((f) => f.k === "Runs"), "runs aren't fine while a run row shows");
 

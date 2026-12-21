@@ -116,6 +116,16 @@ zone (`JobStart`, `readStart`, `startWords`, `startsBetween` in `core/jobmap-rul
 (`claimDueStarts`), and only while the business is on. It starts as a real run through `startRun`, so preflight checks
 every step first; a start preflight stops runs nothing and its first fix shows on the job's page (`start_note`).
 
+A job may also start **when something happens** (job starts slice 1, decided 2026-12-19): one event a connected tool sends
+(Shopify new order or refund, Stripe invoice paid or payment failed), saved in the same `start` as `on` (`{ event, min }`)
+with `busy` (`wait` or `skip`). Only the owner's save turns it on, and it starts only while the business is on, within
+`START_CAPS` (`core/job-start-rules.ts`), through the same `startRun` and preflight; every step of that run is told the
+event's named fields, fenced as data. How it travels, the wait line and the caps: `docs/live-events.md`.
+
+And **from another app** (job starts slice 2, decided 2026-12-19): `start.link`, a start address with the job's own token
+(made by the owner, only its hash kept), within the same caps and preflight; Send a test starts a practice run. See
+"Start link" in `docs/live-events.md`.
+
 Migration `20270227090000_job_starts.sql` (additive): `start`, `last_fired_at`, `start_note`, `from_chain` on `job_maps`.
 Saved chains could be moved into jobs here until the chains engine was removed (part 3c, below); `from_chain` stays as
 history.
@@ -155,8 +165,8 @@ The chains engine and everything only it needed is deleted: chain steps and thei
 schedules (an agent runs only as a job's step or by hand), Wait for my OK cards, Ask a model and Make an image steps,
 chain drafts and the `list_chains`, `get_chain_run` and `draft_chain` MCP tools (`update_agent` no longer takes starts),
 starting on an approval, the Jobs page's Move your chains into jobs, pack chains and schedules, and the Ops check's
-silent-schedule and idle-agent rows. A live event is still checked and kept, but starts nothing
-(`NOTHING_STARTS`). A long run's next hop moved to `core/long-hop.ts`, and the day sets to `core/days-rules.ts`.
+silent-schedule and idle-agent rows. A live event was still checked and kept, but started nothing (`NOTHING_STARTS`) until job starts slice 1 let jobs start
+on events (decided 2026-12-19). A long run's next hop moved to `core/long-hop.ts`, and the day sets to `core/days-rules.ts`.
 Migration `20270302090000_no_chain_steps.sql` deletes queued chain steps and narrows `jobs.kind`. The old tables
 (`crew_flow`, `chain_fires`, `chain_oks`, `chain_images`, `chain_drafts`) stay for history; nothing reads or writes them.
 
@@ -438,6 +448,16 @@ hands on pictures as a card to tick, with one line saying whether its model sees
 own OpenAI key) or gets their names only; earlier steps' words are ticked under **Words from earlier steps**; the cost line
 counts the pictures it looks at (`pictureCostWords`). Tested by `check:job-chat`.
 
+Picture steps and reads in the chat (decided 2026-12-20, the owner's pick after a picture job the chat couldn't make): the chat writes
+**picture** steps in full (model, words, shape, how many, what it waits on), only on a picture model the business has a key
+for (`draftInputs().pictures`, one that sees the pictures it looks at first; a picture step already on the map keeps its
+model); with no key, the step stays the owner's and the chat says which key to add. It is still words until the owner's
+save, which makes its doer (granted nothing) like any picture step; `readMap` and preflight check its model and cost. A
+picture step the chat rewrites keeps the owner's desk pictures (`keepDesk`). On a model step the chat may tick or untick an
+earlier step's upload or pictures to read (`reads`, `keepReads`, read from the reply's raw map); desk files stay the owner's
+pick, and a reply that names no `reads` keeps the step's as they were. A video step stays the owner's apart from `from`.
+Tested by `check:job-chat`.
+
 
 The job desk (picture references slice 2, decided 2026-12-15, mockup boards "Job page with desk" and "Phone desk"): each job
 has a desk of reference material kept across runs, in `job_desk_files` (migration `20270312090000_job_desk_files.sql`) and the
@@ -661,6 +681,30 @@ held steps' cards (`approvalsOf` in `dashboard/data.ts`), all in the page's one 
 Inbox's step cards link to their place in the feed (`#rf-s<n>`), which opens the Feed tab there. It replaced the "Blocked
 at step N" banner. `check:run-feed`. Nothing in the feed approves, sends or changes anything that the same tap elsewhere
 doesn't.
+
+**Notes and Pause (slice 2).** At the foot of a running feed, an approver can leave a **note** for a model or tool step that
+hasn't started (the next three are offered): at most 500 characters, never a password, card or key (`cleanNote`), kept on
+`job_map_steps.note` and told to that step when it starts, fenced as the owner's words (`noteFence`); it never approves a card
+or picks who or what one goes to, and taking it off is an empty note. **Pause after this step** (header, and Carry on / Stop
+in the feed while paused) sets `job_map_runs.pause_after`: steps working now finish and cards still settle, but `advance`
+starts nothing new until **Carry on** clears it. Migration `20270319090000_run_feed_notes.sql` (additive); before it is
+applied, notes and the pause are read apart (`notesOf`) and the box and button don't show.
+
+**Ask about this run (slice 3, decided 2026-12-20).** The same box at the foot of the feed, on any run, running or ended, has
+a second mode for an approver: **Ask about this run**. Up to three questions are offered, written in code from the run (a stuck
+step, refused cards, another try, what a step looked at; `askSuggestions`), or the approver types one (at most 300 characters,
+never a password, card or key; links, emails and phone numbers are taken out; `cleanQuestion`). Each answer is one run of the
+business's hidden **Run questions** agent (`ja_` id, `shown = false`) through `withRun` (trigger `run_ask`): one model turn
+with no tools, on the cheapest ready model on the business's own key, priced in code before it runs (`FEED_TALK_CAPS` in
+`core/run-ask-rules.ts`: about 2¢ an answer, 20 a run, 60 a day per business). It reads only that run's own feed, made by
+`feedOf` and fenced as data, with a model's and the coordinator's words marked as theirs, plus the last three questions on
+that run. Code reads the reply (`readAnswer`): its words clipped and scrubbed, at most three step numbers that exist (shown as
+chips that jump to those steps), and one fixed next move whose words and button are code's (`NEXT_WORDS`): leave a note, Pause
+after this step (only while the run is going) or Edit map (only for the owner). The answer shows as **OPERATOR's answer**, a
+model's words from this run only, with its model and cost; the rail counts questions asked and their cost. Asking never
+approves, restarts, sends or changes anything: no step, card, note, level or map moves because of an answer, and the gateway
+and integrations never read it (`check:run-ask`). Kept on `job_map_runs.asks` (migration `20270323090000_run_asks.sql`,
+additive); before it is applied, the Ask mode doesn't show.
 
 ## Not yet (later slices)
 

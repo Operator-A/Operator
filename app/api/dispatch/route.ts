@@ -6,6 +6,7 @@ import { expireQuestions } from "@/core/questions";
 import { expireLessons } from "@/core/memory";
 import { orgTz } from "@/core/tz";
 import { startScheduledJobs } from "@/dashboard/jobmaps";
+import { drainStartLines } from "@/dashboard/job-starts";
 import { expireWaits } from "@/core/claude-agents";
 import { allOrgIds } from "@/core/db";
 import { dueJobs, failMissed, failStale, kick } from "@/core/jobs";
@@ -21,7 +22,7 @@ import { syncBrain } from "@/core/shared-brain";
 import { takeSnapshot } from "@/core/brain";
 import { pruneEvents } from "@/core/events";
 import { snapHandoffDay, tickJobRuns } from "@/core/jobmaps";
-import { refreshDormantShopify } from "@/integrations/mcp";
+import { moveOrgKey, refreshDormantShopify } from "@/integrations/mcp";
 import { saveDailyNumbers } from "@/core/daily-numbers";
 
 export const maxDuration = 60;
@@ -74,6 +75,8 @@ async function schedule(origin: string, now: number) {
   const lessonsExpired = await expireLessons(now).catch((e) => { console.error("[dispatch] lessons", e instanceof Error ? e.message : e); return 0; });
   // a store connected through OPERATOR's Shopify app that nobody used: its refresh token is renewed before its 90 days run out (Shopify connect slice 2); never stops the scheduler
   const shopify = await refreshDormantShopify(now).catch((e) => { console.error("[dispatch] shopify refresh", e instanceof Error ? e.message : e); return "failed"; });
+  // with the key service on, a data key still locked by MCP_SECRET_KEY moves onto it (docs/tenancy.md, "The key service"); never stops the scheduler
+  const vault = await moveOrgKey().catch((e) => { console.error("[dispatch] vault move", e instanceof Error ? e.message : e); return "failed"; });
   // jobs (docs/job-maps.md): each running job moves on, so a step holding on a card settles once the card is applied; never stops the scheduler
   // jobs on a schedule (slice 2, part 2): each due one starts once, through preflight, only while the business is on; never stops the scheduler
   const jobStarts = on ? await startScheduledJobs(origin, now, tz).catch((e) => { console.error("[dispatch] job starts", e instanceof Error ? e.message : e); return []; }) : [];
@@ -90,11 +93,13 @@ async function schedule(origin: string, now: number) {
   const trusted = controlsOn() ? await applyTrusted(new Date(now)).catch((e) => { console.error("[dispatch] trusted", e instanceof Error ? e.message : e); return null; }) : null;
   // after trusted actions are applied, so a step holding on one settles in this same round
   const jobRuns = await tickJobRuns(origin).catch((e) => { console.error("[dispatch] job runs", e instanceof Error ? e.message : e); return 0; });
+  // starts waiting in line for a job that was running when its event came (job starts slice 1): one per job, only while on
+  const lineStarts = on ? await drainStartLines(origin, now).catch((e) => { console.error("[dispatch] start lines", e instanceof Error ? e.message : e); return 0; }) : 0;
   // alerts read the state after this round's work, and never stop the scheduler
   // the shared-brain snapshot never stops the scheduler either; at most one a day
   const brain = hostsManyBusinesses() ? await takeSnapshot().catch((e) => { console.error("[dispatch] brain", e instanceof Error ? e.message : e); return "failed"; }) : null;
   const alerted = await sendOpsAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
   // channels (docs/channels.md): each linked approver's new cards, one message a round, outside their quiet hours
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
-  return { on, jobStarts, shopify, dailyNumbers, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
+  return { on, jobStarts, lineStarts, shopify, vault, dailyNumbers, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
 }

@@ -18,11 +18,14 @@ import {
   GOOGLE_AUTH, META_AUTH, INTUIT_AUTH, isMeta, isAppSignIn, isGitHubApp, MCP_IDS, MCP_PROTOCOL, MCP_SERVERS, TOOL_CHECK_HOURS, isMcpId, authorizeUrl, grantedScopes, scopeProblem, usesConnect, checkTools, checkedTools, isHosted, mayWrite, listedTools, toolCheckNote, discoveryUrls, mayCall, mayReport, needsRefresh, leaseHeld, renewFailure, RENEW_LEASE_MS, RENEW_WAIT_MS, toolUpdateNote, parseRpc, pickScopes, readAuthServer, readTokens, resourceOf, scrubSecrets, toolPayload,
   type AuthServer, type McpEvent, type McpId, type Tokens, statusMap, type StatusRow,
 } from "@/core/mcp-rules";
-import { MIN_SECRET_CHARS, envWrapper, isBound, keyIdOf, newDataKey, open as openWith, seal as sealWith, vaultKey, type KeyWrapper, type VaultKey } from "@/core/vault";
+import { MIN_SECRET_CHARS, envWrapper, isBound, keyIdOf, kmsWrapper, newDataKey, open as openWith, seal as sealWith, vaultKey, type KeyWrapper, type VaultKey } from "@/core/vault";
+import { keyService, kmsSetup } from "@/integrations/kms";
+import { wrappedBy, type VaultLock } from "@/core/kms-rules";
+export type { VaultLock } from "@/core/kms-rules";
 import { orgId } from "@/core/tenancy";
 import { MODEL_PROVIDERS, PROVIDER_BY_ID, checkAnswer, errorSaid, readModelKey, type ModelProvider } from "@/core/model-key-rules";
 import { HOOK_ID, SOURCES, SOURCE_BY_ID, readSigningSecret, type EventSource } from "@/core/event-rules";
-import { sameId, shopifySigned, stripeSigned } from "@/core/event-signature";
+import { mercurySigned, sameId, shopifySigned, stripeSigned, wooSigned } from "@/core/event-signature";
 import { afterFire, readRoutine, routineVaultId, TASK_PLACE } from "@/core/routine-rules";
 import { postFire } from "./claude-routine";
 import { looksLikeNotionKey } from "@/core/notion-blocks";
@@ -98,14 +101,20 @@ function seal(value: unknown): string {
 }
 function open<T>(sealed: string): T | null { return openWith<T>(sealed, keys().all); }
 
-// ---- Each org's data key (docs/tenancy.md, slice 4). Wrapped by MCP_SECRET_KEY (a cloud KMS can
-// stand in later: KeyWrapper), kept in org_keys, made the first time an org saves a sign-in.
+// ---- Each org's data key (docs/tenancy.md, slice 4). Kept in org_keys, made the first time an org saves a
+// sign-in, and wrapped by the key service (AWS KMS, integrations/kms.ts) when it is set up, else by MCP_SECRET_KEY.
+// With the key service on, MCP_SECRET_KEY only opens rows not moved yet, and each moves on its next read
+// (unwrapRow) or the scheduler's round (moveOrgKey); it never wraps a key again (docs/tenancy.md, "The key service").
 
 function wrappers(): { current: KeyWrapper | null; all: KeyWrapper[] } {
-  const current = usable(env.mcpSecretKey) ? envWrapper(env.mcpSecretKey!) : null;
-  const all = current ? [current] : [];
+  const svc = keyService();
+  const kms = svc ? kmsWrapper(svc) : null;
+  const fromEnv = usable(env.mcpSecretKey) ? envWrapper(env.mcpSecretKey!) : null;
+  const all: KeyWrapper[] = [];
+  if (kms) all.push(kms);
+  if (fromEnv) all.push(fromEnv);
   if (usable(env.mcpSecretKeyOld)) all.push(envWrapper(env.mcpSecretKeyOld!));
-  return { current, all };
+  return { current: kms ?? fromEnv, all };
 }
 
 interface OrgKeyRow { key_id: string; wrapped: string; wrap_key_id: string }
@@ -125,8 +134,12 @@ async function unwrapRow(row: OrgKeyRow, org: string): Promise<VaultKey | null> 
   const k = w ? await w.unwrap(row.wrapped, org) : null;
   if (!k || k.id !== row.key_id) return null;
   if (current && w !== current) {
-    const { error } = await db().from("org_keys").update({ wrapped: await current.wrap(k, org), wrap_key_id: current.id, updated_at: new Date().toISOString() }).eq("key_id", row.key_id);
-    if (error) console.error("[vault] rewrap", error.message);
+    // best effort: a key service that can't be reached, or a migration not applied yet, never stops this read
+    try {
+      const movedFrom = current.id.startsWith("kms:") && row.wrap_key_id.startsWith("env:") ? { moved_from: row.wrap_key_id } : {};
+      const { error } = await db().from("org_keys").update({ wrapped: await current.wrap(k, org), wrap_key_id: current.id, ...movedFrom, updated_at: new Date().toISOString() }).eq("key_id", row.key_id);
+      if (error) console.error("[vault] rewrap", error.message);
+    } catch (e) { console.error("[vault] rewrap", e instanceof Error ? e.message : e); }
   }
   return k;
 }
@@ -152,6 +165,39 @@ async function orgKey(make: boolean): Promise<VaultKey | null> {
   const k = await unwrapRow(row, org);
   if (k) orgKeyCache.set(org, { key: k, at: Date.now() });
   return k;
+}
+
+/** Who locks this org's data key, for Settings › System: the key service, MCP_SECRET_KEY, or none made yet. Never shows a key. */
+export async function vaultLock(): Promise<VaultLock | null> {
+  const { setup, problem } = kmsSetup();
+  try {
+    const { data, error } = await db().from("org_keys").select("wrap_key_id, moved_from").maybeSingle();
+    // before 20270324090000_org_keys_kms.sql there is no moved_from: read the row without it
+    const row = error ? await readOrgKeyRow().then((r) => r && { wrap_key_id: r.wrap_key_id, moved_from: null }) : (data as { wrap_key_id: string; moved_from: string | null } | null);
+    const envNow = usable(env.mcpSecretKey) ? envWrapper(env.mcpSecretKey!).id : null;
+    return {
+      by: wrappedBy(row?.wrap_key_id ?? null), kmsOn: !!setup, kmsProblem: problem, region: setup?.region ?? null,
+      oldEnvStillSet: !!row?.moved_from && row.moved_from === envNow, envKeySet: !!envNow,
+    };
+  } catch { return null; }
+}
+
+/**
+ * The scheduler's round, as each org (docs/tenancy.md, "The key service"): with the key service on, an org's data
+ * key still wrapped by MCP_SECRET_KEY is moved onto it now, so a business nobody opens doesn't stay on the old lock.
+ * "moved", "kept" (already on the key service, or none made), or "off" (no key service). Throws when it can't be opened.
+ */
+export async function moveOrgKey(): Promise<"moved" | "kept" | "off"> {
+  const current = wrappers().current;
+  if (!current || !current.id.startsWith("kms:")) return "off";
+  const row = await readOrgKeyRow();
+  if (!row || row.wrap_key_id === current.id) return "kept";
+  const k = await unwrapRow(row, await orgId());
+  if (!k) throw new Error("This org's vault key can't be opened with MCP_SECRET_KEY or MCP_SECRET_KEY_OLD.");
+  const after = await readOrgKeyRow();
+  if (after?.wrap_key_id !== current.id) throw new Error("This org's vault key couldn't be moved onto the key service: is 20270324090000_org_keys_kms.sql applied, and does the key service answer?");
+  orgKeyCache.delete(await orgId());
+  return "moved";
 }
 
 /** Seals a sign-in for the database: the current org's data key, bound to the org. */
@@ -2053,15 +2099,39 @@ export async function removeHookSecret(source: EventSource): Promise<void> {
   await logEvent(id, "disconnected");
 }
 
-export interface HookState { source: EventSource; connected: boolean; hook: string | null; connectedAt: string | null }
+export interface HookState { source: EventSource; connected: boolean; hook: string | null; connectedAt: string | null;
+  /** Shopify (job starts slice 3): the store is connected through OPERATOR's Shopify app, whose own webhooks carry its events. */
+  viaApp?: boolean }
 
-/** Each source's live events state, read without opening any secret. */
+/**
+ * Makes a source's hook address before its secret is saved (job starts slice 3): Stripe, Mercury and WooCommerce ask for
+ * the address first and only then give the secret. The row holds only the hook id; every event to it is refused (404)
+ * until the secret is saved. Returns the hook id (the saved one when there is one).
+ */
+export async function makeHookAddress(source: EventSource): Promise<string> {
+  const id = SOURCE_BY_ID[source].vaultId;
+  const { data } = await db().from("mcp_connections").select("settings").eq("id", id).maybeSingle();
+  const had = (data?.settings as { hook?: unknown } | undefined)?.hook;
+  if (typeof had === "string" && HOOK_ID.test(had)) return had;
+  const hook = randomBytes(24).toString("base64url");
+  const { error } = await db().from("mcp_connections").upsert({ id, settings: { hook }, updated_at: new Date().toISOString() }, { onConflict: "id" });
+  if (error) throw new Error(missing(error.message) ? MCP_MISSING : error.message);
+  return hook;
+}
+
+/** Each source's live events state, read without opening any secret: a hook address may exist before its secret. */
 export async function hookStates(): Promise<HookState[]> {
-  const all = await mcpStatuses();
+  const [{ data }, app] = await Promise.all([
+    db().from("mcp_connections").select("id, settings, connected_at, paused_at, secret").in("id", SOURCES.map((s) => s.vaultId)),
+    shopifyAppGrant().catch(() => null),
+  ]);
+  const rows = new Map((data ?? []).map((r) => [r.id as string, r]));
   return SOURCES.map((s) => {
-    const st = all[s.vaultId];
-    const hook = st?.settings?.hook && HOOK_ID.test(st.settings.hook) ? st.settings.hook : null;
-    return { source: s.id, connected: !!st?.connected && !!hook, hook, connectedAt: st?.connectedAt ?? null };
+    const r = rows.get(s.vaultId);
+    const h = (r?.settings as { hook?: unknown } | undefined)?.hook;
+    const hook = typeof h === "string" && HOOK_ID.test(h) ? h : null;
+    const viaApp = s.id === "shopify" && !!app;
+    return { source: s.id, connected: (!!r?.secret && !r.paused_at && !!hook) || viaApp, hook, connectedAt: (r?.connected_at as string | null) ?? null, ...(viaApp ? { viaApp } : {}) };
   });
 }
 
@@ -2078,7 +2148,10 @@ export async function checkHook(source: EventSource, hook: string, raw: string, 
   if (r.paused_at) return { ok: false, status: 410, why: "Live events from this service are paused." };
   const s = await readSecret<KeySecret>(id, r);
   if (!s?.key) return { ok: false, status: 503, why: "The signing secret can’t be opened; paste it again on Connections." };
-  const good = source === "shopify" ? shopifySigned(raw, headers["x-shopify-hmac-sha256"] ?? null, s.key) : stripeSigned(raw, headers["stripe-signature"] ?? null, s.key, nowS);
+  const good = source === "shopify" ? shopifySigned(raw, headers["x-shopify-hmac-sha256"] ?? null, s.key)
+    : source === "stripe" ? stripeSigned(raw, headers["stripe-signature"] ?? null, s.key, nowS)
+    : source === "mercury" ? mercurySigned(raw, headers["mercury-signature"] ?? null, s.key, nowS)
+    : wooSigned(raw, headers["x-wc-webhook-signature"] ?? null, s.key);
   return good ? { ok: true } : { ok: false, status: 400, why: "Bad signature." };
 }
 

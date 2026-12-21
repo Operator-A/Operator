@@ -6,7 +6,7 @@ import { audit } from "@/core/audit";
 import { revalidatePath } from "next/cache";
 import { isMcpId } from "@/core/mcp-rules";
 import { isExtraServer } from "@/core/hosted-tool-rules";
-import { addCustomServer, checkCustomServer, disconnectMcp, removeClaudeKey, saveClaudeKey, removeModelKey, saveModelKey, saveHookSecret, removeHookSecret, pauseCustom, removeCustomServer, resealAll, saveCustomKey, sampleCustomNumbers, saveCustomScopes, saveMcpKey, saveMcpSetting, setCustomTool, setHostedTool, setGitHubRepo, setMetaAccount } from "@/integrations/mcp";
+import { addCustomServer, checkCustomServer, disconnectMcp, removeClaudeKey, saveClaudeKey, removeModelKey, saveModelKey, saveHookSecret, makeHookAddress, removeHookSecret, pauseCustom, removeCustomServer, resealAll, saveCustomKey, sampleCustomNumbers, saveCustomScopes, saveMcpKey, saveMcpSetting, setCustomTool, setHostedTool, setGitHubRepo, setMetaAccount } from "@/integrations/mcp";
 import { repoOk } from "@/core/github-rules";
 import { isCustomId } from "@/core/custom-mcp-rules";
 import { PROVIDER_BY_ID, isClaudeVia, isModelProvider } from "@/core/model-key-rules";
@@ -111,6 +111,17 @@ export async function hookSaveSecret(source: string, key: string): Promise<Actio
     await saveHookSecret(source, key);
     await audit(me, "save_key", SOURCE_BY_ID[source].vaultId);
     return done(`${SOURCE_BY_ID[source].name} signing secret locked in the vault. Events sent to the hook address are checked with it from now on.`);
+  } catch (e) { return fail(e); }
+}
+
+/** Makes a source's hook address before its secret (job starts slice 3): the service asks for the address first. Owner. */
+export async function hookMakeAddress(source: string): Promise<ActionResult> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  if (!isEventSource(source)) return { ok: false, text: "That service has no live events." };
+  try {
+    await makeHookAddress(source);
+    await audit(me, "make_hook_address", SOURCE_BY_ID[source].vaultId);
+    return done(`${SOURCE_BY_ID[source].name} hook address made. Events sent to it are refused until the signing secret is saved.`);
   } catch (e) { return fail(e); }
 }
 

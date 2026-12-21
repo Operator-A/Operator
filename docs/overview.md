@@ -23,6 +23,26 @@ which are still yours, and where every job stands right now. Spec: "OPERATOR: Ov
   step's reason in one line, the run's words, shown as data), with Open in Inbox for a card, Do it for your own step, and
   Open job.
 
+## When a job last ran, and Run (decided 2026-12-19)
+
+- Under each job's name a line says how it starts (By hand, or its schedule with a clock), when it last ran, and, for a
+  schedule, when it runs next: "By hand · Last ran Thu 3:40 PM", "Tuesdays at 9:00 AM · Last ran Tue 9:00 AM · Next Tue
+  9 AM". "Last ran" is the job's latest run of either kind and links to it; a practice run says "Practice run …", a run
+  still open says "Started …", a job with no run says "Never run". Times are in the business's time zone, worked out in
+  code (`whenWords`, `jobLine` in `core/overview-rules.ts`, `nextStart` in `core/jobmap-rules.ts`).
+- **Run** shows on a job started by hand, to members who may start runs (approver and up), while no run of it is open.
+  It is the job page's own Run it (`StartRun`, `startJobRun`: the role again, preflight, one going run per job), but the
+  person stays on the Overview: the map redraws from the action, its squares start to pulse, and a note offers Open run.
+  If preflight finds a problem, the same "Before it can start" box shows and nothing starts. A scheduled job shows Next
+  instead; every job keeps Run it and Practice run on its own page.
+- On a phone the line and Run sit under the squares. The List view shows the same line and Run.
+- A job that starts on its own (`startsOf`): the line opens with its first start, with an icon (a clock for a schedule,
+  a bolt for a connector event, "When Shopify sends a new order", a link for its start link, "From another app") and
+  "+N more" when it has others; the job page lists them all. Last ran then says what started that run, from code's line
+  on the run (`ranBy`: "order #1042", "from another app", "on its schedule", "by you" for the member looking, else "by
+  hand"), and, while starts wait in line, "· 2 waiting" (counted from `job_start_queue` in `listJobs`). Run shows only on
+  a job with no start of its own.
+
 ## List
 
 `/?view=list` is the jobs list with the step each is on and the Waiting on you strip. `/jobs` opens it.

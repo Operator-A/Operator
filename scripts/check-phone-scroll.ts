@@ -225,6 +225,19 @@ async function measure() {
       assert.ok(e.scrolled > 0 && Math.abs(e.barBottom - e.winH) <= 16, `The map editor at ${w}px: Practice run and Save map stay at the bottom (${e.barBottom.toFixed(0)} of ${e.winH})`);
     }
 
+    // a blocked step quoting a provider's long unbroken address (an OpenAI billing link, 2026-12-21) wraps inside its box
+    // instead of widening the run page past the phone's edge
+    const blkHtml = `<div class="jb-inner block jb-blk"><span class="jb-chip you">Needs you</span><span class="jb-lab">What happened</span>
+      <p>Your OpenAI account has no credits left. In its words: <q>OpenAI answered 429: {"error": {"message": "Add credits at https://platform.openai.com/settings/organization/billing/overview/and/more/of/the/path.", "type": "insufficient_quota",</q></p>
+      <span class="jb-lab">What you can do</span><p>Add credits, then run the step again.</p><div class="jb-row wrap"><button class="jb-btn tall dark">Run again</button></div></div>`;
+    for (const w of [320, 390]) {
+      const t = await browser.newPage({ viewport: { width: w, height: 700 } });
+      await t.setContent(frame(blkHtml));
+      const b = await t.evaluate(`(() => ({ doc: document.scrollingElement.scrollWidth, win: innerWidth, p: Math.max(...[...document.querySelectorAll(".jb-blk p")].map((x) => x.getBoundingClientRect().right)) }))()`) as { doc: number; win: number; p: number };
+      await t.close();
+      assert.ok(b.doc <= b.win && b.p <= b.win, `A blocked step at ${w}px: a long quoted address wraps inside the box (${b.doc} in ${b.win})`);
+    }
+
     // pages that aren't .dp keep scrolling as a whole, with nothing extra at the bottom
     const tab = await browser.newPage({ viewport: { width: 390, height: 664 } });
     await tab.setContent(frame(`<h1>Settings</h1>${Array.from({ length: 20 }, () => '<div class="card" style="height:120px">row</div>').join("")}`));

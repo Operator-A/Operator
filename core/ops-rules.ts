@@ -7,6 +7,7 @@
 // run, daily budget stops, and the Spend card's numbers. Money is added up in cents, in code. Since the clean slate
 // (decided 2026-12-15) the runs it judges are job steps': each step's doer, named by its job and step.
 import { liveFor } from "@/core/long-run-rules";
+import { CLAUDE_KEY_HREF, CLAUDE_KEY_REFUSED } from "@/core/unstick-why";
 
 export type OpsLevel = "fix" | "look";
 
@@ -178,6 +179,7 @@ const dayIn = (tz: string) => (iso: string) => { try { return new Date(iso).toLo
 /** The fix for a run's failure, from a fixed list of causes; anything else opens its runs. */
 function runFix(cause: string, agent: OpsAgent): OpsFix {
   if (CLAUDE_NO_RESULT.test(cause)) return { kind: "link", label: "See its runs", href: `/activity?q=${encodeURIComponent(agent.id)}` };
+  if (CLAUDE_KEY_REFUSED.test(cause)) return { kind: "link", label: "Paste a new Claude key", href: CLAUDE_KEY_HREF };
   if (SIGN_IN.test(cause)) return { kind: "link", label: "Sign in again", href: "/connections" };
   return { kind: "link", label: "See the runs", href: `/activity?status=failed&q=${encodeURIComponent(agent.id)}` };
 }

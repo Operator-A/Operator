@@ -116,6 +116,12 @@ assert.match(preflight(saved(gwMap), facts, true, cat)[0].why, /AI Gateway key/)
 assert.equal(blockOf("The pictures would cost about $2.40, more than the $1.00 this step may spend.", "picture").fix, "budget");
 assert.equal(blockOf("Making a picture failed: No OpenAI key on Connections, or it is paused.", "picture").who, "you");
 assert.equal(blockOf("Making a picture failed: OpenAI sent no picture back.", "picture").who, "us");
+// OpenAI's billing refusals (no credits, a spend or usage limit) are the owner's account to top up: running again can't help
+const broke = blockOf('Making a picture failed: OpenAI answered 429: {\n  "error": {\n    "message": "You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.",\n    "type": "insufficient_quota",\n ', "picture");
+assert.equal(`${broke.who}:${broke.fix}`, "you:retry"); assert.match(broke.what, /OpenAI account/); assert.match(broke.todo, /billing/);
+assert.equal(blockOf('Making a picture failed: OpenAI answered 429: {"error":{"code":"project_spend_limit_exceeded"}}', "picture").who, "you");
+assert.equal(blockOf('A draft didn\'t come back: OpenAI answered 429: {"error":{"code":"credit_balance_exhausted"}}', "compare").who, "you");
+assert.equal(blockOf("Making a picture failed: OpenAI answered 429: Rate limit reached for requests", "picture").who, "us", "a plain rate limit is still a try-again");
 
 // ---- wiring
 const mig = read("supabase/migrations/20270306090000_job_files.sql");

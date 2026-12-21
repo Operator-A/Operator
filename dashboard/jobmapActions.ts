@@ -6,18 +6,25 @@
 // client never refreshes the page itself: revalidatePath redraws it.
 import { revalidatePath } from "next/cache";
 import { atLeast } from "@/core/roles";
-import { answerStep, answerStepOffer as takeOffer, archiveJob, keepWinner, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, answerStepAsk, skipStepAsk, saveJob, setStepLevel, startRun, stopRun } from "@/core/jobmaps";
+import { getJob, answerStep, answerStepOffer as takeOffer, archiveJob, keepWinner, choosePicture, finishUpload, startUpload, jobPulse, overviewPulse, retryStep, answerStepAsk, skipStepAsk, saveJob, setStepLevel, startRun, stopRun, setStepNote, pauseRun, carryOnRun } from "@/core/jobmaps";
 import { controlsOn } from "./session";
 import type { Problem } from "@/core/jobmap-rules";
 import { asRole } from "./data";
 import { preflightFacts } from "./jobmaps";
 import { selfOrigin } from "./aiConnect";
+import { clearLine, startFromRequest } from "./job-starts";
+import { forgetToken, makeToken, requestId } from "@/core/start-link";
+import { SAMPLE_BODY, readRequest } from "@/core/start-link-rules";
+import { readStart } from "@/core/jobmap-rules";
+import { readWhenBusy } from "@/core/job-start-rules";
+import { keepRequest } from "@/core/events";
 import { noteEdits, putBackStep, saveFromTalk, talk, undoChange } from "@/core/job-chat";
 import type { ChatTurn } from "@/core/job-chat-rules";
 import type { JobMap } from "@/core/jobmap-rules";
 import { draftInputs } from "./jobmaps";
 import { deskUploadSlot, putRunFileOnDesk, putWordsOnDesk, takeDeskUpload, takeOffDesk } from "@/core/job-desk";
 import { audit } from "@/core/audit";
+import { askAboutRun } from "@/core/run-ask";
 
 interface Result { ok: boolean; text: string; href?: string; problems?: Problem[] }
 const fail = (e: unknown): Result => ({ ok: false, text: e instanceof Error ? e.message.slice(0, 300) : String(e) });
@@ -31,6 +38,8 @@ export async function saveJobMap(id: string | null, map: unknown): Promise<Resul
   try {
     const res = await saveJob(id && UUID.test(id) ? id : null, map, me);
     if (!res.ok) return res;
+    // From another app off (job starts slice 2): its token and address are forgotten with the save
+    if (!readStart((map as { start?: unknown } | null)?.start).start.link) await forgetToken(res.id).catch(() => undefined);
     redraw(res.id);
     return { ok: true, text: "Saved.", href: `/jobs/${res.id}` };
   } catch (e) { return fail(e); }
@@ -193,6 +202,85 @@ export async function retryJobStep(jobId: string, stepId: string): Promise<Resul
 }
 
 /** Stops a run. Approver. */
+/** A note to a step that hasn't started (run feed slice 2): the owner's words, told to that step. Approver. */
+export async function noteJobStep(jobId: string, runId: string, stepKey: string, text: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try { const res = await setStepNote(runId, stepKey, text, me); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+
+/** Pause after this step and Carry on (run feed slice 2). Approver. */
+export async function pauseJobRun(jobId: string, runId: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try { const res = await pauseRun(runId, me); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+/**
+ * Ask about this run (run feed slice 3, decided 2026-12-20): one question, one model turn with no tools on the business's
+ * own key, answered only from the run's own feed. The answer changes nothing. Approver.
+ */
+export async function askJobRun(jobId: string, runId: string, question: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try {
+    const res = await askAboutRun(jobId, runId, question, me, (await draftInputs()).models);
+    if (res.ok) redraw(jobId);
+    return { ok: res.ok, text: res.text };
+  } catch (e) { return fail(e); }
+}
+export async function carryOnJobRun(jobId: string, runId: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try { const res = await carryOnRun(runId, me, await selfOrigin()); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }
+}
+
+/**
+ * Makes the job's start token (job starts slice 2): shown once, only its hash kept; a new one replaces the old and keeps
+ * the address. Owner only, like saving the map, and logged on Audit. The job must be saved with From another app on.
+ */
+export async function makeStartToken(jobId: string): Promise<Result & { token?: string; startId?: string }> {
+  const { me, no } = await asRole("owner"); if (no) return no;
+  try {
+    const got = await getJob(jobId);
+    if (!got || "missing" in got) return { ok: false, text: "That job isn't here." };
+    if (!readStart(got.job.start).start.link) return { ok: false, text: "Turn on From another app and save the map first." };
+    const res = await makeToken(jobId, me.email);
+    if (!res.ok) return res;
+    await audit(me, "make_start_token", jobId, { start: res.startId });
+    redraw(jobId);
+    return { ok: true, text: "Token made. Copy it now: it isn't shown again.", token: res.token, startId: res.startId };
+  } catch (e) { return fail(e); }
+}
+
+/** Send a test (job starts slice 2): a sample request, kept like one from another app, starts a practice run. Approver. */
+export async function sendStartTest(jobId: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try {
+    const got = await getJob(jobId);
+    if (!got || "missing" in got) return { ok: false, text: "That job isn't here." };
+    const st = readStart(got.job.start).start;
+    if (!st.link) return { ok: false, text: "Turn on From another app and save the map first." };
+    const read = readRequest(SAMPLE_BODY, got.job.title, true);
+    if ("problem" in read) return { ok: false, text: read.problem };
+    const id = await keepRequest(requestId(jobId, null), read.facts);
+    if (!id) return { ok: false, text: "Try again." };
+    const a = await startFromRequest(await selfOrigin(), { id: jobId, title: got.job.title, busy: readWhenBusy(st.busy) }, id, true);
+    await audit(me, "send_start_test", jobId, { started: a.body.started === true });
+    redraw(jobId);
+    return a.body.started ? { ok: true, text: "Test sent. A practice run started; nothing is sent.", href: `/jobs/${jobId}?run=${a.body.run}` }
+      : { ok: false, text: a.body.why ?? "It didn't start.", problems: undefined };
+  } catch (e) { return fail(e); }
+}
+
+/** Clears the starts waiting in line for a job (job starts slice 1). Approver; each event's line says it was cleared. */
+export async function clearJobLine(jobId: string): Promise<Result> {
+  const { me, no } = await asRole("approver"); if (no) return no;
+  try {
+    const got = await getJob(jobId);
+    if (!got || "missing" in got) return { ok: false, text: "That job isn't here." };
+    const n = await clearLine(jobId, got.job.title);
+    await audit(me, "clear_job_line", jobId, { cleared: n });
+    redraw(jobId);
+    return { ok: true, text: n ? `Cleared ${n === 1 ? "1 waiting start" : `${n} waiting starts`}.` : "Nothing was waiting." };
+  } catch (e) { return fail(e); }
+}
+
 export async function stopJobRun(jobId: string, runId: string): Promise<Result> {
   const { me, no } = await asRole("approver"); if (no) return no;
   try { const res = await stopRun(runId, me); if (res.ok) redraw(jobId); return res; } catch (e) { return fail(e); }

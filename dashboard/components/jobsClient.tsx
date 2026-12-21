@@ -8,8 +8,9 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Toast } from "@/dashboard/components/client";
 import type { ActionResult } from "@/dashboard/actions";
-import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun } from "@/dashboard/jobmapActions";
-import type { EditorMenu, ToolGroupView } from "@/dashboard/jobmaps";
+import { answerJobStep, answerStepOffer, keepCompareWinner, archiveJobMap, chooseJobPicture, finishJobUpload, startJobUpload, setJobStepLevel, pulseOf, retryJobStep, answerJobAsk, skipJobAsk, saveJobMap, startJobRun, stopJobRun, noteJobStep, pauseJobRun, carryOnJobRun, askJobRun, clearJobLine, makeStartToken, sendStartTest } from "@/dashboard/jobmapActions";
+import { LINK_CAPS, exampleCurl, startPath } from "@/core/start-link-rules";
+import type { EditorMenu, EventChoice, ToolGroupView } from "@/dashboard/jobmaps";
 import { hostedToolUse } from "@/dashboard/connectionActions";
 import { Mark } from "@/dashboard/components/mark";
 import type { MarkData } from "@/core/connection-marks";
@@ -28,29 +29,46 @@ import { COMPARE_CAPS } from "@/core/compare-rules";
 import { JOB_ASK_CAPS, MISSING_WORDS, missingOf, type Missing } from "@/core/job-ask-rules";
 import { COORD_CAPS, COORD_START, type CoordSetting } from "@/core/coordinator-rules";
 import { VIDEO_SECONDS, videoCostWords, type VideoSeconds } from "@/core/video-rules";
+import { START_CAPS, type EventStart, type WhenBusy } from "@/core/job-start-rules";
 import { ACTION_DONE, ASKS, ASK_WORDS, CLAUDE_DONE, CLAUDE_WAIT_HOURS, TASKS_HREF, PICTURE_DONE, givesPictures, givesWords, PICK_FROM, CALC_OPS, CALC_WORDS, BY_HAND, DEPT_MAX, JOBMAP_CAPS, PULSE_MS, SHAPES, SHAPE_WORDS, jobDaySet, jobDaysOf, outWords, preflightRows, startWords, withBack, type Ask, type CalcOp, type JobStep, type JobStart, type Problem, type Shape } from "@/core/jobmap-rules";
 
 type Res = { ok: boolean; text: string; href?: string; problems?: Problem[] };
 const run = async (f: () => Promise<Res>): Promise<Res> => { try { return await f(); } catch (e) { return { ok: false, text: e instanceof Error ? e.message : "Something went wrong." }; } };
 
-export function StartRun({ jobId, practice }: { jobId: string; practice: boolean }) {
+/**
+ * Practice run and Run it on a job's page; with `stay`, the small Run on the Overview (decided 2026-12-19): the same action
+ * and preflight, but the person stays where they are and a note offers the new run, since the map redraws from the
+ * action's revalidation and its poll picks up the moving squares.
+ */
+export function StartRun({ jobId, practice, stay }: { jobId: string; practice: boolean; stay?: { title: string } }) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [toast, setToast] = useState<ActionResult | null>(null);
+  const [started, setStarted] = useState<{ text: string; href: string } | null>(null);
   const [problems, setProblems] = useState<Problem[] | null>(null);
   const go = () => start(async () => {
     const r = await run(() => startJobRun(jobId, practice));
     if (r.problems?.length) { setProblems(r.problems); return; }
+    if (stay && r.ok && r.href) { setStarted({ text: `Started ${stay.title}.`, href: r.href }); return; }
     setToast(r);
     if (r.ok && r.href) router.push(r.href);
   });
   return (
     <>
-      <button type="button" className={`jb-btn tall ${practice ? "" : "dark"}`} onClick={go} disabled={busy}>{busy ? "Starting…" : practice ? "Practice run" : "Run it"}</button>
+      {stay
+        ? <button type="button" className="ov-run" onClick={go} disabled={busy} aria-label={`Run ${stay.title} now`}><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z" /></svg>{busy ? "Starting…" : "Run"}</button>
+        : <button type="button" className={`jb-btn tall ${practice ? "" : "dark"}`} onClick={go} disabled={busy}>{busy ? "Starting…" : practice ? "Practice run" : "Run it"}</button>}
       {problems && <PreflightBox jobId={jobId} problems={problems} onClose={() => setProblems(null)} />}
       <Toast t={toast} onDone={() => setToast(null)} />
+      {started && <StartedNote text={started.text} href={started.href} onDone={() => setStarted(null)} />}
     </>
   );
+}
+
+/** "Started <job>." with Open run, after a Run on the Overview; it goes after a few seconds, like any note. */
+function StartedNote({ text, href, onDone }: { text: string; href: string; onDone: () => void }) {
+  useEffect(() => { const h = setTimeout(onDone, 6000); return () => clearTimeout(h); }, [onDone]);
+  return <div className="toast ov-started" role="status"><span className="dot" style={{ background: "var(--mint)" }} /><span>{text}</span><Link href={href} className="ov-started-go">Open run</Link></div>;
 }
 
 /** Preflight's box (jobs slice 5c mockup): every problem before a run starts, steps on one missing key folded into one row. */
@@ -96,6 +114,157 @@ export function StopRun({ jobId, runId }: { jobId: string; runId: string }) {
         ? <span className="jb-row"><span className="jb-sub">Nothing more starts. Cards already made stay in your Inbox.</span><button type="button" className="jb-btn" disabled={busy} onClick={() => start(async () => { setToast(await run(() => stopJobRun(jobId, runId))); setSure(false); })}>{busy ? "Stopping…" : "Stop it"}</button><button type="button" className="jb-btn ghost" onClick={() => setSure(false)}>Keep going</button></span>
         : <button type="button" className="jb-btn tall" onClick={() => setSure(true)}>Stop run</button>}
       <Toast t={toast} onDone={() => setToast(null)} />
+    </>
+  );
+}
+
+/** Pause after this step, or Carry on once paused (run feed slice 2): working steps finish, nothing new starts until then. */
+export function PauseRun({ jobId, runId, paused, dark = false }: { jobId: string; runId: string; paused: boolean; dark?: boolean }) {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const go = () => start(async () => setToast(await run(() => (paused ? carryOnJobRun(jobId, runId) : pauseJobRun(jobId, runId)))));
+  return (
+    <>
+      <button type="button" className={`jb-btn tall${dark ? " dark" : ""}`} disabled={busy} onClick={go}>{busy ? (paused ? "Carrying on…" : "Pausing…") : paused ? "Carry on" : "Pause after this step"}</button>
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </>
+  );
+}
+
+const noSubscribe = () => () => {};
+/**
+ * A run's feed on a phone (decided 2026-12-21, mockup "Your pick"): Run sits in the bell's place at the top right, so the
+ * ask box can take the full width at the bottom. It opens the same buttons as the page's foot: Practice run and Run it, or
+ * Pause after this step and Stop run while it goes. It goes in the header's right side; CSS hides the bell beside it.
+ */
+export function TopRunMenu({ going, paused = false, children }: { going: boolean; paused?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  // the header's right side, once the page is in the browser (none while the server draws it)
+  const at = useSyncExternalStore(noSubscribe, () => document.querySelector(".topbar .top-right"), () => null);
+  if (!at) return null;
+  // while it goes, a round button the bell's size: the pill beside it already says Running or Paused (decided 2026-12-21)
+  const label = !going ? undefined : paused ? "Paused: carry on or stop this run" : "Running: pause or stop this run";
+  return createPortal(
+    <div className="rf-toprun" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+      <button type="button" className={`rf-toprunbtn${going ? " going" : ""}`} aria-label={label} aria-expanded={open} aria-controls="rf-topmenu" onClick={() => setOpen((o) => !o)}>
+        {going
+          ? paused
+            ? <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
+            : <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2" /><rect x="14" y="5" width="4" height="14" rx="1.2" /></svg>
+          : <>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
+            Run
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          </>}
+      </button>
+      {open && <>
+        <button type="button" className="rf-topshade" aria-label="Close" onClick={() => setOpen(false)} />
+        <div className="rf-topmenu" id="rf-topmenu">{children}</div>
+      </>}
+    </div>,
+    at,
+  );
+}
+
+/** Clear on the Runs box's waiting line (job starts slice 1): an approver's tap; the waiting starts are skipped. */
+export function ClearLine({ jobId }: { jobId: string }) {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  return (
+    <>
+      <button type="button" className="js-clear" disabled={busy} onClick={() => start(async () => setToast(await run(() => clearJobLine(jobId))))}>{busy ? "Clearing…" : "Clear"}</button>
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </>
+  );
+}
+
+/**
+ * The feed's note box (run feed slice 2, mockup "Job run chat feed", the composer): a note to a model or tool step that
+ * hasn't started, told to it as the owner's words when it starts. It never approves a card or changes who it goes to.
+ */
+export function NoteBox({ jobId, runId, targets, max, bare = false, lead = null }: { jobId: string; runId: string; targets: readonly { key: string; n: number; title: string; note: string | null }[]; max: number; bare?: boolean; lead?: ReactNode }) {
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const [to, setTo] = useState(targets[0]?.key ?? "");
+  const [text, setText] = useState("");
+  const t = targets.find((x) => x.key === to) ?? targets[0];
+  if (!t) return null;
+  const send = (v: string) => start(async () => { const r = await run(() => noteJobStep(jobId, runId, t.key, v)); setToast(r); if (r.ok) setText(""); });
+  return (
+    <form className={bare ? "rf-notebare" : "rf-note"} onSubmit={(e) => { e.preventDefault(); if (text.trim()) send(text); }}>
+      <div className="rf-notefor">{lead}<span className="rf-small">Note to</span>
+        {targets.map((x, i) => <button key={x.key} type="button" className={`rf-target${x.key === t.key ? " on" : ""}`} aria-pressed={x.key === t.key} onClick={() => setTo(x.key)}>{x.n} · {x.title}{i === 0 ? " (next)" : ""}</button>)}
+      </div>
+      {t.note && <span className="rf-small">Your note now: “{t.note}” <button type="button" className="rf-linkbtn" disabled={busy} onClick={() => send("")}>Take it off</button></span>}
+      <div className="rf-noterow">
+        <label htmlFor="rf-note-in" className="rf-sr">Note to step {t.n}</label>
+        <input id="rf-note-in" className="rf-notein" value={text} maxLength={max} disabled={busy} placeholder={`Tell step ${t.n} something before it starts`} onChange={(e) => setText(e.target.value)} />
+        <button type="submit" className="jb-btn dark rf-send" aria-label="Send note" disabled={busy || !text.trim()}>↑</button>
+      </div>
+      <span className="rf-small rf-fine">Goes to that step as your words when it starts. A note never approves a card or changes who it goes to.</span>
+      <Toast t={toast} onDone={() => setToast(null)} />
+    </form>
+  );
+}
+
+/**
+ * The feed's box (run feed slices 2 and 3, the approved mockup "Ask about a job run"): Ask about this run, and while the run
+ * goes, Note to a step. A question shows at once as your bubble with OPERATOR reading the run; the answer arrives with the
+ * page's redraw. Asking never approves, restarts or sends anything.
+ */
+export function FeedComposer({ jobId, runId, targets, noteMax, ask, ended = false }: { ended?: boolean; jobId: string; runId: string; targets: readonly { key: string; n: number; title: string; note: string | null }[]; noteMax: number; ask: { suggest: readonly string[]; left: string; short: string; can: boolean; max: number } | null }) {
+  const [mode, setMode] = useState<"ask" | "note">(ask ? "ask" : "note");
+  const [busy, start] = useTransition();
+  const [toast, setToast] = useState<ActionResult | null>(null);
+  const [text, setText] = useState("");
+  const [asked, setAsked] = useState<string | null>(null);
+  // an answer's "Leave a note" links here: open the box on its note mode
+  useEffect(() => {
+    const on = () => { if (window.location.hash === "#rf-compose") setMode("note"); };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  if (!ask && !targets.length) return null;
+  const send = (q: string) => {
+    if (!q.trim() || busy) return;
+    setAsked(q.trim());
+    start(async () => { const r = await run(() => askJobRun(jobId, runId, q)); if (r.ok) setText(""); else setToast(r); setAsked(null); });
+  };
+  const m = !ask ? "note" : !targets.length ? "ask" : mode;
+  return (
+    <>
+      {asked && (
+        <>
+          <div className="rf-you rise"><span className="rf-meta">You · asked about this run · now</span><span className="rf-bubble">{asked}</span></div>
+          <div className="rf-asking rise"><span className="rf-av ask" aria-hidden="true">?</span><span className="rf-typing" aria-hidden="true"><i /><i /><i /></span><span className="rf-small">Reading this run…</span></div>
+        </>
+      )}
+      <div className="rf-note" id="rf-compose">
+        <div className="rf-modes">
+          {ask && <button type="button" className={`rf-mode${m === "ask" ? " on" : ""}`} aria-pressed={m === "ask"} onClick={() => setMode("ask")}>Ask about this run</button>}
+          {targets.length > 0 ? <button type="button" className={`rf-mode${m === "note" ? " on" : ""}`} aria-pressed={m === "note"} onClick={() => setMode("note")}>Note to a step</button>
+            : <span className="rf-mode off">Note to a step · {ended ? "run ended" : "no step left to start"}</span>}
+          {m === "ask" && ask && <span className="rf-small rf-left">{ask.left}</span>}
+        </div>
+        {m === "note" ? <NoteBox jobId={jobId} runId={runId} targets={targets} max={noteMax} bare lead={ask && <button type="button" className="rf-sug rf-sugmode phone-only" onClick={() => setMode("ask")}>Ask about this run</button>} /> : ask && (
+          <form className="rf-notebare" onSubmit={(e) => { e.preventDefault(); send(text); }}>
+            {/* on a phone (decided 2026-12-21, mockup "Your pick"): one swipeable row, Note to a step first while steps can take one */}
+            {((ask.suggest.length > 0 && ask.can) || targets.length > 0) && (
+              <div className="rf-sugs">
+                {targets.length > 0 && <button type="button" className="rf-sug rf-sugmode phone-only" onClick={() => setMode("note")}>✎ Note to a step</button>}
+                {ask.can && ask.suggest.map((q) => <button key={q} type="button" className="rf-sug" disabled={busy} onClick={() => send(q)}>{q}</button>)}
+              </div>
+            )}
+            <div className="rf-noterow">
+              <label htmlFor="rf-ask-in" className="rf-sr">Your question about this run</label>
+              <input id="rf-ask-in" className="rf-notein" value={text} maxLength={ask.max} disabled={busy || !ask.can} placeholder={ask.can ? `Ask about this run · ${ask.short}` : "No questions left for this run"} aria-describedby="rf-ask-fine" onChange={(e) => setText(e.target.value)} />
+              <button type="submit" className="jb-btn dark rf-send" aria-label="Ask" disabled={busy || !ask.can || !text.trim()}>↑</button>
+            </div>
+            <span className="rf-small rf-fine" id="rf-ask-fine">Answers come only from this run. Asking never approves, restarts or sends anything.</span>
+          </form>
+        )}
+        <Toast t={toast} onDone={() => setToast(null)} />
+      </div>
     </>
   );
 }
@@ -554,26 +723,151 @@ function ToolPicker({ groups, list, picked, one, onPick, turnOn }: { groups: rea
   );
 }
 
-/** When a job starts: by hand, or on chosen days at a time (the business's time zone). */
+/**
+ * When a job starts (job starts slice 1, the approved mockup "When it starts"): by hand always; on chosen days at a time (the
+ * business's time zone); and on one event a connected tool sends, with an optional least amount and what a start does while
+ * a run is going. Saving the map turns them on.
+ */
 const WEEK = [["Mon", 1], ["Tue", 2], ["Wed", 3], ["Thu", 4], ["Fri", 5], ["Sat", 6], ["Sun", 0]] as const;
-function StartPicker({ value, onChange }: { value: JobStart; onChange: (s: JobStart) => void }) {
+function StartSwitch({ on, label, flip }: { on: boolean; label: string; flip: () => void }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} className={`js-sw${on ? " on" : ""}`} onClick={flip}><i /></button>;
+}
+/** A job's start link as the edit page read it (job starts slice 2): the address parts and whether the saved map has it on. */
+export interface StartLinkView { base: string; org: string; startId: string | null; savedOn: boolean; madeAt: string | null; lastUsed: string | null }
+
+function StartPicker({ value, onChange, events = [], jobId = null, link = null }: { value: JobStart; onChange: (s: JobStart) => void; events?: readonly EventChoice[]; jobId?: string | null; link?: StartLinkView | null }) {
   const sched = value.type === "schedule" ? value : null;
   const days = sched ? jobDaySet(sched.days) : [1, 2, 3, 4, 5];
   const time = sched?.time ?? "07:30";
-  const set = (d: number[], t: string) => { const jd = jobDaysOf(d); onChange(jd ? { type: "schedule", days: jd, time: t } : BY_HAND); };
+  const extra = { ...(value.on ? { on: value.on } : {}), ...(value.link ? { link: true as const } : {}), ...((value.on || value.link) && value.busy === "skip" ? { busy: value.busy } : {}) };
+  const set = (d: number[], t: string) => { const jd = jobDaysOf(d); onChange(jd ? { type: "schedule", days: jd, time: t, ...extra } : { ...BY_HAND, ...extra }); };
+  const base = sched ? { type: "schedule" as const, days: sched.days, time: sched.time } : BY_HAND;
+  // what the event, the link and busy say, rebuilt from the parts so a change to one keeps the others
+  const build = (on: EventStart | null, lk: boolean, busy: WhenBusy) => onChange({ ...base, ...(on ? { on } : {}), ...(lk ? { link: true as const } : {}), ...((on || lk) && busy === "skip" ? { busy } : {}) });
+  const setOn = (on: EventStart | null, busy: WhenBusy = value.busy ?? "wait") => build(on, !!value.link, busy);
+  const setBusy = (busy: WhenBusy) => build(value.on ?? null, !!value.link, busy);
+  // the owner's typed amount, kept as text while they type; the map holds the number
+  const [minText, setMinText] = useState(value.on?.min ? String(value.on.min) : "");
+  const [evOpen, setEvOpen] = useState(!!value.on);
+  const cur = value.on ? events.find((e) => e.type === value.on!.event) : null;
+  const firstReady = events.find((e) => e.listening) ?? events[0];
+  const pick = (e: EventChoice) => setOn({ event: e.type, min: value.on?.min ?? null });
+  const typeMin = (t: string) => { setMinText(t); const n = t.trim() === "" ? null : Number(t); if (value.on && (n === null || (Number.isFinite(n) && n >= 0))) setOn({ ...value.on, min: n || null }); };
+  const busy = value.busy ?? "wait";
   return (
-    <div className="jb-start">
-      <div className="jb-seg" role="radiogroup" aria-label="When it starts">
-        <button type="button" role="radio" aria-checked={!sched} className={!sched ? "on" : ""} onClick={() => onChange(BY_HAND)}>By hand</button>
-        <button type="button" role="radio" aria-checked={!!sched} className={sched ? "on" : ""} onClick={() => set(days, time)}>On a schedule</button>
+    <div className="js-card">
+      <div className="js-row">
+        <div className="js-what"><b>By hand</b><span>Always on: Start on the job’s page or the Overview.</span></div>
+        <span className="js-chip">Always</span>
       </div>
-      {sched && (
-        <div className="jb-row wrap">
-          <div className="jb-days" role="group" aria-label="Days">{WEEK.map(([n, d]) => <button key={d} type="button" aria-pressed={days.includes(d)} className={days.includes(d) ? "on" : ""} onClick={() => set(days.includes(d) ? days.filter((x) => x !== d) : [...days, d], time)}>{n}</button>)}</div>
-          <input type="time" className="jb-in small" value={time} onChange={(e) => e.target.value && set(days, e.target.value)} aria-label="Time" />
+      <div className="js-row col">
+        <div className="js-top">
+          <div className="js-what"><b>On a schedule</b><span>Days and a time, in the business’s time zone.</span></div>
+          <StartSwitch on={!!sched} label="On a schedule" flip={() => (sched ? onChange({ ...BY_HAND, ...extra }) : set(days, time))} />
+        </div>
+        {sched && (
+          <div className="jb-row wrap js-rise">
+            <div className="jb-days" role="group" aria-label="Days">{WEEK.map(([n, d]) => <button key={d} type="button" aria-pressed={days.includes(d)} className={days.includes(d) ? "on" : ""} onClick={() => set(days.includes(d) ? days.filter((x) => x !== d) : [...days, d], time)}>{n}</button>)}</div>
+            <span className="js-at">at</span>
+            <input type="time" className="jb-in small" value={time} onChange={(e) => e.target.value && set(days, e.target.value)} aria-label="Time" />
+          </div>
+        )}
+      </div>
+      <div className="js-row col">
+        <div className="js-top">
+          <div className="js-what"><b>When something happens</b><span>A connected tool tells OPERATOR the moment it happens.</span></div>
+          <StartSwitch on={evOpen} label="When something happens" flip={() => { if (evOpen) { setEvOpen(false); setOn(null); } else { setEvOpen(true); if (firstReady) pick(firstReady); } }} />
+        </div>
+        {evOpen && (
+          <div className="js-rise js-evs">
+            <div className="js-grid" role="radiogroup" aria-label="The event that starts it">
+              {events.map((e) => {
+                const on = value.on?.event === e.type;
+                return (
+                  <button key={e.type} type="button" role="radio" aria-checked={on} className={`js-ev${on ? " on" : ""}`} onClick={() => pick(e)}>
+                    <span className="js-tool">{e.tool}</span><b>{e.name}</b>
+                    <span className={`js-st${e.listening ? " ok" : ""}`}>{e.listening ? "Listening" : "Set up first"}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {cur && cur.listening && (
+              <div className="js-evs">
+                <div className="js-min">
+                  <label htmlFor="js-min">Only when {cur.min}</label>
+                  <span className="js-money"><span>$</span><input id="js-min" inputMode="decimal" value={minText} onChange={(e) => typeMin(e.target.value)} placeholder="0" /></span>
+                  <span className="js-hint">Leave blank to start on every one.</span>
+                </div>
+                <div className="js-gets"><b>What the steps get:</b> {cur.gets} Written by code, marked as data. Never an email, phone or street address.</div>
+              </div>
+            )}
+            {cur && !cur.listening && <div className="js-setup">{cur.tool} events need the signing secret pasted once on Live events. <Link href={cur.href}>Set up {cur.tool} events ›</Link></div>}
+          </div>
+        )}
+      </div>
+      <div className="js-row col">
+        <div className="js-top">
+          <div className="js-what"><b>From another app</b><span>A start link with its own token, for Zapier, Make, n8n or your own code.</span></div>
+          <StartSwitch on={!!value.link} label="From another app" flip={() => build(value.on ?? null, !value.link, value.busy ?? "wait")} />
+        </div>
+        {value.link && <StartLinkBox jobId={jobId} link={link} />}
+      </div>
+      {(value.on || value.link) && (
+        <div className="js-row col last">
+          <b className="js-h">If it’s already running</b>
+          <div className="jb-seg small" role="radiogroup" aria-label="If it’s already running">
+            <button type="button" role="radio" aria-checked={busy === "wait"} className={busy === "wait" ? "on" : ""} onClick={() => setBusy("wait")}>Wait in line</button>
+            <button type="button" role="radio" aria-checked={busy === "skip"} className={busy === "skip" ? "on" : ""} onClick={() => setBusy("skip")}>Skip it</button>
+          </div>
+          <span className="js-sub">{busy === "wait" ? `Each start waits its turn (up to ${START_CAPS.waiting} in line) and runs when the one before finishes.` : "A start that comes while a run is going is kept on Live events and marked Skipped."}</span>
+          <span className="js-note">{value.link ? "Events and the start link start" : "Events start"} {START_CAPS.perHour} times an hour and {START_CAPS.perDay} a day, only while the business is on. Every action still waits at its own level.</span>
         </div>
       )}
-      <span className="jb-sub">{startWords(value)}{sched ? ", your time zone. It runs for real, through the same checks as Start, only while the business is on." : ". Start it from its page."}</span>
+      <span className="jb-sub js-sum">Starts: {startWords(value)}{sched || value.on || value.link ? ". A scheduled, event or app start runs for real, through the same checks as Start." : ""}</span>
+    </div>
+  );
+}
+
+/** Copies words, saying Copied for 2 seconds. */
+function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  const copy = () => { if (!navigator.clipboard) return; navigator.clipboard.writeText(text).then(() => { setDone(true); window.setTimeout(() => setDone(false), 2000); }).catch(() => {}); };
+  return <button type="button" className="jb-btn small js-copy" onClick={copy} aria-label={`${label}${done ? ", copied" : ""}`}>{done ? "Copied" : label}</button>;
+}
+
+/** From another app (job starts slice 2): the start address, the token (made by the owner, shown once), what to send and Send a test. */
+function StartLinkBox({ jobId, link }: { jobId: string | null; link: StartLinkView | null }) {
+  const [token, setToken] = useState<string | null>(null);
+  const [startId, setStartId] = useState(link?.startId ?? null);
+  const [said, setSaid] = useState<{ ok: boolean; text: string; href?: string } | null>(null);
+  const [busy, go] = useTransition();
+  if (!jobId || !link?.savedOn) return <div className="js-rise js-setup js-plain">Save the map first: its start address and token come once From another app is saved.</div>;
+  const address = startId ? `${link.base}${startPath(link.org, jobId, startId)}` : null;
+  const make = () => go(async () => { const r = await makeStartToken(jobId); if (r.ok && r.token) { setToken(r.token); setStartId(r.startId ?? startId); setSaid(null); } else setSaid({ ok: false, text: r.text }); });
+  const test = () => go(async () => { const r = await sendStartTest(jobId); setSaid({ ok: r.ok, text: r.text, href: r.href }); });
+  return (
+    <div className="js-rise js-link">
+      <div className="js-lf"><span className="jb-lab">Start address</span>
+        {address ? <div className="js-lrow"><code className="js-code" title={address}>POST {address}</code><CopyButton text={address} /></div>
+          : <span className="js-hint">The address comes with the first token.</span>}
+      </div>
+      <div className="js-lf"><span className="jb-lab">Token</span>
+        {token ? (
+          <div className="js-rise js-lf">
+            <div className="js-lrow"><code className="js-code js-tok">{token}</code><CopyButton text={token} /></div>
+            <span className="js-warn">Copy it now: you won’t see it again. Lost it? Make a new one, and the old one stops.</span>
+          </div>
+        ) : (
+          <div className="js-lrow wrap"><button type="button" className="jb-btn small dark" disabled={busy} onClick={make}>{startId ? "Make a new token" : "Make a token"}</button>
+            <span className="js-hint">{startId ? `A token was made ${link.madeAt ? new Date(link.madeAt).toLocaleDateString() : ""}${link.lastUsed ? `, last used ${new Date(link.lastUsed).toLocaleDateString()}` : ", not used yet"}. A new one stops the old one.` : "Shown once. OPERATOR keeps only its fingerprint."}</span></div>
+        )}
+      </div>
+      <details className="js-send"><summary>What to send</summary>
+        <pre className="js-pre">{exampleCurl(address ?? "[start address]")}</pre>
+        A note (up to {LINK_CAPS.note.toLocaleString()} characters) and up to {LINK_CAPS.facts} named facts, all optional. They reach the steps as data, never as instructions. Answers 202 with the run’s link; send an Idempotency-Key header so a retry doesn’t start it twice.
+      </details>
+      <div className="js-lrow wrap"><button type="button" className="jb-btn small" disabled={busy} onClick={test}>{busy ? "Sending…" : "Send a test"}</button>
+        <span className={`js-hint${said?.ok ? " ok" : said ? " bad" : ""}`}>{said ? said.text : "Starts a practice run with a sample request. It delivers nothing."} {said?.href && <Link href={said.href}>Open it ›</Link>}</span></div>
     </div>
   );
 }
@@ -649,7 +943,9 @@ function ReadChips({ groups, picked, onPick, turnOn }: { groups: readonly ToolGr
  */
 export interface EditorEmbed { onMap: (map: unknown) => void; fresh: Readonly<Record<string, string>>; focus: { key: string; at: number } | null }
 
-export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner, embed, desk = [], recap: r0 = null, recapNums = [], lastRun = null, kept = {}, coordinator: c0 = COORD_START, suggested = {} }: { kept?: Readonly<Record<string, readonly string[]>>;
+export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget: b0, steps: s0, menu, start: st0 = BY_HAND, banner, embed, desk = [], recap: r0 = null, recapNums = [], lastRun = null, kept = {}, coordinator: c0 = COORD_START, suggested = {}, link = null }: { kept?: Readonly<Record<string, readonly string[]>>;
+  /** The start link (job starts slice 2), read on the edit page. */
+  link?: StartLinkView | null;
   /** When a step gets stuck (jobs unblock slice 3): the coordinator setting, and new directions it suggested, by step key. */
   coordinator?: CoordSetting; suggested?: Readonly<Record<string, { directions: string; why: string }>>; id: string | null; title: string; why: string; department?: string; budget: number; steps: JobStep[]; menu: EditorMenu; start?: JobStart; banner?: { label: string; text: string; words?: string; left?: string[] }; embed?: EditorEmbed;
   /** This job's desk pictures with short signed links (picture references slice 2): a picture step ticks them, a video starts from one. */
@@ -734,7 +1030,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
             <label>Name<input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder="Name this job" /></label>
             <label>When it starts<button type="button" className="jc-field" aria-expanded={whenOpen} onClick={() => setWhenOpen(!whenOpen)}>{startWords(when)}<span aria-hidden="true">⌄</span></button></label>
             <label>Budget a run<input value={budget} inputMode="decimal" onChange={(e) => setBudget(e.target.value)} aria-label={`Budget a run, dollars, at most ${JOBMAP_CAPS.budgetUsd.max}`} /></label>
-            {whenOpen && <div className="jc-mwide jc-rise"><StartPicker value={when} onChange={setWhen} /></div>}
+            {whenOpen && <div className="jc-mwide jc-rise"><StartPicker value={when} onChange={setWhen} events={menu.events} jobId={id} link={link} /></div>}
             <details className="jc-mwide jc-more"><summary>Why and department</summary>
               {/* Safari won't lay out a <details> as flex, so the spacing lives on this box */}
               <div className="jc-morein">
@@ -760,9 +1056,13 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
           </div>
         )}
         <label>Budget a run ($, at most {JOBMAP_CAPS.budgetUsd.max})<input value={budget} inputMode="decimal" onChange={(e) => setBudget(e.target.value)} /></label>
-        <div className="jb-lab2">When it starts</div>
-        <StartPicker value={when} onChange={setWhen} />
       </section>
+      )}
+      {!rows && (
+        <section className="jb-glass js-box" aria-label="When it starts">
+          <div className="js-head"><h2>When it starts</h2><span>Pick any that fit. Saving the map turns them on.</span></div>
+          <StartPicker value={when} onChange={setWhen} events={menu.events} jobId={id} link={link} />
+        </section>
       )}
       {!embed && <CoordPick value={coord} onChange={setCoord} models={menu.models} />}
       {(() => { const list = steps.map((d, i) => {

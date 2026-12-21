@@ -88,6 +88,12 @@ const SPEC_MSG = "An agent spec is choices, never authority: the gateway and int
 const SPEC_RULES = [{ name: "@/core/agent-spec", message: SPEC_MSG }, { name: "@/core/runner", message: SPEC_MSG }, { name: "@/core/playbook", message: SPEC_MSG }, { name: "@/core/built", message: SPEC_MSG }];
 const SPEC_PATTERN = { group: ["**/core/agent-spec", "**/core/runner", "**/core/playbook", "**/core/built", "../agent-spec", "../runner", "../playbook", "../built"], message: SPEC_MSG };
 
+// Vault slice 1 (decided 2026-12-21): only integrations/kms.ts calls the key service, and only the MCP client reaches it.
+const KMSAPI_MSG = "The key service is called only by integrations/kms.ts, reached only through integrations/mcp.ts.";
+const KMSAPI = { paths: ["@aws-sdk/client-kms", "@vercel/oidc-aws-credentials-provider"].map((name) => ({ name, message: KMSAPI_MSG })), pattern: { group: ["@aws-sdk/client-kms", "@vercel/oidc-aws-credentials-provider"], message: KMSAPI_MSG } };
+const KMSRV_MSG = "The key service wrapper is reached only through integrations/mcp.ts, which opens business keys.";
+const KMSRV = { paths: ["@/integrations/kms", "./kms", "../integrations/kms"].map((name) => ({ name, message: KMSRV_MSG })), pattern: { group: ["**/integrations/kms", "./kms"], message: KMSRV_MSG } };
+
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -97,13 +103,13 @@ export default defineConfig([
     files: ["**/*.{ts,tsx}"],
     ignores: ["core/gateway/**"],
     rules: {
-      "no-restricted-imports": ["error", { paths: [...MERCURY_PATHS, ...VAULT_PATHS, ...NAPI.paths, ...NSRV.paths, ...GAPI.paths, ...G4API.paths, ...GSRV.paths, ...G4SRV.paths, ...CAPI.paths, ...CSRV.paths, ...SAPI.paths, ...SSRV.paths, ...KSRV.paths, ...STAPI.paths, ...STSRV.paths, ...QAPI.paths, ...SQAPI.paths, ...QSRV.paths, ...SQSRV.paths, ...MSRV.paths, ...WSRV.paths, ...HSRV.paths, ...APSRV.paths, ...GHSRV.paths, ...MESRV.paths, ...IGSRV.paths, ...TTSRV.paths, ...CRSRV.paths, ...BRSRV.paths, MCPW, MCPC], patterns: [MERCURY_PATTERN, VAULT_PATTERN, NAPI.pattern, NSRV.pattern, GAPI.pattern, G4API.pattern, GSRV.pattern, G4SRV.pattern, CAPI.pattern, CSRV.pattern, SAPI.pattern, SSRV.pattern, KSRV.pattern, STAPI.pattern, STSRV.pattern, QAPI.pattern, SQAPI.pattern, QSRV.pattern, SQSRV.pattern, MSRV.pattern, WSRV.pattern, HSRV.pattern, APSRV.pattern, GHSRV.pattern, MESRV.pattern, IGSRV.pattern, TTSRV.pattern, CRSRV.pattern, BRSRV.pattern] }],
+      "no-restricted-imports": ["error", { paths: [...KMSAPI.paths, ...KMSRV.paths, ...MERCURY_PATHS, ...VAULT_PATHS, ...NAPI.paths, ...NSRV.paths, ...GAPI.paths, ...G4API.paths, ...GSRV.paths, ...G4SRV.paths, ...CAPI.paths, ...CSRV.paths, ...SAPI.paths, ...SSRV.paths, ...KSRV.paths, ...STAPI.paths, ...STSRV.paths, ...QAPI.paths, ...SQAPI.paths, ...QSRV.paths, ...SQSRV.paths, ...MSRV.paths, ...WSRV.paths, ...HSRV.paths, ...APSRV.paths, ...GHSRV.paths, ...MESRV.paths, ...IGSRV.paths, ...TTSRV.paths, ...CRSRV.paths, ...BRSRV.paths, MCPW, MCPC], patterns: [KMSAPI.pattern, KMSRV.pattern, MERCURY_PATTERN, VAULT_PATTERN, NAPI.pattern, NSRV.pattern, GAPI.pattern, G4API.pattern, GSRV.pattern, G4SRV.pattern, CAPI.pattern, CSRV.pattern, SAPI.pattern, SSRV.pattern, KSRV.pattern, STAPI.pattern, STSRV.pattern, QAPI.pattern, SQAPI.pattern, QSRV.pattern, SQSRV.pattern, MSRV.pattern, WSRV.pattern, HSRV.pattern, APSRV.pattern, GHSRV.pattern, MESRV.pattern, IGSRV.pattern, TTSRV.pattern, CRSRV.pattern, BRSRV.pattern] }],
     },
   },
   {
     files: ["core/tools/custom.ts"],
     rules: {
-      "no-restricted-imports": ["error", { paths: [...MERCURY_PATHS, ...VAULT_PATHS, ...NAPI.paths, ...NSRV.paths, ...GAPI.paths, ...G4API.paths, ...GSRV.paths, ...G4SRV.paths, ...CAPI.paths, ...CSRV.paths, ...SAPI.paths, ...SSRV.paths, ...KSRV.paths, ...STAPI.paths, ...STSRV.paths, ...QAPI.paths, ...SQAPI.paths, ...QSRV.paths, ...SQSRV.paths, ...MSRV.paths, ...WSRV.paths, ...HSRV.paths, ...APSRV.paths, ...GHSRV.paths, ...MESRV.paths, ...IGSRV.paths, ...TTSRV.paths, ...CRSRV.paths, ...BRSRV.paths, MCPW], patterns: [MERCURY_PATTERN, VAULT_PATTERN, NAPI.pattern, NSRV.pattern, GAPI.pattern, G4API.pattern, GSRV.pattern, G4SRV.pattern, CAPI.pattern, CSRV.pattern, SAPI.pattern, SSRV.pattern, KSRV.pattern, STAPI.pattern, STSRV.pattern, QAPI.pattern, SQAPI.pattern, QSRV.pattern, SQSRV.pattern, MSRV.pattern, WSRV.pattern, HSRV.pattern, APSRV.pattern, GHSRV.pattern, MESRV.pattern, IGSRV.pattern, TTSRV.pattern, CRSRV.pattern, BRSRV.pattern] }],
+      "no-restricted-imports": ["error", { paths: [...KMSAPI.paths, ...KMSRV.paths, ...MERCURY_PATHS, ...VAULT_PATHS, ...NAPI.paths, ...NSRV.paths, ...GAPI.paths, ...G4API.paths, ...GSRV.paths, ...G4SRV.paths, ...CAPI.paths, ...CSRV.paths, ...SAPI.paths, ...SSRV.paths, ...KSRV.paths, ...STAPI.paths, ...STSRV.paths, ...QAPI.paths, ...SQAPI.paths, ...QSRV.paths, ...SQSRV.paths, ...MSRV.paths, ...WSRV.paths, ...HSRV.paths, ...APSRV.paths, ...GHSRV.paths, ...MESRV.paths, ...IGSRV.paths, ...TTSRV.paths, ...CRSRV.paths, ...BRSRV.paths, MCPW], patterns: [KMSAPI.pattern, KMSRV.pattern, MERCURY_PATTERN, VAULT_PATTERN, NAPI.pattern, NSRV.pattern, GAPI.pattern, G4API.pattern, GSRV.pattern, G4SRV.pattern, CAPI.pattern, CSRV.pattern, SAPI.pattern, SSRV.pattern, KSRV.pattern, STAPI.pattern, STSRV.pattern, QAPI.pattern, SQAPI.pattern, QSRV.pattern, SQSRV.pattern, MSRV.pattern, WSRV.pattern, HSRV.pattern, APSRV.pattern, GHSRV.pattern, MESRV.pattern, IGSRV.pattern, TTSRV.pattern, CRSRV.pattern, BRSRV.pattern] }],
     },
   },
   // Hard rule: memory is notes, never authority. Nothing that decides access reads it.
@@ -111,11 +117,11 @@ export default defineConfig([
   // (A later block replaces the rule for these files, so integrations/ repeats the Mercury rule.)
   {
     files: ["core/gateway/**/*.ts"],
-    rules: { "no-restricted-imports": ["error", { paths: [MEMORY_RULE, ...SPEC_RULES, ...MERCURY_PATHS, ...NAPI.paths, ...NSRV.paths, ...GAPI.paths, ...G4API.paths, ...GSRV.paths, ...G4SRV.paths, ...CAPI.paths, ...CSRV.paths, ...SAPI.paths, ...SSRV.paths, ...KSRV.paths], patterns: [MEMORY_PATTERN, SPEC_PATTERN, MERCURY_PATTERN, NAPI.pattern, NSRV.pattern, GAPI.pattern, G4API.pattern, GSRV.pattern, G4SRV.pattern, CAPI.pattern, CSRV.pattern, SAPI.pattern, SSRV.pattern, KSRV.pattern, STAPI.pattern, STSRV.pattern, MSRV.pattern, WSRV.pattern, HSRV.pattern, APSRV.pattern, GHSRV.pattern, MESRV.pattern, IGSRV.pattern, TTSRV.pattern, CRSRV.pattern, BRSRV.pattern] }] },
+    rules: { "no-restricted-imports": ["error", { paths: [...KMSAPI.paths, ...KMSRV.paths, MEMORY_RULE, ...SPEC_RULES, ...MERCURY_PATHS, ...NAPI.paths, ...NSRV.paths, ...GAPI.paths, ...G4API.paths, ...GSRV.paths, ...G4SRV.paths, ...CAPI.paths, ...CSRV.paths, ...SAPI.paths, ...SSRV.paths, ...KSRV.paths], patterns: [KMSAPI.pattern, KMSRV.pattern, MEMORY_PATTERN, SPEC_PATTERN, MERCURY_PATTERN, NAPI.pattern, NSRV.pattern, GAPI.pattern, G4API.pattern, GSRV.pattern, G4SRV.pattern, CAPI.pattern, CSRV.pattern, SAPI.pattern, SSRV.pattern, KSRV.pattern, STAPI.pattern, STSRV.pattern, MSRV.pattern, WSRV.pattern, HSRV.pattern, APSRV.pattern, GHSRV.pattern, MESRV.pattern, IGSRV.pattern, TTSRV.pattern, CRSRV.pattern, BRSRV.pattern] }] },
   },
   {
     files: ["integrations/**/*.ts"],
-    rules: { "no-restricted-imports": ["error", { paths: [MEMORY_RULE, ...SPEC_RULES, ...MERCURY_PATHS, ...VAULT_PATHS, ...NAPI.paths, ...NSRV.paths, ...GAPI.paths, ...G4API.paths, ...GSRV.paths, ...G4SRV.paths, ...CAPI.paths, ...CSRV.paths, ...SAPI.paths, ...SSRV.paths, ...KSRV.paths, ...STAPI.paths, ...STSRV.paths, ...QAPI.paths, ...SQAPI.paths, ...QSRV.paths, ...SQSRV.paths, ...MSRV.paths, ...WSRV.paths, ...HSRV.paths, ...APSRV.paths, ...GHSRV.paths, ...MESRV.paths, ...IGSRV.paths, ...TTSRV.paths, ...CRSRV.paths, ...BRSRV.paths, MCPW, MCPC], patterns: [MEMORY_PATTERN, SPEC_PATTERN, MERCURY_PATTERN, VAULT_PATTERN, NAPI.pattern, NSRV.pattern, GAPI.pattern, G4API.pattern, GSRV.pattern, G4SRV.pattern, CAPI.pattern, CSRV.pattern, SAPI.pattern, SSRV.pattern, KSRV.pattern, STAPI.pattern, STSRV.pattern, QAPI.pattern, SQAPI.pattern, QSRV.pattern, SQSRV.pattern, MSRV.pattern, WSRV.pattern, HSRV.pattern, APSRV.pattern, GHSRV.pattern, MESRV.pattern, IGSRV.pattern, TTSRV.pattern, CRSRV.pattern, BRSRV.pattern] }] },
+    rules: { "no-restricted-imports": ["error", { paths: [...KMSAPI.paths, ...KMSRV.paths, MEMORY_RULE, ...SPEC_RULES, ...MERCURY_PATHS, ...VAULT_PATHS, ...NAPI.paths, ...NSRV.paths, ...GAPI.paths, ...G4API.paths, ...GSRV.paths, ...G4SRV.paths, ...CAPI.paths, ...CSRV.paths, ...SAPI.paths, ...SSRV.paths, ...KSRV.paths, ...STAPI.paths, ...STSRV.paths, ...QAPI.paths, ...SQAPI.paths, ...QSRV.paths, ...SQSRV.paths, ...MSRV.paths, ...WSRV.paths, ...HSRV.paths, ...APSRV.paths, ...GHSRV.paths, ...MESRV.paths, ...IGSRV.paths, ...TTSRV.paths, ...CRSRV.paths, ...BRSRV.paths, MCPW, MCPC], patterns: [KMSAPI.pattern, KMSRV.pattern, MEMORY_PATTERN, SPEC_PATTERN, MERCURY_PATTERN, VAULT_PATTERN, NAPI.pattern, NSRV.pattern, GAPI.pattern, G4API.pattern, GSRV.pattern, G4SRV.pattern, CAPI.pattern, CSRV.pattern, SAPI.pattern, SSRV.pattern, KSRV.pattern, STAPI.pattern, STSRV.pattern, QAPI.pattern, SQAPI.pattern, QSRV.pattern, SQSRV.pattern, MSRV.pattern, WSRV.pattern, HSRV.pattern, APSRV.pattern, GHSRV.pattern, MESRV.pattern, IGSRV.pattern, TTSRV.pattern, CRSRV.pattern, BRSRV.pattern] }] },
   },
   // Our Notion server is the one file that calls Notion's API.
   {
@@ -142,10 +148,15 @@ export default defineConfig([
     files: ["integrations/shopify-server.ts"],
     rules: { "no-restricted-imports": ["error", { paths: [MEMORY_RULE, ...SPEC_RULES, ...MERCURY_PATHS, ...VAULT_PATHS, ...NAPI.paths, ...NSRV.paths, ...GAPI.paths, ...G4API.paths, ...GSRV.paths, ...G4SRV.paths, ...CAPI.paths, ...CSRV.paths, ...SSRV.paths, ...KSRV.paths, ...STAPI.paths, ...STSRV.paths, ...QAPI.paths, ...SQAPI.paths, ...QSRV.paths, ...SQSRV.paths, ...MSRV.paths, ...WSRV.paths, ...HSRV.paths, ...APSRV.paths, ...GHSRV.paths, ...MESRV.paths, ...IGSRV.paths, ...TTSRV.paths, ...CRSRV.paths, ...BRSRV.paths, MCPW], patterns: [MEMORY_PATTERN, SPEC_PATTERN, MERCURY_PATTERN, VAULT_PATTERN, NAPI.pattern, NSRV.pattern, GAPI.pattern, G4API.pattern, GSRV.pattern, G4SRV.pattern, CAPI.pattern, CSRV.pattern, SSRV.pattern, KSRV.pattern, STAPI.pattern, STSRV.pattern, QAPI.pattern, SQAPI.pattern, QSRV.pattern, SQSRV.pattern, MSRV.pattern, WSRV.pattern, HSRV.pattern, APSRV.pattern, GHSRV.pattern, MESRV.pattern, IGSRV.pattern, TTSRV.pattern, CRSRV.pattern, BRSRV.pattern] }] },
   },
+  // integrations/kms.ts is the one file that calls the key service (AWS KMS through Vercel OIDC).
+  {
+    files: ["integrations/kms.ts"],
+    rules: { "no-restricted-imports": ["error", { paths: [MEMORY_RULE, ...SPEC_RULES, ...VAULT_PATHS, MCPW, MCPC], patterns: [MEMORY_PATTERN, SPEC_PATTERN, VAULT_PATTERN] }] },
+  },
   // The MCP client is the one integration that opens the vault; its test reads it too.
   {
     files: ["integrations/mcp.ts"],
-    rules: { "no-restricted-imports": ["error", { paths: [MEMORY_RULE, ...SPEC_RULES, ...NAPI.paths, ...GAPI.paths, ...G4API.paths, ...CAPI.paths, ...SAPI.paths, ...STAPI.paths, ...QAPI.paths, ...SQAPI.paths], patterns: [MEMORY_PATTERN, SPEC_PATTERN, NAPI.pattern, GAPI.pattern, G4API.pattern, CAPI.pattern, SAPI.pattern, STAPI.pattern, QAPI.pattern, SQAPI.pattern] }] },
+    rules: { "no-restricted-imports": ["error", { paths: [...KMSAPI.paths, MEMORY_RULE, ...SPEC_RULES, ...NAPI.paths, ...GAPI.paths, ...G4API.paths, ...CAPI.paths, ...SAPI.paths, ...STAPI.paths, ...QAPI.paths, ...SQAPI.paths], patterns: [KMSAPI.pattern, MEMORY_PATTERN, SPEC_PATTERN, NAPI.pattern, GAPI.pattern, G4API.pattern, CAPI.pattern, SAPI.pattern, STAPI.pattern, QAPI.pattern, SQAPI.pattern] }] },
   },
   {
     files: ["scripts/check-mcp.ts"],

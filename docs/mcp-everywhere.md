@@ -32,7 +32,7 @@ actions are staged for the gateway.
 
 | Rule | Where |
 |---|---|
-| Sign-ins sealed with AES-256-GCM under the org's own data key, bound to the org (`v3`); the data key is kept in `org_keys` wrapped by `MCP_SECRET_KEY`, a key of its own (docs/tenancy.md, slice 4) | `core/vault.ts`, `integrations/mcp.ts` |
+| Sign-ins sealed with AES-256-GCM under the org's own data key, bound to the org (`v3`); the data key is kept in `org_keys` wrapped by AWS KMS once it is set up, else by `MCP_SECRET_KEY`, a key of its own (docs/tenancy.md, slice 4 and "The key service") | `core/vault.ts`, `integrations/mcp.ts` |
 | Each sealed value names its key (`v2.<key id>.…`); `MCP_SECRET_KEY_OLD` still opens what it sealed; rows move onto the current key when read, or all at once with **Re-lock now** | `seal`, `open`, `readSecret`, `resealAll` |
 | Without `MCP_SECRET_KEY` nothing can be connected or renewed | `VAULT_MISSING` |
 | Only the vault's two users import it: the MCP client and the gateway | `eslint.config.mjs` |

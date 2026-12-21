@@ -1,7 +1,9 @@
 // The Overview map (docs/overview.md, decided 2026-12-13): every department's jobs as a bundle of steps, one square per step,
 // coloured by who does it or by where it stands now. Pure: the page hands in the jobs, their latest runs and those runs'
 // steps (core/jobmaps.ts listJobs), and code works out every square, word and count here. No model is asked anything.
-import { byDept, startWords, type JobStart, type JobStep, type StepState } from "./jobmap-rules";
+import { byDept, nextStart, scheduleWords, type JobStart, type JobStep, type StepState } from "./jobmap-rules";
+import { DEFAULT_TZ, localDate } from "./time";
+import { EVENT_WHEN } from "./job-start-rules";
 
 /** Who does a step: AI does it, AI drafts and you check, you, or code works it out. */
 export type Who = "ai" | "check" | "you" | "code";
@@ -53,12 +55,88 @@ const NOTE: Partial<Record<StepState, string>> = { holding: "A card waits for yo
 export interface OvStep { key: string; title: string; who: Who; now: Now; note: string; href: string; inbox: boolean }
 export type JobChip = "running" | "yours" | "blocked" | "done" | "practice" | "stopped" | "new";
 export const CHIP_WORDS: Readonly<Record<JobChip, string>> = { running: "Running", yours: "Waiting on you", blocked: "Blocked", done: "Done", practice: "Practice", stopped: "Stopped", new: "Not started" };
-export interface OvJob { id: string; title: string; when: string; chip: JobChip; href: string; steps: OvStep[] }
+export interface OvJob { id: string; title: string; chip: JobChip; href: string; steps: OvStep[]; line: JobLine }
+
+// ---- When a job last ran, when it runs next, and whether Run shows (decided 2026-12-19)
+
+/**
+ * How a job starts: by hand, on its schedule, on a connector event or from another app (its start link). The line under
+ * its name opens with the first of them (a clock, bolt or link icon) and "+N more" for the rest (decided 2026-12-19).
+ */
+export type StartKind = "hand" | "schedule" | "event" | "app";
+/** A job's starts in the order the line names them; just By hand when it has none of its own. */
+export function startsOf(s: JobStart | undefined): { kind: StartKind; words: string }[] {
+  const out: { kind: StartKind; words: string }[] = [];
+  if (s?.type === "schedule") out.push({ kind: "schedule", words: scheduleWords(s) });
+  if (s?.on) out.push({ kind: "event", words: EVENT_WHEN[s.on.event] });
+  if (s?.link) out.push({ kind: "app", words: "From another app" });
+  return out.length ? out : [{ kind: "hand", words: "By hand" }];
+}
+/**
+ * What started a run, for a job that can start on its own in more than one way: code's line for the event ("order #1042"),
+ * "from another app", "on its schedule", "by you" for the member looking, else "by hand". Null for a job only started by hand.
+ */
+export function ranBy(run: { start_label?: string | null; started_by?: string | null }, starts: readonly { kind: StartKind }[], me: string): string | null {
+  if (!starts.some((x) => x.kind === "event" || x.kind === "app")) return null;
+  const l = (run.start_label ?? "").trim();
+  if (l) {
+    if (/^from another app/i.test(l)) return "from another app";
+    const what = l.split(" · ")[0].replace(/^[^:]*:\s*/, "").replace(/^new /, "");
+    return what || "from an event";
+  }
+  if (run.started_by === "schedule") return "on its schedule";
+  return me && run.started_by?.toLowerCase() === me.toLowerCase() ? "by you" : "by hand";
+}
+/** The line under a job's name: how it starts, when it last ran (linking to that run), when it runs next, and Run. */
+export interface JobLine { start: string; kind: StartKind; ran: { words: string; href: string } | null; next: string | null; waiting: number; open: boolean; canRun: boolean }
+/** The clock the words are worked out on: now, and the business's time zone; `me` is the member looking (for "by you"). */
+export interface Clock { now: number; tz: string; me?: string }
+
+const DAY_MS = 864e5;
+const timeOf = (at: number, tz: string, short = false) => {
+  const t = new Date(at).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" });
+  return short ? t.replace(":00 ", " ") : t;
+};
+/**
+ * A time as a person says it, in the business's time zone: "today 8:01 AM", "yesterday 4:12 PM", "tomorrow 9 AM",
+ * "Thu 3:40 PM" within six days either way, else the date ("Dec 1", with the year when it isn't this year's).
+ * `short` drops ":00" (a schedule's next start reads "Tue 9 AM").
+ */
+export function whenWords(at: number, c: Clock, short = false): string {
+  const day = localDate(c.tz, 0, new Date(at)), today = localDate(c.tz, 0, new Date(c.now));
+  const diff = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${day}T12:00:00Z`)) / DAY_MS);
+  const t = timeOf(at, c.tz, short);
+  if (diff === 0) return `today ${t}`;
+  if (diff === 1) return `yesterday ${t}`;
+  if (diff === -1) return `tomorrow ${t}`;
+  if (Math.abs(diff) <= 6) return `${new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })} ${t}`;
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC", ...(day.slice(0, 4) !== today.slice(0, 4) ? { year: "numeric" } : {}) });
+}
+
+/**
+ * A job's line from its saved start and its latest run (either kind). A run still open says when it started; a practice
+ * run says so. Run shows only on a job started by hand, to a member who may start runs, while no run of it is open (the
+ * job page holds one going run, and its Run it stays there for every job). Worked out in code.
+ */
+export function jobLine(job: { id: string; start?: JobStart }, run: { id: string; practice: boolean; state: string; started_at: string; start_label?: string | null; started_by?: string | null } | null, c: Clock, mayRun: boolean, waiting = 0): JobLine {
+  const starts = startsOf(job.start), kind = starts[0].kind;
+  const open = run?.state === "running";
+  const at = run ? Date.parse(run.started_at) : NaN;
+  const w = Number.isFinite(at) ? whenWords(at, c) : null;
+  const by = run ? ranBy(run, starts, c.me ?? "") : null;
+  const ran = run && w ? { words: `${open ? `${run.practice ? "Practice run started" : "Started"}` : run.practice ? "Practice run" : "Last ran"} ${w}${by ? `, ${by}` : ""}`, href: `/jobs/${job.id}?run=${run.id}` } : null;
+  const n = nextStart(job.start, c.now, c.tz);
+  const start = `${starts[0].words}${starts.length > 1 ? ` +${starts.length - 1} more` : ""}`;
+  // Run only on a job with no start of its own: the others start themselves (the job page's Run it stays for every job)
+  return { start, kind, ran, next: n === null ? null : whenWords(n, c, true), waiting: Math.max(0, waiting), open, canRun: mayRun && kind === "hand" && !open };
+}
+/** The line as one string, for a screen reader and the List view: "By hand · Last ran Thu 3:40 PM". */
+export const lineWords = (l: JobLine) => `${l.start} · ${l.ran ? l.ran.words : "Never run"}${l.next ? ` · Next ${l.next}` : ""}${l.waiting ? ` · ${l.waiting} waiting` : ""}`;
 export interface OvDept { name: string; jobs: OvJob[]; byAi: number; total: number }
 export interface Overview { depts: OvDept[]; who: Record<Who, number>; now: Record<Now, number>; working: boolean; sig: string }
 
 interface JobIn { id: string; title: string; steps: JobStep[]; start?: JobStart; department?: string | null }
-interface RunIn { id: string; job_id: string; practice: boolean; state: "running" | "done" | "stopped"; steps: JobStep[] }
+interface RunIn { id: string; job_id: string; practice: boolean; state: "running" | "done" | "stopped"; steps: JobStep[]; started_at: string; started_by?: string | null; start_label?: string | null }
 interface StepIn { run_id: string; key: string; state: StepState; why: string | null }
 
 /** A step's id across jobs: keys repeat from job to job, so the job goes first. */
@@ -76,7 +154,8 @@ export function overviewSig(rows: readonly { run_id: string; key: string; state:
 }
 
 /** Every department's jobs and their steps as squares, with the counts the legend shows. */
-export function overviewOf(jobs: readonly JobIn[], runs: ReadonlyMap<string, RunIn>, steps: ReadonlyMap<string, readonly StepIn[]>, allow: ReadonlySet<string> = new Set()): Overview {
+/** `clock`, `mayRun` and `waiting` (starts in line per job) work out each job's line (when it last ran, Run): the business's time zone, and whether the member may start runs. */
+export function overviewOf(jobs: readonly JobIn[], runs: ReadonlyMap<string, RunIn>, steps: ReadonlyMap<string, readonly StepIn[]>, allow: ReadonlySet<string> = new Set(), clock: Clock = { now: Date.now(), tz: DEFAULT_TZ }, mayRun = false, waiting: ReadonlyMap<string, number> = new Map()): Overview {
   const who: Record<Who, number> = { ai: 0, check: 0, you: 0, code: 0 };
   const now: Record<Now, number> = { now: 0, you: 0, block: 0, done: 0, todo: 0 };
   const live: StepIn[] = [];
@@ -105,7 +184,7 @@ export function overviewOf(jobs: readonly JobIn[], runs: ReadonlyMap<string, Run
       const ns = sq.map((s) => s.now);
       const chip: JobChip = !run ? "new" : stopped ? "stopped" : ns.includes("block") ? "blocked" : ns.includes("you") ? "yours"
         : run.state === "done" || (ns.length > 0 && ns.every((n) => n === "done")) ? "done" : run.practice ? "practice" : "running";
-      return { id: j.id, title: j.title, when: startWords(j.start), chip, href, steps: sq };
+      return { id: j.id, title: j.title, chip, href, steps: sq, line: jobLine(j, run, clock, mayRun, waiting.get(j.id) ?? 0) };
     });
     return { name: g.name ?? "No department", jobs: out, byAi, total };
   }).filter((d) => d.jobs.length > 0);

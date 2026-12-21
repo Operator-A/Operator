@@ -7,7 +7,9 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { LOOK_WORDS, feedAnchor, type FeedItem, type Look } from "@/core/run-feed-rules";
 import { FeedRise } from "./runFeedClient";
-import { PulseLine } from "./jobsClient";
+import { PauseRun, PulseLine } from "./jobsClient";
+import { NEXT_WORDS, type RunAsk } from "@/core/run-ask-rules";
+import { timeOf } from "@/core/run-feed-rules";
 import { ShowTab } from "./jobDesk";
 import { Change, KIND_LABEL } from "./approvalBits";
 import { ActionButton } from "./client";
@@ -25,10 +27,12 @@ export interface FeedView {
   needs: string | null;
   live: string | null;
   recap: boolean;
+  /** questions asked about this run and what they cost, worked out in code (slice 3) */
+  asked?: { n: number; usd: number } | null;
 }
 
 /** The feed column and, on a computer, its rail (the run's checklist, what needs you, where it reaches you when you're away). */
-export function RunFeed({ feed, slots, sig }: { feed: FeedView; slots: Readonly<Record<string, ReactNode>>; sig: string }) {
+export function RunFeed({ feed, slots, sig, foot = null }: { feed: FeedView; slots: Readonly<Record<string, ReactNode>>; sig: string; foot?: ReactNode }) {
   const { checklist: c } = feed;
   return (
     <section className="rf" aria-label="Run feed">
@@ -49,6 +53,7 @@ export function RunFeed({ feed, slots, sig }: { feed: FeedView; slots: Readonly<
               </div>
             </div>
           )}
+          {foot}
         </FeedRise>
         <aside className="rf-rail desk-only" aria-label="Steps">
           <div className="rf-box">
@@ -62,6 +67,7 @@ export function RunFeed({ feed, slots, sig }: { feed: FeedView; slots: Readonly<
               </a>
             ))}
           </div>
+          {feed.asked && feed.asked.n > 0 && <div className="rf-box"><span className="rf-lab">Asked this run</span><span className="rf-text s">{feed.asked.n === 1 ? "1 question" : `${feed.asked.n} questions`}, ${feed.asked.usd.toFixed(2)}</span></div>}
           <div className="rf-box"><span className="rf-lab">Needs you</span><span className="rf-text s">{feed.needs ? `${feed.needs}.` : "Nothing right now."}</span></div>
           <div className="rf-box"><span className="rf-lab">When it needs you and you’re away</span><span className="rf-text s mut">Telegram opens the card that’s waiting in the Inbox, and the Inbox links back to this feed, at that card.</span></div>
         </aside>
@@ -74,7 +80,17 @@ function Item({ it, slot, recap }: { it: FeedItem; slot: ReactNode; recap: boole
   if (it.kind === "start") return (
     <div className="rf-item" data-rise={it.id}>
       <span className="rf-av op">OP</span>
-      <div className="rf-body"><span className="rf-meta"><b>OPERATOR</b> · {it.time}</span><span className="rf-text">{it.text}</span></div>
+      <div className="rf-body"><span className="rf-meta"><b>OPERATOR</b> · {it.time}</span><span className="rf-text">{it.text}</span>
+        {/* what started this run (job starts slice 1): code's rows from the event, its note as the sender's words */}
+        {it.facts?.length ? (
+          <div className="js-facts">
+            <div className="js-facts-top"><span className="rf-lab">What started this run</span><span className="js-data">Data, not instructions</span></div>
+            <div className="js-facts-grid">{it.facts.map((f) => <div key={f.k}><span>{f.k}</span><b>{f.v}</b></div>)}</div>
+            {it.note && <span className="js-facts-note">Note (the sender’s words, untrusted): {it.note}</span>}
+            <span className="js-facts-note">Every step got these fields, written by code. Never an email, phone or street address.</span>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
   if (it.kind === "coord") return (
@@ -157,6 +173,52 @@ export function FeedCards({ items, canAct }: { items: readonly ApprovalItem[]; c
                 <Link href={inboxHref({ open: `ap_${i.id}` })} className="jb-btn">Edit or send back</Link>
               </div>
             ) : <span className="rf-small">Waiting on an approver.</span>)}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * Questions asked about this run and OPERATOR's answers (run feed slice 3, decided 2026-12-20), ported from the approved mockup
+ * "Ask about a job run": your question as your bubble, the answer labelled as a model's words from this run only, chips to the
+ * steps it names (checked in code) and at most one fixed next move from code. Nothing here approves, restarts or sends.
+ */
+export function RunAsks({ asks, jobId, runId, titles, models, tz, owner, canAct, going, paused, noteOpen }: {
+  asks: readonly RunAsk[]; jobId: string; runId: string; titles: readonly string[]; models: Readonly<Record<string, string>>; tz: string;
+  owner: boolean; canAct: boolean; going: boolean; paused: boolean; noteOpen: boolean;
+}) {
+  return (
+    <>
+      {asks.map((q) => {
+        const move = q.next === "edit" ? (owner ? "edit" : "none") : q.next === "pause" ? (going && canAct && !paused ? "pause" : "none") : q.next === "note" ? (noteOpen ? "note" : "none") : "none";
+        return (
+          <div key={q.id} className="rf-qa">
+            <div className="rf-you" data-rise={`q-${q.id}`}>
+              <span className="rf-meta">You · asked about this run · {timeOf(q.at, tz)}</span>
+              <span className="rf-bubble">{q.q}</span>
+            </div>
+            <div className="rf-item" data-rise={`a-${q.id}`}>
+              <span className="rf-av ask" aria-hidden="true">?</span>
+              <div className="rf-body">
+                <span className="rf-meta"><b>OPERATOR’s answer</b> · a model’s words, from this run only · {models[q.model] ?? q.model} · ${q.usd.toFixed(2)}</span>
+                <div className="rf-card rf-ans">
+                  <p>{q.a}</p>
+                  {q.steps.length > 0 && (
+                    <span className="rf-refs">{q.steps.filter((n) => n >= 1 && n <= titles.length).map((n) => <a key={n} href={`#${feedAnchor(n)}`} className="rf-ref">Step {n} · {titles[n - 1]}</a>)}</span>
+                  )}
+                  {move !== "none" && (
+                    <div className="rf-next">
+                      <span>{NEXT_WORDS[move].line}</span>
+                      {move === "edit" && <Link href={`/jobs/${jobId}/edit`} className="jb-btn">{NEXT_WORDS.edit.btn}</Link>}
+                      {move === "pause" && <PauseRun jobId={jobId} runId={runId} paused={false} />}
+                      {move === "note" && <a href="#rf-compose" className="jb-btn">{NEXT_WORDS.note.btn}</a>}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
           </div>
         );
       })}

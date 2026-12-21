@@ -26,6 +26,22 @@ export function shopifySigned(raw: string, header: string | null, secret: string
  * replayed is turned away even with a good signature.
  */
 export function stripeSigned(raw: string, header: string | null, secret: string, nowS: number): boolean {
+  return timedSigned(raw, header, secret, nowS);
+}
+
+/**
+ * Mercury (job starts slice 3, docs.mercury.com/reference/webhooks): Mercury-Signature is `t=<seconds>,v1=<hex>`, the hex
+ * HMAC-SHA256 of `<t>.<raw body>` under the endpoint's secret: the same shape as Stripe's, with the same 5-minute window.
+ */
+export function mercurySigned(raw: string, header: string | null, secret: string, nowS: number): boolean {
+  return timedSigned(raw, header, secret, nowS);
+}
+
+/** WooCommerce (job starts slice 3): X-WC-Webhook-Signature is the base64 HMAC-SHA256 of the raw body under the webhook's Secret. */
+export const wooSigned = (raw: string, header: string | null, secret: string) => shopifySigned(raw, header, secret);
+
+/** `t=<seconds>,v1=<hex>[,v1=<hex>…]` over `<t>.<raw body>`, inside STRIPE_TOLERANCE_S of `nowS`. */
+function timedSigned(raw: string, header: string | null, secret: string, nowS: number): boolean {
   if (!header || header.length > 1000) return false;
   let t = NaN;
   const sigs: string[] = [];

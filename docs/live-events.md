@@ -1,18 +1,25 @@
 # Live events
 
-> **Chains removed (jobs slice 2, part 3c, decided 2026-12-12).** The chains engine is gone: no chain, schedule, event or approval starts an agent any more; agents run only as steps of jobs (`docs/job-maps.md`) or by hand. What follows about chains is history.
+A tool tells OPERATOR the moment something happens, and a job whose map the owner saved with that event as one of its
+starts begins within seconds (job starts slice 1, decided 2026-12-19; spec "OPERATOR: Start jobs from events and other
+apps"). Events were kept since slice 1 (2026-11-23), but from chains' removal (jobs slice 2, 2026-12-12) until job starts
+slice 1 they started nothing.
 
+A job may also start **from another app** (job starts slice 2, decided 2026-12-19): a start link with the job's own token,
+for Zapier, Make, n8n or the owner's own code. See "Start link" below.
 
-A service tells OPERATOR the moment something happens, and a chain on the Crew canvas starts within
-seconds instead of at its next scheduled time (the scheduler runs every 15 minutes). Slice 1, decided
-2026-11-23. Slice 2 (agents that run in Claude, fired through a routine's API trigger) builds on it.
-
-## Events in slice 1
+## Events
 
 | Event | Service's name | Fields kept |
 | --- | --- | --- |
 | Shopify: new order | `orders/create` | order id and name, total, currency, item and line counts, customer id, the order note (cut, untrusted), test flag |
+| Shopify: refund | `refunds/create` | refund and order ids, amount refunded (summed in code), currency, items back, the note (cut, untrusted), test flag |
 | Stripe: invoice paid | `invoice.paid` | invoice id and number, amount paid, currency, customer id, line count, the description (cut, untrusted), test mode |
+| Stripe: invoice payment failed | `invoice.payment_failed` | invoice id and number, amount due, currency, customer id, tries, the description (cut, untrusted), test mode |
+| Shopify: order paid (slice 3) | `orders/paid` | as a new order |
+| Shopify: order fulfilled (slice 3) | `orders/fulfilled` | as a new order |
+| Mercury: new transaction (slice 3) | `transaction.created` (delivered as `resourceType: transaction`, `operationType: create`) | transaction id, amount (positive) and money in or out, status, kind, the counterparty's name as Mercury shows it (cut, untrusted) |
+| WooCommerce: new order (slice 3) | `order.created` | order id and number, total, currency, customer id, status, item and line counts, the customer's note (cut, untrusted) |
 
 Anything else a service sends is answered 200 and not kept. Email addresses, phone numbers, names and
 street addresses are never kept.
@@ -22,7 +29,7 @@ street addresses are never kept.
 1. **Hook address.** Connections > Live events: the owner pastes the service's signing secret, and
    OPERATOR makes the business's address, `/api/hooks/<source>/<org id>/<hook id>`. The hook id is 192
    random bits kept in plain settings on the `<source>_events` connection row; the secret is sealed in the
-   vault on the same row. The owner adds the address in the service (steps on the card).
+   vault on the same row. The owner adds the address in the service (steps on the page).
 2. **Check.** `app/api/hooks/[source]/[org]/[hook]/route.ts` runs as the org in the address (`withOrg`), so
    nothing reads across businesses. `checkHook` (integrations/mcp.ts) compares the hook id and checks the
    signature (`core/event-signature.ts`: Shopify's base64 HMAC of the body; Stripe's `t=…,v1=…` with a
@@ -30,21 +37,48 @@ street addresses are never kept.
 3. **Keep.** The reader (`core/event-rules.ts` `readEvent`) keeps the named fields; the row goes in
    `inbound_events`, unique per service event id, so a retry is a duplicate. Rows are kept 30 days
    (the scheduler prunes them).
-4. **Answer, then match.** The service gets 200 at once; after the answer, `core/events.ts` starts every
-   chain that is on and starts on this event (with an optional minimum total, compared in code). Each start
-   is a job (`startStep`), so the run goes through `withRun` (on duty, daily budget, plan) like any other.
-5. **First step reads the event.** The chain's first step gets the event as a hand-off: a line written in
-   code from the named fields, and its numbers, marked as data, never instructions. Later steps read the
-   step before, as today.
+4. **Answer, then start.** The service gets 200 at once; after the answer, `startJobsForEvent`
+   (`dashboard/job-starts.ts`) finds the ready jobs whose saved start names this event (`job_maps.start.on`, read
+   from the saved map, never the event) and, for each, in this order:
+   - **Match** in code (`matchStart`, `core/job-start-rules.ts`): the event's amount at least the job's "Only when …
+     at least" (none: every one). Under it: Skipped.
+   - **Business on.** Off: kept and marked "Would have started …"; nothing runs.
+   - **Caps** (`START_CAPS`): at most 10 starts from events an hour and 50 a day per job, counted from the job's runs
+     with `start_event`. Past that: Skipped, with why.
+   - **Already running** (a real run of the job is going): the job's saved choice. Wait in line puts it in
+     `job_start_queue` (at most 20 per job, one row per job and event); Skip it marks it Skipped.
+   - **Start**: `startRun` as `event`, the same preflight as Start; a real run, with `start_event` and `start_label`
+     (code's line, "Shopify: new order #1042 · $186.00") on the run. A start preflight stops is noted on the job's page
+     with its first fix.
+   The event's row gets one outcome line per job ("Started “Tag big orders”. Skipped “…”: under $150.00").
+5. **The steps read the event.** Every model and tool step of the run gets `startedNote`: code's words with the event's
+   named fields (ids, numbers, test flag, the note marked untrusted) fenced as `<tool_data tool="start" trusted="no">`.
+   Steps look the thing up with their own read tools by its id. The fields are read from the kept row, so the Shopify
+   privacy redaction of `inbound_events` covers them, and they're gone after 30 days.
+6. **The line moves.** When a job's run ends, the worker (after each `jobmap_step`) and the scheduler start the oldest
+   waiting start of each job that is no longer running (`drainStartLines`), within the caps, only while the business is
+   on; its event's line changes from "Waiting in line" to what happened. An approver may Clear a job's line from its
+   Runs box; each cleared event reads Skipped.
 
-## Caps and org off
+An event never picks a step, recipient, URL, product or category, and every action a step proposes waits at its own
+level at the gateway, as in any run.
 
-- A chain starts on events at most 10 times an hour and 50 a day (`EVENT_CAPS`, decided 2026-11-23),
-  counted from its `chain_fires` rows. Past that the event is held (`inbound_events.held`), and the
-  scheduler starts one catch-up run for the chain when it has room, handed the newest held event and how
-  many more came in.
-- While the org is off, events are still checked and kept, marked "Would have started …", and nothing runs.
-- Status shows the last 20 events and what each did.
+## Where the owner sees it
+
+- **Edit map > When it starts** (`StartPicker`): By hand (always), On a schedule, When something happens (one event,
+  each showing Listening or Set up first, the optional least amount, and what the steps get), and If it's already
+  running (Wait in line or Skip it). Saving the map turns them on. Drafts, library and community jobs start by hand.
+- **A run's feed**: the first line says it started from an event, with a "What started this run" card (code's rows, the
+  note as the sender's words). The Runs box shows each run's start line and the starts waiting in line, with Clear.
+- **Connections > Live events**: each tool Listening or Off with its setup, the jobs that start on their own with their
+  starts in the last day, and the last 20 events with what each did.
+
+## Database (`20270320090000_job_event_starts.sql`, additive)
+
+`job_map_runs.start_event` (the kept event, set null when it is pruned) and `start_label`; `job_start_queue` (org_id,
+job, event, unique per job and event, `org_rows` policy, in `TENANT_TABLES`). Until it is applied, events are kept as
+before and each one's outcome says the migration is needed. `inbound_events.held` and the `chain_fires` table are no
+longer read; dropping them is a separate, destructive change.
 
 ## Vercel
 
@@ -54,8 +88,10 @@ it until the production domain is reachable without it (the same as `/api/mcp`).
 ## Tests
 
 `npm run check:events`: readers (named fields only, no addresses), signatures (tampered body, wrong
-secret, Stripe replay), signing secret shapes, starts and caps, the flow's event start, the job payload,
-and source rules (signature before reading, chains start after the answer, no cross-business read).
+secret, Stripe replay), signing secret shapes, and source rules (signature before reading, jobs start after the answer,
+no cross-business read). `npm run check:job-starts`: reading a saved start, matching and the least amount, caps, the
+start line and fact rows (no email or address), the steps' fenced note, outcome words, and the wiring (hook route,
+scheduler, worker, `job_start_queue` in `TENANT_TABLES`, `startRun` through preflight, approver-only Clear).
 
 ## Slice 2: agents that run in Claude
 
@@ -134,7 +170,7 @@ Two more events on the sources slice 1 already checks, so nothing new about sign
   ids, the amount still due and how many tries Stripe has made. The owner adds the event to the same Stripe
   destination.
 
-Both can start a chain like the slice 1 events, with an optional minimum ("Refund at least", "Amount due
+Both could start a chain like the slice 1 events (now a job, job starts slice 1), with an optional minimum ("Refund at least", "Amount due
 at least"), under the same caps. The agent sheet's trigger picker now points to Crew > Schedule for live
 event starts instead of saying Soon.
 
@@ -147,3 +183,57 @@ Not in this slice, and why:
   go is the owner's call.
 - **New Gmail.** Google's push goes through Pub/Sub in OPERATOR's own Google Cloud project, which needs a
   topic, a push subscription and a weekly watch renewal set up there first.
+
+## Start link (job starts slice 2)
+
+A job whose saved map has **From another app** on (`job_maps.start.link`, only the owner's save) has a start address,
+`POST /api/start/<org id>/<job id>/<start id>`, and its own token, sent as `Authorization: Bearer op_start_…`.
+
+- **Token.** Made by the owner on Edit map (Make a token, `makeStartToken`, logged on Audit): 192 random bits, shown
+  once. Only its SHA-256 hash is kept, in `job_start_tokens` (one row per job, `core/start-link.ts`). A new token replaces
+  the hash and keeps the address; turning From another app off and saving forgets the row.
+- **Check.** `app/api/start/[org]/[job]/[start]/route.ts` runs as the org in the address (`withOrg`). The token is checked
+  (constant-time compare of the hashes, and the start id) before the body is read: a missing or wrong one gets 401 and
+  nothing is kept. A job that isn't ready or doesn't have the link on: 404.
+- **Read.** `readRequest` (`core/start-link-rules.ts`): a JSON object, at most 16 KB, all optional: `note` (text, cut to
+  2,000 characters) and `facts` (at most 12 names of lower case letters, digits and `_`, each a number, text cut to 200
+  characters, or true/false). Anything else is left out and listed in the answer (`left_out`). It never names a step,
+  recipient, URL, product or category.
+- **Keep.** The request goes in `inbound_events` with source `api` (30 days, on Live events as "From another app"). An
+  `Idempotency-Key` header (8 to 64 characters) makes a retry a duplicate (`200 {"duplicate":true}`).
+- **Start.** `startFromRequest` (`dashboard/job-starts.ts`): business on, the same `START_CAPS` as events (counted
+  together, real runs only), wait in line or skip, then `startRun` and its preflight. Every step is told what it sent,
+  fenced as data (`startedNote`): the note and texts as the sender's words.
+- **Answers.** 202 `{"started":true,"run":"<run link>"}`; 202 `{"waiting":true}` in line; 409 business off or skipped
+  while running; 429 at a cap or a full line; 422 preflight stopped it (with `problems`); 400 a body it can't read.
+- **Send a test** (Edit map, approver): keeps the sample request (`SAMPLE_BODY`, marked test) and starts a **practice
+  run**, which delivers nothing and doesn't count toward the caps. A request from outside never starts a test.
+
+Migration `20270321090000_job_start_tokens.sql` (additive): `job_start_tokens`, and `inbound_events.source` may be `api`.
+
+## More events (job starts slice 3)
+
+Read from each service's current webhook docs (2026-12-19):
+
+- **Shopify through OPERATOR's Shopify app.** A store connected through the app needs no pasted secret: the app's own
+  webhooks (`/api/shopify/webhooks`, signed with the app's secret) carry `orders/create`, `orders/paid`,
+  `orders/fulfilled` and `refunds/create`. `org_for_shop` names the business; the event is read by the same reader,
+  kept in the same log and starts the same jobs. The topics must be on the app's version (Dev Dashboard, Webhooks), and
+  order topics carry protected customer data, so Shopify must have granted the app that access (Partner Dashboard, API
+  access, Protected customer data). A store connected by key keeps the paste-a-secret path.
+- **Mercury.** Mercury has no settings page for webhooks: an endpoint is made only with its API
+  (`POST https://api.mercury.com/api/v1/webhooks`), and the signing secret comes back once, in that answer. Live events
+  makes the hook address first (Make the hook address) and shows the command with it filled in; the owner runs it with
+  their own Mercury token (a write token needs their IP on Mercury's list) and pastes back the secret, so OPERATOR never
+  holds a Mercury token that can change settings. `Mercury-Signature: t=…,v1=…`, the hex HMAC-SHA256 of `t.body`, five
+  minutes (`mercurySigned`). Mercury sends at least once; the event's own `id` makes a retry a duplicate.
+- **WooCommerce.** WooCommerce > Settings > Advanced > Webhooks, topic Order created. `X-WC-Webhook-Signature` is the
+  base64 HMAC-SHA256 of the body under the webhook's Secret (`wooSigned`). Saving the webhook sends an unsigned
+  `webhook_id=<n>` ping that must get a 2xx: it is answered and nothing is read or kept. WooCommerce never retries and
+  each delivery id is new, so the order id names the event (one start per new order); it turns a webhook off after 5
+  failures in a row.
+- **Make the hook address** (`makeHookAddress`, owner): Stripe, Mercury and WooCommerce ask for the address before they
+  give the secret, so the address can be made first; every event to it is refused until the secret is saved.
+
+Migration `20270322090000_more_event_sources.sql` (additive): `inbound_events.source` may also be `mercury` or
+`woocommerce`.

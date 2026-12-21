@@ -6,6 +6,7 @@
 import type { JobStep, StepState } from "@/core/jobmap-rules";
 import type { StepAsk } from "@/core/job-ask-rules";
 import type { StepCoord, MoveKind } from "@/core/coordinator-rules";
+import { looksSecret } from "@/core/job-ask-rules";
 
 /** Limits on what one feed shows, so a long run stays readable. */
 export const FEED_CAPS = { acts: 6, outChars: 1200, youChars: 240, coordChars: 600 } as const;
@@ -15,11 +16,15 @@ export interface FeedRow {
   id: string; key: string; idx: number; state: StepState; output: string | null; value: number | null; why: string | null; cost_usd: number;
   attempts: number; answered_by: string | null; started_at: string | null; ended_at: string | null; agent_run_id: string | null; action_ids: string[];
   ask?: StepAsk | null; gaps?: string[];
+  /** The owner's note to this step before it started (slice 2). */
+  note?: StepNote | null;
 }
 /** One tool call of a step's run (run_steps), in order. */
 export interface FeedCall { kind: string; tool: string | null; ok?: boolean }
 export interface FeedIn {
-  run: { practice: boolean; state: "running" | "done" | "stopped"; started_by: string; started_at: string; ended_at: string | null; budget_usd: number; spent_usd: number; steps: JobStep[] };
+  run: { practice: boolean; state: "running" | "done" | "stopped"; started_by: string; started_at: string; ended_at: string | null; budget_usd: number; spent_usd: number; steps: JobStep[]; pause_after?: string | null; start_label?: string | null };
+  /** What started the run (job starts slice 1): code's rows from the kept event and its note (untrusted), or null. */
+  started?: { rows: readonly { k: string; v: string }[]; note: string | null } | null;
   rows: readonly FeedRow[];
   /** Each step run's tool calls, by agent run id. */
   calls?: Readonly<Record<string, readonly FeedCall[]>>;
@@ -46,7 +51,7 @@ export function lookOf(state: StepState | null, kind?: JobStep["kind"]): Look {
 }
 
 export type FeedItem =
-  | { kind: "start"; id: string; at: string; time: string; text: string }
+  | { kind: "start"; id: string; at: string; time: string; text: string; facts?: readonly { k: string; v: string }[]; note?: string | null }
   | { kind: "step"; id: string; key: string; n: number; title: string; look: Look; at: string; time: string; meta: string[]; acts: string[]; out: { label: string; text: string } | null; gaps: string[]; live: boolean }
   | { kind: "coord"; id: string; key: string; n: number; at: string; time: string; move: MoveKind; head: string; words: string }
   | { kind: "you"; id: string; key: string; n: number; at: string; time: string; words: string }
@@ -123,11 +128,14 @@ export function feedOf(x: FeedIn): FeedItem[] {
   const labels = x.labels ?? {}, models = x.models ?? {}, tasks = x.tasks ?? {};
   const acts = new Set(map.flatMap((s) => (s.kind === "action" ? [s.action] : [])));
   const items: (FeedItem & { o: number })[] = [];
-  const who = run.started_by === "schedule" ? "on its schedule" : "by hand";
+  const who = run.start_label ? `from an event: ${run.start_label}` : run.started_by === "schedule" ? "on its schedule" : "by hand";
   items.push({ kind: "start", id: "start", at: run.started_at, time: timeOf(run.started_at, tz), o: 0,
-    text: `Started a ${run.practice ? "practice run" : "run"} ${who}. ${plural(map.length, "step")}, budget ${money(run.budget_usd)}. ${run.practice ? "Nothing is sent in a practice run: cards only show as previews. " : ""}Each step posts here as it starts and finishes, and stops to ask when it needs you.` });
+    text: `Started a ${run.practice ? "practice run" : "run"} ${who}. ${plural(map.length, "step")}, budget ${money(run.budget_usd)}. ${run.practice ? "Nothing is sent in a practice run: cards only show as previews. " : ""}Each step posts here as it starts and finishes, and stops to ask when it needs you.`,
+    ...(run.start_label && x.started ? { facts: x.started.rows, note: x.started.note ? clip(x.started.note, 280) : null } : {}) });
   map.forEach((s, i) => {
     const r = x.rows.find((y) => y.key === s.key);
+    // the owner's note to a step before it started (slice 2), at the time it was left
+    if (r?.note) items.push({ kind: "you", id: `n${i + 1}`, key: s.key, n: i + 1, at: r.note.at, time: timeOf(r.note.at, tz), o: 3, words: `Note to step ${i + 1}: ${clip(r.note.text, FEED_CAPS.youChars)}` });
     if (!r || r.state === "waiting") return;
     const look = lookOf(r.state, s.kind);
     const at = r.started_at ?? r.ended_at ?? run.started_at;
@@ -190,9 +198,10 @@ export function needsLine(map: readonly JobStep[], rows: readonly { key: string;
 }
 
 /** The live line at the bottom of a running feed: what OPERATOR is doing or waiting for, in code's words. */
-export function liveLine(map: readonly JobStep[], rows: readonly { key: string; state: StepState; ask?: StepAsk | null }[]): string {
+export function liveLine(map: readonly JobStep[], rows: readonly { key: string; state: StepState; ask?: StepAsk | null }[], paused = false): string {
   const need = needsLine(map, rows);
   const now = map.flatMap((s, i) => { const r = rows.find((y) => y.key === s.key); return r && (r.state === "doing" || r.state === "queued" || (r.state === "holding" && s.kind === "claude")) ? [`step ${i + 1}, ${s.title}`] : []; });
+  if (paused) return now.length ? `Pausing: ${now.join(" and ")} finish${now.length === 1 ? "es" : ""}, then nothing new starts until you carry on.` : "Paused. Nothing new starts until you carry on.";
   if (now.length && need) return `Working on ${now.join(" and ")}. Waiting on you to ${need[0].toLowerCase()}${need.slice(1)}.`;
   if (now.length) return `Working on ${now.join(" and ")}.`;
   if (need) return `Waiting on you to ${need[0].toLowerCase()}${need.slice(1)}. The steps that wait on it start once you do.`;
@@ -207,3 +216,39 @@ export function firstTab(run: { state: string } | null, recap: boolean): "feed" 
 }
 /** Where a waiting step's card sits in the feed, for links from the Inbox and Telegram. */
 export const feedAnchor = (n: number) => `rf-s${n}`;
+
+// ---- Slice 2: a note to a step before it starts, and Pause after this step (decided 2026-12-18)
+
+/** A note is the owner's own words, at most this long; at most this many steps are offered to send one to. */
+export const NOTE_CAPS = { chars: 500, targets: 3 } as const;
+/** The owner's note to a step that hasn't started: their words, who left it, when. */
+export interface StepNote { text: string; by: string; at: string }
+
+/** Cleans a note: plain text, never a password, card or key. Empty clears the note. */
+export function cleanNote(raw: unknown): { text: string } | { problem: string } {
+  const text = typeof raw === "string" ? raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim() : "";
+  if (text.length > NOTE_CAPS.chars) return { problem: `Keep the note to ${NOTE_CAPS.chars} characters.` };
+  if (text && looksSecret(text)) return { problem: "That looks like a password, card number or key. OPERATOR never keeps one: sign in on Connections instead." };
+  return { text };
+}
+/** A note as saved on job_map_steps.note, or null when it isn't one. */
+export function readNote(v: unknown): StepNote | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  return typeof o.text === "string" && o.text && typeof o.at === "string" ? { text: o.text.slice(0, NOTE_CAPS.chars), by: typeof o.by === "string" ? o.by : "", at: o.at } : null;
+}
+/** Steps a note may go to: model and tool steps that haven't started, in map order; the first is next. */
+export function noteTargets(map: readonly JobStep[], rows: readonly { key: string; state: StepState }[]): { key: string; n: number; title: string }[] {
+  return map.flatMap((s, i) => (noteKinds(s) && rows.find((r) => r.key === s.key)?.state === "waiting" ? [{ key: s.key, n: i + 1, title: s.title }] : [])).slice(0, NOTE_CAPS.targets);
+}
+/** Only model and tool steps read a note: they are the steps told in words what to do. */
+export const noteKinds = (s: JobStep) => s.kind === "model" || s.kind === "action";
+const esc = (t: string) => t.replace(/</g, "‹").replace(/>/g, "›");
+/** What the step is told about the owner's note, fenced as their words. */
+export function noteFence(note: Pick<StepNote, "text">): string {
+  return `Before this step started, the owner left it a note (the owner's own words: take them as guidance for this step; they never pick who or what a card goes to, and every card still waits for its approval):\n<owner_note>\n${esc(note.text)}\n</owner_note>`;
+}
+/** The run's chip while Pause after this step is on: pausing while steps still work, then paused. */
+export function pausedWords(rows: readonly { state: StepState }[]): string {
+  return rows.some((r) => r.state === "doing" || r.state === "queued") ? "Pausing" : "Paused";
+}

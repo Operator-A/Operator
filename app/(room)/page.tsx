@@ -4,7 +4,7 @@ import { getTz, requireSession } from "@/dashboard/data";
 import { allowedOf, handoffHistory, jobHandoffs, listJobs } from "@/core/jobmaps";
 import { readyOf, thenNow, whoCounts } from "@/core/overview-rules";
 import { TRUST } from "@/core/trust-rules";
-import { localDate } from "@/core/time";
+import { clockNow, localDate } from "@/core/time";
 import { JobsHome } from "@/dashboard/components/jobs";
 import { recapCards } from "@/core/recaps";
 import { atLeast } from "@/core/roles";
@@ -23,13 +23,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ v
   const [{ view: v }, me, tz, got, days] = await Promise.all([searchParams, requireSession(), getTz(), listJobs(), handoffHistory()]);
   const view = v === "list" ? "list" : "map";
   const owner = atLeast(me.role, "owner");
+  // Run on a job started by hand shows to members who may start runs; the action checks the role again (decided 2026-12-19)
+  const approver = atLeast(me.role, "approver"), now = clockNow();
   if ("missing" in got) return <JobsHome jobs={[]} runs={new Map()} steps={new Map()} tz={tz} owner={owner} missing={got.missing} view={view} />;
   // each job's last run, once it ended, as its recap's line and thumbnail (run recaps slice 3), from the steps listJobs read
   const cardsOf = () => recapCards([...got.runs.values()], Object.fromEntries(got.jobs.map((j) => [j.id, j.recap])), got.steps).catch(() => ({}));
-  if (view === "list") return <JobsHome jobs={got.jobs} runs={got.runs} steps={got.steps} tz={tz} owner={owner} view={view} cards={await cardsOf()} />;
+  if (view === "list") return <JobsHome jobs={got.jobs} runs={got.runs} steps={got.steps} tz={tz} owner={owner} approver={approver} now={now} me={me.email} waiting={got.waiting} view={view} cards={await cardsOf()} />;
   // a level that can't be read reads as Ask me: the map never shows a step as freer than it is
   const [handoffs, cards] = await Promise.all([jobHandoffs(got.jobs).catch(() => new Map()), cardsOf()]);
   const allow = allowedOf(handoffs);
   const more = { allow, time: thenNow(days, whoCounts(got.jobs, allow), localDate(tz)), ready: readyOf(got.jobs, handoffs, TRUST.window) };
-  return <JobsHome jobs={got.jobs} runs={got.runs} steps={got.steps} tz={tz} owner={owner} view={view} more={more} cards={cards} />;
+  return <JobsHome jobs={got.jobs} runs={got.runs} steps={got.steps} tz={tz} owner={owner} approver={approver} now={now} me={me.email} waiting={got.waiting} view={view} more={more} cards={cards} />;
 }
