@@ -22,7 +22,7 @@ import { syncBrain } from "@/core/shared-brain";
 import { takeSnapshot } from "@/core/brain";
 import { pruneEvents } from "@/core/events";
 import { snapHandoffDay, tickJobRuns } from "@/core/jobmaps";
-import { moveOrgKey, refreshDormantShopify } from "@/integrations/mcp";
+import { finishKeyChange, moveOrgKey, refreshDormantShopify } from "@/integrations/mcp";
 import { withUseBy } from "@/core/vault-use-by";
 import { pruneVaultUses } from "@/core/vault-uses";
 import { saveDailyNumbers } from "@/core/daily-numbers";
@@ -79,6 +79,8 @@ async function schedule(origin: string, now: number) {
   const shopify = await refreshDormantShopify(now).catch((e) => { console.error("[dispatch] shopify refresh", e instanceof Error ? e.message : e); return "failed"; });
   // with the key service on, a data key still locked by MCP_SECRET_KEY moves onto it (docs/tenancy.md, "The key service"); never stops the scheduler
   const vault = await moveOrgKey().catch((e) => { console.error("[dispatch] vault move", e instanceof Error ? e.message : e); return "failed"; });
+  // a key change the owner started carries on, and the old key is destroyed once nothing is left on it (docs/tenancy.md, "Changing a business's key"); never stops the scheduler
+  const keyChange = await finishKeyChange().catch((e) => { console.error("[dispatch] key change", e instanceof Error ? e.message : e); return "failed"; });
   // key use rows past their 30 days are deleted (docs/tenancy.md, "Key use"); never stops the scheduler
   const keyUsesGone = await pruneVaultUses(now).catch((e) => { console.error("[dispatch] key use", e instanceof Error ? e.message : e); return 0; });
   // jobs (docs/job-maps.md): each running job moves on, so a step holding on a card settles once the card is applied; never stops the scheduler
@@ -105,5 +107,5 @@ async function schedule(origin: string, now: number) {
   const alerted = await sendOpsAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
   // channels (docs/channels.md): each linked approver's new cards, one message a round, outside their quiet hours
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
-  return { on, jobStarts, lineStarts, shopify, vault, keyUsesGone, dailyNumbers, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
+  return { on, jobStarts, lineStarts, shopify, vault, keyChange, keyUsesGone, dailyNumbers, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
 }

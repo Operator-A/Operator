@@ -405,6 +405,33 @@ when. Each connection's Sign-ins tab adds one line: "Opened 14 times today, last
 
 Until the migration is applied, keys open as before, nothing is kept, and the list says the table is missing.
 
+## Changing a business's key (vault hardening slice 3, decided 2026-12-21)
+
+The Key vault card on Settings › System shows "This business’s key": when it was made and how many saved keys and
+sign-ins it locks. An owner's Change key makes a new data key and locks every value again with it; the old key is
+destroyed at the end. Connections stay signed in and nothing is sent anywhere.
+
+- **The old key is kept until it's no longer needed.** `changeOrgKey` (`integrations/mcp.ts`) makes a new key, wrapped like
+  the current one (the key service when it is on), and moves the current one, still wrapped, into `org_keys.prev_*`
+  (`20270326090000_org_keys_change.sql`) with one conditional update, so two taps never start two changes. While
+  `prev_*` is set, every instance opens a value with either key; a value sealed with a key an instance hasn't read yet
+  makes it read the keys again once.
+- **Locked again** (`relockAll`): every `mcp_connections.secret` and `browser_sites.context_sealed` not on the new key is
+  opened and sealed with it, each write landing only if the value didn't change meanwhile (a renewal wins; the next pass
+  looks again). Each connection logs a "resealed" line. Nothing goes on without the old key in hand.
+- **Finished on its own.** The scheduler's round (`finishKeyChange`) carries on a change left half done. Once no value is
+  left on the old key and `KEY_SETTLE_MS` (10 minutes, longer than an instance keeps a key in memory) has passed, the
+  `prev_*` columns are cleared: the old key is gone. A value the old key itself can't open doesn't hold it back.
+- **Owners only**, logged on Audit as `vault_change_key` with counts. The card shows the change's progress ("14 of 25
+  locked with the new key") and, that day, "Key changed today. Old key destroyed."
+- **`npm run check:key-change`** checks that values open throughout a change and only with the new key after it, when the
+  old key may go, the card's words, and the wiring (conditional writes, the scheduler, owner only, the migration).
+
+Until the migration is applied, Change key says it needs it and changes nothing.
+
+When to change it (decided 2026-12-21): once, after the key moves onto the key service and MCP_SECRET_KEY gets a new
+value, so a copy of the old Vercel setting opens nothing.
+
 ## Slice 8.1: every org signs in as itself
 
 Design: OPERATOR paid layer (ee) https://claude.ai/artifact/SnFw9BuTseFBXToakPsGBU, slice 1 (core,

@@ -166,7 +166,7 @@ export function SideMenu({ children, mode: start = "auto" }: { children: React.R
   );
 }
 
-export interface Confirm { title: string; body: string; lines?: { k: string; v: string }[]; confirmLabel: string; kind?: "primary" | "dark" | "danger" }
+export interface Confirm { title: string; body: string; /** a second, smaller line under the body */ note?: string; lines?: { k: string; v: string }[]; confirmLabel: string; kind?: "primary" | "dark" | "danger" }
 
 type Act = () => Promise<ActionResult>;
 
@@ -182,6 +182,7 @@ export function Modal({ c, busy, onCancel, onGo }: { c: Confirm; busy: boolean; 
       <div className="modal" role="dialog" aria-modal="true" aria-label={c.title} onClick={(e) => e.stopPropagation()}>
         <h3 style={{ fontSize: 20, fontWeight: 600, letterSpacing: "-.02em" }}>{c.title}</h3>
         <p style={{ fontSize: 14, lineHeight: 1.55, color: "var(--ink2)" }}>{c.body}</p>
+        {c.note && <p style={{ fontSize: 13, lineHeight: 1.5, color: "var(--ink2)" }}>{c.note}</p>}
         {!!c.lines?.length && <div>{c.lines.map((l) => <div key={l.k} className="modal-line"><span className="muted">{l.k}</span><span style={{ fontWeight: 500, textAlign: "right" }}>{l.v}</span></div>)}</div>}
         <div className="row wrap" style={{ justifyContent: "flex-end", gap: 8, paddingTop: 4 }}>
           <button className="btn ghost" style={{ height: 42 }} onClick={onCancel} disabled={busy}>Cancel</button>

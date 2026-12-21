@@ -102,5 +102,5 @@ const uses = src("core/vault-uses.ts");
 assert.ok(!/core\/vault"/.test(uses), "Key use never imports the vault");
 assert.match(uses, /try \{ after\(flushUses\); \} catch/, "written after the response, never in the way of a run");
 assert.ok(!/router\.refresh/.test(src("dashboard/components/keyUseCard.tsx")));
-assert.match(src("app/(room)/settings/system/page.tsx"), /Promise\.all\(\[getHealth\(\), vaultLock\(\), keyUse\(\)/, "Settings › System reads it in the same round");
+assert.match(src("app/(room)/settings/system/page.tsx"), /Promise\.all\(\[getHealth\(\), vaultLock\(\), vaultKeyInfo\(\), keyUse\(\)/, "Settings › System reads it in the same round");
 console.log("vault-uses: ok");
