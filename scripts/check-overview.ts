@@ -7,7 +7,7 @@
 // Run: npm run check:overview
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { KEY_NOW, KEY_WORDS, NOW_WORDS, keyWho, jobLine, lineWords, ranBy, startsOf, whenWords, THEN_DAYS, WHO_WORDS, minusDays, nowOf, overviewOf, overviewSig, readyOf, stepId, thenNow, whoCounts, whoOf } from "../core/overview-rules";
+import { KEY_NOW, KEY_WORDS, NOW_WORDS, keyWho, jobLine, lineWords, ranBy, startsOf, whenWords, THEN_DAYS, WHO_WORDS, minusDays, nowOf, changedSince, overviewOf, overviewSig, readyOf, stepId, thenNow, whoCounts, whoOf } from "../core/overview-rules";
 import { nextStart, type JobStart, type JobStep } from "../core/jobmap-rules";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -70,6 +70,20 @@ assert.equal(ov.sig, overviewSig([...steps.get("r1")!, ...steps.get("r2")!]), "t
 const blocked = overviewOf([{ id: "x", title: "X", steps: [model("a")] }], new Map([["x", { id: "rx", job_id: "x", practice: false, state: "running" as const, steps: [model("a")], started_at: "2026-12-19T15:00:00Z" }]]),
   new Map([["rx", [{ run_id: "rx", key: "a", state: "blocked" as const, why: "Sign-in   expired\nfor the store" }]]]));
 assert.equal(blocked.depts[0].jobs[0].chip, "blocked"); assert.equal(blocked.depts[0].jobs[0].steps[0].note, "Sign-in expired for the store", "why in one line");
+// a job saved after its last run ended draws its new steps (fix 2026-12-21: Weekly wholesale outreach kept its old 5 squares)
+const was = { id: "ro", job_id: "w", practice: false, state: "stopped" as const, steps: [model("a"), model("b")], started_at: "2026-12-21T22:29:00Z", version: 3 };
+const oldRows = new Map([["ro", [{ run_id: "ro", key: "a", state: "done" as const, why: null }]]]);
+const grown = overviewOf([{ id: "w", title: "W", steps: [model("a"), model("b"), model("c")], version: 5 }], new Map([["w", was]]), oldRows).depts[0].jobs[0];
+assert.deepEqual(grown.steps.map((x) => x.key), ["a", "b", "c"], "an ended run of an older version: the job as saved now");
+assert.ok(grown.steps.every((x) => x.now === "todo"), "its squares are not yet: they weren't run"); assert.equal(grown.chip, "stopped", "the chip still says how the last run ended");
+assert.equal(grown.href, "/jobs/w", "the square opens the job, not the old run");
+const same = overviewOf([{ id: "w", title: "W", steps: [model("a"), model("b")], version: 3 }], new Map([["w", was]]), oldRows).depts[0].jobs[0];
+assert.equal(same.steps[0].now, "done", "same version: the run's own squares"); assert.equal(same.href, "/jobs/w?run=ro");
+const going = overviewOf([{ id: "w", title: "W", steps: [model("a")], version: 5 }], new Map([["w", { ...was, state: "running" as const }]]), oldRows).depts[0].jobs[0];
+assert.equal(going.steps.length, 2, "a running run keeps the steps it is running");
+assert.equal(changedSince({ steps: [model("a")] }, { steps: [model("a")] }), false, "no versions: same steps, same map");
+assert.equal(changedSince({ steps: [model("a"), model("b")] }, { steps: [model("a")] }), true, "no versions: other steps, changed");
+assert.match(read("core/jobmaps.ts"), /const latest = runs\[0\] && \(runs\[0\]\.state === "running" \|\| !changedSince\(job, runs\[0\]\)\) \? runs\[0\] : null;/, "a job's page opens on the map as saved, not an ended run of an older version");
 assert.equal(blocked.working, false, "nothing working: no poll");
 assert.equal(overviewOf([], new Map(), new Map()).depts.length, 0, "no jobs: no panels");
 assert.equal(overviewSig([{ run_id: "b", key: "x", state: "done" }, { run_id: "a", key: "y", state: "doing" }]), "a/y:doing,b/x:done", "order doesn't change the signature");

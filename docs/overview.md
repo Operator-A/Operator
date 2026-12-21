@@ -8,7 +8,9 @@ which are still yours, and where every job stands right now. Spec: "OPERATOR: Ov
 
 - **Panels** are the department labels on jobs (`job_maps.department`), A to Z, with "No department" last
   (`byDept` in `core/jobmap-rules.ts`). A panel says how many of its steps AI does.
-- **Squares** are the steps of a job's latest run (that run's own copy of the map), else of the saved map. Each carries
+- **Squares** are the steps of a job's latest run (that run's own copy of the map), else of the saved map; once that run
+  has ended and the job was saved since (`changedSince`, fix 2026-12-21), the saved map, not yet run, and the job's page opens
+  on it too (the old run stays under Runs). Each carries
   its doer's mark (spark, eye, person, hash), so who does it reads without colour too. On a phone the step names under
   the squares are hidden; tap a square to see it.
 - One view (decided 2026-12-21): a square's colour says who does the step, and where it stands now is drawn on top of
