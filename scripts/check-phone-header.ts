@@ -18,7 +18,7 @@ const pill = read("dashboard/components/phoneTitle.tsx");
 
 // 1. rules
 assert.equal(phoneTitle("/"), "Overview");
-assert.equal(phoneTitle("/?view=list"), "Overview", "the list is the Overview too");
+assert.equal(phoneTitle("/?view=feed"), "Overview", "the feed is the Overview too");
 assert.equal(phoneTitle("/jobs"), "Overview");
 assert.equal(phoneTitle("/jobs/new"), "New job");
 assert.equal(phoneTitle("/jobs/abc"), "Job");
@@ -33,7 +33,7 @@ assert.equal(workingLine(0), null, "nothing running: the second line is just the
 assert.equal(workingLine(2), "2 working");
 
 // the back arrow: menu pages keep the menu, nested pages go up one level
-for (const top of ["/", "/?view=list", "/jobs", "/inbox", "/team", "/handbook", "/skills", "/activity", "/connections", "/settings", "/live", "/settings/"])
+for (const top of ["/", "/?view=feed", "/jobs", "/inbox", "/team", "/handbook", "/skills", "/activity", "/connections", "/settings", "/live", "/settings/"])
   assert.equal(phoneParent(top), null, `${top} is in the menu: it keeps the menu button`);
 const UP: [string, string][] = [
   ["/jobs/new", "/"], ["/jobs/abc", "/"], ["/jobs/abc?step=2", "/"], ["/jobs/abc/edit", "/jobs/abc"], ["/jobs/library", "/jobs/new"],
@@ -43,8 +43,8 @@ const UP: [string, string][] = [
   ["/handbook/walk/voice", "/handbook/walk"], ["/settings/people", "/settings"], ["/skills/s1", "/skills"], ["/skills/browse", "/skills"],
 ];
 for (const [from, to] of UP) assert.equal(phoneParent(from), to, `${from} goes back to ${to}`);
-assert.equal(backHref("/", new Map([["/", "/?view=list"]])), "/?view=list", "back to the Overview's List if that's how you left it");
-assert.equal(backHref("/team", new Map([["/", "/?view=list"]])), "/team", "a page you haven't seen: its plain link");
+assert.equal(backHref("/", new Map([["/", "/?view=feed"]])), "/?view=feed", "back to the Overview's Feed if that's how you left it");
+assert.equal(backHref("/team", new Map([["/", "/?view=feed"]])), "/team", "a page you haven't seen: its plain link");
 
 // 2. source
 assert.match(frame, /<PhoneTitle biz=\{biz\.name\} working=\{live\.length\} \/>/, "the frame draws the pill with the business and the working count");

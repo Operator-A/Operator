@@ -1,7 +1,7 @@
 // The Overview map (docs/overview.md, decided 2026-12-13): who does each step (AI, AI drafts and you check, you, code) for
 // every doer kind and hand-off level, where each step stands from its row in the job's latest run (stopped and practice
 // runs too), the job's chip, the legend counts, departments A to Z with No department last, the poll's signature, the
-// one view (who as colour, state on top), and the wiring: Home is the map with a List view, /jobs opens the list, the menu says Overview, the
+// one view (who as colour, state on top), and the wiring: Home is the map with a Feed view, /jobs opens the feed, the menu says Overview, the
 // poll only reads (viewer, READ_ONLY) and redraws only on a change, the rules ask no model, and the page reads in one round.
 // Slice 2: Allow levels per job, the daily who-does-it counts, then/now bars and Ready to hand off (owner only).
 // Run: npm run check:overview
@@ -113,12 +113,12 @@ assert.deepEqual(keyWho({ ai: 0, check: 0, you: 0, code: 1 }), ["ai", "check", "
 const rules = read("core/overview-rules.ts");
 assert.ok(!/import[^;]+from "[^"]*(llm|runner|gateway|db|jobmaps)"/.test(rules), "the map's rules ask no model and read nothing");
 const home = read("app/(room)/page.tsx");
-assert.ok(/Promise\.all\(\[searchParams, requireSession\(\), getTz\(\), listJobs\(\), handoffHistory\(\)\]\)/.test(home), "Home reads in one parallel round");
-assert.ok(/await Promise\.all\(\[jobHandoffs\(got\.jobs\)\.catch\(\(\) => new Map\(\)\)/.test(home), "one trust read for every tool step; unreadable reads as Ask me");
-assert.ok(/view === "list" \? "list" : "map"|v === "list" \? "list" : "map"/.test(home), "Map is the default view");
-assert.ok(/redirect\("\/\?view=list"\)/.test(read("app/(room)/jobs/page.tsx")), "/jobs opens Home's List view");
+assert.ok(/Promise\.all\(\[requireSession\(\), getTz\(\), listJobs\(\), handoffHistory\(\),\s*view === "feed" \? feedRuns\(/.test(home), "Home reads in one parallel round, the feed's runs beside the jobs");
+assert.ok(/await Promise\.all\(\[jobHandoffs\(got\.jobs\)\.catch\(\(\) => new Map\(\)\), cardsOf\(\)\]\)/.test(home), "one trust read for every tool step beside the recaps; unreadable reads as Ask me");
+assert.ok(/const view = v === "feed" \? "feed" : "map";/.test(home) && /if \(v === "list"\) redirect\("\/\?view=feed"\);/.test(home), "Map is the default view; an old List link opens the Feed");
+assert.ok(/redirect\("\/\?view=feed"\)/.test(read("app/(room)/jobs/page.tsx")), "/jobs opens Home's Feed");
 const jobsView = read("dashboard/components/jobs.tsx");
-assert.ok(/<OverviewMap ov=\{overviewOf\(jobs, runs, steps, more\?\.allow, \{ now: nowMs, tz, me \}, approver, waiting\)\}/.test(jobsView) && /href="\/\?view=list"/.test(jobsView), "Home draws the map and links the List");
+assert.ok(/<OverviewMap ov=\{overviewOf\(jobs, runs, steps, more\?\.allow, \{ now: nowMs, tz, me \}, approver, waiting\)\}/.test(jobsView) && /href="\/\?view=feed"/.test(jobsView) && !/view=list/.test(jobsView), "Home draws the map and links the Feed");
 assert.ok(/label: "Overview"/.test(read("app/(room)/layout.tsx")), "the menu says Overview");
 const acts = read("dashboard/jobmapActions.ts");
 assert.ok(/export async function overviewPulseOf\(\)[^{]*\{\s*const \{ no \} = await asRole\("viewer"\)/.test(acts), "the poll checks the member first");
@@ -138,7 +138,7 @@ assert.ok(/owner \? <StepOffer/.test(view) && /export async function answerStepO
 // phone header (decided 2026-12-14, the floating pill): the pill names the page, so the title goes; New job is the round +
 // at the end of the Map / List row (on the list, at the end of the Map / List row); the step sheet only after a tap
 const css = read("app/globals.css");
-assert.ok(/newJob=\{owner \? <NewJobPlus \/> : null\}/.test(jobsView) && /viewSwitch=\{<ViewSwitch view="map" where="bar" \/>\}/.test(jobsView), "New job is the round +; Map / List share its row");
+assert.ok(/newJob=\{owner \? <NewJobPlus \/> : null\}/.test(jobsView) && /viewSwitch=\{<ViewSwitch view="map" where="bar" need=\{need\} \/>\}/.test(jobsView), "New job is the round +; Map / Feed share its row");
 assert.ok(/\{viewSwitch\}[\s\S]{0,200}\{newJob\}\s*<\/div>/.test(view), "the + closes the tools row, after Map / List");
 // one square says both (decided 2026-12-21): colour = who, state on top; the lens and its saved pick are gone
 assert.ok(/const sqCls = \(s: OvStep\) => `ov-sq w-\$\{s\.who\} s-\$\{s\.now\}`/.test(view), "every square carries who and where it stands");
@@ -147,8 +147,8 @@ assert.ok(/s\.now === "you" && <span className="ov-mark you"/.test(view) && /s\.
 for (const r of [/\.ov-sq\.s-todo \{ opacity: \.4; \}/, /\.ov-sq\.s-you \{ box-shadow: [^}]*#F26B4E/, /\.ov-sq\.s-block \{ box-shadow: [^}]*#E5484D/, /\.ov-mark \{ position: absolute; top: -5px; right: -5px;/, /\.ov-badge \{ position: absolute; right: -6px; bottom: -6px;/])
   assert.ok(r.test(read("app/globals.css")), `state style: ${r}`);
 assert.ok(!/\.n-(done|now|you|block|todo)\b/.test(read("app/globals.css")), "the old state colours are gone");
-assert.ok(/owner && view === "list" && <NewJobPlus \/>/.test(jobsView), "the list keeps its + in the head");
-assert.ok(/\.ov-page \.jb-title, \.ov-page \.ov-new, \.ov-page\.map \.jb-head \{ display: none; \}/.test(css), "on a phone the title, the word button and the map's head go");
+assert.ok(/const bar = \(v: "map" \| "feed"\) => <><ViewSwitch view=\{v\} where="bar" need=\{need\} \/>\{owner \? <NewJobPlus \/> : null\}<\/>;/.test(jobsView) && /bar=\{bar\("feed"\)\}/.test(jobsView), "the feed has the same Map / Feed row and +");
+assert.ok(/\.ov-page \.jb-title, \.ov-page \.ov-new, \.ov-page\.map \.jb-head, \.ov-page\.feed \.jb-head \{ display: none; \}/.test(css), "on a phone the title, the word button and the head go");
 assert.ok(/\.ov-step \{ display: none; \}\s*\.ov-step\.picked \{ display: flex; position: fixed;/.test(css) && /ov-step\$\{sel \? " picked" : ""\}/.test(view) && /onClick=\{\(\) => setSel\(null\)\}/.test(view), "the step sheet shows only after a tap and closes");
 assert.ok(!/^\.ov-bar \{ display: flex; flex-direction: column/m.test(css), "the day bars have their own class, not the toolbar's");
 // wide screens (decided 2026-12-15): the departments fill the width up to the side panel (auto-fit leaves no empty tracks) and
@@ -231,7 +231,6 @@ assert.match(read("core/jobmaps.ts"), /from\("job_start_queue"\)\.select\("job_i
 // wiring: Run on the Overview is the job page's own action, and the page passes the member's role
 const mapSrc = read("dashboard/components/overview.tsx"), homeSrc = read("dashboard/components/jobs.tsx"), pageSrc = read("app/(room)/page.tsx"), clientSrc = read("dashboard/components/jobsClient.tsx");
 assert.match(mapSrc, /<StartRun jobId=\{j\.id\} practice=\{false\} stay=/, "the map's Run is StartRun, a real run");
-assert.match(homeSrc, /<StartRun jobId=\{j\.id\} practice=\{false\} stay=/, "the List's Run is the same");
 assert.match(pageSrc, /approver = atLeast\(me\.role, "approver"\)/, "Run shows to approvers");
 assert.match(clientSrc, /startJobRun\(jobId, practice\)/, "StartRun calls startJobRun, which checks the role and runs preflight");
 assert.match(read("dashboard/jobmapActions.ts"), /export async function startJobRun[\s\S]{0,200}asRole\("approver"\)/, "the action checks the role again");
