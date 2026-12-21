@@ -58,12 +58,12 @@ async function turnsOf(draftId: string): Promise<{ turns: ChatTurn[]; error?: st
 }
 
 /** One draft and its talk, while the draft is offered. A draft from before the chat shows its words as the first message. */
-export async function loadTalk(id: string): Promise<(Talk & { source: string; words: string }) | null> {
+export async function loadTalk(id: string): Promise<(Talk & { source: string; words: string; updatedAt: string | null }) | null> {
   const d = await loadDraft(id);
   if (!d) return null;
   const { turns } = await turnsOf(d.id);
   const shown = turns.length || !d.words ? turns : [{ id: `${d.id}-w`, role: "owner" as const, text: d.words, ask: "", chips: [], change: null, at: d.created_at }];
-  return { id: d.id, turns: shown, map: d.map, left: d.left, source: d.source, words: d.words, jobId: d.jobId ?? null };
+  return { id: d.id, turns: shown, map: d.map, left: d.left, source: d.source, words: d.words, jobId: d.jobId ?? null, updatedAt: d.updatedAt ?? null };
 }
 
 /** A saved job's map as the editor reads it. */
@@ -98,7 +98,7 @@ export async function openChats(): Promise<{ chats: OpenChat[]; total: number }>
 }
 
 /** The newest chat that belongs to a saved job, if there is one. Null before the migration. */
-export async function jobTalk(jobId: string): Promise<(Talk & { source: string; words: string }) | null> {
+export async function jobTalk(jobId: string): Promise<(Talk & { source: string; words: string; updatedAt: string | null }) | null> {
   const { data, error } = await db().from("job_drafts").select("id").eq("job_id", jobId).order("updated_at", { ascending: false }).limit(1).maybeSingle();
   if (error || !data) return null;
   return loadTalk(String(data.id));

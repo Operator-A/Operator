@@ -295,6 +295,19 @@ export function unsavedCount(turns: readonly { role: TurnRole; text: string; cha
   return n;
 }
 
+/**
+ * Which map a saved job's chat opens with (fix 2026-12-21): the chat's own map when it holds changes not saved yet that are
+ * newer than the job's last save, so Save changes saves what the talk says it changed and the next message doesn't read
+ * those changes as steps the owner took off by hand; otherwise the job as saved, and edits made since become notes. Both
+ * are read on the server, never from the request.
+ */
+export function talkMapFrom(p: { unsaved: number; chatAt: string | null; jobAt: string | null }): "chat" | "job" {
+  if (p.unsaved <= 0 || !p.chatAt) return "job";
+  const chat = Date.parse(p.chatAt), job = p.jobAt ? Date.parse(p.jobAt) : NaN;
+  if (Number.isNaN(chat)) return "job";
+  return Number.isNaN(job) || chat > job ? "chat" : "job";
+}
+
 /** The most steps a reply may hand back: a map that already has steps (saved, from the library, or being built) may grow to
  * a saved map's cap, so a reply never drops steps to fit; a first reply on an empty map stays at a draft's (decided 2026-12-15). */
 export const chatStepCap = (base: JobMap) => (base.steps.length ? JOBMAP_CAPS.steps : JOB_DRAFT_CAPS.steps);
