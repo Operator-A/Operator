@@ -18,7 +18,10 @@ import {
   GOOGLE_AUTH, META_AUTH, INTUIT_AUTH, isMeta, isAppSignIn, isGitHubApp, MCP_IDS, MCP_PROTOCOL, MCP_SERVERS, TOOL_CHECK_HOURS, isMcpId, authorizeUrl, grantedScopes, scopeProblem, usesConnect, checkTools, checkedTools, isHosted, mayWrite, listedTools, toolCheckNote, discoveryUrls, mayCall, mayReport, needsRefresh, leaseHeld, renewFailure, RENEW_LEASE_MS, RENEW_WAIT_MS, toolUpdateNote, parseRpc, pickScopes, readAuthServer, readTokens, resourceOf, scrubSecrets, toolPayload,
   type AuthServer, type McpEvent, type McpId, type Tokens, statusMap, type StatusRow,
 } from "@/core/mcp-rules";
-import { MIN_SECRET_CHARS, envWrapper, isBound, keyIdOf, newDataKey, open as openWith, seal as sealWith, vaultKey, type KeyWrapper, type VaultKey } from "@/core/vault";
+import { MIN_SECRET_CHARS, envWrapper, isBound, keyIdOf, kmsWrapper, newDataKey, open as openWith, seal as sealWith, vaultKey, type KeyWrapper, type VaultKey } from "@/core/vault";
+import { keyService, kmsSetup } from "@/integrations/kms";
+import { wrappedBy, type VaultLock } from "@/core/kms-rules";
+export type { VaultLock } from "@/core/kms-rules";
 import { orgId } from "@/core/tenancy";
 import { MODEL_PROVIDERS, PROVIDER_BY_ID, checkAnswer, errorSaid, readModelKey, type ModelProvider } from "@/core/model-key-rules";
 import { HOOK_ID, SOURCES, SOURCE_BY_ID, readSigningSecret, type EventSource } from "@/core/event-rules";
@@ -94,14 +97,20 @@ function seal(value: unknown): string {
 }
 function open<T>(sealed: string): T | null { return openWith<T>(sealed, keys().all); }
 
-// ---- Each org's data key (docs/tenancy.md, slice 4). Wrapped by MCP_SECRET_KEY (a cloud KMS can
-// stand in later: KeyWrapper), kept in org_keys, made the first time an org saves a sign-in.
+// ---- Each org's data key (docs/tenancy.md, slice 4). Kept in org_keys, made the first time an org saves a
+// sign-in, and wrapped by the key service (AWS KMS, integrations/kms.ts) when it is set up, else by MCP_SECRET_KEY.
+// With the key service on, MCP_SECRET_KEY only opens rows not moved yet, and each moves on its next read
+// (unwrapRow) or the scheduler's round (moveOrgKey); it never wraps a key again (docs/tenancy.md, "The key service").
 
 function wrappers(): { current: KeyWrapper | null; all: KeyWrapper[] } {
-  const current = usable(env.mcpSecretKey) ? envWrapper(env.mcpSecretKey!) : null;
-  const all = current ? [current] : [];
+  const svc = keyService();
+  const kms = svc ? kmsWrapper(svc) : null;
+  const fromEnv = usable(env.mcpSecretKey) ? envWrapper(env.mcpSecretKey!) : null;
+  const all: KeyWrapper[] = [];
+  if (kms) all.push(kms);
+  if (fromEnv) all.push(fromEnv);
   if (usable(env.mcpSecretKeyOld)) all.push(envWrapper(env.mcpSecretKeyOld!));
-  return { current, all };
+  return { current: kms ?? fromEnv, all };
 }
 
 interface OrgKeyRow { key_id: string; wrapped: string; wrap_key_id: string }
@@ -121,8 +130,12 @@ async function unwrapRow(row: OrgKeyRow, org: string): Promise<VaultKey | null> 
   const k = w ? await w.unwrap(row.wrapped, org) : null;
   if (!k || k.id !== row.key_id) return null;
   if (current && w !== current) {
-    const { error } = await db().from("org_keys").update({ wrapped: await current.wrap(k, org), wrap_key_id: current.id, updated_at: new Date().toISOString() }).eq("key_id", row.key_id);
-    if (error) console.error("[vault] rewrap", error.message);
+    // best effort: a key service that can't be reached, or a migration not applied yet, never stops this read
+    try {
+      const movedFrom = current.id.startsWith("kms:") && row.wrap_key_id.startsWith("env:") ? { moved_from: row.wrap_key_id } : {};
+      const { error } = await db().from("org_keys").update({ wrapped: await current.wrap(k, org), wrap_key_id: current.id, ...movedFrom, updated_at: new Date().toISOString() }).eq("key_id", row.key_id);
+      if (error) console.error("[vault] rewrap", error.message);
+    } catch (e) { console.error("[vault] rewrap", e instanceof Error ? e.message : e); }
   }
   return k;
 }
@@ -148,6 +161,39 @@ async function orgKey(make: boolean): Promise<VaultKey | null> {
   const k = await unwrapRow(row, org);
   if (k) orgKeyCache.set(org, { key: k, at: Date.now() });
   return k;
+}
+
+/** Who locks this org's data key, for Settings › System: the key service, MCP_SECRET_KEY, or none made yet. Never shows a key. */
+export async function vaultLock(): Promise<VaultLock | null> {
+  const { setup, problem } = kmsSetup();
+  try {
+    const { data, error } = await db().from("org_keys").select("wrap_key_id, moved_from").maybeSingle();
+    // before 20270324090000_org_keys_kms.sql there is no moved_from: read the row without it
+    const row = error ? await readOrgKeyRow().then((r) => r && { wrap_key_id: r.wrap_key_id, moved_from: null }) : (data as { wrap_key_id: string; moved_from: string | null } | null);
+    const envNow = usable(env.mcpSecretKey) ? envWrapper(env.mcpSecretKey!).id : null;
+    return {
+      by: wrappedBy(row?.wrap_key_id ?? null), kmsOn: !!setup, kmsProblem: problem, region: setup?.region ?? null,
+      oldEnvStillSet: !!row?.moved_from && row.moved_from === envNow, envKeySet: !!envNow,
+    };
+  } catch { return null; }
+}
+
+/**
+ * The scheduler's round, as each org (docs/tenancy.md, "The key service"): with the key service on, an org's data
+ * key still wrapped by MCP_SECRET_KEY is moved onto it now, so a business nobody opens doesn't stay on the old lock.
+ * "moved", "kept" (already on the key service, or none made), or "off" (no key service). Throws when it can't be opened.
+ */
+export async function moveOrgKey(): Promise<"moved" | "kept" | "off"> {
+  const current = wrappers().current;
+  if (!current || !current.id.startsWith("kms:")) return "off";
+  const row = await readOrgKeyRow();
+  if (!row || row.wrap_key_id === current.id) return "kept";
+  const k = await unwrapRow(row, await orgId());
+  if (!k) throw new Error("This org's vault key can't be opened with MCP_SECRET_KEY or MCP_SECRET_KEY_OLD.");
+  const after = await readOrgKeyRow();
+  if (after?.wrap_key_id !== current.id) throw new Error("This org's vault key couldn't be moved onto the key service: is 20270324090000_org_keys_kms.sql applied, and does the key service answer?");
+  orgKeyCache.delete(await orgId());
+  return "moved";
 }
 
 /** Seals a sign-in for the database: the current org's data key, bound to the org. */

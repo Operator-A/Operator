@@ -21,7 +21,9 @@ import * as Hs from "../core/hubspot-rules";
 import * as Me from "../core/meta-rules";
 import { CAMPAIGN_LIMITS, campaignHtml, campaignText, checkDraftArgs, looksLikeKlaviyoKey } from "../core/klaviyo-draft-rules";
 import { cashOf, needsCategoryIds, readAccounts, readCategories, readOneTxn, readOrgName, readTxnPage, withCategoryIds } from "../core/mercury-rules";
-import { envWrapper, isBound, keyIdOf, newDataKey, open, seal, vaultKey } from "../core/vault";
+import { KMS_PREFIX, envWrapper, isBound, keyIdOf, kmsWrapper, newDataKey, open, seal, vaultKey, type KeyService } from "../core/vault";
+import { kmsContext, kmsDownText, kmsKeyTag, readKmsSetup, vaultWords, wrappedBy, type VaultLock } from "../core/kms-rules";
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import * as C from "../core/custom-mcp-rules";
 import {
   type McpServer, GOOGLE_AUTH, META_AUTH, isMeta, MCP_EVENTS, MCP_SERVERS, grantedScopes, isGoogle, scopeProblem, usesConnect, checkTools, listedTools, toolCheckNote, toolFingerprint, toolShape, readSeen, stillFits, toolUpdateNote, leaseHeld, renewFailure, RENEW_LEASE_MS, RENEW_WAIT_MS, pickScopes, mayReport, isHosted, mayWrite, checkedTools, scrubSecrets, authorizeUrl, discoveryUrls, listSize, mayCall, namedRows, needsRefresh, nextCursor, parseRpc, readAuthServer, readTokens, reportRows, reportTotals, resourceOf, toolPayload,
@@ -134,6 +136,95 @@ assert.equal(open(swapped, [d1]), null, "dropping the org binding opens nothing"
   assert.equal(await wOld.unwrap(wrapped, ORG1), null, "another wrapping key can't unwrap it");
   assert.equal(await w.unwrap(seal("x".repeat(10), vaultKey("first-secret-that-is-long-enough-1234567890", "org-keys:v1"), `org-key:${ORG1}`), ORG1), null, "a key of the wrong length is refused");
 })().catch((e) => { console.error(e); process.exit(1); });
+// ---- the key service (docs/tenancy.md, "The key service", vault slice 1, decided 2026-12-21)
+{
+  const ARN = "arn:aws:kms:us-east-1:123456789012:key/1234abcd-12ab-34cd-56ef-1234567890ab";
+  const ROLE = "arn:aws:iam::123456789012:role/operator-vault";
+  assert.deepEqual(readKmsSetup(undefined, undefined), { setup: null, problem: null }, "not set up is not a problem");
+  assert.match(readKmsSetup(ARN, undefined).problem!, /AWS_ROLE_ARN isn't set/);
+  assert.match(readKmsSetup(undefined, ROLE).problem!, /OPERATOR_KMS_KEY_ARN isn't set/);
+  assert.match(readKmsSetup("arn:aws:kms:us-east-1:123456789012:alias/vault", ROLE).problem!, /not an alias/, "an alias can be pointed at another key");
+  assert.match(readKmsSetup(ARN, "arn:aws:iam::123456789012:user/me").problem!, /IAM role/);
+  assert.match(readKmsSetup(ARN, "arn:aws:iam::999999999999:role/operator-vault").problem!, /different AWS accounts/);
+  const ok = readKmsSetup(ARN, ROLE).setup!;
+  assert.equal(ok.region, "us-east-1", "the region comes from the key's own ARN");
+  assert.equal(ok.account, "123456789012");
+  assert.equal(readKmsSetup("arn:aws:kms:eu-west-2:123456789012:key/mrk-0123456789abcdef0123456789abcdef", ROLE).setup!.region, "eu-west-2", "a multi-region key is a key");
+  assert.equal(kmsKeyTag(ARN).length, 8);
+  assert.ok(!ARN.includes(kmsKeyTag(ARN)), "the tag says nothing about the key");
+  assert.deepEqual(kmsContext(ORG1), { operator_org: ORG1, use: "org-data-key" });
+  assert.match(kmsDownText("AccessDeniedException"), /refused this app's sign-in/);
+  assert.match(kmsDownText("DisabledException"), /turned off/);
+  assert.match(kmsDownText("TimeoutError"), /didn't answer.*Nothing was sent/);
+  assert.equal(wrappedBy(null), "none");
+  assert.equal(wrappedBy("kms:abcd1234"), "kms");
+  assert.equal(wrappedBy("env:abcd"), "env");
+  // Settings › System's Key vault card: one set of words per state
+  const lock = (o: Partial<VaultLock>): VaultLock => ({ by: "env", kmsOn: false, kmsProblem: null, region: null, oldEnvStillSet: false, envKeySet: true, ...o });
+  assert.equal(vaultWords(lock({ envKeySet: false }), "m").tone, "bad");
+  assert.equal(vaultWords(lock({}), "m").pill, "Open to a settings leak");
+  assert.match(vaultWords(lock({ kmsProblem: "AWS_ROLE_ARN isn't set." }), "m").about, /AWS_ROLE_ARN isn't set/, "a half-done setup says what's missing");
+  assert.equal(vaultWords(lock({ kmsOn: true }), "m").pill, "Moving");
+  assert.equal(vaultWords(lock({ kmsOn: true, by: "kms" }), "m").tone, "good");
+  assert.equal(vaultWords(lock({ kmsOn: true, by: "none" }), "m").tone, "good", "a business with no key yet gets one from the key service");
+  // A fake key service: AES-GCM with the context as AAD, like KMS's encryption context. Down = throws.
+  let down = false;
+  const master = randomBytes(32);
+  const fake: KeyService = {
+    id: "fake0001",
+    async encrypt(plain, org) {
+      if (down) throw new Error(kmsDownText("TimeoutError"));
+      const iv = randomBytes(12), c = createCipheriv("aes-256-gcm", master, iv);
+      c.setAAD(Buffer.from(JSON.stringify(kmsContext(org))));
+      const body = Buffer.concat([c.update(plain), c.final()]);
+      return Buffer.concat([iv, c.getAuthTag(), body]);
+    },
+    async decrypt(blob, org) {
+      if (down) throw new Error(kmsDownText("TimeoutError"));
+      try {
+        const d = createDecipheriv("aes-256-gcm", master, blob.subarray(0, 12));
+        d.setAAD(Buffer.from(JSON.stringify(kmsContext(org))));
+        d.setAuthTag(blob.subarray(12, 28));
+        return Buffer.concat([d.update(blob.subarray(28)), d.final()]);
+      } catch { return null; } // KMS's InvalidCiphertextException
+    },
+  };
+  (async () => {
+    const kw = kmsWrapper(fake);
+    assert.equal(kw.id, "kms:fake0001");
+    const wrapped = await kw.wrap(d1, ORG1);
+    assert.ok(wrapped.startsWith(KMS_PREFIX) && wrapped.length <= 1000, "fits org_keys_wrapped_check");
+    assert.ok(!wrapped.includes(d1.key.toString("base64url")), "the data key is never stored plain");
+    const back = await kw.unwrap(wrapped, ORG1);
+    assert.deepEqual(back?.key, d1.key);
+    assert.equal(back?.id, d1.id, "the data key keeps its id, so sign-ins sealed with it still open");
+    assert.equal(await kw.unwrap(wrapped, ORG2), null, "the key service won't unlock org 1's key for org 2");
+    const envWrapped = await envWrapper("first-secret-that-is-long-enough-1234567890").wrap(d1, ORG1);
+    assert.equal(await kw.unwrap(envWrapped, ORG1), null, "an env-wrapped key isn't sent to the key service");
+    assert.equal(await envWrapper("first-secret-that-is-long-enough-1234567890").unwrap(wrapped, ORG1), null, "MCP_SECRET_KEY can't open a key-service key");
+    down = true;
+    await assert.rejects(kw.unwrap(wrapped, ORG1), /didn't answer/, "an outage throws, and is never read as an unreadable key");
+    await assert.rejects(kw.wrap(d2, ORG1), /didn't answer/);
+  })().catch((e) => { console.error(e); process.exit(1); });
+  // wiring: the key service wraps new keys when set up; MCP_SECRET_KEY still opens what it wrapped, so keys move
+  const mcp = readFileSync(join(process.cwd(), "integrations/mcp.ts"), "utf8");
+  assert.match(mcp, /current: kms \?\? fromEnv/, "the key service is the current wrapper when it is set up");
+  assert.match(mcp, /if \(kms\) all\.push\(kms\);\s*if \(fromEnv\) all\.push\(fromEnv\);/, "both can unwrap while keys move");
+  assert.match(mcp, /moved_from/, "a moved key remembers what locked it, so the card can ask for a new MCP_SECRET_KEY");
+  assert.match(readFileSync(join(process.cwd(), "app/api/dispatch/route.ts"), "utf8"), /await moveOrgKey\(\)\.catch\(/, "the scheduler moves each business's key and never stops on it");
+  // only integrations/kms.ts calls the key service, and only integrations/mcp.ts reaches it
+  const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (["node_modules", ".next", ".git"].includes(f) ? [] : walk(p)) : /\.tsx?$/.test(f) ? [p] : []; });
+  const root = process.cwd();
+  for (const dir of ["app", "core", "dashboard", "integrations", "lib"].filter((d) => { try { return statSync(join(root, d)).isDirectory(); } catch { return false; } })) {
+    for (const f of walk(join(root, dir))) {
+      const rel = f.slice(root.length + 1), src = readFileSync(f, "utf8");
+      if (/from "@aws-sdk\/client-kms"|from "@vercel\/oidc-aws-credentials-provider"/.test(src)) assert.equal(rel, "integrations/kms.ts", `${rel} calls the key service`);
+      if (/from "@\/integrations\/kms"|from "\.\/kms"/.test(src)) assert.equal(rel, "integrations/mcp.ts", `${rel} reaches the key service`);
+    }
+  }
+  const kmsSql = migration("20270324090000_org_keys_kms.sql");
+  if (kmsSql) { assert.match(kmsSql, /'kms1\.%'/, "org_keys accepts a key-service key"); assert.match(kmsSql, /moved_from text/); }
+}
 // only integrations/mcp.ts seals sign-ins for the database, always with the org's key
 const mcpSrc = readFileSync(join(process.cwd(), "integrations/mcp.ts"), "utf8");
 const sealCalls = [...mcpSrc.matchAll(/\bsecret: ((?:await )?\w+)\(/g)].map((m) => m[1]);

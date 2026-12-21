@@ -329,8 +329,60 @@ change in Vercel.
 
 ### Not in this slice
 
-A cloud KMS wrapper (ee, when Cloud picks one), rotating an org's data key itself, deleting an
-org from the Control Room.
+Rotating an org's data key itself, deleting an org from the Control Room. The cloud key service came
+later (next section).
+
+## The key service (vault hardening slice 1, decided 2026-12-21)
+
+`MCP_SECRET_KEY` sat in Vercel's settings next to the database keys, so anyone who could read those
+settings could open every saved key. Now, once it is set up, each org's data key is locked by a key in
+AWS KMS instead, and only the live production app can unlock it.
+
+### How
+
+- **No AWS secret anywhere.** `integrations/kms.ts` (the only file that calls KMS; only
+  `integrations/mcp.ts` reaches it, lint and `check:mcp` enforce both) trades the function's own
+  short-lived Vercel OIDC token for one-hour AWS credentials for `AWS_ROLE_ARN`. The role's trust rule
+  lets in only this Vercel project's production, and its policy allows only `kms:Encrypt` and
+  `kms:Decrypt` on one key.
+- **Bound to the org.** Every call names the org as KMS encryption context (`kmsContext` in
+  `core/kms-rules.ts`), so AWS refuses to unlock org 1's key for org 2, and AWS's own log (CloudTrail)
+  records which org each unlock was for.
+- **Wrapper** (`kmsWrapper` in `core/vault.ts`): `org_keys.wrapped` holds `kms1.<KMS ciphertext>` and
+  `wrap_key_id` is `kms:<tag>`. The data key and its id don't change, so sign-ins don't need re-sealing.
+- **Moving.** When both settings are valid the key service is the current wrapper. A key still locked
+  by `MCP_SECRET_KEY` moves the next time it is read, and the scheduler moves each business's key every
+  round (`moveOrgKey`), so every key moves within 15 minutes. `org_keys.moved_from` remembers what
+  locked it before, so Settings › System can ask for a new `MCP_SECRET_KEY` value.
+- **Outages.** If AWS doesn't answer, reading a key throws a plain message ("The key service didn't
+  answer…") and nothing is sent; it is never read as "this sign-in can't be opened". A failed move
+  leaves the old lock in place.
+- **Settings › System** shows the **Key vault** card: Locked by a Vercel setting, Moving, or Locked by
+  AWS key service, and a note while the old `MCP_SECRET_KEY` value could still open a moved key.
+- `MCP_SECRET_KEY` is still needed: it seals the short-lived sign-in cookie, and it opens keys that
+  haven't moved yet.
+- **`npm run check:mcp`** tests the settings (an alias ARN, accounts that differ, the region taken
+  from the key ARN), a fake key service (only the org's own context unlocks, an outage throws, the
+  plain key is never stored) and the wiring.
+
+### Setup (the owner, once, production only)
+
+1. AWS console › KMS › Create key: Symmetric, Encrypt and decrypt, single region, alias
+   `operator-vault`. Copy the key's ARN (`arn:aws:kms:…:key/…`, not the alias ARN).
+2. AWS console › IAM › Identity providers › Add provider: OpenID Connect, URL
+   `https://oidc.vercel.com/<team>`, audience `https://vercel.com/<team>` (Vercel's team issuer).
+3. IAM › Roles › Create role › Web identity, that provider and audience. Trust condition:
+   `oidc.vercel.com/<team>:sub` equals `owner:<team>:project:<project>:environment:production`.
+4. Add an inline policy allowing only `kms:Encrypt` and `kms:Decrypt` on the key's ARN, with
+   `kms:EncryptionContext:use` equal to `org-data-key`. Copy the role's ARN.
+5. Vercel › the project › Settings › Environment Variables, Production only: `OPERATOR_KMS_KEY_ARN`
+   and `AWS_ROLE_ARN`. Redeploy.
+6. Settings › System shows Moving, then Locked by AWS key service. Then give `MCP_SECRET_KEY` a new
+   value (docs/mcp-everywhere.md, "Changing the key", skipping Re-lock) so an old copy of it opens nothing.
+
+Migration: `20270324090000_org_keys_kms.sql` (`org_keys.wrapped` may start `kms1.`, and
+`moved_from`). Until it is applied the key service stays unused: a key it wraps couldn't be saved,
+so a move fails and the old lock stays.
 
 ## Slice 8.1: every org signs in as itself
 

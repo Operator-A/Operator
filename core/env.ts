@@ -28,6 +28,11 @@ export const env = {
   // secret. To change it, move the current value to MCP_SECRET_KEY_OLD and put a new one here.
   mcpSecretKey: v("MCP_SECRET_KEY"),
   mcpSecretKeyOld: v("MCP_SECRET_KEY_OLD"),
+  // The key service (docs/tenancy.md, "The key service", decided 2026-12-21): with both set, each org's data key is
+  // wrapped by this AWS KMS key instead of MCP_SECRET_KEY. Ids, not secrets: the app signs in to AWS with the
+  // function's own short-lived Vercel OIDC token, and the role's trust rule lets only production in.
+  kmsKeyArn: v("OPERATOR_KMS_KEY_ARN"),
+  awsRoleArn: v("AWS_ROLE_ARN"),
 
   // Shopify Admin API version for our own Shopify server. Each business's store, client id and key
   // are its own (Settings and Connections).

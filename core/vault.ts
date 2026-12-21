@@ -9,8 +9,9 @@
 // Per org (docs/tenancy.md, slice 4): each org has its own data key, made at random. A sign-in is
 // sealed with its org's data key and bound to the org (v3: the org id is checked by GCM, so a row
 // copied to another org opens for nobody). The data key is kept wrapped by a wrapping key: an env
-// key made from MCP_SECRET_KEY here, a cloud KMS key later (KeyWrapper). Destroying an org's
-// wrapped key makes every sign-in of that org unreadable.
+// key made from MCP_SECRET_KEY (envWrapper), or a key service such as AWS KMS (kmsWrapper, decided
+// 2026-12-21), which never hands out its own key. Destroying an org's wrapped key makes every
+// sign-in of that org unreadable.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 export interface VaultKey { id: string; key: Buffer }
@@ -97,6 +98,37 @@ export function envWrapper(secret: string): KeyWrapper {
       if (typeof raw !== "string") return null;
       const key = Buffer.from(raw, "base64url");
       return key.length === 32 ? { id: idOf(key), key } : null;
+    },
+  };
+}
+
+// ---- A key service (docs/tenancy.md, "The key service", decided 2026-12-21)
+
+/**
+ * A key service that encrypts and decrypts a data key for one org, with the org id as its context, and
+ * never hands out its own key (AWS KMS: integrations/kms.ts). `decrypt` gives null when the service says the
+ * blob isn't one it made for that org, and throws when it can't be reached, so an outage is never read as
+ * "this sign-in can't be opened".
+ */
+export interface KeyService {
+  /** A short id for the service's key, saying nothing about it. */
+  id: string;
+  encrypt(plain: Buffer, orgId: string): Promise<Buffer>;
+  decrypt(blob: Buffer, orgId: string): Promise<Buffer | null>;
+}
+
+/** How a data key wrapped by a key service starts in org_keys.wrapped. */
+export const KMS_PREFIX = "kms1.";
+
+/** The key-service wrapper: the data key goes to the service and comes back as its ciphertext, bound to the org. */
+export function kmsWrapper(svc: KeyService): KeyWrapper {
+  return {
+    id: `kms:${svc.id}`,
+    wrap: async (dk, orgId) => KMS_PREFIX + (await svc.encrypt(dk.key, orgId)).toString("base64url"),
+    unwrap: async (wrapped, orgId) => {
+      if (!wrapped.startsWith(KMS_PREFIX)) return null;
+      const raw = await svc.decrypt(Buffer.from(wrapped.slice(KMS_PREFIX.length), "base64url"), orgId);
+      return raw && raw.length === 32 ? { id: idOf(raw), key: raw } : null;
     },
   };
 }
