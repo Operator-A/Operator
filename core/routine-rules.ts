@@ -9,7 +9,7 @@
 // own connectors is outside OPERATOR's gateway; the agent sheet says so.
 import { readPrArg } from "@/core/code-work-rules";
 import { FIRE_LINE } from "@/core/handbook-rules";
-import { briefText, sessionBrief, type Brief } from "@/core/run-brief-rules";
+import { briefRest, briefText, sessionBrief, type Brief } from "@/core/run-brief-rules";
 
 /** Where agents run. */
 export const RUNS_ON = ["operator", "claude"] as const;
@@ -306,7 +306,11 @@ export function readFinish(args: Record<string, unknown>): { runId: string; stat
   // the brief (docs/run-briefs.md, slice 3): line, found, missing, next, write_up in the runner's caps; its plain text,
   // written by code, is the result when the session sent no result of its own
   const brief = sessionBrief(args);
-  const result = typeof args.result === "string" && args.result.trim() ? args.result.trim() : brief ? briefText(brief) : "";
+  // when it sent both, the brief's other parts follow its result, so a job's next step gets the found lines, next steps and
+  // write-up (where a session puts drafts) and not only the paragraph (2026-12-21)
+  const own = typeof args.result === "string" ? args.result.trim() : "";
+  const rest = own && brief ? briefRest(brief) : "";
+  const result = own ? (rest ? `${own}\n\n${rest}` : own) : brief ? briefText(brief) : "";
   if (!result) return { problem: "Say what happened in line (or result)." };
   const n = readNumbers(args.numbers);
   if ("problem" in n) return n;

@@ -36,7 +36,7 @@ import { daysOf, problemsAnswer } from "@/core/problem-rules";
 import { loadBook, saveDraft } from "@/core/handbook";
 import { FACTS_LINE, HANDBOOK_HREF, SECTION_IDS, SECTION_WORDS, handbookHref, isSectionId, sectionOf, sectionText, shapeFor } from "@/core/handbook-rules";
 import { COMPANY_SCOPE } from "@/core/report-rules";
-import { LIMITS, OLD_BRAND_NAMES_UNTIL, answerText, hashesMatch, newToken, nextWindow, readAccess, refreshProblem, signAccess, tokenParts, type OpTool, type ToolAnswer } from "@/core/operator-mcp-rules";
+import { LIMITS, OLD_BRAND_NAMES_UNTIL, answerText, hashesMatch, newToken, nextWindow, readAccess, refreshProblem, signAccess, tokenParts, type OpTool, type ToolAnswer, type ToolArgs } from "@/core/operator-mcp-rules";
 import { briefForMcp, runLine } from "@/core/run-brief-rules";
 import { hasRecap, recapForMcp, recapOf } from "@/core/recap-rules";
 import { TREND, cleanRecap } from "@/core/recap-layout-rules";
@@ -220,7 +220,7 @@ async function findAgent(ref: string): Promise<{ row: AgentRow; names: Record<st
   return { problem: `There is no agent called ${ref.slice(0, 60)}. list_runs names the agents that ran.` };
 }
 
-async function listRuns(origin: string, args: Record<string, string | number>): Promise<ToolAnswer> {
+async function listRuns(origin: string, args: ToolArgs): Promise<ToolAnswer> {
   let agentId: string | null = null;
   if (args.agent) {
     const f = await findAgent(String(args.agent));
@@ -308,14 +308,14 @@ async function getOpsCheck(origin: string): Promise<ToolAnswer> {
 }
 
 /** The problems feed (docs/problems.md): read only, grouped and prioritized in code. */
-async function listProblems(origin: string, args: Record<string, string | number>): Promise<ToolAnswer> {
+async function listProblems(origin: string, args: ToolArgs): Promise<ToolAnswer> {
   const days = daysOf(args.days);
   return { text: answerText(problemsAnswer(await readProblems(days), days, origin), `${origin}/activity#ops`) };
 }
 
 // ---- Draft tools (slice 2, owner only)
 
-type Args = Record<string, string | number>;
+type Args = ToolArgs;
 const no = (text: string): ToolAnswer => ({ text, isError: true });
 /** Who saved a version: the member, through the app they connected. */
 const byOf = (c: Caller) => `${c.member.email} (via ${c.client})`.slice(0, 200);
@@ -551,7 +551,7 @@ async function finishRunTool(caller: Caller, origin: string, args: Args): Promis
 }
 
 /** Runs a tool for a caller, inside their org, after checking their role again. */
-export function runTool(caller: Caller, origin: string, tool: OpTool, args: Record<string, string | number>): Promise<ToolAnswer> {
+export function runTool(caller: Caller, origin: string, tool: OpTool, args: ToolArgs): Promise<ToolAnswer> {
   if (!atLeast(caller.member.role, tool.min)) return Promise.resolve({ text: `${tool.title} needs the ${tool.min} role.`, isError: true });
   return withOrg(caller.orgId, () => {
     switch (tool.name) {
