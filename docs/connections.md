@@ -21,7 +21,7 @@ screen does. No walls of text.
     button (Connect or Sign in again). Replace key and Disconnect sit behind the row's `···` menu; "Reaches <account>"
     shows which account it reached. Then Settings (Meta ad accounts and cost targets, Analytics property, Klaviyo list,
     GitHub repos, setup check), "How it's limited" (at most four lines from `limitLines`: whose server, the vault, and
-    any `limitNote` where a service offers nothing narrower), and one folded History of every sign-in (`mergedLog`).
+    any `limitNote` where a service offers nothing narrower), and one folded History of every sign-in (`mergedLog`). A connected sign-in also shows how often its key was opened today and by what (docs/tenancy.md, "Key use").
     One banner when the vault key is missing or sign-ins are locked with an older one. GitHub uses the same rows.
     Streams in behind a skeleton.
 - **Text and ties** (`core/connection-tools-rules.ts`, pure): `SERVER_TOOL_TEXT` gives every profile tool a label, a
