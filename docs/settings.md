@@ -15,7 +15,7 @@ sections".)
 | `/settings/people` | People | everyone who can sign in and their role |
 | `/settings/channels` | Channels | each approver links their own Telegram chat for their cards (`docs/channels.md`) |
 | `/settings/limits` | Limits | money and email caps, addresses that get no email (the Vendors card left while no payment action exists, decided 2026-12-15; the `vendors` table and its rule stay) |
-| `/settings/system` | System | OPERATOR’s database and the token vault, read only (moved from Connections, decided 2026-12-05); the Key vault card says what locks this business’s key (docs/tenancy.md, "The key service"), and Key use lists which saved key was opened, how often and by what ("Key use") |
+| `/settings/system` | System | OPERATOR’s database and the token vault, read only (moved from Connections, decided 2026-12-05); the Key vault card says what locks this business’s key (docs/tenancy.md, "The key service"), and Key use lists which saved key was opened, how often and by what ("Key use"); an owner's Change key gives the business a new key ("Changing a business's key") |
 | `/settings/brain` | Shared brain (where many businesses are hosted) | sharing the business's counts; Playbook and sign-up codes (admin business owners) |
 | `/settings/businesses` | Businesses (admin business owners only) | every business on the deployment; Remove opens `/settings/businesses/<id>`, which removes one with all its data after its exact name is typed (`docs/tenancy.md`) |
 | `/settings/audit` | Audit log | who did what, the latest 25, "Show more" for 100 |

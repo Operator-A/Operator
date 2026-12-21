@@ -21,6 +21,7 @@ import {
 import { MIN_SECRET_CHARS, envWrapper, isBound, keyIdOf, kmsWrapper, newDataKey, open as openWith, seal as sealWith, vaultKey, type KeyWrapper, type VaultKey } from "@/core/vault";
 import { keyService, kmsSetup } from "@/integrations/kms";
 import { wrappedBy, type VaultLock } from "@/core/kms-rules";
+import { canDestroy, type KeyInfo } from "@/core/key-change-rules";
 export type { VaultLock } from "@/core/kms-rules";
 import { orgId } from "@/core/tenancy";
 import { countUse } from "@/core/vault-uses";
@@ -115,14 +116,38 @@ function wrappers(): { current: KeyWrapper | null; all: KeyWrapper[] } {
   return { current: kms ?? fromEnv, all };
 }
 
-interface OrgKeyRow { key_id: string; wrapped: string; wrap_key_id: string }
+interface OrgKeyRow {
+  key_id: string; wrapped: string; wrap_key_id: string; created_at?: string | null;
+  // Change key (vault hardening slice 3): the old key, kept wrapped until every value is locked again with the new one
+  prev_key_id?: string | null; prev_wrapped?: string | null; prev_wrap_key_id?: string | null; changed_at?: string | null;
+  /** false before 20270326090000_org_keys_change.sql is applied */
+  changeCols?: boolean;
+}
 const ORG_KEY_MS = 5 * 60_000;
-const orgKeyCache = new Map<string, { key: VaultKey; at: number }>();
+const orgKeyCache = new Map<string, { key: VaultKey; prev: VaultKey | null; at: number }>();
+const KEY_COLS = "key_id, wrapped, wrap_key_id, created_at";
+const KEY_MISSING = "The org_keys table isn't set up yet: apply 20261206090000_org_keys.sql.";
+export const KEY_CHANGE_MISSING = "Changing the key needs one database update first: apply 20270326090000_org_keys_change.sql.";
+const CANT_OPEN_KEY = "This org's vault key can't be opened with MCP_SECRET_KEY or MCP_SECRET_KEY_OLD.";
 
 async function readOrgKeyRow(): Promise<OrgKeyRow | null> {
-  const { data, error } = await db().from("org_keys").select("key_id, wrapped, wrap_key_id").maybeSingle();
-  if (error) throw new Error(missing(error.message) ? "The org_keys table isn't set up yet: apply 20261206090000_org_keys.sql." : error.message);
-  return (data as OrgKeyRow | null) ?? null;
+  const full = await db().from("org_keys").select(`${KEY_COLS}, prev_key_id, prev_wrapped, prev_wrap_key_id, changed_at`).maybeSingle();
+  if (!full.error) return full.data ? { ...(full.data as OrgKeyRow), changeCols: true } : null;
+  if (!missing(full.error.message)) throw new Error(full.error.message);
+  // before 20270326090000_org_keys_change.sql there are no prev_* columns: read the row without them
+  const { data, error } = await db().from("org_keys").select(KEY_COLS).maybeSingle();
+  if (error) throw new Error(missing(error.message) ? KEY_MISSING : error.message);
+  return data ? { ...(data as OrgKeyRow), changeCols: false } : null;
+}
+
+/** The old key kept during a change (docs/tenancy.md, "Changing a business's key"); null when there is none or it can't be opened. */
+async function unwrapPrev(row: OrgKeyRow, org: string): Promise<VaultKey | null> {
+  if (!row.prev_key_id || !row.prev_wrapped || !row.prev_wrap_key_id) return null;
+  const w = wrappers().all.find((x) => x.id === row.prev_wrap_key_id);
+  try {
+    const k = w ? await w.unwrap(row.prev_wrapped, org) : null;
+    return k && k.id === row.prev_key_id ? k : null;
+  } catch (e) { console.error("[vault] old key", e instanceof Error ? e.message : e); return null; }
 }
 
 /** Unwraps an org's data key with whichever wrapping key wrapped it, and rewraps it onto the current one. */
@@ -147,9 +172,14 @@ async function unwrapRow(row: OrgKeyRow, org: string): Promise<VaultKey | null> 
  * Null when the org has none yet, or no wrapping key opens it.
  */
 async function orgKey(make: boolean): Promise<VaultKey | null> {
+  return (await orgKeys(make))?.key ?? null;
+}
+
+/** The current org's data key and, while a key change is under way, the old one, so every value still opens. */
+async function orgKeys(make: boolean): Promise<{ key: VaultKey; prev: VaultKey | null } | null> {
   const org = await orgId();
   const hit = orgKeyCache.get(org);
-  if (hit && Date.now() - hit.at < ORG_KEY_MS) return hit.key;
+  if (hit && Date.now() - hit.at < ORG_KEY_MS) return hit;
   let row = await readOrgKeyRow();
   if (!row && make) {
     const w = wrappers().current;
@@ -161,8 +191,10 @@ async function orgKey(make: boolean): Promise<VaultKey | null> {
   }
   if (!row) return null;
   const k = await unwrapRow(row, org);
-  if (k) orgKeyCache.set(org, { key: k, at: Date.now() });
-  return k;
+  if (!k) return null;
+  const v = { key: k, prev: await unwrapPrev(row, org), at: Date.now() };
+  orgKeyCache.set(org, v);
+  return v;
 }
 
 /** Who locks this org's data key, for Settings › System: the key service, MCP_SECRET_KEY, or none made yet. Never shows a key. */
@@ -191,7 +223,7 @@ export async function moveOrgKey(): Promise<"moved" | "kept" | "off"> {
   const row = await readOrgKeyRow();
   if (!row || row.wrap_key_id === current.id) return "kept";
   const k = await unwrapRow(row, await orgId());
-  if (!k) throw new Error("This org's vault key can't be opened with MCP_SECRET_KEY or MCP_SECRET_KEY_OLD.");
+  if (!k) throw new Error(CANT_OPEN_KEY);
   const after = await readOrgKeyRow();
   if (after?.wrap_key_id !== current.id) throw new Error("This org's vault key couldn't be moved onto the key service: is 20270324090000_org_keys_kms.sql applied, and does the key service answer?");
   orgKeyCache.delete(await orgId());
@@ -201,15 +233,22 @@ export async function moveOrgKey(): Promise<"moved" | "kept" | "off"> {
 /** Seals a sign-in for the database: the current org's data key, bound to the org. */
 async function sealSecret(value: unknown): Promise<string> {
   const k = await orgKey(true);
-  if (!k) throw new Error("This org's vault key can't be opened with MCP_SECRET_KEY or MCP_SECRET_KEY_OLD.");
+  if (!k) throw new Error(CANT_OPEN_KEY);
   return sealWith(value, k, await orgId());
 }
 
-/** Opens a saved sign-in: the org's data key for a v3 value, the env keys for one sealed before slice 4. */
+/**
+ * Opens a saved sign-in: the org's data key for a v3 value (or the old one while a key change is under way), the
+ * env keys for one sealed before slice 4. A value sealed with a key this instance hasn't read yet (another instance
+ * changed the key) reads the keys again once.
+ */
 async function openSecret<T>(sealed: string): Promise<T | null> {
   if (!isBound(sealed)) return openWith<T>(sealed, keys().all);
-  const k = await orgKey(false);
-  return k ? openWith<T>(sealed, [k], await orgId()) : null;
+  const org = await orgId();
+  const id = keyIdOf(sealed);
+  let ks = await orgKeys(false);
+  if (ks && ks.key.id !== id && ks.prev?.id !== id) { orgKeyCache.delete(org); ks = await orgKeys(false); }
+  return ks ? openWith<T>(sealed, ks.prev ? [ks.key, ks.prev] : [ks.key], org) : null;
 }
 
 // ---- Who a connection is for: a built-in server's profile in code, or a custom server's row.
@@ -344,7 +383,7 @@ export async function vaultState(): Promise<VaultState | null> {
 export async function resealAll(): Promise<{ moved: number; unreadable: string[] }> {
   if (!keys().current) throw new Error(VAULT_MISSING);
   const k = await orgKey(true);
-  if (!k) throw new Error("This org's vault key can't be opened with MCP_SECRET_KEY or MCP_SECRET_KEY_OLD.");
+  if (!k) throw new Error(CANT_OPEN_KEY);
   const { data, error } = await db().from("mcp_connections").select("id, secret").not("secret", "is", null);
   if (error) throw new Error(missing(error.message) ? MCP_MISSING : error.message);
   let moved = 0;
@@ -359,6 +398,131 @@ export async function resealAll(): Promise<{ moved: number; unreadable: string[]
     moved++;
   }
   return { moved, unreadable };
+}
+
+// ---- Change this business's key (vault hardening slice 3, decided 2026-12-21; docs/tenancy.md, "Changing a business's
+// key"). The owner's tap makes a new data key; the old one is kept wrapped in prev_* so every value still opens while
+// each is locked again with the new one, here and on the scheduler's rounds. Once none is left on the old key and
+// KEY_SETTLE_MS has passed (longer than any instance keeps a key in memory), prev_* is cleared: the old key is gone.
+
+interface Sealed { kind: "conn" | "site"; id: string; sealed: string }
+
+/** Every saved value of this org that a business key seals: sign-ins and keys, and the Browser's saved sign-ins. */
+async function sealedValues(): Promise<Sealed[]> {
+  const [c, s] = await Promise.all([
+    db().from("mcp_connections").select("id, secret").not("secret", "is", null),
+    db().from("browser_sites").select("host, context_sealed").not("context_sealed", "is", null),
+  ]);
+  if (c.error) throw new Error(missing(c.error.message) ? MCP_MISSING : c.error.message);
+  const out: Sealed[] = (c.data as { id: string; secret: string }[]).map((r) => ({ kind: "conn", id: r.id, sealed: r.secret }));
+  // before 20270217090000_browser_sites.sql there are no saved site sign-ins
+  if (!s.error) for (const r of s.data as { host: string; context_sealed: string }[]) out.push({ kind: "site", id: r.host, sealed: r.context_sealed });
+  return out;
+}
+
+/** Locks every value not on the current key again with it. Each write only lands if the value didn't change meanwhile. */
+async function relockAll(): Promise<{ relocked: number; unreadable: string[] }> {
+  const org = await orgId();
+  const row = await readOrgKeyRow();
+  let ks = await orgKeys(false);
+  // another instance changed the key since this one read it: read the keys again
+  if (row && ks && (ks.key.id !== row.key_id || (ks.prev?.id ?? null) !== (row.prev_key_id ?? null))) { orgKeyCache.delete(org); ks = await orgKeys(false); }
+  if (!row || !ks || ks.key.id !== row.key_id) throw new Error(CANT_OPEN_KEY);
+  // never go on without the old key while a change is under way: its values would read as unreadable
+  if (row.prev_key_id && ks.prev?.id !== row.prev_key_id) throw new Error("The old key can't be opened right now, so nothing was locked again. It tries again on the next round.");
+  let relocked = 0;
+  const unreadable: string[] = [];
+  for (const v of await sealedValues()) {
+    if (isBound(v.sealed) && keyIdOf(v.sealed) === ks.key.id) continue;
+    const opened = await openSecret<unknown>(v.sealed);
+    if (opened == null) { unreadable.push(v.kind === "site" ? `site:${v.id}` : v.id); continue; }
+    const next = sealWith(opened, ks.key, org);
+    const now = new Date().toISOString();
+    const q = v.kind === "conn"
+      ? db().from("mcp_connections").update({ secret: next, updated_at: now }).eq("id", v.id).eq("secret", v.sealed).select("id")
+      : db().from("browser_sites").update({ context_sealed: next, updated_at: now }).eq("host", v.id).eq("context_sealed", v.sealed).select("host");
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    if (!data?.length) continue; // changed meanwhile (a renewal, a new sign-in): the next pass looks again
+    relocked++;
+    if (v.kind === "conn") await logEvent(v.id, "resealed", `locked again with this business's new key ${ks.key.id}`);
+  }
+  return { relocked, unreadable };
+}
+
+export interface KeyChangeResult { relocked: number; left: number; unreadable: string[]; destroyed: boolean }
+
+/** Clears the old key once nothing is left on it and the settle time has passed. Says how many values are still on it. */
+async function settleOldKey(row: OrgKeyRow, unreadable: string[]): Promise<{ left: number; destroyed: boolean }> {
+  if (!row.prev_key_id) return { left: 0, destroyed: false };
+  // a value the old key can't open never will: it doesn't hold the old key back
+  const bad = new Set(unreadable);
+  const left = (await sealedValues()).filter((v) => keyIdOf(v.sealed) === row.prev_key_id && !bad.has(v.kind === "site" ? `site:${v.id}` : v.id)).length;
+  if (!canDestroy(row.changed_at ?? null, left, Date.now())) return { left, destroyed: false };
+  const { data, error } = await db().from("org_keys").update({ prev_key_id: null, prev_wrapped: null, prev_wrap_key_id: null, updated_at: new Date().toISOString() }).eq("prev_key_id", row.prev_key_id).select("key_id");
+  if (error) throw new Error(error.message);
+  orgKeyCache.delete(await orgId());
+  return { left: 0, destroyed: !!data?.length };
+}
+
+/**
+ * The owner's Change key: a new data key for this business, wrapped like the current one (the key service when it
+ * is on), the old one kept until every value is locked again with the new one. A change already under way is carried
+ * on, not started again.
+ */
+export async function changeOrgKey(): Promise<KeyChangeResult> {
+  const org = await orgId();
+  const w = wrappers().current;
+  if (!w) throw new Error(VAULT_MISSING);
+  let row = await readOrgKeyRow();
+  if (!row) throw new Error("This business has no key yet: it gets one the first time a sign-in or key is saved.");
+  if (!row.changeCols) throw new Error(KEY_CHANGE_MISSING);
+  if (!row.prev_key_id) {
+    // open the current key first (this may move it onto the key service), then read the row as it is now
+    if (!(await unwrapRow(row, org))) throw new Error(CANT_OPEN_KEY);
+    row = await readOrgKeyRow();
+    if (!row || row.prev_key_id) throw new Error("The key was changed just now. Open this page again.");
+    const k = newDataKey();
+    const now = new Date().toISOString();
+    const { data, error } = await db().from("org_keys").update({
+      key_id: k.id, wrapped: await w.wrap(k, org), wrap_key_id: w.id,
+      prev_key_id: row.key_id, prev_wrapped: row.wrapped, prev_wrap_key_id: row.wrap_key_id, changed_at: now, updated_at: now,
+    }).eq("key_id", row.key_id).eq("wrapped", row.wrapped).is("prev_key_id", null).select("key_id");
+    if (error) throw new Error(missing(error.message) ? KEY_CHANGE_MISSING : error.message);
+    if (!data?.length) throw new Error("The key was changed just now. Open this page again.");
+    orgKeyCache.delete(org);
+    row = await readOrgKeyRow();
+    if (!row) throw new Error(CANT_OPEN_KEY);
+  }
+  const r = await relockAll();
+  const s = await settleOldKey(row, r.unreadable);
+  return { ...r, ...s };
+}
+
+/**
+ * The scheduler's round, as each org: a key change left half done (the owner left the page, an instance stopped)
+ * carries on, and the old key is destroyed once nothing is left on it. "none" when no change is under way.
+ */
+export async function finishKeyChange(): Promise<"none" | "relocking" | "destroyed"> {
+  const row = await readOrgKeyRow();
+  if (!row?.prev_key_id) return "none";
+  const r = await relockAll();
+  const s = await settleOldKey(row, r.unreadable);
+  return s.destroyed ? "destroyed" : "relocking";
+}
+
+/** What the Key vault card shows about this business's key: when it was made and how many values it locks. Counts only. */
+export async function vaultKeyInfo(): Promise<(KeyInfo & { now: number }) | null> {
+  try {
+    const row = await readOrgKeyRow();
+    if (!row) return null;
+    const vals = await sealedValues();
+    return {
+      madeAt: row.changed_at ?? row.created_at ?? null, changedAt: row.changed_at ?? null,
+      total: vals.length, onNew: vals.filter((v) => isBound(v.sealed) && keyIdOf(v.sealed) === row.key_id).length,
+      changing: !!row.prev_key_id, now: Date.now(),
+    };
+  } catch { return null; }
 }
 
 /**

@@ -25,6 +25,7 @@
     "check:chat": "npx --yes tsx --conditions=react-server scripts/check-chat.ts",
     "check:mcp": "npx --yes tsx scripts/check-mcp.ts",
     "check:vault-uses": "npx --yes tsx scripts/check-vault-uses.ts",
+    "check:key-change": "npx --yes tsx scripts/check-key-change.ts",
     "check:operator-mcp": "npx --yes tsx scripts/check-operator-mcp.ts",
     "check:tenancy": "npx --yes tsx scripts/check-tenancy.ts",
     "check:roles": "npx --yes tsx scripts/check-roles.ts",

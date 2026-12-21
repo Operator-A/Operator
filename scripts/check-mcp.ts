@@ -1270,3 +1270,25 @@ hostChecks.then(() => console.log("mcp: ok"), (e) => { console.error(e); process
     assert.ok(!/\bclaudeKey\b/.test(readFileSync(f, "utf8")), `${f} must not open the Claude key`);
   }
 }
+
+// Change key (vault hardening slice 3, docs/tenancy.md "Changing a business's key"): old values open with [new, old], relocked ones with new only
+{
+  const KC_ORG = "0e1a7c4e-0001-4000-8000-000000000001", KC_ORG2 = "0e1a7c4e-0002-4000-8000-000000000002";
+  const oldK = newDataKey(), newK = newDataKey();
+  assert.notEqual(oldK.id, newK.id);
+  const values = Array.from({ length: 5 }, (_, i) => seal({ key: `secret-${i}` }, oldK, KC_ORG));
+  // half done: some relocked, some not; every value still opens with both keys in hand
+  const half = values.map((v, i) => (i < 2 ? seal(open(v, [oldK], KC_ORG), newK, KC_ORG) : v));
+  for (const v of half) assert.ok(open(v, [newK, oldK], KC_ORG), "every value opens while a change is under way");
+  assert.equal(half.filter((v) => keyIdOf(v) === oldK.id).length, 3);
+  // finished: all on the new key, none open with the old key alone, all open with the new one alone
+  const done = values.map((v) => seal(open(v, [oldK], KC_ORG), newK, KC_ORG));
+  for (const v of done) {
+    assert.ok(isBound(v) && keyIdOf(v) === newK.id);
+    assert.equal(open(v, [oldK], KC_ORG), null, "the old key opens nothing once relocked");
+    assert.deepEqual(open<{ key: string }>(v, [newK], KC_ORG)?.key.startsWith("secret-"), true);
+    assert.equal(open(v, [newK], KC_ORG2), null, "still bound to its own business");
+  }
+  // destroying the old key early would lose what wasn't relocked yet: that's why canDestroy counts what's left
+  assert.equal(open(half[4], [newK], KC_ORG), null);
+}
