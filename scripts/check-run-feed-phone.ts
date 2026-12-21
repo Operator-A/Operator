@@ -86,7 +86,7 @@ async function measure() {
       assert.equal(m.fine, null, `${at}: the fine print moves out of sight`);
       assert.ok(m.sugsH < 44 && m.sugsScroll, `${at}: one row of chips that scrolls sideways`);
       assert.ok(m.doc <= m.winW, `${at}: the page doesn't scroll sideways`);
-      // while it goes the button is the bell's size, so the pill's two lines keep their full room (Zak, 2026-12-21)
+      // while it goes the button is the bell's size, so the pill's two lines keep their full room (decided 2026-12-21)
       const g = await look(w, h, true);
       assert.ok(Math.abs(g.run!.w - 44) < 0.5 && Math.abs(g.run!.h - 44) < 0.5, `${at}: while it goes, Run is a 44px round button`);
       assert.ok(g.pill!.w >= w - 2 * 44 - 2 * 8 - 2 * 10 - 1, `${at}: while it goes, the pill takes the room between the buttons (${g.pill!.w.toFixed(0)}px)`);

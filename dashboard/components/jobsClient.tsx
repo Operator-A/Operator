@@ -142,7 +142,7 @@ export function TopRunMenu({ going, paused = false, children }: { going: boolean
   // the header's right side, once the page is in the browser (none while the server draws it)
   const at = useSyncExternalStore(noSubscribe, () => document.querySelector(".topbar .top-right"), () => null);
   if (!at) return null;
-  // while it goes, a round button the bell's size: the pill beside it already says Running or Paused (Zak, 2026-12-21)
+  // while it goes, a round button the bell's size: the pill beside it already says Running or Paused (decided 2026-12-21)
   const label = !going ? undefined : paused ? "Paused: carry on or stop this run" : "Running: pause or stop this run";
   return createPortal(
     <div className="rf-toprun" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
