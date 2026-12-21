@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import {
-  CONSENT_NEVER, LIMITS, MCP_PATH, OP_TOOLS, PROTOCOL_VERSIONS, answerText, authServerMetadata, bearerOf, challenge, checkArgs, clientIdOf, clientOf, dispatch,
+  type ToolArgs, CONSENT_NEVER, LIMITS, MCP_PATH, OP_TOOLS, PROTOCOL_VERSIONS, answerText, authServerMetadata, bearerOf, challenge, checkArgs, clientIdOf, clientOf, dispatch,
   hashSecret, hashesMatch, isResponse, newToken, readAccess, refreshProblem, signAccess, nextWindow, originOf, pickProtocol, pkceOk, readAuthorize, readRegistration, readRpc, redirectAllowed, redirectOk,
   resourceMetadata, toolsFor, tokenParts, TOOL_BY_NAME, CONSENT_OWNER_LINES, type RpcRequest,
 } from "../core/operator-mcp-rules";
@@ -67,6 +67,22 @@ const run = async () => {
   assert.deepEqual(checkArgs(runs, { limit: 3 }), { args: { limit: 3 } });
   assert.match((checkArgs(runs, ["x"]) as { problem: string }).problem, /must be an object/);
   assert.match((checkArgs(TOOL_BY_NAME.get_report, { period: "year" }) as { problem: string }).problem, /period must be one of/);
+  // finish_run's lists and objects (2026-12-21): they were dropped without a word, so a Claude session's found, missing,
+  // next, lesson and skill never reached OPERATOR, and a job's next step saw only its one-paragraph result
+  const fin = TOOL_BY_NAME.finish_run;
+  const RUN_ID = "6119a615-1f5d-45f0-91fb-9ca9944b1062";
+  const fa = checkArgs(fin, { run: RUN_ID, status: "ok", line: "Found 5", found: ["a", "b"], next: [{ text: "Send it", for: "you" }], lesson: { text: "t", because: ["e1"] }, skill: { title: "x" } }) as { args: Record<string, unknown> };
+  assert.deepEqual(fa.args.found, ["a", "b"], "found is kept");
+  assert.deepEqual(fa.args.next, [{ text: "Send it", for: "you" }], "next is kept");
+  assert.deepEqual(fa.args.lesson, { text: "t", because: ["e1"] }, "lesson is kept");
+  assert.deepEqual(fa.args.skill, { title: "x" }, "skill is kept");
+  assert.equal((checkArgs(fin, { run: RUN_ID, status: "ok", missing: [] }) as { args: object }).args.hasOwnProperty("missing"), false);
+  assert.match((checkArgs(fin, { run: RUN_ID, status: "ok", found: "a" }) as { problem: string }).problem, /found must be a list/);
+  assert.match((checkArgs(fin, { run: RUN_ID, status: "ok", found: [1] }) as { problem: string }).problem, /list of text/);
+  assert.match((checkArgs(fin, { run: RUN_ID, status: "ok", next: ["go"] }) as { problem: string }).problem, /list of objects/);
+  assert.match((checkArgs(fin, { run: RUN_ID, status: "ok", found: ["1", "2", "3", "4", "5", "6"] }) as { problem: string }).problem, /more than 5 items/);
+  assert.match((checkArgs(fin, { run: RUN_ID, status: "ok", lesson: ["x"] }) as { problem: string }).problem, /lesson must be an object/);
+  assert.match((checkArgs(fin, { run: RUN_ID, status: "ok", skill: { steps: "x".repeat(20000) } }) as { problem: string }).problem, /skill is too long/);
 
   assert.ok(CONSENT_OWNER_LINES.every((l) => !/Create new agents|Try an agent/.test(l)), "the consent page no longer offers agent drafts or tries");
   assert.match(CONSENT_NEVER, /put a draft live/);
@@ -89,7 +105,7 @@ const run = async () => {
   assert.ok(isResponse(readRpc({ id: 1, method: "ping" })), "jsonrpc 2.0 only");
   const req = (method: string, params?: Record<string, unknown>, id: number | "none" = 1) => readRpc(id === "none" ? { jsonrpc: "2.0", method, params } : { jsonrpc: "2.0", id, method, params }) as RpcRequest;
   const calls: string[] = [];
-  const call = async (t: { name: string }, a: Record<string, string | number>) => { calls.push(`${t.name}:${JSON.stringify(a)}`); if (t.name === "list_tools") throw new Error("boom token=sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789"); return { text: "ok" }; };
+  const call = async (t: { name: string }, a: ToolArgs) => { calls.push(`${t.name}:${JSON.stringify(a)}`); if (t.name === "list_tools") throw new Error("boom token=sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789"); return { text: "ok" }; };
   const init = await dispatch(req("initialize", { protocolVersion: "2025-06-18" }), "viewer", call);
   assert.equal((init!.result as { protocolVersion: string }).protocolVersion, "2025-06-18");
   assert.match(JSON.stringify(init!.result), /source of truth/);

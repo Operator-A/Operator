@@ -167,12 +167,18 @@ export const TOOL_BY_NAME: Readonly<Record<string, OpTool>> = Object.fromEntries
 /** The tools a member with this role is offered. */
 export const toolsFor = (role: Role) => OP_TOOLS.filter((t) => atLeast(role, t.min));
 
-/** Checks a tool call's arguments against its schema: known keys only, strings and integers capped. */
-export function checkArgs(tool: OpTool, raw: unknown): { args: Record<string, string | number> } | { problem: string } {
+/** One checked argument: text, a whole number, or (finish_run's brief, lesson and skill) a list or an object, read again where it is used. */
+export type ArgValue = string | number | readonly unknown[] | Readonly<Record<string, unknown>>;
+export type ToolArgs = Record<string, ArgValue>;
+/** The most a list or object argument may hold, as JSON; the code that reads it cuts it to its own caps. */
+export const STRUCT_ARG_CHARS = 12000;
+
+/** Checks a tool call's arguments against its schema: known keys only, strings and integers capped, lists and objects shaped and bounded. */
+export function checkArgs(tool: OpTool, raw: unknown): { args: ToolArgs } | { problem: string } {
   if (raw != null && (typeof raw !== "object" || Array.isArray(raw))) return { problem: "arguments must be an object" };
   const given = (raw ?? {}) as Record<string, unknown>;
-  const props = tool.inputSchema.properties as Record<string, { type: string; maxLength?: number; minimum?: number; maximum?: number; enum?: string[] }>;
-  const args: Record<string, string | number> = {};
+  const props = tool.inputSchema.properties as Record<string, { type: string; maxLength?: number; minimum?: number; maximum?: number; enum?: string[]; maxItems?: number; items?: { type?: string } }>;
+  const args: ToolArgs = {};
   for (const [k, v] of Object.entries(given)) {
     const p = props[k];
     if (!p) return { problem: `${tool.name} has no argument "${k.slice(0, 40)}"` };
@@ -188,6 +194,19 @@ export function checkArgs(tool: OpTool, raw: unknown): { args: Record<string, st
       const n = typeof v === "number" ? v : Number(v);
       if (!Number.isInteger(n) || n < (p.minimum ?? -Infinity) || n > (p.maximum ?? Infinity)) return { problem: `${k} must be a whole number from ${p.minimum} to ${p.maximum}` };
       args[k] = n;
+    } else if (p.type === "array") {
+      // a list (finish_run's found, missing, next) was once dropped without a word, losing what a Claude session handed back
+      if (!Array.isArray(v)) return { problem: `${k} must be a list` };
+      if (p.maxItems != null && v.length > p.maxItems) return { problem: `${k} has more than ${p.maxItems} items` };
+      const kind = p.items?.type;
+      if (kind === "string" && v.some((x) => typeof x !== "string")) return { problem: `${k} must be a list of text` };
+      if (kind === "object" && v.some((x) => !x || typeof x !== "object" || Array.isArray(x))) return { problem: `${k} must be a list of objects` };
+      if (JSON.stringify(v).length > STRUCT_ARG_CHARS) return { problem: `${k} is too long` };
+      if (v.length) args[k] = v;
+    } else if (p.type === "object") {
+      if (typeof v !== "object" || Array.isArray(v)) return { problem: `${k} must be an object` };
+      if (JSON.stringify(v).length > STRUCT_ARG_CHARS) return { problem: `${k} is too long` };
+      args[k] = v as Readonly<Record<string, unknown>>;
     }
   }
   for (const r of tool.inputSchema.required ?? []) if (args[r] == null) return { problem: `${tool.name} needs ${r}` };
@@ -229,7 +248,7 @@ export const isResponse = (x: RpcRequest | RpcResponse): x is RpcResponse => !("
 
 /** What a tool call returns to the dispatcher. */
 export interface ToolAnswer { text: string; isError?: boolean }
-export type CallTool = (tool: OpTool, args: Record<string, string | number>) => Promise<ToolAnswer>;
+export type CallTool = (tool: OpTool, args: ToolArgs) => Promise<ToolAnswer>;
 
 /**
  * Answers one request for a member with `role`. Returns null for a notification (no id), which gets
