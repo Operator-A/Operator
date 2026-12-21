@@ -23,6 +23,8 @@ import { keyService, kmsSetup } from "@/integrations/kms";
 import { wrappedBy, type VaultLock } from "@/core/kms-rules";
 export type { VaultLock } from "@/core/kms-rules";
 import { orgId } from "@/core/tenancy";
+import { countUse } from "@/core/vault-uses";
+import { openerNow, withUseBy } from "@/core/vault-use-by";
 import { MODEL_PROVIDERS, PROVIDER_BY_ID, checkAnswer, errorSaid, readModelKey, type ModelProvider } from "@/core/model-key-rules";
 import { HOOK_ID, SOURCES, SOURCE_BY_ID, readSigningSecret, type EventSource } from "@/core/event-rules";
 import { mercurySigned, sameId, shopifySigned, stripeSigned, wooSigned } from "@/core/event-signature";
@@ -297,11 +299,17 @@ async function pause(id: string, e: string, event: McpEvent, secrets: (string | 
   await logEvent(id, event, text);
 }
 
+/** Counts one opened key for Key use (docs/tenancy.md, "Key use"): its connection id and what opened it, never the key. Never throws. */
+async function noteUse(conn: string): Promise<void> {
+  try { countUse(await orgId(), conn, openerNow()); } catch { /* no business named: nothing to count */ }
+}
+
 /** The sign-in, opened. Moves it onto the org's data key when it is sealed any other way. */
 async function readSecret<T = Secret>(id: string, r: Row): Promise<T | null> {
   if (!r.secret) return null;
   const s = await openSecret<T>(r.secret);
   if (!s) return null;
+  await noteUse(id);
   const k = isBound(r.secret) ? await orgKey(false) : null;
   if (!k || keyIdOf(r.secret) !== k.id) {
     try {
@@ -1065,11 +1073,13 @@ export async function callMcpTool(id: McpId, tool: string, args: Record<string, 
  */
 export async function callWriteTool(id: McpId, tool: string, args: Record<string, unknown>): Promise<unknown> {
   if (!mayWrite(id, tool)) throw new Error(`${tool} isn't a write tool the gateway may call on ${MCP_SERVERS[id].name}.`);
-  return traced("tool_call", { "operator.server": id, "operator.tool": tool, "operator.tool_kind": "write" }, () => {
+  // Key use: an approved card's write, unless it runs inside a run, which names itself
+  const by = openerNow().kind === "run" ? openerNow() : { kind: "approval" as const };
+  return withUseBy(by, () => traced("tool_call", { "operator.server": id, "operator.tool": tool, "operator.tool_kind": "write" }, () => {
     if (isAppSignIn(id)) return callOwnSignInTool(id, tool, args, true);
     if (isHosted(id)) return callRemote(id, tool, args);
     return localCall(id, tool, args, true);
-  });
+  }));
 }
 
 /** Who a Google sign-in belongs to, checked right after Connect, with the settings kept on its row; or why it can't be kept. */
@@ -1464,7 +1474,11 @@ async function siteRow(host: string): Promise<SiteSecretRow> {
   if (!data) throw new Error("That site isn't on the list.");
   return data as SiteSecretRow;
 }
-const contextOf = async (r: SiteSecretRow) => (r.context_sealed ? (await openSecret<{ context: string }>(r.context_sealed))?.context ?? null : null);
+const contextOf = async (r: SiteSecretRow) => {
+  const c = r.context_sealed ? (await openSecret<{ context: string }>(r.context_sealed))?.context ?? null : null;
+  if (c) await noteUse(`site:${r.host}`);
+  return c;
+};
 
 async function browserKey(): Promise<string> {
   const r = await row("browser");
@@ -2146,7 +2160,7 @@ export async function checkHook(source: EventSource, hook: string, raw: string, 
   const saved = r?.settings?.hook;
   if (!r?.secret || !saved || !HOOK_ID.test(hook) || !sameId(saved, hook)) return { ok: false, status: 404, why: "No live events address like that here." };
   if (r.paused_at) return { ok: false, status: 410, why: "Live events from this service are paused." };
-  const s = await readSecret<KeySecret>(id, r);
+  const s = await withUseBy({ kind: "event" }, () => readSecret<KeySecret>(id, r));
   if (!s?.key) return { ok: false, status: 503, why: "The signing secret can’t be opened; paste it again on Connections." };
   const good = source === "shopify" ? shopifySigned(raw, headers["x-shopify-hmac-sha256"] ?? null, s.key)
     : source === "stripe" ? stripeSigned(raw, headers["stripe-signature"] ?? null, s.key, nowS)

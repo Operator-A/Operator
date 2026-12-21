@@ -11,14 +11,18 @@ which are still yours, and where every job stands right now. Spec: "OPERATOR: Ov
 - **Squares** are the steps of a job's latest run (that run's own copy of the map), else of the saved map. Each carries
   its doer's mark (spark, eye, person, hash), so who does it reads without colour too. On a phone the step names under
   the squares are hidden; tap a square to see it.
-- **Who does it** colours a square by its doer (`whoOf` in `core/overview-rules.ts`):
+- One view (decided 2026-12-21): a square's colour says who does the step, and where it stands now is drawn on top of
+  that colour. There is no lens to flip.
+- **Who does it** is the square's colour, by its doer (`whoOf` in `core/overview-rules.ts`):
   - AI does it: a model step, or a tool step whose doer is at Allow.
   - AI drafts, you check: a tool step at Ask me (every new write tool starts there), or a model step with Check it first.
   - You do it: your own step. Code works it out: a code step.
-- **Right now** colours it by its row in the latest run (`nowOf`): Working (queued or doing; it pulses), Waiting on you
-  (your step, or a card it holds on), Blocked, Done, Not yet (no run yet, waiting, or an unfinished step of a stopped run).
-- The legend counts each colour; code works out every count. The person's last pick is kept on their browser
-  (`ov-lens`); the first visit shows Right now.
+- **Right now** is drawn on top, from its row in the latest run (`nowOf`): Working pulses (queued or doing); Waiting on
+  you gets an orange ring and an orange dot top right (your step, or a card it holds on); Blocked gets a red ring and a
+  red "!" top right; Not yet is faded (no run yet, waiting, or an unfinished step of a stopped run); Done is the plain
+  colour. The connection's badge keeps the bottom right corner, so the two never cover each other.
+- The key is one row: the who colours with their counts (Code only once a job has a code step, `keyWho`), then Needs you
+  and Blocked with theirs (`KEY_NOW`). Code works out every count.
 - **Tap a square** for the step: its department and job, who does it with its level, where it stands and why (a blocked
   step's reason in one line, the run's words, shown as data), with Open in Inbox for a card, Do it for your own step, and
   Open job.
@@ -35,7 +39,7 @@ which are still yours, and where every job stands right now. Spec: "OPERATOR: Ov
   person stays on the Overview: the map redraws from the action, its squares start to pulse, and a note offers Open run.
   If preflight finds a problem, the same "Before it can start" box shows and nothing starts. A scheduled job shows Next
   instead; every job keeps Run it and Practice run on its own page.
-- On a phone the line and Run sit under the squares. The List view shows the same line and Run.
+- On a phone the line and Run sit under the squares.
 - A job that starts on its own (`startsOf`): the line opens with its first start, with an icon (a clock for a schedule,
   a bolt for a connector event, "When Shopify sends a new order", a link for its start link, "From another app") and
   "+N more" when it has others; the job page lists them all. Last ran then says what started that run, from code's line
@@ -43,15 +47,33 @@ which are still yours, and where every job stands right now. Spec: "OPERATOR: Ov
   hand"), and, while starts wait in line, "· 2 waiting" (counted from `job_start_queue` in `listJobs`). Run shows only on
   a job with no start of its own.
 
-## List
+## Feed (Overview feed slice 2, decided 2026-12-21)
 
-`/?view=list` is the jobs list with the step each is on and the Waiting on you strip. `/jobs` opens it.
+`/?view=feed` replaced the List: one card per job run of the last 7 days (and any still running), at most 40, newest first
+under day headings (Today, Yesterday, a weekday, then a date), running runs on top of Today. `/jobs`, every Jobs back link
+and an old `?view=list` link open it. Its loading screen is a feed (`OverviewSkel view="feed"`).
+
+- A card (`feedCard` in `core/overview-feed-rules.ts`, pure): the job, the time in the business's zone, a chip (Done,
+  Running, Needs you, Blocked, Stopped; Practice beside it), a headline, one line of code's numbers ("3 of 3 steps done ·
+  1 card in the Inbox · $0.41 spent"), up to three of the recap's number tiles (never Spent), the recap's picture if it has
+  one, the next move (Review N cards, Answer, Fix it, Watch it, Open run, each to the run's page) and Ask.
+- An ended run's headline is its Recap's (a step's words when the recap says so); every other headline is code's
+  ("1 card waits for your OK", "Step 2 is stuck: Save to store", "Working on Read products").
+- What a run waits on (`waitsOn`): a blocked step first, then a step for you or a card in the Inbox; a Claude task step
+  holding is the session's, not the owner's. Practice runs keep their chip and never count as needing you (`needsYou`).
+- Filters: All, Needs you with its count, each department the cards name. The Feed tab shows the same count in orange
+  (each job's latest run, one going run per job).
+- How the jobs did this week (All only; a right rail on wide screens, under Today's cards else): real runs, finished,
+  waiting, stopped, a mark per run; AI's share of the saved steps and the 4 weeks line from the daily counts (`thenNow`);
+  AI spend for every run, on the business's own keys. Numbers worked out in code (`feedWeek`).
+- Ask is Ask about this run (run feed slice 3): approvers only, `askJobRun` with its role check and `FEED_TALK_CAPS`; the
+  answer shows on the card, labelled as the model's words, and stays on the run's own feed. Inline picks (compare, Use A)
+  are not on the Feed yet: the button opens the run.
 
 ## On a phone (decided 2026-12-13, header 2026-12-14)
 
 The floating pill at the top of every phone page says "Overview", so the page drops its own title. One filled control:
-New job is a round + at the end of the light row that holds Map / List (as icons) and the lens (on the list, at the end
-of the Map / List row). The legend is one row of chips that scrolls sideways. The tapped step is a sheet
+New job is a round + at the end of the row that holds Map / Feed, each with its icon and word, on both views. The legend is one row of chips that scrolls sideways. The tapped step is a sheet
 from the bottom that shows only after a tap and closes with ×; nothing covers the map until then. Desktop is unchanged.
 
 ## Moving
@@ -80,8 +102,8 @@ logged on Audit. Nothing moves until the owner taps.
 - The map starts, approves and sends nothing; its buttons go to the Inbox and the job's page. The one change it offers is
   Hand off, the owner's own tap on OPERATOR's suggestion.
 - No model is asked anything to draw it: `core/overview-rules.ts` is pure and reads nothing.
-- Home reads in one parallel round (session, time zone, `listJobs()`, `handoffHistory()`); the steps of the latest runs are
-  one more read, and every tool step's level and suggestion one trust read (`jobHandoffs`). A level that can't be read
-  reads as Ask me.
+- Home reads in one parallel round (session, time zone, `listJobs()`, `handoffHistory()`, and on the Feed `feedRuns()`); the
+  steps of those runs are one more read each, and every tool step's level and suggestion one trust read (`jobHandoffs`)
+  beside the runs' recaps (`recapCards`). A level that can't be read reads as Ask me.
 
-`npm run check:overview`.
+`npm run check:overview` and `npm run check:overview-feed`.

@@ -383,6 +383,8 @@ export function recapOf(p: RecapInput): Recap {
 export interface RecapCard {
   line: string;
   thumb: { kind: "picture"; id: string; url: string | null; name: string } | { kind: "number"; label: string; value: string } | null;
+  /** The recap's number tiles, for the Overview's Feed (Overview feed slice 2): code's numbers only. */
+  tiles?: Tile[];
 }
 
 /** The row a list shows for a recap: the headline, and the first picture the owner picked (else the first one made), else
@@ -391,9 +393,9 @@ export function recapCard(r: Recap): RecapCard {
   const gallery = r.blocks.find((b): b is Extract<RecapBlock, { kind: "gallery" }> => b.kind === "gallery" && b.files.some((f) => f.kind === "picture"));
   const pics = gallery ? gallery.files.filter((f) => f.kind === "picture") : [];
   const pic = pics.find((f) => f.picked) ?? pics[0];
-  if (pic) return { line: r.headline, thumb: { kind: "picture", id: pic.id, url: pic.url, name: pic.name } };
+  if (pic) return { line: r.headline, thumb: { kind: "picture", id: pic.id, url: pic.url, name: pic.name }, tiles: r.tiles };
   const tile = r.tiles.find((t) => t.label !== "Spent");
-  return { line: r.headline, thumb: tile ? { kind: "number", label: tile.label, value: tile.value } : null };
+  return { line: r.headline, thumb: tile ? { kind: "number", label: tile.label, value: tile.value } : null, tiles: r.tiles };
 }
 
 /** A recap as data for OPERATOR's MCP (get_job_run): each block with what it shows, agent words marked as such. */

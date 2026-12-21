@@ -38,8 +38,8 @@ const col = (gap = 6): CSSProperties => ({ display: "flex", flexDirection: "colu
 const lines = (...ws: (number | string)[]) => ws.map((w, i) => <Sk key={i} w={w} h={i ? 12 : 15} />);
 const BACK = <Sk w={36} h={36} r={999} />;
 
-/** The Overview (Home): the map of departments' jobs as step squares, or the list of jobs. */
-export function OverviewSkel({ view }: { view: "map" | "list" }) {
+/** The Overview (Home): the map of departments' jobs as step squares, or the feed of job runs (decided 2026-12-21). */
+export function OverviewSkel({ view }: { view: "map" | "feed" }) {
   // on a phone, New job is a round + at the end of the row (as the page draws it, NewJobPlus)
   const plus = <span className="ov-plus" style={{ background: "none" }}><Sk w={44} h={44} r={999} /></span>;
   const pills = (n: number) => Array.from({ length: n }, (_, i) => <Sk key={i} w={i ? 64 : 56} h={36} r={999} />);
@@ -49,7 +49,6 @@ export function OverviewSkel({ view }: { view: "map" | "list" }) {
         <div className="jb-title"><h1>Overview</h1><div style={{ marginTop: 6 }}><Sk w="min(460px, 80vw)" /></div></div>
         <Sk w={124} h={44} r={999} />
         <span className="ov-new"><Sk w={110} h={44} r={999} /></span>
-        {view === "list" && plus}
       </div>
       {view === "map" ? (
         <div className="ov">
@@ -74,16 +73,24 @@ export function OverviewSkel({ view }: { view: "map" | "list" }) {
           </div>
         </div>
       ) : (
-        <section className="jb-list" aria-hidden="true">
-          <div className="jb-row"><b>All jobs</b></div>
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="jb-glass jb-job">
-              <div className="jb-name"><Sk w="80%" h={16} /><Sk w="55%" h={12} style={{ marginTop: 6 }} /></div>
-              <div className="jb-grow jb-col"><div className="jb-dots">{[0, 1, 2, 3].map((d) => <i key={d} className="jb-d todo" />)}</div><Sk w="60%" h={12} /></div>
-              <Sk w={84} h={24} r={999} />
+        <div className="of" aria-hidden="true">
+          <div className="ov-bar of-bar"><div className="ov-tools">{pills(2)}{plus}</div></div>
+          <div className="of-split">
+            <div className="of-main">
+              <div className="of-chips">{[48, 96, 80, 88].map((w, i) => <Sk key={i} w={w} h={36} r={999} />)}</div>
+              <div className="of-day"><Sk w={60} h={12} /></div>
+              <div className="of-cards">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="of-card" style={{ animation: "none" }}>
+                    <Sk w="55%" h={12} /><Sk w="85%" h={22} /><Sk w="95%" h={13} />
+                    <div className="of-acts"><Sk w={110} h={44} r={999} /><Sk w={76} h={44} r={999} /></div>
+                  </div>
+                ))}
+              </div>
             </div>
-          ))}
-        </section>
+            <div className="of-rail"><div className="of-wk"><div className="of-wrow"><Sk w="70%" h={14} /></div><div className="of-wrow"><Sk w="80%" h={14} /></div><div className="of-wrow"><Sk w="60%" h={14} /></div></div></div>
+          </div>
+        </div>
       )}
     </Status>
   );

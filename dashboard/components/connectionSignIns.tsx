@@ -33,6 +33,8 @@ import { atLeast, type Role } from "@/core/roles";
 import { SIGN_IN_WORD, limitLines, mergedLog, scopeChips, signInKind, signInState } from "@/core/connection-tools-rules";
 import type { CrewFloor } from "@/dashboard/data";
 import type { Connection } from "@/dashboard/connections";
+import { keyUseToday, type KeyUse } from "@/core/vault-uses";
+import { todayLine } from "@/core/vault-use-rules";
 
 /** A sign-in's state for its row: status and log, and what its kind adds (lists, account, properties, ad accounts, targets, setup check, GitHub). */
 export interface McpView { status: McpStatus | null; lists: { id: string; name: string }[] | null; listsProblem: string | null; properties?: { id: string; name: string; account: string }[] | null; targets?: Record<string, number | null> | null; ads?: { accounts: AccountRow[]; picked: string[] } | null; log: McpLogRow[]; org?: string | null; orgProblem?: string | null; check?: { tile: CheckTile; initial: SetupCheck | null; owner: boolean; approver: boolean } | null; github?: GitHubView | null; shopify?: ShopifyFormView | null }
@@ -67,7 +69,7 @@ function accountOf(id: McpId, v: McpView): string | null {
 }
 
 /** One sign-in's row: what it is for, what it may reach, how it is, and its buttons. */
-function SignInRow({ id, v, tz, first }: { id: McpId; v: McpView; tz: string; first: boolean }) {
+function SignInRow({ id, v, tz, first, used }: { id: McpId; v: McpView; tz: string; first: boolean; used: string | null }) {
   const srv = MCP_SERVERS[id];
   const s = v.status;
   const st = signInState(s);
@@ -116,6 +118,7 @@ function SignInRow({ id, v, tz, first }: { id: McpId; v: McpView; tz: string; fi
           <span className="si-sub">{sub}</span>
         </div>
       )}
+      {used && st === "on" && <div className="si-below"><span className="si-sub">{used}</span></div>}
       {account && <div className="si-below"><span className="si-sub">Reaches <b>{account}</b>. Wrong one? Disconnect under ···, then connect the right account.</span></div>}
       {st === "on" && id === "mercury" && !v.org && v.orgProblem && <div className="si-below"><span className="si-sub">Couldn’t read which organization this is: {v.orgProblem}</span></div>}
     </div>
@@ -215,11 +218,14 @@ export async function mcpViewOf(id: McpId, role: Role): Promise<McpView> {
 /** The Sign-ins tab: every sign-in of the connection, read at once (docs/speed.md), in the mockup's sections. */
 export async function SignIns({ c, f, role, note }: { c: Connection; f: CrewFloor; role: Role; note: { ok: boolean; text: string } | null }) {
   const ids: McpId[] = c.mcp ? [c.mcp, ...(c.mcpMore ?? [])] : [];
-  const [views, vault, line] = await Promise.all([
+  const [views, vault, line, uses] = await Promise.all([
     Promise.all(ids.map(async (id) => ({ id, v: await mcpViewOf(id, role) }))),
     ids.length ? vaultState() : null,
     c.id === "email" ? emailState() : null,
+    // Key use (vault hardening slice 2): one line per sign-in, opened today in the business's zone
+    ids.length ? keyUseToday(ids, f.tz).catch((): KeyUse | null => null) : null,
   ]);
+  const usedLine = (id: string) => { const l = uses?.lines.find((x) => x.conn === id); return todayLine(l, l?.run ? uses!.names[l.run] ?? null : null); };
   const noteBox = note && <span className={`si-note${note.ok ? " ok" : " bad"}`}>{note.text}</span>;
   if (!ids.length) {
     const missing = c.checks.filter((k) => !f.health[k.key]);
@@ -244,7 +250,7 @@ export async function SignIns({ c, f, role, note }: { c: Connection; f: CrewFloo
       <VaultBanner v={vault} />
       <section className="cx-group">
         <div className="cx-gh"><h2>{ids.length === 1 ? "Sign-in" : `${ids.length} sign-ins, one job each`}</h2><span>{ids.length === 1 ? "It asks only for what its tools need; anything more is refused." : "Each asks only for what its tools need; anything more is refused."}</span></div>
-        <div className="cx-list">{views.map((x, i) => <SignInRow key={x.id} id={x.id} v={x.v} tz={f.tz} first={i === 0} />)}</div>
+        <div className="cx-list">{views.map((x, i) => <SignInRow key={x.id} id={x.id} v={x.v} tz={f.tz} first={i === 0} used={usedLine(x.id)} />)}</div>
       </section>
       {(shown.length > 0 || checkView) && (
         <section className="cx-group">

@@ -23,6 +23,8 @@ import { takeSnapshot } from "@/core/brain";
 import { pruneEvents } from "@/core/events";
 import { snapHandoffDay, tickJobRuns } from "@/core/jobmaps";
 import { moveOrgKey, refreshDormantShopify } from "@/integrations/mcp";
+import { withUseBy } from "@/core/vault-use-by";
+import { pruneVaultUses } from "@/core/vault-uses";
 import { saveDailyNumbers } from "@/core/daily-numbers";
 
 export const maxDuration = 60;
@@ -48,7 +50,7 @@ export async function GET(req: Request) {
   try { ids = await allOrgIds(); }
   catch (e) { return NextResponse.json({ error: `Orgs can't be read: ${e instanceof Error ? e.message : e}` }, { status: 500 }); }
   for (const org of ids) {
-    try { orgs.push({ org, ...(await withOrg(org, () => schedule(origin, now))) }); }
+    try { orgs.push({ org, ...(await withOrg(org, () => withUseBy({ kind: "scheduler" }, () => schedule(origin, now)))) }); }
     catch (e) { console.error(`[dispatch] ${org}`, e); orgs.push({ org, error: e instanceof Error ? e.message : String(e) }); }
   }
   // once per round, after every business: the weekly shared-brain sync (core/shared-brain.ts; never throws)
@@ -77,6 +79,8 @@ async function schedule(origin: string, now: number) {
   const shopify = await refreshDormantShopify(now).catch((e) => { console.error("[dispatch] shopify refresh", e instanceof Error ? e.message : e); return "failed"; });
   // with the key service on, a data key still locked by MCP_SECRET_KEY moves onto it (docs/tenancy.md, "The key service"); never stops the scheduler
   const vault = await moveOrgKey().catch((e) => { console.error("[dispatch] vault move", e instanceof Error ? e.message : e); return "failed"; });
+  // key use rows past their 30 days are deleted (docs/tenancy.md, "Key use"); never stops the scheduler
+  const keyUsesGone = await pruneVaultUses(now).catch((e) => { console.error("[dispatch] key use", e instanceof Error ? e.message : e); return 0; });
   // jobs (docs/job-maps.md): each running job moves on, so a step holding on a card settles once the card is applied; never stops the scheduler
   // jobs on a schedule (slice 2, part 2): each due one starts once, through preflight, only while the business is on; never stops the scheduler
   const jobStarts = on ? await startScheduledJobs(origin, now, tz).catch((e) => { console.error("[dispatch] job starts", e instanceof Error ? e.message : e); return []; }) : [];
@@ -101,5 +105,5 @@ async function schedule(origin: string, now: number) {
   const alerted = await sendOpsAlerts(origin, now).catch((e) => { console.error("[dispatch] alerts", e instanceof Error ? e.message : e); return []; });
   // channels (docs/channels.md): each linked approver's new cards, one message a round, outside their quiet hours
   const channelled = await sendChannelCards(origin, now).catch((e) => { console.error("[dispatch] channels", e instanceof Error ? e.message : e); return 0; });
-  return { on, jobStarts, lineStarts, shopify, vault, dailyNumbers, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
+  return { on, jobStarts, lineStarts, shopify, vault, keyUsesGone, dailyNumbers, jobRuns, handoffDay, kicked: due.length, expired, deskGone, jobFilesGone, lostRuns, questionsExpired, lessonsExpired, stale, missed, trusted, brain, alerted, channelled };
 }

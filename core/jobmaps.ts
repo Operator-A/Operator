@@ -171,6 +171,22 @@ export async function listJobs(): Promise<{ jobs: JobRow[]; runs: Map<string, Ru
   return { jobs: (j.data ?? []).map((x) => asJob(x as Record<string, unknown>)), runs, steps, waiting };
 }
 
+/**
+ * The Overview's Feed (Overview feed slice 2): runs started since `since` or still running, newest first, at most `limit`,
+ * with their steps. Two reads, each one query for every run at once. Reads only.
+ */
+export async function feedRuns(since: string, limit: number): Promise<{ runs: RunRow[]; steps: Map<string, StepRow[]> } | { missing: string }> {
+  const r = await db().from("job_map_runs").select(R_COLS).or(`started_at.gte."${since}",state.eq.running`).order("started_at", { ascending: false }).limit(limit);
+  if (r.error) return { missing: missing(r.error.message) };
+  const runs = (r.data ?? []).map((x) => asRun(x as Record<string, unknown>));
+  const ids = runs.map((x) => x.id);
+  const { data: s, error } = ids.length ? await db().from("job_map_steps").select(S_COLS).in("run_id", ids).order("idx") : { data: [], error: null };
+  if (error) return { missing: missing(error.message) };
+  const steps = new Map<string, StepRow[]>();
+  for (const row of (s ?? []).map((x) => asStep(x as Record<string, unknown>))) steps.set(row.run_id, [...(steps.get(row.run_id) ?? []), row]);
+  return { runs, steps };
+}
+
 /** One job, its recent runs, and the steps of the run asked for (else the latest). */
 export async function getJob(id: string, runId?: string | null): Promise<{ job: JobRow; runs: RunRow[]; run: RunRow | null; steps: StepRow[]; notesOk: boolean } | null | { missing: string }> {
   if (!isUuid(id)) return null;

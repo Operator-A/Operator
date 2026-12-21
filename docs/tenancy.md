@@ -384,6 +384,27 @@ Migration: `20270324090000_org_keys_kms.sql` (`org_keys.wrapped` may start `kms1
 `moved_from`). Until it is applied the key service stays unused: a key it wraps couldn't be saved,
 so a move fails and the old lock stays.
 
+## Key use (vault hardening slice 2, decided 2026-12-21)
+
+Settings › System lists, for the last 7 days, each saved key that was opened, how many times, what opened it last and
+when. Each connection's Sign-ins tab adds one line: "Opened 14 times today, last by Write product pages".
+
+- **Counted where keys open.** `readSecret` in `integrations/mcp.ts` (every saved key and sign-in) and a Browser
+  site's saved sign-in count one use each (`countUse` in `core/vault-uses.ts`): the connection id and what opened it,
+  never the key.
+- **What opened it** (`core/vault-use-by.ts`): a run (set by `withRun`, named on screen by its agent or job step), an
+  approved card (the gateway's `callWriteTool`), a live event (a hook's signature check), the scheduler, or else a
+  Control Room page.
+- **Kept** in `vault_uses` (`20270325090000_vault_uses.sql`): one row per connection and hour with its count and last
+  opener, `org_id` and `org_rows` like every table. Uses wait in memory and are written after the response
+  (`after` from `next/server`), adding onto the hour's row with a checked update so two functions never lose each
+  other's counts. Best effort: a failed write is logged and never stops a run. The scheduler deletes rows older than 30
+  days. AWS's own log (CloudTrail) keeps the detail of each unlock of a business key.
+- **`npm run check:vault-uses`** checks the counting, totals and words, that no column could hold a secret, the
+  table's tenancy, and that every opener counts.
+
+Until the migration is applied, keys open as before, nothing is kept, and the list says the table is missing.
+
 ## Slice 8.1: every org signs in as itself
 
 Design: OPERATOR paid layer (ee) https://claude.ai/artifact/SnFw9BuTseFBXToakPsGBU, slice 1 (core,
