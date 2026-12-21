@@ -4874,7 +4874,10 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .tk-done { display: none; }
 .tk-chip { all: unset; cursor: pointer; box-sizing: border-box; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; color: var(--ink); }
 .tk-chip > svg:first-child { color: var(--tk-spark); }
-.tk-chip.head { height: 44px; padding: 0 14px 0 12px; border-radius: 999px; font-size: 14px; background: var(--hd-glass, rgba(255,255,255,.78)); border: 1px solid var(--tk-row-bd); }
+.tk-chip.head { height: 44px; padding: 0 14px 0 12px; border-radius: 999px; font-size: 14px; background: rgba(255,255,255,.78); border: 1px solid var(--tk-row-bd);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); }
+/* dark: the same glass as the Map / Feed switch beside it */
+:root[data-theme="dark"] .tk-chip.head { background: rgba(30,30,44,.7); border-color: rgba(255,255,255,.08); }
 .tk-chip.head b { font-weight: 600; }
 .tk-chip.box { height: 36px; padding: 0 12px 0 10px; gap: 6px; border-radius: 999px; font-size: 13.5px; font-weight: 600; background: var(--tk-sel); }
 .tk-mut { color: var(--tk-mut, var(--mut)); }
