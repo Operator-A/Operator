@@ -20,7 +20,7 @@ const MISSING = "Drafting jobs needs the migration 20270305090000_job_drafts.sql
 export const missing = (m: string) => (/job_drafts|relation .* does not exist/i.test(m) ? MISSING : m);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export interface DraftRow { id: string; source: DraftSource; words: string; map: JobMap; left: string[]; created_at: string; jobId?: string | null; savedAt?: string | null }
+export interface DraftRow { id: string; source: DraftSource; words: string; map: JobMap; left: string[]; created_at: string; jobId?: string | null; savedAt?: string | null; updatedAt?: string | null }
 
 /** The business's Job drafter, made the first time it is needed. It holds no tools and no actions. */
 export async function drafter(model: string): Promise<string> {
@@ -74,5 +74,5 @@ export async function loadDraft(id: string): Promise<DraftRow | null> {
   const data = res.data as Record<string, unknown> | null;
   if (res.error || !data) return null;
   return { id: data.id as string, source: data.source === "claude" ? "claude" : "words", words: String(data.words ?? ""), map: data.map as JobMap, left: (data.left_out as string[]) ?? [], created_at: String(data.created_at),
-    jobId: (data.job_id as string | null) ?? null, savedAt: (data.saved_at as string | null) ?? null };
+    jobId: (data.job_id as string | null) ?? null, savedAt: (data.saved_at as string | null) ?? null, updatedAt: (data.updated_at as string | null) ?? null };
 }

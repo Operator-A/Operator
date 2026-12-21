@@ -426,8 +426,11 @@ squares, its name (the map's, else the owner's first words), how many messages, 
 A saved job's page has **Talk to OPERATOR** (owner only, beside Edit map; on a phone Practice run and Run it stay at the
 bottom of the screen), which opens `/jobs/new?job=<id>`: the chat the job was made in (or last talked about in), with a marker of when it was
 made and a green "You saved this job" note, or a fresh chat with OPERATOR's code-written line (`JOB_LINE`) when it was made by
-hand. The map is always the job as saved now, read on the server, never the request; edits made since in the editor go into
-the talk as notes on the first message. The header says how many changes aren't saved (`unsavedCount`), and so does the
+hand. The map is the job as saved now, read on the server, never the request; edits made since in the editor go into
+the talk as notes on the first message. The one exception (fix 2026-12-21, `talkMapFrom`): when the chat holds changes not
+saved yet that are newer than the job's last save, it opens on its own map (also read on the server), so leaving and coming
+back doesn't lose them: before, Save changes saved the old steps and the next message read the chat's new steps as taken off
+by hand. The header says how many changes aren't saved (`unsavedCount`), and so does the
 phone pill. **Save changes** (and Save map in any chat) is `saveTalkJob`: the same save as the editor (`saveJob`, the grant),
 on the chat's own job when it has one, else a new job; then the draft is linked to the job and marked saved, and code writes
 "You saved this job · <time>" into the talk. A reply that hands back the map never rewrites a step kind a draft can't hold

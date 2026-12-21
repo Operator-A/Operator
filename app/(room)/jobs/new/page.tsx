@@ -13,7 +13,7 @@ import { firstPicks, readLibraryId } from "@/core/job-library-rules";
 import { jobTalk, loadTalk, mapOfJob, openChats } from "@/core/job-chat";
 import { getJob } from "@/core/jobmaps";
 import { SOURCE_WORDS } from "@/core/job-draft-rules";
-import { BLANK_LINE, JOB_CHAT_CAPS, JOB_LINE, SAVED_LINE, START_CHIPS, diffMaps, libraryIntro, type ChatTurn } from "@/core/job-chat-rules";
+import { BLANK_LINE, JOB_CHAT_CAPS, JOB_LINE, SAVED_LINE, START_CHIPS, diffMaps, libraryIntro, talkMapFrom, unsavedCount, type ChatTurn } from "@/core/job-chat-rules";
 import { orgTz } from "@/core/tz";
 
 // New job (docs/job-maps.md, slices 1 and 4a; the chat decided 2026-12-14). Owner only. Talk the job through with OPERATOR
@@ -42,7 +42,9 @@ export default async function NewJob({ searchParams }: { searchParams: Promise<{
   const of = job ?? (linked && !("missing" in linked) ? linked.job : null);
   if (of) {
     const talk = job ? await jobTalk(job.id) : draft;
-    const map = readMap(mapOfJob(of), jobCatalog()).map;
+    // the chat's own map when it holds changes newer than the job's last save, so Save changes saves what the talk changed
+    const opensOn = talk ? talkMapFrom({ unsaved: unsavedCount(talk.turns), chatAt: talk.updatedAt, jobAt: of.updated_at }) : "job";
+    const map = readMap(opensOn === "chat" && talk ? talk.map : mapOfJob(of), jobCatalog()).map;
     const tz = await orgTz();
     const info = { id: of.id, title: of.title };
     if (!talk) return <JobChat key={`job-${info.id}`} draft={null} job={info} seed={{ kind: "job", map, turns: [opening(JOB_LINE)] }} picks={[]} total={0} chips={START_CHIPS} menu={menu} caps={caps} />;
