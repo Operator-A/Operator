@@ -1,6 +1,7 @@
 import "server-only";
 // Run plumbing shared by every agent: the run log, the enabled flag, the daily budget and
 // department budget checks, and the cron bearer check.
+import { withUseBy } from "@/core/vault-use-by";
 import { setupRunBlock } from "@/core/setup-rules";
 import { INTERVIEW_TRIGGER } from "@/core/brand-interview-rules";
 import { traced } from "@/core/trace";
@@ -148,7 +149,8 @@ async function loggedRun(agentId: string, trigger: string, job: (runId: string, 
       await finish({ status: "ok", summary: `Stopped before finishing: ${blocked}`, state: null });
       return { status: "ok", summary: `Stopped before finishing: ${blocked}`, costUsd: spentSoFar, runId: run.id };
     }
-    const res: RunResult = blocked ? { status: "skipped", summary: blocked } : await job(run.id, memory);
+    // every saved key the job opens counts as used by this run (Key use, docs/tenancy.md)
+    const res: RunResult = blocked ? { status: "skipped", summary: blocked } : await withUseBy({ kind: "run", run: run.id }, () => job(run.id, memory));
     // saved its place for the next hop: the row stays running with what it spent so far (core/long-run.ts saveHop)
     if (res.hopped) return { ...res, runId: run.id };
     const wasLong = !!opts.resume || res.metrics?.long === 1;

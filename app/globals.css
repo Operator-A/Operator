@@ -4794,3 +4794,22 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .vk-note { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; margin-top: 4px; border-radius: 14px; background: var(--yel-soft); color: var(--yel-ink); font-size: 13px; }
 .vk-note svg { flex: none; margin-top: 2px; }
 @media (max-width: 860px) { .vk-head { padding-bottom: 12px; } .vk-note { padding: 10px 12px; font-size: 12.5px; } }
+/* Settings › System, Key use list (vault hardening slice 2, decided 2026-12-21) */
+.ku { display: flex; flex-direction: column; gap: 12px; }
+.ku-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.ku-head h3 { margin: 0; font-size: 16px; font-weight: 700; flex: 1; }
+.ku-head span, .ku-foot { font-size: 12.5px; }
+.ku-wide { overflow-x: auto; }
+.ku-wide table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 560px; }
+.ku-wide th { text-align: left; color: var(--ink2); font-size: 12px; font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--bd); }
+.ku-wide td { padding: 11px 10px; border-bottom: 1px solid var(--bd); }
+.ku-wide tr:last-child td { border-bottom: 0; }
+.ku-wide th:first-child, .ku-wide td:first-child { padding-left: 0; }
+.ku-wide th:last-child, .ku-wide td:last-child { padding-right: 0; }
+.ku-wide .n { text-align: right; }
+.ku-wide .b { font-weight: 600; }
+.ku-list { display: none; }
+.ku-row { display: flex; gap: 10px; align-items: flex-start; padding: 11px 0; border-top: 1px solid var(--bd); font-size: 14px; }
+.ku-main { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.ku-main span { font-size: 12.5px; }
+@media (max-width: 640px) { .ku-wide { display: none; } .ku-list { display: block; } .ku { gap: 4px; } .ku-head { padding-bottom: 6px; } .ku-foot { padding-top: 6px; font-size: 12px; } }
