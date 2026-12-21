@@ -1,5 +1,5 @@
 // The Overview map (docs/overview.md, decided 2026-12-13): every department's jobs as a bundle of steps, one square per step,
-// coloured by who does it or by where it stands now. Pure: the page hands in the jobs, their latest runs and those runs'
+// coloured by who does it, with where it stands now drawn on top (one view, decided 2026-12-21). Pure: the page hands in the jobs, their latest runs and those runs'
 // steps (core/jobmaps.ts listJobs), and code works out every square, word and count here. No model is asked anything.
 import { byDept, nextStart, scheduleWords, type JobStart, type JobStep, type StepState } from "./jobmap-rules";
 import { DEFAULT_TZ, localDate } from "./time";
@@ -9,7 +9,6 @@ import { EVENT_WHEN } from "./job-start-rules";
 export type Who = "ai" | "check" | "you" | "code";
 /** Where a step stands now. */
 export type Now = "now" | "you" | "block" | "done" | "todo";
-export type Lens = "who" | "now";
 
 export const WHO_ORDER: readonly Who[] = ["ai", "check", "you", "code"];
 export const NOW_ORDER: readonly Now[] = ["now", "you", "block", "done", "todo"];
@@ -17,10 +16,11 @@ export const WHO_WORDS: Readonly<Record<Who, string>> = { ai: "AI does it", chec
 /** The longer words on a tapped step, with its hand-off level. */
 export const WHO_LONG: Readonly<Record<Who, string>> = { ai: "AI does it (Allow)", check: "AI drafts, you check (Ask me)", you: "You do it", code: "Code works it out" };
 export const NOW_WORDS: Readonly<Record<Now, string>> = { now: "Working", you: "Waiting on you", block: "Blocked", done: "Done", todo: "Not yet" };
-export const LENS_KEY = "ov-lens";
-/** First visit shows where things stand; after that the person's last pick (decided 2026-12-13). */
-export const FIRST_LENS: Lens = "now";
-export const readLens = (v: unknown): Lens => (v === "who" || v === "now" ? v : FIRST_LENS);
+/** The key's states after the who counts (decided 2026-12-21): the two that need the person, in their short words. */
+export const KEY_NOW: readonly Now[] = ["you", "block"];
+export const KEY_WORDS: Readonly<Partial<Record<Now, string>>> = { you: "Needs you", block: "Blocked" };
+/** The who colours the key lists: code steps only once a job has one. */
+export const keyWho = (who: Readonly<Record<Who, number>>): Who[] => WHO_ORDER.filter((w) => w !== "code" || who[w] > 0);
 
 /**
  * Who does a step. A tool step proposes a card, so it is "AI drafts, you check" unless its doer is on Allow for its action

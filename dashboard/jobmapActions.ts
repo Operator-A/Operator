@@ -117,7 +117,7 @@ export async function keepCompareWinner(jobId: string, key: string): Promise<Res
 /** Takes a job off the list. Owner only. */
 export async function archiveJobMap(id: string): Promise<Result> {
   const { me, no } = await asRole("owner"); if (no) return no;
-  try { const res = await archiveJob(id, me); if (res.ok) redraw(); return res.ok ? { ...res, href: "/?view=list" } : res; } catch (e) { return fail(e); }
+  try { const res = await archiveJob(id, me); if (res.ok) redraw(); return res.ok ? { ...res, href: "/?view=feed" } : res; } catch (e) { return fail(e); }
 }
 
 /** Starts a run after preflight: practice (nothing is sent or written) or real. Approver. */
@@ -217,12 +217,15 @@ export async function pauseJobRun(jobId: string, runId: string): Promise<Result>
  * Ask about this run (run feed slice 3, decided 2026-12-20): one question, one model turn with no tools on the business's
  * own key, answered only from the run's own feed. The answer changes nothing. Approver.
  */
-export async function askJobRun(jobId: string, runId: string, question: string): Promise<Result> {
+/** What Ask about this run hands back: on the Overview's Feed, the answer itself (the model's words, as data). */
+type AskReply = Result & { answer?: string; steps?: number[] };
+export async function askJobRun(jobId: string, runId: string, question: string): Promise<AskReply> {
   const { me, no } = await asRole("approver"); if (no) return no;
   try {
     const res = await askAboutRun(jobId, runId, question, me, (await draftInputs()).models);
     if (res.ok) redraw(jobId);
-    return { ok: res.ok, text: res.text };
+    // the Overview's Feed shows the answer in place (Overview feed slice 2): the model's words, as data
+    return { ok: res.ok, text: res.text, ...(res.ok && "ask" in res && res.ask ? { answer: res.ask.a, steps: res.ask.steps } : {}) };
   } catch (e) { return fail(e); }
 }
 export async function carryOnJobRun(jobId: string, runId: string): Promise<Result> {

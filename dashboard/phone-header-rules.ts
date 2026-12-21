@@ -1,7 +1,7 @@
 // The phone header's title pill (decided 2026-12-14, docs/control-room.md): the page's name on the first line, the business
 // and how many runs are working on the second. Pure, so check:phone-header tests it without a browser.
 
-// longest prefix first: a job page reads "Job", a new job "New job", the Overview's list still "Overview"
+// longest prefix first: a job page reads "Job", a new job "New job", the Overview's Feed still "Overview"
 const TITLES: [string, string][] = [
   ["/jobs/new", "New job"],
   ["/jobs/", "Job"],
@@ -57,7 +57,7 @@ export function phoneParent(path: string): string | null {
   return `/${parts[0]}`;
 }
 
-/** The back arrow's link: the parent as you last left it (the Overview's List, a filter), else the parent itself. */
+/** The back arrow's link: the parent as you last left it (the Overview's Feed, a filter), else the parent itself. */
 export function backHref(parent: string, seen: ReadonlyMap<string, string>): string {
   return seen.get(parent) ?? parent;
 }

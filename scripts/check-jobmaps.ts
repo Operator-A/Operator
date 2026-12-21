@@ -385,7 +385,7 @@ const rows = (states: Record<string, RunStepRow["state"]>): RunStepRow[] => map.
   assert.doesNotMatch(read("core/jobmap-rules.ts").slice(read("core/jobmap-rules.ts").indexOf("export function preflight")), /department/, "a label never changes preflight or what a step may do");
   assert.match(read("supabase/migrations/20270301090000_job_departments.sql"), /add column if not exists department text/);
   assert.doesNotMatch(read("supabase/migrations/20270301090000_job_departments.sql"), /drop table|drop column|delete from/i, "additive");
-  assert.match(read("dashboard/components/jobs.tsx"), /byDept\(jobs\)/, "the Jobs page groups by department");
+  assert.match(read("core/overview-rules.ts"), /byDept\(/, "the Overview map groups jobs by department");
 }
 
 // Slice 3a (decided 2026-12-13): a tool step's Ask me / Allow is its own hidden doer's level for its one action, and a

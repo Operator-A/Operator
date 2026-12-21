@@ -1019,7 +1019,7 @@ export function JobEditor({ id, title: t0, why: w0, department: d0 = "", budget:
   return (
     <div className={embed ? "jb jc-ed" : "dp jb"}>
       {!embed && <>
-        <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/?view=list">Jobs</Link> / {id ? "Edit map" : <Link href="/jobs/new">New job</Link>}</nav>
+        <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/?view=feed">Jobs</Link> / {id ? "Edit map" : <Link href="/jobs/new">New job</Link>}</nav>
         <div className="jb-head"><div className="jb-title"><h1>{id ? `Edit ${t0}` : "Map a job"}</h1><p>Each step: what goes in, who does it with which tool, what comes out, and when it’s done. A step only uses steps above it.</p></div></div>
       </>}
       {banner && <section className="jb-glass jb-hand tm-box" aria-label={banner.label}><span className="jb-lab tm-blue">{banner.label}</span><span>{banner.text}</span>{banner.words && <details className="lb-words"><summary>What you wrote</summary><p>{banner.words}</p></details>}</section>}

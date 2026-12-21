@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { JobRow, RunRow, StepHandoff, StepRow } from "@/core/jobmaps";
 import { LEVEL_WORDS, TRUST } from "@/core/trust-rules";
-import { ASK_WORDS, givesPictures, moneyWords, CALC_WORDS, RUN_WORDS, byDept, STATE_WORDS, inWords, startWords, outWords, pickChoices, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
+import { ASK_WORDS, givesPictures, moneyWords, CALC_WORDS, RUN_WORDS, STATE_WORDS, inWords, startWords, outWords, pickChoices, runStateOf, waitsWords, type JobStep, type RunState, type StepState } from "@/core/jobmap-rules";
 import { jobFileFor } from "@/core/job-catalog-rules";
 import { OPERATOR_VERSION } from "@/core/version";
 import { AnswerStep, CheckStep, ClampWhy, ClearLine, ComparePick, CompareCard, ExportJob, JobPulse, MarkTiles, PulseLine, RetryStep, AskBox, PauseRun, FeedComposer, StartRun, StepFold, StepLevel, StepOffer, StopRun, TopRunMenu, type FoldHead } from "./jobsClient";
@@ -13,8 +13,10 @@ import type { MarkData } from "@/core/connection-marks";
 import { stepMarks, type StepMarks } from "@/dashboard/step-marks";
 import { BLOCK_WHO, CHECK_CLEAN, FIX_WORDS, SENT_BACK, TASKS_HREF, blockOf, pulseKey, type BlockFix, type checkClean } from "@/core/jobmap-rules";
 import { BUSY, UNSTICK_CAPS, busyWaits } from "@/core/unstick-why";
-import { jobLine, overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
-import { JobMeta, OverviewMap } from "./overview";
+import { overviewOf, type ReadyStep, type ThenNow } from "@/core/overview-rules";
+import { OverviewMap } from "./overview";
+import { OverviewFeed } from "./overviewFeed";
+import { needsYou, type FeedDay, type FeedWeek } from "@/core/overview-feed-rules";
 import { InClaude } from "./inClaude";
 import type { FileView } from "@/core/job-files";
 import type { DeskView } from "@/core/job-desk";
@@ -26,7 +28,7 @@ import { videoModel } from "@/core/video-rules";
 import { draftsOf, scoreWords, shortName, type Score } from "@/core/compare-rules";
 import { RunRecap } from "@/dashboard/components/recap";
 import type { Recap, RecapCard } from "@/core/recap-rules";
-import { RecapLine, RecapThumb } from "@/dashboard/components/recapThumb";
+import { RecapThumb } from "@/dashboard/components/recapThumb";
 import { changeCounts, changesLine, type ChangeTone, type StepChange } from "@/core/step-changes-rules";
 import { MOVE_WORDS, readAgain, type StepCoord } from "@/core/coordinator-rules";
 import { NOTE_CAPS, checklistOf, feedOf, firstTab, liveLine, needsLine, noteTargets, pausedWords, type FeedCall } from "@/core/run-feed-rules";
@@ -50,82 +52,25 @@ const CHIP: Readonly<Record<RunState | "new", { label: string; cls: string }>> =
   new: { label: "Not started", cls: "grey" }, running: { label: RUN_WORDS.running, cls: "blue" }, yours: { label: RUN_WORDS.yours, cls: "you" },
   blocked: { label: RUN_WORDS.blocked, cls: "red" }, done: { label: RUN_WORDS.done, cls: "green" }, stopped: { label: RUN_WORDS.stopped, cls: "grey" },
 };
-const DOT: Readonly<Record<StepState, string>> = { waiting: "todo", queued: "now", doing: "now", holding: "you", yours: "you", blocked: "block", done: "done" };
 
 /** cards: each job's last run's recap as a row, by run id (run recaps slice 3); only ended runs have one. */
-export function JobsHome({ jobs, runs, steps, tz, owner, approver = false, now: nowMs = 0, me = "", waiting = new Map(), missing, view, more, cards = {} }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; /** may start runs: Run on a job started by hand */ approver?: boolean; /** the page's clock, for when each job last ran */ now?: number; /** the member looking ("by you") */ me?: string; /** starts waiting in line per job */ waiting?: ReadonlyMap<string, number>; missing?: string; view: "map" | "list"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] }; cards?: Readonly<Record<string, RecapCard>> }) {
+export function JobsHome({ jobs, runs, steps, tz, owner, approver = false, now: nowMs = 0, me = "", waiting = new Map(), missing, view, more, cards = {}, feed }: { jobs: JobRow[]; runs: Map<string, RunRow>; steps: Map<string, StepRow[]>; tz: string; owner: boolean; /** may start runs and ask about them */ approver?: boolean; /** the page's clock, for when each job last ran */ now?: number; /** the member looking ("by you") */ me?: string; /** starts waiting in line per job */ waiting?: ReadonlyMap<string, number>; missing?: string; view: "map" | "feed"; more?: { allow: ReadonlySet<string>; time: ThenNow; ready: ReadyStep[] }; cards?: Readonly<Record<string, RecapCard>>;
+  /** the Feed (Overview feed slice 2), worked out on the page from the last 7 days' runs */ feed?: { days: FeedDay[]; filters: { key: string; label: string; n: number }[]; week: FeedWeek | null } }) {
   const recaps = Object.fromEntries(jobs.flatMap((j) => { const r = runs.get(j.id); return r && cards[r.id] ? [[j.id, cards[r.id]]] : []; }));
-  const waits = jobs.flatMap((j) => {
-    const run = runs.get(j.id);
-    if (!run || run.state !== "running") return [];
-    // a Claude task step holding is the session's to finish, not the owner's (decided 2026-12-14)
-    return (steps.get(run.id) ?? []).filter((s) => s.state === "yours" || s.state === "blocked" || (s.state === "holding" && run.steps.find((x) => x.key === s.key)?.kind !== "claude")).map((s) => {
-      const st = run.steps.find((x) => x.key === s.key);
-      const kind = s.state === "blocked" ? "Fix" : s.state === "holding" ? "You approve" : st?.kind === "you" ? ASK_WORDS[st.ask] : st?.kind === "model" ? "Check it" : "You decide";
-      return { id: s.id, what: st?.title ?? s.key, where: `${j.title}${run.practice ? " · practice run" : ""} · step ${s.idx + 1} of ${run.steps.length}`, kind, go: s.state === "blocked" ? "Fix" : s.state === "holding" ? "Review" : "Open", href: `/jobs/${j.id}?run=${run.id}`, red: s.state === "blocked" };
-    });
-  });
-  const groups = byDept(jobs);
+  // the Feed tab's count: real runs waiting on a person (one run at a time per job, so each job's latest run says it)
+  const need = jobs.filter((j) => { const r = runs.get(j.id); return !!r && needsYou(r, steps.get(r.id) ?? []); }).length;
+  const bar = (v: "map" | "feed") => <><ViewSwitch view={v} where="bar" need={need} />{owner ? <NewJobPlus /> : null}</>;
   return (
     <div className={`dp jb ov-page ${view}`}>
       <div className="jb-head">
-        <div className="jb-title"><h1>Overview</h1><p>{view === "map" ? "Every job is a bundle of steps. Each square is one step, grouped by department." : "Every job you’ve mapped, the step it’s on, and what’s waiting on you."}</p></div>
-        <ViewSwitch view={view} where="head" />
+        <div className="jb-title"><h1>Overview</h1><p>{view === "map" ? "Every job is a bundle of steps. Each square is one step, grouped by department." : "Every job run of the last 7 days, newest first: what it did and what it needs from you."}</p></div>
+        <ViewSwitch view={view} where="head" need={need} />
         {owner && <Link href="/jobs/new" className="jb-btn dark ov-new">New job</Link>}
-        {/* on a phone the list's New job is the round + at the end of the Map / List row (decided 2026-12-14) */}
-        {owner && view === "list" && <NewJobPlus />}
       </div>
       {missing && <p className="jb-note">{missing}</p>}
       {!jobs.length && !missing && <div className="jb-glass jb-empty"><b>No jobs yet.</b><span>Map one job you do by hand: each step, what goes in, who does it, what comes out and when it’s done. Then try a practice run: nothing is sent.</span>{owner && <Link href="/jobs/new" className="jb-btn dark">New job</Link>}</div>}
-      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow, { now: nowMs, tz, me }, approver, waiting)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} viewSwitch={<ViewSwitch view="map" where="bar" />} newJob={owner ? <NewJobPlus /> : null} marks={overviewMarks(jobs, runs)} recaps={recaps} />}
-      {view === "list" && waits.length > 0 && (
-        <section className="jb-glass jb-waits" aria-label="Waiting on you">
-          <div className="jb-row"><b>Waiting on you</b><span className="jb-chip you">{waits.length}</span><span className="jb-sub">Each one holds a job until you do it.</span></div>
-          {waits.map((w) => (
-            <div key={w.id} className="jb-wait">
-              <span className="jb-dot" style={{ background: w.red ? "#E5484D" : "#F26B4E" }} />
-              <div className="jb-grow"><b>{w.what}</b><span>{w.where}</span></div>
-              <span className="jb-chip grey">{w.kind}</span>
-              <Link href={w.href} className="jb-btn">{w.go}</Link>
-            </div>
-          ))}
-        </section>
-      )}
-      {view === "list" && jobs.length > 0 && <section aria-label="All jobs" className="jb-list">
-        <div className="jb-row"><b>All jobs</b><span className="jb-sub">Each dot is a step. Filled means done, ringed means it’s yours.</span></div>
-        {groups.map((g) => (
-          <div key={g.name ?? ""} className="jb-group" role="group" aria-label={g.name ?? "Jobs"}>
-            {g.name !== null || groups.length > 1 ? <h2 className="jb-dept">{g.name ?? "No department"}<span>{g.jobs.length}</span></h2> : null}
-        {g.jobs.map((j) => {
-          const run = runs.get(j.id) ?? null;
-          const rows = run ? steps.get(run.id) ?? [] : [];
-          const shows = runShows(run, rows);
-          const at = rows.find((r) => r.state === "yours" || r.state === "blocked" || r.state === "doing" || r.state === "queued" || r.state === "holding");
-          const atStep = at && run ? run.steps.find((s) => s.key === at.key) : null;
-          const now = !run ? "Map ready · try a practice run first"
-            : shows === "done" ? `Done ${run.ended_at ? when(run.ended_at, tz) : ""}`
-            : shows === "stopped" ? "Stopped"
-            : at && atStep ? `${run.practice ? "Practice run · " : ""}Step ${at.idx + 1} of ${run.steps.length}: ${atStep.title} · ${STATE_WORDS[at.state].toLowerCase()}` : "Running";
-          const chip = run?.practice && shows !== "done" && shows !== "stopped" ? { label: "Practice", cls: "blue" } : CHIP[shows];
-          const line = jobLine(j, run, { now: nowMs, tz, me }, approver, waiting.get(j.id) ?? 0);
-          return (
-            <div key={j.id} className="jb-glass jb-job">
-              {/* the whole row opens the job; the line's run link and Run sit above that (decided 2026-12-19) */}
-              <div className="jb-name"><Link href={`/jobs/${j.id}`} className="jb-cover"><b>{j.title}</b></Link><JobMeta line={line} className="jb-meta-line" /></div>
-              <div className="jb-grow jb-col">
-                <div className="jb-dots">{(run ? run.steps : j.steps).map((s) => { const r = rows.find((x) => x.key === s.key); return <i key={s.key} className={`jb-d ${r ? DOT[r.state] : "todo"}`} />; })}</div>
-                <span className="jb-now">{now}</span>
-                {recaps[j.id] && <RecapLine card={recaps[j.id]} size="s" />}
-              </div>
-              <span className="jb-handed">{j.steps.filter((s) => s.kind === "you").length} of {j.steps.length} steps are yours</span>
-              <span className={`jb-chip ${chip.cls}`}>{chip.label}</span>
-              {line.canRun && <span className="jb-run-up"><StartRun jobId={j.id} practice={false} stay={{ title: j.title }} /></span>}
-            </div>
-          );
-        })}
-          </div>
-        ))}
-      </section>}
+      {view === "map" && jobs.length > 0 && <OverviewMap ov={overviewOf(jobs, runs, steps, more?.allow, { now: nowMs, tz, me }, approver, waiting)} time={more?.time ?? null} ready={more?.ready ?? []} owner={owner} viewSwitch={<ViewSwitch view="map" where="bar" need={need} />} newJob={owner ? <NewJobPlus /> : null} marks={overviewMarks(jobs, runs)} recaps={recaps} />}
+      {view === "feed" && jobs.length > 0 && feed && <OverviewFeed days={feed.days} filters={feed.filters} week={feed.week} canAsk={approver} bar={bar("feed")} />}
     </div>
   );
 }
@@ -404,7 +349,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   </>;
   // the full header: name, what the job is for, Talk to OPERATOR and Edit map (on Steps, Recap, Desk and Runs)
   const head = <>
-      <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/?view=list">Jobs</Link> / {job.title}</nav>
+      <nav aria-label="Breadcrumb" className="jb-crumb"><Link href="/?view=feed">Jobs</Link> / {job.title}</nav>
       <div className="jb-head">
         <div className="jb-title">
           <h1>{job.title}</h1>
@@ -436,7 +381,7 @@ export function JobPage({ job, runs, run, steps, tz, canAct, owner, models, tool
   const runMeta = run ? `${run.practice ? "Practice run" : "Run"} · ${when(run.started_at, tz)} · ${money(run.spent_usd)} of ${money(run.budget_usd)}` : "";
   const feedHead = run ? (
     <header className="rf-head">
-      <Link href="/?view=list" className="rf-back desk-only" aria-label="Back to jobs">‹</Link>
+      <Link href="/?view=feed" className="rf-back desk-only" aria-label="Back to jobs">‹</Link>
       <span className="rf-headt"><b>{job.title}</b><span>{runMeta}</span></span>
       <span className={`jb-chip ${chip.cls}`}>{chip.label}</span>
       {canAct && going && <span className="rf-headbtn desk-only"><StopRun jobId={job.id} runId={run.id} /></span>}
@@ -606,21 +551,22 @@ function BlockBox({ jobId, stepId, why, kind, canAct, owner }: { jobId: string; 
   );
 }
 
-/** Map / List. Words on desktop; icons on a phone, where on the map it shares the lens row (decided 2026-12-13). */
 // the phone's New job (decided 2026-12-14, the approved mockup): one round + at the end of the Overview's control row
 export function NewJobPlus() {
   return <Link href="/jobs/new" className="ov-plus" aria-label="New job"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></Link>;
 }
 
-function ViewSwitch({ view, where }: { view: "map" | "list"; where: "head" | "bar" }) {
+/** Map / Feed. Words on desktop; icon and word on a phone, filling the control row (decided 2026-12-21). The Feed shows an
+ *  orange count while runs wait on you. */
+function ViewSwitch({ view, where, need = 0 }: { view: "map" | "feed"; where: "head" | "bar"; need?: number }) {
   const ic = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round" as const, "aria-hidden": true };
   return (
     <nav aria-label="View" className={`jb-glass ov-view ov-view-${where}`}>
       <Link href="/" aria-current={view === "map" ? "page" : undefined} className={view === "map" ? "on" : ""} aria-label="Map">
         <svg {...ic} className="ov-vic"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg><span className="ov-vtx">Map</span>
       </Link>
-      <Link href="/?view=list" aria-current={view === "list" ? "page" : undefined} className={view === "list" ? "on" : ""} aria-label="List">
-        <svg {...ic} className="ov-vic"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" /></svg><span className="ov-vtx">List</span>
+      <Link href="/?view=feed" aria-current={view === "feed" ? "page" : undefined} className={view === "feed" ? "on" : ""} aria-label={need ? `Feed, ${need} need you` : "Feed"}>
+        <svg {...ic} className="ov-vic"><rect x="4" y="3" width="16" height="7" rx="2" /><path d="M4 15h16M4 20h10" /></svg><span className="ov-vtx">Feed</span>{need > 0 && <b className="ov-vn">{need}</b>}
       </Link>
     </nav>
   );
