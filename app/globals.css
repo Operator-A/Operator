@@ -3413,7 +3413,7 @@ a.sk-tile:hover { text-decoration: none; color: var(--ink); box-shadow: 0 12px 3
 @media (max-width: 700px) { .jb-coord-diff { grid-template-columns: minmax(0, 1fr); } .jb-coord .jb-row .jb-btn { flex: 1 1 100%; justify-content: center; } }
 .jb-gaps { gap: 4px; padding: 12px 14px; } .jb-gaps ul { margin: 2px 0 4px; padding-left: 18px; font-size: 14px; line-height: 1.45; }
 @media (max-width: 700px) { .jb-ask .jb-row { align-self: stretch; } .jb-ask .jb-row .jb-btn { flex: 1 1 100%; } }
-.jb-blk { gap: 4px; padding: 14px 16px; } .jb-blk p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.45; } .jb-blk .jb-chip { margin-bottom: 6px; }
+.jb-blk { gap: 4px; padding: 14px 16px; min-width: 0; max-width: 100%; } .jb-blk p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.45; max-width: 100%; overflow-wrap: anywhere; } .jb-blk .jb-chip { margin-bottom: 6px; }
 .jb-blk .jb-lab { font-size: 12.5px; font-weight: 600; color: var(--jb-mut); text-transform: none; letter-spacing: 0; } .jb-blk .jb-row { gap: 8px; margin-top: 2px; }
 .jb-blk q { quotes: "“" "”"; } .jb-why { font-size: 12.5px; color: var(--jb-mut); margin-top: 6px; } .jb-why summary { cursor: pointer; min-height: 24px; }
 .jb-why code { display: block; margin-top: 4px; padding: 8px 10px; border-radius: 10px; background: var(--jb-line); overflow-wrap: anywhere; font-size: 12px; }
