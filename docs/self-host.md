@@ -28,7 +28,7 @@ Supabase itself is either its official self-host stack on your machine
    - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, from step 1;
    - `DATABASE_URL`, the database connection string from step 1;
    - `CRON_SECRET`, `SESSION_SECRET` and `MCP_SECRET_KEY`: long random strings
-     (`openssl rand -base64 32` each); `MCP_SECRET_KEY` wraps every org's vault key, so keep it safe;
+     (`openssl rand -base64 32` each); `MCP_SECRET_KEY` wraps every org's vault key, so keep it safe (on Vercel, AWS KMS can lock them instead: docs/tenancy.md, "The key service");
    - `APP_URL`, the address people open (default `http://localhost:3000`);
    - for email sign-in, Supabase Auth's SMTP settings in Supabase, and its Site URL set to `APP_URL`;
    - for the morning brief and alerts by email, `RESEND_API_KEY` and `BRIEF_FROM` (a sender on a

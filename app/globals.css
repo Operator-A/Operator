@@ -4690,3 +4690,14 @@ textarea.jb-in { height: auto; border-radius: 14px; padding: 10px 14px; width: 1
 .le-setin { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
 .le-cmd { margin: 0; background: #111114; color: #E8E8EC; border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 12px 'JetBrains Mono', ui-monospace, monospace; }
 @media (max-width: 640px) { .le-row { flex-wrap: wrap; } .le-at { width: auto; flex-basis: 100%; } }
+/* Settings › System, Key vault card (vault hardening slice 1, decided 2026-12-21) */
+.vk { gap: 0; }
+.vk-head { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; }
+.vk-t { margin: 0; font-size: 16px; font-weight: 700; flex: 1; }
+.vk-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 16px; padding: 14px 0; }
+.vk-main { flex: 1 1 320px; display: flex; flex-direction: column; gap: 3px; font-size: 13px; min-width: 0; }
+.vk-main b { font-size: 14px; font-weight: 600; }
+.vk-side { font-size: 12.5px; padding-top: 2px; }
+.vk-note { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; margin-top: 4px; border-radius: 14px; background: var(--yel-soft); color: var(--yel-ink); font-size: 13px; }
+.vk-note svg { flex: none; margin-top: 2px; }
+@media (max-width: 860px) { .vk-head { padding-bottom: 12px; } .vk-note { padding: 10px 12px; font-size: 12.5px; } }
