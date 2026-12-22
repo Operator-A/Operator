@@ -278,7 +278,7 @@ only customer emails any action causes are Shopify's own shipping and refund con
   the approver's own lines as the note. An edited or sent-back draft is not clean for Allow. A lesson from an edit or a note
   waits for a person's Keep like any other.
 - Skills were removed (simpler menu slice 2, decided 2026-12-22): no page, no run list or `skill_read`, no suggestions from
-  `finish_run` or a member's Claude. Their tables stay until the owner drops them; no code reads or writes them.
+  `finish_run` or a member's Claude. Their tables were dropped in slice 3.
 - Saved rules (`docs/rules.md`, decided 2026-12-22): the owner's own rules, like a CLAUDE.md, on one page per department (the
   label on jobs, case aside) and one per job (`rule_pages`, versioned). Only the owner writes or goes back on a page, audited,
   within `RULE_CAPS` in code (`core/rule-page-rules.ts`: 2,000 characters a page, 30 rules); code refuses a link, address or
